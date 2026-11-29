@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"netops/backend/internal/chschema"
+	"netops/backend/internal/flownames"
 	"netops/backend/internal/hardening"
 	"netops/backend/internal/oslog"
 	"netops/backend/internal/threatlane"
@@ -201,7 +202,11 @@ func (s *osLogSource) LogEvents(_ context.Context) ([]threatlane.LogEvent, error
 // read carries the caller's tenant_scope (→ the ClickHouse row policies) AND an
 // explicit tenant_id predicate — defense in depth, as every flow handler does.
 func (l *Lane) FlowSource(tenant string, devices []Device, window time.Duration) threatlane.FlowSource {
-	return &chFlowSource{query: l.deps.CHQuery, tenant: tenant, devices: devices, window: window}
+	var platform flownames.PlatformAddrs
+	if l.deps.PlatformAddrs != nil {
+		platform = l.deps.PlatformAddrs()
+	}
+	return &chFlowSource{query: l.deps.CHQuery, tenant: tenant, devices: devices, window: window, platform: platform}
 }
 
 type chFlowSource struct {
@@ -209,6 +214,24 @@ type chFlowSource struct {
 	tenant  string
 	devices []Device
 	window  time.Duration
+	// platform: Correlix's own sender addresses (Deps.PlatformAddrs). A flow
+	// with one at either end is platform_monitoring and is never read by the
+	// detections (tracker 494). Excluded IN THE QUERY, so the platform's own
+	// traffic (52 % of lab flow rows) also stops consuming the FlowScanMax row
+	// budget that customer traffic needs. Empty: nothing is excluded.
+	platform flownames.PlatformAddrs
+}
+
+// platformExclusion is the query clause that leaves Correlix's own monitoring
+// traffic out of the detection read. Every literal in it is a re-rendered parsed
+// address (flownames.PlatformAddrs.SQLCond), never configuration text. A
+// spoofed platform source is excluded too; a forged-source scan completes no
+// handshake, and this is the same classification the flows views apply.
+func (s *chFlowSource) platformExclusion() string {
+	if c := s.platform.SQLCond(); c != "" {
+		return "\n   AND NOT " + c
+	}
+	return ""
 }
 
 // tenantSQLSafe is the strict allowlist a tenant id must satisfy before it may
@@ -237,7 +260,7 @@ SELECT ` + chschema.ISO("ts") + ` AS ts_s,
        toUInt64(packets * if(sampling_rate = 0, 1, sampling_rate)) AS packets_scaled
   FROM netops.flows
  WHERE ts >= now() - INTERVAL ` + itoa(secs) + ` SECOND
-   AND tenant_id = '` + tenant + `'
+   AND tenant_id = '` + tenant + `'` + s.platformExclusion() + `
  ORDER BY ts ASC
  LIMIT ` + itoa(FlowScanMax) + `
  FORMAT JSON`
