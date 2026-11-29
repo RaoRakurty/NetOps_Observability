@@ -1,0 +1,288 @@
+{
+ "_recorded": "Correlix lab 2026-11-29 ~03:47-03:51Z: cEDGE-40 (inventory id cedge-40-fdf7b64f, management address 192.168.222.107) reloaded. Its IOS-XE syslog lines (netops-syslog) and IF-MIB linkUp traps (netops-snmptrap) for the SAME two port transitions (Tunnel1 up; SDWAN System Intf IDB up), and the box's rows of the API-exported entity_resolver.json. Tenant restamped to t_lab; fields no lane reads dropped; nothing else edited.",
+ "inventory": {
+  "devices": {
+   "t_lab": [
+    {
+     "device": "cedge-40-fdf7b64f",
+     "mgmt_ip": "192.168.222.107",
+     "model": "vedge-CSR-1000v",
+     "name": "cEDGE-40",
+     "tenant_id": "t_lab"
+    }
+   ]
+  },
+  "ifindex": {
+   "t_lab": [
+    {
+     "device": "cedge-40-fdf7b64f",
+     "ifindex": "2",
+     "ifname": "Gi2",
+     "tenant_id": "t_lab"
+    },
+    {
+     "device": "cedge-40-fdf7b64f",
+     "ifindex": "3",
+     "ifname": "Gi3",
+     "tenant_id": "t_lab"
+    },
+    {
+     "device": "cedge-40-fdf7b64f",
+     "ifindex": "9",
+     "ifname": "Tu1",
+     "tenant_id": "t_lab"
+    },
+    {
+     "device": "cedge-40-fdf7b64f",
+     "ifindex": "10",
+     "ifname": "Tu2",
+     "tenant_id": "t_lab"
+    },
+    {
+     "device": "cedge-40-fdf7b64f",
+     "ifindex": "11",
+     "ifname": "NV0",
+     "tenant_id": "t_lab"
+    },
+    {
+     "device": "cedge-40-fdf7b64f",
+     "ifindex": "12",
+     "ifname": "Sdwan-intf",
+     "tenant_id": "t_lab"
+    },
+    {
+     "device": "cedge-40-fdf7b64f",
+     "ifindex": "7",
+     "ifname": "Lo200",
+     "tenant_id": "t_lab"
+    },
+    {
+     "device": "cedge-40-fdf7b64f",
+     "ifindex": "8",
+     "ifname": "Lo65528",
+     "tenant_id": "t_lab"
+    },
+    {
+     "device": "cedge-40-fdf7b64f",
+     "ifindex": "1",
+     "ifname": "Gi1",
+     "tenant_id": "t_lab"
+    },
+    {
+     "device": "cedge-40-fdf7b64f",
+     "ifindex": "4",
+     "ifname": "Gi4",
+     "tenant_id": "t_lab"
+    },
+    {
+     "device": "cedge-40-fdf7b64f",
+     "ifindex": "5",
+     "ifname": "Vo0",
+     "tenant_id": "t_lab"
+    },
+    {
+     "device": "cedge-40-fdf7b64f",
+     "ifindex": "6",
+     "ifname": "Nu0",
+     "tenant_id": "t_lab"
+    }
+   ]
+  },
+  "interface_ips": {
+   "t_lab": [
+    {
+     "device": "cedge-40-fdf7b64f",
+     "ifname": "Lo200",
+     "ip": "192.168.222.107",
+     "tenant_id": "t_lab"
+    },
+    {
+     "device": "cedge-40-fdf7b64f",
+     "ifname": "Gi1",
+     "ip": "200.40.1.40",
+     "tenant_id": "t_lab"
+    },
+    {
+     "device": "cedge-40-fdf7b64f",
+     "ifname": "Gi2",
+     "ip": "172.16.40.40",
+     "tenant_id": "t_lab"
+    },
+    {
+     "device": "cedge-40-fdf7b64f",
+     "ifname": "Lo65528",
+     "ip": "192.168.1.1",
+     "tenant_id": "t_lab"
+    },
+    {
+     "device": "cedge-40-fdf7b64f",
+     "ifname": "Gi4",
+     "ip": "192.168.100.49",
+     "tenant_id": "t_lab"
+    },
+    {
+     "device": "cedge-40-fdf7b64f",
+     "ifname": "Gi3",
+     "ip": "192.168.172.3",
+     "tenant_id": "t_lab"
+    },
+    {
+     "device": "cedge-40-fdf7b64f",
+     "ifname": "Sdwan-system-intf",
+     "ip": "10.255.255.40",
+     "tenant_id": "t_lab"
+    }
+   ]
+  }
+ },
+ "syslog": [
+  {
+   "appname": "unknown",
+   "event_type": "updown",
+   "facility": "LINEPROTO",
+   "frame_format": "rfc3164",
+   "host": "192.168.222.107",
+   "hostname": "192.168.222.107",
+   "message": "%LINEPROTO-5-UPDOWN: Line protocol on Interface Tunnel1, changed state to up",
+   "message_original": "<189>81: *Nov 29 03:47:50.570: %LINEPROTO-5-UPDOWN: Line protocol on Interface Tunnel1, changed state to up",
+   "normalized_severity": "notice",
+   "parser_id": "ios_style.v1",
+   "severity": "notice",
+   "signal": "syslog",
+   "source_ip": "192.168.222.107",
+   "syslog_facility": "local7",
+   "timestamp": "2026-11-29T03:47:50.570Z",
+   "vendor": "cisco"
+  },
+  {
+   "appname": "unknown",
+   "event_type": "updown",
+   "facility": "LINEPROTO",
+   "frame_format": "rfc3164",
+   "host": "192.168.222.107",
+   "hostname": "192.168.222.107",
+   "message": "%LINEPROTO-5-UPDOWN: Line protocol on Interface SDWAN System Intf IDB, changed state to up",
+   "message_original": "<189>108: *Nov 29 03:50:41.421: %LINEPROTO-5-UPDOWN: Line protocol on Interface SDWAN System Intf IDB, changed state to up",
+   "normalized_severity": "notice",
+   "parser_id": "ios_style.v1",
+   "severity": "notice",
+   "signal": "syslog",
+   "source_ip": "192.168.222.107",
+   "syslog_facility": "local7",
+   "timestamp": "2026-11-29T03:50:41.421Z",
+   "vendor": "cisco"
+  }
+ ],
+ "traps": [
+  {
+   "_signal": "snmptrap",
+   "authenticated": false,
+   "device": "cedge-40-fdf7b64f",
+   "event_state": "clear",
+   "event_type": "link_up",
+   "host": "192.168.172.3",
+   "hostname": "cedge-40-fdf7b64f",
+   "message": "linkUp 1.3.6.1.6.3.1.1.5.4 sysUpTime=10160 ifIndex=9 ifDescr=Tunnel1 ifType=131 locIfReason=Tunnel Up",
+   "severity": "info",
+   "snmp_version": "v2c",
+   "source_ip": "192.168.172.3",
+   "sys_uptime_seconds": 101.6,
+   "timestamp": "2026-11-29T03:49:57.061Z",
+   "trap_name": "linkUp",
+   "trap_oid": "1.3.6.1.6.3.1.1.5.4",
+   "varbinds": [
+    {
+     "name": "sysUpTime",
+     "num": 10160,
+     "oid": "1.3.6.1.2.1.1.3.0",
+     "raw_value": "10160",
+     "type": "TimeTicks",
+     "value": "10160"
+    },
+    {
+     "name": "ifIndex",
+     "oid": "1.3.6.1.2.1.2.2.1.1.9",
+     "raw_value": "9",
+     "type": "InterfaceIndex",
+     "value": "9"
+    },
+    {
+     "name": "ifDescr",
+     "oid": "1.3.6.1.2.1.2.2.1.2.9",
+     "raw_value": "Tunnel1",
+     "type": "DisplayString",
+     "value": "Tunnel1"
+    },
+    {
+     "name": "ifType",
+     "oid": "1.3.6.1.2.1.2.2.1.3.9",
+     "raw_value": "131",
+     "type": "IANAifType",
+     "value": "131"
+    },
+    {
+     "name": "locIfReason",
+     "oid": "1.3.6.1.4.1.9.2.2.1.1.20.9",
+     "raw_value": "Tunnel Up",
+     "type": "OCTET STRING",
+     "value": "Tunnel Up"
+    }
+   ]
+  },
+  {
+   "_signal": "snmptrap",
+   "authenticated": false,
+   "device": "cedge-40-fdf7b64f",
+   "event_state": "clear",
+   "event_type": "link_up",
+   "host": "192.168.172.3",
+   "hostname": "cedge-40-fdf7b64f",
+   "message": "linkUp 1.3.6.1.6.3.1.1.5.4 sysUpTime=19877 ifIndex=12 ifDescr=SDWAN System Intf IDB ifType=24 locIfReason=up",
+   "severity": "info",
+   "snmp_version": "v2c",
+   "source_ip": "192.168.172.3",
+   "sys_uptime_seconds": 198.77,
+   "timestamp": "2026-11-29T03:50:51.832Z",
+   "trap_name": "linkUp",
+   "trap_oid": "1.3.6.1.6.3.1.1.5.4",
+   "varbinds": [
+    {
+     "name": "sysUpTime",
+     "num": 19877,
+     "oid": "1.3.6.1.2.1.1.3.0",
+     "raw_value": "19877",
+     "type": "TimeTicks",
+     "value": "19877"
+    },
+    {
+     "name": "ifIndex",
+     "oid": "1.3.6.1.2.1.2.2.1.1.12",
+     "raw_value": "12",
+     "type": "InterfaceIndex",
+     "value": "12"
+    },
+    {
+     "name": "ifDescr",
+     "oid": "1.3.6.1.2.1.2.2.1.2.12",
+     "raw_value": "SDWAN System Intf IDB",
+     "type": "DisplayString",
+     "value": "SDWAN System Intf IDB"
+    },
+    {
+     "name": "ifType",
+     "oid": "1.3.6.1.2.1.2.2.1.3.12",
+     "raw_value": "24",
+     "type": "IANAifType",
+     "value": "24"
+    },
+    {
+     "name": "locIfReason",
+     "oid": "1.3.6.1.4.1.9.2.2.1.1.20.12",
+     "raw_value": "up",
+     "type": "OCTET STRING",
+     "value": "up"
+    }
+   ]
+  }
+ ]
+}

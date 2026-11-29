@@ -21,7 +21,7 @@ from rule_model import Rule, compile_rule, install_fidelity, pack_digest, rules_
 SOURCE = "telemetry-catalog/events.yaml"
 
 #: HAND-BUMPED in events.yaml on any rule change; rides on every signal.
-PARSER_REV = '2026-11-23-ospf-trap-twoway'
+PARSER_REV = '2026-11-29-link-port-name-spaces'
 
 #: The telemetry-catalog event-family fidelity ladder, as of PARSER_REV — the
 #: families that declare a `fidelity_status`. A family the catalog knows but
@@ -1380,7 +1380,8 @@ _ROWS: tuple[dict[str, Any], ...] = (
      'vendors': ['cisco', 'arista'],
      'markers': ['UPDOWN'],
      'guard': {'all': [{'any': [{'contains': ['ctoken', 'LINK']}, {'contains': ['ctoken', 'LINEPROTO']}]}, {'contains': ['ctoken', 'UPDOWN']}]},
-     'extract': {'ifname': {'alt': [{'re': [['msg', '[Ii]nterface\\s+([A-Za-z][\\w/.\\-]*)', 1, '']]},
+     'extract': {'ifname': {'alt': [{'re': [['msg', '[Ii]nterface\\s+([A-Za-z][\\w/.\\-]*(?: [\\w/.\\-]+){0,7}), changed state ', 1, '']]},
+                                    {'re': [['msg', '[Ii]nterface\\s+([A-Za-z][\\w/.\\-]*)', 1, '']]},
                                     {'re': [['msg', ': ([A-Za-z][\\w/.\\-]*):? link status is ', 1, '']]},
                                     {'const': 'unknown'}]},
                  'tgt': {'re': [['msg', '\\b(?:changed\\s+state\\s+to|link\\s+status\\s+is|is\\s+now)\\s+(administratively\\s+down|[A-Za-z]+)', 1, 'i']]},
@@ -4447,6 +4448,6 @@ RULES: tuple[Rule, ...] = tuple(compile_rule(row) for row in _ROWS)
 
 #: The hash the BAKE computed. `RULES_HASH` recomputes it at import; they must
 #: agree, which is what makes a hand-edit of this file impossible to hide.
-BAKED_RULES_HASH = 'd661c88b8c08fd6e92a0c5090e996170c4dc2e0e5d59a5fdf84bb2e74058c7a0'
+BAKED_RULES_HASH = '9486a908c40d80615682f8b761d2adf6269dd2369cc208c7d9b31149f7b35ff3'
 PACK_DIGEST: str = pack_digest(SYSLOG_GRAMMARS, SYSLOG_ENVELOPES)
 RULES_HASH: str = rules_hash(RULES, PACK_DIGEST)

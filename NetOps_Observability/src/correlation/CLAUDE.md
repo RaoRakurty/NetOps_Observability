@@ -104,7 +104,10 @@ Three things changed at stage [1] because of it, nothing else:
   fault and after a `shutdown`; the first line of the pair says which. `%LINK-3-UPDOWN` opens,
   and `%LINK-5-CHANGED ... administratively down` is a `warn` link change with
   `link_cause=admin` (tracker 388, `vendor-packs/cisco_ios.yaml`). EOS logs a tag and only the
-  protocol line, so it stays `high` with no cause. No typed row reads PRI.
+  protocol line, so it stays `high` with no cause. No typed row reads PRI. A port name with
+  spaces (IOS-XE `SDWAN System Intf IDB`) is taken whole up to ", changed state" (≤ 8 words);
+  before 2026-11-29 it was cut at the first space, so the syslog port never matched the same
+  transition's trap ifDescr (tracker 374, INVARIANTS §44, recorded cEDGE-40 fixture).
 `.facility` no longer carries the PRI facility (that is `syslog_facility`): `local` is a screen
 literal, and a fleet on local7 would have passed every line through the prefilter.
 `ev.timestamp` is the device's own time when it can be believed. An RFC 3164 time has no zone
