@@ -239,18 +239,6 @@
     "stateBadges": 1,
     "reason": "visual-language phase 3 residual — replace with tokens / StatusChip when the page is next touched"
   },
-  "pages/appobs/AppIdCoverage.tsx": {
-    "colours": 2,
-    "hueMaps": 0,
-    "stateBadges": 0,
-    "reason": "visual-language phase 3 residual — replace with tokens / StatusChip when the page is next touched"
-  },
-  "pages/appobs/GovernanceSettings.tsx": {
-    "colours": 2,
-    "hueMaps": 0,
-    "stateBadges": 0,
-    "reason": "visual-language phase 3 residual — replace with tokens / StatusChip when the page is next touched"
-  },
   "pages/appobs/Registries.tsx": {
     "colours": 3,
     "hueMaps": 0,
@@ -262,12 +250,6 @@
     "hueMaps": 0,
     "stateBadges": 1,
     "reason": "visual-language phase 3 residual — replace with tokens / StatusChip when the page is next touched"
-  },
-  "pages/CloudLogs.tsx": {
-    "colours": 8,
-    "hueMaps": 0,
-    "stateBadges": 0,
-    "reason": "visual-language phase 3 A/B area — pending its sweep"
   },
   "pages/ComplianceMonitoring.tsx": {
     "colours": 4,
@@ -343,12 +325,6 @@
   },
   "pages/DeviceTerminal.tsx": {
     "colours": 6,
-    "hueMaps": 0,
-    "stateBadges": 0,
-    "reason": "visual-language phase 3 residual — replace with tokens / StatusChip when the page is next touched"
-  },
-  "pages/experience/experience.css": {
-    "colours": 1,
     "hueMaps": 0,
     "stateBadges": 0,
     "reason": "visual-language phase 3 residual — replace with tokens / StatusChip when the page is next touched"

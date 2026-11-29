@@ -237,7 +237,12 @@ last state (`bgp.prev_state_basis`). Stage [1] (`trap_control_signal`): a
 `bgp_adjacency_change` down whose transition is never_established or progressing (the
 trap's own fsm_from/fsm_to first, then the receiver's class) emits NO signal and is counted
 (`corr_trap_bgp_not_session_failure_total{class}`); "unknown" or no class leaves the rule's
-reading as it was. The lab's idle <-> active neighbour used to open a `high` singleton per
+reading as it was. **Trap intake counters (2026-11-29):** `ingest.traps_dropped` counts only a
+REJECTION (tenant refused → quarantine, or dead-lettered); a trap that makes no signal is
+`traps_withheld` (that BGP rule), `traps_unclassified` (no row) or `traps_unattributed` (no
+inventory device). Before the split the withheld retries of one never-established neighbour
+were ~97% of `traps_dropped` (~75% of `traps_received`) and kept `CorrEventsDroppedRising`
+lit. Counting only: no signal, hash or constant moved. The lab's idle <-> active neighbour used to open a `high` singleton per
 transition. Dedup of the six reports stays `trap_collapse.TransitionCollapser` (main.py).
 Both sides pin the classifier to `collectors/testdata/bgp_transition_classes.json`. No
 template, gate or constant moved: ENGINE_SEMVER does not move.
@@ -266,6 +271,18 @@ out-of-vocabulary value reads as before. Before this, the lab neighbour's idle <
 reports reached the window as seven `high` session downs on cEDGE-81 and served as the
 exposure story's "network fault". Other connectors (and vManage's `BGP_Router_Down`
 alarm) stamp no class yet, so they read as before.
+**The metric lane too (tracker 495, 2026-11-29).** `bgp_session_admission.BgpSessionAdmission`
+in `main.handle_metric` (after `verified_tenant` and canonicalisation, before the counter-rate
+stage and the episode detector): a bgp-family sample (state or counter) of a peer whose
+`device_bgp_peer_state` has never shown established (6) in this process is NOT scored and is
+counted (`corr_metric_bgp_not_established_total`, /healthz `ingest.metrics_bgp_not_established`);
+a peer with no state evidence reads as before (fail-open); once established, always admitted.
+Keyed (tenant, entity), LRU-bounded (`CORR_BGP_SESSION_MEMORY_MAX`, 65,536). Before it the lab
+neighbour's idle <-> active state series opened 407 `bgp_state_anomaly` episodes in 7 days
+(62 objects, 34 topped by `bgp-peer-flap`). vmalert follows the same rule
+(`BGPSessionDown` needs an established sample in the last 7 days; `BGPPeerNotEstablished`
+warns otherwise). Residual (tracker 495): a trap with no prior state and no receiver class
+still reads "unknown" → down. No template, gate or constant moved: ENGINE_SEMVER does not move.
 
 **A device's interface rows outlive its polls.** `interface_ips` and `ifindex` in
 `entity_resolver.json` are each device's LAST-KNOWN rows, so `device_for_ip` still

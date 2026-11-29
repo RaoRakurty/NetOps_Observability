@@ -449,13 +449,29 @@ groups:
     rules:
       # BGP is gNMI-owned (canonical device_bgp_*, labelled {device,peer,vrf};
       # session-state mapped to BGP4-MIB numerics, 6=established).
+      #
+      # Tracker 495 (owner rule, tracker 387): only an ESTABLISHED session going
+      # down is a session failure. A configured neighbour that never came up
+      # (lab: cEdge-81 -> 192.168.200.34 idle <-> active, cEdge-80 ->
+      # 10.100.100.100 idle, neither ever 6) paged "critical" forever. Now:
+      # BGPSessionDown = down AND established at some point in the last 7 days;
+      # otherwise BGPPeerNotEstablished (warning) — nothing goes silent, a session
+      # down for more than 7 days steps down to the warning.
       - alert: BGPSessionDown
-        expr: device_bgp_peer_state != 6
+        expr: device_bgp_peer_state != 6 and max_over_time(device_bgp_peer_state[7d]) == 6
         for: 2m
         labels:
           severity: critical
         annotations:
           summary: "{{ $labels.device }} BGP peer {{ $labels.peer }}{{ if $labels.vrf }} in {{ $labels.vrf }}{{ end }} not established"
+
+      - alert: BGPPeerNotEstablished
+        expr: device_bgp_peer_state != 6 unless max_over_time(device_bgp_peer_state[7d]) == 6
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.device }} BGP peer {{ $labels.peer }}{{ if $labels.vrf }} in {{ $labels.vrf }}{{ end }} has not been established at any point in the last 7 days (a configured neighbour that cannot connect)"
 
       - alert: BGPPeerFlapping
         expr: increase(device_bgp_fsm_transitions[15m]) > 3
@@ -473,8 +489,11 @@ groups:
         annotations:
           summary: "{{ $labels.device }} BGP peer {{ $labels.peer }} dropped >1000 prefixes"
 
+      # Every peer that was established in the last 7 days is now down. (Was
+      # `count by (device) (device_bgp_peer_state == 6) == 0`, which could never
+      # fire: a device with no established peer has no group to count.)
       - alert: BGPAllPeersDown
-        expr: count by (device) (device_bgp_peer_state == 6) == 0
+        expr: count by (device) (max_over_time(device_bgp_peer_state[7d]) == 6) unless on (device) count by (device) (device_bgp_peer_state == 6)
         for: 2m
         labels:
           severity: critical
@@ -1688,6 +1707,10 @@ groups:
             partially rejected. In that case the drop counter is a SYMPTOM of
             the outage, not the fault: fix the consumer first
             (docs/runbooks/engine-not-consuming.md), then re-read this.
+            A record that simply makes no RCA signal is NOT a drop and has its
+            own series (traps_withheld, traps_unclassified, traps_unattributed;
+            2026-11-29 — before that split a never-established BGP neighbour
+            kept this alert lit on the lab for months).
 
       - alert: CorrProbeLaneFlatlined
         # The prober ticks 24/7 (30-60s interval), so probes_received must always

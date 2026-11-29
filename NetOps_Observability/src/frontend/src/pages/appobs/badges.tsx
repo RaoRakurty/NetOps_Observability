@@ -10,6 +10,8 @@
 
 import { ReactNode, useEffect } from "react";
 import { Chip } from "../../components/noc";
+import { PillSelect, StatusChip } from "../../components/kit";
+import type { StatusKind } from "../../components/kit";
 import { providerDescriptor, providerConsoleName } from "./providers";
 import CloudGlyph from "../../components/CloudGlyph";
 import type { Confidence, Health, RootDomain, AttrSource, UnderlayState, RcaDrawerModel, EvidenceCategory } from "./types";
@@ -90,62 +92,61 @@ export function OriginCell({ providers }: { providers: string[] }) {
   );
 }
 
-// Finding-category badge — the anti-black-box ledger. Discriminating (the
-// differentiator) reads as accent; contradicting as crit; missing stays muted
-// (an honest gap, not an alarm); recovery and grounded read calm-positive.
-const EV_CAT_META: Record<EvidenceCategory, { label: string; tone: string }> = {
-  grounded: { label: "Grounded", tone: "var(--ok)" },
-  contradicting: { label: "Contradicting", tone: "var(--crit)" },
-  discriminating: { label: "Discriminating", tone: "var(--accent)" },
-  missing: { label: "Missing", tone: "var(--fg-subtle)" },
-  recovery: { label: "Recovery", tone: "var(--ok)" },
+// ── States are kit StatusChips (visual language rules 2–4) ──────────────────
+// Every state below is an icon + a word + one semantic colour; the accent is
+// never a state colour (it marks only the selected item, the primary action,
+// links and focus), and a descriptive value (which domain, which provider)
+// stays neutral.
+
+/** The cloud surface's older tone tokens, read as a kit status kind — so a
+ *  table that still carries a token (readiness STATUS_META, data mode) renders
+ *  the same StatusChip as everything else. */
+export function toneKind(tone: string | undefined): StatusKind {
+  switch (tone) {
+    case "var(--ok)": case "var(--good)": return "ok";
+    case "var(--warn)": return "warn";
+    case "var(--crit)": case "var(--bad)": return "bad";
+    case "var(--info)": case "var(--accent)": return "info";
+    default: return "neutral";
+  }
+}
+
+const cap = (s: string): string => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
+
+// Finding-category badge — the anti-black-box ledger. Contradicting is the
+// alarm; discriminating (the differentiator) is information; missing stays
+// neutral (an honest gap, not an alarm); recovery and grounded read positive.
+const EV_CAT_META: Record<EvidenceCategory, { label: string; kind: StatusKind }> = {
+  grounded: { label: "Grounded", kind: "confirmed" },
+  contradicting: { label: "Contradicting", kind: "bad" },
+  discriminating: { label: "Discriminating", kind: "info" },
+  missing: { label: "Missing", kind: "unknown" },
+  recovery: { label: "Recovery", kind: "resolved" },
 };
 
 export function EvidenceCategoryBadge({ category }: { category: EvidenceCategory }) {
   const m = EV_CAT_META[category];
-  return <Chip label={m.label} tone={m.tone} title={`evidence: ${m.label.toLowerCase()}`} />;
+  return <StatusChip kind={m.kind} label={m.label} title={`evidence: ${m.label.toLowerCase()}`} />;
 }
 
-// Confidence ladder → tone. Higher confidence reads stronger; unknown is visible but
-// calm (muted), not alarming — alarm is reserved for health/severity.
-const CONF_TONE: Record<Confidence, string> = {
-  confirmed: "var(--ok)",
-  strong: "var(--accent)",
-  suspected: "var(--warn)",
-  weak: "var(--fg-subtle)",
-  unknown: "var(--fg-subtle)",
+// Confidence ladder. Confirmed is the positive state, suspected the amber one;
+// "strong" is information (stronger than suspected, not yet confirmed); weak and
+// unknown are neutral — visible, not alarming.
+const CONF_KIND: Record<Confidence, StatusKind> = {
+  confirmed: "confirmed", strong: "info", suspected: "suspected", weak: "neutral", unknown: "unknown",
 };
 
 export function ConfidenceBadge({ level, title }: { level: Confidence; title?: string }) {
-  return <Chip label={level} tone={CONF_TONE[level]} title={title ?? `confidence: ${level}`} />;
+  return <StatusChip kind={CONF_KIND[level] ?? "unknown"} label={cap(level)} title={title ?? `confidence: ${level}`} />;
 }
 
-// Health → tone. Down/degraded use the severity ramp; unknown stays muted (honest,
-// not alarming) unless the row's traffic/impact elevates it elsewhere.
-const HEALTH_TONE: Record<Health, string> = {
-  healthy: "var(--ok)",
-  degraded: "var(--warn)",
-  down: "var(--crit)",
-  unknown: "var(--fg-subtle)",
+const HEALTH_KIND: Record<Health, StatusKind> = {
+  healthy: "healthy", degraded: "degraded", down: "down", unknown: "unknown",
 };
 
 export function HealthBadge({ status }: { status: Health }) {
-  return <Chip label={status} tone={HEALTH_TONE[status]} />;
+  return <StatusChip kind={HEALTH_KIND[status] ?? "unknown"} label={cap(status)} />;
 }
-
-// Root-domain badge — which domain owns the incident. Calm accent by default; the
-// network/provider domains lean warn to read as "outside the app".
-const DOMAIN_TONE: Partial<Record<RootDomain, string>> = {
-  application: "var(--accent)",
-  deployment: "var(--warn)",
-  database_dependency: "var(--warn)",
-  cloud_security_policy: "var(--warn)",
-  cloud_network: "var(--warn)",
-  hybrid_underlay: "var(--warn)",
-  cloud_provider: "var(--crit)",
-  external_saas: "var(--fg-subtle)",
-  unknown: "var(--fg-subtle)",
-};
 
 // Short, OFFICIAL labels — never truncate "DATABASE DEPENDE…". (Chip never clips; the
 // .ao-root class keeps it on one line at a readable width.)
@@ -157,8 +158,10 @@ const ROOT_LABEL: Record<RootDomain, string> = {
   identity_auth: "Identity/Auth", database_dependency: "Database", unknown: "Unknown",
 };
 
+// Which domain owns the incident is a DESCRIPTION, so it is a neutral chip
+// (rule 4). The old per-domain hues read as states that were never measured.
 export function RootDomainBadge({ domain }: { domain: RootDomain }) {
-  return <span className="ao-root"><Chip label={ROOT_LABEL[domain]} tone={DOMAIN_TONE[domain] ?? "var(--fg-subtle)"} /></span>;
+  return <span className="ao-root"><Chip label={ROOT_LABEL[domain]} /></span>;
 }
 
 // Underlay involvement → explicit text + tone (never a bare "—").
@@ -174,7 +177,7 @@ export function underlayDisplay(u: UnderlayState): { text: string; tone: string 
 
 export function UnderlayCell({ u }: { u: UnderlayState }) {
   const d = underlayDisplay(u);
-  return <span className="ao-underlay" style={{ color: d.tone }}>{d.text}</span>;
+  return <span className="ao-underlay"><StatusChip kind={toneKind(d.tone)} label={d.text} /></span>;
 }
 
 // Console pivot — the deep-link from a Correlix row into the provider's own
@@ -265,15 +268,11 @@ export function FilterBar({ filters, value, onChange, children }: {
   children?: ReactNode;
 }) {
   return (
-    <div className="ao-filterbar">
+    <div className="ao-filterbar kit-toolbar">
       {filters.map((f) => (
-        <label key={f.key} className="ao-filter">
-          <span className="ao-filter-l">{f.label}</span>
-          <select className="ao-select" value={value[f.key] ?? ""} onChange={(e) => onChange(f.key, e.target.value)}>
-            <option value="">all</option>
-            {f.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-          </select>
-        </label>
+        <PillSelect key={f.key} label={f.label} lead={f.label} value={value[f.key] ?? ""}
+          onChange={(v) => onChange(f.key, v)}
+          options={[{ value: "", label: "All" }, ...f.options]} />
       ))}
       {children}
     </div>

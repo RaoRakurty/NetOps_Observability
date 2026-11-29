@@ -19,7 +19,8 @@ import type { DemChangesResponse, DemCohort, DemWindow } from "../../services/ap
 import { fmtDateTime } from "../../lib/time";
 import ChangeDiff from "./ChangeDiff";
 import ChangeRecord from "./ChangeRecord";
-import { ProvenanceChip, Loading, LoadError, Panel } from "./honest";
+import { FilterText, ProvenanceChip, Loading, LoadError, Panel } from "./honest";
+import { PillSelect } from "../../components/kit";
 import { useDemRead } from "./state";
 import type { DxRoute } from "./state";
 
@@ -56,25 +57,15 @@ export default function ExperienceChanges({ window: win, route }: {
     <div className="dx-section">
       {id && <ChangeRecord id={id} onShowAll={() => route.setParam("id", "")} />}
       <Panel title="Change feed" label="Change feed filters">
-        <div className="dx-field-row">
-          <div className="dx-field">
-            <label htmlFor="dx-ch-type">Kind of change</label>
-            <select id="dx-ch-type" value={type}
-              onChange={(e) => route.setParam("type", e.target.value)}>
-              <option value="">Any kind</option>
-              {TYPES.map((t) => <option key={t} value={t}>{typeWords(t)}</option>)}
-            </select>
-          </div>
-          <div className="dx-field">
-            <label htmlFor="dx-ch-app">Application</label>
-            <input id="dx-ch-app" value={app} placeholder="Any application"
-              onChange={(e) => route.setParam("app", e.target.value)} />
-          </div>
-          <div className="dx-field">
-            <label htmlFor="dx-ch-site">Site</label>
-            <input id="dx-ch-site" value={site} placeholder="Any site"
-              onChange={(e) => route.setParam("site", e.target.value)} />
-          </div>
+        <div className="kit-toolbar">
+          <PillSelect id="dx-ch-type" label="Kind of change" lead="Kind" icon="git-compare"
+            value={type} onChange={(v) => route.setParam("type", v)}
+            options={[{ value: "", label: "Any kind" },
+              ...TYPES.map((t) => ({ value: t, label: typeWords(t) }))]} />
+          <FilterText id="dx-ch-app" label="Application" icon="app-window" value={app}
+            placeholder="Any application" onChange={(v) => route.setParam("app", v)} />
+          <FilterText id="dx-ch-site" label="Site" icon="map-pin" value={site}
+            placeholder="Any site" onChange={(v) => route.setParam("site", v)} />
         </div>
       </Panel>
 

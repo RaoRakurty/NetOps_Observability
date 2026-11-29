@@ -19,7 +19,7 @@
 import { api } from "../../services/api";
 import type { DemSourceHealth, DemDataHealthResponse, DemWindow } from "../../services/api";
 import { fmtDateTime } from "../../lib/time";
-import { Loading, LoadError, NotMeasured, Panel, pct, reasonText } from "./honest";
+import { Loading, LoadError, NotMeasured, Panel, SourceStateChip, pct, reasonText } from "./honest";
 import { useDemRead } from "./state";
 import RumSetup from "./RumSetup";
 
@@ -91,7 +91,7 @@ function SourceCard({ s }: { s: DemSourceHealth }) {
     <section className={`dx-src dx-src--${s.state}`} aria-label={`${s.label} telemetry source`}>
       <div className="dx-src-head">
         <h3 className="dx-h3">{s.label}</h3>
-        <span className="dx-chip">{STATE_WORDS[s.state] ?? s.state}</span>
+        <SourceStateChip state={s.state} label={STATE_WORDS[s.state] ?? s.state} />
       </div>
 
       <p className="dx-cap">{s.detail || reasonText(s.state)}</p>

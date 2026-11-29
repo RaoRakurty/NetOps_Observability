@@ -20,7 +20,9 @@ type oncePoller interface {
 // Characterization of the CDP/LLDP poll-cycle harness (#147 T4): the two
 // collectors must report identical cycle semantics — a collector with no
 // targets is healthy-and-idle; a device that ANSWERS but has no neighbours
-// counts as answered (healthy) yet not reachable; a device whose walk fails
+// counts as answered, healthy AND reachable (2026-11-29: counting it unreachable
+// fired CollectorAllTargetsUnreachable on every network without LLDP/CDP); a
+// device whose walk fails
 // makes the cycle unhealthy and surfaces the partial-blackout error.
 func TestNeighborPollCycleHarness(t *testing.T) {
 	// A local "agent" that answers every request with endOfMibView: the device
@@ -63,8 +65,8 @@ func TestNeighborPollCycleHarness(t *testing.T) {
 			if !st.Healthy || st.Targets != 1 || st.LastError != "" {
 				t.Fatalf("answered-empty cycle status: %+v", st)
 			}
-			if st.Reachable != 0 {
-				t.Fatalf("no neighbours must not count as reachable: %+v", st)
+			if st.Reachable != 1 {
+				t.Fatalf("a device that answered with no neighbours is reachable: %+v", st)
 			}
 		})
 		t.Run(name+"/failed walk degrades the cycle", func(t *testing.T) {
@@ -74,6 +76,9 @@ func TestNeighborPollCycleHarness(t *testing.T) {
 			st := c.Status()
 			if st.Healthy {
 				t.Fatalf("a full blackout must be unhealthy: %+v", st)
+			}
+			if st.Reachable != 0 {
+				t.Fatalf("a device whose walk failed is not reachable: %+v", st)
 			}
 			if !strings.Contains(st.LastError, "1/1 targets did not answer") {
 				t.Fatalf("cycle error not surfaced: %+v", st)

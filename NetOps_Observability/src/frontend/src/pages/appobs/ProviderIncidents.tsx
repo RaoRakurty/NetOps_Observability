@@ -15,11 +15,11 @@
 
 import { useEffect, useState } from "react";
 import DataTable from "../../components/DataTable";
-import { Chip } from "../../components/noc";
 import { Skeleton } from "../../components/ui";
 import { api } from "../../services/api";
 import type { CloudProviderEventRow, CloudSeamTelemetryRow } from "../../services/api";
-import { EmptyState, ProviderBadge, ago } from "./badges";
+import { EmptyState, ProviderBadge, ago, toneKind } from "./badges";
+import { StatusChip } from "../../components/kit";
 import { severityRank } from "../../theme/severity";
 import { timeRank } from "./sortRanks";
 
@@ -72,8 +72,8 @@ export function ProviderIncidentsPanel({ windowHours = 24 }: { windowHours?: num
               render: (e) => <strong>{e.service}</strong> },
             { key: "region", header: "Region", width: 110, sortValue: (e) => e.region, render: (e) => e.region },
             { key: "category", header: "Type", width: 120, sortValue: (e) => e.category,
-              render: (e) => <Chip label={CATEGORY_LABEL[e.category] ?? e.category}
-                tone={CATEGORY_TONE[e.category] ?? "var(--fg-subtle)"} /> },
+              render: (e) => <StatusChip kind={toneKind(CATEGORY_TONE[e.category])}
+                label={CATEGORY_LABEL[e.category] ?? e.category} /> },
             { key: "status", header: "Status", width: 90, sortValue: (e) => e.status,
               render: (e) => e.status === "—" ? <span className="ao-muted">—</span> : e.status },
             { key: "summary", header: "What the provider says", width: 300, sortValue: (e) => e.summary,
@@ -129,8 +129,8 @@ export function SeamHealthStrip({ windowHours = 24 }: { windowHours?: number }) 
           {seams.map((s) => (
             <span role="listitem" key={s.seam_id}
               title={`${s.seam_id} · ${s.kind} · last seen ${s.last_seen} · ${s.events} event${s.events === 1 ? "" : "s"} in the window`}>
-              <Chip label={`${seamShortLabel(s.seam_id)} · ${s.state}`}
-                tone={SEAM_STATE_TONE[s.state] ?? "var(--fg-subtle)"} />
+              <StatusChip kind={toneKind(SEAM_STATE_TONE[s.state])}
+                label={`${seamShortLabel(s.seam_id)} · ${s.state}`} />
             </span>
           ))}
         </div>

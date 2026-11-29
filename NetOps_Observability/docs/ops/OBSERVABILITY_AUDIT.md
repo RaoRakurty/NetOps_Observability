@@ -323,7 +323,7 @@ Exposed Prometheus series (all live-verified except where noted):
 
 | Series | Meaning | Investigate |
 |---|---|---|
-| `corr_ingest_events{counter}` | per-lane received/accepted/dropped counters (`syslog_received`, `metrics_dropped_no_identity`, `cloud_dropped`, …) | `*_dropped` rising (`CorrEventsDroppedRising`); received flat while the bus moves (`CorrProbeLaneFlatlined`) |
+| `corr_ingest_events{counter}` | per-lane received/accepted/dropped counters (`syslog_received`, `metrics_dropped_no_identity`, `cloud_dropped`, …); `*_dropped` = rejected only — a trap that makes no signal is `traps_withheld` / `traps_unclassified` / `traps_unattributed` (2026-11-29) | `*_dropped` rising (`CorrEventsDroppedRising`); received flat while the bus moves (`CorrProbeLaneFlatlined`) |
 | `corr_deadletters` | engine dead-letter count | any increase (`CorrDeadLettersRising`) |
 | `corr_window_signals` | in-memory correlation window depth | > 40k (cap floor 50k = silent eviction; `CorrWindowBufferNearCap`) |
 | `corr_open_objects`, `corr_versions{outcome}` | RCA object churn / damping health | damped:persisted collapsing to 0 in a storm (`CorrVersionChurnUndamped`) |

@@ -86,6 +86,7 @@ import log_redact
 import signals
 from aggregation import AGG_EVICT_REASONS, AggPlane, DeltaClass
 from app_producers import app_identity_from_event
+from bgp_session_admission import BgpSessionAdmission
 from canon import (
     AXES as CANON_AXES,
 )
@@ -192,6 +193,7 @@ from proactive import (
 )
 from producers import (
     UNSCORED_INTERFACE_METRICS,
+    bgp_not_session_failure_total,
     clock_skew_signal,
     episode_signal,
     flow_sample,
@@ -925,7 +927,10 @@ PROACTIVE = ProactiveMonitor()
 # a raise pending at a restart is not released (its raw row is in corr_signals).
 # Gate + release at the window entry (buffer_signal) and the engine loop.
 RESOURCE_DWELL = ResourceDwell()
-PROACTIVE_SIGNALS = 0    # signals a PROMOTED check emitted (0 while all shadow)
+# Tracker 495: the metric lane's BGP admission — a peer whose state series has never
+# shown ESTABLISHED is not scored (bgp_session_admission.py). Keyed (tenant, peer).
+BGP_SESSION_ADMISSION = BgpSessionAdmission()
+PROACTIVE_SIGNALS = 0   # signals a PROMOTED check emitted (0 while all shadow)
 DEADLETTER_COUNT = 0  # exposed via /healthz; provenance is never guessed
 
 # Metric-lane observability counters (exposed via /healthz). The netops.metrics
@@ -962,7 +967,16 @@ TRAPS_RECEIVED = 0             # consumed from netops.snmptrap (Commit 3)
 TRAPS_NORMALIZED = 0           # classified into a control_plane signal
 TRAPS_RECANON = 0              # C8: re-attributed to a device via the C7.1 EntityResolver
 TRAPS_RECANON_DECLINED = 0     # 387 PR 13c': the receiver tried every rung with proof; not re-attributed
-TRAPS_DROPPED = 0              # unclassified — kept searchable, no RCA signal
+# 2026-11-29: TRAPS_DROPPED counted rejections AND every trap that simply made
+# no signal, so on the lab it ran at ~75% of traps_received — 97% of it cEDGE-81's
+# never-established BGP peer retrying (six MIB families per retry), which the
+# engine withholds ON PURPOSE — and CorrEventsDroppedRising ("events are being
+# rejected") fired permanently (already noted, 51% "by design", in the
+# 2026-07-21 audit F-44). The four outcomes are now separate series:
+TRAPS_DROPPED = 0              # REJECTED: tenant refused (quarantined) or dead-lettered
+TRAPS_UNATTRIBUTED = 0         # no inventory device: searchable, no RCA signal
+TRAPS_UNCLASSIFIED = 0         # no family matched: searchable, no RCA signal (anti-noise)
+TRAPS_WITHHELD = 0             # classified, deliberately no signal (BGP not-a-session-failure)
 # tracker 376: one BGP session transition reported by several trap families
 # (RFC 4273 + CISCO-BGP4-MIB cbgp* + cbgpPeer2*, up to six traps) is ONE signal.
 TRAP_TRANSITIONS = TransitionCollapser()
@@ -9564,6 +9578,21 @@ BATCH_ROWS_IDENTITY_COLLAPSED = 0
 # thrash case: the supervisor rebuilds the CONSUMER, not the process). Bounded
 # per §9; a successful offset commit clears it (nothing left to replay).
 CORR_BATCH_COMMIT_GUARD_MAX = int(os.environ.get("CORR_BATCH_COMMIT_GUARD_MAX", "100000"))
+# Tracker 496: identities of rows that LANDED, kept ACROSS offset commits. The
+# commit guard above covers a Kafka REDELIVERY (same message, offsets not yet
+# committed) and is cleared on commit. A PRODUCER-side duplicate is a different
+# message: the security producer (internal/secbus, at-least-once by contract —
+# "the deterministic native_id makes a redelivery idempotent downstream")
+# retries a whole batch when the bus bridge accepted part of it, so the same
+# signal_id arrives again as a NEW message, possibly after the first copy's
+# offset has committed. Measured 2026-11-24 20:59:56: one threat scan's 15
+# findings consumed twice 85 ms apart (9, then all 15) -> 9 duplicate
+# corr_signals rows. Only rows with a deterministic signal_id are remembered
+# (keyed tenant + signal_id, §3a), never content-hash identities; bounded per
+# table (§9), oldest evicted first. Covers the producer's retry horizon
+# (seconds) with a wide margin at lab and storm rates.
+CORR_BATCH_LANDED_GUARD_MAX = int(os.environ.get("CORR_BATCH_LANDED_GUARD_MAX", "50000"))
+BATCH_ROWS_LANDED_DEDUPED = 0  # producer-duplicate rows dropped by the landed guard
 
 
 class _TableBatch:
@@ -9605,6 +9634,9 @@ class CHBatcher:
         # CORR_BATCH_COMMIT_GUARD_MAX above). OrderedDict as a bounded
         # insertion-ordered set: oldest identities evict first.
         self._flushed_uncommitted: dict[str, OrderedDict] = {}
+        # Tracker 496: (tenant, signal_id) of rows that LANDED, NOT cleared on
+        # commit (see CORR_BATCH_LANDED_GUARD_MAX).
+        self._landed: dict[str, OrderedDict] = {}
         self._lock = asyncio.Lock()
 
     @staticmethod
@@ -9617,6 +9649,17 @@ class CHBatcher:
             return str(rid)
         return hashlib.sha256(
             json.dumps(row, sort_keys=True, default=str).encode()).hexdigest()
+
+    @staticmethod
+    def _landed_identity(row: dict) -> str | None:
+        """Tracker 496: the cross-commit identity of a row, or None when the row
+        has no deterministic signal_id (content-hash identities are never
+        remembered across commits). Tenant-qualified (§3a): two tenants never
+        share a slot even if their ids collided."""
+        rid = row.get("signal_id")
+        if not rid:
+            return None
+        return f"{row.get('tenant_id') or ''}\x00{rid}"
 
     def pending(self) -> int:
         return (sum(len(b.rows) for b in self._batches.values())
@@ -9631,6 +9674,7 @@ class CHBatcher:
         self._batches.clear()
         self._retry.clear()
         self._flushed_uncommitted.clear()
+        self._landed.clear()
         return n
 
     def note_committed(self) -> None:
@@ -9648,7 +9692,7 @@ class CHBatcher:
                    for b in self._batches.values())
 
     async def add(self, table: str, row: dict) -> None:
-        global BATCH_ROWS_REPLAY_DEDUPED, BATCH_ROWS_IDENTITY_COLLAPSED
+        global BATCH_ROWS_REPLAY_DEDUPED, BATCH_ROWS_IDENTITY_COLLAPSED, BATCH_ROWS_LANDED_DEDUPED
         b = self._batches.get(table)
         if b is None:
             b = self._batches[table] = _TableBatch()
@@ -9670,6 +9714,14 @@ class CHBatcher:
             # the row already LANDED; re-adding it would re-insert it under a
             # different batch token and duplicate it (plain MergeTree).
             BATCH_ROWS_REPLAY_DEDUPED += 1
+            return
+        lid = self._landed_identity(row)
+        if lid is not None and lid in self._landed.get(table, ()):
+            # Tracker 496: a producer-side duplicate (a NEW message carrying a
+            # signal_id that already landed, its offset possibly committed).
+            # Counted on corr_signal_batch{event="rows_landed_deduped"}.
+            BATCH_ROWS_LANDED_DEDUPED += 1
+            log.debug("batch landed-identity dedup: table=%s identity=%s", table, rid)
             return
         b.ids.add(rid)
         b.rows.append(row)
@@ -9789,6 +9841,15 @@ class CHBatcher:
             guard[rid] = None
         while len(guard) > CORR_BATCH_COMMIT_GUARD_MAX:
             guard.popitem(last=False)
+        # Tracker 496: remember what landed ACROSS commits (producer duplicates).
+        landed = self._landed.setdefault(table, OrderedDict())
+        for row in b.rows:
+            lid = self._landed_identity(row)
+            if lid is not None:
+                landed[lid] = None
+                landed.move_to_end(lid)
+        while len(landed) > CORR_BATCH_LANDED_GUARD_MAX:
+            landed.popitem(last=False)
 
     @staticmethod
     def _quarantine_rows(table: str, rows: list[dict],
@@ -13037,6 +13098,16 @@ async def handle_metric(ev: dict) -> None:
         METRICS_SERIES_UNIT_REJECTED += 1
         return
 
+    # Tracker 495 (stage [1]): only an ESTABLISHED session going down is a BGP
+    # session failure (owner, tracker 387) — the trap and controller lanes already
+    # withhold a never-established down. A peer whose FSM-state series has never
+    # shown established moves idle <-> active forever, and CUSUM read every move
+    # as a flap. Not scored, counted (/healthz ingest.metrics_bgp_not_established,
+    # corr_metric_bgp_not_established_total). No state evidence: as before.
+    if kind_prefix == "bgp_state_anomaly" and not BGP_SESSION_ADMISSION.admit(
+            tenant, entity_id, metric, value):
+        return
+
     # tracker 379 (stage [2]): a running total is not a level. Score the RATE;
     # the first sample of a series, a reset/wrap, and a non-advancing clock are
     # counted (COUNTER_RATES.counts → /healthz) and not scored.
@@ -13337,6 +13408,7 @@ async def handle_snmptrap(ev: dict) -> None:
     and create NO RCA signal (the anti-noise guardrail). The OpenSearch path is
     untouched — this is an ADDITIONAL evidence lane, not a replacement."""
     global DEADLETTER_COUNT, TRAPS_RECEIVED, TRAPS_NORMALIZED, TRAPS_DROPPED, TRAPS_RECANON, TRAPS_RECANON_DECLINED
+    global TRAPS_UNATTRIBUTED, TRAPS_UNCLASSIFIED, TRAPS_WITHHELD
     # A record from an older receiver can still carry the v1/v2c community for
     # the bus retention window. Nothing here reads it; removing it means no
     # dead-letter path below can keep it.
@@ -13389,15 +13461,24 @@ async def handle_snmptrap(ev: dict) -> None:
         TRAPS_DROPPED += 1
         keep_deadletter_payload("trap", ev, exc)
         return
+    withheld_before = bgp_not_session_failure_total()
     try:
         sig = trap_control_signal(ev, tenant, datetime.now(timezone.utc))
     except DeadLetter as exc:
         DEADLETTER_COUNT += 1
+        TRAPS_DROPPED += 1
         keep_deadletter_payload("trap", ev, exc)
         log.warning("dead-letter (trap): %s", exc)
         return
     if sig is None:
-        TRAPS_DROPPED += 1   # unclassified — no RCA signal, kept searchable
+        # No RCA signal; the trap stays searchable. Say which kind of "none" —
+        # none of these is a rejection, so none is counted as dropped.
+        if not device:
+            TRAPS_UNATTRIBUTED += 1
+        elif bgp_not_session_failure_total() != withheld_before:
+            TRAPS_WITHHELD += 1
+        else:
+            TRAPS_UNCLASSIFIED += 1
         return
     # Tracker 380: a session-up arrives as bgp_adjacency_change_clear; it is a leg
     # of the same transition stream, so the collapser must still see it (down →
@@ -15098,6 +15179,12 @@ def _metrics_text(health: dict | None = None) -> str:
         "# TYPE corr_controller_bgp_not_session_failure_total counter",]
     for _cls, _hits in sorted(controller_events_mod.BGP_NOT_A_SESSION_FAILURE.items()):
         lines.append(f'corr_controller_bgp_not_session_failure_total{{class="{_cls}"}} {_hits}')
+    # Tracker 495, the metric lane: BGP samples of a peer whose state has never been
+    # established in this process — not scored. Unlabelled (one series).
+    lines += [
+        "# HELP corr_metric_bgp_not_established_total BGP metric samples of a peer never seen established, which are NOT scored.",
+        "# TYPE corr_metric_bgp_not_established_total counter",
+        f"corr_metric_bgp_not_established_total {BGP_SESSION_ADMISSION.not_established}",]
     _proactive = proactive_stats()
     lines += [
         # A4 proactive checks. The SAME split as the parser's shadow series and
@@ -15198,6 +15285,10 @@ def _metrics_text(health: dict | None = None) -> str:
         f'corr_signal_batch{{event="rows_flushed"}} {BATCH_ROWS_FLUSHED}',
         f'corr_signal_batch{{event="rows_quarantined"}} {BATCH_ROWS_QUARANTINED}',
         f'corr_signal_batch{{event="rows_replay_deduped"}} {BATCH_ROWS_REPLAY_DEDUPED}',
+        # tracker 496: producer-side duplicates (same signal_id, a NEW message,
+        # after the first copy landed). Expected near zero; a rise means a
+        # producer is retrying partially-accepted batches.
+        f'corr_signal_batch{{event="rows_landed_deduped"}} {BATCH_ROWS_LANDED_DEDUPED}',
         # tracker 198: in-batch drops on an identity already pending. Expected to
         # track redelivery; a rise with no rebalance means distinct events are
         # sharing a native_id and evidence is being discarded.
@@ -16388,7 +16479,10 @@ def _health_payload() -> dict:
             "traps_recanonicalized": TRAPS_RECANON,  # C8: device recovered via EntityResolver
             # 387 PR 13c': the receiver tried every rung with proof, so no recovery by address
             "traps_recanon_declined": TRAPS_RECANON_DECLINED,
-            "traps_dropped": TRAPS_DROPPED,
+            "traps_dropped": TRAPS_DROPPED,          # rejected only (tenant refused / dead-letter)
+            "traps_unattributed": TRAPS_UNATTRIBUTED,
+            "traps_unclassified": TRAPS_UNCLASSIFIED,
+            "traps_withheld": TRAPS_WITHHELD,        # BGP not-a-session-failure, by class: corr_trap_bgp_not_session_failure_total
             # tracker 379: cumulative counters → rates before the episode detector.
             "metrics_counter_seeded": COUNTER_RATES.counts["seed"],
             "metrics_counter_rated": COUNTER_RATES.counts["rate"],
@@ -16400,6 +16494,8 @@ def _health_payload() -> dict:
             "series_cross_source_dropped": DETECTOR.cross_source_dropped,
             "series_unit_rejected": METRICS_SERIES_UNIT_REJECTED,
             "metrics_not_scored": METRICS_NOT_SCORED,
+            # Tracker 495: BGP samples of a peer never seen established (not scored).
+            "metrics_bgp_not_established": BGP_SESSION_ADMISSION.not_established,
             # Tracker 489: CPU/memory threshold raises held, suppressed and released.
             "resource_dwell": RESOURCE_DWELL.health(),
             # 3.9.0: the storm backlog arm's ignored lagging evidence; the path-hop

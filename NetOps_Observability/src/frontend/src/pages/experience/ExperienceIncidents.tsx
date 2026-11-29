@@ -16,7 +16,8 @@
 import { api } from "../../services/api";
 import type { DemIncidentsResponse, DemSeverity, DemWindow } from "../../services/api";
 import { IncidentTable } from "./incidentTable";
-import { Loading, LoadError, Panel, reasonText } from "./honest";
+import { FilterText, Loading, LoadError, Panel, reasonText } from "./honest";
+import { PillSelect } from "../../components/kit";
 import { useDemRead } from "./state";
 import type { DxRoute } from "./state";
 import AskIris from "../../components/AskIris";
@@ -45,25 +46,15 @@ export default function ExperienceIncidents({ window: win, route, onIncident }: 
   return (
     <div className="dx-section">
       <Panel title="Experience incidents" label="Experience incident filters">
-        <div className="dx-field-row">
-          <div className="dx-field">
-            <label htmlFor="dx-inc-sev">Severity</label>
-            <select id="dx-inc-sev" value={severity}
-              onChange={(e) => route.setParam("severity", e.target.value)}>
-              <option value="">Any severity</option>
-              {SEVERITIES.map((s) => <option key={s} value={s}>{s}</option>)}
-            </select>
-          </div>
-          <div className="dx-field">
-            <label htmlFor="dx-inc-app">Application</label>
-            <input id="dx-inc-app" value={app} placeholder="Any application"
-              onChange={(e) => route.setParam("app", e.target.value)} />
-          </div>
-          <div className="dx-field">
-            <label htmlFor="dx-inc-journey">Journey</label>
-            <input id="dx-inc-journey" value={journey} placeholder="Any journey"
-              onChange={(e) => route.setParam("journey", e.target.value)} />
-          </div>
+        <div className="kit-toolbar">
+          <PillSelect id="dx-inc-sev" label="Severity" lead="Severity" icon="alert-triangle"
+            value={severity} onChange={(v) => route.setParam("severity", v)}
+            options={[{ value: "", label: "Any" },
+              ...SEVERITIES.map((s) => ({ value: s, label: s.charAt(0).toUpperCase() + s.slice(1) }))]} />
+          <FilterText id="dx-inc-app" label="Application" icon="app-window" value={app}
+            placeholder="Any application" onChange={(v) => route.setParam("app", v)} />
+          <FilterText id="dx-inc-journey" label="Journey" icon="route" value={journey}
+            placeholder="Any journey" onChange={(v) => route.setParam("journey", v)} />
         </div>
         {(severity || app || journey) && (
           <div className="dx-actions">

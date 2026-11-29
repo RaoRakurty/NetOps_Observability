@@ -53,6 +53,11 @@ foot of the rail switches to the icon-only rail, and the choice is remembered.
   opened collapsible page (Digital Experience, Cloud).
 - The collapsed icon rail and its hover menus use the same rules: grey icons,
   and the accent only on hover and on the active section.
+- The in-page tab strips follow the menu: each tab has its 16px grey icon and
+  14px label, and the selected tab has an accent underline and an accent icon
+  (Digital Experience's seven tabs, Cloud's six, Cloud Logs' lanes). Filter rows
+  under a tab are kit `PillSelect`s, with free-text filters in the same pill
+  shape.
 
 All menu colours come from the theme's `--rail-*` tokens, so every theme
 restyles the menu without rules of its own. `nav.icons.test.ts` fails if a menu

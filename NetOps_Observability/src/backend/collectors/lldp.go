@@ -137,10 +137,16 @@ func (c *lldpCollector) pollOnce(ctx context.Context) {
 // topology if the collector dies, ADR 0001 share-via-Redis), emit the cycle's
 // health metrics, and stamp the collector status.
 //
-// answered counts devices whose walk SUCCEEDED, which is the health signal;
-// reachable counts the subset that actually reported neighbours. A device with
-// no neighbours (e.g. a non-Cisco box with no CDP) answered fine and must not
-// count as a failure.
+// answered counts devices whose walk SUCCEEDED: that is the health signal AND
+// what collector_targets_reachable / Status.Reachable report, as in every other
+// collector (bgp_vrf_peers, sdwan_overlay). A device with no neighbours (no LLDP
+// enabled, or a non-Cisco box with no CDP) answered fine and must not count as a
+// failure. Until 2026-11-29 reachable counted only the devices that reported
+// neighbours, so a network without LLDP/CDP read 0/N reachable and fired the
+// critical CollectorAllTargetsUnreachable forever while every device answered.
+// How many devices reported neighbours is withNeighbors
+// (collector_targets_with_neighbors); the neighbour total is
+// collector_<name>_neighbors.
 func pollNeighborsOnce(ctx context.Context, name string, targetsFn TargetFunc, redisKey string,
 	poll func(ctx context.Context, addr string, creds snmpCreds, devID string, now int64) ([]LLDPNeighbor, error),
 	mu *sync.RWMutex, status *Status) {
@@ -150,7 +156,7 @@ func pollNeighborsOnce(ctx context.Context, name string, targetsFn TargetFunc, r
 	}
 	start := time.Now()
 	now := start.UnixMilli()
-	reachable := 0
+	withNeighbors := 0
 	answered := 0
 	var all []LLDPNeighbor
 	var lastErr string
@@ -166,7 +172,7 @@ func pollNeighborsOnce(ctx context.Context, name string, targetsFn TargetFunc, r
 		}
 		answered++
 		if len(neigh) > 0 {
-			reachable++
+			withNeighbors++
 			all = append(all, neigh...)
 		}
 	}
@@ -182,14 +188,15 @@ func pollNeighborsOnce(ctx context.Context, name string, targetsFn TargetFunc, r
 	emitMetrics(ctx, strings.Join([]string{
 		collectorUpLine(name, healthy, now),
 		fmt.Sprintf(`collector_targets{collector=%q} %d %d`, name, len(targets), now),
-		fmt.Sprintf(`collector_targets_reachable{collector=%q} %d %d`, name, reachable, now),
+		fmt.Sprintf(`collector_targets_reachable{collector=%q} %d %d`, name, answered, now),
+		fmt.Sprintf(`collector_targets_with_neighbors{collector=%q} %d %d`, name, withNeighbors, now),
 		fmt.Sprintf(`collector_%s_neighbors{collector=%q} %d %d`, name, name, len(all), now),
 	}, "\n"))
 
 	mu.Lock()
 	status.LastTick = start.UTC()
 	status.Targets = len(targets)
-	status.Reachable = reachable
+	status.Reachable = answered
 	status.LastPollMillis = time.Since(start).Milliseconds()
 	status.Healthy = healthy
 	status.LastError = cycleError(len(targets), answered, lastErr)

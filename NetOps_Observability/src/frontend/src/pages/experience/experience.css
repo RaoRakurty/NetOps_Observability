@@ -25,11 +25,14 @@
   appearance: none; background: transparent; border: 0;
   border-bottom: 2px solid transparent;
   color: var(--fg-muted); cursor: pointer;
+  display: inline-flex; align-items: center; gap: 6px;
   font-size: var(--fs-sm); font-weight: 500;
   padding: var(--sp-2) var(--sp-3);
 }
+.dx-tab > svg { flex: none; color: var(--fg-subtle); }
 .dx-tab:hover { color: var(--fg); }
 .dx-tab[aria-selected="true"] { color: var(--fg); border-bottom-color: var(--accent); }
+.dx-tab[aria-selected="true"] > svg { color: var(--accent); }
 .dx-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
 .dx-toolbar {
@@ -41,7 +44,7 @@
 .dx-window { display: inline-flex; gap: 0; border: 1px solid var(--border); border-radius: var(--r-2); overflow: hidden; }
 .dx-window button {
   appearance: none; background: var(--surface); border: 0; cursor: pointer;
-  color: var(--fg-muted); font-size: var(--fs-meta); font-weight: 500;
+  color: var(--fg-muted); font-size: var(--fs-sm); font-weight: 500;
   padding: var(--sp-1) var(--sp-3);
 }
 .dx-window button[aria-pressed="true"] { background: var(--surface-2); color: var(--fg); }
@@ -51,7 +54,7 @@
 
 .dx-nm {
   display: inline-flex; flex-direction: column; gap: 2px;
-  color: var(--fg-subtle); font-size: var(--fs-meta); font-style: normal;
+  color: var(--fg-subtle); font-size: var(--fs-sm); font-style: normal;
 }
 .dx-nm-tag {
   align-self: flex-start;
@@ -62,59 +65,40 @@
 .dx-nm-why { color: var(--fg-muted); line-height: 1.45; max-width: 62ch; }
 .dx-nm-detail { color: var(--fg-subtle); line-height: 1.45; max-width: 62ch; }
 
+/* Measured bands (good / fair / poor) and severities are kit StatusChips (icon +
+   word + semantic colour). Only "not measured" keeps a shape of its own: dashed
+   and neutral, so an absence never reads as a fourth band. */
 .dx-band {
   display: inline-flex; align-items: center; gap: var(--sp-1);
-  border: 1px solid currentColor; border-radius: 999px;
-  font-size: var(--fs-micro); font-weight: 600; letter-spacing: 0.02em;
-  padding: 1px var(--sp-2); text-transform: uppercase; white-space: nowrap;
+  border: 1px dashed var(--border-strong); border-radius: 6px;
+  color: var(--fg-subtle); font-size: var(--fs-meta); font-weight: 600;
+  padding: 1px var(--sp-2); white-space: nowrap;
 }
-.dx-band--good { color: var(--ok); }
-.dx-band--fair { color: var(--warn); }
-.dx-band--poor { color: var(--crit); }
-.dx-band--not_measured { color: var(--fg-subtle); border-style: dashed; }
 
-.dx-sev {
-  display: inline-flex; align-items: center;
-  border-radius: var(--r-1); font-size: var(--fs-micro); font-weight: 600;
-  letter-spacing: 0.02em; padding: 1px var(--sp-2); text-transform: uppercase;
-}
-.dx-sev--critical { color: var(--sev-critical); background: var(--sev-critical-bg); }
-.dx-sev--high     { color: var(--sev-error);    background: var(--sev-error-bg); }
-.dx-sev--medium   { color: var(--sev-warning);  background: var(--sev-warning-bg); }
-.dx-sev--low      { color: var(--sev-info);     background: var(--sev-info-bg); }
-.dx-sev--info     { color: var(--sev-debug);    background: var(--sev-debug-bg); }
-
-/* provenance: an inferred item must never look like an observed one. */
+/* provenance: an inferred item must never look like an observed one. How a
+   value was obtained is a DESCRIPTION, not a state, so it stays neutral
+   (visual language rule 4); the shape and the word carry the difference —
+   solid = observed, dashed italic = inferred / simulated, dotted = unknown. */
 .dx-prov {
   display: inline-flex; align-items: center; gap: var(--sp-1);
-  border-radius: var(--r-1); font-size: var(--fs-micro); font-weight: 500;
+  border-radius: var(--r-1); color: var(--fg-muted); font-size: var(--fs-meta); font-weight: 500;
   padding: 0 var(--sp-2); white-space: nowrap;
 }
-.dx-prov--observed { color: var(--ok); border: 1px solid var(--ok); }
-.dx-prov--inferred {
-  color: var(--warn); border: 1px dashed var(--warn);
-  font-style: italic;
-}
+.dx-prov--observed { border: 1px solid var(--border-strong); }
+.dx-prov--inferred { border: 1px dashed var(--border-strong); font-style: italic; }
 .dx-prov--unknown { color: var(--fg-subtle); border: 1px dotted var(--fg-subtle); font-style: italic; }
-.dx-prov--simulated { color: var(--sev-notice); border: 1px dashed var(--sev-notice); font-style: italic; }
+.dx-prov--simulated { border: 1px dashed var(--border-strong); font-style: italic; }
 
 .dx-conf { display: inline-flex; flex-direction: column; gap: 2px; }
-.dx-conf-head { display: inline-flex; align-items: baseline; gap: var(--sp-2); }
+.dx-conf-head { display: inline-flex; align-items: center; gap: var(--sp-2); }
 .dx-conf-num { font-family: var(--font-mono); font-size: var(--fs-sm); font-weight: 600; }
-.dx-conf-tier {
-  font-size: var(--fs-micro); font-weight: 600; letter-spacing: 0.02em;
-  text-transform: uppercase;
-}
-.dx-conf-tier--confirmed { color: var(--ok); }
-.dx-conf-tier--suspected { color: var(--warn); }
-.dx-conf-tier--undetermined { color: var(--fg-subtle); }
 .dx-conf-bar { background: var(--surface-2); border-radius: 999px; height: 4px; width: 100%; }
 .dx-conf-fill { background: var(--accent); border-radius: 999px; height: 100%; }
 .dx-conf-factors { display: grid; gap: 2px; margin: var(--sp-1) 0 0; padding: 0; list-style: none; }
-.dx-conf-factors li { color: var(--fg-muted); font-size: var(--fs-micro); line-height: 1.4; }
+.dx-conf-factors li { color: var(--fg-muted); font-size: var(--fs-sm); line-height: 1.4; }
 .dx-conf-factors b { font-family: var(--font-mono); color: var(--fg); }
 .dx-gate { display: grid; gap: 2px; margin: var(--sp-1) 0 0; padding-left: var(--sp-4); }
-.dx-gate li { color: var(--warn); font-size: var(--fs-micro); line-height: 1.4; }
+.dx-gate li { color: var(--fg-muted); font-size: var(--fs-sm); line-height: 1.4; }
 
 /* ── cards ────────────────────────────────────────────────────────────────── */
 
@@ -130,7 +114,7 @@
 .dx-card:hover { border-color: var(--border-strong); }
 .dx-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .dx-card-label {
-  color: var(--fg-muted); font-size: var(--fs-meta); font-weight: 500;
+  color: var(--fg-muted); font-size: var(--fs-sm); font-weight: 500;
   letter-spacing: 0.01em;
 }
 .dx-card-value {
@@ -151,12 +135,12 @@
 .dx-section-head { display: flex; align-items: baseline; gap: var(--sp-3); flex-wrap: wrap; }
 .dx-h2 { margin: 0; font-size: var(--fs-md); font-weight: 600; color: var(--fg); }
 .dx-h3 { margin: 0; font-size: var(--fs-sm); font-weight: 600; color: var(--fg); }
-.dx-note { color: var(--fg-muted); font-size: var(--fs-meta); line-height: 1.5; margin: 0; max-width: 80ch; }
+.dx-note { color: var(--fg-muted); font-size: var(--fs-sm); line-height: 1.5; margin: 0; max-width: 80ch; }
 .dx-mono { font-family: var(--font-mono); }
 .dx-subtle { color: var(--fg-subtle); }
 .dx-muted { color: var(--fg-muted); }
 
-.dx-table { border-collapse: collapse; font-size: var(--fs-meta); width: 100%; }
+.dx-table { border-collapse: collapse; font-size: var(--fs-sm); width: 100%; }
 .dx-table th {
   border-bottom: 1px solid var(--border); color: var(--fg-muted);
   font-weight: 500; padding: var(--sp-2); text-align: left; white-space: nowrap;
@@ -173,7 +157,7 @@
 
 .dx-chip {
   border: 1px solid var(--border); border-radius: var(--r-1);
-  color: var(--fg-muted); font-size: var(--fs-micro); padding: 0 var(--sp-2);
+  color: var(--fg-muted); font-size: var(--fs-meta); padding: 0 var(--sp-2);
   white-space: nowrap;
 }
 
@@ -182,7 +166,7 @@
 .dx-dims { display: grid; gap: var(--sp-2); margin: 0; padding: 0; list-style: none; }
 .dx-dim { display: grid; gap: 2px; }
 .dx-dim-head { display: flex; align-items: baseline; gap: var(--sp-2); justify-content: space-between; }
-.dx-dim-name { color: var(--fg); font-size: var(--fs-meta); font-weight: 500; }
+.dx-dim-name { color: var(--fg); font-size: var(--fs-sm); font-weight: 500; }
 .dx-dim-w { color: var(--fg-subtle); font-family: var(--font-mono); font-size: var(--fs-micro); }
 .dx-dim-track { background: var(--surface-2); border-radius: 999px; height: 6px; }
 .dx-dim-fill { background: var(--viz-1); border-radius: 999px; height: 100%; }
@@ -213,7 +197,7 @@
 .dx-heat-cell--empty { background: transparent; border-style: dotted; }
 .dx-heat-mark {
   display: block; margin: auto; border-radius: 2px;
-  background: rgb(255 255 255 / 55%);
+  background: color-mix(in srgb, var(--surface) 55%, transparent);
 }
 .dx-heat-legend { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: center; }
 .dx-heat-key { display: inline-flex; align-items: center; gap: var(--sp-1); font-size: var(--fs-micro); color: var(--fg-muted); }
@@ -240,7 +224,7 @@
 }
 .dx-event--inferred { border-left-style: dashed; border-left-color: var(--warn); }
 .dx-event-at { color: var(--fg-subtle); font-family: var(--font-mono); font-size: var(--fs-micro); }
-.dx-event-summary { color: var(--fg); font-size: var(--fs-meta); line-height: 1.45; }
+.dx-event-summary { color: var(--fg); font-size: var(--fs-sm); line-height: 1.45; }
 
 /* ── evidence ─────────────────────────────────────────────────────────────── */
 
@@ -255,7 +239,7 @@
 /* Inferred evidence is visibly a different object from an observed one. */
 .dx-ev-item--inferred { background: var(--surface-2); border-style: dashed; }
 .dx-ev-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
-.dx-ev-summary { color: var(--fg); font-size: var(--fs-meta); font-weight: 500; line-height: 1.45; }
+.dx-ev-summary { color: var(--fg); font-size: var(--fs-sm); font-weight: 500; line-height: 1.45; }
 .dx-ev-meta { color: var(--fg-subtle); font-size: var(--fs-micro); display: flex; flex-wrap: wrap; gap: var(--sp-3); }
 .dx-ev-filters { display: flex; flex-wrap: wrap; gap: var(--sp-1); }
 
@@ -295,11 +279,17 @@
 
 .dx-form { display: grid; gap: var(--sp-3); }
 .dx-field { display: grid; gap: var(--sp-1); }
-.dx-field label { color: var(--fg-muted); font-size: var(--fs-meta); font-weight: 500; }
+.dx-field label { color: var(--fg-muted); font-size: var(--fs-sm); font-weight: 500; }
 .dx-field input, .dx-field select, .dx-field textarea {
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-1);
-  color: var(--fg); font: inherit; font-size: var(--fs-meta); padding: var(--sp-1) var(--sp-2);
+  color: var(--fg); font: inherit; font-size: var(--fs-sm); padding: var(--sp-1) var(--sp-2);
 }
+/* Free-text filters in the kit pill look (honest.tsx FilterText). */
+.dx-filter-text input {
+  appearance: none; border: 0; background: transparent; color: inherit;
+  font: inherit; min-width: 14ch; padding: 0; outline: none;
+}
+.dx-filter-text input::placeholder { color: var(--fg-subtle); }
 .dx-field-row { display: grid; gap: var(--sp-3); grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
 .dx-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 
@@ -309,10 +299,8 @@
   border: 1px solid var(--border); border-radius: var(--r-2);
   display: grid; gap: var(--sp-1); padding: var(--sp-3);
 }
-.dx-src--flowing { border-left: 3px solid var(--ok); }
-.dx-src--stale { border-left: 3px solid var(--warn); }
-.dx-src--off, .dx-src--not_supported { border-left: 3px solid var(--fg-subtle); }
-.dx-src--no_data, .dx-src--misconfigured, .dx-src--permission_denied { border-left: 3px solid var(--crit); }
+/* A source's state is its StatusChip (honest.tsx SourceStateChip); the card
+   itself stays neutral — the coloured left rule repeated the chip in colour. */
 .dx-src-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-2); justify-content: space-between; }
 .dx-src-grid { display: grid; gap: var(--sp-3); grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
 .dx-meter { background: var(--surface-2); border-radius: 999px; height: 5px; }
@@ -322,12 +310,12 @@
 
 /* ── states ───────────────────────────────────────────────────────────────── */
 
-.dx-loading { color: var(--fg-subtle); font-size: var(--fs-meta); padding: var(--sp-4); }
+.dx-loading { color: var(--fg-subtle); font-size: var(--fs-sm); padding: var(--sp-4); }
 .dx-error {
   border: 1px solid var(--crit); border-radius: var(--r-2); color: var(--crit);
-  font-size: var(--fs-meta); line-height: 1.5; padding: var(--sp-3);
+  font-size: var(--fs-sm); line-height: 1.5; padding: var(--sp-3);
 }
-.dx-cap { color: var(--fg-subtle); font-size: var(--fs-micro); }
+.dx-cap { color: var(--fg-subtle); font-size: var(--fs-sm); }
 
 /* Real-user setup (Data Health): four numbered steps, body ≥ 14px. */
 .dx-setup-steps {

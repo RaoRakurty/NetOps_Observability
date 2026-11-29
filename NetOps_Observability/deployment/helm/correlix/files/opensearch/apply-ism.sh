@@ -398,14 +398,29 @@ curl -sf -X PUT "$OS/netops-*/_settings" \
   -d "{\"index\":{\"number_of_replicas\":$REPLICAS}}" >/dev/null 2>&1 ||
   echo "ism: (no netops-* indices yet — nothing to re-settle)"
 
-# The plugin-owned system indices (alerting-alert-history, alerting-alerts,
-# ism-config, job-scheduler-lock) all default to 1 replica and are all
-# permanently yellow on a single-node cluster for the same reason. They hold no
-# customer data, so they are pinned to 0 independently of the posture above.
-for pat in '.opendistro-*' '.opensearch-*'; do
-  curl -sf -X PUT "$OS/$pat/_settings?expand_wildcards=all" \
+# The plugin-owned bookkeeping indices (ism-config, the ISM history, the
+# job-scheduler lock) default to 1 replica and are permanently yellow on a
+# single-node cluster for the same reason. They hold no customer data, so they
+# are pinned to 0 independently of the posture above.
+#
+# 2026-11-29: this used to be ONE wildcard PUT on '.opendistro-*' ending in
+# `>/dev/null 2>&1 || true`. svc_bootstrap holds no grant on most of what that
+# wildcard expands to (the alerting config is a protected system index; the
+# job-scheduler lock had no grant at all), so the security plugin refused the
+# WHOLE request, nothing was pinned, the cluster sat yellow for days and the
+# 403 went nowhere. Each index is now named, the role grants exactly these
+# (roles.yml netops_bootstrap), and anything but "acknowledged" or "no such
+# index yet" is reported.
+for idx in '.opendistro-ism-config' '.opendistro-ism-managed-index-history-*' \
+           '.opendistro-job-scheduler-lock'; do
+  PIN_RESP=$(os_curl -s -X PUT "$OS/$idx/_settings?expand_wildcards=all&ignore_unavailable=true&allow_no_indices=true" \
     -H 'Content-Type: application/json' \
-    -d '{"index":{"number_of_replicas":0}}' >/dev/null 2>&1 || true
+    -d '{"index":{"number_of_replicas":0}}')
+  case "$PIN_RESP" in
+    *'"acknowledged":true'*) ;;
+    *index_not_found_exception*) ;;  # the plugin has not created it yet
+    *) echo "ism: WARNING could not pin $idx to 0 replicas (it stays YELLOW on a single node): ${PIN_RESP:-no reply}" >&2 ;;
+  esac
 done
 
 # security-auditlog-* joined the born-yellow class with SEC-008.1: the

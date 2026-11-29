@@ -39,6 +39,15 @@ import "./experience.css";
 import { DX_TABS, DX_TAB_LABEL, DX_WINDOWS, useDxRoute } from "./state";
 import type { DxTab } from "./state";
 import AskIris from "../../components/AskIris";
+import Icon from "../../components/Icon";
+
+// Each tab carries its 16px grey line icon (visual language rule 1); the
+// selected tab's icon takes the one accent with its underline.
+const DX_TAB_ICON: Record<DxTab, string> = {
+  experience: "gauge", incidents: "incident", journeys: "route",
+  paths: "topology", synthetics: "radar", changes: "git-compare",
+  "data-health": "clipboard-check",
+};
 
 export default function ExperiencePage() {
   const route = useDxRoute();
@@ -65,6 +74,7 @@ export default function ExperiencePage() {
           <button key={t} type="button" role="tab" id={`dx-tab-${t}`}
             aria-selected={route.tab === t} aria-controls="dx-panel"
             className="dx-tab" onClick={() => route.setTab(t)}>
+            <Icon name={DX_TAB_ICON[t]} size={16} />
             {DX_TAB_LABEL[t]}
           </button>
         ))}

@@ -106,6 +106,7 @@ import (
 	"time"
 
 	"netops/backend/internal/advisory"
+	"netops/backend/internal/flownames"
 	"netops/backend/internal/hardening"
 	"netops/backend/internal/secbus"
 	"netops/backend/internal/secfindings"
@@ -263,6 +264,17 @@ type Deps struct {
 	// CHQuery is the tenant-scoped ClickHouse reader used by the flow source
 	// (scope → the DB row policies). Required.
 	CHQuery func(ctx context.Context, scope, sql string) ([]map[string]any, error)
+	// PlatformAddrs returns Correlix's OWN sender addresses — the appliance's
+	// collectors and pollers (CX_PLATFORM_ADDRESSES, the address devices see
+	// after NAT) and its probers (PATH_GRAPH_VANTAGE_ADDRESSES); the same
+	// configuration the flows views read (internal/flownames, tracker 387 PR 13).
+	// The flow detections never read a flow with a platform address at EITHER
+	// end (traffic_class=platform_monitoring): Correlix's own SNMP sweep, polls,
+	// NETCONF sessions and probes, and the replies, syslog, traps and flow export
+	// the devices send back to it, are the platform working, not a scan, a beacon
+	// or an exfiltration (tracker 494: on the lab they were every flow-scan-fanout
+	// finding for a week). Optional: nil, or an empty set, exempts nothing.
+	PlatformAddrs func() flownames.PlatformAddrs
 	// Seams returns the tenant's ACTIVE seam inventory. Required; an error means
 	// the seam model is unreadable and exposure verdicts fail closed.
 	Seams func(ctx context.Context, tenant string) ([]SeamRow, error)
@@ -461,6 +473,12 @@ func New(d Deps) (*Lane, error) {
 		episodes = NewMemEpisodes()
 		d.LogWarn("security finding-episode state is NOT persisted — a restart re-seeds every tenant from the findings store, losing observed first-seen times",
 			map[string]any{"store": "memory"})
+	}
+	if d.PlatformAddrs == nil || d.PlatformAddrs().Empty() {
+		// Said once, at construction: without it Correlix's own monitoring
+		// traffic reads as scanning (tracker 494).
+		d.LogWarn("no platform address is known: the flow detections will score Correlix's own monitoring traffic (polls, sweeps, probes and the devices' replies) like any other source — set CX_PLATFORM_ADDRESSES",
+			map[string]any{"lane": laneThreatFlow})
 	}
 	if d.Advisory == nil && d.AdvisoryFeed != nil {
 		d.Advisory = advisory.NewOfflineProvider(d.AdvisoryFeed)
