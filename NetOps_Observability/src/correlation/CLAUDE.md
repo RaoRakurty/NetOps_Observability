@@ -237,7 +237,12 @@ last state (`bgp.prev_state_basis`). Stage [1] (`trap_control_signal`): a
 `bgp_adjacency_change` down whose transition is never_established or progressing (the
 trap's own fsm_from/fsm_to first, then the receiver's class) emits NO signal and is counted
 (`corr_trap_bgp_not_session_failure_total{class}`); "unknown" or no class leaves the rule's
-reading as it was. The lab's idle <-> active neighbour used to open a `high` singleton per
+reading as it was. **Trap intake counters (2026-11-29):** `ingest.traps_dropped` counts only a
+REJECTION (tenant refused → quarantine, or dead-lettered); a trap that makes no signal is
+`traps_withheld` (that BGP rule), `traps_unclassified` (no row) or `traps_unattributed` (no
+inventory device). Before the split the withheld retries of one never-established neighbour
+were ~97% of `traps_dropped` (~75% of `traps_received`) and kept `CorrEventsDroppedRising`
+lit. Counting only: no signal, hash or constant moved. The lab's idle <-> active neighbour used to open a `high` singleton per
 transition. Dedup of the six reports stays `trap_collapse.TransitionCollapser` (main.py).
 Both sides pin the classifier to `collectors/testdata/bgp_transition_classes.json`. No
 template, gate or constant moved: ENGINE_SEMVER does not move.

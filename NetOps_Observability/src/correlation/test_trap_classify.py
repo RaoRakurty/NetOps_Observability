@@ -17,6 +17,7 @@ Proves the trap guardrail the architecture requires (Layer 1G + Layer 4D):
   * handle_snmptrap counts received / normalized / dropped and never crashes
 """
 import os
+import re
 import tempfile
 import unittest
 from datetime import datetime, timezone
@@ -155,7 +156,7 @@ class HandleSnmptrapCountersTest(unittest.IsolatedAsyncioTestCase):
         self._prev_lane = (main.ch, main.CORR_SIGNALS_ENABLED)
         main.ch = FakeCH()
         main.CORR_SIGNALS_ENABLED = True
-        main.TRAPS_RECEIVED = main.TRAPS_NORMALIZED = main.TRAPS_DROPPED = main.TRAPS_RECANON = 0
+        main.TRAPS_RECEIVED = main.TRAPS_NORMALIZED = main.TRAPS_DROPPED = main.TRAPS_UNATTRIBUTED = main.TRAPS_UNCLASSIFIED = main.TRAPS_WITHHELD = main.TRAPS_RECANON = 0
         # F-11: the snmptrap lane is registry-ANCHORED (like syslog/flows), so
         # these handler tests need the device→tenant registry to know leaf1 —
         # a KNOWN platform device (tenant "") that still processes as global.
@@ -194,7 +195,10 @@ class HandleSnmptrapCountersTest(unittest.IsolatedAsyncioTestCase):
                  severity="notice", varbinds=[]))
         self.assertEqual(main.TRAPS_RECEIVED, 1)
         self.assertEqual(main.TRAPS_NORMALIZED, 0)
-        self.assertEqual(main.TRAPS_DROPPED, 1)
+        # Unclassified is not a rejection: its own series, never traps_dropped
+        # (CorrEventsDroppedRising reads *_dropped; 2026-11-29).
+        self.assertEqual(main.TRAPS_UNCLASSIFIED, 1)
+        self.assertEqual(main.TRAPS_DROPPED, 0)
 
     async def test_unattributed_trap_recovered_via_entity_resolver(self):
         # C8: G2a left device="" (e.g. discovery matched only mgmt IPs); the C7.1
@@ -217,6 +221,47 @@ class HandleSnmptrapCountersTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(sigs), 1)
         self.assertEqual(sigs[0]["entity_id"], "leaf1:Ethernet7")  # recovered → real device entity
 
+    @staticmethod
+    def _write_registry(body: str) -> None:
+        with open(main.TENANT_ENRICHMENT_FILE, "w", encoding="utf-8") as f:
+            f.write(body)
+        main._tenant_map, main._tenant_mtime = {}, -1.0
+
+    async def test_counter_split_each_no_signal_outcome_has_its_own_series(self):
+        # 2026-11-29: traps_dropped ran at ~75% of traps_received on the lab and
+        # CorrEventsDroppedRising ("events are being rejected") fired for good,
+        # because every trap that made no signal was counted as dropped. Only a
+        # REJECTION is dropped now; the no-signal outcomes are their own series.
+        self._write_registry("identity,tenant_id\nleaf1,\n172.40.40.21,\n")
+        declined_before = main.TRAPS_RECANON_DECLINED
+        # A receiver that tried every rung and named nobody, from a registry-known
+        # source → UNATTRIBUTED (searchable, no phantom device).
+        await main.handle_snmptrap(trap(device="", attribution_basis="none"))
+        # A known device, an OID no row classifies → UNCLASSIFIED.
+        await main.handle_snmptrap(
+            trap(trap_oid="1.3.6.1.4.1.9.9.999.0.1", trap_name="enterpriseSpecific",
+                 severity="notice", varbinds=[]))
+        # The receiver's class says the session never came up → WITHHELD.
+        await main.handle_snmptrap(trap(
+            trap_oid="1.3.6.1.2.1.15.0.2", trap_name="bgpBackwardTransition",
+            event_type="bgp_backward_transition", varbinds=[],
+            bgp={"peer_address": "192.0.2.9", "prev_state": "active", "state": "idle",
+                 "transition_class": "never_established"}))
+        self.assertEqual(
+            (main.TRAPS_UNATTRIBUTED, main.TRAPS_UNCLASSIFIED, main.TRAPS_WITHHELD,
+             main.TRAPS_DROPPED, main.TRAPS_NORMALIZED),
+            (1, 1, 1, 0, 0))
+        self.assertEqual(main.TRAPS_RECANON_DECLINED, declined_before + 1)
+        ingest = main._health_payload()["ingest"]
+        for key in ("traps_dropped", "traps_unattributed", "traps_unclassified", "traps_withheld"):
+            self.assertIn(key, ingest)
+        # CorrEventsDroppedRising selects counter=~".*_dropped": it must never
+        # pick up a no-signal series.
+        dropped = re.compile(r"^.*_dropped$")
+        self.assertTrue(dropped.match("traps_dropped"))
+        for key in ("traps_unattributed", "traps_unclassified", "traps_withheld"):
+            self.assertIsNone(dropped.match(key), key)
+
     async def test_nat_collapsed_trap_dropped_no_phantom(self):
         # C8: a NAT-collapsed source (a shared gateway) resolves to no device → the
         # trap is DROPPED (searchable, no phantom-device RCA signal), not mis-attributed.
@@ -227,7 +272,10 @@ class HandleSnmptrapCountersTest(unittest.IsolatedAsyncioTestCase):
             await main.handle_snmptrap(trap(device="", host="192.0.2.120"))
         finally:
             main.cached_entity_resolver_all = orig
+        # The registry has never heard of the shared source: the tenant claim is
+        # REFUSED and the trap quarantined — a genuine rejection, so dropped.
         self.assertEqual(main.TRAPS_DROPPED, 1)
+        self.assertEqual(main.TRAPS_UNATTRIBUTED, 0)
         self.assertEqual(main.TRAPS_NORMALIZED, 0)
         self.assertEqual(main.TRAPS_RECANON, 0)
         self.assertEqual(len([r for r in self.rows if r["_table"] == "netops.corr_signals"]), 0)
