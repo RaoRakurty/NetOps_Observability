@@ -86,6 +86,7 @@ import log_redact
 import signals
 from aggregation import AGG_EVICT_REASONS, AggPlane, DeltaClass
 from app_producers import app_identity_from_event
+from bgp_session_admission import BgpSessionAdmission
 from canon import (
     AXES as CANON_AXES,
 )
@@ -926,7 +927,10 @@ PROACTIVE = ProactiveMonitor()
 # a raise pending at a restart is not released (its raw row is in corr_signals).
 # Gate + release at the window entry (buffer_signal) and the engine loop.
 RESOURCE_DWELL = ResourceDwell()
-PROACTIVE_SIGNALS = 0    # signals a PROMOTED check emitted (0 while all shadow)
+# Tracker 495: the metric lane's BGP admission — a peer whose state series has never
+# shown ESTABLISHED is not scored (bgp_session_admission.py). Keyed (tenant, peer).
+BGP_SESSION_ADMISSION = BgpSessionAdmission()
+PROACTIVE_SIGNALS = 0   # signals a PROMOTED check emitted (0 while all shadow)
 DEADLETTER_COUNT = 0  # exposed via /healthz; provenance is never guessed
 
 # Metric-lane observability counters (exposed via /healthz). The netops.metrics
@@ -13047,6 +13051,16 @@ async def handle_metric(ev: dict) -> None:
         METRICS_SERIES_UNIT_REJECTED += 1
         return
 
+    # Tracker 495 (stage [1]): only an ESTABLISHED session going down is a BGP
+    # session failure (owner, tracker 387) — the trap and controller lanes already
+    # withhold a never-established down. A peer whose FSM-state series has never
+    # shown established moves idle <-> active forever, and CUSUM read every move
+    # as a flap. Not scored, counted (/healthz ingest.metrics_bgp_not_established,
+    # corr_metric_bgp_not_established_total). No state evidence: as before.
+    if kind_prefix == "bgp_state_anomaly" and not BGP_SESSION_ADMISSION.admit(
+            tenant, entity_id, metric, value):
+        return
+
     # tracker 379 (stage [2]): a running total is not a level. Score the RATE;
     # the first sample of a series, a reset/wrap, and a non-advancing clock are
     # counted (COUNTER_RATES.counts → /healthz) and not scored.
@@ -15118,6 +15132,12 @@ def _metrics_text(health: dict | None = None) -> str:
         "# TYPE corr_controller_bgp_not_session_failure_total counter",]
     for _cls, _hits in sorted(controller_events_mod.BGP_NOT_A_SESSION_FAILURE.items()):
         lines.append(f'corr_controller_bgp_not_session_failure_total{{class="{_cls}"}} {_hits}')
+    # Tracker 495, the metric lane: BGP samples of a peer whose state has never been
+    # established in this process — not scored. Unlabelled (one series).
+    lines += [
+        "# HELP corr_metric_bgp_not_established_total BGP metric samples of a peer never seen established, which are NOT scored.",
+        "# TYPE corr_metric_bgp_not_established_total counter",
+        f"corr_metric_bgp_not_established_total {BGP_SESSION_ADMISSION.not_established}",]
     _proactive = proactive_stats()
     lines += [
         # A4 proactive checks. The SAME split as the parser's shadow series and
@@ -16423,6 +16443,8 @@ def _health_payload() -> dict:
             "series_cross_source_dropped": DETECTOR.cross_source_dropped,
             "series_unit_rejected": METRICS_SERIES_UNIT_REJECTED,
             "metrics_not_scored": METRICS_NOT_SCORED,
+            # Tracker 495: BGP samples of a peer never seen established (not scored).
+            "metrics_bgp_not_established": BGP_SESSION_ADMISSION.not_established,
             # Tracker 489: CPU/memory threshold raises held, suppressed and released.
             "resource_dwell": RESOURCE_DWELL.health(),
             # 3.9.0: the storm backlog arm's ignored lagging evidence; the path-hop
