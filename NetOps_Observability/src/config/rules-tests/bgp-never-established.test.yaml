@@ -1,0 +1,112 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Correlix
+
+# promtool unit tests for tracker 495 (rules.yaml noc-routing). Owner rule
+# (tracker 387): only an ESTABLISHED session going down is a BGP session failure.
+# Lab fact 2026-11-29: cEdge-81 -> 192.168.200.34 moved idle(1) <-> active(3) and
+# cEdge-80 -> 10.100.100.100 sat idle(1), neither ever established(6), and both
+# paged BGPSessionDown "critical" for days.
+rule_files:
+  - /etc/prometheus/rules.yaml
+
+evaluation_interval: 1m
+
+tests:
+  # 1) The lab neighbour that never came up: no critical page, a warning instead.
+  - interval: 1m
+    input_series:
+      - series: 'device_bgp_peer_state{device="cedge-81-dde8d64d",peer="192.168.200.34",vendor="cisco"}'
+        values: "1 3 1 3 1 3 1 3 1 3 1 3 1 3 1 3 1 3 1 3 1 3 1 3 1 3 1 3 1 3"
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: BGPSessionDown
+        exp_alerts: []
+      - eval_time: 25m
+        alertname: BGPAllPeersDown
+        exp_alerts: []
+      - eval_time: 25m
+        alertname: BGPPeerNotEstablished
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              device: "cedge-81-dde8d64d"
+              peer: "192.168.200.34"
+              vendor: "cisco"
+            exp_annotations:
+              summary: "cedge-81-dde8d64d BGP peer 192.168.200.34 has not been established at any point in the last 7 days (a configured neighbour that cannot connect)"
+
+  # 1a) The warning waits its 15 minutes.
+  - interval: 1m
+    input_series:
+      - series: 'device_bgp_peer_state{device="cedge-80-b0afc197",peer="10.100.100.100"}'
+        values: "1x30"
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: BGPPeerNotEstablished
+        exp_alerts: []
+
+  # 2) An established session that goes down still pages critical — and is
+  #    NOT also the "never established" warning.
+  - interval: 1m
+    input_series:
+      - series: 'device_bgp_peer_state{device="pe1",peer="192.0.2.9"}'
+        values: "6x10 1x20"
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: BGPSessionDown
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              device: "pe1"
+              peer: "192.0.2.9"
+            exp_annotations:
+              summary: "pe1 BGP peer 192.0.2.9 not established"
+      - eval_time: 29m
+        alertname: BGPPeerNotEstablished
+        exp_alerts: []
+
+  # 2a) A healthy session alerts on nothing.
+  - interval: 1m
+    input_series:
+      - series: 'device_bgp_peer_state{device="pe1",peer="192.0.2.9"}'
+        values: "6x30"
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: BGPSessionDown
+        exp_alerts: []
+      - eval_time: 25m
+        alertname: BGPPeerNotEstablished
+        exp_alerts: []
+
+  # 3) BGPAllPeersDown: every peer that was up is down (the never-established
+  #    neighbour beside them changes nothing). Before tracker 495 the rule was
+  #    `count by (device) (state == 6) == 0`, which could never fire.
+  - interval: 1m
+    input_series:
+      - series: 'device_bgp_peer_state{device="ce1",peer="10.1.1.1"}'
+        values: "6x5 1x25"
+      - series: 'device_bgp_peer_state{device="ce1",peer="10.1.1.2"}'
+        values: "6x5 2x25"
+      - series: 'device_bgp_peer_state{device="ce1",peer="10.9.9.9"}'
+        values: "3x30"
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: BGPAllPeersDown
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              device: "ce1"
+            exp_annotations:
+              summary: "ce1 has zero established BGP peers (isolation)"
+
+  # 3a) One peer still established: not isolated.
+  - interval: 1m
+    input_series:
+      - series: 'device_bgp_peer_state{device="ce1",peer="10.1.1.1"}'
+        values: "6x5 1x25"
+      - series: 'device_bgp_peer_state{device="ce1",peer="10.1.1.2"}'
+        values: "6x30"
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: BGPAllPeersDown
+        exp_alerts: []

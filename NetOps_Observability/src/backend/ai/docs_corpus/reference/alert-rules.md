@@ -9,7 +9,7 @@ sidebar_position: 40
 
 # Built-in alert rules
 
-Correlix ships 202 alert rules and evaluates them continuously against the metric store. They are defined in `src/config/rules.yaml` (device and interface conditions) and `src/config/rules-scale-slo.yaml` (platform self-health). Edit either file and restart `vmalert` to change them.
+Correlix ships 205 alert rules and evaluates them continuously against the metric store. They are defined in `src/config/rules.yaml` (device and interface conditions) and `src/config/rules-scale-slo.yaml` (platform self-health). Edit either file and restart `vmalert` to change them.
 
 ## Delivery tiers
 
@@ -21,7 +21,7 @@ A rule's `tier` label decides where a firing alert goes:
 | (none) | Every other firing rule. | Pushed at default priority. |
 | `heartbeat` | A synthetic always-firing rule that proves the delivery path works. | Never routed to a person. |
 
-### The 13 paging conditions
+### The 14 paging conditions
 
 These are the conditions that wake somebody up. Each one means telemetry is being produced and is not arriving, or is arriving and not being processed.
 
@@ -36,6 +36,7 @@ These are the conditions that wake somebody up. Each one means telemetry is bein
 | `NMSIngestSilent` | ingest | NMS ingest is SILENT: &#123;&#123; $value &#125;&#125; controller integration(s) that delivered before have delivered nothing for 3 poll intervals (at least 15m) |
 | `MonitoredSourcesSilent` | ingest | Every monitored device is SILENT: none can be polled and no syslog or trap has arrived from any device for 30m |
 | `ClickHouseWritesRejected` | clickhouse | ClickHouse REJECTED &#123;&#123; $value &#125;&#125; write batch(es) in 15m — analytics rows are being refused, not retried |
+| `OpenSearchWritesRefused` | storage | OpenSearch is REFUSING writes — flood-stage read-only block or documents rejected by the store |
 | `AlertDeliveryBroken` | platform | ALERT DELIVERY IS BROKEN: no AlertingHeartbeat has reached the api webhook for over 15m — every other alert in this stack is going nowhere |
 | `PlatformAlertsReachNobody` | platform | PLATFORM ALERTS REACH NOBODY: no channel receives page-tier platform alerts (Platform → Platform alerts), or the saved settings cannot be read — the stack's own pages go nowhere |
 | `CorrConsumerNotRunning` | correlation | Correlation engine reports its REQUIRED subscription is NOT live (corr_consumer_running == 0) — the engine is up and consuming nothing |
@@ -47,6 +48,7 @@ These are the conditions that wake somebody up. Each one means telemetry is bein
 |---|---|---|---|
 | `ScrapeTargetDown` | critical | platform | &#123;&#123; $labels.instance &#125;&#125; down &gt;5m |
 | `DeviceUnreachable` | critical |  | &#123;&#123; $labels.device &#125;&#125; unreachable from &#123;&#123; $labels.collector &#125;&#125; |
+| `SiteCollectionLost` | critical |  | Collection lost for site &#123;&#123; $labels.site_label &#125;&#125;: none of its &#123;&#123; $value &#125;&#125; polled devices has answered for 3 minutes |
 | `InterfaceDown` | critical |  | &#123;&#123; $labels.device &#125;&#125; if&#123;&#123; $labels.index &#125;&#125; DOWN (admin-up) |
 | `InterfaceLowerLayerDown` | warning |  | &#123;&#123; $labels.device &#125;&#125; if&#123;&#123; $labels.index &#125;&#125; lowerLayerDown |
 | `InterfaceFlapping` | warning |  | &#123;&#123; $labels.device &#125;&#125; if&#123;&#123; $labels.index &#125;&#125; flapping (&#123;&#123; $value &#125;&#125; transitions/10m) |
@@ -85,6 +87,7 @@ These are the conditions that wake somebody up. Each one means telemetry is bein
 | `OpticTemperatureHigh` | warning |  | &#123;&#123; $labels.device &#125;&#125; if&#123;&#123; $labels.index &#125;&#125; transceiver &#123;&#123; $value &#125;&#125;C |
 | `OpticBiasDrift` | info |  | &#123;&#123; $labels.device &#125;&#125; if&#123;&#123; $labels.index &#125;&#125; optic bias drift |
 | `BGPSessionDown` | critical |  | &#123;&#123; $labels.device &#125;&#125; BGP peer &#123;&#123; $labels.peer &#125;&#125;&#123;&#123; if $labels.vrf &#125;&#125; in &#123;&#123; $labels.vrf &#125;&#125;&#123;&#123; end &#125;&#125; not established |
+| `BGPPeerNotEstablished` | warning |  | &#123;&#123; $labels.device &#125;&#125; BGP peer &#123;&#123; $labels.peer &#125;&#125;&#123;&#123; if $labels.vrf &#125;&#125; in &#123;&#123; $labels.vrf &#125;&#125;&#123;&#123; end &#125;&#125; has not been established at any point in the last 7 days (a configured neighbour that cannot connect) |
 | `BGPPeerFlapping` | warning |  | &#123;&#123; $labels.device &#125;&#125; BGP peer &#123;&#123; $labels.peer &#125;&#125; flapping |
 | `BGPPrefixDrop` | critical |  | &#123;&#123; $labels.device &#125;&#125; BGP peer &#123;&#123; $labels.peer &#125;&#125; dropped &gt;1000 prefixes |
 | `BGPAllPeersDown` | critical |  | &#123;&#123; $labels.device &#125;&#125; has zero established BGP peers (isolation) |
@@ -220,6 +223,7 @@ These are the conditions that wake somebody up. Each one means telemetry is bein
 | `NMSIngestSilent` | critical | ingest | NMS ingest is SILENT: &#123;&#123; $value &#125;&#125; controller integration(s) that delivered before have delivered nothing for 3 poll intervals (at least 15m) |
 | `MonitoredSourcesSilent` | critical | ingest | Every monitored device is SILENT: none can be polled and no syslog or trap has arrived from any device for 30m |
 | `ClickHouseWritesRejected` | critical | clickhouse | ClickHouse REJECTED &#123;&#123; $value &#125;&#125; write batch(es) in 15m — analytics rows are being refused, not retried |
+| `OpenSearchWritesRefused` | critical | storage | OpenSearch is REFUSING writes — flood-stage read-only block or documents rejected by the store |
 | `AlertingHeartbeat` | info | platform | vmalert is evaluating rules and its notifier is delivering them (synthetic heartbeat — not an incident, never routed to a human) |
 | `AlertDeliveryBroken` | critical | platform | ALERT DELIVERY IS BROKEN: no AlertingHeartbeat has reached the api webhook for over 15m — every other alert in this stack is going nowhere |
 | `PlatformAlertsReachNobody` | critical | platform | PLATFORM ALERTS REACH NOBODY: no channel receives page-tier platform alerts (Platform → Platform alerts), or the saved settings cannot be read — the stack's own pages go nowhere |

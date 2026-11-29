@@ -4448,6 +4448,7 @@ classes:
     detect:
       alerts:
         - BGPSessionDown
+        - BGPPeerNotEstablished
         - BGPAllPeersDown
       hypotheses:
         - sig.ent.middle-mile.private-interconnect-bgp-down

@@ -68,13 +68,15 @@ tests:
         exp_alerts: []
 
   # 3) BGPSessionDown names the VRF of a VRF peer, and stays plain for a
-  #    global-table peer (BGP4-MIB series carry no vrf label).
+  #    global-table peer (BGP4-MIB series carry no vrf label). Both sessions were
+  #    established first (tracker 495: a never-established peer is
+  #    BGPPeerNotEstablished, bgp-never-established.test.yaml).
   - interval: 1m
     input_series:
       - series: 'device_bgp_peer_state{device="pe1",peer="10.0.0.2",vrf="CUST-A",mib="cisco-bgp-peer3"}'
-        values: "3x30"
+        values: "6x3 3x27"
       - series: 'device_bgp_peer_state{device="pe1",peer="192.0.2.1"}'
-        values: "1x30"
+        values: "6x3 1x27"
     alert_rule_test:
       - eval_time: 10m
         alertname: BGPSessionDown

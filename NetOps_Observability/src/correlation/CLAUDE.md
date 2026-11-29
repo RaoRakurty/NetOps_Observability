@@ -266,6 +266,18 @@ out-of-vocabulary value reads as before. Before this, the lab neighbour's idle <
 reports reached the window as seven `high` session downs on cEDGE-81 and served as the
 exposure story's "network fault". Other connectors (and vManage's `BGP_Router_Down`
 alarm) stamp no class yet, so they read as before.
+**The metric lane too (tracker 495, 2026-11-29).** `bgp_session_admission.BgpSessionAdmission`
+in `main.handle_metric` (after `verified_tenant` and canonicalisation, before the counter-rate
+stage and the episode detector): a bgp-family sample (state or counter) of a peer whose
+`device_bgp_peer_state` has never shown established (6) in this process is NOT scored and is
+counted (`corr_metric_bgp_not_established_total`, /healthz `ingest.metrics_bgp_not_established`);
+a peer with no state evidence reads as before (fail-open); once established, always admitted.
+Keyed (tenant, entity), LRU-bounded (`CORR_BGP_SESSION_MEMORY_MAX`, 65,536). Before it the lab
+neighbour's idle <-> active state series opened 407 `bgp_state_anomaly` episodes in 7 days
+(62 objects, 34 topped by `bgp-peer-flap`). vmalert follows the same rule
+(`BGPSessionDown` needs an established sample in the last 7 days; `BGPPeerNotEstablished`
+warns otherwise). Residual (tracker 495): a trap with no prior state and no receiver class
+still reads "unknown" → down. No template, gate or constant moved: ENGINE_SEMVER does not move.
 
 **A device's interface rows outlive its polls.** `interface_ips` and `ifindex` in
 `entity_resolver.json` are each device's LAST-KNOWN rows, so `device_for_ip` still
