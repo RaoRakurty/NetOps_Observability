@@ -149,7 +149,7 @@ class HandleSnmptrapTest(unittest.IsolatedAsyncioTestCase):
         main.ch = FakeCH()
         main.CORR_SIGNALS_ENABLED = True
         main.TRAP_TRANSITIONS = TransitionCollapser()
-        main.TRAPS_RECEIVED = main.TRAPS_NORMALIZED = main.TRAPS_DROPPED = main.TRAPS_RECANON = 0
+        main.TRAPS_RECEIVED = main.TRAPS_NORMALIZED = main.TRAPS_DROPPED = main.TRAPS_UNATTRIBUTED = main.TRAPS_UNCLASSIFIED = main.TRAPS_WITHHELD = main.TRAPS_RECANON = 0
         P.reset_parser_counters()
         self._tmp = tempfile.TemporaryDirectory()
         csv_path = os.path.join(self._tmp.name, "device_tenant.csv")
@@ -186,7 +186,14 @@ class HandleSnmptrapTest(unittest.IsolatedAsyncioTestCase):
         sigs = await self._feed(lab_group())
         self.assertEqual(sigs, [])
         self.assertEqual(main.TRAPS_RECEIVED, 6)
-        self.assertEqual(main.TRAPS_DROPPED, 6)
+        # Withheld on purpose, never "dropped": CorrEventsDroppedRising reads
+        # corr_ingest_events{counter=~".*_dropped"}, and this exact flap (cEDGE-81,
+        # six MIB families per retry) kept it firing on the lab (2026-11-29).
+        self.assertEqual(main.TRAPS_WITHHELD, 6)
+        self.assertEqual(main.TRAPS_DROPPED, 0)
+        text = main._metrics_text()
+        self.assertIn('corr_ingest_events{counter="traps_withheld"} 6', text)
+        self.assertIn('corr_ingest_events{counter="traps_dropped"} 0', text)
         self.assertIn('corr_trap_bgp_not_session_failure_total{class="never_established"} 6',
                       main._metrics_text())
 

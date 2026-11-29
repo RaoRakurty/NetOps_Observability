@@ -290,7 +290,7 @@ class HandleSnmptrapCollapseTest(unittest.IsolatedAsyncioTestCase):
         main.ch = FakeCH()
         main.CORR_SIGNALS_ENABLED = True
         main.TRAP_TRANSITIONS = TransitionCollapser()
-        main.TRAPS_RECEIVED = main.TRAPS_NORMALIZED = main.TRAPS_DROPPED = main.TRAPS_RECANON = 0
+        main.TRAPS_RECEIVED = main.TRAPS_NORMALIZED = main.TRAPS_DROPPED = main.TRAPS_UNATTRIBUTED = main.TRAPS_UNCLASSIFIED = main.TRAPS_WITHHELD = main.TRAPS_RECANON = 0
         self._tmp = tempfile.TemporaryDirectory()
         csv_path = os.path.join(self._tmp.name, "device_tenant.csv")
         with open(csv_path, "w", encoding="utf-8") as f:
@@ -318,8 +318,13 @@ class HandleSnmptrapCollapseTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(sigs[0]["entity_id"], f"{DEVICE}:{PEER}")
         self.assertEqual(main.TRAPS_RECEIVED, 8)
         self.assertEqual(main.TRAPS_NORMALIZED, 1)
-        # the idle→active retry pair + the four reports that say active→idle
-        self.assertEqual(main.TRAPS_DROPPED, 6)
+        # the idle→active retry pair + the four reports that say active→idle.
+        # This 2026-11-01 recording predates the receiver's bgp.transition_class
+        # (tracker 387), so no row classifies them: UNCLASSIFIED — searchable, no
+        # signal, and not a rejection, so NOT dropped (2026-11-29 counter split).
+        self.assertEqual(main.TRAPS_UNCLASSIFIED, 6)
+        self.assertEqual(main.TRAPS_WITHHELD, 0)
+        self.assertEqual(main.TRAPS_DROPPED, 0)
         self.assertEqual(main.TRAP_TRANSITIONS.collapsed, 1)
         self.assertEqual(main._health_payload()["ingest"]["traps_collapsed"], 1)
 

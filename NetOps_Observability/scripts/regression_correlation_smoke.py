@@ -192,12 +192,19 @@ def main() -> int:
 
     unknown_trap = {**link_trap, "trap_oid": "1.3.6.1.4.1.9.9.999.0.7",
                     "trap_name": "enterpriseSpecific", "varbinds": []}
-    drop_before = http_get_json(corr + "/healthz").get("ingest", {}).get("traps_dropped", 0)
+    # 2026-11-29: a trap that makes no signal is counted by WHY (unclassified /
+    # unattributed / withheld) and traps_dropped is only a rejection, so the
+    # smoke sums every no-signal outcome.
+    def no_signal_traps() -> int:
+        ing = http_get_json(corr + "/healthz").get("ingest", {})
+        return sum(int(ing.get(k, 0)) for k in (
+            "traps_dropped", "traps_unclassified", "traps_unattributed", "traps_withheld"))
+    drop_before = no_signal_traps()
     http_post(vec + ":8688/", (json.dumps(unknown_trap) + "\n").encode(), "application/json")
     time.sleep(5)
-    drop_after = http_get_json(corr + "/healthz").get("ingest", {}).get("traps_dropped", 0)
-    check("unknown trap dropped (no RCA signal)", drop_after > drop_before,
-          f"traps_dropped {drop_before}→{drop_after}")
+    drop_after = no_signal_traps()
+    check("unknown trap made no RCA signal", drop_after > drop_before,
+          f"no-signal traps {drop_before}→{drop_after}")
 
     # ── malformed metric → dropped, never a signal ───────────────────────────
     print("\nGuardrail — malformed metric dropped, never a signal")

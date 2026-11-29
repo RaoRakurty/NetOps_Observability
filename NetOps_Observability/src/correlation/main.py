@@ -192,6 +192,7 @@ from proactive import (
 )
 from producers import (
     UNSCORED_INTERFACE_METRICS,
+    bgp_not_session_failure_total,
     clock_skew_signal,
     episode_signal,
     flow_sample,
@@ -962,7 +963,16 @@ TRAPS_RECEIVED = 0             # consumed from netops.snmptrap (Commit 3)
 TRAPS_NORMALIZED = 0           # classified into a control_plane signal
 TRAPS_RECANON = 0              # C8: re-attributed to a device via the C7.1 EntityResolver
 TRAPS_RECANON_DECLINED = 0     # 387 PR 13c': the receiver tried every rung with proof; not re-attributed
-TRAPS_DROPPED = 0              # unclassified — kept searchable, no RCA signal
+# 2026-11-29: TRAPS_DROPPED counted rejections AND every trap that simply made
+# no signal, so on the lab it ran at ~75% of traps_received — 97% of it cEDGE-81's
+# never-established BGP peer retrying (six MIB families per retry), which the
+# engine withholds ON PURPOSE — and CorrEventsDroppedRising ("events are being
+# rejected") fired permanently (already noted, 51% "by design", in the
+# 2026-07-21 audit F-44). The four outcomes are now separate series:
+TRAPS_DROPPED = 0              # REJECTED: tenant refused (quarantined) or dead-lettered
+TRAPS_UNATTRIBUTED = 0         # no inventory device: searchable, no RCA signal
+TRAPS_UNCLASSIFIED = 0         # no family matched: searchable, no RCA signal (anti-noise)
+TRAPS_WITHHELD = 0             # classified, deliberately no signal (BGP not-a-session-failure)
 # tracker 376: one BGP session transition reported by several trap families
 # (RFC 4273 + CISCO-BGP4-MIB cbgp* + cbgpPeer2*, up to six traps) is ONE signal.
 TRAP_TRANSITIONS = TransitionCollapser()
@@ -13337,6 +13347,7 @@ async def handle_snmptrap(ev: dict) -> None:
     and create NO RCA signal (the anti-noise guardrail). The OpenSearch path is
     untouched — this is an ADDITIONAL evidence lane, not a replacement."""
     global DEADLETTER_COUNT, TRAPS_RECEIVED, TRAPS_NORMALIZED, TRAPS_DROPPED, TRAPS_RECANON, TRAPS_RECANON_DECLINED
+    global TRAPS_UNATTRIBUTED, TRAPS_UNCLASSIFIED, TRAPS_WITHHELD
     # A record from an older receiver can still carry the v1/v2c community for
     # the bus retention window. Nothing here reads it; removing it means no
     # dead-letter path below can keep it.
@@ -13389,15 +13400,24 @@ async def handle_snmptrap(ev: dict) -> None:
         TRAPS_DROPPED += 1
         keep_deadletter_payload("trap", ev, exc)
         return
+    withheld_before = bgp_not_session_failure_total()
     try:
         sig = trap_control_signal(ev, tenant, datetime.now(timezone.utc))
     except DeadLetter as exc:
         DEADLETTER_COUNT += 1
+        TRAPS_DROPPED += 1
         keep_deadletter_payload("trap", ev, exc)
         log.warning("dead-letter (trap): %s", exc)
         return
     if sig is None:
-        TRAPS_DROPPED += 1   # unclassified — no RCA signal, kept searchable
+        # No RCA signal; the trap stays searchable. Say which kind of "none" —
+        # none of these is a rejection, so none is counted as dropped.
+        if not device:
+            TRAPS_UNATTRIBUTED += 1
+        elif bgp_not_session_failure_total() != withheld_before:
+            TRAPS_WITHHELD += 1
+        else:
+            TRAPS_UNCLASSIFIED += 1
         return
     # Tracker 380: a session-up arrives as bgp_adjacency_change_clear; it is a leg
     # of the same transition stream, so the collapser must still see it (down →
@@ -16388,7 +16408,10 @@ def _health_payload() -> dict:
             "traps_recanonicalized": TRAPS_RECANON,  # C8: device recovered via EntityResolver
             # 387 PR 13c': the receiver tried every rung with proof, so no recovery by address
             "traps_recanon_declined": TRAPS_RECANON_DECLINED,
-            "traps_dropped": TRAPS_DROPPED,
+            "traps_dropped": TRAPS_DROPPED,          # rejected only (tenant refused / dead-letter)
+            "traps_unattributed": TRAPS_UNATTRIBUTED,
+            "traps_unclassified": TRAPS_UNCLASSIFIED,
+            "traps_withheld": TRAPS_WITHHELD,        # BGP not-a-session-failure, by class: corr_trap_bgp_not_session_failure_total
             # tracker 379: cumulative counters → rates before the episode detector.
             "metrics_counter_seeded": COUNTER_RATES.counts["seed"],
             "metrics_counter_rated": COUNTER_RATES.counts["rate"],

@@ -550,6 +550,14 @@ BGP_TRANSITION_CLASSES: frozenset[str] = frozenset(
 # Classes a `bgp_adjacency_change` down may NOT be built from: counted, no signal.
 BGP_NOT_A_SESSION_FAILURE: dict[str, int] = {"never_established": 0, "progressing": 0}
 
+
+def bgp_not_session_failure_total() -> int:
+    """Every BGP transition trap withheld so far as not-a-session-failure (all
+    classes). handle_snmptrap reads it before and after one trap_control_signal
+    call to tell a WITHHELD trap (classified, deliberately no signal) from an
+    UNCLASSIFIED one; the call is synchronous, so nothing interleaves."""
+    return sum(BGP_NOT_A_SESSION_FAILURE.values())
+
 # The semantic-promotion rate is measured over a ROLLING WINDOW of the last
 # PROMOTION_WINDOW ADMITTED lines — "admitted" meaning a line that produced a
 # signal at all (typed or generic). Lines that classify as nothing are not in

@@ -219,3 +219,46 @@ tests:
       - eval_time: 5h
         alertname: LogIngestRateDegraded
         exp_alerts: []
+
+  # ==========================================================================
+  # CorrEventsDroppedRising — a trap that makes no signal is not a drop
+  # ==========================================================================
+  # 2026-11-29: traps_dropped counted every trap that made no RCA signal, so it
+  # ran at ~75% of traps_received on the lab (cEDGE-81's never-established BGP
+  # neighbour: six MIB families per retry, withheld by the engine ON PURPOSE)
+  # and this "events are being rejected" alert never went out. The engine now
+  # counts those outcomes as their own series; the selector `.*_dropped` must
+  # stay blind to them and still see a real rejection.
+
+  # Silent: a flood of withheld / unclassified / unattributed traps.
+  - interval: 1m
+    input_series:
+      - series: 'corr_ingest_events{counter="traps_withheld",job="correlation"}'
+        values: "0+12x60"
+      - series: 'corr_ingest_events{counter="traps_unclassified",job="correlation"}'
+        values: "0+5x60"
+      - series: 'corr_ingest_events{counter="traps_unattributed",job="correlation"}'
+        values: "0+5x60"
+      - series: 'corr_ingest_events{counter="traps_dropped",job="correlation"}'
+        values: "0x60"
+    alert_rule_test:
+      - eval_time: 45m
+        alertname: CorrEventsDroppedRising
+        exp_alerts: []
+
+  # Fires: traps genuinely rejected (tenant refused / dead-lettered).
+  - interval: 1m
+    input_series:
+      - series: 'corr_ingest_events{counter="traps_dropped",job="correlation"}'
+        values: "0+2x60"
+    alert_rule_test:
+      - eval_time: 45m
+        alertname: CorrEventsDroppedRising
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              layer: correlation
+              counter: traps_dropped
+            exp_annotations:
+              summary: "Correlation lane traps_dropped rising (30 in 15m) — events are being rejected (tenancy/normalization); check correlation logs"
+              description: "Usual cause is per-event: a tenancy or normalization rejection, i.e. the engine IS consuming and is throwing individual events away. But read this alongside CorrelationConsumerDead (rules-scale-slo.yaml) before concluding that. Drops spiking as the engine RECOVERS — the shape seen on 2026-09-02, when this fired on the recovery edge of a 3h outage — mean the backlog that piled up while the consumer was not joined is now being replayed and partially rejected. In that case the drop counter is a SYMPTOM of the outage, not the fault: fix the consumer first (docs/runbooks/engine-not-consuming.md), then re-read this. A record that simply makes no RCA signal is NOT a drop and has its own series (traps_withheld, traps_unclassified, traps_unattributed; 2026-11-29 — before that split a never-established BGP neighbour kept this alert lit on the lab for months)."
