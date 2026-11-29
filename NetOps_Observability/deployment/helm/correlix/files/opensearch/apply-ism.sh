@@ -408,11 +408,13 @@ curl -sf -X PUT "$OS/netops-*/_settings" \
 # wildcard expands to (the alerting config is a protected system index; the
 # job-scheduler lock had no grant at all), so the security plugin refused the
 # WHOLE request, nothing was pinned, the cluster sat yellow for days and the
-# 403 went nowhere. Each index is now named, the role grants exactly these
-# (roles.yml netops_bootstrap), and anything but "acknowledged" or "no such
-# index yet" is reported.
-for idx in '.opendistro-ism-config' '.opendistro-ism-managed-index-history-*' \
-           '.opendistro-job-scheduler-lock'; do
+# 403 went nowhere. Each index the role covers is now named (roles.yml
+# netops_bootstrap), and anything but "acknowledged" or "no such index yet" is
+# reported.
+# (.opendistro-job-scheduler-lock is a plugin-registered SYSTEM index no role
+# may change, grant or not; opensearch-security-init pins it with the admin
+# certificate — security/apply-security.sh.)
+for idx in '.opendistro-ism-config' '.opendistro-ism-managed-index-history-*'; do
   PIN_RESP=$(os_curl -s -X PUT "$OS/$idx/_settings?expand_wildcards=all&ignore_unavailable=true&allow_no_indices=true" \
     -H 'Content-Type: application/json' \
     -d '{"index":{"number_of_replicas":0}}')

@@ -184,3 +184,25 @@ echo "apply-security: applying security configuration ..." >&2
 # Never leave plaintext-derived material behind.
 rm -rf "$WORK"
 echo "apply-security: security configuration applied (6 service identities)" >&2
+
+# Plugin-registered SYSTEM indices born with 1 replica. On a single node such a
+# replica can never be assigned and pins the cluster YELLOW forever, which
+# destroys yellow as an alarm (F-54). OpenSearch 2.x protects plugin-registered
+# system indices from every role, whatever roles.yml grants: on 2026-11-29 the
+# bootstrap's (svc_bootstrap) pin of .opendistro-job-scheduler-lock came back
+# "no permissions for [indices:admin/settings/update]" with the grant in place.
+# Only the admin certificate this job already holds may change it, so the pin
+# lives HERE. Bookkeeping, no customer data: 0 replicas whatever the posture.
+# Verified TLS (OS_HOST must be a name in the node certificate; never -k). Not
+# fatal: the security configuration above is applied either way; a failure is
+# reported, never swallowed (§16.1).
+idx=.opendistro-job-scheduler-lock
+pin_resp=$(curl -sS -m 20 --cacert "$ADMIN_CA" --cert "$ADMIN_CERT" --key "$ADMIN_KEY" \
+    -X PUT "https://${OS_HOST:-localhost}:${OS_PORT:-9200}/$idx/_settings?ignore_unavailable=true&allow_no_indices=true" \
+    -H 'Content-Type: application/json' \
+    -d '{"index":{"number_of_replicas":0}}' 2>&1) || pin_resp="curl exited $?: $pin_resp"
+case "$pin_resp" in
+    *'"acknowledged":true'*) echo "apply-security: $idx pinned to 0 replicas" >&2 ;;
+    *index_not_found_exception*) ;;  # the plugin has not created it yet
+    *) echo "apply-security: WARNING could not pin $idx to 0 replicas (it stays YELLOW on a single node): ${pin_resp:-no reply}" >&2 ;;
+esac

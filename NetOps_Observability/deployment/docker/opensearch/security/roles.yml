@@ -230,14 +230,6 @@ netops_bootstrap:
     - index_patterns: ["netops-*", ".opendistro-ism-*", ".opensearch-sap*"]
       allowed_actions:
         - "indices_all"
-    # The job-scheduler lock index (written by the ISM/SM job runner) defaults
-    # to 1 replica and pins a single-node cluster YELLOW forever (2026-11-29:
-    # the bootstrap's replica pin 403'd on it, silently, for days). Settings
-    # ONLY: the bootstrap can neither read nor write the locks themselves.
-    - index_patterns: [".opendistro-job-scheduler-lock"]
-      allowed_actions:
-        - "indices:admin/settings/update"
-        - "indices:monitor/settings/get"
     # security-auditlog-*: the bootstrap pins its replica posture and attaches
     # the retention policy (born-yellow + unbounded daily growth, 2026-08-05).
     # Settings + ISM attach ONLY — the bootstrap can neither read nor delete
