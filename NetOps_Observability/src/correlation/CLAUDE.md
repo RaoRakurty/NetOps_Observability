@@ -281,8 +281,19 @@ Keyed (tenant, entity), LRU-bounded (`CORR_BGP_SESSION_MEMORY_MAX`, 65,536). Bef
 neighbour's idle <-> active state series opened 407 `bgp_state_anomaly` episodes in 7 days
 (62 objects, 34 topped by `bgp-peer-flap`). vmalert follows the same rule
 (`BGPSessionDown` needs an established sample in the last 7 days; `BGPPeerNotEstablished`
-warns otherwise). Residual (tracker 495): a trap with no prior state and no receiver class
-still reads "unknown" → down. No template, gate or constant moved: ENGINE_SEMVER does not move.
+warns otherwise). **The trap lane reads the same memory (tracker 495, trap remainder,
+2026-11-29):** a `bgp_adjacency_change` down whose transition class the trap cannot state
+(`bgp_transition_class` == "": BGP4-MIB `bgpBackwardTransition` carries no state,
+`cbgpPeer2BackwardTransition` may carry fsm_to only, no receiver class) is withheld in
+`main.handle_snmptrap` when `BGP_SESSION_ADMISSION.never_established(tenant, entity)` — the peer
+has state evidence and was never established — counted as `never_established`
+(`corr_trap_bgp_not_session_failure_total`), `traps_withheld`, and
+`corr_trap_bgp_withheld_by_peer_state_total` (/healthz `ingest.traps_withheld_by_peer_state`).
+Any trap reporting the session UP marks the peer established for both lanes
+(`observe_established`). The trap's own evidence wins (fsm_from=6 → session_lost stands); no
+state evidence → the down stands (fail-open); a restart forgets the memory until the next state
+poll (lab: one a minute). Lab: 86 such downs in 7 days on cEdge-81 → 192.168.200.34 → 0. No
+template, gate or constant moved: ENGINE_SEMVER does not move.
 
 **A device's interface rows outlive its polls.** `interface_ips` and `ifindex` in
 `entity_resolver.json` are each device's LAST-KNOWN rows, so `device_for_ip` still
