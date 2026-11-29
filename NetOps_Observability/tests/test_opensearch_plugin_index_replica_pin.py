@@ -34,10 +34,28 @@ def _pinned_indices() -> list[str]:
     return re.findall(r"'(\.[^']+)'", head)
 
 
-def test_the_pin_names_the_indices_that_went_yellow() -> None:
-    names = _pinned_indices()
-    assert ".opendistro-ism-config" in names
-    assert ".opendistro-job-scheduler-lock" in names
+APPLY_SECURITY = ROOT / "deployment" / "docker" / "opensearch" / "security" / "apply-security.sh"
+
+
+def test_the_pin_names_the_ism_config_index() -> None:
+    assert ".opendistro-ism-config" in _pinned_indices()
+
+
+def test_the_job_scheduler_lock_is_pinned_with_the_admin_certificate() -> None:
+    """A plugin-registered system index refuses every role (OpenSearch 2.x):
+    svc_bootstrap got 403 on 2026-11-29 WITH a settings grant in roles.yml. So
+    the pin runs in opensearch-security-init, on the admin certificate."""
+    s = APPLY_SECURITY.read_text(encoding="utf-8")
+    block = s[s.index("idx=.opendistro-job-scheduler-lock"):]
+    block = block[:block.index("esac")]
+    assert '--cert "$ADMIN_CERT"' in block and '--key "$ADMIN_KEY"' in block
+    assert '--cacert "$ADMIN_CA"' in block and " -k" not in block and "--insecure" not in block
+    assert "WARNING could not pin" in block and "|| true" not in block
+    assert ".opendistro-job-scheduler-lock" not in _pinned_indices(), "the bootstrap cannot pin it"
+
+
+def test_no_role_holds_a_grant_that_cannot_work_on_the_lock_index() -> None:
+    assert ".opendistro-job-scheduler-lock" not in ROLES.read_text(encoding="utf-8")
 
 
 def test_every_pinned_index_is_settings_writable_by_the_bootstrap() -> None:
