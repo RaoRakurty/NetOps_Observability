@@ -199,8 +199,8 @@ export function AttributionPrecedenceCard() {
       </p>
       <ol style={{ listStyle: "none", margin: "0 0 10px", padding: 0, display: "flex", flexDirection: "column", gap: 4 }}>
         {order.map((cls, i) => (
-          <li key={cls} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13,
-            padding: "4px 8px", background: "var(--panel-2, rgba(127,127,127,0.06))", borderRadius: 6 }}>
+          <li key={cls} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 14,
+            padding: "4px 8px", background: "var(--surface-2)", borderRadius: 6 }}>
             <span className="ao-muted" style={{ width: 16, textAlign: "right" }}>{i + 1}.</span>
             <span style={{ flex: 1 }}>{PRECEDENCE_LABELS[cls] ?? cls}</span>
             <button className="ao-rowaction" aria-label={`Move ${cls} up`} disabled={busy || saving || i === 0}
@@ -447,7 +447,7 @@ export function RequiredTagsCard() {
       </p>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 6, margin: "8px 0" }}>
         {tags.map((t) => (
-          <span key={t} style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 12.5, padding: "2px 8px", background: "var(--panel-2, rgba(127,127,127,0.06))", border: "1px solid var(--panel-border)", borderRadius: 999 }}>
+          <span key={t} style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 12.5, padding: "2px 8px", background: "var(--surface-2)", border: "1px solid var(--panel-border)", borderRadius: 999 }}>
             <span className="ao-mono">{t}</span>
             <button className="ao-rowaction" aria-label={`Remove required tag ${t}`} disabled={busy || saving}
               onClick={() => remove(t)} style={{ padding: "0 4px" }}>×</button>

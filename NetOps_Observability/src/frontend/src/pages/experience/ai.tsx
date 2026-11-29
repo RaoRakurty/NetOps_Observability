@@ -15,6 +15,7 @@
 // the failure mode where a model's fluency is read as a verdict.
 
 import type { DemAIAvailability } from "../../services/api";
+import { StatusChip } from "../../components/kit";
 
 export function AiInvestigatorPanel({ availability, subject, onExplain }: {
   availability: DemAIAvailability;
@@ -27,7 +28,7 @@ export function AiInvestigatorPanel({ availability, subject, onExplain }: {
     <section className="card dx-section" role="region" aria-label="AI investigator">
       <div className="dx-section-head">
         <h2 className="dx-h2">AI investigator</h2>
-        <span className="dx-chip">{off ? "Unavailable" : "Available"}</span>
+        <StatusChip kind={off ? "off" : "up"} label={off ? "Unavailable" : "Available"} />
       </div>
       <p className="dx-note">
         It explains the evidence already gathered for {subject}. It never gathers evidence of

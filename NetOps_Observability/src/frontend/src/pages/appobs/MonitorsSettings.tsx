@@ -10,8 +10,8 @@
 import { useEffect, useState } from "react";
 import { api } from "../../services/api";
 import type { CloudMonitorRow } from "../../services/api";
-import { Chip } from "../../components/noc";
-import { EmptyState, ago } from "./badges";
+import { EmptyState, ago, toneKind } from "./badges";
+import { StatusChip } from "../../components/kit";
 import { CLOUD_METRIC_FALLBACK } from "./metricsPanel";
 import {
   EMPTY_MONITOR_DRAFT, describeMonitor, draftToInput, monitorStateLabel,
@@ -91,7 +91,7 @@ export default function MonitorsSettings() {
                 <li key={r.id} className="ao-mon-row">
                   <div className="ao-mon-main">
                     <strong>{r.name}</strong>{" "}
-                    <Chip label={monitorStateLabel(r.last_state)} tone={monitorStateTone(r.last_state)} />
+                    <StatusChip kind={toneKind(monitorStateTone(r.last_state))} label={monitorStateLabel(r.last_state)} />
                     <div className="ao-set-d" style={{ margin: 0 }}>{describeMonitor(r)}</div>
                     {r.last_reason && (
                       <div className="ao-muted ao-mon-reason">

@@ -5799,10 +5799,13 @@ button.cc-kpi-btn.on::after { content: "Filtered"; display: block; margin-top: 5
 .ao-tabs { display: flex; flex-wrap: wrap; gap: var(--sp-1); border-bottom: 1px solid var(--border); }
 .ao-tabs--sub { border-bottom: none; }
 .ao-tab { appearance: none; background: transparent; border: none; cursor: pointer;
-  font: inherit; font-size: var(--fs-meta, 13px); font-weight: 500; color: var(--fg-muted);
+  display: inline-flex; align-items: center; gap: 6px;
+  font: inherit; font-size: var(--fs-sm, 14px); font-weight: 500; color: var(--fg-muted);
   padding: var(--sp-2) var(--sp-3); border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.ao-tab > svg { flex: none; color: var(--fg-subtle); }
 .ao-tab:hover { color: var(--fg); }
-.ao-tab.is-active { color: var(--accent); border-bottom-color: var(--accent); }
+.ao-tab.is-active { color: var(--fg); border-bottom-color: var(--accent); }
+.ao-tab.is-active > svg { color: var(--accent); }
 /* preview marker on tabs not yet backed by live cloud telemetry */
 .ao-tab-dot { display: inline-block; width: 5px; height: 5px; margin-left: 6px; vertical-align: middle;
   border-radius: 50%; background: var(--fg-subtle); opacity: 0.6; }

@@ -3,6 +3,7 @@
 
 import { fmtDateTime, parseTs } from "../lib/time";
 import { PageHeader } from "../components/kit";
+import Icon from "../components/Icon";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, OSHit, CloudResourceRow, CloudChangeRow } from "../services/api";
 import { severityColor } from "../theme/severity";
@@ -21,18 +22,19 @@ import { listProviders, providerShort } from "./appobs/providers";
 // ingested; empty = "no logs in range", never fabricated.
 
 type LaneSource = "log" | "inventory" | "change";
-type Lane = { id: string; label: string; source: LaneSource; family?: string };
+type Lane = { id: string; label: string; icon: string; source: LaneSource; family?: string };
 
 // Customer-facing labels (no schema kinds): "Load Balancer", "Web Application
-// Firewall" — not "cloud_lb_log" / "cloud_waf_log".
+// Firewall" — not "cloud_lb_log" / "cloud_waf_log". Each lane tab carries its
+// 16px grey line icon, like every tab under Cloud (visual language rule 1).
 const LANES: Lane[] = [
-  { id: "inventory", label: "Inventory", source: "inventory" },
-  { id: "flow", label: "Flow", source: "log", family: "flow" },
-  { id: "lb", label: "Load Balancer", source: "log", family: "lb" },
-  { id: "waf", label: "Web Application Firewall", source: "log", family: "waf" },
-  { id: "dns", label: "DNS", source: "log", family: "dns" },
-  { id: "change", label: "Change", source: "change" },
-  { id: "host", label: "Host", source: "log", family: "host" },
+  { id: "inventory", label: "Inventory", icon: "stack", source: "inventory" },
+  { id: "flow", label: "Flow", icon: "flows", source: "log", family: "flow" },
+  { id: "lb", label: "Load Balancer", icon: "layers", source: "log", family: "lb" },
+  { id: "waf", label: "Web Application Firewall", icon: "shield", source: "log", family: "waf" },
+  { id: "dns", label: "DNS", icon: "globe", source: "log", family: "dns" },
+  { id: "change", label: "Change", icon: "git-compare", source: "change" },
+  { id: "host", label: "Host", icon: "server", source: "log", family: "host" },
 ];
 
 // Registry-driven (appobs/providers.tsx): the filter offers every registered
@@ -271,15 +273,16 @@ export default function CloudLogs() {
           subtitle="Every cloud log family in one place — raw, tagged, searchable. A lane shows only what actually ingested."
         />
 
-        <div className="clog-tabs" role="tablist" aria-label="Cloud log families">
+        <div className="ao-tabs clog-tabs" role="tablist" aria-label="Cloud log families">
           {LANES.map((l) => (
             <button
               key={l.id}
               role="tab"
               aria-selected={l.id === laneId}
-              className={`clog-tab${l.id === laneId ? " active" : ""}`}
+              className={`ao-tab${l.id === laneId ? " is-active" : ""}`}
               onClick={() => setLaneId(l.id)}
             >
+              <Icon name={l.icon} size={16} />
               {l.label}
             </button>
           ))}
@@ -325,7 +328,7 @@ export default function CloudLogs() {
           </button>
         </form>
         {error && (
-          <p style={{ color: "var(--bad)", marginTop: 10, fontSize: 13 }}>
+          <p style={{ color: "var(--bad)", marginTop: 10, fontSize: 14 }}>
             <strong>Error:</strong> {error}
           </p>
         )}
@@ -349,7 +352,7 @@ export default function CloudLogs() {
           empty={busy ? "Loading…" : "No log entries in this window."}
         />
         {!ws.enabled && detail && (
-          <div style={{ marginTop: 12, borderTop: "1px solid var(--border, #2a2f3a)", paddingTop: 12 }}>
+          <div style={{ marginTop: 12, borderTop: "1px solid var(--border)", paddingTop: 12 }}>
             <CloudRowDetail row={detail} />
           </div>
         )}
@@ -366,7 +369,7 @@ export function CloudRowDetail({ row }: { row: CloudRow }) {
   );
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-      <div style={{ display: "flex", gap: 12, flexWrap: "wrap", fontSize: 12.5 }}>
+      <div style={{ display: "flex", gap: 12, flexWrap: "wrap", fontSize: 14 }}>
         <span><span style={{ color: "var(--muted)" }}>Provider </span>{providerShortLabel(row.provider) || row.provider || "—"}</span>
         <span><span style={{ color: "var(--muted)" }}>Account </span>{row.account || "—"}</span>
         <span><span style={{ color: "var(--muted)" }}>Resource </span>{row.resource || "—"}</span>
@@ -378,7 +381,7 @@ export function CloudRowDetail({ row }: { row: CloudRow }) {
       </div>
       <div>
         {lbl("Record")}
-        <pre style={{ margin: 0, padding: 8, background: "var(--surface-2, rgba(127,127,127,.08))", borderRadius: 6, maxHeight: 320, overflow: "auto", fontSize: 12.5 }}>
+        <pre style={{ margin: 0, padding: 8, background: "var(--surface-2)", borderRadius: 6, maxHeight: 320, overflow: "auto", fontSize: 13 }}>
           {JSON.stringify(row.raw, null, 2)}
         </pre>
       </div>
@@ -387,12 +390,9 @@ export function CloudRowDetail({ row }: { row: CloudRow }) {
 }
 
 const CLOG_CSS = `
-.clog-tabs { display: flex; flex-wrap: wrap; gap: 2px; margin: 4px 0 12px; border-bottom: 1px solid var(--border, #2a2f3a); }
-.clog-tab { appearance: none; background: transparent; border: 0; border-bottom: 2px solid transparent; color: var(--muted, #8a94a6); padding: 8px 12px; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; }
-.clog-tab:hover { color: var(--text, inherit); }
-.clog-tab.active { color: var(--accent, #2563eb); border-bottom-color: var(--accent, #2563eb); }
+.clog-tabs { margin: 4px 0 12px; }
 .clog-bar { flex-wrap: wrap; }
-.clog-facet { width: 130px; padding: 6px 8px; border: 1px solid var(--border, #2a2f3a); border-radius: 6px; background: var(--surface, transparent); color: inherit; font-size: 13px; }
-.clog-badge { font-size: 11px; font-weight: 700; letter-spacing: .3px; color: var(--muted, #8a94a6); }
-.clog-mono { font-family: var(--font-mono, ui-monospace, monospace); font-size: 12px; }
+.clog-facet { width: 130px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface, transparent); color: inherit; font-size: 14px; }
+.clog-badge { font-size: 12.5px; font-weight: 600; color: var(--fg-muted, var(--muted)); }
+.clog-mono { font-family: var(--font-mono, ui-monospace, monospace); font-size: 13px; }
 `;

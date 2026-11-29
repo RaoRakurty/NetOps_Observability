@@ -10,8 +10,8 @@
 // (Chip, MetricCard, var(--*) tokens) — no new fonts, hex, or spacing.
 
 import { ReactNode, Fragment } from "react";
-import { Chip } from "../../components/noc";
-import { MetricCard } from "./badges";
+import { StatusChip } from "../../components/kit";
+import { MetricCard, toneKind } from "./badges";
 import {
   CloudScope, DataMode, DATA_MODE_LABEL, DATA_MODE_TONE, ReadinessSummary,
   SourceStatus, STATUS_META, MeasureState, MEASURE_LABEL, getMeasurementState,
@@ -22,15 +22,18 @@ import type { ScopeOptions } from "./scope";
 import { CLOUD_RANGES } from "./range";
 
 // ── Data mode chip — replaces the old "Live · mock"; always an honest label ────
+// Visual language: every state here is a kit StatusChip (icon + word + one
+// semantic colour). Demo/synthetic data reads as information, never as the
+// accent (the accent marks only selection, the primary action, links, focus).
 export function DataModeChip({ mode, lastSyncIso }: { mode: DataMode; lastSyncIso?: string }) {
   const detail = mode === "live" && lastSyncIso ? ` · updated ${freshnessLabel(lastSyncIso)}` : "";
-  return <Chip label={`${DATA_MODE_LABEL[mode]}${detail}`} tone={DATA_MODE_TONE[mode]} title="how to read this data" />;
+  return <StatusChip kind={toneKind(DATA_MODE_TONE[mode])} label={`${DATA_MODE_LABEL[mode]}${detail}`} title="how to read this data" />;
 }
 
 // ── Source status badge ───────────────────────────────────────────────────────
 export function SourceStatusBadge({ status }: { status: SourceStatus }) {
   const m = STATUS_META[status];
-  return <Chip label={m.label} tone={m.tone} title={`source status: ${m.label}`} />;
+  return <StatusChip kind={toneKind(m.tone)} label={m.label} title={`source status: ${m.label}`} />;
 }
 
 // ── Freshness badge — "updated 42s ago" / status when not flowing ─────────────
@@ -38,9 +41,13 @@ export function FreshnessBadge({ iso, status }: { iso?: string; status?: SourceS
   if (status && status !== "flowing" && status !== "stale") {
     return <span className="ao-fresh ao-fresh--off">{STATUS_META[status].label}</span>;
   }
-  const stale = status === "stale";
+  // Stale is a state, so it says so in a StatusChip (it used to be the same
+  // "42s ago" text, only amber — colour alone).
+  if (status === "stale") {
+    return <StatusChip kind="degraded" label={`Stale · ${iso ? freshnessLabel(iso) : "—"}`} title="last successful update" />;
+  }
   return (
-    <span className={`ao-fresh${stale ? " ao-fresh--stale" : ""}`} title="last successful update">
+    <span className="ao-fresh" title="last successful update">
       <span className="ao-fresh-dot" /> {iso ? freshnessLabel(iso) : "—"}
     </span>
   );
@@ -58,7 +65,7 @@ function ScopePills({ s }: { s: ReadinessSummary }) {
   return (
     <span className="ao-scope-pills">
       {pills.filter((p) => p.always || p.n > 0).map((p) => (
-        <Chip key={p.label} label={`${p.n} ${p.label.toLowerCase()}`} tone={p.tone} />
+        <StatusChip key={p.label} kind={toneKind(p.tone)} label={`${p.n} ${p.label.toLowerCase()}`} />
       ))}
     </span>
   );
