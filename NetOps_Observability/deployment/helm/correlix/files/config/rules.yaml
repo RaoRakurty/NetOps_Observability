@@ -1688,6 +1688,10 @@ groups:
             partially rejected. In that case the drop counter is a SYMPTOM of
             the outage, not the fault: fix the consumer first
             (docs/runbooks/engine-not-consuming.md), then re-read this.
+            A record that simply makes no RCA signal is NOT a drop and has its
+            own series (traps_withheld, traps_unclassified, traps_unattributed;
+            2026-11-29 — before that split a never-established BGP neighbour
+            kept this alert lit on the lab for months).
 
       - alert: CorrProbeLaneFlatlined
         # The prober ticks 24/7 (30-60s interval), so probes_received must always
