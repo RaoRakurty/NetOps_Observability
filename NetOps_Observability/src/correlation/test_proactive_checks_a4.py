@@ -533,7 +533,10 @@ def test_the_module_cannot_reclassify_a_v1_noise_line():
     # emit cannot reclassify one.
     # 2026-11-23-ospf-trap-twoway: tracker 444 changes one TRAP row's state reading; the
     # V1 pool is syslog noise, so no V1 line can move.
-    assert parser_rules.PARSER_REV == "2026-11-23-ospf-trap-twoway", (
+    # 2026-11-29-link-port-name-spaces: tracker 374 takes a space-bearing port name whole
+    # in the syslog link row's EXTRACT; extracts never change which rule a line matches,
+    # and the V1 pool's IOS ports are single words, so no V1 line moves.
+    assert parser_rules.PARSER_REV == "2026-11-29-link-port-name-spaces", (
         "the parser revision moved — an A4 change must not touch the parser")
     assert not any(r.rule_id.startswith("proactive") for r in RULES)
 

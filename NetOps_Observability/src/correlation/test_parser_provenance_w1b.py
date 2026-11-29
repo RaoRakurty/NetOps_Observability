@@ -699,7 +699,11 @@ RULES_HASH_RECOVERY_CLEARS = "90f3505fe7152e2667b73abebb6f67b4ae596be64ec1b6f31e
 #: Tracker 444 (2026-11-23): trap.ospf.adjacency_change reads twoWay(4) as unknown (the
 #: syslog row's `to 2WAY` reading) and the bare exchangeStart label as a down.
 RULES_HASH_OSPF_TRAP_TWOWAY = "d661c88b8c08fd6e92a0c5090e996170c4dc2e0e5d59a5fdf84bb2e74058c7a0"
-RULES_HASH_A3 = RULES_HASH_OSPF_TRAP_TWOWAY
+#:
+#: Tracker 374 (2026-11-29): syslog.link.state_change takes a port name with spaces whole
+#: (recorded cEDGE-40 "SDWAN System Intf IDB"); single-word names read as before.
+RULES_HASH_LINK_PORT_NAME_SPACES = "9486a908c40d80615682f8b761d2adf6269dd2369cc208c7d9b31149f7b35ff3"
+RULES_HASH_A3 = RULES_HASH_LINK_PORT_NAME_SPACES
 
 
 def _guard_patterns(node) -> list[str]:
