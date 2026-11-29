@@ -168,6 +168,7 @@ from evidence_plane import (
 )
 from flow_app_attribution import AppIdentityIndex, resolve_flow_app
 from flow_direction import flow_direction_sample, netflow_direction_source
+from if_admin_cause import InterfaceAdminCause, if_admin_cause_enabled
 from lb_normalize import normalize_lb_event
 from path_assembly import (
     AssembledPath,
@@ -192,8 +193,10 @@ from proactive import (
     proactive_stats,
 )
 from producers import (
+    BGP_NOT_A_SESSION_FAILURE,
     UNSCORED_INTERFACE_METRICS,
     bgp_not_session_failure_total,
+    bgp_transition_class,
     clock_skew_signal,
     episode_signal,
     flow_sample,
@@ -930,6 +933,10 @@ RESOURCE_DWELL = ResourceDwell()
 # Tracker 495: the metric lane's BGP admission — a peer whose state series has never
 # shown ESTABLISHED is not scored (bgp_session_admission.py). Keyed (tenant, peer).
 BGP_SESSION_ADMISSION = BgpSessionAdmission()
+# Tracker 388: the metric lane's admin cause — the last polled ifAdminStatus per
+# (tenant, interface) stamps link_cause=admin on that port's state episodes
+# (if_admin_cause.py; kill switch CORR_IF_ADMIN_CAUSE=0).
+IF_ADMIN_CAUSE = InterfaceAdminCause()
 PROACTIVE_SIGNALS = 0   # signals a PROMOTED check emitted (0 while all shadow)
 DEADLETTER_COUNT = 0  # exposed via /healthz; provenance is never guessed
 
@@ -977,6 +984,9 @@ TRAPS_DROPPED = 0              # REJECTED: tenant refused (quarantined) or dead-
 TRAPS_UNATTRIBUTED = 0         # no inventory device: searchable, no RCA signal
 TRAPS_UNCLASSIFIED = 0         # no family matched: searchable, no RCA signal (anti-noise)
 TRAPS_WITHHELD = 0             # classified, deliberately no signal (BGP not-a-session-failure)
+# Tracker 495: of TRAPS_WITHHELD, the BGP downs withheld because the trap could not
+# state its transition and the metric lane's peer memory says never established.
+BGP_TRAP_WITHHELD_BY_PEER_STATE = 0
 # tracker 376: one BGP session transition reported by several trap families
 # (RFC 4273 + CISCO-BGP4-MIB cbgp* + cbgpPeer2*, up to six traps) is ONE signal.
 TRAP_TRANSITIONS = TransitionCollapser()
@@ -13108,6 +13118,16 @@ async def handle_metric(ev: dict) -> None:
             tenant, entity_id, metric, value):
         return
 
+    # Tracker 388 (stage [1]): a polled shutdown states its cause. The port's last
+    # ifAdminStatus (IF-MIB / OpenConfig, every vendor) is remembered per (tenant,
+    # interface); while it is down(2) the port's admin and oper state samples carry
+    # link_cause=admin into their episodes, so stage [5] reads the change as an
+    # operator's, exactly as it reads the admin trap. Admin up / unknown: no cause.
+    if kind_prefix == "if_state_anomaly" and if_admin_cause_enabled():
+        cause = IF_ADMIN_CAUSE.observe(tenant, entity_id, metric, value)
+        if cause:
+            canon_attrs = {**(canon_attrs or {}), "link_cause": cause}
+
     # tracker 379 (stage [2]): a running total is not a level. Score the RATE;
     # the first sample of a series, a reset/wrap, and a non-advancing clock are
     # counted (COUNTER_RATES.counts → /healthz) and not scored.
@@ -13408,7 +13428,7 @@ async def handle_snmptrap(ev: dict) -> None:
     and create NO RCA signal (the anti-noise guardrail). The OpenSearch path is
     untouched — this is an ADDITIONAL evidence lane, not a replacement."""
     global DEADLETTER_COUNT, TRAPS_RECEIVED, TRAPS_NORMALIZED, TRAPS_DROPPED, TRAPS_RECANON, TRAPS_RECANON_DECLINED
-    global TRAPS_UNATTRIBUTED, TRAPS_UNCLASSIFIED, TRAPS_WITHHELD
+    global TRAPS_UNATTRIBUTED, TRAPS_UNCLASSIFIED, TRAPS_WITHHELD, BGP_TRAP_WITHHELD_BY_PEER_STATE
     # A record from an older receiver can still carry the v1/v2c community for
     # the bus retention window. Nothing here reads it; removing it means no
     # dead-letter path below can keep it.
@@ -13480,6 +13500,23 @@ async def handle_snmptrap(ev: dict) -> None:
         else:
             TRAPS_UNCLASSIFIED += 1
         return
+    # Tracker 495 (trap remainder, stage [1]): one never-established rule for every
+    # lane. A down whose transition class the trap cannot state (no prior state, no
+    # receiver class: bgpBackwardTransition, cbgp with fsm_to only) is withheld when
+    # the metric lane's memory has STATE EVIDENCE for this peer and never saw it
+    # established — counted exactly as a "never_established" trap (withheld, not
+    # dropped). An UP report marks the peer established for both lanes. A peer with
+    # no state evidence keeps the trap's down (fail-open, as before).
+    if sig.kind.removesuffix("_clear") == "bgp_adjacency_change":
+        _bgp_state = str(sig.attrs.get("state") or "")
+        if _bgp_state == "up":
+            BGP_SESSION_ADMISSION.observe_established(tenant, sig.entity_id)
+        elif (_bgp_state == "down" and bgp_transition_class(ev, sig) == ""
+              and BGP_SESSION_ADMISSION.never_established(tenant, sig.entity_id)):
+            BGP_NOT_A_SESSION_FAILURE["never_established"] += 1
+            BGP_TRAP_WITHHELD_BY_PEER_STATE += 1
+            TRAPS_WITHHELD += 1
+            return
     # Tracker 380: a session-up arrives as bgp_adjacency_change_clear; it is a leg
     # of the same transition stream, so the collapser must still see it (down →
     # up → down inside the window keeps both downs).
@@ -15172,6 +15209,10 @@ def _metrics_text(health: dict | None = None) -> str:
         "# TYPE corr_trap_bgp_not_session_failure_total counter",]
     for _cls, _hits in sorted(_parser["trap_bgp_not_session_failure"].items()):
         lines.append(f'corr_trap_bgp_not_session_failure_total{{class="{_cls}"}} {_hits}')
+    lines += [
+        "# HELP corr_trap_bgp_withheld_by_peer_state_total BGP downs that stated no transition, withheld because the peer's state series has never shown established (tracker 495). Included in corr_trap_bgp_not_session_failure_total{class=\"never_established\"}.",
+        "# TYPE corr_trap_bgp_withheld_by_peer_state_total counter",
+        f"corr_trap_bgp_withheld_by_peer_state_total {BGP_TRAP_WITHHELD_BY_PEER_STATE}",]
     # The same rule on the controller lane (P-424934): relayed transitions kept in
     # corr_signals but never windowed. Bounded: the same two classes.
     lines += [
@@ -15185,6 +15226,14 @@ def _metrics_text(health: dict | None = None) -> str:
         "# HELP corr_metric_bgp_not_established_total BGP metric samples of a peer never seen established, which are NOT scored.",
         "# TYPE corr_metric_bgp_not_established_total counter",
         f"corr_metric_bgp_not_established_total {BGP_SESSION_ADMISSION.not_established}",]
+    # Tracker 388, the metric lane: polled interface-state samples stamped
+    # link_cause=admin because the port's ifAdminStatus is down(2).
+    _iac = IF_ADMIN_CAUSE.counts()
+    lines += [
+        "# HELP corr_metric_if_admin_cause_total Polled interface-state samples stamped link_cause=admin (ifAdminStatus down).",
+        "# TYPE corr_metric_if_admin_cause_total counter",
+        f'corr_metric_if_admin_cause_total{{metric="admin_status"}} {_iac["stamped_admin"]}',
+        f'corr_metric_if_admin_cause_total{{metric="oper_status"}} {_iac["stamped_oper"]}',]
     _proactive = proactive_stats()
     lines += [
         # A4 proactive checks. The SAME split as the parser's shadow series and
@@ -16483,6 +16532,7 @@ def _health_payload() -> dict:
             "traps_unattributed": TRAPS_UNATTRIBUTED,
             "traps_unclassified": TRAPS_UNCLASSIFIED,
             "traps_withheld": TRAPS_WITHHELD,        # BGP not-a-session-failure, by class: corr_trap_bgp_not_session_failure_total
+            "traps_withheld_by_peer_state": BGP_TRAP_WITHHELD_BY_PEER_STATE,  # tracker 495: of traps_withheld
             # tracker 379: cumulative counters → rates before the episode detector.
             "metrics_counter_seeded": COUNTER_RATES.counts["seed"],
             "metrics_counter_rated": COUNTER_RATES.counts["rate"],
@@ -16496,6 +16546,8 @@ def _health_payload() -> dict:
             "metrics_not_scored": METRICS_NOT_SCORED,
             # Tracker 495: BGP samples of a peer never seen established (not scored).
             "metrics_bgp_not_established": BGP_SESSION_ADMISSION.not_established,
+            # Tracker 388: polled state samples stamped link_cause=admin.
+            "metrics_if_admin_cause": IF_ADMIN_CAUSE.stamped_admin + IF_ADMIN_CAUSE.stamped_oper,
             # Tracker 489: CPU/memory threshold raises held, suppressed and released.
             "resource_dwell": RESOURCE_DWELL.health(),
             # 3.9.0: the storm backlog arm's ignored lagging evidence; the path-hop

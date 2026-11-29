@@ -104,7 +104,10 @@ Three things changed at stage [1] because of it, nothing else:
   fault and after a `shutdown`; the first line of the pair says which. `%LINK-3-UPDOWN` opens,
   and `%LINK-5-CHANGED ... administratively down` is a `warn` link change with
   `link_cause=admin` (tracker 388, `vendor-packs/cisco_ios.yaml`). EOS logs a tag and only the
-  protocol line, so it stays `high` with no cause. No typed row reads PRI.
+  protocol line, so it stays `high` with no cause. No typed row reads PRI. A port name with
+  spaces (IOS-XE `SDWAN System Intf IDB`) is taken whole up to ", changed state" (≤ 8 words);
+  before 2026-11-29 it was cut at the first space, so the syslog port never matched the same
+  transition's trap ifDescr (tracker 374, INVARIANTS §44, recorded cEDGE-40 fixture).
 `.facility` no longer carries the PRI facility (that is `syslog_facility`): `local` is a screen
 literal, and a fleet on local7 would have passed every line through the prefilter.
 `ev.timestamp` is the device's own time when it can be believed. An RFC 3164 time has no zone
@@ -123,7 +126,9 @@ stages [5]/[6] read it exactly as they read the admin trap (test_link_cause_sysl
 The vManage relay states it too (388c): `interface-admin-state-change` carries
 `correlation_hints.link_cause=admin`, which stage [1] lifts into the attr only for link kinds
 and only from that vocabulary (`controller_events.controller_link_cause`); the oper-state
-event states nothing. EOS and SR OS syslog and the Viptela interface trap carry none.
+event states nothing. EOS and SR OS syslog and the Viptela interface trap carry none;
+their shutdowns state the cause through the trap's ifAdminStatus and, since 3.10.0, the
+polled ifAdminStatus on the metric lane (§2 singleton rule, `if_admin_cause.py`).
 
 **Admission gates.**
 - Metric lane: an event older than −120 s / +3600 s is dropped (M:925-926, M:12426).
@@ -281,8 +286,19 @@ Keyed (tenant, entity), LRU-bounded (`CORR_BGP_SESSION_MEMORY_MAX`, 65,536). Bef
 neighbour's idle <-> active state series opened 407 `bgp_state_anomaly` episodes in 7 days
 (62 objects, 34 topped by `bgp-peer-flap`). vmalert follows the same rule
 (`BGPSessionDown` needs an established sample in the last 7 days; `BGPPeerNotEstablished`
-warns otherwise). Residual (tracker 495): a trap with no prior state and no receiver class
-still reads "unknown" → down. No template, gate or constant moved: ENGINE_SEMVER does not move.
+warns otherwise). **The trap lane reads the same memory (tracker 495, trap remainder,
+2026-11-29):** a `bgp_adjacency_change` down whose transition class the trap cannot state
+(`bgp_transition_class` == "": BGP4-MIB `bgpBackwardTransition` carries no state,
+`cbgpPeer2BackwardTransition` may carry fsm_to only, no receiver class) is withheld in
+`main.handle_snmptrap` when `BGP_SESSION_ADMISSION.never_established(tenant, entity)` — the peer
+has state evidence and was never established — counted as `never_established`
+(`corr_trap_bgp_not_session_failure_total`), `traps_withheld`, and
+`corr_trap_bgp_withheld_by_peer_state_total` (/healthz `ingest.traps_withheld_by_peer_state`).
+Any trap reporting the session UP marks the peer established for both lanes
+(`observe_established`). The trap's own evidence wins (fsm_from=6 → session_lost stands); no
+state evidence → the down stands (fail-open); a restart forgets the memory until the next state
+poll (lab: one a minute). Lab: 86 such downs in 7 days on cEdge-81 → 192.168.200.34 → 0. No
+template, gate or constant moved: ENGINE_SEMVER does not move.
 
 **A device's interface rows outlive its polls.** `interface_ips` and `ifindex` in
 `entity_resolver.json` are each device's LAST-KNOWN rows, so `device_for_ip` still
@@ -453,6 +469,20 @@ count, so replica k owns partition k of every topic (scale-correlation.md:9-22).
   the parser (storm eviction is severity-ordered). The evidence stays in the window and
   `corr_signals`, so a grounded fault later folds it in. Counted:
   `corr_admin_link_change_singletons_total`.
+- **A polled shutdown too (tracker 388, ENGINE_SEMVER 3.10.0).** Stage [1]
+  (`if_admin_cause.py`, in `main.handle_metric` after the BGP admission): the last polled
+  `ifAdminStatus` per (tenant, interface) — IF-MIB on every vendor, OpenConfig
+  `admin-status` via gNMI mapped to the same numbers — stamps `link_cause=admin` on the
+  admin sample when it is down(2) and on the port's not-up `ifOperStatus` samples while it
+  is; admin up / unknown / unreadable stamps nothing (`corr_metric_if_admin_cause_total`,
+  kill switch `CORR_IF_ADMIN_CAUSE=0`; the SNMP generic profile walks admin before oper so
+  one poll's admin sample is seen first). Stage [5]: the single-node rule reads
+  `if_state_anomaly` as well as `link_state_change` (`engine.ADMIN_LINK_STATE_KINDS`), and
+  `_admin_port_change_only` exempts a GROUNDED component that is one entity's link-state
+  nodes plus that entity's context-only kinds (traffic volume) when every opening signal
+  is admin — the polled node beside the admin trap / syslog line and the port's traffic
+  drop. Another entity, a fault kind, or one opening signal without the cause → opens. Same
+  counter. Before it every polled `shutdown` opened an object as a fault.
 - **Standing security findings (owner D3, 2026-11-11, ENGINE_SEMVER 3.4.0).** A
   component whose EVERY node is `security_posture` or `security_exposure`
   (`engine.STANDING_SECURITY_KINDS`) opens NO object, whatever its severity or edges:
@@ -950,7 +980,8 @@ The rig gate is `scripts/scale-miniladder.py` t-storm-2.5k (INVARIANTS.md §10).
   controller fan-in, 3.5.0 since owner D1–D3, 3.6.0 since the tracker-397 control-session
   rung, 3.7.0 since the 2026-11-24 traffic-judgement decisions, 3.8.0 since the tracker-489
   resource-threshold dwell and busy-poll CPU context, 3.9.0 since the 2026-11-25 controller
-  dwell, path-hop hub cap and controller-resource template, with the storm-arm change dormant); byte-identical when no
+  dwell, path-hop hub cap and controller-resource template, with the storm-arm change dormant,
+  3.10.0 since the tracker-388 polled admin change); byte-identical when no
   tunnel rows exist. The verdict tier still
   stays suspected for controller-only evidence until T2 changes the witness rule.
 - Controller evidence later than 516.5 s behind the watermark never correlates. vManage

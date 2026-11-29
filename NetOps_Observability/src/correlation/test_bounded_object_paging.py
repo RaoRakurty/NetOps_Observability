@@ -169,7 +169,11 @@ T0 = datetime(2026, 6, 12, 9, 42, 0, tzinfo=timezone.utc)
 # (narration text of sdwan-control-connection-loss) and #432's 3.9.0 template each
 # moved only `catalog_version` (+ #432 `engine`), each proven against main above;
 # combined, those are still the only moved leaves.
-FIXTURE_GOLDEN = "f1481fafd18e4a5c"
+# RE-FROZEN, 2026-11-29, ENGINE_SEMVER 3.9.0 -> 3.10.0 (tracker 388; was
+# "f1481fafd18e4a5c"). CHECKED by recomputing this snapshot with ENGINE_SEMVER
+# patched back to "3.9.0": it reproduces "f1481fafd18e4a5c" exactly, so `engine` is
+# the only moved leaf (the fixture holds no link_cause=admin evidence).
+FIXTURE_GOLDEN = "3fc39650c5d4488c"
 
 
 def _sig(kind, et, eid, *, off=0.0, src=Source.METRIC, sev=Severity.HIGH,

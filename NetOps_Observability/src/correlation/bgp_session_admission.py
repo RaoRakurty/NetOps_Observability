@@ -30,6 +30,20 @@ numerics for Arista, Nokia, Juniper and OpenConfig (gnmic.yaml: established -> 6
 The memory is keyed (tenant, entity_id) (§3a: two tenants' same-named peers never
 share it) and bounded (LRU). A process start forgets it, which is safe: the
 episode detector's baselines are forgotten with it.
+
+ONE RULE FOR EVERY LANE (tracker 495, trap remainder, 2026-11-29). A BGP trap
+often carries no prior state: BGP4-MIB `bgpBackwardTransition` carries none at
+all, and CISCO-BGP4-MIB `cbgpFsmStateChange` may carry only the new state. With
+no receiver class either, the trap lane's transition class is "unknown" and the
+rule's "down" stands (fail-open) — 86 such downs in 7 lab days on cEdge-81's
+never-established neighbour. The trap lane now asks this same memory: a down
+whose class is unknown, for a peer this memory has STATE EVIDENCE for and has
+never seen established, is withheld exactly as a "never_established" trap is
+(`never_established`). A trap that reports the session UP (any family:
+bgpEstablishedNotification, cbgp fsm_to=established) marks the peer established
+(`observe_established`), so the metric lane admits it too. Unknown peer = no
+evidence = the trap's down stands, as before; the memory never makes "unknown"
+fail closed.
 """
 from __future__ import annotations
 
@@ -82,6 +96,19 @@ class BgpSessionAdmission:
         if not seen:
             self.not_established += 1
         return seen
+
+    def observe_established(self, tenant: str, entity_id: str) -> None:
+        """Another lane (a trap reporting the session UP) evidenced ESTABLISHED."""
+        key = (tenant, entity_id)
+        self._peers[key] = True
+        self._peers.move_to_end(key)
+        self._evict_if_needed()
+
+    def never_established(self, tenant: str, entity_id: str) -> bool:
+        """True only when this peer HAS state evidence and was never established.
+        No evidence (unknown peer) -> False: the caller's reading stands. Read-only
+        (does not count, does not refresh recency: a trap is not state evidence)."""
+        return self._peers.get((tenant, entity_id)) is False
 
     def _evict_if_needed(self) -> None:
         while len(self._peers) > self._max:

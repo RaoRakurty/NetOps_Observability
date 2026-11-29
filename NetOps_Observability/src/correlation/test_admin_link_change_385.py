@@ -522,10 +522,13 @@ def test_the_parser_is_untouched():
     `link_state_change_clear` at info; every down — what this file protects — is
     byte-identical.
     Re-pinned for tracker 444 (OSPF trap twoWay): one OSPF trap row's state reading;
-    no link row moved."""
-    assert parser_rules.PARSER_REV == "2026-11-23-ospf-trap-twoway"
+    no link row moved.
+    Re-pinned for tracker 374 (port names with spaces): the SYSLOG link row's ifname
+    extract takes a multi-word name up to ", changed state"; every single-word port —
+    and every trap link row this file protects — reads byte-identically."""
+    assert parser_rules.PARSER_REV == "2026-11-29-link-port-name-spaces"
     assert parser_rules.BAKED_RULES_HASH == (
-        "d661c88b8c08fd6e92a0c5090e996170c4dc2e0e5d59a5fdf84bb2e74058c7a0")
+        "9486a908c40d80615682f8b761d2adf6269dd2369cc208c7d9b31149f7b35ff3")
     assert parser_rules.RULES_HASH == parser_rules.BAKED_RULES_HASH
     assert len(parser_rules.RULES) == PINNED_RULE_COUNT
     link_rules = [r for r in parser_rules.RULES if r.kind == "link_state_change" and r.emit]

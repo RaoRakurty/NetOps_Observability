@@ -243,7 +243,13 @@ version: 1
 # reading — instead of a down; the bare exchangeStart label is a down. Every other value
 # reads as before. A DROTHER demotion no longer reaches the engine as a `high` loss.
 #
-parser_rev: 2026-11-23-ospf-trap-twoway
+# 2026-11-29-link-port-name-spaces (tracker 374): syslog.link.state_change takes a port
+# name WITH SPACES whole, up to the IOS ", changed state" (≤ 8 words) — recorded on the
+# lab, cEDGE-40's "SDWAN System Intf IDB" was cut to `SDWAN` and never matched the same
+# transition's trap ifDescr. Single-word names and lines without that terminator read as
+# before.
+#
+parser_rev: 2026-11-29-link-port-name-spaces
 
 # ══ SCHEMA: a `rules:` row ═══════════════════════════════════════════════════
 #
@@ -857,7 +863,13 @@ rules:
       # The second form is `<ifname> link status is DOWN.`, a module/level/mnemonic
       # sender's LINK_UPDOWN (vendor-packs/hpe_comware.yaml), which names the port with
       # no `interface` word; without it the row welded every such port into `unknown`.
-      ifname: {alt: [{re: [[msg, *ifword, 1, '']]}, {re: [[msg, ': ([A-Za-z][\w/.\-]*):? link status is ', 1, '']]}, {const: unknown}]}
+      # The first form is a port name WITH SPACES, taken only up to the IOS ", changed
+      # state" that ends it (tracker 374 D4, recorded on the lab 2026-11-29): cEDGE-40
+      # logs "Line protocol on Interface SDWAN System Intf IDB, changed state to up",
+      # whose IF-MIB ifDescr in the same transition's linkUp trap is "SDWAN System Intf
+      # IDB"; the single-word form cut it to "SDWAN", so the two lanes named one port
+      # two ways and no canonicaliser could join them. At most 8 words, one space each.
+      ifname: {alt: [{re: [[msg, '[Ii]nterface\s+([A-Za-z][\w/.\-]*(?: [\w/.\-]+){0,7}), changed state ', 1, '']]}, {re: [[msg, *ifword, 1, '']]}, {re: [[msg, ': ([A-Za-z][\w/.\-]*):? link status is ', 1, '']]}, {const: unknown}]}
       # The state the port changed TO (tracker 380): "changed state to
       # administratively down", "link status is DOWN", "is now up". A reason or a
       # description that happens to say "up" no longer decides it.
