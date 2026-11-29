@@ -88,7 +88,7 @@ func builtinProfiles() []SNMPProfile {
 			Name:       "generic",
 			Enterprise: 0,
 			Metrics: []SNMPMetric{
-				{Name: "device_sysuptime", OID: []int{1, 3, 6, 1, 2, 1, 1, 3}},                                         // sysUpTime
+				{Name: "device_sysuptime", OID: []int{1, 3, 6, 1, 2, 1, 1, 3}}, // sysUpTime
 				// ifAdminStatus BEFORE ifOperStatus, on purpose (tracker 388): the
 				// metric events of one poll reach the bus in walk order, and the
 				// correlation engine stamps a port's oper-down episode
