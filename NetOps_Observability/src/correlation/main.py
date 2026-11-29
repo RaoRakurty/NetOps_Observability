@@ -192,8 +192,10 @@ from proactive import (
     proactive_stats,
 )
 from producers import (
+    BGP_NOT_A_SESSION_FAILURE,
     UNSCORED_INTERFACE_METRICS,
     bgp_not_session_failure_total,
+    bgp_transition_class,
     clock_skew_signal,
     episode_signal,
     flow_sample,
@@ -977,6 +979,9 @@ TRAPS_DROPPED = 0              # REJECTED: tenant refused (quarantined) or dead-
 TRAPS_UNATTRIBUTED = 0         # no inventory device: searchable, no RCA signal
 TRAPS_UNCLASSIFIED = 0         # no family matched: searchable, no RCA signal (anti-noise)
 TRAPS_WITHHELD = 0             # classified, deliberately no signal (BGP not-a-session-failure)
+# Tracker 495: of TRAPS_WITHHELD, the BGP downs withheld because the trap could not
+# state its transition and the metric lane's peer memory says never established.
+BGP_TRAP_WITHHELD_BY_PEER_STATE = 0
 # tracker 376: one BGP session transition reported by several trap families
 # (RFC 4273 + CISCO-BGP4-MIB cbgp* + cbgpPeer2*, up to six traps) is ONE signal.
 TRAP_TRANSITIONS = TransitionCollapser()
@@ -13408,7 +13413,7 @@ async def handle_snmptrap(ev: dict) -> None:
     and create NO RCA signal (the anti-noise guardrail). The OpenSearch path is
     untouched — this is an ADDITIONAL evidence lane, not a replacement."""
     global DEADLETTER_COUNT, TRAPS_RECEIVED, TRAPS_NORMALIZED, TRAPS_DROPPED, TRAPS_RECANON, TRAPS_RECANON_DECLINED
-    global TRAPS_UNATTRIBUTED, TRAPS_UNCLASSIFIED, TRAPS_WITHHELD
+    global TRAPS_UNATTRIBUTED, TRAPS_UNCLASSIFIED, TRAPS_WITHHELD, BGP_TRAP_WITHHELD_BY_PEER_STATE
     # A record from an older receiver can still carry the v1/v2c community for
     # the bus retention window. Nothing here reads it; removing it means no
     # dead-letter path below can keep it.
@@ -13480,6 +13485,23 @@ async def handle_snmptrap(ev: dict) -> None:
         else:
             TRAPS_UNCLASSIFIED += 1
         return
+    # Tracker 495 (trap remainder, stage [1]): one never-established rule for every
+    # lane. A down whose transition class the trap cannot state (no prior state, no
+    # receiver class: bgpBackwardTransition, cbgp with fsm_to only) is withheld when
+    # the metric lane's memory has STATE EVIDENCE for this peer and never saw it
+    # established — counted exactly as a "never_established" trap (withheld, not
+    # dropped). An UP report marks the peer established for both lanes. A peer with
+    # no state evidence keeps the trap's down (fail-open, as before).
+    if sig.kind.removesuffix("_clear") == "bgp_adjacency_change":
+        _bgp_state = str(sig.attrs.get("state") or "")
+        if _bgp_state == "up":
+            BGP_SESSION_ADMISSION.observe_established(tenant, sig.entity_id)
+        elif (_bgp_state == "down" and bgp_transition_class(ev, sig) == ""
+              and BGP_SESSION_ADMISSION.never_established(tenant, sig.entity_id)):
+            BGP_NOT_A_SESSION_FAILURE["never_established"] += 1
+            BGP_TRAP_WITHHELD_BY_PEER_STATE += 1
+            TRAPS_WITHHELD += 1
+            return
     # Tracker 380: a session-up arrives as bgp_adjacency_change_clear; it is a leg
     # of the same transition stream, so the collapser must still see it (down →
     # up → down inside the window keeps both downs).
@@ -15172,6 +15194,10 @@ def _metrics_text(health: dict | None = None) -> str:
         "# TYPE corr_trap_bgp_not_session_failure_total counter",]
     for _cls, _hits in sorted(_parser["trap_bgp_not_session_failure"].items()):
         lines.append(f'corr_trap_bgp_not_session_failure_total{{class="{_cls}"}} {_hits}')
+    lines += [
+        "# HELP corr_trap_bgp_withheld_by_peer_state_total BGP downs that stated no transition, withheld because the peer's state series has never shown established (tracker 495). Included in corr_trap_bgp_not_session_failure_total{class=\"never_established\"}.",
+        "# TYPE corr_trap_bgp_withheld_by_peer_state_total counter",
+        f"corr_trap_bgp_withheld_by_peer_state_total {BGP_TRAP_WITHHELD_BY_PEER_STATE}",]
     # The same rule on the controller lane (P-424934): relayed transitions kept in
     # corr_signals but never windowed. Bounded: the same two classes.
     lines += [
@@ -16483,6 +16509,7 @@ def _health_payload() -> dict:
             "traps_unattributed": TRAPS_UNATTRIBUTED,
             "traps_unclassified": TRAPS_UNCLASSIFIED,
             "traps_withheld": TRAPS_WITHHELD,        # BGP not-a-session-failure, by class: corr_trap_bgp_not_session_failure_total
+            "traps_withheld_by_peer_state": BGP_TRAP_WITHHELD_BY_PEER_STATE,  # tracker 495: of traps_withheld
             # tracker 379: cumulative counters → rates before the episode detector.
             "metrics_counter_seeded": COUNTER_RATES.counts["seed"],
             "metrics_counter_rated": COUNTER_RATES.counts["rate"],
