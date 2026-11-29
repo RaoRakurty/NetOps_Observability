@@ -70,7 +70,13 @@ from signals import (
 from verdicts import Verdict as GateVerdict
 from verdicts import VerdictTier
 
-ENGINE_SEMVER = "3.9.0"  # 3.9.0 = controller dwell (event time) + path-hop hub cap + controller-resource template (+ storm arm, dormant).
+ENGINE_SEMVER = "3.10.0"  # 3.10.0 = a polled shutdown is an admin change (tracker 388).
+# 3.10.0 (tracker 388, 2026-11-29): stage [5] `_admin_port_change_only`, and the
+# single-node admin rule reads `if_state_anomaly` too; stage [1] stamps link_cause=admin
+# on the metric lane from the polled ifAdminStatus (if_admin_cause.py). Before it every
+# polled `shutdown` (any vendor: IF-MIB / OpenConfig) opened an object as a fault: the
+# state episode carried no cause, and beside the admin trap / traffic context it
+# grounded at rank 1, past the single-node exemption.
 # 3.9.0: owner decisions 2026-11-25 (items 7–10). Lab, 7 days: controller-relayed
 # cpu-usage events (mean lag 280 s) sat in 1,164 objects as controller_alarm; the
 # prober reaches all 7 edges through vEdge-20 (7 of 8 path observations), welding
@@ -3657,14 +3663,44 @@ def _band_of(sig: Signal) -> str:
 
 
 def _admin_change_only(node: Node, open_floor: int) -> bool:
-    """tracker 385: a no-edge link_state_change node whose every signal AT OR ABOVE the
-    open floor carries link_cause=admin is an operator change, not a fault. Fail-closed:
-    one opening-severity signal without link_cause=admin (fault/unknown/absent) opens.
-    Filtered to opening severity so shutdown + no-shutdown on one port (the warn linkUp
-    is link_cause=unknown) stays exempt."""
-    if node.kind != "link_state_change":
+    """tracker 385 (388: or a polled `if_state_anomaly`): a no-edge link-state node whose
+    every signal AT OR ABOVE the open floor carries link_cause=admin is an operator
+    change, not a fault. Fail-closed: one opening-severity signal without
+    link_cause=admin (fault/unknown/absent) opens. Filtered to opening severity so
+    shutdown + no-shutdown on one port (the warn linkUp is link_cause=unknown) stays
+    exempt."""
+    if node.kind not in ADMIN_LINK_STATE_KINDS:
         return False
     opening = [s for s in node.signals if _SEV_RANK[s.severity] >= open_floor]
+    return bool(opening) and all(clause_attr(s, "link_cause") == "admin" for s in opening)
+
+
+# Tracker 388 (ENGINE_SEMVER 3.10.0): the metric lane states the cause too. A polled
+# shutdown is an ifAdminStatus episode AND an ifOperStatus episode on the same port —
+# one `if_state_anomaly` node, both stamped link_cause=admin at stage [1]
+# (if_admin_cause.py), which the single-node rule above now reads. Beside it the
+# same change usually arrives on other lanes too — the admin trap / syslog line
+# (`link_state_change`) and the port's traffic-volume episode — and those nodes on
+# one entity ground at rank 1, past the single-node rule: every such shutdown opened
+# an object as a fault. Same owner rule (tracker 385), same fail-closed shape.
+ADMIN_LINK_STATE_KINDS: frozenset[str] = frozenset({"link_state_change", "if_state_anomaly"})
+
+
+def _admin_port_change_only(comp: tuple[Node, ...], open_floor: int) -> bool:
+    """True when the component is ONE interface's own admin change: every node is on
+    one entity, every node is a link-state kind or a context-only kind, at least one
+    is a link-state kind, and every signal AT OR ABOVE the open floor carries
+    link_cause=admin. Any other entity (a BGP drop on the box, a neighbour's port) or
+    one opening signal without the cause (fault/unknown/absent) and it opens, so a
+    grounded fault still folds the change in as evidence."""
+    if not comp or not any(n.kind in ADMIN_LINK_STATE_KINDS for n in comp):
+        return False
+    first = comp[0]
+    if any(n.entity_type != first.entity_type or n.entity_id != first.entity_id for n in comp):
+        return False
+    if any(n.kind not in ADMIN_LINK_STATE_KINDS and n.kind not in CONTEXT_ONLY_KINDS for n in comp):
+        return False
+    opening = [s for n in comp for s in n.signals if _SEV_RANK[s.severity] >= open_floor]
     return bool(opening) and all(clause_attr(s, "link_cause") == "admin" for s in opening)
 
 
@@ -4065,6 +4101,14 @@ def run_window(
             # 3.8.0 (tracker 489): busy-poll CPU (with or without volume) is context.
             if cohort_keys is None or not cohort_keys.isdisjoint(comp_keys):
                 _count_cpu_context_singleton()
+            continue
+        if comp_edges and _admin_port_change_only(comp, open_floor):
+            # tracker 388: one port's own admin change seen by several lanes (polled
+            # admin + oper state, the trap/syslog line, traffic context) is not an
+            # incident. Counted where a cohort touches it; the signals stay in the
+            # window and corr_signals, so a later grounded fault still folds them in.
+            if cohort_keys is None or not cohort_keys.isdisjoint(comp_keys):
+                _count_admin_link_change_singleton()
             continue
         admin_only = not comp_edges and _admin_change_only(comp[0], open_floor)
         if admin_only and (cohort_keys is None or comp[0].key in cohort_keys):

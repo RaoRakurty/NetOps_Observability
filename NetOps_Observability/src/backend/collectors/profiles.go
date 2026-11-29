@@ -89,8 +89,13 @@ func builtinProfiles() []SNMPProfile {
 			Enterprise: 0,
 			Metrics: []SNMPMetric{
 				{Name: "device_sysuptime", OID: []int{1, 3, 6, 1, 2, 1, 1, 3}},                                         // sysUpTime
-				{Name: "device_if_oper_status", OID: []int{1, 3, 6, 1, 2, 1, 2, 2, 1, 8}, Table: true, Owner: "gnmi"},  // ifOperStatus
+				// ifAdminStatus BEFORE ifOperStatus, on purpose (tracker 388): the
+				// metric events of one poll reach the bus in walk order, and the
+				// correlation engine stamps a port's oper-down episode
+				// link_cause=admin only when that port's admin status of the same
+				// poll is already known (src/correlation/if_admin_cause.py).
 				{Name: "device_if_admin_status", OID: []int{1, 3, 6, 1, 2, 1, 2, 2, 1, 7}, Table: true, Owner: "gnmi"}, // ifAdminStatus
+				{Name: "device_if_oper_status", OID: []int{1, 3, 6, 1, 2, 1, 2, 2, 1, 8}, Table: true, Owner: "gnmi"},  // ifOperStatus
 				// ifLastChange (sysUpTime when the interface entered its current
 				// state) — the interface flap timestamp. A change in this value IS a
 				// flap; correlation can pin "this port flapped at T" against other

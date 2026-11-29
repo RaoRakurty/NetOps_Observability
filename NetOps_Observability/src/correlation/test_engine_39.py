@@ -579,4 +579,4 @@ def test_hub_metric_lines():
 # ── one semver ───────────────────────────────────────────────────────────────
 
 def test_engine_semver():
-    assert E.ENGINE_SEMVER == "3.9.0"
+    assert E.ENGINE_SEMVER == "3.10.0"   # 3.10.0 (tracker 388, 2026-11-29) is a later change

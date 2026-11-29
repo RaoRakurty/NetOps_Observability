@@ -444,3 +444,32 @@ func TestNoPerNeighbourOSPFTimerIsClaimed(t *testing.T) {
 		}
 	}
 }
+
+// TestGenericProfileWalksAdminStatusBeforeOperStatus pins tracker 388: the
+// engine stamps a port's oper-down episode link_cause=admin only when that
+// port's ifAdminStatus of the same poll arrived first, and one poll's metric
+// events reach the bus in walk (profile) order.
+func TestGenericProfileWalksAdminStatusBeforeOperStatus(t *testing.T) {
+	for _, p := range builtinProfiles() {
+		if p.Name != "generic" {
+			continue
+		}
+		admin, oper := -1, -1
+		for i, m := range p.Metrics {
+			switch m.Name {
+			case "device_if_admin_status":
+				admin = i
+			case "device_if_oper_status":
+				oper = i
+			}
+		}
+		if admin < 0 || oper < 0 {
+			t.Fatalf("generic profile lost ifAdminStatus (%d) or ifOperStatus (%d)", admin, oper)
+		}
+		if admin > oper {
+			t.Fatalf("generic profile walks ifOperStatus (#%d) before ifAdminStatus (#%d)", oper, admin)
+		}
+		return
+	}
+	t.Fatal("no generic profile")
+}
