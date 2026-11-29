@@ -14,7 +14,8 @@ import { Chip } from "../../components/noc";
 import { Skeleton } from "../../components/ui";
 import { api } from "../../services/api";
 import type { CloudSecurityFindingRow, CloudIngestionSource } from "../../services/api";
-import { EmptyState, ProviderBadge, ago } from "./badges";
+import { EmptyState, ProviderBadge, ago, toneKind } from "./badges";
+import { StatusChip } from "../../components/kit";
 import { STATUS_META, SOURCE_LABEL } from "./readiness";
 import type { SourceStatus, SourceType } from "./readiness";
 import { severityRank } from "../../theme/severity";
@@ -34,9 +35,8 @@ const LANE_LABEL: Record<string, string> = {
   waf: "WAF block", lb: "LB error", dns: "DNS failure", other: "Other",
 };
 
-const LANE_TONE: Record<string, string> = {
-  waf: "var(--crit)", lb: "var(--warn)", dns: "var(--warn)", other: "var(--fg-subtle)",
-};
+// A finding's lane (WAF / LB / DNS) is a description, so it is a neutral chip;
+// its severity carries the state (visual language rule 4).
 
 // laneCoverage joins the global ingestion sources onto the three lanes — which
 // lanes are actually flowing vs stale vs not configured vs denied.
@@ -105,9 +105,9 @@ export default function Security({ windowHours = 24 }: { windowHours?: number })
         <div className="ao-chips" role="list" aria-label="Security lane coverage">
           {coverage.map((c) => (
             <span role="listitem" key={c.lane} title={c.detail || `${c.label}: ${STATUS_META[c.status]?.label ?? c.status}`}>
-              <Chip
+              <StatusChip
                 label={`${c.label} · ${STATUS_META[c.status]?.label ?? c.status}`}
-                tone={STATUS_META[c.status]?.tone ?? "var(--fg-subtle)"} />
+                kind={toneKind(STATUS_META[c.status]?.tone)} />
             </span>
           ))}
         </div>
@@ -142,7 +142,7 @@ export default function Security({ windowHours = 24 }: { windowHours?: number })
             columns={[
               { key: "time", header: "Time", width: 110, sortValue: (f) => timeRank(f.time), render: (f) => ago(f.time) },
               { key: "lane", header: "Lane", width: 110, sortValue: (f) => f.lane,
-                render: (f) => <Chip label={LANE_LABEL[f.lane] ?? f.lane} tone={LANE_TONE[f.lane] ?? "var(--fg-subtle)"} /> },
+                render: (f) => <Chip label={LANE_LABEL[f.lane] ?? f.lane} /> },
               { key: "src", header: "Provider", width: 90, sortValue: (f) => f.source,
                 render: (f) => <ProviderBadge provider={f.source} compact /> },
               { key: "resource", header: "Resource", width: 200, sortValue: (f) => f.resource,
@@ -156,7 +156,7 @@ export default function Security({ windowHours = 24 }: { windowHours?: number })
               { key: "count", header: "Events", width: 80, align: "right", sortValue: (f) => f.count,
                 render: (f) => f.count.toLocaleString() },
               { key: "sev", header: "Severity", width: 90, sortValue: (f) => severityRank(f.severity),
-                render: (f) => <Chip label={f.severity} tone={SEV_TONE[f.severity] ?? "var(--fg-subtle)"} /> },
+                render: (f) => <StatusChip kind={toneKind(SEV_TONE[f.severity])} label={f.severity} /> },
             ]} />
         )}
       </div>

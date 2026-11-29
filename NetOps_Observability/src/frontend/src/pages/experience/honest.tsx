@@ -24,6 +24,27 @@ import type {
   DemVerdictTier,
 } from "../../services/api";
 import { DEM_BAND_GOOD_AT, DEM_BAND_POOR_AT } from "../../services/api";
+import { StatusChip } from "../../components/kit";
+import type { StatusKind } from "../../components/kit";
+import Icon from "../../components/Icon";
+
+// ── filter toolbar ──────────────────────────────────────────────────────────
+
+/** A free-text filter dressed like the kit's PillSelect (icon + compact
+ *  neutral pill), so a filter row of dropdowns and text reads as one toolbar.
+ *  The label is the accessible name; the placeholder says what empty means. */
+export function FilterText({ id, label, icon, value, placeholder, onChange }: {
+  id: string; label: string; icon: string; value: string; placeholder: string;
+  onChange: (v: string) => void;
+}) {
+  return (
+    <label className="kit-select kit-pill dx-filter-text">
+      <Icon name={icon} size={15} />
+      <input id={id} aria-label={label} value={value} placeholder={placeholder}
+        onChange={(e) => onChange(e.target.value)} />
+    </label>
+  );
+}
 
 // ── reason vocabulary ───────────────────────────────────────────────────────
 //
@@ -113,18 +134,48 @@ export function bandFor(score: number | undefined): DemBand {
   return "fair";
 }
 
+// A measured band is a state, so it is a StatusChip: icon + word + semantic
+// colour (visual language rule 3). "Not measured" keeps its own dashed shape —
+// an absent measurement must never look like a fourth band.
+const BAND_KIND: Record<Exclude<DemBand, "not_measured">, StatusKind> = {
+  good: "healthy", fair: "degraded", poor: "critical",
+};
+
 export function BandChip({ band, title }: { band?: string; title?: string }) {
   const b = (band && band in BAND_LABEL ? band : "not_measured") as DemBand;
-  return (
-    <span className={`dx-band dx-band--${b}`} title={title}>
-      {BAND_LABEL[b]}
-    </span>
-  );
+  if (b === "not_measured") {
+    return (
+      <span className="dx-band dx-band--not_measured" title={title}>
+        {BAND_LABEL[b]}
+      </span>
+    );
+  }
+  return <StatusChip kind={BAND_KIND[b]} label={BAND_LABEL[b]} title={title} />;
 }
+
+// A telemetry source's state (Data Health, the Experience tab's source cards).
+// The same grouping the cards' left rule used to draw in colour alone: flowing
+// is healthy, stale is degraded, a source that should report and does not is
+// failed, and one that is not configured or cannot exist here is neutral.
+const SOURCE_STATE_KIND: Record<string, StatusKind> = {
+  flowing: "up", stale: "degraded",
+  no_data: "failed", misconfigured: "failed", permission_denied: "failed",
+  off: "off", not_supported: "off",
+};
+
+export function SourceStateChip({ state, label }: { state: string; label: string }) {
+  return <StatusChip kind={SOURCE_STATE_KIND[state] ?? "unknown"} label={label} />;
+}
+
+// DEM's five severities. The shared severityStatus() reads syslog/alarm words,
+// where "high" / "medium" / "low" would all fall through to info.
+const SEVERITY_KIND: Record<string, StatusKind> = {
+  critical: "critical", high: "error", medium: "warning", low: "info", info: "neutral",
+};
 
 export function SeverityChip({ severity }: { severity: DemSeverity | string }) {
   const s = String(severity || "info").toLowerCase();
-  return <span className={`dx-sev dx-sev--${s}`}>{s}</span>;
+  return <StatusChip kind={SEVERITY_KIND[s] ?? "neutral"} label={s.charAt(0).toUpperCase() + s.slice(1)} />;
 }
 
 // ── provenance ──────────────────────────────────────────────────────────────
@@ -163,6 +214,10 @@ const TIER_LABEL: Record<DemVerdictTier, string> = {
   undetermined: "Undetermined",
 };
 
+const TIER_KIND: Record<DemVerdictTier, StatusKind> = {
+  confirmed: "confirmed", suspected: "suspected", undetermined: "unknown",
+};
+
 /**
  * Confidence, always with the breakdown that produced it, and — when it is not
  * confirmed — with the mechanical reasons the gate is closed. A bare "62%"
@@ -182,7 +237,7 @@ export function ConfidenceChip({ confidence, tier, factors, gateReasons, label }
     <div className="dx-conf" role="group" aria-label={`${name} ${pct}%, ${TIER_LABEL[t]}`}>
       <span className="dx-conf-head">
         <span className="dx-conf-num">{pct}%</span>
-        <span className={`dx-conf-tier dx-conf-tier--${t}`}>{TIER_LABEL[t]}</span>
+        <StatusChip kind={TIER_KIND[t]} label={TIER_LABEL[t]} />
       </span>
       <span className="dx-conf-bar" aria-hidden="true">
         <span className="dx-conf-fill" style={{ width: `${Math.max(0, Math.min(100, pct))}%` }} />

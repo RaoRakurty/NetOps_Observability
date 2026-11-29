@@ -84,8 +84,8 @@ export function AppIdCoverageCard() {
         <>
           <ol style={{ listStyle: "none", margin: "0 0 12px", padding: 0, display: "flex", flexDirection: "column", gap: 4 }}>
             {rows.map((r) => (
-              <li key={r.cls} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13,
-                padding: "4px 8px", background: "var(--panel-2, rgba(127,127,127,0.06))", borderRadius: 6 }}>
+              <li key={r.cls} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 14,
+                padding: "4px 8px", background: "var(--surface-2)", borderRadius: 6 }}>
                 <span className="ao-muted" style={{ width: 16, textAlign: "right" }}>{r.rank}.</span>
                 <span style={{ flex: 1 }}>{r.label}</span>
                 {r.isOperator && (
@@ -211,7 +211,7 @@ export function AppIdOverridesCard() {
 
       {open && (
         <div style={{ display: "grid", gap: 8, margin: "0 0 12px", padding: 10,
-          background: "var(--panel-2, rgba(127,127,127,0.06))", borderRadius: 6 }}>
+          background: "var(--surface-2)", borderRadius: 6 }}>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
             <select className="app-select" aria-label="Match on" value={draft.match_kind}
               disabled={saving} onChange={set("match_kind")}>

@@ -104,7 +104,8 @@ import {
   healthMetricCell, healthCurrentCell, healthBaselineCell, healthReasonCell,
 } from "./appobs/healthCells";
 
-import { PageHeader } from "../components/kit";
+import { PageHeader, StatusChip, severityStatus } from "../components/kit";
+import Icon from "../components/Icon";
 // async loader with explicit loading/error/empty states (no fake-data fallback —
 // an empty inventory shows an honest "connect a cloud account" state).
 function useAsync<T>(fn: () => Promise<T>, deps: unknown[] = []): { data: T | null; status: LoadState } {
@@ -207,6 +208,12 @@ const TAB_LABEL: Record<Tab, string> = {
   overview: "Overview", resources: "Resources", datasources: "Data sources",
   security: "Security", investigations: "Investigations", settings: "Settings",
 };
+// Each tab carries its 16px grey line icon (visual language rule 1); the
+// selected tab's icon takes the accent with its underline.
+const TAB_ICON: Record<Tab, string> = {
+  overview: "overview", resources: "stack", datasources: "plug",
+  security: "shield", investigations: "radar", settings: "settings",
+};
 const TAB_ALIAS: Record<string, { tab: Tab; sub?: string }> = {
   attribution: { tab: "resources", sub: "mapping" },
   unknowns: { tab: "resources", sub: "untagged" },
@@ -271,6 +278,7 @@ export function CloudShell() {
           <button key={tk} role="tab" aria-selected={tab === tk}
             className={`ao-tab${tab === tk ? " is-active" : ""}`}
             onClick={() => { setTab(tk); setSub(""); }} title="Live cloud telemetry">
+            <Icon name={TAB_ICON[tk]} size={16} />
             {TAB_LABEL[tk]}
           </button>
         ))}
@@ -769,7 +777,7 @@ function AppMap({ ctl }: { ctl: CloudScopeControl }) {
   return (
     <div className="ao-stack">
       <div className="ao-preview-note">
-        <Chip label="structural" tone="var(--good)" />
+        <StatusChip kind="up" label="Structural · live" />
         <span>App→resource structure is live from the inventory. Traffic dependencies and RCA edges appear when cloud flow logs are ingested.</span>
       </div>
       <div className="ao-appmap">
@@ -783,7 +791,7 @@ function AppMap({ ctl }: { ctl: CloudScopeControl }) {
               <div className="ao-appmap-cat" key={cat}>
                 <span className="ao-appmap-cat-l">{cat}</span>
                 <div className="ao-chips">
-                  {g.byCategory[cat].map((r) => <Chip key={r.id} label={`${r.name} · ${r.type}`} tone={g.app === "" ? "var(--fg-subtle)" : "var(--accent)"} title={`${r.provider === "—" ? "" : r.provider.toUpperCase() + " · "}${r.region}`} />)}
+                  {g.byCategory[cat].map((r) => <Chip key={r.id} label={`${r.name} · ${r.type}`} title={`${r.provider === "—" ? "" : r.provider.toUpperCase() + " · "}${r.region}`} />)}
                 </div>
               </div>
             ))}
@@ -863,10 +871,9 @@ function Resources({ ctl }: { ctl: CloudScopeControl }) {
                 onChange={() => setPicked((s) => toggleSelection(s, r.id))} onClick={(e) => e.stopPropagation()} /> },
             { key: "name", header: "Resource", width: 180, sortable: true, text: (r) => r.name, render: (r) => <><strong>{r.name}</strong>{r.consoleUrl && <ConsoleLink compact href={r.consoleUrl} label={`Open in ${consoleName(r.provider)}`} />}</> },
             { key: "type", header: "Type", width: 120, sortValue: (r) => r.type, render: (r) => r.type },
-            { key: "power", header: "State", width: 90, sortable: true, sortValue: (r) => r.powerState, render: (r) => r.powerState === "—" ? DASH : (
-              <span style={{ color: r.powerState === "running" ? "var(--ok)" : "var(--warn)", fontWeight: 500 }}>
-                {r.powerState.charAt(0).toUpperCase() + r.powerState.slice(1)}
-              </span>
+            { key: "power", header: "State", width: 110, sortable: true, sortValue: (r) => r.powerState, render: (r) => r.powerState === "—" ? DASH : (
+              <StatusChip kind={r.powerState === "running" ? "up" : "warn"}
+                label={r.powerState.charAt(0).toUpperCase() + r.powerState.slice(1)} />
             ) },
             { key: "provider", header: "Cloud", width: 65, sortValue: (r) => r.provider, render: (r) => r.provider === "—" ? "—" : r.provider.toUpperCase() },
             { key: "acct", header: "Account", width: 130, sortValue: (r) => r.account, render: (r) => <span className="ao-mono ao-muted">{r.account}</span> },
@@ -877,7 +884,7 @@ function Resources({ ctl }: { ctl: CloudScopeControl }) {
             { key: "conf", header: "Confidence", width: 110, sortable: true, sortValue: (r) => confidenceRank(r.confidence), render: (r) => <ConfidenceBadge level={r.confidence} /> },
             { key: "health", header: "Health", width: 100, sortValue: (r) => healthRank(r.health), render: (r) => <HealthBadge status={r.health} /> },
             { key: "traffic", header: "Traffic", width: 95, align: "right", sortValue: (r) => r.trafficBps, render: (r) => NM(r.trafficBps, fmtBps) },
-            { key: "tags", header: "Missing tags", width: 130, sortValue: (r) => r.missingTags.length, render: (r) => r.missingTags.length ? <Chip label={r.missingTags.join(", ")} tone="var(--warn)" /> : <span className="ao-muted">—</span> },
+            { key: "tags", header: "Missing tags", width: 130, sortValue: (r) => r.missingTags.length, render: (r) => r.missingTags.length ? <StatusChip kind="warn" label={r.missingTags.join(", ")} /> : <span className="ao-muted">—</span> },
           ]} />
       </div>}
       {sel && <ResourceDrawer r={sel} onClose={() => setSel(null)} />}
@@ -1025,7 +1032,7 @@ function Attribution({ ctl }: { ctl: CloudScopeControl }) {
               { key: "region", header: "Region", width: 100, sortValue: (r) => r.region, render: (r) => r.region },
               { key: "bytes", header: "Bytes", width: 90, align: "right", sortValue: (r) => r.bytes, render: (r) => NM(r.bytes, fmtBytes) },
               { key: "flows", header: "Flows", width: 80, align: "right", sortValue: (r) => r.flows, render: (r) => NM(r.flows, (n) => n.toLocaleString()) },
-              { key: "missing", header: "Missing", width: 140, sortValue: (r) => r.missingFields.length, render: (r) => r.missingFields.length ? <Chip label={r.missingFields.join(", ")} tone="var(--warn)" /> : <span className="ao-muted">—</span> },
+              { key: "missing", header: "Missing", width: 140, sortValue: (r) => r.missingFields.length, render: (r) => r.missingFields.length ? <StatusChip kind="warn" label={r.missingFields.join(", ")} /> : <span className="ao-muted">—</span> },
               { key: "rec", header: "Recommendation", width: 260, sortValue: (r) => r.recommendation, render: (r) => r.recommendation },
             ]} />
         )}
@@ -1113,14 +1120,14 @@ function HCTimeline({ health, changes, minutes, staleHint }: {
               render: (e) => e.count > 1
                 ? <span className="ao-count" title={`${e.count} occurrences · ${ago(e.firstSeen)} → ${ago(e.lastSeen)}`}>×{e.count}</span>
                 : <span className="ao-muted">1</span> },
-            { key: "kind", header: "Kind", width: 96, sortValue: (e) => e.kind, render: (e) => <Chip label={e.kind} tone={e.tone} /> },
+            { key: "kind", header: "Kind", width: 96, sortValue: (e) => e.kind, render: (e) => <Chip label={e.kind} /> },
             { key: "app", header: "Service", width: 150, sortValue: (e) => e.app, render: (e) => <strong>{e.app}</strong> },
             { key: "res", header: "Resource", width: 180, sortValue: (e) => e.resource, render: (e) => e.resource === "—" ? DASH : <span className="ao-mono">{e.resource}</span> },
             { key: "what", header: "Event", width: 220, sortValue: (e) => e.detail,
               render: (e) => <span className="ao-why" title={e.metric ? `${e.detail} · ${e.metric}` : e.detail}>{e.detail}{(e.metric || e.actor) && <span className="ao-mono ao-muted"> · {e.metric || e.actor}</span>}</span> },
             { key: "val", header: "Reading", width: 170, sortValue: (e) => e.current || e.actor || "", render: (e) => timelineReading(e) },
             { key: "sev", header: "Severity", width: 100, sortValue: (e) => e.severity ? severityRank(e.severity) : 99,
-              render: (e) => e.severity ? <Chip label={e.severity} tone={e.tone} /> : DASH },
+              render: (e) => e.severity ? <StatusChip kind={severityStatus(e.severity)} label={e.severity} /> : DASH },
           ]} />
       )}
     </div>
@@ -1343,7 +1350,6 @@ function HealthChanges({ view, ctl }: { view: "timeline" | "alerts" | "changes";
     return `${kind} appear here as the connected cloud accounts report them`;
   };
 
-  const sevTone = (s: string) => s === "critical" ? "var(--crit)" : s === "warning" ? "var(--warn)" : "var(--fg-subtle)";
   return (
     <div className="ao-stack">
       <SourceFreshnessStrip />
@@ -1375,7 +1381,7 @@ function HealthChanges({ view, ctl }: { view: "timeline" | "alerts" | "changes";
               { key: "base", header: "Baseline", width: 76, sortValue: (r) => r.baseline, render: healthBaselineCell },
               // The provider's declared cause — a state event's real substance.
               { key: "reason", header: "Reason", width: 150, sortValue: (r) => stateReason(r), render: healthReasonCell },
-              { key: "sev", header: "Severity", width: 86, sortValue: (r) => severityRank(r.severity), render: (r) => <Chip label={r.severity} tone={sevTone(r.severity)} /> },
+              { key: "sev", header: "Severity", width: 86, sortValue: (r) => severityRank(r.severity), render: (r) => <StatusChip kind={severityStatus(r.severity)} label={r.severity} /> },
               { key: "src", header: "Cloud", width: 90, sortValue: (r) => r.source, render: (r) => r.source.toUpperCase() },
             ]} />
           )}
@@ -1392,7 +1398,7 @@ function HealthChanges({ view, ctl }: { view: "timeline" | "alerts" | "changes";
               { key: "time", header: "Time", width: 90, sortValue: (r) => timeRank(r.time), render: (r) => ago(r.time) },
               { key: "app", header: "Service", width: 130, sortValue: (r) => r.app, render: (r) => <strong>{r.app}</strong> },
               { key: "res", header: "Resource", width: 190, sortValue: (r) => r.resource, render: (r) => <><span className="ao-mono">{r.resource}</span>{r.cloudRef?.consoleUrl && <ConsoleLink compact href={r.cloudRef.consoleUrl} label={`Open in ${consoleName(r.cloudRef.provider)}`} />}</> },
-              { key: "type", header: "Change type", width: 170, sortable: true, sortValue: (r) => r.changeType, render: (r) => <Chip label={r.changeType.replace(/_/g, " ")} tone="var(--warn)" /> },
+              { key: "type", header: "Change type", width: 170, sortable: true, sortValue: (r) => r.changeType, render: (r) => <Chip label={r.changeType.replace(/_/g, " ")} /> },
               { key: "actor", header: "Actor", width: 190, sortValue: (r) => r.actor, render: (r) => <span className="ao-mono">{r.actor}</span> },
               { key: "src", header: "Source", width: 160, sortValue: (r) => r.source, render: (r) => <>{r.source}{r.cloudRef?.logUrl && <ConsoleLink compact href={r.cloudRef.logUrl} label={r.cloudRef.provider === "aws" ? "View CloudTrail event" : "View Activity Log"} />}</> },
               { key: "conf", header: "Confidence", width: 110, sortValue: (r) => confidenceRank(r.confidence), render: (r) => <ConfidenceBadge level={r.confidence} /> },
@@ -1410,7 +1416,7 @@ function HealthChanges({ view, ctl }: { view: "timeline" | "alerts" | "changes";
           </button>
         </div>
       )}
-      {alertSel && <HealthSignalDrawer s={alertSel} onClose={() => setAlertSel(null)} sevTone={sevTone} />}
+      {alertSel && <HealthSignalDrawer s={alertSel} onClose={() => setAlertSel(null)} />}
       {changeSel && <ChangeDrawer c={changeSel} onClose={() => setChangeSel(null)} />}
     </div>
   );
@@ -1419,10 +1425,10 @@ function HealthChanges({ view, ctl }: { view: "timeline" | "alerts" | "changes";
 // Alert (health-signal) detail — the full record behind a timeline/alerts row:
 // exact time, resource identity, metric, the reading vs baseline (honest when the
 // provider reported none), severity and the reporting cloud source.
-function HealthSignalDrawer({ s, onClose, sevTone }: { s: HealthSignal; onClose: () => void; sevTone: (s: string) => string }) {
+function HealthSignalDrawer({ s, onClose }: { s: HealthSignal; onClose: () => void }) {
   return (
     <EvidenceDrawer title={`${s.signal} · ${s.app}`}
-      subtitle={<span className="ao-drawer-badges"><HealthBadge status={s.state} /><Chip label={s.severity} tone={sevTone(s.severity)} /></span>}
+      subtitle={<span className="ao-drawer-badges"><HealthBadge status={s.state} /><StatusChip kind={severityStatus(s.severity)} label={s.severity} /></span>}
       onClose={onClose}>
       <table className="ao-kv"><tbody>
         <tr><td>Time</td><td>{fmtDateTime(s.time)}</td></tr>
@@ -1457,7 +1463,7 @@ function HealthSignalDrawer({ s, onClose, sevTone }: { s: HealthSignal; onClose:
 function ChangeDrawer({ c, onClose }: { c: ChangeEvent; onClose: () => void }) {
   return (
     <EvidenceDrawer title={`${c.changeType.replace(/_/g, " ")} · ${c.app}`}
-      subtitle={<span className="ao-drawer-badges"><Chip label={c.changeType.replace(/_/g, " ")} tone="var(--warn)" /><ConfidenceBadge level={c.confidence} /></span>}
+      subtitle={<span className="ao-drawer-badges"><Chip label={c.changeType.replace(/_/g, " ")} /><ConfidenceBadge level={c.confidence} /></span>}
       onClose={onClose}>
       <table className="ao-kv"><tbody>
         <tr><td>Time</td><td>{fmtDateTime(c.time)}</td></tr>
@@ -1710,7 +1716,7 @@ function Evidence({ openInvestigation, ctl }: {
             { key: "src", header: "Source", width: 130, sortValue: (r) => String(r.source), render: (r) => r.source },
             { key: "conf", header: "Confidence", width: 104, sortValue: (r) => confidenceRank(r.confidence), render: (r) => <ConfidenceBadge level={r.confidence} /> },
             { key: "reason", header: "Reason", width: 320, sortValue: (r) => r.reason, render: (r) => <span className="ao-why" title={r.reason}>{r.reason}</span> },
-            { key: "grounded", header: "Grounded", width: 90, sortValue: (r) => (r.grounded ? 0 : 1), render: (r) => r.grounded ? <Chip label="yes" tone="var(--accent)" /> : <span className="ao-muted">gap</span> },
+            { key: "grounded", header: "Grounded", width: 90, sortValue: (r) => (r.grounded ? 0 : 1), render: (r) => r.grounded ? <StatusChip kind="confirmed" label="Yes" /> : <span className="ao-muted">gap</span> },
             { key: "rca", header: "Investigation", width: 130, sortValue: (r) => (r.rcaGroup ? 0 : 1), render: (r) => r.rcaGroup ? (
               <button className="ao-rowaction" title={r.rcaGroup}
                 onClick={(e) => { e.stopPropagation(); openInvestigation(r.rcaGroup); }}>Open</button>

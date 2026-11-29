@@ -21,6 +21,7 @@ import { api } from "../../services/api";
 import type { DemIncidentsResponse, DemWindow } from "../../services/api";
 import { SeamRibbon } from "./ribbon";
 import { Loading, LoadError, Panel, SeverityChip, reasonText } from "./honest";
+import { PillSelect } from "../../components/kit";
 import { useDemRead } from "./state";
 import type { DxRoute } from "./state";
 import AskIris from "../../components/AskIris";
@@ -52,14 +53,10 @@ export default function ExperiencePaths({ window: win, route }: {
         {rows.length === 0 ? (
           <p className="dx-note">No incident open in this window.</p>
         ) : (
-          <div className="dx-field">
-            <label htmlFor="dx-path-incident">Incident</label>
-            <select id="dx-path-incident" value={current?.id ?? ""}
-              onChange={(e) => route.setParam("incident", e.target.value)}>
-              {rows.map((r) => (
-                <option key={r.id} value={r.id}>{r.severity} · {r.title}</option>
-              ))}
-            </select>
+          <div className="kit-toolbar">
+            <PillSelect id="dx-path-incident" label="Incident" lead="Incident" icon="incident"
+              value={current?.id ?? ""} onChange={(v) => route.setParam("incident", v)}
+              options={rows.map((r) => ({ value: r.id, label: `${r.severity} · ${r.title}` }))} />
           </div>
         )}
       </Panel>

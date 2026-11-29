@@ -32,7 +32,7 @@ import type { HeatCell } from "./heatmap";
 import { IncidentTable } from "./incidentTable";
 import { SeamRibbon } from "./ribbon";
 import {
-  BandChip, Loading, LoadError, Money, NotMeasured, Panel, ScoreBreakdown,
+  BandChip, Loading, LoadError, Money, NotMeasured, Panel, ScoreBreakdown, SourceStateChip,
   aggregationText, bandFor, pct, reasonText, scoreTooltip,
 } from "./honest";
 import { useDemRead } from "./state";
@@ -499,7 +499,7 @@ function ConfidencePanel({ data }: { data: DemOverviewResponse }) {
           <section className={`dx-src dx-src--${s.state}`} key={s.source} aria-label={s.label}>
             <div className="dx-src-head">
               <h3 className="dx-h3">{s.label}</h3>
-              <span className="dx-chip">{s.state.replace(/_/g, " ")}</span>
+              <SourceStateChip state={s.state} label={s.state.charAt(0).toUpperCase() + s.state.slice(1).replace(/_/g, " ")} />
             </div>
             <p className="dx-cap">{s.detail || reasonText(s.state)}</p>
             <p className="dx-cap">
