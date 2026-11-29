@@ -6769,6 +6769,10 @@ func (s *server) securityLaneDeps() seclane.Deps {
 			return produceJSON(ctx, topic, out)
 		},
 		Search: openSearch,
+		// Correlix's own sender addresses: the flow detections never score the
+		// platform's monitoring traffic (tracker 494). Read per pass from the
+		// configuration start-up settled (settlePlatformAddrs), as the flows views do.
+		PlatformAddrs: platformAddrsFromEnv,
 		CHQuery: func(ctx context.Context, scope, sql string) ([]map[string]any, error) {
 			return chSelect(ctx, scope, sql, "worker:security-lane-flows")
 		},

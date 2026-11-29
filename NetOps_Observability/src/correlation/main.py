@@ -9578,6 +9578,21 @@ BATCH_ROWS_IDENTITY_COLLAPSED = 0
 # thrash case: the supervisor rebuilds the CONSUMER, not the process). Bounded
 # per §9; a successful offset commit clears it (nothing left to replay).
 CORR_BATCH_COMMIT_GUARD_MAX = int(os.environ.get("CORR_BATCH_COMMIT_GUARD_MAX", "100000"))
+# Tracker 496: identities of rows that LANDED, kept ACROSS offset commits. The
+# commit guard above covers a Kafka REDELIVERY (same message, offsets not yet
+# committed) and is cleared on commit. A PRODUCER-side duplicate is a different
+# message: the security producer (internal/secbus, at-least-once by contract —
+# "the deterministic native_id makes a redelivery idempotent downstream")
+# retries a whole batch when the bus bridge accepted part of it, so the same
+# signal_id arrives again as a NEW message, possibly after the first copy's
+# offset has committed. Measured 2026-11-24 20:59:56: one threat scan's 15
+# findings consumed twice 85 ms apart (9, then all 15) -> 9 duplicate
+# corr_signals rows. Only rows with a deterministic signal_id are remembered
+# (keyed tenant + signal_id, §3a), never content-hash identities; bounded per
+# table (§9), oldest evicted first. Covers the producer's retry horizon
+# (seconds) with a wide margin at lab and storm rates.
+CORR_BATCH_LANDED_GUARD_MAX = int(os.environ.get("CORR_BATCH_LANDED_GUARD_MAX", "50000"))
+BATCH_ROWS_LANDED_DEDUPED = 0  # producer-duplicate rows dropped by the landed guard
 
 
 class _TableBatch:
@@ -9619,6 +9634,9 @@ class CHBatcher:
         # CORR_BATCH_COMMIT_GUARD_MAX above). OrderedDict as a bounded
         # insertion-ordered set: oldest identities evict first.
         self._flushed_uncommitted: dict[str, OrderedDict] = {}
+        # Tracker 496: (tenant, signal_id) of rows that LANDED, NOT cleared on
+        # commit (see CORR_BATCH_LANDED_GUARD_MAX).
+        self._landed: dict[str, OrderedDict] = {}
         self._lock = asyncio.Lock()
 
     @staticmethod
@@ -9631,6 +9649,17 @@ class CHBatcher:
             return str(rid)
         return hashlib.sha256(
             json.dumps(row, sort_keys=True, default=str).encode()).hexdigest()
+
+    @staticmethod
+    def _landed_identity(row: dict) -> str | None:
+        """Tracker 496: the cross-commit identity of a row, or None when the row
+        has no deterministic signal_id (content-hash identities are never
+        remembered across commits). Tenant-qualified (§3a): two tenants never
+        share a slot even if their ids collided."""
+        rid = row.get("signal_id")
+        if not rid:
+            return None
+        return f"{row.get('tenant_id') or ''}\x00{rid}"
 
     def pending(self) -> int:
         return (sum(len(b.rows) for b in self._batches.values())
@@ -9645,6 +9674,7 @@ class CHBatcher:
         self._batches.clear()
         self._retry.clear()
         self._flushed_uncommitted.clear()
+        self._landed.clear()
         return n
 
     def note_committed(self) -> None:
@@ -9662,7 +9692,7 @@ class CHBatcher:
                    for b in self._batches.values())
 
     async def add(self, table: str, row: dict) -> None:
-        global BATCH_ROWS_REPLAY_DEDUPED, BATCH_ROWS_IDENTITY_COLLAPSED
+        global BATCH_ROWS_REPLAY_DEDUPED, BATCH_ROWS_IDENTITY_COLLAPSED, BATCH_ROWS_LANDED_DEDUPED
         b = self._batches.get(table)
         if b is None:
             b = self._batches[table] = _TableBatch()
@@ -9684,6 +9714,14 @@ class CHBatcher:
             # the row already LANDED; re-adding it would re-insert it under a
             # different batch token and duplicate it (plain MergeTree).
             BATCH_ROWS_REPLAY_DEDUPED += 1
+            return
+        lid = self._landed_identity(row)
+        if lid is not None and lid in self._landed.get(table, ()):
+            # Tracker 496: a producer-side duplicate (a NEW message carrying a
+            # signal_id that already landed, its offset possibly committed).
+            # Counted on corr_signal_batch{event="rows_landed_deduped"}.
+            BATCH_ROWS_LANDED_DEDUPED += 1
+            log.debug("batch landed-identity dedup: table=%s identity=%s", table, rid)
             return
         b.ids.add(rid)
         b.rows.append(row)
@@ -9803,6 +9841,15 @@ class CHBatcher:
             guard[rid] = None
         while len(guard) > CORR_BATCH_COMMIT_GUARD_MAX:
             guard.popitem(last=False)
+        # Tracker 496: remember what landed ACROSS commits (producer duplicates).
+        landed = self._landed.setdefault(table, OrderedDict())
+        for row in b.rows:
+            lid = self._landed_identity(row)
+            if lid is not None:
+                landed[lid] = None
+                landed.move_to_end(lid)
+        while len(landed) > CORR_BATCH_LANDED_GUARD_MAX:
+            landed.popitem(last=False)
 
     @staticmethod
     def _quarantine_rows(table: str, rows: list[dict],
@@ -15238,6 +15285,10 @@ def _metrics_text(health: dict | None = None) -> str:
         f'corr_signal_batch{{event="rows_flushed"}} {BATCH_ROWS_FLUSHED}',
         f'corr_signal_batch{{event="rows_quarantined"}} {BATCH_ROWS_QUARANTINED}',
         f'corr_signal_batch{{event="rows_replay_deduped"}} {BATCH_ROWS_REPLAY_DEDUPED}',
+        # tracker 496: producer-side duplicates (same signal_id, a NEW message,
+        # after the first copy landed). Expected near zero; a rise means a
+        # producer is retrying partially-accepted batches.
+        f'corr_signal_batch{{event="rows_landed_deduped"}} {BATCH_ROWS_LANDED_DEDUPED}',
         # tracker 198: in-batch drops on an identity already pending. Expected to
         # track redelivery; a rise with no rebalance means distinct events are
         # sharing a native_id and evidence is being discarded.
