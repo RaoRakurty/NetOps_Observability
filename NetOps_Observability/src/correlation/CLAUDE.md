@@ -126,7 +126,9 @@ stages [5]/[6] read it exactly as they read the admin trap (test_link_cause_sysl
 The vManage relay states it too (388c): `interface-admin-state-change` carries
 `correlation_hints.link_cause=admin`, which stage [1] lifts into the attr only for link kinds
 and only from that vocabulary (`controller_events.controller_link_cause`); the oper-state
-event states nothing. EOS and SR OS syslog and the Viptela interface trap carry none.
+event states nothing. EOS and SR OS syslog and the Viptela interface trap carry none;
+their shutdowns state the cause through the trap's ifAdminStatus and, since 3.10.0, the
+polled ifAdminStatus on the metric lane (§2 singleton rule, `if_admin_cause.py`).
 
 **Admission gates.**
 - Metric lane: an event older than −120 s / +3600 s is dropped (M:925-926, M:12426).
@@ -467,6 +469,20 @@ count, so replica k owns partition k of every topic (scale-correlation.md:9-22).
   the parser (storm eviction is severity-ordered). The evidence stays in the window and
   `corr_signals`, so a grounded fault later folds it in. Counted:
   `corr_admin_link_change_singletons_total`.
+- **A polled shutdown too (tracker 388, ENGINE_SEMVER 3.10.0).** Stage [1]
+  (`if_admin_cause.py`, in `main.handle_metric` after the BGP admission): the last polled
+  `ifAdminStatus` per (tenant, interface) — IF-MIB on every vendor, OpenConfig
+  `admin-status` via gNMI mapped to the same numbers — stamps `link_cause=admin` on the
+  admin sample when it is down(2) and on the port's not-up `ifOperStatus` samples while it
+  is; admin up / unknown / unreadable stamps nothing (`corr_metric_if_admin_cause_total`,
+  kill switch `CORR_IF_ADMIN_CAUSE=0`; the SNMP generic profile walks admin before oper so
+  one poll's admin sample is seen first). Stage [5]: the single-node rule reads
+  `if_state_anomaly` as well as `link_state_change` (`engine.ADMIN_LINK_STATE_KINDS`), and
+  `_admin_port_change_only` exempts a GROUNDED component that is one entity's link-state
+  nodes plus that entity's context-only kinds (traffic volume) when every opening signal
+  is admin — the polled node beside the admin trap / syslog line and the port's traffic
+  drop. Another entity, a fault kind, or one opening signal without the cause → opens. Same
+  counter. Before it every polled `shutdown` opened an object as a fault.
 - **Standing security findings (owner D3, 2026-11-11, ENGINE_SEMVER 3.4.0).** A
   component whose EVERY node is `security_posture` or `security_exposure`
   (`engine.STANDING_SECURITY_KINDS`) opens NO object, whatever its severity or edges:
@@ -964,7 +980,8 @@ The rig gate is `scripts/scale-miniladder.py` t-storm-2.5k (INVARIANTS.md §10).
   controller fan-in, 3.5.0 since owner D1–D3, 3.6.0 since the tracker-397 control-session
   rung, 3.7.0 since the 2026-11-24 traffic-judgement decisions, 3.8.0 since the tracker-489
   resource-threshold dwell and busy-poll CPU context, 3.9.0 since the 2026-11-25 controller
-  dwell, path-hop hub cap and controller-resource template, with the storm-arm change dormant); byte-identical when no
+  dwell, path-hop hub cap and controller-resource template, with the storm-arm change dormant,
+  3.10.0 since the tracker-388 polled admin change); byte-identical when no
   tunnel rows exist. The verdict tier still
   stays suspected for controller-only evidence until T2 changes the witness rule.
 - Controller evidence later than 516.5 s behind the watermark never correlates. vManage
