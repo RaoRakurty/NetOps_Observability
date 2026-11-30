@@ -10,7 +10,10 @@ import { act, renderHook } from "@testing-library/react";
 import type { CorrObject } from "../services/api";
 
 const correlations = vi.fn();
-vi.mock("../services/api", () => ({ api: { correlations: (...a: unknown[]) => correlations(...a) } }));
+const features = vi.fn();
+vi.mock("../services/api", () => ({
+  api: { correlations: (...a: unknown[]) => correlations(...a), features: (...a: unknown[]) => features(...a) },
+}));
 
 import { NOTICE_POLL_MS, markNoticeSeen, noticeFor, openProblemsFor, resetNoticesForTest, useIrisNotice } from "./notice";
 import { resetIrisViewForTest, setIrisView } from "./viewContext";
@@ -32,6 +35,8 @@ beforeEach(() => {
   resetIrisViewForTest();
   resetNoticesForTest();
   correlations.mockReset();
+  features.mockReset();
+  features.mockResolvedValue({ copilot: true, ai_entitlements: ["ai.chat"] });
 });
 afterEach(() => vi.useRealTimers());
 
@@ -71,16 +76,34 @@ describe("noticeFor — real signals only", () => {
   });
 });
 
+// The entitlement answer, then the read: a few turns of the microtask queue.
 async function flush() {
-  await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+  for (let i = 0; i < 4; i++) {
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+  }
 }
 
 describe("useIrisNotice — cheap and only while it can matter", () => {
-  it("reads nothing with no subject in view", async () => {
+  it("reads nothing with no subject in view — not even the entitlements", async () => {
     const { result } = renderHook(() => useIrisNotice(false));
     await flush();
     expect(correlations).not.toHaveBeenCalled();
+    expect(features).not.toHaveBeenCalled();
     expect(result.current).toBeNull();
+  });
+
+  it("a caller who cannot ask Iris gets no dot and no RCA read, and is asked once", async () => {
+    vi.useFakeTimers();
+    features.mockResolvedValue({ copilot: true, ai_entitlements: [] });
+    correlations.mockResolvedValue({ data: [corr()] });
+    setIrisView({ kind: "device", id: "edge-1", label: "edge-1" });
+    const { result } = renderHook(() => useIrisNotice(false));
+    await flush();
+    await act(async () => { vi.advanceTimersByTime(NOTICE_POLL_MS * 2); });
+    await flush();
+    expect(result.current).toBeNull();
+    expect(correlations).not.toHaveBeenCalled();
+    expect(features).toHaveBeenCalledTimes(1);
   });
 
   it("reads once when a device comes into view, then at most once a minute", async () => {

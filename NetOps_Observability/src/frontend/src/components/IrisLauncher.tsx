@@ -5,7 +5,6 @@ import { useShell } from "../context/shell";
 import { IRIS_LAUNCHER_ID, IRIS_PANEL_ID } from "../iris/panel/irisPanelState";
 import { markNoticeSeen, useIrisNotice } from "../iris/notice";
 import { askIrisAbout } from "./AskIris";
-import { useAIEntitlements } from "../lib/aiEntitlements";
 import Icon from "./Icon";
 
 // IrisLauncher — the `✦ Iris` control in the upper right of the global header
@@ -30,10 +29,7 @@ import Icon from "./Icon";
 // up and nothing opens by itself.
 export default function IrisLauncher() {
   const { copilotOpen, setCopilotOpen } = useShell();
-  // No dot (and no read) for a caller who cannot ask Iris: the click would
-  // lead nowhere. Until the entitlements answer, nothing shows.
-  const ent = useAIEntitlements();
-  const notice = useIrisNotice(copilotOpen || !ent.has("ai.chat"));
+  const notice = useIrisNotice(copilotOpen);
   const onClick = () => {
     if (notice && !copilotOpen) {
       markNoticeSeen(notice);

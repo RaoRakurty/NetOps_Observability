@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 import { api, type CorrObject } from "../services/api";
 import { httpFailure } from "../lib/errors";
+import { hasAIEntitlement } from "../lib/aiEntitlements";
 import { affectedDeviceKeys, isActionableCorr, parseAffected } from "../pages/commandCenter.model";
 import { friendlyProblemId } from "../components/rca/labels";
 import { useCurrentIrisView, validView, type IrisView } from "./viewContext";
@@ -22,7 +23,8 @@ import { useCurrentIrisView, validView, type IrisView } from "./viewContext";
 //
 // CHEAP. One read when a device or incident page comes into view, then at most
 // one a minute — only while that page is in view, Iris is closed and the tab is
-// visible. A refusal (no permission to read RCA objects) stops it until the
+// visible, and only for a caller who may ask Iris (ai.chat). A refusal (no
+// permission to read RCA objects) stops it until the
 // subject changes; any other failure shows no dot (absence is never a claim).
 
 /** What Iris noticed about the subject on screen. */
@@ -85,15 +87,29 @@ export function markNoticeSeen(n: IrisNotice | null): void {
   if (n) seen.add(n.key);
 }
 
-/** Test seam: forget what was seen. */
+// Whether this caller may ask Iris at all (ai.chat): no dot, and no RCA read,
+// for one who cannot — the click would lead nowhere. Asked once per page load,
+// and only when a subject first comes into view (the header itself makes no
+// request); a failed answer counts as "cannot".
+let chatAllowed: Promise<boolean> | null = null;
+function mayAskIris(): Promise<boolean> {
+  chatAllowed ??= Promise.resolve()
+    .then(() => api.features())
+    .then((f) => hasAIEntitlement(f, "ai.chat"))
+    .catch(() => false);
+  return chatAllowed;
+}
+
+/** Test seam: forget what was seen and the entitlement answer. */
 export function resetNoticesForTest(): void {
   seen.clear();
+  chatAllowed = null;
 }
 
 /**
  * The notice for the subject on screen while Iris is closed (null = no dot).
- * `irisOpen` (Iris is open, or the caller cannot ask it) stops the reads: the
- * cue is for the closed control only.
+ * `irisOpen` stops the reads: the cue is for the closed control only. A caller
+ * without the ai.chat entitlement gets no dot and no RCA read.
  */
 export function useIrisNotice(irisOpen: boolean): IrisNotice | null {
   const view = useCurrentIrisView();
@@ -117,6 +133,11 @@ export function useIrisNotice(irisOpen: boolean): IrisNotice | null {
     const tick = async () => {
       if (!alive) return;
       if (!visible()) { schedule(); return; } // a hidden tab reads nothing
+      if (!(await mayAskIris())) {
+        refused = true; // this caller cannot ask Iris: no dot, no reads
+        return;
+      }
+      if (!alive) return;
       try {
         const r = await api.correlations(NOTICE_READ_LIMIT, NOTICE_WINDOW_S, "open");
         if (!alive) return;
