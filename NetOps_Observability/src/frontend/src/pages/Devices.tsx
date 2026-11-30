@@ -106,7 +106,9 @@ export default function Devices() {
   // Config drift per device (the Config Drift page, as inventory columns).
   // null = the config backup feature is off on this deployment.
   const [drift, setDrift] = useState<Map<string, ConfigDriftRow> | null>(new Map());
-  const [term, setTerm] = useState<Device | null>(null);
+  // The SSH console docks at the bottom; each Connect adds a tab (nonce).
+  const [term, setTermState] = useState<{ device: Device; nonce: number } | null>(null);
+  const setTerm = (d: Device | null) => setTermState((cur) => (d ? { device: d, nonce: (cur?.nonce ?? 0) + 1 } : null));
   // The licence view, BEST EFFORT. This page is not an admin page and most of
   // the people who open it cannot read /api/system/licence at all; a 403 here
   // must therefore leave the fleet table exactly as it was, with no banner and
@@ -620,8 +622,8 @@ export default function Devices() {
 
       {detail && <DeviceDetailPage device={detail} onClose={() => setDetailId(null)} />}
       {term && (
-        <Suspense fallback={<div style={{ padding: 40, color: "var(--muted)" }}>Loading…</div>}>
-          <DeviceTerminal device={term} onClose={() => setTerm(null)} />
+        <Suspense fallback={null}>
+          <DeviceTerminal device={term.device} nonce={term.nonce} onClose={() => setTerm(null)} />
         </Suspense>
       )}
     </div>

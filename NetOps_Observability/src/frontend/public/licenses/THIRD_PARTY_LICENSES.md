@@ -177,6 +177,10 @@ distributed and carries no notice obligation.
 | `@types/react` | 18.3.29 | MIT | minified into the served JS/CSS/font assets |
 | `@types/react-dom` | 18.3.7 | MIT | minified into the served JS/CSS/font assets |
 | `@xterm/addon-fit` | 0.10.0 | MIT | minified into the served JS/CSS/font assets |
+| `@xterm/addon-search` | 0.15.0 | MIT | minified into the served JS/CSS/font assets |
+| `@xterm/addon-unicode11` | 0.8.0 | MIT | minified into the served JS/CSS/font assets |
+| `@xterm/addon-web-links` | 0.11.0 | MIT | minified into the served JS/CSS/font assets |
+| `@xterm/addon-webgl` | 0.18.0 | MIT | minified into the served JS/CSS/font assets |
 | `@xterm/xterm` | 5.5.0 | MIT | minified into the served JS/CSS/font assets |
 | `@xyflow/react` | 12.11.0 | MIT | minified into the served JS/CSS/font assets |
 | `@xyflow/system` | 0.0.77 | MIT | minified into the served JS/CSS/font assets |
