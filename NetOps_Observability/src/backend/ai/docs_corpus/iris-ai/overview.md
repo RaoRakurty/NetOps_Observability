@@ -37,6 +37,7 @@ four tabs: **AI models**, **Knowledge**, **Learning & review** and
 | [Set up Iris](/iris-ai/setup) | The model, its key, and which workspaces may use it (the **AI models** tab). |
 | [Network context](/administration/network-context) | Facts about your network that Iris may use. |
 | [Runbooks and MOPs](/administration/iris-runbooks) | Your own reviewed methods, and the built-in upgrade procedures. |
+| [Output views](/administration/iris-output-views) | How a show command's output reads for your team, on screen and for Iris. |
 | [Iris learning](/administration/iris-learning) | Proposed facts and runbooks drawn from recorded fixes, adopted only by people. |
 | [Iris actions](/administration/iris-actions) | Approving the two actions Iris may propose. |
 | [Iris in Slack and Teams](/administration/iris-chat) | Asking Iris from chat. |

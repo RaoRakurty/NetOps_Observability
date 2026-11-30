@@ -191,6 +191,7 @@ export default function OutputViews() {
       },
     );
 
+  const stepOneTitle = draft.id ? "Edit the view" : "Pick the command";
   const canSave = draft.name.trim() !== "" && (draft.pattern !== "" || draft.hides.some((h) => h.pattern !== ""));
   const views = data?.views ?? [];
 
@@ -213,7 +214,7 @@ export default function OutputViews() {
         <li className="disc-step">
           <span className="disc-step-num" aria-hidden>1</span>
           <div className="disc-step-body">
-            <h3 className="disc-step-title">{draft.id ? `Edit “${draft.name || "view"}”` : "Pick the command"}</h3>
+            <h3 className="disc-step-title">{stepOneTitle}</h3>
             <label className="disc-field">
               <span>Name</span>
               <input value={draft.name} maxLength={limits?.name_bytes} onChange={(e) => set({ name: e.target.value })}
@@ -237,9 +238,9 @@ export default function OutputViews() {
         <li className="disc-step">
           <span className="disc-step-num" aria-hidden>2</span>
           <div className="disc-step-body">
-            <h3 className="disc-step-title">Pick out fields (optional)</h3>
+            <h3 className="disc-step-title">Pick out fields</h3>
             <p className="disc-text">
-              One pattern, tried on every line. Name each value you want as a column with (?P&lt;name&gt;…).
+              Optional. One pattern, tried on every line. Name each value you want as a column with (?P&lt;name&gt;…).
             </p>
             <label className="disc-field">
               <span>Field pattern</span>
@@ -260,9 +261,9 @@ export default function OutputViews() {
         <li className="disc-step">
           <span className="disc-step-num" aria-hidden>3</span>
           <div className="disc-step-body">
-            <h3 className="disc-step-title">Hide text (optional)</h3>
+            <h3 className="disc-step-title">Hide text</h3>
             <p className="disc-text">
-              Each match shows as {data?.mask ?? "[HIDDEN]"}. This is on top of Correlix's own redaction, never instead of it.
+              Optional. Each match shows as {data?.mask ?? "[HIDDEN]"}. This is on top of Correlix's own redaction, never instead of it.
             </p>
             {draft.hides.map((h, i) => (
               <div className="ovw-hide" key={`hide-${i}`} style={{ display: "flex", gap: 8, alignItems: "end", flexWrap: "wrap" }}>
@@ -324,9 +325,8 @@ export default function OutputViews() {
         </li>
       </ol>
 
-      <h3 className="disc-step-title" style={{ marginTop: 20 }}>
-        Your views {limits ? <span className="mini-meta">{views.length} of {limits.views}</span> : null}
-      </h3>
+      <h3 className="disc-step-title" style={{ marginTop: 20 }}>Your views</h3>
+      {limits && <p className="disc-text">{views.length} of {limits.views} used.</p>}
       {views.length === 0 ? (
         <p className="disc-text">No views yet. Output shows exactly as collected.</p>
       ) : (

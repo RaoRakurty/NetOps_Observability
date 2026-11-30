@@ -81,7 +81,7 @@ export default function TacOutputRow({ incidentId, index, command, bytes, error,
                   style={{ fontSize: 14 }} onClick={() => setForm("raw")}>Raw</button>
               </div>
             )}
-            <span className="mini-meta" data-testid={`tac-out-form-${index}`}>
+            <span className="fact-line" data-testid={`tac-out-form-${index}`}>
               {showView ? viewLine(view) : "Raw — as collected. The TAC bundle carries this."}
             </span>
           </div>
@@ -113,14 +113,22 @@ export default function TacOutputRow({ incidentId, index, command, bytes, error,
             <p className="fact-line">{data.output.error || "The device returned nothing for this command."}</p>
           )}
 
-          {(showView ? view.notes ?? [] : []).map((n, i) => <p key={`n-${i}`} className="mini-meta">{n}</p>)}
-          {data.output.truncated && (
-            <p className="mini-meta">Showing the first {humanSize(256 * 1024)} of {humanSize(data.output.bytes)}. The full output is in the TAC bundle.</p>
+          {footNote(showView ? view.notes ?? [] : [], data) && (
+            <p className="mini-meta">{footNote(showView ? view.notes ?? [] : [], data)}</p>
           )}
         </div>
       )}
     </details>
   );
+}
+
+/** One note under the output: the view's own notes and the size cut, joined. */
+function footNote(notes: string[], data: TacCommandOutput): string {
+  const parts = notes.map((n) => n.charAt(0).toUpperCase() + n.slice(1) + ".");
+  if (data.output.truncated) {
+    parts.push(`Showing the first ${humanSize(256 * 1024)} of ${humanSize(data.output.bytes)}. The full output is in the TAC bundle.`);
+  }
+  return parts.join(" ");
 }
 
 function viewLine(v: NonNullable<TacCommandOutput["view"]>): string {

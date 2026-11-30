@@ -90,6 +90,37 @@ func TestServiceCollectRunsAndRecords(t *testing.T) {
 	}
 }
 
+// TestStartCollectReturnsASnapshot — the job a caller gets back is a COPY. The
+// live job belongs to the collection goroutine, which appends to it under the
+// service lock; a handler that serialised the live pointer raced it (caught by
+// -race in tac_output_views_isolation_test.go once a collection ran fast).
+func TestStartCollectReturnsASnapshot(t *testing.T) {
+	f := newFake()
+	cat := mustCatalog(t)
+	plan, _ := cat.Plan("ospf-adjacency", iosxeDevice(), PlanOptions{})
+	for _, st := range plan.Steps {
+		f.out[st.Command] = "ok"
+	}
+	s := testService(t, WithCollector(testCollector(t, f)))
+	if _, err := s.Plan("t1", "inc-1", "ospf-adjacency", iosxeDevice(), PlanOptions{}); err != nil {
+		t.Fatalf("plan: %v", err)
+	}
+	job, err := s.StartCollect("t1", "inc-1", nil)
+	if err != nil {
+		t.Fatalf("start: %v", err)
+	}
+	s.mu.Lock()
+	live := s.states["t1"]["inc-1"].Job
+	s.mu.Unlock()
+	if job == live {
+		t.Fatal("StartCollect handed out the live job the collection goroutine mutates")
+	}
+	waitJob(t, s, "t1", "inc-1")
+	if job.Status != JobRunning || len(job.Progress) != 0 {
+		t.Fatalf("the snapshot changed after it was returned: %q, %d events", job.Status, len(job.Progress))
+	}
+}
+
 // TestServiceRefusesASecondCollection.
 func TestServiceRefusesASecondCollection(t *testing.T) {
 	f := newFake()
