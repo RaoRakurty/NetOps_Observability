@@ -5,24 +5,6 @@
     "stateBadges": 0,
     "reason": "retired Administration group hues (2026-11-24): variables still emitted, no CSS reads them — delete with App.tsx wiring"
   },
-  "components/IrisVocabulary.tsx": {
-    "colours": 0,
-    "hueMaps": 0,
-    "stateBadges": 1,
-    "reason": "visual-language phase 3 residual — replace with tokens / StatusChip when the page is next touched"
-  },
-  "components/NmsControllerArt.tsx": {
-    "colours": 9,
-    "hueMaps": 0,
-    "stateBadges": 0,
-    "reason": "visual-language phase 3 residual — replace with tokens / StatusChip when the page is next touched"
-  },
-  "components/Wizard.tsx": {
-    "colours": 2,
-    "hueMaps": 0,
-    "stateBadges": 0,
-    "reason": "visual-language phase 3 residual — replace with tokens / StatusChip when the page is next touched"
-  },
   "components/board/panels.tsx": {
     "colours": 1,
     "hueMaps": 0,
@@ -41,17 +23,17 @@
     "stateBadges": 0,
     "reason": "visual-language phase 3 residual — replace with tokens / StatusChip when the page is next touched"
   },
-  "components/rca/RcaVerifyPanel.tsx": {
-    "colours": 4,
+  "components/IrisVocabulary.tsx": {
+    "colours": 0,
     "hueMaps": 0,
-    "stateBadges": 0,
-    "reason": "visual-language phase 3 A/B area — pending its sweep"
+    "stateBadges": 1,
+    "reason": "visual-language phase 3 residual — replace with tokens / StatusChip when the page is next touched"
   },
-  "components/rca/RcaWorkspace.css": {
-    "colours": 104,
+  "components/NmsControllerArt.tsx": {
+    "colours": 9,
     "hueMaps": 0,
     "stateBadges": 0,
-    "reason": "visual-language phase 3 A/B area — pending its sweep"
+    "reason": "visual-language phase 3 residual — replace with tokens / StatusChip when the page is next touched"
   },
   "components/rca/labels.ts": {
     "colours": 16,
@@ -64,6 +46,24 @@
     "hueMaps": 0,
     "stateBadges": 0,
     "reason": "self-contained printed/PDF RCA document (no CSS tokens in the export) — keep literals, mirror tokens"
+  },
+  "components/rca/RcaVerifyPanel.tsx": {
+    "colours": 4,
+    "hueMaps": 0,
+    "stateBadges": 0,
+    "reason": "visual-language phase 3 A/B area — pending its sweep"
+  },
+  "components/rca/RcaWorkspace.css": {
+    "colours": 104,
+    "hueMaps": 0,
+    "stateBadges": 0,
+    "reason": "visual-language phase 3 A/B area — pending its sweep"
+  },
+  "components/Wizard.tsx": {
+    "colours": 2,
+    "hueMaps": 0,
+    "stateBadges": 0,
+    "reason": "visual-language phase 3 residual — replace with tokens / StatusChip when the page is next touched"
   },
   "features/topology/components/CapacityPanel.tsx": {
     "colours": 9,
@@ -197,14 +197,14 @@
     "stateBadges": 0,
     "reason": "topology canvas renderer colours — move to tokens"
   },
-  "features/topology/renderers/sigma/SigmaTopologyView.tsx": {
-    "colours": 4,
+  "features/topology/renderers/sigma/sigmaGraph.ts": {
+    "colours": 1,
     "hueMaps": 0,
     "stateBadges": 0,
     "reason": "topology canvas renderer colours — move to tokens"
   },
-  "features/topology/renderers/sigma/sigmaGraph.ts": {
-    "colours": 1,
+  "features/topology/renderers/sigma/SigmaTopologyView.tsx": {
+    "colours": 4,
     "hueMaps": 0,
     "stateBadges": 0,
     "reason": "topology canvas renderer colours — move to tokens"
@@ -221,22 +221,40 @@
     "stateBadges": 0,
     "reason": "topology canvas renderer colours — move to tokens"
   },
-  "iris/IrisModelSettings.tsx": {
-    "colours": 0,
-    "hueMaps": 0,
-    "stateBadges": 6,
-    "reason": "visual-language phase 3 residual — replace with tokens / StatusChip when the page is next touched"
-  },
   "iris/charts.tsx": {
     "colours": 1,
     "hueMaps": 0,
     "stateBadges": 0,
     "reason": "chart/map series palette (data encoding, not decoration) — move to tokens"
   },
+  "pages/appobs/Registries.tsx": {
+    "colours": 3,
+    "hueMaps": 0,
+    "stateBadges": 0,
+    "reason": "visual-language phase 3 residual — replace with tokens / StatusChip when the page is next touched"
+  },
+  "pages/capture/DevicePcapPanel.tsx": {
+    "colours": 0,
+    "hueMaps": 0,
+    "stateBadges": 1,
+    "reason": "visual-language phase 3 residual — replace with tokens / StatusChip when the page is next touched"
+  },
   "pages/ComplianceMonitoring.tsx": {
     "colours": 4,
     "hueMaps": 0,
     "stateBadges": 3,
+    "reason": "visual-language phase 3 residual — replace with tokens / StatusChip when the page is next touched"
+  },
+  "pages/config/ConfigDrift.tsx": {
+    "colours": 1,
+    "hueMaps": 0,
+    "stateBadges": 1,
+    "reason": "visual-language phase 3 residual — replace with tokens / StatusChip when the page is next touched"
+  },
+  "pages/config/DeviceConfigPanel.tsx": {
+    "colours": 0,
+    "hueMaps": 0,
+    "stateBadges": 4,
     "reason": "visual-language phase 3 residual — replace with tokens / StatusChip when the page is next touched"
   },
   "pages/DataSources.tsx": {
@@ -245,7 +263,25 @@
     "stateBadges": 1,
     "reason": "visual-language phase 3 residual — replace with tokens / StatusChip when the page is next touched"
   },
+  "pages/demoPanels.tsx": {
+    "colours": 37,
+    "hueMaps": 0,
+    "stateBadges": 0,
+    "reason": "visual-language phase 3 residual — replace with tokens / StatusChip when the page is next touched"
+  },
   "pages/DemoShowcase.tsx": {
+    "colours": 1,
+    "hueMaps": 0,
+    "stateBadges": 0,
+    "reason": "visual-language phase 3 residual — replace with tokens / StatusChip when the page is next touched"
+  },
+  "pages/device/deviceHealth.ts": {
+    "colours": 4,
+    "hueMaps": 0,
+    "stateBadges": 0,
+    "reason": "visual-language phase 3 residual — replace with tokens / StatusChip when the page is next touched"
+  },
+  "pages/device/VrfInterfaces.tsx": {
     "colours": 1,
     "hueMaps": 0,
     "stateBadges": 0,
@@ -269,12 +305,6 @@
     "stateBadges": 2,
     "reason": "visual-language phase 3 residual — replace with tokens / StatusChip when the page is next touched"
   },
-  "pages/DeviceTerminal.tsx": {
-    "colours": 6,
-    "hueMaps": 0,
-    "stateBadges": 0,
-    "reason": "visual-language phase 3 residual — replace with tokens / StatusChip when the page is next touched"
-  },
   "pages/Devices.tsx": {
     "colours": 1,
     "hueMaps": 0,
@@ -289,102 +319,6 @@
   },
   "pages/NmsIntegrations.tsx": {
     "colours": 2,
-    "hueMaps": 0,
-    "stateBadges": 0,
-    "reason": "visual-language phase 3 residual — replace with tokens / StatusChip when the page is next touched"
-  },
-  "pages/PortsWorkbench.tsx": {
-    "colours": 11,
-    "hueMaps": 0,
-    "stateBadges": 0,
-    "reason": "visual-language phase 3 residual — replace with tokens / StatusChip when the page is next touched"
-  },
-  "pages/RcaReports.tsx": {
-    "colours": 8,
-    "hueMaps": 0,
-    "stateBadges": 0,
-    "reason": "visual-language phase 3 residual — replace with tokens / StatusChip when the page is next touched"
-  },
-  "pages/ReliabilityScorecard.tsx": {
-    "colours": 4,
-    "hueMaps": 0,
-    "stateBadges": 0,
-    "reason": "visual-language phase 3 residual — replace with tokens / StatusChip when the page is next touched"
-  },
-  "pages/Reports.tsx": {
-    "colours": 4,
-    "hueMaps": 0,
-    "stateBadges": 0,
-    "reason": "visual-language phase 3 residual — replace with tokens / StatusChip when the page is next touched"
-  },
-  "pages/SystemNetwork.tsx": {
-    "colours": 1,
-    "hueMaps": 0,
-    "stateBadges": 0,
-    "reason": "visual-language phase 3 residual — replace with tokens / StatusChip when the page is next touched"
-  },
-  "pages/ThreatDetection.tsx": {
-    "colours": 2,
-    "hueMaps": 0,
-    "stateBadges": 1,
-    "reason": "visual-language phase 3 residual — replace with tokens / StatusChip when the page is next touched"
-  },
-  "pages/VulnerabilityManagement.tsx": {
-    "colours": 3,
-    "hueMaps": 0,
-    "stateBadges": 0,
-    "reason": "visual-language phase 3 residual — replace with tokens / StatusChip when the page is next touched"
-  },
-  "pages/WanCircuits.tsx": {
-    "colours": 6,
-    "hueMaps": 0,
-    "stateBadges": 1,
-    "reason": "visual-language phase 3 residual — replace with tokens / StatusChip when the page is next touched"
-  },
-  "pages/admin/RcaTickets.tsx": {
-    "colours": 0,
-    "hueMaps": 0,
-    "stateBadges": 1,
-    "reason": "visual-language phase 3 residual — replace with tokens / StatusChip when the page is next touched"
-  },
-  "pages/appobs/Registries.tsx": {
-    "colours": 3,
-    "hueMaps": 0,
-    "stateBadges": 0,
-    "reason": "visual-language phase 3 residual — replace with tokens / StatusChip when the page is next touched"
-  },
-  "pages/capture/DevicePcapPanel.tsx": {
-    "colours": 0,
-    "hueMaps": 0,
-    "stateBadges": 1,
-    "reason": "visual-language phase 3 residual — replace with tokens / StatusChip when the page is next touched"
-  },
-  "pages/config/ConfigDrift.tsx": {
-    "colours": 1,
-    "hueMaps": 0,
-    "stateBadges": 1,
-    "reason": "visual-language phase 3 residual — replace with tokens / StatusChip when the page is next touched"
-  },
-  "pages/config/DeviceConfigPanel.tsx": {
-    "colours": 0,
-    "hueMaps": 0,
-    "stateBadges": 4,
-    "reason": "visual-language phase 3 residual — replace with tokens / StatusChip when the page is next touched"
-  },
-  "pages/demoPanels.tsx": {
-    "colours": 37,
-    "hueMaps": 0,
-    "stateBadges": 0,
-    "reason": "visual-language phase 3 residual — replace with tokens / StatusChip when the page is next touched"
-  },
-  "pages/device/VrfInterfaces.tsx": {
-    "colours": 1,
-    "hueMaps": 0,
-    "stateBadges": 0,
-    "reason": "visual-language phase 3 residual — replace with tokens / StatusChip when the page is next touched"
-  },
-  "pages/device/deviceHealth.ts": {
-    "colours": 4,
     "hueMaps": 0,
     "stateBadges": 0,
     "reason": "visual-language phase 3 residual — replace with tokens / StatusChip when the page is next touched"
@@ -413,8 +347,38 @@
     "stateBadges": 0,
     "reason": "visual-language phase 3 residual — replace with tokens / StatusChip when the page is next touched"
   },
+  "pages/PortsWorkbench.tsx": {
+    "colours": 11,
+    "hueMaps": 0,
+    "stateBadges": 0,
+    "reason": "visual-language phase 3 residual — replace with tokens / StatusChip when the page is next touched"
+  },
+  "pages/RcaReports.tsx": {
+    "colours": 8,
+    "hueMaps": 0,
+    "stateBadges": 0,
+    "reason": "visual-language phase 3 residual — replace with tokens / StatusChip when the page is next touched"
+  },
+  "pages/ReliabilityScorecard.tsx": {
+    "colours": 4,
+    "hueMaps": 0,
+    "stateBadges": 0,
+    "reason": "visual-language phase 3 residual — replace with tokens / StatusChip when the page is next touched"
+  },
+  "pages/Reports.tsx": {
+    "colours": 4,
+    "hueMaps": 0,
+    "stateBadges": 0,
+    "reason": "visual-language phase 3 residual — replace with tokens / StatusChip when the page is next touched"
+  },
   "pages/security/ComplianceFrameworks.tsx": {
     "colours": 2,
+    "hueMaps": 0,
+    "stateBadges": 0,
+    "reason": "visual-language phase 3 residual — replace with tokens / StatusChip when the page is next touched"
+  },
+  "pages/security/Exposures.tsx": {
+    "colours": 1,
     "hueMaps": 0,
     "stateBadges": 0,
     "reason": "visual-language phase 3 residual — replace with tokens / StatusChip when the page is next touched"
@@ -425,10 +389,10 @@
     "stateBadges": 0,
     "reason": "visual-language phase 3 residual — replace with tokens / StatusChip when the page is next touched"
   },
-  "pages/security/Exposures.tsx": {
-    "colours": 1,
+  "pages/security/parts.tsx": {
+    "colours": 0,
     "hueMaps": 0,
-    "stateBadges": 0,
+    "stateBadges": 1,
     "reason": "visual-language phase 3 residual — replace with tokens / StatusChip when the page is next touched"
   },
   "pages/security/SavedViews.tsx": {
@@ -461,14 +425,14 @@
     "stateBadges": 0,
     "reason": "visual-language phase 3 residual — replace with tokens / StatusChip when the page is next touched"
   },
-  "pages/security/parts.tsx": {
-    "colours": 0,
-    "hueMaps": 0,
-    "stateBadges": 1,
-    "reason": "visual-language phase 3 residual — replace with tokens / StatusChip when the page is next touched"
-  },
   "pages/sites/DiscoveredSitesPanel.tsx": {
     "colours": 6,
+    "hueMaps": 0,
+    "stateBadges": 0,
+    "reason": "visual-language phase 3 residual — replace with tokens / StatusChip when the page is next touched"
+  },
+  "pages/SystemNetwork.tsx": {
+    "colours": 1,
     "hueMaps": 0,
     "stateBadges": 0,
     "reason": "visual-language phase 3 residual — replace with tokens / StatusChip when the page is next touched"
@@ -479,17 +443,41 @@
     "stateBadges": 1,
     "reason": "visual-language phase 3 residual — replace with tokens / StatusChip when the page is next touched"
   },
+  "pages/ThreatDetection.tsx": {
+    "colours": 2,
+    "hueMaps": 0,
+    "stateBadges": 1,
+    "reason": "visual-language phase 3 residual — replace with tokens / StatusChip when the page is next touched"
+  },
   "pages/troubleshoot/investigation.css": {
     "colours": 49,
     "hueMaps": 0,
     "stateBadges": 0,
     "reason": "visual-language phase 3 A/B area — pending its sweep"
   },
+  "pages/VulnerabilityManagement.tsx": {
+    "colours": 3,
+    "hueMaps": 0,
+    "stateBadges": 0,
+    "reason": "visual-language phase 3 residual — replace with tokens / StatusChip when the page is next touched"
+  },
+  "pages/WanCircuits.tsx": {
+    "colours": 6,
+    "hueMaps": 0,
+    "stateBadges": 1,
+    "reason": "visual-language phase 3 residual — replace with tokens / StatusChip when the page is next touched"
+  },
   "styles.css": {
     "colours": 743,
     "hueMaps": 0,
     "stateBadges": 0,
     "reason": "theme tokens + legacy component rules; shrinks as pages move to the kit"
+  },
+  "tabs/admin.tsx": {
+    "colours": 1,
+    "hueMaps": 0,
+    "stateBadges": 5,
+    "reason": "visual-language phase 3 residual — replace with tokens / StatusChip when the page is next touched"
   },
   "tabs/AdminSsoIdp.tsx": {
     "colours": 0,
@@ -537,12 +525,6 @@
     "colours": 0,
     "hueMaps": 0,
     "stateBadges": 2,
-    "reason": "visual-language phase 3 residual — replace with tokens / StatusChip when the page is next touched"
-  },
-  "tabs/admin.tsx": {
-    "colours": 1,
-    "hueMaps": 0,
-    "stateBadges": 5,
     "reason": "visual-language phase 3 residual — replace with tokens / StatusChip when the page is next touched"
   },
   "terminal/themes.ts": {
