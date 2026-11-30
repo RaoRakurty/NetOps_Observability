@@ -298,10 +298,13 @@ func (a *API) handleBackup(w http.ResponseWriter, r *http.Request, deviceID stri
 		"device": dev.ID, "job_id": job, "owner_tenant": Seg(owner),
 	})
 	// The capture runs detached from the request: it dials a device and must not
-	// hold an HTTP goroutine for its whole timeout. Its own context bounds it.
+	// hold an HTTP goroutine for its whole timeout. WithoutCancel keeps it alive
+	// past the 202 (the response ends the request context); its own timeout
+	// bounds it (§9).
+	detached := context.WithoutCancel(r.Context())
 	go func() {
 		defer a.m.Release(dev.ID)
-		ctx, cancel := context.WithTimeout(context.Background(), a.m.timeout+10*time.Second)
+		ctx, cancel := context.WithTimeout(detached, a.m.timeout+10*time.Second)
 		defer cancel()
 		// The trigger names the authenticated principal (never a body field),
 		// so the version row — and the change the ledger derives from it —
