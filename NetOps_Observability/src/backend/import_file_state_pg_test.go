@@ -73,7 +73,7 @@ func TestEveryFileBackedPGPairIsImported(t *testing.T) {
 		"bgp_alert_policy", "bgp_watchlist", "config_backup_versions", "config_drift_state",
 		"dem_experience", "dem_targets", "iris_investigations", "maintenance_windows",
 		"metering_daily", "pcap_captures", "pipeline_processors", "rca_feedback",
-		"security_control_plane", "security_frameworks", "tac_templates",
+		"security_control_plane", "security_frameworks", "tac_output_views", "tac_templates",
 	}
 	have := map[string]bool{}
 	for _, c := range domainImportCollections(nil) {
@@ -130,6 +130,8 @@ func domainImportFixtures() []importFixture {
 		{"pipeline_processors", "pipeline_processors.json", `{"rules":[],"versions":[]}`, 0},
 		{"rca_feedback", "rca_feedback.json", `[]`, 0},
 		{"tac_templates", "tac_templates.json", `{}`, 0},
+		{"tac_output_views", "tac_output_views.json", `{"acme":[
+			{"id":"ov-000000000000000000000001","name":"Hide serials","command":"","redact":[{"pattern":"SN[0-9A-Z]{8}"}],"version":3,"created_at":"` + now + `","updated_at":"` + now + `"}]}`, 1},
 		{"metering_daily", "api/metering.json", `{"records":[
 			{"day":"2026-09-01","tenant_id":"acme","samples":24,"updated_at":"` + now + `","meters":{}},
 			{"day":"2026-09-01","tenant_id":"","samples":24,"updated_at":"` + now + `","meters":{}}]}`, 2},
@@ -257,6 +259,7 @@ func TestDomainCollectionsPreserveIdentityPG(t *testing.T) {
 		{"dem target owner of the other tenant", `SELECT tenant_id FROM dem_targets WHERE target_id='t3'`, nil, "globex"},
 		{"iris row id", `SELECT id::text FROM iris_investigations`, nil, "11111111-1111-4111-8111-111111111111"},
 		{"iris owner", `SELECT tenant_id FROM iris_investigations`, nil, "acme"},
+		{"output view id+owner+version", `SELECT tenant_id||'/'||view_id||'/'||version FROM tac_output_views`, nil, "acme/ov-000000000000000000000001/3"},
 		{"golden mark", `SELECT version_sha FROM config_backup_versions WHERE golden`, nil, strings.Repeat("a", 64)},
 		{"saved view id", `SELECT id::text FROM security_saved_views`, nil, "22222222-2222-4222-8222-222222222222"},
 		{"rule override stays DISABLED", `SELECT enabled::text FROM security_rule_state WHERE rule_id='r1'`, nil, "false"},

@@ -14,6 +14,7 @@ package outputshape
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/url"
 	"os"
@@ -213,6 +214,37 @@ func TestOutputViewDatabaseRefusesBadRowsPG(t *testing.T) {
 		if !errors.As(err, &pe) || pe.Code != "23514" {
 			t.Fatalf("%s: %v, want check_violation 23514", name, err)
 		}
+	}
+}
+
+func TestOutputViewFileImportPG(t *testing.T) {
+	_, st := pgFixture(t)
+	ctx := context.Background()
+	fs := NewFileStore("")
+	a, err := fs.Create(ctx, pgView(t, "t-a", "show interfaces"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fs.Create(ctx, pgView(t, "t-b", "show interfaces")); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := json.Marshal(map[string][]View{"t-a": mustList(t, fs, "t-a"), "t-b": mustList(t, fs, "t-b")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	n, err := ImportFile(ctx, st.db, raw)
+	if err != nil || n != 2 {
+		t.Fatalf("import: %d, %v", n, err)
+	}
+	if c, err := CountRows(ctx, st.db); err != nil || c != 2 {
+		t.Fatalf("count: %d, %v", c, err)
+	}
+	got, err := st.Get(ctx, "t-a", a.ID)
+	if err != nil || got.CreatedAt.IsZero() || got.Version != 1 || got.Extract == nil {
+		t.Fatalf("imported row: %+v, %v", got, err)
+	}
+	if _, err := st.Get(ctx, "t-b", a.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("an imported row is visible to another tenant: %v", err)
 	}
 }
 

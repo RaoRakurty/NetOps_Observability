@@ -2960,6 +2960,13 @@ func domainImportCollections(db *platformdb.DB) []platformdb.Collection {
 			Import: func(c context.Context, raw []byte) (int, error) { return tac.ImportTemplateFile(c, db, raw) },
 		},
 		{
+			// Output views (Iris AI §5.3): each row re-validated through the
+			// same four checks a write runs, or the import refuses.
+			Name: "tac_output_views", File: "tac_output_views.json",
+			Count:  func(c context.Context) (int, error) { return outputshape.CountRows(c, db) },
+			Import: func(c context.Context, raw []byte) (int, error) { return outputshape.ImportFile(c, db, raw) },
+		},
+		{
 			// The metering history lives BESIDE the licence, under /data/api —
 			// one operational object an operator copies out whole. It is the one
 			// collection whose file is not at the top of the import dir.
