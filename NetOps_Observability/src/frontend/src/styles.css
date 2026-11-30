@@ -2766,6 +2766,19 @@ code, kbd, pre, .mono, td.mono {
   border-bottom: 1px solid var(--panel-border);
   background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 12%, var(--panel-solid)), var(--panel-solid));
 }
+/* A subject carried over from an earlier page (N-E4 follow-ups): the same chip,
+   a quiet "carried over" word and a clear button. Neutral — it is a fact about
+   the conversation, not a state. */
+.iris-context-chip.is-carried { display: inline-flex; align-items: center; gap: 4px; padding-right: 4px; }
+.iris-context-chip-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.iris-context-carried { color: var(--muted); }
+.iris-context-clear {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  width: 20px; height: 20px; margin-left: 2px; padding: 0; border: 0; border-radius: 50%;
+  background: transparent; color: var(--muted); cursor: pointer;
+}
+.iris-context-clear:hover { color: var(--fg); background: var(--hover, var(--surface-2)); }
+.iris-context-clear:focus-visible { outline: 2px solid var(--accent-ring, var(--accent)); outline-offset: 1px; }
 .op-hd-brand { display: inline-flex; align-items: center; gap: 9px; min-width: 0; }
 .op-hd-logo {
   width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; flex: 0 0 auto;

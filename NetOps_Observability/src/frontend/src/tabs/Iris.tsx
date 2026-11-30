@@ -36,7 +36,7 @@ import { applyEvent } from "../iris/progressStream";
 import StatementText from "../iris/StatementText";
 import { answerCiteHref } from "../iris/links";
 import { withPageContext } from "../iris/pageRoute";
-import { withViewContext } from "../iris/viewContext";
+import { boxIrisView, noteAskedView, setCarriedIrisView, viewContextKeys, withViewContext } from "../iris/viewContext";
 import { askBound } from "../iris/askBound";
 import RecommendationCards, { NO_ACTION_NOTICE } from "../iris/RecommendationCards";
 import ActionProposalCards from "../iris/ActionProposalCards";
@@ -270,9 +270,18 @@ export default function Iris({ controls, context, onBusyChange, onLeave, ask, on
     // What the operator is looking at (N-E4, iris/viewContext.ts) rides along
     // too — the incident or device a page registered — UNDER any explicit
     // context, and is re-resolved in the caller's own workspace server-side.
-    context = withPageContext(withViewContext(context));
+    //
+    // After the operator leaves that page the conversation keeps asking about
+    // the same subject (the carried view) until they clear it or ask about
+    // something else on screen; the server re-resolves it on every ask.
+    const view = boxIrisView();
+    const merged = withViewContext(context, view);
+    const sentView = merged !== context && Object.keys(viewContextKeys(view)).length > 0 ? view : null;
+    context = withPageContext(merged);
     // The ONE ask path every Iris surface uses (iris/askBound.ts).
-    return (await askBound(content, context, convId, (ev) => setSteps((s) => applyEvent(s, ev)))).answer;
+    const ans = (await askBound(content, context, convId, (ev) => setSteps((s) => applyEvent(s, ev)))).answer;
+    noteAskedView(sentView, ans.view_unused);
+    return ans;
   };
   const askInConversation = async (content: string): Promise<AiAnswer> => {
     let id = convRef.current;
@@ -310,6 +319,7 @@ export default function Iris({ controls, context, onBusyChange, onLeave, ask, on
     setHistory([]); setGrounded({}); setDocRefs({}); setLookups({}); setChatCites({}); setUngrounded({});
     setChatStmts({}); setChatDisc({});
     setConversation(null); // a cleared chat forgets its follow-up context too
+    setCarriedIrisView(null); // …and the subject it was carrying
     setDraft(""); setError(null);
     setShowHelp(false); setSlashOpen(false);
     taRef.current?.focus();

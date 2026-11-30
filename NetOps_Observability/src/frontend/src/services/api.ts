@@ -11735,6 +11735,9 @@ export type AiAnswer = {
   // Set when the server recorded this answer in the caller's conversation;
   // absent = the next question starts a new one.
   conversation_id?: string;
+  // The kinds of screen subject the server dropped (unknown or another
+  // workspace's, N-E4): the Iris box stops carrying them. Absent = none.
+  view_unused?: ("incident" | "device")[];
   mode: string;
   intent: string;
   modules: string[];

@@ -525,6 +525,13 @@ func (o *Orchestrator) ask(ctx context.Context, p Principal, question string, ui
 	// caller's own scope before anything routes; what does not resolve leaves
 	// the context and the answer says once that it was not used.
 	uiContext, o.view = o.bindView(ctx, p, uiContext)
+	// Every answer says which screen subject it dropped (none = nil), so a
+	// client carrying a subject across turns drops it too (N-E4 follow-ups).
+	defer func() {
+		if err == nil {
+			ans.ViewUnused = o.view.unusedKinds()
+		}
+	}()
 	if notes := o.view.disclosures(); len(notes) > 0 {
 		defer func() {
 			if err == nil {

@@ -108,8 +108,85 @@ export function viewChipLabel(v: IrisView | null): string | undefined {
   return ok.kind === "incident" ? `Incident · ${label}` : `Device · ${label}`;
 }
 
-/** Test seam: forget the current view. */
+// ── The carried subject (N-E4 follow-ups) ──────────────────────────────────
+//
+// A conversation in the Iris box keeps the incident or device it was last
+// asked about after the operator leaves that page, so "and its BGP?" two pages
+// later still means that device — until the operator clears it or asks about
+// something else on screen. It is the SAME hint as a view on screen: only the
+// id travels, the server re-resolves it in the caller's own workspace on every
+// ask (ai/view_binding.go), and an id the server reports unused (view_unused:
+// unknown or another workspace's) stops being carried. It lives in
+// sessionStorage beside the conversation id, so it ends with the tab.
+
+const CARRY_KEY = "iris.carriedView";
+
+function loadCarried(): IrisView | null {
+  try {
+    const raw = sessionStorage.getItem(CARRY_KEY);
+    if (!raw) return null;
+    const v = JSON.parse(raw) as IrisView;
+    const ok = validView(v);
+    return ok ? { kind: ok.kind, id: ok.id, label: typeof ok.label === "string" ? ok.label.slice(0, 120) : "" } as IrisView : null;
+  } catch {
+    return null; // no storage, or junk in it: nothing is carried
+  }
+}
+
+let carried: IrisView | null = loadCarried();
+
+/** The subject the Iris box's conversation carries (null = none). */
+export function carriedIrisView(): IrisView | null {
+  return carried;
+}
+
+/** Carry v into later asks (null = stop carrying). Invalid views clear it. */
+export function setCarriedIrisView(v: IrisView | null): void {
+  const next = validView(v);
+  if (next?.kind === carried?.kind && next?.id === carried?.id && next?.label === carried?.label) return;
+  carried = next;
+  try {
+    if (next) sessionStorage.setItem(CARRY_KEY, JSON.stringify({ kind: next.kind, id: next.id, label: next.label }));
+    else sessionStorage.removeItem(CARRY_KEY);
+  } catch { /* storage unavailable: the in-memory carry still lasts this page load */ }
+  emit();
+}
+
+/** Read the carried subject, re-rendering when it changes (the panel's chip). */
+export function useCarriedIrisView(): IrisView | null {
+  return useSyncExternalStore(subscribe, carriedIrisView, carriedIrisView);
+}
+
+/** What an Iris-box ask is about: the subject on screen, else the carried one. */
+export function boxIrisView(): IrisView | null {
+  return current ?? carried;
+}
+
+/**
+ * After an Iris-box ask that sent `sent` as its subject: carry it into the
+ * follow-ups, unless the server reported that kind unused (view_unused) — then
+ * stop carrying it if it was the carried one. Nothing sent, nothing changes.
+ */
+export function noteAskedView(sent: IrisView | null, viewUnused?: readonly string[] | null): void {
+  const ok = validView(sent);
+  if (!ok) return;
+  if ((viewUnused ?? []).includes(ok.kind)) {
+    if (carried?.kind === ok.kind && carried?.id === ok.id) setCarriedIrisView(null);
+    return;
+  }
+  setCarriedIrisView(ok);
+}
+
+/** Test seam: forget the current view and the carried one. */
 export function resetIrisViewForTest(): void {
   current = null;
+  carried = null;
+  try { sessionStorage.removeItem(CARRY_KEY); } catch { /* no storage */ }
+  emit();
+}
+
+/** Test seam: re-read the carried subject from storage (a reload). */
+export function reloadCarriedIrisViewForTest(): void {
+  carried = loadCarried();
   emit();
 }
