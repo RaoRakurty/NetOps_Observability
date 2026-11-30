@@ -7,6 +7,8 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -82,5 +84,32 @@ func TestTheListCarriesTheStarters(t *testing.T) {
 	}
 	if st["investigative"].CasesYAML == "" || st["investigative"].Name != StarterName || st["mop"].SkillMD == "" {
 		t.Fatalf("the list must carry both starters: %+v", st)
+	}
+}
+
+// The complete example in the runbooks documentation (the page Iris answers
+// "how do I write a runbook?" from) passes the real gate as printed. The docs
+// corpus is the embedded mirror of docs-portal/docs (scripts/sync-docs-corpus.sh).
+func TestTheDocumentedRunbookExamplePassesTheRealGate(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "ai", "docs_corpus", "administration", "iris-runbooks.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	block := func(marker string) string {
+		re := regexp.MustCompile("(?s)<!-- runbook-example:" + marker + " -->\\s*```yaml\\n(.*?)```")
+		m := re.FindSubmatch(raw)
+		if m == nil {
+			t.Fatalf("the runbooks page has no %s example block", marker)
+		}
+		return string(m[1])
+	}
+	src := Source{SkillMD: block("skill_md"), CasesYAML: block("cases_yaml")}
+	name := regexp.MustCompile(`(?m)^name:\s*(\S+)`).FindStringSubmatch(src.SkillMD)
+	if name == nil {
+		t.Fatal("the example has no name: line")
+	}
+	res, err := realGate(t).Run(context.Background(), HarnessRequest{Tenant: tA, Name: name[1], Kind: KindInvestigative, Source: src})
+	if err != nil || !res.Passed || res.Cases != 2 {
+		t.Fatalf("the documented example must pass its own cases: %+v %v", res, err)
 	}
 }
