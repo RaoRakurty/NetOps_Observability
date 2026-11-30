@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Correlix
 
-// Network context (tracker 337 N-F1), end to end against a faked API that
-// keeps the server's two-person rule: one administrator writes a fact and
-// sends it for review, is NOT offered an Approve button, a second
-// administrator approves exactly the reviewed text, and "What Iris reads"
-// then shows it. Hostile fact text renders as text.
+// Knowledge → Facts (tracker 337 N-F1), end to end against a faked API that
+// keeps the server's two-person rule: one administrator adds a fact through the
+// guided "Add fact" dialog and sends it for review, is NOT offered an Approve
+// button, a second administrator opens it from "Needs you" and approves exactly
+// the reviewed text, and "What Iris reads" then shows it. The author then edits
+// the approved fact (a new version, D5). Hostile fact text renders as text.
 
 import { test, expect, type Page, type Route } from "@playwright/test";
 
@@ -37,6 +38,8 @@ async function bootAs(page: Page, user: string, srv: ReturnType<typeof newServer
     if (p === "/api/auth/me") {
       return json({ username: user, role: "admin", tenant_id: "t_acme", platform_admin: false, accessible_tenants: ["t_acme"], all_tenants: false, org_id: "org-acme" });
     }
+    if (p === "/api/auth/permissions") return json({ role: "admin", permissions: { administration: 3 } });
+    if (p === "/api/ai/runbooks") return json({ runbooks: [], you: user, limits: { runbooks: 30, versions: 50, cases: 40, links: 20 } });
     if (p === "/api/scopes") {
       return json({ scopes: [{ tenant_id: "t_acme", tenant_name: "Acme", org_id: "org-acme", org_name: "Acme", region: "us" }], all_tenants: false });
     }
@@ -74,13 +77,23 @@ async function bootAs(page: Page, user: string, srv: ReturnType<typeof newServer
       const v = f.versions[f.versions.length - 1];
       const b = body();
       switch (m[2]) {
-        case "submit":
-          if (v.author !== user) return json({ error: "only the person who wrote this draft can change it" }, 403);
-          v.state = "pending";
+        case "draft": {
+          // A draft on a fact with no open version is a NEW version (D5).
+          const open = f.versions.find((x) => x.state === "draft" || x.state === "pending");
+          if (open) { open.body = String(b.body); return json(f); }
+          f.versions.push({ version: v.version + 1, body: String(b.body), body_sha256: `sha-${f.id}-${v.version + 1}`, state: "draft", author: user, created_at: now });
           return json(f);
+        }
+        case "submit": {
+          const d = f.versions.find((x) => x.state === "draft");
+          if (!d || d.author !== user) return json({ error: "only the person who wrote this draft can change it" }, 403);
+          d.state = "pending";
+          return json(f);
+        }
         case "approve":
           if (v.author === user) return json({ error: "you wrote this version, so another administrator has to approve it" }, 403);
           if (b.body_sha256 !== v.body_sha256 || b.version !== v.version) return json({ error: "the text changed since you reviewed it" }, 409);
+          for (const o of f.versions) if (o.state === "active") o.state = "superseded";
           v.state = "active";
           v.approver = user;
           srv.approvals.push({ by: user, sha: String(b.body_sha256) });
@@ -97,28 +110,43 @@ async function bootAs(page: Page, user: string, srv: ReturnType<typeof newServer
 
 test.use({ timezoneId: "UTC", locale: "en-US" });
 
-// Administration → Iris → Knowledge shows Network context beside Runbooks (owner
-// 2026-11-19, "consolidate"), and both cards have Save draft / Approve: every
-// control here is looked up inside the Network context card.
-const card = (p: Page) => p.locator(".nctx").filter({ has: p.getByRole("heading", { name: "Network context", exact: true }) });
+const facts = (p: Page) => p.getByTestId("iris-row-facts");
+const dialog = (p: Page) => p.getByRole("dialog");
 
-test("one administrator writes, a second approves, and Iris reads it", async ({ page, browser }) => {
+test("one administrator adds a fact, a second approves it from Needs you, Iris reads it, and the author edits it", async ({ page, browser }) => {
+  test.slow(); // several dialogs over a cold dev server
   const srv = newServer();
   await bootAs(page, "alice", srv);
-  await card(page).getByLabel("Short name").fill("DR site");
-  await card(page).getByLabel("The fact").fill("core-02 is the DR site");
-  await card(page).getByRole("button", { name: "Save draft" }).click();
-  await card(page).getByRole("button", { name: "Send for review" }).click();
-  await expect(card(page).getByText("Waiting for another administrator to review it.")).toBeVisible();
-  await expect(card(page).getByRole("button", { name: "Approve" })).toHaveCount(0);
+  await facts(page).getByRole("button", { name: "Add fact" }).click();
+  await dialog(page).getByRole("radio", { name: /Network layout note/ }).click();
+  await dialog(page).getByRole("button", { name: "Next" }).click();
+  await dialog(page).getByRole("button", { name: "Next" }).click(); // whole network
+  await dialog(page).getByRole("textbox", { name: "Short name" }).fill("DR site");
+  await dialog(page).getByRole("textbox", { name: "The fact" }).fill("core-02 is the DR site");
+  await dialog(page).getByRole("button", { name: "Send for review" }).click();
+  // The new fact opens: waiting for someone else, and no Approve for its author.
+  await expect(dialog(page).getByText("Waiting for another administrator to review it.")).toBeVisible();
+  await expect(dialog(page).getByRole("button", { name: "Approve" })).toHaveCount(0);
+  expect(srv.facts[0].versions[0].state).toBe("pending");
 
   const bobPage = await browser.newPage();
   await bootAs(bobPage, "bob", srv);
-  await expect(card(bobPage).getByText("Proposed")).toBeVisible();
-  await card(bobPage).getByRole("button", { name: "Approve" }).click();
-  await expect(card(bobPage).getByTestId("nctx-preview")).toContainText("core-02 is the DR site");
+  await bobPage.getByTestId("iris-needs-you").getByRole("button", { name: "Review" }).click();
+  await expect(dialog(bobPage).getByText("Proposed")).toBeVisible();
+  await dialog(bobPage).getByRole("button", { name: "Approve" }).click();
+  await expect(dialog(bobPage).getByRole("status")).toHaveText("Approved. Iris reads it from now on.");
+  await expect(bobPage.getByTestId("nctx-preview")).toContainText("core-02 is the DR site");
   expect(srv.approvals).toEqual([{ by: "bob", sha: "sha-1" }]);
   await bobPage.close();
+
+  // D5: the approved fact is edited — a new version that goes to review again.
+  await page.reload();
+  await facts(page).getByText("DR site").click();
+  await dialog(page).getByRole("button", { name: "Edit" }).click();
+  await dialog(page).getByLabel("Edit DR site").fill("core-02 and core-03 are the DR site");
+  await dialog(page).getByRole("button", { name: "Send for review" }).click();
+  await expect(dialog(page).getByText("Waiting for another administrator to review it.")).toBeVisible();
+  expect(srv.facts[0].versions.map((v) => v.state)).toEqual(["active", "pending"]);
 });
 
 test("fact text is shown as text, never as markup", async ({ page }) => {
@@ -129,14 +157,16 @@ test("fact text is shown as text, never as markup", async ({ page }) => {
     versions: [{ version: 1, body: '<img src=x onerror="window.__nctx=1">', body_sha256: "s", state: "pending", author: "carol", created_at: now }],
   });
   await bootAs(page, "alice", srv);
-  await expect(card(page).getByText("Proposed")).toBeVisible();
-  await expect(page.locator(".nctx img")).toHaveCount(0);
+  await page.getByTestId("iris-needs-you").getByRole("button", { name: "Review" }).click();
+  await expect(dialog(page).getByText("Proposed")).toBeVisible();
+  await expect(page.locator(".ia img, [role=dialog] img")).toHaveCount(0);
   expect(await page.evaluate(() => (window as unknown as { __nctx?: number }).__nctx)).toBeUndefined();
 });
 
 test("an administrator reorders which source Iris believes, and goes back to the default", async ({ page }) => {
   const srv = newServer();
   await bootAs(page, "alice", srv);
+  await page.getByText("Details", { exact: true }).click();
   const panel = page.getByTestId("source-authority");
   await expect(panel.getByText("This workspace uses the platform default order.")).toBeVisible();
   await panel.getByRole("button", { name: "Move the device itself (SNMP) up" }).click();

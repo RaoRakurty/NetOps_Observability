@@ -1,0 +1,167 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* Copyright 2026 Correlix */
+
+/* Administration → Iris — the AI models and Knowledge tabs as checklists
+   (docs/design/visual-language.md): rows separated by thin dividers and
+   whitespace, never boxes inside boxes; one accent; states only as kit
+   StatusChips; every line of text ≥ 14px. Theme tokens only. */
+
+.ia { font-size: 14px; color: var(--fg); max-width: 1120px; }
+.ia .ds-tip { font-size: 14px; }
+
+/* ── the checklist ───────────────────────────────────────────────────── */
+/* The rows share one set of columns (subgrid), so every row's chip and action
+   line up with the rows above and below. */
+.ia-list {
+  list-style: none; margin: 4px 0 0; padding: 0; border-top: 1px solid var(--border, var(--panel-border));
+  display: grid; grid-template-columns: 36px minmax(0, 1fr) auto auto; column-gap: 16px;
+}
+.ia-row {
+  grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; row-gap: 12px;
+  align-items: center; padding: 20px 4px; border-bottom: 1px solid var(--border, var(--panel-border));
+}
+@supports not (grid-template-columns: subgrid) {
+  .ia-row { grid-template-columns: 36px minmax(0, 1fr) auto auto; column-gap: 16px; }
+}
+.ia-row-icon {
+  width: 36px; height: 36px; display: grid; place-items: center; border-radius: 9px;
+  border: 1px solid var(--border, var(--panel-border)); color: var(--fg-muted, var(--muted));
+  background: var(--surface, var(--panel));
+}
+.ia-row-main { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.ia-row-title { display: flex; align-items: center; gap: 2px; margin: 0; font-size: 15px; font-weight: 600; color: var(--fg); }
+.ia-row-title .ask-iris { margin-left: 2px; }
+.ia-row-sub { font-weight: 400; color: var(--fg-muted, var(--muted)); margin-left: 8px; font-size: 14px; }
+.ia-row-fact { margin: 0; color: var(--fg-muted, var(--muted)); font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
+.ia-row-chips { display: flex; gap: 6px; justify-self: end; flex-wrap: wrap; justify-content: flex-end; }
+.ia-row-actions { display: flex; gap: 8px; justify-self: end; }
+.ia-row-body { grid-column: 2 / -1; min-width: 0; }
+.ia-row-body:empty { display: none; }
+
+/* A row with a primary call to action (nothing connected yet). */
+.ia-cta { height: 32px; padding: 0 14px; font-size: 14px; }
+
+/* ── tables inside a row ─────────────────────────────────────────────── */
+.ia-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.ia-table th {
+  text-align: left; font-weight: 600; font-size: 12.5px; letter-spacing: .04em; text-transform: uppercase;
+  color: var(--fg-muted, var(--muted)); padding: 0 10px 8px; border-bottom: 1px solid var(--border, var(--panel-border));
+  white-space: nowrap; background: transparent; position: static;
+}
+.ia-table tbody tr:hover { background: transparent; }
+.ia-table td { padding: 11px 10px; border-bottom: 1px solid var(--border, var(--panel-border)); vertical-align: middle; }
+.ia-table tr:last-child td { border-bottom: 0; }
+.ia-table td.ia-num, .ia-table th.ia-num { text-align: right; }
+.ia-table td.ia-act { text-align: right; width: 1%; white-space: nowrap; }
+.ia-table tbody tr.ia-click { cursor: pointer; }
+.ia-table tbody tr.ia-click:hover td { background: var(--hover); }
+.ia-table tbody tr.ia-click:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.ia-cell-main { font-weight: 500; color: var(--fg); }
+.ia-cell-sub { display: block; color: var(--fg-muted, var(--muted)); font-size: 14px; }
+.ia-chips { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+.ia-mono { font-family: var(--font-mono); font-size: 14px; }
+.ia-empty { margin: 0; color: var(--fg-muted, var(--muted)); font-size: 14px; }
+.ia-refused { margin: 0; color: var(--bad); font-size: 14px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.ia-note { margin: 10px 0 0; color: var(--fg-muted, var(--muted)); font-size: 14px; }
+.ia-warn-note { margin: 10px 0 0; color: var(--warn); font-size: 14px; }
+
+/* ── "Needs you" strip ───────────────────────────────────────────────── */
+.ia-needs { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; padding: 14px 4px; margin-top: 4px; }
+.ia-needs-label { font-size: 12.5px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--fg-muted, var(--muted)); }
+.ia-needs-item { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; }
+.ia-needs-item button { all: unset; cursor: pointer; color: var(--accent); font-size: 14px; }
+.ia-needs-item button:hover { text-decoration: underline; }
+.ia-needs-item button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+
+/* ── status line under a row / in a modal ────────────────────────────── */
+.ia-status { margin: 0 0 12px; font-size: 14px; color: var(--good); }
+.ia-alert { margin: 0 0 12px; font-size: 14px; color: var(--bad); }
+.ia-alert ul { margin: 6px 0 0; padding-left: 18px; }
+
+/* ── modal and wizard content ────────────────────────────────────────── */
+.ia-modal { font-size: 14px; display: flex; flex-direction: column; gap: 16px; }
+.ia-help { all: unset; cursor: pointer; color: var(--accent); font-size: 14px; display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; }
+.ia-help:hover { text-decoration: underline; }
+.ia-help:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.ia-field { display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+.ia-field > span { display: inline-flex; align-items: center; gap: 6px; font-weight: 500; color: var(--fg); }
+.ia-field input, .ia-field select, .ia-field textarea {
+  font: inherit; font-size: 14px; color: var(--fg); background: var(--surface, var(--panel));
+  border: 1px solid var(--border, var(--panel-border)); border-radius: 8px; padding: 8px 10px; min-width: 0;
+}
+.ia-field textarea { line-height: 1.5; resize: vertical; }
+.ia-field textarea.ia-src { font-family: var(--font-mono); font-size: 14px; }
+.ia-field input:focus, .ia-field select:focus, .ia-field textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.ia-field-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px 16px; }
+.ia-field-hint { color: var(--fg-muted, var(--muted)); font-weight: 400; }
+.ia-field-error { color: var(--bad); font-size: 14px; }
+.ia-count { color: var(--fg-muted, var(--muted)); font-size: 14px; font-variant-numeric: tabular-nums; }
+.ia-count.over { color: var(--bad); }
+.ia-check { display: flex; align-items: flex-start; gap: 8px; font-size: 14px; line-height: 1.45; }
+.ia-check input { margin-top: 3px; accent-color: var(--accent); }
+.ia-check-sub { display: block; color: var(--fg-muted, var(--muted)); }
+.ia-switches { display: flex; flex-direction: column; gap: 14px; }
+.ia-section-h { margin: 0; font-size: 12.5px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--fg-muted, var(--muted)); }
+.ia-divider { border: 0; border-top: 1px solid var(--border, var(--panel-border)); margin: 0; }
+.ia-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.ia-actions .ia-spacer { flex: 1; }
+.ia-risk { margin: 0; padding-left: 12px; border-left: 2px solid var(--warn); color: var(--fg); font-size: 14px; line-height: 1.5; }
+
+/* Tiles — one choice of several (provider, fact type, runbook kind). */
+.ia-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
+.ia-tile {
+  all: unset; box-sizing: border-box; cursor: pointer; display: flex; flex-direction: column; gap: 4px;
+  padding: 12px 14px; border-radius: 10px; border: 1px solid var(--border, var(--panel-border));
+  background: var(--surface, var(--panel)); font-size: 14px; color: var(--fg);
+}
+.ia-tile:hover { border-color: var(--accent-ring, var(--accent)); }
+.ia-tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ia-tile[aria-checked="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; background: var(--accent-soft); }
+.ia-tile-name { font-weight: 600; }
+.ia-tile-ex { color: var(--fg-muted, var(--muted)); line-height: 1.4; }
+
+/* Side by side (review): what Iris reads now, what is proposed. */
+.ia-compare { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.ia-compare > div { min-width: 0; }
+.ia-text { margin: 6px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; font-size: 14px; color: var(--fg); }
+.ia-pre { margin: 6px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--font-mono); font-size: 14px; line-height: 1.5; max-height: 320px; overflow: auto; color: var(--fg); }
+.ia-kv { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; font-size: 14px; }
+.ia-kv dt { color: var(--fg-muted, var(--muted)); }
+.ia-kv dd { margin: 0; overflow-wrap: anywhere; }
+
+/* Per-model and per-case results. */
+.ia-results { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.ia-results li { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; line-height: 1.45; }
+.ia-results li > .kit-status { flex: none; }
+
+/* Details (collapsed): chevron on the left. */
+.ia-details { margin-top: 20px; }
+.ia-details > summary {
+  list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+  font-size: 14px; font-weight: 600; color: var(--fg-muted, var(--muted));
+}
+.ia-details > summary::-webkit-details-marker { display: none; }
+.ia-details > summary svg { transition: transform .15s ease; }
+.ia-details[open] > summary svg { transform: rotate(90deg); }
+.ia-details-body { display: flex; flex-direction: column; gap: 22px; padding: 14px 0 0 22px; }
+.ia-details-block h3 { margin: 0 0 8px; font-size: 14px; font-weight: 600; color: var(--fg); }
+
+/* Reorder list (source order). */
+.ia-order { list-style: none; margin: 0; padding: 0; counter-reset: ia-order; max-width: 520px; }
+.ia-order li { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border, var(--panel-border)); font-size: 14px; }
+.ia-order li::before { counter-increment: ia-order; content: counter(ia-order); width: 20px; color: var(--fg-muted, var(--muted)); font-variant-numeric: tabular-nums; }
+.ia-order .ia-order-label { flex: 1; }
+
+/* The shared Wizard's step rail at the NOC type floor (its own styles are inline). */
+.ia-modal .wizard-steps span { font-size: 14px !important; }
+
+/* Modal widths for the larger flows. */
+.ia-wide .ds-modal { width: min(860px, 94vw); }
+
+@media (max-width: 760px) {
+  .ia-list { grid-template-columns: 36px minmax(0, 1fr); }
+  .ia-row { grid-template-columns: 36px minmax(0, 1fr); column-gap: 16px; }
+  .ia-row-chips, .ia-row-actions { grid-column: 2; justify-self: start; }
+  .ia-row-body { grid-column: 1 / -1; overflow-x: auto; }
+  .ia-compare { grid-template-columns: 1fr; }
+}

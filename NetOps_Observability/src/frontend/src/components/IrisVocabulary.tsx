@@ -1,24 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Correlix
 
-// IrisVocabulary — the workspace's own words for its network, in four steps
-// (tracker 337 N-C2 / N-C5 / N-C8):
+// IrisVocabulary — the workspace's Iris tools that are not settings
+// (tracker 337 N-C5 / N-C8):
 //
-//   1. Names your team uses — aliases ("the HQ firewall" → device:fw-hq-01).
-//   2. Check a name — how Iris resolves a phrase, and how sure it is.
-//   3. Try a question — what Iris understood, and the answer the deterministic
+//   Try a question — what Iris understood, and the answer the deterministic
 //      query engine returns, before any model is involved. "That's not what I
 //      meant" records a correction for offline review. An answer's filters are
 //      chips: changing one makes the SERVER rebuild and re-check the query and
 //      answer it as the next turn (N-C7), recorded as a correction (N-C8).
-//   4. Recent questions — the caller's own questions and what became of each.
+//   Recent questions, how Iris decided, what Iris could not answer.
+//   Iris in Slack and Teams; investigations on their own; actions Iris proposes.
+//
+// The names your team uses ("HQ firewall" → device:fw-hq-01) moved to
+// Administration → Iris → Knowledge → Names (pages/admin/iris/NamesSection.tsx,
+// 2026-11-30); "Try a question" moved to Learning & review with it.
 //
 // Everything here is scoped server-side to the caller's workspace; the tenant
 // is never sent. A question Iris did not fully understand is shown as such —
 // the words it could not place are listed, and nothing is run.
 
-import { useCallback, useEffect, useState } from "react";
-import { api, type IrisAlias, type IrisCompiled, type IrisConversationAnswer, type IrisRef, type IrisResolution, type IrisResultSet, type IrisTurn } from "../services/api";
+import { useState } from "react";
+import { api, type IrisCompiled, type IrisConversationAnswer, type IrisRef, type IrisResultSet, type IrisTurn } from "../services/api";
 import { httpFailure, operatorError } from "../lib/errors";
 import QueryCorrection from "../iris/QueryCorrection";
 import FilterChipBar, { type FilterChipChange } from "../iris/FilterChipBar";
@@ -89,35 +92,17 @@ function RefLine({ r, onUse }: { r: IrisRef; onUse?: (r: IrisRef) => void }) {
   );
 }
 
-// Which steps a caller shows (owner decision 2026-11-19, "consolidate"):
-// Administration → Iris renders the parts on their own tabs — Knowledge
-// (names, check a name, try a question), Learning & review (recent questions,
-// how Iris decided, what Iris could not answer), AI models (Slack and Teams)
-// and Investigations (investigations on their own, actions Iris proposes).
-// "all" keeps the original single list. Steps are numbered within the part.
-export type VocabularyPart = "all" | "knowledge" | "review" | "chat" | "investigations";
+// Which part of the tools a tab shows: "review" (Learning & review: try a
+// question, recent questions, how Iris decided, what Iris could not answer),
+// "chat" (AI models → Slack and Teams) and "investigations" (investigations on
+// their own, actions Iris proposes). "all" is every part in one list.
+export type VocabularyPart = "all" | "review" | "chat" | "investigations";
 
 export default function IrisVocabulary({ part = "all" }: { part?: VocabularyPart } = {}) {
   const show = (p: Exclude<VocabularyPart, "all">) => part === "all" || part === p;
   let step = 0;
   // A part with one step (Slack and Teams) needs no number.
   const stepTitle = (t: string) => (part === "chat" ? t : `${++step}. ${t}`);
-  const [aliases, setAliases] = useState<IrisAlias[]>([]);
-  const [max, setMax] = useState(0);
-  const [loadErr, setLoadErr] = useState("");
-
-  const [newType, setNewType] = useState<string>("device");
-  const [newTarget, setNewTarget] = useState("");
-  const [newAlias, setNewAlias] = useState("");
-  const [candidates, setCandidates] = useState<IrisRef[]>([]);
-  const [addErr, setAddErr] = useState("");
-  const [busy, setBusy] = useState(false);
-
-  const [checkText, setCheckText] = useState("");
-  const [check, setCheck] = useState<IrisResolution | null>(null);
-  const [checkErr, setCheckErr] = useState("");
-  const [suggested, setSuggested] = useState(false);
-
   const [question, setQuestion] = useState("");
   const [compiled, setCompiled] = useState<IrisCompiled | null>(null);
   const [result, setResult] = useState<IrisResultSet | null>(null);
@@ -135,112 +120,6 @@ export default function IrisVocabulary({ part = "all" }: { part?: VocabularyPart
   const [editing, setEditing] = useState(false);
   // Bumped after every question so "Recent questions" re-reads the log.
   const [asked, setAsked] = useState(0);
-
-  const reload = useCallback(async () => {
-    try {
-      const r = await api.irisAliases();
-      setAliases(r.aliases ?? []);
-      setMax(r.max);
-      setLoadErr("");
-    } catch (e) {
-      setLoadErr(operatorError(e, "Could not load your team's names."));
-    }
-  }, []);
-
-  useEffect(() => { void reload(); }, [reload]);
-
-  const save = async (entityID: string) => {
-    setBusy(true);
-    setAddErr("");
-    try {
-      await api.putIrisAlias({ entity_type: newType, entity_id: entityID, alias: newAlias.trim() });
-      setNewAlias("");
-      setNewTarget("");
-      setCandidates([]);
-      await reload();
-    } catch (e) {
-      setAddErr(operatorError(e, "The name could not be saved."));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  // Add: an explicit id ("device:fw-hq-01") is saved as-is (the server checks
-  // it is visible); a name is resolved first, and anything short of exactly
-  // one confident match is offered as a choice rather than guessed.
-  const add = async () => {
-    const target = newTarget.trim();
-    if (!newAlias.trim() || !target) {
-      setAddErr("Enter both the name your team uses and what it refers to.");
-      return;
-    }
-    if (target.startsWith(newType + ":")) {
-      await save(target);
-      return;
-    }
-    setBusy(true);
-    setAddErr("");
-    try {
-      const res = await api.resolveIrisEntity(target, [newType]);
-      const refs = (res.refs ?? []).filter((r) => r.entity_type === newType);
-      if (refs.length === 1 && !res.ambiguous && !refs[0].needs_confirmation) {
-        setBusy(false);
-        await save(refs[0].entity_id);
-        return;
-      }
-      setCandidates(refs);
-      if (refs.length === 0) {
-        setAddErr(`No ${TYPE_LABEL[newType]?.toLowerCase() ?? newType} called "${target}" is visible to you. You can also enter its id, e.g. ${newType}:name.`);
-      }
-    } catch (e) {
-      setAddErr(operatorError(e, "Could not look that up."));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const remove = async (a: IrisAlias) => {
-    try {
-      await api.deleteIrisAlias(a.entity_type, a.alias);
-      await reload();
-    } catch (e) {
-      setLoadErr(operatorError(e, "The name could not be removed."));
-    }
-  };
-
-  const runCheck = async () => {
-    setCheck(null);
-    setCheckErr("");
-    setSuggested(false);
-    if (!checkText.trim()) return;
-    try {
-      setCheck(await api.resolveIrisEntity(checkText.trim()));
-    } catch (e) {
-      setCheckErr(operatorError(e, "Could not check that name."));
-    }
-  };
-
-  // Ask the AI model what the operator probably meant. Nothing it suggests is
-  // used until the operator confirms it — and confirming only fills in step 1,
-  // where saving the name is still their own click.
-  const askModel = async () => {
-    setCheckErr("");
-    if (!checkText.trim()) return;
-    try {
-      setCheck(await api.resolveIrisEntity(checkText.trim(), [], true));
-      setSuggested(true);
-    } catch (e) {
-      setCheckErr(operatorError(e, "Could not ask the AI model."));
-    }
-  };
-
-  const useSuggestion = (r: IrisRef) => {
-    setNewAlias(checkText.trim());
-    setNewType(r.entity_type);
-    setNewTarget(r.entity_id);
-    setCandidates([]);
-    setAddErr("");
-  };
 
   const understand = async () => {
     setCompiled(null);
@@ -371,81 +250,8 @@ export default function IrisVocabulary({ part = "all" }: { part?: VocabularyPart
   return (
     <div data-testid="iris-vocabulary" data-part={part}
       style={part === "all" ? { marginTop: 14, borderTop: "1px solid var(--line)", paddingTop: 10 } : undefined}>
-      {part === "all" && <div style={{ fontSize: 16, fontWeight: 600 }}>Iris vocabulary</div>}
-      {part === "all" && <p style={{ ...muted, margin: "2px 0 0" }}>Teach Iris the names your team uses, and check how it reads a question. Only your workspace sees these.</p>}
 
-      {show("knowledge") && <>
-      <div style={stepHead}>{stepTitle("Names your team uses")}</div>
-      {loadErr && <div role="alert" style={{ ...text14, color: "var(--bad)" }}>{loadErr}</div>}
-      {aliases.length === 0 && !loadErr && <div style={muted}>No names yet.</div>}
-      {aliases.length > 0 && (
-        <ul style={{ margin: 0, paddingLeft: 18 }} data-testid="iris-alias-list">
-          {aliases.map((a) => (
-            <li key={`${a.entity_type}|${a.alias}`} style={text14}>
-              <strong>{a.alias}</strong> → {TYPE_LABEL[a.entity_type] ?? a.entity_type} <code>{a.entity_id}</code>{" "}
-              <button type="button" className="dash-btn" style={{ fontSize: 14 }} onClick={() => void remove(a)} aria-label={`Remove ${a.alias}`}>Remove</button>
-            </li>
-          ))}
-        </ul>
-      )}
-      {max > 0 && <div style={muted}>{aliases.length} of {max} used.</div>}
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginTop: 6 }}>
-        <input aria-label="Name your team uses" placeholder='e.g. "HQ firewall"' value={newAlias}
-          onChange={(e) => setNewAlias(e.target.value)} style={text14} maxLength={128} />
-        <span style={text14}>means</span>
-        <select aria-label="Kind" value={newType} onChange={(e) => { setNewType(e.target.value); setCandidates([]); }} style={text14}>
-          {ALIAS_TYPES.map((t) => <option key={t} value={t}>{TYPE_LABEL[t]}</option>)}
-        </select>
-        <input aria-label="What it refers to" placeholder="its name or id" value={newTarget}
-          onChange={(e) => setNewTarget(e.target.value)} style={text14} maxLength={200} />
-        <button type="button" className="dash-btn accent" style={text14} disabled={busy} onClick={() => void add()}>Add</button>
-      </div>
-      {addErr && <div role="alert" style={{ ...text14, color: "var(--bad)", marginTop: 4 }}>{addErr}</div>}
-      {candidates.length > 0 && (
-        <div style={{ marginTop: 6 }} data-testid="iris-alias-candidates">
-          <div style={text14}>Which one did you mean?</div>
-          {candidates.map((c) => (
-            <button key={c.entity_id} type="button" className="dash-btn" style={{ ...text14, margin: "4px 6px 0 0" }}
-              disabled={busy} onClick={() => void save(c.entity_id)}>{c.entity_id}</button>
-          ))}
-        </div>
-      )}
-
-      <div style={stepHead}>{stepTitle("Check a name")}</div>
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-        <input aria-label="Name to check" placeholder="type any name" value={checkText} maxLength={128}
-          onChange={(e) => setCheckText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void runCheck(); }} style={text14} />
-        <button type="button" className="dash-btn" style={text14} onClick={() => void runCheck()}>Check</button>
-      </div>
-      {checkErr && <div role="alert" style={{ ...text14, color: "var(--bad)" }}>{checkErr}</div>}
-      {check && (
-        <div data-testid="iris-check">
-          {(check.refs ?? []).length === 0
-            ? <div style={muted} data-testid="iris-check-none">Iris does not recognize that name.</div>
-            : (
-              <ul style={{ margin: "4px 0 0", paddingLeft: 18 }}>
-                {(check.refs ?? []).map((r) => (
-                  <RefLine key={r.entity_id} r={r} onUse={r.resolution_method === "model_suggestion" ? useSuggestion : undefined} />
-                ))}
-              </ul>
-            )}
-          {check.set && <div style={text14}>Iris will use all of these.</div>}
-          {check.ambiguous && !check.set && <div style={{ ...text14, color: "var(--warn)" }}>More than one match — Iris will ask which you mean.</div>}
-          {check.disclosure && (
-            <div style={{ ...text14, color: "var(--warn)" }} data-testid="iris-model-disclosure">
-              {check.disclosure} Choosing one fills in step 1; it becomes a name your team uses only when you click Add.
-            </div>
-          )}
-          {suggested && check.suggestion_error && <div style={muted}>The AI model could not be asked right now.</div>}
-          {suggested && !check.suggestion_error && (check.refs ?? []).length === 0 && <div style={muted}>The AI model had no suggestion that matches anything you can see.</div>}
-          {!suggested && (check.refs ?? []).length === 0 && (
-            <button type="button" className="dash-btn" style={{ ...text14, marginTop: 4 }} onClick={() => void askModel()}>
-              Ask the AI model what I meant
-            </button>
-          )}
-        </div>
-      )}
-
+      {show("review") && <>
       <div style={stepHead}>{stepTitle("Try a question")}</div>
       <p style={{ ...muted, margin: "0 0 6px" }}>Ask, then follow up — &quot;that device&quot;, &quot;what else did they change&quot;. Iris only follows up on what it answered.</p>
       {history.length > 0 && (
@@ -527,9 +333,6 @@ export default function IrisVocabulary({ part = "all" }: { part?: VocabularyPart
         </div>
       )}
 
-      </>}
-
-      {show("review") && <>
       <div style={stepHead}>{stepTitle("Recent questions")}</div>
       <p style={{ ...muted, margin: "0 0 6px" }}>Your last questions and what Iris made of them. Mark any that went wrong.</p>
       <RecentQuestions refreshKey={asked} />

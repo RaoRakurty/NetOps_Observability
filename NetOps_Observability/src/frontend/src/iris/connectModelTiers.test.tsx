@@ -9,7 +9,7 @@
 import { describe, it, expect, afterEach } from "vitest";
 import { render, cleanup } from "@testing-library/react";
 import { resolvedTierModels, saveWarnings, tierTestLines } from "./connectModel";
-import { ConnectionTestLine } from "../tabs/Iris";
+import { ModelTestResults } from "../pages/admin/iris/ConnectModelWizard";
 import type { ProviderTestResult } from "../services/api";
 
 afterEach(cleanup);
@@ -67,17 +67,17 @@ describe("tier connection test", () => {
     expect(saveWarnings(null, draft, rec)).toEqual([]);
   });
 
-  it("the settings page shows every tier's latency", () => {
-    const { getByTestId } = render(<ConnectionTestLine result={lab} />);
-    const box = getByTestId("connection-test");
-    expect(box.textContent).toContain("A model did not answer.");
-    const items = getByTestId("connection-test-tiers").querySelectorAll("li");
+  it("the Connect wizard shows every tier's verdict and latency", () => {
+    const { getByTestId } = render(<ModelTestResults result={lab} />);
+    const items = getByTestId("connection-test").querySelectorAll("li");
     expect(items).toHaveLength(3);
     expect(items[1].textContent).toContain("0.7 s");
-    expect(items[0].className).toBe("bad");
+    // The failed tier carries a state chip with its word, never colour alone.
+    expect(items[0].querySelector(".kit-status")?.getAttribute("data-kind")).toBe("failed");
+    expect(items[0].textContent).toContain("Failed");
     // An older server (no tiers) keeps the single verdict.
     cleanup();
-    const old = render(<ConnectionTestLine result={{ ok: true, provider: "gemini", model: "m", latency_ms: 840 }} />);
+    const old = render(<ModelTestResults result={{ ok: true, provider: "gemini", model: "m", latency_ms: 840 }} />);
     expect(old.getByTestId("connection-test").textContent).toContain("Connected to m in 0.8 s.");
   });
 });

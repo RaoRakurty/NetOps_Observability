@@ -335,6 +335,55 @@ type TenantSettings struct {
 func (s *TenantConfigStore) SetTenantSettings(tenant string, in TenantSettings) (TenantConfig, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.setTenantSettingsLocked(tenant, in)
+}
+
+// TenantSettingsPatch is a tenant admin's PARTIAL write: a nil field was absent
+// from the request and keeps its stored value. It exists because the settings
+// page sends one change at a time (remove the key, turn probes on), and a
+// whole-record write read an absent model as "blank" and cleared the quick and
+// deep models with it (2026-11-30, "Remove key" wiped model_fast/model_strong).
+// An explicit "" still means "this tier uses the default model".
+type TenantSettingsPatch struct {
+	Provider      *string
+	Model         *string
+	ModelFast     *string
+	ModelStrong   *string
+	NoPlatformKey *bool
+	Key           string // blank preserves the stored key; see ClearKey
+	ClearKey      bool
+}
+
+// PatchTenantSettings applies p over the tenant's stored settings under one
+// lock, so a concurrent write can never be half-merged.
+func (s *TenantConfigStore) PatchTenantSettings(tenant string, p TenantSettingsPatch) (TenantConfig, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	cur := s.cfgs[tenant]
+	in := TenantSettings{
+		Provider: cur.Provider, Model: cur.Model, ModelFast: cur.ModelFast, ModelStrong: cur.ModelStrong,
+		NoPlatformKey: cur.NoPlatformKey, Key: p.Key, ClearKey: p.ClearKey,
+	}
+	if p.Provider != nil {
+		in.Provider = *p.Provider
+	}
+	if p.Model != nil {
+		in.Model = *p.Model
+	}
+	if p.ModelFast != nil {
+		in.ModelFast = *p.ModelFast
+	}
+	if p.ModelStrong != nil {
+		in.ModelStrong = *p.ModelStrong
+	}
+	if p.NoPlatformKey != nil {
+		in.NoPlatformKey = *p.NoPlatformKey
+	}
+	return s.setTenantSettingsLocked(tenant, in)
+}
+
+// setTenantSettingsLocked is the write both entry points share. Caller holds s.mu.
+func (s *TenantConfigStore) setTenantSettingsLocked(tenant string, in TenantSettings) (TenantConfig, error) {
 	prev, had := s.cfgs[tenant]
 	c := prev
 	c.TenantID = tenant

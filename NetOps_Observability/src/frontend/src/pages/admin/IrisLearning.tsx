@@ -24,11 +24,12 @@ import { useCallback, useEffect, useState } from "react";
 import { api, LearningEdit, LearningList, LearningProposal } from "../../services/api";
 import { fmtDateTime } from "../../lib/time";
 import { operatorError } from "../../lib/errors";
+import AskIris from "../../components/AskIris";
 
 const TARGET_LABEL: Record<LearningProposal["target"], string> = {
-  org_context: "Network context fact",
+  org_context: "Fact",
   runbook: "Runbook draft",
-  alias: "Iris alias",
+  alias: "Name",
 };
 
 const TARGET_STATE_LABEL: Record<string, string> = {
@@ -91,7 +92,7 @@ export default function IrisLearning() {
     <div className="card disc-card nctx" style={{ marginBottom: 16 }}>
       <div className="disc-head">
         <div>
-          <h2 className="disc-title">Iris learning</h2>
+          <h2 className="disc-title">Iris learning<AskIris topic="iris.learning-suggestion" label="Iris learning" /></h2>
           <p className="disc-desc">
             Suggestions drawn from how your team fixed incidents and corrected Iris. Nothing changes until a person
             adopts a suggestion and a second administrator approves it.

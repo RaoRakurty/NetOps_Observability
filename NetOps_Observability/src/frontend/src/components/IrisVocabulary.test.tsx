@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Correlix
 
-// IrisVocabulary.test.tsx — the three steps, and the honesty rules they carry:
-// a name is never guessed (an ambiguous match is offered as a choice), a
-// question Iris did not fully understand is never runnable, and a result value
-// is rendered as text, never markup.
+// IrisVocabulary.test.tsx — trying a question, and the honesty rules it carries:
+// a question Iris did not fully understand is never runnable, and a result
+// value is rendered as text, never markup. (The names steps moved to
+// pages/admin/iris/NamesSection.test.tsx.)
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, cleanup, fireEvent, waitFor } from "@testing-library/react";
@@ -67,144 +67,8 @@ afterEach(() => cleanup());
 
 const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 
-describe("1 · names your team uses", () => {
-  it("lists the workspace's names and how many remain", async () => {
-    render(<IrisVocabulary />);
-    expect(await screen.findByTestId("iris-alias-list")).toHaveTextContent("HQ firewall → Device device:fw-hq-01");
-    expect(screen.getByText("1 of 2000 used.")).toBeInTheDocument();
-  });
-
-  it("saves an explicit id without resolving it (the server checks visibility)", async () => {
-    putIrisAlias.mockResolvedValue({});
-    render(<IrisVocabulary />);
-    type("Name your team uses", "core");
-    type("What it refers to", "device:core-1");
-    fireEvent.click(screen.getByText("Add"));
-    await waitFor(() => expect(putIrisAlias).toHaveBeenCalledWith({ entity_type: "device", entity_id: "device:core-1", alias: "core" }));
-    expect(resolveIrisEntity).not.toHaveBeenCalled();
-  });
-
-  it("saves a single confident match, but offers an ambiguous one as a choice", async () => {
-    putIrisAlias.mockResolvedValue({});
-    resolveIrisEntity.mockResolvedValueOnce({ refs: [ref("device:fw-1")], ambiguous: false });
-    render(<IrisVocabulary />);
-    type("Name your team uses", "edge");
-    type("What it refers to", "fw");
-    fireEvent.click(screen.getByText("Add"));
-    await waitFor(() => expect(putIrisAlias).toHaveBeenCalledWith({ entity_type: "device", entity_id: "device:fw-1", alias: "edge" }));
-
-    putIrisAlias.mockClear();
-    resolveIrisEntity.mockResolvedValueOnce({ refs: [ref("device:fw-1"), ref("device:fw-2")], ambiguous: true });
-    type("Name your team uses", "edge");
-    type("What it refers to", "fw");
-    fireEvent.click(screen.getByText("Add"));
-    expect(await screen.findByTestId("iris-alias-candidates")).toHaveTextContent("device:fw-2");
-    expect(putIrisAlias).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByText("device:fw-2"));
-    await waitFor(() => expect(putIrisAlias).toHaveBeenCalledWith({ entity_type: "device", entity_id: "device:fw-2", alias: "edge" }));
-  });
-
-  it("a partial match that needs confirmation is never saved silently", async () => {
-    resolveIrisEntity.mockResolvedValueOnce({ refs: [ref("device:fw-1", { needs_confirmation: true, resolution_method: "partial_name" })], ambiguous: false });
-    render(<IrisVocabulary />);
-    type("Name your team uses", "edge");
-    type("What it refers to", "f");
-    fireEvent.click(screen.getByText("Add"));
-    expect(await screen.findByTestId("iris-alias-candidates")).toBeInTheDocument();
-    expect(putIrisAlias).not.toHaveBeenCalled();
-  });
-
-  it("says plainly when nothing visible matches", async () => {
-    resolveIrisEntity.mockResolvedValueOnce({ refs: [], ambiguous: false });
-    render(<IrisVocabulary />);
-    type("Name your team uses", "edge");
-    type("What it refers to", "nope");
-    fireEvent.click(screen.getByText("Add"));
-    expect(await screen.findByRole("alert")).toHaveTextContent('No device called "nope" is visible to you');
-  });
-
-  it("removes a name", async () => {
-    deleteIrisAlias.mockResolvedValue(undefined);
-    render(<IrisVocabulary />);
-    fireEvent.click(await screen.findByLabelText("Remove HQ firewall"));
-    await waitFor(() => expect(deleteIrisAlias).toHaveBeenCalledWith("device", "HQ firewall"));
-  });
-});
-
-describe("2 · check a name", () => {
-  it("shows how the name resolved and how sure Iris is", async () => {
-    resolveIrisEntity.mockResolvedValueOnce({ refs: [ref("device:fw-1", { resolution_method: "tenant_alias", confidence: 1 })], ambiguous: false });
-    render(<IrisVocabulary />);
-    type("Name to check", "hq fw");
-    fireEvent.click(screen.getByText("Check"));
-    expect(await screen.findByTestId("iris-check")).toHaveTextContent("your team's name, 100% sure");
-  });
-
-  it("an unknown name is reported as unknown", async () => {
-    resolveIrisEntity.mockResolvedValueOnce({ refs: null, ambiguous: false });
-    render(<IrisVocabulary />);
-    type("Name to check", "zzz");
-    fireEvent.click(screen.getByText("Check"));
-    expect(await screen.findByTestId("iris-check")).toHaveTextContent("Iris does not recognize that name.");
-  });
-
-  it("a model suggestion is disclosed, and only ever fills in step 1 — saving stays the operator's click", async () => {
-    resolveIrisEntity.mockResolvedValueOnce({ refs: [], ambiguous: false });
-    resolveIrisEntity.mockResolvedValueOnce({
-      refs: [ref("site:dfw-hq", {
-        input_text: "dalas", entity_type: "site", confidence: 0.5, resolution_method: "model_suggestion",
-        needs_confirmation: true, model_suggested_text: "Dallas",
-      })],
-      ambiguous: false,
-      disclosure: "Suggested by the AI model, not found by Iris's own name lookup — confirm it before it is used.",
-    });
-    putIrisAlias.mockResolvedValue({});
-    render(<IrisVocabulary />);
-    type("Name to check", "dalas");
-    fireEvent.click(screen.getByText("Check"));
-    fireEvent.click(await screen.findByText("Ask the AI model what I meant"));
-    await waitFor(() => expect(resolveIrisEntity).toHaveBeenLastCalledWith("dalas", [], true));
-    const check = await screen.findByTestId("iris-check");
-    expect(check).toHaveTextContent("suggested by the AI model — confirm");
-    expect(check).toHaveTextContent('the model read it as "Dallas"');
-    expect(check).toHaveTextContent("needs confirmation");
-    expect(screen.getByTestId("iris-model-disclosure")).toHaveTextContent("Suggested by the AI model");
-    fireEvent.click(screen.getByLabelText("Use site:dfw-hq for dalas"));
-    expect(screen.getByLabelText("Name your team uses")).toHaveValue("dalas");
-    expect(screen.getByLabelText("What it refers to")).toHaveValue("site:dfw-hq");
-    expect(screen.getByLabelText("Kind")).toHaveValue("site");
-    expect(putIrisAlias).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByText("Add"));
-    await waitFor(() => expect(putIrisAlias).toHaveBeenCalledWith({ entity_type: "site", entity_id: "site:dfw-hq", alias: "dalas" }));
-  });
-
-  it("says when the AI model could not be asked, and offers no guess", async () => {
-    resolveIrisEntity.mockResolvedValueOnce({ refs: [], ambiguous: false });
-    resolveIrisEntity.mockResolvedValueOnce({ refs: [], ambiguous: false, suggestion_error: "model_unavailable" });
-    render(<IrisVocabulary />);
-    type("Name to check", "dalas");
-    fireEvent.click(screen.getByText("Check"));
-    fireEvent.click(await screen.findByText("Ask the AI model what I meant"));
-    expect(await screen.findByText("The AI model could not be asked right now.")).toBeInTheDocument();
-    expect(screen.queryByText("Ask the AI model what I meant")).not.toBeInTheDocument();
-  });
-
-  it("a deterministic match never offers the model, and a topology set says all are used", async () => {
-    resolveIrisEntity.mockResolvedValueOnce({
-      refs: [ref("device:edge-1", { resolution_method: "topology_neighbor" }), ref("device:edge-2", { resolution_method: "topology_neighbor" })],
-      ambiguous: false, set: true,
-    });
-    render(<IrisVocabulary />);
-    type("Name to check", "routers next to core-1");
-    fireEvent.click(screen.getByText("Check"));
-    const check = await screen.findByTestId("iris-check");
-    expect(check).toHaveTextContent("connected to the device you named");
-    expect(check).toHaveTextContent("Iris will use all of these.");
-    expect(check).not.toHaveTextContent("More than one match");
-    expect(screen.queryByText("Ask the AI model what I meant")).not.toBeInTheDocument();
-    expect(screen.queryByText("Yes, that is what I meant")).not.toBeInTheDocument();
-  });
-});
+// "1 · names your team uses" and "2 · check a name" moved with the feature to
+// pages/admin/iris/NamesSection.test.tsx (Knowledge → Names, 2026-11-30).
 
 describe("3 · try a question", () => {
   it("a question Iris did not fully understand lists the words and is not runnable", async () => {

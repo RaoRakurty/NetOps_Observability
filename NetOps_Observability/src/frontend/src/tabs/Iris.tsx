@@ -3,9 +3,6 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ConnectModelBanner } from "../components/ConnectModelBanner";
-// The AI models form moved to Administration → Iris → AI models (owner
-// 2026-11-19, "consolidate"); these stay importable from here.
-export { ConnectionTestLine, PROBE_RISK } from "../iris/IrisModelSettings";
 import { answerFootnote, IRIS_MODELS_CHANGED, IRIS_MODELS_ROUTE } from "../iris/connectModel";
 import { AI_NAME } from "../brand";
 import {

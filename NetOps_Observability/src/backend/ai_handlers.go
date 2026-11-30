@@ -70,6 +70,11 @@ import (
 // data leaves the host without explicit config (LLM06). Disable explicitly
 // with FEATURE_AI=false or FEATURE_COPILOT=false. FEATURE_AI wins when both are
 // set; the legacy FEATURE_COPILOT is honored for existing deployments.
+// errIrisOffOnInstall is the refusal while aiEnabled is false. It names the
+// install setting instead of telling an administrator to edit .env: customers
+// never edit .env, and the Features page has no switch for it.
+var errIrisOffOnInstall = errors.New("Iris is turned off on this installation (FEATURE_AI=false in its install settings)")
+
 func aiEnabled() bool {
 	if v := os.Getenv("FEATURE_AI"); v != "" {
 		return v == "true"
@@ -150,7 +155,7 @@ func (s *server) handleAIAsk(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !aiEnabled() {
-		writeError(w, http.StatusServiceUnavailable, fmt.Errorf("Iris AI is disabled — set FEATURE_AI=true"))
+		writeError(w, http.StatusServiceUnavailable, errIrisOffOnInstall)
 		return
 	}
 	claims, ok := userFrom(r.Context())
@@ -1615,7 +1620,7 @@ func (s *server) nlqGate(w http.ResponseWriter, r *http.Request) (jwtClaims, boo
 		return jwtClaims{}, false
 	}
 	if !aiEnabled() {
-		writeError(w, http.StatusServiceUnavailable, fmt.Errorf("Iris AI is disabled — set FEATURE_AI=true"))
+		writeError(w, http.StatusServiceUnavailable, errIrisOffOnInstall)
 		return jwtClaims{}, false
 	}
 	if s.nlqCatalog == nil {
@@ -2058,7 +2063,7 @@ func (s *server) handleAIConversation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !aiEnabled() {
-		writeError(w, http.StatusServiceUnavailable, fmt.Errorf("Iris AI is disabled — set FEATURE_AI=true"))
+		writeError(w, http.StatusServiceUnavailable, errIrisOffOnInstall)
 		return
 	}
 	claims, ok := s.requirePerm(w, r, "infrastructure", LevelRead)
@@ -2505,7 +2510,7 @@ func (s *server) handleAIQueries(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !aiEnabled() {
-		writeError(w, http.StatusServiceUnavailable, fmt.Errorf("Iris AI is disabled — set FEATURE_AI=true"))
+		writeError(w, http.StatusServiceUnavailable, errIrisOffOnInstall)
 		return
 	}
 	claims, ok := s.requirePerm(w, r, "infrastructure", LevelRead)
@@ -2691,7 +2696,7 @@ func (s *server) handleAIQueryRecord(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !aiEnabled() {
-		writeError(w, http.StatusServiceUnavailable, fmt.Errorf("Iris AI is disabled — set FEATURE_AI=true"))
+		writeError(w, http.StatusServiceUnavailable, errIrisOffOnInstall)
 		return
 	}
 	// N-A7: reading a captured query back (and explaining it) is part of
@@ -3212,7 +3217,7 @@ func (s *server) handleAIHypotheses(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !aiEnabled() {
-		writeError(w, http.StatusServiceUnavailable, fmt.Errorf("Iris AI is disabled — set FEATURE_AI=true"))
+		writeError(w, http.StatusServiceUnavailable, errIrisOffOnInstall)
 		return
 	}
 	claims, ok := s.requirePerm(w, r, "infrastructure", LevelRead)
@@ -3294,7 +3299,7 @@ func (s *server) handleAIInvestigations(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if !aiEnabled() {
-		writeError(w, http.StatusServiceUnavailable, fmt.Errorf("Iris AI is disabled — set FEATURE_AI=true"))
+		writeError(w, http.StatusServiceUnavailable, errIrisOffOnInstall)
 		return
 	}
 	claims, ok := s.requirePerm(w, r, "infrastructure", LevelRead)
