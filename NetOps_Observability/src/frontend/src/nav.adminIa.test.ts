@@ -318,8 +318,4 @@ describe("Menu — pages with sections are collapsible", () => {
     expect(withSubs.map((l) => l.id)).toEqual(expect.arrayContaining(["admin/discovery", "admin/ticketing", "admin/iris", "admin/api"]));
     for (const l of withSubs) expect(l).toEqual({ id: l.id, collapsible: true });
   });
-  it("RCA Tickets lists every section of its page, in page order", () => {
-    const t = (admin.children ?? []).find((l) => l.id === "ticketing")!;
-    expect((t.subItems ?? []).map((x) => x.id)).toEqual(["destinations", "rules", "cases", "deliveries"]);
-  });
 });

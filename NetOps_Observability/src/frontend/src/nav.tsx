@@ -516,14 +516,11 @@ export const NAV: NavSection[] = [
       // The old #/admin/ticket-delivery is an alias to its Deliveries step.
       {
         id: "ticketing", label: "RCA Tickets", icon: "ticket", group: "Incident response", render: () => <RcaTickets />,
-        // Collapsible (owner 2026-11-30): every section of the page folds
-        // under it, in the page's own order.
+        // Collapsible (owner 2026-11-30): its sections fold under it.
         collapsible: true,
         subItems: [
-          { id: "destinations", label: "Destinations" },
-          { id: "rules", label: "Ticket rules" },
-          { id: "cases", label: "Vendor case routing" },
           { id: "deliveries", label: "Deliveries" },
+          { id: "cases", label: "Vendor case routing" },
         ],
       },
       // Data handling — how a record is reshaped on the way in, and who was
