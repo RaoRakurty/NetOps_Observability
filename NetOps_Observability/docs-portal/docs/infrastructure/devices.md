@@ -76,6 +76,37 @@ The device-login gateway is opt-in (`FEATURE_DEVICE_SSH`) and dormant by default
 3. Start the session. The credentials authenticate you to the device and are never stored by Correlix.
 4. On the first connection the device's host-key fingerprint is recorded. Later sessions verify against it and warn when it changes.
 
+The console docks at the bottom of the page, so the device list stays usable:
+**Connect** on another device opens it in a new tab.
+
+- **Tabs and split panes.** **+** opens another session to the same device;
+  the split buttons put two sessions side by side or one above the other.
+  **Minimise** folds the console to its tab bar; **Fullscreen** fills the screen.
+- **Status bar.** Connection state, host name and address, `SSH-2` with the
+  device's SSH server, the host-key fingerprint, session time, terminal size,
+  and the renderer (WebGL, or DOM where the browser has no WebGL).
+- **Find**, **Snippets** and **Settings.** Find searches the scrollback.
+  Snippets type a saved command at the prompt; you press Enter. Settings set the
+  theme (Catppuccin Mocha, Tokyo Night, GitHub Dark, Nord or Light), font, size,
+  line height, cursor, scrollback, copy on select and paste confirmation. These
+  are kept in this browser; credentials never are.
+- **Paste confirmation.** A paste with more than one line, or ending in Enter,
+  shows the lines first, because each line runs on the device when it arrives.
+- **Reconnect.** When a session drops, **Reconnect** opens it again with the
+  credentials held in memory for that tab. Closing the tab forgets them.
+
+| Keys | Action |
+|---|---|
+| Ctrl+Shift+T / Ctrl+Shift+W | New tab / close tab |
+| Ctrl+Tab / Ctrl+Shift+Tab | Next / previous tab |
+| Ctrl+Shift+D | Split |
+| Ctrl+Shift+F | Find |
+| Ctrl+Shift+C | Copy the selection |
+| Ctrl+= / Ctrl+- | Larger / smaller text |
+| Ctrl+Shift+Enter | Fullscreen |
+
+Every other key, including Tab for completion and Ctrl+C, goes to the device.
+
 ### Step 6 - Assign a device to a site {#assign-a-device-to-a-site}
 
 Site placement is declared intent. It drives the map and the per-site health rollup.

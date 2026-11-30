@@ -545,6 +545,12 @@
     "stateBadges": 5,
     "reason": "visual-language phase 3 residual — replace with tokens / StatusChip when the page is next touched"
   },
+  "terminal/themes.ts": {
+    "colours": 135,
+    "hueMaps": 0,
+    "stateBadges": 0,
+    "reason": "SSH console ANSI palettes (Catppuccin Mocha, Tokyo Night, GitHub Dark, Nord, Light): 16 colours + background/foreground/cursor/selection per theme are palette data, like a chart palette — xterm.js needs literal colours"
+  },
   "theme/charts.ts": {
     "colours": 29,
     "hueMaps": 2,
