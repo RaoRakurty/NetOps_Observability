@@ -71,7 +71,7 @@ func (s *server) handleCopilotConfig(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if strings.TrimSpace(req.System) != "" {
-			writeError(w, http.StatusBadRequest, errors.New("the assistant persona override was retired — write what Iris should know as Network context facts (Administration → Iris → Knowledge)"))
+			writeError(w, http.StatusBadRequest, errors.New("the assistant persona override was retired — write what Iris should know as facts (Administration → Iris → Knowledge → Facts)"))
 			return
 		}
 		s.copilotCfg.Set(req.copilotConfig)

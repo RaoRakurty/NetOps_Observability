@@ -227,12 +227,6 @@
     "stateBadges": 0,
     "reason": "chart/map series palette (data encoding, not decoration) — move to tokens"
   },
-  "iris/IrisModelSettings.tsx": {
-    "colours": 0,
-    "hueMaps": 0,
-    "stateBadges": 6,
-    "reason": "visual-language phase 3 residual — replace with tokens / StatusChip when the page is next touched"
-  },
   "pages/admin/RcaTickets.tsx": {
     "colours": 0,
     "hueMaps": 0,

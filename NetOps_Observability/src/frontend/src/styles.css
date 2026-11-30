@@ -8381,10 +8381,10 @@ button.iris-chip-v { cursor: pointer; text-decoration: underline dotted; text-un
 .iris-admin-tab {
   appearance: none; background: transparent; border: 0; border-bottom: 2px solid transparent;
   color: var(--fg-muted); cursor: pointer; font-size: 14px; font-weight: 500; padding: var(--sp-2) var(--sp-3);
+  display: inline-flex; align-items: center; gap: 7px;
 }
+.iris-admin-tab > svg { flex: none; color: var(--fg-subtle, var(--fg-muted)); }
 .iris-admin-tab:hover { color: var(--fg); }
 .iris-admin-tab[aria-selected="true"] { color: var(--fg); border-bottom-color: var(--accent); }
+.iris-admin-tab[aria-selected="true"] > svg { color: var(--accent); }
 .iris-admin-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-/* The model form was drawer chrome; on the page it sits inside a card. */
-.iris-admin .iris-models .op-settings { max-width: 860px; padding: 0; border-bottom: 0; background: transparent; overflow: visible; }
-.iris-admin .iris-models .op-settings + .op-settings { margin-top: 16px; }

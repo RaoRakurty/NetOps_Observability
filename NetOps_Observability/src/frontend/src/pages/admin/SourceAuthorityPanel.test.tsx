@@ -35,7 +35,7 @@ function view(order = [C, D, N, M], extra: Record<string, unknown> = {}) {
 }
 
 function labels(): string[] {
-  return Array.from(screen.getByRole("list", { name: "Source order" }).querySelectorAll(".disc-text")).map((e) => e.textContent ?? "");
+  return Array.from(screen.getByRole("list", { name: "Source order" }).querySelectorAll(".ia-order-label")).map((e) => e.textContent ?? "");
 }
 
 beforeEach(() => {

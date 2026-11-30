@@ -2456,10 +2456,18 @@ export interface Runbook {
   runs_in_iris: boolean;
   needs_recheck: boolean;
 }
+/** The Add-runbook wizard's starting text (internal/tenantrunbook/starter.go). */
+export interface RunbookStarter {
+  /** The placeholder name inside the texts; the wizard replaces it with the chosen name. */
+  name: string;
+  skill_md: string;
+  cases_yaml: string;
+}
 export interface RunbookList {
   runbooks: Runbook[];
   you: string;
   limits: { runbooks: number; versions: number; cases: number; links: number };
+  starter?: Partial<Record<RunbookKind, RunbookStarter>>;
 }
 export interface RunbookCaseProblem {
   case?: string;
@@ -7623,7 +7631,10 @@ export const api = {
   // Per-workspace AI settings (tenant admin): own provider key + platform-service
   // opt-out. 403 for non-admins, 400 for the platform owner (who uses the above).
   aiTenantConfig: () => request<AITenantConfig>("/api/ai/tenant-config"),
-  setAITenantConfig: (cfg: { provider: string; model: string; model_fast?: string; model_strong?: string; key?: string; no_platform_key: boolean; clear_key?: boolean; probes_enabled?: boolean; probes_acknowledged?: boolean }) =>
+  // Every field is optional: the server keeps a field the request leaves out
+  // (ai_tenant_config.go), so a one-change write (remove the key, turn probes
+  // on) sends only that change.
+  setAITenantConfig: (cfg: { provider?: string; model?: string; model_fast?: string; model_strong?: string; key?: string; no_platform_key?: boolean; clear_key?: boolean; probes_enabled?: boolean; probes_acknowledged?: boolean }) =>
     request<AITenantConfig>("/api/ai/tenant-config", { method: "PUT", body: JSON.stringify(cfg) }),
   // Per-tenant AI access (platform owner): who gets the assistant/investigations.
   aiTenants: () => request<{ tenants: AITenantRow[] | null; tools_feature: boolean; mcp_feature?: boolean; probes_feature?: boolean; models?: AIModelsState; defaults?: { max_calls: number; daily_tokens: number } }>("/api/ai/tenants"),
