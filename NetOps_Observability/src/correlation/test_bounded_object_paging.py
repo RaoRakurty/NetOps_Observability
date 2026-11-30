@@ -173,7 +173,12 @@ T0 = datetime(2026, 6, 12, 9, 42, 0, tzinfo=timezone.utc)
 # "f1481fafd18e4a5c"). CHECKED by recomputing this snapshot with ENGINE_SEMVER
 # patched back to "3.9.0": it reproduces "f1481fafd18e4a5c" exactly, so `engine` is
 # the only moved leaf (the fixture holds no link_cause=admin evidence).
-FIXTURE_GOLDEN = "3fc39650c5d4488c"
+# RE-FROZEN, 2026-11-30, ENGINE_SEMVER 3.10.0 -> 3.11.0 (tracker 374 P6-H; was
+# "3fc39650c5d4488c"). CHECKED by recomputing this snapshot with ENGINE_SEMVER
+# patched back to "3.10.0": it reproduces "3fc39650c5d4488c" exactly, so `engine` is
+# the only moved leaf (the snapshot runs the engine on a built window; the three
+# flags P6-H turns on act at the window entry, which this fixture never passes).
+FIXTURE_GOLDEN = "ffc68f3edfe8e6ff"
 
 
 def _sig(kind, et, eid, *, off=0.0, src=Source.METRIC, sev=Severity.HIGH,

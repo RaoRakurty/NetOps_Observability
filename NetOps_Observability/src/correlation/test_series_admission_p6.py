@@ -88,6 +88,14 @@ def admission_on():
     yield
 
 
+@pytest.fixture
+def admission_off():
+    """The OFF arm, pinned: since P6-H (ENGINE_SEMVER 3.11.0) the default is ON,
+    so an OFF test states it rather than inheriting it."""
+    set_series_admission(False)
+    yield
+
+
 def at(seconds: float) -> datetime:
     return T0 + timedelta(seconds=seconds)
 
@@ -109,14 +117,19 @@ def warm(det: EpisodeDetector, n: int = 20, *, source: str | None = SNMP, start:
 
 # ── the flag ──────────────────────────────────────────────────────────────────
 
-def test_flag_defaults_off_in_a_clean_process() -> None:
+@pytest.mark.parametrize("value,expected", [(None, "True"), ("0", "False"), ("off", "False"), ("1", "True")])
+def test_flag_defaults_on_in_a_clean_process_and_0_turns_it_off(value, expected) -> None:
+    """P6-H (owner 2026-11-30, ENGINE_SEMVER 3.11.0): default ON; an explicit
+    0/off is the operator's way back to the legacy series."""
     env = {k: v for k, v in os.environ.items() if k not in ("CORR_SERIES_ADMISSION", "CORR_SERIES_BUCKET_S")}
+    if value is not None:
+        env["CORR_SERIES_ADMISSION"] = value
     out = subprocess.run(  # nosec B603 — fixed argv, this interpreter
         [sys.executable, "-c",
          ("import signals; print(signals.series_admission_enabled(), signals.series_bucket_s(), "
           "signals.series_bucket_env_valid())")],
         cwd=HERE, env=env, capture_output=True, text=True, timeout=60, check=True)
-    assert out.stdout.split() == ["False", "60.0", "True"], out.stdout + out.stderr
+    assert out.stdout.split() == [expected, "60.0", "True"], out.stdout + out.stderr
 
 
 @pytest.mark.parametrize("raw,expected", [
@@ -429,7 +442,7 @@ async def _test_on_two_sources_in_one_bucket_reach_the_series_once_and_are_count
     assert "corr_series_admission_enabled 1" in text
 
 
-def test_off_both_sources_reach_the_series(lane) -> None:
+def test_off_both_sources_reach_the_series(lane, admission_off) -> None:
     asyncio.run(_test_off_both_sources_reach_the_series())
 
 
@@ -463,7 +476,7 @@ async def _test_on_a_unit_mismatch_never_seeds_a_counter_base() -> None:
     assert main.METRICS_SERIES_UNIT_REJECTED == 1
 
 
-def test_off_a_unit_mismatch_is_fed_as_before(lane) -> None:
+def test_off_a_unit_mismatch_is_fed_as_before(lane, admission_off) -> None:
     asyncio.run(_test_off_a_unit_mismatch_is_fed_as_before())
 
 
@@ -499,7 +512,7 @@ async def _test_on_the_spine_row_names_every_source_and_the_conservative_path(la
     assert main.DETECTOR.cross_source_dropped == 20
 
 
-def test_off_the_spine_row_is_the_legacy_row(lane) -> None:
+def test_off_the_spine_row_is_the_legacy_row(lane, admission_off) -> None:
     asyncio.run(_test_off_the_spine_row_is_the_legacy_row(lane))
 
 
@@ -569,7 +582,7 @@ def test_conservative_collection_path(paths, expected) -> None:
     assert conservative_collection_path(paths) == expected
 
 
-def test_off_the_witness_and_the_memo_key_ignore_series_sources() -> None:
+def test_off_the_witness_and_the_memo_key_ignore_series_sources(admission_off) -> None:
     multi, single = _episode(frozenset({SNMP, CTL}), path=CTL), _episode(frozenset(), path=CTL)
     assert witness_of(multi).series_authorities == frozenset()
     assert rank_memo.signal_projection(multi)[-1] == rank_memo.signal_projection(single)[-1]

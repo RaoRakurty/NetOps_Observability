@@ -364,6 +364,15 @@ def test_correlation_defaults_match_the_python_source():
     assert service_env("correlation")["CORR_FIDELITY_WEIGHTING"] == \
         "${CORR_FIDELITY_WEIGHTING:-%s}" % m2.group(1)
 
+    # P6-H (tracker 374): the three identity flags default ON in code, and compose
+    # must interpolate the SAME default — a drift would silently run a deployed
+    # stack on a configuration the engine's tests never pinned.
+    for flag in ("CORR_ORIGIN_OBSERVER", "CORR_SERIES_ADMISSION", "CORR_IDENTITY_CANON"):
+        m3 = re.search(r'"%s"\s*,\s*"([^"]+)"' % flag, signals_py)
+        assert m3, f"could not find the {flag} default in signals.py"
+        assert m3.group(1) == "1", f"{flag}: P6-H ships it ON"
+        assert service_env("correlation")[flag] == "${%s:-%s}" % (flag, m3.group(1))
+
 
 # ── installer / fix-permissions / .env template ─────────────────────────────
 

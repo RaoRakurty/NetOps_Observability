@@ -7,7 +7,7 @@ Plan: docs/design/P6_CANONICALISATION_PLAN_2026-11-07.md ("PR-E: wiring"). The
 pure rules are pinned in test_canon_identity_p6.py (PR-D); this file pins the
 wiring:
 
-  * the flag: default OFF, and REFUSED (stays off, gauge 0, start-up error)
+  * the flag: default ON since P6-H (owner 2026-11-30), and REFUSED (stays off, gauge 0, start-up error)
     without E1 (CORR_ORIGIN_OBSERVER) AND series admission (CORR_SERIES_ADMISSION);
   * OFF is byte-identical: canonicalize is never called, nothing is stamped,
     nothing is counted, every window row is the input row;
@@ -212,13 +212,24 @@ def _event_battery() -> list[Signal]:
 
 # ── 1. the flag ──────────────────────────────────────────────────────────────
 
-def test_flag_defaults_off_in_a_clean_process() -> None:
-    env = {k: v for k, v in os.environ.items() if k != "CORR_IDENTITY_CANON"}
+_P6_FLAGS = ("CORR_IDENTITY_CANON", "CORR_ORIGIN_OBSERVER", "CORR_SERIES_ADMISSION")
+
+
+@pytest.mark.parametrize("env,expected", [
+    ({}, ["True", "True"]),                                    # P6-H: the shipped default
+    ({"CORR_IDENTITY_CANON": "0"}, ["False", "False"]),         # the operator's way back
+    ({"CORR_ORIGIN_OBSERVER": "0"}, ["True", "False"]),         # a gate off → refused
+    ({"CORR_SERIES_ADMISSION": "0"}, ["True", "False"]),
+])
+def test_flag_defaults_on_in_a_clean_process(env, expected) -> None:
+    """P6-H (owner 2026-11-30, ENGINE_SEMVER 3.11.0): all three default ON; any
+    one set to 0 takes stage [1] out of force."""
+    base = {k: v for k, v in os.environ.items() if k not in _P6_FLAGS}
     out = subprocess.run(  # nosec B603 — fixed argv, this interpreter
         [sys.executable, "-c",
          "import signals; print(signals.identity_canon_requested(), signals.identity_canon_enabled())"],
-        cwd=HERE, env=env, capture_output=True, text=True, timeout=60, check=True)
-    assert out.stdout.split() == ["False", "False"], out.stdout + out.stderr
+        cwd=HERE, env={**base, **env}, capture_output=True, text=True, timeout=60, check=True)
+    assert out.stdout.split() == expected, out.stdout + out.stderr
 
 
 @pytest.mark.parametrize("e1,series,expected", [
@@ -238,10 +249,12 @@ def test_the_gate_requires_e1_and_series_admission(e1, series, expected) -> None
 
 
 @pytest.mark.parametrize("env,refused", [
-    ({"CORR_IDENTITY_CANON": "1"}, True),
-    ({"CORR_IDENTITY_CANON": "1", "CORR_ORIGIN_OBSERVER": "1"}, True),
-    ({"CORR_IDENTITY_CANON": "1", "CORR_SERIES_ADMISSION": "1"}, True),
+    # The gates default ON (P6-H), so "without" is an explicit 0.
+    ({"CORR_IDENTITY_CANON": "1", "CORR_ORIGIN_OBSERVER": "0", "CORR_SERIES_ADMISSION": "0"}, True),
+    ({"CORR_IDENTITY_CANON": "1", "CORR_ORIGIN_OBSERVER": "1", "CORR_SERIES_ADMISSION": "0"}, True),
+    ({"CORR_IDENTITY_CANON": "1", "CORR_ORIGIN_OBSERVER": "0", "CORR_SERIES_ADMISSION": "1"}, True),
     ({"CORR_IDENTITY_CANON": "1", "CORR_ORIGIN_OBSERVER": "1", "CORR_SERIES_ADMISSION": "1"}, False),
+    ({}, False),                                                # the shipped default
 ])
 def test_requested_without_prerequisites_stays_off_and_says_so_at_startup(env, refused) -> None:
     base = {k: v for k, v in os.environ.items()
@@ -267,8 +280,12 @@ def _forbid_canon(monkeypatch) -> None:
 def test_off_canonicalize_is_never_called_and_every_row_is_the_input(requested, inventory,
                                                                     monkeypatch) -> None:
     """OFF — and REQUESTED but refused (no E1 / no series admission) — the window
-    row is the input row byte for byte, no canon attr, nothing counted."""
+    row is the input row byte for byte, no canon attr, nothing counted. The gates
+    default ON since P6-H, so the legacy arm turns them off explicitly (E1 alone
+    would stamp attrs["origin_device"])."""
     set_identity_canon(requested)
+    set_origin_observer(False)
+    set_series_admission(False)
     assert not main.identity_canon_enabled()
     _forbid_canon(monkeypatch)
     for sig in _event_battery():
@@ -332,6 +349,7 @@ def metric_ev(ts: datetime, value: float, *, if_name: str = "", index: str = "",
 
 
 def test_off_the_metric_lane_never_canonicalises(lane, monkeypatch) -> None:
+    set_identity_canon(False)   # default ON since P6-H: the OFF arm says so
     _forbid_canon(monkeypatch)
     asyncio.run(main.handle_metric(metric_ev(_recent(0, 5), 1.0, if_name="Gi1", index="1")))
     assert list(main.DETECTOR._state) == [(TENANT, f"{DEVICE}:Gi1", "device_if_oper_status")]

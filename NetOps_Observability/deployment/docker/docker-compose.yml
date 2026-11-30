@@ -1560,6 +1560,13 @@ services:
       # A7: weigh evidence by parser/source fidelity tier. Default OFF — the
       # engine scores exactly as it does today until this is turned on.
       CORR_FIDELITY_WEIGHTING: ${CORR_FIDELITY_WEIGHTING:-0}
+      # P6-H (tracker 374, ENGINE_SEMVER 3.11.0): one box is one node across
+      # lanes — E1 origin observer, stage [2] series admission and stage [1]
+      # identity canonicalisation. Default ON (= signals.py). Each =0 is the way
+      # back to 3.10.0 behaviour; canonicalisation is refused with either gate at 0.
+      CORR_ORIGIN_OBSERVER: ${CORR_ORIGIN_OBSERVER:-1}
+      CORR_SERIES_ADMISSION: ${CORR_SERIES_ADMISSION:-1}
+      CORR_IDENTITY_CANON: ${CORR_IDENTITY_CANON:-1}
       # N-H6 step 4: the seasonal SHADOW score beside stage [2]. Default OFF.
       # ON, it only COUNTS what a seasonal (hour-of-week/day) reading would have
       # said about each episode the detector opened — nothing the engine decides

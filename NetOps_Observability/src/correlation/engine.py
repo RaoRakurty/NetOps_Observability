@@ -70,7 +70,16 @@ from signals import (
 from verdicts import Verdict as GateVerdict
 from verdicts import VerdictTier
 
-ENGINE_SEMVER = "3.10.0"  # 3.10.0 = a polled shutdown is an admin change (tracker 388).
+ENGINE_SEMVER = "3.11.0"  # 3.11.0 = one box, one node across lanes (P6-H, tracker 374).
+# 3.11.0 (tracker 374 P6-H, owner 2026-11-30): CORR_ORIGIN_OBSERVER (E1),
+# CORR_SERIES_ADMISSION (stage [2]) and CORR_IDENTITY_CANON (stage [1]) default ON
+# (signals.py). No stage code moved: the flags change WHAT reaches it — one device's
+# syslog (by hostname or address), trap and controller evidence meet on the inventory
+# id, ports on one canonical key (`Gi1`/`GigabitEthernet1` → `gi1`), two witnesses of
+# one box are never independent, and SNMP + controller samples share one series admitted
+# once per 60 s bucket. Lab replay 2026-11-30: 154,210 stored event signals (7 days),
+# every merge one box's own spellings, none across boxes. Each flag set to 0 is the
+# way back to 3.10.0 behaviour.
 # 3.10.0 (tracker 388, 2026-11-29): stage [5] `_admin_port_change_only`, and the
 # single-node admin rule reads `if_state_anomaly` too; stage [1] stamps link_cause=admin
 # on the metric lane from the polled ifAdminStatus (if_admin_cause.py). Before it every

@@ -19,6 +19,7 @@ import os
 import pytest
 
 import main
+import signals
 
 
 def pytest_configure(config):
@@ -43,6 +44,21 @@ def pytest_collection_modifyitems(config, items):
     for item in items:
         if "perf_canary" in item.keywords:
             item.add_marker(skip)
+
+
+@pytest.fixture(autouse=True)
+def _hermetic_identity_flags():
+    """P6-H (ENGINE_SEMVER 3.11.0): E1, series admission and stage [1]
+    canonicalisation default ON. Many tests toggle them through the in-process
+    hooks and restore to OFF — the pre-P6-H default — which would leave every
+    later test in the suite running a configuration nobody ships. Snapshot the
+    process's own values and put them back after every test."""
+    prev = (signals.origin_observer_enabled(), signals.series_admission_enabled(),
+            signals.series_bucket_s(), signals.identity_canon_requested())
+    yield
+    signals.set_origin_observer(prev[0])
+    signals.set_series_admission(prev[1], prev[2])
+    signals.set_identity_canon(prev[3])
 
 
 @pytest.fixture(autouse=True)

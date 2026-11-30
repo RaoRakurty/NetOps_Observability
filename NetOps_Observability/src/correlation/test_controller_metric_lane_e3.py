@@ -10,6 +10,7 @@ registry-anchored and a controller-only device is in no registry), and the
 signal lands in the controller authority bucket, so a relayed counter never
 pairs with the controller's other evidence as an independent witness.
 """
+import json
 import unittest
 from datetime import datetime, timezone
 
@@ -69,7 +70,7 @@ class ControllerMetricLaneTest(unittest.IsolatedAsyncioTestCase):
         main.DETECTOR.observe = self._orig_observe
         main.ch, main.CORR_SIGNALS_ENABLED = self._saved
 
-    def _fake_observe(self, tenant, entity_id, metric, ts, value, clock_quality="unknown"):
+    def _fake_observe(self, tenant, entity_id, metric, ts, value, clock_quality="unknown", *, source=None, bucket_s=None):
         return EpisodeEvent(phase="onset", key=(tenant, entity_id, metric), onset_ts=ts,
                             onset_uncertainty_s=30.0, value=value, baseline=1.0,
                             deviation=8.0, peak_deviation=8.0, integral=100.0)
@@ -85,8 +86,13 @@ class ControllerMetricLaneTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(row["tenant_id"], "t_retail", "the integration's tenant claim must stand")
         self.assertEqual(row["collection_path"], "via_controller")
         self.assertEqual(row["entity_type"], "interface")
-        self.assertEqual(row["entity_id"], "ctl-vmanage-4ebbc8f4bc3c:GigabitEthernet2",
-                         "the same '<device>:<ifName>' entity an SNMP sample of that device would bind")
+        # P6-H (3.11.0): stage [1] keys the series by the canonical port key, the
+        # same '<device>:<key>' an SNMP sample, trap or syslog line of that port binds;
+        # the spelling the controller sent rides in attrs["canon"]["raw"].
+        self.assertEqual(row["entity_id"], "ctl-vmanage-4ebbc8f4bc3c:gi2",
+                         "the same '<device>:<port key>' entity an SNMP sample of that device would bind")
+        attrs = row["attrs"] if isinstance(row["attrs"], dict) else json.loads(row["attrs"])
+        self.assertEqual(attrs["canon"]["raw"], "ctl-vmanage-4ebbc8f4bc3c:GigabitEthernet2")
 
     def test_a_via_controller_witness_is_in_the_controller_authority_bucket(self):
         sig = Signal(

@@ -379,8 +379,8 @@ the window filters (e.g. M:8157-8161).
 - Cumulative counters (octets/errors/discards/fcs, BGP FSM transitions) become a
   per-second rate per (tenant, entity, metric, collection_path) BEFORE the detector
   (tracker 379, counter_rate.py; kill switch `CORR_COUNTER_RATES=0`).
-- **Series admission (P6 PR-C2, flag `CORR_SERIES_ADMISSION`, default OFF,
-  2026-11-07).** One metric series per device across SNMP + controller (owner,
+- **Series admission (P6 PR-C2, flag `CORR_SERIES_ADMISSION`, 2026-11-07; default ON
+  since P6-H, ENGINE_SEMVER 3.11.0, `=0` restores the legacy series).** One metric series per device across SNMP + controller (owner,
   NMS_DEVICE_IDENTITY §8); the CUSUM key stays (tenant, entity_id, metric). ON, on the
   metric lane only: (1) one sample per (series, `CORR_SERIES_BUCKET_S`=60 s bucket)
   across DIFFERENT collection paths — first arrival owns the bucket, a later sample
@@ -393,12 +393,13 @@ the window filters (e.g. M:8157-8161).
   the counter-rate stage and counted (`series_unit_rejected`); (3) `EpisodeEvent.sources`
   → `attrs["series_sources"]`; several sources → observer path =
   `verdicts.conservative_collection_path` and the witness sits in EVERY source's
-  authority bucket (§5). OFF byte-identical (test_series_admission_p6.py).
+  authority bucket (§5). `=0` byte-identical (test_series_admission_p6.py).
 - **Stage [1] identity canonicalisation (P6 PR-D blocks 2026-11-08, PR-E wiring;
-  flag `CORR_IDENTITY_CANON`, default OFF, REQUIRES E1 `CORR_ORIGIN_OBSERVER` AND
-  `CORR_SERIES_ADMISSION` — requested without both it stays off, logs an error at
-  start-up, gauge `corr_identity_canon_enabled 0`; ENGINE_SEMVER unchanged until the
-  default-ON PR).** One box / session / port reaches the engine under a different
+  flag `CORR_IDENTITY_CANON`; default ON with both gates since P6-H — owner
+  2026-11-30, ENGINE_SEMVER 3.11.0; REQUIRES E1 `CORR_ORIGIN_OBSERVER` AND
+  `CORR_SERIES_ADMISSION` — with either set to 0 it stays off, logs an error at
+  start-up, gauge `corr_identity_canon_enabled 0`; `CORR_IDENTITY_CANON=0` is the way
+  back to 3.10.0 identity).** One box / session / port reaches the engine under a different
   spelling per lane (syslog hostname or management IP vs inventory id; `Gi1` vs
   `GigabitEthernet1`; the controller's peer rewritten to an inventory id), so the
   evidence never met. `canon.py` (pure): `canon_iface_key` (table-free port key, a
@@ -658,7 +659,8 @@ After rank:
 
 **Independent** = different observer AND different authority AND no shared fate (agent
 host / egress / seam+target+schedule) (V:105-115).
-- **E1 origin observer (flag `CORR_ORIGIN_OBSERVER`, default OFF, 2026-11-01):** two
+- **E1 origin observer (flag `CORR_ORIGIN_OBSERVER`, 2026-11-01; default ON since P6-H,
+  3.11.0):** two
   witnesses whose `attrs["origin_device"]` is the same device are never independent —
   one box's own state seen through two lanes (its trap + the controller relaying it;
   its syslog by hostname + its SNMP episode by id) is one observation. Downgrade-only.
@@ -670,10 +672,10 @@ host / egress / seam+target+schedule) (V:105-115).
   (P6 OD2): a global row spelled like the tenant's box would otherwise drop the
   name/address from the legacy tenant ∪ global resolver and give one node two
   origins. `Witness.origin` is "" with the flag
-  off and the rank_memo projection appends it only under the flag, so OFF is
+  off and the rank_memo projection appends it only under the flag, so `=0` is
   byte-identical (test_origin_observer_e1.py). Plan:
   docs/design/NMS_DEVICE_IDENTITY_2026-11-01.md §7a/§7b.
-- **P6 PR-C2 multi-source series (flag `CORR_SERIES_ADMISSION`, default OFF):** an
+- **P6 PR-C2 multi-source series (flag `CORR_SERIES_ADMISSION`, default ON since P6-H):** an
   episode fed by several collection paths (`attrs["series_sources"]`) gets
   `Witness.series_authorities` = every source's bucket (incl. `unknown:snmp_poll`);
   sharing ANY bucket blocks independence and joins the fate group. Naming one path
@@ -902,7 +904,7 @@ The rig gate is `scripts/scale-miniladder.py` t-storm-2.5k (INVARIANTS.md §10).
   node (rank-1 shared identity). The `@instance` scope keeps two overlays that reuse
   system-ips apart. Older records without the hint bind as before. **The trap lane**
   (`trap.sdwan.bfd`, vEdge only) binds the bare pair; only `CORR_IDENTITY_CANON`'s
-  `tunnel` axis scopes it (tracker 430, so dormant until P6-H), from the T4c rows —
+  `tunnel` axis scopes it (tracker 430, live by default since P6-H), from the T4c rows —
   which are exported for sessions seen in the last 24 h (`ctloverlay.LinkWindow`), so
   the trap keeps its scope through a controller outage up to a day long. Total system-ip reuse across two fabrics exports no
   rows (the Go resolver says ambiguous) and the axis abstains, so those traps still
@@ -981,7 +983,8 @@ The rig gate is `scripts/scale-miniladder.py` t-storm-2.5k (INVARIANTS.md §10).
   rung, 3.7.0 since the 2026-11-24 traffic-judgement decisions, 3.8.0 since the tracker-489
   resource-threshold dwell and busy-poll CPU context, 3.9.0 since the 2026-11-25 controller
   dwell, path-hop hub cap and controller-resource template, with the storm-arm change dormant,
-  3.10.0 since the tracker-388 polled admin change); byte-identical when no
+  3.10.0 since the tracker-388 polled admin change, 3.11.0 since P6-H turned identity
+  canonicalisation on by default); byte-identical when no
   tunnel rows exist. The verdict tier still
   stays suspected for controller-only evidence until T2 changes the witness rule.
 - Controller evidence later than 516.5 s behind the watermark never correlates. vManage
@@ -989,7 +992,7 @@ The rig gate is `scripts/scale-miniladder.py` t-storm-2.5k (INVARIANTS.md §10).
 - Observer ids are lane-local strings (SNMP device id, syslog hostname
   producers.py:1388). If they differ for one box, the gate over-counts it as two
   independent witnesses — proven by test_origin_observer_e1.py; closed by the E1
-  origin-observer rule when `CORR_ORIGIN_OBSERVER` is on (§5).
+  origin-observer rule (`CORR_ORIGIN_OBSERVER`, default ON since P6-H) (§5).
 - **NMS-only identity (P6 PR-E, `CORR_IDENTITY_CANON`, §1).** The controller's
   device id is the inventory id already (nms/identity.go), so stage [1] leaves
   controller device kinds alone (a `device or site` binding is never read as a
