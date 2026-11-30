@@ -307,3 +307,19 @@ describe("redirects — no saved link is orphaned by the move", () => {
     }
   });
 });
+
+// Owner 2026-11-30: every page with in-page sections folds them under its
+// menu entry, in every section of the menu (Administration first: Discovery,
+// RCA Tickets, Iris, API Access; then Protocol Monitoring, Threat Detection,
+// Compliance, Applications, Sites, Paths). A new leaf with sub-items must fold too.
+describe("Menu — pages with sections are collapsible", () => {
+  it("every leaf with sub-items, in every section, is collapsible", () => {
+    const withSubs = NAV.flatMap((s) => (s.children ?? []).filter((l) => (l.subItems?.length ?? 0) > 0).map((l) => ({ id: `${s.id}/${l.id}`, collapsible: !!l.collapsible })));
+    expect(withSubs.map((l) => l.id)).toEqual(expect.arrayContaining(["admin/discovery", "admin/ticketing", "admin/iris", "admin/api"]));
+    for (const l of withSubs) expect(l).toEqual({ id: l.id, collapsible: true });
+  });
+  it("RCA Tickets lists every section of its page, in page order", () => {
+    const t = (admin.children ?? []).find((l) => l.id === "ticketing")!;
+    expect((t.subItems ?? []).map((x) => x.id)).toEqual(["destinations", "rules", "cases", "deliveries"]);
+  });
+});
