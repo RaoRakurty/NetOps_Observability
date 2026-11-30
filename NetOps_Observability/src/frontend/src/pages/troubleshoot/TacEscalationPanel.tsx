@@ -72,6 +72,7 @@ import {
   type TacTarget,
 } from "../../services/api";
 import TacCaseChip from "../../components/tac/TacCaseChip";
+import TacOutputRow from "./TacOutputRow";
 import {
   BEHIND_LABEL,
   BUNDLE_FAILED,
@@ -1785,23 +1786,13 @@ export default function TacEscalationPanel({ incidentId, autoStart = false, onCa
                     {capture.hostname || capture.device_id}
                     {capture.stopped ? ` · stopped: ${capture.stopped}` : ""}
                   </p>
-                  {capture.commands.slice(0, ROW_RENDER_CAP).map((c) => (
-                    <details className="tac-out" key={`cap-${c.intent}`}>
-                      <summary>
-                        <code className="tac-cmd">{c.command || c.intent}</code>{" "}
-                        <span className="mini-meta">
-                          {c.error ? c.error : `${humanBytes(c.bytes)}`}
-                          {verifiedLabel(c.verified) ? ` · ${verifiedLabel(c.verified)}` : ""}
-                        </span>
-                      </summary>
-                      {c.output ? (
-                        <pre className="tac-pre">{c.output}</pre>
-                      ) : (
-                        <p className="fact-line">
-                          {c.error || "The device returned nothing for this command."}
-                        </p>
-                      )}
-                    </details>
+                  {/* The summary carries no outputs; each row reads its own
+                      command when opened — raw, and as this workspace's output
+                      views shape it (Iris AI §5.3). */}
+                  {capture.commands.slice(0, ROW_RENDER_CAP).map((c, i) => (
+                    <TacOutputRow key={`cap-${i}-${c.intent}`} incidentId={incidentId} index={i}
+                      command={c.command || c.intent} bytes={c.bytes} error={c.error}
+                      extra={verifiedLabel(c.verified) || undefined} />
                   ))}
                 </div>
               )}

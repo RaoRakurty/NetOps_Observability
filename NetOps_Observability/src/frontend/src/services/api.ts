@@ -4899,6 +4899,103 @@ export type TacCaptureWrite = {
 
 export type TacCaptureResponse = { capture: TacCommandCapture; validation?: TacValidation };
 
+// ── OUTPUT VIEWS (Iris AI design §5.3, internal/outputshape) ────────────────
+// How a captured show command's output READS for this workspace: fields picked
+// out into a table, extra text hidden on top of Correlix's own redaction, and
+// the team's own column names. Applied when output is read — never stored into
+// a capture, never in a TAC bundle.
+
+export type OutputViewField = { group: string; label?: string };
+export type OutputViewRedaction = { pattern: string; label?: string };
+
+/** One saved view. `dialect` "" = every platform; `command` "" = every command
+ *  (hide-only views). */
+export type OutputView = {
+  id: string;
+  name: string;
+  dialect?: string;
+  command: string;
+  extract?: { pattern: string; fields?: OutputViewField[] };
+  redact?: OutputViewRedaction[];
+  created_by?: string;
+  created_at?: string;
+  updated_at?: string;
+  version: number;
+};
+
+/** POST/PUT body. NO tenant, id or version: identity is stamped server-side. */
+export type OutputViewWrite = {
+  name: string;
+  dialect: string;
+  command: string;
+  extract?: { pattern: string; fields: OutputViewField[] };
+  redact: OutputViewRedaction[];
+};
+
+export type OutputViewProblem = { check: "shape" | "pattern" | "complexity" | "scope"; field: string; reason: string };
+export type OutputViewValidation = { ok: boolean; problems: OutputViewProblem[] };
+
+export type OutputViewLimits = {
+  views: number;
+  redactions: number;
+  fields: number;
+  pattern_bytes: number;
+  name_bytes: number;
+  command_bytes: number;
+  label_bytes: number;
+  sample_bytes: number;
+  rows: number;
+};
+
+/** GET /api/tac/output-views */
+export type OutputViewList = {
+  views: OutputView[];
+  count: number;
+  dialects: { dialect: string; display: string }[];
+  note: string;
+  mask: string;
+  limits: OutputViewLimits;
+};
+
+/** One command's output as the views shape it. */
+export type OutputShapeResult = {
+  applied: { id: string; name: string; version: number; fields: boolean; hides: boolean }[];
+  text: string;
+  hidden: number;
+  columns?: string[];
+  rows?: string[][];
+  truncated?: boolean;
+  notes?: string[];
+};
+
+/** POST /api/tac/output-views/preview */
+export type OutputViewPreview = {
+  validation: OutputViewValidation;
+  result?: OutputShapeResult;
+  applies?: boolean;
+  withheld?: boolean;
+  reason?: string;
+};
+
+/** GET /api/incidents/{id}/tac/output?index=N */
+export type TacCommandOutput = {
+  output: {
+    index: number;
+    intent?: string;
+    title?: string;
+    command: string;
+    dialect: string;
+    bytes: number;
+    truncated: boolean;
+    error?: string;
+  };
+  raw: string;
+  view?: OutputShapeResult;
+  view_note?: string;
+  view_withheld?: string;
+  note: string;
+};
+
 /** One difference between the plan Correlix proposed and the list a human
  *  approved. It is recorded in the bundle MANIFEST. */
 export type TacPlanEdit = {
@@ -4946,7 +5043,9 @@ export type TacCollectedCommand = {
   section: TacSection;
   command: string;
   verified: TacVerified | "";
-  output: string;
+  /** NEVER sent on the state endpoint (the summary omits outputs) — read one
+   *  command with api.tacOutput instead. Kept optional for older payloads. */
+  output?: string;
   bytes: number;
   error?: string;
   started_at: string;
@@ -8693,6 +8792,38 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ dialect, commands }),
     }),
+
+  // ---------- output views (Iris AI §5.3) ----------------------------------
+  // Same gates as the templates: reads infrastructure:read, writes
+  // infrastructure:write. Per-workspace data; another workspace's id is a 404.
+  /** This workspace's output views, the platforms, the mask and the limits. */
+  outputViews: () => request<OutputViewList>("/api/tac/output-views"),
+  /** Save a view. The owner is stamped from the token — the body has no tenant. */
+  outputViewCreate: (body: OutputViewWrite) =>
+    request<{ view: OutputView; validation: OutputViewValidation }>("/api/tac/output-views", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  /** Replace a view's content. Identity is immutable; the version increments. */
+  outputViewUpdate: (id: string, body: OutputViewWrite) =>
+    request<{ view: OutputView; validation: OutputViewValidation }>(
+      `/api/tac/output-views/${encodeURIComponent(id)}`,
+      { method: "PUT", body: JSON.stringify(body) },
+    ),
+  /** Remove a view. Collected output is unaffected. */
+  outputViewDelete: (id: string) =>
+    request<{ deleted: string }>(`/api/tac/output-views/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  /** Try an UNSAVED view on pasted text. Reads no stored view, stores nothing. */
+  outputViewPreview: (view: OutputViewWrite, sample: string, command?: string) =>
+    request<OutputViewPreview>("/api/tac/output-views/preview", {
+      method: "POST",
+      body: JSON.stringify({ view, sample, command: command ?? "" }),
+    }),
+  /** One collected command's output: raw, and as this workspace's views shape it. */
+  tacOutput: (incidentId: string, index: number) =>
+    request<TacCommandOutput>(
+      `/api/incidents/${encodeURIComponent(incidentId)}/tac/output?index=${encodeURIComponent(String(index))}`,
+    ),
 
   // ---------- TAC captures --------------------------------------------------
   // A capture is a named list of commands. Saved ones are this tenant's own

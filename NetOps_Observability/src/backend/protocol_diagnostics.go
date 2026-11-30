@@ -65,6 +65,7 @@ import (
 	"netops/backend/internal/httppage"
 	"netops/backend/internal/incident"
 	"netops/backend/internal/osprobe"
+	"netops/backend/internal/outputshape"
 	"netops/backend/internal/platformdb"
 	"netops/backend/internal/protocoldiag"
 	"netops/backend/internal/tac"
@@ -1459,6 +1460,12 @@ func (s *server) buildTACService() error {
 	}
 	s.tacLearning = learn
 
+	// OUTPUT VIEWS (Iris AI §5.3) — wired outside this block (OUTPUT-VIEWS
+	// below); built before the escalate surface, whose output read applies them.
+	if err := s.buildOutputViews(svc); err != nil {
+		return fmt.Errorf("tac output views: %w", err)
+	}
+
 	// The tenant's TAC ROUTING record — contact, per-vendor route, per-dialect
 	// preferred capture, vendor contracts. Always built: a tenant with none
 	// simply has a blank record, and the connector's own required-field list is
@@ -1636,6 +1643,10 @@ func (s *server) handleTACCaptureSubtree(w http.ResponseWriter, r *http.Request)
 	s.tacTemplates.HandleCaptureSubtree(w, r)
 }
 
+func (s *server) handleTACOutput(w http.ResponseWriter, r *http.Request) {
+	s.tacEscalate.HandleOutput(w, r)
+}
+
 // ── the ONE ACTION ──────────────────────────────────────────────────────────
 //
 // Owner's goal (2026-09-06): "ease of collecting data and open the case with one
@@ -1764,7 +1775,7 @@ func (s *server) tacPersistCase(ctx context.Context, tenant, incidentID string, 
 // something only the api can supply — a principal-scoped read, a platform writer
 // or a clock — and nothing it takes is a decision.
 func (s *server) buildTACEscalateAPI(svc *tac.Service) error {
-	api, err := tac.NewEscalateAPI(tac.EscalateAPIDeps{
+	deps := tac.EscalateAPIDeps{
 		Service: svc,
 		Resolve: s.tacEscalateSubject,
 		ResolveDevice: func(w http.ResponseWriter, r *http.Request, subj tac.Subject, id string) (tac.Device, bool) {
@@ -1798,7 +1809,11 @@ func (s *server) buildTACEscalateAPI(svc *tac.Service) error {
 		},
 		WriteJSON: writeJSON, WriteError: writeError,
 		Now: func() time.Time { return time.Now().UTC() },
-	})
+	}
+	if sh := s.outputViewShaper(); sh != nil {
+		deps.Shaper = sh
+	}
+	api, err := tac.NewEscalateAPI(deps)
 	if err != nil {
 		return err
 	}
@@ -1845,3 +1860,79 @@ func (s *server) tacRoutingAuthz(w http.ResponseWriter, r *http.Request, gate ti
 }
 
 // TAC-ROUTES-END
+
+// OUTPUT-VIEWS — per-tenant OUTPUT VIEWS for captured show commands (Iris AI
+// design §5.3, internal/outputshape). Outside the TAC-ROUTES block on purpose:
+// the domain is its own package, and what stays here is wiring only — the
+// backend picker, the gate mapping (the TEMPLATE gate: both are this tenant's
+// operator data about its own captures), the audit adapter, two one-line entry
+// points and the shared shaper the TAC output read and Iris both use.
+
+func (s *server) buildOutputViews(svc *tac.Service) error {
+	s.tacOutputViewStore = newOutputViewStore()
+	api, err := outputshape.NewAPI(outputshape.APIDeps{
+		Authz: func(w http.ResponseWriter, r *http.Request, g outputshape.Gate) (outputshape.Principal, bool) {
+			gate := tac.TemplateGateRead
+			if g == outputshape.GateWrite {
+				gate = tac.TemplateGateWrite
+			}
+			p, ok := s.tacTemplateAuthz(w, r, gate)
+			return outputshape.Principal{Tenant: p.Tenant, Cross: p.Cross, Subject: p.Subject}, ok
+		},
+		Store: s.tacOutputViewStore,
+		Dialects: func() []outputshape.Dialect {
+			out := []outputshape.Dialect{}
+			for _, d := range svc.DialectChoices() {
+				out = append(out, outputshape.Dialect{Slug: d.Dialect, Display: d.Display})
+			}
+			return out
+		},
+		Audit: func(r *http.Request, p outputshape.Principal, action string, f map[string]any) {
+			s.tacTemplateAudit(r, tac.TemplatePrincipal{Tenant: p.Tenant, Cross: p.Cross, Subject: p.Subject}, action, f)
+		},
+		WriteJSON: writeJSON, WriteError: writeError,
+		Now: func() time.Time { return time.Now().UTC() },
+	})
+	if err != nil {
+		return err
+	}
+	s.tacOutputViews = api
+	return nil
+}
+
+// The route entry points resolve s.tacOutputViews at REQUEST time; the module's
+// handlers nil-check their receiver, so an unbuilt surface answers 404.
+func (s *server) handleOutputViews(w http.ResponseWriter, r *http.Request) {
+	s.tacOutputViews.HandleCollection(w, r)
+}
+
+func (s *server) handleOutputViewItem(w http.ResponseWriter, r *http.Request) {
+	s.tacOutputViews.HandleItem(w, r)
+}
+
+// newOutputViewStore picks the backend the way the template store does: Postgres
+// (migration 0081, FORCE-RLS) when active, the file store otherwise. A corrupt
+// file is logged loudly and refuses writes rather than being replaced.
+func newOutputViewStore() outputshape.Store {
+	if ps, ok := platformdb.ActivePG(); ok {
+		return outputshape.NewPGStore(ps.DB())
+	}
+	fs := outputshape.NewFileStore(envOr(outputshape.EnvFile, filepath.Join(envOr("DATA_DIR", "/data"), "tac_output_views.json")))
+	if err := fs.LoadErr(); err != nil {
+		logError("tac", "the output views could not be read — writes are refused until the file is repaired",
+			map[string]any{"err": err.Error()})
+	}
+	return fs
+}
+
+// outputViewShaper is the ONE place a capture's output meets the tenant's views:
+// the TAC output read and Iris's device-state evidence both go through it. Nil
+// when no store was built; the reads then say views are unavailable.
+func (s *server) outputViewShaper() *outputshape.Resolver {
+	if s.tacOutputViewStore == nil {
+		return nil
+	}
+	return &outputshape.Resolver{Store: s.tacOutputViewStore}
+}
+
+// OUTPUT-VIEWS-END

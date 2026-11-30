@@ -336,6 +336,17 @@ touch; it is a place a tenant narrows how Iris behaves within what it could alre
 
 ### 5.3 "Retrieve and modify the output of show commands" — capture, then shape
 
+> **Status (2026-11-30): SHIPPED.** Retrieval was already the per-tenant command sets
+> (`internal/tac/templates*.go`, captures). Shaping is `internal/outputshape`: per-tenant output
+> views (field extraction, a hide overlay with a fixed `[HIDDEN]` mask, column names) validated by
+> four named checks (SHAPE, PATTERN, COMPLEXITY, SCOPE) and applied at read time only — on the
+> escalation's per-command output read (`GET /api/incidents/{id}/tac/output`, raw always returned
+> beside the view) and on the raw lines Iris's device-state reads hand the model. A view over its
+> budget, or one that no longer compiles, is withheld rather than half-applied. The capture and the
+> TAC bundle keep the collected bytes. The raw output stays readable on screen by anyone who could
+> already download the bundle, so the overlay governs what the view and Iris show; it is not an
+> access control. Detail: `docs/architecture/iris-natural-language-platform.md` §5.0, item 8.
+
 **What the admin does.** Two separate things the owner's one sentence names together, designed
 separately because they carry different risk. *Retrieval* — a per-tenant authored command set,
 versioned, diffed, validated against the output-only policy — already ships. New here: *shaping* —

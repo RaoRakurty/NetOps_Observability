@@ -41,7 +41,7 @@ import type {
 } from "../../services/api";
 
 const mocks = vi.hoisted(() => ({
-  tacState: vi.fn(), tacClassify: vi.fn(), tacPlan: vi.fn(), tacCollect: vi.fn(),
+  tacState: vi.fn(), tacClassify: vi.fn(), tacPlan: vi.fn(), tacCollect: vi.fn(), tacOutput: vi.fn(),
   tacCancelCollect: vi.fn(), tacDownloadBundle: vi.fn(), tacCaseForm: vi.fn(),
   tacCaseSubmit: vi.fn(), devices: vi.fn(),
   // Captures (docs/design/TAC_CAPTURES_2026-09-06.md).
@@ -708,7 +708,17 @@ describe("what Correlix is doing", () => {
     expect(job).toHaveTextContent("timed out");
   });
 
-  it("renders captured device output as escaped text, never as markup", async () => {
+  // The state summary NEVER carries outputs (internal/tac CaptureSummary). The
+  // row used to read `c.output` off it and so told every operator a command
+  // that returned 40 bytes had "returned nothing". It now reads ONE command
+  // when opened — and still renders it as escaped text.
+  it("reads one command's output when its row opens, as escaped text, never as markup", async () => {
+    mocks.tacOutput.mockResolvedValue({
+      output: { index: 0, command: "show version", dialect: "cisco-iosxe", bytes: 40, truncated: false },
+      raw: "<img src=x onerror=alert(1)>Version 17.9",
+      view_note: "No output view applies to this command.",
+      note: "Raw is the output exactly as collected.",
+    });
     await show(stateResponse({
       state: stateWith({
         capture: {
@@ -717,8 +727,7 @@ describe("what Correlix is doing", () => {
           dialect_display: "Cisco IOS-XE", has_plan: true, started_at: "x", finished_at: "y",
           commands: [{
             intent: "system.version", title: "Software version", section: "baseline",
-            command: "show version", bytes: 40, started_at: "x", duration_ms: 5,
-            output: "<img src=x onerror=alert(1)>Version 17.9",
+            command: "show version", verified: "", bytes: 40, started_at: "x", duration_ms: 5,
           }],
           unbound: [], topology: [], target: {}, total_bytes: 40, redacted: true,
           catalog_version: "v", engine_version: "e",
@@ -726,9 +735,18 @@ describe("what Correlix is doing", () => {
       }),
     }));
     const body = await openBehind();
-    const pre = within(body).getByText(/Version 17.9/);
+    expect(mocks.tacOutput).not.toHaveBeenCalled();
+    const row = within(body).getByTestId("tac-out-0") as HTMLDetailsElement;
+    await act(async () => {
+      row.open = true;
+      fireEvent(row, new Event("toggle"));
+    });
+    await act(async () => { await Promise.resolve(); });
+    expect(mocks.tacOutput).toHaveBeenCalledWith(INC, 0);
+    const pre = within(body).getByTestId("tac-out-text-0");
     expect(pre.querySelector("img")).toBeNull();
-    expect(pre.textContent).toContain("<img src=x onerror=alert(1)>");
+    expect(pre.textContent).toContain("<img src=x onerror=alert(1)>Version 17.9");
+    expect(within(body).queryByText("The device returned nothing for this command.")).toBeNull();
   });
 });
 

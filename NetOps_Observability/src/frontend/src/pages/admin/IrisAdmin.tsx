@@ -9,9 +9,10 @@
 //                      Iris in Slack and Teams (was: the Iris drawer's inline
 //                      "AI models" panel; the guided Connect-a-model step that
 //                      sat on Platform → Features).
-//   Knowledge        — network context, the names your team uses, runbooks
-//                      (was: Network Context and Runbooks leaves; steps 1–3 of
-//                      the drawer's Iris vocabulary).
+//   Knowledge        — network context, the names your team uses, runbooks,
+//                      output views (how captured show output reads; Iris AI
+//                      §5.3) (was: Network Context and Runbooks leaves; steps
+//                      1–3 of the drawer's Iris vocabulary).
 //   Learning & review — learning proposals, recent questions, how Iris decided,
 //                      what Iris could not answer.
 //   Investigations   — investigations on their own, actions Iris proposes.
@@ -37,6 +38,7 @@ import ConnectModelStep from "../../iris/ConnectModelStep";
 import IrisVocabulary from "../../components/IrisVocabulary";
 import NetworkContext from "./NetworkContext";
 import TenantRunbooks from "./TenantRunbooks";
+import OutputViews from "./OutputViews";
 import IrisLearning from "./IrisLearning";
 import ErrorBoundary from "../../components/ErrorBoundary";
 
@@ -191,6 +193,7 @@ export default function IrisAdmin() {
               </section>
             </Section>
             <Section tab="knowledge" label="Runbooks"><TenantRunbooks /></Section>
+            <Section tab="knowledge" label="Output views"><OutputViews /></Section>
           </>
         )}
 

@@ -283,6 +283,7 @@ const sidebars = {
         'administration/telemetry-coverage',
         'administration/network-context',
         'administration/iris-runbooks',
+        'administration/iris-output-views',
         'administration/iris-mcp',
         'administration/iris-chat',
         'administration/iris-learning',

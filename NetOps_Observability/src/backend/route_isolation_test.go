@@ -330,6 +330,12 @@ var routeIsolationLedger = map[string]string{
 	"/api/incidents/{id}/tac/collect":  "scoped",
 	"/api/incidents/{id}/tac/bundle":   "scoped",
 	"/api/incidents/{id}/tac/case":     "scoped",
+	// One collected command's output (internal/tac/outputview.go): the same
+	// {id} resolution as every escalation route (the caller's own incident,
+	// 404 otherwise), read from the (tenant, incident)-keyed register with no
+	// cross-tenant listing, shaped with the ESCALATION'S tenant's output views
+	// (never a tenant from the request). tac_output_views_isolation_test.go.
+	"/api/incidents/{id}/tac/output": "scoped",
 	// The ONE ACTION (owner, 2026-09-06). Same subject, same resolution, same
 	// isolation: {id} resolves through the caller's OWN incident/correlation
 	// scope and 404s anything else, the device through the principal-scoped
@@ -398,8 +404,19 @@ var routeIsolationLedger = map[string]string{
 	"/api/tac/connectors/{id}/test": "scoped",
 	"/api/tac/templates":            "scoped",
 	"/api/tac/templates/":           "scoped",
-	"/api/tac/templates/defaults":   "globalRef",
-	"/api/tac/templates/validate":   "globalRef",
+	// OUTPUT VIEWS (Iris AI §5.3, internal/outputshape): per-tenant DATA — how
+	// this tenant's captured output reads. Isolation is in the STORE (a
+	// tenant-keyed bucket / PG `tac_output_views` with the tenant_iso FORCE-RLS
+	// policy, migration 0081, queried only through WithTenant); the owner is
+	// stamped from the token (the wire type has no tenant field); another
+	// tenant's id answers the same 404 an absent one does; a cross-tenant
+	// principal must scope into one tenant first. The subtree's `preview` verb
+	// is a pure computation over the caller's own text and reads no stored
+	// view. Cross-org isolation proven by tac_output_views_isolation_test.go.
+	"/api/tac/output-views":       "scoped",
+	"/api/tac/output-views/":      "scoped",
+	"/api/tac/templates/defaults": "globalRef",
+	"/api/tac/templates/validate": "globalRef",
 	// CAPTURES (docs/design/TAC_CAPTURES_2026-09-06.md). Per-tenant DATA: a
 	// saved capture IS a template row, so it is the same store, the same
 	// tenant-keyed bucket / FORCE-RLS policy and the same "another tenant's id

@@ -44,6 +44,7 @@ vi.mock("../../services/api", () => ({
 }));
 vi.mock("./NetworkContext", () => ({ default: () => <div data-testid="stub-network-context" /> }));
 vi.mock("./TenantRunbooks", () => ({ default: () => <div data-testid="stub-runbooks" /> }));
+vi.mock("./OutputViews", () => ({ default: () => <div data-testid="stub-output-views" /> }));
 vi.mock("./IrisLearning", () => ({ default: () => <div data-testid="stub-learning" /> }));
 vi.mock("../../components/IrisVocabulary", () => ({
   default: ({ part }: { part?: string }) => <div data-testid={`stub-vocab-${part ?? "all"}`} />,
@@ -126,6 +127,7 @@ describe("Administration → Iris — tab routing (#/admin/iris/<tab>)", () => {
     await renderAt("#/admin/iris/knowledge");
     expect(screen.getByTestId("stub-network-context")).toBeTruthy();
     expect(screen.getByTestId("stub-runbooks")).toBeTruthy();
+    expect(screen.getByTestId("stub-output-views")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("tab", { name: "Learning & review" }));
     expect(window.location.hash).toBe(irisAdminHref("review"));
