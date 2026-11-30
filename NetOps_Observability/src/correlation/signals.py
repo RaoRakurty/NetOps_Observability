@@ -550,16 +550,17 @@ def set_fidelity_weighting(enabled: bool) -> None:
 # (main.buffer_signal), so it rides in the archive and replay reads it back.
 # With the flag ON, two witnesses sharing an origin are never independent
 # (verdicts.Witness.independent_of) — a DOWNGRADE-ONLY rule: it removes
-# independent pairs, never adds one. Default OFF: no attrs key is stamped and
-# not one byte of any object moves (INVARIANTS §10/§10a).
+# independent pairs, never adds one. Default ON since P6-H (ENGINE_SEMVER 3.11.0,
+# owner 2026-11-30); CORR_ORIGIN_OBSERVER=0 restores the legacy path, where no attrs
+# key is stamped and not one byte of any object moves (INVARIANTS §10/§10a).
 ORIGIN_DEVICE_ATTR = "origin_device"
 
 _ORIGIN_OBSERVER: bool = os.environ.get(
-    "CORR_ORIGIN_OBSERVER", "0").strip().lower() in ("1", "true", "yes", "on")
+    "CORR_ORIGIN_OBSERVER", "1").strip().lower() in ("1", "true", "yes", "on")
 
 
 def origin_observer_enabled() -> bool:
-    """Is the E1 origin-observer rule ON? Default OFF."""
+    """Is the E1 origin-observer rule ON? Default ON since P6-H (3.11.0)."""
     return _ORIGIN_OBSERVER
 
 
@@ -585,8 +586,9 @@ def set_origin_observer(enabled: bool) -> None:
 #      is the authority path and the verdict gate treats the episode as
 #      sharing EVERY source's authority bucket (verdicts.Witness) —
 #      downgrade-only.
-# Default OFF: no source is passed to the detector, no attrs key is stamped,
-# no witness field is set — not one byte of any object moves.
+# Default ON since P6-H (ENGINE_SEMVER 3.11.0). CORR_SERIES_ADMISSION=0: no source
+# is passed to the detector, no attrs key is stamped, no witness field is set — not
+# one byte of any object moves.
 SERIES_SOURCES_ATTR = "series_sources"
 DEFAULT_SERIES_BUCKET_S = 60.0
 # A bucket must be a real interval: below 1 s it stops de-duplicating anything
@@ -611,13 +613,13 @@ def _parse_series_bucket(raw: str | None) -> tuple[float, bool]:
 
 
 _SERIES_ADMISSION: bool = os.environ.get(
-    "CORR_SERIES_ADMISSION", "0").strip().lower() in ("1", "true", "yes", "on")
+    "CORR_SERIES_ADMISSION", "1").strip().lower() in ("1", "true", "yes", "on")
 _SERIES_BUCKET_S, _SERIES_BUCKET_VALID = _parse_series_bucket(
     os.environ.get("CORR_SERIES_BUCKET_S"))
 
 
 def series_admission_enabled() -> bool:
-    """Is stage [2] series admission ON? Default OFF."""
+    """Is stage [2] series admission ON? Default ON since P6-H (3.11.0)."""
     return _SERIES_ADMISSION
 
 
@@ -701,9 +703,10 @@ def set_config_change_family(enabled: bool) -> None:
 # controller samples share one canonical series, they must be admitted one per
 # bucket on one scale first. Requested without both, the flag stays OFF and
 # main.py logs an error at start-up (gauge corr_identity_canon_enabled 0).
-# Default OFF: canonicalize is never called and not one byte of any object moves.
+# Default ON since P6-H (ENGINE_SEMVER 3.11.0, owner 2026-11-30), as are both gates.
+# CORR_IDENTITY_CANON=0: canonicalize is never called and not one byte of any object moves.
 _IDENTITY_CANON: bool = os.environ.get(
-    "CORR_IDENTITY_CANON", "0").strip().lower() in ("1", "true", "yes", "on")
+    "CORR_IDENTITY_CANON", "1").strip().lower() in ("1", "true", "yes", "on")
 
 
 def identity_canon_requested() -> bool:

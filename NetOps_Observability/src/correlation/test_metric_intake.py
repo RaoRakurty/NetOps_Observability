@@ -16,6 +16,7 @@ episode detector is driven by a synthetic EpisodeEvent so the test asserts the
 intake contract, not CUSUM tuning (covered by test_episodes/test_anomaly).
 """
 import asyncio
+import json
 import unittest
 from datetime import datetime, timedelta, timezone
 
@@ -151,7 +152,7 @@ class HandleMetricTest(unittest.IsolatedAsyncioTestCase):
         main.DETECTOR.observe = self._orig_observe
         main.ch, main.CORR_SIGNALS_ENABLED = self._saved
 
-    def _fake_observe(self, tenant, entity_id, metric, ts, value, clock_quality="unknown"):
+    def _fake_observe(self, tenant, entity_id, metric, ts, value, clock_quality="unknown", *, source=None, bucket_s=None):
         return EpisodeEvent(
             phase="onset", key=(tenant, entity_id, metric), onset_ts=ts,
             onset_uncertainty_s=30.0, value=value, baseline=0.0,
@@ -177,7 +178,10 @@ class HandleMetricTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(row["modality_class"], "device_telemetry")
         self.assertEqual(row["collection_path"], "snmp_poll")
         self.assertEqual(row["entity_type"], "interface")
-        self.assertEqual(row["entity_id"], "leaf1:Ethernet1")
+        # P6-H (3.11.0): the canonical port key; the polled spelling is kept.
+        self.assertEqual(row["entity_id"], "leaf1:et1")
+        attrs = row["attrs"] if isinstance(row["attrs"], dict) else json.loads(row["attrs"])
+        self.assertEqual(attrs["canon"]["raw"], "leaf1:Ethernet1")
         self.assertEqual(row["observer_id"], "leaf1")
         self.assertEqual(row["metric_name"], "device_if_in_errors")
         self.assertEqual(float(row["value"]), 2.0)   # (125 - 5) / 60 s

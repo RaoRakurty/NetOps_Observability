@@ -41,6 +41,8 @@ from signals import (
     Severity,
     Signal,
     Source,
+    set_identity_canon,
+    set_origin_observer,
 )
 
 T0 = datetime(2026, 11, 24, 10, 0, 0, tzinfo=timezone.utc)
@@ -284,7 +286,7 @@ def test_no_template_reads_the_context_kind():
 
 
 def test_engine_semver_and_counter_lines():
-    assert E.ENGINE_SEMVER == "3.10.0"   # 3.9.0 (2026-11-25) and 3.10.0 (2026-11-29) are later changes
+    assert E.ENGINE_SEMVER == "3.11.0"   # 3.9.0 (2026-11-25), 3.10.0 (2026-11-29), 3.11.0 (2026-11-30) are later
     lines = E.cpu_context_metric_lines()
     assert lines[1] == "# TYPE corr_cpu_context_singletons_total counter"
 
@@ -360,6 +362,10 @@ def test_buffer_signal_keys_twins_through_the_resolver_and_recasts_busy_poll(wir
 
 
 def test_buffer_signal_with_the_switch_off_is_3_7_0(wired, monkeypatch):
+    # 3.7.0 identity too: E1 and stage [1] default ON since P6-H (3.11.0), and E1
+    # alone stamps attrs["origin_device"] on the window row.
+    set_origin_observer(False)
+    set_identity_canon(False)
     monkeypatch.setattr(main, "RESOURCE_DWELL", ResourceDwell(dwell_s=0))
     sig = _now_res(RAISE, eid=CEDGE_ID, n=9)
     main.buffer_signal(sig)

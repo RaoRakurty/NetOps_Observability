@@ -230,6 +230,7 @@ All three are off by default and the modules are inert until switched on
 | `CORRELATION_REPLICA_URLS` | *(empty)* | Explicit correlation replica base URLs to sum per-process parser counters over; empty = the single-replica default |
 | `CORR_SYSLOG_TOPIC` | `netops.syslog` | Point the syslog lane at a pre-screened topic instead of the raw one |
 | `CORR_FIDELITY_WEIGHTING` | `0` | Weigh evidence by parser/source fidelity tier |
+| `CORR_ORIGIN_OBSERVER` / `CORR_SERIES_ADMISSION` / `CORR_IDENTITY_CANON` | `1` | One box is one node across syslog, trap, controller and metrics (engine 3.11.0). Support-only rollback: `0` restores 3.10.0 behaviour; canonicalisation needs both of the other two |
 | `CORR_EVIDENCE_TOPICS` | *(unset)* | Evidence-class lanes to subscribe to. **Unset = all registered classes; empty = none.** Not written to `.env` for that reason |
 
 The sealed blobs live in `data/config-backups` and `data/pcap` (mode `0700`,

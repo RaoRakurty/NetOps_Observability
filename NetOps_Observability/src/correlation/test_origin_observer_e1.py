@@ -45,10 +45,26 @@ def origin_on():
     set_origin_observer(False)
 
 
+@pytest.fixture
+def origin_off():
+    """The legacy arm, pinned: the rule defaults ON since P6-H (ENGINE_SEMVER
+    3.11.0), so an OFF test states it rather than inheriting it."""
+    set_origin_observer(False)
+    yield
+
+
 @pytest.fixture(autouse=True)
 def _always_restore():
     yield
     set_origin_observer(False)
+
+
+def _use_resolver(monkeypatch) -> None:
+    """Both origin lookups read the fixture: the legacy tenant ∪ global one
+    (stage [1] off) and the tenant-only identity resolver stage [1] moves E1 onto
+    (P6 PR-E, plan OD2) — in force by default since P6-H."""
+    monkeypatch.setattr(main, "cached_entity_resolver_for", lambda tenant: resolver())
+    monkeypatch.setattr(main, "cached_identity_resolver_for", lambda tenant: resolver())
 
 
 def resolver() -> EntityResolver:
@@ -101,7 +117,7 @@ def test_trap_plus_controller_relay_of_one_device_never_confirms(origin_on) -> N
     assert v.tier is not VerdictTier.CONFIRMED
 
 
-def test_syslog_hostname_plus_snmp_id_confirms_today() -> None:
+def test_syslog_hostname_plus_snmp_id_confirms_with_the_rule_off(origin_off) -> None:
     assert assess([syslog_by_hostname(DEVICE_ID), snmp_episode_by_id(DEVICE_ID)]).tier is VerdictTier.CONFIRMED
 
 
@@ -154,18 +170,18 @@ def test_the_verdict_never_rises() -> None:
 
 # ── OFF is byte-identical ──────────────────────────────────────────────────────
 
-def test_off_witness_carries_no_origin() -> None:
+def test_off_witness_carries_no_origin(origin_off) -> None:
     assert witness_of(trap_from_device(DEVICE_ID)).origin == ""
 
 
-def test_off_memo_key_ignores_origin() -> None:
+def test_off_memo_key_ignores_origin(origin_off) -> None:
     a = rank_memo.signal_projection(trap_from_device(DEVICE_ID))
     b = rank_memo.signal_projection(trap_from_device("someone-else"))
     assert a == b, "with the flag off the origin must not reach the memo key"
 
 
-def test_off_window_entry_stamps_nothing(monkeypatch) -> None:
-    monkeypatch.setattr(main, "cached_entity_resolver_for", lambda tenant: resolver())
+def test_off_window_entry_stamps_nothing(origin_off, monkeypatch) -> None:
+    _use_resolver(monkeypatch)
     sig = syslog_by_hostname()
     assert main.origin_observer_enabled() is False
     assert ORIGIN_DEVICE_ATTR not in sig.attrs
@@ -180,7 +196,7 @@ def test_on_memo_key_separates_origins(origin_on) -> None:
 # ── canonicalisation at the window entry ───────────────────────────────────────
 
 def test_hostname_and_inventory_id_canonicalise_to_one_origin(origin_on, monkeypatch) -> None:
-    monkeypatch.setattr(main, "cached_entity_resolver_for", lambda tenant: resolver())
+    _use_resolver(monkeypatch)
     by_name = main._stamp_origin_device(syslog_by_hostname())
     by_id = main._stamp_origin_device(snmp_episode_by_id())
     assert by_name.attrs[ORIGIN_DEVICE_ATTR] == by_id.attrs[ORIGIN_DEVICE_ATTR] == DEVICE_ID
@@ -188,21 +204,21 @@ def test_hostname_and_inventory_id_canonicalise_to_one_origin(origin_on, monkeyp
 
 
 def test_an_address_canonicalises_too(origin_on, monkeypatch) -> None:
-    monkeypatch.setattr(main, "cached_entity_resolver_for", lambda tenant: resolver())
+    _use_resolver(monkeypatch)
     flow = make_signal("192.168.222.104", ModalityClass.PASSIVE_FLOW, source=Source.FLOW,
                        collection_path="flow_export", kind="flow_volume_anomaly")
     assert main._stamp_origin_device(flow).attrs[ORIGIN_DEVICE_ATTR] == DEVICE_ID
 
 
 def test_an_ambiguous_name_is_never_guessed(origin_on, monkeypatch) -> None:
-    monkeypatch.setattr(main, "cached_entity_resolver_for", lambda tenant: resolver())
+    _use_resolver(monkeypatch)
     sig = make_signal("core", ModalityClass.CONTROL_PLANE, source=Source.SYSLOG, kind="link_state_change")
     assert main._stamp_origin_device(sig).attrs[ORIGIN_DEVICE_ATTR] == "core", \
         "an ambiguous token must stay itself, never become one of the devices it could mean"
 
 
 def test_the_controller_origin_is_the_reported_device_not_the_controller(origin_on, monkeypatch) -> None:
-    monkeypatch.setattr(main, "cached_entity_resolver_for", lambda tenant: resolver())
+    _use_resolver(monkeypatch)
     stamped = main._stamp_origin_device(controller_relay_of_device("vEdge-20"))
     assert stamped.attrs[ORIGIN_DEVICE_ATTR] == DEVICE_ID
     bare = main._stamp_origin_device(controller_relay_of_device())
@@ -210,13 +226,13 @@ def test_the_controller_origin_is_the_reported_device_not_the_controller(origin_
 
 
 def test_a_probe_gets_no_origin(origin_on, monkeypatch) -> None:
-    monkeypatch.setattr(main, "cached_entity_resolver_for", lambda tenant: resolver())
+    _use_resolver(monkeypatch)
     probe = make_signal("agent-1", ModalityClass.ACTIVE_PROBE)
     assert ORIGIN_DEVICE_ATTR not in main._stamp_origin_device(probe).attrs
 
 
 def test_stamping_builds_a_new_attrs_dict(origin_on, monkeypatch) -> None:
-    monkeypatch.setattr(main, "cached_entity_resolver_for", lambda tenant: resolver())
+    _use_resolver(monkeypatch)
     sig = syslog_by_hostname()
     original = sig.attrs
     stamped = main._stamp_origin_device(sig)
