@@ -328,7 +328,7 @@ export const NAV: NavSection[] = [
       // Measured paths tab was retired on 2026-11-22: each measured path is on
       // the row it measures. The old leaves (flowtrace, tunnels, wan-paths) and
       // the measured tab are aliases below, so every bookmark lands on a tab.
-      { id: "paths", label: "Paths", icon: "route", render: () => <PathsPage />, subItems: [
+      { id: "paths", label: "Paths", icon: "route", render: () => <PathsPage />, collapsible: true, subItems: [
         { id: "tunnels", label: "Tunnels" },
         { id: "wan-circuits", label: "WAN circuits" },
       ] },
@@ -344,7 +344,7 @@ export const NAV: NavSection[] = [
       // Applications (owner IA, 2026-09-07) — the provider-neutral application
       // layer the identity engine and the catalogues fill, sitting beside the
       // device inventory because it answers the same question: what do I own.
-      { id: "applications", label: "Applications", icon: "app-window", render: () => <ApplicationsObservability />, subItems: [
+      { id: "applications", label: "Applications", icon: "app-window", render: () => <ApplicationsObservability />, collapsible: true, subItems: [
         { id: "catalog", label: "Catalog" }, { id: "appmap", label: "Application Map" },
         { id: "registries", label: "Registries" }, { id: "business", label: "Business Services" },
       ] },
@@ -352,7 +352,7 @@ export const NAV: NavSection[] = [
       { id: "interfaces", label: "Interfaces & Optics", icon: "plug", render: () => <PortsWorkbench /> },
       // Sites — the promoted sites surface; the Device Geomap is folded in as
       // its Map tab (deep links: #/infrastructure/sites/{map|sites|locations}).
-      { id: "sites", label: "Sites", icon: "map-pin", render: () => <Sites />, subItems: [
+      { id: "sites", label: "Sites", icon: "map-pin", render: () => <Sites />, collapsible: true, subItems: [
         { id: "map", label: "Map" },
         { id: "sites", label: "Manage Sites" },
         { id: "locations", label: "Set Locations" },
@@ -410,6 +410,7 @@ export const NAV: NavSection[] = [
       {
         id: "threat", label: "Threat Detection", icon: "radar",
         render: (c) => <SecurityThreatDetection sinceSeconds={c.rangeMinutes * 60} />,
+        collapsible: true, // owner 2026-11-30
         subItems: [
           { id: "detections", label: "Detections" },
           { id: "behavior", label: "Network Behavior" },
@@ -417,6 +418,7 @@ export const NAV: NavSection[] = [
       },
       {
         id: "compliance", label: "Compliance", icon: "clipboard-check", render: () => <SecurityCompliance />,
+        collapsible: true, // owner 2026-11-30
         subItems: [
           { id: "controls", label: "Control set" },
           { id: "drift", label: "Drift & baselines" },
@@ -443,7 +445,7 @@ export const NAV: NavSection[] = [
       // One leaf, three tabs (2026-11-22). The BGP tab is the consolidated BGP
       // outage screen (item 10, 2026-08-25), formerly its own "BGP Operations"
       // leaf: its "sessions down or flapping" duplicated this page's BGP charts.
-      { id: "protocols", label: "Protocol Monitoring", icon: "share", group: "Metric Dashboards", render: (c) => <ProtocolsPage rangeMinutes={c.rangeMinutes} />, subItems: [
+      { id: "protocols", label: "Protocol Monitoring", icon: "share", group: "Metric Dashboards", render: (c) => <ProtocolsPage rangeMinutes={c.rangeMinutes} />, collapsible: true, subItems: [
         { id: "bgp", label: "BGP" }, { id: "ospf", label: "OSPF" }, { id: "isis", label: "IS-IS" },
       ] },
       { id: "reports", label: "Reports", icon: "file-text", render: () => <Reports /> },
@@ -490,6 +492,8 @@ export const NAV: NavSection[] = [
       // shapes are tenant-scoped (requirePerm + tenant filter).
       {
         id: "discovery", label: "Discovery", icon: "radio-tower", group: "Data sources", render: () => <DiscoveryHub />,
+        // Collapsible (owner 2026-11-30): its six sections fold under it.
+        collapsible: true,
         subItems: [
           { id: "snmp", label: "SNMP Profiles" },
           { id: "scan", label: "Network Scan" },
@@ -512,6 +516,8 @@ export const NAV: NavSection[] = [
       // The old #/admin/ticket-delivery is an alias to its Deliveries step.
       {
         id: "ticketing", label: "RCA Tickets", icon: "ticket", group: "Incident response", render: () => <RcaTickets />,
+        // Collapsible (owner 2026-11-30): its sections fold under it.
+        collapsible: true,
         subItems: [
           { id: "deliveries", label: "Deliveries" },
           { id: "cases", label: "Vendor case routing" },
@@ -535,6 +541,8 @@ export const NAV: NavSection[] = [
       // leaves (network-context, iris-runbooks, iris-learning) are aliases below.
       {
         id: "iris", label: "Iris", icon: "copilot", group: "Iris", render: () => <IrisAdmin />,
+        // Collapsible (owner 2026-11-30): its tabs fold under it.
+        collapsible: true,
         subItems: [
           { id: "ai-models", label: "AI models" },
           { id: "knowledge", label: "Knowledge" },
@@ -545,6 +553,8 @@ export const NAV: NavSection[] = [
       { id: "identity", label: "Identity & Access", icon: "users", group: "People & access", render: () => <IdentityAccess /> },
       {
         id: "api", label: "API Access", icon: "key", group: "People & access", render: () => <ApiAccessAdmin />,
+        // Collapsible (owner 2026-11-30).
+        collapsible: true,
         subItems: [
           { id: "keys", label: "Generate API key" },
           { id: "token", label: "Token Policy" },

@@ -77,13 +77,17 @@ describe("NavFlyout collapsible leaves", () => {
     expect(within(menu).getByRole("menuitem", { name: /^Cloud[▸▾]?$/ })).toHaveAttribute("aria-expanded", "true");
   });
 
-  it("leaves non-collapsible leaves as before: sub-items shown, click navigates", () => {
+  it("every leaf with sub-items folds them (owner 2026-11-30): Paths toggles, a plain leaf navigates", () => {
     const investigate = NAV.find((s) => s.id === "investigate") as NavSection;
     const { menu, onNavigate } = renderFlyout(investigate);
-    const paths = within(menu).getByRole("menuitem", { name: "Paths" });
-    expect(paths).not.toHaveAttribute("aria-expanded");
-    expect(within(menu).getByRole("menuitem", { name: "Tunnels" })).toBeInTheDocument();
+    const paths = within(menu).getByRole("menuitem", { name: /^Paths[▸▾]?$/ });
+    expect(paths).toHaveAttribute("aria-expanded", "false");
+    expect(within(menu).queryByRole("menuitem", { name: "Tunnels" })).toBeNull();
     fireEvent.click(paths);
-    expect(onNavigate).toHaveBeenCalledWith("investigate/paths");
+    expect(onNavigate).not.toHaveBeenCalled();
+    expect(within(menu).getByRole("menuitem", { name: "Tunnels" })).toBeInTheDocument();
+    const plain = (investigate.children ?? []).find((l) => !l.subItems?.length)!;
+    fireEvent.click(within(menu).getByRole("menuitem", { name: plain.label }));
+    expect(onNavigate).toHaveBeenCalledWith(`investigate/${plain.id}`);
   });
 });

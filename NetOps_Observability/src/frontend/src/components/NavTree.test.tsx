@@ -94,8 +94,8 @@ describe("NavTree", () => {
 
   it("routes a page click to section/leaf", () => {
     const p = tree();
-    fireEvent.click(screen.getByTestId("nt-leaf-infrastructure-sites"));
-    expect(p.onNavigate).toHaveBeenCalledWith("infrastructure/sites");
+    fireEvent.click(screen.getByTestId("nt-leaf-infrastructure-devices"));
+    expect(p.onNavigate).toHaveBeenCalledWith("infrastructure/devices");
   });
 
   it("a collapsible page toggles its tabs instead of navigating", () => {
