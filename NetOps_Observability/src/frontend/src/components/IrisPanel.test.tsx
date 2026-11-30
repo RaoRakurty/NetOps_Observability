@@ -30,6 +30,10 @@ import { carriedIrisView, resetIrisViewForTest, setCarriedIrisView, setIrisView 
 
 const probe = vi.hoisted(() => ({ mounts: 0, unmounts: 0, asks: [] as string[] }));
 
+// The header control reads open problems for a subject on screen (tracker 386,
+// iris/notice.ts); none here, so it stays quiet.
+vi.mock("../services/api", () => ({ api: { correlations: () => Promise.resolve({ data: [] }) } }));
+
 vi.mock("../tabs/Iris", async () => {
   const { useEffect: useEff } = await import("react");
   const { useShell: useSh } = await import("../context/shell");
