@@ -3,9 +3,9 @@ topic: policy.defaults
 question: What happens with no policy?
 keywords: default policy, no policy, safe default, opt in destinations
 ---
-ServiceNow gets a safe default: a customer-facing, confirmed fault opens an
-incident, while internal, probe-only and undetermined ones are held. Every
-other destination is strictly opt-in — no PagerDuty, Slack or Jira policy
-means no delivery to them at all. At most one policy may be enabled per
-destination; if two are, auto-ticketing is held for the tenant until you
-disable one.
+With no ServiceNow rule, a built-in rule applies: confirmed causes, or
+suspected ones that are critical, open a ServiceNow incident when something
+customer-facing is affected. Every other destination is opt-in: no PagerDuty,
+Slack, Teams or Jira rule means nothing is sent there. Only one rule can be on
+per destination; if two are on, that destination is held until you turn one
+off.

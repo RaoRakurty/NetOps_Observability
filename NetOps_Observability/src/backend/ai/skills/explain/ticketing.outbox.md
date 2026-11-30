@@ -3,9 +3,10 @@ topic: ticketing.outbox
 question: What is the ticket delivery outbox?
 keywords: ticket outbox, queued failed delivered, last error, audit trail
 ---
-Everything auto-ticketing has queued, failed or delivered to the external
-system, with the provider's own refusal text on the row that failed and every
-recorded transition beside it. It is the place to tell "the policy never
-fired" apart from "the row is queued behind a provider that is refusing us".
-Policies and destinations themselves are configured under Ticketing &
-Automation.
+Every delivery auto-ticketing has made to an external system, failed ones
+first, with the provider's own refusal on the row that failed (Administration
+→ RCA Tickets → Deliveries). Tickets filed lists each root cause with its
+ticket number and state; History records every ticket action. It is the place
+to tell "the rule never fired" apart from "the destination is refusing us".
+Retry is offered where it works: a failed ServiceNow ticket can be asked for
+again; other destinations are sent again on the next sweep once fixed.

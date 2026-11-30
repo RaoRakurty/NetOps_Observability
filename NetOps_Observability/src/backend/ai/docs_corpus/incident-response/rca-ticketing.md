@@ -33,12 +33,20 @@ The lane is opt-in and dormant by default.
 1. Set `FEATURE_RCA_TICKETING=true`.
 2. Restart the api service.
 
-### Step 2: set the policy
+### Step 2: add a ticket rule
 
-1. Go to **Administration → Incident response → RCA Tickets**.
-2. Set the destination in **external system**.
-3. Set **minimum verdict** to `suspected` or `confirmed`.
-4. Set the guardrails. The shipped default policy is deliberately narrow:
+1. Go to **Administration → RCA Tickets → Ticket rules** and choose **New rule**.
+2. **Where**: pick the destination and name the rule. Only one rule can be on
+   per destination.
+3. **When**: choose **Confirmed causes only** or **Suspected or confirmed
+   causes**, and the guardrails below (each is a switch with an example).
+4. **Priority** (ServiceNow only): assignment group, impact and urgency;
+   **Priority for confirmed causes** pins the per-verdict mapping.
+5. Choose **Create rule**. **Test a rule** checks it against a described root
+   cause without creating anything.
+
+With no ServiceNow rule, the built-in rule below applies and is shown in the
+list as **Built-in rule**. Its settings:
 
 | Setting | Default | What it does |
 |---|---|---|
@@ -50,8 +58,6 @@ The lane is opt-in and dormant by default.
 | `allow_validation_scenarios` | off | A validation or fault-injection scenario never files a production ticket. |
 | `require_persistence_seconds` | 0 | A case must persist this long before it files. |
 | `default_impact`, `default_urgency` | 2, 2 | The ServiceNow priority mapping for a suspected case. |
-
-5. Save.
 
 | Route | Permission | What it does |
 |---|---|---|
