@@ -1890,6 +1890,44 @@
       "notes": "nav-leaf coverage (N-G1): Administration → Incident Response → RCA Tickets → Vendor case routing"
     },
     {
+      "id": "docs-201",
+      "category": "docs",
+      "question": "RCA Tickets says a destination won't open tickets. Why, and what do I fix?",
+      "expect": {
+        "slugs": [
+          "incident-response/ticket-delivery",
+          "incident-response/rca-ticketing"
+        ]
+      },
+      "nav": "admin/ticketing/status",
+      "notes": "nav-leaf coverage (N-G1): Administration → Incident Response → RCA Tickets → Status (2026-11-30 redesign: per-destination 'Won't open' reasons)"
+    },
+    {
+      "id": "docs-202",
+      "category": "docs",
+      "question": "Where do I connect ServiceNow or Jira for RCA tickets?",
+      "expect": {
+        "slugs": [
+          "incident-response/integrations",
+          "incident-response/rca-ticketing"
+        ]
+      },
+      "nav": "admin/ticketing/destinations",
+      "notes": "nav-leaf coverage (N-G1): Administration → Incident Response → RCA Tickets → Destinations (setup step 1)"
+    },
+    {
+      "id": "docs-203",
+      "category": "docs",
+      "question": "How do I make only confirmed, customer-facing root causes open a ticket?",
+      "expect": {
+        "slugs": [
+          "incident-response/rca-ticketing"
+        ]
+      },
+      "nav": "admin/ticketing/rules",
+      "notes": "nav-leaf coverage (N-G1): Administration → Incident Response → RCA Tickets → Ticket rules (guided rule pop-up)"
+    },
+    {
       "id": "docs-123",
       "category": "docs",
       "question": "When the controller and SNMP report different versions for a device, which one does Iris believe and can I change the order?",
