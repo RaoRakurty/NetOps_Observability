@@ -560,7 +560,8 @@ def test_a_banner_line_has_no_time_and_is_read_at_receive_time_unflagged(edge: H
     assert abs((_ts(doc["timestamp"]) - datetime.now(timezone.utc)).total_seconds()) < RECORD_TOLERANCE_S, doc
     assert re.fullmatch(rf"boot:{re.escape(edge.sender_ip)}:\d{{4}}-\d\d-\d\dT\d\d:\d\d",
                         doc["correlation_key"]), doc
-    assert doc["title"] == f"{edge.sender_ip} booted Cisco IOS XE 17.3.2", doc
+    assert doc["title"] == (f"{edge.sender_ip} booted Cisco IOS XE 17.3.2 (Amsterdam), "
+                            "image X86_64_LINUX_IOSD-UNIVERSALK9-M"), doc
 
 
 #: A sequence number with no time that already read correctly: the banner's shape must

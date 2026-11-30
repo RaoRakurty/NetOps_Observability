@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { render } from "@testing-library/react";
 import { Breakable, EventHeader, KvRow } from "./EventSections";
 import { toEventView } from "../../lib/eventModel";
-import { CPU_GOLDEN } from "../../lib/eventFixtures";
+import { CPU_GOLDEN, CPU_INFO } from "../../lib/eventFixtures";
 
 describe("Breakable identifiers", () => {
   it("wraps only after its separators and keeps the text whole", () => {
@@ -45,5 +45,22 @@ describe("EventHeader", () => {
     const { container } = render(<EventHeader view={v} titleId="t" />);
     expect(container.querySelector(".evd-title")?.textContent).toBe(v.title);
     expect(container.textContent).not.toContain(v.subtitle);
+  });
+  it("says the severity once: one glyph (the tile) and one word (the pill)", () => {
+    for (const hit of [CPU_GOLDEN, CPU_INFO]) {
+      const v = toEventView(hit);
+      const { container, unmount } = render(<EventHeader view={v} titleId="t" />);
+      const head = container.querySelector(".evd-head-main")!;
+      // No glyph beside the word: the tile already draws it.
+      expect(head.querySelectorAll("svg")).toHaveLength(head.querySelectorAll(".evd-chip svg").length);
+      expect(container.querySelector(".evd-head-tile svg")).not.toBeNull();
+      const word = v.severity.label;
+      expect(word).not.toBe("");
+      expect(container.querySelector("[data-testid='event-severity']")?.textContent).toBe(word);
+      // The headline line holds the word once and the title, nothing else.
+      const line = container.querySelector(".evd-head-line")!;
+      expect(line.textContent).toBe(`${word}${v.title}`);
+      unmount();
+    }
   });
 });
