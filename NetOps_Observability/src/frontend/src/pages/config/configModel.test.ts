@@ -25,6 +25,8 @@ import {
   fmtChurn,
   shortSha,
   statusBadge,
+  captureFailed,
+  isLoginMissing,
 } from "./configModel";
 import type { ConfigStatus } from "../../services/api";
 
@@ -86,6 +88,21 @@ describe("statusBadge — four states plus the two honest edges", () => {
     expect(b.label).toBe("Capture failed");
     expect(b.tone).toBe("bad");
     expect(b.help).toBe("ssh auth failed");
+  });
+
+  it("surfaces a failure recorded as unknown + last_error, even with no capture ever", () => {
+    // What the backend writes when every attempt failed (owner report 2026-11-30).
+    const b = statusBadge(status({ state: "unknown", last_error: "No SSH login is set for configuration backup." }));
+    expect(b).toMatchObject({ label: "Capture failed", tone: "bad" });
+    expect(b.help).toContain("No SSH login");
+    expect(captureFailed(status({ state: "unknown", last_error: "  " }))).toBe(false);
+    expect(captureFailed(null)).toBe(false);
+  });
+
+  it("recognises only the 409 backup_login_missing refusal as the no-login case", () => {
+    expect(isLoginMissing(new Error('409 Conflict: {"code":"backup_login_missing","error":"x"}'))).toBe(true);
+    expect(isLoginMissing(new Error('409 Conflict: {"error":"no command"}'))).toBe(false);
+    expect(isLoginMissing(new Error('500 Internal: backup_login_missing'))).toBe(false);
   });
 
   it("offers All plus the four states as filter chips", () => {

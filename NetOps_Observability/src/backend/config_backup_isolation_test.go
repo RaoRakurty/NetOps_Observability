@@ -87,6 +87,7 @@ func cfgServer(t *testing.T) *cfgFixture {
 	t.Setenv("CONFIG_BACKUP_VERSIONS_FILE", fx.versions)
 	t.Setenv("CONFIG_DRIFT_STATE_FILE", fx.states)
 	t.Setenv(configstore.EnvDir, fx.blobs)
+	t.Setenv("CONFIG_BACKUP_LOGINS_FILE", dir+"/backup_logins.json")
 
 	// Seed through the module's OWN stores (a second instance over the same
 	// paths), so the rows the wired manager loads are byte-identical to rows a

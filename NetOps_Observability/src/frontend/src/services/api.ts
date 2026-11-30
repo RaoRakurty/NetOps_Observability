@@ -4250,9 +4250,38 @@ export type ConfigStatus = {
   golden_sha?: string | null;
   last_error?: string;
   next_scheduled_at?: string;
+  /** True while a capture of this device is in flight ("Back up now" polls it). */
+  capturing?: boolean;
 };
 
 export type ConfigDriftRow = ConfigStatus & { device_name: string };
+
+/** Where the login a backup would use comes from (resolution order). */
+export type BackupLoginSource = "tenant" | "platform" | "install" | "none";
+
+/** GET/PUT/DELETE /api/config/backup-login — never carries a secret. */
+export type BackupLoginView = {
+  /** "tenant": this workspace's own login; "platform": the platform default. */
+  scope: "tenant" | "platform";
+  login: {
+    configured: boolean;
+    username?: string;
+    method?: "password" | "key" | "key+password";
+    updated_at?: string;
+    updated_by?: string;
+  };
+  effective: BackupLoginSource;
+  can_edit: boolean;
+  where: string;
+};
+
+/** The write body. Empty secrets on an update keep the stored ones. */
+export type BackupLoginInput = {
+  username: string;
+  password?: string;
+  private_key?: string;
+  passphrase?: string;
+};
 
 export type ConfigDriftPage = {
   items: ConfigDriftRow[];
@@ -8433,7 +8462,10 @@ export const api = {
       `/api/devices/${encodeURIComponent(deviceId)}/config/diff?${p.toString()}`,
     );
   },
-  /** 202 + {job_id,status} on accept; 429 when a capture is already running. */
+  /**
+   * 202 + {job_id,status} on accept; 429 when a capture is already running;
+   * 409 + {error, code?} when it cannot start (code backup_login_missing).
+   */
   configBackup: (deviceId: string) =>
     request<ConfigBackupJob>(`/api/devices/${encodeURIComponent(deviceId)}/config/backup`, {
       method: "POST",
@@ -8445,6 +8477,11 @@ export const api = {
     }),
   configStatus: (deviceId: string) =>
     request<ConfigStatus>(`/api/devices/${encodeURIComponent(deviceId)}/config/status`),
+  /** The backup login for the caller's own scope (§3a: no tenant parameter). */
+  configBackupLogin: () => request<BackupLoginView>("/api/config/backup-login"),
+  configSetBackupLogin: (body: BackupLoginInput) =>
+    request<BackupLoginView>("/api/config/backup-login", { method: "PUT", body: JSON.stringify(body) }),
+  configClearBackupLogin: () => request<BackupLoginView>("/api/config/backup-login", { method: "DELETE" }),
   /** Fleet drift list — server-scoped to the caller's tenant (§3a). */
   configDriftList: (q: ConfigDriftQuery = {}) => {
     const qs = configDriftParams(q);

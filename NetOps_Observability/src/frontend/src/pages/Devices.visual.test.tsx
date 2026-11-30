@@ -26,6 +26,9 @@ const mockApi = vi.hoisted(() => ({
   setDeviceSite: vi.fn(),
   clearDeviceSite: vi.fn(),
   configDriftList: vi.fn(),
+  configBackupLogin: vi.fn(),
+  configBackup: vi.fn(),
+  configStatus: vi.fn(),
   myScopes: vi.fn().mockResolvedValue({ scopes: [], all_tenants: false }),
 }));
 
@@ -129,9 +132,26 @@ describe("the Devices page in the visual language", () => {
 describe("states and descriptive values", () => {
   it("maps config sync to status kinds", () => {
     expect(syncLabel(undefined).kind).toBe("neutral");
-    expect(syncLabel({ device_id: "d", state: "in_sync", last_capture_at: "2026-11-24T00:00:00Z" } as never).kind).toBe("in-sync");
-    expect(syncLabel({ device_id: "d", state: "drifted", last_capture_at: "2026-11-24T00:00:00Z" } as never).kind).toBe("bad");
+    expect(syncLabel({ device_id: "d", state: "in_sync", last_capture_at: "2026-11-24T00:00:00Z", golden_sha: "g" } as never).kind).toBe("in-sync");
+    expect(syncLabel({ device_id: "d", state: "drifted", last_capture_at: "2026-11-24T00:00:00Z", golden_sha: "g" } as never).kind).toBe("bad");
     expect(syncLabel({ device_id: "d", state: "failed", last_capture_at: "2026-11-24T00:00:00Z" } as never).kind).toBe("failed");
+  });
+
+  // Owner report 2026-11-30: "Sync says not captured" while every capture had
+  // FAILED (no backup login) — the failure and its reason must win.
+  it("shows a failed last attempt as Capture failed with its reason, not as Not captured", () => {
+    const r = syncLabel({ device_id: "d", state: "unknown", last_error: "No SSH login is set for configuration backup." } as never);
+    expect(r).toMatchObject({ label: "Capture failed", kind: "failed" });
+    expect(r.help).toContain("No SSH login is set");
+    expect(syncLabel({ device_id: "d", state: "unknown" } as never).label).toBe("Not captured");
+  });
+
+  it("says No baseline for a backed-up device with no golden baseline", () => {
+    for (const state of ["changed", "in_sync"]) {
+      expect(syncLabel({ device_id: "d", state, last_capture_at: "2026-11-24T00:00:00Z" } as never))
+        .toMatchObject({ label: "No baseline", kind: "neutral" });
+    }
+    expect(syncLabel({ device_id: "d", state: "changed", last_capture_at: "2026-11-24T00:00:00Z", golden_sha: "g" } as never).label).toBe("Not in sync");
   });
 
   it("tells descriptive slices apart by shades of one neutral, never a hue", () => {
@@ -139,5 +159,50 @@ describe("states and descriptive values", () => {
       const c = neutralShade("x", i);
       expect(c).toMatch(/^color-mix\(in srgb, var\(--fg-muted, var\(--muted\)\) \d+%, transparent\)$/);
     }
+  });
+});
+
+// Owner report 2026-11-30: "Backup now doesn't work. Sync says not captured."
+describe("configuration backup in the inventory", () => {
+  function setupConfig(effective: string) {
+    setup([fleet[0]]);
+    mockApi.features.mockResolvedValue({ config_backup: true });
+    mockApi.configDriftList.mockResolvedValue({
+      items: [{ device_id: "c40", device_name: "cEDGE-40", state: "unknown",
+        last_error: "No SSH login is set for configuration backup. Set a read-only login under Infrastructure → Config Drift → Backup login, then back up again." }],
+      next_cursor: null, total: 1,
+    });
+    mockApi.configBackupLogin.mockResolvedValue({ scope: "tenant", login: { configured: false }, effective, can_edit: true, where: "x" });
+  }
+
+  it("says plainly that backups need a login, with a link to set it", async () => {
+    setupConfig("none");
+    render(<Devices />);
+    const banner = await screen.findByText(/Configuration backup needs a read-only SSH login/);
+    expect(banner).toBeTruthy();
+    expect(screen.getAllByRole("link", { name: "Set the backup login" })[0].getAttribute("href")).toBe("#/infrastructure/config-drift");
+    // The Sync column shows the failure, not "Not captured".
+    expect(await screen.findByText("Capture failed")).toBeTruthy();
+    expect(screen.queryByText("Not captured")).toBeNull();
+  });
+
+  it("shows no banner once a login resolves", async () => {
+    setupConfig("platform");
+    render(<Devices />);
+    await screen.findByText("Capture failed");
+    expect(screen.queryByText(/Configuration backup needs a read-only SSH login/)).toBeNull();
+  });
+
+  it("marks a Back up now refused for want of a login as Needs login, linked to the place to set it", async () => {
+    setupConfig("platform");
+    mockApi.configBackup.mockRejectedValue(new Error(
+      '409 Conflict: {"code":"backup_login_missing","error":"No SSH login is set for configuration backup."}'));
+    render(<Devices />);
+    const row = (await screen.findByText("cEDGE-40")).closest(".dtv-row") as HTMLElement;
+    fireEvent.click(await within(row).findByRole("button", { name: "Back up now" }));
+    const chip = await within(row).findByText("Needs login");
+    expect(chip.closest("a")?.getAttribute("href")).toBe("#/infrastructure/config-drift");
+    expect(await screen.findByText(/Configuration backup needs a read-only SSH login/)).toBeTruthy();
+    expect(mockApi.configStatus).not.toHaveBeenCalled();
   });
 });
