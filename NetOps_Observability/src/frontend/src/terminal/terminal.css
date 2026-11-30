@@ -42,7 +42,7 @@
   background: none; border: 0; color: inherit; font: inherit; cursor: pointer;
 }
 .ct-tab-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ct-tab-split { font-size: 11px; padding: 0 5px; border-radius: 4px; border: 1px solid var(--ct-border); color: var(--ct-muted); }
+.ct-tab-split { font-size: 12.5px; line-height: 1.3; padding: 0 5px; border-radius: 4px; border: 1px solid var(--ct-border); color: var(--ct-muted); }
 .ct-tab-x { opacity: 0; margin-right: 6px; width: 20px; height: 20px; border-radius: 5px; display: grid; place-items: center; background: none; border: 0; color: var(--ct-muted); cursor: pointer; }
 .ct-tab:hover .ct-tab-x, .ct-tab.active .ct-tab-x, .ct-tab-x:focus-visible { opacity: 1; }
 .ct-tab-x:hover { background: color-mix(in srgb, var(--ct-fg) 10%, transparent); color: var(--ct-fg); }
@@ -155,7 +155,7 @@
 .ct-search input { width: 220px; height: 28px; border: 0; background: transparent; padding: 0 4px; }
 .ct-search input:focus { box-shadow: none; }
 .ct-search input.miss { color: var(--bad, var(--ct-fg)); }
-.ct-chip { height: 24px; min-width: 26px; padding: 0 6px; border-radius: 5px; background: none; border: 1px solid transparent; color: var(--ct-muted); font: 12px/1 var(--font-mono, ui-monospace, monospace); cursor: pointer; }
+.ct-chip { height: 24px; min-width: 26px; padding: 0 6px; border-radius: 5px; background: none; border: 1px solid transparent; color: var(--ct-muted); font: 12.5px/1 var(--font-mono, ui-monospace, monospace); cursor: pointer; }
 .ct-chip.on { border-color: var(--ct-accent); color: var(--ct-accent); }
 .ct-search .ct-icon { width: 24px; height: 24px; }
 
