@@ -233,12 +233,6 @@
     "stateBadges": 6,
     "reason": "visual-language phase 3 residual — replace with tokens / StatusChip when the page is next touched"
   },
-  "pages/admin/RcaTickets.tsx": {
-    "colours": 0,
-    "hueMaps": 0,
-    "stateBadges": 1,
-    "reason": "visual-language phase 3 residual — replace with tokens / StatusChip when the page is next touched"
-  },
   "pages/appobs/Registries.tsx": {
     "colours": 3,
     "hueMaps": 0,
@@ -492,7 +486,7 @@
     "reason": "theme tokens + legacy component rules; shrinks as pages move to the kit"
   },
   "tabs/admin.tsx": {
-    "colours": 3,
+    "colours": 1,
     "hueMaps": 0,
     "stateBadges": 5,
     "reason": "visual-language phase 3 residual — replace with tokens / StatusChip when the page is next touched"

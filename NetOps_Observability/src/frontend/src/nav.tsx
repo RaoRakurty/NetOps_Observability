@@ -519,8 +519,11 @@ export const NAV: NavSection[] = [
         // Collapsible (owner 2026-11-30): its sections fold under it.
         collapsible: true,
         subItems: [
+          { id: "status", label: "Status" },
+          { id: "destinations", label: "Destinations" },
+          { id: "rules", label: "Ticket rules" },
           { id: "deliveries", label: "Deliveries" },
-          { id: "cases", label: "Vendor case routing" },
+          { id: "cases", label: "Vendor cases" },
         ],
       },
       // Data handling — how a record is reshaped on the way in, and who was
