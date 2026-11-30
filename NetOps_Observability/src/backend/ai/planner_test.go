@@ -549,6 +549,12 @@ func deterministicRoute(q string) string {
 		return PlanRouteProduct
 	case "product_navigation":
 		return PlanRouteNavigation
+	case "baseline_take":
+		return PlanRouteBaseline
+	case "baseline_compare":
+		return PlanRouteCompare
+	case intentChangeReview, intentUpgradeProcedure, intentUpgradeReadiness:
+		return pl.Intent // the planner route ids (change_assist_route.go)
 	case "capability":
 		return ""
 	}

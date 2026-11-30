@@ -469,6 +469,7 @@ table wins where they disagree.** Each row was checked in code, not inferred fro
 | N-I5 | SHIPPED 2026-11-14 | `internal/irismcp` (protocol), `handleAIMCP` in `ai_handlers.go` (gates, curated tools, `executeAgentTool`), `iris_mcp_isolation_test.go` | — (write/request interfaces stay declined, §6) |
 | N-I6 | SHIPPED | `internal/chatops` + migration 0074; seam in `ai_handlers.go` (`chatopsAsk`) (2026-11-14) | Teams channel answers via a proactive 1:1; Slack Enterprise Grid org installs untested |
 | N-I7 | SHIPPED | `ai/recommend.go` (`42726a8a`), `Answer.Recommendations` | — (origin `similar_resolution` shipped 2026-11-13: a card grounded in a recorded fix) |
+| Change assistance (tracker 337, 2026-11-18) | SHIPPED (add-on-off routing 2026-11-30) | planner routes `change_review`, `upgrade_procedure`, `upgrade_readiness`, `baseline_take`, `baseline_compare`; with the AI add-on off the regex router routes the same phrasings to the same arms (`ai/change_assist_route.go`: subject + ask rules, a pasted plan's own words never reroute; baseline rules in `ai/baseline_answer.go`), dispatched before the compound split and the data arm; ratchet `TestChangeAssistanceRouterRatchet` over the paraphrase corpus (`ai/testdata/router_change_assist_floor.json`: 103 of 105 routed, none of them a dead end; before, `change_review` and `upgrade_procedure` 0 of 42 — they reached the upgrade-readiness method) | — |
 
 ### Phase A — Land the in-flight work and harden the runtime (foundation)
 
