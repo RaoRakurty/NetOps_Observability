@@ -59,7 +59,10 @@ var (
 	// dropped-letter typos.
 	reUpgradeWord = regexp.MustCompile(`\b(upg(ra|ar|r)d\w*|issu|new (code|image|release|version|software|firmware)|install (add|activate|commit))\b`)
 	// The PRODUCT's own upgrade is a product question, not a device's.
-	reProductUpgrade = regexp.MustCompile(`\b(correlix|the platform|the product|collectors?|licen[cs]es?|the app|the appliance|this install\w*|helm|the chart|the agent|the dashboard|the ui|the console|my plan|subscription|tier)\b`)
+	// So is a tenant runbook that stopped running after the PLATFORM upgraded
+	// (its proof is re-checked against the new release): "why did my runbook
+	// stop running after an upgrade" is about Iris, not a device.
+	reProductUpgrade = regexp.MustCompile(`\b(correlix|the platform|the product|collectors?|licen[cs]es?|the app|the appliance|this install\w*|helm|the chart|the agent|the dashboard|the ui|the console|my plan|subscription|tier|(my|our|the|a) runbooks? (stop\w*|broke\w*|fail\w*|no longer|is not|isn't|doesn't|won't|need\w* (a )?re-?check)|stop(ped|s)? running)\b`)
 	// How it is done.
 	reUpgradeProcedureCue = regexp.MustCompile(`\b(how (do|can|should|would) (i|we|you)|how to|procedures?|process|steps?|mop|runbook|walk me through|guide|instructions|before and after|install (add|activate|commit))\b`)
 	// Whether a device is ready for it.

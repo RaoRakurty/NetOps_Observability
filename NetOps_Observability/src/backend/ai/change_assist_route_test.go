@@ -54,6 +54,8 @@ func TestClassifyChangeAssistance(t *testing.T) {
 		"which changes caused incidents",
 		"who made the change on edge-1",
 		"how do I upgrade Correlix",
+		"why did my runbook stop running in Iris after an upgrade?",
+		"our runbook needs a re-check after the upgrade",
 		"how do I upgrade my licence to Enterprise",
 		"upgrade the collector",
 		"which devices need an upgrade",
