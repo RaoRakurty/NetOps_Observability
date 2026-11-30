@@ -898,6 +898,10 @@ function GroundedAnswer({ ans, onCite, onClose, onAsk, onInvestigate }: { ans: A
     pr ? "RCA" : cs ? "Live state" : mod ? (mod.display_name || "Module") : ans.mode === "unavailable" ? "Notice" : "Answer";
   // Universal fields (Response-Quality layer) — fall back to the per-mode payload.
   const missing = ans.missing_evidence?.length ? ans.missing_evidence : pr?.missing_evidence;
+  // Evidence the correlation engine found AGAINST its leading cause (tracker
+  // 336; ai/orchestrator.go splitEvidence). It can quote device text, so it
+  // renders as plain escaped text like every other bullet here (§15 LLM02).
+  const against = (pr?.contradicting_evidence ?? []).filter((e) => typeof e === "string" && e.trim() !== "");
   const owner = ans.recommended_owner || pr?.recommended_owner;
   // Provider-fallback chips are pulled OUT of the top badge row and shown once as
   // a small footer note (spec §1/§8) — never a loud top badge or a headline.
@@ -1022,6 +1026,15 @@ function GroundedAnswer({ ans, onCite, onClose, onAsk, onInvestigate }: { ans: A
 
       {/* Recommended owner (inferred when unassigned). */}
       {owner && <div className="op-kv"><span className="op-kv-k">Recommended owner</span> {owner}</div>}
+
+      {/* Evidence against the leading cause — shown beside what is missing, so
+          an RCA answer never reads as more certain than the engine is. */}
+      {against.length > 0 && (
+        <div className="op-section" data-testid="iris-evidence-against">
+          <div className="op-sec-h">Evidence against this cause</div>
+          <ul className="op-bullets">{against.map((e, i) => <li key={i}>{e}</li>)}</ul>
+        </div>
+      )}
 
       {/* Missing evidence — clean operational bullets. */}
       {missing && missing.length > 0 && (

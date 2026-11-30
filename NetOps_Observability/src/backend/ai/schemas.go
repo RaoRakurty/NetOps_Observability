@@ -256,6 +256,5 @@ type ProblemExplanation struct {
 	ContradictingEvidence []string `json:"contradicting_evidence"`
 	MissingEvidence       []string `json:"missing_evidence"`
 	RecommendedOwner      string   `json:"recommended_owner"`
-	ItsmNote              string   `json:"itsm_note"`
 	WhyFirst              []string `json:"why_first,omitempty"` // "why this is the top incident" (spec §4)
 }

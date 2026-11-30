@@ -11670,7 +11670,6 @@ export type AiProblemExplanation = {
   contradicting_evidence: string[];
   missing_evidence: string[];
   recommended_owner: string;
-  itsm_note: string;
   why_first?: string[]; // "why this is the top incident" (spec §4)
 };
 export type AiNavEntry = { feature: string; ui_route: string; required_permission: string; explanation: string; related_module: string };

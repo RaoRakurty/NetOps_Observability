@@ -62,6 +62,8 @@ product corpus — each claim spot-checked against the code before it entered th
    "any question" dead-ends. No structured (JSON-schema) model output exists anywhere.
 4. **Answers are strings** (`Timeline []string`, `ai/schemas.go:186`) — the UI cannot chart, table or
    diff anything. `ContradictingEvidence`/`ItsmNote` are declared and never populated (`schemas.go:188,191`).
+   *(Closed 2026-11-30, tracker 336: contradicting evidence is filled by `splitEvidence` and shown as
+   "Evidence against this cause" in the Iris answer; `ItsmNote` was removed.)*
 5. **No query layer for Iris.** Stores are tenant-scoped at the database (VM `extra_filters` via
    `metricsScopeFiltersFor` `metrics_query.go:115`; CH row policies via `chTenantScopeFor`
    `clickhouse_client.go:384`; OS `oslog.TenantFilter`; PG RLS) — a solid foundation — but queries are

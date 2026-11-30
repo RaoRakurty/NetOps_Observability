@@ -36,7 +36,7 @@ func (a *Answer) RewriteOperatorText(f func(string) string) {
 		r.Steps = all(r.Steps)
 	}
 	if p := a.Problem; p != nil {
-		p.Title, p.Summary, p.RootCauseHypothesis, p.ItsmNote = f(p.Title), f(p.Summary), f(p.RootCauseHypothesis), f(p.ItsmNote)
+		p.Title, p.Summary, p.RootCauseHypothesis = f(p.Title), f(p.Summary), f(p.RootCauseHypothesis)
 		p.Timeline = all(p.Timeline)
 		p.SupportingEvidence = all(p.SupportingEvidence)
 		p.ContradictingEvidence = all(p.ContradictingEvidence)

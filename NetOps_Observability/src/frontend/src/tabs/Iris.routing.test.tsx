@@ -638,3 +638,46 @@ describe("Iris — an entry point's question is asked once (found by e2e/irisFla
 
 // N-I3 (the active-probe opt-in) moved with the workspace access list to
 // pages/admin/IrisAdmin.test.tsx (owner 2026-11-19, "consolidate").
+
+// Tracker 336: the RCA answer shows the evidence the engine found AGAINST its
+// leading cause, as plain text (it can quote device text — §15 LLM02), and
+// shows nothing when there is none.
+describe("Iris — RCA answers show the evidence against the cause", () => {
+  function problemAnswer(contra: string[]): AiAnswer {
+    return citedAnswer({
+      mode: "problem_explanation",
+      intent: "problem_explanation",
+      text: "BGP to the provider is the suspected cause.",
+      problem: {
+        problem_id: "3f2c9a10-7b4e-4c1d-9e2a-1a2b3c4d5e6f", title: "BGP peer down on edge-1", verdict: "suspected",
+        confidence: "62%", summary: "", root_cause_hypothesis: "", timeline: [], supporting_evidence: ["peer idle"],
+        contradicting_evidence: contra, missing_evidence: [], recommended_owner: "",
+      },
+    });
+  }
+
+  it("lists each contradicting item under its own heading, escaped", async () => {
+    const hostile = `<img src=x onerror="window.__pwned=1"> one site healthy`;
+    aiAsk.mockResolvedValue(problemAnswer(["contradicting evidence present: the other uplink stayed up", hostile, "  "]));
+    await renderOpsis();
+    await screen.findByText(/How can I help/);
+    await ask("explain P-3f2c9a10");
+
+    const sec = await screen.findByTestId("iris-evidence-against");
+    expect(sec.textContent).toMatch(/Evidence against this cause/);
+    const items = sec.querySelectorAll("li");
+    expect(items).toHaveLength(2); // the blank item is not a bullet
+    expect(items[1].textContent).toBe(hostile); // shown as text…
+    expect(sec.querySelector("img")).toBeNull(); // …never as markup
+    expect((window as unknown as { __pwned?: number }).__pwned).toBeUndefined();
+  });
+
+  it("shows no section when the engine found nothing against the cause", async () => {
+    aiAsk.mockResolvedValue(problemAnswer([]));
+    await renderOpsis();
+    await screen.findByText(/How can I help/);
+    await ask("explain P-3f2c9a10");
+    await screen.findByText(/suspected cause/);
+    expect(screen.queryByTestId("iris-evidence-against")).toBeNull();
+  });
+});
