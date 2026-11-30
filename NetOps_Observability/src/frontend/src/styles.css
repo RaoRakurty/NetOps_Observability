@@ -1206,8 +1206,12 @@ code, kbd, pre, .mono, td.mono {
 }
 
 /* ===== Device detail page (DeviceDetailPage) — full-screen tabbed drill-down ===== */
-.ddp-scrim { position: fixed; inset: 0; background: var(--scrim, rgba(8,10,16,.55)); backdrop-filter: blur(3px); z-index: 1000; display: flex; }
-.ddp { margin: auto; width: min(1200px, 96vw); max-height: 94vh; overflow: auto;
+/* The device drill-down covers the workspace, not the top bar or a docked Iris:
+   the ✦ Iris control (and its "noticed" dot, tracker 386) and the Iris column
+   stay usable while a device is open — "Ask Iris about this device" answers
+   beside it instead of behind it. */
+.ddp-scrim { position: fixed; inset: 0; top: var(--topbar-h, 0px); right: var(--iris-dock-w, 0px); background: var(--scrim, rgba(8,10,16,.55)); backdrop-filter: blur(3px); z-index: 1000; display: flex; }
+.ddp { margin: auto; width: min(1200px, 96%); max-height: 94%; overflow: auto;
   background: var(--bg); border: 1px solid var(--panel-border, var(--border));
   border-radius: var(--r-3, 12px); box-shadow: var(--shadow-pop, 0 20px 60px rgba(0,0,0,.4)); }
 .ddp-head { position: relative; padding: 16px 20px 12px; border-bottom: 1px solid var(--panel-border, var(--border)); }
@@ -2692,6 +2696,15 @@ code, kbd, pre, .mono, td.mono {
   transition: color .14s ease, background-color .14s ease, border-color .14s ease;
 }
 .iris-launch svg { color: var(--mod-copilot); flex: none; }
+/* "Iris noticed something" (tracker 386): an amber dot on the sparkle while the
+   subject on screen has an open problem. Amber = warning (visual language rule
+   3); the words are the control's name and tooltip, never the colour alone. */
+.iris-launch-mark { position: relative; display: inline-flex; flex: none; }
+.iris-notice-dot {
+  position: absolute; top: -2px; right: -3px; width: 7px; height: 7px; border-radius: 50%;
+  background: var(--sev-warning-solid, var(--warn));
+  box-shadow: 0 0 0 1.5px var(--panel, var(--bg));
+}
 .iris-launch:hover { color: var(--fg); background: var(--hover, var(--surface-2)); border-color: var(--panel-border); }
 .iris-launch.on {
   color: var(--fg); background: color-mix(in srgb, var(--mod-copilot) 14%, transparent);
@@ -2753,6 +2766,19 @@ code, kbd, pre, .mono, td.mono {
   background: color-mix(in srgb, var(--mod-copilot) 8%, transparent);
   animation: irisCtxIn 180ms var(--iris-ease, ease-out) 1;
 }
+/* A subject carried over from an earlier page (N-E4 follow-ups): the same chip,
+   a quiet "carried over" word and a clear button. Neutral — it is a fact about
+   the conversation, not a state. */
+.iris-context-chip.is-carried { display: inline-flex; align-items: center; gap: 4px; padding-right: 4px; }
+.iris-context-chip-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.iris-context-carried { color: var(--muted); }
+.iris-context-clear {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  width: 20px; height: 20px; margin-left: 2px; padding: 0; border: 0; border-radius: 50%;
+  background: transparent; color: var(--muted); cursor: pointer;
+}
+.iris-context-clear:hover { color: var(--fg); background: var(--hover, var(--surface-2)); }
+.iris-context-clear:focus-visible { outline: 2px solid var(--accent-ring, var(--accent)); outline-offset: 1px; }
 @keyframes irisCtxIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) {
   .iris-launch:active { transform: none; }

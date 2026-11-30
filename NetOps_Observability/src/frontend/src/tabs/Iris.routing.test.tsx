@@ -22,6 +22,7 @@ import { StrictMode } from "react";
 import Iris from "./Iris";
 import { ShellContext, TIME_RANGES, type ShellState } from "../context/shell";
 import { StreamBrokenError, type AiAnswer } from "../services/api";
+import { carriedIrisView, resetIrisViewForTest, setIrisView } from "../iris/viewContext";
 
 const aiAsk = vi.fn();
 const copilotChat = vi.fn();
@@ -638,3 +639,108 @@ describe("Iris — an entry point's question is asked once (found by e2e/irisFla
 
 // N-I3 (the active-probe opt-in) moved with the workspace access list to
 // pages/admin/IrisAdmin.test.tsx (owner 2026-11-19, "consolidate").
+
+// Tracker 336: the RCA answer shows the evidence the engine found AGAINST its
+// leading cause, as plain text (it can quote device text — §15 LLM02), and
+// shows nothing when there is none.
+describe("Iris — RCA answers show the evidence against the cause", () => {
+  function problemAnswer(contra: string[]): AiAnswer {
+    return citedAnswer({
+      mode: "problem_explanation",
+      intent: "problem_explanation",
+      text: "BGP to the provider is the suspected cause.",
+      problem: {
+        problem_id: "3f2c9a10-7b4e-4c1d-9e2a-1a2b3c4d5e6f", title: "BGP peer down on edge-1", verdict: "suspected",
+        confidence: "62%", summary: "", root_cause_hypothesis: "", timeline: [], supporting_evidence: ["peer idle"],
+        contradicting_evidence: contra, missing_evidence: [], recommended_owner: "",
+      },
+    });
+  }
+
+  it("lists each contradicting item under its own heading, escaped", async () => {
+    const hostile = `<img src=x onerror="window.__pwned=1"> one site healthy`;
+    aiAsk.mockResolvedValue(problemAnswer(["contradicting evidence present: the other uplink stayed up", hostile, "  "]));
+    await renderOpsis();
+    await screen.findByText(/How can I help/);
+    await ask("explain P-3f2c9a10");
+
+    const sec = await screen.findByTestId("iris-evidence-against");
+    expect(sec.textContent).toMatch(/Evidence against this cause/);
+    const items = sec.querySelectorAll("li");
+    expect(items).toHaveLength(2); // the blank item is not a bullet
+    expect(items[1].textContent).toBe(hostile); // shown as text…
+    expect(sec.querySelector("img")).toBeNull(); // …never as markup
+    expect((window as unknown as { __pwned?: number }).__pwned).toBeUndefined();
+  });
+
+  it("shows no section when the engine found nothing against the cause", async () => {
+    aiAsk.mockResolvedValue(problemAnswer([]));
+    await renderOpsis();
+    await screen.findByText(/How can I help/);
+    await ask("explain P-3f2c9a10");
+    await screen.findByText(/suspected cause/);
+    expect(screen.queryByTestId("iris-evidence-against")).toBeNull();
+  });
+});
+
+// N-E4 follow-ups: after the operator leaves the device page, the Iris box
+// keeps asking about that device (the server re-checks it every time) until
+// it is cleared, replaced, or the server says it is not theirs.
+describe("Iris — a conversation keeps its subject after leaving the page", () => {
+  beforeEach(() => resetIrisViewForTest());
+  afterEach(() => resetIrisViewForTest());
+  const ctxOf = (i: number) => (aiAsk.mock.calls[i]?.[1] ?? {}) as Record<string, string>;
+
+  it("carries the device into follow-ups, and a new conversation forgets it", async () => {
+    aiAsk.mockResolvedValue(citedAnswer());
+    await renderOpsis();
+    await screen.findByText(/How can I help/);
+    act(() => setIrisView({ kind: "device", id: "dev-1", label: "edge-1" }));
+    await ask("is it healthy?");
+    await waitFor(() => expect(aiAsk).toHaveBeenCalledTimes(1));
+    expect(ctxOf(0).device_id).toBe("dev-1");
+
+    act(() => setIrisView(null)); // the operator navigated away
+    await ask("and its bgp?");
+    await waitFor(() => expect(aiAsk).toHaveBeenCalledTimes(2));
+    expect(ctxOf(1).device_id).toBe("dev-1");
+    expect(JSON.stringify(ctxOf(1))).not.toContain("edge-1"); // ids only, never the label
+
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "New conversation" })); });
+    expect(carriedIrisView()).toBeNull();
+    await ask("what is going on?");
+    await waitFor(() => expect(aiAsk).toHaveBeenCalledTimes(3));
+    expect(ctxOf(2).device_id).toBeUndefined();
+  });
+
+  it("stops carrying a subject the server reports unused", async () => {
+    aiAsk.mockResolvedValueOnce(citedAnswer()).mockResolvedValueOnce(citedAnswer({ view_unused: ["device"] })).mockResolvedValue(citedAnswer());
+    await renderOpsis();
+    await screen.findByText(/How can I help/);
+    act(() => setIrisView({ kind: "device", id: "dev-1", label: "edge-1" }));
+    await ask("is it healthy?");
+    act(() => setIrisView(null));
+    await ask("and now?");
+    await waitFor(() => expect(aiAsk).toHaveBeenCalledTimes(2));
+    expect(ctxOf(1).device_id).toBe("dev-1");
+    await waitFor(() => expect(carriedIrisView()).toBeNull());
+    await ask("and after that?");
+    await waitFor(() => expect(aiAsk).toHaveBeenCalledTimes(3));
+    expect(ctxOf(2).device_id).toBeUndefined();
+  });
+
+  it("asking on another subject's page binds that one instead", async () => {
+    aiAsk.mockResolvedValue(citedAnswer());
+    await renderOpsis();
+    await screen.findByText(/How can I help/);
+    act(() => setIrisView({ kind: "device", id: "dev-1", label: "edge-1" }));
+    await ask("is it healthy?");
+    act(() => setIrisView({ kind: "device", id: "dev-2", label: "edge-2" }));
+    await ask("and this one?");
+    act(() => setIrisView(null));
+    await ask("follow-up");
+    await waitFor(() => expect(aiAsk).toHaveBeenCalledTimes(3));
+    expect(ctxOf(1).device_id).toBe("dev-2");
+    expect(ctxOf(2).device_id).toBe("dev-2");
+  });
+});

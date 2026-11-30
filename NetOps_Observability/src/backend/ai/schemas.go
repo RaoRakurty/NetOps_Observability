@@ -100,6 +100,13 @@ type Answer struct {
 	// conversation (the server's, never the client's state); empty = send the
 	// next question without it, or start a new conversation.
 	ConversationID string `json:"conversation_id,omitempty"`
+	// ViewUnused names the kinds of screen subject ("incident", "device") the
+	// client sent that did NOT resolve in the caller's scope and were dropped
+	// (view_binding.go, N-E4). It says exactly what the disclosure says —
+	// identical for an unknown id and another workspace's — so the Iris box
+	// stops carrying a subject the server will not use. An id the store could
+	// not check right now is not listed: it may resolve on the next ask.
+	ViewUnused []string `json:"view_unused,omitempty"`
 	// Universal Response-Quality fields (spec §6) — reusable across every answer
 	// mode, rendered by the generic AI answer card as badges + sections.
 	Status           string   `json:"status,omitempty"`           // NOC status word (Confirmed/Suspected/…)
@@ -256,6 +263,5 @@ type ProblemExplanation struct {
 	ContradictingEvidence []string `json:"contradicting_evidence"`
 	MissingEvidence       []string `json:"missing_evidence"`
 	RecommendedOwner      string   `json:"recommended_owner"`
-	ItsmNote              string   `json:"itsm_note"`
 	WhyFirst              []string `json:"why_first,omitempty"` // "why this is the top incident" (spec §4)
 }

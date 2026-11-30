@@ -11670,7 +11670,6 @@ export type AiProblemExplanation = {
   contradicting_evidence: string[];
   missing_evidence: string[];
   recommended_owner: string;
-  itsm_note: string;
   why_first?: string[]; // "why this is the top incident" (spec §4)
 };
 export type AiNavEntry = { feature: string; ui_route: string; required_permission: string; explanation: string; related_module: string };
@@ -11736,6 +11735,9 @@ export type AiAnswer = {
   // Set when the server recorded this answer in the caller's conversation;
   // absent = the next question starts a new one.
   conversation_id?: string;
+  // The kinds of screen subject the server dropped (unknown or another
+  // workspace's, N-E4): the Iris box stops carrying them. Absent = none.
+  view_unused?: ("incident" | "device")[];
   mode: string;
   intent: string;
   modules: string[];

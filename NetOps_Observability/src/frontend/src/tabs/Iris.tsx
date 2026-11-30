@@ -36,7 +36,7 @@ import { applyEvent } from "../iris/progressStream";
 import StatementText from "../iris/StatementText";
 import { answerCiteHref } from "../iris/links";
 import { withPageContext } from "../iris/pageRoute";
-import { withViewContext } from "../iris/viewContext";
+import { boxIrisView, noteAskedView, setCarriedIrisView, viewContextKeys, withViewContext } from "../iris/viewContext";
 import { askBound } from "../iris/askBound";
 import RecommendationCards, { NO_ACTION_NOTICE } from "../iris/RecommendationCards";
 import ActionProposalCards from "../iris/ActionProposalCards";
@@ -270,9 +270,18 @@ export default function Iris({ controls, context, onBusyChange, onLeave, ask, on
     // What the operator is looking at (N-E4, iris/viewContext.ts) rides along
     // too — the incident or device a page registered — UNDER any explicit
     // context, and is re-resolved in the caller's own workspace server-side.
-    context = withPageContext(withViewContext(context));
+    //
+    // After the operator leaves that page the conversation keeps asking about
+    // the same subject (the carried view) until they clear it or ask about
+    // something else on screen; the server re-resolves it on every ask.
+    const view = boxIrisView();
+    const merged = withViewContext(context, view);
+    const sentView = merged !== context && Object.keys(viewContextKeys(view)).length > 0 ? view : null;
+    context = withPageContext(merged);
     // The ONE ask path every Iris surface uses (iris/askBound.ts).
-    return (await askBound(content, context, convId, (ev) => setSteps((s) => applyEvent(s, ev)))).answer;
+    const ans = (await askBound(content, context, convId, (ev) => setSteps((s) => applyEvent(s, ev)))).answer;
+    noteAskedView(sentView, ans.view_unused);
+    return ans;
   };
   const askInConversation = async (content: string): Promise<AiAnswer> => {
     let id = convRef.current;
@@ -310,6 +319,7 @@ export default function Iris({ controls, context, onBusyChange, onLeave, ask, on
     setHistory([]); setGrounded({}); setDocRefs({}); setLookups({}); setChatCites({}); setUngrounded({});
     setChatStmts({}); setChatDisc({});
     setConversation(null); // a cleared chat forgets its follow-up context too
+    setCarriedIrisView(null); // …and the subject it was carrying
     setDraft(""); setError(null);
     setShowHelp(false); setSlashOpen(false);
     taRef.current?.focus();
@@ -898,6 +908,10 @@ function GroundedAnswer({ ans, onCite, onClose, onAsk, onInvestigate }: { ans: A
     pr ? "RCA" : cs ? "Live state" : mod ? (mod.display_name || "Module") : ans.mode === "unavailable" ? "Notice" : "Answer";
   // Universal fields (Response-Quality layer) — fall back to the per-mode payload.
   const missing = ans.missing_evidence?.length ? ans.missing_evidence : pr?.missing_evidence;
+  // Evidence the correlation engine found AGAINST its leading cause (tracker
+  // 336; ai/orchestrator.go splitEvidence). It can quote device text, so it
+  // renders as plain escaped text like every other bullet here (§15 LLM02).
+  const against = (pr?.contradicting_evidence ?? []).filter((e) => typeof e === "string" && e.trim() !== "");
   const owner = ans.recommended_owner || pr?.recommended_owner;
   // Provider-fallback chips are pulled OUT of the top badge row and shown once as
   // a small footer note (spec §1/§8) — never a loud top badge or a headline.
@@ -1022,6 +1036,15 @@ function GroundedAnswer({ ans, onCite, onClose, onAsk, onInvestigate }: { ans: A
 
       {/* Recommended owner (inferred when unassigned). */}
       {owner && <div className="op-kv"><span className="op-kv-k">Recommended owner</span> {owner}</div>}
+
+      {/* Evidence against the leading cause — shown beside what is missing, so
+          an RCA answer never reads as more certain than the engine is. */}
+      {against.length > 0 && (
+        <div className="op-section" data-testid="iris-evidence-against">
+          <div className="op-sec-h">Evidence against this cause</div>
+          <ul className="op-bullets">{against.map((e, i) => <li key={i}>{e}</li>)}</ul>
+        </div>
+      )}
 
       {/* Missing evidence — clean operational bullets. */}
       {missing && missing.length > 0 && (

@@ -90,6 +90,19 @@ const (
 	ViewUncheckedNote   = "The item on your screen could not be checked just now, so this answer does not use it."
 )
 
+// unusedKinds is the answer's ViewUnused: the kinds that did not resolve, in
+// the binding's fixed order. A store that did not answer ("unchecked") is not
+// a verdict on the id and is left out.
+func (v ViewBinding) unusedKinds() []string {
+	var out []string
+	for _, k := range v.dropped {
+		if k == "incident" || k == "device" {
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
 // disclosures are the lines an answer carries for what was not used.
 func (v ViewBinding) disclosures() []string {
 	var out []string

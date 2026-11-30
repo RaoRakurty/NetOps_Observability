@@ -121,3 +121,61 @@ func TestIrisViewBindingIsTheCallersOwn(t *testing.T) {
 		t.Fatalf("globex's lookups must run in globex's scope, saw %v", last)
 	}
 }
+
+// TestIrisCarriedViewIsReResolvedEveryAsk — N-E4 follow-ups: the Iris box keeps
+// a conversation's subject after the operator leaves the page and sends it
+// again with each follow-up (frontend iris/viewContext.ts). Nothing about it is
+// trusted: every turn re-resolves it in the CALLER's scope, exactly like a
+// subject on screen. A carried id of another tenant's is dropped with the same
+// disclosure and the same view_unused as an unknown id, so the browser stops
+// carrying it and learns nothing about whether it exists.
+func TestIrisCarriedViewIsReResolvedEveryAsk(t *testing.T) {
+	hostileIncidentCH(t)
+	s := netTopoServer(t)
+	// Turn 1 on the device page (page route + device), turn 2 carried after
+	// the operator navigated away (the device alone, no page).
+	onPage := map[string]string{"device_id": "acme-e0", ai.PageRouteContextKey: "/infrastructure/devices"}
+	carried := map[string]string{"device_id": "acme-e0"}
+
+	for i, ui := range []map[string]string{onPage, carried, carried} {
+		r := aiTSRequest(acme())
+		o := viewOrchestrator(t, s, r, acme())
+		ans, err := o.Ask(context.Background(), aiTSPrincipal(), "is it healthy?", ui)
+		if err != nil {
+			t.Fatalf("acme turn %d: %v", i+1, err)
+		}
+		if v := o.View(); v.Device != "acme-e0" || len(ans.ViewUnused) != 0 {
+			t.Fatalf("acme turn %d: its own carried device must bind every turn: %+v unused %v", i+1, v, ans.ViewUnused)
+		}
+	}
+
+	// globex replays acme's carried device and incident (a forged or stale
+	// carry): dropped on every turn, and indistinguishable from unknown ids.
+	ask := func(ui map[string]string) (ai.Answer, ai.ViewBinding) {
+		t.Helper()
+		r := aiTSRequest(globex())
+		o := viewOrchestrator(t, s, r, globex())
+		ans, err := o.Ask(context.Background(), aiTSPrincipal(), "and now?", ui)
+		if err != nil {
+			t.Fatalf("globex ask: %v", err)
+		}
+		return ans, o.View()
+	}
+	foreign, fv := ask(map[string]string{"device_id": "acme-e0", "correlation_id": viewAcmeIncident})
+	unknown, uv := ask(map[string]string{"device_id": "no-such-device-9", "correlation_id": "0f0f0f0f-1111-4222-8333-444444444444"})
+	if fv.Device != "" || fv.Incident != "" || uv.Device != "" || uv.Incident != "" {
+		t.Fatalf("CROSS-TENANT CARRY BOUND: foreign %+v unknown %+v", fv, uv)
+	}
+	if strings.Join(foreign.ViewUnused, ",") != "incident,device" || strings.Join(unknown.ViewUnused, ",") != strings.Join(foreign.ViewUnused, ",") {
+		t.Fatalf("view_unused must name both kinds identically: foreign %v unknown %v", foreign.ViewUnused, unknown.ViewUnused)
+	}
+	if strings.Join(foreign.Disclaimers, "|") != strings.Join(unknown.Disclaimers, "|") {
+		t.Fatalf("the disclosure is an existence oracle:\nforeign %v\nunknown %v", foreign.Disclaimers, unknown.Disclaimers)
+	}
+	blob := foreign.Text + " " + strings.Join(foreign.Disclaimers, " ")
+	for _, leak := range []string{"acme", "BGP peer down", viewAcmeIncident} {
+		if strings.Contains(blob, leak) {
+			t.Fatalf("LEAK %q in globex's answer: %s", leak, blob)
+		}
+	}
+}

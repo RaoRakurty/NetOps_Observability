@@ -5,6 +5,7 @@ package ai
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 )
@@ -545,5 +546,24 @@ func TestSplitEvidenceFilesContradictionsSeparately(t *testing.T) {
 	}
 	if len(con) != 1 || !strings.Contains(con[0], "one site healthy") {
 		t.Fatalf("contradicting = %v", con)
+	}
+}
+
+// Tracker 336: the problem payload advertises only fields the operator
+// receives. itsm_note was declared and never filled; contradicting evidence is
+// filled and rendered (tabs/Iris.tsx "Evidence against this cause"), and the
+// operator-text rewrite reaches it like every other evidence line.
+func TestProblemExplanationCarriesOnlyDeliveredFields(t *testing.T) {
+	ans := Answer{Problem: &ProblemExplanation{ContradictingEvidence: []string{"dev-e1 stayed reachable"}}}
+	ans.RewriteOperatorText(func(s string) string { return strings.ReplaceAll(s, "dev-e1", "edge-1") })
+	raw, err := json.Marshal(ans.Problem)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), "itsm_note") {
+		t.Fatalf("a field no path fills is advertised again: %s", raw)
+	}
+	if !strings.Contains(string(raw), `"contradicting_evidence":["edge-1 stayed reachable"]`) {
+		t.Fatalf("contradicting evidence must ship, rewritten for the operator: %s", raw)
 	}
 }
