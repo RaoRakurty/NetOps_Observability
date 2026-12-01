@@ -1,10 +1,10 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:5dcfbf01-2431-52ab-bc17-599378b9244f",
+  "serialNumber": "urn:uuid:90feb33f-9746-526c-a999-a037eefcbb3e",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-11-10T23:01:26+00:00",
+    "timestamp": "2026-12-01T04:24:10+00:00",
     "tools": {
       "components": [
         {
@@ -16,9 +16,9 @@
     },
     "component": {
       "type": "application",
-      "bom-ref": "correlix@2026.11.10-gf035bfe4#npm-docs-portal",
+      "bom-ref": "correlix@2026.12.01-g059e9722#npm-docs-portal",
       "name": "correlix",
-      "version": "2026.11.10-gf035bfe4",
+      "version": "2026.12.01-g059e9722",
       "description": "Correlix \u2014 npm-docs-portal dependency inventory"
     },
     "properties": [
@@ -13839,10 +13839,10 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/cross-spawn@7.0.6",
+      "bom-ref": "pkg:npm/cross-spawn@7.1.2",
       "name": "cross-spawn",
-      "version": "7.0.6",
-      "purl": "pkg:npm/cross-spawn@7.0.6",
+      "version": "7.1.2",
+      "purl": "pkg:npm/cross-spawn@7.1.2",
       "scope": "required",
       "properties": [
         {
@@ -13864,7 +13864,7 @@
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "b95d903963f69d6ceccb668ca7c69189b862f5d9731791e0879487681f4e893184c834e2249cb1d2ecb9d505ddc966ed00736e6b85c9cd429c6b73b3294777bc"
+          "content": "f013cadabfac2960bcb038a74702f0ac532ada55d3041c33618101f4b882ce77ccbab3a2e053af41f96add738b186f873dd3125697be93fb3debe02d0c43a03e"
         }
       ]
     },
