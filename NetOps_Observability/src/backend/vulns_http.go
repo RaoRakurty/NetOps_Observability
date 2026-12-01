@@ -14,7 +14,6 @@ import (
 	"net/http"
 	"os"
 	"sort"
-	"strings"
 	"time"
 
 	"netops/backend/collectors"
@@ -216,18 +215,26 @@ func (r osProbeSSHRunner) Run(ctx context.Context, t osprobe.Target, command str
 	if r.gw == nil {
 		return "", osprobe.ErrNotConfigured
 	}
-	// An unset capture account is NOT a probe failure: the deployment simply has
-	// no CLI rung. Reporting it as an error would put every device in the fleet
-	// on the error counter and in the log once per cool-down, which is the noise
-	// that makes a real failure invisible.
-	if strings.TrimSpace(os.Getenv(configstore.EnvSSHUser)) == "" {
-		return "", fmt.Errorf("%w: no config-capture SSH account configured", osprobe.ErrNotConfigured)
-	}
-	return r.gw.Run(ctx, configstore.Device{
+	// The account is whatever the config backup uses for this device: the
+	// device owner's backup login, else the platform default, else the .env
+	// account (set in Infrastructure → Config Drift → Backup login since #457).
+	// It used to read only the .env account, so a login set in
+	// the product still left every probe "not configured" (2026-12-01).
+	//
+	// An unset account is NOT a probe failure: the deployment simply has no CLI
+	// rung. Reporting it as an error would put every device in the fleet on the
+	// error counter and in the log once per cool-down, which is the noise that
+	// makes a real failure invisible. The gateway resolves credentials before it
+	// dials, so "none" costs no connection.
+	out, err := r.gw.Run(ctx, configstore.Device{
 		ID: t.DeviceID, Name: t.Name, Address: t.Address,
 		Vendor: t.Vendor, OS: t.OSText, TenantID: t.TenantID,
 		Port: envInt(configstore.EnvSSHPort, 22),
 	}, command, osProbeMaxCommandBytes)
+	if errors.Is(err, configstore.ErrNoCredential) {
+		return "", fmt.Errorf("%w: no backup login for this device", osprobe.ErrNotConfigured)
+	}
+	return out, err
 }
 
 // osProbeMaxCommandBytes bounds ONE `show version` (§9). A version banner is

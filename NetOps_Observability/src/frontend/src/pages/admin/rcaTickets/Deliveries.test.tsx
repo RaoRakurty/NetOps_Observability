@@ -185,3 +185,50 @@ describe("Deliveries — details, tickets filed, history", () => {
     expect(auditResult({ result: "", error: "boom" } as never)).toMatchObject({ kind: "bad", label: "Refused" });
   });
 });
+
+// Owner O11: when a root cause closes, ServiceNow / Jira / Slack / Teams get one
+// close note and a PagerDuty page is resolved. Both show in plain words.
+describe("Deliveries — the close actions", () => {
+  const NOTE = row({ id: "note", action: "close_note", status: "sent" });
+  const PDRES = row({ id: "pdres", external_system: "pagerduty", action: "resolve", status: "sent" });
+  const NOTE_DEAD = row({ id: "notedead", external_system: "jira", action: "close_note", status: "dead_letter", last_error: "403" });
+
+  it("names a close note and a page resolve", async () => {
+    ticketsOutbox.mockResolvedValue({ outbox: [NOTE, PDRES], total: 2, limit: OUTBOX_CEILING, offset: 0, has_more: false });
+    render(<Deliveries />);
+    expect(within(await screen.findByTestId("delivery-note")).getByText("Add close note")).toBeTruthy();
+    expect(within(screen.getByTestId("delivery-pdres")).getByText("Resolve page")).toBeTruthy();
+  });
+
+  it("a failed close note offers no retry and says the close is sent once", async () => {
+    ticketsOutbox.mockResolvedValue({ outbox: [NOTE_DEAD], total: 1, limit: OUTBOX_CEILING, offset: 0, has_more: false });
+    render(<Deliveries />);
+    await screen.findByTestId("delivery-notedead");
+    expect(screen.queryByTestId("delivery-retry-notedead")).toBeNull();
+    expect(retryFor(NOTE_DEAD as never)).toBeNull();
+    fireEvent.click(screen.getByTestId("delivery-details-notedead"));
+    expect(await screen.findByText(/Correlix sends a close once. Finish the ticket in Jira/)).toBeTruthy();
+  });
+
+  it("History names the close actions and the skipped stale update", async () => {
+    ticketsAudit.mockResolvedValue({ audit: [
+      { id: "h1", corr_object_id: A, external_system: "servicenow", action: "close_note", actor: "system", result: "ok", error: "", at: "2026-12-01T10:15:00Z" },
+      { id: "h2", corr_object_id: A, external_system: "pagerduty", action: "resolve", actor: "system", result: "ok", error: "", at: "2026-12-01T10:15:00Z" },
+      { id: "h3", corr_object_id: A, external_system: "servicenow", action: "update", actor: "system", result: "noop_stale_after_close", error: "", at: "2026-12-01T10:16:00Z" },
+    ], total: 3 });
+    render(<Deliveries />);
+    fireEvent.click(await screen.findByTestId("deliveries-tab-history"));
+    const table = await screen.findByRole("table", { name: "Ticket history" });
+    expect(within(table).getByText("Add close note")).toBeTruthy();
+    expect(within(table).getByText("Resolve page")).toBeTruthy();
+    expect(within(table).getByText("Root cause already cleared, skipped")).toBeTruthy();
+  });
+
+  it("a ticket whose cause cleared reads so, and is still a filed ticket", async () => {
+    ticketLinks.mockResolvedValue({ links: [{ corr_object_id: A, system: "servicenow", state: "cleared", ticket_number: "INC7", url: "https://sn.example/7" }], complete: true });
+    render(<Deliveries />);
+    fireEvent.click(await screen.findByTestId("deliveries-tab-tickets"));
+    const table = await screen.findByRole("table", { name: "Tickets filed" });
+    expect(within(table).getByText("Cause cleared")).toBeTruthy();
+  });
+});

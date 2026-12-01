@@ -273,7 +273,7 @@ describe("Ticket state from the case's real ticket links (owner review 2026-11-2
   const full = (rows: ReturnType<typeof link>[]) => indexTicketLinks(rows, true);
 
   it("a filed ticket reads Ticketed — the column could never say so before", () => {
-    for (const st of ["open", "updated", "resolved"]) {
+    for (const st of ["open", "updated", "cleared", "resolved", "closed"]) {
       expect(ticketFromLinks("Confirmed", [link("c1", st)], full([link("c1", st)]))).toBe("Ticketed");
     }
   });

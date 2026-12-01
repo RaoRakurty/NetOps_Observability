@@ -125,6 +125,16 @@ type SSHGateway struct {
 
 // Run implements Gateway. It is the retry loop; runOnce is one attempt.
 func (g *SSHGateway) Run(ctx context.Context, dev Device, command string, maxBytes int64) (string, error) {
+	return g.run(ctx, dev, command, maxBytes, false)
+}
+
+// RunInteractive implements InteractiveGateway (interactive.go): the same
+// credentials, host-key pinning, budget and retry policy, through a PTY shell.
+func (g *SSHGateway) RunInteractive(ctx context.Context, dev Device, command string, maxBytes int64) (string, error) {
+	return g.run(ctx, dev, command, maxBytes, true)
+}
+
+func (g *SSHGateway) run(ctx context.Context, dev Device, command string, maxBytes int64, interactive bool) (string, error) {
 	if g.Credentials == nil {
 		return "", fmt.Errorf("configstore: no capture credentials configured: %w", ErrNoCredential)
 	}
@@ -168,7 +178,7 @@ func (g *SSHGateway) Run(ctx context.Context, dev Device, command string, maxByt
 		if cerr := ctx.Err(); cerr != nil {
 			return "", fmt.Errorf("capture aborted: %w", cerr)
 		}
-		out, retryable, err := g.runOnce(ctx, dev, addr, command, maxBytes, cred.Username, auth, timeout)
+		out, retryable, err := g.runOnce(ctx, dev, addr, command, maxBytes, cred.Username, auth, timeout, interactive)
 		if err == nil {
 			return out, nil
 		}
@@ -210,7 +220,7 @@ func (g *SSHGateway) CheckCredentials(ctx context.Context, dev Device) error {
 // runOnce is ONE dial + handshake + exec. It reports whether the failure it
 // returns is worth another attempt; see the retry constants above for the rule.
 func (g *SSHGateway) runOnce(ctx context.Context, dev Device, addr, command string, maxBytes int64,
-	user string, auth []ssh.AuthMethod, timeout time.Duration) (string, bool, error) {
+	user string, auth []ssh.AuthMethod, timeout time.Duration, interactive bool) (string, bool, error) {
 
 	// hostKeyChecked is what separates a transport failure from a permanent one.
 	// It is atomic because x/crypto/ssh may run the callback on its own read
@@ -276,6 +286,12 @@ func (g *SSHGateway) runOnce(ctx context.Context, dev Device, addr, command stri
 		return "", false, fmt.Errorf("ssh session: %w", err)
 	}
 	defer session.Close()
+
+	if interactive {
+		// Never retried once the shell is up: the command may have run.
+		out, err := runShell(ctx, session, command, maxBytes)
+		return out, false, err
+	}
 
 	out := &capWriter{max: maxBytes}
 	session.Stdout = out
@@ -416,6 +432,7 @@ func (c *capWriter) Write(p []byte) (int, error) {
 func (c *capWriter) String() string { return string(c.buf) }
 
 var (
-	_ Gateway           = (*SSHGateway)(nil)
-	_ CredentialChecker = (*SSHGateway)(nil)
+	_ Gateway            = (*SSHGateway)(nil)
+	_ CredentialChecker  = (*SSHGateway)(nil)
+	_ InteractiveGateway = (*SSHGateway)(nil)
 )

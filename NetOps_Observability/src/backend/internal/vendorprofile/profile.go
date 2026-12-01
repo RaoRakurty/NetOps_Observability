@@ -527,6 +527,10 @@ type ConfigCapture struct {
 	// its own. See ConfigCaptureDialect for why they exist and why they are not
 	// a second vendor document.
 	PlatformDialects []ConfigCaptureDialect `json:"platform_dialects,omitempty"`
+	// Interactive / NoPagerSuffix: see ConfigCaptureDialect. Carried here so the
+	// resolved family (vendor or dialect) answers one shape.
+	Interactive   bool   `json:"interactive,omitempty"`
+	NoPagerSuffix string `json:"no_pager_suffix,omitempty"`
 }
 
 // ConfigCaptureDialect is a capture family a vendor ships that is NOT the
@@ -561,9 +565,23 @@ type ConfigCaptureDialect struct {
 	// VolatileRules are this family's documented normalization rules. A dialect
 	// does NOT inherit its vendor's: the two CLIs stamp different headers.
 	VolatileRules []VolatileRule `json:"volatile_rules,omitempty"`
+	// Interactive marks a CLI that answers NO non-interactive SSH exec — Viptela
+	// vEdge's CLI accepts the exec channel and prints nothing. The capture then
+	// opens a PTY shell, waits for the prompt, sends RunningConfigCmd (plus
+	// NoPagerSuffix) once, reads until the prompt returns, and exits.
+	Interactive bool `json:"interactive,omitempty"`
+	// NoPagerSuffix turns the CLI's pager off for that ONE command (an
+	// interactive CLI pages at the terminal height). It is a CLOSED set
+	// (CapturePagerSuffixes) checked at load, never free text, because it is the
+	// only text appended to a checked-in command.
+	NoPagerSuffix string `json:"no_pager_suffix,omitempty"`
 	// Notes records how the command was established (live device, or docs).
 	Notes string `json:"notes,omitempty"`
 }
+
+// CapturePagerSuffixes is the closed set of pager-off suffixes an interactive
+// capture may append: Viptela/ConfD's `| nomore`.
+var CapturePagerSuffixes = map[string]bool{"| nomore": true}
 
 // VolatileRule is one named normalization rule. The NAME is part of the
 // contract (a test and an operator talk about it by name, and a silent deletion

@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 
@@ -41,8 +42,12 @@ type Alias struct {
 	Alias      string    `json:"alias"`
 	Norm       string    `json:"norm"`
 	Source     string    `json:"source"`
-	CreatedBy  string    `json:"created_by"`
+	CreatedBy  string    `json:"created_by"` // who typed (proposed) it
 	CreatedAt  time.Time `json:"created_at"`
+	// ApprovedBy is the second administrator (pending.go). Empty on a name
+	// approved before the one-approval rule (owner O12) — it stays active.
+	ApprovedBy string     `json:"approved_by,omitempty"`
+	ApprovedAt *time.Time `json:"approved_at,omitempty"`
 }
 
 // Key is the within-tenant identity: one alias text means one thing per type.
@@ -66,9 +71,17 @@ var (
 
 // Store validates and persists aliases.
 type Store struct {
-	C   Collection
-	Cat *catalog.Catalog
-	Now func() time.Time
+	// C holds the ACTIVE names — the only ones Iris reads.
+	C Collection
+	// Pending holds typed names waiting for a second administrator
+	// (pending.go). nil: proposing is refused (ErrNoReview), never written
+	// straight to C.
+	Pending Collection
+	Cat     *catalog.Catalog
+	Now     func() time.Time
+	// mu serializes the check-then-write steps (cap, re-point, approve) so two
+	// administrators acting at once cannot overshoot a bound.
+	mu sync.Mutex
 	// OnWrite is called after a successful Put or Delete with the tenant that
 	// changed (cross=true: a cross-tenant delete, any tenant may have changed)
 	// — the Iris alias cache invalidates on it (N-H4). Kept in the store so no
@@ -116,9 +129,11 @@ func (s *Store) Validate(a *Alias) error {
 	return nil
 }
 
-// Put validates and stores a (TenantID and CreatedBy already stamped by the
-// caller from the principal). Re-putting the same alias text for the same
-// type re-points it — idempotent by key.
+// Put validates and stores a as an ACTIVE name (TenantID and CreatedBy
+// already stamped by the caller from the principal). Re-putting the same alias
+// text for the same type re-points it — idempotent by key. Only a path whose
+// second person has already approved calls it (Approve in pending.go, the
+// learning loop's approve): a typed name goes through Propose.
 func (s *Store) Put(a Alias) (Alias, error) {
 	if strings.TrimSpace(a.TenantID) == "" {
 		return Alias{}, fmt.Errorf("%w: no owning tenant", ErrInvalid)
@@ -126,6 +141,8 @@ func (s *Store) Put(a Alias) (Alias, error) {
 	if err := s.Validate(&a); err != nil {
 		return Alias{}, err
 	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if _, exists := s.C.Get(a.TenantID, false, a.Key()); !exists && len(s.C.All(a.TenantID, false)) >= MaxPerTenant {
 		return Alias{}, ErrFull
 	}
@@ -161,6 +178,9 @@ func (s *Store) Delete(tenant string, cross bool, entityType, alias string) erro
 	s.changed(tenant, false)
 	return nil
 }
+
+// catalogNorm is the alias text's within-tenant identity (Key's second half).
+func catalogNorm(alias string) string { return catalog.NormalizeAlias(alias) }
 
 func (s *Store) now() time.Time {
 	if s.Now != nil {

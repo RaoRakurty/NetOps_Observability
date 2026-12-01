@@ -27,15 +27,28 @@ const ACTIONS: Record<string, string> = {
   create: "Open ticket",
   update: "Update ticket",
   add_work_note: "Add note",
+  // The one "root cause cleared" note when a root cause closes (owner O11):
+  // a work note / comment on a ticket, a follow-up on Slack or Teams.
+  close_note: "Add close note",
   resolve: "Resolve ticket",
   reopen: "Reopen ticket",
 };
 
-/** "add_work_note" → "Add note". */
-export function actionLabel(action: string | undefined): string {
-  const a = (action || "").trim();
+/**
+ * "add_work_note" → "Add note". With the destination, a PagerDuty resolve
+ * reads "Resolve page": pages are the one thing Correlix resolves itself.
+ */
+export function actionLabel(action: string | undefined, system?: string): string {
+  const a = (action || "").trim().toLowerCase();
   if (!a) return "Not stated";
-  return ACTIONS[a.toLowerCase()] ?? a.replace(/_/g, " ");
+  if (a === "resolve" && (system || "").trim().toLowerCase() === "pagerduty") return "Resolve page";
+  return ACTIONS[a] ?? a.replace(/_/g, " ");
+}
+
+/** A close action (close note or page resolve) is sent once per ticket and never retried by hand. */
+export function isCloseAction(action: string | undefined): boolean {
+  const a = (action || "").trim().toLowerCase();
+  return a === "close_note" || a === "resolve";
 }
 
 /** Delivery states, grouped the way an operator asks about them. */

@@ -254,6 +254,7 @@ func Approve(ctx context.Context, s Store, t Targets, tenant, actor, id string, 
 			return Proposal{}, err
 		}
 		a.CreatedBy = p.AdoptedBy
+		a.ApprovedBy, a.ApprovedAt = actor, &now // the same record a typed name's approval leaves
 		if _, err := t.Aliases.Put(a); err != nil {
 			return Proposal{}, err
 		}

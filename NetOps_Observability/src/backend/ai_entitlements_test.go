@@ -83,6 +83,7 @@ var aiRouteEntitlements = map[string]aientitlement.Entitlement{
 	"/api/ai/commands/suggestions": aientitlement.Chat,
 	"/api/ai/feedback":             aientitlement.Chat,
 	"/api/ai/aliases":              aientitlement.NLQuery,
+	"/api/ai/aliases/":             aientitlement.NLQuery,       // approve/decline a waiting name (owner O12)
 	"/api/ai/context":              aientitlement.ContextAuthor, // Network context (N-F1)
 	"/api/ai/context/":             aientitlement.ContextAuthor,
 	"/api/ai/runbooks":             aientitlement.RunbookAuthor, // tenant runbooks/MOPs (N-F2)
@@ -235,6 +236,8 @@ var aiRouteProbes = []aiProbe{
 	{"/api/ai/aliases", http.MethodGet, "/api/ai/aliases", "", aientitlement.NLQuery},
 	{"/api/ai/aliases", http.MethodPut, "/api/ai/aliases", `{"entity_type":"device","entity_id":"device:dev-a","alias":"core one"}`, aientitlement.NLQuery},
 	{"/api/ai/aliases", http.MethodDelete, "/api/ai/aliases?entity_type=device&alias=core+one", "", aientitlement.NLQuery},
+	{"/api/ai/aliases/", http.MethodPost, "/api/ai/aliases/approve", `{"entity_type":"device","alias":"never proposed"}`, aientitlement.NLQuery},
+	{"/api/ai/aliases/", http.MethodPost, "/api/ai/aliases/decline", `{"entity_type":"device","alias":"never proposed"}`, aientitlement.NLQuery},
 	{"/api/ai/entities/resolve", http.MethodPost, "/api/ai/entities/resolve", `{"text":"edge-a"}`, aientitlement.NLQuery},
 	{"/api/ai/query/compile", http.MethodPost, "/api/ai/query/compile", `{"question":"show cpu on edge-a for the last hour"}`, aientitlement.NLQuery},
 	{"/api/ai/query/execute", http.MethodPost, "/api/ai/query/execute", `{"ast":{}}`, aientitlement.NLQuery},

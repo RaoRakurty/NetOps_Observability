@@ -533,6 +533,9 @@ func validateConfigCapture(name string, c ConfigCapture) error {
 		if err := validateVolatileRules(name, field, d.VolatileRules); err != nil {
 			return err
 		}
+		if d.NoPagerSuffix != "" && (!d.Interactive || !CapturePagerSuffixes[d.NoPagerSuffix]) {
+			return fmt.Errorf("vendorprofile: %s: %s no_pager_suffix %q must be one of the closed pager-off suffixes and needs interactive: true", name, field, d.NoPagerSuffix)
+		}
 	}
 	return nil
 }

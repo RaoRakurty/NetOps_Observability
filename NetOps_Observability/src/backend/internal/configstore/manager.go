@@ -464,7 +464,23 @@ func (m *Manager) captureClaimed(ctx context.Context, dev Device, tenant, trigge
 
 	runCtx, cancel := context.WithTimeout(ctx, m.timeout)
 	defer cancel()
-	raw, err := m.deps.Gateway.Run(runCtx, dev, cmd, MaxCaptureBytes)
+	var raw string
+	var err error
+	if interactive, suffix := CaptureInteractive(vendor); interactive {
+		// A CLI that answers no SSH exec (Viptela vEdge): the profile's one
+		// command, with its closed pager-off suffix, through a PTY shell.
+		ig, ok := m.deps.Gateway.(InteractiveGateway)
+		if !ok {
+			m.recordFailure(ctx, dev, tenant, now, ErrInteractiveUnsupported, trigger, job)
+			return Version{}, ErrInteractiveUnsupported
+		}
+		if suffix != "" {
+			cmd = cmd + " " + suffix
+		}
+		raw, err = ig.RunInteractive(runCtx, dev, cmd, MaxCaptureBytes)
+	} else {
+		raw, err = m.deps.Gateway.Run(runCtx, dev, cmd, MaxCaptureBytes)
+	}
 	if err != nil {
 		m.recordFailure(ctx, dev, tenant, now, err, trigger, job)
 		return Version{}, err

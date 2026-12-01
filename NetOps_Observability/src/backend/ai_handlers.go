@@ -1091,7 +1091,9 @@ func (a aiTACCatalog) Lookup(query string, limit int) []ai.TACKnowledgeHit {
 
 // ---- Iris NL: entity aliases + resolution (tracker 337 N-C2) ----------------
 //
-// /api/ai/aliases        GET own aliases · PUT create/re-point · DELETE ?entity_type=&alias=
+// /api/ai/aliases        GET own names (active + waiting) · PUT propose · DELETE ?entity_type=&alias=
+// /api/ai/aliases/approve  POST {entity_type, alias} — the second administrator (owner O12)
+// /api/ai/aliases/decline  POST {entity_type, alias} — an administrator, or the proposer withdrawing
 // /api/ai/entities/resolve  POST {text, types[], suggest?} → the resolution ladder's answer
 //      suggest=true additionally asks the AI model for the name the operator
 //      probably meant when every deterministic rung found nothing; its
@@ -1119,7 +1121,16 @@ func (s *server) handleAIAliases(w http.ResponseWriter, r *http.Request) {
 		tenant, cross := principalTenant(claims)
 		list := s.nlqAliases.List(tenant, cross)
 		sort.Slice(list, func(i, j int) bool { return list[i].Key() < list[j].Key() })
-		writeJSON(w, http.StatusOK, map[string]any{"aliases": list, "max": entityalias.MaxPerTenant})
+		pending := s.nlqAliases.ListPending(tenant, cross)
+		sort.Slice(pending, func(i, j int) bool { return pending[i].Key() < pending[j].Key() })
+		writeJSON(w, http.StatusOK, map[string]any{
+			"aliases": list, "max": entityalias.MaxPerTenant,
+			"pending": pending, "max_pending": entityalias.MaxPendingPerTenant,
+			// The page hides Approve on the caller's own proposals and for
+			// non-administrators; the server refuses both anyway.
+			"you":         claims.Sub,
+			"can_approve": !cross && aliasApprover(claims) && s.roles.Allows(claims.Role, "administration", LevelAdmin),
+		})
 	case http.MethodPut:
 		claims, ok := s.requirePerm(w, r, "infrastructure", LevelWrite)
 		if !ok || !s.requireAIEntitlement(w, claims, aientitlement.NLQuery) {
@@ -1158,17 +1169,24 @@ func (s *server) handleAIAliases(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		saved, err := s.nlqAliases.Put(a)
+		// Owner O12: a typed name waits for a second administrator, like a
+		// learned name and a fact. Nothing reaches Iris until it is approved.
+		res, err := s.nlqAliases.Propose(a)
 		switch {
-		case errors.Is(err, entityalias.ErrFull):
+		case errors.Is(err, entityalias.ErrPendingFull), errors.Is(err, entityalias.ErrPendingElse):
 			writeError(w, http.StatusConflict, err)
 		case errors.Is(err, entityalias.ErrInvalid):
 			writeError(w, http.StatusBadRequest, err)
+		case errors.Is(err, entityalias.ErrNoReview):
+			writeError(w, http.StatusServiceUnavailable, err)
 		case err != nil:
-			logError("iris.aliases", "alias write failed", errf(err))
-			writeError(w, http.StatusInternalServerError, errors.New("the alias could not be saved"))
+			logError("iris.aliases", "alias proposal failed", errf(err))
+			writeError(w, http.StatusInternalServerError, errors.New("the name could not be saved"))
+		case res.Active:
+			writeJSON(w, http.StatusOK, map[string]any{"state": "active", "alias": res.Alias})
 		default:
-			writeJSON(w, http.StatusOK, saved)
+			s.auditAliasReview(r, claims, tenant, "ai.alias.propose", res.Alias)
+			writeJSON(w, http.StatusAccepted, map[string]any{"state": "waiting_for_second_administrator", "alias": res.Alias})
 		}
 	case http.MethodDelete:
 		claims, ok := s.requirePerm(w, r, "infrastructure", LevelWrite)
@@ -1186,6 +1204,144 @@ func (s *server) handleAIAliases(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Allow", "GET, PUT, DELETE")
 		writeError(w, http.StatusMethodNotAllowed, errors.New("GET, PUT or DELETE"))
 	}
+}
+
+// aliasApprover: approving needs a PERSON — an API key is neither a proposer's
+// colleague nor a second administrator (the learning loop's rule).
+func aliasApprover(c jwtClaims) bool {
+	return strings.TrimSpace(c.Sub) != "" && !strings.HasPrefix(c.Sub, "apikey:")
+}
+
+// handleAIAliasReview serves POST /api/ai/aliases/{approve,decline} — the one
+// approval rule for typed names (owner O12). §3a: the tenant is the caller's
+// own (principalTenant, never the body); a Global view must choose a
+// workspace; another workspace's pending name is the same 404 as an absent
+// one. Approve needs administration:admin, a person, and a person other than
+// the proposer (the store refuses the proposer); the approver must also be
+// able to see the entity. Decline is an administrator's "no", or the proposer
+// withdrawing their own.
+func (s *server) handleAIAliasReview(w http.ResponseWriter, r *http.Request) {
+	if s.nlqCatalog == nil || s.nlqAliases == nil {
+		writeError(w, http.StatusServiceUnavailable, errors.New("the Iris query catalog is not available on this deployment"))
+		return
+	}
+	verb := strings.Trim(strings.TrimPrefix(r.URL.Path, "/api/ai/aliases/"), "/")
+	if verb != "approve" && verb != "decline" {
+		writeError(w, http.StatusNotFound, errors.New("not found"))
+		return
+	}
+	if r.Method != http.MethodPost {
+		w.Header().Set("Allow", "POST")
+		writeError(w, http.StatusMethodNotAllowed, errors.New("POST"))
+		return
+	}
+	level, module := LevelAdmin, "administration"
+	if verb == "decline" {
+		level, module = LevelWrite, "infrastructure" // the proposer may withdraw; others need admin (below)
+	}
+	claims, ok := s.requirePerm(w, r, module, level)
+	if !ok || !s.requireAIEntitlement(w, claims, aientitlement.NLQuery) {
+		return
+	}
+	tenant, cross := principalTenant(claims)
+	if cross || tenant == "" {
+		writeError(w, http.StatusBadRequest, errors.New("choose a workspace first — a name belongs to one workspace"))
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, nlqBodyCap)
+	var req struct {
+		EntityType string `json:"entity_type"`
+		Alias      string `json:"alias"`
+	}
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields() // a smuggled tenant_id is an error, not a silent no-op
+	if err := dec.Decode(&req); err != nil || strings.TrimSpace(req.EntityType) == "" || strings.TrimSpace(req.Alias) == "" {
+		writeError(w, http.StatusBadRequest, errors.New(`send {"entity_type": "…", "alias": "…"}`))
+		return
+	}
+	switch verb {
+	case "approve":
+		if !aliasApprover(claims) {
+			writeError(w, http.StatusForbidden, errors.New("names are approved by people; an API key cannot approve"))
+			return
+		}
+		scope := s.nlqScopeFor(r, claims)
+		saved, err := s.nlqAliases.Approve(tenant, claims.Sub, req.EntityType, req.Alias, func(a entityalias.Alias) error {
+			if a.EntityType == "provider" || a.EntityType == "application" {
+				return nil // a name these ids are defined by — no visibility check (as on propose)
+			}
+			vis, err := scope.Visible(r.Context(), nlqast.EntityRef{Type: a.EntityType, ID: a.EntityID})
+			if err != nil {
+				return err
+			}
+			if !vis {
+				return entityalias.ErrNotFound
+			}
+			return nil
+		})
+		if err != nil {
+			s.aliasReviewFail(w, err)
+			return
+		}
+		s.auditAliasReview(r, claims, tenant, "ai.alias.approve", saved)
+		writeJSON(w, http.StatusOK, map[string]any{"state": "active", "alias": saved})
+	case "decline":
+		p, err := s.nlqAliases.GetPending(tenant, strings.TrimSpace(req.EntityType), req.Alias)
+		if err != nil {
+			s.aliasReviewFail(w, err)
+			return
+		}
+		if p.CreatedBy != claims.Sub {
+			if !aliasApprover(claims) {
+				writeError(w, http.StatusForbidden, errors.New("names are declined by people; an API key can only withdraw its own"))
+				return
+			}
+			if _, ok := s.requirePerm(w, r, "administration", LevelAdmin); !ok {
+				return
+			}
+		}
+		gone, err := s.nlqAliases.Decline(tenant, strings.TrimSpace(req.EntityType), req.Alias)
+		if err != nil {
+			s.aliasReviewFail(w, err)
+			return
+		}
+		s.auditAliasReview(r, claims, tenant, "ai.alias.decline", gone)
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+// aliasReviewFail maps a review refusal onto a status and plain words.
+func (s *server) aliasReviewFail(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, entityalias.ErrNotFound):
+		writeError(w, http.StatusNotFound, errors.New("not found"))
+	case errors.Is(err, entityalias.ErrSelfApproval):
+		writeError(w, http.StatusForbidden, err)
+	case errors.Is(err, entityalias.ErrFull):
+		writeError(w, http.StatusConflict, err)
+	case errors.Is(err, entityalias.ErrInvalid):
+		writeError(w, http.StatusBadRequest, err)
+	case errors.Is(err, entityalias.ErrNoReview):
+		writeError(w, http.StatusServiceUnavailable, err)
+	default:
+		logError("iris.aliases", "name review failed", errf(err))
+		writeError(w, http.StatusInternalServerError, errors.New("the name could not be reviewed"))
+	}
+}
+
+// auditAliasReview records one step of a name's approval (no free text beyond
+// the name itself, which is the workspace's own vocabulary).
+func (s *server) auditAliasReview(r *http.Request, c jwtClaims, tenant, action string, a entityalias.Alias) {
+	if s.audit == nil {
+		return
+	}
+	s.audit.Record(AuditEvent{
+		Time: time.Now().UTC(), Actor: c.Sub, Tenant: tenant, Method: r.Method, Path: r.URL.Path,
+		Status: 200, Decision: "allow", Detail: map[string]any{
+			"action": action, "entity_type": a.EntityType, "entity_id": a.EntityID, "alias": a.Alias,
+			"proposed_by": a.CreatedBy, "approved_by": a.ApprovedBy,
+		},
+	})
 }
 
 func (s *server) handleAIEntityResolve(w http.ResponseWriter, r *http.Request) {

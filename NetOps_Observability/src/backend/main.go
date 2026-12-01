@@ -617,6 +617,7 @@ type server struct {
 	tktPolicyConflicts    atomic.Int64
 	tktPolicyMultiEnabled atomic.Int64
 	tktMergedRedirects    atomic.Int64
+	tktClose              ticketing.CloseCounters // the close sweep (owner O11)
 	// ticketingRunning is set when the ticketing worker starts (FEATURE_RCA_TICKETING):
 	// GET /api/incident-policies reports it, so a tenant can see that its policies
 	// will not fire, instead of policies that silently never ticket.
@@ -1390,6 +1391,14 @@ func newServer() *server {
 	if err != nil {
 		log.Fatalf("iris alias store: %v", err)
 	}
+	// Typed names waiting for a second administrator (owner O12). Its own
+	// default-closed per-tenant collection: Iris never reads it.
+	aliasPendingKV, err := newTenantKV[entityalias.Alias](envOr("IRIS_ALIASES_PENDING_FILE", "/data/iris_aliases_pending.json"),
+		func(a entityalias.Alias) string { return a.TenantID },
+		func(a entityalias.Alias) string { return a.Key() })
+	if err != nil {
+		log.Fatalf("iris pending alias store: %v", err)
+	}
 	// IRIS-NLQUERY-END
 	// MONITORING-BEGIN — the FIRST-SEEN LEDGER (owner decision 2026-10-03).
 	// Every addressable inventory device is monitored up to the licence
@@ -1474,7 +1483,7 @@ func newServer() *server {
 		deviceLocations: deviceLocations,
 		sites:           sites,
 		nlqCatalog:      nlqCat,
-		nlqAliases:      &entityalias.Store{C: aliasKV, Cat: nlqCat},
+		nlqAliases:      &entityalias.Store{C: aliasKV, Pending: aliasPendingKV, Cat: nlqCat},
 		nlqConvos:       newIrisConvoStore(),
 		nlqQueryLog:     newIrisQueryLogStore(),
 		evalConsent:     newEvalConsentStore(),
@@ -4382,6 +4391,7 @@ func (s *server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/chatops/teams/", s.handleChatopsInbound)                      // Teams inbound: JWT-exempt, path token + Bot Framework JWT
 	mux.HandleFunc("/api/ai/source-authority", s.handleAISourceAuthority)              // Iris: which source wins per device fact (N-F6)
 	mux.HandleFunc("/api/ai/aliases", s.handleAIAliases)                               // Iris NL: per-tenant entity aliases (N-C2)
+	mux.HandleFunc("/api/ai/aliases/", s.handleAIAliasReview)                          // /approve · /decline — the second administrator (owner O12)
 	mux.HandleFunc("/api/ai/mcp", s.handleAIMCP)                                       // Iris read-only MCP gateway (N-I5): JSON-RPC over Streamable HTTP, API key with iris:mcp
 	mux.HandleFunc("/api/ai/triage", s.handleAIIrisTriage)                             // Iris: miss triage by class (model-first point 5)
 	mux.HandleFunc("/api/ai/triage/", s.handleAIIrisTriage)                            // Iris: review-gated eval candidates
@@ -5460,6 +5470,18 @@ func (s *server) handlePromMetrics(w http.ResponseWriter, r *http.Request) {
 	fmt.Fprintf(w, "# HELP netops_ticketing_merged_redirects_total Manual ticket actions refused with the canonical id because the object was merged.\n")
 	fmt.Fprintf(w, "# TYPE netops_ticketing_merged_redirects_total counter\n")
 	fmt.Fprintf(w, "netops_ticketing_merged_redirects_total %d\n", s.tktMergedRedirects.Load())
+	fmt.Fprintf(w, "# HELP netops_ticketing_close_actions_enqueued_total Close actions (one close note, or a page resolve) queued after a root cause stayed closed through its settle window.\n")
+	fmt.Fprintf(w, "# TYPE netops_ticketing_close_actions_enqueued_total counter\n")
+	fmt.Fprintf(w, "netops_ticketing_close_actions_enqueued_total %d\n", s.tktClose.Enqueued.Load())
+	fmt.Fprintf(w, "# HELP netops_ticketing_close_already_tried_total Closed root causes whose ticket already had its close action delivered or given up (not re-sent).\n")
+	fmt.Fprintf(w, "# TYPE netops_ticketing_close_already_tried_total counter\n")
+	fmt.Fprintf(w, "netops_ticketing_close_already_tried_total %d\n", s.tktClose.AlreadyTried.Load())
+	fmt.Fprintf(w, "# HELP netops_ticketing_close_tenant_mismatch_total Close actions refused because a ticket link and its correlation object belong to different tenants (invariant violation).\n")
+	fmt.Fprintf(w, "# TYPE netops_ticketing_close_tenant_mismatch_total counter\n")
+	fmt.Fprintf(w, "netops_ticketing_close_tenant_mismatch_total %d\n", s.tktClose.TenantMismatch.Load())
+	fmt.Fprintf(w, "# HELP netops_ticketing_close_failures_total Close sweep passes, audit reads or enqueues that failed.\n")
+	fmt.Fprintf(w, "# TYPE netops_ticketing_close_failures_total counter\n")
+	fmt.Fprintf(w, "netops_ticketing_close_failures_total %d\n", s.tktClose.Failures.Load())
 	// Backfill pass integrity (ultra 3/5). invalid_rows > 0 means the pick
 	// returned rows that can never be folded — the watermark advanced past them
 	// and this counter is their only trace. rescan_failures > 0 means a phase-1

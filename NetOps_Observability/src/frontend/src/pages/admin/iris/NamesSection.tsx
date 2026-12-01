@@ -14,12 +14,17 @@
 //     match is offered as a choice, never guessed;
 //   · an AI-model suggestion is disclosed and only fills the form — saving is
 //     still the administrator's click.
-// Everything is the caller's own workspace (from the token). A typed name saves
-// at once with infrastructure:write, as before (an owner decision is open on
-// whether it should need a second administrator like a learned name).
+// Everything is the caller's own workspace (from the token).
+//
+// ONE approval rule (owner O12, 2026-12-01): a typed name waits for a second
+// administrator, like a learned name and a fact. "Waiting for approval" lists
+// them: an administrator who did not propose one sees Approve / Decline; the
+// person who proposed it sees "Waiting for a second administrator" and may
+// withdraw it. The server enforces all of it; the page only hides what it
+// would refuse.
 
 import { useCallback, useEffect, useState } from "react";
-import { api, type IrisAlias, type IrisRef, type IrisResolution } from "../../../services/api";
+import { api, type IrisAlias, type IrisAliasList, type IrisRef, type IrisResolution } from "../../../services/api";
 import { Modal, InfoTip } from "../../../components/ui";
 import { OutlinedButton, StatusChip } from "../../../components/kit";
 import { operatorError } from "../../../lib/errors";
@@ -38,14 +43,18 @@ export function NamesRow({ enabled, note, adding, setAdding }: {
   setAdding: (b: boolean) => void;
 }) {
   const [aliases, setAliases] = useState<IrisAlias[] | null>(null);
+  const [list, setList] = useState<IrisAliasList | null>(null);
   const [max, setMax] = useState(0);
   const [loadErr, setLoadErr] = useState("");
   const [err, setErr] = useState("");
+  const [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState("");
 
   const reload = useCallback(async () => {
     try {
       const r = await api.irisAliases();
       setAliases(r.aliases ?? []);
+      setList(r);
       setMax(r.max);
       setLoadErr("");
     } catch (e) {
@@ -56,6 +65,7 @@ export function NamesRow({ enabled, note, adding, setAdding }: {
 
   const remove = async (a: IrisAlias) => {
     setErr("");
+    setNotice("");
     try {
       await api.deleteIrisAlias(a.entity_type, a.alias);
       await reload();
@@ -64,14 +74,73 @@ export function NamesRow({ enabled, note, adding, setAdding }: {
     }
   };
 
+  const review = async (a: IrisAlias, verb: "approve" | "decline") => {
+    setErr("");
+    setNotice("");
+    setBusy(`${a.entity_type}|${a.alias}`);
+    try {
+      if (verb === "approve") {
+        await api.approveIrisAlias(a.entity_type, a.alias);
+        setNotice(`"${a.alias}" is approved. Iris uses it now.`);
+      } else {
+        await api.declineIrisAlias(a.entity_type, a.alias);
+      }
+      await reload();
+    } catch (e) {
+      setErr(operatorError(e, verb === "approve" ? "The name could not be approved." : "The name could not be declined."));
+    } finally {
+      setBusy("");
+    }
+  };
+
+  const pending = list?.pending ?? [];
+
   if (!enabled) {
     return <Row icon="bookmark" title="Names" sub="what your team calls things" topic="iris.team-names" fact={note} testId="iris-row-names" />;
   }
   return (
     <Row icon="bookmark" title="Names" sub="what your team calls things" topic="iris.team-names" testId="iris-row-names"
-      fact={aliases ? `${aliases.length} of ${max}` : undefined}
+      fact={aliases ? `${aliases.length} of ${max}${pending.length ? ` · ${pending.length} waiting for approval` : ""}` : undefined}
       actions={aliases ? <OutlinedButton icon="plus" onClick={() => setAdding(true)}>Add name</OutlinedButton> : undefined}>
       {err && <p className="ia-alert" role="alert">{err}</p>}
+      {notice && <p className="ia-note" role="status">{notice}</p>}
+      {pending.length > 0 && (
+        <section data-testid="iris-alias-pending">
+          <h3 className="ia-section-h">Waiting for approval</h3>
+          <table className="ia-table">
+            <thead><tr><th>Name</th><th>Means</th><th>Kind</th><th>Added by</th><th /></tr></thead>
+            <tbody>
+              {pending.map((a) => {
+                const key = `${a.entity_type}|${a.alias}`;
+                const mine = !!list?.you && a.created_by === list.you;
+                return (
+                  <tr key={key} data-testid="iris-alias-pending-row">
+                    <td><span className="ia-cell-main">{a.alias}</span></td>
+                    <td className="ia-mono">{a.entity_id}</td>
+                    <td>{TYPE_LABEL[a.entity_type] ?? a.entity_type}</td>
+                    <td>{mine ? "You" : a.created_by || "Not recorded"}</td>
+                    <td className="ia-act">
+                      {mine ? (
+                        <>
+                          <StatusChip kind="info" label="Waiting for a second administrator" />
+                          <RowButton label={`Withdraw ${a.alias}`} disabled={busy === key} onClick={() => void review(a, "decline")}>Withdraw</RowButton>
+                        </>
+                      ) : list?.can_approve ? (
+                        <>
+                          <RowButton label={`Approve ${a.alias}`} disabled={busy === key} onClick={() => void review(a, "approve")}>Approve</RowButton>
+                          <RowButton label={`Decline ${a.alias}`} disabled={busy === key} onClick={() => void review(a, "decline")}>Decline</RowButton>
+                        </>
+                      ) : (
+                        <StatusChip kind="info" label="Waiting for an administrator" />
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </section>
+      )}
       {!aliases && loadErr && <Refused text={loadErr} onRetry={() => void reload()} />}
       {!aliases && !loadErr && <p className="ia-empty">Loading…</p>}
       {aliases && aliases.length === 0 && <p className="ia-empty">No names yet.</p>}
@@ -90,7 +159,14 @@ export function NamesRow({ enabled, note, adding, setAdding }: {
           </tbody>
         </table>
       )}
-      {adding && <AddNameModal onClose={() => setAdding(false)} onSaved={async () => { setAdding(false); await reload(); }} />}
+      {adding && (
+        <AddNameModal onClose={() => setAdding(false)} onSaved={async (waiting) => {
+          setAdding(false);
+          setErr("");
+          setNotice(waiting ? "Saved. Iris uses the name once a second administrator approves it." : "That name already means this. Nothing to approve.");
+          await reload();
+        }} />
+      )}
     </Row>
   );
 }
@@ -119,7 +195,7 @@ function previewNote(p: IrisResolution, suggested: boolean, found: number): stri
   return "";
 }
 
-export function AddNameModal({ onClose, onSaved }: { onClose: () => void; onSaved: () => void | Promise<void> }) {
+export function AddNameModal({ onClose, onSaved }: { onClose: () => void; onSaved: (waiting: boolean) => void | Promise<void> }) {
   const [alias, setAlias] = useState("");
   const [type, setType] = useState<string>("device");
   const [target, setTarget] = useState("");
@@ -133,8 +209,8 @@ export function AddNameModal({ onClose, onSaved }: { onClose: () => void; onSave
     setBusy(true);
     setErr("");
     try {
-      await api.putIrisAlias({ entity_type: type, entity_id: entityID, alias: alias.trim() });
-      await onSaved();
+      const r = await api.putIrisAlias({ entity_type: type, entity_id: entityID, alias: alias.trim() });
+      await onSaved(r?.state !== "active");
     } catch (e) {
       setErr(operatorError(e, "The name could not be saved."));
     } finally {
@@ -193,7 +269,7 @@ export function AddNameModal({ onClose, onSaved }: { onClose: () => void; onSave
 
   const refs = preview?.refs ?? [];
   return (
-    <Modal title="Add a name" subtitle="What your team calls a device, site, circuit…" onClose={onClose}>
+    <Modal title="Add a name" subtitle="Iris uses it once a second administrator approves it" onClose={onClose}>
       <div className="ia-modal" data-testid="add-name-modal">
         <HelpLink question="How do I teach Iris a name my team uses?" />
         <label className="ia-field">

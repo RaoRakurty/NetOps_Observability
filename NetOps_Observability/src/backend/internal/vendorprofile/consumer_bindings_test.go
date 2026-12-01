@@ -43,8 +43,24 @@ func TestConfigCaptureCommandsAreTheRowsTheModuleShipped(t *testing.T) {
 		// with a path argument returns NOTHING there, so the root form and the
 		// explicit `from running` are both load-bearing.
 		"srlinux": "info from running flat",
+		// A SIBLING DIALECT: Cisco SD-WAN vEdge (Viptela OS). LIVE-VERIFIED on lab
+		// vEdge-51 (192.168.222.101, Viptela 20.6.1): an SSH exec prints nothing,
+		// so it is captured INTERACTIVELY (PTY shell) with the closed pager-off
+		// suffix `| nomore` — pinned below.
+		"viptela": "show running-config",
 	}
 	reg := Default()
+	if inter, sfx := reg.ConfigCaptureInteractive("viptela"); !inter || sfx != "| nomore" {
+		t.Errorf("viptela must capture interactively with \"| nomore\", got interactive=%v suffix=%q", inter, sfx)
+	}
+	for _, fam := range []string{"cisco", "arista", "juniper", "huawei", "nokia", "srlinux"} {
+		if inter, _ := reg.ConfigCaptureInteractive(fam); inter {
+			t.Errorf("%s answers an SSH exec; it must not be marked interactive", fam)
+		}
+	}
+	if id, ok := reg.ConfigCaptureVendorForPlatform("cisco Viptela SNMP agent"); !ok || id != "viptela" {
+		t.Errorf("the lab vEdge platform text must resolve to viptela, got %q %v", id, ok)
+	}
 	for family, cmd := range want {
 		got, ok := reg.ConfigCaptureCommand(family)
 		if !ok {

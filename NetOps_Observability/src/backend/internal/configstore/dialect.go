@@ -99,6 +99,16 @@ func CaptureCommand(v Vendor) (string, bool) {
 	return vendorprofile.Default().ConfigCaptureCommand(string(v))
 }
 
+// CaptureInteractive reports whether a capture family's CLI must be driven
+// through an interactive PTY shell, and the closed pager-off suffix its command
+// carries there (vendor profile `interactive` / `no_pager_suffix`).
+func CaptureInteractive(v Vendor) (interactive bool, noPagerSuffix string) {
+	if v == VendorUnknown {
+		return false, ""
+	}
+	return vendorprofile.Default().ConfigCaptureInteractive(string(v))
+}
+
 // volatileRule is one documented normalization rule: a NAME (so a test and an
 // operator can talk about it) and the pattern whose matching lines are dropped
 // before hashing.
