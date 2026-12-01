@@ -82,7 +82,7 @@ type Link struct {
 	TicketNumber    string     `json:"ticket_number"`
 	SysID           string     `json:"sys_id"`
 	DedupeKey       string     `json:"dedupe_key"`
-	Status          string     `json:"status"` // pending|open|updated|resolved|failed
+	Status          string     `json:"status"` // pending|open|updated|cleared|resolved|closed|failed
 	LastVerdict     string     `json:"last_verdict"`
 	LastConfidence  float64    `json:"last_confidence"`
 	LastPayloadHash string     `json:"last_payload_hash"`
@@ -94,8 +94,10 @@ type Link struct {
 // Open reports whether the link represents a live ticket (so the policy
 // must not open a second). pending/failed are NOT live — a failed create may
 // retry, a pending one is mid-flight in the outbox (idempotency-keyed there).
+// A cleared link IS live: Correlix posted the close note, but the ticket stays
+// open at the destination until a person closes it (close.go).
 func (l Link) Open() bool {
-	return l.Status == "open" || l.Status == "updated"
+	return l.Status == "open" || l.Status == "updated" || l.Status == LinkStatusCleared
 }
 
 // OutboxItem is one reliable, retryable external action. The worker (P2)
@@ -105,7 +107,7 @@ type OutboxItem struct {
 	ID             string         `json:"id"`
 	CorrObjectID   string         `json:"corr_object_id"`
 	ExternalSystem string         `json:"external_system"`
-	Action         string         `json:"action"` // create|update|add_work_note|resolve|reopen
+	Action         string         `json:"action"` // create|update|add_work_note|close_note|resolve|reopen
 	IdempotencyKey string         `json:"idempotency_key"`
 	Payload        map[string]any `json:"payload"`
 	Status         string         `json:"status"` // pending|sent|failed|retrying|dead_letter

@@ -176,6 +176,9 @@ func (w *Worker) process(ctx context.Context, it OutboxItem, now time.Time) {
 //	(none) -> open -> updated* -> resolved   (reopen only via a NEW create
 //	decision from the sweeper after the flap-suppression window, never by a
 //	stale queued row from the previous life.)
+//	open|updated -> cleared                  (the one close note, close.go;
+//	the ticket stays open at the destination until a person closes it, and
+//	the inbound sync may still move it on to resolved/closed.)
 func (w *Worker) dispatch(ctx context.Context, adapter Adapter, cfg SystemConfig, it OutboxItem, now time.Time) error {
 	link, linkFound, lerr := w.store.GetLink(ctx, it.TenantID, false, it.CorrObjectID, it.ExternalSystem)
 	if lerr != nil {
@@ -185,7 +188,7 @@ func (w *Worker) dispatch(ctx context.Context, adapter Adapter, cfg SystemConfig
 	case "create":
 		if linkFound {
 			switch link.Status {
-			case "open", "updated":
+			case "open", "updated", LinkStatusCleared:
 				// Duplicate OPEN (sweeper replay / crash-after-success):
 				// the incident already exists — one identity, no second call.
 				w.audit(ctx, it, "create", "noop_duplicate", link.Status, link.Status)
@@ -207,12 +210,20 @@ func (w *Worker) dispatch(ctx context.Context, adapter Adapter, cfg SystemConfig
 		}
 		return w.doCreate(ctx, adapter, cfg, it, now)
 	case "update":
-		if linkFound && link.Status == "resolved" {
+		if linkFound && (link.Status == "resolved" || link.Status == "closed") {
 			// An old UPDATE must never reopen/repage a resolved incident.
-			w.audit(ctx, it, "update", "noop_stale_after_resolve", "resolved", "resolved")
+			w.audit(ctx, it, "update", "noop_stale_after_resolve", link.Status, link.Status)
+			return nil
+		}
+		if linkFound && link.Status == LinkStatusCleared {
+			// The root cause already closed and the ticket said so: an update
+			// queued before the close must not follow the close note.
+			w.audit(ctx, it, "update", "noop_stale_after_close", link.Status, link.Status)
 			return nil
 		}
 		return w.doUpdate(ctx, adapter, cfg, it, now)
+	case ActionCloseNote:
+		return w.doCloseNote(ctx, adapter, cfg, it, link, linkFound)
 	case "add_work_note":
 		ref, err := w.linkRef(ctx, it)
 		if err != nil {
@@ -242,6 +253,44 @@ func (w *Worker) dispatch(ctx context.Context, adapter Adapter, cfg SystemConfig
 	default:
 		return fmt.Errorf("unknown action %q", it.Action)
 	}
+}
+
+// doCloseNote delivers the one "root cause cleared" note (close.go): a work
+// note / comment on an ITSM ticket, a cleared follow-up on a chat destination.
+// It never changes the ticket's state at the destination. A link that is no
+// longer open (already cleared, or resolved/closed by a person) is an audited
+// no-op — the note is sent at most once per ticket.
+func (w *Worker) doCloseNote(ctx context.Context, adapter Adapter, cfg SystemConfig, it OutboxItem, link Link, linkFound bool) error {
+	if !linkFound {
+		// No ticket: nothing to note. Answered, so not a retry — a permanent
+		// refusal the Deliveries page shows.
+		return PermanentDeliveryError{fmt.Errorf("no ticket link for %s/%s", it.CorrObjectID, it.ExternalSystem)}
+	}
+	switch link.Status {
+	case "open", "updated":
+	case LinkStatusCleared:
+		w.audit(ctx, it, ActionCloseNote, "noop_duplicate", link.Status, link.Status)
+		return nil
+	default:
+		w.audit(ctx, it, ActionCloseNote, "noop_stale_after_resolve", link.Status, link.Status)
+		return nil
+	}
+	ref, err := w.linkRef(ctx, it)
+	if err != nil {
+		return err
+	}
+	n := closeNoteFrom(it)
+	if cp, ok := adapter.(ClearedPoster); ok {
+		err = cp.PostCleared(ctx, cfg, ref, n)
+	} else {
+		err = adapter.AddWorkNote(ctx, cfg, ref, n.Text())
+	}
+	if err != nil {
+		return err
+	}
+	w.markLinkStatus(ctx, it, LinkStatusCleared)
+	w.audit(ctx, it, ActionCloseNote, "ok", link.Status, LinkStatusCleared)
+	return nil
 }
 
 func (w *Worker) doCreate(ctx context.Context, adapter Adapter, cfg SystemConfig, it OutboxItem, now time.Time) error {

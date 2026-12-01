@@ -45,7 +45,7 @@ that governs it and the result. **Won't open** always says why:
 
 **Deliveries** opens on **Failed** when anything failed, and moves above setup
 while it does. Each row names the root cause, the destination, the action
-(open, update, note, resolve) and the state: **Delivered**, **Queued**,
+(open, update, note, **Add close note**, **Resolve page**) and the state: **Delivered**, **Queued**,
 **Retrying**, **Failed** or **Gave up** (every attempt was refused). The
 destination's own refusal is under the state. **Details** shows the attempts,
 the delivery key and what was sent, with **Copy**.
@@ -61,7 +61,8 @@ It reads the newest 2,000 deliveries; when there are more, the counts say so.
 - a failed ServiceNow update asks ServiceNow to sync the open ticket.
 
 Other destinations offer no retry: fix the cause (usually the connection) and
-the next sweep sends them again.
+the next sweep sends them again. A close action (**Add close note**,
+**Resolve page**) is sent once and never retried: finish that ticket by hand.
 
 ### Step 4 — Check Tickets filed and History
 
@@ -76,8 +77,12 @@ field mapping, a credential or a permission at the ticketing system. A root
 cause with no deliveries and a destination that says **Opens tickets** means no
 rule matched it: use **Test a rule** to see why.
 
-Correlix does not close tickets when a fault clears. Resolve them in the
-ticketing system.
+When a root cause has stayed closed through its quiet window, ServiceNow and
+Jira tickets get one closing note, Slack and Teams one **Cleared** follow-up,
+and a PagerDuty page is resolved. Correlix never closes a ServiceNow or Jira
+ticket: a person does, with a resolution code. **Tickets filed** shows such a
+ticket as **Cause cleared**. See
+[when a root cause closes](/incident-response/rca-ticketing#when-a-root-cause-closes).
 
 ## Vendor case routing
 

@@ -10,6 +10,7 @@ package ticketing
 const (
 	AuditActionCreate            = "create"             // → ticket_created (outbound, live today)
 	AuditActionResolve           = "resolve"            // → resolved        (outbound, live today)
+	AuditActionCloseNote         = ActionCloseNote      // the one "root cause cleared" note (outbound; no timeline phase)
 	AuditActionAcknowledged      = "acknowledged"       // → acknowledged    (inbound)
 	AuditActionMitigationStarted = "mitigation_started" // → mitigation_started (inbound)
 	AuditActionMitigated         = "mitigated"          // → mitigated       (inbound)

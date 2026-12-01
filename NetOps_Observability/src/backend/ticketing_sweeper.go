@@ -10,6 +10,7 @@ import (
 	"netops/backend/internal/rca"
 	"netops/backend/internal/ticketing"
 	"os"
+	"strings"
 	"time"
 )
 
@@ -48,6 +49,9 @@ type ticketSweeper struct {
 	since   time.Duration // look-back window for "recently active" objects
 	limit   int           // max candidates per tick (bounds work)
 	baseURL string        // RCA deep-link base (RCA_BASE_URL); "" → "/app"
+	// closer sends the one close action per filed ticket once its root cause
+	// has stayed closed through the settle window (owner O11; ticketing/close.go).
+	closer *ticketing.CloseSweeper
 }
 
 // sweepCandidate is one recently-active object the sweeper will evaluate. tenant
@@ -65,13 +69,108 @@ func newTicketSweeper(srv *server, store ticketing.Store) *ticketSweeper {
 			since = d
 		}
 	}
-	return &ticketSweeper{
+	sw := &ticketSweeper{
 		srv:     srv,
 		store:   store,
 		since:   since,
 		limit:   500,
 		baseURL: envOr("RCA_BASE_URL", ""),
 	}
+	sw.closer = sw.newCloser(closeSettleFromEnv())
+	return sw
+}
+
+// closeSettleFromEnv: how long a root cause must stay closed before its close
+// action goes out — the engine's quiesce window by default. An unusable value
+// is said, never silently replaced.
+func closeSettleFromEnv() time.Duration {
+	v := os.Getenv("RCA_TICKETING_CLOSE_SETTLE")
+	if v == "" {
+		return ticketing.DefaultCloseSettle
+	}
+	d, err := time.ParseDuration(v)
+	if err != nil || d < 0 || d > ticketing.MaxCloseSettle {
+		logWarn("ticketing", "RCA_TICKETING_CLOSE_SETTLE unusable — using the default",
+			map[string]any{"value": v, "default": ticketing.DefaultCloseSettle.String()})
+		return ticketing.DefaultCloseSettle
+	}
+	return d
+}
+
+// newCloser wires the close sweep: the store, the object-state read, the
+// evidence link and the connection gate. The counters are the server's so
+// /metrics renders them (a nil server keeps private ones, for tests).
+func (sw *ticketSweeper) newCloser(settle time.Duration) *ticketing.CloseSweeper {
+	cfg := ticketing.CloseSweeperConfig{
+		Store:       sw.store,
+		Settle:      settle,
+		EvidenceURL: func(id string) string { return rcaDeepLink(sw.baseURL, id) },
+		Warnf:       func(msg string, fields map[string]any) { logWarn("ticketing", msg, fields) },
+	}
+	if sw.srv != nil {
+		srv := sw.srv
+		cfg.Read = func(ctx context.Context, ids []string) (map[string]ticketing.ObjectState, error) {
+			return readCorrObjectStates(ctx, srv.chRowsScope, ids)
+		}
+		cfg.Counters = &srv.tktClose
+		cfg.HasConn = func(tenant, system string) bool {
+			if srv.itsmCfg == nil {
+				return false
+			}
+			_, ok := srv.itsmCfg.SystemConfigFor(tenant, system)
+			return ok
+		}
+	}
+	return ticketing.NewCloseSweeper(cfg)
+}
+
+// chRowsFunc is the request-free ClickHouse read the state reader needs
+// (server.chRowsScope; a stub in tests).
+type chRowsFunc func(ctx context.Context, scope, sql string, comment ...string) ([]map[string]any, error)
+
+// readCorrObjectStates reads the CURRENT lifecycle state of a batch of
+// correlation objects from the corr_current hot projection, at platform scope
+// (the close sweep spans tenants; each row's tenant_id is returned and checked
+// against the link's own tenant by ticketing.DecideCloseAction). Only
+// well-formed UUIDs reach the SQL.
+func readCorrObjectStates(ctx context.Context, rows chRowsFunc, ids []string) (map[string]ticketing.ObjectState, error) {
+	quoted := make([]string, 0, len(ids))
+	for _, id := range ids {
+		if isUUIDToken(id) {
+			quoted = append(quoted, "'"+id+"'")
+		}
+	}
+	out := map[string]ticketing.ObjectState{}
+	if len(quoted) == 0 {
+		return out, nil
+	}
+	sql := `
+SELECT toString(correlation_id)              AS correlation_id,
+       tenant_id                             AS tenant_id,
+       toString(state)                       AS state,
+       coalesce(toString(merged_into), '')   AS merged_into,
+       created_at                            AS changed_at
+  FROM netops.corr_current FINAL
+ WHERE correlation_id IN (` + strings.Join(quoted, ",") + `)
+ FORMAT JSON`
+	got, err := rows(ctx, "__all__", sql, "worker:ticketing-close")
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range got {
+		id := asString(row["correlation_id"])
+		if !isUUIDToken(id) {
+			continue
+		}
+		out[id] = ticketing.ObjectState{
+			Found:      true,
+			Tenant:     asString(row["tenant_id"]),
+			State:      strings.ToLower(asString(row["state"])),
+			MergedInto: asString(row["merged_into"]),
+			ChangedAt:  parseCorrTime(row["changed_at"]),
+		}
+	}
+	return out, nil
 }
 
 // Run drives tick() on an interval until ctx is cancelled. Dormant unless wired
@@ -84,10 +183,20 @@ func (sw *ticketSweeper) Run(ctx context.Context, interval time.Duration) {
 		case <-ctx.Done():
 			return
 		case <-t.C:
-			if n, err := sw.tick(ctx, time.Now().UTC()); err != nil {
+			now := time.Now().UTC()
+			if n, err := sw.tick(ctx, now); err != nil {
 				logWarn("ticketing", "sweep failed", map[string]any{"error": err.Error()})
 			} else if n > 0 {
 				logInfo("ticketing", "sweep enqueued ticket actions", map[string]any{"count": n})
+			}
+			// The close pass is independent of the create pass: a failed
+			// candidate scan must not stop filed tickets from being closed.
+			if sw.closer != nil {
+				if n, err := sw.closer.Tick(ctx, now); err != nil {
+					logWarn("ticketing", "close sweep failed", map[string]any{"error": err.Error()})
+				} else if n > 0 {
+					logInfo("ticketing", "close sweep enqueued close actions", map[string]any{"count": n})
+				}
 			}
 		}
 	}

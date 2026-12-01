@@ -31,7 +31,7 @@ import { operatorError } from "../../../lib/errors";
 import { OutlinedButton, StatusChip, type StatusKind } from "../../../components/kit";
 import ConnectorGlyph from "../../../components/ConnectorGlyph";
 import AskIris from "../../../components/AskIris";
-import { actionLabel, actorLabel, deliveryStatus, laneOf, systemLabel } from "../ticketLabels";
+import { actionLabel, actorLabel, deliveryStatus, isCloseAction, laneOf, systemLabel } from "../ticketLabels";
 import { Note } from "./parts";
 
 /** The server's page ceiling (internal/ticketing store.go MaxPage). */
@@ -64,6 +64,7 @@ export function auditResult(a: TicketAuditRow): { kind: StatusKind; label: strin
     case "ok": return { kind: "ok", label: "Done" };
     case "noop_duplicate": return { kind: "neutral", label: "Already sent, skipped" };
     case "noop_stale_after_resolve": return { kind: "neutral", label: "Ticket already resolved, skipped" };
+    case "noop_stale_after_close": return { kind: "neutral", label: "Root cause already cleared, skipped" };
     case "dead_letter": return { kind: "bad", label: "Gave up" };
     case "error": return { kind: "bad", label: "Refused" };
     default: return { kind: "neutral", label: a.result || "Not stated" };
@@ -73,7 +74,10 @@ export function auditResult(a: TicketAuditRow): { kind: StatusKind; label: strin
 const LINK_STATE: Record<string, { kind: StatusKind; label: string }> = {
   open: { kind: "info", label: "Open" },
   updated: { kind: "info", label: "Open" },
+  // The close note went out; the ticket stays open until a person closes it.
+  cleared: { kind: "ok", label: "Cause cleared" },
   resolved: { kind: "ok", label: "Resolved" },
+  closed: { kind: "ok", label: "Closed" },
   pending: { kind: "neutral", label: "Being opened" },
   failed: { kind: "bad", label: "Not opened" },
 };
@@ -241,7 +245,7 @@ export default function Deliveries({ onCounts }: { onCounts?: (c: { failed: numb
                     <tr key={r.id} className={open ? "open" : ""} data-testid={`delivery-${r.id}`}>
                       <th scope="row"><a href={caseHref(r.corr_object_id)} title={r.corr_object_id} className="rct-mono">{shortId(r.corr_object_id)}</a></th>
                       <td><span className="rct-dest"><ConnectorGlyph connector={r.external_system} size={16} />{systemLabel(r.external_system)}</span></td>
-                      <td>{actionLabel(r.action)}</td>
+                      <td>{actionLabel(r.action, r.external_system)}</td>
                       <td>
                         <StatusChip kind={st.kind} label={st.label} title={st.title} />
                         {r.last_error && laneOf(r.status) !== "delivered" && <span className="rct-refusal" title={r.last_error}>{r.last_error}</span>}
@@ -267,7 +271,7 @@ export default function Deliveries({ onCounts }: { onCounts?: (c: { failed: numb
                             <dt>Refusal</dt><dd>{r.last_error || "None recorded"}</dd>
                             <dt>First queued</dt><dd>{r.created_at ? fmtDateTime(r.created_at) : "—"}</dd>
                             <dt>Delivery key</dt><dd className="rct-mono">{r.idempotency_key || "—"}</dd>
-                            {!kind && laneOf(r.status) === "failed" && (<><dt>Retry</dt><dd>{(r.external_system || "").toLowerCase() === "servicenow" ? "Not offered for this action." : `Not available for ${systemLabel(r.external_system)} yet: the next sweep sends it again once the destination is fixed.`}</dd></>)}
+                            {!kind && laneOf(r.status) === "failed" && (<><dt>Retry</dt><dd>{isCloseAction(r.action) ? `Not offered: Correlix sends a close once. Finish the ticket in ${systemLabel(r.external_system)}.` : (r.external_system || "").toLowerCase() === "servicenow" ? "Not offered for this action." : `Not available for ${systemLabel(r.external_system)} yet: the next sweep sends it again once the destination is fixed.`}</dd></>)}
                           </dl>
                           {r.payload && (
                             <div className="rct-payload">
@@ -348,7 +352,7 @@ export default function Deliveries({ onCounts }: { onCounts?: (c: { failed: numb
                         <th scope="row" className="rct-quiet">{a.at ? fmtDateTime(a.at) : "—"}</th>
                         <td><a href={caseHref(a.corr_object_id)} title={a.corr_object_id} className="rct-mono">{shortId(a.corr_object_id)}</a></td>
                         <td>{systemLabel(a.external_system)}</td>
-                        <td>{actionLabel(a.action)}</td>
+                        <td>{actionLabel(a.action, a.external_system)}</td>
                         <td>{actorLabel(a.actor)}</td>
                         <td><StatusChip kind={res.kind} label={res.label} title={a.error || a.result || undefined} />{a.error && <span className="rct-refusal" title={a.error}>{a.error}</span>}</td>
                       </tr>

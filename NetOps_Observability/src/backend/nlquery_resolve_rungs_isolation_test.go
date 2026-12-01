@@ -144,7 +144,7 @@ func TestApplicationSeedsAreTheTenantsOwn(t *testing.T) {
 		t.Fatal("tenant B sees tenant A's seeded application")
 	}
 	// An alias makes an application visible to its own tenant only.
-	if code, body := aliasCall(t, s, a, http.MethodPut, "/api/ai/aliases", `{"entity_type":"application","entity_id":"app:payroll","alias":"Payroll"}`); code != 200 {
+	if code, body := aliasPutApproved(t, s, a, `{"entity_type":"application","entity_id":"app:payroll","alias":"Payroll"}`); code != 200 {
 		t.Fatalf("alias: %d %s", code, body)
 	}
 	if got, _ := h.Visible(ctx, nlqast.EntityRef{Type: "application", ID: "app:payroll"}); !got {
@@ -183,7 +183,7 @@ func TestProviderSeedsAreNamedButRefusedUntilMapped(t *testing.T) {
 		t.Fatalf("a named but unmapped provider must be unmapped_provider: %+v", vr)
 	}
 	// A provider aliased by tenant A is A's alone.
-	if code, body := aliasCall(t, s, a, http.MethodPut, "/api/ai/aliases", `{"entity_type":"provider","entity_id":"provider:acme-isp","alias":"Acme Fiber"}`); code != 200 {
+	if code, body := aliasPutApproved(t, s, a, `{"entity_type":"provider","entity_id":"provider:acme-isp","alias":"Acme Fiber"}`); code != 200 {
 		t.Fatalf("alias: %d %s", code, body)
 	}
 	hb := s.nlqScopeFor(newAITestRequest(t, b), b)

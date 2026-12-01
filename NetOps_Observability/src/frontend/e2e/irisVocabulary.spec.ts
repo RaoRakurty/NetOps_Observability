@@ -7,6 +7,9 @@
 // API (./irisBackend.ts) it proves:
 //   · adding a name whose target is ambiguous OFFERS a choice and saves nothing
 //     until the operator picks one — never an automatic guess;
+//   · a typed name then WAITS for a second administrator (owner O12): the
+//     proposer sees "Waiting for a second administrator" and can only withdraw
+//     it; another administrator approves it and only then is it a name;
 //   · the dialog's preview shows how Iris reads a name today and how sure it is;
 //   · "Try a question" runs inside one server conversation, a follow-up rides
 //     the same conversation, and "New conversation" starts a fresh one;
@@ -79,17 +82,56 @@ test("adding a name with an ambiguous target offers a choice and never auto-save
   expect(fake.aliasPuts).toEqual([]); // offered, not saved
 
   await choice.getByRole("button", { name: "device:fw-hq-02" }).click();
-  const list = names(page).getByTestId("iris-alias-list");
-  await expect(list).toContainText("HQ firewall");
-  await expect(list).toContainText("device:fw-hq-02");
-  await expect(names(page).getByText("1 of 2000")).toBeVisible();
   await expect(d).toHaveCount(0);
   // The body carries exactly the three fields — never a tenant.
   expect(fake.aliasPuts).toEqual([{ entity_type: "device", entity_id: "device:fw-hq-02", alias: "HQ firewall" }]);
 
+  // It waits for a second administrator: not a name yet, and the proposer
+  // cannot approve their own.
+  await expect(names(page).getByRole("status")).toHaveText("Saved. Iris uses the name once a second administrator approves it.");
+  const waiting = names(page).getByTestId("iris-alias-pending");
+  await expect(waiting).toContainText("HQ firewall");
+  await expect(waiting).toContainText("device:fw-hq-02");
+  await expect(waiting).toContainText("Waiting for a second administrator");
+  await expect(waiting.getByRole("button", { name: "Approve HQ firewall" })).toHaveCount(0);
+  await expect(names(page).getByText("0 of 2000 · 1 waiting for approval")).toBeVisible();
+  await expect(names(page).getByText("No names yet.")).toBeVisible();
+
+  // A second administrator approves it; now it is a name.
+  fake.you = "bob";
+  await page.reload();
+  await names(page).getByTestId("iris-alias-pending").getByRole("button", { name: "Approve HQ firewall" }).click();
+  const list = names(page).getByTestId("iris-alias-list");
+  await expect(list).toContainText("HQ firewall");
+  await expect(list).toContainText("device:fw-hq-02");
+  await expect(names(page).getByText("1 of 2000")).toBeVisible();
+  await expect(names(page).getByTestId("iris-alias-pending")).toHaveCount(0);
+  expect(fake.aliasReviews).toEqual([{ verb: "approve", body: { entity_type: "device", alias: "HQ firewall" } }]);
+
   // Removing it goes back to empty.
   await list.getByRole("button", { name: "Remove HQ firewall" }).click();
   await expect(names(page).getByText("No names yet.")).toBeVisible();
+});
+
+test("a proposer can withdraw a waiting name; an administrator can decline one", async ({ page }) => {
+  const fake = await openNames(page);
+  for (const [name, target] of [["core one", "device:core-1"], ["core two", "device:core-2"]]) {
+    await names(page).getByRole("button", { name: "Add name" }).click();
+    const d = nameDialog(page);
+    await d.getByLabel("Name your team uses").fill(name);
+    await d.getByLabel("What it refers to").fill(target);
+    await d.getByRole("button", { name: "Add", exact: true }).click();
+    await expect(d).toHaveCount(0);
+  }
+  const waiting = names(page).getByTestId("iris-alias-pending");
+  await waiting.getByRole("button", { name: "Withdraw core one" }).click();
+  await expect(waiting).not.toContainText("core one");
+  fake.you = "bob";
+  await page.reload();
+  await names(page).getByTestId("iris-alias-pending").getByRole("button", { name: "Decline core two" }).click();
+  await expect(names(page).getByTestId("iris-alias-pending")).toHaveCount(0);
+  await expect(names(page).getByText("No names yet.")).toBeVisible();
+  expect(fake.aliasReviews.map((r) => r.verb)).toEqual(["decline", "decline"]);
 });
 
 test("the Add-name preview shows how Iris reads a name and how sure it is", async ({ page }) => {

@@ -277,3 +277,73 @@ func TestPgTicketingStore_SingleEnabledPolicyInvariant(t *testing.T) {
 		t.Fatalf("after dedupe, enabled = %v, want exactly [p2] (most recently updated wins)", enabled)
 	}
 }
+
+// TestPgTicketingStore_CloseSweepLinks (owner O11): the close sweep's live-link
+// page (ListLiveLinks) and the inbound sync's set (ListSyncableLinks) against
+// REAL Postgres — live = open/updated with a real sys_id, in a stable order,
+// across tenants (platform scope); a cleared link leaves the close sweep's set
+// but stays syncable so a person resolving it still reaches the timeline; and a
+// tenant-scoped read still sees only its own.
+func TestPgTicketingStore_CloseSweepLinks(t *testing.T) {
+	adminDSN := os.Getenv("DATABASE_URL_TEST")
+	if adminDSN == "" {
+		t.Skip("set DATABASE_URL_TEST to run the Postgres ticketing-store test")
+	}
+	ctx := context.Background()
+	ps, err := platformdb.NewPGStore(ctx, provisionAppRole(ctx, t, adminDSN))
+	if err != nil {
+		t.Fatalf("newPgStore: %v", err)
+	}
+	defer ps.DB().Close()
+	st := ticketing.NewPGStore(ps.DB())
+	now := time.Now().UTC()
+	for _, l := range []ticketing.Link{
+		{TenantID: "globex", CorrObjectID: "g1", ExternalSystem: "jira", SysID: "10001", Status: "open"},
+		{TenantID: "acme", CorrObjectID: "a1", ExternalSystem: "servicenow", SysID: "s1", Status: "updated"},
+		{TenantID: "acme", CorrObjectID: "a1", ExternalSystem: "pagerduty", SysID: "pd1", Status: "open"},
+		{TenantID: "acme", CorrObjectID: "a2", ExternalSystem: "servicenow", SysID: "s2", Status: ticketing.LinkStatusCleared},
+		{TenantID: "acme", CorrObjectID: "a3", ExternalSystem: "servicenow", SysID: "", Status: "open"},
+		{TenantID: "acme", CorrObjectID: "a4", ExternalSystem: "servicenow", SysID: "s4", Status: "resolved"},
+	} {
+		l.LastSyncedAt = &now
+		if err := st.PutLink(ctx, l); err != nil {
+			t.Fatalf("PutLink %s/%s: %v", l.CorrObjectID, l.ExternalSystem, err)
+		}
+	}
+	live, err := st.ListLiveLinks(ctx, 10, 0)
+	if err != nil {
+		t.Fatalf("ListLiveLinks: %v", err)
+	}
+	var got []string
+	for _, l := range live {
+		got = append(got, l.TenantID+"/"+l.CorrObjectID+"/"+l.ExternalSystem)
+	}
+	want := []string{"acme/a1/pagerduty", "acme/a1/servicenow", "globex/g1/jira"}
+	if len(got) != len(want) {
+		t.Fatalf("live links = %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("live links = %v, want %v (stable order)", got, want)
+		}
+	}
+	page2, err := st.ListLiveLinks(ctx, 2, 2)
+	if err != nil || len(page2) != 1 || page2[0].CorrObjectID != "g1" {
+		t.Fatalf("page 2 = %+v err=%v", page2, err)
+	}
+	sync, err := st.ListSyncableLinks(ctx, now.Add(-time.Hour))
+	if err != nil {
+		t.Fatalf("ListSyncableLinks: %v", err)
+	}
+	cleared := false
+	for _, l := range sync {
+		cleared = cleared || (l.CorrObjectID == "a2" && l.Status == ticketing.LinkStatusCleared)
+	}
+	if !cleared {
+		t.Fatalf("a cleared link must stay syncable: %+v", sync)
+	}
+	// A tenant-scoped read is still RLS-bounded.
+	if l, ok, err := st.GetLink(ctx, "globex", false, "a1", "servicenow"); err != nil || ok {
+		t.Fatalf("globex read acme's link: %+v ok=%v err=%v", l, ok, err)
+	}
+}

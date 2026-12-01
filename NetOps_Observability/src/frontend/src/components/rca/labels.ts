@@ -634,7 +634,9 @@ export const TICKET_STATE_LABEL: Record<string, string> = {
   pending: "Creation queued",
   open: "Open",
   updated: "Updated",
+  cleared: "Cause cleared",
   resolved: "Resolved",
+  closed: "Closed",
   failed: "Failed",
 };
 export function ticketStateLabel(s?: string): string {
@@ -645,7 +647,9 @@ export function ticketStateTone(s?: string): "green" | "orange" | "red" | "blue"
   switch ((s ?? "").toLowerCase()) {
     case "open":
     case "updated": return "blue";
-    case "resolved": return "green";
+    case "cleared":
+    case "resolved":
+    case "closed": return "green";
     case "pending": return "orange";
     case "failed": return "red";
     default: return "gray";
@@ -653,7 +657,7 @@ export function ticketStateTone(s?: string): "green" | "orange" | "red" | "blue"
 }
 // Ticket audit action → operator wording.
 export const TICKET_ACTION_LABEL: Record<string, string> = {
-  create: "Created", update: "Updated", add_work_note: "Work note", resolve: "Resolved", reopen: "Reopened",
+  create: "Created", update: "Updated", add_work_note: "Work note", close_note: "Close note added", resolve: "Resolved", reopen: "Reopened",
 };
 export function ticketActionLabel(a?: string): string {
   return a ? (TICKET_ACTION_LABEL[a] ?? a) : "—";
