@@ -703,7 +703,12 @@ RULES_HASH_OSPF_TRAP_TWOWAY = "d661c88b8c08fd6e92a0c5090e996170c4dc2e0e5d59a5fdf
 #: Tracker 374 (2026-11-29): syslog.link.state_change takes a port name with spaces whole
 #: (recorded cEDGE-40 "SDWAN System Intf IDB"); single-word names read as before.
 RULES_HASH_LINK_PORT_NAME_SPACES = "9486a908c40d80615682f8b761d2adf6269dd2369cc208c7d9b31149f7b35ff3"
-RULES_HASH_A3 = RULES_HASH_LINK_PORT_NAME_SPACES
+#:
+#: 2026-11-30 (owner report, Logs page headlines): no rule row moved; the vendor packs'
+#: presentation did (titles carry every summary fact, the process-snapshot rows and
+#: labels, three SD-WAN grammars), and the pack digest is part of the hash.
+RULES_HASH_HEADLINES = "12a56dd7e78f035fe97c7a31cd8a7f4eb3cac102081a818041b5cc5eff2a29ba"
+RULES_HASH_A3 = RULES_HASH_HEADLINES
 
 
 def _guard_patterns(node) -> list[str]:

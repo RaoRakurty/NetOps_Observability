@@ -249,7 +249,17 @@ version: 1
 # transition's trap ifDescr. Single-word names and lines without that terminator read as
 # before.
 #
-parser_rev: 2026-11-29-link-port-name-spaces
+# 2026-11-30-headlines (owner report, Logs page): no rule row moved; the vendor packs'
+# presentation did, and the pack digest is part of the hash. A record's `title` (the Logs
+# row header) now carries every fact its summary states (test_vendor_packs.py pins it for
+# every grammar); the SD-WAN process-snapshot rows say they are snapshot rows and name a
+# process once (`confd (configuration/management)`, not `configuration/management (confd)
+# (confd)`); three new SD-WAN grammars give the FTMD interface-name line, the
+# control-connection state change and a notification's new state their own headline
+# (event types `ftmd_interface_name_map`, `control-connection-state-change`). The rows
+# that read those lines are keyed on the text, so every signal is byte-identical.
+#
+parser_rev: 2026-11-30-headlines
 
 # ══ SCHEMA: a `rules:` row ═══════════════════════════════════════════════════
 #

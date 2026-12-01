@@ -53,17 +53,72 @@ grammars:
   - id: viptela_notification
     parser_id: cisco_sdwan.v1
     literal: '%Viptela-'
-    pattern: '%Viptela-(?P<origin>\S{1,64}?)-(?P<proc>[A-Za-z][A-Za-z0-9_]{0,31})-(?P<sev>[0-7])-(?P<word>[A-Z]{4})-(?P<id>\d{1,12}):\s*(?P<text>Notification:.{0,48}?\b(?P<name>[a-z]+(?:-[a-z]+)+)\b\s*(?:severity-level:(?P<level>[a-z]+))?.*)'
+    pattern: '%Viptela-(?P<origin>\S{1,64}?)-(?P<proc>[A-Za-z][A-Za-z0-9_]{0,31})-(?P<sev>[0-7])-(?P<word>[A-Z]{4})-(?P<id>\d{1,12}):\s*(?P<text>Notification:.{0,48}?\b(?P<name>[a-z]+(?:-[a-z]+)+)\b\s*(?:severity-level:(?P<level>[a-z]+))?(?:.{0,600}?\bnew-state:(?P<state>[A-Za-z_-]{1,32}))?.*)'
     facility: '{proc}'
     event_type: '{name}'
     summary: '{text}'
     severity: {digit: sev}
     native_text: level
     alarm_floor: 2
+    # The headline names the new state when the notification states one, so a
+    # state-change row says what happened rather than only its event name (owner,
+    # 2026-11-30: a header must reflect the event). The summary keeps the vendor's
+    # words whole.
     fields:
-      title: '{name} on {host}[ (severity {level})]'
+      title: '{name} on {host}[: new state {state}][ (severity {level})]'
       correlation_key: '{name}:{device}'
     fidelity: lab_validated
+
+  # FTMD's interface-name line (owner report 2026-11-30: it read as a raw `FTMD on
+  # vEdge-51: User ifname = ...` row). The forwarding daemon logs the interface's user
+  # name, the kernel's name for it and an encapsulation number, at 3-ERRO, every few
+  # minutes per edge with nothing changed: 176 of 178 FTMD lines in a 22.5-minute live
+  # sample of four vEdges (2026-11-30), ge0/0 on every edge and ge0/2 twice (the other two:
+  # `NULL next transport interface in VPN 0 !`, generic). The encap number is
+  # not documented, so it is shown and not read. The device's own severity is kept, as
+  # the native fields and the PRI say (the line is stored and shown as Error): only the
+  # headline changes. Its rule row `syslog.sdwan.ftmd.interface_dump` (known benign,
+  # pending owner review) is keyed on the text and is unchanged.
+  - id: vedge_ftmd_ifname_map
+    parser_id: cisco_sdwan.v1
+    literal: ': User ifname = '
+    apps: [ftmd]
+    pattern: '%Viptela-(?P<origin>\S{1,64}?)-(?P<proc>[Ff][Tt][Mm][Dd])-(?P<sev>[0-7])-(?P<word>[A-Z]{4})-(?P<id>\d{1,12}):\s*User ifname = (?P<ifname>[^\s;]{1,64}); kernel if_name= (?P<kif>[^\s;]{1,64}); encap = (?P<encap>\d{1,5})'
+    facility: '{proc}'
+    event_type: ftmd_interface_name_map
+    summary: 'Forwarding daemon maps interface {ifname} to kernel interface {kif} (encap {encap})'
+    severity: {digit: sev}
+    native_text: word
+    native_code: sev
+    alarm_floor: 2
+    fields:
+      title: 'Forwarding daemon on {host} maps interface {ifname} to kernel interface {kif} (encap {encap})'
+      correlation_key: 'ftmd_ifname:{device}:{ifname}'
+    fidelity: lab_validated
+
+  # A control connection's state change in the plain (non-Notification) form the rule
+  # rows `syslog.sdwan.control_connection.*` read. NOT seen on the lab (doc_claimed, the
+  # rows' source). Before this row the line fell to the generic grammar and its headline
+  # was the raw text; now it says which controller and which state, and its event type is
+  # the controller's name for the event, so the pack guidance for it applies. Each fact
+  # is optional and read in the documented order: a line that orders them otherwise loses
+  # that fact from the headline, never the parse.
+  - id: viptela_control_connection
+    parser_id: cisco_sdwan.v1
+    literal: 'control-connection-state-change'
+    pattern: '%Viptela-(?P<origin>\S{1,64}?)-(?P<proc>[A-Za-z][A-Za-z0-9_]{0,31})-(?P<sev>[0-7])-(?P<word>[A-Z]{4})-(?P<id>\d{1,12}):\s*(?P<text>control-connection-state-change\b.{0,400}?\bnew-state:(?P<state>[A-Za-z_-]{1,32})(?:.{0,400}?\bpeer-type:(?P<ptype>[A-Za-z]{1,32}))?(?:.{0,400}?\bpeer-system-ip:(?P<peer>[0-9A-Fa-f.:]{2,45}))?.*)'
+    facility: '{proc}'
+    event_type: control-connection-state-change
+    summary: 'Control connection[ to {ptype}][ {peer}] is {state}'
+    severity: {digit: sev}
+    native_text: word
+    native_code: sev
+    alarm_floor: 2
+    fields:
+      title: 'Control connection[ to {ptype}][ {peer}] is {state} on {host}'
+      correlation_key: 'control:{device}[:{peer}]'
+    fidelity: doc_claimed
+    source: 'Splunk, Cisco SD-WAN syslog source https://research.splunk.com/sources/350c4a45-24df-4339-ba57-8b8c09f2865f/ (the line the control-connection rule rows read)'
 
   - id: viptela
     parser_id: cisco_sdwan.v1
@@ -118,7 +173,7 @@ grammars:
     summary: 'Device-management login[ by {user}][ from {src}][ for {svc}]'
     category: management_audit
     fields:
-      title: 'Device-management login on {host}[ by {user}][ from {src}]'
+      title: 'Device-management login on {host}[ by {user}][ from {src}][ for {svc}]'
       correlation_key: 'audit:{device}:dmi:{user}'
       audit_user: '{user}'
       audit_action: 'login_accepted'
@@ -139,7 +194,7 @@ grammars:
     event_type: 'dns_{step}_{outcome}'
     summary: 'DNS {step} {outcome} for {target}[ via {via}][ ({reason})]'
     fields:
-      title: 'DNS {step} {outcome} for {target} on {host}[ ({reason})]'
+      title: 'DNS {step} {outcome} for {target}[ via {via}] on {host}[ ({reason})]'
       correlation_key: 'dns:{device}:{target}'
     fidelity: lab_validated
 
@@ -158,7 +213,7 @@ grammars:
     event_type: dns_cache_expired
     summary: 'DNS cache expired for {target}[ via {via}], resolving again'
     fields:
-      title: 'DNS cache expired for {target} on {host}, resolving again'
+      title: 'DNS cache expired for {target}[ via {via}] on {host}, resolving again'
       correlation_key: 'dns:{device}:{target}'
     fidelity: lab_validated
 
@@ -170,7 +225,7 @@ grammars:
     event_type: dns_resolved
     summary: 'DNS lookup succeeded for {target}[ via {via}]: resolved to {addr}'
     fields:
-      title: 'DNS lookup succeeded for {target} on {host}: resolved to {addr}'
+      title: 'DNS lookup succeeded for {target}[ via {via}] on {host}: resolved to {addr}'
       correlation_key: 'dns:{device}:{target}'
     fidelity: lab_validated
 
@@ -184,7 +239,7 @@ grammars:
     event_type: dns_cache_refreshed
     summary: 'DNS cache entry for {target}[ via {via}] refreshed'
     fields:
-      title: 'DNS cache entry for {target} refreshed on {host}'
+      title: 'DNS cache entry for {target}[ via {via}] refreshed on {host}'
       correlation_key: 'dns:{device}:{target}'
     fidelity: lab_validated
 
@@ -234,7 +289,7 @@ grammars:
     event_type: cfgmgr_routing_daemon_unreachable
     summary: 'Configuration manager cannot reach {daemon} in VPN {vpn}[, {action}]'
     fields:
-      title: 'Configuration manager on {host} cannot reach {daemon} in VPN {vpn}, change skipped'
+      title: 'Configuration manager on {host} cannot reach {daemon} in VPN {vpn}[, {action}]'
       correlation_key: 'cfgmgr:{device}:{daemon}:{vpn}'
     fidelity: lab_validated
 
@@ -250,7 +305,7 @@ grammars:
     event_type: fp_port_status
     summary: 'Forwarding plane updated port {portid} ({ifname}): admin_status {admin}, port_status {port}, link_status {link}'
     fields:
-      title: 'Forwarding plane updated {ifname} (port {portid}) on {host}'
+      title: 'Forwarding plane updated {ifname} (port {portid}) on {host}: admin_status {admin}, port_status {port}, link_status {link}'
       correlation_key: 'fp_port:{device}:{portid}'
     metrics:
       admin_status: admin
@@ -294,7 +349,7 @@ grammars:
     summary: 'Booted Cisco IOS XE {version} ({train}), image {image}'
     category: system_lifecycle
     fields:
-      title: '{host} booted Cisco IOS XE {version}'
+      title: '{host} booted Cisco IOS XE {version} ({train}), image {image}'
       correlation_key: 'boot:{device}[:{minute}]'
     metrics:
       software_version: {text: version}
@@ -311,7 +366,7 @@ grammars:
     summary: 'Cisco IOS boot banner: support link {url}'
     category: system_lifecycle
     fields:
-      title: 'Cisco IOS boot banner on {host}: support link'
+      title: 'Cisco IOS boot banner on {host}: support link {url}'
       correlation_key: 'boot:{device}[:{minute}]'
     fidelity: lab_validated
 
@@ -324,7 +379,7 @@ grammars:
     summary: 'Cisco IOS boot banner: copyright {years}'
     category: system_lifecycle
     fields:
-      title: 'Cisco IOS boot banner on {host}: copyright notice'
+      title: 'Cisco IOS boot banner on {host}: copyright {years}'
       correlation_key: 'boot:{device}[:{minute}]'
     fidelity: lab_validated
 
@@ -337,7 +392,7 @@ grammars:
     summary: 'Cisco IOS boot banner: image built {built} by {builder}'
     category: system_lifecycle
     fields:
-      title: 'Cisco IOS boot banner on {host}: build stamp {built}'
+      title: 'Cisco IOS boot banner on {host}: image built {built} by {builder}'
       correlation_key: 'boot:{device}[:{minute}]'
     fidelity: lab_validated
 
@@ -354,7 +409,7 @@ grammars:
     summary: 'SNMP agent could not serve {table} on {op} ({err}) (poll)'
     category: management_audit
     fields:
-      title: 'SNMP agent could not serve {table} on {host} (poll)'
+      title: 'SNMP agent on {host} could not serve {table} on {op} ({err}) (poll)'
       correlation_key: 'snmp_agent:{device}:{table}'
     fidelity: lab_validated
 
@@ -366,7 +421,7 @@ grammars:
     summary: 'SNMP agent trace in {func}[ for {table}] (poll)'
     category: management_audit
     fields:
-      title: 'SNMP agent trace on {host}[ for {table}] (poll)'
+      title: 'SNMP agent trace on {host} in {func}[ for {table}] (poll)'
       correlation_key: 'snmp_agent:{device}[:{table}]'
     fidelity: lab_validated
 
@@ -378,14 +433,20 @@ grammars:
     summary: 'SNMP answer {status} to {dst}[ on {obj}] (poll)'
     category: management_audit
     fields:
-      title: 'SNMP {status} answering our poll on {host}[ ({obj})]'
+      title: 'SNMP {status} answering our poll from {dst} on {host}[ ({obj})]'
       correlation_key: 'snmp_agent:{device}[:{obj}]'
     fidelity: lab_validated
 
   # vEdge SYSMGR process-table dumps (live, 2026-11-10): with each cpu-usage event the
   # vEdge logs `ps` one line per row, a header then one row per process. Diagnostic
   # context, never an alarm: no severity reader, no rule row (event_category
-  # diagnostic_dump, which the Logs list hides by default). Every row of one snapshot,
+  # diagnostic_dump). The Logs list SHOWS them: they are not routine management
+  # sessions (internal/logroutine), and a 2026-11-30 live sample put them at 2.3 % of
+  # the lab's SD-WAN syslog (560 of 23,846 lines in 22.5 minutes: 70 snapshots of about
+  # seven rows from four vEdges, one per cpu-usage crossing), against 75 % for the ConfD
+  # session lines the routine class exists for. So each row says what it
+  # is, a row of a process snapshot, in its title as well as its summary: the owner
+  # read `scp (scp) on vEdge-100` as an scp event (2026-11-30). Every row of one snapshot,
   # and the cpu-usage line it accompanies, carries one dump_id: the device and the UTC
   # minute of the record. Stateless, so a snapshot that straddles a minute boundary
   # splits in two, and rows carry no sequence number: read time orders a dump by
@@ -397,27 +458,30 @@ grammars:
     apps: [sysmgr]
     pattern: '^USER\s+PID\s+%CPU\s+%MEM\s+VSZ\s+RSS\s+TTY\s+STAT\s+START\s+TIME\s+COMMAND'
     event_type: process_table
-    summary: process table header
+    summary: 'Process snapshot (ps aux): one row per process follows'
     category: diagnostic_dump
     fields:
-      title: 'Process snapshot on {host}'
+      title: 'Process snapshot on {host}: one row per process follows'
       correlation_key: 'process_table:{device}'
       dump_id: '[dump:{device}:{minute}]'
     fidelity: lab_validated
 
   # One `ps aux` row. `proc` is the command's basename (`/usr/sbin/ftmd -f` -> ftmd) or a
   # kernel thread's name (`[kworker/0:2]` -> kworker), read through the pack's
-  # `process` label table for the summary.
+  # `process` label table, whose names lead with the basename (`confd
+  # (configuration/management)`), so a named process reads its basename once and an
+  # unnamed one (`scp`, `fp-um`) reads it alone. The title carries every fact the summary
+  # does: the Logs list shows the title as the row's header.
   - id: sysmgr_ps_row
     parser_id: cisco_sdwan_diag.v1
     literal: ':'
     apps: [sysmgr]
     pattern: '^(?P<user>\S{1,32})\s+(?P<pid>\d{1,7})\s+(?P<cpu>\d{1,3}\.\d)\s+(?P<mem>\d{1,3}\.\d)\s+(?P<vsz>\d{1,12})\s+(?P<rss>\d{1,12})\s+(?P<tty>\S{1,16})\s+(?P<stat>\S{1,8})\s+(?P<start>\S{1,8})\s+(?P<time>\d{1,6}:\d{2})\s+(?P<cmd>(?:\[|\S*/)?(?P<proc>[A-Za-z0-9_.@-]{1,64}).{0,255})'
     event_type: process_table
-    summary: '{proc|process} ({proc}) using {cpu}% CPU, {mem}% memory'
+    summary: 'Process snapshot row: {proc|process} using {cpu}% CPU, {mem}% memory (pid {pid}, user {user})'
     category: diagnostic_dump
     fields:
-      title: '{proc|process} ({proc}) on {host}'
+      title: 'Process snapshot on {host}: {proc|process} using {cpu}% CPU, {mem}% memory (pid {pid}, user {user})'
       correlation_key: 'process_table:{device}'
       dump_id: '[dump:{device}:{minute}]'
     metrics:
@@ -870,13 +934,63 @@ fixtures:
       parser_id: cisco_sdwan.v1
       parser_status: parsed
       facility: FTMD
-      event_type: ftmd_1000003
-      summary: 'User ifname = ge0/0; kernel if_name= ge0_0; encap = 1'
+      event_type: 'ftmd_interface_name_map'
+      summary: 'Forwarding daemon maps interface ge0/0 to kernel interface ge0_0 (encap 1)'
       severity_native_text: ERRO
       severity_native_code: '3'
       normalized_severity: error
       message: '%Viptela-vEdge-1-FTMD-3-ERRO-1000003: User ifname = ge0/0; kernel if_name= ge0_0; encap = 1'
     signal: null
+
+  # The owner's line (vEdge-51, 2026-11-30) and its sibling on another port, captured
+  # live the same day. The device's err stays as it sent it; the headline says what the
+  # line states.
+  - name: 'owner line: the FTMD interface-name line says what it maps'
+    fidelity: lab_validated
+    hostname: vEdge-1
+    appname: FTMD
+    severity: err
+    message: '%Viptela-vEdge-1-FTMD-3-ERRO-1000003: User ifname = ge0/0; kernel if_name= ge0_0; encap = 1'
+    expect:
+      parser_id: cisco_sdwan.v1
+      facility: FTMD
+      event_type: ftmd_interface_name_map
+      summary: 'Forwarding daemon maps interface ge0/0 to kernel interface ge0_0 (encap 1)'
+      title: 'Forwarding daemon on vEdge-1 maps interface ge0/0 to kernel interface ge0_0 (encap 1)'
+      correlation_key: 'ftmd_ifname:vEdge-1:ge0/0'
+      severity_native_text: ERRO
+      severity_native_code: '3'
+      normalized_severity: error
+    # Known benign (syslog.sdwan.ftmd.interface_dump): counted, never a signal.
+    signal: null
+
+  - name: the FTMD interface-name line for another port
+    fidelity: lab_validated
+    hostname: vEdge-1
+    appname: FTMD
+    severity: err
+    message: '%Viptela-vEdge-1-FTMD-3-ERRO-1000003: User ifname = ge0/2; kernel if_name= ge0_2; encap = 1'
+    expect:
+      event_type: ftmd_interface_name_map
+      title: 'Forwarding daemon on vEdge-1 maps interface ge0/2 to kernel interface ge0_2 (encap 1)'
+      correlation_key: 'ftmd_ifname:vEdge-1:ge0/2'
+    # Known benign (syslog.sdwan.ftmd.interface_dump): counted, never a signal.
+    signal: null
+
+  # The other FTMD shape in the same capture, under the same id: no typed row reads it, so
+  # it keeps the generic parse and its own words as the headline.
+  - name: another FTMD line under the same id keeps the generic parse
+    fidelity: lab_validated
+    hostname: vEdge-1
+    appname: FTMD
+    severity: err
+    message: '%Viptela-vEdge-1-FTMD-3-ERRO-1000003: NULL next transport interface in VPN 0 !'
+    expect:
+      parser_id: cisco_sdwan.v1
+      event_type: ftmd_1000003
+      title: 'FTMD on vEdge-1: NULL next transport interface in VPN 0 !'
+      normalized_severity: error
+    signal: {rule_id: syslog.sdwan.below_floor, kind: device_alarm, severity: warn, opens_alone: false}
 
   - name: a warning line with a hyphenated host
     fidelity: lab_validated
@@ -1022,7 +1136,7 @@ fixtures:
       parser_id: cisco_sdwan.v1
       parser_status: parsed
       event_type: dns_lookup_failed
-      title: 'DNS lookup failed for vbond.example.net on vEdge-1 (Timeout while contacting DNS servers)'
+      title: 'DNS lookup failed for vbond.example.net via none on vEdge-1 (Timeout while contacting DNS servers)'
       correlation_key: 'dns:vEdge-1:vbond.example.net'
       guidance:
         impact:
@@ -1071,7 +1185,7 @@ fixtures:
       parser_id: cisco_sdwan.v1
       parser_status: parsed
       event_type: dns_lookup_succeeded
-      title: 'DNS lookup succeeded for vbond.example.net on vEdge-1'
+      title: 'DNS lookup succeeded for vbond.example.net via none on vEdge-1'
     signal: null
 
   - name: the resolver success emits nothing
@@ -1096,7 +1210,7 @@ fixtures:
       vendor: cisco
       event_type: dns_cache_expired
       summary: 'DNS cache expired for vbond.example.net via none, resolving again'
-      title: 'DNS cache expired for vbond.example.net on vEdge-1, resolving again'
+      title: 'DNS cache expired for vbond.example.net via none on vEdge-1, resolving again'
       correlation_key: 'dns:vEdge-1:vbond.example.net'
       normalized_severity: notice
       message: 'monitor_req_send_cb[537]: DNS cache expired for 0/vbond.example.net/0 via none, resolving DNS again'
@@ -1113,7 +1227,7 @@ fixtures:
       vendor: cisco
       event_type: dns_resolved
       summary: 'DNS lookup succeeded for vbond.example.net via none: resolved to 192.0.2.3'
-      title: 'DNS lookup succeeded for vbond.example.net on vEdge-1: resolved to 192.0.2.3'
+      title: 'DNS lookup succeeded for vbond.example.net via none on vEdge-1: resolved to 192.0.2.3'
       correlation_key: 'dns:vEdge-1:vbond.example.net'
       normalized_severity: notice
     signal: null
@@ -1138,7 +1252,7 @@ fixtures:
       vendor: cisco
       event_type: dns_cache_refreshed
       summary: 'DNS cache entry for vbond.example.net via none refreshed'
-      title: 'DNS cache entry for vbond.example.net refreshed on vEdge-1'
+      title: 'DNS cache entry for vbond.example.net via none refreshed on vEdge-1'
       correlation_key: 'dns:vEdge-1:vbond.example.net'
       normalized_severity: notice
     signal: null
@@ -1227,7 +1341,7 @@ fixtures:
       parser_status: parsed
       event_type: cfgmgr_routing_daemon_unreachable
       summary: 'Configuration manager cannot reach ospfd in VPN 512, skipping'
-      title: 'Configuration manager on vEdge-1 cannot reach ospfd in VPN 512, change skipped'
+      title: 'Configuration manager on vEdge-1 cannot reach ospfd in VPN 512, skipping'
       correlation_key: 'cfgmgr:vEdge-1:ospfd:512'
       normalized_severity: error
     signal: {kind: device_alarm, severity: warn, opens_alone: false, entity: vEdge-1}
@@ -1261,7 +1375,7 @@ fixtures:
       parser_status: parsed
       event_type: fp_port_status
       summary: 'Forwarding plane updated port 3 (ge0_3): admin_status 1, port_status 1, link_status 1'
-      title: 'Forwarding plane updated ge0_3 (port 3) on vEdge-1'
+      title: 'Forwarding plane updated ge0_3 (port 3) on vEdge-1: admin_status 1, port_status 1, link_status 1'
       correlation_key: 'fp_port:vEdge-1:3'
       normalized_severity: info
       metrics:
@@ -1335,7 +1449,7 @@ fixtures:
       parser_status: parsed
       event_type: ios_boot_version
       summary: 'Booted Cisco IOS XE 17.3.2 (Amsterdam), image X86_64_LINUX_IOSD-UNIVERSALK9-M'
-      title: 'cEdge-1 booted Cisco IOS XE 17.3.2'
+      title: 'cEdge-1 booted Cisco IOS XE 17.3.2 (Amsterdam), image X86_64_LINUX_IOSD-UNIVERSALK9-M'
       event_category: system_lifecycle
       dedup_key: 'cEdge-1|unknown|ios_boot_version'
       correlation_key: 'boot:cEdge-1:2026-11-11T09:00'
@@ -1357,7 +1471,7 @@ fixtures:
       parser_status: parsed
       event_type: ios_boot_banner
       summary: 'Cisco IOS boot banner: support link http://www.cisco.com/techsupport'
-      title: 'Cisco IOS boot banner on cEdge-1: support link'
+      title: 'Cisco IOS boot banner on cEdge-1: support link http://www.cisco.com/techsupport'
       event_category: system_lifecycle
       dedup_key: 'cEdge-1|unknown|ios_boot_banner'
       correlation_key: 'boot:cEdge-1:2026-11-11T09:00'
@@ -1374,7 +1488,7 @@ fixtures:
       parser_status: parsed
       event_type: ios_boot_banner
       summary: 'Cisco IOS boot banner: copyright 1986-2020'
-      title: 'Cisco IOS boot banner on cEdge-1: copyright notice'
+      title: 'Cisco IOS boot banner on cEdge-1: copyright 1986-2020'
       correlation_key: 'boot:cEdge-1:2026-11-11T09:00'
     signal: null
 
@@ -1389,7 +1503,7 @@ fixtures:
       parser_status: parsed
       event_type: ios_boot_banner
       summary: 'Cisco IOS boot banner: image built Sat 31-Oct-20 13:16 by mcpre'
-      title: 'Cisco IOS boot banner on cEdge-1: build stamp Sat 31-Oct-20 13:16'
+      title: 'Cisco IOS boot banner on cEdge-1: image built Sat 31-Oct-20 13:16 by mcpre'
       correlation_key: 'boot:cEdge-1:2026-11-11T09:00'
     signal: null
 
@@ -1418,7 +1532,9 @@ fixtures:
     expect:
       parser_status: parsed
       facility: VDAEMON_0
-      event_type: vdaemon_0_1000001
+      event_type: 'control-connection-state-change'
+      summary: 'Control connection to vsmart 192.0.2.2 is down'
+      title: 'Control connection to vsmart 192.0.2.2 is down on vEdge-1'
     signal: {rule_id: syslog.sdwan.control_connection.down, kind: controller_control_connection_loss, severity: warn, opens_alone: false}
 
   - name: a control connection coming up is the clear
@@ -1428,7 +1544,8 @@ fixtures:
     message: '%Viptela-vEdge-1-VDAEMON_0-5-NTCE-1000001: control-connection-state-change new-state:up peer-type:vmanage peer-system-ip:192.0.2.2 public-ip:192.0.2.3 public-port:12345 domain-id:1 site-id:1005'
     expect:
       parser_status: parsed
-      event_type: vdaemon_0_1000001
+      event_type: 'control-connection-state-change'
+      title: 'Control connection to vmanage 192.0.2.2 is up on vEdge-1'
     signal: {rule_id: syslog.sdwan.control_connection.up, kind: controller_control_connection_loss_clear, severity: info, opens_alone: false}
 
   - name: a BFD session going down, documented shape
@@ -1441,6 +1558,7 @@ fixtures:
       facility: ftmd
       event_type: bfd-state-change
       severity_native_text: major
+      title: 'bfd-state-change on vEdge-1: new state down (severity major)'
     signal: {rule_id: syslog.sdwan.bfd.down, kind: controller_bfd_down, severity: warn, opens_alone: false}
 
   - name: a BFD session coming up is the clear
@@ -1536,11 +1654,11 @@ fixtures:
       parser_id: cisco_sdwan_diag.v1
       parser_status: parsed
       event_type: process_table
-      summary: process table header
+      summary: 'Process snapshot (ps aux): one row per process follows'
       event_category: diagnostic_dump
       dedup_key: 'vEdge-1|SYSMGR|process_table'
       normalized_severity: info
-      title: 'Process snapshot on vEdge-1'
+      title: 'Process snapshot on vEdge-1: one row per process follows'
       dump_id: 'dump:vEdge-1:2026-11-10T09:34'
     signal: null
 
@@ -1555,10 +1673,10 @@ fixtures:
       parser_id: cisco_sdwan_diag.v1
       parser_status: parsed
       event_type: process_table
-      summary: 'data-plane forwarding (FTM) (ftmd) using 0.7% CPU, 5.3% memory'
+      summary: 'Process snapshot row: ftmd (data-plane forwarding) using 0.7% CPU, 5.3% memory (pid 3180, user root)'
       event_category: diagnostic_dump
       dedup_key: 'vEdge-1|SYSMGR|process_table'
-      title: 'data-plane forwarding (FTM) (ftmd) on vEdge-1'
+      title: 'Process snapshot on vEdge-1: ftmd (data-plane forwarding) using 0.7% CPU, 5.3% memory (pid 3180, user root)'
       dump_id: 'dump:vEdge-1:2026-11-10T09:34'
       metrics:
         process: {value: ftmd, basis: observed}
@@ -1582,10 +1700,10 @@ fixtures:
       parser_id: cisco_sdwan_diag.v1
       parser_status: parsed
       event_type: process_table
-      summary: 'control-plane connections (vSmart/vBond) (vdaemon) using 0.3% CPU, 2.1% memory'
+      summary: 'Process snapshot row: vdaemon (control-plane connections to vSmart/vBond) using 0.3% CPU, 2.1% memory (pid 2934, user root)'
       event_category: diagnostic_dump
       dedup_key: 'vEdge-1|SYSMGR|process_table'
-      title: 'control-plane connections (vSmart/vBond) (vdaemon) on vEdge-1'
+      title: 'Process snapshot on vEdge-1: vdaemon (control-plane connections to vSmart/vBond) using 0.3% CPU, 2.1% memory (pid 2934, user root)'
       dump_id: 'dump:vEdge-1:2026-11-10T09:34'
       metrics:
         process: {value: vdaemon, basis: observed}
@@ -1609,10 +1727,10 @@ fixtures:
       parser_id: cisco_sdwan_diag.v1
       parser_status: parsed
       event_type: process_table
-      summary: 'forwarding policy (fpmd) using 0.1% CPU, 1.4% memory'
+      summary: 'Process snapshot row: fpmd (forwarding policy) using 0.1% CPU, 1.4% memory (pid 3077, user root)'
       event_category: diagnostic_dump
       dedup_key: 'vEdge-1|SYSMGR|process_table'
-      title: 'forwarding policy (fpmd) on vEdge-1'
+      title: 'Process snapshot on vEdge-1: fpmd (forwarding policy) using 0.1% CPU, 1.4% memory (pid 3077, user root)'
       dump_id: 'dump:vEdge-1:2026-11-10T09:34'
       metrics:
         process: {value: fpmd, basis: observed}
@@ -1636,10 +1754,10 @@ fixtures:
       parser_id: cisco_sdwan_diag.v1
       parser_status: parsed
       event_type: process_table
-      summary: 'configuration/management (confd) (confd) using 1.2% CPU, 9.8% memory'
+      summary: 'Process snapshot row: confd (configuration/management) using 1.2% CPU, 9.8% memory (pid 2611, user root)'
       event_category: diagnostic_dump
       dedup_key: 'vEdge-1|SYSMGR|process_table'
-      title: 'configuration/management (confd) (confd) on vEdge-1'
+      title: 'Process snapshot on vEdge-1: confd (configuration/management) using 1.2% CPU, 9.8% memory (pid 2611, user root)'
       dump_id: 'dump:vEdge-1:2026-11-10T09:34'
       metrics:
         process: {value: confd, basis: observed}
@@ -1663,10 +1781,10 @@ fixtures:
       parser_id: cisco_sdwan_diag.v1
       parser_status: parsed
       event_type: process_table
-      summary: 'IPsec key exchange (iked) using 0.0% CPU, 0.9% memory'
+      summary: 'Process snapshot row: iked (IPsec key exchange) using 0.0% CPU, 0.9% memory (pid 3301, user root)'
       event_category: diagnostic_dump
       dedup_key: 'vEdge-1|SYSMGR|process_table'
-      title: 'IPsec key exchange (iked) on vEdge-1'
+      title: 'Process snapshot on vEdge-1: iked (IPsec key exchange) using 0.0% CPU, 0.9% memory (pid 3301, user root)'
       dump_id: 'dump:vEdge-1:2026-11-10T09:34'
       metrics:
         process: {value: iked, basis: observed}
@@ -1690,10 +1808,10 @@ fixtures:
       parser_id: cisco_sdwan_diag.v1
       parser_status: parsed
       event_type: process_table
-      summary: 'OMP routing (ompd) using 0.2% CPU, 1.7% memory'
+      summary: 'Process snapshot row: ompd (OMP routing) using 0.2% CPU, 1.7% memory (pid 2990, user root)'
       event_category: diagnostic_dump
       dedup_key: 'vEdge-1|SYSMGR|process_table'
-      title: 'OMP routing (ompd) on vEdge-1'
+      title: 'Process snapshot on vEdge-1: ompd (OMP routing) using 0.2% CPU, 1.7% memory (pid 2990, user root)'
       dump_id: 'dump:vEdge-1:2026-11-10T09:34'
       metrics:
         process: {value: ompd, basis: observed}
@@ -1717,10 +1835,10 @@ fixtures:
       parser_id: cisco_sdwan_diag.v1
       parser_status: parsed
       event_type: process_table
-      summary: 'SNMP agent (snmpd) using 0.0% CPU, 0.6% memory'
+      summary: 'Process snapshot row: snmpd (SNMP agent) using 0.0% CPU, 0.6% memory (pid 2500, user root)'
       event_category: diagnostic_dump
       dedup_key: 'vEdge-1|SYSMGR|process_table'
-      title: 'SNMP agent (snmpd) on vEdge-1'
+      title: 'Process snapshot on vEdge-1: snmpd (SNMP agent) using 0.0% CPU, 0.6% memory (pid 2500, user root)'
       dump_id: 'dump:vEdge-1:2026-11-10T09:34'
       metrics:
         process: {value: snmpd, basis: observed}
@@ -1744,10 +1862,10 @@ fixtures:
       parser_id: cisco_sdwan_diag.v1
       parser_status: parsed
       event_type: process_table
-      summary: 'SSH server (sshd) using 0.0% CPU, 0.3% memory'
+      summary: 'Process snapshot row: sshd (SSH server) using 0.0% CPU, 0.3% memory (pid 1810, user root)'
       event_category: diagnostic_dump
       dedup_key: 'vEdge-1|SYSMGR|process_table'
-      title: 'SSH server (sshd) on vEdge-1'
+      title: 'Process snapshot on vEdge-1: sshd (SSH server) using 0.0% CPU, 0.3% memory (pid 1810, user root)'
       dump_id: 'dump:vEdge-1:2026-11-10T09:34'
       metrics:
         process: {value: sshd, basis: observed}
@@ -1771,10 +1889,10 @@ fixtures:
       parser_id: cisco_sdwan_diag.v1
       parser_status: parsed
       event_type: process_table
-      summary: 'kernel worker (kworker) using 0.4% CPU, 0.0% memory'
+      summary: 'Process snapshot row: kworker (kernel worker) using 0.4% CPU, 0.0% memory (pid 37, user root)'
       event_category: diagnostic_dump
       dedup_key: 'vEdge-1|SYSMGR|process_table'
-      title: 'kernel worker (kworker) on vEdge-1'
+      title: 'Process snapshot on vEdge-1: kworker (kernel worker) using 0.4% CPU, 0.0% memory (pid 37, user root)'
       dump_id: 'dump:vEdge-1:2026-11-10T09:34'
       metrics:
         process: {value: kworker, basis: observed}
@@ -1798,10 +1916,10 @@ fixtures:
       parser_id: cisco_sdwan_diag.v1
       parser_status: parsed
       event_type: process_table
-      summary: 'zebra (zebra) using 0.1% CPU, 0.2% memory'
+      summary: 'Process snapshot row: zebra using 0.1% CPU, 0.2% memory (pid 4012, user root)'
       event_category: diagnostic_dump
       dedup_key: 'vEdge-1|SYSMGR|process_table'
-      title: 'zebra (zebra) on vEdge-1'
+      title: 'Process snapshot on vEdge-1: zebra using 0.1% CPU, 0.2% memory (pid 4012, user root)'
       dump_id: 'dump:vEdge-1:2026-11-10T09:34'
       metrics:
         process: {value: zebra, basis: observed}
@@ -1822,7 +1940,7 @@ fixtures:
     timestamp: '2026-11-10T09:35:02Z'
     message: 'root      3180  0.9  5.3 513260 47560 ?        Sl   09:34   0:09 /usr/sbin/ftmd -f'
     expect:
-      summary: 'data-plane forwarding (FTM) (ftmd) using 0.9% CPU, 5.3% memory'
+      summary: 'Process snapshot row: ftmd (data-plane forwarding) using 0.9% CPU, 5.3% memory (pid 3180, user root)'
       dump_id: 'dump:vEdge-1:2026-11-10T09:35'
     signal: null
 
@@ -1836,7 +1954,7 @@ fixtures:
     expect:
       parser_status: parsed
       event_type: process_table
-      summary: 'kernel worker (kworker) using 0.0% CPU, 0.0% memory'
+      summary: 'Process snapshot row: kworker (kernel worker) using 0.0% CPU, 0.0% memory (pid 12, user root)'
       event_category: diagnostic_dump
       dedup_key: 'vEdge-1|SYSMGR|process_table'
       dump_id: 'dump:vEdge-1:2026-11-10T09:34'
@@ -1845,6 +1963,77 @@ fixtures:
         fields_derived: [normalized_severity, title, correlation_key, dump_id, dedup_key]
         fields_guidance: []
         unknown: []
+    signal: null
+
+  # The owner's lines (Logs page, 2026-11-30), digits as given, host scrubbed. They read
+  # `scp (scp) on vEdge-100`, `fp-um (fp-um) on vEdge-100` and `configuration/management
+  # (confd) (confd) on vEdge-100`: a ps row taken for a program's own event, a name
+  # printed twice, and a header without the usage its summary had.
+  - name: 'owner line: an scp row is one row of the snapshot, not an scp event'
+    fidelity: lab_validated
+    hostname: vEdge-1
+    appname: SYSMGR
+    severity: info
+    timestamp: '2026-11-30T15:00:43Z'
+    message: 'vmanage+ 31640  1.0  0.1  13480  1532 ?        Rs   09:00   0:00 scp -f -- /tmp/json/app-agg/app-agg-1796049343.json.gz'
+    expect:
+      parser_id: cisco_sdwan_diag.v1
+      event_type: process_table
+      event_category: diagnostic_dump
+      summary: 'Process snapshot row: scp using 1.0% CPU, 0.1% memory (pid 31640, user vmanage+)'
+      title: 'Process snapshot on vEdge-1: scp using 1.0% CPU, 0.1% memory (pid 31640, user vmanage+)'
+      normalized_severity: info
+      metrics:
+        process: {value: scp, basis: observed}
+        cpu_percent: {value: 1.0, basis: observed}
+        mem_percent: {value: 0.1, basis: observed}
+        rss_kb: {value: 1532.0, basis: observed}
+        vsz_kb: {value: 13480.0, basis: observed}
+        state: {value: Rs, basis: observed}
+        start: {value: '09:00', basis: observed}
+        cputime: {value: '0:00', basis: observed}
+    signal: null
+
+  - name: 'owner line: the ps command itself is a row of the snapshot'
+    fidelity: lab_validated
+    hostname: vEdge-1
+    appname: SYSMGR
+    severity: info
+    timestamp: '2026-11-30T15:00:43Z'
+    message: 'root     31645  1.0  0.2  11512  2372 ?        R    09:00   0:00 /bin/ps aux --sort=-pcpu'
+    expect:
+      parser_id: cisco_sdwan_diag.v1
+      event_type: process_table
+      summary: 'Process snapshot row: ps using 1.0% CPU, 0.2% memory (pid 31645, user root)'
+      title: 'Process snapshot on vEdge-1: ps using 1.0% CPU, 0.2% memory (pid 31645, user root)'
+    signal: null
+
+  - name: 'owner line: an unnamed process reads its basename once, with its usage'
+    fidelity: lab_validated
+    hostname: vEdge-1
+    appname: SYSMGR
+    severity: info
+    timestamp: '2026-11-30T15:00:43Z'
+    message: 'root      3114  2.3  6.9 67583084 61248 ?      Sl   Nov28  50:29 /usr/sbin/fp-um -c 0x1 ffffff -n 1 -- -p 0xffffffff -q 10'
+    expect:
+      parser_id: cisco_sdwan_diag.v1
+      event_type: process_table
+      summary: 'Process snapshot row: fp-um using 2.3% CPU, 6.9% memory (pid 3114, user root)'
+      title: 'Process snapshot on vEdge-1: fp-um using 2.3% CPU, 6.9% memory (pid 3114, user root)'
+    signal: null
+
+  - name: 'owner line: a named process reads its basename once, then what it is'
+    fidelity: lab_validated
+    hostname: vEdge-1
+    appname: SYSMGR
+    severity: info
+    timestamp: '2026-11-30T15:18:26Z'
+    message: 'root      2914  3.3 13.8 1758420 121860 ?      Sl   Nov28  70:46 /usr/lib/confd/erts/bin/confd -K false -MHe'
+    expect:
+      parser_id: cisco_sdwan_diag.v1
+      event_type: process_table
+      summary: 'Process snapshot row: confd (configuration/management) using 3.3% CPU, 13.8% memory (pid 2914, user root)'
+      title: 'Process snapshot on vEdge-1: confd (configuration/management) using 3.3% CPU, 13.8% memory (pid 2914, user root)'
     signal: null
 
   - name: a cEdge device-management login is audit
@@ -1869,23 +2058,26 @@ fixtures:
 
 # Plain-language names for SD-WAN edge processes, read by `{proc|process}` in the process
 # snapshot rows. Presentation only: a process this table does not name keeps its
-# basename. ttmd is left out until a Cisco source names it.
+# basename. Each name leads with the basename and says what it is once, in brackets
+# (test_vendor_packs.py pins the shape): a template that also appended `({proc})`
+# printed `confd (confd)` twice (owner, 2026-11-30). ttmd is left out until a Cisco
+# source names it.
 labels:
   process:
-    ftmd: data-plane forwarding (FTM)
-    vdaemon: control-plane connections (vSmart/vBond)
-    fpmd: forwarding policy
-    confd: configuration/management (confd)
-    iked: IPsec key exchange
-    ikev2: IPsec key exchange
-    omp: OMP routing
-    ompd: OMP routing
-    cfgmgr: configuration manager
-    sysmgrd: system manager
-    snmpd: SNMP agent
-    sshd: SSH server
-    ntpd: time sync (NTP)
-    kworker: kernel worker
+    ftmd: ftmd (data-plane forwarding)
+    vdaemon: vdaemon (control-plane connections to vSmart/vBond)
+    fpmd: fpmd (forwarding policy)
+    confd: confd (configuration/management)
+    iked: iked (IPsec key exchange)
+    ikev2: ikev2 (IPsec key exchange)
+    omp: omp (OMP routing)
+    ompd: ompd (OMP routing)
+    cfgmgr: cfgmgr (configuration manager)
+    sysmgrd: sysmgrd (system manager)
+    snmpd: snmpd (SNMP agent)
+    sshd: sshd (SSH server)
+    ntpd: ntpd (time sync, NTP)
+    kworker: kworker (kernel worker)
 
 # What an operator checks first for each fault family (tracker 387 event model; on the
 # record as `guidance` with `basis: pack_guidance`). Advice, never evidence: it moves no
