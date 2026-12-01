@@ -29,11 +29,11 @@ func TestReadCorrObjectStates(t *testing.T) {
 			gotTag = comment[0]
 		}
 		return []map[string]any{
-			{"correlation_id": "aaaaaaaa-0000-4000-8000-000000000001", "tenant_id": "t-a", "state": "closed",
+			{"cid": "aaaaaaaa-0000-4000-8000-000000000001", "tenant_id": "t-a", "state": "closed",
 				"merged_into": "", "changed_at": "2026-12-01 10:00:00.250"},
-			{"correlation_id": "bbbbbbbb-0000-4000-8000-000000000002", "tenant_id": "", "state": "Merged",
+			{"cid": "bbbbbbbb-0000-4000-8000-000000000002", "tenant_id": "", "state": "Merged",
 				"merged_into": "cccccccc-0000-4000-8000-000000000003", "changed_at": "2026-12-01 09:00:00"},
-			{"correlation_id": "not-a-uuid", "tenant_id": "t-a", "state": "closed"},
+			{"cid": "not-a-uuid", "tenant_id": "t-a", "state": "closed"},
 		}, nil
 	}
 	ids := []string{"aaaaaaaa-0000-4000-8000-000000000001", "bbbbbbbb-0000-4000-8000-000000000002", "x') OR 1=1 --"}
@@ -44,7 +44,7 @@ func TestReadCorrObjectStates(t *testing.T) {
 	if gotScope != "__all__" || gotTag != "worker:ticketing-close" {
 		t.Fatalf("scope=%q tag=%q", gotScope, gotTag)
 	}
-	if strings.Contains(gotSQL, "OR 1=1") || !strings.Contains(gotSQL, "corr_current FINAL") ||
+	if strings.Contains(gotSQL, "OR 1=1") || strings.Contains(gotSQL, "AS correlation_id") || !strings.Contains(gotSQL, "corr_current FINAL") ||
 		!strings.Contains(gotSQL, "'aaaaaaaa-0000-4000-8000-000000000001','bbbbbbbb-0000-4000-8000-000000000002'") {
 		t.Fatalf("sql = %s", gotSQL)
 	}
