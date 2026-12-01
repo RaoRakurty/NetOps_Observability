@@ -133,6 +133,14 @@ type SweepAction struct {
 // the rca-canary contract) already happened inside EvalDecision and is
 // unaffected: a canary never gets this far.
 func DecideSweepAction(facts CorrFacts, policy IncidentPolicy, link *Link, now time.Time, build func() Payload) SweepAction {
+	// A closed or merged root cause never opens, reopens or updates a ticket.
+	// Its only remaining action is the close sweep's one close note / page
+	// resolve (close.go). Without this, a person resolving the ticket after the
+	// close note (link → resolved) with flap suppression at 0 would make the
+	// policy file the same cleared cause again: a resolve → re-create cycle.
+	if facts.ObjectState == "closed" || facts.ObjectState == "merged" {
+		return SweepAction{}
+	}
 	held := func() SweepAction {
 		return SweepAction{SuppressionReason: "consistency gate (P1): " + strings.Join(facts.ConsistencyIssues, "; ")}
 	}

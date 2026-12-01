@@ -95,7 +95,9 @@ object yet.**
 
 With one or more, each destination row carries a state pill, the ticket number
 as a deep link, the destination system, and the last sync time. Link status
-values are `pending`, `open`, `updated`, `resolved` and `failed`.
+values are `pending`, `open`, `updated`, `cleared` (the close note went out;
+the ticket is still open for a person to close), `resolved`, `closed` and
+`failed`.
 
 Actions require `infrastructure:write`:
 
@@ -126,9 +128,33 @@ That identity is what makes the behaviour idempotent:
   duplicate.
 - One link exists per tenant, correlation object and system.
 
-PagerDuty incidents close automatically when the alerts clear. Correlix sends a
-resolve on the same routing key and deduplication key, with no payload needed.
-Without it, resolved conditions would accumulate as stale open incidents.
+### When a root cause closes
+
+The correlation engine closes a root cause after its evidence has been quiet
+for 15 minutes; a cause that comes back inside that time keeps the same root
+cause open. Correlix then waits another 15 minutes (`RCA_TICKETING_CLOSE_SETTLE`,
+default `15m`) and checks that the root cause is still closed before it does
+anything. Then each filed ticket gets exactly one close action:
+
+| Destination | What Correlix does | Who closes the ticket |
+|---|---|---|
+| ServiceNow | Adds one work note: `Root cause cleared at <time>; Correlix evidence: <link>`. | A person, with a resolution code. |
+| Jira | Adds the same text as one comment. It never moves the issue to Done. | A person. |
+| PagerDuty | Sends `resolve` on the same routing key and deduplication key. | Correlix. |
+| Slack, Microsoft Teams | Posts one **Cleared** follow-up that names the original problem by its Problem ID and links the evidence. A webhook cannot reply in a thread, so it is a follow-up, not a new alert. | Not applicable. |
+
+The rules behind it:
+
+- Only a ticket that was actually filed gets a close action. A destination
+  with no ticket for the root cause gets nothing.
+- A root cause that was merged into another never gets one. The surviving root
+  cause carries the problem and gets its own close action when it closes.
+- One close action per ticket. It is deduplicated by its delivery key, and a
+  close that gave up after its retries is not sent again; it stays under
+  **Deliveries** as **Gave up**.
+- A closed root cause never opens, reopens or updates a ticket. When a person
+  resolves the ServiceNow ticket after the close note, Correlix does not file
+  the root cause again.
 
 Correlix to PagerDuty is one-way by design. Telemetry is the resolution
 authority, and the ITSM system records the human response phases.
@@ -154,6 +180,8 @@ words. These appear verbatim on the case:
 - `no meaningful affected entity to scope a ticket to`
 - `suspected but severity below critical — held below threshold`
 - `ticket already open (…)`
+
+A root cause that is already closed is not listed: it never opens a ticket.
 
 A held case is not a failure. It is Correlix declining to file a ticket it cannot
 justify.

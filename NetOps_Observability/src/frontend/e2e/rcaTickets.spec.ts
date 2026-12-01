@@ -9,7 +9,7 @@
 
 import { test, expect, type Page, type Route } from "@playwright/test";
 
-type World = { pagerduty: boolean; policies: unknown[]; running: boolean; outbox: unknown[] };
+type World = { pagerduty: boolean; policies: unknown[]; running: boolean; outbox: unknown[]; audit?: unknown[]; links?: unknown[] };
 
 async function boot(page: Page, w: World) {
   await page.addInitScript(() => localStorage.setItem("netops_token", "e2e-fake-token"));
@@ -35,8 +35,8 @@ async function boot(page: Page, w: World) {
     if (p === "/api/incident-policies") return json({ policies: w.policies, ticketing_running: w.running });
     if (p === "/api/auth/permissions") return json({ permissions: { administration: 3, infrastructure: 3 } });
     if (p === "/api/tickets/outbox") return json({ outbox: w.outbox, total: w.outbox.length });
-    if (p === "/api/tickets/audit") return json({ audit: [], total: 0 });
-    if (p === "/api/tickets/links") return json({ links: [], complete: true });
+    if (p === "/api/tickets/audit") return json({ audit: w.audit ?? [], total: (w.audit ?? []).length });
+    if (p === "/api/tickets/links") return json({ links: w.links ?? [], complete: true });
     return json({});
   });
 }
@@ -99,4 +99,45 @@ test("the old Ticket Delivery address lands on Deliveries", async ({ page }) => 
   await page.goto("/#/admin/ticket-delivery");
   await expect(page).toHaveURL(/#\/admin\/ticketing\/deliveries$/, { timeout: 30_000 });
   await expect(section(page, "deliveries")).toBeVisible();
+});
+
+// Owner O11: when a root cause has stayed closed through its quiesce window,
+// ServiceNow / Jira / Slack / Teams get one close note and a PagerDuty page is
+// resolved. Deliveries, Tickets filed and History say so in plain words.
+test("a closed root cause's close note and page resolve read plainly", async ({ page }) => {
+  const corr = "22222222-2222-4222-8222-222222222222";
+  const at = new Date().toISOString();
+  await boot(page, {
+    pagerduty: true, policies: [], running: true,
+    outbox: [
+      { id: "ob-note", corr_object_id: corr, external_system: "servicenow", action: "close_note", status: "sent", retry_count: 0, max_retries: 8, last_error: "", created_at: at, updated_at: at,
+        payload: { note: "Root cause cleared at 2026-12-01 10:00 UTC; Correlix evidence: https://correlix.example/app/correlations/" + corr } },
+      { id: "ob-res", corr_object_id: corr, external_system: "pagerduty", action: "resolve", status: "sent", retry_count: 0, max_retries: 8, last_error: "", created_at: at, updated_at: at },
+    ],
+    links: [
+      { corr_object_id: corr, system: "servicenow", state: "cleared", ticket_number: "INC0042", url: "https://sn.example/42" },
+      { corr_object_id: corr, system: "pagerduty", state: "resolved", ticket_number: "PD-1" },
+    ],
+    audit: [
+      { id: "a1", corr_object_id: corr, external_system: "servicenow", action: "close_note", actor: "system", result: "ok", error: "", at },
+      { id: "a2", corr_object_id: corr, external_system: "pagerduty", action: "resolve", actor: "system", result: "ok", error: "", at },
+    ],
+  });
+  await page.goto("/#/admin/ticketing");
+  const deliveries = section(page, "deliveries");
+  await expect(deliveries.getByTestId("delivery-ob-note")).toContainText("Add close note", { timeout: 30_000 });
+  await expect(deliveries.getByTestId("delivery-ob-res")).toContainText("Resolve page");
+  await deliveries.getByTestId("delivery-details-ob-note").click();
+  await expect(deliveries).toContainText("Root cause cleared at 2026-12-01 10:00 UTC");
+
+  await page.getByTestId("deliveries-tab-tickets").click();
+  const filed = page.getByRole("table", { name: "Tickets filed" });
+  await expect(filed).toContainText("Cause cleared");
+  await expect(filed).toContainText("Resolved");
+
+  await page.getByTestId("deliveries-tab-history").click();
+  const history = page.getByRole("table", { name: "Ticket history" });
+  await expect(history).toContainText("Add close note");
+  await expect(history).toContainText("Resolve page");
+  await expect(history).toContainText("Correlix");
 });

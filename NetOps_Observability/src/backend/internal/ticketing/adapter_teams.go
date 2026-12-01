@@ -91,6 +91,23 @@ func (a *TeamsAdapter) ResolveIncident(ctx context.Context, cfg SystemConfig, re
 	})
 }
 
+// PostCleared posts the one "cleared" card when the root cause closes
+// (close.go). A webhook cannot thread or edit a card, so it is a follow-up
+// that names the original problem and links the evidence — never a new alert.
+func (a *TeamsAdapter) PostCleared(ctx context.Context, cfg SystemConfig, ref Ref, n CloseNote) error {
+	handle := teamsRefHandle(ref)
+	if n.ProblemID != "" {
+		handle = "problem " + n.ProblemID
+	}
+	return a.post(ctx, cfg, notify.TeamsMessage{
+		Title:   "Cleared — " + handle,
+		Text:    Truncate(n.Text()+".", 800),
+		LinkURL: n.EvidenceURL,
+		Accent:  "good",
+		Footer:  "Correlix RCA",
+	})
+}
+
 func (a *TeamsAdapter) LookupByCorrelationID(_ context.Context, _ SystemConfig, _ string) (Ref, bool, error) {
 	return Ref{}, false, nil // webhooks cannot query; the link store is the identity
 }
