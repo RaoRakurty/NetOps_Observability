@@ -536,7 +536,9 @@ def test_the_module_cannot_reclassify_a_v1_noise_line():
     # 2026-11-29-link-port-name-spaces: tracker 374 takes a space-bearing port name whole
     # in the syslog link row's EXTRACT; extracts never change which rule a line matches,
     # and the V1 pool's IOS ports are single words, so no V1 line moves.
-    assert parser_rules.PARSER_REV == "2026-11-29-link-port-name-spaces", (
+    # 2026-11-30-headlines: vendor-pack presentation (titles, labels, three SD-WAN
+    # grammars); no rule row moved, so no V1 line can move.
+    assert parser_rules.PARSER_REV == "2026-11-30-headlines", (
         "the parser revision moved — an A4 change must not touch the parser")
     assert not any(r.rule_id.startswith("proactive") for r in RULES)
 

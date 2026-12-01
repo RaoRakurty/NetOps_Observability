@@ -222,7 +222,7 @@ func legacySystemNotice(b []byte) {
 		System string `json:"system"`
 	}
 	if json.Unmarshal(b, &legacy) == nil && strings.TrimSpace(legacy.System) != "" {
-		applog.Warn("copilot.config", "a stored assistant persona override is no longer used; write the knowledge as Network context facts (Administration → Network context)",
+		applog.Warn("copilot.config", "a stored assistant persona override is no longer used; write the knowledge as facts (Administration → Iris → Knowledge → Facts)",
 			map[string]any{"chars": len(legacy.System)})
 	}
 }

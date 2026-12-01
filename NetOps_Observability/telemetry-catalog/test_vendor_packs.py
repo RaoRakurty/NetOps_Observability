@@ -432,7 +432,7 @@ def test_the_vbond_success_path_groups_with_its_lookup():
     assert {p["correlation_key"] for p in parsed} == {"dns:vEdge-1:vbond.example.net"}
     assert [p["event_type"] for p in parsed] == [
         "dns_lookup_failed", "dns_lookup_succeeded", "dns_cache_expired", "dns_resolved"]
-    assert parsed[3]["title"] == ("DNS lookup succeeded for vbond.example.net on vEdge-1: "
+    assert parsed[3]["title"] == ("DNS lookup succeeded for vbond.example.net via none on vEdge-1: "
                                   "resolved to 192.0.2.3")
     refreshed = _audit("dnsclient_cache_update[144]: DNS cache entry for vbond.example.net "
                        "(via none) refreshed", host="vEdge-1", app="VTRACKER")
@@ -513,7 +513,8 @@ def test_the_ios_xe_banner_groups_one_boot_and_a_later_boot_apart():
     assert {p["correlation_key"] for p in boot} == {"boot:cEdge-1:2026-11-11T09:00"}
     assert {p["parser_id"] for p in boot} == {"cisco_iosxe.v1"}
     assert {p["event_category"] for p in boot} == {"system_lifecycle"}
-    assert boot[0]["title"] == "cEdge-1 booted Cisco IOS XE 17.3.2"
+    assert boot[0]["title"] == ("cEdge-1 booted Cisco IOS XE 17.3.2 (Amsterdam), "
+                                "image X86_64_LINUX_IOSD-UNIVERSALK9-M")
     assert boot[0]["metrics"]["software_version"]["value"] == "17.3.2"
     later = parse(lines[0], "2026-11-11T11:42:07Z")
     assert later["correlation_key"] == "boot:cEdge-1:2026-11-11T11:42"
@@ -776,7 +777,7 @@ def test_the_golden_snapshot_is_one_dump_with_named_typed_rows():
     assert len(rows) == 10
     dump = "dump:vEdge-1:2026-11-10T09:34"
     assert header["dump_id"] == cpu["dump_id"] == dump
-    assert header["title"] == "Process snapshot on vEdge-1"
+    assert header["title"] == "Process snapshot on vEdge-1: one row per process follows"
     for fx, doc in rows:
         # The columns, read here independently of the grammar.
         _user, _pid, cpu_p, mem_p, vsz, rss, _tty, stat, start, cputime, *cmd = fx["message"].split()
@@ -785,7 +786,10 @@ def test_the_golden_snapshot_is_one_dump_with_named_typed_rows():
         name = labels.get(proc, proc)
         assert doc["dump_id"] == dump, fx["name"]
         assert doc["event_category"] == "diagnostic_dump"
-        assert doc["summary"] == f"{name} ({proc}) using {cpu_p}% CPU, {mem_p}% memory"
+        usage = f"{name} using {cpu_p}% CPU, {mem_p}% memory (pid {_pid}, user {_user})"
+        assert doc["summary"] == f"Process snapshot row: {usage}"
+        # The header the Logs list shows says the same as the summary (owner 2026-11-30).
+        assert doc["title"] == f"Process snapshot on vEdge-1: {usage}"
         assert doc["metrics"] == {
             "process": {"value": proc, "basis": "observed"},
             "cpu_percent": {"value": float(cpu_p), "basis": "observed"},
@@ -797,10 +801,11 @@ def test_the_golden_snapshot_is_one_dump_with_named_typed_rows():
             "cputime": {"value": cputime, "basis": "observed"},
         }, fx["name"]
     owner = next(doc for fx, doc in rows if fx["message"].startswith("root 3180 0.7 5.3"))
-    assert owner["summary"] == "data-plane forwarding (FTM) (ftmd) using 0.7% CPU, 5.3% memory"
+    assert owner["summary"] == ("Process snapshot row: ftmd (data-plane forwarding) using 0.7% CPU, "
+                                "5.3% memory (pid 3180, user root)")
     assert owner["metrics"]["rss_kb"]["value"] == 47560.0
     unnamed = next(doc for fx, doc in rows if "zebra" in fx["message"])
-    assert unnamed["summary"].startswith("zebra (zebra) using ")
+    assert unnamed["summary"].startswith("Process snapshot row: zebra using ")
 
 
 def test_a_row_with_no_stated_time_names_no_snapshot():
@@ -825,7 +830,7 @@ def test_the_snapshot_checks_catch_a_broken_label_table_or_window():
     mutated = P.PackTable(*B.pack_tables(packs))
     _header, rows, _cpu = _snapshot(mutated)
     owner = next(doc for fx, doc in rows if fx["message"].startswith("root 3180 0.7 5.3"))
-    assert owner["summary"] == "ftmd (ftmd) using 0.7% CPU, 5.3% memory"
+    assert owner["summary"] == "Process snapshot row: ftmd using 0.7% CPU, 5.3% memory (pid 3180, user root)"
     fx = dict(next(f for f, _ in rows if f["message"].startswith("root 3180")))
     fx["timestamp"] = "2026-11-10T09:35:00Z"
     assert _parse_fixture(_FULL, fx)["dump_id"] == "dump:vEdge-1:2026-11-10T09:35"
@@ -836,3 +841,61 @@ def test_the_snapshot_checks_catch_a_broken_label_table_or_window():
 def test_guidance_needs_its_three_parts():
     with pytest.raises(B.BakeError, match="needs event_types"):
         B.guidance_table({"pack": "p", "guidance": [{"event_types": ["x"], "impact": ["i"]}]})
+
+
+# ── the headline says what the summary says (owner, 2026-11-30) ─────────────────────
+
+def _groups(template: str) -> set[str]:
+    return {name.split("|", 1)[0] for name in re.findall(r"\{([^{}]+)\}", template)}
+
+
+def _all_grammars() -> list[tuple[str, dict]]:
+    return [(p["pack"], g) for p in B.load_packs() for g in p.get("grammars") or []]
+
+
+def test_every_title_carries_every_fact_its_summary_states():
+    """The Logs list shows a record's `title` as the row's header and the event panel
+    leads with it, so a title that drops what the summary states reads as an event
+    with nothing in it (`fp-um (fp-um) on vEdge-100` while the summary held the CPU and
+    memory). Every capture group a summary reads, the title reads too, optional clauses
+    included. The one exception is a summary that is the vendor's own words whole
+    (`{text}`): its title is that line's headline, not a copy of it."""
+    gaps = []
+    for pack, g in _all_grammars():
+        summary = g.get("summary") or ""
+        title = (g.get("fields") or {}).get("title")
+        if not summary or summary.strip() == "{text}":
+            continue
+        if not title:
+            gaps.append(f"{pack}.{g['id']}: no title")
+            continue
+        missing = _groups(summary) - _groups(title)
+        if missing:
+            gaps.append(f"{pack}.{g['id']}: title drops {sorted(missing)}")
+    assert not gaps, gaps
+
+
+_TWICE = re.compile(r"(?:^|[\s(])(?P<w>[\w.@/-]+)\)? \((?P=w)\)")
+
+
+def test_no_fixture_headline_names_a_thing_twice():
+    """`confd (confd)`, `scp (scp)`: a label that already names the process with a
+    template that names it again. Checked on every fixture's expected title and
+    summary, and on the rendered parse, for every pack."""
+    seen = []
+    for pack, fx in _fixtures():
+        doc = _parse_fixture(_FULL, fx)
+        for key in ("title", "summary"):
+            for text in ((fx.get("expect") or {}).get(key), doc.get(key)):
+                if isinstance(text, str) and _TWICE.search(text):
+                    seen.append(f"{pack} / {fx['name']} / {key}: {text}")
+    assert not seen, seen
+
+
+def test_process_labels_lead_with_the_process_name_once():
+    """The `process` table's names are what `{proc|process}` prints alone: each leads
+    with its basename and says what it is once, in brackets, never the basename again."""
+    for pack in B.load_packs():
+        for proc, label in ((pack.get("labels") or {}).get("process") or {}).items():
+            assert label.startswith(f"{proc} ("), (pack["pack"], proc, label)
+            assert label.endswith(")") and label.count(proc) == 1, (pack["pack"], proc, label)

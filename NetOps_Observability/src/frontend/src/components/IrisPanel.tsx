@@ -47,7 +47,7 @@ import Iris from "../tabs/Iris";
 import Icon from "./Icon";
 import { IRIS_ASK_EVENT, type IrisAskDetail } from "./AskIris";
 import { currentPageLabel } from "../iris/pageRoute";
-import { useCurrentIrisView, viewChipLabel } from "../iris/viewContext";
+import { setCarriedIrisView, useCarriedIrisView, useCurrentIrisView, viewChipLabel } from "../iris/viewContext";
 import {
   DOCK_MIN_W,
   DOCK_STEP_W,
@@ -340,16 +340,33 @@ export default function IrisPanel({ state, dispatch }: { state: IrisPanelState; 
   // What the page registered as in view (iris/viewContext.ts, N-E4): the
   // incident or device a question about "this" will mean. The server checks
   // it again; this chip only shows the operator what rides along.
-  const viewLabel = viewChipLabel(useCurrentIrisView());
+  const inView = useCurrentIrisView();
+  const viewLabel = viewChipLabel(inView);
+  // Off that page, the conversation still asks about what it was last asked
+  // about (N-E4 follow-ups) — said plainly, with a way to stop. A subject on
+  // screen always wins and replaces it at the next question.
+  const carried = useCarriedIrisView();
+  const carriedLabel = inView ? undefined : viewChipLabel(carried);
   const context = useMemo(
-    () => (pageLabel || viewLabel ? (
+    () => (pageLabel || viewLabel || carriedLabel ? (
       <div className="iris-context">
-        <span className="iris-context-label">{viewLabel ? "Asking about" : "Current page"}</span>
+        <span className="iris-context-label">{viewLabel || carriedLabel ? "Asking about" : "Current page"}</span>
         {pageLabel && <span key={pageLabel} className="iris-context-chip" title={pageLabel}>{pageLabel}</span>}
         {viewLabel && <span key={viewLabel} className="iris-context-chip" data-testid="iris-view-chip" title={viewLabel}>{viewLabel}</span>}
+        {carriedLabel && (
+          <span key={`carried:${carriedLabel}`} className="iris-context-chip is-carried" data-testid="iris-view-chip" data-carried=""
+            title={`${carriedLabel} — carried over from an earlier page. Iris keeps asking about it until you clear it or ask about something else on screen.`}>
+            <span className="iris-context-chip-text">{carriedLabel} <span className="iris-context-carried">· carried over</span></span>
+            <button type="button" className="iris-context-clear" data-testid="iris-view-clear"
+              aria-label={`Clear ${carriedLabel} — stop asking about it`} title="Clear — stop asking about it"
+              onClick={() => setCarriedIrisView(null)}>
+              <Icon name="close" size={12} />
+            </button>
+          </span>
+        )}
       </div>
     ) : null),
-    [pageLabel, viewLabel],
+    [pageLabel, viewLabel, carriedLabel],
   );
 
   // A citation is taking the operator to another page. Docked, Iris stays

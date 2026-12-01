@@ -3,9 +3,10 @@
 
 import { fmtDateTime } from "../lib/time";
 import { Suspense, lazy, startTransition, useDeferredValue, useEffect, useMemo, useState } from "react";
-import { api, Device, Alert, DeviceLocationRow, SiteRow, type LicenceView, type ConfigDriftRow } from "../services/api";
+import { api, Device, Alert, DeviceLocationRow, SiteRow, type LicenceView, type ConfigDriftRow, type BackupLoginSource } from "../services/api";
 import { deviceHealth, DEVICE_HEALTH_META, type DeviceHealth } from "./device/deviceHealth";
-import { classifyError, statusBadge } from "./config/configModel";
+import { BACKUP_LOGIN_HREF, BACKUP_LOGIN_MISSING_MESSAGE, captureFailed, classifyError, statusBadge } from "./config/configModel";
+import { runBackupNow } from "./config/backupNow";
 import { takeDrill } from "../theme/drill";
 import DeviceDetailPage from "./DeviceDetailPage";
 
@@ -65,6 +66,12 @@ function vendorName(d: Pick<Device, "vendor">): string {
 
 type Filter = "all" | Health;
 
+/** One device's "Back up now" state while and after it runs. */
+type BackupCell =
+  | { phase: "running" }
+  | { phase: "failed"; message: string; loginMissing: boolean }
+  | { phase: "pending"; message: string };
+
 export default function Devices() {
   const [devices, setDevices] = useState<Device[]>([]);
   const [alerts, setAlerts] = useState<Alert[]>([]);
@@ -76,8 +83,11 @@ export default function Devices() {
   // visible and say "Off" when it is disabled, so an operator sees what is
   // switched off rather than a column that silently vanished.
   const [configOn, setConfigOn] = useState(false);
-  // Per-device "Back up now" state: device id → "running" | error text.
-  const [backupState, setBackupState] = useState<Map<string, string>>(new Map());
+  // Per-device "Back up now" state, followed to the capture's end.
+  const [backupState, setBackupState] = useState<Map<string, BackupCell>>(new Map());
+  // Which login a backup in this scope would use; "none" raises the banner
+  // that says where to set one (null = not loaded / not allowed to read).
+  const [loginSource, setLoginSource] = useState<BackupLoginSource | null>(null);
   const [error, setError] = useState<string | null>(null);
   // Tracker 365: in the "All tenants" view rows from several tenants share
   // this list, so each one says whose it is (a Tenant column). In Provider or a
@@ -106,7 +116,9 @@ export default function Devices() {
   // Config drift per device (the Config Drift page, as inventory columns).
   // null = the config backup feature is off on this deployment.
   const [drift, setDrift] = useState<Map<string, ConfigDriftRow> | null>(new Map());
-  const [term, setTerm] = useState<Device | null>(null);
+  // The SSH console docks at the bottom; each Connect adds a tab (nonce).
+  const [term, setTermState] = useState<{ device: Device; nonce: number } | null>(null);
+  const setTerm = (d: Device | null) => setTermState((cur) => (d ? { device: d, nonce: (cur?.nonce ?? 0) + 1 } : null));
   // The licence view, BEST EFFORT. This page is not an admin page and most of
   // the people who open it cannot read /api/system/licence at all; a 403 here
   // must therefore leave the fleet table exactly as it was, with no banner and
@@ -130,16 +142,21 @@ export default function Devices() {
     if (dq) setQ(dq);
   }, []);
 
-  // "Back up now": queue one capture; the drift columns refresh shortly after.
+  // "Back up now": start one capture and follow it to its end (backupNow.ts),
+  // so the cell shows the new backup or the reason it failed. It used to clear
+  // itself on the 202 and the failure that followed was never seen.
   const backupNow = async (id: string) => {
-    setBackupState((m) => new Map(m).set(id, "running"));
-    try {
-      await api.configBackup(id);
-      setBackupState((m) => { const n = new Map(m); n.delete(id); return n; });
-      setTimeout(() => { void loadDrift(); }, 5000);
-    } catch (e) {
-      setBackupState((m) => new Map(m).set(id, operatorError(e, "The backup could not be started.")));
-    }
+    setBackupState((m) => new Map(m).set(id, { phase: "running" }));
+    const out = await runBackupNow(id, { start: api.configBackup, status: api.configStatus });
+    setBackupState((m) => {
+      const n = new Map(m);
+      if (out.kind === "failed") n.set(id, { phase: "failed", message: out.message, loginMissing: out.loginMissing });
+      else if (out.kind === "pending") n.set(id, { phase: "pending", message: out.message });
+      else n.delete(id);
+      return n;
+    });
+    if (out.kind === "failed" && out.loginMissing) setLoginSource("none");
+    void loadDrift();
   };
 
   // Config drift for the whole visible fleet, paged and bounded (§9: at most
@@ -205,7 +222,12 @@ export default function Devices() {
 
   useEffect(() => {
     load();
-    api.features().then((c) => { setSshEnabled(!!c.device_ssh); setConfigOn(!!c.config_backup); }).catch(() => {});
+    api.features().then((c) => {
+      setSshEnabled(!!c.device_ssh);
+      setConfigOn(!!c.config_backup);
+      // Best effort: a reader without access simply gets no banner.
+      if (c.config_backup) api.configBackupLogin().then((v) => setLoginSource(v.effective)).catch(() => setLoginSource(null));
+    }).catch(() => {});
     // Deliberately swallowed: not being allowed to read the licence is the
     // normal case for an operator, not an error worth showing them.
     api.getLicence().then(setLicence).catch(() => setLicence(null));
@@ -410,22 +432,27 @@ export default function Devices() {
         },
       },
       {
-        key: "backup", header: "Config backup", width: configLive ? 200 : 132, sortable: true,
+        key: "backup", header: "Config backup", width: configLive ? 260 : 132, sortable: true,
         sortValue: (d) => new Date(drift?.get(d.id)?.last_capture_at ?? 0).getTime() || 0,
         render: (d) => {
           if (!configLive) return <span title={configOffTip}>{off}</span>;
           const at = drift?.get(d.id)?.last_capture_at;
           const st = backupState.get(d.id);
+          const running = st?.phase === "running";
           return (
             <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }} onClick={(e) => e.stopPropagation()}>
               {at
                 ? <span className="kit-attr kit-mono" title={fmtDateTime(at)}><Icon name="clock" size={14} />{relTime(at)}</span>
                 : <span style={{ color: "var(--fg-subtle, var(--muted))" }}>never</span>}
-              <OutlinedButton disabled={st === "running"}
-                title={st && st !== "running" ? st : "Capture the running configuration now"}
+              <OutlinedButton disabled={running}
+                title={st && st.phase !== "running" ? st.message : "Capture the running configuration now"}
                 onClick={() => { void backupNow(d.id); }}>
-                {st === "running" ? "Backing up…" : "Back up now"}
+                {running ? "Backing up…" : "Back up now"}
               </OutlinedButton>
+              {st?.phase === "failed" && (st.loginMissing
+                ? <a href={BACKUP_LOGIN_HREF} title={st.message}><StatusChip kind="failed" label="Needs login" title={st.message} /></a>
+                : <StatusChip kind="failed" label="Failed" title={st.message} />)}
+              {st?.phase === "pending" && <StatusChip kind="info" label="Running" title={st.message} />}
             </span>
           );
         },
@@ -513,6 +540,13 @@ export default function Devices() {
         <p className="empty" role="note" style={{ color: "var(--warn)", margin: "0 0 10px", fontSize: 14 }}>
           <strong>Above your monitored-device allowance</strong>{" "}
           — {overageSummary(deviceOverage)}<AskIris topic="devices.allowance" label="the monitored-device allowance" />
+        </p>
+      )}
+
+      {configOn && loginSource === "none" && (
+        <p className="empty" role="status" style={{ color: "var(--warn)", margin: "0 0 10px", fontSize: 14 }}>
+          <strong>{BACKUP_LOGIN_MISSING_MESSAGE}</strong>{" "}
+          <a className="dtv-link" href={BACKUP_LOGIN_HREF}>Set the backup login</a>
         </p>
       )}
 
@@ -620,8 +654,8 @@ export default function Devices() {
 
       {detail && <DeviceDetailPage device={detail} onClose={() => setDetailId(null)} />}
       {term && (
-        <Suspense fallback={<div style={{ padding: 40, color: "var(--muted)" }}>Loading…</div>}>
-          <DeviceTerminal device={term} onClose={() => setTerm(null)} />
+        <Suspense fallback={null}>
+          <DeviceTerminal device={term.device} nonce={term.nonce} onClose={() => setTerm(null)} />
         </Suspense>
       )}
     </div>
@@ -718,10 +752,22 @@ function SiteCell({
 // the approved (golden) one? "Changed" (differs from the previous capture) and
 // "Drifted" (differs from golden) are both "Not in sync" here; the detail
 // panel keeps the distinction.
+//
+// Order matters (owner report 2026-11-30, "Sync says not captured"): a FAILED
+// last attempt is shown as such, with its reason, before "Not captured" — a
+// device whose every attempt failed has no capture, and the reason it has none
+// is what the operator needs. And with no golden baseline there is nothing to
+// be in sync WITH, so a backed-up device reads "No baseline" rather than a
+// "Not in sync" that only meant "first capture".
+export const NO_BASELINE_HELP =
+  "Backed up, but no golden baseline is set, so there is nothing to compare with yet. " +
+  "Mark a version as golden on the device's Configuration tab; the next backup is compared with it.";
+
 export function syncLabel(r: ConfigDriftRow | undefined): { label: string; kind: StatusKind; help: string } {
   const b = statusBadge(r);
+  if (r && captureFailed(r)) return { label: "Capture failed", kind: "failed", help: b.help };
   if (!r || !r.last_capture_at) return { label: "Not captured", kind: "neutral", help: b.help };
-  if (String(r.state) === "failed") return { label: "Capture failed", kind: "failed", help: b.help };
+  if (!r.golden_sha && String(r.state) !== "drifted") return { label: "No baseline", kind: "neutral", help: NO_BASELINE_HELP };
   switch (String(r.state)) {
     case "in_sync": return { label: "In sync", kind: "in-sync", help: b.help };
     case "changed":

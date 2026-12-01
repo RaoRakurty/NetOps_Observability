@@ -292,3 +292,32 @@ func TestInViewParaphrasesBindTheSubject(t *testing.T) {
 		}
 	}
 }
+
+// view_unused (N-E4 follow-ups) names what the client sent and the server
+// dropped, so the Iris box stops carrying it; an id the store could not check
+// is NOT listed (it may resolve next time), and a bound subject lists nothing.
+func TestViewUnusedNamesOnlyWhatDidNotResolve(t *testing.T) {
+	o := viewOrch()
+	ans, err := o.Ask(context.Background(), tenantB(), "what is going on right now", map[string]string{"correlation_id": "pa"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(ans.ViewUnused, ",") != "incident" {
+		t.Fatalf("a foreign incident must be named unused: %v", ans.ViewUnused)
+	}
+	ans, err = o.Ask(context.Background(), tenantA(), "what is going on right now", map[string]string{"correlation_id": "pa"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ans.ViewUnused) != 0 {
+		t.Fatalf("an own incident binds and lists nothing: %v", ans.ViewUnused)
+	}
+	o = newOrch(failingDS{newMockDS()})
+	ans, err = o.Ask(context.Background(), tenantA(), "what is going on right now", map[string]string{"correlation_id": "pa"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ans.ViewUnused) != 0 || !containsFold(ans.Disclaimers, ViewUncheckedNote) {
+		t.Fatalf("an uncheckable id is disclosed but not called unused: %v %v", ans.ViewUnused, ans.Disclaimers)
+	}
+}

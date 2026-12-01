@@ -98,3 +98,11 @@ eda0b8063ef29b66c961004c8c12791a43cc0dd0:NetOps_Observability/src/backend/intern
 # branch tip uses an obviously fake value. Landed on main so every PR's merge
 # ref carries the entry (CI scans all branches' history). Reviewed 2026-11-14.
 4a1d75e9578e0466bd384b3082a8e9fe3f337391:NetOps_Observability/src/backend/internal/chatops/service_test.go:generic-api-key:27
+
+# BackupLogin.test.tsx (config-backup PR #457) — false positive: a PEM-looking
+# placeholder ("-----BEGIN OPENSSH PRIVATE KEY-----" + "\nx") typed into the
+# key textarea of a UI test. No key material at all; the branch now builds the
+# fixture at run time, but that first commit is immutable. Landed on main via
+# the 2026-11-30 train so every PR's merge ref carries it (CI scans all
+# branches' history). Owner-approved 2026-12-01.
+f881cd265bb4e87fe407e4facf1bcac81baa27a5:NetOps_Observability/src/frontend/src/pages/config/BackupLogin.test.tsx:private-key:85

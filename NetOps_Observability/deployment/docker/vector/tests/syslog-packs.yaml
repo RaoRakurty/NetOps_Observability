@@ -5,7 +5,7 @@
 #
 # `vector test` proof that the shipped syslog_normalized transform agrees with
 # `syslog_packs.PackTable.parse` and with every pack fixture's own expect:.
-# cases: 178
+# cases: 185
 #
 # Keep every dollar sign out of this file: Vector interpolates environment
 # variables in the raw config text, comments included.
@@ -269,12 +269,73 @@ tests:
               assert_eq!(.parser_id, "cisco_sdwan.v1", "wrong parser_id")
               assert_eq!(.parser_status, "parsed", "wrong parser_status")
               assert_eq!(.facility, "FTMD", "wrong facility")
-              assert_eq!(.event_type, "ftmd_1000003", "wrong event_type")
-              assert_eq!(.summary, "User ifname = ge0/0; kernel if_name= ge0_0; encap = 1", "wrong summary")
+              assert_eq!(.event_type, "ftmd_interface_name_map", "wrong event_type")
+              assert_eq!(.summary, "Forwarding daemon maps interface ge0/0 to kernel interface ge0_0 (encap 1)", "wrong summary")
               assert_eq!(.severity_native_text, "ERRO", "wrong severity_native_text")
               assert_eq!(.severity_native_code, "3", "wrong severity_native_code")
               assert_eq!(.normalized_severity, "error", "wrong normalized_severity")
               assert_eq!(.message, "%Viptela-vEdge-1-FTMD-3-ERRO-1000003: User ifname = ge0/0; kernel if_name= ge0_0; encap = 1", "wrong message")
+  - name: "cisco_sdwan: owner line: the FTMD interface-name line says what it maps"
+    inputs:
+      - insert_at: syslog_normalized
+        type: log
+        log_fields:
+          hostname: "vEdge-1"
+          appname: "FTMD"
+          severity: "err"
+          message: "%Viptela-vEdge-1-FTMD-3-ERRO-1000003: User ifname = ge0/0; kernel if_name= ge0_0; encap = 1"
+          timestamp: "2026-01-01T00:00:00Z"
+    outputs:
+      - extract_from: syslog_normalized
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.parser_id, "cisco_sdwan.v1", "wrong parser_id")
+              assert_eq!(.facility, "FTMD", "wrong facility")
+              assert_eq!(.event_type, "ftmd_interface_name_map", "wrong event_type")
+              assert_eq!(.summary, "Forwarding daemon maps interface ge0/0 to kernel interface ge0_0 (encap 1)", "wrong summary")
+              assert_eq!(.severity_native_text, "ERRO", "wrong severity_native_text")
+              assert_eq!(.severity_native_code, "3", "wrong severity_native_code")
+              assert_eq!(.normalized_severity, "error", "wrong normalized_severity")
+              assert_eq!(.title, "Forwarding daemon on vEdge-1 maps interface ge0/0 to kernel interface ge0_0 (encap 1)", "wrong title")
+              assert_eq!(.correlation_key, "ftmd_ifname:vEdge-1:ge0/0", "wrong correlation_key")
+  - name: "cisco_sdwan: the FTMD interface-name line for another port"
+    inputs:
+      - insert_at: syslog_normalized
+        type: log
+        log_fields:
+          hostname: "vEdge-1"
+          appname: "FTMD"
+          severity: "err"
+          message: "%Viptela-vEdge-1-FTMD-3-ERRO-1000003: User ifname = ge0/2; kernel if_name= ge0_2; encap = 1"
+          timestamp: "2026-01-01T00:00:00Z"
+    outputs:
+      - extract_from: syslog_normalized
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.event_type, "ftmd_interface_name_map", "wrong event_type")
+              assert_eq!(.title, "Forwarding daemon on vEdge-1 maps interface ge0/2 to kernel interface ge0_2 (encap 1)", "wrong title")
+              assert_eq!(.correlation_key, "ftmd_ifname:vEdge-1:ge0/2", "wrong correlation_key")
+  - name: "cisco_sdwan: another FTMD line under the same id keeps the generic parse"
+    inputs:
+      - insert_at: syslog_normalized
+        type: log
+        log_fields:
+          hostname: "vEdge-1"
+          appname: "FTMD"
+          severity: "err"
+          message: "%Viptela-vEdge-1-FTMD-3-ERRO-1000003: NULL next transport interface in VPN 0 !"
+          timestamp: "2026-01-01T00:00:00Z"
+    outputs:
+      - extract_from: syslog_normalized
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.parser_id, "cisco_sdwan.v1", "wrong parser_id")
+              assert_eq!(.event_type, "ftmd_1000003", "wrong event_type")
+              assert_eq!(.normalized_severity, "error", "wrong normalized_severity")
+              assert_eq!(.title, "FTMD on vEdge-1: NULL next transport interface in VPN 0 !", "wrong title")
   - name: "cisco_sdwan: a warning line with a hyphenated host"
     inputs:
       - insert_at: syslog_normalized
@@ -490,7 +551,7 @@ tests:
               assert_eq!(.parser_id, "cisco_sdwan.v1", "wrong parser_id")
               assert_eq!(.parser_status, "parsed", "wrong parser_status")
               assert_eq!(.event_type, "dns_lookup_failed", "wrong event_type")
-              assert_eq!(.title, "DNS lookup failed for vbond.example.net on vEdge-1 (Timeout while contacting DNS servers)", "wrong title")
+              assert_eq!(.title, "DNS lookup failed for vbond.example.net via none on vEdge-1 (Timeout while contacting DNS servers)", "wrong title")
               assert_eq!(.correlation_key, "dns:vEdge-1:vbond.example.net", "wrong correlation_key")
               assert_eq!(.guidance, {"basis": "pack_guidance", "impact": ["The edge cannot resolve its vBond orchestrator, so a control connection that drops cannot be rebuilt.", "Existing control and data-plane sessions keep running until they need the orchestrator again."], "next_checks": ["Check the DNS servers configured in VPN 0 and that the transport interface can reach them.", "Resolve the vBond name from VPN 0 by hand (ping or nslookup from the edge).", "Run show control connections and show control local-properties to see whether the edge is still attached."]}, "wrong guidance")
               assert_eq!(.enrichment, {"fields_derived": ["normalized_severity", "title", "correlation_key"], "fields_guidance": ["guidance"], "fields_observed": ["event_type", "summary"], "unknown": []}, "wrong enrichment")
@@ -548,7 +609,7 @@ tests:
               assert_eq!(.parser_id, "cisco_sdwan.v1", "wrong parser_id")
               assert_eq!(.parser_status, "parsed", "wrong parser_status")
               assert_eq!(.event_type, "dns_lookup_succeeded", "wrong event_type")
-              assert_eq!(.title, "DNS lookup succeeded for vbond.example.net on vEdge-1", "wrong title")
+              assert_eq!(.title, "DNS lookup succeeded for vbond.example.net via none on vEdge-1", "wrong title")
   - name: "cisco_sdwan: the resolver success emits nothing"
     inputs:
       - insert_at: syslog_normalized
@@ -589,7 +650,7 @@ tests:
               assert_eq!(.summary, "DNS cache expired for vbond.example.net via none, resolving again", "wrong summary")
               assert_eq!(.normalized_severity, "notice", "wrong normalized_severity")
               assert_eq!(.message, "monitor_req_send_cb[537]: DNS cache expired for 0/vbond.example.net/0 via none, resolving DNS again", "wrong message")
-              assert_eq!(.title, "DNS cache expired for vbond.example.net on vEdge-1, resolving again", "wrong title")
+              assert_eq!(.title, "DNS cache expired for vbond.example.net via none on vEdge-1, resolving again", "wrong title")
               assert_eq!(.correlation_key, "dns:vEdge-1:vbond.example.net", "wrong correlation_key")
   - name: "cisco_sdwan: the resolver caching the vBond answer is a success with its address, and emits nothing"
     inputs:
@@ -612,7 +673,7 @@ tests:
               assert_eq!(.event_type, "dns_resolved", "wrong event_type")
               assert_eq!(.summary, "DNS lookup succeeded for vbond.example.net via none: resolved to 192.0.2.3", "wrong summary")
               assert_eq!(.normalized_severity, "notice", "wrong normalized_severity")
-              assert_eq!(.title, "DNS lookup succeeded for vbond.example.net on vEdge-1: resolved to 192.0.2.3", "wrong title")
+              assert_eq!(.title, "DNS lookup succeeded for vbond.example.net via none on vEdge-1: resolved to 192.0.2.3", "wrong title")
               assert_eq!(.correlation_key, "dns:vEdge-1:vbond.example.net", "wrong correlation_key")
   - name: "cisco_sdwan: the vBond cache words from a daemon outside the tracker are not classified"
     inputs:
@@ -652,7 +713,7 @@ tests:
               assert_eq!(.event_type, "dns_cache_refreshed", "wrong event_type")
               assert_eq!(.summary, "DNS cache entry for vbond.example.net via none refreshed", "wrong summary")
               assert_eq!(.normalized_severity, "notice", "wrong normalized_severity")
-              assert_eq!(.title, "DNS cache entry for vbond.example.net refreshed on vEdge-1", "wrong title")
+              assert_eq!(.title, "DNS cache entry for vbond.example.net via none refreshed on vEdge-1", "wrong title")
               assert_eq!(.correlation_key, "dns:vEdge-1:vbond.example.net", "wrong correlation_key")
   - name: "cisco_sdwan: the gateway monitor coming up names the gateway, VPN and interface, and emits nothing"
     inputs:
@@ -773,7 +834,7 @@ tests:
               assert_eq!(.event_type, "cfgmgr_routing_daemon_unreachable", "wrong event_type")
               assert_eq!(.summary, "Configuration manager cannot reach ospfd in VPN 512, skipping", "wrong summary")
               assert_eq!(.normalized_severity, "error", "wrong normalized_severity")
-              assert_eq!(.title, "Configuration manager on vEdge-1 cannot reach ospfd in VPN 512, change skipped", "wrong title")
+              assert_eq!(.title, "Configuration manager on vEdge-1 cannot reach ospfd in VPN 512, skipping", "wrong title")
               assert_eq!(.correlation_key, "cfgmgr:vEdge-1:ospfd:512", "wrong correlation_key")
   - name: "cisco_sdwan: the forwarding plane keeping a port's default MAC is filed, and emits nothing at err"
     inputs:
@@ -818,7 +879,7 @@ tests:
               assert_eq!(.event_type, "fp_port_status", "wrong event_type")
               assert_eq!(.summary, "Forwarding plane updated port 3 (ge0_3): admin_status 1, port_status 1, link_status 1", "wrong summary")
               assert_eq!(.normalized_severity, "info", "wrong normalized_severity")
-              assert_eq!(.title, "Forwarding plane updated ge0_3 (port 3) on vEdge-1", "wrong title")
+              assert_eq!(.title, "Forwarding plane updated ge0_3 (port 3) on vEdge-1: admin_status 1, port_status 1, link_status 1", "wrong title")
               assert_eq!(.correlation_key, "fp_port:vEdge-1:3", "wrong correlation_key")
               assert_eq!(.metrics, {"admin_status": {"basis": "observed", "value": 1.0}, "link_status": {"basis": "observed", "value": 1.0}, "port_status": {"basis": "observed", "value": 1.0}}, "wrong metrics")
   - name: "cisco_sdwan: each status number reaches its own metric (link differs)"
@@ -912,7 +973,7 @@ tests:
               assert_eq!(.normalized_severity, "notice", "wrong normalized_severity")
               assert_eq!(.event_category, "system_lifecycle", "wrong event_category")
               assert_eq!(.dedup_key, "cEdge-1|unknown|ios_boot_version", "wrong dedup_key")
-              assert_eq!(.title, "cEdge-1 booted Cisco IOS XE 17.3.2", "wrong title")
+              assert_eq!(.title, "cEdge-1 booted Cisco IOS XE 17.3.2 (Amsterdam), image X86_64_LINUX_IOSD-UNIVERSALK9-M", "wrong title")
               assert_eq!(.correlation_key, "boot:cEdge-1:2026-11-11T09:00", "wrong correlation_key")
               assert_eq!(.metrics, {"release_train": {"basis": "observed", "value": "Amsterdam"}, "software_image": {"basis": "observed", "value": "X86_64_LINUX_IOSD-UNIVERSALK9-M"}, "software_version": {"basis": "observed", "value": "17.3.2"}}, "wrong metrics")
   - name: "cisco_sdwan: the banner support line is the same boot"
@@ -936,7 +997,7 @@ tests:
               assert_eq!(.summary, "Cisco IOS boot banner: support link http://www.cisco.com/techsupport", "wrong summary")
               assert_eq!(.event_category, "system_lifecycle", "wrong event_category")
               assert_eq!(.dedup_key, "cEdge-1|unknown|ios_boot_banner", "wrong dedup_key")
-              assert_eq!(.title, "Cisco IOS boot banner on cEdge-1: support link", "wrong title")
+              assert_eq!(.title, "Cisco IOS boot banner on cEdge-1: support link http://www.cisco.com/techsupport", "wrong title")
               assert_eq!(.correlation_key, "boot:cEdge-1:2026-11-11T09:00", "wrong correlation_key")
   - name: "cisco_sdwan: the banner copyright line is the same boot"
     inputs:
@@ -957,7 +1018,7 @@ tests:
               assert_eq!(.parser_status, "parsed", "wrong parser_status")
               assert_eq!(.event_type, "ios_boot_banner", "wrong event_type")
               assert_eq!(.summary, "Cisco IOS boot banner: copyright 1986-2020", "wrong summary")
-              assert_eq!(.title, "Cisco IOS boot banner on cEdge-1: copyright notice", "wrong title")
+              assert_eq!(.title, "Cisco IOS boot banner on cEdge-1: copyright 1986-2020", "wrong title")
               assert_eq!(.correlation_key, "boot:cEdge-1:2026-11-11T09:00", "wrong correlation_key")
   - name: "cisco_sdwan: the banner build line is the same boot"
     inputs:
@@ -978,7 +1039,7 @@ tests:
               assert_eq!(.parser_status, "parsed", "wrong parser_status")
               assert_eq!(.event_type, "ios_boot_banner", "wrong event_type")
               assert_eq!(.summary, "Cisco IOS boot banner: image built Sat 31-Oct-20 13:16 by mcpre", "wrong summary")
-              assert_eq!(.title, "Cisco IOS boot banner on cEdge-1: build stamp Sat 31-Oct-20 13:16", "wrong title")
+              assert_eq!(.title, "Cisco IOS boot banner on cEdge-1: image built Sat 31-Oct-20 13:16 by mcpre", "wrong title")
               assert_eq!(.correlation_key, "boot:cEdge-1:2026-11-11T09:00", "wrong correlation_key")
   - name: "cisco_sdwan: a classic IOS banner with no release train is not called IOS XE"
     inputs:
@@ -1031,7 +1092,9 @@ tests:
             source: |
               assert_eq!(.parser_status, "parsed", "wrong parser_status")
               assert_eq!(.facility, "VDAEMON_0", "wrong facility")
-              assert_eq!(.event_type, "vdaemon_0_1000001", "wrong event_type")
+              assert_eq!(.event_type, "control-connection-state-change", "wrong event_type")
+              assert_eq!(.summary, "Control connection to vsmart 192.0.2.2 is down", "wrong summary")
+              assert_eq!(.title, "Control connection to vsmart 192.0.2.2 is down on vEdge-1", "wrong title")
   - name: "cisco_sdwan: a control connection coming up is the clear"
     inputs:
       - insert_at: syslog_normalized
@@ -1048,7 +1111,8 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.parser_status, "parsed", "wrong parser_status")
-              assert_eq!(.event_type, "vdaemon_0_1000001", "wrong event_type")
+              assert_eq!(.event_type, "control-connection-state-change", "wrong event_type")
+              assert_eq!(.title, "Control connection to vmanage 192.0.2.2 is up on vEdge-1", "wrong title")
   - name: "cisco_sdwan: a BFD session going down, documented shape"
     inputs:
       - insert_at: syslog_normalized
@@ -1068,6 +1132,7 @@ tests:
               assert_eq!(.facility, "ftmd", "wrong facility")
               assert_eq!(.event_type, "bfd-state-change", "wrong event_type")
               assert_eq!(.severity_native_text, "major", "wrong severity_native_text")
+              assert_eq!(.title, "bfd-state-change on vEdge-1: new state down (severity major)", "wrong title")
   - name: "cisco_sdwan: a BFD session coming up is the clear"
     inputs:
       - insert_at: syslog_normalized
@@ -1204,11 +1269,11 @@ tests:
               assert_eq!(.parser_id, "cisco_sdwan_diag.v1", "wrong parser_id")
               assert_eq!(.parser_status, "parsed", "wrong parser_status")
               assert_eq!(.event_type, "process_table", "wrong event_type")
-              assert_eq!(.summary, "process table header", "wrong summary")
+              assert_eq!(.summary, "Process snapshot (ps aux): one row per process follows", "wrong summary")
               assert_eq!(.normalized_severity, "info", "wrong normalized_severity")
               assert_eq!(.event_category, "diagnostic_dump", "wrong event_category")
               assert_eq!(.dedup_key, "vEdge-1|SYSMGR|process_table", "wrong dedup_key")
-              assert_eq!(.title, "Process snapshot on vEdge-1", "wrong title")
+              assert_eq!(.title, "Process snapshot on vEdge-1: one row per process follows", "wrong title")
               assert_eq!(.dump_id, "dump:vEdge-1:2026-11-10T09:34", "wrong dump_id")
   - name: "cisco_sdwan: process snapshot row 1: ftmd"
     inputs:
@@ -1228,10 +1293,10 @@ tests:
               assert_eq!(.parser_id, "cisco_sdwan_diag.v1", "wrong parser_id")
               assert_eq!(.parser_status, "parsed", "wrong parser_status")
               assert_eq!(.event_type, "process_table", "wrong event_type")
-              assert_eq!(.summary, "data-plane forwarding (FTM) (ftmd) using 0.7% CPU, 5.3% memory", "wrong summary")
+              assert_eq!(.summary, "Process snapshot row: ftmd (data-plane forwarding) using 0.7% CPU, 5.3% memory (pid 3180, user root)", "wrong summary")
               assert_eq!(.event_category, "diagnostic_dump", "wrong event_category")
               assert_eq!(.dedup_key, "vEdge-1|SYSMGR|process_table", "wrong dedup_key")
-              assert_eq!(.title, "data-plane forwarding (FTM) (ftmd) on vEdge-1", "wrong title")
+              assert_eq!(.title, "Process snapshot on vEdge-1: ftmd (data-plane forwarding) using 0.7% CPU, 5.3% memory (pid 3180, user root)", "wrong title")
               assert_eq!(.dump_id, "dump:vEdge-1:2026-11-10T09:34", "wrong dump_id")
               assert_eq!(.metrics, {"cpu_percent": {"basis": "observed", "value": 0.7}, "cputime": {"basis": "observed", "value": "0:08"}, "mem_percent": {"basis": "observed", "value": 5.3}, "process": {"basis": "observed", "value": "ftmd"}, "rss_kb": {"basis": "observed", "value": 47560.0}, "start": {"basis": "observed", "value": "09:34"}, "state": {"basis": "observed", "value": "Sl"}, "vsz_kb": {"basis": "observed", "value": 513260.0}}, "wrong metrics")
   - name: "cisco_sdwan: process snapshot row 2: vdaemon"
@@ -1252,10 +1317,10 @@ tests:
               assert_eq!(.parser_id, "cisco_sdwan_diag.v1", "wrong parser_id")
               assert_eq!(.parser_status, "parsed", "wrong parser_status")
               assert_eq!(.event_type, "process_table", "wrong event_type")
-              assert_eq!(.summary, "control-plane connections (vSmart/vBond) (vdaemon) using 0.3% CPU, 2.1% memory", "wrong summary")
+              assert_eq!(.summary, "Process snapshot row: vdaemon (control-plane connections to vSmart/vBond) using 0.3% CPU, 2.1% memory (pid 2934, user root)", "wrong summary")
               assert_eq!(.event_category, "diagnostic_dump", "wrong event_category")
               assert_eq!(.dedup_key, "vEdge-1|SYSMGR|process_table", "wrong dedup_key")
-              assert_eq!(.title, "control-plane connections (vSmart/vBond) (vdaemon) on vEdge-1", "wrong title")
+              assert_eq!(.title, "Process snapshot on vEdge-1: vdaemon (control-plane connections to vSmart/vBond) using 0.3% CPU, 2.1% memory (pid 2934, user root)", "wrong title")
               assert_eq!(.dump_id, "dump:vEdge-1:2026-11-10T09:34", "wrong dump_id")
               assert_eq!(.metrics, {"cpu_percent": {"basis": "observed", "value": 0.3}, "cputime": {"basis": "observed", "value": "0:03"}, "mem_percent": {"basis": "observed", "value": 2.1}, "process": {"basis": "observed", "value": "vdaemon"}, "rss_kb": {"basis": "observed", "value": 18936.0}, "start": {"basis": "observed", "value": "09:34"}, "state": {"basis": "observed", "value": "Sl"}, "vsz_kb": {"basis": "observed", "value": 301440.0}}, "wrong metrics")
   - name: "cisco_sdwan: process snapshot row 3: fpmd"
@@ -1276,10 +1341,10 @@ tests:
               assert_eq!(.parser_id, "cisco_sdwan_diag.v1", "wrong parser_id")
               assert_eq!(.parser_status, "parsed", "wrong parser_status")
               assert_eq!(.event_type, "process_table", "wrong event_type")
-              assert_eq!(.summary, "forwarding policy (fpmd) using 0.1% CPU, 1.4% memory", "wrong summary")
+              assert_eq!(.summary, "Process snapshot row: fpmd (forwarding policy) using 0.1% CPU, 1.4% memory (pid 3077, user root)", "wrong summary")
               assert_eq!(.event_category, "diagnostic_dump", "wrong event_category")
               assert_eq!(.dedup_key, "vEdge-1|SYSMGR|process_table", "wrong dedup_key")
-              assert_eq!(.title, "forwarding policy (fpmd) on vEdge-1", "wrong title")
+              assert_eq!(.title, "Process snapshot on vEdge-1: fpmd (forwarding policy) using 0.1% CPU, 1.4% memory (pid 3077, user root)", "wrong title")
               assert_eq!(.dump_id, "dump:vEdge-1:2026-11-10T09:34", "wrong dump_id")
               assert_eq!(.metrics, {"cpu_percent": {"basis": "observed", "value": 0.1}, "cputime": {"basis": "observed", "value": "0:01"}, "mem_percent": {"basis": "observed", "value": 1.4}, "process": {"basis": "observed", "value": "fpmd"}, "rss_kb": {"basis": "observed", "value": 12544.0}, "start": {"basis": "observed", "value": "09:34"}, "state": {"basis": "observed", "value": "Sl"}, "vsz_kb": {"basis": "observed", "value": 270104.0}}, "wrong metrics")
   - name: "cisco_sdwan: process snapshot row 4: confd"
@@ -1300,10 +1365,10 @@ tests:
               assert_eq!(.parser_id, "cisco_sdwan_diag.v1", "wrong parser_id")
               assert_eq!(.parser_status, "parsed", "wrong parser_status")
               assert_eq!(.event_type, "process_table", "wrong event_type")
-              assert_eq!(.summary, "configuration/management (confd) (confd) using 1.2% CPU, 9.8% memory", "wrong summary")
+              assert_eq!(.summary, "Process snapshot row: confd (configuration/management) using 1.2% CPU, 9.8% memory (pid 2611, user root)", "wrong summary")
               assert_eq!(.event_category, "diagnostic_dump", "wrong event_category")
               assert_eq!(.dedup_key, "vEdge-1|SYSMGR|process_table", "wrong dedup_key")
-              assert_eq!(.title, "configuration/management (confd) (confd) on vEdge-1", "wrong title")
+              assert_eq!(.title, "Process snapshot on vEdge-1: confd (configuration/management) using 1.2% CPU, 9.8% memory (pid 2611, user root)", "wrong title")
               assert_eq!(.dump_id, "dump:vEdge-1:2026-11-10T09:34", "wrong dump_id")
               assert_eq!(.metrics, {"cpu_percent": {"basis": "observed", "value": 1.2}, "cputime": {"basis": "observed", "value": "0:15"}, "mem_percent": {"basis": "observed", "value": 9.8}, "process": {"basis": "observed", "value": "confd"}, "rss_kb": {"basis": "observed", "value": 87644.0}, "start": {"basis": "observed", "value": "09:33"}, "state": {"basis": "observed", "value": "Ssl"}, "vsz_kb": {"basis": "observed", "value": 845212.0}}, "wrong metrics")
   - name: "cisco_sdwan: process snapshot row 5: iked"
@@ -1324,10 +1389,10 @@ tests:
               assert_eq!(.parser_id, "cisco_sdwan_diag.v1", "wrong parser_id")
               assert_eq!(.parser_status, "parsed", "wrong parser_status")
               assert_eq!(.event_type, "process_table", "wrong event_type")
-              assert_eq!(.summary, "IPsec key exchange (iked) using 0.0% CPU, 0.9% memory", "wrong summary")
+              assert_eq!(.summary, "Process snapshot row: iked (IPsec key exchange) using 0.0% CPU, 0.9% memory (pid 3301, user root)", "wrong summary")
               assert_eq!(.event_category, "diagnostic_dump", "wrong event_category")
               assert_eq!(.dedup_key, "vEdge-1|SYSMGR|process_table", "wrong dedup_key")
-              assert_eq!(.title, "IPsec key exchange (iked) on vEdge-1", "wrong title")
+              assert_eq!(.title, "Process snapshot on vEdge-1: iked (IPsec key exchange) using 0.0% CPU, 0.9% memory (pid 3301, user root)", "wrong title")
               assert_eq!(.dump_id, "dump:vEdge-1:2026-11-10T09:34", "wrong dump_id")
               assert_eq!(.metrics, {"cpu_percent": {"basis": "observed", "value": 0.0}, "cputime": {"basis": "observed", "value": "0:00"}, "mem_percent": {"basis": "observed", "value": 0.9}, "process": {"basis": "observed", "value": "iked"}, "rss_kb": {"basis": "observed", "value": 8312.0}, "start": {"basis": "observed", "value": "09:34"}, "state": {"basis": "observed", "value": "Sl"}, "vsz_kb": {"basis": "observed", "value": 160220.0}}, "wrong metrics")
   - name: "cisco_sdwan: process snapshot row 6: ompd"
@@ -1348,10 +1413,10 @@ tests:
               assert_eq!(.parser_id, "cisco_sdwan_diag.v1", "wrong parser_id")
               assert_eq!(.parser_status, "parsed", "wrong parser_status")
               assert_eq!(.event_type, "process_table", "wrong event_type")
-              assert_eq!(.summary, "OMP routing (ompd) using 0.2% CPU, 1.7% memory", "wrong summary")
+              assert_eq!(.summary, "Process snapshot row: ompd (OMP routing) using 0.2% CPU, 1.7% memory (pid 2990, user root)", "wrong summary")
               assert_eq!(.event_category, "diagnostic_dump", "wrong event_category")
               assert_eq!(.dedup_key, "vEdge-1|SYSMGR|process_table", "wrong dedup_key")
-              assert_eq!(.title, "OMP routing (ompd) on vEdge-1", "wrong title")
+              assert_eq!(.title, "Process snapshot on vEdge-1: ompd (OMP routing) using 0.2% CPU, 1.7% memory (pid 2990, user root)", "wrong title")
               assert_eq!(.dump_id, "dump:vEdge-1:2026-11-10T09:34", "wrong dump_id")
               assert_eq!(.metrics, {"cpu_percent": {"basis": "observed", "value": 0.2}, "cputime": {"basis": "observed", "value": "0:02"}, "mem_percent": {"basis": "observed", "value": 1.7}, "process": {"basis": "observed", "value": "ompd"}, "rss_kb": {"basis": "observed", "value": 15280.0}, "start": {"basis": "observed", "value": "09:34"}, "state": {"basis": "observed", "value": "Sl"}, "vsz_kb": {"basis": "observed", "value": 288876.0}}, "wrong metrics")
   - name: "cisco_sdwan: process snapshot row 7: snmpd"
@@ -1372,10 +1437,10 @@ tests:
               assert_eq!(.parser_id, "cisco_sdwan_diag.v1", "wrong parser_id")
               assert_eq!(.parser_status, "parsed", "wrong parser_status")
               assert_eq!(.event_type, "process_table", "wrong event_type")
-              assert_eq!(.summary, "SNMP agent (snmpd) using 0.0% CPU, 0.6% memory", "wrong summary")
+              assert_eq!(.summary, "Process snapshot row: snmpd (SNMP agent) using 0.0% CPU, 0.6% memory (pid 2500, user root)", "wrong summary")
               assert_eq!(.event_category, "diagnostic_dump", "wrong event_category")
               assert_eq!(.dedup_key, "vEdge-1|SYSMGR|process_table", "wrong dedup_key")
-              assert_eq!(.title, "SNMP agent (snmpd) on vEdge-1", "wrong title")
+              assert_eq!(.title, "Process snapshot on vEdge-1: snmpd (SNMP agent) using 0.0% CPU, 0.6% memory (pid 2500, user root)", "wrong title")
               assert_eq!(.dump_id, "dump:vEdge-1:2026-11-10T09:34", "wrong dump_id")
               assert_eq!(.metrics, {"cpu_percent": {"basis": "observed", "value": 0.0}, "cputime": {"basis": "observed", "value": "0:00"}, "mem_percent": {"basis": "observed", "value": 0.6}, "process": {"basis": "observed", "value": "snmpd"}, "rss_kb": {"basis": "observed", "value": 5432.0}, "start": {"basis": "observed", "value": "09:33"}, "state": {"basis": "observed", "value": "Ss"}, "vsz_kb": {"basis": "observed", "value": 45120.0}}, "wrong metrics")
   - name: "cisco_sdwan: process snapshot row 8: sshd"
@@ -1396,10 +1461,10 @@ tests:
               assert_eq!(.parser_id, "cisco_sdwan_diag.v1", "wrong parser_id")
               assert_eq!(.parser_status, "parsed", "wrong parser_status")
               assert_eq!(.event_type, "process_table", "wrong event_type")
-              assert_eq!(.summary, "SSH server (sshd) using 0.0% CPU, 0.3% memory", "wrong summary")
+              assert_eq!(.summary, "Process snapshot row: sshd (SSH server) using 0.0% CPU, 0.3% memory (pid 1810, user root)", "wrong summary")
               assert_eq!(.event_category, "diagnostic_dump", "wrong event_category")
               assert_eq!(.dedup_key, "vEdge-1|SYSMGR|process_table", "wrong dedup_key")
-              assert_eq!(.title, "SSH server (sshd) on vEdge-1", "wrong title")
+              assert_eq!(.title, "Process snapshot on vEdge-1: sshd (SSH server) using 0.0% CPU, 0.3% memory (pid 1810, user root)", "wrong title")
               assert_eq!(.dump_id, "dump:vEdge-1:2026-11-10T09:34", "wrong dump_id")
               assert_eq!(.metrics, {"cpu_percent": {"basis": "observed", "value": 0.0}, "cputime": {"basis": "observed", "value": "0:00"}, "mem_percent": {"basis": "observed", "value": 0.3}, "process": {"basis": "observed", "value": "sshd"}, "rss_kb": {"basis": "observed", "value": 3020.0}, "start": {"basis": "observed", "value": "09:33"}, "state": {"basis": "observed", "value": "Ss"}, "vsz_kb": {"basis": "observed", "value": 30468.0}}, "wrong metrics")
   - name: "cisco_sdwan: process snapshot row 9: kworker"
@@ -1420,10 +1485,10 @@ tests:
               assert_eq!(.parser_id, "cisco_sdwan_diag.v1", "wrong parser_id")
               assert_eq!(.parser_status, "parsed", "wrong parser_status")
               assert_eq!(.event_type, "process_table", "wrong event_type")
-              assert_eq!(.summary, "kernel worker (kworker) using 0.4% CPU, 0.0% memory", "wrong summary")
+              assert_eq!(.summary, "Process snapshot row: kworker (kernel worker) using 0.4% CPU, 0.0% memory (pid 37, user root)", "wrong summary")
               assert_eq!(.event_category, "diagnostic_dump", "wrong event_category")
               assert_eq!(.dedup_key, "vEdge-1|SYSMGR|process_table", "wrong dedup_key")
-              assert_eq!(.title, "kernel worker (kworker) on vEdge-1", "wrong title")
+              assert_eq!(.title, "Process snapshot on vEdge-1: kworker (kernel worker) using 0.4% CPU, 0.0% memory (pid 37, user root)", "wrong title")
               assert_eq!(.dump_id, "dump:vEdge-1:2026-11-10T09:34", "wrong dump_id")
               assert_eq!(.metrics, {"cpu_percent": {"basis": "observed", "value": 0.4}, "cputime": {"basis": "observed", "value": "0:05"}, "mem_percent": {"basis": "observed", "value": 0.0}, "process": {"basis": "observed", "value": "kworker"}, "rss_kb": {"basis": "observed", "value": 0.0}, "start": {"basis": "observed", "value": "09:33"}, "state": {"basis": "observed", "value": "I"}, "vsz_kb": {"basis": "observed", "value": 0.0}}, "wrong metrics")
   - name: "cisco_sdwan: process snapshot row 10: zebra"
@@ -1444,10 +1509,10 @@ tests:
               assert_eq!(.parser_id, "cisco_sdwan_diag.v1", "wrong parser_id")
               assert_eq!(.parser_status, "parsed", "wrong parser_status")
               assert_eq!(.event_type, "process_table", "wrong event_type")
-              assert_eq!(.summary, "zebra (zebra) using 0.1% CPU, 0.2% memory", "wrong summary")
+              assert_eq!(.summary, "Process snapshot row: zebra using 0.1% CPU, 0.2% memory (pid 4012, user root)", "wrong summary")
               assert_eq!(.event_category, "diagnostic_dump", "wrong event_category")
               assert_eq!(.dedup_key, "vEdge-1|SYSMGR|process_table", "wrong dedup_key")
-              assert_eq!(.title, "zebra (zebra) on vEdge-1", "wrong title")
+              assert_eq!(.title, "Process snapshot on vEdge-1: zebra using 0.1% CPU, 0.2% memory (pid 4012, user root)", "wrong title")
               assert_eq!(.dump_id, "dump:vEdge-1:2026-11-10T09:34", "wrong dump_id")
               assert_eq!(.metrics, {"cpu_percent": {"basis": "observed", "value": 0.1}, "cputime": {"basis": "observed", "value": "0:00"}, "mem_percent": {"basis": "observed", "value": 0.2}, "process": {"basis": "observed", "value": "zebra"}, "rss_kb": {"basis": "observed", "value": 2048.0}, "start": {"basis": "observed", "value": "09:34"}, "state": {"basis": "observed", "value": "S"}, "vsz_kb": {"basis": "observed", "value": 12345.0}}, "wrong metrics")
   - name: "cisco_sdwan: a row logged in the next minute is the next snapshot"
@@ -1465,7 +1530,7 @@ tests:
         conditions:
           - type: vrl
             source: |
-              assert_eq!(.summary, "data-plane forwarding (FTM) (ftmd) using 0.9% CPU, 5.3% memory", "wrong summary")
+              assert_eq!(.summary, "Process snapshot row: ftmd (data-plane forwarding) using 0.9% CPU, 5.3% memory (pid 3180, user root)", "wrong summary")
               assert_eq!(.dump_id, "dump:vEdge-1:2026-11-10T09:35", "wrong dump_id")
   - name: "cisco_sdwan: a kernel thread started on an earlier day is a row of the same snapshot"
     inputs:
@@ -1484,11 +1549,90 @@ tests:
             source: |
               assert_eq!(.parser_status, "parsed", "wrong parser_status")
               assert_eq!(.event_type, "process_table", "wrong event_type")
-              assert_eq!(.summary, "kernel worker (kworker) using 0.0% CPU, 0.0% memory", "wrong summary")
+              assert_eq!(.summary, "Process snapshot row: kworker (kernel worker) using 0.0% CPU, 0.0% memory (pid 12, user root)", "wrong summary")
               assert_eq!(.event_category, "diagnostic_dump", "wrong event_category")
               assert_eq!(.dedup_key, "vEdge-1|SYSMGR|process_table", "wrong dedup_key")
               assert_eq!(.dump_id, "dump:vEdge-1:2026-11-10T09:34", "wrong dump_id")
               assert_eq!(.enrichment, {"fields_derived": ["normalized_severity", "title", "correlation_key", "dump_id", "dedup_key"], "fields_guidance": [], "fields_observed": ["event_type", "summary", "metrics.process", "metrics.cpu_percent", "metrics.mem_percent", "metrics.rss_kb", "metrics.vsz_kb", "metrics.state", "metrics.start", "metrics.cputime"], "unknown": []}, "wrong enrichment")
+  - name: "cisco_sdwan: owner line: an scp row is one row of the snapshot, not an scp event"
+    inputs:
+      - insert_at: syslog_normalized
+        type: log
+        log_fields:
+          hostname: "vEdge-1"
+          appname: "SYSMGR"
+          severity: "info"
+          message: "vmanage+ 31640  1.0  0.1  13480  1532 ?        Rs   09:00   0:00 scp -f -- /tmp/json/app-agg/app-agg-1796049343.json.gz"
+          timestamp: "2026-11-30T15:00:43Z"
+    outputs:
+      - extract_from: syslog_normalized
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.parser_id, "cisco_sdwan_diag.v1", "wrong parser_id")
+              assert_eq!(.event_type, "process_table", "wrong event_type")
+              assert_eq!(.summary, "Process snapshot row: scp using 1.0% CPU, 0.1% memory (pid 31640, user vmanage+)", "wrong summary")
+              assert_eq!(.normalized_severity, "info", "wrong normalized_severity")
+              assert_eq!(.event_category, "diagnostic_dump", "wrong event_category")
+              assert_eq!(.title, "Process snapshot on vEdge-1: scp using 1.0% CPU, 0.1% memory (pid 31640, user vmanage+)", "wrong title")
+              assert_eq!(.metrics, {"cpu_percent": {"basis": "observed", "value": 1.0}, "cputime": {"basis": "observed", "value": "0:00"}, "mem_percent": {"basis": "observed", "value": 0.1}, "process": {"basis": "observed", "value": "scp"}, "rss_kb": {"basis": "observed", "value": 1532.0}, "start": {"basis": "observed", "value": "09:00"}, "state": {"basis": "observed", "value": "Rs"}, "vsz_kb": {"basis": "observed", "value": 13480.0}}, "wrong metrics")
+  - name: "cisco_sdwan: owner line: the ps command itself is a row of the snapshot"
+    inputs:
+      - insert_at: syslog_normalized
+        type: log
+        log_fields:
+          hostname: "vEdge-1"
+          appname: "SYSMGR"
+          severity: "info"
+          message: "root     31645  1.0  0.2  11512  2372 ?        R    09:00   0:00 /bin/ps aux --sort=-pcpu"
+          timestamp: "2026-11-30T15:00:43Z"
+    outputs:
+      - extract_from: syslog_normalized
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.parser_id, "cisco_sdwan_diag.v1", "wrong parser_id")
+              assert_eq!(.event_type, "process_table", "wrong event_type")
+              assert_eq!(.summary, "Process snapshot row: ps using 1.0% CPU, 0.2% memory (pid 31645, user root)", "wrong summary")
+              assert_eq!(.title, "Process snapshot on vEdge-1: ps using 1.0% CPU, 0.2% memory (pid 31645, user root)", "wrong title")
+  - name: "cisco_sdwan: owner line: an unnamed process reads its basename once, with its usage"
+    inputs:
+      - insert_at: syslog_normalized
+        type: log
+        log_fields:
+          hostname: "vEdge-1"
+          appname: "SYSMGR"
+          severity: "info"
+          message: "root      3114  2.3  6.9 67583084 61248 ?      Sl   Nov28  50:29 /usr/sbin/fp-um -c 0x1 ffffff -n 1 -- -p 0xffffffff -q 10"
+          timestamp: "2026-11-30T15:00:43Z"
+    outputs:
+      - extract_from: syslog_normalized
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.parser_id, "cisco_sdwan_diag.v1", "wrong parser_id")
+              assert_eq!(.event_type, "process_table", "wrong event_type")
+              assert_eq!(.summary, "Process snapshot row: fp-um using 2.3% CPU, 6.9% memory (pid 3114, user root)", "wrong summary")
+              assert_eq!(.title, "Process snapshot on vEdge-1: fp-um using 2.3% CPU, 6.9% memory (pid 3114, user root)", "wrong title")
+  - name: "cisco_sdwan: owner line: a named process reads its basename once, then what it is"
+    inputs:
+      - insert_at: syslog_normalized
+        type: log
+        log_fields:
+          hostname: "vEdge-1"
+          appname: "SYSMGR"
+          severity: "info"
+          message: "root      2914  3.3 13.8 1758420 121860 ?      Sl   Nov28  70:46 /usr/lib/confd/erts/bin/confd -K false -MHe"
+          timestamp: "2026-11-30T15:18:26Z"
+    outputs:
+      - extract_from: syslog_normalized
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.parser_id, "cisco_sdwan_diag.v1", "wrong parser_id")
+              assert_eq!(.event_type, "process_table", "wrong event_type")
+              assert_eq!(.summary, "Process snapshot row: confd (configuration/management) using 3.3% CPU, 13.8% memory (pid 2914, user root)", "wrong summary")
+              assert_eq!(.title, "Process snapshot on vEdge-1: confd (configuration/management) using 3.3% CPU, 13.8% memory (pid 2914, user root)", "wrong title")
   - name: "cisco_sdwan: a cEdge device-management login is audit"
     inputs:
       - insert_at: syslog_normalized
@@ -3006,7 +3150,7 @@ tests:
               assert_eq!(.summary, "SSH login accepted for svc-user from 192.0.2.1 (publickey)", "wrong summary")
               assert_eq!(.event_category, "management_audit", "wrong event_category")
               assert_eq!(.dedup_key, "vEdge-1|sshd|ssh_login_accepted", "wrong dedup_key")
-              assert_eq!(.title, "SSH login accepted on vEdge-1 for svc-user from 192.0.2.1", "wrong title")
+              assert_eq!(.title, "SSH login accepted on vEdge-1 for svc-user from 192.0.2.1 (publickey)", "wrong title")
               assert_eq!(.audit_user, "svc-user", "wrong audit_user")
               assert_eq!(.audit_action, "login_accepted", "wrong audit_action")
               assert_eq!(.audit_source, "192.0.2.1:35112", "wrong audit_source")
@@ -3270,7 +3414,7 @@ tests:
               assert_eq!(.normalized_severity, "info", "wrong normalized_severity")
               assert_eq!(.event_category, "time_sync", "wrong event_category")
               assert_eq!(.dedup_key, "vEdge-1|ntpd|ntp_clock_step", "wrong dedup_key")
-              assert_eq!(.title, "NTP stepped the clock on vEdge-1 by +28.800702 s", "wrong title")
+              assert_eq!(.title, "NTP stepped the clock on vEdge-1 by +28.800702 s (status c61c)", "wrong title")
               assert_eq!(.correlation_key, "ntp:vEdge-1", "wrong correlation_key")
               assert_eq!(.metrics, {"clock_step_s": {"basis": "observed", "value": 28.800702}}, "wrong metrics")
               assert_eq!(.enrichment, {"fields_derived": ["normalized_severity", "title", "correlation_key", "dedup_key"], "fields_guidance": [], "fields_observed": ["event_type", "summary", "metrics.clock_step_s"], "unknown": []}, "wrong enrichment")
@@ -3311,7 +3455,7 @@ tests:
               assert_eq!(.event_type, "ntp_no_sys_peer", "wrong event_type")
               assert_eq!(.summary, "NTP has no time source selected (no system peer) (status c618)", "wrong summary")
               assert_eq!(.event_category, "time_sync", "wrong event_category")
-              assert_eq!(.title, "NTP on vEdge-1 has no time source selected (no system peer)", "wrong title")
+              assert_eq!(.title, "NTP on vEdge-1 has no time source selected (no system peer) (status c618)", "wrong title")
               assert_eq!(.correlation_key, "ntp:vEdge-1", "wrong correlation_key")
   - name: "standard: NTP synchronising the clock shares the step's key"
     inputs:
@@ -3330,7 +3474,7 @@ tests:
             source: |
               assert_eq!(.parser_status, "parsed", "wrong parser_status")
               assert_eq!(.event_type, "ntp_clock_sync", "wrong event_type")
-              assert_eq!(.title, "NTP on vEdge-1 synchronised the clock", "wrong title")
+              assert_eq!(.title, "NTP on vEdge-1 synchronised the clock (status c615)", "wrong title")
               assert_eq!(.correlation_key, "ntp:vEdge-1", "wrong correlation_key")
   - name: "standard: a peer event names its peer and keeps its detail"
     inputs:
@@ -3388,7 +3532,7 @@ tests:
               assert_eq!(.summary, "Kernel connection tracking started: 7168 buckets, 28672 entries max", "wrong summary")
               assert_eq!(.event_category, "system_lifecycle", "wrong event_category")
               assert_eq!(.dedup_key, "vEdge-1|kernel|kernel_conntrack_init", "wrong dedup_key")
-              assert_eq!(.title, "Kernel connection tracking started on vEdge-1 (28672 entries max)", "wrong title")
+              assert_eq!(.title, "Kernel connection tracking started on vEdge-1: 7168 buckets, 28672 entries max", "wrong title")
               assert_eq!(.metrics, {"conntrack_buckets": {"basis": "observed", "value": 7168.0}, "conntrack_max": {"basis": "observed", "value": 28672.0}}, "wrong metrics")
   - name: "standard: a late kernel timer interrupt is filed with its delay, and emits nothing at warning"
     inputs:

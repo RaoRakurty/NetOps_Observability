@@ -211,11 +211,11 @@ export default function TacRoutingSection() {
 
   return (
     <section className="tdr" data-testid="tac-routing">
-      <h3 style={{ marginBottom: "var(--sp-1)" }}>TAC routing</h3>
-      <p className="adm-line">
-        Who a vendor calls back, and where each vendor&apos;s cases go.
+      <h3 className="tdr-title">
+        TAC routing
         <AskIris topic="tac.case-connector" label="TAC routing" />
-      </p>
+      </h3>
+      <p className="adm-line">Who a vendor calls back, and where each vendor&apos;s cases go.</p>
       {!configured && <p className="adm-line">{ROUTING_EMPTY}</p>}
 
       <h4 className="tdr-h">TAC contact</h4>
@@ -296,9 +296,12 @@ export default function TacRoutingSection() {
       </p>
       {vendors.map((v) => {
         const c = contractFor(routing, v);
+        // One folded row per vendor: the summary says what is on file, so a
+        // page of empty contract forms is never the first thing shown.
+        const onFile = [c.contract_id && `Contract ${c.contract_id}`, c.expires_on && `covered until ${c.expires_on}`].filter(Boolean).join(" · ");
         return (
-          <div className="tdc-form" key={`ct-${v}`} data-testid={`tac-contract-${v}`}>
-            <div className="tdc-field"><b>{vendorDisplay(v)}</b></div>
+          <details className="tdc-form tdr-fold" key={`ct-${v}`} data-testid={`tac-contract-${v}`}>
+            <summary className="tdr-fold-sum"><b>{vendorDisplay(v)}</b><span className="tdr-fold-meta">{onFile || "Not set"}</span></summary>
             {([
               ["contract_id", "Contract or service agreement"],
               ["account_id", accountLabel(v)],
@@ -328,16 +331,13 @@ export default function TacRoutingSection() {
                 onChange={(e) => setContract(v, "expires_on", e.target.value)}
               />
             </div>
-          </div>
+          </details>
         );
       })}
 
-      <h4 className="tdr-h">Device overrides</h4>
-      <p className="adm-line">
-        A serial the vendor entitles on its own contract.
-        <AskIris topic="tac.case-connector" label="Device overrides" />
-      </p>
-      <div className="tdc-form" data-testid="tac-routing-overrides">
+      <details className="tdc-form tdr-fold" data-testid="tac-routing-overrides" open={overrides.length > 0}>
+        <summary className="tdr-fold-sum"><b>Device overrides</b><AskIris topic="tac.case-connector" label="Device overrides" /><span className="tdr-fold-meta">{overrides.length === 0 ? "None" : `${overrides.length} on file`}</span></summary>
+        <p className="adm-line">A serial the vendor entitles on its own contract.</p>
         {overrides.map(({ serial, contract }) => (
           <div className="tdc-field" key={`ov-${serial}`} data-testid={`tac-override-${serial}`}>
             <label htmlFor={`tacr-ov-${serial}`}>{serial}</label>
@@ -393,12 +393,12 @@ export default function TacRoutingSection() {
           </select>
           <button type="button" className="btn" onClick={addOverride} data-testid="tac-override-add">Add</button>
         </div>
-      </div>
+      </details>
 
       <div className="tdc-form-actions">
         <button
           type="button"
-          className="btn"
+          className="btn accent"
           disabled={busy !== ""}
           onClick={() => { void save(); }}
           data-testid="tac-routing-save"

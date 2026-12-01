@@ -3,8 +3,8 @@ topic: ticketing.empty-outbox
 question: Does an empty outbox mean nothing was ticketed?
 keywords: empty outbox, nothing in flight, proof a ticket was filed
 ---
-No. The outbox holds work that is on its way out, so it empties as delivery
-succeeds. An empty outbox means nothing is currently in flight — it is not
-evidence that a ticket was ever filed. The audit trail below is: it records
-every ticket action for this tenant, in both directions, whether or not the
-row is still in the outbox.
+Delivered rows stay in the list, so an empty list means nothing has ever been
+sent for this workspace. If you expected tickets, check the Status table at
+the top of RCA Tickets: it says for each destination whether tickets will open
+and, if not, why (not connected, no rule, rule off, two rules on, or
+ticketing off for the platform). Tickets filed shows the tickets that exist.

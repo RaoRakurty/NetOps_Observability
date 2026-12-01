@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Correlix
 
-// TicketDelivery.test.tsx — the ITSM delivery outbox + audit trail.
-//
-// What has to hold: the controls call the routes they claim to, a failed read
-// never renders as an empty outbox, a bounded page never claims to be the whole
-// set, and "Sync now" reports what it actually swept rather than implying it
-// filed something.
+// VendorCases.test.tsx — Administration → RCA Tickets → Vendor cases: the case
+// connectors and their settings pop-up. Ported from TicketDelivery.test.tsx
+// (2026-11-30 redesign): every honesty rule of the connector rows and the
+// credential forms still holds; the settings now open in a pop-up.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
@@ -28,7 +26,7 @@ const tacRoutingSave = vi.fn();
 const tacRoutingDelete = vi.fn();
 const tacCaptures = vi.fn();
 
-vi.mock("../../services/api", () => ({
+vi.mock("../../../services/api", () => ({
   api: {
     ticketsOutbox: (...a: unknown[]) => ticketsOutbox(...a),
     ticketsAudit: (...a: unknown[]) => ticketsAudit(...a),
@@ -46,8 +44,8 @@ vi.mock("../../services/api", () => ({
   },
 }));
 
-import TicketDelivery from "./TicketDelivery";
-import { CONNECTOR_CHIP } from "../troubleshoot/tacModel";
+import VendorCases from "./VendorCases";
+import { CONNECTOR_CHIP } from "../../troubleshoot/tacModel";
 
 const CASE_A = "11111111-2222-4333-8444-555555555555";
 const CASE_B = "66666666-7777-4888-8999-aaaaaaaaaaaa";
@@ -159,178 +157,9 @@ beforeEach(() => {
   ticketsAudit.mockResolvedValue({ audit: [AUDIT], total: 1, limit: 50, offset: 0, has_more: false });
 });
 
-describe("TicketDelivery — the outbox", () => {
-  it("reads both routes on mount, paged", async () => {
-    render(<TicketDelivery />);
-    await screen.findByRole("table", { name: /delivery outbox/i });
-    expect(ticketsOutbox).toHaveBeenCalledWith(50, 0);
-    expect(ticketsAudit).toHaveBeenCalledWith(expect.objectContaining({ limit: 50, offset: 0 }));
-  });
-
-  it("shows the provider's own refusal on the failed row", async () => {
-    render(<TicketDelivery />);
-    const table = await screen.findByRole("table", { name: /delivery outbox/i });
-    expect(within(table).getByText(/u_correlix_seam is mandatory/)).toBeTruthy();
-    expect(within(table).getByText("failed")).toBeTruthy();
-  });
-
-  it("filters by delivery state without re-asking the server", async () => {
-    render(<TicketDelivery />);
-    await screen.findByRole("table", { name: /delivery outbox/i });
-    fireEvent.click(screen.getByRole("button", { name: "Delivered" }));
-    const table = screen.getByRole("table", { name: /delivery outbox/i });
-    expect(within(table).getAllByRole("row")).toHaveLength(2); // header + the one sent row
-    expect(ticketsOutbox).toHaveBeenCalledTimes(1);
-  });
-
-  it("a failed read says the outbox is UNKNOWN, not empty", async () => {
-    ticketsOutbox.mockRejectedValue(new Error("502 Bad Gateway: "));
-    render(<TicketDelivery />);
-    expect(await screen.findByText(/unknown, not empty/i)).toBeTruthy();
-    expect(screen.queryByRole("table", { name: /delivery outbox/i })).toBeNull();
-  });
-
-  it("an empty outbox is not read as proof a ticket was filed", async () => {
-    ticketsOutbox.mockResolvedValue({ outbox: [], total: 0, limit: 50, offset: 0, has_more: false });
-    render(<TicketDelivery />);
-    // The CLAIM stays: an empty outbox proves nothing about a filed ticket. The
-    // sentence that said why moved to ai/skills/explain/ticketing.empty-outbox.md,
-    // so the (i) that carries it is pinned beside the state.
-    expect(await screen.findByText(/Nothing is in flight/i)).toBeTruthy();
-    expect(screen.getByRole("button", { name: /Ask Iris about nothing in flight/ })).toBeTruthy();
-  });
-
-  it("a bounded page says it is not the whole outbox", async () => {
-    ticketsOutbox.mockResolvedValue({ outbox: [FAILED], total: 900, limit: 50, offset: 0, has_more: true });
-    render(<TicketDelivery />);
-    expect(await screen.findByText(/1 most recent of 900 rows — this page is not the whole outbox/i)).toBeTruthy();
-  });
-
-  // 3.1-12. The three numbers above the table were counted over one page of an
-  // outbox both stores return OLDEST FIRST and nothing purges, so on any outbox
-  // older than 50 rows the recent failures were structurally outside the
-  // sample. The screen printed "Failed 0" while deliveries were dead-lettering.
-  describe("the queued / failed / delivered numbers", () => {
-    const page = (rows: unknown[], total: number, offset: number) =>
-      ({ outbox: rows, total, limit: 50, offset, has_more: offset + rows.length < total });
-
-    /** The three labels above the table. "Failed" is also a lane filter button,
-     *  so the assertion has to look at the strip and not at the page. */
-    const statLabels = () =>
-      Array.from(document.querySelectorAll(".ds-stat-label")).map((e) => e.textContent);
-
-    it("reads the END of the outbox, where today's failures are", async () => {
-      // 900 rows: page one is ancient history, and it is all deliveries.
-      ticketsOutbox.mockImplementation(async (_limit: number, offset: number) =>
-        offset === 0 ? page([SENT], 900, 0) : page([FAILED], 900, 850));
-      render(<TicketDelivery />);
-      await waitFor(() => expect(ticketsOutbox).toHaveBeenCalledTimes(2));
-      expect(ticketsOutbox).toHaveBeenNthCalledWith(1, 50, 0);
-      expect(ticketsOutbox).toHaveBeenNthCalledWith(2, 50, 850);
-      // The failure that page one could not see is now counted.
-      await waitFor(() => expect(statLabels()).toContain("Failed in the most recent 1"));
-    });
-
-    it("never presents a sample as a total, and says what it counted", async () => {
-      ticketsOutbox.mockImplementation(async (_limit: number, offset: number) =>
-        offset === 0 ? page([SENT], 900, 0) : page([SENT], 900, 850));
-      render(<TicketDelivery />);
-      const note = await screen.findByTestId("ticket-counts-note");
-      expect(note.textContent).toMatch(/not the whole outbox/i);
-      expect(note.textContent).toMatch(/900/);
-      // A zero counted over a sample must not be labelled as if it were a total.
-      expect(statLabels()).not.toContain("Failed");
-      expect(statLabels()).toContain("Failed in the most recent 1");
-    });
-
-    it("says so plainly when the numbers ARE the whole outbox", async () => {
-      ticketsOutbox.mockResolvedValue(page([FAILED, PENDING, SENT], 3, 0));
-      render(<TicketDelivery />);
-      const note = await screen.findByTestId("ticket-counts-note");
-      expect(note.textContent).toMatch(/whole outbox: 3 rows/i);
-      // One read only: there is no second page to fetch.
-      expect(ticketsOutbox).toHaveBeenCalledTimes(1);
-      expect(statLabels()).toEqual(["Queued", "Failed", "Delivered"]);
-    });
-  });
-});
-
-describe("TicketDelivery — Sync now", () => {
-  it("POSTs the reconcile route and reports what it swept", async () => {
-    integrationsReconcile.mockResolvedValue({ reconciled_providers: 2 });
-    render(<TicketDelivery />);
-    fireEvent.click(await screen.findByRole("button", { name: /sync now/i }));
-    await waitFor(() => expect(integrationsReconcile).toHaveBeenCalledTimes(1));
-    expect(await screen.findByText(/Swept 2 two-way integrations for drift/i)).toBeTruthy();
-  });
-
-  it("zero swept providers is explained, not rendered as a failure", async () => {
-    integrationsReconcile.mockResolvedValue({ reconciled_providers: 0 });
-    render(<TicketDelivery />);
-    fireEvent.click(await screen.findByRole("button", { name: /sync now/i }));
-    expect(await screen.findByText(/No two-way integration is configured/i)).toBeTruthy();
-  });
-
-  it("a 409 says integrations are unavailable here", async () => {
-    integrationsReconcile.mockRejectedValue(new Error("409 Conflict: "));
-    render(<TicketDelivery />);
-    fireEvent.click(await screen.findByRole("button", { name: /sync now/i }));
-    expect(await screen.findByText(/not available on this deployment/i)).toBeTruthy();
-  });
-});
-
-describe("TicketDelivery — per-case sync and the audit trail", () => {
-  it("the row control syncs THAT case and says it does not replay the stuck row", async () => {
-    correlationTicketSync.mockResolvedValue({ enqueued: "x", corr_object_id: CASE_A, system: "servicenow" });
-    render(<TicketDelivery />);
-    const table = await screen.findByRole("table", { name: /delivery outbox/i });
-    const row = within(table).getByTitle(CASE_A).closest("tr")!;
-    fireEvent.click(within(row).getByRole("button", { name: /sync this case/i }));
-    await waitFor(() => expect(correlationTicketSync).toHaveBeenCalledWith(CASE_A));
-    expect(await screen.findByText(/a new row, not a replay/i)).toBeTruthy();
-  });
-
-  it("filters the audit trail by a case id, and refuses a malformed one client-side", async () => {
-    render(<TicketDelivery />);
-    await screen.findByRole("table", { name: /ticket audit trail/i });
-
-    fireEvent.change(screen.getByPlaceholderText(/filter by case id/i), { target: { value: "not-an-id" } });
-    fireEvent.click(screen.getByRole("button", { name: "Filter" }));
-    expect(screen.getByText(/36-character identifier/i)).toBeTruthy();
-    expect(ticketsAudit).toHaveBeenCalledTimes(1);
-
-    fireEvent.change(screen.getByPlaceholderText(/filter by case id/i), { target: { value: CASE_A } });
-    fireEvent.click(screen.getByRole("button", { name: "Filter" }));
-    await waitFor(() =>
-      expect(ticketsAudit).toHaveBeenLastCalledWith(expect.objectContaining({ corrObjectId: CASE_A })));
-  });
-
-  it("an empty filtered trail says nothing was sent for that case", async () => {
-    ticketsAudit.mockResolvedValue({ audit: [], total: 0, limit: 50, offset: 0, has_more: false });
-    render(<TicketDelivery />);
-    fireEvent.change(await screen.findByPlaceholderText(/filter by case id/i), { target: { value: CASE_B } });
-    fireEvent.click(screen.getByRole("button", { name: "Filter" }));
-    expect(await screen.findByText(/No ticket action recorded for that case/i)).toBeTruthy();
-  });
-
-  it("renders the recorded transition and its error", async () => {
-    render(<TicketDelivery />);
-    const trail = await screen.findByRole("table", { name: /ticket audit trail/i });
-    expect(within(trail).getByText("not_created → failed")).toBeTruthy();
-    expect(within(trail).getByText(/u_correlix_seam is mandatory/)).toBeTruthy();
-  });
-});
-
-// ── case connectors (owner, 2026-09-06) ─────────────────────────────────────
-//
-// The escalation step used to print every connector's research paragraph —
-// attachment ceilings, API caveats, "checked 2026-09-05", rate limits — twelve
-// deep. The paragraph belongs where the credentials are brought, and it belongs
-// behind a disclosure even here: this page states facts and offers actions.
-
-describe("TicketDelivery — case connectors", () => {
+describe("VendorCases — case connectors", () => {
   it("lists each vendor path with what it does and its state", async () => {
-    render(<TicketDelivery />);
+    render(<VendorCases />);
     const list = await screen.findByTestId("ticket-connectors");
     expect(tacConnectors).toHaveBeenCalled();
 
@@ -344,26 +173,23 @@ describe("TicketDelivery — case connectors", () => {
     expect(juniper).toHaveTextContent("No credentials for this tenant yet");
   });
 
-  it("keeps every research paragraph behind its own disclosure, closed", async () => {
-    render(<TicketDelivery />);
+  it("keeps the research paragraph off the row, behind a closed disclosure in the pop-up", async () => {
+    render(<VendorCases />);
     const list = await screen.findByTestId("ticket-connectors");
-    for (const id of ["jira", "portal-nokia"]) {
-      const row = within(list).getByTestId(`ticket-conn-${id}`);
-      const fold = row.querySelector("details") as HTMLDetailsElement;
-      expect(fold, `${id} carries no disclosure`).toBeTruthy();
-      expect(fold.open).toBe(false);
-      expect(within(fold).getByText("What this vendor path needs")).toBeTruthy();
-    }
-    // The paragraph is inside the disclosure, not beside the row.
     const nokia = within(list).getByTestId("ticket-conn-portal-nokia");
-    const summaryLine = nokia.querySelector(".tdc-head") as HTMLElement;
-    expect(summaryLine.textContent).not.toContain("NSP publishes exactly five APIs");
-    expect(nokia.querySelector("details")).toHaveTextContent("NSP publishes exactly five APIs");
-    expect(nokia.querySelector("details")).toHaveTextContent("checked 2026-09-05");
+    expect(nokia.textContent).not.toContain("NSP publishes exactly five APIs");
+    fireEvent.click(within(list).getByTestId("ticket-conn-configure-portal-nokia"));
+    const pop = await screen.findByTestId("ticket-conn-settings-portal-nokia");
+    const fold = pop.querySelector("details") as HTMLDetailsElement;
+    expect(fold).toBeTruthy();
+    expect(fold.open).toBe(false);
+    expect(within(fold).getByText("What this vendor path needs")).toBeTruthy();
+    expect(fold).toHaveTextContent("NSP publishes exactly five APIs");
+    expect(fold).toHaveTextContent("checked 2026-09-05");
   });
 
   it("puts an (i) on every connector, keyed on its id", async () => {
-    render(<TicketDelivery />);
+    render(<VendorCases />);
     const list = await screen.findByTestId("ticket-connectors");
     expect(within(list).getByTestId("ticket-conn-portal-nokia").querySelector("button.ask-iris"))
       .toHaveAttribute("data-topic", "tac.connector.portal-nokia");
@@ -371,13 +197,13 @@ describe("TicketDelivery — case connectors", () => {
 
   it("a failed read says so and never renders as 'no connectors'", async () => {
     tacConnectors.mockRejectedValue(new Error("TypeError: fetch failed"));
-    render(<TicketDelivery />);
+    render(<VendorCases />);
     expect(await screen.findByText(/case connectors could not be read/i)).toBeTruthy();
     expect(screen.queryByTestId("ticket-connectors")).toBeNull();
   });
 
-  it("offers Configure wherever there is something to configure", async () => {
-    render(<TicketDelivery />);
+  it("offers set-up wherever there is something to configure", async () => {
+    render(<VendorCases />);
     const list = await screen.findByTestId("ticket-connectors");
     expect(within(list).getByTestId("ticket-conn-configure-jira")).toBeTruthy();
     expect(within(list).getByTestId("ticket-conn-configure-email-arista")).toBeTruthy();
@@ -391,7 +217,7 @@ describe("TicketDelivery — case connectors", () => {
   // The chip is the owner's own complaint, on the settings page too: a vendor
   // with no case API is never "Ready".
   it("chips a manual vendor path Manual and not Ready", async () => {
-    render(<TicketDelivery />);
+    render(<VendorCases />);
     const list = await screen.findByTestId("ticket-connectors");
     const nokia = within(list).getByTestId("ticket-conn-portal-nokia");
     expect(nokia).toHaveTextContent(CONNECTOR_CHIP.manual);
@@ -402,9 +228,9 @@ describe("TicketDelivery — case connectors", () => {
 
 // ── the settings form (the missing half: nothing could WRITE these) ──────────
 
-describe("TicketDelivery — bringing your own credentials", () => {
+describe("VendorCases — bringing your own credentials", () => {
   const openEmailForm = async () => {
-    render(<TicketDelivery />);
+    render(<VendorCases />);
     const list = await screen.findByTestId("ticket-connectors");
     fireEvent.click(within(list).getByTestId("ticket-conn-configure-email-arista"));
     return await screen.findByTestId("ticket-conn-form-email-arista");
@@ -501,7 +327,7 @@ describe("TicketDelivery — bringing your own credentials", () => {
   const openPortalForm = async () => {
     tacConnectorConfig.mockResolvedValue(PORTAL_CONFIG);
     tacConnectorSave.mockResolvedValue({ ...PORTAL_CONFIG, configured: true });
-    render(<TicketDelivery />);
+    render(<VendorCases />);
     const list = await screen.findByTestId("ticket-connectors");
     fireEvent.click(within(list).getByTestId("ticket-conn-configure-portal-nokia"));
     return await screen.findByTestId("ticket-conn-form-portal-nokia");

@@ -1,0 +1,76 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Correlix
+
+// Configuration backup login (owner report 2026-11-30: "Devices → Back up now
+// doesn't work. Sync says not captured"). The cause was a missing backup login
+// that could only be set in .env. The inventory now says so plainly and links
+// to Infrastructure → Config Drift → Backup login, where the login is set from
+// the product; the Sync column shows the failure instead of "Not captured".
+
+import { test, expect, type Page, type Route } from "@playwright/test";
+
+const ME = { username: "alice", role: "operator", tenant_id: "t_acme", platform_admin: false, accessible_tenants: ["t_acme"], all_tenants: false };
+const SCOPES = { scopes: [{ tenant_id: "t_acme", tenant_name: "Acme", org_id: "o", org_name: "Acme", region: "us" }], all_tenants: false };
+const NO_LOGIN = "No SSH login is set for configuration backup. Set a read-only login under Infrastructure → Config Drift → Backup login, then back up again.";
+
+const DEVICE = {
+  id: "cedge-40", name: "cEDGE-40", address: "192.168.222.107", source: "snmp", vendor: "cisco",
+  last_seen: new Date().toISOString(), monitored: true, monitor_state: "monitored", monitor_methods: ["snmp"], reachability: "up",
+};
+
+async function mockApi(page: Page, saved: unknown[]) {
+  let login: Record<string, unknown> = { configured: false };
+  await page.addInitScript(() => localStorage.setItem("netops_token", "e2e-fake-token"));
+  await page.route(/^https?:\/\/[^/]+\/api\//, async (route: Route) => {
+    const url = new URL(route.request().url());
+    const json = (b: unknown, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(b) });
+    const p = url.pathname;
+    const m = route.request().method();
+    if (p.includes("/api/auth/me")) return json(ME);
+    if (p.includes("/api/scopes")) return json(SCOPES);
+    if (p === "/api/features") return json({ config_backup: true });
+    if (p === "/api/devices") return json([DEVICE]);
+    if (p === "/api/alerts") return json([]);
+    if (p === "/api/config/drift") {
+      return json({ items: [{ device_id: "cedge-40", device_name: "cEDGE-40", state: "unknown", last_error: NO_LOGIN }], next_cursor: null, total: 1 });
+    }
+    if (p === "/api/config/backup-login") {
+      if (m === "PUT") {
+        const body = route.request().postDataJSON() as Record<string, unknown>;
+        saved.push(body);
+        login = { configured: true, username: body.username, method: "password", updated_at: new Date().toISOString(), updated_by: "alice" };
+      }
+      return json({ scope: "tenant", login, effective: login.configured ? "tenant" : "none", can_edit: true, where: "Infrastructure → Config Drift → Backup login" });
+    }
+    if (p === "/api/devices/cedge-40/config/backup") {
+      return json({ code: "backup_login_missing", error: NO_LOGIN }, 409);
+    }
+    return json({});
+  });
+}
+
+test("the inventory says a login is needed and the Config Drift page sets it", async ({ page }) => {
+  const saved: unknown[] = [];
+  await mockApi(page, saved);
+  await page.goto("/#/infrastructure/devices");
+
+  await expect(page.getByText(/Configuration backup needs a read-only SSH login/)).toBeVisible();
+  await expect(page.getByText("Capture failed").first()).toBeVisible();
+  await expect(page.getByText("Not captured")).toHaveCount(0);
+
+  // Back up now is refused at the click with the reason, linked to the fix.
+  await page.getByRole("button", { name: "Back up now" }).first().click();
+  await expect(page.getByText("Needs login").first()).toBeVisible();
+
+  await page.getByRole("link", { name: "Set the backup login" }).first().click();
+  await expect(page).toHaveURL(/#\/infrastructure\/config-drift/);
+  await expect(page.getByText("No login is set, so no device can be backed up yet.")).toBeVisible();
+
+  await page.getByLabel("Username").fill("backup-ro");
+  await page.getByLabel("Password", { exact: true }).fill("S3cret!");
+  await page.getByRole("button", { name: "Save login" }).click();
+  await expect(page.getByText(/Backups log in as backup-ro/)).toBeVisible();
+  expect(saved).toEqual([{ username: "backup-ro", password: "S3cret!" }]);
+  // Write-only: the password is not left in the field after the save.
+  await expect(page.getByLabel("Password", { exact: true })).toHaveValue("");
+});

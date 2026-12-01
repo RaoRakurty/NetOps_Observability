@@ -322,3 +322,71 @@ func TestAssistantEntitlementGate(t *testing.T) {
 		t.Fatal("the platform owner is never gated by tenant entitlement")
 	}
 }
+
+// A PUT that leaves a field out keeps its stored value (2026-11-30: "Remove
+// key" sent no model_fast/model_strong and the store cleared both). Asserted
+// with the §3a corpus beside it: the write lands in the caller's own workspace
+// only, and a tenant named in the body is ignored.
+func TestAITenantConfigPutAbsentFieldsKeepStoredValues(t *testing.T) {
+	s := aiCfgTestServer(t)
+	put := func(c jwtClaims, body string) *httptest.ResponseRecorder {
+		t.Helper()
+		r := httptest.NewRequest(http.MethodPut, "/api/ai/tenant-config", strings.NewReader(body))
+		w := httptest.NewRecorder()
+		s.handleAITenantConfig(w, claimsCtx(r, c))
+		if w.Code != http.StatusOK {
+			t.Fatalf("PUT %s: %d %s", body, w.Code, w.Body.String())
+		}
+		return w
+	}
+
+	put(aiTenantAdminA, `{"provider":"anthropic","model":"claude-sonnet-4-6","model_fast":"claude-haiku-4-5","model_strong":"claude-opus-4-8","key":"sk-a","no_platform_key":true}`)
+	// Tenant B's own record, to prove A's partial writes never reach it.
+	put(aiTenantAdminB, `{"provider":"openai","model":"gpt-4o-mini","model_fast":"gpt-4o-mini","key":"sk-b"}`)
+
+	// Remove the key the way an older page did: provider + model only.
+	put(aiTenantAdminA, `{"provider":"anthropic","model":"claude-sonnet-4-6","clear_key":true}`)
+	a := s.aiTenantCfg.Get("t-a")
+	if a.Key != "" {
+		t.Fatal("clear_key must remove the key")
+	}
+	if a.ModelFast != "claude-haiku-4-5" || a.ModelStrong != "claude-opus-4-8" {
+		t.Fatalf("absent tier models must be kept, got fast=%q strong=%q", a.ModelFast, a.ModelStrong)
+	}
+	if !a.NoPlatformKey {
+		t.Fatal("an absent no_platform_key must be kept")
+	}
+
+	// A probe-only change (the page's active-probe switch) touches nothing else.
+	put(aiTenantAdminA, `{"probes_enabled":false}`)
+	if got := s.aiTenantCfg.Get("t-a"); got.Provider != "anthropic" || got.Model != "claude-sonnet-4-6" || got.ModelFast != "claude-haiku-4-5" || !got.NoPlatformKey {
+		t.Fatalf("a probe-only PUT must keep every model setting: %+v", got)
+	}
+
+	// An explicit "" still clears one tier (it means "use the default model").
+	put(aiTenantAdminA, `{"model_fast":""}`)
+	if got := s.aiTenantCfg.Get("t-a"); got.ModelFast != "" || got.ModelStrong != "claude-opus-4-8" {
+		t.Fatalf("an explicit blank clears only that tier: %+v", got)
+	}
+
+	// §3a.2: a tenant in the body is ignored — the write lands in the token's tenant.
+	put(aiTenantAdminA, `{"tenant_id":"t-b","tenant":"t-b","model":"smuggled-model"}`)
+	if got := s.aiTenantCfg.Get("t-a"); got.Model != "smuggled-model" {
+		t.Fatalf("the write must land in the caller's own workspace: %+v", got)
+	}
+	b := s.aiTenantCfg.Get("t-b")
+	if b.Model != "gpt-4o-mini" || b.ModelFast != "gpt-4o-mini" || b.Provider != "openai" {
+		t.Fatalf("CROSS-TENANT WRITE: tenant A's PUTs changed tenant B: %+v", b)
+	}
+	if _, key, _, _ := s.aiTenantCfg.BYOProvider("t-b", "", providerModel); key != "sk-b" {
+		t.Fatal("tenant A's clear_key must never remove tenant B's key")
+	}
+
+	// An unknown provider is still refused, and refused before anything is written.
+	r := httptest.NewRequest(http.MethodPut, "/api/ai/tenant-config", strings.NewReader(`{"provider":"nope","model":"x"}`))
+	w := httptest.NewRecorder()
+	s.handleAITenantConfig(w, claimsCtx(r, aiTenantAdminA))
+	if w.Code != http.StatusBadRequest || s.aiTenantCfg.Get("t-a").Model != "smuggled-model" {
+		t.Fatalf("unknown provider: %d %s", w.Code, w.Body.String())
+	}
+}

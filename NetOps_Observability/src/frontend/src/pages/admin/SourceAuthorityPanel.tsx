@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Correlix
 
-// SourceAuthorityPanel — Administration → Iris → Knowledge (Network context), "Which source
-// Iris believes" (tracker 337 N-F6).
+// SourceAuthorityPanel — Administration → Iris → Knowledge → Details, "Source
+// order": which source Iris believes (tracker 337 N-F6).
 //
 // When several sources report the same device and disagree, Iris uses the
 // highest source in this order, says which one it used and what the others
@@ -15,6 +15,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, SourceAuthorityClass, SourceAuthorityView } from "../../services/api";
 import { operatorError } from "../../lib/errors";
+import { OutlinedButton } from "../../components/kit";
+import "./iris/irisAdmin.css";
 
 export default function SourceAuthorityPanel() {
   const [view, setView] = useState<SourceAuthorityView | null>(null);
@@ -23,7 +25,9 @@ export default function SourceAuthorityPanel() {
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const show = (v: SourceAuthorityView) => {
+  const show = (raw: SourceAuthorityView) => {
+    // A missing list is an empty one (never trust the shape of an answer).
+    const v = { ...raw, order: Array.isArray(raw?.order) ? raw.order : [] };
     setView(v);
     setOrder(v.order);
     setError(null);
@@ -66,66 +70,31 @@ export default function SourceAuthorityPanel() {
   const changed = view !== null && key(order) !== key(view.order);
   const editable = view?.editable === true;
 
+  // A plain reorder list (Administration → Iris → Knowledge → Details): no card,
+  // no numbered boxes — the numbers are the list's own.
   return (
-    <div className="card disc-card nctx" style={{ marginBottom: 16 }} data-testid="source-authority">
-      <div className="disc-head">
-        <div>
-          <h2 className="disc-title">Which source Iris believes</h2>
-          <p className="disc-desc">
-            When sources report different values for the same device, Iris uses the highest source in this list, says
-            which one it used and what the others reported.
-          </p>
-        </div>
-      </div>
-      {error && (
-        <div className="disc-refusal" role="alert">
-          {error}
-        </div>
-      )}
-      {notice && (
-        <p className="disc-text" role="status">
-          {notice}
-        </p>
-      )}
+    <div className="ia-modal" style={{ gap: 10 }} data-testid="source-authority">
+      {error && <p className="ia-alert" role="alert">{error}</p>}
+      {notice && <p className="ia-status" role="status">{notice}</p>}
       {view && (
         <>
-          <ol className="disc-steps" aria-label="Source order">
+          <ol className="ia-order" aria-label="Source order">
             {order.map((c, i) => (
-              <li className="disc-step" key={c.class}>
-                <span className="disc-step-num" aria-hidden>
-                  {i + 1}
-                </span>
-                <div className="disc-step-body">
-                  <div className="nctx-actions">
-                    <span className="disc-text">{c.label}</span>
-                    {editable && (
-                      <>
-                        <button
-                          className="btn"
-                          disabled={busy || i === 0}
-                          aria-label={`Move ${c.label} up`}
-                          onClick={() => move(i, -1)}
-                        >
-                          Up
-                        </button>
-                        <button
-                          className="btn"
-                          disabled={busy || i === order.length - 1}
-                          aria-label={`Move ${c.label} down`}
-                          onClick={() => move(i, 1)}
-                        >
-                          Down
-                        </button>
-                      </>
-                    )}
-                  </div>
-                </div>
+              <li key={c.class}>
+                <span className="ia-order-label">{c.label}</span>
+                {editable && (
+                  <>
+                    <OutlinedButton icon="arrow-up" label={`Move ${c.label} up`} disabled={busy || i === 0} onClick={() => move(i, -1)} />
+                    <OutlinedButton icon="arrow-down" label={`Move ${c.label} down`} disabled={busy || i === order.length - 1} onClick={() => move(i, 1)} />
+                  </>
+                )}
               </li>
             ))}
           </ol>
           {editable ? (
-            <div className="nctx-actions">
+            <div className="ia-actions">
               <button
+                type="button"
                 className="btn"
                 disabled={busy || !changed}
                 onClick={() =>
@@ -135,6 +104,7 @@ export default function SourceAuthorityPanel() {
                 Save order
               </button>
               <button
+                type="button"
                 className="btn"
                 disabled={busy || !view.customized}
                 onClick={() => void run(() => api.sourceAuthorityReset(), "Back to the platform default order.")}
@@ -143,9 +113,9 @@ export default function SourceAuthorityPanel() {
               </button>
             </div>
           ) : (
-            <p className="disc-text">This deployment uses the platform default order. Changing it needs the Postgres platform store.</p>
+            <p className="ia-note">Changing the order needs the Postgres platform store.</p>
           )}
-          <p className="disc-text">
+          <p className="ia-note">
             {view.customized ? `This workspace uses its own order${view.updated_by ? `, last set by ${view.updated_by}` : ""}.` : "This workspace uses the platform default order."}
           </p>
         </>

@@ -1,10 +1,10 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:9b514a3c-ac05-5e75-9303-fa2ad1f9bbf8",
+  "serialNumber": "urn:uuid:866d5ce8-c15f-5936-9307-28b58a2ed535",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-11-15T05:25:07+00:00",
+    "timestamp": "2026-11-29T07:50:13+00:00",
     "tools": {
       "components": [
         {
@@ -16,9 +16,9 @@
     },
     "component": {
       "type": "application",
-      "bom-ref": "correlix@2026.11.15-gdbc81fef#npm-frontend",
+      "bom-ref": "correlix@2026.11.29-g87b2ff71#npm-frontend",
       "name": "correlix",
-      "version": "2026.11.15-gdbc81fef",
+      "version": "2026.11.29-g87b2ff71",
       "description": "Correlix \u2014 npm-frontend dependency inventory"
     },
     "properties": [
@@ -3276,6 +3276,130 @@
         {
           "alg": "SHA-512",
           "content": "5056240e6e0751a85fda59c4c87be2a39d5334688b2baea6a8fd89a004f2ee14597976863110ebd34262485ee6eb7bd1e562804c5eb4e721208092acc3426931"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/%40xterm/addon-search@0.15.0",
+      "name": "@xterm/addon-search",
+      "version": "0.15.0",
+      "purl": "pkg:npm/%40xterm/addon-search@0.15.0",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "correlix:class",
+          "value": "npm-frontend"
+        },
+        {
+          "name": "correlix:dev",
+          "value": "false"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "64164a2d0f84b8a13cdc2a829924b3e72d6dc7e68d38251a03b766e9e9a0397fbc27d1f51565d9cab29fce3c3357e575e13577c53a33d60a08791857052e6a8e"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/%40xterm/addon-unicode11@0.8.0",
+      "name": "@xterm/addon-unicode11",
+      "version": "0.8.0",
+      "purl": "pkg:npm/%40xterm/addon-unicode11@0.8.0",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "correlix:class",
+          "value": "npm-frontend"
+        },
+        {
+          "name": "correlix:dev",
+          "value": "false"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "2f18a75eef120b83a655ae85860c2c5420596ebf16a121b3065dbebea7bc59c43a85bd6be868fd3fdf6a4cd74f8853e1e027a2bb6a42f31ba467afb69e7878f5"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/%40xterm/addon-web-links@0.11.0",
+      "name": "@xterm/addon-web-links",
+      "version": "0.11.0",
+      "purl": "pkg:npm/%40xterm/addon-web-links@0.11.0",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "correlix:class",
+          "value": "npm-frontend"
+        },
+        {
+          "name": "correlix:dev",
+          "value": "false"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "9c81d0dfca5023e6b99179d1693830a921e75fb284ebee1256871ea26a601cbdbaba703175f3fa20fa944d260f4204b0339ea1b0495fa0daeb5b957b054103fd"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/%40xterm/addon-webgl@0.18.0",
+      "name": "@xterm/addon-webgl",
+      "version": "0.18.0",
+      "purl": "pkg:npm/%40xterm/addon-webgl@0.18.0",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "correlix:class",
+          "value": "npm-frontend"
+        },
+        {
+          "name": "correlix:dev",
+          "value": "false"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "c429df3014c8fbf1ca3dd46748e1da24346a129ab6520cbc2c48fd1a2638277cc939ba378e8ca520568cbf30706d8460f332ed90ed0a41a4ad09e49fa1a236ff"
         }
       ]
     },

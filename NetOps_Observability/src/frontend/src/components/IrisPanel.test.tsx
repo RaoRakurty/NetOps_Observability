@@ -26,8 +26,13 @@ import {
   type IrisPanelState,
 } from "../iris/panel/irisPanelState";
 import { useIrisPanelState } from "../iris/panel/useIrisPanelState";
+import { carriedIrisView, resetIrisViewForTest, setCarriedIrisView, setIrisView } from "../iris/viewContext";
 
 const probe = vi.hoisted(() => ({ mounts: 0, unmounts: 0, asks: [] as string[] }));
+
+// The header control reads open problems for a subject on screen (tracker 386,
+// iris/notice.ts); none here, so it stays quiet.
+vi.mock("../services/api", () => ({ api: { correlations: () => Promise.resolve({ data: [] }) } }));
 
 vi.mock("../tabs/Iris", async () => {
   const { useEffect: useEff } = await import("react");
@@ -544,5 +549,39 @@ describe("micro-interactions and context (design §10–12)", () => {
     act(() => askIrisAbout("Is this device healthy right now?"));
     expect(current.mode).toBe("docked");
     expect(probe.asks.slice(before)).toEqual([""]);
+  });
+});
+
+// N-E4 follow-ups: off the page, the chip says the subject is carried over and
+// offers to clear it; a subject on screen shows plainly and wins.
+describe("the carried subject chip", () => {
+  beforeEach(() => resetIrisViewForTest());
+  afterEach(() => resetIrisViewForTest());
+
+  it("says 'carried over' with a labelled clear button, and clearing stops it", () => {
+    act(() => setCarriedIrisView({ kind: "device", id: "dev-1", label: "edge-1" }));
+    render(<Harness />);
+    fireEvent.click(launcher());
+    const chip = screen.getByTestId("iris-view-chip");
+    expect(chip.textContent).toMatch(/Device · edge-1/);
+    expect(chip.textContent).toMatch(/carried over/);
+    expect(chip.hasAttribute("data-carried")).toBe(true);
+    expect(screen.getByText("Asking about")).toBeTruthy();
+    const clear = screen.getByRole("button", { name: "Clear Device · edge-1 — stop asking about it" });
+    expect(clear.getAttribute("title")).toBeTruthy();
+    fireEvent.click(clear);
+    expect(carriedIrisView()).toBeNull();
+    expect(screen.queryByTestId("iris-view-chip")).toBeNull();
+  });
+
+  it("a subject on screen replaces the carried chip and is not marked carried", () => {
+    act(() => setCarriedIrisView({ kind: "device", id: "dev-1", label: "edge-1" }));
+    act(() => setIrisView({ kind: "device", id: "dev-2", label: "edge-2" }));
+    render(<Harness />);
+    fireEvent.click(launcher());
+    const chip = screen.getByTestId("iris-view-chip");
+    expect(chip.textContent).toBe("Device · edge-2");
+    expect(chip.hasAttribute("data-carried")).toBe(false);
+    expect(screen.queryByTestId("iris-view-clear")).toBeNull();
   });
 });

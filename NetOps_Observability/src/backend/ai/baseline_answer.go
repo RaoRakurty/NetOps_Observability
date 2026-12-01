@@ -72,9 +72,23 @@ type BaselineReport struct {
 const maxBaselineLines = 25
 
 var (
-	reBaselineWord    = regexp.MustCompile(`\b(baseline|snapshot|snap shot|before picture|pre[- ]?(change|upgrade|maintenance|mw) (state|check|capture|read))\b`)
-	reBaselineTake    = regexp.MustCompile(`\b(take|taking|capture|grab|record|save|store|make|snap|baseline)\b`)
-	reBaselineCompare = regexp.MustCompile(`\b(compare|comparing|comparison|diff|vs|versus|against|changed|came back|come back|still|missing|lost|post[- ]?(change|upgrade|maintenance|mw)|after (the |my |our )?(change|upgrade|maintenance|reload|work))\b`)
+	reBaselineWord    = regexp.MustCompile(`\b(baselines?|basline|snapshots?|snap shot|before picture|pre[- ]?(change|upgrade|maintenance|mw) (state|check|capture|read|snapshot))\b`)
+	reBaselineTake    = regexp.MustCompile(`\b(take|taking|capture|grab|record|save|store|make|snap|baseline|basline|before|first)\b`)
+	reBaselineCompare = regexp.MustCompile(`\b(compare|compared|comparing|comparison|diff|vs|versus|against|changed|came back|come back|still|missing|lost|post[- ]?(change|upgrade|maintenance|mw)|after (the |my |our )?(change|upgrade|maintenance|reload|work))\b`)
+	// Post-change verification needs no baseline word: "post-change check on
+	// spine1", "post upgrade verification edge-1", "is wan-edge-5 back to how
+	// it was before the maintenance" all compare against the newest baseline.
+	reBaselineVerify = regexp.MustCompile(`\b(post[- ]?(change|upgrade|maintenance|mw|reload|work) (check|checks|verification|validation|verify)|(back to|same as) (how it was )?before|compared (to|with) (how it was )?before|what it looked like before)\b`)
+	// "did everything come back on cedge-80 after the change?" — a
+	// what-came-back question after a change. Never "dropped" or "lost": "why
+	// did BGP drop after the change" is a complaint for a method.
+	reBaselineAfter    = regexp.MustCompile(`\bafter (the |my |our |this |that )?(change|upgrade|maintenance|mw|reload|work|window)\b`)
+	reBaselineCameBack = regexp.MustCompile(`\b((everything|all|it) (come|came) back|did ?n'?t come back|what'?s different|anything different)\b`)
+	// "capture its state first", "snap edge-1 so we can diff it later": a take
+	// without the word baseline — a capture verb and a before-the-change cue.
+	reBaselineCaptureVerb = regexp.MustCompile(`\b(capture|record|save|freeze|store|snap|grab)\b`)
+	reBaselineBeforeCue   = regexp.MustCompile(`\b(before (the |my |our |this |tonight'?s )?(change|maintenance|upgrade|mw|window|work|reload)|before (we|i) (upgrade|change|reload)|first|so (i|we) can (compare|diff)|diff it later|for the change)\b`)
+	reBaselineNotState    = regexp.MustCompile(`\b(packets?|pcap|tcpdump|logs?|syslog|config(uration)? backup|screenshot)\b`)
 	// A traffic or metric baseline is the anomaly engine's idea, not a change
 	// baseline: those questions keep their own routes.
 	// "snapshot it so I can compare later" is a TAKE.
@@ -84,7 +98,16 @@ var (
 
 // classifyBaseline returns the baseline intent a question asks for, or "".
 func classifyBaseline(q string) string {
-	if !reBaselineWord.MatchString(q) || reMetricBaseline.MatchString(q) {
+	if reMetricBaseline.MatchString(q) {
+		return ""
+	}
+	if !reBaselineWord.MatchString(q) {
+		switch {
+		case reBaselineVerify.MatchString(q), reBaselineAfter.MatchString(q) && reBaselineCameBack.MatchString(q):
+			return "baseline_compare"
+		case reBaselineCaptureVerb.MatchString(q) && reBaselineBeforeCue.MatchString(q) && !reBaselineNotState.MatchString(q):
+			return "baseline_take"
+		}
 		return ""
 	}
 	switch {

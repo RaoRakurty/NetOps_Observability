@@ -68,18 +68,44 @@ export type Badge = { label: string; tone: Tone; help: string };
  * must never be dressed up as a pass: never captured, and capture failed.
  */
 export function statusBadge(s: ConfigStatus | null | undefined): Badge {
-  if (!s || !s.last_capture_at) {
-    return { label: "Never captured", tone: "", help: NEVER_CAPTURED_HELP };
-  }
-  if (String(s.state) === "failed") {
+  // A failed LAST attempt wins over "never captured": the backend records a
+  // failure as state "unknown" + last_error (and clears last_error on the next
+  // success), so a device whose every attempt failed has no last_capture_at.
+  // Checking "never captured" first hid the reason behind "Never captured" —
+  // the owner's "Sync says not captured" while the real cause was a missing
+  // backup login (2026-11-30).
+  if (s && captureFailed(s)) {
     return {
       label: "Capture failed",
       tone: "bad",
       help: s.last_error || "The last capture attempt failed, so the state below is stale.",
     };
   }
+  if (!s || !s.last_capture_at) {
+    return { label: "Never captured", tone: "", help: NEVER_CAPTURED_HELP };
+  }
   const d = driftOf(s.state);
   return { label: DRIFT_LABEL[d], tone: driftTone(d), help: DRIFT_HELP[d] };
+}
+
+/** True when the device's most recent capture attempt failed. */
+export function captureFailed(s: ConfigStatus | null | undefined): boolean {
+  return !!s && (String(s.state) === "failed" || !!String(s.last_error ?? "").trim());
+}
+
+// ── the backup login ────────────────────────────────────────────────────────
+
+/** Where the backup login is set (the Config Drift page). */
+export const BACKUP_LOGIN_HREF = "#/infrastructure/config-drift";
+/** The code "Back up now" answers with (409) when the device has no login. */
+export const BACKUP_LOGIN_CODE = "backup_login_missing";
+export const BACKUP_LOGIN_MISSING_MESSAGE =
+  "Configuration backup needs a read-only SSH login for your devices. Set it under Infrastructure → Config Drift → Backup login.";
+
+/** Whether a caught "Back up now" error is the no-login refusal. */
+export function isLoginMissing(e: unknown): boolean {
+  const m = String((e as Error | undefined)?.message ?? e ?? "");
+  return /^409\b/.test(m) && m.includes(BACKUP_LOGIN_CODE);
 }
 
 /** Filter chips for the fleet drift list. "" = no state filter (all rows). */

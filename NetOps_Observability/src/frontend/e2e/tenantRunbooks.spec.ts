@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Correlix
 
-// Tenant runbooks (tracker 337 N-F2), end to end against a faked API that keeps
-// the server's rules: one administrator writes a runbook, its cases must pass
-// before it can be sent for review, the author is NOT offered Approve, a second
-// administrator approves exactly the reviewed text, and "What Iris runs" then
-// lists it. Failing cases show their problems; hostile text renders as text.
+// Knowledge → Runbooks (tracker 337 N-F2), end to end against a faked API that
+// keeps the server's rules: one administrator adds a runbook through the guided
+// "Add runbook" dialog — it opens with the starter method AND cases (D6), the
+// cases run against a saved draft with a result per case — sends it for review,
+// is NOT offered Approve; a second administrator approves exactly the reviewed
+// text from "Needs you", and the table then says it runs in Iris. Failing cases
+// show their problems and nothing is sent; hostile text renders as text.
 
 import { test, expect, type Page, type Route } from "@playwright/test";
 
@@ -16,6 +18,16 @@ type Version = {
 type Runbook = {
   id: string; name: string; kind: string; when_to_use: string; created_by: string; created_at: string; updated_at: string;
   versions: Version[]; runs_in_iris: boolean; needs_recheck: boolean;
+};
+
+// The starter the server sends (internal/tenantrunbook/starter.go), shortened.
+const STARTER = {
+  investigative: {
+    name: "my-wan-check",
+    skill_md: "---\nname: my-wan-check\nlayer: path_seam\nversion: 1\nwhen_to_use: our carrier brownout\n---\nFirst read the carrier portal.\n",
+    cases_yaml: "case: logs that name the carrier hand off to the log method\nexpect_chain:\n  - my-wan-check entry\n---\ncase: with the log search unavailable the method says what was missing\nexpect_chain:\n  - my-wan-check entry\n",
+  },
+  mop: { name: "my-change-procedure", skill_md: "---\nname: my-change-procedure\nkind: mop\n---\nA procedure.\n", cases_yaml: "" },
 };
 
 function newServer() {
@@ -39,8 +51,11 @@ async function bootAs(page: Page, user: string, srv: ReturnType<typeof newServer
     if (p === "/api/scopes") {
       return json({ scopes: [{ tenant_id: "t_acme", tenant_name: "Acme", org_id: "org-acme", org_name: "Acme", region: "us" }], all_tenants: false });
     }
+    if (p === "/api/auth/permissions") return json({ role: "admin", permissions: { administration: 3 } });
+    if (p === "/api/ai/context") return json({ facts: [], kinds: [], you: user, limits: { body_bytes: 2000, key_bytes: 80, facts: 50 } });
+    if (p === "/api/ai/context/preview") return json({ block: "", facts: 0, omitted: 0 });
     if (p === "/api/ai/runbooks" && req.method() === "GET") {
-      return json({ runbooks: srv.runbooks, you: user, limits: { runbooks: 30, versions: 50, cases: 40, links: 20 } });
+      return json({ runbooks: srv.runbooks, you: user, limits: { runbooks: 30, versions: 50, cases: 40, links: 20 }, starter: STARTER });
     }
     if (p === "/api/ai/runbooks" && req.method() === "POST") {
       const b = body();
@@ -61,8 +76,12 @@ async function bootAs(page: Page, user: string, srv: ReturnType<typeof newServer
       if (!r) return json({ error: "no such runbook" }, 404);
       const v = r.versions[r.versions.length - 1];
       const b = body();
-      const failing = { error: "the runbook's cases did not pass", problems: [{ case: "logs naming the carrier", message: "the verdict did not hold" }] };
+      const failing = { error: "the runbook's cases did not pass", problems: [{ case: "logs that name the carrier hand off to the log method", message: "the verdict did not hold" }] };
       switch (m[2]) {
+        case "draft":
+          v.skill_md = String(b.skill_md);
+          v.cases_yaml = String(b.cases_yaml);
+          return json(r);
         case "check":
           return srv.failCases ? json(failing, 422) : json({ passed: true, cases: 2, fingerprint: "fp" });
         case "submit":
@@ -89,42 +108,59 @@ async function bootAs(page: Page, user: string, srv: ReturnType<typeof newServer
 
 test.use({ timezoneId: "UTC", locale: "en-US" });
 
-// Administration → Iris → Knowledge shows Runbooks beside Network context (owner
-// 2026-11-19, "consolidate"), and both cards have Save draft / Approve: every
-// control here is looked up inside the Runbooks card.
-const card = (p: Page) => p.locator(".nctx").filter({ has: p.getByRole("heading", { name: "Runbooks", exact: true }) });
+const row = (p: Page) => p.getByTestId("iris-row-runbooks");
+const dialog = (p: Page) => p.getByRole("dialog");
 
-test("one administrator writes and checks, a second approves, and Iris runs it", async ({ page, browser }) => {
+async function startRunbook(page: Page) {
+  await row(page).getByRole("button", { name: "Add runbook" }).click();
+  await dialog(page).getByRole("radio", { name: /Iris runs it/ }).click();
+  await dialog(page).getByRole("button", { name: "Next" }).click();
+  await dialog(page).getByRole("textbox", { name: "Name", exact: true }).fill("acme-wan-check");
+  await dialog(page).getByRole("textbox", { name: "When to use" }).fill("acme carrier brownout");
+  await dialog(page).getByRole("button", { name: "Next" }).click();
+  // D6: the method is the starter, filled in with the name and "when to use".
+  await expect(dialog(page).getByRole("textbox", { name: "Method text" })).toHaveValue(/name: acme-wan-check\n[\s\S]*when_to_use: acme carrier brownout/);
+  await dialog(page).getByRole("button", { name: "Next" }).click();
+  await expect(dialog(page).getByRole("textbox", { name: "Test cases" })).toHaveValue(/acme-wan-check entry/);
+}
+
+test("one administrator adds and proves a runbook, a second approves, and Iris runs it", async ({ page, browser }) => {
+  test.slow(); // several dialogs over a cold dev server
   const srv = newServer();
   await bootAs(page, "alice", srv);
-  await card(page).getByPlaceholder("my-wan-check").fill("my-wan-check");
-  await card(page).getByLabel("New runbook test cases").fill("case: one\nquestion: our carrier brownout");
-  await card(page).getByRole("button", { name: "Save draft" }).click();
-  await card(page).getByRole("button", { name: "Run its cases" }).click();
-  await expect(card(page).getByText("All 2 cases passed. Nothing was changed.")).toBeVisible();
-  await card(page).getByRole("button", { name: "Send for review" }).click();
-  await expect(card(page).getByText("Its cases passed. Waiting for another administrator to review it.")).toBeVisible();
-  await expect(card(page).getByRole("button", { name: "Approve" })).toHaveCount(0);
+  await startRunbook(page);
+  await dialog(page).getByRole("button", { name: "Run cases" }).click();
+  const results = dialog(page).getByTestId("rbk-problems");
+  await expect(results.locator("li")).toHaveCount(2);
+  await expect(results).not.toContainText("Failed");
+  await dialog(page).getByRole("button", { name: "Send for review" }).click();
+  await expect(dialog(page).getByText("Its cases passed. Waiting for another administrator to review it.")).toBeVisible();
+  await expect(dialog(page).getByRole("button", { name: "Approve" })).toHaveCount(0);
+  expect(srv.runbooks).toHaveLength(1); // the draft the cases ran against is the one sent
 
   const bobPage = await browser.newPage();
   await bootAs(bobPage, "bob", srv);
-  await expect(card(bobPage).getByText("Proposed")).toBeVisible();
-  await card(bobPage).getByRole("button", { name: "Approve" }).click();
-  await expect(card(bobPage).getByTestId("rbk-status")).toContainText("my-wan-check (version 1) — Iris can run it");
+  await bobPage.getByTestId("iris-needs-you").getByRole("button", { name: "Review" }).click();
+  await expect(dialog(bobPage).getByText("Proposed")).toBeVisible();
+  await dialog(bobPage).getByRole("button", { name: "Approve" }).click();
+  await expect(dialog(bobPage).getByRole("status")).toHaveText("Approved. Iris can run it from now on.");
+  await dialog(bobPage).getByRole("button", { name: "Close" }).click();
+  await expect(row(bobPage).getByTestId("rbk-status")).toContainText("Runs in Iris");
   expect(srv.approvals).toEqual([{ by: "bob", sha: "sha-1" }]);
   await bobPage.close();
 });
 
-test("failing cases show their problems and nothing is sent", async ({ page }) => {
+test("failing cases show their problems per case and nothing is sent", async ({ page }) => {
   const srv = newServer();
   srv.failCases = true;
   await bootAs(page, "alice", srv);
-  await card(page).getByPlaceholder("my-wan-check").fill("my-wan-check");
-  await card(page).getByLabel("New runbook test cases").fill("case: one");
-  await card(page).getByRole("button", { name: "Save draft" }).click();
-  await card(page).getByRole("button", { name: "Send for review" }).click();
-  await expect(card(page).getByTestId("rbk-problems")).toContainText("logs naming the carrier");
-  await expect(card(page).getByTestId("rbk-problems")).toContainText("the verdict did not hold");
+  await startRunbook(page);
+  await dialog(page).getByRole("button", { name: "Run cases" }).click();
+  const results = dialog(page).getByTestId("rbk-problems");
+  await expect(results.locator("li").first()).toContainText("Failed");
+  await expect(results).toContainText("the verdict did not hold");
+  await dialog(page).getByRole("button", { name: "Send for review" }).click();
+  await expect(dialog(page).getByRole("alert")).toContainText("It is saved as a draft.");
   expect(srv.runbooks[0].versions[0].state).toBe("draft");
 });
 
@@ -138,7 +174,8 @@ test("runbook text is shown as text, never as markup", async ({ page }) => {
       author: "carol", harness_passed: true, created_at: now }],
   });
   await bootAs(page, "alice", srv);
-  await expect(card(page).getByText("Proposed")).toBeVisible();
-  await expect(page.locator(".nctx img")).toHaveCount(0);
+  await page.getByTestId("iris-needs-you").getByRole("button", { name: "Review" }).click();
+  await expect(dialog(page).getByText("Proposed")).toBeVisible();
+  await expect(page.locator("[role=dialog] img, .ia img")).toHaveCount(0);
   expect(await page.evaluate(() => (window as unknown as { __rbk?: number }).__rbk)).toBeUndefined();
 });
