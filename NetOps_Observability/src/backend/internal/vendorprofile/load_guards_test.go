@@ -221,3 +221,25 @@ func TestCaptureDialectMayNotClaimItsOwnVendorID(t *testing.T) {
 		t.Fatal("a dialect claimed its own vendor id and the load succeeded")
 	}
 }
+
+// An interactive capture appends ONLY a closed pager-off suffix, and only to an
+// interactive dialect: a free-text suffix is a second command channel.
+func TestInteractivePagerSuffixIsClosedAndNeedsInteractive(t *testing.T) {
+	base := ConfigCapture{PlatformContains: []string{"x"}, PlatformRank: 1, RunningConfigCmd: "show running-config"}
+	for _, tc := range []struct {
+		name string
+		d    ConfigCaptureDialect
+		ok   bool
+	}{
+		{"closed suffix, interactive", ConfigCaptureDialect{ID: "v", PlatformContains: []string{"v"}, PlatformRank: 2, RunningConfigCmd: "show running-config", Interactive: true, NoPagerSuffix: "| nomore"}, true},
+		{"free-text suffix", ConfigCaptureDialect{ID: "v", PlatformContains: []string{"v"}, PlatformRank: 2, RunningConfigCmd: "show running-config", Interactive: true, NoPagerSuffix: "| nomore ; reload"}, false},
+		{"suffix without interactive", ConfigCaptureDialect{ID: "v", PlatformContains: []string{"v"}, PlatformRank: 2, RunningConfigCmd: "show running-config", NoPagerSuffix: "| nomore"}, false},
+	} {
+		c := base
+		c.PlatformDialects = []ConfigCaptureDialect{tc.d}
+		err := validateConfigCapture("test", c)
+		if (err == nil) != tc.ok {
+			t.Errorf("%s: err=%v, want ok=%v", tc.name, err, tc.ok)
+		}
+	}
+}
