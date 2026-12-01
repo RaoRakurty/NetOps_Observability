@@ -25,7 +25,7 @@ it is one circuit; "anything with -ring- in its name is on the metro ring" is a
 Fact (type **Naming convention**).
 
 Names, facts and runbooks follow one rule: each reaches Iris only after a
-second administrator approves it — see [Tell Iris about your network](/administration/network-context)
+second person approves it — see [Tell Iris about your network](/administration/network-context)
 and [Teach Iris your own runbooks](/administration/iris-runbooks).
 
 ## Add a name
@@ -46,17 +46,16 @@ otherwise the row says why.
 5. Select **Add**. An id is saved as typed (the server checks you can see it).
    A name that matches more than one thing, or only partly, is offered as a
    choice under **Which one?** — Iris never guesses.
-6. The name now waits under **Waiting for approval**. You see **Waiting for a
-   second administrator** beside it and can **Withdraw** it. Iris does not use
-   it yet.
+6. The name now waits under **Waiting for approval**, marked as waiting for a
+   second person, and you can **Withdraw** it. It is not used yet.
 
 ### Approve or decline a name
 
-A different administrator (`administration:admin`) opens **Names**, finds the
-name under **Waiting for approval**, and selects **Approve** or **Decline**.
-Approving checks again that the name is valid and that the approver can see
-what it points at; from then on Iris uses it. Nobody can approve a name they
-added, and an API key cannot approve.
+Someone else with `administration:admin` opens **Names**, finds the name under
+**Waiting for approval**, and selects **Approve** or **Decline**. Approving
+checks again that the name is valid and that the approver can see what it
+points at; from then on it is used. Nobody can approve a name they added, and
+an API key cannot approve.
 
 In a workspace with one administrator, the platform owner can be the second
 person: they open the workspace from the tenant switcher and approve there,

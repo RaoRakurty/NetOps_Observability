@@ -132,7 +132,10 @@ type chRowsFunc func(ctx context.Context, scope, sql string, comment ...string) 
 // correlation objects from the corr_current hot projection, at platform scope
 // (the close sweep spans tenants; each row's tenant_id is returned and checked
 // against the link's own tenant by ticketing.DecideCloseAction). Only
-// well-formed UUIDs reach the SQL.
+// well-formed UUIDs reach the SQL. The id is selected as `cid`, never as
+// `correlation_id`: ClickHouse resolves a SELECT alias inside WHERE ahead of the
+// column, so a `toString(correlation_id) AS correlation_id` would make the IN
+// compare the converted alias (sql_alias_shadow_guard_test.go).
 func readCorrObjectStates(ctx context.Context, rows chRowsFunc, ids []string) (map[string]ticketing.ObjectState, error) {
 	quoted := make([]string, 0, len(ids))
 	for _, id := range ids {
@@ -145,7 +148,7 @@ func readCorrObjectStates(ctx context.Context, rows chRowsFunc, ids []string) (m
 		return out, nil
 	}
 	sql := `
-SELECT toString(correlation_id)              AS correlation_id,
+SELECT toString(correlation_id)              AS cid,
        tenant_id                             AS tenant_id,
        toString(state)                       AS state,
        coalesce(toString(merged_into), '')   AS merged_into,
@@ -158,7 +161,7 @@ SELECT toString(correlation_id)              AS correlation_id,
 		return nil, err
 	}
 	for _, row := range got {
-		id := asString(row["correlation_id"])
+		id := asString(row["cid"])
 		if !isUUIDToken(id) {
 			continue
 		}
