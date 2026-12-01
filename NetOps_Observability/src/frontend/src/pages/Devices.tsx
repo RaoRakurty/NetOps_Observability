@@ -758,10 +758,14 @@ function SiteCell({
 // device whose every attempt failed has no capture, and the reason it has none
 // is what the operator needs. And with no golden baseline there is nothing to
 // be in sync WITH, so a backed-up device reads "No baseline" rather than a
-// "Not in sync" that only meant "first capture".
+// "Not in sync" that only meant "first capture". Since the auto baseline (owner
+// decision 2026-12-01) that is a short-lived state: the first successful backup
+// becomes the baseline, so only a device backed up before the rule — or whose
+// last capture could not set it — reads "No baseline", until its next backup.
 export const NO_BASELINE_HELP =
-  "Backed up, but no golden baseline is set, so there is nothing to compare with yet. " +
-  "Mark a version as golden on the device's Configuration tab; the next backup is compared with it.";
+  "Backed up, but no golden baseline is set yet, so there is nothing to compare with. " +
+  "The next successful backup becomes the baseline automatically; you can choose another " +
+  "version on the device's Configuration tab at any time.";
 
 export function syncLabel(r: ConfigDriftRow | undefined): { label: string; kind: StatusKind; help: string } {
   const b = statusBadge(r);

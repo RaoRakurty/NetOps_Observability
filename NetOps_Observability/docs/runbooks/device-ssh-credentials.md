@@ -181,7 +181,9 @@ curl -s "$API/api/devices/leaf1/config/status" -H "Authorization: Bearer $TOKEN"
 ```
 
 `config/status` returns `last_capture_at`, `last_sha`, `golden_sha` and — when
-the last attempt failed — `last_error`. **A 202 from step 1 is not evidence of
+the last attempt failed — `last_error`. `golden_sha` is filled by the first
+successful capture of a device with no golden (the automatic baseline; an
+operator's "Set golden" replaces it). **A 202 from step 1 is not evidence of
 anything**: the capture is detached, so a dead credential shows up only as a
 `last_error` here (and a scrubbed api log line), never as an HTTP error.
 

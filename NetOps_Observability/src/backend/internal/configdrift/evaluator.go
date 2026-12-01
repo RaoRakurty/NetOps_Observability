@@ -24,6 +24,7 @@ import (
 //	capture failed → │ unknown  (last_error set)                 │
 //	never captured → │ unknown  (no row at all)                  │
 //	                 └───────────────────────────────────────────┘
+//	this capture just BECAME the automatic baseline     → in_sync   ← first
 //	sha == previous  and (no golden OR sha == golden)   → in_sync
 //	sha != golden    (a golden IS set)                  → drifted   ← outranks
 //	sha != previous  (no golden, or golden matches)     → changed
@@ -33,10 +34,20 @@ import (
 // "changed" would let a fleet sit permanently drifted while every badge reported
 // only that something moved recently.
 //
-// A device with no golden baseline can never be `drifted` — the design is
-// explicit that golden is optional per device, and inventing a baseline from the
-// first capture would silently declare whatever state the device happened to be
-// in as correct.
+// A device with no golden baseline can never be `drifted`. Since the owner
+// decision of 2026-12-01 a device is rarely without one: when it has no golden,
+// its next successful capture becomes the baseline automatically (configstore
+// SetAutoGolden), flagged golden_auto so the UI says nobody reviewed it, and the
+// operator's "Set golden" always replaces it. The capture that set the baseline
+// is `in_sync` — it IS the baseline — so a first backup no longer reads
+// "changed from nothing".
+//
+// What that capture still owes the evidence lane: when it ALSO differs from the
+// previous capture (a device that had versions but no golden, e.g. one captured
+// before this rule), the configuration really did change, and the correlation
+// engine must not lose that cause. Its diff summary against the previous version
+// rides on the verdict and a `changed` ConfigDrift finding is emitted, exactly as
+// it would have been; only the badge reads in_sync.
 
 // Record mirrors secbus.Record so the integrator adapts []configdrift.Record to
 // its own transport type in one loop — the wiring layer's only import from this
@@ -245,6 +256,9 @@ func (e *Evaluator) Metrics() *Metrics {
 // logs it or puts it on the bus.
 func (e *Evaluator) Observe(ctx context.Context, ev configstore.CaptureEvent) configstore.DriftVerdict {
 	state, added, removed := e.classify(ev)
+	// The automatic baseline's capture is in_sync, but a change since the
+	// previous capture is still a change (see the header).
+	changedSincePrevious := ev.BaselineSet && ev.HasPrevious && ev.PreviousSHA != ev.SHA
 
 	prev, _, err := e.deps.Store.Get(ctx, ev.Tenant, false, ev.Device.ID)
 	if err != nil {
@@ -252,13 +266,17 @@ func (e *Evaluator) Observe(ctx context.Context, ev configstore.CaptureEvent) co
 			"device": ev.Device.ID, "error": e.deps.Scrub(err.Error())})
 	}
 	now := e.deps.Now().UTC()
+	goldenSHA := ev.GoldenSHA
+	if ev.BaselineSet {
+		goldenSHA = ev.SHA // the capture that set the baseline is the baseline
+	}
 	st := State{
 		TenantID: NormTenant(ev.Tenant), DeviceID: ev.Device.ID, State: state,
-		LastSHA: ev.SHA, GoldenSHA: ev.GoldenSHA, Added: added, Removed: removed,
+		LastSHA: ev.SHA, GoldenSHA: goldenSHA, Added: added, Removed: removed,
 		LastCapture: ev.CapturedAt.UTC(), UpdatedAt: now,
 		ChangedAt: prev.ChangedAt,
 	}
-	if state != StateInSync {
+	if state != StateInSync || changedSincePrevious {
 		st.ChangedAt = ev.CapturedAt.UTC()
 	}
 	if err := e.deps.Store.Put(ctx, ev.Tenant, false, st); err != nil {
@@ -270,8 +288,11 @@ func (e *Evaluator) Observe(ctx context.Context, ev configstore.CaptureEvent) co
 	// The ConfigDrift signal fires ONLY on a real change: in_sync is the
 	// steady state of a healthy fleet and emitting it would flood the evidence
 	// lane with non-events.
-	if state == StateChanged || state == StateDrifted {
+	switch {
+	case state == StateChanged || state == StateDrifted:
 		e.emit(ctx, ev, state, added, removed)
+	case changedSincePrevious:
+		e.emit(ctx, ev, StateChanged, added, removed)
 	}
 	return configstore.DriftVerdict{State: state, Added: added, Removed: removed}
 }
@@ -279,6 +300,15 @@ func (e *Evaluator) Observe(ctx context.Context, ev configstore.CaptureEvent) co
 // classify runs the state machine and counts the diff summary.
 func (e *Evaluator) classify(ev configstore.CaptureEvent) (state string, added, removed int) {
 	switch {
+	case ev.BaselineSet:
+		// This capture IS the (new, automatic) baseline. The counts are the
+		// change since the previous capture, if there was one and it differs;
+		// zero for a device's first capture, which is not a change from anything.
+		if ev.HasPrevious && ev.PreviousSHA != ev.SHA {
+			res := configstore.Diff(ev.Vendor, ev.Previous, ev.Current)
+			return StateInSync, res.Added, res.Removed
+		}
+		return StateInSync, 0, 0
 	case ev.HasGolden && ev.GoldenSHA != ev.SHA:
 		res := configstore.Diff(ev.Vendor, ev.Golden, ev.Current)
 		return StateDrifted, res.Added, res.Removed

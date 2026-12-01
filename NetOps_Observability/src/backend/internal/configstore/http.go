@@ -135,6 +135,7 @@ type versionItem struct {
 	Status     string    `json:"status"`
 	Error      string    `json:"error,omitempty"`
 	Golden     bool      `json:"golden"`
+	GoldenAuto bool      `json:"golden_auto"` // set from the first backup, not by an operator; false off golden
 	Drift      string    `json:"drift"`
 	Added      int       `json:"added,omitempty"`
 	Removed    int       `json:"removed,omitempty"`
@@ -155,6 +156,7 @@ func (a *API) handleVersions(w http.ResponseWriter, r *http.Request, deviceID st
 	}
 	items := make([]versionItem, 0, len(rows))
 	var goldenSHA *string
+	goldenAuto := false
 	for _, v := range rows {
 		drift := v.Drift
 		if drift == "" {
@@ -162,17 +164,18 @@ func (a *API) handleVersions(w http.ResponseWriter, r *http.Request, deviceID st
 		}
 		items = append(items, versionItem{
 			SHA: v.SHA, CapturedAt: v.CapturedAt.UTC(), SizeBytes: v.SizeBytes,
-			Status: v.Status, Error: v.Error, Golden: v.Golden,
+			Status: v.Status, Error: v.Error, Golden: v.Golden, GoldenAuto: v.Golden && v.GoldenAuto,
 			Drift: drift, Added: v.Added, Removed: v.Removed,
 		})
 		if v.Golden {
 			sha := v.SHA
 			goldenSHA = &sha
+			goldenAuto = v.GoldenAuto
 		}
 	}
 	a.m.deps.WriteJSON(w, http.StatusOK, map[string]any{
 		"device_id": dev.ID, "items": items,
-		"golden_sha": goldenSHA, "next_cursor": nil,
+		"golden_sha": goldenSHA, "golden_auto": goldenAuto, "next_cursor": nil,
 	})
 }
 
@@ -212,7 +215,8 @@ func (a *API) handleVersionText(w http.ResponseWriter, r *http.Request, deviceID
 	})
 	a.m.deps.WriteJSON(w, http.StatusOK, map[string]any{
 		"device_id": dev.ID, "sha": v.SHA, "captured_at": v.CapturedAt.UTC(),
-		"size_bytes": v.SizeBytes, "golden": v.Golden, "text": redacted,
+		"size_bytes": v.SizeBytes, "golden": v.Golden, "golden_auto": v.Golden && v.GoldenAuto,
+		"text": redacted,
 	})
 }
 
@@ -353,8 +357,10 @@ func (a *API) handleGolden(w http.ResponseWriter, r *http.Request, deviceID stri
 	a.audit(r, p.Tenant, "config_backup_set_golden", map[string]any{
 		"device": dev.ID, "sha": body.SHA,
 	})
+	// A manual choice is never automatic — it replaces an auto baseline, and no
+	// later capture overwrites it.
 	a.m.deps.WriteJSON(w, http.StatusOK, map[string]any{
-		"device_id": dev.ID, "golden_sha": body.SHA,
+		"device_id": dev.ID, "golden_sha": body.SHA, "golden_auto": false,
 	})
 }
 

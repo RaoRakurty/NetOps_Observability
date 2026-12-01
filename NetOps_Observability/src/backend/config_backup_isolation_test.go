@@ -25,7 +25,10 @@ package backend
 //     platform owner, while every other unknown parameter is still a 400;
 //   - the platform owner is the ONLY principal that reads cross-tenant;
 //   - with FEATURE_CONFIG_BACKUP off nothing is constructed and the device
-//     subtree dispatcher declines every path (flag-off registers nothing).
+//     subtree dispatcher declines every path (flag-off registers nothing);
+//   - acme's AUTOMATIC golden baseline (owner decision 2026-12-01) is visible
+//     to acme only: globex can neither read it nor replace it — not by device
+//     id, not by version id under its own device, not with ?as_tenant.
 
 import (
 	"context"
@@ -123,6 +126,13 @@ func cfgServer(t *testing.T) *cfgFixture {
 		}); err != nil {
 			t.Fatalf("version put %s: %v", seed.tenant, err)
 		}
+		// acme's version is its AUTOMATIC baseline (the first capture of a
+		// device with no golden); globex's carries no golden at all.
+		if seed.tenant == "acme" {
+			if set, aerr := vs.SetAutoGolden(ctx, seed.tenant, false, seed.device, seed.sha); aerr != nil || !set {
+				t.Fatalf("auto baseline %s: set=%v err=%v", seed.tenant, set, aerr)
+			}
+		}
 		if err := ds.Put(ctx, seed.tenant, false, configdrift.State{
 			TenantID: seed.tenant, DeviceID: seed.device, State: configdrift.StateInSync,
 			LastSHA: seed.sha, LastCapture: at, UpdatedAt: at,
@@ -210,6 +220,78 @@ func TestConfigBackupForeignDeviceIsAlways404(t *testing.T) {
 	w, _ := cfgDo(fx.s, http.MethodGet, "/api/devices/no-such-device/config/versions", acme())
 	if w.Code != http.StatusNotFound {
 		t.Fatalf("absent device = %d, want the same 404 a foreign device gets", w.Code)
+	}
+}
+
+// TestConfigBackupAutoBaselineIsOwnTenantOnly — §3a for the automatic golden
+// baseline: tenant B cannot see or affect tenant A's.
+func TestConfigBackupAutoBaselineIsOwnTenantOnly(t *testing.T) {
+	fx := cfgServer(t)
+	post := func(path, body string, claims jwtClaims) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		if !fx.s.configAPI.ServeDeviceSubroute(w, req(http.MethodPost, path, body, claims)) {
+			t.Fatalf("POST %s was not claimed by the subtree", path)
+		}
+		return w
+	}
+	acmeBaseline := func() map[string]any {
+		t.Helper()
+		w, _ := cfgDo(fx.s, http.MethodGet, "/api/devices/acme-core/config/versions", acme())
+		if w.Code != http.StatusOK {
+			t.Fatalf("acme versions = %d (%s)", w.Code, w.Body.String())
+		}
+		var out map[string]any
+		if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+
+	// acme sees its own automatic baseline — the guard is not vacuous.
+	if b := acmeBaseline(); b["golden_sha"] != cfgAcmeSHA || b["golden_auto"] != true {
+		t.Fatalf("acme's own auto baseline = %v / %v", b["golden_sha"], b["golden_auto"])
+	}
+
+	// globex cannot read it: by device id (also with ?as_tenant), nor as a
+	// version id under its own device.
+	for _, path := range []string{
+		"/api/devices/acme-core/config/versions",
+		"/api/devices/acme-core/config/versions?as_tenant=acme",
+		"/api/devices/acme-core/config/versions/" + cfgAcmeSHA,
+		"/api/devices/globex-core/config/versions/" + cfgAcmeSHA,
+	} {
+		w, _ := cfgDo(fx.s, http.MethodGet, path, globex())
+		if w.Code != http.StatusNotFound {
+			t.Errorf("globex GET %s = %d, want 404 (%s)", path, w.Code, w.Body.String())
+		}
+		if strings.Contains(w.Body.String(), cfgAcmeSHA) {
+			t.Errorf("TENANT LEAK: %s carried acme's baseline: %s", path, w.Body.String())
+		}
+	}
+	// globex's own listing never mentions acme's baseline.
+	w, _ := cfgDo(fx.s, http.MethodGet, "/api/devices/globex-core/config/versions", globex())
+	if w.Code != http.StatusOK || strings.Contains(w.Body.String(), cfgAcmeSHA) {
+		t.Fatalf("globex own versions = %d (%s)", w.Code, w.Body.String())
+	}
+
+	// globex cannot replace it: not on acme's device, not by naming acme's
+	// version under its own device, not with ?as_tenant.
+	for _, path := range []string{
+		"/api/devices/acme-core/config/golden",
+		"/api/devices/acme-core/config/golden?as_tenant=acme",
+		"/api/devices/globex-core/config/golden",
+	} {
+		w := post(path, `{"sha":"`+cfgAcmeSHA+`"}`, globex())
+		if w.Code != http.StatusNotFound {
+			t.Errorf("globex POST %s = %d, want 404 (%s)", path, w.Code, w.Body.String())
+		}
+	}
+	// globex's OWN manual choice on its own device touches only its rows.
+	if w := post("/api/devices/globex-core/config/golden", `{"sha":"`+cfgGlobexSHA+`"}`, globex()); w.Code != http.StatusOK {
+		t.Fatalf("globex own golden = %d (%s)", w.Code, w.Body.String())
+	}
+	if b := acmeBaseline(); b["golden_sha"] != cfgAcmeSHA || b["golden_auto"] != true {
+		t.Fatalf("globex's writes changed acme's auto baseline: %v / %v", b["golden_sha"], b["golden_auto"])
 	}
 }
 

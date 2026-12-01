@@ -42,7 +42,8 @@ func CountRows(ctx context.Context, db DB) (int, error) {
 
 // ImportFile writes the file register into config_backup_versions, preserving
 // the tenant, device, content address, capture time, blob reference, drift
-// verdict AND the golden mark. Returns the number of rows written.
+// verdict AND the golden mark (with whether it was set automatically). Returns
+// the number of rows written.
 //
 // The golden mark is imported in the same INSERT rather than through
 // SetGolden: the database's partial unique index (one golden per device) is
@@ -75,11 +76,12 @@ func ImportFile(ctx context.Context, db DB, raw []byte) (int, error) {
 		for _, v := range list {
 			if _, err := tx.Exec(ctx, `INSERT INTO config_backup_versions
 			        (tenant_id, device_id, version_sha, captured_at, size_bytes, blob_ref,
-			         vendor, status, error_text, golden, drift_state, lines_added, lines_removed,
-			         capture_trigger)
-			    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+			         vendor, status, error_text, golden, golden_auto, drift_state, lines_added,
+			         lines_removed, capture_trigger)
+			    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
 				v.TenantID, v.DeviceID, v.SHA, v.CapturedAt, v.SizeBytes, v.BlobRef,
-				v.Vendor, v.Status, v.Error, v.Golden, v.Drift, v.Added, v.Removed, v.Trigger); err != nil {
+				v.Vendor, v.Status, v.Error, v.Golden, v.Golden && v.GoldenAuto, v.Drift, v.Added, v.Removed,
+				v.Trigger); err != nil {
 				return fmt.Errorf("configstore: import version %s of device %s (tenant %s): %w",
 					v.SHA, v.DeviceID, v.TenantID, err)
 			}

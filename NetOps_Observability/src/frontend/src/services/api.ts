@@ -4232,6 +4232,9 @@ export type ConfigVersion = {
   status: "ok" | "failed";
   error?: string;
   golden: boolean;
+  /** The golden mark was set automatically from the device's first backup, not
+   *  chosen by an operator. Only ever true on the golden row. */
+  golden_auto?: boolean;
   drift: ConfigDrift;
   added?: number;
   removed?: number;
@@ -4242,6 +4245,8 @@ export type ConfigVersionsPage = {
   device_id: string;
   items: ConfigVersion[];
   golden_sha: string | null;
+  /** True when golden_sha was set automatically (see ConfigVersion.golden_auto). */
+  golden_auto?: boolean;
   next_cursor: string | null;
 };
 
@@ -4251,6 +4256,7 @@ export type ConfigText = {
   captured_at: string;
   size_bytes: number;
   golden: boolean;
+  golden_auto?: boolean;
   /** Redacted server-side; still untrusted. Render as escaped text ONLY. */
   text: string;
 };
@@ -4267,7 +4273,8 @@ export type ConfigDiffResult = {
 };
 
 export type ConfigBackupJob = { job_id: string; status: string };
-export type ConfigGoldenResult = { device_id: string; golden_sha: string };
+/** A manual choice: golden_auto is always false — it replaces an auto baseline. */
+export type ConfigGoldenResult = { device_id: string; golden_sha: string; golden_auto?: boolean };
 
 export type ConfigStatus = {
   device_id: string;
