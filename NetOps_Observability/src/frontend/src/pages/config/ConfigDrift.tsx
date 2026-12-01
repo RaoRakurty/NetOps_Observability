@@ -35,6 +35,7 @@ import {
 } from "./configModel";
 
 import { PageHeader } from "../../components/kit";
+import BackupLogin from "./BackupLogin";
 const PAGE_SIZE = 100;
 
 /** Deep link into the device inventory, which pre-filters on ?q=… */
@@ -107,6 +108,10 @@ export default function ConfigDrift() {
 
   return (
     <div className="dm-board"><PageHeader icon="git-compare" title="Config Drift" />
+      {/* The login backups use — first, because nothing below fills without it. */}
+      <Group title="Backup login">
+        <BackupLogin />
+      </Group>
       <Group title="Config drift" hue="#0EA5E9">
         <div className="cfg-toolbar" role="group" aria-label="Filter by configuration state">
           {DRIFT_FILTERS.map((f) => (

@@ -36,8 +36,9 @@ import {
 import { useWorkspace } from "../../context/workspace";
 import { ConfigDiffView } from "../../components/ConfigDiffView";
 import { fmtDateTime } from "../../lib/time";
+import { runBackupNow } from "./backupNow";
 import {
-  BACKUP_BUSY_MESSAGE,
+  BACKUP_LOGIN_HREF,
   DRIFT_LABEL,
   DRIFT_HELP,
   FEATURE_LABEL,
@@ -53,7 +54,7 @@ import {
   statusBadge,
 } from "./configModel";
 
-type Notice = { tone: "good" | "bad"; text: string };
+type Notice = { tone: "good" | "bad"; text: string; loginLink?: boolean };
 type DiffView = { diff: ConfigDiffResult; title: string };
 
 // ── read-only, escaped text blocks ──────────────────────────────────────────
@@ -108,7 +109,6 @@ export default function DeviceConfigPanel({ device }: { device: Device }) {
   const [diff, setDiff] = useState<DiffView | null>(null);
   const [confirmSha, setConfirmSha] = useState<string | null>(null);
   const alive = useRef(true);
-  const timer = useRef<number | undefined>(undefined);
 
   const load = useCallback(async () => {
     try {
@@ -140,7 +140,6 @@ export default function DeviceConfigPanel({ device }: { device: Device }) {
       .catch(() => { if (alive.current) setCanWrite(false); });
     return () => {
       alive.current = false;
-      if (timer.current !== undefined) window.clearTimeout(timer.current);
     };
   }, [load]);
 
@@ -180,21 +179,22 @@ export default function DeviceConfigPanel({ device }: { device: Device }) {
     }
   };
 
+  // Follows the capture to its end (backupNow.ts): the result — a new version
+  // or the reason it failed — is shown here, not a "queued" that never resolves.
   const backup = async () => {
     setBusy(true);
     setNotice(null);
     try {
-      const job = await api.configBackup(device.id);
+      const out = await runBackupNow(device.id, { start: api.configBackup, status: api.configStatus });
       if (!alive.current) return;
-      setNotice({
-        tone: "good",
-        text: `Backup queued — job ${job.job_id} (${job.status}). The capture appears in the version history once it lands.`,
-      });
-      timer.current = window.setTimeout(() => { void load(); }, 4000);
-    } catch (e) {
-      if (!alive.current) return;
-      const kind = classifyError(e);
-      setNotice({ tone: "bad", text: kind === "busy" ? BACKUP_BUSY_MESSAGE : actionErrorMessage(e) });
+      if (out.kind === "done") {
+        setNotice({ tone: "good", text: `Backed up${out.status.last_sha ? ` — version ${shortSha(out.status.last_sha)}` : ""}.` });
+      } else if (out.kind === "failed") {
+        setNotice({ tone: "bad", text: out.message, loginLink: out.loginMissing });
+      } else {
+        setNotice({ tone: "good", text: out.message });
+      }
+      await load();
     } finally {
       if (alive.current) setBusy(false);
     }
@@ -271,7 +271,7 @@ export default function DeviceConfigPanel({ device }: { device: Device }) {
           disabled={busy || canWrite === false}
           aria-label={`Back up the configuration of ${device.name || device.id} now`}
         >
-          {busy ? "Working…" : "Back up now"}
+          {busy ? "Backing up…" : "Back up now"}
         </button>
       </div>
 
@@ -283,6 +283,7 @@ export default function DeviceConfigPanel({ device }: { device: Device }) {
       )}
       <p className={`mini-meta cfg-note${notice?.tone === "bad" ? " cfg-bad" : ""}`} role="status" aria-live="polite">
         {notice?.text ?? ""}
+        {notice?.loginLink && <> <a className="dtv-link" href={BACKUP_LOGIN_HREF}>Set the backup login</a></>}
       </p>
 
       {versions.length === 0 ? (

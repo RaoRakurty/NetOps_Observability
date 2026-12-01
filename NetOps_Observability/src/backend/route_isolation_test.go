@@ -1099,7 +1099,14 @@ var routeIsolationLedger = map[string]string{
 	// Isolation proven by config_backup_isolation_test.go plus
 	// internal/configstore/{http,store}_test.go and internal/configdrift/http_test.go.
 	"/api/config/drift": "scoped",
-	"/api/openapi.json": "public",
+	// The backup login (read-only SSH account config backup logs in with), set
+	// from the product. Per-tenant DATA keyed by the caller's OWN scope, derived
+	// from the principal (no tenant parameter exists); the platform owner's
+	// cross/Provider view maps to the platform default, which only the platform
+	// owner may change (§3a rule 3). Secrets are write-only and vault-sealed
+	// under the scope's DEK. Isolation proven by config_backup_login_isolation_test.go.
+	"/api/config/backup-login": "scoped",
+	"/api/openapi.json":        "public",
 	// Pipeline debugger (docs/design/PIPELINE_DEBUGGER_2026-09-04.md §4). All
 	// five are PLATFORM plumbing, requirePlatformAdmin (s.debugAuthz), NOT
 	// requireAdmin: a trace injects a marked synthetic record into the stack's

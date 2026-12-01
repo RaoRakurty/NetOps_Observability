@@ -472,7 +472,7 @@ func (m *Manager) captureClaimed(ctx context.Context, dev Device, tenant, trigge
 
 	normalized := Normalize(vendor, raw)
 	if strings.TrimSpace(normalized) == "" {
-		err := errors.New("device returned an empty configuration")
+		err := ErrEmptyConfig
 		m.recordFailure(ctx, dev, tenant, now, err, trigger, job)
 		return Version{}, err
 	}
@@ -480,7 +480,7 @@ func (m *Manager) captureClaimed(ctx context.Context, dev Device, tenant, trigge
 	// answers a privilege-1 `show running-config` exactly this way) must fail
 	// the capture, never be stored as a version. See looksLikeCLIRefusal.
 	if line, refused := looksLikeCLIRefusal(normalized); refused {
-		err := fmt.Errorf("device refused the capture command: %s", line)
+		err := fmt.Errorf("%w: %s", ErrCLIRefused, line)
 		m.recordFailure(ctx, dev, tenant, now, err, trigger, job)
 		return Version{}, err
 	}
@@ -659,7 +659,15 @@ func (m *Manager) Version(ctx context.Context, tenant string, cross bool, device
 // green badge (§10).
 func (m *Manager) recordFailure(ctx context.Context, dev Device, tenant string, now time.Time, cause error, trigger, job string) {
 	m.deps.Metrics.RecordRun(OutcomeFailed)
-	reason := m.deps.Scrub(cause.Error())
+	// A failure the operator can act on is stored as the sentence that says
+	// what to do (FailureReason). Only an unclassified one falls back to the
+	// scrubbed raw error — which the log scrubber caps at a few dozen bytes, so
+	// storing raw text for the classified cases cut the one actionable word off
+	// ("…no config-capture credential co…").
+	reason, known := FailureReason(cause)
+	if !known {
+		reason = m.deps.Scrub(cause.Error())
+	}
 	if len(reason) > 512 {
 		reason = reason[:512]
 	}

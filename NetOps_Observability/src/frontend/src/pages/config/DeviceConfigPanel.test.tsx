@@ -6,7 +6,8 @@
 // What is pinned here:
 //  · the four state badges plus the honest "Never captured" edge
 //  · the versions table (sha, time, size, status, golden star, drift, churn)
-//  · Back up now: 202 → live-region job notice, 429 → "already running",
+//  · Back up now: 202 → followed to its end (new version or the failure
+//    reason), 409 → the no-login sentence + link, 429 → "already running",
 //    403 → inline no-permission line (the SERVER is the authority)
 //  · the feature-off card on 404/501 — a product state, not an error
 //  · XSS regression: hostile device config text and hostile diff lines reach
@@ -143,14 +144,34 @@ describe("versions table", () => {
 });
 
 describe("Back up now", () => {
-  it("announces the queued job in a live region on 202", async () => {
+  it("follows the capture to its end and announces the new version in a live region", async () => {
     ok();
     configBackup.mockResolvedValue({ job_id: "job-42", status: "queued" });
     render(<DeviceConfigPanel device={DEVICE} />);
     fireEvent.click(await screen.findByRole("button", { name: /Back up/ }));
-    const live = await screen.findByText(/Backup queued — job job-42/);
+    const live = await screen.findByText(/Backed up — version cccccccccccc/, {}, { timeout: 5000 });
     expect(live.getAttribute("aria-live")).toBe("polite");
     expect(configBackup).toHaveBeenCalledWith("leaf1");
+  });
+
+  it("shows the reason when the capture fails after it was accepted", async () => {
+    ok({ state: "unknown", last_error: "The device rejected the backup login (wrong username, password or key)." });
+    configBackup.mockResolvedValue({ job_id: "job-43", status: "queued" });
+    render(<DeviceConfigPanel device={DEVICE} />);
+    fireEvent.click(await screen.findByRole("button", { name: /Back up/ }));
+    const live = await screen.findByText(/rejected the backup login/, { selector: "[aria-live]" }, { timeout: 5000 });
+    expect(live.className).toContain("cfg-bad");
+  });
+
+  it("says plainly that a login is needed, with a link to set it, on 409 backup_login_missing", async () => {
+    ok();
+    configBackup.mockRejectedValue(new Error(
+      '409 Conflict: {"code":"backup_login_missing","error":"No SSH login is set for configuration backup. Set a read-only login under Infrastructure → Config Drift → Backup login, then back up again."}'));
+    render(<DeviceConfigPanel device={DEVICE} />);
+    fireEvent.click(await screen.findByRole("button", { name: /Back up/ }));
+    expect(await screen.findByText(/No SSH login is set for configuration backup/)).toBeTruthy();
+    const link = screen.getByRole("link", { name: "Set the backup login" });
+    expect(link.getAttribute("href")).toBe("#/infrastructure/config-drift");
   });
 
   it("says a backup is already running on 429 instead of throwing an error", async () => {
