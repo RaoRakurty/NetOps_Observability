@@ -5,14 +5,13 @@ package configdrift
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
 	"time"
 
 	"netops/backend/internal/configstore"
-	"netops/backend/internal/secbus"
-	"netops/backend/internal/secfindings"
 )
 
 // auto_baseline_test.go — the drift verdict for the capture that became the
@@ -74,12 +73,18 @@ func TestTheCaptureThatSetsTheBaselineIsInSync(t *testing.T) {
 			if len(recs) != 1 {
 				t.Fatalf("a real change since the previous capture emitted %d records, want 1", len(recs))
 			}
-			evt, isEvt := recs[0].Value.(secbus.EvidenceEvent)
-			if !isEvt || evt.Attrs["raw_rule_id"] != "config-drift/"+StateChanged || evt.Severity != secfindings.SeverityMedium {
-				t.Fatalf("the emitted record is not the `changed` finding: %+v", recs[0].Value)
+			// Asserted on the wire shape, so this test does not import the
+			// security producer (security_lane_removability_test.go).
+			raw, merr := json.Marshal(recs[0].Value)
+			if merr != nil {
+				t.Fatal(merr)
 			}
-			if title, _ := evt.Attrs["control_title"].(string); !strings.Contains(title, "+") {
-				t.Fatalf("the change summary is missing from the finding: %v", evt.Attrs["control_title"])
+			wire := string(raw)
+			if !strings.Contains(wire, `"config-drift/`+StateChanged+`"`) || strings.Contains(wire, "config-drift/"+StateInSync) {
+				t.Fatalf("the emitted record is not the `changed` finding: %s", wire)
+			}
+			if !strings.Contains(wire, "Device configuration drift (+") {
+				t.Fatalf("the change summary is missing from the finding: %s", wire)
 			}
 		})
 	}
