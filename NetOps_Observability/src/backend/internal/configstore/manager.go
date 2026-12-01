@@ -41,6 +41,11 @@ type CaptureEvent struct {
 	GoldenSHA string
 	Golden    string
 	HasGolden bool
+
+	// BaselineSet is true when THIS capture just became the device's automatic
+	// golden baseline (it had none; owner decision 2026-12-01). GoldenSHA == SHA
+	// then, and the verdict for the capture is in_sync: it IS the baseline.
+	BaselineSet bool
 }
 
 // DriftVerdict is what a drift consumer concluded. State is one of the Drift*
@@ -210,6 +215,9 @@ type Deps struct {
 	// LogWarn / LogError are the structured loggers (§10). Required.
 	LogWarn  func(msg string, fields map[string]any)
 	LogError func(msg string, fields map[string]any)
+	// LogInfo records a notable, non-failing event (an automatic baseline).
+	// Optional: nil drops info lines, never a warning or an error.
+	LogInfo func(msg string, fields map[string]any)
 	// Scrub sanitizes an untrusted string before it reaches a log, an audit
 	// detail or a stored error (§8 log hygiene). Required.
 	Scrub func(string) string
@@ -549,8 +557,17 @@ func (m *Manager) captureClaimed(ctx context.Context, dev Device, tenant, trigge
 	}
 	m.deps.Metrics.RecordRun(outcome)
 
+	// A device with no golden gets this capture as its automatic baseline.
+	baselineSet := false
+	if !hasGolden {
+		golden, hasGolden, baselineSet = m.autoBaseline(ctx, dev.ID, tenant, ver)
+		if baselineSet {
+			ver.Golden, ver.GoldenAuto = true, true
+		}
+	}
+
 	// Hand the capture to the drift consumer, then stamp its verdict on the row.
-	verdict := m.observe(ctx, dev, tenant, vendor, now, ver, normalized, prev, hasPrev, golden, hasGolden)
+	verdict := m.observe(ctx, dev, tenant, vendor, now, ver, normalized, prev, hasPrev, golden, hasGolden, baselineSet)
 	if verdict.State != "" {
 		ver.Drift, ver.Added, ver.Removed = verdict.State, verdict.Added, verdict.Removed
 		if err := m.deps.Store.RecordDrift(ctx, tenant, false, dev.ID, ver.SHA,
@@ -591,16 +608,62 @@ func (m *Manager) notifyNewVersion(ctx context.Context, dev Device, tenant strin
 	}
 }
 
+// autoBaseline makes a stored, successful capture the device's golden baseline
+// when it has none (owner decision 2026-12-01: "it should automatically set the
+// first copy it backs up … also keep the manual option too"). It returns the
+// golden the drift verdict must be made against, and whether THIS capture
+// became it.
+//
+// The precedence is the store's, not this function's: SetAutoGolden is atomic
+// and conditional, so an operator's SetGolden that lands first makes it a no-op
+// and one that lands after replaces the auto mark. Losing that race is not an
+// error — the baseline is re-read so the verdict is made against the operator's
+// choice. A device that already had versions but no golden gets its baseline
+// HERE, on the next successful capture; no older version is picked for it.
+//
+// A failure leaves the device without a baseline and is logged; the capture
+// itself already succeeded and stays a success, and the next capture tries
+// again (§10: observable, never fatal to the artifact).
+func (m *Manager) autoBaseline(ctx context.Context, deviceID, tenant string, ver Version) (Version, bool, bool) {
+	set, err := m.deps.Store.SetAutoGolden(ctx, tenant, false, deviceID, ver.SHA)
+	if err != nil {
+		m.deps.LogWarn("the automatic golden baseline was not set; the next successful capture will try again", map[string]any{
+			"device": deviceID, "sha": ver.SHA, "error": m.deps.Scrub(err.Error())})
+		return Version{}, false, false
+	}
+	if !set {
+		golden, ok, gerr := m.deps.Store.Golden(ctx, tenant, false, deviceID)
+		if gerr != nil {
+			m.deps.LogWarn("golden baseline unreadable after a concurrent change", map[string]any{
+				"device": deviceID, "error": m.deps.Scrub(gerr.Error())})
+			return Version{}, false, false
+		}
+		return golden, ok, false
+	}
+	golden := ver
+	golden.Golden, golden.GoldenAuto = true, true
+	// Logged once per device: the mark is set only while the device has no
+	// golden, so this cannot repeat until an operator removes every golden.
+	if m.deps.LogInfo != nil {
+		m.deps.LogInfo("automatic golden baseline set from the first successful capture", map[string]any{
+			"device": deviceID, "tenant": Seg(tenant), "sha": ver.SHA})
+	}
+	m.auditCapture(tenant, deviceID, "config_backup_auto_baseline", map[string]any{
+		"sha": ver.SHA, "golden_auto": true,
+	})
+	return golden, true, true
+}
+
 // observe reads the previous/golden plaintext (unsealing only what the consumer
 // needs) and asks the drift observer for a verdict.
 func (m *Manager) observe(ctx context.Context, dev Device, tenant string, vendor Vendor, now time.Time,
-	ver Version, normalized string, prev Version, hasPrev bool, golden Version, hasGolden bool) DriftVerdict {
+	ver Version, normalized string, prev Version, hasPrev bool, golden Version, hasGolden, baselineSet bool) DriftVerdict {
 	if m.deps.OnCapture == nil {
 		return DriftVerdict{}
 	}
 	ev := CaptureEvent{
 		Device: dev, Tenant: tenant, Vendor: vendor, CapturedAt: now,
-		SHA: ver.SHA, Current: normalized,
+		SHA: ver.SHA, Current: normalized, BaselineSet: baselineSet,
 	}
 	if hasPrev {
 		ev.HasPrevious, ev.PreviousSHA = true, prev.SHA

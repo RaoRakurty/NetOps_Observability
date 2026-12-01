@@ -78,6 +78,12 @@ type Version struct {
 	Status  string `json:"status"`          // ok | failed
 	Error   string `json:"error,omitempty"` // scrubbed capture error (failed only)
 	Golden  bool   `json:"golden,omitempty"`
+	// GoldenAuto is true when the golden mark was set AUTOMATICALLY — the
+	// device's first successful capture after it had no golden became its
+	// baseline (owner decision 2026-12-01, SetAutoGolden). It is meaningful only
+	// while Golden is true. A manual SetGolden always clears it, so an operator's
+	// choice is never reported as an automatic one.
+	GoldenAuto bool `json:"golden_auto,omitempty"`
 	// Drift/Added/Removed are the drift verdict this capture produced, filled in
 	// by internal/configdrift through RecordDrift. They ride the version row so
 	// the versions list can render the timeline without a second store.

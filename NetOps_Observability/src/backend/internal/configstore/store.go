@@ -43,14 +43,23 @@ type Store interface {
 	Get(ctx context.Context, tenant string, cross bool, deviceID, sha string) (Version, error)
 	// Latest returns the newest SUCCESSFUL version for a device.
 	Latest(ctx context.Context, tenant string, cross bool, deviceID string) (Version, bool, error)
-	// Golden returns the device's golden baseline, if one is marked.
+	// Golden returns the device's golden baseline, if one is marked. The row's
+	// GoldenAuto says whether the mark was set automatically or by an operator.
 	Golden(ctx context.Context, tenant string, cross bool, deviceID string) (Version, bool, error)
 	// Put inserts or refreshes a version row. v.TenantID must already carry the
 	// owner derived from the DEVICE record (§3a rule 2).
 	Put(ctx context.Context, tenant string, cross bool, v Version) error
-	// SetGolden marks one version golden and clears the previous mark. A foreign
-	// or absent (device, sha) is ErrNotFound.
+	// SetGolden is the OPERATOR's choice: it marks one version golden (manual,
+	// GoldenAuto=false) and clears the previous mark, automatic or manual. A
+	// foreign or absent (device, sha) is ErrNotFound.
 	SetGolden(ctx context.Context, tenant string, cross bool, deviceID, sha string) error
+	// SetAutoGolden is the AUTOMATIC baseline (owner decision 2026-12-01): it
+	// marks (device, sha) golden with GoldenAuto=true ONLY IF no version of that
+	// device is golden, as one atomic step — a concurrent SetGolden can never be
+	// overwritten by it. set=false with a nil error means the device already has
+	// a golden (an operator's, or an earlier automatic one) and nothing changed.
+	// The target must be a visible, successful capture, else ErrNotFound.
+	SetAutoGolden(ctx context.Context, tenant string, cross bool, deviceID, sha string) (set bool, err error)
 	// RecordDrift stamps the drift verdict a capture produced onto its version
 	// row (written by internal/configdrift through the manager).
 	RecordDrift(ctx context.Context, tenant string, cross bool, deviceID, sha, drift string, added, removed int) error
@@ -236,9 +245,13 @@ func (s *FileStore) insertLocked(v Version) {
 //	                                 what started the capture)
 //	Drift, Added, Removed            the drift verdict, restamped by
 //	                                 RecordDrift right after every capture
-//	Golden                           OPERATOR INTENT. Only SetGolden writes it,
-//	                                 nothing recomputes it, and the way back is
-//	                                 a human finding the right version again.
+//	Golden, GoldenAuto               THE BASELINE. Written only by SetGolden
+//	                                 (the operator's choice, which always wins)
+//	                                 and SetAutoGolden (the automatic baseline a
+//	                                 device's first successful capture becomes
+//	                                 while it has none — owner decision
+//	                                 2026-12-01). Nothing else recomputes it, and
+//	                                 a capture never carries it.
 //
 // The case that bit: an operator marks a version golden, the device drifts, the
 // operator REVERTS it to the golden configuration, and the next sweep captures
@@ -247,13 +260,18 @@ func (s *FileStore) insertLocked(v Version) {
 // version is the drifted one, so the row it writes is freshly built and carries
 // no mark. The golden mark disappeared exactly when the device was put right.
 //
-// Postgres never lost it: its ON CONFLICT list does not carry `golden`. The two
-// backends now agree.
+// Postgres never lost it: its ON CONFLICT list carries neither `golden` nor
+// `golden_auto`. The two backends agree.
+//
+// The STORED row wins outright — assignment, not the OR this used to be. The
+// unchanged-capture path builds its row from a copy of the stored one read
+// BEFORE the write, so an OR let that stale copy re-mark a version an operator
+// had just moved the baseline away from, leaving two goldens and the operator's
+// choice shadowed. With an automatic baseline that window is no longer
+// hypothetical: the copy carries the auto mark, and "an automatic baseline never
+// replaces a manual one" has to hold here as well.
 func carryOperatorFields(existing, fresh Version) Version {
-	// OR, not assignment: a row that arrives already marked (the unchanged-
-	// capture path copies the stored row, and so does a register reload) keeps
-	// its mark too.
-	fresh.Golden = fresh.Golden || existing.Golden
+	fresh.Golden, fresh.GoldenAuto = existing.Golden, existing.GoldenAuto
 	return fresh
 }
 
@@ -409,9 +427,56 @@ func (s *FileStore) SetGolden(_ context.Context, tenant string, cross bool, devi
 		}
 		for i := range rows {
 			rows[i].Golden = rows[i].SHA == sha && rows[i].Status == StatusOK
+			// The operator's choice is never an automatic one — including when
+			// they confirm the version that was already the auto baseline.
+			rows[i].GoldenAuto = false
 		}
 	}
 	return s.flushLocked()
+}
+
+// SetAutoGolden implements Store.
+//
+// The check and the mark happen under ONE write lock, so the condition ("this
+// device has no golden") cannot change between them: a SetGolden that wins the
+// lock first leaves a golden behind and this refuses; one that comes second
+// clears the auto mark exactly as it clears any other. Like SetGolden it finds
+// first and mutates second, so a refusal changes nothing.
+func (s *FileStore) SetAutoGolden(_ context.Context, tenant string, cross bool, deviceID, sha string) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.refuseIfUnreadable(); err != nil {
+		return false, err
+	}
+	if !s.goldenTargetExistsLocked(tenant, cross, deviceID, sha) {
+		return false, ErrNotFound
+	}
+	var target *Version
+	for k, rows := range s.rows {
+		if k.device != deviceID || !visible(tenant, cross, k.tenant) {
+			continue
+		}
+		for i := range rows {
+			if rows[i].Golden {
+				return false, nil
+			}
+			if target == nil && rows[i].SHA == sha && rows[i].Status == StatusOK {
+				target = &rows[i]
+			}
+		}
+	}
+	if target == nil { // unreachable: goldenTargetExistsLocked found it under this lock
+		return false, ErrNotFound
+	}
+	target.Golden, target.GoldenAuto = true, true
+	if err := s.flushLocked(); err != nil {
+		// Not durable, so not set: undo, or memory would hold a baseline the
+		// register on disk does not, and the next write would persist it
+		// without this capture's audit record.
+		target.Golden, target.GoldenAuto = false, false
+		return false, err
+	}
+	return true, nil
 }
 
 // goldenTargetExistsLocked reports whether the caller may mark (device, sha)
@@ -504,12 +569,14 @@ type pgStore struct{ db DB }
 func NewPGStore(db DB) Store { return &pgStore{db: db} }
 
 const pgVersionCols = `tenant_id, device_id, version_sha, captured_at, size_bytes,
-	blob_ref, vendor, status, error_text, golden, drift_state, lines_added, lines_removed, capture_trigger`
+	blob_ref, vendor, status, error_text, golden, golden_auto, drift_state, lines_added, lines_removed,
+	capture_trigger`
 
 func scanVersion(rows pgx.Rows) (Version, error) {
 	var v Version
 	if err := rows.Scan(&v.TenantID, &v.DeviceID, &v.SHA, &v.CapturedAt, &v.SizeBytes,
-		&v.BlobRef, &v.Vendor, &v.Status, &v.Error, &v.Golden, &v.Drift, &v.Added, &v.Removed, &v.Trigger); err != nil {
+		&v.BlobRef, &v.Vendor, &v.Status, &v.Error, &v.Golden, &v.GoldenAuto, &v.Drift, &v.Added, &v.Removed,
+		&v.Trigger); err != nil {
 		return Version{}, err
 	}
 	v.CapturedAt = v.CapturedAt.UTC()
@@ -604,16 +671,33 @@ func (p *pgStore) Put(ctx context.Context, tenant string, cross bool, v Version)
 	})
 }
 
+// lockGoldenPG serializes every golden write for one device inside the caller's
+// transaction (released at commit/rollback). Without it, READ COMMITTED lets a
+// manual SetGolden's "clear" statement run on a snapshot taken before an
+// automatic mark committed, and its "set" then collides with that mark on the
+// one-golden-per-device unique index — the operator's click fails. With it, each
+// statement after the lock sees the other writer's committed result: the manual
+// clear removes the auto mark, and the conditional auto UPDATE sees the manual
+// mark and changes nothing. Keyed by device id alone, so a cross-tenant caller
+// and the owning tenant serialize too; a hash collision only costs a wait.
+func lockGoldenPG(ctx context.Context, tx pgx.Tx, deviceID string) error {
+	_, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('config_backup_golden:' || $1::text))`, deviceID)
+	return err
+}
+
 func (p *pgStore) SetGolden(ctx context.Context, tenant string, cross bool, deviceID, sha string) error {
 	return p.db.WithTenant(ctx, tenant, cross, func(tx pgx.Tx) error {
+		if err := lockGoldenPG(ctx, tx, deviceID); err != nil {
+			return err
+		}
 		// Clear first, then set: the partial unique index allows exactly one
 		// golden per (tenant, device), so the order is what keeps the statement
 		// pair legal.
-		if _, err := tx.Exec(ctx, `UPDATE config_backup_versions SET golden = FALSE
+		if _, err := tx.Exec(ctx, `UPDATE config_backup_versions SET golden = FALSE, golden_auto = FALSE
 		    WHERE device_id = $1 AND golden`, deviceID); err != nil {
 			return err
 		}
-		tag, err := tx.Exec(ctx, `UPDATE config_backup_versions SET golden = TRUE
+		tag, err := tx.Exec(ctx, `UPDATE config_backup_versions SET golden = TRUE, golden_auto = FALSE
 		    WHERE device_id = $1 AND version_sha = $2 AND status = $3`, deviceID, sha, StatusOK)
 		if err != nil {
 			return err
@@ -623,6 +707,42 @@ func (p *pgStore) SetGolden(ctx context.Context, tenant string, cross bool, devi
 		}
 		return nil
 	})
+}
+
+// SetAutoGolden is ONE conditional UPDATE: the mark lands only if no row of this
+// device is golden, evaluated in the same statement that writes it, after the
+// per-device golden lock. RLS confines both the target and the NOT EXISTS probe
+// to the caller's tenant.
+func (p *pgStore) SetAutoGolden(ctx context.Context, tenant string, cross bool, deviceID, sha string) (bool, error) {
+	set, eligible := false, false
+	err := p.db.WithTenant(ctx, tenant, cross, func(tx pgx.Tx) error {
+		if err := lockGoldenPG(ctx, tx, deviceID); err != nil {
+			return err
+		}
+		tag, err := tx.Exec(ctx, `UPDATE config_backup_versions AS v
+		    SET golden = TRUE, golden_auto = TRUE
+		    WHERE v.device_id = $1 AND v.version_sha = $2 AND v.status = $3
+		      AND NOT EXISTS (SELECT 1 FROM config_backup_versions g
+		                      WHERE g.device_id = $1 AND g.golden)`, deviceID, sha, StatusOK)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() > 0 {
+			set, eligible = true, true
+			return nil
+		}
+		// Nothing written: tell "already has a golden" (the normal refusal)
+		// from "no such successful version here" (ErrNotFound, like SetGolden).
+		return tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM config_backup_versions
+		    WHERE device_id = $1 AND version_sha = $2 AND status = $3)`, deviceID, sha, StatusOK).Scan(&eligible)
+	})
+	if err != nil {
+		return false, err
+	}
+	if !eligible {
+		return false, ErrNotFound
+	}
+	return set, nil
 }
 
 func (p *pgStore) RecordDrift(ctx context.Context, tenant string, cross bool, deviceID, sha, drift string, added, removed int) error {

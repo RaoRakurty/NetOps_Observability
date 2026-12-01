@@ -8,9 +8,10 @@ sidebar_position: 12
 # Back up a device configuration
 
 A capture stores one device's running configuration as a versioned, sealed
-document. From there you can read it, diff two versions, promote one as the
-golden baseline, and let the drift evaluator measure every later capture
-against it.
+document. From there you can read it, diff two versions, and let the drift
+evaluator measure every later capture against the golden baseline. The first
+successful backup becomes that baseline automatically; you can choose a
+different version at any time.
 
 ## Before you begin
 
@@ -36,8 +37,9 @@ against it.
    60 seconds end to end.
 5. Select **View** on a version to read its text.
 6. Select **Diff previous** to compare it with the capture before it.
-7. Select **Set golden**, then **Confirm**, to promote a version as the
-   baseline every future capture is measured against.
+7. The first successful backup is already the baseline, marked
+   **Auto baseline**. To choose a different version, select **Set golden**,
+   then **Confirm**. Your choice replaces the automatic one.
 
 ## Result
 
@@ -71,6 +73,7 @@ curl -s -H "Authorization: Bearer $TOKEN" \
 {
   "device_id": "spine1",
   "golden_sha": "22fe79d239bf21dd23ddb665b1d80a833f943df913a13c2c488908b1ba0d68bb",
+  "golden_auto": true,
   "items": [
     {
       "sha": "22fe79d239bf21dd23ddb665b1d80a833f943df913a13c2c488908b1ba0d68bb",
@@ -78,6 +81,7 @@ curl -s -H "Authorization: Bearer $TOKEN" \
       "size_bytes": 59733,
       "status": "ok",
       "golden": true,
+      "golden_auto": true,
       "drift": "in_sync"
     }
   ],
@@ -153,14 +157,26 @@ operational blueprint.
 
 ## The golden baseline
 
-A golden baseline is optional and is never created automatically. Inventing one
-from the first capture would silently declare whatever state the device
-happened to be in as correct.
+Every later capture is measured against the golden baseline. You do not have to
+set one by hand.
 
-- `golden_sha: null` means no baseline is set, so drift cannot be measured.
-- Only a version whose status is `ok` can be promoted.
+- **Automatic.** When a device has no golden baseline, its next successful
+  backup becomes the baseline. For a new device that is the first backup. A
+  device that already had backups but no baseline gets it on its next backup;
+  no older version is picked for it. The version is marked **Auto baseline**
+  and the API returns `"golden_auto": true`. That capture reads `in_sync`,
+  because it is the baseline.
+- **Manual.** **Set golden** stays on every version, including the automatic
+  baseline. Your choice always wins: it replaces an automatic baseline and
+  clears `golden_auto`, and no later backup ever replaces it.
+- An automatic baseline records what the device was running, not what it
+  should run. Review it, and choose another version if that state was not the
+  intended one.
+- `golden_sha: null` means no baseline is set yet, so drift cannot be measured.
+- Only a version whose status is `ok` can be the baseline.
 - The golden version is never removed by retention.
-- Promoting a version is recorded as `config_backup_set_golden`.
+- An automatic baseline is recorded as `config_backup_auto_baseline`, and a
+  manual choice as `config_backup_set_golden`.
 
 ## Schedule and retention
 

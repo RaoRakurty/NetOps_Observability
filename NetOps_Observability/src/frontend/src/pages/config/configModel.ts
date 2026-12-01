@@ -58,6 +58,20 @@ export const DRIFT_HELP: Record<ConfigDrift, string> = {
     "That is an absence of assessment, not a clean result.",
 };
 
+// ── the automatic baseline (owner decision 2026-12-01) ──────────────────────
+// A device with no golden gets its first successful backup as the baseline,
+// marked as automatic. The operator's "Set golden" always replaces it.
+
+export const AUTO_BASELINE_LABEL = "Auto baseline";
+export const AUTO_BASELINE_HINT = "Set automatically from the first backup — choose another version any time";
+export const NO_GOLDEN_YET = "No golden baseline yet — the next successful backup becomes it.";
+
+/** True only for a version that IS golden and whose mark was set automatically.
+ *  Untrusted payload: anything but a literal `true` on both fields is false. */
+export function isAutoBaseline(v: { golden?: unknown; golden_auto?: unknown } | null | undefined): boolean {
+  return v?.golden === true && v?.golden_auto === true;
+}
+
 export const NEVER_CAPTURED_HELP =
   "No configuration has been captured from this device yet, so drift cannot be assessed.";
 

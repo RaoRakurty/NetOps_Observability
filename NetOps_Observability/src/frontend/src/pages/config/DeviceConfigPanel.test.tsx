@@ -100,7 +100,7 @@ describe("state badge — four states plus the honest unknown", () => {
     ok({ state: "unknown", last_capture_at: undefined, golden_sha: null }, [], null);
     render(<DeviceConfigPanel device={DEVICE} />);
     expect(await screen.findByText("Never captured")).toBeTruthy();
-    expect(screen.getByText(/No golden baseline set/)).toBeTruthy();
+    expect(screen.getByText(/No golden baseline yet — the next successful backup becomes it/)).toBeTruthy();
     expect(screen.getByText(/An empty history means nothing was collected/)).toBeTruthy();
   });
 
@@ -292,6 +292,69 @@ describe("set golden", () => {
     fireEvent.click(await screen.findByRole("button", { name: `Set version ${short} as the golden baseline` }));
     fireEvent.click(screen.getByRole("button", { name: `Confirm version ${short} as the golden baseline` }));
     expect(await screen.findByText(/You do not have permission to do that/)).toBeTruthy();
+  });
+});
+
+describe("auto baseline (owner decision 2026-12-01)", () => {
+  const AUTO_VERSIONS: ConfigVersion[] = [
+    VERSIONS[0],
+    { ...VERSIONS[1], golden_auto: true },
+  ];
+  const autoPage = () => configVersions.mockResolvedValue({
+    device_id: "leaf1", items: AUTO_VERSIONS, golden_sha: GOLDEN_SHA, golden_auto: true, next_cursor: null,
+  });
+
+  it("marks the automatic golden with a neutral chip and a one-line hint", async () => {
+    ok();
+    autoPage();
+    const { container } = render(<DeviceConfigPanel device={DEVICE} />);
+    const table = await screen.findByRole("table", { name: /Configuration versions for leaf1/ });
+    const rows = table.querySelectorAll("tbody tr");
+    // On the golden row only — and as a NEUTRAL state chip (icon + word).
+    const chip = rows[1].querySelector(".kit-status");
+    expect(chip?.textContent).toBe("Auto baseline");
+    expect(chip?.getAttribute("data-tone")).toBe("neutral");
+    expect(rows[0].querySelector(".kit-status")).toBeNull();
+    expect(container.querySelector(".cfg-summary .kit-status")?.textContent).toBe("Auto baseline");
+    expect(screen.getByText("Set automatically from the first backup — choose another version any time")).toBeTruthy();
+  });
+
+  it("keeps Set golden on every version, the auto baseline included", async () => {
+    ok();
+    autoPage();
+    render(<DeviceConfigPanel device={DEVICE} />);
+    await screen.findByRole("table", { name: /Configuration versions for leaf1/ });
+    for (const sha of [HEAD_SHA, GOLDEN_SHA]) {
+      expect(screen.getByRole("button", { name: `Set version ${sha.slice(0, 12)} as the golden baseline` })).toBeTruthy();
+    }
+  });
+
+  it("shows no chip and no adopt button on a golden an operator chose", async () => {
+    ok();
+    const { container } = render(<DeviceConfigPanel device={DEVICE} />);
+    await screen.findByRole("table", { name: /Configuration versions for leaf1/ });
+    expect(container.querySelector(".kit-status")).toBeNull();
+    expect(screen.queryByText(/Set automatically from the first backup/)).toBeNull();
+    expect(screen.queryByRole("button", { name: `Set version ${GOLDEN_SHA.slice(0, 12)} as the golden baseline` })).toBeNull();
+  });
+
+  it("drops the chip once the operator chooses a version", async () => {
+    ok();
+    autoPage();
+    configSetGolden.mockImplementation(async () => {
+      configVersions.mockResolvedValue({
+        device_id: "leaf1", golden_sha: HEAD_SHA, golden_auto: false, next_cursor: null,
+        items: [{ ...VERSIONS[0], golden: true }, { ...VERSIONS[1], golden: false }],
+      });
+      return { device_id: "leaf1", golden_sha: HEAD_SHA, golden_auto: false };
+    });
+    const { container } = render(<DeviceConfigPanel device={DEVICE} />);
+    const short = HEAD_SHA.slice(0, 12);
+    fireEvent.click(await screen.findByRole("button", { name: `Set version ${short} as the golden baseline` }));
+    fireEvent.click(screen.getByRole("button", { name: `Confirm version ${short} as the golden baseline` }));
+    await waitFor(() => expect(configSetGolden).toHaveBeenCalledWith("leaf1", HEAD_SHA));
+    await waitFor(() => expect(container.querySelector(".kit-status")).toBeNull());
+    expect(screen.queryByText(/Set automatically from the first backup/)).toBeNull();
   });
 });
 

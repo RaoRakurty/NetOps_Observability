@@ -248,14 +248,16 @@ func TestAIConfigDiffIsolationAndAnchors(t *testing.T) {
 		t.Fatalf("labels/shas = %+v", rep)
 	}
 
-	// A version id prefix resolves; the golden anchor with no golden is a STATE.
+	// A version id prefix resolves.
 	rep2, err := diff(ctx, ai.Principal{}, ai.ConfigDiffRequest{DeviceID: "dev-a", From: rep.FromSHA[:10], To: ai.DiffAnchorLatest})
 	if err != nil || rep2.FromSHA != rep.FromSHA {
 		t.Fatalf("prefix resolution = %+v %v", rep2, err)
 	}
+	// The golden anchor resolves to the AUTOMATIC baseline: the device's first
+	// successful capture became its golden (owner decision 2026-12-01).
 	rep3, err := diff(ctx, ai.Principal{}, ai.ConfigDiffRequest{DeviceID: "dev-a", From: ai.DiffAnchorGolden, To: ai.DiffAnchorLatest})
-	if err != nil || !strings.Contains(rep3.Unavailable, "golden") {
-		t.Fatalf("no golden must be Unavailable, got %+v %v", rep3, err)
+	if err != nil || rep3.Unavailable != "" || rep3.FromSHA != rep.FromSHA || rep3.FromLabel != "golden baseline" {
+		t.Fatalf("the golden anchor must be the auto baseline (%s), got %+v %v", rep.FromSHA, rep3, err)
 	}
 	rep4, err := diff(ctx, ai.Principal{}, ai.ConfigDiffRequest{DeviceID: "dev-a", From: "deadbeefdead", To: ai.DiffAnchorLatest})
 	if err != nil || rep4.Unavailable == "" {

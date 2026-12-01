@@ -27,7 +27,9 @@ import {
   statusBadge,
   captureFailed,
   isLoginMissing,
+  isAutoBaseline,
 } from "./configModel";
+
 import type { ConfigStatus } from "../../services/api";
 
 const status = (o: Partial<ConfigStatus>): ConfigStatus =>
@@ -177,5 +179,19 @@ describe("classifyError — which failures are product states", () => {
   it("passes anything else through as itself", () => {
     expect(classifyError(new Error("500 Internal Server Error: boom"))).toBe("other");
     expect(actionErrorMessage(new Error("500 Internal Server Error: boom"))).toContain("boom");
+  });
+});
+
+describe("isAutoBaseline", () => {
+  it("is true only for a golden version whose mark was set automatically", () => {
+    expect(isAutoBaseline({ golden: true, golden_auto: true })).toBe(true);
+    expect(isAutoBaseline({ golden: true, golden_auto: false })).toBe(false);
+    expect(isAutoBaseline({ golden: true })).toBe(false);
+    // A stray flag on a non-golden row is not a baseline.
+    expect(isAutoBaseline({ golden: false, golden_auto: true })).toBe(false);
+    // Untrusted payload: truthy is not true.
+    expect(isAutoBaseline({ golden: "true", golden_auto: 1 })).toBe(false);
+    expect(isAutoBaseline(null)).toBe(false);
+    expect(isAutoBaseline(undefined)).toBe(false);
   });
 });

@@ -7362,6 +7362,8 @@ button.cc-kpi-btn.on::after { content: "Filtered"; display: block; margin-top: 5
 .chg-table { width: 100%; border-collapse: collapse; font-size: 14px; }
 .chg-table th, .chg-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); }
 .cfg-sha { text-align: left; font-weight: 500; white-space: nowrap; }
+/* The "Auto baseline" chip sits in the mono sha cell; the word stays in the UI face. */
+.cfg-sha .kit-status { font-family: var(--font-sans); vertical-align: middle; }
 .cfg-actions { display: flex; gap: 6px; flex-wrap: wrap; }
 .cfg-actions .btn { padding: 2px 8px; font-size: 12.5px; }
 .cfg-detail { margin-top: 10px; }

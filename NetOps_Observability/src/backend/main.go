@@ -8523,6 +8523,7 @@ func (s *server) buildConfigBackup() error {
 		WriteError:   writeError,
 		LogWarn:      func(m string, f map[string]any) { logWarn("config.backup", m, f) },
 		LogError:     func(m string, f map[string]any) { logError("config.backup", m, f) },
+		LogInfo:      func(m string, f map[string]any) { logInfo("config.backup", m, f) },
 		Scrub:        scrubLogValue,
 		Interval:     durationOr(configstore.EnvInterval, configstore.DefaultInterval),
 		KeepVersions: envInt(configstore.EnvKeepVersions, configstore.DefaultKeepVersions),
