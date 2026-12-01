@@ -375,7 +375,7 @@ func TestAliasNeedsTwoPeopleAndPassesItsChecks(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := r.aliases.List(tA, false)
-	if len(got) != 1 || got[0].Alias != "dallas box" || got[0].Source != entityalias.SourceSuggestion || got[0].CreatedBy != alice {
+	if len(got) != 1 || got[0].Alias != "dallas box" || got[0].Source != entityalias.SourceSuggestion || got[0].CreatedBy != alice || got[0].ApprovedBy != bob {
 		t.Fatalf("aliases %+v", got)
 	}
 }

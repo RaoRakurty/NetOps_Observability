@@ -74,6 +74,7 @@ var routeIsolationLedger = map[string]string{
 	// foreign id is indistinguishable from a missing one. Proven by
 	// nlquery_alias_test.go and nlquery_api_test.go cross-tenant tests.
 	"/api/ai/aliases":          "scoped",
+	"/api/ai/aliases/":         "scoped", // approve/decline: own tenant only, foreign = 404 (nlquery_alias_test.go)
 	"/api/ai/entities/resolve": "scoped",
 	"/api/ai/query/compile":    "scoped",
 	"/api/ai/query/execute":    "scoped",

@@ -44,10 +44,10 @@ func aliasTargets(t *testing.T, s *server, c jwtClaims) []string {
 func TestIrisAliasCacheIsTenantIsolated(t *testing.T) {
 	s, a, b := cachedAliasFixture(t)
 	// The same words in two tenants mean two different things.
-	if code, body := aliasCall(t, s, a, http.MethodPut, "/api/ai/aliases", `{"entity_type":"site","entity_id":"site:dfw-hq","alias":"DFW"}`); code != 200 {
+	if code, body := aliasPutApproved(t, s, a, `{"entity_type":"site","entity_id":"site:dfw-hq","alias":"DFW"}`); code != 200 {
 		t.Fatalf("A put: %d %s", code, body)
 	}
-	if code, body := aliasCall(t, s, b, http.MethodPut, "/api/ai/aliases", `{"entity_type":"site","entity_id":"site:dfw-hq","alias":"Big D"}`); code != 200 {
+	if code, body := aliasPutApproved(t, s, b, `{"entity_type":"site","entity_id":"site:dfw-hq","alias":"Big D"}`); code != 200 {
 		t.Fatalf("B put: %d %s", code, body)
 	}
 	for i := 0; i < 3; i++ { // warm, then read from the cache
@@ -78,7 +78,7 @@ func TestIrisAliasCacheIsTenantIsolated(t *testing.T) {
 	// A's write is visible to A at once and refreshes the Global view; B's
 	// entry is untouched (still served from the cache).
 	hitsBefore := s.irisAliasCache.Stats().Hits
-	if code, body := aliasCall(t, s, a, http.MethodPut, "/api/ai/aliases", `{"entity_type":"site","entity_id":"site:dfw-hq","alias":"HQ"}`); code != 200 {
+	if code, body := aliasPutApproved(t, s, a, `{"entity_type":"site","entity_id":"site:dfw-hq","alias":"HQ"}`); code != 200 {
 		t.Fatalf("A second put: %d %s", code, body)
 	}
 	if got := strings.Join(aliasTargets(t, s, a), ","); got != "DFW→site:dfw-hq,HQ→site:dfw-hq" {

@@ -1250,3 +1250,15 @@ unattributed by design until tracker 372.
 | The corr_current state read passes only UUIDs and runs at platform scope with the row tenant checked | ✅ | **BUILD** — `TestReadCorrObjectStates` |
 | Observed against a real ServiceNow / Jira / PagerDuty / Slack / Teams | ❌ **not run** | Fakes only. Owed: one lab root cause through quiesce → note/resolve. |
 
+## 47. Iris names: one approval rule — BUILT (owner O12, 2026-12-01)
+
+**A typed name, like a learned name and a fact, reaches Iris only after a second administrator approves it.**
+
+| Invariant | Status | Proof |
+|---|---|---|
+| A typed name waits (`202`); Iris never reads a waiting name; the proposer, an API key and a non-administrator cannot approve; approval re-runs every check and records both people | ✅ | **BUILD** — `TestTypedNameWaitsForASecondAdministrator`, `TestDecliningATypedName`, `entityalias` `TestProposeThenApproveByAnotherPerson`, `TestApproveRechecksAndDecline` |
+| A single-administrator workspace keeps the platform owner (acting in the workspace) as the second person; the Global view cannot approve | ✅ | **BUILD** — `TestPlatformOwnerCanBeTheSecondAdministrator` |
+| Names approved before the rule stay active | ✅ | **BUILD** — `TestExistingNamesStayActive` |
+| A waiting name is invisible to, and unapprovable/undeclinable by, another tenant (as_tenant walk ignored, smuggled tenant refused) | ✅ | **BUILD** — `TestPendingNameIsTenantIsolated`, `entityalias` `TestPendingIsTenantScoped` |
+| Without the pending store a typed name is refused, never written straight to the active names | ✅ | **BUILD** — `TestTypedNameWithoutAReviewStoreIsRefused` |
+| Storage | ⚠ file/kv collection | Waiting names are a per-tenant `tenantKV` collection (`IRIS_ALIASES_PENDING_FILE`), filtered by tenant in the store like the active names; no PG table, so no RLS leg. |

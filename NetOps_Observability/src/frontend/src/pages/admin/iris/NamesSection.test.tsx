@@ -19,8 +19,12 @@ const irisAliases = vi.fn();
 const putIrisAlias = vi.fn();
 const deleteIrisAlias = vi.fn();
 const resolveIrisEntity = vi.fn();
+const approveIrisAlias = vi.fn();
+const declineIrisAlias = vi.fn();
 vi.mock("../../../services/api", () => ({
   api: {
+    approveIrisAlias: (...a: unknown[]) => approveIrisAlias(...a),
+    declineIrisAlias: (...a: unknown[]) => declineIrisAlias(...a),
     irisAliases: (...a: unknown[]) => irisAliases(...a),
     putIrisAlias: (...a: unknown[]) => putIrisAlias(...a),
     deleteIrisAlias: (...a: unknown[]) => deleteIrisAlias(...a),
@@ -205,5 +209,87 @@ describe("Names — the preview (how Iris reads the name today)", () => {
     await act(async () => { fireEvent.click(within(m).getByRole("button", { name: "Ask the AI model what it means" })); });
     expect(within(m).getByText("The AI model could not be asked right now.")).toBeTruthy();
     expect(within(m).queryByRole("button", { name: "Ask the AI model what it means" })).toBeNull();
+  });
+});
+
+// Owner O12: a typed name waits for a second administrator, like a learned name.
+describe("Names — one approval rule", () => {
+  const waiting = { entity_type: "device", entity_id: "device:core-1", alias: "core", created_by: "ua" };
+  const listWith = (over: Record<string, unknown>) => ({
+    aliases: [], max: 2000, pending: [waiting], max_pending: 200, you: "ub", can_approve: true, ...over,
+  });
+
+  it("an administrator who did not propose it can approve it, and Iris uses it at once", async () => {
+    irisAliases.mockResolvedValueOnce(listWith({})).mockResolvedValue(listWith({ pending: [], aliases: [{ ...waiting, approved_by: "ub" }] }));
+    approveIrisAlias.mockResolvedValue({ state: "active", alias: waiting });
+    await mount();
+    const row = screen.getByTestId("iris-alias-pending-row");
+    expect(row.textContent).toContain("core");
+    expect(row.textContent).toContain("ua");
+    expect(screen.getByText("0 of 2000 · 1 waiting for approval")).toBeTruthy();
+    await act(async () => { fireEvent.click(within(row).getByRole("button", { name: "Approve core" })); });
+    expect(approveIrisAlias).toHaveBeenCalledWith("device", "core");
+    expect(screen.getByRole("status").textContent).toContain('"core" is approved. Iris uses it now.');
+    expect(screen.queryByTestId("iris-alias-pending")).toBeNull();
+    expect(screen.getByTestId("iris-alias-list").textContent).toContain("core");
+  });
+
+  it("an administrator can decline it", async () => {
+    irisAliases.mockResolvedValueOnce(listWith({})).mockResolvedValue(listWith({ pending: [] }));
+    declineIrisAlias.mockResolvedValue(undefined);
+    await mount();
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Decline core" })); });
+    expect(declineIrisAlias).toHaveBeenCalledWith("device", "core");
+    expect(approveIrisAlias).not.toHaveBeenCalled();
+  });
+
+  it("the proposer sees it waiting for a second administrator and can only withdraw it", async () => {
+    irisAliases.mockResolvedValue(listWith({ you: "ua" }));
+    declineIrisAlias.mockResolvedValue(undefined);
+    await mount();
+    const row = screen.getByTestId("iris-alias-pending-row");
+    expect(row.textContent).toContain("Waiting for a second administrator");
+    expect(row.textContent).toContain("You");
+    expect(within(row).queryByRole("button", { name: "Approve core" })).toBeNull();
+    await act(async () => { fireEvent.click(within(row).getByRole("button", { name: "Withdraw core" })); });
+    expect(declineIrisAlias).toHaveBeenCalledWith("device", "core");
+  });
+
+  it("someone who cannot approve sees it waiting, with no buttons", async () => {
+    irisAliases.mockResolvedValue(listWith({ can_approve: false }));
+    await mount();
+    const row = screen.getByTestId("iris-alias-pending-row");
+    expect(row.textContent).toContain("Waiting for an administrator");
+    expect(within(row).queryAllByRole("button")).toHaveLength(0);
+  });
+
+  it("a refused approval is said, and the name stays waiting", async () => {
+    irisAliases.mockResolvedValue(listWith({}));
+    approveIrisAlias.mockRejectedValue(new Error("403 a second administrator must approve: you proposed this name"));
+    await mount();
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Approve core" })); });
+    expect(screen.getByRole("alert")).toBeTruthy();
+    expect(screen.getByTestId("iris-alias-pending-row")).toBeTruthy();
+  });
+
+  it("adding a name says it waits for a second administrator", async () => {
+    putIrisAlias.mockResolvedValue({ state: "waiting_for_second_administrator", alias: waiting });
+    await mount();
+    const m = await openAdd();
+    type(m, "Name your team uses", "core");
+    type(m, "What it refers to", "device:core-1");
+    await act(async () => { fireEvent.click(within(m).getByRole("button", { name: "Add" })); });
+    expect(screen.queryByTestId("add-name-modal")).toBeNull();
+    expect(screen.getByRole("status").textContent).toBe("Saved. Iris uses the name once a second administrator approves it.");
+  });
+
+  it("adding a name that already means this says there is nothing to approve", async () => {
+    putIrisAlias.mockResolvedValue({ state: "active", alias: waiting });
+    await mount();
+    const m = await openAdd();
+    type(m, "Name your team uses", "core");
+    type(m, "What it refers to", "device:core-1");
+    await act(async () => { fireEvent.click(within(m).getByRole("button", { name: "Add" })); });
+    expect(screen.getByRole("status").textContent).toContain("Nothing to approve");
   });
 });

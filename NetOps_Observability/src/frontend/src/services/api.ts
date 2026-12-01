@@ -2550,8 +2550,27 @@ export interface IrisAlias {
   entity_type: string;
   entity_id: string;
   alias: string;
+  /** Who typed (proposed) the name. */
   created_by?: string;
   created_at?: string;
+  /** The second administrator; empty on a name approved before the one-approval rule. */
+  approved_by?: string;
+  approved_at?: string;
+}
+/** GET /api/ai/aliases — the active names, and the typed names waiting for a second administrator. */
+export interface IrisAliasList {
+  aliases: IrisAlias[] | null;
+  max: number;
+  pending?: IrisAlias[] | null;
+  max_pending?: number;
+  /** The caller's id: the page hides Approve on their own proposals (the server refuses it anyway). */
+  you?: string;
+  can_approve?: boolean;
+}
+/** PUT /api/ai/aliases — a typed name waits for a second administrator unless it already means exactly this. */
+export interface IrisAliasProposal {
+  state: "active" | "waiting_for_second_administrator";
+  alias: IrisAlias;
 }
 export interface IrisRef {
   input_text: string;
@@ -7672,9 +7691,13 @@ export const api = {
   // Iris vocabulary (tracker 337 N-C2/N-C5): the workspace's own names for its
   // entities, how a name resolves, and how a question compiles. All four are
   // scoped server-side to the caller's workspace — the tenant is never sent.
-  irisAliases: () => request<{ aliases: IrisAlias[] | null; max: number }>("/api/ai/aliases"),
+  irisAliases: () => request<IrisAliasList>("/api/ai/aliases"),
   putIrisAlias: (a: { entity_type: string; entity_id: string; alias: string }) =>
-    request<IrisAlias>("/api/ai/aliases", { method: "PUT", body: JSON.stringify(a) }),
+    request<IrisAliasProposal>("/api/ai/aliases", { method: "PUT", body: JSON.stringify(a) }),
+  approveIrisAlias: (entityType: string, alias: string) =>
+    request<IrisAliasProposal>("/api/ai/aliases/approve", { method: "POST", body: JSON.stringify({ entity_type: entityType, alias }) }),
+  declineIrisAlias: (entityType: string, alias: string) =>
+    request<void>("/api/ai/aliases/decline", { method: "POST", body: JSON.stringify({ entity_type: entityType, alias }) }),
   deleteIrisAlias: (entityType: string, alias: string) =>
     request<void>(`/api/ai/aliases?entity_type=${encodeURIComponent(entityType)}&alias=${encodeURIComponent(alias)}`, { method: "DELETE" }),
   // suggest=true also asks the AI model for the name probably meant, only when

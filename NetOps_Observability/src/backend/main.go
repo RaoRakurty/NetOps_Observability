@@ -1391,6 +1391,14 @@ func newServer() *server {
 	if err != nil {
 		log.Fatalf("iris alias store: %v", err)
 	}
+	// Typed names waiting for a second administrator (owner O12). Its own
+	// default-closed per-tenant collection: Iris never reads it.
+	aliasPendingKV, err := newTenantKV[entityalias.Alias](envOr("IRIS_ALIASES_PENDING_FILE", "/data/iris_aliases_pending.json"),
+		func(a entityalias.Alias) string { return a.TenantID },
+		func(a entityalias.Alias) string { return a.Key() })
+	if err != nil {
+		log.Fatalf("iris pending alias store: %v", err)
+	}
 	// IRIS-NLQUERY-END
 	// MONITORING-BEGIN — the FIRST-SEEN LEDGER (owner decision 2026-10-03).
 	// Every addressable inventory device is monitored up to the licence
@@ -1475,7 +1483,7 @@ func newServer() *server {
 		deviceLocations: deviceLocations,
 		sites:           sites,
 		nlqCatalog:      nlqCat,
-		nlqAliases:      &entityalias.Store{C: aliasKV, Cat: nlqCat},
+		nlqAliases:      &entityalias.Store{C: aliasKV, Pending: aliasPendingKV, Cat: nlqCat},
 		nlqConvos:       newIrisConvoStore(),
 		nlqQueryLog:     newIrisQueryLogStore(),
 		evalConsent:     newEvalConsentStore(),
@@ -4383,6 +4391,7 @@ func (s *server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/chatops/teams/", s.handleChatopsInbound)                      // Teams inbound: JWT-exempt, path token + Bot Framework JWT
 	mux.HandleFunc("/api/ai/source-authority", s.handleAISourceAuthority)              // Iris: which source wins per device fact (N-F6)
 	mux.HandleFunc("/api/ai/aliases", s.handleAIAliases)                               // Iris NL: per-tenant entity aliases (N-C2)
+	mux.HandleFunc("/api/ai/aliases/", s.handleAIAliasReview)                          // /approve · /decline — the second administrator (owner O12)
 	mux.HandleFunc("/api/ai/mcp", s.handleAIMCP)                                       // Iris read-only MCP gateway (N-I5): JSON-RPC over Streamable HTTP, API key with iris:mcp
 	mux.HandleFunc("/api/ai/triage", s.handleAIIrisTriage)                             // Iris: miss triage by class (model-first point 5)
 	mux.HandleFunc("/api/ai/triage/", s.handleAIIrisTriage)                            // Iris: review-gated eval candidates

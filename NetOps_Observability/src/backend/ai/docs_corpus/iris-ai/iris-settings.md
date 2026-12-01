@@ -24,8 +24,8 @@ things, or a sentence of background, it is a **Fact**. "The ring" is a Name when
 it is one circuit; "anything with -ring- in its name is on the metro ring" is a
 Fact (type **Naming convention**).
 
-Names take effect when you add them. Facts and runbooks reach Iris only after a
-second administrator approves them — see [Tell Iris about your network](/administration/network-context)
+Names, facts and runbooks follow one rule: each reaches Iris only after a
+second administrator approves it — see [Tell Iris about your network](/administration/network-context)
 and [Teach Iris your own runbooks](/administration/iris-runbooks).
 
 ## Add a name
@@ -46,9 +46,31 @@ otherwise the row says why.
 5. Select **Add**. An id is saved as typed (the server checks you can see it).
    A name that matches more than one thing, or only partly, is offered as a
    choice under **Which one?** — Iris never guesses.
+6. The name now waits under **Waiting for approval**. You see **Waiting for a
+   second administrator** beside it and can **Withdraw** it. Iris does not use
+   it yet.
 
-The table lists each name, what it means and its kind; **Remove** deletes one.
-A workspace holds up to 2,000 names.
+### Approve or decline a name
+
+A different administrator (`administration:admin`) opens **Names**, finds the
+name under **Waiting for approval**, and selects **Approve** or **Decline**.
+Approving checks again that the name is valid and that the approver can see
+what it points at; from then on Iris uses it. Nobody can approve a name they
+added, and an API key cannot approve.
+
+In a workspace with one administrator, the platform owner can be the second
+person: they open the workspace from the tenant switcher and approve there,
+recorded under their own name.
+
+Names added before this rule stay in use. The table lists each name, what it
+means and its kind; **Remove** deletes one. A workspace holds up to 2,000 names
+and up to 200 waiting for approval.
+
+| Route | Permission | What it does |
+|---|---|---|
+| `PUT /api/ai/aliases` | `infrastructure:write` | Add a name. It waits for approval (`202`); a name that already means exactly this answers `200`. |
+| `POST /api/ai/aliases/approve` | `administration:admin` | Approve a waiting name. Refused for the person who added it. |
+| `POST /api/ai/aliases/decline` | `administration:admin`, or the person who added it | Decline or withdraw a waiting name. |
 
 ## On the Learning & review tab
 
