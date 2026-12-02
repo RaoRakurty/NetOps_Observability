@@ -1,0 +1,147 @@
+Building configuration...
+
+Current configuration : 6120 bytes
+!
+! Last configuration change at 10:12:44 UTC Mon Nov 30 2026 by admin
+!
+system
+ system-ip             10.255.0.21
+ overlay-id            1
+ site-id               21
+ port-offset           0
+ control-session-pps   300
+ admin-tech-on-failure
+ sp-organization-name  "Example Lab Org"
+ organization-name     "Example Lab Org"
+ port-hop
+ track-transport
+ track-default-gateway
+ console-baud-rate     9600
+ vbond 192.0.2.10 port 12346
+!
+memory free low-watermark processor 68484
+service timestamps debug datetime msec
+service timestamps log datetime msec
+service password-encryption
+no service tcp-small-servers
+no service udp-small-servers
+platform qfp utilization monitor load 80
+hostname cEdge-21
+username admin privilege 15 secret 9 $9$FAKEFAKEFAKEFAKE$NotARealHashValue000000000000000000000
+enable secret 9 $9$FAKEFAKEFAKEFAKE$NotARealHashValue111111111111111111111
+vrf definition 10
+ rd 1:10
+ address-family ipv4
+  route-target export 1:10
+  route-target import 1:10
+ exit-address-family
+ !
+ address-family ipv6
+ exit-address-family
+!
+vrf definition Mgmt-intf
+ description Transport VPN 512
+ rd          1:512
+ address-family ipv4
+ exit-address-family
+!
+no ip http server
+ip http secure-server
+ip http access-class 23
+ip ssh version 2
+ip scp server enable
+ip route 0.0.0.0 0.0.0.0 198.51.100.1
+aaa new-model
+aaa authentication login default local
+aaa authorization exec default local
+logging host 192.0.2.50
+ntp server 192.0.2.60
+ntp authenticate
+snmp-server community FAKE-COMMUNITY-RO RO 23
+snmp-server location lab-rack-21
+interface GigabitEthernet1
+ description WAN-INET
+ no shutdown
+ arp timeout 1200
+ ip address 198.51.100.21 255.255.255.0
+ no ip redirects
+ no ip proxy-arp
+ ip mtu    1500
+ mtu 1500
+ negotiation auto
+exit
+interface GigabitEthernet2
+ description LAN
+ no shutdown
+ vrf forwarding 10
+ ip address 10.21.0.1 255.255.255.0
+ ip proxy-arp
+ negotiation auto
+exit
+interface Tunnel1
+ no shutdown
+ ip unnumbered GigabitEthernet1
+ tunnel source GigabitEthernet1
+ tunnel mode sdwan
+exit
+control-plane
+ service-policy input COPP
+!
+banner motd ^C
+**************************************************
+*  Authorized access only. Activity is logged.   *
+*  line vty 0 4 / transport input telnet         *
+**************************************************
+^C
+banner exec ^CSession recorded^C
+line con 0
+ exec-timeout 5 0
+ stopbits 1
+line vty 0 4
+ access-class 23 in
+ exec-timeout 10 0
+ transport input ssh
+line vty 5 15
+ access-class 23 in
+ transport input ssh
+!
+sdwan
+ interface GigabitEthernet1
+  tunnel-interface
+   encapsulation ipsec weight 1
+   no border
+   color biz-internet
+   no allow-service bgp
+   allow-service dhcp
+   allow-service dns
+   allow-service icmp
+   no allow-service sshd
+   no allow-service netconf
+  exit
+ exit
+ appqoe
+  no tcpopt enable
+ !
+ omp
+  no shutdown
+  send-path-limit  4
+  ecmp-limit       4
+  graceful-restart
+  timers
+   holdtime               60
+   graceful-restart-timer 43200
+  exit
+  address-family ipv4
+   advertise bgp
+   advertise connected
+   advertise static
+  !
+ !
+!
+security
+ ipsec
+  integrity-type esp ip-udp-esp
+ !
+!
+end
+cEdge-21#

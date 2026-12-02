@@ -1,0 +1,68 @@
+{
+    "DEVICE_METADATA": {
+        "localhost": {
+            "hostname": "sonic-leaf1",
+            "hwsku": "Force10-S6000",
+            "platform": "x86_64-dell_s6000_s1220-r0",
+            "type": "LeafRouter",
+            "bgp_asn": "65100"
+        }
+    },
+    "PORT": {
+        "Ethernet0": {
+            "admin_status": "up",
+            "alias": "fortyGigE0/0",
+            "lanes": "29,30,31,32",
+            "mtu": "9100",
+            "speed": "40000"
+        },
+        "Ethernet4": {
+            "admin_status": "down",
+            "alias": "fortyGigE0/4",
+            "lanes": "25,26,27,28",
+            "mtu": "9100",
+            "speed": "40000"
+        }
+    },
+    "INTERFACE": {
+        "Ethernet0|10.0.0.0/31": {}
+    },
+    "SNMP_COMMUNITY": {
+        "FAKE-COMMUNITY": {
+            "TYPE": "RO"
+        }
+    },
+    "TACPLUS_SERVER": {
+        "192.0.2.70": {
+            "priority": "1",
+            "tcp_port": "49",
+            "passkey": "auth-secret-12345"
+        }
+    },
+    "SSH_SERVER": {
+        "POLICIES": {
+            "authentication_retries": "6",
+            "login_timeout": 120,
+            "ports": "22"
+        }
+    },
+    "NTP_SERVER": {
+        "192.0.2.60": {}
+    },
+    "ACL_TABLE": {
+        "SSH_ONLY": {
+            "policy_desc": "SSH_ONLY",
+            "ports": ["Ethernet0", "Ethernet4"],
+            "services": ["SSH"],
+            "stage": "ingress",
+            "type": "CTRLPLANE"
+        }
+    },
+    "FEATURE": {
+        "telemetry": {
+            "state": "enabled",
+            "auto_restart": "enabled",
+            "has_timer": false
+        }
+    }
+}

@@ -1,0 +1,20 @@
+dialect=nokia-srlinux-flat form=set nodes=19
+L3 interface ethernet-1/1 admin-state enable  ⟨interface | ethernet-1/1 | admin-state | enable⟩
+L4 interface ethernet-1/1 description to spine1 e1/1  ⟨interface | ethernet-1/1 | description | to spine1 e1/1⟩
+L5 interface ethernet-1/1 subinterface 0 ipv4 admin-state enable  ⟨interface | ethernet-1/1 | subinterface | 0 | ipv4 | admin-state | enable⟩
+L6 interface ethernet-1/1 subinterface 0 ipv4 address 10.1.0.0/31  ⟨interface | ethernet-1/1 | subinterface | 0 | ipv4 | address | 10.1.0.0/31⟩
+L7 interface ethernet-1/2 admin-state disable  ⟨interface | ethernet-1/2 | admin-state | disable⟩
+L8 interface ethernet-1/3 admin-state enable  ⟨interface | ethernet-1/3 | admin-state | enable⟩
+L9 network-instance default type default  ⟨network-instance | default | type | default⟩
+L10 network-instance default interface ethernet-1/1.0  ⟨network-instance | default | interface | ethernet-1/1.0⟩
+L11 system aaa authentication admin-user password $y$j9T$FAKEFAKEFAKE$NotARealHashForTestingOnly  ⟨system | aaa | authentication | admin-user | password | $y$j9T$FAKEFAKEFAKE$NotARealHashForTestingOnly⟩
+L12 system aaa authentication user ops password $y$j9T$FAKEFAKEFAKE$NotARealHashForTestingOnly2  ⟨system | aaa | authentication | user | ops | password | $y$j9T$FAKEFAKEFAKE$NotARealHashForTestingOnly2⟩
+L13 system json-rpc-server admin-state enable  ⟨system | json-rpc-server | admin-state | enable⟩
+L14 system json-rpc-server network-instance mgmt http admin-state enable  ⟨system | json-rpc-server | network-instance | mgmt | http | admin-state | enable⟩
+L15 system json-rpc-server network-instance mgmt https admin-state enable  ⟨system | json-rpc-server | network-instance | mgmt | https | admin-state | enable⟩
+L16 system grpc-server mgmt admin-state enable  ⟨system | grpc-server | mgmt | admin-state | enable⟩
+L17 system grpc-server mgmt tls-profile clab-profile  ⟨system | grpc-server | mgmt | tls-profile | clab-profile⟩
+L18 system ntp admin-state enable  ⟨system | ntp | admin-state | enable⟩
+L19 system ntp server 192.0.2.60  ⟨system | ntp | server | 192.0.2.60⟩
+L20 system dns server-list [ 192.0.2.53 198.51.100.53 ]  ⟨system | dns | server-list | [ | 192.0.2.53 | 198.51.100.53 | ]⟩
+L21 system snmp access-group SNMPv2-RO-Community community-entry RO-Community community $aes1$FAKEFAKEFAKE=$NotARealCipherText  ⟨system | snmp | access-group | SNMPv2-RO-Community | community-entry | RO-Community | community | $aes1$FAKEFAKEFAKE=$NotARealCipherText⟩
