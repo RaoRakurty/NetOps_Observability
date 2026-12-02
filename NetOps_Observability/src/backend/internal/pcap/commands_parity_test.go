@@ -363,7 +363,6 @@ func profileDoc(vendor, platform string, capture map[string]any) map[string]any 
 			"capture":      capture,
 			"advisory":     map[string]any{},
 			"hardening":    map[string]any{},
-			"threat":       map[string]any{},
 		}},
 	}
 }
