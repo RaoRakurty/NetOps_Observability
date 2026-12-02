@@ -4,6 +4,7 @@
 package cfgpredicate
 
 import (
+	"errors"
 	"strings"
 	"sync"
 	"testing"
@@ -215,7 +216,7 @@ func TestDialectScopeAndNilInputs(t *testing.T) {
 	if res := e.Evaluate(nil, ios); res.Verdict != VerdictNotAssessed {
 		t.Errorf("nil rule: %+v", res)
 	}
-	if _, err := NewEvaluator(nil, Options{}); err != ErrNoRedactor {
+	if _, err := NewEvaluator(nil, Options{}); !errors.Is(err, ErrNoRedactor) {
 		t.Errorf("nil redactor: %v", err)
 	}
 	all := e.EvaluateAll([]*Rule{r, compile(t, `{"id":"h","assert":{"present":{"pattern":"^hostname"}}}`)}, ios)
