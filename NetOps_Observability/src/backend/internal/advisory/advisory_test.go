@@ -5,7 +5,6 @@ package advisory
 
 import (
 	"context"
-	"errors"
 	"testing"
 )
 
@@ -13,7 +12,6 @@ import (
 var (
 	_ VendorAdvisoryProvider = (*OfflineProvider)(nil)
 	_ VendorAdvisoryProvider = (*MockProvider)(nil)
-	_ VendorAdvisoryProvider = (*CiscoOpenVulnProvider)(nil)
 )
 
 func TestVersionConstraintMatches(t *testing.T) {
@@ -60,17 +58,18 @@ func TestNormalizeSeverity(t *testing.T) {
 	}
 }
 
-func TestCiscoStubNotConfigured(t *testing.T) {
-	p := NewCiscoOpenVulnProvider()
-	if p.Name() != SourceCiscoOpenVuln {
-		t.Fatalf("Name = %q, want %q", p.Name(), SourceCiscoOpenVuln)
+func TestCorpusSourcesStable(t *testing.T) {
+	got := CorpusSources()
+	want := []string{SourceCiscoCSAF, SourcePaloAltoCSAF, SourceFortinetCSAF, SourceAristaCSAF, SourceHPENetworkingCSAF, SourceCVERecord}
+	if len(got) != len(want) {
+		t.Fatalf("CorpusSources = %v", got)
 	}
-	advs, err := p.AdvisoriesFor(context.Background(), Query{Vendor: "cisco", Platform: "IOS-XE", Version: "17.9.4a"})
-	if advs != nil {
-		t.Fatalf("stub returned advisories: %v", advs)
-	}
-	if !errors.Is(err, ErrNotConfigured) {
-		t.Fatalf("err = %v, want ErrNotConfigured", err)
+	seen := map[string]bool{SourceOfflineFeed: true}
+	for i := range want {
+		if got[i] != want[i] || seen[got[i]] {
+			t.Fatalf("CorpusSources = %v, want %v (unique, offline-feed excluded)", got, want)
+		}
+		seen[got[i]] = true
 	}
 }
 
@@ -79,7 +78,6 @@ func TestProviderContextCancelled(t *testing.T) {
 	cancel()
 	providers := []VendorAdvisoryProvider{
 		NewMockProvider("mock"),
-		NewCiscoOpenVulnProvider(),
 		NewOfflineProvider(nil),
 	}
 	for _, p := range providers {

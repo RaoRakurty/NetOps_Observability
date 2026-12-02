@@ -261,19 +261,15 @@ func CompareVersions(a, b string) int {
 	at, bt := versionTokens(a), versionTokens(b)
 	for i := 0; i < len(at) && i < len(bt); i++ {
 		x, y := at[i], bt[i]
-		xn, xerr := strconv.Atoi(x)
-		yn, yerr := strconv.Atoi(y)
+		xd, yd := isDigits(x), isDigits(y)
 		switch {
-		case xerr == nil && yerr == nil:
-			if xn != yn {
-				if xn < yn {
-					return -1
-				}
-				return 1
+		case xd && yd:
+			if c := compareDigits(x, y); c != 0 {
+				return c
 			}
-		case xerr == nil: // number vs letters
+		case xd: // number vs letters
 			return -1
-		case yerr == nil:
+		case yd:
 			return 1
 		default:
 			if x != y {
@@ -288,6 +284,40 @@ func CompareVersions(a, b string) int {
 	case len(at) < len(bt):
 		return -1
 	case len(at) > len(bt):
+		return 1
+	}
+	return 0
+}
+
+// isDigits reports a non-empty all-ASCII-digit token (versionTokens only ever
+// yields digit runs or letter runs).
+func isDigits(t string) bool {
+	if t == "" {
+		return false
+	}
+	for i := 0; i < len(t); i++ {
+		if t[i] < '0' || t[i] > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+// compareDigits orders two digit runs numerically without converting them, so
+// a hostile 30-digit run cannot overflow strconv.Atoi and silently fall back
+// to the letter ordering: leading zeros are ignored (03 == 3), then the longer
+// run is larger, then lexical order decides.
+func compareDigits(x, y string) int {
+	x, y = strings.TrimLeft(x, "0"), strings.TrimLeft(y, "0")
+	switch {
+	case len(x) != len(y):
+		if len(x) < len(y) {
+			return -1
+		}
+		return 1
+	case x < y:
+		return -1
+	case x > y:
 		return 1
 	}
 	return 0
@@ -333,7 +363,7 @@ func exactWithBuildSuffix(device, advisory string) bool {
 		}
 	}
 	for _, extra := range dt[len(at):] {
-		if _, err := strconv.Atoi(extra); err != nil {
+		if !isDigits(extra) {
 			return false
 		}
 	}

@@ -16,5 +16,47 @@
   },
   "dialect": {},
   "profiles": [],
-  "notes": "Two enterprise numbers: Sophos Ltd (SFOS/XG) and the legacy Astaro GmbH (Sophos UTM) — one vendor label."
+  "notes": "Two enterprise numbers: Sophos Ltd (SFOS/XG) and the legacy Astaro GmbH (Sophos UTM) — one vendor label.",
+  "advisory_sources": [
+    {
+      "id": "sophos-rss",
+      "kind": "rss",
+      "role": "trigger",
+      "url": "https://www.sophos.com/en-us/security-advisories/feed",
+      "human_url": "https://www.sophos.com/en-us/security-advisories",
+      "index": "rss",
+      "ua": "go_default",
+      "cadence": "12h",
+      "delta": [
+        "rss_guid",
+        "content_hash"
+      ],
+      "auth": "none",
+      "redistribution": "unknown",
+      "confidence": "verified_live",
+      "verified_at": "2026-12-02",
+      "notes": "10-item window"
+    },
+    {
+      "id": "sophos-cve5",
+      "kind": "cve5",
+      "role": "primary",
+      "url": "ref:cve5",
+      "auth": "none",
+      "match": {
+        "cve5_assigners": [
+          "Sophos"
+        ],
+        "cve5_vendors": [
+          "Sophos"
+        ],
+        "cve5_products": [
+          "Sophos Firewall",
+          "Sophos UTM"
+        ]
+      },
+      "confidence": "verified_live",
+      "verified_at": "2026-12-02"
+    }
+  ]
 }

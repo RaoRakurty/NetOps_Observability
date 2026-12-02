@@ -56,7 +56,7 @@ func TestCatalogCoversEveryShippedRule(t *testing.T) {
 			t.Errorf("threatlane source rule %q is not in the catalog", r.ID)
 		}
 	}
-	for _, src := range []string{advisory.SourceOfflineFeed, advisory.SourceCiscoOpenVuln} {
+	for _, src := range []string{advisory.SourceOfflineFeed, advisory.SourceCiscoCSAF} {
 		if !ids[src] {
 			t.Errorf("advisory provider %q is not in the catalog", src)
 		}
