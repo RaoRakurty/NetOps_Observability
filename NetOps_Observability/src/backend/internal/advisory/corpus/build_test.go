@@ -204,6 +204,15 @@ func TestFromCSAFPaloAlto(t *testing.T) {
 	}
 }
 
+func TestExpandHotfixLadderNonASCII(t *testing.T) {
+	// U+023A grows when lower-cased; the offset must come from the original.
+	p := &Platform{Fixed: []string{"\u023a\u023a10.2.1-H2", "10.2.9-h1", "11.0"}}
+	expandHotfixLadder(p)
+	if !slices.Equal(p.Ranges, []Range{{StartIncl: "\u023a\u023a10.2.1", EndExcl: "\u023a\u023a10.2.1-H2"}, {StartIncl: "10.2.9", EndExcl: "10.2.9-h1"}}) {
+		t.Fatalf("ranges = %+v", p.Ranges)
+	}
+}
+
 func TestFromCSAFFortinet(t *testing.T) {
 	a := csafAdvisory(t, "fortinet-csaf-fg-ir-26-273.json", advisory.SourceFortinetCSAF)
 	p := platform(t, a, "CVE-2026-126259", "fortios")

@@ -11,6 +11,7 @@ import (
 
 	"netops/backend/internal/advisory"
 	"netops/backend/internal/advisory/csaf"
+	"netops/backend/internal/asciifold"
 	"netops/backend/internal/vuln"
 )
 
@@ -344,7 +345,9 @@ func expandHotfixLadder(p *Platform) {
 		}
 	}
 	for _, f := range p.Fixed {
-		idx := strings.Index(strings.ToLower(f), "-h")
+		// Offset measured on f itself (asciifold), never on a folded copy:
+		// strings.ToLower is not length-preserving for non-ASCII input.
+		idx := asciifold.LastIndex(f, "-h")
 		if idx <= 0 {
 			continue
 		}
