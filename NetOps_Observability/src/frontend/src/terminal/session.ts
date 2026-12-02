@@ -128,6 +128,9 @@ export function terminalOptions(p: TerminalPrefs): ITerminalOptions {
 }
 
 const RESIZE_DEBOUNCE_MS = 40;
+// WebSocket.OPEN, as a constant: the debounced resize can fire after the page
+// (or a test) has torn the WebSocket global down, and reading it then throws.
+const WS_OPEN = 1;
 const enc = new TextEncoder();
 
 export class TerminalSession {
@@ -203,7 +206,7 @@ export class TerminalSession {
       }
     }
     // Keystrokes → device.
-    const d1 = term.onData((d) => { if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(enc.encode(d)); });
+    const d1 = term.onData((d) => { if (this.ws?.readyState === WS_OPEN) this.ws.send(enc.encode(d)); });
     const d2 = term.onSelectionChange(() => {
       if (this.prefs.copyOnSelect && term.hasSelection()) void navigator.clipboard?.writeText(term.getSelection()).catch(() => undefined);
     });
@@ -240,7 +243,7 @@ export class TerminalSession {
     try { this.fit?.fit(); } catch { /* host not laid out yet */ }
     if (term.cols !== this.state.cols || term.rows !== this.state.rows) {
       this.set({ cols: term.cols, rows: term.rows });
-      if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify({ type: "resize", cols: term.cols, rows: term.rows }));
+      if (this.ws?.readyState === WS_OPEN) this.ws.send(JSON.stringify({ type: "resize", cols: term.cols, rows: term.rows }));
     }
   }
 
@@ -333,7 +336,7 @@ export class TerminalSession {
   // ── operator actions ──────────────────────────────────────────────────────
   /** Type text at the prompt without pressing Enter (snippets). */
   type(text: string): void {
-    if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(enc.encode(text));
+    if (this.ws?.readyState === WS_OPEN) this.ws.send(enc.encode(text));
     this.term?.focus();
   }
   pasteText(text: string): void { this.term?.paste(text); }
