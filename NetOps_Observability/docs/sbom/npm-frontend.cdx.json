@@ -4,7 +4,7 @@
   "serialNumber": "urn:uuid:a8a7b1b7-c33b-5b53-b397-30c3a04dc125",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-01T21:08:09+00:00",
+    "timestamp": "2026-12-02T05:04:38+00:00",
     "tools": {
       "components": [
         {
@@ -16,9 +16,9 @@
     },
     "component": {
       "type": "application",
-      "bom-ref": "correlix@2026.12.01-g742e0474#npm-frontend",
+      "bom-ref": "correlix@2026.12.02-g6dab1298#npm-frontend",
       "name": "correlix",
-      "version": "2026.12.01-g742e0474",
+      "version": "2026.12.02-g6dab1298",
       "description": "Correlix \u2014 npm-frontend dependency inventory"
     },
     "properties": [
