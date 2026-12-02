@@ -2456,10 +2456,18 @@ export interface Runbook {
   runs_in_iris: boolean;
   needs_recheck: boolean;
 }
+/** The Add-runbook wizard's starting text (internal/tenantrunbook/starter.go). */
+export interface RunbookStarter {
+  /** The placeholder name inside the texts; the wizard replaces it with the chosen name. */
+  name: string;
+  skill_md: string;
+  cases_yaml: string;
+}
 export interface RunbookList {
   runbooks: Runbook[];
   you: string;
   limits: { runbooks: number; versions: number; cases: number; links: number };
+  starter?: Partial<Record<RunbookKind, RunbookStarter>>;
 }
 export interface RunbookCaseProblem {
   case?: string;
@@ -2542,8 +2550,27 @@ export interface IrisAlias {
   entity_type: string;
   entity_id: string;
   alias: string;
+  /** Who typed (proposed) the name. */
   created_by?: string;
   created_at?: string;
+  /** The second administrator; empty on a name approved before the one-approval rule. */
+  approved_by?: string;
+  approved_at?: string;
+}
+/** GET /api/ai/aliases — the active names, and the typed names waiting for a second administrator. */
+export interface IrisAliasList {
+  aliases: IrisAlias[] | null;
+  max: number;
+  pending?: IrisAlias[] | null;
+  max_pending?: number;
+  /** The caller's id: the page hides Approve on their own proposals (the server refuses it anyway). */
+  you?: string;
+  can_approve?: boolean;
+}
+/** PUT /api/ai/aliases — a typed name waits for a second administrator unless it already means exactly this. */
+export interface IrisAliasProposal {
+  state: "active" | "waiting_for_second_administrator";
+  alias: IrisAlias;
 }
 export interface IrisRef {
   input_text: string;
@@ -4205,6 +4232,9 @@ export type ConfigVersion = {
   status: "ok" | "failed";
   error?: string;
   golden: boolean;
+  /** The golden mark was set automatically from the device's first backup, not
+   *  chosen by an operator. Only ever true on the golden row. */
+  golden_auto?: boolean;
   drift: ConfigDrift;
   added?: number;
   removed?: number;
@@ -4215,6 +4245,8 @@ export type ConfigVersionsPage = {
   device_id: string;
   items: ConfigVersion[];
   golden_sha: string | null;
+  /** True when golden_sha was set automatically (see ConfigVersion.golden_auto). */
+  golden_auto?: boolean;
   next_cursor: string | null;
 };
 
@@ -4224,6 +4256,7 @@ export type ConfigText = {
   captured_at: string;
   size_bytes: number;
   golden: boolean;
+  golden_auto?: boolean;
   /** Redacted server-side; still untrusted. Render as escaped text ONLY. */
   text: string;
 };
@@ -4240,7 +4273,8 @@ export type ConfigDiffResult = {
 };
 
 export type ConfigBackupJob = { job_id: string; status: string };
-export type ConfigGoldenResult = { device_id: string; golden_sha: string };
+/** A manual choice: golden_auto is always false — it replaces an auto baseline. */
+export type ConfigGoldenResult = { device_id: string; golden_sha: string; golden_auto?: boolean };
 
 export type ConfigStatus = {
   device_id: string;
@@ -4250,9 +4284,38 @@ export type ConfigStatus = {
   golden_sha?: string | null;
   last_error?: string;
   next_scheduled_at?: string;
+  /** True while a capture of this device is in flight ("Back up now" polls it). */
+  capturing?: boolean;
 };
 
 export type ConfigDriftRow = ConfigStatus & { device_name: string };
+
+/** Where the login a backup would use comes from (resolution order). */
+export type BackupLoginSource = "tenant" | "platform" | "install" | "none";
+
+/** GET/PUT/DELETE /api/config/backup-login — never carries a secret. */
+export type BackupLoginView = {
+  /** "tenant": this workspace's own login; "platform": the platform default. */
+  scope: "tenant" | "platform";
+  login: {
+    configured: boolean;
+    username?: string;
+    method?: "password" | "key" | "key+password";
+    updated_at?: string;
+    updated_by?: string;
+  };
+  effective: BackupLoginSource;
+  can_edit: boolean;
+  where: string;
+};
+
+/** The write body. Empty secrets on an update keep the stored ones. */
+export type BackupLoginInput = {
+  username: string;
+  password?: string;
+  private_key?: string;
+  passphrase?: string;
+};
 
 export type ConfigDriftPage = {
   items: ConfigDriftRow[];
@@ -7722,7 +7785,10 @@ export const api = {
   // Per-workspace AI settings (tenant admin): own provider key + platform-service
   // opt-out. 403 for non-admins, 400 for the platform owner (who uses the above).
   aiTenantConfig: () => request<AITenantConfig>("/api/ai/tenant-config"),
-  setAITenantConfig: (cfg: { provider: string; model: string; model_fast?: string; model_strong?: string; key?: string; no_platform_key: boolean; clear_key?: boolean; probes_enabled?: boolean; probes_acknowledged?: boolean }) =>
+  // Every field is optional: the server keeps a field the request leaves out
+  // (ai_tenant_config.go), so a one-change write (remove the key, turn probes
+  // on) sends only that change.
+  setAITenantConfig: (cfg: { provider?: string; model?: string; model_fast?: string; model_strong?: string; key?: string; no_platform_key?: boolean; clear_key?: boolean; probes_enabled?: boolean; probes_acknowledged?: boolean }) =>
     request<AITenantConfig>("/api/ai/tenant-config", { method: "PUT", body: JSON.stringify(cfg) }),
   // Per-tenant AI access (platform owner): who gets the assistant/investigations.
   aiTenants: () => request<{ tenants: AITenantRow[] | null; tools_feature: boolean; mcp_feature?: boolean; probes_feature?: boolean; models?: AIModelsState; defaults?: { max_calls: number; daily_tokens: number } }>("/api/ai/tenants"),
@@ -7731,9 +7797,13 @@ export const api = {
   // Iris vocabulary (tracker 337 N-C2/N-C5): the workspace's own names for its
   // entities, how a name resolves, and how a question compiles. All four are
   // scoped server-side to the caller's workspace — the tenant is never sent.
-  irisAliases: () => request<{ aliases: IrisAlias[] | null; max: number }>("/api/ai/aliases"),
+  irisAliases: () => request<IrisAliasList>("/api/ai/aliases"),
   putIrisAlias: (a: { entity_type: string; entity_id: string; alias: string }) =>
-    request<IrisAlias>("/api/ai/aliases", { method: "PUT", body: JSON.stringify(a) }),
+    request<IrisAliasProposal>("/api/ai/aliases", { method: "PUT", body: JSON.stringify(a) }),
+  approveIrisAlias: (entityType: string, alias: string) =>
+    request<IrisAliasProposal>("/api/ai/aliases/approve", { method: "POST", body: JSON.stringify({ entity_type: entityType, alias }) }),
+  declineIrisAlias: (entityType: string, alias: string) =>
+    request<void>("/api/ai/aliases/decline", { method: "POST", body: JSON.stringify({ entity_type: entityType, alias }) }),
   deleteIrisAlias: (entityType: string, alias: string) =>
     request<void>(`/api/ai/aliases?entity_type=${encodeURIComponent(entityType)}&alias=${encodeURIComponent(alias)}`, { method: "DELETE" }),
   // suggest=true also asks the AI model for the name probably meant, only when
@@ -8532,7 +8602,10 @@ export const api = {
       `/api/devices/${encodeURIComponent(deviceId)}/config/diff?${p.toString()}`,
     );
   },
-  /** 202 + {job_id,status} on accept; 429 when a capture is already running. */
+  /**
+   * 202 + {job_id,status} on accept; 429 when a capture is already running;
+   * 409 + {error, code?} when it cannot start (code backup_login_missing).
+   */
   configBackup: (deviceId: string) =>
     request<ConfigBackupJob>(`/api/devices/${encodeURIComponent(deviceId)}/config/backup`, {
       method: "POST",
@@ -8544,6 +8617,11 @@ export const api = {
     }),
   configStatus: (deviceId: string) =>
     request<ConfigStatus>(`/api/devices/${encodeURIComponent(deviceId)}/config/status`),
+  /** The backup login for the caller's own scope (§3a: no tenant parameter). */
+  configBackupLogin: () => request<BackupLoginView>("/api/config/backup-login"),
+  configSetBackupLogin: (body: BackupLoginInput) =>
+    request<BackupLoginView>("/api/config/backup-login", { method: "PUT", body: JSON.stringify(body) }),
+  configClearBackupLogin: () => request<BackupLoginView>("/api/config/backup-login", { method: "DELETE" }),
   /** Fleet drift list — server-scoped to the caller's tenant (§3a). */
   configDriftList: (q: ConfigDriftQuery = {}) => {
     const qs = configDriftParams(q);
@@ -11801,7 +11879,6 @@ export type AiProblemExplanation = {
   contradicting_evidence: string[];
   missing_evidence: string[];
   recommended_owner: string;
-  itsm_note: string;
   why_first?: string[]; // "why this is the top incident" (spec §4)
 };
 export type AiNavEntry = { feature: string; ui_route: string; required_permission: string; explanation: string; related_module: string };
@@ -11867,6 +11944,9 @@ export type AiAnswer = {
   // Set when the server recorded this answer in the caller's conversation;
   // absent = the next question starts a new one.
   conversation_id?: string;
+  // The kinds of screen subject the server dropped (unknown or another
+  // workspace's, N-E4): the Iris box stops carrying them. Absent = none.
+  view_unused?: ("incident" | "device")[];
   mode: string;
   intent: string;
   modules: string[];

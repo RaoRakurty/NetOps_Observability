@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Correlix
 
-// Administration → RCA Tickets (owner 2026-10-18), end to end against a faked
-// API: the steps unlock in order as destinations and rules come in; a FAILED
-// delivery is visible even while the steps before it are locked; the old
-// Ticket Delivery address lands on its step.
+// Administration → RCA Tickets (owner 2026-10-18; redesigned 2026-11-30), end
+// to end against a faked API: the status table says where tickets go; the
+// setup steps unlock as destinations come in; a FAILED delivery leads (banner,
+// Deliveries above Setup) even while setup is locked; a rule is created through
+// the guided pop-up; the old Ticket Delivery address lands on Deliveries.
 
 import { test, expect, type Page, type Route } from "@playwright/test";
 
-type World = { pagerduty: boolean; policies: unknown[]; running: boolean; outbox: unknown[] };
+type World = { pagerduty: boolean; policies: unknown[]; running: boolean; outbox: unknown[]; audit?: unknown[]; links?: unknown[] };
 
 async function boot(page: Page, w: World) {
   await page.addInitScript(() => localStorage.setItem("netops_token", "e2e-fake-token"));
@@ -26,51 +27,117 @@ async function boot(page: Page, w: World) {
       });
     }
     if (p === "/api/tac/connectors") return json({ connectors: [] });
+    if (p === "/api/incident-policies" && route.request().method() === "POST") {
+      const body = JSON.parse(route.request().postData() || "{}");
+      w.policies = [...w.policies, { ...body, id: "new-1" }];
+      return json({ ...body, id: "new-1" }, 201);
+    }
     if (p === "/api/incident-policies") return json({ policies: w.policies, ticketing_running: w.running });
     if (p === "/api/auth/permissions") return json({ permissions: { administration: 3, infrastructure: 3 } });
     if (p === "/api/tickets/outbox") return json({ outbox: w.outbox, total: w.outbox.length });
-    if (p === "/api/tickets/audit") return json({ audit: [], total: 0 });
+    if (p === "/api/tickets/audit") return json({ audit: w.audit ?? [], total: (w.audit ?? []).length });
+    if (p === "/api/tickets/links") return json({ links: w.links ?? [], complete: true });
     return json({});
   });
 }
 
 const step = (page: Page, id: string) => page.locator(`[data-step="${id}"]`);
+const section = (page: Page, id: string) => page.locator(`[data-section="${id}"]`);
 
-test("steps unlock in order: destinations → rules → deliveries", async ({ page }) => {
+test("setup unlocks as a destination is connected; status says where tickets go", async ({ page }) => {
   const w: World = { pagerduty: false, policies: [], running: true, outbox: [] };
   await boot(page, w);
   await page.goto("/#/admin/ticketing");
   // First paint compiles the lazy page chunk on the cold dev server: the repo-wide 30 s first-paint wait (#396).
   await expect(page.getByRole("heading", { name: "RCA Tickets" })).toBeVisible({ timeout: 30_000 });
   await expect(step(page, "rules")).toContainText("Finish step 1 first.");
-  await expect(step(page, "deliveries")).toContainText("Finish step 2 first.");
-  // Vendor case routing serves TAC escalation on its own — never locked.
-  await expect(step(page, "cases")).not.toContainText("Finish step");
+  await expect(page.getByTestId("status-pagerduty")).toContainText("Not connected");
+  // Deliveries and Vendor cases are never gated behind setup.
+  await expect(section(page, "deliveries")).not.toContainText("Finish step");
 
   w.pagerduty = true;
   await page.reload();
   await expect(step(page, "destinations").locator('[data-testid="dest-pagerduty"]')).toContainText("Connected", { timeout: 30_000 });
   await expect(step(page, "rules")).not.toContainText("Finish step");
-  await expect(step(page, "deliveries")).not.toContainText("Finish step");
+  await expect(page.getByTestId("status-pagerduty")).toContainText("Add a rule to use it");
 });
 
-test("a failed delivery is visible while the steps before it are locked", async ({ page }) => {
+test("a failed delivery leads: banner, Deliveries above Setup, while setup is locked", async ({ page }) => {
   await boot(page, {
     pagerduty: false, policies: [], running: false,
-    outbox: [{ id: "ob-1", corr_object_id: "11111111-1111-1111-1111-111111111111", system: "servicenow", status: "dead", attempts: 5, last_error: "401 Unauthorized from the provider", created_at: new Date().toISOString(), updated_at: new Date().toISOString() }],
+    outbox: [{ id: "ob-1", corr_object_id: "11111111-1111-1111-1111-111111111111", external_system: "servicenow", action: "create", status: "dead_letter", retry_count: 5, max_retries: 5, last_error: "401 Unauthorized from the provider", created_at: new Date().toISOString(), updated_at: new Date().toISOString() }],
   });
   await page.goto("/#/admin/ticketing");
-  // A negative assertion passes on a page that has not painted yet: wait for the
-  // step itself first, with the repo-wide 30 s first-paint wait (#396).
-  await expect(step(page, "deliveries")).toBeVisible({ timeout: 30_000 });
-  await expect(step(page, "deliveries")).not.toContainText("Finish step");
-  await expect(step(page, "deliveries")).toContainText("1 in the outbox");
+  await expect(page.getByTestId("rct-failed-banner")).toContainText("1 failed", { timeout: 30_000 });
+  await expect(section(page, "deliveries")).toContainText("Gave up");
+  await expect(section(page, "deliveries")).toContainText("401 Unauthorized from the provider");
+  const order = await page.evaluate(() => [
+    getComputedStyle(document.querySelector('[data-section="deliveries"]')!).order,
+    getComputedStyle(document.querySelector('[data-section="setup"]')!).order,
+  ].map(Number));
+  expect(order[0]).toBeLessThan(order[1]);
   await expect(step(page, "rules")).toContainText("Finish step 1 first.");
 });
 
-test("the old Ticket Delivery address lands on the Deliveries step", async ({ page }) => {
+test("a rule is created through the guided pop-up", async ({ page }) => {
+  const w: World = { pagerduty: true, policies: [], running: true, outbox: [] };
+  await boot(page, w);
+  await page.goto("/#/admin/ticketing/rules");
+  await page.getByTestId("rule-new").click({ timeout: 30_000 });
+  const wiz = page.getByTestId("rule-wizard");
+  await wiz.getByLabel("Destination").selectOption("pagerduty");
+  await wiz.getByLabel("Rule name").fill("Page on-call");
+  await wiz.getByRole("button", { name: "Next" }).click();
+  await wiz.getByRole("button", { name: "Next" }).click();
+  await wiz.getByRole("button", { name: "Create rule" }).click();
+  await expect(page.getByTestId("rule-new-1")).toContainText("Page on-call");
+  await expect(page.getByTestId("status-pagerduty")).toContainText("Opens tickets");
+});
+
+test("the old Ticket Delivery address lands on Deliveries", async ({ page }) => {
   await boot(page, { pagerduty: true, policies: [], running: true, outbox: [] });
   await page.goto("/#/admin/ticket-delivery");
   await expect(page).toHaveURL(/#\/admin\/ticketing\/deliveries$/, { timeout: 30_000 });
-  await expect(step(page, "deliveries")).toBeVisible();
+  await expect(section(page, "deliveries")).toBeVisible();
+});
+
+// Owner O11: when a root cause has stayed closed through its quiesce window,
+// ServiceNow / Jira / Slack / Teams get one close note and a PagerDuty page is
+// resolved. Deliveries, Tickets filed and History say so in plain words.
+test("a closed root cause's close note and page resolve read plainly", async ({ page }) => {
+  const corr = "22222222-2222-4222-8222-222222222222";
+  const at = new Date().toISOString();
+  await boot(page, {
+    pagerduty: true, policies: [], running: true,
+    outbox: [
+      { id: "ob-note", corr_object_id: corr, external_system: "servicenow", action: "close_note", status: "sent", retry_count: 0, max_retries: 8, last_error: "", created_at: at, updated_at: at,
+        payload: { note: "Root cause cleared at 2026-12-01 10:00 UTC; Correlix evidence: https://correlix.example/app/correlations/" + corr } },
+      { id: "ob-res", corr_object_id: corr, external_system: "pagerduty", action: "resolve", status: "sent", retry_count: 0, max_retries: 8, last_error: "", created_at: at, updated_at: at },
+    ],
+    links: [
+      { corr_object_id: corr, system: "servicenow", state: "cleared", ticket_number: "INC0042", url: "https://sn.example/42" },
+      { corr_object_id: corr, system: "pagerduty", state: "resolved", ticket_number: "PD-1" },
+    ],
+    audit: [
+      { id: "a1", corr_object_id: corr, external_system: "servicenow", action: "close_note", actor: "system", result: "ok", error: "", at },
+      { id: "a2", corr_object_id: corr, external_system: "pagerduty", action: "resolve", actor: "system", result: "ok", error: "", at },
+    ],
+  });
+  await page.goto("/#/admin/ticketing");
+  const deliveries = section(page, "deliveries");
+  await expect(deliveries.getByTestId("delivery-ob-note")).toContainText("Add close note", { timeout: 30_000 });
+  await expect(deliveries.getByTestId("delivery-ob-res")).toContainText("Resolve page");
+  await deliveries.getByTestId("delivery-details-ob-note").click();
+  await expect(deliveries).toContainText("Root cause cleared at 2026-12-01 10:00 UTC");
+
+  await page.getByTestId("deliveries-tab-tickets").click();
+  const filed = page.getByRole("table", { name: "Tickets filed" });
+  await expect(filed).toContainText("Cause cleared");
+  await expect(filed).toContainText("Resolved");
+
+  await page.getByTestId("deliveries-tab-history").click();
+  const history = page.getByRole("table", { name: "Ticket history" });
+  await expect(history).toContainText("Add close note");
+  await expect(history).toContainText("Resolve page");
+  await expect(history).toContainText("Correlix");
 });

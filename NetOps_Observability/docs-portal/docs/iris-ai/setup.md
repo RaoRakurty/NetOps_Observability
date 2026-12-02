@@ -1,6 +1,6 @@
 ---
 title: Set up Iris
-description: Turn on the Iris AI switches, grant workspaces access, connect an AI provider, and verify what the panel header reports.
+description: The AI models checklist — licence and switch, connect a model in four steps, each workspace's access and limits — and how to check what the panel header reports.
 page_type: task
 sidebar_position: 2
 ---
@@ -9,107 +9,136 @@ sidebar_position: 2
 
 Iris answers without any external provider, so setup is mostly about who may use
 it and how much they may spend. A provider key is optional and adds
-model-written narratives on top of the same governed evidence.
+model-written answers on top of the same governed evidence.
+
+Open **Administration → Iris**, tab **AI models**. It is a checklist: one row per
+thing to set up, each with a state, one line of fact and one action. The
+**AI models** button in the Iris panel header opens the same tab.
 
 ## Before you begin
 
-- **Platform administrator** for the platform settings and the per-workspace
-  access list. A tenant administrator sees only their own workspace settings and
-  cannot open the platform form.
+- **Platform administrator** for the licence row, the platform model and the
+  workspace table. A workspace administrator sees **This workspace's model**
+  (and **Active probes**) for their own workspace only.
 - A decision on data egress. Without a key nothing leaves the host. With a key,
   questions and a redacted evidence summary go to that provider.
 
 ## Steps
 
-### Step 1 - Turn on Iris AI models
+### Step 1 - Licence and switch
 
-Iris answers from your own network data on every install, with no provider and
-no add-on. Written AI answers, model chat and AI investigations are
-**model-backed Iris**: the **Iris AI add-on** on your license (Enterprise
-includes it; Team and Community add it as a separate line).
+The first row shows **On**, **Off** or **Not licensed**. Iris answers from your
+own network data on every install, with no provider and no add-on. Written AI
+answers, model chat and AI investigations are **model-backed Iris**: the
+**Iris AI add-on** on your license (Enterprise includes it; Team and Community
+add it as a separate line).
 
-On a licensed install, a platform administrator turns them on:
+On a licensed install, a platform administrator selects **Features** on the row
+(or opens **Platform → Configuration → Features**, section **Iris AI**):
 
-1. Open **Platform → Configuration → Features**, section **Iris AI**.
-2. Turn on **Iris AI models**. Confirm that questions, and the evidence Iris
+1. Turn on **Iris AI models**. Confirm that questions, and the evidence Iris
    gathers, may go to your configured AI provider.
-3. To let the model run read-only lookups, also turn on **AI investigations**,
-   then tick the workspaces in Step 2.
+2. To let the model run read-only lookups, also turn on **AI investigations**,
+   then turn it on per workspace in Step 3.
 
 Both switches start **off** and are set on that page only; no `.env` line sets
 them. An installation that already used a model before this release keeps
-them on after the upgrade, once. Without the add-on the switches cannot be
-turned on, and Iris says so in its panel.
+them on after the upgrade, once. When the row reads **Not licensed**, its
+**Licence** button opens the licence page.
 
-`FEATURE_AI` still turns Iris off entirely (`FEATURE_AI=false`, then restart the
-API); it is unset by default, which leaves Iris on.
+`FEATURE_AI` still turns Iris off entirely (`FEATURE_AI=false` in the install
+settings, then restart the API); it is unset by default, which leaves Iris on.
 
-### Step 2 - Grant workspaces access
+### Step 2 - Connect a model
 
-1. Open **Administration → Iris**, tab **AI models**. The **AI models**
-   button in the Iris panel header opens the same tab.
-2. Under **Workspace access**, each workspace has four checkboxes:
-   - **Assistant** — may use Iris at all (on by default).
-   - **Investigations** — may run governed, read-only lookups before answering
-     (off by default; needs **AI investigations** on the Features page).
-   - **MCP** — an external AI assistant may use Iris's read-only lookups with
-     this workspace's API key (needs **Iris over MCP** on the Features page).
-   - **Active probes** — Iris's methods may send a short test from Correlix to
-     this workspace's own targets (needs **Investigations** and **Iris active
-     probes** on the Features page).
-3. Set the per-workspace guardrails beside them: lookups per question (1 to 8,
-   platform default 4) and AI tokens per day. A blank field means the platform
-   default.
+The **Model connection** row (titled **Platform model** when you are inside a
+workspace) shows **Connected**, **Test failed** or **Not connected**, the
+provider, where the key came from and when it was last tested. Select
+**Connect** (or **Change**). A dialog walks four steps:
 
-Answers are always scoped to the workspace's own data. A cross-tenant platform
-principal is never gated here.
+1. **Provider** — **Google** (Gemini, pre-selected), **Anthropic** (Claude) or
+   **OpenAI** (GPT). Choosing one fills in its recommended models. Gemini shows
+   a warning: free-tier Gemini keys let Google use what is sent; use a billed key
+   for production network data.
+2. **Key** — paste the API key. It is encrypted at rest and never shown again.
+   When a key is already saved for this provider, leave the field blank to keep
+   it. A key set by the installer (`COPILOT_API_KEY` or a per-provider variable)
+   is never asked for.
+3. **Test** — select **Test all three models**. Iris calls the **Default
+   model**, the model for **Quick answers** and the model for **Deep
+   investigations**, and shows each one's result and time. **Advanced: model
+   names** lets you change any of the three; a blank one uses the recommended
+   model.
+4. **Save** — check the summary and select **Save**. If a model failed its test,
+   the step says which one, and **Save** is available only after you tick
+   **Save anyway** (Iris answers from your data whenever that model fails).
 
-### Step 3 - Connect an AI provider (optional)
+The line after saving says what Iris will actually do. It reads **Saved. Iris
+now answers with this model.** only when the add-on is licensed and **Iris AI
+models** is on; otherwise it says what is still missing. A saved key is not used
+until then.
 
-**Platform key.** On the same **AI models** tab, choose a provider tile
-(**Gemini** is pre-selected; **OpenAI** and **Anthropic** are the others), paste
-the key, and select **Test** to check it answers. Three models are filled in
-with the provider's recommended choices, and you can change each one:
-**Default model**, **Model for quick answers** and **Model for deep
-investigations**. Then select **Save**. Until a key is saved, the tab opens on
-a short **Connect a model** step instead (pick a provider, paste the key, test,
-save); **Not now** shows the full form. The key badge reads **not set**, **configured** when it was
-saved in the console, or **via environment** when the deployment supplies it. An
-environment key wins, and the field is disabled while one is present.
+Cancelling the dialog on a first login stops the AI models tab from opening on
+its own at the next login.
 
-**Workspace key.** A tenant administrator opens the same tab
-(**Administration → Iris → AI models**) and sees the workspace form: their own
-provider, model and key. A workspace key is
-write-only, sealed at rest under that workspace's own key, and used only for
-that workspace. It always wins over the platform key. Clearing **Use the
-platform AI service when no key is set** means the workspace goes key-free
-rather than riding the platform account.
-
-The key is never displayed again. Saving with a blank key field keeps the stored
-key; it never wipes it.
+**This workspace's model.** A workspace administrator (or the platform owner
+inside a workspace) sees this row: **Own key**, **Platform model** or **Not
+connected**. **Connect** opens the same four steps for the workspace's own key;
+the **Save** step offers **Use the platform model when this workspace has no
+key**. A workspace key is write-only, sealed at rest under that workspace's own
+key, used only for that workspace, and always wins over the platform key.
+**Remove key** removes only the key — the provider and the three model names
+stay.
 
 :::caution
-Once a key is configured, questions and the redacted evidence summary are sent
-to that external provider. In a restricted environment, leave Iris key-free:
-grounded answers, slash commands and skills all work without a provider.
+Once a key is configured and model-backed Iris is on, questions and the
+redacted evidence summary are sent to that external provider. In a restricted
+environment, leave Iris key-free: grounded answers, slash commands and skills
+all work without a provider.
 :::
+
+### Step 3 - Set each workspace's access and limits
+
+The **Workspaces** row (platform administrator) is a table: **Assistant**,
+**Investigations**, **MCP**, **Probes**, which **Model** the workspace uses, and
+its **Limits**. Select **Edit** on a workspace. Nothing is written until you
+select **Save**:
+
+- **Assistant** — the workspace may use Iris at all (on by default).
+- **AI investigations** — Iris may run governed, read-only lookups before
+  answering (needs **AI investigations** on the Features page).
+- **MCP** — an outside AI assistant may use Iris's read-only lookups with an API
+  key that has the `iris:mcp` scope (needs **Iris over MCP** on the Features
+  page).
+- **Active probes** — Iris's methods may send a short test from Correlix to the
+  workspace's own targets (needs AI investigations and **Iris active probes** on
+  the Features page). Turning it on shows what is sent and asks you to tick
+  **I understand Correlix will send these tests**.
+- **Limits** — **Lookups per question** (0 to 8; blank is the platform default,
+  4) and **AI tokens per day** (blank is the platform default).
+
+A workspace administrator turns the workspace's own probes on or off from the
+**Active probes** row, with the same acknowledgement. Answers are always scoped
+to the workspace's own data.
 
 ### Step 4 - Verify
 
 1. Open Iris. Read the line under the title in the panel header:
    - The model family that answers — **Gemini**, **GPT** or **Claude** — when a
-     usable key (the platform's or the workspace's own) is configured.
-   - **Built-in** when no usable key is configured. Answers from your network
-     data still work.
+     usable key (the platform's or the workspace's own) is configured and
+     model-backed Iris is on.
+   - **Built-in** otherwise. Answers from your network data still work. If you
+     saved a key and still see **Built-in**, look at the **Licence and switch**
+     row: the add-on or the **Iris AI models** switch is missing.
 2. Ask a grounded question, for example `/status`, and confirm the card returns
    counts and citations.
 
 ## Result
 
-Iris answers for the workspaces you enabled, within the lookup and token
-guardrails you set, and the panel header states which path it is on. An answer
-produced without a provider carries a footer note saying so, so the answer path
-is never ambiguous.
+Iris answers for the workspaces you enabled, within the lookup and token limits
+you set, and the panel header states which path it is on. An answer produced
+without a provider carries a footer note saying so, so the answer path is never
+ambiguous.
 
 ### Environment reference
 
@@ -127,6 +156,7 @@ is never ambiguous.
 
 ## Related
 
+- [Facts, names or runbooks?](/iris-ai/iris-settings)
 - [Iris overview](/iris-ai/overview)
 - [Investigate an incident with Iris](/iris-ai/ask-iris)
 - [Feature flags](/reference/feature-flags)

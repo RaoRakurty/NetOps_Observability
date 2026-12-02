@@ -64,6 +64,11 @@ type Store interface {
 	// Runs at platform scope (the syncer spans all tenants; each row carries its
 	// tenant_id) — like ClaimDueOutbox.
 	ListSyncableLinks(ctx context.Context, since time.Time) ([]Link, error)
+	// ListLiveLinks returns one page of the live, externally-filed links (a real
+	// sys_id, status open or updated) in a stable order, for the close sweep
+	// (close.go). Platform scope like ListSyncableLinks; each row carries its
+	// tenant_id, which scopes every downstream read and write.
+	ListLiveLinks(ctx context.Context, limit, offset int) ([]Link, error)
 
 	// outbox + audit
 	// EnqueueOutbox inserts one action, deduped by idempotency_key. enqueued
@@ -104,7 +109,10 @@ func syncableLink(l Link, since time.Time) bool {
 		return false
 	}
 	switch l.Status {
-	case "open", "updated", "resolved":
+	case "open", "updated", "resolved", LinkStatusCleared:
+		// cleared: Correlix said the root cause cleared, but the ticket is still
+		// open at the destination — a person resolving it there must still
+		// reach the timeline.
 	default:
 		return false
 	}
@@ -308,6 +316,28 @@ func (m *MemStore) ListSyncableLinks(_ context.Context, since time.Time) ([]Link
 		}
 	}
 	return out, nil
+}
+
+func (m *MemStore) ListLiveLinks(_ context.Context, limit, offset int) ([]Link, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	limit, offset = boundPage(limit, offset, LinksDefaultPage)
+	var out []Link
+	for _, l := range m.links {
+		if closeEligibleLink(l) {
+			out = append(out, l)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].TenantID != out[j].TenantID {
+			return out[i].TenantID < out[j].TenantID
+		}
+		if out[i].CorrObjectID != out[j].CorrObjectID {
+			return out[i].CorrObjectID < out[j].CorrObjectID
+		}
+		return out[i].ExternalSystem < out[j].ExternalSystem
+	})
+	return pageSlice(out, limit, offset), nil
 }
 
 func (m *MemStore) EnqueueOutbox(_ context.Context, item OutboxItem) (bool, error) {
@@ -670,10 +700,37 @@ func (s *PGStore) ListSyncableLinks(ctx context.Context, since time.Time) ([]Lin
 	// its tenant_id, used to scope every downstream write. Mirrors ClaimDueOutbox.
 	err := s.db.WithTenant(ctx, "", true, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `SELECT `+linkCols+` FROM correlix_ticket_links
-            WHERE sys_id <> '' AND status IN ('open','updated','resolved')
+            WHERE sys_id <> '' AND status IN ('open','updated','resolved','cleared')
               AND COALESCE(last_synced_at, updated_at, created_at) >= $1
             ORDER BY COALESCE(last_synced_at, updated_at, created_at) ASC
             LIMIT 1000`, since)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			l, err := scanLink(rows)
+			if err != nil {
+				return err
+			}
+			out = append(out, l)
+		}
+		return rows.Err()
+	})
+	return out, err
+}
+
+func (s *PGStore) ListLiveLinks(ctx context.Context, limit, offset int) ([]Link, error) {
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	limit, offset = boundPage(limit, offset, LinksDefaultPage)
+	var out []Link
+	// Platform scope (cross=true), like ListSyncableLinks and ClaimDueOutbox.
+	err := s.db.WithTenant(ctx, "", true, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `SELECT `+linkCols+` FROM correlix_ticket_links
+            WHERE sys_id <> '' AND status IN ('open','updated')
+            ORDER BY tenant_id, corr_object_id, external_system
+            LIMIT $1 OFFSET $2`, limit, offset)
 		if err != nil {
 			return err
 		}

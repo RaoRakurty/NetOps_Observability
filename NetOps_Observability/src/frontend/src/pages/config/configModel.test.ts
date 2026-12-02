@@ -25,7 +25,11 @@ import {
   fmtChurn,
   shortSha,
   statusBadge,
+  captureFailed,
+  isLoginMissing,
+  isAutoBaseline,
 } from "./configModel";
+
 import type { ConfigStatus } from "../../services/api";
 
 const status = (o: Partial<ConfigStatus>): ConfigStatus =>
@@ -86,6 +90,21 @@ describe("statusBadge — four states plus the two honest edges", () => {
     expect(b.label).toBe("Capture failed");
     expect(b.tone).toBe("bad");
     expect(b.help).toBe("ssh auth failed");
+  });
+
+  it("surfaces a failure recorded as unknown + last_error, even with no capture ever", () => {
+    // What the backend writes when every attempt failed (owner report 2026-11-30).
+    const b = statusBadge(status({ state: "unknown", last_error: "No SSH login is set for configuration backup." }));
+    expect(b).toMatchObject({ label: "Capture failed", tone: "bad" });
+    expect(b.help).toContain("No SSH login");
+    expect(captureFailed(status({ state: "unknown", last_error: "  " }))).toBe(false);
+    expect(captureFailed(null)).toBe(false);
+  });
+
+  it("recognises only the 409 backup_login_missing refusal as the no-login case", () => {
+    expect(isLoginMissing(new Error('409 Conflict: {"code":"backup_login_missing","error":"x"}'))).toBe(true);
+    expect(isLoginMissing(new Error('409 Conflict: {"error":"no command"}'))).toBe(false);
+    expect(isLoginMissing(new Error('500 Internal: backup_login_missing'))).toBe(false);
   });
 
   it("offers All plus the four states as filter chips", () => {
@@ -160,5 +179,19 @@ describe("classifyError — which failures are product states", () => {
   it("passes anything else through as itself", () => {
     expect(classifyError(new Error("500 Internal Server Error: boom"))).toBe("other");
     expect(actionErrorMessage(new Error("500 Internal Server Error: boom"))).toContain("boom");
+  });
+});
+
+describe("isAutoBaseline", () => {
+  it("is true only for a golden version whose mark was set automatically", () => {
+    expect(isAutoBaseline({ golden: true, golden_auto: true })).toBe(true);
+    expect(isAutoBaseline({ golden: true, golden_auto: false })).toBe(false);
+    expect(isAutoBaseline({ golden: true })).toBe(false);
+    // A stray flag on a non-golden row is not a baseline.
+    expect(isAutoBaseline({ golden: false, golden_auto: true })).toBe(false);
+    // Untrusted payload: truthy is not true.
+    expect(isAutoBaseline({ golden: "true", golden_auto: 1 })).toBe(false);
+    expect(isAutoBaseline(null)).toBe(false);
+    expect(isAutoBaseline(undefined)).toBe(false);
   });
 });

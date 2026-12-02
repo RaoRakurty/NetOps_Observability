@@ -625,6 +625,7 @@ type server struct {
 	tktPolicyConflicts    atomic.Int64
 	tktPolicyMultiEnabled atomic.Int64
 	tktMergedRedirects    atomic.Int64
+	tktClose              ticketing.CloseCounters // the close sweep (owner O11)
 	// ticketingRunning is set when the ticketing worker starts (FEATURE_RCA_TICKETING):
 	// GET /api/incident-policies reports it, so a tenant can see that its policies
 	// will not fire, instead of policies that silently never ticket.
@@ -778,6 +779,11 @@ type server struct {
 	configBackup *configstore.Manager   // capture runtime + scheduler
 	configAPI    *configstore.API       // /api/devices/{id}/config/* subtree
 	configDrift  *configdrift.Evaluator // sync badge + ConfigDrift bus signal
+	// configLogins holds the backup login (read-only SSH account) per tenant plus
+	// the platform default, set from the product; configLoginAPI serves it at
+	// /api/config/backup-login. Both nil while FEATURE_CONFIG_BACKUP is off.
+	configLogins   *configstore.LoginStore
+	configLoginAPI *configstore.LoginAPI
 	// CONFIG-BACKUP-END
 	// PACKET-CAPTURE-BEGIN — removable module (internal/pcap). Both nil unless
 	// FEATURE_PACKET_CAPTURE=true. A PCAP is customer payload, so this module is
@@ -1393,6 +1399,14 @@ func newServer() *server {
 	if err != nil {
 		log.Fatalf("iris alias store: %v", err)
 	}
+	// Typed names waiting for a second administrator (owner O12). Its own
+	// default-closed per-tenant collection: Iris never reads it.
+	aliasPendingKV, err := newTenantKV[entityalias.Alias](envOr("IRIS_ALIASES_PENDING_FILE", "/data/iris_aliases_pending.json"),
+		func(a entityalias.Alias) string { return a.TenantID },
+		func(a entityalias.Alias) string { return a.Key() })
+	if err != nil {
+		log.Fatalf("iris pending alias store: %v", err)
+	}
 	// IRIS-NLQUERY-END
 	// MONITORING-BEGIN — the FIRST-SEEN LEDGER (owner decision 2026-10-03).
 	// Every addressable inventory device is monitored up to the licence
@@ -1477,7 +1491,7 @@ func newServer() *server {
 		deviceLocations: deviceLocations,
 		sites:           sites,
 		nlqCatalog:      nlqCat,
-		nlqAliases:      &entityalias.Store{C: aliasKV, Cat: nlqCat},
+		nlqAliases:      &entityalias.Store{C: aliasKV, Pending: aliasPendingKV, Cat: nlqCat},
 		nlqConvos:       newIrisConvoStore(),
 		nlqQueryLog:     newIrisQueryLogStore(),
 		evalConsent:     newEvalConsentStore(),
@@ -4194,6 +4208,9 @@ func (s *server) routes(mux *http.ServeMux) {
 	if s.configDrift != nil {
 		mux.HandleFunc("/api/config/drift", s.configDrift.HandleDriftList)
 	}
+	if s.configLoginAPI != nil {
+		mux.HandleFunc("/api/config/backup-login", s.configLoginAPI.ServeHTTP)
+	}
 	// CONFIG-BACKUP-END
 	// Parser coverage (A6). /api/admin/parser/stats is platform-GLOBAL plumbing
 	// (whole-process engine counters, not a tenant's rows) and takes the
@@ -4400,6 +4417,7 @@ func (s *server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/chatops/teams/", s.handleChatopsInbound)                      // Teams inbound: JWT-exempt, path token + Bot Framework JWT
 	mux.HandleFunc("/api/ai/source-authority", s.handleAISourceAuthority)              // Iris: which source wins per device fact (N-F6)
 	mux.HandleFunc("/api/ai/aliases", s.handleAIAliases)                               // Iris NL: per-tenant entity aliases (N-C2)
+	mux.HandleFunc("/api/ai/aliases/", s.handleAIAliasReview)                          // /approve · /decline — the second administrator (owner O12)
 	mux.HandleFunc("/api/ai/mcp", s.handleAIMCP)                                       // Iris read-only MCP gateway (N-I5): JSON-RPC over Streamable HTTP, API key with iris:mcp
 	mux.HandleFunc("/api/ai/triage", s.handleAIIrisTriage)                             // Iris: miss triage by class (model-first point 5)
 	mux.HandleFunc("/api/ai/triage/", s.handleAIIrisTriage)                            // Iris: review-gated eval candidates
@@ -5478,6 +5496,18 @@ func (s *server) handlePromMetrics(w http.ResponseWriter, r *http.Request) {
 	fmt.Fprintf(w, "# HELP netops_ticketing_merged_redirects_total Manual ticket actions refused with the canonical id because the object was merged.\n")
 	fmt.Fprintf(w, "# TYPE netops_ticketing_merged_redirects_total counter\n")
 	fmt.Fprintf(w, "netops_ticketing_merged_redirects_total %d\n", s.tktMergedRedirects.Load())
+	fmt.Fprintf(w, "# HELP netops_ticketing_close_actions_enqueued_total Close actions (one close note, or a page resolve) queued after a root cause stayed closed through its settle window.\n")
+	fmt.Fprintf(w, "# TYPE netops_ticketing_close_actions_enqueued_total counter\n")
+	fmt.Fprintf(w, "netops_ticketing_close_actions_enqueued_total %d\n", s.tktClose.Enqueued.Load())
+	fmt.Fprintf(w, "# HELP netops_ticketing_close_already_tried_total Closed root causes whose ticket already had its close action delivered or given up (not re-sent).\n")
+	fmt.Fprintf(w, "# TYPE netops_ticketing_close_already_tried_total counter\n")
+	fmt.Fprintf(w, "netops_ticketing_close_already_tried_total %d\n", s.tktClose.AlreadyTried.Load())
+	fmt.Fprintf(w, "# HELP netops_ticketing_close_tenant_mismatch_total Close actions refused because a ticket link and its correlation object belong to different tenants (invariant violation).\n")
+	fmt.Fprintf(w, "# TYPE netops_ticketing_close_tenant_mismatch_total counter\n")
+	fmt.Fprintf(w, "netops_ticketing_close_tenant_mismatch_total %d\n", s.tktClose.TenantMismatch.Load())
+	fmt.Fprintf(w, "# HELP netops_ticketing_close_failures_total Close sweep passes, audit reads or enqueues that failed.\n")
+	fmt.Fprintf(w, "# TYPE netops_ticketing_close_failures_total counter\n")
+	fmt.Fprintf(w, "netops_ticketing_close_failures_total %d\n", s.tktClose.Failures.Load())
 	// Backfill pass integrity (ultra 3/5). invalid_rows > 0 means the pick
 	// returned rows that can never be folded — the watermark advanced past them
 	// and this counter is their only trace. rescan_failures > 0 means a phase-1
@@ -8337,22 +8367,27 @@ func (s *server) configCaptureAudit(tenant, deviceID, action string, detail map[
 // fingerprint store, so a device whose key changed is refused identically on
 // both paths. Credentials are a least-privilege, read-only account whose
 // password/key are sealed at rest like every other reversible secret (§8).
+//
+// The login is resolved per device from its OWNING tenant (the inventory row,
+// never a request): that tenant's backup login, else the platform default, else
+// the install-time CONFIG_BACKUP_SSH_* default (configInstallLogin). The first
+// two are set in the product (Infrastructure → Config Drift → Backup login), so
+// an appliance never needs .env edited for backups to work.
 func (s *server) configGateway() *configstore.SSHGateway {
 	return &configstore.SSHGateway{
-		Credentials: func(context.Context, configstore.Device) (configstore.Credential, error) {
-			user := os.Getenv(configstore.EnvSSHUser)
-			pw, err := s.vault.Decrypt("", "configstore.capture.password", os.Getenv(configstore.EnvSSHPassword))
-			if err != nil {
-				return configstore.Credential{}, err
+		Credentials: func(_ context.Context, dev configstore.Device) (configstore.Credential, error) {
+			if s.configLogins == nil {
+				cred, ok, err := s.configInstallLogin()
+				if err != nil {
+					return configstore.Credential{}, err
+				}
+				if !ok {
+					return configstore.Credential{}, configstore.ErrNoCredential
+				}
+				return cred, nil
 			}
-			key, err := s.vault.Decrypt("", "configstore.capture.key", os.Getenv(configstore.EnvSSHKey))
-			if err != nil {
-				return configstore.Credential{}, err
-			}
-			if user == "" || (pw == "" && key == "") {
-				return configstore.Credential{}, errors.New("no config-capture credential configured (set CONFIG_BACKUP_SSH_USER and CONFIG_BACKUP_SSH_PASSWORD or _KEY)")
-			}
-			return configstore.Credential{Username: user, Password: pw, PrivateKey: key}, nil
+			cred, _, err := s.configLogins.Resolve(dev.TenantID, s.configInstallLogin)
+			return cred, err
 		},
 		HostKeyCheck: s.sshHosts.check,
 		DialTimeout:  sshDialTimeout(),
@@ -8364,6 +8399,51 @@ func (s *server) configGateway() *configstore.SSHGateway {
 			}
 		},
 	}
+}
+
+// configInstallLogin is the INSTALL-TIME default backup login: the legacy
+// CONFIG_BACKUP_SSH_* variables (secrets vault-sealed like every other
+// reversible secret). ok=false when it is not configured. It is the last
+// fallback, after the tenant's and the platform's product-set logins.
+func (s *server) configInstallLogin() (configstore.Credential, bool, error) {
+	user := os.Getenv(configstore.EnvSSHUser)
+	pw, err := s.vault.Decrypt("", "configstore.capture.password", os.Getenv(configstore.EnvSSHPassword))
+	if err != nil {
+		return configstore.Credential{}, false, err
+	}
+	key, err := s.vault.Decrypt("", "configstore.capture.key", os.Getenv(configstore.EnvSSHKey))
+	if err != nil {
+		return configstore.Credential{}, false, err
+	}
+	if user == "" || (pw == "" && key == "") {
+		return configstore.Credential{}, false, nil
+	}
+	return configstore.Credential{Username: user, Password: pw, PrivateKey: key}, true, nil
+}
+
+// configLoginAuthz resolves the backup-login caller. Reading is
+// infrastructure:read. The SCOPE comes from the principal only: a tenant user's
+// own tenant; the platform owner's "All tenants" view (cross) and Provider view
+// both map to the platform default. Changing a scope's login needs
+// infrastructure:write (the SNMP-credential precedent) and, for the platform
+// default — which every tenant without its own login uses — the platform owner
+// (§3a rule 3: a tenant admin must never set what other tenants' devices are
+// logged into with).
+func (s *server) configLoginAuthz(w http.ResponseWriter, r *http.Request) (configstore.LoginPrincipal, bool) {
+	claims, ok := s.requirePerm(w, r, "infrastructure", LevelRead)
+	if !ok {
+		return configstore.LoginPrincipal{}, false
+	}
+	tenant, cross := principalTenant(claims)
+	scope := normTenant(tenant)
+	if cross || scope == "" {
+		scope = configstore.PlatformLoginScope
+	}
+	canWrite := s.roles.Allows(claims.Role, "infrastructure", LevelWrite)
+	if scope == configstore.PlatformLoginScope && !isPlatformOwner(claims) {
+		canWrite = false
+	}
+	return configstore.LoginPrincipal{Scope: scope, Subject: claims.Sub, CanWrite: canWrite}, true
 }
 
 // buildConfigBackup CONSTRUCTS the drift evaluator, then the capture manager
@@ -8378,6 +8458,29 @@ func (s *server) buildConfigBackup() error {
 	versions := s.configVersionStore()
 	sealer := configSealer{v: s.vault}
 	blobs, err := configstore.NewFileBlobStore(envOr(configstore.EnvDir, configstore.DefaultDir), sealer.Marker())
+	if err != nil {
+		return err
+	}
+	// The backup login store — before the gateway, whose credential resolver
+	// reads it per capture.
+	logins, err := configstore.NewLoginStore(platformKV{},
+		envOr("CONFIG_BACKUP_LOGINS_FILE", "/data/config_backup_logins.json"), sealer,
+		func() time.Time { return time.Now().UTC() })
+	if err != nil {
+		return err
+	}
+	loginAPI, err := configstore.NewLoginAPI(configstore.LoginAPIDeps{
+		Store: logins,
+		Authz: s.configLoginAuthz,
+		InstallConfigured: func() bool {
+			_, ok, ierr := s.configInstallLogin()
+			return ierr == nil && ok
+		},
+		Audit:      s.configAudit,
+		WriteJSON:  writeJSON,
+		WriteError: writeError,
+		LogError:   func(m string, f map[string]any) { logError("config.backup", m, f) },
+	})
 	if err != nil {
 		return err
 	}
@@ -8446,6 +8549,7 @@ func (s *server) buildConfigBackup() error {
 		WriteError:   writeError,
 		LogWarn:      func(m string, f map[string]any) { logWarn("config.backup", m, f) },
 		LogError:     func(m string, f map[string]any) { logError("config.backup", m, f) },
+		LogInfo:      func(m string, f map[string]any) { logInfo("config.backup", m, f) },
 		Scrub:        scrubLogValue,
 		Interval:     durationOr(configstore.EnvInterval, configstore.DefaultInterval),
 		KeepVersions: envInt(configstore.EnvKeepVersions, configstore.DefaultKeepVersions),
@@ -8454,6 +8558,7 @@ func (s *server) buildConfigBackup() error {
 		return err
 	}
 	s.configDrift, s.configBackup = drift, mgr
+	s.configLogins, s.configLoginAPI = logins, loginAPI
 	s.configAPI = configstore.NewAPI(mgr, drift.StatusFor)
 	return nil
 }

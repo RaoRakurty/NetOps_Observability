@@ -389,14 +389,18 @@ func (s *server) handleAITenantConfig(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, s.aiTenantConfigView(tenant))
 	case http.MethodPut:
 		r.Body = http.MaxBytesReader(w, r.Body, 1<<16)
+		// Every settings field is optional: an ABSENT field keeps its stored
+		// value (a page that changes one thing — remove the key, turn probes
+		// on — must never clear the rest by omission). An explicit "" for a tier
+		// model still means "use the default model".
 		var req struct {
-			Provider      string `json:"provider"`
-			Model         string `json:"model"`
-			ModelFast     string `json:"model_fast"`
-			ModelStrong   string `json:"model_strong"`
-			Key           string `json:"key"`
-			NoPlatformKey bool   `json:"no_platform_key"`
-			ClearKey      bool   `json:"clear_key"`
+			Provider      *string `json:"provider"`
+			Model         *string `json:"model"`
+			ModelFast     *string `json:"model_fast"`
+			ModelStrong   *string `json:"model_strong"`
+			Key           string  `json:"key"`
+			NoPlatformKey *bool   `json:"no_platform_key"`
+			ClearKey      bool    `json:"clear_key"`
 			// N-I3: the workspace's own active-probe opt-in. Absent leaves it
 			// unchanged; turning it on needs ProbesAcknowledged.
 			ProbesEnabled      *bool `json:"probes_enabled,omitempty"`
@@ -406,7 +410,7 @@ func (s *server) handleAITenantConfig(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, err)
 			return
 		}
-		if p := strings.TrimSpace(req.Provider); p != "" && ai.NormalizeProvider(p) == "" {
+		if req.Provider != nil && strings.TrimSpace(*req.Provider) != "" && ai.NormalizeProvider(*req.Provider) == "" {
 			writeError(w, http.StatusBadRequest, errors.New("unknown provider — use anthropic, openai or gemini"))
 			return
 		}
@@ -421,7 +425,7 @@ func (s *server) handleAITenantConfig(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		if _, err := s.aiTenantCfg.SetTenantSettings(tenant, ai.TenantSettings{
+		if _, err := s.aiTenantCfg.PatchTenantSettings(tenant, ai.TenantSettingsPatch{
 			Provider: req.Provider, Model: req.Model,
 			ModelFast: req.ModelFast, ModelStrong: req.ModelStrong,
 			Key: req.Key, NoPlatformKey: req.NoPlatformKey, ClearKey: req.ClearKey,
@@ -760,14 +764,14 @@ func (s *server) requireAIEntitlement(w http.ResponseWriter, claims jwtClaims, e
 	switch d.Reason {
 	case aientitlement.ReasonDisabled:
 		status = http.StatusServiceUnavailable
-		msg = "Iris AI is disabled — set FEATURE_AI=true"
+		msg = errIrisOffOnInstall.Error()
 	case aientitlement.ReasonNotLicensed:
 		// 402, as every licence refusal: the fix is the licence.
 		status = http.StatusPaymentRequired
 		msg = aientitlement.Label(e) + " need the Iris AI add-on on this installation's license (Enterprise includes it)"
 	case aientitlement.ReasonSwitchedOff:
 		status = http.StatusServiceUnavailable
-		msg = aientitlement.Label(e) + " are turned off — a platform administrator can turn them on under Administration → Features"
+		msg = aientitlement.Label(e) + " are turned off — a platform administrator can turn them on under Platform → Configuration → Features"
 	case aientitlement.ReasonTenantOff:
 		msg = errAITenantDisabled.Error()
 	case aientitlement.ReasonUnknown:

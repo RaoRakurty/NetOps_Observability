@@ -135,6 +135,7 @@ type versionItem struct {
 	Status     string    `json:"status"`
 	Error      string    `json:"error,omitempty"`
 	Golden     bool      `json:"golden"`
+	GoldenAuto bool      `json:"golden_auto"` // set from the first backup, not by an operator; false off golden
 	Drift      string    `json:"drift"`
 	Added      int       `json:"added,omitempty"`
 	Removed    int       `json:"removed,omitempty"`
@@ -155,6 +156,7 @@ func (a *API) handleVersions(w http.ResponseWriter, r *http.Request, deviceID st
 	}
 	items := make([]versionItem, 0, len(rows))
 	var goldenSHA *string
+	goldenAuto := false
 	for _, v := range rows {
 		drift := v.Drift
 		if drift == "" {
@@ -162,17 +164,18 @@ func (a *API) handleVersions(w http.ResponseWriter, r *http.Request, deviceID st
 		}
 		items = append(items, versionItem{
 			SHA: v.SHA, CapturedAt: v.CapturedAt.UTC(), SizeBytes: v.SizeBytes,
-			Status: v.Status, Error: v.Error, Golden: v.Golden,
+			Status: v.Status, Error: v.Error, Golden: v.Golden, GoldenAuto: v.Golden && v.GoldenAuto,
 			Drift: drift, Added: v.Added, Removed: v.Removed,
 		})
 		if v.Golden {
 			sha := v.SHA
 			goldenSHA = &sha
+			goldenAuto = v.GoldenAuto
 		}
 	}
 	a.m.deps.WriteJSON(w, http.StatusOK, map[string]any{
 		"device_id": dev.ID, "items": items,
-		"golden_sha": goldenSHA, "next_cursor": nil,
+		"golden_sha": goldenSHA, "golden_auto": goldenAuto, "next_cursor": nil,
 	})
 }
 
@@ -212,7 +215,8 @@ func (a *API) handleVersionText(w http.ResponseWriter, r *http.Request, deviceID
 	})
 	a.m.deps.WriteJSON(w, http.StatusOK, map[string]any{
 		"device_id": dev.ID, "sha": v.SHA, "captured_at": v.CapturedAt.UTC(),
-		"size_bytes": v.SizeBytes, "golden": v.Golden, "text": redacted,
+		"size_bytes": v.SizeBytes, "golden": v.Golden, "golden_auto": v.Golden && v.GoldenAuto,
+		"text": redacted,
 	})
 }
 
@@ -271,6 +275,23 @@ func (a *API) handleBackup(w http.ResponseWriter, r *http.Request, deviceID stri
 	// scope and never a body field. A cross-tenant operator triggering a
 	// capture still stamps the device's own tenant on the version.
 	owner := NormTenant(dev.TenantID)
+	// Refuse, AT THE CLICK, a capture that cannot start: no backup command for
+	// the platform, no address, no backup login. Before this the request was
+	// accepted (202), the capture failed in the background and the operator saw
+	// nothing at all. Nothing is dialled here and no failure row is written —
+	// the scheduled sweep already records the same verdict on the timeline.
+	if err := a.m.Preflight(r.Context(), dev); err != nil {
+		reason, known := FailureReason(err)
+		if !known {
+			reason = "This device cannot be backed up: " + a.m.deps.Scrub(err.Error())
+		}
+		body := map[string]any{"error": reason}
+		if errors.Is(err, ErrNoCredential) {
+			body["code"] = CodeBackupLoginMissing
+		}
+		a.m.deps.WriteJSON(w, http.StatusConflict, body)
+		return
+	}
 	job, claimed := a.m.ClaimFor(dev.ID)
 	if !claimed {
 		a.m.deps.Metrics.RecordRun(OutcomeSkipped)
@@ -281,10 +302,13 @@ func (a *API) handleBackup(w http.ResponseWriter, r *http.Request, deviceID stri
 		"device": dev.ID, "job_id": job, "owner_tenant": Seg(owner),
 	})
 	// The capture runs detached from the request: it dials a device and must not
-	// hold an HTTP goroutine for its whole timeout. Its own context bounds it.
+	// hold an HTTP goroutine for its whole timeout. WithoutCancel keeps it alive
+	// past the 202 (the response ends the request context); its own timeout
+	// bounds it (§9).
+	detached := context.WithoutCancel(r.Context())
 	go func() {
 		defer a.m.Release(dev.ID)
-		ctx, cancel := context.WithTimeout(context.Background(), a.m.timeout+10*time.Second)
+		ctx, cancel := context.WithTimeout(detached, a.m.timeout+10*time.Second)
 		defer cancel()
 		// The trigger names the authenticated principal (never a body field),
 		// so the version row — and the change the ledger derives from it —
@@ -333,8 +357,10 @@ func (a *API) handleGolden(w http.ResponseWriter, r *http.Request, deviceID stri
 	a.audit(r, p.Tenant, "config_backup_set_golden", map[string]any{
 		"device": dev.ID, "sha": body.SHA,
 	})
+	// A manual choice is never automatic — it replaces an auto baseline, and no
+	// later capture overwrites it.
 	a.m.deps.WriteJSON(w, http.StatusOK, map[string]any{
-		"device_id": dev.ID, "golden_sha": body.SHA,
+		"device_id": dev.ID, "golden_sha": body.SHA, "golden_auto": false,
 	})
 }
 
@@ -367,6 +393,11 @@ func (a *API) handleStatus(w http.ResponseWriter, r *http.Request, deviceID stri
 	if st.LastError != "" {
 		body["last_error"] = st.LastError
 	}
+	// capturing is true while a capture of this device is in flight (manual or
+	// scheduled). "Back up now" polls it, so the result of the click — the new
+	// version, or the reason it failed — reaches the operator instead of a
+	// "queued" that never resolves.
+	body["capturing"] = a.m.InFlight(dev.ID)
 	if st.LastCapture != nil {
 		next := st.LastCapture.Add(a.m.interval).UTC()
 		body["next_scheduled_at"] = next

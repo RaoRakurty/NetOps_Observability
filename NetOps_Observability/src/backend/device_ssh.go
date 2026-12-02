@@ -424,6 +424,10 @@ func (s *server) bridgeSSH(sock *ws.Conn, claims jwtClaims, tenant string, cross
 		return
 	}
 
+	// Tell the console what it is talking to (its status bar shows the server
+	// banner). Informational and additive: older clients ignore unknown types.
+	_ = sock.WriteJSON(map[string]any{"type": "connected", "server_version": sshServerBanner(sshConn.ServerVersion())}) // best-effort: informational frame; the session proceeds
+
 	s.audit.Record(s.sshAudit(claims, tenant, cross, dev, hostFP, "allow", 0, 0))
 	logInfo("device.ssh", "session opened", map[string]any{
 		"actor": claims.Sub, "tenant": tenant, "device": dev.ID, "address": dev.Address, "fingerprint": hostFP,
@@ -574,4 +578,21 @@ var wsTicketCtxKey = wsTicketKey{}
 func wsTicketFrom(ctx context.Context) (wsticket.Ticket, bool) {
 	t, ok := ctx.Value(wsTicketCtxKey).(wsticket.Ticket)
 	return t, ok
+}
+
+// sshServerBanner bounds the device-supplied SSH identification string
+// ("SSH-2.0-Cisco-1.25") before it is echoed to the browser: printable ASCII
+// only, at most 64 characters. The device controls these bytes.
+func sshServerBanner(b []byte) string {
+	const max = 64
+	out := make([]byte, 0, len(b))
+	for _, c := range b {
+		if c >= 0x20 && c < 0x7f {
+			out = append(out, c)
+		}
+		if len(out) == max {
+			break
+		}
+	}
+	return string(out)
 }

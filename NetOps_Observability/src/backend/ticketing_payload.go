@@ -41,6 +41,11 @@ func buildCorrTicketFacts(meta map[string]any, sigRows []map[string]any, view rc
 	if f.Signature == "<nil>" {
 		f.Signature = ""
 	}
+	// The engine lifecycle state: a closed/merged object never creates or
+	// updates a ticket (ticketing.DecideSweepAction).
+	if st, ok := meta["state"].(string); ok {
+		f.ObjectState = strings.ToLower(strings.TrimSpace(st))
+	}
 
 	// attached, non-clear signals = the evidence the engine actually used (same
 	// filter buildRcaPathView applies).

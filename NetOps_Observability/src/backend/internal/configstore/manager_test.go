@@ -391,7 +391,8 @@ func TestCaptureHandsPreviousAndGoldenToTheObserver(t *testing.T) {
 	}
 }
 
-// TestCaptureIsAudited: every capture leaves an audit trail entry.
+// TestCaptureIsAudited: every capture leaves an audit trail entry, and the one
+// that set the automatic baseline leaves that entry too — once.
 func TestCaptureIsAudited(t *testing.T) {
 	f := newFixture(t, nil)
 	dev := f.addDevice("d1", "acme", "Cisco IOS-XE")
@@ -400,8 +401,16 @@ func TestCaptureIsAudited(t *testing.T) {
 		t.Fatal(err)
 	}
 	acts := f.auditActions()
-	if len(acts) != 1 || acts[0] != "config_backup_capture" {
+	if len(acts) != 2 || acts[0] != "config_backup_auto_baseline" || acts[1] != "config_backup_capture" {
 		t.Fatalf("audit actions = %v", acts)
+	}
+	f.now = f.now.Add(time.Hour)
+	if _, err := f.mgr.Capture(context.Background(), dev, "acme", "scheduled"); err != nil {
+		t.Fatal(err)
+	}
+	acts = f.auditActions()
+	if len(acts) != 3 || acts[2] != "config_backup_capture" {
+		t.Fatalf("a second capture re-audited the baseline: %v", acts)
 	}
 }
 

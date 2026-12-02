@@ -298,6 +298,22 @@ const PATHS: Record<string, JSX.Element> = {
   "chevron-left": <path d="m15 18-6-6 6-6" />,
   "chevron-right": <path d="m9 18 6-6-6-6" />,
   "chevron-down": <path d="m6 9 6 6 6-6" />,
+  // Split a pane side by side / top and bottom (SSH console). A rounded frame
+  // with one divider, in the set's thin stroke.
+  "split-h": (
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <path d="M12 4v16" />
+    </>
+  ),
+  "split-v": (
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <path d="M3 12h18" />
+    </>
+  ),
+  // chevron-down mirrored (same stroke): restore a minimised panel.
+  "chevron-up": <path d="m18 15-6-6-6 6" />,
   // upstream: Feather `x` (MIT) — verbatim path data.
   close: (
     <>

@@ -5,16 +5,13 @@
 // 2026-11-19, "consolidate"). Everything an administrator configures about
 // Iris, in one place:
 //
-//   AI models        — the model connection, per-workspace access and limits,
-//                      Iris in Slack and Teams (was: the Iris drawer's inline
-//                      "AI models" panel; the guided Connect-a-model step that
-//                      sat on Platform → Features).
-//   Knowledge        — network context, the names your team uses, runbooks,
-//                      output views (how captured show output reads; Iris AI
-//                      §5.3) (was: Network Context and Runbooks leaves; steps
-//                      1–3 of the drawer's Iris vocabulary).
-//   Learning & review — learning proposals, recent questions, how Iris decided,
-//                      what Iris could not answer.
+//   AI models        — a checklist (iris/AiModelsTab): licence and switch, the
+//                      model connection (a Connect wizard), per-workspace access
+//                      and limits (an Edit dialog per workspace), Slack and Teams.
+//   Knowledge        — a checklist (iris/KnowledgeTab): what needs you, facts,
+//                      names, runbooks — each added through a guided dialog.
+//   Learning & review — learning proposals, trying a question, recent
+//                      questions, how Iris decided, what Iris could not answer.
 //   Investigations   — investigations on their own, actions Iris proposes.
 //
 // Moved, never removed: every section is the component that rendered it before,
@@ -33,20 +30,18 @@ import {
 } from "../../services/api";
 import { hasAIEntitlement } from "../../lib/aiEntitlements";
 import AdminPageHeader from "../../components/admin/AdminPageHeader";
-import IrisModelSettings from "../../iris/IrisModelSettings";
-import ConnectModelStep from "../../iris/ConnectModelStep";
+import Icon from "../../components/Icon";
 import IrisVocabulary from "../../components/IrisVocabulary";
-import NetworkContext from "./NetworkContext";
-import TenantRunbooks from "./TenantRunbooks";
-import OutputViews from "./OutputViews";
+import AiModelsTab from "./iris/AiModelsTab";
+import KnowledgeTab from "./iris/KnowledgeTab";
 import IrisLearning from "./IrisLearning";
 import ErrorBoundary from "../../components/ErrorBoundary";
 
 export const IRIS_ADMIN_TABS = [
-  { id: "ai-models", label: "AI models" },
-  { id: "knowledge", label: "Knowledge" },
-  { id: "review", label: "Learning & review" },
-  { id: "investigations", label: "Investigations" },
+  { id: "ai-models", label: "AI models", icon: "model" },
+  { id: "knowledge", label: "Knowledge", icon: "book" },
+  { id: "review", label: "Learning & review", icon: "clipboard-check" },
+  { id: "investigations", label: "Investigations", icon: "radar" },
 ] as const;
 
 export type IrisAdminTab = (typeof IRIS_ADMIN_TABS)[number]["id"];
@@ -72,6 +67,7 @@ type IrisAdminState = {
   mcpFeature: boolean;
   probesFeature: boolean;
   aiModels: AIModelsState | undefined;
+  defaults?: { max_calls: number; daily_tokens: number };
   nlqEntitled: boolean;
   loaded: boolean;
 };
@@ -105,9 +101,6 @@ export default function IrisAdmin() {
   const [st, setSt] = useState<Omit<IrisAdminState, "cfg" | "tcfg" | "tenantRows">>({
     mcpFeature: false, probesFeature: false, aiModels: undefined, nlqEntitled: false, loaded: false,
   });
-  // The guided step replaces the model form until a key is saved or the
-  // administrator chooses "Not now".
-  const [stepDismissed, setStepDismissed] = useState(false);
 
   // The same reads the drawer made: the platform owner gets the platform
   // settings and the per-workspace list, a tenant administrator its own
@@ -119,7 +112,7 @@ export default function IrisAdmin() {
         setCfg(c);
         return api.aiTenants().then((r) => {
           setTenantRows(r.tenants ?? []);
-          setSt((s) => ({ ...s, mcpFeature: !!r.mcp_feature, probesFeature: Boolean(r.probes_feature) }));
+          setSt((s) => ({ ...s, mcpFeature: !!r.mcp_feature, probesFeature: Boolean(r.probes_feature), defaults: r.defaults }));
         }).catch(() => setTenantRows(null));
       }).catch(() => setCfg(null)),
       api.aiTenantConfig().then(setTcfg).catch(() => setTcfg(null)),
@@ -139,8 +132,6 @@ export default function IrisAdmin() {
         ? "Iris is turned off for this workspace."
         : "Iris's query tools are not in this licence.";
 
-  const showStep = !!cfg && !cfg.key_present && !stepDismissed;
-
   return (
     <div className="adm iris-admin">
       <AdminPageHeader icon="copilot" title="Iris" sub="Models, knowledge and review." topic="admin.iris" />
@@ -150,6 +141,7 @@ export default function IrisAdmin() {
           <button key={t.id} type="button" role="tab" id={`iris-tab-${t.id}`}
             aria-selected={tab === t.id} aria-controls="iris-admin-panel"
             className="iris-admin-tab" data-testid={`iris-tab-${t.id}`} onClick={() => open(t.id)}>
+            <Icon name={t.icon} size={16} />
             {t.label}
           </button>
         ))}
@@ -158,43 +150,21 @@ export default function IrisAdmin() {
       <div id="iris-admin-panel" role="tabpanel" aria-labelledby={`iris-tab-${tab}`} data-tab={tab}
         style={{ fontSize: 14, marginTop: 12 }}>
         {tab === "ai-models" && (
-          <>
-            <Section tab="ai-models" label="AI models">
-              <section className="card disc-card" style={{ marginBottom: 16 }}>
-                <div className="disc-head"><h2 className="disc-title">AI models</h2></div>
-                {showStep && (
-                  <ConnectModelStep onSaved={load} onDismiss={() => setStepDismissed(true)} />
-                )}
-                {st.loaded && (
-                  <IrisModelSettings
-                    cfg={cfg} setCfg={setCfg} tcfg={tcfg} setTcfg={setTcfg}
-                    tenantRows={tenantRows} setTenantRows={setTenantRows}
-                    mcpFeature={st.mcpFeature} probesFeature={st.probesFeature} aiModels={st.aiModels}
-                    onReload={load} hideModelForm={showStep} />
-                )}
-              </section>
-            </Section>
-            <Section tab="ai-models" label="Slack and Teams">
-              <section className="card disc-card" style={{ marginBottom: 16 }}>
-                <div className="disc-head"><h2 className="disc-title">Slack and Teams</h2></div>
-                {workspaceTools ? <IrisVocabulary part="chat" /> : <p className="disc-desc">{workspaceNote}</p>}
-              </section>
-            </Section>
-          </>
+          <Section tab="ai-models" label="AI models">
+            {st.loaded ? (
+              <AiModelsTab
+                cfg={cfg} tcfg={tcfg} setTcfg={setTcfg}
+                tenantRows={tenantRows} setTenantRows={setTenantRows}
+                mcpFeature={st.mcpFeature} probesFeature={st.probesFeature} aiModels={st.aiModels} defaults={st.defaults}
+                workspaceTools={workspaceTools} workspaceNote={workspaceNote} onReload={load} />
+            ) : <p className="ia-empty">Loading…</p>}
+          </Section>
         )}
 
         {tab === "knowledge" && (
-          <>
-            <Section tab="knowledge" label="Network context"><NetworkContext /></Section>
-            <Section tab="knowledge" label="Names and questions">
-              <section className="card disc-card" style={{ marginBottom: 16 }}>
-                <div className="disc-head"><h2 className="disc-title">Names and questions</h2></div>
-                {workspaceTools ? <IrisVocabulary part="knowledge" /> : <p className="disc-desc">{workspaceNote}</p>}
-              </section>
-            </Section>
-            <Section tab="knowledge" label="Runbooks"><TenantRunbooks /></Section>
-            <Section tab="knowledge" label="Output views"><OutputViews /></Section>
-          </>
+          <Section tab="knowledge" label="Knowledge">
+            <KnowledgeTab workspaceTools={workspaceTools} workspaceNote={workspaceNote} />
+          </Section>
         )}
 
         {tab === "review" && (

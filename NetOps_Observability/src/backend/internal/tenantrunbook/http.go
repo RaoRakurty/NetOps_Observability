@@ -255,6 +255,9 @@ func (d Deps) list(w http.ResponseWriter, r *http.Request) {
 		d.WriteJSON(w, http.StatusOK, map[string]any{
 			"runbooks": views, "you": c.Sub,
 			"limits": map[string]int{"runbooks": MaxRunbooksPerTenant, "versions": MaxVersionsPerRunbook, "cases": MaxCasesPerRunbook, "links": MaxLinksPerRunbook},
+			// The "Add runbook" wizard's starting texts (starter.go): fixed
+			// product text, the same for every workspace, proven by its own cases.
+			"starter": Starters(),
 		})
 	}
 }

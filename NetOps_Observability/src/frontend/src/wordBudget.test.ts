@@ -64,6 +64,16 @@ const MAX_NOTES_PER_REGION = 1;
 // the same thing; `-caption`/`-cap` sit under a number or a section title;
 // `-empty` is the "nothing here" state.
 const NOTE_CLASS = /(?:^|[\s"'`])(?:mini-meta|[a-z][a-z0-9]*(?:-[a-z0-9]+)*-(?:note|sub))(?=$|[\s"'`])/;
+
+// Prose under other class names (2026-11-30, owner on Administration → Iris:
+// "make it less verbose"): the discovery-style cards' `disc-desc` / `disc-text`
+// and the Iris checklist rows' `ia-row-fact` are explanatory notes too. They
+// count in the files EXTRA_PROSE_SCOPE names — the Iris AI models and Knowledge
+// tabs, swept to zero when this landed. Widening the scope is the next sweep
+// (RCA resolution and similar-incidents cards, Customer scans, Iris learning
+// still carry disc-text prose); it may only grow.
+const EXTRA_NOTE_CLASS = /(?:^|[\s"'`])(?:disc-desc|disc-text|ia-row-fact)(?=$|[\s"'`])/;
+export const EXTRA_PROSE_SCOPE = /^pages\/admin\/(?:IrisAdmin|SourceAuthorityPanel)\.tsx$|^pages\/admin\/iris\//;
 const CAPTION_CLASS = /(?:^|[\s"'`])[a-z][a-z0-9]*(?:-[a-z0-9]+)*-(?:caption|cap)(?=$|[\s"'`])/;
 const EMPTY_CLASS = /(?:^|[\s"'`])[a-z][a-z0-9]*(?:-[a-z0-9]+)*-empty(?=$|[\s"'`])/;
 
@@ -130,7 +140,7 @@ function fmtBreach(label: string, b: Breach): string {
  * heading split over two lines is still counted (and its line is recovered from
  * the match offset).
  */
-export function scanWordBudget(source: string): Breach[] {
+export function scanWordBudget(source: string, extraProse = false): Breach[] {
   const text = stripComments(source);
   const out: Breach[] = [];
 
@@ -153,7 +163,7 @@ export function scanWordBudget(source: string): Breach[] {
 
     const kinds: BudgetKind[] = [];
     if (CAPTION_CLASS.test(line) || CAPTION_PROP.test(line)) kinds.push("caption");
-    if (NOTE_CLASS.test(line)) kinds.push("note");
+    if (NOTE_CLASS.test(line) || (extraProse && EXTRA_NOTE_CLASS.test(line))) kinds.push("note");
     if (EMPTY_CLASS.test(line)) kinds.push("empty");
     if (kinds.length === 0) return;
 
@@ -232,8 +242,15 @@ const rel = (f: string) => relative(SRC, f).split(sep).join("/");
 describe("UI word budget — a screen states facts, it does not teach", () => {
   const files = sourceFiles(SRC);
   const counted = new Map<string, Breach[]>(
-    files.map((f) => [rel(f), scanWordBudget(readFileSync(f, "utf-8"))]),
+    files.map((f) => [rel(f), scanWordBudget(readFileSync(f, "utf-8"), EXTRA_PROSE_SCOPE.test(rel(f)))]),
   );
+
+  it("the extra prose classes reach the Iris admin files (a renamed folder must not pass silently)", () => {
+    const scoped = [...counted.keys()].filter((l) => EXTRA_PROSE_SCOPE.test(l));
+    expect(scoped.length).toBeGreaterThanOrEqual(8);
+    expect(scanWordBudget('<p className="disc-text">one two three four five six seven eight nine ten eleven twelve thirteen</p>', true)).toHaveLength(1);
+    expect(scanWordBudget('<p className="disc-text">one two three four five six seven eight nine ten eleven twelve thirteen</p>', false)).toHaveLength(0);
+  });
 
   it("finds source files to scan (a broken walk must not pass silently)", () => {
     expect(files.length).toBeGreaterThan(200);

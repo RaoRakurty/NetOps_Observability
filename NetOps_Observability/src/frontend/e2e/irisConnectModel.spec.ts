@@ -6,8 +6,10 @@
 //   · the admin banner shows for a platform admin with no key, and never for
 //     an operator (the config call is 403 for them);
 //   · the banner opens Administration → Iris → AI models (owner 2026-11-19,
-//     "consolidate"), where Gemini carries the free-tier warning and Test
-//     connection sends the draft key and shows a verdict;
+//     "consolidate"), where the model row's Connect opens the guided dialog
+//     (2026-11-30): Gemini carries the free-tier warning, the test sends the
+//     draft key and every model, and the save's closing sentence follows the
+//     licence and switch (D4) — never "Iris now uses this model" while it cannot;
 //   · every answer carries the footnote naming who answered;
 //   · a platform admin's FRESH login with no key lands on Administration →
 //     Iris → AI models, where the Connect-a-model step is.
@@ -36,7 +38,11 @@ const KEYLESS: Json = {
 };
 
 test("a platform admin with no key sees the banner; it opens AI models and Test connection reports a verdict", async ({ page }) => {
-  const fake = await bootIris(page, { me: PLATFORM_ME, copilotConfig: KEYLESS, answer: () => topCpuAnswer() });
+  test.slow(); // several dialogs over a cold dev server
+  const fake = await bootIris(page, {
+    me: PLATFORM_ME, copilotConfig: KEYLESS, answer: () => topCpuAnswer(),
+    features: { copilot: true, ai_models: { state: "off", licensed: true, models_on: false, investigations_on: false } },
+  });
   await page.goto("/#/overview/home");
   await openIris(page);
   const banner = irisPanel(page).getByTestId("connect-model-banner");
@@ -45,15 +51,25 @@ test("a platform admin with no key sees the banner; it opens AI models and Test 
   // The drawer no longer holds the form: the banner opens the page's tab.
   await expect(page).toHaveURL(/#\/admin\/iris\/ai-models$/);
   await expect(page.getByRole("tab", { name: "AI models" })).toHaveAttribute("aria-selected", "true");
-  // With no key the guided step stands in for the form; "Not now" shows the full form.
-  await page.getByTestId("connect-model-step").getByRole("button", { name: "Not now" }).click();
-  const form = page.getByTestId("iris-model-settings");
-  await expect(form.getByRole("note")).toContainText("Free-tier Gemini keys");
-  await form.getByPlaceholder("Paste API key").fill("AIza-e2e-draft");
-  await form.getByRole("button", { name: "Test connection" }).click();
-  await expect(form.getByTestId("connection-test")).toContainText("Connected to gemini-flash-lite-latest in 0.4 s.");
-  // Every tier field of the form is sent (2026-11-12); blanks test as the recommended models.
-  expect(fake.connTests).toEqual([{ provider: "gemini", key: "AIza-e2e-draft", model: "", model_fast: "", model_strong: "" }]);
+  // With no key the model row offers Connect; it opens the guided dialog.
+  const row = page.getByTestId("iris-row-platform-model");
+  await expect(row).toContainText("Not connected");
+  await row.getByRole("button", { name: "Connect", exact: true }).click();
+  const wiz = page.getByTestId("connect-model-wizard");
+  await expect(wiz.getByRole("radio", { name: /Google/ })).toHaveAttribute("aria-checked", "true");
+  await expect(wiz.getByRole("note")).toContainText("Free-tier Gemini keys");
+  await wiz.getByRole("button", { name: "Next" }).click();
+  await wiz.getByLabel("API key").fill("AIza-e2e-draft");
+  await wiz.getByRole("button", { name: "Next" }).click();
+  await wiz.getByRole("button", { name: "Test all three models" }).click();
+  await expect(wiz.getByTestId("connection-test")).toContainText("Connected to gemini-flash-lite-latest in 0.4 s.");
+  // Every tier model is sent: the recommended ones a provider choice filled in.
+  expect(fake.connTests).toEqual([{ provider: "gemini", key: "AIza-e2e-draft", model: "gemini-flash-latest", model_fast: "gemini-flash-lite-latest", model_strong: "gemini-flash-latest" }]);
+  await wiz.getByRole("button", { name: "Next" }).click();
+  await wiz.getByRole("button", { name: "Save" }).click();
+  // D4: the add-on is licensed but the switch is off — the sentence says so.
+  await expect(page.getByTestId("iris-model-settings").getByRole("status")).toHaveText("Saved. Iris will use it once Iris AI models is turned on under Features.");
+  expect(fake.configPuts).toEqual([{ provider: "gemini", model: "gemini-flash-latest", model_fast: "gemini-flash-lite-latest", model_strong: "gemini-flash-latest", key: "AIza-e2e-draft" }]);
   // The key never shows on the page.
   await expect(page.locator("body")).not.toContainText("AIza-e2e-draft");
 });
@@ -78,13 +94,18 @@ test("a workspace admin whose budget is spent is told so", async ({ page }) => {
   await expect(irisPanel(page).getByTestId("connect-model-banner")).toContainText("Today's AI budget for this workspace is spent.");
 });
 
-test("a platform admin's fresh login with no key lands on Administration → Iris → AI models, where the Connect-a-model step is", async ({ page }) => {
+test("a platform admin's fresh login with no key lands on Administration → Iris → AI models, where Connect is offered", async ({ page }) => {
   await bootIris(page, { me: PLATFORM_ME, copilotConfig: KEYLESS });
   await page.addInitScript(() => sessionStorage.setItem("netops_landing_pending", "1"));
   await page.goto("/#/overview/home");
   await expect(page).toHaveURL(/#\/admin\/iris\/ai-models$/);
-  const step = page.getByTestId("connect-model-step");
-  await expect(step).toBeVisible();
-  await expect(step.getByRole("radio", { name: "Gemini" })).toHaveAttribute("aria-checked", "true");
-  await expect(step.getByRole("note")).toContainText("Google may use what is sent");
+  const row = page.getByTestId("iris-row-platform-model");
+  await expect(row).toContainText("Not connected");
+  await row.getByRole("button", { name: "Connect", exact: true }).click();
+  const wiz = page.getByTestId("connect-model-wizard");
+  await expect(wiz.getByRole("radio", { name: /Google/ })).toHaveAttribute("aria-checked", "true");
+  await expect(wiz.getByRole("note")).toContainText("Google may use what is sent");
+  // Closing it is "not now": the first-login landing stops for this browser.
+  await wiz.getByRole("button", { name: "Cancel" }).click();
+  expect(await page.evaluate(() => localStorage.getItem("correlix.connectModel.dismissed"))).toBe("1");
 });

@@ -79,7 +79,7 @@
         },
         "syslog": {
           "fixtures": 58,
-          "grammars": 25,
+          "grammars": 27,
           "rules": {
             "doc_claimed": 13,
             "lab_validated": 9,

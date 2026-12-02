@@ -99,6 +99,23 @@ func (a *SlackAdapter) ResolveIncident(ctx context.Context, cfg SystemConfig, re
 	})
 }
 
+// PostCleared posts the one "cleared" follow-up when the root cause closes
+// (close.go). An incoming webhook cannot thread or edit, so it is a follow-up
+// that names the original problem by its Problem ID and links the evidence —
+// never a new alert.
+func (a *SlackAdapter) PostCleared(ctx context.Context, cfg SystemConfig, ref Ref, n CloseNote) error {
+	handle := n.ProblemID
+	if parts := strings.Split(ref.SysID, ":"); handle == "" && len(parts) == 3 && parts[1] != "" {
+		handle = noclabel.ProblemDisplayID(parts[1])
+	}
+	text := ":white_check_mark: *Cleared*"
+	if handle != "" {
+		text += " — problem " + handle
+	}
+	text += ". " + n.Text() + "."
+	return a.post(ctx, cfg, map[string]any{"text": Truncate(text, 800)})
+}
+
 func (a *SlackAdapter) LookupByCorrelationID(_ context.Context, _ SystemConfig, _ string) (Ref, bool, error) {
 	return Ref{}, false, nil // webhooks cannot query; link store is the identity
 }

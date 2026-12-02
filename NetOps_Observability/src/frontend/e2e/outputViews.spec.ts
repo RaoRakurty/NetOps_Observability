@@ -2,10 +2,11 @@
 // Copyright 2026 Correlix
 
 // Output views (Iris AI design §5.3, "capture, then shape"), end to end against
-// a faked API that keeps the server's rules: an administrator writes a view on
-// Administration → Iris → Knowledge, tries it on pasted output (the table and
-// the hidden text come back), is told by name which check refused a bad hide
-// pattern, saves the view and sees it listed, edits it in place and deletes it.
+// a faked API that keeps the server's rules: on Administration → Iris →
+// Knowledge, the Output views row's guided "Add view" dialog writes a view,
+// tries it on pasted output (the table and the hidden text come back), names
+// the check that refused a bad hide pattern, saves it, and the row lists it;
+// Edit changes it in place and Remove deletes it.
 // The page never sends a tenant.
 
 import { test, expect, type Page, type Route } from "@playwright/test";
@@ -92,58 +93,68 @@ async function boot(page: Page, srv: ReturnType<typeof newServer>) {
   await page.goto("/#/admin/iris/knowledge");
 }
 
-const card = (p: Page) => p.locator(".ovw");
+const row = (p: Page) => p.getByTestId("iris-row-output-views");
+const dlg = (p: Page) => p.getByTestId("ovw-wizard");
+const label = (p: Page, name: string) => dlg(p).getByLabel(new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`));
 
 test.use({ timezoneId: "UTC", locale: "en-US" });
 
-test("write a view, try it, see a refusal by name, save, edit and delete it", async ({ page }) => {
+test("add a view in the guided dialog, try it, see a refusal by name, save, edit and remove it", async ({ page }) => {
   const srv = newServer();
   await boot(page, srv);
-  const c = card(page);
-  await expect(c.getByRole("heading", { name: "Output views" })).toBeVisible();
-  await expect(c.getByText("No views yet. Output shows exactly as collected.")).toBeVisible();
+  const r = row(page);
+  await expect(r.getByRole("heading", { name: /Output views/ })).toBeVisible();
+  await expect(r.getByText("No views yet. Output shows as collected.")).toBeVisible();
 
-  await c.getByLabel("Name", { exact: true }).fill("Port states");
-  await c.getByLabel("Platform").selectOption("arista-eos");
-  await c.getByLabel("Command (leave empty to hide text in every command)").fill("show interfaces");
-  await c.getByLabel("Field pattern").fill("^(?P<port>\\S+) is (?P<state>\\w+)");
-  await c.getByLabel("Call “port”").fill("Port");
-  await c.getByLabel("Call “state”").fill("State");
+  await r.getByRole("button", { name: "Add view" }).click();
+  await label(page, "Name").fill("Port states");
+  await label(page, "Platform").selectOption("arista-eos");
+  await label(page, "Command").fill("show interfaces");
+  await dlg(page).getByRole("button", { name: "Next" }).click();
+  await label(page, "Field pattern").fill("^(?P<port>\\S+) is (?P<state>\\w+)");
+  await label(page, "Call “port”").fill("Port");
+  await label(page, "Call “state”").fill("State");
+  await dlg(page).getByRole("button", { name: "Next" }).click();
 
   // A hide pattern that matches an empty string is refused, by check name.
-  await c.getByRole("button", { name: "Add a hide pattern" }).click();
-  await c.getByLabel("Hide pattern 1").fill("a*");
-  await c.getByLabel("Paste some output").fill("Ethernet1 is up\n  serial SN4KX99ZQ1\nEthernet2 is down");
-  await c.getByRole("button", { name: "Try it" }).click();
-  await expect(c.getByTestId("ovw-problems")).toContainText("Too complex — redact[0].pattern");
+  await dlg(page).getByRole("button", { name: "Add a hide pattern" }).click();
+  await label(page, "Hide pattern 1").fill("a*");
+  await dlg(page).getByRole("button", { name: "Next" }).click();
+  await label(page, "Paste some output").fill("Ethernet1 is up\n  serial SN4KX99ZQ1\nEthernet2 is down");
+  await dlg(page).getByRole("button", { name: "Try it" }).click();
+  await expect(dlg(page).getByTestId("ovw-problems")).toContainText("Too complex — redact[0].pattern");
 
   // Fix it and try again: the table and the hidden text come back.
-  await c.getByLabel("Hide pattern 1").fill("SN[0-9A-Z]{8}");
-  await c.getByLabel("What it hides").fill("serial numbers");
-  await c.getByRole("button", { name: "Try it" }).click();
-  await expect(c.getByTestId("ovw-preview-table")).toContainText("Ethernet2");
-  await expect(c.getByTestId("ovw-preview-text")).toContainText("serial [HIDDEN]");
-  await expect(c.getByTestId("ovw-preview-text")).not.toContainText("SN4KX99ZQ1");
+  await dlg(page).getByRole("button", { name: "Back" }).click();
+  await label(page, "Hide pattern 1").fill("SN[0-9A-Z]{8}");
+  await label(page, "What it hides").fill("serial numbers");
+  await dlg(page).getByRole("button", { name: "Next" }).click();
+  await label(page, "Paste some output").fill("Ethernet1 is up\n  serial SN4KX99ZQ1\nEthernet2 is down");
+  await dlg(page).getByRole("button", { name: "Try it" }).click();
+  await expect(dlg(page).getByTestId("ovw-preview-table")).toContainText("Ethernet2");
+  await expect(dlg(page).getByTestId("ovw-preview-text")).toContainText("serial [HIDDEN]");
+  await expect(dlg(page).getByTestId("ovw-preview-text")).not.toContainText("SN4KX99ZQ1");
 
-  await c.getByRole("button", { name: "Create view" }).click();
-  await expect(c.getByText("View created.")).toBeVisible();
-  const row = c.getByTestId("ovw-list").getByRole("row", { name: /Port states/ });
-  await expect(row).toContainText("Arista EOS");
-  await expect(row).toContainText("Picks out 2 fields · Hides 1 pattern");
+  await dlg(page).getByRole("button", { name: "Create view" }).click();
+  await expect(r.getByText("View created.")).toBeVisible();
+  const line = r.getByTestId("ovw-list").getByRole("row", { name: /Port states/ });
+  await expect(line).toContainText("Arista EOS");
+  await expect(line).toContainText("Picks out 2 fields · Hides 1 pattern");
 
   // Nothing the page sent named a tenant.
   for (const b of srv.bodies) expect(JSON.stringify(b)).not.toContain("tenant");
 
   // Edit in place: the PUT goes to the view's own id and bumps its version.
-  await row.getByRole("button", { name: "Edit" }).click();
-  await c.getByLabel("Name", { exact: true }).fill("Ports");
-  await c.getByRole("button", { name: "Save view" }).click();
-  await expect(c.getByText("View saved.")).toBeVisible();
+  await line.getByRole("button", { name: "Edit Port states" }).click();
+  await label(page, "Name").fill("Ports");
+  for (let i = 0; i < 3; i++) await dlg(page).getByRole("button", { name: "Next" }).click();
+  await dlg(page).getByRole("button", { name: "Save view" }).click();
+  await expect(r.getByText("View saved.")).toBeVisible();
   expect(srv.views[0].name).toBe("Ports");
   expect(srv.views[0].version).toBe(2);
 
-  await c.getByTestId("ovw-list").getByRole("button", { name: "Delete" }).click();
-  await expect(c.getByText("Deleted “Ports”.")).toBeVisible();
-  await expect(c.getByText("No views yet. Output shows exactly as collected.")).toBeVisible();
+  await r.getByRole("button", { name: "Remove Ports" }).click();
+  await expect(r.getByText("Removed “Ports”.")).toBeVisible();
+  await expect(r.getByText("No views yet. Output shows as collected.")).toBeVisible();
   expect(srv.views).toHaveLength(0);
 });

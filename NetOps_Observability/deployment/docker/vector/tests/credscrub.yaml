@@ -249,7 +249,7 @@ tests:
               assert_eq!(.message, "audit user: snmp-community:NiajE6YlZfxm/12 assigned to groups: ro-groups")
               assert_eq!(.audit_user, "snmp-community:NiajE6YlZfxm")
               assert_eq!(.summary, "Session of snmp-community:NiajE6YlZfxm given groups ro-groups")
-              assert_eq!(.title, "Session groups assigned on lab-edge to snmp-community:NiajE6YlZfxm")
+              assert_eq!(.title, "Session groups assigned on lab-edge to snmp-community:NiajE6YlZfxm: ro-groups")
 
   - name: "a BGP community is not an SNMP community"
     inputs:

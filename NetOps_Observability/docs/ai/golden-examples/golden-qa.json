@@ -1890,6 +1890,44 @@
       "notes": "nav-leaf coverage (N-G1): Administration → Incident Response → RCA Tickets → Vendor case routing"
     },
     {
+      "id": "docs-201",
+      "category": "docs",
+      "question": "RCA Tickets says a destination won't open tickets. Why, and what do I fix?",
+      "expect": {
+        "slugs": [
+          "incident-response/ticket-delivery",
+          "incident-response/rca-ticketing"
+        ]
+      },
+      "nav": "admin/ticketing/status",
+      "notes": "nav-leaf coverage (N-G1): Administration → Incident Response → RCA Tickets → Status (2026-11-30 redesign: per-destination 'Won't open' reasons)"
+    },
+    {
+      "id": "docs-202",
+      "category": "docs",
+      "question": "Where do I connect ServiceNow or Jira for RCA tickets?",
+      "expect": {
+        "slugs": [
+          "incident-response/integrations",
+          "incident-response/rca-ticketing"
+        ]
+      },
+      "nav": "admin/ticketing/destinations",
+      "notes": "nav-leaf coverage (N-G1): Administration → Incident Response → RCA Tickets → Destinations (setup step 1)"
+    },
+    {
+      "id": "docs-203",
+      "category": "docs",
+      "question": "How do I make only confirmed, customer-facing root causes open a ticket?",
+      "expect": {
+        "slugs": [
+          "incident-response/rca-ticketing"
+        ]
+      },
+      "nav": "admin/ticketing/rules",
+      "notes": "nav-leaf coverage (N-G1): Administration → Incident Response → RCA Tickets → Ticket rules (guided rule pop-up)"
+    },
+    {
       "id": "docs-123",
       "category": "docs",
       "question": "When the controller and SNMP report different versions for a device, which one does Iris believe and can I change the order?",
@@ -1899,6 +1937,152 @@
         ]
       },
       "notes": "N-F6: configurable source authority"
+    },
+    {
+      "id": "docs-170",
+      "category": "docs",
+      "question": "How do I connect Gemini to Iris?",
+      "expect": {
+        "slugs": [
+          "iris-ai/setup"
+        ]
+      },
+      "nav": "admin/iris/ai-models",
+      "notes": "Administration \u2192 Iris redesign (2026-11-30): the guided AI models and Knowledge tabs"
+    },
+    {
+      "id": "docs-171",
+      "category": "docs",
+      "question": "I saved a model key; why does Iris still say Built-in?",
+      "expect": {
+        "slugs": [
+          "iris-ai/setup"
+        ]
+      },
+      "notes": "Administration \u2192 Iris redesign (2026-11-30): the guided AI models and Knowledge tabs"
+    },
+    {
+      "id": "docs-172",
+      "category": "docs",
+      "question": "How do I cap a workspace's daily AI tokens for Iris?",
+      "expect": {
+        "slugs": [
+          "iris-ai/setup"
+        ]
+      },
+      "notes": "Administration \u2192 Iris redesign (2026-11-30): the guided AI models and Knowledge tabs"
+    },
+    {
+      "id": "docs-173",
+      "category": "docs",
+      "question": "How do I tell Iris core-02 is the DR site?",
+      "expect": {
+        "slugs": [
+          "administration/network-context"
+        ]
+      },
+      "notes": "Administration \u2192 Iris redesign (2026-11-30): the guided AI models and Knowledge tabs"
+    },
+    {
+      "id": "docs-174",
+      "category": "docs",
+      "question": "Why was my Iris fact refused?",
+      "expect": {
+        "slugs": [
+          "administration/network-context"
+        ]
+      },
+      "notes": "Administration \u2192 Iris redesign (2026-11-30): the guided AI models and Knowledge tabs"
+    },
+    {
+      "id": "docs-175",
+      "category": "docs",
+      "question": "How do I change an approved Iris fact?",
+      "expect": {
+        "slugs": [
+          "administration/network-context"
+        ]
+      },
+      "notes": "Administration \u2192 Iris redesign (2026-11-30): the guided AI models and Knowledge tabs"
+    },
+    {
+      "id": "docs-176",
+      "category": "docs",
+      "question": "How do I make 'HQ firewall' mean fw-hq-01 for Iris?",
+      "expect": {
+        "slugs": [
+          "iris-ai/iris-settings"
+        ]
+      },
+      "notes": "Administration \u2192 Iris redesign (2026-11-30): the guided AI models and Knowledge tabs"
+    },
+    {
+      "id": "docs-177",
+      "category": "docs",
+      "question": "Should 'the ring' be a fact or a name in Iris?",
+      "expect": {
+        "slugs": [
+          "iris-ai/iris-settings"
+        ]
+      },
+      "notes": "Administration \u2192 Iris redesign (2026-11-30): the guided AI models and Knowledge tabs"
+    },
+    {
+      "id": "docs-178",
+      "category": "docs",
+      "question": "How do I write a runbook that Iris runs?",
+      "expect": {
+        "slugs": [
+          "administration/iris-runbooks"
+        ]
+      },
+      "notes": "Administration \u2192 Iris redesign (2026-11-30): the guided AI models and Knowledge tabs"
+    },
+    {
+      "id": "docs-179",
+      "category": "docs",
+      "question": "What goes in an Iris runbook's test cases?",
+      "expect": {
+        "slugs": [
+          "administration/iris-runbooks"
+        ]
+      },
+      "notes": "Administration \u2192 Iris redesign (2026-11-30): the guided AI models and Knowledge tabs"
+    },
+    {
+      "id": "docs-180",
+      "category": "docs",
+      "question": "Why did my runbook stop running in Iris after an upgrade?",
+      "expect": {
+        "slugs": [
+          "administration/iris-runbooks"
+        ]
+      },
+      "notes": "Administration \u2192 Iris redesign (2026-11-30): the guided AI models and Knowledge tabs"
+    },
+    {
+      "id": "docs-181",
+      "category": "docs",
+      "question": "Why can't I approve my own Iris fact?",
+      "expect": {
+        "slugs": [
+          "administration/network-context",
+          "administration/iris-runbooks"
+        ]
+      },
+      "notes": "Administration \u2192 Iris redesign (2026-11-30): the guided AI models and Knowledge tabs"
+    },
+    {
+      "id": "docs-182",
+      "category": "docs",
+      "question": "We have only one administrator; who approves our Iris facts?",
+      "expect": {
+        "slugs": [
+          "administration/network-context",
+          "administration/iris-runbooks"
+        ]
+      },
+      "notes": "Administration \u2192 Iris redesign (2026-11-30): the guided AI models and Knowledge tabs"
     }
   ]
 }

@@ -33,12 +33,20 @@ The lane is opt-in and dormant by default.
 1. Set `FEATURE_RCA_TICKETING=true`.
 2. Restart the api service.
 
-### Step 2: set the policy
+### Step 2: add a ticket rule
 
-1. Go to **Administration → Incident response → RCA Tickets**.
-2. Set the destination in **external system**.
-3. Set **minimum verdict** to `suspected` or `confirmed`.
-4. Set the guardrails. The shipped default policy is deliberately narrow:
+1. Go to **Administration → RCA Tickets → Ticket rules** and choose **New rule**.
+2. **Where**: pick the destination and name the rule. Only one rule can be on
+   per destination.
+3. **When**: choose **Confirmed causes only** or **Suspected or confirmed
+   causes**, and the guardrails below (each is a switch with an example).
+4. **Priority** (ServiceNow only): assignment group, impact and urgency;
+   **Priority for confirmed causes** pins the per-verdict mapping.
+5. Choose **Create rule**. **Test a rule** checks it against a described root
+   cause without creating anything.
+
+With no ServiceNow rule, the built-in rule below applies and is shown in the
+list as **Built-in rule**. Its settings:
 
 | Setting | Default | What it does |
 |---|---|---|
@@ -50,8 +58,6 @@ The lane is opt-in and dormant by default.
 | `allow_validation_scenarios` | off | A validation or fault-injection scenario never files a production ticket. |
 | `require_persistence_seconds` | 0 | A case must persist this long before it files. |
 | `default_impact`, `default_urgency` | 2, 2 | The ServiceNow priority mapping for a suspected case. |
-
-5. Save.
 
 | Route | Permission | What it does |
 |---|---|---|
@@ -89,7 +95,9 @@ object yet.**
 
 With one or more, each destination row carries a state pill, the ticket number
 as a deep link, the destination system, and the last sync time. Link status
-values are `pending`, `open`, `updated`, `resolved` and `failed`.
+values are `pending`, `open`, `updated`, `cleared` (the close note went out;
+the ticket is still open for a person to close), `resolved`, `closed` and
+`failed`.
 
 Actions require `infrastructure:write`:
 
@@ -120,9 +128,33 @@ That identity is what makes the behaviour idempotent:
   duplicate.
 - One link exists per tenant, correlation object and system.
 
-PagerDuty incidents close automatically when the alerts clear. Correlix sends a
-resolve on the same routing key and deduplication key, with no payload needed.
-Without it, resolved conditions would accumulate as stale open incidents.
+### When a root cause closes
+
+The correlation engine closes a root cause after its evidence has been quiet
+for 15 minutes; a cause that comes back inside that time keeps the same root
+cause open. Correlix then waits another 15 minutes (`RCA_TICKETING_CLOSE_SETTLE`,
+default `15m`) and checks that the root cause is still closed before it does
+anything. Then each filed ticket gets exactly one close action:
+
+| Destination | What Correlix does | Who closes the ticket |
+|---|---|---|
+| ServiceNow | Adds one work note: `Root cause cleared at <time>; Correlix evidence: <link>`. | A person, with a resolution code. |
+| Jira | Adds the same text as one comment. It never moves the issue to Done. | A person. |
+| PagerDuty | Sends `resolve` on the same routing key and deduplication key. | Correlix. |
+| Slack, Microsoft Teams | Posts one **Cleared** follow-up that names the original problem by its Problem ID and links the evidence. A webhook cannot reply in a thread, so it is a follow-up, not a new alert. | Not applicable. |
+
+The rules behind it:
+
+- Only a ticket that was actually filed gets a close action. A destination
+  with no ticket for the root cause gets nothing.
+- A root cause that was merged into another never gets one. The surviving root
+  cause carries the problem and gets its own close action when it closes.
+- One close action per ticket. It is deduplicated by its delivery key, and a
+  close that gave up after its retries is not sent again; it stays under
+  **Deliveries** as **Gave up**.
+- A closed root cause never opens, reopens or updates a ticket. When a person
+  resolves the ServiceNow ticket after the close note, Correlix does not file
+  the root cause again.
 
 Correlix to PagerDuty is one-way by design. Telemetry is the resolution
 authority, and the ITSM system records the human response phases.
@@ -148,6 +180,8 @@ words. These appear verbatim on the case:
 - `no meaningful affected entity to scope a ticket to`
 - `suspected but severity below critical — held below threshold`
 - `ticket already open (…)`
+
+A root cause that is already closed is not listed: it never opens a ticket.
 
 A held case is not a failure. It is Correlix declining to file a ticket it cannot
 justify.

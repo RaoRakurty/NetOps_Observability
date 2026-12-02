@@ -172,7 +172,7 @@ export function deriveTicket(rca: RcaState): TicketState {
 export function ticketFromLinks(rca: RcaState, rows: readonly TicketLinkRow[] | undefined, links: TicketLinks): TicketState {
   if (rows && rows.length) {
     const states = rows.map((r) => (r.state || "").toLowerCase());
-    if (states.some((s) => s === "open" || s === "updated" || s === "resolved")) return "Ticketed";
+    if (states.some((s) => s === "open" || s === "updated" || s === "cleared" || s === "resolved" || s === "closed")) return "Ticketed";
     if (states.some((s) => s === "pending")) return "Ticket pending";
     if (states.some((s) => s === "failed")) return "Sync failed";
   }

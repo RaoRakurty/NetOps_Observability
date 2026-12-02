@@ -1,7 +1,7 @@
 ---
 title: Track a ticket that has not arrived
 sidebar_label: Track a ticket that has not arrived
-description: Read the delivery outbox and the ticket audit trail to find out where an RCA ticket stopped, and sweep two-way integrations for drift.
+description: Use the Status table and Deliveries on the RCA Tickets page to find out why an RCA ticket did not arrive, and retry it where that works.
 page_type: task
 sidebar_position: 5
 ---
@@ -9,114 +9,91 @@ sidebar_position: 5
 # Track a ticket that has not arrived
 
 RCA ticketing does not call the ticketing system from the correlation path. A
-policy decides a case should be filed, a row is queued in an outbox, and a
-worker drains that outbox with bounded retries. **Deliveries** — step 4 of
-**Administration → RCA Tickets** — is the view of that outbox, the audit trail
-beside it, and the provider's own refusal text on any row that failed.
+rule decides a root cause should be filed, a delivery is queued, and a worker
+sends it with bounded retries. **Administration → RCA Tickets** shows both
+halves: **Status** says whether tickets can open at all, and **Deliveries**
+shows what was sent, what failed and the tickets that exist.
 
 Use this page when an operator says a ticket never appeared. It separates the
-two causes that look identical from the case: no policy filed anything, or
-something was filed and the provider refused it.
+causes that look identical from the case: tickets cannot open for that
+destination, no rule matched, or something was sent and the destination
+refused it.
 
 ## Before you begin
 
-- `infrastructure:read` in the tenant whose delivery you are reading. Both
-  reads are tenant-filtered on the server, so you see your own tenant's rows and
-  no one else's.
-- `administration:admin` to run **Sync now**. It acts on the caller's own
-  tenant.
-- A configured destination. See
-  [connect ServiceNow or Jira](/incident-response/integrations). With no
-  destination configured there is nothing to deliver and nothing to sweep.
+- `infrastructure:read` in the workspace whose deliveries you are reading.
+  Every read is filtered to your own workspace on the server.
+- `administration:write` to change a rule.
 
 ## Steps
 
-### Step 1 — Read the outbox
+### Step 1 — Read the Status table
 
-1. Go to **Administration → Incident response → RCA Tickets → Deliveries**.
-2. Read the three counts at the top: queued, failed, delivered.
-3. Select **Failed** to narrow the table to rows that stopped.
+The table at the top of **RCA Tickets** has one row per destination
+(ServiceNow, Jira, PagerDuty, Slack, Microsoft Teams): its connection, the rule
+that governs it and the result. **Won't open** always says why:
 
-Each row names the RCA case, the destination, the action, the attempt count
-against the maximum, the next scheduled attempt, and **Last refusal**. The
-refusal is the provider's own wording, kept verbatim, because it is the one
-fact that says what to fix.
+| Reason | What to do |
+|---|---|
+| Not connected | Connect it under **Administration → Integrations**. |
+| Add a rule to use it | Every destination except ServiceNow needs its own rule. |
+| Its rule is off | Turn the rule on in **Ticket rules**. |
+| Turn one rule off | Two rules are on for this destination, so it is held. |
+| Ticketing is off for the platform | A platform administrator has to turn ticketing on. |
 
-The states map onto the lanes like this:
+### Step 2 — Read Deliveries
 
-| Lane | Row status | What it means |
-|---|---|---|
-| Queued | `pending`, `retrying` | The worker has the row and will attempt it again |
-| Failed | `failed`, `dead_letter` | Attempts are exhausted or the row was set aside |
-| Delivered | `sent` | The provider accepted it |
+**Deliveries** opens on **Failed** when anything failed, and moves above setup
+while it does. Each row names the root cause, the destination, the action
+(open, update, note, **Add close note**, **Resolve page**) and the state: **Delivered**, **Queued**,
+**Retrying**, **Failed** or **Gave up** (every attempt was refused). The
+destination's own refusal is under the state. **Details** shows the attempts,
+the delivery key and what was sent, with **Copy**.
 
-An empty outbox is not evidence that a ticket was filed. The outbox holds work
-on its way out, and a delivered row leaves it. The audit trail is what proves a
-delivery happened.
+The list keeps delivered rows, so it is a history, not just what is in flight.
+It reads the newest 2,000 deliveries; when there are more, the counts say so.
 
-### Step 2 — Read the audit trail for one case
+### Step 3 — Retry where it works
 
-1. Copy the case id from the RCA case URL.
-2. Paste it into **RCA case id** under **Audit trail** and select **Filter**.
-3. Read the recorded transitions: when, which destination, which action, who
-   acted, the state change, and the result.
+**Retry** appears only where the server can act on it:
 
-An empty trail for a case means nothing was ever sent for it, in either
-direction. That points at the policy rather than at the provider. See
-[open tickets automatically from RCA](/incident-response/rca-ticketing).
+- a failed ServiceNow **Open ticket** asks again to open the ticket;
+- a failed ServiceNow update asks ServiceNow to sync the open ticket.
 
-The same read over the API:
+Other destinations offer no retry: fix the cause (usually the connection) and
+the next sweep sends them again. A close action (**Add close note**,
+**Resolve page**) is sent once and never retried: finish that ticket by hand.
 
-```bash
-curl -s -H "Authorization: Bearer $TOKEN" \
-  "http://localhost:8000/api/tickets/audit?corr_object_id=$CASE&limit=50"
-```
+### Step 4 — Check Tickets filed and History
 
-### Step 3 — Re-drive one case
-
-Select **Sync this case** on a row. It queues a fresh sync for that RCA case and
-adds a new outbox row. It does not replay the stuck row, and the page says so
-where the control is.
-
-### Step 4 — Sweep two-way integrations
-
-Select **Sync now**. It reads the current state of every bidirectional
-integration configured for your tenant and records what changed on the
-provider's side. It does not open or close a ticket.
-
-The count it reports can honestly be zero while integrations exist. Only
-bidirectional integrations are swept, so a one-way integration is not counted.
-It still delivers; it has no state to read back.
-
-```bash
-curl -s -X POST -H "Authorization: Bearer $TOKEN" \
-  http://localhost:8000/api/integrations/reconcile
-```
-
-```json
-{"reconciled_providers": 2}
-```
+**Tickets filed** lists every root cause with its ticket number, a link to the
+ticket and its state. **History** records every ticket action; filter it by a
+root-cause id (the whole id from the root cause's page address).
 
 ## Result
 
-A failed row carries the provider's refusal, so you know whether to fix a field
-mapping, a credential or a permission at the ticketing system. A case with no
-audit entries tells you the policy never fired. The page states which of those
-two you are looking at rather than showing one blank table for both.
+A failed row carries the destination's refusal, so you know whether to fix a
+field mapping, a credential or a permission at the ticketing system. A root
+cause with no deliveries and a destination that says **Opens tickets** means no
+rule matched it: use **Test a rule** to see why.
 
-Paging is explicit. The line under the table says either "this is the whole
-outbox" or "the first N of M rows", so a bounded page is never mistaken for the
-complete set.
+When a root cause has stayed closed through its quiet window, ServiceNow and
+Jira tickets get one closing note, Slack and Teams one **Cleared** follow-up,
+and a PagerDuty page is resolved. Correlix never closes a ServiceNow or Jira
+ticket: a person does, with a resolution code. **Tickets filed** shows such a
+ticket as **Cause cleared**. See
+[when a root cause closes](/incident-response/rca-ticketing#when-a-root-cause-closes).
 
 ## Vendor case routing
 
-Step 3 of **RCA Tickets** (optional) holds the paths a TAC escalation can open
+**Vendor cases** on the **RCA Tickets** page holds the paths a TAC escalation can open
 a vendor case through: the case connectors (Cisco, Juniper, Jira and the
 manual vendor portals) and this tenant's case routing — contacts, contracts
-and per-device overrides. Configure appears only on a connector that has
-something to set; a manual vendor portal holds your portal address, support
-desk and case-number shape. An escalation that is missing a detail names it
-and links straight back to this step.
+and per-device overrides. **Set up** (or **Settings**) opens a connector's
+settings in a pop-up; a manual vendor portal holds your portal address,
+support desk and case-number shape. Each vendor's contract folds into one row
+that says what is on file. An escalation that is missing a detail names it and
+links straight back here.
 
 ## Related
 

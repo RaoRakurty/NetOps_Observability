@@ -359,6 +359,12 @@ func Classify(question string, uiContext map[string]string) Plan {
 			Intent: "product_question", Modules: []string{"product_navigation"},
 			Mode: ModeProductAnswer, Entities: ent, Freshness: FreshnessConfig,
 		}
+	case classifyChangeAssist(q, question) != "":
+		// "review this change plan" / "upgrade steps for an ASR 1000" / "is
+		// edge-1 ready to upgrade?" → read-only change assistance, the same
+		// arms the model planner selects (change_assist_route.go). Before the
+		// baseline rule: a pasted plan may itself say "take a baseline".
+		return changeAssistPlan(classifyChangeAssist(q, question), ent)
 	case classifyBaseline(q) != "":
 		// "take a baseline of edge-1 before the change" / "compare edge-1 with
 		// its baseline" → Iris change assistance (baseline_answer.go): read-only
@@ -519,6 +525,13 @@ func (o *Orchestrator) ask(ctx context.Context, p Principal, question string, ui
 	// caller's own scope before anything routes; what does not resolve leaves
 	// the context and the answer says once that it was not used.
 	uiContext, o.view = o.bindView(ctx, p, uiContext)
+	// Every answer says which screen subject it dropped (none = nil), so a
+	// client carrying a subject across turns drops it too (N-E4 follow-ups).
+	defer func() {
+		if err == nil {
+			ans.ViewUnused = o.view.unusedKinds()
+		}
+	}()
 	if notes := o.view.disclosures(); len(notes) > 0 {
 		defer func() {
 			if err == nil {
@@ -624,6 +637,13 @@ func (o *Orchestrator) ask(ctx context.Context, p Principal, question string, ui
 			}
 		}
 		return o.answerSubject(ctx, p, question, plan)
+	}
+
+	// Read-only change assistance (change_assist_route.go): an explicit ask
+	// answered by its own arm before the compound split and the data arm — a
+	// pasted change plan is several sentences of DATA, never several questions.
+	if ans, handled, aerr := o.answerChangeAssist(ctx, p, question, &plan, uiContext); handled {
+		return ans, aerr
 	}
 
 	// Several questions in one message (route_policy.go): answered part by

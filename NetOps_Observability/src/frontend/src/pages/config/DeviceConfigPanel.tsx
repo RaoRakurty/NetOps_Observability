@@ -9,6 +9,12 @@
 // the version history, and — per row — the captured text, a unified diff
 // against the previous version or against golden, and promotion to golden.
 //
+// AUTO BASELINE (owner decision 2026-12-01). A device with no golden gets its
+// first successful backup as the baseline automatically; that version carries a
+// neutral "Auto baseline" chip and a one-line hint, and "Set golden" stays on
+// every version (the auto baseline included, to adopt it) — the operator's
+// choice always replaces an automatic one.
+//
 // SECURITY (§3 zero trust / §15 LLM02-adjacent). Configuration text is written
 // by the DEVICE. It is redacted server-side, but this component still treats it
 // as hostile input: every byte of config text and every diff line is rendered
@@ -35,13 +41,18 @@ import {
 } from "../../services/api";
 import { useWorkspace } from "../../context/workspace";
 import { ConfigDiffView } from "../../components/ConfigDiffView";
+import { StatusChip } from "../../components/kit";
 import { fmtDateTime } from "../../lib/time";
+import { runBackupNow } from "./backupNow";
 import {
-  BACKUP_BUSY_MESSAGE,
+  AUTO_BASELINE_HINT,
+  AUTO_BASELINE_LABEL,
+  BACKUP_LOGIN_HREF,
   DRIFT_LABEL,
   DRIFT_HELP,
   FEATURE_LABEL,
   FEATURE_OFF_HINT,
+  NO_GOLDEN_YET,
   NO_PERMISSION_MESSAGE,
   actionErrorMessage,
   classifyError,
@@ -49,11 +60,12 @@ import {
   driftTone,
   fmtBytes,
   fmtChurn,
+  isAutoBaseline,
   shortSha,
   statusBadge,
 } from "./configModel";
 
-type Notice = { tone: "good" | "bad"; text: string };
+type Notice = { tone: "good" | "bad"; text: string; loginLink?: boolean };
 type DiffView = { diff: ConfigDiffResult; title: string };
 
 // ── read-only, escaped text blocks ──────────────────────────────────────────
@@ -75,7 +87,7 @@ export function ConfigTextView({ doc }: { doc: ConfigText }) {
       <div className="ccw-code-h">
         <span className="mono" title={doc.sha}>
           {shortSha(doc.sha)} · {fmtDateTime(doc.captured_at)} · {fmtBytes(doc.size_bytes)}
-          {doc.golden ? " · golden" : ""}
+          {doc.golden ? (isAutoBaseline(doc) ? " · golden (auto)" : " · golden") : ""}
         </span>
         <button type="button" className="btn" onClick={copy} aria-label={`Copy configuration ${shortSha(doc.sha)}`}>
           {copied ? "Copied" : "Copy"}
@@ -98,6 +110,7 @@ export default function DeviceConfigPanel({ device }: { device: Device }) {
   const [status, setStatus] = useState<ConfigStatus | null>(null);
   const [versions, setVersions] = useState<ConfigVersion[]>([]);
   const [goldenSha, setGoldenSha] = useState<string | null>(null);
+  const [goldenAuto, setGoldenAuto] = useState(false);
   const [off, setOff] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -108,7 +121,6 @@ export default function DeviceConfigPanel({ device }: { device: Device }) {
   const [diff, setDiff] = useState<DiffView | null>(null);
   const [confirmSha, setConfirmSha] = useState<string | null>(null);
   const alive = useRef(true);
-  const timer = useRef<number | undefined>(undefined);
 
   const load = useCallback(async () => {
     try {
@@ -117,6 +129,7 @@ export default function DeviceConfigPanel({ device }: { device: Device }) {
       setStatus(st);
       setVersions(Array.isArray(page.items) ? page.items : []);
       setGoldenSha(page.golden_sha ?? null);
+      setGoldenAuto(Boolean(page.golden_sha) && page.golden_auto === true);
       setOff(false);
       setErr(null);
     } catch (e) {
@@ -140,7 +153,6 @@ export default function DeviceConfigPanel({ device }: { device: Device }) {
       .catch(() => { if (alive.current) setCanWrite(false); });
     return () => {
       alive.current = false;
-      if (timer.current !== undefined) window.clearTimeout(timer.current);
     };
   }, [load]);
 
@@ -180,21 +192,22 @@ export default function DeviceConfigPanel({ device }: { device: Device }) {
     }
   };
 
+  // Follows the capture to its end (backupNow.ts): the result — a new version
+  // or the reason it failed — is shown here, not a "queued" that never resolves.
   const backup = async () => {
     setBusy(true);
     setNotice(null);
     try {
-      const job = await api.configBackup(device.id);
+      const out = await runBackupNow(device.id, { start: api.configBackup, status: api.configStatus });
       if (!alive.current) return;
-      setNotice({
-        tone: "good",
-        text: `Backup queued — job ${job.job_id} (${job.status}). The capture appears in the version history once it lands.`,
-      });
-      timer.current = window.setTimeout(() => { void load(); }, 4000);
-    } catch (e) {
-      if (!alive.current) return;
-      const kind = classifyError(e);
-      setNotice({ tone: "bad", text: kind === "busy" ? BACKUP_BUSY_MESSAGE : actionErrorMessage(e) });
+      if (out.kind === "done") {
+        setNotice({ tone: "good", text: `Backed up${out.status.last_sha ? ` — version ${shortSha(out.status.last_sha)}` : ""}.` });
+      } else if (out.kind === "failed") {
+        setNotice({ tone: "bad", text: out.message, loginLink: out.loginMissing });
+      } else {
+        setNotice({ tone: "good", text: out.message });
+      }
+      await load();
     } finally {
       if (alive.current) setBusy(false);
     }
@@ -207,6 +220,7 @@ export default function DeviceConfigPanel({ device }: { device: Device }) {
       const r = await api.configSetGolden(device.id, sha);
       if (!alive.current) return;
       setGoldenSha(r.golden_sha);
+      setGoldenAuto(false); // a manual choice is never automatic
       setConfirmSha(null);
       setNotice({ tone: "good", text: `Golden baseline set to ${shortSha(r.golden_sha)}. Drift is now measured against this version.` });
       await load();
@@ -259,8 +273,11 @@ export default function DeviceConfigPanel({ device }: { device: Device }) {
         <span className="mini-meta">
           {goldenSha
             ? <>Golden baseline <span className="mono" title={goldenSha}>★ {shortSha(goldenSha)}</span></>
-            : "No golden baseline set — drift cannot be measured yet."}
+            : NO_GOLDEN_YET}
         </span>
+        {goldenSha && goldenAuto && (
+          <StatusChip kind="neutral" label={AUTO_BASELINE_LABEL} title={AUTO_BASELINE_HINT} />
+        )}
         {status?.next_scheduled_at && (
           <span className="mini-meta">Next scheduled {fmtDateTime(status.next_scheduled_at)}</span>
         )}
@@ -271,10 +288,13 @@ export default function DeviceConfigPanel({ device }: { device: Device }) {
           disabled={busy || canWrite === false}
           aria-label={`Back up the configuration of ${device.name || device.id} now`}
         >
-          {busy ? "Working…" : "Back up now"}
+          {busy ? "Backing up…" : "Back up now"}
         </button>
       </div>
 
+      {goldenSha && goldenAuto && (
+        <p className="mini-meta cfg-note">{AUTO_BASELINE_HINT}</p>
+      )}
       {status?.last_error && (
         <p className="mini-meta cfg-note" role="status">Last capture error: {status.last_error}</p>
       )}
@@ -283,6 +303,7 @@ export default function DeviceConfigPanel({ device }: { device: Device }) {
       )}
       <p className={`mini-meta cfg-note${notice?.tone === "bad" ? " cfg-bad" : ""}`} role="status" aria-live="polite">
         {notice?.text ?? ""}
+        {notice?.loginLink && <> <a className="dtv-link" href={BACKUP_LOGIN_HREF}>Set the backup login</a></>}
       </p>
 
       {versions.length === 0 ? (
@@ -310,11 +331,20 @@ export default function DeviceConfigPanel({ device }: { device: Device }) {
                 const d = driftOf(v.drift);
                 const prev = versions[i + 1];
                 const isGolden = v.golden || v.sha === goldenSha;
+                // The auto baseline keeps "Set golden" so an operator can adopt
+                // it; a manual golden is already the operator's choice.
+                const autoGolden = isGolden && (isAutoBaseline(v) || (v.sha === goldenSha && goldenAuto));
                 return (
                   <tr key={v.sha}>
                     <th scope="row" className="mono cfg-sha" title={v.sha}>
                       {isGolden && <span title="Golden baseline" aria-label="Golden baseline">★ </span>}
                       {short}
+                      {autoGolden && (
+                        <>
+                          {" "}
+                          <StatusChip kind="neutral" label={AUTO_BASELINE_LABEL} title={AUTO_BASELINE_HINT} />
+                        </>
+                      )}
                     </th>
                     <td>{fmtDateTime(v.captured_at)}</td>
                     <td>{fmtBytes(v.size_bytes)}</td>
@@ -351,7 +381,7 @@ export default function DeviceConfigPanel({ device }: { device: Device }) {
                             Diff golden
                           </button>
                         )}
-                        {!isGolden && v.status === "ok" && canWrite !== false && (
+                        {(!isGolden || autoGolden) && v.status === "ok" && canWrite !== false && (
                           confirmSha === v.sha ? (
                             <>
                               <button

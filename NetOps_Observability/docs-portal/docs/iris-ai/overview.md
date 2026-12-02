@@ -25,7 +25,7 @@ AI**. It opens docked beside the page; you can switch it to a floating overlay.
 | [Change assistance](/iris-ai/change-assistance) | Change-plan review, upgrade readiness, upgrade procedures and device baselines — all read-only. |
 | [Seasonal answers](/iris-ai/seasonal-answers) | "Is this normal for this time of week?" — how Iris compares with the same hour in earlier weeks. |
 | [Fixes and similar incidents](/iris-ai/resolutions) | Recording how a case was fixed, and "last time this was fixed by…". |
-| [Teach Iris your names](/iris-ai/iris-settings) | Names and aliases, questions Iris could not answer, and how it decided. |
+| [Facts, names or runbooks?](/iris-ai/iris-settings) | Which to use for what you want Iris to know, adding a name, and the Learning & review tools. |
 | [Investigation memory](/iris-ai/memory) | What Iris remembers, when, and why it is never a rule. |
 
 Administrators set all of this up on one page, **Administration → Iris**, with

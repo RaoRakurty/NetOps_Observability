@@ -6,7 +6,8 @@
 // What is pinned here:
 //  · the four state badges plus the honest "Never captured" edge
 //  · the versions table (sha, time, size, status, golden star, drift, churn)
-//  · Back up now: 202 → live-region job notice, 429 → "already running",
+//  · Back up now: 202 → followed to its end (new version or the failure
+//    reason), 409 → the no-login sentence + link, 429 → "already running",
 //    403 → inline no-permission line (the SERVER is the authority)
 //  · the feature-off card on 404/501 — a product state, not an error
 //  · XSS regression: hostile device config text and hostile diff lines reach
@@ -99,7 +100,7 @@ describe("state badge — four states plus the honest unknown", () => {
     ok({ state: "unknown", last_capture_at: undefined, golden_sha: null }, [], null);
     render(<DeviceConfigPanel device={DEVICE} />);
     expect(await screen.findByText("Never captured")).toBeTruthy();
-    expect(screen.getByText(/No golden baseline set/)).toBeTruthy();
+    expect(screen.getByText(/No golden baseline yet — the next successful backup becomes it/)).toBeTruthy();
     expect(screen.getByText(/An empty history means nothing was collected/)).toBeTruthy();
   });
 
@@ -143,14 +144,34 @@ describe("versions table", () => {
 });
 
 describe("Back up now", () => {
-  it("announces the queued job in a live region on 202", async () => {
+  it("follows the capture to its end and announces the new version in a live region", async () => {
     ok();
     configBackup.mockResolvedValue({ job_id: "job-42", status: "queued" });
     render(<DeviceConfigPanel device={DEVICE} />);
     fireEvent.click(await screen.findByRole("button", { name: /Back up/ }));
-    const live = await screen.findByText(/Backup queued — job job-42/);
+    const live = await screen.findByText(/Backed up — version cccccccccccc/, {}, { timeout: 5000 });
     expect(live.getAttribute("aria-live")).toBe("polite");
     expect(configBackup).toHaveBeenCalledWith("leaf1");
+  });
+
+  it("shows the reason when the capture fails after it was accepted", async () => {
+    ok({ state: "unknown", last_error: "The device rejected the backup login (wrong username, password or key)." });
+    configBackup.mockResolvedValue({ job_id: "job-43", status: "queued" });
+    render(<DeviceConfigPanel device={DEVICE} />);
+    fireEvent.click(await screen.findByRole("button", { name: /Back up/ }));
+    const live = await screen.findByText(/rejected the backup login/, { selector: "[aria-live]" }, { timeout: 5000 });
+    expect(live.className).toContain("cfg-bad");
+  });
+
+  it("says plainly that a login is needed, with a link to set it, on 409 backup_login_missing", async () => {
+    ok();
+    configBackup.mockRejectedValue(new Error(
+      '409 Conflict: {"code":"backup_login_missing","error":"No SSH login is set for configuration backup. Set a read-only login under Infrastructure → Config Drift → Backup login, then back up again."}'));
+    render(<DeviceConfigPanel device={DEVICE} />);
+    fireEvent.click(await screen.findByRole("button", { name: /Back up/ }));
+    expect(await screen.findByText(/No SSH login is set for configuration backup/)).toBeTruthy();
+    const link = screen.getByRole("link", { name: "Set the backup login" });
+    expect(link.getAttribute("href")).toBe("#/infrastructure/config-drift");
   });
 
   it("says a backup is already running on 429 instead of throwing an error", async () => {
@@ -271,6 +292,69 @@ describe("set golden", () => {
     fireEvent.click(await screen.findByRole("button", { name: `Set version ${short} as the golden baseline` }));
     fireEvent.click(screen.getByRole("button", { name: `Confirm version ${short} as the golden baseline` }));
     expect(await screen.findByText(/You do not have permission to do that/)).toBeTruthy();
+  });
+});
+
+describe("auto baseline (owner decision 2026-12-01)", () => {
+  const AUTO_VERSIONS: ConfigVersion[] = [
+    VERSIONS[0],
+    { ...VERSIONS[1], golden_auto: true },
+  ];
+  const autoPage = () => configVersions.mockResolvedValue({
+    device_id: "leaf1", items: AUTO_VERSIONS, golden_sha: GOLDEN_SHA, golden_auto: true, next_cursor: null,
+  });
+
+  it("marks the automatic golden with a neutral chip and a one-line hint", async () => {
+    ok();
+    autoPage();
+    const { container } = render(<DeviceConfigPanel device={DEVICE} />);
+    const table = await screen.findByRole("table", { name: /Configuration versions for leaf1/ });
+    const rows = table.querySelectorAll("tbody tr");
+    // On the golden row only — and as a NEUTRAL state chip (icon + word).
+    const chip = rows[1].querySelector(".kit-status");
+    expect(chip?.textContent).toBe("Auto baseline");
+    expect(chip?.getAttribute("data-tone")).toBe("neutral");
+    expect(rows[0].querySelector(".kit-status")).toBeNull();
+    expect(container.querySelector(".cfg-summary .kit-status")?.textContent).toBe("Auto baseline");
+    expect(screen.getByText("Set automatically from the first backup — choose another version any time")).toBeTruthy();
+  });
+
+  it("keeps Set golden on every version, the auto baseline included", async () => {
+    ok();
+    autoPage();
+    render(<DeviceConfigPanel device={DEVICE} />);
+    await screen.findByRole("table", { name: /Configuration versions for leaf1/ });
+    for (const sha of [HEAD_SHA, GOLDEN_SHA]) {
+      expect(screen.getByRole("button", { name: `Set version ${sha.slice(0, 12)} as the golden baseline` })).toBeTruthy();
+    }
+  });
+
+  it("shows no chip and no adopt button on a golden an operator chose", async () => {
+    ok();
+    const { container } = render(<DeviceConfigPanel device={DEVICE} />);
+    await screen.findByRole("table", { name: /Configuration versions for leaf1/ });
+    expect(container.querySelector(".kit-status")).toBeNull();
+    expect(screen.queryByText(/Set automatically from the first backup/)).toBeNull();
+    expect(screen.queryByRole("button", { name: `Set version ${GOLDEN_SHA.slice(0, 12)} as the golden baseline` })).toBeNull();
+  });
+
+  it("drops the chip once the operator chooses a version", async () => {
+    ok();
+    autoPage();
+    configSetGolden.mockImplementation(async () => {
+      configVersions.mockResolvedValue({
+        device_id: "leaf1", golden_sha: HEAD_SHA, golden_auto: false, next_cursor: null,
+        items: [{ ...VERSIONS[0], golden: true }, { ...VERSIONS[1], golden: false }],
+      });
+      return { device_id: "leaf1", golden_sha: HEAD_SHA, golden_auto: false };
+    });
+    const { container } = render(<DeviceConfigPanel device={DEVICE} />);
+    const short = HEAD_SHA.slice(0, 12);
+    fireEvent.click(await screen.findByRole("button", { name: `Set version ${short} as the golden baseline` }));
+    fireEvent.click(screen.getByRole("button", { name: `Confirm version ${short} as the golden baseline` }));
+    await waitFor(() => expect(configSetGolden).toHaveBeenCalledWith("leaf1", HEAD_SHA));
+    await waitFor(() => expect(container.querySelector(".kit-status")).toBeNull());
+    expect(screen.queryByText(/Set automatically from the first backup/)).toBeNull();
   });
 });
 

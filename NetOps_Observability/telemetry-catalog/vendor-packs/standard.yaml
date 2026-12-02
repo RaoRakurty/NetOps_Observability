@@ -175,7 +175,7 @@ grammars:
     summary: 'Session[ of {user}] given groups[ {groups}]'
     category: management_audit
     fields:
-      title: 'Session groups assigned on {host}[ to {user}]'
+      title: 'Session groups assigned on {host}[ to {user}][: {groups}]'
       correlation_key: 'audit:{device}:groups[:{usid}]'
       audit_user: '{user}'
       audit_action: 'groups_assigned'
@@ -270,7 +270,7 @@ grammars:
     summary: 'NETCONF action {action}[ on {target}]'
     category: management_audit
     fields:
-      title: 'NETCONF action {action} on {host}'
+      title: 'NETCONF action {action}[ on {target}] on {host}'
       correlation_key: 'netconf:{device}:{sid}'
       audit_action: 'action_{action}'
       audit_via: 'netconf'
@@ -323,7 +323,7 @@ grammars:
     summary: 'SSH login accepted[ for {user}][ from {src}][ ({method})]'
     category: management_audit
     fields:
-      title: 'SSH login accepted on {host}[ for {user}][ from {src}]'
+      title: 'SSH login accepted on {host}[ for {user}][ from {src}][ ({method})]'
       correlation_key: 'audit:{device}:ssh:{user}'
       audit_user: '{user}'
       audit_action: 'login_accepted'
@@ -340,7 +340,7 @@ grammars:
     summary: 'SSH connection ended before the banner[: {why}]'
     category: management_audit
     fields:
-      title: 'SSH connection ended before the banner on {host}'
+      title: 'SSH connection ended before the banner on {host}[: {why}]'
       correlation_key: 'audit:{device}:ssh_probe'
       audit_action: 'banner_probe'
       audit_via: 'ssh'
@@ -380,7 +380,7 @@ grammars:
     summary: 'Syslog daemon (re)started, syslogd {version}[ ({mode})]'
     category: system_lifecycle
     fields:
-      title: 'Syslog daemon on {host} (re)started (syslogd {version})'
+      title: 'Syslog daemon on {host} (re)started (syslogd {version})[ ({mode})]'
       correlation_key: 'syslogd:{device}'
     fidelity: lab_validated
 
@@ -407,7 +407,7 @@ grammars:
     summary: 'NTP stepped the clock by {step} s (status {status})'
     category: time_sync
     fields:
-      title: 'NTP stepped the clock on {host} by {step} s'
+      title: 'NTP stepped the clock on {host} by {step} s (status {status})'
       correlation_key: 'ntp:{device}'
     metrics:
       clock_step_s: step
@@ -422,7 +422,7 @@ grammars:
     summary: 'NTP {event|ntp_event}[: {detail}] (status {status})'
     category: time_sync
     fields:
-      title: 'NTP on {host} {event|ntp_event}'
+      title: 'NTP on {host} {event|ntp_event}[: {detail}] (status {status})'
       correlation_key: 'ntp:{device}'
     fidelity: lab_validated
 
@@ -438,7 +438,7 @@ grammars:
     summary: 'Kernel connection tracking started: {buckets} buckets, {max} entries max'
     category: system_lifecycle
     fields:
-      title: 'Kernel connection tracking started on {host} ({max} entries max)'
+      title: 'Kernel connection tracking started on {host}: {buckets} buckets, {max} entries max'
       correlation_key: 'kernel:{device}:conntrack'
     metrics:
       conntrack_buckets: buckets
@@ -837,7 +837,7 @@ fixtures:
     appname: sshd
     message: 'Accepted publickey for svc-user from 192.0.2.1 port 35112 ssh2: RSA SHA256:scrubbed'
     expect:
-      title: 'SSH login accepted on vEdge-1 for svc-user from 192.0.2.1'
+      title: 'SSH login accepted on vEdge-1 for svc-user from 192.0.2.1 (publickey)'
       audit_user: svc-user
       audit_action: login_accepted
       audit_source: '192.0.2.1:35112'
@@ -1005,7 +1005,7 @@ fixtures:
       parser_status: parsed
       event_type: ntp_clock_step
       summary: 'NTP stepped the clock by +28.800702 s (status c61c)'
-      title: 'NTP stepped the clock on vEdge-1 by +28.800702 s'
+      title: 'NTP stepped the clock on vEdge-1 by +28.800702 s (status c61c)'
       event_category: time_sync
       dedup_key: 'vEdge-1|ntpd|ntp_clock_step'
       correlation_key: 'ntp:vEdge-1'
@@ -1043,7 +1043,7 @@ fixtures:
       parser_status: parsed
       event_type: ntp_no_sys_peer
       summary: 'NTP has no time source selected (no system peer) (status c618)'
-      title: 'NTP on vEdge-1 has no time source selected (no system peer)'
+      title: 'NTP on vEdge-1 has no time source selected (no system peer) (status c618)'
       event_category: time_sync
       correlation_key: 'ntp:vEdge-1'
     signal: null
@@ -1057,7 +1057,7 @@ fixtures:
     expect:
       parser_status: parsed
       event_type: ntp_clock_sync
-      title: 'NTP on vEdge-1 synchronised the clock'
+      title: 'NTP on vEdge-1 synchronised the clock (status c615)'
       correlation_key: 'ntp:vEdge-1'
     signal: null
 
@@ -1095,7 +1095,7 @@ fixtures:
       parser_status: parsed
       event_type: kernel_conntrack_init
       summary: 'Kernel connection tracking started: 7168 buckets, 28672 entries max'
-      title: 'Kernel connection tracking started on vEdge-1 (28672 entries max)'
+      title: 'Kernel connection tracking started on vEdge-1: 7168 buckets, 28672 entries max'
       event_category: system_lifecycle
       dedup_key: 'vEdge-1|kernel|kernel_conntrack_init'
       metrics:

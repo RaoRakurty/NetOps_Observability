@@ -2,19 +2,19 @@
 // Copyright 2026 Correlix
 
 // IrisAdmin.test.tsx — Administration → Iris, ONE page with four tabs (owner
-// decision 2026-11-19, "consolidate"). Asserted here:
+// decision 2026-11-19, "consolidate"; redesigned 2026-11-30 as checklists).
+// Asserted here:
 //   · tab routing: #/admin/iris/<tab> opens that tab, a click writes the hash,
-//     a hash change switches the tab, an unknown tab is the first one;
-//   · the AI models form moved here from the Iris drawer UNCHANGED in
-//     behaviour: the same calls, the same probe confirmation, MCP sent only
-//     when touched (these tests moved from tabs/Iris.routing.test.tsx and
-//     tabs/Iris.mcpAccess.test.tsx with the form);
-//   · permissions: an operator gets an honest note, a platform owner the
-//     platform form, a workspace administrator the workspace form; the
-//     workspace-scoped Iris tools keep the drawer's condition (workspace
+//     a hash change switches the tab, an unknown tab is the first one; every tab
+//     carries its icon (visual language);
+//   · AI models is a checklist with the same calls under the same gates: an
+//     operator gets an honest note, the platform owner the platform model and
+//     the workspace table, a workspace administrator its own model; the platform
+//     owner inside a workspace sees BOTH, titled; D1 "Remove key" keeps the
+//     models; D2 the probe switch sends only the probe change;
+//   · the workspace-scoped Iris tools keep the drawer's condition (workspace
 //     administrator, assistant on, query tools licensed) and say why otherwise.
-// The three pages that became tabs keep their own tests (NetworkContext,
-// TenantRunbooks, IrisLearning); here they are stubs that prove placement.
+// The dialogs and the Knowledge tab have their own tests (pages/admin/iris/*).
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, cleanup, act, within } from "@testing-library/react";
 import IrisAdmin, { irisAdminTab, irisAdminHref } from "./IrisAdmin";
@@ -28,6 +28,7 @@ const setCopilotConfig = vi.fn();
 const setAITenantAccess = vi.fn();
 const setAITenantConfig = vi.fn();
 const testAITenantConfig = vi.fn();
+const chatConnections = vi.fn();
 
 vi.mock("../../services/api", () => ({
   api: {
@@ -40,11 +41,14 @@ vi.mock("../../services/api", () => ({
     setAITenantAccess: (...a: unknown[]) => setAITenantAccess(...a),
     setAITenantConfig: (...a: unknown[]) => setAITenantConfig(...a),
     testAITenantConfig: (...a: unknown[]) => testAITenantConfig(...a),
+    chatConnections: (...a: unknown[]) => chatConnections(...a),
   },
 }));
-vi.mock("./NetworkContext", () => ({ default: () => <div data-testid="stub-network-context" /> }));
-vi.mock("./TenantRunbooks", () => ({ default: () => <div data-testid="stub-runbooks" /> }));
-vi.mock("./OutputViews", () => ({ default: () => <div data-testid="stub-output-views" /> }));
+vi.mock("./iris/KnowledgeTab", () => ({
+  default: ({ workspaceTools, workspaceNote }: { workspaceTools: boolean; workspaceNote: string }) => (
+    <div data-testid="stub-knowledge" data-tools={String(workspaceTools)}>{workspaceTools ? "" : workspaceNote}</div>
+  ),
+}));
 vi.mock("./IrisLearning", () => ({ default: () => <div data-testid="stub-learning" /> }));
 vi.mock("../../components/IrisVocabulary", () => ({
   default: ({ part }: { part?: string }) => <div data-testid={`stub-vocab-${part ?? "all"}`} />,
@@ -62,6 +66,11 @@ const row = {
   tenant_id: "t-a", name: "Acme", assistant_enabled: true, investigations_enabled: true,
   mcp_enabled: false, probes_enabled: false, key_present: false, no_platform_key: false, max_calls: 0, daily_tokens: 0,
 };
+const PLATFORM_CFG = { provider: "anthropic", model: "claude-sonnet-4-6", feature_enabled: true, key_present: true,
+  key_source: "stored", providers: ["gemini", "anthropic", "openai"], recommended };
+const WS_CFG = { assistant_enabled: true, investigations_enabled: true, probes_available: true, probes_enabled: false,
+  provider: "anthropic", model: "claude-sonnet-4-6", model_fast: "claude-haiku-4-5", model_strong: "claude-opus-4-8",
+  key_present: true, platform_key_available: true, no_platform_key: false, providers: ["gemini", "anthropic", "openai"], recommended };
 
 function operator() {
   copilotConfig.mockRejectedValue(new Error("403"));
@@ -69,9 +78,8 @@ function operator() {
   aiTenantConfig.mockRejectedValue(new Error("403"));
 }
 function keyedOwner(tenants = [row], extra: Record<string, unknown> = {}) {
-  copilotConfig.mockResolvedValue({ provider: "anthropic", model: "claude-sonnet-4-6", feature_enabled: true, key_present: true,
-    key_source: "stored", providers: ["gemini", "anthropic", "openai"], recommended });
-  aiTenants.mockResolvedValue({ tenants, tools_feature: true, mcp_feature: false, probes_feature: false, ...extra });
+  copilotConfig.mockResolvedValue(PLATFORM_CFG);
+  aiTenants.mockResolvedValue({ tenants, tools_feature: true, mcp_feature: false, probes_feature: false, defaults: { max_calls: 4, daily_tokens: 250000 }, ...extra });
   aiTenantConfig.mockRejectedValue(new Error("400 platform owners configure the assistant in platform settings"));
 }
 function keylessOwner() {
@@ -80,24 +88,24 @@ function keylessOwner() {
   aiTenants.mockResolvedValue({ tenants: [] });
   aiTenantConfig.mockRejectedValue(new Error("400"));
 }
-function workspaceAdmin(assistant = true) {
+function workspaceAdmin(assistant = true, over: Record<string, unknown> = {}) {
   copilotConfig.mockRejectedValue(new Error("403"));
   aiTenants.mockRejectedValue(new Error("403"));
-  aiTenantConfig.mockResolvedValue({ assistant_enabled: assistant, provider: "anthropic", model: "", key_present: false,
-    platform_key_available: true, no_platform_key: false, providers: ["gemini", "anthropic", "openai"], recommended });
+  aiTenantConfig.mockResolvedValue({ ...WS_CFG, assistant_enabled: assistant, ...over });
 }
 
 async function renderAt(hash: string) {
   window.location.hash = hash;
   render(<IrisAdmin />);
-  await act(async () => { for (let i = 0; i < 6; i++) await Promise.resolve(); });
+  await act(async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); });
 }
 
 beforeEach(() => {
   for (const f of [copilotConfig, aiTenants, aiTenantConfig, features, testCopilotConfig, setCopilotConfig,
-    setAITenantAccess, setAITenantConfig, testAITenantConfig]) f.mockReset();
-  features.mockResolvedValue({ copilot: true, ai_entitlements: ["ai.chat", "ai.nlquery"] });
+    setAITenantAccess, setAITenantConfig, testAITenantConfig, chatConnections]) f.mockReset();
+  features.mockResolvedValue({ copilot: true, ai_entitlements: ["ai.chat", "ai.nlquery"], ai_models: { state: "on", licensed: true, models_on: true, investigations_on: true } });
   setAITenantAccess.mockResolvedValue({});
+  chatConnections.mockResolvedValue({ switch_on: true, connections: [] });
 });
 afterEach(() => { cleanup(); window.location.hash = ""; });
 
@@ -119,20 +127,19 @@ describe("Administration → Iris — tab routing (#/admin/iris/<tab>)", () => {
     const tabs = within(screen.getByRole("tablist")).getAllByRole("tab");
     expect(tabs.map((t) => t.textContent)).toEqual(["AI models", "Knowledge", "Learning & review", "Investigations"]);
     expect(tabs[0].getAttribute("aria-selected")).toBe("true");
+    for (const t of tabs) expect(t.querySelector("svg")).not.toBeNull(); // every tab has its icon
     expect(screen.getByRole("tabpanel").getAttribute("data-tab")).toBe("ai-models");
   });
 
   it("a deep link opens its tab, a click writes the hash, a hash change switches the tab", async () => {
     operator();
     await renderAt("#/admin/iris/knowledge");
-    expect(screen.getByTestId("stub-network-context")).toBeTruthy();
-    expect(screen.getByTestId("stub-runbooks")).toBeTruthy();
-    expect(screen.getByTestId("stub-output-views")).toBeTruthy();
+    expect(screen.getByTestId("stub-knowledge")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("tab", { name: "Learning & review" }));
     expect(window.location.hash).toBe(irisAdminHref("review"));
     expect(screen.getByTestId("stub-learning")).toBeTruthy();
-    expect(screen.queryByTestId("stub-network-context")).toBeNull();
+    expect(screen.queryByTestId("stub-knowledge")).toBeNull();
 
     await act(async () => {
       window.location.hash = "#/admin/iris/investigations";
@@ -147,28 +154,43 @@ describe("Administration → Iris — who sees what", () => {
     operator();
     await renderAt("#/admin/iris/ai-models");
     expect(screen.getByTestId("iris-models-none").textContent).toMatch(/Only an administrator/);
-    expect(screen.queryByText("Test connection")).toBeNull();
-    expect(screen.getByText("These are per workspace. Open a workspace to see them.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Connect|Change/ })).toBeNull();
     fireEvent.click(screen.getByRole("tab", { name: "Investigations" }));
     expect(screen.queryByTestId("stub-vocab-investigations")).toBeNull();
     expect(screen.getByText("These are per workspace. Open a workspace to see them.")).toBeTruthy();
   });
 
-  it("the platform owner gets the platform form and the workspace access list, not the workspace tools", async () => {
+  it("the platform owner gets the licence row, the platform model and the workspace table", async () => {
     keyedOwner();
     await renderAt("#/admin/iris/ai-models");
-    expect(screen.getByText("Test connection")).toBeTruthy();
-    expect(screen.getByText("Workspace access")).toBeTruthy();
-    expect(screen.queryByTestId("stub-vocab-chat")).toBeNull();
+    expect(within(screen.getByTestId("iris-row-licence")).getByText("On")).toBeTruthy();
+    const model = screen.getByTestId("iris-row-platform-model");
+    expect(within(model).getByRole("heading").textContent).toContain("Model connection");
+    expect(within(model).getByText("Connected")).toBeTruthy();
+    expect(within(screen.getByTestId("iris-workspace-table")).getByText("Acme")).toBeTruthy();
+    expect(screen.queryByTestId("iris-row-workspace-model")).toBeNull();
+    // Slack and Teams is per workspace: the platform view says why.
+    expect(within(screen.getByTestId("iris-row-chat")).getByText("These are per workspace. Open a workspace to see them.")).toBeTruthy();
   });
 
-  it("a workspace administrator with the assistant on gets the workspace form and every workspace tool on its tab", async () => {
+  it("the platform owner inside a workspace sees both models, titled", async () => {
+    copilotConfig.mockResolvedValue(PLATFORM_CFG);
+    aiTenants.mockResolvedValue({ tenants: [row], tools_feature: true });
+    aiTenantConfig.mockResolvedValue(WS_CFG);
+    await renderAt("#/admin/iris/ai-models");
+    expect(within(screen.getByTestId("iris-row-platform-model")).getByRole("heading").textContent).toContain("Platform model");
+    expect(within(screen.getByTestId("iris-row-workspace-model")).getByRole("heading").textContent).toContain("This workspace's model");
+  });
+
+  it("a workspace administrator with the assistant on gets its own model and every workspace tool", async () => {
     workspaceAdmin(true);
     await renderAt("#/admin/iris/ai-models");
-    expect(screen.getByText("Your workspace's AI. Keys are encrypted and never shown again.")).toBeTruthy();
+    expect(within(screen.getByTestId("iris-row-workspace-model")).getByText("Own key")).toBeTruthy();
+    fireEvent.click(within(screen.getByTestId("iris-row-chat")).getByRole("button", { name: "Connect" }));
     expect(screen.getByTestId("stub-vocab-chat")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
     fireEvent.click(screen.getByRole("tab", { name: "Knowledge" }));
-    expect(screen.getByTestId("stub-vocab-knowledge")).toBeTruthy();
+    expect(screen.getByTestId("stub-knowledge").getAttribute("data-tools")).toBe("true");
     fireEvent.click(screen.getByRole("tab", { name: "Learning & review" }));
     expect(screen.getByTestId("stub-vocab-review")).toBeTruthy();
     fireEvent.click(screen.getByRole("tab", { name: "Investigations" }));
@@ -178,7 +200,7 @@ describe("Administration → Iris — who sees what", () => {
   it("with the assistant off, the workspace tools say so instead of disappearing", async () => {
     workspaceAdmin(false);
     await renderAt("#/admin/iris/knowledge");
-    expect(screen.queryByTestId("stub-vocab-knowledge")).toBeNull();
+    expect(screen.getByTestId("stub-knowledge").getAttribute("data-tools")).toBe("false");
     expect(screen.getByText("Iris is turned off for this workspace.")).toBeTruthy();
   });
 
@@ -191,120 +213,68 @@ describe("Administration → Iris — who sees what", () => {
   });
 });
 
-describe("Administration → Iris → AI models — connect a model (tracker 337 C2/C3/C5)", () => {
-  it("with no key, the guided step stands in for the form; \"Not now\" shows the full form", async () => {
+describe("Administration → Iris → AI models — the dialogs open from their rows", () => {
+  it("with no key, the platform row offers Connect, which opens the guided dialog", async () => {
     keylessOwner();
     await renderAt("#/admin/iris/ai-models");
-    expect(await screen.findByTestId("connect-model-step")).toBeTruthy();
-    expect(document.querySelector(".op-modelinput")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Not now" }));
-    expect(screen.queryByTestId("connect-model-step")).toBeNull();
-    expect(document.querySelector(".op-modelinput")).toBeTruthy();
+    const model = screen.getByTestId("iris-row-platform-model");
+    expect(within(model).getByText("Not connected")).toBeTruthy();
+    fireEvent.click(within(model).getByRole("button", { name: "Connect" }));
+    expect(screen.getByTestId("connect-model-wizard")).toBeTruthy();
+    expect(screen.getByRole("dialog").textContent).toContain("Connect a model");
   });
 
-  it("picking a provider fills the recommended models (C2)", async () => {
-    keyedOwner([]);
+  it("a workspace row's Edit opens its access dialog; nothing is written on open", async () => {
+    keyedOwner([row]);
     await renderAt("#/admin/iris/ai-models");
-    fireEvent.click(screen.getByText("Google"));
-    expect(screen.getByRole("note").textContent).toMatch(/Free-tier Gemini keys/);
-    fireEvent.click(screen.getByText("Anthropic"));
-    const model = document.querySelector(".op-modelinput") as HTMLInputElement;
-    expect(model.value).toBe("claude-sonnet-4-6");
-    expect(screen.queryByRole("note")).toBeNull(); // the free-tier warning is Gemini's
-  });
-
-  it("Test connection sends the draft key and shows a plain verdict, never the provider's text", async () => {
-    keyedOwner([]);
-    copilotConfig.mockResolvedValue({ provider: "gemini", model: "", feature_enabled: true, key_present: true, key_source: "stored",
-      providers: ["gemini", "anthropic", "openai"], recommended });
-    testCopilotConfig.mockResolvedValue({ ok: false, provider: "gemini", model: "gemini-flash-lite-latest", latency_ms: 210, error_class: "auth" });
-    await renderAt("#/admin/iris/ai-models");
-    fireEvent.change(screen.getByPlaceholderText("Saved — leave blank to keep"), { target: { value: "AIza-draft" } });
-    await act(async () => { fireEvent.click(screen.getByText("Test connection")); });
-    // Every tier field of the form is sent (2026-11-12): blanks are tested as
-    // the provider's recommended models, each with its own verdict.
-    expect(testCopilotConfig).toHaveBeenCalledWith({ provider: "gemini", key: "AIza-draft", model: "", model_fast: "", model_strong: "" });
-    expect((await screen.findByTestId("connection-test")).textContent).toContain("The provider rejected this key.");
-  });
-
-  it("Save writes the platform settings and says so on the page (the drawer used to close)", async () => {
-    keyedOwner([]);
-    setCopilotConfig.mockResolvedValue({ provider: "anthropic", model: "claude-sonnet-4-6", feature_enabled: true, key_present: true });
-    await renderAt("#/admin/iris/ai-models");
-    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Save" })); });
-    expect(setCopilotConfig).toHaveBeenCalledTimes(1);
-    expect(screen.getByText("Saved.")).toBeTruthy();
-  });
-});
-
-// Iris settings → Workspace access: the read-only MCP opt-in (tracker 337
-// N-I5). Moved from tabs/Iris.mcpAccess.test.tsx with the form. The box is
-// disabled until the platform switch (IRIS_MCP, Features page) is on, and an
-// edit that does not touch MCP never sends it — so a row from an older server
-// can never switch MCP off by omission.
-describe("AI models → Workspace access — read-only MCP per workspace", () => {
-  it("is disabled until the platform switch is on", async () => {
-    keyedOwner([row], { mcp_feature: false });
-    await renderAt("#/admin/iris/ai-models");
-    expect((screen.getByTestId("iris-mcp-toggle") as HTMLInputElement).disabled).toBe(true);
-  });
-
-  it("turns MCP on for one workspace and sends only that change", async () => {
-    keyedOwner([row], { mcp_feature: true });
-    await renderAt("#/admin/iris/ai-models");
-    const box = screen.getByTestId("iris-mcp-toggle") as HTMLInputElement;
-    expect(box.disabled).toBe(false);
-    await act(async () => { fireEvent.click(box); });
-    expect(setAITenantAccess).toHaveBeenCalledWith("t-a", expect.objectContaining({ mcp_enabled: true }));
-  });
-
-  it("never sends mcp_enabled for an edit that did not touch it", async () => {
-    keyedOwner([{ ...row, mcp_enabled: true }], { mcp_feature: true });
-    await renderAt("#/admin/iris/ai-models");
-    await act(async () => { fireEvent.click(screen.getByLabelText("Assistant")); });
-    expect(setAITenantAccess).toHaveBeenCalledTimes(1);
-    expect(setAITenantAccess.mock.calls[0][1]).not.toHaveProperty("mcp_enabled");
-  });
-});
-
-// N-I3: the workspace's active-probe opt-in. Moved from tabs/Iris.routing.test.tsx.
-describe("AI models → Workspace access — active probes opt-in", () => {
-  it("is disabled, and says why, until the installation turns active probes on", async () => {
-    keyedOwner([row], { probes_feature: false });
-    await renderAt("#/admin/iris/ai-models");
-    expect((screen.getByTestId("iris-probes-toggle") as HTMLInputElement).disabled).toBe(true);
-    expect(screen.getByTestId("iris-probes-risk").textContent).toMatch(/Features page/);
-    expect(screen.getByTestId("iris-probes-risk").textContent).toMatch(/Nothing is sent from a customer device/);
-  });
-
-  it("states the risk and asks before turning on, then sends the acknowledgement", async () => {
-    keyedOwner([row], { probes_feature: true });
-    setAITenantAccess.mockResolvedValue({ ...row, probes_enabled: true });
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
-    await renderAt("#/admin/iris/ai-models");
-    const toggle = screen.getByTestId("iris-probes-toggle") as HTMLInputElement;
-    expect(toggle.disabled).toBe(false);
-    await act(async () => { fireEvent.click(toggle); });
-    expect(confirm).toHaveBeenCalledTimes(1);
-    expect(String(confirm.mock.calls[0][0])).toMatch(/3 pings, one traceroute/);
-    expect(setAITenantAccess).toHaveBeenCalledWith("t-a", expect.objectContaining({ probes_enabled: true, probes_acknowledged: true }));
-    confirm.mockRestore();
-  });
-
-  it("sends nothing when the administrator declines", async () => {
-    keyedOwner([row], { probes_feature: true });
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
-    await renderAt("#/admin/iris/ai-models");
-    await act(async () => { fireEvent.click(screen.getByTestId("iris-probes-toggle")); });
+    fireEvent.click(screen.getByRole("button", { name: "Edit Acme" }));
+    expect(screen.getByTestId("workspace-access-modal")).toBeTruthy();
     expect(setAITenantAccess).not.toHaveBeenCalled();
-    confirm.mockRestore();
   });
 
-  it("an error from the server is shown, never hidden", async () => {
-    keyedOwner([row], { mcp_feature: true });
-    setAITenantAccess.mockRejectedValue(new Error("500"));
+  it("D1: Remove key sends the saved provider and models with clear_key, so they are kept", async () => {
+    workspaceAdmin(true);
+    setAITenantConfig.mockResolvedValue({ ...WS_CFG, key_present: false });
     await renderAt("#/admin/iris/ai-models");
-    await act(async () => { fireEvent.click(screen.getByTestId("iris-mcp-toggle")); });
-    expect(screen.getByRole("alert").textContent).toBeTruthy();
+    fireEvent.click(within(screen.getByTestId("iris-row-workspace-model")).getByRole("button", { name: "Remove key" }));
+    await act(async () => { fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Remove key" })); });
+    expect(setAITenantConfig).toHaveBeenCalledWith({
+      provider: "anthropic", model: "claude-sonnet-4-6", model_fast: "claude-haiku-4-5", model_strong: "claude-opus-4-8",
+      no_platform_key: false, clear_key: true,
+    });
+    expect(screen.getByText("Key removed.")).toBeTruthy();
+  });
+
+  it("D2: the workspace's probe switch states the risk, needs the acknowledgement and sends ONLY the probe change", async () => {
+    workspaceAdmin(true);
+    setAITenantConfig.mockResolvedValue({ ...WS_CFG, probes_enabled: true });
+    await renderAt("#/admin/iris/ai-models");
+    fireEvent.click(within(screen.getByTestId("iris-tenant-probes")).getByRole("button", { name: "Turn on" }));
+    const d = screen.getByRole("dialog");
+    expect(d.textContent).toMatch(/3 pings, one traceroute/);
+    const on = within(d).getByRole("button", { name: "Turn on" }) as HTMLButtonElement;
+    expect(on.disabled).toBe(true);
+    fireEvent.click(within(d).getByTestId("iris-probes-ack"));
+    await act(async () => { fireEvent.click(on); });
+    expect(setAITenantConfig).toHaveBeenCalledWith({ probes_enabled: true, probes_acknowledged: true });
+    expect(screen.getByText("Active probes are on.")).toBeTruthy();
+  });
+
+  it("the probe row is not offered until the installation offers active probes", async () => {
+    workspaceAdmin(true, { probes_available: false });
+    await renderAt("#/admin/iris/ai-models");
+    const probes = screen.getByTestId("iris-tenant-probes");
+    expect(within(probes).getByText("Not available")).toBeTruthy();
+    expect(within(probes).queryByRole("button", { name: /Turn/ })).toBeNull();
+  });
+
+  it("the licence row says when the add-on is missing and links the licence page", async () => {
+    keyedOwner();
+    features.mockResolvedValue({ copilot: true, ai_entitlements: ["ai.chat", "ai.nlquery"], ai_models: { state: "unlicensed", licensed: false, models_on: false, investigations_on: false } });
+    await renderAt("#/admin/iris/ai-models");
+    const lic = screen.getByTestId("iris-row-licence");
+    expect(within(lic).getByText("Not licensed")).toBeTruthy();
+    fireEvent.click(within(lic).getByRole("button", { name: "Licence" }));
+    expect(window.location.hash).toBe("#/admin/licence");
   });
 });

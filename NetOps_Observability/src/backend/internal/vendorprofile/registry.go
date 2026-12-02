@@ -287,6 +287,8 @@ func build(docs []vendorDoc) (*Registry, error) {
 				PlatformRank:     d.PlatformRank,
 				RunningConfigCmd: d.RunningConfigCmd,
 				VolatileRules:    append([]VolatileRule(nil), d.VolatileRules...),
+				Interactive:      d.Interactive,
+				NoPagerSuffix:    d.NoPagerSuffix,
 			}
 			r.configFamilies = append(r.configFamilies, d.ID)
 			if err := r.indexConfigVolatile(d.ID, d.VolatileRules); err != nil {
@@ -1186,6 +1188,17 @@ func (r *Registry) ConfigCaptureCommand(vendor string) (string, bool) {
 		return "", false
 	}
 	return cc.RunningConfigCmd, true
+}
+
+// ConfigCaptureInteractive reports whether a capture family's CLI must be
+// driven through an interactive PTY shell (it answers no SSH exec), and the
+// closed pager-off suffix to append to its command there.
+func (r *Registry) ConfigCaptureInteractive(family string) (interactive bool, noPagerSuffix string) {
+	cc, ok := r.configCap[strings.ToLower(strings.TrimSpace(family))]
+	if !ok {
+		return false, ""
+	}
+	return cc.Interactive, cc.NoPagerSuffix
 }
 
 // ConfigVolatileRuleNames returns the documented volatile-rule names for a

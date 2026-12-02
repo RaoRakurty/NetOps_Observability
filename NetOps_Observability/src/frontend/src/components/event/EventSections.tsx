@@ -154,9 +154,11 @@ export function EventHeader({ view, actions, close, titleId }: { view: EventView
       <div className="evd-head-tile" aria-hidden="true"><EvIcon name={icon} size={30} /></div>
       <div className="evd-head-main">
         <div className="evd-head-line">
+          {/* The severity is said once: the tile beside the headline carries its glyph,
+              the pill its word. The pill drew the same glyph again, so an Info event
+              read "Info Info" (owner, 2026-11-30). */}
           {view.severity.label && (
             <span className="evd-sev-pill" data-testid="event-severity">
-              <EvIcon name={icon} size={15} className="evd-sev-pill-ico" />
               {view.severity.label}
             </span>
           )}

@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Correlix
 
-// Iris vocabulary panel E2E (workspace AI settings) — tracker 337 N-E5.
-// Drives the real panel on Administration → Iris → Knowledge (it moved out of
-// the Iris drawer's settings, owner 2026-11-19 "consolidate") against the faked Iris API
-// (./irisBackend.ts) and proves:
+// Iris names and "Try a question" E2E — tracker 337 N-E5. Names live on
+// Administration → Iris → Knowledge → Names (an "Add name" dialog, 2026-11-30);
+// "Try a question" moved to Learning & review with it. Against the faked Iris
+// API (./irisBackend.ts) it proves:
 //   · adding a name whose target is ambiguous OFFERS a choice and saves nothing
 //     until the operator picks one — never an automatic guess;
-//   · "Check a name" shows how Iris resolves a phrase and how sure it is;
+//   · a typed name then WAITS for a second administrator (owner O12): the
+//     proposer sees "Waiting for a second administrator" and can only withdraw
+//     it; another administrator approves it and only then is it a name;
+//   · the dialog's preview shows how Iris reads a name today and how sure it is;
 //   · "Try a question" runs inside one server conversation, a follow-up rides
 //     the same conversation, and "New conversation" starts a fresh one;
 //   · a question Iris cannot place says so and runs nothing;
@@ -43,9 +46,18 @@ function resolve(text: string, types: string[]): Json {
 
 async function openPanel(page: Page) {
   const fake = await bootIris(page, { tenantConfig: TENANT_CONFIG, converse, resolve });
-  await page.goto("/#/admin/iris/knowledge");
+  await page.goto("/#/admin/iris/review");
   await expect(panel(page)).toBeVisible();
-  await expect(panel(page).getByText("No names yet.")).toBeVisible();
+  return fake;
+}
+
+const names = (page: Page) => page.getByTestId("iris-row-names");
+const nameDialog = (page: Page) => page.getByTestId("add-name-modal");
+
+async function openNames(page: Page) {
+  const fake = await bootIris(page, { tenantConfig: TENANT_CONFIG, converse, resolve });
+  await page.goto("/#/admin/iris/knowledge");
+  await expect(names(page).getByText("No names yet.")).toBeVisible();
   return fake;
 }
 
@@ -55,47 +67,88 @@ async function ask(page: Page, q: string) {
 }
 
 test("adding a name with an ambiguous target offers a choice and never auto-saves", async ({ page }) => {
-  const fake = await openPanel(page);
-  const p = panel(page);
-  await p.getByLabel("Name your team uses").fill("HQ firewall");
-  await expect(p.getByLabel("Kind")).toHaveValue("device");
-  await p.getByLabel("What it refers to").fill("fw-hq");
-  await p.getByRole("button", { name: "Add", exact: true }).click();
+  const fake = await openNames(page);
+  await names(page).getByRole("button", { name: "Add name" }).click();
+  const d = nameDialog(page);
+  await d.getByLabel("Name your team uses").fill("HQ firewall");
+  await expect(d.getByLabel("Kind")).toHaveValue("device");
+  await d.getByLabel("What it refers to").fill("fw-hq");
+  await d.getByRole("button", { name: "Add", exact: true }).click();
 
-  const choice = p.getByTestId("iris-alias-candidates");
-  await expect(choice.getByText("Which one did you mean?")).toBeVisible();
+  const choice = d.getByTestId("iris-alias-candidates");
+  await expect(choice.getByText("Which one?")).toBeVisible();
   await expect(choice.getByRole("button")).toHaveText(["device:fw-hq-01", "device:fw-hq-02"]);
-  expect(fake.resolves).toEqual([{ text: "fw-hq", types: ["device"] }]);
+  expect(fake.resolves.at(-1)).toEqual({ text: "fw-hq", types: ["device"] });
   expect(fake.aliasPuts).toEqual([]); // offered, not saved
-  await expect(p.getByText("No names yet.")).toBeVisible();
 
   await choice.getByRole("button", { name: "device:fw-hq-02" }).click();
-  const list = p.getByTestId("iris-alias-list");
-  await expect(list).toContainText("HQ firewall → Device device:fw-hq-02");
-  await expect(p.getByText("1 of 2000 used.")).toBeVisible();
-  await expect(choice).toHaveCount(0);
+  await expect(d).toHaveCount(0);
   // The body carries exactly the three fields — never a tenant.
   expect(fake.aliasPuts).toEqual([{ entity_type: "device", entity_id: "device:fw-hq-02", alias: "HQ firewall" }]);
 
+  // It waits for a second administrator: not a name yet, and the proposer
+  // cannot approve their own.
+  await expect(names(page).getByRole("status")).toHaveText("Saved. Iris uses the name once a second administrator approves it.");
+  const waiting = names(page).getByTestId("iris-alias-pending");
+  await expect(waiting).toContainText("HQ firewall");
+  await expect(waiting).toContainText("device:fw-hq-02");
+  await expect(waiting).toContainText("Waiting for a second administrator");
+  await expect(waiting.getByRole("button", { name: "Approve HQ firewall" })).toHaveCount(0);
+  await expect(names(page).getByText("0 of 2000 · 1 waiting for approval")).toBeVisible();
+  await expect(names(page).getByText("No names yet.")).toBeVisible();
+
+  // A second administrator approves it; now it is a name.
+  fake.you = "bob";
+  await page.reload();
+  await names(page).getByTestId("iris-alias-pending").getByRole("button", { name: "Approve HQ firewall" }).click();
+  const list = names(page).getByTestId("iris-alias-list");
+  await expect(list).toContainText("HQ firewall");
+  await expect(list).toContainText("device:fw-hq-02");
+  await expect(names(page).getByText("1 of 2000")).toBeVisible();
+  await expect(names(page).getByTestId("iris-alias-pending")).toHaveCount(0);
+  expect(fake.aliasReviews).toEqual([{ verb: "approve", body: { entity_type: "device", alias: "HQ firewall" } }]);
+
   // Removing it goes back to empty.
   await list.getByRole("button", { name: "Remove HQ firewall" }).click();
-  await expect(p.getByText("No names yet.")).toBeVisible();
+  await expect(names(page).getByText("No names yet.")).toBeVisible();
 });
 
-test("checking a name shows how Iris resolves it and how sure it is", async ({ page }) => {
-  await openPanel(page);
-  const p = panel(page);
-  await p.getByLabel("Name to check").fill("HQ firewall");
-  await p.getByRole("button", { name: "Check", exact: true }).click();
-  const ref = p.getByTestId("iris-check").getByTestId("iris-ref");
-  await expect(ref).toContainText("HQ firewall → Device device:fw-hq-02");
-  await expect(ref).toContainText("(your team's name, 99% sure)");
+test("a proposer can withdraw a waiting name; an administrator can decline one", async ({ page }) => {
+  const fake = await openNames(page);
+  for (const [name, target] of [["core one", "device:core-1"], ["core two", "device:core-2"]]) {
+    await names(page).getByRole("button", { name: "Add name" }).click();
+    const d = nameDialog(page);
+    await d.getByLabel("Name your team uses").fill(name);
+    await d.getByLabel("What it refers to").fill(target);
+    await d.getByRole("button", { name: "Add", exact: true }).click();
+    await expect(d).toHaveCount(0);
+  }
+  const waiting = names(page).getByTestId("iris-alias-pending");
+  await waiting.getByRole("button", { name: "Withdraw core one" }).click();
+  await expect(waiting).not.toContainText("core one");
+  fake.you = "bob";
+  await page.reload();
+  await names(page).getByTestId("iris-alias-pending").getByRole("button", { name: "Decline core two" }).click();
+  await expect(names(page).getByTestId("iris-alias-pending")).toHaveCount(0);
+  await expect(names(page).getByText("No names yet.")).toBeVisible();
+  expect(fake.aliasReviews.map((r) => r.verb)).toEqual(["decline", "decline"]);
+});
 
-  await p.getByLabel("Name to check").fill("nothing-like-it");
-  await p.getByRole("button", { name: "Check", exact: true }).click();
-  await expect(p.getByTestId("iris-check-none")).toHaveText("Iris does not recognize that name.");
+test("the Add-name preview shows how Iris reads a name and how sure it is", async ({ page }) => {
+  await openNames(page);
+  await names(page).getByRole("button", { name: "Add name" }).click();
+  const d = nameDialog(page);
+  await d.getByLabel("Name your team uses").fill("HQ firewall");
+  await d.getByLabel("What it refers to").click(); // leaving the name field reads it
+  const ref = d.getByTestId("iris-check").getByTestId("iris-ref");
+  await expect(ref).toContainText("device:fw-hq-02");
+  await expect(ref).toContainText("your team's name, 99% sure");
+
+  await d.getByLabel("Name your team uses").fill("nothing-like-it");
+  await d.getByLabel("What it refers to").click();
+  await expect(d.getByTestId("iris-check-none")).toHaveText("Iris does not recognize it yet.");
   // N-C2: an unrecognised name offers the opt-in model suggestion — offered, never run unasked.
-  await expect(p.getByTestId("iris-check").getByRole("button", { name: "Ask the AI model what I meant" })).toBeVisible();
+  await expect(d.getByTestId("iris-check").getByRole("button", { name: "Ask the AI model what it means" })).toBeVisible();
 });
 
 test("a question and its follow-up share one conversation; 'New conversation' starts another", async ({ page }) => {

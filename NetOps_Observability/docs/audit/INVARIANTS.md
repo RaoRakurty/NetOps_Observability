@@ -1234,3 +1234,31 @@ unattributed by design until tracker 372.
 - Tests: `src/correlation/test_if_admin_cause_388.py` — the stamp per vendor port shape; admin up / unknown / unreadable / another tenant / eviction state no cause; a polled shutdown, the same beside its admin trap, and beside the port's traffic drop → no object; oper down with no cause, a fault kind on the port, and a BGP drop on the box → one object; `handle_metric` hands the stamped attrs to the episode detector.
 - Replay pin: `FIXTURE_GOLDEN` re-frozen with `engine` the only moved leaf (recomputed with ENGINE_SEMVER patched back to 3.9.0 → the old hash exactly).
 - NOT covered: an SR OS / EOS syslog line at opening severity with no cause still opens the component (fail-closed, tracker 388 (b)/(d)); the rig measurement of 385/388 (§10a, §23) is owed.
+
+## 46. A closed root cause closes its tickets' loop once — BUILT, not proven against a live ServiceNow/Jira/PagerDuty (owner O11, 2026-12-01)
+
+**Notify everywhere, auto-resolve only pages: once a root cause has stayed closed through its settle window, each filed ticket gets exactly one close action, and a closed root cause never opens, reopens or updates a ticket.**
+
+| Invariant | Status | Proof |
+|---|---|---|
+| ServiceNow/Jira get ONE note, Slack/Teams ONE cleared follow-up (Problem ID + evidence link, never an "Opened" alert), PagerDuty ONE resolve; ServiceNow/Jira are never resolved | ✅ | **BUILD** — `TestCloseLifecycleServiceNowNotesOnceAndNeverResolves`, `TestCloseLifecycleEveryDestination`, `TestCloseChatDestinationsPostOneClearedFollowUp` (real Slack/Teams adapters against fake webhooks) |
+| Nothing is sent until the object has been `closed` for the settle window (default 15 m = `CORR_QUIESCE_S`), re-read every sweep; an object that is open again gets nothing | ✅ | **BUILD** — `TestDecideCloseAction`, `TestCloseFlapSendsNothing` |
+| A merged object is never acted on; the survivor closes on its own | ✅ | **BUILD** — `TestCloseMergedActsOnSurvivorOnly` |
+| One close per ticket: idempotency key + the audit ledger; a dead-lettered close is not re-sent; a replayed close is an audited no-op | ✅ | **BUILD** — `TestCloseRetryThenDeadLetterIsNotResent`, `TestClosePermanentRefusalDeadLettersAtOnce`, `TestCloseNoteReplayIsANoop` |
+| A person resolving the ticket after the close note never makes Correlix file the cause again (flap suppression 0) | ✅ | **BUILD** — `TestCloseNoteNeverStartsAResolveRecreateCycle`, `TestStaleCreateAndUpdateAfterCloseAreNoops`, `TestClosedObjectNeverCreatesOrUpdates` |
+| Each close is stamped with and visible to its link's own tenant only; a foreign-owned object row is refused and counted | ✅ | **BUILD** — `TestCloseIsTenantIsolated`, `TestCloseSweepGuards` |
+| The corr_current state read passes only UUIDs and runs at platform scope with the row tenant checked | ✅ | **BUILD** — `TestReadCorrObjectStates` |
+| Observed against a real ServiceNow / Jira / PagerDuty / Slack / Teams | ❌ **not run** | Fakes only. Owed: one lab root cause through quiesce → note/resolve. |
+
+## 47. Iris names: one approval rule — BUILT (owner O12, 2026-12-01)
+
+**A typed name, like a learned name and a fact, reaches Iris only after a second administrator approves it.**
+
+| Invariant | Status | Proof |
+|---|---|---|
+| A typed name waits (`202`); Iris never reads a waiting name; the proposer, an API key and a non-administrator cannot approve; approval re-runs every check and records both people | ✅ | **BUILD** — `TestTypedNameWaitsForASecondAdministrator`, `TestDecliningATypedName`, `entityalias` `TestProposeThenApproveByAnotherPerson`, `TestApproveRechecksAndDecline` |
+| A single-administrator workspace keeps the platform owner (acting in the workspace) as the second person; the Global view cannot approve | ✅ | **BUILD** — `TestPlatformOwnerCanBeTheSecondAdministrator` |
+| Names approved before the rule stay active | ✅ | **BUILD** — `TestExistingNamesStayActive` |
+| A waiting name is invisible to, and unapprovable/undeclinable by, another tenant (as_tenant walk ignored, smuggled tenant refused) | ✅ | **BUILD** — `TestPendingNameIsTenantIsolated`, `entityalias` `TestPendingIsTenantScoped` |
+| Without the pending store a typed name is refused, never written straight to the active names | ✅ | **BUILD** — `TestTypedNameWithoutAReviewStoreIsRefused` |
+| Storage | ⚠ file/kv collection | Waiting names are a per-tenant `tenantKV` collection (`IRIS_ALIASES_PENDING_FILE`), filtered by tenant in the store like the active names; no PG table, so no RLS leg. |

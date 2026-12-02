@@ -39,7 +39,7 @@ grammars:
     native_code: lvl
     category: management_audit
     fields:
-      title: 'SSH login on {host} by {user} from {src}'
+      title: 'SSH login on {host} by {user} from {src} ({svc})'
       correlation_key: 'ssh:{device}:{user}:{src}'
       audit_user: '{user}'
       audit_action: 'session_created'

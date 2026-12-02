@@ -65,15 +65,15 @@ curl -s -H "Authorization: Bearer $TOKEN" \
 }
 ```
 
-Both devices above read `changed` with `golden_sha: null`: they have been
-captured once, and with no baseline set there is nothing for them to be in sync
-with.
+Both devices above read `changed` with `golden_sha: null`: they were captured
+before automatic baselines, and with no baseline set there is nothing for them
+to be in sync with. Their next successful backup becomes their baseline.
 
 ## The four states
 
 | State | What it means |
 |---|---|
-| `in_sync` | This capture matches the previous one, and either no golden is set or the golden matches too |
+| `in_sync` | This capture matches the previous one, and either no golden is set or the golden matches too. Also the capture that became the automatic baseline |
 | `changed` | This capture differs from the capture before it |
 | `drifted` | A golden baseline is set and this capture differs from it |
 | `unknown` | Not assessed. Nothing has been captured, or the last capture failed |
@@ -82,8 +82,11 @@ with.
 from its known-good state is the louder fact. A device with no golden baseline
 can never be `drifted`.
 
-The first capture of a device is `changed`, not `in_sync`. There is nothing yet
-for it to be in sync with.
+The first successful capture of a device becomes its automatic golden baseline,
+so it reads `in_sync`: it is the baseline. If a device already had captures but
+no baseline, the capture that becomes the baseline still reads `in_sync`, and
+when it differs from the capture before it, the change is still counted and
+still sent to correlation as a `changed` finding.
 
 `unknown` is never rendered green. It is an absence of assessment, not a clean
 result.

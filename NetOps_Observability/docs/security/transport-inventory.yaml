@@ -787,8 +787,8 @@
       "exception": {
         "owner": "platform-eng",
         "accepted": "2026-09-02",
-        "review_by": "2026-12-02",
-        "reason": "PENDING OWNER RATIFICATION BEFORE THIS LANE MAY BE ENABLED ANYWHERE. The exception covers a hop that is OFF in every shipped profile: default compose loads gnmic.yaml (no bus output) and compose.tls.yml pins the flag false. It is declared, not accepted for production — enabling it on the base compose puts canonical MetricEvents on the plaintext :9092 listener with no producer identity, the same posture as vector-kafka/goflow2-kafka there, and enabling it under mTLS is impossible until the SVID + netops.metrics produce grant land (the target row). Short review_by on purpose: this row must be closed by shipping the mTLS shape or by removing the lane, not renewed indefinitely."
+        "review_by": "2027-03-02",
+        "reason": "PENDING OWNER RATIFICATION BEFORE THIS LANE MAY BE ENABLED ANYWHERE. The exception covers a hop that is OFF in every shipped profile: default compose loads gnmic.yaml (no bus output) and compose.tls.yml pins the flag false. It is declared, not accepted for production — enabling it on the base compose puts canonical MetricEvents on the plaintext :9092 listener with no producer identity, the same posture as vector-kafka/goflow2-kafka there, and enabling it under mTLS is impossible until the SVID + netops.metrics produce grant land (the target row). Short review_by on purpose: this row must be closed by shipping the mTLS shape or by removing the lane, not renewed indefinitely. Owner re-review 2026-12-02: unchanged; the lane is still OFF in every shipped profile and still pending ratification before it may be enabled; next review 2027-03-02."
       }
     },
     {

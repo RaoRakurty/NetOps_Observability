@@ -183,7 +183,8 @@ GET `/api/tickets/outbox`, GET `/api/tickets/audit`. Add `ticket_status` to
   and `runtime_state`: `active` (this policy governs), `shadowed`
   (+`runtime_policy_id/name`), `held`, or `opted_out`. The simulator never
   reserves idempotency or enqueues.
-- **Merged objects:** manual create/sync on a merged correlation returns **409**
+- **Merged objects:** (the close sweep never acts on a merged object either.)
+  Manual create/sync on a merged correlation returns **409**
   with `requested_correlation_id`, `canonical_correlation_id` (the TERMINAL
   survivor — merge chains followed ≤5 hops, cycle-safe, never across a tenant
   boundary) and `merge_depth`. Checked after the ownership guard, so the
@@ -225,9 +226,44 @@ link stored, ticket_status in API, UI card).
 
 Make targets: `test-ticketing-unit · -integration · -e2e · test-servicenow-mock`.
 
+## When a root cause closes (owner decision O11, 2026-12-01)
+
+Owner, verbatim: "approved all of them" — **notify everywhere, auto-resolve only
+pages.** This replaces the MVP non-goal "no auto-close by default".
+
+| Destination | Close action (outbox `action`) | Ticket state at the destination |
+|---|---|---|
+| ServiceNow | ONE work note (`close_note`): "Root cause cleared at <time>; Correlix evidence: <link>" | unchanged — a person resolves it with a resolution code |
+| Jira | ONE comment (`close_note`), same text | unchanged — never transitioned to Done |
+| PagerDuty | `resolve`, same dedup key as the trigger | resolved |
+| Slack, Teams | ONE "Cleared" follow-up (`close_note`, `ClearedPoster`) naming the Problem ID + evidence link; incoming webhooks cannot thread, so it is a follow-up, never a new alert | n/a |
+
+Mechanics (`internal/ticketing/close.go`, driven from `ticketing_sweeper.go`):
+
+- **When.** The engine closes an object after `CORR_QUIESCE_S` (900 s) unseen; a
+  flap inside that window keeps the SAME object open. The close sweep then
+  waits `RCA_TICKETING_CLOSE_SETTLE` (default 15 m = the quiesce window) from the
+  closed version's write time (`corr_current.created_at`) and re-reads the
+  CURRENT state every sweep: not still `closed` → nothing.
+- **Which tickets.** Links-first: a bounded, rotating page of live links (status
+  `open`/`updated`, real `sys_id`) — only a ticket that was actually filed gets
+  a close action, and an unconnected destination is skipped like the create
+  path. A `merged` object is never acted on: the survivor carries the problem.
+  The object row's tenant must equal the link's tenant (invariant; counted).
+- **Once.** Idempotency key `system:action:tenant:corr:sha(sys_id)`; a close
+  that was delivered or dead-lettered (audit ledger) is never re-enqueued, so a
+  refusing destination is not re-asked every minute. Successful note → link
+  `cleared` (still `Open()`: the ticket lives until a person closes it, and the
+  inbound sync still moves it to resolved/closed).
+- **No resolve → re-create cycle.** `DecideSweepAction` never creates or updates
+  for a `closed`/`merged` object; the worker no-ops a stale create/update on a
+  `cleared` link. Proven by `TestCloseNoteNeverStartsAResolveRecreateCycle`.
+- Metrics: `netops_ticketing_close_{actions_enqueued,already_tried,tenant_mismatch,failures}_total`.
+
 ## Non-goals (MVP)
 
-No bidirectional sync · no auto-close by default · ServiceNow first (Jira/PD later,
+No bidirectional sync · ServiceNow/Jira tickets are never closed by Correlix (a
+person closes them; see above) · ServiceNow first (Jira/PD later,
 same outbox/policy model) · no raw-alert tickets · no Redpanda→ServiceNow direct ·
 never bypass the correlation object · internal/debug checks never create
 customer-facing tickets.

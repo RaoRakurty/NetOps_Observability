@@ -30,6 +30,8 @@ export const SUGGESTION_IGNORED =
   "The AI model suggested a layout Iris does not have, so it was ignored and the standard layout is shown.";
 
 export interface IrisFake {
+  /** Every GET /api/correlations query string (tracker 386: the noticed-dot reads). */
+  corrReads: string[];
   /** Every /api/ai/ask body, in order. */
   asks: { question: string; context?: Record<string, string>; conversation_id?: string }[];
   /** Every POST /api/ai/conversations (a conversation started). */
@@ -38,6 +40,10 @@ export interface IrisFake {
   messages: { id: string; question: string; tz?: string }[];
   /** Every PUT /api/ai/aliases body. */
   aliasPuts: Json[];
+  /** Every POST /api/ai/aliases/{approve,decline} (owner O12). */
+  aliasReviews: { verb: string; body: Json }[];
+  /** Who the caller is for the names list ("you"); set it to switch to a second administrator. */
+  you: string;
   /** Every POST /api/ai/entities/resolve body. */
   resolves: { text: string; types: string[] }[];
   /** The conversations the server holds; delete one to model a restart/expiry. */
@@ -46,6 +52,8 @@ export interface IrisFake {
   accepts: string[];
   /** Every POST /api/copilot/config/test body (tracker 337 C3). */
   connTests: Json[];
+  /** Every PUT /api/copilot/config body (the Connect-a-model wizard's save). */
+  configPuts: Json[];
 }
 
 export interface IrisBackendOptions {
@@ -57,6 +65,8 @@ export interface IrisBackendOptions {
   copilotConfig?: Json | null;
   /** POST /api/copilot/config/test verdict (tracker 337 C3). */
   connTest?: Json;
+  /** GET /api/features (default: { copilot: true }). */
+  features?: Json;
   /** The /api/ai/ask answer for a question (conversation_id is stamped by the fake). */
   answer?: (question: string) => Json | { status: number; body: Json };
   /** The conversation-message answer (IrisConversationAnswer minus conversation_id/turn). */
@@ -69,6 +79,10 @@ export interface IrisBackendOptions {
    * answer (a proxy cut it); null answers JSON as an older server would.
    */
   stream?: (question: string) => { events: Json[] } | "break" | null;
+  /** GET /api/devices (the inventory a device page opens from). */
+  devices?: Json[];
+  /** GET /api/correlations?state=open — the engine's open RCA objects (tracker 386). */
+  openCorrelations?: Json[];
 }
 
 export const TENANT_ME = {
@@ -192,8 +206,9 @@ export function clarifyAnswer(): Json {
 // ---- the fake ------------------------------------------------------------------
 
 export async function bootIris(page: Page, opts: IrisBackendOptions = {}): Promise<IrisFake> {
-  const fake: IrisFake = { asks: [], started: [], messages: [], aliasPuts: [], resolves: [], live: new Set(), accepts: [], connTests: [] };
+  const fake: IrisFake = { corrReads: [], asks: [], started: [], messages: [], aliasPuts: [], aliasReviews: [], you: "alice", resolves: [], live: new Set(), accepts: [], connTests: [], configPuts: [] };
   const aliases: Json[] = [];
+  const pendingAliases: Json[] = [];
   let convSeq = 0;
   const turns = new Map<string, Json[]>();
 
@@ -213,13 +228,22 @@ export async function bootIris(page: Page, opts: IrisBackendOptions = {}): Promi
     if (p === "/api/scopes") {
       return json({ scopes: [{ tenant_id: "t_acme", tenant_name: "Acme", org_id: "org-acme", org_name: "Acme", region: "us" }], all_tenants: false });
     }
-    if (p === "/api/features") return json({ copilot: true });
+    if (p === "/api/features") return json(opts.features ?? { copilot: true });
     if (p === "/api/copilot/config/test" && method === "POST") {
       if (!opts.copilotConfig) return json({ error: "forbidden" }, 403);
       fake.connTests.push(body());
       return json(opts.connTest ?? { ok: true, provider: "gemini", model: "gemini-flash-lite-latest", latency_ms: 420, tested_at: FIXED_NOW });
     }
-    if (p === "/api/copilot/config") return opts.copilotConfig ? json(opts.copilotConfig) : json({ error: "forbidden" }, 403);
+    if (p === "/api/copilot/config") {
+      if (!opts.copilotConfig) return json({ error: "forbidden" }, 403);
+      if (method === "PUT") {
+        const b = body();
+        fake.configPuts.push(b);
+        const { key, ...rest } = b;
+        return json({ ...opts.copilotConfig, ...rest, key_present: Boolean(key) || Boolean(opts.copilotConfig.key_present) });
+      }
+      return json(opts.copilotConfig);
+    }
     if (p === "/api/ai/tenants") return opts.copilotConfig ? json({ tenants: [] }) : json({ error: "forbidden" }, 403);
     if (p === "/api/ai/tenant-config") {
       return opts.tenantConfig ? json(opts.tenantConfig) : json({ error: "forbidden" }, 403);
@@ -275,16 +299,20 @@ export async function bootIris(page: Page, opts: IrisBackendOptions = {}): Promi
     }
 
     if (p === "/api/ai/aliases") {
-      if (method === "GET") return json({ aliases: aliases.length ? aliases : null, max: 2000 });
+      if (method === "GET") {
+        return json({ aliases: aliases.length ? aliases : null, max: 2000, pending: pendingAliases.length ? pendingAliases : null,
+          max_pending: 200, you: fake.you, can_approve: true });
+      }
       if (method === "PUT") {
+        // Owner O12: a typed name waits for a second administrator.
         const b = body();
         fake.aliasPuts.push(b);
         const saved = {
           tenant_id: "t_acme", entity_type: b.entity_type, entity_id: b.entity_id, alias: b.alias,
-          norm: String(b.alias).toLowerCase(), source: "operator", created_by: "alice", created_at: FIXED_NOW,
+          norm: String(b.alias).toLowerCase(), source: "operator", created_by: fake.you, created_at: FIXED_NOW,
         };
-        aliases.push(saved);
-        return json(saved);
+        pendingAliases.push(saved);
+        return json({ state: "waiting_for_second_administrator", alias: saved }, 202);
       }
       if (method === "DELETE") {
         const i = aliases.findIndex((a) => a.entity_type === url.searchParams.get("entity_type") && a.alias === url.searchParams.get("alias"));
@@ -293,6 +321,23 @@ export async function bootIris(page: Page, opts: IrisBackendOptions = {}): Promi
         return route.fulfill({ status: 204, body: "" });
       }
     }
+    if ((p === "/api/ai/aliases/approve" || p === "/api/ai/aliases/decline") && method === "POST") {
+      const b = body();
+      const verb = p.endsWith("approve") ? "approve" : "decline";
+      fake.aliasReviews.push({ verb, body: b });
+      const i = pendingAliases.findIndex((a) => a.entity_type === b.entity_type && a.alias === b.alias);
+      if (i < 0) return json({ error: "not found" }, 404);
+      const cur = pendingAliases[i];
+      if (verb === "approve") {
+        if (cur.created_by === fake.you) return json({ error: "a second administrator must approve: you proposed this name" }, 403);
+        pendingAliases.splice(i, 1);
+        const active = { ...cur, approved_by: fake.you, approved_at: FIXED_NOW };
+        aliases.push(active);
+        return json({ state: "active", alias: active });
+      }
+      pendingAliases.splice(i, 1);
+      return route.fulfill({ status: 204, body: "" });
+    }
     if (p === "/api/ai/entities/resolve" && method === "POST") {
       const b = body() as { text: string; types: string[] };
       fake.resolves.push(b);
@@ -300,6 +345,16 @@ export async function bootIris(page: Page, opts: IrisBackendOptions = {}): Promi
     }
 
     if (p.startsWith("/api/incidents")) return json([]);
+    if (p === "/api/devices" && method === "GET") return json(opts.devices ?? []);
+    // What the Devices page reads beside the inventory (an empty workspace).
+    if (p === "/api/alerts" && method === "GET") return json([]);
+    if (p === "/api/sites" && method === "GET") return json([]);
+    if (p === "/api/devices/locations" && method === "GET") return json({ devices: [] });
+    if (p === "/api/correlations" && method === "GET") {
+      fake.corrReads.push(url.search);
+      const open = url.searchParams.get("state") === "open" ? (opts.openCorrelations ?? []) : [];
+      return json({ data: open, next_cursor: "" });
+    }
     if (p.startsWith("/api/correlations")) return json({ data: [], meta: [] });
     return json({});
   });

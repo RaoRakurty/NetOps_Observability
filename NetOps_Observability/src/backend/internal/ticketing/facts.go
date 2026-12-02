@@ -25,6 +25,10 @@ type CorrFacts struct {
 	Signature         string
 	WindowStart       time.Time
 	WindowEnd         time.Time
+	// ObjectState is the engine lifecycle state of the object (open | closed |
+	// merged; "" when unknown). A closed or merged object never creates or
+	// updates a ticket — closing is the close sweep's job (close.go).
+	ObjectState string
 	// ConsistencyIssues: P1 fact-level contradictions found while projecting
 	// the facts (rca.TicketFactConsistencyIssues — the emitter-side quality
 	// gate). Non-empty holds every RCA-derived emission with an observable

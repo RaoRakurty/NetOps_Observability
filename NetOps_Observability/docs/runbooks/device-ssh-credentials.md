@@ -30,24 +30,35 @@ interchangeable, and only two of them share a store.
 
 | Identity | Who uses it | Where it is configured | Scope |
 |---|---|---|---|
-| `CONFIG_BACKUP_SSH_*` | configuration backup + drift; and, by documented fallback, the protocol-diagnostics and TAC collectors | `deployment/docker/.env` | platform-global |
+| **Backup login** | configuration backup + drift | **UI**: Infrastructure → Config Drift → Backup login (`GET/PUT/DELETE /api/config/backup-login`) | per tenant, plus a platform default set by the platform owner; sealed under the scope's DEK |
+| `CONFIG_BACKUP_SSH_*` | the install-time default for configuration backup (used only when no backup login resolves); and, by documented fallback, the protocol-diagnostics and TAC collectors | `deployment/docker/.env` | platform-global |
 | `PROTOCOL_DIAG_SSH_*` | protocol-diagnostics collect + TAC collect — a dedicated diagnostics identity | `deployment/docker/.env` | platform-global |
 | Active Verification SSH credential | the active-verification engine only | **UI**: Settings → Verification (`GET/PUT /api/settings/verification`) | per tenant, sealed under the tenant DEK |
 
-**The product path today covers only the third row.** Active Verification has a
-real sealed-credential UI (write-only, never echoed back, sealed under the
-tenant's vault DEK). Configuration backup and the diagnostics/TAC collectors do
-**not** read it — they read the environment. So for capture and TAC collection
-the supported path is the environment file below, and that is a deliberate
-statement of today's state, not an aspiration: there is no "test credential"
-button and no credential-store row for these two identities.
+**Configuration backup is set in the product (2026-11-30).** A capture of a
+device uses, in order: the device's OWNING tenant's backup login; else the
+platform default (the platform owner's "All tenants" or Provider view of the
+same card); else the install-time `CONFIG_BACKUP_SSH_*` below; else it is
+refused, and "Back up now" answers *"No SSH login is set for configuration
+backup…"* (HTTP 409, code `backup_login_missing`) at the click. The password /
+key is write-only, sealed under the scope's vault DEK, and never returned.
+Changing a tenant's login needs infrastructure write; the platform default is
+platform-owner only. Source of truth: `internal/configstore/login.go` and
+`configGateway()` in `src/backend/main.go`.
+
+Active Verification has its own sealed-credential UI. The diagnostics/TAC
+collectors still read only the environment (below) — they do not read the
+backup login.
 
 *(For completeness: the SNMP credential/profile UI under Administration → SNMP
 Credentials manages SNMP v2c/v3 material only. It has no SSH fields.)*
 
 ---
 
-## 2. Setting it (the environment path)
+## 2. Setting it (the environment path — install-time default)
+
+For configuration backup prefer the product path above; the environment values
+are only the fallback when no backup login is set.
 
 `deployment/docker/.env` is generated at install and **gitignored**. Edit it in
 place on the host; never commit it, never paste its values into a ticket, a chat
@@ -170,7 +181,9 @@ curl -s "$API/api/devices/leaf1/config/status" -H "Authorization: Bearer $TOKEN"
 ```
 
 `config/status` returns `last_capture_at`, `last_sha`, `golden_sha` and — when
-the last attempt failed — `last_error`. **A 202 from step 1 is not evidence of
+the last attempt failed — `last_error`. `golden_sha` is filled by the first
+successful capture of a device with no golden (the automatic baseline; an
+operator's "Set golden" replaces it). **A 202 from step 1 is not evidence of
 anything**: the capture is detached, so a dead credential shows up only as a
 `last_error` here (and a scrubbed api log line), never as an HTTP error.
 

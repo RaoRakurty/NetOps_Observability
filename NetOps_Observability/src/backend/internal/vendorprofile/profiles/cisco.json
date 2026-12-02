@@ -52,6 +52,17 @@
     ],
     "platform_rank": 20,
     "running_config_cmd": "show running-config",
+    "platform_dialects": [
+      {
+        "id": "viptela",
+        "platform_contains": ["viptela", "vedge"],
+        "platform_rank": 15,
+        "running_config_cmd": "show running-config",
+        "interactive": true,
+        "no_pager_suffix": "| nomore",
+        "notes": "Cisco SD-WAN vEdge (Viptela OS). LIVE-VERIFIED 2026-12-01 on the lab (vEdge-51 192.168.222.101, Viptela 20.6.1; inventory platform \"cisco Viptela SNMP agent\"): the CLI accepts a non-interactive SSH exec and prints NOTHING, so the vendor-level exec capture would store an empty config; in an interactive shell `show running-config` pages at the terminal height (--More--), so the one command is sent with `| nomore`. Ranked 15, ahead of cisco (20), because the platform text also contains \"cisco\"."
+      }
+    ],
     "volatile_rules": [
       {
         "name": "building-config",

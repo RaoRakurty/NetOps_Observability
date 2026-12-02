@@ -152,6 +152,9 @@ func (e errStore) Put(context.Context, string, bool, configstore.Version) error 
 func (e errStore) SetGolden(context.Context, string, bool, string, string) error {
 	return e.err
 }
+func (e errStore) SetAutoGolden(context.Context, string, bool, string, string) (bool, error) {
+	return false, e.err
+}
 func (e errStore) RecordDrift(context.Context, string, bool, string, string, string, int, int) error {
 	return e.err
 }

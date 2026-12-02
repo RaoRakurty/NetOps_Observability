@@ -25,6 +25,19 @@
     {"id": "r-live-006", "expect": "not_product", "question": "are my integrations healthy?"},
     {"id": "r-inv-001", "expect": "investigation", "question": "A user says an application is slow. Is it the network, the provider or the application?"},
     {"id": "r-inv-002", "expect": "investigation", "question": "bgp neighbor down on edge-1"},
-    {"id": "r-inv-003", "expect": "investigation", "question": "the site is not working"}
+    {"id": "r-inv-003", "expect": "investigation", "question": "the site is not working"},
+    {"id": "r-irisadm-001", "expect": "product", "question": "How do I connect Gemini to Iris?"},
+    {"id": "r-irisadm-002", "expect": "product", "question": "How do I enable the model key I saved so Iris stops saying Built-in?"},
+    {"id": "r-irisadm-003", "expect": "product", "question": "How do I cap a workspace's daily AI tokens for Iris?"},
+    {"id": "r-irisadm-004", "expect": "product", "question": "How do I tell Iris core-02 is the DR site?"},
+    {"id": "r-irisadm-005", "expect": "product", "question": "Why was my Iris fact refused?"},
+    {"id": "r-irisadm-006", "expect": "product", "question": "How do I change an approved Iris fact?"},
+    {"id": "r-irisadm-007", "expect": "product", "question": "How do I make 'HQ firewall' mean fw-hq-01 for Iris?"},
+    {"id": "r-irisadm-008", "expect": "product", "question": "Should 'the ring' be a fact or a name in Iris?"},
+    {"id": "r-irisadm-009", "expect": "product", "question": "How do I write a runbook that Iris runs?"},
+    {"id": "r-irisadm-010", "expect": "product", "question": "What goes in an Iris runbook's test cases?"},
+    {"id": "r-irisadm-011", "expect": "product", "question": "Why did my runbook stop running in Iris after an upgrade?"},
+    {"id": "r-irisadm-012", "expect": "product", "question": "Why can't I approve my own Iris fact?"},
+    {"id": "r-irisadm-013", "expect": "product", "question": "How do I set up fact approval when we have only one administrator?"}
   ]
 }

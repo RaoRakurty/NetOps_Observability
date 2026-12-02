@@ -125,8 +125,18 @@ type SSHGateway struct {
 
 // Run implements Gateway. It is the retry loop; runOnce is one attempt.
 func (g *SSHGateway) Run(ctx context.Context, dev Device, command string, maxBytes int64) (string, error) {
+	return g.run(ctx, dev, command, maxBytes, false)
+}
+
+// RunInteractive implements InteractiveGateway (interactive.go): the same
+// credentials, host-key pinning, budget and retry policy, through a PTY shell.
+func (g *SSHGateway) RunInteractive(ctx context.Context, dev Device, command string, maxBytes int64) (string, error) {
+	return g.run(ctx, dev, command, maxBytes, true)
+}
+
+func (g *SSHGateway) run(ctx context.Context, dev Device, command string, maxBytes int64, interactive bool) (string, error) {
 	if g.Credentials == nil {
-		return "", errors.New("configstore: no capture credentials configured")
+		return "", fmt.Errorf("configstore: no capture credentials configured: %w", ErrNoCredential)
 	}
 	if g.HostKeyCheck == nil {
 		// Fail CLOSED. An absent host-key policy is not "trust everything".
@@ -156,7 +166,7 @@ func (g *SSHGateway) Run(ctx context.Context, dev Device, command string, maxByt
 		return "", fmt.Errorf("capture credentials unavailable: %w", err)
 	}
 	if cred.Username == "" || (cred.Password == "" && cred.PrivateKey == "") {
-		return "", errors.New("configstore: capture credentials are incomplete")
+		return "", fmt.Errorf("configstore: capture credentials are incomplete: %w", ErrNoCredential)
 	}
 
 	auth, err := authMethods(cred)
@@ -168,7 +178,7 @@ func (g *SSHGateway) Run(ctx context.Context, dev Device, command string, maxByt
 		if cerr := ctx.Err(); cerr != nil {
 			return "", fmt.Errorf("capture aborted: %w", cerr)
 		}
-		out, retryable, err := g.runOnce(ctx, dev, addr, command, maxBytes, cred.Username, auth, timeout)
+		out, retryable, err := g.runOnce(ctx, dev, addr, command, maxBytes, cred.Username, auth, timeout, interactive)
 		if err == nil {
 			return out, nil
 		}
@@ -181,10 +191,36 @@ func (g *SSHGateway) Run(ctx context.Context, dev Device, command string, maxByt
 	}
 }
 
+// CheckCredentials reports, WITHOUT dialling, whether a capture of this device
+// could even start: a host-key policy is configured, the device has an address,
+// and a complete login resolves for it. It is what lets "Back up now" answer
+// "this device has no backup login" at the moment of the click instead of a 202
+// followed by a failure the operator never sees. The resolved secret is dropped
+// on return; nothing is logged.
+func (g *SSHGateway) CheckCredentials(ctx context.Context, dev Device) error {
+	if g.HostKeyCheck == nil {
+		return errors.New("configstore: no host-key verification configured — refusing to connect")
+	}
+	if dev.Address == "" {
+		return ErrNoAddress
+	}
+	if g.Credentials == nil {
+		return ErrNoCredential
+	}
+	cred, err := g.Credentials(ctx, dev)
+	if err != nil {
+		return fmt.Errorf("capture credentials unavailable: %w", err)
+	}
+	if cred.Username == "" || (cred.Password == "" && cred.PrivateKey == "") {
+		return fmt.Errorf("configstore: capture credentials are incomplete: %w", ErrNoCredential)
+	}
+	return nil
+}
+
 // runOnce is ONE dial + handshake + exec. It reports whether the failure it
 // returns is worth another attempt; see the retry constants above for the rule.
 func (g *SSHGateway) runOnce(ctx context.Context, dev Device, addr, command string, maxBytes int64,
-	user string, auth []ssh.AuthMethod, timeout time.Duration) (string, bool, error) {
+	user string, auth []ssh.AuthMethod, timeout time.Duration, interactive bool) (string, bool, error) {
 
 	// hostKeyChecked is what separates a transport failure from a permanent one.
 	// It is atomic because x/crypto/ssh may run the callback on its own read
@@ -199,7 +235,7 @@ func (g *SSHGateway) runOnce(ctx context.Context, dev Device, addr, command stri
 			fp := Fingerprint(key)
 			first, ok := g.HostKeyCheck(dev.Address, fp)
 			if !ok {
-				return fmt.Errorf("host key mismatch for %s (possible MITM) — recorded fingerprint differs", dev.Address)
+				return fmt.Errorf("%w for %s (possible MITM) — recorded fingerprint differs", ErrHostKeyMismatch, dev.Address)
 			}
 			if g.OnHostKey != nil {
 				g.OnHostKey(dev, fp, first)
@@ -250,6 +286,12 @@ func (g *SSHGateway) runOnce(ctx context.Context, dev Device, addr, command stri
 		return "", false, fmt.Errorf("ssh session: %w", err)
 	}
 	defer session.Close()
+
+	if interactive {
+		// Never retried once the shell is up: the command may have run.
+		out, err := runShell(ctx, session, command, maxBytes)
+		return out, false, err
+	}
 
 	out := &capWriter{max: maxBytes}
 	session.Stdout = out
@@ -318,6 +360,9 @@ func (g *SSHGateway) retryDelay(attempt int) time.Duration {
 	return half + time.Duration(n.Int64())
 }
 
+// errInvalidKey marks a stored private key that does not parse.
+var errInvalidKey = errors.New("invalid capture private key")
+
 // authMethods builds the offered SSH auth methods. Password is ALSO offered as
 // keyboard-interactive because many network operating systems advertise only
 // that method — the same reasoning (and the same fix) as the operator gateway.
@@ -326,7 +371,7 @@ func authMethods(cred Credential) ([]ssh.AuthMethod, error) {
 	if cred.PrivateKey != "" {
 		signer, err := parseKey(cred.PrivateKey, cred.Passphrase)
 		if err != nil {
-			return nil, fmt.Errorf("invalid capture private key: %w", err)
+			return nil, fmt.Errorf("%w: %w", errInvalidKey, err)
 		}
 		auth = append(auth, ssh.PublicKeys(signer))
 	}
@@ -386,4 +431,8 @@ func (c *capWriter) Write(p []byte) (int, error) {
 
 func (c *capWriter) String() string { return string(c.buf) }
 
-var _ Gateway = (*SSHGateway)(nil)
+var (
+	_ Gateway            = (*SSHGateway)(nil)
+	_ CredentialChecker  = (*SSHGateway)(nil)
+	_ InteractiveGateway = (*SSHGateway)(nil)
+)
