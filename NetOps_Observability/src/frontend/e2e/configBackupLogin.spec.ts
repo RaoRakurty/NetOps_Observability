@@ -10,6 +10,9 @@
 
 import { test, expect, type Page, type Route } from "@playwright/test";
 
+// The Devices route is the heaviest first compile on the dev server.
+test.describe.configure({ timeout: 90_000 });
+
 const ME = { username: "alice", role: "operator", tenant_id: "t_acme", platform_admin: false, accessible_tenants: ["t_acme"], all_tenants: false };
 const SCOPES = { scopes: [{ tenant_id: "t_acme", tenant_name: "Acme", org_id: "o", org_name: "Acme", region: "us" }], all_tenants: false };
 const NO_LOGIN = "No SSH login is set for configuration backup. Set a read-only login under Infrastructure → Config Drift → Backup login, then back up again.";
@@ -55,7 +58,7 @@ test("the inventory says a login is needed and the Config Drift page sets it", a
   await mockApi(page, saved);
   await page.goto("/#/infrastructure/devices");
 
-  await expect(page.getByText(/Configuration backup needs a read-only SSH login/)).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(/Configuration backup needs a read-only SSH login/)).toBeVisible({ timeout: 60_000 });
   await expect(page.locator('.kit-status[data-tone="warn"]', { hasText: "Unknown" }).first()).toBeVisible();
   await expect(page.getByText("Not captured")).toHaveCount(0);
 
