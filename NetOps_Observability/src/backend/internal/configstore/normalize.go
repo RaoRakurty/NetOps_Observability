@@ -113,7 +113,13 @@ var cliRefusalPrefixes = []string{"%", "error:", "unknown command", "syntax erro
 func looksLikeCLIRefusal(normalized string) (string, bool) {
 	for _, ln := range strings.Split(normalized, "\n") {
 		t := strings.TrimSpace(ln)
-		if t == "" {
+		if t == "" || strings.Trim(t, "^") == "" {
+			// A caret-only line is the CLI's error POINTER, printed above the
+			// diagnostic it points into: IOS answers an unknown filter with
+			//     ^
+			//   % Invalid input detected at '^' marker.
+			// (live, lab cEDGE-40, 2026-12-02). It is never configuration, so
+			// the refusal test reads past it to the line it belongs to.
 			continue
 		}
 		lower := strings.ToLower(t)

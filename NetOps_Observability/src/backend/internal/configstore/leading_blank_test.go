@@ -150,3 +150,22 @@ func TestCaptureEquivalentToAnOldFormVersionIsUnchanged(t *testing.T) {
 		t.Fatalf("a real change was swallowed: sha %s, hook events %d", v2.SHA, len(hook.seen()))
 	}
 }
+
+// An IOS refusal is printed BELOW a caret pointer line. The refusal guard must
+// read past the pointer, or the two-line error becomes a stored "config" and
+// every device answering it reads drifted (live, lab cEdges, 2026-12-02).
+func TestCaretPointerAboveARefusalIsStillARefusal(t *testing.T) {
+	raw := "show running-config | nomore\r\n                               ^\r\n% Invalid input detected at '^' marker.\r\n\r\n"
+	// What the interactive extractor hands over: the reply without the echo.
+	reply := strings.SplitN(raw, "\r\n", 2)[1]
+	line, refused := looksLikeCLIRefusal(Normalize(VendorCisco, reply))
+	if !refused || !strings.HasPrefix(line, "% Invalid input") {
+		t.Fatalf("caret + %% line must be a refusal, got refused=%v line=%q", refused, line)
+	}
+	// A real configuration that happens to contain a caret inside a banner is
+	// not affected: only a LEADING caret-only line is skipped.
+	cfg := Normalize(VendorCisco, "!\nversion 17.3\nbanner motd ^C\nhello\n^C\n")
+	if _, refused := looksLikeCLIRefusal(cfg); refused {
+		t.Fatal("a configuration with a caret banner delimiter is not a refusal")
+	}
+}

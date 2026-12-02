@@ -55,12 +55,12 @@
     "platform_dialects": [
       {
         "id": "viptela",
-        "platform_contains": ["viptela", "vedge"],
+        "platform_contains": ["viptela", "vedge-cloud", "vedge-100", "vedge-1000", "vedge-2000", "vedge-5000"],
         "platform_rank": 15,
         "running_config_cmd": "show running-config",
         "interactive": true,
         "no_pager_suffix": "| nomore",
-        "notes": "Cisco SD-WAN vEdge (Viptela OS). LIVE-VERIFIED 2026-12-01 on the lab (vEdge-51 192.168.222.101, Viptela 20.6.1; inventory platform \"cisco Viptela SNMP agent\"): the CLI accepts a non-interactive SSH exec and prints NOTHING, so the vendor-level exec capture would store an empty config; in an interactive shell `show running-config` pages at the terminal height (--More--), so the one command is sent with `| nomore`. Ranked 15, ahead of cisco (20), because the platform text also contains \"cisco\"."
+        "notes": "Cisco SD-WAN vEdge (Viptela OS). LIVE-VERIFIED 2026-12-01 on the lab (vEdge-51 192.168.222.101, Viptela 20.6.1; inventory platform \"cisco Viptela SNMP agent\"): the CLI accepts a non-interactive SSH exec and prints NOTHING, so the vendor-level exec capture would store an empty config; in an interactive shell `show running-config` pages at the terminal height (--More--), so the one command is sent with `| nomore`. Ranked 15, ahead of cisco (20), because the platform text also contains \"cisco\". NOT a bare \"vedge\" token: vManage names Catalyst/IOS-XE SD-WAN edges (cEdges) \"vedge-CSR-1000v\", \"vedge-C8000V\", \"vedge-ISR-4331\"…, and a cEdge driven as a vEdge answers `show running-config | nomore` with \"% Invalid input\" (live, lab cEDGE-40/80/81, 2026-12-02). Only Viptela OS hardware/virtual model names match: vedge-cloud, vedge-100(b/m/wm), vedge-1000, vedge-2000, vedge-5000."
       }
     ],
     "volatile_rules": [
