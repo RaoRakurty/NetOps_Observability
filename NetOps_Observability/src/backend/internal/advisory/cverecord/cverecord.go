@@ -253,7 +253,7 @@ func metric(m rawMetric) Metric {
 func texts(in []rawText) []Text {
 	var out []Text
 	for _, t := range in {
-		out = append(out, Text{Lang: t.Lang, Value: t.Value})
+		out = append(out, Text(t))
 	}
 	return out
 }

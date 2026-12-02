@@ -490,7 +490,7 @@ func buildVuln(d *Document, rv *rawVulnerability, lim Limits) (Vulnerability, er
 		})
 	}
 	for _, t := range rv.Threats {
-		v.Threats = append(v.Threats, Threat{Category: t.Category, Details: t.Details})
+		v.Threats = append(v.Threats, Threat(t))
 	}
 	return v, nil
 }
@@ -524,7 +524,7 @@ func ids(in []string) []string {
 func notes(in []rawNote) []Note {
 	var out []Note
 	for _, n := range in {
-		out = append(out, Note{Category: n.Category, Title: n.Title, Text: n.Text})
+		out = append(out, Note(n))
 	}
 	return out
 }
@@ -532,7 +532,7 @@ func notes(in []rawNote) []Note {
 func refs(in []rawReference) []Reference {
 	var out []Reference
 	for _, r := range in {
-		out = append(out, Reference{Category: r.Category, Summary: r.Summary, URL: r.URL})
+		out = append(out, Reference(r))
 	}
 	return out
 }
