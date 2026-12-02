@@ -309,10 +309,10 @@ func (e *Evaluator) classify(ev configstore.CaptureEvent) (state string, added, 
 			return StateInSync, res.Added, res.Removed
 		}
 		return StateInSync, 0, 0
-	case ev.HasGolden && ev.GoldenSHA != ev.SHA:
+	case ev.HasGolden && ev.GoldenSHA != ev.SHA && !configstore.Equivalent(ev.Golden, ev.Current):
 		res := configstore.Diff(ev.Vendor, ev.Golden, ev.Current)
 		return StateDrifted, res.Added, res.Removed
-	case ev.HasPrevious && ev.PreviousSHA != ev.SHA:
+	case ev.HasPrevious && ev.PreviousSHA != ev.SHA && !configstore.Equivalent(ev.Previous, ev.Current):
 		res := configstore.Diff(ev.Vendor, ev.Previous, ev.Current)
 		return StateChanged, res.Added, res.Removed
 	case ev.HasPrevious:

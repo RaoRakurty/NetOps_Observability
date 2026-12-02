@@ -1,10 +1,10 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:c943ef54-b9cf-5611-bbb4-19e94ff9e402",
+  "serialNumber": "urn:uuid:0e8dd480-099b-5330-ba22-cafe01c35e89",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-01T21:08:09+00:00",
+    "timestamp": "2026-12-02T05:04:38+00:00",
     "tools": {
       "components": [
         {
@@ -16,9 +16,9 @@
     },
     "component": {
       "type": "application",
-      "bom-ref": "correlix@2026.12.01-g742e0474#correlix",
+      "bom-ref": "correlix@2026.12.02-g6dab1298#correlix",
       "name": "correlix",
-      "version": "2026.12.01-g742e0474",
+      "version": "2026.12.02-g6dab1298",
       "description": "Correlix \u2014 correlix dependency inventory"
     },
     "properties": [
@@ -23414,10 +23414,10 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/http-proxy-middleware@2.0.10",
+      "bom-ref": "pkg:npm/http-proxy-middleware@2.0.12",
       "name": "http-proxy-middleware",
-      "version": "2.0.10",
-      "purl": "pkg:npm/http-proxy-middleware@2.0.10",
+      "version": "2.0.12",
+      "purl": "pkg:npm/http-proxy-middleware@2.0.12",
       "scope": "required",
       "properties": [
         {
@@ -23429,10 +23429,17 @@
           "value": "false"
         }
       ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "44acd158d3f1519a9bba4dc10b99865496c19d682bf9d8849e325ec483b2b456c1cc3cbcf056e1fd8bc1af70ec36b9758d801f8d67e901312fd0d3b7e450ee3d"
+          "content": "5e5b21683d494e987ed48b63d81fa6fb3ad568c2a6758904fb8e7653eb1c1c2b1080bd9e5e98c69624e61cb662f0bcb9ff0f3a202f591ab3984eecd3c9433102"
         }
       ]
     },
@@ -38886,10 +38893,10 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/websocket-driver@0.7.5",
+      "bom-ref": "pkg:npm/websocket-driver@0.8.3",
       "name": "websocket-driver",
-      "version": "0.7.5",
-      "purl": "pkg:npm/websocket-driver@0.7.5",
+      "version": "0.8.3",
+      "purl": "pkg:npm/websocket-driver@0.8.3",
       "scope": "required",
       "properties": [
         {
@@ -38901,19 +38908,26 @@
           "value": "false"
         }
       ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "64bdbeddcee4301748442333ea5f2340c1f2195c63f942fec5593be0e99b89c89ba1c6bcac76b5e4bf3a075f44e68875a4bf488bfba3e7882db08ad918ca3acc"
+          "content": "a7cf945f47761fe80a7db6873a1af6d35b0d43ffaf9a40942d21aa449a79a4ec73386f0a2869dbbb3a83ba1a0faa728d0bfbe033573408e74c2924e36ac0cda4"
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/websocket-extensions@0.1.4",
+      "bom-ref": "pkg:npm/websocket-extensions@0.3.0",
       "name": "websocket-extensions",
-      "version": "0.1.4",
-      "purl": "pkg:npm/websocket-extensions@0.1.4",
+      "version": "0.3.0",
+      "purl": "pkg:npm/websocket-extensions@0.3.0",
       "scope": "required",
       "properties": [
         {
@@ -38925,10 +38939,17 @@
           "value": "false"
         }
       ],
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "3aa79d3c818e7ec0e5a37d5437061b08531268ef66f46ff47da2078f9fdd6450cc16a3d3731e94c2ac8ecb708e11a10e83ff55b0622976a9fad96e4a868292a6"
+          "content": "04f6107c5cb44132226e771abc16564e71e7d52a49cead5ffb6bbaa8f37a4a7a1a4f028d57953f3ca86075d72619d3d9b8f9d75f0e350188b4bbc06a3a46c46c"
         }
       ]
     },
@@ -39116,10 +39137,10 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/ws@7.5.11",
+      "bom-ref": "pkg:npm/ws@7.5.14",
       "name": "ws",
-      "version": "7.5.11",
-      "purl": "pkg:npm/ws@7.5.11",
+      "version": "7.5.14",
+      "purl": "pkg:npm/ws@7.5.14",
       "scope": "required",
       "properties": [
         {
@@ -39131,34 +39152,17 @@
           "value": "false"
         }
       ],
-      "hashes": [
+      "licenses": [
         {
-          "alg": "SHA-512",
-          "content": "cd2e7839e9fd6c84eda7b929d9733703276b088ab50fe1f024eb87f9cf9ee0b7e92ff968b4fe68b228ddf94a0c9f1c006a6d4637c4782ad2c0c88ac870136988"
-        }
-      ]
-    },
-    {
-      "type": "library",
-      "bom-ref": "pkg:npm/ws@8.21.0",
-      "name": "ws",
-      "version": "8.21.0",
-      "purl": "pkg:npm/ws@8.21.0",
-      "scope": "required",
-      "properties": [
-        {
-          "name": "correlix:class",
-          "value": "npm-docs-portal"
-        },
-        {
-          "name": "correlix:dev",
-          "value": "false"
+          "license": {
+            "id": "MIT"
+          }
         }
       ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "56ca76f1bec345c8a6150bebaaed967a4df3d626310c25aa1d807c42c9e4fd2e117da090ccf18fc8136e563255ddc77a5222ad52da7ab0d33bee05afcdc087fa"
+          "content": "bbd3a2da743c4999d35007fab292cb285e53caaa06dcd6dbadde1a8ba4a3a383f6e1bc9c0dec2142ab4d3088386c5a67a47fd30f8aa4e08b805614f41c822aba"
         }
       ]
     },

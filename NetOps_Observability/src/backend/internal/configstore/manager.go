@@ -528,7 +528,18 @@ func (m *Manager) captureClaimed(ctx context.Context, dev Device, tenant, trigge
 	}
 
 	outcome := OutcomeUnchanged
-	if hasPrev && prev.SHA == sha {
+	unchanged := hasPrev && prev.SHA == sha
+	if hasPrev && !unchanged {
+		// A different sha is not yet a different configuration: the previous
+		// version may have been sealed by an older normalizer (Equivalent).
+		// Treating that as new would store a duplicate, announce a change to
+		// the change ledger and flip the device to drifted — none of which
+		// happened on the device. An unreadable previous stays "changed".
+		if txt, oerr := m.open(tenant, prev); oerr == nil && Equivalent(txt, normalized) {
+			unchanged = true
+		}
+	}
+	if unchanged {
 		// Content-addressed: an unchanged capture stores NO new blob, it just
 		// re-stamps the existing row's captured_at ("last verified").
 		ver = prev
