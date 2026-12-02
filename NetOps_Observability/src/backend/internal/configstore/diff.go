@@ -61,6 +61,9 @@ type diffOp struct {
 // Diff compares two NORMALIZED configurations and renders a bounded, redacted
 // unified diff. `v` selects the redaction dialect.
 func Diff(v Vendor, from, to string) DiffResult {
+	// Both sides in the current normal form, so a version stored by an older
+	// normalizer does not diff as "changed" against a fresh capture.
+	from, to = canonical(from), canonical(to)
 	a, truncA := splitBounded(from)
 	b, truncB := splitBounded(to)
 	ops, truncD := myers(a, b)
