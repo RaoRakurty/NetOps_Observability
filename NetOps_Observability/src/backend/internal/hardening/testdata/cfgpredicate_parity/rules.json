@@ -1,0 +1,46 @@
+[
+  {
+    "id": "http-server-nontls",
+    "title": "Non-TLS HTTP management server enabled",
+    "dialects": ["cisco-ios"],
+    "assert": {"absent": {"pattern": "^ip http server\\b", "top_level": true}}
+  },
+  {
+    "id": "ssh-not-v2",
+    "title": "SSH not pinned to protocol version 2",
+    "dialects": ["cisco-ios"],
+    "assert": {"present": {"pattern": "^ip ssh version 2\\b", "top_level": true}}
+  },
+  {
+    "id": "telnet-vty-enabled",
+    "title": "Telnet permitted on management lines",
+    "dialects": ["cisco-ios"],
+    "assert": {"all": [
+      {"block": {"header": "^line vty\\b", "top_level": true,
+                 "lacks": "^transport input\\b.*\\b(telnet|all)\\b", "if_none": "pass"}},
+      {"block": {"header": "^line vty\\b", "top_level": true,
+                 "has": "^transport input\\b", "if_none": "pass"}}
+    ]}
+  },
+  {
+    "id": "vty-no-access-class",
+    "title": "Management lines lack an inbound access-class ACL",
+    "dialects": ["cisco-ios"],
+    "assert": {"block": {"header": "^line vty\\b", "top_level": true,
+                         "has": "^access-class\\s+\\S+\\s+in\\b", "if_none": "pass"}}
+  },
+  {
+    "id": "http-no-source-acl",
+    "title": "HTTP management server with no access-class",
+    "dialects": ["cisco-ios"],
+    "applies_when": {"present": {"pattern": "^ip http (secure-)?server\\b", "top_level": true}},
+    "assert": {"present": {"pattern": "^ip http access-class\\b", "top_level": true}}
+  },
+  {
+    "id": "ntp-no-authentication",
+    "title": "NTP configured without authentication",
+    "dialects": ["cisco-ios"],
+    "applies_when": {"present": {"pattern": "^ntp server\\b", "top_level": true}},
+    "assert": {"present": {"pattern": "^ntp authenticate\\b", "top_level": true}}
+  }
+]

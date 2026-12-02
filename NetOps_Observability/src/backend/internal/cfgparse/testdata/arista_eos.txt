@@ -1,0 +1,79 @@
+! Command: show running-config
+! device: leaf2 (DCS-7050SX3-48YC8, EOS-4.31.2F)
+!
+! boot system flash:/EOS-4.31.2F.swi
+!
+no aaa root
+!
+username admin privilege 15 role network-admin secret sha512 $6$FAKEFAKE$NotARealHashForTestingOnly
+!
+management api http-commands
+   protocol https
+   no shutdown
+!
+management api gnmi
+   transport grpc default
+      ssl profile GNMI-TLS
+!
+service routing protocols model multi-agent
+!
+hostname leaf2
+ip name-server vrf MGMT 192.0.2.53
+!
+banner login
+Authorized access only.
+transport input telnet is not a config statement here
+EOF
+!
+banner motd
+Lab leaf2
+EOF
+!
+logging host 192.0.2.50
+!
+ntp server vrf MGMT 192.0.2.60
+!
+snmp-server community FAKE-COMMUNITY ro SNMP-ACL
+!
+spanning-tree mode mstp
+!
+aaa authorization exec default local
+!
+vlan 10
+   name web
+!
+vrf instance MGMT
+!
+interface Ethernet1
+   description spine1
+   mtu 9214
+   no switchport
+   ip address 10.1.0.1/31
+!
+interface Ethernet2
+   description spine2
+   mtu 9214
+   no switchport
+   ip address 10.1.0.3/31
+!
+interface Management1
+   vrf MGMT
+   ip address 192.0.2.12/24
+!
+ip routing
+no ip routing vrf MGMT
+!
+router bgp 65012
+   router-id 10.255.0.12
+   neighbor SPINES peer group
+   neighbor SPINES remote-as 65000
+   neighbor 10.1.0.0 peer group SPINES
+   !
+   address-family ipv4
+      neighbor SPINES activate
+!
+management ssh
+   idle-timeout 15
+   authentication mode password
+!
+end
