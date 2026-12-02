@@ -157,21 +157,6 @@
         "dialect": "cisco-iosxe",
         "display": "Cisco IOS-XE"
       },
-      "threat": {
-        "log_rule_ids": [
-          "log-logging-disabled",
-          "log-buffer-cleared",
-          "log-offhours-config-change",
-          "log-new-local-user",
-          "log-privilege-escalation",
-          "log-gre-tunnel",
-          "log-aaa-tampering",
-          "log-boot-image-change"
-        ],
-        "mnemonic_prefixes": [
-          "SYS"
-        ]
-      },
       "platform_aliases": [
         "ceos"
       ]

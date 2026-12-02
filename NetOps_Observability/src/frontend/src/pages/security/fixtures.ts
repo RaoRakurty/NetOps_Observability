@@ -16,7 +16,7 @@
 
 import type {
   CorrObject, SecCompliance, SecFacets, SecFinding, SecFindingsPage,
-  SecFrameworkCatalog, SecPosture, SecRule, SecSavedView, SecTrend, Seam,
+  SecFrameworkCatalog, SecPosture, SecRule, SecTrend, Seam,
 } from "../../services/api";
 
 export const finding = (over: Partial<SecFinding> = {}): SecFinding => ({
@@ -71,8 +71,8 @@ export const FINDINGS: SecFinding[] = [
   }),
   finding({
     id: "doc-5", native_id: "nat-5", severity: "high", status: "Fail", status_id: 3,
-    evidence_class: "threat", control_title: "Outbound beacon to a rare destination",
-    raw_rule_id: "netrule.beacon", standards: ["T1071"],
+    evidence_class: "posture", control_title: "Remote logging host not configured",
+    raw_rule_id: "netrule.logging_host", standards: ["CIS"],
     resource: { uid: "d-core-01", name: "core-01" },
     time: "2026-09-01T11:30:00Z",
   }),
@@ -91,7 +91,7 @@ export const FACETS: SecFacets = {
   status: { pass: 1, warn: 1, fail: 4 },
   seam: { ISP: 2, internet: 1 },
   framework: { CIS: 3, "NIST-CSF": 1, "PCI-DSS": 1 },
-  evidence_class: { posture: 3, exposure: 1, threat: 1 },
+  evidence_class: { posture: 4, exposure: 1 },
 };
 
 export const POSTURE: SecPosture = {
@@ -124,8 +124,8 @@ export const SEAMS: Seam[] = [
 
 export const RULES: SecRule[] = [
   { rule_id: "netrule.telnet_vty", family: "hardening", enabled: true, fidelity: "high", seam_aware: true },
-  { rule_id: "netrule.beacon", family: "behavior", enabled: false, fidelity: "medium", mitre: ["T1071"], seam_aware: false },
-  { rule_id: "netrule.logging_disabled", family: "tamper", enabled: true, fidelity: "low", mitre: ["T1562.001"], seam_aware: false },
+  { rule_id: "netrule.snmp_v3", family: "hardening", enabled: false, fidelity: "medium", seam_aware: false },
+  { rule_id: "netrule.logging_host", family: "hardening", enabled: true, fidelity: "low", seam_aware: false },
 ];
 
 // ── /api/security/rules — the CONTRACT PIN ──────────────────────────────────
@@ -134,19 +134,18 @@ export const RULES: SecRule[] = [
 // bodies, copied from the running backend, and they exist because the page once
 // white-screened on a shape no fixture covered:
 //
-//  · RULES_WIRE is what the API serves TODAY (mitre as an ARRAY, omitted on a
-//    rule that carries none). It is typed SecRule[], so a client-type change
-//    that drifts from the served body fails the TypeScript build, and
-//    secapi/rules_test.go's golden test pins the same bytes on the server side.
-//  · RULES_WIRE_LEGACY is the BROKEN body a production backend actually
-//    returned — `mitre` as a bare string. It is deliberately `unknown[]`
-//    because it does NOT satisfy SecRule: it is the regression input, kept so
-//    the page can be proven to survive the exact payload that took it down.
+//  · RULES_WIRE is what the API serves TODAY: hardening, exposure and advisory
+//    rules (the threat family and its MITRE tags were removed, owner
+//    2026-12-02, security PR0). It is typed SecRule[], so a client-type change
+//    that drifts from the served body fails the TypeScript build.
+//  · RULES_WIRE_LEGACY is an OLDER backend's body — threat rules with `mitre`
+//    as a bare string, the shape that once white-screened the page. It is
+//    deliberately `unknown[]` because it does NOT satisfy SecRule: it is kept
+//    so the page is proven to survive an api that still serves it.
 export const RULES_WIRE: SecRule[] = [
   { rule_id: "bootp-server", family: "hardening", enabled: true, fidelity: "high", seam_aware: false },
   { rule_id: "exposure-ssh", family: "exposure", enabled: true, fidelity: "high", seam_aware: true },
-  { rule_id: "flow-beaconing", family: "threat", enabled: true, fidelity: "medium", mitre: ["T1071"], seam_aware: false },
-  { rule_id: "log-logging-disabled", family: "threat", enabled: true, fidelity: "high", mitre: ["T1562.001"], seam_aware: false },
+  { rule_id: "openssh-advisory", family: "advisory", enabled: true, fidelity: "medium", seam_aware: false },
 ];
 
 export const RULES_WIRE_LEGACY: unknown[] = [
@@ -154,11 +153,6 @@ export const RULES_WIRE_LEGACY: unknown[] = [
   { rule_id: "exposure-ssh", family: "exposure", enabled: true, fidelity: "high", seam_aware: true },
   { rule_id: "flow-beaconing", family: "threat", enabled: true, fidelity: "medium", mitre: "T1071", seam_aware: false },
   { rule_id: "log-logging-disabled", family: "threat", enabled: true, fidelity: "high", mitre: "T1562.001", seam_aware: false },
-];
-
-export const VIEWS: SecSavedView[] = [
-  { id: "v1", name: "ISP criticals", filters: { severity: "critical", seam: "ISP", current: true } },
-  { id: "v2", name: "Everything ever", filters: { current: false } },
 ];
 
 export const STORY: CorrObject = {

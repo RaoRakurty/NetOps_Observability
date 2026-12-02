@@ -4,14 +4,14 @@
 package backend
 
 // security_control_plane_pg_test.go — storage-layer RLS proof for the
-// security_rule_state and security_saved_views tables (migration 0037),
+// security_rule_state table (migration 0037; the saved-views register left with
+// the Saved Views page on 2026-12-02),
 // mirroring rca_feedback_pg_isolation_test.go: the FORCE-RLS tenant_iso policy
 // is the backstop even if every handler check were bypassed (§3a rule 4).
 // Gated on DATABASE_URL_TEST like every pg-integration test in this package.
 
 import (
 	"context"
-	"encoding/json"
 	"os"
 	"testing"
 
@@ -72,36 +72,5 @@ func TestSecurityControlPlaneRLSIsolationPG(t *testing.T) {
 	if err := st.SetRuleStates(ctx, "acme", false, "globex",
 		[]secapi.RuleState{{RuleID: ruleA, Enabled: false}}); err == nil {
 		t.Fatal("CROSS-TENANT WRITE: the RLS WITH CHECK clause let acme write a globex-owned row")
-	}
-
-	// ── saved views ─────────────────────────────────────────────────────────
-	theirs, err := st.AddView(ctx, "globex", false, secapi.SavedView{
-		TenantID: "globex", Name: "their view",
-		Filters: json.RawMessage(`{"severity":"high"}`), CreatedBy: "g@globex",
-	})
-	if err != nil {
-		t.Fatalf("globex add view: %v", err)
-	}
-	views, err := st.Views(ctx, secapi.Principal{Tenant: "acme"})
-	if err != nil {
-		t.Fatalf("acme views: %v", err)
-	}
-	for _, v := range views {
-		if v.ID == theirs.ID {
-			t.Fatal("TENANT LEAK: acme read globex's saved view through the RLS policy")
-		}
-	}
-	found, err := st.DeleteView(ctx, "acme", false, theirs.ID)
-	if err != nil {
-		t.Fatalf("acme delete: %v", err)
-	}
-	if found {
-		t.Fatal("CROSS-TENANT DELETE: acme removed globex's saved view")
-	}
-	// Its owner can, which proves the row was really there and the 404 above
-	// was isolation rather than a missing row.
-	found, err = st.DeleteView(ctx, "globex", false, theirs.ID)
-	if err != nil || !found {
-		t.Fatalf("owner delete = (%v, %v), want (true, nil)", found, err)
 	}
 }

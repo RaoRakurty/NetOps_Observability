@@ -70,7 +70,16 @@ from signals import (
 from verdicts import Verdict as GateVerdict
 from verdicts import VerdictTier
 
-ENGINE_SEMVER = "3.10.0"  # 3.10.0 = a polled shutdown is an admin change (tracker 388).
+ENGINE_SEMVER = "3.11.0"  # 3.11.0 = security PR0: threat detections retired (owner 2026-12-02).
+# 3.11.0 (owner decisions 2026-12-02, security PR0, INVARIANTS §42): stage [6] removes
+# `sig.ent.security.threat-signal-story` (494 of the lab's 496 CONFIRMED objects, mostly
+# fired on Correlix's own polling traffic); stage [7] drops the D1 exception that let a
+# dated `security_signal` anchor the confirming pair — the security plane never anchors;
+# stage [1] retires the `security_signal` kinds from the evidence registry (no producer)
+# and withholds from the window an evidence record whose stated verdict is not a fault
+# (`signals.evidence_verdict_withheld`: a Pass is never a node). The catalog version moves,
+# so every open object re-versions once. NOTE: draft PR #450 (P6-H) also claims 3.11.0 and
+# must re-bump on rebase.
 # 3.10.0 (tracker 388, 2026-11-29): stage [5] `_admin_port_change_only`, and the
 # single-node admin rule reads `if_state_anomaly` too; stage [1] stamps link_cause=admin
 # on the metric lane from the polled ifAdminStatus (if_admin_cause.py). Before it every
@@ -3734,8 +3743,8 @@ def admin_link_change_metric_lines() -> tuple[str, ...]:
 # a known exposure — are properties of a device, not events. A component made of
 # nothing else opens no object by itself, whatever its severity or edges; the
 # evidence stays in the window and corr_signals, so a grounded network fault
-# later folds it in as context. A dated detection (security_signal) is an event
-# and is NOT in this set.
+# later folds it in as context. (The dated `security_signal` detection kind was
+# retired with the threat-detection lane on 2026-12-02; no producer emits it.)
 STANDING_SECURITY_KINDS: frozenset[str] = frozenset({"security_posture", "security_exposure"})
 
 

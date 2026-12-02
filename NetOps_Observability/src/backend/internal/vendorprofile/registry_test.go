@@ -139,9 +139,6 @@ func TestUnknownVendorIsHonest(t *testing.T) {
 	if _, err := reg.AdvisoryFor("acme", "widgetos"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("AdvisoryFor(unknown) = %v, want ErrNotFound", err)
 	}
-	if _, err := reg.ThreatFor("acme", "widgetos"); !errors.Is(err, ErrNotFound) {
-		t.Errorf("ThreatFor(unknown) = %v, want ErrNotFound", err)
-	}
 	if _, err := reg.CaptureFor("acme/widgetos"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("CaptureFor(unknown) = %v, want ErrNotFound", err)
 	}
@@ -194,17 +191,6 @@ func TestConsumerBindings(t *testing.T) {
 	}
 	if ab.Provider == "" || len(ab.ProductIDs) == 0 {
 		t.Errorf("advisory binding incomplete: %+v", ab)
-	}
-	// threat
-	tb, err := reg.ThreatFor("cisco", "ios")
-	if err != nil {
-		t.Fatalf("ThreatFor: %v", err)
-	}
-	if len(tb.LogRuleIDs) == 0 {
-		t.Error("cisco/ios declares no assessed log rules")
-	}
-	if tb, err := reg.ThreatFor("juniper", "junos"); err != nil || len(tb.LogRuleIDs) != 0 {
-		t.Errorf("juniper/junos threat coverage = %+v err=%v, want an empty (unassessed) claim", tb, err)
 	}
 	// capture
 	cap, err := reg.CaptureFor("cisco/ios_xe")

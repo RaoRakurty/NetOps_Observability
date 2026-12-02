@@ -45,7 +45,6 @@ const STATUS = {
     scan_runs_total: 3,
     emitted_posture: 54,
     emitted_exposure: 10,
-    emitted_signal: 2,
     ungroundable_total: 0,
     findings_truncated_total: 0,
     emit_failures_total: 0,

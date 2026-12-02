@@ -43,7 +43,6 @@ func flowRoutes() []flowRoute {
 		{"/api/flows/flags", func(s *server) http.HandlerFunc { return s.handleFlowsFlags }, http.StatusOK},
 		{"/api/flows/geo", func(s *server) http.HandlerFunc { return s.handleFlowsGeo }, http.StatusOK},
 		{"/api/flows/coverage", func(s *server) http.HandlerFunc { return s.handleFlowsCoverage }, http.StatusOK},
-		{"/api/flows/fanout", func(s *server) http.HandlerFunc { return s.handleFlowsFanout }, http.StatusOK},
 		{"/api/flows/apps", func(s *server) http.HandlerFunc { return s.handleFlowsApps }, http.StatusOK},
 		{"/api/flows/services", func(s *server) http.HandlerFunc { return s.handleFlowsServices }, http.StatusNotImplemented},
 		{"/api/flows/links", func(s *server) http.HandlerFunc { return s.handleFlowsLinks }, http.StatusOK},

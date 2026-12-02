@@ -125,30 +125,22 @@ MIN_OBSERVERS = 2
 #
 # NMS-first T2 (many edges' own observations relayed by one controller) is the
 # designed path for controller evidence to confirm; it is not built here.
+#
+# NO EXCEPTION (2026-12-02). D1 let a DATED security detection
+# (`security_signal`, subclass `signal`) anchor. That kind's only producer, the
+# threat-detection lane, was removed (owner decision, INVARIANTS §42): 494 of
+# the lab's 496 confirmed objects were `threat-signal-story`, mostly on
+# Correlix's own polling traffic. The security plane now never anchors, whatever
+# the kind or subclass; a dated device configuration act reaches the engine as
+# change evidence (`device_config_change`, control_plane) instead.
 SUPPORT_PLANE_MODALITIES: frozenset[ModalityClass] = frozenset({
     ModalityClass.SECURITY, ModalityClass.MANAGEMENT_PLANE,
 })
-# The D1 exception: a DATED security event with a mechanism may anchor. Keyed on
-# the evidence class the security lane stamps (secbus kindForClass is 1:1:
-# posture → security_posture, exposure → security_exposure, signal →
-# security_signal), and fail-closed on BOTH halves: the kind must be the dated
-# detection AND its subclass (`attrs.evidence_subclass`, the wire's
-# evidence_class) must say so. A posture or exposure finding, a missing or
-# unknown subclass, or any future security kind does not anchor.
-ANCHORING_SECURITY_EVIDENCE: frozenset[tuple[str, str]] = frozenset({
-    ("security_signal", "signal"),
-})
-
-
 def plane_may_anchor(sig: Signal) -> bool:
     """D1: may this signal's PLANE anchor a confirming pair? True for every
-    measurement plane; for the support planes only the dated security event."""
-    if sig.modality_class not in SUPPORT_PLANE_MODALITIES:
-        return True
-    if sig.modality_class is not ModalityClass.SECURITY:
-        return False
-    sub = str(sig.attrs.get("evidence_subclass", "") or "") if isinstance(sig.attrs, dict) else ""
-    return (sig.kind, sub.strip().lower()) in ANCHORING_SECURITY_EVIDENCE
+    measurement plane, never for a support plane (no exception since
+    2026-12-02)."""
+    return sig.modality_class not in SUPPORT_PLANE_MODALITIES
 
 
 @dataclass(frozen=True)

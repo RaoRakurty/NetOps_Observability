@@ -11,76 +11,10 @@ package secapi
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"os"
 	"path/filepath"
 	"testing"
 )
-
-func seedView(t *testing.T, s Store, tenant, name string) SavedView {
-	t.Helper()
-	v, err := s.AddView(context.Background(), tenant, false, SavedView{
-		TenantID: tenant, Name: name,
-		Filters:   json.RawMessage(`{"severity":"high"}`),
-		CreatedBy: "seed@" + tenant,
-	})
-	if err != nil {
-		t.Fatalf("seed view %s/%s: %v", tenant, name, err)
-	}
-	return v
-}
-
-func TestFileStoreViewsAreOwnOnly(t *testing.T) {
-	s := NewFileStore("")
-	mine := seedView(t, s, "acme", "critical exposures")
-	theirs := seedView(t, s, "globex", "their view")
-
-	got, err := s.Views(context.Background(), Principal{Tenant: "acme"})
-	if err != nil {
-		t.Fatalf("list: %v", err)
-	}
-	if len(got) != 1 || got[0].ID != mine.ID {
-		t.Fatalf("acme saw %d views %+v — want only its own", len(got), got)
-	}
-	for _, v := range got {
-		if v.ID == theirs.ID || v.TenantID == "globex" {
-			t.Fatal("TENANT LEAK: acme's saved-view list carried globex's row")
-		}
-	}
-
-	// The platform owner (cross) sees both — that is the cross-tenant flag
-	// doing its job, and the ONLY way another tenant's row is ever visible.
-	all, err := s.Views(context.Background(), Principal{Tenant: "global", Cross: true})
-	if err != nil {
-		t.Fatalf("cross list: %v", err)
-	}
-	if len(all) != 2 {
-		t.Fatalf("cross-tenant list = %d views, want 2", len(all))
-	}
-}
-
-func TestFileStoreCrossTenantDeleteIsNotFound(t *testing.T) {
-	s := NewFileStore("")
-	theirs := seedView(t, s, "globex", "their view")
-
-	found, err := s.DeleteView(context.Background(), "acme", false, theirs.ID)
-	if err != nil {
-		t.Fatalf("delete: %v", err)
-	}
-	if found {
-		t.Fatal("CROSS-TENANT DELETE: acme removed globex's saved view")
-	}
-	// …and the row is still there for its owner.
-	rows, err := s.Views(context.Background(), Principal{Tenant: "globex"})
-	if err != nil || len(rows) != 1 {
-		t.Fatalf("globex's view was destroyed by another tenant's delete: %v %+v", err, rows)
-	}
-	// A NONEXISTENT id answers identically, which is what makes the 404 above
-	// non-revealing: the two cases are indistinguishable to the caller.
-	if found, _ := s.DeleteView(context.Background(), "acme", false, "11111111-2222-4333-8444-555555555555"); found {
-		t.Fatal("a nonexistent id reported found")
-	}
-}
 
 func TestFileStoreRuleStatesAreOwnOnly(t *testing.T) {
 	s := NewFileStore("")
@@ -144,24 +78,10 @@ func TestFileStoreDefaultsRulesOn(t *testing.T) {
 	}
 }
 
-func TestFileStoreEnforcesViewLimitsAndUniqueNames(t *testing.T) {
-	s := NewFileStore("")
-	ctx := context.Background()
-	seedView(t, s, "acme", "dup")
-	if _, err := s.AddView(ctx, "acme", false, SavedView{TenantID: "acme", Name: "DUP"}); !errors.Is(err, ErrDuplicateView) {
-		t.Fatalf("duplicate name (case-insensitive) = %v, want ErrDuplicateView", err)
-	}
-	// The same name in ANOTHER tenant is fine — uniqueness is per tenant.
-	if _, err := s.AddView(ctx, "globex", false, SavedView{TenantID: "globex", Name: "dup"}); err != nil {
-		t.Fatalf("same name in another tenant was refused: %v", err)
-	}
-}
-
 func TestFileStorePersistsAndReloads(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "security_control_plane.json")
 	s := NewFileStore(path)
-	mine := seedView(t, s, "acme", "mine")
 	rule := Catalog()[0].RuleID
 	if err := s.SetRuleStates(context.Background(), "acme", false, "acme", []RuleState{{RuleID: rule, Enabled: false}}); err != nil {
 		t.Fatalf("write rule: %v", err)
@@ -173,16 +93,46 @@ func TestFileStorePersistsAndReloads(t *testing.T) {
 	// A fresh store over the same file must see the same rows — under the same
 	// tenant, never widened.
 	reloaded := NewFileStore(path)
-	views, err := reloaded.Views(context.Background(), Principal{Tenant: "acme"})
-	if err != nil || len(views) != 1 || views[0].ID != mine.ID {
-		t.Fatalf("reload lost the view: %v %+v", err, views)
-	}
-	if other, _ := reloaded.Views(context.Background(), Principal{Tenant: "globex"}); len(other) != 0 {
-		t.Fatalf("RELOAD LEAK: globex saw %d of acme's views", len(other))
-	}
 	states, err := reloaded.RuleStates(context.Background(), Principal{Tenant: "acme"})
 	if err != nil || states[rule] {
 		t.Fatalf("reload lost the rule override: %v %v", err, states)
+	}
+	if other, _ := reloaded.RuleStates(context.Background(), Principal{Tenant: "globex"}); len(other) != 0 {
+		t.Fatalf("RELOAD LEAK: globex saw %d of acme's overrides", len(other))
+	}
+}
+
+// TestFileStoreIgnoresARetiredViewsRegister: a state file written before the
+// Saved Views page was removed (2026-12-02) still carries a `views` array. It
+// loads without error, keeps its rule overrides, and the next write drops it.
+func TestFileStoreIgnoresARetiredViewsRegister(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "security_control_plane.json")
+	rule := Catalog()[0].RuleID
+	old := `{"rules":[{"tenant_id":"acme","rule_id":"` + rule + `","enabled":false}],` +
+		`"views":[{"tenant_id":"acme","id":"22222222-2222-4222-8222-222222222222","name":"mine","filters":{}}]}`
+	if err := os.WriteFile(path, []byte(old), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := NewFileStore(path)
+	if err := s.LoadErr(); err != nil {
+		t.Fatalf("an old file with a views array failed to load: %v", err)
+	}
+	if st, _ := s.RuleStates(context.Background(), Principal{Tenant: "acme"}); st[rule] {
+		t.Fatal("the rule override in an old file was lost")
+	}
+	if err := s.SetRuleStates(context.Background(), "acme", false, "acme", []RuleState{{RuleID: rule, Enabled: true}}); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(path) // #nosec G304 -- test temp dir
+	if err != nil {
+		t.Fatal(err)
+	}
+	var back map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &back); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := back["views"]; ok {
+		t.Fatalf("the rewritten file still carries the retired views register: %s", raw)
 	}
 }
 

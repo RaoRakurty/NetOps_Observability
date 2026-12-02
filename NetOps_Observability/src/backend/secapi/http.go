@@ -58,8 +58,6 @@ type Gate int
 const (
 	// GateRead is per-tenant operator READ access to security findings.
 	GateRead Gate = iota
-	// GateWrite is per-tenant operator WRITE access (saved views).
-	GateWrite
 	// GateAdmin is the per-tenant administrative gate for changing which
 	// detections a tenant runs. It is deliberately NOT a platform-global gate:
 	// rule enablement is per-tenant state (§3a rule 3).
@@ -67,7 +65,7 @@ const (
 )
 
 // RestrictedScope is the tenant a DENIED read is answered under. It is not a
-// tenant: no finding, no rule row and no saved view anywhere carries it, so
+// tenant: no finding and no rule row anywhere carries it, so
 // every store keyed by tenant returns nothing for it and the caller gets a
 // correctly shaped, empty view.
 //
@@ -177,7 +175,7 @@ func (p Principal) hiddenTenants() []string {
 }
 
 // restricted is the principal a DENIED read is answered under. It owns nothing:
-// the sentinel tenant has no index, no rule row and no saved view, and the
+// the sentinel tenant has no index and no rule row, and the
 // device sets are dropped so the untagged-document branch of oslog.TenantFilter
 // cannot match either.
 //
@@ -1309,136 +1307,6 @@ func (a *API) putRules(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.d.WriteJSON(w, http.StatusOK, Apply(Catalog(), states2))
-}
-
-// ---- GET|POST|DELETE /api/security/views -----------------------------------
-
-// viewWrite is the POST body.
-type viewWrite struct {
-	Name    string          `json:"name"`
-	Filters json.RawMessage `json:"filters"`
-}
-
-// HandleViews serves GET|POST /api/security/views and DELETE
-// /api/security/views/{id} (a DELETE on the collection path with ?id= is
-// accepted too, so a client that has only the collection route still works).
-func (a *API) HandleViews(w http.ResponseWriter, r *http.Request) {
-	switch r.Method {
-	case http.MethodGet:
-		p, ok := a.authz(w, r, GateRead)
-		if !ok {
-			return
-		}
-		if err := httppage.RejectUnknownQuery(r); err != nil {
-			a.d.WriteError(w, http.StatusBadRequest, err)
-			return
-		}
-		a.count("views")
-		views, err := a.d.Store.Views(r.Context(), p)
-		if err != nil {
-			a.d.WriteError(w, http.StatusBadGateway, err)
-			return
-		}
-		a.d.WriteJSON(w, http.StatusOK, views)
-	case http.MethodPost:
-		a.postView(w, r)
-	case http.MethodDelete:
-		a.deleteView(w, r)
-	default:
-		w.Header().Set("Allow", "GET, POST, DELETE")
-		a.d.WriteError(w, http.StatusMethodNotAllowed, errors.New("GET, POST or DELETE only"))
-	}
-}
-
-func (a *API) postView(w http.ResponseWriter, r *http.Request) {
-	p, ok := a.authz(w, r, GateWrite)
-	if !ok {
-		return
-	}
-	var body viewWrite
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxRequestBody))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&body); err != nil {
-		a.d.WriteError(w, http.StatusBadRequest, err)
-		return
-	}
-	name := strings.TrimSpace(body.Name)
-	if name == "" || len(name) > MaxViewNameLen {
-		a.d.WriteError(w, http.StatusBadRequest, fmt.Errorf("name is required and must be at most %d characters", MaxViewNameLen))
-		return
-	}
-	filters := body.Filters
-	if len(filters) == 0 {
-		filters = json.RawMessage(`{}`)
-	}
-	if len(filters) > MaxViewFiltersLen {
-		a.d.WriteError(w, http.StatusBadRequest, fmt.Errorf("filters must be at most %d bytes", MaxViewFiltersLen))
-		return
-	}
-	// The filter blob is OPAQUE, CALLER-SUPPLIED data. It is stored as JSONB, so
-	// it must at minimum BE a JSON object — a scalar or an array would round-trip
-	// into a shape the reader cannot use, and storing unvalidated bytes in a
-	// typed column is how a store starts holding things nothing can read.
-	var probe map[string]any
-	if err := json.Unmarshal(filters, &probe); err != nil {
-		a.d.WriteError(w, http.StatusBadRequest, errors.New("filters must be a JSON object"))
-		return
-	}
-	a.count("views")
-	saved, err := a.d.Store.AddView(r.Context(), p.Tenant, p.Cross, SavedView{
-		// §3a rule 2: the owner is the authenticated principal's tenant. A
-		// tenant in the body would have been rejected by DisallowUnknownFields
-		// before reaching here.
-		TenantID: p.Tenant, Name: name, Filters: filters,
-		CreatedBy: p.Subject, CreatedAt: a.now(),
-	})
-	switch {
-	case errors.Is(err, ErrViewLimit), errors.Is(err, ErrDuplicateView):
-		a.d.WriteError(w, http.StatusConflict, err)
-		return
-	case err != nil:
-		a.d.WriteError(w, http.StatusBadGateway, err)
-		return
-	}
-	if a.d.Audit != nil {
-		a.d.Audit(r, p.Tenant, "security_view_create", map[string]any{"view_id": saved.ID, "name": saved.Name})
-	}
-	a.d.WriteJSON(w, http.StatusCreated, saved)
-}
-
-func (a *API) deleteView(w http.ResponseWriter, r *http.Request) {
-	p, ok := a.authz(w, r, GateWrite)
-	if !ok {
-		return
-	}
-	id := strings.TrimPrefix(r.URL.Path, "/api/security/views")
-	id = strings.TrimPrefix(id, "/")
-	if i := strings.IndexByte(id, '/'); i >= 0 {
-		id = id[:i]
-	}
-	if id == "" {
-		id = strings.TrimSpace(r.URL.Query().Get("id"))
-	}
-	if !isSafeToken(id) {
-		a.d.WriteError(w, http.StatusBadRequest, errors.New("invalid view id"))
-		return
-	}
-	a.count("views")
-	found, err := a.d.Store.DeleteView(r.Context(), p.Tenant, p.Cross, id)
-	if err != nil {
-		a.d.WriteError(w, http.StatusBadGateway, err)
-		return
-	}
-	if !found {
-		// §3a rule 1: another tenant's view id and a nonexistent one are the
-		// same answer, so existence is never revealed.
-		a.d.WriteError(w, http.StatusNotFound, errors.New("saved view not found"))
-		return
-	}
-	if a.d.Audit != nil {
-		a.d.Audit(r, p.Tenant, "security_view_delete", map[string]any{"view_id": id})
-	}
-	a.d.WriteJSON(w, http.StatusOK, map[string]any{"deleted": true})
 }
 
 // ---- small helpers ----------------------------------------------------------

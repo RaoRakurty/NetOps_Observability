@@ -85,7 +85,7 @@ func TestSecurityExposureStoriesCondPinsBothBranches(t *testing.T) {
 	// branch 1 — the signal-id join, with the full vocabulary.
 	mustContain("branch 1", "ev.signal_id IN (")
 	mustContain("branch 1", "FROM netops.corr_signals AS sig")
-	mustContain("branch 1", "sig.kind IN ('security_posture','security_exposure','security_signal')")
+	mustContain("branch 1", "sig.kind IN ('security_posture','security_exposure')")
 
 	// branch 2 — the EXACT node-key suffix over both halves of subject_id.
 	mustContain("branch 2", "ev.subject_kind = 'edge'")

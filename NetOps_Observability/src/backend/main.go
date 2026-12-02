@@ -722,9 +722,10 @@ type server struct {
 	rcaFeedbackMetrics *rcafeedback.Metrics
 	// Security (CTEM) read API + its control-plane state (Project 3 P3-API).
 	// The findings themselves live in OpenSearch (netops-secfindings-<seg>-*,
-	// SECURITY_FINDINGS_STORE_DECISION 2026-08-28); only rule enablement and
-	// saved views are relational — PG (migration 0037, tenant_iso FORCE-RLS)
-	// under the Postgres backend, tenant-keyed file store otherwise.
+	// SECURITY_FINDINGS_STORE_DECISION 2026-08-28); only rule enablement is
+	// relational — PG (migration 0037, tenant_iso FORCE-RLS) under the Postgres
+	// backend, tenant-keyed file store otherwise. (The saved-views register left
+	// with the Saved Views page on 2026-12-02.)
 	secAPI         *secapi.API
 	secStore       secapi.Store
 	secFindMetrics *secapi.Metrics
@@ -3154,8 +3155,8 @@ func Run() {
 	}
 	// CONFIG-BACKUP-END
 	// SECURITY-LANE-BEGIN — Security evidence producer (Project 3, P3-EMIT):
-	// hardening + vendor-advisory + threat detections → secbus.FromFinding →
-	// netops.security, per tenant, on a bounded jittered ticker. Opt-in and
+	// hardening + vendor-advisory verdicts → secbus.FromFinding → netops.security
+	// (failing transitions) / netops.security.audit (the rest), per tenant, on a bounded jittered ticker. Opt-in and
 	// default-off (FEATURE_SECURITY_LANE=true); with the flag off NOTHING is
 	// constructed, started or routed.
 	//
@@ -4078,7 +4079,6 @@ func (s *server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/exports/", s.handleExportStatus)           // async export status poll
 	mux.HandleFunc("/api/flows/top", s.handleFlowsTopTalkers)
 	mux.HandleFunc("/api/flows/topn", s.handleFlowsTopN)
-	mux.HandleFunc("/api/flows/fanout", s.handleFlowsFanout)
 	mux.HandleFunc("/api/probe/paths", s.handleProbePaths)
 	mux.HandleFunc("/api/probe/targets/suggested", s.handleProbeTargetSuggestions) // Paths P3: the setup steps' picker
 	mux.HandleFunc("/api/geomap", s.handleGeomap)
@@ -4144,7 +4144,7 @@ func (s *server) routes(mux *http.ServeMux) {
 	// Refusal is the structured 402 the SPA renders as an upgrade card, never a
 	// broken page and never an empty list that reads as "you are clean".
 	// Everything else on the security surface — posture, exposure stories,
-	// hardening rules, frameworks, compliance, views — is UNGATED: the owner
+	// hardening rules, frameworks, compliance — is UNGATED: the owner
 	// locked "security findings", and the rest of the tiering plan is a
 	// proposal, not a decision.
 	mux.HandleFunc("/api/security/findings", s.licenceFeature(entitlement.FeatureSecurityFindings, s.secAPI.HandleFindings))
@@ -4164,8 +4164,6 @@ func (s *server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/security/frameworks", s.secAPI.HandleFrameworks)
 	mux.HandleFunc("/api/security/compliance", s.secAPI.HandleCompliance)
 	// SEC-FRAMEWORKS-END
-	mux.HandleFunc("/api/security/views", s.secAPI.HandleViews)
-	mux.HandleFunc("/api/security/views/", s.secAPI.HandleViews)
 	// DEBUG-ROUTES-BEGIN
 	// Pipeline debugger (design §4). requirePlatformAdmin on all four — a trace
 	// reads one tenant's telemetry out of the shared stores and a log-level
@@ -6559,8 +6557,6 @@ func newSecurityFrameworkStore() secapi.FrameworkStore {
 func (s *server) securityAuthz(w http.ResponseWriter, r *http.Request, gate secapi.Gate) (secapi.Principal, bool) {
 	module, level := "infrastructure", LevelRead
 	switch gate {
-	case secapi.GateWrite:
-		module, level = "infrastructure", LevelWrite
 	case secapi.GateAdmin:
 		module, level = "administration", LevelWrite
 	case secapi.GateRead:
@@ -6785,10 +6781,6 @@ func (s *server) securityLaneDeps() seclane.Deps {
 		Tenants: s.securityLaneTenants,
 		Devices: s.securityLaneDevices,
 		// The untagged-syslog claim: identities no other owner holds (tracker 370).
-		UntaggedClaims: func(tenant string) ([]string, []string) {
-			c := s.untaggedClaimForTenant(tenant)
-			return c.Keys, c.Addrs
-		},
 		// LICENCE-BEGIN — the hardening dialect gate (§4 "dialect registry").
 		// The lane forwards it to the engine and knows nothing about licensing.
 		DialectAllowed: s.licenceDialectAllowed,
@@ -6827,13 +6819,6 @@ func (s *server) securityLaneDeps() seclane.Deps {
 			return produceJSON(ctx, topic, out)
 		},
 		Search: openSearch,
-		// Correlix's own sender addresses: the flow detections never score the
-		// platform's monitoring traffic (tracker 494). Read per pass from the
-		// configuration start-up settled (settlePlatformAddrs), as the flows views do.
-		PlatformAddrs: platformAddrsFromEnv,
-		CHQuery: func(ctx context.Context, scope, sql string) ([]map[string]any, error) {
-			return chSelect(ctx, scope, sql, "worker:security-lane-flows")
-		},
 
 		// Vendor advisories: the OFFLINE feed is the canonical, credential-free
 		// provider (§5g air-gap path). ConfigSource is the sealed config store
@@ -6859,11 +6844,6 @@ func (s *server) securityLaneDeps() seclane.Deps {
 			seclane.DeadLetterMaxBytes,
 			func() time.Time { return time.Now().UTC() },
 			seclane.TenantSeg, scrubLogValue),
-		// The detection high-water mark. Without it every restart re-derives the
-		// window as [now-interval, now] and the outage in between is never
-		// assessed by anything.
-		Watermarks: seclane.NewFileWatermarks(
-			envOr(seclane.EnvWatermarkFile, seclane.DefaultWatermarkFile)),
 		// Findings-on-change (owner D2): the per-tenant episode state that lets
 		// the lane send the engine only appear/change/clear, durable across a
 		// restart. Clears stay withheld until the engine registers the

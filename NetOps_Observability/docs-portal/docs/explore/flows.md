@@ -95,8 +95,7 @@ it, so a router with a 30-minute active timeout no longer lands a half-hour of
 traffic in one minute. A router that exports no flow duration (sFlow, NetFlow
 v5) is placed in the minute it arrived. Windows are whole minutes.
 
-Device health lives in **Analytics → Device Monitoring**, and TCP flags and scan
-signals in **Security → Threat Detection**.
+Device health lives in **Analytics → Device Monitoring**.
 
 ## From an RCA case
 

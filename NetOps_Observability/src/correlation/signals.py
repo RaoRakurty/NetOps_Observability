@@ -1364,6 +1364,11 @@ class EvidenceClassSpec:
     # Ordered keys naming the producing sub-lane; used to build the observer id
     # so two sub-lanes are two witnesses and neither is ever the device itself.
     observer_fields: tuple[str, ...] = ()
+    # The attrs key a class states its finding's VERDICT under, and the
+    # verdicts that are evidence of a fault (lower-case). "" = the class states
+    # no verdict and every record is evidence (bgp). See evidence_verdict_withheld.
+    verdict_attr: str = ""
+    evidence_verdicts: frozenset[str] = frozenset()
 
 
 EVIDENCE_CLASSES: dict[str, EvidenceClassSpec] = {
@@ -1374,14 +1379,19 @@ EVIDENCE_CLASSES: dict[str, EvidenceClassSpec] = {
     "security": EvidenceClassSpec(
         name="security",
         topic="netops.security",
-        # The three `*_clear` kinds: a finding that cleared (owner D2,
-        # feat/seclane-findings-on-change, withheld behind SECURITY_EMIT_CLEARS
-        # until this row registers them). The recovery convention: it binds to
-        # the finding's entity, build_nodes skips every *_clear kind, so it
-        # never becomes a node, evidence, a template input or an object (D3).
-        kinds=frozenset({"security_posture", "security_exposure", "security_signal",
-                         "security_posture_clear", "security_exposure_clear",
-                         "security_signal_clear"}),
+        # The two `*_clear` kinds: a finding that cleared (owner D2). The
+        # recovery convention: it binds to the finding's entity, build_nodes
+        # skips every *_clear kind, so it never becomes a node, evidence, a
+        # template input or an object (D3).
+        #
+        # `security_signal` / `security_signal_clear` (the threat-detection
+        # lane's dated detections) were RETIRED on 2026-12-02 (owner decision,
+        # INVARIANTS §42): the lane's flow rules fired on Correlix's own polling
+        # traffic and its detections made 494 of the lab's 496 confirmed objects.
+        # No producer emits them; a record of either kind is an unknown kind
+        # and dead-letters (counted), never a node.
+        kinds=frozenset({"security_posture", "security_exposure",
+                         "security_posture_clear", "security_exposure_clear"}),
         source=Source.SECURITY,
         modality=ModalityClass.SECURITY,
         # The witness is the platform's rule/feed evaluator — never the device
@@ -1390,6 +1400,13 @@ EVIDENCE_CLASSES: dict[str, EvidenceClassSpec] = {
         default_entity_type=EntityType.DEVICE,
         rule_id_fields=("rule_id", "raw_rule_id", "control_id"),
         observer_fields=("provider_source", "source"),
+        # Only a FAILING verdict is evidence (owner decision 2026-12-02). The
+        # engine keys a node on the kind alone, so before this a passing control
+        # ("telnet is not enabled", status Pass) became an exposure node exactly
+        # like a failing one. secfindings states the verdict in attrs.status
+        # (Fail | Warning | Pass | Unknown | NotApplicable | Error).
+        verdict_attr="status",
+        evidence_verdicts=frozenset({"fail", "warning"}),
     ),
     # The BGP routing-observatory lane (src/backend/internal/bgpwatch,
     # `FEATURE_BGP_ALERTS`, default off). Its kinds are the six alertable
@@ -1448,6 +1465,35 @@ EVIDENCE_BUS_KINDS: frozenset[str] = frozenset(EVIDENCE_CLASS_BY_KIND)
 # The topics the classes publish on — the default of main.CORR_EVIDENCE_TOPICS.
 EVIDENCE_TOPICS: tuple[str, ...] = tuple(
     sorted({spec.topic for spec in EVIDENCE_CLASSES.values()}))
+
+
+def evidence_verdict_withheld(spec: EvidenceClassSpec, kind: str, attrs: object) -> str:
+    """Stage [1] admission: "" when an evidence record is evidence of a fault;
+    otherwise the reason it is withheld from the window — its stated verdict,
+    lower-cased and bounded to the class's closed vocabulary (or "other"), or
+    "unstated" when a class that states verdicts sent none. Pure, O(1).
+
+    A `*_clear` kind always passes: it closes an episode the engine was told
+    about and is never a node (build_nodes skips it). A class with no
+    `verdict_attr` states no verdict, so every record passes."""
+    if not spec.verdict_attr or kind.endswith("_clear"):
+        return ""
+    raw = attrs.get(spec.verdict_attr) if isinstance(attrs, dict) else None
+    verdict = str(raw or "").strip().lower()
+    if not verdict:
+        return "unstated"
+    if verdict in spec.evidence_verdicts:
+        return ""
+    return verdict if verdict in EVIDENCE_NON_FAULT_VERDICTS else "other"
+
+
+# The non-fault verdicts a class may state (the metric label vocabulary of
+# evidence_verdict_withheld; anything else is "other"). Closed, so an untrusted
+# string can never become a label.
+EVIDENCE_NON_FAULT_VERDICTS: frozenset[str] = frozenset(
+    {"pass", "unknown", "notapplicable", "error"})
+EVIDENCE_WITHHELD_REASONS: tuple[str, ...] = tuple(
+    sorted(EVIDENCE_NON_FAULT_VERDICTS | {"other", "unstated"}))
 
 
 def evidence_class_of(kind: str) -> str:

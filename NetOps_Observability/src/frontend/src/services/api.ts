@@ -7012,12 +7012,6 @@ export const api = {
     request<ClickHouseResponse>(
       `/api/flows/topn?by=${by}&since=${legacyFlowSince(sinceSeconds)}s&limit=${limit}${type ? `&type=${type}` : ""}${flowQS(filters)}`,
     ),
-  // Flow fan-out for threat detection: per-source distinct dst hosts/ports
-  // (scan signal). sort=hosts (horizontal) | ports (vertical).
-  flowsFanout: (sort: "hosts" | "ports" = "hosts", sinceSeconds = 3600, limit = 15, type = "", filters?: FlowFilters) =>
-    request<ClickHouseResponse>(
-      `/api/flows/fanout?sort=${sort}&since=${legacyFlowSince(sinceSeconds)}s&limit=${limit}${type ? `&type=${type}` : ""}${flowQS(filters)}`,
-    ),
   // Batch app-name resolution (#81 P3G): visible IPs → {ip: {app, source,
   // confidence}} through the unified resolver. Unresolved IPs are OMITTED from
   // the response. Callers should go through services/appNames.ts (debounce +
@@ -8204,13 +8198,6 @@ export const api = {
       body: JSON.stringify(updates.map((u) => ({ framework_id: u.framework_id, enabled: u.enabled }))),
     }),
   securityCompliance: () => request<SecCompliance>("/api/security/compliance"),
-  securityViews: () => request<SecSavedView[]>("/api/security/views"),
-  securityViewCreate: (name: string, filters: SecFindingQuery) =>
-    request<SecSavedView>("/api/security/views", {
-      method: "POST", body: JSON.stringify({ name, filters }),
-    }),
-  securityViewDelete: (id: string) =>
-    request<void>(`/api/security/views/${encodeURIComponent(id)}`, { method: "DELETE" }),
 
   // ---------- Sessions (admin: live session listing + revocation) ----------
   listSessions: (user?: string) =>
@@ -11420,7 +11407,7 @@ export type SecFinding = {
   uid?: string;
   time: string;
   source?: string;
-  evidence_class?: string;  // posture | exposure | signal (threat lane) …
+  evidence_class?: string;  // posture | exposure (signal: the removed threat lane's stored rows)
   status?: string;
   status_id: number;
   standards?: string[];
@@ -11455,10 +11442,9 @@ export type SecFindingQuery = {
   framework?: string;
   device?: string;
   /**
-   * Comma-separated evidence lanes (posture / exposure / signal / threat). The
-   * server folds "threat" and "signal" onto the one threat lane, so a page that
-   * wants detections asks for the lane HERE rather than keeping the ones it
-   * recognises out of a page of every lane.
+   * Comma-separated evidence lanes (posture / exposure). A page that wants
+   * one lane asks for it HERE rather than keeping the rows it recognises out
+   * of a page of every lane.
    */
   evidence_class?: string;
   q?: string;
@@ -11543,7 +11529,6 @@ export type SecRule = {
   family: string;
   enabled: boolean;
   fidelity: string;
-  mitre?: string[];
   seam_aware: boolean;
 };
 /** PUT body — enablement only; the server owns every other field. */
@@ -11643,13 +11628,6 @@ export type SecCompliance = {
   current_findings: number;
   truncated?: boolean;
   notes?: Record<string, string>;
-};
-
-/** GET/POST/DELETE /api/security/views — a named, saved filter set. */
-export type SecSavedView = {
-  id: string;
-  name: string;
-  filters: SecFindingQuery;
 };
 
 // ── Iris AI ───────────────────────────────────────────────────────────────

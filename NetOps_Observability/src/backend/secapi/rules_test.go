@@ -8,13 +8,11 @@ package secapi
 
 import (
 	"encoding/json"
-	"regexp"
 	"testing"
 
 	"netops/backend/internal/advisory"
 	"netops/backend/internal/hardening"
 	"netops/backend/internal/secbus"
-	"netops/backend/internal/threatlane"
 )
 
 // TestCatalogCoversEveryShippedRule is the anti-drift guard: the page lists what
@@ -26,8 +24,7 @@ func TestCatalogCoversEveryShippedRule(t *testing.T) {
 	ids := CatalogIDs()
 
 	hc := hardening.DefaultCatalog()
-	tc := threatlane.DefaultCatalog()
-	want := hc.Len() + tc.Len() + 2 // +2 advisory providers
+	want := hc.Len() + 2 // +2 advisory providers
 	if len(cat) != want {
 		t.Fatalf("catalog holds %d entries, the registries ship %d", len(cat), want)
 	}
@@ -41,21 +38,6 @@ func TestCatalogCoversEveryShippedRule(t *testing.T) {
 			t.Errorf("exposure probe %q is not in the catalog", p.ID)
 		}
 	}
-	for _, r := range tc.LogRules() {
-		if !ids[r.ID] {
-			t.Errorf("threatlane log rule %q is not in the catalog", r.ID)
-		}
-	}
-	for _, r := range tc.PairRules() {
-		if !ids[r.ID] {
-			t.Errorf("threatlane pair rule %q is not in the catalog", r.ID)
-		}
-	}
-	for _, r := range tc.SourceRules() {
-		if !ids[r.ID] {
-			t.Errorf("threatlane source rule %q is not in the catalog", r.ID)
-		}
-	}
 	for _, src := range []string{advisory.SourceOfflineFeed, advisory.SourceCiscoCSAF} {
 		if !ids[src] {
 			t.Errorf("advisory provider %q is not in the catalog", src)
@@ -63,18 +45,17 @@ func TestCatalogCoversEveryShippedRule(t *testing.T) {
 	}
 }
 
-// TestCatalogFieldsAreHonest pins the three derived fields. Fidelity and
-// seam-awareness are read off the registries rather than hand-assigned, so a
-// new behavioral rule cannot ship claiming high fidelity.
+// TestCatalogFieldsAreHonest pins the derived fields. Seam-awareness is read off
+// the registries rather than hand-assigned.
 func TestCatalogFieldsAreHonest(t *testing.T) {
-	seamAware, mitred, behavioral := 0, 0, 0
+	seamAware := 0
 	for _, r := range Catalog() {
 		switch r.Family {
-		case FamilyHardening, FamilyExposure, FamilyThreat, FamilyAdvisory:
+		case FamilyHardening, FamilyExposure, FamilyAdvisory:
 		default:
 			t.Errorf("rule %s has unknown family %q", r.RuleID, r.Family)
 		}
-		if r.Fidelity != FidelityHigh && r.Fidelity != FidelityMedium {
+		if r.Fidelity != FidelityHigh {
 			t.Errorf("rule %s has unknown fidelity %q", r.RuleID, r.Fidelity)
 		}
 		if r.SeamAware {
@@ -83,15 +64,6 @@ func TestCatalogFieldsAreHonest(t *testing.T) {
 				t.Errorf("rule %s claims seam awareness outside the exposure family", r.RuleID)
 			}
 		}
-		if len(r.MITRE) > 0 {
-			mitred++
-			if r.Family != FamilyThreat {
-				t.Errorf("rule %s carries a MITRE technique outside the threat family", r.RuleID)
-			}
-		}
-		if r.Fidelity == FidelityMedium {
-			behavioral++
-		}
 		if !r.Enabled {
 			t.Errorf("the shipped catalog must default every rule ENABLED; %s is off", r.RuleID)
 		}
@@ -99,11 +71,33 @@ func TestCatalogFieldsAreHonest(t *testing.T) {
 	if seamAware == 0 {
 		t.Error("no seam-aware entries — the §5e exposure probes are missing from the catalog")
 	}
-	if mitred == 0 {
-		t.Error("no MITRE-tagged entries — the threatlane detections are missing from the catalog")
+}
+
+// TestCatalogCarriesNoThreatRule pins the 2026-12-02 removal: no threat-family
+// id is served, a stored override for one is ignored by Apply, and a write
+// naming one is refused (CatalogIDs).
+func TestCatalogCarriesNoThreatRule(t *testing.T) {
+	retired := []string{
+		"flow-beaconing", "flow-exfil-egress", "flow-scan-fanout",
+		"log-logging-disabled", "log-buffer-cleared", "log-offhours-config-change",
+		"log-new-local-user", "log-privilege-escalation", "log-gre-tunnel",
+		"log-aaa-tampering", "log-boot-image-change", "detection-window-unassessed",
 	}
-	if behavioral == 0 {
-		t.Error("no medium-fidelity entries — the behavioral detections are being advertised as deterministic")
+	ids := CatalogIDs()
+	states := map[string]bool{}
+	for _, id := range retired {
+		if ids[id] {
+			t.Errorf("retired threat rule %q is still in the catalog", id)
+		}
+		states[id] = false
+	}
+	for _, r := range Catalog() {
+		if r.Family == "threat" {
+			t.Errorf("rule %s is in the retired threat family", r.RuleID)
+		}
+	}
+	if got, want := len(Apply(Catalog(), states)), len(Catalog()); got != want {
+		t.Errorf("a stored override for a retired rule changed the catalog size: %d → %d", want, got)
 	}
 }
 
@@ -113,7 +107,7 @@ func TestCatalogFieldsAreHonest(t *testing.T) {
 // is the only thing standing between a renamed kind and an Exposure Story page
 // that is silently, permanently empty.
 func TestSecuritySignalKindsMatchTheBus(t *testing.T) {
-	want := []string{secbus.KindPosture, secbus.KindExposure, secbus.KindSignal}
+	want := []string{secbus.KindPosture, secbus.KindExposure}
 	if len(SecuritySignalKinds) != len(want) {
 		t.Fatalf("SecuritySignalKinds has %d entries, secbus defines %d", len(SecuritySignalKinds), len(want))
 	}
@@ -137,60 +131,6 @@ func TestApplyIgnoresUnknownRuleIDs(t *testing.T) {
 	}
 }
 
-// techniqueID is the ATT&CK id grammar the wire carries: a technique (T1071) or
-// a sub-technique (T1562.001). Anything else is a malformed tag.
-var techniqueID = regexp.MustCompile(`^T\d{4}(\.\d{3})?$`)
-
-// TestRulesJSONMitreIsAlwaysAnArray is the REGRESSION for the Detection Rules
-// white-screen: the field was serialized as a bare string ("T1071") while every
-// consumer treats it as a list, so the page's `r.mitre.map(...)` threw and took
-// the whole section down. The type is the contract — pin the SERIALIZED shape,
-// not just the Go field, because only the serialized shape is what the browser
-// sees.
-func TestRulesJSONMitreIsAlwaysAnArray(t *testing.T) {
-	raw, err := json.Marshal(Apply(Catalog(), nil))
-	if err != nil {
-		t.Fatalf("marshal: %v", err)
-	}
-	var rows []map[string]json.RawMessage
-	if err := json.Unmarshal(raw, &rows); err != nil {
-		t.Fatalf("decode: %v", err)
-	}
-	if len(rows) == 0 {
-		t.Fatal("the catalog serialized to an empty list")
-	}
-	tagged := 0
-	for _, row := range rows {
-		id := string(row["rule_id"])
-		m, ok := row["mitre"]
-		if !ok {
-			continue // omitempty: an untagged rule carries no field at all
-		}
-		if len(m) == 0 || m[0] != '[' {
-			t.Fatalf("rule %s serialized mitre as %s — the contract is an ARRAY of technique ids", id, m)
-		}
-		var techs []string
-		if err := json.Unmarshal(m, &techs); err != nil {
-			t.Fatalf("rule %s: mitre does not decode as []string: %v", id, err)
-		}
-		if len(techs) == 0 {
-			t.Errorf("rule %s emitted an EMPTY mitre array; omitempty must drop the field instead", id)
-		}
-		for _, tech := range techs {
-			if !techniqueID.MatchString(tech) {
-				t.Errorf("rule %s carries malformed technique %q (want T#### or T####.###)", id, tech)
-			}
-		}
-		if string(row["family"]) != `"`+FamilyThreat+`"` {
-			t.Errorf("rule %s carries mitre outside the threat family", id)
-		}
-		tagged++
-	}
-	if tagged == 0 {
-		t.Fatal("no rule serialized a mitre array — the threat lane is missing from the wire catalog")
-	}
-}
-
 // TestRulesJSONGoldenShape pins the exact key set and value types the Detection
 // Rules page decodes, one representative per family. A field renamed, dropped or
 // re-typed here is a UI break, and the frontend cannot fail this build — so the
@@ -204,7 +144,7 @@ func TestRulesJSONGoldenShape(t *testing.T) {
 	if err := json.Unmarshal(raw, &rows); err != nil {
 		t.Fatalf("decode: %v", err)
 	}
-	// Every row: the five always-present keys, plus mitre only on threat rules.
+	// Every row: the five always-present keys, and nothing else.
 	base := map[string]string{
 		"rule_id": "string", "family": "string", "enabled": "bool",
 		"fidelity": "string", "seam_aware": "bool",
@@ -228,25 +168,20 @@ func TestRulesJSONGoldenShape(t *testing.T) {
 			}
 		}
 		for k := range row {
-			if _, ok := base[k]; !ok && k != "mitre" {
+			if _, ok := base[k]; !ok {
 				t.Errorf("row %v carries unexpected key %q — the page decodes a closed shape", row["rule_id"], k)
-			}
-		}
-		if m, ok := row["mitre"]; ok {
-			if _, ok := m.([]any); !ok {
-				t.Errorf("row %v: mitre = %T, want []any", row["rule_id"], m)
 			}
 		}
 		seenFamily[row["family"].(string)] = true
 	}
-	for _, f := range []string{FamilyHardening, FamilyExposure, FamilyThreat, FamilyAdvisory} {
+	for _, f := range []string{FamilyHardening, FamilyExposure, FamilyAdvisory} {
 		if !seenFamily[f] {
 			t.Errorf("the serialized catalog carries no %s rule", f)
 		}
 	}
 
-	// The exact byte shape of one threat row and one hardening row — the two
-	// bodies the production page was observed to receive.
+	// The exact byte shape of one hardening row — a body the production page
+	// was observed to receive.
 	one := func(id string) string {
 		for _, r := range Apply(Catalog(), nil) {
 			if r.RuleID == id {
@@ -261,43 +196,10 @@ func TestRulesJSONGoldenShape(t *testing.T) {
 		return ""
 	}
 	for id, want := range map[string]string{
-		"flow-beaconing": `{"rule_id":"flow-beaconing","family":"threat","enabled":true,"fidelity":"medium","mitre":["T1071"],"seam_aware":false}`,
-		"bootp-server":   `{"rule_id":"bootp-server","family":"hardening","enabled":true,"fidelity":"high","seam_aware":false}`,
+		"bootp-server": `{"rule_id":"bootp-server","family":"hardening","enabled":true,"fidelity":"high","seam_aware":false}`,
 	} {
 		if got := one(id); got != want {
 			t.Errorf("golden shape drift for %s:\n got %s\nwant %s", id, got, want)
-		}
-	}
-}
-
-// TestMitreTechniquesNormalization covers the splitter directly: one id, a
-// comma/space list, a sub-technique (the dot is part of the id and must survive)
-// and an empty tag (no field at all, never [""]).
-func TestMitreTechniquesNormalization(t *testing.T) {
-	cases := []struct {
-		in   string
-		want []string
-	}{
-		{"", nil},
-		{"   ", nil},
-		{"T1071", []string{"T1071"}},
-		{"T1562.001", []string{"T1562.001"}},
-		{"T1071, T1571", []string{"T1071", "T1571"}},
-		{"T1071 T1571", []string{"T1071", "T1571"}},
-		{"T1071;T1571", []string{"T1071", "T1571"}},
-		{" T1071 ,, T1071 ", []string{"T1071"}}, // deduped, order preserved
-	}
-	for _, c := range cases {
-		got := mitreTechniques(c.in)
-		if len(got) != len(c.want) {
-			t.Errorf("mitreTechniques(%q) = %v, want %v", c.in, got, c.want)
-			continue
-		}
-		for i := range got {
-			if got[i] != c.want[i] {
-				t.Errorf("mitreTechniques(%q) = %v, want %v", c.in, got, c.want)
-				break
-			}
 		}
 	}
 }

@@ -191,12 +191,10 @@ def test_the_hardening_drift_sibling_leads_only_when_nothing_causal_does():
     assert res.verdict_tier is VerdictTier.SUSPECTED
 
 
-def test_the_threat_signal_story_still_confirms_with_an_independent_plane():
-    """A detection is an event with an onset; the gate decides it, as before
-    (fixtures/security-threat-signal-story-confirmed.json)."""
-    t = next(t for t in builtin_catalog().templates
-             if t.id == "sig.ent.security.threat-signal-story")
-    assert t.allow_root_cause_confirmed is True
+def test_the_threat_signal_story_is_gone():
+    """It confirmed with an independent plane until 2026-12-02, when the owner
+    removed it with the threat-detection lane (test_security_pr0.py)."""
+    assert all(t.id != "sig.ent.security.threat-signal-story" for t in builtin_catalog().templates)
 
 
 def test_engine_semver_moved():

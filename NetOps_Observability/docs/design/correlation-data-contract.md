@@ -185,7 +185,7 @@ an OPTIONAL lane (absent ⇒ dropped and re-probed, never a startup gate).
 
 | Class | Topic | Kinds | Source | Modality | Default entity | Notes |
 |---|---|---|---|---|---|---|
-| `security` | `netops.security` | `security_posture`, `security_exposure`, `security_signal` | `security` | `security` (its own verdict plane) | `device` | Consumed by the Exposure Story templates; producer `internal/secbus`. |
+| `security` | `netops.security` | `security_posture`, `security_exposure` (+ `_clear`; `security_signal` retired 2026-12-02) | `security` | `security` (its own verdict plane; never anchors) | `device` | Only Fail/Warning verdicts are evidence (`verdict_attr=status`); consumed by the Exposure Story templates; producer `internal/secbus`. |
 | `bgp` | `netops.bgp` | `bgp_rpki_invalid`, `bgp_visibility_loss`, `bgp_origin_change`, `bgp_transit_change`, `bgp_bogon_seen`, `bgp_peer_down` | `bgp` | `control_plane` (REUSED, not minted — bgpwatch reads the routing control plane and shares its blind spot, so it must not "confirm" against a device's own BGP syslog) | `prefix` (peer-down grounds on the device) | Producer `internal/bgpwatch` (`FEATURE_BGP_ALERTS`, default off). No catalog signature consumes these yet — declared in `coverage.INTENTIONAL_BLIND` so the gate says so on purpose; a BGP-only object caps at `suspected` (§10a). `'bgp'=15` is in the `source` enum trio (rule 5 above), so bgp signals persist. |
 
 Both lanes need a Kafka Read+Describe grant for the correlation principal

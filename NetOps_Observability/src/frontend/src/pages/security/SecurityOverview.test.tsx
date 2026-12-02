@@ -107,16 +107,16 @@ describe("Security Overview — what the counts actually count", () => {
   it("a lane with a server-side count does not claim it has no verdicts", async () => {
     // The badge comes from the server-side facet; the rows are filtered out of
     // the first page of findings. A page that does not happen to contain a
-    // threat row must not make the card say there are none.
+    // seam-exposure row must not make the card say there are none.
     securityFindings.mockResolvedValue({
-      items: FINDINGS.filter((f) => f.evidence_class !== "threat" && f.evidence_class !== "signal"),
+      items: FINDINGS.filter((f) => f.evidence_class !== "exposure"),
       next_cursor: null,
       total: 40,
     });
     render(<SecurityOverview />);
     await screen.findByRole("list", { name: /exposure management pipeline/i });
 
-    const card = screen.getByRole("region", { name: "Threat detections" });
+    const card = screen.getByRole("region", { name: "Seam exposure" });
     expect(within(card).getByText(/1 current/)).toBeTruthy();
     expect(within(card).queryByText("No verdicts yet.")).toBeNull();
     expect(within(card).getByText(/None in the newest findings/)).toBeTruthy();

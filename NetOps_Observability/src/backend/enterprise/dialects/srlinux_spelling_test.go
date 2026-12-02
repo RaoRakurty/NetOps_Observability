@@ -21,8 +21,8 @@ import (
 // srlinux_spelling_test.go — tracker 296.
 //
 // SR Linux writes the SAME configuration path in three spellings, all of them
-// legal and all of them observed (internal/threatlane's catalogue carries the
-// same three, with the provenance of each):
+// legal and all of them observed (internal/srlpath encodes the three, with the
+// provenance of each):
 //
 //	set / system aaa authentication user bob …   the `info … flat` / commit form
 //	set /system aaa authentication user bob …    the commit-audit line captured
