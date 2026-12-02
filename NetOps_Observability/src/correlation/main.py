@@ -13967,7 +13967,10 @@ async def handle_evidence_event(ev: dict) -> None:
     # corr_signals and counted, but never enters the window, so it can never be
     # a node. The class row declares the rule (`verdict_attr`,
     # `evidence_verdicts`); this handler names no class.
-    withheld = signals.evidence_verdict_withheld(spec, sig.kind, ev.get("attrs"))
+    # (spec is never None here: evidence_signal_from_event dead-letters an
+    # unregistered kind above.)
+    withheld = (signals.evidence_verdict_withheld(spec, sig.kind, ev.get("attrs"))
+                if spec is not None else "")
     if withheld:
         EVIDENCE_EVENTS_WITHHELD[withheld] = EVIDENCE_EVENTS_WITHHELD.get(withheld, 0) + 1
         _count_evidence_event(label, "not_evidence")

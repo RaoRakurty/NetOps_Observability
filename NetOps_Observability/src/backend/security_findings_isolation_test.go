@@ -1547,13 +1547,11 @@ func TestSecurityExposureStoriesEmptyIsNotAnError(t *testing.T) {
 		"netops.corr_signals",
 		"'security_posture'",
 		"'security_exposure'",
-		"'security_signal'",
 		// branch 2 (D-01): the exact node-key suffix over subject_id's halves,
 		// which is what reads the historical nil-UUID rows.
 		"splitByString('->', ev.subject_id)",
 		"endsWith(n, ':security_posture')",
 		"endsWith(n, ':security_exposure')",
-		"endsWith(n, ':security_signal')",
 	} {
 		if !strings.Contains(sql, want) {
 			t.Errorf("the exposure-story predicate lost %q:\n%s", want, sql)

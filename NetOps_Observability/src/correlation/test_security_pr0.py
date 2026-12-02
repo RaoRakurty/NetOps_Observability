@@ -131,7 +131,7 @@ def test_the_verdict_gate_is_registry_data_not_a_branch():
 
 
 def test_the_withheld_reasons_are_a_closed_vocabulary():
-    for raw in ("x" * 300, "pass; drop table", "‮pass"):
+    for raw in ("x" * 300, "pass; drop table", chr(0x202E) + "pass"):
         assert signals.evidence_verdict_withheld(SPEC, "security_exposure",
                                                  {"status": raw}) == "other"
     assert signals.evidence_verdict_withheld(SPEC, "security_exposure", "not a dict") == "unstated"

@@ -28,6 +28,7 @@ import (
 	"time"
 
 	"netops/backend/internal/discovery"
+	"netops/backend/internal/hardening"
 	"netops/backend/internal/seclane"
 	"netops/backend/models"
 	"netops/backend/secapi"
@@ -229,10 +230,17 @@ func TestSecurityLaneFindingEpisodesAreTenantKeyed(t *testing.T) {
 		t.Fatalf("roleStore: %v", err)
 	}
 	d := discovery.NewDiscoveryAggregator()
-	d.Upsert(models.Device{ID: "acme-core", Name: "acme-core", Address: "10.1.0.1", TenantID: "acme", Monitored: true})
-	d.Upsert(models.Device{ID: "globex-core", Name: "globex-core", Address: "10.2.0.1", TenantID: "globex", Monitored: true})
+	// Real platforms and a captured config with a FAILING control: since
+	// 2026-12-02 only a failing verdict opens an episode (a Pass or an
+	// unassessed control is stored for audit and never reaches the engine).
+	d.Upsert(models.Device{ID: "acme-core", Name: "acme-core", Address: "10.1.0.1", TenantID: "acme",
+		Vendor: "cisco", OS: "IOS-XE 17.9.1", Monitored: true})
+	d.Upsert(models.Device{ID: "globex-core", Name: "globex-core", Address: "10.2.0.1", TenantID: "globex",
+		Vendor: "cisco", OS: "IOS-XE 17.9.1", Monitored: true})
 	s := &server{roles: roles, discovery: d}
 	s.secStore = secapi.NewFileStore("")
+	telnetOn := "line vty 0 4\n transport input telnet\n"
+	failing := hardening.MemConfigSource{"acme-core": telnetOn, "globex-core": telnetOn}
 
 	type sent struct{ topic, key string }
 	var out []sent
@@ -258,6 +266,7 @@ func TestSecurityLaneFindingEpisodesAreTenantKeyed(t *testing.T) {
 	deps.Seams = func(context.Context, string) ([]seclane.SeamRow, error) { return nil, nil }
 	deps.Spool = nil
 	deps.Episodes = store
+	deps.ConfigSource = failing
 
 	lane, err := seclane.New(deps)
 	if err != nil {
