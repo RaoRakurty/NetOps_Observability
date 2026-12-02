@@ -457,7 +457,7 @@ func TestUnchangedVerdictIsBatchedNotWrittenPerCheck(t *testing.T) {
 	if sf.store.touches["acme"] != 1 {
 		t.Fatalf("flush = %v, want ONE batch for the tenant", sf.store.touches)
 	}
-	raw, _, _ := sf.store.FileStore.Get(ctx, "acme", false, "d1")
+	raw, _, _ := sf.store.Get(ctx, "acme", false, "d1") // the raw row: Get is not overlaid
 	if !raw.LastCheckedAt.Equal(sf.now) || !raw.LastVerifiedAt.Equal(sf.now) {
 		t.Fatalf("flushed stamps = %v / %v, want %v", raw.LastCheckedAt, raw.LastVerifiedAt, sf.now)
 	}
