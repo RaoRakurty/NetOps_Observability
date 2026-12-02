@@ -776,6 +776,13 @@ type server struct {
 	// /api/config/backup-login. Both nil while FEATURE_CONFIG_BACKUP is off.
 	configLogins   *configstore.LoginStore
 	configLoginAPI *configstore.LoginAPI
+	// configSync runs the read-only sync check (is the running config the
+	// golden one?) on its own cadence, independent of the backup schedule (owner
+	// 2026-12-02); configSyncSettingsAPI serves the cadence at
+	// /api/config/sync-settings. Both nil while FEATURE_CONFIG_BACKUP is off;
+	// the scheduler itself obeys the live FEATURE_CONFIG_SYNC switch.
+	configSync            *configdrift.Syncer
+	configSyncSettingsAPI *configdrift.SettingsAPI
 	// CONFIG-BACKUP-END
 	// PACKET-CAPTURE-BEGIN — removable module (internal/pcap). Both nil unless
 	// FEATURE_PACKET_CAPTURE=true. A PCAP is customer payload, so this module is
@@ -3138,6 +3145,11 @@ func Run() {
 			logError("config.backup", "config backup could not be started — NO device configurations will be captured", errf(err))
 		} else {
 			workers.start("config-backup", func() { srv.configBackup.Run(ctx) })
+			// The sync check's own scheduler: a separate cadence from the
+			// backup's, read-only, and it obeys the LIVE FEATURE_CONFIG_SYNC
+			// switch every tick (so the worker always runs; the switch decides
+			// whether it dials anything).
+			workers.start("config-sync", func() { srv.configSync.Run(ctx) })
 		}
 	}
 	// CONFIG-BACKUP-END
@@ -4185,6 +4197,9 @@ func (s *server) routes(mux *http.ServeMux) {
 	if s.configLoginAPI != nil {
 		mux.HandleFunc("/api/config/backup-login", s.configLoginAPI.ServeHTTP)
 	}
+	if s.configSyncSettingsAPI != nil {
+		mux.HandleFunc("/api/config/sync-settings", s.configSyncSettingsAPI.ServeHTTP)
+	}
 	// CONFIG-BACKUP-END
 	// Parser coverage (A6). /api/admin/parser/stats is platform-GLOBAL plumbing
 	// (whole-process engine counters, not a tenant's rows) and takes the
@@ -5067,10 +5082,20 @@ func (s *server) handleDeviceByID(w http.ResponseWriter, r *http.Request) {
 		}
 		// 204 must mean the device stays deleted — see F-69: this used to return
 		// 204 while the owning source re-added the device within 60s.
+		owner := ""
+		if d, found := s.discovery.Get(id); found {
+			owner = deviceTenant(d)
+		}
 		if err := s.discovery.Delete(id); err != nil {
 			writeError(w, http.StatusInternalServerError, errors.New("device was not deleted"))
 			return
 		}
+		// CONFIG-BACKUP-BEGIN — a removed device's sealed observed configuration
+		// (kept only while it was drifted) goes with it.
+		if s.configDrift != nil {
+			s.configDrift.ForgetDevice(r.Context(), owner, id)
+		}
+		// CONFIG-BACKUP-END
 		changeledger.SetTarget(r.Context(), "device", id) // the change ledger's target (N-D2)
 		w.WriteHeader(http.StatusNoContent)
 	default:
@@ -5338,6 +5363,9 @@ func (s *server) handlePromMetrics(w http.ResponseWriter, r *http.Request) {
 	}
 	if s.configDrift != nil {
 		s.configDrift.Metrics().Write(w)
+	}
+	if s.configSync != nil {
+		s.configSync.Metrics().Write(w)
 	}
 	// CONFIG-BACKUP-END
 	// PACKET-CAPTURE-BEGIN
@@ -8465,6 +8493,33 @@ func (s *server) buildConfigBackup() error {
 		}
 		return sealer.Open(configstore.NormTenant(v.TenantID), configstore.BlobField(v.DeviceID, v.SHA), sealed)
 	}
+	// The ONE sealed observed configuration per drifted device (the sync diff
+	// view), beside the version blobs under the same 0700 tree.
+	observed, err := configstore.NewObservedStore(envOr(configstore.EnvDir, configstore.DefaultDir), sealer)
+	if err != nil {
+		return err
+	}
+	syncSettings, err := configdrift.NewSettingsStore(platformKV{},
+		envOr("CONFIG_SYNC_SETTINGS_FILE", "/data/config_sync_settings.json"),
+		func() time.Time { return time.Now().UTC() })
+	if err != nil {
+		return err
+	}
+	syncSettingsAPI, err := configdrift.NewSettingsAPI(configdrift.SettingsAPIDeps{
+		Store:      syncSettings,
+		Authz:      s.configSyncSettingsAuthz,
+		Audit:      s.configAudit,
+		WriteJSON:  writeJSON,
+		WriteError: writeError,
+		LogError:   func(m string, f map[string]any) { logError("config.sync", m, f) },
+	})
+	if err != nil {
+		return err
+	}
+	// The manager is built after the evaluator (its observers ARE the
+	// evaluator's methods), so the evaluator reaches the claim set through this
+	// late-bound reference.
+	var mgrRef *configstore.Manager
 	drift, err := configdrift.New(configdrift.Deps{
 		Now:      func() time.Time { return time.Now().UTC() },
 		Store:    s.configDriftStore(),
@@ -8498,7 +8553,15 @@ func (s *server) buildConfigBackup() error {
 		WriteError: writeError,
 		LogWarn:    func(m string, f map[string]any) { logWarn("config.drift", m, f) },
 		LogError:   func(m string, f map[string]any) { logError("config.drift", m, f) },
+		LogInfo:    func(m string, f map[string]any) { logInfo("config.sync", m, f) },
 		Scrub:      scrubLogValue,
+
+		Observed:     observed,
+		AuditVerdict: s.configSyncVerdictAudit,
+		SyncMetrics:  configdrift.NewSyncMetrics(),
+		Checking: func(deviceID string) bool {
+			return mgrRef != nil && mgrRef.Checking(deviceID)
+		},
 	})
 	if err != nil {
 		return err
@@ -8531,10 +8594,64 @@ func (s *server) buildConfigBackup() error {
 	if err != nil {
 		return err
 	}
+	mgrRef = mgr
+	syncer, err := configdrift.NewSyncer(configdrift.SyncDeps{
+		Eval:    drift,
+		Reader:  mgr,
+		Tenants: s.configBackupTenants,
+		Devices: s.configBackupDevices,
+		Exists: func(deviceID string) bool {
+			_, ok := s.configLookupDevice(deviceID)
+			return ok
+		},
+		// LIVE: the Features page writes the process environment, and this is
+		// read every tick. On unless exactly "false" (OnUnlessFalse).
+		Enabled:        func() bool { return os.Getenv(configdrift.EnvSyncFeatureFlag) != "false" },
+		Cadence:        syncSettings.Cadence,
+		Workers:        envInt("CONFIG_SYNC_WORKERS", configdrift.DefaultSyncWorkers),
+		PullsPerMinute: envInt("CONFIG_SYNC_MAX_PULLS_PER_MIN", configdrift.DefaultSyncPullsPerMinute),
+	})
+	if err != nil {
+		return err
+	}
 	s.configDrift, s.configBackup = drift, mgr
 	s.configLogins, s.configLoginAPI = logins, loginAPI
-	s.configAPI = configstore.NewAPI(mgr, drift.StatusFor)
+	s.configSync, s.configSyncSettingsAPI = syncer, syncSettingsAPI
+	s.configAPI = configstore.NewAPI(mgr, drift.StatusFor).WithSync(syncer)
 	return nil
+}
+
+// configSyncSettingsAuthz resolves the sync-cadence caller. Reading is
+// infrastructure:read (a number a device page may show). WRITING is the
+// platform owner only: the cadence is platform-GLOBAL plumbing — how often
+// Correlix logs in to every tenant's devices — so a tenant admin holding full
+// administration:admin must not set it (§3a rule 3; isPlatformOwner is the
+// identity check requirePlatformAdmin uses).
+func (s *server) configSyncSettingsAuthz(w http.ResponseWriter, r *http.Request) (configdrift.SettingsPrincipal, bool) {
+	claims, ok := s.requirePerm(w, r, "infrastructure", LevelRead)
+	if !ok {
+		return configdrift.SettingsPrincipal{}, false
+	}
+	return configdrift.SettingsPrincipal{Subject: claims.Sub, CanWrite: isPlatformOwner(claims)}, true
+}
+
+// configSyncVerdictAudit records a sync verdict TRANSITION (owner decision
+// 2026-12-02 (4)). There is no request behind a scheduled check, so the actor is
+// the worker identity; an unchanged check is never audited (metrics only).
+func (s *server) configSyncVerdictAudit(tenant, deviceID, action string, detail map[string]any) {
+	if s.audit == nil {
+		return
+	}
+	if detail == nil {
+		detail = map[string]any{}
+	}
+	detail["action"] = action
+	detail["device"] = deviceID
+	s.audit.Record(AuditEvent{
+		Time: time.Now().UTC(), Actor: "system:config-sync", Tenant: tenant,
+		Method: "WORKER", Path: "/api/devices/" + deviceID + "/config/sync",
+		Status: http.StatusOK, Decision: "allow", Detail: detail,
+	})
 }
 
 // configChangeToLedger adapts a stored NEW configuration version onto the change

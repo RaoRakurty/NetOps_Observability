@@ -11,4 +11,5 @@ is wrong. A device's first successful backup becomes its golden copy
 automatically (marked "Auto baseline"), so check that version reflects the
 intended configuration, or choose another one on the device's Configuration
 tab. A device with no golden copy yet is not flagged, because there is nothing
-to compare against.
+to compare against. Drift is checked on a schedule without storing anything
+(Sync), and a device put back to its golden copy stops being flagged.

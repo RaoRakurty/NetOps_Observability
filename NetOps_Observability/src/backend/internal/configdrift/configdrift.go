@@ -61,19 +61,40 @@ import (
 	"time"
 )
 
-// The drift-state vocabulary. It is the SAME closed set internal/configstore
-// exports (in_sync | changed | drifted | unknown) — duplicated as constants here
-// rather than imported so the two packages' API surfaces stay independent, and
-// pinned equal by a test.
+// The SYNC verdict vocabulary (owner requirement 2026-12-02: "Sync is just
+// verifying of any config changes to golden config"). It answers ONE question —
+// is the device's running configuration the golden one?
+//
+//	in_sync     — a FULL comparison (Equivalent(golden, running)) found them
+//	              equal. Nothing else may write it.
+//	drifted     — the running configuration differs from the golden baseline.
+//	no_baseline — no golden baseline is set, so there is nothing to compare
+//	              with. Decided WITHOUT dialling the device, and a sync check
+//	              never stores a version to make one.
+//	unknown     — the comparison could not be made (the device could not be
+//	              read, the CLI refused, the golden could not be opened); the
+//	              reason rides in last_error. Never rendered green.
+//
+// It duplicates internal/configstore's constants rather than importing them so
+// the two API surfaces stay independent, and a test pins them equal.
 const (
-	StateInSync  = "in_sync"
+	StateInSync     = "in_sync"
+	StateDrifted    = "drifted"
+	StateNoBaseline = "no_baseline"
+	StateUnknown    = "unknown"
+
+	// StateChanged is NOT a sync state. It survives for two reasons only: the
+	// version TIMELINE verdict a backup stamps on its version row ("differs from
+	// the previous capture"), and the ConfigDrift `changed` finding the evidence
+	// lane keeps receiving when a backup sees the configuration move. A stored
+	// sync row carrying it is legacy (before migration 0083) and is read through
+	// legacyState.
 	StateChanged = "changed"
-	StateDrifted = "drifted"
-	StateUnknown = "unknown"
 )
 
-// States is the closed vocabulary in render order (metrics + filter validation).
-var States = []string{StateInSync, StateChanged, StateDrifted, StateUnknown}
+// States is the closed SYNC vocabulary in render order (metrics + filter
+// validation).
+var States = []string{StateInSync, StateDrifted, StateNoBaseline, StateUnknown}
 
 // ValidState reports whether s is in the closed vocabulary. Every state that
 // arrives from a query string goes through this before it reaches a store.
@@ -84,6 +105,51 @@ func ValidState(s string) bool {
 		}
 	}
 	return false
+}
+
+// How a verdict was reached (config_drift_state.check_method).
+const (
+	// MethodCheck is a read-only pull compared with golden: nothing stored.
+	MethodCheck = "check"
+	// MethodBackup is a backup capture feeding the same verdict writer.
+	MethodBackup = "backup"
+)
+
+// TriggerBackup is the checked_by of a verdict a scheduled backup produced.
+const TriggerBackup = "backup"
+
+// ReasonAwaitingCheck is the reason a legacy `changed` row reads until the next
+// check (see legacyState).
+const ReasonAwaitingCheck = "Waiting for the next configuration check."
+
+// ReasonGoldenUnreadable is the unknown reason when a golden baseline is set but
+// its sealed text cannot be opened.
+const ReasonGoldenUnreadable = "The golden baseline could not be read, so the configuration was not compared with it."
+
+// legacyState maps a row written before the 2026-12-02 vocabulary. `changed`
+// meant "differs from the previous capture", which says nothing about golden:
+//
+//   - golden set and the last capture IS the golden → in_sync (this is exactly
+//     the restored-to-golden device the old badge called "Not in sync");
+//   - no golden → no_baseline;
+//   - otherwise → unknown, "waiting for the next check" — honest, and the next
+//     check or backup replaces it.
+//
+// Migration 0083 rewrites the Postgres rows the same way; this is the file
+// backend's and the reader's copy of that rule.
+func legacyState(st State) State {
+	if st.State != StateChanged {
+		return st
+	}
+	switch {
+	case st.GoldenSHA != "" && st.GoldenSHA == st.LastSHA:
+		st.State = StateInSync
+	case st.GoldenSHA == "":
+		st.State = StateNoBaseline
+	default:
+		st.State, st.LastError = StateUnknown, ReasonAwaitingCheck
+	}
+	return st
 }
 
 // RulesetVersion pins the drift ruleset stamped on every emitted finding's
@@ -127,6 +193,25 @@ type State struct {
 	LastCapture time.Time `json:"last_capture_at,omitempty"`
 	ChangedAt   time.Time `json:"changed_at,omitempty"`
 	UpdatedAt   time.Time `json:"updated_at,omitempty"`
+
+	// The sync-check stamps (migration 0083).
+	//
+	// LastCheckedAt is when the verdict was last computed, by a check or a
+	// backup; LastVerifiedAt is the last FULL comparison that found the device
+	// in sync. Both are batched per tenant when the verdict did not change
+	// (Evaluator.FlushTouches) — never one write per device per check.
+	LastCheckedAt  time.Time `json:"last_checked_at,omitempty"`
+	LastVerifiedAt time.Time `json:"last_verified_at,omitempty"`
+	// CheckedBy is the trigger ("scheduled", "manual:<principal>",
+	// "hint:<source>", "backup"); CheckMethod is MethodCheck or MethodBackup.
+	CheckedBy   string `json:"checked_by,omitempty"`
+	CheckMethod string `json:"check_method,omitempty"`
+	// DriftSince is when the device entered `drifted`; zero otherwise.
+	DriftSince time.Time `json:"drift_since,omitempty"`
+	// ObservedSHA / ObservedAt index the ONE sealed observed configuration kept
+	// for a drifted device (configstore.ObservedStore). The text is never here.
+	ObservedSHA string    `json:"observed_sha,omitempty"`
+	ObservedAt  time.Time `json:"observed_at,omitempty"`
 }
 
 // NormTenant is the canonical tenant spelling for store keys and the RLS GUC.
