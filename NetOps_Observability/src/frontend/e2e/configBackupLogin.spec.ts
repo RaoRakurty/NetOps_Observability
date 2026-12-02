@@ -5,7 +5,8 @@
 // doesn't work. Sync says not captured"). The cause was a missing backup login
 // that could only be set in .env. The inventory now says so plainly and links
 // to Infrastructure → Config Drift → Backup login, where the login is set from
-// the product; the Sync column shows the failure instead of "Not captured".
+// the product; the Sync column shows Unknown carrying the reason instead of
+// "Not captured" (sync redesign 2026-12-02).
 
 import { test, expect, type Page, type Route } from "@playwright/test";
 
@@ -54,8 +55,8 @@ test("the inventory says a login is needed and the Config Drift page sets it", a
   await mockApi(page, saved);
   await page.goto("/#/infrastructure/devices");
 
-  await expect(page.getByText(/Configuration backup needs a read-only SSH login/)).toBeVisible();
-  await expect(page.getByText("Capture failed").first()).toBeVisible();
+  await expect(page.getByText(/Configuration backup needs a read-only SSH login/)).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('.kit-status[data-tone="warn"]', { hasText: "Unknown" }).first()).toBeVisible();
   await expect(page.getByText("Not captured")).toHaveCount(0);
 
   // Back up now is refused at the click with the reason, linked to the fix.

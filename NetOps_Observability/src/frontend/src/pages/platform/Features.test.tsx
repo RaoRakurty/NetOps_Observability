@@ -20,6 +20,8 @@ const apiMock = vi.hoisted(() => ({
   copilotConfig: vi.fn(() => Promise.reject(new Error("403"))),
   // The platform-alerts notice has its own tests (PlatformAlerts.test.tsx).
   platformAlertRoute: vi.fn(() => Promise.reject(new Error("403"))),
+  configSyncSettings: vi.fn(),
+  configSetSyncSettings: vi.fn(),
 }));
 vi.mock("../../services/api", () => ({ api: apiMock }));
 
@@ -127,5 +129,39 @@ describe("Features page", () => {
     apiMock.platformFeatures.mockRejectedValue(new Error("403 Forbidden: platform administrator required"));
     render(<Features />);
     expect(await screen.findByText(/Only the platform administrator/)).toBeTruthy();
+  });
+});
+
+// Owner decision 2026-12-02 (3): the Features page stays switches only; the
+// sync cadence is a small dialog opened from the "Configuration sync" row.
+describe("Configuration sync cadence", () => {
+  const syncRow = feat({ env: "FEATURE_CONFIG_SYNC", label: "Configuration sync", group: "Configuration and device access", risky: true, running: true, desired: true });
+  beforeEach(() => {
+    apiMock.platformFeatures.mockReset();
+    apiMock.configSyncSettings.mockReset();
+    apiMock.configSetSyncSettings.mockReset();
+    apiMock.platformFeatures.mockResolvedValue({ features: [syncRow, feat({ env: "FEATURE_OTHER", label: "Other" })], restart_pending: false, can_restart: true, store_load_error: "" });
+  });
+
+  it("opens from the sync row only and saves a cadence from the closed set", async () => {
+    apiMock.configSyncSettings.mockResolvedValue({ cadence_minutes: 30, allowed: [5, 15, 30, 60], can_edit: true });
+    apiMock.configSetSyncSettings.mockResolvedValue({ cadence_minutes: 15, allowed: [5, 15, 30, 60], can_edit: true });
+    render(<Features />);
+    const link = await screen.findByTestId("config-sync-cadence-link");
+    expect(link.textContent).toContain("Checks every 30 min");
+    expect(screen.getAllByTestId("config-sync-cadence-link")).toHaveLength(1);
+    fireEvent.click(link);
+    fireEvent.click(screen.getByRole("radio", { name: "15 min" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(apiMock.configSetSyncSettings).toHaveBeenCalledWith(15));
+    await waitFor(() => expect(screen.getByTestId("config-sync-cadence-link").textContent).toContain("Checks every 15 min"));
+  });
+
+  it("is read-only for a caller who cannot edit", async () => {
+    apiMock.configSyncSettings.mockResolvedValue({ cadence_minutes: 60, allowed: [5, 15, 30, 60], can_edit: false });
+    render(<Features />);
+    fireEvent.click(await screen.findByTestId("config-sync-cadence-link"));
+    expect(screen.getByText(/Only the platform administrator/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
   });
 });

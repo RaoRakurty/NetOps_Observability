@@ -130,28 +130,39 @@ describe("the Devices page in the visual language", () => {
 });
 
 describe("states and descriptive values", () => {
-  it("maps config sync to status kinds", () => {
-    expect(syncLabel(undefined).kind).toBe("neutral");
-    expect(syncLabel({ device_id: "d", state: "in_sync", last_capture_at: "2026-11-24T00:00:00Z", golden_sha: "g" } as never).kind).toBe("in-sync");
-    expect(syncLabel({ device_id: "d", state: "drifted", last_capture_at: "2026-11-24T00:00:00Z", golden_sha: "g" } as never).kind).toBe("bad");
-    expect(syncLabel({ device_id: "d", state: "failed", last_capture_at: "2026-11-24T00:00:00Z" } as never).kind).toBe("failed");
+  // Owner 2026-12-02: the Sync column is the GOLDEN comparison only.
+  it("maps the sync verdict to status kinds", () => {
+    expect(syncLabel(undefined)).toMatchObject({ label: "Unknown", kind: "unknown" });
+    expect(syncLabel({ device_id: "d", state: "in_sync" } as never)).toMatchObject({ label: "In sync", kind: "in-sync" });
+    expect(syncLabel({ device_id: "d", state: "drifted" } as never)).toMatchObject({ label: "Drifted", kind: "bad" });
+    expect(syncLabel({ device_id: "d", state: "no_baseline" } as never)).toMatchObject({ label: "No baseline", kind: "neutral" });
   });
 
-  // Owner report 2026-11-30: "Sync says not captured" while every capture had
-  // FAILED (no backup login) — the failure and its reason must win.
-  it("shows a failed last attempt as Capture failed with its reason, not as Not captured", () => {
+  // The defect this redesign fixes: a device restored to golden read "Not in
+  // sync" because the column showed the backup TIMELINE's `changed`.
+  it("never shows a timeline `changed` as Not in sync", () => {
+    const r = syncLabel({ device_id: "d", state: "changed", last_capture_at: "2026-11-24T00:00:00Z", golden_sha: "g" } as never);
+    expect(r.label).not.toMatch(/not in sync/i);
+    expect(r.label).toBe("Unknown");
+  });
+
+  it("says how long a device has been drifted, and when and how it was checked", () => {
+    const now = Date.parse("2026-12-02T12:00:00Z");
+    const r = syncLabel({
+      device_id: "d", state: "drifted", drift_since: "2026-12-02T09:00:00Z",
+      last_checked_at: "2026-12-02T11:57:00Z", last_verified_at: "2026-12-01T12:00:00Z", check_method: "check",
+    } as never, now);
+    expect(r.label).toBe("Drifted · 3h");
+    expect(r.help).toContain("Checked 3m ago · verified 1d ago");
+    expect(r.help).toContain("Drifted since");
+  });
+
+  // Owner report 2026-11-30: the reason must win over a blank state.
+  it("shows Unknown with its reason, amber when there is one", () => {
     const r = syncLabel({ device_id: "d", state: "unknown", last_error: "No SSH login is set for configuration backup." } as never);
-    expect(r).toMatchObject({ label: "Capture failed", kind: "failed" });
+    expect(r).toMatchObject({ label: "Unknown", kind: "warn" });
     expect(r.help).toContain("No SSH login is set");
-    expect(syncLabel({ device_id: "d", state: "unknown" } as never).label).toBe("Not captured");
-  });
-
-  it("says No baseline for a backed-up device with no golden baseline", () => {
-    for (const state of ["changed", "in_sync"]) {
-      expect(syncLabel({ device_id: "d", state, last_capture_at: "2026-11-24T00:00:00Z" } as never))
-        .toMatchObject({ label: "No baseline", kind: "neutral" });
-    }
-    expect(syncLabel({ device_id: "d", state: "changed", last_capture_at: "2026-11-24T00:00:00Z", golden_sha: "g" } as never).label).toBe("Not in sync");
+    expect(syncLabel({ device_id: "d", state: "unknown" } as never)).toMatchObject({ label: "Unknown", kind: "unknown" });
   });
 
   it("tells descriptive slices apart by shades of one neutral, never a hue", () => {
@@ -181,15 +192,18 @@ describe("configuration backup in the inventory", () => {
     const banner = await screen.findByText(/Configuration backup needs a read-only SSH login/);
     expect(banner).toBeTruthy();
     expect(screen.getAllByRole("link", { name: "Set the backup login" })[0].getAttribute("href")).toBe("#/infrastructure/config-drift");
-    // The Sync column shows the failure, not "Not captured".
-    expect(await screen.findByText("Capture failed")).toBeTruthy();
+    // The Sync column shows Unknown, amber, carrying the reason (owner report
+    // 2026-11-30: the reason must win over a blank state).
+    const chip = await screen.findByText("Unknown");
+    expect(chip.closest(".kit-status")?.getAttribute("data-tone")).toBe("warn");
+    expect(chip.closest(".kit-status")?.getAttribute("title") ?? "").toContain("No SSH login is set");
     expect(screen.queryByText("Not captured")).toBeNull();
   });
 
   it("shows no banner once a login resolves", async () => {
     setupConfig("platform");
     render(<Devices />);
-    await screen.findByText("Capture failed");
+    await screen.findByText("Unknown");
     expect(screen.queryByText(/Configuration backup needs a read-only SSH login/)).toBeNull();
   });
 
