@@ -708,7 +708,12 @@ RULES_HASH_LINK_PORT_NAME_SPACES = "9486a908c40d80615682f8b761d2adf6269dd2369cc2
 #: presentation did (titles carry every summary fact, the process-snapshot rows and
 #: labels, three SD-WAN grammars), and the pack digest is part of the hash.
 RULES_HASH_HEADLINES = "12a56dd7e78f035fe97c7a31cd8a7f4eb3cac102081a818041b5cc5eff2a29ba"
-RULES_HASH_A3 = RULES_HASH_HEADLINES
+#:
+#: Tracker 220 (owner, 2026-12-02): syslog.config.change leaves shadow and emits; its
+#: guard requires the mnemonic to END at CONFIG_I and its Junos UI_COMMIT arms go (the
+#: pack's completion row keeps answering Junos). The workload profile is versioned to V2.
+RULES_HASH_CONFIG_CHANGE_SYSLOG = "78885ec9c00283eaac9fd38bf487423ce7866dbbabb8ef66ef1fc55ca746eed2"
+RULES_HASH_A3 = RULES_HASH_CONFIG_CHANGE_SYSLOG
 
 
 def _guard_patterns(node) -> list[str]:

@@ -72,7 +72,7 @@ There is deliberately **no workload/seed/gate/cap/scorer flag**. See
 | stage | V1 clause | what makes it PASS |
 |---|---|---|
 | `environment` | §8(e) | ≥ 10 GiB free on every relevant filesystem, load1 within bound. **Refuses before anything else runs.** |
-| `pins` | §3 | `tests/test_storm_scenario_profile.py` + `tests/test_workload_profiles.py` green — the scenario digest and the profile-registry digest have not moved. A red pin stops the run **before** the hour-long leg: a moved scenario re-bases every recorded number. |
+| `pins` | §2, §3 | `tests/test_storm_scenario_profile.py` + `tests/test_workload_profiles.py` green — the scenario digest and the profile-registry digest have not moved. A red pin stops the run **before** the hour-long leg: a moved scenario re-bases every recorded number. Then the checked-out parser must classify none of V1's declared noise arms (§2); since tracker 220 (2026-12-02) `%SYS-5-CONFIG_I` classifies, so a V1 leg is **INVALID** (exit 2) on such a build and the qualification moves to [`CORRELIX_REFERENCE_CAPACITY_V2.md`](../scale/CORRELIX_REFERENCE_CAPACITY_V2.md) once its leg of record exists. `--skip-leg` re-grades record the finding and refuse nothing. |
 | `candidate` | — | the deployed build is captured: each correlation replica's image id + `started_at`, the api image id + OCI revision + build time, `git rev-parse HEAD` + dirty flag, the resolved `CORR_AGGREGATION_PLANE`. Also takes the **PRE-run `/metrics` scrape** so §7 can be asserted on a delta. Written to `candidate.json`. |
 | `leg` | §8(a) | `scale-miniladder.py --profile t-storm-2.5k --devices 2500 --eps 1000` runs and **all nine harness gates PASS** (preflight, onboard, burst, drain, correlation_completion, accounting, memflat, stability, cleanup). Those nine carry the SLO's completion, losslessness, memory and replica-stability clauses. |
 | `accuracy` | §4 + §5 | the twin scorer reports `scorer_version: 2` and accuracy ≥ **0.93**. A number from any other scorer is not a V1 accuracy number. |
@@ -250,7 +250,7 @@ row is the change it would carry.
 V1's versioning rule (owner, 2026-09-01, binding): any **semantic** change — a
 different workload shape, seed, digest, device count, rate, cap, gate clause,
 scorer semantics, SLO wording or aggregation-plane configuration — requires a
-**new versioned profile** (`CORRELIX_REFERENCE_CAPACITY_V2.md`), never a silent
+**new versioned profile** ([`CORRELIX_REFERENCE_CAPACITY_V2.md`](../scale/CORRELIX_REFERENCE_CAPACITY_V2.md), opened 2026-12-02 for tracker 220, numbers pending a rig leg), never a silent
 modification of V1.
 
 That is why `release-qualify.py` launches the leg with the profile and nothing

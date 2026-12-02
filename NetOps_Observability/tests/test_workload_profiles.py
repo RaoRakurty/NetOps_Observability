@@ -5,7 +5,13 @@
 
 Pins, against the REAL correlation classifier where promotion is claimed:
   * production mix promotion ≈ the ratified 5 % plan; storm mix ≈ 30 %;
-    noise arms NEVER classify (each one individually)
+    noise arms NEVER classify (each one individually) — on the V2 tables
+    since 2026-12-02 (tracker 220): `syslog.config.change` emits, so the V1
+    noise arm `%SYS-5-CONFIG_I` classifies on this build, and the V1 tables'
+    promotion on it is pinned too, so the drift is stated rather than hidden
+  * workload profile V2: every `-v2` profile is its V1 parent with the mix
+    swapped and nothing else, V2 promotes slot for slot what V1 promoted
+    before the row emitted, and the V2 registry carries its own digest
   * the decorrelation property — with a noise-bearing mix, EVERY device in a
     lane pool still emits classifying events (the latent seq%N vs seq%L
     correlation would starve fixed devices forever)
@@ -70,35 +76,151 @@ def _classifies(gen, device, seq, mix_name, mix_seq):
 
 # ── promotion fractions, against the real classifier ─────────────────────────
 
-def test_production_mix_promotion_is_the_ratified_plan():
+def _promotion(mix_name: str, n: int) -> float:
     gen = _gen()
-    n = 4000
-    promoted = sum(_classifies(gen, "mlx-prof-00001", i, "production", i)
-                   for i in range(n))
-    assert promoted / n == pytest.approx(0.05, abs=0.005), (
-        f"production promotion {promoted/n:.3f} != ratified ~5 %")
+    return sum(_classifies(gen, "mlx-prof-00001", i, mix_name, i)
+               for i in range(n)) / n
+
+
+def _noise_event(appname: str, template: str, sev: str) -> dict:
+    now = datetime.now(timezone.utc)
+    return {"hostname": "mlx-prof-00001", "appname": appname,
+            "message": template.format(oct2=7, oct3=11) + " [mlx seq 1]",
+            "severity": sev,
+            "timestamp": now.strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"}
+
+
+def test_production_mix_promotion_is_the_ratified_plan():
+    """V2 is the profile a build qualifies on (tracker 220); its production
+    table keeps the ratified ~5 % plan."""
+    got = _promotion("production-v2", 4000)
+    assert got == pytest.approx(0.05, abs=0.005), (
+        f"production-v2 promotion {got:.3f} != ratified ~5 %")
 
 
 def test_storm_mix_promotion_is_the_ratified_storm_share():
-    gen = _gen()
-    n = 3000
-    promoted = sum(_classifies(gen, "mlx-prof-00001", i, "storm", i)
-                   for i in range(n))
-    assert promoted / n == pytest.approx(1 / 3, abs=0.02), (
-        f"storm promotion {promoted/n:.3f} != ratified ~30 %")
+    got = _promotion("storm-v2", 3000)
+    assert got == pytest.approx(1 / 3, abs=0.02), (
+        f"storm-v2 promotion {got:.3f} != ratified ~30 %")
 
 
 def test_every_noise_arm_never_classifies():
     """Arm-by-arm, not in aggregate: one classifying noise arm silently
     shifts the promotion ratio for every profile that dilutes with it."""
     now = datetime.now(timezone.utc)
-    for weight, appname, template, sev in ml.Harness.EVENT_MIX_NOISE:
-        msg = template.format(oct2=7, oct3=11)
-        ev = {"hostname": "mlx-prof-00001", "appname": appname,
-              "message": msg + " [mlx seq 1]", "severity": sev,
-              "timestamp": now.strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"}
-        sig = producers.syslog_control_signal(ev, "t1", now)
+    for weight, appname, template, sev in ml.Harness.EVENT_MIX_NOISE_V2:
+        sig = producers.syslog_control_signal(
+            _noise_event(appname, template, sev), "t1", now)
         assert sig is None, f"noise arm {appname!r} classified as {sig and sig.kind}"
+
+
+# ── V1 on THIS build: the drift that made V2 necessary, stated ──────────────
+
+def test_on_this_build_exactly_the_v1_config_i_arm_classifies():
+    """V1's bytes are frozen, so its CONFIG_I arm is still there — and since
+    `syslog.config.change` emits it is a `device_config_change`, not noise.
+    Every other V1 arm still classifies as nothing."""
+    now = datetime.now(timezone.utc)
+    classifying = {}
+    for _w, appname, template, sev in ml.Harness.EVENT_MIX_NOISE:
+        sig = producers.syslog_control_signal(
+            _noise_event(appname, template, sev), "t1", now)
+        if sig is not None:
+            classifying[appname] = sig.kind
+    assert classifying == {"SYS-5-CONFIG_I": "device_config_change"}, classifying
+
+
+def test_v1_tables_on_this_build_promote_their_config_i_share():
+    """The size of the semantic change, pinned: a V1 lane run on this build is
+    NOT the ratified ~5 % / ~33 % workload. production: 100 realistic + 35 % of
+    1,900 noise slots of 2,000 ≈ 38.25 %; storm: (100 + 70) / 300 ≈ 56.7 %.
+    This is why V1 is reproducible but no longer the profile to qualify on."""
+    assert _promotion("production", 4000) == pytest.approx(0.3825, abs=0.005)
+    assert _promotion("storm", 3000) == pytest.approx(170 / 300, abs=0.02)
+
+
+# ── workload profile V2 (tracker 220): V1 with the CONFIG_I share moved ──────
+
+def test_v2_noise_is_v1_noise_with_only_the_config_i_arm_replaced():
+    v1, v2 = ml.Harness.EVENT_MIX_NOISE, ml.Harness.EVENT_MIX_NOISE_V2
+    assert v1[0][1] == "SYS-5-CONFIG_I" and v2[0][1] != "SYS-5-CONFIG_I"
+    assert v1[0][0] == v2[0][0] == 35, "the V2 arm must take the SAME share"
+    assert v2[1:] == v1[1:], "V2 may move the CONFIG_I share and nothing else"
+    assert sum(w for w, *_ in v2) == 100
+
+
+def test_v2_promotes_slot_for_slot_what_v1_promoted_before_the_row_emitted():
+    """The equivalence that carries the measured PRODUCTION_MIX_PROMOTION_PCT
+    over to V2: on every slot of every noise-bearing table, the V2 line
+    classifies exactly when the V1 line did on an engine where
+    `syslog.config.change` was shadow (= classifies now and is not the CONFIG_I
+    arm, which was the only line the promotion moved)."""
+    gen = _gen()
+    tables = ml.Harness._composed_tables()
+    for mix in ml.V2_NOISE_BEARING_MIXES:
+        v1, v2 = tables[mix], tables[mix + ml.V2_MIX_SUFFIX]
+        assert len(v1) == len(v2)
+        for i in range(len(v1)):
+            was = (v1[i][0] != "SYS-5-CONFIG_I"
+                   and _classifies(gen, "mlx-prof-00001", i, mix, i))
+            now = _classifies(gen, "mlx-prof-00001", i, mix + ml.V2_MIX_SUFFIX, i)
+            assert was == now, f"{mix} slot {i}: V1 {v1[i][0]} vs V2 {v2[i][0]}"
+
+
+def test_every_v2_profile_is_its_v1_parent_with_only_the_mix_swapped():
+    v2 = {n: p for n, p in ml.WORKLOAD_PROFILES.items()
+          if n.endswith(ml.V2_PROFILE_SUFFIX)}
+    assert "t-storm-2.5k-v2" in v2 and "t-nominal-2.5k-v2" in v2
+    for name, prof in v2.items():
+        parent = ml.WORKLOAD_PROFILES[name[:-len(ml.V2_PROFILE_SUFFIX)]]
+        assert prof["workload_class"] == parent["workload_class"] + "_V2"
+        assert set(prof) == set(parent), name
+        for key in prof:
+            if key not in ("workload_class", "lanes"):
+                assert prof[key] == parent[key], (name, key)
+        assert len(prof["lanes"]) == len(parent["lanes"])
+        for (n2, s2, m2, r2), (n1, s1, m1, r1) in zip(prof["lanes"], parent["lanes"]):
+            assert (n2, s2, r2) == (n1, s1, r1), name
+            want = (m1 + ml.V2_MIX_SUFFIX if m1 in ml.V2_NOISE_BEARING_MIXES else m1)
+            assert m2 == want, (name, m1, m2)
+    # every profile with a noise-bearing lane has a twin; nothing else does
+    noisy = {n for n, p in ml.WORKLOAD_PROFILES.items()
+             if not n.endswith(ml.V2_PROFILE_SUFFIX)
+             and any(m in ml.V2_NOISE_BEARING_MIXES for _a, _b, m, _c in p.get("lanes", ()))}
+    assert {n + ml.V2_PROFILE_SUFFIX for n in noisy} == set(v2)
+    assert "legacy-v2" not in ml.WORKLOAD_PROFILES
+    assert "s3-stress-v2" not in ml.WORKLOAD_PROFILES
+
+
+def test_a_v2_lane_never_injects_the_v1_config_i_line():
+    gen = _gen(profile="t-storm-2.5k-v2")
+    tables = gen._tables
+    for mix in ("production-v2", "storm-v2"):
+        assert all(app != "SYS-5-CONFIG_I" for app, _t, _s in tables[mix]), mix
+
+
+# V2's identity, the way PRE_LADDER_PROFILE_DIGEST is V1's: the canonical form
+# of every `-v2` profile plus the V2 noise table. Changing a V2 rate, window,
+# lane split, class, scenario or noise line moves it — that is a V3, never an
+# edit, once V2 numbers have been measured (CORRELIX_REFERENCE_CAPACITY_V2.md).
+V2_PROFILE_DIGEST = (
+    "9e356c3c85322625c950e2fb8af3c39aa5cc84fce9237b8103a76d99e5b9b054")
+
+
+def _v2_identity_blob() -> str:
+    return json.dumps(
+        {"profiles": {n: _canonical_profile(ml.WORKLOAD_PROFILES[n])
+                      for n in sorted(ml.WORKLOAD_PROFILES)
+                      if n.endswith(ml.V2_PROFILE_SUFFIX)},
+         "noise": [list(row) for row in ml.Harness.EVENT_MIX_NOISE_V2]},
+        sort_keys=True, separators=(",", ":"))
+
+
+def test_the_v2_registry_digest_is_pinned():
+    import hashlib
+    assert hashlib.sha256(_v2_identity_blob().encode()).hexdigest() == \
+        V2_PROFILE_DIGEST, (
+            "a V2 profile or the V2 noise table changed — V2's identity moved")
 
 
 # ── decorrelation: no device may be starved of classifying events ────────────
@@ -119,7 +241,7 @@ def test_every_device_in_a_lane_emits_classifying_events(pool_size):
     for seq in range(pool_size * rounds):
         dev_i = seq % pool_size
         mix_seq = dev_i + 31 * (seq // pool_size)
-        if _classifies(gen, f"mlx-prof-{dev_i:05d}", seq, "production", mix_seq):
+        if _classifies(gen, f"mlx-prof-{dev_i:05d}", seq, "production-v2", mix_seq):
             hits[dev_i] += 1
     starved = [i for i, h in enumerate(hits) if h == 0]
     assert not starved, (
@@ -129,7 +251,8 @@ def test_every_device_in_a_lane_emits_classifying_events(pool_size):
 
 def test_mutation_correlated_index_starves_devices():
     """The defect this design step exists for, at the REAL shape: 1,000
-    devices against the 2,000-slot production table. With raw seq for both
+    devices against the 2,000-slot production table (the V2 one: on this
+    build the V1 table's CONFIG_I slots classify too). With raw seq for both
     picks, device j only ever sees table indices {j, j+1000} — outside the
     classifying block [0,100) for 90 % of devices, FOREVER, at any budget.
     If this stops failing after a table reshape, re-derive whether
@@ -140,7 +263,7 @@ def test_mutation_correlated_index_starves_devices():
     hits = [0] * pool_size
     for seq in range(pool_size * rounds):
         if _classifies(gen, f"mlx-prof-{seq % pool_size:05d}", seq,
-                       "production", seq):          # CORRELATED index
+                       "production-v2", seq):       # CORRELATED index
             hits[seq % pool_size] += 1
     starved = [i for i, h in enumerate(hits) if h == 0]
     assert len(starved) >= 800, (

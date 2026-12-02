@@ -142,7 +142,7 @@ def test_the_catalog_only_rows_never_reach_the_runtime(catalog):
 def test_the_rule_count_is_what_the_lanes_add_up_to():
     assert len(P.RULES) == len(P._SYSLOG_RULES) + len(P._PORT_RULES) + len(P._TRAP_RULES)
     # 38 through A9 · 40 since A9b (`trap.config.change` emits;
-    # `syslog.config.change` ships SHADOW — see events.yaml for why) · 41 since
+    # `syslog.config.change` shipped SHADOW until 2026-12-02, tracker 220) · 41 since
     # tracker 376 (`trap.bgp.cisco_bgp4`) · 42 since tracker 377 (`trap.bgp.nokia_ng`)
     # · 59 with tracker 387's trap-pack block · 71 with its syslog pack (12 rows)
     # · 72 with PR 10's known_benign row for the SSH banner probe
@@ -406,11 +406,10 @@ def test_the_baseline_skips_are_exactly_the_post_freeze_promotions(golden):
     allowed = {
         "trap.ospf.adjacency_change", "trap.isis.adjacency_change",
         "trap.stp.topology_change", "trap.fhrp.state_change",
-        # A9b. Only the TRAP half: `syslog.config.change` is a shadow row, so it
-        # emits nothing and the frozen code agrees with it line for line — its
-        # corpus entries stay IN the parity run, which is what proves a shadow
-        # row cannot change what the parser emits.
-        "trap.config.change",
+        # A9b. The TRAP half since A9b; the SYSLOG half since tracker 220
+        # (owner, 2026-12-02), when `syslog.config.change` left shadow and began
+        # to emit — the frozen code never typed a CONFIG_I line.
+        "trap.config.change", "syslog.config.change",
         # CISCO-BGP4-MIB decoded (2026-11-03): a decoded cbgp* trap is held OUT
         # of the event_type BGP rule until one-signal-per-transition identity
         # exists (tracker 374), so the one synthetic, pre-decoded corpus entry
@@ -607,50 +606,54 @@ def test_the_shipped_shadow_rows_are_exactly_the_declared_ones():
     """Pinned so a shadow row cannot be left switched on by accident: shipping
     one is a deliberate act, and this line is where you record it.
 
-    `syslog.config.change` (A9b) is the first. Its grammar is finished and its
-    trap twin emits; it is shadow for a WORKLOAD reason, not a parser one —
-    `%SYS-5-CONFIG_I` is 35 of the 100 noise slots of the ratified V1 profile
-    (`scripts/scale-miniladder.py EVENT_MIX_NOISE`), declared there as a line
-    that never classifies, so emitting would re-classify a third of the V1
-    background and silently re-baseline every capacity number measured on it.
-    Promotion is `shadow: false` once that profile is versioned."""
-    assert [r.rule_id for r in P.RULES if r.shadow] == ["syslog.config.change"]
+    `syslog.config.change` (A9b) was the first, shadow from 2026-09-03 for a
+    WORKLOAD reason: `%SYS-5-CONFIG_I` is 35 of the 100 noise slots of the
+    ratified V1 profile. The owner promoted it on 2026-12-02 (tracker 220) and
+    versioned the profile to V2 (`EVENT_MIX_NOISE_V2`). None ships today; the A8
+    contract is still proven below, on a demoted copy of that row."""
+    assert [r.rule_id for r in P.RULES if r.shadow] == []
 
 
-def test_a_shadow_row_emits_nothing_and_still_counts_itself():
-    """The A8 contract, on the first row to use it: the guard matches (the hit
-    is counted, and `corr_parser_shadow_hits_total` exports it), evaluation
-    continues, and the parser emits exactly what it would with the row absent —
-    here nothing, because a config-change line is below the alarm floor."""
+def _demoted(rule_id: str):
+    """The syslog plan with ONE row demoted to shadow — the A8 mechanism, with no
+    shipped shadow row to exercise it on."""
+    from dataclasses import replace
+    rules = tuple(replace(r, shadow=True) if r.rule_id == rule_id else r
+                  for r in P._SYSLOG_RULES)
+    return P._plan(rules)
+
+
+def test_a_shadow_row_emits_nothing_and_still_counts_itself(monkeypatch):
+    """The A8 contract: the guard matches (the hit is counted, and
+    `corr_parser_shadow_hits_total` exports it), evaluation continues, and the
+    parser emits exactly what it would with the row absent — here nothing,
+    because a config-change line is below the alarm floor."""
     ev = syslog_ev("%SYS-5-CONFIG_I", "Configured from console by admin on vty0")
-    before = P.SHADOW_HITS["syslog.config.change"]
+    assert P.syslog_control_signal(dict(ev), "t1", T0) is not None   # as shipped
+    monkeypatch.setattr(P, "_SYSLOG_PLAN", _demoted("syslog.config.change"))
+    monkeypatch.setattr(P, "SHADOW_HITS", {"syslog.config.change": 0})
     assert P.syslog_control_signal(dict(ev), "t1", T0) is None
-    assert P.SHADOW_HITS["syslog.config.change"] == before + 1
+    assert P.SHADOW_HITS["syslog.config.change"] == 1
 
 
 def test_a_shadow_row_contributes_nothing_to_the_ingest_screen():
     """A9b. The screen is what keeps the classifiers off the ~95 % of syslog
     that can never promote, so every literal in it admits more raw lines into
-    both producers. A row that EMITS NOTHING must not buy that: re-derive the
-    screen with the shadow rows included and assert the literal set is the one
-    the runtime actually uses, i.e. that the shadow row added none of its own.
-
-    This is also what keeps promotion a single act — flipping `shadow: false`
-    re-derives the screen, the generated admission VRL and `rules_hash`
-    together, instead of letting the admission change leak in ahead of the
-    emission change."""
-    assert [r.rule_id for r in P.RULES if r.shadow] == ["syslog.config.change"]
-    shadow_markers = {m for r in P.RULES if r.shadow for m in r.markers}
-    assert shadow_markers, "the row under test declares no markers to leak"
-    assert not shadow_markers & set(P._CP_GUARD_MARKERS)
-    assert P._SYSLOG_SCREEN_LITERALS is not None
-    assert not {m.lower() for m in shadow_markers} & set(P._SYSLOG_SCREEN_LITERALS)
-    # …and the whole screen equals the screen built from the NON-shadow rows,
-    # which is the property stated directly rather than inferred from markers.
+    both producers. A row that EMITS NOTHING must not buy that, and an emitting
+    row must: the screen is derived from the NON-shadow syslog rows, so
+    promotion moves the screen, the generated admission VRL and `rules_hash`
+    together. Since 2026-12-02 no row is shadow, so the property is stated
+    directly: the screen is exactly the non-shadow rows' markers (plus the
+    pack and severity literals the derivation adds), and the promoted
+    `syslog.config.change` marker is IN it."""
     non_shadow = {m.lower() for r in P.RULES
                   if r.lane == "syslog" and not r.shadow for m in r.markers}
+    assert P._SYSLOG_SCREEN_LITERALS is not None
     assert non_shadow <= set(P._SYSLOG_SCREEN_LITERALS)
-    assert not P.syslog_promotable(dict(
+    assert set(P._CP_GUARD_MARKERS) == {m for r in P._SCREEN_RULES for m in r.markers}
+    assert all(not r.shadow for r in P._SCREEN_RULES)
+    assert "config_i" in set(P._SYSLOG_SCREEN_LITERALS)
+    assert P.syslog_promotable(dict(
         syslog_ev("%SYS-5-CONFIG_I", "Configured from console by admin on vty0")))
 
 

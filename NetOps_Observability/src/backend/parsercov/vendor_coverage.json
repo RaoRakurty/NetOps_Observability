@@ -224,7 +224,7 @@
           "fixtures": 11,
           "grammars": 1,
           "rules": {
-            "doc_claimed": 6,
+            "doc_claimed": 5,
             "unrated": 3
           }
         }

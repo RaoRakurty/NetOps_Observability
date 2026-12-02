@@ -23,11 +23,12 @@ A9b closes it on both counts, and this file is the catalog's half of the proof
      every declared vendor has a fixture, and every OID a guard or an extraction
      names RESOLVES in the vendored MIB index (the A9 anti-fabrication rule);
   5. the kind is NOT inert: it is in `producers.EMITTED_KINDS` and it is named
-     by real signature templates.
+     by real signature templates;
+  6. one commit is one change: the vendor-neutral syslog row never takes a Junos
+     line from the pack row that answers the completion.
 """
 from __future__ import annotations
 
-import contextlib
 import json
 import os
 import re
@@ -101,63 +102,33 @@ def _templates_naming_the_kind() -> list[tuple[str, bool]]:
     return [tuple(row) for row in json.loads(out.stdout)]
 
 
-@contextlib.contextmanager
-def promoted():
-    """Run the SHADOW row as if `shadow: false` — the one-line flip it is
-    waiting on — so its GRAMMAR is proven NOW and not on the day the V1
-    workload profile is versioned. An unproven grammar sitting in shadow is how
-    a promotion becomes a leap of faith.
-
-    The shipped behaviour (emits nothing, counts a hit) is asserted separately,
-    against the unmodified plan."""
-    from dataclasses import replace
-    rules = tuple(replace(r, shadow=False) if r.shadow else r
-                  for r in P._SYSLOG_RULES)
-    before = P._SYSLOG_PLAN
-    P._SYSLOG_PLAN = P._plan(rules)
-    try:
-        yield
-    finally:
-        P._SYSLOG_PLAN = before
-
-
 def classify(fx: dict):
-    """The fixture through its real producer. A shadow fixture is classified
-    under `promoted()`, because as shipped it produces nothing to compare."""
+    """The fixture through its real producer, exactly as shipped."""
     if fx["_lane"] == "trap":
         return P.trap_control_signal(dict(fx["trap"]), "t1", T0)
-    if fx.get("_shadow"):
-        with promoted():
-            return P.syslog_control_signal(dict(fx["syslog"]), "t1", T0)
     return P.syslog_control_signal(dict(fx["syslog"]), "t1", T0)
 
 
-def test_the_syslog_row_ships_as_shadow_and_emits_nothing():
-    """THE SHIPPED BEHAVIOUR, stated before any grammar assertion below relies
-    on `promoted()`. The row matches (the hit is counted and exported as
-    `corr_parser_shadow_hits_total{rule_id}`) and the parser emits exactly what
-    it would with the row absent: nothing, because a config-change line is
-    below the alarm floor.
-
-    WHY: `%SYS-5-CONFIG_I` is 35 of the 100 noise slots of the ratified V1
-    workload profile (`scripts/scale-miniladder.py EVENT_MIX_NOISE`), declared
-    there as a line that NEVER classifies. Emitting would re-classify a third of
-    the V1 background — a semantic change to the profile every
-    CORRELIX_REFERENCE_CAPACITY_V1 number was measured on, which is the owner's
-    call to version, not the parser's to make."""
-    assert P.RULES_BY_ID["syslog.config.change"].shadow
-    shadow_fx = [f for f in POSITIVE if f.get("_shadow")]
-    assert shadow_fx, "no shadow fixture — this contract would be untested"
-    for fx in shadow_fx:
-        before = P.SHADOW_HITS["syslog.config.change"]
-        assert P.syslog_control_signal(dict(fx["syslog"]), "t1", T0) is None, fx["_case"]
-        assert P.SHADOW_HITS["syslog.config.change"] == before + 1, fx["_case"]
+def test_the_syslog_row_emits_and_is_not_shadow():
+    """THE SHIPPED BEHAVIOUR since the owner's decision of 2026-12-02 (tracker
+    220). The row shipped SHADOW from 2026-09-03 because `%SYS-5-CONFIG_I` was 35
+    of the 100 noise slots of the ratified V1 workload profile; the owner
+    promoted it and versioned the profile (`EVENT_MIX_NOISE_V2`,
+    CORRELIX_REFERENCE_CAPACITY_V2). Every positive syslog fixture of the row now
+    EMITS, and none of them is counted as a shadow hit any more."""
+    assert not P.RULES_BY_ID["syslog.config.change"].shadow
+    own = [f for f in POSITIVE
+           if f["_lane"] == "syslog" and f["_expect"].get("rule_id") == "syslog.config.change"]
+    assert own, "no positive syslog fixture — this contract would be untested"
+    for fx in own:
+        before = P.SHADOW_HITS.get("syslog.config.change", 0)
+        sig = P.syslog_control_signal(dict(fx["syslog"]), "t1", T0)
+        assert sig is not None and sig.attrs["rule_id"] == "syslog.config.change", fx["_case"]
+        assert P.SHADOW_HITS.get("syslog.config.change", 0) == before, fx["_case"]
 
 
 def test_the_trap_twin_is_not_shadowed():
-    """The other half of the decision: V1 injects SYSLOG only, so the trap rule
-    re-classifies nothing in the ratified profile and ships emitting. One
-    symptom, two observers — for now only one of them speaks."""
+    """One symptom, two observers, and both of them speak."""
     assert not P.RULES_BY_ID["trap.config.change"].shadow
 
 
@@ -254,7 +225,8 @@ def test_the_identity_moves_when_the_content_moves():
             if fx["_lane"] == "trap":
                 assert not moved["trap"]["varbinds"], (
                     f"{fx['_case']}: declared content-free but carries varbinds")
-            assert base.native_id.count("?") >= 2, (
+            assert not any(base.attrs.get(k) for k in
+                           ("user", "source", "line", "destination")), (
                 f"{fx['_case']}: declared content-free but its id carries fields")
             continue
         if fx["_lane"] == "trap":
@@ -374,19 +346,18 @@ def test_the_kind_is_emitted_and_named_by_real_templates():
     kind legitimate rather than a repeat of that mistake."""
     assert KIND in P.EMITTED_KINDS
     emitting = [r.rule_id for r in P.RULES if r.kind == KIND and not r.shadow]
-    # Tracker 387 wave 1: vendor-pack rows (Nokia SR OS, Junos) emit it from syslog.
-    # The vendor-neutral syslog.config.change stays shadow: promoting IT would
-    # re-classify the V1 workload profile, whose noise is %SYS-5-CONFIG_I.
-    assert "syslog.config.change" not in emitting, (
-        "the vendor-neutral syslog row was promoted: the V1 workload profile must have "
-        "been versioned with it")
-    assert set(emitting) == {"trap.config.change", "syslog.sros.config.change",
+    # Tracker 387 wave 1: vendor-pack rows (Nokia SR OS, Junos) emit it from syslog;
+    # tracker 220 (owner, 2026-12-02): the vendor-neutral row emits too.
+    assert set(emitting) == {"trap.config.change", "syslog.config.change",
+                             "syslog.sros.config.change",
                              "syslog.junos.config.commit_completed"}, emitting
+    # The V1 workload profile's noise line now classifies — which is exactly why
+    # the profile was versioned (scripts/scale-miniladder.py EVENT_MIX_NOISE_V2).
     v1_noise = {"hostname": "r1", "appname": "unknown", "severity": "info",
                 "timestamp": "2026-11-09T10:00:00Z", "facility": "SYS", "event_type": "config_i",
                 "message": "%SYS-5-CONFIG_I: Configured from console by admin on vty0"}
-    assert P.syslog_control_signal(v1_noise, "t1", datetime.now(timezone.utc)) is None, (
-        "a syslog row now classifies the V1 profile's noise line")
+    sig = P.syslog_control_signal(v1_noise, "t1", datetime.now(timezone.utc))
+    assert sig is not None and sig.kind == KIND, "the V1 noise line no longer classifies"
     naming = _templates_naming_the_kind()
     assert len(naming) >= 4, f"only {sorted(t for t, _ in naming)} consume {KIND}"
     for template_id, every_clause_optional in naming:
@@ -409,3 +380,35 @@ def test_both_observers_emit_the_same_kind_entity_and_state(a9b_rows):
         assert row["severity"] == "info" and row["emit"].get("severity") is None, (
             "a change is not a fault: `info` keeps it below "
             "`severity_open_floor`, so it cannot open an RCA object alone")
+
+
+def test_the_vendor_neutral_row_never_takes_a_junos_commit():
+    """It sits AHEAD of every vendor-pack row. While it was shadow its Junos
+    arms only counted; emitting, they would have taken `UI_COMMIT_COMPLETED`
+    from `syslog.junos.config.commit_completed` (a new rule_id and native_id for
+    a line that has emitted since 2026-11-09) and typed the request as a second
+    change. Junos must read exactly as it did."""
+    row = P.RULES_BY_ID["syslog.config.change"]
+    assert "juniper" not in row.vendors
+    junos = [f for f in FIXTURES if f["_vendor"] == "juniper" and f["_lane"] == "syslog"]
+    assert len(junos) >= 2, "the Junos request and completion are both pinned"
+    for fx in junos:
+        sig = classify(fx)
+        assert sig is None or sig.attrs["rule_id"] != "syslog.config.change", fx["_case"]
+
+
+@pytest.mark.parametrize("message", [
+    "%SYS-5-CONFIG_I: Configured from console by admin on vty0",
+    "%VSHD-5-VSHD_SYSLOG_CONFIG_I: Configured from vty by admin on 10.1.1.1@pts/0",
+    "%SYS-5-CONFIG_I",
+])
+def test_the_mnemonic_must_end_at_config_i(message):
+    """The guard's word boundary, both directions, on the framed shape."""
+    ev = {"hostname": "leaf1", "appname": "unknown", "severity": "notice",
+          "timestamp": "2026-09-02T10:00:00.000Z", "message": message}
+    sig = P.syslog_control_signal(ev, "t1", T0)
+    assert sig is not None and sig.attrs["rule_id"] == "syslog.config.change"
+    for longer in ("CONFIG_INVALID", "CONFIG_IMPORT", "CONFIG_I2"):
+        bad = dict(ev, message=message.replace("CONFIG_I", longer, 1))
+        sig = P.syslog_control_signal(bad, "t1", T0)
+        assert sig is None or sig.attrs["rule_id"] != "syslog.config.change", bad["message"]

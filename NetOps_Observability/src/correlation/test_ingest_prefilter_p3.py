@@ -182,7 +182,7 @@ def test_real_control_plane_lines_survive_the_screen(line, tag):
 #
 # The generator is the harness's own (scripts/scale-miniladder.py): one full
 # EVENT_MIX_REALISTIC table (100 slots) diluted with 1,900 EVENT_MIX_NOISE slots
-# = the `production` mix that profile t-nominal-2.5k runs, measured at ~4.9 %
+# = the `production-v2` mix that profile t-nominal-2.5k-v2 runs, ~4.9 %
 # promotion. Reproduced here rather than imported so the property does not
 # depend on a script outside src/correlation.
 
@@ -201,8 +201,11 @@ EVENT_MIX_REALISTIC = (
     (7, "ENVMON-4-FAN_FAILED", "%ENVMON-4-FAN_FAILED: Fan {if_n} failed", "warning"),
 )
 EVENT_MIX_NOISE = (
-    (35, "SYS-5-CONFIG_I",
-     "%SYS-5-CONFIG_I: Configured from console by admin on vty0", "info"),
+    # Workload profile V2 (tracker 220, 2026-12-02): `syslog.config.change` emits,
+    # so V1's `%SYS-5-CONFIG_I` arm is a real symptom now; V2 carries an inert line
+    # in the same 35 slots (scripts/scale-miniladder.py EVENT_MIX_NOISE_V2).
+    (35, "SYS-6-LOGOUT",
+     "%SYS-6-LOGOUT: User ops has exited tty session 2(10.{oct2}.{oct3}.50)", "info"),
     (25, "SEC_LOGIN-5-LOGIN_SUCCESS",
      ("%SEC_LOGIN-5-LOGIN_SUCCESS: Login Success [user: ops] [Source: "
       "10.{oct2}.{oct3}.50] at 12:00:00 UTC"), "notice"),
@@ -447,8 +450,8 @@ def test_handle_syslog_still_counts_every_arrival_and_still_bursts(monkeypatch):
     monkeypatch.setattr(main, "SYSLOG_THRESHOLD", 4)
     received0 = main.SYSLOG_RECEIVED
 
-    noise = {"hostname": "leaf9", "appname": "SYS-5-CONFIG_I", "severity": "notice",
-             "message": "%SYS-5-CONFIG_I: Configured from console by admin on vty0"}
+    noise = {"hostname": "leaf9", "appname": "SYS-6-LOGOUT", "severity": "notice",
+             "message": "%SYS-6-LOGOUT: User ops has exited tty session 2(10.0.0.9)"}
     for _ in range(3):
         asyncio.run(main.handle_syslog(dict(noise)))
     assert main.SYSLOG_RECEIVED == received0 + 3, "every arrival must still be counted"
@@ -474,8 +477,8 @@ def test_the_prefilter_flag_off_restores_the_unfiltered_path(monkeypatch):
     monkeypatch.setattr(main, "syslog_control_signal", _spy)
     monkeypatch.setattr(main, "port_event_signal", lambda ev, t, ts: None)
     monkeypatch.setattr(main, "clock_skew_signal", lambda ev, t, ts: None)
-    noise = {"hostname": "leaf9", "appname": "SYS-5-CONFIG_I", "severity": "notice",
-             "message": "%SYS-5-CONFIG_I: Configured from console by admin on vty0"}
+    noise = {"hostname": "leaf9", "appname": "SYS-6-LOGOUT", "severity": "notice",
+             "message": "%SYS-6-LOGOUT: User ops has exited tty session 2(10.0.0.9)"}
     asyncio.run(main.handle_syslog(dict(noise)))
     assert seen, "flag off must not short-circuit the classifier"
 

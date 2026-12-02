@@ -8,9 +8,9 @@
 # whose two sides disagree. So a green run here means the VRL and the
 # Python screen admit exactly the same lines.
 #
-#   rules_hash : e92c79572c0325cdad8e0e6f868203877b485f0737d8e53a9d82f75f78bd0ec6
+#   rules_hash : 86da33ecc7b6348438aaeb01c53ba4ea6d86b4970d4a2ffbfcdfb264d84595a4
 #   cases      : 220 (214 fixture corpus and vendor packs + 6 hand)
-#   admitted   : 139 / 220 (81 correctly rejected)
+#   admitted   : 141 / 220 (79 correctly rejected)
 #
 # Run (from the repo root). Keep every dollar sign out of this file:
 # Vector interpolates environment variables in the raw config TEXT,
@@ -44,7 +44,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "fixture 02: %BGP-5-ADJCHANGE"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -59,7 +59,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "fixture 03: %BGP-5-ADJCHANGE"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -74,7 +74,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "fixture 04: %OSPF-5-ADJCHG"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -89,7 +89,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "fixture 05: %LINK-3-UPDOWN"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -104,7 +104,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "severity", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "fixture 06: %LINEPROTO-5-UPDOWN"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -119,7 +119,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "fixture 07: %SYS-5-CONFIG_I"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -133,7 +133,8 @@ tests:
         conditions:
           - type: vrl
             source: |
-              assert_eq!(.cx_admission, null, "expected NO admission stamp")
+              assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "fixture 08: %LLDP-5-NEIGHBOR_NEW"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -148,7 +149,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "fixture 09: -"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -163,7 +164,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "fixture 10: %SPANTREE-6-INTERFACE_DEL"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -178,7 +179,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "fixture 11: %SPANTREE-6-INTERFACE_STATE"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -193,7 +194,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "fixture 12: -"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -208,7 +209,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "fixture 13: -"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -223,7 +224,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "fixture 14: traffic/forward"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -266,7 +267,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "fixture 17: -"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -309,7 +310,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "fixture 20: %BGP-5-NBR_RESET"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -324,7 +325,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "fixture 21: %BGP-4-MAXPFX"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -339,7 +340,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "severity", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "fixture 22: %BGP-4-MAXPFXEXCEED"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -354,7 +355,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "severity", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "fixture 23: rpd"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -369,7 +370,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "fixture 24: %BGP-3-NOTIFICATION"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -384,7 +385,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "severity", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "fixture 25: rpd"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -399,7 +400,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "fixture 26: %SPANTREE-5-TOPOTRAP"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -414,7 +415,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "fixture 27: %SPANTREE-5-TOPOTRAP"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -429,7 +430,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "fixture 28: %SW_MATM-4-MACFLAP_NOTIF"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -444,7 +445,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "severity", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "fixture 29: %L2FM-4-L2FM_MAC_MOVE"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -459,7 +460,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "severity", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "severity-floor line with no marker admits by severity"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -475,7 +476,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "severity", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "notice line with a typed marker admits by marker"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -491,7 +492,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "notice line with no marker is not admitted"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -521,7 +522,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "severity", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "no severity anywhere and no marker is not admitted"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -553,7 +554,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack cisco_ios: an XR link fault parses and is typed as IOS would type it"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -569,7 +570,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack cisco_ios: an XR prefix-limit warning is BGP churn, not a session down"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -585,7 +586,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack cisco_ios: an XR error no row types reaches the engine below the floor"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -601,7 +602,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack cisco_ios: an IOS shutdown line carries the admin cause and cannot open"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -617,7 +618,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack cisco_ios: an IOS XR shutdown line carries the admin cause and cannot open"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -633,7 +634,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack cisco_ios: an IOS XR CHANGED line that is not a shutdown gets no cause"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -649,7 +650,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack cisco_ios: an NX-OS administrative down carries the admin cause"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -665,7 +666,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack cisco_ios: an NX-OS link failure carries the fault cause"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -681,7 +682,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack cisco_ios: an NX-OS port-channel with no members is down with an unknown cause"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -697,7 +698,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack cisco_ios: an NX-OS interface up"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -713,7 +714,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack cisco_ios: an NX-OS speed change stays a log"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -729,7 +730,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack cisco_ios: an NX-OS BFD session down is a below-floor BFD flap"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -745,7 +746,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack cisco_ios: the three-part IOS form is not the XR grammar"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -760,7 +761,8 @@ tests:
         conditions:
           - type: vrl
             source: |
-              assert_eq!(.cx_admission, null, "expected NO admission stamp")
+              assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack cisco_sdwan: an error line parses and lifts severity"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -776,7 +778,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack cisco_sdwan: owner line: the FTMD interface-name line says what it maps"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -792,7 +794,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack cisco_sdwan: the FTMD interface-name line for another port"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -808,7 +810,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack cisco_sdwan: another FTMD line under the same id keeps the generic parse"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -824,7 +826,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack cisco_sdwan: a warning line with a hyphenated host"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -840,7 +842,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack cisco_sdwan: a notice line does not lift above the wire level"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -856,7 +858,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack cisco_sdwan: a critical line lifts to critical"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -872,7 +874,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "severity", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack cisco_sdwan: a critical line with no typed row still alarms"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -888,7 +890,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "severity", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack cisco_sdwan: a notification takes its identity from the event name"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -904,7 +906,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack cisco_sdwan: a controller notification, documented shape"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -920,7 +922,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack cisco_sdwan: the IOS-XE shape parses under the same mechanism"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -936,7 +938,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack cisco_sdwan: a critical crossing and its notification twin make one signal, not two"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -952,7 +954,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack cisco_sdwan: cpu above 75 percent stays below the floor"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -968,7 +970,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack cisco_sdwan: cpu back to normal is a clear"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -984,7 +986,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack cisco_sdwan: a vBond lookup failure is a below-floor alarm, not a DNS symptom"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -1000,7 +1002,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack cisco_sdwan: the same failure from the other daemon"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -1016,7 +1018,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack cisco_sdwan: the resolver reports the same failure in its own words"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -1032,7 +1034,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack cisco_sdwan: a vBond lookup success emits nothing"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -1138,7 +1140,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack cisco_sdwan: the default gateway reachable again shares the monitor's key, and emits nothing"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -1169,7 +1171,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack cisco_sdwan: the default gateway unreachable is the same below-floor alarm"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -1185,7 +1187,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack cisco_sdwan: the gateway words from a daemon outside the resolver are not classified"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -1201,7 +1203,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack cisco_sdwan: the configuration manager unable to reach a routing daemon keeps its err, below the floor"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -1217,7 +1219,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "severity", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack cisco_sdwan: the forwarding plane keeping a port's default MAC is filed, and emits nothing at err"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -1233,7 +1235,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "severity", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack cisco_sdwan: the forwarding plane updating a port names the interface and keeps the status numbers"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -1294,7 +1296,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "severity", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack cisco_sdwan: another forwarding-plane error still reaches the net"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -1310,7 +1312,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "severity", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack cisco_sdwan: the IOS XE banner version line names the release, and emits nothing"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -1371,7 +1373,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack cisco_sdwan: a classic IOS banner with no release train is not called IOS XE"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -1402,7 +1404,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack cisco_sdwan: a control connection going down, documented shape"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -1418,7 +1420,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack cisco_sdwan: a control connection coming up is the clear"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -1434,7 +1436,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack cisco_sdwan: a BFD session going down, documented shape"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -1450,7 +1452,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack cisco_sdwan: a BFD session coming up is the clear"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -1466,7 +1468,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack cisco_sdwan: the same FTMD id with different text is not the benign line"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -1482,7 +1484,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack cisco_sdwan: the SNMP agent failing our interfaceTable walk is a poll record, not an alarm"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -1497,7 +1499,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "severity", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack cisco_sdwan: the SNMP agent instrumentation trace of the same walk is a poll record"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -1512,7 +1514,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "severity", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack cisco_sdwan: a genErr answer to our poll is a poll record, digits masked"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -1527,7 +1529,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "severity", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack cisco_sdwan: the same agent failing another table is still a poll record, and keeps its alarm"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -1542,7 +1544,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "severity", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack cisco_sdwan: a process-table header is the snapshot's representative row"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -1873,7 +1875,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack hpe_comware: a Comware V7 physical state change names the interface"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -1889,7 +1891,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack hpe_comware: a Comware link up is the same row with state up, as a recovery clear at info"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -1905,7 +1907,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack hpe_comware: the line protocol after a link change is the untagged protocol line, warn"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -1921,7 +1923,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack hpe_comware: a Comware SSH login names the user and the source"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -2012,7 +2014,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "severity", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack juniper_junos: a BGP session that never came up states no transition"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -2028,7 +2030,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "severity", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack juniper_junos: an OSPF neighbour down names the neighbour and the logical interface"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -2044,7 +2046,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack juniper_junos: an OSPF neighbour on its way up states no adjacency yet"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -2060,7 +2062,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack juniper_junos: an IS-IS adjacency lost names the neighbour system"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -2076,7 +2078,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack juniper_junos: an IS-IS adjacency formed is the up side"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -2092,7 +2094,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack juniper_junos: a link down with the port administratively down is an admin change"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -2108,7 +2110,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "severity", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack juniper_junos: a link down with the port administratively up names no cause"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -2124,7 +2126,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "severity", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack juniper_junos: a link up"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -2140,7 +2142,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack juniper_junos: a completed commit is a change, at info"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -2156,7 +2158,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack juniper_junos: a tag-shaped line from a program that is not a Junos daemon is not claimed"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -2187,7 +2189,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack nokia_srlinux: an SR Linux port whose transceiver went down carries the fault cause"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -2203,7 +2205,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack nokia_srlinux: an SR Linux port down for a lower layer names no cause"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -2219,7 +2221,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack nokia_srlinux: an SR Linux subinterface shut by the operator carries the admin cause"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -2235,7 +2237,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack nokia_srlinux: an SR Linux subinterface down because its port is down names no cause"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -2251,7 +2253,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack nokia_srlinux: an SR Linux port up states no cause"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -2267,7 +2269,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack nokia_srlinux: an SR Linux event of another application is not this grammar"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -2283,7 +2285,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack nokia_sros: the documented SYSTEM line parses and reads its severity word"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -2299,7 +2301,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack nokia_sros: a BGP session moving down is a below-floor adjacency change"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -2315,7 +2317,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack nokia_sros: a BGP session to an IPv6 peer moving down names the peer"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -2331,7 +2333,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack nokia_sros: the BGP4-MIB twin of the same transition, set to major by the operator, is critical"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -2347,7 +2349,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "severity", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack nokia_sros: a BGP session established is up, not a notification teardown"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -2363,7 +2365,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack nokia_sros: a received NOTIFICATION closes the session"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -2379,7 +2381,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack nokia_sros: an OSPF neighbour dropping to down names the neighbour router id"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -2395,7 +2397,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack nokia_sros: an OSPF neighbour in an intermediate state is info"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -2411,7 +2413,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack nokia_sros: an IS-IS adjacency change goes to the IS-IS row, and down opens as it does for every vendor"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -2427,7 +2429,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack nokia_sros: an interface that is not operational is a below-floor link change with no cause"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -2443,7 +2445,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack nokia_sros: an interface operational again is the up side"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -2459,7 +2461,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack nokia_sros: a power supply input failure is critical and names the supply"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -2475,7 +2477,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "severity", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack nokia_sros: a fan failure is critical"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -2491,7 +2493,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "severity", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack nokia_sros: the fan clear is cleared and emits nothing"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -2522,7 +2524,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "severity", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack nokia_sros: a memory allocation failure is major"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -2538,7 +2540,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "severity", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack nokia_sros: a port error is a below-floor alarm that keeps the port as an attribute"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -2554,7 +2556,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack nokia_sros: an Ethernet alarm clear at minor is not a new alarm"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -2570,7 +2572,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack nokia_sros: a configuration modification is a change, at info"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -2586,7 +2588,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack nokia_sros: a CLI configuration line is a change from a named source"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -2602,7 +2604,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack nokia_sros: a successful configuration save is counted and emits nothing"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -2618,7 +2620,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack nokia_sros: a configuration save that could not write is major, so it may alarm on its own"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -2634,7 +2636,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "severity", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack nokia_sros: the same words with no Nokia frame are not this pack's"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -2650,7 +2652,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack sonic: an orchagent port down is a below-floor link change with no cause"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -2666,7 +2668,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack sonic: an orchagent port up"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -2682,7 +2684,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack sonic: the same words from another program are not this pack's"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -2698,7 +2700,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack sonic: a portmgrd shutdown carries the admin cause and cannot open"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -2714,7 +2716,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack sonic: a portmgrd startup parses and emits nothing"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -2745,7 +2747,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack standard: a line that looks like the old RFC 5424 remnant is left alone"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -2956,7 +2958,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack standard: a NETCONF transport session"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -3017,7 +3019,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack standard: an SSH login accepted"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -3063,7 +3065,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack standard: a rejected password is not audit noise"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -3124,7 +3126,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "severity", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack standard: another sshd error is not the banner probe"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -3140,7 +3142,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "severity", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack standard: a tagged line whose mnemonic is the only severity it states"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -3156,7 +3158,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "severity", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack standard: a mnemonic later in the line sets no severity"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -3187,7 +3189,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "severity", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack standard: an error line with no pack stays below the open floor"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -3203,7 +3205,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "severity", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack standard: the syslog daemon starting is a lifecycle record, and emits nothing"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -3234,7 +3236,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack standard: an NTP clock step carries the step as a typed metric, and emits nothing"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -3355,7 +3357,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "severity", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack standard: the timer words from another app are not the benign kernel line"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -3371,7 +3373,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "severity", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack standard: another kernel warning still reaches the net"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -3387,7 +3389,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "severity", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack standard: an OSPF DD packet ignored in 2-Way names the neighbour, and emits nothing at warning"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -3403,7 +3405,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "severity", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack standard: an OSPF DD packet discarded in Init is not the benign line and still reaches the net"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -3419,7 +3421,7 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "severity", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
   - name: "pack standard: the OSPF words from another app are not classified"
     inputs:
       - insert_at: syslog_admission_stamp
@@ -3435,4 +3437,4 @@ tests:
           - type: vrl
             source: |
               assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "e92c79572c03", "wrong rules_hash stamp")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")

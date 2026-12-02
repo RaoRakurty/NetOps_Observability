@@ -3374,7 +3374,7 @@ NMS_TEMPLATES: list[dict] = [
             # sent a policy; `%SYS-5-CONFIG_I` / `UI_COMMIT` on the box says it
             # landed — and an on-box change with NO controller push is the
             # out-of-band edit this family exists to catch.
-            # TRAP observer only today — the syslog half is shadowed (events.yaml).
+            # Both observers emit it: the trap and, since 2026-12-02 (tracker 220), the syslog line.
             {"kind": "device_config_change", "optional": True},
         ],
         "seams": ["WAN_SDWAN"],
@@ -4065,8 +4065,8 @@ EXPOSURE_STORY_TEMPLATES: list[dict] = [
             # window is the first piece of evidence that dates the drift, and it
             # is the operator's next click ("what changed?"). Optional, and
             # control-plane like the fault clause above it, so it can never be
-            # the independent second plane that promotes the verdict. TRAP
-            # observer only today — the syslog half is shadowed (events.yaml).
+            # the independent second plane that promotes the verdict. Trap and
+            # syslog both emit it (syslog since 2026-12-02, tracker 220).
             {"kind": "device_config_change", "optional": True},
         ],
         "verdict": {
