@@ -565,8 +565,9 @@ type ScanStatus struct {
 	// Transitions counts what the correlation engine was told this run:
 	// appear / change (and clear, when clears are on) records on netops.security.
 	Transitions int `json:"transitions_emitted"`
-	// Unchanged counts verdicts the run re-confirmed without change: stored for
-	// audit, never re-sent to the engine.
+	// Unchanged counts verdicts kept off the engine's lane: re-confirmed
+	// failures and (since 2026-12-02) every non-failing verdict — stored for
+	// audit, never sent to the engine.
 	Unchanged int      `json:"unchanged_suppressed"`
 	Truncated int      `json:"findings_truncated"`
 	Devices   int      `json:"devices_assessed"`
