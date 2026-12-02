@@ -23,7 +23,6 @@ package backend
 //	posture             funnel.discover, coverage.assessed_assets, total_assets
 //	compliance          findings / assessed — the scorecard denominator
 //	frameworks          which frameworks the tenant is assessed against
-//	views               the saved view's NAME
 //	rules               which detections the tenant turned off
 //	exposure-stories    the correlation objects grounded on its findings
 //
@@ -53,15 +52,13 @@ import (
 // effectiveRestrictedIDs → operatorTelemetryRestriction) and every seeded row is
 // keyed on the OPAQUE tenant id the store mints, never the human slug.
 type secRestrictionFixture struct {
-	t              *testing.T
-	s              *server
-	fake           *secFakeOS
-	chQueries      *[]string
-	acme, globex   string // opaque tenant ids
-	acmeRule       string // a catalog rule acme turned OFF
-	globexRule     string // a catalog rule globex turned OFF
-	acmeView       string
-	globexViewName string
+	t            *testing.T
+	s            *server
+	fake         *secFakeOS
+	chQueries    *[]string
+	acme, globex string // opaque tenant ids
+	acmeRule     string // a catalog rule acme turned OFF
+	globexRule   string // a catalog rule globex turned OFF
 }
 
 func newSecRestrictionFixture(t *testing.T) *secRestrictionFixture {
@@ -116,7 +113,6 @@ func newSecRestrictionFixture(t *testing.T) *secRestrictionFixture {
 	f := &secRestrictionFixture{
 		t: t, s: s, fake: fake, chQueries: chQueries,
 		acme: acme.ID, globex: globex.ID,
-		acmeView: "Acme PCI gaps", globexViewName: "Globex baseline",
 	}
 
 	// Control-plane state, seeded through the store so the routes have a real
@@ -135,14 +131,6 @@ func newSecRestrictionFixture(t *testing.T) *secRestrictionFixture {
 	if err := s.secStore.SetRuleStates(ctx, globex.ID, false, globex.ID,
 		[]secapi.RuleState{{RuleID: f.globexRule, Enabled: false}}); err != nil {
 		t.Fatalf("seed globex rule state: %v", err)
-	}
-	if _, err := s.secStore.AddView(ctx, acme.ID, false,
-		secapi.SavedView{TenantID: acme.ID, Name: f.acmeView, CreatedBy: "a@acme"}); err != nil {
-		t.Fatalf("seed acme view: %v", err)
-	}
-	if _, err := s.secStore.AddView(ctx, globex.ID, false,
-		secapi.SavedView{TenantID: globex.ID, Name: f.globexViewName, CreatedBy: "g@globex"}); err != nil {
-		t.Fatalf("seed globex view: %v", err)
 	}
 	if err := s.secFrameworks.SetFrameworkStates(ctx, acme.ID, false, acme.ID,
 		[]secapi.FrameworkState{{FrameworkID: compliancemodel.IDHIPAA, Enabled: true}}); err != nil {
@@ -179,7 +167,6 @@ func (f *secRestrictionFixture) routes() []secRoute {
 		{"posture", "/api/security/posture", a.HandlePosture},
 		{"compliance", "/api/security/compliance", a.HandleCompliance},
 		{"frameworks", "/api/security/frameworks", a.HandleFrameworks},
-		{"views", "/api/security/views", a.HandleViews},
 		{"rules", "/api/security/rules", a.HandleRules},
 		{"exposure-stories", "/api/security/exposure-stories", a.HandleExposureStories},
 	}
@@ -210,7 +197,7 @@ func (f *secRestrictionFixture) reset() {
 // every rule in the shipped catalog, so the id itself carries no tenant fact —
 // what leaks is its ENABLED flag, which secRuleEnabled reads.
 func secAcmeBytes(f *secRestrictionFixture) []string {
-	return []string{"acme-f1", "n-acme-f1", f.acme, "acme-core", "acme-edge", f.acmeView}
+	return []string{"acme-f1", "n-acme-f1", f.acme, "acme-core", "acme-edge"}
 }
 
 // secJSONNumber pulls one dotted numeric path out of a response body. A MISSING
@@ -248,8 +235,8 @@ func TestSecurityFindingsHonourTheOperatorVisibilityRestriction(t *testing.T) {
 	f := newSecRestrictionFixture(t)
 	owner := jwtClaims{Sub: "root", Role: RoleSuperAdmin, Tenant: TenantGlobal}
 
-	if got := len(f.routes()); got != 10 {
-		t.Fatalf("the plane has %d routes under test; main.go registers ten — a route with no isolation test is the defect this file exists to prevent", got)
+	if got := len(f.routes()); got != 9 {
+		t.Fatalf("the plane has %d routes under test; main.go registers nine — a route with no isolation test is the defect this file exists to prevent", got)
 	}
 
 	// ── baseline. Before anything is restricted the owner reads BOTH tenants on
@@ -274,9 +261,6 @@ func TestSecurityFindingsHonourTheOperatorVisibilityRestriction(t *testing.T) {
 	}
 	if n := secJSONNumber(t, mustBody(t, f, "compliance", owner), "current_findings"); n != 2 {
 		t.Fatalf("baseline: compliance findings = %v, want 2", n)
-	}
-	if body := mustBody(t, f, "views", owner); !strings.Contains(body, f.acmeView) {
-		t.Fatalf("baseline: the owner's Global view list is missing acme's saved view: %s", body)
 	}
 	if body := mustBody(t, f, "frameworks", owner); !strings.Contains(body, compliancemodel.IDHIPAA) {
 		t.Fatalf("baseline: the frameworks answer does not name HIPAA at all: %s", body)
@@ -339,16 +323,9 @@ func TestSecurityFindingsHonourTheOperatorVisibilityRestriction(t *testing.T) {
 		t.Errorf("RESTRICTION LEAK: the trend bucket still counts both tenants: %s", trend)
 	}
 
-	// The control plane. Acme's saved view, acme's disabled detection and acme's
-	// framework selection are its configuration, and all three are readable in
-	// the platform view unless the store hides them.
-	views := mustBody(t, f, "views", owner)
-	if strings.Contains(views, f.acmeView) {
-		t.Errorf("RESTRICTION LEAK: the Global view list carried acme's saved view %q: %s", f.acmeView, views)
-	}
-	if !strings.Contains(views, f.globexViewName) {
-		t.Errorf("restricting acme also hid globex's saved view: %s", views)
-	}
+	// The control plane. Acme's disabled detection and acme's framework
+	// selection are its configuration, and both are readable in the platform
+	// view unless the store hides them.
 	rules := secRuleEnabled(t, mustBody(t, f, "rules", owner))
 	if enabled, ok := rules[f.acmeRule]; ok && !enabled {
 		t.Errorf("RESTRICTION LEAK: the Global rule view still reports acme's detection %q as turned off", f.acmeRule)
@@ -453,9 +430,6 @@ func TestSecurityFindingsHonourTheOperatorVisibilityRestriction(t *testing.T) {
 	if strings.Contains(body, "globex-f1") {
 		t.Fatalf("acme's own user saw globex's finding: %s", body)
 	}
-	if !strings.Contains(mustBody(t, f, "views", acmeUser), f.acmeView) {
-		t.Error("acme's own user lost its own saved view")
-	}
 	if n := secJSONNumber(t, mustBody(t, f, "posture", acmeUser), "coverage.total_assets"); n != 2 {
 		t.Errorf("acme's own user reads total_assets = %v, want its own 2 devices", n)
 	}
@@ -549,9 +523,8 @@ type secWriteRoute struct {
 	handler func(http.ResponseWriter, *http.Request)
 }
 
-// writeRoutes is every route on this plane behind the WRITE or ADMIN gate. The
-// tag names the saved view the POST creates, so one fixture can be driven
-// through several phases without the second POST colliding with the first.
+// writeRoutes is every route on this plane behind the ADMIN gate (the WRITE-gated
+// saved-views POST left with the Saved Views page on 2026-12-02).
 //
 // Two of these, rules and frameworks, are read-modify-write: each reads the
 // tenant's current control-plane state back and returns it. That is why the
@@ -559,15 +532,13 @@ type secWriteRoute struct {
 // read-gate-only resolution would have left a no-op PUT here reporting which
 // detections and which frameworks a restricted tenant has turned on — the same
 // trap packet capture hit, where the DOWNLOAD sits behind the write gate.
-func (f *secRestrictionFixture) writeRoutes(tag string) []secWriteRoute {
+func (f *secRestrictionFixture) writeRoutes() []secWriteRoute {
 	a := f.s.secAPI
 	return []secWriteRoute{
 		{"rules", http.MethodPut, "/api/security/rules",
 			`[{"rule_id":"` + f.acmeRule + `","enabled":true}]`, a.HandleRules},
 		{"frameworks", http.MethodPut, "/api/security/frameworks",
 			`[{"framework_id":"` + compliancemodel.IDHIPAA + `","enabled":true}]`, a.HandleFrameworks},
-		{"views", http.MethodPost, "/api/security/views",
-			`{"name":"probe ` + tag + `","filters":{}}`, a.HandleViews},
 	}
 }
 
@@ -579,7 +550,7 @@ func (f *secRestrictionFixture) do(rt secWriteRoute, claims jwtClaims) (int, str
 }
 
 // secWriteAccepted reports whether a write route accepted the call. The PUTs
-// answer 200 with the new state; the view POST answers 201 with the created row.
+// answer 200 with the new state.
 func secWriteAccepted(code int) bool {
 	return code == http.StatusOK || code == http.StatusCreated
 }
@@ -602,7 +573,7 @@ func TestSecurityFindingsRefuseRestrictedWrites(t *testing.T) {
 	// read-modify-write routes hand acme's own control-plane state straight
 	// back. That is the disclosure the 403 below prevents; without this half the
 	// test could pass by refusing everything.
-	base := f.writeRoutes("baseline")
+	base := f.writeRoutes()
 	_, rulesBody := f.do(base[0], scoped)
 	if enabled, ok := secRuleEnabled(t, rulesBody)[f.acmeRule]; !ok || !enabled {
 		t.Fatalf("baseline: the rules PUT did not read acme's own rule state back: %s", rulesBody)
@@ -611,16 +582,13 @@ func TestSecurityFindingsRefuseRestrictedWrites(t *testing.T) {
 	if !secFrameworkEnabled(t, fwBody)[compliancemodel.IDHIPAA] {
 		t.Fatalf("baseline: the frameworks PUT did not read acme's own selection back: %s", fwBody)
 	}
-	if code, body := f.do(base[2], scoped); !secWriteAccepted(code) {
-		t.Fatalf("baseline: the view POST = %d (%s)", code, body)
-	}
 
 	// ── restricted. Every write gate refuses, nothing of acme's comes back in
 	// the refusal body, and in particular acme's control-plane state does not.
 	if _, err := f.s.tenants.SetOperatorRestricted("acme", true); err != nil {
 		t.Fatalf("restrict acme: %v", err)
 	}
-	for _, rt := range f.writeRoutes("denied") {
+	for _, rt := range f.writeRoutes() {
 		code, body := f.do(rt, scoped)
 		if code != http.StatusForbidden {
 			t.Errorf("RESTRICTION LEAK: owner→acme %s %s = %d, want 403 — a denied operator must not drive a restricted tenant's writes: %s",
@@ -631,21 +599,15 @@ func TestSecurityFindingsRefuseRestrictedWrites(t *testing.T) {
 				t.Errorf("RESTRICTION LEAK: the refusal on %s carried acme's %q: %s", rt.name, leak, body)
 			}
 		}
-		if rt.name != "views" && (strings.Contains(body, f.acmeRule) || strings.Contains(body, compliancemodel.IDHIPAA)) {
+		if strings.Contains(body, f.acmeRule) || strings.Contains(body, compliancemodel.IDHIPAA) {
 			t.Errorf("RESTRICTION LEAK: the refused %s answer still named acme's control-plane state: %s", rt.name, body)
 		}
-	}
-	// The refusal also wrote nothing: acme's saved-view list, read by acme
-	// itself, never gained the denied operator's row.
-	acmeUser := jwtClaims{Sub: "a@acme", Role: RoleOperator, Tenant: f.acme}
-	if views := mustBody(t, f, "views", acmeUser); strings.Contains(views, "probe denied") {
-		t.Errorf("the refused view POST created a row anyway: %s", views)
 	}
 
 	// ── globex is untouched: the operator still administers the tenant that has
 	// not switched the restriction on.
 	globexScoped := ownerActing(owner, f.globex)
-	for _, rt := range f.writeRoutes("globex") {
+	for _, rt := range f.writeRoutes() {
 		if code, body := f.do(rt, globexScoped); !secWriteAccepted(code) {
 			t.Errorf("restricting acme also refused %s on globex: %d (%s)", rt.name, code, body)
 		}
@@ -653,7 +615,7 @@ func TestSecurityFindingsRefuseRestrictedWrites(t *testing.T) {
 	// ── and acme's OWN admin still administers acme. The switch hides a tenant
 	// from the PLATFORM, never from itself.
 	acmeAdmin := jwtClaims{Sub: "admin@acme", Role: RoleOrgAdmin, Tenant: f.acme}
-	for _, rt := range f.writeRoutes("self") {
+	for _, rt := range f.writeRoutes() {
 		if code, body := f.do(rt, acmeAdmin); !secWriteAccepted(code) {
 			t.Errorf("acme's own admin lost %s on acme's own plane: %d (%s)", rt.name, code, body)
 		}

@@ -134,8 +134,8 @@ func (l *Lane) seedFromIndex(ctx context.Context, tenant string) (map[string]Epi
 	for _, src := range hits {
 		nid, _ := src["native_id"].(string)
 		kind, _ := src["kind"].(string)
-		if nid == "" || kind == "" || secbus.IsClearKind(kind) || kind == secbus.KindSignal {
-			continue // signals are never tracked as episodes (episodes.go, SIGNALS)
+		if nid == "" || kind == "" || secbus.IsClearKind(kind) {
+			continue
 		}
 		attrs, _ := src["attrs"].(map[string]any)
 		subj := EpisodeSubject{
@@ -155,6 +155,9 @@ func (l *Lane) seedFromIndex(ctx context.Context, tenant string) (map[string]Epi
 		}
 		if b, ok := src["internet_facing"].(bool); ok {
 			subj.InternetFacing = b
+		}
+		if !subj.tracked() {
+			continue // only a failing verdict is an episode (episodes.go)
 		}
 		first := tsOf(src["ts"])
 		if first.IsZero() {

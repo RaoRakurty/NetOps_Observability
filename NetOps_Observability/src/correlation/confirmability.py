@@ -94,7 +94,7 @@ from coverage import (
     classify_kind,
 )
 from signals import EVIDENCE_CLASS_BY_KIND, ModalityClass
-from verdicts import ANCHORING_SECURITY_EVIDENCE, SUPPORT_PLANE_MODALITIES
+from verdicts import SUPPORT_PLANE_MODALITIES
 
 # ── kind → modality class of its PRODUCTION producer ─────────────────────────
 # The audit's ground truth for evidence-independence math. Completeness is
@@ -393,14 +393,11 @@ DEMO_CONFIRMABILITY_EXCEPTIONS: dict[str, dict] = {
 
 def _kind_may_anchor(kind: str) -> bool:
     """The audit's view of verdicts.plane_may_anchor, per KIND: a measurement
-    plane anchors; of the support planes only the dated security detection does
-    (its producer always stamps the `signal` subclass the runtime requires)."""
+    plane anchors; a support plane never does (no exception since 2026-12-02)."""
     m = KIND_MODALITY.get(kind)
     if m is None:
         return False
-    if m not in SUPPORT_PLANE_MODALITIES:
-        return True
-    return any(kind == k for k, _sub in ANCHORING_SECURITY_EVIDENCE)
+    return m not in SUPPORT_PLANE_MODALITIES
 
 
 def _clause_kinds(t: Template, optional: bool) -> list[frozenset[str]]:

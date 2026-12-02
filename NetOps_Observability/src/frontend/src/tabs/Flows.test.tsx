@@ -305,7 +305,7 @@ describe("Flows — Who is talking", () => {
 });
 
 describe("Flows — About this data", () => {
-  it("opens a drawer with sources, sampling, the platform toggle and dataset status; device health and flags live elsewhere", async () => {
+  it("opens a drawer with sources, sampling, the platform toggle and dataset status; device health lives elsewhere", async () => {
     render(<Flows rangeMinutes={60} />);
     fireEvent.click(screen.getByRole("button", { name: "About this data" }));
     const drawer = screen.getByRole("dialog", { name: "About this data" });
@@ -315,7 +315,9 @@ describe("Flows — About this data", () => {
     expect(within(drawer).getByTestId("dataset-geo")).toHaveTextContent(/not loaded/);
     expect(within(drawer).getByTestId("about-method")).toHaveTextContent(/95th percentile/);
     expect(within(drawer).getByRole("link", { name: /Device Monitoring/ })).toHaveAttribute("href", "#/analytics/device-monitoring");
-    expect(within(drawer).getByRole("link", { name: /Security/ })).toHaveAttribute("href", "#/security/threat/behavior");
+    // The Security → Threat Detection page was removed (owner 2026-12-02), so
+    // the drawer no longer points there.
+    expect(within(drawer).queryByRole("link", { name: /Security/ })).toBeNull();
     fireEvent.keyDown(window, { key: "Escape" });
     await waitFor(() => expect(drawer).toHaveAttribute("aria-hidden", "true"));
   });

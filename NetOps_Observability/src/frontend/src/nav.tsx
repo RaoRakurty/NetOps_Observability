@@ -64,10 +64,8 @@ export const ROUTE_CHUNKS: Record<string, () => Promise<unknown>> = {
   SecurityOverview: () => import("./pages/security/SecurityOverview"),
   SecurityExposures: () => import("./pages/security/Exposures"),
   SecurityExposureStories: () => import("./pages/security/ExposureStories"),
-  SecurityThreatDetection: () => import("./pages/security/ThreatDetectionView"),
   SecurityCompliance: () => import("./pages/security/SecurityCompliance"),
   SecurityRules: () => import("./pages/security/SecurityRules"),
-  SecuritySavedViews: () => import("./pages/security/SavedViews"),
   NewMonitor: () => import("./pages/NewMonitor"),
   CommandCenter: () => import("./pages/CommandCenter"),
   ActionQueue: () => import("./pages/ActionQueue"),
@@ -154,10 +152,8 @@ const VulnerabilityManagement = lazy(ROUTE_CHUNKS["VulnerabilityManagement"] as 
 const SecurityOverview = lazy(ROUTE_CHUNKS["SecurityOverview"] as () => Promise<{ default: React.ComponentType<any> }>);
 const SecurityExposures = lazy(ROUTE_CHUNKS["SecurityExposures"] as () => Promise<{ default: React.ComponentType<any> }>);
 const SecurityExposureStories = lazy(ROUTE_CHUNKS["SecurityExposureStories"] as () => Promise<{ default: React.ComponentType<any> }>);
-const SecurityThreatDetection = lazy(ROUTE_CHUNKS["SecurityThreatDetection"] as () => Promise<{ default: React.ComponentType<any> }>);
 const SecurityCompliance = lazy(ROUTE_CHUNKS["SecurityCompliance"] as () => Promise<{ default: React.ComponentType<any> }>);
 const SecurityRules = lazy(ROUTE_CHUNKS["SecurityRules"] as () => Promise<{ default: React.ComponentType<any> }>);
-const SecuritySavedViews = lazy(ROUTE_CHUNKS["SecuritySavedViews"] as () => Promise<{ default: React.ComponentType<any> }>);
 const NewMonitor = lazy(ROUTE_CHUNKS["NewMonitor"] as () => Promise<{ default: React.ComponentType<any> }>);
 const CommandCenter = lazy(ROUTE_CHUNKS["CommandCenter"] as () => Promise<{ default: React.ComponentType<any> }>);
 // Nav-redesign promotions (2026-08, owner tree): the extracted Action Queue
@@ -395,9 +391,10 @@ export const NAV: NavSection[] = [
   },
   // ── Security — the CTEM section (P3-T8) ─────────────────────────────────────
   // Scope → Discover → Prioritize → Validate → Mobilize, rendered as product.
-  // The three pre-existing leaves keep their ids (legacy deep links resolve
-  // unchanged): "threat" and "compliance" now open the EVOLVED views that carry
-  // the old boards as a sub-view, and "vuln" is untouched.
+  // The pre-existing leaves keep their ids (legacy deep links resolve
+  // unchanged): "compliance" opens the EVOLVED view that carries the old board
+  // as a sub-view, and "vuln" is untouched. Threat Detection and Saved Views
+  // were removed (owner 2026-12-02, security PR0); their old links alias below.
   {
     id: "security",
     label: "Security",
@@ -408,15 +405,6 @@ export const NAV: NavSection[] = [
       { id: "stories", label: "Exposure Stories", icon: "book", render: () => <SecurityExposureStories /> },
       { id: "vuln", label: "Vulnerabilities", icon: "bug", render: () => <VulnerabilityManagement /> },
       {
-        id: "threat", label: "Threat Detection", icon: "radar",
-        render: (c) => <SecurityThreatDetection sinceSeconds={c.rangeMinutes * 60} />,
-        collapsible: true, // owner 2026-11-30
-        subItems: [
-          { id: "detections", label: "Detections" },
-          { id: "behavior", label: "Network Behavior" },
-        ],
-      },
-      {
         id: "compliance", label: "Compliance", icon: "clipboard-check", render: () => <SecurityCompliance />,
         collapsible: true, // owner 2026-11-30
         subItems: [
@@ -425,7 +413,6 @@ export const NAV: NavSection[] = [
         ],
       },
       { id: "rules", label: "Detection Rules", icon: "sliders", group: "Configuration", render: () => <SecurityRules /> },
-      { id: "views", label: "Saved Views", icon: "bookmark", group: "Configuration", render: () => <SecuritySavedViews /> },
     ],
   },
   // ── Analytics — boards, reports and management trend views ──────────────────
@@ -844,6 +831,15 @@ const LEGACY_ROUTE_ALIAS: Record<string, string> = {
   // page's Events tab, which Logs opens on by default, so old bookmarks and
   // drills land there. Active alerts live on Operations → Active Alerts.
   "explore/events": "explore/logs",
+  // Security → Threat Detection and Saved Views were removed (owner
+  // 2026-12-02, security PR0): the flow threat rules fired on Correlix's own
+  // polling, and no tenant had saved a view. Detections land on the Security
+  // Overview; the Network Behavior sub-view was flow panels, so it lands on
+  // the Flows page.
+  "security/threat": "security/overview",
+  "security/threat/detections": "security/overview",
+  "security/threat/behavior": "explore/flows",
+  "security/views": "security/overview",
   // Admin renames (collectors → sensors → Discovery's Sensors section).
   // Aliases resolve ONCE, so each old leaf points straight at its section.
   "admin/collectors": "admin/discovery/sensors",

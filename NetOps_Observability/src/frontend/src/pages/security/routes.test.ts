@@ -2,7 +2,7 @@
 // Copyright 2026 Correlix
 
 // routes.test.ts — the Security section's route surface. The CTEM leaves are
-// new; the three pre-existing ids must keep resolving so every bookmark, saved
+// new; the pre-existing ids must keep resolving so every bookmark, saved
 // landing and panel drill into the old Security section still lands.
 
 import { describe, it, expect } from "vitest";
@@ -14,7 +14,7 @@ const nav = filteredNav(true);
 describe("Security section shape", () => {
   it("carries the CTEM leaves in operator order", () => {
     expect((security.children ?? []).map((l) => l.id)).toEqual([
-      "overview", "exposures", "stories", "vuln", "threat", "compliance", "rules", "views",
+      "overview", "exposures", "stories", "vuln", "compliance", "rules",
     ]);
   });
 
@@ -30,15 +30,26 @@ describe("Security section shape", () => {
 
 describe("Security routes resolve", () => {
   it("every new leaf is reachable by hash", () => {
-    for (const leaf of ["overview", "exposures", "stories", "rules", "views"]) {
+    for (const leaf of ["overview", "exposures", "stories", "rules"]) {
       expect(resolveRoute(`#/security/${leaf}`, nav)).toMatchObject({ section: { id: "security" }, leaf: { id: leaf } });
       expect(landingResolves(`#/security/${leaf}`, nav)).toBe(true);
     }
   });
 
   it("the pre-existing ids still resolve (legacy bookmarks keep working)", () => {
-    for (const leaf of ["vuln", "threat", "compliance"]) {
+    for (const leaf of ["vuln", "compliance"]) {
       expect(resolveRoute(`#/security/${leaf}`, nav)).toMatchObject({ section: { id: "security" }, leaf: { id: leaf } });
+    }
+  });
+
+  it("the removed leaves' links land on a live page (owner 2026-12-02, security PR0)", () => {
+    for (const [hash, section, leaf] of [
+      ["#/security/threat", "security", "overview"],
+      ["#/security/threat/detections", "security", "overview"],
+      ["#/security/threat/behavior", "explore", "flows"],
+      ["#/security/views", "security", "overview"],
+    ] as const) {
+      expect(resolveRoute(hash, nav)).toMatchObject({ section: { id: section }, leaf: { id: leaf } });
     }
   });
 
@@ -56,7 +67,7 @@ describe("Security routes resolve", () => {
 describe("Security route chunks", () => {
   it("every Security page is registered for lazy loading + prefetch", () => {
     for (const key of ["SecurityOverview", "SecurityExposures", "SecurityExposureStories",
-      "SecurityThreatDetection", "SecurityCompliance", "SecurityRules", "SecuritySavedViews"]) {
+      "SecurityCompliance", "SecurityRules"]) {
       expect(typeof ROUTE_CHUNKS[key]).toBe("function");
     }
   });

@@ -1174,30 +1174,6 @@
       "notes": "nav-leaf coverage (N-G1): Security \u2192 Exposure Stories"
     },
     {
-      "id": "docs-087",
-      "category": "docs",
-      "question": "Where are the threat detections from device logs?",
-      "expect": {
-        "slugs": [
-          "security/threat-detection"
-        ]
-      },
-      "nav": "security/threat",
-      "notes": "nav-leaf coverage (N-G1): Security \u2192 Threat Detection"
-    },
-    {
-      "id": "docs-088",
-      "category": "docs",
-      "question": "Save a filter on the exposures table so I can reuse it",
-      "expect": {
-        "slugs": [
-          "security/saved-views"
-        ]
-      },
-      "nav": "security/views",
-      "notes": "nav-leaf coverage (N-G1): Security \u2192 Configuration \u2192 Saved Views"
-    },
-    {
       "id": "docs-089",
       "category": "docs",
       "question": "Which of my devices are affected by a vendor CVE advisory?",
@@ -1553,30 +1529,6 @@
       },
       "nav": "security/compliance/drift",
       "notes": "nav-leaf coverage (N-G1): Security \u2192 Compliance \u2192 Drift & baselines"
-    },
-    {
-      "id": "docs-118",
-      "category": "docs",
-      "question": "Which MITRE ATT&CK technique does a threat detection map to?",
-      "expect": {
-        "slugs": [
-          "security/threat-detection"
-        ]
-      },
-      "nav": "security/threat/detections",
-      "notes": "nav-leaf coverage (N-G1): Security \u2192 Threat Detection \u2192 Detections"
-    },
-    {
-      "id": "docs-119",
-      "category": "docs",
-      "question": "Which hosts look like they are running a port scan?",
-      "expect": {
-        "slugs": [
-          "security/threat-detection"
-        ]
-      },
-      "nav": "security/threat/behavior",
-      "notes": "nav-leaf coverage (N-G1): Security \u2192 Threat Detection \u2192 Network Behavior"
     },
     {
       "id": "docs-121",

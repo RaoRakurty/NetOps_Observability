@@ -22,8 +22,7 @@ package backend
 //     per-doc clause — the deliberate, and only, cross-tenant read;
 //   - cross-tenant GET by id → 404, indistinguishable from a missing id;
 //   - ?as_tenant= into another org is IGNORED for a non-owner on every route;
-//   - the PG/file control-plane state (rules + saved views) is own-only, and a
-//     cross-tenant view id → 404;
+//   - the PG/file control-plane state (rule overrides) is own-only;
 //   - posture never mixes tenants: both of its queries carry the same pattern
 //     and clause, and `scope` counts only the caller's own devices;
 //   - filter validation answers 400 (never a silently empty result) and the
@@ -1410,50 +1409,6 @@ func TestSecurityRulesWriteRefusesUnknownIDsAndTheGlobalView(t *testing.T) {
 	}
 }
 
-func TestSecurityViewsAreOwnOnlyAndCrossTenantDeleteIs404(t *testing.T) {
-	secStartFakeOS(t, &secFakeOS{})
-	s := secTestServer(t)
-
-	// globex saves a view.
-	w := httptest.NewRecorder()
-	s.secAPI.HandleViews(w, req(http.MethodPost, "/api/security/views",
-		`{"name":"their view","filters":{"severity":"high"}}`, globex()))
-	if w.Code != http.StatusCreated {
-		t.Fatalf("globex post = %d (%s)", w.Code, w.Body.String())
-	}
-	var theirs secapi.SavedView
-	if err := json.Unmarshal(w.Body.Bytes(), &theirs); err != nil {
-		t.Fatalf("decode: %v", err)
-	}
-	if strings.Contains(w.Body.String(), "tenant") {
-		t.Fatalf("the owner tenant must never be serialized to a client: %s", w.Body.String())
-	}
-
-	// acme's list must be empty.
-	w = httptest.NewRecorder()
-	s.secAPI.HandleViews(w, req(http.MethodGet, "/api/security/views", "", acme()))
-	if w.Code != http.StatusOK {
-		t.Fatalf("acme get = %d", w.Code)
-	}
-	if body := w.Body.String(); strings.Contains(body, theirs.ID) || strings.Contains(body, "their view") {
-		t.Fatalf("TENANT LEAK: acme's saved views carried globex's row: %s", body)
-	}
-
-	// acme cannot delete it, and is told 404 rather than 403 (§3a rule 1).
-	w = httptest.NewRecorder()
-	s.secAPI.HandleViews(w, req(http.MethodDelete, "/api/security/views/"+theirs.ID, "", acme()))
-	if w.Code != http.StatusNotFound {
-		t.Fatalf("cross-tenant delete = %d (%s), want 404", w.Code, w.Body.String())
-	}
-
-	// Its owner still can.
-	w = httptest.NewRecorder()
-	s.secAPI.HandleViews(w, req(http.MethodDelete, "/api/security/views/"+theirs.ID, "", globex()))
-	if w.Code != http.StatusOK {
-		t.Fatalf("owner delete = %d (%s), want 200", w.Code, w.Body.String())
-	}
-}
-
 // ---- validation + bounds ----------------------------------------------------
 
 func TestSecurityFindingsRejectsBadInputRatherThanAnsweringEmpty(t *testing.T) {
@@ -1592,13 +1547,11 @@ func TestSecurityExposureStoriesEmptyIsNotAnError(t *testing.T) {
 		"netops.corr_signals",
 		"'security_posture'",
 		"'security_exposure'",
-		"'security_signal'",
 		// branch 2 (D-01): the exact node-key suffix over subject_id's halves,
 		// which is what reads the historical nil-UUID rows.
 		"splitByString('->', ev.subject_id)",
 		"endsWith(n, ':security_posture')",
 		"endsWith(n, ':security_exposure')",
-		"endsWith(n, ':security_signal')",
 	} {
 		if !strings.Contains(sql, want) {
 			t.Errorf("the exposure-story predicate lost %q:\n%s", want, sql)

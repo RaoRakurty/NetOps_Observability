@@ -595,7 +595,6 @@ func TestOlderFlowRoutesRejectABadWindow(t *testing.T) {
 		"/api/flows/flags":      s.handleFlowsFlags,
 		"/api/flows/geo":        s.handleFlowsGeo,
 		"/api/flows/coverage":   s.handleFlowsCoverage,
-		"/api/flows/fanout":     s.handleFlowsFanout,
 	}
 	bad := []string{"since=45d", "since=721h", "since=1m", "since=0s", "since=-1h", "since=abc",
 		"since=1h%3BDROP", "from=1&to=2"}

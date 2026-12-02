@@ -3989,10 +3989,13 @@ BUILTIN_TEMPLATES.extend(WIRELESS_TEMPLATES)
 # plane proves both are true, never that one caused the other. Those two stories
 # carry allow_root_cause_confirmed=False and stop at suspected however many planes
 # agree, and are CONTEXT stories (owner D2, `context_story`): they rank below any
-# viable causal template and render as background, not a cause. A detection
-# (threat-signal-story) is an EVENT with an onset and its REQUIRED clause is that
-# dated detection, so time can relate it to the fault: it stays causal and the
-# gate decides it (owner D1 lets a dated detection anchor).
+# viable causal template and render as background, not a cause. The third story,
+# `threat-signal-story` (a dated detection + a network fault), was REMOVED on
+# 2026-12-02 with the threat-detection lane (owner decision, INVARIANTS §42):
+# 494 of the lab's 496 confirmed objects were that template, mostly on
+# Correlix's own polling traffic. The dated configuration acts its device-log
+# rules matched now arrive as `device_config_change` (change evidence, the
+# optional "what changed?" clue), not as a security story.
 #
 # GROUNDING. Both clauses are matched on the SAME object, i.e. on evidence the
 # engine already co-located by entity/token — the producer's entity_tokens
@@ -4092,34 +4095,6 @@ EXPOSURE_STORY_TEMPLATES: list[dict] = [
         "false_positives": (
             ("a long-standing accepted deviation will co-occur with every "
              "unrelated fault on that device"),
-        ),
-    },
-    {
-        "id": "sig.ent.security.threat-signal-story",
-        "title": "Threat signal on a device that is also failing (detection + network fault)",
-        "domain": "ent.security",
-        "demo_priority": "p2",
-        "requires": [
-            {"kind": "security_signal"},
-            {"kind": _CORROBORATING_NETWORK_EVIDENCE, "optional": True},
-            # A behavioural detection's own measured plane: a flow anomaly on the
-            # same entity is PASSIVE_FLOW, independent of the detection lane.
-            {"kind": "flow_volume_anomaly", "optional": True},
-        ],
-        "verdict": {
-            "owner": "netops", "layer": "security/detection",
-            "first_steps": [
-                "Open the detection's evidence reference (the rule and the observation it fired on)",
-                "Check whether the network fault on this device began within the detection window",
-                "Verify the device's config/audit trail for an unplanned change around the same time",
-            ],
-        },
-        "operator_phrase": "A detection fired on this device and the device is also showing a network fault — treat as one story until the evidence separates them",
-        "manager_phrase": "Suspicious activity was detected on a device that is also having network problems",
-        "blast_radius": "the detected device and its immediate neighbours",
-        "false_positives": (
-            ("a single detection is one vantage and one rule; without an "
-             "independently measured plane it stays suspected by construction"),
         ),
     },
 ]

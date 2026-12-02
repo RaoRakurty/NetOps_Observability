@@ -10,7 +10,7 @@ import {
   appendPage, benchmarkChipsByControl, controlVerdict, coverageOf, EMPTY_PAGE,
   evidenceClassLabel, facetTotal, frameworkCard, frameworkCards, frameworkRows,
   frameworksPutPayload, frameworkScore,
-  funnelStages, groupByNative, historyQuery, isThreatLane, mapFacetRows, mitreList, rulesPutPayload,
+  funnelStages, groupByNative, historyQuery, mapFacetRows, rulesPutPayload,
   seamCards, severityFacetRows, severityRank, statusFacetRows, storyConfidence, storyList,
   subjectLine, topExposures, trendPoints, unassessedReason, unassessedReasonText,
   unassessedReasons, verdictOf, verdictTone, NO_REASON_RECORDED,
@@ -18,7 +18,7 @@ import {
 import { secFindingParams } from "../../services/api";
 import {
   COMPLIANCE, FACETS, FINDINGS, FRAMEWORK_CATALOG, PAGE_1, PAGE_2, POSTURE,
-  POSTURE_UNASSESSED, RULES, RULES_WIRE, RULES_WIRE_LEGACY, SEAMS, STORY, TREND,
+  POSTURE_UNASSESSED, RULES, RULES_WIRE, SEAMS, STORY, TREND,
   UNASSESSED_FINDINGS, finding,
 } from "./fixtures";
 
@@ -119,7 +119,7 @@ describe("facet rendering counts", () => {
   it("sorts free-keyed facets by count then key, and labels them when asked", () => {
     expect(mapFacetRows(FACETS.framework).map((r) => r.key)).toEqual(["CIS", "NIST-CSF", "PCI-DSS"]);
     expect(mapFacetRows(FACETS.evidence_class, undefined, evidenceClassLabel).map((r) => r.label))
-      .toEqual(["Hardening & posture", "Seam exposure", "Threat detections"]);
+      .toEqual(["Hardening & posture", "Seam exposure"]);
   });
 
   it("totals a facet map for the 'n of m' copy, and treats a missing map as 0", () => {
@@ -231,8 +231,8 @@ describe("compliance — hardening findings on the tagged control set", () => {
 
 describe("rules PUT payload", () => {
   it("sends {rule_id, enabled} for CHANGED rules only, id-ordered", () => {
-    const payload = rulesPutPayload(RULES, { "netrule.beacon": true, "netrule.telnet_vty": true });
-    expect(payload).toEqual([{ rule_id: "netrule.beacon", enabled: true }]);
+    const payload = rulesPutPayload(RULES, { "netrule.snmp_v3": true, "netrule.telnet_vty": true });
+    expect(payload).toEqual([{ rule_id: "netrule.snmp_v3", enabled: true }]);
   });
 
   it("carries no server-owned field (family / fidelity / mitre / seam_aware)", () => {
@@ -249,8 +249,8 @@ describe("rules PUT payload", () => {
   });
 
   it("orders multiple changes deterministically", () => {
-    const p = rulesPutPayload(RULES, { "netrule.logging_disabled": false, "netrule.beacon": true });
-    expect(p.map((x) => x.rule_id)).toEqual(["netrule.beacon", "netrule.logging_disabled"]);
+    const p = rulesPutPayload(RULES, { "netrule.logging_host": false, "netrule.snmp_v3": true });
+    expect(p.map((x) => x.rule_id)).toEqual(["netrule.logging_host", "netrule.snmp_v3"]);
   });
 });
 
@@ -305,10 +305,7 @@ describe("labels", () => {
     expect(evidenceClassLabel("")).toBe("Unclassified");
   });
 
-  it("treats the store's 'signal' and the contract's 'threat' as one lane", () => {
-    expect(isThreatLane("signal")).toBe(true);
-    expect(isThreatLane("threat")).toBe(true);
-    expect(isThreatLane("posture")).toBe(false);
+  it("still names a finding the removed threat lane stored, under either spelling", () => {
     expect(evidenceClassLabel("signal")).toBe(evidenceClassLabel("threat"));
   });
 
@@ -316,42 +313,6 @@ describe("labels", () => {
     expect(subjectLine(FINDINGS[0])).toBe("core-01 · Cisco IOS-XE 17.9");
     expect(subjectLine(finding({ resource: { hostname: "h1" } }))).toBe("h1");
     expect(subjectLine(finding({ resource: {} }))).toBe("unknown asset");
-  });
-});
-
-describe("mitre technique normalization", () => {
-  it("takes an array through unchanged (the declared contract)", () => {
-    expect(mitreList({ mitre: ["T1071", "T1562.001"] })).toEqual(["T1071", "T1562.001"]);
-  });
-
-  it("accepts a bare STRING — the shape production actually served", () => {
-    // The regression: `mitre: "T1071"` made the page's r.mitre.map(...) throw
-    // and white-screened the whole Security section.
-    expect(mitreList({ mitre: "T1071" })).toEqual(["T1071"]);
-    expect(mitreList({ mitre: "T1562.001" })).toEqual(["T1562.001"]); // sub-technique intact
-  });
-
-  it("splits a comma/space separated string into separate techniques", () => {
-    expect(mitreList({ mitre: "T1071, T1571" })).toEqual(["T1071", "T1571"]);
-    expect(mitreList({ mitre: "T1071 T1571" })).toEqual(["T1071", "T1571"]);
-    expect(mitreList({ mitre: "T1071;T1571" })).toEqual(["T1071", "T1571"]);
-    expect(mitreList({ mitre: " T1071 ,, T1071 " })).toEqual(["T1071"]); // deduped
-  });
-
-  it("a missing, null or garbage value is an EMPTY list, never a crash", () => {
-    expect(mitreList({})).toEqual([]);
-    expect(mitreList(undefined)).toEqual([]);
-    expect(mitreList(null)).toEqual([]);
-    expect(mitreList({ mitre: undefined })).toEqual([]);
-    expect(mitreList({ mitre: null })).toEqual([]);
-    expect(mitreList({ mitre: 42 })).toEqual([]);
-    expect(mitreList({ mitre: { id: "T1071" } })).toEqual([]);
-    expect(mitreList({ mitre: "" })).toEqual([]);
-    expect(mitreList({ mitre: [] })).toEqual([]);
-  });
-
-  it("keeps only the string members of a mixed array — it never invents a tag", () => {
-    expect(mitreList({ mitre: ["T1071", 7, null, { x: 1 }, "T1046"] })).toEqual(["T1071", "T1046"]);
   });
 });
 
@@ -368,22 +329,11 @@ describe("/api/security/rules contract pin", () => {
       expect(typeof r.fidelity).toBe("string");
       expect(typeof r.seam_aware).toBe("boolean");
       const keys = Object.keys(r).sort();
-      const allowed = ["enabled", "family", "fidelity", "mitre", "rule_id", "seam_aware"];
+      const allowed = ["enabled", "family", "fidelity", "rule_id", "seam_aware"];
       expect(keys.every((k) => allowed.includes(k))).toBe(true);
-      if ("mitre" in r) {
-        expect(Array.isArray(r.mitre)).toBe(true);
-        for (const m of r.mitre!) expect(m).toMatch(/^T\d{4}(\.\d{3})?$/);
-      }
     }
-    // Only threat-family rules carry a technique.
-    for (const r of RULES_WIRE) {
-      if ((r.mitre ?? []).length > 0) expect(r.family).toBe("threat");
-    }
-  });
-
-  it("normalizes the legacy (string-valued) body to the same techniques", () => {
-    expect(RULES_WIRE_LEGACY.map((r) => mitreList(r as { mitre?: unknown })))
-      .toEqual(RULES_WIRE.map((r) => mitreList(r)));
+    // The threat family was removed (owner 2026-12-02, security PR0).
+    expect(RULES_WIRE.some((r) => r.family === "threat")).toBe(false);
   });
 });
 

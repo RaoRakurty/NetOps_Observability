@@ -173,7 +173,12 @@ T0 = datetime(2026, 6, 12, 9, 42, 0, tzinfo=timezone.utc)
 # "f1481fafd18e4a5c"). CHECKED by recomputing this snapshot with ENGINE_SEMVER
 # patched back to "3.9.0": it reproduces "f1481fafd18e4a5c" exactly, so `engine` is
 # the only moved leaf (the fixture holds no link_cause=admin evidence).
-FIXTURE_GOLDEN = "3fc39650c5d4488c"
+# RE-FROZEN, 2026-12-02, ENGINE_SEMVER 3.10.0 -> 3.11.0 (security PR0; was
+# "3fc39650c5d4488c"). CHECKED by recomputing this snapshot with ENGINE_SEMVER patched
+# back to "3.10.0" and sig.ent.security.threat-signal-story added back to the catalog:
+# it reproduces "3fc39650c5d4488c" exactly, so `engine` and `ranking/catalog_version`
+# are the only moved leaves (the fixture holds no security evidence).
+FIXTURE_GOLDEN = "b6523e371663acce"
 
 
 def _sig(kind, et, eid, *, off=0.0, src=Source.METRIC, sev=Severity.HIGH,

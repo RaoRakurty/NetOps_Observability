@@ -22,10 +22,12 @@
 // a fail-open on a security control.
 //
 // This package is the ONE place the spellings are encoded. It is deliberately
-// dialect-specific and dependency-free (stdlib only, no regexp state) so both
-// the core log catalogue (internal/threatlane) and the SR Linux hardening
-// dialect (enterprise/dialects) can import it without either importing the
-// other — a cross-domain import the architecture rules forbid.
+// dialect-specific and dependency-free (stdlib only, no regexp state) so the
+// SR Linux hardening dialect (enterprise/dialects) and any core catalogue can
+// import it without either importing the other — a cross-domain import the
+// architecture rules forbid. (Its first core user, the threat lane's log
+// catalogue, was removed on 2026-12-02; the syslog configuration-act rows that
+// replaced it live in telemetry-catalog/.)
 package srlpath
 
 import "strings"

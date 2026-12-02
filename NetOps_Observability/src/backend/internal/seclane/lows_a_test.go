@@ -61,7 +61,7 @@ func TestLaneStatusDoesNotHandPlatformCountersToATenantAdmin(t *testing.T) {
 	for _, leaked := range []string{
 		"lost_total", "dead_lettered_total", "findings_truncated_total",
 		"emit_failures_total", "ungroundable_total",
-		"emitted_posture", "emitted_exposure", "emitted_signal",
+		"emitted_posture", "emitted_exposure",
 	} {
 		if v, ok := metrics[leaked]; ok {
 			t.Errorf("a tenant admin was served the PLATFORM counter %q (=%v) — it aggregates every other tenant's activity",

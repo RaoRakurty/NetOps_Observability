@@ -14,7 +14,7 @@ other cell is a declared gap with its reason.
 
 ## Scorecard per customer profile
 
-Matchable = enabled RCA templates whose every mandatory clause the profile can satisfy (of 106 enabled).
+Matchable = enabled RCA templates whose every mandatory clause the profile can satisfy (of 105 enabled).
 
 | Profile | Sources | Evidence types supplied | Matchable templates | Fidelity |
 |---|---|---|---|---|

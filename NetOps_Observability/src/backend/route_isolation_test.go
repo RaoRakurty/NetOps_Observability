@@ -457,7 +457,7 @@ var routeIsolationLedger = map[string]string{
 	// oslog.TenantFilter clause on top — the applogs/flows chokepoint pair — so
 	// another tenant's document is unreachable even if a query filter were ever
 	// dropped, and a cross-tenant id answers 404 rather than revealing that it
-	// exists. The rules/views control-plane state is tenant_iso FORCE-RLS in PG
+	// exists. The rule-state control-plane register is tenant_iso FORCE-RLS in PG
 	// (migration 0037) or tenant-keyed in the file store, with the owner stamped
 	// from the principal. /exposure-stories delegates to the correlations
 	// surface, which reads at chTenantScope. Proven by
@@ -472,8 +472,6 @@ var routeIsolationLedger = map[string]string{
 	"/api/security/rules":             "scoped", // GET catalog + tenant state; PUT administration:write, owner from the token
 	"/api/security/frameworks":        "scoped", // GET catalogue + tenant selection; PUT administration:write, owner from the token
 	"/api/security/compliance":        "scoped", // per-framework scorecards over the caller's own findings
-	"/api/security/views":             "scoped",
-	"/api/security/views/":            "scoped", // DELETE {id}; cross-tenant id -> 404
 	// P3-EMIT producer lane (internal/seclane). Both are per-tenant: the status
 	// list is filtered by principalTenant (a tenant admin sees ONLY its own row;
 	// the cross-tenant platform admin sees every tenant), and the manual trigger
@@ -626,7 +624,6 @@ var routeIsolationLedger = map[string]string{
 	"/api/findings":                       "scoped",
 	"/api/flows/by-proto":                 "scoped",
 	"/api/flows/by-type":                  "scoped",
-	"/api/flows/fanout":                   "scoped",
 	"/api/flows/flags":                    "scoped",
 	"/api/flows/coverage":                 "scoped",
 	"/api/flows/geo":                      "scoped",

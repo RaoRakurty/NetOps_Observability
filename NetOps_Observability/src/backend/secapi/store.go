@@ -16,7 +16,6 @@ package secapi
 
 import (
 	"context"
-	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -31,21 +30,13 @@ import (
 	"netops/backend/internal/platformdb"
 )
 
-// Store bounds. A saved view is operator input, so both its count and its size
-// are capped: an uncapped JSONB column is an unbounded write surface behind an
-// authenticated endpoint (§9 bounded, §3 zero trust).
-const (
-	MaxViewsPerTenant = 100
-	MaxViewNameLen    = 80
-	MaxViewFiltersLen = 4096
-	MaxRuleWrites     = 500
-)
-
-// ErrViewLimit is returned when a tenant already holds MaxViewsPerTenant views.
-var ErrViewLimit = errors.New("secapi: saved-view limit reached for this tenant")
-
-// ErrDuplicateView is returned when a view name is already taken in the tenant.
-var ErrDuplicateView = errors.New("secapi: a saved view with that name already exists")
+// MaxRuleWrites bounds one rule-state write (§9 bounded, §3 zero trust).
+//
+// The saved-views register (security_saved_views, migration 0037) was removed
+// with the Saved Views page on 2026-12-02: it held no rows on any install we
+// know of and nothing else read it. The table is left in place (no destructive
+// migration); nothing reads or writes it.
+const MaxRuleWrites = 500
 
 // RuleState is one stored enable/disable override.
 type RuleState struct {
@@ -53,17 +44,6 @@ type RuleState struct {
 	Enabled   bool      `json:"enabled"`
 	UpdatedBy string    `json:"updated_by,omitempty"`
 	UpdatedAt time.Time `json:"updated_at,omitempty"`
-}
-
-// SavedView is one named filter set. TenantID is stamped from the authenticated
-// principal and is never serialized (§3a rule 2 + hygiene).
-type SavedView struct {
-	TenantID  string          `json:"-"`
-	ID        string          `json:"id"`
-	Name      string          `json:"name"`
-	Filters   json.RawMessage `json:"filters"`
-	CreatedBy string          `json:"created_by,omitempty"`
-	CreatedAt time.Time       `json:"created_at,omitempty"`
 }
 
 // Store is the control-plane register. `cross` is the platform-owner
@@ -78,42 +58,11 @@ type Store interface {
 	// with — derived from the authenticated principal by the handler, NEVER
 	// from the request body.
 	SetRuleStates(ctx context.Context, tenant string, cross bool, owner string, states []RuleState) error
-	// Views lists the caller's saved views, name-ordered. It takes the whole
-	// Principal for the same reason RuleStates does.
-	Views(ctx context.Context, p Principal) ([]SavedView, error)
-	// AddView stores one view; the id and timestamp are minted here.
-	AddView(ctx context.Context, tenant string, cross bool, v SavedView) (SavedView, error)
-	// DeleteView removes one view by id. found=false means "not yours or not
-	// there" — the caller answers 404 for both, so another tenant's id is
-	// never confirmed to exist (§3a rule 1).
-	DeleteView(ctx context.Context, tenant string, cross bool, id string) (found bool, err error)
 }
 
 // NormTenant is the single tenant-key normalization this package uses, matching
 // the API boundary's (lowercase, trimmed).
 func NormTenant(t string) string { return strings.ToLower(strings.TrimSpace(t)) }
-
-// newUUIDv4 mints an RFC-4122 v4 id. Duplicated per the no-shared-utils rule
-// (CLAUDE.md §2: no "utils" dumping ground), same as rcafeedback/store.go.
-func newUUIDv4() (string, error) {
-	var b [16]byte
-	if _, err := rand.Read(b[:]); err != nil {
-		return "", err
-	}
-	b[6] = (b[6] & 0x0f) | 0x40
-	b[8] = (b[8] & 0x3f) | 0x80
-	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16]), nil
-}
-
-// defaultFilters normalizes an absent filter blob to the empty JSON object.
-// Both backends call it so a view stored through either one round-trips to the
-// same shape (and so the JSONB column never receives a zero-length value).
-func defaultFilters(raw json.RawMessage) json.RawMessage {
-	if len(raw) == 0 {
-		return json.RawMessage("{}")
-	}
-	return raw
-}
 
 // visible reports whether a caller scoped to `tenant` (or cross-tenant) may see
 // rows owned by `owner`. The ONE place the file backend answers the TENANT
@@ -136,25 +85,11 @@ func visibleTo(p Principal, owner string) bool {
 	return visible(p.Tenant, p.Cross, owner)
 }
 
-// byName orders a view listing deterministically (case-insensitive name, id as
-// the tiebreak) so a picker does not reshuffle between polls.
-func byName(rows []SavedView) {
-	sort.Slice(rows, func(i, j int) bool {
-		li, lj := strings.ToLower(rows[i].Name), strings.ToLower(rows[j].Name)
-		if li != lj {
-			return li < lj
-		}
-		return rows[i].ID < rows[j].ID
-	})
-}
-
 // ---- file backend (default build; tenant-filtered IN the store) -------------
 
-// The on-disk shape. Both registers share one file because they share one
-// lifecycle (a tenant's security-page configuration).
-//
-// fileRule carries the tenant explicitly (SavedView carries it as json:"-", so
-// the rule rows need their own persisted owner field).
+// The on-disk shape. fileRule carries the tenant explicitly. A file written
+// before 2026-12-02 may also hold a `views` array (the removed saved-views
+// register); it is ignored on read and dropped by the next write.
 type fileRule struct {
 	TenantID  string    `json:"tenant_id"`
 	RuleID    string    `json:"rule_id"`
@@ -163,21 +98,8 @@ type fileRule struct {
 	UpdatedAt time.Time `json:"updated_at,omitempty"`
 }
 
-// fileViewRow wraps a view with its persisted owner (SavedView.TenantID is
-// json:"-" so that it can never be serialized to a CLIENT — the file is a
-// different surface and must keep the owner).
-type fileViewRow struct {
-	TenantID  string          `json:"tenant_id"`
-	ID        string          `json:"id"`
-	Name      string          `json:"name"`
-	Filters   json.RawMessage `json:"filters"`
-	CreatedBy string          `json:"created_by,omitempty"`
-	CreatedAt time.Time       `json:"created_at,omitempty"`
-}
-
 type filePayload struct {
-	Rules []fileRule    `json:"rules"`
-	Views []fileViewRow `json:"views"`
+	Rules []fileRule `json:"rules"`
 }
 
 // FileStore is the non-Postgres backend. Path "" keeps it purely in memory
@@ -191,8 +113,7 @@ type FileStore struct {
 	// rules failed to load would see the full shipped catalog and have no way
 	// to know its configuration was not applied (§10 no silent failures).
 	loadErr error
-	rules   map[string]map[string]fileRule    // tenant → rule id → override
-	views   map[string]map[string]fileViewRow // tenant → view id → view
+	rules   map[string]map[string]fileRule // tenant → rule id → override
 }
 
 // LoadErr reports why the persisted state could not be read, or nil. The
@@ -208,7 +129,6 @@ func NewFileStore(path string) *FileStore {
 	s := &FileStore{
 		path:  path,
 		rules: map[string]map[string]fileRule{},
-		views: map[string]map[string]fileViewRow{},
 	}
 	if path == "" {
 		return s
@@ -239,9 +159,6 @@ func NewFileStore(path string) *FileStore {
 	for _, r := range p.Rules {
 		s.putRuleLocked(r)
 	}
-	for _, v := range p.Views {
-		s.putViewLocked(v)
-	}
 	return s
 }
 
@@ -254,15 +171,6 @@ func (s *FileStore) putRuleLocked(r fileRule) {
 	s.rules[t][r.RuleID] = r
 }
 
-func (s *FileStore) putViewLocked(v fileViewRow) {
-	t := NormTenant(v.TenantID)
-	if s.views[t] == nil {
-		s.views[t] = map[string]fileViewRow{}
-	}
-	v.TenantID = t
-	s.views[t][v.ID] = v
-}
-
 // flushLocked persists the full set (call with mu held). A marshal or write
 // failure is RETURNED, never swallowed — the caller answers 500 rather than
 // reporting state that was not stored (§10 no silent failures).
@@ -270,15 +178,10 @@ func (s *FileStore) flushLocked() error {
 	if s.path == "" {
 		return nil
 	}
-	p := filePayload{Rules: []fileRule{}, Views: []fileViewRow{}}
+	p := filePayload{Rules: []fileRule{}}
 	for _, byRule := range s.rules {
 		for _, r := range byRule {
 			p.Rules = append(p.Rules, r)
-		}
-	}
-	for _, byID := range s.views {
-		for _, v := range byID {
-			p.Views = append(p.Views, v)
 		}
 	}
 	sort.Slice(p.Rules, func(i, j int) bool {
@@ -287,7 +190,6 @@ func (s *FileStore) flushLocked() error {
 		}
 		return p.Rules[i].RuleID < p.Rules[j].RuleID
 	})
-	sort.Slice(p.Views, func(i, j int) bool { return p.Views[i].ID < p.Views[j].ID })
 	b, err := json.Marshal(p)
 	if err != nil {
 		return fmt.Errorf("encode security control-plane state: %w", err)
@@ -346,77 +248,6 @@ func (s *FileStore) snapshotRulesLocked() map[string]map[string]fileRule {
 		out[t] = inner
 	}
 	return out
-}
-
-func (s *FileStore) Views(_ context.Context, p Principal) ([]SavedView, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	out := []SavedView{}
-	for owner, byID := range s.views {
-		if !visibleTo(p, owner) {
-			continue
-		}
-		for _, v := range byID {
-			// The two types differ ONLY in their json tags (the persisted row
-			// keeps the owner; the API shape drops it), so the conversion is
-			// exact and cannot silently lose a field the way a hand-written
-			// literal can when one side gains one.
-			out = append(out, SavedView(v))
-		}
-	}
-	byName(out)
-	return out, nil
-}
-
-func (s *FileStore) AddView(_ context.Context, _ string, _ bool, v SavedView) (SavedView, error) {
-	id, err := newUUIDv4()
-	if err != nil {
-		return SavedView{}, err
-	}
-	v.ID = id
-	v.TenantID = NormTenant(v.TenantID)
-	v.Filters = defaultFilters(v.Filters)
-	if v.CreatedAt.IsZero() {
-		v.CreatedAt = time.Now().UTC()
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	own := s.views[v.TenantID]
-	if len(own) >= MaxViewsPerTenant {
-		return SavedView{}, ErrViewLimit
-	}
-	for _, existing := range own {
-		if strings.EqualFold(existing.Name, v.Name) {
-			return SavedView{}, ErrDuplicateView
-		}
-	}
-	s.putViewLocked(fileViewRow(v))
-	if err := s.flushLocked(); err != nil {
-		delete(s.views[v.TenantID], v.ID)
-		return SavedView{}, err
-	}
-	return v, nil
-}
-
-func (s *FileStore) DeleteView(_ context.Context, tenant string, cross bool, id string) (bool, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for owner, byID := range s.views {
-		if !visible(tenant, cross, owner) {
-			continue
-		}
-		row, ok := byID[id]
-		if !ok {
-			continue
-		}
-		delete(byID, id)
-		if err := s.flushLocked(); err != nil {
-			s.putViewLocked(row)
-			return false, err
-		}
-		return true, nil
-	}
-	return false, nil
 }
 
 // excludeSQL appends the operator-visibility exclusion to a read, and returns
@@ -501,124 +332,6 @@ func (p *pgStore) SetRuleStates(ctx context.Context, tenant string, cross bool, 
 		}
 		return nil
 	})
-}
-
-func (p *pgStore) Views(ctx context.Context, pr Principal) ([]SavedView, error) {
-	out := []SavedView{}
-	sql, args := excludeSQL(`SELECT tenant_id, id::text, name, filters::text, created_by, created_at
-		    FROM security_saved_views`, pr)
-	sql += ` ORDER BY lower(name) ASC, id ASC`
-	err := p.db.WithTenant(ctx, pr.Tenant, pr.Cross, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, sql, args...)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var (
-				v       SavedView
-				filters string
-			)
-			if err := rows.Scan(&v.TenantID, &v.ID, &v.Name, &filters, &v.CreatedBy, &v.CreatedAt); err != nil {
-				return err
-			}
-			v.Filters = json.RawMessage(filters)
-			v.CreatedAt = v.CreatedAt.UTC()
-			out = append(out, v)
-		}
-		return rows.Err()
-	})
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (p *pgStore) AddView(ctx context.Context, tenant string, cross bool, v SavedView) (SavedView, error) {
-	id, err := newUUIDv4()
-	if err != nil {
-		return SavedView{}, err
-	}
-	v.ID = id
-	v.TenantID = NormTenant(v.TenantID)
-	// An empty blob is not valid JSONB and would fail the ::jsonb cast at the
-	// database rather than at the boundary; "no filters" is the empty OBJECT.
-	v.Filters = defaultFilters(v.Filters)
-	if v.CreatedAt.IsZero() {
-		v.CreatedAt = time.Now().UTC()
-	}
-	err = p.db.WithTenant(ctx, tenant, cross, func(tx pgx.Tx) error {
-		var n int
-		if err := tx.QueryRow(ctx, `SELECT count(*) FROM security_saved_views WHERE tenant_id = $1`,
-			v.TenantID).Scan(&n); err != nil {
-			return err
-		}
-		if n >= MaxViewsPerTenant {
-			return ErrViewLimit
-		}
-		var dup int
-		if err := tx.QueryRow(ctx, `SELECT count(*) FROM security_saved_views
-		    WHERE tenant_id = $1 AND lower(name) = lower($2)`, v.TenantID, v.Name).Scan(&dup); err != nil {
-			return err
-		}
-		if dup > 0 {
-			return ErrDuplicateView
-		}
-		_, err := tx.Exec(ctx, `INSERT INTO security_saved_views
-		        (id, tenant_id, name, filters, created_by, created_at)
-		    VALUES ($1,$2,$3,$4::jsonb,$5,$6)`,
-			v.ID, v.TenantID, v.Name, string(v.Filters), v.CreatedBy, v.CreatedAt)
-		return err
-	})
-	if err != nil {
-		return SavedView{}, err
-	}
-	return v, nil
-}
-
-func (p *pgStore) DeleteView(ctx context.Context, tenant string, cross bool, id string) (bool, error) {
-	// A view id is a UUID this store minted (AddView), so an id that is not one
-	// cannot name a row. Checking the shape HERE rather than letting `$1::uuid`
-	// reject it at the database is what keeps the two backends answering the
-	// same thing: the cast raised SQLSTATE 22P02, which the handler rendered as
-	// a 502 carrying Postgres's own text, while the file backend answered 404.
-	if !looksLikeUUID(id) {
-		return false, nil
-	}
-	found := false
-	err := p.db.WithTenant(ctx, tenant, cross, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `DELETE FROM security_saved_views WHERE id = $1::uuid`, id)
-		if err != nil {
-			return err
-		}
-		found = tag.RowsAffected() > 0
-		return nil
-	})
-	if err != nil {
-		return false, err
-	}
-	return found, nil
-}
-
-// looksLikeUUID reports whether s has the canonical 8-4-4-4-12 hex shape. It is
-// a SHAPE check at the boundary, not a validity claim about the row.
-func looksLikeUUID(s string) bool {
-	if len(s) != 36 {
-		return false
-	}
-	for i, r := range s {
-		switch i {
-		case 8, 13, 18, 23:
-			if r != '-' {
-				return false
-			}
-		default:
-			if (r < '0' || r > '9') && (r < 'a' || r > 'f') && (r < 'A' || r > 'F') {
-				return false
-			}
-		}
-	}
-	return true
 }
 
 var _ Store = (*FileStore)(nil)

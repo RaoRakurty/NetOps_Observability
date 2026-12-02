@@ -5,7 +5,7 @@ package backend
 
 // flows_legacy_isolation_test.go — CLAUDE.md §3a rule 5 for the older,
 // relative-only flow routes (/api/flows/top, topn, timeseries, by-proto,
-// by-type, flags, geo, coverage, fanout). Each proxies one ClickHouse statement
+// by-type, flags, geo, coverage). Each proxies one ClickHouse statement
 // built with flowTenantClause; a hostile fake ClickHouse records every
 // statement. Proven per route:
 //   - a scoped tenant's data statement names its OWN exporter and never another
@@ -44,7 +44,6 @@ func TestOlderFlowRoutesCrossTenantIsolation(t *testing.T) {
 		"/api/flows/flags":      s.handleFlowsFlags,
 		"/api/flows/geo":        s.handleFlowsGeo,
 		"/api/flows/coverage":   s.handleFlowsCoverage,
-		"/api/flows/fanout":     s.handleFlowsFanout,
 	}
 	for path, h := range routes {
 		for _, q := range []string{"since=1h&by=device", "since=1h&by=device&as_tenant=globex"} {

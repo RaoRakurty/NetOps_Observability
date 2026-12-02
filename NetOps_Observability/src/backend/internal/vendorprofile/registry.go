@@ -538,8 +538,6 @@ func (p Profile) clone() Profile {
 	out.OSVersionProbe.GNMIPaths = cp(p.OSVersionProbe.GNMIPaths)
 	out.IdentityProbe = p.IdentityProbe.clone()
 	out.Advisory.ProductIDs = cp(p.Advisory.ProductIDs)
-	out.Threat.LogRuleIDs = cp(p.Threat.LogRuleIDs)
-	out.Threat.MnemonicPrefixes = cp(p.Threat.MnemonicPrefixes)
 	return out
 }
 
@@ -883,16 +881,6 @@ func (r *Registry) AdvisoryFor(vendor, platform string) (AdvisoryBinding, error)
 		return AdvisoryBinding{}, fmt.Errorf("%w: %s declares no advisory provider", ErrNotFound, p.ID)
 	}
 	return p.Advisory, nil
-}
-
-// ThreatFor returns the device-log detection coverage declared for (vendor,
-// platform). An empty LogRuleIDs list is UNASSESSED coverage, not "no threats".
-func (r *Registry) ThreatFor(vendor, platform string) (ThreatBinding, error) {
-	p, ok := r.LookupPlatform(vendor, platform)
-	if !ok {
-		return ThreatBinding{}, fmt.Errorf("%w: %s/%s", ErrNotFound, vendor, platform)
-	}
-	return p.Threat, nil
 }
 
 // CaptureFor returns the read-only capture command set for a profile id. An
