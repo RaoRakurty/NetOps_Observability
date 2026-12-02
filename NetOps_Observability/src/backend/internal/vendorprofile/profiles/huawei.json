@@ -98,5 +98,58 @@
       "hardening": {},
       "threat": {}
     }
+  ],
+  "advisory_sources": [
+    {
+      "id": "huawei-rss",
+      "kind": "rss",
+      "role": "trigger",
+      "url": "https://www.huawei.com/en/rss-feeds/psirt/rss",
+      "human_url": "https://www.huawei.com/en/psirt/all-bulletins",
+      "index": "rss",
+      "ua": "go_default",
+      "cadence": "24h",
+      "delta": [
+        "rss_guid",
+        "content_hash"
+      ],
+      "auth": "none",
+      "redistribution": "unknown",
+      "platforms": [
+        "vrp"
+      ],
+      "confidence": "verified_live",
+      "verified_at": "2026-12-02",
+      "notes": "20 items; no version data"
+    },
+    {
+      "id": "huawei-cve5",
+      "kind": "cve5",
+      "role": "backstop",
+      "url": "ref:cve5",
+      "auth": "none",
+      "match": {
+        "cve5_assigners": [
+          "huawei"
+        ],
+        "cve5_vendors": [
+          "Huawei",
+          "n/a"
+        ]
+      },
+      "confidence": "verified_live",
+      "verified_at": "2026-12-02",
+      "notes": "dominated by HarmonyOS/EMUI; VRP effectively absent — coverage gap"
+    },
+    {
+      "id": "huawei-manual",
+      "kind": "manual",
+      "role": "manual",
+      "url": "https://www.huawei.com/en/psirt/all-bulletins",
+      "auth": "none",
+      "confidence": "doc_claimed",
+      "verified_at": "2026-12-02",
+      "notes": "CSAF needs an account (401) — not used"
+    }
   ]
 }

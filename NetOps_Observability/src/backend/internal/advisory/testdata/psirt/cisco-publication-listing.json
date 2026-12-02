@@ -1,0 +1,124 @@
+[
+  {
+    "identifier": "cisco-sa-phpaftershell-nov-2026-kT9pL4Xe",
+    "title": "Vulnerability in PHP Affecting Cisco Products: November 2026",
+    "version": "1.2",
+    "firstPublished": "2026-11-23T20:20:00.000+0000",
+    "lastPublished": "2026-12-01T16:11:16.000+0000",
+    "workflowStatus": null,
+    "id": 1,
+    "name": "Cisco Security Advisory",
+    "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-phpaftershell-nov-2026-kT9pL4Xe",
+    "severity": "Critical",
+    "workarounds": "No",
+    "cwe": "CWE-367",
+    "cve": "CVE-2026-126714",
+    "ciscoBugId": "",
+    "status": "Updated",
+    "summary": "On November 19, 2026, the PHP Foundation announced the availability of security fixes that address a critical vulnerability that could lead to remote code execution. This vulnerability is identified by CVE-2026-126714.For information about this vulnerability, see the advisory&nbsp;",
+    "totalCount": 5414,
+    "relatedResource": []
+  },
+  {
+    "identifier": "cisco-sa-nginx-nov-2026-e8jska2s",
+    "title": "Vulnerabilities in nginx Affecting Cisco Products: November 2026",
+    "version": "1.8",
+    "firstPublished": "2026-11-20T16:00:00.000+0000",
+    "lastPublished": "2026-12-01T19:55:40.267+0000",
+    "workflowStatus": null,
+    "id": 1,
+    "name": "Cisco Security Advisory",
+    "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-nginx-nov-2026-e8jska2s",
+    "severity": "High",
+    "workarounds": "No",
+    "cwe": "CWE-191, CWE-416",
+    "cve": "CVE-2026-113425,CVE-2026-121810,CVE-2026-123007,CVE-2026-123633,CVE-2026-123634",
+    "ciscoBugId": "",
+    "status": "Updated",
+    "summary": "On November 18, 2026, nginx announced the availability of a fix for multiple critical vulnerabilities in nginx that could lead to remote code execution. These vulnerabilities affect nginx releases 1.9.5 through 1.31.8 and is fixed in releases 1.31.9 (mainline) and 1.30.7 ",
+    "totalCount": 5414,
+    "relatedResource": []
+  },
+  {
+    "identifier": "cisco-sa-iosxe-tls-dos-TVgLDEZL",
+    "title": "Cisco IOS XE Software TLS Memory Exhaustion Denial of Service Vulnerability",
+    "version": "1.0",
+    "firstPublished": "2026-03-25T16:00:00.000+0000",
+    "lastPublished": "2026-03-25T16:00:00.000+0000",
+    "workflowStatus": null,
+    "id": 1,
+    "name": "Cisco Security Advisory",
+    "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-iosxe-tls-dos-TVgLDEZL",
+    "severity": "High",
+    "workarounds": "No",
+    "cwe": "CWE-771",
+    "erpPubIds": "ERP-75297",
+    "cve": "CVE-2026-20004",
+    "ciscoBugId": "CSCwk59707,CSCwm80596",
+    "status": "",
+    "summary": "A vulnerability in the TLS library of Cisco IOS XE Software could allow an unauthenticated, adjacent attacker to exhaust the available memory of an affected device.This vulnerability is due to improper management of memory resources during TLS connection setup. An attacker could ",
+    "totalCount": 1,
+    "relatedResource": [
+      {
+        "type": "Event Response Page",
+        "values": [
+          {
+            "name": "Cisco Event Response: March 2026 Semiannual Cisco IOS and IOS XE Software Security Advisory Bundled Publication",
+            "url": "https://sec.cloudapps.cisco.com/security/center/viewErp.x?alertId=ERP-75297&typeName=Event Response Page"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "identifier": "cisco-sa-asaftd-tunnel-dos-s6mgkb75",
+    "title": "Cisco Secure Firewall Adaptive Security Appliance and Secure Firewall Threat Defense Software Remote Access SSL VPN Tunnel Denial of Service Vulnerability",
+    "version": "1.0",
+    "firstPublished": "2026-10-28T19:15:00.000+0000",
+    "lastPublished": "2026-10-28T19:15:00.000+0000",
+    "workflowStatus": null,
+    "id": 1,
+    "name": "Cisco Security Advisory",
+    "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-asaftd-tunnel-dos-s6mgkb75",
+    "severity": "High",
+    "workarounds": "No",
+    "cwe": "CWE-690",
+    "cve": "CVE-2026-76418",
+    "ciscoBugId": "CSCwx26625",
+    "status": "",
+    "summary": "A vulnerability in the Remote Access SSL VPN service of Cisco Secure Firewall Adaptive Security Appliance (ASA) Software and Cisco Secure Firewall Threat Defense (FTD) Software could allow an unauthenticated, remote attacker to cause the device to reload unexpectedly, resulting in a denial of ",
+    "totalCount": 1,
+    "relatedResource": []
+  },
+  {
+    "identifier": "cisco-sa-iosxr-privesc-bF8D5U4W",
+    "title": "Cisco IOS XR Software CLI Privilege Escalation Vulnerabilities",
+    "version": "1.0",
+    "firstPublished": "2026-03-11T16:00:00.000+0000",
+    "lastPublished": "2026-03-11T16:00:00.000+0000",
+    "workflowStatus": null,
+    "id": 1,
+    "name": "Cisco Security Advisory",
+    "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-iosxr-privesc-bF8D5U4W",
+    "severity": "High",
+    "workarounds": "Yes",
+    "cwe": "CWE-264, CWE-78",
+    "erpPubIds": "ERP-75772",
+    "cve": "CVE-2026-20040,CVE-2026-20046",
+    "ciscoBugId": "CSCwp27221,CSCwp30135,CSCwp30142,CSCwp30146,CSCwp30149,CSCwp32614,CSCwp32629,CSCwp33021,CSCwp33030,CSCwp33034,CSCwp35627,CSCwp84685,CSCwp87543,CSCws24696,CSCws24717,CSCws24740",
+    "status": "",
+    "summary": "Multiple vulnerabilities in Cisco IOS XR Software could allow an authenticated, local attacker to execute commands as root on an underlying operating system or gain full administrative control of an affected device.For more information about these vulnerabilities, see the ",
+    "totalCount": 1,
+    "relatedResource": [
+      {
+        "type": "Event Response Page",
+        "values": [
+          {
+            "name": "Cisco Event Response: March 2026 Semiannual Cisco IOS XR Software Security Advisory Bundled Publication",
+            "url": "https://sec.cloudapps.cisco.com/security/center/viewErp.x?alertId=ERP-75772&typeName=Event Response Page"
+          }
+        ]
+      }
+    ]
+  }
+]

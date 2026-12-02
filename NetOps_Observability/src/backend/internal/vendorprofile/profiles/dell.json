@@ -16,5 +16,39 @@
       ]
     }
   },
-  "profiles": []
+  "profiles": [],
+  "advisory_sources": [
+    {
+      "id": "dell-cve5",
+      "kind": "cve5",
+      "role": "primary",
+      "url": "ref:cve5",
+      "auth": "none",
+      "match": {
+        "cve5_assigners": [
+          "dell"
+        ],
+        "cve5_vendors": [
+          "Dell",
+          "Dell EMC"
+        ],
+        "cve5_products": [
+          "SmartFabric OS10 Software",
+          "Enterprise SONiC?"
+        ]
+      },
+      "confidence": "verified_live",
+      "verified_at": "2026-12-02"
+    },
+    {
+      "id": "dell-manual",
+      "kind": "manual",
+      "role": "manual",
+      "url": "https://www.dell.com/support/security/en-us",
+      "auth": "none",
+      "confidence": "doc_claimed",
+      "verified_at": "2026-12-02",
+      "notes": "403 to non-browser clients; API and CSAF pilot need terms or account — not used"
+    }
+  ]
 }

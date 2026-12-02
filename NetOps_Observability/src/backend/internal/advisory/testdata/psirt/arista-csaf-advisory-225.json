@@ -1,0 +1,202 @@
+{
+  "document": {
+    "category": "security_advisory",
+    "csaf_version": "2.0",
+    "distribution": {
+      "tlp": {
+        "label": "WHITE",
+        "url": "https://www.first.org/tlp/"
+      }
+    },
+    "lang": "en-US",
+    "publisher": {
+      "category": "vendor",
+      "contact_details": "support@arista.com",
+      "name": "Arista PSIRT",
+      "namespace": "https://www.arista.com"
+    },
+    "references": [
+      {
+        "category": "self",
+        "summary": "Security advisory 225 canonical URL",
+        "url": "https://www.arista.com/en/support/advisories-notices/security-advisory/25047-security-advisory-0225"
+      }
+    ],
+    "title": "Security Advisory 225",
+    "tracking": {
+      "current_release_date": "2026-11-08T09:58:18Z",
+      "generator": {
+        "engine": {
+          "name": "Arista Networks SecEng Service CSAF Generator"
+        }
+      },
+      "id": "Arista Networks Security Advisory 225",
+      "initial_release_date": "2026-11-08T09:58:18Z",
+      "revision_history": [
+        {
+          "date": "2026-11-08T09:58:18Z",
+          "number": "1",
+          "summary": "Document created"
+        }
+      ],
+      "status": "final",
+      "version": "1"
+    }
+  },
+  "product_tree": {
+    "branches": [
+      {
+        "branches": [
+          {
+            "branches": [
+              {
+                "branches": [
+                  {
+                    "category": "product_version",
+                    "name": "EOS version 4.34.7.1",
+                    "product": {
+                      "name": "EOS version 4.34.7.1",
+                      "product_id": "CSAFPID-0"
+                    }
+                  },
+                  {
+                    "category": "product_version",
+                    "name": "EOS version 4.34.8",
+                    "product": {
+                      "name": "EOS version 4.34.8",
+                      "product_id": "CSAFPID-4"
+                    }
+                  },
+                  {
+                    "category": "product_version",
+                    "name": "EOS version 4.34.2",
+                    "product": {
+                      "name": "EOS version 4.34.2",
+                      "product_id": "CSAFPID-2"
+                    }
+                  },
+                  {
+                    "category": "product_version",
+                    "name": "EOS version 4.35.7",
+                    "product": {
+                      "name": "EOS version 4.35.7",
+                      "product_id": "CSAFPID-1"
+                    }
+                  },
+                  {
+                    "category": "product_version",
+                    "name": "EOS version 4.36.2",
+                    "product": {
+                      "name": "EOS version 4.36.2",
+                      "product_id": "CSAFPID-3"
+                    }
+                  }
+                ],
+                "category": "product_name",
+                "name": "EOS"
+              }
+            ],
+            "category": "product_family",
+            "name": "Software Products"
+          }
+        ],
+        "category": "vendor",
+        "name": "Arista Networks, Inc."
+      }
+    ]
+  },
+  "vulnerabilities": [
+    {
+      "cve": "CVE-2026-121369",
+      "id": {
+        "system_name": "Arista Bug ID",
+        "text": "1880613"
+      },
+      "notes": [
+        {
+          "category": "description",
+          "text": "On affected platforms running Arista EOS under specific link configurations an attacker with direct connectivity to the system may cause system CPU and memory utilization to increase considerably leading to slow responsiveness and eventually may cause the system to reboot.",
+          "title": "CVE Description"
+        },
+        {
+          "category": "other",
+          "text": "The interfaces on the affected linecard must be set to either speed auto or no speed ( default ). To verify run the following show commands:\n```\nswitch(config-if-Et3/1)#show active all | grep speed\n   no speed\n\nswitch(config-if-Et3/2)#show active\ninterface Ethernet3/2\n   speed auto\n```\nIf no interfaces are configured with \u201cspeed auto\u201d or \u201cno speed\u201d, the device is not exposed to this issue.\n",
+          "title": "1880613: Required Config for Exploitation"
+        }
+      ],
+      "product_status": {
+        "first_affected": [
+          "CSAFPID-2"
+        ],
+        "fixed": [
+          "CSAFPID-0",
+          "CSAFPID-1",
+          "CSAFPID-3",
+          "CSAFPID-4"
+        ]
+      },
+      "references": [
+        {
+          "category": "external",
+          "summary": "MITRE CVE Entry",
+          "url": "https://cve.mitre.org/cgi-bin/cvename.cgi?name=CVE-2026-121369"
+        }
+      ],
+      "remediations": [
+        {
+          "category": "vendor_fix",
+          "details": "Fixed in EOS version 4.34.7.1",
+          "product_ids": [
+            "CSAFPID-0"
+          ]
+        },
+        {
+          "category": "vendor_fix",
+          "details": "Fixed in EOS version 4.34.8",
+          "product_ids": [
+            "CSAFPID-4"
+          ]
+        },
+        {
+          "category": "vendor_fix",
+          "details": "Fixed in EOS version 4.35.7",
+          "product_ids": [
+            "CSAFPID-1"
+          ]
+        },
+        {
+          "category": "vendor_fix",
+          "details": "Fixed in EOS version 4.36.2",
+          "product_ids": [
+            "CSAFPID-3"
+          ]
+        },
+        {
+          "category": "none_available",
+          "details": "Not fixed in EOS version 4.34.2",
+          "product_ids": [
+            "CSAFPID-2"
+          ]
+        }
+      ],
+      "scores": [
+        {
+          "cvss_v3": {
+            "baseScore": 5.3,
+            "baseSeverity": "MEDIUM",
+            "vectorString": "CVSS:3.1/AV:P/AC:L/PR:N/UI:N/S:C/C:N/I:N/A:H",
+            "version": "3.1"
+          },
+          "products": [
+            "CSAFPID-1",
+            "CSAFPID-0",
+            "CSAFPID-3",
+            "CSAFPID-2",
+            "CSAFPID-4"
+          ]
+        }
+      ],
+      "title": "CVE-2026-121369"
+    }
+  ]
+}

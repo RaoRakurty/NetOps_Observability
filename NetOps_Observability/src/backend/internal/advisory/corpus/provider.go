@@ -1,0 +1,167 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Correlix
+
+package corpus
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"sync"
+
+	"netops/backend/internal/advisory"
+	"netops/backend/internal/secfindings"
+)
+
+// LocalProvider implements advisory.VendorAdvisoryProvider over the local
+// corpus: AdvisoriesFor matches the query against the Store's records for its
+// sources, entirely offline (no network, no rate limit — the contract the old
+// Cisco openVuln stub described, now met by public CSAF). The match index is
+// cached and rebuilt only when a source's Store.Stamp changes.
+type LocalProvider struct {
+	name    string
+	sources []string
+	store   Store
+
+	mu     sync.Mutex
+	idx    *Index
+	stamps string
+}
+
+// NewLocalProvider builds a provider named name over the given corpus
+// sources (each must be an advisory.CorpusSources() id).
+func NewLocalProvider(name string, store Store, sources ...string) (*LocalProvider, error) {
+	if strings.TrimSpace(name) == "" {
+		return nil, fmt.Errorf("corpus: provider needs a name")
+	}
+	if store == nil {
+		return nil, fmt.Errorf("corpus: provider %q needs a store", name)
+	}
+	if len(sources) == 0 {
+		return nil, fmt.Errorf("corpus: provider %q needs at least one source", name)
+	}
+	for _, s := range sources {
+		if !knownSource(s) {
+			return nil, fmt.Errorf("%w: %q", ErrUnknownSource, s)
+		}
+	}
+	return &LocalProvider{name: name, sources: append([]string(nil), sources...), store: store}, nil
+}
+
+// NewCiscoCSAFProvider is the Cisco provider (id advisory.SourceCiscoCSAF):
+// Cisco CSAF advisories, SIR-enriched from the publication listing, matched
+// locally. It replaces the former design-only openVuln stub.
+func NewCiscoCSAFProvider(store Store) (*LocalProvider, error) {
+	return NewLocalProvider(advisory.SourceCiscoCSAF, store, advisory.SourceCiscoCSAF)
+}
+
+// Name implements advisory.VendorAdvisoryProvider.
+func (p *LocalProvider) Name() string { return p.name }
+
+// index returns the cached index, rebuilding it when the store changed.
+func (p *LocalProvider) index(ctx context.Context) (*Index, error) {
+	var b strings.Builder
+	for _, s := range p.sources {
+		st, err := p.store.Stamp(ctx, s)
+		if err != nil {
+			return nil, fmt.Errorf("corpus: stamp %s: %w", s, err)
+		}
+		b.WriteString(s + "=" + st + ";")
+	}
+	stamps := b.String()
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.idx != nil && p.stamps == stamps {
+		return p.idx, nil
+	}
+	var all []Advisory
+	for _, s := range p.sources {
+		advs, err := p.store.List(ctx, s)
+		if err != nil {
+			return nil, fmt.Errorf("corpus: load %s: %w", s, err)
+		}
+		all = append(all, advs...)
+	}
+	p.idx, p.stamps = BuildIndex(all), stamps
+	return p.idx, nil
+}
+
+// Assess returns the full three-state answer for one device.
+func (p *LocalProvider) Assess(ctx context.Context, q advisory.Query) (Assessment, error) {
+	if err := ctx.Err(); err != nil {
+		return Assessment{}, err
+	}
+	if NormalizeVersion(q.Version) == "" {
+		// Decided before touching the store: no version is unassessed even
+		// when the store is unreadable.
+		return Assessment{State: StateUnassessed, Reason: ReasonNoVersion}, nil
+	}
+	ix, err := p.index(ctx)
+	if err != nil {
+		return Assessment{}, err
+	}
+	return ix.Assess(q), nil
+}
+
+// AdvisoriesFor implements advisory.VendorAdvisoryProvider. Unassessed maps
+// onto the seam's errors (ErrNoVersion / ErrNotProvisioned / ErrNotCovered) so
+// the security lane reports the device UNASSESSED; (nil, nil) is a genuine
+// "assessed, none apply".
+func (p *LocalProvider) AdvisoriesFor(ctx context.Context, q advisory.Query) ([]advisory.Advisory, error) {
+	a, err := p.Assess(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	switch a.State {
+	case StateUnassessed:
+		switch a.Reason {
+		case ReasonNoVersion:
+			return nil, advisory.ErrNoVersion
+		case ReasonEmptyCorpus:
+			return nil, fmt.Errorf("%w: %s", advisory.ErrNotProvisioned, a.Reason)
+		default:
+			return nil, fmt.Errorf("%w: %s", advisory.ErrNotCovered, a.Reason)
+		}
+	case StateNotAffected:
+		return nil, nil
+	}
+	out := make([]advisory.Advisory, 0, len(a.Matches))
+	for _, m := range a.Matches {
+		out = append(out, toSeam(m))
+	}
+	return out, nil
+}
+
+// toSeam converts one match into the seam's CVE-keyed Advisory. Severity is
+// critical whenever the owner's critical classification holds (vendor rating
+// critical, CVSS ≥ 9.0 or KEV); otherwise the advisory's bucket, falling back
+// to the vulnerability's own CVSS bucket when the advisory publishes none.
+func toSeam(m Match) advisory.Advisory {
+	a := m.Advisory
+	sev := a.Severity
+	cvss := m.CVSS
+	if cvss == 0 {
+		cvss = a.MaxCVSS
+	}
+	switch {
+	case a.VendorRating == "critical" || cvss >= 9.0 || m.KEV:
+		sev = secfindings.SeverityCritical
+	case sev == SeverityUnknown && cvss > 0:
+		sev = cvssBucket(cvss)
+	case sev == SeverityUnknown:
+		sev = secfindings.SeverityInfo // no published rating: reported, never dropped
+	}
+	return advisory.Advisory{
+		CVE:             m.CVE,
+		Severity:        sev,
+		CVSS:            cvss,
+		KEV:             m.KEV,
+		Summary:         string(a.Title),
+		Source:          a.Source,
+		Published:       a.Published,
+		AffectedVersion: m.Constraint,
+		AdvisoryID:      a.ID,
+		URL:             a.URL,
+		Fixed:           append([]string(nil), m.Fixed...),
+	}
+}

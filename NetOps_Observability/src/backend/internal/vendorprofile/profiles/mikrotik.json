@@ -52,5 +52,50 @@
       "hardening": {},
       "threat": {}
     }
+  ],
+  "advisory_sources": [
+    {
+      "id": "mikrotik-rss",
+      "kind": "rss",
+      "role": "trigger",
+      "url": "https://cdn.mikrotik.com/web-assets/supportsec/rss.xml",
+      "human_url": "https://mikrotik.com/supportsec",
+      "index": "rss",
+      "ua": "go_default",
+      "cadence": "24h",
+      "delta": [
+        "etag",
+        "last_modified",
+        "rss_guid"
+      ],
+      "auth": "none",
+      "redistribution": "unknown",
+      "platforms": [
+        "routeros"
+      ],
+      "confidence": "verified_live",
+      "verified_at": "2026-12-02",
+      "notes": "prose only"
+    },
+    {
+      "id": "mikrotik-cve5",
+      "kind": "cve5",
+      "role": "backstop",
+      "url": "ref:cve5",
+      "auth": "none",
+      "match": {
+        "cve5_assigners": [],
+        "cve5_vendors": [
+          "MikroTik",
+          "Mikrotik"
+        ],
+        "cve5_products": [
+          "RouterOS"
+        ]
+      },
+      "confidence": "verified_live",
+      "verified_at": "2026-12-02",
+      "notes": "not a CNA; third-party records of mixed quality"
+    }
   ]
 }
