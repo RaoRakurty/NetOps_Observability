@@ -50,7 +50,7 @@ curl -s -H "Authorization: Bearer $TOKEN" \
 
 ```json
 [
-  {"rule_id": "cisco-openvuln", "family": "advisory", "enabled": true, "fidelity": "high", "seam_aware": false},
+  {"rule_id": "cisco-csaf", "family": "advisory", "enabled": true, "fidelity": "high", "seam_aware": false},
   {"rule_id": "offline-feed", "family": "advisory", "enabled": true, "fidelity": "high", "seam_aware": false},
   {"rule_id": "exposure-http", "family": "exposure", "enabled": true, "fidelity": "high", "seam_aware": true},
   {"rule_id": "exposure-snmp", "family": "exposure", "enabled": true, "fidelity": "high", "seam_aware": true},
@@ -69,7 +69,7 @@ curl -s -H "Authorization: Bearer $TOKEN" \
 |---|---|
 | `hardening` | 27 configuration-posture rules read against a device's captured running configuration |
 | `exposure` | 4 seam-aware probes for reachable management services: `exposure-telnet`, `exposure-ssh`, `exposure-snmp`, `exposure-http` |
-| `advisory` | Vendor advisory providers: `offline-feed` and `cisco-openvuln` |
+| `advisory` | Vendor advisory providers: `offline-feed` and `cisco-csaf` |
 
 ### Fidelity
 

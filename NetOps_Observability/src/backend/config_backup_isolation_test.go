@@ -62,6 +62,13 @@ const (
 // up through buildConfigBackup() — the SAME call main() makes.
 func cfgServer(t *testing.T) *cfgFixture {
 	t.Helper()
+	return cfgServerWith(t, nil)
+}
+
+// cfgServerWith is cfgServer with a hook that seeds MORE state (through the
+// module's own stores, over the same paths) before the module is built.
+func cfgServerWith(t *testing.T, preBuild func(fx *cfgFixture, sealer configSealer)) *cfgFixture {
+	t.Helper()
 	dir := t.TempDir()
 	fx := &cfgFixture{
 		versions: dir + "/versions.json",
@@ -91,6 +98,7 @@ func cfgServer(t *testing.T) *cfgFixture {
 	t.Setenv("CONFIG_DRIFT_STATE_FILE", fx.states)
 	t.Setenv(configstore.EnvDir, fx.blobs)
 	t.Setenv("CONFIG_BACKUP_LOGINS_FILE", dir+"/backup_logins.json")
+	t.Setenv("CONFIG_SYNC_SETTINGS_FILE", dir+"/sync_settings.json")
 
 	// Seed through the module's OWN stores (a second instance over the same
 	// paths), so the rows the wired manager loads are byte-identical to rows a
@@ -141,6 +149,9 @@ func cfgServer(t *testing.T) *cfgFixture {
 		}
 	}
 
+	if preBuild != nil {
+		preBuild(fx, sealer)
+	}
 	if err := s.buildConfigBackup(); err != nil {
 		t.Fatalf("buildConfigBackup: %v", err)
 	}

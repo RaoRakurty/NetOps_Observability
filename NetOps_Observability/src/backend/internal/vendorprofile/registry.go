@@ -345,7 +345,8 @@ func build(docs []vendorDoc) (*Registry, error) {
 			ID: doc.Vendor, DisplayName: doc.DisplayName,
 			Detection: doc.Detection, Dialect: doc.Dialect, Verify: doc.Verify,
 			ConfigCapture: doc.ConfigCapture, SNMPConfigGen: doc.SNMPConfigGen,
-			DeviceType: doc.DeviceType,
+			DeviceType:      doc.DeviceType,
+			AdvisorySources: cloneAdvisorySources(doc.AdvisorySources),
 		}
 		for _, p := range doc.Profiles {
 			p.Vendor = doc.Vendor
@@ -572,6 +573,7 @@ func (v VendorRecord) clone() VendorRecord {
 	out.ConfigCapture = v.ConfigCapture.clone()
 	out.DeviceType = v.DeviceType.clone()
 	out.ProfileIDs = cp(v.ProfileIDs)
+	out.AdvisorySources = cloneAdvisorySources(v.AdvisorySources)
 	return out
 }
 

@@ -744,6 +744,8 @@ type VendorRecord struct {
 	// inference.
 	DeviceType DeviceTypeHints
 	ProfileIDs []string
+	// AdvisorySources is the vendor's PSIRT feed catalog (data only).
+	AdvisorySources []AdvisorySource
 }
 
 // OSIdentity is the OS product + version parsed out of a sysDescr. Either field

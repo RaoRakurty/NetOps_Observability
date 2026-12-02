@@ -289,6 +289,53 @@ def test_red_digest_pins_stop_before_the_hour_long_leg(monkeypatch, tmp_path):
     assert qual.status_of("pins") == rq.FAIL
 
 
+def _pins_runner(probe_out: str, probe_rc: int = 0):
+    """pytest green; the V1-noise probe answers `probe_out`."""
+    def run(argv, timeout, cwd=None):
+        if argv[1:2] == ["-c"] and argv[2] == rq.V1_NOISE_PROBE:
+            return probe_rc, probe_out, ""
+        return 0, "2 passed", ""
+    return run
+
+
+@pytest.mark.parametrize("hits,skip_leg,want", [
+    ([], "", rq.PASS),
+    (["SYS-5-CONFIG_I"], "", rq.INVALID),
+    (["SYS-5-CONFIG_I"], "/var/tmp/old-leg", rq.PASS),   # re-grade: record only
+])
+def test_pins_refuse_a_v1_leg_when_a_v1_noise_arm_classifies(tmp_path, hits,
+                                                              skip_leg, want):
+    """Tracker 220: V1 section 2 declares its noise never classifies. On a build
+    where it does, a V1 leg measures a different workload, so it is INVALID
+    before the hour-long leg — never a FAIL, never a PASS. A historical leg was
+    produced by the build that ran it, so --skip-leg only records the finding."""
+    args = make_args(run_dir=str(tmp_path / "q"), skip_leg=skip_leg)
+    qual = rq.Qualifier(args, runner=_pins_runner(json.dumps(hits)),
+                        driver=FakeDriver)
+    assert qual.stage_pins() == want
+    rec = next(r for r in qual.records if r["stage"] == "pins")
+    assert rec["evidence"]["v1_noise_classifying"] == hits
+    if want == rq.INVALID:
+        assert "tracker 220" in rec["evidence"]["reason"]
+
+
+@pytest.mark.parametrize("out,rc", [("", 0), ("not json", 0), ("[]", 1)])
+def test_an_unanswerable_v1_noise_probe_is_invalid_never_pass(tmp_path, out, rc):
+    """16.1: a probe that could not answer is not a clean answer."""
+    qual = rq.Qualifier(make_args(run_dir=str(tmp_path / "q")),
+                        runner=_pins_runner(out, rc), driver=FakeDriver)
+    assert qual.stage_pins() == rq.INVALID
+
+
+def test_the_v1_noise_probe_on_this_checkout_names_exactly_config_i():
+    """The real probe, against the real checkout: the drift is exactly the one
+    arm tracker 220 promoted."""
+    rc, out, err = rq.run([sys.executable, "-c", rq.V1_NOISE_PROBE], 300,
+                          cwd=rq.REPO_ROOT)
+    assert rc == 0, err
+    assert json.loads(out.strip().splitlines()[-1]) == ["SYS-5-CONFIG_I"]
+
+
 # ---------------------------------------------------------------------------
 # accuracy — V1 sections 4 + 5
 # ---------------------------------------------------------------------------

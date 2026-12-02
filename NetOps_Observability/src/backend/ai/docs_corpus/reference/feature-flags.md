@@ -42,6 +42,7 @@ Two rules hold for all of them:
 | `FEATURE_BMP` | `false` | Accept BMP sessions from routers that push their Adj-RIB-In. |
 | `FEATURE_CLOUD_SIGNAL_NOTIFICATIONS` | `false` | Notify on cloud-provider events. |
 | `FEATURE_CONFIG_BACKUP` | `false` | Capture, store and diff device configurations. |
+| `FEATURE_CONFIG_SYNC` | `not set` | On unless set to `false`. Check every device's running configuration against its golden baseline on a schedule, storing nothing (needs FEATURE_CONFIG_BACKUP; Features page: Configuration sync). |
 | `FEATURE_COPILOT` | `true` | Legacy form of FEATURE_AI, honoured when FEATURE_AI is unset. |
 | `FEATURE_DEM` | `false` |  |
 | `FEATURE_DEM_AI_INVESTIGATOR` | `false` |  |

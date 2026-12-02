@@ -41,5 +41,59 @@
       },
       "hardening": {}
     }
+  ],
+  "advisory_sources": [
+    {
+      "id": "osv-linux",
+      "kind": "osv",
+      "role": "primary",
+      "url": "ref:global/osv-linux",
+      "auth": "none",
+      "platforms": [
+        "linux_kernel"
+      ]
+    },
+    {
+      "id": "linux-cve5",
+      "kind": "cve5",
+      "role": "backstop",
+      "url": "ref:cve5",
+      "auth": "none",
+      "match": {
+        "cve5_assigners": [
+          "Linux"
+        ],
+        "cve5_vendors": [
+          "Linux"
+        ],
+        "cve5_products": [
+          "Linux"
+        ]
+      },
+      "confidence": "verified_live",
+      "verified_at": "2026-12-02",
+      "notes": "kernel version alone over-reports on vendor-patched kernels"
+    },
+    {
+      "id": "openssh-cve5",
+      "kind": "cve5",
+      "role": "enrich",
+      "url": "ref:cve5",
+      "auth": "none",
+      "match": {
+        "cve5_assigners": [
+          "mitre"
+        ],
+        "cve5_vendors": [
+          "OpenBSD"
+        ],
+        "cve5_products": [
+          "OpenSSH"
+        ]
+      },
+      "confidence": "verified_live",
+      "verified_at": "2026-12-02",
+      "notes": "human page https://www.openssh.com/security.html"
+    }
   ]
 }

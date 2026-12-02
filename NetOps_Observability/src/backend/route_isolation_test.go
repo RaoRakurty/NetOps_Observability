@@ -1104,7 +1104,13 @@ var routeIsolationLedger = map[string]string{
 	// owner may change (§3a rule 3). Secrets are write-only and vault-sealed
 	// under the scope's DEK. Isolation proven by config_backup_login_isolation_test.go.
 	"/api/config/backup-login": "scoped",
-	"/api/openapi.json":        "public",
+	// The configuration-sync cadence (owner 2026-12-02): ONE platform-wide
+	// number (5/15/30/60 min), no tenant data. Read with infrastructure:read so a
+	// device page can say "checked every 30 min"; written by the platform owner
+	// ONLY (isPlatformOwner — a tenant admin must not set how often every
+	// tenant's devices are logged in to, §3a rule 3). config_sync_isolation_test.go.
+	"/api/config/sync-settings": "globalRef",
+	"/api/openapi.json":         "public",
 	// Pipeline debugger (docs/design/PIPELINE_DEBUGGER_2026-09-04.md §4). All
 	// five are PLATFORM plumbing, requirePlatformAdmin (s.debugAuthz), NOT
 	// requireAdmin: a trace injects a marked synthetic record into the stack's

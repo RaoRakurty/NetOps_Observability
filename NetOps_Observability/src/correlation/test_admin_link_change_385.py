@@ -533,10 +533,12 @@ def test_the_parser_is_untouched():
     extract takes a multi-word name up to ", changed state"; every single-word port —
     and every trap link row this file protects — reads byte-identically.
     Re-pinned for the 2026-11-30 Logs headlines: vendor-pack presentation only (titles,
-    labels, three SD-WAN grammars); no rule row moved."""
-    assert parser_rules.PARSER_REV == "2026-11-30-headlines"
+    labels, three SD-WAN grammars); no rule row moved.
+    Re-pinned for tracker 220 (2026-12-02): syslog.config.change leaves shadow (its
+    guard gains a word boundary, its Junos arms go); no link row moved."""
+    assert parser_rules.PARSER_REV == "2026-12-02-config-change-syslog"
     assert parser_rules.BAKED_RULES_HASH == (
-        "12a56dd7e78f035fe97c7a31cd8a7f4eb3cac102081a818041b5cc5eff2a29ba")
+        "78885ec9c00283eaac9fd38bf487423ce7866dbbabb8ef66ef1fc55ca746eed2")
     assert parser_rules.RULES_HASH == parser_rules.BAKED_RULES_HASH
     assert len(parser_rules.RULES) == PINNED_RULE_COUNT
     link_rules = [r for r in parser_rules.RULES if r.kind == "link_state_change" and r.emit]

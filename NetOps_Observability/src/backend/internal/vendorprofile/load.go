@@ -47,6 +47,9 @@ type vendorDoc struct {
 	DeviceType    DeviceTypeHints `json:"device_type"`
 	Profiles      []Profile       `json:"profiles"`
 	Notes         string          `json:"notes,omitempty"`
+	// AdvisorySources is the vendor's PSIRT feed catalog (data only; see
+	// advisory_sources.go and docs/design/psirt-source-catalog.md).
+	AdvisorySources []AdvisorySource `json:"advisory_sources,omitempty"`
 }
 
 // ErrNotFound is returned by the lookup helpers that report an error rather than
@@ -96,6 +99,9 @@ func Load(fsys fs.FS, dir string) (*Registry, error) {
 		}
 		docs = append(docs, doc)
 	}
+	if err := validateAdvisorySourceRefs(docs); err != nil {
+		return nil, err
+	}
 	return build(docs)
 }
 
@@ -144,10 +150,15 @@ func decodeVendorDoc(name string, b []byte) (vendorDoc, error) {
 	if err := validateDeviceTypeHints(name, doc.DeviceType); err != nil {
 		return vendorDoc{}, err
 	}
+	platforms := map[string]bool{}
 	for i := range doc.Profiles {
 		if err := validateProfile(name, doc.Profiles[i]); err != nil {
 			return vendorDoc{}, err
 		}
+		platforms[doc.Profiles[i].Platform] = true
+	}
+	if err := validateAdvisorySources(name, doc.AdvisorySources, platforms); err != nil {
+		return vendorDoc{}, err
 	}
 	return doc, nil
 }

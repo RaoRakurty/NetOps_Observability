@@ -1,0 +1,328 @@
+{
+  "document": {
+    "category": "security_advisory",
+    "csaf_version": "2.0",
+    "distribution": {
+      "tlp": {
+        "label": "WHITE",
+        "url": "https://www.first.org/tlp/"
+      }
+    },
+    "lang": "en-US",
+    "publisher": {
+      "category": "vendor",
+      "contact_details": "support@arista.com",
+      "name": "Arista PSIRT",
+      "namespace": "https://www.arista.com"
+    },
+    "references": [
+      {
+        "category": "self",
+        "summary": "Security advisory 223 canonical URL",
+        "url": "https://www.arista.com/en/support/advisories-notices/security-advisory/25045-security-advisory-0223"
+      }
+    ],
+    "title": "Security Advisory 223",
+    "tracking": {
+      "current_release_date": "2026-11-08T09:58:31Z",
+      "generator": {
+        "engine": {
+          "name": "Arista Networks SecEng Service CSAF Generator"
+        }
+      },
+      "id": "Arista Networks Security Advisory 223",
+      "initial_release_date": "2026-11-08T09:58:31Z",
+      "revision_history": [
+        {
+          "date": "2026-11-08T09:58:31Z",
+          "number": "1",
+          "summary": "Document created"
+        }
+      ],
+      "status": "final",
+      "version": "1"
+    }
+  },
+  "product_tree": {
+    "branches": [
+      {
+        "branches": [
+          {
+            "branches": [
+              {
+                "branches": [
+                  {
+                    "category": "product_version",
+                    "name": "EOS version 4.29.0",
+                    "product": {
+                      "name": "EOS version 4.29.0",
+                      "product_id": "CSAFPID-6"
+                    }
+                  },
+                  {
+                    "category": "product_version",
+                    "name": "EOS version 4.35.7",
+                    "product": {
+                      "name": "EOS version 4.35.7",
+                      "product_id": "CSAFPID-2"
+                    }
+                  },
+                  {
+                    "category": "product_version",
+                    "name": "EOS version 4.28.2",
+                    "product": {
+                      "name": "EOS version 4.28.2",
+                      "product_id": "CSAFPID-5"
+                    }
+                  },
+                  {
+                    "category": "product_version",
+                    "name": "EOS version 4.36.3",
+                    "product": {
+                      "name": "EOS version 4.36.3",
+                      "product_id": "CSAFPID-4"
+                    }
+                  },
+                  {
+                    "category": "product_version",
+                    "name": "EOS version 4.37.0",
+                    "product": {
+                      "name": "EOS version 4.37.0",
+                      "product_id": "CSAFPID-3"
+                    }
+                  },
+                  {
+                    "category": "product_version",
+                    "name": "EOS version 4.34.9",
+                    "product": {
+                      "name": "EOS version 4.34.9",
+                      "product_id": "CSAFPID-1"
+                    }
+                  },
+                  {
+                    "category": "product_version",
+                    "name": "EOS version 4.33.11",
+                    "product": {
+                      "name": "EOS version 4.33.11",
+                      "product_id": "CSAFPID-0"
+                    }
+                  }
+                ],
+                "category": "product_name",
+                "name": "EOS"
+              }
+            ],
+            "category": "product_family",
+            "name": "Software Products"
+          }
+        ],
+        "category": "vendor",
+        "name": "Arista Networks, Inc."
+      }
+    ]
+  },
+  "vulnerabilities": [
+    {
+      "cve": "CVE-2026-121294",
+      "id": {
+        "system_name": "Arista Bug ID",
+        "text": "1964292"
+      },
+      "notes": [
+        {
+          "category": "description",
+          "text": "On affected platforms running Arista EOS with a S-BFD reflector proxy configured, an unauthenticated attacker could send a crafted S-BFD Protocol Data Unit (PDU) that might cause the device to temporarily cease reflecting S-BFD packets, potentially resulting in S-BFD session timeouts.",
+          "title": "CVE Description"
+        },
+        {
+          "category": "other",
+          "text": "The S-BFD reflector proxy must be enabled. To check whether this configuration is active, run the following command:\n```\nswitch#show running-config section sbfd\nrouter bfd\n   sbfd\n      reflector local-discriminator <DISC> proxy\n```\nIf the output includes a reflector local-discriminator command with the proxy keyword, the device is exposed to this issue. If the proxy keyword is absent, or if no S-BFD reflector is configured, the device is not exposed to this issue.\n",
+          "title": "1964292: Required Config for Exploitation"
+        }
+      ],
+      "product_status": {
+        "first_affected": [
+          "CSAFPID-5"
+        ],
+        "fixed": [
+          "CSAFPID-0",
+          "CSAFPID-1",
+          "CSAFPID-2",
+          "CSAFPID-3",
+          "CSAFPID-4"
+        ]
+      },
+      "references": [
+        {
+          "category": "external",
+          "summary": "MITRE CVE Entry",
+          "url": "https://cve.mitre.org/cgi-bin/cvename.cgi?name=CVE-2026-121294"
+        }
+      ],
+      "remediations": [
+        {
+          "category": "vendor_fix",
+          "details": "Fixed in EOS version 4.33.11",
+          "product_ids": [
+            "CSAFPID-0"
+          ]
+        },
+        {
+          "category": "vendor_fix",
+          "details": "Fixed in EOS version 4.34.9",
+          "product_ids": [
+            "CSAFPID-1"
+          ]
+        },
+        {
+          "category": "vendor_fix",
+          "details": "Fixed in EOS version 4.35.7",
+          "product_ids": [
+            "CSAFPID-2"
+          ]
+        },
+        {
+          "category": "vendor_fix",
+          "details": "Fixed in EOS version 4.36.3",
+          "product_ids": [
+            "CSAFPID-4"
+          ]
+        },
+        {
+          "category": "vendor_fix",
+          "details": "Fixed in EOS version 4.37.0",
+          "product_ids": [
+            "CSAFPID-3"
+          ]
+        },
+        {
+          "category": "none_available",
+          "details": "Not fixed in EOS version 4.28.2",
+          "product_ids": [
+            "CSAFPID-5"
+          ]
+        }
+      ],
+      "scores": [
+        {
+          "cvss_v3": {
+            "baseScore": 5.3,
+            "baseSeverity": "MEDIUM",
+            "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:L",
+            "version": "3.1"
+          },
+          "products": [
+            "CSAFPID-1",
+            "CSAFPID-0",
+            "CSAFPID-5",
+            "CSAFPID-3",
+            "CSAFPID-2",
+            "CSAFPID-4"
+          ]
+        }
+      ],
+      "title": "CVE-2026-121294"
+    },
+    {
+      "cve": "CVE-2026-121295",
+      "id": {
+        "system_name": "Arista Bug ID",
+        "text": "1966375"
+      },
+      "notes": [
+        {
+          "category": "description",
+          "text": "On affected platforms running Arista EOS configured as S-BFD peers, an unauthenticated attacker could send a crafted S-BFD PDU to an initiator device. This crafted PDU could cause the kernel on the initiator device to crash, resulting in an unexpected device reboot.",
+          "title": "CVE Description"
+        },
+        {
+          "category": "other",
+          "text": "The S-BFD initiator round-trip delay measurement feature must be enabled. To confirm whether this configuration is active, run the following command:\n```\nswitch#show running-config section sbfd\nrouter bfd\n   sbfd\n      initiator measurement delay round-trip\n```\nIf the output includes the initiator measurement delay round-trip command, the device is exposed to this issue. If this command is absent, the device is not exposed to this issue. \n",
+          "title": "1966375: Required Config for Exploitation"
+        }
+      ],
+      "product_status": {
+        "first_affected": [
+          "CSAFPID-6"
+        ],
+        "fixed": [
+          "CSAFPID-0",
+          "CSAFPID-1",
+          "CSAFPID-2",
+          "CSAFPID-3",
+          "CSAFPID-4"
+        ]
+      },
+      "references": [
+        {
+          "category": "external",
+          "summary": "MITRE CVE Entry",
+          "url": "https://cve.mitre.org/cgi-bin/cvename.cgi?name=CVE-2026-121295"
+        }
+      ],
+      "remediations": [
+        {
+          "category": "vendor_fix",
+          "details": "Fixed in EOS version 4.33.11",
+          "product_ids": [
+            "CSAFPID-0"
+          ]
+        },
+        {
+          "category": "vendor_fix",
+          "details": "Fixed in EOS version 4.34.9",
+          "product_ids": [
+            "CSAFPID-1"
+          ]
+        },
+        {
+          "category": "vendor_fix",
+          "details": "Fixed in EOS version 4.35.7",
+          "product_ids": [
+            "CSAFPID-2"
+          ]
+        },
+        {
+          "category": "vendor_fix",
+          "details": "Fixed in EOS version 4.36.3",
+          "product_ids": [
+            "CSAFPID-4"
+          ]
+        },
+        {
+          "category": "vendor_fix",
+          "details": "Fixed in EOS version 4.37.0",
+          "product_ids": [
+            "CSAFPID-3"
+          ]
+        },
+        {
+          "category": "none_available",
+          "details": "Not fixed in EOS version 4.29.0",
+          "product_ids": [
+            "CSAFPID-6"
+          ]
+        }
+      ],
+      "scores": [
+        {
+          "cvss_v3": {
+            "baseScore": 8.6,
+            "baseSeverity": "HIGH",
+            "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:N/I:N/A:H",
+            "version": "3.1"
+          },
+          "products": [
+            "CSAFPID-1",
+            "CSAFPID-0",
+            "CSAFPID-3",
+            "CSAFPID-6",
+            "CSAFPID-2",
+            "CSAFPID-4"
+          ]
+        }
+      ],
+      "title": "CVE-2026-121295"
+    }
+  ]
+}

@@ -410,13 +410,8 @@ def render(data: dict, rows: list[dict], families: dict, parser_rev: str) -> str
         for row in shadow_rows:
             w(f"| `{row['rule_id']}` | `{row['kind']}` | "
               f"{_fmt(sorted(row.get('vendors') or ()))} | "
-              "`%SYS-5-CONFIG_I` is 35 of the 100 noise slots of the ratified "
-              "V1 workload profile (`scripts/scale-miniladder.py "
-              "EVENT_MIX_NOISE`), declared there as a line that never "
-              "classifies. Emitting would re-classify a third of the V1 "
-              "background — a semantic change to the profile every "
-              "CORRELIX_REFERENCE_CAPACITY_V1 number was measured on. "
-              "Promotion is `shadow: false` once that profile is versioned. |")
+              "the reason recorded beside the row's `shadow:` key in "
+              "`telemetry-catalog/events.yaml` |")
         w("")
     w("## Audited and NOT promoted (A9)")
     w("")
@@ -467,16 +462,18 @@ def render(data: dict, rows: list[dict], families: dict, parser_rev: str) -> str
     w("   the checked-in index *and* end to end through the trap producer.")
     w("2. **The kind** — `device_config_change` (entity `device`, state "
       "`changed`), on")
-    w("   BOTH observers: `syslog.config.change` (IOS/NX-OS `CONFIG_I`, EOS "
-      "ConfigAgent,")
-    w("   Junos `UI_COMMIT`) and `trap.config.change`. The SYSLOG half ships")
-    w("   `shadow: true` — counted, emitting nothing — because that line is a "
-      "third of")
-    w("   the ratified V1 workload profile's declared noise; see the shadow "
-      "table")
-    w("   above. The trap half emits: V1 injects syslog only, so it "
-      "re-classifies")
-    w("   nothing. `user` and `source` ride as")
+    w("   BOTH observers: `syslog.config.change` (IOS/IOS-XE/NX-OS/EOS "
+      "`CONFIG_I`; Junos")
+    w("   commits come from the pack row `syslog.junos.config.commit_completed`)")
+    w("   and `trap.config.change`. Both halves EMIT. The")
+    w("   syslog half shipped `shadow: true` from 2026-09-03 to 2026-12-02 "
+      "because")
+    w("   `%SYS-5-CONFIG_I` was a third of the ratified V1 workload profile's "
+      "declared")
+    w("   noise; the owner promoted it and versioned the profile to V2 "
+      "(tracker 220,")
+    w("   `docs/scale/CORRELIX_REFERENCE_CAPACITY_V2.md`). `user` and `source` "
+      "ride as")
     w("   attributes and NEVER as grounding tokens — a username is not an")
     w("   infrastructure identity, and tokening `admin` would weld every box "
       "that")

@@ -1,113 +1,123 @@
 ---
 title: Review configuration drift
-description: Read the fleet configuration state list, tell the four drift states apart, and separate never captured from capture failed.
+description: Read the fleet sync list, tell the four sync states apart, check a device now, and see what drifted.
 page_type: task
 sidebar_position: 13
 ---
 
 # Review configuration drift
 
-Config Drift is one row per device: its configuration state, when it was last
-captured, the version that capture produced, the golden baseline it is measured
-against, and the reason when a capture failed.
+Config Drift is one row per device: its **sync** state — is the running
+configuration the golden baseline? — when that was last checked and how, when
+the device was last backed up, and the golden baseline it is measured against.
+
+Sync is independent of backup. Correlix logs in on its own schedule, reads the
+running configuration and compares it with golden. **A sync check stores
+nothing**: no version, no history. A backup capture feeds the same verdict, so
+the two never disagree; whichever ran last decides, by the same rules.
 
 ## Before you begin
 
-- `FEATURE_CONFIG_BACKUP` must be `true` on the backend. It defaults to off,
-  and with it off `/api/config/drift` is not registered: it answers `404` and
-  the page renders `Config backup is not enabled on this deployment`.
-- A role with `infrastructure:read`.
-- At least one capture attempt. A device is listed only once a capture has been
-  attempted against it.
+- `FEATURE_CONFIG_BACKUP` must be `true` on the backend. Golden baselines are
+  stored versions, so sync runs only where backup runs. With it off
+  `/api/config/drift` answers `404`.
+- **Configuration sync** on the Features page (`FEATURE_CONFIG_SYNC`) is on
+  unless a platform administrator turns it off. It applies within 15 seconds,
+  without a restart.
+- A role with `infrastructure:read` to read, `infrastructure:write` for
+  **Sync now**.
 
 ## Steps
 
 1. Go to **Infrastructure → Config Drift**.
-2. Select a state chip to narrow the list: **All**, **In sync**, **Changed**,
-   **Drifted** or **Unknown**.
-3. Read the **Detail** column for the failure reason or the next scheduled
-   capture.
-4. Select a device name to open its **Configuration** panel.
-5. Select **Load more** for the next page. Rows are appended and the order never
-   changes.
-
-## Result
-
-```bash
-curl -s -H "Authorization: Bearer $TOKEN" \
-  http://localhost:8000/api/config/drift
-```
-
-```json
-{
-  "items": [
-    {
-      "device_id": "spine1",
-      "device_name": "",
-      "state": "changed",
-      "last_sha": "22fe79d239bf21dd23ddb665b1d80a833f943df913a13c2c488908b1ba0d68bb",
-      "golden_sha": null,
-      "last_capture_at": "2026-09-03T02:58:45.343338807Z",
-      "added": 728
-    },
-    {
-      "device_id": "spine2",
-      "device_name": "",
-      "state": "changed",
-      "last_sha": "498ee27da618918406f65137ff99c8052176aca7c6bd8ab086ad091b9ddcb27d",
-      "golden_sha": null,
-      "last_capture_at": "2026-09-03T02:58:45.403157342Z",
-      "added": 731
-    }
-  ],
-  "next_cursor": null,
-  "total": 2
-}
-```
-
-Both devices above read `changed` with `golden_sha: null`: they were captured
-before automatic baselines, and with no baseline set there is nothing for them
-to be in sync with. Their next successful backup becomes their baseline.
+2. Select a state chip to narrow the list: **All**, **In sync**, **Drifted**,
+   **No baseline** or **Unknown**.
+3. Read **Checked** for when the verdict was made, and **Detail** for why a
+   device is unknown.
+4. Select **Sync now** on a row to check that device immediately.
+5. Select **View drift** on a drifted row to see golden against the running
+   configuration, with secrets masked.
+6. Select a device name to open its **Configuration** panel.
 
 ## The four states
 
 | State | What it means |
 |---|---|
-| `in_sync` | This capture matches the previous one, and either no golden is set or the golden matches too. Also the capture that became the automatic baseline |
-| `changed` | This capture differs from the capture before it |
-| `drifted` | A golden baseline is set and this capture differs from it |
-| `unknown` | Not assessed. Nothing has been captured, or the last capture failed |
+| `in_sync` | A full comparison found the running configuration equal to golden. Nothing else writes it |
+| `drifted` | The running configuration differs from golden. `drift_since` says since when |
+| `no_baseline` | No golden baseline is set, so nothing was compared. Decided without logging in, and sync never stores a version to make one |
+| `unknown` | The comparison could not be made: the device could not be read, its CLI refused the command, or the golden could not be opened. `last_error` says which |
 
-`drifted` outranks `changed` and is checked first: a device that walked away
-from its known-good state is the louder fact. A device with no golden baseline
-can never be `drifted`.
-
-The first successful capture of a device becomes its automatic golden baseline,
-so it reads `in_sync`: it is the baseline. If a device already had captures but
-no baseline, the capture that becomes the baseline still reads `in_sync`, and
-when it differs from the capture before it, the change is still counted and
-still sent to correlation as a `changed` finding.
+A device **restored to its golden** reads `in_sync`, however different it is
+from the backup before it. "Differs from the previous backup" is the version
+timeline's word (`changed`, on the device's Configuration tab), never a sync
+state.
 
 `unknown` is never rendered green. It is an absence of assessment, not a clean
 result.
 
-## Never captured against capture failed
+## How often devices are checked
 
-Both surface as `unknown`, and they are different facts. Tell them apart by the
-fields that come with the state:
+Every device is checked once per interval: 5, 15, 30 (the default) or 60
+minutes. A platform administrator sets it from the **Configuration sync** row on
+**Platform → Features**. Each device has a fixed slot inside the interval, so
+the fleet is spread across it rather than checked all at once.
 
-| Case | What the response carries |
-|---|---|
-| Never captured | No drift row at all. `last_sha`, `golden_sha` and `last_capture_at` are `null`, and there is no `last_error` |
-| Capture failed | `last_error` carrying the reason, plus the previous `last_sha` and `last_capture_at`, which are real but stale |
+The checks are bounded: at most 16 run at a time, and at most 600 devices are
+read per minute across the whole installation. A device that could not be read
+is retried less often each time (up to every 4 hours) until it answers.
+Anything due that does not fit is counted and offered again on the next pass.
 
-The device panel says the same thing in words. **Never captured** carries "No
-configuration has been captured from this device yet, so drift cannot be
-assessed". **Capture failed** carries the reason the device gave and warns that
-the state below it is stale.
+A check and a backup never log in to the same device at the same time.
 
-A device missing from this list has not been assessed. It is not thereby in
-sync.
+## Result
+
+```bash
+curl -s -H "Authorization: Bearer $TOKEN" \
+  http://localhost:8000/api/devices/spine1/config/status
+```
+
+```json
+{
+  "device_id": "spine1",
+  "state": "drifted",
+  "golden_sha": "22fe79d239bf21dd23ddb665b1d80a833f943df913a13c2c488908b1ba0d68bb",
+  "last_capture_at": "2026-12-02T02:00:11Z",
+  "last_checked_at": "2026-12-02T10:31:04Z",
+  "last_verified_at": "2026-12-02T09:01:02Z",
+  "checked_by": "scheduled",
+  "check_method": "check",
+  "drift_since": "2026-12-02T09:31:03Z",
+  "diff_available": true,
+  "capturing": false,
+  "checking": false
+}
+```
+
+`check_method` is `check` for a scheduled or manual sync check and `backup`
+when a backup capture made the verdict. `checked_by` is `scheduled`,
+`manual:<user>`, or the backup's own trigger.
+
+## What drifted
+
+`GET /api/devices/{id}/config/sync/diff` returns golden (`from`) against the
+observed running configuration (`to`) of a drifted device as a unified diff,
+rendered through the redaction rules. It answers `404` when the device is not
+drifted. Reading it is audited as a sensitive read.
+
+Correlix keeps **one** sealed copy of a drifted device's running configuration
+for this view, overwritten in place, deleted when the device is back in sync,
+loses its baseline, or is removed. It is not a version: it is never listed and
+cannot be restored.
+
+## Audit and metrics
+
+A manual **Sync now**, every change of verdict, and every diff read are
+audited. A scheduled check that changes nothing is a metric only:
+`netops_config_sync_checks_total{method,outcome}`,
+`netops_config_sync_oldest_verdict_age_seconds`,
+`netops_config_sync_skipped_total{reason}` and
+`netops_config_sync_queue_depth`.
 
 ## Query parameters
 
@@ -116,7 +126,7 @@ else with a `400`:
 
 | Parameter | Values |
 |---|---|
-| `state` | `in_sync`, `changed`, `drifted` or `unknown` |
+| `state` | `in_sync`, `drifted`, `no_baseline` or `unknown` |
 | `limit` | A positive integer; 100 by default, capped at 500 |
 | `cursor` | The `next_cursor` from the previous page |
 | `as_tenant` | Narrows into one tenant; it can only narrow |
@@ -126,15 +136,19 @@ built into this route.
 
 ## What a drift finding carries
 
-A `changed` or `drifted` capture emits one security finding, control id
-`CFG-DRIFT-001`, category `drift`, onto the security evidence topic. `in_sync`
-emits nothing.
+A device **entering** `drifted` (or drifting again to a different
+configuration) emits one security finding, control id `CFG-DRIFT-001`, category
+`drift`, onto the security evidence topic — from a sync check or a backup
+alike. A device that stays drifted the same way emits nothing more. A backup
+whose configuration changed since the previous one also emits a `changed`
+finding, so correlation keeps seeing configuration changes. `in_sync` emits
+nothing.
 
 The finding carries **a diff summary only**. Its title reads
 `Device configuration drift (+728/-0 lines)`, its observed and intended fields
 describe the change in the same terms, and its evidence reference points at the
-stored version by locator and digest. The configuration text never leaves the
-sealed store.
+stored version (`config-version`) or the kept observed copy (`config-observed`)
+by locator and digest. The configuration text never leaves the sealed store.
 
 That is enforced rather than intended. A test serialises the whole wire event
 and fails if the JSON contains any configuration line from its fixture,

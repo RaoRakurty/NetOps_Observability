@@ -4,7 +4,8 @@
 // DeviceConfigPanel.test.tsx — the device Configuration panel.
 //
 // What is pinned here:
-//  · the four state badges plus the honest "Never captured" edge
+//  · the four SYNC verdicts (owner 2026-12-02) and the unknown reason
+//  · Sync now: followed to its verdict; View drift opens golden vs running
 //  · the versions table (sha, time, size, status, golden star, drift, churn)
 //  · Back up now: 202 → followed to its end (new version or the failure
 //    reason), 409 → the no-login sentence + link, 429 → "already running",
@@ -24,6 +25,8 @@ const configVersion = vi.fn();
 const configDiff = vi.fn();
 const configBackup = vi.fn();
 const configSetGolden = vi.fn();
+const configSync = vi.fn();
+const configSyncDiff = vi.fn();
 const permissions = vi.fn();
 
 vi.mock("../../services/api", () => ({
@@ -34,6 +37,8 @@ vi.mock("../../services/api", () => ({
     configDiff: (...a: unknown[]) => configDiff(...a),
     configBackup: (...a: unknown[]) => configBackup(...a),
     configSetGolden: (...a: unknown[]) => configSetGolden(...a),
+    configSync: (...a: unknown[]) => configSync(...a),
+    configSyncDiff: (...a: unknown[]) => configSyncDiff(...a),
     permissions: (...a: unknown[]) => permissions(...a),
   },
 }));
@@ -65,50 +70,88 @@ function ok(status: Partial<ConfigStatus> = {}, versions: ConfigVersion[] = VERS
 }
 
 beforeEach(() => {
-  for (const m of [configStatus, configVersions, configVersion, configDiff, configBackup, configSetGolden, permissions]) m.mockReset();
+  for (const m of [configStatus, configVersions, configVersion, configDiff, configBackup, configSetGolden, configSync, configSyncDiff, permissions]) m.mockReset();
 });
 afterEach(cleanup);
 
-describe("state badge — four states plus the honest unknown", () => {
-  // The row drift chips reuse the same words, so the device-level badge is
-  // always read from the summary strip specifically.
-  const summaryBadge = (c: HTMLElement) => c.querySelector(".cfg-summary .badge")?.textContent;
+describe("sync verdict — golden comparison only (owner 2026-12-02)", () => {
+  // The row drift chips reuse some of the same words, so the device-level
+  // verdict is always read from the sync summary strip specifically.
+  const verdict = (c: HTMLElement) => c.querySelector("[data-testid=cfg-sync-summary] .kit-status")?.textContent;
 
-  it("renders the drifted state with the last capture time and the golden marker", async () => {
-    ok();
+  it("renders the drifted verdict with how long, and the backup facts below it", async () => {
+    ok({ drift_since: new Date(Date.now() - 3 * 3600_000).toISOString(), last_checked_at: new Date(Date.now() - 120_000).toISOString(), diff_available: true });
     const { container } = render(<DeviceConfigPanel device={DEVICE} />);
-    await waitFor(() => expect(summaryBadge(container)).toBe("Drifted"));
+    await waitFor(() => expect(verdict(container)).toBe("Drifted · 3h"));
+    expect(screen.getByTestId("cfg-sync-checked").textContent).toBe("Checked 2m ago");
     expect(screen.getByText(/Last capture/)).toBeTruthy();
     expect(screen.getByText(/Golden baseline/)).toBeTruthy();
-    // The summary carries the golden marker; the same sha also appears in its row.
-    expect(container.querySelector(".cfg-summary")?.textContent).toContain(GOLDEN_SHA.slice(0, 12));
+    expect(container.textContent).toContain(GOLDEN_SHA.slice(0, 12));
   });
 
-  it("renders 'In sync' when the head capture matches golden", async () => {
+  it("renders 'In sync' when the running config matches golden", async () => {
     ok({ state: "in_sync" });
     const { container } = render(<DeviceConfigPanel device={DEVICE} />);
-    await waitFor(() => expect(summaryBadge(container)).toBe("In sync"));
+    await waitFor(() => expect(verdict(container)).toBe("In sync"));
   });
 
-  it("renders 'Changed' when the capture differs from the one before it", async () => {
+  it("never renders a timeline `changed` as a sync verdict", async () => {
     ok({ state: "changed" });
     const { container } = render(<DeviceConfigPanel device={DEVICE} />);
-    await waitFor(() => expect(summaryBadge(container)).toBe("Changed"));
+    await waitFor(() => expect(verdict(container)).toBe("Unknown"));
   });
 
-  it("is honestly 'Never captured' when nothing was ever collected", async () => {
-    ok({ state: "unknown", last_capture_at: undefined, golden_sha: null }, [], null);
-    render(<DeviceConfigPanel device={DEVICE} />);
-    expect(await screen.findByText("Never captured")).toBeTruthy();
+  it("says No baseline, and that nothing was captured, honestly", async () => {
+    ok({ state: "no_baseline", last_capture_at: undefined, golden_sha: null }, [], null);
+    const { container } = render(<DeviceConfigPanel device={DEVICE} />);
+    await waitFor(() => expect(verdict(container)).toBe("No baseline"));
+    expect(screen.getByTestId("cfg-sync-checked").textContent).toBe("Not checked yet");
     expect(screen.getByText(/No golden baseline yet — the next successful backup becomes it/)).toBeTruthy();
     expect(screen.getByText(/An empty history means nothing was collected/)).toBeTruthy();
   });
 
-  it("surfaces a failed capture as a failure, with the reason", async () => {
-    ok({ state: "failed", last_error: "ssh auth failed" });
-    render(<DeviceConfigPanel device={DEVICE} />);
-    expect(await screen.findByText("Capture failed")).toBeTruthy();
+  it("shows Unknown with the reason", async () => {
+    ok({ state: "unknown", last_error: "ssh auth failed" });
+    const { container } = render(<DeviceConfigPanel device={DEVICE} />);
+    await waitFor(() => expect(verdict(container)).toBe("Unknown"));
     expect(screen.getByText(/ssh auth failed/)).toBeTruthy();
+  });
+});
+
+describe("Sync now and View drift", () => {
+  it("follows the check to its verdict; nothing is stored, no backup is taken", async () => {
+    ok({ state: "in_sync" });
+    configSync.mockResolvedValue({ job_id: "j", status: "queued" });
+    render(<DeviceConfigPanel device={DEVICE} />);
+    fireEvent.click(await screen.findByRole("button", { name: /against golden now/ }));
+    expect(await screen.findByText("In sync with the golden baseline.", {}, { timeout: 5000 })).toBeTruthy();
+    expect(configSync).toHaveBeenCalledWith("leaf1");
+    expect(configBackup).not.toHaveBeenCalled();
+  });
+
+  it("says when sync is turned off", async () => {
+    ok();
+    configSync.mockRejectedValue(new Error('409 Conflict: {"error":"Configuration sync is turned off. A platform administrator can turn it on under Platform → Features."}'));
+    render(<DeviceConfigPanel device={DEVICE} />);
+    fireEvent.click(await screen.findByRole("button", { name: /against golden now/ }));
+    expect(await screen.findByText(/Configuration sync is turned off/)).toBeTruthy();
+  });
+
+  it("offers View drift only while a diff is available, and shows golden vs running as text", async () => {
+    ok({ state: "in_sync", diff_available: false });
+    const first = render(<DeviceConfigPanel device={DEVICE} />);
+    await screen.findByRole("button", { name: /against golden now/ });
+    expect(screen.queryByRole("button", { name: /differs from golden/ })).toBeNull();
+    first.unmount();
+
+    ok({ diff_available: true });
+    configSyncDiff.mockResolvedValue({ device_id: "leaf1", from: GOLDEN_SHA, to: HEAD_SHA, added: 1, removed: 1,
+      unified: "-snmp-server community <script>x</script> ro\n+snmp-server community *** ro\n", truncated: false });
+    const { container } = render(<DeviceConfigPanel device={DEVICE} />);
+    fireEvent.click(await screen.findByRole("button", { name: /differs from golden/ }));
+    await waitFor(() => expect(configSyncDiff).toHaveBeenCalledWith("leaf1"));
+    expect(await screen.findByText(/golden aaaaaaaaaaaa → running/)).toBeTruthy();
+    expect(container.querySelector("script")).toBeNull();
   });
 });
 
@@ -315,7 +358,7 @@ describe("auto baseline (owner decision 2026-12-01)", () => {
     expect(chip?.textContent).toBe("Auto baseline");
     expect(chip?.getAttribute("data-tone")).toBe("neutral");
     expect(rows[0].querySelector(".kit-status")).toBeNull();
-    expect(container.querySelector(".cfg-summary .kit-status")?.textContent).toBe("Auto baseline");
+    expect(container.querySelector(".cfg-summary:not([data-testid]) .kit-status")?.textContent).toBe("Auto baseline");
     expect(screen.getByText("Set automatically from the first backup — choose another version any time")).toBeTruthy();
   });
 
@@ -333,7 +376,7 @@ describe("auto baseline (owner decision 2026-12-01)", () => {
     ok();
     const { container } = render(<DeviceConfigPanel device={DEVICE} />);
     await screen.findByRole("table", { name: /Configuration versions for leaf1/ });
-    expect(container.querySelector(".kit-status")).toBeNull();
+    expect(container.querySelector(".cfg-summary:not([data-testid]) .kit-status, table .kit-status")).toBeNull();
     expect(screen.queryByText(/Set automatically from the first backup/)).toBeNull();
     expect(screen.queryByRole("button", { name: `Set version ${GOLDEN_SHA.slice(0, 12)} as the golden baseline` })).toBeNull();
   });
@@ -353,7 +396,7 @@ describe("auto baseline (owner decision 2026-12-01)", () => {
     fireEvent.click(await screen.findByRole("button", { name: `Set version ${short} as the golden baseline` }));
     fireEvent.click(screen.getByRole("button", { name: `Confirm version ${short} as the golden baseline` }));
     await waitFor(() => expect(configSetGolden).toHaveBeenCalledWith("leaf1", HEAD_SHA));
-    await waitFor(() => expect(container.querySelector(".kit-status")).toBeNull());
+    await waitFor(() => expect(container.querySelector(".cfg-summary:not([data-testid]) .kit-status, table .kit-status")).toBeNull());
     expect(screen.queryByText(/Set automatically from the first backup/)).toBeNull();
   });
 });

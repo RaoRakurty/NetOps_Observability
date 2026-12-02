@@ -14,6 +14,12 @@ compared against the V1 baseline run of record.**
 > **NEW versioned profile (`CORRELIX_REFERENCE_CAPACITY_V2.md`)**, never a
 > silent modification of V1. This file changes only to fix typos or add
 > cross-references; its numbers and digests are frozen.
+>
+> **Cross-reference (2026-12-02):** V2 is open —
+> [`CORRELIX_REFERENCE_CAPACITY_V2.md`](CORRELIX_REFERENCE_CAPACITY_V2.md)
+> (tracker 220: `syslog.config.change` emits, so this profile's `%SYS-5-CONFIG_I`
+> noise arm classifies on builds from parser_rev `2026-12-02-config-change-syslog`;
+> V2 numbers are pending a rig leg).
 
 **V1 baseline run of record: `storm-s11`** (run `090121382mk4`, run dir
 `/var/tmp/scale-runs/storm-s11-09012138`, 2026-09-01, post-ultra-fix-wave

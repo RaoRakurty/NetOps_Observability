@@ -29,5 +29,38 @@
     }
   },
   "profiles": [],
-  "notes": "Ranked ABOVE linux: a BIG-IP sysDescr embeds 'Linux 3.10…' and must not resolve to the generic linux backstop."
+  "notes": "Ranked ABOVE linux: a BIG-IP sysDescr embeds 'Linux 3.10…' and must not resolve to the generic linux backstop.",
+  "advisory_sources": [
+    {
+      "id": "f5-cve5",
+      "kind": "cve5",
+      "role": "primary",
+      "url": "ref:cve5",
+      "auth": "none",
+      "match": {
+        "cve5_assigners": [
+          "f5"
+        ],
+        "cve5_vendors": [
+          "F5"
+        ],
+        "cve5_products": [
+          "BIG-IP",
+          "F5OS - Appliance",
+          "BIG-IQ"
+        ]
+      },
+      "confidence": "verified_live",
+      "verified_at": "2026-12-02"
+    },
+    {
+      "id": "f5-manual",
+      "kind": "manual",
+      "role": "manual",
+      "url": "https://my.f5.com/manage/s/new-updated-articles#f-f5_document_type=Security%20Advisory",
+      "auth": "none",
+      "confidence": "verified_live",
+      "verified_at": "2026-12-02"
+    }
+  ]
 }

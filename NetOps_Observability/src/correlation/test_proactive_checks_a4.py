@@ -538,7 +538,12 @@ def test_the_module_cannot_reclassify_a_v1_noise_line():
     # and the V1 pool's IOS ports are single words, so no V1 line moves.
     # 2026-11-30-headlines: vendor-pack presentation (titles, labels, three SD-WAN
     # grammars); no rule row moved, so no V1 line can move.
-    assert parser_rules.PARSER_REV == "2026-11-30-headlines", (
+    # 2026-12-02-config-change-syslog: THE EXCEPTION, and deliberate (owner, tracker 220):
+    # syslog.config.change emits, so the V1 `%SYS-5-CONFIG_I` noise arm DOES classify.
+    # It is a parser decision, not an A4 one, and the workload profile was versioned to
+    # V2 with it (tests/test_workload_profiles.py pins V2's noise never classifying and
+    # V1's drift explicitly). The A4 plane still adds no rule (asserted below).
+    assert parser_rules.PARSER_REV == "2026-12-02-config-change-syslog", (
         "the parser revision moved — an A4 change must not touch the parser")
     assert not any(r.rule_id.startswith("proactive") for r in RULES)
 

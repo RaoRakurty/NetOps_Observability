@@ -1,0 +1,659 @@
+{
+  "document": {
+    "acknowledgments": [
+      {
+        "summary": "CVE-2026-20040: This vulnerability was found during internal security testing by Tristan Van Egroo of the Cisco Advanced Security Initiatives Group (ASIG).\r\n\r\nCVE-2026-20046: This vulnerability was found during internal security testing."
+      }
+    ],
+    "category": "csaf_security_advisory",
+    "csaf_version": "2.0",
+    "notes": [
+      {
+        "category": "summary",
+        "title": "Summary",
+        "text": "Multiple vulnerabilities in Cisco IOS XR Software could allow an authenticated, local attacker to execute commands as root on an underlying operating system or gain full administrative control of an affected device.\r\n\r\nFor more information about these vulnerabilities, see the Details [\"#details\"] section of this advisory.\r\n\r\nCisco has released software updates that address these vulnerabilities. A workaround is available for one of the vulnerabilities.\r\n\r\n\r\n\r\nThis advisory is part of the March 2026 release of the Cisco IOS XR Software Security Advisory Bundled Publication. For a complete list of the advisories and links to them, see Cisco Event Response: March 2026 Semiannual Cisco IOS XR Software Security Advisory Bundled Publication [\"https://sec.cloudapps.cisco.com/security/center/viewErp.x?alertId=ERP-75772\"]."
+      },
+      {
+        "category": "general",
+        "title": "Vulnerable Products",
+        "text": "The vulnerability described in CVE-2026-20040 affects Cisco IOS XR Software, regardless of device configuration.\r\n\r\nThe vulnerability described in CVE-2026-20046 affects Cisco IOS XRv 9000 Routers, regardless of device configuration.\r\n\r\nFor information about which Cisco software releases are vulnerable, see the Fixed Software [\"#fs\"] section of this advisory."
+      },
+      {
+        "category": "general",
+        "title": "Products Confirmed Not Vulnerable",
+        "text": "Only products listed in the Vulnerable Products [\"#vp\"] section of this advisory are known to be affected by these vulnerabilities.\r\n\r\nCisco has confirmed that these vulnerabilities do not affect the following Cisco products:\r\n\r\nIOS Software\r\nIOS XE Software\r\nNX-OS Software"
+      },
+      {
+        "category": "general",
+        "title": "Details",
+        "text": "The vulnerabilities are not dependent on one another. Exploitation of one of the vulnerabilities is not required to exploit the other vulnerability. In addition, a software release that is affected by one of the vulnerabilities may not be affected by the other vulnerability.\r\n\r\nDetails about the vulnerabilities are as follows:\r\n\r\nCVE-2026-20040: Cisco IOS XR Software CLI Privilege Escalation Vulnerability\r\n\r\nA vulnerability in the CLI of Cisco IOS XR Software could allow an authenticated, local attacker to execute arbitrary commands as root on the underlying operating system of an affected device.\r\n\r\nThis vulnerability is due to insufficient validation of user arguments that are passed to specific CLI commands. An attacker with a low-privileged account could exploit this vulnerability by using crafted commands at the prompt. A successful exploit could allow the attacker to elevate privileges to root and execute arbitrary commands on the underlying operating system.\r\n\r\nCisco has released software updates that address this vulnerability. There are no workarounds that address this vulnerability.\r\n\r\nBug ID(s): CSCwp84685 [\"https://bst.cloudapps.cisco.com/bugsearch/bug/CSCwp84685\"], CSCwp27221 [\"https://bst.cloudapps.cisco.com/bugsearch/bug/CSCwp27221\"], CSCwp30135 [\"https://bst.cloudapps.cisco.com/bugsearch/bug/CSCwp30135\"], CSCwp33034 [\"https://bst.cloudapps.cisco.com/bugsearch/bug/CSCwp33034\"], CSCws24740 [\"https://bst.cloudapps.cisco.com/bugsearch/bug/CSCws24740\"], CSCws24717 [\"https://bst.cloudapps.cisco.com/bugsearch/bug/CSCws24717\"], CSCwp33021 [\"https://bst.cloudapps.cisco.com/bugsearch/bug/CSCwp33021\"], CSCwp32614 [\"https://bst.cloudapps.cisco.com/bugsearch/bug/CSCwp32614\"], CSCwp30142 [\"https://bst.cloudapps.cisco.com/bugsearch/bug/CSCwp30142\"], CSCws24696 [\"https://bst.cloudapps.cisco.com/bugsearch/bug/CSCws24696\"], CSCwp30149 [\"https://bst.cloudapps.cisco.com/bugsearch/bug/CSCwp30149\"], CSCwp35627 [\"https://bst.cloudapps.cisco.com/bugsearch/bug/CSCwp35627\"], CSCwp32629 [\"https://bst.cloudapps.cisco.com/bugsearch/bug/CSCwp32629\"], CSCwp30146 [\"https://bst.cloudapps.cisco.com/bugsearch/bug/CSCwp30146\"], CSCwp33030 [\"https://bst.cloudapps.cisco.com/bugsearch/bug/CSCwp33030\"]\r\nCVE ID: CVE-2026-20040\r\nSecurity Impact Rating (SIR): High\r\nCVSS Base Score: 8.8\r\nCVSS Vector: CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:C/C:H/I:H/A:H\r\n\r\nCVE-2026-20046: Cisco IOS XR Software CLI Privilege Escalation Vulnerability\r\n\r\nA vulnerability in task group assignment for a specific CLI command in Cisco IOS XR Software could allow an authenticated, local attacker to elevate privileges and gain full administrative control of an affected device.\r\n\r\nThis vulnerability is due to incorrect mapping of a command to task groups within the source code. An attacker with a low-privileged account could exploit this vulnerability by using the CLI command to bypass the task group–based checks. A successful exploit could allow the attacker to elevate privileges and perform actions on an affected device without authorization checks.\r\n\r\nCisco has released software updates that address this vulnerability. There are workarounds that address this vulnerability.\r\n\r\nBug ID(s): CSCwp87543 [\"https://bst.cloudapps.cisco.com/bugsearch/bug/CSCwp87543\"]\r\nCVE ID: CVE-2026-20046\r\nSecurity Impact Rating (SIR): High\r\nCVSS Base Score: 8.8\r\nCVSS Vector: CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:C/C:H/I:H/A:H"
+      },
+      {
+        "category": "general",
+        "title": "Workarounds",
+        "text": "CVE-2026-20040: There are no workarounds that address this vulnerability.\r\n\r\nCVE-2026-20046: There is a workaround only for devices that have TACACS+ authentication, authorization, and accounting (AAA) command authorization configured. Administrators can use this feature to permit access only to commands that non-administrative users require and deny access to all other commands.\r\n\r\nWhile this workaround has been deployed and was proven successful in a test environment, customers should determine the applicability and effectiveness in their own environment and under their own use conditions. Customers should be aware that any workaround or mitigation that is implemented may negatively impact the functionality or performance of their network based on intrinsic customer deployment scenarios and limitations. Customers should not deploy any workarounds or mitigations before first evaluating the applicability to their own environment and any impact to such environment."
+      },
+      {
+        "category": "general",
+        "title": "Fixed Software",
+        "text": "Cisco considers any workarounds and mitigations (if applicable) to be temporary solutions until an upgrade to a fixed software release is available. To fully remediate these vulnerabilities and avoid future exposure as described in this advisory, Cisco strongly recommends that customers upgrade to the fixed software indicated in this advisory.\r\n      Fixed Releases\r\nIn the following table, the left column lists Cisco software releases. The center and right columns indicate whether a release is affected by the vulnerabilities that are described in this advisory and the first release that includes the fix for these vulnerabilities. Customers are advised to upgrade to an appropriate fixed software release [\"https://sec.cloudapps.cisco.com/security/center/resources/security_vulnerability_policy.html#fixes\"] as indicated in this section.\r\n        Cisco IOS XR Software Release  First Fixed Release for CVE-2026-20040  First Fixed Release for CVE-2026-20046          25.1 and earlier  Migrate to a fixed release.  Migrate to a fixed release.      25.2  25.2.21 (Mar 2026)  25.2.2      25.3  Migrate to a fixed release.  Not affected.      25.4  25.4.2 (Mar 2026)  Not affected.      26.1  Not affected.  Not affected.\r\n\r\nSMUs are also available to address these vulnerabilities. Customers who require SMUs for platforms or releases that are not available are advised to contact their support organization. For more information on finding which SMUs may have been published for these vulnerabilities, see the Download section of Understand Cisco IOS XR Software Maintenance Updates (SMUs) [\"https://www.cisco.com/c/en/us/support/docs/ios-nx-os-software/ios-xr-software/116332-maintain-ios-xr-smu-00.html#toc-hId-972485609\"].\r\n\r\nNote: The SMU for Cisco bug ID CSCws61542 includes the fixes for CSCwp30135 and CSCws24717. The SMU for Cisco bug ID CSCws35777 includes the fix for CSCwp33034.\r\n\r\nThe Cisco Product Security Incident Response Team (PSIRT) validates only the affected and fixed release information that is documented in this advisory."
+      },
+      {
+        "category": "general",
+        "title": "Vulnerability Policy",
+        "text": "To learn about Cisco security vulnerability disclosure policies and publications, see the Security Vulnerability Policy [\"http://www.cisco.com/web/about/security/psirt/security_vulnerability_policy.html\"]. This document also contains instructions for obtaining fixed software and receiving security vulnerability information from Cisco."
+      },
+      {
+        "category": "general",
+        "title": "Exploitation and Public Announcements",
+        "text": "The Cisco PSIRT is not aware of any public announcements or malicious use of the vulnerabilities that are described in this advisory."
+      },
+      {
+        "category": "general",
+        "title": "Source",
+        "text": "CVE-2026-20040: This vulnerability was found during internal security testing by Tristan Van Egroo of the Cisco Advanced Security Initiatives Group (ASIG).\r\n\r\nCVE-2026-20046: This vulnerability was found during internal security testing."
+      },
+      {
+        "category": "legal_disclaimer",
+        "title": "Legal Disclaimer",
+        "text": "SOFTWARE DOWNLOADS AND TECHNICAL SUPPORT\r\n\r\nThe Cisco Support and Downloads [\"https://www.cisco.com/c/en/us/support/index.html\"] page on Cisco.com provides information about licensing and downloads. This page can also display customer device support coverage for customers who use the My Devices tool. Please note that customers may download only software that was procured from Cisco directly or through a Cisco authorized reseller or partner and for which the license is still valid.\r\n\r\nCustomers who purchase directly from Cisco but do not hold a Cisco service contract and customers who make purchases through third-party vendors but are unsuccessful in obtaining fixed software through their point of sale should obtain upgrades by contacting the Cisco Technical Assistance Center (TAC) [\"https://www.cisco.com/c/en/us/support/web/tsd-cisco-worldwide-contacts.html\"]. Customers should have the product serial number available and be prepared to provide the URL of this advisory as evidence of entitlement to a free upgrade.\r\n\r\nWhen considering software upgrades [\"https://sec.cloudapps.cisco.com/security/center/resources/security_vulnerability_policy.html#fixes\"], customers are advised to regularly consult the advisories [\"https://www.cisco.com/go/psirt\"] for the relevant Cisco products to determine exposure and a complete upgrade solution. In all cases, customers should ensure that the devices to be upgraded contain sufficient memory and confirm that current hardware and software configurations will continue to be supported properly by the new release. If the information is not clear, customers are advised to contact the Cisco Technical Assistance Center (TAC) [\"https://www.cisco.com/c/en/us/support/web/tsd-cisco-worldwide-contacts.html\"] or their contracted maintenance providers.\r\n    LEGAL DISCLAIMER DETAILS\r\n\r\nCISCO DOES NOT MAKE ANY EXPRESS OR IMPLIED GUARANTEES OR WARRANTIES OF ANY KIND, INCLUDING THE WARRANTIES OF MERCHANTABILITY OR FITNESS FOR A PARTICULAR USE. WITHOUT LIMITING THE GENERALITY OF THE FOREGOING, CISCO DOES NOT GUARANTEE THE ACCURACY OR COMPLETENESS OF THIS INFORMATION. THIS DOCUMENT IS PROVIDED ON AN \"AS IS\" BASIS. YOUR USE OF THE INFORMATION ON THE DOCUMENT OR MATERIALS LINKED FROM THE DOCUMENT IS AT YOUR OWN RISK. CISCO RESERVES THE RIGHT TO CHANGE OR UPDATE THIS DOCUMENT AT ANY TIME.\r\n\r\nCopies or summaries of the information contained in this Security Advisory may lack important information or contain factual errors. Customers are advised to visit the Cisco Security Advisories [\"https://www.cisco.com/go/psirt\"] page for the most recent version of this Security Advisory. The Cisco Product Security Incident Response Team (PSIRT) assesses only the affected and fixed release information that is documented in this advisory. See the Cisco Security Vulnerability Policy [\"https://sec.cloudapps.cisco.com/security/center/resources/security_vulnerability_policy.html#fixes\"] for more information."
+      }
+    ],
+    "publisher": {
+      "category": "vendor",
+      "contact_details": "psirt@cisco.com",
+      "issuing_authority": "Cisco PSIRT",
+      "name": "Cisco",
+      "namespace": "https://cisco.com"
+    },
+    "references": [
+      {
+        "category": "self",
+        "summary": "Cisco IOS XR Software CLI Privilege Escalation Vulnerabilities",
+        "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-iosxr-privesc-bF8D5U4W"
+      },
+      {
+        "category": "external",
+        "summary": "Cisco Event Response: March 2026 Semiannual Cisco IOS XR Software Security Advisory Bundled Publication",
+        "url": "https://sec.cloudapps.cisco.com/security/center/viewErp.x?alertId=ERP-75772"
+      },
+      {
+        "category": "external",
+        "summary": "Cisco Security Vulnerability Policy",
+        "url": "https://sec.cloudapps.cisco.com/security/center/resources/security_vulnerability_policy.html"
+      },
+      {
+        "category": "external",
+        "summary": "CSCwp84685",
+        "url": "https://bst.cloudapps.cisco.com/bugsearch/bug/CSCwp84685"
+      },
+      {
+        "category": "external",
+        "summary": "CSCwp27221",
+        "url": "https://bst.cloudapps.cisco.com/bugsearch/bug/CSCwp27221"
+      },
+      {
+        "category": "external",
+        "summary": "CSCwp30135",
+        "url": "https://bst.cloudapps.cisco.com/bugsearch/bug/CSCwp30135"
+      },
+      {
+        "category": "external",
+        "summary": "CSCwp33034",
+        "url": "https://bst.cloudapps.cisco.com/bugsearch/bug/CSCwp33034"
+      },
+      {
+        "category": "external",
+        "summary": "CSCws24740",
+        "url": "https://bst.cloudapps.cisco.com/bugsearch/bug/CSCws24740"
+      },
+      {
+        "category": "external",
+        "summary": "CSCws24717",
+        "url": "https://bst.cloudapps.cisco.com/bugsearch/bug/CSCws24717"
+      },
+      {
+        "category": "external",
+        "summary": "CSCwp33021",
+        "url": "https://bst.cloudapps.cisco.com/bugsearch/bug/CSCwp33021"
+      },
+      {
+        "category": "external",
+        "summary": "CSCwp32614",
+        "url": "https://bst.cloudapps.cisco.com/bugsearch/bug/CSCwp32614"
+      },
+      {
+        "category": "external",
+        "summary": "CSCwp30142",
+        "url": "https://bst.cloudapps.cisco.com/bugsearch/bug/CSCwp30142"
+      },
+      {
+        "category": "external",
+        "summary": "CSCws24696",
+        "url": "https://bst.cloudapps.cisco.com/bugsearch/bug/CSCws24696"
+      },
+      {
+        "category": "external",
+        "summary": "CSCwp30149",
+        "url": "https://bst.cloudapps.cisco.com/bugsearch/bug/CSCwp30149"
+      },
+      {
+        "category": "external",
+        "summary": "CSCwp35627",
+        "url": "https://bst.cloudapps.cisco.com/bugsearch/bug/CSCwp35627"
+      },
+      {
+        "category": "external",
+        "summary": "CSCwp32629",
+        "url": "https://bst.cloudapps.cisco.com/bugsearch/bug/CSCwp32629"
+      },
+      {
+        "category": "external",
+        "summary": "CSCwp30146",
+        "url": "https://bst.cloudapps.cisco.com/bugsearch/bug/CSCwp30146"
+      },
+      {
+        "category": "external",
+        "summary": "CSCwp33030",
+        "url": "https://bst.cloudapps.cisco.com/bugsearch/bug/CSCwp33030"
+      },
+      {
+        "category": "external",
+        "summary": "CSCwp87543",
+        "url": "https://bst.cloudapps.cisco.com/bugsearch/bug/CSCwp87543"
+      },
+      {
+        "category": "external",
+        "summary": "fixed software release",
+        "url": "https://sec.cloudapps.cisco.com/security/center/resources/security_vulnerability_policy.html#fixes"
+      },
+      {
+        "category": "external",
+        "summary": "Understand Cisco IOS XR Software Maintenance Updates (SMUs)",
+        "url": "https://www.cisco.com/c/en/us/support/docs/ios-nx-os-software/ios-xr-software/116332-maintain-ios-xr-smu-00.html#toc-hId-972485609"
+      },
+      {
+        "category": "external",
+        "summary": "Security Vulnerability Policy",
+        "url": "http://www.cisco.com/web/about/security/psirt/security_vulnerability_policy.html"
+      },
+      {
+        "category": "external",
+        "summary": "Cisco Support and Downloads",
+        "url": "https://www.cisco.com/c/en/us/support/index.html"
+      },
+      {
+        "category": "external",
+        "summary": "Cisco Technical Assistance Center (TAC)",
+        "url": "https://www.cisco.com/c/en/us/support/web/tsd-cisco-worldwide-contacts.html"
+      },
+      {
+        "category": "external",
+        "summary": "the advisories",
+        "url": "https://www.cisco.com/go/psirt"
+      }
+    ],
+    "title": "Cisco IOS XR Software CLI Privilege Escalation Vulnerabilities",
+    "tracking": {
+      "current_release_date": "2026-03-11T16:00:00+00:00",
+      "generator": {
+        "date": "2026-11-14T05:09:32+00:00",
+        "engine": {
+          "name": "TVCE"
+        }
+      },
+      "id": "cisco-sa-iosxr-privesc-bF8D5U4W",
+      "initial_release_date": "2026-03-11T16:00:00+00:00",
+      "revision_history": [
+        {
+          "date": "2026-03-11T16:00:00+00:00",
+          "number": "1.0.0",
+          "summary": "Initial public release."
+        }
+      ],
+      "status": "final",
+      "version": "1.0.0"
+    }
+  },
+  "product_tree": {
+    "branches": [
+      {
+        "name": "Cisco",
+        "category": "vendor",
+        "branches": [
+          {
+            "name": "Cisco IOS XR Software",
+            "category": "product_family",
+            "branches": [
+              {
+                "name": "6.5",
+                "category": "product_version",
+                "branches": [
+                  {
+                    "name": "6.5.1",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "6.5.1",
+                      "product_id": "CSAFPID-258130"
+                    }
+                  },
+                  {
+                    "name": "6.5.2",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "6.5.2",
+                      "product_id": "CSAFPID-258131"
+                    }
+                  },
+                  {
+                    "name": "6.5.3",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "6.5.3",
+                      "product_id": "CSAFPID-265032"
+                    }
+                  },
+                  {
+                    "name": "6.5.25",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "6.5.25",
+                      "product_id": "CSAFPID-279071"
+                    }
+                  },
+                  {
+                    "name": "6.5.26",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "6.5.26",
+                      "product_id": "CSAFPID-279072"
+                    }
+                  },
+                  {
+                    "name": "6.5.28",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "6.5.28",
+                      "product_id": "CSAFPID-279073"
+                    }
+                  },
+                  {
+                    "name": "6.5.29",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "6.5.29",
+                      "product_id": "CSAFPID-279074"
+                    }
+                  },
+                  {
+                    "name": "6.5.32",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "6.5.32",
+                      "product_id": "CSAFPID-285317"
+                    }
+                  },
+                  {
+                    "name": "6.5.33",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "6.5.33",
+                      "product_id": "CSAFPID-295428"
+                    }
+                  },
+                  {
+                    "name": "6.5.35",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "6.5.35",
+                      "product_id": "CSAFPID-303186"
+                    }
+                  }
+                ]
+              },
+              {
+                "name": "7.1",
+                "category": "product_version",
+                "branches": [
+                  {
+                    "name": "7.1.1",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "7.1.1",
+                      "product_id": "CSAFPID-273358"
+                    }
+                  },
+                  {
+                    "name": "7.1.15",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "7.1.15",
+                      "product_id": "CSAFPID-277944"
+                    }
+                  },
+                  {
+                    "name": "7.1.2",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "7.1.2",
+                      "product_id": "CSAFPID-279095"
+                    }
+                  },
+                  {
+                    "name": "7.1.3",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "7.1.3",
+                      "product_id": "CSAFPID-280928"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "name": "Cisco Network Convergence System 4000 Series",
+            "category": "product_name",
+            "product": {
+              "name": "Cisco Network Convergence System 4000 Series",
+              "product_id": "CSAFPID-277411"
+            }
+          },
+          {
+            "name": "Cisco Network Convergence System 1010, 1014 and 1020 Series",
+            "category": "product_name",
+            "product": {
+              "name": "Cisco Network Convergence System 1010, 1014 and 1020 Series",
+              "product_id": "CSAFPID-277413"
+            }
+          }
+        ]
+      }
+    ],
+    "relationships": [
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco IOS XR Software 6.5.25 when installed on Cisco Network Convergence System 4000 Series",
+          "product_id": "CSAFPID-279071:277411"
+        },
+        "product_reference": "CSAFPID-279071",
+        "relates_to_product_reference": "CSAFPID-277411"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco IOS XR Software 6.5.26 when installed on Cisco Network Convergence System 4000 Series",
+          "product_id": "CSAFPID-279072:277411"
+        },
+        "product_reference": "CSAFPID-279072",
+        "relates_to_product_reference": "CSAFPID-277411"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco IOS XR Software 6.5.28 when installed on Cisco Network Convergence System 4000 Series",
+          "product_id": "CSAFPID-279073:277411"
+        },
+        "product_reference": "CSAFPID-279073",
+        "relates_to_product_reference": "CSAFPID-277411"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco IOS XR Software 6.5.29 when installed on Cisco Network Convergence System 4000 Series",
+          "product_id": "CSAFPID-279074:277411"
+        },
+        "product_reference": "CSAFPID-279074",
+        "relates_to_product_reference": "CSAFPID-277411"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco IOS XR Software 6.5.32 when installed on Cisco Network Convergence System 4000 Series",
+          "product_id": "CSAFPID-285317:277411"
+        },
+        "product_reference": "CSAFPID-285317",
+        "relates_to_product_reference": "CSAFPID-277411"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco IOS XR Software 6.5.33 when installed on Cisco Network Convergence System 4000 Series",
+          "product_id": "CSAFPID-295428:277411"
+        },
+        "product_reference": "CSAFPID-295428",
+        "relates_to_product_reference": "CSAFPID-277411"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco IOS XR Software 6.5.35 when installed on Cisco Network Convergence System 4000 Series",
+          "product_id": "CSAFPID-303186:277411"
+        },
+        "product_reference": "CSAFPID-303186",
+        "relates_to_product_reference": "CSAFPID-277411"
+      }
+    ]
+  },
+  "vulnerabilities": [
+    {
+      "cve": "CVE-2026-20040",
+      "ids": [
+        {
+          "system_name": "Cisco Bug ID",
+          "text": "CSCwp27221"
+        },
+        {
+          "system_name": "Cisco Bug ID",
+          "text": "CSCwp30135"
+        },
+        {
+          "system_name": "Cisco Bug ID",
+          "text": "CSCwp30142"
+        },
+        {
+          "system_name": "Cisco Bug ID",
+          "text": "CSCwp30146"
+        },
+        {
+          "system_name": "Cisco Bug ID",
+          "text": "CSCwp32614"
+        },
+        {
+          "system_name": "Cisco Bug ID",
+          "text": "CSCwp32629"
+        },
+        {
+          "system_name": "Cisco Bug ID",
+          "text": "CSCwp33021"
+        },
+        {
+          "system_name": "Cisco Bug ID",
+          "text": "CSCwp33030"
+        },
+        {
+          "system_name": "Cisco Bug ID",
+          "text": "CSCwp84685"
+        },
+        {
+          "system_name": "Cisco Bug ID",
+          "text": "CSCwp33034"
+        },
+        {
+          "system_name": "Cisco Bug ID",
+          "text": "CSCwp30149"
+        },
+        {
+          "system_name": "Cisco Bug ID",
+          "text": "CSCwp35627"
+        },
+        {
+          "system_name": "Cisco Bug ID",
+          "text": "CSCws24696"
+        },
+        {
+          "system_name": "Cisco Bug ID",
+          "text": "CSCws24717"
+        },
+        {
+          "system_name": "Cisco Bug ID",
+          "text": "CSCws24740"
+        }
+      ],
+      "notes": [
+        {
+          "category": "other",
+          "title": "Affected Product Comprehensiveness",
+          "text": "Complete."
+        }
+      ],
+      "product_status": {
+        "known_affected": [
+          "CSAFPID-273358",
+          "CSAFPID-277944",
+          "CSAFPID-279071",
+          "CSAFPID-279072",
+          "CSAFPID-279073",
+          "CSAFPID-279074",
+          "CSAFPID-279095",
+          "CSAFPID-280928",
+          "CSAFPID-285317",
+          "CSAFPID-295428",
+          "CSAFPID-303186"
+        ]
+      },
+      "release_date": "2026-03-11T16:00:00+00:00",
+      "remediations": [
+        {
+          "category": "vendor_fix",
+          "details": "Cisco has released software updates that address this vulnerability.",
+          "product_ids": [
+            "CSAFPID-273358",
+            "CSAFPID-277944",
+            "CSAFPID-279071",
+            "CSAFPID-279072",
+            "CSAFPID-279073",
+            "CSAFPID-279074",
+            "CSAFPID-279095",
+            "CSAFPID-280928",
+            "CSAFPID-285317",
+            "CSAFPID-295428",
+            "CSAFPID-303186"
+          ],
+          "url": "https://software.cisco.com"
+        },
+        {
+          "category": "workaround",
+          "details": "CVE-2026-20040: There are no workarounds that address this vulnerability.\r\n\r\nCVE-2026-20046: There is a workaround only for devices that have TACACS+ authentication, authorization, and accounting (AAA) command authorization configured. Administrators can use this feature to permit access only to commands that non-administrative users require and deny access to all other commands.\r\n\r\nWhile this workaround has been deployed and was proven successful in a test environment, customers should determine the applicability and effectiveness in their own environment and under their own use conditions. Customers should be aware that any workaround or mitigation that is implemented may negatively impact the functionality or performance of their network based on intrinsic customer deployment scenarios and limitations. Customers should not deploy any workarounds or mitigations before first evaluating the applicability to their own environment and any impact to such environment.",
+          "product_ids": [
+            "CSAFPID-273358",
+            "CSAFPID-277944",
+            "CSAFPID-279071",
+            "CSAFPID-279072",
+            "CSAFPID-279073",
+            "CSAFPID-279074",
+            "CSAFPID-279095",
+            "CSAFPID-280928",
+            "CSAFPID-285317",
+            "CSAFPID-295428",
+            "CSAFPID-303186"
+          ]
+        }
+      ],
+      "scores": [
+        {
+          "cvss_v3": {
+            "baseScore": 8.8,
+            "baseSeverity": "HIGH",
+            "vectorString": "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:C/C:H/I:H/A:H",
+            "version": "3.1"
+          },
+          "products": [
+            "CSAFPID-273358",
+            "CSAFPID-277944",
+            "CSAFPID-279071",
+            "CSAFPID-279072",
+            "CSAFPID-279073",
+            "CSAFPID-279074",
+            "CSAFPID-279095",
+            "CSAFPID-280928",
+            "CSAFPID-285317",
+            "CSAFPID-295428",
+            "CSAFPID-303186"
+          ]
+        }
+      ],
+      "title": "Cisco IOS XR Software CLI Privilege Escalation Vulnerability"
+    },
+    {
+      "cve": "CVE-2026-20046",
+      "ids": [
+        {
+          "system_name": "Cisco Bug ID",
+          "text": "CSCwp87543"
+        }
+      ],
+      "notes": [
+        {
+          "category": "other",
+          "title": "Affected Product Comprehensiveness",
+          "text": "Complete."
+        }
+      ],
+      "product_status": {
+        "known_affected": [
+          "CSAFPID-258130",
+          "CSAFPID-258131",
+          "CSAFPID-265032",
+          "CSAFPID-273358",
+          "CSAFPID-279095"
+        ]
+      },
+      "release_date": "2026-03-11T16:00:00+00:00",
+      "remediations": [
+        {
+          "category": "vendor_fix",
+          "details": "Cisco has released software updates that address this vulnerability.",
+          "product_ids": [
+            "CSAFPID-258130",
+            "CSAFPID-258131",
+            "CSAFPID-265032",
+            "CSAFPID-273358",
+            "CSAFPID-279095"
+          ],
+          "url": "https://software.cisco.com"
+        },
+        {
+          "category": "workaround",
+          "details": "CVE-2026-20040: There are no workarounds that address this vulnerability.\r\n\r\nCVE-2026-20046: There is a workaround only for devices that have TACACS+ authentication, authorization, and accounting (AAA) command authorization configured. Administrators can use this feature to permit access only to commands that non-administrative users require and deny access to all other commands.\r\n\r\nWhile this workaround has been deployed and was proven successful in a test environment, customers should determine the applicability and effectiveness in their own environment and under their own use conditions. Customers should be aware that any workaround or mitigation that is implemented may negatively impact the functionality or performance of their network based on intrinsic customer deployment scenarios and limitations. Customers should not deploy any workarounds or mitigations before first evaluating the applicability to their own environment and any impact to such environment.",
+          "product_ids": [
+            "CSAFPID-258130",
+            "CSAFPID-258131",
+            "CSAFPID-265032",
+            "CSAFPID-273358",
+            "CSAFPID-279095"
+          ]
+        }
+      ],
+      "scores": [
+        {
+          "cvss_v3": {
+            "baseScore": 8.8,
+            "baseSeverity": "HIGH",
+            "vectorString": "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:C/C:H/I:H/A:H",
+            "version": "3.1"
+          },
+          "products": [
+            "CSAFPID-258130",
+            "CSAFPID-258131",
+            "CSAFPID-265032",
+            "CSAFPID-273358",
+            "CSAFPID-279095"
+          ]
+        }
+      ],
+      "title": "Cisco IOS XR Software CLI Privilege Escalation Vulnerability"
+    }
+  ]
+}

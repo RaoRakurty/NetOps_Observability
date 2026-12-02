@@ -57,27 +57,23 @@ func ImportFile(ctx context.Context, db DB, raw []byte) (int, error) {
 	err := db.WithTenant(ctx, "", true, func(tx pgx.Tx) error {
 		for _, st := range list {
 			// The nullable stamps stay NULL when the file has no value: a zero
-			// time written as a real timestamp would claim a capture that never
-			// happened.
-			var lastCap, changed *time.Time
-			if !st.LastCapture.IsZero() {
-				t := st.LastCapture.UTC()
-				lastCap = &t
-			}
-			if !st.ChangedAt.IsZero() {
-				t := st.ChangedAt.UTC()
-				changed = &t
-			}
+			// time written as a real timestamp would claim a capture (or a
+			// check) that never happened.
+			st = legacyState(st)
 			updated := st.UpdatedAt
 			if updated.IsZero() {
 				updated = time.Now().UTC()
 			}
 			if _, err := tx.Exec(ctx, `INSERT INTO config_drift_state
 			        (tenant_id, device_id, state, last_sha, golden_sha, lines_added,
-			         lines_removed, last_error, last_capture_at, changed_at, updated_at)
-			    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+			         lines_removed, last_error, last_capture_at, changed_at, updated_at,
+			         last_checked_at, last_verified_at, checked_by, check_method,
+			         drift_since, observed_sha, observed_at)
+			    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
 				st.TenantID, st.DeviceID, st.State, st.LastSHA, st.GoldenSHA, st.Added,
-				st.Removed, st.LastError, lastCap, changed, updated.UTC()); err != nil {
+				st.Removed, st.LastError, nullTime(st.LastCapture), nullTime(st.ChangedAt), updated.UTC(),
+				nullTime(st.LastCheckedAt), nullTime(st.LastVerifiedAt), st.CheckedBy, st.CheckMethod,
+				nullTime(st.DriftSince), st.ObservedSHA, nullTime(st.ObservedAt)); err != nil {
 				return fmt.Errorf("configdrift: import state of device %s (tenant %s): %w",
 					st.DeviceID, st.TenantID, err)
 			}

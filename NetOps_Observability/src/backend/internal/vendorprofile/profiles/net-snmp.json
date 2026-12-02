@@ -40,5 +40,57 @@
       },
       "hardening": {}
     }
+  ],
+  "advisory_sources": [
+    {
+      "id": "netsnmp-ghsa",
+      "kind": "ghsa",
+      "role": "primary",
+      "url": "https://api.github.com/repos/net-snmp/net-snmp/security-advisories",
+      "human_url": "https://github.com/net-snmp/net-snmp/security/advisories",
+      "index": "none",
+      "ua": "go_default",
+      "cadence": "24h",
+      "delta": [
+        "etag"
+      ],
+      "auth": "none",
+      "redistribution": "public",
+      "confidence": "verified_live",
+      "verified_at": "2026-12-02",
+      "notes": "60 requests/h unauthenticated; conditional GET returned 304"
+    },
+    {
+      "id": "netsnmp-cve5",
+      "kind": "cve5",
+      "role": "backstop",
+      "url": "ref:cve5",
+      "auth": "none",
+      "match": {
+        "cve5_assigners": [
+          "GitHub_M",
+          "VulnCheck"
+        ],
+        "cve5_vendors": [
+          "net-snmp"
+        ],
+        "cve5_products": [
+          "net-snmp",
+          "Net-SNMP"
+        ]
+      },
+      "confidence": "verified_live",
+      "verified_at": "2026-12-02"
+    },
+    {
+      "id": "osv-linux",
+      "kind": "osv",
+      "role": "enrich",
+      "url": "ref:global/osv-linux",
+      "auth": "none",
+      "platforms": [
+        "linux_kernel"
+      ]
+    }
   ]
 }

@@ -221,11 +221,11 @@ by `trap.bgp.cisco_bgp4`, tracker 376; LLDP-MIB, RSTP-MIB, OLD-CISCO-INTERFACES-
    now TYPED on both observers as `device_config_change`
    (`syslog.config.change`, `trap.config.change`) — with the five signature
    templates that consume it as an optional clause, so the kind is not inert.
-   The SYSLOG row ships `shadow: true` (counted, emits nothing) and contributes
-   nothing to the ingest screen: `%SYS-5-CONFIG_I` is 35 of the 100 noise slots
-   of the ratified V1 workload profile, so emitting would re-classify a third of
-   the V1 background — a profile version, which is the owner's call. The trap
-   row emits (V1 injects syslog only).
+   The SYSLOG row shipped `shadow: true` (counted, emitting nothing) until
+   2026-12-02, because `%SYS-5-CONFIG_I` is 35 of the 100 noise slots of the
+   ratified V1 workload profile; the owner then promoted it and versioned the
+   profile to V2 (tracker 220, `docs/scale/CORRELIX_REFERENCE_CAPACITY_V2.md`).
+   Both rows emit.
    A merge bug was fixed in the same file: the generator preserved a node's
    *existing* hint over the table, so a hint CHANGE could never propagate to an
    OID the index already held. That is why this value had stayed at `notice`.

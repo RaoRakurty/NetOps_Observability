@@ -55,6 +55,10 @@ STAGES, IN ORDER
   pins         V1 section 3: `tests/test_storm_scenario_profile.py` and
                `tests/test_workload_profiles.py` must both be green on the
                build under qualification (they carry the two pinned digests).
+               Then V1 section 2: the checked-out parser must classify none of
+               V1's declared noise arms. Since tracker 220 (2026-12-02) the
+               `%SYS-5-CONFIG_I` arm classifies, so a V1 leg is refused as
+               INVALID (exit 2) before it runs; `--skip-leg` records it only.
   candidate    what is actually deployed: every correlation replica's image id
                + started_at, the api image id + OCI revision + build time, the
                git HEAD and whether the tree is dirty, and the resolved
@@ -152,6 +156,33 @@ V1_PIN_TESTS = ("tests/test_storm_scenario_profile.py",
                 "tests/test_workload_profiles.py")
 V1_PHASES = ("preflight", "onboard", "burst", "drain", "correlation_completion",
              "accounting", "memflat", "stability", "cleanup")
+
+# V1 section 2: the background's noise arms are DECLARED never to classify. That
+# is a property of the parser as much as of the bytes, and since tracker 220
+# (2026-12-02, `syslog.config.change` emits) it no longer holds for the V1
+# `%SYS-5-CONFIG_I` arm. This probe asks the CHECKED-OUT parser, in its own
+# interpreter (the same one the pin tests use), which V1 noise arms classify; it
+# prints one JSON list. Any hit means a V1 leg run on this build would measure a
+# different workload (CORRELIX_REFERENCE_CAPACITY_V2.md section 3).
+V1_NOISE_PROBE = r"""
+import importlib.util, json, sys
+from datetime import datetime, timezone
+sys.path.insert(0, "src/correlation")
+import producers
+spec = importlib.util.spec_from_file_location("ml_v1_probe", "scripts/scale-miniladder.py")
+ml = importlib.util.module_from_spec(spec)
+sys.modules["ml_v1_probe"] = ml
+spec.loader.exec_module(ml)
+now = datetime.now(timezone.utc)
+hits = []
+for _w, app, tpl, sev in ml.Harness.EVENT_MIX_NOISE:
+    ev = {"hostname": "mlx-probe-00001", "appname": app,
+          "message": tpl.format(oct2=7, oct3=11) + " [mlx seq 1]", "severity": sev,
+          "timestamp": now.strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"}
+    if producers.syslog_control_signal(ev, "t1", now) is not None:
+        hits.append(app)
+print(json.dumps(hits))
+"""
 
 DEFAULT_MAX_LOAD1 = 6.0         # storm-s11 launched at 2.9; storm-s10 at 16-38
 DEFAULT_TENANT = "global"
@@ -996,6 +1027,35 @@ class Qualifier:
                             f"recorded number, so this build cannot be graded "
                             f"against V1")
             return self.record("pins", FAIL, ev)
+        return self.v1_noise_semantics(ev)
+
+    def v1_noise_semantics(self, ev: dict[str, Any]) -> str:
+        """V1 section 2 on the build under qualification: refuse to RUN a V1
+        leg when a V1 noise arm classifies (tracker 220). A historical leg
+        re-graded with --skip-leg was produced by the build that ran it, so
+        the finding is recorded and nothing is refused."""
+        argv = [sys.executable, "-c", V1_NOISE_PROBE]
+        rc, sout, serr = self.runner(argv, PYTEST_TIMEOUT, cwd=REPO_ROOT)
+        hits: Any = None
+        if rc == 0:
+            try:
+                hits = json.loads((sout.strip().splitlines() or [""])[-1])
+            except ValueError:
+                hits = None
+        if not isinstance(hits, list):
+            ev["reason"] = (f"could not ask the checked-out parser whether V1's "
+                            f"noise arms classify (rc={rc}): "
+                            f"{(serr or sout).strip()[-300:]}")
+            return self.record("pins", INVALID, ev)
+        ev["v1_noise_classifying"] = hits
+        if hits and not self.args.skip_leg:
+            ev["reason"] = (
+                f"V1 noise arm(s) {hits} classify on this build (tracker 220: "
+                f"syslog.config.change emits), so a V1 leg here would measure a "
+                f"different workload than the one V1 ratified. V1 is reproducible "
+                f"but not gradable on this build; qualify on "
+                f"CORRELIX_REFERENCE_CAPACITY_V2 once its leg of record exists")
+            return self.record("pins", INVALID, ev)
         return self.record("pins", PASS, ev)
 
     # -- stage c: candidate ------------------------------------------------
