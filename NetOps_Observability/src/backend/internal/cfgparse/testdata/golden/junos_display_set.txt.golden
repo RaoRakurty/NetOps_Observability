@@ -1,0 +1,28 @@
+dialect=junos-display-set form=set nodes=27
+L2 version 23.4R1.9  ⟨version | 23.4R1.9⟩
+L3 system host-name mx-edge-1  ⟨system | host-name | mx-edge-1⟩
+L4 system root-authentication encrypted-password $6$FAKEFAKE$NotARealHashForTestingOnly0000000000  ⟨system | root-authentication | encrypted-password | $6$FAKEFAKE$NotARealHashForTestingOnly0000000000⟩
+L5 system login message Authorized access only. Activity is logged.  ⟨system | login | message | Authorized access only. Activity is logged.⟩
+L6 system login user ops uid 2001  ⟨system | login | user | ops | uid | 2001⟩
+L7 system login user ops class super-user  ⟨system | login | user | ops | class | super-user⟩
+L8 system login user ops authentication encrypted-password $6$FAKEFAKE$NotARealHashForTestingOnly1111111111  ⟨system | login | user | ops | authentication | encrypted-password | $6$FAKEFAKE$NotARealHashForTestingOnly1111111111⟩
+L9 system services ssh root-login deny  ⟨system | services | ssh | root-login | deny⟩
+L10 system services ssh protocol-version v2  ⟨system | services | ssh | protocol-version | v2⟩
+L11 system services netconf ssh  ⟨system | services | netconf | ssh⟩
+L12 system services telnet  ⟨system | services | telnet⟩  [inactive]
+L13 system services web-management http interface fxp0.0  ⟨system | services | web-management | http | interface | fxp0.0⟩
+L14 system syslog host 192.0.2.50 any notice  ⟨system | syslog | host | 192.0.2.50 | any | notice⟩
+L15 system syslog file messages any notice  ⟨system | syslog | file | messages | any | notice⟩
+L16 system ntp server 192.0.2.60  ⟨system | ntp | server | 192.0.2.60⟩
+L17 snmp community FAKE-COMMUNITY authorization read-only  ⟨snmp | community | FAKE-COMMUNITY | authorization | read-only⟩
+L18 snmp community FAKE-COMMUNITY clients 192.0.2.0/24  ⟨snmp | community | FAKE-COMMUNITY | clients | 192.0.2.0/24⟩
+L19 interfaces ge-0/0/0 description WAN uplink  ⟨interfaces | ge-0/0/0 | description | WAN uplink⟩
+L20 interfaces ge-0/0/0 unit 0 family inet address 198.51.100.2/30  ⟨interfaces | ge-0/0/0 | unit | 0 | family | inet | address | 198.51.100.2/30⟩
+L21 interfaces ge-0/0/1 unit 0 family inet address 10.0.0.1/24  ⟨interfaces | ge-0/0/1 | unit | 0 | family | inet | address | 10.0.0.1/24⟩  [inactive]
+L22 interfaces lo0 unit 0 family inet filter input PROTECT-RE  ⟨interfaces | lo0 | unit | 0 | family | inet | filter | input | PROTECT-RE⟩
+L23 interfaces lo0 unit 0 family inet address 10.255.255.1/32  ⟨interfaces | lo0 | unit | 0 | family | inet | address | 10.255.255.1/32⟩
+L24 firewall family inet filter PROTECT-RE term SSH from protocol tcp  ⟨firewall | family | inet | filter | PROTECT-RE | term | SSH | from | protocol | tcp⟩
+L25 firewall family inet filter PROTECT-RE term SSH from destination-port ssh  ⟨firewall | family | inet | filter | PROTECT-RE | term | SSH | from | destination-port | ssh⟩
+L26 firewall family inet filter PROTECT-RE term SSH then accept  ⟨firewall | family | inet | filter | PROTECT-RE | term | SSH | then | accept⟩
+L27 protocols bgp group UPSTREAM type external  ⟨protocols | bgp | group | UPSTREAM | type | external⟩
+L28 protocols bgp group UPSTREAM neighbor 198.51.100.1 peer-as 64500  ⟨protocols | bgp | group | UPSTREAM | neighbor | 198.51.100.1 | peer-as | 64500⟩

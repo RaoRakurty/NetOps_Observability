@@ -1,0 +1,119 @@
+dialect=cisco-ios form=indented nodes=118
+L7 system
+  L8 system-ip             10.255.0.21
+  L9 overlay-id            1
+  L10 site-id               21
+  L11 port-offset           0
+  L12 control-session-pps   300
+  L13 admin-tech-on-failure
+  L14 sp-organization-name  "Example Lab Org"
+  L15 organization-name     "Example Lab Org"
+  L16 port-hop
+  L17 track-transport
+  L18 track-default-gateway
+  L19 console-baud-rate     9600
+  L20 vbond 192.0.2.10 port 12346
+L22 memory free low-watermark processor 68484
+L23 service timestamps debug datetime msec
+L24 service timestamps log datetime msec
+L25 service password-encryption
+L26 no service tcp-small-servers
+L27 no service udp-small-servers
+L28 platform qfp utilization monitor load 80
+L29 hostname cEdge-21
+L30 username admin privilege 15 secret 9 $9$FAKEFAKEFAKEFAKE$NotARealHashValue000000000000000000000
+L31 enable secret 9 $9$FAKEFAKEFAKEFAKE$NotARealHashValue111111111111111111111
+L32 vrf definition 10
+  L33 rd 1:10
+  L34 address-family ipv4
+    L35 route-target export 1:10
+    L36 route-target import 1:10
+  L39 address-family ipv6
+L42 vrf definition Mgmt-intf
+  L43 description Transport VPN 512
+  L44 rd          1:512
+  L45 address-family ipv4
+L48 no ip http server
+L49 ip http secure-server
+L50 ip http access-class 23
+L51 ip ssh version 2
+L52 ip scp server enable
+L53 ip route 0.0.0.0 0.0.0.0 198.51.100.1
+L54 aaa new-model
+L55 aaa authentication login default local
+L56 aaa authorization exec default local
+L57 logging host 192.0.2.50
+L58 ntp server 192.0.2.60
+L59 ntp authenticate
+L60 snmp-server community FAKE-COMMUNITY-RO RO 23
+L61 snmp-server location lab-rack-21
+L62 interface GigabitEthernet1
+  L63 description WAN-INET
+  L64 no shutdown
+  L65 arp timeout 1200
+  L66 ip address 198.51.100.21 255.255.255.0
+  L67 no ip redirects
+  L68 no ip proxy-arp
+  L69 ip mtu    1500
+  L70 mtu 1500
+  L71 negotiation auto
+L73 interface GigabitEthernet2
+  L74 description LAN
+  L75 no shutdown
+  L76 vrf forwarding 10
+  L77 ip address 10.21.0.1 255.255.255.0
+  L78 ip proxy-arp
+  L79 negotiation auto
+L81 interface Tunnel1
+  L82 no shutdown
+  L83 ip unnumbered GigabitEthernet1
+  L84 tunnel source GigabitEthernet1
+  L85 tunnel mode sdwan
+L87 control-plane
+  L88 service-policy input COPP
+L90 banner motd
+  L91 [text] **************************************************
+  L92 [text] *  Authorized access only. Activity is logged.   *
+  L93 [text] *  line vty 0 4 / transport input telnet         *
+  L94 [text] **************************************************
+L96 banner exec
+  L96 [text] Session recorded
+L97 line con 0
+  L98 exec-timeout 5 0
+  L99 stopbits 1
+L100 line vty 0 4
+  L101 access-class 23 in
+  L102 exec-timeout 10 0
+  L103 transport input ssh
+L104 line vty 5 15
+  L105 access-class 23 in
+  L106 transport input ssh
+L108 sdwan
+  L109 interface GigabitEthernet1
+    L110 tunnel-interface
+      L111 encapsulation ipsec weight 1
+      L112 no border
+      L113 color biz-internet
+      L114 no allow-service bgp
+      L115 allow-service dhcp
+      L116 allow-service dns
+      L117 allow-service icmp
+      L118 no allow-service sshd
+      L119 no allow-service netconf
+  L122 appqoe
+    L123 no tcpopt enable
+  L125 omp
+    L126 no shutdown
+    L127 send-path-limit  4
+    L128 ecmp-limit       4
+    L129 graceful-restart
+    L130 timers
+      L131 holdtime               60
+      L132 graceful-restart-timer 43200
+    L134 address-family ipv4
+      L135 advertise bgp
+      L136 advertise connected
+      L137 advertise static
+L141 security
+  L142 ipsec
+    L143 integrity-type esp ip-udp-esp

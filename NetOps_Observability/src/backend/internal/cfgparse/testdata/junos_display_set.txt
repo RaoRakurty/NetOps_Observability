@@ -1,0 +1,30 @@
+## Last commit: 2026-11-30 10:00:00 UTC by admin
+set version 23.4R1.9
+set system host-name mx-edge-1
+set system root-authentication encrypted-password "$6$FAKEFAKE$NotARealHashForTestingOnly0000000000"
+set system login message "Authorized access only. Activity is logged."
+set system login user ops uid 2001
+set system login user ops class super-user
+set system login user ops authentication encrypted-password "$6$FAKEFAKE$NotARealHashForTestingOnly1111111111"
+set system services ssh root-login deny
+set system services ssh protocol-version v2
+set system services netconf ssh
+set system services telnet
+set system services web-management http interface fxp0.0
+set system syslog host 192.0.2.50 any notice
+set system syslog file messages any notice
+set system ntp server 192.0.2.60
+set snmp community FAKE-COMMUNITY authorization read-only
+set snmp community FAKE-COMMUNITY clients 192.0.2.0/24
+set interfaces ge-0/0/0 description "WAN uplink"
+set interfaces ge-0/0/0 unit 0 family inet address 198.51.100.2/30
+set interfaces ge-0/0/1 unit 0 family inet address 10.0.0.1/24
+set interfaces lo0 unit 0 family inet filter input PROTECT-RE
+set interfaces lo0 unit 0 family inet address 10.255.255.1/32
+set firewall family inet filter PROTECT-RE term SSH from protocol tcp
+set firewall family inet filter PROTECT-RE term SSH from destination-port ssh
+set firewall family inet filter PROTECT-RE term SSH then accept
+set protocols bgp group UPSTREAM type external
+set protocols bgp group UPSTREAM neighbor 198.51.100.1 peer-as 64500
+deactivate system services telnet
+deactivate interfaces ge-0/0/1

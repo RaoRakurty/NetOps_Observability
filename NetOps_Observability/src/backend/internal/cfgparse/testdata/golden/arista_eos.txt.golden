@@ -1,0 +1,50 @@
+dialect=arista-eos form=indented nodes=49
+L6 no aaa root
+L8 username admin privilege 15 role network-admin secret sha512 $6$FAKEFAKE$NotARealHashForTestingOnly
+L10 management api http-commands
+  L11 protocol https
+  L12 no shutdown
+L14 management api gnmi
+  L15 transport grpc default
+    L16 ssl profile GNMI-TLS
+L18 service routing protocols model multi-agent
+L20 hostname leaf2
+L21 ip name-server vrf MGMT 192.0.2.53
+L23 banner login
+  L24 [text] Authorized access only.
+  L25 [text] transport input telnet is not a config statement here
+L28 banner motd
+  L29 [text] Lab leaf2
+L32 logging host 192.0.2.50
+L34 ntp server vrf MGMT 192.0.2.60
+L36 snmp-server community FAKE-COMMUNITY ro SNMP-ACL
+L38 spanning-tree mode mstp
+L40 aaa authorization exec default local
+L42 vlan 10
+  L43 name web
+L45 vrf instance MGMT
+L47 interface Ethernet1
+  L48 description spine1
+  L49 mtu 9214
+  L50 no switchport
+  L51 ip address 10.1.0.1/31
+L53 interface Ethernet2
+  L54 description spine2
+  L55 mtu 9214
+  L56 no switchport
+  L57 ip address 10.1.0.3/31
+L59 interface Management1
+  L60 vrf MGMT
+  L61 ip address 192.0.2.12/24
+L63 ip routing
+L64 no ip routing vrf MGMT
+L66 router bgp 65012
+  L67 router-id 10.255.0.12
+  L68 neighbor SPINES peer group
+  L69 neighbor SPINES remote-as 65000
+  L70 neighbor 10.1.0.0 peer group SPINES
+  L72 address-family ipv4
+    L73 neighbor SPINES activate
+L75 management ssh
+  L76 idle-timeout 15
+  L77 authentication mode password

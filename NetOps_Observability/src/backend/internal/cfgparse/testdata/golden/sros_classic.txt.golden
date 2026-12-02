@@ -1,0 +1,36 @@
+dialect=nokia-sros-classic form=indented nodes=35
+L6 configure
+  L10 system
+    L11 name "sr-pe-1"
+    L12 snmp
+      L13 packet-size 9216
+      L14 no shutdown
+    L16 login-control
+      L17 ssh
+        L18 inbound-max-sessions 5
+      L20 telnet
+        L21 no inbound-max-sessions
+      L23 pre-login-message "Authorized access only"
+    L25 security
+      L26 telnet-server
+      L27 ftp-server
+      L28 snmp
+        L29 community "FAKE-COMMUNITY" hash2 r version both
+      L31 ssh
+        L32 preserve-key
+    L35 time
+      L36 ntp
+        L37 server 192.0.2.60
+        L38 no shutdown
+  L45 port 1/1/1
+    L46 description "to-pe-2"
+    L47 ethernet
+    L49 no shutdown
+  L54 router Base
+    L55 interface "system"
+      L56 address 10.255.0.1/32
+      L57 no shutdown
+    L59 interface "to-pe-2"
+      L60 address 10.0.0.1/31
+      L61 port 1/1/1
+      L62 no shutdown
