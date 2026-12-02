@@ -235,10 +235,11 @@ rules:
         tag: {var: tag}
       omit_empty: [link_cause]
 
-  # The commit landed (`UI_COMMIT_COMPLETED`). The request line, `UI_COMMIT`, is the
-  # vendor-neutral shadow row's (events.yaml syslog.config.change), and this row answers
-  # only the completion, so a commit is one change and nothing here re-classifies the V1
-  # workload profile, which carries no Junos line. Info: it corroborates, never confirms.
+  # The commit landed (`UI_COMMIT_COMPLETED`). This row answers only the completion, so
+  # a commit is one change: the request line, `UI_COMMIT`, types nothing. The vendor-
+  # neutral `syslog.config.change` (events.yaml) sits ahead of this row and, since it
+  # began emitting on 2026-12-02, deliberately names no Junos arm, so it never takes this
+  # line. Info: it corroborates, never confirms.
   - rule_id: syslog.junos.config.commit_completed
     lane: syslog
     source: syslog

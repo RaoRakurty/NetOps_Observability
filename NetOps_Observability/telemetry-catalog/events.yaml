@@ -259,7 +259,19 @@ version: 1
 # (event types `ftmd_interface_name_map`, `control-connection-state-change`). The rows
 # that read those lines are keyed on the text, so every signal is byte-identical.
 #
-parser_rev: 2026-11-30-headlines
+# 2026-12-02-config-change-syslog (owner decision 2026-12-02, tracker 220):
+# `syslog.config.change` leaves shadow and EMITS `device_config_change` (info) for
+# IOS/IOS-XE and EOS `%SYS-5-CONFIG_I` and NX-OS `%VSHD-5-VSHD_SYSLOG_CONFIG_I`, beside
+# its trap twin; its `CONFIG_I` marker joins the ingest screen. Two grammar edits make
+# an EMITTING row safe: the mnemonic must END at `CONFIG_I` (a `..._CONFIG_INVALID`-
+# style fault is not a change), and the Junos `UI_COMMIT` arms are gone, so the pack's
+# `syslog.junos.config.commit_completed` keeps answering the completion alone (one commit,
+# one change; that row's signals are byte-identical). The IOS/NX-OS/EOS native_id and
+# attrs are the shapes the shadow row computed. The ratified V1 workload profile used
+# `%SYS-5-CONFIG_I` as noise, so the profile is versioned to V2 (`EVENT_MIX_NOISE_V2`,
+# `docs/scale/CORRELIX_REFERENCE_CAPACITY_V2.md`).
+#
+parser_rev: 2026-12-02-config-change-syslog
 
 # ══ SCHEMA: a `rules:` row ═══════════════════════════════════════════════════
 #
@@ -1301,9 +1313,16 @@ rules:
   #                  on 10.1.1.1@pts/0
   #   Arista EOS   : ConfigAgent: %SYS-5-CONFIG_I: Configured from console by
   #                  admin on vty1   (appname is the agent, mnemonic in the msg
-  #                  — which is why the guard reads `ctoken_msg_u`, not `tag`)
-  #   Junos        : mgd[…]: UI_COMMIT: User 'admin' requested 'commit'
-  #                  operation (comment: none)
+  #                  — which is why the guard reads `msg` as well as `ctoken`)
+  #
+  # JUNOS IS NOT THIS ROW'S (2026-12-02). Junos logs a commit twice —
+  # `UI_COMMIT` when it is requested, `UI_COMMIT_COMPLETED` when it lands — and
+  # the vendor pack's `syslog.junos.config.commit_completed` answers the
+  # completion alone, so one commit is one change. This row sits AHEAD of every
+  # pack row, so while it was shadow its Junos arms only counted; emitting, they
+  # would have taken the completion away from the pack row (a new rule_id and
+  # native_id for a line that has emitted since 2026-11-09) and typed the request
+  # as a second change. Junos stays exactly as it was.
   - rule_id: syslog.config.change
     lane: syslog
     source: syslog
@@ -1311,68 +1330,70 @@ rules:
     entity_type: device
     family: null
     fidelity_status: doc_claimed
-    vendors: [cisco, arista, juniper]
-    markers: [CONFIG_I, UI_COMMIT]
+    vendors: [cisco, arista]
+    markers: [CONFIG_I]
     severity: info
-    # SHIPS AS SHADOW (A8): evaluated and COUNTED
-    # (`corr_parser_shadow_hits_total{rule_id}`), emits nothing, falls through.
+    # EMITS (owner decision 2026-12-02, tracker 220). It shipped SHADOW from
+    # 2026-09-03 for a WORKLOAD reason, never a grammar one: `%SYS-5-CONFIG_I`
+    # is 35 of the 100 NOISE slots of the ratified V1 workload profile
+    # (`scripts/scale-miniladder.py EVENT_MIX_NOISE`), 33 % of the V1
+    # background, declared there as a line that NEVER classifies, so emitting it
+    # re-classifies a third of the stream every CORRELIX_REFERENCE_CAPACITY_V1
+    # number was measured on. The owner chose to promote the row and VERSION the
+    # profile: `EVENT_MIX_NOISE_V2` moves that share to an inert line and the
+    # `-v2` profiles run on it (`docs/scale/CORRELIX_REFERENCE_CAPACITY_V2.md`,
+    # numbers PENDING a rig re-measure). V1's injected bytes are unchanged and
+    # stay reproducible; on this build its CONFIG_I share classifies, which is
+    # why V1 is no longer the profile to qualify a new build on.
     #
-    # WHY, and it is not about the grammar. `%SYS-5-CONFIG_I` is 35 of the 100
-    # NOISE slots of the RATIFIED V1 workload profile
-    # (`scripts/scale-miniladder.py EVENT_MIX_NOISE`) — 33 % of the V1
-    # background — declared there as a line that NEVER classifies. An emitting
-    # rule re-classifies a third of the V1 stream, which is a SEMANTIC CHANGE to
-    # the profile every capacity number in CORRELIX_REFERENCE_CAPACITY_V1 was
-    # measured on, not a parser improvement. Versioning that profile is the
-    # owner's call, so the row ships shadow and the promotion is a one-line
-    # `shadow: false` once a V2 profile exists.
+    # One symptom, two observers. The TRAP twin (`trap.config.change`) emits the
+    # same kind, entity shape and `changed` state. A box that sends both yields
+    # two signals (different `source`, so different signal_ids) on ONE node
+    # when the two spellings of the device agree (`entity_type:entity_id:kind`;
+    # stage [1] identity canonicalisation makes them agree). A template clause is
+    # satisfied once, so the optional bonus is not doubled; both witnesses are
+    # control_plane, so they can never be each other's cross-modality confirming
+    # pair, and with E1 (`CORR_ORIGIN_OBSERVER`) they are one origin.
     #
-    # The TRAP twin (`trap.config.change`) emits: V1 injects syslog only, so it
-    # re-classifies nothing. One symptom, two observers — for now only one of
-    # them speaks.
-    shadow: true
-    # THE GUARD IS FOUR EAGER LITERAL TESTS, ON PURPOSE — this rule sits near the
-    # BOTTOM of the syslog lane, so every line the typed rules above declined
-    # runs it, and the hot path is the line that matches NOTHING.
-    #   * `ctoken` (appname + facility + event_type, upper) and `msg` (raw) are
-    #     both built EAGERLY once per line. `ctoken_msg_u` / `msg_u` are LAZY:
-    #     the first rule that reads one pays `.upper()` on the whole message —
-    #     up to 2 KB, allocated, for every line in the estate. Reading one here
-    #     measured +0.14x on the A3 interpreter-vs-branch-code cost gate.
-    #   * the message half is CASE-SENSITIVE against the raw text, which is
-    #     sound because a syslog MNEMONIC is upper-case on the wire by vendor
-    #     convention (`%SYS-5-CONFIG_I`, `UI_COMMIT`) — that is what makes the
-    #     cheap field usable at all.
-    #   * a homogeneous `any` of simple eager `contains` is FUSED by the
-    #     compiler into one closure with an inline loop (rule_model
-    #     `_fused_contains`), so this is one call, not four.
+    # NOT CLAIMED: Arista EOS configuration-session commit mnemonics. No captured
+    # line and no fetched-verified mnemonic exists for them here, and a guessed
+    # literal would be a fabricated grammar; a session commit EOS logs as
+    # `%SYS-5-CONFIG_I` is covered by the arms below.
+    shadow: false
+    # THE GUARD: a FUSED literal screen, then a word-boundary check.
+    # This rule sits near the BOTTOM of the syslog lane, so every line the typed
+    # rules above declined runs it, and the hot path is the line that matches
+    # NOTHING.
+    #   * the first child is a homogeneous `any` of eager `contains`, which the
+    #     compiler FUSES into one closure with an inline loop (rule_model
+    #     `_fused_contains`). `ctoken` (appname + facility + event_type, upper)
+    #     and `msg` (raw) are built EAGERLY once per line; `ctoken_msg_u` /
+    #     `msg_u` are LAZY and reading one here measured +0.14x on the A3
+    #     interpreter-vs-branch-code cost gate. The message half is
+    #     CASE-SENSITIVE against the raw text: a syslog MNEMONIC is upper-case
+    #     on the wire by vendor convention.
+    #   * the second child runs only on a line that already holds `CONFIG_I`,
+    #     and requires the mnemonic to END there. A bare substring would also
+    #     take a `..._CONFIG_INVALID`-style mnemonic, and now that the row EMITS
+    #     that would retype a fault the generic net admits at warning or worse
+    #     as an info change. NX-OS `VSHD_SYSLOG_CONFIG_I` ends in it too.
+    #   * NOT an `appname == ConfigAgent` arm: the agent logs more than changes,
+    #     and matching the PROCESS rather than the event would claim all of it.
     guard:
-      any:
-        # IOS/XE + EOS %SYS-5-CONFIG_I and NX-OS %VSHD-5-VSHD_SYSLOG_CONFIG_I
-        # (the NX-OS mnemonic ENDS in CONFIG_I, so one literal covers both).
-        - {contains: [ctoken, 'CONFIG_I']}
-        # Junos UI_COMMIT / UI_COMMIT_COMPLETED (`mgd` is the appname, so the
-        # mnemonic is in the MESSAGE — hence the msg arms below).
-        - {contains: [ctoken, 'UI_COMMIT']}
-        # …and the same two mnemonics when the vendor puts them in the message
-        # instead of the appname: Arista's `ConfigAgent: %SYS-5-CONFIG_I: …`
-        # and Junos's `mgd[…]: UI_COMMIT: …`.
-        #
-        # NOT an `appname == ConfigAgent` arm: the agent logs more than changes,
-        # and matching the PROCESS rather than the event would claim all of it.
-        - {contains: [msg, 'CONFIG_I']}
-        - {contains: [msg, 'UI_COMMIT']}
+      all:
+        - any:
+            - {contains: [ctoken, 'CONFIG_I']}
+            - {contains: [msg, 'CONFIG_I']}
+        - any:
+            - {re: [ctoken, 'CONFIG_I\b']}
+            - {re: [msg, 'CONFIG_I\b']}
     extract:
-      # WHO. "…by admin on vty0" (Cisco/Arista/NX-OS) | "User 'admin' requested"
-      # (Junos). Bounded: this is untrusted device text on the event loop.
-      user:
-        re:
-          - [msg, '\bby\s+([\w.\-\\@]{1,64})', 1, 'i']
-          - [msg, "\\bUser\\s+'([^'\\n]{1,64})'", 1, 'i']
-      # WHERE FROM. "Configured from console|vty0|nvram|memory|vty". Junos names
-      # no source on the commit line (it is in the separate UI_LOGIN_EVENT), so
-      # it stays EMPTY rather than being guessed — an invented source would be
-      # indistinguishable from an observed one in the timeline.
+      # WHO. "…by admin on vty0". Bounded: this is untrusted device text on the
+      # event loop.
+      user: {re: [[msg, '\bby\s+([\w.\-\\@]{1,64})', 1, 'i']]}
+      # WHERE FROM. "Configured from console|vty0|nvram|memory|vty". A line that
+      # names no source leaves it EMPTY rather than guessed — an invented source
+      # would be indistinguishable from an observed one in the timeline.
       source: {re: [[msg, '\bConfigured\s+from\s+([\w./\-]{1,32})', 1, 'i']]}
       # WHICH SESSION. "…by admin on vty0" (IOS) | "…on 10.1.1.1@pts/0"
       # (NX-OS). Part of the identity: two operators committing in the same
@@ -1380,15 +1401,9 @@ rules:
       # ANCHORED ON THE USER TAIL, not on a bare "on": the message is untrusted
       # device text and the first `on` in some other clause is not a session.
       line: {re: [[msg, '\bby\s+[\w.\-\\@]{1,64}\s+on\s+([\w.@/\-]{1,48})', 1, 'i']]}
-      # Junos logs the commit TWICE — `UI_COMMIT` when it is requested and
-      # `UI_COMMIT_COMPLETED` when it lands. They are two observations of one
-      # change and must not share an identity, so the completion is its own
-      # method (checked FIRST: `UI_COMMIT_COMPLETED` contains `UI_COMMIT`).
-      method:
-        case:
-          - {when: {contains: [ctoken_msg_u, 'UI_COMMIT_COMPLETED']}, value: commit_completed}
-          - {when: {contains: [ctoken_msg_u, 'UI_COMMIT']}, value: commit}
-          - {when: {always: true}, value: config_i}
+      # Kept in the identity and the attrs so a stored signal says which grammar
+      # it came from (Junos completions carry `commit_completed`, from the pack).
+      method: {const: config_i}
       state: {const: changed}
     emit:
       kind: device_config_change

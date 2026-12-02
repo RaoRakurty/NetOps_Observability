@@ -159,8 +159,8 @@ def test_runtime_rule_supply_excludes_grammar_only_rows() -> None:
 
 def test_shadow_rows_supply_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
     # A shadow row matches and is counted, but never emits a signal, so it must
-    # not score as supply. syslog.config.change ships shadow (tracker 220) and
-    # used to show syslog as supplying config_change.
+    # not score as supply. syslog.config.change shipped shadow until 2026-12-02
+    # (tracker 220) and used to show syslog as supplying config_change.
     rows = [
         {"source": "syslog", "kind": "device_config_change", "shadow": True},
         {"source": "syslog", "kind": "link_state_change"},
@@ -169,18 +169,20 @@ def test_shadow_rows_supply_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
     assert S.rule_kinds("syslog") == frozenset({"link_state_change"})
 
 
-def test_syslog_config_change_is_declared_dormant(model: dict, analysis: dict) -> None:
-    """The vendor-neutral row stays shadow (tracker 220); since tracker 387 wave 1 the
-    supply comes only from vendor-pack rows, which are doc_claimed."""
+def test_syslog_config_change_is_supplied_by_the_vendor_neutral_row(model: dict, analysis: dict) -> None:
+    """Tracker 220 (owner, 2026-12-02): the vendor-neutral row EMITS beside the
+    vendor-pack rows (SR OS, Junos), so syslog supplies `device_config_change` for
+    IOS/IOS-XE/NX-OS/EOS too. Every emitting row is still doc_claimed."""
     syslog = next(src for src in model["sources"] if src["id"] == "syslog")
     assert "config_change" not in syslog["gaps"]
     _, rows = B.load()
-    emitting = [r for r in rows if r["kind"] == "device_config_change"
-                and r["source"] == "syslog" and not r.get("shadow")]
-    assert emitting and all(r["rule_id"].startswith(("syslog.sros.", "syslog.junos."))
-                            for r in emitting)
-    assert all(r.get("fidelity_status") == "doc_claimed" for r in emitting)
-    assert next(r for r in rows if r["rule_id"] == "syslog.config.change")["shadow"] is True
+    emitting = {r["rule_id"]: r for r in rows if r["kind"] == "device_config_change"
+                and r["source"] == "syslog" and not r.get("shadow")}
+    assert "syslog.config.change" in emitting
+    assert all(rid == "syslog.config.change" or rid.startswith(("syslog.sros.", "syslog.junos."))
+               for rid in emitting), sorted(emitting)
+    assert all(r.get("fidelity_status") == "doc_claimed" for r in emitting.values())
+    assert "device_config_change" in S.rule_kinds("syslog")
 
 
 def test_single_source_device_profiles_are_scored(analysis: dict) -> None:

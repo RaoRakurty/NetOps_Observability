@@ -423,7 +423,8 @@ fixtures:
     severity: notice
     message: '%SYS-5-CONFIG_I: Configured from console by admin on vty0'
     expect: {}
-    signal: null
+    # Since 2026-12-02 (tracker 220) the vendor-neutral syslog.config.change emits.
+    signal: {rule_id: syslog.config.change, kind: device_config_change, severity: info, opens_alone: false, state: changed}
 
 # What an operator checks first per fault family (tracker 387 event model; `guidance`,
 # `basis: pack_guidance`). Advice, never evidence. Commands are the IOS XR CLI.

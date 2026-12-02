@@ -3,7 +3,7 @@
 
 # Telemetry Coverage Matrix — what Correlix recognizes
 
-Derived from `telemetry-catalog/events.yaml` at **parser_rev `2026-11-30-headlines`**, plus the metric-episode lane reconstructed from
+Derived from `telemetry-catalog/events.yaml` at **parser_rev `2026-12-02-config-change-syslog`**, plus the metric-episode lane reconstructed from
 `src/backend/collectors/metric_events.go` (`rcaMetricFamilies`) and
 `src/correlation/main.py` (`metric_identity`). Nothing here is written by
 hand: `coverage_matrix.py --check` fails CI if this file and the catalog
@@ -40,7 +40,7 @@ engine treats them as such. Fidelity is the catalog's ladder
 | **`controller_control_connection_loss`** | `syslog.sdwan.control_connection.down` | `trap.sdwan.control_connection`, `trap.sdwan.omp` | — | `cisco` | syslog: doc_claimed · trap: doc_claimed |
 | **`controller_control_connection_loss_clear`** | `syslog.sdwan.control_connection.up` | `trap.sdwan.control_connection.clear`, `trap.sdwan.omp.clear` | — | `cisco` | syslog: doc_claimed · trap: doc_claimed |
 | **`device_alarm`** | `syslog.sdwan.fp.default_mac`, `syslog.sdwan.ftmd.interface_dump`, `syslog.sdwan.snmp_agent.poll_error`, `syslog.sros.clear`, `syslog.sros.config.saved`, `syslog.sros.equipment.failure`, `syslog.sros.port.alarm`, `syslog.standard.kernel_hrtimer_slow`, `syslog.standard.ospf_dd_two_way`, `syslog.standard.sshd_banner_probe` | `trap.sdwan.omp_tloc_change` | — | `any`, `cisco`, `nokia` | syslog: doc_claimed/lab_validated · trap: doc_claimed |
-| **`device_config_change`** | `syslog.junos.config.commit_completed`, `syslog.sros.config.change` | `trap.config.change` | — | `cisco`, `juniper`, `nokia` | syslog: doc_claimed · trap: doc_claimed |
+| **`device_config_change`** | `syslog.config.change`, `syslog.junos.config.commit_completed`, `syslog.sros.config.change` | `trap.config.change` | — | `arista`, `cisco`, `juniper`, `nokia` | syslog: doc_claimed · trap: doc_claimed |
 | **`device_resource_anomaly`** | `syslog.sdwan.cpu_high.critical`, `syslog.sdwan.cpu_high.warning` | `trap.resource.cpu_threshold`, `trap.sdwan.cpu_threshold`, `trap.sdwan.memory_threshold` | — | `cisco` | syslog: lab_validated · trap: doc_claimed |
 | **`device_resource_anomaly_clear`** | `syslog.sdwan.cpu_high.clear`, `syslog.sdwan.cpu_normal.clear` | `trap.resource.cpu_threshold.clear`, `trap.sdwan.cpu_threshold.clear`, `trap.sdwan.memory_threshold.clear` | — | `cisco` | syslog: lab_validated · trap: doc_claimed/lab_validated |
 | `device_restart` | — | `trap.device.restart`, `trap.device.restart.event_type` | — | `any`, `standard` | trap: code |
@@ -129,16 +129,6 @@ waiting for a recovery line.
 | `syslog.generic.device_alarm` | syslog | Anything the typed rules declined that the DEVICE itself flagged at warning or worse. Below that floor it stays a searchable log and is never RCA evidence. |
 | `trap.generic.device_alarm` | trap | Anything the typed rules declined that the DEVICE itself flagged at warning or worse. Below that floor it stays a searchable log and is never RCA evidence. |
 
-## Measured but not emitting (`shadow`)
-
-A shadow row is evaluated on real traffic and COUNTED (`corr_parser_shadow_hits_total{rule_id}`)
-and emits nothing. It is NOT coverage and is excluded from every count above —
-it is a finished grammar whose promotion is blocked on something other than itself.
-
-| Rule | Symptom it would emit | Vendors | Blocked on |
-|---|---|---|---|
-| `syslog.config.change` | `device_config_change` | `arista`, `cisco`, `juniper` | `%SYS-5-CONFIG_I` is 35 of the 100 noise slots of the ratified V1 workload profile (`scripts/scale-miniladder.py EVENT_MIX_NOISE`), declared there as a line that never classifies. Emitting would re-classify a third of the V1 background — a semantic change to the profile every CORRELIX_REFERENCE_CAPACITY_V1 number was measured on. Promotion is `shadow: false` once that profile is versioned. |
-
 ## Audited and NOT promoted (A9)
 
 Every symptom below has a real trap. Each is left as a generic
@@ -181,12 +171,13 @@ A9b closes it in the order the change had to happen:
    floor at all. Pinned by `src/correlation/test_config_change_symptom.py` against
    the checked-in index *and* end to end through the trap producer.
 2. **The kind** — `device_config_change` (entity `device`, state `changed`), on
-   BOTH observers: `syslog.config.change` (IOS/NX-OS `CONFIG_I`, EOS ConfigAgent,
-   Junos `UI_COMMIT`) and `trap.config.change`. The SYSLOG half ships
-   `shadow: true` — counted, emitting nothing — because that line is a third of
-   the ratified V1 workload profile's declared noise; see the shadow table
-   above. The trap half emits: V1 injects syslog only, so it re-classifies
-   nothing. `user` and `source` ride as
+   BOTH observers: `syslog.config.change` (IOS/IOS-XE/NX-OS/EOS `CONFIG_I`; Junos
+   commits come from the pack row `syslog.junos.config.commit_completed`)
+   and `trap.config.change`. Both halves EMIT. The
+   syslog half shipped `shadow: true` from 2026-09-03 to 2026-12-02 because
+   `%SYS-5-CONFIG_I` was a third of the ratified V1 workload profile's declared
+   noise; the owner promoted it and versioned the profile to V2 (tracker 220,
+   `docs/scale/CORRELIX_REFERENCE_CAPACITY_V2.md`). `user` and `source` ride as
    attributes and NEVER as grounding tokens — a username is not an
    infrastructure identity, and tokening `admin` would weld every box that
    operator ever touched into one correlation object (tracker 168).

@@ -489,7 +489,8 @@ PRE_184: list[tuple[str, str, str, tuple[str | None, str | None, str | None], st
      "Line protocol on Interface Ethernet1, changed state to up", "notice",
      ("link_state_change", "cov-dev-1:Ethernet1", "up"), ""),
     ("%SYS-5-CONFIG_I", "Configured from console", "notice",
-     (None, None, None), ""),
+     ("device_config_change", "cov-dev-1", "changed"),
+     "220: was (None, None, None) — syslog.config.change emits since 2026-12-02"),
     ("%LLDP-5-NEIGHBOR_NEW",
      ("LLDP neighbor with chassisId 0c00.842b.3c00 and portId aac1.ab21.c775 "
      "added on interface Ethernet2"), "notice",
@@ -586,6 +587,11 @@ def test_every_pre_existing_line_still_yields_its_kind(tag, msg, sev, expect, de
 def test_the_regression_pin_covers_every_declared_delta():
     """Exactly the five symptoms tracker 184 names carry a delta; a sixth
     appearing here means the change grew beyond its bounded context."""
-    deltas = [row[0] for row in PRE_184 if row[4]]
+    deltas = [row[0] for row in PRE_184 if row[4].startswith("184:")]
     assert deltas == ["BGP-5-NBR_RESET", "BGP-4-MAXPFX", "BGP-3-NOTIFICATION",
                       "SPANTREE-5-TOPOTRAP", "SW_MATM-4-MACFLAP_NOTIF"]
+    # Later deliberate deltas, each named by its own tracker and nothing else:
+    # tracker 220 (owner, 2026-12-02) — syslog.config.change emits.
+    later = [(row[0], row[4].split(":", 1)[0]) for row in PRE_184
+             if row[4] and not row[4].startswith("184:")]
+    assert later == [("%SYS-5-CONFIG_I", "220")]

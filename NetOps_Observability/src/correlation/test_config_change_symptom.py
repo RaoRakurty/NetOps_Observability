@@ -31,10 +31,13 @@ WHAT THIS FILE PINS, in the order the change had to happen:
   5. IT CHANGES NOTHING ELSE — a V1 stream that carries no config change scores
      byte-identically with and without the new clauses, `catalog_version` apart,
      and the tracker-157 structural gate is untouched.
+  6. ONE SYMPTOM, TWO OBSERVERS, ONE COUNT (tracker 220, 2026-12-02, when the
+     syslog row began to emit) — a box that sends the trap AND the syslog line
+     yields one node, a clause satisfied once and the same rank and verdict as
+     either observer alone.
 """
 from __future__ import annotations
 
-import contextlib
 import json
 import os
 import re
@@ -89,36 +92,9 @@ POSITIVE = [r for r in ROWS if "NEAR-MISS" not in r["_case"]]
 NEAR_MISS = [r for r in ROWS if "NEAR-MISS" in r["_case"]]
 
 
-@contextlib.contextmanager
-def promoted():
-    """Run the SHADOW syslog row as if `shadow: false`.
-
-    `syslog.config.change` ships shadow — evaluated, COUNTED, emits nothing —
-    for a WORKLOAD reason, not a parser one: `%SYS-5-CONFIG_I` is 35 of the 100
-    noise slots of the ratified V1 profile (`scripts/scale-miniladder.py
-    EVENT_MIX_NOISE`), declared there as a line that never classifies, so
-    emitting would re-classify a third of the V1 background and silently
-    re-baseline every CORRELIX_REFERENCE_CAPACITY_V1 number. Promotion is the
-    one-line `shadow: false` once that profile is versioned — and this context
-    manager is how the grammar is PROVEN before that day rather than after it.
-    """
-    from dataclasses import replace
-    rules = tuple(replace(r, shadow=False) if r.shadow else r
-                  for r in P._SYSLOG_RULES)
-    before = P._SYSLOG_PLAN
-    P._SYSLOG_PLAN = P._plan(rules)
-    try:
-        yield
-    finally:
-        P._SYSLOG_PLAN = before
-
-
 def classify(fx: dict):
     if fx["_lane"] == "trap":
         return P.trap_control_signal(dict(fx["trap"]), "t1", T0)
-    if fx.get("_shadow"):
-        with promoted():
-            return P.syslog_control_signal(dict(fx["syslog"]), "t1", T0)
     return P.syslog_control_signal(dict(fx["syslog"]), "t1", T0)
 
 
@@ -199,48 +175,31 @@ def test_a_hardware_trap_now_reaches_the_engine_as_a_generic_alarm():
     assert P.trap_control_signal({**ev, "severity": "notice"}, "t1", T0) is None
 
 
-def test_the_shadow_row_widens_neither_screen():
-    """THE INGEST-SCREEN CONTRACT for a shadow row (A9b).
+def test_the_emitting_row_registers_its_marker_on_the_screen():
+    """THE INGEST-SCREEN CONTRACT for an EMITTING row (tracker 220).
 
-    `syslog_promotable` is a NECESSARY condition for promotion and its generated
-    VRL twin runs in the AGGREGATOR, so every literal in it admits more raw
-    syslog into both producers across the whole estate. A row that emits nothing
-    must not buy that: it is observed only on lines the screen already admits
-    for some other rule, and measuring the shapes the screen REJECTS is the
-    parser-coverage mining path (`parsercov`), off the bus, off the hot path.
-
-    Stated in the rejecting direction, and against the DERIVED marker set, so
-    the exclusion is a contract rather than an accident of ordering."""
+    While the row was shadow it bought no screen literal: it was observed only on
+    lines the screen already admitted for some other rule. Emitting, its marker
+    MUST be on the screen (`syslog_promotable` is a NECESSARY condition for
+    promotion, and its generated VRL twin stamps the admission in the
+    aggregator), or a CONFIG_I line would be refused upstream of the very row
+    that types it."""
     rule = P.RULES_BY_ID["syslog.config.change"]
-    assert rule.shadow and rule.markers
-    assert not set(rule.markers) & set(P._CP_GUARD_MARKERS)
-    assert not {m.lower() for m in rule.markers} & set(P._SYSLOG_SCREEN_LITERALS or ())
-    # Tracker 387 wave 1: a vendor-pack row that EMITS the kind (Junos
-    # UI_COMMIT_COMPLETED) registers its own marker, so its line is admitted for
-    # that row's sake, not the shadow row's. Every other positive stays rejected.
-    pack_emitting = {r.rule_id for r in P.RULES if r.kind == KIND and not r.shadow
-                     and r.lane == "syslog"}
+    assert not rule.shadow and rule.markers == ("CONFIG_I",)
+    assert "config_i" in set(P._SYSLOG_SCREEN_LITERALS or ())
     for fx in POSITIVE:
         if fx["_lane"] == "syslog":
-            ev = dict(fx["syslog"])
-            # As the engine receives it: the aggregator's pack grammars have run.
-            parsed = {**ev, **P._PACKS.parse(ev)}
-            sig = P.syslog_control_signal(parsed, "t1", T0) if pack_emitting else None
-            if sig is not None and sig.attrs.get("rule_id") in pack_emitting:
-                continue
-            assert not P.syslog_promotable(ev), fx["_case"]
+            assert P.syslog_promotable(dict(fx["syslog"])), fx["_case"]
 
 
-def test_the_shadow_row_is_counted_and_emits_nothing():
-    """A8, on the first row to use it. The hit is what makes the shadow useful:
-    it is exported as `corr_parser_shadow_hits_total{rule_id}`, so the grammar's
-    real-traffic rate is measured before it is allowed to produce evidence."""
+def test_the_row_is_not_counted_as_a_shadow_hit_any_more():
     for fx in POSITIVE:
-        if fx["_lane"] != "syslog":
+        if fx["_lane"] != "syslog" or fx["_expect"]["rule_id"] != "syslog.config.change":
             continue
-        before = P.SHADOW_HITS["syslog.config.change"]
-        assert P.syslog_control_signal(dict(fx["syslog"]), "t1", T0) is None, fx["_case"]
-        assert P.SHADOW_HITS["syslog.config.change"] == before + 1, fx["_case"]
+        before = P.SHADOW_HITS.get("syslog.config.change", 0)
+        sig = P.syslog_control_signal(dict(fx["syslog"]), "t1", T0)
+        assert sig is not None and sig.kind == KIND, fx["_case"]
+        assert P.SHADOW_HITS.get("syslog.config.change", 0) == before, fx["_case"]
 
 
 # ══ 2. the symptom, per vendor ═══════════════════════════════════════════════
@@ -276,12 +235,16 @@ def test_every_declared_vendor_has_a_fixture_that_reaches_the_rule():
     for fx in POSITIVE:
         sig = classify(fx)
         seen.setdefault(sig.attrs["rule_id"], set()).add(fx["_vendor"])
-    assert set(seen) == {"syslog.config.change", "trap.config.change"}
+    assert set(seen) == {"syslog.config.change", "trap.config.change",
+                         "syslog.junos.config.commit_completed"}
     for rid, vendors in seen.items():
         declared = set(P.RULES_BY_ID[rid].vendors)
         assert vendors <= declared, f"{rid}: fixtures exercise undeclared {vendors - declared}"
         assert vendors, rid
-    assert {"cisco", "arista", "juniper"} <= seen["syslog.config.change"]
+    # Junos commits are the vendor pack's (one commit, one change); the
+    # vendor-neutral row names no Junos arm since it began to emit.
+    assert seen["syslog.config.change"] == {"cisco", "arista"}
+    assert seen["syslog.junos.config.commit_completed"] == {"juniper"}
     assert {"cisco", "juniper", "nokia"} <= seen["trap.config.change"]
 
 
@@ -311,11 +274,10 @@ def test_the_identity_is_content_bearing():
     """A TYPED rule must not lean on the generic content hash: its extracted
     fields ARE the content, so the id has to MOVE when the content moves."""
     def sig(message):
-        with promoted():      # the syslog half is shadow today; see `promoted`
-            return P.syslog_control_signal(
-                {"hostname": "leaf1", "appname": "%SYS-5-CONFIG_I",
-                 "severity": "notice", "timestamp": "2026-09-02T10:00:00.000Z",
-                 "message": message}, "t1", T0)
+        return P.syslog_control_signal(
+            {"hostname": "leaf1", "appname": "%SYS-5-CONFIG_I",
+             "severity": "notice", "timestamp": "2026-09-02T10:00:00.000Z",
+             "message": message}, "t1", T0)
 
     base = sig("Configured from console by admin on vty0")
     assert base.attrs.get("content_tag") is None
@@ -353,8 +315,7 @@ def test_the_trap_and_the_syslog_line_are_one_symptom(fx):
     is still the device talking about itself, so it corroborates and can never
     be the independent second plane."""
     t = P.trap_control_signal(dict(fx["trap"]), "t1", T0)
-    with promoted():          # the syslog half is shadow today; see `promoted`
-        s = P.syslog_control_signal(dict(fx["_syslog_counterpart"]), "t1", T0)
+    s = P.syslog_control_signal(dict(fx["_syslog_counterpart"]), "t1", T0)
     assert t is not None and s is not None
     assert t.kind == s.kind == KIND
     assert t.entity_type is s.entity_type is EntityType.DEVICE
@@ -370,18 +331,15 @@ def test_the_trap_and_the_syslog_line_are_one_symptom(fx):
 # ══ 5. the kind is registered and CONSUMED ═══════════════════════════════════
 
 
-def test_only_the_trap_observer_emits_the_kind_today():
-    """The A9b shipping decision, stated once: the kind is real and consumed,
-    and exactly one of its two observers is allowed to speak until the V1
-    workload profile is versioned."""
+def test_both_observers_emit_the_kind():
+    """The A9b shipping decision, closed (owner, 2026-12-02, tracker 220): the
+    vendor-neutral syslog row emits beside the trap and the vendor-pack rows,
+    and no row of this kind is shadow any more."""
     emitting = sorted(r.rule_id for r in P.RULES if r.kind == KIND and not r.shadow)
     shadowed = sorted(r.rule_id for r in P.RULES if r.kind == KIND and r.shadow)
-    # Tracker 387 wave 1: the Nokia SR OS and Junos pack rows speak for their own
-    # vendors' lines; the vendor-neutral syslog row, the one the V1 profile's noise
-    # would reach, stays shadow until the profile is versioned.
-    assert emitting == ["syslog.junos.config.commit_completed", "syslog.sros.config.change",
-                        "trap.config.change"]
-    assert shadowed == ["syslog.config.change"]
+    assert emitting == ["syslog.config.change", "syslog.junos.config.commit_completed",
+                        "syslog.sros.config.change", "trap.config.change"]
+    assert shadowed == []
 
 
 def test_the_kind_is_registered_everywhere_a_kind_must_be():
@@ -516,11 +474,10 @@ def test_a_lone_config_change_opens_no_rca_object():
     reconfiguration cannot manufacture RCA objects — it can only join an object
     a real fault already opened. This is what makes a high-rate symptom safe to
     admit."""
-    with promoted():          # the syslog half is shadow today; see `promoted`
-        sig = P.syslog_control_signal(
-            {"hostname": "leaf1", "appname": "%SYS-5-CONFIG_I",
-             "severity": "notice", "timestamp": "2026-09-02T10:00:00.000Z",
-             "message": "Configured from console by admin on vty0"}, "t1", T0)
+    sig = P.syslog_control_signal(
+        {"hostname": "leaf1", "appname": "%SYS-5-CONFIG_I",
+         "severity": "notice", "timestamp": "2026-09-02T10:00:00.000Z",
+         "message": "Configured from console by admin on vty0"}, "t1", T0)
     assert sig.severity is Severity.INFO
     assert EngineConfig().severity_open_floor == "high"
     lone = _netsig(KIND, ModalityClass.CONTROL_PLANE, "leaf1", "syslog-leaf1",
@@ -550,3 +507,65 @@ def test_a_config_change_joins_an_object_a_real_fault_opened():
     # `device_config_change|controller_policy_change|config_change`.
     assert hyps and any(KIND in c.split("|") for c in hyps[0].satisfied), (
         "the optional clause matched no signal on an object that carries one")
+
+
+# ══ 7. one symptom, two observers, ONE count (tracker 220) ═══════════════════
+
+
+def _twin_pair(tenant: str = "acme") -> tuple[Signal, Signal]:
+    """The SAME change from both observers, through the REAL producers: the
+    CISCO-CONFIG-MAN trap and the device's own `%SYS-5-CONFIG_I`."""
+    fx = next(r for r in ROWS if r["_case"] == "config/cisco/config-man-event")
+    trap = P.trap_control_signal(dict(fx["trap"]), tenant, T0)
+    line = P.syslog_control_signal(dict(fx["_syslog_counterpart"]), tenant, T0)
+    assert trap is not None and line is not None
+    return trap, line
+
+
+def _fault_window() -> list[Signal]:
+    return [
+        _netsig("bgp_adjacency_change", ModalityClass.CONTROL_PLANE,
+                "leaf1", "syslog-leaf1", secs=90),
+        _netsig("if_metric_anomaly", ModalityClass.DEVICE_TELEMETRY,
+                "leaf1:Gi0/1", "snmp-leaf1", secs=95, etype=EntityType.INTERFACE),
+    ]
+
+
+def _decision(snaps) -> list[tuple]:
+    out = []
+    for snap in snaps:
+        hyps = tuple((h.template_id, tuple(sorted(h.satisfied)), round(h.coverage, 9),
+                      round(h.confidence_rank, 9), h.verdict_gate.tier)
+                     for h in snap.ranking.hypotheses)
+        out.append((snap.ranking.top_hypothesis, snap.ranking.verdict_tier, hyps,
+                    len(snap.nodes)))
+    return out
+
+
+def test_a_box_that_sends_both_observers_is_one_node_and_one_count():
+    """THE DOUBLE-COUNT GUARD for the promotion. Two signals (different
+    `source`, so different signal_ids — both are stored) land on ONE node,
+    because a node is `entity_type:entity_id:kind`; a template clause is
+    satisfied ONCE, so the optional bonus is not doubled; and both are
+    control_plane, so they are never each other's cross-modality pair. The rank,
+    the coverage, the confidence and the verdict are exactly what EITHER
+    observer alone produces."""
+    trap, line = _twin_pair()
+    assert trap.signal_id != line.signal_id
+    assert (trap.entity_type, trap.entity_id, trap.kind) == \
+        (line.entity_type, line.entity_id, line.kind)
+
+    both = run_window(_fault_window() + [trap, line], CAT, (), EngineConfig())
+    trap_only = run_window(_fault_window() + [trap], CAT, (), EngineConfig())
+    line_only = run_window(_fault_window() + [line], CAT, (), EngineConfig())
+    assert both, "the fault should still open an object"
+
+    change_nodes = [n for snap in both for n in snap.nodes
+                    if any(s.kind == KIND for s in n.signals)]
+    assert len(change_nodes) == 1, "the two observers split into two nodes"
+    assert {s.source for s in change_nodes[0].signals} == {Source.TRAP, Source.SYSLOG}
+
+    assert _decision(both) == _decision(trap_only) == _decision(line_only)
+    flap = [h for snap in both for h in snap.ranking.hypotheses
+            if h.template_id == "sig.ent.wan-edge.bgp-peer-flap"]
+    assert flap and sum(KIND in c.split("|") for c in flap[0].satisfied) == 1

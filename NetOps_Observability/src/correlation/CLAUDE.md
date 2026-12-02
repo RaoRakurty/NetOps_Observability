@@ -130,6 +130,19 @@ event states nothing. EOS and SR OS syslog and the Viptela interface trap carry 
 their shutdowns state the cause through the trap's ifAdminStatus and, since 3.10.0, the
 polled ifAdminStatus on the metric lane (§2 singleton rule, `if_admin_cause.py`).
 
+**Config-change syslog (tracker 220, owner 2026-12-02).** `syslog.config.change` left
+shadow: IOS/IOS-XE and EOS `%SYS-5-CONFIG_I` and NX-OS `%VSHD-5-VSHD_SYSLOG_CONFIG_I` now
+emit `device_config_change` (info, entity the sending host, token the host only), beside the
+trap twin `trap.config.change`. The guard requires the mnemonic to END at `CONFIG_I`, and the
+row names no Junos arm: it sits ahead of the pack rows, and Junos commits stay with
+`syslog.junos.config.commit_completed` (one commit, one change). One symptom, two observers:
+both signals are stored, but they share a node (`entity_type:entity_id:kind`) when the device
+is spelled alike, so a clause is satisfied once and rank and verdict equal either observer
+alone (test_config_change_symptom.py §7); both are control_plane, so neither can be the
+other's confirming pair. Stage [1] only: no template, gate or constant moved, so
+ENGINE_SEMVER does not move. The capacity workload that used CONFIG_I as noise is versioned
+to V2 (`docs/scale/CORRELIX_REFERENCE_CAPACITY_V2.md`).
+
 **Admission gates.**
 - Metric lane: an event older than −120 s / +3600 s is dropped (M:925-926, M:12426).
 - Other lanes (`buffer_signal`): a ts more than 120 s in the future is clamped; a ts
