@@ -63,11 +63,13 @@ const deps = (extra: Partial<SessionDeps> = {}): SessionDeps => ({
 const CREDS = { username: " ops ", password: "s3cret", key: "", passphrase: "", port: 22 };
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
+// No global WebSocket at all: the session must never read it (a resize timer
+// can outlive the page that created it).
 beforeEach(() => {
+  delete (globalThis as { WebSocket?: unknown }).WebSocket;
   sockets = [];
   term = fakeTerminal();
   tickets = 0;
-  (globalThis as unknown as { WebSocket: { OPEN: number } }).WebSocket = { OPEN: 1 } as never;
 });
 
 async function openSession(d = deps()) {
