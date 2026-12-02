@@ -11,10 +11,8 @@
 import { describe, it, expect } from "vitest";
 import {
   BACKUP_BUSY_MESSAGE,
-  DRIFT_FILTERS,
   DRIFT_LABEL,
   FEATURE_OFF_MESSAGE,
-  NEVER_CAPTURED_HELP,
   NO_PERMISSION_MESSAGE,
   actionErrorMessage,
   classifyError,
@@ -24,8 +22,13 @@ import {
   fmtBytes,
   fmtChurn,
   shortSha,
-  statusBadge,
-  captureFailed,
+  SYNC_FILTERS,
+  SYNC_HELP,
+  SYNC_KIND,
+  ageShort,
+  checkedLine,
+  syncBadge,
+  syncOf,
   isLoginMissing,
   isAutoBaseline,
 } from "./configModel";
@@ -59,46 +62,37 @@ describe("driftOf — untrusted wire values collapse to unknown", () => {
   });
 });
 
-describe("statusBadge — four states plus the two honest edges", () => {
-  it("says 'Never captured' when no capture has ever landed", () => {
-    const b = statusBadge(status({ state: "in_sync" }));
-    expect(b.label).toBe("Never captured");
-    expect(b.tone).toBe("");
-    expect(b.help).toBe(NEVER_CAPTURED_HELP);
+describe("syncBadge — the SYNC verdict compares with golden only (owner 2026-12-02)", () => {
+  it("passes the four sync verdicts through with their own chip kind", () => {
+    expect(syncBadge(status({ state: "in_sync" }))).toMatchObject({ state: "in_sync", label: "In sync", kind: "in-sync" });
+    expect(syncBadge(status({ state: "drifted" }))).toMatchObject({ state: "drifted", label: "Drifted", kind: "bad" });
+    expect(syncBadge(status({ state: "no_baseline" }))).toMatchObject({ state: "no_baseline", label: "No baseline", kind: "neutral" });
+    expect(syncBadge(status({ state: "unknown" }))).toMatchObject({ state: "unknown", label: "Unknown", kind: "unknown" });
   });
 
-  it("says 'Never captured' for a missing status object too", () => {
-    expect(statusBadge(null).label).toBe("Never captured");
-    expect(statusBadge(undefined).tone).toBe("");
+  it("never reads `changed` (a timeline word) or a hostile value as a sync verdict", () => {
+    for (const v of ["changed", "totally-fine", "<script>", undefined, null, 7]) {
+      expect(syncOf(v)).toBe("unknown");
+    }
+    expect(syncBadge(null).label).toBe("Unknown");
+    expect(SYNC_KIND.unknown).not.toBe("in-sync");
   });
 
-  it("renders in_sync / changed / drifted with their own tone", () => {
-    const at = "2026-09-01T10:00:00Z";
-    expect(statusBadge(status({ state: "in_sync", last_capture_at: at }))).toMatchObject({ label: DRIFT_LABEL.in_sync, tone: "good" });
-    expect(statusBadge(status({ state: "changed", last_capture_at: at }))).toMatchObject({ label: DRIFT_LABEL.changed, tone: "warn" });
-    expect(statusBadge(status({ state: "drifted", last_capture_at: at }))).toMatchObject({ label: DRIFT_LABEL.drifted, tone: "bad" });
-  });
-
-  it("keeps an unrecognised state as Unknown rather than showing it verbatim", () => {
-    const b = statusBadge(status({ state: "totally-fine", last_capture_at: "2026-09-01T10:00:00Z" }));
-    expect(b.label).toBe("Unknown");
-    expect(b.tone).toBe("");
-  });
-
-  it("surfaces a failed capture as a failure carrying the backend reason", () => {
-    const b = statusBadge(status({ state: "failed", last_capture_at: "2026-09-01T10:00:00Z", last_error: "ssh auth failed" }));
-    expect(b.label).toBe("Capture failed");
-    expect(b.tone).toBe("bad");
-    expect(b.help).toBe("ssh auth failed");
-  });
-
-  it("surfaces a failure recorded as unknown + last_error, even with no capture ever", () => {
-    // What the backend writes when every attempt failed (owner report 2026-11-30).
-    const b = statusBadge(status({ state: "unknown", last_error: "No SSH login is set for configuration backup." }));
-    expect(b).toMatchObject({ label: "Capture failed", tone: "bad" });
+  it("carries the REASON when the verdict is unknown (owner report 2026-11-30)", () => {
+    const b = syncBadge(status({ state: "unknown", last_error: "No SSH login is set for configuration backup." }));
     expect(b.help).toContain("No SSH login");
-    expect(captureFailed(status({ state: "unknown", last_error: "  " }))).toBe(false);
-    expect(captureFailed(null)).toBe(false);
+    expect(syncBadge(status({ state: "unknown", last_error: "  " })).help).toBe(SYNC_HELP.unknown);
+  });
+
+  it("says when and how the verdict was made", () => {
+    const now = Date.parse("2026-12-02T12:00:00Z");
+    expect(checkedLine(null, now)).toBe("Not checked yet");
+    expect(checkedLine(status({ last_checked_at: "2026-12-02T11:57:00Z", last_verified_at: "2026-12-02T11:00:00Z" }), now))
+      .toBe("Checked 3m ago · verified 1h ago");
+    expect(checkedLine(status({ last_checked_at: "2026-12-02T11:59:30Z", check_method: "backup" }), now))
+      .toBe("Checked 30s ago by a backup");
+    expect(ageShort("not a date", now)).toBe("");
+    expect(ageShort("2026-11-29T12:00:00Z", now)).toBe("3d");
   });
 
   it("recognises only the 409 backup_login_missing refusal as the no-login case", () => {
@@ -107,8 +101,8 @@ describe("statusBadge — four states plus the two honest edges", () => {
     expect(isLoginMissing(new Error('500 Internal: backup_login_missing'))).toBe(false);
   });
 
-  it("offers All plus the four states as filter chips", () => {
-    expect(DRIFT_FILTERS.map((f) => f.value)).toEqual(["", "in_sync", "changed", "drifted", "unknown"]);
+  it("offers All plus the four sync verdicts as filter chips — never `changed`", () => {
+    expect(SYNC_FILTERS.map((f) => f.value)).toEqual(["", "in_sync", "drifted", "no_baseline", "unknown"]);
   });
 });
 

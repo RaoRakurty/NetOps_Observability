@@ -102,6 +102,12 @@ func PlatformSpecs() []Spec {
 			Help: "Keep an hourly summary of device and circuit metrics for nine weeks, so Iris can say whether a value is usual for this time of week beyond what the metric store keeps. Uses ClickHouse disk."},
 
 		{Env: "FEATURE_CONFIG_BACKUP", Label: "Configuration backup", Group: access, Apply: restart, Risky: true, Help: "Log in to devices to back up their configuration and detect drift."},
+		// Owner 2026-12-02: sync works independent of backup. Read every tick by
+		// the sync scheduler (Live); on unless turned off, because it runs only
+		// where configuration backup — already acknowledged — runs. The check
+		// cadence is a setting behind this row (/api/config/sync-settings).
+		{Env: "FEATURE_CONFIG_SYNC", Label: "Configuration sync", Group: access, Apply: live, Risky: true, Semantics: OnUnlessFalse,
+			Help: "Log in to devices on a schedule to check their running configuration against the golden baseline. Nothing is stored. Needs Configuration backup on."},
 		{Env: "FEATURE_DEVICE_SSH", Label: "SSH to devices", Group: access, Apply: live, Risky: true, Help: "Open an SSH session to a device from the browser."},
 		{Env: "FEATURE_PROTOCOL_DIAG_COLLECT", Label: "Run diagnostic commands", Group: access, Apply: live, Risky: true, Help: "Run read-only show commands on devices for troubleshooting."},
 		{Env: "FEATURE_WIRELESS_ACTIONS", Label: "Wireless actions", Group: access, Apply: live, Risky: true, Help: "Allow actions that change wireless controllers."},

@@ -18,13 +18,14 @@ import (
 
 // TestStateVocabularyMatchesConfigstore pins the two packages' vocabularies
 // equal — the badge, the version row and the bus event must all say the same
-// word for the same condition.
+// word for the same condition — and pins `changed` OUT of the sync vocabulary.
 func TestStateVocabularyMatchesConfigstore(t *testing.T) {
 	pairs := map[string]string{
-		StateInSync:  configstore.DriftInSync,
-		StateChanged: configstore.DriftChanged,
-		StateDrifted: configstore.DriftDrifted,
-		StateUnknown: configstore.DriftUnknown,
+		StateInSync:     configstore.DriftInSync,
+		StateChanged:    configstore.DriftChanged,
+		StateDrifted:    configstore.DriftDrifted,
+		StateUnknown:    configstore.DriftUnknown,
+		StateNoBaseline: configstore.DriftNoBaseline,
 	}
 	for mine, theirs := range pairs {
 		if mine != theirs {
@@ -42,6 +43,9 @@ func TestStateVocabularyMatchesConfigstore(t *testing.T) {
 	if ValidState("drifting") || ValidState("") {
 		t.Error("ValidState accepted a value outside the closed vocabulary")
 	}
+	if ValidState(StateChanged) {
+		t.Error("`changed` is a backup-timeline word, never a sync state")
+	}
 }
 
 // TestDriftStateMachine walks every transition the design specifies.
@@ -49,41 +53,52 @@ func TestDriftStateMachine(t *testing.T) {
 	base := cfgText("edge-01")
 	changed := cfgText("edge-02")
 
+	// want is the version-TIMELINE verdict (stamped on the version row);
+	// wantSync is the SYNC verdict (the device's state row), which compares
+	// with golden only.
 	cases := []struct {
-		name    string
-		ev      configstore.CaptureEvent
-		want    string
-		wantAdd bool
+		name     string
+		ev       configstore.CaptureEvent
+		want     string
+		wantSync string
+		wantAdd  bool
 	}{
 		{
-			name: "first capture is a change, never a green badge on one data point",
+			name: "first capture is a change on the timeline; with no golden the sync says no baseline",
 			ev:   event("acme", "d1", base),
-			want: StateChanged, wantAdd: true,
+			want: StateChanged, wantSync: StateNoBaseline, wantAdd: true,
 		},
 		{
 			name: "identical to previous, no golden set",
 			ev:   withPrevious(event("acme", "d1", base), base),
-			want: StateInSync,
+			want: StateInSync, wantSync: StateNoBaseline,
 		},
 		{
 			name: "identical to previous AND to golden",
 			ev:   withGolden(withPrevious(event("acme", "d1", base), base), base),
-			want: StateInSync,
+			want: StateInSync, wantSync: StateInSync,
 		},
 		{
 			name: "differs from previous, no golden",
 			ev:   withPrevious(event("acme", "d1", changed), base),
-			want: StateChanged, wantAdd: true,
+			want: StateChanged, wantSync: StateNoBaseline, wantAdd: true,
 		},
 		{
 			name: "differs from golden outranks differs from previous",
 			ev:   withGolden(withPrevious(event("acme", "d1", changed), base), base),
-			want: StateDrifted, wantAdd: true,
+			want: StateDrifted, wantSync: StateDrifted, wantAdd: true,
 		},
 		{
 			name: "unchanged since previous but still off the golden baseline",
 			ev:   withGolden(withPrevious(event("acme", "d1", changed), changed), base),
-			want: StateDrifted, wantAdd: true,
+			want: StateDrifted, wantSync: StateDrifted, wantAdd: true,
+		},
+		{
+			// THE DEFECT this redesign fixes: the old badge read the timeline
+			// verdict and called a device restored to its golden "Not in sync".
+			name: "restored to golden: a change on the timeline, IN SYNC on the badge",
+			ev:   withGolden(withPrevious(event("acme", "d1", base), changed), base),
+			want: StateChanged, wantSync: StateInSync, wantAdd: true,
 		},
 	}
 	for _, tc := range cases {
@@ -103,8 +118,11 @@ func TestDriftStateMachine(t *testing.T) {
 			if err != nil || !ok {
 				t.Fatalf("state row missing: ok=%v err=%v", ok, err)
 			}
-			if st.State != tc.want || st.TenantID != "acme" {
-				t.Fatalf("stored row = %+v", st)
+			if st.State != tc.wantSync || st.TenantID != "acme" {
+				t.Fatalf("stored sync row = %+v, want state %q", st, tc.wantSync)
+			}
+			if st.CheckMethod != MethodBackup || st.LastCheckedAt.IsZero() {
+				t.Fatalf("a backup verdict must say it came from a backup: %+v", st)
 			}
 		})
 	}
@@ -242,7 +260,7 @@ func TestEmitFailureFallsToTheSpool(t *testing.T) {
 func TestFailedCaptureFlipsTheBadgeToUnknown(t *testing.T) {
 	f := newFixture(t, nil)
 	base := cfgText("edge-01")
-	f.eval.Observe(context.Background(), withPrevious(event("acme", "d1", base), base))
+	f.eval.Observe(context.Background(), withGolden(withPrevious(event("acme", "d1", base), base), base))
 	if st, _, _ := f.store.Get(context.Background(), "acme", false, "d1"); st.State != StateInSync {
 		t.Fatalf("precondition: state = %q", st.State)
 	}
@@ -288,7 +306,7 @@ func TestEmissionIsOptional(t *testing.T) {
 	if v.State != StateChanged {
 		t.Fatalf("state = %q", v.State)
 	}
-	if st, ok, _ := f.store.Get(context.Background(), "acme", false, "d1"); !ok || st.State != StateChanged {
+	if st, ok, _ := f.store.Get(context.Background(), "acme", false, "d1"); !ok || st.State != StateNoBaseline {
 		t.Fatal("the badge must still be written with no bus")
 	}
 }

@@ -13,24 +13,32 @@ import { render, screen, cleanup, fireEvent, waitFor, within } from "@testing-li
 import type { ConfigDriftRow } from "../../services/api";
 
 const configDriftList = vi.fn();
+const configSync = vi.fn();
+const configStatus = vi.fn();
+const configSyncDiff = vi.fn();
 
 vi.mock("../../services/api", () => ({
-  api: { configDriftList: (...a: unknown[]) => configDriftList(...a) },
+  api: {
+    configDriftList: (...a: unknown[]) => configDriftList(...a),
+    configSync: (...a: unknown[]) => configSync(...a),
+    configStatus: (...a: unknown[]) => configStatus(...a),
+    configSyncDiff: (...a: unknown[]) => configSyncDiff(...a),
+  },
 }));
 
 import ConfigDrift, { deviceHref } from "./ConfigDrift";
 
 const ROWS: ConfigDriftRow[] = [
-  { device_id: "d1", device_name: "leaf1", state: "drifted", last_capture_at: "2026-09-01T12:00:00Z", last_sha: "aaaaaaaaaaaa1111", golden_sha: "bbbbbbbbbbbb2222" },
+  { device_id: "d1", device_name: "leaf1", state: "drifted", last_capture_at: "2026-09-01T12:00:00Z", last_sha: "aaaaaaaaaaaa1111", golden_sha: "bbbbbbbbbbbb2222", diff_available: true },
   { device_id: "d2", device_name: "leaf2", state: "in_sync", last_capture_at: "2026-09-01T11:00:00Z", last_sha: "cccccccccccc3333", golden_sha: "cccccccccccc3333" },
   { device_id: "d3", device_name: "leaf3", state: "unknown" },
 ];
 
-beforeEach(() => { configDriftList.mockReset(); });
+beforeEach(() => { for (const m of [configDriftList, configSync, configStatus, configSyncDiff]) m.mockReset(); });
 afterEach(cleanup);
 
 describe("ConfigDrift list", () => {
-  it("lists devices by state, keeping a never-captured device honest", async () => {
+  it("lists devices by sync verdict, keeping an unchecked device honest", async () => {
     configDriftList.mockResolvedValue({ items: ROWS, next_cursor: null, total: 3 });
     render(<ConfigDrift />);
     const table = await screen.findByRole("table", { name: "Configuration drift by device" });
@@ -39,8 +47,9 @@ describe("ConfigDrift list", () => {
     // Scoped to the table: the same words also label the filter chips.
     expect(within(table).getByText("Drifted")).toBeTruthy();
     expect(within(table).getByText("In sync")).toBeTruthy();
-    // d3 has no capture at all — never "in sync" by omission.
-    expect(within(table).getByText("Never captured")).toBeTruthy();
+    // d3 was never checked — Unknown, never "in sync" by omission.
+    expect(within(table).getByText("Unknown")).toBeTruthy();
+    expect(rows[2].textContent).toContain("Not checked yet");
     expect(rows[2].textContent).toContain("never");
     expect(rows[2].textContent).toContain("none");
     expect(configDriftList).toHaveBeenCalledWith({ state: undefined, cursor: undefined, limit: 100 });
@@ -84,8 +93,10 @@ describe("ConfigDrift list", () => {
     render(<ConfigDrift />);
     await screen.findByRole("table", { name: "Configuration drift by device" });
     configDriftList.mockResolvedValue({ items: [], next_cursor: null, total: 0 });
-    fireEvent.click(screen.getByRole("button", { name: "Changed" }));
-    expect(await screen.findByText(/No device is in the "Changed" state/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Changed" })).toBeNull(); // a timeline word, never a sync filter
+    fireEvent.click(screen.getByRole("button", { name: "No baseline" }));
+    await waitFor(() => expect(configDriftList).toHaveBeenLastCalledWith({ state: "no_baseline", cursor: undefined, limit: 100 }));
+    expect(await screen.findByText(/No device is in the "No baseline" state/)).toBeTruthy();
   });
 
   it("says an empty fleet means nothing was captured, not that it is in sync", async () => {
@@ -105,5 +116,27 @@ describe("ConfigDrift list", () => {
     configDriftList.mockRejectedValue(new Error("500 Internal Server Error: boom"));
     render(<ConfigDrift />);
     expect(await screen.findByRole("alert")).toBeTruthy();
+  });
+
+  it("checks one row now and shows its verdict, then refreshes the list", async () => {
+    configDriftList.mockResolvedValue({ items: ROWS, next_cursor: null, total: 3 });
+    configSync.mockResolvedValue({ job_id: "j", status: "queued" });
+    configStatus.mockResolvedValue({ device_id: "d2", state: "in_sync", checking: false });
+    render(<ConfigDrift />);
+    fireEvent.click(await screen.findByRole("button", { name: "Check leaf2 against golden now" }));
+    expect(await screen.findByText("leaf2: In sync with the golden baseline.", {}, { timeout: 5000 })).toBeTruthy();
+    expect(configSync).toHaveBeenCalledWith("d2");
+    expect(configDriftList).toHaveBeenCalledTimes(2);
+  });
+
+  it("offers View drift only on a drifted row and renders golden vs running", async () => {
+    configDriftList.mockResolvedValue({ items: ROWS, next_cursor: null, total: 3 });
+    configSyncDiff.mockResolvedValue({ device_id: "d1", from: "bbbbbbbbbbbb2222", to: "ffffffffffff9999", added: 1, removed: 0, unified: "+logging host 10.9.9.9\n", truncated: false });
+    render(<ConfigDrift />);
+    await screen.findByRole("table", { name: "Configuration drift by device" });
+    expect(screen.getAllByRole("button", { name: /differs from golden/ })).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Show how leaf1 differs from golden" }));
+    expect(await screen.findByText(/leaf1: golden bbbbbbbbbbbb → running/)).toBeTruthy();
+    expect(screen.getByText("+logging host 10.9.9.9")).toBeTruthy();
   });
 });

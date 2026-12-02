@@ -193,6 +193,7 @@ FLAG_NOTES = {
     "FEATURE_BMP": "Accept BMP sessions from routers that push their Adj-RIB-In.",
     "FEATURE_CLOUD_SIGNAL_NOTIFICATIONS": "Notify on cloud-provider events.",
     "FEATURE_CONFIG_BACKUP": "Capture, store and diff device configurations.",
+    "FEATURE_CONFIG_SYNC": "On unless set to `false`. Check every device's running configuration against its golden baseline on a schedule, storing nothing (needs FEATURE_CONFIG_BACKUP; Features page: Configuration sync).",
     "FEATURE_COPILOT": "Legacy form of FEATURE_AI, honoured when FEATURE_AI is unset.",
     "FEATURE_DEVICE_SSH": "Proxy an interactive SSH session to a device.",
     "FEATURE_EMAIL_NOTIFICATIONS": "Deliver notifications over SMTP.",
