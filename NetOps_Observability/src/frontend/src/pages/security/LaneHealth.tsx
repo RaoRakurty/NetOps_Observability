@@ -67,7 +67,6 @@ const COUNTERS: { key: string; label: string; bad?: boolean }[] = [
   { key: "scan_runs_total", label: "Scan runs" },
   { key: "emitted_posture", label: "Hardening published" },
   { key: "emitted_exposure", label: "Exposure published" },
-  { key: "emitted_signal", label: "Threat published" },
   { key: "ungroundable_total", label: "Refused grounding", bad: true },
   { key: "findings_truncated_total", label: "Over the cap", bad: true },
   { key: "emit_failures_total", label: "Publish failed", bad: true },

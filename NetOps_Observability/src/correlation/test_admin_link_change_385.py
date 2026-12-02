@@ -463,7 +463,13 @@ STEP0_CONTROL = ("ambiguous-undetermined", "bgp-peer-flap-confirmed",
 # confirmable-first tie key reorders EXACTLY-tied rows — here the 0.05 tail, so a
 # confirmable-gate row (threat-signal-story / controller-change-induced) takes
 # the last TOP_K slot from portsecurity-errdisable / dns-local-resolver-failure.
-STEP0_DIGEST = "084a3ea9cce8d545"
+# Re-frozen 2026-12-02 (security PR0, ENGINE_SEMVER 3.11.0; was "084a3ea9cce8d545"):
+# `threat-signal-story` left the catalog. CHECKED by recomputing with that template
+# added back: it reproduces "084a3ea9cce8d545" exactly; against it every top, tier and
+# kept row is byte-identical — the threat row simply leaves its TOP_K slot and the
+# 0.05-tail template it had displaced returns (dns-local-resolver-failure on
+# bgp-peer-flap-confirmed, portsecurity-errdisable on the two link fixtures).
+STEP0_DIGEST = "d759d11ac19cf0dd"
 PINNED_RULE_COUNT = 103  # parser_rules.RULES since tracker 387 wave 2 (Comware PHY_UPDOWN row)
 
 

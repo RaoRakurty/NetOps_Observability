@@ -1017,6 +1017,12 @@ CLOCK_SKEW_SIGNALS = 0        # clock_skew meta-findings written (S5 — never b
 EVIDENCE_EVENTS_RECEIVED = 0  # records consumed from the evidence-class topics
 EVIDENCE_EVENTS_SIGNALS = 0   # canonical signals written to corr_signals + buffered
 EVIDENCE_EVENTS_DROPPED = 0   # dropped: refused tenant claim / malformed (dead-lettered)
+# Written to corr_signals but withheld from the window: the record states a
+# verdict that is not a fault (a Pass, Unknown, NotApplicable, Error) — owner
+# decision 2026-12-02. reason -> count over the closed
+# signals.EVIDENCE_WITHHELD_REASONS, rendered as
+# corr_evidence_not_evidence_total{reason}.
+EVIDENCE_EVENTS_WITHHELD: dict[str, int] = {r: 0 for r in signals.EVIDENCE_WITHHELD_REASONS}
 # (class, outcome) -> count, rendered as corr_evidence_events_total{class,outcome}.
 # BOUNDED BY CONSTRUCTION (§9): the key space is the registered class names (plus
 # the fixed "unknown" bucket for a record whose kind names no class) x the three
@@ -1031,11 +1037,14 @@ EVIDENCE_EVENTS_DROPPED = 0   # dropped: refused tenant claim / malformed (dead-
 #              coverage fact an operator must be able to SEE
 #   invalid  — refused: bad envelope (dead-lettered) or a contradicted tenant
 #              claim (quarantined). Never guessed, never persisted.
-EVIDENCE_EVENT_OUTCOMES: tuple[str, ...] = ("grounded", "orphan", "invalid")
+#   not_evidence — written to corr_signals (raw evidence is durable) but NOT
+#              buffered: the record states a verdict that is not a fault
+#              (signals.evidence_verdict_withheld; owner decision 2026-12-02)
+EVIDENCE_EVENT_OUTCOMES: tuple[str, ...] = ("grounded", "orphan", "invalid", "not_evidence")
 EVIDENCE_EVENTS_TOTAL: dict[str, int] = {
     f"{cls}|{outcome}": 0
     for cls in list(EVIDENCE_CLASSES) + ["unknown"]
-    for outcome in ("grounded", "orphan", "invalid")
+    for outcome in EVIDENCE_EVENT_OUTCOMES
 }
 
 
@@ -13953,6 +13962,16 @@ async def handle_evidence_event(ev: dict) -> None:
         return
     await batch_signal(sig.to_ch_row())  # batched: lane=evidence
     EVIDENCE_EVENTS_SIGNALS += 1
+    # Stage [1] admission (owner decision 2026-12-02): a record whose stated
+    # verdict is not a fault — a passing control, an unassessed one — is kept in
+    # corr_signals and counted, but never enters the window, so it can never be
+    # a node. The class row declares the rule (`verdict_attr`,
+    # `evidence_verdicts`); this handler names no class.
+    withheld = signals.evidence_verdict_withheld(spec, sig.kind, ev.get("attrs"))
+    if withheld:
+        EVIDENCE_EVENTS_WITHHELD[withheld] = EVIDENCE_EVENTS_WITHHELD.get(withheld, 0) + 1
+        _count_evidence_event(label, "not_evidence")
+        return
     buffer_signal(sig)
     # Grounded vs orphan is an OBSERVATION about coverage, not a gate: the signal
     # is written and buffered either way. An orphan can still co-locate with any
@@ -15149,7 +15168,7 @@ def _metrics_text(health: dict | None = None) -> str:
         # T2b evidence-class bus intake. DISTINCT from corr_evidence_items_total
         # (the Evidence PLANE's materialization queue): this counts INBOUND
         # records off the generic evidence topics. Label cardinality is the
-        # registered class set x 3 outcomes — fixed at import, no untrusted
+        # registered class set x 4 outcomes — fixed at import, no untrusted
         # string reaches a label, and every series is pre-seeded at zero so a
         # lane that stops producing shows as FLAT, not as a missing series.
         "# HELP corr_evidence_events_total Evidence-class bus records consumed, by class and grounding outcome.",
@@ -15158,6 +15177,14 @@ def _metrics_text(health: dict | None = None) -> str:
         _cls, _, _outcome = _key.partition("|")
         lines.append(
             f'corr_evidence_events_total{{class="{_cls}",outcome="{_outcome}"}} {_n}')
+    # Owner decision 2026-12-02: evidence records withheld from the window
+    # because their stated verdict is not a fault, by that verdict (closed
+    # vocabulary, signals.EVIDENCE_WITHHELD_REASONS).
+    lines += [
+        "# HELP corr_evidence_not_evidence_total Evidence-class records kept in corr_signals but withheld from the window because their stated verdict is not a fault, by verdict.",
+        "# TYPE corr_evidence_not_evidence_total counter",]
+    for _reason, _n in sorted(ing["evidence_not_evidence"].items()):
+        lines.append(f'corr_evidence_not_evidence_total{{reason="{_reason}"}} {_n}')
     lines += [
         "# HELP corr_parser_rule_hits_total Signals emitted, by the parser rule that classified them.",
         "# TYPE corr_parser_rule_hits_total counter",]
@@ -16617,6 +16644,7 @@ def _health_payload() -> dict:
             "evidence_received": EVIDENCE_EVENTS_RECEIVED,
             "evidence_signals": EVIDENCE_EVENTS_SIGNALS,
             "evidence_dropped": EVIDENCE_EVENTS_DROPPED,
+            "evidence_not_evidence": dict(sorted(EVIDENCE_EVENTS_WITHHELD.items())),
             "evidence_by_class": dict(sorted(EVIDENCE_EVENTS_TOTAL.items())),
         },
         # W1b parser provenance + coverage. `rule_hits` is keyed by the FIXED

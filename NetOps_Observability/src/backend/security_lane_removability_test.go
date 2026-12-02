@@ -18,8 +18,7 @@ package backend
 // THE REMOVAL RECIPE (kept in sync with internal/seclane's package doc):
 //
 //	rm -r internal/seclane internal/secbus internal/hardening \
-//	      internal/threatlane internal/advisory internal/configdrift \
-//	      enterprise/dialects
+//	      internal/advisory internal/configdrift enterprise/dialects
 //	rm secapi/rules.go secapi/rules_test.go
 //	(enterprise/dialects is the COMMERCIAL half of the same producer — the
 //	 hardening dialects beyond the core one. It imports internal/hardening, so it
@@ -60,7 +59,6 @@ import (
 var securityProducerPkgs = []string{
 	"netops/backend/internal/secbus",
 	"netops/backend/internal/hardening",
-	"netops/backend/internal/threatlane",
 	"netops/backend/internal/advisory",
 	"netops/backend/internal/seclane",
 	// The commercial dialect packs. Listed here so the removability rule binds
@@ -99,7 +97,7 @@ var securityImportAllowlist = map[string]bool{
 // securityAllowedDirs are the producer packages themselves — they may import
 // each other freely.
 var securityAllowedDirs = []string{
-	"internal/secbus/", "internal/hardening/", "internal/threatlane/",
+	"internal/secbus/", "internal/hardening/",
 	"internal/advisory/", "internal/seclane/", "enterprise/dialects/",
 }
 
@@ -139,6 +137,26 @@ func TestSecurityProducerIsImportedOnlyFromTheAllowlistedFiles(t *testing.T) {
 			"Either route the dependency through internal/seclane's injected Deps, or add the "+
 			"file to securityImportAllowlist AND extend the removal recipe in this file's header "+
 			"and in internal/seclane's package doc, in the same commit.", offenders)
+	}
+}
+
+// TestThreatLaneStaysRemoved pins the 2026-12-02 removal (owner decision,
+// INVARIANTS §42): the threat-detection lane's flow rules fired on Correlix's
+// own polling traffic and made 494 of the lab's 496 confirmed objects. Its
+// package must not come back under the old name, and nothing may import it.
+func TestThreatLaneStaysRemoved(t *testing.T) {
+	if _, err := os.Stat("internal/threatlane"); err == nil {
+		t.Fatal("internal/threatlane exists again — the threat-detection lane was removed (INVARIANTS §42); " +
+			"a new detection lane needs its own owner decision and design")
+	}
+	for _, rel := range secLaneGoFiles(t, ".") {
+		src, err := os.ReadFile(rel) // #nosec G304 -- test walks the module's own tree
+		if err != nil {
+			t.Fatalf("read %s: %v", rel, err)
+		}
+		if strings.Contains(string(src), `"netops/backend/internal/`+`threatlane"`) {
+			t.Errorf("%s imports the removed threat lane", rel)
+		}
 	}
 }
 

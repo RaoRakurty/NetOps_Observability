@@ -142,8 +142,7 @@
       "cli": {
         "dialect": "nokia",
         "display": "Nokia SR OS"
-      },
-      "threat": {}
+      }
     },
     {
       "platform": "srlinux",
@@ -215,23 +214,7 @@
         "binding": "srlinux",
         "display": "Nokia SR Linux"
       },
-      "cli": {},
-      "threat": {
-        "log_rule_ids": [
-          "log-logging-disabled",
-          "log-buffer-cleared",
-          "log-offhours-config-change",
-          "log-new-local-user",
-          "log-privilege-escalation",
-          "log-gre-tunnel",
-          "log-aaa-tampering",
-          "log-boot-image-change"
-        ],
-        "mnemonic_prefixes": [
-          "sr_cli",
-          "sr_aaa_mgr"
-        ]
-      }
+      "cli": {}
     }
   ]
 }

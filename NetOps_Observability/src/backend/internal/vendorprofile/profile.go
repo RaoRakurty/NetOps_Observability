@@ -679,17 +679,6 @@ type VerifyBinding struct {
 	Commands map[string]string `json:"commands,omitempty"`
 }
 
-// ThreatBinding declares which device-log detections the threat lane has
-// ASSESSED for this platform. An empty list means unassessed — the lane's rules
-// still run (they are text matches), but the platform makes no coverage claim.
-type ThreatBinding struct {
-	// LogRuleIDs are internal/threatlane LogRule ids assessed against this
-	// platform's log grammar. A drift test asserts every id exists.
-	LogRuleIDs []string `json:"log_rule_ids,omitempty"`
-	// MnemonicPrefixes are the vendor log mnemonic prefixes those rules key on.
-	MnemonicPrefixes []string `json:"mnemonic_prefixes,omitempty"`
-}
-
 // Profile is ONE (vendor, platform) descriptor: everything the platform needs to
 // know about that software family, in one declarative place. It is REFERENCE
 // DATA — global, read-only, not tenant data (§3a) — and immutable once loaded.
@@ -721,8 +710,7 @@ type Profile struct {
 	// CLI is the show-command dialect this platform speaks. Optional: a profile
 	// that declares none is a platform whose CLI grammar we have not
 	// established.
-	CLI    CLIBinding    `json:"cli,omitempty"`
-	Threat ThreatBinding `json:"threat"`
+	CLI CLIBinding `json:"cli,omitempty"`
 	// OSVersionProbe is where this platform's software version can be READ from
 	// over a transport SNMP could not reach, and how the reading is rendered
 	// into the canonical string the vendor's os_version_pattern parses. Empty =

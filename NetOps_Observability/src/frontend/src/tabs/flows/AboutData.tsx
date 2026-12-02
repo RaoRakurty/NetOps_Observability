@@ -132,7 +132,6 @@ export default function AboutData({ open, onClose, since, includePlatform, onInc
               <h3>Elsewhere</h3>
               <ul className="tr-facts">
                 <li><a href="#/analytics/device-monitoring">Device health → Device Monitoring</a></li>
-                <li><a href="#/security/threat/behavior">TCP flags and scans → Security</a></li>
               </ul>
             </section>
           </div>

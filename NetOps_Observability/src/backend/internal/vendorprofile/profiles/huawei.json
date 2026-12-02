@@ -95,8 +95,7 @@
           "vrp"
         ]
       },
-      "hardening": {},
-      "threat": {}
+      "hardening": {}
     }
   ]
 }

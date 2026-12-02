@@ -171,8 +171,7 @@
       "cli": {
         "dialect": "juniper",
         "display": "Juniper Junos"
-      },
-      "threat": {}
+      }
     }
   ]
 }

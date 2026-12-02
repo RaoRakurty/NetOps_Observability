@@ -54,7 +54,6 @@ func secLaneServer(t *testing.T) (*server, *seclane.Lane) {
 	deps.Search = func(string, string, any) (*http.Response, error) {
 		return nil, context.Canceled // inert: the lane records it as degraded, never as clean
 	}
-	deps.CHQuery = func(context.Context, string, string) ([]map[string]any, error) { return nil, nil }
 	deps.Seams = func(context.Context, string) ([]seclane.SeamRow, error) { return nil, nil }
 	deps.Spool = nil
 	deps.Episodes = seclane.NewMemEpisodes() // never the host's /data
@@ -256,7 +255,6 @@ func TestSecurityLaneFindingEpisodesAreTenantKeyed(t *testing.T) {
 		}
 		return nil, context.Canceled // the store is unreachable: the seed falls back to the scan
 	}
-	deps.CHQuery = func(context.Context, string, string) ([]map[string]any, error) { return nil, nil }
 	deps.Seams = func(context.Context, string) ([]seclane.SeamRow, error) { return nil, nil }
 	deps.Spool = nil
 	deps.Episodes = store

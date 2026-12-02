@@ -310,7 +310,7 @@ describe("redirects — no saved link is orphaned by the move", () => {
 
 // Owner 2026-11-30: every page with in-page sections folds them under its
 // menu entry, in every section of the menu (Administration first: Discovery,
-// RCA Tickets, Iris, API Access; then Protocol Monitoring, Threat Detection,
+// RCA Tickets, Iris, API Access; then Protocol Monitoring,
 // Compliance, Applications, Sites, Paths). A new leaf with sub-items must fold too.
 describe("Menu — pages with sections are collapsible", () => {
   it("every leaf with sub-items, in every section, is collapsible", () => {

@@ -166,11 +166,6 @@ _KIND_LAYER: dict[str, CausalLayer] = {
     "bgp_transit_change": CausalLayer.NETWORK,
     "bgp_bogon_seen": CausalLayer.NETWORK,
     "bgp_peer_down": CausalLayer.NETWORK,
-    # `security_signal` is INTENTIONALLY unmapped, for the same reason
-    # `cloud_change` / `device_alarm` are: a detection is a classification of an
-    # observation, not a fault at a fixed layer (a beaconing flow is L4, a new
-    # local user is device-plane), so the prior abstains and onset ordering
-    # decides. Honest, never a guessed layer.
     # `wireless_wlc_member_failover` is INTENTIONALLY unmapped: a member
     # failover has no fixed causal layer (a redundancy event, not a fault
     # layer) — the prior abstains, onset ordering decides. By design.

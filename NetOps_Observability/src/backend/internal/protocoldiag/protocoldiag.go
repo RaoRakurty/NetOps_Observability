@@ -15,7 +15,7 @@
 // replace — the passive correlation engine (this is "capture the evidence myself,
 // right now"); it does NOT touch internal/correlation.
 //
-// SHAPE (mirrors internal/hardening and internal/threatlane): a rules-as-code
+// SHAPE (mirrors internal/hardening): a rules-as-code
 // CATALOG (the issue→command-bundle matrix, version-pinned), a command SOURCE
 // behind a NARROW injected interface (CommandRunner) with an in-memory stub, and
 // an Analyze engine of hand-authored signatures. The real command source is

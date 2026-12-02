@@ -246,12 +246,9 @@ A request without a credential is refused with `401` and the body `{"error":"mis
 | `PUT` | `/api/security/frameworks` | Choose which compliance frameworks the caller's tenant is assessed against (administration:write; body is [&#123;framework_id, enabled&#125;] over a closed vocabulary; the owner is stamped from the token and the cross-tenant view is refused) |
 | `GET` | `/api/security/lane/status` | Security producer lane status: last scan id/time/outcome per tenant (own-only; cross-tenant for the platform admin) |
 | `GET` | `/api/security/posture` | CTEM funnel, assessment coverage and last scan for the caller's tenant |
-| `GET` | `/api/security/rules` | Detection catalog with the tenant's enable state (mitre is an ARRAY of ATT&CK technique ids, omitted when the rule carries none) |
+| `GET` | `/api/security/rules` | Detection catalog with the tenant's enable state |
 | `PUT` | `/api/security/rules` | Enable/disable detections for the caller's tenant (administration:write) |
 | `POST` | `/api/security/scan` | Queue a bounded security scan for the caller's own tenant (administration:write; 429 when one is already queued or running) |
-| `GET` | `/api/security/views` | Saved findings filter sets for the caller's tenant |
-| `POST` | `/api/security/views` | Save a findings filter set (infrastructure:write) |
-| `DELETE` | `/api/security/views/&#123;id&#125;` | Delete a saved filter set (404 outside the caller's tenant) |
 
 ## Security Policy
 

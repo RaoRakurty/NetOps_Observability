@@ -70,7 +70,6 @@ func newRestrictedSecLaneFixture(t *testing.T) *restrictedSecLaneFixture {
 	deps.Tenants = func() []string { return []string{acme.ID, globex.ID} }
 	deps.Publish = func(context.Context, string, []seclane.Record) (int, error) { return 0, nil }
 	deps.Search = func(string, string, any) (*http.Response, error) { return nil, context.Canceled }
-	deps.CHQuery = func(context.Context, string, string) ([]map[string]any, error) { return nil, nil }
 	deps.Seams = func(context.Context, string) ([]seclane.SeamRow, error) { return nil, nil }
 	deps.Spool = nil
 	deps.Episodes = seclane.NewMemEpisodes() // never the host's /data

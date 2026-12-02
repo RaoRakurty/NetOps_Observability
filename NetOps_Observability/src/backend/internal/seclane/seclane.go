@@ -2,21 +2,29 @@
 // Copyright 2026 Correlix
 
 // Package seclane is the SECURITY EVIDENCE PRODUCER runtime (Project 3,
-// P3-EMIT). It is the wiring that turns the four inert security packages —
-// internal/secbus (T2), internal/advisory (T3), internal/hardening (T5) and
-// internal/threatlane (T6), all built, gate-clean and until now emitting
-// nothing — into a live, per-tenant, bounded background lane that publishes
+// P3-EMIT). It is the wiring that turns the inert security packages —
+// internal/secbus (T2), internal/advisory (T3) and internal/hardening (T5) —
+// into a live, per-tenant, bounded background lane that publishes
 // secfindings.Finding objects onto the security topics — since owner decision
 // D2 (2026-11-11) only finding TRANSITIONS (appear / change / clear) on
 // netops.security, the engine's lane, and the verdicts a scan merely
 // re-confirmed on netops.security.audit, which only the router reads (see
-// episodes.go). The router persists both into netops-secfindings-<seg>-*
+// episodes.go). Since 2026-12-02 only a FAILING verdict (Fail / Warning) is
+// ever a transition: a Pass, an Unknown or a NotApplicable verdict is stored
+// for audit and never reaches the engine (a passing control is not evidence).
+//
+// The threat-detection lane (internal/threatlane: flow scan / beacon / exfil
+// rules and eight device-log rules) was REMOVED on 2026-12-02 (owner decision,
+// INVARIANTS §42): the flow rules fired on Correlix's own polling traffic and
+// made 494 of the lab's 496 confirmed objects, and the device-log rules matched
+// dated configuration acts, which now reach the engine as change evidence from
+// the syslog lane (`device_config_change`), not as security findings. The router persists both into netops-secfindings-<seg>-*
 // (SECURITY_FINDINGS_STORE_DECISION 2026-08-28), and T2b grounds the
 // transitions in the correlation engine with ZERO security-specific code.
 //
 // ── REMOVAL RULE (the removable-module constraint) ──────────────────────────
 // The security PRODUCER stays REMOVABLE. Exactly four units in the compiled
-// tree depend on internal/{secbus,hardening,threatlane,advisory}:
+// tree depend on internal/{secbus,hardening,advisory}:
 //
 //  1. THIS PACKAGE (internal/seclane) — the producer runtime
 //  2. secapi/rules.go               — the catalog the read API serves
@@ -31,8 +39,7 @@
 // To remove the security producer feature entirely:
 //
 //	rm -r internal/seclane internal/secbus internal/hardening \
-//	      internal/threatlane internal/advisory internal/configdrift \
-//	      enterprise/dialects
+//	      internal/advisory internal/configdrift enterprise/dialects
 //	rm secapi/rules.go secapi/rules_test.go
 //	rm security_lane_isolation_test.go seclane_restriction_test.go \
 //	   security_lane_removability_test.go
@@ -106,11 +113,9 @@ import (
 	"time"
 
 	"netops/backend/internal/advisory"
-	"netops/backend/internal/flownames"
 	"netops/backend/internal/hardening"
 	"netops/backend/internal/secbus"
 	"netops/backend/internal/secfindings"
-	"netops/backend/internal/threatlane"
 	"netops/backend/internal/vuln"
 	"netops/backend/secapi"
 )
@@ -128,11 +133,6 @@ const (
 	// EnvDeadLetterFile is the local durable spool, used only when the bus
 	// dead-letter topic is itself unreachable.
 	EnvDeadLetterFile = "SECURITY_DEADLETTER_FILE"
-	// EnvWatermarkFile is the durable per-tenant DETECTION HIGH-WATER MARK: the
-	// end of the last threat window that was actually assessed. It is what lets
-	// the next pass start where the last one stopped instead of re-deriving
-	// [now-interval, now] and leaving the difference unread.
-	EnvWatermarkFile = "SECURITY_WATERMARK_FILE"
 )
 
 const (
@@ -142,32 +142,18 @@ const (
 	DefaultMaxFindings = 5000
 	// DefaultDeadLetterFile is the shipped local spool path.
 	DefaultDeadLetterFile = "/data/security_deadletter.jsonl"
-	// DefaultWatermarkFile is the shipped detection high-water-mark path.
-	DefaultWatermarkFile = "/data/security_watermarks.json"
 
 	// scanJitterFrac is the ±fraction of full jitter applied to every interval,
 	// so N replicas never scan in lockstep (§9).
 	scanJitterFrac = 0.10
 	// emitBatch bounds one bus-bridge POST (§9 bounded IO).
 	emitBatch = 500
-	// LogScanMax bounds one syslog window read per tenant.
-	LogScanMax = 2000
-	// FlowScanMax bounds one ClickHouse flow read per tenant.
-	FlowScanMax = 20000
 	// scanQueueDepth bounds the manual-trigger queue.
 	scanQueueDepth = 8
 	// statusErrorsMax bounds the errors carried on a status row.
 	statusErrorsMax = 8
 	// DeadLetterMaxBytes bounds the local spool file.
 	DeadLetterMaxBytes = 64 << 20
-	// maxLookbackIntervals bounds a CATCH-UP detection window, in multiples of
-	// the configured interval. A pass that resumes from a stale high-water mark
-	// reads from that mark forward, but never further back than this: a lane
-	// that was down for a week must not open a week-wide read across every
-	// tenant's syslog and flow tables on its first tick back (§9 bounded IO).
-	// When the clamp bites, the uncovered stretch is reported as an UNASSESSED
-	// verdict rather than passed over in silence (§10).
-	maxLookbackIntervals = 4
 )
 
 // Scan outcomes — the closed `outcome` label vocabulary (bounded cardinality).
@@ -179,9 +165,9 @@ const (
 )
 
 // evidenceClasses is the closed class vocabulary the emitted-findings counter
-// labels on.
+// labels on. The `signal` class left with the threat lane (2026-12-02).
 var evidenceClasses = []string{
-	secfindings.EvidencePosture, secfindings.EvidenceExposure, secfindings.EvidenceSignal,
+	secfindings.EvidencePosture, secfindings.EvidenceExposure,
 }
 
 // DeadLetterTopic is the shared dead-letter lane (vector-router consumes it into
@@ -191,7 +177,7 @@ const DeadLetterTopic = "netops.deadletter"
 // ── injected collaborators ──────────────────────────────────────────────────
 
 // Device is the minimal device projection the lane assesses. It is this
-// package's OWN type (the hardening/threatlane precedent) so the producer never
+// package's OWN type (the hardening precedent) so the producer never
 // depends on the core inventory model — §4 plugin isolation, and the reason
 // deleting this package touches nothing else.
 type Device struct {
@@ -245,36 +231,15 @@ type Deps struct {
 	// Devices returns ONE tenant's own devices. Required (§3a: the caller
 	// applies the tenant filter; this package never widens it).
 	Devices func(tenant string) []Device
-	// UntaggedClaims returns the device identities (keys = id/name, addrs =
-	// management address) the tenant may use to claim an UNTAGGED syslog
-	// document: its own identities that NO other owner also holds (tracker 370
-	// — a name or address two owners share is ambiguous and claims nothing).
-	// The device-log source intersects it with the scanned devices. Optional:
-	// nil claims nothing (default-closed), so the log lane reads only documents
-	// stamped with the tenant.
-	UntaggedClaims func(tenant string) (keys, addrs []string)
 	// RuleStates returns the tenant's stored rule enable/disable overrides.
 	// Required — a failure here fails the run CLOSED (assessing under an unknown
 	// enablement set would run rules a tenant disabled).
 	RuleStates func(ctx context.Context, tenant string) (map[string]bool, error)
 	// Publish is the bus transport. Required.
 	Publish func(ctx context.Context, topic string, recs []Record) (int, error)
-	// Search is the OpenSearch client used by the device-log source. Required.
+	// Search is the OpenSearch client the episode seed reads the findings
+	// store through (seed.go). Required.
 	Search func(method, path string, body any) (*http.Response, error)
-	// CHQuery is the tenant-scoped ClickHouse reader used by the flow source
-	// (scope → the DB row policies). Required.
-	CHQuery func(ctx context.Context, scope, sql string) ([]map[string]any, error)
-	// PlatformAddrs returns Correlix's OWN sender addresses — the appliance's
-	// collectors and pollers (CX_PLATFORM_ADDRESSES, the address devices see
-	// after NAT) and its probers (PATH_GRAPH_VANTAGE_ADDRESSES); the same
-	// configuration the flows views read (internal/flownames, tracker 387 PR 13).
-	// The flow detections never read a flow with a platform address at EITHER
-	// end (traffic_class=platform_monitoring): Correlix's own SNMP sweep, polls,
-	// NETCONF sessions and probes, and the replies, syslog, traps and flow export
-	// the devices send back to it, are the platform working, not a scan, a beacon
-	// or an exfiltration (tracker 494: on the lab they were every flow-scan-fanout
-	// finding for a week). Optional: nil, or an empty set, exempts nothing.
-	PlatformAddrs func() flownames.PlatformAddrs
 	// Seams returns the tenant's ACTIVE seam inventory. Required; an error means
 	// the seam model is unreadable and exposure verdicts fail closed.
 	Seams func(ctx context.Context, tenant string) ([]SeamRow, error)
@@ -327,12 +292,6 @@ type Deps struct {
 	// Spool is the local durable dead-letter fallback. Optional: nil means the
 	// ladder ends at the dead-letter topic.
 	Spool func(tenant string, recs []Record, cause error) error
-	// Watermarks persists the per-tenant DETECTION HIGH-WATER MARK across
-	// restarts. Optional: nil means the lane cannot remember where the last
-	// pass stopped, and it SAYS SO — the first pass for each tenant then emits
-	// an UNASSESSED detection verdict instead of quietly starting at
-	// now-interval as if nothing had been missed.
-	Watermarks Watermarks
 	// Episodes persists per-tenant finding-episode state (findings-on-change,
 	// episodes.go) across restarts. Optional: nil uses an in-process store and
 	// the lane SAYS SO at construction — a restart then re-seeds every tenant
@@ -374,7 +333,6 @@ func (d Deps) validate() error {
 	check("RuleStates", d.RuleStates != nil)
 	check("Publish", d.Publish != nil)
 	check("Search", d.Search != nil)
-	check("CHQuery", d.CHQuery != nil)
 	check("Seams", d.Seams != nil)
 	check("Authz", d.Authz != nil)
 	check("WriteJSON", d.WriteJSON != nil)
@@ -432,13 +390,7 @@ type Lane struct {
 	statusMu sync.Mutex
 	status   map[string]ScanStatus
 
-	// marks is the in-memory view of the per-tenant detection high-water mark,
-	// seeded from Deps.Watermarks at construction and written through to it.
-	marksMu sync.Mutex
-	marks   map[string]time.Time
-
 	interval    time.Duration
-	maxLookback time.Duration
 	maxFindings int
 }
 
@@ -474,29 +426,8 @@ func New(d Deps) (*Lane, error) {
 		d.LogWarn("security finding-episode state is NOT persisted — a restart re-seeds every tenant from the findings store, losing observed first-seen times",
 			map[string]any{"store": "memory"})
 	}
-	if d.PlatformAddrs == nil || d.PlatformAddrs().Empty() {
-		// Said once, at construction: without it Correlix's own monitoring
-		// traffic reads as scanning (tracker 494).
-		d.LogWarn("no platform address is known: the flow detections will score Correlix's own monitoring traffic (polls, sweeps, probes and the devices' replies) like any other source — set CX_PLATFORM_ADDRESSES",
-			map[string]any{"lane": laneThreatFlow})
-	}
 	if d.Advisory == nil && d.AdvisoryFeed != nil {
 		d.Advisory = advisory.NewOfflineProvider(d.AdvisoryFeed)
-	}
-	// The high-water marks are loaded ONCE, here, and the lane refuses to start
-	// if they cannot be read. Starting empty on an unreadable store would look
-	// exactly like a first run and would silently discard every tenant's
-	// resume point — the gap this state exists to close.
-	marks := map[string]time.Time{}
-	if d.Watermarks != nil {
-		loaded, err := d.Watermarks.Load()
-		if err != nil {
-			return nil, fmt.Errorf("seclane: detection watermarks could not be read, and starting "+
-				"without them would silently re-scan from now and leave the gap unassessed: %w", err)
-		}
-		for tenant, at := range loaded {
-			marks[tenant] = at.UTC()
-		}
 	}
 	return &Lane{
 		deps:        d,
@@ -508,9 +439,7 @@ func New(d Deps) (*Lane, error) {
 		inflight:    map[string]bool{},
 		queue:       make(chan string, scanQueueDepth),
 		status:      map[string]ScanStatus{},
-		marks:       marks,
 		interval:    interval,
-		maxLookback: interval * maxLookbackIntervals,
 		maxFindings: maxFindings,
 	}, nil
 }
@@ -697,7 +626,7 @@ func (l *Lane) StatusFor(p secapi.Principal) []ScanStatus {
 
 // ── one tenant's scan ───────────────────────────────────────────────────────
 
-// runScan assesses ONE tenant across the three lanes and emits the result. It
+// runScan assesses ONE tenant across the two lanes and emits the result. It
 // never returns an error: every degradation is recorded on the status row, in
 // the metrics and in the log, because a producer that fails silently is exactly
 // the failure mode this design exists to prevent (§10).
@@ -732,8 +661,8 @@ func (l *Lane) runScan(ctx context.Context, tenant, trigger string) {
 	devices := l.deps.Devices(tenant)
 	st.Devices = len(devices)
 
-	// assessed records every source that ACTUALLY RAN this scan ("lane|entity",
-	// or "lane|*" for a tenant-wide read). Only an episode whose source ran can
+	// assessed records every source that ACTUALLY RAN this scan
+	// ("lane|entity"). Only an episode whose source ran can
 	// clear; anything else was not looked at (episodes.go, CLEAR).
 	assessed := map[string]bool{}
 	mark := func(lane string, entities ...string) {
@@ -747,7 +676,6 @@ func (l *Lane) runScan(ctx context.Context, tenant, trigger string) {
 	findings := make([]secfindings.Finding, 0, 128)
 	findings = append(findings, l.hardeningFindings(ctx, tenant, scanID, devices, enabled, addErr, mark)...)
 	findings = append(findings, l.advisoryFindings(ctx, scanID, devices, enabled, mark)...)
-	findings = append(findings, l.threatFindings(ctx, tenant, scanID, devices, enabled, addErr, mark)...)
 
 	// Every finding's event is built — the truncated tail included — so the
 	// present set is complete and a capped finding never reads as cleared.
@@ -974,235 +902,6 @@ func unassessedAdvisory(tenant, scanID string, res secfindings.Resource, now tim
 		Detail:        why,
 		Remediation:   "Provision the offline advisory feed (VULN_FEED_PATH) or complete device vendor/version discovery.",
 		RawRuleID:     "advisory-unassessed",
-	}
-	f.SetStatus(secfindings.StatusUnknown)
-	return f
-}
-
-// ── lane 3: threat detection (signal) ───────────────────────────────────────
-
-// threatFindings runs the device-log detections over the tenant's syslog window
-// and the flow-behavioral detections over its ClickHouse flows. The two families
-// run as SEPARATE Detect passes on purpose: threatlane's engine fails closed on
-// either source, so a ClickHouse outage must not take the syslog detections down
-// with it.
-func (l *Lane) threatFindings(ctx context.Context, tenant, scanID string,
-	devices []Device, enabled map[string]bool, addErr func(string, error),
-	mark func(lane string, entities ...string)) []secfindings.Finding {
-
-	// A detection read over an EMPTY inventory is not evidence that an open
-	// detection stopped (an inventory that has not loaded yet looks exactly
-	// like this), so the threat and gap lanes only count as assessed when
-	// there were devices to assess.
-	markTenant := func(lane string) {
-		if len(devices) > 0 {
-			mark(lane, laneAll)
-		}
-	}
-
-	cat := threatlane.DefaultCatalog()
-	until := l.deps.Now()
-	win := l.detectionWindow(tenant, until)
-	// Record where this pass STARTS before reading anything. The mark means
-	// "everything before this instant is either read or written off", so a
-	// tenant that has none yet gets one now — which is what lets a FAILED pass
-	// be retried from the same place instead of being stepped over by the next
-	// tick's now-minus-interval.
-	l.seedMark(tenant, win.since)
-	out := make([]secfindings.Finding, 0, 32)
-
-	read := true
-	logEng := threatlane.NewEngine(cat, l.LogSource(tenant, devices, win.since, until), threatlane.MemFlowSource(nil),
-		threatlane.WithClock(l.deps.Now), threatlane.WithScanID(scanID))
-	if fs, err := logEng.Detect(ctx); err != nil {
-		addErr("threat-device-log", err)
-		read = false
-	} else {
-		out = append(out, fs...)
-		markTenant(laneThreatLog)
-	}
-
-	// The flow reader measures its window backwards from the DATABASE clock, so
-	// it takes the window's LENGTH rather than its start. A zero-or-negative
-	// span (a mark at or ahead of the clock) means there is nothing new to read
-	// and is floored at one second, never left to fall back to a default that
-	// would silently widen the read.
-	flowWindow := until.Sub(win.since)
-	if flowWindow <= 0 {
-		flowWindow = time.Second
-	}
-	flowEng := threatlane.NewEngine(cat, threatlane.MemLogSource(nil), l.FlowSource(tenant, devices, flowWindow),
-		threatlane.WithClock(l.deps.Now), threatlane.WithScanID(scanID))
-	if fs, err := flowEng.Detect(ctx); err != nil {
-		addErr("threat-flow", err)
-		read = false
-	} else {
-		out = append(out, fs...)
-		markTenant(laneThreatFlow)
-	}
-	// The gap verdict is decided afresh every pass: a gap verdict from an
-	// earlier pass that is not repeated now has closed.
-	markTenant(laneGap)
-
-	kept := out[:0]
-	for _, f := range out {
-		if !ruleOn(enabled, f.RawRuleID) {
-			continue
-		}
-		kept = append(kept, f)
-	}
-
-	// The mark advances ONLY when both readers succeeded. A failed read leaves
-	// the mark where it was, so the next pass re-covers the window instead of
-	// stepping over telemetry nobody ever looked at.
-	if read {
-		l.advanceMark(tenant, until)
-	}
-
-	// A stretch of time that was NOT read is reported, per device, as an
-	// UNASSESSED verdict. Silence here is indistinguishable from "we looked and
-	// found nothing", which is the one thing a detection lane must never say
-	// about a window it skipped (§5g, §10).
-	if win.gap {
-		l.deps.LogWarn("threat-detection window gap — the period before this scan was NOT assessed",
-			map[string]any{
-				"tenant_seg": l.deps.TenantSeg(tenant), "scan_id": scanID,
-				"gap_from": win.gapFrom.UTC().Format(time.RFC3339), "gap_to": win.gapTo.UTC().Format(time.RFC3339),
-				"reason": win.reason,
-			})
-		for _, d := range devices {
-			kept = append(kept, unassessedDetection(tenant, scanID, l.deps.Now(), d, win))
-		}
-	}
-	return kept
-}
-
-// detectWindow is one pass's resolved detection window, plus the stretch of
-// time (if any) this pass will NOT read.
-type detectWindow struct {
-	// since is the start of the window this pass reads; the end is always now.
-	since time.Time
-	// gap is true when time before `since` went unread and nothing else will
-	// ever come back for it.
-	gap            bool
-	gapFrom, gapTo time.Time
-	reason         string
-}
-
-// detectionWindow resolves [since, until] for one tenant from the high-water
-// mark, and reports whatever it could not cover.
-//
-// The old rule was `since = until - interval`, recomputed every pass. The real
-// spacing between passes is a JITTERED interval PLUS the scan's own duration,
-// so that rule left a sliver unread on EVERY tick, a whole interval unread on a
-// skipped tick, and the entire outage unread across a restart — with no finding
-// and no verdict. Resuming from the mark closes all three.
-func (l *Lane) detectionWindow(tenant string, until time.Time) detectWindow {
-	last, ok := l.mark(tenant)
-	if !ok {
-		w := detectWindow{since: until.Add(-l.interval)}
-		if l.deps.Watermarks == nil {
-			// No mark and nowhere to keep one. This pass cannot know what the
-			// last one covered — including whether there WAS a last one — so it
-			// says that rather than implying the interval before it was clean.
-			w.gap, w.gapTo = true, w.since
-			w.reason = "no detection high-water mark is persisted (" + EnvWatermarkFile +
-				" is not configured), so any period before this window — a restart or a missed tick included — was not assessed"
-		}
-		return w
-	}
-	if last.After(until) {
-		// A mark ahead of the clock (a clock step, or a pinned test clock).
-		// Reading nothing is correct; claiming a gap would not be.
-		return detectWindow{since: until}
-	}
-	if floor := until.Add(-l.maxLookback); last.Before(floor) {
-		return detectWindow{
-			since: floor, gap: true, gapFrom: last, gapTo: floor,
-			reason: "the detection lane resumed after " + until.Sub(last).Round(time.Second).String() +
-				", which is further back than one pass may read; the stretch before this window was not assessed",
-		}
-	}
-	return detectWindow{since: last}
-}
-
-// mark reads one tenant's high-water mark.
-func (l *Lane) mark(tenant string) (time.Time, bool) {
-	l.marksMu.Lock()
-	defer l.marksMu.Unlock()
-	at, ok := l.marks[tenant]
-	return at, ok
-}
-
-// advanceMark moves one tenant's high-water mark forward. It only ever moves
-// forward: a late or replayed pass can never pull the resume point backwards.
-func (l *Lane) advanceMark(tenant string, until time.Time) {
-	l.marksMu.Lock()
-	prev, ok := l.marks[tenant]
-	if ok && !until.After(prev) {
-		l.marksMu.Unlock()
-		return
-	}
-	l.marks[tenant] = until.UTC()
-	l.marksMu.Unlock()
-	l.persistMark(tenant, until)
-}
-
-// seedMark sets a tenant's first mark to the start of the window about to be
-// read. It never overwrites one that already exists.
-func (l *Lane) seedMark(tenant string, since time.Time) {
-	l.marksMu.Lock()
-	if _, ok := l.marks[tenant]; ok {
-		l.marksMu.Unlock()
-		return
-	}
-	l.marks[tenant] = since.UTC()
-	l.marksMu.Unlock()
-	l.persistMark(tenant, since)
-}
-
-// persistMark writes a mark through to the durable store. A store that refuses
-// the write is LOGGED, never swallowed: the in-memory mark stands (this process
-// knows what it read), but the operator is told that a restart will re-open the
-// window as a gap.
-func (l *Lane) persistMark(tenant string, at time.Time) {
-	if l.deps.Watermarks == nil {
-		return
-	}
-	if err := l.deps.Watermarks.Save(tenant, at); err != nil {
-		l.deps.LogWarn("detection high-water mark could not be persisted — a restart will re-open this window as a gap",
-			map[string]any{"tenant_seg": l.deps.TenantSeg(tenant), "err": l.deps.Scrub(err.Error())})
-	}
-}
-
-// unassessedDetection is the honest non-verdict for a stretch of time the
-// detection lane did not read, stamped on one device so it grounds like every
-// other finding (the advisory lane's unassessed verdict works the same way).
-func unassessedDetection(tenant, scanID string, now time.Time, d Device, w detectWindow) secfindings.Finding {
-	res := secfindings.Resource{
-		DeviceID: d.ID, DeviceName: d.Name, Hostname: d.Name, Address: d.Address,
-		Kind: secfindings.KindNetworkDevice, Platform: d.Platform(),
-	}.ResolvePlatform()
-	detail := w.reason
-	if !w.gapFrom.IsZero() {
-		detail += " (" + w.gapFrom.UTC().Format(time.RFC3339) + " to " + w.gapTo.UTC().Format(time.RFC3339) + ")"
-	}
-	f := secfindings.Finding{
-		ID:            "detection-window-unassessed",
-		Source:        secfindings.SourceNetRule,
-		ScanID:        scanID,
-		Time:          now,
-		TenantID:      tenant,
-		EvidenceClass: secfindings.EvidenceSignal,
-		ControlID:     "detection-window-unassessed",
-		ControlTitle:  "Threat detection window not fully assessed",
-		Category:      "detection",
-		Severity:      secfindings.SeverityInfo,
-		Resource:      res,
-		Intended:      "Every minute of device-log and flow telemetry is read by the detection rules exactly once.",
-		Detail:        detail,
-		Remediation:   "Persist the detection high-water mark (" + EnvWatermarkFile + ") and keep the lane running; re-run a scan once the source is available again.",
-		RawRuleID:     "detection-window-unassessed",
 	}
 	f.SetStatus(secfindings.StatusUnknown)
 	return f

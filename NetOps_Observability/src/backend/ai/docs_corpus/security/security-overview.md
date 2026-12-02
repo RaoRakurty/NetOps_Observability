@@ -46,7 +46,7 @@ is a current verdict, not history.
 |---|---|
 | **Exposure pipeline** | **Assessment coverage**, the five-stage funnel, the last assessment and the **Security lane** status. |
 | **Exposure story** | The top correlated exposure, or **No story grounded yet.** |
-| **Evidence by class** | Three lanes, **Hardening & posture**, **Seam exposure** and **Threat detections**, each with its count of current verdicts and the newest findings. **Standards coverage** counts findings tagged to each standard. |
+| **Evidence by class** | Two lanes, **Hardening & posture** and **Seam exposure**, each with its count of current verdicts and the newest findings. **Standards coverage** counts findings tagged to each standard. |
 | **Exposure by seam** | Findings per seam. An unassessed seam shows `—`. **Seam groups** lists which seams carry the same traffic as a redundant pair. |
 | **Verdict trend** | **Verdicts per day**: **Fail**, **Warning**, **Pass** and **Total**, then the number of current findings across the scored seams. |
 

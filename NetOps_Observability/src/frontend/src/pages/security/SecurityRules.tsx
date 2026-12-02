@@ -6,7 +6,7 @@ import "./Security.css";
 import { api, SecRule } from "../../services/api";
 import DataTable, { Column } from "../../components/DataTable";
 import { Group } from "../../components/board/panels";
-import { fidelityTone, mitreList, rulesPutPayload } from "./model";
+import { fidelityTone, rulesPutPayload } from "./model";
 import { operatorError } from "../../lib/errors";
 import AskIris from "../../components/AskIris";
 import { PageHeader } from "../../components/kit";
@@ -16,7 +16,7 @@ import { PageHeader } from "../../components/kit";
 // Rules — the detection / hardening rule inventory, with enable-disable.
 //
 // The client sends ONLY `{rule_id, enabled}` for the rules that actually
-// changed (rulesPutPayload). Family, fidelity, MITRE tags and seam-awareness
+// changed (rulesPutPayload). Family, fidelity and seam-awareness
 // are server-owned facts: echoing them back would let a client assert
 // properties it does not own, so they are never in the request body. The PUT is
 // admin-gated and audited server-side; a 403 surfaces as an honest message
@@ -92,20 +92,6 @@ export default function SecurityRules() {
       key: "seam", header: "Seam-aware", width: 110, sortable: true,
       sortValue: (r) => (r.seam_aware ? 1 : 0), text: (r) => (r.seam_aware ? "yes" : "no"),
       render: (r) => (r.seam_aware ? <span className="badge good">seam-aware</span> : <span className="sec-unassessed">no</span>),
-    },
-    {
-      // The wire value is normalized (mitreList) rather than read directly: the
-      // field is typed string[] but arrives from an external boundary, and a
-      // scalar "T1071" once took this page down entirely. Rendering degrades to
-      // "—" instead of throwing.
-      key: "mitre", header: "Technique", width: 180, sortable: false,
-      text: (r) => mitreList(r).join(" "),
-      render: (r) => {
-        const techniques = mitreList(r);
-        return techniques.length > 0
-          ? <span className="sec-chips">{techniques.map((m) => <span key={m} className="sec-chip">{m}</span>)}</span>
-          : <span className="sec-unassessed">—</span>;
-      },
     },
   ], [pending, rules]);
 

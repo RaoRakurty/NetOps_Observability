@@ -18,6 +18,7 @@ import (
 	"io"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -64,6 +65,31 @@ func (f *fakePublisher) on(topic string) []sentRecord {
 	return out
 }
 
+// stored is every verdict the findings store receives: the engine topic
+// (failing transitions) and the audit topic (re-confirmed and non-failing
+// verdicts). A test about WHAT the lane assessed reads this; a test about what
+// the ENGINE hears reads on(secbus.TopicSecurityEvidence).
+func (f *fakePublisher) stored() []sentRecord {
+	var out []sentRecord
+	for _, r := range f.sent {
+		if r.Topic == secbus.TopicSecurityEvidence || r.Topic == secbus.TopicSecurityAudit {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// telnetEverywhere hands every device the same running-config — one with telnet
+// on the vty lines, so the hardening lane produces real FAILING verdicts, the
+// only ones that travel on the engine topic.
+type telnetEverywhere string
+
+func (c telnetEverywhere) RunningConfig(context.Context, string) (string, bool, error) {
+	return string(c), true, nil
+}
+
+func withFailures(d *Deps) { d.ConfigSource = telnetEverywhere(cfgTelnet) }
+
 // osResponse renders a canned OpenSearch _search reply from raw `_source` bodies.
 func osResponse(sources ...string) *http.Response {
 	body := `{"took":1,"hits":{"total":{"value":` + itoa(len(sources)) + `},"hits":[`
@@ -86,11 +112,8 @@ type laneFixture struct {
 	// searched records the index pattern of every OpenSearch call — the at-rest
 	// half of the §3a chokepoint.
 	searched []string
-	// chScopes records the tenant_scope every ClickHouse read carried.
-	chScopes []string
 	states   map[string]map[string]bool // tenant → rule id → enabled
 	devices  map[string][]Device
-	logs     map[string][]string // tenant → canned _source docs
 	spoolErr error
 	spooled  int
 	warns    []string
@@ -107,7 +130,6 @@ func newFixture(t *testing.T, mut func(*Deps)) *laneFixture {
 		pub:     &fakePublisher{failTopics: map[string]error{}},
 		states:  map[string]map[string]bool{},
 		devices: map[string][]Device{},
-		logs:    map[string][]string{},
 		index:   newFakeFindingsIndex(),
 	}
 	d := Deps{
@@ -124,16 +146,7 @@ func newFixture(t *testing.T, mut func(*Deps)) *laneFixture {
 			if strings.Contains(path, "netops-secfindings-") {
 				return fx.index.search(path, body)
 			}
-			for tenant, docs := range fx.logs {
-				if strings.Contains(path, "netops-syslog-"+tenant+"-*") {
-					return osResponse(docs...), nil
-				}
-			}
 			return osResponse(), nil
-		},
-		CHQuery: func(_ context.Context, scope, _ string) ([]map[string]any, error) {
-			fx.chScopes = append(fx.chScopes, scope)
-			return nil, nil
 		},
 		Seams: func(context.Context, string) ([]SeamRow, error) { return nil, nil },
 		Authz: func(http.ResponseWriter, *http.Request, secapi.Gate) (secapi.Principal, bool) {
@@ -172,20 +185,21 @@ func dev(id, tenant string) Device {
 // ── §3a: per-tenant iteration + tenant keying ───────────────────────────────
 
 func TestScanAllIteratesTenantsAndKeysEveryRecordByTenant(t *testing.T) {
-	fx := newFixture(t, nil)
+	fx := newFixture(t, withFailures)
 	fx.devices["acme"] = []Device{dev("acme-core", "acme")}
 	fx.devices["globex"] = []Device{dev("globex-core", "globex")}
 
 	fx.lane.ScanAll(context.Background())
 
-	sent := fx.pub.on(secbus.TopicSecurityEvidence)
+	sent := fx.pub.stored()
 	if len(sent) == 0 {
 		t.Fatal("the lane emitted nothing — the producer is still inert")
 	}
+	engineRecs := 0
 	seenKeys := map[string]bool{}
 	for _, r := range sent {
-		if r.Topic != secbus.TopicSecurityEvidence {
-			t.Fatalf("record went to %q, want %q", r.Topic, secbus.TopicSecurityEvidence)
+		if r.Topic == secbus.TopicSecurityEvidence {
+			engineRecs++
 		}
 		ev, ok := r.Value.(secbus.EvidenceEvent)
 		if !ok {
@@ -211,6 +225,9 @@ func TestScanAllIteratesTenantsAndKeysEveryRecordByTenant(t *testing.T) {
 	if !seenKeys["acme"] || !seenKeys["globex"] {
 		t.Fatalf("the pass did not cover both tenants: keys=%v", seenKeys)
 	}
+	if engineRecs == 0 {
+		t.Fatal("no failing verdict reached the engine topic")
+	}
 	for _, tenant := range []string{"acme", "globex"} {
 		st := fx.lane.StatusFor(secapi.Principal{Tenant: tenant})
 		if len(st) != 1 || st[0].ScanID == "" {
@@ -219,24 +236,22 @@ func TestScanAllIteratesTenantsAndKeysEveryRecordByTenant(t *testing.T) {
 	}
 }
 
-func TestScanNamesOnlyTheCallersOwnIndicesAndCHScope(t *testing.T) {
+func TestScanNamesOnlyTheCallersOwnIndices(t *testing.T) {
 	fx := newFixture(t, nil)
 	fx.devices["acme"] = []Device{dev("acme-core", "acme")}
 	fx.devices["globex"] = []Device{dev("globex-core", "globex")}
 
 	fx.lane.ScanAll(context.Background())
 
+	if len(fx.searched) == 0 {
+		t.Fatal("no findings-store read was made — the episode seed did not run")
+	}
 	for _, path := range fx.searched {
-		if strings.Contains(path, "netops-syslog-acme-") && strings.Contains(path, "globex") {
-			t.Fatalf("TENANT LEAK: one syslog read named two tenants' indices: %s", path)
+		if strings.Contains(path, "acme") && strings.Contains(path, "globex") {
+			t.Fatalf("TENANT LEAK: one read named two tenants' indices: %s", path)
 		}
-	}
-	if len(fx.chScopes) == 0 {
-		t.Fatal("no ClickHouse read carried a tenant_scope")
-	}
-	for _, scope := range fx.chScopes {
-		if scope == "__all__" || scope == "" {
-			t.Fatalf("a per-tenant flow read ran at scope %q — that is a cross-tenant read", scope)
+		if !strings.Contains(path, "netops-secfindings-acme-") && !strings.Contains(path, "netops-secfindings-globex-") {
+			t.Fatalf("a scan read an index outside the scanned tenant's findings store: %s", path)
 		}
 	}
 }
@@ -253,7 +268,7 @@ func TestDisabledRuleIsPerTenant(t *testing.T) {
 	fx.lane.ScanAll(context.Background())
 
 	acmeHas, globexHas := false, false
-	for _, r := range fx.pub.on(secbus.TopicSecurityEvidence) {
+	for _, r := range fx.pub.stored() {
 		ev := r.Value.(secbus.EvidenceEvent)
 		if ev.Attrs["raw_rule_id"] != ruleID {
 			continue
@@ -283,7 +298,7 @@ func TestRuleStateFailureFailsClosed(t *testing.T) {
 
 	fx.lane.ScanAll(context.Background())
 
-	if n := len(fx.pub.on(secbus.TopicSecurityEvidence)); n != 0 {
+	if n := len(fx.pub.stored()); n != 0 {
 		t.Fatalf("emitted %d findings under an UNKNOWN rule-enablement set — the run must fail closed", n)
 	}
 	st := fx.lane.StatusFor(secapi.Principal{Tenant: "acme"})
@@ -304,7 +319,7 @@ func TestHardeningWithNoConfigCaptureYieldsUnassessedNotPass(t *testing.T) {
 	fx.lane.ScanTenant(context.Background(), "acme", "manual")
 
 	posture, unknown, pass := 0, 0, 0
-	for _, r := range fx.pub.on(secbus.TopicSecurityEvidence) {
+	for _, r := range fx.pub.stored() {
 		ev := r.Value.(secbus.EvidenceEvent)
 		if ev.Kind != secbus.KindPosture {
 			continue
@@ -337,7 +352,7 @@ func TestHardeningWithAConfigProducesRealVerdicts(t *testing.T) {
 	fx.lane.ScanTenant(context.Background(), "acme", "manual")
 
 	fail := 0
-	for _, r := range fx.pub.on(secbus.TopicSecurityEvidence) {
+	for _, r := range fx.pub.stored() {
 		ev := r.Value.(secbus.EvidenceEvent)
 		if ev.Attrs["raw_rule_id"] == "telnet-vty-enabled" &&
 			ev.Attrs["status"] == secfindings.StatusFail.String() {
@@ -366,7 +381,7 @@ func TestAdvisoryMockProviderYieldsFindingForKnownVulnerableVersion(t *testing.T
 	fx.lane.ScanTenant(context.Background(), "acme", "manual")
 
 	found := false
-	for _, r := range fx.pub.on(secbus.TopicSecurityEvidence) {
+	for _, r := range fx.pub.stored() {
 		ev := r.Value.(secbus.EvidenceEvent)
 		if ev.Attrs["control_id"] == "CVE-2026-0001" {
 			found = true
@@ -397,7 +412,7 @@ func TestAdvisoryUnassessableDeviceIsUnassessedNotClear(t *testing.T) {
 	fx.lane.ScanTenant(context.Background(), "acme", "manual")
 
 	found := false
-	for _, r := range fx.pub.on(secbus.TopicSecurityEvidence) {
+	for _, r := range fx.pub.stored() {
 		ev := r.Value.(secbus.EvidenceEvent)
 		if ev.Attrs["control_id"] == "advisory-unassessed" {
 			found = true
@@ -425,68 +440,54 @@ func TestAdvisoryProviderCanBeDisabledPerTenant(t *testing.T) {
 
 	fx.lane.ScanTenant(context.Background(), "acme", "manual")
 
-	for _, r := range fx.pub.on(secbus.TopicSecurityEvidence) {
+	for _, r := range fx.pub.stored() {
 		if r.Value.(secbus.EvidenceEvent).Attrs["control_id"] == "CVE-2026-0002" {
 			t.Fatal("the tenant disabled the advisory provider but its findings were emitted anyway")
 		}
 	}
 }
 
-// ── threat lane ─────────────────────────────────────────────────────────────
+// ── lane independence ──────────────────────────────────────────────────────
 
-func TestThreatLaneDetectsOverFixtureDeviceLogs(t *testing.T) {
-	fx := newFixture(t, nil)
-	fx.devices["acme"] = []Device{dev("acme-core", "acme")}
-	fx.logs["acme"] = []string{
-		`{"hostname":"acme-core","timestamp":"2026-09-02T02:30:00Z","facility":"SEC","severity":"notice",` +
-			`"message":"%SEC-5-CONFIG: username backdoor privilege 15 secret 5 $1$redacted"}`,
-	}
+// brokenConfig is a ConfigSource whose store is down for every device.
+type brokenConfig struct{}
 
-	fx.lane.ScanTenant(context.Background(), "acme", "manual")
-
-	found := false
-	for _, r := range fx.pub.on(secbus.TopicSecurityEvidence) {
-		ev := r.Value.(secbus.EvidenceEvent)
-		if ev.Kind != secbus.KindSignal {
-			continue
-		}
-		if ev.Attrs["raw_rule_id"] == "log-new-local-user" {
-			found = true
-			if ev.EntityID != "acme-core" {
-				t.Fatalf("signal grounded on %q, want the device id", ev.EntityID)
-			}
-			if ev.Attrs["control_id"] != "T1136.001" {
-				t.Fatalf("MITRE technique = %v, want T1136.001", ev.Attrs["control_id"])
-			}
-		}
-	}
-	if !found {
-		t.Fatal("the new-local-user detection did not fire over the fixture syslog document")
-	}
+func (brokenConfig) RunningConfig(context.Context, string) (string, bool, error) {
+	return "", false, errors.New("sealed config store unreachable")
 }
 
-func TestThreatLaneLogSourceFailureDoesNotSuppressOtherLanes(t *testing.T) {
+// TestOneLaneSourceFailureDoesNotSuppressOtherLanes (INVARIANTS §2a): the
+// hardening lane's config store failing for a device must not take the
+// advisory lane down with it — its exposure verdict is still published, and
+// the run is PARTIAL with the failed lane named.
+func TestOneLaneSourceFailureDoesNotSuppressOtherLanes(t *testing.T) {
+	mock := advisory.NewMockProvider("mock").Add("cisco", "IOS-XE", advisory.Advisory{
+		CVE: "CVE-2026-0003", Severity: secfindings.SeverityHigh,
+		AffectedVersion: advisory.VersionConstraint{Exact: "17.9.1"},
+	})
 	fx := newFixture(t, func(d *Deps) {
-		d.Search = func(string, string, any) (*http.Response, error) {
-			return nil, errors.New("opensearch unreachable")
-		}
+		d.ConfigSource = brokenConfig{}
+		d.Advisory = mock
+		d.ParseSoftware = func(_, _, _ string) (string, string) { return "IOS-XE", "17.9.1" }
 	})
 	fx.devices["acme"] = []Device{dev("acme-core", "acme")}
 
 	fx.lane.ScanTenant(context.Background(), "acme", "manual")
 
-	// An OpenSearch outage also makes the finding-episode seed fall back to a
-	// silent seed from this scan (episodes.go), so the verdicts land on the
-	// audit topic rather than as appears — what matters here is that they are
-	// published at all.
-	if n := len(fx.pub.on(secbus.TopicSecurityEvidence)) + len(fx.pub.on(secbus.TopicSecurityAudit)); n == 0 {
-		t.Fatal("a syslog outage silenced the hardening + advisory lanes too")
+	found := false
+	for _, r := range fx.pub.stored() {
+		if r.Value.(secbus.EvidenceEvent).Attrs["control_id"] == "CVE-2026-0003" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("a hardening config-store outage silenced the advisory lane too")
 	}
 	st := fx.lane.StatusFor(secapi.Principal{Tenant: "acme"})
 	if len(st) != 1 || st[0].Outcome != OutcomePartial {
 		t.Fatalf("outcome = %+v, want %q with the failure named", st, OutcomePartial)
 	}
-	if len(st[0].Errors) == 0 || !strings.Contains(strings.Join(st[0].Errors, "|"), "threat-device-log") {
+	if !strings.Contains(strings.Join(st[0].Errors, "|"), "hardening") {
 		t.Fatalf("the degraded lane is not named on the status row: %+v", st[0].Errors)
 	}
 }
@@ -499,7 +500,7 @@ func TestTruncationCapsTheRunAndCountsWhatWasDropped(t *testing.T) {
 
 	fx.lane.ScanTenant(context.Background(), "acme", "manual")
 
-	sent := fx.pub.on(secbus.TopicSecurityEvidence)
+	sent := fx.pub.stored()
 	if len(sent) != 5 {
 		t.Fatalf("emitted %d records, want exactly the cap (5)", len(sent))
 	}
@@ -521,7 +522,7 @@ func TestTruncationIsDeterministic(t *testing.T) {
 		fx.devices["acme"] = []Device{dev("acme-core", "acme"), dev("acme-edge", "acme")}
 		fx.lane.ScanTenant(context.Background(), "acme", "manual")
 		var ids []string
-		for _, r := range fx.pub.on(secbus.TopicSecurityEvidence) {
+		for _, r := range fx.pub.stored() {
 			ids = append(ids, r.Value.(secbus.EvidenceEvent).NativeID)
 		}
 		return ids
@@ -535,7 +536,7 @@ func TestTruncationIsDeterministic(t *testing.T) {
 // ── failure ladder: retry → dead-letter → spool → lost ──────────────────────
 
 func TestProducerFailureDeadLettersOntoTheBusAndNeverCountsLost(t *testing.T) {
-	fx := newFixture(t, nil)
+	fx := newFixture(t, withFailures)
 	fx.pub.failTopics[secbus.TopicSecurityEvidence] = errors.New("bus bridge 503")
 	fx.devices["acme"] = []Device{dev("acme-core", "acme")}
 
@@ -568,13 +569,15 @@ func TestProducerFailureDeadLettersOntoTheBusAndNeverCountsLost(t *testing.T) {
 	if m["emit_failures_total"] == 0 {
 		t.Fatal("the exhausted retry was not counted")
 	}
-	if fx.lane.Metrics().RunsFor("acme", OutcomeError) != 1 {
-		t.Fatal("a run that emitted nothing must be counted under outcome=error")
+	// The non-failing verdicts still reached the findings store through the
+	// audit topic, so the run is PARTIAL (degraded, named), not an error.
+	if fx.lane.Metrics().RunsFor("acme", OutcomePartial) != 1 {
+		t.Fatal("a run whose engine lane failed must be counted under outcome=partial")
 	}
 }
 
 func TestDeadLetterTopicFailureFallsBackToTheSpool(t *testing.T) {
-	fx := newFixture(t, nil)
+	fx := newFixture(t, withFailures)
 	fx.pub.failTopics[secbus.TopicSecurityEvidence] = errors.New("bus bridge 503")
 	fx.pub.failTopics[DeadLetterTopic] = errors.New("bus bridge 503")
 	fx.devices["acme"] = []Device{dev("acme-core", "acme")}
@@ -594,7 +597,7 @@ func TestDeadLetterTopicFailureFallsBackToTheSpool(t *testing.T) {
 }
 
 func TestOnlyWhenEverySinkFailsDoesLostMove(t *testing.T) {
-	fx := newFixture(t, nil)
+	fx := newFixture(t, withFailures)
 	fx.pub.failTopics[secbus.TopicSecurityEvidence] = errors.New("bus bridge 503")
 	fx.pub.failTopics[DeadLetterTopic] = errors.New("bus bridge 503")
 	fx.spoolErr = errors.New("disk full")
@@ -658,7 +661,7 @@ func TestOverlappingPassIsSkippedNotStacked(t *testing.T) {
 	fx.lane.ScanTenant(context.Background(), "acme", "manual")
 	fx.lane.passMu.Unlock()
 
-	if n := len(fx.pub.on(secbus.TopicSecurityEvidence)); n != 0 {
+	if n := len(fx.pub.stored()); n != 0 {
 		t.Fatalf("the overlapping run emitted %d records instead of yielding", n)
 	}
 	if fx.lane.Metrics().RunsFor("acme", OutcomeSkipped) != 1 {
@@ -700,7 +703,7 @@ func TestNativeIDIsDeterministicWithinAScanAndCarriesTheScanID(t *testing.T) {
 	fx.lane.ScanTenant(context.Background(), "acme", "manual")
 
 	seen := map[string]bool{}
-	for _, r := range fx.pub.on(secbus.TopicSecurityEvidence) {
+	for _, r := range fx.pub.stored() {
 		ev := r.Value.(secbus.EvidenceEvent)
 		if ev.NativeID == "" {
 			t.Fatal("a record shipped with an EMPTY native_id — the router cannot mint a doc id")
@@ -724,14 +727,6 @@ func TestNewRefusesAnIncompleteDeps(t *testing.T) {
 	}
 }
 
-func TestFlowSourceRefusesAMalformedTenantToken(t *testing.T) {
-	fx := newFixture(t, nil)
-	src := fx.lane.FlowSource("acme'; DROP TABLE netops.flows--", nil, time.Hour)
-	if _, err := src.Flows(context.Background()); err == nil {
-		t.Fatal("the flow reader accepted a tenant token that is not a valid scope")
-	}
-}
-
 // ── metrics exposition ──────────────────────────────────────────────────────
 
 func TestMetricsWriteEmitsEverySeriesTheRunbookNames(t *testing.T) {
@@ -747,7 +742,6 @@ func TestMetricsWriteEmitsEverySeriesTheRunbookNames(t *testing.T) {
 		`netops_security_scan_runs_total{tenant_seg="acme",outcome="ok"}`,
 		`netops_security_findings_emitted_total{class="posture"}`,
 		`netops_security_findings_emitted_total{class="exposure"}`,
-		`netops_security_findings_emitted_total{class="signal"}`,
 		"netops_security_scan_duration_seconds_bucket{le=\"+Inf\"}",
 		"netops_security_scan_duration_seconds_sum",
 		"netops_security_scan_duration_seconds_count",
@@ -1038,7 +1032,7 @@ func TestLaneEmitsTheDeviceOwnControlSetWithRealVerdicts(t *testing.T) {
 	fx.lane.ScanTenant(context.Background(), "acme", "manual")
 
 	fails, emitted := map[string]bool{}, map[string]string{}
-	for _, r := range fx.pub.on(secbus.TopicSecurityEvidence) {
+	for _, r := range fx.pub.stored() {
 		ev := r.Value.(secbus.EvidenceEvent)
 		if ev.Kind != secbus.KindPosture {
 			continue // the advisory lane's exposure finding is not this test's subject
@@ -1091,7 +1085,7 @@ func TestUnassessedFindingsCarryTheirReasonOnTheBus(t *testing.T) {
 	fx.lane.ScanTenant(context.Background(), "acme", "manual")
 
 	reasons := map[string]map[string]string{} // device → rule → reason
-	for _, r := range fx.pub.on(secbus.TopicSecurityEvidence) {
+	for _, r := range fx.pub.stored() {
 		ev := r.Value.(secbus.EvidenceEvent)
 		if ev.Kind != secbus.KindPosture {
 			continue
@@ -1153,7 +1147,7 @@ func TestAdvisoryUsesTheRowsVersionLeafWhenTheOSLabelHasNone(t *testing.T) {
 	fx.lane.ScanTenant(context.Background(), "acme", "manual")
 
 	matched, unassessed := 0, 0
-	for _, r := range fx.pub.on(secbus.TopicSecurityEvidence) {
+	for _, r := range fx.pub.stored() {
 		ev := r.Value.(secbus.EvidenceEvent)
 		switch ev.Attrs["control_id"] {
 		case "CVE-2026-9001":
@@ -1171,3 +1165,5 @@ func TestAdvisoryUsesTheRowsVersionLeafWhenTheOSLabelHasNone(t *testing.T) {
 		t.Fatalf("unassessed findings = %d, want 1 (spine2 has no version anywhere)", unassessed)
 	}
 }
+
+func itoa(n int) string { return strconv.Itoa(n) }

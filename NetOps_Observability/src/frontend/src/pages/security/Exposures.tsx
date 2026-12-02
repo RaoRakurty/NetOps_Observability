@@ -3,7 +3,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "./Security.css";
-import { api, SecFacets, SecFinding, SecFindingQuery, SecSavedView } from "../../services/api";
+import { api, SecFacets, SecFinding, SecFindingQuery } from "../../services/api";
 import { useWorkspace } from "../../context/workspace";
 import DataTable, { Column } from "../../components/DataTable";
 import { Group, Panel } from "../../components/board/panels";
@@ -69,7 +69,6 @@ export default function Exposures() {
   const [search, setSearch] = useState("");
   const [page, setPage] = useState<PageState>(EMPTY_PAGE);
   const [facets, setFacets] = useState<SecFacets | null>(null);
-  const [views, setViews] = useState<SecSavedView[]>([]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -100,11 +99,6 @@ export default function Exposures() {
   }, []);
 
   useEffect(() => { void load(filters, mode); }, [filters, mode, load]);
-  useEffect(() => {
-    let alive = true;
-    api.securityViews().then((v) => { if (alive) setViews(Array.isArray(v) ? v : []); }).catch(() => { /* saved views optional */ });
-    return () => { alive = false; };
-  }, []);
 
   const toggle = (key: keyof FilterState) => (value: string) =>
     setFilters((f) => ({ ...f, [key]: f[key] === value ? undefined : value }));
@@ -122,16 +116,6 @@ export default function Exposures() {
         subtitle: `${subjectLine(f)}${f.time ? ` · ${fmtDateTime(f.time)}` : ""}`,
       });
     }
-  };
-
-  const applyView = (v: SecSavedView) => {
-    const fl = v.filters ?? {};
-    setFilters({
-      severity: fl.severity, status: fl.status, seam: fl.seam,
-      framework: fl.framework, q: fl.q,
-    });
-    setSearch(fl.q ?? "");
-    if (fl.current !== undefined) setMode(fl.current ? "current" : "history");
   };
 
   const columns = useMemo<Column<SecFinding>[]>(() => [
@@ -196,21 +180,6 @@ export default function Exposures() {
             />
             <button className="btn" type="submit">Search</button>
           </form>
-          {views.length > 0 && (
-            <>
-              <label className="sr-only" htmlFor="sec-view">Saved view</label>
-              <select
-                id="sec-view" className="sec-input" defaultValue=""
-                onChange={(e) => {
-                  const v = views.find((x) => x.id === e.target.value);
-                  if (v) applyView(v);
-                }}
-              >
-                <option value="">Saved view…</option>
-                {views.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
-              </select>
-            </>
-          )}
           {chosen.length > 0 && (
             <button className="btn" type="button" onClick={() => { setFilters({}); setSearch(""); }}>
               Clear {chosen.length} filter{chosen.length === 1 ? "" : "s"}

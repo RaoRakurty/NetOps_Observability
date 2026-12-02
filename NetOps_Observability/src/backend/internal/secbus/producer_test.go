@@ -275,3 +275,95 @@ func TestGoldenWireShape(t *testing.T) {
 		t.Errorf("cx_finding_id = %q", back.FindingID)
 	}
 }
+
+// ── only a failing verdict travels on the engine topic (2026-12-02) ─────────
+
+// topicBus records every (topic, record) it accepts.
+type topicBus struct {
+	mu   sync.Mutex
+	sent map[string][]Record
+}
+
+func (b *topicBus) Publish(_ context.Context, topic string, recs []Record) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.sent == nil {
+		b.sent = map[string][]Record{}
+	}
+	b.sent[topic] = append(b.sent[topic], recs...)
+	return len(recs), nil
+}
+
+func withStatus(f secfindings.Finding, id secfindings.StatusID) secfindings.Finding {
+	f.SetStatus(id)
+	f.ID = id.String()
+	return f
+}
+
+// TestEngineTopicCarriesOnlyFailingVerdicts: whatever a caller hands the
+// engine-topic producer, a Pass / Unknown / NotApplicable / Error verdict is
+// produced onto the AUDIT topic (stored, never an engine node) and counted; a
+// Fail or Warning, and a clear, stay on the engine topic.
+func TestEngineTopicCarriesOnlyFailingVerdicts(t *testing.T) {
+	bus := &topicBus{}
+	p := newTestProducer(t, bus, 1)
+	base := postureFinding()
+	findings := []secfindings.Finding{
+		withStatus(base, secfindings.StatusFail),
+		withStatus(base, secfindings.StatusWarning),
+		withStatus(base, secfindings.StatusPass),
+		withStatus(base, secfindings.StatusUnknown),
+		withStatus(base, secfindings.StatusNotApplicable),
+		withStatus(base, secfindings.StatusError),
+	}
+	n, err := p.Publish(context.Background(), findings)
+	if err != nil || n != len(findings) {
+		t.Fatalf("Publish = %d, %v; want %d, nil", n, err, len(findings))
+	}
+	statusOf := func(r Record) string { return r.Value.(EvidenceEvent).Attrs["status"].(string) }
+	for _, r := range bus.sent[TopicSecurityEvidence] {
+		if s := statusOf(r); s != "Fail" && s != "Warning" {
+			t.Errorf("a %s verdict travelled on the engine topic", s)
+		}
+	}
+	if got := len(bus.sent[TopicSecurityEvidence]); got != 2 {
+		t.Errorf("engine topic carried %d verdicts, want 2 (Fail, Warning)", got)
+	}
+	if got := len(bus.sent[TopicSecurityAudit]); got != 4 {
+		t.Errorf("audit topic carried %d verdicts, want 4 (Pass, Unknown, NotApplicable, Error)", got)
+	}
+	if got := p.Metrics().Snapshot().Rerouted; got != 4 {
+		t.Errorf("rerouted counter = %d, want 4", got)
+	}
+
+	// A clear carries no verdict and always travels on the engine topic.
+	clear := ClearEvent(ClearSubject{TenantID: "tenant-A", Kind: KindExposure, NativeID: "nid",
+		EntityID: "dev-77", EvidenceClass: secfindings.EvidenceExposure}, time.Now(), "scan-1", time.Time{}, "")
+	if !IsEngineEvidence(clear) {
+		t.Fatal("a clear must be engine evidence (it closes an announced episode)")
+	}
+
+	// The AUDIT producer is never re-routed: it stores what it is given.
+	audit := &topicBus{}
+	ap, err := NewProducer(audit, WithTopic(TopicSecurityAudit), withClock(noSleep, fixedJitter))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ap.Publish(context.Background(), []secfindings.Finding{withStatus(base, secfindings.StatusFail)}); err != nil {
+		t.Fatal(err)
+	}
+	if len(audit.sent[TopicSecurityAudit]) != 1 || len(audit.sent[TopicSecurityEvidence]) != 0 {
+		t.Fatalf("the audit producer re-routed a record: %v", audit.sent)
+	}
+}
+
+// TestSignalClassIsRefused: the threat-detection lane and its `signal` class
+// were retired on 2026-12-02; a finding of that class has no engine kind and
+// is refused at the seam, never published.
+func TestSignalClassIsRefused(t *testing.T) {
+	f := postureFinding()
+	f.EvidenceClass = secfindings.EvidenceSignal
+	if _, err := FromFinding(f); err == nil {
+		t.Fatal("a signal-class finding was converted — the class is retired")
+	}
+}

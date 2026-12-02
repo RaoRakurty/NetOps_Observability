@@ -51,7 +51,7 @@ On the lab stack, with 192 findings recorded:
 | `severity` | critical 6, high 78, medium 48, low 54, info 6 |
 | `status` | unknown 192, and `pass`, `warn`, `fail`, `not_applicable`, `error` all 0 |
 | `framework` | AC-17, AC-2, AC-4, AU-2, AU-6, AU-8, CIS-NET-1.1 through CIS-NET-10.1, CM-7, IA-2, IA-3, IA-5, PCI-2.1 |
-| `evidence_class` | `posture`, `exposure`, `signal` |
+| `evidence_class` | `posture`, `exposure` (a `signal` bucket appears only for detections stored before 2026-12-02) |
 | `seam` | empty when no finding carries a resolved seam |
 
 Read that `status` row as the product intends it. All 192 findings sitting in
@@ -103,6 +103,4 @@ the filters or page the full verdict history with `current=false`.
 ## Related
 
 - [Investigate a security finding](/security/investigate-a-finding)
-- [Create a saved findings view](/security/saved-views)
-- [Review threat detections](/security/threat-detection)
 - [Continuous threat and exposure management](/security/ctem)

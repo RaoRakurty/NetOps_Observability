@@ -28,9 +28,9 @@ package seclane
 //	severity · verdict (status_id) · seam_id · seam_type · internet_facing
 //
 // i.e. how bad it is, what the verdict is, and the exposure details. These are
-// deliberately NOT material: status_detail (producer prose — advisory and
-// threat details carry counts, error text and window timestamps that differ on
-// every scan, which would turn every scan back into a "change"), observed
+// deliberately NOT material: status_detail (producer prose — advisory details
+// carry counts and error text that differ on every scan, which would turn every
+// scan back into a "change"), observed
 // (the config excerpt), evidence_ref (a config capture moves its locator every
 // capture without the verdict moving), the resource's platform label, and the
 // scan id. A verdict whose REASON changes but whose status does not is the same
@@ -39,27 +39,26 @@ package seclane
 // ── CLEAR ───────────────────────────────────────────────────────────────────
 // An open episode clears when its finding is no longer reported BY A SOURCE THAT
 // ACTUALLY RAN for it this scan. "Not reported" by a lane that failed, a device
-// whose hardening evaluation errored, an advisory lane that is switched off, a
-// detection read that failed or an empty inventory is not a clear — the lane did
+// whose hardening evaluation errored, an advisory lane that is switched off or
+// an empty inventory is not a clear — the lane did
 // not look, and saying "cleared" about something nobody looked at would be the
 // false clear §5g forbids. Such an episode stays open; one that stays unassessed
 // for EpisodePruneAfter is dropped silently (counted), which bounds the state of
 // a device that left the inventory.
 //
-// ── SIGNALS ARE NOT STANDING FINDINGS ───────────────────────────────────────
-// evidence_class `signal` (threat detections, and the detection-window gap
-// verdict) is EXEMPT from episode suppression. A signal is a dated detection
-// over telemetry read exactly once (the detection high-water mark), and its
-// identity is rule + device + mnemonic / conversation / source — NOT the
-// occurrence. A second "new local user created" on the same device in a later
-// window is a second event the engine must hear about (D1 lets a dated
-// detection anchor a verdict), yet its native_id and fingerprint would match
-// the first. So every signal verdict goes onto netops.security as an appear
-// with first_seen = its own detection time, no episode is kept for it, and it
-// never clears. An undelivered signal is preserved by the dead-letter ladder
-// but not retried — the next window does not re-read that telemetry — which is
-// the contract signals always had. Only posture and exposure (standing state)
-// are suppressed when unchanged.
+// ── ONLY A FAILING VERDICT IS AN EPISODE (owner decision 2026-12-02) ────────
+// An episode is "this control is failing / this exposure exists": a verdict of
+// Fail or Warning. A Pass, Unknown, NotApplicable or Error verdict is stored
+// for audit (netops.security.audit, `transition=not_evidence`) and never
+// reaches the engine, which keys on the kind and ignores the verdict — before
+// this, a first-seen Pass ("telnet is not enabled") was an `appear` on
+// netops.security and became an exposure node. Inside an open (failing)
+// episode, a Pass or NotApplicable verdict ENDS it (a clear: the failure no
+// longer holds); an Unknown or Error verdict does not (the control could not be
+// assessed, and "cleared" about something nobody could read is the false clear
+// §5g forbids). An episode a state file holds from before this rule — a passing
+// or unassessed verdict, or a retired `signal` detection — is dropped silently,
+// never cleared: the engine has nothing of it to close.
 //
 // ── DELIVERY ────────────────────────────────────────────────────────────────
 // A transition is committed to state only once it is ON netops.security. One
@@ -81,7 +80,6 @@ import (
 
 	"netops/backend/internal/secbus"
 	"netops/backend/internal/secfindings"
-	"netops/backend/internal/threatlane"
 )
 
 // EnvEmitClears turns on the `<kind>_clear` recovery events. Default OFF until
@@ -121,15 +119,9 @@ const (
 
 // Lanes — which producing source an identity belongs to, for clear gating.
 const (
-	laneHardening  = "hardening"
-	laneAdvisory   = "advisory"
-	laneThreatLog  = "threat-log"
-	laneThreatFlow = "threat-flow"
-	laneGap        = "detection-gap"
+	laneHardening = "hardening"
+	laneAdvisory  = "advisory"
 )
-
-// laneAll is the entity wildcard: the lane ran for the whole tenant.
-const laneAll = "*"
 
 // subjectStrMax / subjectTokensMax bound what one persisted subject may hold
 // (§9): the strings are producer-generated, but state is still bounded storage.
@@ -180,28 +172,34 @@ func (s EpisodeSubject) material() string {
 
 // lane names the source that produces this identity.
 func (s EpisodeSubject) lane() string {
-	return laneOf(s.ProviderSource, s.Category, s.RawRuleID)
+	return laneOf(s.ProviderSource)
 }
 
 // laneOf derives the producing lane from what every verdict carries, so a
 // seeded episode (rebuilt from a stored document) and a live one agree.
-func laneOf(providerSource, category, rawRuleID string) string {
-	switch {
-	case rawRuleID == detectionGapRuleID:
-		return laneGap
-	case providerSource == threatlane.SourceThreatLane && category == threatlane.CategoryFlow:
-		return laneThreatFlow
-	case providerSource == threatlane.SourceThreatLane:
-		return laneThreatLog
-	case providerSource == secfindings.SourceNetRule:
+func laneOf(providerSource string) string {
+	if providerSource == secfindings.SourceNetRule {
 		return laneHardening
-	default:
-		return laneAdvisory
 	}
+	return laneAdvisory
 }
 
-// detectionGapRuleID is unassessedDetection's rule id.
-const detectionGapRuleID = "detection-window-unassessed"
+// tracked reports whether a verdict is one an episode is kept for — a FAILING
+// posture or exposure verdict (see ONLY A FAILING VERDICT IS AN EPISODE).
+func (s EpisodeSubject) tracked() bool {
+	if s.EvidenceClass != secfindings.EvidencePosture && s.EvidenceClass != secfindings.EvidenceExposure {
+		return false
+	}
+	return secbus.IsEvidenceStatus(secfindings.StatusID(s.StatusID))
+}
+
+// endsEpisode reports whether a NON-failing verdict ends an open failing
+// episode: a Pass or NotApplicable says the failure no longer holds. Unknown
+// and Error say the control could not be assessed, which is not a clear.
+func (s EpisodeSubject) endsEpisode() bool {
+	id := secfindings.StatusID(s.StatusID)
+	return id == secfindings.StatusPass || id == secfindings.StatusNotApplicable
+}
 
 func clampStr(s string) string {
 	if len(s) <= subjectStrMax {
@@ -376,7 +374,7 @@ type emitItem struct {
 // scanPlan is the classification of one scan against the tenant's episodes.
 type scanPlan struct {
 	transitions []emitItem             // → netops.security
-	unchanged   []secbus.EvidenceEvent // → netops.security.audit
+	unchanged   []secbus.EvidenceEvent // → netops.security.audit (re-confirmed or not evidence)
 	upserts     map[string]Episode
 	deletes     map[string]bool
 	withheld    int // clears closed in state but not emitted (EmitClears off)
@@ -387,8 +385,8 @@ type scanPlan struct {
 // planScan classifies one scan. `items` are the scan's emitted (post-cap)
 // events, in order; `present` holds the native_id of EVERY finding the scan
 // produced, the truncated tail included, so a capped finding is never mistaken
-// for a cleared one. `assessed` holds "lane|entity" and "lane|*" for every
-// source that actually ran. It mutates nothing: the caller commits.
+// for a cleared one. `assessed` holds "lane|entity" for every source that
+// actually ran. It mutates nothing: the caller commits.
 func planScan(tr *tenantTrack, tenant, scanID string, now time.Time, items []secbus.EvidenceEvent,
 	present map[string]bool, assessed map[string]bool, emitClears bool) scanPlan {
 
@@ -412,13 +410,24 @@ func planScan(tr *tenantTrack, tenant, scanID string, now time.Time, items []sec
 			ts = now // FromFinding refuses a zero time, so this is unreachable in practice
 		}
 		prev, open := tr.open[nid]
+		if open && !prev.Subject.tracked() {
+			// A state row from before only failing verdicts were tracked (a Pass,
+			// an Unknown, a retired signal): the engine holds nothing of it to
+			// close, so it is dropped silently — or replaced below if this scan's
+			// verdict is a failure.
+			open = false
+			if !cur.tracked() {
+				p.deletes[nid] = true
+			}
+		}
 		switch {
-		case cur.EvidenceClass == secfindings.EvidenceSignal:
-			// A dated detection, not a standing finding (see SIGNALS above):
-			// every occurrence is its own appear, and no episode is kept.
-			secbus.StampEpisode(&ev, secbus.TransitionAppear, ts.UTC(), secbus.BasisObserved)
-			p.transitions = append(p.transitions, emitItem{nid, secbus.TransitionAppear, ev})
-			p.counts[secbus.TransitionAppear]++
+		case !cur.tracked():
+			// Not a failure: stored for audit, never sent to the engine.
+			if open && cur.endsEpisode() {
+				p.planClear(tenant, scanID, now, nid, prev, emitClears)
+			}
+			secbus.StampEpisode(&ev, secbus.TransitionNotEvidence, time.Time{}, "")
+			p.unchanged = append(p.unchanged, ev)
 		case !open:
 			ep := Episode{FirstSeen: ts.UTC(), Basis: secbus.BasisObserved, Subject: cur}
 			secbus.StampEpisode(&ev, secbus.TransitionAppear, ep.FirstSeen, ep.Basis)
@@ -437,17 +446,17 @@ func planScan(tr *tenantTrack, tenant, scanID string, now time.Time, items []sec
 		}
 	}
 	for nid, ep := range tr.open {
-		if ep.Subject.EvidenceClass == secfindings.EvidenceSignal {
-			// Never tracked (a state written before signals were exempted):
+		if present[nid] {
+			continue
+		}
+		if !ep.Subject.tracked() {
+			// Never a failing episode (a state row from before 2026-12-02):
 			// dropped silently, never "cleared".
 			p.deletes[nid] = true
 			continue
 		}
-		if present[nid] {
-			continue
-		}
 		lane := ep.Subject.lane()
-		if !assessed[lane+"|"+laneAll] && !assessed[lane+"|"+ep.Subject.EntityID] {
+		if !assessed[lane+"|"+ep.Subject.EntityID] {
 			// Not looked at this scan — not a clear. Bounded by the prune.
 			if seen, ok := tr.lastSeen[nid]; ok && now.Sub(seen) > EpisodePruneAfter {
 				p.deletes[nid] = true
@@ -455,16 +464,22 @@ func planScan(tr *tenantTrack, tenant, scanID string, now time.Time, items []sec
 			}
 			continue
 		}
-		p.deletes[nid] = true
-		p.counts[secbus.TransitionClear]++
-		if !emitClears {
-			p.withheld++
-			continue
-		}
-		ev := secbus.ClearEvent(ep.Subject.clearSubject(tenant, nid), now, scanID, ep.FirstSeen, ep.Basis)
-		p.transitions = append(p.transitions, emitItem{nid, secbus.TransitionClear, ev})
+		p.planClear(tenant, scanID, now, nid, ep, emitClears)
 	}
 	return p
+}
+
+// planClear closes one open failing episode: deleted from state and, when
+// clears are on, announced to the engine as `<kind>_clear`.
+func (p *scanPlan) planClear(tenant, scanID string, now time.Time, nid string, ep Episode, emitClears bool) {
+	p.deletes[nid] = true
+	p.counts[secbus.TransitionClear]++
+	if !emitClears {
+		p.withheld++
+		return
+	}
+	ev := secbus.ClearEvent(ep.Subject.clearSubject(tenant, nid), now, scanID, ep.FirstSeen, ep.Basis)
+	p.transitions = append(p.transitions, emitItem{nid, secbus.TransitionClear, ev})
 }
 
 // revertLost undoes the state effect of transitions that did not reach
@@ -547,14 +562,15 @@ func (l *Lane) seed(ctx context.Context, tenant string, tr *tenantTrack, items [
 		src = SeedSourceScan
 		open = make(map[string]Episode, len(items))
 		for _, ev := range items {
-			if attrStr(ev.Attrs, "evidence_class") == secfindings.EvidenceSignal {
-				continue // signals are never tracked as episodes (SIGNALS)
+			subj := subjectOf(ev)
+			if !subj.tracked() {
+				continue // only a failing verdict is an episode
 			}
 			ts, perr := time.Parse(time.RFC3339Nano, ev.TS)
 			if perr != nil {
 				ts = l.deps.Now()
 			}
-			open[ev.NativeID] = Episode{FirstSeen: ts.UTC(), Basis: secbus.BasisSeed, Subject: subjectOf(ev)}
+			open[ev.NativeID] = Episode{FirstSeen: ts.UTC(), Basis: secbus.BasisSeed, Subject: subj}
 		}
 	}
 	now := l.deps.Now()

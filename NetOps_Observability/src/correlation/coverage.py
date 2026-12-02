@@ -139,10 +139,6 @@ INTENTIONAL_BLIND: dict[str, dict] = {
         "reason": "owner D2 (security lane findings-on-change) — a cleared exposure. Same recovery convention: binds to the finding's entity, build_nodes skips every *_clear kind, so it never becomes evidence, a template input or an object (D3)",
         "owner": "correlix", "date_added": "2026-11-11",
     },
-    "security_signal_clear": {
-        "reason": "owner D2 (security lane findings-on-change) — a cleared detection. Same recovery convention: binds to the finding's entity, build_nodes skips every *_clear kind, so it never becomes evidence, a template input or an object",
-        "owner": "correlix", "date_added": "2026-11-11",
-    },
     "bfd_session_flap": {
         "reason": "tracker 387 — RFC 7331 session transitions, every vendor. Its one template, "
                   "sig.ent.wan-edge.bfd-false-failover, ships disabled; turning it on is a stage [6] "

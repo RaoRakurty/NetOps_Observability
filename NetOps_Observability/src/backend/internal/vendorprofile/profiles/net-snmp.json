@@ -38,8 +38,7 @@
           "linux_kernel"
         ]
       },
-      "hardening": {},
-      "threat": {}
+      "hardening": {}
     }
   ]
 }

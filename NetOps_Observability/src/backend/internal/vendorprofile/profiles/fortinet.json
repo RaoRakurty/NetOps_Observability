@@ -83,8 +83,7 @@
           "fortios"
         ]
       },
-      "hardening": {},
-      "threat": {}
+      "hardening": {}
     }
   ]
 }
