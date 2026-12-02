@@ -682,5 +682,109 @@
         ]
       }
     }
+  ],
+  "advisory_sources": [
+    {
+      "id": "cisco-csaf",
+      "kind": "csaf",
+      "role": "primary",
+      "url": "https://www.cisco.com/.well-known/csaf/",
+      "fetch_prefixes": [
+        "https://www.cisco.com/.well-known/csaf/"
+      ],
+      "human_url": "https://sec.cloudapps.cisco.com/security/center/publicationListing.x",
+      "index": "changes_csv",
+      "ua": "go_default",
+      "cadence": "6h",
+      "delta": [
+        "etag",
+        "changes_csv_ts",
+        "tracking_version"
+      ],
+      "auth": "none",
+      "redistribution": "vendor_terms",
+      "platforms": [
+        "ios",
+        "ios_xe",
+        "ios_xr",
+        "nx-os",
+        "asa"
+      ],
+      "product_hints": {
+        "ios": [
+          "IOS",
+          "Cisco IOS Software?"
+        ],
+        "ios_xe": [
+          "Cisco IOS XE Software"
+        ],
+        "ios_xr": [
+          "Cisco IOS XR Software"
+        ],
+        "nx-os": [
+          "Cisco NX-OS Software"
+        ],
+        "asa": [
+          "Cisco Adaptive Security Appliance (ASA) Software",
+          "Cisco Secure Firewall Adaptive Security Appliance (ASA) Software"
+        ],
+        "_ftd": [
+          "Cisco Firepower Threat Defense Software",
+          "Cisco Secure Firewall Threat Defense (FTD) Software"
+        ],
+        "_sdwan": [
+          "Cisco Catalyst SD-WAN Manager",
+          "Cisco IOS XE Catalyst SD-WAN Software?"
+        ],
+        "_meraki": [
+          "Cisco Meraki MX Firmware?"
+        ],
+        "_wireless": [
+          "Cisco Wireless LAN Controller (WLC)?"
+        ]
+      },
+      "confidence": "verified_live",
+      "verified_at": "2026-12-02",
+      "notes": "browser UA 403; exact versions; 2017+ only; mirror_on_CSAF_aggregators=false"
+    },
+    {
+      "id": "cisco-listing",
+      "kind": "cisco_listing",
+      "role": "enrich",
+      "url": "https://sec.cloudapps.cisco.com/security/center/publicationService.x?criteria=exact&limit=100&offset=0&publicationTypeIDs=1&sort=-day_sir",
+      "fetch_prefixes": [
+        "https://sec.cloudapps.cisco.com/security/center/publicationService.x"
+      ],
+      "human_url": "https://sec.cloudapps.cisco.com/security/center/publicationListing.x",
+      "index": "none",
+      "ua": "go_default",
+      "cadence": "6h",
+      "delta": [
+        "content_hash"
+      ],
+      "auth": "none",
+      "redistribution": "vendor_terms",
+      "confidence": "verified_live",
+      "verified_at": "2026-12-02",
+      "notes": "undocumented endpoint; JSON served as text/html; supplies SIR and workarounds flag"
+    },
+    {
+      "id": "cisco-cve5",
+      "kind": "cve5",
+      "role": "backstop",
+      "url": "ref:cve5",
+      "auth": "none",
+      "match": {
+        "cve5_assigners": [
+          "cisco"
+        ],
+        "cve5_vendors": [
+          "Cisco"
+        ]
+      },
+      "confidence": "verified_live",
+      "verified_at": "2026-12-02",
+      "notes": "assigner cisco also publishes vendor Splunk — exclude"
+    }
   ]
 }

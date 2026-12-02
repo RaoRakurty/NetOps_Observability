@@ -15,23 +15,45 @@ import (
 // TestCatastrophicLookingPatternsAreLinear: patterns that make a backtracking
 // engine explode run in linear time under RE2, against the longest lines the
 // parser admits.
+//
+// It asserts GROWTH, not a wall-clock ceiling: the same patterns over 4x the
+// input must cost roughly 4x, never orders of magnitude more. A fixed seconds
+// budget failed on a loaded CI runner under -race ((a|aa)+c took 5.2 s on
+// 2026-12-02) while proving nothing about linearity; a ratio is independent of
+// runner speed and still catches exponential blow-up.
 func TestCatastrophicLookingPatternsAreLinear(t *testing.T) {
-	var b strings.Builder
-	b.WriteString("hostname r\n")
 	long := strings.Repeat("a", cfgparse.DefaultMaxLineBytes-16)
-	for i := 0; i < 50; i++ {
-		b.WriteString("description " + long + "!\n")
+	build := func(lines int) *cfgparse.Tree {
+		var b strings.Builder
+		b.WriteString("hostname r\n")
+		for i := 0; i < lines; i++ {
+			b.WriteString("description " + long + "!\n")
+		}
+		return parse(t, cfgparse.DialectIOS, b.String())
 	}
-	tree := parse(t, cfgparse.DialectIOS, b.String())
+	small, large := build(4), build(16)
 	e := newEval(t, Options{})
 	for _, p := range []string{`(a+)+$`, `(a|a)*b`, `(a|aa)+c`, `(x+x+)+y`, `^(a?){30}a{30}$`, `(.*a){20}`} {
-		start := time.Now()
-		res := e.Evaluate(compile(t, `{"id":"t","assert":{"absent":{"pattern":"`+p+`"}}}`), tree)
-		if el := time.Since(start); el > 5*time.Second {
-			t.Errorf("%s took %v", p, el)
+		r := compile(t, `{"id":"t","assert":{"absent":{"pattern":"`+p+`"}}}`)
+		cost := func(tree *cfgparse.Tree) time.Duration {
+			best := time.Duration(1<<63 - 1)
+			for i := 0; i < 3; i++ { // best of 3 damps scheduler noise
+				start := time.Now()
+				res := e.Evaluate(r, tree)
+				if el := time.Since(start); el < best {
+					best = el
+				}
+				if res.Verdict == "" {
+					t.Fatalf("%s: empty verdict", p)
+				}
+			}
+			return best
 		}
-		if res.Verdict == "" {
-			t.Errorf("%s: empty verdict", p)
+		cs, cl := cost(small), cost(large)
+		// Linear is ~4x; allow generous noise. Exponential growth over a 4x
+		// longer input would be many orders of magnitude, not 16x.
+		if cl > 16*cs+50*time.Millisecond {
+			t.Errorf("%s: 4x input cost %v vs %v — not linear", p, cl, cs)
 		}
 	}
 }

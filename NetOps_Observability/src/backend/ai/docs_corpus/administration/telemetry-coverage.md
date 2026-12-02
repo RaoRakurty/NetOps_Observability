@@ -108,7 +108,7 @@ Every rule carries the strength of the evidence behind it, not a confidence scor
 
 `code` ranks above `doc_claimed` deliberately: a hand-written, tested branch is evidence about the grammar, and a documentation claim is not. The lab capture above holds 31 rules at `code` and 9 at `doc_claimed`, with no rule yet validated against live or lab traffic.
 
-A rule with `shadow: true` is evaluated and counted and emits nothing. It cannot change what the parser produces. A shadow rule also contributes nothing to the ingest screen: the screen's markers are built only from non-shadow rules, so a shadow row is observed only on lines the screen already admits for some other rule's sake. The lab capture has one, `syslog.config.change`.
+A rule with `shadow: true` is evaluated and counted and emits nothing. It cannot change what the parser produces. A shadow rule also contributes nothing to the ingest screen: the screen's markers are built only from non-shadow rules, so a shadow row is observed only on lines the screen already admits for some other rule's sake. No shipped rule is shadow today: the last one, `syslog.config.change`, began to emit on 2026-12-02.
 
 ### Read your own unrecognized message shapes
 

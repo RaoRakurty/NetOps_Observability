@@ -13,5 +13,75 @@
     "sysdescr_rank": 130
   },
   "dialect": {},
-  "profiles": []
+  "profiles": [],
+  "advisory_sources": [
+    {
+      "id": "hpe-networking-csaf",
+      "kind": "csaf",
+      "role": "primary",
+      "url": "https://csaf.arubanetworking.hpe.com/",
+      "fetch_prefixes": [
+        "https://csaf.arubanetworking.hpe.com/"
+      ],
+      "human_url": "https://networkingsupport.hpe.com/notifications/security",
+      "index": "changes_csv",
+      "ua": "go_default",
+      "cadence": "12h",
+      "delta": [
+        "etag",
+        "last_modified",
+        "changes_csv_ts",
+        "tracking_version"
+      ],
+      "auth": "none",
+      "redistribution": "tlp_white",
+      "platforms": [],
+      "product_hints": {
+        "_aoscx": [
+          "AOS-CX",
+          "ArubaOS-CX 8000",
+          "HPE Aruba Networking AOS-CX"
+        ],
+        "_aos": [
+          "ArubaOS (AOS)",
+          "HPE Aruba Networking Wireless Operating System (AOS)",
+          "AOS-8 Instant and AOS-10 AP"
+        ],
+        "_aos_s": [
+          "AOS-Switch (AOS-S)",
+          "ArubaOS-Switch"
+        ],
+        "_edgeconnect": [
+          "EdgeConnect SD-WAN Gateways",
+          "EdgeConnect SD-WAN Orchestrator"
+        ],
+        "_clearpass": [
+          "ClearPass Policy Manager (CPPM)"
+        ]
+      },
+      "confidence": "verified_live",
+      "verified_at": "2026-12-02",
+      "notes": "no provider-metadata; 118 docs 2022–2026; redistribution allowed complete and unmodified"
+    },
+    {
+      "id": "hpe-cve5",
+      "kind": "cve5",
+      "role": "backstop",
+      "url": "ref:cve5",
+      "auth": "none",
+      "match": {
+        "cve5_assigners": [
+          "hpe"
+        ],
+        "cve5_vendors": [
+          "Hewlett Packard Enterprise (HPE)",
+          "Hewlett Packard Enterprise",
+          "HPE",
+          "n/a"
+        ]
+      },
+      "confidence": "verified_live",
+      "verified_at": "2026-12-02"
+    }
+  ]
 }

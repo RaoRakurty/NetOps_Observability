@@ -1,0 +1,2303 @@
+{
+  "document": {
+    "acknowledgments": [
+      {
+        "summary": "This vulnerability was found during the resolution of a Cisco Technical Assistance Center (TAC) support case."
+      }
+    ],
+    "category": "csaf_security_advisory",
+    "csaf_version": "2.0",
+    "notes": [
+      {
+        "category": "summary",
+        "title": "Summary",
+        "text": "A vulnerability in the TLS library of Cisco IOS XE Software could allow an unauthenticated, adjacent attacker to exhaust the available memory of an affected device.\r\n\r\nThis vulnerability is due to improper management of memory resources during TLS connection setup. An attacker could exploit this vulnerability by repeatedly triggering the conditions that cause the memory increase. This could be done in a variety of ways, such as by repeatedly attempting Extensible Authentication Protocol (EAP) authentication when local EAP is enabled on an affected device or by using a machine-in-the-middle attack and resetting TLS connections between the affected device and other devices. A successful exploit could allow the attacker to exhaust the available memory on an affected device, resulting in an unexpected reload and a denial of service (DoS) condition.\r\n\r\nCisco has released software updates that address this vulnerability. There are no workarounds that address this vulnerability.\r\n\r\n\r\n\r\nThis advisory is part of the March 2026 release of the Cisco IOS and IOS XE Software Security Advisory Bundled Publication. For a complete list of the advisories and links to them, see Cisco Event Response: March 2026 Semiannual Cisco IOS and IOS XE Software Security Advisory Bundled Publication [\"https://sec.cloudapps.cisco.com/security/center/viewErp.x?alertId=ERP-75297\"]."
+      },
+      {
+        "category": "general",
+        "title": "Vulnerable Products",
+        "text": "This vulnerability affects Cisco devices that are running a vulnerable release of Cisco IOS XE Software if they are configured with features that may establish TLS connections, including but not limited to:\r\n\r\nLocal EAP\r\nRadSec\r\nSession Aware Networking (SANet)\r\nTelemetry\r\n\r\nNotes:\r\n\r\nHTTPS connections to the web UI are not affected by this vulnerability.\r\nThe features in the preceding list are not enabled by default.\r\n\r\nFor information about which Cisco software releases are vulnerable, see the Fixed Software [\"#fs\"] section of this advisory."
+      },
+      {
+        "category": "general",
+        "title": "Products Confirmed Not Vulnerable",
+        "text": "Only products listed in the Vulnerable Products [\"#vp\"] section of this advisory are known to be affected by this vulnerability.\r\n\r\nCisco has confirmed that this vulnerability does not affect the following Cisco products:\r\n\r\nIOS Software\r\nIOS XR Software\r\nNX-OS Software"
+      },
+      {
+        "category": "general",
+        "title": "Workarounds",
+        "text": "There are no workarounds that address this vulnerability."
+      },
+      {
+        "category": "general",
+        "title": "Fixed Software",
+        "text": "Cisco considers any workarounds and mitigations (if applicable) to be temporary solutions until an upgrade to a fixed software release is available. To fully remediate this vulnerability and avoid future exposure as described in this advisory, Cisco strongly recommends that customers upgrade to the fixed software indicated in this advisory.\r\n        Cisco IOS and IOS XE Software\r\nTo help customers determine their exposure to vulnerabilities in Cisco IOS and IOS XE Software, Cisco provides the Cisco Software Checker [\"https://sec.cloudapps.cisco.com/security/center/softwarechecker.x\"]. This tool identifies any Cisco security advisories that impact a specific software release and the earliest release that fixes the vulnerabilities that are described in each advisory (“First Fixed”). If applicable, the tool also returns the earliest release that fixes all the vulnerabilities that are described in all the advisories that the Software Checker identifies (“Combined First Fixed”).\r\n\r\nTo use the tool, go to the Cisco Software Checker [\"https://sec.cloudapps.cisco.com/security/center/softwarechecker.x\"] page and follow the instructions. Alternatively, use the following form to determine whether a release is affected by any Cisco Security Advisory. To use the form, follow these steps:\r\n\r\nChoose which advisories the tool will search—only this advisory, only advisories with a Critical or High Security Impact Rating (SIR) [\"https://sec.cloudapps.cisco.com/security/center/resources/security_vulnerability_policy.html#asr\"], or all advisories.\r\nEnter a release number—for example, 15.9(3)M2 or 17.3.3.\r\nClick Check.\r\n\r\n       Only this advisory  All Critical and High advisories  All advisories"
+      },
+      {
+        "category": "general",
+        "title": "Vulnerability Policy",
+        "text": "To learn about Cisco security vulnerability disclosure policies and publications, see the Security Vulnerability Policy [\"http://www.cisco.com/web/about/security/psirt/security_vulnerability_policy.html\"]. This document also contains instructions for obtaining fixed software and receiving security vulnerability information from Cisco."
+      },
+      {
+        "category": "general",
+        "title": "Exploitation and Public Announcements",
+        "text": "The Cisco Product Security Incident Response Team (PSIRT) is not aware of any public announcements or malicious use of the vulnerability that is described in this advisory."
+      },
+      {
+        "category": "general",
+        "title": "Source",
+        "text": "This vulnerability was found during the resolution of a Cisco Technical Assistance Center (TAC) support case."
+      },
+      {
+        "category": "legal_disclaimer",
+        "title": "Legal Disclaimer",
+        "text": "SOFTWARE DOWNLOADS AND TECHNICAL SUPPORT\r\n\r\nThe Cisco Support and Downloads [\"https://www.cisco.com/c/en/us/support/index.html\"] page on Cisco.com provides information about licensing and downloads. This page can also display customer device support coverage for customers who use the My Devices tool. Please note that customers may download only software that was procured from Cisco directly or through a Cisco authorized reseller or partner and for which the license is still valid.\r\n\r\nCustomers who purchase directly from Cisco but do not hold a Cisco service contract and customers who make purchases through third-party vendors but are unsuccessful in obtaining fixed software through their point of sale should obtain upgrades by contacting the Cisco Technical Assistance Center (TAC) [\"https://www.cisco.com/c/en/us/support/web/tsd-cisco-worldwide-contacts.html\"]. Customers should have the product serial number available and be prepared to provide the URL of this advisory as evidence of entitlement to a free upgrade.\r\n\r\nWhen considering software upgrades [\"https://sec.cloudapps.cisco.com/security/center/resources/security_vulnerability_policy.html#fixes\"], customers are advised to regularly consult the advisories [\"https://www.cisco.com/go/psirt\"] for the relevant Cisco products to determine exposure and a complete upgrade solution. In all cases, customers should ensure that the devices to be upgraded contain sufficient memory and confirm that current hardware and software configurations will continue to be supported properly by the new release. If the information is not clear, customers are advised to contact the Cisco Technical Assistance Center (TAC) [\"https://www.cisco.com/c/en/us/support/web/tsd-cisco-worldwide-contacts.html\"] or their contracted maintenance providers.\r\n    LEGAL DISCLAIMER DETAILS\r\n\r\nCISCO DOES NOT MAKE ANY EXPRESS OR IMPLIED GUARANTEES OR WARRANTIES OF ANY KIND, INCLUDING THE WARRANTIES OF MERCHANTABILITY OR FITNESS FOR A PARTICULAR USE. WITHOUT LIMITING THE GENERALITY OF THE FOREGOING, CISCO DOES NOT GUARANTEE THE ACCURACY OR COMPLETENESS OF THIS INFORMATION. THIS DOCUMENT IS PROVIDED ON AN \"AS IS\" BASIS. YOUR USE OF THE INFORMATION ON THE DOCUMENT OR MATERIALS LINKED FROM THE DOCUMENT IS AT YOUR OWN RISK. CISCO RESERVES THE RIGHT TO CHANGE OR UPDATE THIS DOCUMENT AT ANY TIME.\r\n\r\nCopies or summaries of the information contained in this Security Advisory may lack important information or contain factual errors. Customers are advised to visit the Cisco Security Advisories [\"https://www.cisco.com/go/psirt\"] page for the most recent version of this Security Advisory. The Cisco Product Security Incident Response Team (PSIRT) assesses only the affected and fixed release information that is documented in this advisory. See the Cisco Security Vulnerability Policy [\"https://sec.cloudapps.cisco.com/security/center/resources/security_vulnerability_policy.html#fixes\"] for more information."
+      }
+    ],
+    "publisher": {
+      "category": "vendor",
+      "contact_details": "psirt@cisco.com",
+      "issuing_authority": "Cisco PSIRT",
+      "name": "Cisco",
+      "namespace": "https://cisco.com"
+    },
+    "references": [
+      {
+        "category": "self",
+        "summary": "Cisco IOS XE Software TLS Memory Exhaustion Denial of Service Vulnerability",
+        "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-iosxe-tls-dos-TVgLDEZL"
+      },
+      {
+        "category": "external",
+        "summary": "Cisco Event Response: March 2026 Semiannual Cisco IOS and IOS XE Software Security Advisory Bundled Publication",
+        "url": "https://sec.cloudapps.cisco.com/security/center/viewErp.x?alertId=ERP-75297"
+      },
+      {
+        "category": "external",
+        "summary": "Cisco Security Vulnerability Policy",
+        "url": "https://sec.cloudapps.cisco.com/security/center/resources/security_vulnerability_policy.html"
+      },
+      {
+        "category": "external",
+        "summary": "Cisco Software Checker",
+        "url": "https://sec.cloudapps.cisco.com/security/center/softwarechecker.x"
+      },
+      {
+        "category": "external",
+        "summary": "Security Impact Rating (SIR)",
+        "url": "https://sec.cloudapps.cisco.com/security/center/resources/security_vulnerability_policy.html#asr"
+      },
+      {
+        "category": "external",
+        "summary": "Security Vulnerability Policy",
+        "url": "http://www.cisco.com/web/about/security/psirt/security_vulnerability_policy.html"
+      },
+      {
+        "category": "external",
+        "summary": "Cisco Support and Downloads",
+        "url": "https://www.cisco.com/c/en/us/support/index.html"
+      },
+      {
+        "category": "external",
+        "summary": "Cisco Technical Assistance Center (TAC)",
+        "url": "https://www.cisco.com/c/en/us/support/web/tsd-cisco-worldwide-contacts.html"
+      },
+      {
+        "category": "external",
+        "summary": "considering software upgrades",
+        "url": "https://sec.cloudapps.cisco.com/security/center/resources/security_vulnerability_policy.html#fixes"
+      },
+      {
+        "category": "external",
+        "summary": "the advisories",
+        "url": "https://www.cisco.com/go/psirt"
+      }
+    ],
+    "title": "Cisco IOS XE Software TLS Memory Exhaustion Denial of Service Vulnerability",
+    "tracking": {
+      "current_release_date": "2026-03-25T16:00:00+00:00",
+      "generator": {
+        "date": "2026-11-14T05:47:03+00:00",
+        "engine": {
+          "name": "TVCE"
+        }
+      },
+      "id": "cisco-sa-iosxe-tls-dos-TVgLDEZL",
+      "initial_release_date": "2026-03-25T16:00:00+00:00",
+      "revision_history": [
+        {
+          "date": "2026-03-25T16:00:00+00:00",
+          "number": "1.0.0",
+          "summary": "Initial public release."
+        }
+      ],
+      "status": "final",
+      "version": "1.0.0"
+    }
+  },
+  "product_tree": {
+    "branches": [
+      {
+        "name": "Cisco",
+        "category": "vendor",
+        "branches": [
+          {
+            "name": "Cisco IOS XE Software",
+            "category": "product_family",
+            "branches": [
+              {
+                "name": "16.9",
+                "category": "product_version",
+                "branches": [
+                  {
+                    "name": "16.9.1",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "16.9.1",
+                      "product_id": "CSAFPID-225856"
+                    }
+                  },
+                  {
+                    "name": "16.9.2",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "16.9.2",
+                      "product_id": "CSAFPID-232008"
+                    }
+                  },
+                  {
+                    "name": "16.9.1a",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "16.9.1a",
+                      "product_id": "CSAFPID-242308"
+                    }
+                  },
+                  {
+                    "name": "16.9.1b",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "16.9.1b",
+                      "product_id": "CSAFPID-243362"
+                    }
+                  },
+                  {
+                    "name": "16.9.1s",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "16.9.1s",
+                      "product_id": "CSAFPID-244530"
+                    }
+                  },
+                  {
+                    "name": "16.9.3",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "16.9.3",
+                      "product_id": "CSAFPID-251075"
+                    }
+                  },
+                  {
+                    "name": "16.9.4",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "16.9.4",
+                      "product_id": "CSAFPID-262390"
+                    }
+                  },
+                  {
+                    "name": "16.9.3a",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "16.9.3a",
+                      "product_id": "CSAFPID-263804"
+                    }
+                  },
+                  {
+                    "name": "16.9.5",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "16.9.5",
+                      "product_id": "CSAFPID-271798"
+                    }
+                  },
+                  {
+                    "name": "16.9.5f",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "16.9.5f",
+                      "product_id": "CSAFPID-276837"
+                    }
+                  },
+                  {
+                    "name": "16.9.6",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "16.9.6",
+                      "product_id": "CSAFPID-277945"
+                    }
+                  },
+                  {
+                    "name": "16.9.7",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "16.9.7",
+                      "product_id": "CSAFPID-280651"
+                    }
+                  },
+                  {
+                    "name": "16.9.8",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "16.9.8",
+                      "product_id": "CSAFPID-280938"
+                    }
+                  }
+                ]
+              },
+              {
+                "name": "16.10",
+                "category": "product_version",
+                "branches": [
+                  {
+                    "name": "16.10.1",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "16.10.1",
+                      "product_id": "CSAFPID-225858"
+                    }
+                  },
+                  {
+                    "name": "16.10.1a",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "16.10.1a",
+                      "product_id": "CSAFPID-250629"
+                    }
+                  },
+                  {
+                    "name": "16.10.1b",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "16.10.1b",
+                      "product_id": "CSAFPID-252045"
+                    }
+                  },
+                  {
+                    "name": "16.10.1s",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "16.10.1s",
+                      "product_id": "CSAFPID-252913"
+                    }
+                  },
+                  {
+                    "name": "16.10.1c",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "16.10.1c",
+                      "product_id": "CSAFPID-254688"
+                    }
+                  },
+                  {
+                    "name": "16.10.1e",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "16.10.1e",
+                      "product_id": "CSAFPID-257955"
+                    }
+                  },
+                  {
+                    "name": "16.10.1d",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "16.10.1d",
+                      "product_id": "CSAFPID-258900"
+                    }
+                  },
+                  {
+                    "name": "16.10.2",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "16.10.2",
+                      "product_id": "CSAFPID-260917"
+                    }
+                  },
+                  {
+                    "name": "16.10.1f",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "16.10.1f",
+                      "product_id": "CSAFPID-262595"
+                    }
+                  },
+                  {
+                    "name": "16.10.1g",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "16.10.1g",
+                      "product_id": "CSAFPID-266259"
+                    }
+                  },
+                  {
+                    "name": "16.10.3",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "16.10.3",
+                      "product_id": "CSAFPID-273112"
+                    }
+                  }
+                ]
+              },
+              {
+                "name": "16.11",
+                "category": "product_version",
+                "branches": [
+                  {
+                    "name": "16.11.1",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "16.11.1",
+                      "product_id": "CSAFPID-227918"
+                    }
+                  },
+                  {
+                    "name": "16.11.1a",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "16.11.1a",
+                      "product_id": "CSAFPID-252271"
+                    }
+                  },
+                  {
+                    "name": "16.11.1b",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "16.11.1b",
+                      "product_id": "CSAFPID-260741"
+                    }
+                  },
+                  {
+                    "name": "16.11.2",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "16.11.2",
+                      "product_id": "CSAFPID-261240"
+                    }
+                  },
+                  {
+                    "name": "16.11.1s",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "16.11.1s",
+                      "product_id": "CSAFPID-261465"
+                    }
+                  }
+                ]
+              },
+              {
+                "name": "16.12",
+                "category": "product_version",
+                "branches": [
+                  {
+                    "name": "16.12.1",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "16.12.1",
+                      "product_id": "CSAFPID-227920"
+                    }
+                  },
+                  {
+                    "name": "16.12.1s",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "16.12.1s",
+                      "product_id": "CSAFPID-265735"
+                    }
+                  },
+                  {
+                    "name": "16.12.1a",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "16.12.1a",
+                      "product_id": "CSAFPID-265841"
+                    }
+                  },
+                  {
+                    "name": "16.12.1c",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "16.12.1c",
+                      "product_id": "CSAFPID-267110"
+                    }
+                  },
+                  {
+                    "name": "16.12.1w",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "16.12.1w",
+                      "product_id": "CSAFPID-267240"
+                    }
+                  },
+                  {
+                    "name": "16.12.2",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "16.12.2",
+                      "product_id": "CSAFPID-267605"
+                    }
+                  },
+                  {
+                    "name": "16.12.1y",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "16.12.1y",
+                      "product_id": "CSAFPID-271938"
+                    }
+                  },
+                  {
+                    "name": "16.12.2a",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "16.12.2a",
+                      "product_id": "CSAFPID-272047"
+                    }
+                  },
+                  {
+                    "name": "16.12.3",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "16.12.3",
+                      "product_id": "CSAFPID-273445"
+                    }
+                  },
+                  {
+                    "name": "16.12.8",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "16.12.8",
+                      "product_id": "CSAFPID-273448"
+                    }
+                  },
+                  {
+                    "name": "16.12.2s",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "16.12.2s",
+                      "product_id": "CSAFPID-273509"
+                    }
+                  },
+                  {
+                    "name": "16.12.1x",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "16.12.1x",
+                      "product_id": "CSAFPID-273649"
+                    }
+                  },
+                  {
+                    "name": "16.12.1t",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "16.12.1t",
+                      "product_id": "CSAFPID-274832"
+                    }
+                  },
+                  {
+                    "name": "16.12.4",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "16.12.4",
+                      "product_id": "CSAFPID-277147"
+                    }
+                  },
+                  {
+                    "name": "16.12.3s",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "16.12.3s",
+                      "product_id": "CSAFPID-277255"
+                    }
+                  },
+                  {
+                    "name": "16.12.3a",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "16.12.3a",
+                      "product_id": "CSAFPID-277321"
+                    }
+                  },
+                  {
+                    "name": "16.12.4a",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "16.12.4a",
+                      "product_id": "CSAFPID-278881"
+                    }
+                  },
+                  {
+                    "name": "16.12.5",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "16.12.5",
+                      "product_id": "CSAFPID-280463"
+                    }
+                  },
+                  {
+                    "name": "16.12.6",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "16.12.6",
+                      "product_id": "CSAFPID-280937"
+                    }
+                  },
+                  {
+                    "name": "16.12.1z1",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "16.12.1z1",
+                      "product_id": "CSAFPID-281320"
+                    }
+                  },
+                  {
+                    "name": "16.12.5a",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "16.12.5a",
+                      "product_id": "CSAFPID-281438"
+                    }
+                  },
+                  {
+                    "name": "16.12.5b",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "16.12.5b",
+                      "product_id": "CSAFPID-281654"
+                    }
+                  },
+                  {
+                    "name": "16.12.1z2",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "16.12.1z2",
+                      "product_id": "CSAFPID-283831"
+                    }
+                  },
+                  {
+                    "name": "16.12.6a",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "16.12.6a",
+                      "product_id": "CSAFPID-285325"
+                    }
+                  },
+                  {
+                    "name": "16.12.7",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "16.12.7",
+                      "product_id": "CSAFPID-286031"
+                    }
+                  },
+                  {
+                    "name": "16.12.9",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "16.12.9",
+                      "product_id": "CSAFPID-292510"
+                    }
+                  },
+                  {
+                    "name": "16.12.10",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "16.12.10",
+                      "product_id": "CSAFPID-295421"
+                    }
+                  },
+                  {
+                    "name": "16.12.10a",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "16.12.10a",
+                      "product_id": "CSAFPID-300877"
+                    }
+                  },
+                  {
+                    "name": "16.12.11",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "16.12.11",
+                      "product_id": "CSAFPID-300935"
+                    }
+                  },
+                  {
+                    "name": "16.12.12",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "16.12.12",
+                      "product_id": "CSAFPID-301728"
+                    }
+                  },
+                  {
+                    "name": "16.12.13",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "16.12.13",
+                      "product_id": "CSAFPID-303041"
+                    }
+                  },
+                  {
+                    "name": "16.12.14",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "16.12.14",
+                      "product_id": "CSAFPID-305303"
+                    }
+                  },
+                  {
+                    "name": "16.12.15",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "16.12.15",
+                      "product_id": "CSAFPID-306824"
+                    }
+                  },
+                  {
+                    "name": "16.12.16",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "16.12.16",
+                      "product_id": "CSAFPID-308888"
+                    }
+                  }
+                ]
+              },
+              {
+                "name": "17.1",
+                "category": "product_version",
+                "branches": [
+                  {
+                    "name": "17.1.1",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.1.1",
+                      "product_id": "CSAFPID-245377"
+                    }
+                  },
+                  {
+                    "name": "17.1.1a",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.1.1a",
+                      "product_id": "CSAFPID-272932"
+                    }
+                  },
+                  {
+                    "name": "17.1.1s",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.1.1s",
+                      "product_id": "CSAFPID-274818"
+                    }
+                  },
+                  {
+                    "name": "17.1.1t",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.1.1t",
+                      "product_id": "CSAFPID-277348"
+                    }
+                  },
+                  {
+                    "name": "17.1.3",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.1.3",
+                      "product_id": "CSAFPID-280652"
+                    }
+                  }
+                ]
+              },
+              {
+                "name": "17.2",
+                "category": "product_version",
+                "branches": [
+                  {
+                    "name": "17.2.1",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.2.1",
+                      "product_id": "CSAFPID-251225"
+                    }
+                  },
+                  {
+                    "name": "17.2.1r",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.2.1r",
+                      "product_id": "CSAFPID-277194"
+                    }
+                  },
+                  {
+                    "name": "17.2.1a",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.2.1a",
+                      "product_id": "CSAFPID-277343"
+                    }
+                  },
+                  {
+                    "name": "17.2.1v",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.2.1v",
+                      "product_id": "CSAFPID-278002"
+                    }
+                  },
+                  {
+                    "name": "17.2.2",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.2.2",
+                      "product_id": "CSAFPID-278504"
+                    }
+                  },
+                  {
+                    "name": "17.2.3",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.2.3",
+                      "product_id": "CSAFPID-280939"
+                    }
+                  }
+                ]
+              },
+              {
+                "name": "17.3",
+                "category": "product_version",
+                "branches": [
+                  {
+                    "name": "17.3.1",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.3.1",
+                      "product_id": "CSAFPID-254712"
+                    }
+                  },
+                  {
+                    "name": "17.3.2",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.3.2",
+                      "product_id": "CSAFPID-277099"
+                    }
+                  },
+                  {
+                    "name": "17.3.3",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.3.3",
+                      "product_id": "CSAFPID-278019"
+                    }
+                  },
+                  {
+                    "name": "17.3.1a",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.3.1a",
+                      "product_id": "CSAFPID-279338"
+                    }
+                  },
+                  {
+                    "name": "17.3.1w",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.3.1w",
+                      "product_id": "CSAFPID-279339"
+                    }
+                  },
+                  {
+                    "name": "17.3.2a",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.3.2a",
+                      "product_id": "CSAFPID-280555"
+                    }
+                  },
+                  {
+                    "name": "17.3.1x",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.3.1x",
+                      "product_id": "CSAFPID-280783"
+                    }
+                  },
+                  {
+                    "name": "17.3.1z",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.3.1z",
+                      "product_id": "CSAFPID-281331"
+                    }
+                  },
+                  {
+                    "name": "17.3.4",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.3.4",
+                      "product_id": "CSAFPID-282028"
+                    }
+                  },
+                  {
+                    "name": "17.3.5",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.3.5",
+                      "product_id": "CSAFPID-282115"
+                    }
+                  },
+                  {
+                    "name": "17.3.4a",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.3.4a",
+                      "product_id": "CSAFPID-284178"
+                    }
+                  },
+                  {
+                    "name": "17.3.6",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.3.6",
+                      "product_id": "CSAFPID-284331"
+                    }
+                  },
+                  {
+                    "name": "17.3.4b",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.3.4b",
+                      "product_id": "CSAFPID-285326"
+                    }
+                  },
+                  {
+                    "name": "17.3.4c",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.3.4c",
+                      "product_id": "CSAFPID-285327"
+                    }
+                  },
+                  {
+                    "name": "17.3.5a",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.3.5a",
+                      "product_id": "CSAFPID-286498"
+                    }
+                  },
+                  {
+                    "name": "17.3.5b",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.3.5b",
+                      "product_id": "CSAFPID-287125"
+                    }
+                  },
+                  {
+                    "name": "17.3.7",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.3.7",
+                      "product_id": "CSAFPID-290671"
+                    }
+                  },
+                  {
+                    "name": "17.3.8",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.3.8",
+                      "product_id": "CSAFPID-295398"
+                    }
+                  },
+                  {
+                    "name": "17.3.8a",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.3.8a",
+                      "product_id": "CSAFPID-300847"
+                    }
+                  }
+                ]
+              },
+              {
+                "name": "17.4",
+                "category": "product_version",
+                "branches": [
+                  {
+                    "name": "17.4.1",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.4.1",
+                      "product_id": "CSAFPID-262588"
+                    }
+                  },
+                  {
+                    "name": "17.4.2",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.4.2",
+                      "product_id": "CSAFPID-278020"
+                    }
+                  },
+                  {
+                    "name": "17.4.1a",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.4.1a",
+                      "product_id": "CSAFPID-280770"
+                    }
+                  },
+                  {
+                    "name": "17.4.1b",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.4.1b",
+                      "product_id": "CSAFPID-280899"
+                    }
+                  },
+                  {
+                    "name": "17.4.2a",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.4.2a",
+                      "product_id": "CSAFPID-285328"
+                    }
+                  }
+                ]
+              },
+              {
+                "name": "17.5",
+                "category": "product_version",
+                "branches": [
+                  {
+                    "name": "17.5.1",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.5.1",
+                      "product_id": "CSAFPID-262590"
+                    }
+                  },
+                  {
+                    "name": "17.5.1a",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.5.1a",
+                      "product_id": "CSAFPID-282046"
+                    }
+                  }
+                ]
+              },
+              {
+                "name": "17.6",
+                "category": "product_version",
+                "branches": [
+                  {
+                    "name": "17.6.1",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.6.1",
+                      "product_id": "CSAFPID-262592"
+                    }
+                  },
+                  {
+                    "name": "17.6.2",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.6.2",
+                      "product_id": "CSAFPID-282117"
+                    }
+                  },
+                  {
+                    "name": "17.6.1w",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.6.1w",
+                      "product_id": "CSAFPID-284161"
+                    }
+                  },
+                  {
+                    "name": "17.6.1a",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.6.1a",
+                      "product_id": "CSAFPID-284179"
+                    }
+                  },
+                  {
+                    "name": "17.6.1x",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.6.1x",
+                      "product_id": "CSAFPID-284740"
+                    }
+                  },
+                  {
+                    "name": "17.6.3",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.6.3",
+                      "product_id": "CSAFPID-286409"
+                    }
+                  },
+                  {
+                    "name": "17.6.1z",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.6.1z",
+                      "product_id": "CSAFPID-286544"
+                    }
+                  },
+                  {
+                    "name": "17.6.3a",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.6.3a",
+                      "product_id": "CSAFPID-286594"
+                    }
+                  },
+                  {
+                    "name": "17.6.4",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.6.4",
+                      "product_id": "CSAFPID-287087"
+                    }
+                  },
+                  {
+                    "name": "17.6.1z1",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.6.1z1",
+                      "product_id": "CSAFPID-290565"
+                    }
+                  },
+                  {
+                    "name": "17.6.5",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.6.5",
+                      "product_id": "CSAFPID-290660"
+                    }
+                  },
+                  {
+                    "name": "17.6.6",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.6.6",
+                      "product_id": "CSAFPID-292656"
+                    }
+                  },
+                  {
+                    "name": "17.6.6a",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.6.6a",
+                      "product_id": "CSAFPID-300848"
+                    }
+                  },
+                  {
+                    "name": "17.6.5a",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.6.5a",
+                      "product_id": "CSAFPID-300850"
+                    }
+                  },
+                  {
+                    "name": "17.6.7",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.6.7",
+                      "product_id": "CSAFPID-300851"
+                    }
+                  },
+                  {
+                    "name": "17.6.8",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.6.8",
+                      "product_id": "CSAFPID-301722"
+                    }
+                  },
+                  {
+                    "name": "17.6.8a",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.6.8a",
+                      "product_id": "CSAFPID-302974"
+                    }
+                  }
+                ]
+              },
+              {
+                "name": "17.7",
+                "category": "product_version",
+                "branches": [
+                  {
+                    "name": "17.7.1",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.7.1",
+                      "product_id": "CSAFPID-277357"
+                    }
+                  },
+                  {
+                    "name": "17.7.1a",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.7.1a",
+                      "product_id": "CSAFPID-285329"
+                    }
+                  },
+                  {
+                    "name": "17.7.1b",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.7.1b",
+                      "product_id": "CSAFPID-286410"
+                    }
+                  },
+                  {
+                    "name": "17.7.2",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.7.2",
+                      "product_id": "CSAFPID-286534"
+                    }
+                  }
+                ]
+              },
+              {
+                "name": "17.10",
+                "category": "product_version",
+                "branches": [
+                  {
+                    "name": "17.10.1",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.10.1",
+                      "product_id": "CSAFPID-278018"
+                    }
+                  },
+                  {
+                    "name": "17.10.1a",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.10.1a",
+                      "product_id": "CSAFPID-290580"
+                    }
+                  },
+                  {
+                    "name": "17.10.1b",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.10.1b",
+                      "product_id": "CSAFPID-292650"
+                    }
+                  }
+                ]
+              },
+              {
+                "name": "17.8",
+                "category": "product_version",
+                "branches": [
+                  {
+                    "name": "17.8.1",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.8.1",
+                      "product_id": "CSAFPID-278023"
+                    }
+                  },
+                  {
+                    "name": "17.8.1a",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.8.1a",
+                      "product_id": "CSAFPID-286486"
+                    }
+                  }
+                ]
+              },
+              {
+                "name": "17.9",
+                "category": "product_version",
+                "branches": [
+                  {
+                    "name": "17.9.1",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.9.1",
+                      "product_id": "CSAFPID-278025"
+                    }
+                  },
+                  {
+                    "name": "17.9.1w",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.9.1w",
+                      "product_id": "CSAFPID-286802"
+                    }
+                  },
+                  {
+                    "name": "17.9.2",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.9.2",
+                      "product_id": "CSAFPID-288221"
+                    }
+                  },
+                  {
+                    "name": "17.9.1a",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.9.1a",
+                      "product_id": "CSAFPID-288247"
+                    }
+                  },
+                  {
+                    "name": "17.9.1x",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.9.1x",
+                      "product_id": "CSAFPID-289372"
+                    }
+                  },
+                  {
+                    "name": "17.9.1y",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.9.1y",
+                      "product_id": "CSAFPID-290673"
+                    }
+                  },
+                  {
+                    "name": "17.9.3",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.9.3",
+                      "product_id": "CSAFPID-290674"
+                    }
+                  },
+                  {
+                    "name": "17.9.2a",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.9.2a",
+                      "product_id": "CSAFPID-290675"
+                    }
+                  },
+                  {
+                    "name": "17.9.1x1",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.9.1x1",
+                      "product_id": "CSAFPID-292876"
+                    }
+                  },
+                  {
+                    "name": "17.9.3a",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.9.3a",
+                      "product_id": "CSAFPID-295198"
+                    }
+                  },
+                  {
+                    "name": "17.9.4",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.9.4",
+                      "product_id": "CSAFPID-295412"
+                    }
+                  },
+                  {
+                    "name": "17.9.1y1",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.9.1y1",
+                      "product_id": "CSAFPID-299967"
+                    }
+                  },
+                  {
+                    "name": "17.9.5",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.9.5",
+                      "product_id": "CSAFPID-300263"
+                    }
+                  },
+                  {
+                    "name": "17.9.4a",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.9.4a",
+                      "product_id": "CSAFPID-300845"
+                    }
+                  },
+                  {
+                    "name": "17.9.5a",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.9.5a",
+                      "product_id": "CSAFPID-301278"
+                    }
+                  },
+                  {
+                    "name": "17.9.5b",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.9.5b",
+                      "product_id": "CSAFPID-301619"
+                    }
+                  },
+                  {
+                    "name": "17.9.6",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.9.6",
+                      "product_id": "CSAFPID-301723"
+                    }
+                  },
+                  {
+                    "name": "17.9.6a",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.9.6a",
+                      "product_id": "CSAFPID-302891"
+                    }
+                  },
+                  {
+                    "name": "17.9.5e",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.9.5e",
+                      "product_id": "CSAFPID-303047"
+                    }
+                  },
+                  {
+                    "name": "17.9.5f",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.9.5f",
+                      "product_id": "CSAFPID-303316"
+                    }
+                  }
+                ]
+              },
+              {
+                "name": "17.11",
+                "category": "product_version",
+                "branches": [
+                  {
+                    "name": "17.11.1",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.11.1",
+                      "product_id": "CSAFPID-286799"
+                    }
+                  },
+                  {
+                    "name": "17.11.1a",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.11.1a",
+                      "product_id": "CSAFPID-294838"
+                    }
+                  }
+                ]
+              },
+              {
+                "name": "17.12",
+                "category": "product_version",
+                "branches": [
+                  {
+                    "name": "17.12.1",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.12.1",
+                      "product_id": "CSAFPID-286801"
+                    }
+                  },
+                  {
+                    "name": "17.12.1w",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.12.1w",
+                      "product_id": "CSAFPID-296763"
+                    }
+                  },
+                  {
+                    "name": "17.12.1a",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.12.1a",
+                      "product_id": "CSAFPID-300012"
+                    }
+                  },
+                  {
+                    "name": "17.12.1x",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.12.1x",
+                      "product_id": "CSAFPID-300823"
+                    }
+                  },
+                  {
+                    "name": "17.12.2",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.12.2",
+                      "product_id": "CSAFPID-300834"
+                    }
+                  },
+                  {
+                    "name": "17.12.3",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.12.3",
+                      "product_id": "CSAFPID-300936"
+                    }
+                  },
+                  {
+                    "name": "17.12.2a",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.12.2a",
+                      "product_id": "CSAFPID-300948"
+                    }
+                  },
+                  {
+                    "name": "17.12.1y",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.12.1y",
+                      "product_id": "CSAFPID-301162"
+                    }
+                  },
+                  {
+                    "name": "17.12.1z",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.12.1z",
+                      "product_id": "CSAFPID-301254"
+                    }
+                  },
+                  {
+                    "name": "17.12.4",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.12.4",
+                      "product_id": "CSAFPID-301716"
+                    }
+                  },
+                  {
+                    "name": "17.12.3a",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.12.3a",
+                      "product_id": "CSAFPID-302628"
+                    }
+                  },
+                  {
+                    "name": "17.12.1z1",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.12.1z1",
+                      "product_id": "CSAFPID-302758"
+                    }
+                  },
+                  {
+                    "name": "17.12.1z2",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.12.1z2",
+                      "product_id": "CSAFPID-302964"
+                    }
+                  },
+                  {
+                    "name": "17.12.4a",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.12.4a",
+                      "product_id": "CSAFPID-303024"
+                    }
+                  },
+                  {
+                    "name": "17.12.4b",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.12.4b",
+                      "product_id": "CSAFPID-303308"
+                    }
+                  },
+                  {
+                    "name": "17.12.1z3",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.12.1z3",
+                      "product_id": "CSAFPID-303324"
+                    }
+                  },
+                  {
+                    "name": "17.12.1z4",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.12.1z4",
+                      "product_id": "CSAFPID-303470"
+                    }
+                  },
+                  {
+                    "name": "17.12.1z5",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.12.1z5",
+                      "product_id": "CSAFPID-306815"
+                    }
+                  },
+                  {
+                    "name": "17.12.1z6",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.12.1z6",
+                      "product_id": "CSAFPID-306849"
+                    }
+                  }
+                ]
+              },
+              {
+                "name": "17.13",
+                "category": "product_version",
+                "branches": [
+                  {
+                    "name": "17.13.1",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.13.1",
+                      "product_id": "CSAFPID-295359"
+                    }
+                  },
+                  {
+                    "name": "17.13.1a",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.13.1a",
+                      "product_id": "CSAFPID-300947"
+                    }
+                  }
+                ]
+              },
+              {
+                "name": "17.14",
+                "category": "product_version",
+                "branches": [
+                  {
+                    "name": "17.14.1",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.14.1",
+                      "product_id": "CSAFPID-295361"
+                    }
+                  },
+                  {
+                    "name": "17.14.1a",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.14.1a",
+                      "product_id": "CSAFPID-301611"
+                    }
+                  }
+                ]
+              },
+              {
+                "name": "17.15",
+                "category": "product_version",
+                "branches": [
+                  {
+                    "name": "17.15.1",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.15.1",
+                      "product_id": "CSAFPID-300938"
+                    }
+                  },
+                  {
+                    "name": "17.15.1w",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.15.1w",
+                      "product_id": "CSAFPID-301759"
+                    }
+                  },
+                  {
+                    "name": "17.15.1a",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.15.1a",
+                      "product_id": "CSAFPID-302682"
+                    }
+                  },
+                  {
+                    "name": "17.15.1b",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.15.1b",
+                      "product_id": "CSAFPID-302808"
+                    }
+                  },
+                  {
+                    "name": "17.15.1x",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.15.1x",
+                      "product_id": "CSAFPID-302851"
+                    }
+                  },
+                  {
+                    "name": "17.15.1z",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.15.1z",
+                      "product_id": "CSAFPID-302893"
+                    }
+                  },
+                  {
+                    "name": "17.15.1y",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.15.1y",
+                      "product_id": "CSAFPID-303214"
+                    }
+                  }
+                ]
+              },
+              {
+                "name": "17.16",
+                "category": "product_version",
+                "branches": [
+                  {
+                    "name": "17.16.1",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.16.1",
+                      "product_id": "CSAFPID-301219"
+                    }
+                  },
+                  {
+                    "name": "17.16.1a",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "17.16.1a",
+                      "product_id": "CSAFPID-302979"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "vulnerabilities": [
+    {
+      "cve": "CVE-2026-20004",
+      "ids": [
+        {
+          "system_name": "Cisco Bug ID",
+          "text": "CSCwm80596"
+        },
+        {
+          "system_name": "Cisco Bug ID",
+          "text": "CSCwk59707"
+        }
+      ],
+      "notes": [
+        {
+          "category": "other",
+          "title": "Affected Product Comprehensiveness",
+          "text": "Complete."
+        }
+      ],
+      "product_status": {
+        "known_affected": [
+          "CSAFPID-225856",
+          "CSAFPID-225858",
+          "CSAFPID-227918",
+          "CSAFPID-227920",
+          "CSAFPID-232008",
+          "CSAFPID-242308",
+          "CSAFPID-243362",
+          "CSAFPID-244530",
+          "CSAFPID-245377",
+          "CSAFPID-250629",
+          "CSAFPID-251075",
+          "CSAFPID-251225",
+          "CSAFPID-252045",
+          "CSAFPID-252271",
+          "CSAFPID-252913",
+          "CSAFPID-254688",
+          "CSAFPID-254712",
+          "CSAFPID-257955",
+          "CSAFPID-258900",
+          "CSAFPID-260741",
+          "CSAFPID-260917",
+          "CSAFPID-261240",
+          "CSAFPID-261465",
+          "CSAFPID-262390",
+          "CSAFPID-262588",
+          "CSAFPID-262590",
+          "CSAFPID-262592",
+          "CSAFPID-262595",
+          "CSAFPID-263804",
+          "CSAFPID-265735",
+          "CSAFPID-265841",
+          "CSAFPID-266259",
+          "CSAFPID-267110",
+          "CSAFPID-267240",
+          "CSAFPID-267605",
+          "CSAFPID-271798",
+          "CSAFPID-271938",
+          "CSAFPID-272047",
+          "CSAFPID-272932",
+          "CSAFPID-273112",
+          "CSAFPID-273445",
+          "CSAFPID-273448",
+          "CSAFPID-273509",
+          "CSAFPID-273649",
+          "CSAFPID-274818",
+          "CSAFPID-274832",
+          "CSAFPID-276837",
+          "CSAFPID-277099",
+          "CSAFPID-277147",
+          "CSAFPID-277194",
+          "CSAFPID-277255",
+          "CSAFPID-277321",
+          "CSAFPID-277343",
+          "CSAFPID-277348",
+          "CSAFPID-277357",
+          "CSAFPID-277945",
+          "CSAFPID-278002",
+          "CSAFPID-278018",
+          "CSAFPID-278019",
+          "CSAFPID-278020",
+          "CSAFPID-278023",
+          "CSAFPID-278025",
+          "CSAFPID-278504",
+          "CSAFPID-278881",
+          "CSAFPID-279338",
+          "CSAFPID-279339",
+          "CSAFPID-280463",
+          "CSAFPID-280555",
+          "CSAFPID-280651",
+          "CSAFPID-280652",
+          "CSAFPID-280770",
+          "CSAFPID-280783",
+          "CSAFPID-280899",
+          "CSAFPID-280937",
+          "CSAFPID-280938",
+          "CSAFPID-280939",
+          "CSAFPID-281320",
+          "CSAFPID-281331",
+          "CSAFPID-281438",
+          "CSAFPID-281654",
+          "CSAFPID-282028",
+          "CSAFPID-282046",
+          "CSAFPID-282115",
+          "CSAFPID-282117",
+          "CSAFPID-283831",
+          "CSAFPID-284161",
+          "CSAFPID-284178",
+          "CSAFPID-284179",
+          "CSAFPID-284331",
+          "CSAFPID-284740",
+          "CSAFPID-285325",
+          "CSAFPID-285326",
+          "CSAFPID-285327",
+          "CSAFPID-285328",
+          "CSAFPID-285329",
+          "CSAFPID-286031",
+          "CSAFPID-286409",
+          "CSAFPID-286410",
+          "CSAFPID-286486",
+          "CSAFPID-286498",
+          "CSAFPID-286534",
+          "CSAFPID-286544",
+          "CSAFPID-286594",
+          "CSAFPID-286799",
+          "CSAFPID-286801",
+          "CSAFPID-286802",
+          "CSAFPID-287087",
+          "CSAFPID-287125",
+          "CSAFPID-288221",
+          "CSAFPID-288247",
+          "CSAFPID-289372",
+          "CSAFPID-290565",
+          "CSAFPID-290580",
+          "CSAFPID-290660",
+          "CSAFPID-290671",
+          "CSAFPID-290673",
+          "CSAFPID-290674",
+          "CSAFPID-290675",
+          "CSAFPID-292510",
+          "CSAFPID-292650",
+          "CSAFPID-292656",
+          "CSAFPID-292876",
+          "CSAFPID-294838",
+          "CSAFPID-295198",
+          "CSAFPID-295359",
+          "CSAFPID-295361",
+          "CSAFPID-295398",
+          "CSAFPID-295412",
+          "CSAFPID-295421",
+          "CSAFPID-296763",
+          "CSAFPID-299967",
+          "CSAFPID-300012",
+          "CSAFPID-300263",
+          "CSAFPID-300823",
+          "CSAFPID-300834",
+          "CSAFPID-300845",
+          "CSAFPID-300847",
+          "CSAFPID-300848",
+          "CSAFPID-300850",
+          "CSAFPID-300851",
+          "CSAFPID-300877",
+          "CSAFPID-300935",
+          "CSAFPID-300936",
+          "CSAFPID-300938",
+          "CSAFPID-300947",
+          "CSAFPID-300948",
+          "CSAFPID-301162",
+          "CSAFPID-301219",
+          "CSAFPID-301254",
+          "CSAFPID-301278",
+          "CSAFPID-301611",
+          "CSAFPID-301619",
+          "CSAFPID-301716",
+          "CSAFPID-301722",
+          "CSAFPID-301723",
+          "CSAFPID-301728",
+          "CSAFPID-301759",
+          "CSAFPID-302628",
+          "CSAFPID-302682",
+          "CSAFPID-302758",
+          "CSAFPID-302808",
+          "CSAFPID-302851",
+          "CSAFPID-302891",
+          "CSAFPID-302893",
+          "CSAFPID-302964",
+          "CSAFPID-302974",
+          "CSAFPID-302979",
+          "CSAFPID-303024",
+          "CSAFPID-303041",
+          "CSAFPID-303047",
+          "CSAFPID-303214",
+          "CSAFPID-303308",
+          "CSAFPID-303316",
+          "CSAFPID-303324",
+          "CSAFPID-303470",
+          "CSAFPID-305303",
+          "CSAFPID-306815",
+          "CSAFPID-306824",
+          "CSAFPID-306849",
+          "CSAFPID-308888"
+        ]
+      },
+      "release_date": "2026-03-25T16:00:00+00:00",
+      "remediations": [
+        {
+          "category": "vendor_fix",
+          "details": "Cisco has released software updates that address this vulnerability.",
+          "product_ids": [
+            "CSAFPID-225856",
+            "CSAFPID-225858",
+            "CSAFPID-227918",
+            "CSAFPID-227920",
+            "CSAFPID-232008",
+            "CSAFPID-242308",
+            "CSAFPID-243362",
+            "CSAFPID-244530",
+            "CSAFPID-245377",
+            "CSAFPID-250629",
+            "CSAFPID-251075",
+            "CSAFPID-251225",
+            "CSAFPID-252045",
+            "CSAFPID-252271",
+            "CSAFPID-252913",
+            "CSAFPID-254688",
+            "CSAFPID-254712",
+            "CSAFPID-257955",
+            "CSAFPID-258900",
+            "CSAFPID-260741",
+            "CSAFPID-260917",
+            "CSAFPID-261240",
+            "CSAFPID-261465",
+            "CSAFPID-262390",
+            "CSAFPID-262588",
+            "CSAFPID-262590",
+            "CSAFPID-262592",
+            "CSAFPID-262595",
+            "CSAFPID-263804",
+            "CSAFPID-265735",
+            "CSAFPID-265841",
+            "CSAFPID-266259",
+            "CSAFPID-267110",
+            "CSAFPID-267240",
+            "CSAFPID-267605",
+            "CSAFPID-271798",
+            "CSAFPID-271938",
+            "CSAFPID-272047",
+            "CSAFPID-272932",
+            "CSAFPID-273112",
+            "CSAFPID-273445",
+            "CSAFPID-273448",
+            "CSAFPID-273509",
+            "CSAFPID-273649",
+            "CSAFPID-274818",
+            "CSAFPID-274832",
+            "CSAFPID-276837",
+            "CSAFPID-277099",
+            "CSAFPID-277147",
+            "CSAFPID-277194",
+            "CSAFPID-277255",
+            "CSAFPID-277321",
+            "CSAFPID-277343",
+            "CSAFPID-277348",
+            "CSAFPID-277357",
+            "CSAFPID-277945",
+            "CSAFPID-278002",
+            "CSAFPID-278018",
+            "CSAFPID-278019",
+            "CSAFPID-278020",
+            "CSAFPID-278023",
+            "CSAFPID-278025",
+            "CSAFPID-278504",
+            "CSAFPID-278881",
+            "CSAFPID-279338",
+            "CSAFPID-279339",
+            "CSAFPID-280463",
+            "CSAFPID-280555",
+            "CSAFPID-280651",
+            "CSAFPID-280652",
+            "CSAFPID-280770",
+            "CSAFPID-280783",
+            "CSAFPID-280899",
+            "CSAFPID-280937",
+            "CSAFPID-280938",
+            "CSAFPID-280939",
+            "CSAFPID-281320",
+            "CSAFPID-281331",
+            "CSAFPID-281438",
+            "CSAFPID-281654",
+            "CSAFPID-282028",
+            "CSAFPID-282046",
+            "CSAFPID-282115",
+            "CSAFPID-282117",
+            "CSAFPID-283831",
+            "CSAFPID-284161",
+            "CSAFPID-284178",
+            "CSAFPID-284179",
+            "CSAFPID-284331",
+            "CSAFPID-284740",
+            "CSAFPID-285325",
+            "CSAFPID-285326",
+            "CSAFPID-285327",
+            "CSAFPID-285328",
+            "CSAFPID-285329",
+            "CSAFPID-286031",
+            "CSAFPID-286409",
+            "CSAFPID-286410",
+            "CSAFPID-286486",
+            "CSAFPID-286498",
+            "CSAFPID-286534",
+            "CSAFPID-286544",
+            "CSAFPID-286594",
+            "CSAFPID-286799",
+            "CSAFPID-286801",
+            "CSAFPID-286802",
+            "CSAFPID-287087",
+            "CSAFPID-287125",
+            "CSAFPID-288221",
+            "CSAFPID-288247",
+            "CSAFPID-289372",
+            "CSAFPID-290565",
+            "CSAFPID-290580",
+            "CSAFPID-290660",
+            "CSAFPID-290671",
+            "CSAFPID-290673",
+            "CSAFPID-290674",
+            "CSAFPID-290675",
+            "CSAFPID-292510",
+            "CSAFPID-292650",
+            "CSAFPID-292656",
+            "CSAFPID-292876",
+            "CSAFPID-294838",
+            "CSAFPID-295198",
+            "CSAFPID-295359",
+            "CSAFPID-295361",
+            "CSAFPID-295398",
+            "CSAFPID-295412",
+            "CSAFPID-295421",
+            "CSAFPID-296763",
+            "CSAFPID-299967",
+            "CSAFPID-300012",
+            "CSAFPID-300263",
+            "CSAFPID-300823",
+            "CSAFPID-300834",
+            "CSAFPID-300845",
+            "CSAFPID-300847",
+            "CSAFPID-300848",
+            "CSAFPID-300850",
+            "CSAFPID-300851",
+            "CSAFPID-300877",
+            "CSAFPID-300935",
+            "CSAFPID-300936",
+            "CSAFPID-300938",
+            "CSAFPID-300947",
+            "CSAFPID-300948",
+            "CSAFPID-301162",
+            "CSAFPID-301219",
+            "CSAFPID-301254",
+            "CSAFPID-301278",
+            "CSAFPID-301611",
+            "CSAFPID-301619",
+            "CSAFPID-301716",
+            "CSAFPID-301722",
+            "CSAFPID-301723",
+            "CSAFPID-301728",
+            "CSAFPID-301759",
+            "CSAFPID-302628",
+            "CSAFPID-302682",
+            "CSAFPID-302758",
+            "CSAFPID-302808",
+            "CSAFPID-302851",
+            "CSAFPID-302891",
+            "CSAFPID-302893",
+            "CSAFPID-302964",
+            "CSAFPID-302974",
+            "CSAFPID-302979",
+            "CSAFPID-303024",
+            "CSAFPID-303041",
+            "CSAFPID-303047",
+            "CSAFPID-303214",
+            "CSAFPID-303308",
+            "CSAFPID-303316",
+            "CSAFPID-303324",
+            "CSAFPID-303470",
+            "CSAFPID-305303",
+            "CSAFPID-306815",
+            "CSAFPID-306824",
+            "CSAFPID-306849",
+            "CSAFPID-308888"
+          ],
+          "url": "https://software.cisco.com"
+        }
+      ],
+      "scores": [
+        {
+          "cvss_v3": {
+            "baseScore": 7.4,
+            "baseSeverity": "HIGH",
+            "vectorString": "CVSS:3.1/AV:A/AC:L/PR:N/UI:N/S:C/C:N/I:N/A:H",
+            "version": "3.1"
+          },
+          "products": [
+            "CSAFPID-225856",
+            "CSAFPID-225858",
+            "CSAFPID-227918",
+            "CSAFPID-227920",
+            "CSAFPID-232008",
+            "CSAFPID-242308",
+            "CSAFPID-243362",
+            "CSAFPID-244530",
+            "CSAFPID-245377",
+            "CSAFPID-250629",
+            "CSAFPID-251075",
+            "CSAFPID-251225",
+            "CSAFPID-252045",
+            "CSAFPID-252271",
+            "CSAFPID-252913",
+            "CSAFPID-254688",
+            "CSAFPID-254712",
+            "CSAFPID-257955",
+            "CSAFPID-258900",
+            "CSAFPID-260741",
+            "CSAFPID-260917",
+            "CSAFPID-261240",
+            "CSAFPID-261465",
+            "CSAFPID-262390",
+            "CSAFPID-262588",
+            "CSAFPID-262590",
+            "CSAFPID-262592",
+            "CSAFPID-262595",
+            "CSAFPID-263804",
+            "CSAFPID-265735",
+            "CSAFPID-265841",
+            "CSAFPID-266259",
+            "CSAFPID-267110",
+            "CSAFPID-267240",
+            "CSAFPID-267605",
+            "CSAFPID-271798",
+            "CSAFPID-271938",
+            "CSAFPID-272047",
+            "CSAFPID-272932",
+            "CSAFPID-273112",
+            "CSAFPID-273445",
+            "CSAFPID-273448",
+            "CSAFPID-273509",
+            "CSAFPID-273649",
+            "CSAFPID-274818",
+            "CSAFPID-274832",
+            "CSAFPID-276837",
+            "CSAFPID-277099",
+            "CSAFPID-277147",
+            "CSAFPID-277194",
+            "CSAFPID-277255",
+            "CSAFPID-277321",
+            "CSAFPID-277343",
+            "CSAFPID-277348",
+            "CSAFPID-277357",
+            "CSAFPID-277945",
+            "CSAFPID-278002",
+            "CSAFPID-278018",
+            "CSAFPID-278019",
+            "CSAFPID-278020",
+            "CSAFPID-278023",
+            "CSAFPID-278025",
+            "CSAFPID-278504",
+            "CSAFPID-278881",
+            "CSAFPID-279338",
+            "CSAFPID-279339",
+            "CSAFPID-280463",
+            "CSAFPID-280555",
+            "CSAFPID-280651",
+            "CSAFPID-280652",
+            "CSAFPID-280770",
+            "CSAFPID-280783",
+            "CSAFPID-280899",
+            "CSAFPID-280937",
+            "CSAFPID-280938",
+            "CSAFPID-280939",
+            "CSAFPID-281320",
+            "CSAFPID-281331",
+            "CSAFPID-281438",
+            "CSAFPID-281654",
+            "CSAFPID-282028",
+            "CSAFPID-282046",
+            "CSAFPID-282115",
+            "CSAFPID-282117",
+            "CSAFPID-283831",
+            "CSAFPID-284161",
+            "CSAFPID-284178",
+            "CSAFPID-284179",
+            "CSAFPID-284331",
+            "CSAFPID-284740",
+            "CSAFPID-285325",
+            "CSAFPID-285326",
+            "CSAFPID-285327",
+            "CSAFPID-285328",
+            "CSAFPID-285329",
+            "CSAFPID-286031",
+            "CSAFPID-286409",
+            "CSAFPID-286410",
+            "CSAFPID-286486",
+            "CSAFPID-286498",
+            "CSAFPID-286534",
+            "CSAFPID-286544",
+            "CSAFPID-286594",
+            "CSAFPID-286799",
+            "CSAFPID-286801",
+            "CSAFPID-286802",
+            "CSAFPID-287087",
+            "CSAFPID-287125",
+            "CSAFPID-288221",
+            "CSAFPID-288247",
+            "CSAFPID-289372",
+            "CSAFPID-290565",
+            "CSAFPID-290580",
+            "CSAFPID-290660",
+            "CSAFPID-290671",
+            "CSAFPID-290673",
+            "CSAFPID-290674",
+            "CSAFPID-290675",
+            "CSAFPID-292510",
+            "CSAFPID-292650",
+            "CSAFPID-292656",
+            "CSAFPID-292876",
+            "CSAFPID-294838",
+            "CSAFPID-295198",
+            "CSAFPID-295359",
+            "CSAFPID-295361",
+            "CSAFPID-295398",
+            "CSAFPID-295412",
+            "CSAFPID-295421",
+            "CSAFPID-296763",
+            "CSAFPID-299967",
+            "CSAFPID-300012",
+            "CSAFPID-300263",
+            "CSAFPID-300823",
+            "CSAFPID-300834",
+            "CSAFPID-300845",
+            "CSAFPID-300847",
+            "CSAFPID-300848",
+            "CSAFPID-300850",
+            "CSAFPID-300851",
+            "CSAFPID-300877",
+            "CSAFPID-300935",
+            "CSAFPID-300936",
+            "CSAFPID-300938",
+            "CSAFPID-300947",
+            "CSAFPID-300948",
+            "CSAFPID-301162",
+            "CSAFPID-301219",
+            "CSAFPID-301254",
+            "CSAFPID-301278",
+            "CSAFPID-301611",
+            "CSAFPID-301619",
+            "CSAFPID-301716",
+            "CSAFPID-301722",
+            "CSAFPID-301723",
+            "CSAFPID-301728",
+            "CSAFPID-301759",
+            "CSAFPID-302628",
+            "CSAFPID-302682",
+            "CSAFPID-302758",
+            "CSAFPID-302808",
+            "CSAFPID-302851",
+            "CSAFPID-302891",
+            "CSAFPID-302893",
+            "CSAFPID-302964",
+            "CSAFPID-302974",
+            "CSAFPID-302979",
+            "CSAFPID-303024",
+            "CSAFPID-303041",
+            "CSAFPID-303047",
+            "CSAFPID-303214",
+            "CSAFPID-303308",
+            "CSAFPID-303316",
+            "CSAFPID-303324",
+            "CSAFPID-303470",
+            "CSAFPID-305303",
+            "CSAFPID-306815",
+            "CSAFPID-306824",
+            "CSAFPID-306849",
+            "CSAFPID-308888"
+          ]
+        }
+      ],
+      "title": "Cisco IOS XE Software TLS Memory Exhaustion Vulnerability"
+    }
+  ]
+}

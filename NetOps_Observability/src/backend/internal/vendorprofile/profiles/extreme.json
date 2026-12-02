@@ -12,5 +12,38 @@
     "v2c_template": "configure snmp add community readonly <<community>>\nenable snmp access",
     "v3_template": "configure snmpv3 add user <<sec_name>> authentication sha auth-password <<auth_key>> privacy aes priv-password <<priv_key>>\nconfigure snmpv3 add group correlix-grp user <<sec_name>> sec-model usm\nconfigure snmpv3 add access correlix-grp sec-model usm sec-level priv read-view defaultAdminView\nenable snmp access snmp-v3"
   },
-  "profiles": []
+  "profiles": [],
+  "advisory_sources": [
+    {
+      "id": "extreme-cve5",
+      "kind": "cve5",
+      "role": "primary",
+      "url": "ref:cve5",
+      "auth": "none",
+      "match": {
+        "cve5_assigners": [
+          "ExtremeNetworks"
+        ],
+        "cve5_vendors": [
+          "Extreme Networks"
+        ],
+        "cve5_products": [
+          "Switch Engine (EXOS)",
+          "Fabric Engine (VOSS)"
+        ]
+      },
+      "confidence": "verified_live",
+      "verified_at": "2026-12-02",
+      "notes": "9 records since 2022"
+    },
+    {
+      "id": "extreme-manual",
+      "kind": "manual",
+      "role": "manual",
+      "url": "https://extreme-networks.my.site.com/ExtrSearch#q=cve&t=Knowledge&sort=relevancy&f:@sfrecordtypename=[Security_Advisory]",
+      "auth": "none",
+      "confidence": "verified_live",
+      "verified_at": "2026-12-02"
+    }
+  ]
 }

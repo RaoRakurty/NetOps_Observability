@@ -6,7 +6,11 @@
 // advisories affect (vendor, platform, version)?" — behind a vendor-AGNOSTIC
 // interface so multiple sources plug in interchangeably: the offline CSV feed
 // (internal/vuln, the air-gap canonical path), an in-memory mock for tests, and
-// (design-only for now) the Cisco openVuln CSAF/OAuth2 connector.
+// the vendor-PSIRT corpus (internal/advisory/corpus): CSAF documents from
+// Cisco / Palo Alto / Fortinet / Arista / HPE Aruba and CVE JSON 5 records for vendors
+// without CSAF, parsed by internal/advisory/{csaf,cverecord}, joined with the
+// CISA KEV catalog (internal/advisory/kev) and matched LOCALLY — the runtime
+// path never touches the network.
 //
 // Correlix OWNS the normalized shapes here (Advisory, VersionConstraint, Query);
 // no external tool's format leaks into them, and no Cisco specifics leak into
@@ -31,9 +35,30 @@ import (
 // package is owned elsewhere and not modified here); the emit path maps them
 // onto the finding Source category — see findingSource in emit.go.
 const (
-	SourceOfflineFeed   = "offline-feed"   // the internal/vuln CSV feed (air-gap canonical)
-	SourceCiscoOpenVuln = "cisco-openvuln" // Cisco openVuln (design-only stub)
+	SourceOfflineFeed = "offline-feed" // the internal/vuln CSV feed (air-gap canonical)
+
+	// Vendor-PSIRT corpus sources (internal/advisory/corpus). Each is a public,
+	// credential-free feed a later sync pulls into the local corpus; matching is
+	// always local. SourceCiscoCSAF replaces the former design-only Cisco
+	// openVuln/OAuth2 stub ("cisco-openvuln"): Cisco publishes the same
+	// advisories as public CSAF, so no credentials are needed at all.
+	//
+	// Ids match docs/design/psirt-source-catalog.md where the catalog id names
+	// the content; for the RSS-indexed feeds (catalog ids fortinet-rss-csaf,
+	// arista-csaf-rss) the corpus records the CSAF content as <vendor>-csaf.
+	// Huawei is deliberately absent: its CSAF directories need an account.
+	SourceCiscoCSAF         = "cisco-csaf"          // Cisco CSAF 2.0 (+ publication-listing SIR enrichment)
+	SourcePaloAltoCSAF      = "paloalto-csaf"       // Palo Alto Networks CSAF 2.1 VEX
+	SourceFortinetCSAF      = "fortinet-csaf"       // Fortinet CSAF 2.0 (discovered via the FortiGuard RSS)
+	SourceAristaCSAF        = "arista-csaf"         // Arista CSAF 2.0 (discovered via the Arista CSAF RSS)
+	SourceHPENetworkingCSAF = "hpe-networking-csaf" // HPE Aruba Networking CSAF 2.0
+	SourceCVERecord         = "cve-record"          // CVE JSON 5 records (Juniper / Nokia / Huawei / … fallback)
 )
+
+// CorpusSources is every vendor-PSIRT corpus source id, in a stable order.
+func CorpusSources() []string {
+	return []string{SourceCiscoCSAF, SourcePaloAltoCSAF, SourceFortinetCSAF, SourceAristaCSAF, SourceHPENetworkingCSAF, SourceCVERecord}
+}
 
 // Errors a provider returns instead of an empty slice, so a caller surfaces
 // "unassessed" and NEVER a false "all clear" (§5g honesty). A genuine
@@ -42,9 +67,17 @@ var (
 	// ErrNotProvisioned — the provider has no data yet (e.g. the offline feed
 	// file is not present). The device is UNASSESSED, not clear.
 	ErrNotProvisioned = errors.New("advisory: provider not provisioned")
-	// ErrNotConfigured — the provider needs credentials/config it does not have
-	// (e.g. the Cisco openVuln OAuth2 client credentials). Unassessed.
+	// ErrNotConfigured — the provider needs configuration it was not given.
+	// Unassessed.
 	ErrNotConfigured = errors.New("advisory: provider not configured (credentials required)")
+	// ErrNoVersion — the query carries no software version, so nothing can be
+	// matched. The device is UNASSESSED, never "not affected".
+	ErrNoVersion = errors.New("advisory: device software version unknown")
+	// ErrNotCovered — the provider holds data but cannot answer for this
+	// platform (none of its data names it, or the data that does states
+	// versions it cannot interpret), so an empty answer would be a false
+	// clear. Unassessed.
+	ErrNotCovered = errors.New("advisory: platform not covered by this provider")
 )
 
 // Query identifies the device software an advisory lookup is about. It is the
@@ -115,11 +148,17 @@ type Advisory struct {
 	Source          string            `json:"source,omitempty"` // producing provider (a Source* value)
 	Published       string            `json:"published,omitempty"`
 	AffectedVersion VersionConstraint `json:"affected_version"`
+
+	// Optional vendor-advisory identity (corpus providers fill these; the
+	// offline feed is CVE-keyed and leaves them empty).
+	AdvisoryID string   `json:"advisory_id,omitempty"` // e.g. cisco-sa-iosxe-tls-dos-TVgLDEZL
+	URL        string   `json:"url,omitempty"`         // canonical advisory page
+	Fixed      []string `json:"fixed,omitempty"`       // first-fixed releases, where the source structures them
 }
 
 // VendorAdvisoryProvider is the §5h plugin seam: "which advisories affect
 // (vendor, platform, version)?". Impls are interchangeable (offline CSV feed,
-// in-memory mock, Cisco openVuln/CSAF, …) and vendor-AGNOSTIC — no vendor
+// in-memory mock, the local vendor-PSIRT corpus, …) and vendor-AGNOSTIC — no vendor
 // specifics appear in this contract.
 type VendorAdvisoryProvider interface {
 	// Name is the provider's stable identity; it is also stamped as

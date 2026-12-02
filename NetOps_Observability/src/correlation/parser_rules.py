@@ -21,7 +21,7 @@ from rule_model import Rule, compile_rule, install_fidelity, pack_digest, rules_
 SOURCE = "telemetry-catalog/events.yaml"
 
 #: HAND-BUMPED in events.yaml on any rule change; rides on every signal.
-PARSER_REV = '2026-11-30-headlines'
+PARSER_REV = '2026-12-02-config-change-syslog'
 
 #: The telemetry-catalog event-family fidelity ladder, as of PARSER_REV — the
 #: families that declare a `fidelity_status`. A family the catalog knows but
@@ -1706,20 +1706,16 @@ _ROWS: tuple[dict[str, Any], ...] = (
      'entity_type': 'device',
      'family': None,
      'fidelity_status': 'doc_claimed',
-     'vendors': ['cisco', 'arista', 'juniper'],
-     'markers': ['CONFIG_I', 'UI_COMMIT'],
+     'vendors': ['cisco', 'arista'],
+     'markers': ['CONFIG_I'],
      'severity': 'info',
-     'shadow': True,
-     'guard': {'any': [{'contains': ['ctoken', 'CONFIG_I']},
-                       {'contains': ['ctoken', 'UI_COMMIT']},
-                       {'contains': ['msg', 'CONFIG_I']},
-                       {'contains': ['msg', 'UI_COMMIT']}]},
-     'extract': {'user': {'re': [['msg', '\\bby\\s+([\\w.\\-\\\\@]{1,64})', 1, 'i'], ['msg', "\\bUser\\s+'([^'\\n]{1,64})'", 1, 'i']]},
+     'shadow': False,
+     'guard': {'all': [{'any': [{'contains': ['ctoken', 'CONFIG_I']}, {'contains': ['msg', 'CONFIG_I']}]},
+                       {'any': [{'re': ['ctoken', 'CONFIG_I\\b']}, {'re': ['msg', 'CONFIG_I\\b']}]}]},
+     'extract': {'user': {'re': [['msg', '\\bby\\s+([\\w.\\-\\\\@]{1,64})', 1, 'i']]},
                  'source': {'re': [['msg', '\\bConfigured\\s+from\\s+([\\w./\\-]{1,32})', 1, 'i']]},
                  'line': {'re': [['msg', '\\bby\\s+[\\w.\\-\\\\@]{1,64}\\s+on\\s+([\\w.@/\\-]{1,48})', 1, 'i']]},
-                 'method': {'case': [{'when': {'contains': ['ctoken_msg_u', 'UI_COMMIT_COMPLETED']}, 'value': 'commit_completed'},
-                                     {'when': {'contains': ['ctoken_msg_u', 'UI_COMMIT']}, 'value': 'commit'},
-                                     {'when': {'always': True}, 'value': 'config_i'}]},
+                 'method': {'const': 'config_i'},
                  'state': {'const': 'changed'}},
      'emit': {'kind': 'device_config_change',
               'metric': 'device_config_change',
@@ -4488,6 +4484,6 @@ RULES: tuple[Rule, ...] = tuple(compile_rule(row) for row in _ROWS)
 
 #: The hash the BAKE computed. `RULES_HASH` recomputes it at import; they must
 #: agree, which is what makes a hand-edit of this file impossible to hide.
-BAKED_RULES_HASH = '12a56dd7e78f035fe97c7a31cd8a7f4eb3cac102081a818041b5cc5eff2a29ba'
+BAKED_RULES_HASH = '78885ec9c00283eaac9fd38bf487423ce7866dbbabb8ef66ef1fc55ca746eed2'
 PACK_DIGEST: str = pack_digest(SYSLOG_GRAMMARS, SYSLOG_ENVELOPES)
 RULES_HASH: str = rules_hash(RULES, PACK_DIGEST)

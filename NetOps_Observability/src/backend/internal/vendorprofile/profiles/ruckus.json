@@ -22,5 +22,36 @@
       ]
     }
   },
-  "profiles": []
+  "profiles": [],
+  "advisory_sources": [
+    {
+      "id": "ruckus-manual",
+      "kind": "manual",
+      "role": "manual",
+      "url": "https://support.ruckuswireless.com/security_bulletins",
+      "auth": "none",
+      "confidence": "verified_live",
+      "verified_at": "2026-12-02",
+      "notes": "owner is Vistance Networks (ex-CommScope)"
+    },
+    {
+      "id": "ruckus-cve5",
+      "kind": "cve5",
+      "role": "backstop",
+      "url": "ref:cve5",
+      "auth": "none",
+      "match": {
+        "cve5_assigners": [],
+        "cve5_vendors": [
+          "CommScope, Inc.",
+          "Ruckus Networks",
+          "RUCKUS Networks",
+          "RUCKUS"
+        ]
+      },
+      "confidence": "verified_live",
+      "verified_at": "2026-12-02",
+      "notes": "not a CNA"
+    }
+  ]
 }

@@ -107,7 +107,7 @@
   "juniper/snmptrap/trap_definitions": 0,
   "juniper/syslog/fixtures": 11,
   "juniper/syslog/grammars": 1,
-  "juniper/syslog/rules_total": 9,
+  "juniper/syslog/rules_total": 8,
   "juniper/syslog/rules_validated": 0,
   "mikrotik/snmptrap/fixtures": 0,
   "mikrotik/snmptrap/mib_nodes": 0,

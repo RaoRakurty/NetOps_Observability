@@ -937,8 +937,11 @@ def _cprofile_run_window(args) -> str:
 # The ratified generator mix (scripts/scale-miniladder.py `production`):
 # one full EVENT_MIX_REALISTIC table (100 slots) diluted with 1,900 noise slots.
 EVENT_MIX_NOISE = (
-    (35, "SYS-5-CONFIG_I",
-     "%SYS-5-CONFIG_I: Configured from console by admin on vty0", "info"),
+    # Workload profile V2 (tracker 220, 2026-12-02): `syslog.config.change` emits,
+    # so V1's `%SYS-5-CONFIG_I` arm is a real symptom now; V2 carries an inert line
+    # in the same 35 slots (scripts/scale-miniladder.py EVENT_MIX_NOISE_V2).
+    (35, "SYS-6-LOGOUT",
+     "%SYS-6-LOGOUT: User ops has exited tty session 2(10.{oct2}.{oct3}.50)", "info"),
     (25, "SEC_LOGIN-5-LOGIN_SUCCESS",
      ("%SEC_LOGIN-5-LOGIN_SUCCESS: Login Success [user: ops] [Source: "
       "10.{oct2}.{oct3}.50] at 12:00:00 UTC"), "notice"),

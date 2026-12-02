@@ -7,15 +7,16 @@ package changeledger
 // signal store (netops.corr_signals) into the change ledger:
 //
 //	device_trap    trap.config.change   — Cisco, Juniper, Nokia notifications
-//	device_syslog  syslog.config.change — Cisco, Arista, Juniper lines
+//	device_syslog  syslog.config.change + pack rows — Cisco, Arista, Juniper, Nokia lines
 //	cloud_audit    cloud_change, cloud_audit, security_policy_change
 //
 // NOTHING IS RE-PARSED. The parser (telemetry-catalog/events.yaml) already typed
 // these and verified_tenant already adjudicated their tenant; a vendor reaches
 // the ledger exactly when the catalog types its notification, so widening the
-// vendor set is a catalog row and no change here. `syslog.config.change` ships
-// SHADOW: it emits nothing today, so device_syslog stays a visible zero until
-// the owner's promotion, and then needs no further code.
+// vendor set is a catalog row and no change here. `syslog.config.change` shipped
+// SHADOW until the owner promoted it on 2026-12-02 (tracker 220); it needed no
+// code here. It answers IOS/IOS-XE/NX-OS/EOS lines; Junos commits reach
+// device_syslog through the vendor pack's completion row.
 //
 // THE LEDGER IS NOT EVIDENCE TO THE ENGINE. This bridge reads the signal store
 // and writes only the ledger. The engine's verdict never reads it back, and the

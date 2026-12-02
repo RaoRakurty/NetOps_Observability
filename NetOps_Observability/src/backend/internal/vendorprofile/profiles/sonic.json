@@ -13,5 +13,44 @@
     ]
   },
   "dialect": {},
-  "profiles": []
+  "profiles": [],
+  "advisory_sources": [
+    {
+      "id": "sonic-ghsa",
+      "kind": "ghsa",
+      "role": "primary",
+      "url": "https://api.github.com/repos/sonic-net/sonic-buildimage/security-advisories",
+      "human_url": "https://github.com/sonic-net/sonic-buildimage/security/advisories",
+      "index": "none",
+      "ua": "go_default",
+      "cadence": "24h",
+      "delta": [
+        "etag"
+      ],
+      "auth": "none",
+      "redistribution": "public",
+      "confidence": "verified_live",
+      "verified_at": "2026-12-02",
+      "notes": "2 advisories; free-text branch ranges"
+    },
+    {
+      "id": "sonic-cve5",
+      "kind": "cve5",
+      "role": "backstop",
+      "url": "ref:cve5",
+      "auth": "none",
+      "match": {
+        "cve5_assigners": [],
+        "cve5_vendors": [
+          "Linux Foundation"
+        ],
+        "cve5_products": [
+          "Software for Open Networking in the Cloud (SONiC)"
+        ]
+      },
+      "confidence": "verified_live",
+      "verified_at": "2026-12-02",
+      "notes": "1 record found"
+    }
+  ]
 }

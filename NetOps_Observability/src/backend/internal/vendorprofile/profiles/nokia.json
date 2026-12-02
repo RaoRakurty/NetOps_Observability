@@ -233,5 +233,48 @@
         ]
       }
     }
+  ],
+  "advisory_sources": [
+    {
+      "id": "nokia-cve5",
+      "kind": "cve5",
+      "role": "primary",
+      "url": "ref:cve5",
+      "auth": "none",
+      "platforms": [
+        "sros",
+        "srlinux"
+      ],
+      "product_hints": {
+        "srlinux": [
+          "SR Linux",
+          "Nokia SR Linux"
+        ],
+        "sros": [
+          "SR OS (7250 IXR, 7450 ESS, 7750 SR, 7950 IXR, VSR), 7705 SAR OS, 7210 SAS OS"
+        ]
+      },
+      "match": {
+        "cve5_assigners": [
+          "Nokia"
+        ],
+        "cve5_vendors": [
+          "Nokia"
+        ]
+      },
+      "confidence": "verified_live",
+      "verified_at": "2026-12-02",
+      "notes": "no CVSS, no fix data, about 10 relevant records"
+    },
+    {
+      "id": "nokia-manual",
+      "kind": "manual",
+      "role": "manual",
+      "url": "https://www.nokia.com/about-us/security-and-privacy/product-security-advisory/",
+      "auth": "none",
+      "confidence": "doc_claimed",
+      "verified_at": "2026-12-02",
+      "notes": "403 to non-browser clients"
+    }
   ]
 }

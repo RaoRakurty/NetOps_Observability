@@ -169,9 +169,12 @@ never rendered alike:
   dishonest, because a console renders silence as clear.
 
 The same holds for the vendor providers in the detection catalog. `offline-feed`
-returns "not provisioned" when the CSV is absent. `cisco-openvuln` returns "not
-configured" until its credentials are provisioned, and both cases produce an
-unassessed verdict rather than a pass.
+returns "not provisioned" when the CSV is absent. `cisco-csaf` matches against
+the local vendor-advisory corpus built from Cisco's public CSAF feed, so it needs
+no credentials. It returns "not provisioned" while the corpus holds no Cisco
+advisories, and "not covered" for a platform none of them names. A device
+without a parsed software version is never matched. Each of these cases
+produces an unassessed verdict rather than a pass.
 
 ## Related
 

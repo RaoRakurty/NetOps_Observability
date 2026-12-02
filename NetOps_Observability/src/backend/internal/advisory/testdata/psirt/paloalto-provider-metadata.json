@@ -1,0 +1,18 @@
+{
+  "canonical_url": "https://security.paloaltonetworks.com/.well-known/csaf/provider-metadata.json",
+  "distributions": [
+    {
+      "directory_url": "https://security.paloaltonetworks.com/.well-known/csaf/"
+    }
+  ],
+  "last_updated": "2026-12-02T02:50:55.003Z",
+  "list_on_CSAF_aggregators": true,
+  "metadata_version": "2.0",
+  "mirror_on_CSAF_aggregators": false,
+  "publisher": {
+    "category": "vendor",
+    "name": "Palo Alto Networks",
+    "namespace": "https://security.paloaltonetworks.com"
+  },
+  "role": "csaf_publisher"
+}

@@ -3,11 +3,14 @@
 
 // DeviceConfigPanel — the "Configuration" tab of the device detail page.
 //
-// What it gives an operator, in one place: the current drift verdict (four
-// honest states, "unknown" when nothing was ever captured), when the last
-// capture landed, which version is the golden baseline, a one-click backup,
-// the version history, and — per row — the captured text, a unified diff
-// against the previous version or against golden, and promotion to golden.
+// What it gives an operator, in one place: the SYNC verdict (is the running
+// config the golden one — in sync / drifted / no baseline / unknown + reason,
+// owner 2026-12-02), when it was checked and how, a one-click "Sync now" (a
+// read-only comparison; nothing stored) and, while drifted, the golden-vs-
+// running diff; then the backup side: when the last capture landed, which
+// version is the golden baseline, a one-click backup, the version history, and
+// — per row — the captured text, a unified diff against the previous version or
+// against golden, and promotion to golden.
 //
 // AUTO BASELINE (owner decision 2026-12-01). A device with no golden gets its
 // first successful backup as the baseline automatically; that version carries a
@@ -44,6 +47,7 @@ import { ConfigDiffView } from "../../components/ConfigDiffView";
 import { StatusChip } from "../../components/kit";
 import { fmtDateTime } from "../../lib/time";
 import { runBackupNow } from "./backupNow";
+import { runSyncNow, syncDoneMessage } from "./syncNow";
 import {
   AUTO_BASELINE_HINT,
   AUTO_BASELINE_LABEL,
@@ -55,6 +59,8 @@ import {
   NO_GOLDEN_YET,
   NO_PERMISSION_MESSAGE,
   actionErrorMessage,
+  ageShort,
+  checkedLine,
   classifyError,
   driftOf,
   driftTone,
@@ -62,7 +68,7 @@ import {
   fmtChurn,
   isAutoBaseline,
   shortSha,
-  statusBadge,
+  syncBadge,
 } from "./configModel";
 
 type Notice = { tone: "good" | "bad"; text: string; loginLink?: boolean };
@@ -120,6 +126,7 @@ export default function DeviceConfigPanel({ device }: { device: Device }) {
   const [text, setText] = useState<ConfigText | null>(null);
   const [diff, setDiff] = useState<DiffView | null>(null);
   const [confirmSha, setConfirmSha] = useState<string | null>(null);
+  const [syncing, setSyncing] = useState(false);
   const alive = useRef(true);
 
   const load = useCallback(async () => {
@@ -213,6 +220,37 @@ export default function DeviceConfigPanel({ device }: { device: Device }) {
     }
   };
 
+  // "Sync now": one read-only comparison with golden, followed to its verdict
+  // (syncNow.ts). Nothing is stored; a drifted result does not take a backup.
+  const syncNow = async () => {
+    setSyncing(true);
+    setNotice(null);
+    try {
+      const out = await runSyncNow(device.id, { start: api.configSync, status: api.configStatus });
+      if (!alive.current) return;
+      if (out.kind === "done") setNotice({ tone: "good", text: syncDoneMessage(out.status) });
+      else if (out.kind === "failed") setNotice({ tone: "bad", text: out.message, loginLink: out.loginMissing });
+      else setNotice({ tone: "good", text: out.message });
+      await load();
+    } finally {
+      if (alive.current) setSyncing(false);
+    }
+  };
+
+  const openSyncDiff = async () => {
+    setNotice(null);
+    try {
+      const d = await api.configSyncDiff(device.id);
+      if (!alive.current) return;
+      const title = `golden ${shortSha(d.from)} → running`;
+      setText(null);
+      setDiff({ diff: d, title });
+      if (ws.enabled) ws.openInspector(<ConfigDiffView diff={d} title={title} />, { title, subtitle: device.name || device.id });
+    } catch (e) {
+      if (alive.current) setNotice({ tone: "bad", text: actionErrorMessage(e) });
+    }
+  };
+
   const promoteGolden = async (sha: string) => {
     setBusy(true);
     setNotice(null);
@@ -259,14 +297,39 @@ export default function DeviceConfigPanel({ device }: { device: Device }) {
     );
   }
 
-  const badge = statusBadge(status);
+  const sync = syncBadge(status);
+  const driftAge = sync.state === "drifted" ? ageShort(status?.drift_since) : "";
+  const syncKind = sync.state === "unknown" && status?.last_error ? "warn" : sync.kind;
 
   return (
     <section className="cfg-panel" aria-label="Configuration">
       <h3 className="cfg-h">Configuration</h3>
 
+      <div className="cfg-summary" data-testid="cfg-sync-summary">
+        <StatusChip kind={syncKind} label={driftAge ? `${sync.label} · ${driftAge}` : sync.label} title={sync.help} />
+        <span className="mini-meta" data-testid="cfg-sync-checked">{checkedLine(status)}</span>
+        <button
+          type="button"
+          className="btn"
+          onClick={() => { void syncNow(); }}
+          disabled={syncing || busy || canWrite === false}
+          aria-label={`Check the configuration of ${device.name || device.id} against golden now`}
+        >
+          {syncing ? "Checking…" : "Sync now"}
+        </button>
+        {status?.diff_available && (
+          <button
+            type="button"
+            className="btn"
+            onClick={() => { void openSyncDiff(); }}
+            aria-label={`Show how ${device.name || device.id} differs from golden`}
+          >
+            View drift
+          </button>
+        )}
+      </div>
+
       <div className="cfg-summary">
-        <span className={`badge ${badge.tone}`} title={badge.help}>{badge.label}</span>
         <span className="mini-meta">
           Last capture {status?.last_capture_at ? fmtDateTime(status.last_capture_at) : "never"}
         </span>
@@ -296,7 +359,7 @@ export default function DeviceConfigPanel({ device }: { device: Device }) {
         <p className="mini-meta cfg-note">{AUTO_BASELINE_HINT}</p>
       )}
       {status?.last_error && (
-        <p className="mini-meta cfg-note" role="status">Last capture error: {status.last_error}</p>
+        <p className="mini-meta cfg-note" role="status">Unknown because: {status.last_error}</p>
       )}
       {canWrite === false && (
         <p className="mini-meta cfg-note" role="status">{NO_PERMISSION_MESSAGE}</p>

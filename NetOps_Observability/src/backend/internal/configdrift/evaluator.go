@@ -18,36 +18,40 @@ import (
 
 // evaluator.go — the drift state machine and the ConfigDrift bus emission.
 //
-// ── THE STATE MACHINE (design §4) ───────────────────────────────────────────
+// TWO VERDICTS come out of every backup capture, and keeping them apart is the
+// 2026-12-02 sync redesign (owner: "Sync is just verifying of any config changes
+// to golden config"):
 //
-//	                 ┌───────────────────────────────────────────┐
-//	capture failed → │ unknown  (last_error set)                 │
-//	never captured → │ unknown  (no row at all)                  │
-//	                 └───────────────────────────────────────────┘
+// 1. The VERSION TIMELINE verdict, stamped on the version row (classify):
+//
 //	this capture just BECAME the automatic baseline     → in_sync   ← first
 //	sha == previous  and (no golden OR sha == golden)   → in_sync
 //	sha != golden    (a golden IS set)                  → drifted   ← outranks
 //	sha != previous  (no golden, or golden matches)     → changed
 //
-// `drifted` OUTRANKS `changed` deliberately: a device that has walked away from
-// its known-good baseline is the louder operational fact, and collapsing it into
-// "changed" would let a fleet sit permanently drifted while every badge reported
-// only that something moved recently.
+// 2. The SYNC verdict, the device's state row (syncVerdictOf → verdict.go's one
+// writer), which compares with GOLDEN ONLY:
 //
-// A device with no golden baseline can never be `drifted`. Since the owner
-// decision of 2026-12-01 a device is rarely without one: when it has no golden,
-// its next successful capture becomes the baseline automatically (configstore
-// SetAutoGolden), flagged golden_auto so the UI says nobody reviewed it, and the
-// operator's "Set golden" always replaces it. The capture that set the baseline
-// is `in_sync` — it IS the baseline — so a first backup no longer reads
-// "changed from nothing".
+//	this capture just became the automatic baseline     → in_sync
+//	a golden is set but cannot be opened                → unknown
+//	no golden                                           → no_baseline
+//	Equivalent(golden, running)                         → in_sync
+//	otherwise                                           → drifted
 //
-// What that capture still owes the evidence lane: when it ALSO differs from the
-// previous capture (a device that had versions but no golden, e.g. one captured
-// before this rule), the configuration really did change, and the correlation
-// engine must not lose that cause. Its diff summary against the previous version
-// rides on the verdict and a `changed` ConfigDrift finding is emitted, exactly as
-// it would have been; only the badge reads in_sync.
+// The old badge read the timeline verdict, so a device RESTORED to its golden —
+// different from the backup before it — read "changed" → "Not in sync". The sync
+// verdict calls it what it is: in sync.
+//
+// The same writer takes the read-only sync CHECK's verdicts (checker.go), so a
+// backup and a check can never leave contradictory states: the last one to run
+// decides, by the same rules.
+//
+// What a capture still owes the evidence lane: when the configuration changed
+// since the previous capture, the correlation engine must not lose that cause,
+// so a `changed` ConfigDrift finding is emitted exactly as before — whatever the
+// sync verdict. The `drifted` finding is emitted by the writer on the
+// TRANSITION into drifted (or when the drifted configuration moves again), from
+// a backup or a check alike.
 
 // Record mirrors secbus.Record so the integrator adapts []configdrift.Record to
 // its own transport type in one loop — the wiring layer's only import from this
@@ -183,6 +187,21 @@ type Deps struct {
 	// Scrub sanitizes an untrusted string before it reaches a log or a stored
 	// error (§8 log hygiene). Required.
 	Scrub func(string) string
+
+	// Observed keeps the sealed observed configuration of a drifted device for
+	// the diff view. Optional: nil records the verdict without a diff.
+	Observed ObservedBlobs
+	// AuditVerdict records a sync verdict TRANSITION (owner decision
+	// 2026-12-02 (4)). Optional.
+	AuditVerdict func(tenant, deviceID, action string, detail map[string]any)
+	// SyncMetrics counts checks and skips. Optional.
+	SyncMetrics *SyncMetrics
+	// Checking reports whether a sync check of a device is in flight, for the
+	// bulk list's `checking`. Optional.
+	Checking func(deviceID string) bool
+	// LogInfo records a notable, non-failing event (a verdict transition).
+	// Optional.
+	LogInfo func(msg string, fields map[string]any)
 }
 
 func (d Deps) validate() error {
@@ -212,6 +231,7 @@ func (d Deps) validate() error {
 type Evaluator struct {
 	deps     Deps
 	producer *secbus.Producer
+	touches  touchBuffer
 }
 
 // New builds an Evaluator, failing CLOSED on an incomplete Deps.
@@ -249,55 +269,73 @@ func (e *Evaluator) Metrics() *Metrics {
 }
 
 // Observe is the configstore.DriftObserver: it is called after every successful
-// capture with the current, previous and golden PLAINTEXT in memory. It returns
-// the verdict configstore stamps onto the version row.
+// capture with the current, previous and golden PLAINTEXT in memory. It writes
+// the SYNC verdict (golden comparison only) and returns the TIMELINE verdict
+// configstore stamps onto the version row.
 //
-// The text handed in is used ONLY to count the diff. Nothing here persists it,
-// logs it or puts it on the bus.
+// The text handed in is used ONLY to count the diff and, for a drifted device,
+// to keep the ONE sealed observed copy the diff view reads. Nothing here logs it
+// or puts it on the bus.
 func (e *Evaluator) Observe(ctx context.Context, ev configstore.CaptureEvent) configstore.DriftVerdict {
-	state, added, removed := e.classify(ev)
+	timeline, added, removed := e.classify(ev)
 	// The automatic baseline's capture is in_sync, but a change since the
 	// previous capture is still a change (see the header).
 	changedSincePrevious := ev.BaselineSet && ev.HasPrevious && ev.PreviousSHA != ev.SHA
 
-	prev, _, err := e.deps.Store.Get(ctx, ev.Tenant, false, ev.Device.ID)
-	if err != nil {
-		e.deps.LogWarn("previous drift state unreadable", map[string]any{
-			"device": ev.Device.ID, "error": e.deps.Scrub(err.Error())})
-	}
-	now := e.deps.Now().UTC()
-	goldenSHA := ev.GoldenSHA
-	if ev.BaselineSet {
-		goldenSHA = ev.SHA // the capture that set the baseline is the baseline
-	}
-	st := State{
-		TenantID: NormTenant(ev.Tenant), DeviceID: ev.Device.ID, State: state,
-		LastSHA: ev.SHA, GoldenSHA: goldenSHA, Added: added, Removed: removed,
-		LastCapture: ev.CapturedAt.UTC(), UpdatedAt: now,
-		ChangedAt: prev.ChangedAt,
-	}
-	if state != StateInSync || changedSincePrevious {
-		st.ChangedAt = ev.CapturedAt.UTC()
-	}
-	if err := e.deps.Store.Put(ctx, ev.Tenant, false, st); err != nil {
-		e.deps.LogError("drift state was not stored", map[string]any{
-			"device": ev.Device.ID, "error": e.deps.Scrub(err.Error())})
-	}
-	e.deps.Metrics.SetState(NormTenant(ev.Tenant), ev.Device.ID, state)
+	v := e.syncVerdictOf(ev, timeline, added, removed)
+	e.record(ctx, v)
 
-	// The ConfigDrift signal fires ONLY on a real change: in_sync is the
-	// steady state of a healthy fleet and emitting it would flood the evidence
-	// lane with non-events.
-	switch {
-	case state == StateChanged || state == StateDrifted:
-		e.emit(ctx, ev, state, added, removed)
-	case changedSincePrevious:
-		e.emit(ctx, ev, StateChanged, added, removed)
+	// The `changed` ConfigDrift signal fires whenever the configuration moved
+	// since the previous capture: the correlation engine reads it as a change
+	// cause, whatever the golden comparison says. in_sync is the steady state of
+	// a healthy fleet and is never emitted.
+	if timeline == StateChanged || changedSincePrevious {
+		e.emit(ctx, Finding(ev, StateChanged, added, removed, e.deps.Now()))
 	}
-	return configstore.DriftVerdict{State: state, Added: added, Removed: removed}
+	return configstore.DriftVerdict{State: timeline, Added: added, Removed: removed}
 }
 
-// classify runs the state machine and counts the diff summary.
+// syncVerdictOf turns one capture into the SYNC verdict (golden comparison only).
+func (e *Evaluator) syncVerdictOf(ev configstore.CaptureEvent, timeline string, added, removed int) verdict {
+	trigger := ev.Trigger
+	if trigger == "" {
+		trigger = TriggerBackup
+	}
+	v := verdict{
+		Tenant: ev.Tenant, Device: ev.Device, Vendor: ev.Vendor,
+		Method: MethodBackup, Trigger: trigger, At: ev.CapturedAt,
+		Capture: true, LastSHA: ev.SHA, LastCapture: ev.CapturedAt,
+		ConfigMoved: (ev.HasPrevious && ev.PreviousSHA != ev.SHA && !configstore.Equivalent(ev.Previous, ev.Current)) ||
+			(!ev.HasPrevious && !ev.BaselineSet),
+	}
+	// A timeline change's counts ride on the row (the assistant's change
+	// history reads them with changed_at); a drift's counts are against golden.
+	moved := 0
+	if timeline == StateChanged || ev.BaselineSet {
+		moved = 1
+	}
+	switch {
+	case ev.BaselineSet:
+		v.State, v.GoldenSHA = StateInSync, ev.SHA
+		v.Added, v.Removed = added*moved, removed*moved
+	case ev.GoldenUnreadable:
+		v.State, v.Reason, v.GoldenSHA = StateUnknown, ReasonGoldenUnreadable, ev.GoldenSHA
+	case !ev.HasGolden:
+		v.State = StateNoBaseline
+		v.Added, v.Removed = added, removed
+	case ev.GoldenSHA == ev.SHA || configstore.Equivalent(ev.Golden, ev.Current):
+		v.State, v.GoldenSHA = StateInSync, ev.GoldenSHA
+		v.Added, v.Removed = added*moved, removed*moved
+	default:
+		res := configstore.Diff(ev.Vendor, ev.Golden, ev.Current)
+		v.State, v.GoldenSHA = StateDrifted, ev.GoldenSHA
+		v.Added, v.Removed = res.Added, res.Removed
+		v.ObservedSHA, v.Observed = ev.SHA, ev.Current
+	}
+	return v
+}
+
+// classify runs the TIMELINE state machine and counts the diff summary.
 func (e *Evaluator) classify(ev configstore.CaptureEvent) (state string, added, removed int) {
 	switch {
 	case ev.BaselineSet:
@@ -320,34 +358,25 @@ func (e *Evaluator) classify(ev configstore.CaptureEvent) (state string, added, 
 		// golden matches too.
 		return StateInSync, 0, 0
 	default:
-		// The FIRST capture of a device. It is not "in sync" — there is nothing
-		// to be in sync with, and a green badge on one data point would be the
-		// false-clear this module exists to avoid. It is a change from nothing.
+		// The FIRST capture of a device with no baseline set by it. On the
+		// timeline it is a change from nothing.
 		res := configstore.Diff(ev.Vendor, "", ev.Current)
 		return StateChanged, res.Added, res.Removed
 	}
 }
 
 // OnFailure is the configstore.FailureObserver: a capture that could not be
-// taken flips the badge to `unknown` with the reason. It NEVER leaves the last
-// green verdict standing — an unreachable device is not a compliant one.
+// taken flips the sync verdict to `unknown` with the reason. It NEVER leaves the
+// last green verdict standing — an unreachable device is not a compliant one.
 func (e *Evaluator) OnFailure(ctx context.Context, f configstore.CaptureFailure) {
-	prev, _, err := e.deps.Store.Get(ctx, f.Tenant, false, f.Device.ID)
-	if err != nil {
-		e.deps.LogWarn("previous drift state unreadable", map[string]any{
-			"device": f.Device.ID, "error": e.deps.Scrub(err.Error())})
+	trigger := f.Trigger
+	if trigger == "" {
+		trigger = TriggerBackup
 	}
-	st := State{
-		TenantID: NormTenant(f.Tenant), DeviceID: f.Device.ID, State: StateUnknown,
-		LastSHA: prev.LastSHA, GoldenSHA: prev.GoldenSHA,
-		LastError: f.Reason, LastCapture: prev.LastCapture,
-		ChangedAt: prev.ChangedAt, UpdatedAt: e.deps.Now().UTC(),
-	}
-	if err := e.deps.Store.Put(ctx, f.Tenant, false, st); err != nil {
-		e.deps.LogError("drift state was not stored", map[string]any{
-			"device": f.Device.ID, "error": e.deps.Scrub(err.Error())})
-	}
-	e.deps.Metrics.SetState(NormTenant(f.Tenant), f.Device.ID, StateUnknown)
+	e.record(ctx, verdict{
+		Tenant: f.Tenant, Device: f.Device, State: StateUnknown, Reason: f.Reason,
+		Method: MethodBackup, Trigger: trigger, At: f.At,
+	})
 }
 
 // ── the ConfigDrift bus event ───────────────────────────────────────────────
@@ -356,6 +385,14 @@ func (e *Evaluator) OnFailure(ctx context.Context, f configstore.CaptureFailure)
 // PURE and exported so the bus-event test can assert its shape — in particular
 // that NO configuration text appears anywhere in it.
 func Finding(ev configstore.CaptureEvent, state string, added, removed int, at time.Time) secfindings.Finding {
+	return finding(ev.Device, ev.Tenant, ev.SHA, "config-version", state, added, removed, at)
+}
+
+// finding builds the normalized finding. sha is the fingerprint of the
+// configuration the verdict is about; kind names where its sealed copy lives:
+// "config-version" (a stored backup version) or "config-observed" (the ONE
+// observed copy a sync check keeps for a drifted device).
+func finding(dev configstore.Device, tenant, sha, kind, state string, added, removed int, at time.Time) secfindings.Finding {
 	severity, status := secfindings.SeverityMedium, secfindings.StatusWarning
 	observed := fmt.Sprintf("running configuration changed since the previous capture (+%d/-%d lines)", added, removed)
 	intended := "running configuration unchanged since the previous capture"
@@ -367,10 +404,10 @@ func Finding(ev configstore.CaptureEvent, state string, added, removed int, at t
 	return secfindings.Finding{
 		// The id is deterministic (device + version + state), so a redelivery of
 		// the same verdict dedups downstream instead of double-counting.
-		ID:            "cfgdrift:" + ev.Device.ID + ":" + ev.SHA + ":" + state,
-		TenantID:      NormTenant(ev.Tenant),
+		ID:            "cfgdrift:" + dev.ID + ":" + sha + ":" + state,
+		TenantID:      NormTenant(tenant),
 		Source:        SourceConfigDrift,
-		ScanID:        ev.SHA,
+		ScanID:        sha,
 		Time:          at.UTC(),
 		EvidenceClass: secfindings.EvidencePosture,
 		Status:        status.String(),
@@ -382,11 +419,11 @@ func Finding(ev configstore.CaptureEvent, state string, added, removed int, at t
 		Category:     ControlCategory,
 		Severity:     severity,
 		Resource: secfindings.Resource{
-			DeviceID:   ev.Device.ID,
-			DeviceName: ev.Device.Name,
-			Address:    ev.Device.Address,
+			DeviceID:   dev.ID,
+			DeviceName: dev.Name,
+			Address:    dev.Address,
 			Kind:       secfindings.KindNetworkDevice,
-			Platform:   ev.Device.Platform(),
+			Platform:   dev.Platform(),
 		}.ResolvePlatform(), // T9: the registry-resolved profile id rides along
 		Observed:    observed,
 		Intended:    intended,
@@ -396,24 +433,24 @@ func Finding(ev configstore.CaptureEvent, state string, added, removed int, at t
 			// BY REFERENCE (§5c): the locator names WHERE the sealed version
 			// lives, so an auditor can replay the verdict; the config itself
 			// never leaves the sealed store.
-			Locator:        "config-version:" + ev.Device.ID + "#" + ev.SHA,
-			Kind:           "config-version",
+			Locator:        kind + ":" + dev.ID + "#" + sha,
+			Kind:           kind,
 			RulesetVersion: RulesetVersion,
-			Digest:         ev.SHA,
+			Digest:         sha,
 		},
 		RawRuleID: "config-drift/" + state,
 	}
 }
 
-// emit produces the ConfigDrift finding onto netops.security through the shared
+// emit produces a ConfigDrift finding onto netops.security through the shared
 // secbus producer, falling back to the injected durable spool when the bounded
 // retry is exhausted. `lost` moves ONLY when neither the bus nor the spool
 // accepted the record (the 189 persist contract).
-func (e *Evaluator) emit(ctx context.Context, ev configstore.CaptureEvent, state string, added, removed int) {
+func (e *Evaluator) emit(ctx context.Context, f secfindings.Finding) {
 	if e.producer == nil {
 		return
 	}
-	f := Finding(ev, state, added, removed, e.deps.Now())
+	deviceID := f.Resource.DeviceID
 	n, err := e.producer.Publish(ctx, []secfindings.Finding{f})
 	if err == nil {
 		e.deps.Metrics.AddEmitted(n)
@@ -423,20 +460,20 @@ func (e *Evaluator) emit(ctx context.Context, ev configstore.CaptureEvent, state
 	if e.deps.Spool == nil {
 		e.deps.Metrics.AddLost(1)
 		e.deps.LogError("config drift evidence lost — no durable copy anywhere", map[string]any{
-			"device": ev.Device.ID, "error": e.deps.Scrub(err.Error())})
+			"device": deviceID, "error": e.deps.Scrub(err.Error())})
 		return
 	}
 	rec, cerr := busRecord(f)
 	if cerr != nil {
 		e.deps.Metrics.AddLost(1)
 		e.deps.LogError("config drift evidence could not be encoded for the spool", map[string]any{
-			"device": ev.Device.ID, "error": e.deps.Scrub(cerr.Error())})
+			"device": deviceID, "error": e.deps.Scrub(cerr.Error())})
 		return
 	}
 	if serr := e.deps.Spool(f.TenantID, []Record{rec}, err); serr != nil {
 		e.deps.Metrics.AddLost(1)
 		e.deps.LogError("config drift evidence lost — bus and spool both refused it", map[string]any{
-			"device": ev.Device.ID, "error": e.deps.Scrub(serr.Error())})
+			"device": deviceID, "error": e.deps.Scrub(serr.Error())})
 		return
 	}
 	e.deps.Metrics.AddSpooled(1)

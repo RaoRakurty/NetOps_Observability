@@ -2987,7 +2987,12 @@ SCENARIO_ROUND_ROTATION = 977
 #     a FAN-OUT stream (31,955 distinct identities in 15 min), so it offers an
 #     Aggregation Plane nothing. Every reachable repeat is in the scenario.
 # They are constants of the MIX, not of a run, and a change to
-# EVENT_MIX_REALISTIC / EVENT_MIX_NOISE invalidates them.
+# EVENT_MIX_REALISTIC / EVENT_MIX_NOISE invalidates them. They were measured on
+# V1 with an engine whose `syslog.config.change` was shadow; V2
+# (EVENT_MIX_NOISE_V2) promotes slot for slot what V1 promoted on that engine
+# (tests/test_workload_profiles.py pins the equivalence), so the 4.92 % carries
+# to a V2 lane. On a build where the row emits, a V1 lane promotes its
+# CONFIG_I share too and these figures understate it.
 PRODUCTION_MIX_PROMOTION_PCT = 4.92
 PRODUCTION_MIX_K3_REDUCTION_PCT = 0.0
 
@@ -3190,6 +3195,44 @@ WORKLOAD_PROFILES: dict = {
         ],
     },
 }
+
+# ── Workload profile V2 (owner decision 2026-12-02, tracker 220) ────────────
+#
+# `syslog.config.change` EMITS from this build on, so the V1 noise arm
+# `%SYS-5-CONFIG_I` (a third of every noise-bearing V1 lane) is a real symptom
+# here. Rather than edit V1 — whose bytes, and the PRE_LADDER_PROFILE_DIGEST
+# over them, are what every CORRELIX_REFERENCE_CAPACITY_V1 number was measured
+# on — every profile whose lanes carry a noise-bearing mix gets a `-v2` twin:
+# identical rates, windows, lane splits and scenario, with each lane's mix
+# swapped for its V2 table (Harness.EVENT_MIX_NOISE_V2) and `_V2` on the
+# workload class, so a report can never be mistaken for a V1 measurement.
+# Profiles on fully-classifying mixes (`legacy`, `s3-stress`) have nothing to
+# version. V2 capacity numbers are PENDING a rig re-measure
+# (docs/scale/CORRELIX_REFERENCE_CAPACITY_V2.md); none are claimed here.
+V2_MIX_SUFFIX = "-v2"
+V2_PROFILE_SUFFIX = "-v2"
+V2_NOISE_BEARING_MIXES = ("production", "storm")
+
+
+def v2_profiles(profiles: dict) -> dict:
+    """The `-v2` twin of every profile with a noise-bearing lane. Pure: the
+    input registry is not modified and V1 entries are never re-written."""
+    out: dict = {}
+    for name, prof in profiles.items():
+        lanes = prof.get("lanes") or ()
+        if not any(mix in V2_NOISE_BEARING_MIXES for _n, _s, mix, _r in lanes):
+            continue
+        twin = dict(prof)
+        twin["workload_class"] = f"{prof['workload_class']}_V2"
+        twin["lanes"] = [
+            (lane, share,
+             mix + V2_MIX_SUFFIX if mix in V2_NOISE_BEARING_MIXES else mix, rate)
+            for lane, share, mix, rate in lanes]
+        out[name + V2_PROFILE_SUFFIX] = twin
+    return out
+
+
+WORKLOAD_PROFILES.update(v2_profiles(WORKLOAD_PROFILES))
 
 
 def lane_chunk_plan(lanes: list, duration_s: int) -> list[dict]:
@@ -6036,6 +6079,25 @@ class Harness:
          "%SNMP-5-COLDSTART: SNMP agent on host reconfigured", "notice"),
     )
 
+    # WORKLOAD PROFILE V2 (owner decision 2026-12-02, tracker 220,
+    # docs/scale/CORRELIX_REFERENCE_CAPACITY_V2.md). V1 above is FROZEN — its
+    # bytes are what every CORRELIX_REFERENCE_CAPACITY_V1 number was measured
+    # on and it stays reproducible — but its largest arm, `%SYS-5-CONFIG_I`
+    # (35 of 100 slots, a third of the background), stopped being noise the day
+    # `syslog.config.change` began to EMIT: on that build the line is a real
+    # `device_config_change` symptom, and a real symptom must never be
+    # benchmark noise. V2 RE-CLASSIFIES that share: the same 35 slots carry an
+    # inert session-teardown line instead, every other arm and weight is V1's,
+    # so the noise table is still 100 slots and the promotion ratio is still
+    # the ratified ~5 % plan / ~33 % storm (pinned arm by arm against the REAL
+    # classifier by tests/test_workload_profiles.py). V2 capacity numbers are
+    # PENDING a rig re-measure: none are claimed until a V2 leg is run.
+    EVENT_MIX_NOISE_V2 = (
+        (35, "SYS-6-LOGOUT",
+         "%SYS-6-LOGOUT: User ops has exited tty session 2(10.{oct2}.{oct3}.50)",
+         "info"),
+    ) + EVENT_MIX_NOISE[1:]
+
     @staticmethod
     def _mix_table(mix: tuple) -> tuple:
         """Expand the weighted mix into a flat lookup indexed by `seq`.
@@ -6056,12 +6118,19 @@ class Harness:
                        diluted with 1,900 noise slots (EPS baseline §6 plan)
           storm      — ~33 % promotion: storm content IS control-plane
                        (100 realistic + 200 noise slots; gate spec S1)
+          production-v2 / storm-v2 — the same two shapes over
+                       EVENT_MIX_NOISE_V2 (workload profile V2, tracker 220)
         """
         realistic = cls._mix_table(cls.EVENT_MIX_REALISTIC)
-        noise = cls._mix_table(cls.EVENT_MIX_NOISE)          # len 100
-        production = realistic + tuple(noise[i % len(noise)] for i in range(1900))
-        storm = realistic + tuple(noise[i % len(noise)] for i in range(200))
-        return {"realistic": realistic, "production": production, "storm": storm}
+        tables = {"realistic": realistic}
+        for suffix, mix in (("", cls.EVENT_MIX_NOISE),
+                            (V2_MIX_SUFFIX, cls.EVENT_MIX_NOISE_V2)):
+            noise = cls._mix_table(mix)                      # len 100
+            tables["production" + suffix] = realistic + tuple(
+                noise[i % len(noise)] for i in range(1900))
+            tables["storm" + suffix] = realistic + tuple(
+                noise[i % len(noise)] for i in range(200))
+        return tables
 
     def _syslog_event(self, device: str, seq: int, mix_name: str | None = None,
                       mix_seq: int | None = None) -> str:

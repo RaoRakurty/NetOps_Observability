@@ -1,0 +1,224 @@
+{
+  "document": {
+    "acknowledgments": [
+      {
+        "summary": "This vulnerability was disclosed by the PHP Foundation."
+      }
+    ],
+    "category": "csaf_security_advisory",
+    "csaf_version": "2.0",
+    "notes": [
+      {
+        "category": "summary",
+        "title": "Summary",
+        "text": "On November 19, 2026, the PHP Foundation announced the availability of security fixes that address a critical vulnerability that could lead to remote code execution. This vulnerability is identified by CVE-2026-126714.\r\n\r\nFor information about this vulnerability, see the advisory GHSA-fm2m-fjf5-v3cp [\"https://github.com/php/php-src/security/advisories/GHSA-fm2m-fjf5-v3cp\"]. This vulnerability is being referenced as phpAfterShell [\"https://depthfirst.com/research/phpaftershell\"].\r\n\r\nFor information about Splunk products and offerings, see Vulnerabilities in PHP affecting Splunk Products - November 2026 [\"https://advisory.splunk.com/advisories/SVD-2026-1113\"].\r\n\r\n"
+      },
+      {
+        "category": "general",
+        "title": "Affected Products",
+        "text": "Cisco has investigated its product line to determine which products may be affected by this vulnerability.\r\n\r\nIf Cisco determined that a product is affected by this vulnerability, the first fixed releases will be listed in the following tables. If a future release date is indicated, the date provided represents an estimate based on all information known to Cisco as of the Last Updated date at the top of the advisory. Availability dates are subject to change based on a number of factors, including satisfactory testing results and delivery of other priority features and fixes. For more information, see the associated Cisco bug ID(s).\r\n\r\n  Status of Cisco Priority Products\r\nThe following table lists Cisco priority products and the status of the investigation into the impact of the vulnerability that is described in this advisory.\r\n        Cisco Product  Status or Bug ID  Fixed Release Information          Catalyst Center  Not affected  -      Catalyst SD-WAN Controller  Not affected  -      Catalyst SD-WAN Manager  Not affected  -      Catalyst SD-WAN Validator  Not affected  -      Identity Services Engine (ISE)  Not affected  -      IOS XE Software  Not affected  -       IOS XR Software  Not affected  -      Nexus Dashboard  Not affected  -      NX-OS Software  Not affected  -      Secure Firewall Adaptive Security Appliance (ASA) Software  Not affected  -      Secure Firewall Management Center (FMC) Software  Not affected  -      Secure Firewall Threat Defense (FTD) Software  Not affected  -      UCS Central Software  Not affected  -      UCS Director  Not affected  -\r\n   Status of Affected Cisco Products\r\nThe following table lists the Cisco products that are affected by the vulnerability that is described in this advisory.\r\n\r\nImportant: This table lists only Cisco products that are known to include the affected software component.\r\n        Cisco Product  Status or Bug ID  Fixed Release Information          Wireless      Ultra-Reliable Wireless Backhaul (URWB)\r\nUnified Industrial Wireless Software  CSCwx94501 [\"https://bst.cisco.com/quickview/bug/CSCwx94501\"]  26.2.1b (Dec 2026)\r\n27.1.1 (Mar 2027)      Voice and Unified Communications Devices      Expressway Series  CSCwx94499 [\"https://bst.cisco.com/quickview/bug/CSCwx94499\"]  X15.5.23 (Dec 2026)      Expressway Select Series  CSCwx94499 [\"https://bst.cisco.com/quickview/bug/CSCwx94499\"]  X15.5.23 (Dec 2026)      Network and Content Security Devices      Duo Access Gateway  Affected  3.3.0\r\nDuo Access Gateway - Release Notes [\"https://duo.com/docs/dag-notes\"]"
+      },
+      {
+        "category": "general",
+        "title": "Products Confirmed Not Vulnerable",
+        "text": "Only products listed in the Affected Products [\"#affectfield\"] section of this advisory are known to be affected by this vulnerability."
+      },
+      {
+        "category": "general",
+        "title": "Workarounds",
+        "text": "Any workarounds for a specific Cisco product will be documented in the relevant Cisco bugs, which are identified in the Affected Products [\"#affectfield\"] section of this advisory."
+      },
+      {
+        "category": "general",
+        "title": "Fixed Software",
+        "text": "For information about fixed software releases [\"https://sec.cloudapps.cisco.com/security/center/resources/security_vulnerability_policy.html#fixes\"], consult the Cisco bugs identified in the Affected Products [\"#affectfield\"] section of this advisory.\r\n\r\nWhen considering software upgrades [\"https://sec.cloudapps.cisco.com/security/center/resources/security_vulnerability_policy.html#fixes\"], customers are advised to regularly consult the advisories for Cisco products, which are available from the Cisco Security Advisories [\"https://www.cisco.com/go/psirt\"] page, to determine exposure and a complete upgrade solution.\r\n\r\nIn all cases, customers should ensure that the devices to be upgraded contain sufficient memory and confirm that current hardware and software configurations will continue to be supported properly by the new release. If the information is not clear, customers are advised to contact the Cisco Technical Assistance Center (TAC) or their contracted maintenance providers.\r\n\r\nThe Cisco Product Security Incident Response Team (PSIRT) validates only the affected and fixed release information that is documented in this advisory."
+      },
+      {
+        "category": "general",
+        "title": "Vulnerability Policy",
+        "text": "To learn about Cisco security vulnerability disclosure policies and publications, see the Security Vulnerability Policy [\"http://www.cisco.com/web/about/security/psirt/security_vulnerability_policy.html\"]. This document also contains instructions for obtaining fixed software and receiving security vulnerability information from Cisco.\r\n\r\nFor additional information on Cisco's vulnerability management, disclosure cadence, and software patching strategy, see Cisco's Transition to a Risk-Based Vulnerability Disclosure Model [\"https://sec.cloudapps.cisco.com/security/center/resources/risk-based-disclosure\"]."
+      },
+      {
+        "category": "general",
+        "title": "Exploitation and Public Announcements",
+        "text": "The Cisco PSIRT is not aware of any public announcements or malicious use of the vulnerability that is described in this advisory."
+      },
+      {
+        "category": "general",
+        "title": "Source",
+        "text": "This vulnerability was disclosed by the PHP Foundation."
+      },
+      {
+        "category": "legal_disclaimer",
+        "title": "Legal Disclaimer",
+        "text": "SOFTWARE DOWNLOADS AND TECHNICAL SUPPORT\r\n\r\nThe Cisco Support and Downloads [\"https://www.cisco.com/c/en/us/support/index.html\"] page on Cisco.com provides information about licensing and downloads. This page can also display customer device support coverage for customers who use the My Devices tool. Please note that customers may download only software that was procured from Cisco directly or through a Cisco authorized reseller or partner and for which the license is still valid.\r\n\r\nCustomers who purchase directly from Cisco but do not hold a Cisco service contract and customers who make purchases through third-party vendors but are unsuccessful in obtaining fixed software through their point of sale should obtain upgrades by contacting the Cisco Technical Assistance Center (TAC) [\"https://www.cisco.com/c/en/us/support/web/tsd-cisco-worldwide-contacts.html\"]. Customers should have the product serial number available and be prepared to provide the URL of this advisory as evidence of entitlement to a free upgrade.\r\n\r\nWhen considering software upgrades [\"https://sec.cloudapps.cisco.com/security/center/resources/security_vulnerability_policy.html#fixes\"], customers are advised to regularly consult the advisories [\"https://www.cisco.com/go/psirt\"] for the relevant Cisco products to determine exposure and a complete upgrade solution. In all cases, customers should ensure that the devices to be upgraded contain sufficient memory and confirm that current hardware and software configurations will continue to be supported properly by the new release. If the information is not clear, customers are advised to contact the Cisco Technical Assistance Center (TAC) [\"https://www.cisco.com/c/en/us/support/web/tsd-cisco-worldwide-contacts.html\"] or their contracted maintenance providers.\r\nLEGAL DISCLAIMER DETAILS\r\n\r\nCISCO DOES NOT MAKE ANY EXPRESS OR IMPLIED GUARANTEES OR WARRANTIES OF ANY KIND, INCLUDING THE WARRANTIES OF MERCHANTABILITY OR FITNESS FOR A PARTICULAR USE. WITHOUT LIMITING THE GENERALITY OF THE FOREGOING, CISCO DOES NOT GUARANTEE THE ACCURACY OR COMPLETENESS OF THIS INFORMATION. THIS DOCUMENT IS PROVIDED ON AN \"AS IS\" BASIS. YOUR USE OF THE INFORMATION ON THE DOCUMENT OR MATERIALS LINKED FROM THE DOCUMENT IS AT YOUR OWN RISK. CISCO RESERVES THE RIGHT TO CHANGE OR UPDATE THIS DOCUMENT AT ANY TIME.\r\n\r\nCopies or summaries of the information contained in this Security Advisory may lack important information or contain factual errors. Customers are advised to visit the Cisco Security Advisories [\"https://www.cisco.com/go/psirt\"] page for the most recent version of this Security Advisory. The Cisco Product Security Incident Response Team (PSIRT) assesses only the affected and fixed release information that is documented in this advisory. See the Cisco Security Vulnerability Policy [\"https://sec.cloudapps.cisco.com/security/center/resources/security_vulnerability_policy.html#fixes\"] for more information."
+      }
+    ],
+    "publisher": {
+      "category": "vendor",
+      "contact_details": "psirt@cisco.com",
+      "issuing_authority": "Cisco PSIRT",
+      "name": "Cisco",
+      "namespace": "https://cisco.com"
+    },
+    "references": [
+      {
+        "category": "self",
+        "summary": "Vulnerability in PHP Affecting Cisco Products: November 2026",
+        "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-phpaftershell-nov-2026-kT9pL4Xe"
+      },
+      {
+        "category": "external",
+        "summary": "Cisco Security Vulnerability Policy",
+        "url": "https://sec.cloudapps.cisco.com/security/center/resources/security_vulnerability_policy.html"
+      },
+      {
+        "category": "external",
+        "summary": "GHSA-fm2m-fjf5-v3cp",
+        "url": "https://github.com/php/php-src/security/advisories/GHSA-fm2m-fjf5-v3cp"
+      },
+      {
+        "category": "external",
+        "summary": "phpAfterShell",
+        "url": "https://depthfirst.com/research/phpaftershell"
+      },
+      {
+        "category": "external",
+        "summary": "Vulnerabilities in PHP affecting Splunk Products - November 2026",
+        "url": "https://advisory.splunk.com/advisories/SVD-2026-1113"
+      },
+      {
+        "category": "external",
+        "summary": "CSCwx94501",
+        "url": "https://bst.cisco.com/quickview/bug/CSCwx94501"
+      },
+      {
+        "category": "external",
+        "summary": "CSCwx94499",
+        "url": "https://bst.cisco.com/quickview/bug/CSCwx94499"
+      },
+      {
+        "category": "external",
+        "summary": "Duo Access Gateway - Release Notes",
+        "url": "https://duo.com/docs/dag-notes"
+      },
+      {
+        "category": "external",
+        "summary": "fixed software releases",
+        "url": "https://sec.cloudapps.cisco.com/security/center/resources/security_vulnerability_policy.html#fixes"
+      },
+      {
+        "category": "external",
+        "summary": "Cisco Security Advisories",
+        "url": "https://www.cisco.com/go/psirt"
+      },
+      {
+        "category": "external",
+        "summary": "Security Vulnerability Policy",
+        "url": "http://www.cisco.com/web/about/security/psirt/security_vulnerability_policy.html"
+      },
+      {
+        "category": "external",
+        "summary": "Cisco's Transition to a Risk-Based Vulnerability Disclosure Model",
+        "url": "https://sec.cloudapps.cisco.com/security/center/resources/risk-based-disclosure"
+      },
+      {
+        "category": "external",
+        "summary": "Cisco Support and Downloads",
+        "url": "https://www.cisco.com/c/en/us/support/index.html"
+      },
+      {
+        "category": "external",
+        "summary": "Cisco Technical Assistance Center (TAC)",
+        "url": "https://www.cisco.com/c/en/us/support/web/tsd-cisco-worldwide-contacts.html"
+      }
+    ],
+    "title": "Vulnerability in PHP Affecting Cisco Products: November 2026",
+    "tracking": {
+      "current_release_date": "2026-12-01T16:11:16+00:00",
+      "generator": {
+        "date": "2026-12-01T16:11:19+00:00",
+        "engine": {
+          "name": "TVCE"
+        }
+      },
+      "id": "cisco-sa-phpaftershell-nov-2026-kT9pL4Xe",
+      "initial_release_date": "2026-11-23T20:20:00+00:00",
+      "revision_history": [
+        {
+          "date": "2026-11-23T20:20:00+00:00",
+          "number": "1.0.0",
+          "summary": "Initial public release."
+        },
+        {
+          "date": "2026-11-24T19:47:02+00:00",
+          "number": "1.1.0",
+          "summary": "Updated fixed release information for Cisco Duo Access Gateway and Cisco Expressway."
+        },
+        {
+          "date": "2026-12-01T16:11:16+00:00",
+          "number": "1.2.0",
+          "summary": "Updated advisory status to Final. Added dates for Cisco Expressway fixed releases."
+        }
+      ],
+      "status": "final",
+      "version": "1.2.0"
+    }
+  },
+  "product_tree": {
+    "branches": [
+      {
+        "name": "Cisco",
+        "category": "vendor",
+        "branches": [
+          {
+            "name": "Cisco TelePresence Video Communication Server (VCS) Expressway",
+            "category": "product_family",
+            "product": {
+              "name": "Cisco TelePresence Video Communication Server (VCS) Expressway ",
+              "product_id": "CSAFPID-209614"
+            }
+          },
+          {
+            "name": "Cisco Ultra-Reliable Wireless Backhaul",
+            "category": "product_family",
+            "product": {
+              "name": "Cisco Ultra-Reliable Wireless Backhaul ",
+              "product_id": "CSAFPID-294807"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "vulnerabilities": [
+    {
+      "cve": "CVE-2026-126714",
+      "notes": [
+        {
+          "category": "other",
+          "title": "Affected Product Comprehensiveness",
+          "text": "Complete."
+        }
+      ],
+      "product_status": {
+        "known_affected": [
+          "CSAFPID-209614",
+          "CSAFPID-294807"
+        ]
+      },
+      "remediations": [
+        {
+          "category": "vendor_fix",
+          "details": "Cisco has released software updates that address this vulnerability.",
+          "product_ids": [
+            "CSAFPID-209614",
+            "CSAFPID-294807"
+          ],
+          "url": "https://software.cisco.com"
+        }
+      ],
+      "title": "Vulnerabilities in phpAfterShell Affecting Cisco Products: November 2026"
+    }
+  ]
+}
