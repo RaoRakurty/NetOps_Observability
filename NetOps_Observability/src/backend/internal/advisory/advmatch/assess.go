@@ -9,8 +9,8 @@ import (
 	"fmt"
 	"sort"
 	"strconv"
-	"time"
 	"strings"
+	"time"
 
 	"netops/backend/internal/advisory"
 	"netops/backend/internal/advisory/corpus"
