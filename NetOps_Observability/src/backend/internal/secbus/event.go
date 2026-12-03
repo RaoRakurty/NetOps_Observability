@@ -74,10 +74,11 @@ type EvidenceRef struct {
 	Digest         string `json:"digest,omitempty"`
 }
 
-// EvidenceEvent is the GENERIC security-evidence event on netops.security. Every
-// field maps onto a Python correlation Signal field (src/correlation/signals.py
-// class Signal, ~line 577) so a future trivial adapter — the same shape as
-// cloud_signal_from_event — grounds it with no security-specific logic:
+// EvidenceEvent is the GENERIC security-evidence event on netops.security.audit.
+// Its fields were shaped after a Python correlation Signal (src/correlation/
+// signals.py class Signal) when the engine consumed these events; since
+// 2026-12-03 it does not, and the shape is kept so the findings store's
+// documents do not change:
 //
 //	SchemaVersion  → (wire hygiene; not a Signal field)
 //	TenantID       → Signal.tenant_id      (§3a, stamped from the finding)

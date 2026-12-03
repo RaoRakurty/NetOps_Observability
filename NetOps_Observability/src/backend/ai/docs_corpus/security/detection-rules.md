@@ -22,7 +22,7 @@ tenant only.
 
 ## Steps
 
-1. Go to **Security → Configuration → Detection Rules**.
+1. Go to **Security → Compliance → Rules**.
 2. Find the rule by its **Rule** id, or sort by **Family**, **Fidelity** or
    **Seam-aware**.
 3. Tick or untick **Enabled** on each rule you want to change.
@@ -108,9 +108,8 @@ difference between nothing being wrong and nothing having run.
 
 ## What turning a rule off does
 
-Disabling a rule silences its evidence everywhere, including the
-[exposure stories](/security/exposure-stories) it grounds. It does not mark
-past findings as resolved; it stops new ones being produced.
+Disabling a rule stops new findings for it being produced. It does not mark
+past findings as resolved.
 
 An empty detections list on a tenant with every rule disabled means "not looked
 at", not "nothing found". The console states that on the empty view.
