@@ -185,6 +185,7 @@ injects a `Count`/`Import` pair per collection and
 | `pipeline_processors` | `pipeline_processors.json` | `pipeline_processors`, `processor_versions` |
 | `rca_feedback` | `rca_feedback.json` | `rca_feedback` |
 | `tac_templates` | `tac_templates.json` | `tac_templates` |
+| `tac_output_views` | `tac_output_views.json` | `tac_output_views` |
 | `metering_daily` | `api/metering.json` | `metering_daily` |
 
 Not imported, by design: `iris_conversations` (migration 0053). Iris

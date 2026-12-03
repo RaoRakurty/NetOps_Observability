@@ -85,8 +85,11 @@ func TestTACRoutesLiveInsideTheirMarkers(t *testing.T) {
 		"/api/incidents/{id}/tac/plan":     false,
 		"/api/incidents/{id}/tac/collect":  false,
 		"/api/incidents/{id}/tac/bundle":   false,
-		"/api/incidents/{id}/tac/case":     false,
-		"/api/troubleshoot/tac/knowledge":  false,
+		// One collected command's output, raw and as the tenant's output views
+		// shape it — a read under the bundle's own gate.
+		"/api/incidents/{id}/tac/output":  false,
+		"/api/incidents/{id}/tac/case":    false,
+		"/api/troubleshoot/tac/knowledge": false,
 		// The ONE ACTION (owner, 2026-09-06). Three routes, two of them clicks:
 		// escalate and prepare have no path to a vendor at all, and confirm is
 		// the only one that can cause a case to exist.
@@ -150,6 +153,11 @@ func TestTACRoutesLiveInsideTheirMarkers(t *testing.T) {
 		// deliberately not under an incident id — it is configured in
 		// Administration, once, so that every later escalation arrives complete.
 		"/api/tac/routing": false,
+		// OUTPUT VIEWS (Iris AI §5.3): how a captured command's output reads
+		// for this tenant. Per-TENANT like the templates; the wiring is the
+		// OUTPUT-VIEWS block in protocol_diagnostics.go, outside the adapter.
+		"/api/tac/output-views":  false,
+		"/api/tac/output-views/": false,
 	}
 	for _, m := range tplRE.FindAllStringSubmatch(in, -1) {
 		if _, ok := wantTpl[m[1]]; !ok {
@@ -203,6 +211,9 @@ func TestTACAdapterLivesInsideItsMarkers(t *testing.T) {
 		// learning surfaces already use.
 		"handleTACEscalate", "handleTACEscalatePrepare", "handleTACEscalateDryRun",
 		"handleTACEscalateConfirm", "handleTACCaseRefresh", "handleTACRouting",
+		// The output read (Iris AI §5.3) — a one-line delegator to
+		// tac.EscalateAPI.HandleOutput.
+		"handleTACOutput",
 	} {
 		if !strings.Contains(in, "func (s *server) "+want) && !strings.Contains(in, "func "+want) {
 			t.Errorf("%s is not inside the TAC-ROUTES markers", want)

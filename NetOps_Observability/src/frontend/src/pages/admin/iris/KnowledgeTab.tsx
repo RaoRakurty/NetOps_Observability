@@ -10,6 +10,8 @@
 //   Facts      — network facts Iris reads before every answer
 //   Names      — what your team calls things
 //   Runbooks   — methods Iris runs and procedures a person follows
+//   Output views — how a show command's output reads, on screen and for Iris
+//                (Iris AI §5.3; the row reads its own list, OutputViewsSection)
 //   Details    — what Iris reads, the source order, the limits (collapsed)
 //
 // Each list is read once here and handed to its row, so the strip and the rows
@@ -26,6 +28,7 @@ import ErrorBoundary from "../../../components/ErrorBoundary";
 import { FactsRow, type Run } from "./FactsSection";
 import { NamesRow } from "./NamesSection";
 import { RunbooksRow, CASES_BYTES, SKILL_MD_BYTES } from "./RunbooksSection";
+import { OutputViewsRow } from "./OutputViewsSection";
 import { Refused } from "./parts";
 import { canManageFrom, needsYou, openFactVersion, openRunbookVersion } from "./irisAdminModel";
 import "./irisAdmin.css";
@@ -145,6 +148,9 @@ export default function KnowledgeTab({ workspaceTools, workspaceNote }: { worksp
         <RunbooksRow data={runbooks} error={runbooksErr} onRetry={() => void loadRunbooks()} canManage={canManage}
           open={openRunbook} setOpen={setOpenRunbook} run={run} />
         </ErrorBoundary>
+        <ErrorBoundary label="Iris · Output views" route="#/admin/iris/knowledge">
+        <OutputViewsRow />
+        </ErrorBoundary>
       </ul>
 
       <details className="ia-details">
@@ -171,6 +177,7 @@ export default function KnowledgeTab({ workspaceTools, workspaceNote }: { worksp
             <h3>Limits</h3>
             <dl className="ia-kv">
               <dt>Fact</dt><dd>{facts ? `${facts.limits.body_bytes} bytes of text, a ${facts.limits.key_bytes}-byte name, ${facts.limits.facts} facts` : "—"}</dd>
+              <dt>Output view</dt><dd>100 views, 16 hide patterns and 12 fields each, 256-character patterns</dd>
               <dt>Runbook</dt><dd>{`${SKILL_MD_BYTES / 1024} KB method, ${CASES_BYTES / 1024} KB cases`}{runbooks ? `, ${runbooks.limits.cases} cases, ${runbooks.limits.runbooks} runbooks` : ""}</dd>
             </dl>
           </section>

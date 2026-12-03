@@ -498,6 +498,13 @@ func (s *Service) StartCollect(tenant, incident string, supplied []SuppliedOutpu
 	key := tenant + "\x00" + incident
 	ctx, cancel := context.WithTimeout(context.Background(), collectionDeadline(plan))
 	s.cancel[key] = cancel
+	// The caller gets a SNAPSHOT, taken under the lock. The live job is the
+	// collection goroutine's to mutate (Progress, Done, Status — always under
+	// s.mu); handing the pointer out let a handler serialise it while the
+	// goroutine appended to it, a data race the -race detector caught once a
+	// collection ran fast enough to overlap the 202 response.
+	snap := *job
+	snap.Progress = append([]Progress(nil), job.Progress...)
 	s.mu.Unlock()
 
 	// The reviewed allow set opens HERE, from the plan the server holds — never
@@ -507,7 +514,7 @@ func (s *Service) StartCollect(tenant, incident string, supplied []SuppliedOutpu
 	reviewToken := s.reviews.Register(planDeviceKey(plan), commandsOf(plan))
 
 	go s.runCollect(ctx, cancel, key, tenant, incident, plan, supplied, job, reviewToken)
-	return job, nil
+	return &snap, nil
 }
 
 // planDeviceKey is the registry key for a plan's subject device — the same key

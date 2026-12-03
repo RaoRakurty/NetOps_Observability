@@ -130,6 +130,7 @@ import (
 	"netops/backend/internal/iristrigger"
 	"netops/backend/internal/nlquery/modelc"
 	"netops/backend/internal/orgcontext"
+	"netops/backend/internal/outputshape"
 	"netops/backend/internal/owner"
 	"netops/backend/internal/platformalert"
 	"netops/backend/internal/platformdb"
@@ -347,6 +348,13 @@ type server struct {
 	// collect at all.
 	tacLearning      *tac.LearningAPI
 	tacLearningStore tac.LearningStore
+	// tacOutputViews is the per-tenant OUTPUT VIEW surface (Iris AI design
+	// §5.3, internal/outputshape) and tacOutputViewStore its backing store: how
+	// a captured show command's output READS — picked-out fields, an extra
+	// hiding overlay, the team's own column names. Applied at read time only;
+	// never written into a capture or a bundle.
+	tacOutputViews     *outputshape.API
+	tacOutputViewStore outputshape.Store
 
 	// tacRouting is the tenant's TAC ROUTING record: the named human on a case,
 	// which connector carries which vendor, which capture runs on which
@@ -2974,6 +2982,13 @@ func domainImportCollections(db *platformdb.DB) []platformdb.Collection {
 			Import: func(c context.Context, raw []byte) (int, error) { return tac.ImportTemplateFile(c, db, raw) },
 		},
 		{
+			// Output views (Iris AI §5.3): each row re-validated through the
+			// same four checks a write runs, or the import refuses.
+			Name: "tac_output_views", File: "tac_output_views.json",
+			Count:  func(c context.Context) (int, error) { return outputshape.CountRows(c, db) },
+			Import: func(c context.Context, raw []byte) (int, error) { return outputshape.ImportFile(c, db, raw) },
+		},
+		{
 			// The metering history lives BESIDE the licence, under /data/api —
 			// one operational object an operator copies out whole. It is the one
 			// collection whose file is not at the top of the import dir.
@@ -3854,6 +3869,10 @@ func (s *server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/incidents/{id}/tac/plan", s.handleTACPlan)
 	mux.HandleFunc("/api/incidents/{id}/tac/collect", s.handleTACCollect)
 	mux.HandleFunc("/api/incidents/{id}/tac/bundle", s.handleTACBundle)
+	// One collected command's output, as collected and as the tenant's output
+	// views shape it (internal/tac/outputview.go). A read: infrastructure:read,
+	// the bundle's own gate, audited with the sensitive tag.
+	mux.HandleFunc("/api/incidents/{id}/tac/output", s.handleTACOutput)
 	// Opening a vendor case ships a redacted bundle of a customer's diagnostics
 	// to a third party — the archetypal action an "extreme secure environment"
 	// wants behind a second identity provider, so it is elevated-only.
@@ -3982,6 +4001,13 @@ func (s *server) routes(mux *http.ServeMux) {
 	// not narrow it.
 	mux.HandleFunc("/api/tac/learning", s.handleTACLearning)
 	mux.HandleFunc("/api/tac/learning/", s.handleTACLearningSubtree)
+	// OUTPUT VIEWS (Iris AI design §5.3, internal/outputshape): how a captured
+	// show command's output reads for this tenant. Per-tenant data scoped like
+	// the templates (the same gate mapping). The subtree serves one view by id
+	// and the `preview` verb, which applies an UNSAVED view to pasted text and
+	// stores nothing.
+	mux.HandleFunc("/api/tac/output-views", s.handleOutputViews)
+	mux.HandleFunc("/api/tac/output-views/", s.handleOutputViewItem) // /preview · GET|PUT|DELETE {id}
 	// TAC-ROUTES-END
 	// IGP-MONITORING-BEGIN — OSPF/IS-IS advanced monitoring (Project 4 D item
 	// 11, internal/igpmon). READ-ONLY over telemetry the platform already

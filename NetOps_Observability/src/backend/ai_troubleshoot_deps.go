@@ -80,6 +80,7 @@ import (
 	"netops/backend/internal/rca"
 	"netops/backend/internal/rcaresolution"
 	"netops/backend/internal/showparse"
+	"netops/backend/internal/tac"
 	"netops/backend/models"
 	"netops/backend/pathgraph"
 	"netops/backend/secapi"
@@ -1795,7 +1796,57 @@ func (s *server) aiDeviceState(r *http.Request, claims jwtClaims) func(context.C
 			"device_id": dev.ID, "area": string(area), "commands": len(cmds), "via": "ai_assistant",
 		})
 		aiProjectDeviceState(&rep, run.Devices[0], req.Target)
+		s.aiShapeStateGaps(ctx, deviceTenant(dev), platform, &rep, run.Devices[0])
 		return rep, nil
+	}
+}
+
+// aiShapeStateGaps puts the device's tenant's OUTPUT VIEWS (Iris AI design
+// §5.3, internal/outputshape) between a state read's raw output and the model.
+//
+// A GAP is the one place this report hands Iris raw device lines (a command no
+// parser could read). When one of the tenant's views applies to that command,
+// Iris reads the VIEW instead: the team's extra hiding on top of the platform's
+// redaction — so a value the tenant hides on screen does not reach a prompt —
+// and the team's picked-out fields when it has any. Typed rows are Correlix's
+// own parsed facts, not raw output, and are left as they are.
+//
+// FAIL CLOSED (LLM06): a view that cannot be applied in full means the tenant's
+// overlay may not have run, so the gap's lines are WITHHELD from the model and
+// the gap says why. The raw output itself is untouched; the operator still
+// reads it on the escalation's output view.
+func (s *server) aiShapeStateGaps(ctx context.Context, tenant, platform string, rep *ai.DeviceStateReport, st protocoldiag.DeviceState) {
+	shaper := s.outputViewShaper()
+	if shaper == nil || len(rep.Gaps) == 0 {
+		return
+	}
+	dialect, _, _ := tac.DialectForPlatform(platform)
+	raw := make(map[string]string, len(st.Commands))
+	for _, c := range st.Commands {
+		if c.Err == "" {
+			raw[c.Command] = c.Output
+		}
+	}
+	for i := range rep.Gaps {
+		g := &rep.Gaps[i]
+		out, ok := raw[g.Command]
+		if !ok || len(g.Lines) == 0 {
+			continue
+		}
+		res, err := shaper.Shape(ctx, tenant, dialect, g.Command, out)
+		switch {
+		case err != nil:
+			logWarn("ai", "an output view could not be applied to device-state evidence — its lines were withheld from Iris",
+				map[string]any{"tenant": tenant, "command": g.Command, "error": err.Error()})
+			g.Lines = nil
+			g.Reason += " (its output was withheld: this workspace's output view could not be applied in full)"
+		case len(res.Applied) > 0:
+			lines := res.Lines(aiStateGapLines)
+			for k := range lines {
+				lines[k] = aiClampLine(lines[k], 200)
+			}
+			g.Lines = lines
+		}
 	}
 }
 

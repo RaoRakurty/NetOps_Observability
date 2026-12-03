@@ -88,6 +88,11 @@ type EscalateAPIDeps struct {
 	Remember func(r *http.Request, subj Subject, b *Bundle, res CaseResult)
 	// Audit records every action, on both outcomes.
 	Audit func(r *http.Request, tenant, action string, detail map[string]any)
+	// Shaper applies the tenant's output views when one command's output is
+	// read (outputview.go). OPTIONAL: nil means the read returns the collected
+	// output alone and says views are unavailable — never an unshaped text
+	// presented as shaped.
+	Shaper OutputShaper
 	// WriteJSON / WriteError are the platform's response writers.
 	WriteJSON  func(w http.ResponseWriter, status int, body any)
 	WriteError func(w http.ResponseWriter, status int, err error)
