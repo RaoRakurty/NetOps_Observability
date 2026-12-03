@@ -14,7 +14,7 @@
 //
 // Tenancy (§3a): tenant data. Every store call names ONE tenant (cross only on
 // reads, for the platform operator); the owner is stamped from the caller's
-// token, never the body; another tenant's id answers 404. PG: migration 0086,
+// token, never the body; another tenant's id answers 404. PG: migration 0087,
 // tenant_iso FORCE RLS. The non-PG backends keep the rows in the platform kv
 // keyed by tenant.
 //

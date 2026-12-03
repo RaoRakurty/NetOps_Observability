@@ -7,7 +7,7 @@ package alertcontacts
 
 // pg_integration_test.go — the contacts against a REAL PostgreSQL, as a
 // NOBYPASSRLS role so the tenant_iso FORCE policy is genuinely in force.
-// Focus: migration 0086.
+// Focus: migration 0087.
 //
 // Proven here, by the database itself:
 //   - the table carries RLS + FORCE;
@@ -229,7 +229,7 @@ func TestContactCapHoldsUnderConcurrentCreatesPG(t *testing.T) {
 func TestContactsRollbackPG(t *testing.T) {
 	dsn, _ := pgFixture(t)
 	ctx := context.Background()
-	down, err := os.ReadFile("../platformdb/migrations/rollback/0086_tenant_alert_contacts.down.sql")
+	down, err := os.ReadFile("../platformdb/migrations/rollback/0087_tenant_alert_contacts.down.sql")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -244,7 +244,7 @@ func TestContactsRollbackPG(t *testing.T) {
 	if err := conn.QueryRow(ctx, `SELECT count(*) FROM information_schema.tables WHERE table_name = 'tenant_alert_contacts'`).Scan(&tables); err != nil {
 		t.Fatal(err)
 	}
-	if err := conn.QueryRow(ctx, `SELECT count(*) FROM schema_migrations WHERE version = '0086_tenant_alert_contacts.sql'`).Scan(&rows); err != nil {
+	if err := conn.QueryRow(ctx, `SELECT count(*) FROM schema_migrations WHERE version = '0087_tenant_alert_contacts.sql'`).Scan(&rows); err != nil {
 		t.Fatal(err)
 	}
 	if tables != 0 || rows != 0 {

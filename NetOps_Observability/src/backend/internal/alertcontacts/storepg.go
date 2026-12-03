@@ -3,7 +3,7 @@
 
 package alertcontacts
 
-// storepg.go — the Postgres store (migration 0086: tenant_alert_contacts,
+// storepg.go — the Postgres store (migration 0087: tenant_alert_contacts,
 // tenant_iso FORCE RLS).
 //
 // Every statement runs inside WithTenant so the policy always has its GUC. The

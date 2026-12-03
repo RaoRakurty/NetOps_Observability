@@ -1,4 +1,4 @@
--- 0086_tenant_alert_contacts.sql — a tenant's own NOTIFICATION CONTACTS (A5,
+-- 0087_tenant_alert_contacts.sql — a tenant's own NOTIFICATION CONTACTS (A5,
 -- owner policy 2026-12-03; internal/alertcontacts).
 --
 -- One row per recipient: an email address or an E.164 phone number a tenant's
@@ -18,6 +18,8 @@
 -- RLS: tenant_iso, FORCE (0081 is the template). The api reads and writes
 -- exclusively through WithTenant; the platform operator's cross read is the '*'
 -- GUC. Additive and idempotent — safe to apply forward.
+-- 0086 is reserved by an open change (the PSIRT A4 feature-check builder);
+-- numbers apply by file name, so the gap is harmless.
 
 CREATE TABLE IF NOT EXISTS tenant_alert_contacts (
     tenant_id    TEXT NOT NULL CHECK (char_length(tenant_id) BETWEEN 1 AND 128),

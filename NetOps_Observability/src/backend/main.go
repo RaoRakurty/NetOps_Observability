@@ -260,7 +260,7 @@ type server struct {
 	secNotify    *secnotify.Notifier
 	secNotifyAPI *secnotify.API
 	// alertContacts is each tenant's own email / SMS notification contacts
-	// (A5, internal/alertcontacts; migration 0086 under PG); tenantContacts
+	// (A5, internal/alertcontacts; migration 0087 under PG); tenantContacts
 	// sends to them over the platform owner's SMTP / Twilio / SNS provider.
 	// alertContactsAPI serves Settings → Notifications. All nil-safe.
 	alertContacts    alertcontacts.Store
@@ -9571,7 +9571,7 @@ func (s *server) securityConfiguredLanes(tenant string) []string {
 // recipients; the platform owner's SMTP relay / Twilio account / SNS
 // credential (Platform → Notifications, sealed) carries them. Tenant data:
 // requirePerm administration + the token tenant; PG tenant_iso FORCE RLS
-// (migration 0086), else the platform kv keyed by tenant.
+// (migration 0087), else the platform kv keyed by tenant.
 
 // buildAlertContacts wires the store, the senders and the API. A construction
 // failure is loud and leaves contacts off (the security notifier still reaches
