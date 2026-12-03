@@ -6,10 +6,15 @@
 // WHY THIS EXISTS. Every number on this page is downstream of one process: the
 // lane that assesses devices and publishes evidence onto the bus. Until now
 // nothing in the console said whether that process was running, when it last
-// ran, or whether what it produced was actually grounded — the exact class of
+// ran, or whether what it produced was actually stored — the exact class of
 // failure the 2026-09-02 outage was (every container read healthy while the
-// engine consumed nothing for three hours). A page that renders a funnel out of
+// engine consumed nothing for three hours). A page that renders numbers out of
 // a lane it cannot see is reporting a measurement it has no evidence for.
+//
+// Security is self-contained (owner decision 2026-12-03): the lane's verdicts
+// go to the findings store only, never to the correlation engine. "New or
+// changed" below is the finding-episode transition count, not anything sent to
+// correlation.
 //
 // WORD SWEEP (2026-09-06, tracker 270): the honesty rules below did not change,
 // but the sentences that STATED them on screen now live in ai/skills/explain/
@@ -62,12 +67,12 @@ const OUTCOME_TONE: Record<string, string> = {
   skipped: "",
 };
 
-/** The counters an operator reads to judge whether evidence reached the engine. */
+/** The counters an operator reads to judge whether the verdicts were stored. */
 const COUNTERS: { key: string; label: string; bad?: boolean }[] = [
   { key: "scan_runs_total", label: "Scan runs" },
   { key: "emitted_posture", label: "Hardening published" },
   { key: "emitted_exposure", label: "Exposure published" },
-  { key: "ungroundable_total", label: "Refused grounding", bad: true },
+  { key: "ungroundable_total", label: "Refused: unidentifiable", bad: true },
   { key: "findings_truncated_total", label: "Over the cap", bad: true },
   { key: "emit_failures_total", label: "Publish failed", bad: true },
   { key: "dead_lettered_total", label: "Dead-lettered", bad: true },
@@ -138,10 +143,10 @@ function secs(n: number): string {
   return `${n} s`;
 }
 
-/** What a run told correlation (owner D2): only new or changed findings go to
- *  it; unchanged ones are stored but not re-sent. A lane older than D2 sends
- *  neither field, and that is shown as not stated — never as zero. */
-function sentToCorrelation(row: SecLaneScanStatus): string {
+/** A run's finding changes (owner D2): new, changed or cleared findings versus
+ *  unchanged ones. Both are stored. A lane older than D2 sends neither field,
+ *  and that is shown as not stated — never as zero. */
+function findingChanges(row: SecLaneScanStatus): string {
   if (row.transitions_emitted === undefined) return "not stated";
   const sent = row.transitions_emitted.toLocaleString();
   if (row.unchanged_suppressed === undefined) return sent;
@@ -165,7 +170,7 @@ function TenantRow({ row }: { row: SecLaneScanStatus }) {
         {count(row.findings_emitted)}
         {row.findings_truncated > 0 && <span className="sec-line"> · {row.findings_truncated.toLocaleString()} over the cap</span>}
       </td>
-      <td>{sentToCorrelation(row)}</td>
+      <td>{findingChanges(row)}</td>
     </tr>
   );
 }
@@ -316,8 +321,8 @@ export default function LaneHealth({ pollMs = 4000, maxPolls = 15 }: { pollMs?: 
           {count(scan.row.findings_emitted)} finding{scan.row.findings_emitted === 1 ? "" : "s"} published
           from {count(scan.row.devices_assessed)} device{scan.row.devices_assessed === 1 ? "" : "s"} assessed.
           {scan.row.transitions_emitted !== undefined && (
-            <> {scan.row.transitions_emitted.toLocaleString()} new or changed sent to correlation
-              {scan.row.unchanged_suppressed !== undefined && <>; {scan.row.unchanged_suppressed.toLocaleString()} unchanged, stored only</>}.</>
+            <> {scan.row.transitions_emitted.toLocaleString()} new, changed or cleared
+              {scan.row.unchanged_suppressed !== undefined && <>; {scan.row.unchanged_suppressed.toLocaleString()} unchanged</>}.</>
           )}
           {scan.row.devices_assessed === 0 && <AskIris topic="lane.assessed-nothing" label="a scan that assessed nothing" />}
         </p>
@@ -339,7 +344,7 @@ export default function LaneHealth({ pollMs = 4000, maxPolls = 15 }: { pollMs?: 
               <th scope="col">Duration</th>
               <th scope="col">Devices assessed</th>
               <th scope="col">Findings published</th>
-              <th scope="col">New or changed, sent to correlation</th>
+              <th scope="col">New, changed or cleared</th>
             </tr>
           </thead>
           <tbody>

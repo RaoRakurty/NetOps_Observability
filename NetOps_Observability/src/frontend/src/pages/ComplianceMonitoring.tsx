@@ -18,6 +18,11 @@ import AskIris from "../components/AskIris";
 // agentless: computed from data the platform already holds. Checks whose data
 // source isn't connected render as INACTIVE with the reason — an unrun check is
 // "cannot assess", never "compliant".
+//
+// Counts only, never a "compliant" verdict (owner decision 2026-12-03): the old
+// "Compliant" device count went green when it equalled every device, and it
+// counted devices whose checks had not even run. A check with no findings is
+// "no findings", not "pass".
 
 const sevTone = (s: string): "" | "good" | "warn" | "bad" => {
   if (s === "high") return "bad";
@@ -90,7 +95,7 @@ export default function ComplianceMonitoring() {
       render: (c) =>
         !c.active ? <span className="badge" title={c.reason}>inactive</span>
         : c.findings > 0 ? <span className="badge warn">{c.findings} finding{c.findings === 1 ? "" : "s"}</span>
-        : <span className="badge good">pass</span>,
+        : <span className="badge">no findings</span>,
     },
     { key: "title", header: "Check", width: "270px", sortable: true, text: (c) => c.title, render: (c) => c.title },
     { key: "class", header: "Class", width: "72px", sortable: true, text: (c) => c.class, render: (c) => <span className="badge">{c.class}</span> },
@@ -138,13 +143,14 @@ export default function ComplianceMonitoring() {
       <Group title="Posture" hue="#8B5CF6">
         <StatStrip>
           <Stat label="Devices" value={s.devices} />
-          <Stat label="Compliant" value={s.compliant} tone={s.compliant === s.devices ? "good" : ""} />
-          <Stat label="With findings" value={s.affected} tone={s.affected > 0 ? "bad" : "good"} />
-          <Stat label="Findings" value={s.findings} tone={s.findings > 0 ? "warn" : "good"} />
-          <Stat label="Drift" value={s.drift} tone={s.drift > 0 ? "warn" : "good"} />
-          <Stat label="Policy" value={s.policy} tone={s.policy > 0 ? "warn" : "good"} />
-          <Stat label="High severity" value={s.high} tone={s.high > 0 ? "bad" : "good"} />
-          <Stat label="Checks active" value={`${s.checks_active}/${s.checks_total}`} tone={s.checks_active < s.checks_total ? "warn" : "good"} />
+          <Stat label="Devices failing" value={s.affected} tone={s.affected > 0 ? "bad" : ""} />
+          <Stat label="Devices with checks not run" value={resp.gaps?.length ?? 0} tone={(resp.gaps?.length ?? 0) > 0 ? "warn" : ""} />
+          <Stat label="Findings" value={s.findings} tone={s.findings > 0 ? "warn" : ""} />
+          <Stat label="Drift" value={s.drift} tone={s.drift > 0 ? "warn" : ""} />
+          <Stat label="Policy" value={s.policy} tone={s.policy > 0 ? "warn" : ""} />
+          <Stat label="High severity" value={s.high} tone={s.high > 0 ? "bad" : ""} />
+          <Stat label="Checks run" value={s.checks_active} />
+          <Stat label="Checks not run" value={s.checks_total - s.checks_active} tone={s.checks_active < s.checks_total ? "warn" : ""} />
         </StatStrip>
         {!resp.sot?.configured && (
           <p className="sec-line" style={{ margin: 0 }}>

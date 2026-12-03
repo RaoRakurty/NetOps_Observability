@@ -331,11 +331,10 @@ describe("UI word budget — a screen states facts, it does not teach", () => {
     "pages/experience/incidentTable.tsx",
     "pages/experience/heatmap.tsx",
     "pages/experience/scrubber.tsx",
-    // sweep 2 — Security (Findings, Exposures, Stories, Vulnerabilities,
+    // sweep 2 — Security (Findings, Exposures, Vulnerabilities,
     // Lane health, Compliance) and Data Protection.
     "pages/security/SecurityOverview.tsx",
     "pages/security/Exposures.tsx",
-    "pages/security/ExposureStories.tsx",
     "pages/security/SecurityCompliance.tsx",
     "pages/security/ComplianceFrameworks.tsx",
     "pages/security/SecurityRules.tsx",

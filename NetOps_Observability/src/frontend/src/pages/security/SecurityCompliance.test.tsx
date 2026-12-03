@@ -4,8 +4,9 @@
 // SecurityCompliance.test.tsx — the Frameworks view. The vocabulary is the
 // point: this page reports which frameworks THIS TENANT is assessed against and
 // the control evidence behind each, and it must never claim certified
-// compliance, never show a percentage for something nobody assessed, and never
-// list a CIS device benchmark as a framework.
+// compliance, never show a framework percentage "score" at all (owner decision
+// 2026-12-03: counts only), and never list a CIS device benchmark as a
+// framework. Its four tabs deep-link from the nav sub-items.
 
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render, screen, cleanup, fireEvent, within } from "@testing-library/react";
@@ -24,11 +25,13 @@ vi.mock("../../services/api", () => ({
   },
 }));
 vi.mock("../ComplianceMonitoring", () => ({ default: () => <div>drift board</div> }));
+vi.mock("./Exposures", () => ({ default: ({ embedded }: { embedded?: boolean }) => <div>findings workbench{embedded ? " (embedded)" : ""}</div> }));
+vi.mock("./SecurityRules", () => ({ default: ({ embedded }: { embedded?: boolean }) => <div>rule inventory{embedded ? " (embedded)" : ""}</div> }));
 
-import SecurityCompliance from "./SecurityCompliance";
+import SecurityCompliance, { subViewFromHash } from "./SecurityCompliance";
 import { COMPLIANCE, FRAMEWORK_CATALOG, UNASSESSED_PAGE } from "./fixtures";
 
-afterEach(cleanup);
+afterEach(() => { cleanup(); window.location.hash = ""; });
 beforeEach(() => {
   securityFrameworks.mockReset();
   securityFrameworksUpdate.mockReset();
@@ -67,22 +70,25 @@ describe("Compliance — framework selection", () => {
     ]);
   });
 
-  it("a framework with nothing assessed says so — never 0% and never 100%", async () => {
+  it("a framework with nothing assessed says Not checked — never a percentage", async () => {
     render(<SecurityCompliance />);
     const card = await screen.findByRole("button", { name: /CIS Controls v8\.1/i });
-    expect(within(card).getByText(/not assessed/i)).toBeTruthy();
-    expect(within(card).queryByText("0%")).toBeNull();
-    expect(within(card).queryByText("100%")).toBeNull();
+    expect(within(card).getByText(/^Not checked$/i)).toBeTruthy();
+    expect(card.textContent).not.toMatch(/%/);
   });
 
-  it("scores the base framework over its own assessed controls and captions the claim", async () => {
+  it("states the base framework as passing / failing / not-checked counts, never a score", async () => {
     render(<SecurityCompliance />);
     const card = await screen.findByRole("button", { name: /NIST SP 800-53 Rev5/i });
-    expect(within(card).getByText("50%")).toBeTruthy();      // 1 pass of 2 assessed
+    expect(within(card).getByText("1 failing")).toBeTruthy();
+    expect(within(card).getByText(/^1 passing$/)).toBeTruthy();
+    expect(within(card).getByText(/not checked$/)).toBeTruthy();
+    expect(card.textContent).not.toMatch(/\d+%/);
+    expect(screen.queryByText(/score by framework/i)).toBeNull();
     // The claim itself is server-authored ("Evidence, not certification.") and
     // the reasoning is ai/skills/explain/compliance.not-certified.md.
     expect(screen.getByText(/not certification/i)).toBeTruthy();
-    expect(screen.getByRole("button", { name: /Ask Iris about a framework score/i })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Ask Iris about framework counts/i })).toBeTruthy();
   });
 
   it("shows a benchmark section as a citation INSIDE the control row, never as a framework", async () => {
@@ -137,10 +143,10 @@ describe("Compliance — unassessed controls and why", () => {
     expect(within(list).getByText(/No reason recorded/i)).toBeTruthy();
   });
 
-  it("says the unassessed are counted in NO passing share — unknown, not compliant", async () => {
+  it("says the unassessed are counted as not checked — unknown, not compliant", async () => {
     render(<SecurityCompliance />);
     await screen.findByRole("list", { name: /unassessed controls by reason/i });
-    expect(screen.getByText(/Counted in no passing share/i)).toBeTruthy();
+    expect(screen.getByText(/Counted as not checked/i)).toBeTruthy();
     expect(screen.getByRole("button", { name: /Ask Iris about an unassessed control/i })).toBeTruthy();
   });
 
@@ -196,5 +202,48 @@ describe("Compliance — unassessed controls and why", () => {
     securityFindings.mockResolvedValue({ items: [], next_cursor: null, total: 0 });
     render(<SecurityCompliance />);
     expect(await screen.findByText(/Every control reached a verdict/i)).toBeTruthy();
+  });
+});
+
+// ── deep links: the nav sub-items open their tab (2026-12-03) ───────────────
+// Before it the tab lived only in local state, so "Drift & baselines" in the
+// flyout opened the default tab.
+describe("Compliance — sub-items deep-link to their tab", () => {
+  it("reads the tab from the route suffix", () => {
+    expect(subViewFromHash("#/security/compliance")).toBe("controls");
+    expect(subViewFromHash("#/security/compliance/controls")).toBe("controls");
+    expect(subViewFromHash("#/security/compliance/drift")).toBe("drift");
+    expect(subViewFromHash("#/security/compliance/exposures?x=1")).toBe("exposures");
+    expect(subViewFromHash("#/security/compliance/rules")).toBe("rules");
+    expect(subViewFromHash("#/security/compliance/bogus")).toBe("controls");
+    // The moved leaves' old addresses, before the app canonicalises them.
+    expect(subViewFromHash("#/security/exposures")).toBe("exposures");
+    expect(subViewFromHash("#/security/rules")).toBe("rules");
+  });
+
+  it.each([
+    ["drift", "drift board"],
+    ["exposures", "findings workbench (embedded)"],
+    ["rules", "rule inventory (embedded)"],
+  ])("#/security/compliance/%s opens that tab", async (sub, text) => {
+    window.location.hash = `#/security/compliance/${sub}`;
+    render(<SecurityCompliance />);
+    expect(await screen.findByText(text)).toBeTruthy();
+  });
+
+  it("follows a later address change (a flyout click while the page is open)", async () => {
+    render(<SecurityCompliance />);
+    await screen.findByRole("list", { name: /frameworks in use/i });
+    window.location.hash = "#/security/compliance/drift";
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+    expect(await screen.findByText("drift board")).toBeTruthy();
+  });
+
+  it("a tab click keeps the address in step", async () => {
+    render(<SecurityCompliance />);
+    await screen.findByRole("list", { name: /frameworks in use/i });
+    fireEvent.click(screen.getByRole("button", { name: "Rules" }));
+    expect(screen.getByText("rule inventory (embedded)")).toBeTruthy();
+    expect(window.location.hash).toBe("#/security/compliance/rules");
   });
 });

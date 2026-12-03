@@ -8269,13 +8269,9 @@ export const api = {
   // 429, both of which the page renders as themselves.
   securityLaneStatus: () => request<SecLaneStatus>("/api/security/lane/status"),
   securityScan: () => request<SecScanQueued>("/api/security/scan", { method: "POST" }),
-  // Exposure Stories are correlation objects filtered to the security evidence
-  // class — the SAME RCA shape, so the workspace components are reused as-is.
-  securityExposureStories: (limit = 20) =>
-    request<CorrObject[]>(`/api/security/exposure-stories?limit=${encodeURIComponent(String(limit))}`),
-  securityExposureStory: (correlationId: string) =>
-    request<{ object: CorrObject; edges: CorrEdge[] }>(
-      `/api/security/exposure-stories/${encodeURIComponent(correlationId)}`),
+  // Exposure Stories (/api/security/exposure-stories) were removed on
+  // 2026-12-03: security is self-contained and no security verdict is
+  // correlation evidence any more, so there is no security correlation object.
   securityRules: () => request<SecRule[]>("/api/security/rules"),
   // Admin-gated server-side. The body carries enablement ONLY — fidelity,
   // family, MITRE tags and seam-awareness are server-owned facts, so echoing
@@ -11598,12 +11594,6 @@ export type SecFacets = {
 export type SecTrendBucket = { t: string; fail: number; warn: number; pass: number };
 export type SecTrend = { buckets: SecTrendBucket[] };
 
-/**
- * GET /api/security/posture — the CTEM funnel + assessment coverage.
- * `coverage.unassessed` is rendered honestly (an unassessed asset is UNKNOWN,
- * never "clear"); the funnel numbers are counts, never percentages of a total
- * the API did not state.
- */
 // ── security producer lane (P3-EMIT) ─────────────────────────────────────────
 // Mirrors internal/seclane: ScanStatus (one tenant's last run) and the status
 // envelope. `outcome` is one of ok | partial | error | skipped, and `skipped`
@@ -11618,11 +11608,11 @@ export type SecLaneScanStatus = {
   trigger: string; // ticker | manual
   duration_ms: number;
   findings_emitted: number;
-  /** Owner D2 (2026-11-11): what correlation was told this run — findings that
-   *  are new, changed or (when clears are on) cleared. Optional: a lane older
-   *  than D2 does not send it, and absent is not zero. */
+  /** Owner D2 (2026-11-11): findings that are new, changed or cleared this run
+   *  (stored with the rest; nothing goes to correlation since 2026-12-03).
+   *  Optional: a lane older than D2 does not send it, and absent is not zero. */
   transitions_emitted?: number;
-  /** Findings this run re-confirmed without change: stored, not re-sent. */
+  /** Findings this run re-confirmed without change (or not failing). */
   unchanged_suppressed?: number;
   findings_truncated: number;
   devices_assessed: number;
@@ -11642,14 +11632,14 @@ export type SecLaneStatus = {
 };
 export type SecScanQueued = { queued: boolean; tenant_seg: string };
 
+/**
+ * GET /api/security/posture — assessment coverage + the last scan.
+ * `coverage.unassessed` is rendered honestly (an unassessed asset is UNKNOWN,
+ * never "clear"). The CTEM funnel left the payload on 2026-12-03: its
+ * "validate" stage was a constant 0 and "mobilize" meant only a resolvable
+ * seam owner.
+ */
 export type SecPosture = {
-  funnel: {
-    scope: number;       // assets in scope
-    discover: number;    // current findings
-    prioritize: number;  // high or critical
-    validate: number;    // validated
-    mobilize: number;    // has an owner
-  };
   coverage: { assessed_assets: number; total_assets: number; unassessed: number };
   last_scan: { scan_id: string; time: string };
 };

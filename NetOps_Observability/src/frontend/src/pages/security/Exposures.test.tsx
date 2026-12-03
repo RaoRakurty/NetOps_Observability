@@ -221,7 +221,7 @@ describe("Exposures — the reason an unassessed verdict gives", () => {
     render(openInspector.mock.calls[0][0] as JSX.Element);
     expect(screen.queryByRole("heading", { name: "Why unassessed" })).toBeNull();
     expect(screen.getByRole("heading", { name: "Detail", level: 4 })).toBeTruthy();
-    expect(screen.getByText("Management services reachable from the ISP seam.")).toBeTruthy();
+    expect(screen.getByText("Telnet enabled on the VTY lines with no access-class; device at the ISP seam.")).toBeTruthy();
   });
 
   it("renders the reason as escaped TEXT, never as markup (§15 LLM02)", async () => {
@@ -231,5 +231,37 @@ describe("Exposures — the reason an unassessed verdict gives", () => {
     const why = screen.getByRole("heading", { name: "Why unassessed", level: 4 }).parentElement!;
     expect(why.querySelector("img")).toBeNull();
     expect(within(why).getByText(/<img src=x onerror=alert\(1\)> platform unresolved/)).toBeTruthy();
+  });
+});
+
+// Tracker 310: a device whose platform has no hardening rules gets ONE coverage
+// finding. It must read as "Not checked", never as a pass or a clean device.
+describe("Exposures — a platform with no rules is NOT CHECKED (tracker 310)", () => {
+  const noRules = {
+    ...UNASSESSED_FINDINGS[3], id: "nr-1", native_id: "nr-1",
+    raw_rule_id: "no-rules-for-platform", control: "no-rules-for-platform",
+    control_title: "Not checked: no rules for this platform", status_detail: undefined,
+  };
+
+  it("the row says Not checked — not Pass, not Unassessed", async () => {
+    securityFindings.mockResolvedValue({ items: [noRules], next_cursor: null, total: 1 });
+    render(<Exposures />);
+    expect(await screen.findByText("Not checked: no rules for this platform")).toBeTruthy();
+    const grid = screen.getByRole("grid");
+    expect(within(grid).getByText("Not checked")).toBeTruthy();
+    expect(within(grid).queryByText("Pass")).toBeNull();
+  });
+
+  it("the detail gives the reason in words when the producer stated none", async () => {
+    securityFindings.mockResolvedValue({ items: [noRules], next_cursor: null, total: 1 });
+    render(<Exposures />);
+    fireEvent.click(await screen.findByText("Not checked: no rules for this platform"));
+    await waitFor(() => expect(openInspector).toHaveBeenCalled());
+    cleanup();
+    render(openInspector.mock.calls[0][0] as JSX.Element);
+    const why = screen.getByRole("heading", { name: "Why unassessed", level: 4 }).parentElement!;
+    expect(within(why).getByText("Not checked: no rules for this platform")).toBeTruthy();
+    expect(within(why).queryByText(/No reason recorded/i)).toBeNull();
+    expect(screen.getByText("Not checked")).toBeTruthy();
   });
 });

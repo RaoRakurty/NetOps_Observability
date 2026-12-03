@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Correlix
 
-// SecurityOverview.test.tsx — the CTEM command centre. The assertions that
+// SecurityOverview.test.tsx — the Security Overview. The assertions that
 // matter are the honesty ones: an unassessed estate must never render as clear,
-// an unscored seam must never render as a zero, and a stage with no honest
-// denominator must not invent a percentage.
+// an unscored seam must never render as a zero, and (owner decisions
+// 2026-12-03) the page shows no exposure story and no CTEM funnel — security is
+// self-contained, and the funnel's "Validate" stage was a constant 0.
 
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render, screen, cleanup, within } from "@testing-library/react";
@@ -13,8 +14,6 @@ const securityPosture = vi.fn();
 const securityFindingFacets = vi.fn();
 const securityFindings = vi.fn();
 const securityFindingTrend = vi.fn();
-const securityExposureStories = vi.fn();
-const correlationTimeline = vi.fn();
 const seams = vi.fn();
 // The producer-lane strip the page now embeds (LaneHealth) — mocked here so the
 // overview's own assertions are not measuring the lane panel.
@@ -31,8 +30,6 @@ vi.mock("../../services/api", () => ({
     securityFindingFacets: (...a: unknown[]) => securityFindingFacets(...a),
     securityFindings: (...a: unknown[]) => securityFindings(...a),
     securityFindingTrend: (...a: unknown[]) => securityFindingTrend(...a),
-    securityExposureStories: (...a: unknown[]) => securityExposureStories(...a),
-    correlationTimeline: (...a: unknown[]) => correlationTimeline(...a),
     seams: (...a: unknown[]) => seams(...a),
     securityLaneStatus: (...a: unknown[]) => securityLaneStatus(...a),
     securityScan: (...a: unknown[]) => securityScan(...a),
@@ -42,42 +39,13 @@ vi.mock("../../services/api", () => ({
 }));
 
 import SecurityOverview from "./SecurityOverview";
-import { FACETS, FINDINGS, POSTURE, POSTURE_UNASSESSED, SEAMS, STORY, TREND } from "./fixtures";
-import { signal, timeline } from "../../test/factories";
-
-// A deliberately UNFRIENDLY flagship: a headline and an owner made of long
-// unbreakable identifiers, six chain nodes, and details long enough to wrap.
-// This is the shape that made the hero render its columns on top of each other.
-const LONG_STORY = {
-  ...STORY,
-  top_hypothesis:
-    "dc1-border-leaf-01.pod3.example.net:HundredGigE0/0/0/17.3001 management plane is reachable from the ISP seam",
-  owner: "dc1-border-leaf-01.pod3.example.net/HundredGigE0/0/0/17.3001",
-  grounding: "seam+topo+prefix-origin",
-};
-const LONG_TIMELINE = timeline({
-  correlation_id: "corr-9",
-  signals: [
-    "bgp_state_anomaly", "interface_error_rate", "security_exposure",
-    "security_posture", "probe_latency_departure", "syslog_burst",
-  ].map((kind, i) =>
-    signal({
-      signal_id: `sig-${i}`,
-      kind,
-      ts: `2026-09-01 09:0${i}:00`,
-      entity_id: `dc1-border-leaf-0${i + 1}.pod3.example.net:HundredGigE0/0/0/17.300${i}`,
-      modality_class: i % 2 ? "data_plane" : "control_plane",
-      attached: true,
-      is_trigger: i === 0,
-    }),
-  ),
-});
+import { FACETS, FINDINGS, POSTURE, POSTURE_UNASSESSED, SEAMS, TREND } from "./fixtures";
 
 afterEach(cleanup);
 
 beforeEach(() => {
   for (const m of [securityPosture, securityFindingFacets, securityFindings,
-    securityFindingTrend, securityExposureStories, correlationTimeline, seams,
+    securityFindingTrend, seams,
     securityLaneStatus, securityScan, seamGroups, permissions]) m.mockReset();
   seamGroups.mockResolvedValue([]);
   permissions.mockResolvedValue({ role: "viewer", permissions: { infrastructure: 1 } });
@@ -88,8 +56,6 @@ beforeEach(() => {
   securityFindingFacets.mockResolvedValue(FACETS);
   securityFindings.mockResolvedValue({ items: FINDINGS, next_cursor: null, total: FINDINGS.length });
   securityFindingTrend.mockResolvedValue(TREND);
-  securityExposureStories.mockResolvedValue([STORY]);
-  correlationTimeline.mockRejectedValue(new Error("no timeline"));
   seams.mockResolvedValue(SEAMS);
 });
 
@@ -97,7 +63,7 @@ beforeEach(() => {
 describe("Security Overview — what the counts actually count", () => {
   it('"N scored seams" counts SEAMS, not the findings they hold', async () => {
     render(<SecurityOverview />);
-    await screen.findByRole("list", { name: /exposure management pipeline/i });
+    await screen.findByRole("region", { name: /assessment coverage/i });
     // FACETS.seam is { ISP: 2, internet: 1 }: two seams holding three findings.
     const line = screen.getByText(/scored seams\./).closest("p")!;
     expect(line.textContent).toMatch(/across\s*2\s*scored seams/);
@@ -114,7 +80,7 @@ describe("Security Overview — what the counts actually count", () => {
       total: 40,
     });
     render(<SecurityOverview />);
-    await screen.findByRole("list", { name: /exposure management pipeline/i });
+    await screen.findByRole("region", { name: /assessment coverage/i });
 
     const card = screen.getByRole("region", { name: "Seam exposure" });
     expect(within(card).getByText(/1 current/)).toBeTruthy();
@@ -123,21 +89,39 @@ describe("Security Overview — what the counts actually count", () => {
   });
 });
 
-describe("Security Overview — CTEM funnel", () => {
-  it("renders the five pipeline stages with their counts", async () => {
+describe("Security Overview — no funnel, no story (owner decisions 2026-12-03)", () => {
+  it("renders no CTEM funnel: no Validate or Mobilize stage, no pipeline list", async () => {
     render(<SecurityOverview />);
-    const funnel = await screen.findByRole("list", { name: /exposure management pipeline/i });
-    for (const [label, n] of [["Scope", "2,547"], ["Discover", "1,284"], ["Prioritize", "47"], ["Validate", "12"], ["Mobilize", "5"]]) {
-      const stage = within(funnel).getByText(label).closest("li")!;
-      expect(within(stage).getByText(n)).toBeTruthy();
+    await screen.findByRole("region", { name: /assessment coverage/i });
+    expect(screen.queryByRole("list", { name: /exposure management pipeline/i })).toBeNull();
+    for (const word of ["Validate", "Mobilize", "Prioritize", "live-confirmed", "owner assigned"]) {
+      expect(screen.queryByText(new RegExp(word, "i"))).toBeNull();
     }
+  });
+
+  it("renders no exposure story, flagship or causality chain, and asks for none", async () => {
+    render(<SecurityOverview />);
+    await screen.findByRole("region", { name: /assessment coverage/i });
+    for (const text of [/exposure story/i, /flagship/i, /causality chain/i, /No story grounded/i]) {
+      expect(screen.queryByText(text)).toBeNull();
+    }
+    expect(screen.queryByRole("list", { name: /causality chain/i })).toBeNull();
   });
 
   it("asks the API for CURRENT verdicts only", async () => {
     render(<SecurityOverview />);
-    await screen.findByRole("list", { name: /exposure management pipeline/i });
+    await screen.findByRole("region", { name: /assessment coverage/i });
     expect(securityFindingFacets).toHaveBeenCalledWith(expect.objectContaining({ current: true }));
     expect(securityFindings).toHaveBeenCalledWith(expect.objectContaining({ current: true }));
+  });
+
+  it("reuses no app-shell class name anywhere in the section", async () => {
+    // styles.css owns `.rail` (grid-area: sidebar) and `.main` (grid-area:
+    // main). Either inside `.sec` paints out of its cell over its siblings.
+    const { container } = render(<SecurityOverview />);
+    await screen.findByRole("region", { name: /assessment coverage/i });
+    expect(container.querySelectorAll(".rail, .main").length).toBe(0);
+    expect(container.querySelectorAll(".sec-row .sec-main").length).toBeGreaterThan(0);
   });
 });
 
@@ -183,102 +167,10 @@ describe("Security Overview — honesty", () => {
   });
 });
 
-describe("Security Overview — exposure story hero", () => {
-  it("renders the flagship story headline and its stated confidence", async () => {
-    render(<SecurityOverview />);
-    expect(await screen.findByRole("heading", { name: /management plane is reachable from the ISP seam/i })).toBeTruthy();
-    expect(screen.getByText(/Confidence: 72%/)).toBeTruthy();
-  });
-
-  it("degrades to a note when the chronology cannot be read (never a fabricated chain)", async () => {
-    render(<SecurityOverview />);
-    expect(await screen.findByText(/Chronology not loaded/i)).toBeTruthy();
-    expect(screen.getByRole("button", { name: /Ask Iris about a missing chronology/i })).toBeTruthy();
-  });
-
-  it("says nothing correlated yet when there is no story, instead of an empty hero", async () => {
-    securityExposureStories.mockResolvedValue([]);
-    render(<SecurityOverview />);
-    expect(await screen.findByText(/No story grounded yet/i)).toBeTruthy();
-    expect(screen.getByRole("button", { name: /Ask Iris about an empty story list/i })).toBeTruthy();
-  });
-});
-
-// Layout contract for the flagship box (owner report 2026-09-05: "the stories
-// overlapped format"). The cause was CSS, so the guards here are the STRUCTURE
-// the fixed CSS keys off: the two hero columns are real, labelled elements that
-// can fold independently, every chain node still owns exactly one rail and one
-// body, and — the actual bug — nothing in the section reuses an app-shell class
-// name. `.rail` (the nav sidebar) and `.main` (the content region) are global
-// element rules in styles.css; a bare `rail`/`main` class inside a `.sec` grid
-// inherits grid-area:sidebar / grid-area:main and paints out of its cell, over
-// its siblings. happy-dom applies no CSS, so these are class contracts, not
-// geometry — geometry is what they PROTECT.
-describe("Security Overview — exposure story hero layout", () => {
-  beforeEach(() => {
-    securityExposureStories.mockResolvedValue([LONG_STORY]);
-    correlationTimeline.mockResolvedValue(LONG_TIMELINE);
-  });
-
-  it("gives the hero two independently foldable columns, both allowed to shrink", async () => {
-    const { container } = render(<SecurityOverview />);
-    await screen.findByRole("list", { name: /causality chain/i });
-    const grid = container.querySelector(".sec-hero-grid")!;
-    const cols = grid.querySelectorAll(":scope > .sec-hero-col");
-    expect(cols.length).toBe(2);
-    expect(cols[0].classList.contains("sec-hero-chain")).toBe(true);
-    expect(cols[1].classList.contains("sec-hero-side")).toBe(true);
-    // The chain lives in the first column, the ownership card in the second —
-    // never both in one cell.
-    expect(cols[0].querySelector(".sec-chain")).toBeTruthy();
-    expect(cols[1].querySelector(".sec-owner")).toBeTruthy();
-  });
-
-  it("renders every chain node as exactly one rail plus one body", async () => {
-    const { container } = render(<SecurityOverview />);
-    const chain = await screen.findByRole("list", { name: /causality chain/i });
-    const nodes = chain.querySelectorAll(".sec-node");
-    expect(nodes.length).toBe(6);
-    for (const n of nodes) {
-      expect(n.querySelectorAll(":scope > .sec-rail").length).toBe(1);
-      expect(n.querySelectorAll(":scope > .body").length).toBe(1);
-      // pin + dashed link ride INSIDE the rail, never as loose node children.
-      expect(n.querySelectorAll(".sec-rail > .pin").length).toBe(1);
-      expect(n.querySelectorAll(".sec-rail > .link").length).toBe(1);
-      // title and timestamp are separate elements so they can be separate lines
-      expect(n.querySelector(".body > b")).toBeTruthy();
-      expect(n.querySelector(".body > .meta")).toBeTruthy();
-    }
-  });
-
-  it("reuses no app-shell class name anywhere in the section", async () => {
-    const { container } = render(<SecurityOverview />);
-    await screen.findByRole("list", { name: /causality chain/i });
-    // styles.css owns `.rail` (grid-area: sidebar, z-index: 50) and `.main`
-    // (grid-area: main, own background). Either one inside `.sec` is the
-    // overlap bug coming back.
-    expect(container.querySelectorAll(".rail, .main").length).toBe(0);
-    expect(container.querySelectorAll(".sec-rail").length).toBe(6);
-    expect(container.querySelectorAll(".sec-row .sec-main").length).toBeGreaterThan(0);
-  });
-
-  it("keeps a long headline and a long owner as plain wrapping text", async () => {
-    render(<SecurityOverview />);
-    await screen.findByRole("list", { name: /causality chain/i });
-    const h = screen.getByRole("heading", { name: /management plane is reachable from the ISP seam/i });
-    // No inline nowrap/width escape hatch: wrapping is the CSS's job and must
-    // stay possible for the long identifier in the headline.
-    expect((h as HTMLElement).style.whiteSpace).toBe("");
-    const owner = document.querySelector(".sec-owner .seam-name") as HTMLElement;
-    expect(owner.textContent).toContain("HundredGigE0/0/0/17.3001");
-    expect(owner.style.whiteSpace).toBe("");
-  });
-});
-
 describe("Security Overview — snapshot", () => {
   it("matches the rendered posture page for the fixture set", async () => {
     const { container } = render(<SecurityOverview />);
-    await screen.findByRole("list", { name: /exposure management pipeline/i });
+    await screen.findByRole("region", { name: /assessment coverage/i });
     expect(container.firstChild).toMatchSnapshot();
   });
 });
