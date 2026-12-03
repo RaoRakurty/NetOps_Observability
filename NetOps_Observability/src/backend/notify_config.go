@@ -535,7 +535,7 @@ func (s *server) handleSMTPTest(w http.ResponseWriter, r *http.Request) {
 	}
 	ch := notify.BuildEmailChannel(c).(interface{ Unguarded() notify.Channel }).Unguarded()
 	if err := ch.Send(testAlert()); err != nil {
-		writeError(w, http.StatusBadGateway, err)
+		writeError(w, http.StatusBadGateway, egressAnnotated(err))
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "sent"})
@@ -589,7 +589,7 @@ func (s *server) handleTwilioTest(w http.ResponseWriter, r *http.Request) {
 	}
 	ch := notify.BuildTwilioChannel(c).(interface{ Unguarded() notify.Channel }).Unguarded()
 	if err := ch.Send(testAlert()); err != nil {
-		writeError(w, http.StatusBadGateway, err)
+		writeError(w, http.StatusBadGateway, egressAnnotated(err))
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "sent"})
@@ -668,7 +668,7 @@ func (s *server) handleNtfyTest(w http.ResponseWriter, r *http.Request) {
 	// success that teaches the operator the wrong thing.
 	ch := notify.BuildNtfyChannel(c, s.pushBudgets).(interface{ Unguarded() notify.Channel }).Unguarded()
 	if err := ch.Send(testAlert()); err != nil {
-		writeError(w, http.StatusBadGateway, err)
+		writeError(w, http.StatusBadGateway, egressAnnotated(err))
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "sent"})
@@ -732,7 +732,7 @@ func (s *server) handleSlackTest(w http.ResponseWriter, r *http.Request) {
 	}
 	ch := notify.BuildSlackChannel(c).(interface{ Unguarded() notify.Channel }).Unguarded()
 	if err := ch.Send(testAlert()); err != nil {
-		writeError(w, http.StatusBadGateway, err)
+		writeError(w, http.StatusBadGateway, egressAnnotated(err))
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "sent"})
@@ -788,7 +788,7 @@ func (s *server) handlePagerDutyTest(w http.ResponseWriter, r *http.Request) {
 	}
 	ch := notify.BuildPagerDutyChannel(c, os.Getenv("PLATFORM_ENV"), os.Getenv("PLATFORM_REGION")).(interface{ Unguarded() notify.Channel }).Unguarded()
 	if err := ch.Send(testAlert()); err != nil {
-		writeError(w, http.StatusBadGateway, err)
+		writeError(w, http.StatusBadGateway, egressAnnotated(err))
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "sent"})
@@ -859,7 +859,7 @@ func (s *server) handleTeamsTest(w http.ResponseWriter, r *http.Request) {
 	}
 	ch := notify.BuildTeamsChannel(c).(interface{ Unguarded() notify.Channel }).Unguarded()
 	if err := ch.Send(testAlert()); err != nil {
-		writeError(w, http.StatusBadGateway, err)
+		writeError(w, http.StatusBadGateway, egressAnnotated(err))
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "sent"})
@@ -938,7 +938,7 @@ func (s *server) handleSNSTest(w http.ResponseWriter, r *http.Request) {
 		MinSeverity: c.MinSeverity, Scope: "all",
 	}, ak, sk).(interface{ Unguarded() notify.Channel }).Unguarded()
 	if err := ch.Send(testAlert()); err != nil {
-		writeError(w, http.StatusBadGateway, err)
+		writeError(w, http.StatusBadGateway, egressAnnotated(err))
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "sent"})

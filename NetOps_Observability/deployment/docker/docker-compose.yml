@@ -2251,6 +2251,17 @@ services:
       # reach it. Empty ⇒ public targets only. e.g. SSRF_ALLOWED_HOSTS=mock-servicenow
       SSRF_ALLOWED_HOSTS: ${SSRF_ALLOWED_HOSTS:-}
       SSRF_ALLOW_PRIVATE: ${SSRF_ALLOW_PRIVATE:-false}
+      # Outbound network (2026-12-03) — the INSTALLATION layer of the shared
+      # egress layer every outbound feature uses (advisory sources, Iris
+      # models, cloud connectors, ITSM, notifications, NMS controllers, BGP
+      # registry lookups). Written by install.py --https-proxy / --no-proxy /
+      # --egress-ca-file; Platform → Configuration → Outbound network WINS over
+      # them. The CA file is ADDED to the system trust store for outbound
+      # connections only (never internal mTLS); verification is never off.
+      # Proxy credentials are not accepted here: enter them on that page.
+      EGRESS_HTTPS_PROXY: ${EGRESS_HTTPS_PROXY:-}
+      EGRESS_NO_PROXY: ${EGRESS_NO_PROXY:-}
+      OUTBOUND_HTTPS_CA_FILE: ${OUTBOUND_HTTPS_CA_FILE:-}
       # SSO — OIDC/SAML/LDAP brokered by Keycloak (the API only verifies tokens).
       # Bring Keycloak up with: docker compose --profile sso up -d keycloak
       # These OIDC_* values are a first-boot SEED / fallback only: a config

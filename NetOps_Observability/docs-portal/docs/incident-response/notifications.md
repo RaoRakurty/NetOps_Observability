@@ -163,6 +163,13 @@ without touching platform channels.
 | `GET`, `POST` `/api/notify/contact-points` | List and create. |
 | `PUT`, `DELETE` `/api/notify/contact-points/{id}` | Update and remove. |
 
+:::tip Behind a proxy or TLS inspection?
+If **Send test** fails with *TLS inspection detected* or a proxy error, Correlix probably cannot reach Slack, PagerDuty, Teams, Twilio, ntfy or SNS through your network. Set your
+HTTPS proxy, or trust your TLS-inspection gateway's CA, in **Platform →
+Configuration → Outbound network** — see
+[Outbound network, proxies & TLS inspection](/administration/outbound-network).
+:::
+
 ## Related
 
 - [Connect ServiceNow or Jira](/incident-response/integrations)

@@ -229,6 +229,20 @@ func (rt *Runtime) SetPoolOptions(workers int, deadline time.Duration) {
 	}
 }
 
+// SetEgressTransport routes the STRICT controller client through the
+// platform's shared outbound transport (internal/egress: the Outbound network
+// proxy — with its always-direct rule for private addresses and single-label
+// names, and the "connect directly to" list — plus the inspection CAs ADDED to
+// the system pool, so a cloud-hosted controller reached through a
+// TLS-inspecting gateway verifies). Verification stays on. The per-integration
+// tls_skip_verify client is untouched (it never used a proxy). Call before Run.
+func (rt *Runtime) SetEgressTransport(t http.RoundTripper) {
+	if t == nil {
+		return
+	}
+	rt.client = &http.Client{Timeout: 30 * time.Second, Transport: t}
+}
+
 // SetWirelessStore wires the #128 canonical-inventory sink.
 func (rt *Runtime) SetWirelessStore(ws wireless.Store) { rt.wireless = ws }
 

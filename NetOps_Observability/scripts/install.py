@@ -4080,6 +4080,193 @@ def enable_snmp_discovery_env(env_path: Path, cidrs: str) -> None:
         "SNMP discovery variables")
 
 
+# ---- Outbound network (2026-12-03): proxy + TLS-inspection CA seed ----------
+#
+# A fresh install behind a customer's HTTPS proxy and/or TLS-inspecting gateway
+# must reach its outbound features (advisory sources, Iris models, cloud
+# connectors, ITSM, notifications) from minute one. These flags seed the
+# INSTALLATION layer of the api's shared egress layer (internal/egress):
+# EGRESS_HTTPS_PROXY / EGRESS_NO_PROXY in .env and the CA bundle under the api's
+# data volume, named by OUTBOUND_HTTPS_CA_FILE. The platform administrator's
+# Platform -> Configuration -> Outbound network setting wins over them.
+#
+# Proxy CREDENTIALS are refused here on purpose: .env is plaintext, and the
+# settings page seals the password with the platform key. The CA is a public
+# certificate, so it is copied as-is (0644) — but a private key is refused.
+
+EGRESS_CA_DEST = Path("data/api/egress/inspection-ca.pem")      # relative to the repo root
+EGRESS_CA_CONTAINER_PATH = "/data/egress/inspection-ca.pem"     # the api's view of it
+EGRESS_CA_MAX_BYTES = 64 * 1024
+_PEM_BLOCK = re.compile(r"-----BEGIN ([A-Z0-9 ]+)-----(.*?)-----END \1-----", re.DOTALL)
+_NO_PROXY_ENTRY = re.compile(r"^(\*|\.?[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*(:\d{1,5})?|[0-9A-Fa-f:.]+(/\d{1,3})?)$")
+# .env is read by compose: '$' would interpolate, '#' starts a comment, and
+# whitespace or quotes would need escaping compose does not do consistently.
+_ENV_UNSAFE = re.compile(r"[\s$#'\"`\\]")
+
+
+def validate_https_proxy(raw: str) -> str:
+    """--https-proxy: http(s)://host:port, no credentials, path or query.
+    Returns the normalized value; raises ValueError with an operator sentence."""
+    from urllib.parse import urlsplit
+    raw = raw.strip()
+    if not raw:
+        raise ValueError("--https-proxy needs a value, e.g. --https-proxy http://proxy.example.com:3128")
+    if _ENV_UNSAFE.search(raw):
+        raise ValueError("--https-proxy contains a space, quote, '$', '#' or backslash")
+    candidate = raw if "://" in raw else "http://" + raw
+    try:
+        u = urlsplit(candidate)
+        port = u.port          # raises ValueError on a non-numeric / out-of-range port
+    except ValueError as e:
+        raise ValueError(f"--https-proxy is not a valid proxy address ({e})") from None
+    if u.username is not None or u.password is not None:
+        raise ValueError("--https-proxy must not carry a user name or password: .env is plain "
+                         "text. Enter the proxy credentials in Platform -> Configuration -> "
+                         "Outbound network after the install (they are sealed there)")
+    if u.scheme not in ("http", "https") or not u.hostname or u.path not in ("", "/") \
+            or u.query or u.fragment:
+        raise ValueError("--https-proxy must look like http://host:port or https://host:port")
+    if port is not None and not 1 <= port <= 65535:
+        raise ValueError("--https-proxy port must be 1-65535")
+    return f"{u.scheme}://{u.netloc}"
+
+
+def validate_no_proxy(raw: str) -> str:
+    """--no-proxy: comma-separated host names, .domains, IPs or CIDRs."""
+    entries = [e.strip() for e in raw.replace(" ", ",").split(",") if e.strip()]
+    if not entries:
+        raise ValueError("--no-proxy needs at least one entry, e.g. --no-proxy .corp.example,10.0.0.0/8")
+    if len(entries) > 100:
+        raise ValueError("--no-proxy takes at most 100 entries")
+    for e in entries:
+        if len(e) > 253 or not _NO_PROXY_ENTRY.match(e):
+            raise ValueError(f"--no-proxy: {e!r} is not a host name, .domain, IP address or CIDR")
+        if "/" in e:
+            try:
+                ipaddress.ip_network(e, strict=False)
+            except ValueError:
+                raise ValueError(f"--no-proxy: {e!r} is not a valid CIDR") from None
+    return ",".join(entries)
+
+
+def _openssl_ca_problem(der_b64: str) -> str | None:
+    """One certificate through openssl (when present): None = a CA inside its
+    validity window; otherwise the problem. Bounded (§9)."""
+    openssl = shutil.which("openssl")
+    if not openssl:
+        return None
+    pem = f"-----BEGIN CERTIFICATE-----\n{der_b64}\n-----END CERTIFICATE-----\n"
+    try:
+        r = subprocess.run([openssl, "x509", "-noout", "-text", "-checkend", "0"], input=pem,
+                           capture_output=True, text=True, timeout=10, check=False)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        # openssl IS installed but could not run: refuse rather than skip the
+        # check silently (§16.1) — the operator re-runs once openssl works, or
+        # uploads the CA on the Outbound network page instead.
+        raise ValueError(f"--egress-ca-file: openssl is installed but could not check the "
+                         f"certificate ({e}); fix openssl or upload the CA in Platform -> "
+                         "Configuration -> Outbound network") from e
+    if "CA:TRUE" not in r.stdout:
+        if r.returncode != 0 and "Certificate:" not in r.stdout:
+            return "a certificate in it could not be read"
+        return "a certificate in it is not a certificate authority (basicConstraints CA:TRUE)"
+    if r.returncode != 0:
+        return "a certificate in it has expired"
+    return None
+
+
+def validate_egress_ca_file(path: Path) -> bytes:
+    """--egress-ca-file: a readable PEM bundle of CA certificates, no private
+    key, at most 64 KiB. Returns the certificate blocks only (comments and
+    other text dropped). Raises ValueError with an operator sentence."""
+    try:
+        data = path.read_bytes()
+    except OSError as e:
+        raise ValueError(f"--egress-ca-file {path}: cannot be read ({e.strerror or e})") from None
+    if len(data) > EGRESS_CA_MAX_BYTES:
+        raise ValueError(f"--egress-ca-file {path}: larger than 64 KiB — upload only the CA certificate(s)")
+    try:
+        text = data.decode("ascii")
+    except UnicodeDecodeError:
+        raise ValueError(f"--egress-ca-file {path}: not PEM text (export the CA as PEM / Base-64, "
+                         "not DER or PKCS#12)") from None
+    if "PRIVATE KEY" in text:
+        raise ValueError(f"--egress-ca-file {path}: contains a PRIVATE KEY. Never pass a key here — "
+                         "only the CA certificate. Treat that key as exposed")
+    blocks = _PEM_BLOCK.findall(text)
+    if not blocks:
+        raise ValueError(f"--egress-ca-file {path}: no PEM certificate found "
+                         "(expected -----BEGIN CERTIFICATE-----)")
+    out: list[str] = []
+    for kind, body in blocks:
+        if kind != "CERTIFICATE":
+            raise ValueError(f"--egress-ca-file {path}: contains a {kind} block; only CERTIFICATE blocks are accepted")
+        b64 = "".join(body.split())
+        try:
+            der = base64.b64decode(b64, validate=True)
+        except ValueError:
+            raise ValueError(f"--egress-ca-file {path}: a certificate block is not valid Base-64") from None
+        if not der or der[0] != 0x30:
+            raise ValueError(f"--egress-ca-file {path}: a certificate block is not a DER certificate")
+        problem = _openssl_ca_problem(b64)
+        if problem:
+            raise ValueError(f"--egress-ca-file {path}: {problem}")
+        wrapped = "\n".join(b64[i:i + 64] for i in range(0, len(b64), 64))
+        out.append(f"-----BEGIN CERTIFICATE-----\n{wrapped}\n-----END CERTIFICATE-----\n")
+    return "".join(out).encode("ascii")
+
+
+def install_egress_ca(root: Path, pem: bytes) -> str:
+    """Write the validated bundle under the api's data volume, atomically
+    (temp file in the same directory, fsync, os.replace). Idempotent: an
+    identical file is left alone. Returns the path the api sees."""
+    dest = root / EGRESS_CA_DEST
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        if dest.read_bytes() == pem:
+            info(f"inspection CA bundle already in place ({EGRESS_CA_DEST})")
+            return EGRESS_CA_CONTAINER_PATH
+    except FileNotFoundError:
+        pass
+    tmp = dest.with_name(dest.name + f".tmp-{os.getpid()}")
+    try:
+        with open(tmp, "wb") as fh:
+            fh.write(pem)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.chmod(tmp, 0o644)      # a public certificate; the api (another uid) must read it
+        os.replace(tmp, dest)
+    except OSError as e:
+        try:
+            tmp.unlink()
+        except FileNotFoundError:
+            pass
+        fail(f"could not write the inspection CA bundle to {dest}: {e}")
+    ok(f"inspection CA bundle written to {EGRESS_CA_DEST} ({pem.count(b'BEGIN CERTIFICATE')} certificate(s))")
+    return EGRESS_CA_CONTAINER_PATH
+
+
+def enable_egress_env(env_path: Path, *, proxy: str | None, no_proxy: str | None,
+                      ca_path: str | None) -> None:
+    """Line-surgery the outbound-network installation layer into .env
+    (idempotent; operator edits elsewhere survive). Only the values given are
+    written."""
+    values: dict[str, str] = {}
+    if proxy:
+        values["EGRESS_HTTPS_PROXY"] = proxy
+    if no_proxy:
+        values["EGRESS_NO_PROXY"] = no_proxy
+    if ca_path:
+        values["OUTBOUND_HTTPS_CA_FILE"] = ca_path
+    if not values:
+        return
+    splice_env_values(
+        env_path, values,
+        ["# ---- Outbound network — written by install.py --https-proxy / --no-proxy / --egress-ca-file ----",
+         "# Installation defaults; Platform -> Configuration -> Outbound network wins over them."],
+        "outbound network variables")
+
+
 def augment_profiles_for_tls(env_path: Path) -> None:
     """Ensure COMPOSE_PROFILES carries the mesh profiles. Line surgery."""
     lines = env_path.read_text().splitlines()
@@ -6278,6 +6465,20 @@ def main() -> None:
                          "ENABLE_SNMP_DISCOVERY=true + SNMP_CIDR_RANGES in .env "
                          "(line surgery on an existing .env). Absent flag keeps "
                          "discovery off (the opt-in default).")
+    ap.add_argument("--https-proxy", default=None, metavar="URL",
+                    help="Reach the internet through this HTTPS proxy (http://host:port or "
+                         "https://host:port): sets EGRESS_HTTPS_PROXY in .env for every outbound "
+                         "feature. No credentials here — enter them in Platform -> Configuration -> "
+                         "Outbound network, where they are sealed. That page wins over this value.")
+    ap.add_argument("--no-proxy", default=None, metavar="LIST",
+                    help="Comma-separated hosts, .domains, IPs or CIDRs that connect directly, not "
+                         "through --https-proxy (sets EGRESS_NO_PROXY). Private addresses and "
+                         "single-label names always connect directly.")
+    ap.add_argument("--egress-ca-file", type=Path, default=None, metavar="PEM",
+                    help="PEM bundle of your TLS-inspection gateway's CA certificate(s). Copied to "
+                         "data/api/egress/ and ADDED to the trust store of outbound connections "
+                         "only (OUTBOUND_HTTPS_CA_FILE); internal service TLS is unaffected and "
+                         "verification is never disabled. No private keys.")
     ap.add_argument("--verify-custody", action="store_true",
                     help="Read-only: compare every key under data/tls and every "
                          "credential file under data/secrets with the reader table "
@@ -6330,6 +6531,19 @@ def main() -> None:
                 fail(f"--snmp-discovery: {c!r} is not a valid CIDR "
                      "(e.g. 10.70.0.0/16)")
         args.snmp_discovery = ",".join(cidrs)
+
+    # Outbound network: validate at the boundary (§3) BEFORE any install step,
+    # so a bad proxy or CA file fails fast, not after compose up.
+    egress_ca_pem: bytes | None = None
+    try:
+        if args.https_proxy is not None:
+            args.https_proxy = validate_https_proxy(args.https_proxy)
+        if args.no_proxy is not None:
+            args.no_proxy = validate_no_proxy(args.no_proxy)
+        if args.egress_ca_file is not None:
+            egress_ca_pem = validate_egress_ca_file(args.egress_ca_file)
+    except ValueError as e:
+        fail(str(e))
 
     # External-broker mode: the embedded Kafka must not start, and the
     # bootstrap list must actually be usable. Reachability is best-effort
@@ -6571,6 +6785,12 @@ def main() -> None:
 
     step("preparing data directories", stage="data-dirs")
     ensure_data_dirs(root)
+    # Outbound network seed (after the data tree exists, before anything
+    # starts): the CA bundle under the api's volume, the variables in .env.
+    if args.https_proxy or args.no_proxy or egress_ca_pem is not None:
+        ca_container_path = install_egress_ca(root, egress_ca_pem) if egress_ca_pem is not None else None
+        enable_egress_env(env_path, proxy=args.https_proxy, no_proxy=args.no_proxy,
+                          ca_path=ca_container_path)
     # Tracker 367 layer 1: every client reads its service credential from a
     # mounted file, so the files must exist (and match .env) before anything
     # starts — on a fresh install, a re-run, and the --no-start path alike.

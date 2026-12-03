@@ -30,6 +30,7 @@ import (
 
 	"netops/backend/internal/advisory"
 	"netops/backend/internal/advisory/corpus"
+	"netops/backend/internal/egress"
 	"netops/backend/internal/vendorprofile"
 )
 
@@ -399,7 +400,12 @@ type SourceStatus struct {
 	NextDue     *time.Time `json:"next_due"`
 	LastError   string     `json:"last_error,omitempty"`
 	ErrorClass  string     `json:"error_class,omitempty"`
-	Docs        int        `json:"docs"`
+	// Hint is the shared Outbound network sentence when LastError is an
+	// egress failure the administrator fixes there (an untrusted TLS
+	// inspection certificate, a proxy refusal); HintDoc links its docs page.
+	Hint    string `json:"hint,omitempty"`
+	HintDoc string `json:"hint_doc,omitempty"`
+	Docs    int    `json:"docs"`
 	// FreshnessSeconds is the age of the last success (-1 = never).
 	FreshnessSeconds int64    `json:"freshness_seconds"`
 	Backlog          int      `json:"backlog"`
@@ -422,6 +428,9 @@ func (s *Syncer) Status(ctx context.Context) []SourceStatus {
 			LastAttempt: tptr(st.LastAttempt), LastSuccess: tptr(st.LastSuccess), NextDue: tptr(st.NextDue)}
 		if !st.LastSuccess.IsZero() {
 			row.FreshnessSeconds = int64(now.Sub(st.LastSuccess).Seconds())
+		}
+		if h := egress.ExplainText(st.LastError); h != "" {
+			row.Hint, row.HintDoc = h, egress.DocPath
 		}
 		switch src.Kind {
 		case KindKEV:

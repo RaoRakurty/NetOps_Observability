@@ -89,6 +89,13 @@ A controller is one witness, not the truth. Its observations carry the `manageme
 
 Because controller observations are cited evidence on the correlation object, [Iris](/iris-ai/overview) can answer what the controller reported for a case, whether the case is corroborated or controller-only, and which evidence streams disagree. Iris narrates the persisted evidence set; it never re-scores it.
 
+:::tip Behind a proxy or TLS inspection?
+If a cloud-hosted controller fails with *certificate signed by unknown authority* or times out, Correlix probably cannot reach a cloud-hosted controller through your network. Set your
+HTTPS proxy, or trust your TLS-inspection gateway's CA, in **Platform →
+Configuration → Outbound network** — see
+[Outbound network, proxies & TLS inspection](/administration/outbound-network).
+:::
+
 ## Related
 
 - [Monitor wireless](/infrastructure/wireless) for the inventory the Catalyst 9800 connector fills.

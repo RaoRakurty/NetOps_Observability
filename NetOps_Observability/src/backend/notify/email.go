@@ -6,6 +6,7 @@ package notify
 import (
 	"bytes"
 	"crypto/tls"
+	"crypto/x509"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -14,6 +15,7 @@ import (
 	"net/smtp"
 	"net/textproto"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"netops/backend/models"
@@ -197,6 +199,33 @@ func buildMixed(from string, to []string, subject, htmlBody string, atts []Attac
 // once per alert, with the dispatcher fanning out a goroutine per channel per
 // alert. Every other notify channel is capped at 10-15s; email was the only
 // unbounded one. Hence the hand-rolled conversation below instead of SendMail.
+// smtpRoots is the injected outbound trust pool (internal/egress: the system
+// store PLUS the inspection CAs saved in Platform → Outbound network), for a
+// relay whose STARTTLS certificate a TLS-inspecting gateway re-signs. Package
+// state in the style of collectors/mesh_client.go: Email values are built from
+// several constructors with no injection path of their own. nil = the system
+// store (unchanged behaviour). Verification is never disabled.
+var smtpRoots atomic.Pointer[func() *x509.CertPool]
+
+// SetOutboundRoots installs the outbound trust-pool source for SMTP TLS.
+// nil restores the system store.
+func SetOutboundRoots(f func() *x509.CertPool) {
+	if f == nil {
+		smtpRoots.Store(nil)
+		return
+	}
+	smtpRoots.Store(&f)
+}
+
+// smtpTLSConfig is the verifying client config for one relay.
+func smtpTLSConfig(host string) *tls.Config {
+	c := &tls.Config{ServerName: host, MinVersion: tls.VersionTLS12}
+	if p := smtpRoots.Load(); p != nil {
+		c.RootCAs = (*p)() // nil from the source = system store
+	}
+	return c
+}
+
 const (
 	smtpDialTimeout = 10 * time.Second // TCP (+TLS handshake on the 465 path)
 	smtpDeadline    = 60 * time.Second // whole conversation, greeting → QUIT
@@ -220,7 +249,7 @@ func (e *Email) dial(host string) (net.Conn, error) {
 	if e.tlsOnConnect {
 		// Implicit TLS (port 465): the handshake happens inside the dial, so it
 		// is covered by the dialer timeout.
-		conn, err = tls.DialWithDialer(d, "tcp", e.host, &tls.Config{ServerName: host, MinVersion: tls.VersionTLS12})
+		conn, err = tls.DialWithDialer(d, "tcp", e.host, smtpTLSConfig(host))
 	} else {
 		conn, err = d.Dial("tcp", e.host)
 	}
@@ -263,7 +292,7 @@ func (e *Email) sendRaw(msg []byte) error {
 		// STARTTLS path (port 587/25) — upgrade when the server offers it, which
 		// is what smtp.SendMail did before we replaced it for the deadlines.
 		if ok, _ := c.Extension("STARTTLS"); ok {
-			if err := c.StartTLS(&tls.Config{ServerName: host, MinVersion: tls.VersionTLS12}); err != nil {
+			if err := c.StartTLS(smtpTLSConfig(host)); err != nil {
 				return err
 			}
 		}

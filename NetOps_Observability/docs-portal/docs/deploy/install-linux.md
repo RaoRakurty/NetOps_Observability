@@ -131,6 +131,9 @@ Every run also writes `data/install-timing.json` with one row per installer stag
 | `--profiles CSV` | Compose profiles to activate. Default `embedded-bus,prober,osd,self-monitoring,sso`. |
 | `--broker-urls HOST:PORT[,...]` | Point every service at an external Kafka-compatible broker and disable the embedded bus. |
 | `--snmp-discovery CIDR[,CIDR]` | Enable SNMP discovery scoped to these ranges. Absent, discovery stays off. |
+| `--https-proxy URL` | Reach the internet through this HTTPS proxy (`EGRESS_HTTPS_PROXY`). No credentials in the URL. |
+| `--no-proxy LIST` | Hosts, `.domains`, IPs or CIDRs that connect directly, not through the proxy (`EGRESS_NO_PROXY`). |
+| `--egress-ca-file PEM` | Your TLS-inspection gateway's CA certificate(s), trusted for outbound connections only (`OUTBOUND_HTTPS_CA_FILE`). |
 | `--offline` | Air-gapped install: start from pre-loaded images, never build or pull. |
 | `--bundle IMAGES.tar.zst` | Load an image archive first. Implies `--offline`. |
 | `--reset-env` | Rotate secrets. On a never-started install this regenerates `.env` wholesale. |
@@ -139,6 +142,40 @@ Every run also writes `data/install-timing.json` with one row per installer stag
 | `--no-start` | Generate configuration without running `docker compose up`. |
 | `--progress-json` | Emit machine-readable progress markers alongside the human output. |
 | `--time-report` | Print the per-stage wall-clock table when the run ends. |
+
+## Behind a proxy or TLS inspection
+
+If the host reaches the internet only through an HTTPS proxy, or a gateway
+inspects TLS and re-signs certificates, tell the installer, so vendor advisories,
+Iris AI models, cloud connectors, ticketing and notifications work from the
+first minute:
+
+```bash
+python3 scripts/install.py --https-proxy http://proxy.example.com:3128 \
+  --no-proxy .corp.example,10.0.0.0/8 \
+  --egress-ca-file /path/to/inspection-ca.pem
+```
+
+- `--https-proxy` takes `http://host:port` or `https://host:port`. It refuses a
+  user name or password in the address, because `.env` is plain text: enter
+  proxy credentials afterwards in **Platform → Configuration → Outbound
+  network**, where they are sealed.
+- `--egress-ca-file` takes a PEM file of CA certificates. A server certificate,
+  an expired certificate or any private key is refused before the install
+  starts. The CA is added to the trust store of outbound connections only;
+  Correlix's internal service TLS is unaffected and certificate checking is
+  never turned off.
+- Each flag fails at once on a bad value, before any install step runs, and a
+  re-run with the same values changes nothing.
+
+Everything the flags set can be changed later on the Outbound network page,
+which wins over them. Without the flags, the standard `HTTPS_PROXY` and
+`NO_PROXY` variables of the api container are honoured as defaults. See
+[Outbound network, proxies & TLS inspection](/administration/outbound-network).
+
+The installer itself needs the registry and package mirrors: export
+`HTTPS_PROXY` in the shell and configure Docker's own proxy for image pulls, or
+use the [air-gapped install](/deploy/install-air-gapped).
 
 ## After the install
 

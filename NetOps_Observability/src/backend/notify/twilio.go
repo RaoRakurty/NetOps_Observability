@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"netops/backend/models"
+	"netops/backend/safehttp"
 )
 
 // Twilio sends SMS via the REST API. Requires an Account SID, an Auth
@@ -46,8 +47,12 @@ func NewTwilio(accountSID, authToken, from, recipients string) *Twilio {
 		accountSID: accountSID,
 		authToken:  authToken,
 		from:       from,
-		client:     &http.Client{Timeout: 15 * time.Second},
-		base:       DefaultTwilioAPIBase,
+		// safehttp: the SSRF-guarded client, which rides the platform's shared
+		// outbound transport (Outbound network proxy + inspection CAs) once
+		// the api installs it. api.twilio.com is public, so the guard costs
+		// nothing in production.
+		client: safehttp.Client(15 * time.Second),
+		base:   DefaultTwilioAPIBase,
 	}
 	for _, r := range strings.Split(recipients, ",") {
 		r = strings.TrimSpace(r)
@@ -63,8 +68,11 @@ func (t *Twilio) Name() string { return "twilio" }
 // WithEndpoint points the sender at another REST origin (an httptest server).
 // Returns the receiver so it composes with the constructor.
 func (t *Twilio) WithEndpoint(base string) *Twilio {
-	if b := strings.TrimRight(strings.TrimSpace(base), "/"); b != "" {
+	if b := strings.TrimRight(strings.TrimSpace(base), "/"); b != "" && b != DefaultTwilioAPIBase {
 		t.base = b
+		// A non-default origin is a test double (an httptest server on
+		// loopback), which the SSRF-guarded client would refuse by design.
+		t.client = &http.Client{Timeout: 15 * time.Second}
 	}
 	return t
 }

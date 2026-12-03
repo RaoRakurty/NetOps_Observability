@@ -18,6 +18,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"netops/backend/internal/egress"
 )
 
 // ProbeTimeout bounds one connection test end to end.
@@ -39,6 +41,11 @@ type ProbeResult struct {
 	ErrorClass string `json:"error_class,omitempty"`
 	HTTPStatus int    `json:"http_status,omitempty"`
 	TestedAt   string `json:"tested_at"`
+	// Hint is the shared Outbound network sentence when the failure is an
+	// egress one the platform administrator fixes there (TLS inspection
+	// certificate not trusted, proxy refusal); HintDoc links its docs page.
+	Hint    string `json:"hint,omitempty"`
+	HintDoc string `json:"hint_doc,omitempty"`
 }
 
 // ProbeProvider runs one connection test. The returned Completion carries the
@@ -56,6 +63,9 @@ func ProbeProvider(ctx context.Context, provider, key, model string) (ProbeResul
 	if err != nil {
 		res.ErrorClass = ClassifyProviderError(err)
 		res.HTTPStatus = ProviderStatusOf(err)
+		if h := egress.Explain(err); h != "" {
+			res.Hint, res.HintDoc = h, egress.DocPath
+		}
 		return res, Completion{Usage: c.Usage}
 	}
 	return res, c

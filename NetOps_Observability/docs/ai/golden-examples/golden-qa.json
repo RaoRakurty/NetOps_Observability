@@ -1568,6 +1568,29 @@
       "notes": "nav-leaf coverage (N-G1): Platform \u2192 Configuration \u2192 Cross-origin access (tracker 439)"
     },
     {
+      "id": "docs-204",
+      "category": "docs",
+      "question": "Why are my advisory sources unreachable with certificate signed by unknown authority?",
+      "expect": {
+        "slugs": [
+          "administration/outbound-network"
+        ]
+      },
+      "notes": "Outbound network (2026-12-03): a TLS-inspecting gateway re-signs outbound certificates; the fix is trusting its CA"
+    },
+    {
+      "id": "docs-205",
+      "category": "docs",
+      "question": "How do I configure a proxy or a TLS inspection CA?",
+      "expect": {
+        "slugs": [
+          "administration/outbound-network"
+        ]
+      },
+      "nav": "platform/outbound-network",
+      "notes": "nav-leaf coverage (N-G1): Platform \u2192 Configuration \u2192 Outbound network (2026-12-03)"
+    },
+    {
       "id": "intent-001",
       "category": "intent",
       "question": "show me the top talkers",

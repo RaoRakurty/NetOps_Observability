@@ -196,14 +196,47 @@ func NormalizeProvider(s string) string {
 
 // providerKey resolves a provider's API key: its own env var, else the legacy
 // COPILOT_API_KEY when this provider is the configured COPILOT_PROVIDER.
-var providerHTTP = &http.Client{Timeout: 60 * time.Second}
+//
+// The provider client rides the platform's shared outbound transport
+// (internal/egress: the Outbound network proxy and inspection CAs) once the
+// api installs it with SetProviderTransport; until then (tests, embedders) it
+// is a plain client on the system trust store. Package state for the same
+// reason as defaultEgressScrub below: ProviderDo is a free function called
+// from many places, background jobs included.
+const providerTimeout = 60 * time.Second
+
+var (
+	providerEgress  atomic.Pointer[http.Client] // the shared outbound transport, installed at boot
+	providerTestRT  atomic.Pointer[http.Client] // SwapProviderHTTPForTest — wins over both
+	providerDefault = &http.Client{Timeout: providerTimeout}
+)
+
+// SetProviderTransport installs the shared outbound transport for every model
+// provider call. nil restores the plain client.
+func SetProviderTransport(rt http.RoundTripper) {
+	if rt == nil {
+		providerEgress.Store(nil)
+		return
+	}
+	providerEgress.Store(&http.Client{Timeout: providerTimeout, Transport: rt})
+}
+
+// providerClient is the client every provider exchange uses.
+func providerClient() *http.Client {
+	if c := providerTestRT.Load(); c != nil {
+		return c
+	}
+	if c := providerEgress.Load(); c != nil {
+		return c
+	}
+	return providerDefault
+}
 
 // SwapProviderHTTPForTest replaces the provider HTTP client and returns a
 // restore func — tests only (the DLP egress capture uses it).
 func SwapProviderHTTPForTest(c *http.Client) (restore func()) {
-	prev := providerHTTP
-	providerHTTP = c
-	return func() { providerHTTP = prev }
+	prev := providerTestRT.Swap(c)
+	return func() { providerTestRT.Store(prev) }
 }
 
 // ProviderStatusError is a non-2xx provider answer. The status decides whether
@@ -477,7 +510,7 @@ func providerDoOnce(ctx context.Context, urlStr string, headers map[string]strin
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}
-	resp, err := providerHTTP.Do(req)
+	resp, err := providerClient().Do(req)
 	if err != nil {
 		err = scrubURLError(err)
 		applog.Error("copilot", "provider request failed", map[string]any{"provider": provider, "err": err.Error()})
