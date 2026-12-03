@@ -185,14 +185,3 @@ func TestRangeConstraint(t *testing.T) {
 		t.Fatal("nextTrain")
 	}
 }
-
-func TestSameVendor(t *testing.T) {
-	for _, c := range [][2]string{{"cisco", "Cisco"}, {"fortinet", "Fortinet PSIRT"}, {"Juniper", "Juniper Networks"}, {"", "Cisco"}, {"Palo Alto Networks", "paloalto"}, {"aruba", "HPE Aruba Networking"}, {"hp", "HPE Aruba Networking"}} {
-		if !sameVendor(c[0], c[1]) {
-			t.Errorf("sameVendor(%q,%q) = false", c[0], c[1])
-		}
-	}
-	if sameVendor("juniper", "Cisco") {
-		t.Error("juniper != cisco")
-	}
-}

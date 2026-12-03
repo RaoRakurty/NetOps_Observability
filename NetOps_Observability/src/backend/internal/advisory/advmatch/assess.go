@@ -78,6 +78,17 @@ type Verdict struct {
 	State      string
 	Reason     string
 	Candidates []Candidate
+	// Applicable, when non-nil, is the COMPLETE set of this assessor's
+	// advisories that name the device's vendor and platform (keyed
+	// source+"\x00"+advisory id), matched or not. A stored row of this
+	// assessor outside it never applied to the device — its product was
+	// re-identified (a cEdge first read as classic IOS, 2026-12-03) or an
+	// earlier, looser match wrote it (a Cisco vEdge matched to an Arista
+	// VeloCloud advisory) — and Reconcile REMOVES it: moving it to
+	// not_affected would claim the device was once affected by it. nil means
+	// the assessor cannot say (no version, no vendor, no data), and every
+	// stored row is kept and reconciled by state as before.
+	Applicable map[string]bool
 }
 
 // Assessor is one advisory provider.
@@ -102,10 +113,12 @@ type CorpusAssessor struct {
 	sources map[string]bool
 }
 
-// NewCorpusAssessor builds the assessor over every corpus source.
-func NewCorpusAssessor(store corpus.Store) (*CorpusAssessor, error) {
+// NewCorpusAssessor builds the assessor over every corpus source. vid
+// resolves vendor families (advsync.VendorIdentity in production): an
+// advisory is matched to a device only when both are the same vendor family.
+func NewCorpusAssessor(store corpus.Store, vid corpus.VendorIdentity) (*CorpusAssessor, error) {
 	srcs := advisory.CorpusSources()
-	p, err := corpus.NewLocalProvider(advisory.SourceVendorPSIRT, store, srcs...)
+	p, err := corpus.NewLocalProvider(advisory.SourceVendorPSIRT, store, vid, srcs...)
 	if err != nil {
 		return nil, err
 	}
@@ -143,11 +156,18 @@ func (a *CorpusAssessor) Assess(ctx context.Context, d Device) (Verdict, error) 
 	if err != nil {
 		return Verdict{}, err
 	}
+	var applicable map[string]bool
+	if as.Applicable != nil {
+		applicable = make(map[string]bool, len(as.Applicable))
+		for _, r := range as.Applicable {
+			applicable[r.Source+"\x00"+r.ID] = true
+		}
+	}
 	switch as.State {
 	case corpus.StateUnassessed:
-		return Verdict{State: VerdictUnassessed, Reason: as.Reason}, nil
+		return Verdict{State: VerdictUnassessed, Reason: as.Reason, Applicable: applicable}, nil
 	case corpus.StateNotAffected:
-		return Verdict{State: VerdictNotAffected}, nil
+		return Verdict{State: VerdictNotAffected, Applicable: applicable}, nil
 	}
 	byID := map[string]*Candidate{}
 	var order []string
@@ -177,7 +197,7 @@ func (a *CorpusAssessor) Assess(ctx context.Context, d Device) (Verdict, error) 
 			c.KEV = true
 		}
 	}
-	out := Verdict{State: VerdictAffected}
+	out := Verdict{State: VerdictAffected, Applicable: applicable}
 	for _, k := range order {
 		c := byID[k]
 		c.CVEs = dedupCVEs(c.CVEs)

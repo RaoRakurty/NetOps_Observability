@@ -48,12 +48,25 @@ type Assessment struct {
 	// for this platform could not be interpreted and that matched nothing.
 	// Non-empty without matches → State is unassessed (ReasonUnparsed).
 	Uninterpretable []string
+	// Applicable is, once the device's vendor family and platform key are
+	// resolved, EVERY advisory that names that (family, platform) — matched or
+	// not, possibly none. A stored verdict for an advisory outside it does not
+	// apply to the device at all (its product was re-identified, or an earlier
+	// looser match wrote it). nil means the device could not be resolved that
+	// far (no version, no platform, no vendor, empty corpus): nothing can be
+	// said about what does not apply.
+	Applicable []AdvisoryRef
 }
 
-// Index is an immutable, in-memory match index over a set of advisories.
+// Index is an immutable, in-memory match index over a set of advisories,
+// keyed by (vendor family, platform key).
 type Index struct {
 	byKey      map[string][]entry
 	advisories int
+	vid        VendorIdentity
+	// unattributed counts affected platforms whose vendor family could not be
+	// established: they are not indexed, so they match no device.
+	unattributed int
 }
 
 type entry struct {
@@ -64,18 +77,26 @@ type entry struct {
 	na    map[string]bool   // NotAffectedVersions keys
 }
 
-// BuildIndex indexes advisories by platform key. The slice is copied, so the
-// caller may reuse it.
-func BuildIndex(advs []Advisory) *Index {
+// BuildIndex indexes advisories by (vendor family, platform key), the vendor
+// family of each affected platform resolved through vid. A platform whose
+// family cannot be resolved is not indexed — it matches no device — and a nil
+// vid resolves nothing (fail closed). The slice is copied, so the caller may
+// reuse it.
+func BuildIndex(advs []Advisory, vid VendorIdentity) *Index {
 	own := make([]Advisory, len(advs))
 	copy(own, advs)
-	ix := &Index{byKey: map[string][]entry{}, advisories: len(own)}
+	ix := &Index{byKey: map[string][]entry{}, advisories: len(own), vid: vid}
 	for i := range own {
 		a := &own[i]
 		for j := range a.Vulnerabilities {
 			v := &a.Vulnerabilities[j]
 			for k := range v.Platforms {
 				p := &v.Platforms[k]
+				fam, ok := platformFamily(vid, a, p)
+				if !ok {
+					ix.unattributed++
+					continue
+				}
 				e := entry{adv: a, vuln: v, plat: p, exact: map[string]string{}, na: map[string]bool{}}
 				for _, ver := range p.Versions {
 					if key := VersionKey(ver); key != "" {
@@ -87,7 +108,8 @@ func BuildIndex(advs []Advisory) *Index {
 						e.na[key] = true
 					}
 				}
-				ix.byKey[p.Key] = append(ix.byKey[p.Key], e)
+				fk := familyKey(fam, p.Key)
+				ix.byKey[fk] = append(ix.byKey[fk], e)
 			}
 		}
 	}
@@ -97,12 +119,19 @@ func BuildIndex(advs []Advisory) *Index {
 // Len is the number of advisories indexed.
 func (ix *Index) Len() int { return ix.advisories }
 
-// Covers reports whether any indexed advisory names the platform key.
-func (ix *Index) Covers(key string) bool { return len(ix.byKey[key]) > 0 }
+// Unattributed is the number of affected platforms left out of the index
+// because their vendor family could not be established.
+func (ix *Index) Unattributed() int { return ix.unattributed }
+
+// Covers reports whether any indexed advisory names the platform key for the
+// vendor family.
+func (ix *Index) Covers(family, key string) bool { return len(ix.byKey[familyKey(family, key)]) > 0 }
 
 // Assess matches one device. Order of checks is the honesty order: no version
-// → unassessed; no platform → unassessed; empty corpus → unassessed; platform
-// the corpus never mentions → unassessed; otherwise affected / not affected.
+// → unassessed; no platform → unassessed; empty corpus → unassessed; vendor
+// that resolves to no family → unassessed; a (vendor family, platform) the
+// corpus never mentions → unassessed; otherwise affected / not affected. An
+// advisory is considered ONLY when its vendor family equals the device's.
 func (ix *Index) Assess(q advisory.Query) Assessment {
 	ver := NormalizeVersion(q.Version)
 	if ver == "" {
@@ -115,17 +144,20 @@ func (ix *Index) Assess(q advisory.Query) Assessment {
 	if ix == nil || ix.advisories == 0 {
 		return Assessment{State: StateUnassessed, Reason: ReasonEmptyCorpus}
 	}
-	if !ix.Covers(key) {
-		return Assessment{State: StateUnassessed, Reason: ReasonPlatformUnknown}
+	fam, ok := deviceFamily(ix.vid, q.Vendor)
+	if !ok {
+		return Assessment{State: StateUnassessed, Reason: ReasonNoVendor}
+	}
+	if !ix.Covers(fam, key) {
+		return Assessment{State: StateUnassessed, Reason: ReasonPlatformUnknown, Applicable: []AdvisoryRef{}}
 	}
 	vkey := VersionKey(ver)
 	seen := map[string]bool{}
 	unparsed := map[string]bool{}
+	applicable := map[AdvisoryRef]bool{}
 	var out []Match
-	for _, e := range ix.byKey[key] {
-		if !sameVendor(q.Vendor, e.plat.Vendor) {
-			continue
-		}
+	for _, e := range ix.byKey[familyKey(fam, key)] {
+		applicable[AdvisoryRef{Source: e.adv.Source, ID: e.adv.ID}] = true
 		m, ok := matchEntry(e, ver, vkey)
 		if !ok {
 			if len(e.plat.Unparsed) > 0 {
@@ -151,13 +183,28 @@ func (ix *Index) Assess(q advisory.Query) Assessment {
 		return a.CVE < b.CVE
 	})
 	un := sortedKeys(unparsed)
+	refs := sortedRefs(applicable)
 	switch {
 	case len(out) > 0:
-		return Assessment{State: StateAffected, Matches: out, Uninterpretable: un}
+		return Assessment{State: StateAffected, Matches: out, Uninterpretable: un, Applicable: refs}
 	case len(un) > 0:
-		return Assessment{State: StateUnassessed, Reason: ReasonUnparsed, Uninterpretable: un}
+		return Assessment{State: StateUnassessed, Reason: ReasonUnparsed, Uninterpretable: un, Applicable: refs}
 	}
-	return Assessment{State: StateNotAffected}
+	return Assessment{State: StateNotAffected, Applicable: refs}
+}
+
+func sortedRefs(m map[AdvisoryRef]bool) []AdvisoryRef {
+	out := make([]AdvisoryRef, 0, len(m))
+	for r := range m {
+		out = append(out, r)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Source != out[j].Source {
+			return out[i].Source < out[j].Source
+		}
+		return out[i].ID < out[j].ID
+	})
+	return out
 }
 
 func matchEntry(e entry, ver, vkey string) (Match, bool) {

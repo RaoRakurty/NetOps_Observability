@@ -44,7 +44,7 @@ func fullIndex(t *testing.T) *Index {
 	j := junosAdvisory(t)
 	ApplyKEV(&j, cat)
 	all = append(all, j)
-	return BuildIndex(all)
+	return BuildIndex(all, testVendors{})
 }
 
 func TestAssessVersionMatching(t *testing.T) {
@@ -116,8 +116,9 @@ func TestAssessVersionMatching(t *testing.T) {
 		{"arista", "EOS", "4.36.3", StateNotAffected, nil},
 		{"arista", "EOS", "4.37.1", StateNotAffected, nil},
 		{"arista", "EOS", "4.27.5", StateNotAffected, nil},
-		// Wrong vendor for the platform key: no match
-		{"juniper", "IOS-XE", "17.3.2a", StateNotAffected, nil},
+		// Wrong vendor for the platform key: the platform is not covered FOR
+		// THIS VENDOR — unassessed, never "not affected" on Cisco's data.
+		{"juniper", "IOS-XE", "17.3.2a", StateUnassessed, nil},
 	}
 	for _, c := range cases {
 		got := ix.Assess(advisory.Query{Vendor: c.vendor, Platform: c.platform, Version: c.version})
@@ -161,7 +162,7 @@ func TestAssessUnparsedIsUnassessed(t *testing.T) {
 		t.Fatal(err)
 	}
 	ha := csafAdvisory(t, "fortinet-csaf-fg-ir-26-273.json", advisory.SourceFortinetCSAF)
-	ix := BuildIndex([]Advisory{odd, ha})
+	ix := BuildIndex([]Advisory{odd, ha}, testVendors{})
 	// Matches nothing interpretable → unassessed, naming the advisory.
 	got := ix.Assess(advisory.Query{Vendor: "fortinet", Platform: "FortiOS", Version: "7.2.14"})
 	if got.State != StateUnassessed || got.Reason != ReasonUnparsed || !slices.Equal(got.Uninterpretable, []string{"fortinet-csaf/FG-IR-99-001"}) {
@@ -177,7 +178,7 @@ func TestAssessUnparsedIsUnassessed(t *testing.T) {
 	if err := s.Put(ctx, odd); err != nil {
 		t.Fatal(err)
 	}
-	p, err := NewLocalProvider(advisory.SourceFortinetCSAF, s, advisory.SourceFortinetCSAF)
+	p, err := NewLocalProvider(advisory.SourceFortinetCSAF, s, testVendors{}, advisory.SourceFortinetCSAF)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -204,7 +205,7 @@ func TestAssessUnassessedIsNeverNotAffected(t *testing.T) {
 			t.Errorf("%+v: %s (%s), want unassessed (%s)", c.q, got.State, got.Reason, c.reason)
 		}
 	}
-	if got := BuildIndex(nil).Assess(advisory.Query{Platform: "IOS-XE", Version: "17.3.2a"}); got.State != StateUnassessed || got.Reason != ReasonEmptyCorpus {
+	if got := BuildIndex(nil, testVendors{}).Assess(advisory.Query{Platform: "IOS-XE", Version: "17.3.2a"}); got.State != StateUnassessed || got.Reason != ReasonEmptyCorpus {
 		t.Fatalf("empty corpus = %+v", got)
 	}
 }
@@ -212,7 +213,7 @@ func TestAssessUnassessedIsNeverNotAffected(t *testing.T) {
 func TestLocalProviderStates(t *testing.T) {
 	ctx := context.Background()
 	s, _ := newStore(t, FileStoreOptions{})
-	p, err := NewCiscoCSAFProvider(s)
+	p, err := NewCiscoCSAFProvider(s, testVendors{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -272,7 +273,7 @@ func TestLocalProviderStates(t *testing.T) {
 func TestLocalProviderSeverityMapping(t *testing.T) {
 	ctx := context.Background()
 	s, _ := newStore(t, FileStoreOptions{})
-	p, err := NewLocalProvider("psirt", s, advisory.CorpusSources()...)
+	p, err := NewLocalProvider("psirt", s, testVendors{}, advisory.CorpusSources()...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -306,16 +307,16 @@ func TestLocalProviderSeverityMapping(t *testing.T) {
 
 func TestNewLocalProviderValidation(t *testing.T) {
 	s, _ := newStore(t, FileStoreOptions{})
-	if _, err := NewLocalProvider("", s, advisory.SourceCiscoCSAF); err == nil {
+	if _, err := NewLocalProvider("", s, testVendors{}, advisory.SourceCiscoCSAF); err == nil {
 		t.Error("empty name accepted")
 	}
-	if _, err := NewLocalProvider("x", nil, advisory.SourceCiscoCSAF); err == nil {
+	if _, err := NewLocalProvider("x", nil, testVendors{}, advisory.SourceCiscoCSAF); err == nil {
 		t.Error("nil store accepted")
 	}
-	if _, err := NewLocalProvider("x", s); err == nil {
+	if _, err := NewLocalProvider("x", s, testVendors{}); err == nil {
 		t.Error("no sources accepted")
 	}
-	if _, err := NewLocalProvider("x", s, advisory.SourceOfflineFeed); !errors.Is(err, ErrUnknownSource) {
+	if _, err := NewLocalProvider("x", s, testVendors{}, advisory.SourceOfflineFeed); !errors.Is(err, ErrUnknownSource) {
 		t.Errorf("offline-feed is not a corpus source: %v", err)
 	}
 }
