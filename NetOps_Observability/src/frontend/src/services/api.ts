@@ -2259,6 +2259,20 @@ export type AdvisoriesResponse = {
   page: { limit: number; offset: number; total: number; complete: boolean };
 };
 
+export type AdvisorySourceStatus = {
+  id: string;
+  vendors: string[];
+  kind: string;
+  state: string;
+  last_success: string | null;
+  last_error?: string;
+  docs: number;
+  backlog: number;
+  cadence: string;
+  coverage?: string;
+  gap?: string;
+};
+
 export type AdvisoryRemediation = { category: string; text?: string; url?: string };
 
 export type AdvisoryDetail = {
@@ -7809,6 +7823,11 @@ export const api = {
   vulns: (limit = 500) => request<VulnsResponse>(`/api/vulns?limit=${limit}`),
   advisories: (view: "advisory" | "device" = "advisory", limit = 1000) =>
     request<AdvisoriesResponse>(`/api/advisories?view=${view}&limit=${limit}`),
+  advisoryDevice: (id: string) =>
+    request<AdvisoryDevice>(`/api/advisories/device?id=${encodeURIComponent(id)}&state=all`),
+  // Platform owner only (403 for everyone else): the sync's per-source status.
+  advisorySources: () => request<{ enabled: boolean; sources: AdvisorySourceStatus[] }>(`/api/platform/advisory-sources`),
+  advisorySyncNow: () => request<{ started: boolean }>(`/api/platform/advisory-sources`, { method: "POST" }),
   advisoryDetail: (source: string, id: string) =>
     request<AdvisoryDetail>(`/api/advisories/detail?source=${encodeURIComponent(source)}&id=${encodeURIComponent(id)}`),
   compliance: (limit = 500) => request<ComplianceResponse>(`/api/compliance?limit=${limit}`),
