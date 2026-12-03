@@ -118,7 +118,7 @@ var navPageDocs = map[string]navPage{
 	"explore/saved":   {Label: "Explore → Saved Searches", Docs: []pageDoc{wholePage("explore/saved-searches")}},
 
 	// Security
-	"security/overview": {Label: "Security → Security Overview", Docs: []pageDoc{wholePage("security/security-overview"), wholePage("security/ctem"), wholePage("security/overview")}},
+	"security/overview":   {Label: "Security → Security Overview", Docs: []pageDoc{wholePage("security/security-overview"), wholePage("security/ctem"), wholePage("security/overview")}},
 	"security/advisories": {Label: "Security → Advisories & Exposures", Docs: []pageDoc{wholePage("security/vulnerabilities"), wholePage("security/run-a-scan")}},
 	// Exposures and Rules are Compliance tabs since 2026-12-03 (Exposure Stories
 	// was removed: security verdicts are not correlation evidence).
