@@ -53,6 +53,10 @@ type Store interface {
 	Apply(ctx context.Context, tenant string, rows []Match) error
 	// Touch stamps last_evaluated on existing rows of one tenant.
 	Touch(ctx context.Context, tenant string, keys []Key, at time.Time) error
+	// Remove deletes rows of ONE tenant in one transaction (rows whose
+	// advisory does not apply to the device at all). Each key is confined to
+	// tenant whatever TenantID it carries; a key with no row is not an error.
+	Remove(ctx context.Context, tenant string, keys []Key) error
 	// List returns the rows the principal may see, filtered.
 	List(ctx context.Context, p Principal, f Filter) ([]Match, error)
 }
@@ -242,6 +246,34 @@ func (s *FileStore) Touch(_ context.Context, tenant string, keys []Key, at time.
 	return s.flushLocked()
 }
 
+// Remove implements Store.
+func (s *FileStore) Remove(_ context.Context, tenant string, keys []Key) error {
+	if len(keys) == 0 {
+		return nil
+	}
+	t := NormTenant(tenant)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	prev := make(map[Key]Match, len(keys))
+	for _, k := range keys {
+		k.TenantID = t // a removal can only ever name the batch's own tenant
+		if old, ok := s.rows[k]; ok {
+			prev[k] = old
+			delete(s.rows, k)
+		}
+	}
+	if len(prev) == 0 {
+		return nil
+	}
+	if err := s.flushLocked(); err != nil {
+		for k, old := range prev { // roll back: memory never runs ahead of disk
+			s.rows[k] = old
+		}
+		return fmt.Errorf("advmatch: persist: %w", err)
+	}
+	return nil
+}
+
 // List implements Store.
 func (s *FileStore) List(_ context.Context, p Principal, f Filter) ([]Match, error) {
 	out := []Match{}
@@ -373,6 +405,28 @@ func (p *pgStore) Touch(ctx context.Context, tenant string, keys []Key, at time.
 		    FROM unnest($1::text[], $2::text[], $3::text[]) AS k(device_id, source, advisory_id)
 		    WHERE m.tenant_id = $4 AND m.device_id = k.device_id AND m.source = k.source
 		      AND m.advisory_id = k.advisory_id`, devs, srcs, ids, t, at.UTC())
+		return err
+	})
+}
+
+func (p *pgStore) Remove(ctx context.Context, tenant string, keys []Key) error {
+	if len(keys) == 0 {
+		return nil
+	}
+	t := NormTenant(tenant)
+	devs := make([]string, 0, len(keys))
+	srcs := make([]string, 0, len(keys))
+	ids := make([]string, 0, len(keys))
+	for _, k := range keys {
+		devs, srcs, ids = append(devs, k.DeviceID), append(srcs, k.Source), append(ids, k.AdvisoryID)
+	}
+	// One tenant's RLS scope (cross=false) AND an explicit tenant predicate:
+	// a removal can never reach another tenant's row.
+	return p.db.WithTenant(ctx, t, false, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `DELETE FROM advisory_matches AS m
+		    USING unnest($1::text[], $2::text[], $3::text[]) AS k(device_id, source, advisory_id)
+		    WHERE m.tenant_id = $4 AND m.device_id = k.device_id AND m.source = k.source
+		      AND m.advisory_id = k.advisory_id`, devs, srcs, ids, t)
 		return err
 	})
 }

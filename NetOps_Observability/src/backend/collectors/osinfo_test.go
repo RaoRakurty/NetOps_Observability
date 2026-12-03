@@ -174,3 +174,84 @@ func TestResolveDeviceOSNeverInventsAcrossVendors(t *testing.T) {
 		t.Errorf("an unknown vendor resolved something: %+v", got)
 	}
 }
+
+// labCEdgeSysDescr is the inventory OS string of the reference lab's Catalyst
+// SD-WAN edges (cedge-40/60/80/81, C8000V in controller mode), read off the
+// live lab's PG inventory on 2026-12-03. It is the standard IOS-XE 16.x/17.x
+// sysDescr and it does NOT say "IOS XE": before the ios_xe markers learned the
+// release-train / Virtual XE shape, these edges resolved onto classic IOS and
+// the ~118 IOS-XE advisories for 17.3.2 missed them.
+const labCEdgeSysDescr = "Cisco IOS Software [Amsterdam], Virtual XE Software (X86_64_LINUX_IOSD-UNIVERSALK9-M), " +
+	"Version 17.3.2, RELEASE SOFTWARE (fc3)\r\nTechnical Support: http://www.cisco.com/techsupport\r\n" +
+	"Copyright (c) 1986-2020 by Cisco Systems, Inc.\r\nCompiled Sat 31-Oct-20 13:16 by mcpre"
+
+// TestResolveDeviceOSCiscoFamilies pins the Cisco product family for every
+// sysDescr shape the family markers have to tell apart. The IOS-XE rows are
+// the bug fixed 2026-12-03; the classic-IOS rows are the regression guard (an
+// UNIVERSALK9 image name is NOT an IOS-XE marker — classic 15.x images carry
+// it too); the IOS-XE 3.x ISR row pins the documented limitation (its sysDescr
+// reports the IOSd 15.x version, which IOS-XE advisories do not list, so it
+// stays on ios rather than becoming a false not-affected under ios_xe).
+func TestResolveDeviceOSCiscoFamilies(t *testing.T) {
+	for _, tc := range []struct {
+		name, os, osVersion string
+		product, version    string
+	}{
+		{name: "lab cEdge C8000V 17.3.2 (Amsterdam, Virtual XE)", os: labCEdgeSysDescr,
+			product: "ios_xe", version: "17.3.2"},
+		{name: "CSR1000v 16.9 (Fuji, Virtual XE)",
+			os:      "Cisco IOS Software [Fuji], Virtual XE Software (X86_64_LINUX_IOSD-UNIVERSALK9-M), Version 16.9.5, RELEASE SOFTWARE (fc1)",
+			product: "ios_xe", version: "16.9.5"},
+		{name: "ISR4K hardware 16.9 (Fuji, ISR Software)",
+			os:      "Cisco IOS Software [Fuji], ISR Software (X86_64_LINUX_IOSD-UNIVERSALK9-M), Version 16.9.4, RELEASE SOFTWARE (fc2)",
+			product: "ios_xe", version: "16.9.4"},
+		{name: "ASR1K hardware 17.6 (Bengaluru)",
+			os:      "Cisco IOS Software [Bengaluru], ASR1000 Software (X86_64_LINUX_IOSD-UNIVERSALK9-M), Version 17.6.5, RELEASE SOFTWARE (fc2)",
+			product: "ios_xe", version: "17.6.5"},
+		{name: "Catalyst 9300 17.12 (Dublin, CAT9K_IOSXE)",
+			os:      "Cisco IOS Software [Dublin], Catalyst L3 Switch Software (CAT9K_IOSXE), Version 17.12.3, RELEASE SOFTWARE (fc7)",
+			product: "ios_xe", version: "17.12.3"},
+		{name: "Catalyst 9300 17.15 ([IOSXE] train)",
+			os:      "Cisco IOS Software [IOSXE], Catalyst L3 Switch Software (CAT9K_IOSXE), Version 17.15.1, RELEASE SOFTWARE (fc3)",
+			product: "ios_xe", version: "17.15.1"},
+		{name: "Catalyst 3850 16.3 (Denali, no XE in the image name)",
+			os:      "Cisco IOS Software [Denali], Catalyst L3 Switch Software (CAT3K_CAA-UNIVERSALK9-M), Version 16.3.7, RELEASE SOFTWARE (fc4)",
+			product: "ios_xe", version: "16.3.7"},
+		{name: "Catalyst 9800 WLC 17.9 (Cupertino)",
+			os:      "Cisco IOS Software [Cupertino], C9800 Software (C9800_IOSXE-K9), Version 17.9.4a, RELEASE SOFTWARE (fc5)",
+			product: "ios_xe", version: "17.9.4a"},
+		{name: "IOS-XE 3.x Catalyst 4500 (says IOS-XE Software)",
+			os:      "Cisco IOS Software, IOS-XE Software, Catalyst 4500 L3 Switch Software (cat4500e-UNIVERSALK9-M), Version 03.06.06.E RELEASE SOFTWARE (fc1)",
+			product: "ios_xe", version: "03.06.06.E"},
+		{name: "show-version banner form", os: "Cisco IOS XE Software, Version 17.03.02",
+			product: "ios_xe", version: "17.03.02"},
+		{name: "classic IOS 15 Catalyst 2960-X (UNIVERSALK9 stays ios)",
+			os:      "Cisco IOS Software, C2960X Software (C2960X-UNIVERSALK9-M), Version 15.2(7)E3, RELEASE SOFTWARE (fc1)",
+			product: "ios", version: "15.2(7)E3"},
+		{name: "classic IOS 15 ISR G2",
+			os:      "Cisco IOS Software, C2900 Software (C2900-UNIVERSALK9-M), Version 15.7(3)M8, RELEASE SOFTWARE (fc1)",
+			product: "ios", version: "15.7(3)M8"},
+		{name: "IOS-XE 3.x ISR4K reporting its IOSd 15.x version (documented limitation)",
+			os:      "Cisco IOS Software, ISR Software (X86_64_LINUX_IOSD-UNIVERSALK9-M), Version 15.5(3)S9, RELEASE SOFTWARE (fc2)",
+			product: "ios", version: "15.5(3)S9"},
+		{name: "NX-OS",
+			os:      "Cisco NX-OS(tm) n9000, Software (n9000-dk9), Version 9.3(10), RELEASE SOFTWARE Copyright (c) 2002-2022 by Cisco Systems, Inc.",
+			product: "nx-os", version: "9.3(10)"},
+		{name: "IOS-XR",
+			os:      "Cisco IOS XR Software (Cisco ASR9K Series), Version 6.5.3[Default] Copyright (c) 2019 by Cisco Systems, Inc.",
+			product: "ios_xr", version: "6.5.3"},
+		{name: "ASA", os: "Cisco Adaptive Security Appliance Version 9.16(4)",
+			product: "asa", version: "9.16(4)"},
+		{name: "lab vEdge: Viptela SNMP agent, version from the row leaf", os: "Viptela SNMP agent", osVersion: "Version 20.6.1",
+			product: "viptela", version: "20.6.1"},
+		{name: "lab vEdge without a version leaf", os: "Viptela SNMP agent",
+			product: "viptela", version: ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := ResolveDeviceOS("cisco", tc.os, tc.osVersion)
+			if got.Product != tc.product || got.Version != tc.version {
+				t.Errorf("ResolveDeviceOS(cisco, %q, %q) = %+v, want product=%q version=%q", tc.os, tc.osVersion, got, tc.product, tc.version)
+			}
+		})
+	}
+}

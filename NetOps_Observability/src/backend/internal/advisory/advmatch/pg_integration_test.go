@@ -155,6 +155,48 @@ func TestAdvisoryMatchesRoundTripAndRLSPG(t *testing.T) {
 	}
 }
 
+// Remove (rows whose advisory does not apply to the device at all) is
+// confined to the batch's tenant: a key naming another tenant's row removes
+// nothing, and an unfiltered DELETE inside one tenant's scope cannot reach
+// another's rows (FORCE-RLS USING).
+func TestAdvisoryMatchesRemoveIsTenantScopedPG(t *testing.T) {
+	ps, st := pgFixture(t)
+	ctx := context.Background()
+	if err := st.Apply(ctx, "acme", []Match{pgRow("acme", "r1", "sa-1"), pgRow("acme", "r1", "sa-2")}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Apply(ctx, "globex", []Match{pgRow("globex", "r1", "sa-1")}); err != nil {
+		t.Fatal(err)
+	}
+	// acme's batch naming globex's row (same device id, same advisory) and a
+	// key that has no row: nothing of globex's is removed, no error.
+	if err := st.Remove(ctx, "acme", []Key{{TenantID: "globex", DeviceID: "r1", Source: advisory.SourceCiscoCSAF, AdvisoryID: "sa-1"},
+		{DeviceID: "nope", Source: advisory.SourceCiscoCSAF, AdvisoryID: "sa-9"}}); err != nil {
+		t.Fatal(err)
+	}
+	if g, _ := st.TenantRows(ctx, "globex"); len(g) != 1 {
+		t.Fatalf("acme's removal reached globex: %+v", g)
+	}
+	// The key above WAS acme's own (r1, sa-1) once confined to acme: removed.
+	a, _ := st.TenantRows(ctx, "acme")
+	if len(a) != 1 || a[0].AdvisoryID != "sa-2" {
+		t.Fatalf("acme rows after removal: %+v", a)
+	}
+	// FORCE-RLS: an unfiltered DELETE in acme's scope leaves globex intact.
+	if err := ps.DB().WithTenant(ctx, "acme", false, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `DELETE FROM advisory_matches`)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if g, _ := st.TenantRows(ctx, "globex"); len(g) != 1 {
+		t.Fatal("an unfiltered DELETE in acme's scope removed globex's row")
+	}
+	if a, _ := st.TenantRows(ctx, "acme"); len(a) != 0 {
+		t.Fatalf("acme rows: %+v", a)
+	}
+}
+
 func TestAdvisoryMatchesCheckConstraintPG(t *testing.T) {
 	ps, _ := pgFixture(t)
 	ctx := context.Background()
