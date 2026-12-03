@@ -105,7 +105,7 @@ enabling a framework changes what is reported, never what is collected.
 |---|---|
 | `Fail` on a hardening rule | Apply the remediation the finding carries, then re-scan |
 | `Fail` on an exposure probe | Restrict the management service at the seam, or turn it off |
-| `Fail` on an advisory match | Read the CVE and plan the upgrade. See [Review vendor advisories](/security/vulnerabilities) |
+| `Fail` on an advisory match | Read the CVE and plan the upgrade. See [Advisories & Exposures](/security/vulnerabilities) |
 | `Unknown` from a missing configuration | Turn on `FEATURE_CONFIG_BACKUP` and capture the device. See [Back up a device configuration](/security/config-backup) |
 | `Unknown` from an unresolved platform | Fix the device's vendor and OS on its inventory row |
 | `Unknown` from an unprovisioned feed | Provision the advisory feed |

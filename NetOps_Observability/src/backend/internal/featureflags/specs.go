@@ -119,6 +119,12 @@ func PlatformSpecs() []Spec {
 		{Env: "FEATURE_RCA_TICKETING", Label: "Tickets from root causes", Group: integrate, Apply: restart, Help: "Open tickets from confirmed root causes."},
 		{Env: "FEATURE_PROCESSORS", Label: "Pipeline processors", Group: integrate, Apply: live, Help: "Show the per-tenant log processor editor."},
 
+		// Owner 2026-12-02/03: pull every vendor's PUBLIC PSIRT feed (no
+		// credentials), on by default, one switch to turn it off. Read by the
+		// sync scheduler before every source (Live). Risky: it reaches out of
+		// the platform to a fixed list of vendor hosts.
+		{Env: "FEATURE_ADVISORY_SYNC", Label: "Vendor advisory sync", Group: analytics, Apply: live, Risky: true, Semantics: OnUnlessFalse,
+			Help: "Download vendors' public security advisories (Cisco, Fortinet, Palo Alto, Arista, HPE Aruba, CVE records and the CISA exploited list) every few hours and match them to your devices' software versions. Only a fixed list of vendor sites is contacted; no credentials are sent."},
 		{Env: "FEATURE_SECURITY_LANE", Label: "Security findings", Group: analytics, Apply: restart, Help: "Correlate security events with network faults."},
 		{Env: "FEATURE_ACTIVE_VERIFICATION", Label: "Active verification", Group: analytics, Apply: restart, Help: "Test a suspected cause with safe, read-only checks."},
 		{Env: "FEATURE_SVC_FLOW_ROLLUP", Label: "Service traffic totals", Group: analytics, Apply: restart, Help: "Roll flow traffic up per service every minute."},

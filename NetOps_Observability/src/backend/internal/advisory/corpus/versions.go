@@ -44,8 +44,18 @@ func ProductKey(name string) string {
 		return "ftd"
 	case n == "catalystsdwanmanager", n == "sdwanmanager", n == "sdwanvmanage", n == "vmanage":
 		return "sdwanmanager"
-	case n == "catalystsdwan", n == "sdwan", n == "viptela", n == "vedge", n == "sdwanvedgerouters":
+	case n == "catalystsdwan", n == "sdwan", n == "viptela", n == "vedge", n == "sdwanvedgerouters",
+		strings.HasPrefix(n, "sdwanvedge"), n == "vedgerouter", n == "vedgecloud":
+		// Cisco CSAF names the Viptela OS edges "Cisco SD-WAN vEdge Router" /
+		// "… vEdge Cloud" (live corpus 2026-12-03): one platform.
 		return "sdwan"
+	case n == "iosxecatalystsdwan", n == "iosxesdwan":
+		// IOS XE in SD-WAN (controller) mode — a cEdge — runs IOS XE releases
+		// and reports itself as IOS XE. Folded onto iosxe so a cEdge is not
+		// missed; whether the device runs in SD-WAN mode is a feature
+		// predicate (the next change), and the row says the exposure is not
+		// checked until then.
+		return "iosxe"
 	case n == "junosos", n == "junos":
 		return "junos"
 	case n == "junososevolved", n == "junosevolved":

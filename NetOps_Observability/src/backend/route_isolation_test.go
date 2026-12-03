@@ -904,7 +904,10 @@ var routeIsolationLedger = map[string]string{
 	"/api/auth/sso/config":      "platform",
 	"/api/auth/token-policy":    "platform",
 	"/api/platform/features":    "platform",
-	"/api/platform/restart":     "platform",
+	// The vendor advisory sync's source status + sync-now: platform-global
+	// public data, requirePlatformAdmin (advisory_matches_isolation_test.go).
+	"/api/platform/advisory-sources": "platform",
+	"/api/platform/restart":          "platform",
 	// Platform self-health alert route (owner 2026-11-11: GUI, not env): ONE
 	// platform-global record, requirePlatformAdmin on GET/PUT and on the test
 	// send; tenant/org admins refused (platform_alert_route_test.go).
@@ -1114,6 +1117,13 @@ var routeIsolationLedger = map[string]string{
 	// Isolation proven by config_backup_isolation_test.go plus
 	// internal/configstore/{http,store}_test.go and internal/configdrift/http_test.go.
 	"/api/config/drift": "scoped",
+	// Advisories & Exposures (A2+A3): per-tenant vendor-advisory match rows
+	// (advisory_matches, FORCE-RLS) read through advisoryAuthz (requirePerm +
+	// principalTenant + operator restriction); a device outside the scope is
+	// 404. advisory_matches_isolation_test.go.
+	"/api/advisories":        "scoped",
+	"/api/advisories/detail": "scoped",
+	"/api/advisories/device": "scoped",
 	// The backup login (read-only SSH account config backup logs in with), set
 	// from the product. Per-tenant DATA keyed by the caller's OWN scope, derived
 	// from the principal (no tenant parameter exists); the platform owner's

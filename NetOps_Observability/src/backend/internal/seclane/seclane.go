@@ -250,8 +250,14 @@ type Deps struct {
 	Advisory advisory.VendorAdvisoryProvider
 	// AdvisoryFeed is the platform's offline CSV advisory feed. When Advisory is
 	// nil and this is not, the lane wraps it in the OFFLINE provider — the
-	// credential-free, air-gap-canonical path (§5g).
+	// credential-free, air-gap-canonical path (§5g). When Advisory is set too
+	// (production: the synced vendor-PSIRT corpus), the feed becomes the
+	// FALLBACK: a device the corpus cannot assess is assessed against the feed
+	// before it is reported unassessed.
 	AdvisoryFeed *vuln.Feed
+	// AdvisoryFallback is the provider consulted when Advisory cannot assess a
+	// device. Optional; New derives it from AdvisoryFeed when Advisory is set.
+	AdvisoryFallback advisory.VendorAdvisoryProvider
 	// ParseSoftware splits a device's software identity into the (product,
 	// version) pair the advisory query needs. It takes BOTH strings the device
 	// row can carry — the OS/sysDescr text and the row's explicit os_version
@@ -426,8 +432,11 @@ func New(d Deps) (*Lane, error) {
 		d.LogWarn("security finding-episode state is NOT persisted — a restart re-seeds every tenant from the findings store, losing observed first-seen times",
 			map[string]any{"store": "memory"})
 	}
-	if d.Advisory == nil && d.AdvisoryFeed != nil {
+	switch {
+	case d.Advisory == nil && d.AdvisoryFeed != nil:
 		d.Advisory = advisory.NewOfflineProvider(d.AdvisoryFeed)
+	case d.Advisory != nil && d.AdvisoryFallback == nil && d.AdvisoryFeed != nil:
+		d.AdvisoryFallback = advisory.NewOfflineProvider(d.AdvisoryFeed)
 	}
 	return &Lane{
 		deps:        d,
@@ -817,7 +826,13 @@ func (l *Lane) advisoryFindings(ctx context.Context, scanID string,
 	if l.deps.Advisory == nil {
 		return nil // not configured: nothing was assessed, so nothing clears
 	}
-	if !ruleOn(enabled, l.deps.Advisory.Name()) {
+	// Each provider is its own rule: the tenant can switch either off.
+	primaryOn := ruleOn(enabled, l.deps.Advisory.Name())
+	fallback := l.deps.AdvisoryFallback
+	if fallback != nil && !ruleOn(enabled, fallback.Name()) {
+		fallback = nil
+	}
+	if !primaryOn && fallback == nil {
 		// The tenant switched the advisory lane off: its open episodes are no
 		// longer reported, and that is a decision, not an outage.
 		for _, d := range devices {
@@ -852,9 +867,26 @@ func (l *Lane) advisoryFindings(ctx context.Context, scanID string,
 				"OS product/version not present in sysDescr or os_version — advisory exposure not assessed"))
 			continue
 		}
-		fs, err := advisory.FindingsFor(ctx, l.deps.Advisory,
-			advisory.Device{Vendor: d.Vendor, Product: product, Version: version, Resource: res},
-			advisory.EmitOptions{TenantID: d.TenantID, ScanID: scanID, Now: l.deps.Now()})
+		dev := advisory.Device{Vendor: d.Vendor, Product: product, Version: version, Resource: res}
+		opts := advisory.EmitOptions{TenantID: d.TenantID, ScanID: scanID, Now: l.deps.Now()}
+		var (
+			fs  []secfindings.Finding
+			err = errAdvisoryRuleOff
+		)
+		if primaryOn {
+			fs, err = advisory.FindingsFor(ctx, l.deps.Advisory, dev, opts)
+		}
+		if err != nil && fallback != nil {
+			// The primary could not assess (or is switched off): the fallback
+			// may still. Its failure keeps the primary's reason — the more
+			// specific one — unless the primary never ran.
+			ffs, ferr := advisory.FindingsFor(ctx, fallback, dev, opts)
+			if ferr == nil {
+				fs, err = ffs, nil
+			} else if !primaryOn {
+				err = ferr
+			}
+		}
 		if err != nil {
 			out = append(out, unassessedAdvisory(d.TenantID, scanID, res, l.deps.Now(),
 				"advisory provider could not assess this device: "+l.deps.Scrub(err.Error())))
@@ -864,6 +896,10 @@ func (l *Lane) advisoryFindings(ctx context.Context, scanID string,
 	}
 	return out
 }
+
+// errAdvisoryRuleOff stands in for "the primary provider did not run" so the
+// fallback path reads uniformly.
+var errAdvisoryRuleOff = errors.New("advisory provider switched off for this tenant")
 
 // defaultParseSoftware is the fallback (vendor, os) → (product, version) split
 // when the integrator injects no richer parser. It is deliberately conservative
@@ -901,7 +937,7 @@ func unassessedAdvisory(tenant, scanID string, res secfindings.Resource, now tim
 		Resource:      res,
 		Intended:      "Every device's running version is checked against the vendor advisory feed.",
 		Detail:        why,
-		Remediation:   "Provision the offline advisory feed (VULN_FEED_PATH) or complete device vendor/version discovery.",
+		Remediation:   "Turn on Vendor advisory sync (or provision the offline advisory feed, VULN_FEED_PATH) and complete device vendor/version discovery.",
 		RawRuleID:     "advisory-unassessed",
 	}
 	f.SetStatus(secfindings.StatusUnknown)

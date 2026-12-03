@@ -14,7 +14,7 @@ const nav = filteredNav(true);
 describe("Security section shape", () => {
   it("carries the CTEM leaves in operator order", () => {
     expect((security.children ?? []).map((l) => l.id)).toEqual([
-      "overview", "exposures", "stories", "vuln", "compliance", "rules",
+      "overview", "exposures", "stories", "advisories", "compliance", "rules",
     ]);
   });
 
@@ -30,16 +30,18 @@ describe("Security section shape", () => {
 
 describe("Security routes resolve", () => {
   it("every new leaf is reachable by hash", () => {
-    for (const leaf of ["overview", "exposures", "stories", "rules"]) {
+    for (const leaf of ["overview", "exposures", "stories", "advisories", "rules"]) {
       expect(resolveRoute(`#/security/${leaf}`, nav)).toMatchObject({ section: { id: "security" }, leaf: { id: leaf } });
       expect(landingResolves(`#/security/${leaf}`, nav)).toBe(true);
     }
   });
 
   it("the pre-existing ids still resolve (legacy bookmarks keep working)", () => {
-    for (const leaf of ["vuln", "compliance"]) {
+    for (const leaf of ["compliance"]) {
       expect(resolveRoute(`#/security/${leaf}`, nav)).toMatchObject({ section: { id: "security" }, leaf: { id: leaf } });
     }
+    // Vulnerabilities was renamed Advisories & Exposures: the old link lands there.
+    expect(landingResolves("#/security/vuln", nav)).toBe(true);
   });
 
   it("the removed leaves' links land on a live page (owner 2026-12-02, security PR0)", () => {

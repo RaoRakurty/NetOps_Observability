@@ -393,7 +393,7 @@ export const NAV: NavSection[] = [
   // Scope → Discover → Prioritize → Validate → Mobilize, rendered as product.
   // The pre-existing leaves keep their ids (legacy deep links resolve
   // unchanged): "compliance" opens the EVOLVED view that carries the old board
-  // as a sub-view, and "vuln" is untouched. Threat Detection and Saved Views
+  // as a sub-view; "vuln" became "advisories" (its old link aliases below). Threat Detection and Saved Views
   // were removed (owner 2026-12-02, security PR0); their old links alias below.
   {
     id: "security",
@@ -403,7 +403,10 @@ export const NAV: NavSection[] = [
       { id: "overview", label: "Security Overview", icon: "shield", render: () => <SecurityOverview /> },
       { id: "exposures", label: "Exposures", icon: "eye", render: () => <SecurityExposures /> },
       { id: "stories", label: "Exposure Stories", icon: "book", render: () => <SecurityExposureStories /> },
-      { id: "vuln", label: "Vulnerabilities", icon: "bug", render: () => <VulnerabilityManagement /> },
+      // "Vulnerabilities" became "Advisories & Exposures" (A2+A3, 2026-12-03):
+      // vendor PSIRT advisories matched to device versions. The old
+      // #/security/vuln aliases here (LEGACY_ROUTE_ALIAS).
+      { id: "advisories", label: "Advisories & Exposures", icon: "bug", render: () => <VulnerabilityManagement /> },
       {
         id: "compliance", label: "Compliance", icon: "clipboard-check", render: () => <SecurityCompliance />,
         collapsible: true, // owner 2026-11-30
@@ -831,6 +834,8 @@ const LEGACY_ROUTE_ALIAS: Record<string, string> = {
   // page's Events tab, which Logs opens on by default, so old bookmarks and
   // drills land there. Active alerts live on Operations → Active Alerts.
   "explore/events": "explore/logs",
+  // Vulnerabilities → Advisories & Exposures (2026-12-03).
+  "security/vuln": "security/advisories",
   // Security → Threat Detection and Saved Views were removed (owner
   // 2026-12-02, security PR0): the flow threat rules fired on Correlix's own
   // polling, and no tenant had saved a view. Detections land on the Security

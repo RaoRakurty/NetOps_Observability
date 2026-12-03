@@ -1167,3 +1167,50 @@ func TestAdvisoryUsesTheRowsVersionLeafWhenTheOSLabelHasNone(t *testing.T) {
 }
 
 func itoa(n int) string { return strconv.Itoa(n) }
+
+// errProvider can never assess (an empty or unreadable corpus).
+type errProvider struct{ name string }
+
+func (p errProvider) Name() string { return p.name }
+func (p errProvider) AdvisoriesFor(context.Context, advisory.Query) ([]advisory.Advisory, error) {
+	return nil, advisory.ErrNotProvisioned
+}
+
+// The synced corpus is the primary provider; the offline CSV is its fallback
+// for a device the corpus cannot assess — and either can be switched off.
+func TestAdvisoryFallbackWhenPrimaryCannotAssess(t *testing.T) {
+	feed := advisory.NewMockProvider(advisory.SourceOfflineFeed).Add("cisco", "IOS-XE", advisory.Advisory{
+		CVE: "CVE-2026-0042", Severity: secfindings.SeverityHigh,
+		AffectedVersion: advisory.VersionConstraint{Exact: "17.9.1"},
+	})
+	run := func(states map[string]bool) (cve, unassessed bool) {
+		fx := newFixture(t, func(d *Deps) {
+			d.Advisory = errProvider{name: advisory.SourceVendorPSIRT}
+			d.AdvisoryFallback = feed
+			d.ParseSoftware = func(_, _, _ string) (string, string) { return "IOS-XE", "17.9.1" }
+		})
+		fx.devices["acme"] = []Device{dev("acme-core", "acme")}
+		if states != nil {
+			fx.states["acme"] = states
+		}
+		fx.lane.ScanTenant(context.Background(), "acme", "manual")
+		for _, r := range fx.pub.stored() {
+			switch r.Value.(secbus.EvidenceEvent).Attrs["control_id"] {
+			case "CVE-2026-0042":
+				cve = true
+			case "advisory-unassessed":
+				unassessed = true
+			}
+		}
+		return cve, unassessed
+	}
+	if cve, un := run(nil); !cve || un {
+		t.Fatalf("primary unprovisioned: fallback finding %v, unassessed %v — want the fallback's verdict", cve, un)
+	}
+	if cve, un := run(map[string]bool{advisory.SourceVendorPSIRT: false}); !cve || un {
+		t.Fatalf("primary switched off: fallback finding %v, unassessed %v", cve, un)
+	}
+	if cve, un := run(map[string]bool{advisory.SourceOfflineFeed: false}); cve || !un {
+		t.Fatalf("fallback switched off and primary unprovisioned: finding %v, unassessed %v — want honest unassessed", cve, un)
+	}
+}

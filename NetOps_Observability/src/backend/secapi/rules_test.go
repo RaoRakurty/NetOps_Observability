@@ -38,7 +38,7 @@ func TestCatalogCoversEveryShippedRule(t *testing.T) {
 			t.Errorf("exposure probe %q is not in the catalog", p.ID)
 		}
 	}
-	for _, src := range []string{advisory.SourceOfflineFeed, advisory.SourceCiscoCSAF} {
+	for _, src := range []string{advisory.SourceOfflineFeed, advisory.SourceVendorPSIRT} {
 		if !ids[src] {
 			t.Errorf("advisory provider %q is not in the catalog", src)
 		}

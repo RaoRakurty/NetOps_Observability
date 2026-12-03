@@ -39,7 +39,7 @@ What that means in practice:
 | [Exposure stories](/security/exposure-stories) | What turns findings into a correlated case |
 | [Check compliance against a framework](/security/compliance) | Framework selection, scorecards, and unassessed controls |
 | [Enable a detection rule](/security/detection-rules) | The detection catalog and per-tenant enablement |
-| [Review vendor advisories](/security/vulnerabilities) | The advisory feed, CVE matching and coverage gaps |
+| [Advisories & Exposures](/security/vulnerabilities) | Vendor advisories synced and matched to device versions, match states, coverage gaps |
 | [Back up a device configuration](/security/config-backup) | Capture, versioning, redaction and the golden baseline |
 | [Review configuration drift](/security/config-drift) | Fleet configuration state and what each state means |
 | [Capture packets on a device](/security/packet-capture) | Bounded on-device capture, its guardrails and its audit trail |

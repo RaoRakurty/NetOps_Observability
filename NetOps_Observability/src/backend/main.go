@@ -69,6 +69,8 @@ import (
 	"netops/backend/internal/compliancemodel"
 	// SECURITY-LANE-END
 	// CONFIG-BACKUP-BEGIN
+	"netops/backend/internal/advisory/advmatch"
+	"netops/backend/internal/advisory/advsync"
 	"netops/backend/internal/configdrift"
 	"netops/backend/internal/configstore"
 	// CONFIG-BACKUP-END
@@ -848,6 +850,14 @@ type server struct {
 	discoveryScopes *discoveryscope.Registry
 	netboxSync      *netboxSyncer // reconciles discovered devices INTO NetBox (write-through)
 	vulns           *vuln.Feed    // #13: advisory feed for /api/vulns (lazy, mtime hot-reload)
+	// Vendor advisory sync + per-tenant match register (vulns_http.go). All
+	// nil when construction failed (logged); the routes then answer 503.
+	advSync     *advsync.Syncer
+	advSyncAPI  *advsync.API
+	advCorpus   *advmatch.CorpusAssessor
+	advMatch    *advmatch.Evaluator
+	advMatchAPI *advmatch.API
+	advMatchDB  advmatch.Store
 	// oidc holds the live SSO provider. It is swapped atomically when an operator
 	// saves config from the admin UI (oidc_config.go), and is read on the hot
 	// auth path (withAuth RS256) and in the SSO handlers via oidcProvider().
@@ -3030,6 +3040,10 @@ func Run() {
 	// OS-VERSION SOURCE LADDER — wired here, before the discovery loops start,
 	// so the first enrichment tick already has its rungs (see vulns_http.go).
 	srv.buildOSVersionLadder()
+	// Vendor advisory sync + match register: built before the security lane,
+	// which reads the corpus through it (see vulns_http.go).
+	srv.buildAdvisoryExposure()
+	srv.startAdvisoryExposure(ctx, workers)
 	srv.discovery.Start(ctx)
 	// A failed boot load of the customer discovery scans is retried until it
 	// succeeds (the last good set otherwise stays in force).
@@ -4150,7 +4164,13 @@ func (s *server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/topology/cloud", s.handleCloudTopology) // in-cloud VPC/VNet→subnet→route-table→gateway network
 	mux.HandleFunc("/api/tunnels", s.handleTunnels)
 	mux.HandleFunc("/api/findings", s.handleFindings)
-	mux.HandleFunc("/api/vulns", s.handleVulns)           // #13: device OS × advisory feed
+	mux.HandleFunc("/api/vulns", s.handleVulns) // #13: device OS × advisory feed
+	// Advisories & Exposures: per-tenant vendor-advisory matches (scoped) and
+	// the platform-global sync status (platform owner).
+	mux.HandleFunc("/api/advisories", s.handleAdvisories)
+	mux.HandleFunc("/api/advisories/detail", s.handleAdvisoryDetail)
+	mux.HandleFunc("/api/advisories/device", s.handleAdvisoryDevice)
+	mux.HandleFunc("/api/platform/advisory-sources", s.handleAdvisorySources)
 	mux.HandleFunc("/api/compliance", s.handleCompliance) // #14: SoT drift + policy baselines
 
 	// ── Security (CTEM) — Project 3 P3-API ──────────────────────────────────
@@ -5316,6 +5336,7 @@ func (s *server) handlePromMetrics(w http.ResponseWriter, r *http.Request) {
 		s.sealMetrics.write(w)
 	}
 	s.ifaceNames.WriteMetrics(w)
+	s.writeAdvisoryMetrics(w)
 	s.ifBridgeMetrics.WriteMetrics(w)
 	s.invFacts.WriteMetrics(w)
 	s.devIdentityMetrics.WriteMetrics(w)
@@ -6846,11 +6867,13 @@ func (s *server) securityLaneDeps() seclane.Deps {
 		},
 		Search: openSearch,
 
-		// Vendor advisories: the OFFLINE feed is the canonical, credential-free
-		// provider (§5g air-gap path). ConfigSource is the sealed config store
-		// when FEATURE_CONFIG_BACKUP is on; nil while it is off — the hardening
+		// Vendor advisories: the synced vendor-PSIRT corpus is the provider and
+		// the OFFLINE CSV feed (§5g air-gap path) its fallback for a device the
+		// corpus cannot assess; with the sync unavailable, the feed alone.
+		// ConfigSource is the sealed config store when FEATURE_CONFIG_BACKUP is on; nil while it is off — the hardening
 		// lane then reports every rule UNASSESSED rather than falsely clear.
 		AdvisoryFeed: s.vulns,
+		Advisory:     s.advisoryLaneProvider(),
 		ConfigSource: s.configHardeningSource(), // P3-CFG: sealed config store (nil while FEATURE_CONFIG_BACKUP is off)
 		ParseSoftware: func(vendor, osStr, osVersion string) (string, string) {
 			osi := collectors.ResolveDeviceOS(vendor, osStr, osVersion)

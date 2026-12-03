@@ -346,6 +346,21 @@ func (s *FileStore) names(dir string) ([]string, error) {
 	return out, nil
 }
 
+// Count reports how many records a source holds (no record is read).
+func (s *FileStore) Count(ctx context.Context, source string) (int, error) {
+	if err := ctx.Err(); err != nil {
+		return 0, err
+	}
+	dir, err := s.sourceDir(source)
+	if err != nil {
+		return 0, err
+	}
+	return s.count(dir)
+}
+
+// Dir is the store's root directory.
+func (s *FileStore) Dir() string { return s.dir }
+
 func (s *FileStore) count(dir string) (int, error) {
 	n, err := s.names(dir)
 	return len(n), err
