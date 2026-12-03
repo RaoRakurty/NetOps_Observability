@@ -20,11 +20,18 @@ package backend
 //     advisory both tenants are exposed to;
 //   - the platform-global sync status is the platform owner's only: a tenant
 //     admin holding administration:admin gets 403;
-//   - a device with no version is unassessed (never not_affected).
+//   - a device with no version is unassessed (never not_affected);
+//   - PSIRT A4: the exposure checker is built by the real wiring; an affected
+//     row with no curated predicate is "not checked" (never "not
+//     configured"); one tenant's exposure EVIDENCE never reaches another
+//     tenant's list, device or detail view; the show-command gateway refuses a
+//     device outside the asking tenant, and with config backup off there is
+//     no configuration to read (absent, not an error).
 
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -32,7 +39,9 @@ import (
 	"testing"
 
 	"netops/backend/internal/advisory"
+	"netops/backend/internal/advisory/advmatch"
 	"netops/backend/internal/advisory/advsync"
+	"netops/backend/internal/advisory/exposure"
 	"netops/backend/internal/advisory/corpus"
 	"netops/backend/internal/discovery"
 	"netops/backend/internal/vuln"
@@ -147,5 +156,68 @@ func TestAdvisorySourcesArePlatformOwnerOnly(t *testing.T) {
 	w := advDo(s.handleAdvisorySources, "/api/platform/advisory-sources", platformOwner())
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "cisco-csaf") {
 		t.Fatalf("owner = %d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestAdvisoryExposureEvidenceIsOwnTenantOnly(t *testing.T) {
+	s := advServer(t)
+	if s.advExposure == nil {
+		t.Fatal("the A4 exposure checker was not built by the real wiring")
+	}
+	ctx := context.Background()
+	// No curated predicate for the test advisory → not checked, with the reason.
+	rows, err := s.advMatchDB.TenantRows(ctx, "acme")
+	if err != nil || len(rows) != 1 || rows[0].State != advmatch.StateAffectedExposureNotChecked || rows[0].Reason != advmatch.ReasonNoPredicate {
+		t.Fatalf("acme row without a predicate: %+v %v", rows, err)
+	}
+	// Each tenant's row carries its own (redacted) evidence.
+	for _, tc := range []struct{ tenant, dev, line string }{
+		{"acme", "acme-edge", "ACME-EVIDENCE ip http secure-server"},
+		{"globex", "globex-edge", "GLOBEX-EVIDENCE ip http server"},
+	} {
+		rs, _ := s.advMatchDB.TenantRows(ctx, tc.tenant)
+		m := rs[0]
+		m.State = advmatch.StateAffectedExposed
+		m.Exposure = advmatch.Exposure{Method: advmatch.MethodConfig, PredicateID: "p", PredicateVersion: 1,
+			Evidence: []advmatch.EvidenceLine{{Line: 7, Text: tc.line}}}
+		if err := s.advMatchDB.Apply(ctx, tc.tenant, []advmatch.Match{m}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, u := range []string{
+		"/api/advisories", "/api/advisories?view=device", "/api/advisories?as_tenant=globex",
+		"/api/advisories/device?id=acme-edge", "/api/advisories/detail?source=cisco-csaf&id=cisco-sa-test-tls-dos&as_tenant=globex",
+	} {
+		h := s.handleAdvisories
+		switch {
+		case strings.HasPrefix(u, "/api/advisories/device"):
+			h = s.handleAdvisoryDevice
+		case strings.HasPrefix(u, "/api/advisories/detail"):
+			h = s.handleAdvisoryDetail
+		}
+		w := advDo(h, u, acme())
+		if w.Code != http.StatusOK {
+			t.Fatalf("%s = %d", u, w.Code)
+		}
+		if strings.Contains(w.Body.String(), "GLOBEX-EVIDENCE") {
+			t.Fatalf("TENANT LEAK: %s carried globex's exposure evidence: %s", u, w.Body.String())
+		}
+	}
+	if w := advDo(s.handleAdvisories, "/api/advisories", acme()); !strings.Contains(w.Body.String(), "ACME-EVIDENCE") {
+		t.Fatalf("acme's own evidence is missing — the guard would be vacuous: %s", w.Body.String())
+	}
+	// The show-command gateway resolves a device ONLY inside the asking tenant.
+	if _, err := s.advisoryShowFamily(ctx, "acme", "globex-edge"); !errors.Is(err, exposure.ErrShowRefused) {
+		t.Fatalf("acme resolved globex's device for a show command: %v", err)
+	}
+	if fam, err := s.advisoryShowFamily(ctx, "acme", "acme-edge"); err != nil || fam != "cisco" {
+		t.Fatalf("own device family = %q %v", fam, err)
+	}
+	if _, err := s.advisoryShowRun(ctx, "globex", "acme-edge", "show version", false, 1024); !errors.Is(err, exposure.ErrShowRefused) {
+		t.Fatalf("globex ran a command on acme's device: %v", err)
+	}
+	// Config backup off: nothing to read — absent, never an error.
+	if _, ok, err := s.advisoryLatestConfig(ctx, "acme", "acme-edge"); ok || err != nil {
+		t.Fatalf("config backup off: ok=%v err=%v", ok, err)
 	}
 }
