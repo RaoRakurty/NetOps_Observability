@@ -40,6 +40,7 @@
     ],
     "platform_rank": 10,
     "running_config_cmd": "show running-config",
+    "parse_dialect": "arista-eos",
     "volatile_rules": [
       {
         "name": "eos-time",

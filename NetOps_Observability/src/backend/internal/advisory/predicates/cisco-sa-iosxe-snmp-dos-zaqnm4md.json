@@ -1,0 +1,67 @@
+{
+  "schema_version": 1,
+  "id": "cisco-sa-iosxe-snmp-dos-zaqnm4md",
+  "advisory_ids": [
+    "cisco-sa-iosxe-snmp-dos-ZAqNm4MD"
+  ],
+  "cves": [
+    "CVE-2026-20124"
+  ],
+  "predicate_version": 1,
+  "platforms": [
+    "ios",
+    "iosxe"
+  ],
+  "confidence": "high",
+  "summary": "Affected when SNMP is enabled (any version). SNMPv3 users are not in the running configuration, so a device with an SNMP group and no community is checked with show snmp user.",
+  "provenance": {
+    "source": "cisco-csaf",
+    "document": "2026/cisco-sa-iosxe-snmp-dos-zaqnm4md.json",
+    "revision": "1.0.0",
+    "note": "Vulnerable Products",
+    "excerpt": "This vulnerability affects Cisco devices if they are running a vulnerable release of Cisco IOS XE Software and have SNMP enabled. … If there is output from both commands, SNMPv3 is enabled"
+  },
+  "checks": [
+    {
+      "method": "config",
+      "dialects": [
+        "cisco-ios"
+      ],
+      "exposed_when": {
+        "present": {
+          "pattern": "^snmp-server community ",
+          "top_level": true
+        }
+      },
+      "not_configured_when": {
+        "all": [
+          {
+            "absent": {
+              "pattern": "^snmp-server community ",
+              "top_level": true
+            }
+          },
+          {
+            "absent": {
+              "pattern": "^snmp-server group ",
+              "top_level": true
+            }
+          }
+        ]
+      }
+    },
+    {
+      "method": "show_command",
+      "command": "cisco.snmp-user",
+      "dialects": [
+        "cisco-ios"
+      ],
+      "exposed_when": {
+        "present": {
+          "pattern": "^User name:\\s*\\S",
+          "top_level": true
+        }
+      }
+    }
+  ]
+}

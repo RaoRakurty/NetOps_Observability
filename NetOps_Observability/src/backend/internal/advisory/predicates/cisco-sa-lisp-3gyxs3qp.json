@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "id": "cisco-sa-lisp-3gyxs3qp",
+  "advisory_ids": [
+    "cisco-sa-lisp-3gYXs3qP"
+  ],
+  "cves": [
+    "CVE-2024-20311"
+  ],
+  "predicate_version": 1,
+  "platforms": [
+    "ios",
+    "iosxe"
+  ],
+  "confidence": "high",
+  "summary": "Affected only when LISP is configured (router lisp).",
+  "provenance": {
+    "source": "cisco-csaf",
+    "document": "2024/cisco-sa-lisp-3gyxs3qp.json",
+    "revision": "1.0.0",
+    "note": "Vulnerable Products",
+    "excerpt": "This vulnerability affects Cisco devices if they are running a vulnerable release of Cisco IOS or IOS XE Software, they have the LISP feature enabled, and they are configured with one of the following: Ingress/egress tunnel router Map server Map resolver Determine Whether LISP is Enabled To determine whether a device is configured with LISP, use the show running-config | include router lisp command. … If the command returns output"
+  },
+  "checks": [
+    {
+      "method": "config",
+      "dialects": [
+        "cisco-ios"
+      ],
+      "exposed_when": {
+        "present": {
+          "pattern": "^router lisp\\b",
+          "top_level": true
+        }
+      },
+      "not_configured_when": {
+        "absent": {
+          "pattern": "^router lisp\\b",
+          "top_level": true
+        }
+      }
+    }
+  ]
+}

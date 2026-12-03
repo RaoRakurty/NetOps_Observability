@@ -2185,6 +2185,23 @@ export type AdvisorySync = {
   legacy_feed: boolean;
 };
 
+/** One REDACTED line that decided an exposure verdict (config line number, or 0 for show-command output). */
+export type AdvisoryEvidenceLine = { line?: number; text: string };
+
+/** How a row's exposure verdict was reached (PSIRT A4). */
+export type AdvisoryExposure = {
+  method?: "config" | "show_command" | "vendor_statement";
+  predicate_id?: string;
+  predicate_version?: number;
+  confidence?: "high" | "medium";
+  command_id?: string;
+  command?: string;
+  config_sha?: string;
+  config_captured_at?: string;
+  evidence?: AdvisoryEvidenceLine[];
+  checked_at?: string;
+};
+
 export type AdvisoryDeviceRef = {
   device_id: string;
   device_name: string;
@@ -2192,6 +2209,8 @@ export type AdvisoryDeviceRef = {
   reason?: string;
   matched_version?: string;
   first_seen: string;
+  exposure?: AdvisoryExposure;
+  exposure_stale?: boolean;
 };
 
 export type AdvisoryItem = {
@@ -2205,6 +2224,9 @@ export type AdvisoryItem = {
   critical: boolean;
   cves: string[];
   affected: number;
+  exposed?: number;
+  not_configured?: number;
+  not_checked?: number;
   devices: AdvisoryDeviceRef[];
 };
 
@@ -2222,6 +2244,8 @@ export type AdvisoryMatch = {
   critical: boolean;
   title?: string;
   url?: string;
+  exposure?: AdvisoryExposure;
+  exposure_stale?: boolean;
   first_seen: string;
   last_evaluated: string;
 };
@@ -2248,6 +2272,8 @@ export type AdvisorySummary = {
   critical_advisories: number;
   kev_advisories: number;
   by_severity: Record<string, number>;
+  by_exposure?: Partial<Record<AdvisoryMatchState, number>>;
+  exposed_devices?: number;
 };
 
 export type AdvisoriesResponse = {

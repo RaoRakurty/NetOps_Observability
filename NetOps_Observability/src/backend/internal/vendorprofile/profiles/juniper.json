@@ -42,6 +42,7 @@
     ],
     "platform_rank": 30,
     "running_config_cmd": "show configuration | display set | no-more",
+    "parse_dialect": "junos-display-set",
     "volatile_rules": [
       {
         "name": "junos-last-commit",

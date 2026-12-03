@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "id": "cisco-sa-ios-xmcp-thbar34t",
+  "advisory_ids": [
+    "cisco-sa-ios-xmcp-thbAr34t"
+  ],
+  "cves": [
+    "CVE-2026-20301"
+  ],
+  "predicate_version": 1,
+  "platforms": [
+    "ios",
+    "iosxe"
+  ],
+  "confidence": "high",
+  "summary": "Affected only when the XMCP server is enabled (service-routing xmcp listen).",
+  "provenance": {
+    "source": "cisco-csaf",
+    "document": "2026/cisco-sa-ios-xmcp-thbar34t.json",
+    "revision": "1.0.0",
+    "note": "Vulnerable Products",
+    "excerpt": "This vulnerability affects Cisco devices if they are running a vulnerable release of Cisco IOS Software or IOS XE Software and have the XMCP Server feature enabled. … If the service-routing xmcp listen command is present in the output, the XMCP Server feature is enabled for the device."
+  },
+  "checks": [
+    {
+      "method": "config",
+      "dialects": [
+        "cisco-ios"
+      ],
+      "exposed_when": {
+        "present": {
+          "pattern": "^service-routing xmcp listen\\b",
+          "top_level": true
+        }
+      },
+      "not_configured_when": {
+        "absent": {
+          "pattern": "^service-routing xmcp listen\\b",
+          "top_level": true
+        }
+      }
+    }
+  ]
+}

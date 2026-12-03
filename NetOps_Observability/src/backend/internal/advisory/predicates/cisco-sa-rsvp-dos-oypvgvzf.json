@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "id": "cisco-sa-rsvp-dos-oypvgvzf",
+  "advisory_ids": [
+    "cisco-sa-rsvp-dos-OypvgVZf"
+  ],
+  "cves": [
+    "CVE-2024-20433"
+  ],
+  "predicate_version": 1,
+  "platforms": [
+    "ios",
+    "iosxe"
+  ],
+  "confidence": "high",
+  "summary": "Affected only when RSVP is enabled (ip rsvp bandwidth on an interface).",
+  "provenance": {
+    "source": "cisco-csaf",
+    "document": "2024/cisco-sa-rsvp-dos-oypvgvzf.json",
+    "revision": "1.0.0",
+    "note": "Vulnerable Products",
+    "excerpt": "This vulnerability affects Cisco IOS and IOS XE Software if the RSVP feature is enabled. … Determine the Device Configuration To determine whether a device has RSVP enabled, use the show running-configuration | include rsvp bandwidth CLI command."
+  },
+  "checks": [
+    {
+      "method": "config",
+      "dialects": [
+        "cisco-ios"
+      ],
+      "exposed_when": {
+        "present": {
+          "pattern": "^ip rsvp bandwidth\\b"
+        }
+      },
+      "not_configured_when": {
+        "absent": {
+          "pattern": "^ip rsvp bandwidth\\b"
+        }
+      }
+    }
+  ]
+}

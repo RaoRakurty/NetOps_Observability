@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "id": "cisco-sa-isis-sgjyouhx",
+  "advisory_ids": [
+    "cisco-sa-isis-sGjyOUHX"
+  ],
+  "cves": [
+    "CVE-2024-20312"
+  ],
+  "predicate_version": 1,
+  "platforms": [
+    "ios",
+    "iosxe"
+  ],
+  "confidence": "high",
+  "summary": "Affected only when IS-IS runs as a Level 1 or Level 1-2 router (a router isis without is-type level-2-only).",
+  "provenance": {
+    "source": "cisco-csaf",
+    "document": "2024/cisco-sa-isis-sgjyouhx.json",
+    "revision": "1.0.0",
+    "note": "Vulnerable Products",
+    "excerpt": "This vulnerability affects Cisco platforms if they are running a vulnerable release of Cisco IOS or IOS XE Software, are configured for the IS-IS routing protocol, and perform as a Level 1 or Level 1-2 router. … Level 1 – Affected If the device is performing as a Level 1 router"
+  },
+  "checks": [
+    {
+      "method": "config",
+      "dialects": [
+        "cisco-ios"
+      ],
+      "exposed_when": {
+        "block": {
+          "header": "^router isis\\b",
+          "lacks": "^is-type level-2-only$",
+          "match": "any",
+          "top_level": true,
+          "if_none": "fail"
+        }
+      }
+    }
+  ]
+}

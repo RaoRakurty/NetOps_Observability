@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "id": "cisco-sa-hardening-iosxe-v8nmumzj",
+  "advisory_ids": [
+    "cisco-sa-hardening-iosxe-V8NMuMZJ"
+  ],
+  "cves": [
+    "CVE-2026-20267",
+    "CVE-2026-20268",
+    "CVE-2026-20269",
+    "CVE-2026-20270",
+    "CVE-2026-20271",
+    "CVE-2026-20272",
+    "CVE-2026-20273"
+  ],
+  "predicate_version": 1,
+  "platforms": [
+    "iosxe"
+  ],
+  "confidence": "high",
+  "summary": "The vendor states these vulnerabilities affect IOS XE in autonomous or controller mode regardless of device configuration.",
+  "provenance": {
+    "source": "cisco-csaf",
+    "document": "2026/cisco-sa-hardening-iosxe-v8nmumzj.json",
+    "revision": "1.1.0",
+    "note": "Vulnerable Products",
+    "excerpt": "These vulnerabilities affect Cisco IOS XE Software when it is running in autonomous or controller mode, regardless of device configuration."
+  },
+  "checks": [
+    {
+      "method": "vendor_statement"
+    }
+  ]
+}

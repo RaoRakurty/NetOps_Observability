@@ -1,0 +1,60 @@
+{
+  "schema_version": 1,
+  "id": "cisco-sa-iosxesdwan-arbfileov-mvof3zzn",
+  "advisory_ids": [
+    "cisco-sa-iosxesdwan-arbfileov-MVOF3ZZn"
+  ],
+  "cves": [
+    "CVE-2021-34723"
+  ],
+  "predicate_version": 1,
+  "platforms": [
+    "iosxe"
+  ],
+  "confidence": "high",
+  "summary": "Affected only in controller (Catalyst SD-WAN) mode: tunnel mode sdwan is configured, or show version reports Controller-Managed.",
+  "provenance": {
+    "source": "cisco-csaf",
+    "document": "2021/cisco-sa-iosxesdwan-arbfileov-mvof3zzn.json",
+    "revision": "1.0.0",
+    "note": "Vulnerable Products",
+    "excerpt": "At the time of publication, this vulnerability affected the following Cisco products if they were running a vulnerable release of Cisco IOS XE SD-WAN Software and had the SD-WAN feature enabled: 1000 Series Integrated Services Routers (ISRs) 4000 Series ISRs ASR 1000 Series Aggregation Services Routers (ASRs) Cloud Services Router (CSR) 1000V Series Note: The SD-WAN feature is not enabled by default. … If the command returns tunnel mode sdwan, the sdwan feature is enabled and the device is vulnerable."
+  },
+  "checks": [
+    {
+      "method": "config",
+      "dialects": [
+        "cisco-ios"
+      ],
+      "exposed_when": {
+        "present": {
+          "pattern": "^tunnel mode sdwan$"
+        }
+      },
+      "not_configured_when": {
+        "absent": {
+          "pattern": "^tunnel mode sdwan$"
+        }
+      }
+    },
+    {
+      "method": "show_command",
+      "command": "cisco.version-operating-mode",
+      "dialects": [
+        "cisco-ios"
+      ],
+      "exposed_when": {
+        "present": {
+          "pattern": "operating mode:\\s*Controller-Managed\\b",
+          "top_level": true
+        }
+      },
+      "not_configured_when": {
+        "present": {
+          "pattern": "operating mode:\\s*Autonomous\\b",
+          "top_level": true
+        }
+      }
+    }
+  ]
+}

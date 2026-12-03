@@ -1,0 +1,154 @@
+{
+  "schema_version": 1,
+  "id": "cisco-sa-xe-webui-dos-ptaodaww",
+  "advisory_ids": [
+    "cisco-sa-xe-webui-dos-PtAODAWW"
+  ],
+  "cves": [
+    "CVE-2026-20311"
+  ],
+  "predicate_version": 1,
+  "platforms": [
+    "iosxe"
+  ],
+  "confidence": "high",
+  "summary": "Affected only when the HTTP server is enabled with PIV-based authentication (ip http secure-piv-based-auth).",
+  "provenance": {
+    "source": "cisco-csaf",
+    "document": "2026/cisco-sa-xe-webui-dos-ptaodaww.json",
+    "revision": "1.0.0",
+    "note": "Vulnerable Products",
+    "excerpt": "At the time of publication, this vulnerability affected Cisco devices if they were running a vulnerable release of Cisco IOS XE Software and had the HTTP Server feature with Personal Identity Verification (PIV) enabled. … If there is output, PIV based authentication is enabled"
+  },
+  "checks": [
+    {
+      "method": "config",
+      "dialects": [
+        "cisco-ios"
+      ],
+      "exposed_when": {
+        "all": [
+          {
+            "any": [
+              {
+                "all": [
+                  {
+                    "present": {
+                      "pattern": "^ip http server$",
+                      "top_level": true
+                    }
+                  },
+                  {
+                    "absent": {
+                      "pattern": "^ip http active-session-modules none$",
+                      "top_level": true
+                    }
+                  }
+                ]
+              },
+              {
+                "all": [
+                  {
+                    "present": {
+                      "pattern": "^ip http secure-server$",
+                      "top_level": true
+                    }
+                  },
+                  {
+                    "absent": {
+                      "pattern": "^ip http secure-active-session-modules none$",
+                      "top_level": true
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "present": {
+              "pattern": "http secure-piv-based-auth"
+            }
+          }
+        ]
+      },
+      "not_configured_when": {
+        "any": [
+          {
+            "all": [
+              {
+                "any": [
+                  {
+                    "absent": {
+                      "pattern": "^ip http server$",
+                      "top_level": true
+                    }
+                  },
+                  {
+                    "present": {
+                      "pattern": "^ip http active-session-modules none$",
+                      "top_level": true
+                    }
+                  }
+                ]
+              },
+              {
+                "any": [
+                  {
+                    "absent": {
+                      "pattern": "^ip http secure-server$",
+                      "top_level": true
+                    }
+                  },
+                  {
+                    "present": {
+                      "pattern": "^ip http secure-active-session-modules none$",
+                      "top_level": true
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "absent": {
+              "pattern": "http secure-piv-based-auth"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "method": "show_command",
+      "command": "cisco.ip-http-server-status",
+      "dialects": [
+        "cisco-ios"
+      ],
+      "not_configured_when": {
+        "all": [
+          {
+            "present": {
+              "pattern": "^HTTP server status:\\s*Disabled\\b",
+              "top_level": true
+            }
+          },
+          {
+            "any": [
+              {
+                "present": {
+                  "pattern": "^HTTP secure server status:\\s*Disabled\\b",
+                  "top_level": true
+                }
+              },
+              {
+                "absent": {
+                  "pattern": "^HTTP secure server status:",
+                  "top_level": true
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

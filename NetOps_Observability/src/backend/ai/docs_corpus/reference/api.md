@@ -9,7 +9,7 @@ sidebar_position: 20
 
 # REST API reference
 
-Correlix publishes 220 documented operations across 21 groups. The table below is generated from the route table the server itself serves, so it cannot drift from the running API.
+Correlix publishes 226 documented operations across 22 groups. The table below is generated from the route table the server itself serves, so it cannot drift from the running API.
 
 Fetch the machine-readable document from your own deployment:
 
@@ -114,6 +114,17 @@ A request without a credential is refused with `401` and the body `{"error":"mis
 | `POST` | `/api/system/backup/snapshots/restore` | Restore a snapshot, or named indices from it. mode=renamed (default) restores under rename_prefix so nothing live is touched; mode=in_place overwrites the live indices and therefore REQUIRES the type-to-confirm token. Returns 202 + an Operation (platform admin, audited) |
 | `POST` | `/api/system/backup/snapshots/verify` | Run the restorability probe on demand: restore the smallest index of the snapshot under a temporary name, compare doc counts against the source, delete the temporary index. Omit `snapshot` to probe the newest SUCCESS. Returns 202 + an Operation (platform admin, audited) |
 | `GET` | `/api/system/storage/measured` | MEASURED bytes on disk, per store and per tenant where the store is tenant-partitioned at rest (tracker 204). Every number is read back from the store that owns the bytes by the query named in each reading's `source` — OpenSearch `_cat/indices` store.size (with `_nodes/stats/indices/store` as a platform-total-only fallback when the api's search account lacks indices:monitor/stats), ClickHouse `system.parts` bytes_on_disk grouped by table and partition (which carries the owning tenant, so the attribution is exact, and data_uncompressed_bytes beside it gives a MEASURED compression ratio), VictoriaMetrics' own vm_data_size_bytes, pg_database_size()/pg_total_relation_size(), and a walk of the api's own data directory. Kafka's log-directory size is NOT measurable from the api and says so. A store that could not be measured returns bytes_on_disk null plus a detail explaining why — never a zero, and never a figure derived from a rate times an assumed bytes-per-row; the derived sizing model lives in scripts/resource_planner.py and is labelled an estimate there. total_measured_bytes is a LOWER BOUND whenever unmeasured_stores is non-empty. Scoped: a tenant admin sees only its own tenant's bytes; a platform principal sees every tenant |
+
+## Device SSH
+
+| Method | Path | What it does |
+|---|---|---|
+| `POST` | `/api/devices/&#123;id&#125;/ssh-ticket` | Mint a one-time, ~30 s, single-use terminal ticket bound to the caller, tenant and device (step-up gated; 404 outside the caller's tenant) |
+| `DELETE` | `/api/devices/&#123;id&#125;/ssh/sessions` | Close the session (X-SSH-Session; 204). Unknown and other principals' sessions are the same 404 |
+| `POST` | `/api/devices/&#123;id&#125;/ssh/sessions` | Open an HTTPS-streaming terminal session: &#123;ticket, username, password \| key + passphrase, port, cols, rows, fallback&#125;. Consumes the same one-time ticket as the WebSocket; the SSH handshake runs in the call (201 &#123;session_id, server_version, host_fingerprint, host_first_seen, heartbeat_seconds, max_input_bytes&#125;; 401 bad/used ticket, 403 ticket for another device, 429 session cap, 502 the device refused — e.g. ssh handshake failed) |
+| `POST` | `/api/devices/&#123;id&#125;/ssh/sessions/input` | Keystrokes &#123;seq, data(base64)&#125; (X-SSH-Session; ≤ 32 KiB decoded). seq starts at 1 and increments per batch; a repeated seq is an idempotent success, a gap is 409, a full input queue is 503 + Retry-After (seq not consumed) |
+| `POST` | `/api/devices/&#123;id&#125;/ssh/sessions/resize` | Resize the PTY &#123;cols, rows&#125; (X-SSH-Session; 204) |
+| `GET` | `/api/devices/&#123;id&#125;/ssh/sessions/stream` | Device output as text/event-stream (X-SSH-Session): hostkey, connected, output &#123;seq, data(base64)&#125;, gap, ping (every ~15 s), closed &#123;reason, message&#125;, superseded. ?since=&lt;byte offset&gt; resumes from the retained 256 KiB window; one stream per session (a new one supersedes the old) |
 
 ## Digital Experience
 

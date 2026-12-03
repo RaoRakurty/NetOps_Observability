@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "id": "cisco-sa-twamp-kv4fhugn",
+  "advisory_ids": [
+    "cisco-sa-twamp-kV4FHugn"
+  ],
+  "cves": [
+    "CVE-2025-20154"
+  ],
+  "predicate_version": 1,
+  "platforms": [
+    "ios",
+    "iosxe"
+  ],
+  "confidence": "high",
+  "summary": "Affected only when the TWAMP server is enabled (ip sla server twamp).",
+  "provenance": {
+    "source": "cisco-csaf",
+    "document": "2025/cisco-sa-twamp-kv4fhugn.json",
+    "revision": "1.0.0",
+    "note": "Vulnerable Products",
+    "excerpt": "This vulnerability affects the following Cisco products if they have the TWAMP server feature enabled: IOS Software is affected with or without debugs enabled. … "
+  },
+  "checks": [
+    {
+      "method": "config",
+      "dialects": [
+        "cisco-ios"
+      ],
+      "exposed_when": {
+        "present": {
+          "pattern": "^ip sla server twamp\\b",
+          "top_level": true
+        }
+      },
+      "not_configured_when": {
+        "absent": {
+          "pattern": "^ip sla server twamp\\b",
+          "top_level": true
+        }
+      }
+    }
+  ]
+}

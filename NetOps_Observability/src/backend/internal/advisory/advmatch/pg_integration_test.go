@@ -235,3 +235,101 @@ func TestAdvisoryMatchesRollbackPG(t *testing.T) {
 		t.Fatal("rollback left the table or its schema_migrations row")
 	}
 }
+
+// ── migration 0086: exposure evidence ───────────────────────────────────────
+
+// The exposure verdict, its redacted evidence and the stale flag round-trip,
+// under the same FORCE-RLS scope; another tenant never reads them.
+func TestAdvisoryMatchesExposureRoundTripPG(t *testing.T) {
+	_, st := pgFixture(t)
+	ctx := context.Background()
+	at := time.Date(2026, 12, 3, 6, 0, 0, 0, time.UTC)
+	row := pgRow("acme", "r1", "sa-web")
+	row.State = StateAffectedExposed
+	row.Exposure = Exposure{Method: MethodConfig, PredicateID: "cisco-sa-web", PredicateVersion: 2, Confidence: "high",
+		ConfigSHA: "abc123", ConfigCapturedAt: &at, CheckedAt: &at,
+		Evidence: []EvidenceLine{{Line: 88, Text: "ip http secure-server"}, {Line: 102, Text: "snmp-server community **** RO"}}}
+	stale := pgRow("acme", "r1", "sa-off")
+	stale.State, stale.ExposureStale = StateAffectedFeatureNotConfigured, true
+	stale.Exposure = Exposure{Method: MethodShowCommand, PredicateID: "cisco-sa-off", PredicateVersion: 1,
+		CommandID: "cisco.ip-http-server-status", Command: "show ip http server status"}
+	if err := st.Apply(ctx, "acme", []Match{row, stale}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Apply(ctx, "globex", []Match{pgRow("globex", "r1", "sa-web")}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := st.List(ctx, Principal{Tenant: "acme"}, Filter{DeviceID: "r1"})
+	if err != nil || len(got) != 2 {
+		t.Fatalf("acme rows: %+v %v", got, err)
+	}
+	by := map[string]Match{}
+	for _, m := range got {
+		by[m.AdvisoryID] = m
+	}
+	w := by["sa-web"]
+	if w.State != StateAffectedExposed || !sameExposure(w.Exposure, normalizeExposure(row.Exposure)) ||
+		w.Exposure.CheckedAt == nil || !w.Exposure.CheckedAt.Equal(at) || w.ExposureStale {
+		t.Fatalf("exposed row round-trip: %+v", w)
+	}
+	if s := by["sa-off"]; !s.ExposureStale || s.Exposure.CommandID != "cisco.ip-http-server-status" {
+		t.Fatalf("stale row round-trip: %+v", s)
+	}
+	g, _ := st.TenantRows(ctx, "globex")
+	if len(g) != 1 || !g[0].Exposure.IsZero() {
+		t.Fatalf("globex row: %+v", g)
+	}
+}
+
+func TestAdvisoryMatchesExposureCheckConstraintPG(t *testing.T) {
+	ps, _ := pgFixture(t)
+	ctx := context.Background()
+	for _, val := range []string{`'[]'::jsonb`, `('{"e":"' || repeat('x', 20000) || '"}')::jsonb`} {
+		err := ps.DB().WithTenant(ctx, "acme", false, func(tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, `INSERT INTO advisory_matches (tenant_id, device_id, source, advisory_id, state, first_seen, last_evaluated, updated_at, exposure)
+			    VALUES ('acme','x','cisco-csaf','sa-9','affected_exposed', now(), now(), now(), `+val+`)`)
+			return err
+		})
+		var pgErr *pgconn.PgError
+		if !errors.As(err, &pgErr) || pgErr.Code != "23514" {
+			t.Fatalf("exposure %s must be refused by the CHECK: %v", val, err)
+		}
+	}
+}
+
+func TestAdvisoryMatchesExposureRollbackPG(t *testing.T) {
+	ps, st := pgFixture(t)
+	ctx := context.Background()
+	row := pgRow("acme", "r1", "sa-web")
+	row.State = StateAffectedExposed
+	row.Exposure = Exposure{Method: MethodConfig, PredicateID: "p", PredicateVersion: 1}
+	if err := st.Apply(ctx, "acme", []Match{row}); err != nil {
+		t.Fatal(err)
+	}
+	sql, err := os.ReadFile("../../platformdb/migrations/rollback/0086_advisory_match_exposure.down.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ps.DB().WithTenant(ctx, "*", true, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, string(sql))
+		return err
+	}); err != nil {
+		t.Fatalf("rollback: %v", err)
+	}
+	var cols, rows, mig int
+	if err := ps.DB().WithTenant(ctx, "*", true, func(tx pgx.Tx) error {
+		if err := tx.QueryRow(ctx, `SELECT count(*) FROM information_schema.columns
+		    WHERE table_name = 'advisory_matches' AND column_name IN ('exposure', 'exposure_stale')`).Scan(&cols); err != nil {
+			return err
+		}
+		if err := tx.QueryRow(ctx, `SELECT count(*) FROM advisory_matches WHERE state = 'affected_exposed'`).Scan(&rows); err != nil {
+			return err
+		}
+		return tx.QueryRow(ctx, `SELECT count(*) FROM schema_migrations WHERE version = '0086_advisory_match_exposure.sql'`).Scan(&mig)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if cols != 0 || mig != 0 || rows != 1 {
+		t.Fatalf("after rollback: %d exposure columns, %d migration rows, %d kept rows", cols, mig, rows)
+	}
+}

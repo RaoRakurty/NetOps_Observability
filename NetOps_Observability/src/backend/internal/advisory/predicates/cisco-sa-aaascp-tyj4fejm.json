@@ -1,0 +1,64 @@
+{
+  "schema_version": 1,
+  "id": "cisco-sa-aaascp-tyj4fejm",
+  "advisory_ids": [
+    "cisco-sa-aaascp-Tyj4fEJm"
+  ],
+  "cves": [
+    "CVE-2023-20186"
+  ],
+  "predicate_version": 1,
+  "platforms": [
+    "ios",
+    "iosxe"
+  ],
+  "confidence": "medium",
+  "summary": "Affected only with both the SCP server and AAA command authorization enabled; exploitability also depends on per-user TACACS+ profiles, which are not checked.",
+  "provenance": {
+    "source": "cisco-csaf",
+    "document": "2023/cisco-sa-aaascp-tyj4fejm.json",
+    "revision": "1.1.0",
+    "note": "Vulnerable Products",
+    "excerpt": "This vulnerability affects Cisco products if they are running a vulnerable release of Cisco IOS Software or Cisco IOS XE Software (in either autonomous mode or controller mode) and have both SCP server functionality and AAA command authorization enabled. … If the device is configured to enable the SCP server, the output will include the ip scp server enable command"
+  },
+  "checks": [
+    {
+      "method": "config",
+      "dialects": [
+        "cisco-ios"
+      ],
+      "exposed_when": {
+        "all": [
+          {
+            "present": {
+              "pattern": "^ip scp server enable$",
+              "top_level": true
+            }
+          },
+          {
+            "present": {
+              "pattern": "^aaa authorization commands ",
+              "top_level": true
+            }
+          }
+        ]
+      },
+      "not_configured_when": {
+        "any": [
+          {
+            "absent": {
+              "pattern": "^ip scp server enable$",
+              "top_level": true
+            }
+          },
+          {
+            "absent": {
+              "pattern": "^aaa authorization commands ",
+              "top_level": true
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

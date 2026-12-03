@@ -128,21 +128,30 @@ type DeviceRef struct {
 	Reason         string    `json:"reason,omitempty"`
 	MatchedVersion string    `json:"matched_version,omitempty"`
 	FirstSeen      time.Time `json:"first_seen"`
+	// Exposure / ExposureStale: how the exposure verdict was reached (method,
+	// predicate, the config version or allowlisted command read, REDACTED
+	// evidence lines) and whether the last re-check failed.
+	Exposure      *Exposure `json:"exposure,omitempty"`
+	ExposureStale bool      `json:"exposure_stale,omitempty"`
 }
 
 // AdvisoryItem is one advisory with the caller's matched devices.
 type AdvisoryItem struct {
-	Source     string      `json:"source"`
-	AdvisoryID string      `json:"advisory_id"`
-	Title      string      `json:"title"`
-	URL        string      `json:"url,omitempty"`
-	Severity   string      `json:"severity"`
-	CVSS       float64     `json:"cvss"`
-	KEV        bool        `json:"kev"`
-	Critical   bool        `json:"critical"`
-	CVEs       []string    `json:"cves"`
-	Affected   int         `json:"affected"`
-	Devices    []DeviceRef `json:"devices"`
+	Source     string   `json:"source"`
+	AdvisoryID string   `json:"advisory_id"`
+	Title      string   `json:"title"`
+	URL        string   `json:"url,omitempty"`
+	Severity   string   `json:"severity"`
+	CVSS       float64  `json:"cvss"`
+	KEV        bool     `json:"kev"`
+	Critical   bool     `json:"critical"`
+	CVEs       []string `json:"cves"`
+	Affected   int      `json:"affected"`
+	// The affected devices split by exposure state.
+	Exposed       int         `json:"exposed"`
+	NotConfigured int         `json:"not_configured"`
+	NotChecked    int         `json:"not_checked"`
+	Devices       []DeviceRef `json:"devices"`
 }
 
 // DeviceItem is one device with its matches and assessment.
@@ -170,6 +179,13 @@ type Summary struct {
 	CriticalAdvisories int            `json:"critical_advisories"`
 	KEVAdvisories      int            `json:"kev_advisories"`
 	BySeverity         map[string]int `json:"by_severity"`
+	// ByExposure counts affected (device, advisory) rows by state:
+	// affected_exposed / affected_feature_not_configured /
+	// affected_exposure_not_checked.
+	ByExposure map[string]int `json:"by_exposure"`
+	// ExposedDevices is the number of devices with at least one
+	// affected_exposed row.
+	ExposedDevices int `json:"exposed_devices"`
 }
 
 // HandleList serves GET /api/advisories.
@@ -291,8 +307,22 @@ func groupAdvisories(rows []Match, visible map[string]Device) []AdvisoryItem {
 		if Affected(m.State) {
 			it.Affected++
 		}
-		it.Devices = append(it.Devices, DeviceRef{DeviceID: m.DeviceID, DeviceName: visible[m.DeviceID].Name,
-			State: m.State, Reason: m.Reason, MatchedVersion: m.MatchedVersion, FirstSeen: m.FirstSeen})
+		switch m.State {
+		case StateAffectedExposed:
+			it.Exposed++
+		case StateAffectedFeatureNotConfigured:
+			it.NotConfigured++
+		case StateAffectedExposureNotChecked:
+			it.NotChecked++
+		}
+		ref := DeviceRef{DeviceID: m.DeviceID, DeviceName: visible[m.DeviceID].Name,
+			State: m.State, Reason: m.Reason, MatchedVersion: m.MatchedVersion, FirstSeen: m.FirstSeen,
+			ExposureStale: m.ExposureStale}
+		if !m.Exposure.IsZero() {
+			e := m.Exposure
+			ref.Exposure = &e
+		}
+		it.Devices = append(it.Devices, ref)
 	}
 	out := make([]AdvisoryItem, 0, len(by))
 	for _, it := range by {
@@ -313,6 +343,9 @@ func groupAdvisories(rows []Match, visible map[string]Device) []AdvisoryItem {
 func lessAdvisory(a, b AdvisoryItem) bool {
 	if a.Critical != b.Critical {
 		return a.Critical
+	}
+	if (a.Exposed > 0) != (b.Exposed > 0) {
+		return a.Exposed > 0
 	}
 	if a.KEV != b.KEV {
 		return a.KEV
@@ -415,8 +448,21 @@ func assessment(d Device, rows []Match, vs []DeviceVerdict) (string, string) {
 }
 
 func summarize(devs []DeviceItem, advs []AdvisoryItem) Summary {
-	s := Summary{Devices: len(devs), Advisories: len(advs), BySeverity: map[string]int{}}
+	s := Summary{Devices: len(devs), Advisories: len(advs), BySeverity: map[string]int{},
+		ByExposure: map[string]int{StateAffectedExposed: 0, StateAffectedFeatureNotConfigured: 0, StateAffectedExposureNotChecked: 0}}
 	for _, d := range devs {
+		exposed := false
+		for _, m := range d.Matches {
+			if Affected(m.State) {
+				s.ByExposure[m.State]++
+			}
+			if m.State == StateAffectedExposed {
+				exposed = true
+			}
+		}
+		if exposed {
+			s.ExposedDevices++
+		}
 		switch d.Assessment {
 		case VerdictAffected:
 			s.Assessed++

@@ -81,6 +81,34 @@ func (c *ConfigSource) RunningConfig(ctx context.Context, deviceID string) (stri
 
 var _ hardening.ConfigSource = (*ConfigSource)(nil)
 
+// LatestConfig returns a device's latest SUCCESSFUL backup — its version
+// metadata and its UNREDACTED plaintext — read under ONE tenant's scope
+// (cross=false). It is the advisory exposure checker's reader
+// (internal/advisory/exposure): the same three properties as ConfigSource hold
+// (the text never leaves the process — the checker returns only redacted
+// evidence lines; ok=false, never an empty config, when nothing is captured;
+// a store or unseal failure is an error, never "absent").
+func (e *Evaluator) LatestConfig(ctx context.Context, tenant, deviceID string) (configstore.Version, string, bool, error) {
+	if e == nil || e.deps.Versions == nil || e.deps.Open == nil {
+		return configstore.Version{}, "", false, nil
+	}
+	v, ok, err := e.deps.Versions.Latest(ctx, NormTenant(tenant), false, deviceID)
+	if err != nil {
+		return configstore.Version{}, "", false, err
+	}
+	if !ok || v.Status != configstore.StatusOK || v.BlobRef == "" {
+		return configstore.Version{}, "", false, nil
+	}
+	text, err := e.deps.Open(v)
+	if err != nil {
+		return configstore.Version{}, "", false, err
+	}
+	if text == "" {
+		return configstore.Version{}, "", false, nil
+	}
+	return v, text, true, nil
+}
+
 // inventoryConfigSource is the FLEET-WIDE adapter the security lane's Deps takes.
 //
 // hardening.ConfigSource is keyed by device id alone, while the sealed store is

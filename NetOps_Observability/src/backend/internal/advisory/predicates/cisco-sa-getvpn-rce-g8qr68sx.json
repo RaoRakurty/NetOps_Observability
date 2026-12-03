@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "id": "cisco-sa-getvpn-rce-g8qr68sx",
+  "advisory_ids": [
+    "cisco-sa-getvpn-rce-g8qR68sx"
+  ],
+  "cves": [
+    "CVE-2023-20109"
+  ],
+  "predicate_version": 1,
+  "platforms": [
+    "ios",
+    "iosxe"
+  ],
+  "confidence": "high",
+  "summary": "Affected only when the GDOI or G-IKEv2 protocol (GET VPN) is configured.",
+  "provenance": {
+    "source": "cisco-csaf",
+    "document": "2023/cisco-sa-getvpn-rce-g8qr68sx.json",
+    "revision": "1.0.0",
+    "note": "Vulnerable Products",
+    "excerpt": "At the time of publication, this vulnerability affected Cisco products if they were running a vulnerable release of Cisco IOS Software or Cisco IOS XE Software and had the GDOI or G-IKEv2 protocol enabled. … Determine the Device Configuration To determine whether a device is configured with the GDOI or G-IKEv2 protocol, log in to the device and use the show running-config | include crypto gdoi|gkm group command in the CLI."
+  },
+  "checks": [
+    {
+      "method": "config",
+      "dialects": [
+        "cisco-ios"
+      ],
+      "exposed_when": {
+        "present": {
+          "pattern": "^crypto (gdoi|gkm) group ",
+          "top_level": true
+        }
+      },
+      "not_configured_when": {
+        "absent": {
+          "pattern": "^crypto (gdoi|gkm) group ",
+          "top_level": true
+        }
+      }
+    }
+  ]
+}

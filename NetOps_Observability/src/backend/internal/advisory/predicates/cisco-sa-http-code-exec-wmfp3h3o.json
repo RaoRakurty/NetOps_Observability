@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "id": "cisco-sa-http-code-exec-wmfp3h3o",
+  "advisory_ids": [
+    "cisco-sa-http-code-exec-WmfP3h3O"
+  ],
+  "cves": [
+    "CVE-2025-20363"
+  ],
+  "predicate_version": 1,
+  "platforms": [
+    "iosxe"
+  ],
+  "confidence": "high",
+  "summary": "On IOS XE, affected only when Remote Access SSL VPN is enabled: a crypto ssl policy without shutdown.",
+  "provenance": {
+    "source": "cisco-csaf",
+    "document": "2025/cisco-sa-http-code-exec-wmfp3h3o.json",
+    "revision": "1.1.0",
+    "note": "Vulnerable Products",
+    "excerpt": "(CSCwo35704 [\"https://bst.cloudapps.cisco.com/bugsearch/bug/CSCwo35704\"]) IOS XE Software if they have the Remote Access SSL VPN feature enabled. … If the device returns any policy that does not contain the command shutdown on a separate line"
+  },
+  "checks": [
+    {
+      "method": "config",
+      "dialects": [
+        "cisco-ios"
+      ],
+      "exposed_when": {
+        "block": {
+          "header": "^crypto ssl policy ",
+          "lacks": "^shutdown$",
+          "match": "any",
+          "top_level": true,
+          "if_none": "fail"
+        }
+      }
+    }
+  ]
+}

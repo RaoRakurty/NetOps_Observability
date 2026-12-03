@@ -52,6 +52,7 @@
     ],
     "platform_rank": 20,
     "running_config_cmd": "show running-config",
+    "parse_dialect": "cisco-ios",
     "platform_dialects": [
       {
         "id": "viptela",
@@ -60,6 +61,7 @@
         "running_config_cmd": "show running-config",
         "interactive": true,
         "no_pager_suffix": "| nomore",
+        "parse_dialect": "viptela-confd",
         "notes": "Cisco SD-WAN vEdge (Viptela OS). LIVE-VERIFIED 2026-12-01 on the lab (vEdge-51 192.168.222.101, Viptela 20.6.1; inventory platform \"cisco Viptela SNMP agent\"): the CLI accepts a non-interactive SSH exec and prints NOTHING, so the vendor-level exec capture would store an empty config; in an interactive shell `show running-config` pages at the terminal height (--More--), so the one command is sent with `| nomore`. Ranked 15, ahead of cisco (20), because the platform text also contains \"cisco\". NOT a bare \"vedge\" token: vManage names Catalyst/IOS-XE SD-WAN edges (cEdges) \"vedge-CSR-1000v\", \"vedge-C8000V\", \"vedge-ISR-4331\"…, and a cEdge driven as a vEdge answers `show running-config | nomore` with \"% Invalid input\" (live, lab cEDGE-40/80/81, 2026-12-02). Only Viptela OS hardware/virtual model names match: vedge-cloud, vedge-100(b/m/wm), vedge-1000, vedge-2000, vedge-5000."
       }
     ],
@@ -740,5 +742,30 @@
       "verified_at": "2026-12-02",
       "notes": "assigner cisco also publishes vendor Splunk — exclude"
     }
-  ]
+  ],
+  "advisory_checks": {
+    "show_commands": [
+      {
+        "id": "cisco.ip-http-server-status",
+        "command": "show ip http server status",
+        "families": ["cisco"],
+        "max_output_bytes": 65536,
+        "notes": "IOS / IOS-XE runtime state of the HTTP(S) server behind the web UI advisories (cisco-sa-iosxe-webui-privesc-j22SaA4z and the web UI family). Read-only display command. Lines read: 'HTTP server status: Enabled|Disabled', 'HTTP secure server status: Enabled|Disabled'. The vendor's own check is the running-config form, which the config predicate reads from the backed-up configuration first; this command answers when no backup exists."
+      },
+      {
+        "id": "cisco.snmp-user",
+        "command": "show snmp user",
+        "families": ["cisco"],
+        "max_output_bytes": 65536,
+        "notes": "SNMPv3 users are not written to the running configuration, so the vendor's SNMP advisories (cisco-sa-snmp-x4LPhte) name this command to see whether SNMPv3 is in use. Read-only display command; output lines 'User name: <name>'."
+      },
+      {
+        "id": "cisco.version-operating-mode",
+        "command": "show version | include operating mode",
+        "families": ["cisco"],
+        "max_output_bytes": 4096,
+        "notes": "IOS-XE controller (Catalyst SD-WAN) vs autonomous mode, the vendor's Option 2 in the SD-WAN advisories (cisco-sa-ios-xe-sdwan-VQAhEjYw): 'Router operating mode: Controller-Managed|Autonomous'. Filtered to the one line so nothing else of show version (serials, uptime) is read."
+      }
+    ]
+  }
 }

@@ -76,6 +76,8 @@ import (
 	"netops/backend/internal/advisory"
 	"netops/backend/internal/advisory/advmatch"
 	"netops/backend/internal/advisory/advsync"
+	"netops/backend/internal/advisory/exposure"
+	"netops/backend/internal/advisory/predicates"
 	"netops/backend/internal/vendorprofile"
 	// SECURITY-LANE-END
 	"netops/backend/internal/configdrift"
@@ -808,6 +810,11 @@ type server struct {
 	// the scheduler itself obeys the live FEATURE_CONFIG_SYNC switch.
 	configSync            *configdrift.Syncer
 	configSyncSettingsAPI *configdrift.SettingsAPI
+	// configVersionHooks are told (tenant, device) after every capture that
+	// stored a NEW configuration version — the fan-out seam a consumer that
+	// re-reads the configuration subscribes to (the advisory exposure checker).
+	// Appended to at start-up only, before any capture runs.
+	configVersionHooks []func(tenant, deviceID string)
 	// CONFIG-BACKUP-END
 	// PACKET-CAPTURE-BEGIN — removable module (internal/pcap). Both nil unless
 	// FEATURE_PACKET_CAPTURE=true. A PCAP is customer payload, so this module is
@@ -873,6 +880,10 @@ type server struct {
 	advMatch    *advmatch.Evaluator
 	advMatchAPI *advmatch.API
 	advMatchDB  advmatch.Store
+	// advExposure answers the feature-presence question (PSIRT A4): curated
+	// predicates over the latest config backup + allowlisted read-only show
+	// commands. nil when it could not be built (rows stay "not checked").
+	advExposure *exposure.Checker
 	// SECURITY-LANE-END
 	// oidc holds the live SSO provider. It is swapped atomically when an operator
 	// saves config from the admin UI (oidc_config.go), and is read on the hot
@@ -8750,7 +8761,7 @@ func (s *server) buildConfigBackup() error {
 		Metrics:      configstore.NewMetrics(),
 		OnCapture:    drift.Observe,
 		OnFailure:    drift.OnFailure,
-		OnNewVersion: s.configChangeToLedger,
+		OnNewVersion: s.configNewVersion,
 		Authz:        s.configAuthz,
 		Audit:        s.configAudit,
 		AuditCapture: s.configCaptureAudit,
@@ -8839,6 +8850,17 @@ func (s *server) configSyncVerdictAudit(tenant, deviceID, action string, detail 
 		Method: "WORKER", Path: "/api/devices/" + deviceID + "/config/sync",
 		Status: http.StatusOK, Decision: "allow", Detail: detail,
 	})
+}
+
+// configNewVersion fans a stored NEW configuration version out: every
+// configVersionHooks subscriber is told (metadata only — no configuration text
+// crosses this seam), then the change ledger records it (its error is the
+// observer's result, counted by the manager).
+func (s *server) configNewVersion(ctx context.Context, ev configstore.NewVersionEvent) error {
+	for _, h := range s.configVersionHooks {
+		h(ev.Tenant, ev.Device.ID)
+	}
+	return s.configChangeToLedger(ctx, ev)
 }
 
 // configChangeToLedger adapts a stored NEW configuration version onto the change
@@ -9427,10 +9449,17 @@ func (s *server) buildAdvisoryExposure() {
 		}
 		store = fs
 	}
+	// PSIRT A4: the feature-presence checker. Optional — nil keeps every
+	// affected row "exposure not checked", exactly as before.
+	var checker advmatch.ExposureChecker
+	if c := s.buildAdvisoryExposureChecker(); c != nil {
+		checker, s.advExposure = c, c
+	}
 	eval, err := advmatch.NewEvaluator(advmatch.Deps{
 		Store:     store,
 		Assessors: []advmatch.Assessor{assessor, advmatch.NewFeedAssessor(s.vulns)},
 		Devices:   s.advisoryDevices,
+		Exposure:  checker,
 		Logf:      func(msg string, f map[string]any) { logWarn("advisory.match", msg, f) },
 	})
 	if err != nil {
@@ -9438,6 +9467,14 @@ func (s *server) buildAdvisoryExposure() {
 		return
 	}
 	syncer.OnSync(eval.Kick)
+	if s.advExposure != nil {
+		// A new configuration version re-checks that device's exposures now,
+		// not at the next idle pass.
+		s.configVersionHooks = append(s.configVersionHooks, func(tenant, deviceID string) {
+			s.advExposure.ConfigChanged(tenant, deviceID)
+			eval.Kick()
+		})
+	}
 	s.advSync, s.advCorpus, s.advMatch, s.advMatchDB = syncer, assessor, eval, store
 	s.advSyncAPI = advsync.NewAPI(syncer, advsync.APIDeps{
 		Authz: func(w http.ResponseWriter, r *http.Request) bool {
@@ -9459,6 +9496,119 @@ func (s *server) buildAdvisoryExposure() {
 		WriteJSON:  writeJSON,
 		WriteError: writeError,
 		LogError:   func(msg string, f map[string]any) { logWarn("advisory.match", msg, f) },
+	})
+}
+
+// buildAdvisoryExposureChecker builds the A4 feature-presence checker: the
+// reviewed, embedded predicate set; the tenant-scoped config-backup reader;
+// and the read-only show-command runner over the backup login's SSH gateway
+// (allowlisted commands only, bounded, cached per sync cycle, audited). A
+// failure is logged and leaves exposure unchecked — never "not configured".
+func (s *server) buildAdvisoryExposureChecker() *exposure.Checker {
+	reg := vendorprofile.Default()
+	set, err := predicates.LoadShipped(predicates.LoadOptions{CommandExists: func(id string) bool {
+		_, ok := reg.AdvisoryShowCommand(id)
+		return ok
+	}})
+	if err != nil {
+		logError("advisory.exposure", "curated advisory predicates could not be loaded — exposure stays unchecked", errf(err))
+		return nil
+	}
+	runner, err := exposure.NewShowRunner(exposure.ShowDeps{
+		Gateway:  exposure.ShowGatewayFuncs{FamilyFn: s.advisoryShowFamily, RunFn: s.advisoryShowRun},
+		Commands: reg,
+		// LIVE, read on every run: the Features switch, and config backup
+		// (whose read-only login the commands use) must be on.
+		Enabled: func() bool {
+			return os.Getenv(exposure.EnvShowChecks) != "false" && os.Getenv("FEATURE_CONFIG_BACKUP") == "true"
+		},
+		Audit: s.advisoryShowAudit,
+	})
+	if err != nil {
+		logError("advisory.exposure", "advisory show-command runner could not be constructed", errf(err))
+		return nil
+	}
+	c, err := exposure.New(exposure.Deps{
+		Predicates: set,
+		Configs:    exposure.ConfigReaderFunc(s.advisoryLatestConfig),
+		Dialects:   reg,
+		Redact:     func(family, line string) string { return configstore.RedactLine(configstore.Vendor(family), line) },
+		Shows:      runner,
+		Logf:       func(msg string, f map[string]any) { logWarn("advisory.exposure", msg, f) },
+	})
+	if err != nil {
+		logError("advisory.exposure", "advisory exposure checker could not be constructed", errf(err))
+		return nil
+	}
+	return c
+}
+
+// advisoryLatestConfig reads a device's latest successful backup under ONE
+// tenant's scope (configdrift.LatestConfig, cross=false). With config backup
+// off it answers "no backup" — the row stays "not checked".
+func (s *server) advisoryLatestConfig(ctx context.Context, tenant, deviceID string) (exposure.Config, bool, error) {
+	if s.configDrift == nil {
+		return exposure.Config{}, false, nil
+	}
+	v, text, ok, err := s.configDrift.LatestConfig(ctx, tenant, deviceID)
+	if err != nil || !ok {
+		return exposure.Config{}, false, err
+	}
+	return exposure.Config{Text: text, SHA: v.SHA, CapturedAt: v.CapturedAt, Family: v.Vendor}, true, nil
+}
+
+// advisoryShowDevice resolves a device for a read-only check from its OWN
+// inventory row, and only within the given tenant (a device of another tenant
+// is "not found", §3a).
+func (s *server) advisoryShowDevice(tenant, deviceID string) (configstore.Device, error) {
+	d, ok := s.configLookupDevice(deviceID)
+	if !ok || configstore.NormTenant(d.TenantID) != configstore.NormTenant(tenant) {
+		return configstore.Device{}, fmt.Errorf("%w: device not found", exposure.ErrShowRefused)
+	}
+	return d, nil
+}
+
+func (s *server) advisoryShowFamily(_ context.Context, tenant, deviceID string) (string, error) {
+	d, err := s.advisoryShowDevice(tenant, deviceID)
+	if err != nil {
+		return "", err
+	}
+	fam := configstore.VendorFromPlatform(d.Platform())
+	if fam == configstore.VendorUnknown {
+		return "", fmt.Errorf("%w: platform not recognized", exposure.ErrShowRefused)
+	}
+	return string(fam), nil
+}
+
+// advisoryShowRun runs ONE allowlisted read-only command through the SAME SSH
+// gateway, host-key custody and least-privilege login config capture uses.
+func (s *server) advisoryShowRun(ctx context.Context, tenant, deviceID, command string, interactive bool, maxBytes int64) (string, error) {
+	d, err := s.advisoryShowDevice(tenant, deviceID)
+	if err != nil {
+		return "", err
+	}
+	gw := s.configGateway()
+	if err := gw.CheckCredentials(ctx, d); err != nil {
+		return "", fmt.Errorf("%w: %v", exposure.ErrShowRefused, err)
+	}
+	if interactive {
+		return gw.RunInteractive(ctx, d, command, maxBytes)
+	}
+	return gw.Run(ctx, d, command, maxBytes)
+}
+
+// advisoryShowAudit records one read-only check: command id, device, outcome,
+// duration — never the output.
+func (s *server) advisoryShowAudit(ev exposure.ShowAuditEvent) {
+	if s.audit == nil {
+		return
+	}
+	s.audit.Record(AuditEvent{
+		Time: time.Now().UTC(), Actor: "system:advisory-exposure", Tenant: ev.Tenant,
+		Method: "WORKER", Path: "/api/devices/" + ev.DeviceID + "/advisory-check",
+		Status: http.StatusOK, Decision: "allow",
+		Detail: map[string]any{"action": "advisory.show_command", "device": ev.DeviceID, "command_id": ev.CommandID,
+			"outcome": ev.Outcome, "duration_ms": ev.Duration.Milliseconds()},
 	})
 }
 

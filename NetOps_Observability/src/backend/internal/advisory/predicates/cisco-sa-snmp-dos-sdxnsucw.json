@@ -1,0 +1,74 @@
+{
+  "schema_version": 1,
+  "id": "cisco-sa-snmp-dos-sdxnsucw",
+  "advisory_ids": [
+    "cisco-sa-snmp-dos-sdxnSUcW"
+  ],
+  "cves": [
+    "CVE-2025-20169",
+    "CVE-2025-20170",
+    "CVE-2025-20171",
+    "CVE-2025-20172",
+    "CVE-2025-20173",
+    "CVE-2025-20174",
+    "CVE-2025-20175",
+    "CVE-2025-20176"
+  ],
+  "predicate_version": 1,
+  "platforms": [
+    "ios",
+    "iosxe"
+  ],
+  "confidence": "high",
+  "summary": "Affected when SNMP is enabled (any version). SNMPv3 users are not in the running configuration, so a device with an SNMP group and no community is checked with show snmp user.",
+  "provenance": {
+    "source": "cisco-csaf",
+    "document": "2025/cisco-sa-snmp-dos-sdxnsucw.json",
+    "revision": "1.1.0",
+    "note": "Vulnerable Products",
+    "excerpt": "These vulnerabilities affect Cisco devices if they are running a vulnerable release of Cisco IOS Software, Cisco IOS XE Software, or Cisco IOS XR Software with the SNMP feature enabled. … If there is output from both commands, SNMP v3 is enabled"
+  },
+  "checks": [
+    {
+      "method": "config",
+      "dialects": [
+        "cisco-ios"
+      ],
+      "exposed_when": {
+        "present": {
+          "pattern": "^snmp-server community ",
+          "top_level": true
+        }
+      },
+      "not_configured_when": {
+        "all": [
+          {
+            "absent": {
+              "pattern": "^snmp-server community ",
+              "top_level": true
+            }
+          },
+          {
+            "absent": {
+              "pattern": "^snmp-server group ",
+              "top_level": true
+            }
+          }
+        ]
+      }
+    },
+    {
+      "method": "show_command",
+      "command": "cisco.snmp-user",
+      "dialects": [
+        "cisco-ios"
+      ],
+      "exposed_when": {
+        "present": {
+          "pattern": "^User name:\\s*\\S",
+          "top_level": true
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "id": "cisco-sa-scp-dos-duadxtcg",
+  "advisory_ids": [
+    "cisco-sa-scp-dos-duAdXtCg"
+  ],
+  "cves": [
+    "CVE-2026-20083"
+  ],
+  "predicate_version": 1,
+  "platforms": [
+    "iosxe"
+  ],
+  "confidence": "high",
+  "summary": "Affected only when the SCP server is enabled (ip scp server enable).",
+  "provenance": {
+    "source": "cisco-csaf",
+    "document": "2026/cisco-sa-scp-dos-duadxtcg.json",
+    "revision": "1.0.0",
+    "note": "Vulnerable Products",
+    "excerpt": "At the time of publication, this vulnerability affected Cisco IOS XE Software if the SCP server feature was enabled. … If there is output, the device has the SCP server feature enabled and is affected by this vulnerability"
+  },
+  "checks": [
+    {
+      "method": "config",
+      "dialects": [
+        "cisco-ios"
+      ],
+      "exposed_when": {
+        "present": {
+          "pattern": "^ip scp server enable$",
+          "top_level": true
+        }
+      },
+      "not_configured_when": {
+        "absent": {
+          "pattern": "^ip scp server enable$",
+          "top_level": true
+        }
+      }
+    }
+  ]
+}

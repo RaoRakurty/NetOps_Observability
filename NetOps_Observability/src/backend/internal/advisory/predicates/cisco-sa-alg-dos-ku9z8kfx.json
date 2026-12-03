@@ -1,0 +1,61 @@
+{
+  "schema_version": 1,
+  "id": "cisco-sa-alg-dos-ku9z8kfx",
+  "advisory_ids": [
+    "cisco-sa-alg-dos-KU9Z8kFX"
+  ],
+  "cves": [
+    "CVE-2022-20837"
+  ],
+  "predicate_version": 1,
+  "platforms": [
+    "iosxe"
+  ],
+  "confidence": "medium",
+  "summary": "Affected only when NAT is configured (ip nat inside/outside/enable on an interface) and the DNS ALG for TCP is not disabled (no ip nat service dns tcp).",
+  "provenance": {
+    "source": "cisco-csaf",
+    "document": "2022/cisco-sa-alg-dos-ku9z8kfx.json",
+    "revision": "1.0.0",
+    "note": "Vulnerable Products",
+    "excerpt": "This vulnerability affects the following Cisco devices if they are running a vulnerable release of Cisco IOS XE Software that is configured for NAT operation and has the DNS ALG for TCP feature enabled. … The presence of no ip nat service dns tcp in the output of show running-config | include ip nat service dns indicates that the DNS ALG for TCP is disabled in the NAT configuration."
+  },
+  "checks": [
+    {
+      "method": "config",
+      "dialects": [
+        "cisco-ios"
+      ],
+      "exposed_when": {
+        "all": [
+          {
+            "present": {
+              "pattern": "^ip nat (inside|outside|enable)$"
+            }
+          },
+          {
+            "absent": {
+              "pattern": "^no ip nat service dns tcp$",
+              "top_level": true
+            }
+          }
+        ]
+      },
+      "not_configured_when": {
+        "any": [
+          {
+            "absent": {
+              "pattern": "^ip nat (inside|outside|enable)$"
+            }
+          },
+          {
+            "present": {
+              "pattern": "^no ip nat service dns tcp$",
+              "top_level": true
+            }
+          }
+        ]
+      }
+    }
+  ]
+}
