@@ -16,6 +16,13 @@ running configuration and compares it with golden. **A sync check stores
 nothing**: no version, no history. A backup capture feeds the same verdict, so
 the two never disagree; whichever ran last decides, by the same rules.
 
+A device that reports a configuration change — an SNMP config-change
+notification or a configuration syslog line — is checked early: about 45
+seconds after the change, instead of at its next scheduled slot. A burst of
+change messages from one device costs one check. A change from a device that is
+not in your inventory, or whose name matches more than one device, does not
+trigger a check; it is counted instead.
+
 ## Before you begin
 
 - `FEATURE_CONFIG_BACKUP` must be `true` on the backend. Golden baselines are
@@ -118,6 +125,12 @@ audited. A scheduled check that changes nothing is a metric only:
 `netops_config_sync_oldest_verdict_age_seconds`,
 `netops_config_sync_skipped_total{reason}` and
 `netops_config_sync_queue_depth`.
+Early checks from reported changes are counted in
+`netops_config_sync_hints_total{source,outcome}`: `source` is `trap` or
+`syslog`; `outcome` is `accepted`, `coalesced` (folded into a check already
+pending), `ignored` (sync off, or a platform device), `dropped` (the pending
+bound), `stale` (older than 30 minutes, e.g. re-read after a restart),
+`unknown_device` or `ambiguous_device`.
 
 ## Query parameters
 

@@ -270,7 +270,7 @@
       "from": "vrf-lite",
       "to": "vrf",
       "kind": "term",
-      "source": "vendorprofile:cisco/nx-os"
+      "source": "vendorprofile:cisco/viptela"
     }
   ]
 }

@@ -9,16 +9,17 @@ import { describe, it, expect } from "vitest";
 import {
   appendPage, benchmarkChipsByControl, controlVerdict, coverageOf, EMPTY_PAGE,
   evidenceClassLabel, facetTotal, frameworkCard, frameworkCards, frameworkRows,
-  frameworksPutPayload, frameworkScore,
-  funnelStages, groupByNative, historyQuery, mapFacetRows, rulesPutPayload,
-  seamCards, severityFacetRows, severityRank, statusFacetRows, storyConfidence, storyList,
+  frameworksPutPayload,
+  groupByNative, historyQuery, mapFacetRows, rulesPutPayload,
+  seamCards, severityFacetRows, severityRank, statusFacetRows,
   subjectLine, topExposures, trendPoints, unassessedReason, unassessedReasonText,
   unassessedReasons, verdictOf, verdictTone, NO_REASON_RECORDED,
+  findingTitle, isNoRulesForPlatform, NOT_CHECKED_NO_RULES,
 } from "./model";
 import { secFindingParams } from "../../services/api";
 import {
   COMPLIANCE, FACETS, FINDINGS, FRAMEWORK_CATALOG, PAGE_1, PAGE_2, POSTURE,
-  POSTURE_UNASSESSED, RULES, RULES_WIRE, SEAMS, STORY, TREND,
+  POSTURE_UNASSESSED, RULES, RULES_WIRE, SEAMS, TREND,
   UNASSESSED_FINDINGS, finding,
 } from "./fixtures";
 
@@ -40,39 +41,6 @@ describe("verdict mapping (OCSF status_id)", () => {
 
   it("an unknown status id degrades to unassessed rather than guessing", () => {
     expect(verdictOf({ status_id: 99 })).toBe("unassessed");
-  });
-});
-
-describe("CTEM funnel arithmetic", () => {
-  const stages = funnelStages(POSTURE);
-
-  it("renders the five CTEM stages in pipeline order", () => {
-    expect(stages.map((s) => s.key)).toEqual(["scope", "discover", "prioritize", "validate", "mobilize"]);
-    expect(stages.map((s) => s.value)).toEqual([2547, 1284, 47, 12, 5]);
-  });
-
-  it("each stage carries its share of the PREVIOUS stage (the only honest ratio)", () => {
-    expect(stages[0].ofPrevious).toBeNull();            // nothing precedes Scope
-    expect(stages[1].ofPrevious).toBe(50);              // 1284/2547
-    expect(stages[2].ofPrevious).toBe(4);               // 47/1284
-    expect(stages[3].ofPrevious).toBe(26);              // 12/47
-    expect(stages[4].ofPrevious).toBe(42);              // 5/12
-  });
-
-  it("badges Validate as the live-confirmation stage", () => {
-    expect(stages.find((s) => s.key === "validate")?.correlix).toBe(true);
-  });
-
-  it("a zero predecessor yields null, never a 0% that reads as 'nothing got through'", () => {
-    const s = funnelStages(POSTURE_UNASSESSED);
-    expect(s[1].ofPrevious).toBe(0);   // 0/120 is a real 0%
-    expect(s[2].ofPrevious).toBeNull(); // 0/0 has no denominator
-  });
-
-  it("survives a null posture and negative/garbage counts without inventing numbers", () => {
-    expect(funnelStages(null).every((s) => s.value === 0 && s.ofPrevious === null)).toBe(true);
-    const junk = funnelStages({ ...POSTURE, funnel: { ...POSTURE.funnel, discover: -5 } });
-    expect(junk[1].value).toBe(0);
   });
 });
 
@@ -211,24 +179,6 @@ describe("seam map", () => {
   });
 });
 
-describe("compliance — hardening findings on the tagged control set", () => {
-  it("scores passing verdicts over the TAGGED set only", () => {
-    const s = frameworkScore("CIS", 3, { ...FACETS, status: { pass: 6, warn: 2, fail: 2 } });
-    expect(s).toMatchObject({ framework: "CIS", pass: 6, warn: 2, fail: 2, pct: 60, tagged: 3, tone: "bad" });
-  });
-
-  it("nothing scored ⇒ no percentage at all (never 0%, never 100%)", () => {
-    const s = frameworkScore("HIPAA", 0, { ...FACETS, status: { pass: 0, warn: 0, fail: 0 } });
-    expect(s.pct).toBeNull();
-    expect(s.tone).toBe("");
-  });
-
-  it("tones the ring on the passing share", () => {
-    expect(frameworkScore("x", 1, { ...FACETS, status: { pass: 95, warn: 0, fail: 5 } }).tone).toBe("good");
-    expect(frameworkScore("x", 1, { ...FACETS, status: { pass: 75, warn: 0, fail: 25 } }).tone).toBe("warn");
-  });
-});
-
 describe("rules PUT payload", () => {
   it("sends {rule_id, enabled} for CHANGED rules only, id-ordered", () => {
     const payload = rulesPutPayload(RULES, { "netrule.snmp_v3": true, "netrule.telnet_vty": true });
@@ -251,25 +201,6 @@ describe("rules PUT payload", () => {
   it("orders multiple changes deterministically", () => {
     const p = rulesPutPayload(RULES, { "netrule.logging_host": false, "netrule.snmp_v3": true });
     expect(p.map((x) => x.rule_id)).toEqual(["netrule.logging_host", "netrule.snmp_v3"]);
-  });
-});
-
-describe("exposure stories", () => {
-  it("accepts the contract's bare array and drops malformed entries", () => {
-    expect(storyList([STORY]).map((s) => s.correlation_id)).toEqual(["corr-9"]);
-    expect(storyList([STORY, null, { nope: 1 }])).toHaveLength(1);
-  });
-
-  it("tolerates an {items:[…]} envelope and refuses anything else", () => {
-    expect(storyList({ items: [STORY] })).toHaveLength(1);
-    expect(storyList("boom")).toEqual([]);
-    expect(storyList(undefined)).toEqual([]);
-  });
-
-  it("states confidence as a percentage, or null when the object states none", () => {
-    expect(storyConfidence(STORY)).toBe(72);
-    expect(storyConfidence({ ...STORY, top_confidence: 84 })).toBe(84);
-    expect(storyConfidence({ ...STORY, top_confidence: 0 })).toBeNull();
   });
 });
 
@@ -297,11 +228,38 @@ describe("trend + top exposures", () => {
   });
 });
 
+describe("tracker 310 — a platform with no rules is NOT CHECKED", () => {
+  const noRules = finding({
+    id: "nr-1", native_id: "nr-1", status: "Unknown", status_id: 0, severity: "info",
+    evidence_class: "posture", category_name: "coverage", control: "no-rules-for-platform",
+    raw_rule_id: "no-rules-for-platform", control_title: "Not checked: no rules for this platform",
+    status_detail: undefined, remediation: "", seam: undefined, evidence_ref: undefined,
+  });
+
+  it("is recognised by its rule id, and is never a pass", () => {
+    expect(isNoRulesForPlatform(noRules)).toBe(true);
+    expect(isNoRulesForPlatform(finding())).toBe(false);
+    expect(verdictOf(noRules)).toBe("unassessed");
+    expect(verdictTone(verdictOf(noRules))).toBe("");
+  });
+
+  it("reads as 'Not checked: no rules for this platform' whatever title it carries", () => {
+    expect(findingTitle(noRules)).toBe(NOT_CHECKED_NO_RULES);
+    expect(findingTitle({ ...noRules, control_title: "anything else" })).toBe(NOT_CHECKED_NO_RULES);
+    expect(findingTitle(finding())).toBe("Telnet on VTY — ISP seam");
+  });
+
+  it("gives its own reason when the producer stated none — never 'no reason recorded'", () => {
+    expect(unassessedReason(noRules)).toBe(NOT_CHECKED_NO_RULES);
+    expect(unassessedReasons([noRules])).toEqual([{ reason: NOT_CHECKED_NO_RULES, count: 1, recorded: true }]);
+  });
+});
+
 describe("labels", () => {
   it("names each evidence lane in operator words", () => {
     expect(evidenceClassLabel("posture")).toBe("Hardening & posture");
     expect(evidenceClassLabel("exposure")).toBe("Seam exposure");
-    expect(evidenceClassLabel("threat")).toBe("Threat detections");
+    expect(evidenceClassLabel("threat")).toBe("Retired lane (no longer produced)");
     expect(evidenceClassLabel("")).toBe("Unclassified");
   });
 
@@ -355,7 +313,7 @@ describe("unassessedReason", () => {
 
   it("is null for an ASSESSED verdict — status_detail there is narrative, not a reason", () => {
     for (const id of [1, 2, 3]) {
-      expect(unassessedReason({ status_id: id, status_detail: "reachable from the ISP seam" })).toBeNull();
+      expect(unassessedReason({ status_id: id, status_detail: "telnet enabled, no ACL, device at the ISP seam" })).toBeNull();
     }
   });
 
@@ -439,22 +397,33 @@ describe("framework catalog", () => {
   });
 });
 
-describe("framework scorecards", () => {
-  it("scores the base framework over its ASSESSED controls only", () => {
+describe("framework cards — counts, never a score (2026-12-03)", () => {
+  it("states the base framework as passing / failing / not-checked COUNTS", () => {
     const [base] = frameworkCards(COMPLIANCE);
-    expect(base.pct).toBe(50);           // 1 pass of 2 assessed
-    expect(base.tone).toBe("bad");
+    expect(base).toMatchObject({ passed: 1, failed: 1, scored: 2 });
+    expect(base.unassessed).toBeGreaterThanOrEqual(0);
+    expect(base.tone).toBe("bad");       // something is failing
     expect(base.coveragePct).toBe(50);   // 2 of 4 controls evidenceable
+    expect(base).not.toHaveProperty("pct");
   });
 
-  it("a framework with nothing assessed reports NULL and a sentence, never 0% or 100%", () => {
+  it("is never toned as a clean bill, however many controls pass", () => {
+    const card = frameworkCard({
+      framework: "X", version: "1", controls_in_scope: 2, controls_with_check: 2,
+      coverage_percent: 100, assessed: 2, passed: 2, warned: 0, failed: 0, unassessed: 0,
+      verdict_id: 1, verdict: "Pass", score_percent: 100, controls: [], caption: "c",
+    });
+    expect(card.tone).toBe("");
+  });
+
+  it("a framework with nothing assessed reports scored 0 and a sentence", () => {
     const cis = frameworkCards(COMPLIANCE)[1];
-    expect(cis.pct).toBeNull();
+    expect(cis.scored).toBe(0);
     // The SERVER's own note wins when it sends one (this fixture mirrors it).
     expect(cis.emptyNote).toMatch(/absence of assessment/i);
   });
 
-  it("refuses a score the server did not state, even if it sent a number", () => {
+  it("never reads the server's score_percent — the counts are the whole story", () => {
     // Nothing assessed but a stray 100 on the wire: the adapter trusts the
     // COUNTS, not the number, so a transport quirk cannot paint the page green.
     const card = frameworkCard({
@@ -462,7 +431,8 @@ describe("framework scorecards", () => {
       coverage_percent: 0, assessed: 0, passed: 0, warned: 0, failed: 0, unassessed: 2,
       verdict_id: 0, verdict: "Unknown", score_percent: 100, controls: [], caption: "c",
     });
-    expect(card.pct).toBeNull();
+    expect(card.scored).toBe(0);
+    expect(card.tone).toBe("");
     // With no server note the FALLBACK is used, and the 2026-09-06 word sweep
     // cut it to the fact: the reasoning is now
     // ai/skills/explain/compliance.unassessed-control.md, behind the `(i)`.

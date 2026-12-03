@@ -345,8 +345,10 @@ sources:
   # internal/secbus. Indexed into netops-secfindings-{tenant}-* so findings are
   # searchable, facetable and trendable as RAW verdicts, exactly as the
   # syslog/flows/cloudlogs lanes are (SECURITY_FINDINGS_STORE_DECISION
-  # 2026-08-28). Kafka fan-out: the T2b Python engine consumes the SAME topic
-  # independently to ground Exposure Stories — neither consumer blocks the other.
+  # 2026-08-28). Since 2026-12-03 security is self-contained: the correlation
+  # engine consumes NEITHER topic, and every producer writes netops.security.audit
+  # only — netops.security stays subscribed here for one release so records an
+  # older api still writes there are indexed during a rolling upgrade.
   kafka_security:
     type: kafka
     metrics: { topic_lag_metric: true }   # lane self-heal — see kafka_applogs
@@ -365,11 +367,11 @@ sources:
     librdkafka_options:
       queued.max.messages.kbytes: "4096"
       queued.min.messages: "5000"
-    # Owner D2 (2026-11-11): the security lane sends the engine only finding
-    # TRANSITIONS on netops.security and puts the verdicts a scan merely
-    # re-confirmed on netops.security.audit (router-only — the engine never
-    # subscribes). Indexing BOTH keeps every scan's verdicts in the store,
-    # exactly as before the split; the two never carry the same verdict.
+    # Owner D2 (2026-11-11) split the lane: finding TRANSITIONS on
+    # netops.security (then the engine's lane), re-confirmed verdicts on
+    # netops.security.audit. Since 2026-12-03 everything goes to
+    # netops.security.audit. Indexing BOTH keeps every scan's verdicts in the
+    # store across the upgrade; the two never carry the same verdict.
     topics: ["netops.security", "netops.security.audit"]
     group_id: "netops-router-security"
     # Upgrade gap (owner D2): the api starts producing netops.security.audit as

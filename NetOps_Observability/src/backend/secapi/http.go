@@ -195,11 +195,6 @@ type Deps struct {
 	// Search issues one OpenSearch request (package backend's env-configured
 	// client). The response body is the caller's to close.
 	Search func(method, path string, body any) (*http.Response, error)
-	// ExposureStories runs the tenant-scoped correlations list restricted to
-	// security evidence. It is injected because the list SQL and the ClickHouse
-	// row-policy scope both live in package backend — this package must not own
-	// a second copy of either.
-	ExposureStories func(r *http.Request, limit int) ([]map[string]any, error)
 	// RegistryDevices counts the devices visible to the caller (the CTEM
 	// funnel's `scope` and the coverage denominator).
 	RegistryDevices func(r *http.Request) int
@@ -1010,46 +1005,29 @@ func (a *API) HandleTrend(w http.ResponseWriter, r *http.Request) {
 
 // ---- GET /api/security/posture ---------------------------------------------
 
-// HandlePosture serves GET /api/security/posture — the CTEM funnel, assessment
-// coverage and the last scan.
+// HandlePosture serves GET /api/security/posture — assessment coverage and the
+// last scan.
 //
 // HONESTY RULES BAKED IN (§5g, and the reason this endpoint exists at all):
-//   - `scope` is the tenant's REGISTRY size, not the number of devices that
-//     happen to have findings, so an unassessed fleet reads as unassessed;
+//   - `total_assets` is the tenant's REGISTRY size, not the number of devices
+//     that happen to have findings, so an unassessed fleet reads as unassessed;
 //   - `coverage.unassessed` is reported explicitly and is NEVER folded into a
-//     pass count — an asset nobody looked at is not a clean asset;
-//   - `validate` is 0 and says so in `notes`: the finding model carries no
-//     validation marker today (there is no field in secfindings.Finding, and
-//     none on the bus), so a non-zero number here would be invented.
+//     pass count — an asset nobody looked at is not a clean asset.
+//
+// The CTEM funnel (discover / prioritize / validate / mobilize) was REMOVED on
+// 2026-12-03 (owner decision: delete misleading claims). "Validate —
+// live-confirmed reachable" was a hard-coded 0 (nothing validates
+// reachability), and "Mobilize — owner assigned" counted findings whose seam
+// was resolvable, which is not an owner assignment.
 func (a *API) HandlePosture(w http.ResponseWriter, r *http.Request) {
 	p, f, index, tenantClause, ok := a.begin(w, r, GateRead)
 	if !ok {
 		return
 	}
 	a.count("posture")
-	// The funnel describes CURRENT state regardless of what the caller asked
-	// for: a funnel over every historical verdict would count one control that
-	// failed in 30 scans as 30 exposures.
+	// Coverage describes CURRENT state regardless of what the caller asked for.
 	current := f
 	current.Current = true
-
-	rows, truncated, err := a.foldCurrent(index, current, tenantClause)
-	if err != nil {
-		a.d.WriteError(w, http.StatusBadGateway, err)
-		return
-	}
-	discover, prioritize, mobilize := len(rows), 0, 0
-	for _, row := range rows {
-		if PrioritySeverities[row.Severity] {
-			prioritize++
-		}
-		// "Mobilize" is a finding whose seam OWNER is resolvable: without a
-		// seam there is nobody to hand the work to, so counting it here would
-		// claim readiness the platform cannot back.
-		if row.SeamID != "" || row.SeamType != "" {
-			mobilize++
-		}
-	}
 
 	cov, err := a.search(index, CoverageBody(current, tenantClause))
 	if err != nil {
@@ -1103,30 +1081,15 @@ func (a *API) HandlePosture(w http.ResponseWriter, r *http.Request) {
 	unassessed := total - assessed
 
 	notes := map[string]string{
-		"validate": "always 0: the finding model carries no validation marker " +
-			"(secfindings.Finding has no such field and the bus event carries none), " +
-			"so a non-zero value here would be invented rather than measured.",
 		"coverage": "assessed_assets counts DISTINCT devices with at least one finding in the " +
 			"window; unassessed is the remainder of the tenant's device registry and is " +
 			"NOT a pass — nobody looked at those assets.",
 	}
-	if truncated {
-		notes["funnel"] = fmt.Sprintf(
-			"truncated: more than %d distinct current findings matched; the funnel counts the first %d.",
-			MaxCurrentGroups, MaxCurrentGroups)
-	}
 	if p.Cross {
-		notes["scope"] = "cross-tenant (platform) view: the funnel spans every tenant's findings."
+		notes["scope"] = "cross-tenant (platform) view: coverage spans every tenant's findings."
 	}
 
 	a.d.WriteJSON(w, http.StatusOK, map[string]any{
-		"funnel": map[string]any{
-			"scope":      total,
-			"discover":   discover,
-			"prioritize": prioritize,
-			"validate":   0,
-			"mobilize":   mobilize,
-		},
 		"coverage": map[string]any{
 			"assessed_assets": assessed,
 			"total_assets":    total,
@@ -1138,61 +1101,6 @@ func (a *API) HandlePosture(w http.ResponseWriter, r *http.Request) {
 		},
 		"notes": notes,
 	})
-}
-
-// ---- GET /api/security/exposure-stories ------------------------------------
-
-// HandleExposureStories serves GET /api/security/exposure-stories — the
-// correlation objects whose evidence includes a security signal.
-//
-// An EMPTY list is a legitimate answer: the engine-side grounding (T2b) that
-// turns security evidence into correlated Exposure Stories may not be built or
-// may simply have produced nothing. It answers `[]`, never an error — "no
-// stories" and "the query failed" must not look the same to the page.
-func (a *API) HandleExposureStories(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		w.Header().Set("Allow", "GET")
-		a.d.WriteError(w, http.StatusMethodNotAllowed, errors.New("GET only"))
-		return
-	}
-	p, ok := a.authz(w, r, GateRead)
-	if !ok {
-		return
-	}
-	if err := httppage.RejectUnknownQuery(r, "since"); err != nil {
-		a.d.WriteError(w, http.StatusBadRequest, err)
-		return
-	}
-	limit, err := boundedInt(r, "limit", 50, 1, 200)
-	if err != nil {
-		a.d.WriteError(w, http.StatusBadRequest, err)
-		return
-	}
-	a.count("exposure_stories")
-	// This is the one read on the plane that does NOT go through scope(): the
-	// stories are correlation objects in ClickHouse, and the injected seam reads
-	// them from the REQUEST's claims rather than from this principal. A denied
-	// caller is answered here, before the seam is called, so no ClickHouse read
-	// happens at all. The wiring applies the same rule (and the cross-tenant
-	// EXCLUSION, which only SQL can express) — this is the half that does not
-	// depend on it being right.
-	if p.Deny {
-		a.d.WriteJSON(w, http.StatusOK, []map[string]any{})
-		return
-	}
-	if a.d.ExposureStories == nil {
-		a.d.WriteJSON(w, http.StatusOK, []map[string]any{})
-		return
-	}
-	rows, err := a.d.ExposureStories(r, limit)
-	if err != nil {
-		a.d.WriteError(w, http.StatusBadGateway, err)
-		return
-	}
-	if rows == nil {
-		rows = []map[string]any{}
-	}
-	a.d.WriteJSON(w, http.StatusOK, rows)
 }
 
 // ---- GET|PUT /api/security/rules -------------------------------------------

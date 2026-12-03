@@ -167,7 +167,8 @@ def test_a_deliberate_confirm_cap_is_reported_beside_the_status():
     # cap. The audit names it on the row (confirm_capped) without moving
     # `status`, so the producer ratchet above keeps measuring producers.
     capped = {t.id for t in CAT.enabled_templates() if not t.allow_root_cause_confirmed}
-    assert {"sig.ent.security.exposure-story", "sig.ent.security.hardening-drift-story",
-            "sig.ent.access.admin-link-change-induced"} <= capped
+    # (exposure-story / hardening-drift-story carried it too until 3.12.0
+    # removed them, 2026-12-03.)
+    assert {"sig.ent.access.admin-link-change-induced"} <= capped
     for sig_id, r in ROWS.items():
         assert r["confirm_capped"] is (sig_id in capped), sig_id

@@ -8,8 +8,10 @@ import (
 	"errors"
 	"testing"
 
+	"netops/backend/collectors"
 	"netops/backend/internal/configstore"
 	"netops/backend/internal/osprobe"
+	"netops/backend/internal/vendorprofile"
 )
 
 // The identity probe's CLI rung uses the SAME account as the config backup:
@@ -40,5 +42,45 @@ func TestOSProbeRunnerWithoutAGatewayIsNotConfigured(t *testing.T) {
 	_, err := osProbeSSHRunner{}.Run(context.Background(), osprobe.Target{DeviceID: "d"}, "show version")
 	if !errors.Is(err, osprobe.ErrNotConfigured) {
 		t.Fatalf("got %v", err)
+	}
+}
+
+// recordingGateway records which SSH path the rung took.
+type recordingGateway struct{ exec, pty []string }
+
+func (g *recordingGateway) Run(_ context.Context, _ configstore.Device, cmd string, _ int64) (string, error) {
+	g.exec = append(g.exec, cmd)
+	return "Cisco IOS XE Software, Version 17.03.02\n", nil
+}
+
+func (g *recordingGateway) RunInteractive(_ context.Context, _ configstore.Device, cmd string, _ int64) (string, error) {
+	g.pty = append(g.pty, cmd)
+	return "20.6.1\n", nil
+}
+
+// A Viptela vEdge prints nothing to an SSH exec, so its show version goes
+// through the PTY path with the dialect's pager-off suffix; every other
+// platform keeps the exec path. The command is the profile's, read-only.
+func TestOSProbeRunnerUsesThePTYForInteractiveDialects(t *testing.T) {
+	gw := &recordingGateway{}
+	r := osProbeSSHRunner{gw: gw}
+	if _, err := r.Run(context.Background(), osprobe.Target{DeviceID: "vedge-51", Vendor: "cisco", OSText: "Viptela SNMP agent"}, "show version"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Run(context.Background(), osprobe.Target{DeviceID: "cedge-40", Vendor: "cisco", OSText: "Cisco IOS XE Software"}, "show version"); err != nil {
+		t.Fatal(err)
+	}
+	if len(gw.pty) != 1 || gw.pty[0] != "show version | nomore" || len(gw.exec) != 1 || gw.exec[0] != "show version" {
+		t.Fatalf("pty %v exec %v", gw.pty, gw.exec)
+	}
+	// End to end through the rung: the vEdge's version lands as a parseable row value.
+	src := osprobe.NewSSHSource(r, vendorprofile.Default())
+	got, err := src.Probe(context.Background(), osprobe.Target{DeviceID: "vedge-51", Vendor: "cisco", OSText: "Viptela SNMP agent"})
+	if err != nil || got != "Version 20.6.1" {
+		t.Fatalf("vEdge probe = %q, %v", got, err)
+	}
+	osi := collectors.ResolveDeviceOS("cisco", "Viptela SNMP agent", got)
+	if osi.Product != "viptela" || osi.Version != "20.6.1" {
+		t.Fatalf("resolved %+v — matching needs product viptela + version 20.6.1", osi)
 	}
 }

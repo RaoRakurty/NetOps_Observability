@@ -15,9 +15,12 @@ management_plane + security alone, and none on network evidence only.
       test_security_pr0.py.)
   D2  stage [6] scoring.rank: a context story (`context_story`) ranks below
       every viable causal template, stays visible, is capped at suspected, and
-      carries "context_story": true in the hypotheses blob.
-  D3  stage [5] engine singleton rule: a component of standing security
-      findings alone (posture / exposure) opens no object; counted.
+      carries "context_story": true in the hypotheses blob. The two security
+      stories that used it were removed in 3.12.0 (2026-12-03, security is
+      self-contained); the generic rule is pinned here on a synthetic template.
+  D3  stage [5] engine singleton rule for standing security findings — REMOVED
+      in 3.12.0 with the security evidence class (no such node can exist any
+      more; test_security_decouple_312.py pins its absence).
 """
 from __future__ import annotations
 
@@ -25,10 +28,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-import engine as E
-import main
-from catalog import builtin_catalog
-from engine import EngineConfig, run_window
+from catalog import BUILTIN_TEMPLATES, builtin_catalog, load_catalog
 from rank_memo import decode_result, encode_result
 from scoring import CONFIDENCE_FLOOR, TOP_K, rank
 from signals import (
@@ -45,8 +45,29 @@ from verdicts import VerdictTier, assess, plane_may_anchor, witness_of
 T0 = datetime(2026, 11, 11, 10, 0, 0, tzinfo=timezone.utc)
 TENANT = "acme"
 DEV = "edge-r1"
-EXPOSURE = "sig.ent.security.exposure-story"
-HARDENING = "sig.ent.security.hardening-drift-story"
+# A synthetic context story (no built-in template carries the flag since 3.12.0):
+# the same shape the removed exposure story had — a standing-property kind as the
+# required clause, network evidence optional.
+STORY = "sig.test.context.standing-property-story"
+STANDING_KIND = "test_standing_property"
+CONTEXT_STORY = {
+    "id": STORY,
+    "title": "Synthetic standing property beside a network fault",
+    "domain": "ent.security",
+    "demo_priority": "p2",
+    "requires": [
+        {"kind": STANDING_KIND},
+        {"kind": "bgp_adjacency_change|link_state_change", "optional": True},
+    ],
+    "verdict": {"owner": "netops", "layer": "test/context", "first_steps": ["look"]},
+    "allow_root_cause_confirmed": False,
+    "context_story": True,
+    "confirm_cap_reason": "confirmed capped to suspected: synthetic context story",
+    "operator_phrase": "background on this device",
+    "manager_phrase": "background on this device",
+    "blast_radius": "the device",
+}
+CTX_CAT = load_catalog(list(BUILTIN_TEMPLATES) + [CONTEXT_STORY])
 
 
 def sig(kind: str, modality: ModalityClass, observer: str, *, secs: int = 0,
@@ -148,71 +169,68 @@ def test_adding_a_support_witness_never_downgrades():
         is VerdictTier.CONFIRMED
 
 
-# ══ D2: context stories ═════════════════════════════════════════════════════
+# ══ D2: context stories (generic rule, synthetic template) ═══════════════════
 
-def test_the_context_stories_are_flagged_in_the_catalog():
-    flagged = {t.id for t in builtin_catalog().enabled_templates() if t.context_story}
-    assert flagged == {EXPOSURE, HARDENING}
+def test_no_built_in_template_is_a_context_story_any_more():
+    """3.12.0: the exposure / hardening-drift stories were the only ones."""
+    assert {t.id for t in builtin_catalog().templates if t.context_story} == set()
+
+
+def standing(*, secs: int = 0) -> Signal:
+    return finding(STANDING_KIND, "posture", secs=secs)
+
+
+def bgp(*, secs: int = 30) -> Signal:
+    return sig("bgp_adjacency_change", ModalityClass.CONTROL_PLANE, "syslog-edge-r1", secs=secs)
 
 
 def test_a_context_story_never_heads_a_viable_causal_template():
-    ev = [finding("security_exposure", "exposure"),
-          sig("bgp_adjacency_change", ModalityClass.CONTROL_PLANE, "syslog-edge-r1", secs=30)]
-    res = rank(builtin_catalog(), ev)
+    res = rank(CTX_CAT, [standing(), bgp()])
     by_id = {h.template_id: h for h in res.hypotheses}
     assert res.top_hypothesis == "sig.ent.wan-edge.bgp-peer-flap"
-    story = by_id[EXPOSURE]
+    story = by_id[STORY]
     # It out-scores the leader on its own number, and still sorts after it.
     assert story.confidence_rank >= by_id[res.top_hypothesis].confidence_rank
     ids = [h.template_id for h in res.hypotheses]
     causal_viable = [h.template_id for h in res.hypotheses
                      if not h.context_story and h.confidence_rank >= CONFIDENCE_FLOOR]
-    assert all(ids.index(c) < ids.index(EXPOSURE) for c in causal_viable)
+    assert all(ids.index(c) < ids.index(STORY) for c in causal_viable)
 
 
 def test_a_matched_context_story_stays_visible_past_top_k():
-    ev = [finding("security_exposure", "exposure"),
-          sig("bgp_adjacency_change", ModalityClass.CONTROL_PLANE, "syslog-edge-r1", secs=30)]
-    res = rank(builtin_catalog(), ev)
+    res = rank(CTX_CAT, [standing(), bgp()])
     ids = [h.template_id for h in res.hypotheses]
-    assert ids.index(EXPOSURE) >= TOP_K, "the fixture must push it past TOP_K to prove anything"
-    assert EXPOSURE in ids
+    assert ids.index(STORY) >= TOP_K, "the fixture must push it past TOP_K to prove anything"
 
 
 def test_a_context_story_leads_only_when_nothing_causal_is_viable_and_is_suspected():
-    res = rank(builtin_catalog(), [finding("security_exposure", "exposure")])
-    assert res.top_hypothesis == EXPOSURE
+    res = rank(CTX_CAT, [standing()])
+    assert res.top_hypothesis == STORY
     assert res.verdict_tier is VerdictTier.SUSPECTED
 
 
 def test_the_blob_flag_is_present_only_on_context_stories():
-    ev = [finding("security_exposure", "exposure"),
-          sig("bgp_adjacency_change", ModalityClass.CONTROL_PLANE, "syslog-edge-r1", secs=30)]
-    for h in rank(builtin_catalog(), ev).hypotheses:
+    for h in rank(CTX_CAT, [standing(), bgp()]).hypotheses:
         d = h.to_dict()
-        if h.template_id in (EXPOSURE, HARDENING):
+        if h.template_id == STORY:
             assert d["context_story"] is True
         else:
             assert "context_story" not in d, h.template_id
 
 
 def test_the_rank_memo_codec_keeps_the_flag():
-    ev = [finding("security_exposure", "exposure"),
-          sig("bgp_adjacency_change", ModalityClass.CONTROL_PLANE, "syslog-edge-r1", secs=30)]
-    res = rank(builtin_catalog(), ev)
+    res = rank(CTX_CAT, [standing(), bgp()])
     blob = encode_result(res)
     assert blob is not None
     back = decode_result(blob)
     assert back == res
-    assert next(h for h in back.hypotheses if h.template_id == EXPOSURE).context_story
+    assert next(h for h in back.hypotheses if h.template_id == STORY).context_story
 
 
 def test_the_seam_tie_break_never_lifts_a_context_story():
     """engine._break_ties_by_seam_affinity re-orders only the leading run of the
     leader's own class."""
-    res = rank(builtin_catalog(), [finding("security_exposure", "exposure"),
-                                   sig("bgp_adjacency_change", ModalityClass.CONTROL_PLANE,
-                                       "syslog-edge-r1", secs=30)])
+    res = rank(CTX_CAT, [standing(), bgp()])
     leader = res.hypotheses[0]
     assert not leader.context_story
     hyps = res.hypotheses
@@ -221,38 +239,3 @@ def test_the_seam_tie_break_never_lifts_a_context_story():
             and hyps[k].context_story == leader.context_story:
         k += 1
     assert all(not h.context_story for h in hyps[:k])
-
-
-# ══ D3: standing findings alone open nothing ════════════════════════════════
-
-def _window(sigs):
-    return run_window(sigs, builtin_catalog(), (), EngineConfig())
-
-
-def test_standing_findings_alone_open_no_object_and_are_counted():
-    before = E.standing_finding_singletons_total()
-    assert _window([finding("security_posture", "posture"),
-                    finding("security_exposure", "exposure", secs=10)]) == []
-    assert E.standing_finding_singletons_total() == before + 1
-
-
-def test_one_standing_finding_alone_opens_no_object():
-    assert _window([finding("security_exposure", "exposure")]) == []
-
-
-def test_a_grounded_network_fault_folds_the_findings_in_as_context():
-    snaps = _window([finding("security_posture", "posture"),
-                     finding("security_exposure", "exposure", secs=10),
-                     sig("bgp_adjacency_change", ModalityClass.CONTROL_PLANE, "syslog-edge-r1",
-                         secs=30)])
-    assert len(snaps) == 1
-    kinds = {s.kind for n in snaps[0].nodes for s in n.signals}
-    assert {"security_posture", "security_exposure", "bgp_adjacency_change"} <= kinds
-    assert snaps[0].ranking.top_hypothesis not in (EXPOSURE, HARDENING)
-
-
-def test_the_counter_reaches_the_exposition():
-    _window([finding("security_exposure", "exposure")])
-    lines = [ln for ln in main._metrics_text().splitlines()
-             if ln.startswith("corr_security_standing_finding_singletons_total ")]
-    assert lines and int(lines[0].split()[1]) == E.standing_finding_singletons_total() >= 1

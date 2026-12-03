@@ -131,14 +131,6 @@ INTENTIONAL_BLIND: dict[str, dict] = {
         "reason": "tracker 380 — a device-lane link/adjacency recovery, reported as a clear like every other lane's. build_nodes skips every *_clear kind, so it closes and never becomes fault evidence or a template input",
         "owner": "correlix", "date_added": "2026-11-22",
     },
-    "security_posture_clear": {
-        "reason": "owner D2 (security lane findings-on-change) — a cleared hardening finding. Same recovery convention: binds to the finding's entity, build_nodes skips every *_clear kind, so it never becomes evidence, a template input or an object (D3)",
-        "owner": "correlix", "date_added": "2026-11-11",
-    },
-    "security_exposure_clear": {
-        "reason": "owner D2 (security lane findings-on-change) — a cleared exposure. Same recovery convention: binds to the finding's entity, build_nodes skips every *_clear kind, so it never becomes evidence, a template input or an object (D3)",
-        "owner": "correlix", "date_added": "2026-11-11",
-    },
     "bfd_session_flap": {
         "reason": "tracker 387 — RFC 7331 session transitions, every vendor. Its one template, "
                   "sig.ent.wan-edge.bfd-false-failover, ships disabled; turning it on is a stage [6] "
@@ -169,7 +161,7 @@ INTENTIONAL_BLIND: dict[str, dict] = {
     #      `catalog_version` and therefore the V1 replay pin (`FIXTURE_GOLDEN`).
     #      The grounding wave is deliberately golden-neutral; the narrative wave
     #      (a "prefix hijacked / withdrawn / RPKI-invalid" story family, the
-    #      Exposure Story shape) is its own change with its own re-freeze proof.
+    #      context-story shape) is its own change with its own re-freeze proof.
     #   2. A routing verdict is control-plane evidence about a PREFIX. Until a
     #      signature exists it corroborates whatever measured evidence shares the
     #      object; it must never be a lone root cause, exactly like

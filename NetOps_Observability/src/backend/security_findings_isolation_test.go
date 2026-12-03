@@ -1279,8 +1279,8 @@ func TestSecurityPostureNeverMixesTenants(t *testing.T) {
 		t.Fatalf("posture = %d (%s)", w.Code, w.Body.String())
 	}
 	calls := fake.all()
-	if len(calls) != 2 {
-		t.Fatalf("posture should issue exactly 2 bounded queries, got %d", len(calls))
+	if len(calls) != 1 {
+		t.Fatalf("posture should issue exactly 1 bounded query (coverage), got %d", len(calls))
 	}
 	for _, c := range calls {
 		if c.Index != secPatternFor("acme") {
@@ -1291,13 +1291,7 @@ func TestSecurityPostureNeverMixesTenants(t *testing.T) {
 		}
 	}
 	var out struct {
-		Funnel struct {
-			Scope      int `json:"scope"`
-			Discover   int `json:"discover"`
-			Prioritize int `json:"prioritize"`
-			Validate   int `json:"validate"`
-			Mobilize   int `json:"mobilize"`
-		} `json:"funnel"`
+		Funnel   json.RawMessage `json:"funnel"`
 		Coverage struct {
 			Assessed   int `json:"assessed_assets"`
 			Total      int `json:"total_assets"`
@@ -1313,14 +1307,13 @@ func TestSecurityPostureNeverMixesTenants(t *testing.T) {
 		t.Fatalf("decode: %v", err)
 	}
 	// acme owns 2 of the 3 registered devices; globex's must not be counted.
-	if out.Funnel.Scope != 2 || out.Coverage.Total != 2 {
-		t.Fatalf("scope = %d / total = %d, want acme's 2 devices only", out.Funnel.Scope, out.Coverage.Total)
+	if out.Coverage.Total != 2 {
+		t.Fatalf("total = %d, want acme's 2 devices only", out.Coverage.Total)
 	}
-	if out.Funnel.Discover != 2 || out.Funnel.Prioritize != 1 || out.Funnel.Mobilize != 1 {
-		t.Fatalf("funnel = %+v, want discover 2 / prioritize 1 / mobilize 1", out.Funnel)
-	}
-	if out.Funnel.Validate != 0 || out.Notes["validate"] == "" {
-		t.Fatal("validate must be 0 AND carry the note saying the model has no validation marker")
+	// The CTEM funnel was removed (2026-12-03): "validate" was a hard-coded 0
+	// and "mobilize" counted resolvable seams, not owner assignments.
+	if out.Funnel != nil || out.Notes["validate"] != "" {
+		t.Fatalf("the removed funnel is back: funnel=%s notes=%v", out.Funnel, out.Notes)
 	}
 	if out.Coverage.Assessed != 1 || out.Coverage.Unassessed != 1 {
 		t.Fatalf("coverage = %+v, want 1 assessed / 1 unassessed", out.Coverage)
@@ -1514,54 +1507,6 @@ func TestSecurityFindingsCursorRoundTripsThroughTheAPI(t *testing.T) {
 	}
 }
 
-// TestSecurityExposureStoriesEmptyIsNotAnError — a store that matched nothing
-// must answer an empty array, not an error: "no exposure stories" and "the
-// query failed" must not look the same to the page.
-//
-// The comment here used to say the list was legitimately empty because the
-// engine-side grounding (T2b) had not shipped. It HAD shipped, and the list was
-// empty for an entirely different reason — the engine stamped the nil UUID on
-// every edge-evidence row, so the signal-id join matched nothing (QA
-// 2026-09-03, D-01). Both halves are fixed; the SQL assertions below now cover
-// both branches of the predicate.
-func TestSecurityExposureStoriesEmptyIsNotAnError(t *testing.T) {
-	secStartFakeOS(t, &secFakeOS{})
-	sqls, scopes := corrFakeCH(t)
-	s := secTestServer(t)
-	s.governance = newTenantGovernanceStore(t.TempDir() + "/gov.json")
-
-	w := httptest.NewRecorder()
-	s.secAPI.HandleExposureStories(w, req(http.MethodGet, "/api/security/exposure-stories", "", acme()))
-	if w.Code != http.StatusOK {
-		t.Fatalf("exposure stories = %d (%s)", w.Code, w.Body.String())
-	}
-	if got := strings.TrimSpace(w.Body.String()); got != "[]" {
-		t.Fatalf("body = %s, want an empty array", got)
-	}
-	if len(*scopes) != 1 || (*scopes)[0] != "acme" {
-		t.Fatalf("tenant_scope = %v, want [acme] — the row policies enforce on it", *scopes)
-	}
-	sql := (*sqls)[0]
-	for _, want := range []string{
-		"netops.corr_evidence",
-		"netops.corr_signals",
-		"'security_posture'",
-		"'security_exposure'",
-		// branch 2 (D-01): the exact node-key suffix over subject_id's halves,
-		// which is what reads the historical nil-UUID rows.
-		"splitByString('->', ev.subject_id)",
-		"endsWith(n, ':security_posture')",
-		"endsWith(n, ':security_exposure')",
-	} {
-		if !strings.Contains(sql, want) {
-			t.Errorf("the exposure-story predicate lost %q:\n%s", want, sql)
-		}
-	}
-	if !strings.Contains(sql, "netops.corr_current") {
-		t.Error("the list must reuse the correlations list SQL, not a second shape")
-	}
-}
-
 // TestSecurityFindingsCurrentStatePagesByOffset covers the path the byte-pinned
 // unit test cannot: end to end, current=true pages with `from` (OpenSearch 2.16
 // REFUSES collapse alongside search_after — verified live against the deployed
@@ -1645,61 +1590,6 @@ func TestSecurityFindingsCurrentStatePagesByOffset(t *testing.T) {
 		"/api/security/findings?current=true&limit=100&cursor="+deep, "", acme()))
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("paging past the result window = %d, want 400", w.Code)
-	}
-}
-
-// TestSecurityExposureStoryDetailIsTenantScoped covers
-// "/api/security/exposure-stories/{id}". The route is a DELEGATE: it rewrites
-// the path onto the correlation detail handler so an Exposure Story renders
-// identically to the RCA case it is, and — the reason the delegation exists —
-// inherits that handler's ownership pre-read verbatim. Re-implementing the
-// lookup here is exactly how the 2026-08-04 {id}/replay cross-tenant leak
-// happened: a second path to the same object that forgot the check.
-//
-// Asserted: another tenant's correlation id answers 404 (existence hidden), the
-// ClickHouse read carries the CALLER's tenant_scope (never __all__), as_tenant
-// into another org is ignored, and a malformed id is a 400 that reaches no store.
-func TestSecurityExposureStoryDetailIsTenantScoped(t *testing.T) {
-	const storyID = "11111111-2222-4333-8444-555555555555"
-	fbFakeCH(t, "acme") // corr_objects rows exist ONLY under the acme scope
-	s := secTestServer(t)
-	s.governance = newTenantGovernanceStore(t.TempDir() + "/gov.json")
-
-	// globex asking for acme's story: the scoped read returns no rows, so the
-	// correlation detail handler answers 404 — the same answer a nonexistent id
-	// gets, so acme's id is never confirmed to exist.
-	w := httptest.NewRecorder()
-	s.handleSecurityExposureStory(w, req(http.MethodGet, "/api/security/exposure-stories/"+storyID, "", globex()))
-	if w.Code != http.StatusNotFound {
-		t.Fatalf("cross-tenant exposure story = %d (%s), want 404", w.Code, w.Body.String())
-	}
-	if strings.Contains(strings.ToLower(w.Body.String()), "acme") {
-		t.Fatalf("the 404 revealed the owning tenant: %s", w.Body.String())
-	}
-
-	// ?as_tenant= into another org must not widen a non-owner's scope.
-	spoofed := globex()
-	spoofed.ActingTenant = "acme"
-	w = httptest.NewRecorder()
-	s.handleSecurityExposureStory(w, req(http.MethodGet,
-		"/api/security/exposure-stories/"+storyID+"?as_tenant=acme", "", spoofed))
-	if w.Code != http.StatusNotFound {
-		t.Fatalf("as_tenant WIDENED the scope: %d (%s)", w.Code, w.Body.String())
-	}
-
-	// A malformed id is refused by the delegate target before any store is read.
-	w = httptest.NewRecorder()
-	s.handleSecurityExposureStory(w, req(http.MethodGet, "/api/security/exposure-stories/not-a-uuid", "", acme()))
-	if w.Code != http.StatusBadRequest {
-		t.Fatalf("malformed exposure story id = %d, want 400", w.Code)
-	}
-
-	// The delegation really does reach the correlation detail handler: the
-	// owner's request is NOT a 404 (the fake serves acme's corr_objects rows).
-	w = httptest.NewRecorder()
-	s.handleSecurityExposureStory(w, req(http.MethodGet, "/api/security/exposure-stories/"+storyID, "", acme()))
-	if w.Code == http.StatusNotFound {
-		t.Fatalf("the owner was denied its own exposure story — the delegation is not reaching the correlation detail handler (%s)", w.Body.String())
 	}
 }
 

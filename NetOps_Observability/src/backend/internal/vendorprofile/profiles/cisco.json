@@ -576,6 +576,46 @@
         "dialect": "cisco-iosxe",
         "display": "Cisco IOS-XE"
       }
+    },
+    {
+      "platform": "viptela",
+      "display_name": "Cisco SD-WAN vEdge (Viptela OS)",
+      "device_class": [
+        "router"
+      ],
+      "fidelity": "doc_claimed",
+      "detection": {
+        "os_parse": {
+          "product": "viptela",
+          "rank": 5,
+          "sysdescr_contains_any": [
+            "viptela"
+          ]
+        },
+        "platform_contains": [
+          "viptela",
+          "vedge-cloud",
+          "vedge-100",
+          "vedge-1000",
+          "vedge-2000",
+          "vedge-5000"
+        ],
+        "platform_rank": 8
+      },
+      "capture": {
+        "show_version_cmd": "show version"
+      },
+      "advisory": {
+        "provider": "vendor-psirt",
+        "product_ids": [
+          "viptela"
+        ]
+      },
+      "os_version_probe": {
+        "cli_version_pattern": "(?m)^[ \\t]*([0-9]+\\.[0-9]+(?:\\.[0-9]+)*[0-9A-Za-z.-]*)[ \\t\\r]*$",
+        "version_render": "Version {version}",
+        "notes": "OS-VERSION SOURCE LADDER (internal/osprobe), A2+A3 2026-12-03. Cisco SD-WAN vEdge (Viptela OS) is its own platform so it is no longer resolved onto cisco/ios through the bare \"cisco\" platform marker: its CLI is Viptela OS, not IOS, so it carries NO hardening binding and NO cli dialect (an IOS-XE rule set evaluated against a Viptela configuration would be a false verdict). Ranked ahead of ios (13) because a vEdge platform label also contains \"cisco\"; not a bare \"vedge\" token (vManage names cEdges \"vedge-C8000V\"). A vEdge answers no SNMP version (sysDescr \"Viptela SNMP agent\") and prints NOTHING to a non-interactive SSH exec (config_capture.platform_dialects viptela, live-verified 2026-12-01), so the probe runs `show version` through the interactive PTY path with the dialect's `| nomore` suffix. Viptela OS `show version` prints the bare release on one line (\"20.6.1\"); cli_version_pattern reads a line that is only a version. doc_claimed until read off the lab vEdges. version_render restores the `Version ` phrasing the vendor os_version_pattern is anchored on. Matching keys the device as product \"viptela\", which the advisory corpus folds onto its SD-WAN platform key (corpus.ProductKey)."
+      }
     }
   ],
   "advisory_sources": [

@@ -70,6 +70,14 @@ import (
 	"netops/backend/internal/compliancemodel"
 	// SECURITY-LANE-END
 	// CONFIG-BACKUP-BEGIN
+	// SECURITY-LANE-BEGIN — vendor advisory sync + match register: part of the
+	// removable security producer set (internal/advisory, see
+	// security_lane_removability_test.go).
+	"netops/backend/internal/advisory"
+	"netops/backend/internal/advisory/advmatch"
+	"netops/backend/internal/advisory/advsync"
+	"netops/backend/internal/vendorprofile"
+	// SECURITY-LANE-END
 	"netops/backend/internal/configdrift"
 	"netops/backend/internal/configstore"
 	// CONFIG-BACKUP-END
@@ -162,6 +170,8 @@ import (
 	"netops/backend/internal/irisinvest"
 	"netops/backend/internal/irisquerylog"
 	"netops/backend/internal/nlquery/catalog"
+	"netops/backend/internal/secfindings"
+	"netops/backend/internal/secnotify"
 	"netops/backend/internal/secobs"
 	"netops/backend/internal/secprofile"
 	"netops/backend/internal/selfheal"
@@ -239,6 +249,11 @@ type server struct {
 	// episode, through notifier's delivery pool (tracker 359,
 	// cloud_notify.go). nil-safe.
 	tenantWatch *notify.TenantWatchRouter
+	// secNotify is the ONE place security observations become administrator
+	// notifications (N1, internal/secnotify); secNotifyAPI serves its policy
+	// view and episodes. Both nil-safe (a nil API answers 404).
+	secNotify    *secnotify.Notifier
+	secNotifyAPI *secnotify.API
 	// pushBudgets is the process-wide, per-PUSH-SERVER outbound token-bucket
 	// registry (notify/pushbudget.go). Both ntfy senders — the product
 	// notification channel and the platform host-monitoring route — draw from
@@ -849,6 +864,16 @@ type server struct {
 	discoveryScopes *discoveryscope.Registry
 	netboxSync      *netboxSyncer // reconciles discovered devices INTO NetBox (write-through)
 	vulns           *vuln.Feed    // #13: advisory feed for /api/vulns (lazy, mtime hot-reload)
+	// SECURITY-LANE-BEGIN — vendor advisory sync + per-tenant match register
+	// (buildAdvisoryExposure). All nil when construction failed (logged); the
+	// routes then answer 503.
+	advSync     *advsync.Syncer
+	advSyncAPI  *advsync.API
+	advCorpus   *advmatch.CorpusAssessor
+	advMatch    *advmatch.Evaluator
+	advMatchAPI *advmatch.API
+	advMatchDB  advmatch.Store
+	// SECURITY-LANE-END
 	// oidc holds the live SSO provider. It is swapped atomically when an operator
 	// saves config from the admin UI (oidc_config.go), and is read on the hot
 	// auth path (withAuth RS256) and in the SSO handlers via oidcProvider().
@@ -1951,6 +1976,10 @@ func newServer() *server {
 	// Maintenance windows (item 121): a covering window pauses notifications for
 	// newly-firing alerts and stamps timeintel snapshots as planned maintenance.
 	srv.maintWindows = newMaintenanceWindowStore()
+	// The security notifier (N1) reads the maintenance windows above and the
+	// tenants' lanes; it is built before config backup and the security lane,
+	// which feed it.
+	srv.buildSecNotify()
 	// Per-tenant pipeline processor rules (item 121): structured redact/drop/set
 	// shaping compiled into the router's processors.yaml by the config writer.
 	srv.processors = newProcessorStore()
@@ -3036,6 +3065,14 @@ func Run() {
 	// OS-VERSION SOURCE LADDER — wired here, before the discovery loops start,
 	// so the first enrichment tick already has its rungs (see vulns_http.go).
 	srv.buildOSVersionLadder()
+	// SECURITY-LANE-BEGIN — vendor advisory sync + match register: built
+	// before the security lane, which reads the corpus through it.
+	srv.buildAdvisoryExposure()
+	if srv.advSync != nil && srv.advMatch != nil {
+		workers.start("advisory-sync", func() { srv.advSync.Run(ctx) })
+		workers.start("advisory-match", func() { srv.advMatch.Run(ctx) })
+	}
+	// SECURITY-LANE-END
 	srv.discovery.Start(ctx)
 	// A failed boot load of the customer discovery scans is retried until it
 	// succeeds (the last good set otherwise stays in force).
@@ -3150,12 +3187,6 @@ func Run() {
 	if srv.changeLedger != nil {
 		cl := srv.changeLedger
 		workers.start("change-ledger", func() { cl.Run(ctx) })
-		if bridge, err := srv.buildChangeLedgerBridge(); err != nil {
-			logError("change.ledger", "the change-ledger signal bridge could not be built — device and cloud changes will NOT appear in the change feed", errf(err))
-		} else {
-			srv.changeLedgerBridge = bridge
-			workers.start("change-ledger-signals", func() { bridge.Run(ctx) })
-		}
 	}
 	// CONFIG-BACKUP-BEGIN — Config Backup & Drift (P3-CFG): capture over the SSH
 	// gateway → sealed, content-addressed version store → drift verdict →
@@ -3175,9 +3206,26 @@ func Run() {
 		}
 	}
 	// CONFIG-BACKUP-END
+	// The change-ledger signal bridge starts AFTER the config-backup block on
+	// purpose: it hands every new device config-change row to the sync
+	// scheduler (Sync PR 2), and srv.configSync is assigned by buildConfigBackup
+	// above. Built earlier, the bridge would capture a nil scheduler (no hints),
+	// and a lazily-read one would race the bridge goroutine.
+	if srv.changeLedger != nil {
+		if bridge, err := srv.buildChangeLedgerBridge(); err != nil {
+			logError("change.ledger", "the change-ledger signal bridge could not be built — device and cloud changes will NOT appear in the change feed", errf(err))
+		} else {
+			srv.changeLedgerBridge = bridge
+			workers.start("change-ledger-signals", func() { bridge.Run(ctx) })
+		}
+	}
+	if srv.secNotify != nil {
+		sn := srv.secNotify
+		workers.start("security-notify", func() { sn.Run(ctx, secnotify.DefaultTick) })
+	}
 	// SECURITY-LANE-BEGIN — Security evidence producer (Project 3, P3-EMIT):
-	// hardening + vendor-advisory verdicts → secbus.FromFinding → netops.security
-	// (failing transitions) / netops.security.audit (the rest), per tenant, on a bounded jittered ticker. Opt-in and
+	// hardening + vendor-advisory verdicts → secbus.FromFinding → netops.security.audit
+	// (the findings store; never the correlation engine since 2026-12-03), per tenant, on a bounded jittered ticker. Opt-in and
 	// default-off (FEATURE_SECURITY_LANE=true); with the flag off NOTHING is
 	// constructed, started or routed.
 	//
@@ -4156,7 +4204,14 @@ func (s *server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/topology/cloud", s.handleCloudTopology) // in-cloud VPC/VNet→subnet→route-table→gateway network
 	mux.HandleFunc("/api/tunnels", s.handleTunnels)
 	mux.HandleFunc("/api/findings", s.handleFindings)
-	mux.HandleFunc("/api/vulns", s.handleVulns)           // #13: device OS × advisory feed
+	mux.HandleFunc("/api/vulns", s.handleVulns) // #13: device OS × advisory feed
+	// SECURITY-LANE-BEGIN — Advisories & Exposures: per-tenant vendor-advisory
+	// matches (scoped) and the platform-global sync status (platform owner).
+	mux.HandleFunc("/api/advisories", s.handleAdvisories)
+	mux.HandleFunc("/api/advisories/detail", s.handleAdvisoryDetail)
+	mux.HandleFunc("/api/advisories/device", s.handleAdvisoryDevice)
+	mux.HandleFunc("/api/platform/advisory-sources", s.handleAdvisorySources)
+	// SECURITY-LANE-END
 	mux.HandleFunc("/api/compliance", s.handleCompliance) // #14: SoT drift + policy baselines
 
 	// ── Security (CTEM) — Project 3 P3-API ──────────────────────────────────
@@ -4185,8 +4240,6 @@ func (s *server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/security/findings/", s.licenceFeature(entitlement.FeatureSecurityFindings, s.secAPI.HandleFindingByID))
 	// LICENCE-END
 	mux.HandleFunc("/api/security/posture", s.secAPI.HandlePosture)
-	mux.HandleFunc("/api/security/exposure-stories", s.secAPI.HandleExposureStories)
-	mux.HandleFunc("/api/security/exposure-stories/", s.handleSecurityExposureStory)
 	mux.HandleFunc("/api/security/rules", s.secAPI.HandleRules)
 	// SEC-FRAMEWORKS-BEGIN
 	// Per-tenant compliance framework selection (GET|PUT) and the scorecards
@@ -4195,6 +4248,12 @@ func (s *server) routes(mux *http.ServeMux) {
 	// per-tenant administration gate with the owner stamped from the token.
 	mux.HandleFunc("/api/security/frameworks", s.secAPI.HandleFrameworks)
 	mux.HandleFunc("/api/security/compliance", s.secAPI.HandleCompliance)
+	// SECURITY NOTIFICATIONS (N1, internal/secnotify): the policy view and the
+	// caller's OWN tenant's notification episodes. Registered individually so
+	// the route-isolation ledger sees each.
+	mux.HandleFunc("/api/security/notifications/policy", s.handleSecNotifyPolicy)
+	mux.HandleFunc("/api/security/notifications/episodes", s.handleSecNotifyEpisodes)
+	mux.HandleFunc("/api/security/notifications/episodes/", s.handleSecNotifyEpisode) // GET {id} · POST {id}/ack
 	// SEC-FRAMEWORKS-END
 	// DEBUG-ROUTES-BEGIN
 	// Pipeline debugger (design §4). requirePlatformAdmin on all four — a trace
@@ -5328,6 +5387,9 @@ func (s *server) handlePromMetrics(w http.ResponseWriter, r *http.Request) {
 		s.sealMetrics.write(w)
 	}
 	s.ifaceNames.WriteMetrics(w)
+	// SECURITY-LANE-BEGIN
+	s.writeAdvisoryMetrics(w)
+	// SECURITY-LANE-END
 	s.ifBridgeMetrics.WriteMetrics(w)
 	s.invFacts.WriteMetrics(w)
 	s.devIdentityMetrics.WriteMetrics(w)
@@ -5635,6 +5697,8 @@ func (s *server) handlePromMetrics(w http.ResponseWriter, r *http.Request) {
 	if s.notifier != nil {
 		s.notifier.WriteMetrics(w)
 	}
+	// N1: the security notifier's decisions (nil-safe).
+	s.secNotify.Metrics().Write(w)
 	// Tracker 359: routing outcomes of tenant watch alerts (nil-safe).
 	s.tenantWatch.WriteMetrics(w)
 }
@@ -6674,7 +6738,6 @@ func (s *server) securityAPIDeps() secapi.Deps {
 	return secapi.Deps{
 		Authz:           s.securityAuthz,
 		Search:          openSearch,
-		ExposureStories: s.securityExposureStories,
 		RegistryDevices: s.securityRegistryDevices,
 		Store:           s.secStore,
 		// SEC-FRAMEWORKS-BEGIN
@@ -6861,11 +6924,13 @@ func (s *server) securityLaneDeps() seclane.Deps {
 		},
 		Search: openSearch,
 
-		// Vendor advisories: the OFFLINE feed is the canonical, credential-free
-		// provider (§5g air-gap path). ConfigSource is the sealed config store
-		// when FEATURE_CONFIG_BACKUP is on; nil while it is off — the hardening
+		// Vendor advisories: the synced vendor-PSIRT corpus is the provider and
+		// the OFFLINE CSV feed (§5g air-gap path) its fallback for a device the
+		// corpus cannot assess; with the sync unavailable, the feed alone.
+		// ConfigSource is the sealed config store when FEATURE_CONFIG_BACKUP is on; nil while it is off — the hardening
 		// lane then reports every rule UNASSESSED rather than falsely clear.
 		AdvisoryFeed: s.vulns,
+		Advisory:     s.advisoryLaneProvider(),
 		ConfigSource: s.configHardeningSource(), // P3-CFG: sealed config store (nil while FEATURE_CONFIG_BACKUP is off)
 		ParseSoftware: func(vendor, osStr, osVersion string) (string, string) {
 			osi := collectors.ResolveDeviceOS(vendor, osStr, osVersion)
@@ -6885,13 +6950,99 @@ func (s *server) securityLaneDeps() seclane.Deps {
 			seclane.DeadLetterMaxBytes,
 			func() time.Time { return time.Now().UTC() },
 			seclane.TenantSeg, scrubLogValue),
-		// Findings-on-change (owner D2): the per-tenant episode state that lets
-		// the lane send the engine only appear/change/clear, durable across a
-		// restart. Clears stay withheld until the engine registers the
-		// security_*_clear kinds (seclane.EnvEmitClears).
-		Episodes:   securityLaneEpisodeStore(),
-		EmitClears: envBool(seclane.EnvEmitClears),
+		// Findings-on-change (owner D2): the per-tenant finding-episode state
+		// (appear / change / clear), durable across a restart; the security
+		// notifier (N1) taps its transitions.
+		Episodes: s.secNotifyEpisodeTap(securityLaneEpisodeStore()),
 	}
+}
+
+// secNotifyEpisodeTap wraps the lane's episode store so every COMMITTED
+// hardening transition reaches the security notifier (N1). Nothing about the
+// lane changes: the inner store decides, the tap only observes what was
+// committed. Vendor-advisory episodes are left to the PSIRT producer.
+func (s *server) secNotifyEpisodeTap(inner seclane.EpisodeStore) seclane.EpisodeStore {
+	if s.secNotify == nil {
+		return inner
+	}
+	return secNotifyTap{inner: inner, s: s}
+}
+
+type secNotifyTap struct {
+	inner seclane.EpisodeStore
+	s     *server
+}
+
+func (t secNotifyTap) Load(ctx context.Context, tenant string) (seclane.TenantEpisodes, error) {
+	return t.inner.Load(ctx, tenant)
+}
+
+// hardeningEpisode reports a failing network-rule episode (what the notifier
+// is told about).
+func hardeningEpisode(ep seclane.Episode) bool {
+	sub := ep.Subject
+	if sub.ProviderSource != secfindings.SourceNetRule {
+		return false
+	}
+	if sub.EvidenceClass != secfindings.EvidencePosture && sub.EvidenceClass != secfindings.EvidenceExposure {
+		return false
+	}
+	id := secfindings.StatusID(sub.StatusID)
+	return id == secfindings.StatusFail || id == secfindings.StatusWarning
+}
+
+func (t secNotifyTap) Commit(ctx context.Context, tenant string, c seclane.EpisodeCommit) error {
+	seeding := c.SeedSource != ""
+	var before seclane.TenantEpisodes
+	readBefore := false
+	if !seeding && len(c.Deletes) > 0 {
+		b, err := t.inner.Load(ctx, tenant)
+		if err != nil {
+			logWarn("security.notify", "the security lane's episodes could not be read before a commit — its clears will not be announced", map[string]any{
+				"tenant": tenant, "error": err.Error()})
+		} else {
+			before, readBefore = b, true
+		}
+	}
+	if err := t.inner.Commit(ctx, tenant, c); err != nil {
+		return err
+	}
+	if seeding {
+		return nil // an upgrade's seed is the standing state, not transitions
+	}
+	n := t.s.secNotify
+	for _, ep := range c.Upserts {
+		if !hardeningEpisode(ep) {
+			continue
+		}
+		if err := n.HardeningFailing(ctx, secnotify.HardeningFinding{Tenant: tenant, EntityID: ep.Subject.EntityID,
+			ControlID: ep.Subject.ControlID, RuleID: ep.Subject.RawRuleID, Severity: ep.Subject.Severity, At: ep.FirstSeen}); err != nil {
+			logWarn("security.notify", "a hardening transition could not be recorded for notification", map[string]any{"tenant": tenant, "error": err.Error()})
+		}
+	}
+	if !readBefore {
+		return nil
+	}
+	for _, nid := range c.Deletes {
+		ep, ok := before.Open[nid]
+		if !ok || !hardeningEpisode(ep) {
+			continue
+		}
+		f := secnotify.HardeningFinding{Tenant: tenant, EntityID: ep.Subject.EntityID, ControlID: ep.Subject.ControlID,
+			RuleID: ep.Subject.RawRuleID, At: time.Now().UTC()}
+		var err error
+		if _, owned := t.s.configDeviceOwner(ep.Subject.EntityID); owned {
+			err = n.HardeningCleared(ctx, f)
+		} else {
+			// The lane prunes an episode whose device left the inventory: that
+			// is not "fixed", so it is closed without a resolve message.
+			err = n.HardeningRetired(ctx, f)
+		}
+		if err != nil {
+			logWarn("security.notify", "a hardening clear could not be recorded for notification", map[string]any{"tenant": tenant, "error": err.Error()})
+		}
+	}
+	return nil
 }
 
 // securityLaneEpisodeStore selects the Postgres episode register under the
@@ -8578,7 +8729,7 @@ func (s *server) buildConfigBackup() error {
 		Scrub:      scrubLogValue,
 
 		Observed:     observed,
-		AuditVerdict: s.configSyncVerdictAudit,
+		AuditVerdict: s.configSyncVerdictTransition,
 		SyncMetrics:  configdrift.NewSyncMetrics(),
 		Checking: func(deviceID string) bool {
 			return mgrRef != nil && mgrRef.Checking(deviceID)
@@ -8654,6 +8805,21 @@ func (s *server) configSyncSettingsAuthz(w http.ResponseWriter, r *http.Request)
 		return configdrift.SettingsPrincipal{}, false
 	}
 	return configdrift.SettingsPrincipal{Subject: claims.Sub, CanWrite: isPlatformOwner(claims)}, true
+}
+
+// configSyncVerdictTransition is the sync verdict's transition hook: the audit
+// record, then the security notifier (N1: drifted opens "drifted from golden",
+// in_sync / no_baseline resolves it; daily digest by policy).
+func (s *server) configSyncVerdictTransition(tenant, deviceID, action string, detail map[string]any) {
+	s.configSyncVerdictAudit(tenant, deviceID, action, detail)
+	if s.secNotify == nil || detail == nil {
+		return
+	}
+	from, to := fmt.Sprint(detail["from"]), fmt.Sprint(detail["to"])
+	if err := s.secNotify.DriftTransition(context.Background(), tenant, deviceID, from, to, time.Now().UTC()); err != nil {
+		logWarn("security.notify", "a sync drift transition could not be recorded for notification", map[string]any{
+			"tenant": tenant, "device": deviceID, "error": err.Error()})
+	}
 }
 
 // configSyncVerdictAudit records a sync verdict TRANSITION (owner decision
@@ -8743,11 +8909,29 @@ func (s *server) buildChangeLedgerBridge() (*changeledger.Bridge, error) {
 	if s.changeLedger == nil {
 		return nil, errors.New("the change-ledger producer is not running")
 	}
-	return changeledger.NewBridge(changeledger.BridgeDeps{
+	d := changeledger.BridgeDeps{
 		Producer: s.changeLedger,
 		Read:     s.readChangeSignals,
 		LogWarn:  func(m string, f map[string]any) { logWarn("change.ledger", m, f) },
-	})
+	}
+	d.OnDeviceChange = s.configChangeHint()
+	return changeledger.NewBridge(d)
+}
+
+// configChangeHint is the bridge's OnDeviceChange (Sync PR 2): a device that
+// reports a configuration change gets an early sync check. The scheduler
+// canonicalises the row's entity to one of the row's OWN tenant's devices and
+// debounces per device (configdrift/hints.go). The scheduler is captured once,
+// here, so the bridge goroutine never reads s.configSync. nil while sync is not
+// built (config backup off).
+func (s *server) configChangeHint() func(tenant, entity, source string, at time.Time) {
+	sy := s.configSync
+	if sy == nil {
+		return nil
+	}
+	return func(tenant, entity, source string, at time.Time) {
+		sy.HintChange(tenant, entity, source, at)
+	}
 }
 
 // configHardeningSource is the seam internal/seclane's Deps.ConfigSource takes.
@@ -8976,17 +9160,432 @@ func (s *server) buildPacketCapture() error {
 
 // PACKET-CAPTURE-END
 
-// handleSecurityExposureStory serves GET /api/security/exposure-stories/{id} by
-// DELEGATING to the correlation detail handler — an Exposure Story IS a
-// correlation object, so it must render identically and, more importantly,
-// inherit that handler's ownership pre-read verbatim (loadCorrSlice reads at
-// chTenantScope and answers 404 on zero rows, so another tenant's id is never
-// confirmed). Re-implementing the lookup here is exactly how the 2026-08-04
-// {id}/replay cross-tenant leak happened: a second path to the same object
-// that forgot the check.
-func (s *server) handleSecurityExposureStory(w http.ResponseWriter, r *http.Request) {
-	id := strings.TrimPrefix(r.URL.Path, "/api/security/exposure-stories/")
-	clone := r.Clone(r.Context())
-	clone.URL.Path = "/api/correlations/" + id
-	s.handleCorrelationByID(w, clone)
+// SECURITY-NOTIFY-BEGIN — the security notifier (N1, owner policy 2026-12-03,
+// internal/secnotify): the ONE place security observations become
+// administrator notifications. The policy (severity × delivery per observation
+// type, dedup, maintenance holds, quiet hours, the hourly cap, the daily
+// digest) lives in the package; this block only wires state, destinations and
+// routes.
+
+// buildSecNotify wires the notifier: the PG episode store under the Postgres
+// backend (migration 0085, tenant_iso FORCE RLS), else the in-process store (an
+// open episode may notify once more after a restart); the tenants' own lanes;
+// the maintenance windows; the username redactor. A construction failure is
+// loud and leaves security notifications off — never a half-wired notifier.
+func (s *server) buildSecNotify() {
+	var store secnotify.Store = secnotify.NewMemStore()
+	if ps, ok := platformdb.ActivePG(); ok {
+		store = secnotify.NewPGStore(ps.DB())
+	}
+	n, err := secnotify.New(secnotify.Deps{
+		Store:      store,
+		Delivery:   newSecNotifyDelivery(s, nil),
+		Tenants:    s.configBackupTenants, // customer tenants: never global, never suspended
+		Covered:    s.maintenanceCoveredAt,
+		Redact:     ai.RedactUsernames,
+		DeviceName: s.secNotifyDeviceName,
+		Log: func(level, msg string, f map[string]any) {
+			applog.Log(level, "security.notify", msg, f)
+		},
+	})
+	if err != nil {
+		logError("security.notify", "the security notifier could not be built — NO security notifications will be sent", errf(err))
+		return
+	}
+	api, err := secnotify.NewAPI(secnotify.APIDeps{
+		Notifier: n, Authz: s.secNotifyAuthz, WriteJSON: writeJSON, WriteError: writeError,
+	})
+	if err != nil {
+		logError("security.notify", "the security notification API could not be built — its routes will answer 404", errf(err))
+	}
+	s.secNotify, s.secNotifyAPI = n, api
 }
+
+// secNotifyDeviceName names a device for a message — only when the device is
+// the tenant's own (a foreign id names nothing).
+func (s *server) secNotifyDeviceName(tenant, deviceID string) string {
+	if s.discovery == nil {
+		return ""
+	}
+	d, ok := s.discovery.Get(deviceID)
+	if !ok || deviceTenant(d) != normTenant(tenant) {
+		return ""
+	}
+	return d.Name
+}
+
+// secNotifyAuthz maps the API's gates: reading is infrastructure:read (the
+// security findings' gate), acknowledging is infrastructure:write. The
+// operator-visibility restriction is resolved with the same primitive the
+// findings use, for every gate.
+func (s *server) secNotifyAuthz(w http.ResponseWriter, r *http.Request, write bool) (secnotify.Principal, bool) {
+	level := LevelRead
+	if write {
+		level = LevelWrite
+	}
+	claims, ok := s.requirePerm(w, r, "infrastructure", level)
+	if !ok {
+		return secnotify.Principal{}, false
+	}
+	tenant, cross := principalTenant(claims)
+	exclude, deny := s.operatorTelemetryRestriction(claims, tenant, cross)
+	return secnotify.Principal{Tenant: tenant, Cross: cross, Subject: claims.Sub, Deny: deny, ExcludeTenants: exclude}, true
+}
+
+// The route entry points resolve s.secNotifyAPI at request time; the module's
+// handlers nil-check their receiver, so an unbuilt API answers 404.
+func (s *server) handleSecNotifyPolicy(w http.ResponseWriter, r *http.Request) {
+	s.secNotifyAPI.HandlePolicy(w, r)
+}
+
+func (s *server) handleSecNotifyEpisodes(w http.ResponseWriter, r *http.Request) {
+	s.secNotifyAPI.HandleEpisodes(w, r)
+}
+
+func (s *server) handleSecNotifyEpisode(w http.ResponseWriter, r *http.Request) {
+	s.secNotifyAPI.HandleEpisode(w, r)
+}
+
+// secNotifyDelivery hands the notifier's messages to the OWNING tenant's lanes
+// through notify.TenantWatchRouter (tenant-stamped, one message per episode,
+// the dispatcher's bounded/retrying pool): critical → every configured lane
+// including PagerDuty; warning, digests and flapping notes → the chat lanes.
+// The lanes come from that tenant's own incident-policy config only; the
+// platform realm never resolves.
+type secNotifyDelivery struct {
+	crit, chat *notify.TenantWatchRouter
+}
+
+// build is the final sender per lane; nil is the real Slack / Teams /
+// PagerDuty senders (tests inject a probe so nothing leaves the process).
+func newSecNotifyDelivery(s *server, build func(notify.TenantLane) notify.Channel) secNotifyDelivery {
+	log := func(level, msg string, f map[string]any) { applog.Log(level, "security.notify", msg, f) }
+	return secNotifyDelivery{
+		crit: notify.NewTenantWatchRouter(s.notifier, notify.TenantWatchDeps{
+			Lanes: func(t string) []notify.TenantLane { return s.securityNotifyLanes(t, true) }, Build: build, Log: log}),
+		chat: notify.NewTenantWatchRouter(s.notifier, notify.TenantWatchDeps{
+			Lanes: func(t string) []notify.TenantLane { return s.securityNotifyLanes(t, false) }, Build: build, Log: log}),
+	}
+}
+
+func (d secNotifyDelivery) router(sev string) *notify.TenantWatchRouter {
+	if sev == secnotify.SevCritical {
+		return d.crit
+	}
+	return d.chat
+}
+
+func (d secNotifyDelivery) Fire(tenant string, m secnotify.Message) {
+	d.router(m.Severity).Fire(tenant, secNotifyAlert(m))
+}
+
+func (d secNotifyDelivery) Resolve(tenant string, m secnotify.Message) {
+	d.router(m.Severity).Resolve(tenant, secNotifyAlert(m))
+}
+
+func (d secNotifyDelivery) Notice(tenant string, m secnotify.Message) int {
+	return d.chat.Notice(tenant, secNotifyAlert(m))
+}
+
+// secNotifyAlert renders a message for the existing lanes: Slack prints
+// severity, rule and summary, so the summary carries the first lines too.
+func secNotifyAlert(m secnotify.Message) models.Alert {
+	rule := "security." + m.Kind
+	if m.Type != "" {
+		rule = "security." + m.Type
+	}
+	summary := m.Summary
+	if len(m.Lines) > 0 {
+		head := m.Lines
+		if len(head) > 5 {
+			head = head[:5]
+		}
+		summary += " — " + strings.Join(head, "; ")
+	}
+	if len(summary) > 1000 {
+		summary = strings.ToValidUTF8(summary[:1000], "") + "…"
+	}
+	return models.Alert{
+		ID: m.ID, Rule: rule, Severity: m.Severity, DeviceID: m.DeviceID, Summary: summary,
+		Description: strings.Join(m.Lines, "\n"),
+		Labels:      map[string]string{"source": "correlix-security", "kind": m.Kind},
+		FiredAt:     m.At,
+	}
+}
+
+// securityNotifyLanes is ONE tenant's lanes for security notifications: every
+// ENABLED lane with a secret (paging adds PagerDuty). Unlike watch alerts there
+// is no per-lane opt-out yet — a tenant silences planned work with a
+// maintenance window (owner 2026-12-03).
+func (s *server) securityNotifyLanes(tenant string, paging bool) []notify.TenantLane {
+	if s.itsmCfg == nil || owner.IsPlatform(tenant) {
+		return nil
+	}
+	cfg, ok := s.itsmCfg.ConfigFor(tenant)
+	if !ok {
+		return nil
+	}
+	return securityNotifyLanesFrom(cfg, paging)
+}
+
+func securityNotifyLanesFrom(cfg itsmConfig, paging bool) []notify.TenantLane {
+	out := make([]notify.TenantLane, 0, 3)
+	if cfg.Slack.Enabled && cfg.Slack.WebhookURL != "" {
+		out = append(out, notify.TenantLane{System: notify.TenantLaneSlack, Secret: cfg.Slack.WebhookURL})
+	}
+	if cfg.Teams.Enabled && cfg.Teams.WebhookURL != "" {
+		out = append(out, notify.TenantLane{System: notify.TenantLaneTeams, Secret: cfg.Teams.WebhookURL})
+	}
+	if paging && cfg.PagerDuty.Enabled && cfg.PagerDuty.RoutingKey != "" {
+		out = append(out, notify.TenantLane{System: notify.TenantLanePagerDuty, Secret: cfg.PagerDuty.RoutingKey})
+	}
+	return out
+}
+
+// SECURITY-NOTIFY-END
+
+// SECURITY-LANE-BEGIN
+// ─── VENDOR ADVISORY SYNC + MATCH REGISTER (internal/advisory/{advsync,advmatch}) ─
+//
+// The sync pulls each vendor's public PSIRT feed (vendor profiles'
+// advisory_sources) plus CVE records and CISA KEV into the local corpus under
+// the api's data volume (ADVISORY_CORPUS_DIR, default /data/advisory); the
+// evaluator matches every inventory device against it (and against the
+// legacy operator CSV when present) and keeps the per-tenant register
+// (migration 0084). The corpus is platform-global public data; the register
+// is tenant data. Construction failure disables the FEATURE, never the
+// process, and is logged.
+
+// advisoryDevices is the evaluator's inventory: every device of every tenant,
+// each with its OWN tenant (the register is written under the device's
+// tenant, never a caller's) and its version from the single OS resolver.
+func (s *server) advisoryDevices() []advmatch.Device {
+	if s.discovery == nil {
+		return nil
+	}
+	all := s.discovery.Devices()
+	out := make([]advmatch.Device, 0, len(all))
+	for _, d := range all {
+		out = append(out, advisoryDevice(d))
+	}
+	return out
+}
+
+func advisoryDevice(d models.Device) advmatch.Device {
+	osi := collectors.ResolveDeviceOS(d.Vendor, d.OS, d.OSVersion)
+	return advmatch.Device{ID: d.ID, Name: d.Name, TenantID: deviceTenant(d), Vendor: d.Vendor,
+		Product: osi.Product, Version: osi.Version}
+}
+
+// buildAdvisoryExposure constructs the sync, the corpus assessor, the match
+// register and their APIs. Workers are started by main (startAdvisoryExposure).
+func (s *server) buildAdvisoryExposure() {
+	dir := envOr(advsync.EnvCorpusDir, advsync.DefaultCorpusDir)
+	var cadence time.Duration
+	if raw := os.Getenv(advsync.EnvCadence); raw != "" {
+		d, err := time.ParseDuration(raw)
+		if err != nil || d < time.Hour {
+			logWarn("advisory.sync", "ADVISORY_SYNC_CADENCE is not a duration of at least 1h; using the 4h default",
+				map[string]any{"value": scrubLogValue(raw)})
+		} else {
+			cadence = d
+		}
+	}
+	syncer, err := advsync.New(advsync.Options{
+		Dir:      dir,
+		Registry: vendorprofile.Default(),
+		Enabled:  func() bool { return os.Getenv(advsync.EnvFeatureFlag) != "false" },
+		Cadence:  cadence,
+		Logf:     func(msg string, f map[string]any) { logWarn("advisory.sync", msg, f) },
+	})
+	if err != nil {
+		logError("advisory.sync", "vendor advisory sync could not be constructed — advisories will not be matched", errf(err))
+		return
+	}
+	assessor, err := advmatch.NewCorpusAssessor(syncer.Store())
+	if err != nil {
+		logError("advisory.match", "advisory corpus assessor could not be constructed", errf(err))
+		return
+	}
+	var store advmatch.Store
+	if ps, ok := platformdb.ActivePG(); ok {
+		store = advmatch.NewPGStore(ps.DB())
+	} else {
+		fs := advmatch.NewFileStore(envOr("ADVISORY_MATCHES_FILE", "/data/advisory_matches.json"))
+		if lerr := fs.LoadErr(); lerr != nil {
+			logWarn("advisory.match", "advisory match register file unreadable; it is rebuilt from the corpus on the next pass",
+				map[string]any{"error": lerr.Error()})
+		}
+		store = fs
+	}
+	eval, err := advmatch.NewEvaluator(advmatch.Deps{
+		Store:     store,
+		Assessors: []advmatch.Assessor{assessor, advmatch.NewFeedAssessor(s.vulns)},
+		Devices:   s.advisoryDevices,
+		Logf:      func(msg string, f map[string]any) { logWarn("advisory.match", msg, f) },
+	})
+	if err != nil {
+		logError("advisory.match", "advisory match evaluator could not be constructed", errf(err))
+		return
+	}
+	syncer.OnSync(eval.Kick)
+	s.advSync, s.advCorpus, s.advMatch, s.advMatchDB = syncer, assessor, eval, store
+	s.advSyncAPI = advsync.NewAPI(syncer, advsync.APIDeps{
+		Authz: func(w http.ResponseWriter, r *http.Request) bool {
+			_, ok := s.requirePlatformAdmin(w, r)
+			return ok
+		},
+		Audit: func(r *http.Request, action string, detail map[string]any) {
+			s.configAudit(r, "", action, detail)
+		},
+		WriteJSON: writeJSON, WriteError: writeError,
+	})
+	s.advMatchAPI = advmatch.NewAPI(advmatch.APIDeps{
+		Authz:      s.advisoryAuthz,
+		Devices:    s.advisoryVisibleDevices,
+		Store:      store,
+		Corpus:     syncer.Store(),
+		Verdicts:   eval.Verdicts,
+		Sync:       s.advisorySyncSummary,
+		WriteJSON:  writeJSON,
+		WriteError: writeError,
+		LogError:   func(msg string, f map[string]any) { logWarn("advisory.match", msg, f) },
+	})
+}
+
+// advisoryAuthz: advisory matches are per-tenant DATA — requirePerm + the
+// tenant filter, NOT a platform gate — with the operator-visibility
+// restriction resolved exactly as configDriftAuthz does (a match names a
+// device, its software and what it is exposed to).
+func (s *server) advisoryAuthz(w http.ResponseWriter, r *http.Request) (advmatch.Principal, bool) {
+	claims, ok := s.requirePerm(w, r, "infrastructure", LevelRead)
+	if !ok {
+		return advmatch.Principal{}, false
+	}
+	tenant, cross := principalTenant(claims)
+	exclude, deny := s.operatorTelemetryRestriction(claims, tenant, cross)
+	return advmatch.Principal{Tenant: tenant, Cross: cross, Subject: claims.Sub, Deny: deny, ExcludeTenants: exclude}, true
+}
+
+// advisoryVisibleDevices is the caller's devices through the tenancy
+// chokepoint (visibleDevicesFor), the same set /api/vulns reads.
+func (s *server) advisoryVisibleDevices(r *http.Request, p advmatch.Principal) []advmatch.Device {
+	if p.Deny {
+		return nil
+	}
+	claims, ok := userFrom(r.Context())
+	if !ok {
+		return nil
+	}
+	devs := s.visibleDevicesFor(claims)
+	out := make([]advmatch.Device, 0, len(devs))
+	for _, d := range devs {
+		if !p.Admits(deviceTenant(d)) {
+			continue
+		}
+		out = append(out, advisoryDevice(d))
+	}
+	return out
+}
+
+// advisorySyncSummary is the tenant-safe view of the sync: per-source state
+// and freshness only — no error text, which can carry a vendor's response.
+func (s *server) advisorySyncSummary(ctx context.Context) advmatch.SyncSummary {
+	out := advmatch.SyncSummary{State: advsync.StatusNeverSynced, Sources: []advmatch.SourceLine{},
+		LegacyFeed: s.vulns != nil && s.vulns.Ensure()}
+	if s.advSync == nil {
+		out.State = advsync.StatusDisabled
+		return out
+	}
+	out.Enabled = os.Getenv(advsync.EnvFeatureFlag) != "false"
+	ok, bad := 0, 0
+	for _, st := range s.advSync.Status(ctx) {
+		out.Sources = append(out.Sources, advmatch.SourceLine{ID: st.ID, Vendors: st.Vendors, State: st.State,
+			LastSuccess: st.LastSuccess, Docs: st.Docs})
+		if st.LastSuccess != nil && (out.LastSuccess == nil || st.LastSuccess.After(*out.LastSuccess)) {
+			t := *st.LastSuccess
+			out.LastSuccess = &t
+		}
+		switch st.State {
+		case advsync.StatusOK, advsync.StatusSyncing:
+			if st.LastSuccess != nil {
+				ok++
+			}
+		case advsync.StatusUnreachable, advsync.StatusError:
+			bad++
+		}
+	}
+	switch {
+	case !out.Enabled:
+		out.State = advsync.StatusDisabled
+	case bad > 0 && ok == 0:
+		out.State = advsync.StatusUnreachable
+	case bad > 0:
+		out.State = "partial"
+	case ok > 0:
+		out.State = advsync.StatusOK
+	}
+	return out
+}
+
+// advisoryUnavailable answers a route whose module failed to construct.
+func advisoryUnavailable(w http.ResponseWriter) {
+	writeError(w, http.StatusServiceUnavailable, errors.New("vendor advisory matching is not available on this server"))
+}
+
+func (s *server) handleAdvisories(w http.ResponseWriter, r *http.Request) {
+	if s.advMatchAPI == nil {
+		advisoryUnavailable(w)
+		return
+	}
+	s.advMatchAPI.HandleList(w, r)
+}
+
+func (s *server) handleAdvisoryDetail(w http.ResponseWriter, r *http.Request) {
+	if s.advMatchAPI == nil {
+		advisoryUnavailable(w)
+		return
+	}
+	s.advMatchAPI.HandleDetail(w, r)
+}
+
+func (s *server) handleAdvisoryDevice(w http.ResponseWriter, r *http.Request) {
+	if s.advMatchAPI == nil {
+		advisoryUnavailable(w)
+		return
+	}
+	s.advMatchAPI.HandleDevice(w, r)
+}
+
+func (s *server) handleAdvisorySources(w http.ResponseWriter, r *http.Request) {
+	if s.advSyncAPI == nil {
+		if _, ok := s.requirePlatformAdmin(w, r); !ok {
+			return
+		}
+		advisoryUnavailable(w)
+		return
+	}
+	s.advSyncAPI.Handle(w, r)
+}
+
+// writeAdvisoryMetrics renders netops_advisory_sync_* and netops_advisory_match_*.
+func (s *server) writeAdvisoryMetrics(w http.ResponseWriter) {
+	if s.advSync != nil {
+		s.advSync.Metrics().Write(w)
+	}
+	if s.advMatch != nil {
+		s.advMatch.WriteMetrics(w)
+	}
+}
+
+// advisoryLaneProvider is the security lane's advisory provider: the synced
+// corpus (nil when the sync could not be built — the lane then runs on the
+// offline feed alone).
+func (s *server) advisoryLaneProvider() advisory.VendorAdvisoryProvider {
+	if s.advCorpus == nil {
+		return nil
+	}
+	return advmatch.StrictProvider{P: s.advCorpus.Provider()}
+}
+
+// SECURITY-LANE-END

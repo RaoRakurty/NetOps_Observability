@@ -10,13 +10,18 @@ import ComplianceMonitoring from "../ComplianceMonitoring";
 import { Group, Panel } from "../../components/board/panels";
 import { Segmented } from "../../components/ui";
 import ComplianceFrameworks from "./ComplianceFrameworks";
+import Exposures from "./Exposures";
+import SecurityRules from "./SecurityRules";
 import { unassessedReasons } from "./model";
 import { operatorError } from "../../lib/errors";
 import AskIris from "../../components/AskIris";
-// Compliance — two sub-views:
+// Compliance — four sub-views, each deep-linkable as
+// #/security/compliance/<controls|exposures|drift|rules> (the nav flyout's
+// sub-items; before 2026-12-03 the tab lived only in local state, so the
+// "Drift & baselines" sub-item opened the default tab):
 //
-//  · Frameworks — WHICH frameworks this tenant is assessed against, and the
-//    score for each. Compliance is scoped per customer (owner, 2026-09-03):
+//  · Control set (controls) — WHICH frameworks this tenant is assessed
+//    against, and the passing / failing / not-checked counts for each. Compliance is scoped per customer (owner, 2026-09-03):
 //    the tenant runs the NIST 800-53 base plus CIS Controls by default and adds
 //    NIST CSF / HIPAA / PCI DSS deliberately. Scores are computed server-side by
 //    projecting a finding's canonical 800-53 control onto each enabled
@@ -24,8 +29,11 @@ import AskIris from "../../components/AskIris";
 //    is why HIPAA can report at all and why the page no longer lists invented
 //    CIS benchmark sections as frameworks. Beneath it, the §5g panel naming WHY
 //    each unassessed control reached no verdict.
+//  · Exposures — the findings workbench, formerly its own Security leaf.
 //  · Drift & baselines — the existing Compliance Monitoring board (source-of-
 //    truth drift + management-plane baselines), reused as a sub-view.
+//  · Rules — the hardening / exposure rule inventory, formerly the separate
+//    "Detection Rules" leaf.
 //
 // THE TWO LOADS ARE INDEPENDENT ON PURPOSE. A failure to fetch the unassessed
 // reasons must never blank the scorecards, and must never render as "nothing
@@ -34,7 +42,25 @@ import AskIris from "../../components/AskIris";
 // Tenant isolation (§3a): every call is server-scoped by the token; the client
 // never names a tenant.
 
-type SubView = "frameworks" | "drift";
+type SubView = "controls" | "exposures" | "drift" | "rules";
+
+const SUB_VIEWS: { value: SubView; label: string }[] = [
+  { value: "controls", label: "Control set" },
+  { value: "exposures", label: "Exposures" },
+  { value: "drift", label: "Drift & baselines" },
+  { value: "rules", label: "Rules" },
+];
+
+/** The sub-view a route opens: #/security/compliance/<id>; bare or unknown →
+ *  the control set. The moved leaves' OLD addresses (#/security/exposures,
+ *  #/security/rules) open their tab too: the app canonicalises an old link
+ *  with replaceState, which fires no hashchange, so an already-mounted page
+ *  may only ever see the old address. Exported for the deep-link tests. */
+export function subViewFromHash(hash: string): SubView {
+  const segs = hash.replace(/^#\/?/, "").split("?")[0].split("/");
+  const seg = segs[1] === "compliance" ? (segs[2] ?? "") : (segs[1] ?? "");
+  return SUB_VIEWS.some((v) => v.value === seg) ? (seg as SubView) : "controls";
+}
 
 /** The statuses that mean "no verdict": Unknown, NotApplicable, Error. */
 const UNASSESSED_STATUSES = "unknown,not_applicable,error";
@@ -44,7 +70,19 @@ const UNASSESSED_STATUSES = "unknown,not_applicable,error";
 const UNASSESSED_PAGE = 500;
 
 export default function SecurityCompliance() {
-  const [tab, setTab] = useState<SubView>("frameworks");
+  const [tab, setTab] = useState<SubView>(() => subViewFromHash(window.location.hash));
+  // Re-read when the address changes: a flyout sub-item, or an old leaf's
+  // alias (security/exposures, security/rules) landing after the first render.
+  useEffect(() => {
+    const read = () => setTab(subViewFromHash(window.location.hash));
+    window.addEventListener("hashchange", read);
+    return () => window.removeEventListener("hashchange", read);
+  }, []);
+  const choose = useCallback((v: SubView) => {
+    setTab(v);
+    // Keep the address in step so a reload or a copied link opens this tab.
+    window.history.replaceState(null, "", `#/security/compliance/${v}`);
+  }, []);
   const [catalog, setCatalog] = useState<SecFrameworkCatalog | null>(null);
   const [compliance, setCompliance] = useState<SecCompliance | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -127,17 +165,18 @@ export default function SecurityCompliance() {
       <div className="sec-toolbar">
         <Segmented
           value={tab}
-          onChange={setTab}
-          options={[
-            { value: "frameworks" as SubView, label: "Frameworks" },
-            { value: "drift" as SubView, label: "Drift & baselines" },
-          ]}
+          onChange={choose}
+          options={SUB_VIEWS}
           ariaLabel="Compliance view"
         />
       </div>
 
       {tab === "drift" ? (
         <ComplianceMonitoring />
+      ) : tab === "exposures" ? (
+        <Exposures embedded />
+      ) : tab === "rules" ? (
+        <SecurityRules embedded />
       ) : err ? (
         <div className="empty" role="alert" style={{ color: "var(--bad)" }}>{err}</div>
       ) : !loaded ? (
@@ -187,7 +226,7 @@ export default function SecurityCompliance() {
                     </p>
                   )}
                   <p className="sec-line" style={{ marginBottom: 0 }} role="status">
-                    Counted in no passing share.
+                    Counted as not checked.
                     <AskIris topic="compliance.unassessed-control" label="an unassessed control" />
                   </p>
                 </>

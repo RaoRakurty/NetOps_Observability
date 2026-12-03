@@ -20,7 +20,7 @@ or one search phrase, and then open each one.
 
 ## Steps
 
-1. Go to **Security → Exposures**.
+1. Go to **Security → Compliance → Exposures**.
 2. Choose **Current verdicts** or **Full history** in the toolbar. Current
    verdicts is the default and collapses to the latest verdict per check.
 3. Narrow with the facet panel on the left. Four facet groups are clickable:

@@ -6,16 +6,28 @@
 // landing and panel drill into the old Security section still lands.
 
 import { describe, it, expect } from "vitest";
-import { NAV, ROUTE_CHUNKS, filteredNav, resolveRoute, landingResolves } from "../../nav";
+import { NAV, ROUTE_CHUNKS, canonicalHash, filteredNav, resolveRoute, landingResolves } from "../../nav";
 
 const security = NAV.find((s) => s.id === "security")!;
 const nav = filteredNav(true);
 
 describe("Security section shape", () => {
-  it("carries the CTEM leaves in operator order", () => {
+  it("carries three leaves in operator order (owner decisions 2026-12-03)", () => {
     expect((security.children ?? []).map((l) => l.id)).toEqual([
-      "overview", "exposures", "stories", "vuln", "compliance", "rules",
+      "overview", "advisories", "compliance",
     ]);
+  });
+
+  it("Compliance's sub-items are its four deep-linkable tabs", () => {
+    const compliance = (security.children ?? []).find((l) => l.id === "compliance")!;
+    expect((compliance.subItems ?? []).map((s) => [s.id, s.label])).toEqual([
+      ["controls", "Control set"], ["exposures", "Exposures"],
+      ["drift", "Drift & baselines"], ["rules", "Rules"],
+    ]);
+  });
+
+  it("no leaf names a story or a correlation surface — security is self-contained", () => {
+    for (const l of security.children ?? []) expect(l.label).not.toMatch(/stor(y|ies)|correlat/i);
   });
 
   it("never shows engine vocabulary in a leaf label", () => {
@@ -29,17 +41,19 @@ describe("Security section shape", () => {
 });
 
 describe("Security routes resolve", () => {
-  it("every new leaf is reachable by hash", () => {
-    for (const leaf of ["overview", "exposures", "stories", "rules"]) {
+  it("every leaf is reachable by hash", () => {
+    for (const leaf of ["overview", "advisories", "compliance"]) {
       expect(resolveRoute(`#/security/${leaf}`, nav)).toMatchObject({ section: { id: "security" }, leaf: { id: leaf } });
       expect(landingResolves(`#/security/${leaf}`, nav)).toBe(true);
     }
   });
 
   it("the pre-existing ids still resolve (legacy bookmarks keep working)", () => {
-    for (const leaf of ["vuln", "compliance"]) {
+    for (const leaf of ["compliance"]) {
       expect(resolveRoute(`#/security/${leaf}`, nav)).toMatchObject({ section: { id: "security" }, leaf: { id: leaf } });
     }
+    // Vulnerabilities was renamed Advisories & Exposures: the old link lands there.
+    expect(landingResolves("#/security/vuln", nav)).toBe(true);
   });
 
   it("the removed leaves' links land on a live page (owner 2026-12-02, security PR0)", () => {
@@ -53,10 +67,18 @@ describe("Security routes resolve", () => {
     }
   });
 
-  it("a story deep link resolves onto the stories leaf, id suffix and all", () => {
-    expect(resolveRoute("#/security/stories/corr-9", nav)).toMatchObject({
-      section: { id: "security" }, leaf: { id: "stories" },
-    });
+  it("the 2026-12-03 moves land on a live page (stories removed; exposures + rules are Compliance tabs)", () => {
+    for (const [hash, leaf] of [
+      ["#/security/stories", "overview"],
+      ["#/security/stories/corr-9", "overview"],
+      ["#/security/exposures", "compliance"],
+      ["#/security/rules", "compliance"],
+    ] as const) {
+      expect(resolveRoute(hash, nav)).toMatchObject({ section: { id: "security" }, leaf: { id: leaf } });
+    }
+    // The moved leaves keep their TAB: the alias names the sub-view.
+    expect(canonicalHash("#/security/exposures")).toBe("#/security/compliance/exposures");
+    expect(canonicalHash("#/security/rules")).toBe("#/security/compliance/rules");
   });
 
   it("the bare section lands on the overview", () => {
@@ -66,9 +88,11 @@ describe("Security routes resolve", () => {
 
 describe("Security route chunks", () => {
   it("every Security page is registered for lazy loading + prefetch", () => {
-    for (const key of ["SecurityOverview", "SecurityExposures", "SecurityExposureStories",
-      "SecurityCompliance", "SecurityRules"]) {
+    for (const key of ["SecurityOverview", "SecurityCompliance"]) {
       expect(typeof ROUTE_CHUNKS[key]).toBe("function");
+    }
+    for (const gone of ["SecurityExposureStories", "SecurityExposures", "SecurityRules"]) {
+      expect(ROUTE_CHUNKS[gone]).toBeUndefined();
     }
   });
 });

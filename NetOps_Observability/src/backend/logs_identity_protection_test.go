@@ -314,19 +314,19 @@ func TestLogSearchAuditHoldsWhoQueryAndCountsAndNoRow(t *testing.T) {
 			idpStartFakeOS(t)
 			s := idpServer(t)
 			w := httptest.NewRecorder()
-			s.handleLogsSearch(w, req(tc.method, tc.path, tc.body, acme()))
+			s.handleLogsSearch(w, req(tc.method, tc.path, tc.body, auditorAcme()))
 			if w.Code != http.StatusOK {
 				t.Fatalf("status %d: %s", w.Code, w.Body.String())
 			}
 			if !strings.Contains(w.Body.String(), idpFixtureUser) {
-				t.Fatalf("D7 retains usernames: the search must still return the line: %s", w.Body.String())
+				t.Fatalf("D7 retains usernames for the security roles: the search must still return the line: %s", w.Body.String())
 			}
 			got := idpEvents(t, s, auditMethodLogRead)
 			if len(got) != 1 {
 				t.Fatalf("want exactly one read record, got %+v", got)
 			}
 			e := got[0]
-			if e.Actor != acme().Sub || e.Tenant != "acme" || e.Cross {
+			if e.Actor != auditorAcme().Sub || e.Tenant != "acme" || e.Cross {
 				t.Errorf("who: %+v", e)
 			}
 			q, _ := e.Detail["query"].(string)
@@ -508,7 +508,7 @@ func TestSyncExportAuditHoldsWhoQueryAndRowsAndNoRow(t *testing.T) {
 	idpStartFakeOS(t)
 	s := idpServer(t)
 	w := httptest.NewRecorder()
-	s.handleLogsExport(w, req(http.MethodGet, "/api/logs/export?signal=syslog&format=csv&query=session+AND+password%3Dhunter2", "", acme()))
+	s.handleLogsExport(w, req(http.MethodGet, "/api/logs/export?signal=syslog&format=csv&query=session+AND+password%3Dhunter2", "", auditorAcme()))
 	if w.Code != http.StatusOK {
 		t.Fatalf("status %d: %s", w.Code, w.Body.String())
 	}
@@ -523,7 +523,7 @@ func TestSyncExportAuditHoldsWhoQueryAndRowsAndNoRow(t *testing.T) {
 		t.Fatalf("want one EXPORT record, got %+v", got)
 	}
 	e := got[0]
-	if e.Actor != acme().Sub || e.Tenant != "acme" {
+	if e.Actor != auditorAcme().Sub || e.Tenant != "acme" {
 		t.Errorf("who: %+v", e)
 	}
 	if e.Detail["matched"] != 1 && e.Detail["matched"] != float64(1) {
@@ -612,7 +612,7 @@ func TestQueuedExportAuditTrail(t *testing.T) {
 	s.reportPipeline = p
 
 	w := httptest.NewRecorder()
-	s.handleLogsExport(w, req(http.MethodGet, "/api/logs/export?signal=syslog&format=csv&mode=async&query=session", "", acme()))
+	s.handleLogsExport(w, req(http.MethodGet, "/api/logs/export?signal=syslog&format=csv&mode=async&query=session", "", auditorAcme()))
 	if w.Code != http.StatusAccepted {
 		t.Fatalf("status %d: %s", w.Code, w.Body.String())
 	}
@@ -627,7 +627,7 @@ func TestQueuedExportAuditTrail(t *testing.T) {
 		t.Fatalf("receipt: %s", w.Body.String())
 	}
 	asked := idpEvents(t, s, "EXPORT")
-	if len(asked) != 1 || asked[0].Detail["execution_id"] != receipt.ID || asked[0].Actor != acme().Sub {
+	if len(asked) != 1 || asked[0].Detail["execution_id"] != receipt.ID || asked[0].Actor != auditorAcme().Sub {
 		t.Fatalf("request record: %+v", asked)
 	}
 	if len(queue.jobs) != 1 || queue.jobs[0].ExecutionID != receipt.ID {
@@ -641,7 +641,7 @@ func TestQueuedExportAuditTrail(t *testing.T) {
 		t.Fatalf("want one EXPORT_DONE record, got %+v", done)
 	}
 	e := done[0]
-	if e.Actor != acme().Sub || e.Tenant != "acme" || e.Detail["execution_id"] != receipt.ID {
+	if e.Actor != auditorAcme().Sub || e.Tenant != "acme" || e.Detail["execution_id"] != receipt.ID {
 		t.Errorf("who/what: %+v", e)
 	}
 	if e.Detail["rows"] != 1 && e.Detail["rows"] != float64(1) {

@@ -476,19 +476,26 @@ var routeIsolationLedger = map[string]string{
 	// dropped, and a cross-tenant id answers 404 rather than revealing that it
 	// exists. The rule-state control-plane register is tenant_iso FORCE-RLS in PG
 	// (migration 0037) or tenant-keyed in the file store, with the owner stamped
-	// from the principal. /exposure-stories delegates to the correlations
-	// surface, which reads at chTenantScope. Proven by
-	// security_findings_isolation_test.go.
-	"/api/security/findings":          "scoped",
-	"/api/security/findings/facets":   "scoped",
-	"/api/security/findings/trend":    "scoped",
-	"/api/security/findings/":         "scoped", // GET {id}; cross-tenant id -> 404
-	"/api/security/posture":           "scoped",
-	"/api/security/exposure-stories":  "scoped",
-	"/api/security/exposure-stories/": "scoped", // delegates to handleCorrelationByID (ownership pre-read)
-	"/api/security/rules":             "scoped", // GET catalog + tenant state; PUT administration:write, owner from the token
-	"/api/security/frameworks":        "scoped", // GET catalogue + tenant selection; PUT administration:write, owner from the token
-	"/api/security/compliance":        "scoped", // per-framework scorecards over the caller's own findings
+	// from the principal. Proven by security_findings_isolation_test.go.
+	// (/api/security/exposure-stories was REMOVED on 2026-12-03: security
+	// verdicts are no longer correlation evidence, so there are no stories.)
+	"/api/security/findings":        "scoped",
+	"/api/security/findings/facets": "scoped",
+	"/api/security/findings/trend":  "scoped",
+	"/api/security/findings/":       "scoped", // GET {id}; cross-tenant id -> 404
+	"/api/security/posture":         "scoped",
+	"/api/security/rules":           "scoped", // GET catalog + tenant state; PUT administration:write, owner from the token
+	"/api/security/frameworks":      "scoped", // GET catalogue + tenant selection; PUT administration:write, owner from the token
+	"/api/security/compliance":      "scoped", // per-framework scorecards over the caller's own findings
+	// Security notifications (N1, internal/secnotify): the episodes are the
+	// caller's OWN tenant's (principalTenant; PG tenant_iso FORCE RLS,
+	// migration 0085); a foreign id answers 404 on GET and ack.
+	// security_notify_isolation_test.go. The policy is the closed observation
+	// registry plus the policy numbers — the same for every caller, no tenant
+	// data, readable with infrastructure:read, mutable by nobody.
+	"/api/security/notifications/episodes":  "scoped",
+	"/api/security/notifications/episodes/": "scoped",
+	"/api/security/notifications/policy":    "globalRef",
 	// P3-EMIT producer lane (internal/seclane). Both are per-tenant: the status
 	// list is filtered by principalTenant (a tenant admin sees ONLY its own row;
 	// the cross-tenant platform admin sees every tenant), and the manual trigger
@@ -904,7 +911,10 @@ var routeIsolationLedger = map[string]string{
 	"/api/auth/sso/config":      "platform",
 	"/api/auth/token-policy":    "platform",
 	"/api/platform/features":    "platform",
-	"/api/platform/restart":     "platform",
+	// The vendor advisory sync's source status + sync-now: platform-global
+	// public data, requirePlatformAdmin (advisory_matches_isolation_test.go).
+	"/api/platform/advisory-sources": "platform",
+	"/api/platform/restart":          "platform",
 	// Platform self-health alert route (owner 2026-11-11: GUI, not env): ONE
 	// platform-global record, requirePlatformAdmin on GET/PUT and on the test
 	// send; tenant/org admins refused (platform_alert_route_test.go).
@@ -1114,6 +1124,13 @@ var routeIsolationLedger = map[string]string{
 	// Isolation proven by config_backup_isolation_test.go plus
 	// internal/configstore/{http,store}_test.go and internal/configdrift/http_test.go.
 	"/api/config/drift": "scoped",
+	// Advisories & Exposures (A2+A3): per-tenant vendor-advisory match rows
+	// (advisory_matches, FORCE-RLS) read through advisoryAuthz (requirePerm +
+	// principalTenant + operator restriction); a device outside the scope is
+	// 404. advisory_matches_isolation_test.go.
+	"/api/advisories":        "scoped",
+	"/api/advisories/detail": "scoped",
+	"/api/advisories/device": "scoped",
 	// The backup login (read-only SSH account config backup logs in with), set
 	// from the product. Per-tenant DATA keyed by the caller's OWN scope, derived
 	// from the principal (no tenant parameter exists); the platform owner's

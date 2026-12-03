@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"netops/backend/ai"
 	"netops/backend/internal/applog"
 	"netops/backend/internal/flownames"
 	"netops/backend/internal/iana"
@@ -25,6 +26,7 @@ import (
 	"netops/backend/internal/logsecrets"
 	"netops/backend/internal/oslog"
 	"netops/backend/internal/routinerollup"
+	"netops/backend/internal/usergate"
 	// DEBUG-ROUTES-BEGIN
 	"netops/backend/internal/pipedebug"
 	// DEBUG-ROUTES-END
@@ -267,6 +269,26 @@ func (s *server) credScrubRefresh(ctx context.Context) {
 	s.publishCommunityFingerprints()
 }
 
+// canSeeUsernames is the username gate (owner decision 2026-12-03, closing
+// INVARIANTS §22 "a role with explore:read and no security need cannot read
+// usernames"): only an administrator (administration:admin — the platform
+// owner, an org admin, a tenant admin) or the security/compliance role
+// (Auditor) sees the device accounts in log lines and the change feed. Every
+// other role reads the same lines with the person masked.
+func (s *server) canSeeUsernames(claims jwtClaims) bool {
+	if s == nil || s.roles == nil {
+		return false
+	}
+	return claims.Role == RoleAuditor || s.roles.Allows(claims.Role, "administration", LevelAdmin)
+}
+
+// usernameSourceFilter masks the accounts in one stored log document for a
+// caller behind the username gate (the export path; the search path masks the
+// whole answer with usergate.MaskSearchResponse).
+func usernameSourceFilter(raw json.RawMessage) (json.RawMessage, error) {
+	return usergate.MaskSource(raw, ai.RedactUsernames)
+}
+
 // logsSearchResponseCap bounds how much of one search answer is held in memory
 // for the credential strip (§9). A page is at most 5000 documents.
 const logsSearchResponseCap = 256 << 20
@@ -453,6 +475,15 @@ func (s *server) handleLogsSearch(w http.ResponseWriter, r *http.Request) {
 		logError("logs", "search response refused by the credential strip", map[string]any{"err": err.Error()})
 		writeError(w, http.StatusBadGateway, errors.New("log search returned a response that could not be checked"))
 		return
+	}
+	// The username gate, default-closed like the credential strip: an answer
+	// the mask cannot parse is refused, never relayed with the accounts in it.
+	if !s.canSeeUsernames(claims) {
+		if raw, err = usergate.MaskSearchResponse(raw, ai.RedactUsernames); err != nil {
+			logError("logs", "search response refused by the username gate", map[string]any{"err": err.Error()})
+			writeError(w, http.StatusBadGateway, errors.New("log search returned a response that could not be checked"))
+			return
+		}
 	}
 	if routine {
 		older, note := s.routineSummarised(r.Context(), claims, start, end, req.Query, nil)

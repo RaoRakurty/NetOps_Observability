@@ -7,8 +7,8 @@ package seclane
 //
 // The fake publisher RECORDS (topic, key, value) for every record, because the
 // two things a tenant-keyed producer must get right are exactly those: the
-// topic the correlation engine consumes and the partition KEY the engine's
-// tenant-keyed assignment depends on. A test that only counted findings would
+// topic (the findings store's, never the correlation engine's since 2026-12-03)
+// and the partition KEY tenant-keyed ordering depends on. A test that only counted findings would
 // pass against a producer that shipped every tenant's evidence under one key.
 
 import (
@@ -65,14 +65,13 @@ func (f *fakePublisher) on(topic string) []sentRecord {
 	return out
 }
 
-// stored is every verdict the findings store receives: the engine topic
-// (failing transitions) and the audit topic (re-confirmed and non-failing
-// verdicts). A test about WHAT the lane assessed reads this; a test about what
-// the ENGINE hears reads on(secbus.TopicSecurityEvidence).
+// stored is every record the findings store's topic receives (since
+// 2026-12-03 the lane's ONLY topic: security is self-contained). A test about
+// WHAT the lane assessed reads this.
 func (f *fakePublisher) stored() []sentRecord {
 	var out []sentRecord
 	for _, r := range f.sent {
-		if r.Topic == secbus.TopicSecurityEvidence || r.Topic == secbus.TopicSecurityAudit {
+		if r.Topic == secbus.TopicSecurityAudit {
 			out = append(out, r)
 		}
 	}
@@ -81,7 +80,7 @@ func (f *fakePublisher) stored() []sentRecord {
 
 // telnetEverywhere hands every device the same running-config — one with telnet
 // on the vty lines, so the hardening lane produces real FAILING verdicts, the
-// only ones that travel on the engine topic.
+// only ones that open an episode.
 type telnetEverywhere string
 
 func (c telnetEverywhere) RunningConfig(context.Context, string) (string, bool, error) {
@@ -195,18 +194,23 @@ func TestScanAllIteratesTenantsAndKeysEveryRecordByTenant(t *testing.T) {
 	if len(sent) == 0 {
 		t.Fatal("the lane emitted nothing — the producer is still inert")
 	}
-	engineRecs := 0
+	failing := 0
 	seenKeys := map[string]bool{}
-	for _, r := range sent {
-		if r.Topic == secbus.TopicSecurityEvidence {
-			engineRecs++
+	for _, r := range fx.pub.sent {
+		if r.Topic == secbus.TopicSecurityRetired {
+			t.Fatalf("a security record reached %s — security is self-contained", r.Topic)
 		}
+	}
+	for _, r := range sent {
 		ev, ok := r.Value.(secbus.EvidenceEvent)
 		if !ok {
 			t.Fatalf("record value is %T, want secbus.EvidenceEvent", r.Value)
 		}
+		if secbus.IsFailingVerdict(ev) {
+			failing++
+		}
 		if r.Key != ev.TenantID {
-			t.Fatalf("partition key %q != event tenant %q — the engine's tenant-keyed "+
+			t.Fatalf("partition key %q != event tenant %q — tenant-keyed "+
 				"partition assignment depends on these being identical", r.Key, ev.TenantID)
 		}
 		if r.Key == "" {
@@ -225,8 +229,8 @@ func TestScanAllIteratesTenantsAndKeysEveryRecordByTenant(t *testing.T) {
 	if !seenKeys["acme"] || !seenKeys["globex"] {
 		t.Fatalf("the pass did not cover both tenants: keys=%v", seenKeys)
 	}
-	if engineRecs == 0 {
-		t.Fatal("no failing verdict reached the engine topic")
+	if failing == 0 {
+		t.Fatal("no failing verdict reached the findings-store topic")
 	}
 	for _, tenant := range []string{"acme", "globex"} {
 		st := fx.lane.StatusFor(secapi.Principal{Tenant: tenant})
@@ -569,10 +573,11 @@ func TestProducerFailureDeadLettersOntoTheBusAndNeverCountsLost(t *testing.T) {
 	if m["emit_failures_total"] == 0 {
 		t.Fatal("the exhausted retry was not counted")
 	}
-	// The non-failing verdicts still reached the findings store through the
-	// audit topic, so the run is PARTIAL (degraded, named), not an error.
-	if fx.lane.Metrics().RunsFor("acme", OutcomePartial) != 1 {
-		t.Fatal("a run whose engine lane failed must be counted under outcome=partial")
+	// Since 2026-12-03 every record rides ONE topic (netops.security.audit):
+	// with it refusing, nothing reached the findings store, so the run is an
+	// ERROR — named and counted, the evidence preserved in the dead letter.
+	if fx.lane.Metrics().RunsFor("acme", OutcomeError) != 1 {
+		t.Fatal("a run whose only topic failed must be counted under outcome=error")
 	}
 }
 
@@ -755,7 +760,6 @@ func TestMetricsWriteEmitsEverySeriesTheRunbookNames(t *testing.T) {
 		// findings-on-change (D2): the full closed label set, zeros included.
 		`netops_security_transitions_total{transition="appear",outcome="emitted"}`,
 		`netops_security_transitions_total{transition="change",outcome="dead_lettered"}`,
-		`netops_security_transitions_total{transition="clear",outcome="withheld"}`,
 		`netops_security_transitions_total{transition="clear",outcome="lost"}`,
 		"netops_security_unchanged_suppressed_total",
 		`netops_security_episodes_seeded_total{source="index"}`,
@@ -1167,3 +1171,50 @@ func TestAdvisoryUsesTheRowsVersionLeafWhenTheOSLabelHasNone(t *testing.T) {
 }
 
 func itoa(n int) string { return strconv.Itoa(n) }
+
+// errProvider can never assess (an empty or unreadable corpus).
+type errProvider struct{ name string }
+
+func (p errProvider) Name() string { return p.name }
+func (p errProvider) AdvisoriesFor(context.Context, advisory.Query) ([]advisory.Advisory, error) {
+	return nil, advisory.ErrNotProvisioned
+}
+
+// The synced corpus is the primary provider; the offline CSV is its fallback
+// for a device the corpus cannot assess — and either can be switched off.
+func TestAdvisoryFallbackWhenPrimaryCannotAssess(t *testing.T) {
+	feed := advisory.NewMockProvider(advisory.SourceOfflineFeed).Add("cisco", "IOS-XE", advisory.Advisory{
+		CVE: "CVE-2026-0042", Severity: secfindings.SeverityHigh,
+		AffectedVersion: advisory.VersionConstraint{Exact: "17.9.1"},
+	})
+	run := func(states map[string]bool) (cve, unassessed bool) {
+		fx := newFixture(t, func(d *Deps) {
+			d.Advisory = errProvider{name: advisory.SourceVendorPSIRT}
+			d.AdvisoryFallback = feed
+			d.ParseSoftware = func(_, _, _ string) (string, string) { return "IOS-XE", "17.9.1" }
+		})
+		fx.devices["acme"] = []Device{dev("acme-core", "acme")}
+		if states != nil {
+			fx.states["acme"] = states
+		}
+		fx.lane.ScanTenant(context.Background(), "acme", "manual")
+		for _, r := range fx.pub.stored() {
+			switch r.Value.(secbus.EvidenceEvent).Attrs["control_id"] {
+			case "CVE-2026-0042":
+				cve = true
+			case "advisory-unassessed":
+				unassessed = true
+			}
+		}
+		return cve, unassessed
+	}
+	if cve, un := run(nil); !cve || un {
+		t.Fatalf("primary unprovisioned: fallback finding %v, unassessed %v — want the fallback's verdict", cve, un)
+	}
+	if cve, un := run(map[string]bool{advisory.SourceVendorPSIRT: false}); !cve || un {
+		t.Fatalf("primary switched off: fallback finding %v, unassessed %v", cve, un)
+	}
+	if cve, un := run(map[string]bool{advisory.SourceOfflineFeed: false}); cve || !un {
+		t.Fatalf("fallback switched off and primary unprovisioned: finding %v, unassessed %v — want honest unassessed", cve, un)
+	}
+}

@@ -3,10 +3,13 @@
 
 // Package secbus is the COMMON BUS SEAM the security evidence providers emit
 // through (T2, SECURITY_OBSERVABILITY_HLD §5b). It turns Correlix's owned,
-// normalized secfindings.Finding into a GENERIC evidence event on the bus, so
-// the correlation engine can ground security as a fourth evidence class with
-// ZERO security-specific code — the event carries only the fields any lane's
-// raw event carries (entity, kind, ts, severity, tokens, attrs, evidence-refs).
+// normalized secfindings.Finding into a GENERIC evidence event on the bus —
+// the event carries only the fields any lane's raw event carries (entity, kind,
+// ts, severity, tokens, attrs, evidence-refs). The engine-facing vocabulary
+// below (entity, tokens, kinds) dates from when the correlation engine grounded
+// these events as a fourth evidence class; since 2026-12-03 security is
+// self-contained (INVARIANTS §48) and the events reach only the findings store
+// (TopicSecurityAudit). The shape is unchanged so the store's documents are.
 //
 // ARCHITECTURE CONSTRAINT (removable module): this package is a LEAF producer.
 // It imports only secfindings and the standard library, and NOTHING in the core
@@ -71,10 +74,11 @@ type EvidenceRef struct {
 	Digest         string `json:"digest,omitempty"`
 }
 
-// EvidenceEvent is the GENERIC security-evidence event on netops.security. Every
-// field maps onto a Python correlation Signal field (src/correlation/signals.py
-// class Signal, ~line 577) so a future trivial adapter — the same shape as
-// cloud_signal_from_event — grounds it with no security-specific logic:
+// EvidenceEvent is the GENERIC security-evidence event on netops.security.audit.
+// Its fields were shaped after a Python correlation Signal (src/correlation/
+// signals.py class Signal) when the engine consumed these events; since
+// 2026-12-03 it does not, and the shape is kept so the findings store's
+// documents do not change:
 //
 //	SchemaVersion  → (wire hygiene; not a Signal field)
 //	TenantID       → Signal.tenant_id      (§3a, stamped from the finding)

@@ -3958,147 +3958,22 @@ BUILTIN_TEMPLATES.extend(WIRELESS_TEMPLATES)
 
 
 
-# ══ EXPOSURE STORY seed (T2b / T7 seed) ══════════════════════════════════════
+# ══ EXPOSURE STORY family — REMOVED (ENGINE_SEMVER 3.12.0, 2026-12-03) ═══════
 #
-# WHAT THESE ARE. The signature family that lets a verdict from an EVIDENCE-CLASS
-# bus lane (signals.EVIDENCE_CLASSES — today: security) be folded into the same
-# seam-attributed causality object the network lanes already build, instead of
-# living in a parallel list. They are ordinary catalog data: no engine code knows
-# they exist, and deleting them leaves every other template untouched.
+# `sig.ent.security.exposure-story` and `sig.ent.security.hardening-drift-story`
+# folded a security VERDICT (a known exposure, a failed hardening control) into a
+# network object as a "context story". Owner decision 2026-12-03: security is
+# self-contained — no hardening, compliance, advisory or config-drift verdict is
+# correlation evidence (INVARIANTS §48). The `security` evidence class is gone
+# from signals.EVIDENCE_CLASSES, so neither template could match any more. The
+# third story (`threat-signal-story`) went in 3.11.0 with the threat lane.
 #
-# WHY THE SECURITY KIND IS THE **REQUIRED** CLAUSE AND THE NETWORK EVIDENCE IS
-# OPTIONAL — and not the other way round. The inverse shape (network required,
-# security optional) would make these templates fire on EVERY object the V1
-# workload already produces, competing with the network signatures and moving
-# the ranking. With the verdict as the required clause they cannot match at all
-# unless an evidence-class signal is present, so a stream that carries none
-# produces byte-identical decision content (`content_hash`, hypotheses blob,
-# verdict tier, affected) — asserted by test_security_grounding_t2b.py. The one
-# field that legitimately moves is `catalog_version`: it is the rule-base
-# revision stamp and MUST move when the rule base changes.
-#
-# WHY THEY CANNOT OVERCLAIM. The optional clause is what an INDEPENDENTLY
-# MEASURED plane (control_plane / device_telemetry / passive_flow) contributes.
-# A verdict standing alone matches with ONE modality, and the runtime gate
-# (verdicts.assess: >=2 independent modality classes to confirm) caps it at
-# suspected — the honest "possibly because of X" reading, never a confirmed
-# cause built out of a scanner's opinion. Corroboration is what promotes it, and
-# corroboration can only come from a plane the verdict lane does not own.
-# EXCEPT for a standing property (P-424934, 2026-11-11): an exposure or a failed
-# hardening control has no onset, so a fault measured beside it on an independent
-# plane proves both are true, never that one caused the other. Those two stories
-# carry allow_root_cause_confirmed=False and stop at suspected however many planes
-# agree, and are CONTEXT stories (owner D2, `context_story`): they rank below any
-# viable causal template and render as background, not a cause. The third story,
-# `threat-signal-story` (a dated detection + a network fault), was REMOVED on
-# 2026-12-02 with the threat-detection lane (owner decision, INVARIANTS §42):
-# 494 of the lab's 496 confirmed objects were that template, mostly on
-# Correlix's own polling traffic. The dated configuration acts its device-log
-# rules matched now arrive as `device_config_change` (change evidence, the
-# optional "what changed?" clue), not as a security story.
-#
-# GROUNDING. Both clauses are matched on the SAME object, i.e. on evidence the
-# engine already co-located by entity/token — the producer's entity_tokens
-# (device:/host:/seam:) are what put the verdict on the device's node in the
-# first place. Nothing here names a topology ROLE, so `requires_structure` stays
-# empty and the tracker-157 structural gate is a dict lookup that cannot fire.
-
-# The independently-measured network evidence an evidence-class verdict can be
-# corroborated BY, on the same entity. One alternation, authored once: every
-# member is a control-plane / device-telemetry kind a producer actually emits,
-# so the clause can never be a dead template.
-# Deliberately EXCLUDES the kinds coverage.INTENTIONAL_BLIND declares as
-# consumed-by-no-signature (device_alarm, device_restart,
-# routing_adjacency_change, lldp_neighbor_change): those declarations are a
-# contract about the rule base, and quietly consuming one here would flip its
-# coverage classification as a side effect of an unrelated family.
-_CORROBORATING_NETWORK_EVIDENCE = (
-    "bgp_adjacency_change|ospf_adjacency_change|isis_adjacency_change|"
-    "link_state_change|device_resource_anomaly|if_errors|if_discards|if_crc|if_state_anomaly"
-)
-
-EXPOSURE_STORY_TEMPLATES: list[dict] = [
-    {
-        "id": "sig.ent.security.exposure-story",
-        "title": "Exposed device is also failing (exposure + network fault on one node)",
-        "domain": "ent.security",
-        "demo_priority": "p2",
-        "requires": [
-            {"kind": "security_exposure"},
-            {"kind": _CORROBORATING_NETWORK_EVIDENCE, "optional": True},
-        ],
-        "verdict": {
-            "owner": "netops", "layer": "security/exposure",
-            "first_steps": [
-                "Open the exposure evidence (advisory + affected version) on this device",
-                "Check whether the network fault on the same device started AFTER the exposure was first observed",
-                "If the device sits on an internet-facing seam, isolate or ACL it before upgrading",
-            ],
-        },
-        # Capped at suspected (P-424934, 2026-11-11): an exposure is a standing
-        # property with no onset, so a network fault on the same node is
-        # co-occurrence, never proof of one cause. Two planes agreeing proves
-        # both facts are true, not that one caused the other.
-        "allow_root_cause_confirmed": False,
-        "context_story": True,  # owner D2: background on this device, not a cause
-        "confirm_cap_reason": (
-            "confirmed capped to suspected: an exposure is a standing property with no "
-            "onset, so a network fault on the same device is co-occurrence, not proof of "
-            "one cause (allow_root_cause_confirmed=false)"),
-        "operator_phrase": "This device carries a known exposure and is showing a network fault at the same time — the two are on one node, not yet proven to be one cause",
-        "manager_phrase": "A device with a known security weakness is also misbehaving on the network",
-        "blast_radius": "the exposed device and everything transiting it",
-        "false_positives": (
-            ("an exposure is a standing property, not an event — co-occurrence "
-             "with an unrelated network fault is common, and is why this family "
-             "never confirms: a person decides whether the two are one cause"),
-        ),
-    },
-    {
-        "id": "sig.ent.security.hardening-drift-story",
-        "title": "Hardening gap on a device that is also failing (posture + network fault)",
-        "domain": "ent.security",
-        "demo_priority": "p2",
-        "requires": [
-            {"kind": "security_posture"},
-            {"kind": _CORROBORATING_NETWORK_EVIDENCE, "optional": True},
-            # WHEN the baseline broke. A failed hardening control is a STANDING
-            # property with no onset — that is why this family never confirms
-            # (allow_root_cause_confirmed=False below). A config change on the same device inside the
-            # window is the first piece of evidence that dates the drift, and it
-            # is the operator's next click ("what changed?"). Optional, and
-            # control-plane like the fault clause above it, so it can never be
-            # the independent second plane that promotes the verdict. Trap and
-            # syslog both emit it (syslog since 2026-12-02, tracker 220).
-            {"kind": "device_config_change", "optional": True},
-        ],
-        "verdict": {
-            "owner": "netops", "layer": "security/posture",
-            "first_steps": [
-                "Open the failed control and the exact config evidence it cites",
-                "Compare the capture time of the failed control with the fault onset",
-                "Check the change/maintenance window: a hardening regression outside one is itself a signal",
-            ],
-        },
-        # Capped at suspected (P-424934, 2026-11-11), for the reason the clause
-        # comment above gives: a failed control has no onset, so the fault beside
-        # it is co-occurrence until a person dates the drift.
-        "allow_root_cause_confirmed": False,
-        "context_story": True,  # owner D2: background on this device, not a cause
-        "confirm_cap_reason": (
-            "confirmed capped to suspected: a failed hardening control is a standing "
-            "property with no onset, so a network fault on the same device is "
-            "co-occurrence, not proof of one cause (allow_root_cause_confirmed=false)"),
-        "operator_phrase": "A hardening control failed on this device and the device is also showing a network fault — check whether the same config change caused both",
-        "manager_phrase": "A device is out of its hardening baseline and is also having problems",
-        "blast_radius": "the audited device; wider if the same baseline drift is fleet-wide",
-        "false_positives": (
-            ("a long-standing accepted deviation will co-occur with every "
-             "unrelated fault on that device"),
-        ),
-    },
-]
-BUILTIN_TEMPLATES.extend(EXPOSURE_STORY_TEMPLATES)
+# NOT removed: the firewall / NAT / WAF / proxy `sig.ent.security.*` templates
+# above — those read NETWORK faults (a firewall failover, NAT exhaustion, a WAF
+# block) from network lanes, not security verdicts. The generic `context_story`
+# template field stays (scoring.py), unused by any template today; old persisted
+# objects still carry `"context_story": true` on these two ids until they age
+# out of retention, and the UI / Iris keep reading that flag until then.
 
 
 # ── E5c: the config-change family (flag CORR_CONFIG_CHANGE_FAMILY) ─────────────

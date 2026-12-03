@@ -179,6 +179,15 @@ func TestSSHRungParsesEveryAuthoredVendor(t *testing.T) {
 			wantStored: "JUNOS 21.4R3-S5.4", wantVersion: "21.4R3-S5.4", wantProduct: "junos",
 			wantCommand: "show version",
 		},
+		{
+			// The lab's vEdges: inventory OS is the SNMP agent banner, which
+			// carries no version; the interactive `show version` prints the
+			// bare release (the PTY path is the runner's concern, not the rung's).
+			name: "Cisco SD-WAN vEdge (Viptela OS)", vendor: "cisco", osText: "Viptela SNMP agent",
+			output:     "20.6.1\n",
+			wantStored: "Version 20.6.1", wantVersion: "20.6.1", wantProduct: "viptela",
+			wantCommand: "show version",
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

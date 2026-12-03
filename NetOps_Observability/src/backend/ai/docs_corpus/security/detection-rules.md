@@ -22,7 +22,7 @@ tenant only.
 
 ## Steps
 
-1. Go to **Security → Configuration → Detection Rules**.
+1. Go to **Security → Compliance → Rules**.
 2. Find the rule by its **Rule** id, or sort by **Family**, **Fidelity** or
    **Seam-aware**.
 3. Tick or untick **Enabled** on each rule you want to change.
@@ -50,8 +50,8 @@ curl -s -H "Authorization: Bearer $TOKEN" \
 
 ```json
 [
-  {"rule_id": "cisco-csaf", "family": "advisory", "enabled": true, "fidelity": "high", "seam_aware": false},
   {"rule_id": "offline-feed", "family": "advisory", "enabled": true, "fidelity": "high", "seam_aware": false},
+  {"rule_id": "vendor-psirt", "family": "advisory", "enabled": true, "fidelity": "high", "seam_aware": false},
   {"rule_id": "exposure-http", "family": "exposure", "enabled": true, "fidelity": "high", "seam_aware": true},
   {"rule_id": "exposure-snmp", "family": "exposure", "enabled": true, "fidelity": "high", "seam_aware": true},
   {"rule_id": "exposure-ssh", "family": "exposure", "enabled": true, "fidelity": "high", "seam_aware": true},
@@ -69,7 +69,7 @@ curl -s -H "Authorization: Bearer $TOKEN" \
 |---|---|
 | `hardening` | 27 configuration-posture rules read against a device's captured running configuration |
 | `exposure` | 4 seam-aware probes for reachable management services: `exposure-telnet`, `exposure-ssh`, `exposure-snmp`, `exposure-http` |
-| `advisory` | Vendor advisory providers: `offline-feed` and `cisco-csaf` |
+| `advisory` | Vendor advisory providers: `vendor-psirt` (the synced vendor advisories) and `offline-feed` (the operator CSV, its fallback) |
 
 ### Fidelity
 
@@ -108,9 +108,8 @@ difference between nothing being wrong and nothing having run.
 
 ## What turning a rule off does
 
-Disabling a rule silences its evidence everywhere, including the
-[exposure stories](/security/exposure-stories) it grounds. It does not mark
-past findings as resolved; it stops new ones being produced.
+Disabling a rule stops new findings for it being produced. It does not mark
+past findings as resolved.
 
 An empty detections list on a tenant with every rule disabled means "not looked
 at", not "nothing found". The console states that on the empty view.

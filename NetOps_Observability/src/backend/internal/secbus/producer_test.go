@@ -300,11 +300,12 @@ func withStatus(f secfindings.Finding, id secfindings.StatusID) secfindings.Find
 	return f
 }
 
-// TestEngineTopicCarriesOnlyFailingVerdicts: whatever a caller hands the
-// engine-topic producer, a Pass / Unknown / NotApplicable / Error verdict is
-// produced onto the AUDIT topic (stored, never an engine node) and counted; a
-// Fail or Warning, and a clear, stay on the engine topic.
-func TestEngineTopicCarriesOnlyFailingVerdicts(t *testing.T) {
+// TestEveryVerdictGoesOnlyToTheFindingsStoreTopic: security is self-contained
+// (owner decision 2026-12-03). Whatever verdict a caller hands the producer —
+// Fail, Warning, Pass, Unknown, NotApplicable, Error — and every clear, it is
+// produced onto netops.security.audit and NOTHING is produced onto the
+// engine's retired netops.security topic.
+func TestEveryVerdictGoesOnlyToTheFindingsStoreTopic(t *testing.T) {
 	bus := &topicBus{}
 	p := newTestProducer(t, bus, 1)
 	base := postureFinding()
@@ -320,40 +321,34 @@ func TestEngineTopicCarriesOnlyFailingVerdicts(t *testing.T) {
 	if err != nil || n != len(findings) {
 		t.Fatalf("Publish = %d, %v; want %d, nil", n, err, len(findings))
 	}
-	statusOf := func(r Record) string { return r.Value.(EvidenceEvent).Attrs["status"].(string) }
-	for _, r := range bus.sent[TopicSecurityEvidence] {
-		if s := statusOf(r); s != "Fail" && s != "Warning" {
-			t.Errorf("a %s verdict travelled on the engine topic", s)
-		}
-	}
-	if got := len(bus.sent[TopicSecurityEvidence]); got != 2 {
-		t.Errorf("engine topic carried %d verdicts, want 2 (Fail, Warning)", got)
-	}
-	if got := len(bus.sent[TopicSecurityAudit]); got != 4 {
-		t.Errorf("audit topic carried %d verdicts, want 4 (Pass, Unknown, NotApplicable, Error)", got)
-	}
-	if got := p.Metrics().Snapshot().Rerouted; got != 4 {
-		t.Errorf("rerouted counter = %d, want 4", got)
-	}
-
-	// A clear carries no verdict and always travels on the engine topic.
 	clear := ClearEvent(ClearSubject{TenantID: "tenant-A", Kind: KindExposure, NativeID: "nid",
 		EntityID: "dev-77", EvidenceClass: secfindings.EvidenceExposure}, time.Now(), "scan-1", time.Time{}, "")
-	if !IsEngineEvidence(clear) {
-		t.Fatal("a clear must be engine evidence (it closes an announced episode)")
-	}
-
-	// The AUDIT producer is never re-routed: it stores what it is given.
-	audit := &topicBus{}
-	ap, err := NewProducer(audit, WithTopic(TopicSecurityAudit), withClock(noSleep, fixedJitter))
-	if err != nil {
+	if _, err := p.PublishEvents(context.Background(), []EvidenceEvent{clear}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ap.Publish(context.Background(), []secfindings.Finding{withStatus(base, secfindings.StatusFail)}); err != nil {
-		t.Fatal(err)
+	if got := len(bus.sent[TopicSecurityAudit]); got != len(findings)+1 {
+		t.Errorf("findings-store topic carried %d records, want %d", got, len(findings)+1)
 	}
-	if len(audit.sent[TopicSecurityAudit]) != 1 || len(audit.sent[TopicSecurityEvidence]) != 0 {
-		t.Fatalf("the audit producer re-routed a record: %v", audit.sent)
+	if got := len(bus.sent[TopicSecurityRetired]); got != 0 {
+		t.Fatalf("%d records reached the engine's retired topic %s", got, TopicSecurityRetired)
+	}
+	if len(bus.sent) != 1 {
+		t.Fatalf("records reached more than one topic: %v", bus.sent)
+	}
+	if TopicSecurityEvidence != TopicSecurityAudit || p.Topic() != TopicSecurityAudit {
+		t.Fatalf("the producer topic must be the findings-store topic: evidence=%q topic=%q",
+			TopicSecurityEvidence, p.Topic())
+	}
+	if TopicSecurityRetired != "netops.security" || TopicSecurityAudit != "netops.security.audit" {
+		t.Fatal("topic names moved: the router, kafka-init and the ACLs name these exact topics")
+	}
+	if IsFailingVerdict(clear) {
+		t.Fatal("a clear is not a verdict")
+	}
+	ev, _ := FromFinding(withStatus(base, secfindings.StatusFail))
+	pass, _ := FromFinding(withStatus(base, secfindings.StatusPass))
+	if !IsFailingVerdict(ev) || IsFailingVerdict(pass) {
+		t.Fatal("IsFailingVerdict must be true for Fail and false for Pass")
 	}
 }
 

@@ -15,9 +15,9 @@
 
 import { ReactNode } from "react";
 import {
-  Coverage, FacetRow, FunnelStage, SeamCard, SecFindingLike, Tone, Verdict,
-  VERDICT_LABEL, evidenceClassLabel, severityTone, subjectLine, unassessedReason,
-  unassessedReasonText, verdictOf, verdictTone,
+  Coverage, FacetRow, SeamCard, SecFindingLike, Tone, Verdict,
+  VERDICT_LABEL, evidenceClassLabel, findingTitle, isNoRulesForPlatform, severityTone,
+  subjectLine, unassessedReason, unassessedReasonText, verdictOf, verdictTone,
 } from "./model";
 import { fmtDateTime } from "../../lib/time";
 import AskIris from "../../components/AskIris";
@@ -43,30 +43,21 @@ export function SeverityBadge({ severity }: { severity?: string }) {
   return <StatusChip kind={toneKind(severityTone(s), s)} label={s} />;
 }
 
-/** OCSF verdict as a badge. "Unassessed" is neutral — never the pass colour. */
-export function VerdictBadge({ verdict }: { verdict: Verdict }) {
+/** OCSF verdict as a badge. "Unassessed" is neutral — never the pass colour.
+ *  `notChecked` (tracker 310): the device's platform has no rules at all, so
+ *  nothing was checked — said in those words, never as a verdict. */
+export function VerdictBadge({ verdict, notChecked = false }: { verdict: Verdict; notChecked?: boolean }) {
+  if (notChecked) {
+    return (
+      <StatusChip kind="neutral" label="Not checked"
+        title="No rule in this deployment covers this device's platform — nothing was checked, so it is unknown, not clean." />
+    );
+  }
   const tone = verdictTone(verdict);
   return (
     <StatusChip kind={toneKind(tone)} label={VERDICT_LABEL[verdict]} title={verdict === "unassessed"
       ? "The check did not produce a verdict (not applicable or errored) — unknown, not clear."
       : undefined} />
-  );
-}
-
-/** The CTEM pipeline band. */
-export function CtemFunnel({ stages }: { stages: FunnelStage[] }) {
-  return (
-    <ol className="sec-funnel" aria-label="Continuous threat exposure management pipeline">
-      {stages.map((s) => (
-        <li key={s.key} className={`sec-stage${s.correlix ? " is-validate" : ""}`}>
-          {s.correlix && <span className="tag">live</span>}
-          <span className="k">{s.label}</span>
-          <span className="v">{s.value.toLocaleString()}</span>
-          <span className="d">{s.caption}</span>
-          <span className="r">{s.ofPrevious === null ? "—" : `${s.ofPrevious}% of previous stage`}</span>
-        </li>
-      ))}
-    </ol>
   );
 }
 
@@ -101,7 +92,8 @@ export function CoverageCard({ coverage }: { coverage: Coverage }) {
 export function FindingRow({ finding, onOpen }: { finding: SecFindingLike; onOpen?: (f: SecFindingLike) => void }) {
   const v = verdictOf(finding);
   const tone = v === "unassessed" ? "" : severityTone(finding.severity) || verdictTone(v);
-  const title = finding.control_title || finding.control || finding.raw_rule_id || "Untitled check";
+  const title = findingTitle(finding);
+  const notChecked = isNoRulesForPlatform(finding);
   return (
     <button type="button" className="sec-row" onClick={() => onOpen?.(finding)}>
       <span className={`sec-stripe ${toneClass(tone)}`} aria-hidden="true" />
@@ -110,10 +102,10 @@ export function FindingRow({ finding, onOpen }: { finding: SecFindingLike; onOpe
         <span className="sub">
           {subjectLine(finding)}
           {finding.seam?.seam_type ? ` · seam ${finding.seam.seam_type}` : ""}
-          {v === "unassessed" ? " · unassessed" : ""}
+          {notChecked ? " · not checked" : v === "unassessed" ? " · unassessed" : ""}
         </span>
       </span>
-      <span className="fix">{finding.remediation || (v === "unassessed" ? "no verdict" : "")}</span>
+      <span className="fix">{finding.remediation || (notChecked ? "not checked" : v === "unassessed" ? "no verdict" : "")}</span>
     </button>
   );
 }
@@ -241,14 +233,14 @@ export function FindingDetail({ finding }: { finding: SecFindingLike }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-        <VerdictBadge verdict={v} />
+        <VerdictBadge verdict={v} notChecked={isNoRulesForPlatform(finding)} />
         <SeverityBadge severity={finding.severity} />
         <span className="badge">{evidenceClassLabel(finding.evidence_class)}</span>
         {finding.seam?.internet_facing && <StatusChip kind="bad" label="internet-facing seam" />}
       </div>
 
       <h3 style={{ margin: 0, fontSize: 14 }}>
-        {finding.control_title || finding.control || finding.raw_rule_id || "Untitled check"}
+        {findingTitle(finding)}
       </h3>
 
       {v === "unassessed" && (

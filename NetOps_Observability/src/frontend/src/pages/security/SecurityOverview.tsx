@@ -4,29 +4,32 @@
 import { useEffect, useMemo, useState } from "react";
 import "./Security.css";
 import {
-  api, CorrObject, CorrTimeline, SecFacets, SecFinding, SecPosture, SecTrend, Seam,
+  api, SecFacets, SecFinding, SecPosture, SecTrend, Seam,
 } from "../../services/api";
-import { buildCaseEvents, type CaseEvent } from "../../components/rca/rcaCase";
 import { Group, Panel } from "../../components/board/panels";
 import { fmtDateTime } from "../../lib/time";
 import { operatorError } from "../../lib/errors";
 import {
-  CoverageCard, CtemFunnel, EvidenceLane, FindingRow, SeamStrip,
+  CoverageCard, EvidenceLane, FindingRow, SeamStrip,
 } from "./parts";
 import AskIris from "../../components/AskIris";
 import LaneHealth from "./LaneHealth";
 import SeamGroups from "./SeamGroups";
 import {
-  coverageOf, facetKeys, facetTotal, funnelStages,
-  mapFacetRows, seamCards, storyConfidence, storyList, topExposures, trendPoints,
+  coverageOf, facetKeys, facetTotal,
+  mapFacetRows, seamCards, topExposures, trendPoints,
 } from "./model";
 
 import { PageHeader } from "../../components/kit";
-// Security Overview — the CTEM command centre (P3-T8, design of record: the
-// owner-approved Security mockup). Four things, in the order an operator asks
-// them: how much of the estate did we actually assess · what is the pipeline
-// doing · what is the ONE story that matters right now · where does the estate
-// meet untrusted networks.
+// Security Overview (P3-T8). In the order an operator asks: how much of the
+// estate did we actually assess · is the assessing lane running · what is
+// failing, by lane · where does the estate meet untrusted networks.
+//
+// Security is self-contained (owner decision 2026-12-03): no security verdict
+// is correlation evidence, so this page shows no "exposure story" and no
+// correlation object. The CTEM funnel was removed the same day: its "Validate"
+// stage was a hard-coded 0 (nothing probes reachability) and "Mobilize" meant
+// only that a seam owner was resolvable — numbers that claimed work nobody did.
 //
 // WORD SWEEP (2026-09-06, tracker 270). The page states the numbers and the
 // verdicts; every sentence that explained WHAT a lane, a seam or a coverage gap
@@ -47,81 +50,11 @@ const LANES: { key: string; title: string; match: (c?: string) => boolean }[] = 
   { key: "exposure", title: "Seam exposure", match: (c) => (c ?? "").toLowerCase() === "exposure" },
 ];
 
-/** The flagship Exposure Story hero. Renders only what the objects state. */
-function StoryHero({ story, events, onOpen }: {
-  story: CorrObject; events: CaseEvent[]; onOpen: (id: string) => void;
-}) {
-  const conf = storyConfidence(story);
-  const chain = events.slice(0, 6);
-  return (
-    <section className="sec-hero" aria-labelledby="sec-hero-h">
-      <div className="sec-eyebrow">Flagship story</div>
-      <h3 id="sec-hero-h">{story.top_hypothesis || "Correlated exposure"}</h3>
-      <p className="sec-line">
-        {Number(story.signal_count) || 0} observation{Number(story.signal_count) === 1 ? "" : "s"}
-        {" · "}{Number(story.node_count) || 0} entit{Number(story.node_count) === 1 ? "y" : "ies"}
-        <AskIris topic="story.one-narrative" label="Exposure story" />
-      </p>
-      <div className="sec-hero-grid">
-        <div className="sec-hero-col sec-hero-chain">
-          {chain.length === 0 ? (
-            <p className="sec-line" style={{ margin: 0 }}>
-              Chronology not loaded.
-              <AskIris topic="story.chronology-missing" label="a missing chronology" />
-            </p>
-          ) : (
-            <ol className="sec-chain" aria-label="Causality chain">
-              {chain.map((e, i) => (
-                <li className="sec-node" key={`${e.ts}-${i}`}>
-                  <span className="sec-rail" aria-hidden="true">
-                    <span className={`pin ${e.tone === "red" ? "t-bad" : e.tone === "orange" ? "t-warn" : e.tone === "green" ? "t-good" : ""}`} />
-                    <span className="link" />
-                  </span>
-                  <span className="body">
-                    <b>{e.label}</b>
-                    {e.detail && <p>{e.detail}</p>}
-                    <span className="meta">{fmtDateTime(e.ts)}</span>
-                  </span>
-                </li>
-              ))}
-            </ol>
-          )}
-        </div>
-        <div className="sec-hero-col sec-hero-side">
-          <div className="sec-owner">
-            <div className="sec-eyebrow">Ownership</div>
-            <div className="seam-name">{story.owner || "unattributed"}</div>
-            <div className="who">
-              Verdict {story.verdict_tier || "undetermined"}
-            </div>
-            <div className="conf">
-              Confidence: {conf === null ? <span className="sec-unassessed">not stated</span> : `${conf}%`}
-              {story.grounding ? ` · grounded on ${story.grounding}` : ""}
-            </div>
-            <div className="sec-chips">
-              {story.state && <span className="sec-chip">{story.state}</span>}
-              {story.grounding && <span className="sec-chip k">{story.grounding}</span>}
-              {story.plane_count !== undefined && <span className="sec-chip">{String(story.plane_count)} planes</span>}
-            </div>
-          </div>
-          <div className="sec-hero-cta">
-            <button className="btn accent" onClick={() => onOpen(story.correlation_id)}>
-              Open the full story
-            </button>
-          </div>
-        </div>
-      </div>
-    </section>
-  );
-}
-
 export default function SecurityOverview() {
   const [posture, setPosture] = useState<SecPosture | null>(null);
   const [facets, setFacets] = useState<SecFacets | null>(null);
   const [findings, setFindings] = useState<SecFinding[]>([]);
   const [trend, setTrend] = useState<SecTrend | null>(null);
-  const [stories, setStories] = useState<CorrObject[]>([]);
-  const [heroEvents, setHeroEvents] = useState<CaseEvent[]>([]);
   const [seams, setSeams] = useState<Seam[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -139,15 +72,13 @@ export default function SecurityOverview() {
       api.securityFindingFacets(q).catch(() => null),
       api.securityFindings({ ...q, limit: 100 }).catch(() => null),
       api.securityFindingTrend(q, "1d").catch(() => null),
-      api.securityExposureStories(5).catch(() => null),
       api.seams("active").catch(() => null),
-    ]).then(([p, f, list, t, st, sm]) => {
+    ]).then(([p, f, list, t, sm]) => {
       if (!alive) return;
       setPosture(p);
       setFacets(f);
       setFindings(list?.items ?? []);
       setTrend(t);
-      setStories(storyList(st));
       setSeams(sm);
       setErr(null);
     }).catch((e: Error) => {
@@ -166,21 +97,6 @@ export default function SecurityOverview() {
     return () => { alive = false; };
   }, []);
 
-  // The flagship story's chronology, read from the SAME correlation timeline the
-  // RCA workspace renders. Best-effort: a missing timeline degrades the hero to
-  // its summary rather than blanking it.
-  const flagship = stories[0];
-  useEffect(() => {
-    let alive = true;
-    setHeroEvents([]);
-    if (!flagship?.correlation_id) return;
-    api.correlationTimeline(flagship.correlation_id)
-      .then((tl: CorrTimeline) => { if (alive) setHeroEvents(buildCaseEvents(tl, flagship, { includeStandingFindings: true })); })
-      .catch(() => { /* chronology optional — the hero still states the verdict */ });
-    return () => { alive = false; };
-  }, [flagship]);
-
-  const stages = useMemo(() => funnelStages(posture), [posture]);
   const coverage = useMemo(() => coverageOf(posture), [posture]);
   const seamStrip = useMemo(() => seamCards(facets, seams), [facets, seams]);
   const points = useMemo(() => trendPoints(trend), [trend]);
@@ -192,8 +108,6 @@ export default function SecurityOverview() {
 
   // One lane's server-side count.
   const laneCount = (key: string): number => facets?.evidence_class?.[key] ?? 0;
-
-  const openStory = (id: string) => { window.location.hash = `#/security/stories/${encodeURIComponent(id)}`; };
 
   if (err) {
     return (
@@ -210,37 +124,23 @@ export default function SecurityOverview() {
 
   return (
     <div className="sec dm-board"><PageHeader icon="shield" title="Security Overview" />
-      <Group title="Exposure pipeline" hue="#e11d48">
+      <Group title="Assessment coverage" hue="#e11d48">
         <div className="sec-band">
           <CoverageCard coverage={coverage} />
-          <CtemFunnel stages={stages} />
         </div>
         <p className="sec-line" style={{ margin: 0 }} role="status">
           {posture?.last_scan?.time
             ? <>Last assessment {fmtDateTime(posture.last_scan.time)} · scan {posture.last_scan.scan_id || "—"}</>
-            : <>No assessment has run yet.<AskIris topic="sec.no-assessment" label="an empty pipeline" /></>}
+            : <>No assessment has run yet.<AskIris topic="sec.no-assessment" label="no assessment yet" /></>}
         </p>
         {/* The producer behind every number above: is it running, when did it
-            last run, and did what it produced reach the engine. Rendered here
+            last run, and was what it produced stored. Rendered here
             rather than in its own page because an operator judging coverage is
             already asking the question this panel answers. */}
         <LaneHealth />
       </Group>
 
-      {stories.length > 0 && flagship ? (
-        <Group title="Exposure story" hue="#0ea5e9">
-          <StoryHero story={flagship} events={heroEvents} onOpen={openStory} />
-        </Group>
-      ) : (
-        <Group title="Exposure story" hue="#0ea5e9">
-          <div className="empty">
-            No story grounded yet.
-            <AskIris topic="sec.no-stories" label="an empty story list" />
-          </div>
-        </Group>
-      )}
-
-      <Group title="Evidence by class" hue="#8b5cf6">
+      <Group title="Findings by lane" hue="#8b5cf6">
         <div className="sec-lanes">
           {laneFindings.map((l) => (
             <EvidenceLane

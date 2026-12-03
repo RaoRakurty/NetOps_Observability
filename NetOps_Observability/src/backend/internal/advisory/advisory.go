@@ -36,6 +36,10 @@ import (
 // onto the finding Source category — see findingSource in emit.go.
 const (
 	SourceOfflineFeed = "offline-feed" // the internal/vuln CSV feed (air-gap canonical)
+	// SourceVendorPSIRT is the provider identity of the synced corpus as a
+	// whole (every corpus source below, matched together) — the security
+	// lane's advisory rule id for it.
+	SourceVendorPSIRT = "vendor-psirt"
 
 	// Vendor-PSIRT corpus sources (internal/advisory/corpus). Each is a public,
 	// credential-free feed a later sync pulls into the local corpus; matching is

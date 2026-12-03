@@ -141,19 +141,9 @@ _KIND_LAYER: dict[str, CausalLayer] = {
     "wireless_onboarding_dns_failure": CausalLayer.SERVICE,
     # ── evidence-class bus lanes (T2b, signals.EVIDENCE_CLASSES) ────────────
     # The layer model is CLOSED and CAUSAL — it is the practitioner's stack, and
-    # a lower value means "more root-ward". A NEW layer was considered and
-    # REJECTED: "security" is not a layer of the network stack, it is a property
-    # OF a node at one, and inventing a layer for it would put an unordered
-    # value into an ordering that exists only to say what causes what.
-    #
-    # A standing exposure or a failed hardening control is a PRECONDITION of the
-    # device — never a symptom of a link or a routing fault — so DEVICE (the
-    # lowest non-RF layer) is the honest placement: it orders below every
-    # network symptom it could plausibly explain, which is exactly the direction
-    # an Exposure Story needs, and ties with the other device-health kinds so
-    # onset ordering still decides between them.
-    "security_exposure": CausalLayer.DEVICE,
-    "security_posture": CausalLayer.DEVICE,
+    # a lower value means "more root-ward". (`security_exposure` /
+    # `security_posture` sat here at DEVICE until 3.12.0, 2026-12-03: security
+    # verdicts are no longer evidence, so no such kind reaches the engine.)
     # BGP routing observatory (internal/bgpwatch → netops.bgp). Every one of the
     # six is a statement about L3 REACHABILITY — who originates a prefix, who
     # transits it, whether the collectors still see it, whether it validates,

@@ -151,7 +151,6 @@ from engine import (
     prepare_run_window,
     required_retention_s,
     run_window,
-    standing_finding_metric_lines,
     volume_context_metric_lines,
 )
 from entity_resolver import EntityResolver, identity_resolver_for
@@ -387,6 +386,13 @@ LANE_TOPICS = ["netops.syslog", "netops.flows", "netops.metrics", "netops.probes
 # until it appears — see REQUIRED_TOPICS / OPTIONAL_TOPICS below for the outage
 # that made an ungranted evidence lane fail the WHOLE subscription for 3 hours.
 # `CORR_EVIDENCE_TOPICS=""` remains the way to unsubscribe a class outright.
+#
+# Since 3.12.0 (2026-12-03, owner decision: security is self-contained) the only
+# registered class is `bgp`, so the default is `netops.bgp`. `netops.security`
+# is no longer consumed: the Go producer writes every security verdict to
+# `netops.security.audit` (the findings store), and an older .env that still
+# lists netops.security explicitly subscribes to a topic nothing writes; any
+# stray security record on it dead-letters as an unknown kind.
 
 
 def evidence_topics_from_env(raw: str | None) -> tuple[str, ...]:
@@ -15873,7 +15879,6 @@ def _metrics_text(health: dict | None = None) -> str:
         *template_scoring_metric_lines(),
         # tracker 385: admin link changes exempted from the singleton rule.
         *admin_link_change_metric_lines(),
-        *standing_finding_metric_lines(),
         *volume_context_metric_lines(),
         *cpu_context_metric_lines(),
         # Tracker 489: the CPU/memory threshold dwell (suppressed flaps, releases).

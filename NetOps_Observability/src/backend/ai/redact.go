@@ -264,6 +264,28 @@ func Redact(s string) string {
 	return s
 }
 
+// RedactUsernames masks credentials and the PERSON in a line — every username
+// form Redact masks (key=value, quoted, sshd, PAM, "configured … by", "user X
+// logged in", the local part of an e-mail address) — and leaves operational
+// identifiers such as MAC addresses alone. It is the filter for text that
+// leaves the product to people (a security notification's chat or SMS text) and
+// for the log reads of a role that is not allowed to see usernames (owner
+// 2026-12-03: only admin and security roles see who). Idempotent.
+func RedactUsernames(s string) string {
+	if s == "" {
+		return s
+	}
+	s = RedactSecrets(s)
+	s = reEmail.ReplaceAllString(s, Mask+"@${1}")
+	s = reIdentityKV.ReplaceAllString(s, "${1}${2}"+Mask)
+	s = reUserQuoted.ReplaceAllString(s, "${1} "+Mask)
+	s = reSSHAuthFor.ReplaceAllString(s, "${1} ${2}"+Mask)
+	s = rePrepUser.ReplaceAllStringFunc(s, maskPrepUser)
+	s = reConfigBy.ReplaceAllString(s, "${1} "+Mask)
+	s = reUserVerb.ReplaceAllStringFunc(s, maskUserVerb)
+	return s
+}
+
 // maskMACColon keeps the OUI (vendor) and masks the device-unique half:
 // "aa:bb:cc:dd:ee:ff" → "aa:bb:cc:xx:xx:xx".
 func maskMACColon(mac string) string {

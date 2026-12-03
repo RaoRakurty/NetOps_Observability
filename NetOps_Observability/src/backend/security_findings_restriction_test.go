@@ -14,19 +14,20 @@ package backend
 // counts as often as with rows, and a count is a disclosure: "three criticals",
 // "412 assets", "78 % passing" each describe the customer's own exposure.
 //
-// The ten routes covered, and the field each one would leak:
+// The routes covered, and the field each one would leak:
 //
 //	findings            the finding id and the device it sits on
 //	findings/{id}       200 vs 404 — the existence of another tenant's finding
 //	findings/facets     the per-severity COUNT
 //	findings/trend      the per-bucket doc count
-//	posture             funnel.discover, coverage.assessed_assets, total_assets
+//	posture             coverage.assessed_assets, total_assets
 //	compliance          findings / assessed — the scorecard denominator
 //	frameworks          which frameworks the tenant is assessed against
 //	rules               which detections the tenant turned off
-//	exposure-stories    the correlation objects grounded on its findings
 //
-// The OpenSearch double is run in aggAware mode, so the facet, trend, funnel,
+// (exposure-stories was removed on 2026-12-03 with the exposure-story surface.)
+//
+// The OpenSearch double is run in aggAware mode, so the facet, trend,
 // coverage and compliance numbers are folded out of the documents that actually
 // matched rather than echoed from a canned fixture. Without that the four
 // aggregating routes would answer a leaking query and a fixed one identically.
@@ -168,7 +169,6 @@ func (f *secRestrictionFixture) routes() []secRoute {
 		{"compliance", "/api/security/compliance", a.HandleCompliance},
 		{"frameworks", "/api/security/frameworks", a.HandleFrameworks},
 		{"rules", "/api/security/rules", a.HandleRules},
-		{"exposure-stories", "/api/security/exposure-stories", a.HandleExposureStories},
 	}
 }
 
@@ -235,8 +235,8 @@ func TestSecurityFindingsHonourTheOperatorVisibilityRestriction(t *testing.T) {
 	f := newSecRestrictionFixture(t)
 	owner := jwtClaims{Sub: "root", Role: RoleSuperAdmin, Tenant: TenantGlobal}
 
-	if got := len(f.routes()); got != 9 {
-		t.Fatalf("the plane has %d routes under test; main.go registers nine — a route with no isolation test is the defect this file exists to prevent", got)
+	if got := len(f.routes()); got != 8 {
+		t.Fatalf("the plane has %d routes under test; main.go registers eight — a route with no isolation test is the defect this file exists to prevent", got)
 	}
 
 	// ── baseline. Before anything is restricted the owner reads BOTH tenants on
@@ -253,8 +253,8 @@ func TestSecurityFindingsHonourTheOperatorVisibilityRestriction(t *testing.T) {
 	if n := secJSONNumber(t, mustBody(t, f, "facets", owner), "severity.critical"); n != 1 {
 		t.Fatalf("baseline: facets severity.critical = %v, want 1 (acme's finding)", n)
 	}
-	if n := secJSONNumber(t, mustBody(t, f, "posture", owner), "funnel.discover"); n != 2 {
-		t.Fatalf("baseline: posture funnel.discover = %v, want 2 (both tenants)", n)
+	if n := secJSONNumber(t, mustBody(t, f, "posture", owner), "coverage.assessed_assets"); n != 2 {
+		t.Fatalf("baseline: posture assessed_assets = %v, want 2 (both tenants)", n)
 	}
 	if n := secJSONNumber(t, mustBody(t, f, "posture", owner), "coverage.total_assets"); n != 3 {
 		t.Fatalf("baseline: posture total_assets = %v, want 3 (two acme devices + one globex)", n)
@@ -306,14 +306,11 @@ func TestSecurityFindingsHonourTheOperatorVisibilityRestriction(t *testing.T) {
 	if n := secJSONNumber(t, mustBody(t, f, "facets", owner), "severity.medium"); n != 1 {
 		t.Errorf("restricting acme also hid globex's medium finding: severity.medium = %v, want 1", n)
 	}
-	if n := secJSONNumber(t, mustBody(t, f, "posture", owner), "funnel.discover"); n != 1 {
-		t.Errorf("RESTRICTION LEAK: the CTEM funnel still counts acme: funnel.discover = %v, want 1", n)
-	}
 	if n := secJSONNumber(t, mustBody(t, f, "posture", owner), "coverage.assessed_assets"); n != 1 {
 		t.Errorf("RESTRICTION LEAK: coverage still counts acme's assessed device: assessed_assets = %v, want 1", n)
 	}
 	if n := secJSONNumber(t, mustBody(t, f, "posture", owner), "coverage.total_assets"); n != 1 {
-		t.Errorf("RESTRICTION LEAK: the funnel denominator still counts acme's fleet: total_assets = %v, want 1 (globex only)", n)
+		t.Errorf("RESTRICTION LEAK: the coverage denominator still counts acme's fleet: total_assets = %v, want 1 (globex only)", n)
 	}
 	if n := secJSONNumber(t, mustBody(t, f, "compliance", owner), "current_findings"); n != 1 {
 		t.Errorf("RESTRICTION LEAK: the scorecards still fold acme's finding: findings = %v, want 1", n)
@@ -339,21 +336,6 @@ func TestSecurityFindingsHonourTheOperatorVisibilityRestriction(t *testing.T) {
 	}
 	if !fw[compliancemodel.IDPCIDSS] {
 		t.Errorf("restricting acme also hid globex's PCI DSS selection")
-	}
-
-	// Exposure stories run on ClickHouse, whose row policies cannot express this
-	// rule under the '__all__' scope — so the exclusion has to be in the SQL.
-	f.reset()
-	if _, body := f.get(f.routeByName("exposure-stories"), owner); strings.Contains(body, f.acme) {
-		t.Errorf("RESTRICTION LEAK: the exposure-story list carried acme: %s", body)
-	}
-	if len(*f.chQueries) != 1 {
-		t.Fatalf("want exactly one ClickHouse read for the exposure stories, got %d", len(*f.chQueries))
-	}
-	if sql := (*f.chQueries)[0]; !strings.Contains(sql, "tenant_id NOT IN ('"+f.acme+"')") {
-		t.Errorf("RESTRICTION LEAK: the exposure-story SQL does not exclude the restricted tenant.\nSQL: %s", sql)
-	} else if strings.Contains(sql, f.globex) {
-		t.Errorf("the exposure-story SQL excluded globex, which is not restricted.\nSQL: %s", sql)
 	}
 
 	// ── half 2: ?as_tenant into the restricted tenant. Nothing, on every route,
@@ -399,14 +381,7 @@ func TestSecurityFindingsHonourTheOperatorVisibilityRestriction(t *testing.T) {
 		t.Error("RESTRICTION LEAK: owner→acme still reads acme's HIPAA selection")
 	}
 
-	// The denied read never reaches ClickHouse at all: the answer is decided
-	// before the first row.
-	f.reset()
-	f.get(f.routeByName("exposure-stories"), scoped)
-	if len(*f.chQueries) != 0 {
-		t.Errorf("owner→acme still read ClickHouse %d times: %v", len(*f.chQueries), *f.chQueries)
-	}
-	// And the funnel's denominator is zero, not acme's fleet size.
+	// The coverage denominator is zero, not acme's fleet size.
 	if n := secJSONNumber(t, mustBody(t, f, "posture", scoped), "coverage.total_assets"); n != 0 {
 		t.Errorf("RESTRICTION LEAK: owner→acme posture reported acme's fleet size: total_assets = %v, want 0", n)
 	}

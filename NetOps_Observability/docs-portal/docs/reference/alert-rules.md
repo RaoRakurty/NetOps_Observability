@@ -236,8 +236,8 @@ These are the conditions that wake somebody up. Each one means telemetry is bein
 | `OpenSearchSnapshotProbeDisabled` | warning | storage | The restore probe for snapshot repository &#123;&#123; $labels.repo &#125;&#125; is DISABLED — nothing is proving the backups can be restored |
 | `BackupRestoreDrillFailed` | warning | storage | The last bundle restore drill FAILED — the backup artifact does not restore |
 | `BackupRestoreDrillMissed` | warning | storage | No bundle restore drill has run in over 7 days — the restore proof is stale, not current |
-| `SecurityEpisodeStateErrors` | warning | security | The security lane could not read or save its finding-episode state — correlation is not being told about new or changed security findings |
-| `SecurityLaneTransitionsStalled` | warning | security | The security lane is publishing verdicts but neither telling correlation about changes nor recognising unchanged findings — change tracking has stopped |
+| `SecurityEpisodeStateErrors` | warning | security | The security lane could not read or save its finding-episode state — new, changed and cleared security findings are not being tracked |
+| `SecurityLaneTransitionsStalled` | warning | security | The security lane is publishing verdicts but neither recording changes nor recognising unchanged findings — change tracking has stopped |
 | `IrisUnsupportedClaimRateHigh` | warning | ai | Iris grounding guards are removing unsupported content from more than 20% of answers |
 | `IrisProviderUsageInvisible` | warning | ai | Most Iris model calls report no token usage — AI spend is not visible |
 | `IrisScorecardNotSampling` | warning | ai | The Iris scorecard has not sampled the correlation store in over 30 minutes |

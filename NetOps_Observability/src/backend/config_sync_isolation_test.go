@@ -34,6 +34,7 @@ import (
 
 	"netops/backend/internal/configdrift"
 	"netops/backend/internal/configstore"
+	"netops/backend/models"
 )
 
 const (
@@ -225,5 +226,34 @@ func TestConfigSyncFlagOffRegistersNothing(t *testing.T) {
 	w := httptest.NewRecorder()
 	if s.configAPI.ServeDeviceSubroute(w, req(http.MethodPost, "/api/devices/acme-core/config/sync", "", acme())) {
 		t.Fatal("a nil configAPI claimed the sync route")
+	}
+}
+
+// Sync PR 2 through the REAL wiring: the bridge's OnDeviceChange is
+// configChangeHint over the production scheduler and the production
+// tenant-filtered device list. A change row canonicalises to one of the row's
+// OWN tenant's devices (a hostname shared across tenants never crosses), a row
+// naming another tenant's device id is counted unknown_device and dropped, and
+// two spellings of one device coalesce into one hint.
+func TestConfigChangeHintIsTenantBound(t *testing.T) {
+	fx := cfgServer(t)
+	for _, d := range []models.Device{
+		{ID: "acme-edge-7", Name: "EDGE-7", Address: "10.1.0.7", Vendor: "cisco", OS: "IOS-XE", TenantID: "acme", Monitored: true},
+		{ID: "globex-edge-7", Name: "EDGE-7", Address: "10.2.0.7", Vendor: "cisco", OS: "IOS-XE", TenantID: "globex", Monitored: true},
+	} {
+		fx.s.discovery.Upsert(d)
+	}
+	hook := fx.s.configChangeHint()
+	if hook == nil {
+		t.Fatal("sync is built but the bridge gets no change hook")
+	}
+	now := time.Now().UTC()
+	hook("globex", "acme-edge-7", "syslog", now) // acme's device id on a globex row
+	hook("acme", "EDGE-7", "syslog", now)        // acme's own EDGE-7, by hostname
+	hook("acme", "acme-edge-7", "syslog", now)   // the same device by id: coalesced
+	hook("globex", "EDGE-7", "syslog", now)      // globex's own EDGE-7
+	snap := fx.s.configSync.Metrics().Snapshot()
+	if snap["hints:syslog:unknown_device"] != 1 || snap["hints:syslog:accepted"] != 2 || snap["hints:syslog:coalesced"] != 1 {
+		t.Fatalf("hint counters = %v", snap)
 	}
 }
