@@ -61,7 +61,7 @@ func cand(id string, cvss float64) Candidate {
 func TestReconcileStateMachine(t *testing.T) {
 	d := Device{ID: "r1", TenantID: "Acme", Vendor: "cisco", Product: "IOS-XE", Version: "17.3.2"}
 	// affected → two new rows.
-	w, tc := Reconcile(d, Verdict{State: VerdictAffected, Candidates: []Candidate{cand("sa-1", 7.5), cand("sa-2", 9.8)}}, nil, t0)
+	w, _, tc := Reconcile(d, Verdict{State: VerdictAffected, Candidates: []Candidate{cand("sa-1", 7.5), cand("sa-2", 9.8)}}, nil, t0)
 	if len(w) != 2 || len(tc) != 0 {
 		t.Fatalf("new rows: %d writes %d touches", len(w), len(tc))
 	}
@@ -72,14 +72,14 @@ func TestReconcileStateMachine(t *testing.T) {
 	}
 	stored := w
 	// Same verdict again: nothing written, both touched.
-	w, tc = Reconcile(d, Verdict{State: VerdictAffected, Candidates: []Candidate{cand("sa-1", 7.5), cand("sa-2", 9.8)}}, stored, t0.Add(time.Hour))
+	w, _, tc = Reconcile(d, Verdict{State: VerdictAffected, Candidates: []Candidate{cand("sa-1", 7.5), cand("sa-2", 9.8)}}, stored, t0.Add(time.Hour))
 	if len(w) != 0 || len(tc) != 2 {
 		t.Fatalf("unchanged verdict must not write: %d writes %d touches", len(w), len(tc))
 	}
 	// Version becomes unknown: affected rows become UNASSESSED, never not_affected.
 	nov := d
 	nov.Version = ""
-	w, _ = Reconcile(nov, Verdict{State: VerdictUnassessed, Reason: corpus.ReasonNoVersion}, stored, t0.Add(2*time.Hour))
+	w, _, _ = Reconcile(nov, Verdict{State: VerdictUnassessed, Reason: corpus.ReasonNoVersion}, stored, t0.Add(2*time.Hour))
 	if len(w) != 2 {
 		t.Fatalf("unassessed transition: %d writes", len(w))
 	}
@@ -93,7 +93,7 @@ func TestReconcileStateMachine(t *testing.T) {
 	up.Version = "17.9.4"
 	still := cand("sa-2", 9.8)
 	still.MatchedVersion = up.Version
-	w, _ = Reconcile(up, Verdict{State: VerdictAffected, Candidates: []Candidate{still}}, stored, t0.Add(3*time.Hour))
+	w, _, _ = Reconcile(up, Verdict{State: VerdictAffected, Candidates: []Candidate{still}}, stored, t0.Add(3*time.Hour))
 	got := map[string]string{}
 	for _, m := range w {
 		got[m.AdvisoryID] = m.State
@@ -102,7 +102,7 @@ func TestReconcileStateMachine(t *testing.T) {
 		t.Fatalf("upgrade transitions: %v", got)
 	}
 	// Not affected at all: every stored row resolves, none is created.
-	w, _ = Reconcile(up, Verdict{State: VerdictNotAffected}, nil, t0)
+	w, _, _ = Reconcile(up, Verdict{State: VerdictNotAffected}, nil, t0)
 	if len(w) != 0 {
 		t.Fatal("not_affected must never CREATE rows")
 	}
@@ -365,7 +365,7 @@ func TestCorpusAssessorStrictOnVersion(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	ca, err := NewCorpusAssessor(cs)
+	ca, err := NewCorpusAssessor(cs, labIdentity(t))
 	if err != nil {
 		t.Fatal(err)
 	}

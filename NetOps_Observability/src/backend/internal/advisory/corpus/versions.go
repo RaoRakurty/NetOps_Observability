@@ -64,21 +64,6 @@ func ProductKey(name string) string {
 	return vuln.NormProduct(n)
 }
 
-// vendorKey normalizes a vendor name for a lenient same-vendor check
-// ("Cisco" ≡ "cisco", "Fortinet PSIRT" ≡ "fortinet", "Juniper Networks" ≡
-// "juniper", "HPE Aruba Networking" ≡ "aruba" ≡ "hp"). The check only guards
-// against a platform key shared across vendors; the platform key does the
-// real selection.
-func vendorKey(v string) string { return vuln.NormProduct(v) }
-
-func sameVendor(a, b string) bool {
-	x, y := vendorKey(a), vendorKey(b)
-	if x == "" || y == "" {
-		return true // a side that does not say cannot contradict
-	}
-	return strings.Contains(x, y) || strings.Contains(y, x)
-}
-
 // NormalizeVersion trims a device- or advisory-side version to its comparable
 // core: the first whitespace field, without a FortiOS ",build…" tail or a
 // leading "v", lower-cased. Over-long input yields "" (unassessed, never a

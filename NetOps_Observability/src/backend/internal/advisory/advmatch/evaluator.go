@@ -38,6 +38,11 @@ import (
 //	affected ............................ each candidate → affected_exposure_not_checked;
 //	                                      a stored affected/unassessed row the
 //	                                      device no longer matches → not_affected
+//	any verdict carrying Applicable ..... a stored row whose advisory does not
+//	                                      name the device's vendor + platform
+//	                                      at all is REMOVED (it never applied:
+//	                                      a re-identified product, or a row an
+//	                                      earlier looser match wrote)
 //
 // New not_affected rows are never CREATED, and an unassessed row is created
 // only for an advisory that names the device's product WITHOUT versions (the
@@ -84,6 +89,7 @@ type PassResult struct {
 	Devices   int       `json:"devices"`
 	Evaluated int       `json:"evaluated"`
 	Written   int       `json:"written"`
+	Removed   int       `json:"removed"`
 	Touched   int       `json:"touched"`
 	Errors    int       `json:"errors"`
 }
@@ -236,9 +242,10 @@ func (e *Evaluator) Pass(ctx context.Context) (PassResult, error) {
 		if err := ctx.Err(); err != nil {
 			return res, err
 		}
-		n, w, tc, err := e.passTenant(ctx, t, byTenant[t], stamps, now)
+		n, w, rm, tc, err := e.passTenant(ctx, t, byTenant[t], stamps, now)
 		res.Evaluated += n
 		res.Written += w
+		res.Removed += rm
 		res.Touched += tc
 		if err != nil {
 			res.Errors++
@@ -255,7 +262,7 @@ func (e *Evaluator) Pass(ctx context.Context) (PassResult, error) {
 	return res, firstErr
 }
 
-func (e *Evaluator) passTenant(ctx context.Context, tenant string, devs []Device, stamps []string, now time.Time) (int, int, int, error) {
+func (e *Evaluator) passTenant(ctx context.Context, tenant string, devs []Device, stamps []string, now time.Time) (int, int, int, int, error) {
 	type job struct {
 		d  Device
 		fp string
@@ -273,11 +280,11 @@ func (e *Evaluator) passTenant(ctx context.Context, tenant string, devs []Device
 	}
 	e.mu.Unlock()
 	if len(jobs) == 0 {
-		return 0, 0, 0, nil
+		return 0, 0, 0, 0, nil
 	}
 	stored, err := e.deps.Store.TenantRows(ctx, tenant)
 	if err != nil {
-		return 0, 0, 0, err
+		return 0, 0, 0, 0, err
 	}
 	byDevice := map[string][]Match{}
 	for _, m := range stored {
@@ -285,19 +292,27 @@ func (e *Evaluator) passTenant(ctx context.Context, tenant string, devs []Device
 	}
 	var (
 		writes  []Match
+		removes []Key
 		touches []Key
 		done    []job
 	)
 	for _, j := range jobs {
-		w, tc, ok := e.evaluateDevice(ctx, j.d, byDevice[j.d.ID], now)
+		w, rm, tc, ok := e.evaluateDevice(ctx, j.d, byDevice[j.d.ID], now)
 		writes = append(writes, w...)
+		removes = append(removes, rm...)
 		touches = append(touches, tc...)
 		if ok {
 			done = append(done, j)
 		}
 	}
 	if err := e.deps.Store.Apply(ctx, tenant, writes); err != nil {
-		return len(jobs), 0, 0, err
+		return len(jobs), 0, 0, 0, err
+	}
+	// Removal after the upserts: the two sets are disjoint (a removed row is
+	// never also written), and a failed removal leaves the devices unmarked so
+	// the next pass retries it.
+	if err := e.deps.Store.Remove(ctx, tenant, removes); err != nil {
+		return len(jobs), len(writes), 0, 0, err
 	}
 	if err := e.deps.Store.Touch(ctx, tenant, touches, now); err != nil {
 		// The verdicts are written; only the confirmation stamp is late.
@@ -308,15 +323,16 @@ func (e *Evaluator) passTenant(ctx context.Context, tenant string, devs []Device
 		e.seen[Key{TenantID: tenant, DeviceID: j.d.ID}] = j.fp
 	}
 	e.mu.Unlock()
-	return len(jobs), len(writes), len(touches), nil
+	return len(jobs), len(writes), len(removes), len(touches), nil
 }
 
 // evaluateDevice reconciles one device against every assessor. ok is false
 // when an assessor failed for a reason other than "not provisioned" (the
 // device is then retried on the next pass).
-func (e *Evaluator) evaluateDevice(ctx context.Context, d Device, stored []Match, now time.Time) ([]Match, []Key, bool) {
+func (e *Evaluator) evaluateDevice(ctx context.Context, d Device, stored []Match, now time.Time) ([]Match, []Key, []Key, bool) {
 	var (
 		writes  []Match
+		removes []Key
 		touches []Key
 		ok      = true
 	)
@@ -341,20 +357,35 @@ func (e *Evaluator) evaluateDevice(ctx context.Context, d Device, stored []Match
 			continue
 		}
 		e.recordVerdict(d, DeviceVerdict{Assessor: a.Name(), State: v.State, Reason: v.Reason, Evaluated: now, Version: d.Version})
-		w, t := Reconcile(d, v, mine, now)
+		w, rm, t := Reconcile(d, v, mine, now)
 		writes = append(writes, w...)
+		removes = append(removes, rm...)
 		touches = append(touches, t...)
 	}
-	return writes, touches, ok
+	return writes, removes, touches, ok
 }
 
 // Reconcile is the pure state machine: given a verdict and the device's
 // stored rows of the same assessor, it returns the rows to write (only
-// changed ones) and the keys of unchanged rows to stamp.
-func Reconcile(d Device, v Verdict, stored []Match, now time.Time) ([]Match, []Key) {
+// changed ones), the keys of rows to remove (advisories that do not name the
+// device's vendor + platform at all, when the verdict says so) and the keys of
+// unchanged rows to stamp.
+func Reconcile(d Device, v Verdict, stored []Match, now time.Time) ([]Match, []Key, []Key) {
 	var writes []Match
+	var removes []Key
 	var touches []Key
 	tenant := NormTenant(d.TenantID)
+	if v.Applicable != nil {
+		kept := stored[:0:0]
+		for _, m := range stored {
+			if v.Applicable[m.Source+"\x00"+m.AdvisoryID] {
+				kept = append(kept, m)
+				continue
+			}
+			removes = append(removes, m.Key())
+		}
+		stored = kept
+	}
 	byKey := map[string]Match{}
 	for _, m := range stored {
 		byKey[m.Source+"\x00"+m.AdvisoryID] = m
@@ -422,7 +453,7 @@ func Reconcile(d Device, v Verdict, stored []Match, now time.Time) ([]Match, []K
 			emit(m, true, next)
 		}
 	}
-	return writes, touches
+	return writes, removes, touches
 }
 
 // ── metrics ──────────────────────────────────────────────────────────────────
@@ -431,6 +462,7 @@ type evalMetrics struct {
 	passes    int64
 	evaluated int64
 	written   int64
+	removed   int64
 	errors    int64
 	lastPass  float64
 }
@@ -439,6 +471,7 @@ func (m *evalMetrics) pass(r PassResult) {
 	m.passes++
 	m.evaluated += int64(r.Evaluated)
 	m.written += int64(r.Written)
+	m.removed += int64(r.Removed)
 	m.errors += int64(r.Errors)
 	m.lastPass = float64(r.At.Unix())
 }
@@ -455,6 +488,8 @@ func (e *Evaluator) WriteMetrics(w io.Writer) {
 	fmt.Fprintf(w, "netops_advisory_match_devices_evaluated_total %d\n", m.evaluated)
 	fmt.Fprint(w, "# HELP netops_advisory_match_rows_written_total Advisory match rows written (only on change).\n# TYPE netops_advisory_match_rows_written_total counter\n")
 	fmt.Fprintf(w, "netops_advisory_match_rows_written_total %d\n", m.written)
+	fmt.Fprint(w, "# HELP netops_advisory_match_rows_removed_total Advisory match rows removed because the advisory does not name the device's vendor and platform.\n# TYPE netops_advisory_match_rows_removed_total counter\n")
+	fmt.Fprintf(w, "netops_advisory_match_rows_removed_total %d\n", m.removed)
 	fmt.Fprint(w, "# HELP netops_advisory_match_errors_total Advisory match pass errors (a tenant or assessor that could not be evaluated).\n# TYPE netops_advisory_match_errors_total counter\n")
 	fmt.Fprintf(w, "netops_advisory_match_errors_total %d\n", m.errors)
 	fmt.Fprint(w, "# HELP netops_advisory_match_last_pass_timestamp_seconds Unix time of the last advisory match pass.\n# TYPE netops_advisory_match_last_pass_timestamp_seconds gauge\n")

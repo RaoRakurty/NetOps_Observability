@@ -23,6 +23,7 @@ type LocalProvider struct {
 	name    string
 	sources []string
 	store   Store
+	vid     VendorIdentity
 
 	// StampTTL lets index() reuse the cached index without re-reading the
 	// store's stamps for this long (0 = check on every call). Checking the
@@ -37,13 +38,18 @@ type LocalProvider struct {
 }
 
 // NewLocalProvider builds a provider named name over the given corpus
-// sources (each must be an advisory.CorpusSources() id).
-func NewLocalProvider(name string, store Store, sources ...string) (*LocalProvider, error) {
+// sources (each must be an advisory.CorpusSources() id). vid resolves vendor
+// families: an advisory matches a device only when both resolve to the same
+// family, so it is required.
+func NewLocalProvider(name string, store Store, vid VendorIdentity, sources ...string) (*LocalProvider, error) {
 	if strings.TrimSpace(name) == "" {
 		return nil, fmt.Errorf("corpus: provider needs a name")
 	}
 	if store == nil {
 		return nil, fmt.Errorf("corpus: provider %q needs a store", name)
+	}
+	if vid == nil {
+		return nil, fmt.Errorf("corpus: provider %q needs a vendor identity", name)
 	}
 	if len(sources) == 0 {
 		return nil, fmt.Errorf("corpus: provider %q needs at least one source", name)
@@ -53,14 +59,14 @@ func NewLocalProvider(name string, store Store, sources ...string) (*LocalProvid
 			return nil, fmt.Errorf("%w: %q", ErrUnknownSource, s)
 		}
 	}
-	return &LocalProvider{name: name, sources: append([]string(nil), sources...), store: store}, nil
+	return &LocalProvider{name: name, sources: append([]string(nil), sources...), store: store, vid: vid}, nil
 }
 
 // NewCiscoCSAFProvider is the Cisco provider (id advisory.SourceCiscoCSAF):
 // Cisco CSAF advisories, SIR-enriched from the publication listing, matched
 // locally. It replaces the former design-only openVuln stub.
-func NewCiscoCSAFProvider(store Store) (*LocalProvider, error) {
-	return NewLocalProvider(advisory.SourceCiscoCSAF, store, advisory.SourceCiscoCSAF)
+func NewCiscoCSAFProvider(store Store, vid VendorIdentity) (*LocalProvider, error) {
+	return NewLocalProvider(advisory.SourceCiscoCSAF, store, vid, advisory.SourceCiscoCSAF)
 }
 
 // Name implements advisory.VendorAdvisoryProvider.
@@ -75,6 +81,18 @@ func (p *LocalProvider) Refresh(ctx context.Context) (string, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return p.stamps, nil
+}
+
+// Unattributed reports how many affected platforms the current index left
+// out because their vendor family could not be established (0 before the
+// first build). Such a platform matches no device.
+func (p *LocalProvider) Unattributed() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.idx == nil {
+		return 0
+	}
+	return p.idx.Unattributed()
 }
 
 // index returns the cached index, rebuilding it when the store changed.
@@ -115,7 +133,7 @@ func (p *LocalProvider) rebuild(ctx context.Context) (*Index, error) {
 		}
 		all = append(all, advs...)
 	}
-	p.idx, p.stamps, p.checked = BuildIndex(all), stamps, time.Now()
+	p.idx, p.stamps, p.checked = BuildIndex(all, p.vid), stamps, time.Now()
 	return p.idx, nil
 }
 

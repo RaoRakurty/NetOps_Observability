@@ -9534,7 +9534,16 @@ func (s *server) buildAdvisoryExposure() {
 		logError("advisory.sync", "vendor advisory sync could not be constructed — advisories will not be matched", errf(err))
 		return
 	}
-	assessor, err := advmatch.NewCorpusAssessor(syncer.Store())
+	// Vendor identity: an advisory is matched to a device only when both are
+	// the same vendor family, resolved from the same profile data the sync's
+	// sources are (a generic product token such as "SD-WAN" never crosses
+	// vendors).
+	vendorIdentity, err := advsync.NewVendorIdentity(vendorprofile.Default())
+	if err != nil {
+		logError("advisory.match", "advisory vendor identity could not be derived from the vendor profiles", errf(err))
+		return
+	}
+	assessor, err := advmatch.NewCorpusAssessor(syncer.Store(), vendorIdentity)
 	if err != nil {
 		logError("advisory.match", "advisory corpus assessor could not be constructed", errf(err))
 		return
