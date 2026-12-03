@@ -3051,7 +3051,10 @@ func Run() {
 	// SECURITY-LANE-BEGIN — vendor advisory sync + match register: built
 	// before the security lane, which reads the corpus through it.
 	srv.buildAdvisoryExposure()
-	srv.startAdvisoryExposure(ctx, workers)
+	if srv.advSync != nil && srv.advMatch != nil {
+		workers.start("advisory-sync", func() { srv.advSync.Run(ctx) })
+		workers.start("advisory-match", func() { srv.advMatch.Run(ctx) })
+	}
 	// SECURITY-LANE-END
 	srv.discovery.Start(ctx)
 	// A failed boot load of the customer discovery scans is retried until it
@@ -9118,15 +9121,6 @@ func (s *server) buildAdvisoryExposure() {
 		WriteError: writeError,
 		LogError:   func(msg string, f map[string]any) { logWarn("advisory.match", msg, f) },
 	})
-}
-
-// startAdvisoryExposure starts the sync and the evaluator in the worker group.
-func (s *server) startAdvisoryExposure(ctx context.Context, workers *workerGroup) {
-	if s.advSync == nil || s.advMatch == nil {
-		return
-	}
-	workers.start("advisory-sync", func() { s.advSync.Run(ctx) })
-	workers.start("advisory-match", func() { s.advMatch.Run(ctx) })
 }
 
 // advisoryAuthz: advisory matches are per-tenant DATA — requirePerm + the
