@@ -68,7 +68,7 @@ type recHooks struct {
 	events []event
 }
 
-func (h *recHooks) add(e event) { h.mu.Lock(); h.events = append(h.events, e); h.mu.Unlock() }
+func (h *recHooks) add(e event)            { h.mu.Lock(); h.events = append(h.events, e); h.mu.Unlock() }
 func (h *recHooks) Opened(i Info)          { h.add(event{kind: "open", info: i}) }
 func (h *recHooks) Denied(i Info, _ error) { h.add(event{kind: "deny", info: i}) }
 func (h *recHooks) Closed(i Info, reason string, in, out int64, _ time.Duration) {

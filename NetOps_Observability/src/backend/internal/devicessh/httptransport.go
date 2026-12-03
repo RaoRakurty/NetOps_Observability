@@ -48,8 +48,8 @@ type HTTPConfig struct {
 	WriteTimeout  time.Duration // one stream write may block this long: 30 s
 	Linger        time.Duration // an ended session stays readable (final output + reason): 30 s
 	MaxInputBytes int           // decoded input bytes per request: 32 KiB
-	InputQueue    int           // queued input batches per session: 64
-	MaxSessions   int           // registry hard cap, ended-but-lingering included: 512
+	InputQueue    int           // queued input batches per session: 16 (≤ 512 KiB; the browser sends one at a time)
+	MaxSessions   int           // registry hard cap, ended-but-lingering included: 256
 }
 
 func (c HTTPConfig) withDefaults() HTTPConfig {
@@ -78,10 +78,10 @@ func (c HTTPConfig) withDefaults() HTTPConfig {
 		c.MaxInputBytes = 32 << 10
 	}
 	if c.InputQueue <= 0 {
-		c.InputQueue = 64
+		c.InputQueue = 16
 	}
 	if c.MaxSessions <= 0 {
-		c.MaxSessions = 512
+		c.MaxSessions = 256
 	}
 	return c
 }
