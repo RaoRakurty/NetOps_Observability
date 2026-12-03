@@ -83,8 +83,9 @@ The console docks at the bottom of the page, so the device list stays usable:
   the split buttons put two sessions side by side or one above the other.
   **Minimise** folds the console to its tab bar; **Fullscreen** fills the screen.
 - **Status bar.** Connection state, host name and address, `SSH-2` with the
-  device's SSH server, the host-key fingerprint, session time, terminal size,
-  and the renderer (WebGL, or DOM where the browser has no WebGL).
+  device's SSH server, the host-key fingerprint, session time, how the session
+  reaches Correlix (**WebSocket** or **Secure stream**, see below), terminal
+  size, and the renderer (WebGL, or DOM where the browser has no WebGL).
 - **Find**, **Snippets** and **Settings.** Find searches the scrollback.
   Snippets type a saved command at the prompt; you press Enter. Settings set the
   theme (Catppuccin Mocha, Tokyo Night, GitHub Dark, Nord or Light), font, size,
@@ -94,6 +95,24 @@ The console docks at the bottom of the page, so the device list stays usable:
   shows the lines first, because each line runs on the device when it arrives.
 - **Reconnect.** When a session drops, **Reconnect** opens it again with the
   credentials held in memory for that tab. Closing the tab forgets them.
+
+#### Networks that block WebSockets
+
+The console normally reaches Correlix over a WebSocket. Some proxies, VPNs and
+TLS-inspecting gateways pass ordinary HTTPS but drop the WebSocket upgrade. The
+console detects this: when the WebSocket fails before it opens, or has not
+opened within 4 seconds, it reconnects over plain HTTPS straight away (a
+streamed response for the device's output, ordinary requests for your
+keystrokes). You do not retype your credentials, and the status bar shows
+**Secure stream** instead of **WebSocket**. For the rest of the browser session
+new terminals go straight to the secure stream.
+
+Both paths use the same sign-in, the same host-key check, the same session
+limits and the same audit record; only the transport differs. A secure-stream
+session that loses its connection briefly resumes where it left off, without
+losing output. If both the WebSocket and the secure stream fail, the console
+says which part failed; ask your network team to allow WebSocket upgrades, or
+at least streamed HTTPS responses, to the Correlix host.
 
 | Keys | Action |
 |---|---|
