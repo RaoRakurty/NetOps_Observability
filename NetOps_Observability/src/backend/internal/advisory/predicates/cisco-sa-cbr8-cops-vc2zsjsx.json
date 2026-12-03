@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "id": "cisco-sa-cbr8-cops-vc2zsjsx",
+  "advisory_ids": [
+    "cisco-sa-cbr8-cops-Vc2ZsJSx"
+  ],
+  "cves": [
+    "CVE-2021-1622"
+  ],
+  "predicate_version": 1,
+  "platforms": [
+    "iosxe"
+  ],
+  "confidence": "high",
+  "summary": "Affected only on cBR-8 with COPS enabled (packetcable or packetcable multimedia).",
+  "provenance": {
+    "source": "cisco-csaf",
+    "document": "2021/cisco-sa-cbr8-cops-vc2zsjsx.json",
+    "revision": "1.0.0",
+    "note": "Vulnerable Products",
+    "excerpt": "This vulnerability affects Cisco cBR-8 Converged Broadband Routers if they are running a release of Cisco IOS XE Software earlier than Release 16.12.1z1 or Release 17.3.1x and have the COPS feature enabled. … Determine Whether COPS is Enabled The COPS will listen when either of the following is true: COPS TCP port 2126 will be opened with packetcable command COPS TCP port 3918 will be opened with packetcable multimedia command To determine whether the COPS is listening, log in to the device and issue the show running-config | include packetcable CLI command."
+  },
+  "checks": [
+    {
+      "method": "config",
+      "dialects": [
+        "cisco-ios"
+      ],
+      "exposed_when": {
+        "present": {
+          "pattern": "^packetcable\\b",
+          "top_level": true
+        }
+      },
+      "not_configured_when": {
+        "absent": {
+          "pattern": "^packetcable\\b",
+          "top_level": true
+        }
+      }
+    }
+  ]
+}

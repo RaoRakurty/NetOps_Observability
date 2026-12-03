@@ -1,0 +1,71 @@
+{
+  "schema_version": 1,
+  "id": "cisco-sa-snmpwred-x3mjyf5m",
+  "advisory_ids": [
+    "cisco-sa-snmpwred-x3MJyf5M"
+  ],
+  "cves": [
+    "CVE-2025-20312"
+  ],
+  "predicate_version": 1,
+  "platforms": [
+    "iosxe"
+  ],
+  "confidence": "medium",
+  "summary": "Affected only on switches with WRED for MPLS EXP (random-detect mpls-exp-based) configured and SNMP enabled.",
+  "provenance": {
+    "source": "cisco-csaf",
+    "document": "2025/cisco-sa-snmpwred-x3mjyf5m.json",
+    "revision": "1.0.0",
+    "note": "Vulnerable Products",
+    "excerpt": "This vulnerability affects Cisco switches if they are running a vulnerable release of Cisco IOS XE Software and if they have the weighted early random detection (WRED) for Multiprotocol Label Switching (MPLS) experimental field (EXP) configured and the SNMP feature enabled. … If there is output and that class is part of an applied policy-map"
+  },
+  "checks": [
+    {
+      "method": "config",
+      "dialects": [
+        "cisco-ios"
+      ],
+      "exposed_when": {
+        "all": [
+          {
+            "present": {
+              "pattern": "random-detect mpls-exp-based"
+            }
+          },
+          {
+            "present": {
+              "pattern": "^snmp-server community ",
+              "top_level": true
+            }
+          }
+        ]
+      },
+      "not_configured_when": {
+        "any": [
+          {
+            "absent": {
+              "pattern": "random-detect mpls-exp-based"
+            }
+          },
+          {
+            "all": [
+              {
+                "absent": {
+                  "pattern": "^snmp-server community ",
+                  "top_level": true
+                }
+              },
+              {
+                "absent": {
+                  "pattern": "^snmp-server group ",
+                  "top_level": true
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

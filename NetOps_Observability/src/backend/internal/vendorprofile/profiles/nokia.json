@@ -48,6 +48,7 @@
     ],
     "platform_rank": 50,
     "running_config_cmd": "admin display-config",
+    "parse_dialect": "nokia-sros-classic",
     "volatile_rules": [
       {
         "name": "sros-generated",
@@ -71,6 +72,7 @@
         ],
         "platform_rank": 45,
         "running_config_cmd": "info from running flat",
+        "parse_dialect": "nokia-srlinux-flat",
         "volatile_rules": [],
         "notes": "LIVE-VERIFIED 2026-09-02 on lab spine1 (172.40.40.11, SR Linux v26.3.2, 7220 IXR-D3L) over the same single non-interactive SSH exec the capture gateway uses. Findings that shaped this row: (1) `info` with a PATH argument returns NOTHING over a non-interactive exec, and a PTY only yields terminal-control noise — only the ROOT form emits the configuration, so the command carries no path; (2) `from running` is stated explicitly rather than relying on the mode the exec happens to land in; (3) `flat` renders the `set / ...` one-statement-per-line form, which is what makes a line-oriented diff and a line-oriented volatile/secret rule set meaningful on this OS; (4) two consecutive captures were byte-identical (728 lines), and the flat form stamps NO timestamp, counter or build header — which is why volatile_rules is deliberately EMPTY here rather than inheriting SR OS’ three `# Generated/# Finished/# TiMOS-` rules, none of which SR Linux ever emits. Rank 45 is load-bearing: an SR Linux platform label contains \"nokia\", so this dialect must be tested before the nokia vendor family at rank 50."
       }

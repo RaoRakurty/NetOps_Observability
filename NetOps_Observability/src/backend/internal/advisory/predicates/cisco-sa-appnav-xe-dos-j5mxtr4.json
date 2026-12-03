@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "id": "cisco-sa-appnav-xe-dos-j5mxtr4",
+  "advisory_ids": [
+    "cisco-sa-appnav-xe-dos-j5MXTR4"
+  ],
+  "cves": [
+    "CVE-2022-20678"
+  ],
+  "predicate_version": 1,
+  "platforms": [
+    "iosxe"
+  ],
+  "confidence": "high",
+  "summary": "Affected only when AppNav-XE is enabled (service-insertion waas on an interface).",
+  "provenance": {
+    "source": "cisco-csaf",
+    "document": "2022/cisco-sa-appnav-xe-dos-j5mxtr4.json",
+    "revision": "1.0.0",
+    "note": "Vulnerable Products",
+    "excerpt": "This vulnerability affects the following Cisco products if they are running a vulnerable release of Cisco IOS XE Software and have the AppNav-XE feature enabled: 1000 Series Integrated Services Routers 4000 Series Integrated Services Routers ASR 1001-X Routers ASR 1002-X Routers Catalyst 8300 Series Routers Catalyst 8500 Series Routers Catalyst 8000V Edge Software Cloud Services Router 1000V Series Note: The AppNav-XE feature is disabled by default in Cisco IOS XE Software. … Determine the AppNav-XE Configuration To determine the AppNav-XE configuration, first verify that all of the following are true: AppNav interception is enabled on at least one interface An AppNav Controller group is configured and has at least one AppNav Controller member A service node group is configured and has at least one service node member A service context of type waas is configured, enabled, and links to an AppNav Controller group, a service node group, and a service policy To determine whether AppNav interception is enabled on at least one interface, use either of the following options: Use the show running-config | include ^interface|service-insertion waas CLI command and confirm that service-insertion waas is configured under at least one interface."
+  },
+  "checks": [
+    {
+      "method": "config",
+      "dialects": [
+        "cisco-ios"
+      ],
+      "exposed_when": {
+        "present": {
+          "pattern": "^service-insertion waas\\b"
+        }
+      },
+      "not_configured_when": {
+        "absent": {
+          "pattern": "^service-insertion waas\\b"
+        }
+      }
+    }
+  ]
+}

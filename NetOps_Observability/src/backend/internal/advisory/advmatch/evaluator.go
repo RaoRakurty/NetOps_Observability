@@ -35,7 +35,13 @@ import (
 //	assessor error ...................... nothing changes
 //	unassessed (no version, no coverage)  affected_* → unassessed (never cleared)
 //	not affected ........................ affected_* / unassessed → not_affected
-//	affected ............................ each candidate → affected_exposure_not_checked;
+//	affected ............................ each candidate → its exposure verdict:
+//	                                      exposed → affected_exposed,
+//	                                      not configured → affected_feature_not_configured,
+//	                                      no predicate / nothing to read →
+//	                                      affected_exposure_not_checked,
+//	                                      check failed now → previous exposed /
+//	                                      not-configured verdict kept, marked stale;
 //	                                      a stored affected/unassessed row the
 //	                                      device no longer matches → not_affected
 //	any verdict carrying Applicable ..... a stored row whose advisory does not
@@ -61,8 +67,12 @@ type Deps struct {
 	// a platform worker, and each row is written under its device's own
 	// tenant (never a caller's).
 	Devices func() []Device
-	Now     func() time.Time
-	Logf    func(msg string, fields map[string]any)
+	// Exposure answers the feature-presence question for version-matched
+	// candidates (internal/advisory/exposure). Optional: nil keeps every
+	// affected row affected_exposure_not_checked.
+	Exposure ExposureChecker
+	Now      func() time.Time
+	Logf     func(msg string, fields map[string]any)
 }
 
 // Evaluator maintains the register.
@@ -268,11 +278,18 @@ func (e *Evaluator) passTenant(ctx context.Context, tenant string, devs []Device
 		fp string
 	}
 	var jobs []job
+	expStamp := ""
+	if e.deps.Exposure != nil {
+		expStamp = e.deps.Exposure.Stamp()
+	}
 	e.mu.Lock()
 	for _, d := range devs {
 		fp := d.fingerprint()
 		for _, s := range stamps {
 			fp += "\x00" + s
+		}
+		if e.deps.Exposure != nil {
+			fp += "\x00" + expStamp + "\x00" + e.deps.Exposure.DeviceStamp(d)
 		}
 		if e.seen[Key{TenantID: tenant, DeviceID: d.ID}] != fp {
 			jobs = append(jobs, job{d: d, fp: fp})
@@ -357,12 +374,114 @@ func (e *Evaluator) evaluateDevice(ctx context.Context, d Device, stored []Match
 			continue
 		}
 		e.recordVerdict(d, DeviceVerdict{Assessor: a.Name(), State: v.State, Reason: v.Reason, Evaluated: now, Version: d.Version})
+		if !e.attachExposure(ctx, d, &v) {
+			ok = false
+		}
 		w, rm, t := Reconcile(d, v, mine, now)
 		writes = append(writes, w...)
 		removes = append(removes, rm...)
 		touches = append(touches, t...)
 	}
 	return writes, removes, touches, ok
+}
+
+// attachExposure asks the checker about the version-verified candidates of an
+// affected verdict and attaches each answer. It returns false when any check
+// was deferred or failed transiently (the device is then retried next pass).
+func (e *Evaluator) attachExposure(ctx context.Context, d Device, v *Verdict) bool {
+	if e.deps.Exposure == nil || v.State != VerdictAffected || len(v.Candidates) == 0 {
+		return true
+	}
+	ask := make([]Candidate, 0, len(v.Candidates))
+	for _, c := range v.Candidates {
+		if !c.VersionUnverified {
+			ask = append(ask, c)
+		}
+	}
+	if len(ask) == 0 {
+		return true
+	}
+	res := e.deps.Exposure.Check(ctx, d, ask)
+	ok := true
+	for i := range v.Candidates {
+		c := &v.Candidates[i]
+		if c.VersionUnverified {
+			continue
+		}
+		r, found := res[c.Source+"\x00"+c.AdvisoryID]
+		if !found {
+			r = ExposureResult{Outcome: ExposureNotAssessed, Reason: ReasonNoPredicate}
+		}
+		if r.Outcome == ExposureDeferred || r.Outcome == ExposureTransient {
+			ok = false
+		}
+		rr := r
+		c.Exposure = &rr
+	}
+	return ok
+}
+
+// exposureState maps a candidate's exposure answer (and the stored row) to the
+// row's state, reason, exposure and stale flag. The rules are the package's
+// honesty rules: nothing to read is "not checked", never "not configured"; a
+// check that could not run now keeps the previous verdict, marked stale.
+func exposureState(c Candidate, prev Match, exists bool, now time.Time) (string, string, Exposure, bool) {
+	if c.Exposure == nil {
+		return StateAffectedExposureNotChecked, "", Exposure{}, false
+	}
+	r := *c.Exposure
+	exp := r.Exposure
+	keepChecked := func() *time.Time {
+		// A verdict reached again with the same evidence keeps its first
+		// CheckedAt (the comparison ignores it; this keeps the stored value).
+		if exists && prev.Exposure.CheckedAt != nil && sameExposure(normalizeExposure(prev.Exposure), normalizeExposure(exp)) {
+			t := *prev.Exposure.CheckedAt
+			return &t
+		}
+		t := now
+		return &t
+	}
+	switch r.Outcome {
+	case ExposureExposed:
+		reason := r.Reason
+		if reason == "" {
+			reason = ReasonExposedDefault
+		}
+		exp.CheckedAt = keepChecked()
+		return StateAffectedExposed, reason, exp, false
+	case ExposureNotConfigured:
+		reason := r.Reason
+		if reason == "" {
+			reason = ReasonNotConfigDefault
+		}
+		exp.CheckedAt = keepChecked()
+		return StateAffectedFeatureNotConfigured, reason, exp, false
+	case ExposureTransient, ExposureDeferred:
+		if exists && (prev.State == StateAffectedExposed || prev.State == StateAffectedFeatureNotConfigured) {
+			// Never downgrade on a failure: the previous verdict stands. A
+			// failed re-check marks it stale; a merely deferred one changes
+			// nothing.
+			stale := prev.ExposureStale || r.Outcome == ExposureTransient
+			return prev.State, prev.Reason, prev.Exposure, stale
+		}
+		if exists && prev.State == StateAffectedExposureNotChecked && r.Outcome == ExposureDeferred {
+			return prev.State, prev.Reason, prev.Exposure, prev.ExposureStale
+		}
+		reason := r.Reason
+		if reason == "" {
+			reason = ReasonCheckPending
+		}
+		return StateAffectedExposureNotChecked, reason, Exposure{PredicateID: exp.PredicateID,
+			PredicateVersion: exp.PredicateVersion, Confidence: exp.Confidence}, false
+	default: // ExposureNotAssessed and anything unknown
+		reason := r.Reason
+		if reason == "" {
+			reason = ReasonNoPredicate
+		}
+		exp.Evidence = nil
+		exp.CheckedAt = nil
+		return StateAffectedExposureNotChecked, reason, exp, false
+	}
 }
 
 // Reconcile is the pure state machine: given a verdict and the device's
@@ -410,6 +529,7 @@ func Reconcile(d Device, v Verdict, stored []Match, now time.Time) ([]Match, []K
 			next := m
 			if Affected(m.State) {
 				next.State, next.Reason = StateUnassessed, v.Reason
+				next.Exposure, next.ExposureStale = Exposure{}, false
 			}
 			emit(m, true, next)
 		}
@@ -419,6 +539,7 @@ func Reconcile(d Device, v Verdict, stored []Match, now time.Time) ([]Match, []K
 			if m.State != StateNotAffected {
 				next.State, next.Reason = StateNotAffected, "the device's version is no longer affected"
 			}
+			next.Exposure, next.ExposureStale = Exposure{}, false
 			next.MatchedVersion = d.Version
 			emit(m, true, next)
 		}
@@ -431,14 +552,16 @@ func Reconcile(d Device, v Verdict, stored []Match, now time.Time) ([]Match, []K
 			k := c.Source + "\x00" + c.AdvisoryID
 			matched[k] = true
 			prev, exists := byKey[k]
-			state, reason := StateAffectedExposureNotChecked, ""
-			if c.VersionUnverified {
-				state, reason = StateUnassessed, ReasonVersionNotListed
+			state, reason := StateUnassessed, ReasonVersionNotListed
+			var exp Exposure
+			stale := false
+			if !c.VersionUnverified {
+				state, reason, exp, stale = exposureState(c, prev, exists, now)
 			}
 			next := Match{TenantID: tenant, DeviceID: d.ID, Source: c.Source, AdvisoryID: c.AdvisoryID,
 				CVEs: c.CVEs, State: state, Reason: reason, MatchedVersion: c.MatchedVersion,
 				Platform: c.Platform, Severity: c.Severity, CVSS: c.CVSS, KEV: c.KEV, Critical: c.Critical,
-				Title: c.Title, URL: c.URL}
+				Title: c.Title, URL: c.URL, Exposure: exp, ExposureStale: stale}
 			emit(prev, exists, next)
 		}
 		for _, m := range stored {
@@ -449,6 +572,7 @@ func Reconcile(d Device, v Verdict, stored []Match, now time.Time) ([]Match, []K
 			if m.State != StateNotAffected {
 				next.State, next.Reason = StateNotAffected, "the device's version is no longer affected"
 			}
+			next.Exposure, next.ExposureStale = Exposure{}, false
 			next.MatchedVersion = d.Version
 			emit(m, true, next)
 		}

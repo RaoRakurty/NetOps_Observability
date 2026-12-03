@@ -531,6 +531,10 @@ type ConfigCapture struct {
 	// resolved family (vendor or dialect) answers one shape.
 	Interactive   bool   `json:"interactive,omitempty"`
 	NoPagerSuffix string `json:"no_pager_suffix,omitempty"`
+	// ParseDialect is the internal/cfgparse dialect the captured running
+	// configuration is written in (the advisory exposure checker parses it
+	// with that grammar, never a guessed one). Empty = not established.
+	ParseDialect string `json:"parse_dialect,omitempty"`
 }
 
 // ConfigCaptureDialect is a capture family a vendor ships that is NOT the
@@ -575,6 +579,9 @@ type ConfigCaptureDialect struct {
 	// (CapturePagerSuffixes) checked at load, never free text, because it is the
 	// only text appended to a checked-in command.
 	NoPagerSuffix string `json:"no_pager_suffix,omitempty"`
+	// ParseDialect: see ConfigCapture.ParseDialect. A dialect does not inherit
+	// its vendor's.
+	ParseDialect string `json:"parse_dialect,omitempty"`
 	// Notes records how the command was established (live device, or docs).
 	Notes string `json:"notes,omitempty"`
 }

@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "id": "cisco-sa-iosxe-lobby-privesc-kwxbqjy",
+  "advisory_ids": [
+    "cisco-sa-iosxe-lobby-privesc-KwxBqJy"
+  ],
+  "cves": [
+    "CVE-2026-20114"
+  ],
+  "predicate_version": 1,
+  "platforms": [
+    "iosxe"
+  ],
+  "confidence": "high",
+  "summary": "Affected only when a Lobby Ambassador (type lobby-admin) is configured.",
+  "provenance": {
+    "source": "cisco-csaf",
+    "document": "2026/cisco-sa-iosxe-lobby-privesc-kwxbqjy.json",
+    "revision": "1.0.0",
+    "note": "Vulnerable Products",
+    "excerpt": "At the time of publication, this vulnerability affected Cisco devices if they were running a vulnerable release of Cisco IOS XE Software and had Lobby Ambassadors configured. … If type lobby-admin is returned in the output at least once"
+  },
+  "checks": [
+    {
+      "method": "config",
+      "dialects": [
+        "cisco-ios"
+      ],
+      "exposed_when": {
+        "present": {
+          "pattern": "\\btype lobby-admin\\b"
+        }
+      },
+      "not_configured_when": {
+        "absent": {
+          "pattern": "\\btype lobby-admin\\b"
+        }
+      }
+    }
+  ]
+}

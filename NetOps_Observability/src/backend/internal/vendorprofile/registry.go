@@ -57,6 +57,9 @@ type Registry struct {
 	snmpGenIDs     []string                 // sorted vendor ids declaring one
 	devTypeText    map[string][]string      // device type → text hints (union)
 	devTypeVend    map[string]string        // exact vendor token → device type
+	// advShow is the advisory exposure checker's closed show-command
+	// allowlist, by id (advisory_checks.go).
+	advShow map[string]AdvisoryShowCommand
 
 	// ── packet-capture families (profile level) ─────────────────────────────
 	pcapFamily map[string]string // capture family key → profile id
@@ -289,6 +292,7 @@ func build(docs []vendorDoc) (*Registry, error) {
 				VolatileRules:    append([]VolatileRule(nil), d.VolatileRules...),
 				Interactive:      d.Interactive,
 				NoPagerSuffix:    d.NoPagerSuffix,
+				ParseDialect:     d.ParseDialect,
 			}
 			r.configFamilies = append(r.configFamilies, d.ID)
 			if err := r.indexConfigVolatile(d.ID, d.VolatileRules); err != nil {
@@ -500,6 +504,9 @@ func build(docs []vendorDoc) (*Registry, error) {
 	// design.
 	for kind := range r.devTypeText {
 		sort.Strings(r.devTypeText[kind])
+	}
+	if err := r.indexAdvisoryChecks(docs); err != nil {
+		return nil, err
 	}
 	return r, nil
 }

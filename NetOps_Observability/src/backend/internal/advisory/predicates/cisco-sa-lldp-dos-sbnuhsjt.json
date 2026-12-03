@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "id": "cisco-sa-lldp-dos-sbnuhsjt",
+  "advisory_ids": [
+    "cisco-sa-lldp-dos-sBnuHSjT"
+  ],
+  "cves": [
+    "CVE-2021-34703"
+  ],
+  "predicate_version": 1,
+  "platforms": [
+    "ios",
+    "iosxe"
+  ],
+  "confidence": "high",
+  "summary": "Affected only when LLDP is enabled (lldp run). The vendor warns that show lldp itself can trigger this issue, so it is never run.",
+  "provenance": {
+    "source": "cisco-csaf",
+    "document": "2021/cisco-sa-lldp-dos-sbnuhsjt.json",
+    "revision": "1.0.0",
+    "note": "Vulnerable Products",
+    "excerpt": "At the time of publication, this vulnerability affected Cisco devices if they were running a vulnerable release of Cisco IOS or IOS XE Software and had the LLDP feature enabled. … Note: The show lldp command should not be used to determine the LLDP configuration because this command could trigger the vulnerability described in this advisory and cause a device reload."
+  },
+  "checks": [
+    {
+      "method": "config",
+      "dialects": [
+        "cisco-ios"
+      ],
+      "exposed_when": {
+        "present": {
+          "pattern": "^lldp run$",
+          "top_level": true
+        }
+      },
+      "not_configured_when": {
+        "absent": {
+          "pattern": "^lldp run$",
+          "top_level": true
+        }
+      }
+    }
+  ]
+}

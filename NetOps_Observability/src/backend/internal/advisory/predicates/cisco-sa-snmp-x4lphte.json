@@ -1,0 +1,67 @@
+{
+  "schema_version": 1,
+  "id": "cisco-sa-snmp-x4lphte",
+  "advisory_ids": [
+    "cisco-sa-snmp-x4LPhte"
+  ],
+  "cves": [
+    "CVE-2025-20352"
+  ],
+  "predicate_version": 1,
+  "platforms": [
+    "ios",
+    "iosxe"
+  ],
+  "confidence": "medium",
+  "summary": "Affected when SNMP is enabled (any version). SNMPv3 users are not in the running configuration, so a device with an SNMP group and no community is checked with show snmp user. OID exclusion (the vendor workaround) is not evaluated.",
+  "provenance": {
+    "source": "cisco-csaf",
+    "document": "2025/cisco-sa-snmp-x4lphte.json",
+    "revision": "2.3.0",
+    "note": "Vulnerable Products",
+    "excerpt": "Note: This vulnerability affects all versions of SNMP. … If there is output from both commands, SNMPv3 is enabled"
+  },
+  "checks": [
+    {
+      "method": "config",
+      "dialects": [
+        "cisco-ios"
+      ],
+      "exposed_when": {
+        "present": {
+          "pattern": "^snmp-server community ",
+          "top_level": true
+        }
+      },
+      "not_configured_when": {
+        "all": [
+          {
+            "absent": {
+              "pattern": "^snmp-server community ",
+              "top_level": true
+            }
+          },
+          {
+            "absent": {
+              "pattern": "^snmp-server group ",
+              "top_level": true
+            }
+          }
+        ]
+      }
+    },
+    {
+      "method": "show_command",
+      "command": "cisco.snmp-user",
+      "dialects": [
+        "cisco-ios"
+      ],
+      "exposed_when": {
+        "present": {
+          "pattern": "^User name:\\s*\\S",
+          "top_level": true
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "id": "cisco-sa-ios-cli-eb7cz6yo",
+  "advisory_ids": [
+    "cisco-sa-ios-cli-EB7cZ6yO"
+  ],
+  "cves": [
+    "CVE-2025-20149"
+  ],
+  "predicate_version": 1,
+  "platforms": [
+    "ios",
+    "iosxe"
+  ],
+  "confidence": "high",
+  "summary": "Affected only when shell processing full is configured.",
+  "provenance": {
+    "source": "cisco-csaf",
+    "document": "2025/cisco-sa-ios-cli-eb7cz6yo.json",
+    "revision": "1.0.0",
+    "note": "Vulnerable Products",
+    "excerpt": "This vulnerability affects Cisco IOS and IOS XE Software if the shell processing full command is configured. … If the command does not produce output, the device is not affected."
+  },
+  "checks": [
+    {
+      "method": "config",
+      "dialects": [
+        "cisco-ios"
+      ],
+      "exposed_when": {
+        "present": {
+          "pattern": "^shell processing full\\b",
+          "top_level": true
+        }
+      },
+      "not_configured_when": {
+        "absent": {
+          "pattern": "^shell processing full\\b",
+          "top_level": true
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,152 @@
+{
+  "schema_version": 1,
+  "id": "cisco-sa-webui-pthtrv-es7gsb9v",
+  "advisory_ids": [
+    "cisco-sa-webui-pthtrv-es7GSb9V"
+  ],
+  "cves": [
+    "CVE-2023-20066"
+  ],
+  "predicate_version": 1,
+  "platforms": [
+    "iosxe"
+  ],
+  "confidence": "high",
+  "summary": "Affected only when the web UI is enabled (ip http server / ip http secure-server) and its session modules are not set to none.",
+  "provenance": {
+    "source": "cisco-csaf",
+    "document": "2023/cisco-sa-webui-pthtrv-es7gsb9v.json",
+    "revision": "1.0.0",
+    "note": "Vulnerable Products",
+    "excerpt": "At the time of publication, this vulnerability affected Cisco IOS XE Software if it had the web UI enabled. … If the ip http server command is present and the configuration also contains ip http active-session-modules none, the vulnerability is not exploitable over HTTP."
+  },
+  "checks": [
+    {
+      "method": "config",
+      "dialects": [
+        "cisco-ios"
+      ],
+      "exposed_when": {
+        "any": [
+          {
+            "all": [
+              {
+                "present": {
+                  "pattern": "^ip http server$",
+                  "top_level": true
+                }
+              },
+              {
+                "absent": {
+                  "pattern": "^ip http active-session-modules none$",
+                  "top_level": true
+                }
+              }
+            ]
+          },
+          {
+            "all": [
+              {
+                "present": {
+                  "pattern": "^ip http secure-server$",
+                  "top_level": true
+                }
+              },
+              {
+                "absent": {
+                  "pattern": "^ip http secure-active-session-modules none$",
+                  "top_level": true
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "not_configured_when": {
+        "all": [
+          {
+            "any": [
+              {
+                "absent": {
+                  "pattern": "^ip http server$",
+                  "top_level": true
+                }
+              },
+              {
+                "present": {
+                  "pattern": "^ip http active-session-modules none$",
+                  "top_level": true
+                }
+              }
+            ]
+          },
+          {
+            "any": [
+              {
+                "absent": {
+                  "pattern": "^ip http secure-server$",
+                  "top_level": true
+                }
+              },
+              {
+                "present": {
+                  "pattern": "^ip http secure-active-session-modules none$",
+                  "top_level": true
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "method": "show_command",
+      "command": "cisco.ip-http-server-status",
+      "dialects": [
+        "cisco-ios"
+      ],
+      "exposed_when": {
+        "any": [
+          {
+            "present": {
+              "pattern": "^HTTP server status:\\s*Enabled\\b",
+              "top_level": true
+            }
+          },
+          {
+            "present": {
+              "pattern": "^HTTP secure server status:\\s*Enabled\\b",
+              "top_level": true
+            }
+          }
+        ]
+      },
+      "not_configured_when": {
+        "all": [
+          {
+            "present": {
+              "pattern": "^HTTP server status:\\s*Disabled\\b",
+              "top_level": true
+            }
+          },
+          {
+            "any": [
+              {
+                "present": {
+                  "pattern": "^HTTP secure server status:\\s*Disabled\\b",
+                  "top_level": true
+                }
+              },
+              {
+                "absent": {
+                  "pattern": "^HTTP secure server status:",
+                  "top_level": true
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

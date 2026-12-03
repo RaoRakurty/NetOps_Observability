@@ -22,8 +22,11 @@
 //   - a corpus that cannot be read changes nothing (an unreachable vendor or a
 //     broken store never clears a match);
 //   - feature predicates (is the vulnerable feature configured / exposed?)
-//     do not exist yet, so every affected row is
-//     affected_exposure_not_checked.
+//     come from an injected ExposureChecker (exposure.go,
+//     internal/advisory/exposure): an affected row is affected_exposed or
+//     affected_feature_not_configured only when a curated predicate read the
+//     device; with no predicate or nothing to read it stays
+//     affected_exposure_not_checked — never "not configured".
 package advmatch
 
 import (
@@ -73,24 +76,31 @@ type Key struct {
 
 // Match is one (device, advisory) row.
 type Match struct {
-	TenantID       string    `json:"-"`
-	DeviceID       string    `json:"device_id"`
-	Source         string    `json:"source"`
-	AdvisoryID     string    `json:"advisory_id"`
-	CVEs           []string  `json:"cves"`
-	State          string    `json:"state"`
-	Reason         string    `json:"reason,omitempty"`
-	MatchedVersion string    `json:"matched_version,omitempty"`
-	Platform       string    `json:"platform,omitempty"`
-	Severity       string    `json:"severity"`
-	CVSS           float64   `json:"cvss"`
-	KEV            bool      `json:"kev"`
-	Critical       bool      `json:"critical"`
-	Title          string    `json:"title,omitempty"`
-	URL            string    `json:"url,omitempty"`
-	FirstSeen      time.Time `json:"first_seen"`
-	LastEvaluated  time.Time `json:"last_evaluated"`
-	UpdatedAt      time.Time `json:"updated_at"`
+	TenantID       string   `json:"-"`
+	DeviceID       string   `json:"device_id"`
+	Source         string   `json:"source"`
+	AdvisoryID     string   `json:"advisory_id"`
+	CVEs           []string `json:"cves"`
+	State          string   `json:"state"`
+	Reason         string   `json:"reason,omitempty"`
+	MatchedVersion string   `json:"matched_version,omitempty"`
+	Platform       string   `json:"platform,omitempty"`
+	Severity       string   `json:"severity"`
+	CVSS           float64  `json:"cvss"`
+	KEV            bool     `json:"kev"`
+	Critical       bool     `json:"critical"`
+	Title          string   `json:"title,omitempty"`
+	URL            string   `json:"url,omitempty"`
+	// Exposure is how the exposure verdict was reached (method, predicate,
+	// redacted evidence, the config version or show command read). Empty for
+	// rows no check has touched.
+	Exposure Exposure `json:"exposure"`
+	// ExposureStale: the last re-check could not run (store/device error), so
+	// the exposed / not-configured verdict shown is the previous one.
+	ExposureStale bool      `json:"exposure_stale,omitempty"`
+	FirstSeen     time.Time `json:"first_seen"`
+	LastEvaluated time.Time `json:"last_evaluated"`
+	UpdatedAt     time.Time `json:"updated_at"`
 }
 
 // Key returns the row's identity.
@@ -103,7 +113,8 @@ func (m Match) Key() Key {
 func sameContent(a, b Match) bool {
 	if a.State != b.State || a.Reason != b.Reason || a.MatchedVersion != b.MatchedVersion || a.Platform != b.Platform ||
 		a.Severity != b.Severity || a.CVSS != b.CVSS || a.KEV != b.KEV || a.Critical != b.Critical ||
-		a.Title != b.Title || a.URL != b.URL || len(a.CVEs) != len(b.CVEs) {
+		a.Title != b.Title || a.URL != b.URL || len(a.CVEs) != len(b.CVEs) ||
+		a.ExposureStale != b.ExposureStale || !sameExposure(a.Exposure, b.Exposure) {
 		return false
 	}
 	for i := range a.CVEs {
@@ -148,6 +159,7 @@ func normalize(m Match) Match {
 	if m.CVEs == nil {
 		m.CVEs = []string{}
 	}
+	m.Exposure = normalizeExposure(m.Exposure)
 	return m
 }
 

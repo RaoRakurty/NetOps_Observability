@@ -125,6 +125,12 @@ func PlatformSpecs() []Spec {
 		// the platform to a fixed list of vendor hosts.
 		{Env: "FEATURE_ADVISORY_SYNC", Label: "Vendor advisory sync", Group: analytics, Apply: live, Risky: true, Semantics: OnUnlessFalse,
 			Help: "Download vendors' public security advisories (Cisco, Fortinet, Palo Alto, Arista, HPE Aruba, CVE records and the CISA exploited list) every few hours and match them to your devices' software versions. Only a fixed list of vendor sites is contacted; no credentials are sent."},
+		// PSIRT A4 (owner 2026-12-03: "even if it means running a show
+		// command"). Read on every run (Live); on unless turned off, and only
+		// where configuration backup — whose read-only login it uses — runs.
+		// Risky: it logs in to devices.
+		{Env: "FEATURE_ADVISORY_SHOW_CHECKS", Label: "Advisory show-command checks", Group: analytics, Apply: live, Risky: true, Semantics: OnUnlessFalse,
+			Help: "When a vendor advisory's condition cannot be read from a device's backed-up configuration, run one of a few fixed read-only show commands on the device (with the configuration backup login) to check whether the vulnerable feature is on. Never changes a device. Needs Configuration backup on."},
 		{Env: "FEATURE_SECURITY_LANE", Label: "Security findings", Group: analytics, Apply: restart, Help: "Correlate security events with network faults."},
 		{Env: "FEATURE_ACTIVE_VERIFICATION", Label: "Active verification", Group: analytics, Apply: restart, Help: "Test a suspected cause with safe, read-only checks."},
 		{Env: "FEATURE_SVC_FLOW_ROLLUP", Label: "Service traffic totals", Group: analytics, Apply: restart, Help: "Roll flow traffic up per service every minute."},

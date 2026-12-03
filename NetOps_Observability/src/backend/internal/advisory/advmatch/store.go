@@ -22,7 +22,7 @@ import (
 
 // store.go — the match register. Two backends behind ONE interface (the
 // configdrift convention): FileStore for the file build and tests, pgStore
-// for STORE_BACKEND=postgres (migration 0084, advisory_matches, tenant_iso
+// for STORE_BACKEND=postgres (migrations 0084 + 0086, advisory_matches, tenant_iso
 // FORCE-RLS through the injected WithTenant seam).
 //
 // §3a rule 4: the store itself is the filter. Every write names ONE tenant
@@ -301,7 +301,7 @@ func filterOK(m Match, f Filter) bool {
 		(f.AdvisoryID == "" || m.AdvisoryID == f.AdvisoryID)
 }
 
-// ── Postgres backend (migration 0084) ────────────────────────────────────────
+// ── Postgres backend (migrations 0084 + 0086) ────────────────────────────────────────
 
 // DB is the injected relational seam.
 type DB interface {
@@ -314,14 +314,24 @@ type pgStore struct{ db DB }
 func NewPGStore(db DB) Store { return &pgStore{db: db} }
 
 const pgCols = `tenant_id, device_id, source, advisory_id, cves, state, reason, matched_version,
-	platform, severity, cvss, kev, critical, title, url, first_seen, last_evaluated, updated_at`
+	platform, severity, cvss, kev, critical, title, url, first_seen, last_evaluated, updated_at,
+	exposure, exposure_stale`
 
 func scanMatch(rows pgx.Rows) (Match, error) {
 	var m Match
+	var exp []byte
 	if err := rows.Scan(&m.TenantID, &m.DeviceID, &m.Source, &m.AdvisoryID, &m.CVEs, &m.State, &m.Reason,
 		&m.MatchedVersion, &m.Platform, &m.Severity, &m.CVSS, &m.KEV, &m.Critical, &m.Title, &m.URL,
-		&m.FirstSeen, &m.LastEvaluated, &m.UpdatedAt); err != nil {
+		&m.FirstSeen, &m.LastEvaluated, &m.UpdatedAt, &exp, &m.ExposureStale); err != nil {
 		return Match{}, err
+	}
+	if len(exp) > 0 {
+		// The column is written only by this package (bounded, normalized);
+		// an unreadable value is dropped rather than failing the whole read.
+		var e Exposure
+		if json.Unmarshal(exp, &e) == nil {
+			m.Exposure = normalizeExposure(e)
+		}
 	}
 	m.FirstSeen, m.LastEvaluated, m.UpdatedAt = m.FirstSeen.UTC(), m.LastEvaluated.UTC(), m.UpdatedAt.UTC()
 	if m.CVEs == nil {
@@ -369,19 +379,28 @@ func (p *pgStore) Apply(ctx context.Context, tenant string, rows []Match) error 
 	if err := checkTenantRows(tenant, norm); err != nil {
 		return err
 	}
+	exps := make([][]byte, len(norm))
+	for i, m := range norm {
+		b, err := json.Marshal(m.Exposure)
+		if err != nil {
+			return fmt.Errorf("advmatch: encode exposure: %w", err)
+		}
+		exps[i] = b
+	}
 	return p.db.WithTenant(ctx, NormTenant(tenant), false, func(tx pgx.Tx) error {
-		for _, m := range norm {
+		for i, m := range norm {
 			if _, err := tx.Exec(ctx, `INSERT INTO advisory_matches (`+pgCols+`)
-			    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)
+			    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19::jsonb,$20)
 			    ON CONFLICT (tenant_id, device_id, source, advisory_id) DO UPDATE SET
 			        cves = EXCLUDED.cves, state = EXCLUDED.state, reason = EXCLUDED.reason,
 			        matched_version = EXCLUDED.matched_version, platform = EXCLUDED.platform,
 			        severity = EXCLUDED.severity, cvss = EXCLUDED.cvss, kev = EXCLUDED.kev,
 			        critical = EXCLUDED.critical, title = EXCLUDED.title, url = EXCLUDED.url,
-			        last_evaluated = EXCLUDED.last_evaluated, updated_at = EXCLUDED.updated_at`,
+			        last_evaluated = EXCLUDED.last_evaluated, updated_at = EXCLUDED.updated_at,
+			        exposure = EXCLUDED.exposure, exposure_stale = EXCLUDED.exposure_stale`,
 				m.TenantID, m.DeviceID, m.Source, m.AdvisoryID, m.CVEs, m.State, m.Reason, m.MatchedVersion,
 				m.Platform, m.Severity, m.CVSS, m.KEV, m.Critical, m.Title, m.URL,
-				m.FirstSeen.UTC(), m.LastEvaluated.UTC(), m.UpdatedAt.UTC()); err != nil {
+				m.FirstSeen.UTC(), m.LastEvaluated.UTC(), m.UpdatedAt.UTC(), string(exps[i]), m.ExposureStale); err != nil {
 				return err
 			}
 		}

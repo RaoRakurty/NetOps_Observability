@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "id": "cisco-sa-iosxe-bing-mghrfakd",
+  "advisory_ids": [
+    "cisco-sa-iosxe-bing-MGHrFAkd"
+  ],
+  "cves": [
+    "CVE-2026-20263"
+  ],
+  "predicate_version": 1,
+  "platforms": [
+    "iosxe"
+  ],
+  "confidence": "high",
+  "summary": "Affected only when BEEP is configured (a beep listener).",
+  "provenance": {
+    "source": "cisco-csaf",
+    "document": "2026/cisco-sa-iosxe-bing-mghrfakd.json",
+    "revision": "1.0.0",
+    "note": "Vulnerable Products",
+    "excerpt": "This vulnerability affects Cisco IOS XE Software if the BEEP feature is configured. … If the device returns output"
+  },
+  "checks": [
+    {
+      "method": "config",
+      "dialects": [
+        "cisco-ios"
+      ],
+      "exposed_when": {
+        "present": {
+          "pattern": "\\bbeep listener\\b"
+        }
+      },
+      "not_configured_when": {
+        "absent": {
+          "pattern": "\\bbeep listener\\b"
+        }
+      }
+    }
+  ]
+}

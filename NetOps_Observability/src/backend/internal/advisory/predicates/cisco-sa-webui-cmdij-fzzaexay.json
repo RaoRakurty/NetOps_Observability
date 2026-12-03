@@ -1,0 +1,145 @@
+{
+  "schema_version": 1,
+  "id": "cisco-sa-webui-cmdij-fzzaexay",
+  "advisory_ids": [
+    "cisco-sa-webui-cmdij-FzZAeXAy"
+  ],
+  "cves": [
+    "CVE-2023-20231"
+  ],
+  "predicate_version": 1,
+  "platforms": [
+    "iosxe"
+  ],
+  "confidence": "medium",
+  "summary": "Affected only with a Lobby Ambassador account and the HTTP server enabled. A lobby account granted through RADIUS/TACACS+ is not visible in the configuration, so only an HTTP server that is off proves the device not exposed.",
+  "provenance": {
+    "source": "cisco-csaf",
+    "document": "2023/cisco-sa-webui-cmdij-fzzaexay.json",
+    "revision": "1.0.0",
+    "note": "Vulnerable Products",
+    "excerpt": "This vulnerability affects the following Cisco products if they are running a vulnerable release of Cisco IOS XE Software, have a Lobby Ambassador account enabled, and have the HTTP server feature enabled: Catalyst 9300 Series Switches Catalyst 9400 Series Switches Catalyst 9500 Series Switches Catalyst 9800-CL Wireless Controllers for Cloud Catalyst 9800 Embedded Wireless Controller for Catalyst 9300, 9400, and 9500 Series Switches Embedded Wireless Controller on Catalyst 9100X Series Access Points For information about which Cisco software releases are vulnerable, see the Fixed Software [\"#fs\"] section of this advisory. … Note: The Lobby Ambassador role can be associated with a user account using RADIUS or TACACS+."
+  },
+  "checks": [
+    {
+      "method": "config",
+      "dialects": [
+        "cisco-ios"
+      ],
+      "exposed_when": {
+        "all": [
+          {
+            "any": [
+              {
+                "all": [
+                  {
+                    "present": {
+                      "pattern": "^ip http server$",
+                      "top_level": true
+                    }
+                  },
+                  {
+                    "absent": {
+                      "pattern": "^ip http active-session-modules none$",
+                      "top_level": true
+                    }
+                  }
+                ]
+              },
+              {
+                "all": [
+                  {
+                    "present": {
+                      "pattern": "^ip http secure-server$",
+                      "top_level": true
+                    }
+                  },
+                  {
+                    "absent": {
+                      "pattern": "^ip http secure-active-session-modules none$",
+                      "top_level": true
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "present": {
+              "pattern": "\\btype lobby-admin\\b"
+            }
+          }
+        ]
+      },
+      "not_configured_when": {
+        "all": [
+          {
+            "any": [
+              {
+                "absent": {
+                  "pattern": "^ip http server$",
+                  "top_level": true
+                }
+              },
+              {
+                "present": {
+                  "pattern": "^ip http active-session-modules none$",
+                  "top_level": true
+                }
+              }
+            ]
+          },
+          {
+            "any": [
+              {
+                "absent": {
+                  "pattern": "^ip http secure-server$",
+                  "top_level": true
+                }
+              },
+              {
+                "present": {
+                  "pattern": "^ip http secure-active-session-modules none$",
+                  "top_level": true
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "method": "show_command",
+      "command": "cisco.ip-http-server-status",
+      "dialects": [
+        "cisco-ios"
+      ],
+      "not_configured_when": {
+        "all": [
+          {
+            "present": {
+              "pattern": "^HTTP server status:\\s*Disabled\\b",
+              "top_level": true
+            }
+          },
+          {
+            "any": [
+              {
+                "present": {
+                  "pattern": "^HTTP secure server status:\\s*Disabled\\b",
+                  "top_level": true
+                }
+              },
+              {
+                "absent": {
+                  "pattern": "^HTTP secure server status:",
+                  "top_level": true
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

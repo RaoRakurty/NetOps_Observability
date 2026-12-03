@@ -1,0 +1,157 @@
+{
+  "schema_version": 1,
+  "id": "cisco-sa-iox-dos-95fqnf7b",
+  "advisory_ids": [
+    "cisco-sa-iox-dos-95Fqnf7b"
+  ],
+  "cves": [
+    "CVE-2025-20196"
+  ],
+  "predicate_version": 1,
+  "platforms": [
+    "ios",
+    "iosxe"
+  ],
+  "confidence": "high",
+  "summary": "Affected only when the IOx application hosting environment (iox) and the HTTP server are both enabled.",
+  "provenance": {
+    "source": "cisco-csaf",
+    "document": "2025/cisco-sa-iox-dos-95fqnf7b.json",
+    "revision": "1.0.0",
+    "note": "Vulnerable Products",
+    "excerpt": "At the time of publication, this vulnerability affected Cisco IOS and IOS XE Software if they were configured with the Cisco IOx application hosting environment and have the HTTP Server feature enabled. … As an alternative, check the running configuration for the iox configuration command"
+  },
+  "checks": [
+    {
+      "method": "config",
+      "dialects": [
+        "cisco-ios"
+      ],
+      "exposed_when": {
+        "all": [
+          {
+            "any": [
+              {
+                "all": [
+                  {
+                    "present": {
+                      "pattern": "^ip http server$",
+                      "top_level": true
+                    }
+                  },
+                  {
+                    "absent": {
+                      "pattern": "^ip http active-session-modules none$",
+                      "top_level": true
+                    }
+                  }
+                ]
+              },
+              {
+                "all": [
+                  {
+                    "present": {
+                      "pattern": "^ip http secure-server$",
+                      "top_level": true
+                    }
+                  },
+                  {
+                    "absent": {
+                      "pattern": "^ip http secure-active-session-modules none$",
+                      "top_level": true
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "present": {
+              "pattern": "^iox$",
+              "top_level": true
+            }
+          }
+        ]
+      },
+      "not_configured_when": {
+        "any": [
+          {
+            "all": [
+              {
+                "any": [
+                  {
+                    "absent": {
+                      "pattern": "^ip http server$",
+                      "top_level": true
+                    }
+                  },
+                  {
+                    "present": {
+                      "pattern": "^ip http active-session-modules none$",
+                      "top_level": true
+                    }
+                  }
+                ]
+              },
+              {
+                "any": [
+                  {
+                    "absent": {
+                      "pattern": "^ip http secure-server$",
+                      "top_level": true
+                    }
+                  },
+                  {
+                    "present": {
+                      "pattern": "^ip http secure-active-session-modules none$",
+                      "top_level": true
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "absent": {
+              "pattern": "^iox$",
+              "top_level": true
+            }
+          }
+        ]
+      }
+    },
+    {
+      "method": "show_command",
+      "command": "cisco.ip-http-server-status",
+      "dialects": [
+        "cisco-ios"
+      ],
+      "not_configured_when": {
+        "all": [
+          {
+            "present": {
+              "pattern": "^HTTP server status:\\s*Disabled\\b",
+              "top_level": true
+            }
+          },
+          {
+            "any": [
+              {
+                "present": {
+                  "pattern": "^HTTP secure server status:\\s*Disabled\\b",
+                  "top_level": true
+                }
+              },
+              {
+                "absent": {
+                  "pattern": "^HTTP secure server status:",
+                  "top_level": true
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

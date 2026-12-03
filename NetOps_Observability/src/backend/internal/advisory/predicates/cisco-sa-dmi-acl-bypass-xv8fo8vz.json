@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "id": "cisco-sa-dmi-acl-bypass-xv8fo8vz",
+  "advisory_ids": [
+    "cisco-sa-dmi-acl-bypass-Xv8FO8Vz"
+  ],
+  "cves": [
+    "CVE-2024-20316"
+  ],
+  "predicate_version": 1,
+  "platforms": [
+    "iosxe"
+  ],
+  "confidence": "medium",
+  "summary": "Affected only when NETCONF (netconf-yang) or RESTCONF (restconf) is enabled; whether they manage IPv4 ACLs is not checked.",
+  "provenance": {
+    "source": "cisco-csaf",
+    "document": "2024/cisco-sa-dmi-acl-bypass-xv8fo8vz.json",
+    "revision": "1.0.0",
+    "note": "Vulnerable Products",
+    "excerpt": "At the time of publication, this vulnerability affected Cisco devices if they were running a vulnerable release of Cisco IOS XE Software and had the NETCONF or RESTCONF feature enabled to manage configured IPv4 ACLs. … If the output of the command returns netconf-yang on a line by itself, the NETCONF feature is enabled"
+  },
+  "checks": [
+    {
+      "method": "config",
+      "dialects": [
+        "cisco-ios"
+      ],
+      "exposed_when": {
+        "any": [
+          {
+            "present": {
+              "pattern": "^netconf-yang$",
+              "top_level": true
+            }
+          },
+          {
+            "present": {
+              "pattern": "^restconf$",
+              "top_level": true
+            }
+          }
+        ]
+      },
+      "not_configured_when": {
+        "all": [
+          {
+            "absent": {
+              "pattern": "^netconf-yang$",
+              "top_level": true
+            }
+          },
+          {
+            "absent": {
+              "pattern": "^restconf$",
+              "top_level": true
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,156 @@
+{
+  "schema_version": 1,
+  "id": "cisco-sa-httpsrvr-dos-yozthut",
+  "advisory_ids": [
+    "cisco-sa-httpsrvr-dos-yOZThut"
+  ],
+  "cves": [
+    "CVE-2024-20436"
+  ],
+  "predicate_version": 1,
+  "platforms": [
+    "iosxe"
+  ],
+  "confidence": "high",
+  "summary": "Affected only when both the HTTP server and the Telephony Service (telephony-service) are enabled.",
+  "provenance": {
+    "source": "cisco-csaf",
+    "document": "2024/cisco-sa-httpsrvr-dos-yozthut.json",
+    "revision": "1.0.0",
+    "note": "Vulnerable Products",
+    "excerpt": "This vulnerability affects Cisco products if they are running a vulnerable release of Cisco IOS XE Software and have the HTTP Server feature and Telephony Service feature enabled. … "
+  },
+  "checks": [
+    {
+      "method": "config",
+      "dialects": [
+        "cisco-ios"
+      ],
+      "exposed_when": {
+        "all": [
+          {
+            "any": [
+              {
+                "all": [
+                  {
+                    "present": {
+                      "pattern": "^ip http server$",
+                      "top_level": true
+                    }
+                  },
+                  {
+                    "absent": {
+                      "pattern": "^ip http active-session-modules none$",
+                      "top_level": true
+                    }
+                  }
+                ]
+              },
+              {
+                "all": [
+                  {
+                    "present": {
+                      "pattern": "^ip http secure-server$",
+                      "top_level": true
+                    }
+                  },
+                  {
+                    "absent": {
+                      "pattern": "^ip http secure-active-session-modules none$",
+                      "top_level": true
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "present": {
+              "pattern": "^telephony-service$",
+              "top_level": true
+            }
+          }
+        ]
+      },
+      "not_configured_when": {
+        "any": [
+          {
+            "all": [
+              {
+                "any": [
+                  {
+                    "absent": {
+                      "pattern": "^ip http server$",
+                      "top_level": true
+                    }
+                  },
+                  {
+                    "present": {
+                      "pattern": "^ip http active-session-modules none$",
+                      "top_level": true
+                    }
+                  }
+                ]
+              },
+              {
+                "any": [
+                  {
+                    "absent": {
+                      "pattern": "^ip http secure-server$",
+                      "top_level": true
+                    }
+                  },
+                  {
+                    "present": {
+                      "pattern": "^ip http secure-active-session-modules none$",
+                      "top_level": true
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "absent": {
+              "pattern": "^telephony-service$",
+              "top_level": true
+            }
+          }
+        ]
+      }
+    },
+    {
+      "method": "show_command",
+      "command": "cisco.ip-http-server-status",
+      "dialects": [
+        "cisco-ios"
+      ],
+      "not_configured_when": {
+        "all": [
+          {
+            "present": {
+              "pattern": "^HTTP server status:\\s*Disabled\\b",
+              "top_level": true
+            }
+          },
+          {
+            "any": [
+              {
+                "present": {
+                  "pattern": "^HTTP secure server status:\\s*Disabled\\b",
+                  "top_level": true
+                }
+              },
+              {
+                "absent": {
+                  "pattern": "^HTTP secure server status:",
+                  "top_level": true
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

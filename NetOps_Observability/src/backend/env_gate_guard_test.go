@@ -39,9 +39,14 @@ import (
 // for a var CI could feasibly provide (a database, a compose service) is how
 // the DATABASE_URL_TEST hole happened; prefer wiring the service.
 var envGateExempt = map[string]string{
-	"AI_EVAL_LIVE":   "live LLM evals need a paid provider key; opt-in by hand",
-	"CH_TEST_URL":    "live ClickHouse integration; run via the docker line in chhttp_integration_test.go",
-	"CLICKHOUSE_URL": "live ClickHouse settings-precedence contract; needs a real server, run by hand",
+	"AI_EVAL_LIVE": "live LLM evals need a paid provider key; opt-in by hand",
+	// PSIRT A4 curator tool (internal/advisory/predicates/propose_test.go): it
+	// PROPOSES draft predicates from raw vendor CSAF documents for a human to
+	// review and writes them outside the repo — not an assertion gate. Its
+	// extraction logic is asserted by the ordinary unit tests beside it.
+	"CSAF_PROPOSE_DIR": "opt-in curator tool that writes draft predicate proposals for human review, not an assertion gate",
+	"CH_TEST_URL":      "live ClickHouse integration; run via the docker line in chhttp_integration_test.go",
+	"CLICKHOUSE_URL":   "live ClickHouse settings-precedence contract; needs a real server, run by hand",
 	// The file→Postgres cutover rehearsal (import_file_state_pg_test.go) points
 	// at a COPY of a real, POPULATED /data volume. CI has no such volume — a
 	// fresh checkout's data dir is empty, so the rehearsal would assert nothing.

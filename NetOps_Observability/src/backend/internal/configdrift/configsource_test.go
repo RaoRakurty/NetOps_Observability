@@ -196,3 +196,29 @@ func TestHardeningSourceResolvesTheOwnerFromInventory(t *testing.T) {
 		t.Fatalf("CROSS-TENANT LEAK: %q", got)
 	}
 }
+
+// TestLatestConfigForAdvisoryExposure — the advisory exposure checker's
+// reader: the latest SUCCESSFUL version and its plaintext, under one tenant's
+// scope only; absence is ok=false (a failed capture is never served).
+func TestLatestConfigForAdvisoryExposure(t *testing.T) {
+	f := newFixture(t, nil)
+	putVersion(t, f, "acme", "d1", cfgText("edge-old"), f.now, configstore.StatusOK)
+	newest := putVersion(t, f, "acme", "d1", cfgText("edge-new"), f.now.Add(time.Hour), configstore.StatusOK)
+	putVersion(t, f, "globex", "d2", cfgText("globex-edge"), f.now, configstore.StatusOK)
+
+	v, text, ok, err := f.eval.LatestConfig(context.Background(), "ACME", "d1")
+	if err != nil || !ok || v.SHA != newest.SHA || !strings.Contains(text, "hostname edge-new") || v.Vendor != string(configstore.VendorCisco) {
+		t.Fatalf("LatestConfig = %+v ok=%v err=%v", v, ok, err)
+	}
+	// §3a: another tenant's device is absent, never read across tenants.
+	if _, text, ok, err := f.eval.LatestConfig(context.Background(), "acme", "d2"); ok || text != "" || err != nil {
+		t.Fatalf("CROSS-TENANT LEAK: acme read globex's config: ok=%v err=%v", ok, err)
+	}
+	if _, _, ok, err := f.eval.LatestConfig(context.Background(), "acme", "nope"); ok || err != nil {
+		t.Fatalf("absent device: ok=%v err=%v", ok, err)
+	}
+	var nilEval *Evaluator
+	if _, _, ok, err := nilEval.LatestConfig(context.Background(), "acme", "d1"); ok || err != nil {
+		t.Fatal("a nil evaluator must answer absent")
+	}
+}

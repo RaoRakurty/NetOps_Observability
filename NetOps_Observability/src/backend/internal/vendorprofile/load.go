@@ -50,6 +50,9 @@ type vendorDoc struct {
 	// AdvisorySources is the vendor's PSIRT feed catalog (data only; see
 	// advisory_sources.go and docs/design/psirt-source-catalog.md).
 	AdvisorySources []AdvisorySource `json:"advisory_sources,omitempty"`
+	// AdvisoryChecks is the closed allowlist of read-only show commands the
+	// advisory exposure checker may run (advisory_checks.go).
+	AdvisoryChecks AdvisoryChecks `json:"advisory_checks,omitempty"`
 }
 
 // ErrNotFound is returned by the lookup helpers that report an error rather than
@@ -158,6 +161,9 @@ func decodeVendorDoc(name string, b []byte) (vendorDoc, error) {
 		platforms[doc.Profiles[i].Platform] = true
 	}
 	if err := validateAdvisorySources(name, doc.AdvisorySources, platforms); err != nil {
+		return vendorDoc{}, err
+	}
+	if err := validateAdvisoryChecks(name, doc.AdvisoryChecks); err != nil {
 		return vendorDoc{}, err
 	}
 	return doc, nil
@@ -512,6 +518,9 @@ func validateConfigCapture(name string, c ConfigCapture) error {
 	if err := validateCaptureCommand(name, "config_capture.running_config_cmd", c.RunningConfigCmd); err != nil {
 		return err
 	}
+	if !validParseDialectToken(c.ParseDialect) {
+		return fmt.Errorf("vendorprofile: %s: config_capture.parse_dialect %q must be a lower-case dialect token", name, c.ParseDialect)
+	}
 	if len(c.VolatileRules) > 0 && len(c.PlatformContains) == 0 {
 		return fmt.Errorf("vendorprofile: %s: config_capture.volatile_rules declared for a vendor no platform text resolves to", name)
 	}
@@ -540,6 +549,9 @@ func validateConfigCapture(name string, c ConfigCapture) error {
 		}
 		if err := validateCaptureCommand(name, field+".running_config_cmd", d.RunningConfigCmd); err != nil {
 			return err
+		}
+		if !validParseDialectToken(d.ParseDialect) {
+			return fmt.Errorf("vendorprofile: %s: %s parse_dialect %q must be a lower-case dialect token", name, field, d.ParseDialect)
 		}
 		if err := validateVolatileRules(name, field, d.VolatileRules); err != nil {
 			return err

@@ -68,6 +68,10 @@ type Candidate struct {
 	// never counted as affected (owner 2026-12-03: matching stays strict on
 	// software version).
 	VersionUnverified bool
+	// Exposure is the feature-presence answer for this candidate, attached by
+	// the evaluator from its ExposureChecker (nil: no checker, or the candidate
+	// has no curated predicate).
+	Exposure *ExposureResult
 }
 
 // ReasonVersionNotListed is the row reason for a VersionUnverified match.

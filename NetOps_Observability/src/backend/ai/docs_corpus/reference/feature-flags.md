@@ -34,6 +34,7 @@ Two rules hold for all of them:
 | `ENABLE_VRF_COLLECTION` | `true` | Read routing instances (VRF, VPN, routing-instance, VPRN) and their interfaces over SNMP. |
 | `FEATURE_ACTIVE_PROBE` | `false` | Send STAMP active-measurement probes from the prober (Features page: Active path probes). |
 | `FEATURE_ACTIVE_VERIFICATION` | `false` | Verify a recovery before closing a case. |
+| `FEATURE_ADVISORY_SHOW_CHECKS` | `not set` |  |
 | `FEATURE_ADVISORY_SYNC` | `not set` | On unless set to `false`. Download vendors' public security advisories (PSIRT CSAF feeds, CVE records, CISA KEV) every 4 hours and match them to device software versions (Features page: Vendor advisory sync). |
 | `FEATURE_AI` | `(empty)` | Turns Iris off entirely when false. Model answers are the Iris AI add-on plus Platform → Configuration → Features. |
 | `FEATURE_AI_TOOLS` | `false` | No longer a switch: read once on upgrade to keep AI investigations on. Platform → Configuration → Features decides. |

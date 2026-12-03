@@ -1,0 +1,60 @@
+{
+  "schema_version": 1,
+  "id": "cisco-sa-sdwan-clipriv-9to2qgvp",
+  "advisory_ids": [
+    "cisco-sa-sdwan-clipriv-9TO2QGVp"
+  ],
+  "cves": [
+    "CVE-2021-1281"
+  ],
+  "predicate_version": 1,
+  "platforms": [
+    "iosxe"
+  ],
+  "confidence": "medium",
+  "summary": "Affected only in controller (Catalyst SD-WAN) mode: tunnel mode sdwan is configured, or show version reports Controller-Managed. The advisory names controller mode without a check; the check is the vendor's controller-mode test from its other SD-WAN advisories.",
+  "provenance": {
+    "source": "cisco-csaf",
+    "document": "2021/cisco-sa-sdwan-clipriv-9to2qgvp.json",
+    "revision": "1.0.0",
+    "note": "Vulnerable Products",
+    "excerpt": "At the time of publication, this vulnerability affected universal Cisco IOS XE Software earlier than the first fixed release if it was running in Controller mode."
+  },
+  "checks": [
+    {
+      "method": "config",
+      "dialects": [
+        "cisco-ios"
+      ],
+      "exposed_when": {
+        "present": {
+          "pattern": "^tunnel mode sdwan$"
+        }
+      },
+      "not_configured_when": {
+        "absent": {
+          "pattern": "^tunnel mode sdwan$"
+        }
+      }
+    },
+    {
+      "method": "show_command",
+      "command": "cisco.version-operating-mode",
+      "dialects": [
+        "cisco-ios"
+      ],
+      "exposed_when": {
+        "present": {
+          "pattern": "operating mode:\\s*Controller-Managed\\b",
+          "top_level": true
+        }
+      },
+      "not_configured_when": {
+        "present": {
+          "pattern": "operating mode:\\s*Autonomous\\b",
+          "top_level": true
+        }
+      }
+    }
+  ]
+}

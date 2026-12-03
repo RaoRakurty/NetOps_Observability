@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "id": "cisco-sa-ratenat-pyvla7wm",
+  "advisory_ids": [
+    "cisco-sa-ratenat-pYVLA7wM"
+  ],
+  "cves": [
+    "CVE-2021-1624"
+  ],
+  "predicate_version": 1,
+  "platforms": [
+    "iosxe"
+  ],
+  "confidence": "high",
+  "summary": "Affected only when Rate Limiting NAT is enabled (ip nat translation max-entries).",
+  "provenance": {
+    "source": "cisco-csaf",
+    "document": "2021/cisco-sa-ratenat-pyvla7wm.json",
+    "revision": "1.0.0",
+    "note": "Vulnerable Products",
+    "excerpt": "This vulnerability affects Cisco IOS XE Software if the Rate Limiting NAT feature is enabled. … Determine the Device Configuration To determine whether the Rate Limiting NAT feature is enabled, use the show running-config | include ip nat translation max-entries CLI command."
+  },
+  "checks": [
+    {
+      "method": "config",
+      "dialects": [
+        "cisco-ios"
+      ],
+      "exposed_when": {
+        "present": {
+          "pattern": "^ip nat translation max-entries\\b",
+          "top_level": true
+        }
+      },
+      "not_configured_when": {
+        "absent": {
+          "pattern": "^ip nat translation max-entries\\b",
+          "top_level": true
+        }
+      }
+    }
+  ]
+}

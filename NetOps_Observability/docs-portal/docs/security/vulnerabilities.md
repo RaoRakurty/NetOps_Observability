@@ -1,6 +1,6 @@
 ---
 title: Advisories & Exposures
-description: How Correlix pulls vendors' public security advisories, matches them to each device's software version, and what every match state means.
+description: How Correlix pulls vendors' public security advisories, matches them to each device's software version, checks whether the vulnerable feature is configured, and what every match state means.
 page_type: task
 sidebar_position: 10
 ---
@@ -53,31 +53,79 @@ advisories need a login) are covered only through CVE records, where they exist.
 ## Read the page
 
 1. The strip at the top counts **Devices**, **Assessed**, **Affected devices**,
-   **Advisories**, **Critical**, **Known exploited** and **Version unknown**.
+   **Exposed devices**, **Advisories**, **Critical**, **Known exploited** and
+   **Version unknown**.
 2. The chip beside it says whether the advisory data is current: **Synced** with
    the time, **Some feeds unreachable**, **Feeds unreachable**, **Not synced
    yet** or **Sync off**.
 3. **By advisory** lists each advisory with its severity, CVSS, the **Critical**
-   and **KEV** flags and how many of your devices it affects. Select a row to see
-   the devices, the CVEs, a link to the vendor's advisory and the vendor's
-   workaround and fix text, marked *From the vendor's advisory*.
+   and **KEV** flags, how many of your devices it affects and how many of those
+   are **exposed**, **not configured** or **not checked**. Select a row to see
+   each device with its exposure, the evidence line and where it was read from,
+   the CVEs, a link to the vendor's advisory and the vendor's workaround and fix
+   text, marked *From the vendor's advisory*.
 4. **By device** lists each device with its software, its assessment and why a
    device could not be assessed. Select a row to see every advisory matched to it.
+5. **Exposure** filters either view to one state: **Exposed**, **Feature not
+   configured** or **Not checked**.
 
 **Critical** means the vendor rates the advisory Critical, its CVSS score is 9.0
 or higher, or one of its CVEs is in the CISA KEV catalog.
 
 ## Match states
 
-| State on the page | Meaning |
-|---|---|
-| **Affected** | The device's version is listed as affected. Whether the vulnerable feature is configured is not checked yet. |
-| **Unassessed** | The device was affected but its version is now unknown, or the advisory names the product **without** listing versions. Compare the version with the fixed releases in the advisory. |
-| **Resolved** | The device was affected; its current version no longer is. |
+| State on the page | What the row says | Meaning |
+|---|---|---|
+| **Exposed** | *Exposed — feature configured: `ip http secure-server`* | The version is affected **and** a check read the device and found the vulnerable feature on (or the vendor states it applies regardless of configuration). |
+| **Feature not configured** | *Version affected, feature not configured* | The version is affected, and a check read the device and found the feature off. |
+| **Not checked** | *Version affected, configuration not checked* | The version is affected; no curated check exists for this advisory yet, or there was nothing to read (no configuration backup). The reason is shown. |
+| **Unassessed** | | The device was affected but its version is now unknown, or the advisory names the product **without** listing versions. Compare the version with the fixed releases in the advisory. |
+| **Resolved** | | The device was affected; its current version no longer is. |
 
-A device whose version is unknown is **never** shown as not affected. A row is
-written only when its facts change, and is re-checked whenever the advisories or
-the device's version change.
+A device whose version is unknown is **never** shown as not affected, and a
+device with no configuration backup is **never** shown as *Feature not
+configured*. A row is written only when its facts change, and is re-checked
+whenever the advisories, the device's version or its configuration change.
+
+## How Correlix checks exposure
+
+A matched version is only half the question: most advisories apply only when a
+feature is turned on — the web UI, SNMP, an SD-WAN tunnel. For the advisories
+Correlix carries a **curated check** for, it answers the other half.
+
+1. **The configuration backup first.** Correlix reads the device's latest
+   backed-up running configuration (**Configuration backup** must be on) and
+   evaluates the check against it — for example "`ip http server` or
+   `ip http secure-server` is configured, and its session modules are not
+   `none`". The configuration is read inside Correlix and never leaves it; the
+   page shows only the deciding lines, with passwords, keys and community
+   strings masked, and the backup version they came from.
+2. **A read-only show command, only when the backup cannot settle it.** Some
+   conditions are not in the configuration at all (SNMPv3 users), or there is
+   no backup yet. Then Correlix may run one command from a **fixed list** —
+   `show ip http server status`, `show snmp user`,
+   `show version | include operating mode` — with the configuration backup's
+   read-only login. The list lives in the vendor profiles and is checked when
+   Correlix starts: only `show`/`display` commands, at most one
+   `| include`/`| section` filter with a plain word, no other pipes or command
+   chaining. The text of a vendor's advisory never chooses a command. Each
+   command is limited in time and output size, rate-limited, run at most once
+   per device per sync cycle and recorded in the audit log (command, device,
+   outcome — never the output). Turn these commands off with **Advisory
+   show-command checks** on **Platform → Configuration → Features**.
+3. **Never a change.** Correlix sends no configuration command to a device.
+   Where a vendor warns that a show command can itself trigger the issue
+   (the LLDP advisory and `show lldp`), the check reads the configuration only.
+
+When a check cannot run *now* — the backup store is unreachable, or the device
+refuses the login — the previous *Exposed* or *Feature not configured* answer
+stays, marked **Re-check failed — showing the last result**. A failure never
+turns *Exposed* into anything better.
+
+Curated checks exist today for 43 Cisco IOS XE advisories, including every
+advisory that is critical or known-exploited for IOS XE 17.3 (the Catalyst
+SD-WAN edge release in many networks). Each records the vendor text it rests
+on and a confidence (*high* or *medium*, shown on the row).
 
 ## Empty page
 
