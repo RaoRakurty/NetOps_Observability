@@ -49,6 +49,17 @@ func newSSHDevFix(t *testing.T) *sshDevFix {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = dev.Close() })
+	// Registered after the temp dir and the fake device, so it runs BEFORE
+	// them: end every session and wait until each close is audited — the audit
+	// store writes into the test's temp dir, and a write racing its removal
+	// fails the test (seen under -race in CI).
+	t.Cleanup(func() {
+		f.s.sshGW.Shutdown()
+		deadline := time.Now().Add(15 * time.Second)
+		for f.s.sshGW.Limiter.InUse() > 0 && time.Now().Before(deadline) {
+			time.Sleep(10 * time.Millisecond)
+		}
+	})
 	f.s.discovery.Upsert(models.Device{ID: "dev-ssh", Name: "dev-ssh", Address: dev.Host, TenantID: "acme", Source: "manual"})
 	return &sshDevFix{wsFix: f, dev: dev}
 }

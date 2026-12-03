@@ -163,12 +163,15 @@ func (l *Live) Serve(extra func() string) string {
 			return ""
 		},
 	})
+	// Audit first, then count, then free the slot: once a cap slot is free the
+	// session's close is already on the record (callers that wait for
+	// Limiter.InUse() == 0 can rely on it).
+	g.Hooks.Closed(l.info, reason, l.BytesIn(), l.BytesOut(), time.Since(l.Started()))
+	g.Metrics.ended(l.info.Transport, reason)
 	g.mu.Lock()
 	delete(g.live, l.Session)
 	g.mu.Unlock()
 	l.release()
-	g.Metrics.ended(l.info.Transport, reason)
-	g.Hooks.Closed(l.info, reason, l.BytesIn(), l.BytesOut(), time.Since(l.Started()))
 	return reason
 }
 
