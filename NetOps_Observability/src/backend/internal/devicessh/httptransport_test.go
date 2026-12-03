@@ -214,6 +214,7 @@ func httpHarness(t *testing.T, g *Gateway, readTimeout time.Duration) *httptest.
 	})
 	srv := httptest.NewUnstartedServer(mux)
 	srv.Config.ReadTimeout = readTimeout
+	srv.Config.WriteTimeout = readTimeout // the api sets both; the stream must outlive each
 	srv.Start()
 	t.Cleanup(srv.Close)
 	return srv
@@ -239,8 +240,9 @@ func openHTTPDev(t *testing.T, g *Gateway, user string) (Created, Owner, *sshtes
 func TestHTTPTransportEndToEnd(t *testing.T) {
 	hooks := &recHooks{}
 	g := testGateway(hooks, nil)
-	// A 1 s server ReadTimeout: the stream must outlive it (it would cancel the
-	// request context mid-stream if the handler did not lift the read deadline).
+	// A 1 s server Read/WriteTimeout: the stream must outlive both (the read one
+	// would cancel the request context mid-stream if the handler did not lift
+	// the read deadline; the write one is extended on every write).
 	srv := httpHarness(t, g, time.Second)
 	c, o := openHTTP(t, g, "op")
 	if len(c.SessionID) != 22 || c.HostFingerprint == "" || !c.HostFirstSeen || c.HeartbeatSeconds != 15 {

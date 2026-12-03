@@ -64,6 +64,14 @@ export function StatusBar({ session, device }: { session: TerminalSession | null
       )}
       <span className="ct-spacer" />
       {since && <span className="ct-status-item ct-mono" title="Session duration"><Icon name="clock" size={13} />{since}</span>}
+      {st.transport && (
+        <span className="ct-status-item" data-testid="terminal-transport"
+          title={st.transport === "http"
+            ? "Connected over a secure HTTPS stream — WebSockets are blocked on this network (proxy, VPN or firewall)"
+            : "Connected over a WebSocket"}>
+          {st.transport === "http" ? "Secure stream" : "WebSocket"}
+        </span>
+      )}
       <span className="ct-status-item ct-mono" title="Terminal size">{st.cols}×{st.rows}</span>
       <span className="ct-status-item" title={st.renderer === "webgl" ? "GPU (WebGL) renderer" : "DOM renderer (WebGL unavailable)"}>{st.renderer === "webgl" ? "WebGL" : "DOM"}</span>
     </footer>
