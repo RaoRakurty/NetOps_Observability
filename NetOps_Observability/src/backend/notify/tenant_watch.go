@@ -42,6 +42,7 @@ import (
 	"fmt"
 	"io"
 	"net/url"
+	"regexp"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -545,27 +546,18 @@ type tenantLaneChannel struct {
 
 func (c *tenantLaneChannel) Name() string { return "tenant-" + c.system }
 
-// replaceFold replaces every case-insensitive occurrence of old (ASCII
-// folding: email addresses and phone numbers).
+// replaceFold replaces every case-insensitive occurrence of old (an email
+// address or a phone number). A case-insensitive literal regexp, so no offset
+// measured on a folded copy is ever used to slice the original.
 func replaceFold(s, old, repl string) string {
 	if old == "" {
 		return s
 	}
-	lo, lold := strings.ToLower(s), strings.ToLower(old)
-	if len(lo) != len(s) {
-		return strings.ReplaceAll(s, old, repl) // non-ASCII folding changed lengths: exact match only
+	re, err := regexp.Compile("(?i)" + regexp.QuoteMeta(old))
+	if err != nil {
+		return strings.ReplaceAll(s, old, repl)
 	}
-	var b strings.Builder
-	for {
-		i := strings.Index(lo, lold)
-		if i < 0 {
-			b.WriteString(s)
-			return b.String()
-		}
-		b.WriteString(s[:i])
-		b.WriteString(repl)
-		s, lo = s[i+len(old):], lo[i+len(old):]
-	}
+	return re.ReplaceAllLiteralString(s, repl)
 }
 
 func (c *tenantLaneChannel) Send(a models.Alert) error {
