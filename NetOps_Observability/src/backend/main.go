@@ -3144,12 +3144,6 @@ func Run() {
 	if srv.changeLedger != nil {
 		cl := srv.changeLedger
 		workers.start("change-ledger", func() { cl.Run(ctx) })
-		if bridge, err := srv.buildChangeLedgerBridge(); err != nil {
-			logError("change.ledger", "the change-ledger signal bridge could not be built — device and cloud changes will NOT appear in the change feed", errf(err))
-		} else {
-			srv.changeLedgerBridge = bridge
-			workers.start("change-ledger-signals", func() { bridge.Run(ctx) })
-		}
 	}
 	// CONFIG-BACKUP-BEGIN — Config Backup & Drift (P3-CFG): capture over the SSH
 	// gateway → sealed, content-addressed version store → drift verdict →
@@ -3169,6 +3163,19 @@ func Run() {
 		}
 	}
 	// CONFIG-BACKUP-END
+	// The change-ledger signal bridge starts AFTER the config-backup block on
+	// purpose: it hands every new device config-change row to the sync
+	// scheduler (Sync PR 2), and srv.configSync is assigned by buildConfigBackup
+	// above. Built earlier, the bridge would capture a nil scheduler (no hints),
+	// and a lazily-read one would race the bridge goroutine.
+	if srv.changeLedger != nil {
+		if bridge, err := srv.buildChangeLedgerBridge(); err != nil {
+			logError("change.ledger", "the change-ledger signal bridge could not be built — device and cloud changes will NOT appear in the change feed", errf(err))
+		} else {
+			srv.changeLedgerBridge = bridge
+			workers.start("change-ledger-signals", func() { bridge.Run(ctx) })
+		}
+	}
 	// SECURITY-LANE-BEGIN — Security evidence producer (Project 3, P3-EMIT):
 	// hardening + vendor-advisory verdicts → secbus.FromFinding → netops.security
 	// (failing transitions) / netops.security.audit (the rest), per tenant, on a bounded jittered ticker. Opt-in and
@@ -8728,11 +8735,29 @@ func (s *server) buildChangeLedgerBridge() (*changeledger.Bridge, error) {
 	if s.changeLedger == nil {
 		return nil, errors.New("the change-ledger producer is not running")
 	}
-	return changeledger.NewBridge(changeledger.BridgeDeps{
+	d := changeledger.BridgeDeps{
 		Producer: s.changeLedger,
 		Read:     s.readChangeSignals,
 		LogWarn:  func(m string, f map[string]any) { logWarn("change.ledger", m, f) },
-	})
+	}
+	d.OnDeviceChange = s.configChangeHint()
+	return changeledger.NewBridge(d)
+}
+
+// configChangeHint is the bridge's OnDeviceChange (Sync PR 2): a device that
+// reports a configuration change gets an early sync check. The scheduler
+// canonicalises the row's entity to one of the row's OWN tenant's devices and
+// debounces per device (configdrift/hints.go). The scheduler is captured once,
+// here, so the bridge goroutine never reads s.configSync. nil while sync is not
+// built (config backup off).
+func (s *server) configChangeHint() func(tenant, entity, source string, at time.Time) {
+	sy := s.configSync
+	if sy == nil {
+		return nil
+	}
+	return func(tenant, entity, source string, at time.Time) {
+		sy.HintChange(tenant, entity, source, at)
+	}
 }
 
 // configHardeningSource is the seam internal/seclane's Deps.ConfigSource takes.
