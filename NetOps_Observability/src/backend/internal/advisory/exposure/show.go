@@ -224,11 +224,11 @@ func (r *ShowRunner) Run(ctx context.Context, tenant, deviceID, commandID string
 	}
 	if err := vendorprofile.ValidateAdvisoryShowCommand(cmd.Command); err != nil {
 		r.deps.Audit(ShowAuditEvent{Tenant: tenant, DeviceID: deviceID, CommandID: commandID, Outcome: "refused"})
-		return ShowResult{}, fmt.Errorf("%w: %v", ErrShowRefused, err)
+		return ShowResult{}, fmt.Errorf("%w: %w", ErrShowRefused, err)
 	}
 	family, err := r.deps.Gateway.Family(ctx, tenant, deviceID)
 	if err != nil {
-		return ShowResult{}, fmt.Errorf("%w: %v", ErrShowRefused, err)
+		return ShowResult{}, fmt.Errorf("%w: %w", ErrShowRefused, err)
 	}
 	allowed := false
 	for _, f := range cmd.Families {

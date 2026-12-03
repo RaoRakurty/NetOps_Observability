@@ -9589,7 +9589,7 @@ func (s *server) advisoryShowRun(ctx context.Context, tenant, deviceID, command 
 	}
 	gw := s.configGateway()
 	if err := gw.CheckCredentials(ctx, d); err != nil {
-		return "", fmt.Errorf("%w: %v", exposure.ErrShowRefused, err)
+		return "", fmt.Errorf("%w: %w", exposure.ErrShowRefused, err)
 	}
 	if interactive {
 		return gw.RunInteractive(ctx, d, command, maxBytes)
