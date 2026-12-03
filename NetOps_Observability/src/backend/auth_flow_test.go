@@ -105,6 +105,10 @@ func newTestServerState(t *testing.T) (*httptest.Server, *server) {
 	setAIModelsLikeLegacyEnv(t, s)
 	// LICENCE-END
 	identitySink.bind(s.onIdentityLegacyBind)
+	// Device SSH: the TOFU pin store and the shared transport core, wired like
+	// newServer does (pins inside the test's temp dir).
+	s.sshHosts = newSSHHostStore(dir + "/ssh_known_hosts.json")
+	s.sshGW = newDeviceSSHGateway(s)
 	must(us.SeedAdmin("admin", "Passw0rd!2345"))
 	s.backfillBindings() // PBAC Phase A: mirror seeded users into role_bindings
 	// DATA-PROTECTION: the routes are registered off s.dataProtect, so the

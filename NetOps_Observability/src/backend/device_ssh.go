@@ -3,9 +3,16 @@
 
 package backend
 
-// device_ssh.go — opt-in, zero-trust SSH-over-WebSocket gateway for the
+// device_ssh.go — opt-in, zero-trust browser SSH gateway for the
 // Infrastructure → Devices page. The browser runs an xterm.js terminal; this
-// handler bridges it to a real SSH session on the target device.
+// file authorizes it and bridges it to a real SSH session on the target device
+// over one of two transports that share ONE core (internal/devicessh: admission
+// caps, dial, host-key policy, PTY, bounds, audit, metrics):
+//
+//   - WebSocket (primary): GET /api/devices/{id}/ssh?ticket=…
+//   - HTTPS streaming (automatic fallback for proxies/VPNs/TLS-inspection
+//     gateways that drop the WebSocket Upgrade): POST …/ssh/sessions, then a
+//     text/event-stream GET for output and POSTs for input/resize.
 //
 // Security posture (CLAUDE.md §3/§8/§9):
 //   - Dormant unless FEATURE_DEVICE_SSH=true (a 404 otherwise — don't reveal it).
@@ -25,26 +32,27 @@ package backend
 //     holds SNMP secrets.)
 //   - Host keys are verified TOFU: the first key seen for an address is recorded;
 //     a later mismatch is refused (possible MITM) — never blindly accepted.
-//   - Bounded IO: dial timeout, idle timeout, and a hard max session duration.
+//   - Bounded IO: dial timeout, idle timeout, and a hard max session duration;
+//     per-user and global concurrent-session caps shared by both transports.
 //   - Audited: SSH_OPEN / SSH_CLOSE events (actor, device, tenant, fingerprint,
 //     bytes, duration). Session CONTENT (keystrokes/output) is never logged.
 
 import (
 	"context"
-	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
-	"net"
 	"net/http"
-	"netops/backend/internal/platformdb"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 
+	"netops/backend/internal/devicessh"
+	"netops/backend/internal/platformdb"
 	"netops/backend/internal/ws"
 	"netops/backend/internal/wsticket"
 	"netops/backend/models"
@@ -159,23 +167,6 @@ func (s *sshHostStore) check(addr, fp string) (firstSeen, ok bool) {
 	return true, true
 }
 
-func sshFingerprint(key ssh.PublicKey) string {
-	sum := sha256.Sum256(key.Marshal())
-	return "SHA256:" + base64.RawStdEncoding.EncodeToString(sum[:])
-}
-
-// ---- connect request (first client frame) -----------------------------------
-
-type sshConnectReq struct {
-	Username   string `json:"username"`
-	Password   string `json:"password,omitempty"`
-	PrivateKey string `json:"key,omitempty"`
-	Passphrase string `json:"passphrase,omitempty"`
-	Port       int    `json:"port,omitempty"`
-	Cols       int    `json:"cols,omitempty"`
-	Rows       int    `json:"rows,omitempty"`
-}
-
 // ---- handler ----------------------------------------------------------------
 
 // sshRoleAllowed gates the gateway to write-capable human roles. SSH into a
@@ -186,7 +177,8 @@ func sshRoleAllowed(role string) bool {
 }
 
 // authorizeDeviceSSH is THE single authorization primitive for the SSH gateway.
-// Ticket issuance and WebSocket redemption both call it, so the two paths can
+// Ticket issuance, WebSocket redemption and every HTTPS-streaming request call
+// it (via authorizeDeviceSSHID), so the paths can
 // never drift — the ticket endpoint cannot become a weaker door than the socket
 // it opens. It writes the HTTP error and returns ok=false on refusal.
 //
@@ -196,11 +188,17 @@ func sshRoleAllowed(role string) bool {
 // tenant visibility (404, never reveal another tenant's device) → usable
 // address.
 func (s *server) authorizeDeviceSSH(w http.ResponseWriter, r *http.Request, suffix string) (id string, claims jwtClaims, tenant string, cross bool, dev models.Device, ok bool) {
+	return s.authorizeDeviceSSHID(w, r, strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/api/devices/"), suffix))
+}
+
+// authorizeDeviceSSHID is authorizeDeviceSSH for an already-parsed device id —
+// the HTTPS streaming transport's paths carry more segments after the id.
+func (s *server) authorizeDeviceSSHID(w http.ResponseWriter, r *http.Request, rawID string) (id string, claims jwtClaims, tenant string, cross bool, dev models.Device, ok bool) {
 	if os.Getenv("FEATURE_DEVICE_SSH") != "true" {
 		http.NotFound(w, r) // dormant: don't disclose the capability
 		return
 	}
-	id = strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/api/devices/"), suffix)
+	id = rawID
 	if id == "" || strings.Contains(id, "/") {
 		http.NotFound(w, r)
 		return
@@ -306,9 +304,10 @@ func (s *server) handleDeviceSSH(w http.ResponseWriter, r *http.Request) {
 	s.bridgeSSH(conn, claims, tenant, cross, dev)
 }
 
-// bridgeSSH performs the connect handshake, dials SSH, and pumps bytes both ways
-// until either side closes or a bound (idle/max) is hit. It owns the audit
-// open/close pair.
+// bridgeSSH reads the connect frame, opens the session through the shared
+// core (internal/devicessh — the same admission, host-key policy, bounds,
+// audit and metrics the HTTPS streaming transport uses) and pumps bytes both
+// ways until either side closes or a bound is hit.
 func (s *server) bridgeSSH(sock *ws.Conn, claims jwtClaims, tenant string, cross bool, dev models.Device) {
 	// First frame: the connect request (creds + initial window). Bounded read.
 	_ = sock.SetReadDeadline(time.Now().Add(60 * time.Second)) // best-effort: a failed deadline set surfaces as a read/write error
@@ -316,148 +315,53 @@ func (s *server) bridgeSSH(sock *ws.Conn, claims jwtClaims, tenant string, cross
 	if err != nil || op == ws.OpClose {
 		return
 	}
-	var req sshConnectReq
-	if err := json.Unmarshal(payload, &req); err != nil || strings.TrimSpace(req.Username) == "" {
+	var creds devicessh.Credentials
+	if err := json.Unmarshal(payload, &creds); err != nil || strings.TrimSpace(creds.Username) == "" {
+		creds.Wipe()
 		_ = sock.WriteJSON(map[string]any{"type": "error", "message": "first message must be a JSON connect request with a username"}) // best-effort: error report to a client that may be gone
 		return
 	}
-	if req.Password == "" && req.PrivateKey == "" {
-		_ = sock.WriteJSON(map[string]any{"type": "error", "message": "a password or private key is required"}) // best-effort: error report to a client that may be gone
+	if verr := creds.Validate(); verr != nil {
+		creds.Wipe()
+		_ = sock.WriteJSON(map[string]any{"type": "error", "message": verr.Error()}) // best-effort: error report to a client that may be gone
 		return
 	}
-	port := req.Port
-	if port <= 0 || port > 65535 {
-		port = 22
+	gw := s.sshGW
+	if gw == nil {
+		creds.Wipe()
+		_ = sock.WriteJSON(map[string]any{"type": "error", "message": "the terminal gateway is unavailable"}) // best-effort: error report to a client that may be gone
+		return
 	}
-	cols, rows := clampDim(req.Cols, 80), clampDim(req.Rows, 24)
-
-	var auth []ssh.AuthMethod
-	if req.PrivateKey != "" {
-		signer, perr := parsePrivateKey(req.PrivateKey, req.Passphrase)
-		if perr != nil {
-			_ = sock.WriteJSON(map[string]any{"type": "error", "message": "invalid private key: " + perr.Error()}) // best-effort: error report to a client that may be gone
-			return
-		}
-		auth = append(auth, ssh.PublicKeys(signer))
-	}
-	if req.Password != "" {
-		// Offer BOTH password and keyboard-interactive with the same secret. The
-		// ssh client only attempts a configured method if its name is in the
-		// server's advertised list, and many network devices (Arista EOS, Cisco,
-		// Juniper, …) accept ONLY keyboard-interactive — offering password alone
-		// leaves "none" the only attempted method ("no supported methods remain").
-		auth = append(auth, ssh.Password(req.Password))
-		auth = append(auth, ssh.KeyboardInteractive(
-			func(_, _ string, questions []string, _ []bool) ([]string, error) {
-				// Replay the one password for each prompt the device sends.
-				answers := make([]string, len(questions))
-				for i := range questions {
-					answers[i] = req.Password
-				}
-				return answers, nil
-			}))
-	}
-
-	addr := net.JoinHostPort(dev.Address, fmt.Sprintf("%d", port))
-	start := time.Now().UTC()
-	var hostFP string
-	hostKeyCB := func(_ string, _ net.Addr, key ssh.PublicKey) error {
-		hostFP = sshFingerprint(key)
-		if uerr := s.sshHosts.unreadable(); uerr != nil {
-			// Not a mismatch — we could not read the pins at all, so there is
-			// nothing to compare this key against. Say that, rather than accuse
-			// the device.
-			return fmt.Errorf("host key for %s cannot be verified: %w", dev.Address, uerr)
-		}
-		first, okHost := s.sshHosts.check(dev.Address, hostFP)
-		if !okHost {
-			return fmt.Errorf("host key mismatch for %s (possible MITM) — recorded fingerprint differs", dev.Address)
-		}
-		_ = sock.WriteJSON(map[string]any{"type": "hostkey", "fingerprint": hostFP, "first_seen": first}) // best-effort: informational frame; the session proceeds
-		return nil
-	}
-
-	cfg := &ssh.ClientConfig{
-		User:            req.Username,
-		Auth:            auth,
-		HostKeyCallback: hostKeyCB,
-		Timeout:         sshDialTimeout(),
-	}
-
-	conn, err := net.DialTimeout("tcp", addr, sshDialTimeout())
+	live, err := gw.Open(context.Background(), devicessh.OpenParams{
+		Owner: devicessh.Owner{Tenant: tenant, User: claims.Sub, DeviceID: dev.ID}, Cross: cross,
+		Address: dev.Address, Transport: devicessh.TransportWebSocket, Creds: &creds,
+		Output: wsOutput{sock: sock},
+		OnHostKey: func(fp string, first bool) {
+			_ = sock.WriteJSON(map[string]any{"type": "hostkey", "fingerprint": fp, "first_seen": first}) // best-effort: informational frame; the session proceeds
+		},
+	})
 	if err != nil {
-		_ = sock.WriteJSON(map[string]any{"type": "error", "message": "connect failed: " + err.Error()}) // best-effort: error report to a client that may be gone
+		_ = sock.WriteJSON(map[string]any{"type": "error", "message": err.Error()}) // best-effort: error report to a client that may be gone
 		return
 	}
-	sshConn, chans, reqs, err := ssh.NewClientConn(conn, addr, cfg)
-	if err != nil {
-		_ = conn.Close()                                                                                       // best-effort: nothing actionable on close failure
-		_ = sock.WriteJSON(map[string]any{"type": "error", "message": "ssh handshake failed: " + err.Error()}) // best-effort: error report to a client that may be gone
-		s.audit.Record(s.sshAudit(claims, tenant, cross, dev, hostFP, "deny", 0, 0))
-		return
-	}
-	client := ssh.NewClient(sshConn, chans, reqs)
-	defer client.Close()
-
-	session, err := client.NewSession()
-	if err != nil {
-		_ = sock.WriteJSON(map[string]any{"type": "error", "message": "session open failed: " + err.Error()}) // best-effort: error report to a client that may be gone
-		return
-	}
-	defer session.Close()
-
-	modes := ssh.TerminalModes{ssh.ECHO: 1, ssh.TTY_OP_ISPEED: 14400, ssh.TTY_OP_OSPEED: 14400}
-	if err := session.RequestPty("xterm-256color", rows, cols, modes); err != nil {
-		_ = sock.WriteJSON(map[string]any{"type": "error", "message": "pty request failed: " + err.Error()}) // best-effort: error report to a client that may be gone
-		return
-	}
-	stdin, err := session.StdinPipe()
-	if err != nil {
-		return
-	}
-	// Frame device output straight back to the browser as binary.
-	counter := &byteCounter{}
-	session.Stdout = &wsBinWriter{sock: sock, n: counter}
-	session.Stderr = &wsBinWriter{sock: sock, n: counter}
-	if err := session.Shell(); err != nil {
-		_ = sock.WriteJSON(map[string]any{"type": "error", "message": "shell start failed: " + err.Error()}) // best-effort: error report to a client that may be gone
-		return
-	}
-
 	// Tell the console what it is talking to (its status bar shows the server
 	// banner). Informational and additive: older clients ignore unknown types.
-	_ = sock.WriteJSON(map[string]any{"type": "connected", "server_version": sshServerBanner(sshConn.ServerVersion())}) // best-effort: informational frame; the session proceeds
+	_ = sock.WriteJSON(map[string]any{"type": "connected", "server_version": live.ServerVersion()}) // best-effort: informational frame; the session proceeds
 
-	s.audit.Record(s.sshAudit(claims, tenant, cross, dev, hostFP, "allow", 0, 0))
-	logInfo("device.ssh", "session opened", map[string]any{
-		"actor": claims.Sub, "tenant": tenant, "device": dev.ID, "address": dev.Address, "fingerprint": hostFP,
-	})
-
-	// Bounds: hard max-session + idle. The idle timer is reset on any client
-	// frame or device output; firing closes the WS, which unblocks both pumps.
-	ctx, cancel := context.WithTimeout(context.Background(), sshMaxSession())
-	defer cancel()
-	idle := time.AfterFunc(sshIdleTimeout(), func() {
-		_ = sock.WriteJSON(map[string]any{"type": "status", "message": "session idle timeout"}) // best-effort: status frame; teardown follows
-		sock.Close()
-	})
-	defer idle.Stop()
-	counter.onWrite = func() { idle.Reset(sshIdleTimeout()) }
-
-	// Client → device pump (own goroutine). Binary frames = stdin; text frames =
-	// control JSON (resize). Exits on close/EOF, then closes the session.
+	// Client → device pump. Binary frames = stdin; text frames = control JSON
+	// (resize). Ends the session when the socket ends.
 	go func() {
-		defer session.Close()
+		defer live.Close(devicessh.ReasonClientClosed)
 		for {
 			_ = sock.SetReadDeadline(time.Now().Add(sshIdleTimeout() + 30*time.Second)) // best-effort: a failed deadline set surfaces as a read/write error
 			op, data, rerr := sock.ReadMessage()
 			if rerr != nil || op == ws.OpClose {
 				return
 			}
-			idle.Reset(sshIdleTimeout())
 			switch op {
 			case ws.OpBinary:
-				if _, werr := stdin.Write(data); werr != nil {
+				if _, werr := live.Write(data); werr != nil {
+					live.Close(devicessh.ReasonInputError)
 					return
 				}
 			case ws.OpText:
@@ -467,30 +371,110 @@ func (s *server) bridgeSSH(sock *ws.Conn, claims jwtClaims, tenant string, cross
 					Rows int    `json:"rows"`
 				}
 				if json.Unmarshal(data, &ctl) == nil && ctl.Type == "resize" {
-					_ = session.WindowChange(clampDim(ctl.Rows, 24), clampDim(ctl.Cols, 80)) // best-effort: a failed resize keeps the old PTY size
+					_ = live.Resize(ctl.Cols, ctl.Rows) // best-effort: a failed resize keeps the old PTY size
 				}
 			}
 		}
 	}()
+	go func() {
+		select {
+		case <-sock.Closed():
+			live.Close(devicessh.ReasonClientClosed)
+		case <-live.Done():
+		}
+	}()
 
-	// Wait for the shell to exit, the context (max session), or a closed WS.
-	done := make(chan struct{})
-	go func() { _ = session.Wait(); close(done) }() // discard: teardown: the exit status is not needed
-	select {
-	case <-done:
-	case <-ctx.Done():
-		_ = sock.WriteJSON(map[string]any{"type": "status", "message": "max session duration reached"}) // best-effort: status frame; teardown follows
-	case <-sock.Closed():
+	switch reason := live.Serve(nil); reason {
+	case devicessh.ReasonIdle, devicessh.ReasonMaxDuration, devicessh.ReasonFeatureOff, devicessh.ReasonShutdown:
+		_ = sock.WriteJSON(map[string]any{"type": "status", "message": devicessh.ReasonMessage(reason)}) // best-effort: status frame; teardown follows
 	}
+}
 
-	dur := int(time.Now().UTC().Sub(start).Seconds())
-	s.audit.Record(s.sshAudit(claims, tenant, cross, dev, hostFP, "close", counter.total(), dur))
-	logInfo("device.ssh", "session closed", map[string]any{
-		"actor": claims.Sub, "device": dev.ID, "bytes_out": counter.total(), "duration_s": dur,
+// wsOutput frames device output to the browser as binary WebSocket messages.
+type wsOutput struct{ sock *ws.Conn }
+
+func (w wsOutput) Write(p []byte) (int, error) {
+	if err := w.sock.WriteBinary(p); err != nil {
+		return 0, devicessh.ErrClientGone
+	}
+	return len(p), nil
+}
+
+// ---- shared core wiring ------------------------------------------------------
+
+// sshMaxPerUser / sshMaxTotal are the concurrent-session caps, shared by the
+// WebSocket and HTTPS-streaming transports (read live on every session start).
+func sshMaxPerUser() int {
+	return int(secEnvDuration("DEVICE_SSH_MAX_SESSIONS_PER_USER", 8, 1, 64) / time.Second)
+}
+func sshMaxTotal() int {
+	return int(secEnvDuration("DEVICE_SSH_MAX_SESSIONS", 64, 1, 1024) / time.Second)
+}
+
+// newDeviceSSHGateway builds the transport-agnostic SSH core for this server.
+func newDeviceSSHGateway(s *server) *devicessh.Gateway {
+	return devicessh.NewGateway(
+		devicessh.NewLimiter(sshMaxPerUser, sshMaxTotal),
+		sshHostPolicy{store: s.sshHosts},
+		sshAuditHooks{s: s},
+		func() devicessh.Bounds {
+			return devicessh.Bounds{DialTimeout: sshDialTimeout(), Idle: sshIdleTimeout(), Max: sshMaxSession()}
+		},
+		func() bool { return os.Getenv("FEATURE_DEVICE_SSH") == "true" },
+		devicessh.HTTPConfig{
+			DetachGrace: secEnvDuration("DEVICE_SSH_HTTP_DETACH_SEC", 120, 15, 900),
+		},
+	)
+}
+
+// sshHostPolicy adapts the TOFU pin store to the core's HostKeyPolicy.
+type sshHostPolicy struct{ store *sshHostStore }
+
+func (p sshHostPolicy) Unreadable() error {
+	if p.store == nil {
+		return errors.New("no SSH host-key pin store is configured")
+	}
+	return p.store.unreadable()
+}
+
+func (p sshHostPolicy) Check(addr, fp string) (bool, bool) { return p.store.check(addr, fp) }
+
+// sshAuditHooks records SSH_OPEN / SSH_DENY / SSH_CLOSE and the matching log
+// lines, identically for both transports. Byte counts only — session content
+// and credentials never reach either.
+type sshAuditHooks struct{ s *server }
+
+func (h sshAuditHooks) record(ev AuditEvent) {
+	if h.s.audit != nil {
+		h.s.audit.Record(ev)
+	}
+}
+
+func (h sshAuditHooks) Opened(i devicessh.Info) {
+	h.record(sshAudit(i, "allow", "", 0, 0, 0))
+	logInfo("device.ssh", "session opened", map[string]any{
+		"actor": i.User, "tenant": i.Tenant, "device": i.DeviceID, "address": i.Address,
+		"fingerprint": i.HostFingerprint, "transport": i.Transport, "session_fp": i.SessionFP,
 	})
 }
 
-func (s *server) sshAudit(claims jwtClaims, tenant string, cross bool, dev models.Device, fp, decision string, bytesOut, durSec int) AuditEvent {
+func (h sshAuditHooks) Denied(i devicessh.Info, err error) {
+	h.record(sshAudit(i, "deny", "", 0, 0, 0))
+	logWarn("device.ssh", "session refused by the device", map[string]any{
+		"actor": i.User, "tenant": i.Tenant, "device": i.DeviceID, "address": i.Address,
+		"transport": i.Transport, "error": err.Error(),
+	})
+}
+
+func (h sshAuditHooks) Closed(i devicessh.Info, reason string, bytesIn, bytesOut int64, dur time.Duration) {
+	h.record(sshAudit(i, "close", reason, bytesIn, bytesOut, int(dur.Seconds())))
+	logInfo("device.ssh", "session closed", map[string]any{
+		"actor": i.User, "device": i.DeviceID, "transport": i.Transport, "reason": reason,
+		"bytes_in": bytesIn, "bytes_out": bytesOut, "duration_s": int(dur.Seconds()), "session_fp": i.SessionFP,
+	})
+}
+
+func sshAudit(i devicessh.Info, decision, reason string, bytesIn, bytesOut int64, durSec int) AuditEvent {
 	method := "SSH_OPEN"
 	switch decision {
 	case "close":
@@ -498,74 +482,328 @@ func (s *server) sshAudit(claims jwtClaims, tenant string, cross bool, dev model
 	case "deny":
 		method = "SSH_DENY"
 	}
+	detail := map[string]any{
+		"device": i.DeviceID, "address": i.Address, "host_fingerprint": i.HostFingerprint,
+		"bytes_in": bytesIn, "bytes_out": bytesOut, "duration_s": durSec, "transport": i.Transport,
+	}
+	if reason != "" {
+		detail["reason"] = reason
+	}
 	return AuditEvent{
-		Time: time.Now().UTC(), Actor: claims.Sub, Tenant: tenant, Cross: cross,
-		Method: method, Path: "/api/devices/" + dev.ID + "/ssh", Decision: decision,
-		Detail: map[string]any{
-			"device": dev.ID, "address": dev.Address, "host_fingerprint": fp,
-			"bytes_out": bytesOut, "duration_s": durSec,
-		},
+		Time: time.Now().UTC(), Actor: i.User, Tenant: i.Tenant, Cross: i.Cross,
+		Method: method, Path: "/api/devices/" + i.DeviceID + "/ssh", Decision: decision,
+		Detail: detail,
 	}
 }
+
+// ---- HTTPS streaming transport (the WebSocket fallback) ----------------------
+//
+// Same authorization as the WebSocket path on EVERY request: the feature gate,
+// an authenticated operator/admin session (bearer header — the SPA never uses
+// cookies for the API, so there is no ambient credential to forge a request
+// with), tenant visibility of the device. On top of that the session answers
+// only to the (tenant, user, device) that opened it. Opening is step-up
+// (elevation) gated, exactly like minting a ticket; the established session's
+// input/stream/resize/close are not re-gated, matching an open WebSocket,
+// which also outlives an elevation grant.
+
+const sshSessionsSeg = "/ssh/sessions"
+
+// isDeviceSSHSessionsPath reports /api/devices/{id}/ssh/sessions[/stream|/input|/resize].
+func isDeviceSSHSessionsPath(p string) bool {
+	_, _, ok := splitDeviceSSHSessionsPath(p)
+	return ok
+}
+
+func splitDeviceSSHSessionsPath(p string) (id, sub string, ok bool) {
+	rest, found := strings.CutPrefix(p, "/api/devices/")
+	if !found {
+		return "", "", false
+	}
+	i := strings.Index(rest, sshSessionsSeg)
+	if i <= 0 {
+		return "", "", false
+	}
+	id, sub = rest[:i], rest[i+len(sshSessionsSeg):]
+	if strings.Contains(id, "/") {
+		return "", "", false
+	}
+	switch sub {
+	case "", "/stream", "/input", "/resize":
+		return id, sub, true
+	}
+	return "", "", false
+}
+
+// handleDeviceSSHSessions routes the HTTPS streaming transport.
+func (s *server) handleDeviceSSHSessions(w http.ResponseWriter, r *http.Request) {
+	id, sub, ok := splitDeviceSSHSessionsPath(r.URL.Path)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	method := func(m string) bool {
+		if r.Method == m {
+			return true
+		}
+		w.Header().Set("Allow", m)
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return false
+	}
+	switch sub {
+	case "":
+		switch r.Method {
+		case http.MethodPost:
+			s.elevatedOnly(func(w http.ResponseWriter, r *http.Request) { s.sshSessionCreate(w, r, id) })(w, r)
+		case http.MethodDelete:
+			s.sshSessionClose(w, r, id)
+		default:
+			w.Header().Set("Allow", "POST, DELETE")
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		}
+	case "/stream":
+		if method(http.MethodGet) {
+			s.sshSessionStream(w, r, id)
+		}
+	case "/input":
+		if method(http.MethodPost) {
+			s.sshSessionInput(w, r, id)
+		}
+	case "/resize":
+		if method(http.MethodPost) {
+			s.sshSessionResize(w, r, id)
+		}
+	}
+}
+
+// sshSessionPrincipal authorizes one HTTP-transport request and returns the
+// owner key the session must match.
+func (s *server) sshSessionPrincipal(w http.ResponseWriter, r *http.Request, id string) (devicessh.Owner, bool, models.Device, *devicessh.Gateway, bool) {
+	_, claims, tenant, cross, dev, ok := s.authorizeDeviceSSHID(w, r, id)
+	if !ok {
+		return devicessh.Owner{}, false, models.Device{}, nil, false
+	}
+	if s.sshGW == nil {
+		writeError(w, http.StatusServiceUnavailable, errors.New("the terminal gateway is unavailable"))
+		return devicessh.Owner{}, false, models.Device{}, nil, false
+	}
+	return devicessh.Owner{Tenant: tenant, User: claims.Sub, DeviceID: dev.ID}, cross, dev, s.sshGW, true
+}
+
+// writeSSHSessionError maps the core's errors onto status codes. Unknown and
+// foreign sessions are the SAME 404.
+func writeSSHSessionError(w http.ResponseWriter, err error) {
+	var de *devicessh.DialError
+	switch {
+	case errors.Is(err, devicessh.ErrNotFound):
+		writeError(w, http.StatusNotFound, errors.New("not found"))
+	case errors.Is(err, devicessh.ErrSessionClosed):
+		writeError(w, http.StatusGone, err)
+	case errors.Is(err, devicessh.ErrInputTooLarge):
+		writeError(w, http.StatusRequestEntityTooLarge, err)
+	case errors.Is(err, devicessh.ErrSequence):
+		writeError(w, http.StatusConflict, err)
+	case errors.Is(err, devicessh.ErrBusy):
+		w.Header().Set("Retry-After", "1")
+		writeError(w, http.StatusServiceUnavailable, err)
+	case errors.Is(err, devicessh.ErrBadOffset):
+		writeError(w, http.StatusBadRequest, err)
+	case errors.Is(err, devicessh.ErrUserLimit), errors.Is(err, devicessh.ErrGlobalLimit):
+		w.Header().Set("Retry-After", "5")
+		writeError(w, http.StatusTooManyRequests, err)
+	case errors.As(err, &de):
+		if de.Stage == devicessh.StageCredentials {
+			writeError(w, http.StatusBadRequest, err)
+		} else {
+			writeError(w, http.StatusBadGateway, err)
+		}
+	default:
+		logError("device-ssh", "terminal session request failed", map[string]any{"error": err.Error()})
+		writeError(w, http.StatusServiceUnavailable, errors.New("the terminal session could not be started"))
+	}
+}
+
+// sshSessionCreateMaxBody bounds the open request: a ticket, a username, a
+// password or an OpenSSH private key (≤ 16 KiB) and a few integers.
+const sshSessionCreateMaxBody = 64 << 10
+
+// sshSessionCreate opens an HTTP-transport session:
+// POST /api/devices/{id}/ssh/sessions {ticket, username, password|key+passphrase, port, cols, rows, fallback}.
+//
+// It consumes the SAME one-time ticket the WebSocket would have (same store,
+// purpose, TTL and single use), and the ticket must have been minted for THIS
+// caller and THIS device.
+func (s *server) sshSessionCreate(w http.ResponseWriter, r *http.Request, id string) {
+	owner, cross, dev, gw, ok := s.sshSessionPrincipal(w, r, id)
+	if !ok {
+		return
+	}
+	var body struct {
+		devicessh.Credentials
+		Ticket   string `json:"ticket"`
+		Fallback string `json:"fallback"`
+	}
+	defer body.Wipe()
+	if err := decodeJSONBody(w, r, sshSessionCreateMaxBody, &body); err != nil {
+		writeError(w, http.StatusBadRequest, errors.New("the request must be a JSON object with a ticket and credentials"))
+		return
+	}
+	if body.Ticket == "" || s.wsTickets == nil {
+		writeError(w, http.StatusUnauthorized, errors.New("a one-time terminal ticket is required"))
+		return
+	}
+	ticketFP := wsticket.Fingerprint(body.Ticket)
+	tkt, err := s.wsTickets.Redeem(body.Ticket, owner.DeviceID, wsticket.PurposeDeviceSSH, time.Now())
+	body.Ticket = ""
+	switch {
+	case errors.Is(err, wsticket.ErrScope):
+		logWarn("device-ssh", "ws ticket scope mismatch", map[string]any{
+			"device_id": owner.DeviceID, "tenant": owner.Tenant, "ticket_fp": ticketFP, "transport": devicessh.TransportHTTPStream})
+		writeError(w, http.StatusForbidden, errors.New("ticket is not valid for this device"))
+		return
+	case err != nil:
+		writeError(w, http.StatusUnauthorized, errors.New("terminal ticket invalid, expired or already used"))
+		return
+	}
+	if tkt.UserID != owner.User || tkt.TenantID != owner.Tenant {
+		// A ticket minted for someone else: burned, and refused exactly like an
+		// unknown one — the caller learns nothing about whose it was.
+		logWarn("device-ssh", "ws ticket presented by a different principal", map[string]any{
+			"device_id": owner.DeviceID, "tenant": owner.Tenant, "user": owner.User, "ticket_fp": ticketFP})
+		writeError(w, http.StatusUnauthorized, errors.New("terminal ticket invalid, expired or already used"))
+		return
+	}
+	if verr := body.Validate(); verr != nil {
+		writeError(w, http.StatusBadRequest, verr)
+		return
+	}
+	creds := body.Credentials
+	body.Wipe()
+	created, err := gw.CreateHTTP(r.Context(), devicessh.CreateParams{
+		Owner: owner, Cross: cross, Address: dev.Address, Creds: &creds,
+		Fallback: body.Fallback, TicketFP: ticketFP,
+	})
+	if err != nil {
+		writeSSHSessionError(w, err)
+		return
+	}
+	logInfo("device-ssh", "http terminal session opened", map[string]any{
+		"device_id": owner.DeviceID, "tenant": owner.Tenant, "user": owner.User,
+		"ticket_fp": ticketFP, "session_fp": devicessh.SessionFingerprint(created.SessionID),
+		"fallback": devicessh.NormalizeFallback(body.Fallback),
+	})
+	writeJSON(w, http.StatusCreated, created)
+}
+
+// sshSessionStream attaches the output stream:
+// GET /api/devices/{id}/ssh/sessions/stream?since=<offset>, X-SSH-Session.
+func (s *server) sshSessionStream(w http.ResponseWriter, r *http.Request, id string) {
+	owner, _, _, gw, ok := s.sshSessionPrincipal(w, r, id)
+	if !ok {
+		return
+	}
+	var since uint64
+	if v := r.URL.Query().Get("since"); v != "" {
+		n, err := strconv.ParseUint(v, 10, 64)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, errors.New("since must be a non-negative integer offset"))
+			return
+		}
+		since = n
+	}
+	st, err := gw.AttachHTTPStream(owner, r.Header.Get(devicessh.HeaderSession), since)
+	if err != nil {
+		writeSSHSessionError(w, err)
+		return
+	}
+	st.Serve(w, r)
+}
+
+// sshSessionInputMaxBody bounds one input request: base64 of the per-request
+// input cap plus the envelope.
+const sshSessionInputMaxBody = 64 << 10
+
+// sshSessionInput delivers one ordered batch of keystrokes:
+// POST /api/devices/{id}/ssh/sessions/input {seq, data(base64)}, X-SSH-Session.
+func (s *server) sshSessionInput(w http.ResponseWriter, r *http.Request, id string) {
+	owner, _, _, gw, ok := s.sshSessionPrincipal(w, r, id)
+	if !ok {
+		return
+	}
+	var body struct {
+		Seq  uint64 `json:"seq"`
+		Data string `json:"data"`
+	}
+	if err := decodeJSONBody(w, r, sshSessionInputMaxBody, &body); err != nil {
+		var mbe *http.MaxBytesError
+		if errors.As(err, &mbe) {
+			writeError(w, http.StatusRequestEntityTooLarge, devicessh.ErrInputTooLarge)
+			return
+		}
+		writeError(w, http.StatusBadRequest, errors.New("the request must be a JSON object {seq, data}"))
+		return
+	}
+	data, err := base64.StdEncoding.DecodeString(body.Data)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, errors.New("data must be base64"))
+		return
+	}
+	if err := gw.Input(owner, r.Header.Get(devicessh.HeaderSession), body.Seq, data); err != nil {
+		writeSSHSessionError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"seq": body.Seq})
+}
+
+// sshSessionResize changes the PTY window:
+// POST /api/devices/{id}/ssh/sessions/resize {cols, rows}, X-SSH-Session.
+func (s *server) sshSessionResize(w http.ResponseWriter, r *http.Request, id string) {
+	owner, _, _, gw, ok := s.sshSessionPrincipal(w, r, id)
+	if !ok {
+		return
+	}
+	var body struct {
+		Cols int `json:"cols"`
+		Rows int `json:"rows"`
+	}
+	if err := decodeJSONBody(w, r, 1<<10, &body); err != nil {
+		writeError(w, http.StatusBadRequest, errors.New("the request must be a JSON object {cols, rows}"))
+		return
+	}
+	if err := gw.Resize(owner, r.Header.Get(devicessh.HeaderSession), body.Cols, body.Rows); err != nil {
+		writeSSHSessionError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// sshSessionClose ends the session: DELETE /api/devices/{id}/ssh/sessions, X-SSH-Session.
+func (s *server) sshSessionClose(w http.ResponseWriter, r *http.Request, id string) {
+	owner, _, _, gw, ok := s.sshSessionPrincipal(w, r, id)
+	if !ok {
+		return
+	}
+	if err := gw.CloseHTTP(owner, r.Header.Get(devicessh.HeaderSession)); err != nil {
+		writeSSHSessionError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// ---- compatibility shims for callers outside this file -----------------------
+
+func sshFingerprint(key ssh.PublicKey) string { return devicessh.Fingerprint(key) }
 
 func parsePrivateKey(pem, passphrase string) (ssh.Signer, error) {
-	if passphrase != "" {
-		return ssh.ParsePrivateKeyWithPassphrase([]byte(pem), []byte(passphrase))
-	}
-	return ssh.ParsePrivateKey([]byte(pem))
+	return devicessh.ParsePrivateKey(pem, passphrase)
 }
 
-func clampDim(v, def int) int {
-	if v <= 0 {
-		return def
-	}
-	if v > 1000 {
-		return 1000
-	}
-	return v
-}
+func clampDim(v, def int) int { return devicessh.ClampDim(v, def) }
 
-// ---- byte counter + framed writer ------------------------------------------
-
-type byteCounter struct {
-	mu      sync.Mutex
-	n       int
-	onWrite func()
-}
-
-func (c *byteCounter) add(n int) {
-	c.mu.Lock()
-	c.n += n
-	cb := c.onWrite
-	c.mu.Unlock()
-	if cb != nil {
-		cb()
-	}
-}
-func (c *byteCounter) total() int {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.n
-}
-
-type wsBinWriter struct {
-	sock *ws.Conn
-	n    *byteCounter
-}
-
-func (w *wsBinWriter) Write(p []byte) (int, error) {
-	if err := w.sock.WriteBinary(p); err != nil {
-		return 0, err
-	}
-	w.n.add(len(p))
-	return len(p), nil
-}
-
-// ---- minimal bidirectional RFC 6455 WebSocket ------------------------------
-//
-// The events.go hub is server→client text-only and never unmasks; a terminal is
-// bidirectional binary, so this is a fuller (still small) implementation:
-// fragmentation reassembly, client-frame unmasking, ping/pong, close.
+// sshServerBanner bounds the device-supplied SSH identification string before
+// it is echoed to the browser (printable ASCII, ≤ 64 characters).
+func sshServerBanner(b []byte) string { return devicessh.ServerBanner(b) }
 
 // wsTicketCtxKey carries the redeemed WebSocket ticket from withAuth (which
 // consumes it) to the handler (which checks its scope). Distinct from
@@ -578,21 +816,4 @@ var wsTicketCtxKey = wsTicketKey{}
 func wsTicketFrom(ctx context.Context) (wsticket.Ticket, bool) {
 	t, ok := ctx.Value(wsTicketCtxKey).(wsticket.Ticket)
 	return t, ok
-}
-
-// sshServerBanner bounds the device-supplied SSH identification string
-// ("SSH-2.0-Cisco-1.25") before it is echoed to the browser: printable ASCII
-// only, at most 64 characters. The device controls these bytes.
-func sshServerBanner(b []byte) string {
-	const max = 64
-	out := make([]byte, 0, len(b))
-	for _, c := range b {
-		if c >= 0x20 && c < 0x7f {
-			out = append(out, c)
-		}
-		if len(out) == max {
-			break
-		}
-	}
-	return string(out)
 }
