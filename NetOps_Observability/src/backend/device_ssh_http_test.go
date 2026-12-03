@@ -589,13 +589,18 @@ func TestDeviceSSHWebSocketBridgeEndToEnd(t *testing.T) {
 			}
 		}
 	}
-	readUntil(func() bool { return strings.Contains(out.String(), "fake-device# ") })
-	types := []string{}
-	for _, m := range text {
-		types = append(types, m["type"].(string))
+	types := func() string {
+		ts := []string{}
+		for _, m := range text {
+			ts = append(ts, m["type"].(string))
+		}
+		return strings.Join(ts, ",")
 	}
-	if strings.Join(types, ",") != "hostkey,connected" {
-		t.Fatalf("control frames %v", types)
+	// The banner and the "connected" frame race (the device writes as soon as
+	// the shell starts — as it always has); both must arrive, hostkey first.
+	readUntil(func() bool { return strings.Contains(out.String(), "fake-device# ") && len(text) >= 2 })
+	if types() != "hostkey,connected" {
+		t.Fatalf("control frames %v", types())
 	}
 	ws.send(t, 0x2, []byte("show ver\r"))
 	readUntil(func() bool { return strings.Contains(out.String(), "show ver\r") })

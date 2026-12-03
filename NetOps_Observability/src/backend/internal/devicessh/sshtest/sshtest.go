@@ -161,7 +161,7 @@ func (s *Server) channel(ch ssh.Channel, reqs <-chan *ssh.Request) {
 				s.cols, s.rows = p.Cols, p.Rows
 				s.mu.Unlock()
 			}
-			_ = req.Reply(true, nil)
+			_ = req.Reply(true, nil) // best-effort: a fake device; a failed reply surfaces as the client's error
 		case "window-change":
 			var p struct{ Cols, Rows, W, H uint32 }
 			if ssh.Unmarshal(req.Payload, &p) == nil {
@@ -171,14 +171,14 @@ func (s *Server) channel(ch ssh.Channel, reqs <-chan *ssh.Request) {
 				s.mu.Unlock()
 			}
 		case "shell":
-			_ = req.Reply(true, nil)
+			_ = req.Reply(true, nil) // best-effort: a fake device; a failed reply surfaces as the client's error
 			s.mu.Lock()
 			s.sessions++
 			s.mu.Unlock()
 			go s.shell(ch)
 		default:
 			if req.WantReply {
-				_ = req.Reply(false, nil)
+				_ = req.Reply(false, nil) // best-effort: refusing an unknown request; nothing to do on failure
 			}
 		}
 	}
@@ -209,7 +209,7 @@ func (s *Server) shell(ch ssh.Channel) {
 			}
 			switch string(line) {
 			case "exit":
-				_, _ = ch.SendRequest("exit-status", false, make([]byte, 4))
+				_, _ = ch.SendRequest("exit-status", false, make([]byte, 4)) // best-effort: the shell is ending either way
 				return
 			case "flood":
 				chunk := bytes.Repeat([]byte("x"), 32<<10)
