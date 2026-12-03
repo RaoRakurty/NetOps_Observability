@@ -9,7 +9,7 @@
 // confirmation; the WebGL renderer falls back to DOM.
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { TerminalSession, sshSocketUrl, terminalOptions, type SessionDeps, type TerminalLike } from "./session";
+import { SOCKET_BLOCKED_MESSAGE, TerminalSession, sshSocketUrl, terminalOptions, type SessionDeps, type TerminalLike } from "./session";
 import { DEFAULT_PREFS } from "./prefs";
 
 class FakeSocket {
@@ -158,6 +158,16 @@ describe("TerminalSession — reconnect and cleanup", () => {
     await s.connect(CREDS);
     expect(s.getState()).toMatchObject({ phase: "error", message: "Could not start the terminal session.", canReconnect: true });
     expect(sockets).toHaveLength(0);
+  });
+
+  it("a socket that fails before opening blames the path, not the feature, and offers Reconnect", async () => {
+    const s = new TerminalSession("dev-1", DEFAULT_PREFS, deps());
+    await s.mount(document.createElement("div"));
+    await s.connect(CREDS);
+    sockets[0].onerror?.();
+    sockets[0].drop();
+    expect(s.getState()).toMatchObject({ message: SOCKET_BLOCKED_MESSAGE, messageKind: "error", canReconnect: true });
+    expect(SOCKET_BLOCKED_MESSAGE).not.toMatch(/turned on/i);
   });
 
   it("dispose closes the socket, disposes the terminal and wipes the credentials", async () => {
