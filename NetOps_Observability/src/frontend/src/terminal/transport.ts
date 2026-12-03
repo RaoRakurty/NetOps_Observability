@@ -255,8 +255,10 @@ export class HttpStreamTransport implements Transport {
         headers: this.headers({ "Content-Type": "application/json" }),
         body: JSON.stringify({ ticket, ...frame, fallback }),
       });
-    } catch (e) {
-      return { ok: false, kind: "network", message: e instanceof Error ? e.message : "network error" };
+    } catch {
+      // A fetch that throws never reached Correlix; the browser's own text
+      // ("Failed to fetch", "NetworkError…") says nothing more (tracker 293).
+      return { ok: false, kind: "network", message: "no response from Correlix" };
     }
     if (!res.ok) {
       const message = await errorText(res);

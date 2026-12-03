@@ -68,7 +68,7 @@ class FakeGateway {
   fetch = async (path: string, init: { method: string; body?: string; headers?: Record<string, string>; signal?: AbortSignal }): Promise<HttpResponseLike> => {
     this.calls.push({ path, method: init.method, body: init.body, headers: init.headers ?? {} });
     if (path.endsWith("/ssh/sessions") && init.method === "POST") {
-      if (this.createFails === "network") throw new TypeError("Failed to fetch");
+      if (this.createFails === "network") throw new TypeError("no response from Correlix");
       return this.res(this.createStatus, this.createBody);
     }
     if (path.includes("/stream?")) {
@@ -291,14 +291,14 @@ describe("TerminalSession — automatic HTTPS-streaming fallback", () => {
     const s = new TerminalSession("dev-1", DEFAULT_PREFS, deps({ wsOpenTimeoutMs: 20 }));
     await s.mount(document.createElement("div"));
     await s.connect(CREDS);
-    expect(s.getState()).toMatchObject({ phase: "error", canReconnect: true, message: bothTransportsFailedMessage("skipped", "Failed to fetch") });
+    expect(s.getState()).toMatchObject({ phase: "error", canReconnect: true, message: bothTransportsFailedMessage("skipped", "no response from Correlix") });
     // The memory is dropped so Reconnect tries the WebSocket again.
     expect(store.getItem(WS_BLOCKED_KEY)).toBeNull();
 
     await s.reconnect();
     expect(sockets).toHaveLength(1);
     await until(() => s.getState().phase === "error", "the second failure");
-    expect(s.getState().message).toBe(bothTransportsFailedMessage("timeout", "Failed to fetch"));
+    expect(s.getState().message).toBe(bothTransportsFailedMessage("timeout", "no response from Correlix"));
     expect(s.getState().message).toMatch(/WebSocket did not open in time.*HTTPS.*failed too/);
   });
 });
