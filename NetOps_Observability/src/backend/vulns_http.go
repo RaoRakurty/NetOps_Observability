@@ -207,7 +207,23 @@ func osProbeSysDescr(ctx context.Context, addr string) (string, string) {
 // and this rung runs strictly less than config capture already does (one
 // `show version` instead of a whole running-config).
 type osProbeSSHRunner struct {
-	gw *configstore.SSHGateway
+	gw osProbeGateway
+}
+
+// osProbeGateway is the part of the config-capture SSH gateway the rung uses
+// (an interface so the exec-vs-PTY choice is testable without a device).
+type osProbeGateway interface {
+	Run(ctx context.Context, dev configstore.Device, command string, maxBytes int64) (string, error)
+	RunInteractive(ctx context.Context, dev configstore.Device, command string, maxBytes int64) (string, error)
+}
+
+// osProbeGatewayOf keeps a nil gateway a NIL interface (a typed nil would pass
+// the runner's nil check and dereference at probe time).
+func osProbeGatewayOf(g *configstore.SSHGateway) osProbeGateway {
+	if g == nil {
+		return nil
+	}
+	return g
 }
 
 // Run implements osprobe.CommandRunner.
@@ -226,11 +242,27 @@ func (r osProbeSSHRunner) Run(ctx context.Context, t osprobe.Target, command str
 	// error counter and in the log once per cool-down, which is the noise that
 	// makes a real failure invisible. The gateway resolves credentials before it
 	// dials, so "none" costs no connection.
-	out, err := r.gw.Run(ctx, configstore.Device{
+	dev := configstore.Device{
 		ID: t.DeviceID, Name: t.Name, Address: t.Address,
 		Vendor: t.Vendor, OS: t.OSText, TenantID: t.TenantID,
 		Port: envInt(configstore.EnvSSHPort, 22),
-	}, command, osProbeMaxCommandBytes)
+	}
+	var (
+		out string
+		err error
+	)
+	// A CLI that answers no SSH exec (the vendor profile's interactive capture
+	// dialect — Viptela vEdge prints nothing to an exec) is driven through the
+	// gateway's PTY path with the dialect's closed pager-off suffix: the SAME
+	// read-only command, the same credentials and host-key pinning.
+	if interactive, suffix := configstore.CaptureInteractive(configstore.VendorFromPlatform(dev.Platform())); interactive {
+		if suffix != "" {
+			command += " " + suffix
+		}
+		out, err = r.gw.RunInteractive(ctx, dev, command, osProbeMaxCommandBytes)
+	} else {
+		out, err = r.gw.Run(ctx, dev, command, osProbeMaxCommandBytes)
+	}
 	if errors.Is(err, configstore.ErrNoCredential) {
 		return "", fmt.Errorf("%w: no backup login for this device", osprobe.ErrNotConfigured)
 	}
@@ -255,7 +287,7 @@ func (s *server) buildOSVersionLadder() {
 	// model) on the same visit; its own non-fatal failures — an identity command
 	// that timed out on a device whose version was read fine — go to the SAME
 	// structured sink as the ladder's, so one operator view covers both.
-	sshRung := osprobe.NewSSHSource(osProbeSSHRunner{gw: s.configGateway()}, reg)
+	sshRung := osprobe.NewSSHSource(osProbeSSHRunner{gw: osProbeGatewayOf(s.configGateway())}, reg)
 	sshRung.Logf = func(msg string, fields map[string]any) { logWarn("osprobe", msg, fields) }
 	// The SNMP rung reads the chassis serial + model the SNMP poller publishes
 	// from the device's own ENTITY-MIB (collectors.FetchChassisIdentityMap) —

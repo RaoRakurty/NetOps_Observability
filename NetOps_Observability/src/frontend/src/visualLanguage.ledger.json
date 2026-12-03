@@ -431,12 +431,6 @@
     "stateBadges": 0,
     "reason": "visual-language phase 3 A/B area — pending its sweep"
   },
-  "pages/VulnerabilityManagement.tsx": {
-    "colours": 3,
-    "hueMaps": 0,
-    "stateBadges": 0,
-    "reason": "visual-language phase 3 residual — replace with tokens / StatusChip when the page is next touched"
-  },
   "pages/WanCircuits.tsx": {
     "colours": 6,
     "hueMaps": 0,

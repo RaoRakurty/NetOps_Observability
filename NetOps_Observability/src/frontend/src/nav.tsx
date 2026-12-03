@@ -383,20 +383,24 @@ export const NAV: NavSection[] = [
       { id: "saved", label: "Saved Searches", icon: "bookmark", render: () => <SavedSearches /> },
     ],
   },
-  // ── Security (P3-T8) ────────────────────────────────────────────────────────
+  // ── Security (P3-T8) ────────────────────────────────────────────────────
   // Three leaves (owner decisions 2026-12-03, security is self-contained):
-  // Overview, Vulnerabilities, Compliance. Exposure Stories was removed (no
-  // security verdict is correlation evidence any more); Exposures and Detection
-  // Rules became tabs of Compliance ("Exposures", "Rules"). Threat Detection
-  // and Saved Views were removed on 2026-12-02 (security PR0). Every old link
-  // aliases below. "vuln" is untouched.
+  // Overview, Advisories & Exposures, Compliance. Exposure Stories was removed
+  // (no security verdict is correlation evidence any more); Exposures and
+  // Detection Rules became tabs of Compliance ("Exposures", "Rules").
+  // "Vulnerabilities" became "Advisories & Exposures" (A2+A3: vendor PSIRT
+  // advisories matched to device versions). Threat Detection and Saved Views
+  // were removed on 2026-12-02 (security PR0). Every old link aliases below.
   {
     id: "security",
     label: "Security",
     icon: "shield",
     children: [
       { id: "overview", label: "Security Overview", icon: "shield", render: () => <SecurityOverview /> },
-      { id: "vuln", label: "Vulnerabilities", icon: "bug", render: () => <VulnerabilityManagement /> },
+      // "Vulnerabilities" became "Advisories & Exposures" (A2+A3, 2026-12-03):
+      // vendor PSIRT advisories matched to device versions. The old
+      // #/security/vuln aliases here (LEGACY_ROUTE_ALIAS).
+      { id: "advisories", label: "Advisories & Exposures", icon: "bug", render: () => <VulnerabilityManagement /> },
       {
         id: "compliance", label: "Compliance", icon: "clipboard-check", render: () => <SecurityCompliance />,
         collapsible: true, // owner 2026-11-30
@@ -827,6 +831,8 @@ const LEGACY_ROUTE_ALIAS: Record<string, string> = {
   // page's Events tab, which Logs opens on by default, so old bookmarks and
   // drills land there. Active alerts live on Operations → Active Alerts.
   "explore/events": "explore/logs",
+  // Vulnerabilities → Advisories & Exposures (2026-12-03).
+  "security/vuln": "security/advisories",
   // Security → Threat Detection and Saved Views were removed (owner
   // 2026-12-02, security PR0): the flow threat rules fired on Correlix's own
   // polling, and no tenant had saved a view. Detections land on the Security

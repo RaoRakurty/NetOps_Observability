@@ -9,7 +9,7 @@ sidebar_position: 20
 
 # REST API reference
 
-Correlix publishes 213 documented operations across 20 groups. The table below is generated from the route table the server itself serves, so it cannot drift from the running API.
+Correlix publishes 220 documented operations across 21 groups. The table below is generated from the route table the server itself serves, so it cannot drift from the running API.
 
 Fetch the machine-readable document from your own deployment:
 
@@ -214,6 +214,13 @@ A request without a credential is refused with `401` and the body `{"error":"mis
 | `GET` | `/api/devices/&#123;id&#125;/pcap/&#123;capture_id&#125;` | One capture's status: running \| stored \| failed, with packets, bytes and the filter it ran with |
 | `GET` | `/api/devices/&#123;id&#125;/pcap/&#123;capture_id&#125;/download` | Stream the unsealed capture as application/vnd.tcpdump.pcap (infrastructure:write; audited as a sensitive reveal) |
 
+## Platform
+
+| Method | Path | What it does |
+|---|---|---|
+| `GET` | `/api/platform/advisory-sources` | Vendor advisory sync status per source (platform owner). |
+| `POST` | `/api/platform/advisory-sources` | Start a vendor advisory sync now (platform owner; at most once a minute). |
+
 ## Protocols
 
 | Method | Path | What it does |
@@ -243,6 +250,9 @@ A request without a credential is refused with `401` and the body `{"error":"mis
 
 | Method | Path | What it does |
 |---|---|---|
+| `GET` | `/api/advisories` | Vendor advisories matched to the caller's devices, by advisory or by device (view=advisory\|device), with sync freshness. |
+| `GET` | `/api/advisories/detail` | One vendor advisory (source, id) with the caller's matched devices and the vendor's remediation text. |
+| `GET` | `/api/advisories/device` | One device's advisory matches and assessment; 404 outside the caller's scope. |
 | `GET` | `/api/security/compliance` | One independent scorecard per ENABLED framework, computed by projecting the tenant's current findings onto that framework's requirements through the canonical 800-53 control. score_percent is null (never 0%) when nothing in a framework's scope was assessed |
 | `GET` | `/api/security/findings` | List security findings (cursor-paged; current=true collapses to the latest verdict per finding identity) |
 | `GET` | `/api/security/findings/facets` | Facet counts by severity/status/seam/framework/evidence class |
@@ -252,7 +262,7 @@ A request without a credential is refused with `401` and the body `{"error":"mis
 | `PUT` | `/api/security/frameworks` | Choose which compliance frameworks the caller's tenant is assessed against (administration:write; body is [&#123;framework_id, enabled&#125;] over a closed vocabulary; the owner is stamped from the token and the cross-tenant view is refused) |
 | `GET` | `/api/security/lane/status` | Security producer lane status: last scan id/time/outcome per tenant (own-only; cross-tenant for the platform admin) |
 | `GET` | `/api/security/posture` | Assessment coverage and last scan for the caller's tenant |
-| `GET` | `/api/security/rules` | Detection catalog with the tenant's enable state |
+| `GET` | `/api/security/rules` | Detection catalog with the tenant's enable state (mitre is an ARRAY of ATT&CK technique ids, omitted when the rule carries none) |
 | `PUT` | `/api/security/rules` | Enable/disable detections for the caller's tenant (administration:write) |
 | `POST` | `/api/security/scan` | Queue a bounded security scan for the caller's own tenant (administration:write; 429 when one is already queued or running) |
 
@@ -305,6 +315,7 @@ A request without a credential is refused with `401` and the body `{"error":"mis
 | `POST` | `/api/incidents/&#123;id&#125;/tac/escalate/confirm` | CLICK TWO: the human-approved submit, and the only route in this subtree that can cause a vendor case to exist. It re-applies the blockers to the form you actually submitted, so completing a field on the screen works and leaving it blank still refuses by name; then it opens the case, attaches the bundle where the connector can, and records the case id, URL and status on the incident (infrastructure:write, elevated identity; audited) |
 | `POST` | `/api/incidents/&#123;id&#125;/tac/escalate/dry-run` | Prove this tenant's setup BEFORE the first real case: authenticate against the configured endpoint with the stored credential (a real, read-only call), then build the case payload a submit would send, run every validation the vendor's own schema and Correlix's required-field table impose, and show the exact request(s) — field by field, with the vendor's own field names where your onboarding bound them and every secret redacted. It creates, updates and attaches NOTHING. A pass proves the credential is accepted and the payload is complete; entitlement is still evaluated when the case is actually opened, and the report says so (infrastructure:write; audited) |
 | `POST` | `/api/incidents/&#123;id&#125;/tac/escalate/prepare` | Build the redacted bundle and the pre-filled case form for the chosen route, and report whether the case could be opened. It sends NOTHING. The form arrives already carrying the serial and model from the device record and the contract and contact from your tenant's Ticket-delivery settings; anything the vendor demands and Correlix does not have is returned as a NAMED blocker with the vendor's own reason and the place it is set (infrastructure:write; audited) |
+| `GET` | `/api/incidents/&#123;id&#125;/tac/output` | One collected command's output, by its position in the capture (?index=N). Returns `raw` — the output exactly as collected, already redacted by the platform at capture, at most 256 KB with `truncated` set beyond that — and, when one of this tenant's output views applies, `view`: the same text with the views' extra hiding applied and any picked-out fields as a table. The view is computed from the raw text on every read and never stored; a view that cannot be applied in full is withheld (`view_withheld`), never returned half-applied. The capture and every TAC bundle keep the raw output. Another tenant's incident, nothing collected, or an index outside the capture all answer 404 (infrastructure:read; audited as sensitive) |
 | `POST` | `/api/incidents/&#123;id&#125;/tac/plan` | Build the read-only command plan for a class on one of the caller's own devices: the vendor baseline set, the class deep-dive set, Correlix's own topology context, the size/time ceiling and the redaction note — shown BEFORE anything runs. Intents this dialect does not bind are listed as unbound; a platform with no authored plan runs nothing and says so rather than rendering another vendor's commands (infrastructure:read; audited) |
 | `GET` | `/api/tac/captures` | This tenant's saved CAPTURES — a capture is a named list of commands — optionally narrowed to one CLI dialect with ?dialect=. A saved capture IS a command template: the same store, the same per-tenant isolation, and another tenant's capture is never listed (infrastructure:read) |
 | `POST` | `/api/tac/captures` | Save a capture as one of this tenant's templates, so it is offered on the next escalation for that platform. The owner is stamped from the token — the body has no tenant field — and every command is validated server-side before the row exists (infrastructure:write; audited) |
@@ -321,6 +332,12 @@ A request without a credential is refused with `401` and the body `{"error":"mis
 | `GET` | `/api/tac/learning/candidates/&#123;id&#125;` | One signature candidate. A cross-tenant or unknown id answers the same 404 (infrastructure:read) |
 | `PUT` | `/api/tac/learning/candidates/&#123;id&#125;` | Revise a candidate. Identity and provenance are immutable across the edit (id, owner, author, creation time); the whole proposal is re-validated and one refused command fails the whole request, naming the line (infrastructure:write; audited) |
 | `GET` | `/api/tac/learning/export` | This tenant's candidates for one dialect (?dialect=, required) rendered as the research YAML scripts/tac-merge-research.py consumes — an attachment a human reviews and merges. It changes nothing: the shipped catalogue, the V1 replay pin and the doc_claimed verification gate are untouched by an export (infrastructure:read; audited) |
+| `GET` | `/api/tac/output-views` | This tenant's output views — for one show command (or every command), the fields to pick out into a table, the extra text to hide on top of Correlix's own redaction, and the column names to use — with the platform list, the fixed mask and every limit. Per-tenant data: a cross-tenant principal must scope into a tenant first, and another tenant's view is never listed (infrastructure:read) |
+| `POST` | `/api/tac/output-views` | Save an output view. The owner is stamped from the token — the body has no tenant field. Four checks run before the row exists, each refusal named: SHAPE (sizes, printable patterns, counts), PATTERN (RE2 syntax — no backreferences, no lookaround, no code), COMPLEXITY (a small compiled program, repeats of at most 64, no pattern that can match an empty string, fields that the pattern names) and SCOPE (a read-only show command; a view that picks out fields must name its command; a known platform). One view per platform and command — a second is a 409; at most 100 per tenant (infrastructure:write; audited) |
+| `POST` | `/api/tac/output-views/preview` | Try an UNSAVED output view on pasted text (&#123;view, sample, command?&#125;): the same checks and the same engine a saved view goes through, so the result is what the saved view will show. Sample at most 64 KB. It reads no stored view and stores nothing (infrastructure:read) |
+| `DELETE` | `/api/tac/output-views/&#123;id&#125;` | Remove one of this tenant's output views. Captured output is unaffected — a view never changed it (infrastructure:write; audited) |
+| `GET` | `/api/tac/output-views/&#123;id&#125;` | One output view. A cross-tenant, unknown or malformed id answers the same 404 (infrastructure:read) |
+| `PUT` | `/api/tac/output-views/&#123;id&#125;` | Replace an output view's content. The same four checks run; identity (id, owner, author, creation time) is immutable and the version increments. Another tenant's id is a 404 (infrastructure:write; audited) |
 | `DELETE` | `/api/tac/routing` | Remove this tenant's TAC routing record. Escalations still work; they simply arrive with nothing pre-filled (infrastructure:write; audited) |
 | `GET` | `/api/tac/routing` | This tenant's TAC routing: the named human a vendor calls back, which connector carries which vendor's cases, the preferred capture per CLI dialect, and the support contracts a case is entitled with (per vendor, and per device serial where a vendor entitles per chassis). Per-tenant data: a cross-tenant principal must scope into a tenant first (infrastructure:read) |
 | `PUT` | `/api/tac/routing` | Save this tenant's TAC routing. The owner is stamped from the token — the body has no tenant field and an unknown field is refused — every free-text field is bounded, a route naming a connector this platform does not have is refused, and a record that ends up holding nothing is REMOVED so a tenant that cleared its last setting reads exactly like one that never made any (infrastructure:write; audited) |

@@ -1183,8 +1183,8 @@
           "security/vulnerabilities"
         ]
       },
-      "nav": "security/vuln",
-      "notes": "nav-leaf coverage (N-G1): Security \u2192 Vulnerabilities"
+      "nav": "security/advisories",
+      "notes": "nav-leaf coverage (N-G1): Security \u2192 Advisories & Exposures (formerly Vulnerabilities)"
     },
     {
       "id": "docs-090",

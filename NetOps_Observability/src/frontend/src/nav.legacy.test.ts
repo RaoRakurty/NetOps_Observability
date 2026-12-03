@@ -95,8 +95,8 @@ const LEGACY: [string, string, string][] = [
   ["#/investigate/flowtrace", "investigate", "paths"],
   ["#/investigate/tunnels", "investigate", "paths"],
   ["#/investigate/wan-paths", "investigate", "paths"],
-  // Security (unchanged ids)
-  ["#/security/vuln", "security", "vuln"],
+  // Security — Vulnerabilities became Advisories & Exposures (2026-12-03).
+  ["#/security/vuln", "security", "advisories"],
   // Threat Detection and Saved Views were removed (owner 2026-12-02).
   ["#/security/threat", "security", "overview"],
   ["#/security/threat/behavior", "explore", "flows"],

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"time"
 
 	"netops/backend/internal/advisory"
 	"netops/backend/internal/secfindings"
@@ -23,9 +24,16 @@ type LocalProvider struct {
 	sources []string
 	store   Store
 
-	mu     sync.Mutex
-	idx    *Index
-	stamps string
+	// StampTTL lets index() reuse the cached index without re-reading the
+	// store's stamps for this long (0 = check on every call). Checking the
+	// stamps lists every source directory, so a caller that assesses a whole
+	// fleet sets a TTL and calls Refresh once per pass instead.
+	StampTTL time.Duration
+
+	mu      sync.Mutex
+	idx     *Index
+	stamps  string
+	checked time.Time
 }
 
 // NewLocalProvider builds a provider named name over the given corpus
@@ -58,8 +66,32 @@ func NewCiscoCSAFProvider(store Store) (*LocalProvider, error) {
 // Name implements advisory.VendorAdvisoryProvider.
 func (p *LocalProvider) Name() string { return p.name }
 
+// Refresh re-reads the store's stamps now, rebuilds the index if they
+// changed, and returns the stamp string the index now reflects.
+func (p *LocalProvider) Refresh(ctx context.Context) (string, error) {
+	if _, err := p.rebuild(ctx); err != nil {
+		return "", err
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.stamps, nil
+}
+
 // index returns the cached index, rebuilding it when the store changed.
 func (p *LocalProvider) index(ctx context.Context) (*Index, error) {
+	if p.StampTTL > 0 {
+		p.mu.Lock()
+		if p.idx != nil && time.Since(p.checked) < p.StampTTL {
+			ix := p.idx
+			p.mu.Unlock()
+			return ix, nil
+		}
+		p.mu.Unlock()
+	}
+	return p.rebuild(ctx)
+}
+
+func (p *LocalProvider) rebuild(ctx context.Context) (*Index, error) {
 	var b strings.Builder
 	for _, s := range p.sources {
 		st, err := p.store.Stamp(ctx, s)
@@ -72,6 +104,7 @@ func (p *LocalProvider) index(ctx context.Context) (*Index, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.idx != nil && p.stamps == stamps {
+		p.checked = time.Now()
 		return p.idx, nil
 	}
 	var all []Advisory
@@ -82,7 +115,7 @@ func (p *LocalProvider) index(ctx context.Context) (*Index, error) {
 		}
 		all = append(all, advs...)
 	}
-	p.idx, p.stamps = BuildIndex(all), stamps
+	p.idx, p.stamps, p.checked = BuildIndex(all), stamps, time.Now()
 	return p.idx, nil
 }
 

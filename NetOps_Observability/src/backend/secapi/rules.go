@@ -92,7 +92,7 @@ func Catalog() []Rule {
 	// one is enabling/disabling that provider's findings for the tenant. They
 	// are listed under their provider ids so the toggle addresses something
 	// real rather than a synthetic label.
-	for _, src := range []string{advisory.SourceOfflineFeed, advisory.SourceCiscoCSAF} {
+	for _, src := range []string{advisory.SourceOfflineFeed, advisory.SourceVendorPSIRT} {
 		out = append(out, Rule{
 			RuleID: src, Family: FamilyAdvisory, Enabled: true,
 			// A CVE either applies to the running version or it does not — the

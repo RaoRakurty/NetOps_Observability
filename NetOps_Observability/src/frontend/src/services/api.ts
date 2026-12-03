@@ -2163,6 +2163,136 @@ export type VulnsResponse = {
   unassessed?: VulnUnassessed[];
 };
 
+// ---------- Advisories & Exposures (vendor PSIRT sync + per-tenant matches) ----------
+
+export type AdvisoryMatchState =
+  | "affected_exposed" | "affected_feature_not_configured" | "affected_exposure_not_checked"
+  | "not_affected" | "unassessed";
+
+export type AdvisorySyncSource = {
+  id: string;
+  vendors: string[];
+  state: string;
+  last_success: string | null;
+  docs: number;
+};
+
+export type AdvisorySync = {
+  enabled: boolean;
+  state: "never_synced" | "ok" | "partial" | "unreachable" | "disabled";
+  last_success: string | null;
+  sources: AdvisorySyncSource[];
+  legacy_feed: boolean;
+};
+
+export type AdvisoryDeviceRef = {
+  device_id: string;
+  device_name: string;
+  state: AdvisoryMatchState;
+  reason?: string;
+  matched_version?: string;
+  first_seen: string;
+};
+
+export type AdvisoryItem = {
+  source: string;
+  advisory_id: string;
+  title: string;
+  url?: string;
+  severity: string;
+  cvss: number;
+  kev: boolean;
+  critical: boolean;
+  cves: string[];
+  affected: number;
+  devices: AdvisoryDeviceRef[];
+};
+
+export type AdvisoryMatch = {
+  device_id: string;
+  source: string;
+  advisory_id: string;
+  cves: string[];
+  state: AdvisoryMatchState;
+  reason?: string;
+  matched_version?: string;
+  severity: string;
+  cvss: number;
+  kev: boolean;
+  critical: boolean;
+  title?: string;
+  url?: string;
+  first_seen: string;
+  last_evaluated: string;
+};
+
+export type AdvisoryDevice = {
+  device_id: string;
+  device_name: string;
+  vendor?: string;
+  product?: string;
+  version?: string;
+  assessment: "affected" | "not_affected" | "unassessed" | "not_evaluated";
+  reason?: string;
+  critical: number;
+  matches: AdvisoryMatch[];
+};
+
+export type AdvisorySummary = {
+  devices: number;
+  assessed: number;
+  unassessed: number;
+  version_unknown: number;
+  affected_devices: number;
+  advisories: number;
+  critical_advisories: number;
+  kev_advisories: number;
+  by_severity: Record<string, number>;
+};
+
+export type AdvisoriesResponse = {
+  view: "advisory" | "device";
+  summary: AdvisorySummary;
+  sync: AdvisorySync;
+  advisories?: AdvisoryItem[];
+  devices?: AdvisoryDevice[];
+  page: { limit: number; offset: number; total: number; complete: boolean };
+};
+
+export type AdvisorySourceStatus = {
+  id: string;
+  vendors: string[];
+  kind: string;
+  state: string;
+  last_success: string | null;
+  last_error?: string;
+  docs: number;
+  backlog: number;
+  cadence: string;
+  coverage?: string;
+  gap?: string;
+};
+
+export type AdvisoryRemediation = { category: string; text?: string; url?: string };
+
+export type AdvisoryDetail = {
+  source: string;
+  advisory_id: string;
+  title?: string;
+  summary?: string;
+  url?: string;
+  publisher?: string;
+  published?: string;
+  severity?: string;
+  cvss?: number;
+  kev?: boolean;
+  critical?: boolean;
+  critical_reasons?: string[];
+  cves?: string[];
+  remediations?: AdvisoryRemediation[];
+  devices: AdvisoryDeviceRef[];
+};
+
 // ---------- Compliance Monitoring (build-order #14) ----------
 
 export type ComplianceFinding = {
@@ -7691,6 +7821,15 @@ export const api = {
   // Path Behavior Health — adaptive baseline-relative path scoring (worst-first).
   pathsHealth: () => request<PathHealthResponse>(`/api/paths/health`),
   vulns: (limit = 500) => request<VulnsResponse>(`/api/vulns?limit=${limit}`),
+  advisories: (view: "advisory" | "device" = "advisory", limit = 1000) =>
+    request<AdvisoriesResponse>(`/api/advisories?view=${view}&limit=${limit}`),
+  advisoryDevice: (id: string) =>
+    request<AdvisoryDevice>(`/api/advisories/device?id=${encodeURIComponent(id)}&state=all`),
+  // Platform owner only (403 for everyone else): the sync's per-source status.
+  advisorySources: () => request<{ enabled: boolean; sources: AdvisorySourceStatus[] }>(`/api/platform/advisory-sources`),
+  advisorySyncNow: () => request<{ started: boolean }>(`/api/platform/advisory-sources`, { method: "POST" }),
+  advisoryDetail: (source: string, id: string) =>
+    request<AdvisoryDetail>(`/api/advisories/detail?source=${encodeURIComponent(source)}&id=${encodeURIComponent(id)}`),
   compliance: (limit = 500) => request<ComplianceResponse>(`/api/compliance?limit=${limit}`),
 
   // Copilot
