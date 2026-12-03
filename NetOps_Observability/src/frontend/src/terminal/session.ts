@@ -101,6 +101,10 @@ export interface SessionDeps {
 
 /** The WebSocket URL for a device terminal. The ONLY credential in it is the
  *  one-time ticket — never the session JWT. */
+/** Shown when the WebSocket fails before it opens, after a ticket was issued. */
+export const SOCKET_BLOCKED_MESSAGE =
+  "Couldn't open a live connection to Correlix. A proxy, VPN or firewall between your browser and Correlix may be blocking WebSockets.";
+
 export function sshSocketUrl(deviceId: string, ticket: string, loc: { protocol: string; host: string } = location): string {
   const proto = loc.protocol === "https:" ? "wss:" : "ws:";
   return `${proto}//${loc.host}/api/devices/${encodeURIComponent(deviceId)}/ssh?ticket=${encodeURIComponent(ticket)}`;
@@ -322,7 +326,12 @@ export class TerminalSession {
       if (!this.disposed) this.term?.writeln("\r\n\x1b[2m— session closed —\x1b[0m");
     };
     ws.onerror = () => {
-      if (this.state.phase !== "open") this.set({ message: "The connection to the gateway failed. Is device login turned on?", messageKind: "error" });
+      // The ticket was just issued, so device login is on and the operator is
+      // signed in: a socket that fails before it opens is the BROWSER failing
+      // to reach Correlix over a WebSocket — typically a proxy, VPN or TLS-
+      // inspecting gateway that passes HTTPS but drops the Upgrade (lab,
+      // 2026-12-03: tickets reached nginx, no socket ever did). Say that.
+      if (this.state.phase !== "open") this.set({ message: SOCKET_BLOCKED_MESSAGE, messageKind: "error" });
     };
   }
 
