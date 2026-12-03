@@ -327,6 +327,15 @@ func TestRedactMasksDeviceSyslogUsernames(t *testing.T) {
 			if again := Redact(got); again != got {
 				t.Errorf("not idempotent: %q then %q", got, again)
 			}
+			// The people-facing filter masks the same person and keeps the
+			// same diagnostic part.
+			u := RedactUsernames(tc.in)
+			if strings.Contains(u, "fixture-person") || !strings.Contains(u, tc.keeps) {
+				t.Errorf("RedactUsernames = %q", u)
+			}
+			if again := RedactUsernames(u); again != u {
+				t.Errorf("RedactUsernames not idempotent: %q then %q", u, again)
+			}
 		})
 	}
 }
@@ -414,5 +423,21 @@ func TestRedactSecretsMasksTheUserOfAConfdSNMPSession(t *testing.T) {
 		if got := RedactSecrets(in); got != in {
 			t.Errorf("a person's session account was masked: %q", got)
 		}
+	}
+}
+
+// RedactUsernames leaves a MAC address readable (it is not a person) and still
+// masks the person and a credential on the same line.
+func TestRedactUsernamesKeepsOperationalIdentifiers(t *testing.T) {
+	in := "%DOT1X-5-SUCCESS: client aa:bb:cc:dd:ee:ff user=fixture-person password=hunter2"
+	got := RedactUsernames(in)
+	if !strings.Contains(got, "aa:bb:cc:dd:ee:ff") {
+		t.Errorf("the MAC was masked: %q", got)
+	}
+	if strings.Contains(got, "fixture-person") || strings.Contains(got, "hunter2") {
+		t.Errorf("a person or a credential survived: %q", got)
+	}
+	if note := "Telnet was enabled (by a device user — open Correlix for who)"; RedactUsernames(note) != note {
+		t.Errorf("the notifier's own device-user phrase was mangled: %q", RedactUsernames(note))
 	}
 }

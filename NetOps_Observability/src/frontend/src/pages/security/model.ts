@@ -22,7 +22,7 @@
 import type {
   SecBenchmarkCitation, SecCompliance, SecFacets, SecFinding, SecFindingQuery,
   SecFindingsPage, SecFramework, SecFrameworkCatalog, SecFrameworkCoverage,
-  SecFrameworkToggle, SecPosture, SecRule, SecRuleToggle, SecTrend, CorrObject, Seam,
+  SecFrameworkToggle, SecPosture, SecRule, SecRuleToggle, SecTrend, Seam,
 } from "../../services/api";
 
 // ── verdict / severity vocabulary ───────────────────────────────────────────
@@ -47,6 +47,25 @@ export const VERDICT_LABEL: Record<Verdict, string> = {
   unassessed: "Unassessed",
 };
 
+// ── tracker 310: a platform with no rules is NOT CHECKED ───────────────────
+// The hardening engine emits ONE coverage finding for a device whose vendor
+// has zero rule bindings in this deployment's catalogue (Unknown, category
+// "coverage"). Before it, such a device produced no finding at all and read as
+// clean. It must read as "not checked" everywhere, never pass or compliant.
+export const RULE_NO_RULES_FOR_PLATFORM = "no-rules-for-platform";
+export const NOT_CHECKED_NO_RULES = "Not checked: no rules for this platform";
+
+export function isNoRulesForPlatform(f: Pick<SecFinding, "raw_rule_id" | "control">): boolean {
+  return f.raw_rule_id === RULE_NO_RULES_FOR_PLATFORM || f.control === RULE_NO_RULES_FOR_PLATFORM;
+}
+
+/** The title a finding row shows. The no-rules coverage finding always reads
+ *  as "Not checked", whatever title an older producer stamped on it. */
+export function findingTitle(f: Pick<SecFinding, "control_title" | "control" | "raw_rule_id">): string {
+  if (isNoRulesForPlatform(f)) return NOT_CHECKED_NO_RULES;
+  return f.control_title || f.control || f.raw_rule_id || "Untitled check";
+}
+
 export function verdictTone(v: Verdict): Tone {
   return v === "fail" ? "bad" : v === "warn" ? "warn" : v === "pass" ? "good" : "";
 }
@@ -68,58 +87,19 @@ export function evidenceClassLabel(c?: string): string {
     case "posture": return "Hardening & posture";
     case "exposure": return "Seam exposure";
     // The threat lane was removed (owner 2026-12-02, security PR0). Findings
-    // it stored before then still carry the class and still render by name.
+    // it stored before then still carry the class; they render as what they
+    // are now — the output of a retired lane — not as a live detection.
     case "signal":
-    case "threat": return "Threat detections";
+    case "threat": return "Retired lane (no longer produced)";
     case "": return "Unclassified";
     default: return c as string;
   }
 }
 
-// ── CTEM funnel ─────────────────────────────────────────────────────────────
-
-export type FunnelStage = {
-  key: keyof SecPosture["funnel"];
-  label: string;
-  value: number;
-  caption: string;
-  /** The Correlix-differentiated stage (live validation) — badged in the UI. */
-  correlix?: boolean;
-  /** % of the PRECEDING stage, or null when there is no honest denominator. */
-  ofPrevious: number | null;
-};
-
-const FUNNEL_DEF: { key: keyof SecPosture["funnel"]; label: string; caption: string; correlix?: boolean }[] = [
-  { key: "scope", label: "Scope", caption: "assets in scope" },
-  { key: "discover", label: "Discover", caption: "current findings" },
-  { key: "prioritize", label: "Prioritize", caption: "high or critical" },
-  { key: "validate", label: "Validate", caption: "live-confirmed reachable", correlix: true },
-  { key: "mobilize", label: "Mobilize", caption: "owner assigned" },
-];
-
 const num = (v: unknown): number => {
   const n = Number(v);
   return Number.isFinite(n) && n >= 0 ? n : 0;
 };
-
-/**
- * Funnel arithmetic. Each stage carries its share of the PREVIOUS stage — the
- * only ratio the payload can honestly support. A zero (or missing) predecessor
- * yields null, not a divide-by-zero 0% that would read as "nothing got through".
- */
-export function funnelStages(p: SecPosture | null): FunnelStage[] {
-  const f = p?.funnel;
-  return FUNNEL_DEF.map((d, i) => {
-    const value = num(f?.[d.key]);
-    const prevKey = i > 0 ? FUNNEL_DEF[i - 1].key : null;
-    const prev = prevKey ? num(f?.[prevKey]) : 0;
-    return {
-      ...d,
-      value,
-      ofPrevious: prevKey && prev > 0 ? Math.round((value / prev) * 100) : null,
-    };
-  });
-}
 
 // ── coverage honesty ────────────────────────────────────────────────────────
 
@@ -281,8 +261,11 @@ export function frameworksPutPayload(
 export type FrameworkCard = {
   framework: string;
   version: string;
-  /** Passing share over ASSESSED controls, or null when nothing was assessed. */
-  pct: number | null;
+  /** Controls that reached a verdict (passing + warning + failing). 0 = nothing
+   *  assessed: the card shows the sentence, never a count of passes. */
+  scored: number;
+  /** Failing → bad, else warning → warn, else neutral. Never "good": a
+   *  framework is never given a score or a clean bill (2026-12-03). */
   tone: Tone;
   passed: number;
   warned: number;
@@ -292,7 +275,7 @@ export type FrameworkCard = {
   inScope: number;
   withCheck: number;
   coveragePct: number | null;
-  /** The sentence to show INSTEAD of a percentage when nothing was assessed. */
+  /** The sentence to show INSTEAD of counts when nothing was assessed. */
   emptyNote: string;
   /**
    * The platform's standing claim about what a framework score IS (the wire
@@ -309,21 +292,21 @@ export type FrameworkCard = {
 const UNASSESSED_FALLBACK = "Nothing assessed for this framework yet.";
 
 /**
- * One scorecard, stated honestly. `pct` is null whenever the server declined to
- * state a score, and a null is rendered as the sentence rather than as 0% (which
- * reads as total failure) or 100% (which reads as a clean bill).
+ * One framework card, stated as COUNTS (owner decision 2026-12-03): passing,
+ * failing and not checked — never a percentage "score". A share of passing
+ * controls read as a compliance grade the platform cannot back (it ignores
+ * every control nobody checked). The server's `score_percent` is deliberately
+ * not read.
  */
 export function frameworkCard(c: SecFrameworkCoverage): FrameworkCard {
   const passed = num(c?.passed), warned = num(c?.warned), failed = num(c?.failed);
   const scored = passed + warned + failed;
-  const raw = c?.score_percent;
-  const pct = typeof raw === "number" && Number.isFinite(raw) && scored > 0 ? Math.round(raw) : null;
   const inScope = num(c?.controls_in_scope);
   return {
     framework: String(c?.framework ?? ""),
     version: String(c?.version ?? ""),
-    pct,
-    tone: pct === null ? "" : pct >= 90 ? "good" : pct >= 70 ? "warn" : "bad",
+    scored,
+    tone: failed > 0 ? "bad" : warned > 0 ? "warn" : "",
     passed, warned, failed,
     assessed: num(c?.assessed),
     unassessed: num(c?.unassessed),
@@ -365,34 +348,6 @@ export function benchmarkChipsByControl(
 /** OCSF status_id → the verdict word a control row shows. 4/5 are unassessed. */
 export function controlVerdict(statusID: unknown): Verdict {
   return verdictOf({ status_id: Number(statusID) } as Pick<SecFinding, "status_id">);
-}
-
-// ── compliance: hardening findings on the TAGGED control set ────────────────
-//
-// NOT "framework compliance". The denominator is only the findings that carry
-// that standard's tag — a narrow, stated set — so the label must say so and the
-// number must never be presented as an audit verdict.
-
-export type FrameworkScore = {
-  framework: string;
-  /** pass / (pass+warn+fail) over the tagged set, or null when nothing scored. */
-  pct: number | null;
-  pass: number;
-  warn: number;
-  fail: number;
-  /** Findings tagged with this framework, from the unfiltered facet map. */
-  tagged: number;
-  tone: Tone;
-};
-
-export function frameworkScore(framework: string, tagged: number, facets: SecFacets | null): FrameworkScore {
-  const pass = num(facets?.status?.pass);
-  const warn = num(facets?.status?.warn);
-  const fail = num(facets?.status?.fail);
-  const scored = pass + warn + fail;
-  const pct = scored > 0 ? Math.round((pass / scored) * 100) : null;
-  const tone: Tone = pct === null ? "" : pct >= 90 ? "good" : pct >= 70 ? "warn" : "bad";
-  return { framework, pct, pass, warn, fail, tagged: num(tagged), tone };
 }
 
 // ── seam map ────────────────────────────────────────────────────────────────
@@ -528,32 +483,6 @@ export function fidelityTone(f?: string): Tone {
   }
 }
 
-// ── exposure stories ────────────────────────────────────────────────────────
-
-/**
- * Normalizes the exposure-story list. The contract returns a bare array; a
- * defensive unwrap of the common envelope shape keeps a backend nuance from
- * blanking the hero, and anything else yields an empty list rather than a
- * render crash (§3: never trust the upstream payload).
- */
-export function storyList(raw: unknown): CorrObject[] {
-  const arr = Array.isArray(raw)
-    ? raw
-    : Array.isArray((raw as { items?: unknown })?.items)
-      ? (raw as { items: unknown[] }).items
-      : [];
-  return arr.filter(
-    (o): o is CorrObject => !!o && typeof (o as CorrObject).correlation_id === "string",
-  );
-}
-
-/** Confidence as a percentage, or null when the object states none. */
-export function storyConfidence(o: CorrObject): number | null {
-  const c = Number(o.top_confidence);
-  if (!Number.isFinite(c) || c <= 0) return null;
-  return Math.round((c > 1 ? c / 100 : c) * 100);
-}
-
 // ── trend ───────────────────────────────────────────────────────────────────
 
 export type TrendPoint = { t: string; fail: number; warn: number; pass: number; total: number };
@@ -608,9 +537,12 @@ export type SecFindingLike = SecFinding;
 // present its presence and its ABSENCE.
 
 /** The reason an unassessed verdict gives, or null when it gave none. */
-export function unassessedReason(f: Pick<SecFinding, "status_id" | "status_detail">): string | null {
+export function unassessedReason(
+  f: Pick<SecFinding, "status_id" | "status_detail"> & Partial<Pick<SecFinding, "raw_rule_id" | "control">>,
+): string | null {
   if (verdictOf(f) !== "unassessed") return null;
   const why = (f.status_detail ?? "").trim();
+  if (why === "" && isNoRulesForPlatform(f)) return NOT_CHECKED_NO_RULES;
   return why === "" ? null : why;
 }
 

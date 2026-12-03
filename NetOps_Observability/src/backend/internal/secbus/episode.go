@@ -3,44 +3,26 @@
 
 package secbus
 
-// episode.go — the wire half of owner decision D2 (2026-11-11): the security
-// lane tells the correlation engine about a standing finding only when it
-// APPEARS, CHANGES or CLEARS, each stamped with the instant the current open
-// episode was first seen. The per-scan history still reaches the findings store,
-// on a topic the engine does not read.
+// episode.go — the finding-episode stamp (owner decision D2, 2026-11-11): a
+// standing finding has an episode that APPEARS, CHANGES or CLEARS, and every
+// verdict record carries where it sits in its episode (attrs.transition,
+// first_seen, first_seen_basis).
 //
-// TWO TOPICS, TWO READERS
+// ONE TOPIC (owner decision 2026-12-03, INVARIANTS §48). Security is
+// self-contained: no security verdict is correlation evidence. Every record —
+// transitions, re-confirmed verdicts, non-failing verdicts — is produced onto
+// netops.security.audit, which the router indexes into the findings store
+// (netops-secfindings-<seg>-*); the router drops `*_clear` records before
+// indexing, as it always did. The correlation engine reads none of it. Until
+// that date transitions travelled on netops.security for the engine
+// (TopicSecurityRetired); that topic now carries nothing.
 //
-//	netops.security        the engine's evidence lane AND the router's findings
-//	                       lane. Carries TRANSITIONS only (appear / change /
-//	                       clear), plus whatever other producers (config drift)
-//	                       already put there.
-//	netops.security.audit  the router's findings lane ONLY. Carries the verdicts
-//	                       that did not move this scan (`transition=unchanged`),
-//	                       so every scan's verdicts are still indexed exactly as
-//	                       before — the audit trail and the UI's security pages
-//	                       read the index, never the bus.
+// The episodes stay because the transition stream (appear / change / clear) is
+// what a security notification will trigger on — a later change.
 //
-// Before D2 every pass re-published every standing finding onto netops.security,
-// and because the engine's signal_id is uuid5(source|native_id|ts) with ts the
-// verdict instant, each pass minted a brand-new point signal for an unchanged
-// finding: on the lab ~21,000 security signals a day across 16 devices, handing
-// any device fault a "fresh" co-occurring security event inside the correlation
-// window. The signal_id rule is unchanged: with no re-emission, the ts makes each
-// real transition unique and a re-delivery of the same transition idempotent.
-//
-// ONLY A FAILING VERDICT IS EVIDENCE (owner decision 2026-12-02). The engine
-// keys a security record on its kind alone and never reads the verdict, so a
-// Pass ("telnet is not enabled") published onto netops.security became an
-// exposure NODE exactly like a Fail. Only Fail and Warning verdicts, and clears,
-// travel on netops.security; a Pass, Unknown, NotApplicable or Error verdict is
-// stored through netops.security.audit (`transition=not_evidence`), and the
-// Producer itself re-routes any such verdict a caller hands it for the engine
-// topic (IsEngineEvidence) — the seam, not each caller, owns the rule.
-//
-// The attrs below ride the engine's generic evidence pass-through
-// (signals.evidence_signal_from_event copies wire attrs onto Signal.attrs), so
-// `first_seen` reaches the engine with no engine-side change.
+// ONLY A FAILING VERDICT IS AN EPISODE (owner decision 2026-12-02): Fail and
+// Warning open or change an episode; a Pass, Unknown, NotApplicable or Error
+// verdict is stamped `transition=not_evidence` and never opens one.
 
 import (
 	"strings"
@@ -49,12 +31,11 @@ import (
 	"netops/backend/internal/secfindings"
 )
 
-// TopicSecurityAudit is the router-only topic carrying the verdicts a scan
-// re-confirmed without change. The correlation engine never subscribes to it
-// (signals.EVIDENCE_CLASSES names netops.security only); the router indexes it
-// into the same netops-secfindings-<seg>-* store as netops.security. kafka-init
-// pre-creates it and the router holds Read on it (apply-acls.sh); producing
-// rides the aggregator's prefixed netops.* bus-bridge grant.
+// TopicSecurityAudit is the findings store's topic and, since 2026-12-03, the
+// ONLY topic any security record is produced onto. The correlation engine never
+// subscribes to it; the router indexes it into netops-secfindings-<seg>-*.
+// kafka-init pre-creates it and the router holds Read on it (apply-acls.sh);
+// producing rides the aggregator's prefixed netops.* bus-bridge grant.
 const TopicSecurityAudit = "netops.security.audit"
 
 // Transition values carried in attrs.transition.
@@ -62,14 +43,14 @@ const (
 	TransitionAppear    = "appear"    // a new open episode
 	TransitionChange    = "change"    // a material field moved inside an open episode
 	TransitionClear     = "clear"     // an open finding is no longer reported
-	TransitionUnchanged = "unchanged" // re-confirmed; audit topic only, never the engine
+	TransitionUnchanged = "unchanged" // re-confirmed inside an open episode
 	// TransitionNotEvidence marks a verdict that is not a failure (Pass, Unknown,
-	// NotApplicable, Error): stored for audit, never sent to the engine, and
-	// never an episode of its own (owner decision 2026-12-02).
+	// NotApplicable, Error): stored, and never an episode of its own (owner
+	// decision 2026-12-02).
 	TransitionNotEvidence = "not_evidence"
 	// TransitionUnclassified marks a verdict stored while the lane's episode
-	// state was unreadable: it went to the audit topic only, so it is NOT
-	// evidence that the engine knows the finding (a later seed skips it).
+	// state was unreadable: it says nothing about the finding's episode (a
+	// later seed skips it).
 	TransitionUnclassified = "unclassified"
 )
 
@@ -92,38 +73,31 @@ const (
 	AttrFirstSeenBasis = "first_seen_basis"
 )
 
-// ClearSuffix is the engine's recovery-kind convention (`<kind>_clear`, the
-// controller and device lanes' recoveries). build_nodes skips every *_clear
-// kind, so a clear closes and never becomes fault evidence.
+// ClearSuffix is the recovery-kind convention (`<kind>_clear`) a clear record
+// carries. The router skips every *_clear record before indexing (a clear is
+// not a verdict), so a clear lives only in the transition stream.
 const ClearSuffix = "_clear"
 
 // ClearKind returns the recovery kind for a security lane kind.
-//
-// ENGINE REGISTRATION REQUIRED before these are emitted: the engine's evidence
-// intake dispatches on signals.EVIDENCE_CLASS_BY_KIND, and the security class
-// registers only the three onset kinds, so a `security_*_clear` record is
-// dead-lettered (and moves corr_deadletters, which CorrDeadLettersRising alerts
-// on). The lane therefore withholds clears unless the integrator turns them on.
 func ClearKind(kind string) string { return kind + ClearSuffix }
 
 // IsClearKind reports whether kind is a recovery kind.
 func IsClearKind(kind string) bool { return strings.HasSuffix(kind, ClearSuffix) }
 
-// IsEvidenceStatus reports whether a verdict is one the correlation engine may
-// hear about: a Fail or a Warning. Everything else — Pass, Unknown,
-// NotApplicable, Error — states that nothing is failing (or that nothing could
-// be assessed) and is never evidence of a fault.
+// IsEvidenceStatus reports whether a verdict states a failure: a Fail or a
+// Warning. Everything else — Pass, Unknown, NotApplicable, Error — states that
+// nothing is failing (or that nothing could be assessed) and never opens an
+// episode.
 func IsEvidenceStatus(id secfindings.StatusID) bool {
 	return id == secfindings.StatusFail || id == secfindings.StatusWarning
 }
 
-// IsEngineEvidence reports whether an event may travel on the engine's topic:
-// a clear (it closes an episode the engine was told about), or a verdict whose
-// attrs.status_id is Fail or Warning. A verdict with no status_id is Unknown
-// (attrsOf omits the zero id) and is not evidence.
-func IsEngineEvidence(ev EvidenceEvent) bool {
+// IsFailingVerdict reports whether an event is a verdict whose attrs.status_id
+// is Fail or Warning. A clear is not a verdict (false); a verdict with no
+// status_id is Unknown (attrsOf omits the zero id) and is not failing.
+func IsFailingVerdict(ev EvidenceEvent) bool {
 	if IsClearKind(ev.Kind) {
-		return true
+		return false
 	}
 	return IsEvidenceStatus(secfindings.StatusID(statusIDOf(ev.Attrs)))
 }
@@ -180,8 +154,8 @@ type ClearSubject struct {
 }
 
 // ClearEvent builds the recovery event for an episode that closed at `at`, in
-// the scan `scanID`. The native_id is the finding's own, so the engine can pair
-// the clear with its onset on the same identity and entity; severity is info,
+// the scan `scanID`. The native_id is the finding's own, so a reader of the
+// transition stream can pair the clear with its onset on the same identity; severity is info,
 // the convention every recovery uses. No verdict (status) is carried — the
 // finding was not reported, so there is no verdict to state.
 func ClearEvent(s ClearSubject, at time.Time, scanID string, firstSeen time.Time, basis string) EvidenceEvent {

@@ -2163,6 +2163,136 @@ export type VulnsResponse = {
   unassessed?: VulnUnassessed[];
 };
 
+// ---------- Advisories & Exposures (vendor PSIRT sync + per-tenant matches) ----------
+
+export type AdvisoryMatchState =
+  | "affected_exposed" | "affected_feature_not_configured" | "affected_exposure_not_checked"
+  | "not_affected" | "unassessed";
+
+export type AdvisorySyncSource = {
+  id: string;
+  vendors: string[];
+  state: string;
+  last_success: string | null;
+  docs: number;
+};
+
+export type AdvisorySync = {
+  enabled: boolean;
+  state: "never_synced" | "ok" | "partial" | "unreachable" | "disabled";
+  last_success: string | null;
+  sources: AdvisorySyncSource[];
+  legacy_feed: boolean;
+};
+
+export type AdvisoryDeviceRef = {
+  device_id: string;
+  device_name: string;
+  state: AdvisoryMatchState;
+  reason?: string;
+  matched_version?: string;
+  first_seen: string;
+};
+
+export type AdvisoryItem = {
+  source: string;
+  advisory_id: string;
+  title: string;
+  url?: string;
+  severity: string;
+  cvss: number;
+  kev: boolean;
+  critical: boolean;
+  cves: string[];
+  affected: number;
+  devices: AdvisoryDeviceRef[];
+};
+
+export type AdvisoryMatch = {
+  device_id: string;
+  source: string;
+  advisory_id: string;
+  cves: string[];
+  state: AdvisoryMatchState;
+  reason?: string;
+  matched_version?: string;
+  severity: string;
+  cvss: number;
+  kev: boolean;
+  critical: boolean;
+  title?: string;
+  url?: string;
+  first_seen: string;
+  last_evaluated: string;
+};
+
+export type AdvisoryDevice = {
+  device_id: string;
+  device_name: string;
+  vendor?: string;
+  product?: string;
+  version?: string;
+  assessment: "affected" | "not_affected" | "unassessed" | "not_evaluated";
+  reason?: string;
+  critical: number;
+  matches: AdvisoryMatch[];
+};
+
+export type AdvisorySummary = {
+  devices: number;
+  assessed: number;
+  unassessed: number;
+  version_unknown: number;
+  affected_devices: number;
+  advisories: number;
+  critical_advisories: number;
+  kev_advisories: number;
+  by_severity: Record<string, number>;
+};
+
+export type AdvisoriesResponse = {
+  view: "advisory" | "device";
+  summary: AdvisorySummary;
+  sync: AdvisorySync;
+  advisories?: AdvisoryItem[];
+  devices?: AdvisoryDevice[];
+  page: { limit: number; offset: number; total: number; complete: boolean };
+};
+
+export type AdvisorySourceStatus = {
+  id: string;
+  vendors: string[];
+  kind: string;
+  state: string;
+  last_success: string | null;
+  last_error?: string;
+  docs: number;
+  backlog: number;
+  cadence: string;
+  coverage?: string;
+  gap?: string;
+};
+
+export type AdvisoryRemediation = { category: string; text?: string; url?: string };
+
+export type AdvisoryDetail = {
+  source: string;
+  advisory_id: string;
+  title?: string;
+  summary?: string;
+  url?: string;
+  publisher?: string;
+  published?: string;
+  severity?: string;
+  cvss?: number;
+  kev?: boolean;
+  critical?: boolean;
+  critical_reasons?: string[];
+  cves?: string[];
+  remediations?: AdvisoryRemediation[];
+  devices: AdvisoryDeviceRef[];
+};
+
 // ---------- Compliance Monitoring (build-order #14) ----------
 
 export type ComplianceFinding = {
@@ -7691,6 +7821,15 @@ export const api = {
   // Path Behavior Health — adaptive baseline-relative path scoring (worst-first).
   pathsHealth: () => request<PathHealthResponse>(`/api/paths/health`),
   vulns: (limit = 500) => request<VulnsResponse>(`/api/vulns?limit=${limit}`),
+  advisories: (view: "advisory" | "device" = "advisory", limit = 1000) =>
+    request<AdvisoriesResponse>(`/api/advisories?view=${view}&limit=${limit}`),
+  advisoryDevice: (id: string) =>
+    request<AdvisoryDevice>(`/api/advisories/device?id=${encodeURIComponent(id)}&state=all`),
+  // Platform owner only (403 for everyone else): the sync's per-source status.
+  advisorySources: () => request<{ enabled: boolean; sources: AdvisorySourceStatus[] }>(`/api/platform/advisory-sources`),
+  advisorySyncNow: () => request<{ started: boolean }>(`/api/platform/advisory-sources`, { method: "POST" }),
+  advisoryDetail: (source: string, id: string) =>
+    request<AdvisoryDetail>(`/api/advisories/detail?source=${encodeURIComponent(source)}&id=${encodeURIComponent(id)}`),
   compliance: (limit = 500) => request<ComplianceResponse>(`/api/compliance?limit=${limit}`),
 
   // Copilot
@@ -8269,13 +8408,9 @@ export const api = {
   // 429, both of which the page renders as themselves.
   securityLaneStatus: () => request<SecLaneStatus>("/api/security/lane/status"),
   securityScan: () => request<SecScanQueued>("/api/security/scan", { method: "POST" }),
-  // Exposure Stories are correlation objects filtered to the security evidence
-  // class — the SAME RCA shape, so the workspace components are reused as-is.
-  securityExposureStories: (limit = 20) =>
-    request<CorrObject[]>(`/api/security/exposure-stories?limit=${encodeURIComponent(String(limit))}`),
-  securityExposureStory: (correlationId: string) =>
-    request<{ object: CorrObject; edges: CorrEdge[] }>(
-      `/api/security/exposure-stories/${encodeURIComponent(correlationId)}`),
+  // Exposure Stories (/api/security/exposure-stories) were removed on
+  // 2026-12-03: security is self-contained and no security verdict is
+  // correlation evidence any more, so there is no security correlation object.
   securityRules: () => request<SecRule[]>("/api/security/rules"),
   // Admin-gated server-side. The body carries enablement ONLY — fidelity,
   // family, MITRE tags and seam-awareness are server-owned facts, so echoing
@@ -11598,12 +11733,6 @@ export type SecFacets = {
 export type SecTrendBucket = { t: string; fail: number; warn: number; pass: number };
 export type SecTrend = { buckets: SecTrendBucket[] };
 
-/**
- * GET /api/security/posture — the CTEM funnel + assessment coverage.
- * `coverage.unassessed` is rendered honestly (an unassessed asset is UNKNOWN,
- * never "clear"); the funnel numbers are counts, never percentages of a total
- * the API did not state.
- */
 // ── security producer lane (P3-EMIT) ─────────────────────────────────────────
 // Mirrors internal/seclane: ScanStatus (one tenant's last run) and the status
 // envelope. `outcome` is one of ok | partial | error | skipped, and `skipped`
@@ -11618,11 +11747,11 @@ export type SecLaneScanStatus = {
   trigger: string; // ticker | manual
   duration_ms: number;
   findings_emitted: number;
-  /** Owner D2 (2026-11-11): what correlation was told this run — findings that
-   *  are new, changed or (when clears are on) cleared. Optional: a lane older
-   *  than D2 does not send it, and absent is not zero. */
+  /** Owner D2 (2026-11-11): findings that are new, changed or cleared this run
+   *  (stored with the rest; nothing goes to correlation since 2026-12-03).
+   *  Optional: a lane older than D2 does not send it, and absent is not zero. */
   transitions_emitted?: number;
-  /** Findings this run re-confirmed without change: stored, not re-sent. */
+  /** Findings this run re-confirmed without change (or not failing). */
   unchanged_suppressed?: number;
   findings_truncated: number;
   devices_assessed: number;
@@ -11642,14 +11771,14 @@ export type SecLaneStatus = {
 };
 export type SecScanQueued = { queued: boolean; tenant_seg: string };
 
+/**
+ * GET /api/security/posture — assessment coverage + the last scan.
+ * `coverage.unassessed` is rendered honestly (an unassessed asset is UNKNOWN,
+ * never "clear"). The CTEM funnel left the payload on 2026-12-03: its
+ * "validate" stage was a constant 0 and "mobilize" meant only a resolvable
+ * seam owner.
+ */
 export type SecPosture = {
-  funnel: {
-    scope: number;       // assets in scope
-    discover: number;    // current findings
-    prioritize: number;  // high or critical
-    validate: number;    // validated
-    mobilize: number;    // has an owner
-  };
   coverage: { assessed_assets: number; total_assets: number; unassessed: number };
   last_scan: { scan_id: string; time: string };
 };

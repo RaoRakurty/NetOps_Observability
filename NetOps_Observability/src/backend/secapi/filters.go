@@ -76,15 +76,6 @@ var Severities = []string{
 	secfindings.SeverityInfo,
 }
 
-// PrioritySeverities are the severities the CTEM funnel counts as
-// "prioritize". Declared here, off the secfindings constants, so a rename in
-// the model is a compile error rather than a funnel that silently drops a
-// severity tier and reads as an improvement in posture.
-var PrioritySeverities = map[string]bool{
-	secfindings.SeverityCritical: true,
-	secfindings.SeverityHigh:     true,
-}
-
 // StatusAliases maps the API's status vocabulary onto the canonical
 // secfindings status token STORED in the index (StatusID.String()). The UI
 // speaks pass/warn/fail; the store speaks Pass/Warning/Fail. Both the honest

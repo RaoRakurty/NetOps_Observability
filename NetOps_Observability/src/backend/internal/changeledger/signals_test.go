@@ -483,17 +483,91 @@ func TestBridgeContinuesPastItsPageBudget(t *testing.T) {
 }
 
 func TestSeenSetIsBounded(t *testing.T) {
-	b, _, _ := newBridgeFixture(t, &ledgerSink{}, func(context.Context, SignalPage) ([]SignalChange, error) { return nil, nil },
-		func(d *BridgeDeps) { d.SeenLimit = 3 })
+	f := newFIFOSet(3)
 	for _, k := range []string{"a", "b", "c", "d", "e", "e"} {
-		b.markSeen(k)
+		f.add(k)
 	}
-	if len(b.seen) != 3 {
-		t.Fatalf("seen holds %d, limit 3", len(b.seen))
+	if len(f.keys) != 3 {
+		t.Fatalf("seen holds %d, limit 3", len(f.keys))
 	}
 	for _, k := range []string{"c", "d", "e"} {
-		if _, ok := b.seen[k]; !ok {
+		if !f.has(k) {
 			t.Errorf("newest key %q was evicted", k)
+		}
+	}
+}
+
+type deviceHint struct{ tenant, entity, source string }
+
+// OnDeviceChange (Sync PR 2) hears each NEW device change once: never for a
+// cloud row, a requested-only Junos commit or a wildcard row; never twice across
+// passes; and not again when the ledger write is retried.
+func TestBridgeReportsEachNewDeviceChangeOnce(t *testing.T) {
+	trap := trapSignal("ACME", "edge-1")
+	syslog := trapSignal("globex", "edge-2")
+	syslog.SignalID, syslog.Source = "22222222-2222-2222-2222-222222222222", SignalSourceSyslog
+	requested := trapSignal("acme", "mx-1")
+	requested.SignalID, requested.Source, requested.Method = "33333333-3333-3333-3333-333333333333", SignalSourceSyslog, junosCommitRequested
+	wildcard := trapSignal("*", "edge-3")
+	wildcard.SignalID = "44444444-4444-4444-4444-444444444444"
+	cloudRow := cloudSignal("req-1")
+	platform := trapSignal("", "core-1")
+	platform.SignalID = "55555555-5555-5555-5555-555555555555"
+	rows := []SignalChange{trap, syslog, requested, wildcard, cloudRow, platform}
+	read := func(_ context.Context, p SignalPage) ([]SignalChange, error) {
+		if p.AfterID != "" {
+			return nil, nil
+		}
+		return rows, nil
+	}
+	var got []deviceHint
+	// The first write of the syslog row fails (retryable): the ledger retries
+	// it next pass, the hint must not repeat.
+	sink := &ledgerSink{errs: []error{nil, errors.New("pg down"), errors.New("pg down"), errors.New("pg down")}}
+	b, _, _ := newBridgeFixture(t, sink, read, func(d *BridgeDeps) {
+		d.OnDeviceChange = func(tenant, entity, source string, at time.Time) {
+			if !at.Equal(signalAt) {
+				t.Errorf("at = %v", at)
+			}
+			got = append(got, deviceHint{tenant, entity, source})
+		}
+	})
+	for i := 0; i < 3; i++ {
+		if err := b.Pass(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := []deviceHint{{"acme", "edge-1", "trap"}, {"globex", "edge-2", "syslog"}, {owner.Platform, "core-1", "trap"}}
+	if len(got) != len(want) {
+		t.Fatalf("hints = %+v, want %+v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("hint %d = %+v, want %+v", i, got[i], want[i])
+		}
+	}
+}
+
+func TestIsDeviceChange(t *testing.T) {
+	ok := trapSignal("acme", "edge-1")
+	for name, tc := range map[string]struct {
+		mut  func(*SignalChange)
+		want bool
+	}{
+		"trap":           {func(*SignalChange) {}, true},
+		"syslog":         {func(s *SignalChange) { s.Source = SignalSourceSyslog }, true},
+		"cloud lane":     {func(s *SignalChange) { s.Source, s.Kind = SignalSourceCloud, KindCloudChange }, false},
+		"other kind":     {func(s *SignalChange) { s.Kind = "interface_down" }, false},
+		"requested":      {func(s *SignalChange) { s.Method = junosCommitRequested }, false},
+		"no entity":      {func(s *SignalChange) { s.Entity = "  " }, false},
+		"no time":        {func(s *SignalChange) { s.At = time.Time{} }, false},
+		"wildcard":       {func(s *SignalChange) { s.Tenant = "*" }, false},
+		"platform realm": {func(s *SignalChange) { s.Tenant = "" }, true},
+	} {
+		in := ok
+		tc.mut(&in)
+		if got := IsDeviceChange(in); got != tc.want {
+			t.Errorf("%s: IsDeviceChange = %v, want %v", name, got, tc.want)
 		}
 	}
 }

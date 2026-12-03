@@ -202,7 +202,7 @@ def _node(sig: Signal) -> E.Node:
 
 
 def test_engine_semver_moved():
-    assert E.ENGINE_SEMVER == "3.11.0"   # 3.11.0 (security PR0, 2026-12-02) is a later change
+    assert E.ENGINE_SEMVER == "3.12.0"   # 3.11.0 (security PR0, 2026-12-02) is a later change; 3.12.0 (security decoupled, 2026-12-03)
 
 
 # ══ handle_metric wiring: the emitted episode carries the stamp ═══════════

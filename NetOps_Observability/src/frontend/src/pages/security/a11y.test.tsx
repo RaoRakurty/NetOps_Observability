@@ -13,8 +13,6 @@ const securityPosture = vi.fn();
 const securityFindingFacets = vi.fn();
 const securityFindings = vi.fn();
 const securityFindingTrend = vi.fn();
-const securityExposureStories = vi.fn();
-const correlationTimeline = vi.fn();
 const seams = vi.fn();
 // The two panels the overview now embeds: the producer-lane strip and the seam
 // group roll-up, plus the permission read that gates the group state control.
@@ -28,8 +26,6 @@ vi.mock("../../services/api", () => ({
     securityFindingFacets: (...a: unknown[]) => securityFindingFacets(...a),
     securityFindings: (...a: unknown[]) => securityFindings(...a),
     securityFindingTrend: (...a: unknown[]) => securityFindingTrend(...a),
-    securityExposureStories: (...a: unknown[]) => securityExposureStories(...a),
-    correlationTimeline: (...a: unknown[]) => correlationTimeline(...a),
     seams: (...a: unknown[]) => seams(...a),
     securityLaneStatus: (...a: unknown[]) => securityLaneStatus(...a),
     seamGroups: (...a: unknown[]) => seamGroups(...a),
@@ -41,7 +37,7 @@ vi.mock("../../context/workspace", () => ({ useWorkspace: () => ({ enabled: fals
 import SecurityOverview from "./SecurityOverview";
 import Exposures from "./Exposures";
 import { FindingDetail } from "./parts";
-import { FACETS, FINDINGS, POSTURE, SEAMS, STORY, TREND } from "./fixtures";
+import { FACETS, FINDINGS, POSTURE, SEAMS, TREND } from "./fixtures";
 
 afterEach(cleanup);
 beforeEach(() => {
@@ -49,8 +45,6 @@ beforeEach(() => {
   securityFindingFacets.mockResolvedValue(FACETS);
   securityFindings.mockResolvedValue({ items: FINDINGS, next_cursor: null, total: FINDINGS.length });
   securityFindingTrend.mockResolvedValue(TREND);
-  securityExposureStories.mockResolvedValue([STORY]);
-  correlationTimeline.mockRejectedValue(new Error("none"));
   seams.mockResolvedValue(SEAMS);
   // Dormant lane (the shipped default) and no recorded seam groups.
   securityLaneStatus.mockRejectedValue(new Error("404 Not Found: "));
@@ -61,21 +55,19 @@ beforeEach(() => {
 describe("Security Overview a11y", () => {
   it("names every region so a screen reader can jump between them", async () => {
     render(<SecurityOverview />);
-    expect(await screen.findByRole("list", { name: /exposure management pipeline/i })).toBeTruthy();
-    expect(screen.getByRole("region", { name: /assessment coverage/i })).toBeTruthy();
+    expect(await screen.findByRole("region", { name: /assessment coverage/i })).toBeTruthy();
+    // The CTEM funnel was removed on 2026-12-03 (its "Validate" stage was a
+    // constant 0): no pipeline list is rendered any more.
+    expect(screen.queryByRole("list", { name: /exposure management pipeline/i })).toBeNull();
     expect(screen.getByRole("table", { name: /verdict trend by day/i })).toBeTruthy();
     for (const lane of ["Hardening & posture", "Seam exposure", "Standards coverage"]) {
       expect(screen.getByRole("region", { name: lane })).toBeTruthy();
     }
   });
 
-  it("gives the hero a real heading and the lanes real sub-headings", async () => {
+  it("gives the lanes real sub-headings", async () => {
     render(<SecurityOverview />);
-    // The hero is labelled BY its own heading (aria-labelledby), which is the
-    // stronger a11y contract: the region's name is the story it is about.
-    const hero = await screen.findByRole("region", { name: /management plane is reachable/i });
-    expect(within(hero).getByRole("heading", { level: 3, name: /management plane is reachable/i })).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Seam exposure", level: 3 })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Seam exposure", level: 3 })).toBeTruthy();
   });
 
   it("announces the scan freshness through a live region", async () => {

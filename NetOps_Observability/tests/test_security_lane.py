@@ -616,25 +616,24 @@ def test_correlation_lane_topics_are_unchanged():
         "the engine grounds, not a telemetry lane")
 
 
-def test_correlation_grounds_the_findings_lane_as_evidence():
-    """T2b: the engine consumes netops.security itself, as an evidence topic
-    that composes into TOPICS after the lanes.
+def test_correlation_no_longer_consumes_the_findings_lane():
+    """Security is self-contained (owner decision 2026-12-03, engine 3.12.0):
+    no security verdict is correlation evidence. The engine registers no
+    `security` class, so the default evidence subscription (derived from the
+    registry) is netops.bgp alone; neither security topic is subscribed.
 
-    2026-09-02: `netops.bgp` (the bgpwatch routing-evidence lane) joined it as
-    the SECOND registered class, so this asserts membership + composition rather
-    than a one-element tuple. `evidence_topics_from_env(None)` derives the
-    default from the registry, so both are here or neither is."""
+    (T2b, 2026-09-02, made the engine consume netops.security; this test used
+    to assert that.)"""
     main = _correlation_main()
-    assert TOPIC in main.CORR_EVIDENCE_TOPICS
-    assert BGP_TOPIC in main.CORR_EVIDENCE_TOPICS
-    assert main.CORR_EVIDENCE_TOPICS == main.evidence_topics_from_env(None)
+    assert TOPIC not in main.CORR_EVIDENCE_TOPICS
+    assert TOPIC not in main.TOPICS and TOPIC not in main.OPTIONAL_TOPICS
+    assert AUDIT_TOPIC not in main.TOPICS
+    assert main.CORR_EVIDENCE_TOPICS == main.evidence_topics_from_env(None) == (BGP_TOPIC,)
     assert main.TOPICS == main.LANE_TOPICS + list(main.CORR_EVIDENCE_TOPICS)
-    # neither evidence lane may become a telemetry lane: they are OPTIONAL, and
-    # an absent one is dropped-and-re-probed instead of failing the whole
-    # subscription (the 2026-09-02 outage partition).
-    for topic in (TOPIC, BGP_TOPIC):
-        assert topic in main.OPTIONAL_TOPICS
-        assert topic not in main.REQUIRED_TOPICS
+    # the remaining evidence lane is OPTIONAL: an absent one is
+    # dropped-and-re-probed instead of failing the whole subscription.
+    assert BGP_TOPIC in main.OPTIONAL_TOPICS
+    assert BGP_TOPIC not in main.REQUIRED_TOPICS
 
 
 def test_the_bgp_evidence_topic_is_created_on_both_compose_variants():

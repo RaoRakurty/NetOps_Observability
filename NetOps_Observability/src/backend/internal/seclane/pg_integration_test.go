@@ -206,14 +206,14 @@ func TestFindingEpisodesSurviveARestartPG(t *testing.T) {
 	before := newEpisodeFixture(t, st, nil)
 	before.cfg["acme-core"] = cfgTelnet
 	before.devices["acme"] = []Device{dev("acme-core", "acme")}
-	if n := len(onTopic(before.scan(t, "acme", fixedNow), secbus.TopicSecurityEvidence)); n == 0 {
+	if n := len(transitionsOf(before.scan(t, "acme", fixedNow))); n == 0 {
 		t.Fatal("first scan opened nothing")
 	}
 	after := newEpisodeFixture(t, NewPGEpisodes(ps.DB()), nil)
 	after.cfg["acme-core"] = cfgTelnet
 	after.devices["acme"] = []Device{dev("acme-core", "acme")}
 	after.index.down = true
-	if n := len(onTopic(after.scan(t, "acme", fixedNow.Add(time.Hour)), secbus.TopicSecurityEvidence)); n != 0 {
+	if n := len(transitionsOf(after.scan(t, "acme", fixedNow.Add(time.Hour)))); n != 0 {
 		t.Fatalf("a restart on Postgres re-announced %d findings", n)
 	}
 }

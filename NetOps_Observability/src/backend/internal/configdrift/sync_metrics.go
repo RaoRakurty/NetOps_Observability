@@ -136,7 +136,7 @@ func (m *SyncMetrics) Write(w io.Writer) {
 	fmt.Fprint(w, "# TYPE netops_config_sync_oldest_verdict_age_seconds gauge\n")
 	fmt.Fprintf(w, "netops_config_sync_oldest_verdict_age_seconds %g\n", m.oldestAge)
 
-	fmt.Fprint(w, "# HELP netops_config_sync_hints_total Change hints received by the sync scheduler, by source and outcome (accepted, coalesced, ignored, dropped).\n")
+	fmt.Fprint(w, "# HELP netops_config_sync_hints_total Change hints received by the sync scheduler, by source and outcome (accepted, coalesced, ignored, dropped, stale, unknown_device, ambiguous_device).\n")
 	fmt.Fprint(w, "# TYPE netops_config_sync_hints_total counter\n")
 	for _, k := range sortedPairs(m.hints) {
 		fmt.Fprintf(w, "netops_config_sync_hints_total{source=%q,outcome=%q} %d\n", k[0], k[1], m.hints[k])

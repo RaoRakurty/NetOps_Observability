@@ -330,6 +330,15 @@ type BridgeDeps struct {
 	Read     SignalReader                            // required
 	LogWarn  func(msg string, fields map[string]any) // required
 	Now      func() time.Time
+	// OnDeviceChange, when set, is told about each NEW device configuration
+	// change row exactly once (the sync scheduler's early-check hint, Sync
+	// PR 2). tenant is the row's adjudicated owner (internal/owner spelling),
+	// entityID the row's device entity as the engine stored it, source its lane
+	// (trap | syslog), at its event time. It is independent of the ledger write:
+	// a row whose write is retried is not reported twice, and a ledger that
+	// cannot write still lets the device be re-checked. It runs on the bridge's
+	// goroutine and must not block.
+	OnDeviceChange func(tenant, entityID, source string, at time.Time)
 	// Zero values use the Default* bounds.
 	Interval, Lookback, Startup   time.Duration
 	PageSize, MaxPages, SeenLimit int
@@ -362,11 +371,53 @@ func (m *BridgeMetrics) Write(w io.Writer) {
 type Bridge struct {
 	d       BridgeDeps
 	metrics *BridgeMetrics
-	seen    map[string]struct{}
-	order   []string // FIFO over seen; losing an entry costs one idempotent re-write
-	head    int
+	seen    *fifoSet // written to the ledger; losing an entry costs one idempotent re-write
+	hinted  *fifoSet // reported to OnDeviceChange; losing an entry costs one debounced hint
 	started bool
 	resume  *SignalPage // where to continue after a pass ran out of budget
+}
+
+// fifoSet is a set bounded by insertion order: past its limit the oldest key is
+// forgotten.
+type fifoSet struct {
+	keys  map[string]struct{}
+	order []string
+	head  int
+	limit int
+}
+
+func newFIFOSet(limit int) *fifoSet {
+	return &fifoSet{keys: map[string]struct{}{}, limit: limit}
+}
+
+func (f *fifoSet) has(key string) bool {
+	_, ok := f.keys[key]
+	return ok
+}
+
+func (f *fifoSet) add(key string) {
+	if f.has(key) {
+		return
+	}
+	f.keys[key] = struct{}{}
+	if len(f.order) < f.limit {
+		f.order = append(f.order, key)
+		return
+	}
+	delete(f.keys, f.order[f.head])
+	f.order[f.head] = key
+	f.head = (f.head + 1) % f.limit
+}
+
+// IsDeviceChange reports whether a signal is a device configuration change the
+// ledger records (the device lanes of the allowlist, minus a Junos commit that
+// was only requested) and names a device.
+func IsDeviceChange(in SignalChange) bool {
+	producer, ok := signalProducer(in.Source, in.Kind)
+	if !ok || producer == ProducerCloudAudit || in.Method == junosCommitRequested {
+		return false
+	}
+	return owner.Of(in.Tenant) != "*" && strings.TrimSpace(in.Entity) != "" && !in.At.IsZero()
 }
 
 // NewBridge builds a Bridge, refusing an incomplete BridgeDeps.
@@ -395,7 +446,7 @@ func NewBridge(d BridgeDeps) (*Bridge, error) {
 	if d.SeenLimit <= 0 {
 		d.SeenLimit = DefaultBridgeSeenLimit
 	}
-	return &Bridge{d: d, metrics: &BridgeMetrics{}, seen: map[string]struct{}{}}, nil
+	return &Bridge{d: d, metrics: &BridgeMetrics{}, seen: newFIFOSet(d.SeenLimit), hinted: newFIFOSet(d.SeenLimit)}, nil
 }
 
 // Metrics returns the bridge's counters (for /metrics).
@@ -406,18 +457,14 @@ func (b *Bridge) Metrics() *BridgeMetrics {
 	return b.metrics
 }
 
-func (b *Bridge) markSeen(key string) {
-	if _, dup := b.seen[key]; dup {
+// reportDeviceChange tells OnDeviceChange about a device change the first time
+// the bridge reads it.
+func (b *Bridge) reportDeviceChange(key string, row SignalChange) {
+	if b.d.OnDeviceChange == nil || b.hinted.has(key) || !IsDeviceChange(row) {
 		return
 	}
-	b.seen[key] = struct{}{}
-	if len(b.order) < b.d.SeenLimit {
-		b.order = append(b.order, key)
-		return
-	}
-	delete(b.seen, b.order[b.head])
-	b.order[b.head] = key
-	b.head = (b.head + 1) % b.d.SeenLimit
+	b.hinted.add(key)
+	b.d.OnDeviceChange(owner.Of(row.Tenant), strings.TrimSpace(row.Entity), row.Source, row.At.UTC())
 }
 
 // signalKey is the seen-set key. The tenant is part of it: two tenants' signals
@@ -449,9 +496,10 @@ func (b *Bridge) Pass(ctx context.Context) error {
 		}
 		for _, row := range rows {
 			key := signalKey(row)
-			if _, dup := b.seen[key]; !dup {
+			if !b.seen.has(key) {
+				b.reportDeviceChange(key, row)
 				if err := b.d.Producer.RecordSignal(ctx, row); err == nil {
-					b.markSeen(key)
+					b.seen.add(key)
 				}
 			}
 			page.AfterAt, page.AfterID = row.At, row.SignalID

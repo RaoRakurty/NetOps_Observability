@@ -12,7 +12,10 @@ import {
 import AskIris from "../../components/AskIris";
 
 // ComplianceFrameworks — WHICH frameworks this tenant is assessed against, and
-// the score for each.
+// for each the COUNTS of passing, failing and not-checked controls. Never a
+// percentage "score" (owner decision 2026-12-03): a passing share ignores every
+// control nobody checked and reads as a compliance grade the platform cannot
+// back.
 //
 // Owner direction, 2026-09-03: "we shouldn't be checking all compliances by
 // default; compliance is analyzed per customer requirement." The previous view
@@ -30,9 +33,8 @@ import AskIris from "../../components/AskIris";
 //  · The list comes from the framework CATALOGUE, not from tags. A tenant runs
 //    the NIST 800-53 base plus CIS Controls by default; NIST CSF, HIPAA and PCI
 //    DSS are added deliberately, by an admin, from "Add framework".
-//  · A framework with nothing assessed shows the SENTENCE, never a percentage.
-//    0% reads as total failure and 100% reads as a clean bill; both would be a
-//    claim the data does not support.
+//  · A framework with nothing assessed shows the SENTENCE, never a count of
+//    passes, and no framework card is ever coloured as a clean bill.
 //  · A CIS device benchmark is a CITATION on a control row — its published
 //    title, version and section heading — never an entry in the framework list.
 
@@ -46,10 +48,11 @@ type Props = {
   saveNote?: string | null;
 };
 
-function ScoreCard({ card, selected, onSelect }: {
+function CountCard({ card, selected, onSelect }: {
   card: FrameworkCard; selected: boolean; onSelect: () => void;
 }) {
-  const toneCls = card.tone === "bad" ? "t-bad" : card.tone === "warn" ? "t-warn" : card.tone === "good" ? "t-good" : "";
+  const toneCls = card.tone === "bad" ? "t-bad" : card.tone === "warn" ? "t-warn" : "";
+  const notChecked = card.unassessed;
   return (
     <button
       type="button"
@@ -63,14 +66,17 @@ function ScoreCard({ card, selected, onSelect }: {
     >
       <i className={`edge ${toneCls}`} aria-hidden="true" />
       <div className="nm">{card.framework}</div>
-      <div className="ct" style={{ fontSize: card.pct === null ? 13 : undefined }}>
-        {card.pct === null ? <span className="sec-unassessed">Not assessed</span> : `${card.pct}%`}
+      <div className="ct" style={{ fontSize: card.scored === 0 ? 14 : undefined }}>
+        {card.scored === 0
+          ? <span className="sec-unassessed">Not checked</span>
+          : `${card.failed.toLocaleString()} failing`}
       </div>
       <div className="ow">
-        {card.pct === null
-          ? `${card.inScope} in scope`
-          : `${card.passed}/${card.passed + card.warned + card.failed} passing`}
+        {card.scored === 0
+          ? `${card.inScope.toLocaleString()} in scope`
+          : `${card.passed.toLocaleString()} passing${card.warned > 0 ? ` · ${card.warned.toLocaleString()} warning` : ""}`}
       </div>
+      <div className="ow">{notChecked.toLocaleString()} not checked</div>
       <div className="ow">
         {card.coveragePct === null
           ? "Nothing in scope"
@@ -102,7 +108,7 @@ export default function ComplianceFrameworks({
       <Group title="Frameworks in use" hue="#8b5cf6">
         <Panel title="Selection">
           <p className="sec-line" style={{ marginTop: 0 }}>
-            {catalog && !catalog.configured ? "Shipped default set." : "Scored while turned on."}
+            {catalog && !catalog.configured ? "Shipped default set." : "Checked while turned on."}
             <AskIris topic="compliance.framework-scope" label="framework selection" />
           </p>
           <ul
@@ -179,7 +185,7 @@ export default function ComplianceFrameworks({
           )}
         </Panel>
 
-        <Panel title="Score by framework">
+        <Panel title="Controls by framework">
           {cards.length === 0 ? (
             <div className="empty">
               No framework is turned on.
@@ -189,7 +195,7 @@ export default function ComplianceFrameworks({
             <>
               <div className="sec-seams">
                 {cards.map((c) => (
-                  <ScoreCard
+                  <CountCard
                     key={c.framework}
                     card={c}
                     selected={active?.framework === c.framework}
@@ -199,7 +205,7 @@ export default function ComplianceFrameworks({
               </div>
               <p className="sec-line" style={{ marginBottom: 0 }}>
                 {cards[0]?.claim}
-                <AskIris topic="compliance.not-certified" label="a framework score" />
+                <AskIris topic="compliance.not-certified" label="framework counts" />
               </p>
             </>
           )}
@@ -208,7 +214,7 @@ export default function ComplianceFrameworks({
 
       {active ? (
         <Group title={active.framework} hue="#8b5cf6">
-          {active.pct === null ? (
+          {active.scored === 0 ? (
             <div className="empty" role="status">
               {active.emptyNote}
               <AskIris topic="compliance.unassessed-control" label="an unassessed control" />

@@ -34,7 +34,9 @@ import (
 var labCommunityFixture = "fixture-comm-" + strings.Repeat("q", 6)
 
 // withCommunities configures values as acme's own communities (the tests'
-// caller is acme()).
+// caller is acme(), or auditorAcme() where a test reads a device account: the
+// username role gate, owner 2026-12-03, masks accounts for every role but an
+// administrator or the Auditor, and these tests are about the credential mask).
 func withCommunities(t *testing.T, s *server, values ...string) {
 	t.Helper()
 	vs := make([]credscrub.Value, 0, len(values))
@@ -80,7 +82,7 @@ func TestLogSearchMasksAConfiguredCommunityInEveryField(t *testing.T) {
 	s := logsTestServer(t)
 	withCommunities(t, s, labCommunityFixture)
 	w := httptest.NewRecorder()
-	s.handleLogsSearch(w, req(http.MethodGet, "/api/logs/search?signal=syslog&include_routine_mgmt=true", "", acme()))
+	s.handleLogsSearch(w, req(http.MethodGet, "/api/logs/search?signal=syslog&include_routine_mgmt=true", "", auditorAcme()))
 	if w.Code != http.StatusOK {
 		t.Fatalf("status = %d: %s", w.Code, w.Body.String())
 	}
@@ -125,7 +127,7 @@ func TestLogExportMasksAConfiguredCommunity(t *testing.T) {
 			s.exportLimiter = ratelimit.New()
 			withCommunities(t, s, labCommunityFixture)
 			w := httptest.NewRecorder()
-			s.handleLogsExport(w, req(http.MethodGet, "/api/logs/export?signal=syslog&mode=sync&format="+format, "", acme()))
+			s.handleLogsExport(w, req(http.MethodGet, "/api/logs/export?signal=syslog&mode=sync&format="+format, "", auditorAcme()))
 			if w.Code != http.StatusOK {
 				t.Fatalf("status = %d: %s", w.Code, w.Body.String())
 			}
@@ -377,7 +379,7 @@ func TestLogSearchMasksOnlyTheCallersOwnCommunities(t *testing.T) {
 	fakeOS(t, fourTenantValuesReply(acmeV, globexV, globalV))
 
 	w := httptest.NewRecorder()
-	s.handleLogsSearch(w, req(http.MethodGet, "/api/logs/search?signal=syslog&include_routine_mgmt=true", "", acme()))
+	s.handleLogsSearch(w, req(http.MethodGet, "/api/logs/search?signal=syslog&include_routine_mgmt=true", "", auditorAcme()))
 	if w.Code != http.StatusOK {
 		t.Fatalf("status = %d: %s", w.Code, w.Body.String())
 	}
@@ -392,7 +394,7 @@ func TestLogSearchMasksOnlyTheCallersOwnCommunities(t *testing.T) {
 
 	// as_tenant cannot borrow another tenant's set.
 	w = httptest.NewRecorder()
-	s.handleLogsSearch(w, req(http.MethodGet, "/api/logs/search?signal=syslog&as_tenant=globex", "", acme()))
+	s.handleLogsSearch(w, req(http.MethodGet, "/api/logs/search?signal=syslog&as_tenant=globex", "", auditorAcme()))
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), globexV) || strings.Contains(w.Body.String(), acmeV) {
 		t.Errorf("as_tenant changed acme's mask set: %d %s", w.Code, w.Body.String())
 	}
@@ -422,7 +424,7 @@ func TestExportFreezesTheRequestersMaskSet(t *testing.T) {
 	s := logsTestServer(t)
 	acmeV, globexV, globalV := tenantMaskFixture(t, s)
 
-	spec := s.exportSpecFor(acme(), "", "", "", "syslog", "json")
+	spec := s.exportSpecFor(auditorAcme(), "", "", "", "syslog", "json")
 	if spec.MaskTenant != "acme" || spec.MaskCross {
 		t.Fatalf("acme's spec froze mask scope %q/%v", spec.MaskTenant, spec.MaskCross)
 	}
@@ -463,7 +465,7 @@ func TestExportFreezesTheRequestersMaskSet(t *testing.T) {
 	fakeOS(t, reply)
 	s.exportLimiter = ratelimit.New()
 	w := httptest.NewRecorder()
-	s.handleLogsExport(w, req(http.MethodGet, "/api/logs/export?signal=syslog&mode=sync&format=json", "", acme()))
+	s.handleLogsExport(w, req(http.MethodGet, "/api/logs/export?signal=syslog&mode=sync&format=json", "", auditorAcme()))
 	if w.Code != http.StatusOK {
 		t.Fatalf("status = %d: %s", w.Code, w.Body.String())
 	}

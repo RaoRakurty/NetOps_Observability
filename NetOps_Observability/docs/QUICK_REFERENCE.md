@@ -230,7 +230,7 @@ All three are off by default and the modules are inert until switched on
 | `CORRELATION_REPLICA_URLS` | *(empty)* | Explicit correlation replica base URLs to sum per-process parser counters over; empty = the single-replica default |
 | `CORR_SYSLOG_TOPIC` | `netops.syslog` | Point the syslog lane at a pre-screened topic instead of the raw one |
 | `CORR_FIDELITY_WEIGHTING` | `0` | Weigh evidence by parser/source fidelity tier |
-| `CORR_EVIDENCE_TOPICS` | *(unset)* | Evidence-class lanes to subscribe to. **Unset = all registered classes; empty = none.** Not written to `.env` for that reason |
+| `CORR_EVIDENCE_TOPICS` | *(unset)* | Evidence-class lanes to subscribe to. **Unset = all registered classes (since engine 3.12.0: `netops.bgp` only — security verdicts are not correlation evidence); empty = none.** Not written to `.env` for that reason |
 
 The sealed blobs live in `data/config-backups` and `data/pcap` (mode `0700`,
 owned by the api's runtime uid). `scripts/install.py` creates them;

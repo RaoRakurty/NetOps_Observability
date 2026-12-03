@@ -178,7 +178,14 @@ T0 = datetime(2026, 6, 12, 9, 42, 0, tzinfo=timezone.utc)
 # back to "3.10.0" and sig.ent.security.threat-signal-story added back to the catalog:
 # it reproduces "3fc39650c5d4488c" exactly, so `engine` and `ranking/catalog_version`
 # are the only moved leaves (the fixture holds no security evidence).
-FIXTURE_GOLDEN = "b6523e371663acce"
+# RE-FROZEN, 2026-12-03, ENGINE_SEMVER 3.11.0 -> 3.12.0 (security is self-contained;
+# was "b6523e371663acce"). CHECKED by recomputing this snapshot with ENGINE_SEMVER
+# patched back to "3.11.0" and sig.ent.security.exposure-story +
+# sig.ent.security.hardening-drift-story added back to the catalog: it reproduces
+# "b6523e371663acce" exactly, so `engine` and `ranking/catalog_version` are the only
+# moved leaves (the fixture holds no security evidence). STEP0_DIGEST
+# (test_admin_link_change_385) did not move: recomputed, still "d759d11ac19cf0dd".
+FIXTURE_GOLDEN = "48535d0a46acb3ae"
 
 
 def _sig(kind, et, eid, *, off=0.0, src=Source.METRIC, sev=Severity.HIGH,

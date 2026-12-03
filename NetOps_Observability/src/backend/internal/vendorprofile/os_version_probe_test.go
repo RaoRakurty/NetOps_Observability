@@ -35,6 +35,7 @@ func TestShippedOSVersionProbesRoundTrip(t *testing.T) {
 		"cisco/nx-os":   {"10.3(4a)"},
 		"arista/eos":    {"4.32.0F"},
 		"juniper/junos": {"21.4R3-S5.4"},
+		"cisco/viptela": {"20.6.1"},
 	}
 	authored := 0
 	for _, p := range reg.Profiles() {

@@ -37,7 +37,6 @@ import (
 	"netops/backend/internal/rca"
 	"netops/backend/internal/rcaresolution"
 	"netops/backend/rcafeedback"
-	"netops/backend/secapi"
 	"netops/backend/timeintel"
 )
 
@@ -1297,119 +1296,6 @@ func (s *server) handleRcaFeedbackSummary(w http.ResponseWriter, r *http.Request
 		"false_positive_rate": sum.FalsePositiveRate,
 		"by_template":         sum.ByTemplate,
 	})
-}
-
-// ── Exposure Stories (Project 3 P3-API) ─────────────────────────────────────
-//
-// An "Exposure Story" is not a new object type: it is an existing correlation
-// object whose evidence includes a SECURITY signal (the fourth evidence class,
-// §5b). So this reuses the Command Center's own list query verbatim —
-// correlationsListSQL — with ONE extra predicate on the picked set. Building a
-// second list shape here would mean two definitions of "a correlation object as
-// the UI sees it", and the security page would drift away from the RCA page's
-// triage badges the first time either changed.
-//
-// The predicate keeps an object when ANY of its corr_evidence rows names the
-// security class, and it says that TWO ways because the evidence table records
-// it two ways:
-//
-//	branch 1 — signal join. ev.signal_id → corr_signals.kind ∈ the security
-//	vocabulary (secapi.SecuritySignalKinds). This is the precise statement and
-//	the one to prefer: the row points at the actual signal.
-//
-//	branch 2 — node-key suffix. An EDGE evidence row's subject_id is literally
-//	"<from_node>-><to_node>", and an engine node key is
-//	"<entity_type>:<entity_id>:<kind>" — so an edge that touches a security
-//	node has a half ending in ":security_posture" / ":security_exposure"
-//	(the third kind, ":security_signal", retired with the threat lane on
-//	2026-12-02, so its stories no longer list here). Matched with endsWith() on the split halves, never a
-//	substring LIKE: a device actually NAMED "security" must not match.
-//
-// WHY BRANCH 2 EXISTS (QA 2026-09-03, D-01). Until 2026-09-03 the engine's
-// _edge_evidence_row hardcoded signal_id to the nil UUID, so branch 1 matched
-// NOTHING: every one of the ~61 M rows then in netops.corr_evidence carried
-// 00000000-…-000000000000 and this list could never return a row, while the
-// detail route (which does not use this predicate) rendered the same objects
-// fine. engine.py now stamps a real representative endpoint signal id, but the
-// historical rows are never rewritten — branch 2 is what keeps them readable,
-// and it stays useful afterwards for an edge whose from_node signal happens to
-// be the NETWORK half of a mixed security/network story.
-//
-// Both branches are time-bounded by the SAME window as the outer pick (the
-// evidence side by sinceCond, the signal side by securityStoryWindowSeconds),
-// so neither can become an unbounded scan of the evidence/signal history (#100
-// budget rules). Isolation is unchanged: chTenantScope plus the ClickHouse row
-// policies bound the rows regardless of this SQL.
-//
-// An empty result is still returned as an empty list, never an error: "no
-// exposure stories" and "the query failed" must not look the same to the page.
-func securityExposureStoriesCond(sinceCond string) string {
-	kinds := make([]string, 0, len(secapi.SecuritySignalKinds))
-	suffixes := make([]string, 0, len(secapi.SecuritySignalKinds))
-	for _, k := range secapi.SecuritySignalKinds {
-		// The vocabulary is a package-level constant list of plain identifiers,
-		// never caller input; the guard is here so it stays that way if the
-		// list is ever widened.
-		if !isAlphaToken(strings.ReplaceAll(k, "_", "")) {
-			continue
-		}
-		kinds = append(kinds, "'"+k+"'")
-		suffixes = append(suffixes, "endsWith(n, ':"+k+"')")
-	}
-	if len(kinds) == 0 {
-		return "0" // fail closed: no vocabulary means no stories, never all of them
-	}
-	return `(correlation_id, version) IN (
-	     SELECT ev.correlation_id, ev.version
-	       FROM netops.corr_evidence AS ev
-	      WHERE ev.` + sinceCond + `
-	        AND (ev.signal_id IN (
-	                SELECT sig.signal_id FROM netops.corr_signals AS sig
-	                 WHERE sig.ts >= now() - INTERVAL ` + intToString(int(securityStoryWindowSeconds)) + ` SECOND
-	                   AND sig.kind IN (` + strings.Join(kinds, ",") + `))
-	             OR (ev.subject_kind = 'edge'
-	                 AND arrayExists(n -> ` + strings.Join(suffixes, " OR ") + `,
-	                                 splitByString('->', ev.subject_id)))))`
-}
-
-// securityStoryWindowSeconds bounds the SIGNAL side of the exposure-story
-// predicate independently of the object window: signals TTL out at 30 days, so
-// looking further back reads nothing but costs a partition scan.
-const securityStoryWindowSeconds = 30 * 24 * 60 * 60
-
-// securityExposureStories runs the tenant-scoped list. It is the seam
-// secapi.Deps.ExposureStories binds to; the ClickHouse row policies enforce
-// isolation on top of chTenantScope regardless of the SQL (defense in depth).
-func (s *server) securityExposureStories(r *http.Request, limit int) ([]map[string]any, error) {
-	since, err := s.tenantRcaSince(r, 24*time.Hour)
-	if err != nil {
-		return nil, err
-	}
-	// Compliance: the per-tenant operator-visibility restriction, resolved with
-	// the SAME resolver the logs path uses. An exposure story names a tenant's
-	// failing controls and the devices they sit on, so a restricted tenant's
-	// stories are the customer's own exposure.
-	claims, _ := userFrom(r.Context())
-	tenant, cross := principalTenant(claims)
-	_, deny := s.operatorTelemetryRestriction(claims, tenant, cross)
-	if deny {
-		// The operator scoped INTO a restricted tenant reads nothing, and no
-		// ClickHouse query is issued at all. An empty list is the honest answer
-		// on this route (a tenant with no correlated stories reads the same),
-		// which is why it is not a 403.
-		return []map[string]any{}, nil
-	}
-	sinceCond := "created_at >= now() - INTERVAL " + intToString(int(since.Seconds())) + " SECOND"
-	conds := []string{"1", securityExposureStoriesCond(sinceCond)}
-	// The Global half. The row policies cannot express this: '__all__' unlocks
-	// every tenant by design, which is exactly the Global view a restricted
-	// tenant must not appear in. So it is a predicate on the object's own
-	// tenant_id, produced by the ONE producer every correlation-family read
-	// now shares, rather than a second hand-rolled NOT IN list here.
-	if ex := s.corrExcludeCond(r); ex != "" {
-		conds = append(conds, ex)
-	}
-	return s.chRows(r, correlationsListSQL(sinceCond, conds, limit))
 }
 
 // ── Similar past incidents (tracker 337 N-F4, internal/incidentfp) ─────────

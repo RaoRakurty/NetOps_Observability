@@ -113,6 +113,9 @@ type SyncDeps struct {
 	Debounce     time.Duration
 	MaxBackoff   time.Duration
 	CheckTimeout time.Duration
+	// HintMaxAge is the oldest reported change HintChange still turns into an
+	// early check; <= 0 uses DefaultHintMaxAge.
+	HintMaxAge time.Duration
 }
 
 // Syncer runs sync checks: on its own schedule, on a hint, and on "Sync now".

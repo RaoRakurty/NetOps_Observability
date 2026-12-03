@@ -1,6 +1,6 @@
 ---
 title: Check compliance against a framework
-description: Choose which frameworks your tenant is assessed against, read the scorecards, and separate a passing score from a control nobody evaluated.
+description: Choose which frameworks your tenant is assessed against, read the failing, passing and not-checked counts, and separate a passing control from one nobody evaluated.
 page_type: task
 sidebar_position: 7
 ---
@@ -32,7 +32,9 @@ assessed against a framework nobody asked for.
    `HIPAA Security Rule` and `PCI DSS v4.0.1`.
 4. Tick the frameworks the organisation is subject to.
 5. Select **Save selection**.
-6. Read **Score by framework**, then select a card to open its control table.
+6. Read **Controls by framework**, then select a card to open its control table.
+   Each card counts failing, passing and not-checked controls. It never shows
+   a framework score.
 7. Read **Unassessed controls** underneath. **Why no verdict** lists each
    control that reached no verdict and the reason.
 8. Select **Drift & baselines** for the drift and management-plane baseline
@@ -40,7 +42,7 @@ assessed against a framework nobody asked for.
 
 ## Result
 
-Each enabled framework gets one card carrying its own score, its own coverage
+Each enabled framework gets one card carrying its own counts, its own coverage
 and its own control table. Selecting a card opens the rows: the control id, the
 framework requirements it satisfies, the verdict, the finding count, and the
 published CIS benchmark section the check cites.
@@ -91,9 +93,13 @@ nothing because it did not run. When no inventory has been declared, the page
 says **Drift checks inactive: no declared inventory.** The view refreshes every
 minute and needs `infrastructure:read`.
 
-## Reading a score honestly
+## Reading the counts honestly
 
-Four numbers appear on every card, and they answer different questions.
+The console shows each framework as counts: **N failing**, **N passing** and
+**N not checked**, or **Not checked** when nothing in its scope was assessed. It
+never turns them into a percentage score: one number would hide which controls
+nobody evaluated. The API carries these fields, and they answer different
+questions.
 
 | Field | What it measures |
 |---|---|

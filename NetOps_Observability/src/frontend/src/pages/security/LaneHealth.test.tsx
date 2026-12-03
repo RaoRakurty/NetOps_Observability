@@ -72,14 +72,14 @@ describe("LaneHealth — reading the lane", () => {
     expect(within(table).getByText("433 ms")).toBeTruthy();
   });
 
-  it("renders the grounding counters, marking the ones that mean lost evidence", async () => {
+  it("renders the lane counters, marking the ones that mean lost evidence", async () => {
     securityLaneStatus.mockResolvedValue({
       ...STATUS,
       metrics: { ...STATUS.metrics, ungroundable_total: 4, lost_total: 1 },
     });
     render(<LaneHealth />);
     const counters = await screen.findByRole("table", { name: /lane counters/i });
-    const refused = within(counters).getByText("Refused grounding").closest("tr")!;
+    const refused = within(counters).getByText("Refused: unidentifiable").closest("tr")!;
     expect(within(refused).getByText("4")).toBeTruthy();
     const lost = within(counters).getByText("No durable copy").closest("tr")!;
     expect(within(lost).getByText("1")).toBeTruthy();
@@ -129,14 +129,15 @@ describe("LaneHealth — reading the lane", () => {
     expect(screen.getByText("advisory-feed: feed unavailable")).toBeTruthy();
   });
 
-  it("shows what each run sent to correlation and what it kept back as unchanged (owner D2)", async () => {
+  it("shows each run's new, changed or cleared findings and the unchanged ones (owner D2) — never 'sent to correlation' (security is self-contained, 2026-12-03)", async () => {
     securityLaneStatus.mockResolvedValue({
       ...STATUS,
       tenants: [{ ...ROW, transitions_emitted: 3, unchanged_suppressed: 63 }],
     });
     render(<LaneHealth />);
     const table = await screen.findByRole("table", { name: /last run per tenant/i });
-    expect(within(table).getByRole("columnheader", { name: /sent to correlation/i })).toBeTruthy();
+    expect(within(table).getByRole("columnheader", { name: /new, changed or cleared/i })).toBeTruthy();
+    expect(within(table).queryByText(/correlation/i)).toBeNull();
     expect(within(table).getByText("3 · 63 unchanged")).toBeTruthy();
   });
 
@@ -171,7 +172,7 @@ describe("LaneHealth — Scan now", () => {
     expect(await screen.findByText(/12 findings published from 5 devices assessed/i)).toBeTruthy();
   });
 
-  it("a finished scan says how many findings went to correlation and how many were unchanged", async () => {
+  it("a finished scan says how many findings were new, changed or cleared and how many were unchanged", async () => {
     const done = {
       ...STATUS,
       tenants: [{ ...ROW, trigger: "manual", findings_emitted: 12, devices_assessed: 5,
@@ -182,7 +183,7 @@ describe("LaneHealth — Scan now", () => {
 
     render(<LaneHealth />);
     fireEvent.click(await screen.findByRole("button", { name: /scan now/i }));
-    expect(await screen.findByText(/2 new or changed sent to correlation; 10 unchanged, stored only/i)).toBeTruthy();
+    expect(await screen.findByText(/2 new, changed or cleared; 10 unchanged\./i)).toBeTruthy();
   });
 
   it("a run that assessed no device is NOT reported as a clear estate", async () => {

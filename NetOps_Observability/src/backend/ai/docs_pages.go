@@ -119,11 +119,10 @@ var navPageDocs = map[string]navPage{
 
 	// Security
 	"security/overview":   {Label: "Security → Security Overview", Docs: []pageDoc{wholePage("security/security-overview"), wholePage("security/ctem"), wholePage("security/overview")}},
-	"security/exposures":  {Label: "Security → Exposures", Docs: []pageDoc{wholePage("security/exposures"), wholePage("security/investigate-a-finding")}},
-	"security/stories":    {Label: "Security → Exposure Stories", Docs: []pageDoc{wholePage("security/exposure-stories")}},
-	"security/vuln":       {Label: "Security → Vulnerabilities", Docs: []pageDoc{wholePage("security/vulnerabilities"), wholePage("security/run-a-scan")}},
-	"security/compliance": {Label: "Security → Compliance", Docs: []pageDoc{wholePage("security/compliance")}},
-	"security/rules":      {Label: "Security → Configuration → Detection Rules", Docs: []pageDoc{wholePage("security/detection-rules")}},
+	"security/advisories": {Label: "Security → Advisories & Exposures", Docs: []pageDoc{wholePage("security/vulnerabilities"), wholePage("security/run-a-scan")}},
+	// Exposures and Rules are Compliance tabs since 2026-12-03 (Exposure Stories
+	// was removed: security verdicts are not correlation evidence).
+	"security/compliance": {Label: "Security → Compliance", Docs: []pageDoc{wholePage("security/compliance"), wholePage("security/exposures"), wholePage("security/investigate-a-finding"), wholePage("security/detection-rules")}},
 
 	// Analytics
 	"analytics/demo":                  {Label: "Analytics → Dashboards → Demo Showcase", Docs: []pageDoc{wholePage("dashboards-reports/demo-showcase")}, Explain: "demo.showcase"},

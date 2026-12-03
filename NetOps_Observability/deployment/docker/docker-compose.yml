@@ -312,6 +312,11 @@ services:
   # auto-creation races its first consumer on a fresh install — the same
   # "works until it doesn't, silently" shape as the rest of this audit.
   #
+  # netops.security is still created although, since 2026-12-03, nothing
+  # produces onto it and the engine no longer consumes it (every security record
+  # goes to netops.security.audit). It and its ACLs are removed in a later
+  # release, once no supported engine image subscribes to it.
+  #
   # netops.bgp is the BGP watchlist evaluator's evidence lane (bgpwatch,
   # FEATURE_BGP_ALERTS). It is created here for the same reason as the others —
   # never left to auto-creation — and it carries the same partition count, so
@@ -1577,6 +1582,11 @@ services:
       # here would turn "unset" into "" and silently unsubscribe every
       # evidence class. Compose omits the variable entirely when it is absent
       # from .env and the environment.
+      # Since engine 3.12.0 (2026-12-03, security is self-contained) the only
+      # registered class is `bgp`, so "unset" means netops.bgp; netops.security
+      # is no longer consumed. An engine image older than 3.12.0 can be held off
+      # the security lane at RUN time with CORR_EVIDENCE_TOPICS=netops.bgp in
+      # .env (the step-0 switch) — remove that line once 3.12.0 is deployed.
       CORR_EVIDENCE_TOPICS:
       # DEBUG-ROUTES-BEGIN
       # Pipeline debugger (docs/design/PIPELINE_DEBUGGER_2026-09-04.md §2/§4).

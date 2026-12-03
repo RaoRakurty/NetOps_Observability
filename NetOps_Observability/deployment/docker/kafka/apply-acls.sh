@@ -137,6 +137,13 @@ $ACLS --add --allow-principal "$ROUTER" --operation Read \
 # vector-router is deliberately NOT granted Read on netops.syslog.control: it
 # indexes the FULL syslog lane from netops.syslog, and a second consumer would
 # duplicate every admitted document into OpenSearch.
+# 2026-12-03 (owner decision, engine 3.12.0): security is self-contained.
+# Nothing produces onto netops.security any more (every security record goes to
+# netops.security.audit) and the engine no longer subscribes to it. Its
+# correlation Read/Describe grant below is KEPT for one release so an engine
+# image from before 3.12.0 still starts cleanly during a rolling upgrade; the
+# topic and its grants are removed in a later release (docs/TRACKER.md).
+#
 # T2b BLOCKER (found 2026-09-02): netops.security was granted to the ROUTER
 # only. The engine grounds the same findings lane itself (CORR_EVIDENCE_TOPICS),
 # and a kafka-python consumer subscribing to a topic it may not Describe fails

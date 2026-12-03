@@ -31,7 +31,7 @@ the advisory feed, so the Security pages reflect the change immediately.
 ### Step 1 — Open the lane panel
 
 1. Go to **Security → Security Overview**.
-2. Open the **Exposure pipeline** group.
+2. Open the **Assessment coverage** group.
 3. Read the **Security lane** panel at the foot of the group. It states the scan
    interval, the per-tenant finding cap, the bus topic the lane publishes to,
    and your tenant's last run.
@@ -77,8 +77,8 @@ administrator sees only its own row. The platform administrator sees one row per
 tenant.
 
 The second table is the lane's counters since the api started. The last five
-rows count evidence that never reached the engine, so any non-zero value there
-means a story that would have used that evidence was never built.
+rows count findings that never reached the findings store, so any non-zero value
+there means verdicts missing from the Security pages.
 
 | Counter | What a non-zero value means |
 |---|---|
@@ -125,14 +125,14 @@ curl -s -H "Authorization: Bearer $TOKEN" \
       "devices_assessed": 2
     }
   ],
-  "topic": "netops.security"
+  "topic": "netops.security.audit"
 }
 ```
 
-### Step 4 — Confirm the funnel moved
+### Step 4 — Confirm the coverage moved
 
-Scroll up to the top of the **Exposure pipeline** group. It shows assessment
-coverage and the CTEM funnel, with the scan id and time underneath.
+Scroll up to the top of the overview. It shows assessment coverage, with the
+scan id and time of the last assessment underneath.
 
 ## Result
 

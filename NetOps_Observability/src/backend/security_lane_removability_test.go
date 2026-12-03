@@ -27,7 +27,10 @@ package backend
 //	 enterprise/ leaves the lane assessing the core dialect. Both deletions are
 //	 driven by the SAME main.go marker blocks.)
 //	rm security_lane_isolation_test.go seclane_restriction_test.go \
-//	   security_lane_removability_test.go
+//	   security_lane_removability_test.go advisory_matches_isolation_test.go
+//	(the vendor advisory sync + match register — internal/advisory/advsync and
+//	 advmatch, wired in main.go's SECURITY-LANE blocks — go with
+//	 internal/advisory; its migration 0084 table is then simply unused)
 //	rm licence_dialect_gate_test.go  (the licence gate on the dialect registry;
 //	   its subject — main.go's licenceDialectAllowed — carries SECURITY-LANE
 //	   markers of its own and goes with the same deletion, after which
@@ -77,6 +80,9 @@ var securityImportAllowlist = map[string]bool{
 	"security_lane_isolation_test.go":    true,
 	"seclane_restriction_test.go":        true, // the §3a operator-visibility test
 	"security_lane_removability_test.go": true,
+	// The §3a test of the advisory match register (internal/advisory/advmatch);
+	// removed with the producer (recipe above).
+	"advisory_matches_isolation_test.go": true,
 	// The licence gate on the hardening DIALECT registry. Deliberately its own
 	// file so it is `rm`-able with the producer (recipe above); the code it
 	// tests, main.go's licenceDialectAllowed, carries SECURITY-LANE markers.
@@ -156,6 +162,27 @@ func TestThreatLaneStaysRemoved(t *testing.T) {
 		}
 		if strings.Contains(string(src), `"netops/backend/internal/`+`threatlane"`) {
 			t.Errorf("%s imports the removed threat lane", rel)
+		}
+	}
+}
+
+// TestExposureStoriesStayRemoved: security is self-contained (owner decision
+// 2026-12-03, INVARIANTS §48). No security verdict is correlation evidence, so
+// there is no "exposure story" — a correlation object grounded on a security
+// finding — and no route may serve one.
+func TestExposureStoriesStayRemoved(t *testing.T) {
+	for _, rel := range secLaneGoFiles(t, ".") {
+		if strings.HasSuffix(rel, "_test.go") {
+			continue
+		}
+		src, err := os.ReadFile(rel) // #nosec G304 -- test walks the module's own tree
+		if err != nil {
+			t.Fatalf("read %s: %v", rel, err)
+		}
+		for _, banned := range []string{`"/api/security/exposure-` + `stories`, `HandleExposure` + `Stories`, `SecuritySignal` + `Kinds`} {
+			if strings.Contains(string(src), banned) {
+				t.Errorf("%s names %s — the exposure-story surface was removed", rel, banned)
+			}
 		}
 	}
 }

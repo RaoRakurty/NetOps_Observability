@@ -15,7 +15,7 @@
 // tempt the UI into claiming "clear".
 
 import type {
-  CorrObject, SecCompliance, SecFacets, SecFinding, SecFindingsPage,
+  SecCompliance, SecFacets, SecFinding, SecFindingsPage,
   SecFrameworkCatalog, SecPosture, SecRule, SecTrend, Seam,
 } from "../../services/api";
 
@@ -36,7 +36,7 @@ export const finding = (over: Partial<SecFinding> = {}): SecFinding => ({
   resource: { uid: "d-core-01", name: "core-01", type: "network-device", platform: "Cisco IOS-XE 17.9", ip: "10.0.0.1" },
   observed: "transport input telnet ssh; no access-class on vty 0 4",
   intended: "transport input ssh with an access-class bound to the mgmt prefix",
-  status_detail: "Management services reachable from the ISP seam.",
+  status_detail: "Telnet enabled on the VTY lines with no access-class; device at the ISP seam.",
   remediation: "transport input ssh",
   evidence_ref: { locator: "netops-secfindings-acme-2026.09.01/doc-1", kind: "config-line", ruleset_version: "netrule-v3", digest: "sha256:abc" },
   raw_rule_id: "netrule.telnet_vty",
@@ -95,14 +95,12 @@ export const FACETS: SecFacets = {
 };
 
 export const POSTURE: SecPosture = {
-  funnel: { scope: 2547, discover: 1284, prioritize: 47, validate: 12, mobilize: 5 },
   coverage: { assessed_assets: 1900, total_assets: 2547, unassessed: 647 },
   last_scan: { scan_id: "scan-7", time: "2026-09-01T10:00:00Z" },
 };
 
 /** The estate nothing has been assessed on — must never read as clear. */
 export const POSTURE_UNASSESSED: SecPosture = {
-  funnel: { scope: 120, discover: 0, prioritize: 0, validate: 0, mobilize: 0 },
   coverage: { assessed_assets: 0, total_assets: 120, unassessed: 120 },
   last_scan: { scan_id: "", time: "" },
 };
@@ -154,27 +152,6 @@ export const RULES_WIRE_LEGACY: unknown[] = [
   { rule_id: "flow-beaconing", family: "threat", enabled: true, fidelity: "medium", mitre: "T1071", seam_aware: false },
   { rule_id: "log-logging-disabled", family: "threat", enabled: true, fidelity: "high", mitre: "T1562.001", seam_aware: false },
 ];
-
-export const STORY: CorrObject = {
-  correlation_id: "corr-9",
-  version: 3,
-  state: "active",
-  window_start: "2026-09-01T09:00:00Z",
-  window_end: "2026-09-01T12:00:00Z",
-  top_hypothesis: "core-01's management plane is reachable from the ISP seam",
-  top_confidence: 0.72,
-  verdict_tier: "suspected",
-  evidence_missing: "[]",
-  affected: '{"devices":["core-01"]}',
-  signal_count: 14,
-  node_count: 3,
-  engine_version: "e-2026.09",
-  catalog_version: "c-12",
-  created_at: "2026-09-01T12:01:00Z",
-  owner: "isp",
-  grounding: "seam+topo",
-  plane_count: 3,
-};
 
 /**
  * The unassessed slice, one entry per REASON the producer can state, plus the

@@ -1,22 +1,22 @@
 ---
 title: Continuous threat and exposure management
-description: What the CTEM funnel counts at each stage, how assessment coverage is measured, and why the validate stage is always zero.
+description: How Correlix assesses the network estate, how assessment coverage is measured, and what "not checked" means.
 page_type: concept
 sidebar_position: 2
 ---
 
 # Continuous threat and exposure management
 
-Continuous threat and exposure management (CTEM) is the loop Correlix runs over
-the network estate: scope the assets, discover what is wrong with them,
-prioritise, validate, mobilise an owner. Correlix implements the loop for
-network infrastructure only. Server, endpoint and cloud-workload detection
-routes out to a partner SIEM, and Correlix does not claim to cover it.
+Continuous threat and exposure management (CTEM) is a loop over the estate:
+scope the assets, find what is wrong with them, decide what matters, fix it.
+Correlix covers the first two for network infrastructure: it assesses each
+device's hardening and exposure and reports what it found and what it could not
+check. Server, endpoint and cloud-workload detection routes out to a partner
+SIEM, and Correlix does not claim to cover it.
 
-Security is the fourth evidence class in correlation, not a separate product.
-A finding grounds on the same device, interface and seam every other observation
-grounds on, which is what allows a security verdict and a network symptom to land in
-one RCA case.
+Security is self-contained. Its verdicts stay on the Security pages; they are
+not fed into root-cause analysis. A failed control on a device is not evidence
+that it caused a network fault, and an RCA never shows it as one.
 
 ## How it works
 
@@ -32,8 +32,7 @@ it maps to. Two evidence classes exist:
 A third class, `signal` (threat detections), was removed on 2026-12-02; it
 appears only on findings stored before then.
 
-`GET /api/security/posture` reports the funnel and the assessment coverage
-behind it. This is a real response from the lab stack:
+`GET /api/security/posture` reports assessment coverage and the last scan:
 
 ```bash
 curl -s -H "Authorization: Bearer $TOKEN" \
@@ -47,48 +46,16 @@ curl -s -H "Authorization: Bearer $TOKEN" \
     "total_assets": 3,
     "unassessed": 0
   },
-  "funnel": {
-    "discover": 192,
-    "mobilize": 0,
-    "prioritize": 84,
-    "scope": 3,
-    "validate": 0
-  },
   "last_scan": {
     "scan_id": "scan-t_d3d501aa08e2395893b378a453b8af67-20260903T034325.938Z",
     "time": "2026-09-03T03:43:25Z"
   },
   "notes": {
     "coverage": "assessed_assets counts DISTINCT devices with at least one finding in the window; unassessed is the remainder of the tenant's device registry and is NOT a pass — nobody looked at those assets.",
-    "scope": "cross-tenant (platform) view: the funnel spans every tenant's findings.",
-    "validate": "always 0: the finding model carries no validation marker (secfindings.Finding has no such field and the bus event carries none), so a non-zero value here would be invented rather than measured."
+    "scope": "cross-tenant (platform) view: coverage spans every tenant's findings."
   }
 }
 ```
-
-## What each stage counts
-
-| Stage | Definition |
-|---|---|
-| `scope` | Devices in the caller's tenant registry, not devices that happen to carry findings |
-| `discover` | Distinct current findings, one per finding identity after the latest verdict is folded |
-| `prioritize` | Current findings at severity `critical` or `high` |
-| `validate` | Always `0`. See below |
-| `mobilize` | Current findings whose seam is resolvable, so there is an owner to hand the work to |
-
-The funnel always describes current state, whatever window the caller asked
-for. A funnel computed over every historical verdict would count one control
-that failed in thirty scans as thirty exposures.
-
-## Validate is always zero, on purpose
-
-The finding model carries no validation marker. There is no such field on the
-finding and none on the bus event, so any number other than `0` would be
-invented rather than measured. The response says so in `notes.validate`, in the
-product's own words, rather than leaving the reader to guess.
-
-Read `validate: 0` as "Correlix does not measure this", not as "nothing was
-validated".
 
 ## Coverage is not a pass
 
@@ -110,7 +77,10 @@ status `Unknown`. It is never a `Pass`.
 
 The same rule holds one level up. A device whose platform label matches no
 vendor profile yields exactly one finding, `platform-unresolved`, saying that
-no hardening control was evaluated for it.
+no hardening control was evaluated for it. A device whose platform is known but
+has no hardening rules in this deployment yields exactly one finding,
+`no-rules-for-platform`, shown as **Not checked: no rules for this platform**.
+Neither is ever counted as passing.
 
 ## Seam groups
 
@@ -143,15 +113,8 @@ panel renders read-only and offers no state control at all. Confirming a
 grouping is what lets the engine report that a redundant pair is degraded,
 instead of filing two unrelated seam faults.
 
-## Truncation is reported
-
-The current-state fold is bounded at 5000 distinct findings. Past that bound
-the response carries a `funnel` note saying the count is truncated and how many
-it covers. A partial count is never presented as the whole picture.
-
 ## Related
 
 - [Run a security scan](/security/run-a-scan)
 - [Review exposures](/security/exposures)
-- [Exposure stories](/security/exposure-stories)
 - [Security section overview](/security/overview)
