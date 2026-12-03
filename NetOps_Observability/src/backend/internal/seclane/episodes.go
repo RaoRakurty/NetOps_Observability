@@ -5,12 +5,19 @@ package seclane
 
 // episodes.go — findings-on-change (owner decision D2, 2026-11-11).
 //
-// The lane still scans every interval and still writes every scan's verdicts to
-// the findings store (the audit trail; the UI's security pages read it). What
-// changed is what reaches the CORRELATION ENGINE: a standing finding is sent
-// onto netops.security only when its episode APPEARS, CHANGES or CLEARS, each
-// stamped with the instant the episode was first seen. A verdict the scan merely
-// re-confirmed goes to netops.security.audit, which only the router reads.
+// The lane scans every interval and writes every scan's verdicts to the
+// findings store (the audit trail; the UI's security pages read it). Each
+// verdict is stamped with where it sits in its finding's EPISODE: a standing
+// failure APPEARS, CHANGES or CLEARS, each stamped with the instant the episode
+// was first seen; a verdict the scan merely re-confirmed is `unchanged`.
+//
+// Until 2026-12-03 the transitions travelled on netops.security to the
+// correlation engine. Since then SECURITY IS SELF-CONTAINED (owner decision,
+// INVARIANTS §48): every record goes to netops.security.audit only, and the
+// engine reads no security verdict. The episodes are kept because the
+// transition stream is what security notifications will trigger on. A clear is
+// published as a `<kind>_clear` record (no verdict); the router does not index
+// it, so it lives only in the stream.
 //
 // ── IDENTITY ────────────────────────────────────────────────────────────────
 // A finding's identity is its secbus native_id:
@@ -18,7 +25,7 @@ package seclane
 //	security | kind | evidence_class | tenant | control | entity | finding id
 //
 // — the same key the findings store collapses `current=true` on, so "the same
-// finding" means the same thing to the engine, the store and the UI. The tenant
+// finding" means the same thing to the lane, the store and the UI. The tenant
 // is a component of the key AND the outer key of every state map and store
 // (§3a): two tenants with the same device and rule names never share an episode.
 //
@@ -49,22 +56,20 @@ package seclane
 // ── ONLY A FAILING VERDICT IS AN EPISODE (owner decision 2026-12-02) ────────
 // An episode is "this control is failing / this exposure exists": a verdict of
 // Fail or Warning. A Pass, Unknown, NotApplicable or Error verdict is stored
-// for audit (netops.security.audit, `transition=not_evidence`) and never
-// reaches the engine, which keys on the kind and ignores the verdict — before
-// this, a first-seen Pass ("telnet is not enabled") was an `appear` on
-// netops.security and became an exposure node. Inside an open (failing)
+// (`transition=not_evidence`) and never opens an episode — before this, a
+// first-seen Pass ("telnet is not enabled") was an `appear`. Inside an open (failing)
 // episode, a Pass or NotApplicable verdict ENDS it (a clear: the failure no
 // longer holds); an Unknown or Error verdict does not (the control could not be
 // assessed, and "cleared" about something nobody could read is the false clear
 // §5g forbids). An episode a state file holds from before this rule — a passing
 // or unassessed verdict, or a retired `signal` detection — is dropped silently,
-// never cleared: the engine has nothing of it to close.
+// never cleared: nothing of it was ever announced.
 //
 // ── DELIVERY ────────────────────────────────────────────────────────────────
-// A transition is committed to state only once it is ON netops.security. One
-// that was dead-lettered is preserved for the operator, but nothing replays
-// netops.deadletter into netops.security, so the engine would never hear of it;
-// one that was lost has no copy at all. Neither is committed, so the next scan
+// A transition is committed to state only once it is ON the bus. One that was
+// dead-lettered is preserved for the operator, but nothing replays
+// netops.deadletter, so the transition stream would never carry it; one that
+// was lost has no copy at all. Neither is committed, so the next scan
 // detects and re-emits it (a re-sent verdict lands on its own scan's _id in the
 // store, so the index cannot duplicate). The ts of the retry is that scan's
 // verdict instant; an undelivered appear's first_seen is therefore the retry
@@ -81,15 +86,6 @@ import (
 	"netops/backend/internal/secbus"
 	"netops/backend/internal/secfindings"
 )
-
-// EnvEmitClears turns on the `<kind>_clear` recovery events. Default OFF until
-// the engine registers security_posture_clear / security_exposure_clear /
-// security_signal_clear in signals.EVIDENCE_CLASSES["security"].kinds: an
-// unregistered kind is dead-lettered by the engine and moves corr_deadletters
-// (CorrDeadLettersRising). With it off a clear still CLOSES the episode (so a
-// reappearance is a new episode with a new first_seen); it is only withheld from
-// the bus, and counted as withheld.
-const EnvEmitClears = "SECURITY_EMIT_CLEARS"
 
 // EnvEpisodeDir is the file backend's per-tenant episode state directory, used
 // when the platform runs without Postgres.
@@ -139,7 +135,7 @@ type Episode struct {
 	Subject   EpisodeSubject `json:"subject"`
 }
 
-// EpisodeSubject is the snapshot of the last verdict the engine was told about:
+// EpisodeSubject is the snapshot of the last verdict an episode announced:
 // the material fields the next scan is compared against, and what a clear event
 // is built from once the finding stops being reported.
 type EpisodeSubject struct {
@@ -373,11 +369,10 @@ type emitItem struct {
 
 // scanPlan is the classification of one scan against the tenant's episodes.
 type scanPlan struct {
-	transitions []emitItem             // → netops.security
-	unchanged   []secbus.EvidenceEvent // → netops.security.audit (re-confirmed or not evidence)
+	transitions []emitItem             // appear / change / clear
+	unchanged   []secbus.EvidenceEvent // re-confirmed or not evidence
 	upserts     map[string]Episode
 	deletes     map[string]bool
-	withheld    int // clears closed in state but not emitted (EmitClears off)
 	pruned      int
 	counts      map[string]int // transition → planned count
 }
@@ -388,7 +383,7 @@ type scanPlan struct {
 // for a cleared one. `assessed` holds "lane|entity" for every source that
 // actually ran. It mutates nothing: the caller commits.
 func planScan(tr *tenantTrack, tenant, scanID string, now time.Time, items []secbus.EvidenceEvent,
-	present map[string]bool, assessed map[string]bool, emitClears bool) scanPlan {
+	present map[string]bool, assessed map[string]bool) scanPlan {
 
 	p := scanPlan{
 		upserts: map[string]Episode{},
@@ -412,8 +407,8 @@ func planScan(tr *tenantTrack, tenant, scanID string, now time.Time, items []sec
 		prev, open := tr.open[nid]
 		if open && !prev.Subject.tracked() {
 			// A state row from before only failing verdicts were tracked (a Pass,
-			// an Unknown, a retired signal): the engine holds nothing of it to
-			// close, so it is dropped silently — or replaced below if this scan's
+			// an Unknown, a retired signal): nothing of it was announced, so it
+			// is dropped silently — or replaced below if this scan's
 			// verdict is a failure.
 			open = false
 			if !cur.tracked() {
@@ -422,9 +417,9 @@ func planScan(tr *tenantTrack, tenant, scanID string, now time.Time, items []sec
 		}
 		switch {
 		case !cur.tracked():
-			// Not a failure: stored for audit, never sent to the engine.
+			// Not a failure: stored, never an episode.
 			if open && cur.endsEpisode() {
-				p.planClear(tenant, scanID, now, nid, prev, emitClears)
+				p.planClear(tenant, scanID, now, nid, prev)
 			}
 			secbus.StampEpisode(&ev, secbus.TransitionNotEvidence, time.Time{}, "")
 			p.unchanged = append(p.unchanged, ev)
@@ -464,27 +459,22 @@ func planScan(tr *tenantTrack, tenant, scanID string, now time.Time, items []sec
 			}
 			continue
 		}
-		p.planClear(tenant, scanID, now, nid, ep, emitClears)
+		p.planClear(tenant, scanID, now, nid, ep)
 	}
 	return p
 }
 
-// planClear closes one open failing episode: deleted from state and, when
-// clears are on, announced to the engine as `<kind>_clear`.
-func (p *scanPlan) planClear(tenant, scanID string, now time.Time, nid string, ep Episode, emitClears bool) {
+// planClear closes one open failing episode: deleted from state and announced
+// as a `<kind>_clear` transition.
+func (p *scanPlan) planClear(tenant, scanID string, now time.Time, nid string, ep Episode) {
 	p.deletes[nid] = true
 	p.counts[secbus.TransitionClear]++
-	if !emitClears {
-		p.withheld++
-		return
-	}
 	ev := secbus.ClearEvent(ep.Subject.clearSubject(tenant, nid), now, scanID, ep.FirstSeen, ep.Basis)
 	p.transitions = append(p.transitions, emitItem{nid, secbus.TransitionClear, ev})
 }
 
-// revertLost undoes the state effect of transitions that did not reach
-// netops.security (dead-lettered or lost), so the next scan detects and
-// re-emits them.
+// revertLost undoes the state effect of transitions that did not reach the
+// bus (dead-lettered or lost), so the next scan detects and re-emits them.
 func (p *scanPlan) revertLost(lost map[string]string) {
 	for nid, transition := range lost {
 		switch transition {
@@ -546,7 +536,7 @@ func (l *Lane) track(ctx context.Context, tenant string) (*tenantTrack, error) {
 }
 
 // seed starts change tracking for a tenant that has none: the open set is
-// rebuilt from the findings store's LATEST scan (what the engine was last sent
+// rebuilt from the findings store's LATEST scan (what was last announced
 // under the old every-pass emission), so nothing already open is re-announced,
 // while a finding that is new since that scan still classifies as an appear.
 // If the store cannot be read the tenant is seeded from THIS scan instead —

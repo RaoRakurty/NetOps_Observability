@@ -440,8 +440,9 @@ def audit_template(t: Template) -> dict:
     }
     effective_modalities = groundable_modalities if app_domain else modalities
     # Owner D1 (verdicts.plane_may_anchor): the confirming pair needs two
-    # MEASUREMENT planes. A support plane (security other than the dated
-    # detection, management_plane) still counts above, never toward the pair.
+    # MEASUREMENT planes. A support plane (management_plane; security too,
+    # though no security kind reaches the engine since 3.12.0) still counts
+    # above, never toward the pair.
     anchor_modalities = {
         KIND_MODALITY[k] for k in available
         if k in KIND_MODALITY and _kind_may_anchor(k)
@@ -493,7 +494,7 @@ def audit_template(t: Template) -> dict:
         # beside the status and never folded into it. `status` and the ratchet
         # answer "can the producers that exist reach the gate?"; a deliberate cap
         # answers "should this family ever claim a cause?" (admin link change,
-        # tracker 385; exposure / hardening-drift stories, P-424934). Folding it in
+        # tracker 385; the physical-layer spdc families). Folding it in
         # would make every deliberate cap read as a producer regression.
         "confirm_capped": not t.allow_root_cause_confirmed,
     }

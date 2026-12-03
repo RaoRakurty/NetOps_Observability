@@ -720,7 +720,7 @@
         ]
       },
       "nav": "overview/dashboards",
-      "notes": "nav-leaf coverage (N-G1): Overview → My dashboards"
+      "notes": "nav-leaf coverage (N-G1): Overview \u2192 My dashboards"
     },
     {
       "id": "docs-062",
@@ -1133,8 +1133,8 @@
           "security/exposures"
         ]
       },
-      "nav": "security/exposures",
-      "notes": "nav-leaf coverage (N-G1): Security \u2192 Exposures"
+      "nav": "security/compliance/exposures",
+      "notes": "nav-leaf coverage (N-G1): Security \u2192 Compliance \u2192 Exposures"
     },
     {
       "id": "docs-084",
@@ -1158,20 +1158,21 @@
           "security/detection-rules"
         ]
       },
-      "nav": "security/rules",
-      "notes": "nav-leaf coverage (N-G1): Security \u2192 Configuration \u2192 Detection Rules"
+      "nav": "security/compliance/rules",
+      "notes": "nav-leaf coverage (N-G1): Security \u2192 Compliance \u2192 Rules"
     },
     {
       "id": "docs-086",
       "category": "docs",
-      "question": "What is an exposure story?",
+      "question": "Are security findings fed into root-cause analysis?",
       "expect": {
         "slugs": [
-          "security/exposure-stories"
+          "security/overview",
+          "security/ctem"
         ]
       },
-      "nav": "security/stories",
-      "notes": "nav-leaf coverage (N-G1): Security \u2192 Exposure Stories"
+      "nav": "security/overview",
+      "notes": "Security is self-contained (owner decision 2026-12-03): the Exposure Stories page was removed; this item replaced its nav-leaf question."
     },
     {
       "id": "docs-089",
@@ -1839,7 +1840,7 @@
         ]
       },
       "nav": "admin/ticketing/cases",
-      "notes": "nav-leaf coverage (N-G1): Administration → Incident Response → RCA Tickets → Vendor case routing"
+      "notes": "nav-leaf coverage (N-G1): Administration \u2192 Incident Response \u2192 RCA Tickets \u2192 Vendor case routing"
     },
     {
       "id": "docs-201",
@@ -1852,7 +1853,7 @@
         ]
       },
       "nav": "admin/ticketing/status",
-      "notes": "nav-leaf coverage (N-G1): Administration → Incident Response → RCA Tickets → Status (2026-11-30 redesign: per-destination 'Won't open' reasons)"
+      "notes": "nav-leaf coverage (N-G1): Administration \u2192 Incident Response \u2192 RCA Tickets \u2192 Status (2026-11-30 redesign: per-destination 'Won't open' reasons)"
     },
     {
       "id": "docs-202",
@@ -1865,7 +1866,7 @@
         ]
       },
       "nav": "admin/ticketing/destinations",
-      "notes": "nav-leaf coverage (N-G1): Administration → Incident Response → RCA Tickets → Destinations (setup step 1)"
+      "notes": "nav-leaf coverage (N-G1): Administration \u2192 Incident Response \u2192 RCA Tickets \u2192 Destinations (setup step 1)"
     },
     {
       "id": "docs-203",
@@ -1877,7 +1878,7 @@
         ]
       },
       "nav": "admin/ticketing/rules",
-      "notes": "nav-leaf coverage (N-G1): Administration → Incident Response → RCA Tickets → Ticket rules (guided rule pop-up)"
+      "notes": "nav-leaf coverage (N-G1): Administration \u2192 Incident Response \u2192 RCA Tickets \u2192 Ticket rules (guided rule pop-up)"
     },
     {
       "id": "docs-123",

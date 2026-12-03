@@ -142,6 +142,14 @@ func (e *Engine) Evaluate(ctx context.Context, dev Device) ([]secfindings.Findin
 		// would read as "clear". One honest finding is the only correct answer.
 		return []secfindings.Finding{e.platformUnresolved(dev)}, nil
 	}
+	// TRACKER 310: a dialect with NO bound rule or probe (a community build
+	// without the enterprise dialect pack, or a pack that failed to load) would
+	// evaluate nothing, and an empty finding set reads as a clean device. Say
+	// it once, at device level, like platformUnresolved: Not checked. Decided
+	// before any config is fetched, so it costs nothing and cannot error.
+	if !e.catalog.anyBound(vendor) {
+		return []secfindings.Finding{e.noRulesForPlatform(dev, vendor)}, nil
+	}
 
 	raw, haveCfg, err := e.cfgSrc.RunningConfig(ctx, dev.ID)
 	if err != nil {
@@ -181,8 +189,8 @@ func (e *Engine) Evaluate(ctx context.Context, dev Device) ([]secfindings.Findin
 
 	// ── posture rules ────────────────────────────────────────────────────────
 	for _, rule := range e.catalog.Rules() {
-		binding, bound := rule.Binding(vendor)
-		if !bound {
+		binding, ok := rule.Binding(vendor)
+		if !ok {
 			// Not one of this platform's controls — see the header. A gap in
 			// OUR coverage is a catalog property, not a per-device verdict.
 			continue
@@ -237,7 +245,7 @@ func (e *Engine) Evaluate(ctx context.Context, dev Device) ([]secfindings.Findin
 
 	// ── seam-aware exposure probes (the differentiator) ──────────────────────
 	for _, probe := range e.catalog.Probes() {
-		if _, bound := probe.Binding(vendor); !bound {
+		if _, ok := probe.Binding(vendor); !ok {
 			continue // not this platform's probe — same rule as the rules above
 		}
 		out = append(out, e.evaluateExposure(ctx, dev, vendor, cfg, unusable, probe))
@@ -310,6 +318,49 @@ func (e *Engine) configDialectUnreadable(dev Device, vendor Vendor, why string) 
 	return f
 }
 
+// RuleNoRulesForPlatform is the RawRuleID/ControlID of the single device-level
+// finding emitted when the device's dialect resolves but NO catalog rule or
+// probe is bound for it (tracker 310). Like RulePlatformUnresolved it is NOT a
+// catalog rule: it states that nothing was checked, so no consumer can read the
+// empty result as clean.
+const RuleNoRulesForPlatform = "no-rules-for-platform"
+
+// noRulesForPlatform is the honest answer for a resolved dialect with zero
+// bindings: StatusUnknown, coverage category, and a title that says "Not
+// checked" in so many words.
+// anyBound reports whether at least one rule or probe has a binding for v.
+func (c *Catalog) anyBound(v Vendor) bool {
+	for _, rule := range c.Rules() {
+		if _, ok := rule.Binding(v); ok {
+			return true
+		}
+	}
+	for _, probe := range c.Probes() {
+		if _, ok := probe.Binding(v); ok {
+			return true
+		}
+	}
+	return false
+}
+
+func (e *Engine) noRulesForPlatform(dev Device, vendor Vendor) secfindings.Finding {
+	f := e.base(dev, secfindings.EvidencePosture)
+	f.ID = RuleNoRulesForPlatform
+	f.RawRuleID = RuleNoRulesForPlatform
+	f.ControlID = RuleNoRulesForPlatform
+	f.ControlTitle = "Not checked: no rules for this platform"
+	f.Category = CategoryCoverage
+	f.Severity = secfindings.SeverityInfo
+	f.Intended = "Every device's platform has hardening rules this deployment can evaluate."
+	f.Observed = truncateLabel(dev.Platform)
+	f.Detail = "unassessed: no hardening rule or exposure probe in this deployment's catalogue covers " +
+		DisplayVendor(vendor) + ", so NO hardening control was evaluated for this device. This is not a pass."
+	f.Remediation = "Load the hardening dialect for this platform (the multi-vendor dialect pack), " +
+		"or exclude this device from the hardening scope."
+	f.SetStatus(secfindings.StatusUnknown)
+	return f
+}
+
 // LICENCE-BEGIN
 
 // RuleDialectNotLicensed is the coverage finding emitted for a device whose
@@ -364,7 +415,7 @@ func truncateLabel(platform string) string {
 // evaluateExposure runs one seam-aware probe. This is the wedge: the verdict
 // depends on the SEAM MODEL, not the config alone.
 //
-//	service enabled AND reachable via an untrusted seam AND no ACL → EXPOSED (critical)
+//	service enabled AND no ACL AND device on an untrusted seam → EXPOSED (critical)
 //	same service behind an ACL, or only on a mgmt seam               → informational
 func (e *Engine) evaluateExposure(ctx context.Context, dev Device, vendor Vendor, cfg *Config, unusable string, probe ExposureProbe) secfindings.Finding {
 	f := e.base(dev, secfindings.EvidenceExposure)
@@ -419,11 +470,13 @@ func (e *Engine) evaluateExposure(ctx context.Context, dev Device, vendor Vendor
 	untrusted, hasUntrusted := pickUntrusted(seams)
 
 	if hasUntrusted && !restricted {
-		// EXPOSED: enabled service, reachable via an untrusted seam, no ACL.
+		// EXPOSED: enabled service, no ACL, device has an interface on an
+		// untrusted seam. Nothing PROBES reachability: the verdict is read from
+		// the config and the seam model, and the text says only that.
 		f.Severity = secfindings.SeverityCritical
 		f.Observed = evidence
-		f.Detail = probe.Service + " enabled and reachable from the " + untrusted.SeamType +
-			" seam (" + untrusted.Interface + ") with no restricting ACL"
+		f.Detail = probe.Service + " enabled with no restricting ACL, on a device with an interface on the " +
+			untrusted.SeamType + " seam (" + untrusted.Interface + ")"
 		f.SeamContext = &secfindings.SeamContext{
 			SeamID:         untrusted.SeamID,
 			SeamType:       untrusted.SeamType,

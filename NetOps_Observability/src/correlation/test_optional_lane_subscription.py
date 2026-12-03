@@ -203,7 +203,8 @@ def test_required_and_optional_partition_the_declared_topics():
     import signals
     for topic in signals.EVIDENCE_TOPICS:
         assert topic in main.OPTIONAL_TOPICS, topic
-    assert "netops.security" in main.OPTIONAL_TOPICS
+    # netops.security left the default with the security class (3.12.0).
+    assert "netops.security" not in main.OPTIONAL_TOPICS
     assert "netops.bgp" in main.OPTIONAL_TOPICS
 
 

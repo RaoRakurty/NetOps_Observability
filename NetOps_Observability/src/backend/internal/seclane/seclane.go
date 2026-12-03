@@ -5,22 +5,23 @@
 // P3-EMIT). It is the wiring that turns the inert security packages —
 // internal/secbus (T2), internal/advisory (T3) and internal/hardening (T5) —
 // into a live, per-tenant, bounded background lane that publishes
-// secfindings.Finding objects onto the security topics — since owner decision
-// D2 (2026-11-11) only finding TRANSITIONS (appear / change / clear) on
-// netops.security, the engine's lane, and the verdicts a scan merely
-// re-confirmed on netops.security.audit, which only the router reads (see
-// episodes.go). Since 2026-12-02 only a FAILING verdict (Fail / Warning) is
-// ever a transition: a Pass, an Unknown or a NotApplicable verdict is stored
-// for audit and never reaches the engine (a passing control is not evidence).
+// secfindings.Finding objects onto netops.security.audit, the findings store's
+// topic, every verdict stamped with its finding-episode transition (appear /
+// change / clear / unchanged / not_evidence, episodes.go). Since 2026-12-02 only
+// a FAILING verdict (Fail / Warning) is ever an episode. Since 2026-12-03
+// SECURITY IS SELF-CONTAINED (owner decision, INVARIANTS §48): no security
+// verdict reaches the correlation engine — the transitions used to travel on
+// netops.security for it; that topic now carries nothing. The episodes stay:
+// they are what security notifications will trigger on.
 //
 // The threat-detection lane (internal/threatlane: flow scan / beacon / exfil
 // rules and eight device-log rules) was REMOVED on 2026-12-02 (owner decision,
 // INVARIANTS §42): the flow rules fired on Correlix's own polling traffic and
 // made 494 of the lab's 496 confirmed objects, and the device-log rules matched
 // dated configuration acts, which now reach the engine as change evidence from
-// the syslog lane (`device_config_change`), not as security findings. The router persists both into netops-secfindings-<seg>-*
-// (SECURITY_FINDINGS_STORE_DECISION 2026-08-28), and T2b grounds the
-// transitions in the correlation engine with ZERO security-specific code.
+// the syslog lane (`device_config_change`), not as security findings. The
+// router persists the topic into netops-secfindings-<seg>-*
+// (SECURITY_FINDINGS_STORE_DECISION 2026-08-28).
 //
 // ── REMOVAL RULE (the removable-module constraint) ──────────────────────────
 // The security PRODUCER stays REMOVABLE. Exactly four units in the compiled
@@ -78,8 +79,7 @@
 //   - §3a: a run is scoped to ONE tenant from the tenant repo. Findings are
 //     stamped with that tenant from the DEVICE / telemetry record (never a
 //     request body), the bus record's partition KEY is the tenant id — the same
-//     keying syslog and flows use, so the engine's tenant-keyed partition
-//     assignment holds — and rule enablement is read per tenant, so tenant B's
+//     keying syslog and flows use — and rule enablement is read per tenant, so tenant B's
 //     disabled rule can never change what tenant A assesses.
 //   - §9: bounded ticker with full jitter, TryLock so runs never overlap, a
 //     bounded manual-trigger queue, a per-run findings cap with a truncation
@@ -298,10 +298,6 @@ type Deps struct {
 	// from the findings store (silently, no burst), which is correct but loses
 	// observed first-seen times and any change that landed during the restart.
 	Episodes EpisodeStore
-	// EmitClears publishes `<kind>_clear` recovery events when an episode
-	// closes. Default false until the engine registers the security clear
-	// kinds (see EnvEmitClears); a closed episode is withheld, not forgotten.
-	EmitClears bool
 	// Scrub sanitizes an untrusted string before it reaches a log or a status
 	// row (§8 log hygiene). Required.
 	Scrub func(string) string
@@ -366,8 +362,7 @@ var (
 // Lane is the per-tenant security evidence producer.
 type Lane struct {
 	deps     Deps
-	producer *secbus.Producer // netops.security — transitions, the engine's lane
-	audit    *secbus.Producer // netops.security.audit — re-confirmed verdicts, router only
+	producer *secbus.Producer // netops.security.audit — every verdict and transition
 	metrics  *Metrics
 
 	// episodes is the per-tenant finding-episode store; tracks is its loaded,
@@ -415,11 +410,6 @@ func New(d Deps) (*Lane, error) {
 	if err != nil {
 		return nil, fmt.Errorf("seclane: %w", err)
 	}
-	audit, err := secbus.NewProducer(pub, secbus.WithRetry(4, 500*time.Millisecond, 10*time.Second),
-		secbus.WithTopic(secbus.TopicSecurityAudit))
-	if err != nil {
-		return nil, fmt.Errorf("seclane: %w", err)
-	}
 	episodes := d.Episodes
 	if episodes == nil {
 		episodes = NewMemEpisodes()
@@ -432,7 +422,6 @@ func New(d Deps) (*Lane, error) {
 	return &Lane{
 		deps:        d,
 		producer:    prod,
-		audit:       audit,
 		episodes:    episodes,
 		tracks:      map[string]*tenantTrack{},
 		metrics:     NewMetrics(),
@@ -560,14 +549,14 @@ type ScanStatus struct {
 	Trigger    string    `json:"trigger"` // ticker | manual
 	DurationMS int64     `json:"duration_ms"`
 	// Emitted counts the verdicts published to the findings store this run —
-	// every scan's verdicts, on either security topic.
+	// every scan's verdicts.
 	Emitted int `json:"findings_emitted"`
-	// Transitions counts what the correlation engine was told this run:
-	// appear / change (and clear, when clears are on) records on netops.security.
+	// Transitions counts the finding-episode transitions recorded this run:
+	// appear / change / clear records (the correlation engine reads none of
+	// them since 2026-12-03).
 	Transitions int `json:"transitions_emitted"`
-	// Unchanged counts verdicts kept off the engine's lane: re-confirmed
-	// failures and (since 2026-12-02) every non-failing verdict — stored for
-	// audit, never sent to the engine.
+	// Unchanged counts verdicts that are not transitions: re-confirmed
+	// failures and (since 2026-12-02) every non-failing verdict.
 	Unchanged int      `json:"unchanged_suppressed"`
 	Truncated int      `json:"findings_truncated"`
 	Devices   int      `json:"devices_assessed"`
@@ -940,15 +929,15 @@ func (l *Lane) buildEvents(findings []secfindings.Finding, seg, scanID string) (
 
 // emitResult is what one scan put on the bus.
 type emitResult struct {
-	verdicts    int // verdict records published (both topics; clears are not verdicts)
-	transitions int // records published onto netops.security
-	unchanged   int // verdicts routed to the audit topic only
+	verdicts    int // verdict records published (clears are not verdicts)
+	transitions int // transition records published (appear / change / clear)
+	unchanged   int // re-confirmed or non-failing verdicts published
 	err         error
 }
 
-// emitOnChange is the D2 emission (episodes.go): transitions onto
-// netops.security, re-confirmed verdicts onto netops.security.audit, then the
-// tenant's episode state committed.
+// emitOnChange is the D2 emission (episodes.go): transitions first, then the
+// re-confirmed verdicts — all onto netops.security.audit — then the tenant's
+// episode state committed.
 func (l *Lane) emitOnChange(ctx context.Context, tenant, scanID string, now time.Time,
 	items []secbus.EvidenceEvent, present, assessed map[string]bool, addErr func(string, error)) emitResult {
 
@@ -956,12 +945,12 @@ func (l *Lane) emitOnChange(ctx context.Context, tenant, scanID string, now time
 	tr, err := l.track(ctx, tenant)
 	if err != nil {
 		// State unknown: a transition cannot be told from a re-confirmation.
-		// Every verdict still reaches the findings store (audit topic) and the
-		// engine is told NOTHING this pass; the next pass retries the load. A
-		// finding still open when state is readable again is announced then
-		// (delayed); one that opened AND closed inside the unreadable window is
-		// never announced at all — lost to the engine, though every scan of it
-		// is in the store (stamped "unclassified"). Never a burst. Alerted by
+		// Every verdict still reaches the findings store, stamped
+		// "unclassified", and no transition is recorded this pass; the next pass
+		// retries the load. A finding still open when state is readable again
+		// is announced then (delayed); one that opened AND closed inside the
+		// unreadable window is never announced as a transition, though every
+		// scan of it is in the store. Never a burst. Alerted by
 		// SecurityEpisodeStateErrors / SecurityLaneTransitionsStalled.
 		l.metrics.AddStateError("load")
 		addErr("episode-state", err)
@@ -975,7 +964,7 @@ func (l *Lane) emitOnChange(ctx context.Context, tenant, scanID string, now time
 			secbus.StampEpisode(&ev, secbus.TransitionUnclassified, time.Time{}, "")
 			stamped = append(stamped, ev)
 		}
-		n, _, perr := l.publishEvents(ctx, tenant, l.audit, stamped)
+		n, _, perr := l.publishEvents(ctx, tenant, l.producer, stamped)
 		res.verdicts, res.err = n, perr
 		return res
 	}
@@ -984,9 +973,9 @@ func (l *Lane) emitOnChange(ctx context.Context, tenant, scanID string, now time
 		open, src := l.seed(ctx, tenant, tr, items)
 		tr.pending = mergeCommit(tr.pending, EpisodeCommit{Upserts: open, SeedSource: src})
 	}
-	plan := planScan(tr, tenant, scanID, now, items, present, assessed, l.deps.EmitClears)
+	plan := planScan(tr, tenant, scanID, now, items, present, assessed)
 
-	// 1. Transitions → the engine's lane.
+	// 1. Transitions (appear / change / clear).
 	trEvents := make([]secbus.EvidenceEvent, 0, len(plan.transitions))
 	for _, it := range plan.transitions {
 		trEvents = append(trEvents, it.ev)
@@ -997,22 +986,19 @@ func (l *Lane) emitOnChange(ctx context.Context, tenant, scanID string, now time
 	for i, it := range plan.transitions {
 		l.metrics.RecordTransitions(it.transition, outcomes[i].String(), 1)
 		if outcomes[i] != sentPublished {
-			// Dead-lettered or lost: the engine did not get it either way
-			// (nothing replays netops.deadletter into netops.security), so
-			// the transition is retried next scan.
+			// Dead-lettered or lost: the transition stream does not carry it
+			// either way (nothing replays netops.deadletter), so the
+			// transition is retried next scan.
 			lost[it.nativeID] = it.transition
 		}
 		if outcomes[i] == sentPublished && it.transition != secbus.TransitionClear {
 			res.verdicts++
 		}
 	}
-	if plan.withheld > 0 {
-		l.metrics.RecordTransitions(secbus.TransitionClear, outcomeWithheld, int64(plan.withheld))
-	}
 	plan.revertLost(lost)
 
-	// 2. Re-confirmed verdicts → the findings store only.
-	n, _, perr = l.publishEvents(ctx, tenant, l.audit, plan.unchanged)
+	// 2. Re-confirmed and non-failing verdicts.
+	n, _, perr = l.publishEvents(ctx, tenant, l.producer, plan.unchanged)
 	res.verdicts += n
 	res.unchanged = len(plan.unchanged)
 	l.metrics.AddUnchanged(int64(len(plan.unchanged)))
@@ -1044,9 +1030,6 @@ const (
 	sentDeadLettered
 	sentLost
 )
-
-// outcomeWithheld labels a clear closed in state but not emitted.
-const outcomeWithheld = "withheld"
 
 func (o sendOutcome) String() string {
 	switch o {

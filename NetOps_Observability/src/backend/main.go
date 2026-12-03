@@ -3170,8 +3170,8 @@ func Run() {
 	}
 	// CONFIG-BACKUP-END
 	// SECURITY-LANE-BEGIN — Security evidence producer (Project 3, P3-EMIT):
-	// hardening + vendor-advisory verdicts → secbus.FromFinding → netops.security
-	// (failing transitions) / netops.security.audit (the rest), per tenant, on a bounded jittered ticker. Opt-in and
+	// hardening + vendor-advisory verdicts → secbus.FromFinding → netops.security.audit
+	// (the findings store; never the correlation engine since 2026-12-03), per tenant, on a bounded jittered ticker. Opt-in and
 	// default-off (FEATURE_SECURITY_LANE=true); with the flag off NOTHING is
 	// constructed, started or routed.
 	//
@@ -4179,8 +4179,6 @@ func (s *server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/security/findings/", s.licenceFeature(entitlement.FeatureSecurityFindings, s.secAPI.HandleFindingByID))
 	// LICENCE-END
 	mux.HandleFunc("/api/security/posture", s.secAPI.HandlePosture)
-	mux.HandleFunc("/api/security/exposure-stories", s.secAPI.HandleExposureStories)
-	mux.HandleFunc("/api/security/exposure-stories/", s.handleSecurityExposureStory)
 	mux.HandleFunc("/api/security/rules", s.secAPI.HandleRules)
 	// SEC-FRAMEWORKS-BEGIN
 	// Per-tenant compliance framework selection (GET|PUT) and the scorecards
@@ -6659,7 +6657,6 @@ func (s *server) securityAPIDeps() secapi.Deps {
 	return secapi.Deps{
 		Authz:           s.securityAuthz,
 		Search:          openSearch,
-		ExposureStories: s.securityExposureStories,
 		RegistryDevices: s.securityRegistryDevices,
 		Store:           s.secStore,
 		// SEC-FRAMEWORKS-BEGIN
@@ -6870,12 +6867,9 @@ func (s *server) securityLaneDeps() seclane.Deps {
 			seclane.DeadLetterMaxBytes,
 			func() time.Time { return time.Now().UTC() },
 			seclane.TenantSeg, scrubLogValue),
-		// Findings-on-change (owner D2): the per-tenant episode state that lets
-		// the lane send the engine only appear/change/clear, durable across a
-		// restart. Clears stay withheld until the engine registers the
-		// security_*_clear kinds (seclane.EnvEmitClears).
-		Episodes:   securityLaneEpisodeStore(),
-		EmitClears: envBool(seclane.EnvEmitClears),
+		// Findings-on-change (owner D2): the per-tenant finding-episode state
+		// (appear / change / clear), durable across a restart.
+		Episodes: securityLaneEpisodeStore(),
 	}
 }
 
@@ -8960,18 +8954,3 @@ func (s *server) buildPacketCapture() error {
 }
 
 // PACKET-CAPTURE-END
-
-// handleSecurityExposureStory serves GET /api/security/exposure-stories/{id} by
-// DELEGATING to the correlation detail handler — an Exposure Story IS a
-// correlation object, so it must render identically and, more importantly,
-// inherit that handler's ownership pre-read verbatim (loadCorrSlice reads at
-// chTenantScope and answers 404 on zero rows, so another tenant's id is never
-// confirmed). Re-implementing the lookup here is exactly how the 2026-08-04
-// {id}/replay cross-tenant leak happened: a second path to the same object
-// that forgot the check.
-func (s *server) handleSecurityExposureStory(w http.ResponseWriter, r *http.Request) {
-	id := strings.TrimPrefix(r.URL.Path, "/api/security/exposure-stories/")
-	clone := r.Clone(r.Context())
-	clone.URL.Path = "/api/correlations/" + id
-	s.handleCorrelationByID(w, clone)
-}

@@ -244,8 +244,6 @@ A request without a credential is refused with `401` and the body `{"error":"mis
 | Method | Path | What it does |
 |---|---|---|
 | `GET` | `/api/security/compliance` | One independent scorecard per ENABLED framework, computed by projecting the tenant's current findings onto that framework's requirements through the canonical 800-53 control. score_percent is null (never 0%) when nothing in a framework's scope was assessed |
-| `GET` | `/api/security/exposure-stories` | Correlation objects grounded on security evidence |
-| `GET` | `/api/security/exposure-stories/&#123;id&#125;` | One exposure story (delegates to the correlation detail) |
 | `GET` | `/api/security/findings` | List security findings (cursor-paged; current=true collapses to the latest verdict per finding identity) |
 | `GET` | `/api/security/findings/facets` | Facet counts by severity/status/seam/framework/evidence class |
 | `GET` | `/api/security/findings/trend` | Verdict trend over time (date histogram by status) |
@@ -253,7 +251,7 @@ A request without a credential is refused with `401` and the body `{"error":"mis
 | `GET` | `/api/security/frameworks` | Compliance framework catalogue (id, name, version, base vs projection-of-800-53, scope) with the caller tenant's enable state, plus the published CIS device benchmarks and the section each hardening rule cites. `configured:false` means the tenant has not chosen and the shipped default set (NIST 800-53 Rev5 + CIS Controls) is shown |
 | `PUT` | `/api/security/frameworks` | Choose which compliance frameworks the caller's tenant is assessed against (administration:write; body is [&#123;framework_id, enabled&#125;] over a closed vocabulary; the owner is stamped from the token and the cross-tenant view is refused) |
 | `GET` | `/api/security/lane/status` | Security producer lane status: last scan id/time/outcome per tenant (own-only; cross-tenant for the platform admin) |
-| `GET` | `/api/security/posture` | CTEM funnel, assessment coverage and last scan for the caller's tenant |
+| `GET` | `/api/security/posture` | Assessment coverage and last scan for the caller's tenant |
 | `GET` | `/api/security/rules` | Detection catalog with the tenant's enable state |
 | `PUT` | `/api/security/rules` | Enable/disable detections for the caller's tenant (administration:write) |
 | `POST` | `/api/security/scan` | Queue a bounded security scan for the caller's own tenant (administration:write; 429 when one is already queued or running) |

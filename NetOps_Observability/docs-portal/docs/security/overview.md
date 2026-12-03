@@ -9,34 +9,32 @@ sidebar_position: 1
 
 This section is for the operator who has to answer "what is exposed on this
 network, who owns it, and what did nobody look at". Correlix assesses the
-devices in your inventory, files each verdict as a security **finding**, and
-folds those findings into the same RCA cases the rest of the product produces.
+devices in your inventory and files each verdict as a security **finding**.
 
 ## What Correlix is, and is not
 
-Correlix is **network-first**. Security is the fourth evidence class in
-correlation, beside metrics, logs and flows. It is not a separate product and
-it is not a SIEM. Server, endpoint and cloud-workload detection is routed out
-to a partner SIEM; Correlix does not ingest it and does not claim to.
+Correlix is **network-first**, and its security section is **self-contained**:
+findings stay on the Security pages and are never fed into root-cause analysis.
+A failed hardening control on a device is not evidence that it caused a
+network fault, so an RCA never presents one as a cause or as background. It is
+not a SIEM. Server, endpoint and cloud-workload detection is routed out to a
+partner SIEM; Correlix does not ingest it and does not claim to.
 
 What that means in practice:
 
-- A security finding grounds on a device, an interface and a [seam](/reference/glossary), the same
-  entities every other observation grounds on.
-- A correlated security finding opens in the RCA workspace as an **Exposure
-  Story**, with the same causality path and ownership panel as a network case.
+- A security finding names a device and, where one applies, the
+  [seam](/reference/glossary) it sits on, so the fix has an owner.
 - There is no log-retention product, no UEBA, and no host agent.
 
 ## Pages
 
 | Page | What it answers |
 |---|---|
-| [Read the Security Overview](/security/security-overview) | The first page of the section: coverage, the pipeline, the flagship story and exposure by seam |
-| [Continuous threat and exposure management](/security/ctem) | What the CTEM funnel measures, and why `validate` is always 0 |
+| [Read the Security Overview](/security/security-overview) | The first page of the section: coverage, the last assessment, evidence by class and exposure by seam |
+| [Continuous threat and exposure management](/security/ctem) | What Correlix assesses, how coverage is measured, and what "not checked" means |
 | [Run a security scan](/security/run-a-scan) | How to make the producer lane assess this tenant now |
 | [Investigate a security finding](/security/investigate-a-finding) | How to read one verdict and decide what to do |
 | [Review exposures](/security/exposures) | The findings workbench: facets, current verdicts, full history |
-| [Exposure stories](/security/exposure-stories) | What turns findings into a correlated case |
 | [Check compliance against a framework](/security/compliance) | Framework selection, scorecards, and unassessed controls |
 | [Enable a detection rule](/security/detection-rules) | The detection catalog and per-tenant enablement |
 | [Review vendor advisories](/security/vulnerabilities) | The advisory feed, CVE matching and coverage gaps |
@@ -52,7 +50,7 @@ the storage layer rather than in the page. State it once and rely on it
 everywhere on the Security pages:
 
 - A list, facet, trend or scorecard returns only the caller's tenant's rows.
-- A finding id, exposure-story id or saved-view id belonging to another tenant
+- A finding id belonging to another tenant
   returns `404`, the identical answer an id that does not exist returns. The
   existence of another tenant's data is never revealed.
 - A write stamps the owner from the authenticated token. A tenant named in a
@@ -69,6 +67,7 @@ looked at", and says which one applies:
 |---|---|
 | A device with no finding in the window | Counted in `unassessed`, never in a pass |
 | A control that could not be evaluated | Verdict `Unknown`, never `Pass` |
+| A device whose platform has no hardening rules here | **Not checked: no rules for this platform**, never compliant |
 | An advisory feed that is not provisioned | Unassessed, never "no CVEs apply" |
 | An advisory feed that is provisioned and matches nothing | Genuinely clear, and says so with the assessed count |
 | A framework with nothing assessed | `score_percent` is `null`, never `0 %` |

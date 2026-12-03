@@ -13,7 +13,10 @@ import { PageHeader } from "../../components/kit";
 // WORD SWEEP (2026-09-06, tracker 270): what fidelity means, and what disabling
 // a rule costs, are ai/skills/explain/rules.*.md behind the `(i)`.
 //
-// Rules — the detection / hardening rule inventory, with enable-disable.
+// Rules — the hardening / exposure rule inventory, with enable-disable. Since
+// 2026-12-03 a tab of Compliance (Security → Compliance → Rules); the old
+// Detection Rules leaf aliases there. `embedded` drops the page header the
+// Compliance page already carries.
 //
 // The client sends ONLY `{rule_id, enabled}` for the rules that actually
 // changed (rulesPutPayload). Family, fidelity and seam-awareness
@@ -22,7 +25,7 @@ import { PageHeader } from "../../components/kit";
 // admin-gated and audited server-side; a 403 surfaces as an honest message
 // rather than a silently reverted toggle.
 
-export default function SecurityRules() {
+export default function SecurityRules({ embedded = false }: { embedded?: boolean } = {}) {
   const [rules, setRules] = useState<SecRule[]>([]);
   const [pending, setPending] = useState<Record<string, boolean>>({});
   const [err, setErr] = useState<string | null>(null);
@@ -96,8 +99,8 @@ export default function SecurityRules() {
   ], [pending, rules]);
 
   return (
-    <div className="sec dm-board"><PageHeader icon="sliders" title="Detection Rules" />
-      <Group title="Detection rules" hue="#0ea5e9">
+    <div className="sec dm-board">{embedded ? null : <PageHeader icon="sliders" title="Rules" />}
+      <Group title="Rules" hue="#0ea5e9">
         <div className="sec-toolbar">
           <button className="btn accent" type="button" disabled={payload.length === 0 || busy} onClick={() => { void save(); }}>
             {busy ? "Saving…" : payload.length === 0 ? "No changes" : `Save ${payload.length} change${payload.length === 1 ? "" : "s"}`}
@@ -125,11 +128,11 @@ export default function SecurityRules() {
             columns={columns}
             rowKey={(r) => r.rule_id}
             height={520}
-            ariaLabel="Detection rules"
+            ariaLabel="Rules"
           />
         )}
         <p className="mini-meta" style={{ margin: 0 }}>
-          Disabling a rule silences its evidence everywhere.
+          Disabling a rule stops that check on every device.
           <AskIris topic="rules.disabled" label="disabling a rule" />
         </p>
       </Group>

@@ -470,3 +470,64 @@ func TestExposureDetailWellFormed(t *testing.T) {
 		})
 	}
 }
+
+// TestADialectWithNoBoundRulesIsNotCheckedNeverClean pins tracker 310: a
+// platform that RESOLVES to a dialect but has no rule or probe bound for it in
+// this catalogue (the core build carries only the IOS-XE dialect; the
+// multi-vendor pack is enterprise) used to return an EMPTY finding set, which
+// every consumer read as a clean device. It must answer exactly one coverage
+// finding that says "Not checked", and never touch the config source.
+func TestADialectWithNoBoundRulesIsNotCheckedNeverClean(t *testing.T) {
+	for _, platform := range []string{"Nokia SR Linux 24.3", "Juniper Junos 22.4", "Arista EOS 4.30"} {
+		vendor := VendorFromPlatform(platform)
+		if vendor == VendorUnknown {
+			t.Fatalf("precondition: %q must resolve to a dialect", platform)
+		}
+		if DefaultCatalog().anyBound(vendor) {
+			t.Fatalf("precondition: the core catalogue must bind nothing for %s", vendor)
+		}
+		// errConfigSource fails every read: the answer must not need a config.
+		eng := NewEngine(DefaultCatalog(), errConfigSource{}, MemSeamResolver{}, WithClock(fixedClock()))
+		fs, err := eng.Evaluate(context.Background(), Device{ID: "d1", Platform: platform, TenantID: "acme"})
+		if err != nil {
+			t.Fatalf("%s: a platform with no rules must not fetch a config: %v", platform, err)
+		}
+		if len(fs) != 1 {
+			t.Fatalf("%s: %d findings, want exactly the one Not-checked finding", platform, len(fs))
+		}
+		f := fs[0]
+		if f.RawRuleID != RuleNoRulesForPlatform || f.ControlID != RuleNoRulesForPlatform {
+			t.Errorf("%s: rule id = %q/%q, want %q", platform, f.RawRuleID, f.ControlID, RuleNoRulesForPlatform)
+		}
+		if f.StatusID != secfindings.StatusUnknown {
+			t.Errorf("%s: status = %v, want Unknown — never Pass", platform, f.StatusID)
+		}
+		if f.ControlTitle != "Not checked: no rules for this platform" {
+			t.Errorf("%s: title = %q", platform, f.ControlTitle)
+		}
+		if f.Category != CategoryCoverage || f.Severity != secfindings.SeverityInfo || len(f.Standards) != 0 {
+			t.Errorf("%s: category/severity/standards = %q/%q/%v", platform, f.Category, f.Severity, f.Standards)
+		}
+		if !strings.Contains(f.Detail, "unassessed") || !strings.Contains(f.Detail, "not a pass") {
+			t.Errorf("%s: detail %q must say unassessed and not a pass", platform, f.Detail)
+		}
+	}
+}
+
+// The bound dialect is unaffected: IOS-XE still gets its full control set.
+func TestABoundDialectNeverGetsTheNotCheckedFinding(t *testing.T) {
+	eng := NewEngine(DefaultCatalog(), MemConfigSource{"d1": "hostname r1\n"},
+		MemSeamResolver{"d1": {{SeamID: "s", SeamType: "mgmt"}}}, WithClock(fixedClock()))
+	fs, err := eng.Evaluate(context.Background(), Device{ID: "d1", Platform: "Cisco IOS XE", TenantID: "acme"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(fs) < 2 {
+		t.Fatalf("IOS-XE produced %d findings", len(fs))
+	}
+	for _, f := range fs {
+		if f.RawRuleID == RuleNoRulesForPlatform {
+			t.Fatal("a bound dialect got the Not-checked finding")
+		}
+	}
+}

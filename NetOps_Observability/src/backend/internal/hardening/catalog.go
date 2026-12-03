@@ -462,9 +462,9 @@ func DefaultCatalog(packs ...DialectPack) *Catalog {
 	probes := []ExposureProbe{
 		{
 			ID: "exposure-telnet", Service: "telnet",
-			Title:    "Telnet reachable from an untrusted seam",
+			Title:    "Telnet enabled, no ACL, device at an untrusted seam",
 			Controls: []string{"AC-17", "SC-7", "AC-4"},
-			Intended: "Telnet disabled; if any cleartext mgmt exists it must not be reachable from an untrusted seam.",
+			Intended: "Telnet disabled; if any cleartext management exists, it is restricted by an ACL on a device at an untrusted seam.",
 			bindings: map[Vendor]ExposureBinding{
 				VendorCiscoIOSXE: {
 					Enabled: func(c *Config) (bool, string) {
@@ -478,7 +478,7 @@ func DefaultCatalog(packs ...DialectPack) *Catalog {
 		},
 		{
 			ID: "exposure-ssh", Service: "ssh",
-			Title:    "SSH reachable from an untrusted seam with no ACL",
+			Title:    "SSH enabled, no ACL, device at an untrusted seam",
 			Controls: []string{"AC-17", "SC-7", "AC-4"},
 			Intended: "SSH restricted to the management subnet via access-class on all lines.",
 			bindings: map[Vendor]ExposureBinding{
@@ -496,9 +496,9 @@ func DefaultCatalog(packs ...DialectPack) *Catalog {
 		},
 		{
 			ID: "exposure-snmp", Service: "snmp",
-			Title:    "SNMP reachable from an untrusted seam with no ACL",
+			Title:    "SNMP enabled, no ACL, device at an untrusted seam",
 			Controls: []string{"AC-4", "SC-7", "IA-5"},
-			Intended: "SNMP restricted to the management subnet by ACL and not reachable from untrusted seams.",
+			Intended: "SNMP restricted to the management subnet by ACL on a device at an untrusted seam.",
 			bindings: map[Vendor]ExposureBinding{
 				VendorCiscoIOSXE: {
 					Enabled: func(c *Config) (bool, string) {
@@ -514,7 +514,7 @@ func DefaultCatalog(packs ...DialectPack) *Catalog {
 		},
 		{
 			ID: "exposure-http", Service: "http",
-			Title:    "Web management reachable from an untrusted seam with no ACL",
+			Title:    "Web management (HTTP) enabled, no ACL, device at an untrusted seam",
 			Controls: []string{"AC-4", "SC-7", "AC-17"},
 			Intended: "Web management disabled or restricted to the management subnet by access-class.",
 			bindings: map[Vendor]ExposureBinding{

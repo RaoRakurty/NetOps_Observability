@@ -8,7 +8,7 @@ lane already obeys it (producers.trap_control_signal, test_trap_semantics_387.py
 The controller lane did not: vManage's `bgp-peer-state-change` to idle/active for
 a neighbour that never came up (`peer-routerid=0.0.0.0`) became seven `high`
 `bgp_adjacency_change` signals on cEDGE-81, and the exposure story used them as
-its corroborating network fault (P-424934, test_exposure_story_cap_p424934.py).
+its corroborating network fault (P-424934; the story was removed in 3.12.0).
 
 Stage [1] now: the connector stamps the transition's class with the trap
 receiver's own classifier (internal/bgpfsm, pinned to
@@ -30,10 +30,7 @@ import pytest
 import controller_events as CE
 import main
 import producers as P
-from catalog import builtin_catalog
 from controller_events import bgp_not_a_session_failure, controller_event_to_signal
-from scoring import rank
-from verdicts import VerdictTier
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 GOLDEN = os.path.join(HERE, "..", "backend", "nms", "testdata", "source_parity",
@@ -169,13 +166,3 @@ def test_the_incident_window_carries_no_bgp_session_failure(lane):
         run(main.handle_controller_event(event(st, "never_established", eid=f"e-{i}")))
     assert window == [] and len(rows) == 7
     assert CE.BGP_NOT_A_SESSION_FAILURE["never_established"] == 7
-
-
-def test_the_suppressed_reports_were_what_the_story_leaned_on():
-    """Without the BGP reports the exposure story keeps only the interface
-    anomaly as its network clause, and is still capped (belt and braces: the two
-    fixes are independent)."""
-    from test_exposure_story_cap_p424934 import incident
-    sigs = [s for s in incident() if s.kind != "bgp_adjacency_change"]
-    res = rank(builtin_catalog(), sigs)
-    assert res.verdict_tier is not VerdictTier.CONFIRMED

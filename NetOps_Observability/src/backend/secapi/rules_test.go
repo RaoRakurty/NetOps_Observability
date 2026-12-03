@@ -12,7 +12,6 @@ import (
 
 	"netops/backend/internal/advisory"
 	"netops/backend/internal/hardening"
-	"netops/backend/internal/secbus"
 )
 
 // TestCatalogCoversEveryShippedRule is the anti-drift guard: the page lists what
@@ -98,23 +97,6 @@ func TestCatalogCarriesNoThreatRule(t *testing.T) {
 	}
 	if got, want := len(Apply(Catalog(), states)), len(Catalog()); got != want {
 		t.Errorf("a stored override for a retired rule changed the catalog size: %d → %d", want, got)
-	}
-}
-
-// TestSecuritySignalKindsMatchTheBus pins the string literals in rules.go equal
-// to the secbus vocabulary. secbus is a leaf producer nothing in the core
-// imports, so the production code cannot import it — but a TEST can, and this
-// is the only thing standing between a renamed kind and an Exposure Story page
-// that is silently, permanently empty.
-func TestSecuritySignalKindsMatchTheBus(t *testing.T) {
-	want := []string{secbus.KindPosture, secbus.KindExposure}
-	if len(SecuritySignalKinds) != len(want) {
-		t.Fatalf("SecuritySignalKinds has %d entries, secbus defines %d", len(SecuritySignalKinds), len(want))
-	}
-	for i, k := range want {
-		if SecuritySignalKinds[i] != k {
-			t.Errorf("SecuritySignalKinds[%d] = %q, secbus says %q", i, SecuritySignalKinds[i], k)
-		}
 	}
 }
 

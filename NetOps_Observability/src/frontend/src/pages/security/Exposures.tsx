@@ -11,8 +11,8 @@ import { Segmented } from "../../components/ui";
 import { fmtDateTime } from "../../lib/time";
 import { FacetGroup, FindingDetail, SeverityBadge, VerdictBadge } from "./parts";
 import {
-  EMPTY_PAGE, HistoryMode, PageState, appendPage, evidenceClassLabel, historyQuery,
-  mapFacetRows, severityFacetRows, severityRank, statusFacetRows, subjectLine, verdictOf,
+  EMPTY_PAGE, HistoryMode, PageState, appendPage, evidenceClassLabel, findingTitle, historyQuery,
+  isNoRulesForPlatform, mapFacetRows, severityFacetRows, severityRank, statusFacetRows, subjectLine, verdictOf,
 } from "./model";
 import AskIris from "../../components/AskIris";
 
@@ -20,7 +20,9 @@ import { PageHeader } from "../../components/kit";
 // Exposures — the findings workbench (P3-T8). A faceted, cursor-paginated list
 // over the tenant's own security findings, with the full Finding detail in the
 // Inspector: observed vs intended, the by-reference evidence pointer, the
-// remediation, and the standards chips.
+// remediation, and the standards chips. Since 2026-12-03 it is a tab of
+// Compliance (Security → Compliance → Exposures), no longer its own module;
+// the old leaf aliases there.
 //
 // WORD SWEEP (2026-09-06, tracker 270): the scope, pagination and read-only
 // facet explanations are ai/skills/explain/exposures.*.md behind the `(i)`.
@@ -62,7 +64,7 @@ export function buildQuery(f: FilterState, mode: HistoryMode, cursor?: string): 
   return historyQuery(mode, base);
 }
 
-export default function Exposures() {
+export default function Exposures({ embedded = false }: { embedded?: boolean } = {}) {
   const ws = useWorkspace();
   const [filters, setFilters] = useState<FilterState>({});
   const [mode, setMode] = useState<HistoryMode>("current");
@@ -112,7 +114,7 @@ export default function Exposures() {
     setSelected(f);
     if (ws.enabled) {
       ws.openInspector(<FindingDetail finding={f} />, {
-        title: f.control_title || f.control || f.raw_rule_id || "Finding",
+        title: findingTitle(f),
         subtitle: `${subjectLine(f)}${f.time ? ` · ${fmtDateTime(f.time)}` : ""}`,
       });
     }
@@ -127,12 +129,12 @@ export default function Exposures() {
     {
       key: "verdict", header: "Verdict", width: 108, sortable: true,
       text: (f) => verdictOf(f), sortValue: (f) => verdictOf(f),
-      render: (f) => <VerdictBadge verdict={verdictOf(f)} />,
+      render: (f) => <VerdictBadge verdict={verdictOf(f)} notChecked={isNoRulesForPlatform(f)} />,
     },
     {
       key: "control", header: "Check", sortable: true,
-      text: (f) => `${f.control_title ?? ""} ${f.control ?? ""} ${f.raw_rule_id ?? ""}`,
-      render: (f) => <span title={f.status_detail || undefined}>{f.control_title || f.control || f.raw_rule_id || "—"}</span>,
+      text: (f) => `${findingTitle(f)} ${f.control ?? ""} ${f.raw_rule_id ?? ""}`,
+      render: (f) => <span title={f.status_detail || undefined}>{findingTitle(f)}</span>,
     },
     {
       key: "asset", header: "Asset", width: 200, sortable: true,
@@ -159,7 +161,7 @@ export default function Exposures() {
   const chosen = activeFilterNames(filters);
 
   return (
-    <div className="sec dm-board"><PageHeader icon="eye" title="Exposures" />
+    <div className="sec dm-board">{embedded ? null : <PageHeader icon="eye" title="Exposures" />}
       <Group title="Exposures" hue="#e11d48">
         <div className="sec-toolbar">
           <Segmented

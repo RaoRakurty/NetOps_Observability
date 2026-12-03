@@ -261,14 +261,9 @@ func TestSecurityTrendNarrowsWithTheFilters(t *testing.T) {
 	}
 }
 
-// postureNumbers is the CTEM funnel and coverage, as the page reads them.
+// postureNumbers is the coverage block, as the page reads it. (The CTEM funnel
+// was removed on 2026-12-03.)
 type postureNumbers struct {
-	Funnel struct {
-		Scope      int `json:"scope"`
-		Discover   int `json:"discover"`
-		Prioritize int `json:"prioritize"`
-		Mobilize   int `json:"mobilize"`
-	} `json:"funnel"`
 	Coverage struct {
 		Assessed   int `json:"assessed_assets"`
 		Total      int `json:"total_assets"`
@@ -279,13 +274,8 @@ type postureNumbers struct {
 	} `json:"last_scan"`
 }
 
-// TestSecurityPostureNarrowsWithTheFilters covers the other two bodies that were
-// free to ignore their filters: CurrentFoldBody (the funnel) and CoverageBody
-// (assessed assets + last scan).
-//
-// The funnel is a CURRENT-state fold, so the corpus's two scans of n-1 count
-// once, as the newest verdict — which is also what makes this a real test of the
-// fold rather than of a document count.
+// TestSecurityPostureNarrowsWithTheFilters covers CoverageBody (assessed assets
+// + last scan), which was free to ignore its filters.
 func TestSecurityPostureNarrowsWithTheFilters(t *testing.T) {
 	now := time.Now().UTC()
 	secStartFilterAggOS(t, secFilterCorpus(now))
@@ -305,16 +295,8 @@ func TestSecurityPostureNarrowsWithTheFilters(t *testing.T) {
 		return p
 	}
 
-	// Unfiltered: two finding IDENTITIES (n-1 newest = critical/Fail on
-	// acme-core, n-2 = high/Pass on acme-edge), both severities are priority
-	// severities, both carry a seam, and two distinct devices were assessed.
+	// Unfiltered: two distinct devices were assessed.
 	all := posture("")
-	if all.Funnel.Discover != 2 {
-		t.Errorf("discover = %d, want 2 — the fold counts identities, not the three documents", all.Funnel.Discover)
-	}
-	if all.Funnel.Prioritize != 2 || all.Funnel.Mobilize != 2 {
-		t.Errorf("prioritize/mobilize = %d/%d, want 2/2", all.Funnel.Prioritize, all.Funnel.Mobilize)
-	}
 	if all.Coverage.Assessed != 2 {
 		t.Errorf("assessed_assets = %d, want 2 distinct devices", all.Coverage.Assessed)
 	}
@@ -324,35 +306,20 @@ func TestSecurityPostureNarrowsWithTheFilters(t *testing.T) {
 
 	// One severity: one identity survives, and coverage drops with it.
 	crit := posture("severity=critical")
-	if crit.Funnel.Discover != 1 || crit.Funnel.Prioritize != 1 || crit.Funnel.Mobilize != 1 {
-		t.Errorf("?severity=critical funnel = discover %d / prioritize %d / mobilize %d, want 1/1/1 — the fold ignored the filter",
-			crit.Funnel.Discover, crit.Funnel.Prioritize, crit.Funnel.Mobilize)
-	}
 	if crit.Coverage.Assessed != 1 {
 		t.Errorf("?severity=critical assessed_assets = %d, want 1 — coverage ignored the filter", crit.Coverage.Assessed)
 	}
 
-	// `low` names only the OLDER verdict of n-1: the current-state fold is
-	// applied AFTER the filter, so the identity is still discovered once.
+	// `low` names only the OLDER verdict of n-1.
 	low := posture("severity=low")
-	if low.Funnel.Discover != 1 {
-		t.Errorf("?severity=low discover = %d, want 1", low.Funnel.Discover)
-	}
-	if low.Funnel.Prioritize != 0 {
-		t.Errorf("?severity=low prioritize = %d, want 0 — `low` is not a priority severity", low.Funnel.Prioritize)
-	}
 	if low.LastScan.ScanID != "scan-1" {
 		t.Errorf("?severity=low last_scan = %q, want scan-1 — the newest doc the FILTER left", low.LastScan.ScanID)
 	}
 
-	// A filter matching nothing must empty the funnel. `scope` is the device
+	// A filter matching nothing assesses nothing. `total_assets` is the device
 	// REGISTRY size and is deliberately not a function of the filter, so it
 	// stays — an unassessed fleet must read as unassessed, never as zero.
 	none := posture("severity=info")
-	if none.Funnel.Discover != 0 || none.Funnel.Prioritize != 0 || none.Funnel.Mobilize != 0 {
-		t.Errorf("a filter matching nothing must empty the funnel, got discover %d / prioritize %d / mobilize %d",
-			none.Funnel.Discover, none.Funnel.Prioritize, none.Funnel.Mobilize)
-	}
 	if none.Coverage.Assessed != 0 {
 		t.Errorf("a filter matching nothing must assess nothing, got %d", none.Coverage.Assessed)
 	}

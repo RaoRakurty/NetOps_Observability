@@ -48,7 +48,7 @@ func (l *Lane) HandleStatus(w http.ResponseWriter, r *http.Request) {
 		"enabled":                 true,
 		"interval_seconds":        int(l.interval / time.Second),
 		"max_findings_per_tenant": l.maxFindings,
-		"topic":                   secbus.TopicSecurityEvidence,
+		"topic":                   secbus.TopicSecurityAudit,
 		// The counter block is scoped the same way the rows are. It used to be
 		// the RAW platform snapshot — platform-wide scan runs, per-class
 		// emission counts, dead-letter and lost totals — handed to any tenant

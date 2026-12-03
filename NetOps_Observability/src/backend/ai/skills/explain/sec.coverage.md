@@ -8,4 +8,4 @@ score. The Security Overview leads with it because every other number on the
 page is only about what was measured. An asset nobody assessed is unknown, not
 safe: the absence of a finding on it proves nothing, so it is drawn in the
 neutral ramp and never as a green zero. Raise coverage by giving the lane
-reachable credentials and a device list, then read the funnel again.
+reachable credentials and a device list, then read coverage again.

@@ -230,7 +230,6 @@ const sidebars = {
         'security/run-a-scan',
         'security/investigate-a-finding',
         'security/exposures',
-        'security/exposure-stories',
         'security/compliance',
         'security/detection-rules',
         'security/vulnerabilities',

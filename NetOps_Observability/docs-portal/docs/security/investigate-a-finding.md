@@ -22,7 +22,7 @@ close the coverage gap that stopped Correlix assessing it at all.
 
 ### Step 1 — Open the finding
 
-Go to **Security → Exposures** and select a row. The finding detail opens in
+Go to **Security → Compliance → Exposures** and select a row. The finding detail opens in
 the inspector, or in a **Finding detail** panel when the workspace inspector is
 off.
 
@@ -45,7 +45,7 @@ curl -s -H "Authorization: Bearer $TOKEN" \
       "status_id": 0,
       "standards": ["AC-17", "AC-4", "SC-7"],
       "control": "AC-4",
-      "control_title": "Web management reachable from an untrusted seam with no ACL",
+      "control_title": "Web management (HTTP) enabled, no ACL, device at an untrusted seam",
       "category_name": "access-control",
       "severity": "high",
       "resource": {"uid": "spine1", "hostname": "spine1"},
@@ -89,8 +89,7 @@ check with no feed reports `Vendor advisory exposure not assessed`.
 names the ownership transition the finding sits on, and an unassessed seam
 renders as a dash rather than a zero.
 
-A finding with a resolvable seam is the one you can hand to an owner. That is
-exactly what the CTEM funnel's `mobilize` stage counts.
+A finding with a resolvable seam is the one you can hand to the seam's owner.
 
 ### Step 4 — Read the standards it maps to
 
@@ -110,13 +109,6 @@ enabling a framework changes what is reported, never what is collected.
 | `Unknown` from an unresolved platform | Fix the device's vendor and OS on its inventory row |
 | `Unknown` from an unprovisioned feed | Provision the advisory feed |
 
-### Step 6 — Check whether it correlated
-
-If the finding grounded on the same entity and seam as other telemetry inside
-one correlation window, it appears in **Security → Exposure Stories** as part
-of a single case, with a causality path and an owner. See
-[Exposure stories](/security/exposure-stories).
-
 ## Result
 
 You can state, for one asset, which control was evaluated, what the verdict
@@ -130,7 +122,7 @@ The **Current verdicts** and **Full history** toggle above the table changes
 what the query returns:
 
 - **Current verdicts** collapses to the latest verdict per finding identity.
-  This is what the Overview, the funnel and the compliance scorecards use.
+  This is what the Overview and the compliance scorecards use.
 - **Full history** returns every recorded verdict, including superseded ones.
   Use it to see when a control started failing.
 
@@ -141,6 +133,5 @@ the total says thousands more would read as "that is all the data there is".
 ## Related
 
 - [Review exposures](/security/exposures)
-- [Exposure stories](/security/exposure-stories)
 - [Continuous threat and exposure management](/security/ctem)
 - [Check compliance against a framework](/security/compliance)

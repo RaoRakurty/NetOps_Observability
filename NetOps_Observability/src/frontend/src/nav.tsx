@@ -62,10 +62,7 @@ export const ROUTE_CHUNKS: Record<string, () => Promise<unknown>> = {
   VulnerabilityManagement: () => import("./pages/VulnerabilityManagement"),
   // Security CTEM section (P3-T8) — one chunk per route, lazily fetched.
   SecurityOverview: () => import("./pages/security/SecurityOverview"),
-  SecurityExposures: () => import("./pages/security/Exposures"),
-  SecurityExposureStories: () => import("./pages/security/ExposureStories"),
   SecurityCompliance: () => import("./pages/security/SecurityCompliance"),
-  SecurityRules: () => import("./pages/security/SecurityRules"),
   NewMonitor: () => import("./pages/NewMonitor"),
   CommandCenter: () => import("./pages/CommandCenter"),
   ActionQueue: () => import("./pages/ActionQueue"),
@@ -150,10 +147,7 @@ const NotificationsAdmin = lazy(() => import("./tabs/admin").then((m) => ({ defa
 const GraphQLExplorer = lazy(() => import("./tabs/admin").then((m) => ({ default: m.GraphQLExplorer })));
 const VulnerabilityManagement = lazy(ROUTE_CHUNKS["VulnerabilityManagement"] as () => Promise<{ default: React.ComponentType<any> }>);
 const SecurityOverview = lazy(ROUTE_CHUNKS["SecurityOverview"] as () => Promise<{ default: React.ComponentType<any> }>);
-const SecurityExposures = lazy(ROUTE_CHUNKS["SecurityExposures"] as () => Promise<{ default: React.ComponentType<any> }>);
-const SecurityExposureStories = lazy(ROUTE_CHUNKS["SecurityExposureStories"] as () => Promise<{ default: React.ComponentType<any> }>);
 const SecurityCompliance = lazy(ROUTE_CHUNKS["SecurityCompliance"] as () => Promise<{ default: React.ComponentType<any> }>);
-const SecurityRules = lazy(ROUTE_CHUNKS["SecurityRules"] as () => Promise<{ default: React.ComponentType<any> }>);
 const NewMonitor = lazy(ROUTE_CHUNKS["NewMonitor"] as () => Promise<{ default: React.ComponentType<any> }>);
 const CommandCenter = lazy(ROUTE_CHUNKS["CommandCenter"] as () => Promise<{ default: React.ComponentType<any> }>);
 // Nav-redesign promotions (2026-08, owner tree): the extracted Action Queue
@@ -389,30 +383,32 @@ export const NAV: NavSection[] = [
       { id: "saved", label: "Saved Searches", icon: "bookmark", render: () => <SavedSearches /> },
     ],
   },
-  // ── Security — the CTEM section (P3-T8) ─────────────────────────────────────
-  // Scope → Discover → Prioritize → Validate → Mobilize, rendered as product.
-  // The pre-existing leaves keep their ids (legacy deep links resolve
-  // unchanged): "compliance" opens the EVOLVED view that carries the old board
-  // as a sub-view, and "vuln" is untouched. Threat Detection and Saved Views
-  // were removed (owner 2026-12-02, security PR0); their old links alias below.
+  // ── Security (P3-T8) ────────────────────────────────────────────────────────
+  // Three leaves (owner decisions 2026-12-03, security is self-contained):
+  // Overview, Vulnerabilities, Compliance. Exposure Stories was removed (no
+  // security verdict is correlation evidence any more); Exposures and Detection
+  // Rules became tabs of Compliance ("Exposures", "Rules"). Threat Detection
+  // and Saved Views were removed on 2026-12-02 (security PR0). Every old link
+  // aliases below. "vuln" is untouched.
   {
     id: "security",
     label: "Security",
     icon: "shield",
     children: [
       { id: "overview", label: "Security Overview", icon: "shield", render: () => <SecurityOverview /> },
-      { id: "exposures", label: "Exposures", icon: "eye", render: () => <SecurityExposures /> },
-      { id: "stories", label: "Exposure Stories", icon: "book", render: () => <SecurityExposureStories /> },
       { id: "vuln", label: "Vulnerabilities", icon: "bug", render: () => <VulnerabilityManagement /> },
       {
         id: "compliance", label: "Compliance", icon: "clipboard-check", render: () => <SecurityCompliance />,
         collapsible: true, // owner 2026-11-30
+        // Each sub-item deep-links to its tab (#/security/compliance/<id>,
+        // SecurityCompliance.subViewFromHash).
         subItems: [
           { id: "controls", label: "Control set" },
+          { id: "exposures", label: "Exposures" },
           { id: "drift", label: "Drift & baselines" },
+          { id: "rules", label: "Rules" },
         ],
       },
-      { id: "rules", label: "Detection Rules", icon: "sliders", group: "Configuration", render: () => <SecurityRules /> },
     ],
   },
   // ── Analytics — boards, reports and management trend views ──────────────────
@@ -840,6 +836,13 @@ const LEGACY_ROUTE_ALIAS: Record<string, string> = {
   "security/threat/detections": "security/overview",
   "security/threat/behavior": "explore/flows",
   "security/views": "security/overview",
+  // Owner decisions 2026-12-03 (security is self-contained): Exposure Stories
+  // was removed — no security verdict is correlation evidence — so its links
+  // (story ids included) land on the Security Overview. Exposures and Detection
+  // Rules became tabs of Compliance.
+  "security/stories": "security/overview",
+  "security/exposures": "security/compliance/exposures",
+  "security/rules": "security/compliance/rules",
   // Admin renames (collectors → sensors → Discovery's Sensors section).
   // Aliases resolve ONCE, so each old leaf points straight at its section.
   "admin/collectors": "admin/discovery/sensors",

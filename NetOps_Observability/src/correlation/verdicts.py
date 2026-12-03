@@ -20,9 +20,10 @@ of signals that are simultaneously:
       control_plane / device_telemetry), AND
   (b) mutually independent observations (different observer, no shared
       measurement authority), AND
-  (c) both on a MEASUREMENT plane (owner D1, 2026-11-11): a security finding or
-      a controller relay supports a verdict but never anchors the pair; the
-      one exception is a dated security detection (`plane_may_anchor`).
+  (c) both on a MEASUREMENT plane (owner D1, 2026-11-11): a controller relay
+      supports a verdict but never anchors the pair (`plane_may_anchor`). The
+      security plane is listed too, fail-closed: since 3.12.0 no security
+      verdict reaches the engine at all.
 
 Independence model: transport vs measurement authority
 -------------------------------------------------------
@@ -133,6 +134,10 @@ MIN_OBSERVERS = 2
 # Correlix's own polling traffic. The security plane now never anchors, whatever
 # the kind or subclass; a dated device configuration act reaches the engine as
 # change evidence (`device_config_change`, control_plane) instead.
+#
+# 3.12.0 (2026-12-03): no security verdict reaches the engine at all (the
+# `security` evidence class is gone). SECURITY stays in this set FAIL-CLOSED: a
+# future lane that minted the modality again could still never anchor.
 SUPPORT_PLANE_MODALITIES: frozenset[ModalityClass] = frozenset({
     ModalityClass.SECURITY, ModalityClass.MANAGEMENT_PLANE,
 })

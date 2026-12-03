@@ -66,27 +66,9 @@ func TestClearEventPairsWithItsOnset(t *testing.T) {
 	}
 }
 
-func TestWithTopicAcceptsOnlyTheSecurityTopics(t *testing.T) {
-	bus := &fakeBus{}
-	for topic, want := range map[string]string{
-		TopicSecurityAudit:    TopicSecurityAudit,
-		TopicSecurityEvidence: TopicSecurityEvidence,
-		"netops.syslog":       TopicSecurityEvidence,
-		"":                    TopicSecurityEvidence,
-	} {
-		p, err := NewProducer(bus, WithTopic(topic))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if p.Topic() != want {
-			t.Errorf("WithTopic(%q) → %q, want %q", topic, p.Topic(), want)
-		}
-	}
-}
-
 func TestPublishEventsKeysByTenantAndRefusesUnkeyedEvents(t *testing.T) {
 	bus := &fakeBus{}
-	p, err := NewProducer(bus, WithTopic(TopicSecurityAudit), WithRetry(1, time.Millisecond, time.Millisecond),
+	p, err := NewProducer(bus, WithRetry(1, time.Millisecond, time.Millisecond),
 		withClock(noSleep, fixedJitter))
 	if err != nil {
 		t.Fatal(err)

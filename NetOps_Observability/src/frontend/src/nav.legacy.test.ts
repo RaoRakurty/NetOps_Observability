@@ -102,6 +102,11 @@ const LEGACY: [string, string, string][] = [
   ["#/security/threat/behavior", "explore", "flows"],
   ["#/security/views", "security", "overview"],
   ["#/security/compliance", "security", "compliance"],
+  // Owner decisions 2026-12-03: Exposure Stories removed; Exposures and
+  // Detection Rules became tabs of Compliance.
+  ["#/security/stories", "security", "overview"],
+  ["#/security/exposures", "security", "compliance"],
+  ["#/security/rules", "security", "compliance"],
   // ── Services → Cloud + Applications (owner IA, 2026-09-07) ────────────────
   // The 2026-08 leaf "operations/services" carried both halves; every one of its
   // routes must land on the half that now owns it.
