@@ -42,10 +42,12 @@
 //	      internal/advisory internal/configdrift enterprise/dialects
 //	rm secapi/rules.go secapi/rules_test.go
 //	rm security_lane_isolation_test.go seclane_restriction_test.go \
-//	   security_lane_removability_test.go
+//	   security_lane_removability_test.go advisory_matches_isolation_test.go
 //	delete every main.go line between a `SECURITY-LANE-BEGIN` marker and its
 //	matching `SECURITY-LANE-END` (the import, the server field, the worker start,
-//	the route registration, the metrics write, and the
+//	the route registration, the metrics write, the vendor advisory sync + match
+//	register wiring (buildAdvisoryExposure and its routes, which go with
+//	internal/advisory), and the
 //	securityLaneDeps/registerSecurityLaneRoutes wiring — the enterprise/dialects
 //	import and the Deps.Dialects line sit INSIDE those blocks, so they go with it)
 //

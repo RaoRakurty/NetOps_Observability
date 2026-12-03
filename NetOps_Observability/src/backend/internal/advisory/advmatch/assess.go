@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"sort"
 	"strconv"
+	"time"
 	"strings"
 
 	"netops/backend/internal/advisory"
@@ -112,6 +113,10 @@ func NewCorpusAssessor(store corpus.Store) (*CorpusAssessor, error) {
 	for _, s := range srcs {
 		own[s] = true
 	}
+	// A fleet pass calls Stamp (→ Refresh) once and then assesses every
+	// device against that index; the security lane shares the provider and
+	// re-reads the stamps at most once a minute.
+	p.StampTTL = time.Minute
 	return &CorpusAssessor{p: p, store: store, sources: own}, nil
 }
 
@@ -124,17 +129,11 @@ func (a *CorpusAssessor) Name() string { return advisory.SourceVendorPSIRT }
 // Owns implements Assessor.
 func (a *CorpusAssessor) Owns(source string) bool { return a.sources[source] }
 
-// Stamp implements Assessor.
+// Stamp implements Assessor: it re-reads the corpus stamps NOW and rebuilds
+// the index when they changed, so every device assessed after it in a pass is
+// matched against exactly the data the stamp names.
 func (a *CorpusAssessor) Stamp(ctx context.Context) (string, error) {
-	var b strings.Builder
-	for _, s := range advisory.CorpusSources() {
-		st, err := a.store.Stamp(ctx, s)
-		if err != nil {
-			return "", err
-		}
-		b.WriteString(s + "=" + st + ";")
-	}
-	return b.String(), nil
+	return a.p.Refresh(ctx)
 }
 
 // Assess implements Assessor: the corpus's three-state answer, grouped to one

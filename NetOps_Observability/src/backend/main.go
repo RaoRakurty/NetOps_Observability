@@ -69,8 +69,14 @@ import (
 	"netops/backend/internal/compliancemodel"
 	// SECURITY-LANE-END
 	// CONFIG-BACKUP-BEGIN
+	// SECURITY-LANE-BEGIN — vendor advisory sync + match register: part of the
+	// removable security producer set (internal/advisory, see
+	// security_lane_removability_test.go).
+	"netops/backend/internal/advisory"
 	"netops/backend/internal/advisory/advmatch"
 	"netops/backend/internal/advisory/advsync"
+	"netops/backend/internal/vendorprofile"
+	// SECURITY-LANE-END
 	"netops/backend/internal/configdrift"
 	"netops/backend/internal/configstore"
 	// CONFIG-BACKUP-END
@@ -850,14 +856,16 @@ type server struct {
 	discoveryScopes *discoveryscope.Registry
 	netboxSync      *netboxSyncer // reconciles discovered devices INTO NetBox (write-through)
 	vulns           *vuln.Feed    // #13: advisory feed for /api/vulns (lazy, mtime hot-reload)
-	// Vendor advisory sync + per-tenant match register (vulns_http.go). All
-	// nil when construction failed (logged); the routes then answer 503.
+	// SECURITY-LANE-BEGIN — vendor advisory sync + per-tenant match register
+	// (buildAdvisoryExposure). All nil when construction failed (logged); the
+	// routes then answer 503.
 	advSync     *advsync.Syncer
 	advSyncAPI  *advsync.API
 	advCorpus   *advmatch.CorpusAssessor
 	advMatch    *advmatch.Evaluator
 	advMatchAPI *advmatch.API
 	advMatchDB  advmatch.Store
+	// SECURITY-LANE-END
 	// oidc holds the live SSO provider. It is swapped atomically when an operator
 	// saves config from the admin UI (oidc_config.go), and is read on the hot
 	// auth path (withAuth RS256) and in the SSO handlers via oidcProvider().
@@ -3040,10 +3048,11 @@ func Run() {
 	// OS-VERSION SOURCE LADDER — wired here, before the discovery loops start,
 	// so the first enrichment tick already has its rungs (see vulns_http.go).
 	srv.buildOSVersionLadder()
-	// Vendor advisory sync + match register: built before the security lane,
-	// which reads the corpus through it (see vulns_http.go).
+	// SECURITY-LANE-BEGIN — vendor advisory sync + match register: built
+	// before the security lane, which reads the corpus through it.
 	srv.buildAdvisoryExposure()
 	srv.startAdvisoryExposure(ctx, workers)
+	// SECURITY-LANE-END
 	srv.discovery.Start(ctx)
 	// A failed boot load of the customer discovery scans is retried until it
 	// succeeds (the last good set otherwise stays in force).
@@ -4165,12 +4174,13 @@ func (s *server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/tunnels", s.handleTunnels)
 	mux.HandleFunc("/api/findings", s.handleFindings)
 	mux.HandleFunc("/api/vulns", s.handleVulns) // #13: device OS × advisory feed
-	// Advisories & Exposures: per-tenant vendor-advisory matches (scoped) and
-	// the platform-global sync status (platform owner).
+	// SECURITY-LANE-BEGIN — Advisories & Exposures: per-tenant vendor-advisory
+	// matches (scoped) and the platform-global sync status (platform owner).
 	mux.HandleFunc("/api/advisories", s.handleAdvisories)
 	mux.HandleFunc("/api/advisories/detail", s.handleAdvisoryDetail)
 	mux.HandleFunc("/api/advisories/device", s.handleAdvisoryDevice)
 	mux.HandleFunc("/api/platform/advisory-sources", s.handleAdvisorySources)
+	// SECURITY-LANE-END
 	mux.HandleFunc("/api/compliance", s.handleCompliance) // #14: SoT drift + policy baselines
 
 	// ── Security (CTEM) — Project 3 P3-API ──────────────────────────────────
@@ -5336,7 +5346,9 @@ func (s *server) handlePromMetrics(w http.ResponseWriter, r *http.Request) {
 		s.sealMetrics.write(w)
 	}
 	s.ifaceNames.WriteMetrics(w)
+	// SECURITY-LANE-BEGIN
 	s.writeAdvisoryMetrics(w)
+	// SECURITY-LANE-END
 	s.ifBridgeMetrics.WriteMetrics(w)
 	s.invFacts.WriteMetrics(w)
 	s.devIdentityMetrics.WriteMetrics(w)
@@ -8998,3 +9010,258 @@ func (s *server) handleSecurityExposureStory(w http.ResponseWriter, r *http.Requ
 	clone.URL.Path = "/api/correlations/" + id
 	s.handleCorrelationByID(w, clone)
 }
+
+// SECURITY-LANE-BEGIN
+// ─── VENDOR ADVISORY SYNC + MATCH REGISTER (internal/advisory/{advsync,advmatch}) ─
+//
+// The sync pulls each vendor's public PSIRT feed (vendor profiles'
+// advisory_sources) plus CVE records and CISA KEV into the local corpus under
+// the api's data volume (ADVISORY_CORPUS_DIR, default /data/advisory); the
+// evaluator matches every inventory device against it (and against the
+// legacy operator CSV when present) and keeps the per-tenant register
+// (migration 0084). The corpus is platform-global public data; the register
+// is tenant data. Construction failure disables the FEATURE, never the
+// process, and is logged.
+
+// advisoryDevices is the evaluator's inventory: every device of every tenant,
+// each with its OWN tenant (the register is written under the device's
+// tenant, never a caller's) and its version from the single OS resolver.
+func (s *server) advisoryDevices() []advmatch.Device {
+	if s.discovery == nil {
+		return nil
+	}
+	all := s.discovery.Devices()
+	out := make([]advmatch.Device, 0, len(all))
+	for _, d := range all {
+		out = append(out, advisoryDevice(d))
+	}
+	return out
+}
+
+func advisoryDevice(d models.Device) advmatch.Device {
+	osi := collectors.ResolveDeviceOS(d.Vendor, d.OS, d.OSVersion)
+	return advmatch.Device{ID: d.ID, Name: d.Name, TenantID: deviceTenant(d), Vendor: d.Vendor,
+		Product: osi.Product, Version: osi.Version}
+}
+
+// buildAdvisoryExposure constructs the sync, the corpus assessor, the match
+// register and their APIs. Workers are started by main (startAdvisoryExposure).
+func (s *server) buildAdvisoryExposure() {
+	dir := envOr(advsync.EnvCorpusDir, advsync.DefaultCorpusDir)
+	var cadence time.Duration
+	if raw := os.Getenv(advsync.EnvCadence); raw != "" {
+		d, err := time.ParseDuration(raw)
+		if err != nil || d < time.Hour {
+			logWarn("advisory.sync", "ADVISORY_SYNC_CADENCE is not a duration of at least 1h; using the 4h default",
+				map[string]any{"value": scrubLogValue(raw)})
+		} else {
+			cadence = d
+		}
+	}
+	syncer, err := advsync.New(advsync.Options{
+		Dir:      dir,
+		Registry: vendorprofile.Default(),
+		Enabled:  func() bool { return os.Getenv(advsync.EnvFeatureFlag) != "false" },
+		Cadence:  cadence,
+		Logf:     func(msg string, f map[string]any) { logWarn("advisory.sync", msg, f) },
+	})
+	if err != nil {
+		logError("advisory.sync", "vendor advisory sync could not be constructed — advisories will not be matched", errf(err))
+		return
+	}
+	assessor, err := advmatch.NewCorpusAssessor(syncer.Store())
+	if err != nil {
+		logError("advisory.match", "advisory corpus assessor could not be constructed", errf(err))
+		return
+	}
+	var store advmatch.Store
+	if ps, ok := platformdb.ActivePG(); ok {
+		store = advmatch.NewPGStore(ps.DB())
+	} else {
+		fs := advmatch.NewFileStore(envOr("ADVISORY_MATCHES_FILE", "/data/advisory_matches.json"))
+		if lerr := fs.LoadErr(); lerr != nil {
+			logWarn("advisory.match", "advisory match register file unreadable; it is rebuilt from the corpus on the next pass",
+				map[string]any{"error": lerr.Error()})
+		}
+		store = fs
+	}
+	eval, err := advmatch.NewEvaluator(advmatch.Deps{
+		Store:     store,
+		Assessors: []advmatch.Assessor{assessor, advmatch.NewFeedAssessor(s.vulns)},
+		Devices:   s.advisoryDevices,
+		Logf:      func(msg string, f map[string]any) { logWarn("advisory.match", msg, f) },
+	})
+	if err != nil {
+		logError("advisory.match", "advisory match evaluator could not be constructed", errf(err))
+		return
+	}
+	syncer.OnSync(eval.Kick)
+	s.advSync, s.advCorpus, s.advMatch, s.advMatchDB = syncer, assessor, eval, store
+	s.advSyncAPI = advsync.NewAPI(syncer, advsync.APIDeps{
+		Authz: func(w http.ResponseWriter, r *http.Request) bool {
+			_, ok := s.requirePlatformAdmin(w, r)
+			return ok
+		},
+		Audit: func(r *http.Request, action string, detail map[string]any) {
+			s.configAudit(r, "", action, detail)
+		},
+		WriteJSON: writeJSON, WriteError: writeError,
+	})
+	s.advMatchAPI = advmatch.NewAPI(advmatch.APIDeps{
+		Authz:      s.advisoryAuthz,
+		Devices:    s.advisoryVisibleDevices,
+		Store:      store,
+		Corpus:     syncer.Store(),
+		Verdicts:   eval.Verdicts,
+		Sync:       s.advisorySyncSummary,
+		WriteJSON:  writeJSON,
+		WriteError: writeError,
+		LogError:   func(msg string, f map[string]any) { logWarn("advisory.match", msg, f) },
+	})
+}
+
+// startAdvisoryExposure starts the sync and the evaluator in the worker group.
+func (s *server) startAdvisoryExposure(ctx context.Context, workers *workerGroup) {
+	if s.advSync == nil || s.advMatch == nil {
+		return
+	}
+	workers.start("advisory-sync", func() { s.advSync.Run(ctx) })
+	workers.start("advisory-match", func() { s.advMatch.Run(ctx) })
+}
+
+// advisoryAuthz: advisory matches are per-tenant DATA — requirePerm + the
+// tenant filter, NOT a platform gate — with the operator-visibility
+// restriction resolved exactly as configDriftAuthz does (a match names a
+// device, its software and what it is exposed to).
+func (s *server) advisoryAuthz(w http.ResponseWriter, r *http.Request) (advmatch.Principal, bool) {
+	claims, ok := s.requirePerm(w, r, "infrastructure", LevelRead)
+	if !ok {
+		return advmatch.Principal{}, false
+	}
+	tenant, cross := principalTenant(claims)
+	exclude, deny := s.operatorTelemetryRestriction(claims, tenant, cross)
+	return advmatch.Principal{Tenant: tenant, Cross: cross, Subject: claims.Sub, Deny: deny, ExcludeTenants: exclude}, true
+}
+
+// advisoryVisibleDevices is the caller's devices through the tenancy
+// chokepoint (visibleDevicesFor), the same set /api/vulns reads.
+func (s *server) advisoryVisibleDevices(r *http.Request, p advmatch.Principal) []advmatch.Device {
+	if p.Deny {
+		return nil
+	}
+	claims, ok := userFrom(r.Context())
+	if !ok {
+		return nil
+	}
+	devs := s.visibleDevicesFor(claims)
+	out := make([]advmatch.Device, 0, len(devs))
+	for _, d := range devs {
+		if !p.Admits(deviceTenant(d)) {
+			continue
+		}
+		out = append(out, advisoryDevice(d))
+	}
+	return out
+}
+
+// advisorySyncSummary is the tenant-safe view of the sync: per-source state
+// and freshness only — no error text, which can carry a vendor's response.
+func (s *server) advisorySyncSummary(ctx context.Context) advmatch.SyncSummary {
+	out := advmatch.SyncSummary{State: advsync.StatusNeverSynced, Sources: []advmatch.SourceLine{},
+		LegacyFeed: s.vulns != nil && s.vulns.Ensure()}
+	if s.advSync == nil {
+		out.State = advsync.StatusDisabled
+		return out
+	}
+	out.Enabled = os.Getenv(advsync.EnvFeatureFlag) != "false"
+	ok, bad := 0, 0
+	for _, st := range s.advSync.Status(ctx) {
+		out.Sources = append(out.Sources, advmatch.SourceLine{ID: st.ID, Vendors: st.Vendors, State: st.State,
+			LastSuccess: st.LastSuccess, Docs: st.Docs})
+		if st.LastSuccess != nil && (out.LastSuccess == nil || st.LastSuccess.After(*out.LastSuccess)) {
+			t := *st.LastSuccess
+			out.LastSuccess = &t
+		}
+		switch st.State {
+		case advsync.StatusOK, advsync.StatusSyncing:
+			if st.LastSuccess != nil {
+				ok++
+			}
+		case advsync.StatusUnreachable, advsync.StatusError:
+			bad++
+		}
+	}
+	switch {
+	case !out.Enabled:
+		out.State = advsync.StatusDisabled
+	case bad > 0 && ok == 0:
+		out.State = advsync.StatusUnreachable
+	case bad > 0:
+		out.State = "partial"
+	case ok > 0:
+		out.State = advsync.StatusOK
+	}
+	return out
+}
+
+// advisoryUnavailable answers a route whose module failed to construct.
+func advisoryUnavailable(w http.ResponseWriter) {
+	writeError(w, http.StatusServiceUnavailable, errors.New("vendor advisory matching is not available on this server"))
+}
+
+func (s *server) handleAdvisories(w http.ResponseWriter, r *http.Request) {
+	if s.advMatchAPI == nil {
+		advisoryUnavailable(w)
+		return
+	}
+	s.advMatchAPI.HandleList(w, r)
+}
+
+func (s *server) handleAdvisoryDetail(w http.ResponseWriter, r *http.Request) {
+	if s.advMatchAPI == nil {
+		advisoryUnavailable(w)
+		return
+	}
+	s.advMatchAPI.HandleDetail(w, r)
+}
+
+func (s *server) handleAdvisoryDevice(w http.ResponseWriter, r *http.Request) {
+	if s.advMatchAPI == nil {
+		advisoryUnavailable(w)
+		return
+	}
+	s.advMatchAPI.HandleDevice(w, r)
+}
+
+func (s *server) handleAdvisorySources(w http.ResponseWriter, r *http.Request) {
+	if s.advSyncAPI == nil {
+		if _, ok := s.requirePlatformAdmin(w, r); !ok {
+			return
+		}
+		advisoryUnavailable(w)
+		return
+	}
+	s.advSyncAPI.Handle(w, r)
+}
+
+// writeAdvisoryMetrics renders netops_advisory_sync_* and netops_advisory_match_*.
+func (s *server) writeAdvisoryMetrics(w http.ResponseWriter) {
+	if s.advSync != nil {
+		s.advSync.Metrics().Write(w)
+	}
+	if s.advMatch != nil {
+		s.advMatch.WriteMetrics(w)
+	}
+}
+
+// advisoryLaneProvider is the security lane's advisory provider: the synced
+// corpus (nil when the sync could not be built — the lane then runs on the
+// offline feed alone).
+func (s *server) advisoryLaneProvider() advisory.VendorAdvisoryProvider {
+	if s.advCorpus == nil {
+		return nil
+	}
+	return advmatch.StrictProvider{P: s.advCorpus.Provider()}
+}
+
+// SECURITY-LANE-END

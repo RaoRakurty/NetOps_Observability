@@ -230,7 +230,11 @@ func (s *Syncer) tick(ctx context.Context) {
 		if !s.enabled() { // the switch is live: re-read between sources
 			return
 		}
-		s.runSource(ctx, src)
+		// The outcome (error class, backoff, metrics, log) is recorded by
+		// runSource itself; one failing source must not stop the others.
+		if err := s.runSource(ctx, src); err != nil && ctx.Err() != nil {
+			return
+		}
 	}
 }
 

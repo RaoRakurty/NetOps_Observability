@@ -35,6 +35,30 @@ func TestLiveSync(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if os.Getenv("ADVSYNC_LIVE_REKEY") == "1" {
+		// A corpus built by an older binary: re-derive every platform key
+		// from its product name (corpus.ProductKey) so the match uses this
+		// build's keying.
+		for _, src := range advisory.CorpusSources() {
+			advs, err := s.Store().List(context.Background(), src)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, a := range advs {
+				for i := range a.Vulnerabilities {
+					for j := range a.Vulnerabilities[i].Platforms {
+						p := &a.Vulnerabilities[i].Platforms[j]
+						if k := corpus.ProductKey(p.Product); k != "" {
+							p.Key = k
+						}
+					}
+				}
+				if err := s.Store().Put(context.Background(), a); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+	}
 	ids := strings.Split(os.Getenv("ADVSYNC_LIVE_SOURCES"), ",")
 	ctx, cancel := context.WithTimeout(context.Background(), 110*time.Minute)
 	defer cancel()
