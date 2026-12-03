@@ -9,7 +9,7 @@ sidebar_position: 20
 
 # REST API reference
 
-Correlix publishes 205 documented operations across 20 groups. The table below is generated from the route table the server itself serves, so it cannot drift from the running API.
+Correlix publishes 213 documented operations across 20 groups. The table below is generated from the route table the server itself serves, so it cannot drift from the running API.
 
 Fetch the machine-readable document from your own deployment:
 
@@ -82,11 +82,18 @@ A request without a credential is refused with `401` and the body `{"error":"mis
 
 | Method | Path | What it does |
 |---|---|---|
+| `DELETE` | `/api/config/backup-login` | Remove the caller's scope's backup login (infrastructure:write; the platform default is platform-owner only) |
+| `GET` | `/api/config/backup-login` | The backup login (read-only SSH account) for the caller's scope — username, method, who set it, and which source a backup would use; never a secret (infrastructure:read) |
+| `PUT` | `/api/config/backup-login` | Set the caller's scope's backup login: &#123;username, password&#125; or &#123;username, private_key, passphrase?&#125;; secrets are sealed and never returned (infrastructure:write; the platform default is platform-owner only) |
 | `GET` | `/api/config/drift` | Configuration drift across the caller's devices, paged and filterable by state (infrastructure:read) |
-| `POST` | `/api/devices/&#123;id&#125;/config/backup` | Queue a running-configuration capture for one device over the SSH gateway (infrastructure:write; 202 + job id, 429 when one is already running) |
+| `GET` | `/api/config/sync-settings` | How often configuration sync checks every device (5, 15, 30 or 60 minutes) and whether the caller may change it (infrastructure:read) |
+| `PUT` | `/api/config/sync-settings` | Set the configuration sync cadence: &#123;cadence_minutes: 5\|15\|30\|60&#125; (platform owner only) |
+| `POST` | `/api/devices/&#123;id&#125;/config/backup` | Queue a running-configuration capture for one device over the SSH gateway (infrastructure:write; 202 + job id, 429 when one is already running, 409 with the reason when the capture cannot start — e.g. code backup_login_missing) |
 | `GET` | `/api/devices/&#123;id&#125;/config/diff` | Bounded, secret-redacted unified diff between two configuration versions (from, to) |
 | `POST` | `/api/devices/&#123;id&#125;/config/golden` | Mark a stored version as the device's golden baseline (infrastructure:write) |
-| `GET` | `/api/devices/&#123;id&#125;/config/status` | One device's configuration sync status: in_sync \| changed \| drifted \| unknown |
+| `GET` | `/api/devices/&#123;id&#125;/config/status` | One device's configuration sync status: in_sync \| drifted \| no_baseline \| unknown, with when it was last checked and verified, how (check or backup) and whether a drift diff is available |
+| `POST` | `/api/devices/&#123;id&#125;/config/sync` | Sync now: one read-only comparison of the running configuration with the golden baseline; stores no version (infrastructure:write; 202 + job id, 429 when the device is busy, 409 when sync is off or the check cannot start) |
+| `GET` | `/api/devices/&#123;id&#125;/config/sync/diff` | Secret-redacted unified diff between the golden baseline and the observed running configuration of a drifted device (infrastructure:read; audited as a sensitive read; 404 when not drifted) |
 | `GET` | `/api/devices/&#123;id&#125;/config/versions` | List a device's stored configuration versions, newest first (infrastructure:read; 404 outside the caller's tenant) |
 | `GET` | `/api/devices/&#123;id&#125;/config/versions/&#123;sha&#125;` | Fetch one stored configuration version as secret-redacted text (infrastructure:read; audited as a sensitive read) |
 
@@ -130,6 +137,7 @@ A request without a credential is refused with `401` and the body `{"error":"mis
 | `GET` | `/api/dem/journeys/&#123;id&#125;` | One journey definition and its measured health. Another tenant's id answers 404 |
 | `PUT` | `/api/dem/journeys/&#123;id&#125;` | Replace a journey definition; the version increments so an observation recorded against the old one is never silently re-attributed |
 | `GET` | `/api/dem/overview` | The Experience overview over a 1h or 24h window (?window=): the published, decomposable experience score with its policy version, declared journeys and their measured health, open experience incidents, recent changes, hotspots and per-source telemetry confidence. A dimension nothing measured contributes nothing and is reported as not-measured with its reason; below the evidence minimum no score is published at all |
+| `GET` | `/api/dem/rum/sources` | Real-user setup check: for the caller's tenant only, which apps sent real-user (RUM) events in the last 24 h (reporting) and which sent some in the last 7 days but none since (quiet), with each app's event, page-view and error counts, last seen, and whether it was labelled by data-app or by the page's hostname. Cross-tenant callers are refused; an unreadable store answers status=unavailable, never an empty list |
 | `GET` | `/api/dem/synthetics/coverage` | The synthetic COVERAGE model (?window=): per declared user action, how many checks protect it, from how many vantages, when one last succeeded, and whether it is protected, thinly protected, untested, stale or broken. An action nothing measures is untested, never healthy |
 | `GET` | `/api/dem/targets` | The caller's tenant's synthetic experience targets (icmp \| tcp \| dns \| http) with their site/app labels and latency/availability budgets; enabled:false plus an explanation when FEATURE_DEM is off |
 | `POST` | `/api/dem/targets` | Declare an experience target. The owning tenant is stamped from the token — a tenant in the body is not merely ignored, it cannot be expressed |
@@ -246,12 +254,9 @@ A request without a credential is refused with `401` and the body `{"error":"mis
 | `PUT` | `/api/security/frameworks` | Choose which compliance frameworks the caller's tenant is assessed against (administration:write; body is [&#123;framework_id, enabled&#125;] over a closed vocabulary; the owner is stamped from the token and the cross-tenant view is refused) |
 | `GET` | `/api/security/lane/status` | Security producer lane status: last scan id/time/outcome per tenant (own-only; cross-tenant for the platform admin) |
 | `GET` | `/api/security/posture` | CTEM funnel, assessment coverage and last scan for the caller's tenant |
-| `GET` | `/api/security/rules` | Detection catalog with the tenant's enable state (mitre is an ARRAY of ATT&CK technique ids, omitted when the rule carries none) |
+| `GET` | `/api/security/rules` | Detection catalog with the tenant's enable state |
 | `PUT` | `/api/security/rules` | Enable/disable detections for the caller's tenant (administration:write) |
 | `POST` | `/api/security/scan` | Queue a bounded security scan for the caller's own tenant (administration:write; 429 when one is already queued or running) |
-| `GET` | `/api/security/views` | Saved findings filter sets for the caller's tenant |
-| `POST` | `/api/security/views` | Save a findings filter set (infrastructure:write) |
-| `DELETE` | `/api/security/views/&#123;id&#125;` | Delete a saved filter set (404 outside the caller's tenant) |
 
 ## Security Policy
 
@@ -286,7 +291,7 @@ A request without a credential is refused with `401` and the body `{"error":"mis
 | `GET` | `/api/metrics/query_range` | Range PromQL query |
 | `GET` | `/api/telemetry/unrecognized` | Mined templates of the caller's log lines the parser would not admit (days, limit, lane) |
 | `POST` | `/api/telemetry/unrecognized/&#123;template_id&#125;/propose` | Draft a telemetry-catalog rule row and fixture for one unrecognized template — returned as text, applied nowhere (alerts:write) |
-| `GET` | `/api/tunnels` | Overlay tunnel telemetry (IPsec/SD-WAN/GRE) |
+| `GET` | `/api/tunnels` | Overlay tunnels (IPsec/SD-WAN/GRE); SD-WAN rows are one per tunnel with quality, open case and sites; ?include=matrix adds the site matrix |
 
 ## Troubleshooting
 

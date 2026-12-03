@@ -175,7 +175,6 @@ func probeDoc(probeJSON string) map[string]string {
       "capture": {"show_version_cmd": "show version"},
       "advisory": {},
       "hardening": {},
-      "threat": {},
       "os_version_probe": ` + probeJSON + `
     }
   ]

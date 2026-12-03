@@ -9,5 +9,32 @@
     ]
   },
   "dialect": {},
-  "profiles": []
+  "profiles": [],
+  "advisory_sources": [
+    {
+      "id": "hpe-networking-csaf",
+      "kind": "csaf",
+      "role": "primary",
+      "url": "ref:aruba/hpe-networking-csaf",
+      "auth": "none",
+      "notes": "AOS-CX and AOS-S only; Comware coverage not seen"
+    },
+    {
+      "id": "hpe-cve5",
+      "kind": "cve5",
+      "role": "backstop",
+      "url": "ref:aruba/hpe-cve5",
+      "auth": "none"
+    },
+    {
+      "id": "hpe-manual",
+      "kind": "manual",
+      "role": "manual",
+      "url": "https://support.hpe.com/connect/s/securitybulletinlibrary",
+      "auth": "none",
+      "confidence": "verified_live",
+      "verified_at": "2026-12-02",
+      "notes": "ProCurve / Comware bulletins"
+    }
+  ]
 }

@@ -231,7 +231,6 @@ func identityDoc(identityJSON string) string {
       "capture": {"show_version_cmd": "show version"},
       "advisory": {},
       "hardening": {},
-      "threat": {},
       "identity_probe": ` + identityJSON + `
     }
   ]

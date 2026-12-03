@@ -22,13 +22,15 @@ one RCA case.
 
 A scan produces **findings**. Each finding is one verdict about one control on
 one asset, filed with a severity, a status, an evidence class and the standards
-it maps to. Three evidence classes exist:
+it maps to. Two evidence classes exist:
 
 | Evidence class | What produces it |
 |---|---|
 | `posture` | Hardening rules read against a device's captured running configuration |
 | `exposure` | Seam-aware probes for reachable management services, and vendor advisory matches |
-| `signal` | Device-log detections and flow-derived behaviour, tagged with MITRE ATT&CK techniques |
+
+A third class, `signal` (threat detections), was removed on 2026-12-02; it
+appears only on findings stored before then.
 
 `GET /api/security/posture` reports the funnel and the assessment coverage
 behind it. This is a real response from the lab stack:

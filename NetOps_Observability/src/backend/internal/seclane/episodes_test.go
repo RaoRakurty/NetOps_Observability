@@ -33,6 +33,7 @@ import (
 
 	"netops/backend/internal/hardening"
 	"netops/backend/internal/secbus"
+	"netops/backend/internal/secfindings"
 	"netops/backend/secapi"
 )
 
@@ -198,17 +199,6 @@ func (x *fakeFindingsIndex) search(path string, body any) (*http.Response, error
 
 // ── fixture helpers ─────────────────────────────────────────────────────────
 
-// memMarks is an in-memory Watermarks, so a pass never reports a detection gap
-// (the gap verdict is real behaviour, but it would make every first scan carry
-// one extra appear and every second scan one extra clear).
-type memMarks map[string]time.Time
-
-func (m memMarks) Load() (map[string]time.Time, error) { return cloneMarks(m), nil }
-func (m memMarks) Save(tenant string, at time.Time) error {
-	m[tenant] = at
-	return nil
-}
-
 type episodeFixture struct {
 	*laneFixture
 	now   time.Time
@@ -227,7 +217,6 @@ func newEpisodeFixture(t *testing.T, store EpisodeStore, mut func(*Deps)) *episo
 	ef.laneFixture = newFixture(t, func(d *Deps) {
 		d.Now = func() time.Time { return ef.now }
 		d.Interval = 15 * time.Minute
-		d.Watermarks = memMarks{}
 		d.Episodes = store
 		d.ConfigSource = ef.cfg
 		if mut != nil {
@@ -302,16 +291,24 @@ func TestUnchangedFindingAcrossScansEmitsExactlyOneAppear(t *testing.T) {
 
 	const scans = 5
 	appears := map[string]int{}
+	auditTotal, lastScanVerdicts := 0, 0
 	var firstScan []secbus.EvidenceEvent
 	for i := 0; i < scans; i++ {
 		at := fixedNow.Add(time.Duration(i) * 15 * time.Minute)
 		recs := ef.scan(t, "acme", at)
 		engine := onTopic(recs, secbus.TopicSecurityEvidence)
 		audit := onTopic(recs, secbus.TopicSecurityAudit)
+		auditTotal += len(audit)
+		lastScanVerdicts = len(engine) + len(audit)
 		if i == 0 {
 			firstScan = engine
-			if len(engine) == 0 || len(audit) != 0 {
-				t.Fatalf("first scan: %d engine / %d audit records, want every verdict as an appear", len(engine), len(audit))
+			if len(engine) == 0 {
+				t.Fatal("first scan: no failing verdict was announced")
+			}
+			for _, ev := range audit {
+				if tr, _, _ := stamp(ev); tr != secbus.TransitionNotEvidence {
+					t.Fatalf("first scan: a %q audit record — only non-failing verdicts stay off the engine on a first scan", tr)
+				}
 			}
 		} else if len(engine) != 0 {
 			t.Fatalf("scan %d re-sent %d unchanged findings to the engine — the D2 noise is back", i+1, len(engine))
@@ -328,6 +325,12 @@ func TestUnchangedFindingAcrossScansEmitsExactlyOneAppear(t *testing.T) {
 		}
 		for _, ev := range audit {
 			tr, fs, _ := stamp(ev)
+			if tr == secbus.TransitionNotEvidence {
+				if secbus.IsEngineEvidence(ev) {
+					t.Fatalf("a failing verdict was stamped not_evidence: %v", ev.Attrs["raw_rule_id"])
+				}
+				continue
+			}
 			if tr != secbus.TransitionUnchanged {
 				t.Fatalf("audit record carried transition=%q", tr)
 			}
@@ -348,11 +351,11 @@ func TestUnchangedFindingAcrossScansEmitsExactlyOneAppear(t *testing.T) {
 	if m["transition_appear_emitted"] != int64(len(firstScan)) {
 		t.Fatalf("appear counter = %d, want %d", m["transition_appear_emitted"], len(firstScan))
 	}
-	if m["unchanged_suppressed_total"] != int64(len(firstScan)*(scans-1)) {
-		t.Fatalf("unchanged counter = %d, want %d", m["unchanged_suppressed_total"], len(firstScan)*(scans-1))
+	if m["unchanged_suppressed_total"] != int64(auditTotal) {
+		t.Fatalf("unchanged counter = %d, want %d (every verdict kept off the engine)", m["unchanged_suppressed_total"], auditTotal)
 	}
 	st := ef.lane.StatusFor(secapi.Principal{Tenant: "acme"})
-	if len(st) != 1 || st[0].Transitions != 0 || st[0].Unchanged != len(firstScan) || st[0].Emitted != len(firstScan) {
+	if len(st) != 1 || st[0].Transitions != 0 || st[0].Unchanged != lastScanVerdicts || st[0].Emitted != lastScanVerdicts {
 		t.Fatalf("status row after an unchanged scan: %+v", st)
 	}
 }
@@ -404,8 +407,8 @@ func TestFindingsStoreStillReceivesEveryScan(t *testing.T) {
 
 // ── change ──────────────────────────────────────────────────────────────────
 
-func TestVerdictChangeEmitsAChangeCarryingTheOriginalFirstSeen(t *testing.T) {
-	ef := newEpisodeFixture(t, nil, nil)
+func TestAFailureThatStopsIsAClearCarryingTheOriginalFirstSeen(t *testing.T) {
+	ef := newEpisodeFixture(t, nil, func(d *Deps) { d.EmitClears = true })
 	ef.cfg["acme-core"] = cfgTelnet
 	ef.devices["acme"] = []Device{dev("acme-core", "acme")}
 
@@ -418,29 +421,28 @@ func TestVerdictChangeEmitsAChangeCarryingTheOriginalFirstSeen(t *testing.T) {
 	engine := onTopic(recs, secbus.TopicSecurityEvidence)
 	ev := ruleEvent(t, engine, telnetRule)
 	tr, fs, basis := stamp(ev)
-	if tr != secbus.TransitionChange {
-		t.Fatalf("the telnet verdict moved and the record says %q", tr)
+	if tr != secbus.TransitionClear || !secbus.IsClearKind(ev.Kind) {
+		t.Fatalf("the telnet failure stopped and the record says %q (%s)", tr, ev.Kind)
 	}
 	if fs != rfc(t0) || basis != secbus.BasisObserved {
-		t.Fatalf("a change must carry the ORIGINAL first_seen %s, got %s (%s)", rfc(t0), fs, basis)
+		t.Fatalf("a clear must carry the episode's first_seen %s, got %s (%s)", rfc(t0), fs, basis)
 	}
 	if ev.TS != rfc(t2) {
-		t.Fatalf("a change's ts must be the change instant %s, got %s", rfc(t2), ev.TS)
+		t.Fatalf("a clear's ts must be the clearing instant %s, got %s", rfc(t2), ev.TS)
 	}
-	// Only verdicts that moved are sent (the telnet exposure probe reads the
-	// same vty line, so it moves too) — every record is a change, none an
-	// unchanged re-send.
+	// Only failures that stopped are sent (the telnet exposure probe reads the
+	// same vty line, so it stops too) — every record is a clear.
 	for _, other := range engine {
-		if tr, ofs, _ := stamp(other); tr != secbus.TransitionChange || ofs != rfc(t0) {
-			t.Fatalf("%v was sent as %q (first_seen %s) alongside the change", other.Attrs["raw_rule_id"], tr, ofs)
+		if tr, ofs, _ := stamp(other); tr != secbus.TransitionClear || ofs != rfc(t0) {
+			t.Fatalf("%v was sent as %q (first_seen %s) alongside the clear", other.Attrs["raw_rule_id"], tr, ofs)
 		}
 	}
 	if len(engine) > 2 {
-		t.Fatalf("one config line moved and %d verdicts were sent", len(engine))
+		t.Fatalf("one config line moved and %d records were sent", len(engine))
 	}
 	// And a further unchanged scan is silent again.
 	if n := len(onTopic(ef.scan(t, "acme", t2.Add(15*time.Minute)), secbus.TopicSecurityEvidence)); n != 0 {
-		t.Fatalf("the scan after a change re-sent %d records", n)
+		t.Fatalf("the scan after a clear re-sent %d records", n)
 	}
 }
 
@@ -482,7 +484,7 @@ func TestPlanScanSeverityIsMaterialAndDetailIsNot(t *testing.T) {
 	}
 
 	for name, mutate := range map[string]func(*secbus.EvidenceEvent){
-		"status":          func(e *secbus.EvidenceEvent) { e.Attrs["status_id"] = 1 },
+		"status":          func(e *secbus.EvidenceEvent) { e.Attrs["status_id"] = 2 }, // Fail → Warning: still failing
 		"seam_id":         func(e *secbus.EvidenceEvent) { e.SeamID = "seam-9" },
 		"seam_type":       func(e *secbus.EvidenceEvent) { e.SeamType = "ISP" },
 		"internet_facing": func(e *secbus.EvidenceEvent) { e.InternetFacing = true },
@@ -500,59 +502,123 @@ func TestPlanScanSeverityIsMaterialAndDetailIsNot(t *testing.T) {
 	}
 }
 
-// ── signals: every occurrence is an appear ──────────────────────────────────
+// ── only a failing verdict reaches the engine (owner decision 2026-12-02) ──
 
-// Two distinct "new local user" detections on the same device in two windows
-// share one native_id (rule:device:mnemonic) and one fingerprint. They are two
-// events, and the engine must hear both.
-func TestTwoDetectionsInTwoWindowsAreTwoAppears(t *testing.T) {
+// A passing control ("telnet is not enabled") is stored for audit and never
+// sent to the engine: the engine keys on the kind and ignores the verdict, so a
+// Pass on netops.security became an exposure / posture NODE like a Fail.
+func TestPassingVerdictNeverReachesTheEngine(t *testing.T) {
 	ef := newEpisodeFixture(t, nil, func(d *Deps) { d.EmitClears = true })
+	ef.cfg["acme-core"] = cfgSSH // telnet-vty-enabled PASSES on this config
 	ef.devices["acme"] = []Device{dev("acme-core", "acme")}
-	doc := func(at, user string) string {
-		return `{"hostname":"acme-core","timestamp":"` + at + `","facility":"SEC","severity":"notice",` +
-			`"message":"%SEC-5-CONFIG: username ` + user + ` privilege 15 secret 5 $1$redacted"}`
-	}
-	newUser := func(recs []sentRecord) []secbus.EvidenceEvent {
-		var out []secbus.EvidenceEvent
+
+	for i := 0; i < 3; i++ {
+		recs := ef.scan(t, "acme", fixedNow.Add(time.Duration(i)*15*time.Minute))
 		for _, ev := range onTopic(recs, secbus.TopicSecurityEvidence) {
-			if ev.Attrs["raw_rule_id"] == "log-new-local-user" {
-				out = append(out, ev)
+			if secbus.IsClearKind(ev.Kind) {
+				t.Fatalf("scan %d cleared %s — nothing failing was ever announced", i+1, ev.NativeID)
+			}
+			if !secbus.IsEngineEvidence(ev) {
+				t.Fatalf("scan %d sent a %v verdict (%s) to the engine — only Fail/Warning may travel there",
+					i+1, ev.Attrs["status"], ev.Attrs["raw_rule_id"])
 			}
 		}
-		return out
-	}
-
-	ef.logs["acme"] = []string{doc("2026-09-02T02:55:00Z", "first")}
-	w1 := newUser(ef.scan(t, "acme", fixedNow))
-	ef.logs["acme"] = []string{doc("2026-09-02T03:10:00Z", "second")}
-	w2 := newUser(ef.scan(t, "acme", fixedNow.Add(15*time.Minute)))
-	ef.logs["acme"] = nil
-	w3 := ef.scan(t, "acme", fixedNow.Add(30*time.Minute))
-
-	if len(w1) != 1 || len(w2) != 1 {
-		t.Fatalf("window 1 sent %d, window 2 sent %d new-local-user detections; want one each", len(w1), len(w2))
-	}
-	if w1[0].NativeID != w2[0].NativeID {
-		t.Fatal("precondition: the two detections should share one identity — that is what made them collapse")
-	}
-	for i, ev := range []secbus.EvidenceEvent{w1[0], w2[0]} {
-		tr, fs, basis := stamp(ev)
-		if tr != secbus.TransitionAppear || fs != ev.TS || basis != secbus.BasisObserved {
-			t.Fatalf("detection %d: %q first_seen=%s basis=%s ts=%s — each occurrence is its own appear", i+1, tr, fs, basis, ev.TS)
+		pass := ruleEvent(t, onTopic(recs, secbus.TopicSecurityAudit), telnetRule)
+		if pass.Attrs["status"] != secfindings.StatusPass.String() {
+			t.Fatalf("precondition: %s should Pass on an ssh-only vty, got %v", telnetRule, pass.Attrs["status"])
 		}
-	}
-	if w1[0].TS == w2[0].TS {
-		t.Fatal("the two detections carry one ts — the engine would dedupe them as a redelivery")
-	}
-	for _, ev := range onTopic(w3, secbus.TopicSecurityEvidence) {
-		if secbus.IsClearKind(ev.Kind) && ev.Kind == secbus.ClearKind(secbus.KindSignal) {
-			t.Fatal("a detection is an event, not a state — it never clears")
+		if tr, _, _ := stamp(pass); tr != secbus.TransitionNotEvidence {
+			t.Fatalf("a passing verdict was stamped %q, want %q", tr, secbus.TransitionNotEvidence)
 		}
 	}
 	st, _ := ef.store.Load(context.Background(), "acme")
 	for nid, ep := range st.Open {
-		if ep.Subject.EvidenceClass == "signal" {
-			t.Fatalf("a signal was tracked as an episode: %s", nid)
+		if !ep.Subject.tracked() {
+			t.Fatalf("a non-failing verdict was kept as an episode: %s (status %d)", nid, ep.Subject.StatusID)
+		}
+	}
+}
+
+// Fail → Pass ends the failing episode with a clear; Pass → Fail is an appear
+// stamped with the failure's own first_seen, never the earlier Pass's.
+func TestFailThenPassClearsAndPassThenFailAppears(t *testing.T) {
+	ef := newEpisodeFixture(t, nil, func(d *Deps) { d.EmitClears = true })
+	ef.devices["acme"] = []Device{dev("acme-core", "acme")}
+
+	ef.cfg["acme-core"] = cfgSSH
+	ef.scan(t, "acme", fixedNow)
+	ef.cfg["acme-core"] = cfgTelnet
+	t2 := fixedNow.Add(15 * time.Minute)
+	fail := ruleEvent(t, onTopic(ef.scan(t, "acme", t2), secbus.TopicSecurityEvidence), telnetRule)
+	if tr, fs, _ := stamp(fail); tr != secbus.TransitionAppear || fs != rfc(t2) {
+		t.Fatalf("Pass → Fail: transition=%q first_seen=%s, want appear at %s", tr, fs, rfc(t2))
+	}
+	ef.cfg["acme-core"] = cfgSSH
+	recs := ef.scan(t, "acme", fixedNow.Add(30*time.Minute))
+	clear := ruleEvent(t, onTopic(recs, secbus.TopicSecurityEvidence), telnetRule)
+	if !secbus.IsClearKind(clear.Kind) {
+		t.Fatalf("Fail → Pass sent %q to the engine, want a clear", clear.Kind)
+	}
+	if tr, fs, _ := stamp(clear); tr != secbus.TransitionClear || fs != rfc(t2) {
+		t.Fatalf("the clear carried transition=%q first_seen=%s, want clear of the episode opened %s", tr, fs, rfc(t2))
+	}
+	if pass := ruleEvent(t, onTopic(recs, secbus.TopicSecurityAudit), telnetRule); pass.Attrs["status"] != secfindings.StatusPass.String() {
+		t.Fatalf("the passing verdict was not stored for audit: %v", pass.Attrs["status"])
+	}
+}
+
+// An Unknown verdict inside a failing episode is not a clear: the control could
+// not be assessed (§5g). The episode stays open, and the next Fail is unchanged.
+func TestUnknownInsideAFailingEpisodeIsNotAClear(t *testing.T) {
+	ef := newEpisodeFixture(t, nil, func(d *Deps) { d.EmitClears = true })
+	ef.devices["acme"] = []Device{dev("acme-core", "acme")}
+
+	ef.cfg["acme-core"] = cfgTelnet
+	ef.scan(t, "acme", fixedNow)
+	delete(ef.cfg, "acme-core") // no running-config: every rule reports Unknown
+	recs := ef.scan(t, "acme", fixedNow.Add(15*time.Minute))
+	for _, ev := range onTopic(recs, secbus.TopicSecurityEvidence) {
+		t.Fatalf("an unassessable scan sent %s (%s) to the engine", ev.Kind, ev.Attrs["raw_rule_id"])
+	}
+	unk := ruleEvent(t, onTopic(recs, secbus.TopicSecurityAudit), telnetRule)
+	if unk.Attrs["status"] != secfindings.StatusUnknown.String() {
+		t.Fatalf("precondition: want Unknown with no config, got %v", unk.Attrs["status"])
+	}
+	ef.cfg["acme-core"] = cfgTelnet
+	recs = ef.scan(t, "acme", fixedNow.Add(30*time.Minute))
+	if n := len(onTopic(recs, secbus.TopicSecurityEvidence)); n != 0 {
+		t.Fatalf("the failure that never stopped was re-announced (%d engine records)", n)
+	}
+}
+
+// A state file written before 2026-12-02 holds episodes for passing verdicts.
+// They are dropped silently, never cleared, and a failure on the same identity
+// is announced as an appear.
+func TestLegacyPassingEpisodeIsDroppedSilently(t *testing.T) {
+	store := NewMemEpisodes()
+	ef := newEpisodeFixture(t, store, func(d *Deps) { d.EmitClears = true })
+	ef.devices["acme"] = []Device{dev("acme-core", "acme")}
+	ef.cfg["acme-core"] = cfgSSH
+	// Learn the native ids from one scan, then plant them as open Pass episodes.
+	probe := ef.scan(t, "acme", fixedNow)
+	legacy := map[string]Episode{}
+	for _, ev := range onTopic(probe, secbus.TopicSecurityAudit) {
+		legacy[ev.NativeID] = Episode{FirstSeen: fixedNow, Basis: secbus.BasisObserved, Subject: subjectOf(ev)}
+	}
+	if err := store.Commit(context.Background(), "acme", EpisodeCommit{Upserts: legacy}); err != nil {
+		t.Fatal(err)
+	}
+	ef2 := newEpisodeFixture(t, store, func(d *Deps) { d.EmitClears = true })
+	ef2.devices["acme"] = []Device{dev("acme-core", "acme")}
+	ef2.cfg["acme-core"] = cfgSSH
+	recs := ef2.scan(t, "acme", fixedNow.Add(15*time.Minute))
+	if n := len(onTopic(recs, secbus.TopicSecurityEvidence)); n != 0 {
+		t.Fatalf("legacy passing episodes produced %d engine records — they must drop silently", n)
+	}
+	st, _ := store.Load(context.Background(), "acme")
+	for nid := range legacy {
+		if _, ok := st.Open[nid]; ok {
+			t.Fatalf("legacy passing episode %s survived the scan", nid)
 		}
 	}
 }
@@ -698,7 +764,7 @@ func TestTruncatedFindingsAreNotCleared(t *testing.T) {
 // ── delivery ────────────────────────────────────────────────────────────────
 
 func TestUndeliveredTransitionsAreRetriedNextScan(t *testing.T) {
-	ef := newEpisodeFixture(t, nil, nil)
+	ef := newEpisodeFixture(t, nil, func(d *Deps) { d.EmitClears = true })
 	ef.cfg["acme-core"] = cfgTelnet
 	ef.devices["acme"] = []Device{dev("acme-core", "acme")}
 
@@ -726,24 +792,24 @@ func TestUndeliveredTransitionsAreRetriedNextScan(t *testing.T) {
 		}
 	}
 
-	// Scan 3 with a DEAD-LETTERED change: preserved for the operator, but
+	// Scan 3 with a DEAD-LETTERED clear: preserved for the operator, but
 	// nothing replays netops.deadletter into netops.security — so the engine
 	// never got it, and the next scan must send it again.
 	ef.cfg["acme-core"] = cfgSSH
 	ef.pub.failTopics[secbus.TopicSecurityEvidence] = errors.New("bus bridge 503")
 	ef.scan(t, "acme", t1.Add(15*time.Minute))
-	if got := ef.lane.Metrics().Snapshot()["transition_change_dead_lettered"]; got == 0 {
-		t.Fatal("the dead-lettered change was not counted")
+	if got := ef.lane.Metrics().Snapshot()["transition_clear_dead_lettered"]; got == 0 {
+		t.Fatal("the dead-lettered clear was not counted")
 	}
 	delete(ef.pub.failTopics, secbus.TopicSecurityEvidence)
 	retry := onTopic(ef.scan(t, "acme", t1.Add(30*time.Minute)), secbus.TopicSecurityEvidence)
 	ev := ruleEvent(t, retry, telnetRule)
-	if tr, fs, _ := stamp(ev); tr != secbus.TransitionChange || fs != rfc(t1) {
-		t.Fatalf("a DEAD-LETTERED change must be re-sent next scan as a change with its first_seen %s: got %q %s", rfc(t1), tr, fs)
+	if tr, fs, _ := stamp(ev); tr != secbus.TransitionClear || fs != rfc(t1) {
+		t.Fatalf("a DEAD-LETTERED clear must be re-sent next scan as a clear with its first_seen %s: got %q %s", rfc(t1), tr, fs)
 	}
 	// And once delivered, it is not sent a third time.
 	if n := len(onTopic(ef.scan(t, "acme", t1.Add(45*time.Minute)), secbus.TopicSecurityEvidence)); n != 0 {
-		t.Fatalf("a delivered change was re-sent (%d records)", n)
+		t.Fatalf("a delivered clear was re-sent (%d records)", n)
 	}
 }
 
@@ -774,9 +840,14 @@ func TestRestartWithPersistedStateReEmitsNothing(t *testing.T) {
 			if n := len(onTopic(recs, secbus.TopicSecurityEvidence)); n != 0 {
 				t.Fatalf("a restart re-announced %d findings as new", n)
 			}
-			audit := onTopic(recs, secbus.TopicSecurityAudit)
+			var audit []secbus.EvidenceEvent
+			for _, ev := range onTopic(recs, secbus.TopicSecurityAudit) {
+				if tr, _, _ := stamp(ev); tr == secbus.TransitionUnchanged {
+					audit = append(audit, ev)
+				}
+			}
 			if len(audit) != opened {
-				t.Fatalf("after the restart %d verdicts were stored, want %d", len(audit), opened)
+				t.Fatalf("after the restart %d failing verdicts were re-confirmed, want %d", len(audit), opened)
 			}
 			for _, ev := range audit {
 				if _, fs, basis := stamp(ev); fs != rfc(fixedNow) || basis != secbus.BasisObserved {
@@ -823,6 +894,9 @@ func TestUpgradeSeedsSilentlyFromTheStoreAndStillAnnouncesWhatIsNew(t *testing.T
 		}
 	}
 	for _, ev := range onTopic(recs, secbus.TopicSecurityAudit) {
+		if tr, _, _ := stamp(ev); tr == secbus.TransitionNotEvidence {
+			continue // a non-failing verdict: never an episode, never seeded
+		}
 		if ev.EntityID != "acme-core" {
 			t.Fatalf("audit carried %s", ev.EntityID)
 		}
@@ -867,7 +941,7 @@ func TestSeedStepsBackPastAnUnclassifiedScan(t *testing.T) {
 }
 
 func TestSeedFallsBackToThisScanWhenTheStoreIsUnreadable(t *testing.T) {
-	ef := newEpisodeFixture(t, nil, nil)
+	ef := newEpisodeFixture(t, nil, func(d *Deps) { d.EmitClears = true })
 	ef.cfg["acme-core"] = cfgTelnet
 	ef.devices["acme"] = []Device{dev("acme-core", "acme")}
 	ef.index.down = true
@@ -882,7 +956,7 @@ func TestSeedFallsBackToThisScanWhenTheStoreIsUnreadable(t *testing.T) {
 	// Tracking proceeds normally from there.
 	ef.cfg["acme-core"] = cfgSSH
 	ev := ruleEvent(t, onTopic(ef.scan(t, "acme", fixedNow.Add(15*time.Minute)), secbus.TopicSecurityEvidence), telnetRule)
-	if tr, fs, basis := stamp(ev); tr != secbus.TransitionChange || fs != rfc(fixedNow) || basis != secbus.BasisSeed {
+	if tr, fs, basis := stamp(ev); tr != secbus.TransitionClear || fs != rfc(fixedNow) || basis != secbus.BasisSeed {
 		t.Fatalf("after a scan seed: %q %s %s", tr, fs, basis)
 	}
 }
@@ -1085,16 +1159,13 @@ func TestMergeCommitKeepsTheLatestWord(t *testing.T) {
 }
 
 func TestLaneOfAgreesForLiveAndSeededIdentities(t *testing.T) {
-	for _, c := range []struct{ src, cat, rule, want string }{
-		{"correlix-netrule", "", "telnet-vty-enabled", laneHardening},
-		{"correlix-netrule", "", detectionGapRuleID, laneGap},
-		{"correlix-threatlane", "flow", "flow-beaconing", laneThreatFlow},
-		{"correlix-threatlane", "device-log", "log-new-local-user", laneThreatLog},
-		{"vendor-api", "vulnerability", "advisory-unassessed", laneAdvisory},
-		{"offline-feed", "", "CVE-2026-0001", laneAdvisory},
+	for _, c := range []struct{ src, want string }{
+		{"correlix-netrule", laneHardening},
+		{"vendor-api", laneAdvisory},
+		{"offline-feed", laneAdvisory},
 	} {
-		if got := laneOf(c.src, c.cat, c.rule); got != c.want {
-			t.Errorf("laneOf(%s,%s,%s) = %s, want %s", c.src, c.cat, c.rule, got, c.want)
+		if got := laneOf(c.src); got != c.want {
+			t.Errorf("laneOf(%s) = %s, want %s", c.src, got, c.want)
 		}
 	}
 }

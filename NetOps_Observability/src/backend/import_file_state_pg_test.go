@@ -118,7 +118,7 @@ func domainImportFixtures() []importFixture {
 			{"tenant_id":"acme","device_id":"d1","state":"in_sync","last_sha":"` + strings.Repeat("a", 64) + `","updated_at":"` + now + `"}]`, 1},
 		{"security_control_plane", "security_control_plane.json", `{"rules":[
 			{"tenant_id":"acme","rule_id":"r1","enabled":false,"updated_by":"a@acme","updated_at":"` + now + `"}],
-			"views":[{"tenant_id":"acme","id":"22222222-2222-4222-8222-222222222222","name":"mine","filters":{"severity":"high"},"created_by":"a@acme","created_at":"` + now + `"}]}`, 2},
+			"views":[{"tenant_id":"acme","id":"22222222-2222-4222-8222-222222222222","name":"mine","filters":{"severity":"high"},"created_by":"a@acme","created_at":"` + now + `"}]}`, 1}, // the retired views register is ignored (2026-12-02)
 		{"security_frameworks", "security_frameworks.json", `{"frameworks":[
 			{"tenant_id":"acme","framework_id":"pci-dss-v4","enabled":true,"updated_by":"a@acme","updated_at":"` + now + `"},
 			{"tenant_id":"acme","framework_id":"hipaa-security-rule","enabled":false,"updated_by":"a@acme","updated_at":"` + now + `"}]}`, 2},
@@ -261,7 +261,7 @@ func TestDomainCollectionsPreserveIdentityPG(t *testing.T) {
 		{"iris owner", `SELECT tenant_id FROM iris_investigations`, nil, "acme"},
 		{"output view id+owner+version", `SELECT tenant_id||'/'||view_id||'/'||version FROM tac_output_views`, nil, "acme/ov-000000000000000000000001/3"},
 		{"golden mark", `SELECT version_sha FROM config_backup_versions WHERE golden`, nil, strings.Repeat("a", 64)},
-		{"saved view id", `SELECT id::text FROM security_saved_views`, nil, "22222222-2222-4222-8222-222222222222"},
+		{"retired saved views are not imported", `SELECT count(*)::text FROM security_saved_views`, nil, "0"},
 		{"rule override stays DISABLED", `SELECT enabled::text FROM security_rule_state WHERE rule_id='r1'`, nil, "false"},
 		{"framework selection", `SELECT enabled::text FROM security_framework_state WHERE framework_id='pci-dss-v4'`, nil, "true"},
 		{"watched prefix", `SELECT resource FROM bgp_watchlist`, nil, "193.0.0.0/21"},

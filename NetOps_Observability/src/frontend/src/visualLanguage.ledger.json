@@ -248,13 +248,13 @@
   "pages/config/ConfigDrift.tsx": {
     "colours": 1,
     "hueMaps": 0,
-    "stateBadges": 1,
+    "stateBadges": 0,
     "reason": "visual-language phase 3 residual — replace with tokens / StatusChip when the page is next touched"
   },
   "pages/config/DeviceConfigPanel.tsx": {
     "colours": 0,
     "hueMaps": 0,
-    "stateBadges": 4,
+    "stateBadges": 3,
     "reason": "visual-language phase 3 residual — replace with tokens / StatusChip when the page is next touched"
   },
   "pages/DataSources.tsx": {
@@ -395,12 +395,6 @@
     "stateBadges": 1,
     "reason": "visual-language phase 3 residual — replace with tokens / StatusChip when the page is next touched"
   },
-  "pages/security/SavedViews.tsx": {
-    "colours": 1,
-    "hueMaps": 0,
-    "stateBadges": 0,
-    "reason": "visual-language phase 3 residual — replace with tokens / StatusChip when the page is next touched"
-  },
   "pages/security/SecurityCompliance.tsx": {
     "colours": 1,
     "hueMaps": 0,
@@ -419,12 +413,6 @@
     "stateBadges": 2,
     "reason": "visual-language phase 3 residual — replace with tokens / StatusChip when the page is next touched"
   },
-  "pages/security/ThreatDetectionView.tsx": {
-    "colours": 1,
-    "hueMaps": 0,
-    "stateBadges": 0,
-    "reason": "visual-language phase 3 residual — replace with tokens / StatusChip when the page is next touched"
-  },
   "pages/sites/DiscoveredSitesPanel.tsx": {
     "colours": 6,
     "hueMaps": 0,
@@ -439,12 +427,6 @@
   },
   "pages/telemetry/TelemetryCoverage.tsx": {
     "colours": 0,
-    "hueMaps": 0,
-    "stateBadges": 1,
-    "reason": "visual-language phase 3 residual — replace with tokens / StatusChip when the page is next touched"
-  },
-  "pages/ThreatDetection.tsx": {
-    "colours": 2,
     "hueMaps": 0,
     "stateBadges": 1,
     "reason": "visual-language phase 3 residual — replace with tokens / StatusChip when the page is next touched"

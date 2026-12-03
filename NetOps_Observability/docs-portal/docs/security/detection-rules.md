@@ -8,8 +8,7 @@ sidebar_position: 8
 # Enable a detection rule
 
 The detection catalog is every check Correlix ships: hardening rules, seam
-exposure probes, device-log and behavioural detections, and vendor advisory
-providers. Enablement is per tenant, so turning a rule off silences it for your
+exposure probes and vendor advisory providers. Enablement is per tenant, so turning a rule off silences it for your
 tenant only.
 
 ## Before you begin
@@ -36,7 +35,7 @@ with the stored state. The count under the toolbar reads `N of M rules
 enabled`.
 
 The console sends only `{rule_id, enabled}` for the rules that actually
-changed. Family, fidelity, MITRE tags and seam-awareness are server-owned
+changed. Family, fidelity and seam-awareness are server-owned
 facts; echoing them back would let a client assert properties it does not own.
 
 A refusal surfaces as a message rather than a silently reverted toggle, so you
@@ -51,7 +50,7 @@ curl -s -H "Authorization: Bearer $TOKEN" \
 
 ```json
 [
-  {"rule_id": "cisco-openvuln", "family": "advisory", "enabled": true, "fidelity": "high", "seam_aware": false},
+  {"rule_id": "cisco-csaf", "family": "advisory", "enabled": true, "fidelity": "high", "seam_aware": false},
   {"rule_id": "offline-feed", "family": "advisory", "enabled": true, "fidelity": "high", "seam_aware": false},
   {"rule_id": "exposure-http", "family": "exposure", "enabled": true, "fidelity": "high", "seam_aware": true},
   {"rule_id": "exposure-snmp", "family": "exposure", "enabled": true, "fidelity": "high", "seam_aware": true},
@@ -70,8 +69,7 @@ curl -s -H "Authorization: Bearer $TOKEN" \
 |---|---|
 | `hardening` | 27 configuration-posture rules read against a device's captured running configuration |
 | `exposure` | 4 seam-aware probes for reachable management services: `exposure-telnet`, `exposure-ssh`, `exposure-snmp`, `exposure-http` |
-| `threat` | Device-log and flow-behavioural detections, carrying MITRE ATT&CK technique ids in `mitre` |
-| `advisory` | Vendor advisory providers: `offline-feed` and `cisco-openvuln` |
+| `advisory` | Vendor advisory providers: `offline-feed` and `cisco-csaf` |
 
 ### Fidelity
 
@@ -80,8 +78,19 @@ confidence in a match, not the severity of what the rule finds.
 
 | Fidelity | What produces it |
 |---|---|
-| `high` | A deterministic match on a configuration line or a vendor mnemonic |
-| `medium` | A statistical or behavioural verdict over flow history, which carries a base rate |
+| `high` | A deterministic match on a configuration line, a seam or an advisory version constraint |
+
+Every shipped rule is `high`.
+
+### Threat detections were removed
+
+The `threat` family (flow scan, beaconing and exfiltration rules, and eight
+device-log rules) was removed on 2026-12-02. The flow rules fired on Correlix's
+own monitoring traffic and accounted for almost every confirmed correlation
+on the lab. Configuration acts the device-log rules matched, such as a new
+local user or logging turned off, are being moved to the syslog parser as
+configuration-change evidence. A stored override for a retired rule id is
+ignored, and a write naming one is refused.
 
 ### Seam-aware
 
@@ -123,6 +132,5 @@ the table without bound. The change is recorded in the audit trail as
 ## Related
 
 - [Run a security scan](/security/run-a-scan)
-- [Review threat detections](/security/threat-detection)
 - [Review exposures](/security/exposures)
 - [Administration overview](/administration/overview)

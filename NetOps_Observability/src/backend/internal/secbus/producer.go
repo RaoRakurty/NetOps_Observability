@@ -57,6 +57,10 @@ type Metrics struct {
 	retries   atomic.Int64 // transient-failure retry attempts made
 	skipped   atomic.Int64 // findings that could not ground (converter refused)
 	dropped   atomic.Int64 // findings dropped after exhausting retries (fail-safe)
+	// rerouted counts verdicts handed to a producer for the ENGINE topic that
+	// were not evidence (Pass / Unknown / NotApplicable / Error) and were
+	// produced onto TopicSecurityAudit instead (IsEngineEvidence).
+	rerouted atomic.Int64
 }
 
 // MetricsSnapshot is an immutable read of the counters for a health/metrics
@@ -66,6 +70,7 @@ type MetricsSnapshot struct {
 	Retries   int64 `json:"retries"`
 	Skipped   int64 `json:"skipped"`
 	Dropped   int64 `json:"dropped"`
+	Rerouted  int64 `json:"rerouted_to_audit"`
 }
 
 // Snapshot returns a consistent-enough read of the counters (each atomic).
@@ -75,6 +80,7 @@ func (m *Metrics) Snapshot() MetricsSnapshot {
 		Retries:   m.retries.Load(),
 		Skipped:   m.skipped.Load(),
 		Dropped:   m.dropped.Load(),
+		Rerouted:  m.rerouted.Load(),
 	}
 }
 
@@ -187,27 +193,16 @@ func (p *Producer) Topic() string { return p.topic }
 // An event with no tenant or no native_id is refused (skipped, counted) rather
 // than shipped under an empty partition key or without an identity.
 func (p *Producer) PublishEvents(ctx context.Context, evs []EvidenceEvent) (int, error) {
-	recs := make([]Record, 0, len(evs))
+	kept := make([]EvidenceEvent, 0, len(evs))
 	for _, ev := range evs {
 		if ev.TenantID == "" || ev.NativeID == "" {
 			p.metrics.skipped.Add(1)
 			log.Printf("secbus: skip evidence event with no tenant or identity (kind=%q)", ev.Kind)
 			continue
 		}
-		recs = append(recs, Record{Key: ev.TenantID, Value: ev})
+		kept = append(kept, ev)
 	}
-	if len(recs) == 0 {
-		return 0, nil
-	}
-	n, err := p.produceWithRetry(ctx, recs)
-	if err != nil {
-		p.metrics.dropped.Add(int64(len(recs)))
-		log.Printf("secbus: dropping %d security evidence record(s) for %s after %d attempt(s): %v",
-			len(recs), p.topic, p.maxTry, err)
-		return 0, err
-	}
-	p.metrics.published.Add(int64(n))
-	return n, nil
+	return p.send(ctx, kept)
 }
 
 // Publish converts findings to evidence events and produces them onto the topic,
@@ -220,7 +215,7 @@ func (p *Producer) PublishEvents(ctx context.Context, evs []EvidenceEvent) (int,
 // §3a: each record's partition key and the event's TenantID both come from the
 // finding's stamped TenantID; there is no path to override it from a request.
 func (p *Producer) Publish(ctx context.Context, findings []secfindings.Finding) (int, error) {
-	recs := make([]Record, 0, len(findings))
+	evs := make([]EvidenceEvent, 0, len(findings))
 	for _, f := range findings {
 		ev, err := FromFinding(f)
 		if err != nil {
@@ -228,29 +223,67 @@ func (p *Producer) Publish(ctx context.Context, findings []secfindings.Finding) 
 			log.Printf("secbus: skip ungroundable finding (control=%q): %v", f.ControlID, err)
 			continue
 		}
-		recs = append(recs, Record{Key: ev.TenantID, Value: ev})
+		evs = append(evs, ev)
 	}
-	if len(recs) == 0 {
-		return 0, nil
+	return p.send(ctx, evs)
+}
+
+// send produces built events, keyed by tenant. On the ENGINE topic it first
+// splits off every event that is not evidence (IsEngineEvidence) and produces
+// those onto TopicSecurityAudit, so a passing or unassessed verdict is stored
+// and can never become an engine node, whichever producer handed it over
+// (owner decision 2026-12-02). On persistent failure the batch is
+// dropped-to-error (metric + log) and the first error is returned; the caller is
+// never blocked unboundedly.
+func (p *Producer) send(ctx context.Context, evs []EvidenceEvent) (int, error) {
+	engine := make([]Record, 0, len(evs))
+	audit := make([]Record, 0)
+	for _, ev := range evs {
+		rec := Record{Key: ev.TenantID, Value: ev}
+		if p.topic == TopicSecurityEvidence && !IsEngineEvidence(ev) {
+			audit = append(audit, rec)
+			continue
+		}
+		engine = append(engine, rec)
 	}
-	n, err := p.produceWithRetry(ctx, recs)
-	if err != nil {
-		// Fail-safe: the batch is dropped-to-error, observably, never retried
-		// forever and never blocking the caller.
-		p.metrics.dropped.Add(int64(len(recs)))
-		log.Printf("secbus: dropping %d security evidence record(s) after %d attempt(s): %v",
-			len(recs), p.maxTry, err)
-		return 0, err
+	total := 0
+	var firstErr error
+	for _, batch := range []struct {
+		topic string
+		recs  []Record
+	}{{p.topic, engine}, {TopicSecurityAudit, audit}} {
+		if len(batch.recs) == 0 {
+			continue
+		}
+		n, err := p.produceWithRetry(ctx, batch.topic, batch.recs)
+		if err != nil {
+			// Fail-safe: the batch is dropped-to-error, observably, never
+			// retried forever and never blocking the caller.
+			p.metrics.dropped.Add(int64(len(batch.recs)))
+			log.Printf("secbus: dropping %d security evidence record(s) for %s after %d attempt(s): %v",
+				len(batch.recs), batch.topic, p.maxTry, err)
+			if firstErr == nil {
+				firstErr = err
+			}
+			continue
+		}
+		if batch.topic != p.topic {
+			p.metrics.rerouted.Add(int64(n))
+		}
+		p.metrics.published.Add(int64(n))
+		total += n
 	}
-	p.metrics.published.Add(int64(n))
-	return n, nil
+	if firstErr != nil {
+		return 0, firstErr
+	}
+	return total, nil
 }
 
 // produceWithRetry runs the bounded retry loop: exponential backoff with FULL
 // jitter, capped, aborting immediately on context cancellation. At-least-once by
 // design; the event's deterministic native_id makes a redelivery idempotent
 // downstream, so a retry after a partial/uncertain failure is safe.
-func (p *Producer) produceWithRetry(ctx context.Context, recs []Record) (int, error) {
+func (p *Producer) produceWithRetry(ctx context.Context, topic string, recs []Record) (int, error) {
 	var lastErr error
 	backoff := p.base
 	for attempt := 0; attempt < p.maxTry; attempt++ {
@@ -270,7 +303,7 @@ func (p *Producer) produceWithRetry(ctx context.Context, recs []Record) (int, er
 		if err := ctx.Err(); err != nil {
 			return 0, err
 		}
-		n, err := p.pub.Publish(ctx, p.topic, recs)
+		n, err := p.pub.Publish(ctx, topic, recs)
 		if err == nil {
 			return n, nil
 		}

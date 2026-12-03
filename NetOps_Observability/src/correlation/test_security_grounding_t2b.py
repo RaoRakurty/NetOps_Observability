@@ -206,7 +206,8 @@ def test_evidence_refs_are_bounded():
 
 
 # ══ 1b. clears (owner D2, findings-on-change) ═══════════════════════════════
-CLEAR_KINDS = ("security_posture_clear", "security_exposure_clear", "security_signal_clear")
+# (`security_signal_clear` retired with its finding kind on 2026-12-02.)
+CLEAR_KINDS = ("security_posture_clear", "security_exposure_clear")
 
 
 @pytest.mark.parametrize("kind", CLEAR_KINDS)
@@ -229,9 +230,9 @@ def test_a_clear_opens_no_node_and_no_object(kind):
 
 def test_a_clear_beside_its_finding_adds_nothing_to_the_finding_node():
     from engine import build_nodes
-    finding, clear = security_signal(kind="security_signal"), security_signal(kind="security_signal_clear", secs=60)
+    finding, clear = security_signal(kind="security_exposure"), security_signal(kind="security_exposure_clear", secs=60)
     nodes = build_nodes((finding, clear))
-    assert len(nodes) == 1 and {s.kind for s in nodes[0].signals} == {"security_signal"}
+    assert len(nodes) == 1 and {s.kind for s in nodes[0].signals} == {"security_exposure"}
 
 
 def test_a_clear_through_the_handler_is_kept_and_windowed_but_opens_nothing(rig):
@@ -250,7 +251,8 @@ def test_kinds_modality_and_layer_are_registered():
     # the bus registry is shared, and a second class registering its kinds must
     # not make this suite red (it must not make it PASS vacuously either, which
     # is why the row is read from the registry rather than restated).
-    findings = {"security_posture", "security_exposure", "security_signal"}
+    # `security_signal` was retired on 2026-12-02 (security PR0).
+    findings = {"security_posture", "security_exposure"}
     clears = {f"{k}_clear" for k in findings}   # owner D2: a finding that cleared
     assert SECURITY_KINDS == findings | clears
     assert SECURITY_KINDS <= signals.EVIDENCE_BUS_KINDS
@@ -265,10 +267,10 @@ def test_kinds_modality_and_layer_are_registered():
         # a recovery: declared, consumed by no template on purpose
         assert classify_kind(kind, cat) == "intentional_blind"
     # a standing property of the device orders ROOT-WARD of the symptoms it
-    # could explain; a detection has no fixed layer, so the prior abstains.
+    # could explain.
     assert layers.layer_of("security_exposure") is layers.CausalLayer.DEVICE
     assert layers.layer_of("security_posture") is layers.CausalLayer.DEVICE
-    assert layers.layer_of("security_signal") is None
+    assert "security_signal" not in signals.EVIDENCE_BUS_KINDS
 
 
 def test_the_security_modality_is_its_own_plane():
@@ -384,27 +386,26 @@ def test_edge_evidence_joins_back_to_the_security_signals():
     so that join returned nothing and the list could NEVER return a row while
     the detail route (which does not use the predicate) worked.
 
-    This pins the engine half: an all-security object's edge evidence carries a
-    real signal id that belongs to one of the edge's endpoint nodes AND resolves
-    to a signal of a security kind — i.e. the backend predicate is productive."""
-    # Owner D3 (2026-11-11): a component of standing findings alone (posture +
-    # exposure) opens no object, so the all-security object here carries a
-    # dated detection beside the exposure.
+    This pins the engine half: an exposure story's edge evidence carries a real
+    signal id that belongs to one of the edge's endpoint nodes, and the
+    backend's predicate (either branch) finds the security node."""
+    # Owner D3 (2026-11-11): a component of standing findings alone opens no
+    # object, and since 2026-12-02 there is no dated security detection, so the
+    # object here is the exposure beside a network fault on the same device.
     window = [security_signal(kind="security_exposure", secs=0),
-              security_signal(kind="security_signal", secs=10)]
+              netsig("bgp_adjacency_change", ModalityClass.CONTROL_PLANE,
+                     "edge-r1", "syslog-edge-r1", secs=10)]
     snaps = run_window(window, CAT, (), EngineConfig())
     assert len(snaps) == 1
     snap = snaps[0]
-    assert snap.edges, "the two verdicts must be joined by an edge to have a row"
+    assert snap.edges, "the verdict and the fault must be joined by an edge to have a row"
     # corr_signals, as the engine would have written it: id -> kind
     kind_of = {str(s.signal_id): s.kind for n in snap.nodes for s in n.signals}
-    assert set(kind_of.values()) <= SECURITY_KINDS
     rows = [r for r in snap.to_evidence_rows(1) if r["subject_kind"] == "edge"]
     assert len(rows) == len(snap.edges)
     for r in rows:
         assert r["signal_id"] != NIL_UUID, "the D-01 nil UUID is back"
-        # the backend predicate, evaluated in Python
-        assert kind_of.get(r["signal_id"]) in SECURITY_KINDS
+        assert r["signal_id"] in kind_of, "the edge's signal id names no endpoint signal"
     # ...and the subject_id the backend's SECOND branch reads is still the
     # literal "<from_node>-><to_node>", with node keys ending in ":<kind>".
     for e, r in zip(snap.edges, rows):

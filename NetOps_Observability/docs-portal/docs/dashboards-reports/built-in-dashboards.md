@@ -71,7 +71,6 @@ Answers whether each WAN circuit is meeting its SLA. The card opens **Investigat
 | Troubleshooting | **Investigate → Troubleshooting** | The platform watching its own collection: flow sources seen in the last hour by protocol and exporter, fleet counts, collector reachability and poll timings, SNMP reachable versus configured, the flow pipeline, and traps received. Open this first when a monitoring board looks empty, because it says whether data is arriving at all. |
 | Data Sources | **Administration → Discovery → Collection Coverage** | The ingestion inventory. See [Data sources](/onboard-devices/data-sources). |
 | Logs & events | **Explore → Logs** | Syslog, SNMP traps, flow records and firewall logs on one timeline, on the default **Events** tab. See [Search logs](/explore/logs). |
-| Threat Detection | **Security → Threat Detection** | Security findings and critical alerts. |
 
 **Analytics → Dashboards → Demo Showcase** renders the same live panel registry with different chrome, as a sales surface, for the platform owner only. See [View the Demo Showcase board](/dashboards-reports/demo-showcase).
 

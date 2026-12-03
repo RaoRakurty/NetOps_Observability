@@ -26,6 +26,7 @@ import { groupFeatures, applyLabel, sourceLine, pendingLine, switchValue, locked
 import { useFeatureSwitches } from "./useFeatureSwitches";
 import { IRIS_MODELS_ROUTE } from "../../iris/connectModel";
 import { PlatformAlertsNotice } from "../../components/PlatformAlertsNotice";
+import ConfigSyncCadence, { CONFIG_SYNC_ENV } from "./ConfigSyncCadence";
 
 import { PageHeader } from "../../components/kit";
 export default function Features() {
@@ -120,6 +121,8 @@ export default function Features() {
                     {pending && <div style={{ marginTop: 2, color: "var(--warn)" }}>{pending}</div>}
                     {locked && <div data-testid={`feature-locked-${f.env}`} style={{ marginTop: 2, color: "var(--warn)" }}>{locked}</div>}
                     {rowError?.env === f.env && <div role="alert" style={{ marginTop: 2, color: "var(--bad)" }}>{rowError.message}</div>}
+                    {/* The page is switches only; a feature's one setting opens from its row. */}
+                    {f.env === CONFIG_SYNC_ENV && <ConfigSyncCadence />}
                   </div>
                   <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: busy ? "wait" : "pointer" }}>
                     <span>{switchValue(f) ? "On" : "Off"}</span>

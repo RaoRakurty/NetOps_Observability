@@ -5,7 +5,7 @@ import { fmtDateTime } from "../lib/time";
 import { Suspense, lazy, startTransition, useDeferredValue, useEffect, useMemo, useState } from "react";
 import { api, Device, Alert, DeviceLocationRow, SiteRow, type LicenceView, type ConfigDriftRow, type BackupLoginSource } from "../services/api";
 import { deviceHealth, DEVICE_HEALTH_META, type DeviceHealth } from "./device/deviceHealth";
-import { BACKUP_LOGIN_HREF, BACKUP_LOGIN_MISSING_MESSAGE, captureFailed, classifyError, statusBadge } from "./config/configModel";
+import { BACKUP_LOGIN_HREF, BACKUP_LOGIN_MISSING_MESSAGE, ageShort, checkedLine, classifyError, syncBadge } from "./config/configModel";
 import { runBackupNow } from "./config/backupNow";
 import { takeDrill } from "../theme/drill";
 import DeviceDetailPage from "./DeviceDetailPage";
@@ -422,7 +422,7 @@ export default function Devices() {
         // Sync = is the running config the approved (golden) one?
         // A switched-off feature's columns stay (owner: say what is off rather
         // than hide it) but only as wide as "Off".
-        key: "sync", header: "Sync", width: configLive ? 128 : 80, sortable: true,
+        key: "sync", header: "Sync", width: configLive ? 140 : 80, sortable: true,
         text: (d) => (configLive ? syncLabel(drift?.get(d.id)).label : "Off"),
         sortValue: (d) => (configLive ? syncLabel(drift?.get(d.id)).label : "~"),
         render: (d) => {
@@ -748,36 +748,30 @@ function SiteCell({
   );
 }
 
-// syncLabel: the drift state in the operator's words — is the running config
-// the approved (golden) one? "Changed" (differs from the previous capture) and
-// "Drifted" (differs from golden) are both "Not in sync" here; the detail
-// panel keeps the distinction.
+// syncLabel: the SYNC verdict in the operator's words — is the running config
+// the approved (golden) one? (owner 2026-12-02: "Sync is just verifying of any
+// config changes to golden config".) Four answers, each from a comparison with
+// golden only:
 //
-// Order matters (owner report 2026-11-30, "Sync says not captured"): a FAILED
-// last attempt is shown as such, with its reason, before "Not captured" — a
-// device whose every attempt failed has no capture, and the reason it has none
-// is what the operator needs. And with no golden baseline there is nothing to
-// be in sync WITH, so a backed-up device reads "No baseline" rather than a
-// "Not in sync" that only meant "first capture". Since the auto baseline (owner
-// decision 2026-12-01) that is a short-lived state: the first successful backup
-// becomes the baseline, so only a device backed up before the rule — or whose
-// last capture could not set it — reads "No baseline", until its next backup.
-export const NO_BASELINE_HELP =
-  "Backed up, but no golden baseline is set yet, so there is nothing to compare with. " +
-  "The next successful backup becomes the baseline automatically; you can choose another " +
-  "version on the device's Configuration tab at any time.";
-
-export function syncLabel(r: ConfigDriftRow | undefined): { label: string; kind: StatusKind; help: string } {
-  const b = statusBadge(r);
-  if (r && captureFailed(r)) return { label: "Capture failed", kind: "failed", help: b.help };
-  if (!r || !r.last_capture_at) return { label: "Not captured", kind: "neutral", help: b.help };
-  if (!r.golden_sha && String(r.state) !== "drifted") return { label: "No baseline", kind: "neutral", help: NO_BASELINE_HELP };
-  switch (String(r.state)) {
-    case "in_sync": return { label: "In sync", kind: "in-sync", help: b.help };
-    case "changed":
-    case "drifted": return { label: "Not in sync", kind: String(r.state) === "drifted" ? "bad" : "warn", help: b.help };
-    default: return { label: "Unknown", kind: "unknown", help: b.help };
-  }
+//   In sync          a full comparison found the running config equal to golden
+//   Drifted · 3h     it differs from golden, and has for 3 hours
+//   No baseline      no golden is set, so nothing was compared
+//   Unknown          the comparison could not be made; the REASON is the help
+//                    text and the chip is amber when there is one (owner report
+//                    2026-11-30: the reason must win over a blank state)
+//
+// A device restored to its golden reads In sync: "differs from the backup
+// before" is the version timeline's word (the Configuration tab), never this
+// column's. The hover says when the verdict was made and how.
+export function syncLabel(r: ConfigDriftRow | undefined, now: number = Date.now()): { label: string; kind: StatusKind; help: string } {
+  const b = syncBadge(r);
+  const since = b.state === "drifted" ? ageShort(r?.drift_since, now) : "";
+  const label = since ? `${b.label} · ${since}` : b.label;
+  const failed = b.state === "unknown" && !!String(r?.last_error ?? "").trim();
+  const kind: StatusKind = failed ? "warn" : b.kind;
+  const sinceLine = since && r?.drift_since ? `Drifted since ${fmtDateTime(r.drift_since)}` : "";
+  const help = [b.help, sinceLine, checkedLine(r, now)].filter(Boolean).join(" · ");
+  return { label, kind, help };
 }
 
 // HealthCell: the live status as ONE chip (✓ Up, ⓘ Degraded, ⊘ Down, ○ Not

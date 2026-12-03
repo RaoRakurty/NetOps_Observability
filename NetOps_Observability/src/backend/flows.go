@@ -347,53 +347,6 @@ func flowKeyLabel(names iana.Names, kind flowLabelKind, k string) (label, basis 
 	return "", "absent"
 }
 
-// handleFlowsFanout powers flow-based threat detection: per source address, the
-// count of distinct destination hosts and distinct destination ports it touched
-// in the window — the classic horizontal-scan (many hosts) / vertical-scan (many
-// ports) signal. Pure IPFIX/NetFlow, no new collection. ?sort=hosts|ports picks
-// the ordering column (server-side allowlist, injection-safe).
-func (s *server) handleFlowsFanout(w http.ResponseWriter, r *http.Request) {
-	if _, ok := s.requireFlowsRead(w, r); !ok {
-		return
-	}
-	limit, errLimit := intQuery(r, "limit", 15, 1, 200)
-	if errLimit != nil {
-		writeError(w, http.StatusBadRequest, errLimit)
-		return
-	}
-	since, ok := flowSince(w, r)
-	if !ok {
-		return
-	}
-	tenantClause, empty := s.flowTenantClause(r)
-	if empty {
-		writeEmptyClickHouse(w)
-		return
-	}
-	filter, err := flowFilterClause(r)
-	if err != nil {
-		writeError(w, http.StatusBadRequest, err)
-		return
-	}
-	order := "dst_count"
-	if strings.ToLower(strings.TrimSpace(r.URL.Query().Get("sort"))) == "ports" {
-		order = "port_count"
-	}
-	sql := `
-SELECT src_addr AS k,
-       uniqExact(dst_addr) AS dst_count,
-       uniqExact(dst_port) AS port_count,
-       sum(bytes * if(sampling_rate = 0, 1, sampling_rate)) AS bytes_total,
-       count() AS flows
-  FROM netops.flows
- WHERE ts >= now() - INTERVAL ` + intToString(int(since.Seconds())) + ` SECOND` + tenantClause + flowTypeClause(r) + filter + `
- GROUP BY k
- ORDER BY ` + order + ` DESC
- LIMIT ` + intToString(limit) + `
- FORMAT JSON`
-	s.proxyClickHouse(w, r, sql)
-}
-
 // handleFlowsFlags breaks TCP traffic down by tcp_flags combination
 // (tcpControlBits, IPFIX IE6 — captured by goflow2 into the netops.flows
 // tcp_flags column). Returns one row per distinct flag combo with scaled

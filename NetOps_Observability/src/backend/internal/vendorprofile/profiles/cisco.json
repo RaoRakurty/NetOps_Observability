@@ -55,12 +55,12 @@
     "platform_dialects": [
       {
         "id": "viptela",
-        "platform_contains": ["viptela", "vedge"],
+        "platform_contains": ["viptela", "vedge-cloud", "vedge-100", "vedge-1000", "vedge-2000", "vedge-5000"],
         "platform_rank": 15,
         "running_config_cmd": "show running-config",
         "interactive": true,
         "no_pager_suffix": "| nomore",
-        "notes": "Cisco SD-WAN vEdge (Viptela OS). LIVE-VERIFIED 2026-12-01 on the lab (vEdge-51 192.168.222.101, Viptela 20.6.1; inventory platform \"cisco Viptela SNMP agent\"): the CLI accepts a non-interactive SSH exec and prints NOTHING, so the vendor-level exec capture would store an empty config; in an interactive shell `show running-config` pages at the terminal height (--More--), so the one command is sent with `| nomore`. Ranked 15, ahead of cisco (20), because the platform text also contains \"cisco\"."
+        "notes": "Cisco SD-WAN vEdge (Viptela OS). LIVE-VERIFIED 2026-12-01 on the lab (vEdge-51 192.168.222.101, Viptela 20.6.1; inventory platform \"cisco Viptela SNMP agent\"): the CLI accepts a non-interactive SSH exec and prints NOTHING, so the vendor-level exec capture would store an empty config; in an interactive shell `show running-config` pages at the terminal height (--More--), so the one command is sent with `| nomore`. Ranked 15, ahead of cisco (20), because the platform text also contains \"cisco\". NOT a bare \"vedge\" token: vManage names Catalyst/IOS-XE SD-WAN edges (cEdges) \"vedge-CSR-1000v\", \"vedge-C8000V\", \"vedge-ISR-4331\"…, and a cEdge driven as a vEdge answers `show running-config | nomore` with \"% Invalid input\" (live, lab cEDGE-40/80/81, 2026-12-02). Only Viptela OS hardware/virtual model names match: vedge-cloud, vedge-100(b/m/wm), vedge-1000, vedge-2000, vedge-5000."
       }
     ],
     "volatile_rules": [
@@ -204,27 +204,6 @@
       "cli": {
         "dialect": "cisco-iosxe",
         "display": "Cisco IOS-XE"
-      },
-      "threat": {
-        "log_rule_ids": [
-          "log-logging-disabled",
-          "log-buffer-cleared",
-          "log-offhours-config-change",
-          "log-new-local-user",
-          "log-privilege-escalation",
-          "log-gre-tunnel",
-          "log-aaa-tampering",
-          "log-boot-image-change"
-        ],
-        "mnemonic_prefixes": [
-          "SYS",
-          "SEC",
-          "SEC_LOGIN",
-          "LINK",
-          "LINEPROTO",
-          "PARSER",
-          "AAA"
-        ]
       }
     },
     {
@@ -353,27 +332,6 @@
       "cli": {
         "dialect": "cisco-iosxe",
         "display": "Cisco IOS-XE"
-      },
-      "threat": {
-        "log_rule_ids": [
-          "log-logging-disabled",
-          "log-buffer-cleared",
-          "log-offhours-config-change",
-          "log-new-local-user",
-          "log-privilege-escalation",
-          "log-gre-tunnel",
-          "log-aaa-tampering",
-          "log-boot-image-change"
-        ],
-        "mnemonic_prefixes": [
-          "SYS",
-          "SEC",
-          "SEC_LOGIN",
-          "LINK",
-          "LINEPROTO",
-          "PARSER",
-          "AAA"
-        ]
       }
     },
     {
@@ -481,27 +439,6 @@
       "cli": {
         "dialect": "cisco-iosxe",
         "display": "Cisco IOS-XE"
-      },
-      "threat": {
-        "log_rule_ids": [
-          "log-logging-disabled",
-          "log-buffer-cleared",
-          "log-offhours-config-change",
-          "log-new-local-user",
-          "log-privilege-escalation",
-          "log-gre-tunnel",
-          "log-aaa-tampering",
-          "log-boot-image-change"
-        ],
-        "mnemonic_prefixes": [
-          "SYS",
-          "SEC",
-          "SEC_LOGIN",
-          "LINK",
-          "LINEPROTO",
-          "PARSER",
-          "AAA"
-        ]
       }
     },
     {
@@ -558,27 +495,6 @@
       "cli": {
         "dialect": "cisco-iosxe",
         "display": "Cisco IOS-XE"
-      },
-      "threat": {
-        "log_rule_ids": [
-          "log-logging-disabled",
-          "log-buffer-cleared",
-          "log-offhours-config-change",
-          "log-new-local-user",
-          "log-privilege-escalation",
-          "log-gre-tunnel",
-          "log-aaa-tampering",
-          "log-boot-image-change"
-        ],
-        "mnemonic_prefixes": [
-          "SYS",
-          "SEC",
-          "SEC_LOGIN",
-          "LINK",
-          "LINEPROTO",
-          "PARSER",
-          "AAA"
-        ]
       }
     },
     {
@@ -659,28 +575,111 @@
       "cli": {
         "dialect": "cisco-iosxe",
         "display": "Cisco IOS-XE"
-      },
-      "threat": {
-        "log_rule_ids": [
-          "log-logging-disabled",
-          "log-buffer-cleared",
-          "log-offhours-config-change",
-          "log-new-local-user",
-          "log-privilege-escalation",
-          "log-gre-tunnel",
-          "log-aaa-tampering",
-          "log-boot-image-change"
-        ],
-        "mnemonic_prefixes": [
-          "SYS",
-          "SEC",
-          "SEC_LOGIN",
-          "LINK",
-          "LINEPROTO",
-          "PARSER",
-          "AAA"
-        ]
       }
+    }
+  ],
+  "advisory_sources": [
+    {
+      "id": "cisco-csaf",
+      "kind": "csaf",
+      "role": "primary",
+      "url": "https://www.cisco.com/.well-known/csaf/",
+      "fetch_prefixes": [
+        "https://www.cisco.com/.well-known/csaf/"
+      ],
+      "human_url": "https://sec.cloudapps.cisco.com/security/center/publicationListing.x",
+      "index": "changes_csv",
+      "ua": "go_default",
+      "cadence": "6h",
+      "delta": [
+        "etag",
+        "changes_csv_ts",
+        "tracking_version"
+      ],
+      "auth": "none",
+      "redistribution": "vendor_terms",
+      "platforms": [
+        "ios",
+        "ios_xe",
+        "ios_xr",
+        "nx-os",
+        "asa"
+      ],
+      "product_hints": {
+        "ios": [
+          "IOS",
+          "Cisco IOS Software?"
+        ],
+        "ios_xe": [
+          "Cisco IOS XE Software"
+        ],
+        "ios_xr": [
+          "Cisco IOS XR Software"
+        ],
+        "nx-os": [
+          "Cisco NX-OS Software"
+        ],
+        "asa": [
+          "Cisco Adaptive Security Appliance (ASA) Software",
+          "Cisco Secure Firewall Adaptive Security Appliance (ASA) Software"
+        ],
+        "_ftd": [
+          "Cisco Firepower Threat Defense Software",
+          "Cisco Secure Firewall Threat Defense (FTD) Software"
+        ],
+        "_sdwan": [
+          "Cisco Catalyst SD-WAN Manager",
+          "Cisco IOS XE Catalyst SD-WAN Software?"
+        ],
+        "_meraki": [
+          "Cisco Meraki MX Firmware?"
+        ],
+        "_wireless": [
+          "Cisco Wireless LAN Controller (WLC)?"
+        ]
+      },
+      "confidence": "verified_live",
+      "verified_at": "2026-12-02",
+      "notes": "browser UA 403; exact versions; 2017+ only; mirror_on_CSAF_aggregators=false"
+    },
+    {
+      "id": "cisco-listing",
+      "kind": "cisco_listing",
+      "role": "enrich",
+      "url": "https://sec.cloudapps.cisco.com/security/center/publicationService.x?criteria=exact&limit=100&offset=0&publicationTypeIDs=1&sort=-day_sir",
+      "fetch_prefixes": [
+        "https://sec.cloudapps.cisco.com/security/center/publicationService.x"
+      ],
+      "human_url": "https://sec.cloudapps.cisco.com/security/center/publicationListing.x",
+      "index": "none",
+      "ua": "go_default",
+      "cadence": "6h",
+      "delta": [
+        "content_hash"
+      ],
+      "auth": "none",
+      "redistribution": "vendor_terms",
+      "confidence": "verified_live",
+      "verified_at": "2026-12-02",
+      "notes": "undocumented endpoint; JSON served as text/html; supplies SIR and workarounds flag"
+    },
+    {
+      "id": "cisco-cve5",
+      "kind": "cve5",
+      "role": "backstop",
+      "url": "ref:cve5",
+      "auth": "none",
+      "match": {
+        "cve5_assigners": [
+          "cisco"
+        ],
+        "cve5_vendors": [
+          "Cisco"
+        ]
+      },
+      "confidence": "verified_live",
+      "verified_at": "2026-12-02",
+      "notes": "assigner cisco also publishes vendor Splunk — exclude"
     }
   ]
 }

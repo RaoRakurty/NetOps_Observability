@@ -5,7 +5,7 @@ package secapi
 
 // rules.go — the DETECTION CATALOG the Security page lists and a tenant
 // enables/disables. It is assembled from the shipped rule registries
-// (internal/hardening, internal/threatlane, internal/advisory) rather than
+// (internal/hardening, internal/advisory) rather than
 // duplicated, so a rule that ships is a rule that is listed: a hand-maintained
 // second list is how a detection silently disappears from the UI while still
 // firing (or, worse, appears in the UI while not existing).
@@ -15,88 +15,40 @@ package secapi
 // deliberate and is the §5g honesty rule again — "no row" must not mean "not
 // assessed", because an operator reading a clean page would have no way to tell
 // the difference between "nothing is wrong" and "nothing ran".
+//
+// The `threat` family (internal/threatlane's flow and device-log detections)
+// was removed on 2026-12-02 (owner decision, INVARIANTS §42). A tenant's stored
+// override for one of its ids is ignored by Apply (a retired rule never
+// resurrects as a phantom entry) and refused on write (CatalogIDs).
 
 import (
 	"sort"
-	"strings"
 
 	"netops/backend/internal/advisory"
 	"netops/backend/internal/hardening"
-	"netops/backend/internal/secfindings"
-	"netops/backend/internal/threatlane"
 )
 
 // Rule families — the lane a catalog entry belongs to.
 const (
 	FamilyHardening = "hardening" // config-posture rules (internal/hardening)
 	FamilyExposure  = "exposure"  // seam-aware management-service exposure probes
-	FamilyThreat    = "threat"    // MITRE-tagged detections (internal/threatlane)
 	FamilyAdvisory  = "advisory"  // vendor advisory / PSIRT providers
 )
 
-// Fidelity levels. This is a PROPERTY OF THE DETECTION, not a tunable: a
-// deterministic match on a config line or a vendor mnemonic is high fidelity; a
-// statistical/behavioral verdict over flow history is medium and says so, so an
-// operator triaging a page knows which findings carry a base rate.
-const (
-	FidelityHigh   = "high"
-	FidelityMedium = "medium"
-)
+// FidelityHigh is the fidelity of every shipped rule. Fidelity is a PROPERTY OF
+// THE DETECTION, not a tunable: a deterministic match on a config line, a seam
+// or an advisory version constraint is high fidelity. The only medium-fidelity
+// rules — the statistical flow detections — left with the threat family
+// (2026-12-02); the field stays on the wire so the page's shape is unchanged.
+const FidelityHigh = "high"
 
 // Rule is one catalog entry as the API serves it.
 type Rule struct {
-	RuleID    string   `json:"rule_id"`
-	Family    string   `json:"family"`
-	Enabled   bool     `json:"enabled"`
-	Fidelity  string   `json:"fidelity"`
-	MITRE     []string `json:"mitre,omitempty"`
-	SeamAware bool     `json:"seam_aware"`
-}
-
-// mitreTechniques normalizes a threatlane rule's MITRE tag into the LIST the
-// wire contract carries. The registry stores ONE technique id today, but the
-// field is plural on the wire because a detection can legitimately map to more
-// than one ATT&CK technique — and because a scalar that later grows into a list
-// is a BREAKING contract change for every consumer (the Detection Rules page
-// renders `mitre` as an array and white-screens on a string). Emitting the
-// array from day one makes the shape stable in the direction it can only grow.
-//
-// The source is split on commas and whitespace so a future "T1071, T1571" entry
-// degrades into two chips rather than one nonsense token; sub-technique ids
-// (T1562.001) are preserved intact because the dot is part of the id. Empty
-// segments are dropped — an entry that carries no technique carries no field at
-// all (omitempty), never an array of "".
-func mitreTechniques(technique string) []string {
-	fields := strings.FieldsFunc(technique, func(r rune) bool {
-		return r == ',' || r == ';' || r == ' ' || r == '\t' || r == '\n' || r == '\r'
-	})
-	out := make([]string, 0, len(fields))
-	seen := make(map[string]bool, len(fields))
-	for _, f := range fields {
-		t := strings.TrimSpace(f)
-		if t == "" || seen[t] {
-			continue
-		}
-		seen[t] = true
-		out = append(out, t)
-	}
-	if len(out) == 0 {
-		return nil
-	}
-	return out
-}
-
-// fidelityForVerdict derives fidelity from the verdict a threatlane rule emits.
-// The catalog encodes the distinction there already: the deterministic
-// device-log matches emit StatusFail, the behavioral (beaconing / exfil /
-// scan-fanout) rules emit StatusWarning precisely because they are statistical.
-// Reading it off the existing field keeps ONE source of truth instead of a
-// parallel hand-maintained fidelity table that can drift.
-func fidelityForVerdict(v secfindings.StatusID) string {
-	if v == secfindings.StatusWarning {
-		return FidelityMedium
-	}
-	return FidelityHigh
+	RuleID    string `json:"rule_id"`
+	Family    string `json:"family"`
+	Enabled   bool   `json:"enabled"`
+	Fidelity  string `json:"fidelity"`
+	SeamAware bool   `json:"seam_aware"`
 }
 
 // Catalog builds the full, deterministically ordered rule catalog with every
@@ -135,32 +87,12 @@ func Catalog() []Rule {
 		})
 	}
 
-	tc := threatlane.DefaultCatalog()
-	for _, r := range tc.LogRules() {
-		out = append(out, Rule{
-			RuleID: r.ID, Family: FamilyThreat, Enabled: true,
-			Fidelity: fidelityForVerdict(r.Verdict), MITRE: mitreTechniques(r.Technique),
-		})
-	}
-	for _, r := range tc.PairRules() {
-		out = append(out, Rule{
-			RuleID: r.ID, Family: FamilyThreat, Enabled: true,
-			Fidelity: fidelityForVerdict(r.Verdict), MITRE: mitreTechniques(r.Technique),
-		})
-	}
-	for _, r := range tc.SourceRules() {
-		out = append(out, Rule{
-			RuleID: r.ID, Family: FamilyThreat, Enabled: true,
-			Fidelity: fidelityForVerdict(r.Verdict), MITRE: mitreTechniques(r.Technique),
-		})
-	}
-
 	// The advisory lane has no hand-authored rule list: its "rules" are the
 	// swappable VendorAdvisoryProvider identities (§5h), and enabling/disabling
 	// one is enabling/disabling that provider's findings for the tenant. They
 	// are listed under their provider ids so the toggle addresses something
 	// real rather than a synthetic label.
-	for _, src := range []string{advisory.SourceOfflineFeed, advisory.SourceCiscoOpenVuln} {
+	for _, src := range []string{advisory.SourceOfflineFeed, advisory.SourceCiscoCSAF} {
 		out = append(out, Rule{
 			RuleID: src, Family: FamilyAdvisory, Enabled: true,
 			// A CVE either applies to the running version or it does not — the
@@ -217,5 +149,4 @@ func Apply(catalog []Rule, states map[string]bool) []Rule {
 var SecuritySignalKinds = []string{
 	"security_posture",  // secbus.KindPosture
 	"security_exposure", // secbus.KindExposure
-	"security_signal",   // secbus.KindSignal
 }

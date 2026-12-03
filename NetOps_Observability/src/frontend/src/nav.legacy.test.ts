@@ -97,7 +97,10 @@ const LEGACY: [string, string, string][] = [
   ["#/investigate/wan-paths", "investigate", "paths"],
   // Security (unchanged ids)
   ["#/security/vuln", "security", "vuln"],
-  ["#/security/threat", "security", "threat"],
+  // Threat Detection and Saved Views were removed (owner 2026-12-02).
+  ["#/security/threat", "security", "overview"],
+  ["#/security/threat/behavior", "explore", "flows"],
+  ["#/security/views", "security", "overview"],
   ["#/security/compliance", "security", "compliance"],
   // ── Services → Cloud + Applications (owner IA, 2026-09-07) ────────────────
   // The 2026-08 leaf "operations/services" carried both halves; every one of its

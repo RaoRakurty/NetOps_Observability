@@ -18,21 +18,27 @@ const (
 	StatusFailed = "failed"
 )
 
-// Drift states. This vocabulary is SHARED with internal/configdrift and is the
-// exact set the API and the inventory badge render:
+// Drift words. TWO vocabularies share these constants, and keeping them apart
+// is the point of the 2026-12-02 sync redesign:
+//
+// The VERSION TIMELINE (a version row's drift column — what this capture was):
 //
 //	in_sync — the capture matched the previous version and (if one is set) the
 //	          golden baseline.
 //	changed — the capture differs from the previous version.
-//	drifted — the capture differs from the GOLDEN baseline (outranks changed:
-//	          a device that walked away from its known-good is the louder fact).
-//	unknown — never captured, or the last capture failed. NEVER rendered green:
-//	          an unassessed device must not look like a clean one.
+//	drifted — the capture differs from the GOLDEN baseline (outranks changed).
+//	unknown — a failed capture.
+//
+// The SYNC VERDICT (the device's state, internal/configdrift — is the running
+// configuration the golden one?) is in_sync | drifted | no_baseline | unknown.
+// It never says `changed`: a device restored to its golden IS in sync, however
+// different it is from the backup before.
 const (
-	DriftInSync  = "in_sync"
-	DriftChanged = "changed"
-	DriftDrifted = "drifted"
-	DriftUnknown = "unknown"
+	DriftInSync     = "in_sync"
+	DriftChanged    = "changed"
+	DriftDrifted    = "drifted"
+	DriftUnknown    = "unknown"
+	DriftNoBaseline = "no_baseline"
 )
 
 // Device is the minimal device projection this module captures from. It is this
@@ -150,6 +156,9 @@ var (
 	// ErrInFlight is the 429 condition: a capture for this device is already
 	// queued or running.
 	ErrInFlight = errors.New("a configuration backup is already running for this device")
+	// ErrCheckInFlight is the 429 a backup or a sync check gets while a SYNC
+	// CHECK of the device holds its claim.
+	ErrCheckInFlight = errors.New("a configuration check is running for this device; try again in a moment")
 	// ErrNoVendor is the honest refusal for a device whose platform this module
 	// has no capture command for. Guessing a command at a device CLI is exactly
 	// the "invent an API" failure mode CLAUDE.md §7 forbids.

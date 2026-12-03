@@ -27,5 +27,36 @@
       ]
     }
   },
-  "profiles": []
+  "profiles": [],
+  "advisory_sources": [
+    {
+      "id": "ubiquiti-cve5",
+      "kind": "cve5",
+      "role": "primary",
+      "url": "ref:cve5",
+      "auth": "none",
+      "match": {
+        "cve5_assigners": [
+          "Ubiquiti",
+          "hackerone"
+        ],
+        "cve5_vendors": [
+          "Ubiquiti Inc",
+          "Ubiquiti Inc.",
+          "Ubiquiti"
+        ]
+      },
+      "confidence": "verified_live",
+      "verified_at": "2026-12-02"
+    },
+    {
+      "id": "ubiquiti-manual",
+      "kind": "manual",
+      "role": "manual",
+      "url": "https://community.ui.com/releases?security-updates",
+      "auth": "none",
+      "confidence": "verified_live",
+      "verified_at": "2026-12-02"
+    }
+  ]
 }

@@ -114,9 +114,6 @@ var apiRoutes = []apiRoute{
 	{"GET", "/api/security/frameworks", "Security", "Compliance framework catalogue (id, name, version, base vs projection-of-800-53, scope) with the caller tenant's enable state, plus the published CIS device benchmarks and the section each hardening rule cites. `configured:false` means the tenant has not chosen and the shipped default set (NIST 800-53 Rev5 + CIS Controls) is shown"},
 	{"PUT", "/api/security/frameworks", "Security", "Choose which compliance frameworks the caller's tenant is assessed against (administration:write; body is [{framework_id, enabled}] over a closed vocabulary; the owner is stamped from the token and the cross-tenant view is refused)"},
 	{"GET", "/api/security/compliance", "Security", "One independent scorecard per ENABLED framework, computed by projecting the tenant's current findings onto that framework's requirements through the canonical 800-53 control. score_percent is null (never 0%) when nothing in a framework's scope was assessed"},
-	{"GET", "/api/security/views", "Security", "Saved findings filter sets for the caller's tenant"},
-	{"POST", "/api/security/views", "Security", "Save a findings filter set (infrastructure:write)"},
-	{"DELETE", "/api/security/views/{id}", "Security", "Delete a saved filter set (404 outside the caller's tenant)"},
 	// P3-EMIT producer lane (internal/seclane). Registered ONLY when
 	// FEATURE_SECURITY_LANE=true, so a flag-off deployment 404s both.
 	{"GET", "/api/security/lane/status", "Security", "Security producer lane status: last scan id/time/outcome per tenant (own-only; cross-tenant for the platform admin)"},
@@ -130,8 +127,12 @@ var apiRoutes = []apiRoute{
 	{"GET", "/api/devices/{id}/config/versions/{sha}", "Config Backup", "Fetch one stored configuration version as secret-redacted text (infrastructure:read; audited as a sensitive read)"},
 	{"GET", "/api/devices/{id}/config/diff", "Config Backup", "Bounded, secret-redacted unified diff between two configuration versions (from, to)"},
 	{"POST", "/api/devices/{id}/config/golden", "Config Backup", "Mark a stored version as the device's golden baseline (infrastructure:write)"},
-	{"GET", "/api/devices/{id}/config/status", "Config Backup", "One device's configuration sync status: in_sync | changed | drifted | unknown"},
+	{"GET", "/api/devices/{id}/config/status", "Config Backup", "One device's configuration sync status: in_sync | drifted | no_baseline | unknown, with when it was last checked and verified, how (check or backup) and whether a drift diff is available"},
+	{"POST", "/api/devices/{id}/config/sync", "Config Backup", "Sync now: one read-only comparison of the running configuration with the golden baseline; stores no version (infrastructure:write; 202 + job id, 429 when the device is busy, 409 when sync is off or the check cannot start)"},
+	{"GET", "/api/devices/{id}/config/sync/diff", "Config Backup", "Secret-redacted unified diff between the golden baseline and the observed running configuration of a drifted device (infrastructure:read; audited as a sensitive read; 404 when not drifted)"},
 	{"GET", "/api/config/drift", "Config Backup", "Configuration drift across the caller's devices, paged and filterable by state (infrastructure:read)"},
+	{"GET", "/api/config/sync-settings", "Config Backup", "How often configuration sync checks every device (5, 15, 30 or 60 minutes) and whether the caller may change it (infrastructure:read)"},
+	{"PUT", "/api/config/sync-settings", "Config Backup", "Set the configuration sync cadence: {cadence_minutes: 5|15|30|60} (platform owner only)"},
 	{"GET", "/api/config/backup-login", "Config Backup", "The backup login (read-only SSH account) for the caller's scope — username, method, who set it, and which source a backup would use; never a secret (infrastructure:read)"},
 	{"PUT", "/api/config/backup-login", "Config Backup", "Set the caller's scope's backup login: {username, password} or {username, private_key, passphrase?}; secrets are sealed and never returned (infrastructure:write; the platform default is platform-owner only)"},
 	{"DELETE", "/api/config/backup-login", "Config Backup", "Remove the caller's scope's backup login (infrastructure:write; the platform default is platform-owner only)"},

@@ -492,8 +492,10 @@ def test_generic_alarm_interface_scoped_when_named():
 
 def test_generic_alarm_below_floor_is_no_signal():
     # notice/info unrecognized events stay searchable logs, never an RCA signal.
+    # (%SYS-5-CONFIG_I used to be this test's line; since tracker 220 it is a typed
+    # device_config_change, so an unrecognized notice line stands in for it.)
     assert syslog_control_signal({**syslog_event(
-        "%SYS-5-CONFIG_I", "Configured from console by admin", host="leaf1"),
+        "%SYS-6-LOGOUT", "User admin has exited tty session 2(10.0.0.9)", host="leaf1"),
         "severity": "notice"}, "", T0) is None
 
 

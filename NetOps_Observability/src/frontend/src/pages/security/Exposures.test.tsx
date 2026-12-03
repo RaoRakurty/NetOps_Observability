@@ -10,14 +10,12 @@ import { render, screen, cleanup, fireEvent, waitFor, within } from "@testing-li
 
 const securityFindings = vi.fn();
 const securityFindingFacets = vi.fn();
-const securityViews = vi.fn();
 const openInspector = vi.fn();
 
 vi.mock("../../services/api", () => ({
   api: {
     securityFindings: (...a: unknown[]) => securityFindings(...a),
     securityFindingFacets: (...a: unknown[]) => securityFindingFacets(...a),
-    securityViews: (...a: unknown[]) => securityViews(...a),
   },
 }));
 vi.mock("../../context/workspace", () => ({
@@ -25,16 +23,15 @@ vi.mock("../../context/workspace", () => ({
 }));
 
 import Exposures, { buildQuery } from "./Exposures";
-import { FACETS, FINDINGS, PAGE_1, PAGE_2, UNASSESSED_FINDINGS, VIEWS } from "./fixtures";
+import { FACETS, FINDINGS, PAGE_1, PAGE_2, UNASSESSED_FINDINGS } from "./fixtures";
 
 afterEach(cleanup);
 
 beforeEach(() => {
   securityFindings.mockReset(); securityFindingFacets.mockReset();
-  securityViews.mockReset(); openInspector.mockReset();
+  openInspector.mockReset();
   securityFindings.mockResolvedValue({ items: FINDINGS, next_cursor: null, total: FINDINGS.length });
   securityFindingFacets.mockResolvedValue(FACETS);
-  securityViews.mockResolvedValue(VIEWS);
 });
 
 const lastQuery = () => securityFindings.mock.calls[securityFindings.mock.calls.length - 1][0];
@@ -68,7 +65,7 @@ describe("Exposures — facets", () => {
     // only button allowed in this group, and it must be there.
     const lanes = screen.getByRole("heading", { name: /Evidence lane/ }).parentElement!;
     expect(within(lanes).getByText("Hardening & posture")).toBeTruthy();
-    expect(within(lanes).getByText("3")).toBeTruthy();
+    expect(within(lanes).getByText("4")).toBeTruthy();
     expect(lanes.querySelectorAll("button.sec-facet-btn").length).toBe(0);
     expect(within(lanes).getByRole("button", { name: /Ask Iris about Evidence lane/i })).toBeTruthy();
   });
@@ -234,14 +231,5 @@ describe("Exposures — the reason an unassessed verdict gives", () => {
     const why = screen.getByRole("heading", { name: "Why unassessed", level: 4 }).parentElement!;
     expect(why.querySelector("img")).toBeNull();
     expect(within(why).getByText(/<img src=x onerror=alert\(1\)> platform unresolved/)).toBeTruthy();
-  });
-});
-
-describe("Exposures — saved views", () => {
-  it("applies a saved view's filters and its current/history choice", async () => {
-    render(<Exposures />);
-    const select = await screen.findByLabelText("Saved view");
-    fireEvent.change(select, { target: { value: "v2" } });
-    await waitFor(() => expect(lastQuery().current).toBe(false));
   });
 });

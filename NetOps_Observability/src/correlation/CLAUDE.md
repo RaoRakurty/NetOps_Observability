@@ -56,15 +56,32 @@ Size caps (S:37, S:52-55): strings 256/128/512, tokens ≤32, attrs ≤4 KiB.
 Line refs in this table were re-verified on 2026-11-19 (`grep -n "def handle_" main.py`). Other `M:` refs in this file are as of when they were written; `main.py` grows, so find the symbol before relying on a line number.
 
 **Security evidence clears (owner D2, 2026-11-11).** The security class
-(`signals.EVIDENCE_CLASSES["security"]`) registers `security_posture_clear`,
-`security_exposure_clear` and `security_signal_clear` beside its three finding kinds, for
+(`signals.EVIDENCE_CLASSES["security"]`) registers `security_posture_clear` and
+`security_exposure_clear` beside its two finding kinds (`security_signal(_clear)` retired
+2026-12-02, below), for
 the lane's findings-on-change emitter (feat/seclane-findings-on-change, which withholds
 clears behind `SECURITY_EMIT_CLEARS=false` until this registration ships). Before it, a
 clear was an unknown kind and dead-lettered. The recovery convention applies: a clear
 binds to the finding's entity, is written to `corr_signals` and enters the window, and
 `build_nodes` skips every `*_clear` kind, so it never forms a node, evidence, a template
-input or an object (D3). `coverage.INTENTIONAL_BLIND` declares all three. No template,
+input or an object (D3). `coverage.INTENTIONAL_BLIND` declares both. No template,
 gate or constant moved.
+
+**Security PR0 (owner decisions 2026-12-02, ENGINE_SEMVER 3.11.0, INVARIANTS §42).** The
+review found 494 of the lab's 496 CONFIRMED objects were `threat-signal-story`, mostly on
+Correlix's own polling traffic; the threat-detection lane (Go `internal/threatlane`) was
+removed. Stage [1]: `security_signal` / `security_signal_clear` are no longer registered
+kinds (no producer; a stray record dead-letters), and `handle_evidence_event` withholds
+from the window any record whose stated verdict is not a fault — the class row declares
+`verdict_attr="status"`, `evidence_verdicts={fail, warning}`
+(`signals.evidence_verdict_withheld`; a `*_clear` always passes, a class with no
+`verdict_attr` (bgp) is unaffected). The row is still written to `corr_signals`; counted
+`corr_evidence_not_evidence_total{reason}` (closed `signals.EVIDENCE_WITHHELD_REASONS`) and
+`corr_evidence_events_total{outcome="not_evidence"}`. Before it a passing control
+("exposure-telnet Pass, telnet is not enabled") became an exposure node: the engine keys on
+kind and never read the verdict. The Go producer enforces the same rule at the bus seam
+(`secbus.IsEngineEvidence`: Pass/Unknown/NotApplicable/Error go to `netops.security.audit`).
+Stage [6] and [7] deltas: §4 and §5. Proof: `test_security_pr0.py`.
 
 **SNMP allowlist.** `rcaMetricFamilies` names 17 metrics; everything else stays in
 VictoriaMetrics only (`collectors/metric_events.go:75-108`).
@@ -129,6 +146,19 @@ and only from that vocabulary (`controller_events.controller_link_cause`); the o
 event states nothing. EOS and SR OS syslog and the Viptela interface trap carry none;
 their shutdowns state the cause through the trap's ifAdminStatus and, since 3.10.0, the
 polled ifAdminStatus on the metric lane (§2 singleton rule, `if_admin_cause.py`).
+
+**Config-change syslog (tracker 220, owner 2026-12-02).** `syslog.config.change` left
+shadow: IOS/IOS-XE and EOS `%SYS-5-CONFIG_I` and NX-OS `%VSHD-5-VSHD_SYSLOG_CONFIG_I` now
+emit `device_config_change` (info, entity the sending host, token the host only), beside the
+trap twin `trap.config.change`. The guard requires the mnemonic to END at `CONFIG_I`, and the
+row names no Junos arm: it sits ahead of the pack rows, and Junos commits stay with
+`syslog.junos.config.commit_completed` (one commit, one change). One symptom, two observers:
+both signals are stored, but they share a node (`entity_type:entity_id:kind`) when the device
+is spelled alike, so a clause is satisfied once and rank and verdict equal either observer
+alone (test_config_change_symptom.py §7); both are control_plane, so neither can be the
+other's confirming pair. Stage [1] only: no template, gate or constant moved, so
+ENGINE_SEMVER does not move. The capacity workload that used CONFIG_I as noise is versioned
+to V2 (`docs/scale/CORRELIX_REFERENCE_CAPACITY_V2.md`).
 
 **Admission gates.**
 - Metric lane: an event older than −120 s / +3600 s is dropped (M:925-926, M:12426).
@@ -488,8 +518,8 @@ count, so replica k owns partition k of every topic (scale-correlation.md:9-22).
   (`engine.STANDING_SECURITY_KINDS`) opens NO object, whatever its severity or edges:
   a failed control or a known exposure is a property of a device, not an event. The
   evidence stays in the window and `corr_signals`, so a grounded network fault later
-  folds it in as context. A dated detection (`security_signal`) is not in the set and
-  opens as before. Counted (cohort touch): `corr_security_standing_finding_singletons_total`.
+  folds it in as context. (The dated `security_signal` kind was retired 2026-12-02.)
+  Counted (cohort touch): `corr_security_standing_finding_singletons_total`.
 - **Traffic volume is context (owner 2026-11-24, ENGINE_SEMVER 3.7.0).** A component whose
   EVERY node is a traffic-volume kind (`engine.VOLUME_CONTEXT_KINDS`: `if_metric_anomaly`,
   `flow_volume_anomaly`) opens NO object, grounded or not — two port episodes on one box
@@ -570,7 +600,8 @@ graph (SC:14-19, 266, 1018).
 ## 4. Scoring — [6] (SC): competing hypotheses, already built
 
 **Catalog.** Built-in templates only; PG/tenant overrides are not wired (M:1357,
-M:1420). 152 templates, 106 enabled (3.9.0 added
+M:1420). 151 templates, 105 enabled (3.11.0 removed `sig.ent.security.threat-signal-story`;
+3.9.0 added
 `sig.ent.wan-edge.sdwan-controller-resource-sustained`: `device_resource_anomaly` with
 `node_role=controller`, anchored; management plane, so suspected at most). The version hash changes on any edit (C:382-397).
 
@@ -608,8 +639,8 @@ M:1420). 152 templates, 106 enabled (3.9.0 added
   controller_fan_in).
 - `allow_root_cause_confirmed`.
 - `context_story` (owner D2, 2026-11-11): co-occurrence on one node, not a cause.
-  Today: `exposure-story`, `hardening-drift-story`. `threat-signal-story` stays causal:
-  its required clause is a dated detection.
+  Today: `exposure-story`, `hardening-drift-story`. (`threat-signal-story`, the causal
+  third security story, was removed in 3.11.0.)
 - `verdict{owner, layer, first_steps}`.
 - Narration: `seams`, `operator_phrase`, `manager_phrase`, `blast_radius`,
   `false_positives`, `causal_chain`.
@@ -710,10 +741,9 @@ observer coverage and satisfy `required_modalities`, but never anchor the confir
 pair (`Witness.support_plane`; `may_anchor` = trusted AND not support_plane). The pair
 must be two measurement-plane witnesses: device_telemetry, control_plane,
 passive_flow, active_probe at trusted authority, active_verification via ssh/snmp.
-Exception: a DATED security detection, keyed fail-closed on BOTH the kind and the
-subclass (`verdicts.ANCHORING_SECURITY_EVIDENCE` = `(security_signal, signal)`; the
-subclass is `attrs.evidence_subclass`, the wire's evidence_class). Posture, exposure,
-a missing or unknown subclass, or any future security kind never anchors. A policy
+No exception since 3.11.0 (2026-12-02): D1 let a dated `security_signal` (subclass
+`signal`) anchor, and that is what confirmed the lab's 494 threat-story objects; the
+security plane now never anchors, whatever the kind or subclass. A policy
 push reaches the engine as `device_config_change` (control_plane, anchors as before)
 or `controller_policy_change` (management_plane, support-only); no security-lane
 firewall-drop or ACL-push kind exists yet. Management plane stays support-only until
@@ -740,8 +770,7 @@ witness (V:367-387).
   a standing property with no onset, so a fault measured beside it on an independent
   plane proves both facts, never one cause. (P-424934 was persisted CONFIRMED on
   "independent confirming pair across 3 modality classes".) Since D2 both are also
-  `context_story`, and the cap applies to any context story. `threat-signal-story` is NOT
-  capped: a detection is an event with an onset, so the gate decides it;
+  `context_story`, and the cap applies to any context story;
 - A7 fidelity — a doc_claimed signal can't be in the confirming pair; flag
   `CORR_FIDELITY_WEIGHTING`, default OFF (S:441, SC:385);
 - non-live `data_class` (E:3722);
@@ -763,6 +792,7 @@ confirmable needs two anchor-eligible modality classes, else status
 `support_plane_only`. The baseline went 32 → 29 by owner decision D1 (recorded in the
 baseline file): `wan-edge.sdwan-tunnel-controller-corroborated`, `wireless.ap-down-power`,
 `wireless.capwap-instability`, each with a `DEMO_CONFIRMABILITY_EXCEPTIONS` entry. It went
+33 → 32 in 3.11.0 by owner decision (threat-signal-story removed). It went
 29 → 33 with 3.7.0's kind split (the `if_errors`/`if_discards`/`if_crc` producers exist):
 physical-degradation, spine-leaf-path-degradation, dx-optics-degrade, capwap-instability
 (the last two exceptions removed). A `context` clause's kinds give no plane in the audit.
@@ -981,7 +1011,9 @@ The rig gate is `scripts/scale-miniladder.py` t-storm-2.5k (INVARIANTS.md §10).
   rung, 3.7.0 since the 2026-11-24 traffic-judgement decisions, 3.8.0 since the tracker-489
   resource-threshold dwell and busy-poll CPU context, 3.9.0 since the 2026-11-25 controller
   dwell, path-hop hub cap and controller-resource template, with the storm-arm change dormant,
-  3.10.0 since the tracker-388 polled admin change); byte-identical when no
+  3.10.0 since the tracker-388 polled admin change, 3.11.0 since security PR0 — the threat
+story, the D1 anchor exception and the `security_signal` kinds retired, non-fault security
+verdicts withheld at stage [1]); byte-identical when no
   tunnel rows exist. The verdict tier still
   stays suspected for controller-only evidence until T2 changes the witness rule.
 - Controller evidence later than 516.5 s behind the watermark never correlates. vManage

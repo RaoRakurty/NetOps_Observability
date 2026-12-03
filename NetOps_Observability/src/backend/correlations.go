@@ -1320,8 +1320,9 @@ func (s *server) handleRcaFeedbackSummary(w http.ResponseWriter, r *http.Request
 //	branch 2 — node-key suffix. An EDGE evidence row's subject_id is literally
 //	"<from_node>-><to_node>", and an engine node key is
 //	"<entity_type>:<entity_id>:<kind>" — so an edge that touches a security
-//	node has a half ending in ":security_posture" / ":security_exposure" /
-//	":security_signal". Matched with endsWith() on the split halves, never a
+//	node has a half ending in ":security_posture" / ":security_exposure"
+//	(the third kind, ":security_signal", retired with the threat lane on
+//	2026-12-02, so its stories no longer list here). Matched with endsWith() on the split halves, never a
 //	substring LIKE: a device actually NAMED "security" must not match.
 //
 // WHY BRANCH 2 EXISTS (QA 2026-09-03, D-01). Until 2026-09-03 the engine's

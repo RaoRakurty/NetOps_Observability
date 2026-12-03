@@ -19,7 +19,8 @@
 //    return DATA — line records tagged with a kind. Rendering is escaped React
 //    text; nothing here produces markup and no consumer may use an HTML sink.
 
-import type { ConfigDrift, ConfigStatus } from "../../services/api";
+import type { ConfigDrift, ConfigStatus, SyncState } from "../../services/api";
+import type { StatusKind } from "../../components/kit";
 
 export type Tone = "" | "good" | "warn" | "bad";
 
@@ -53,10 +54,83 @@ export const DRIFT_HELP: Record<ConfigDrift, string> = {
   in_sync: "This capture matches the golden baseline exactly.",
   changed: "This capture differs from the capture before it.",
   drifted: "This capture differs from the golden baseline.",
-  unknown:
-    "Not assessed — nothing has been captured, or no golden baseline is set. " +
-    "That is an absence of assessment, not a clean result.",
+  unknown: "This capture failed.",
 };
+
+// ── the SYNC verdict (owner 2026-12-02) ─────────────────────────────────────
+// Is the device's running configuration the golden one? A check compares it
+// read-only (nothing stored); a backup feeds the same verdict. `changed` is the
+// version TIMELINE's word and never a sync state — a device restored to its
+// golden is in sync, however different it is from the backup before.
+
+const SYNC_VALUES: readonly string[] = ["in_sync", "drifted", "no_baseline", "unknown"];
+
+/** Coerce an untrusted wire value to one of the four sync verdicts. A legacy
+ *  "changed" from an older server says nothing about golden → unknown. */
+export function syncOf(v: unknown): SyncState {
+  const s = String(v ?? "");
+  return SYNC_VALUES.includes(s) ? (s as SyncState) : "unknown";
+}
+
+export const SYNC_LABEL: Record<SyncState, string> = {
+  in_sync: "In sync",
+  drifted: "Drifted",
+  no_baseline: "No baseline",
+  unknown: "Unknown",
+};
+
+export const SYNC_KIND: Record<SyncState, StatusKind> = {
+  in_sync: "in-sync",
+  drifted: "bad",
+  no_baseline: "neutral",
+  unknown: "unknown",
+};
+
+export const SYNC_HELP: Record<SyncState, string> = {
+  in_sync: "The running configuration matches the golden baseline.",
+  drifted: "The running configuration differs from the golden baseline.",
+  no_baseline: "No golden baseline is set, so there is nothing to compare with.",
+  unknown: "Not checked yet.",
+};
+
+/** Sync filter chips for the fleet list. "" = every state. */
+export const SYNC_FILTERS: ReadonlyArray<{ value: string; label: string }> = [
+  { value: "", label: "All" },
+  { value: "in_sync", label: "In sync" },
+  { value: "drifted", label: "Drifted" },
+  { value: "no_baseline", label: "No baseline" },
+  { value: "unknown", label: "Unknown" },
+];
+
+/** Compact age: "45s", "3m", "2h", "4d". "" for an unreadable time. */
+export function ageShort(iso: string | null | undefined, now: number = Date.now()): string {
+  const t = iso ? new Date(iso).getTime() : NaN;
+  if (!Number.isFinite(t)) return "";
+  const s = Math.max(0, Math.floor((now - t) / 1000));
+  if (s < 60) return `${s}s`;
+  if (s < 3600) return `${Math.floor(s / 60)}m`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h`;
+  return `${Math.floor(s / 86400)}d`;
+}
+
+export type SyncBadge = { state: SyncState; label: string; kind: StatusKind; help: string };
+
+/** The device's sync chip: the verdict, and for unknown the REASON. */
+export function syncBadge(s: ConfigStatus | null | undefined): SyncBadge {
+  const state = syncOf(s?.state);
+  const reason = String(s?.last_error ?? "").trim();
+  const help = state === "unknown" && reason ? reason : SYNC_HELP[state];
+  return { state, label: SYNC_LABEL[state], kind: SYNC_KIND[state], help };
+}
+
+/** "Checked 3m ago · verified 1h ago" — when, and how, the verdict was made. */
+export function checkedLine(s: ConfigStatus | null | undefined, now: number = Date.now()): string {
+  const checked = ageShort(s?.last_checked_at, now);
+  if (!checked) return "Not checked yet";
+  const by = s?.check_method === "backup" ? " by a backup" : "";
+  const verified = ageShort(s?.last_verified_at, now);
+  return `Checked ${checked} ago${by}${verified ? ` · verified ${verified} ago` : ""}`;
+}
 
 // ── the automatic baseline (owner decision 2026-12-01) ──────────────────────
 // A device with no golden gets its first successful backup as the baseline,
@@ -70,41 +144,6 @@ export const NO_GOLDEN_YET = "No golden baseline yet — the next successful bac
  *  Untrusted payload: anything but a literal `true` on both fields is false. */
 export function isAutoBaseline(v: { golden?: unknown; golden_auto?: unknown } | null | undefined): boolean {
   return v?.golden === true && v?.golden_auto === true;
-}
-
-export const NEVER_CAPTURED_HELP =
-  "No configuration has been captured from this device yet, so drift cannot be assessed.";
-
-export type Badge = { label: string; tone: Tone; help: string };
-
-/**
- * The device-level state badge. Four honest states plus the two edges that
- * must never be dressed up as a pass: never captured, and capture failed.
- */
-export function statusBadge(s: ConfigStatus | null | undefined): Badge {
-  // A failed LAST attempt wins over "never captured": the backend records a
-  // failure as state "unknown" + last_error (and clears last_error on the next
-  // success), so a device whose every attempt failed has no last_capture_at.
-  // Checking "never captured" first hid the reason behind "Never captured" —
-  // the owner's "Sync says not captured" while the real cause was a missing
-  // backup login (2026-11-30).
-  if (s && captureFailed(s)) {
-    return {
-      label: "Capture failed",
-      tone: "bad",
-      help: s.last_error || "The last capture attempt failed, so the state below is stale.",
-    };
-  }
-  if (!s || !s.last_capture_at) {
-    return { label: "Never captured", tone: "", help: NEVER_CAPTURED_HELP };
-  }
-  const d = driftOf(s.state);
-  return { label: DRIFT_LABEL[d], tone: driftTone(d), help: DRIFT_HELP[d] };
-}
-
-/** True when the device's most recent capture attempt failed. */
-export function captureFailed(s: ConfigStatus | null | undefined): boolean {
-  return !!s && (String(s.state) === "failed" || !!String(s.last_error ?? "").trim());
 }
 
 // ── the backup login ────────────────────────────────────────────────────────
@@ -121,15 +160,6 @@ export function isLoginMissing(e: unknown): boolean {
   const m = String((e as Error | undefined)?.message ?? e ?? "");
   return /^409\b/.test(m) && m.includes(BACKUP_LOGIN_CODE);
 }
-
-/** Filter chips for the fleet drift list. "" = no state filter (all rows). */
-export const DRIFT_FILTERS: ReadonlyArray<{ value: string; label: string }> = [
-  { value: "", label: "All" },
-  { value: "in_sync", label: "In sync" },
-  { value: "changed", label: "Changed" },
-  { value: "drifted", label: "Drifted" },
-  { value: "unknown", label: "Unknown" },
-];
 
 // ── formatting ──────────────────────────────────────────────────────────────
 

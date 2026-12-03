@@ -157,24 +157,70 @@
         "dialect": "cisco-iosxe",
         "display": "Cisco IOS-XE"
       },
-      "threat": {
-        "log_rule_ids": [
-          "log-logging-disabled",
-          "log-buffer-cleared",
-          "log-offhours-config-change",
-          "log-new-local-user",
-          "log-privilege-escalation",
-          "log-gre-tunnel",
-          "log-aaa-tampering",
-          "log-boot-image-change"
-        ],
-        "mnemonic_prefixes": [
-          "SYS"
-        ]
-      },
       "platform_aliases": [
         "ceos"
       ]
+    }
+  ],
+  "advisory_sources": [
+    {
+      "id": "arista-csaf-rss",
+      "kind": "rss_csaf",
+      "role": "primary",
+      "url": "https://www.arista.com/en/support/advisories-notices/security-advisory-csaf",
+      "fetch_prefixes": [
+        "https://www.arista.com/assets/data/SecurityAdvisories/CSAF/"
+      ],
+      "human_url": "https://www.arista.com/en/support/advisories-notices/security-advisory",
+      "index": "rss",
+      "ua": "go_default",
+      "cadence": "12h",
+      "delta": [
+        "rss_guid",
+        "tracking_version",
+        "content_hash"
+      ],
+      "auth": "none",
+      "redistribution": "tlp_white",
+      "platforms": [
+        "eos"
+      ],
+      "product_hints": {
+        "eos": [
+          "EOS",
+          "Arista EOS"
+        ],
+        "_velocloud": [
+          "VeloCloud Edge",
+          "VeloCloud Orchestrator On-Prem",
+          "VeloCloud Gateway"
+        ],
+        "_other": [
+          "CloudVision Portal",
+          "Wi-Fi Access Points"
+        ]
+      },
+      "confidence": "verified_live",
+      "verified_at": "2026-12-02",
+      "notes": "Crawl-delay 7; never use the .well-known path (403 / challenge); 40-item window"
+    },
+    {
+      "id": "arista-cve5",
+      "kind": "cve5",
+      "role": "backstop",
+      "url": "ref:cve5",
+      "auth": "none",
+      "match": {
+        "cve5_assigners": [
+          "Arista"
+        ],
+        "cve5_vendors": [
+          "Arista Networks"
+        ]
+      },
+      "confidence": "verified_live",
+      "verified_at": "2026-12-02",
+      "notes": "rich: solutions, workarounds, configurations"
     }
   ]
 }

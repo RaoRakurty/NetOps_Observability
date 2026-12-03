@@ -56,6 +56,21 @@ type StateStore interface {
 	// Counts aggregates the rows the principal may see, by state (the gauge +
 	// the badge rollup). Same rule, same reason.
 	Counts(ctx context.Context, p Principal) (map[string]int, error)
+	// Touch stamps last_checked_at (and last_verified_at, when set) on EXISTING
+	// rows of ONE tenant whose verdict did not change — the batched write that
+	// keeps the scheduler from issuing one row write per device per check. A
+	// device with no row is skipped (its first verdict is a full Put). Stamps
+	// never move backwards.
+	Touch(ctx context.Context, tenant string, touches []Touch) error
+}
+
+// Touch is one unchanged verdict's stamps.
+type Touch struct {
+	DeviceID    string
+	CheckedAt   time.Time
+	VerifiedAt  time.Time // zero = not verified by this check
+	CheckedBy   string
+	CheckMethod string
 }
 
 // clampLimit bounds a caller-supplied page size.
@@ -75,6 +90,13 @@ func clampLimit(n int) int {
 type stateKey struct{ tenant, device string }
 
 // FileStore is the non-Postgres backend. Path "" keeps it purely in memory.
+//
+// SCALE: every write rewrites the whole register file, so Put is O(rows). That
+// is fine for what writes it one row at a time — a verdict CHANGE, which is
+// rare — and the scheduler's steady state never does: an unchanged verdict is
+// batched through Touch, one rewrite per tenant per flush interval however many
+// devices were checked. File mode is the small-install backend; a fleet in the
+// thousands runs STORE_BACKEND=postgres (the installer's default).
 type FileStore struct {
 	mu   sync.RWMutex
 	path string
@@ -131,7 +153,7 @@ func NewFileStore(path string) *FileStore {
 	}
 	for _, st := range list {
 		st.TenantID = NormTenant(st.TenantID)
-		s.rows[stateKey{st.TenantID, st.DeviceID}] = st
+		s.rows[stateKey{st.TenantID, st.DeviceID}] = legacyState(st)
 	}
 	return s
 }
@@ -194,6 +216,49 @@ func (s *FileStore) Put(_ context.Context, _ string, _ bool, st State) error {
 	defer s.mu.Unlock()
 	s.rows[stateKey{st.TenantID, st.DeviceID}] = st
 	return s.flushLocked()
+}
+
+// Touch implements StateStore: one rewrite for the whole batch.
+func (s *FileStore) Touch(_ context.Context, tenant string, touches []Touch) error {
+	if len(touches) == 0 {
+		return nil
+	}
+	t := NormTenant(tenant)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	dirty := false
+	for _, tc := range touches {
+		k := stateKey{t, tc.DeviceID}
+		st, ok := s.rows[k]
+		if !ok {
+			continue
+		}
+		if applyTouch(&st, tc) {
+			s.rows[k] = st
+			dirty = true
+		}
+	}
+	if !dirty {
+		return nil
+	}
+	return s.flushLocked()
+}
+
+// applyTouch folds one touch into a row, never moving a stamp backwards. It
+// reports whether anything changed. Shared by the file backend and the
+// evaluator's read overlay, so a pending touch reads exactly as it will store.
+func applyTouch(st *State, tc Touch) bool {
+	changed := false
+	if !tc.CheckedAt.IsZero() && tc.CheckedAt.After(st.LastCheckedAt) {
+		st.LastCheckedAt = tc.CheckedAt.UTC()
+		st.CheckedBy, st.CheckMethod = tc.CheckedBy, tc.CheckMethod
+		changed = true
+	}
+	if !tc.VerifiedAt.IsZero() && tc.VerifiedAt.After(st.LastVerifiedAt) {
+		st.LastVerifiedAt = tc.VerifiedAt.UTC()
+		changed = true
+	}
+	return changed
 }
 
 // visibleSorted collects the rows the principal may see, optionally filtered by
@@ -269,7 +334,9 @@ type pgStore struct{ db DB }
 func NewPGStore(db DB) StateStore { return &pgStore{db: db} }
 
 const pgStateCols = `tenant_id, device_id, state, last_sha, golden_sha,
-	lines_added, lines_removed, last_error, last_capture_at, changed_at, updated_at`
+	lines_added, lines_removed, last_error, last_capture_at, changed_at, updated_at,
+	last_checked_at, last_verified_at, checked_by, check_method, drift_since,
+	observed_sha, observed_at`
 
 func scanState(rows pgx.Rows) (State, error) {
 	var (
@@ -282,11 +349,19 @@ func scanState(rows pgx.Rows) (State, error) {
 		goldSHA  string
 		added    int32
 		removedN int32
+		checked  *time.Time
+		verified *time.Time
+		since    *time.Time
+		obsAt    *time.Time
 	)
 	if err := rows.Scan(&st.TenantID, &st.DeviceID, &st.State, &lastSHA, &goldSHA,
-		&added, &removedN, &errText, &lastCap, &changed, &updated); err != nil {
+		&added, &removedN, &errText, &lastCap, &changed, &updated,
+		&checked, &verified, &st.CheckedBy, &st.CheckMethod, &since,
+		&st.ObservedSHA, &obsAt); err != nil {
 		return State{}, err
 	}
+	st.LastCheckedAt, st.LastVerifiedAt = utcOrZero(checked), utcOrZero(verified)
+	st.DriftSince, st.ObservedAt = utcOrZero(since), utcOrZero(obsAt)
 	st.LastSHA, st.GoldenSHA, st.LastError = lastSHA, goldSHA, errText
 	st.Added, st.Removed = int(added), int(removedN)
 	if lastCap != nil {
@@ -296,7 +371,25 @@ func scanState(rows pgx.Rows) (State, error) {
 		st.ChangedAt = changed.UTC()
 	}
 	st.UpdatedAt = updated.UTC()
-	return st, nil
+	return legacyState(st), nil
+}
+
+// utcOrZero reads a nullable timestamp column.
+func utcOrZero(t *time.Time) time.Time {
+	if t == nil {
+		return time.Time{}
+	}
+	return t.UTC()
+}
+
+// nullTime writes a zero time as SQL NULL: a zero written as a real timestamp
+// would claim a check that never happened.
+func nullTime(t time.Time) *time.Time {
+	if t.IsZero() {
+		return nil
+	}
+	u := t.UTC()
+	return &u
 }
 
 func (p *pgStore) Get(ctx context.Context, tenant string, cross bool, deviceID string) (State, bool, error) {
@@ -331,28 +424,71 @@ func (p *pgStore) Put(ctx context.Context, tenant string, cross bool, st State) 
 	if st.UpdatedAt.IsZero() {
 		st.UpdatedAt = time.Now().UTC()
 	}
-	var lastCap, changed *time.Time
-	if !st.LastCapture.IsZero() {
-		t := st.LastCapture.UTC()
-		lastCap = &t
-	}
-	if !st.ChangedAt.IsZero() {
-		t := st.ChangedAt.UTC()
-		changed = &t
-	}
 	return p.db.WithTenant(ctx, tenant, cross, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `INSERT INTO config_drift_state
 		        (tenant_id, device_id, state, last_sha, golden_sha, lines_added,
-		         lines_removed, last_error, last_capture_at, changed_at, updated_at)
-		    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+		         lines_removed, last_error, last_capture_at, changed_at, updated_at,
+		         last_checked_at, last_verified_at, checked_by, check_method,
+		         drift_since, observed_sha, observed_at)
+		    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)
 		    ON CONFLICT (tenant_id, device_id) DO UPDATE SET
 		        state = EXCLUDED.state, last_sha = EXCLUDED.last_sha,
 		        golden_sha = EXCLUDED.golden_sha, lines_added = EXCLUDED.lines_added,
 		        lines_removed = EXCLUDED.lines_removed, last_error = EXCLUDED.last_error,
 		        last_capture_at = EXCLUDED.last_capture_at,
-		        changed_at = EXCLUDED.changed_at, updated_at = EXCLUDED.updated_at`,
+		        changed_at = EXCLUDED.changed_at, updated_at = EXCLUDED.updated_at,
+		        last_checked_at = EXCLUDED.last_checked_at,
+		        last_verified_at = EXCLUDED.last_verified_at,
+		        checked_by = EXCLUDED.checked_by, check_method = EXCLUDED.check_method,
+		        drift_since = EXCLUDED.drift_since, observed_sha = EXCLUDED.observed_sha,
+		        observed_at = EXCLUDED.observed_at`,
 			st.TenantID, st.DeviceID, st.State, st.LastSHA, st.GoldenSHA,
-			int32(st.Added), int32(st.Removed), st.LastError, lastCap, changed, st.UpdatedAt) // #nosec G115 -- diff line counts are bounded by MaxDiffLines
+			int32(st.Added), int32(st.Removed), st.LastError, nullTime(st.LastCapture), nullTime(st.ChangedAt), st.UpdatedAt, // #nosec G115 -- diff line counts are bounded by MaxDiffLines
+			nullTime(st.LastCheckedAt), nullTime(st.LastVerifiedAt), st.CheckedBy, st.CheckMethod,
+			nullTime(st.DriftSince), st.ObservedSHA, nullTime(st.ObservedAt))
+		return err
+	})
+}
+
+// Touch implements StateStore: ONE statement per tenant batch, inside the
+// tenant's RLS scope (cross=false), so a batch can never stamp another tenant's
+// row whatever device ids it carries. GREATEST ignores NULLs, so a stamp only
+// ever moves forward.
+func (p *pgStore) Touch(ctx context.Context, tenant string, touches []Touch) error {
+	if len(touches) == 0 {
+		return nil
+	}
+	t := NormTenant(tenant)
+	ids := make([]string, 0, len(touches))
+	checked := make([]*time.Time, 0, len(touches))
+	verified := make([]*time.Time, 0, len(touches))
+	by := make([]string, 0, len(touches))
+	method := make([]string, 0, len(touches))
+	for _, tc := range touches {
+		if tc.DeviceID == "" || tc.CheckedAt.IsZero() {
+			continue
+		}
+		ids = append(ids, tc.DeviceID)
+		checked = append(checked, nullTime(tc.CheckedAt))
+		verified = append(verified, nullTime(tc.VerifiedAt))
+		by = append(by, tc.CheckedBy)
+		method = append(method, tc.CheckMethod)
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	return p.db.WithTenant(ctx, t, false, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `UPDATE config_drift_state AS s SET
+		        checked_by = CASE WHEN s.last_checked_at IS NULL OR t.checked >= s.last_checked_at
+		                          THEN t.by ELSE s.checked_by END,
+		        check_method = CASE WHEN s.last_checked_at IS NULL OR t.checked >= s.last_checked_at
+		                            THEN t.method ELSE s.check_method END,
+		        last_checked_at = GREATEST(s.last_checked_at, t.checked),
+		        last_verified_at = GREATEST(s.last_verified_at, t.verified)
+		    FROM unnest($1::text[], $2::timestamptz[], $3::timestamptz[], $4::text[], $5::text[])
+		         AS t(device_id, checked, verified, by, method)
+		    WHERE s.tenant_id = $6 AND s.device_id = t.device_id`,
+			ids, checked, verified, by, method, t)
 		return err
 	})
 }

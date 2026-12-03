@@ -83,8 +83,61 @@
           "fortios"
         ]
       },
-      "hardening": {},
-      "threat": {}
+      "hardening": {}
+    }
+  ],
+  "advisory_sources": [
+    {
+      "id": "fortinet-rss-csaf",
+      "kind": "rss_csaf",
+      "role": "primary",
+      "url": "https://filestore.fortinet.com/fortiguard/rss/ir.xml",
+      "fetch_prefixes": [
+        "https://filestore.fortinet.com/fortiguard/psirt/"
+      ],
+      "human_url": "https://www.fortiguard.com/psirt",
+      "index": "rss",
+      "ua": "go_default",
+      "cadence": "4h",
+      "delta": [
+        "etag",
+        "last_modified",
+        "rss_guid",
+        "tracking_version"
+      ],
+      "auth": "none",
+      "redistribution": "unknown",
+      "platforms": [
+        "fortios"
+      ],
+      "product_hints": {
+        "fortios": [
+          "FortiOS"
+        ]
+      },
+      "confidence": "verified_live",
+      "verified_at": "2026-12-02",
+      "notes": "50-item window (8 days observed); range strings are not vers: URIs"
+    },
+    {
+      "id": "fortinet-cve5",
+      "kind": "cve5",
+      "role": "backstop",
+      "url": "ref:cve5",
+      "auth": "none",
+      "match": {
+        "cve5_assigners": [
+          "fortinet"
+        ],
+        "cve5_vendors": [
+          "Fortinet"
+        ],
+        "cve5_products": [
+          "FortiOS"
+        ]
+      },
+      "confidence": "verified_live",
+      "verified_at": "2026-12-02"
     }
   ]
 }

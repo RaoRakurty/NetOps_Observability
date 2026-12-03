@@ -10,8 +10,9 @@ management_plane + security alone, and none on network evidence only.
 
   D1  stage [7] verdicts: SECURITY and MANAGEMENT_PLANE witnesses support (they
       count toward coverage and required_modalities) but never anchor the
-      confirming pair. Exception: a DATED security detection (security_signal
-      with the `signal` subclass). Fail-closed on an unknown subclass.
+      confirming pair. (The D1 exception for a DATED security detection,
+      `security_signal`, was removed on 2026-12-02 with the threat lane —
+      test_security_pr0.py.)
   D2  stage [6] scoring.rank: a context story (`context_story`) ranks below
       every viable causal template, stays visible, is capped at suspected, and
       carries "context_story": true in the hypotheses blob.
@@ -108,16 +109,8 @@ def test_device_telemetry_plus_independent_passive_flow_still_confirms():
     assert v.coverage.independent_pair == ("flow-edge-r1", "snmp-edge-r1")
 
 
-def test_a_dated_firewall_policy_drop_plus_device_telemetry_may_confirm():
-    """The D1 exception: a dated security event with a mechanism. A policy-drop
-    detection reaches the engine as the security lane's dated class."""
-    drop = finding("security_signal", "signal", rule="fw.policy-drop")
-    assert plane_may_anchor(drop)
-    v = assess([drop, telemetry()])
-    assert v.tier is VerdictTier.CONFIRMED
-
-
 @pytest.mark.parametrize("kind,sub", [
+    ("security_signal", "signal"),      # the retired D1 exception (2026-12-02)
     ("security_signal", ""),            # no subclass: fail-closed
     ("security_signal", "posture"),     # a dated kind that claims a standing subclass
     ("security_signal", "bogus"),       # unknown subclass
@@ -125,7 +118,7 @@ def test_a_dated_firewall_policy_drop_plus_device_telemetry_may_confirm():
     ("security_exposure", "exposure"),
     ("security_posture", "posture"),
 ])
-def test_anything_but_the_dated_detection_never_anchors(kind, sub):
+def test_no_security_witness_ever_anchors(kind, sub):
     s = finding(kind, sub)
     assert not plane_may_anchor(s)
     assert witness_of(s).support_plane
@@ -160,11 +153,6 @@ def test_adding_a_support_witness_never_downgrades():
 def test_the_context_stories_are_flagged_in_the_catalog():
     flagged = {t.id for t in builtin_catalog().enabled_templates() if t.context_story}
     assert flagged == {EXPOSURE, HARDENING}
-    threat = next(t for t in builtin_catalog().enabled_templates()
-                  if t.id == "sig.ent.security.threat-signal-story")
-    # Causal by D1: its REQUIRED clause is the dated detection.
-    assert not threat.context_story
-    assert [c.kind for c in threat.requires if not c.optional] == ["security_signal"]
 
 
 def test_a_context_story_never_heads_a_viable_causal_template():
@@ -250,10 +238,6 @@ def test_standing_findings_alone_open_no_object_and_are_counted():
 
 def test_one_standing_finding_alone_opens_no_object():
     assert _window([finding("security_exposure", "exposure")]) == []
-
-
-def test_a_dated_detection_is_an_event_and_opens():
-    assert len(_window([finding("security_signal", "signal")])) == 1
 
 
 def test_a_grounded_network_fault_folds_the_findings_in_as_context():

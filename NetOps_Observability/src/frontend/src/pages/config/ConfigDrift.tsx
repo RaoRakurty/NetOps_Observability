@@ -3,15 +3,16 @@
 
 // ConfigDrift — the fleet-wide "Config drift" list (Infrastructure section).
 //
-// One row per device: its configuration state, when it was last captured, the
-// version that capture produced, the golden baseline it is measured against,
-// and the reason when a capture failed. Filter chips narrow by state; the list
-// is cursor-paginated and rows are APPENDED, never re-ordered.
+// One row per device: its SYNC verdict (is the running config the golden one —
+// in sync / drifted / no baseline / unknown + reason, owner 2026-12-02), when
+// it was checked, when it was last backed up, the golden baseline, and per row
+// "Sync now" (a read-only comparison; nothing stored) and, while drifted, the
+// golden-vs-running diff. Filter chips narrow by verdict; the list is
+// cursor-paginated and rows are APPENDED, never re-ordered.
 //
-// Honesty: "Unknown" is a first-class state — a device that was never captured,
-// or that has no golden baseline, is unknown, not compliant. An empty result
-// says which filter emptied it. A device missing from this list has not been
-// assessed; it is not thereby in sync.
+// Honesty: "Unknown" is a first-class state and carries its reason. An empty
+// result says which filter emptied it. A device missing from this list has not
+// been assessed; it is not thereby in sync.
 //
 // Tenant isolation (§3a) is enforced server-side: this page sends no tenant and
 // offers no cross-tenant control.
@@ -21,20 +22,24 @@
 
 import FeatureOffNotice from "../../components/FeatureOffNotice";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, type ConfigDriftPage, type ConfigDriftRow } from "../../services/api";
+import { api, type ConfigDriftPage, type ConfigDriftRow, type ConfigSyncDiff } from "../../services/api";
 import { Group, Panel } from "../../components/board/panels";
 import { fmtDateTime } from "../../lib/time";
+import { ConfigDiffView } from "../../components/ConfigDiffView";
 import {
-  DRIFT_FILTERS,
-  DRIFT_HELP,
   FEATURE_LABEL,
   FEATURE_OFF_HINT,
+  SYNC_FILTERS,
+  actionErrorMessage,
+  ageShort,
+  checkedLine,
   classifyError,
   shortSha,
-  statusBadge,
+  syncBadge,
 } from "./configModel";
+import { runSyncNow, syncDoneMessage } from "./syncNow";
 
-import { PageHeader } from "../../components/kit";
+import { PageHeader, StatusChip } from "../../components/kit";
 import BackupLogin from "./BackupLogin";
 const PAGE_SIZE = 100;
 
@@ -54,6 +59,9 @@ export default function ConfigDrift() {
   const [loaded, setLoaded] = useState(false);
   // Guards against an out-of-order response overwriting a newer one.
   const reqId = useRef(0);
+  const [checking, setChecking] = useState<string | null>(null);
+  const [note, setNote] = useState<{ bad: boolean; text: string } | null>(null);
+  const [drift, setDrift] = useState<{ diff: ConfigSyncDiff; title: string } | null>(null);
 
   const load = useCallback(async (st: string, cur?: string) => {
     const my = ++reqId.current;
@@ -94,7 +102,33 @@ export default function ConfigDrift() {
 
   useEffect(() => { void load(state); }, [state, load]);
 
-  const chosen = DRIFT_FILTERS.find((f) => f.value === state);
+  // One row's "Sync now", followed to its verdict; the row is refreshed by
+  // reloading the current filter (the order never changes).
+  const syncRow = async (r: ConfigDriftRow) => {
+    setChecking(r.device_id);
+    setNote(null);
+    try {
+      const out = await runSyncNow(r.device_id, { start: api.configSync, status: api.configStatus });
+      const name = r.device_name || r.device_id;
+      if (out.kind === "done") setNote({ bad: false, text: `${name}: ${syncDoneMessage(out.status)}` });
+      else setNote({ bad: out.kind === "failed", text: `${name}: ${out.message}` });
+      await load(state);
+    } finally {
+      setChecking(null);
+    }
+  };
+
+  const showDrift = async (r: ConfigDriftRow) => {
+    setNote(null);
+    try {
+      const d = await api.configSyncDiff(r.device_id);
+      setDrift({ diff: d, title: `${r.device_name || r.device_id}: golden ${shortSha(d.from)} → running` });
+    } catch (e) {
+      setNote({ bad: true, text: actionErrorMessage(e) });
+    }
+  };
+
+  const chosen = SYNC_FILTERS.find((f) => f.value === state);
 
   if (off) {
     return (
@@ -113,8 +147,8 @@ export default function ConfigDrift() {
         <BackupLogin />
       </Group>
       <Group title="Config drift" hue="#0EA5E9">
-        <div className="cfg-toolbar" role="group" aria-label="Filter by configuration state">
-          {DRIFT_FILTERS.map((f) => (
+        <div className="cfg-toolbar" role="group" aria-label="Filter by sync state">
+          {SYNC_FILTERS.map((f) => (
             <button
               key={f.value || "all"}
               type="button"
@@ -144,28 +178,51 @@ export default function ConfigDrift() {
                 <thead>
                   <tr>
                     <th scope="col">Device</th>
-                    <th scope="col">State</th>
-                    <th scope="col">Last capture</th>
-                    <th scope="col">Last version</th>
+                    <th scope="col">Sync</th>
+                    <th scope="col">Checked</th>
+                    <th scope="col">Last backup</th>
                     <th scope="col">Golden</th>
                     <th scope="col">Detail</th>
+                    <th scope="col">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
                   {rows.map((r) => {
-                    const badge = statusBadge(r);
+                    const badge = syncBadge(r);
+                    const age = badge.state === "drifted" ? ageShort(r.drift_since) : "";
+                    const kind = badge.state === "unknown" && r.last_error ? "warn" : badge.kind;
+                    const name = r.device_name || r.device_id;
                     return (
                       <tr key={r.device_id}>
                         <th scope="row" style={{ textAlign: "left", fontWeight: 500 }}>
                           <a className="dtv-link" href={deviceHref(r)} title="Open the device Configuration panel">
-                            {r.device_name || r.device_id}
+                            {name}
                           </a>
                         </th>
-                        <td><span className={`badge ${badge.tone}`} title={badge.help}>{badge.label}</span></td>
-                        <td>{r.last_capture_at ? fmtDateTime(r.last_capture_at) : "never"}</td>
-                        <td className="mono" title={r.last_sha || ""}>{r.last_sha ? shortSha(r.last_sha) : "—"}</td>
+                        <td><StatusChip kind={kind} label={age ? `${badge.label} · ${age}` : badge.label} title={badge.help} /></td>
+                        <td title={r.last_checked_at ? fmtDateTime(r.last_checked_at) : ""}>{checkedLine(r)}</td>
+                        <td title={r.last_sha || ""}>{r.last_capture_at ? fmtDateTime(r.last_capture_at) : "never"}</td>
                         <td className="mono" title={r.golden_sha || ""}>{r.golden_sha ? `★ ${shortSha(r.golden_sha)}` : "none"}</td>
-                        <td className="mini-meta">{r.last_error || (r.next_scheduled_at ? `next ${fmtDateTime(r.next_scheduled_at)}` : "")}</td>
+                        <td>{r.last_error || ""}</td>
+                        <td>
+                          <div className="cfg-actions">
+                            <button
+                              type="button" className="btn" disabled={checking !== null || !!r.checking}
+                              aria-label={`Check ${name} against golden now`}
+                              onClick={() => { void syncRow(r); }}
+                            >
+                              {checking === r.device_id || r.checking ? "Checking…" : "Sync now"}
+                            </button>
+                            {r.diff_available && (
+                              <button
+                                type="button" className="btn" aria-label={`Show how ${name} differs from golden`}
+                                onClick={() => { void showDrift(r); }}
+                              >
+                                View drift
+                              </button>
+                            )}
+                          </div>
+                        </td>
                       </tr>
                     );
                   })}
@@ -187,9 +244,8 @@ export default function ConfigDrift() {
           </>
         )}
 
-        <p className="mini-meta cfg-note">
-          A device is only listed once a capture has been attempted. {DRIFT_HELP.unknown}
-        </p>
+        {note && <p className={`mini-meta cfg-note${note.bad ? " cfg-bad" : ""}`} role="status">{note.text}</p>}
+        {drift && <div className="cfg-detail"><ConfigDiffView diff={drift.diff} title={drift.title} /></div>}
       </Group>
     </div>
   );

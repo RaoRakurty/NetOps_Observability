@@ -47,8 +47,10 @@ import enterprise_outage_chain as chain  # the shared chain (path set above)
 # signature (they must never fabricate link/bgp evidence). warning/err lines
 # become generic `device_alarm` signals by design (producers.py severity
 # floor) — realistic noise the engine must not weld into stories.
+# `%SYS-5-CONFIG_I` left this list on 2026-12-02 (tracker 220): the parser types
+# it as `device_config_change` now, and a real symptom is never chatter.
 _CHATTER = [
-    ("SYS-5-CONFIG_I", "Configured from console by admin on vty0", "notice"),
+    ("SYS-6-LOGOUT", "User netops has exited tty session 2(198.19.255.30)", "info"),
     ("SYS-6-LOGGINGHOST_STARTSTOP", "Logging to host 198.19.255.10 port 514 started", "info"),
     ("SEC_LOGIN-5-LOGIN_SUCCESS", "Login Success [user: netops] at console", "notice"),
     ("SYS-5-RESTART", "RP operational state notification", "notice"),

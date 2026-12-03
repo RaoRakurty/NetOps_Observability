@@ -122,10 +122,8 @@ var navPageDocs = map[string]navPage{
 	"security/exposures":  {Label: "Security → Exposures", Docs: []pageDoc{wholePage("security/exposures"), wholePage("security/investigate-a-finding")}},
 	"security/stories":    {Label: "Security → Exposure Stories", Docs: []pageDoc{wholePage("security/exposure-stories")}},
 	"security/vuln":       {Label: "Security → Vulnerabilities", Docs: []pageDoc{wholePage("security/vulnerabilities"), wholePage("security/run-a-scan")}},
-	"security/threat":     {Label: "Security → Threat Detection", Docs: []pageDoc{wholePage("security/threat-detection"), wholePage("security/packet-capture")}},
 	"security/compliance": {Label: "Security → Compliance", Docs: []pageDoc{wholePage("security/compliance")}},
 	"security/rules":      {Label: "Security → Configuration → Detection Rules", Docs: []pageDoc{wholePage("security/detection-rules")}},
-	"security/views":      {Label: "Security → Configuration → Saved Views", Docs: []pageDoc{wholePage("security/saved-views")}},
 
 	// Analytics
 	"analytics/demo":                  {Label: "Analytics → Dashboards → Demo Showcase", Docs: []pageDoc{wholePage("dashboards-reports/demo-showcase")}, Explain: "demo.showcase"},

@@ -17,7 +17,7 @@ import AskIris from "../../components/AskIris";
 import LaneHealth from "./LaneHealth";
 import SeamGroups from "./SeamGroups";
 import {
-  coverageOf, facetKeys, facetTotal, funnelStages, isThreatLane,
+  coverageOf, facetKeys, facetTotal, funnelStages,
   mapFacetRows, seamCards, storyConfidence, storyList, topExposures, trendPoints,
 } from "./model";
 
@@ -45,7 +45,6 @@ import { PageHeader } from "../../components/kit";
 const LANES: { key: string; title: string; match: (c?: string) => boolean }[] = [
   { key: "posture", title: "Hardening & posture", match: (c) => (c ?? "").toLowerCase() === "posture" },
   { key: "exposure", title: "Seam exposure", match: (c) => (c ?? "").toLowerCase() === "exposure" },
-  { key: "threat", title: "Threat detections", match: (c) => isThreatLane(c) },
 ];
 
 /** The flagship Exposure Story hero. Renders only what the objects state. */
@@ -191,10 +190,8 @@ export default function SecurityOverview() {
   );
   const frameworks = useMemo(() => mapFacetRows(facets?.framework), [facets]);
 
-  // One lane's server-side count. "threat" and "signal" are the same lane on
-  // the server, which is why the fallback exists.
-  const laneCount = (key: string): number =>
-    facets?.evidence_class?.[key] ?? (key === "threat" ? facets?.evidence_class?.signal : undefined) ?? 0;
+  // One lane's server-side count.
+  const laneCount = (key: string): number => facets?.evidence_class?.[key] ?? 0;
 
   const openStory = (id: string) => { window.location.hash = `#/security/stories/${encodeURIComponent(id)}`; };
 

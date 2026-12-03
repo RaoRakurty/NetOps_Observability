@@ -171,8 +171,57 @@
       "cli": {
         "dialect": "juniper",
         "display": "Juniper Junos"
+      }
+    }
+  ],
+  "advisory_sources": [
+    {
+      "id": "juniper-rss",
+      "kind": "rss",
+      "role": "trigger",
+      "url": "https://supportportal.juniper.net/knowledgerss?type=Security",
+      "human_url": "https://supportportal.juniper.net/s/global-search/%40uri?language=en_US",
+      "index": "rss",
+      "ua": "go_default",
+      "cadence": "6h",
+      "delta": [
+        "rss_guid",
+        "content_hash"
+      ],
+      "auth": "none",
+      "redistribution": "unknown",
+      "platforms": [
+        "junos"
+      ],
+      "confidence": "verified_live",
+      "verified_at": "2026-12-02",
+      "notes": "40 most recent; CVE id is in the title"
+    },
+    {
+      "id": "juniper-cve5",
+      "kind": "cve5",
+      "role": "primary",
+      "url": "ref:cve5",
+      "auth": "none",
+      "platforms": [
+        "junos"
+      ],
+      "match": {
+        "cve5_assigners": [
+          "juniper"
+        ],
+        "cve5_vendors": [
+          "Juniper Networks",
+          "Juniper Networks, Inc."
+        ],
+        "cve5_products": [
+          "Junos OS",
+          "Junos OS Evolved"
+        ]
       },
-      "threat": {}
+      "confidence": "verified_live",
+      "verified_at": "2026-12-02",
+      "notes": "needs a Junos-aware version comparator"
     }
   ]
 }

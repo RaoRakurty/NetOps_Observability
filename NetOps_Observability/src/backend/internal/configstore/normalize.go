@@ -25,8 +25,13 @@ import (
 //  2. Every line is right-trimmed (trailing whitespace is never configuration).
 //  3. Volatile lines are dropped per the documented vendor rule list
 //     (dialect.go) — timestamps, size banners, free-running counters.
-//  4. Trailing blank lines are dropped and the result ends in exactly one LF
-//     when non-empty.
+//  4. Leading and trailing blank lines are dropped and the result ends in
+//     exactly one LF when non-empty. Leading blanks matter as much as
+//     trailing ones: IOS / IOS-XE print a VARIABLE number of empty lines
+//     before "Building configuration..." (live, lab cEDGE-40, 2026-12-02 —
+//     two captures of an untouched config differed by one leading blank
+//     line and the device read "drifted"). A configuration never begins
+//     with meaning in its leading blank lines.
 //
 // Note what is NOT done: no case folding, no re-ordering, no comment stripping,
 // no whitespace collapse inside a line. Each of those would let a REAL
@@ -47,10 +52,41 @@ func Normalize(v Vendor, raw string) string {
 	for len(out) > 0 && strings.TrimSpace(out[len(out)-1]) == "" {
 		out = out[:len(out)-1]
 	}
+	for len(out) > 0 && strings.TrimSpace(out[0]) == "" {
+		out = out[1:]
+	}
 	if len(out) == 0 {
 		return ""
 	}
 	return strings.Join(out, "\n") + "\n"
+}
+
+// canonical brings STORED normalized text to the current normal form. Versions
+// sealed before leading blank lines were dropped (normalize step 4) still carry
+// them; comparing those against a fresh capture byte-for-byte would report a
+// change nobody made. It applies only that structural rule — it never
+// re-applies volatile rules, which could hide a real difference.
+func canonical(normalized string) string {
+	i := 0
+	for i < len(normalized) {
+		j := strings.IndexByte(normalized[i:], '\n')
+		if j < 0 {
+			break
+		}
+		if strings.TrimSpace(normalized[i:i+j]) != "" {
+			break
+		}
+		i += j + 1
+	}
+	return normalized[i:]
+}
+
+// Equivalent reports whether two stored/normalized configurations are the same
+// configuration once both are in the current normal form. Equal shas are always
+// equivalent; different shas are equivalent only when they differ by nothing
+// but normalization drift between releases.
+func Equivalent(a, b string) bool {
+	return canonical(a) == canonical(b)
 }
 
 // cliRefusalPrefixes are the shapes a network CLI uses to REFUSE a command, in
@@ -77,7 +113,13 @@ var cliRefusalPrefixes = []string{"%", "error:", "unknown command", "syntax erro
 func looksLikeCLIRefusal(normalized string) (string, bool) {
 	for _, ln := range strings.Split(normalized, "\n") {
 		t := strings.TrimSpace(ln)
-		if t == "" {
+		if t == "" || strings.Trim(t, "^") == "" {
+			// A caret-only line is the CLI's error POINTER, printed above the
+			// diagnostic it points into: IOS answers an unknown filter with
+			//     ^
+			//   % Invalid input detected at '^' marker.
+			// (live, lab cEDGE-40, 2026-12-02). It is never configuration, so
+			// the refusal test reads past it to the line it belongs to.
 			continue
 		}
 		lower := strings.ToLower(t)

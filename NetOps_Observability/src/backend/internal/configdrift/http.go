@@ -35,16 +35,25 @@ func (e *Evaluator) StatusFor(ctx context.Context, tenant string, cross bool, de
 	if err != nil || !ok {
 		return configstore.DriftStatus{}, false, err
 	}
-	return toStatus(st), true, nil
+	return toStatus(e.overlay(st)), true, nil
 }
 
 // toStatus projects a stored row onto the API shape. Optional fields are real
 // nulls, never zero values dressed as data: a device with no golden baseline
 // reports golden_sha: null, not "".
 func toStatus(st State) configstore.DriftStatus {
-	out := configstore.DriftStatus{State: st.State, LastError: st.LastError}
-	if out.State == "" {
+	st = legacyState(st)
+	out := configstore.DriftStatus{State: st.State, LastError: st.LastError,
+		CheckedBy: st.CheckedBy, CheckMethod: st.CheckMethod}
+	if !ValidState(out.State) {
+		// An unrecognised stored value is not dressed up as anything: unknown.
 		out.State = StateUnknown
+	}
+	out.LastChecked = timePtr(st.LastCheckedAt)
+	out.LastVerified = timePtr(st.LastVerifiedAt)
+	if out.State == StateDrifted {
+		out.DriftSince = timePtr(st.DriftSince)
+		out.DiffAvailable = st.ObservedSHA != ""
 	}
 	if st.LastSHA != "" {
 		sha := st.LastSHA
@@ -61,6 +70,15 @@ func toStatus(st State) configstore.DriftStatus {
 	return out
 }
 
+// timePtr renders a zero time as a JSON null, never as year 1.
+func timePtr(t time.Time) *time.Time {
+	if t.IsZero() {
+		return nil
+	}
+	u := t.UTC()
+	return &u
+}
+
 // driftItem is one row of the bulk list: the per-device status object plus the
 // device name the inventory badge renders next to it.
 type driftItem struct {
@@ -73,6 +91,14 @@ type driftItem struct {
 	LastError   string     `json:"last_error,omitempty"`
 	Added       int        `json:"added,omitempty"`
 	Removed     int        `json:"removed,omitempty"`
+
+	LastChecked   *time.Time `json:"last_checked_at"`
+	LastVerified  *time.Time `json:"last_verified_at"`
+	CheckedBy     string     `json:"checked_by,omitempty"`
+	CheckMethod   string     `json:"check_method,omitempty"`
+	DriftSince    *time.Time `json:"drift_since"`
+	DiffAvailable bool       `json:"diff_available"`
+	Checking      bool       `json:"checking"`
 }
 
 // HandleDriftList serves GET /api/config/drift.
@@ -112,7 +138,7 @@ func (e *Evaluator) HandleDriftList(w http.ResponseWriter, r *http.Request) {
 	state := q.Get("state")
 	if state != "" && !ValidState(state) {
 		e.deps.WriteError(w, http.StatusBadRequest,
-			errors.New("state must be one of in_sync, changed, drifted, unknown"))
+			errors.New("state must be one of in_sync, drifted, no_baseline, unknown"))
 		return
 	}
 	limit := 0
@@ -137,12 +163,16 @@ func (e *Evaluator) HandleDriftList(w http.ResponseWriter, r *http.Request) {
 	names := e.deviceNames(p)
 	items := make([]driftItem, 0, len(rows))
 	for _, st := range rows {
-		s := toStatus(st)
+		s := toStatus(e.overlay(st))
+		checking := e.deps.Checking != nil && e.deps.Checking(st.DeviceID)
 		items = append(items, driftItem{
 			DeviceID: st.DeviceID, DeviceName: names[st.DeviceID],
 			State: s.State, LastSHA: s.LastSHA, GoldenSHA: s.GoldenSHA,
 			LastCapture: s.LastCapture, LastError: s.LastError,
 			Added: st.Added, Removed: st.Removed,
+			LastChecked: s.LastChecked, LastVerified: s.LastVerified,
+			CheckedBy: s.CheckedBy, CheckMethod: s.CheckMethod,
+			DriftSince: s.DriftSince, DiffAvailable: s.DiffAvailable, Checking: checking,
 		})
 	}
 	var cursor any
@@ -178,5 +208,8 @@ func (e *Evaluator) States(ctx context.Context, p Principal, cursor string, limi
 		return nil, "", errors.New("configuration drift is not enabled")
 	}
 	rows, next, _, err := e.deps.Store.List(ctx, p, "", cursor, limit)
+	for i := range rows {
+		rows[i] = e.overlay(rows[i])
+	}
 	return rows, next, err
 }

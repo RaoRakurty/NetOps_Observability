@@ -313,12 +313,20 @@ captured off a device.
 > the profile MEANS, and every capacity number in
 > `CORRELIX_REFERENCE_CAPACITY_V1` was measured against the old meaning. That is
 > a profile version, which is the owner's call — not a side effect of a parser
-> change. So `syslog.config.change` ships `shadow: true`: evaluated, COUNTED as
-> `corr_parser_shadow_hits_total{rule_id}`, emitting nothing. Its grammar is
-> fully fixtured and tested under a `promoted()` context (the tests run it as if
-> `shadow: false`), so promotion is a one-line flip with no unproven grammar
-> behind it. `trap.config.change` is NOT shadowed: V1 injects syslog only, so it
-> re-classifies nothing.
+> change. So `syslog.config.change` shipped `shadow: true` from 2026-09-03:
+> evaluated, COUNTED as `corr_parser_shadow_hits_total{rule_id}`, emitting
+> nothing, its grammar fixtured under a `promoted()` context.
+> `trap.config.change` was never shadowed: V1 injects syslog only.
+>
+> **Applied, 2026-12-02 (owner decision, tracker 220).** The owner promoted the
+> row and versioned the profile: `EVENT_MIX_NOISE_V2` moves the CONFIG_I share to
+> an inert line, every noise-bearing profile has a `-v2` twin, and
+> `docs/scale/CORRELIX_REFERENCE_CAPACITY_V2.md` holds the (pending) numbers.
+> V1's bytes are unchanged. Emitting made two grammar edits necessary: the
+> mnemonic must END at `CONFIG_I` (word boundary), and the Junos `UI_COMMIT` arms
+> went, because the row sits ahead of the Junos pack and would otherwise take
+> the completion away from `syslog.junos.config.commit_completed` and type the
+> request as a second change.
 >
 > A shadow row also contributes **no markers or literals to the ingest screen**
 > (`producers._SCREEN_RULES`). The screen is what keeps the classifiers off the
@@ -326,8 +334,8 @@ captured off a device.
 > nothing costs the whole estate and buys nothing; a shadow row is observed only
 > on lines the screen already admits for another rule, and measuring the shapes
 > the screen REJECTS is the `parsercov` mining path, off the ingest hot path.
-> The generated admission VRL is byte-identical to its pre-A9b state
-> (`rules_hash 0538afc1b47c`, 61 literals) because of it.
+> Promoted, the row's `CONFIG_I` marker joins the screen (and the generated
+> admission VRL), because an emitting row's line must be admitted.
 
 **3. `severity: info`, deliberately.** A change is not a fault; it is context.
 `info` keeps it below `EngineConfig.severity_open_floor` (`high`), so a fleet

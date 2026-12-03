@@ -90,7 +90,6 @@ func goodDoc() map[string]any {
 			"capture":      map[string]any{},
 			"advisory":     map[string]any{"provider": "offline-feed", "product_ids": []string{"acmeos"}},
 			"hardening":    map[string]any{},
-			"threat":       map[string]any{},
 		}},
 	}
 }
@@ -269,7 +268,7 @@ func TestLoaderRejectsCrossDocumentConflicts(t *testing.T) {
 			"platform": "acmeos2", "display_name": "Acme AcmeOS 2",
 			"device_class": []string{"switch"}, "fidelity": FidelityDocClaimed,
 			"detection": map[string]any{"os_parse": map[string]any{"product": "acmeos2", "sysdescr_contains_any": []string{}, "rank": 2}},
-			"capture":   map[string]any{}, "advisory": map[string]any{}, "hardening": map[string]any{}, "threat": map[string]any{},
+			"capture":   map[string]any{}, "advisory": map[string]any{}, "hardening": map[string]any{},
 		}
 		d["profiles"] = append(d["profiles"].([]any), second)
 		if _, err := loadDoc(t, d); err == nil || !strings.Contains(err.Error(), "unconditional") {
@@ -282,7 +281,7 @@ func TestLoaderRejectsCrossDocumentConflicts(t *testing.T) {
 			"platform": "acmeos2", "display_name": "Acme AcmeOS 2",
 			"device_class": []string{"switch"}, "fidelity": FidelityDocClaimed,
 			"detection": map[string]any{"os_parse": map[string]any{"product": "acmeos2", "sysdescr_contains_any": []string{"acme2"}, "rank": 2}},
-			"capture":   map[string]any{}, "advisory": map[string]any{}, "hardening": map[string]any{}, "threat": map[string]any{},
+			"capture":   map[string]any{}, "advisory": map[string]any{}, "hardening": map[string]any{},
 		}
 		d["profiles"] = append(d["profiles"].([]any), second)
 		if _, err := loadDoc(t, d); err == nil || !strings.Contains(err.Error(), "highest rank") {
@@ -523,8 +522,7 @@ func TestLoaderEnforcesCLIBindingPairing(t *testing.T) {
 			"device_class": []string{"switch"}, "fidelity": FidelityDocClaimed,
 			"detection": map[string]any{}, "capture": map[string]any{},
 			"advisory": map[string]any{}, "hardening": map[string]any{},
-			"threat": map[string]any{},
-			"cli":    map[string]any{"dialect": "acme-cli", "display": "Acme CLI 2"},
+			"cli": map[string]any{"dialect": "acme-cli", "display": "Acme CLI 2"},
 		}
 		d["profiles"] = []any{p0, p1}
 		if _, err := loadDoc(t, d); err == nil {

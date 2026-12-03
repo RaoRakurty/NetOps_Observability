@@ -606,9 +606,36 @@ exports[`Security Overview — snapshot > matches the rendered posture page for 
             <span
               class="badge bad"
             >
-              3 current
+              4 current
             </span>
           </div>
+          <button
+            class="sec-row"
+            type="button"
+          >
+            <span
+              aria-hidden="true"
+              class="sec-stripe t-bad"
+            />
+            <span
+              class="sec-main"
+            >
+              <b>
+                Remote logging host not configured
+              </b>
+              <span
+                class="sub"
+              >
+                core-01
+                 · seam ISP
+              </span>
+            </span>
+            <span
+              class="fix"
+            >
+              transport input ssh
+            </span>
+          </button>
           <button
             class="sec-row"
             type="button"
@@ -737,90 +764,6 @@ exports[`Security Overview — snapshot > matches the rendered posture page for 
                 class="sub"
               >
                 core-01 · Cisco IOS-XE 17.9
-                 · seam ISP
-              </span>
-            </span>
-            <span
-              class="fix"
-            >
-              transport input ssh
-            </span>
-          </button>
-        </section>
-        <section
-          aria-label="Threat detections"
-          class="sec-card"
-        >
-          <div
-            class="sec-lane-h"
-          >
-            <h3
-              class="t"
-              style="margin: 0px;"
-            >
-              Threat detections
-              <button
-                aria-label="Ask Iris about Threat detections"
-                class="ask-iris"
-                data-topic="sec.lane-no-producer"
-                title="Ask Iris about Threat detections"
-                type="button"
-              >
-                <svg
-                  aria-hidden="true"
-                  fill="none"
-                  height="16"
-                  stroke="currentColor"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  stroke-width="1.75"
-                  viewBox="0 0 24 24"
-                  width="16"
-                >
-                  <circle
-                    cx="12"
-                    cy="12"
-                    r="10"
-                  />
-                  <line
-                    x1="12"
-                    x2="12"
-                    y1="16"
-                    y2="11"
-                  />
-                  <line
-                    x1="12"
-                    x2="12.01"
-                    y1="8"
-                    y2="8"
-                  />
-                </svg>
-              </button>
-            </h3>
-            <span
-              class="badge bad"
-            >
-              1 current
-            </span>
-          </div>
-          <button
-            class="sec-row"
-            type="button"
-          >
-            <span
-              aria-hidden="true"
-              class="sec-stripe t-bad"
-            />
-            <span
-              class="sec-main"
-            >
-              <b>
-                Outbound beacon to a rare destination
-              </b>
-              <span
-                class="sub"
-              >
-                core-01
                  · seam ISP
               </span>
             </span>

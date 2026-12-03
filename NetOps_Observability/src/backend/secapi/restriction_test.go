@@ -143,41 +143,31 @@ func TestFileStoreHonoursTheOperatorVisibilityRestriction(t *testing.T) {
 	if err := s.SetRuleStates(ctx, "t_acme", false, "t_acme", []RuleState{{RuleID: rule, Enabled: false}}); err != nil {
 		t.Fatalf("seed acme rule: %v", err)
 	}
-	if _, err := s.AddView(ctx, "t_acme", false, SavedView{TenantID: "t_acme", Name: "Acme PCI gaps"}); err != nil {
-		t.Fatalf("seed acme view: %v", err)
-	}
-	if _, err := s.AddView(ctx, "t_globex", false, SavedView{TenantID: "t_globex", Name: "Globex baseline"}); err != nil {
-		t.Fatalf("seed globex view: %v", err)
+	if err := s.SetRuleStates(ctx, "t_globex", false, "t_globex", []RuleState{{RuleID: rule, Enabled: true}}); err != nil {
+		t.Fatalf("seed globex rule: %v", err)
 	}
 
 	platform := Principal{Tenant: TenantGlobalScope, Cross: true}
-	if views, _ := s.Views(ctx, platform); len(views) != 2 {
-		t.Fatalf("baseline: the platform view holds %d saved views, want both", len(views))
+	if states, _ := s.RuleStates(ctx, platform); len(states) != 1 {
+		t.Fatalf("baseline: the platform view holds %d overrides, want the folded one", len(states))
 	}
 
 	restricted := Principal{Tenant: TenantGlobalScope, Cross: true, ExcludeTenants: []string{"t_acme"}}
-	views, err := s.Views(ctx, restricted)
-	if err != nil {
-		t.Fatalf("views: %v", err)
-	}
-	if len(views) != 1 || views[0].Name != "Globex baseline" {
-		t.Fatalf("RESTRICTION LEAK: the platform view still holds %+v, want globex's alone", views)
-	}
 	states, err := s.RuleStates(ctx, restricted)
 	if err != nil {
 		t.Fatalf("rule states: %v", err)
 	}
-	if _, ok := states[rule]; ok {
-		t.Fatalf("RESTRICTION LEAK: the platform view still reports acme's override for %q", rule)
+	if !states[rule] {
+		t.Fatalf("RESTRICTION LEAK: the platform view still reports acme's override for %q: %v", rule, states)
 	}
 	// The denied principal owns no row, so it reads nothing without the store
 	// having to know what a restriction is.
-	if views, _ := s.Views(ctx, Principal{Tenant: RestrictedScope}); len(views) != 0 {
-		t.Fatalf("the restricted scope owns %d saved views, want none", len(views))
+	if states, _ := s.RuleStates(ctx, Principal{Tenant: RestrictedScope}); len(states) != 0 {
+		t.Fatalf("the restricted scope owns %d overrides, want none", len(states))
 	}
 	// And acme's own user is never restricted from acme's own state.
-	if views, _ := s.Views(ctx, Principal{Tenant: "t_acme"}); len(views) != 1 {
-		t.Fatalf("acme's own user reads %d of its own saved views, want 1", len(views))
+	if states, _ := s.RuleStates(ctx, Principal{Tenant: "t_acme"}); len(states) != 1 || states[rule] {
+		t.Fatalf("acme's own user reads %v of its own overrides, want its disabled rule", states)
 	}
 }
 

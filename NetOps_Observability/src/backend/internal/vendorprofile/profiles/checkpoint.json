@@ -31,5 +31,40 @@
       ]
     }
   },
-  "profiles": []
+  "profiles": [],
+  "advisory_sources": [
+    {
+      "id": "checkpoint-cve5",
+      "kind": "cve5",
+      "role": "primary",
+      "url": "ref:cve5",
+      "auth": "none",
+      "match": {
+        "cve5_assigners": [
+          "checkpoint"
+        ],
+        "cve5_vendors": [
+          "checkpoint",
+          "n/a"
+        ],
+        "cve5_products": [
+          "Quantum Security Gateway",
+          "Quantum Security Management",
+          "Spark Firewalls"
+        ]
+      },
+      "confidence": "verified_live",
+      "verified_at": "2026-12-02",
+      "notes": "exact versions, no fix data"
+    },
+    {
+      "id": "checkpoint-manual",
+      "kind": "manual",
+      "role": "manual",
+      "url": "https://support.checkpoint.com/security-advisories",
+      "auth": "none",
+      "confidence": "verified_live",
+      "verified_at": "2026-12-02"
+    }
+  ]
 }

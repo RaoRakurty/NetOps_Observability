@@ -34,29 +34,23 @@ import (
 const importTimeout = 2 * time.Minute
 
 // CountControlPlaneRows reports how many control-plane rows the Postgres target
-// holds — rule overrides plus saved views, across every tenant (platform
-// scope). Both tables carry one file, so they share one count and one import
-// decision.
+// holds — rule overrides across every tenant (platform scope). The saved-views
+// register left with the Saved Views page (2026-12-02), so it is no longer
+// counted or imported.
 func CountControlPlaneRows(ctx context.Context, db DB) (int, error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	var rules, views int
+	var rules int
 	err := db.WithTenant(ctx, "", true, func(tx pgx.Tx) error {
-		if err := tx.QueryRow(ctx, `SELECT count(*) FROM security_rule_state`).Scan(&rules); err != nil {
-			return err
-		}
-		return tx.QueryRow(ctx, `SELECT count(*) FROM security_saved_views`).Scan(&views)
+		return tx.QueryRow(ctx, `SELECT count(*) FROM security_rule_state`).Scan(&rules)
 	})
-	return rules + views, err
+	return rules, err
 }
 
-// ImportControlPlaneFile writes the file register into security_rule_state and
-// security_saved_views, preserving the owning tenant, the view ids and every
-// timestamp. Returns the total number of rows written.
-//
-// View ids are preserved rather than re-minted (AddView mints one): a saved
-// view's id is what a bookmarked URL carries, and re-minting would break every
-// one of them.
+// ImportControlPlaneFile writes the file register into security_rule_state,
+// preserving the owning tenant and every timestamp. Returns the number of rows
+// written. A `views` array in an older file is ignored (filePayload no longer
+// carries it).
 func ImportControlPlaneFile(ctx context.Context, db DB, raw []byte) (int, error) {
 	var p filePayload
 	if err := json.Unmarshal(raw, &p); err != nil {
@@ -68,14 +62,7 @@ func ImportControlPlaneFile(ctx context.Context, db DB, raw []byte) (int, error)
 			return 0, fmt.Errorf("secapi: the control-plane file holds a rule override with no rule id (tenant %q)", p.Rules[i].TenantID)
 		}
 	}
-	for i := range p.Views {
-		p.Views[i].TenantID = NormTenant(p.Views[i].TenantID)
-		if p.Views[i].ID == "" {
-			return 0, fmt.Errorf("secapi: the control-plane file holds a saved view with no id (tenant %q)", p.Views[i].TenantID)
-		}
-		p.Views[i].Filters = defaultFilters(p.Views[i].Filters)
-	}
-	if len(p.Rules) == 0 && len(p.Views) == 0 {
+	if len(p.Rules) == 0 {
 		return 0, nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, importTimeout)
@@ -93,24 +80,12 @@ func ImportControlPlaneFile(ctx context.Context, db DB, raw []byte) (int, error)
 				return fmt.Errorf("secapi: import rule state %s (tenant %s): %w", r.RuleID, r.TenantID, err)
 			}
 		}
-		for _, v := range p.Views {
-			at := v.CreatedAt
-			if at.IsZero() {
-				at = time.Now().UTC()
-			}
-			if _, err := tx.Exec(ctx, `INSERT INTO security_saved_views
-			        (id, tenant_id, name, filters, created_by, created_at)
-			    VALUES ($1,$2,$3,$4::jsonb,$5,$6)`,
-				v.ID, v.TenantID, v.Name, string(v.Filters), v.CreatedBy, at); err != nil {
-				return fmt.Errorf("secapi: import saved view %s (tenant %s): %w", v.ID, v.TenantID, err)
-			}
-		}
 		return nil
 	})
 	if err != nil {
 		return 0, err
 	}
-	return len(p.Rules) + len(p.Views), nil
+	return len(p.Rules), nil
 }
 
 // CountFrameworkRows reports how many framework-selection rows the Postgres

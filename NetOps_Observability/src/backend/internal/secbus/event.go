@@ -43,10 +43,13 @@ const SchemaVersion = "1"
 // (the security analogue of the cloud lane's CLOUD_KINDS), NOT a per-rule kind:
 // the specific control/rule identity rides in Attrs, so the engine's kind space
 // stays a small stable vocabulary. Each maps directly onto a Python Signal.kind.
+//
+// The `security_signal` kind (EvidenceClass "signal", the threat-detection
+// lane) was retired with that lane on 2026-12-02: no producer emits it, and a
+// finding of that class is refused here rather than published.
 const (
 	KindPosture  = "security_posture"  // from EvidenceClass "posture"
 	KindExposure = "security_exposure" // from EvidenceClass "exposure"
-	KindSignal   = "security_signal"   // from EvidenceClass "signal"
 )
 
 // EntityTypeDevice is the engine EntityType a security subject grounds as. Host,
@@ -76,7 +79,7 @@ type EvidenceRef struct {
 //	SchemaVersion  → (wire hygiene; not a Signal field)
 //	TenantID       → Signal.tenant_id      (§3a, stamped from the finding)
 //	TS             → Signal.ts             (RFC3339 UTC event time)
-//	Kind           → Signal.kind           (security_posture|_exposure|_signal)
+//	Kind           → Signal.kind           (security_posture|_exposure)
 //	EntityID       → Signal.entity_id      (MANDATORY; the device subject)
 //	EntityType     → Signal.entity_type    ("device")
 //	EntityTokens   → Signal.entity_tokens  (co-location grounding keys)
@@ -116,8 +119,6 @@ func kindForClass(evidenceClass string) (string, error) {
 		return KindPosture, nil
 	case secfindings.EvidenceExposure:
 		return KindExposure, nil
-	case secfindings.EvidenceSignal:
-		return KindSignal, nil
 	default:
 		return "", fmt.Errorf("secbus: finding has no/unknown evidence_class %q", evidenceClass)
 	}
@@ -199,8 +200,8 @@ func entityTokensOf(entityID string, r secfindings.Resource, seam *secfindings.S
 // without the tenant segment two tenants' "spine1" would fold into one row.
 //
 // f.ID is the per-finding discriminator. Without it, a rule that legitimately
-// fires more than once for one device in one scan (e.g. threatlane's
-// per-conversation and per-source detections) would collide onto ONE native_id
+// fires more than once for one device in one scan (e.g. an advisory provider's
+// one finding per CVE) would collide onto ONE native_id
 // and every finding after the first would be indistinguishable — the router
 // would hash them to ONE _id and one would overwrite the other. A producer that
 // emits at most one finding per (rule, device, scan) may leave ID empty: the

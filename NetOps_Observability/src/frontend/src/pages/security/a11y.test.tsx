@@ -16,7 +16,6 @@ const securityFindingTrend = vi.fn();
 const securityExposureStories = vi.fn();
 const correlationTimeline = vi.fn();
 const seams = vi.fn();
-const securityViews = vi.fn();
 // The two panels the overview now embeds: the producer-lane strip and the seam
 // group roll-up, plus the permission read that gates the group state control.
 const securityLaneStatus = vi.fn();
@@ -32,7 +31,6 @@ vi.mock("../../services/api", () => ({
     securityExposureStories: (...a: unknown[]) => securityExposureStories(...a),
     correlationTimeline: (...a: unknown[]) => correlationTimeline(...a),
     seams: (...a: unknown[]) => seams(...a),
-    securityViews: (...a: unknown[]) => securityViews(...a),
     securityLaneStatus: (...a: unknown[]) => securityLaneStatus(...a),
     seamGroups: (...a: unknown[]) => seamGroups(...a),
     permissions: (...a: unknown[]) => permissions(...a),
@@ -54,7 +52,6 @@ beforeEach(() => {
   securityExposureStories.mockResolvedValue([STORY]);
   correlationTimeline.mockRejectedValue(new Error("none"));
   seams.mockResolvedValue(SEAMS);
-  securityViews.mockResolvedValue([]);
   // Dormant lane (the shipped default) and no recorded seam groups.
   securityLaneStatus.mockRejectedValue(new Error("404 Not Found: "));
   seamGroups.mockResolvedValue([]);
@@ -67,7 +64,7 @@ describe("Security Overview a11y", () => {
     expect(await screen.findByRole("list", { name: /exposure management pipeline/i })).toBeTruthy();
     expect(screen.getByRole("region", { name: /assessment coverage/i })).toBeTruthy();
     expect(screen.getByRole("table", { name: /verdict trend by day/i })).toBeTruthy();
-    for (const lane of ["Hardening & posture", "Seam exposure", "Threat detections", "Standards coverage"]) {
+    for (const lane of ["Hardening & posture", "Seam exposure", "Standards coverage"]) {
       expect(screen.getByRole("region", { name: lane })).toBeTruthy();
     }
   });

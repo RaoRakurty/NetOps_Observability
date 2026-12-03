@@ -4221,9 +4221,14 @@ export function unrecognizedParams(q: UnrecognizedQuery = {}): string {
 // The whole family is dormant unless the backend feature flag is on; a 404/501
 // is the "not enabled" answer, not a failure (see classifyError in pages/config).
 
-/** Drift verdict. "unknown" is an HONEST answer — never captured, or no golden
- *  baseline to compare against. It is an absence of assessment, not "clean". */
+/** A VERSION's timeline verdict (what this capture was, versus the one before
+ *  it and the golden). "unknown" = a failed capture. Not the device's sync. */
 export type ConfigDrift = "in_sync" | "changed" | "drifted" | "unknown";
+
+/** The device's SYNC verdict (owner 2026-12-02): is the running configuration
+ *  the golden one? `changed` is never a sync state. "unknown" carries a reason
+ *  (last_error) and is an absence of assessment, never "clean". */
+export type SyncState = "in_sync" | "drifted" | "no_baseline" | "unknown";
 
 export type ConfigVersion = {
   sha: string;
@@ -4278,14 +4283,42 @@ export type ConfigGoldenResult = { device_id: string; golden_sha: string; golden
 
 export type ConfigStatus = {
   device_id: string;
+  /** The SYNC verdict (SyncState); untrusted — coerce with syncOf(). */
   state: string;
   last_capture_at?: string;
   last_sha?: string;
   golden_sha?: string | null;
+  /** The reason the verdict is unknown (a failed check or capture). */
   last_error?: string;
   next_scheduled_at?: string;
-  /** True while a capture of this device is in flight ("Back up now" polls it). */
+  /** True while a BACKUP of this device is in flight ("Back up now" polls it). */
   capturing?: boolean;
+  /** True while a SYNC CHECK of this device is in flight ("Sync now" polls it). */
+  checking?: boolean;
+  /** When the verdict was last computed (a check or a backup). */
+  last_checked_at?: string | null;
+  /** The last full comparison that found the device in sync. */
+  last_verified_at?: string | null;
+  /** scheduled | manual:<principal> | hint:<source> | the backup's trigger. */
+  checked_by?: string;
+  /** "check" (read-only, nothing stored) or "backup". */
+  check_method?: string;
+  /** When the device entered "drifted"; null otherwise. */
+  drift_since?: string | null;
+  /** A golden-vs-observed diff can be shown (configSyncDiff). */
+  diff_available?: boolean;
+};
+
+/** GET /api/devices/{id}/config/sync/diff — golden (from) vs observed (to). */
+export type ConfigSyncDiff = ConfigDiffResult & { observed_at?: string };
+
+/** GET/PUT /api/config/sync-settings — platform-wide; write is platform owner only. */
+export type ConfigSyncSettings = {
+  cadence_minutes: number;
+  allowed: number[];
+  can_edit: boolean;
+  updated_by?: string;
+  updated_at?: string | null;
 };
 
 export type ConfigDriftRow = ConfigStatus & { device_name: string };
@@ -7078,12 +7111,6 @@ export const api = {
     request<ClickHouseResponse>(
       `/api/flows/topn?by=${by}&since=${legacyFlowSince(sinceSeconds)}s&limit=${limit}${type ? `&type=${type}` : ""}${flowQS(filters)}`,
     ),
-  // Flow fan-out for threat detection: per-source distinct dst hosts/ports
-  // (scan signal). sort=hosts (horizontal) | ports (vertical).
-  flowsFanout: (sort: "hosts" | "ports" = "hosts", sinceSeconds = 3600, limit = 15, type = "", filters?: FlowFilters) =>
-    request<ClickHouseResponse>(
-      `/api/flows/fanout?sort=${sort}&since=${legacyFlowSince(sinceSeconds)}s&limit=${limit}${type ? `&type=${type}` : ""}${flowQS(filters)}`,
-    ),
   // Batch app-name resolution (#81 P3G): visible IPs → {ip: {app, source,
   // confidence}} through the unified resolver. Unresolved IPs are OMITTED from
   // the response. Callers should go through services/appNames.ts (debounce +
@@ -8270,13 +8297,6 @@ export const api = {
       body: JSON.stringify(updates.map((u) => ({ framework_id: u.framework_id, enabled: u.enabled }))),
     }),
   securityCompliance: () => request<SecCompliance>("/api/security/compliance"),
-  securityViews: () => request<SecSavedView[]>("/api/security/views"),
-  securityViewCreate: (name: string, filters: SecFindingQuery) =>
-    request<SecSavedView>("/api/security/views", {
-      method: "POST", body: JSON.stringify({ name, filters }),
-    }),
-  securityViewDelete: (id: string) =>
-    request<void>(`/api/security/views/${encodeURIComponent(id)}`, { method: "DELETE" }),
 
   // ---------- Sessions (admin: live session listing + revocation) ----------
   listSessions: (user?: string) =>
@@ -8617,6 +8637,25 @@ export const api = {
     }),
   configStatus: (deviceId: string) =>
     request<ConfigStatus>(`/api/devices/${encodeURIComponent(deviceId)}/config/status`),
+  /**
+   * "Sync now": one read-only comparison with the golden baseline; stores no
+   * version. 202 + {job_id,status}; 429 when the device is busy; 409 + {error,
+   * code?} when sync is off or the check cannot start (code backup_login_missing).
+   */
+  configSync: (deviceId: string) =>
+    request<ConfigBackupJob>(`/api/devices/${encodeURIComponent(deviceId)}/config/sync`, {
+      method: "POST",
+    }),
+  /** Golden vs the observed running configuration of a DRIFTED device (404 otherwise). */
+  configSyncDiff: (deviceId: string) =>
+    request<ConfigSyncDiff>(`/api/devices/${encodeURIComponent(deviceId)}/config/sync/diff`),
+  /** How often sync checks every device (platform-wide). */
+  configSyncSettings: () => request<ConfigSyncSettings>("/api/config/sync-settings"),
+  configSetSyncSettings: (cadenceMinutes: number) =>
+    request<ConfigSyncSettings>("/api/config/sync-settings", {
+      method: "PUT",
+      body: JSON.stringify({ cadence_minutes: cadenceMinutes }),
+    }),
   /** The backup login for the caller's own scope (§3a: no tenant parameter). */
   configBackupLogin: () => request<BackupLoginView>("/api/config/backup-login"),
   configSetBackupLogin: (body: BackupLoginInput) =>
@@ -11499,7 +11538,7 @@ export type SecFinding = {
   uid?: string;
   time: string;
   source?: string;
-  evidence_class?: string;  // posture | exposure | signal (threat lane) …
+  evidence_class?: string;  // posture | exposure (signal: the removed threat lane's stored rows)
   status?: string;
   status_id: number;
   standards?: string[];
@@ -11534,10 +11573,9 @@ export type SecFindingQuery = {
   framework?: string;
   device?: string;
   /**
-   * Comma-separated evidence lanes (posture / exposure / signal / threat). The
-   * server folds "threat" and "signal" onto the one threat lane, so a page that
-   * wants detections asks for the lane HERE rather than keeping the ones it
-   * recognises out of a page of every lane.
+   * Comma-separated evidence lanes (posture / exposure). A page that wants
+   * one lane asks for it HERE rather than keeping the rows it recognises out
+   * of a page of every lane.
    */
   evidence_class?: string;
   q?: string;
@@ -11622,7 +11660,6 @@ export type SecRule = {
   family: string;
   enabled: boolean;
   fidelity: string;
-  mitre?: string[];
   seam_aware: boolean;
 };
 /** PUT body — enablement only; the server owns every other field. */
@@ -11722,13 +11759,6 @@ export type SecCompliance = {
   current_findings: number;
   truncated?: boolean;
   notes?: Record<string, string>;
-};
-
-/** GET/POST/DELETE /api/security/views — a named, saved filter set. */
-export type SecSavedView = {
-  id: string;
-  name: string;
-  filters: SecFindingQuery;
 };
 
 // ── Iris AI ───────────────────────────────────────────────────────────────

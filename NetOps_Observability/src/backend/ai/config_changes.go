@@ -112,8 +112,9 @@ type ChangeQuery struct {
 type DeviceChange struct {
 	DeviceID   string
 	DeviceName string
-	// State is the drift verdict this capture produced: in_sync | changed |
-	// drifted | unknown (internal/configdrift's closed vocabulary).
+	// State is the device's sync verdict (internal/configdrift's closed
+	// vocabulary: in_sync | drifted | no_baseline | unknown), or a version's
+	// timeline verdict (which may also be `changed`) on a per-device history.
 	State string
 	// SHA / PreviousSHA fingerprint the configuration this change produced and
 	// the one before it. PreviousSHA is empty for the first capture ever taken.
@@ -282,7 +283,9 @@ func changeLine(c DeviceChange) string {
 	case c.State == "unknown" && c.Error == "":
 		return name + " — configuration has never been captured, so no change history exists"
 	case c.State == "unknown":
-		return name + " — configuration state unknown; the last capture failed: " + c.Error
+		return name + " — configuration state unknown; the last check failed: " + c.Error
+	case c.State == "no_baseline" && c.ChangedAt.IsZero():
+		return name + " — no golden baseline is set, so its configuration is not compared with one"
 	}
 	when := "at an unrecorded time"
 	if !c.ChangedAt.IsZero() {
@@ -293,6 +296,8 @@ func changeLine(c DeviceChange) string {
 		verdict = "drifted from its golden baseline"
 	} else if c.State == "in_sync" {
 		verdict = "in sync with its baseline"
+	} else if c.State == "no_baseline" {
+		verdict = "changed (no golden baseline to compare with)"
 	}
 	out := fmt.Sprintf("%s — %s %s", name, verdict, when)
 	if c.Added > 0 || c.Removed > 0 {

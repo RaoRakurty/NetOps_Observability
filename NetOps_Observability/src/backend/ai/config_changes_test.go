@@ -139,7 +139,7 @@ func TestChangeLineNeverCallsUncapturedUnchanged(t *testing.T) {
 		t.Fatalf("got %q", never)
 	}
 	failed := changeLine(DeviceChange{DeviceName: "edge-1", State: "unknown", Error: "ssh timeout"})
-	if !strings.Contains(failed, "last capture failed: ssh timeout") {
+	if !strings.Contains(failed, "last check failed: ssh timeout") {
 		t.Fatalf("got %q", failed)
 	}
 }

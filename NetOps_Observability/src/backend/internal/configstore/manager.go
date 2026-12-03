@@ -41,11 +41,19 @@ type CaptureEvent struct {
 	GoldenSHA string
 	Golden    string
 	HasGolden bool
+	// GoldenUnreadable is true when a golden baseline IS set but its sealed
+	// text could not be opened. HasGolden is false then, and a consumer must not
+	// read that as "no baseline": the honest sync verdict is unknown.
+	GoldenUnreadable bool
 
 	// BaselineSet is true when THIS capture just became the device's automatic
 	// golden baseline (it had none; owner decision 2026-12-01). GoldenSHA == SHA
 	// then, and the verdict for the capture is in_sync: it IS the baseline.
 	BaselineSet bool
+
+	// Trigger is what started THIS capture (TriggerScheduled or
+	// ManualTrigger(subject)) — the sync verdict's checked_by.
+	Trigger string
 }
 
 // DriftVerdict is what a drift consumer concluded. State is one of the Drift*
@@ -90,6 +98,9 @@ type CaptureFailure struct {
 	Tenant string
 	At     time.Time
 	Reason string // already scrubbed
+	// Trigger is what started the failed capture (TriggerScheduled or
+	// ManualTrigger(subject)), so the sync verdict it produces says who asked.
+	Trigger string
 }
 
 // FailureObserver is the failure half of the consumer seam.
@@ -270,7 +281,7 @@ type Manager struct {
 	// at a time, ticker and manual alike — two SSH sessions racing to write the
 	// same version row is exactly the overlap §9 forbids.
 	flightMu sync.Mutex
-	inflight map[string]string // device id → job id
+	inflight map[string]claimEntry // device id → the claim holding it
 
 	interval time.Duration
 	keep     int
@@ -289,7 +300,7 @@ func New(d Deps) (*Manager, error) {
 	}
 	m := &Manager{
 		deps:     d,
-		inflight: map[string]string{},
+		inflight: map[string]claimEntry{},
 		interval: d.Interval,
 		keep:     clampKeep(d.KeepVersions),
 		timeout:  d.CaptureTimeout,
@@ -397,16 +408,33 @@ func (m *Manager) Sweep(ctx context.Context) int {
 
 // ── capture ─────────────────────────────────────────────────────────────────
 
+// The two kinds of work that hold a device's single-flight claim. A backup
+// (scheduled or manual capture) and a sync check (internal/configdrift's
+// read-only comparison with the golden baseline) both dial the device, so they
+// share ONE claim: two SSH sessions to the same box at once is the overlap §9
+// forbids, whichever module opened them.
+const (
+	claimBackup = "backup"
+	claimCheck  = "check"
+)
+
+// claimEntry is one held claim: the job id the API hands back and what kind of
+// work holds it (the status endpoint tells "capturing" from "checking").
+type claimEntry struct {
+	job  string
+	kind string
+}
+
 // claim takes the single-flight claim for a device, minting the job id. ok=false
 // is the 429 condition.
-func (m *Manager) claim(deviceID string) (string, bool) {
+func (m *Manager) claim(deviceID, kind string) (string, bool) {
 	m.flightMu.Lock()
 	defer m.flightMu.Unlock()
 	if _, busy := m.inflight[deviceID]; busy {
 		return "", false
 	}
 	job := newJobID()
-	m.inflight[deviceID] = job
+	m.inflight[deviceID] = claimEntry{job: job, kind: kind}
 	return job, true
 }
 
@@ -416,12 +444,30 @@ func (m *Manager) release(deviceID string) {
 	delete(m.inflight, deviceID)
 }
 
-// InFlight reports whether a capture is running for a device (tests + the 429).
+// InFlight reports whether ANY claimed work (a capture or a sync check) is
+// running for a device (tests + the 429).
 func (m *Manager) InFlight(deviceID string) bool {
 	m.flightMu.Lock()
 	defer m.flightMu.Unlock()
 	_, busy := m.inflight[deviceID]
 	return busy
+}
+
+// Capturing reports whether a BACKUP of this device is in flight. "Back up now"
+// polls it through the status endpoint's `capturing`.
+func (m *Manager) Capturing(deviceID string) bool { return m.inFlightKind(deviceID) == claimBackup }
+
+// Checking reports whether a SYNC CHECK of this device is in flight. "Sync now"
+// polls it through the status endpoint's `checking`.
+func (m *Manager) Checking(deviceID string) bool { return m.inFlightKind(deviceID) == claimCheck }
+
+func (m *Manager) inFlightKind(deviceID string) string {
+	if m == nil {
+		return ""
+	}
+	m.flightMu.Lock()
+	defer m.flightMu.Unlock()
+	return m.inflight[deviceID].kind
 }
 
 func newJobID() string {
@@ -438,7 +484,7 @@ func newJobID() string {
 // claim per device, and a retention prune at the end.
 func (m *Manager) Capture(ctx context.Context, dev Device, tenant, trigger string) (Version, error) {
 	tenant = NormTenant(tenant)
-	job, ok := m.claim(dev.ID)
+	job, ok := m.claim(dev.ID, claimBackup)
 	if !ok {
 		m.deps.Metrics.RecordRun(OutcomeSkipped)
 		return Version{}, ErrInFlight
@@ -456,18 +502,37 @@ func (m *Manager) CaptureClaimed(ctx context.Context, dev Device, tenant, trigge
 
 // ClaimFor takes the single-flight claim without capturing (the manual 202
 // path). Release MUST be called by the caller.
-func (m *Manager) ClaimFor(deviceID string) (string, bool) { return m.claim(deviceID) }
+func (m *Manager) ClaimFor(deviceID string) (string, bool) { return m.claim(deviceID, claimBackup) }
+
+// ClaimForCheck takes the SAME per-device claim for a sync check
+// (internal/configdrift), so a check and a backup never dial one device at the
+// same time. Release MUST be called by the caller.
+func (m *Manager) ClaimForCheck(deviceID string) (string, bool) { return m.claim(deviceID, claimCheck) }
 
 // Release drops a claim taken by ClaimFor.
 func (m *Manager) Release(deviceID string) { m.release(deviceID) }
 
-func (m *Manager) captureClaimed(ctx context.Context, dev Device, tenant, trigger, job string) (Version, error) {
-	now := m.deps.Now().UTC()
+// ReadRunning pulls ONE device's running configuration over the read-only
+// gateway and returns it NORMALIZED, with the vendor its normalizer used. It is
+// the device-facing half of a capture, shared by the backup (captureClaimed) and
+// the sync check (internal/configdrift), so both read a device the same way:
+// the profile's one capture command, a PTY shell only for a CLI with no SSH
+// exec, the byte cap, the capture timeout, and the two refusals below.
+//
+// It STORES NOTHING and records nothing: no version row, no blob, no failure
+// row, no audit. What a failure means is the caller's to record — a backup files
+// it on the timeline, a sync check turns it into an `unknown` verdict.
+//
+// The caller MUST hold the device's single-flight claim (ClaimFor /
+// ClaimForCheck / Capture's own), so two sessions never dial one device.
+func (m *Manager) ReadRunning(ctx context.Context, dev Device) (string, Vendor, error) {
+	if m == nil {
+		return "", "", ErrDisabled
+	}
 	vendor := VendorFromPlatform(dev.Platform())
 	cmd, bound := CaptureCommand(vendor)
 	if !bound {
-		m.recordFailure(ctx, dev, tenant, now, ErrNoVendor, trigger, job)
-		return Version{}, ErrNoVendor
+		return "", vendor, ErrNoVendor
 	}
 
 	runCtx, cancel := context.WithTimeout(ctx, m.timeout)
@@ -479,8 +544,7 @@ func (m *Manager) captureClaimed(ctx context.Context, dev Device, tenant, trigge
 		// command, with its closed pager-off suffix, through a PTY shell.
 		ig, ok := m.deps.Gateway.(InteractiveGateway)
 		if !ok {
-			m.recordFailure(ctx, dev, tenant, now, ErrInteractiveUnsupported, trigger, job)
-			return Version{}, ErrInteractiveUnsupported
+			return "", vendor, ErrInteractiveUnsupported
 		}
 		if suffix != "" {
 			cmd = cmd + " " + suffix
@@ -490,21 +554,27 @@ func (m *Manager) captureClaimed(ctx context.Context, dev Device, tenant, trigge
 		raw, err = m.deps.Gateway.Run(runCtx, dev, cmd, MaxCaptureBytes)
 	}
 	if err != nil {
-		m.recordFailure(ctx, dev, tenant, now, err, trigger, job)
-		return Version{}, err
+		return "", vendor, err
 	}
 
 	normalized := Normalize(vendor, raw)
 	if strings.TrimSpace(normalized) == "" {
-		err := ErrEmptyConfig
-		m.recordFailure(ctx, dev, tenant, now, err, trigger, job)
-		return Version{}, err
+		return "", vendor, ErrEmptyConfig
 	}
 	// A CLI that REFUSED the command (exit zero, diagnostic on stdout — EOS
 	// answers a privilege-1 `show running-config` exactly this way) must fail
-	// the capture, never be stored as a version. See looksLikeCLIRefusal.
+	// the read, never be stored or compared as a configuration. See
+	// looksLikeCLIRefusal.
 	if line, refused := looksLikeCLIRefusal(normalized); refused {
-		err := fmt.Errorf("%w: %s", ErrCLIRefused, line)
+		return "", vendor, fmt.Errorf("%w: %s", ErrCLIRefused, line)
+	}
+	return normalized, vendor, nil
+}
+
+func (m *Manager) captureClaimed(ctx context.Context, dev Device, tenant, trigger, job string) (Version, error) {
+	now := m.deps.Now().UTC()
+	normalized, vendor, err := m.ReadRunning(ctx, dev)
+	if err != nil {
 		m.recordFailure(ctx, dev, tenant, now, err, trigger, job)
 		return Version{}, err
 	}
@@ -528,7 +598,18 @@ func (m *Manager) captureClaimed(ctx context.Context, dev Device, tenant, trigge
 	}
 
 	outcome := OutcomeUnchanged
-	if hasPrev && prev.SHA == sha {
+	unchanged := hasPrev && prev.SHA == sha
+	if hasPrev && !unchanged {
+		// A different sha is not yet a different configuration: the previous
+		// version may have been sealed by an older normalizer (Equivalent).
+		// Treating that as new would store a duplicate, announce a change to
+		// the change ledger and flip the device to drifted — none of which
+		// happened on the device. An unreadable previous stays "changed".
+		if txt, oerr := m.open(tenant, prev); oerr == nil && Equivalent(txt, normalized) {
+			unchanged = true
+		}
+	}
+	if unchanged {
 		// Content-addressed: an unchanged capture stores NO new blob, it just
 		// re-stamps the existing row's captured_at ("last verified").
 		ver = prev
@@ -567,7 +648,7 @@ func (m *Manager) captureClaimed(ctx context.Context, dev Device, tenant, trigge
 	}
 
 	// Hand the capture to the drift consumer, then stamp its verdict on the row.
-	verdict := m.observe(ctx, dev, tenant, vendor, now, ver, normalized, prev, hasPrev, golden, hasGolden, baselineSet)
+	verdict := m.observe(ctx, dev, tenant, vendor, now, trigger, ver, normalized, prev, hasPrev, golden, hasGolden, baselineSet)
 	if verdict.State != "" {
 		ver.Drift, ver.Added, ver.Removed = verdict.State, verdict.Added, verdict.Removed
 		if err := m.deps.Store.RecordDrift(ctx, tenant, false, dev.ID, ver.SHA,
@@ -656,14 +737,14 @@ func (m *Manager) autoBaseline(ctx context.Context, deviceID, tenant string, ver
 
 // observe reads the previous/golden plaintext (unsealing only what the consumer
 // needs) and asks the drift observer for a verdict.
-func (m *Manager) observe(ctx context.Context, dev Device, tenant string, vendor Vendor, now time.Time,
+func (m *Manager) observe(ctx context.Context, dev Device, tenant string, vendor Vendor, now time.Time, trigger string,
 	ver Version, normalized string, prev Version, hasPrev bool, golden Version, hasGolden, baselineSet bool) DriftVerdict {
 	if m.deps.OnCapture == nil {
 		return DriftVerdict{}
 	}
 	ev := CaptureEvent{
 		Device: dev, Tenant: tenant, Vendor: vendor, CapturedAt: now,
-		SHA: ver.SHA, Current: normalized, BaselineSet: baselineSet,
+		SHA: ver.SHA, Current: normalized, BaselineSet: baselineSet, Trigger: trigger,
 	}
 	if hasPrev {
 		ev.HasPrevious, ev.PreviousSHA = true, prev.SHA
@@ -765,7 +846,7 @@ func (m *Manager) recordFailure(ctx context.Context, dev Device, tenant string, 
 			"device": dev.ID, "error": m.deps.Scrub(err.Error())})
 	}
 	if m.deps.OnFailure != nil {
-		m.deps.OnFailure(ctx, CaptureFailure{Device: dev, Tenant: tenant, At: now, Reason: reason})
+		m.deps.OnFailure(ctx, CaptureFailure{Device: dev, Tenant: tenant, At: now, Reason: reason, Trigger: trigger})
 	}
 	m.auditCapture(tenant, dev.ID, "config_backup_capture_failed", map[string]any{
 		"trigger": trigger, "job_id": job, "reason": reason,

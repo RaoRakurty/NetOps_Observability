@@ -90,8 +90,81 @@
           "pan-os"
         ]
       },
-      "hardening": {},
-      "threat": {}
+      "hardening": {}
+    }
+  ],
+  "advisory_sources": [
+    {
+      "id": "paloalto-rss",
+      "kind": "rss",
+      "role": "trigger",
+      "url": "https://security.paloaltonetworks.com/rss.xml",
+      "human_url": "https://security.paloaltonetworks.com/",
+      "index": "rss",
+      "ua": "go_default",
+      "cadence": "6h",
+      "delta": [
+        "etag",
+        "rss_guid"
+      ],
+      "auth": "none",
+      "redistribution": "tlp_clear",
+      "platforms": [
+        "pan-os"
+      ],
+      "confidence": "verified_live",
+      "verified_at": "2026-12-02",
+      "notes": "25 items"
+    },
+    {
+      "id": "paloalto-csaf",
+      "kind": "csaf",
+      "role": "primary",
+      "url": "https://security.paloaltonetworks.com/.well-known/csaf/",
+      "fetch_prefixes": [
+        "https://security.paloaltonetworks.com/.well-known/csaf/"
+      ],
+      "human_url": "https://security.paloaltonetworks.com/",
+      "index": "index_txt",
+      "ua": "go_default",
+      "cadence": "168h",
+      "delta": [
+        "content_hash",
+        "tracking_version"
+      ],
+      "auth": "none",
+      "redistribution": "tlp_clear",
+      "platforms": [
+        "pan-os"
+      ],
+      "product_hints": {
+        "pan-os": [
+          "PAN-OS"
+        ]
+      },
+      "confidence": "verified_live",
+      "verified_at": "2026-12-02",
+      "notes": "CSAF 2.1; changes.csv and current_release_date are re-stamped daily — ignore both; robots.txt disallows /json"
+    },
+    {
+      "id": "paloalto-cve5",
+      "kind": "cve5",
+      "role": "backstop",
+      "url": "ref:cve5",
+      "auth": "none",
+      "match": {
+        "cve5_assigners": [
+          "palo_alto"
+        ],
+        "cve5_vendors": [
+          "Palo Alto Networks"
+        ],
+        "cve5_products": [
+          "PAN-OS"
+        ]
+      },
+      "confidence": "verified_live",
+      "verified_at": "2026-12-02"
     }
   ]
 }
