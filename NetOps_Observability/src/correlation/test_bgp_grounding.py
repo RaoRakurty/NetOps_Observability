@@ -479,10 +479,10 @@ def test_dropping_the_topic_makes_the_registration_inert(monkeypatch, rig):
     assert main.evidence_topics_from_env("") == ()
     assert main.evidence_topics_from_env(None) == signals.EVIDENCE_TOPICS
     assert TOPIC in main.evidence_topics_from_env(None)
-    # the security lane alone: bgp is gone, nothing else moves
-    assert main.evidence_topics_from_env("netops.security") == ("netops.security",)
+    # another topic alone: bgp is gone, nothing else moves
+    assert main.evidence_topics_from_env("netops.other") == ("netops.other",)
     # with bgp unsubscribed, the lane dispatch does not reach the handler …
-    monkeypatch.setattr(main, "EVIDENCE_TOPIC_SET", frozenset({"netops.security"}))
+    monkeypatch.setattr(main, "EVIDENCE_TOPIC_SET", frozenset({"netops.other"}))
     received = main.EVIDENCE_EVENTS_RECEIVED
     asyncio.run(main._handle_lane(TOPIC, envelope()))
     assert main.EVIDENCE_EVENTS_RECEIVED == received

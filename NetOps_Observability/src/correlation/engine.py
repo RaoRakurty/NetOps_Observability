@@ -70,7 +70,19 @@ from signals import (
 from verdicts import Verdict as GateVerdict
 from verdicts import VerdictTier
 
-ENGINE_SEMVER = "3.11.0"  # 3.11.0 = security PR0: threat detections retired (owner 2026-12-02).
+ENGINE_SEMVER = "3.12.0"  # 3.12.0 = security decoupled: no security verdict is evidence (owner 2026-12-03).
+# 3.12.0 (owner decisions 2026-12-03, security T2, INVARIANTS §48): security is
+# self-contained. Stage [1] removes the `security` evidence class (netops.security:
+# security_posture / security_exposure and their clears) from signals.EVIDENCE_CLASSES,
+# so the default CORR_EVIDENCE_TOPICS no longer subscribes to netops.security and a
+# stray security record dead-letters; stage [5] drops STANDING_SECURITY_KINDS (and its
+# corr_security_standing_finding_singletons_total counter: no such node can exist);
+# stage [6] removes `sig.ent.security.exposure-story` and `...hardening-drift-story`
+# (the firewall / NAT / WAF / proxy `sig.ent.security.*` network-fault templates stay);
+# stage [7] layers.py / coverage.py drop the security kinds; the security plane stays
+# in verdicts.SUPPORT_PLANE_MODALITIES as a fail-closed rule (no producer reaches it).
+# The catalog version moves, so every open object re-versions once. NOTE: draft PR
+# #450 (P6-H) claims a bump too and must re-bump to 3.13.0 on rebase.
 # 3.11.0 (owner decisions 2026-12-02, security PR0, INVARIANTS §42): stage [6] removes
 # `sig.ent.security.threat-signal-story` (494 of the lab's 496 CONFIRMED objects, mostly
 # fired on Correlix's own polling traffic); stage [7] drops the D1 exception that let a
@@ -3739,43 +3751,6 @@ def admin_link_change_metric_lines() -> tuple[str, ...]:
     )
 
 
-# Owner D3 (2026-11-11): standing security findings — a failed hardening control,
-# a known exposure — are properties of a device, not events. A component made of
-# nothing else opens no object by itself, whatever its severity or edges; the
-# evidence stays in the window and corr_signals, so a grounded network fault
-# later folds it in as context. (The dated `security_signal` detection kind was
-# retired with the threat-detection lane on 2026-12-02; no producer emits it.)
-STANDING_SECURITY_KINDS: frozenset[str] = frozenset({"security_posture", "security_exposure"})
-
-
-def _standing_findings_only(comp: tuple[Node, ...]) -> bool:
-    """True when every node of the component is a standing security finding."""
-    return bool(comp) and all(n.kind in STANDING_SECURITY_KINDS for n in comp)
-
-
-_STANDING_FINDING_SINGLETONS_TOTAL = 0
-
-
-def _count_standing_finding_singleton() -> None:
-    global _STANDING_FINDING_SINGLETONS_TOTAL
-    _STANDING_FINDING_SINGLETONS_TOTAL += 1
-
-
-def standing_finding_singletons_total() -> int:
-    return _STANDING_FINDING_SINGLETONS_TOTAL
-
-
-def standing_finding_metric_lines() -> tuple[str, ...]:
-    """The counter's exposition lines; the name is owned by the module that counts."""
-    return (
-        ("# HELP corr_security_standing_finding_singletons_total Cohort touches of a "
-         "component made only of standing security findings (posture / exposure), "
-         "which opens no object by itself (owner D3). The evidence is kept."),
-        "# TYPE corr_security_standing_finding_singletons_total counter",
-        f"corr_security_standing_finding_singletons_total {_STANDING_FINDING_SINGLETONS_TOTAL}",
-    )
-
-
 # Owner 2026-11-24 (ENGINE_SEMVER 3.7.0, "volume = context"): a traffic-volume
 # change — an interface octet-rate episode, a flow-volume episode — is LOAD, not a
 # fault (backups, an app push, an idle link waking up). The episode is capped at
@@ -4094,12 +4069,6 @@ def run_window(
         comp_keys = {n.key for n in comp}
         comp_edges = tuple(e for k in sorted(comp_keys)
                            for e in edges_by_from.get(k, ()))
-        if _standing_findings_only(comp):
-            # Owner D3: background, not an incident. Counted where a cohort
-            # touches it; the signals stay in the window and corr_signals.
-            if cohort_keys is None or not cohort_keys.isdisjoint(comp_keys):
-                _count_standing_finding_singleton()
-            continue
         if _volume_context_only(comp):
             # 3.7.0: traffic volume is context, not an incident. Counted where a
             # cohort touches it; the signals stay in the window and corr_signals.

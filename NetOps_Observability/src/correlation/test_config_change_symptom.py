@@ -78,7 +78,8 @@ CONSUMING_TEMPLATES = frozenset({
     "sig.ent.access.ospf-adjacency-flap",
     "sig.ent.fabric.isis-adjacency-flap",
     "sig.ent.wan-edge.controller-change-induced",
-    "sig.ent.security.hardening-drift-story",
+    # sig.ent.security.hardening-drift-story consumed it too until 3.12.0
+    # (2026-12-03) removed the security stories.
 })
 
 

@@ -138,8 +138,9 @@ def test_change_induced_requires_any_change_and_a_fault(family_on) -> None:
 def test_every_what_changed_clause_widens_and_stays_optional(family_on) -> None:
     widened = {t.id for t in C.builtin_catalog().enabled_templates() for c in t.requires
                if c.kinds() == CONFIG_CHANGE_KIND_SET and c.optional}
-    assert {BGP_FLAP, "sig.ent.access.ospf-adjacency-flap", "sig.ent.fabric.isis-adjacency-flap",
-            "sig.ent.security.hardening-drift-story"} <= widened
+    # (sig.ent.security.hardening-drift-story carried one until 3.12.0 removed it.)
+    assert {BGP_FLAP, "sig.ent.access.ospf-adjacency-flap",
+            "sig.ent.fabric.isis-adjacency-flap"} <= widened
 
 
 # ── any source reaches change-induced ─────────────────────────────────────────

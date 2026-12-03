@@ -241,7 +241,7 @@ def replay_fixture_through_engine(name: str, monkeypatch=None):
             signals.extend(normalize_metric_event(item["event"], tenant, T0,
                                                   item.get("detected")))
         elif lane == "evidence":
-            # The evidence bus (netops.security / netops.bgp): the exact
+            # The evidence bus (netops.bgp since 3.12.0): the exact
             # secbus/bgpwatch envelope through the production adapter.
             from signals import evidence_signal_from_event
             signals.append(evidence_signal_from_event(item["event"], tenant))

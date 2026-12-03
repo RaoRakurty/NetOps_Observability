@@ -71,23 +71,17 @@ def test_no_lane_produces_tenant_wide_grounding():
                 f"{sig.kind} emitted forbidden grounding token {tok!r}")
 
 
-def test_a_security_exposure_is_background_in_the_persisted_blob():
-    """Owner D1/D2 (2026-11-11), from raw wire events: the secbus envelope and a
-    device syslog BGP drop on one device. The persisted hypotheses blob carries
-    "context_story": true on the exposure story (the UI / PDF / Iris contract for
-    the "Background on this device (not a cause)" band), a causal template leads,
-    and the security finding anchors nothing."""
-    import json
-    signals, snaps, _ = replay_fixture_through_engine("security_exposure_beside_bgp_fault.json")
-    assert {s.kind for s in signals} == {"security_exposure", "bgp_adjacency_change"}
-    snap = next(s for s in snaps
-                if any(x.kind == "security_exposure" for n in s.nodes for x in n.signals))
-    blob = json.loads(snap.to_object_row(1)["hypotheses"])
-    hyps = {h["id"]: h for h in blob["ranking"]["hypotheses"]}
-    story = hyps["sig.ent.security.exposure-story"]
-    assert story["context_story"] is True
-    top = blob["ranking"]["top_hypothesis"]
-    assert top != "sig.ent.security.exposure-story"
-    assert "context_story" not in hyps[top]
-    assert blob["ranking"]["verdict_tier"] != "confirmed"
-    assert story["verdict"]["verdict_tier"] != "confirmed"
+def test_a_security_envelope_on_the_evidence_lane_is_refused():
+    """3.12.0 (2026-12-03, security is self-contained): the secbus envelope is no
+    longer an evidence class, so the production adapter refuses it — the
+    exposure-beside-a-BGP-drop golden that pinned the "context story" band was
+    removed with the story."""
+    import pytest
+
+    from signals import DeadLetter, evidence_signal_from_event
+    ev = {"schema_version": "1", "tenant_id": "acme", "ts": "2026-11-11T10:00:00Z",
+          "kind": "security_exposure", "entity_id": "edge-r1", "entity_type": "device",
+          "entity_tokens": ["edge-r1"], "severity": "high", "native_id": "n-1",
+          "attrs": {"status": "Fail"}}
+    with pytest.raises(DeadLetter):
+        evidence_signal_from_event(ev, "acme")

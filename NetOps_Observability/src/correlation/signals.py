@@ -1372,42 +1372,19 @@ class EvidenceClassSpec:
 
 
 EVIDENCE_CLASSES: dict[str, EvidenceClassSpec] = {
-    # The fourth evidence class (SECURITY_OBSERVABILITY_HLD §1). Its kinds are
-    # the lane discriminators secbus emits (src/backend/internal/secbus/event.go
-    # Kind*), NOT per-rule kinds: the control/rule identity rides in attrs, so
-    # the engine's kind space stays a small, stable vocabulary.
-    "security": EvidenceClassSpec(
-        name="security",
-        topic="netops.security",
-        # The two `*_clear` kinds: a finding that cleared (owner D2). The
-        # recovery convention: it binds to the finding's entity, build_nodes
-        # skips every *_clear kind, so it never becomes a node, evidence, a
-        # template input or an object (D3).
-        #
-        # `security_signal` / `security_signal_clear` (the threat-detection
-        # lane's dated detections) were RETIRED on 2026-12-02 (owner decision,
-        # INVARIANTS §42): the lane's flow rules fired on Correlix's own polling
-        # traffic and its detections made 494 of the lab's 496 confirmed objects.
-        # No producer emits them; a record of either kind is an unknown kind
-        # and dead-letters (counted), never a node.
-        kinds=frozenset({"security_posture", "security_exposure",
-                         "security_posture_clear", "security_exposure_clear"}),
-        source=Source.SECURITY,
-        modality=ModalityClass.SECURITY,
-        # The witness is the platform's rule/feed evaluator — never the device
-        # under evaluation, so a verdict can never corroborate itself.
-        observer_type=ObserverType.PLATFORM,
-        default_entity_type=EntityType.DEVICE,
-        rule_id_fields=("rule_id", "raw_rule_id", "control_id"),
-        observer_fields=("provider_source", "source"),
-        # Only a FAILING verdict is evidence (owner decision 2026-12-02). The
-        # engine keys a node on the kind alone, so before this a passing control
-        # ("telnet is not enabled", status Pass) became an exposure node exactly
-        # like a failing one. secfindings states the verdict in attrs.status
-        # (Fail | Warning | Pass | Unknown | NotApplicable | Error).
-        verdict_attr="status",
-        evidence_verdicts=frozenset({"fail", "warning"}),
-    ),
+    # The SECURITY class (`netops.security`: security_posture / _exposure and
+    # their clears) was REMOVED on 2026-12-03 (owner decision, ENGINE_SEMVER
+    # 3.12.0, INVARIANTS §48): security is self-contained. A hardening,
+    # compliance, advisory or config-drift VERDICT is a property the security
+    # module reports, never correlation evidence — before it, a failed control
+    # beside an unrelated fault rendered as an "exposure story" on the RCA. The
+    # Go producer writes every verdict to `netops.security.audit` only (the
+    # findings store reads it); a stray `security_*` record on any evidence
+    # topic is an unknown kind and dead-letters (counted), never a node, and
+    # `netops.security` is no longer in the default CORR_EVIDENCE_TOPICS.
+    # Source.SECURITY / ModalityClass.SECURITY stay as enum VALUES because
+    # stored corr_signals rows carry them (ClickHouse Enum8 lockstep).
+    #
     # The BGP routing-observatory lane (src/backend/internal/bgpwatch,
     # `FEATURE_BGP_ALERTS`, default off). Its kinds are the six alertable
     # conditions bgpwatch emits (evidence.go Kind*) — one per condition, with
