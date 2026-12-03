@@ -71,6 +71,13 @@ type Spec struct {
 	MaskTenant string `json:"mask_tenant,omitempty"`
 	MaskCross  bool   `json:"mask_cross,omitempty"`
 
+	// MaskUsernames is the requester's username gate (owner 2026-12-03: only
+	// admin and security roles see who), frozen so the async worker masks the
+	// device accounts exactly as the page did. A spec that sets it can only be
+	// fetched with a username filter (FetchBoundedMasked); without one the
+	// export fails rather than ship the accounts.
+	MaskUsernames bool `json:"mask_usernames,omitempty"`
+
 	// Who asked and under which execution id, frozen for the audit record the
 	// async worker writes when the file is done (the worker has no request).
 	RequestedBy string `json:"requested_by,omitempty"`
@@ -196,9 +203,27 @@ type Data struct {
 // SearchFn is the OpenSearch transport seam (main's env-configured client).
 type SearchFn func(method, path string, body any) (*http.Response, error)
 
+// SourceFilter rewrites one stripped document before it is projected or kept
+// (the username gate, internal/usergate). An error fails the export.
+type SourceFilter func(json.RawMessage) (json.RawMessage, error)
+
+// ErrNoUsernameFilter refuses a spec that must mask usernames when no filter
+// was supplied: the export fails closed.
+var ErrNoUsernameFilter = errors.New("log export: this export must hide device usernames, and no username filter was supplied")
+
 // FetchBounded's vm masks the configured credential values (internal/credscrub)
 // in every document before it is projected or kept; nil masks no value.
 func FetchBounded(ctx context.Context, search SearchFn, spec Spec, start, end time.Time, maxRows, maxBytes int, vm logsecrets.ValueMasker) (Data, error) {
+	return FetchBoundedMasked(ctx, search, spec, start, end, maxRows, maxBytes, vm, nil)
+}
+
+// FetchBoundedMasked is FetchBounded with the username gate: when
+// spec.MaskUsernames is set, users rewrites every document after the
+// credential strip. A gated spec with a nil users is refused.
+func FetchBoundedMasked(ctx context.Context, search SearchFn, spec Spec, start, end time.Time, maxRows, maxBytes int, vm logsecrets.ValueMasker, users SourceFilter) (Data, error) {
+	if spec.MaskUsernames && users == nil {
+		return Data{}, ErrNoUsernameFilter
+	}
 	const batch = 1000
 	index := oslog.TenantIndexPattern(spec.Signal, spec.Tenant, spec.Cross)
 	var data Data
@@ -235,6 +260,11 @@ func FetchBounded(ctx context.Context, search SearchFn, spec Spec, start, end ti
 			source, err := logsecrets.StripSource(h.Source, vm)
 			if err != nil {
 				return data, fmt.Errorf("log export: %w", err)
+			}
+			if spec.MaskUsernames {
+				if source, err = users(source); err != nil {
+					return data, fmt.Errorf("log export: %w", err)
+				}
 			}
 			data.bytes += len(source)
 			data.Rows = append(data.Rows, FlattenSource(source, h.Index))

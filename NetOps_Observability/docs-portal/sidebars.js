@@ -235,6 +235,7 @@ const sidebars = {
         'security/vulnerabilities',
         'security/config-backup',
         'security/config-drift',
+        'security/notifications',
         'security/packet-capture',
         'security/transport-security',
         'security/architecture',

@@ -487,6 +487,15 @@ var routeIsolationLedger = map[string]string{
 	"/api/security/rules":           "scoped", // GET catalog + tenant state; PUT administration:write, owner from the token
 	"/api/security/frameworks":      "scoped", // GET catalogue + tenant selection; PUT administration:write, owner from the token
 	"/api/security/compliance":      "scoped", // per-framework scorecards over the caller's own findings
+	// Security notifications (N1, internal/secnotify): the episodes are the
+	// caller's OWN tenant's (principalTenant; PG tenant_iso FORCE RLS,
+	// migration 0085); a foreign id answers 404 on GET and ack.
+	// security_notify_isolation_test.go. The policy is the closed observation
+	// registry plus the policy numbers — the same for every caller, no tenant
+	// data, readable with infrastructure:read, mutable by nobody.
+	"/api/security/notifications/episodes":  "scoped",
+	"/api/security/notifications/episodes/": "scoped",
+	"/api/security/notifications/policy":    "globalRef",
 	// P3-EMIT producer lane (internal/seclane). Both are per-tenant: the status
 	// list is filtered by principalTenant (a tenant admin sees ONLY its own row;
 	// the cross-tenant platform admin sees every tenant), and the manual trigger

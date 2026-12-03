@@ -27,6 +27,14 @@ headless:
       (auth.go handleOSDGate, isPlatformOwner). nginx calls it, never a browser
       XHR; it emits X-Netbox-User / X-Grafana-User headers, not a document.
 
+  - route: /api/security/notifications
+    reason: >-
+      Security notifier policy matrix and episode/ack API (internal/secnotify,
+      PR #478). Delivery runs server-side through the tenant notification
+      lanes; the Security -> Notifications page that reads this API is the
+      tracked follow-up (docs/TRACKER.md row 501). Remove this entry when the
+      page lands.
+
   - route: /api/exports/view/
     reason: >-
       Token-authenticated artifact link (logs_export.go handleExportView). The
