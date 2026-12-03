@@ -12,9 +12,9 @@ const security = NAV.find((s) => s.id === "security")!;
 const nav = filteredNav(true);
 
 describe("Security section shape", () => {
-  it("carries three leaves in operator order (owner decisions 2026-12-03)", () => {
+  it("carries four leaves in operator order (owner decisions 2026-12-03; Notifications, A5)", () => {
     expect((security.children ?? []).map((l) => l.id)).toEqual([
-      "overview", "advisories", "compliance",
+      "overview", "advisories", "compliance", "notifications",
     ]);
   });
 
@@ -42,7 +42,7 @@ describe("Security section shape", () => {
 
 describe("Security routes resolve", () => {
   it("every leaf is reachable by hash", () => {
-    for (const leaf of ["overview", "advisories", "compliance"]) {
+    for (const leaf of ["overview", "advisories", "compliance", "notifications"]) {
       expect(resolveRoute(`#/security/${leaf}`, nav)).toMatchObject({ section: { id: "security" }, leaf: { id: leaf } });
       expect(landingResolves(`#/security/${leaf}`, nav)).toBe(true);
     }

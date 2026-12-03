@@ -63,6 +63,7 @@ export const ROUTE_CHUNKS: Record<string, () => Promise<unknown>> = {
   // Security CTEM section (P3-T8) — one chunk per route, lazily fetched.
   SecurityOverview: () => import("./pages/security/SecurityOverview"),
   SecurityCompliance: () => import("./pages/security/SecurityCompliance"),
+  SecurityNotifications: () => import("./pages/security/SecurityNotifications"),
   NewMonitor: () => import("./pages/NewMonitor"),
   CommandCenter: () => import("./pages/CommandCenter"),
   ActionQueue: () => import("./pages/ActionQueue"),
@@ -149,6 +150,7 @@ const GraphQLExplorer = lazy(() => import("./tabs/admin").then((m) => ({ default
 const VulnerabilityManagement = lazy(ROUTE_CHUNKS["VulnerabilityManagement"] as () => Promise<{ default: React.ComponentType<any> }>);
 const SecurityOverview = lazy(ROUTE_CHUNKS["SecurityOverview"] as () => Promise<{ default: React.ComponentType<any> }>);
 const SecurityCompliance = lazy(ROUTE_CHUNKS["SecurityCompliance"] as () => Promise<{ default: React.ComponentType<any> }>);
+const SecurityNotifications = lazy(ROUTE_CHUNKS["SecurityNotifications"] as () => Promise<{ default: React.ComponentType<any> }>);
 const NewMonitor = lazy(ROUTE_CHUNKS["NewMonitor"] as () => Promise<{ default: React.ComponentType<any> }>);
 const CommandCenter = lazy(ROUTE_CHUNKS["CommandCenter"] as () => Promise<{ default: React.ComponentType<any> }>);
 // Nav-redesign promotions (2026-08, owner tree): the extracted Action Queue
@@ -415,6 +417,9 @@ export const NAV: NavSection[] = [
           { id: "rules", label: "Rules" },
         ],
       },
+      // Security → Notifications (tracker 501 / A5): who is told, how loudly,
+      // and the recent episodes with acknowledge.
+      { id: "notifications", label: "Notifications", icon: "bell", render: () => <SecurityNotifications /> },
     ],
   },
   // ── Analytics — boards, reports and management trend views ──────────────────

@@ -44,6 +44,7 @@ function stubApi(teams: TeamsShape, sns: SnsShape) {
   vi.spyOn(api, "pagerDutyConfig").mockResolvedValue({ enabled: false, routing_set: false, min_severity: "critical" } as never);
   vi.spyOn(api, "integrations").mockResolvedValue({ integrations: [], inbound_enabled: false } as never);
   vi.spyOn(api, "contactPoints").mockResolvedValue([]);
+  vi.spyOn(api, "alertContacts").mockResolvedValue({ contacts: [], providers: { email: false, sms: "" }, limits: { email: 25, sms: 10 } } as never);
   vi.spyOn(api, "notifyTeams").mockResolvedValue(teams as never);
   vi.spyOn(api, "notifySNS").mockResolvedValue(sns as never);
   vi.spyOn(api, "notifyTeamsUpdate").mockResolvedValue(teams as never);
