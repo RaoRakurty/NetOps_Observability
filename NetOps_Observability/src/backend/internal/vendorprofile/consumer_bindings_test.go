@@ -115,11 +115,20 @@ func TestConfigCaptureVendorResolutionOrder(t *testing.T) {
 		// The srlinux DIALECT must win over its own vendor: "Nokia SR Linux"
 		// contains "nokia", and the nokia family would answer it with SR OS'
 		// `admin display-config` — a command SR Linux does not have.
-		"Nokia SR Linux":       "srlinux",
-		"srlinux 24.3.2":       "srlinux",
-		"Nokia SR Linux 26.3":  "srlinux",
-		"":                     "",
-		"SomeVendor MagicOS 1": "",
+		// Cisco SD-WAN: only Viptela OS models are the interactive viptela
+		// dialect. vManage names IOS-XE cEdges "vedge-<hw>" — they are cisco
+		// (exec capture). Real lab platform texts, 2026-12-02.
+		"cisco Viptela SNMP agent vedge-cloud": "viptela",
+		"cisco Viptela SNMP agent vedge-1000":  "viptela",
+		"cisco vedge-100b":                     "viptela",
+		"cisco Cisco IOS Software [Amsterdam], Virtual XE Software (X86_64_LINUX_IOSD-UNIVERSALK9-M) vedge-CSR-1000v": "cisco",
+		"cisco Catalyst SD-WAN vedge-C8000V": "cisco",
+		"cisco vedge-ISR-4331":               "cisco",
+		"Nokia SR Linux":                     "srlinux",
+		"srlinux 24.3.2":                     "srlinux",
+		"Nokia SR Linux 26.3":                "srlinux",
+		"":                                   "",
+		"SomeVendor MagicOS 1":               "",
 	}
 	reg := Default()
 	for platform, want := range cases {
