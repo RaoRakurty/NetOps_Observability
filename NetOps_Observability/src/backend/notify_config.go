@@ -422,6 +422,38 @@ func snsCredentials() (accessKey, secretKey string, ok bool) {
 	return accessKey, secretKey, accessKey != "" && secretKey != ""
 }
 
+// smtpProvider / twilioProvider / snsProvider hand the platform owner's
+// provider config to the tenant contact senders (notify/tenant_contacts.go),
+// read at send time. The configs carry secrets; they only ever reach the
+// provider request. nil-safe (an unbuilt store has no provider).
+func (s *notifyConfigStore) smtpProvider() (notify.SMTPConfig, bool) {
+	if s == nil {
+		return notify.SMTPConfig{}, false
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.cfg.SMTP, true
+}
+
+func (s *notifyConfigStore) twilioProvider() (notify.TwilioConfig, bool) {
+	if s == nil {
+		return notify.TwilioConfig{}, false
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.cfg.Twilio, true
+}
+
+func (s *notifyConfigStore) snsProvider() (notify.SNSConfig, string, string, bool) {
+	if s == nil {
+		return notify.SNSConfig{}, "", "", false
+	}
+	ak, sk, ok := snsCredentials()
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.cfg.SNS, ak, sk, ok
+}
+
 func (s *notifyConfigStore) emailSenderTo(recipients []string) (*notify.Email, bool) {
 	s.mu.RLock()
 	c := s.cfg.SMTP
