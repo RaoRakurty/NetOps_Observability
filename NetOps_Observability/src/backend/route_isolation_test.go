@@ -924,8 +924,16 @@ var routeIsolationLedger = map[string]string{
 	// requirePlatformAdmin on GET/PUT; tenant/org admins refused
 	// (cors_origins_route_test.go).
 	"/api/platform/cors-origins": "platform",
-	"/api/copilot/config":        "platform",
-	"/api/copilot/config/test":   "platform", // requirePlatformAdmin: tests the platform provider key (C3)
+	// Outbound network (2026-12-03): ONE platform-global record (proxy +
+	// TLS-inspection CAs), requirePlatformAdmin on every route — read, save,
+	// CA add/remove, Test connection, Trust this CA; tenant/org admins
+	// refused (outbound_network_route_test.go).
+	"/api/platform/outbound-network":       "platform",
+	"/api/platform/outbound-network/cas":   "platform",
+	"/api/platform/outbound-network/test":  "platform",
+	"/api/platform/outbound-network/trust": "platform",
+	"/api/copilot/config":                  "platform",
+	"/api/copilot/config/test":             "platform", // requirePlatformAdmin: tests the platform provider key (C3)
 	// Per-tenant ingestion service surface (Wave 1 #2): the cloud-ingest poller's
 	// platform credential (ingest:cloud API key in the global realm). It fans one
 	// poller across EVERY tenant's connectors, so it is platform plumbing by

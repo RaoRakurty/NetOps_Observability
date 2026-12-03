@@ -89,3 +89,11 @@ account masked.
 - `netops_security_notify_observations_total{severity}`
 - `netops_security_notify_errors_total{stage}`
 - `netops_security_notify_last_sweep_timestamp_seconds`
+
+:::tip Behind a proxy or TLS inspection?
+If a channel test fails with *TLS inspection detected* or a proxy error, Correlix probably cannot reach the notification services through your network. Set your
+HTTPS proxy, or trust your TLS-inspection gateway's CA, in **Platform →
+Configuration → Outbound network** — see
+[Outbound network, proxies & TLS inspection](/administration/outbound-network).
+:::
+

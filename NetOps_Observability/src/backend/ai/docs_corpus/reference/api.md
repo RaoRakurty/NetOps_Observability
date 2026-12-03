@@ -9,7 +9,7 @@ sidebar_position: 20
 
 # REST API reference
 
-Correlix publishes 226 documented operations across 22 groups. The table below is generated from the route table the server itself serves, so it cannot drift from the running API.
+Correlix publishes 232 documented operations across 22 groups. The table below is generated from the route table the server itself serves, so it cannot drift from the running API.
 
 Fetch the machine-readable document from your own deployment:
 
@@ -231,6 +231,12 @@ A request without a credential is refused with `401` and the body `{"error":"mis
 |---|---|---|
 | `GET` | `/api/platform/advisory-sources` | Vendor advisory sync status per source (platform owner). |
 | `POST` | `/api/platform/advisory-sources` | Start a vendor advisory sync now (platform owner; at most once a minute). |
+| `GET` | `/api/platform/outbound-network` | Outbound network: the proxy and trusted TLS-inspection CAs every outbound feature uses, and what is in force (platform owner; the proxy password is never returned). |
+| `PUT` | `/api/platform/outbound-network` | Save the outbound proxy mode, address, credentials and connect-directly list (platform owner; audited; applies at once). |
+| `DELETE` | `/api/platform/outbound-network/cas` | Stop trusting an inspection CA, by SHA-256 fingerprint (platform owner; audited). |
+| `POST` | `/api/platform/outbound-network/cas` | Trust inspection CA certificate(s) from PEM (CA certificates only, no private key, ≤64 KiB; platform owner; audited). |
+| `POST` | `/api/platform/outbound-network/test` | Test connection to an allowlisted destination through the configured path: DNS, TCP, proxy, TLS, the presented chain and TLS-inspection detection (platform owner; audited). |
+| `POST` | `/api/platform/outbound-network/trust` | Trust this CA: re-test the destination and trust the presented CA certificate whose fingerprint the administrator confirmed (platform owner; audited). |
 
 ## Protocols
 

@@ -52,6 +52,7 @@ import (
 	"netops/backend/internal/corsallow"
 	"netops/backend/internal/credfp"
 	"netops/backend/internal/credscrub"
+	"netops/backend/internal/egress"
 	"netops/backend/internal/flownames"
 	"netops/backend/internal/ifbridge"
 	"netops/backend/internal/invfacts"
@@ -220,6 +221,7 @@ import (
 	"netops/backend/rcafeedback"
 	"netops/backend/reports"
 	"netops/backend/safego"
+	"netops/backend/safehttp"
 	"netops/backend/sealing"
 	"netops/backend/secapi"
 
@@ -851,6 +853,12 @@ type server struct {
 	platformAlertRouter     *platformalert.Router
 	platformAlertIgnoredEnv []string
 	// VMALERT-WEBHOOK-END
+	// egress is the ONE outbound-network layer (internal/egress, 2026-12-03):
+	// the Outbound network proxy + inspection CAs every outbound client rides;
+	// egressStore is its platform-global record (Platform → Configuration →
+	// Outbound network), applied live to egress on every change.
+	egress      *egress.Manager
+	egressStore *egress.Store
 	// corsAllow is the cross-origin allowlist (internal/corsallow, tracker
 	// 439): the platform admin's saved list, seeded by CORS_ALLOWED_ORIGINS,
 	// read LIVE by withCORS and the WebSocket origin check.
@@ -1209,6 +1217,12 @@ func newServer() *server {
 	// projector publishes to Redis. Opt-in; ICMP raw needs CAP_NET_RAW.
 	pool.Enable("wan-echo", os.Getenv("FEATURE_WAN_ECHO") == "true")
 
+	// The shared outbound-network layer goes in FIRST, before any outbound
+	// client is constructed (the notifier below, the ticketing adapters, the
+	// cloud exchangers): it starts on the installation settings and the saved
+	// record is applied live once the store is readable (buildEgressStore).
+	egressMgr := buildEgressManager()
+
 	notifier := notify.NewDispatcher()
 	// F-22: delivery failures used to be a bare log.Printf and nothing else.
 	// Route them into the structured app log so a lost page is searchable next
@@ -1492,6 +1506,7 @@ func newServer() *server {
 	}
 
 	srv := &server{
+		egress:             egressMgr,
 		features:           features,
 		restart:            featureflags.NewRestartGate(5 * time.Minute),
 		startedAt:          time.Now().UTC(),
@@ -1800,7 +1815,7 @@ func newServer() *server {
 		}
 		srv.bgpWatch = fs
 	}
-	srv.bgpFetch = newBGPFetcher()
+	srv.bgpFetch = newBGPFetcherWith(srv.egress)
 	// BGP-DEPTH-BEGIN — depth wiring (item 10). The ASPA provider is always
 	// present but is the honest no-op unless an operator configured a real one.
 	// The live feed runtime is built only under its flag; Stop() is registered
@@ -1941,6 +1956,9 @@ func newServer() *server {
 			srv.nms = newNMSRuntime(nms.NewNonDurableStore())
 		}
 		srv.nms.SetWirelessStore(srv.wireless) // #128: wireless-inventory sink
+		// Cloud-hosted controllers are reached through the Outbound network
+		// proxy and its inspection CAs; private addresses go direct.
+		srv.nms.SetEgressTransport(srv.egress.RoundTripper(egress.Open("nms-controllers")))
 		// One router = one entity: controller device keys join inventory ids.
 		srv.nmsResolver = &nms.InventoryResolver{}
 		srv.nms.SetDeviceResolver(srv.nmsResolver)
@@ -2104,6 +2122,8 @@ func newServer() *server {
 	// the vault so its secrets open under the platform DEK.
 	srv.platformAlerts, srv.platformAlertRouter, srv.platformAlertIgnoredEnv = srv.buildPlatformAlertRoute()
 	srv.corsAllow = buildCORSAllowlist()
+	// After the vault (the proxy password is sealed under the platform DEK).
+	srv.egressStore = srv.buildEgressStore()
 	srv.notifyCfg = newNotifyConfigStore(envOr("NOTIFY_CONFIG_FILE", "/data/notify_config.json"), srv)
 	// VMALERT-WEBHOOK-BEGIN — the vmalert delivery path. Must come after the
 	// notifier is on srv (it is the fan-out target).
@@ -3092,6 +3112,11 @@ func Run() {
 	// saved on another api replica arrives, and a failed read recovers without
 	// a restart (the last good settings stay in force meanwhile).
 	workers.start("platform-alert-route-refresh", func() { srv.platformAlerts.RefreshLoop(ctx, time.Minute) })
+	// The Outbound network record likewise (a change saved on another replica
+	// arrives within a minute; a failed read keeps the last good record).
+	if srv.egressStore != nil {
+		workers.start("outbound-network-refresh", func() { srv.egressStore.RefreshLoop(ctx, time.Minute) })
+	}
 	// Triggered Iris investigations (tracker 337 N-I2): two run workers drain
 	// the bounded queue; the scheduler queues due schedules every minute.
 	for i := 0; i < irisTriggerWorkers; i++ {
@@ -3800,6 +3825,22 @@ func (s *server) routes(mux *http.ServeMux) {
 	}))
 	mux.HandleFunc("/api/platform/alerting/host-route/test", s.elevatedOnlyMutations(func(w http.ResponseWriter, r *http.Request) {
 		s.platformAlertAPI().HandleTest(w, r)
+	}))
+	// Outbound network (2026-12-03): the proxy and the TLS-inspection CAs
+	// every outbound feature uses, Test connection and Trust this CA.
+	// Platform-global, requirePlatformAdmin on every route; changes, tests
+	// and trusts step up like Features.
+	mux.HandleFunc("/api/platform/outbound-network", s.elevatedOnlyMutations(func(w http.ResponseWriter, r *http.Request) {
+		s.egressAPI().HandleSettings(w, r)
+	}))
+	mux.HandleFunc("/api/platform/outbound-network/cas", s.elevatedOnlyMutations(func(w http.ResponseWriter, r *http.Request) {
+		s.egressAPI().HandleCAs(w, r)
+	}))
+	mux.HandleFunc("/api/platform/outbound-network/test", s.elevatedOnlyMutations(func(w http.ResponseWriter, r *http.Request) {
+		s.egressAPI().HandleTest(w, r)
+	}))
+	mux.HandleFunc("/api/platform/outbound-network/trust", s.elevatedOnlyMutations(func(w http.ResponseWriter, r *http.Request) {
+		s.egressAPI().HandleTrust(w, r)
 	}))
 	// Cross-origin access (tracker 439): which of a customer's app web
 	// addresses may call the API from a browser (the real-user tag).
@@ -6172,6 +6213,97 @@ func (s *server) platformAlertAPI() *platformalert.API {
 		IgnoredEnv:  s.platformAlertIgnoredEnv,
 		Now:         time.Now,
 	})
+}
+
+// ── Outbound network (internal/egress) ─────────────────────────────────────
+
+// buildEgressManager builds the shared outbound layer over the installation
+// settings (EGRESS_HTTPS_PROXY / HTTPS_PROXY / NO_PROXY, OUTBOUND_HTTPS_CA_FILE)
+// and installs it into every outbound seam: the SSRF-guarded safehttp clients
+// (notification channels, ITSM/ticketing adapters, TAC case connectors, chat
+// ops, the vendor advisory sync), the Iris model providers, the cloud
+// credential exchanges and probes, and SMTP TLS. The NMS controller client and
+// the BGP fetchers are wired where they are built.
+func buildEgressManager() *egress.Manager {
+	m := egress.NewManager(egress.Options{
+		Env: egress.EnvFrom(os.LookupEnv),
+		Log: func(level, msg string, f map[string]any) { applog.Log(level, "egress", msg, f) },
+	})
+	installEgressSeams(m)
+	return m
+}
+
+func installEgressSeams(m *egress.Manager) {
+	safehttp.SetEgress(m.RoundTripper(egress.Guarded()))
+	ai.SetProviderTransport(m.RoundTripper(egress.Open("model-providers")))
+	cloudconn.SetEgressTransport(m.RoundTripper(egress.Open("cloud-connectors")))
+	notify.SetOutboundRoots(m.RootCAs)
+}
+
+// buildEgressStore loads the platform-global Outbound network record (sealed
+// proxy password) and applies it — and every later change — to s.egress live.
+func (s *server) buildEgressStore() *egress.Store {
+	if s.egress == nil {
+		return nil
+	}
+	return egress.NewStore(egress.StoreDeps{
+		Key:      egress.DefaultKey,
+		Load:     platformdb.Load,
+		Save:     platformdb.Save,
+		Seal:     func(field, v string) (string, error) { return sealFn(s.vault)("", field, v) },
+		Open:     func(field, v string) (string, error) { return openFn(s.vault)("", field, v) },
+		Log:      func(level, msg string, f map[string]any) { applog.Log(level, "egress", msg, f) },
+		OnChange: s.egress.Apply,
+	})
+}
+
+// egressAPI binds the Outbound network page: requirePlatformAdmin on every
+// route (platform-GLOBAL plumbing, CLAUDE.md §3a rule 3 — never requireAdmin,
+// which a tenant admin passes), the strict audit trail first, the SSRF dial
+// guard on Test connection, and the advisory sources as extra test targets.
+func (s *server) egressAPI() *egress.API {
+	return egress.NewAPI(s.egressStore, s.egress, egress.Deps{
+		Authz: func(w http.ResponseWriter, r *http.Request) (egress.Caller, bool) {
+			claims, ok := s.requirePlatformAdmin(w, r)
+			return egress.Caller{Subject: claims.Sub, APIKey: strings.HasPrefix(claims.Sub, "apikey:")}, ok
+		},
+		AuditStrict: func(e egress.AuditEntry) error { return s.audit.RecordStrict(egressAudit(e)) },
+		Audit:       func(e egress.AuditEntry) { s.audit.Record(egressAudit(e)) },
+		WriteJSON:   writeJSON,
+		WriteErr:    writeError,
+		Log:         func(level, msg string, f map[string]any) { applog.Log(level, "egress", msg, f) },
+		Now:         time.Now,
+		Extra:       s.advisoryDestinations,
+		Prober:      &egress.Prober{M: s.egress, DialGuard: egress.Guarded().DialGuard},
+	})
+}
+
+func egressAudit(e egress.AuditEntry) AuditEvent {
+	return AuditEvent{Actor: e.Subject, Cross: true, Method: e.Method, Path: e.Path, Status: e.Status, Decision: e.Outcome, Detail: e.Detail}
+}
+
+// advisoryDestinations lists the vendor advisory sources the running profiles
+// name, as Test connection targets (and allowlist entries).
+func (s *server) advisoryDestinations() []egress.Destination {
+	if s.advSync == nil {
+		return nil
+	}
+	var out []egress.Destination
+	for _, src := range s.advSync.Sources() {
+		out = append(out, egress.Destination{ID: "advisory-" + src.ID, Feature: egress.FeatureAdvisories,
+			Label: "Advisory source " + src.ID, URL: src.URL, Public: true})
+	}
+	return out
+}
+
+// egressAnnotated adds the shared Outbound network sentence to an outbound
+// test failure the platform administrator fixes there (an untrusted
+// TLS-inspection certificate, a proxy refusal); other errors pass unchanged.
+func egressAnnotated(err error) error {
+	if hint := egress.Explain(err); hint != "" {
+		return fmt.Errorf("%w — %s", err, hint)
+	}
+	return err
 }
 
 func platformAlertAudit(e platformalert.AuditEntry) AuditEvent {

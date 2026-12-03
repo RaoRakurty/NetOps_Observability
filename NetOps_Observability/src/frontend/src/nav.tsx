@@ -94,6 +94,7 @@ export const ROUTE_CHUNKS: Record<string, () => Promise<unknown>> = {
   Features: () => import("./pages/platform/Features"),
   PlatformAlerts: () => import("./pages/platform/PlatformAlerts"),
   CorsOrigins: () => import("./pages/platform/CorsOrigins"),
+  OutboundNetwork: () => import("./pages/platform/OutboundNetwork"),
 };
 
 const DemoShowcase = lazy(ROUTE_CHUNKS["DemoShowcase"] as () => Promise<{ default: React.ComponentType<any> }>);
@@ -173,6 +174,7 @@ const Quarantine = lazy(ROUTE_CHUNKS["Quarantine"] as () => Promise<{ default: R
 const Features = lazy(ROUTE_CHUNKS["Features"] as () => Promise<{ default: React.ComponentType<any> }>);
 const PlatformAlerts = lazy(ROUTE_CHUNKS["PlatformAlerts"] as () => Promise<{ default: React.ComponentType<any> }>);
 const CorsOrigins = lazy(ROUTE_CHUNKS["CorsOrigins"] as () => Promise<{ default: React.ComponentType<any> }>);
+const OutboundNetwork = lazy(ROUTE_CHUNKS["OutboundNetwork"] as () => Promise<{ default: React.ComponentType<any> }>);
 
 // A leaf is one rendered view. Sections with multiple leaves get a SubNav.
 export type NavLeaf = {
@@ -625,6 +627,11 @@ export const NAV: NavSection[] = [
       //                GET/PUT (tracker 439: the real-user tag's cross-origin
       //                allowlist; a saved list wins over CORS_ALLOWED_ORIGINS)
       { id: "cors-origins", label: "Cross-origin access", icon: "globe", group: "Configuration", render: () => <CorsOrigins /> },
+      // outbound-network → internal/egress via egressAPI, requirePlatformAdmin
+      //                    on every route (2026-12-03: the proxy + the
+      //                    TLS-inspection CAs every outbound feature uses;
+      //                    Test connection, Trust this CA)
+      { id: "outbound-network", label: "Outbound network", icon: "external", group: "Configuration", render: () => <OutboundNetwork /> },
       // Tools — the provider's operational instruments and the raw-backend
       // escape hatches.
       // health     → stack_health.go, requireCrossTenant

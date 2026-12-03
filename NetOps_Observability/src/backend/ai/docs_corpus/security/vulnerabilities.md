@@ -227,6 +227,13 @@ absent. A device
 without a parsed software version is never matched. Each of these cases
 produces an unassessed verdict rather than a pass.
 
+:::tip Behind a proxy or TLS inspection?
+If the advisory sources show **unreachable**, or their error says *certificate signed by unknown authority*, Correlix probably cannot reach vendor advisory sites through your network. Set your
+HTTPS proxy, or trust your TLS-inspection gateway's CA, in **Platform →
+Configuration → Outbound network** — see
+[Outbound network, proxies & TLS inspection](/administration/outbound-network).
+:::
+
 ## Related
 
 - [Investigate a security finding](/security/investigate-a-finding)

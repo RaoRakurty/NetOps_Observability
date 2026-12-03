@@ -19,7 +19,10 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"sync/atomic"
 	"time"
+
+	"netops/backend/internal/egress"
 )
 
 // TokenExchanger turns one ExchangeRequest into one short-lived provider
@@ -201,10 +204,39 @@ const (
 	exchangeClientTimeout = 10 * time.Second
 )
 
-// newExchangeHTTPClient returns the default per-attempt-bounded client using
-// the verified default TLS transport.
+// newExchangeHTTPClient returns the default per-attempt-bounded client. Its
+// transport resolves the platform's shared outbound transport (internal/egress:
+// the Outbound network proxy and inspection CAs, verification always on) on
+// EVERY request, so an exchanger built before the api installed it — or kept
+// across a settings change — still uses the layer in force.
 func newExchangeHTTPClient() *http.Client {
-	return &http.Client{Timeout: exchangeClientTimeout}
+	return &http.Client{Timeout: exchangeClientTimeout, Transport: egressSeam{}}
+}
+
+// exchangeEgress is the injected shared outbound transport. Package state in
+// the style of collectors/mesh_client.go (the exchangers and probes are built
+// from many constructors with no injection path of their own); it only ever
+// routes through what the platform administrator configured.
+var exchangeEgress atomic.Pointer[http.RoundTripper]
+
+// SetEgressTransport installs the shared outbound transport for every cloud
+// credential exchange and connector probe. nil restores the default transport.
+func SetEgressTransport(rt http.RoundTripper) {
+	if rt == nil {
+		exchangeEgress.Store(nil)
+		return
+	}
+	exchangeEgress.Store(&rt)
+}
+
+// egressSeam resolves the injected transport per request.
+type egressSeam struct{}
+
+func (egressSeam) RoundTrip(r *http.Request) (*http.Response, error) {
+	if p := exchangeEgress.Load(); p != nil {
+		return (*p).RoundTrip(r)
+	}
+	return http.DefaultTransport.RoundTrip(r)
 }
 
 // ensureDeadline guarantees ctx carries a deadline.
@@ -239,6 +271,17 @@ func doExchangeHTTP(ctx context.Context, client *http.Client, provider Provider,
 			lastErr = derr
 			if ctx.Err() != nil {
 				return 0, nil, attempts, &ExchangeError{Provider: provider, Code: "timeout", Msg: "provider call deadline exceeded", Attempts: attempts}
+			}
+			// An untrusted TLS-inspection certificate or a proxy refusal does
+			// not heal on retry: answer at once, in the shared Outbound
+			// network sentence (fixed text — never the raw error, which may
+			// name internal addresses).
+			if hint := egress.Explain(derr); hint != "" {
+				code := "tls_untrusted"
+				if egress.Classify(derr) == egress.KindProxy {
+					code = "proxy"
+				}
+				return 0, nil, attempts, &ExchangeError{Provider: provider, Code: code, Msg: hint, Attempts: attempts}
 			}
 			if !sleepBackoff(ctx, attempt) {
 				break

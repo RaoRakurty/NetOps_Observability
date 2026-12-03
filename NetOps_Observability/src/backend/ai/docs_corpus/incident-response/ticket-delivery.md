@@ -95,6 +95,13 @@ support desk and case-number shape. Each vendor's contract folds into one row
 that says what is on file. An escalation that is missing a detail names it and
 links straight back here.
 
+:::tip Behind a proxy or TLS inspection?
+If deliveries fail with *unreachable* or *certificate signed by unknown authority*, Correlix probably cannot reach your ticketing system through your network. Set your
+HTTPS proxy, or trust your TLS-inspection gateway's CA, in **Platform →
+Configuration → Outbound network** — see
+[Outbound network, proxies & TLS inspection](/administration/outbound-network).
+:::
+
 ## Related
 
 - [Open tickets automatically from RCA](/incident-response/rca-ticketing)

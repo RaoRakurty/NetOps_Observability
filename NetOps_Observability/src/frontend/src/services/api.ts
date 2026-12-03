@@ -2297,6 +2297,9 @@ export type AdvisorySourceStatus = {
   cadence: string;
   coverage?: string;
   gap?: string;
+  /** The shared Outbound network sentence when last_error is an egress failure (internal/egress). */
+  hint?: string;
+  hint_doc?: string;
 };
 
 export type AdvisoryRemediation = { category: string; text?: string; url?: string };
@@ -2457,6 +2460,9 @@ export type ProviderTestResult = {
   error_class?: string;
   http_status?: number;
   tested_at?: string;
+  /** The shared Outbound network sentence when the failure is an egress one (internal/egress). */
+  hint?: string;
+  hint_doc?: string;
   // Every tier model's own verdict (2026-11-12): a blank tier is tested as its
   // provider's recommended model, each distinct model once.
   tiers?: TierTestResult[];
@@ -6297,6 +6303,111 @@ export interface CorsOriginsView {
   max_origins: number;
 }
 
+/** One certificate as the Outbound network page shows it (internal/egress). */
+export interface EgressCertInfo {
+  subject: string;
+  subject_cn: string;
+  subject_org: string;
+  issuer: string;
+  issuer_cn: string;
+  issuer_org: string;
+  /** SHA-256 of the DER, upper-case hex pairs joined by colons. */
+  fingerprint_sha256: string;
+  not_before: string;
+  not_after: string;
+  is_ca: boolean;
+  self_signed: boolean;
+}
+
+/** A trusted inspection CA saved on the page. */
+export interface EgressCAView extends EgressCertInfo {
+  label?: string;
+  added_by?: string;
+  added_at?: string;
+  /** upload = pasted/uploaded; trust = "Trust this CA" after a test. */
+  via?: "upload" | "trust" | string;
+  state: "ok" | "expiring" | "expired";
+}
+
+/** One destination Correlix connects to (Test connection list + allowlist). */
+export interface EgressDestination {
+  id: string;
+  feature: string;
+  label: string;
+  url: string;
+  public: boolean;
+}
+
+/** What is in force right now (installation layer + saved record). */
+export interface EgressStatus {
+  version: number;
+  proxy_source: "settings" | "install" | "none";
+  proxy_in_use: string;
+  http_proxy_in_use: string;
+  no_proxy_in_use: string[];
+  proxy_problem?: string;
+  install_proxy: string;
+  install_no_proxy: string[];
+  install_ca_file?: string;
+  install_ca_error?: string;
+  install_cas: EgressCertInfo[];
+}
+
+export type EgressProxyMode = "install" | "direct" | "manual";
+
+/** GET /api/platform/outbound-network — the proxy password appears only as proxy_password_set. */
+export interface OutboundNetworkView {
+  mode: EgressProxyMode;
+  proxy_url: string;
+  proxy_username: string;
+  proxy_password_set: boolean;
+  no_proxy: string[];
+  cas: EgressCAView[];
+  in_force: EgressStatus;
+  store_status: "ok" | "stale" | "unreadable";
+  destinations: EgressDestination[];
+  updated_by?: string;
+  updated_at?: string;
+  max_cas: number;
+  max_pem_bytes: number;
+  doc_path: string;
+}
+
+/** PUT /api/platform/outbound-network — an empty password keeps the stored one. */
+export interface OutboundNetworkUpdate {
+  mode: EgressProxyMode;
+  proxy_url: string;
+  proxy_username: string;
+  proxy_password: string;
+  clear_proxy_password: boolean;
+  no_proxy: string[];
+  replace_unreadable?: boolean;
+}
+
+export type EgressKind =
+  | "ok" | "dns" | "tcp" | "timeout" | "proxy" | "tls_untrusted" | "tls_hostname" | "tls_expired" | "tls" | "blocked" | "other";
+
+/** POST /api/platform/outbound-network/test — one Test connection answer. */
+export interface EgressProbeResult {
+  target: string;
+  host: string;
+  ok: boolean;
+  kind: EgressKind;
+  stage: "dns" | "tcp" | "proxy" | "tls" | "done";
+  message: string;
+  detail?: string;
+  via_proxy?: string;
+  elapsed_ms: number;
+  chain: EgressCertInfo[];
+  trusted_by?: "system" | "inspection";
+  inspection_detected: boolean;
+  inspection_vendor?: string;
+  trust_candidates: EgressCertInfo[];
+}
+
+/** Pick a catalogue destination or a free-form allowlisted https URL. */
+export type EgressTarget = { destination_id: string } | { url: string };
+
 /** GET /api/platform/alerting/host-route — secrets appear only as *_set. */
 export interface PlatformAlertRoute {
   /** topic is empty for an API-key caller (the topic is a credential); topic_set always says whether one exists. */
@@ -7030,6 +7141,20 @@ export const api = {
 
   // Cross-origin access (tracker 439) — which app web addresses may call the
   // API from a browser. Platform-owner only (requirePlatformAdmin).
+  outboundNetwork: () => request<OutboundNetworkView>("/api/platform/outbound-network"),
+  saveOutboundNetwork: (u: OutboundNetworkUpdate) =>
+    request<OutboundNetworkView>("/api/platform/outbound-network", { method: "PUT", body: JSON.stringify(u) }),
+  addOutboundCA: (pem: string, label: string) =>
+    request<OutboundNetworkView>("/api/platform/outbound-network/cas", { method: "POST", body: JSON.stringify({ pem, label }) }),
+  removeOutboundCA: (fingerprint: string) =>
+    request<OutboundNetworkView>("/api/platform/outbound-network/cas", { method: "DELETE", body: JSON.stringify({ fingerprint }) }),
+  testOutbound: (target: EgressTarget) =>
+    request<EgressProbeResult>("/api/platform/outbound-network/test", { method: "POST", body: JSON.stringify(target) }),
+  trustOutboundCA: (target: EgressTarget, fingerprint: string, label = "") =>
+    request<OutboundNetworkView>("/api/platform/outbound-network/trust", {
+      method: "POST",
+      body: JSON.stringify({ ...target, fingerprint, label }),
+    }),
   corsOrigins: () => request<CorsOriginsView>("/api/platform/cors-origins"),
   saveCorsOrigins: (origins: string[]) =>
     request<CorsOriginsView>("/api/platform/cors-origins", { method: "PUT", body: JSON.stringify({ origins }) }),

@@ -229,6 +229,13 @@ configured channel, including the api liveness probe.
 casually.
 :::
 
+:::tip Behind a proxy or TLS inspection?
+If a platform alert test fails with *TLS inspection detected* or a proxy error, Correlix probably cannot reach ntfy or Twilio through your network. Set your
+HTTPS proxy, or trust your TLS-inspection gateway's CA, in **Platform →
+Configuration → Outbound network** — see
+[Outbound network, proxies & TLS inspection](/administration/outbound-network).
+:::
+
 ## Related
 
 - [Monitoring and alerting](/monitoring/overview)

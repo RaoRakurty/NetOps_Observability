@@ -23,6 +23,14 @@
 //	                     private-range block (e.g. "jira.corp.local,10.0.0.0/8")
 //	SSRF_ALLOW_PRIVATE   "true" disables the block entirely (single-network / lab
 //	                     deployments where every integration target is internal)
+//
+// OUTBOUND NETWORK (2026-12-03). The api installs the shared egress layer
+// (internal/egress) with SetEgress at start-up: Client then hands out the
+// live egress transport for the "guarded" profile, which applies the
+// platform's proxy and inspection CAs ON TOP of this package's guard —
+// CheckDialAddress on every direct dial, CheckProxiedTarget on a target that
+// goes through the proxy. Unset (tests, embedders), Client is the plain
+// guarded client it always was.
 package safehttp
 
 import (
@@ -33,9 +41,28 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 )
+
+// egressRT is the injected shared outbound transport (internal/egress, the
+// guarded profile). Package state, in the style of collectors/mesh_client.go:
+// Client is a free function called from ~30 constructors that have no
+// injection path of their own, and the point of the seam is that none of them
+// can forget the proxy or the inspection CAs. It only ever narrows behaviour
+// to what the platform administrator configured; the guard stays in force.
+var egressRT atomic.Pointer[http.RoundTripper]
+
+// SetEgress installs the shared outbound transport. nil restores the plain
+// guarded transport (tests use it to isolate).
+func SetEgress(rt http.RoundTripper) {
+	if rt == nil {
+		egressRT.Store(nil)
+		return
+	}
+	egressRT.Store(&rt)
+}
 
 // resolveHost looks up a host's IPs with a bounded context (noctx-clean). Used by
 // the allowlist and the save-time pre-check; the dial-time Control hook is the
@@ -60,6 +87,9 @@ const maxRedirects = 5
 // Client returns an *http.Client whose dialer refuses to connect to non-public
 // addresses (SSRF guard), with the given overall timeout.
 func Client(timeout time.Duration) *http.Client {
+	if p := egressRT.Load(); p != nil {
+		return &http.Client{Timeout: timeout, Transport: *p, CheckRedirect: checkRedirect}
+	}
 	d := &net.Dialer{Timeout: 10 * time.Second, Control: guardControl}
 	return &http.Client{
 		Timeout: timeout,
@@ -69,13 +99,51 @@ func Client(timeout time.Duration) *http.Client {
 			ResponseHeaderTimeout: timeout,
 			Proxy:                 http.ProxyFromEnvironment,
 		},
-		CheckRedirect: func(_ *http.Request, via []*http.Request) error {
-			if len(via) >= maxRedirects {
-				return fmt.Errorf("safehttp: stopped after %d redirects", maxRedirects)
-			}
-			return nil
-		},
+		CheckRedirect: checkRedirect,
 	}
+}
+
+func checkRedirect(_ *http.Request, via []*http.Request) error {
+	if len(via) >= maxRedirects {
+		return fmt.Errorf("safehttp: stopped after %d redirects", maxRedirects)
+	}
+	return nil
+}
+
+// CheckDialAddress is the guard on a resolved "ip:port" — the same check the
+// dialer's Control hook runs. Exported for the shared egress transport.
+func CheckDialAddress(address string) error { return guardControl("tcp", address, nil) }
+
+// CheckProxiedTarget screens the TARGET of a request that goes through an
+// egress proxy, where the dial guard cannot see it (the proxy resolves the
+// name). An IP literal is checked directly; a name is resolved here and
+// refused if ANY address is non-public and not allowlisted (the proxy could
+// pick any of them). A name that does not resolve from this host is allowed:
+// with a proxy, internet names commonly resolve only on the proxy, and the
+// proxy — the customer's own egress control — decides where it may connect.
+func CheckProxiedTarget(host string) error {
+	if host == "" || allowPrivate() {
+		return nil
+	}
+	check := func(ip net.IP) error {
+		if allowlisted(ip) || !blockedIP(ip) {
+			return nil
+		}
+		return fmt.Errorf("safehttp: refusing to send %s through the proxy: it is a non-public address (SSRF guard); add it to SSRF_ALLOWED_HOSTS if intentional", ip)
+	}
+	if ip := net.ParseIP(host); ip != nil {
+		return check(ip)
+	}
+	addrs, err := resolveHost(host)
+	if err != nil {
+		return nil // resolution failed here: the proxy resolves it (see above)
+	}
+	for _, a := range addrs {
+		if err := check(a); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // guardControl runs after DNS resolution, before connect: address is "ip:port".

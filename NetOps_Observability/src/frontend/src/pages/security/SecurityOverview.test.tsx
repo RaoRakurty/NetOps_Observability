@@ -171,6 +171,11 @@ describe("Security Overview — snapshot", () => {
   it("matches the rendered posture page for the fixture set", async () => {
     const { container } = render(<SecurityOverview />);
     await screen.findByRole("region", { name: /assessment coverage/i });
+    // Wait for the embedded lane strip to SETTLE too (the mocked 404 = "not
+    // enabled") before snapshotting: snapshotting while it still read "Reading
+    // the lane status…" raced the rejected promise and failed on CI runners
+    // that resolved it first (main @ 5d3f0ce79, 2026-12-03).
+    await screen.findByText(/security lane is not enabled/i);
     expect(container.firstChild).toMatchSnapshot();
   });
 });

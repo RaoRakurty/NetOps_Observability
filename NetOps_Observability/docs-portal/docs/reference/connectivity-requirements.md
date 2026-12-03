@@ -86,21 +86,18 @@ Every destination below is HTTPS on TCP 443 unless stated. All of them are optio
 | DNS, UDP 53 | Every name the platform resolves | Always. Resolvers are set in [System settings](/administration/system-settings) |
 | NTP, UDP 123 | Clock-offset measurement | The NTP card in [System settings](/administration/system-settings#ntp-time-sources) |
 
-The vulnerability advisory feed makes no outbound request at runtime. The feed is prepared offline and mounted read only, and the vulnerabilities view reports itself as not enabled until the file exists.
+The vendor advisory sources (`www.cisco.com`, `sec.cloudapps.cisco.com`, `filestore.fortinet.com`, `security.paloaltonetworks.com`, `www.arista.com`, `csaf.arubanetworking.hpe.com`, `raw.githubusercontent.com`, `www.cisa.gov`) are read every few hours while **Vendor advisory sync** is on, which it is by default. The legacy offline CSV feed makes no request. See [Advisories & Exposures](/security/vulnerabilities).
 
-`HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY` are honoured for outbound HTTP. `SSRF_ALLOWED_HOSTS` allowlists a private-address destination, which you need when your ticketing system or NetBox is self-hosted on RFC 1918 space.
+Every outbound HTTPS feature uses the proxy and the trusted inspection CAs set in **Platform → Configuration → Outbound network**. The installation defaults are `EGRESS_HTTPS_PROXY` and `EGRESS_NO_PROXY` (written by `install.py --https-proxy` and `--no-proxy`), then the standard `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY`. `SSRF_ALLOWED_HOSTS` allowlists a private-address destination, which you need when your ticketing system or NetBox is self-hosted on RFC 1918 space.
 
 ## Corporate TLS inspection
 
-`OUTBOUND_HTTPS_CA_FILE` names a PEM file holding your inspection proxy's certificate authority. Correlix starts from the system trust pool and **appends** the certificates in that file to it. It never replaces the system pool, and it never disables verification. There is no option that turns certificate verification off.
+When a gateway decrypts outbound HTTPS and re-signs certificates, trust its certificate authority in **Platform → Configuration → Outbound network**, or give it to the installer with `--egress-ca-file` (which sets `OUTBOUND_HTTPS_CA_FILE`). The page's **Test connection** says whether inspection is happening and shows the certificates presented. See [Outbound network, proxies & TLS inspection](/administration/outbound-network).
 
-The failure modes are quiet and safe rather than silent:
-
-- If the file cannot be read, Correlix logs `OUTBOUND_HTTPS_CA_FILE unreadable — outbound TLS uses the system pool only` and continues with the system trust pool.
-- If the file holds no usable certificate, it logs `OUTBOUND_HTTPS_CA_FILE held no usable certificates` and continues the same way.
-- When the file is used, the transport also pins a TLS 1.2 minimum.
-
-The variable's scope is the outbound fetcher used by the BGP operations views, which is what reaches RIPEstat, RDAP and third-party geofeed hosts. It does not cover notification, ticketing, model-provider or cloud-connector egress. For those, mount your certificate authority into the container's trust directory. The shipped TLS compose variant does this additively with `SSL_CERT_DIR`, deliberately rather than with `SSL_CERT_FILE`, because the latter replaces the root store instead of adding to it.
+- The CAs are **added** to the system trust pool, never replacing it, and they apply to outbound connections only. Internal service TLS keeps its own private CA.
+- There is no option that turns certificate verification off.
+- If `OUTBOUND_HTTPS_CA_FILE` cannot be read, Correlix logs `OUTBOUND_HTTPS_CA_FILE unreadable` and continues with the system pool and the CAs saved on the page; if it holds no certificate, it logs `OUTBOUND_HTTPS_CA_FILE held no usable certificates`. The page shows the same.
+- Every outbound feature uses it: advisory sources, Iris AI models, cloud connectors, ticketing, notifications (including SMTP TLS), NMS controllers and the BGP lookups. The separate `cloud-ingest` poller reads `HTTPS_PROXY` and `REQUESTS_CA_BUNDLE` / `AWS_CA_BUNDLE` on its own container.
 
 ## Firewall guidance
 
@@ -122,7 +119,7 @@ Syslog over UDP, SNMP traps and flow export are fire and forget. A firewall drop
 
 - No inbound access to your devices beyond the ports above. There is no agent, and SNMP is read only.
 - No connectivity between your devices and the internet. All telemetry terminates at your deployment.
-- No egress at all for a deployment with every optional integration off. The vulnerability feed, the bogon feed and the model providers are the dependencies people expect and each one is opt-in.
+- No egress at all for a deployment with every optional integration off and **Vendor advisory sync** turned off. The advisory sources, the bogon feed and the model providers are the dependencies people expect, and each one can be turned off.
 
 ## Credentials
 
@@ -145,3 +142,4 @@ Reachability gets packets through. These get them answered.
 - [Send data](/send-data/overview) for per-plane device configuration.
 - [Troubleshooting](/reference/troubleshooting) for what to check when a plane stays empty.
 - [Feature flags](/reference/feature-flags) for every gate named above and its shipped default.
+- [Outbound network, proxies & TLS inspection](/administration/outbound-network) for the proxy and inspection CA settings.

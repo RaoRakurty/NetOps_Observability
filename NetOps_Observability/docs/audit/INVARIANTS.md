@@ -1304,3 +1304,21 @@ unattributed by design until tracker 372.
 | PG state under tenant_iso FORCE RLS (migration 0085): no cross-tenant read, list, prune or planted row; per-tenant digest state; end-to-end on PG; rollback clean | ✅ | **BUILD (pgintegration leg)** — `TestEpisodeStoreUnderForceRLSPG`, `TestNotifierEndToEndPG`, `TestRollbackPG` |
 | Producers today: sync verdict transitions → drift from golden (digest); security-lane hardening episodes → by the rule's own severity, clears resolve, a pruned device retires silently | ✅ | **BUILD** — `TestProducers` (mapping); the main.go tap is wiring, not separately tested |
 | Observed on the lab against a real Slack/Teams/PagerDuty | ❌ **not run** | Fakes only. Owed: one hardening critical and one drift through to a lab lane. |
+
+## 50. Every outbound feature rides ONE egress layer; verification is never off and inspection CAs never reach internal trust — BUILT, not observed on the lab (Outbound network, 2026-12-03)
+
+**`internal/egress` builds the transport for every converted outbound client: the platform admin's proxy (else the installation's) and the trusted TLS-inspection CAs ADDED to the system pool, on top of each caller's own guard. Platform → Configuration → Outbound network sets it; changes apply live.**
+
+| Invariant | Status | Proof |
+|---|---|---|
+| No code path in the layer disables certificate verification; there is no insecure switch; every profile transport and the SMTP TLS config carry RootCAs and verify | ✅ | **BUILD** — `TestNeverInsecure` (also scans the package sources), notify `TestSMTPTLSUsesOutboundRoots` |
+| The inspection CAs are added to the system pool (public CAs keep verifying) and apply LIVE to an existing client; removal takes effect on the next connection | ✅ | **BUILD** — `TestPoolIsSystemPlusInspectionCAsAndReloadsLive`, `TestInstallCAFileAndIntermediateAnchor` |
+| Internal service mTLS (tlsconfig over the mesh bundle) does not trust an outbound inspection CA; tlsconfig and internalca never import the layer | ✅ | **BUILD** — `TestInternalMTLSTrustUnchanged` |
+| A CA upload accepts CA certificates only: a private key anywhere, a server certificate, an expired / not-yet-valid certificate, non-PEM and >64 KiB are refused | ✅ | **BUILD** — `TestParseCAPEMRefusals`, `TestCAUploadListRemove`; installer `tests/test_install_egress.py` |
+| Proxy precedence: the page's mode wins, then EGRESS_*, then the standard variables; no-proxy matching (domain, .domain, IP, CIDR, :port, `*`); loopback, private literals and single-label names always go direct | ✅ | **BUILD** — `TestResolveRouteModes`, `TestEnvFromPrecedence`, `TestAlwaysDirectAndNoProxy`, `TestTransportUsesProxyAndNoProxyLive` |
+| The SSRF-guarded profile keeps safehttp's protection: direct private dial refused, private target never handed to the proxy, only the dial TO the configured proxy exempt | ✅ | **BUILD** — `TestGuardedProfileKeepsSSRFGuard` |
+| Each converted client actually rides the shared transport (safehttp clients, notify Slack/PagerDuty/ntfy/Teams/Twilio/Jira, ticketing adapters, advisory sync, Iris providers, cloud probes, NMS strict client, BGP fetchers) | ✅ | **BUILD** — root `TestEveryConvertedClientUsesTheSharedTransport` (recording CONNECT proxy) |
+| Test connection names the failed step (DNS / TCP / proxy 407·403·unreachable / TLS) and, untrusted, shows the presented chain and detects inspection; Trust this CA takes the cert from a LIVE re-handshake by confirmed fingerprint (leaf refused), audited | ✅ | **BUILD** — `TestProbeUntrustedThenTrustThenSuccess`, `TestProbeThroughProxyAndProxyFailures`, `TestProbeDNSAndTCPFailures`, `TestHTTPTestAndTrustFlow` |
+| Free-form test targets are allowlisted (catalogue, advisory sources, SaaS suffixes; https:443 only; no IP literals) — not an SSRF probe | ✅ | **BUILD** — `TestCheckTestURLAllowlist`, root private-target 400 |
+| §3a: platform-global; tenant and org admins refused on every route incl. as_tenant; the proxy password is sealed, write-only, never audited by value; audit first (no audit, no change) | ✅ | **BUILD** — root `TestOutboundNetworkIsPlatformAdminOnly`, `TestSettingsPutGetPasswordWriteOnlyAndSealed`, `TestSettingsRefusals` |
+| Observed on the lab behind the Versa gateway (trust the root, advisory sources + Iris model test recover) | ❌ **not run** | Owed after deploy: the lab steps in the PR. |

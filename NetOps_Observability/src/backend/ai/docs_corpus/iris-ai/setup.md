@@ -154,6 +154,13 @@ ambiguous.
 | `COPILOT_RATE_PER_MIN` | Requests per minute per principal. | `20` |
 | `AI_TOOLS_MAX_CALLS` | Platform default for lookups per question. | `4` |
 
+:::tip Behind a proxy or TLS inspection?
+If **Test connection** fails with *TLS inspection detected* or a proxy error, Correlix probably cannot reach the model provider through your network. Set your
+HTTPS proxy, or trust your TLS-inspection gateway's CA, in **Platform →
+Configuration → Outbound network** — see
+[Outbound network, proxies & TLS inspection](/administration/outbound-network).
+:::
+
 ## Related
 
 - [Facts, names or runbooks?](/iris-ai/iris-settings)

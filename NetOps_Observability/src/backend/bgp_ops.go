@@ -49,6 +49,7 @@ import (
 
 	"netops/backend/internal/bgpdepth"
 	"netops/backend/internal/bgpwatch"
+	"netops/backend/internal/egress"
 	// LICENCE-BEGIN
 	"netops/backend/internal/entitlement"
 	// LICENCE-END
@@ -270,6 +271,27 @@ type bgpFetcher struct {
 	// base URLs swapped by tests; production values in newBGPFetcher.
 	ripestatBase string
 	rdapBase     string
+}
+
+// newBGPFetcherWith builds the outbound clients over the platform's shared
+// outbound transport (internal/egress): the Outbound network proxy and the
+// inspection CAs — including OUTBOUND_HTTPS_CA_FILE, which the egress layer now
+// reads for every outbound feature — ADDED to the system pool, verification
+// always on. The web client keeps its own address gate (bgpdepth
+// CheckDialAddress on every direct dial; the dial to the configured proxy is
+// the one exemption, decided per dial by the egress layer exactly as
+// newBGPWebClient decides it) and its URL gate on every redirect. nil = the
+// pre-egress clients (newBGPFetcher), which tests use.
+func newBGPFetcherWith(eg *egress.Manager) *bgpFetcher {
+	if eg == nil {
+		return newBGPFetcher()
+	}
+	f := newBGPFetcher()
+	f.client = eg.Client(bgpFetchTimeout, egress.Open("bgp-registry"))
+	web := eg.Client(45*time.Second, egress.Profile{Name: "bgp-web", DialGuard: bgpdepth.CheckDialAddress})
+	web.CheckRedirect = f.webClient.CheckRedirect
+	f.webClient = web
+	return f
 }
 
 // newBGPFetcher builds the outbound client. OUTBOUND_HTTPS_CA_FILE (optional)
