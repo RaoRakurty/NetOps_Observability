@@ -16,6 +16,7 @@
 // (D4): a saved key is not "in use" while the add-on is unlicensed or the switch
 // is off.
 
+import EgressHint from "../../../components/EgressHint";
 import { useState } from "react";
 import { api, type AIModelsState, type ProviderTestResult, type RecommendedModels } from "../../../services/api";
 import { Modal, InfoTip } from "../../../components/ui";
@@ -262,6 +263,7 @@ export function ModelTestResults({ result }: { result: ProviderTestResult }) {
           <li key={l.tier}><StatusChip kind={l.ok ? "ok" : "failed"} label={l.ok ? "Answered" : "Failed"} /><span>{l.text}</span></li>
         ))
         : <li><StatusChip kind={result.ok ? "ok" : "failed"} label={result.ok ? "Answered" : "Failed"} /><span>{testResultText(result)}</span></li>}
+      {!result.ok && result.hint && <li><EgressHint hint={result.hint} doc={result.hint_doc} /></li>}
     </ul>
   );
 }

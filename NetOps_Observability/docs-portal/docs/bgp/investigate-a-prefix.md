@@ -19,10 +19,12 @@ it, its update churn, and who the registry says owns it.
 - **Outbound HTTPS to `stat.ripe.net` and `rdap.arin.net`.** These panels are
   live lookups, not stored telemetry. See
   [connectivity requirements](/reference/connectivity-requirements).
-- **A corporate TLS-inspection CA, if your egress re-signs TLS.** Set
-  `OUTBOUND_HTTPS_CA_FILE` to a PEM bundle. It is added to the trust set for
-  outbound requests. It never replaces the trust set and never disables
-  verification.
+- **A corporate TLS-inspection CA, if your egress re-signs TLS.** Trust it in
+  **Platform → Configuration → Outbound network** (or give it to the installer
+  with `--egress-ca-file`, which sets `OUTBOUND_HTTPS_CA_FILE`). It is added to
+  the trust set for outbound requests. It never replaces the trust set and never
+  disables verification. See
+  [Outbound network, proxies & TLS inspection](/administration/outbound-network).
 
 ## Steps
 

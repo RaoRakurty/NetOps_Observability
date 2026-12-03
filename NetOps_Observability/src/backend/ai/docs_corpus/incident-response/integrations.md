@@ -162,6 +162,13 @@ Enabling a connector does not by itself file tickets from RCA cases. That is a
 separate lane, gated by `FEATURE_RCA_TICKETING`. See
 [open tickets automatically from RCA](/incident-response/rca-ticketing).
 
+:::tip Behind a proxy or TLS inspection?
+If **Test** says the instance is unreachable or *certificate signed by unknown authority*, Correlix probably cannot reach ServiceNow or Jira Cloud through your network. Set your
+HTTPS proxy, or trust your TLS-inspection gateway's CA, in **Platform →
+Configuration → Outbound network** — see
+[Outbound network, proxies & TLS inspection](/administration/outbound-network).
+:::
+
 ## Related
 
 - [Open tickets automatically from RCA](/incident-response/rca-ticketing)

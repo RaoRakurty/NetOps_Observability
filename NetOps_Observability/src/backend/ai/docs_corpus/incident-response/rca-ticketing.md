@@ -203,6 +203,13 @@ policies. It is re-enablable only with `FEATURE_LEGACY_ALERT_ITSM`, which is off
 by default and should stay off. Ticketing off raw alerts is what produced 57
 tickets for one cause.
 
+:::tip Behind a proxy or TLS inspection?
+If tickets stay in the outbox with *unreachable* or *certificate signed by unknown authority*, Correlix probably cannot reach your ticketing system through your network. Set your
+HTTPS proxy, or trust your TLS-inspection gateway's CA, in **Platform →
+Configuration → Outbound network** — see
+[Outbound network, proxies & TLS inspection](/administration/outbound-network).
+:::
+
 ## Related
 
 - [Connect ServiceNow or Jira](/incident-response/integrations)

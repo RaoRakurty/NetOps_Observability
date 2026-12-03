@@ -175,9 +175,45 @@ exports[`Security Overview — snapshot > matches the rendered posture page for 
         </div>
         <div
           class="empty"
-          role="status"
         >
-          Reading the lane status…
+          The security lane is not enabled here. A platform administrator can turn on “Security findings” in Platform › Features.
+          <button
+            aria-label="Ask Iris about the security lane"
+            class="ask-iris"
+            data-topic="lane.not-enabled"
+            title="Ask Iris about the security lane"
+            type="button"
+          >
+            <svg
+              aria-hidden="true"
+              fill="none"
+              height="16"
+              stroke="currentColor"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="1.75"
+              viewBox="0 0 24 24"
+              width="16"
+            >
+              <circle
+                cx="12"
+                cy="12"
+                r="10"
+              />
+              <line
+                x1="12"
+                x2="12"
+                y1="16"
+                y2="11"
+              />
+              <line
+                x1="12"
+                x2="12.01"
+                y1="8"
+                y2="8"
+              />
+            </svg>
+          </button>
         </div>
       </div>
     </div>
@@ -778,9 +814,45 @@ exports[`Security Overview — snapshot > matches the rendered posture page for 
         </div>
         <div
           class="empty"
-          role="status"
         >
-          Reading the seam groups…
+          No seam group recorded yet.
+          <button
+            aria-label="Ask Iris about a seam group"
+            class="ask-iris"
+            data-topic="seam.group"
+            title="Ask Iris about a seam group"
+            type="button"
+          >
+            <svg
+              aria-hidden="true"
+              fill="none"
+              height="16"
+              stroke="currentColor"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="1.75"
+              viewBox="0 0 24 24"
+              width="16"
+            >
+              <circle
+                cx="12"
+                cy="12"
+                r="10"
+              />
+              <line
+                x1="12"
+                x2="12"
+                y1="16"
+                y2="11"
+              />
+              <line
+                x1="12"
+                x2="12.01"
+                y1="8"
+                y2="8"
+              />
+            </svg>
+          </button>
         </div>
       </div>
     </div>

@@ -42,6 +42,8 @@ import (
 	"net/smtp"
 	"strings"
 	"time"
+
+	"netops/backend/internal/egress"
 )
 
 // ProbeOutcome is the closed set of answers a connection test can give. The UI
@@ -181,7 +183,10 @@ func classifyProbeError(err error) (ProbeOutcome, string) {
 	case errors.As(err, &netErr) && netErr.Timeout():
 		return ProbeTimedOut, "No answer before the timeout."
 	default:
-		return ProbeUnreachable, Truncate(err.Error(), 400)
+		// An egress failure the platform administrator fixes in Outbound
+		// network (an untrusted TLS-inspection certificate, a proxy refusal)
+		// gets the shared sentence and its docs link, after the raw cause.
+		return ProbeUnreachable, egress.Annotate(Truncate(err.Error(), 300), err)
 	}
 }
 

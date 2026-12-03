@@ -160,6 +160,7 @@ var navPageDocs = map[string]navPage{
 	"platform/features":          {Label: "Platform → Configuration → Features", Docs: []pageDoc{wholePage("administration/features")}},
 	"platform/platform-alerts":   {Label: "Platform → Configuration → Platform alerts", Docs: []pageDoc{wholePage("monitoring/host-monitoring")}},
 	"platform/cors-origins":      {Label: "Platform → Configuration → Cross-origin access", Docs: []pageDoc{wholePage("administration/cross-origin-access")}},
+	"platform/outbound-network":  {Label: "Platform → Configuration → Outbound network", Docs: []pageDoc{wholePage("administration/outbound-network"), wholePage("reference/connectivity-requirements")}},
 	"platform/health":            {Label: "Platform → Tools → Stack Health", Docs: []pageDoc{wholePage("administration/stack-health")}},
 	"platform/grafana":           {Label: "Platform → Tools → Self-Monitoring", Docs: []pageDoc{wholePage("administration/self-monitoring")}},
 	"platform/opensearch":        {Label: "Platform → Tools → Search Dashboards", Docs: []pageDoc{wholePage("administration/search-dashboards")}},

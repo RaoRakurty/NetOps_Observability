@@ -137,6 +137,13 @@ kept in the address, so a refresh or a shared link reopens it.
   [Create a monitor](/monitoring/create-a-monitor).
 - **Recent Governance Changes**: who changed which setting above, and when.
 
+:::tip Behind a proxy or TLS inspection?
+If a connector check fails with *tls_untrusted*, *proxy* or *provider unreachable*, Correlix probably cannot reach the cloud provider APIs through your network. Set your
+HTTPS proxy, or trust your TLS-inspection gateway's CA, in **Platform →
+Configuration → Outbound network** — see
+[Outbound network, proxies & TLS inspection](/administration/outbound-network).
+:::
+
 ## Related
 
 - [Review applications and business services](/infrastructure/applications)
