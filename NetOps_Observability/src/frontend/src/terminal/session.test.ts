@@ -94,6 +94,7 @@ describe("TerminalSession — wire protocol", () => {
     term.type("show ver\r");
     expect(new TextDecoder().decode(sockets[0].sent[1] as Uint8Array)).toBe("show ver\r");
     expect(s.getState().phase).toBe("open");
+    expect(s.getState().transport).toBe("websocket");
   });
 
   it("a key sign-in sends the key and passphrase, never a password", async () => {
@@ -166,7 +167,9 @@ describe("TerminalSession — reconnect and cleanup", () => {
     await s.connect(CREDS);
     sockets[0].onerror?.();
     sockets[0].drop();
-    expect(s.getState()).toMatchObject({ message: SOCKET_BLOCKED_MESSAGE, messageKind: "error", canReconnect: true });
+    await flush();
+    // No HTTPS fallback wired in these deps: the WebSocket-only message.
+    expect(s.getState()).toMatchObject({ message: SOCKET_BLOCKED_MESSAGE, messageKind: "error", canReconnect: true, transport: null });
     expect(SOCKET_BLOCKED_MESSAGE).not.toMatch(/turned on/i);
   });
 

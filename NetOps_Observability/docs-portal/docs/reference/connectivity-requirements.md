@@ -136,7 +136,7 @@ Reachability gets packets through. These get them answered.
 
 - A current version of Chrome, Edge, Firefox or Safari.
 - JavaScript enabled.
-- WebSocket connections permitted to the Correlix host. Live-updating views and the device terminal stream over WebSocket, so a proxy that strips the upgrade header breaks live panels while leaving static pages working.
+- WebSocket connections permitted to the Correlix host. Live-updating views and the device terminal stream over WebSocket, so a proxy that strips the upgrade header breaks live panels while leaving static pages working. The device terminal falls back to a streamed HTTPS response when the WebSocket is blocked (the status bar then shows **Secure stream**); that fallback needs a proxy that does not hold streamed responses back until they end.
 - No plugins or extensions.
 
 ## Related

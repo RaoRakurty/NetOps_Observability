@@ -2,9 +2,22 @@
 // Copyright 2026 Correlix
 
 // TerminalSession — one SSH session: an xterm.js terminal, its add-ons, and the
-// WebSocket to the Go gateway (/api/devices/{id}/ssh, device_ssh.go). The wire
-// protocol is the gateway's, unchanged:
+// connection to the Go gateway (device_ssh.go + internal/devicessh). Two
+// transports carry the SAME gateway protocol (transport.ts):
 //
+//   WebSocket (primary)      /api/devices/{id}/ssh?ticket=…
+//   HTTPS streaming          /api/devices/{id}/ssh/sessions[/stream|/input|/resize]
+//
+// Connect tries the WebSocket first. If it errors or closes BEFORE it opens, or
+// has not opened within WS_OPEN_TIMEOUT_MS, the session falls back to HTTPS
+// streaming automatically with a FRESH one-time ticket (tickets are single
+// use) and the credentials still in memory — the operator retypes nothing.
+// Once a WebSocket failure has been followed by a working fallback, this
+// browser session remembers it (sessionStorage) and later terminals go
+// straight to HTTPS. Only when BOTH fail does the console say so, naming what
+// failed. (Lab, 2026-12-03: a VPN pool passed HTTPS but dropped every Upgrade.)
+//
+// WebSocket wire protocol (unchanged):
 //   client → server   text   first frame: {username, password|key, passphrase, port, cols, rows}
 //                     text   {type:"resize", cols, rows}
 //                     binary keystrokes (UTF-8)
@@ -13,16 +26,19 @@
 //
 // SECURITY
 //   · The socket URL carries only a one-time ticket (POST …/ssh-ticket); the
-//     session JWT never appears in a URL (nginx logs request lines).
+//     session JWT never appears in a URL (nginx logs request lines). The HTTP
+//     transport's session id rides a header, never a URL.
 //   · Credentials live only in this object's memory, for this tab's life, so
-//     Reconnect can resend them after a dropped connection. They are never
+//     Reconnect (and the automatic fallback) can resend them. They are never
 //     written to storage, never logged, and are wiped on dispose(). Reconnect is
-//     always an operator action: no automatic credential replay, so a wrong
-//     password can never loop into a device lockout.
+//     always an operator action: no automatic credential replay after a
+//     session has opened, so a wrong password can never loop into a device
+//     lockout — the fallback replays them at most once, and only when the
+//     WebSocket never reached the gateway at all.
 //   · Device output is written to the terminal as bytes; links open with
 //     noopener; nothing from the device is ever rendered as HTML.
 //
-// RESOURCES: dispose() closes the socket, disconnects the ResizeObserver,
+// RESOURCES: dispose() closes the transport, disconnects the ResizeObserver,
 // removes every listener and disposes the terminal and its add-ons. The WebGL
 // renderer falls back to the DOM renderer when WebGL is unavailable or its
 // context is lost.
@@ -31,6 +47,12 @@ import type { ITerminalOptions, Terminal as XTerm } from "@xterm/xterm";
 import type { TerminalPrefs } from "./prefs";
 import { fontCss } from "./prefs";
 import { themeById } from "./themes";
+import {
+  DEFAULT_HTTP_TIMING, HttpStreamTransport, WebSocketTransport,
+  type ConnectFrame, type HttpDeps, type HttpTiming, type Transport, type TransportEvents, type TransportKind,
+} from "./transport";
+
+export type { TransportKind } from "./transport";
 
 export type Phase = "idle" | "connecting" | "open" | "closed" | "error";
 export type Renderer = "webgl" | "dom";
@@ -59,6 +81,8 @@ export interface SessionState {
   /** The operator closed it (vs a drop): no Reconnect prompt. */
   closedByUser: boolean;
   canReconnect: boolean;
+  /** What carries the session: "websocket", "http" (HTTPS streaming), or null before one connected. */
+  transport: TransportKind | null;
 }
 
 /** The pieces of xterm.js the session uses — a seam so tests can run without a
@@ -82,9 +106,24 @@ export interface TerminalLike {
   unicode?: { activeVersion: string };
 }
 
+/** Where the "WebSockets are blocked here" memory lives (sessionStorage in the app). */
+export interface FlagStore {
+  getItem(k: string): string | null;
+  setItem(k: string, v: string): void;
+  removeItem(k: string): void;
+}
+
 export interface SessionDeps {
   getTicket(deviceId: string): Promise<{ ticket: string }>;
   openSocket(url: string): WebSocket;
+  /** The HTTPS-streaming fallback. Absent: WebSocket only (no fallback). */
+  http?: HttpDeps;
+  /** Per-browser-session memory that WebSockets are blocked. Optional. */
+  storage?: FlagStore | null;
+  /** How long the WebSocket may take to open before falling back (default 4 s). */
+  wsOpenTimeoutMs?: number;
+  /** HTTP transport tunables (tests). */
+  httpTiming?: HttpTiming;
   createTerminal(opts: ITerminalOptions): TerminalLike;
   /** Resolve once the terminal font can be measured (xterm sizes its grid from
    *  glyph metrics at open; a late font means a wrong grid). Optional. */
@@ -99,11 +138,24 @@ export interface SessionDeps {
   location?: { protocol: string; host: string };
 }
 
-/** The WebSocket URL for a device terminal. The ONLY credential in it is the
- *  one-time ticket — never the session JWT. */
-/** Shown when the WebSocket fails before it opens, after a ticket was issued. */
+/** Shown when the WebSocket fails before it opens and no fallback is wired. */
 export const SOCKET_BLOCKED_MESSAGE =
   "Couldn't open a live connection to Correlix. A proxy, VPN or firewall between your browser and Correlix may be blocking WebSockets.";
+
+/** Shown only when BOTH transports failed — says what each one did. */
+export function bothTransportsFailedMessage(ws: "error" | "timeout" | "skipped", http: string): string {
+  const wsPart = ws === "timeout" ? "the WebSocket did not open in time"
+    : ws === "skipped" ? "WebSockets were already found blocked in this browser session"
+    : "the WebSocket was refused before it opened";
+  return `Couldn't open a live connection to Correlix: ${wsPart}, and the secure-stream (HTTPS) fallback failed too (${http}). A proxy, VPN or firewall between your browser and Correlix may be blocking it.`;
+}
+
+/** sessionStorage key: WebSockets were proven blocked from this browser session. */
+export const WS_BLOCKED_KEY = "correlix.terminal.wsBlocked";
+export const WS_OPEN_TIMEOUT_MS = 4000;
+
+/** The WebSocket URL for a device terminal. The ONLY credential in it is the
+ *  one-time ticket — never the session JWT. */
 
 export function sshSocketUrl(deviceId: string, ticket: string, loc: { protocol: string; host: string } = location): string {
   const proto = loc.protocol === "https:" ? "wss:" : "ws:";
@@ -132,9 +184,6 @@ export function terminalOptions(p: TerminalPrefs): ITerminalOptions {
 }
 
 const RESIZE_DEBOUNCE_MS = 40;
-// WebSocket.OPEN, as a constant: the debounced resize can fire after the page
-// (or a test) has torn the WebSocket global down, and reading it then throws.
-const WS_OPEN = 1;
 const enc = new TextEncoder();
 
 export class TerminalSession {
@@ -142,7 +191,9 @@ export class TerminalSession {
   private deps: SessionDeps;
   private prefs: TerminalPrefs;
   private term: TerminalLike | null = null;
-  private ws: WebSocket | null = null;
+  private transport: Transport | null = null;
+  /** Bumped per connect attempt: events from a superseded attempt are ignored. */
+  private attempt = 0;
   private creds: Credentials | null = null;
   private fit: { fit(): void } | null = null;
   private search: { findNext(t: string, o?: object): boolean; findPrevious(t: string, o?: object): boolean; clearDecorations?(): void } | null = null;
@@ -154,7 +205,7 @@ export class TerminalSession {
   private disposed = false;
   private state: SessionState = {
     phase: "idle", renderer: "dom", openedAt: null, closedAt: null, message: null, messageKind: null,
-    hostKey: null, serverVersion: null, cols: 80, rows: 24, closedByUser: false, canReconnect: false,
+    hostKey: null, serverVersion: null, cols: 80, rows: 24, closedByUser: false, canReconnect: false, transport: null,
   };
   /** Paste interception: the workspace asks the operator, then calls back. */
   onPasteRequest: ((text: string, accept: () => void) => void) | null = null;
@@ -210,7 +261,7 @@ export class TerminalSession {
       }
     }
     // Keystrokes → device.
-    const d1 = term.onData((d) => { if (this.ws?.readyState === WS_OPEN) this.ws.send(enc.encode(d)); });
+    const d1 = term.onData((d) => { if (this.state.phase === "open") this.transport?.send(enc.encode(d)); });
     const d2 = term.onSelectionChange(() => {
       if (this.prefs.copyOnSelect && term.hasSelection()) void navigator.clipboard?.writeText(term.getSelection()).catch(() => undefined);
     });
@@ -247,7 +298,7 @@ export class TerminalSession {
     try { this.fit?.fit(); } catch { /* host not laid out yet */ }
     if (term.cols !== this.state.cols || term.rows !== this.state.rows) {
       this.set({ cols: term.cols, rows: term.rows });
-      if (this.ws?.readyState === WS_OPEN) this.ws.send(JSON.stringify({ type: "resize", cols: term.cols, rows: term.rows }));
+      if (this.state.phase === "open") this.transport?.resize(term.cols, term.rows);
     }
   }
 
@@ -265,41 +316,42 @@ export class TerminalSession {
     await this.open();
   }
 
-  private async open(): Promise<void> {
-    const creds = this.creds;
-    if (!creds) return;
-    this.set({ phase: "connecting", message: null, messageKind: null, closedByUser: false, canReconnect: false, closedAt: null });
-    let ticket: string;
+  private wsBlocked(): boolean {
+    try { return this.deps.storage?.getItem(WS_BLOCKED_KEY) === "1"; } catch { return false; }
+  }
+  private rememberWsBlocked(blocked: boolean): void {
     try {
-      ({ ticket } = await this.deps.getTicket(this.deviceId));
-    } catch {
-      this.set({ phase: "error", message: "Could not start the terminal session.", messageKind: "error", canReconnect: true });
-      return;
-    }
-    if (this.disposed) return;
-    const ws = this.deps.openSocket(sshSocketUrl(this.deviceId, ticket, this.deps.location ?? location));
-    ws.binaryType = "arraybuffer";
-    this.ws = ws;
-    let gotError = false;
+      if (blocked) this.deps.storage?.setItem(WS_BLOCKED_KEY, "1");
+      else this.deps.storage?.removeItem(WS_BLOCKED_KEY);
+    } catch { /* storage unavailable: just no memory */ }
+  }
 
-    ws.onopen = () => {
-      const t = this.term;
-      ws.send(JSON.stringify({
-        username: creds.username,
-        password: creds.key ? "" : creds.password,
-        key: creds.key,
-        passphrase: creds.key ? creds.passphrase : "",
-        port: creds.port,
-        cols: t?.cols ?? 80,
-        rows: t?.rows ?? 24,
-      }));
-      this.set({ phase: "open", openedAt: Date.now() });
-      t?.focus();
+  private frame(creds: Credentials): ConnectFrame {
+    const t = this.term;
+    return {
+      username: creds.username,
+      password: creds.key ? "" : creds.password,
+      key: creds.key,
+      passphrase: creds.key ? creds.passphrase : "",
+      port: creds.port,
+      cols: t?.cols ?? 80,
+      rows: t?.rows ?? 24,
     };
-    ws.onmessage = (ev: MessageEvent) => {
-      if (typeof ev.data === "string") {
-        let msg: Record<string, unknown>;
-        try { msg = JSON.parse(ev.data); } catch { return; }
+  }
+
+  /** The handlers one connect attempt reports through; stale attempts are muted. */
+  private events(attempt: number, kind: TransportKind): TransportEvents & { gotError(): boolean } {
+    let gotError = false;
+    const live = () => attempt === this.attempt && !this.disposed;
+    return {
+      gotError: () => gotError,
+      onOpen: () => {
+        if (!live()) return;
+        this.set({ phase: "open", openedAt: Date.now(), transport: kind });
+        this.term?.focus();
+      },
+      onControl: (msg) => {
+        if (!live()) return;
         if (msg.type === "error") {
           gotError = true;
           const m = String(msg.message ?? "The session failed.");
@@ -314,38 +366,113 @@ export class TerminalSession {
         } else if (msg.type === "connected") {
           this.set({ serverVersion: typeof msg.server_version === "string" ? msg.server_version : null });
         }
+      },
+      onData: (bytes) => { if (live()) this.term?.write(bytes); },
+      onClose: () => {
+        if (!live()) return;
+        this.transport = null;
+        const byUser = this.state.closedByUser;
+        this.set({ phase: gotError ? "error" : "closed", closedAt: Date.now(), canReconnect: !byUser && !this.disposed });
+        this.term?.writeln("\r\n\x1b[2m— session closed —\x1b[0m");
+      },
+    };
+  }
+
+  private async open(): Promise<void> {
+    const creds = this.creds;
+    if (!creds) return;
+    const attempt = ++this.attempt;
+    this.set({ phase: "connecting", message: null, messageKind: null, closedByUser: false, canReconnect: false, closedAt: null, transport: null });
+    const fail = (message: string) => {
+      if (attempt !== this.attempt || this.disposed) return;
+      this.set({ phase: "error", message, messageKind: "error", canReconnect: true });
+    };
+
+    // 1. WebSocket — unless this browser session already learned it is blocked.
+    //    connect() resolves once the socket is started (as it always has); the
+    //    fallback, if needed, continues from the socket's outcome.
+    if (this.deps.http && this.wsBlocked()) {
+      await this.openHttp(creds, attempt, "skipped");
+      return;
+    }
+    let ticket: string;
+    try {
+      ({ ticket } = await this.deps.getTicket(this.deviceId));
+    } catch {
+      fail("Could not start the terminal session.");
+      return;
+    }
+    if (this.disposed || attempt !== this.attempt) return;
+    const ws = new WebSocketTransport(
+      this.deps.openSocket(sshSocketUrl(this.deviceId, ticket, this.deps.location ?? location)),
+      () => this.frame(creds), this.events(attempt, "websocket"), this.deps.wsOpenTimeoutMs ?? WS_OPEN_TIMEOUT_MS,
+    );
+    this.transport = ws;
+    void ws.outcome.then((outcome) => {
+      if (outcome === "open" || this.disposed || attempt !== this.attempt) return;
+      this.transport = null;
+      if (!this.deps.http) {
+        // No fallback wired: the WebSocket failing before it opened is the
+        // browser failing to reach Correlix (the ticket was just issued, so
+        // device login is on and the operator is signed in).
+        fail(SOCKET_BLOCKED_MESSAGE);
         return;
       }
-      this.term?.write(new Uint8Array(ev.data as ArrayBuffer));
+      return this.openHttp(creds, attempt, outcome);
+    });
+  }
+
+  /** 2. HTTPS streaming, with a FRESH ticket (the WebSocket's was spent or is
+   *  about to expire) and the same in-memory credentials. */
+  private async openHttp(creds: Credentials, attempt: number, wsResult: "error" | "timeout" | "skipped"): Promise<void> {
+    const fail = (message: string) => {
+      if (attempt !== this.attempt || this.disposed) return;
+      this.set({ phase: "error", message, messageKind: "error", canReconnect: true });
     };
-    ws.onclose = () => {
-      if (this.ws !== ws) return;
-      this.ws = null;
-      const byUser = this.state.closedByUser;
-      this.set({ phase: gotError ? "error" : "closed", closedAt: Date.now(), canReconnect: !byUser && !this.disposed });
-      if (!this.disposed) this.term?.writeln("\r\n\x1b[2m— session closed —\x1b[0m");
-    };
-    ws.onerror = () => {
-      // The ticket was just issued, so device login is on and the operator is
-      // signed in: a socket that fails before it opens is the BROWSER failing
-      // to reach Correlix over a WebSocket — typically a proxy, VPN or TLS-
-      // inspecting gateway that passes HTTPS but drops the Upgrade (lab,
-      // 2026-12-03: tickets reached nginx, no socket ever did). Say that.
-      if (this.state.phase !== "open") this.set({ message: SOCKET_BLOCKED_MESSAGE, messageKind: "error" });
-    };
+    const http = this.deps.http;
+    if (!http) return;
+    let ticket: string;
+    try {
+      ({ ticket } = await this.deps.getTicket(this.deviceId));
+    } catch {
+      fail("Could not start the terminal session.");
+      return;
+    }
+    if (this.disposed || attempt !== this.attempt) return;
+    const tr = new HttpStreamTransport(this.deviceId, http, this.events(attempt, "http"), this.deps.httpTiming ?? DEFAULT_HTTP_TIMING);
+    this.transport = tr;
+    const fallback = wsResult === "skipped" ? "remembered" : wsResult === "timeout" ? "ws_timeout" : "ws_error";
+    const res = await tr.open(ticket, this.frame(creds), fallback);
+    if (this.disposed || attempt !== this.attempt) { tr.dispose(); return; }
+    if (res.ok) {
+      if (wsResult !== "skipped") this.rememberWsBlocked(true);
+      return;
+    }
+    this.transport = null;
+    if (res.kind === "refused") {
+      // Correlix answered: the device (or a cap) refused. Say it like the
+      // WebSocket's error frame would.
+      this.term?.writeln(`\r\n\x1b[31m✗ ${res.message}\x1b[0m`);
+      fail(res.message);
+      return;
+    }
+    // Neither transport reached Correlix. Forget the memory so the next
+    // Reconnect tries the WebSocket again — the network may have changed.
+    this.rememberWsBlocked(false);
+    fail(bothTransportsFailedMessage(wsResult, res.message));
   }
 
   /** Operator closes the session (keeps the tab and its scrollback). */
   disconnect(): void {
-    if (!this.ws) return;
+    if (!this.transport) return;
     this.set({ closedByUser: true });
-    try { this.ws.close(1000, "closed by operator"); } catch { /* already closing */ }
+    this.transport.close();
   }
 
   // ── operator actions ──────────────────────────────────────────────────────
   /** Type text at the prompt without pressing Enter (snippets). */
   type(text: string): void {
-    if (this.ws?.readyState === WS_OPEN) this.ws.send(enc.encode(text));
+    if (this.state.phase === "open") this.transport?.send(enc.encode(text));
     this.term?.focus();
   }
   pasteText(text: string): void { this.term?.paste(text); }
@@ -381,11 +508,11 @@ export class TerminalSession {
     this.creds = null;
     if (this.resizeTimer) clearTimeout(this.resizeTimer);
     this.observer?.disconnect();
-    if (this.ws) {
-      const ws = this.ws;
-      this.ws = null;
-      ws.onopen = ws.onmessage = ws.onclose = ws.onerror = null;
-      try { ws.close(1000, "tab closed"); } catch { /* already closed */ }
+    this.attempt++;
+    if (this.transport) {
+      const t = this.transport;
+      this.transport = null;
+      try { t.dispose(); } catch { /* already closed */ }
     }
     for (const d of this.disposers.splice(0)) { try { d(); } catch { /* best effort */ } }
     try { this.webgl?.dispose(); } catch { /* context already gone */ }

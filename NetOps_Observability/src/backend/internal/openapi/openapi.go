@@ -151,6 +151,17 @@ var apiRoutes = []apiRoute{
 	{"GET", "/api/devices/{id}/pcap/{capture_id}", "Packet Capture", "One capture's status: running | stored | failed, with packets, bytes and the filter it ran with"},
 	{"GET", "/api/devices/{id}/pcap/{capture_id}/download", "Packet Capture", "Stream the unsealed capture as application/vnd.tcpdump.pcap (infrastructure:write; audited as a sensitive reveal)"},
 	{"DELETE", "/api/devices/{id}/pcap/{capture_id}", "Packet Capture", "Delete a capture and its sealed blob (infrastructure:write; audited)"},
+	// Device SSH console (opt-in FEATURE_DEVICE_SSH; 404 when off). The
+	// WebSocket (GET /api/devices/{id}/ssh?ticket=) is the primary transport and,
+	// like the event hub, is not an OpenAPI operation; the HTTPS-streaming
+	// fallback below is. Operator/admin human sessions only; the session id
+	// travels in the X-SSH-Session header, never the URL.
+	{"POST", "/api/devices/{id}/ssh-ticket", "Device SSH", "Mint a one-time, ~30 s, single-use terminal ticket bound to the caller, tenant and device (step-up gated; 404 outside the caller's tenant)"},
+	{"POST", "/api/devices/{id}/ssh/sessions", "Device SSH", "Open an HTTPS-streaming terminal session: {ticket, username, password | key + passphrase, port, cols, rows, fallback}. Consumes the same one-time ticket as the WebSocket; the SSH handshake runs in the call (201 {session_id, server_version, host_fingerprint, host_first_seen, heartbeat_seconds, max_input_bytes}; 401 bad/used ticket, 403 ticket for another device, 429 session cap, 502 the device refused — e.g. ssh handshake failed)"},
+	{"GET", "/api/devices/{id}/ssh/sessions/stream", "Device SSH", "Device output as text/event-stream (X-SSH-Session): hostkey, connected, output {seq, data(base64)}, gap, ping (every ~15 s), closed {reason, message}, superseded. ?since=<byte offset> resumes from the retained 256 KiB window; one stream per session (a new one supersedes the old)"},
+	{"POST", "/api/devices/{id}/ssh/sessions/input", "Device SSH", "Keystrokes {seq, data(base64)} (X-SSH-Session; ≤ 32 KiB decoded). seq starts at 1 and increments per batch; a repeated seq is an idempotent success, a gap is 409, a full input queue is 503 + Retry-After (seq not consumed)"},
+	{"POST", "/api/devices/{id}/ssh/sessions/resize", "Device SSH", "Resize the PTY {cols, rows} (X-SSH-Session; 204)"},
+	{"DELETE", "/api/devices/{id}/ssh/sessions", "Device SSH", "Close the session (X-SSH-Session; 204). Unknown and other principals' sessions are the same 404"},
 	// Interfaces grouped by routing instance (frontend-wave item 4,
 	// internal/ifgroup). READ-ONLY: it collects nothing and invents nothing.
 	// The routing-instance concept is carried by NO interface series on either

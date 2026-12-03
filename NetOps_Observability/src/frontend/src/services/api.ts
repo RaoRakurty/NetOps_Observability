@@ -3642,6 +3642,23 @@ async function failedResponse(res: Response): Promise<never> {
 /** The stream ended without an answer (a proxy cut it, the network dropped). */
 export class StreamBrokenError extends Error {}
 
+/**
+ * authedFetch — an authenticated fetch for callers that need the raw Response
+ * (a streamed body): the device SSH console's HTTPS-streaming fallback. It
+ * sends the bearer header and the acting scope (unless the caller pins its
+ * own X-Acting-Tenant), never caches, and refreshes an expired access token
+ * once, exactly like request(). The session JWT never enters a URL.
+ */
+export async function authedFetch(
+  path: string,
+  init: { method?: string; body?: string; headers?: Record<string, string>; signal?: AbortSignal; keepalive?: boolean } = {},
+  retried = false,
+): Promise<Response> {
+  const res = await fetch(path, { ...init, headers: authHeaders(init.headers ?? {}), cache: "no-store" });
+  if (res.status === 401 && !retried && getRefresh() && (await tryRefresh())) return authedFetch(path, init, true);
+  return res;
+}
+
 /** One Iris progress event from the /api/ai/ask stream (closed vocabulary). */
 export interface IrisStreamEvent {
   type: string;
