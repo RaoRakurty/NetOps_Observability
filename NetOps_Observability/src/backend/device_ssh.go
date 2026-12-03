@@ -644,7 +644,7 @@ func (s *server) sshSessionCreate(w http.ResponseWriter, r *http.Request, id str
 		Ticket   string `json:"ticket"`
 		Fallback string `json:"fallback"`
 	}
-	defer body.Credentials.Wipe()
+	defer body.Wipe()
 	if err := decodeJSONBody(w, r, sshSessionCreateMaxBody, &body); err != nil {
 		writeError(w, http.StatusBadRequest, errors.New("the request must be a JSON object with a ticket and credentials"))
 		return
@@ -674,12 +674,12 @@ func (s *server) sshSessionCreate(w http.ResponseWriter, r *http.Request, id str
 		writeError(w, http.StatusUnauthorized, errors.New("terminal ticket invalid, expired or already used"))
 		return
 	}
-	if verr := body.Credentials.Validate(); verr != nil {
+	if verr := body.Validate(); verr != nil {
 		writeError(w, http.StatusBadRequest, verr)
 		return
 	}
 	creds := body.Credentials
-	body.Credentials.Wipe()
+	body.Wipe()
 	created, err := gw.CreateHTTP(r.Context(), devicessh.CreateParams{
 		Owner: owner, Cross: cross, Address: dev.Address, Creds: &creds,
 		Fallback: body.Fallback, TicketFP: ticketFP,

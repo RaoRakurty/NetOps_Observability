@@ -351,21 +351,21 @@ func TestHTTPTransportInputQueueIsBounded(t *testing.T) {
 	h, _ := g.http.lookup(o, c.SessionID)
 	// Stall the device-side writer (it serializes on the session's input lock),
 	// so the pump holds batch 1 and the one-slot queue fills with batch 2.
-	h.live.Session.inMu.Lock()
+	h.live.inMu.Lock()
 	if err := g.Input(o, c.SessionID, 1, []byte("a")); err != nil {
-		h.live.Session.inMu.Unlock()
+		h.live.inMu.Unlock()
 		t.Fatal(err)
 	}
 	waitFor(t, "the pump to take batch 1", func() bool { return len(h.inQ) == 0 })
 	if err := g.Input(o, c.SessionID, 2, []byte("b")); err != nil {
-		h.live.Session.inMu.Unlock()
+		h.live.inMu.Unlock()
 		t.Fatal(err)
 	}
 	err := g.Input(o, c.SessionID, 3, []byte("c"))
 	h.inMu.Lock()
 	last := h.lastSeq
 	h.inMu.Unlock()
-	h.live.Session.inMu.Unlock()
+	h.live.inMu.Unlock()
 	if !errors.Is(err, ErrBusy) {
 		t.Fatalf("full queue: %v", err)
 	}

@@ -151,7 +151,7 @@ func (g *Gateway) Open(ctx context.Context, p OpenParams) (*Live, error) {
 func (l *Live) Serve(extra func() string) string {
 	g := l.g
 	b := g.Bounds()
-	reason := l.Session.Run(RunParams{
+	reason := l.Run(RunParams{
 		Idle: b.Idle, Max: b.Max, Every: g.GuardEvery,
 		Guard: func() string {
 			if g.Enabled != nil && !g.Enabled() {
