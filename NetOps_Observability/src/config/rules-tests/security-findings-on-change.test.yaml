@@ -30,8 +30,8 @@ tests:
               layer: security
               tier: warning
             exp_annotations:
-              summary: "The security lane could not read or save its finding-episode state — correlation is not being told about new or changed security findings"
-              description: "netops_security_episode_state_errors_total moved (op=load|seed|commit). Verdicts are still stored for audit, but while state is unreadable the engine hears nothing from the security lane. Check the episode store (Postgres security_finding_episodes, or SECURITY_EPISODE_DIR on the file backend) and the api log for security.lane episode-state errors."
+              summary: "The security lane could not read or save its finding-episode state — new, changed and cleared security findings are not being tracked"
+              description: "netops_security_episode_state_errors_total moved (op=load|seed|commit). Verdicts are still stored for audit, but while state is unreadable no finding is classified as appeared, changed or cleared. Check the episode store (Postgres security_finding_episodes, or SECURITY_EPISODE_DIR on the file backend) and the api log for security.lane episode-state errors."
               runbook: "docs/runbooks/engine-liveness-matrix.md"
   - interval: 1m
     input_series:
@@ -60,8 +60,8 @@ tests:
               layer: security
               tier: warning
             exp_annotations:
-              summary: "The security lane is publishing verdicts but neither telling correlation about changes nor recognising unchanged findings — change tracking has stopped"
-              description: "For an hour netops_security_findings_emitted_total climbed while netops_security_transitions_total and netops_security_unchanged_suppressed_total stayed flat. The verdicts reach the findings store (stamped unclassified) but the engine hears nothing from the security lane. See SecurityEpisodeStateErrors and the api log for security.lane episode-state errors."
+              summary: "The security lane is publishing verdicts but neither recording changes nor recognising unchanged findings — change tracking has stopped"
+              description: "For an hour netops_security_findings_emitted_total climbed while netops_security_transitions_total and netops_security_unchanged_suppressed_total stayed flat. The verdicts reach the findings store (stamped unclassified) but no appear, change or clear is recorded. See SecurityEpisodeStateErrors and the api log for security.lane episode-state errors."
               runbook: "docs/runbooks/engine-liveness-matrix.md"
 
   # (b) The healthy steady state: verdicts published, all unchanged — silent.

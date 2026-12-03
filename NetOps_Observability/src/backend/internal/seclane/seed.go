@@ -14,7 +14,7 @@ package seclane
 //  1. the tenant's latest LANE scan id (scan ids are "scan-<seg>-<UTC stamp>",
 //     so the lexically greatest is the newest; the prefix filter keeps other
 //     producers' scan ids — config drift — out of the comparison);
-//  2. that scan's documents: the set of findings the engine was last sent;
+//  2. that scan's documents: the set of findings last announced;
 //  3. the earliest retained verdict time for each of them (first_seen, basis
 //     "seed"). If only this read fails, first_seen falls back to the latest
 //     verdict's time — still basis "seed", still honest about being a floor.
@@ -42,7 +42,7 @@ import (
 const seedPageMax = 10000
 
 // seedScanWalk bounds how many stored scans the seed steps back through to find
-// the newest one the engine received (§9: at most this many page reads).
+// the newest classified one (§9: at most this many page reads).
 const seedScanWalk = 8
 
 // seedSource is the document projection a seed reads back.
@@ -104,9 +104,9 @@ func (l *Lane) seedFromIndex(ctx context.Context, tenant string) (map[string]Epi
 		return nil, errors.New("seclane: findings-store seed read carried no latest_scan aggregation")
 	}
 
-	// 2. the newest scan the engine actually received. A scan stored while
-	// episode state was unreadable went to the audit topic only (transition
-	// "unclassified"): it says nothing about what the engine knows, so the walk
+	// 2. the newest scan that was classified. A scan stored while
+	// episode state was unreadable is stamped (transition
+	// "unclassified"): it says nothing about what was announced, so the walk
 	// steps back past it to the scan before.
 	var hits []map[string]any
 	for _, b := range buckets {

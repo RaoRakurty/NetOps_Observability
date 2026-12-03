@@ -14,14 +14,25 @@ import (
 	"netops/backend/internal/secfindings"
 )
 
-// TopicSecurityEvidence is the bus topic the security evidence lane produces
-// onto, in the netops.* convention. kafka-init pre-creates it (see the topic
-// list in deployment/docker/docker-compose.yml), and producing rides the
-// aggregator's prefixed netops.* bus-bridge grant. The router's (P3-L1) AND the
-// correlation principal's (T2b) consume ACLs both cover this topic as of
-// 2026-09-02 — see deployment/docker/kafka/apply-acls.sh — so an enforced broker
-// (allow.everyone.if.no.acl.found=false) will not deny the reads.
-const TopicSecurityEvidence = "netops.security"
+// TopicSecurityEvidence is the topic every security verdict is produced onto.
+//
+// SECURITY IS SELF-CONTAINED (owner decision 2026-12-03, INVARIANTS §48): no
+// security verdict — hardening, compliance, advisory exposure, config drift — is
+// correlation evidence. Since then every producer writes ONLY the findings-store
+// topic, netops.security.audit, which the router indexes into
+// netops-secfindings-<seg>-* and the correlation engine never reads. This name
+// is kept, equal to TopicSecurityAudit, so every producer (the security lane, the
+// config-drift evaluator) names one topic and cannot reach the engine by
+// accident. The engine's former lane is TopicSecurityRetired.
+const TopicSecurityEvidence = TopicSecurityAudit
+
+// TopicSecurityRetired is the topic the correlation engine consumed security
+// verdicts from until 2026-12-03. Nothing produces onto it any more and the
+// engine no longer subscribes to it (signals.EVIDENCE_CLASSES has no security
+// class). kafka-init still pre-creates it and apply-acls.sh still grants it; the
+// topic and its ACLs are removed in a later release (docs/TRACKER.md), so an
+// engine image from before 3.12.0 still finds it during a rolling upgrade.
+const TopicSecurityRetired = "netops.security"
 
 // Record is one bus record from a producer's point of view — a partition Key and
 // a JSON-serializable Value. It mirrors the shape the Vector bus-bridge producer
@@ -57,10 +68,6 @@ type Metrics struct {
 	retries   atomic.Int64 // transient-failure retry attempts made
 	skipped   atomic.Int64 // findings that could not ground (converter refused)
 	dropped   atomic.Int64 // findings dropped after exhausting retries (fail-safe)
-	// rerouted counts verdicts handed to a producer for the ENGINE topic that
-	// were not evidence (Pass / Unknown / NotApplicable / Error) and were
-	// produced onto TopicSecurityAudit instead (IsEngineEvidence).
-	rerouted atomic.Int64
 }
 
 // MetricsSnapshot is an immutable read of the counters for a health/metrics
@@ -70,7 +77,6 @@ type MetricsSnapshot struct {
 	Retries   int64 `json:"retries"`
 	Skipped   int64 `json:"skipped"`
 	Dropped   int64 `json:"dropped"`
-	Rerouted  int64 `json:"rerouted_to_audit"`
 }
 
 // Snapshot returns a consistent-enough read of the counters (each atomic).
@@ -80,18 +86,17 @@ func (m *Metrics) Snapshot() MetricsSnapshot {
 		Retries:   m.retries.Load(),
 		Skipped:   m.skipped.Load(),
 		Dropped:   m.dropped.Load(),
-		Rerouted:  m.rerouted.Load(),
 	}
 }
 
-// Producer publishes security evidence events onto TopicSecurityEvidence via an
-// injected Publisher, with bounded retry (backoff + full jitter), idempotent
+// Producer publishes security verdict events onto TopicSecurityAudit (the
+// findings store's topic; never the correlation engine's) via an injected
+// Publisher, with bounded retry (backoff + full jitter), idempotent
 // event identity (stable native_id → deterministic signal_id downstream) and
 // FAIL-SAFE behavior: on persistent failure it drops-to-error with a metric and
 // a log line rather than blocking the caller (§9 reliability, §10 observability).
 type Producer struct {
 	pub     Publisher
-	topic   string
 	maxTry  int           // total attempts per batch (>=1)
 	base    time.Duration // base backoff before jitter
 	maxWait time.Duration // per-backoff cap
@@ -130,19 +135,6 @@ func WithMetrics(m *Metrics) Option {
 	}
 }
 
-// WithTopic points the producer at a topic other than TopicSecurityEvidence. It
-// accepts only the two security topics: a producer that could be aimed at any
-// netops.* lane would be a way to write security evidence into a lane whose
-// consumers do not expect it. Anything else keeps the default.
-func WithTopic(topic string) Option {
-	return func(p *Producer) {
-		switch topic {
-		case TopicSecurityEvidence, TopicSecurityAudit:
-			p.topic = topic
-		}
-	}
-}
-
 // withClock injects sleep + jitter (used by tests for determinism).
 func withClock(sleep func(context.Context, time.Duration) error, jitter func() float64) Option {
 	return func(p *Producer) {
@@ -166,7 +158,6 @@ func NewProducer(pub Publisher, opts ...Option) (*Producer, error) {
 	rng := rand.New(rand.NewSource(time.Now().UnixNano())) // #nosec G404 -- retry backoff jitter, not a security context
 	p := &Producer{
 		pub:     pub,
-		topic:   TopicSecurityEvidence,
 		maxTry:  4,
 		base:    200 * time.Millisecond,
 		maxWait: 5 * time.Second,
@@ -183,8 +174,10 @@ func NewProducer(pub Publisher, opts ...Option) (*Producer, error) {
 // Metrics exposes the producer's counters (for a health/metrics surface).
 func (p *Producer) Metrics() *Metrics { return p.metrics }
 
-// Topic is the topic this producer writes to.
-func (p *Producer) Topic() string { return p.topic }
+// Topic is the topic this producer writes to: always TopicSecurityAudit. There
+// is deliberately no option to aim a producer anywhere else — not at the
+// engine's retired lane, not at any other netops.* lane (2026-12-03).
+func (p *Producer) Topic() string { return TopicSecurityAudit }
 
 // PublishEvents produces already-built evidence events (FromFinding output the
 // caller has annotated, e.g. with StampEpisode, or a ClearEvent) with the same
@@ -228,55 +221,30 @@ func (p *Producer) Publish(ctx context.Context, findings []secfindings.Finding) 
 	return p.send(ctx, evs)
 }
 
-// send produces built events, keyed by tenant. On the ENGINE topic it first
-// splits off every event that is not evidence (IsEngineEvidence) and produces
-// those onto TopicSecurityAudit, so a passing or unassessed verdict is stored
-// and can never become an engine node, whichever producer handed it over
-// (owner decision 2026-12-02). On persistent failure the batch is
-// dropped-to-error (metric + log) and the first error is returned; the caller is
-// never blocked unboundedly.
+// send produces built events onto TopicSecurityAudit, keyed by tenant. Every
+// verdict and every episode transition goes there: the findings store indexes
+// them and nothing in the correlation engine reads them (owner decision
+// 2026-12-03). On persistent failure the batch is dropped-to-error (metric +
+// log) and the error is returned; the caller is never blocked unboundedly.
 func (p *Producer) send(ctx context.Context, evs []EvidenceEvent) (int, error) {
-	engine := make([]Record, 0, len(evs))
-	audit := make([]Record, 0)
+	if len(evs) == 0 {
+		return 0, nil
+	}
+	recs := make([]Record, 0, len(evs))
 	for _, ev := range evs {
-		rec := Record{Key: ev.TenantID, Value: ev}
-		if p.topic == TopicSecurityEvidence && !IsEngineEvidence(ev) {
-			audit = append(audit, rec)
-			continue
-		}
-		engine = append(engine, rec)
+		recs = append(recs, Record{Key: ev.TenantID, Value: ev})
 	}
-	total := 0
-	var firstErr error
-	for _, batch := range []struct {
-		topic string
-		recs  []Record
-	}{{p.topic, engine}, {TopicSecurityAudit, audit}} {
-		if len(batch.recs) == 0 {
-			continue
-		}
-		n, err := p.produceWithRetry(ctx, batch.topic, batch.recs)
-		if err != nil {
-			// Fail-safe: the batch is dropped-to-error, observably, never
-			// retried forever and never blocking the caller.
-			p.metrics.dropped.Add(int64(len(batch.recs)))
-			log.Printf("secbus: dropping %d security evidence record(s) for %s after %d attempt(s): %v",
-				len(batch.recs), batch.topic, p.maxTry, err)
-			if firstErr == nil {
-				firstErr = err
-			}
-			continue
-		}
-		if batch.topic != p.topic {
-			p.metrics.rerouted.Add(int64(n))
-		}
-		p.metrics.published.Add(int64(n))
-		total += n
+	n, err := p.produceWithRetry(ctx, TopicSecurityAudit, recs)
+	if err != nil {
+		// Fail-safe: the batch is dropped-to-error, observably, never retried
+		// forever and never blocking the caller.
+		p.metrics.dropped.Add(int64(len(recs)))
+		log.Printf("secbus: dropping %d security record(s) for %s after %d attempt(s): %v",
+			len(recs), TopicSecurityAudit, p.maxTry, err)
+		return 0, err
 	}
-	if firstErr != nil {
-		return 0, firstErr
-	}
-	return total, nil
+	p.metrics.published.Add(int64(n))
+	return n, nil
 }
 
 // produceWithRetry runs the bounded retry loop: exponential backoff with FULL

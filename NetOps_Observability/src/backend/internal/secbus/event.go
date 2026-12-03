@@ -3,10 +3,13 @@
 
 // Package secbus is the COMMON BUS SEAM the security evidence providers emit
 // through (T2, SECURITY_OBSERVABILITY_HLD §5b). It turns Correlix's owned,
-// normalized secfindings.Finding into a GENERIC evidence event on the bus, so
-// the correlation engine can ground security as a fourth evidence class with
-// ZERO security-specific code — the event carries only the fields any lane's
-// raw event carries (entity, kind, ts, severity, tokens, attrs, evidence-refs).
+// normalized secfindings.Finding into a GENERIC evidence event on the bus —
+// the event carries only the fields any lane's raw event carries (entity, kind,
+// ts, severity, tokens, attrs, evidence-refs). The engine-facing vocabulary
+// below (entity, tokens, kinds) dates from when the correlation engine grounded
+// these events as a fourth evidence class; since 2026-12-03 security is
+// self-contained (INVARIANTS §48) and the events reach only the findings store
+// (TopicSecurityAudit). The shape is unchanged so the store's documents are.
 //
 // ARCHITECTURE CONSTRAINT (removable module): this package is a LEAF producer.
 // It imports only secfindings and the standard library, and NOTHING in the core

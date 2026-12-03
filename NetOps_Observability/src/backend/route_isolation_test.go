@@ -476,19 +476,17 @@ var routeIsolationLedger = map[string]string{
 	// dropped, and a cross-tenant id answers 404 rather than revealing that it
 	// exists. The rule-state control-plane register is tenant_iso FORCE-RLS in PG
 	// (migration 0037) or tenant-keyed in the file store, with the owner stamped
-	// from the principal. /exposure-stories delegates to the correlations
-	// surface, which reads at chTenantScope. Proven by
-	// security_findings_isolation_test.go.
-	"/api/security/findings":          "scoped",
-	"/api/security/findings/facets":   "scoped",
-	"/api/security/findings/trend":    "scoped",
-	"/api/security/findings/":         "scoped", // GET {id}; cross-tenant id -> 404
-	"/api/security/posture":           "scoped",
-	"/api/security/exposure-stories":  "scoped",
-	"/api/security/exposure-stories/": "scoped", // delegates to handleCorrelationByID (ownership pre-read)
-	"/api/security/rules":             "scoped", // GET catalog + tenant state; PUT administration:write, owner from the token
-	"/api/security/frameworks":        "scoped", // GET catalogue + tenant selection; PUT administration:write, owner from the token
-	"/api/security/compliance":        "scoped", // per-framework scorecards over the caller's own findings
+	// from the principal. Proven by security_findings_isolation_test.go.
+	// (/api/security/exposure-stories was REMOVED on 2026-12-03: security
+	// verdicts are no longer correlation evidence, so there are no stories.)
+	"/api/security/findings":        "scoped",
+	"/api/security/findings/facets": "scoped",
+	"/api/security/findings/trend":  "scoped",
+	"/api/security/findings/":       "scoped", // GET {id}; cross-tenant id -> 404
+	"/api/security/posture":         "scoped",
+	"/api/security/rules":           "scoped", // GET catalog + tenant state; PUT administration:write, owner from the token
+	"/api/security/frameworks":      "scoped", // GET catalogue + tenant selection; PUT administration:write, owner from the token
+	"/api/security/compliance":      "scoped", // per-framework scorecards over the caller's own findings
 	// P3-EMIT producer lane (internal/seclane). Both are per-tenant: the status
 	// list is filtered by principalTenant (a tenant admin sees ONLY its own row;
 	// the cross-tenant platform admin sees every tenant), and the manual trigger

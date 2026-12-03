@@ -135,18 +135,3 @@ func Apply(catalog []Rule, states map[string]bool) []Rule {
 	}
 	return out
 }
-
-// SecuritySignalKinds is the engine-facing signal-kind vocabulary the security
-// lane emits — the discriminator an Exposure Story query filters correlated
-// evidence on.
-//
-// They are string LITERALS rather than an import of internal/secbus on purpose:
-// that package's own contract is that it is a LEAF producer nothing in the core
-// imports, and a read API must not be the thing that breaks it.
-// rules_contract_test.go pins this list equal to secbus.Kind* so the two can
-// never drift apart silently (a drifted list would answer an empty Exposure
-// Story page that looks exactly like "the engine found nothing").
-var SecuritySignalKinds = []string{
-	"security_posture",  // secbus.KindPosture
-	"security_exposure", // secbus.KindExposure
-}

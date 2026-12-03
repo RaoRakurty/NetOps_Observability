@@ -49,7 +49,7 @@ type Metrics struct {
 
 	// findings-on-change (episodes.go) — closed label sets, written in full.
 	transitions map[string]int64 // "transition\x00outcome" → records
-	unchanged   int64            // re-confirmed verdicts kept off the engine's lane
+	unchanged   int64            // verdicts that are not transitions (re-confirmed or non-failing)
 	seeded      map[string]int64 // seed source → episodes seeded silently
 	pruned      int64            // episodes dropped after EpisodePruneAfter unassessed
 	stateErrors map[string]int64 // op (load|seed|commit) → failures
@@ -58,7 +58,7 @@ type Metrics struct {
 // The closed label vocabularies of the findings-on-change series.
 var (
 	transitionLabels = []string{"appear", "change", "clear"}
-	outcomeLabels    = []string{"emitted", "dead_lettered", "lost", outcomeWithheld}
+	outcomeLabels    = []string{"emitted", "dead_lettered", "lost"}
 	seedLabels       = []string{SeedSourceIndex, SeedSourceScan}
 	stateOpLabels    = []string{"load", "seed", "commit"}
 )
@@ -298,7 +298,7 @@ func (m *Metrics) Write(w io.Writer) {
 	writeCounter(w, "netops_security_ungroundable_total",
 		"Findings the bus seam refused to ground (never guessed).", m.ungroundable)
 
-	fmt.Fprint(w, "# HELP netops_security_transitions_total Finding-episode transitions sent to the correlation engine (netops.security), by transition and outcome.\n")
+	fmt.Fprint(w, "# HELP netops_security_transitions_total Finding-episode transitions (appear / change / clear) published to the findings store, by transition and outcome.\n")
 	fmt.Fprint(w, "# TYPE netops_security_transitions_total counter\n")
 	for _, tr := range transitionLabels {
 		for _, o := range outcomeLabels {
@@ -306,7 +306,7 @@ func (m *Metrics) Write(w io.Writer) {
 		}
 	}
 	writeCounter(w, "netops_security_unchanged_suppressed_total",
-		"Verdicts re-confirmed without change: stored for audit, not re-sent to the correlation engine.", m.unchanged)
+		"Verdicts that are not episode transitions (re-confirmed without change, or not failing): stored for audit.", m.unchanged)
 	fmt.Fprint(w, "# HELP netops_security_episodes_seeded_total Finding episodes seeded silently when change tracking started, by seed source.\n")
 	fmt.Fprint(w, "# TYPE netops_security_episodes_seeded_total counter\n")
 	for _, s := range seedLabels {

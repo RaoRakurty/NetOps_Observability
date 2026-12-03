@@ -160,6 +160,27 @@ func TestThreatLaneStaysRemoved(t *testing.T) {
 	}
 }
 
+// TestExposureStoriesStayRemoved: security is self-contained (owner decision
+// 2026-12-03, INVARIANTS §48). No security verdict is correlation evidence, so
+// there is no "exposure story" — a correlation object grounded on a security
+// finding — and no route may serve one.
+func TestExposureStoriesStayRemoved(t *testing.T) {
+	for _, rel := range secLaneGoFiles(t, ".") {
+		if strings.HasSuffix(rel, "_test.go") {
+			continue
+		}
+		src, err := os.ReadFile(rel) // #nosec G304 -- test walks the module's own tree
+		if err != nil {
+			t.Fatalf("read %s: %v", rel, err)
+		}
+		for _, banned := range []string{`"/api/security/exposure-` + `stories`, `HandleExposure` + `Stories`, `SecuritySignal` + `Kinds`} {
+			if strings.Contains(string(src), banned) {
+				t.Errorf("%s names %s — the exposure-story surface was removed", rel, banned)
+			}
+		}
+	}
+}
+
 func TestMainReferencesTheSecurityLaneOnlyInsideRemovalMarkers(t *testing.T) {
 	src, err := os.ReadFile("main.go")
 	if err != nil {
