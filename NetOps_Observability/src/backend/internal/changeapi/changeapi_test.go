@@ -286,3 +286,53 @@ func nlJSON(v any) string {
 	b, _ := json.Marshal(v) // best-effort: test formatting
 	return string(b)
 }
+
+// The username gate (owner 2026-12-03): a caller behind it reads "a user" for
+// a person, the summary and the values diff with the account masked, and may
+// not filter by actor. An ungated caller of the same tenant reads the account.
+func TestUsernameGateHidesWhoForAGatedCaller(t *testing.T) {
+	f := newFixture(t)
+	f.deps.MaskUsernames = func(s string) string { return strings.ReplaceAll(s, "alice", "***") }
+	auth := f.deps.Authorize
+	f.deps.Authorize = func(w http.ResponseWriter, r *http.Request) (Caller, bool) {
+		c, ok := auth(w, r)
+		c.HideUsernames = r.Header.Get("X-Test-Hide") == "1"
+		return c, ok
+	}
+	st := f.deps.Store
+	if _, err := st.RecordChange(context.Background(), change("acme", "chg-u1", "edge-1", "dfw", now.Add(-5*time.Minute), func(c *experience.ChangeEvent) {
+		c.ActorType, c.Summary, c.Before, c.After = experience.ChangeActorUser, "edge-1 reported a change by alice", "owner alice", "owner bob"
+	})); err != nil {
+		t.Fatal(err)
+	}
+	get := func(hide bool, path string) (int, string) {
+		r := httptest.NewRequest(http.MethodGet, path, nil)
+		r.Header.Set("X-Test-Tenant", "acme")
+		if hide {
+			r.Header.Set("X-Test-Hide", "1")
+		}
+		w := httptest.NewRecorder()
+		f.deps.Handler(w, r)
+		return w.Code, w.Body.String()
+	}
+	for _, path := range []string{"/api/changes?window=1h", "/api/changes/chg-u1", "/api/changes/chg-u1/diff"} {
+		code, body := get(true, path)
+		if code != 200 || strings.Contains(body, "alice") {
+			t.Errorf("%s (gated): %d %s", path, code, body)
+		}
+		if code, body := get(false, path); code != 200 || !strings.Contains(body, "alice") {
+			t.Errorf("%s (ungated) lost the account: %d %s", path, code, body)
+		}
+	}
+	if _, body := get(true, "/api/changes/chg-u1"); !strings.Contains(body, HiddenActor) {
+		t.Errorf("a gated caller is not told the actor is hidden: %s", body)
+	}
+	if code, _ := get(true, "/api/changes?window=1h&actor=alice"); code != http.StatusForbidden {
+		t.Errorf("a gated caller filtered by actor: %d", code)
+	}
+	// Fail closed: no masker → no free text for a gated caller.
+	f.deps.MaskUsernames = nil
+	if _, body := get(true, "/api/changes/chg-u1"); strings.Contains(body, "alice") {
+		t.Errorf("without a masker the account leaked: %s", body)
+	}
+}

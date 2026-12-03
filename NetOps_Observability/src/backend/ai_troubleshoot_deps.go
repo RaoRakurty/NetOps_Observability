@@ -4668,7 +4668,8 @@ func (s *server) changeAPI() changeapi.Deps {
 				return changeapi.Caller{}, false
 			}
 			_, cross := principalTenant(claims)
-			return changeapi.Caller{Tenant: s.changeLedgerReadTenant(claims), Cross: cross}, true
+			return changeapi.Caller{Tenant: s.changeLedgerReadTenant(claims), Cross: cross,
+				HideUsernames: !s.canSeeUsernames(claims)}, true
 		},
 		Incident: func(ctx context.Context, r *http.Request, id string) (changeapi.IncidentScope, error) {
 			claims, _ := userFrom(r.Context()) // Authorize already required a principal
@@ -4697,9 +4698,11 @@ func (s *server) changeAPI() changeapi.Deps {
 				Added: rep.Added, Removed: rep.Removed, Unified: rep.Unified, Truncated: rep.Truncated,
 				Unavailable: firstNonBlank(rep.Unavailable, rep.NotWired)}, nil
 		},
-		Redact:     redactChangeValue,
-		WriteJSON:  writeJSON,
-		WriteError: writeError,
+		Redact: redactChangeValue,
+		// The username gate's masker for the free text of a hidden caller.
+		MaskUsernames: ai.RedactUsernames,
+		WriteJSON:     writeJSON,
+		WriteError:    writeError,
 	}
 }
 

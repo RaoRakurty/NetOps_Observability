@@ -70,7 +70,18 @@ type Caller struct {
 	Tenant string
 	// Cross marks the Global view, whose Tenant is the Provider's ledger.
 	Cross bool
+	// HideUsernames is the username gate (owner 2026-12-03: only admin and
+	// security roles see who). A hidden caller sees "a user" for a person, the
+	// summary and before/after with accounts masked, and cannot filter by actor
+	// (a filter would answer "did X change anything?").
+	HideUsernames bool
 }
+
+// HiddenActor is what a caller behind the username gate reads for a person.
+const HiddenActor = "a user (hidden for your role)"
+
+// ErrActorFilterHidden refuses the actor filter for a hidden caller.
+var ErrActorFilterHidden = errors.New("filtering by who made a change needs a role that can see usernames")
 
 // IncidentScope is what an incident anchors: when it began and what it
 // affected (device ids / names and site slugs as the incident store holds them).
@@ -108,6 +119,10 @@ type Deps struct {
 	ConfigDiff func(ctx context.Context, r *http.Request, deviceID, fromVersion, toVersion string) (Diff, error)
 	// Redact scrubs secrets from free text (before/after of non-config changes).
 	Redact func(string) string
+	// MaskUsernames masks accounts in free text for a caller behind the
+	// username gate. nil with such a caller drops the free text instead (fail
+	// closed).
+	MaskUsernames func(string) string
 	// WriteJSON / WriteError are the server's response helpers.
 	WriteJSON  func(w http.ResponseWriter, status int, v any)
 	WriteError func(w http.ResponseWriter, status int, err error)
@@ -139,6 +154,25 @@ type View struct {
 	Relation        string `json:"relation,omitempty"`
 	RelationNote    string `json:"relation_note,omitempty"`
 	InIncidentScope *bool  `json:"in_incident_scope,omitempty"`
+}
+
+// present applies the caller's username gate to one view.
+func (d Deps) present(v View, caller Caller) View {
+	if !caller.HideUsernames {
+		return v
+	}
+	if v.ActorType == experience.ChangeActorUser || v.ActorType == "" || v.ActorType == experience.ChangeActorUnknown {
+		if v.Actor != "" {
+			v.Actor = HiddenActor
+		}
+	}
+	mask := d.MaskUsernames
+	if mask == nil {
+		v.Summary, v.Before, v.After = "", "", ""
+		return v
+	}
+	v.Summary, v.Before, v.After = mask(v.Summary), mask(v.Before), mask(v.After)
+	return v
 }
 
 func viewOf(c experience.ChangeEvent) View {
@@ -185,12 +219,12 @@ func (d Deps) Handler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if sub == "diff" {
-		d.diff(w, r, c)
+		d.diff(w, r, c, caller)
 		return
 	}
 	v := viewOf(c)
 	v.Before, v.After = d.redact(c.Before), d.redact(c.After)
-	d.WriteJSON(w, http.StatusOK, v)
+	d.WriteJSON(w, http.StatusOK, d.present(v, caller))
 }
 
 // redact applies the ledger's one value-redaction rule, shared with the older
@@ -208,7 +242,7 @@ func (d Deps) one(ctx context.Context, caller Caller, id string) (experience.Cha
 	return evs[0], nil
 }
 
-func (d Deps) diff(w http.ResponseWriter, r *http.Request, c experience.ChangeEvent) {
+func (d Deps) diff(w http.ResponseWriter, r *http.Request, c experience.ChangeEvent, caller Caller) {
 	from, fok := versionRe.FindStringSubmatch(c.Before), versionRe.FindStringSubmatch(c.After)
 	if c.SourceSystem == experience.SourceSystemConfigCapture && c.ObjectKind == "device" && fok != nil && from != nil {
 		if d.ConfigDiff == nil {
@@ -227,8 +261,9 @@ func (d Deps) diff(w http.ResponseWriter, r *http.Request, c experience.ChangeEv
 		}
 		return
 	}
+	v := d.present(View{Before: d.redact(c.Before), After: d.redact(c.After)}, caller)
 	d.WriteJSON(w, http.StatusOK, map[string]any{"change_id": c.ID, "kind": "values",
-		"before": d.redact(c.Before), "after": d.redact(c.After), "has_diff": c.Before != "" || c.After != ""})
+		"before": v.Before, "after": v.After, "has_diff": c.Before != "" || c.After != ""})
 }
 
 // listParams is a parsed, bounded list request.
@@ -326,6 +361,10 @@ func (d Deps) list(w http.ResponseWriter, r *http.Request, caller Caller) {
 		d.WriteError(w, http.StatusBadRequest, err)
 		return
 	}
+	if caller.HideUsernames && len(p.q.Actors) > 0 {
+		d.WriteError(w, http.StatusForbidden, ErrActorFilterHidden)
+		return
+	}
 	var inc *IncidentScope
 	if p.incident != "" {
 		sc, err := d.Incident(r.Context(), r, p.incident)
@@ -358,7 +397,7 @@ func (d Deps) list(w http.ResponseWriter, r *http.Request, caller Caller) {
 			in := touches(c, inc)
 			v.Relation, v.RelationNote, v.InIncidentScope = RelationTemporal, RelationNote, &in
 		}
-		views = append(views, v)
+		views = append(views, d.present(v, caller))
 	}
 	out := map[string]any{"changes": views, "returned": len(views), "truncated": truncated,
 		"window": map[string]time.Time{"from": p.q.Since, "to": p.q.Until}}
