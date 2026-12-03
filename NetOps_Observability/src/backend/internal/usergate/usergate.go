@@ -13,11 +13,14 @@
 // see; this package only does the masking, and it fails CLOSED — a document it
 // cannot parse is an error, never relayed unmasked.
 //
-// Two rules, applied to every string in a document:
+// Three rules, applied to every string in a document:
 //
 //   - a field whose KEY names an account (user, audit_user, username, …) is
 //     replaced whole: its value is nothing but the person;
-//   - every other string passes the injected text masker (ai.RedactUsernames),
+//   - every OTHER occurrence of such an account value in the same document is
+//     masked too — a parser's "Session of X" summary or "… by X" title has no
+//     vendor shape a pattern could know, but it repeats the extracted account;
+//   - every string then passes the injected text masker (ai.RedactUsernames),
 //     which knows the vendor line shapes ("Configured from console by X",
 //     "Accepted publickey for X", "User 'X' authenticated", user=X, …) and keeps
 //     the rest of the line — and every operational identifier — readable.
@@ -29,6 +32,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"sort"
 	"strings"
 )
 
@@ -45,6 +49,50 @@ func accountKey(k string) bool {
 		return true
 	}
 	return false
+}
+
+// minAccountLen keeps a one- or two-letter account from masking every word
+// that contains it; such an account is still masked in its own field and by
+// the line patterns.
+const minAccountLen = 3
+
+// collectAccounts gathers the values of account-keyed fields anywhere in v.
+func collectAccounts(v any, out map[string]bool) {
+	switch t := v.(type) {
+	case map[string]any:
+		for k, val := range t {
+			if s, ok := val.(string); ok && accountKey(k) {
+				if s = strings.TrimSpace(s); len(s) >= minAccountLen && s != Mask {
+					out[s] = true
+				}
+				continue
+			}
+			collectAccounts(val, out)
+		}
+	case []any:
+		for _, val := range t {
+			collectAccounts(val, out)
+		}
+	}
+}
+
+// accountMasker masks every occurrence of the document's own accounts, then
+// applies the line patterns. Longest first, so "admin2" is not left as "***2".
+func accountMasker(accounts map[string]bool, mask func(string) string) func(string) string {
+	if len(accounts) == 0 {
+		return mask
+	}
+	list := make([]string, 0, len(accounts))
+	for a := range accounts {
+		list = append(list, a)
+	}
+	sort.Slice(list, func(i, j int) bool { return len(list[i]) > len(list[j]) })
+	return func(s string) string {
+		for _, a := range list {
+			s = strings.ReplaceAll(s, a, Mask)
+		}
+		return mask(s)
+	}
 }
 
 // walk masks a decoded JSON value in place and reports whether it changed.
@@ -114,7 +162,9 @@ func MaskSource(raw json.RawMessage, mask func(string) string) (json.RawMessage,
 	if err != nil {
 		return nil, fmt.Errorf("usergate: document is not JSON: %w", err)
 	}
-	out, changed := walk(v, mask)
+	accounts := map[string]bool{}
+	collectAccounts(v, accounts)
+	out, changed := walk(v, accountMasker(accounts, mask))
 	if !changed {
 		return raw, nil
 	}

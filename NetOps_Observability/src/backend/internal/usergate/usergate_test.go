@@ -63,3 +63,24 @@ func TestMaskFailsClosed(t *testing.T) {
 		t.Error("masking without a masker was allowed")
 	}
 }
+
+// A parser's own summary or title repeats the extracted account in a shape no
+// line pattern knows ("Session of X", "… by X"): every occurrence of the
+// document's account values is masked.
+func TestMaskSourceMasksTheDocumentsAccountsEverywhere(t *testing.T) {
+	doc := json.RawMessage(`{"audit_user":"netops-bob","summary":"Session of netops-bob","title":"Session opened via cli on acme-core by netops-bob","host":"acme-core","u":"ab","msg":"cabinet"}`)
+	out, err := MaskSource(doc, testMask)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(out), "netops-bob") {
+		t.Fatalf("the account survived in a parser's text: %s", out)
+	}
+	if !strings.Contains(string(out), "acme-core") || !strings.Contains(string(out), "Session of ***") {
+		t.Fatalf("lost the rest of the line: %s", out)
+	}
+	// A short value in a non-account key is never treated as an account.
+	if !strings.Contains(string(out), "cabinet") {
+		t.Fatalf("a short value masked an unrelated word: %s", out)
+	}
+}
