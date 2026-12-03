@@ -40,6 +40,7 @@ import (
 	"netops/backend/enterprise/frameworks"
 	// ENTERPRISE-ASSEMBLY-END
 	"netops/backend/internal/apikey"
+	"netops/backend/internal/devicessh"
 	// VMALERT-WEBHOOK-BEGIN
 	"netops/backend/internal/alertwebhook"
 	// VMALERT-WEBHOOK-END
@@ -856,7 +857,11 @@ type server struct {
 	// wsTickets: one-time, scope-bound WebSocket tickets. A browser cannot set
 	// an Authorization header on a WebSocket, and putting the session JWT in the
 	// URL wrote a reusable privileged credential into the nginx access log.
-	wsTickets   *wsticket.Store
+	wsTickets *wsticket.Store
+	// sshGW: the transport-agnostic device SSH core (internal/devicessh) —
+	// admission caps, dial, host-key policy, bounds, audit and metrics shared by
+	// the WebSocket console and its HTTPS-streaming fallback.
+	sshGW       *devicessh.Gateway
 	oidcCfg     *oidcConfigStore
 	ssoIdPCfg   *ssoidp.Store    // desired-state SSO identity providers (internal/ssoidp)
 	kc          *keycloak.Client // admin client for the bundled Keycloak broker (env-derived)
@@ -2123,6 +2128,7 @@ func newServer() *server {
 	srv.oidc.Store(oidc.NewProviderFromConfig(srv.oidcCfg.effective(), jwksTTL()))
 	srv.ssoTxns = newSSOTxnStore()
 	srv.wsTickets = wsticket.NewStore()
+	srv.sshGW = newDeviceSSHGateway(srv)
 	// GUI-configurable SSO (Keycloak side): the desired-state IdP store plus the
 	// admin client that reconciles it into the bundled broker (internal/ssoidp +
 	// internal/keycloak; HTTP boundary + apply path in oidc_config.go). Env is
@@ -5017,6 +5023,12 @@ func (s *server) handleDeviceByID(w http.ResponseWriter, r *http.Request) {
 		s.elevatedOnly(s.handleDeviceSSHTicket)(w, r)
 		return
 	}
+	// The HTTPS-streaming transport (the WebSocket fallback). Opening a session
+	// is elevation-gated inside the handler, like the ticket mint.
+	if isDeviceSSHSessionsPath(r.URL.Path) {
+		s.handleDeviceSSHSessions(w, r)
+		return
+	}
 	if strings.HasSuffix(r.URL.Path, "/ssh") {
 		s.elevatedOnly(s.handleDeviceSSH)(w, r)
 		return
@@ -5340,6 +5352,9 @@ func (s *server) handlePromMetrics(w http.ResponseWriter, r *http.Request) {
 	}
 	if s.rcaFeedbackMetrics != nil {
 		s.rcaFeedbackMetrics.Write(w)
+	}
+	if s.sshGW != nil {
+		s.sshGW.Metrics.Write(w) // netops_device_ssh_* (sessions by transport, fallbacks, reconnects, closes)
 	}
 	if s.secFindMetrics != nil {
 		s.secFindMetrics.Write(w)
