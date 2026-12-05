@@ -262,6 +262,12 @@ func TestMCPCrossTenantReadsStayInTheKeysWorkspace(t *testing.T) {
 func TestMCPToolCallIsLedgeredAndBudgeted(t *testing.T) {
 	t.Setenv("IRIS_MCP_CALLS_PER_MIN", "1")
 	f := newMCPFixture(t, true)
+	// The limiter windows on the wall-clock minute: with the real clock the
+	// two calls below straddle a minute boundary now and then, the second is
+	// not budgeted, and the test flakes (seen in race shard 3, 2026-12-05).
+	// Pin the clock so both calls land in one window.
+	pinned := time.Date(2026, 12, 5, 12, 0, 30, 0, time.UTC)
+	f.s.mcpLimiter = irismcp.NewLimiter(func() time.Time { return pinned })
 	body := `{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"search_docs","arguments":{"query":"add a device"}}}`
 	_, res := f.rpc(t, f.keyA, mcpList)
 	listed := false
