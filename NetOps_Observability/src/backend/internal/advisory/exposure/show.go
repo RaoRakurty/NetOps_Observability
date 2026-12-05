@@ -5,34 +5,44 @@ package exposure
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"strings"
 	"sync"
 	"time"
 
+	"netops/backend/internal/cfgparse"
 	"netops/backend/internal/vendorprofile"
 )
 
 // show.go — the READ-ONLY show-command runner.
 //
-// It runs ONLY a command from the vendor-profile allowlist, chosen by id from
-// curated predicate data; it never composes, extends or accepts a command
-// string from anywhere else. Every run is:
+// It runs ANY read-only show command that passes the rule-based validator
+// (vendorprofile.ValidateAdvisoryShowCommand: show/display verb, plain words,
+// at most one read-only output filter, no chaining/redirect/control byte, and a
+// denylist of heavy commands) — owner decision 2026-12-03, replacing the
+// closed allowlist. The command comes from curated predicate data checked
+// into the repository: its text (RunCommand) or a vendor-profile named
+// shortcut id (Run). Vendor advisory text never reaches this file, and the
+// runner never composes or extends a command beyond the pager suffix below.
+// Every run is:
 //
-//   - re-validated against the allowlist contract at run time (a second gate
-//     behind the registry's load-time check);
-//   - refused for a device whose capture family the command does not name;
+//   - re-validated by that same validator immediately before it is sent (a
+//     second gate behind the load-time check);
+//   - refused for a device whose capture family the command does not cover
+//     (a shortcut's named families; for text, the check's grammars);
 //   - BOUNDED: a per-command timeout, an output cap (over the cap is "not
 //     assessed", never a truncated read that could miss the deciding line), a
 //     per-device count per cache cycle, a platform-wide rate per minute and a
 //     back-off after a failure;
 //   - CACHED per device per cache cycle (one advisory sync cycle by default),
 //     so N advisories that need the same command cost one login;
-//   - AUDITED: command id, device, tenant, outcome and duration — never the
-//     output.
+//   - AUDITED: the command text and its stable hash, the shortcut id when
+//     there is one, device, tenant, outcome and duration — never the output.
 //
-// Device writes are prohibited (owner): the allowlist accepts show/display
+// Device writes are prohibited (owner): the validator accepts show/display
 // verbs only, and this file adds nothing to a command but an interactive
 // family's closed pager-off suffix.
 
@@ -54,9 +64,16 @@ type ShowGateway interface {
 
 // ShowAuditEvent is one audited run. It never carries output.
 type ShowAuditEvent struct {
-	Tenant    string
-	DeviceID  string
+	Tenant   string
+	DeviceID string
+	// CommandID is the vendor-profile shortcut id ("" for a command given as
+	// text).
 	CommandID string
+	// Command is the command text as authored (without an interactive
+	// family's pager suffix); CommandHash is its stable SHA-256 (hex), so audit
+	// rows group by command whatever the text's length.
+	Command     string
+	CommandHash string
 	// Outcome is ok | error | unsupported | over_cap | refused.
 	Outcome  string
 	Duration time.Duration
@@ -68,8 +85,8 @@ var (
 	ErrShowDisabled = errors.New("exposure: show-command checks are switched off")
 	// ErrShowDeferred: not attempted now (rate, per-device count, back-off).
 	ErrShowDeferred = errors.New("exposure: show command deferred")
-	// ErrShowRefused: the command may not run on this device (not allowlisted,
-	// wrong family, contract violation). Definitive.
+	// ErrShowRefused: the command may not run on this device (unknown
+	// shortcut id, wrong family, refused by the validator). Definitive.
 	ErrShowRefused = errors.New("exposure: show command refused")
 	// ErrShowUnsupported: the device answered that it does not know the
 	// command. Definitive.
@@ -91,7 +108,8 @@ type ShowOptions struct {
 	MaxPerMinute int
 	// MaxPerDevicePerCycle caps commands per device per cache cycle. Default 6.
 	MaxPerDevicePerCycle int
-	// DefaultOutputBytes is the cap when the allowlist row gives none. Default 64 KiB.
+	// DefaultOutputBytes is the cap for a command given as text, or a shortcut
+	// row that gives none. Default 64 KiB.
 	DefaultOutputBytes int64
 }
 
@@ -117,10 +135,13 @@ func (o ShowOptions) normalized() ShowOptions {
 	return o
 }
 
-// CommandSource is the allowlist (vendorprofile.Registry in production).
+// CommandSource is the vendor-profile registry (vendorprofile.Registry in
+// production): the named shortcuts, each family's pager behaviour and parse
+// grammar.
 type CommandSource interface {
 	AdvisoryShowCommand(id string) (vendorprofile.AdvisoryShowCommand, bool)
 	ConfigCaptureInteractive(family string) (bool, string)
+	ConfigParseDialect(family string) (string, bool)
 }
 
 // ShowDeps are the runner's collaborators.
@@ -136,9 +157,13 @@ type ShowDeps struct {
 
 type devKey struct{ tenant, device string }
 
+// cacheKey is tenant + device + command TEXT (a shortcut and the same text
+// share one entry), plus the output cap, so a definitive over-cap answer under
+// a small cap is never served to a run allowed a larger one.
 type cacheKey struct {
 	devKey
 	command string
+	limit   int64
 }
 
 type cacheEntry struct {
@@ -148,7 +173,7 @@ type cacheEntry struct {
 	cycle int64
 }
 
-// ShowRunner runs allowlisted commands.
+// ShowRunner runs validated read-only commands.
 type ShowRunner struct {
 	deps ShowDeps
 	opts ShowOptions
@@ -168,7 +193,7 @@ type devCount struct {
 // NewShowRunner builds the runner. Gateway and Commands are required.
 func NewShowRunner(deps ShowDeps) (*ShowRunner, error) {
 	if deps.Gateway == nil || deps.Commands == nil {
-		return nil, errors.New("exposure: show runner needs a gateway and the command allowlist")
+		return nil, errors.New("exposure: show runner needs a gateway and the vendor-profile registry")
 	}
 	if deps.Enabled == nil {
 		deps.Enabled = func() bool { return false }
@@ -212,7 +237,21 @@ type ShowResult struct {
 	Text    string
 }
 
-// Run returns the output of the allowlisted command id on the device.
+// CommandHash is the stable audit hash of a command's text (SHA-256, hex).
+func CommandHash(command string) string {
+	sum := sha256.Sum256([]byte(command))
+	return hex.EncodeToString(sum[:])
+}
+
+// runSpec is one resolved command: its text, where it may run and its cap.
+type runSpec struct {
+	id      string // shortcut id; "" for a command given as text
+	command string
+	allowed func(family string) bool
+	limit   int64
+}
+
+// Run returns the output of a vendor-profile named shortcut on the device.
 func (r *ShowRunner) Run(ctx context.Context, tenant, deviceID, commandID string) (ShowResult, error) {
 	if !r.Enabled() {
 		return ShowResult{}, ErrShowDisabled
@@ -220,29 +259,71 @@ func (r *ShowRunner) Run(ctx context.Context, tenant, deviceID, commandID string
 	cmd, ok := r.deps.Commands.AdvisoryShowCommand(commandID)
 	if !ok {
 		r.deps.Audit(ShowAuditEvent{Tenant: tenant, DeviceID: deviceID, CommandID: commandID, Outcome: "refused"})
-		return ShowResult{}, fmt.Errorf("%w: %q is not allowlisted", ErrShowRefused, commandID)
+		return ShowResult{}, fmt.Errorf("%w: %q is not a show-command shortcut", ErrShowRefused, commandID)
 	}
-	if err := vendorprofile.ValidateAdvisoryShowCommand(cmd.Command); err != nil {
-		r.deps.Audit(ShowAuditEvent{Tenant: tenant, DeviceID: deviceID, CommandID: commandID, Outcome: "refused"})
+	limit := r.opts.DefaultOutputBytes
+	if cmd.MaxOutputBytes > 0 {
+		limit = min(cmd.MaxOutputBytes, vendorprofile.MaxAdvisoryOutputBytes)
+	}
+	return r.run(ctx, tenant, deviceID, runSpec{id: commandID, command: cmd.Command, limit: limit,
+		allowed: func(family string) bool {
+			for _, f := range cmd.Families {
+				if f == family {
+					return true
+				}
+			}
+			return false
+		}})
+}
+
+// RunCommand returns the output of a read-only command given as TEXT (a
+// curated predicate's "show"), on a device whose configuration grammar is one
+// of dialects (the check's own; empty refuses — default-closed). The command
+// is held to vendorprofile.ValidateAdvisoryShowCommand here, before anything
+// else, and gets exactly the bounds a shortcut gets: timeout, the default
+// output cap, the platform-wide rate, the per-device count, the failure
+// back-off and the per-cycle cache (keyed by device and command text).
+func (r *ShowRunner) RunCommand(ctx context.Context, tenant, deviceID, command string, dialects []cfgparse.Dialect) (ShowResult, error) {
+	if !r.Enabled() {
+		return ShowResult{}, ErrShowDisabled
+	}
+	return r.run(ctx, tenant, deviceID, runSpec{command: command, limit: r.opts.DefaultOutputBytes,
+		allowed: func(family string) bool {
+			ds, ok := r.deps.Commands.ConfigParseDialect(family)
+			if !ok {
+				return false
+			}
+			dl, err := cfgparse.ParseDialect(ds)
+			if err != nil {
+				return false
+			}
+			for _, d := range dialects {
+				if d == dl {
+					return true
+				}
+			}
+			return false
+		}})
+}
+
+// run is the one execution path behind Run and RunCommand.
+func (r *ShowRunner) run(ctx context.Context, tenant, deviceID string, spec runSpec) (ShowResult, error) {
+	hash := CommandHash(spec.command)
+	if err := vendorprofile.ValidateAdvisoryShowCommand(spec.command); err != nil {
+		r.deps.Audit(ShowAuditEvent{Tenant: tenant, DeviceID: deviceID, CommandID: spec.id, Command: spec.command,
+			CommandHash: hash, Outcome: "refused"})
 		return ShowResult{}, fmt.Errorf("%w: %w", ErrShowRefused, err)
 	}
 	family, err := r.deps.Gateway.Family(ctx, tenant, deviceID)
 	if err != nil {
 		return ShowResult{}, fmt.Errorf("%w: %w", ErrShowRefused, err)
 	}
-	allowed := false
-	for _, f := range cmd.Families {
-		if f == family {
-			allowed = true
-			break
-		}
-	}
-	if !allowed {
-		return ShowResult{}, fmt.Errorf("%w: %q is not allowlisted for this device's platform", ErrShowRefused, commandID)
+	if !spec.allowed(family) {
+		return ShowResult{}, fmt.Errorf("%w: the command is not for this device's platform", ErrShowRefused)
 	}
 	now := r.deps.Now()
 	cycle := now.UnixNano() / int64(r.opts.CacheTTL)
-	ck := cacheKey{devKey{tenant, deviceID}, commandID}
+	ck := cacheKey{devKey{tenant, deviceID}, spec.command, spec.limit}
 
 	r.mu.Lock()
 	if e, ok := r.cache[ck]; ok && e.cycle == cycle {
@@ -250,7 +331,7 @@ func (r *ShowRunner) Run(ctx context.Context, tenant, deviceID, commandID string
 		if e.err != nil {
 			return ShowResult{}, e.err
 		}
-		return ShowResult{Command: cmd.Command, Family: family, Text: e.text}, nil
+		return ShowResult{Command: spec.command, Family: family, Text: e.text}, nil
 	}
 	if until, ok := r.failUntil[ck.devKey]; ok && now.Before(until) {
 		r.mu.Unlock()
@@ -282,20 +363,18 @@ func (r *ShowRunner) Run(ctx context.Context, tenant, deviceID, commandID string
 	r.mu.Unlock()
 
 	interactive, suffix := r.deps.Commands.ConfigCaptureInteractive(family)
-	text := cmd.Command
+	text := spec.command
 	if interactive && suffix != "" {
 		text += " " + suffix
 	}
-	limit := r.opts.DefaultOutputBytes
-	if cmd.MaxOutputBytes > 0 {
-		limit = min(cmd.MaxOutputBytes, vendorprofile.MaxAdvisoryOutputBytes)
-	}
+	limit := spec.limit
 	rctx, cancel := context.WithTimeout(ctx, r.opts.Timeout)
 	defer cancel()
 	start := r.deps.Now()
 	out, err := r.deps.Gateway.Run(rctx, tenant, deviceID, text, interactive, limit+1)
 	dur := r.deps.Now().Sub(start)
-	audit := ShowAuditEvent{Tenant: tenant, DeviceID: deviceID, CommandID: commandID, Duration: dur}
+	audit := ShowAuditEvent{Tenant: tenant, DeviceID: deviceID, CommandID: spec.id, Command: spec.command,
+		CommandHash: hash, Duration: dur}
 	if err != nil && errors.Is(err, ErrShowRefused) {
 		// No backup login / no address: a configuration fact, not a transport
 		// failure — reported definitively, never retried in a loop.
@@ -334,7 +413,7 @@ func (r *ShowRunner) Run(ctx context.Context, tenant, deviceID, commandID string
 	if res != nil {
 		return ShowResult{}, res
 	}
-	return ShowResult{Command: cmd.Command, Family: family, Text: out}, nil
+	return ShowResult{Command: spec.command, Family: family, Text: out}, nil
 }
 
 // unsupportedOutput recognizes a CLI's "unknown command" answer.

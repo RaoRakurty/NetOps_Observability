@@ -102,17 +102,25 @@ Correlix carries a **curated check** for, it answers the other half.
    strings masked, and the backup version they came from.
 2. **A read-only show command, only when the backup cannot settle it.** Some
    conditions are not in the configuration at all (SNMPv3 users), or there is
-   no backup yet. Then Correlix may run one command from a **fixed list** —
-   `show ip http server status`, `show snmp user`,
-   `show version | include operating mode` — with the configuration backup's
-   read-only login. The list lives in the vendor profiles and is checked when
-   Correlix starts: only `show`/`display` commands, at most one
-   `| include`/`| section` filter with a plain word, no other pipes or command
-   chaining. The text of a vendor's advisory never chooses a command. Each
-   command is limited in time and output size, rate-limited, run at most once
-   per device per sync cycle and recorded in the audit log (command, device,
-   outcome — never the output). Turn these commands off with **Advisory
-   show-command checks** on **Platform → Configuration → Features**.
+   no backup yet. Then Correlix may run the read-only command the curated check
+   names — for example `show ip http server status`, `show snmp user` or
+   `show running-config | include ip http` — with the configuration backup's
+   read-only login. Any read-only command is allowed, but only if it passes
+   fixed rules, checked when Correlix starts and again just before each run:
+   it must start with `show` (or `display` on Huawei and HPE Comware); no
+   command chaining, redirection, quotes or control characters; at most one
+   filter, and only a read-only one — `include`, `exclude`, `section`,
+   `begin`, `count`, `match`, `except`, `no-more` — with plain words. Filters
+   that write files or send output elsewhere (`redirect`, `tee`, `append`,
+   `save`, `file`, …) are refused. A short deny list refuses read-only
+   commands that are heavy on a device: `show tech-support` (any form) and
+   `display diagnostic-information`. Commands come only from the curated
+   checks shipped with Correlix and reviewed like code — the text of a
+   vendor's advisory never chooses a command. Each command is limited in time
+   and output size, rate-limited, run at most once per device per sync cycle
+   and recorded in the audit log (the command, device, outcome — never the
+   output). Turn these commands off with **Advisory show-command checks** on
+   **Platform → Configuration → Features**.
 3. **Never a change.** Correlix sends no configuration command to a device.
    Where a vendor warns that a show command can itself trigger the issue
    (the LLDP advisory and `show lldp`), the check reads the configuration only.
