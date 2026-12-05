@@ -26,6 +26,10 @@ const (
 	KindLeftBehind = "left_behind"
 	KindDigest     = "digest"
 	KindResolve    = "resolve"
+	// KindAdvisoryUpdate is an advisory message re-sent because a NEW device
+	// joined it (the counter's kind label; the message's own Kind stays
+	// "advisory").
+	KindAdvisoryUpdate = "advisory_update"
 )
 
 // Message is one outbound notification, already redacted. ID is stable for
@@ -45,11 +49,16 @@ type Message struct {
 }
 
 // Delivery hands messages to the tenant's own destinations. The composition
-// root implements it over notify.TenantWatchRouter: critical → every configured
-// lane, warning → the chat lanes, digests and flapping notes → the chat lanes.
-// tenant is always the episode's owner, already checked by customerTenant.
+// root implements it over notify.TenantWatchRouter, one router per route of
+// Routes() (RouteFor picks it): critical → every configured lane, warning →
+// chat + email, digests and flapping notes → chat + email. tenant is always
+// the episode's owner, already checked by customerTenant.
 type Delivery interface {
 	Fire(tenant string, m Message)
+	// Update re-sends an already-fired message (same ID) with new content: an
+	// advisory message that gained a device. PagerDuty appends to the incident
+	// it opened; message lanes get the new text.
+	Update(tenant string, m Message)
 	Resolve(tenant string, m Message)
 	Notice(tenant string, m Message) int
 }
@@ -257,7 +266,23 @@ func (n *Notifier) Observe(ctx context.Context, o Observation) error {
 	if found && ep.State == StateOpen {
 		ep.LastSeenAt = at
 		// A higher class inside an open episode (an escalation) is kept for the
-		// record; it does not re-send.
+		// record; it does not re-send. New evidence (an advisory's feature check
+		// that now confirms the exposure) refreshes the stored text, so the
+		// product and any later message say what is known now.
+		if s := n.redact(o.Summary, maxTextLen); s != "" {
+			ep.Summary = s
+		}
+		if len(o.Details) > 0 {
+			ep.Details = ep.Details[:0:0]
+			for i, d := range o.Details {
+				if i == maxDetails {
+					break
+				}
+				if s := n.redact(d, maxDetailLen); s != "" {
+					ep.Details = append(ep.Details, s)
+				}
+			}
+		}
 		n.metrics.suppress("duplicate")
 		return n.put(ctx, tenant, ep)
 	}
@@ -583,6 +608,10 @@ type outgoing struct {
 	key     string
 	members []Episode
 	fold    string // fold into this already-sent fleet message instead of sending
+	// prior are the still-open members an earlier send of the same advisory
+	// message already carried: the message is re-sent as an UPDATE listing
+	// prior + members, and only members are new.
+	prior []Episode
 }
 
 // flush turns the elapsed gather window into messages: one per change, one per
@@ -621,14 +650,23 @@ func (n *Notifier) flush(ctx context.Context, tenant string, now time.Time) erro
 			singles = append(singles, ep)
 			continue
 		}
-		g, ok := groups[ep.GroupKey]
+		// An advisory groups per observation TYPE too: "exposed" (critical) and
+		// "exposure not checked" (warning) devices of one advisory are two
+		// honest messages with two routes, never one message that overstates
+		// the unchecked devices or understates the exposed ones.
+		gk := ep.GroupKey
+		advisory := strings.HasPrefix(ep.GroupKey, "advisory:")
+		if advisory {
+			gk += "\x1f" + ep.Type
+		}
+		g, ok := groups[gk]
 		if !ok {
 			kind := KindChange
-			if strings.HasPrefix(ep.GroupKey, "advisory:") {
+			if advisory {
 				kind = KindAdvisory
 			}
 			g = &outgoing{kind: kind, key: ep.GroupKey}
-			groups[ep.GroupKey] = g
+			groups[gk] = g
 			outs = append(outs, g)
 		}
 		g.members = append(g.members, ep)
@@ -725,6 +763,18 @@ func (n *Notifier) deliver(ctx context.Context, tenant string, o *outgoing, now 
 		n.metrics.suppress("fleet_folded")
 		return nil
 	}
+	if o.kind == KindAdvisory {
+		prior, err := n.advisoryPrior(ctx, tenant, o)
+		if err != nil {
+			return err
+		}
+		o.prior = prior
+		for _, p := range prior {
+			if p.MessageSeverity == SevCritical {
+				sev = SevCritical
+			}
+		}
+	}
 	if !n.budgetFor(tenant).Take(sev == SevCritical) {
 		for _, m := range o.members {
 			n.toDigest(&m, DigestReasonCap)
@@ -736,8 +786,15 @@ func (n *Notifier) deliver(ctx context.Context, tenant string, o *outgoing, now 
 		return nil
 	}
 	msg := n.compose(tenant, o, sev, now)
-	n.d.Delivery.Fire(tenant, msg)
-	n.metrics.message(o.kind, sev)
+	if len(o.prior) > 0 {
+		// Re-notify on a NEW device only (owner 2026-12-03): the same message
+		// id, so the incident it opened is the one updated.
+		n.d.Delivery.Update(tenant, msg)
+		n.metrics.message(KindAdvisoryUpdate, sev)
+	} else {
+		n.d.Delivery.Fire(tenant, msg)
+		n.metrics.message(o.kind, sev)
+	}
 	for _, m := range o.members {
 		m.Notified, m.NotifiedAt, m.MessageID, m.MessageSeverity = NoteSent, now, msg.ID, sev
 		if err := n.put(ctx, tenant, m); err != nil {
@@ -745,6 +802,25 @@ func (n *Notifier) deliver(ctx context.Context, tenant string, o *outgoing, now 
 		}
 	}
 	return nil
+}
+
+// advisoryPrior returns the still-open members of an advisory message that
+// was already sent for this group and type (same message id).
+func (n *Notifier) advisoryPrior(ctx context.Context, tenant string, o *outgoing) ([]Episode, error) {
+	typ := o.members[0].Type
+	id := advisoryMessageID(tenant, o.key, typ)
+	sent, err := n.d.Store.List(ctx, tenant, false, Filter{State: StateOpen, Notified: []string{NoteSent}, Limit: listLimit})
+	if err != nil {
+		n.metrics.storeError()
+		return nil, fmt.Errorf("list sent: %w", err)
+	}
+	var prior []Episode
+	for _, e := range sent {
+		if e.GroupKey == o.key && e.Type == typ && e.MessageID == id {
+			prior = append(prior, e)
+		}
+	}
+	return prior, nil
 }
 
 // sendFlapping announces, once, that an observation is flapping. It goes to the

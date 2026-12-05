@@ -14,7 +14,7 @@ import (
 //
 // The register only knows the SEAM. The checker that answers it lives in
 // internal/advisory/exposure (curated predicates over the device's latest
-// backed-up running configuration, and allowlisted read-only show commands);
+// backed-up running configuration, and rule-validated read-only show commands);
 // it is injected, optional, and when absent every affected row stays
 // affected_exposure_not_checked exactly as before.
 //
@@ -63,7 +63,7 @@ const (
 
 // EvidenceLine is one REDACTED line that decided an exposure verdict: a
 // configuration line (with its line number in the backed-up version) or a line
-// of an allowlisted show command's output (Line 0).
+// of a read-only show command's output (Line 0).
 type EvidenceLine struct {
 	Line int    `json:"line,omitempty"`
 	Text string `json:"text"`
@@ -79,7 +79,8 @@ type Exposure struct {
 	PredicateVersion int    `json:"predicate_version,omitempty"`
 	// Confidence is the curator's confidence in the predicate (high | medium).
 	Confidence string `json:"confidence,omitempty"`
-	// CommandID / Command name the allowlisted show command that decided it.
+	// Command is the read-only show command that decided it; CommandID is its
+	// vendor-profile shortcut id when it was named by one ("" for command text).
 	CommandID string `json:"command_id,omitempty"`
 	Command   string `json:"command,omitempty"`
 	// ConfigSHA / ConfigCapturedAt name the backed-up configuration version read.

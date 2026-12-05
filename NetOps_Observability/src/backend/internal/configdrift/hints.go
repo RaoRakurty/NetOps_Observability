@@ -52,6 +52,9 @@ const (
 	HintOutcomeUnknown   = "unknown_device"
 	HintOutcomeAmbiguous = "ambiguous_device"
 	HintOutcomeIgnored   = "ignored"
+	// HintOutcomeSelfEcho: the change was reported inside one of Correlix's own
+	// sessions on the device (ownsessions.go) — our read, not an operator's change.
+	HintOutcomeSelfEcho = "self_echo"
 )
 
 // platformRealm reports whether a tenant spelling is the platform's own realm
@@ -87,6 +90,10 @@ func (s *Syncer) HintChange(tenant, entity, source string, at time.Time) bool {
 	id, outcome := canonicalDevice(s.d.Devices(NormTenant(tenant)), tenant, entity)
 	if outcome != "" {
 		m.Hint(src, outcome)
+		return false
+	}
+	if s.eval.own.echoes(stateKey{NormTenant(tenant), id}, at) {
+		m.Hint(src, HintOutcomeSelfEcho)
 		return false
 	}
 	return s.Hint(tenant, id, source)

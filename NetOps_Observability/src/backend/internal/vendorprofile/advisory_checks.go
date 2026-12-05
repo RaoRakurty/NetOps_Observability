@@ -9,47 +9,80 @@ import (
 	"strings"
 )
 
-// advisory_checks.go — the CLOSED allowlist of read-only show commands the
-// advisory exposure checker (internal/advisory/exposure) may run at a device to
-// answer "is the vulnerable feature turned on?" when a vendor advisory names a
-// show command for it.
+// advisory_checks.go — the READ-ONLY show-command contract for the advisory
+// exposure checker (internal/advisory/exposure), which may run a command at a
+// device to answer "is the vulnerable feature turned on?" when a vendor
+// advisory names a show command for it.
 //
-// WHY IT LIVES HERE. A show command is vendor vocabulary, and vendor vocabulary
-// lives in this registry (the ONE VENDOR VOCABULARY guard). The curated
-// predicate data (internal/advisory/predicates) refers to a command only by its
-// ID; the command TEXT is authored here, once, and validated at load. Vendor
-// advisory text never chooses a command: an advisory is third-party content
-// (CLAUDE.md §15), and the most it can do is lead a human curator to add an id
-// here, through review.
+// ANY READ-ONLY SHOW COMMAND, RULE-VALIDATED (owner decision 2026-12-03:
+// "change allow list show commands for allow all show commands"). A curated
+// predicate (internal/advisory/predicates) may carry the command TEXT itself
+// (`"show": "show running-config | include ip http"`); it is accepted when it
+// passes ValidateAdvisoryShowCommand — the ONE validator, applied when the
+// predicate set loads AND again immediately before every run. The
+// `show_commands` rows below are no longer a closed list every command must be
+// declared in: they are NAMED SHORTCUTS a predicate may still reference by id
+// (`"command": "cisco.snmp-user"`), held to the same validator.
 //
-// THE CONTRACT (validateAdvisoryShowCommand, enforced at load):
+// PROVENANCE. Commands come ONLY from curated predicate data and vendor
+// profiles checked into this repository and reviewed like code. Vendor
+// advisory text never chooses or composes a command at run time: an advisory is
+// third-party content (CLAUDE.md §15), and the CSAF proposer
+// (predicates/propose_test.go) is test-only — it writes proposals to a scratch
+// directory for a human curator, never into the loaded set.
 //
-//   - the verb is `show` or `display` — a read-only display command;
-//   - no chaining, redirection or control byte (validateDeviceCommandBytes);
-//   - no quote characters;
-//   - at most ONE pipe, and only `| include <literal>` or `| section <literal>`,
-//     where the literal is plain words (letters, digits, space, `_`, `/`, `:`,
-//     `-`) — no regex metacharacter, no second filter, no `| redirect`, no
-//     `| append`, no `| tee` (the CLI filters that write files on IOS);
-//   - the families it may run on are named explicitly and must be config
-//     capture families the registry knows (the SSH gateway resolves a device to
-//     a capture family, so the allowlist is keyed the same way).
+// THE RULES (ValidateAdvisoryShowCommand):
+//
+//   - at most MaxAdvisoryShowCommandBytes;
+//   - the verb is exactly `show` (Cisco, Arista, Juniper, Nokia, SONiC) or
+//     `display` (Huawei, HPE Comware), followed by at least one word — a
+//     read-only display command. Device writes are prohibited (owner);
+//   - no chaining, redirection or control byte (validateDeviceCommandBytes:
+//     `;`, `&`, backtick, `$`, backslash, `>`, `<`, newline, tab …);
+//   - no quote characters, and regular single spacing (trimmed, no double
+//     space, no tab);
+//   - every word before the pipe is plain: letters, digits and `. _ : / , -`
+//     (no `>`/`>>` redirect, no `?` help, no glob, no regex);
+//   - at most ONE pipe, and only a read-only output filter:
+//     `include`, `exclude`, `section`, `begin`, `match`, `except` (each needs
+//     a literal), `count` (literal optional: IOS takes one, Junos none) and
+//     `no-more` (no argument). The literal is plain words (advisoryFilterLiteral)
+//     — never a regex metacharacter. Every other pipe is REFUSED, by name or
+//     not: `redirect`, `tee`, `append`, `save`, `file`, `format`, `json`,
+//     `display`, `compare` … (several of them write files or change where
+//     output goes on the device);
+//   - a small DENYLIST of read-only commands that are known to harm a device
+//     or are excessively heavy (advisoryDeniedShowCommand): the tech-support
+//     bundle in every spelling and abbreviation (`show tech`, `show
+//     tech-support …`, `show techsupport`), and `display
+//     diagnostic-information` (and its abbreviations).
+//
+// A command a vendor warns can itself trigger an advisory (the LLDP DoS
+// advisory and `show lldp`) is NOT globally denied — it is harmless on an
+// unaffected device — but the curated predicate for that advisory reads the
+// configuration only. That is a predicate-level choice a curator must keep;
+// the runbook (docs/runbooks/advisory-exposure-checks.md) says so.
 //
 // Interactive families (Viptela vEdge) get the family's closed pager-off suffix
 // appended by the executor, exactly as config capture does; the command text
 // itself never carries it.
 
-// MaxAdvisoryShowCommands bounds the allowlist per vendor document.
+// MaxAdvisoryShowCommands bounds the named-shortcut rows per vendor document.
+// It is a document-size bound only: a predicate may carry any command that
+// passes the validator without a row here.
 const MaxAdvisoryShowCommands = 32
+
+// MaxAdvisoryShowCommandBytes bounds one command's text.
+const MaxAdvisoryShowCommandBytes = 256
 
 // AdvisoryChecks is a vendor document's advisory exposure-check block.
 type AdvisoryChecks struct {
 	ShowCommands []AdvisoryShowCommand `json:"show_commands,omitempty"`
 }
 
-// AdvisoryShowCommand is one allowlisted read-only command.
+// AdvisoryShowCommand is one named read-only command shortcut.
 type AdvisoryShowCommand struct {
-	// ID is what curated predicate data references ("cisco.ip-http-server-status").
+	// ID is what curated predicate data may reference ("cisco.ip-http-server-status").
 	// It must be unique across the whole registry.
 	ID string `json:"id"`
 	// Command is the EXACT text sent to the device prompt.
@@ -65,8 +98,8 @@ type AdvisoryShowCommand struct {
 	Notes string `json:"notes,omitempty"`
 }
 
-// advisoryFilterLiteral is the closed character set of an include/section
-// literal: words, never a pattern.
+// advisoryFilterLiteral is the closed character set of a filter literal:
+// words, never a pattern.
 func advisoryFilterLiteral(s string) bool {
 	if s == "" || strings.TrimSpace(s) != s || strings.Contains(s, "  ") {
 		return false
@@ -82,13 +115,82 @@ func advisoryFilterLiteral(s string) bool {
 	return true
 }
 
-// ValidateAdvisoryShowCommand enforces the read-only allowlist contract on one
-// command string. It is exported so the executor can apply it AGAIN at run time
-// (a second gate: the registry is embedded data, but the check is cheap and a
-// refactor that bypassed load validation would still be caught).
+// advisoryCommandWord is the closed character set of one word before the pipe.
+func advisoryCommandWord(w string) bool {
+	if w == "" {
+		return false
+	}
+	for i := 0; i < len(w); i++ {
+		c := w[i]
+		ok := (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
+			c == '.' || c == '_' || c == ':' || c == '/' || c == ',' || c == '-'
+		if !ok {
+			return false
+		}
+	}
+	return true
+}
+
+// Filter argument policies.
+const (
+	filterArgRequired = iota + 1
+	filterArgOptional
+	filterArgNone
+)
+
+// advisoryFilterArgPolicy names the read-only output filters a command may
+// pipe into, and whether each takes a literal. ok=false: not a read-only
+// filter (redirect, tee, append, save, file, format, json, display …).
+func advisoryFilterArgPolicy(verb string) (policy int, ok bool) {
+	switch verb {
+	case "include", "exclude", "section", "begin", "match", "except":
+		return filterArgRequired, true
+	case "count":
+		return filterArgOptional, true
+	case "no-more":
+		return filterArgNone, true
+	}
+	return 0, false
+}
+
+// advisoryDeniedShowCommand is the DENYLIST of read-only commands that are
+// known to harm a device or are excessively heavy. words are the command's
+// words before any pipe, lower-cased; words[0] is the verb. CLIs accept
+// unique-prefix abbreviations, so each entry matches its abbreviations too.
+// It returns the reason, or "" when the command is not denied.
+func advisoryDeniedShowCommand(words []string) string {
+	if len(words) < 2 {
+		return ""
+	}
+	verb, subject := words[0], words[1]
+	// The tech-support bundle: minutes of CPU on the control plane, very
+	// large output, and on some platforms an archive written to local flash.
+	// `show tec`, `show tech`, `show tech-support …`, `show techsupport`.
+	if strings.HasPrefix(subject, "tec") {
+		return "the tech-support bundle is heavy on the device's control plane and is never run by a feature check"
+	}
+	// The display-verb equivalent: `display diagnostic-information` (and
+	// `display diagn…` abbreviations). Not keyed on `show diagnostic …`,
+	// which is a different, light command on show-verb CLIs.
+	const diag = "diagnostic-information"
+	if verb == "display" && (strings.HasPrefix(subject, diag) || (len(subject) >= 5 && strings.HasPrefix(diag, subject))) {
+		return "the diagnostic-information bundle is heavy on the device's control plane and is never run by a feature check"
+	}
+	return ""
+}
+
+// ValidateAdvisoryShowCommand is the ONE read-only show-command validator
+// (the rules are in this file's header). The predicate loader applies it to
+// every literal command and the vendor-profile loader to every named row; the
+// executor applies it AGAIN immediately before every run (a second gate: the
+// data is embedded and reviewed, but the check is cheap and a refactor that
+// bypassed load validation would still be caught).
 func ValidateAdvisoryShowCommand(cmd string) error {
 	if cmd == "" {
 		return fmt.Errorf("vendorprofile: advisory show command is empty")
+	}
+	if len(cmd) > MaxAdvisoryShowCommandBytes {
+		return fmt.Errorf("vendorprofile: advisory show command is %d bytes, at most %d", len(cmd), MaxAdvisoryShowCommandBytes)
 	}
 	if err := validateDeviceCommandBytes("advisory_checks", "show command", cmd); err != nil {
 		return err
@@ -96,28 +198,50 @@ func ValidateAdvisoryShowCommand(cmd string) error {
 	if strings.ContainsAny(cmd, "\"'") {
 		return fmt.Errorf("vendorprofile: advisory show command %q contains a quote character", cmd)
 	}
-	lower := strings.ToLower(cmd)
-	if !strings.HasPrefix(lower, "show ") && !strings.HasPrefix(lower, "display ") {
-		return fmt.Errorf("vendorprofile: advisory show command %q is not a read-only show/display command", cmd)
-	}
 	parts := strings.Split(cmd, "|")
+	head := parts[0]
 	switch len(parts) {
 	case 1:
 	case 2:
-		if !strings.HasSuffix(parts[0], " ") || strings.HasSuffix(parts[0], "  ") || !strings.HasPrefix(parts[1], " ") {
+		if !strings.HasSuffix(head, " ") || strings.HasSuffix(head, "  ") || !strings.HasPrefix(parts[1], " ") {
 			return fmt.Errorf("vendorprofile: advisory show command %q: a filter is written ` | include <literal>`", cmd)
 		}
+		head = strings.TrimSuffix(head, " ")
 		filter := strings.TrimPrefix(parts[1], " ")
-		verb, lit, ok := strings.Cut(filter, " ")
-		if !ok || (verb != "include" && verb != "section") || !advisoryFilterLiteral(lit) {
-			return fmt.Errorf("vendorprofile: advisory show command %q: the only filters allowed are `| include <words>` and `| section <words>`", cmd)
+		verb, lit, hasLit := strings.Cut(filter, " ")
+		policy, ok := advisoryFilterArgPolicy(verb)
+		if !ok {
+			return fmt.Errorf("vendorprofile: advisory show command %q: `| %s` is not a read-only output filter (allowed: include, exclude, section, begin, match, except, count, no-more)", cmd, verb)
+		}
+		switch {
+		case policy == filterArgNone && hasLit:
+			return fmt.Errorf("vendorprofile: advisory show command %q: `| %s` takes no argument", cmd, verb)
+		case policy == filterArgRequired && !hasLit:
+			return fmt.Errorf("vendorprofile: advisory show command %q: `| %s` needs a literal", cmd, verb)
+		case hasLit && !advisoryFilterLiteral(lit):
+			return fmt.Errorf("vendorprofile: advisory show command %q: a filter literal is plain words (letters, digits, space, _ / : -)", cmd)
 		}
 	default:
 		return fmt.Errorf("vendorprofile: advisory show command %q chains more than one filter", cmd)
 	}
-	head := strings.TrimSpace(parts[0])
-	if strings.Contains(head, "  ") || head != strings.TrimRight(parts[0], " ") {
-		return fmt.Errorf("vendorprofile: advisory show command %q has irregular spacing", cmd)
+	words := strings.Split(head, " ")
+	for _, w := range words {
+		if w == "" {
+			return fmt.Errorf("vendorprofile: advisory show command %q has irregular spacing", cmd)
+		}
+		if !advisoryCommandWord(w) {
+			return fmt.Errorf("vendorprofile: advisory show command %q: %q is not a plain command word", cmd, w)
+		}
+	}
+	if (words[0] != "show" && words[0] != "display") || len(words) < 2 {
+		return fmt.Errorf("vendorprofile: advisory show command %q is not a read-only show/display command", cmd)
+	}
+	lower := make([]string, len(words))
+	for i, w := range words {
+		lower[i] = strings.ToLower(w)
+	}
+	if why := advisoryDeniedShowCommand(lower); why != "" {
+		return fmt.Errorf("vendorprofile: advisory show command %q is denied: %s", cmd, why)
 	}
 	return nil
 }

@@ -31,6 +31,11 @@ func (f *fakeDelivery) Fire(t string, m Message) {
 	defer f.mu.Unlock()
 	f.sent = append(f.sent, sent{"fire", t, m})
 }
+func (f *fakeDelivery) Update(t string, m Message) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.sent = append(f.sent, sent{"update", t, m})
+}
 func (f *fakeDelivery) Resolve(t string, m Message) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

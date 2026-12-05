@@ -15,6 +15,11 @@ own test button.
 Channels are platform-global plumbing. They are configured once by the platform
 owner, and they carry product and tenant alerts.
 
+A workspace chooses its own recipients without touching these channels: its
+administrators add email addresses and phone numbers as
+[alert contacts](#alert-contacts-email-and-sms), and the platform's email relay
+and SMS provider carry the messages.
+
 ## Before you begin
 
 - **Platform-owner access.** Every channel route is gated by the platform-admin
@@ -150,6 +155,60 @@ The same applies to the platform alert topic set on **Platform → Platform aler
 a `PUT` that sets the product ntfy topic to it is refused with `400` and
 `this topic is the platform alert topic (Platform → Platform alerts) — use a dedicated topic for product notifications`.
 :::
+
+## Alert contacts (email and SMS)
+
+Alert contacts are your workspace's own recipients for alerts: email addresses
+and mobile numbers. Any administrator of the workspace manages them on
+**Administration → Notifications**, in the **Alert contacts** card. You choose
+who is told; you never enter a mail server or an SMS account. The platform
+owner's email relay (the **Email** channel above) and SMS provider (**Twilio**,
+or **Amazon SNS** when Twilio is not set up) send the messages. The card shows
+**Email ready** and **SMS ready** when the platform can carry them.
+
+What each kind of contact receives:
+
+| Message | Email contacts | SMS contacts |
+|---|---|---|
+| Critical security alert, including a critical advisory for one of your devices | Yes | Yes |
+| Warning | Yes | No |
+| Daily digest and flapping notes | Yes | No |
+| Resolved, for an alert the contact received | Yes | Yes |
+
+Critical alerts also go to your Slack, Teams and PagerDuty lanes; warnings and
+the digest also go to Slack and Teams, never PagerDuty.
+
+### Add a contact
+
+1. Open **Administration → Notifications**.
+2. In **Alert contacts**, choose **Email** or **SMS**.
+3. Enter the address or the phone number in international form, such as
+   `+14155550123`, and an optional label such as `NOC on-call`.
+4. Select **Add contact**.
+5. Select **Send test** on the new row. One real message is sent to that
+   contact only; the row then shows **Test sent** or **Test failed**.
+
+Limits: 25 email and 10 SMS contacts per workspace; one test per contact every
+30 seconds and 10 tests per workspace per hour; 20 text messages per workspace
+per hour. A text over that limit is not sent and is counted as
+`budget_exhausted` in the delivery log. Each message is sent to each contact
+separately, so no contact sees another's address. A text is one 160-character
+message naming the severity and the headline. An email is plain text with the
+affected devices and the advisory links. Neither ever contains a username.
+
+When **Send test** answers that the platform has no email relay or SMS
+provider, ask the platform owner to configure and enable the **Email**,
+**Twilio** or **Amazon SNS** channel above.
+
+| Route | What it does |
+|---|---|
+| `GET`, `POST` `/api/notify/alert-contacts` | List (with the providers' readiness) and add. |
+| `GET`, `PUT`, `DELETE` `/api/notify/alert-contacts/{id}` | Read, change the label, address or on/off state, and remove. |
+| `POST` `/api/notify/alert-contacts/{id}/test` | Send one test message. |
+
+Reading needs `administration:read`; changes and tests need
+`administration:write`. A contact always belongs to the caller's workspace, and
+another workspace's contact answers `404`.
 
 ## Contact points
 

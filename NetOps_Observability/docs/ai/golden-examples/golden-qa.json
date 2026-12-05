@@ -2059,6 +2059,18 @@
         ]
       },
       "notes": "Administration \u2192 Iris redesign (2026-11-30): the guided AI models and Knowledge tabs"
+    },
+    {
+      "id": "docs-206",
+      "category": "docs",
+      "question": "Who gets told when a critical security advisory affects my devices?",
+      "expect": {
+        "slugs": [
+          "security/notifications"
+        ]
+      },
+      "nav": "security/notifications",
+      "notes": "nav-leaf coverage (N-G1): Security \u2192 Notifications (A5)"
     }
   ]
 }

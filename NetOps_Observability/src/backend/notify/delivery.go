@@ -288,6 +288,13 @@ func retryPlan(err error, attempt int, page bool) (time.Duration, bool) {
 			return 0, false
 		}
 	}
+	// Any other typed provider refusal (TwilioStatusError: a bad number or a
+	// refused credential) that says re-sending cannot succeed is not retried:
+	// each retry of an SMS is a billable request that fails again.
+	var rt retryableError
+	if errors.As(err, &rt) && !rt.Retryable() {
+		return 0, false
+	}
 	if attempt >= deliveryAttempts {
 		return 0, false
 	}
@@ -313,7 +320,18 @@ func failureReason(err error) string {
 			return "rejected"
 		}
 	}
+	var rt retryableError
+	if errors.As(err, &rt) && !rt.Retryable() {
+		return "rejected"
+	}
 	return "send_error"
+}
+
+// retryableError is a typed provider error that knows whether re-sending the
+// same request can succeed (NtfyStatusError, TwilioStatusError).
+type retryableError interface {
+	error
+	Retryable() bool
 }
 
 func send(j sendJob) error {

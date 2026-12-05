@@ -57,6 +57,7 @@ type soNoDelivery struct{}
 
 func (soNoDelivery) Fire(string, secnotify.Message)       {}
 func (soNoDelivery) Resolve(string, secnotify.Message)    {}
+func (soNoDelivery) Update(string, secnotify.Message)     {}
 func (soNoDelivery) Notice(string, secnotify.Message) int { return 0 }
 
 type soFixture struct {

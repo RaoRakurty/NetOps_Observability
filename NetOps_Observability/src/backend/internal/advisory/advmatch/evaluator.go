@@ -73,6 +73,8 @@ type Deps struct {
 	Exposure ExposureChecker
 	Now      func() time.Time
 	Logf     func(msg string, fields map[string]any)
+	// Observer is told each tenant's committed changes (optional; observer.go).
+	Observer Observer
 }
 
 // Evaluator maintains the register.
@@ -330,6 +332,11 @@ func (e *Evaluator) passTenant(ctx context.Context, tenant string, devs []Device
 	// the next pass retries it.
 	if err := e.deps.Store.Remove(ctx, tenant, removes); err != nil {
 		return len(jobs), len(writes), 0, 0, err
+	}
+	if e.deps.Observer != nil {
+		if ch := changesFor(byDevice, writes, removes); len(ch) > 0 {
+			e.deps.Observer(ctx, tenant, ch)
+		}
 	}
 	if err := e.deps.Store.Touch(ctx, tenant, touches, now); err != nil {
 		// The verdicts are written; only the confirmation stamp is late.

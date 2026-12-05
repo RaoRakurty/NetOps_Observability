@@ -9,7 +9,7 @@ sidebar_position: 20
 
 # REST API reference
 
-Correlix publishes 233 documented operations across 22 groups. The table below is generated from the route table the server itself serves, so it cannot drift from the running API.
+Correlix publishes 243 documented operations across 23 groups. The table below is generated from the route table the server itself serves, so it cannot drift from the running API.
 
 Fetch the machine-readable document from your own deployment:
 
@@ -215,6 +215,17 @@ A request without a credential is refused with `401` and the body `{"error":"mis
 | `GET` | `/api/system/licence/usage` | Recorded USAGE for a period — a separate data contract from the licence itself: entitlement says what a customer may do, this says what they actually consumed. Daily per-tenant rows (UTC day) with unique and peak monitored devices counted from CONFIGURATION rather than from telemetry activity, watched prefixes, tenant/org counts and the configured retention windows, plus diagnostic meters (metric samples and series, log and flow records accepted after processing, experience checks, hosted-AI tokens, pipeline in/out ratio). A meter with no counter on this installation is null with the reason beside it, never a zero. Scope is decided by the caller, never by the request: a tenant/org admin gets their own tenant, the platform owner gets every tenant plus the installation row and may narrow with ?tenant=; a scoped caller naming another tenant gets 404. from/to are UTC days and default to the last 30. Nothing is ever sent anywhere: there is no phone-home |
 | `GET` | `/api/system/licence/usage/report` | The same period as a SIGNED JSON document, for download. Carries the daily rows as well as the totals so the arithmetic can be redone independently, the meter definitions so it explains its own columns, and an ed25519 signature over canonical bytes (sorted keys, no whitespace, UTF-8) made by a per-INSTALLATION key generated at first use and stored beside the licence — never Correlix's licence signing key, which does not exist on a customer host. The public key travels in the document, so `correlix-licence usage-verify <file>` checks it offline with nothing else. Same scoping as the usage read; a tenant's report carries no customer name and no licence id. Audited on both outcomes |
 
+## Notifications
+
+| Method | Path | What it does |
+|---|---|---|
+| `GET` | `/api/notify/alert-contacts` | The caller's workspace email and SMS notification contacts, the delivery routes and whether the platform has an email relay / SMS provider (administration:read). |
+| `POST` | `/api/notify/alert-contacts` | Add a contact: &#123;kind: email\|sms, address, label?, enabled?&#125;; the owner is the caller's workspace (administration:write; 25 email and 10 SMS per workspace). |
+| `DELETE` | `/api/notify/alert-contacts/&#123;id&#125;` | Remove a contact (administration:write); another workspace's id answers 404. |
+| `GET` | `/api/notify/alert-contacts/&#123;id&#125;` | One contact; another workspace's id answers 404. |
+| `PUT` | `/api/notify/alert-contacts/&#123;id&#125;` | Change a contact's address, label or enabled flag (administration:write); another workspace's id answers 404. |
+| `POST` | `/api/notify/alert-contacts/&#123;id&#125;/test` | Send one test message to that contact through the platform's provider (administration:write; rate-limited). |
+
 ## Packet Capture
 
 | Method | Path | What it does |
@@ -278,6 +289,10 @@ A request without a credential is refused with `401` and the body `{"error":"mis
 | `GET` | `/api/security/frameworks` | Compliance framework catalogue (id, name, version, base vs projection-of-800-53, scope) with the caller tenant's enable state, plus the published CIS device benchmarks and the section each hardening rule cites. `configured:false` means the tenant has not chosen and the shipped default set (NIST 800-53 Rev5 + CIS Controls) is shown |
 | `PUT` | `/api/security/frameworks` | Choose which compliance frameworks the caller's tenant is assessed against (administration:write; body is [&#123;framework_id, enabled&#125;] over a closed vocabulary; the owner is stamped from the token and the cross-tenant view is refused) |
 | `GET` | `/api/security/lane/status` | Security producer lane status: last scan id/time/outcome per tenant (own-only; cross-tenant for the platform admin) |
+| `GET` | `/api/security/notifications/episodes` | The caller's own security notification episodes (?state=open\|resolved, ?limit), newest first. |
+| `GET` | `/api/security/notifications/episodes/&#123;id&#125;` | One security notification episode; another workspace's id answers 404. |
+| `POST` | `/api/security/notifications/episodes/&#123;id&#125;/ack` | Acknowledge an episode with an optional &#123;note&#125; (infrastructure:write); another workspace's id answers 404. |
+| `GET` | `/api/security/notifications/policy` | Security notification policy: the class × delivery matrix per observation type, which destinations each route reaches (critical: every lane; warning: chat + email; digest: chat + email), the caller's configured lanes and the policy numbers. |
 | `GET` | `/api/security/overview` | The Security Overview in one read: open critical items (count + source state, never a zero for a source that could not be read; items with no producer yet are "coming"), the advisory and configuration pictures, up to ten ranked fixes, the ten newest security notifications (acknowledger masked as "a user" unless the caller is an administrator or auditor) and what could not be checked. Composed server-side from the caller's own advisories, config drift, backup login, hardening findings, posture and notification episodes — each read under the caller's own scope (infrastructure:read) |
 | `GET` | `/api/security/posture` | Assessment coverage and last scan for the caller's tenant |
 | `GET` | `/api/security/rules` | Detection catalog with the tenant's enable state (mitre is an ARRAY of ATT&CK technique ids, omitted when the rule carries none) |

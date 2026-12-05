@@ -8,15 +8,18 @@ package secnotify
 //	GET  /api/security/notifications/policy              the class × delivery matrix and the policy numbers
 //	GET  /api/security/notifications/episodes             the caller's OWN tenant's episodes (?state=open|resolved)
 //	GET  /api/security/notifications/episodes/{id}        one episode; another tenant's id answers 404
-//	POST /api/security/notifications/episodes/{id}/ack    acknowledge; another tenant's id answers 404
+//	POST /api/security/notifications/episodes/{id}/ack    acknowledge, with an optional {"note": "…"}; another tenant's id answers 404
 //
 // §3a: the tenant is the PRINCIPAL's, never a body or query value; a non-cross
 // caller is answered from its own tenant only (the PG store additionally runs
-// under the tenant_iso FORCE policy). The ack body is not read at all.
+// under the tenant_iso FORCE policy). The ack body is read for its note only
+// (bounded, control characters stripped); any tenant in it is ignored.
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -53,6 +56,10 @@ type APIDeps struct {
 	Authz      func(w http.ResponseWriter, r *http.Request, write bool) (Principal, bool)
 	WriteJSON  func(w http.ResponseWriter, status int, v any)
 	WriteError func(w http.ResponseWriter, status int, err error)
+	// ConfiguredLanes reports which lanes (LaneChat, LanePaging, LaneEmail,
+	// LaneSMS) ONE tenant has configured right now, for the policy view
+	// (optional; nil shows none). Called with the caller's own tenant only.
+	ConfiguredLanes func(tenant string) []string
 }
 
 // API serves the routes above.
@@ -81,6 +88,11 @@ type PolicyView struct {
 	Config Config                         `json:"config"`
 	Timing map[string]int                 `json:"timing_seconds"`
 	Notes  []string                       `json:"notes"`
+	// Routes is which destinations each message reaches; Configured is which
+	// of those lanes the CALLER's workspace has set up (empty for the
+	// all-workspaces view).
+	Routes     []Route  `json:"routes"`
+	Configured []string `json:"configured_lanes"`
 }
 
 // HandlePolicy serves GET …/policy.
@@ -94,8 +106,13 @@ func (a *API) HandlePolicy(w http.ResponseWriter, r *http.Request) {
 		a.d.WriteError(w, http.StatusMethodNotAllowed, errors.New("method not allowed"))
 		return
 	}
-	if _, ok := a.d.Authz(w, r, false); !ok {
+	p, ok := a.d.Authz(w, r, false)
+	if !ok {
 		return
+	}
+	configured := []string{}
+	if t, scoped := scopeOf(p); scoped && !p.Cross && a.d.ConfiguredLanes != nil {
+		configured = append(configured, a.d.ConfiguredLanes(t)...)
 	}
 	cfg := a.d.Notifier.Config()
 	types := Registry()
@@ -110,14 +127,15 @@ func (a *API) HandlePolicy(w http.ResponseWriter, r *http.Request) {
 		add(t.Class, t.ID)
 	}
 	a.d.WriteJSON(w, http.StatusOK, PolicyView{
-		Types: types, Matrix: matrix, Config: cfg,
+		Types: types, Matrix: matrix, Config: cfg, Routes: Routes(), Configured: configured,
 		Timing: map[string]int{
 			"gather": int(cfg.Gather / time.Second), "fleet_window": int(cfg.FleetWindow / time.Second),
 			"flap_window": int(cfg.FlapWindow / time.Second), "event_close_after": int(cfg.EventCloseAfter / time.Second),
 		},
 		Notes: []string{
-			"Critical goes out immediately on every configured destination; warning goes to chat immediately or to the daily digest; info is shown in Correlix and reaches the digest only when it persists or spans many devices.",
+			"Critical goes out immediately on every configured destination — Slack, Teams, PagerDuty, email and SMS contacts; warning goes to chat and email immediately or to the daily digest; info is shown in Correlix and reaches the digest only when it persists or spans many devices.",
 			"Changes are held while the device is in a maintenance window; what is still failing when the window closes is sent as left behind after the window.",
+			"A critical advisory (vendor Critical, CVSS 9 or more, or known exploited) that matches the software version of one of your devices is a critical alert; the feature check adds evidence, and only a check that proves the vulnerable feature absent keeps it to the digest.",
 			"Usernames are never sent: a change by a device account says it was made by a device user.",
 			"Per-tenant overrides are not available yet.",
 		},
@@ -244,7 +262,12 @@ func (a *API) ackEpisode(w http.ResponseWriter, r *http.Request, id string) {
 		a.d.WriteError(w, http.StatusNotFound, errNoEpisode)
 		return
 	}
-	ep, found, err := a.d.Notifier.Ack(r.Context(), tenant, p.Cross, id, p.Subject, p.visible)
+	note, err := readAckNote(w, r)
+	if err != nil {
+		a.d.WriteError(w, http.StatusBadRequest, err)
+		return
+	}
+	ep, found, err := a.d.Notifier.Ack(r.Context(), tenant, p.Cross, id, p.Subject, note, p.visible)
 	if err != nil {
 		a.d.WriteError(w, http.StatusInternalServerError, errors.New("the acknowledgement could not be saved"))
 		return
@@ -259,7 +282,7 @@ func (a *API) ackEpisode(w http.ResponseWriter, r *http.Request, id string) {
 // Ack records who acknowledged an episode. The write goes to the episode's OWN
 // tenant (read back from a scope the caller can see), never to a tenant the
 // request names.
-func (n *Notifier) Ack(ctx context.Context, tenant string, cross bool, id, by string, visible func(Episode) bool) (Episode, bool, error) {
+func (n *Notifier) Ack(ctx context.Context, tenant string, cross bool, id, by, note string, visible func(Episode) bool) (Episode, bool, error) {
 	ctx, cancel := context.WithTimeout(ctx, opTimeout)
 	defer cancel()
 	n.mu.Lock()
@@ -275,9 +298,34 @@ func (n *Notifier) Ack(ctx context.Context, tenant string, cross bool, id, by st
 	if !ok {
 		return Episode{}, false, nil
 	}
-	ep.AckedBy, ep.AckedAt = clean(by, 128), n.now()
+	ep.AckedBy, ep.AckedAt, ep.AckNote = clean(by, 128), n.now(), clean(note, maxAckNote)
 	if err := n.put(ctx, owner, ep); err != nil {
 		return Episode{}, false, err
 	}
 	return ep, true, nil
+}
+
+// maxAckNote bounds an acknowledgement note.
+const maxAckNote = 500
+
+// readAckNote reads the optional {"note": "…"} body (bounded). An empty body
+// is a plain acknowledgement.
+func readAckNote(w http.ResponseWriter, r *http.Request) (string, error) {
+	if r.Body == nil {
+		return "", nil
+	}
+	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 4<<10))
+	if err != nil {
+		return "", errors.New("the acknowledgement body is too large")
+	}
+	if len(strings.TrimSpace(string(raw))) == 0 {
+		return "", nil
+	}
+	var in struct {
+		Note string `json:"note"`
+	}
+	if err := json.Unmarshal(raw, &in); err != nil {
+		return "", errors.New("the acknowledgement body is not valid JSON")
+	}
+	return in.Note, nil
 }

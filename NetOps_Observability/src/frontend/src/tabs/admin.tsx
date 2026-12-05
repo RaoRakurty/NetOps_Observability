@@ -29,6 +29,7 @@ import Icon from "../components/Icon";
 import { useAuth } from "../hooks/useAuth";
 import AskIris from "../components/AskIris";
 import AdminPageHeader from "../components/admin/AdminPageHeader";
+import AlertContacts from "../pages/admin/AlertContacts";
 
 import { PageHeader, StatusChip } from "../components/kit";
 // ---- shared chrome ---------------------------------------------------------
@@ -4054,6 +4055,11 @@ export function NotificationsAdmin() {
           </Modal>
         );
       })()}
+
+      {/* Alert contacts (A5) — the workspace's own email / SMS recipients for
+          alerts; the platform's provider carries them. Tenant data, shown to
+          every administrator. */}
+      <AlertContacts />
 
       {/* Contact points — reusable, tenant-scoped delivery audiences referenced
           by Reports. Email-type points resolve to addresses the scheduler emails

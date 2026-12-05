@@ -123,6 +123,8 @@ var navPageDocs = map[string]navPage{
 	// Exposures and Rules are Compliance tabs since 2026-12-03 (Exposure Stories
 	// was removed: security verdicts are not correlation evidence).
 	"security/compliance": {Label: "Security → Compliance", Docs: []pageDoc{wholePage("security/compliance"), wholePage("security/exposures"), wholePage("security/investigate-a-finding"), wholePage("security/detection-rules")}},
+	// Notifications (tracker 501 / A5): who is told, how loudly, the episodes.
+	"security/notifications": {Label: "Security → Notifications", Docs: []pageDoc{wholePage("security/notifications"), wholePage("incident-response/notifications")}},
 
 	// Analytics
 	"analytics/demo":                  {Label: "Analytics → Dashboards → Demo Showcase", Docs: []pageDoc{wholePage("dashboards-reports/demo-showcase")}, Explain: "demo.showcase"},

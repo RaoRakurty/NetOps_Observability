@@ -29,6 +29,7 @@ beforeEach(() => {
   vi.spyOn(api, "notifySNS").mockResolvedValue({ enabled: false, topic_arn: "", region: "", phone_numbers: "", min_severity: "critical", scope: "all", credentials_set: false } as never);
   vi.spyOn(api, "integrations").mockResolvedValue({ integrations: [], inbound_enabled: false } as never);
   vi.spyOn(api, "contactPoints").mockResolvedValue([]);
+  vi.spyOn(api, "alertContacts").mockResolvedValue({ contacts: [], providers: { email: false, sms: "" }, limits: { email: 25, sms: 10 } } as never);
 });
 afterEach(() => {
   cleanup();
@@ -50,6 +51,9 @@ describe("NotificationsAdmin", () => {
     render(<NotificationsAdmin />);
     // Tenant-scoped surface is present…
     expect(await screen.findByRole("heading", { name: "Contact points" })).toBeTruthy();
+    // …including the workspace's own email / SMS alert contacts (A5)…
+    expect(screen.getByRole("heading", { name: "Alert contacts" })).toBeTruthy();
+    expect(api.alertContacts).toHaveBeenCalled();
     // …but none of the dead platform tiles are.
     for (const label of CHANNEL_TILES) {
       expect(screen.queryByLabelText(label)).toBeNull();
