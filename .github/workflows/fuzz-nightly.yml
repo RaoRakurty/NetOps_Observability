@@ -54,3 +54,26 @@ jobs:
           name: fuzz-crashers-${{ matrix.target }}
           path: NetOps_Observability/src/backend/**/testdata/fuzz/**
           if-no-files-found: ignore
+
+  # ---- a red SCHEDULED night is an issue, not a silent red row ------------
+  # scale-miniladder-nightly was red from 2026-10-04 to 2026-12-05 and nobody
+  # saw it. One open `nightly-red` issue per workflow; later red nights
+  # comment on it (scripts/ci/nightly_red_issue.py). Least privilege: only
+  # this job can write issues; the workflow default stays contents: read.
+  report-red:
+    name: open/update the nightly-red issue
+    needs: [fuzz]
+    if: >-
+      always() && github.event_name == 'schedule' &&
+      (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+      actions: read
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - uses: ./.github/actions/nightly-red-issue
+        with:
+          token: ${{ github.token }}

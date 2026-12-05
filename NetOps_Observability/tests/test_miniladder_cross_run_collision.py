@@ -204,6 +204,13 @@ class FakeApi:
 
     def os_req(self, _role, _user, url_path, body=None, timeout=25):
         self.os_paths.append(url_path)
+        if "_field_caps" in url_path:
+            # The template's real mapping (hostname: keyword) — the count is
+            # SIGHTED. The blind case has its own suite:
+            # tests/test_harness_os_count_field.py.
+            return True, {"indices": ["netops-syslog-2026.12.05"],
+                          "fields": {"hostname": {"keyword": {
+                              "type": "keyword", "searchable": True}}}}
         if "_delete_by_query" in url_path:
             return True, {"task": "t:1"}
         if url_path.endswith("_refresh"):

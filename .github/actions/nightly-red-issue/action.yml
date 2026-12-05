@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Correlix
+#
+# A red SCHEDULED run opens (or comments on) one `nightly-red` issue per
+# workflow, naming the run URL and the failing jobs/steps/phase. Exists because
+# scale-miniladder-nightly was red from 2026-10-04 to 2026-12-05 and nobody saw
+# it: a scheduled failure notifies only whoever last edited the cron line.
+# Logic + tests: NetOps_Observability/scripts/ci/nightly_red_issue.py,
+# tests/test_nightly_red_issue.py.
+#
+# Call it from a job that needs every other job, with
+#   if: failure() && github.event_name == 'schedule'
+#   permissions: { contents: read, issues: write, actions: read }
+# after actions/checkout. `actions: read` lists the run's failed jobs.
+name: nightly-red-issue
+description: On a failed scheduled run, open or comment on the workflow's nightly-red issue.
+inputs:
+  token:
+    description: github.token of the calling job (needs issues:write + actions:read)
+    required: true
+  detail:
+    description: Optional failing-phase text for the issue body (e.g. a harness verdict)
+    required: false
+    default: ""
+  label:
+    description: Issue label
+    required: false
+    default: nightly-red
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      # Explicit: a caller's `defaults.run.working-directory` (fuzz-nightly
+      # sets src/backend) must not move the script path out from under us.
+      working-directory: ${{ github.workspace }}
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        DETAIL: ${{ inputs.detail }}
+        LABEL: ${{ inputs.label }}
+      run: |
+        set -euo pipefail
+        python3 -I NetOps_Observability/scripts/ci/nightly_red_issue.py \
+          --label "$LABEL" --detail "$DETAIL"
