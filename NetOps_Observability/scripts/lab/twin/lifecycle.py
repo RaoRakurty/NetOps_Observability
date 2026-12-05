@@ -24,10 +24,23 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 import time
 
 from murmur import tenant_partition
 from stack import Stack, log
+
+# The OpenSearch fields the run-doc purge + verify query by are SHARED with
+# `scripts/scale-miniladder.py` (one definition, `scripts/harness_os_fields.py`).
+# Until 2026-12-05 this file queried `<field>.keyword`, a sub-field the
+# templates never declare (`dynamic: false`, plain keyword), so both purges
+# deleted nothing and both verifies read "zero" by construction. The path
+# insert adds only `scripts/`, whose module names are disjoint from the twin's.
+_SCRIPTS_DIR = os.path.dirname(os.path.dirname(os.path.dirname(
+    os.path.abspath(__file__))))
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+import harness_os_fields as osf  # noqa: E402 — path set above
 
 REQUIRED_SERVICES = [
     "api", "clickhouse", "correlation", "kafka", "nginx", "opensearch",
@@ -513,8 +526,8 @@ def teardown(stack: Stack, state: dict, enrichment_dir: str) -> list[str]:
             log("teardown: netops.flows rows purged + verified zero")
     okd, res = stack.os_req(
         "OS_BOOTSTRAP_PASSWORD", "svc_bootstrap",
-        "/netops-snmptrap-*/_delete_by_query?refresh=true",
-        {"query": {"prefix": {"device.keyword": prefix}}}, timeout=300)
+        f"/{osf.SNMPTRAP_INDEX}/_delete_by_query?refresh=true",
+        {"query": {"prefix": {osf.SNMPTRAP_COUNT_FIELD: prefix}}}, timeout=300)
     # index may not exist when the run never emitted traps — only a REPORTED
     # failure counts (delete_by_query on a missing index 404s → okd False
     # with a 'index_not_found' body; treat that as nothing-to-purge).
@@ -522,8 +535,8 @@ def teardown(stack: Stack, state: dict, enrichment_dir: str) -> list[str]:
         problems.append(f"OpenSearch snmptrap purge failures: "
                         f"{str(res['failures'])[:200]}")
     elif okd:
-        trap_left = stack.os_count("netops-snmptrap-*", "device.keyword",
-                                   prefix)
+        trap_left = stack.os_count(osf.SNMPTRAP_INDEX,
+                                   osf.SNMPTRAP_COUNT_FIELD, prefix)
         if trap_left > 0:
             problems.append(f"{trap_left} run docs left in netops-snmptrap-*")
         else:
@@ -532,14 +545,14 @@ def teardown(stack: Stack, state: dict, enrichment_dir: str) -> list[str]:
     # 5. OpenSearch syslog lane purge + verify.
     okd, res = stack.os_req(
         "OS_BOOTSTRAP_PASSWORD", "svc_bootstrap",
-        "/netops-syslog-*/_delete_by_query?refresh=true",
-        {"query": {"prefix": {"hostname.keyword": prefix}}}, timeout=300)
+        f"/{osf.SYSLOG_INDEX}/_delete_by_query?refresh=true",
+        {"query": {"prefix": {osf.SYSLOG_COUNT_FIELD: prefix}}}, timeout=300)
     if not okd or not isinstance(res, dict):
         problems.append(f"OpenSearch syslog purge failed: {res}")
     elif res.get("failures"):
         problems.append(f"OpenSearch purge reported failures: "
                         f"{str(res['failures'])[:200]}")
-    os_left = stack.os_count("netops-syslog-*", "hostname.keyword", prefix)
+    os_left = stack.os_count(osf.SYSLOG_INDEX, osf.SYSLOG_COUNT_FIELD, prefix)
     if os_left != 0:
         problems.append(f"{os_left} run docs left in netops-syslog-*")
     else:
