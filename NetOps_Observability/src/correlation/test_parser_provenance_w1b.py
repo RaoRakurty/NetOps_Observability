@@ -716,8 +716,8 @@ RULES_HASH_CONFIG_CHANGE_SYSLOG = "78885ec9c00283eaac9fd38bf487423ce7866dbbabb8e
 #:
 #: Audit D4 (2026-12-05): the twelve syslog port-lane rows' port extract ends on a word
 #: character (`Te1/0/1:` → `Te1/0/1`; Gi0/0/0.100 and xe-0/0/0:1 kept). Extract only.
-RULES_HASH_PORT_TOKEN_DELIMITER = "df3407eced9447da58e79a1073e027c6f24cac4c451478d5c5e0b8305057008f"
-RULES_HASH_A3 = RULES_HASH_PORT_TOKEN_DELIMITER
+RULES_HASH_PORT_DELIMITER = "df3407eced9447da58e79a1073e027c6f24cac4c451478d5c5e0b8305057008f"
+RULES_HASH_A3 = RULES_HASH_PORT_DELIMITER
 
 
 def _guard_patterns(node) -> list[str]:
