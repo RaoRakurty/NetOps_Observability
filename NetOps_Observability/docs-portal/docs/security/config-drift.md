@@ -130,7 +130,12 @@ Early checks from reported changes are counted in
 `syslog`; `outcome` is `accepted`, `coalesced` (folded into a check already
 pending), `ignored` (sync off, or a platform device), `dropped` (the pending
 bound), `stale` (older than 30 minutes, e.g. re-read after a restart),
-`unknown_device` or `ambiguous_device`.
+`unknown_device`, `ambiguous_device`, or `self_echo` — a change reported
+during, or up to 150 s after, Correlix's own session on that device (a sync
+check or backup reading the configuration makes some devices emit a
+config-change trap and a login event). A self-echo never schedules another
+pull, so Correlix's reads cannot trigger each other; a real change inside that
+window is still found by the device's regular slot.
 
 ## Query parameters
 
