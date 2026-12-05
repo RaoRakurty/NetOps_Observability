@@ -535,10 +535,12 @@ def test_the_parser_is_untouched():
     Re-pinned for the 2026-11-30 Logs headlines: vendor-pack presentation only (titles,
     labels, three SD-WAN grammars); no rule row moved.
     Re-pinned for tracker 220 (2026-12-02): syslog.config.change leaves shadow (its
-    guard gains a word boundary, its Junos arms go); no link row moved."""
-    assert parser_rules.PARSER_REV == "2026-12-02-config-change-syslog"
+    guard gains a word boundary, its Junos arms go); no link row moved.
+    Re-pinned for audit D4 (2026-12-05): the syslog PORT-lane rows' port extract
+    stops before a trailing `.`/`:`; no link row moved."""
+    assert parser_rules.PARSER_REV == "2026-12-05-port-token-delimiter"
     assert parser_rules.BAKED_RULES_HASH == (
-        "78885ec9c00283eaac9fd38bf487423ce7866dbbabb8ef66ef1fc55ca746eed2")
+        "df3407eced9447da58e79a1073e027c6f24cac4c451478d5c5e0b8305057008f")
     assert parser_rules.RULES_HASH == parser_rules.BAKED_RULES_HASH
     assert len(parser_rules.RULES) == PINNED_RULE_COUNT
     link_rules = [r for r in parser_rules.RULES if r.kind == "link_state_change" and r.emit]

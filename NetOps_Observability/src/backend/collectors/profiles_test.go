@@ -62,6 +62,10 @@ func TestSelectProfiles(t *testing.T) {
 		// Wireless AP vendors (#94): registered for labelling + the generic
 		// port floor; wireless metric family is a separate owner-gated design.
 		14823: "aruba", 25053: "ruckus",
+		// Nokia SR Linux / SR OS: TIMETRA native CPU/memory/temperature (SR
+		// Linux implements no HOST-RESOURCES), moved in from the retired
+		// shipped JSON (audit D3).
+		6527: "nokia",
 	} {
 		if got = names(selectProfiles(profs, ent, true)); !reflect.DeepEqual(got, []string{"generic", name}) {
 			t.Errorf("%s (ent %d) selection=%v", name, ent, got)
