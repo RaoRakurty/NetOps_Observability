@@ -459,9 +459,13 @@ func (c *metricsCollector) pollDevice(ctx context.Context, tg Target) deviceOutc
 	// device did not report one and no richer transport owns the family here.
 	memOwned := (SNMPMetric{Name: "device_mem_percent", Owner: "gnmi"}).ownedElsewhere(tg)
 	if !memPctNative && !memOwned {
-		derived := derivedMemPercent(tg.ID, vendor, memUsed, memFree, now)
+		// The VictoriaMetrics line AND the bus event (audit D5): before, the
+		// derived percentage reached VictoriaMetrics only, so classic Cisco
+		// memory (CISCO-MEMORY-POOL used/free) never reached the engine.
+		derived, derivedEvents := derivedMemPercent(tg.ID, vendor, memUsed, memFree, now)
 		memPctNative = len(derived) > 0
 		lines = append(lines, derived...)
+		events = append(events, derivedEvents...)
 	}
 	// SD-WAN edges that answered no CPU / memory MIB above (a Viptela vEdge
 	// answers neither HOST-RESOURCES nor a process MIB): read the SD-WAN
@@ -689,15 +693,21 @@ func valueInt(v berVal) int64 {
 }
 
 // derivedMemPercent turns per-pool used/free byte counts into
-// device_mem_percent{index} samples. A pool missing either half, or with a zero
-// total, yields nothing — never a guessed 0 % or 100 %.
-func derivedMemPercent(device, vendor string, used, free map[string]int64, now int64) []string {
+// device_mem_percent{index} samples: the VictoriaMetrics line and, from the same
+// computation so the two cannot disagree, the canonical metric event for the
+// correlation bus (family device_resource, Index = the pool — the shape a native
+// per-row device_mem_percent such as Juniper's jnxOperatingBuffer already has).
+// The event carries the percentage at the line's two-decimal precision. A pool
+// missing either half, or with a zero total, yields nothing — never a guessed
+// 0 % or 100 %.
+func derivedMemPercent(device, vendor string, used, free map[string]int64, now int64) ([]string, []MetricEvent) {
 	idxs := make([]string, 0, len(used))
 	for idx := range used {
 		idxs = append(idxs, idx)
 	}
 	sort.Strings(idxs)
-	var out []string
+	var lines []string
+	var events []MetricEvent
 	for _, idx := range idxs {
 		u := used[idx]
 		f, ok := free[idx]
@@ -705,10 +715,14 @@ func derivedMemPercent(device, vendor string, used, free map[string]int64, now i
 			continue
 		}
 		pct := float64(u) * 100 / float64(u+f)
-		out = append(out, fmt.Sprintf("device_mem_percent{device=%q,vendor=%q,index=%q,source=\"derived\"} %.2f %d",
+		lines = append(lines, fmt.Sprintf("device_mem_percent{device=%q,vendor=%q,index=%q,source=\"derived\"} %.2f %d",
 			device, vendor, idx, pct, now))
+		if ev, ok := buildMetricEvent("device_mem_percent", device, vendor, idx, "", "", int64(math.Round(pct)), now); ok {
+			ev.Value = math.Round(pct*100) / 100
+			events = append(events, ev)
+		}
 	}
-	return out
+	return lines, events
 }
 
 // ospfNeighborAddr turns an ospfNbrTable row index (ospfNbrIpAddr +

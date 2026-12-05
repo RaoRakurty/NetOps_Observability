@@ -136,6 +136,8 @@ Fifteen families are additionally forwarded to the correlation engine as metric 
 | `bgp` | `device_bgp_peer_state`, `device_bgp_fsm_transitions` |
 | `device_resource` | `device_cpu_percent`, `device_mem_percent`, `device_temp_celsius` |
 
+On a device that reports memory only as used and free bytes (Cisco CISCO-MEMORY-POOL), Correlix derives `device_mem_percent` per memory pool, labelled `source="derived"` in VictoriaMetrics, and forwards that derived value to the correlation engine as well.
+
 This list is a filter on the correlation bus, not the collection inventory. Every collected family still reaches VictoriaMetrics whether or not it is on this list.
 
 ## Families no shipped collector emits
