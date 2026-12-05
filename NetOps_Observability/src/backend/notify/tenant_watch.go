@@ -29,8 +29,8 @@ package notify
 // log. The tenant lanes are NOT registered on the Dispatcher (that list is the
 // platform-global audience, which keeps receiving exactly what it did); each
 // send is handed to the pool as its own job. The channel names on those
-// counters are the three fixed values "tenant-slack", "tenant-teams" and
-// "tenant-pagerduty", so the metric cardinality does not grow with the tenant
+// counters are the five fixed values "tenant-slack", "tenant-teams",
+// "tenant-pagerduty", "tenant-email" and "tenant-sms", so the metric cardinality does not grow with the tenant
 // count.
 //
 // SECRETS: a lane's webhook URL / routing key is a bearer secret. It is held
@@ -42,6 +42,7 @@ import (
 	"fmt"
 	"io"
 	"net/url"
+	"regexp"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -50,17 +51,32 @@ import (
 	"netops/backend/models"
 )
 
-// Tenant lane systems — the only three the RCA lanes carry. Slack and Teams
-// are CHAT lanes (a message, no resolve semantics); PagerDuty pages.
+// Tenant lane systems. Slack and Teams are CHAT lanes (a message, no resolve
+// semantics); PagerDuty pages. Email and SMS are the tenant's own CONTACTS
+// (tenant_contacts.go, A5 2026-12-03): the tenant chooses the recipients, the
+// platform owner's SMTP / Twilio / SNS provider carries them.
 const (
 	TenantLaneSlack     = "slack"
 	TenantLaneTeams     = "teams"
 	TenantLanePagerDuty = "pagerduty"
+	TenantLaneEmail     = "email"
+	TenantLaneSMS       = "sms"
 )
 
-// chatLane reports a lane that posts a message rather than paging: an episode
-// end goes there as a "cleared" message, and Iris notices go there.
+// chatLane reports a CHAT lane: Iris investigation notices go there.
 func chatLane(system string) bool { return system == TenantLaneSlack || system == TenantLaneTeams }
+
+// contactLane reports a lane addressed to the tenant's own recipients (email
+// addresses, phone numbers) rather than a webhook secret.
+func contactLane(system string) bool { return system == TenantLaneEmail || system == TenantLaneSMS }
+
+// messageLane reports a lane that posts a message rather than paging: an
+// episode end goes there as a "cleared" message.
+func messageLane(system string) bool { return chatLane(system) || contactLane(system) }
+
+// tenantLaneMaxTargets bounds the recipients one contact lane may carry (§9);
+// the contacts store caps lower, this is the router's own floor of defence.
+const tenantLaneMaxTargets = 50
 
 // tenantWatchMaxEpisodes bounds the open-episode register (§9). Far above any
 // real number of simultaneously open watch alerts; reaching it is counted and
@@ -73,9 +89,14 @@ const tenantWatchClosedMemory = 4096
 
 // TenantLane is one destination a tenant owns and has opted into watch alerts
 // for. Secret is that tenant's own webhook URL / routing key (write-only).
+// Targets are a contact lane's recipients (email addresses or E.164 numbers);
+// each recipient is sent to as its OWN job, so a retry never re-sends to a
+// recipient that already received the message and no recipient sees another's
+// address.
 type TenantLane struct {
-	System string
-	Secret string
+	System  string
+	Secret  string
+	Targets []string
 }
 
 // TenantWatchDeps are the router's injected seams (§5).
@@ -87,6 +108,10 @@ type TenantWatchDeps struct {
 	// Build makes the raw sender for a lane. nil → the real Slack / Teams /
 	// PagerDuty senders. Tests inject fakes so no real webhook is ever called.
 	Build func(l TenantLane) Channel
+	// BuildContact makes the sender for ONE recipient of a contact lane (email,
+	// SMS) of one tenant — TenantContactSenders.Build in production. nil →
+	// contact lanes are dropped (logged as not delivered).
+	BuildContact func(tenant string, l TenantLane) Channel
 	// Log receives routing events (never a secret). nil discards; the counters
 	// are still kept.
 	Log Logger
@@ -130,6 +155,7 @@ type TenantWatchRouter struct {
 	noLane           atomic.Uint64 // tenant has no lane opted into watch alerts
 	refusedTenant    atomic.Uint64 // empty / platform / wildcard tenant
 	refusedNoID      atomic.Uint64 // no stable alert id → no episode to dedupe or close
+	updated          atomic.Uint64 // open episode re-sent with new content (Update)
 	evicted          atomic.Uint64 // register full — oldest episode forgotten
 }
 
@@ -289,13 +315,26 @@ func (r *TenantWatchRouter) lanesFor(tenant string) []TenantLane {
 	raw := r.deps.Lanes(tenant)
 	out := make([]TenantLane, 0, len(raw))
 	for _, l := range raw {
+		if contactLane(l.System) {
+			targets := make([]string, 0, len(l.Targets))
+			for _, t := range l.Targets {
+				if t = strings.TrimSpace(t); t != "" && len(targets) < tenantLaneMaxTargets {
+					targets = append(targets, t)
+				}
+			}
+			if len(targets) == 0 {
+				continue
+			}
+			out = append(out, TenantLane{System: l.System, Targets: targets})
+			continue
+		}
 		if strings.TrimSpace(l.Secret) == "" {
 			continue
 		}
 		if !chatLane(l.System) && l.System != TenantLanePagerDuty {
 			continue
 		}
-		out = append(out, l)
+		out = append(out, TenantLane{System: l.System, Secret: l.Secret})
 	}
 	return out
 }
@@ -353,15 +392,33 @@ func (r *TenantWatchRouter) rememberClosedLocked(key string) {
 // no resolve semantics, so an episode end goes there as a plain message that
 // says it cleared; PagerDuty gets a real resolve (same dedup key).
 func (r *TenantWatchRouter) enqueue(tenant string, l TenantLane, a models.Alert, resolve bool) {
-	inner := r.deps.Build(l)
+	if contactLane(l.System) {
+		// One job per recipient: a retry re-sends only to the recipient that
+		// failed, and no recipient sees another's address.
+		for _, t := range l.Targets {
+			r.enqueueOne(tenant, TenantLane{System: l.System, Targets: []string{t}}, a, resolve)
+		}
+		return
+	}
+	r.enqueueOne(tenant, l, a, resolve)
+}
+
+func (r *TenantWatchRouter) enqueueOne(tenant string, l TenantLane, a models.Alert, resolve bool) {
+	var inner Channel
+	switch {
+	case contactLane(l.System) && r.deps.BuildContact != nil:
+		inner = r.deps.BuildContact(tenant, l)
+	case !contactLane(l.System):
+		inner = r.deps.Build(l)
+	}
 	if inner == nil {
 		r.logf("error", "tenant lane sender could not be built — this message did not go out", map[string]any{
 			"tenant": tenant, "lane": l.System, "alert_id": a.ID,
 		})
 		return
 	}
-	ch := &tenantLaneChannel{system: l.System, tenant: tenant, secret: l.Secret, next: inner}
-	if resolve && chatLane(l.System) {
+	ch := &tenantLaneChannel{system: l.System, tenant: tenant, secret: l.Secret, targets: l.Targets, next: inner}
+	if resolve && messageLane(l.System) {
 		r.d.deliverJob(sendJob{ch: ch, alert: chatClearedCopy(a)})
 		return
 	}
@@ -369,9 +426,11 @@ func (r *TenantWatchRouter) enqueue(tenant string, l TenantLane, a models.Alert,
 }
 
 // Notice hands ONE informational message to the tenant's chat lanes (Slack,
-// Teams), outside any episode — the result of a triggered Iris investigation
-// (tracker 337 N-I2). Never PagerDuty: a finished investigation is something to
-// read, not a page. tenant MUST be server-stamped; the platform realm and
+// Teams) and email contacts, outside any episode — the result of a triggered
+// Iris investigation (tracker 337 N-I2), a security digest. Never PagerDuty or
+// SMS: a notice is something to read, not a page. (Which lanes a caller's
+// Lanes func returns is the caller's policy; the Iris router returns no email
+// lane.) tenant MUST be server-stamped; the platform realm and
 // wildcards are refused exactly as for Fire. It returns how many lanes it was
 // queued to, so the caller can say "not announced: no chat lane" honestly;
 // delivery outcome rides the dispatcher's existing tenant-slack / tenant-teams
@@ -387,13 +446,44 @@ func (r *TenantWatchRouter) Notice(tenant string, a models.Alert) int {
 	}
 	n := 0
 	for _, l := range r.lanesFor(t) {
-		if !chatLane(l.System) {
+		if !chatLane(l.System) && l.System != TenantLaneEmail {
 			continue
 		}
 		r.enqueue(t, l, a, false)
 		n++
 	}
 	return n
+}
+
+// Update re-sends an OPEN episode with new content (a security advisory
+// message that gained a device): to the lanes its start reached, with the same
+// id, so PagerDuty appends to the incident it opened (same dedup key) and the
+// message lanes get the new text. With no open episode it is a Fire. tenant
+// MUST be server-stamped, exactly as for Fire.
+func (r *TenantWatchRouter) Update(tenant string, a models.Alert) {
+	if r == nil || r.d == nil {
+		return
+	}
+	t, ok := customerTenant(tenant)
+	if !ok {
+		r.refusedTenant.Add(1)
+		return
+	}
+	if a.ID == "" {
+		r.refusedNoID.Add(1)
+		return
+	}
+	r.mu.Lock()
+	ep, open := r.open[episodeKey(t, a.ID)]
+	r.mu.Unlock()
+	if !open {
+		r.Fire(tenant, a)
+		return
+	}
+	for _, l := range ep.lanes {
+		r.enqueue(t, l, a, false)
+	}
+	r.updated.Add(1)
 }
 
 // chatClearedCopy makes the episode-end message read as a clear even when the
@@ -417,7 +507,7 @@ func (r *TenantWatchRouter) WriteMetrics(w io.Writer) {
 	if r == nil {
 		return
 	}
-	fmt.Fprintf(w, "# HELP netops_notify_tenant_watch_total Tenant watch alerts (BGP-watch prefix classes, cloud monitors) by routing outcome toward the tenant's own Slack/Teams/PagerDuty lanes. Delivery success/failure of the queued sends is netops_notify_sent_total / netops_notify_failures_total with channel=\"tenant-slack\", \"tenant-teams\" or \"tenant-pagerduty\".\n")
+	fmt.Fprintf(w, "# HELP netops_notify_tenant_watch_total Tenant watch alerts (BGP-watch prefix classes, cloud monitors) by routing outcome toward the tenant's own Slack/Teams/PagerDuty lanes and email/SMS contacts. Delivery success/failure of the queued sends is netops_notify_sent_total / netops_notify_failures_total with channel=\"tenant-slack\", \"tenant-teams\", \"tenant-pagerduty\", \"tenant-email\" or \"tenant-sms\".\n")
 	fmt.Fprintf(w, "# TYPE netops_notify_tenant_watch_total counter\n")
 	for _, kv := range []struct {
 		outcome string
@@ -430,6 +520,7 @@ func (r *TenantWatchRouter) WriteMetrics(w io.Writer) {
 		{"no_lane", r.noLane.Load()},
 		{"refused_tenant", r.refusedTenant.Load()},
 		{"refused_no_id", r.refusedNoID.Load()},
+		{"updated", r.updated.Load()},
 		{"evicted", r.evicted.Load()},
 	} {
 		fmt.Fprintf(w, "netops_notify_tenant_watch_total{outcome=%q} %d\n", kv.outcome, kv.v)
@@ -446,13 +537,28 @@ func (r *TenantWatchRouter) WriteMetrics(w io.Writer) {
 // the delivery counters stay bounded), the tenant in the error for the log, and
 // the lane secret scrubbed from anything that leaves.
 type tenantLaneChannel struct {
-	system string
-	tenant string
-	secret string
-	next   Channel
+	system  string
+	tenant  string
+	secret  string
+	targets []string // a contact lane's recipient(s): PII, scrubbed like a secret
+	next    Channel
 }
 
 func (c *tenantLaneChannel) Name() string { return "tenant-" + c.system }
+
+// replaceFold replaces every case-insensitive occurrence of old (an email
+// address or a phone number). A case-insensitive literal regexp, so no offset
+// measured on a folded copy is ever used to slice the original.
+func replaceFold(s, old, repl string) string {
+	if old == "" {
+		return s
+	}
+	re, err := regexp.Compile("(?i)" + regexp.QuoteMeta(old))
+	if err != nil {
+		return strings.ReplaceAll(s, old, repl)
+	}
+	return re.ReplaceAllLiteralString(s, repl)
+}
 
 func (c *tenantLaneChannel) Send(a models.Alert) error {
 	return c.scrub(c.next.Send(a))
@@ -487,6 +593,13 @@ func (c *tenantLaneChannel) scrub(err error) error {
 		msg = strings.ReplaceAll(msg, s, "[redacted]")
 		if u, perr := url.Parse(s); perr == nil && u.Path != "" && u.Path != "/" {
 			msg = strings.ReplaceAll(msg, u.Path, "[redacted]")
+		}
+	}
+	// A relay's RCPT refusal echoes the address; a provider error may echo the
+	// number. Recipients are personal data and never reach a log (§8).
+	for _, t := range c.targets {
+		if t = strings.TrimSpace(t); t != "" {
+			msg = replaceFold(msg, t, "[recipient]")
 		}
 	}
 	return fmt.Errorf("tenant %q %s lane: %s", c.tenant, c.system, msg)

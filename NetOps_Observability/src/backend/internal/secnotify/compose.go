@@ -31,6 +31,13 @@ func (n *Notifier) budgetFor(tenant string) *notify.PushBudget {
 	return b
 }
 
+// advisoryMessageID is the stable id of one tenant's message for one advisory
+// and observation type: re-sends for new devices and the final resolve all use
+// it, so PagerDuty keeps ONE incident per (tenant, advisory, type).
+func advisoryMessageID(tenant, groupKey, typ string) string {
+	return "sna-" + shortHash(tenant, groupKey, typ)
+}
+
 func shortHash(parts ...string) string {
 	h := sha256.Sum256([]byte(strings.Join(parts, "\x1f")))
 	return hex.EncodeToString(h[:12])
@@ -81,6 +88,34 @@ func (n *Notifier) listDevices(eps []Episode) []string {
 	return names
 }
 
+// listDeviceEvidence names up to MaxListed devices, each with its first
+// detail line when it has one (an advisory's "edge-1 runs 17.9.1 — vulnerable
+// feature confirmed configured"), then a count.
+func (n *Notifier) listDeviceEvidence(eps []Episode) []string {
+	seen := map[string]bool{}
+	lines := []string{}
+	for _, e := range eps {
+		d := deviceLabel(e)
+		if d == "" {
+			d = e.Subject
+		}
+		if seen[d] {
+			continue
+		}
+		seen[d] = true
+		if len(e.Details) > 0 && strings.HasPrefix(e.Details[0], d) {
+			d = e.Details[0]
+		}
+		lines = append(lines, d)
+	}
+	sort.Strings(lines)
+	if len(lines) > n.cfg.MaxListed {
+		more := len(lines) - n.cfg.MaxListed
+		lines = append(lines[:n.cfg.MaxListed], fmt.Sprintf("… and %d more", more))
+	}
+	return lines
+}
+
 // compose builds the outbound message for an assembled group. Every string is
 // redacted once more on the way out (the stored text already was).
 func (n *Notifier) compose(tenant string, o *outgoing, sev string, now time.Time) Message {
@@ -104,14 +139,22 @@ func (n *Notifier) compose(tenant string, o *outgoing, sev string, now time.Time
 		}
 		m.Summary = m.Title
 	case KindAdvisory:
-		m.ID = "sna-" + shortHash(tenant, o.key, first.Type)
+		m.ID = advisoryMessageID(tenant, o.key, first.Type)
 		adv := strings.TrimPrefix(o.key, "advisory:")
-		devs := distinctDevices(o.members)
+		all := append(append([]Episode(nil), o.prior...), o.members...)
+		devs := distinctDevices(all)
 		m.Title = fmt.Sprintf("%s: %s affects %d %s", typ.Title, adv, devs, plural(devs, "device", "devices"))
+		if len(o.prior) > 0 {
+			fresh := distinctDevices(o.members)
+			m.Title += fmt.Sprintf(" (%d new)", fresh)
+		}
 		if first.Summary != "" {
 			m.Lines = append(m.Lines, first.Summary)
 		}
-		m.Lines = append(m.Lines, n.listDevices(o.members)...)
+		if len(o.prior) > 0 {
+			m.Lines = append(m.Lines, "Newly affected: "+strings.Join(n.listDevices(o.members), ", "))
+		}
+		m.Lines = append(m.Lines, n.listDeviceEvidence(all)...)
 		m.Summary = m.Title
 	case KindFleet:
 		m.ID = "snf-" + shortHash(tenant, o.key, now.Format(time.RFC3339Nano))
@@ -276,7 +319,9 @@ func (n *Notifier) composeDigest(tenant string, queued []Episode, shownByType ma
 		eps := byType[t]
 		resolved := 0
 		for _, e := range eps {
-			if e.State == StateResolved {
+			// A one-shot event closes on a quiet timer, not a fix: it is
+			// never "already resolved".
+			if e.State == StateResolved && !n.types[t].Event {
 				resolved++
 			}
 		}

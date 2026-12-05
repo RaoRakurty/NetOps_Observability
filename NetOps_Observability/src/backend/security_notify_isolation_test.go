@@ -118,7 +118,7 @@ func TestSecurityNotifierCrossOrgIsolation(t *testing.T) {
 	now := time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)
 	clock := func() time.Time { return now }
 	n, err := secnotify.New(secnotify.Deps{
-		Store: secnotify.NewMemStore(), Delivery: newSecNotifyDelivery(s, probe.build),
+		Store: secnotify.NewMemStore(), Delivery: newSecNotifyDelivery(s, probe.build, nil),
 		Tenants: func() []string { return []string{a.tenantID, b.tenantID} },
 		Covered: s.maintenanceCoveredAt, Redact: ai.RedactUsernames, Now: clock,
 	})

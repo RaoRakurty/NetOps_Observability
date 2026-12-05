@@ -14,9 +14,11 @@ severity, the destination and the timing from a fixed policy.
 
 ## Before you begin
 
-- Connect at least one destination for your workspace in **Incident policy**:
-  Slack, Microsoft Teams or PagerDuty. Security notifications use the
-  destinations that are switched on there.
+- Set up at least one destination for your workspace: Slack, Microsoft Teams
+  or PagerDuty under **Administration → Integrations**, or email and SMS
+  [alert contacts](/incident-response/notifications#alert-contacts-email-and-sms)
+  under **Administration → Notifications**. Security notifications use every
+  destination that is switched on.
 - A role with `infrastructure:read` reads the policy and the notification
   list; `infrastructure:write` acknowledges one.
 
@@ -26,9 +28,14 @@ Every observation type has a severity and a delivery:
 
 | Severity | Delivery | Where it goes |
 |---|---|---|
-| Critical | Immediately | Every destination, including PagerDuty |
-| Warning | Immediately, or in the daily digest | Slack and Teams |
+| Critical | Immediately | Every destination: Slack, Teams, PagerDuty, email and SMS contacts |
+| Warning | Immediately, or in the daily digest | Slack, Teams and email contacts. Never PagerDuty or SMS. |
 | Info | Shown in Correlix | The digest only when it lasts three days, or appears on five or more devices |
+
+The daily digest and flapping notes go to Slack, Teams and email contacts.
+**Security → Notifications** shows this table for your workspace: which
+destinations each kind of message reaches, and which of them you have not set
+up yet.
 
 Immediately means within about a minute: Correlix waits briefly so that
 related observations arrive as one message.
@@ -39,7 +46,8 @@ Critical includes, for example:
 - a default or read-write SNMP community added;
 - a logging host or AAA configuration removed;
 - an expired certificate;
-- a critical advisory that affects a feature the device runs;
+- a critical advisory that matches the software version of one of your devices
+  (see [Alerts for critical advisories](/security/vulnerabilities#alerts-for-critical-advisories));
 - traffic mirroring configured;
 - telemetry stopped while the device is up.
 
@@ -49,7 +57,10 @@ Critical includes, for example:
   When it clears, the same message is closed.
 - **One message per change.** Every regression a single configuration change
   introduced is listed in one message.
-- **One message per advisory.** It lists every affected device.
+- **One message per advisory.** It lists every affected device with what is
+  known about it. A newly affected device updates the message (the same
+  PagerDuty incident); evidence for a device you were already told about does
+  not page again.
 - **One message for the fleet.** The same problem on five or more devices
   within ten minutes is one message.
 - **Flapping.** A problem that comes and goes more than three times in a day is
@@ -65,6 +76,12 @@ Changes on a device inside one of your maintenance windows are held. When the
 window closes, Correlix sends only what is still failing, marked **left behind
 after the maintenance window**. What was fixed inside the window is never sent.
 
+## Acknowledge an alert
+
+On **Security → Notifications**, open **Recent notifications**, select
+**Acknowledge** and add a note, such as "patching in tonight's window". The
+note and who acknowledged are shown in Correlix. They are never sent.
+
 ## Usernames
 
 Usernames are never sent. A change made by a device account says it was made
@@ -77,14 +94,24 @@ account masked.
 ## API
 
 - `GET /api/security/notifications/policy` — every observation type with its
-  severity and delivery, and the policy numbers.
+  severity and delivery, the routes (which destinations each kind of message
+  reaches), the destinations your workspace has set up, and the policy
+  numbers.
 - `GET /api/security/notifications/episodes?state=open` — your workspace's
   notifications.
-- `POST /api/security/notifications/episodes/{id}/ack` — acknowledge one.
+- `POST /api/security/notifications/episodes/{id}/ack` — acknowledge one, with
+  an optional `{"note": "…"}` of up to 500 characters.
 
 ## Metrics
 
-- `netops_security_notify_messages_total{kind,severity}`
+- `netops_security_notify_messages_total{kind,severity}` — `kind` includes
+  `advisory_update` for an advisory message re-sent because a new device is
+  affected.
+- `netops_notify_tenant_watch_total{outcome}` — routing outcomes toward your
+  workspace's destinations; `updated` counts those re-sends.
+- `netops_notify_sent_total` and `netops_notify_failures_total` with
+  `channel="tenant-email"` or `channel="tenant-sms"` — delivery to alert
+  contacts.
 - `netops_security_notify_suppressed_total{reason}`
 - `netops_security_notify_observations_total{severity}`
 - `netops_security_notify_errors_total{stage}`
@@ -97,3 +124,8 @@ Configuration → Outbound network** — see
 [Outbound network, proxies & TLS inspection](/administration/outbound-network).
 :::
 
+## Related
+
+- [Alert contacts (email and SMS)](/incident-response/notifications#alert-contacts-email-and-sms)
+- [Alerts for critical advisories](/security/vulnerabilities#alerts-for-critical-advisories)
+- [Maintenance windows](/monitoring/manage-alerts)

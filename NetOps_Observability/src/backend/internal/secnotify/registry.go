@@ -205,12 +205,18 @@ func Registry() []ObservationType {
 			Class: imm(SevWarning), Fleet: true, Source: "NTP state"},
 
 		// ── ADVISORIES (one message per advisory, listing devices) ──
-		{ID: "psirt_advisory_exposed", Category: CatAdvisory, Title: "Critical advisory affects a configured feature",
-			Class: imm(SevCritical), Source: "PSIRT matcher (Critical, CVSS 9+ or known-exploited, feature configured)"},
-		{ID: "psirt_advisory_exposure_unchecked", Category: CatAdvisory, Title: "Critical advisory — exposure not checked yet",
-			Class: imm(SevWarning), Source: "PSIRT matcher"},
+		// Owner 2026-12-03 (clarified): a critical advisory (vendor Critical,
+		// CVSS ≥ 9.0 or CISA KEV) matching the SOFTWARE VERSION of a device the
+		// customer owns IS the critical alert — whether or not the vulnerable
+		// feature could be checked. The feature check adds evidence to the same
+		// episode; only a check that POSITIVELY proves the feature absent keeps
+		// it out of the push lanes.
+		{ID: "psirt_advisory_exposed", Category: CatAdvisory, Title: "Critical advisory affects your devices",
+			Class: imm(SevCritical), Source: "advisory match register (Critical, CVSS 9+ or known-exploited, and the device's version is affected; the feature check, when it ran, is the evidence)"},
+		{ID: "psirt_advisory_feature_absent", Category: CatAdvisory, Title: "Critical advisory — vulnerable feature not configured",
+			Class: dig(SevInfo), Source: "advisory match register (critical, version affected, the feature check proved the vulnerable feature absent; alerts if it becomes configured)"},
 		{ID: "psirt_advisory_new", Category: CatAdvisory, Title: "New advisory",
-			Class: dig(SevInfo), Source: "PSIRT matcher (new non-critical advisories only)"},
+			Class: dig(SevInfo), Event: true, Source: "advisory match register (new non-critical advisory for this workspace; one line per advisory)"},
 		{ID: "psirt_advisory_due_soon", Category: CatAdvisory, Title: "Advisory remediation due soon",
 			Class: dig(SevWarning), Source: "PSIRT due dates"},
 

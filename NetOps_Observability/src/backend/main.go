@@ -166,6 +166,7 @@ import (
 	"netops/backend/internal/aientitlement"
 	"netops/backend/internal/aiprovider"
 	"netops/backend/internal/aiscore"
+	"netops/backend/internal/alertcontacts"
 	"netops/backend/internal/entityalias"
 	"netops/backend/internal/evalconsent"
 	"netops/backend/internal/irisconvo"
@@ -258,6 +259,13 @@ type server struct {
 	// view and episodes. Both nil-safe (a nil API answers 404).
 	secNotify    *secnotify.Notifier
 	secNotifyAPI *secnotify.API
+	// alertContacts is each tenant's own email / SMS notification contacts
+	// (A5, internal/alertcontacts; migration 0087 under PG); tenantContacts
+	// sends to them over the platform owner's SMTP / Twilio / SNS provider.
+	// alertContactsAPI serves Settings → Notifications. All nil-safe.
+	alertContacts    alertcontacts.Store
+	alertContactsAPI *alertcontacts.API
+	tenantContacts   *notify.TenantContactSenders
 	// pushBudgets is the process-wide, per-PUSH-SERVER outbound token-bucket
 	// registry (notify/pushbudget.go). Both ntfy senders — the product
 	// notification channel and the platform host-monitoring route — draw from
@@ -3102,6 +3110,7 @@ func Run() {
 	if srv.advSync != nil && srv.advMatch != nil {
 		workers.start("advisory-sync", func() { srv.advSync.Run(ctx) })
 		workers.start("advisory-match", func() { srv.advMatch.Run(ctx) })
+		workers.start("advisory-notify-backfill", func() { srv.advisoryNotifyBackfill(ctx) })
 	}
 	// SECURITY-LANE-END
 	srv.discovery.Start(ctx)
@@ -4473,6 +4482,8 @@ func (s *server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/notify/sns/test", s.handleSNSTest)
 	mux.HandleFunc("/api/notify/contact-points", s.handleContactPoints)
 	mux.HandleFunc("/api/notify/contact-points/", s.handleContactPointByID)
+	mux.HandleFunc("/api/notify/alert-contacts", s.handleAlertContacts)
+	mux.HandleFunc("/api/notify/alert-contacts/", s.handleAlertContact) // GET/PUT/DELETE {id} · POST {id}/test
 	mux.HandleFunc("/api/copilot/chat", s.handleCopilot)
 	mux.HandleFunc("/api/copilot/config", s.handleCopilotConfig)
 	mux.HandleFunc("/api/copilot/config/test", s.handleCopilotConfigTest)
@@ -9327,13 +9338,14 @@ func (s *server) buildPacketCapture() error {
 // the maintenance windows; the username redactor. A construction failure is
 // loud and leaves security notifications off — never a half-wired notifier.
 func (s *server) buildSecNotify() {
+	s.buildAlertContacts()
 	var store secnotify.Store = secnotify.NewMemStore()
 	if ps, ok := platformdb.ActivePG(); ok {
 		store = secnotify.NewPGStore(ps.DB())
 	}
 	n, err := secnotify.New(secnotify.Deps{
 		Store:      store,
-		Delivery:   newSecNotifyDelivery(s, nil),
+		Delivery:   newSecNotifyDelivery(s, nil, nil),
 		Tenants:    s.configBackupTenants, // customer tenants: never global, never suspended
 		Covered:    s.maintenanceCoveredAt,
 		Redact:     ai.RedactUsernames,
@@ -9348,6 +9360,7 @@ func (s *server) buildSecNotify() {
 	}
 	api, err := secnotify.NewAPI(secnotify.APIDeps{
 		Notifier: n, Authz: s.secNotifyAuthz, WriteJSON: writeJSON, WriteError: writeError,
+		ConfiguredLanes: s.securityConfiguredLanes,
 	})
 	if err != nil {
 		logError("security.notify", "the security notification API could not be built — its routes will answer 404", errf(err))
@@ -9402,47 +9415,61 @@ func (s *server) handleSecNotifyEpisode(w http.ResponseWriter, r *http.Request) 
 
 // secNotifyDelivery hands the notifier's messages to the OWNING tenant's lanes
 // through notify.TenantWatchRouter (tenant-stamped, one message per episode,
-// the dispatcher's bounded/retrying pool): critical → every configured lane
-// including PagerDuty; warning, digests and flapping notes → the chat lanes.
-// The lanes come from that tenant's own incident-policy config only; the
-// platform realm never resolves.
+// the dispatcher's bounded/retrying pool), one router per route of
+// secnotify.Routes() (A5, owner 2026-12-03): critical → every configured lane
+// (Slack, Teams, PagerDuty, email and SMS contacts); warning → chat + email;
+// the digest and flapping notes → chat + email. The webhook lanes come from
+// that tenant's own incident-policy config, the contacts from its own contact
+// list; the platform realm never resolves.
 type secNotifyDelivery struct {
-	crit, chat *notify.TenantWatchRouter
+	routers map[string]*notify.TenantWatchRouter
 }
 
-// build is the final sender per lane; nil is the real Slack / Teams /
-// PagerDuty senders (tests inject a probe so nothing leaves the process).
-func newSecNotifyDelivery(s *server, build func(notify.TenantLane) notify.Channel) secNotifyDelivery {
+// build is the final sender per webhook lane; nil is the real Slack / Teams /
+// PagerDuty senders. buildContact is the sender per email / SMS recipient; nil
+// is the real one over the platform's providers (s.tenantContacts). Tests
+// inject probes for both so nothing leaves the process.
+func newSecNotifyDelivery(s *server, build func(notify.TenantLane) notify.Channel, buildContact func(string, notify.TenantLane) notify.Channel) secNotifyDelivery {
+	if buildContact == nil {
+		buildContact = s.buildTenantContactSender
+	}
 	log := func(level, msg string, f map[string]any) { applog.Log(level, "security.notify", msg, f) }
-	return secNotifyDelivery{
-		crit: notify.NewTenantWatchRouter(s.notifier, notify.TenantWatchDeps{
-			Lanes: func(t string) []notify.TenantLane { return s.securityNotifyLanes(t, true) }, Build: build, Log: log}),
-		chat: notify.NewTenantWatchRouter(s.notifier, notify.TenantWatchDeps{
-			Lanes: func(t string) []notify.TenantLane { return s.securityNotifyLanes(t, false) }, Build: build, Log: log}),
+	d := secNotifyDelivery{routers: map[string]*notify.TenantWatchRouter{}}
+	for _, r := range secnotify.Routes() {
+		route := r.Key
+		d.routers[route] = notify.NewTenantWatchRouter(s.notifier, notify.TenantWatchDeps{
+			Lanes:        func(t string) []notify.TenantLane { return s.securityNotifyLanes(t, route) },
+			Build:        build,
+			BuildContact: buildContact,
+			Log:          log,
+		})
 	}
+	return d
 }
 
-func (d secNotifyDelivery) router(sev string) *notify.TenantWatchRouter {
-	if sev == secnotify.SevCritical {
-		return d.crit
-	}
-	return d.chat
+func (d secNotifyDelivery) router(m secnotify.Message) *notify.TenantWatchRouter {
+	return d.routers[secnotify.RouteFor(m)]
 }
 
 func (d secNotifyDelivery) Fire(tenant string, m secnotify.Message) {
-	d.router(m.Severity).Fire(tenant, secNotifyAlert(m))
+	d.router(m).Fire(tenant, secNotifyAlert(m))
+}
+
+func (d secNotifyDelivery) Update(tenant string, m secnotify.Message) {
+	d.router(m).Update(tenant, secNotifyAlert(m))
 }
 
 func (d secNotifyDelivery) Resolve(tenant string, m secnotify.Message) {
-	d.router(m.Severity).Resolve(tenant, secNotifyAlert(m))
+	d.router(m).Resolve(tenant, secNotifyAlert(m))
 }
 
 func (d secNotifyDelivery) Notice(tenant string, m secnotify.Message) int {
-	return d.chat.Notice(tenant, secNotifyAlert(m))
+	return d.router(m).Notice(tenant, secNotifyAlert(m))
 }
 
-// secNotifyAlert renders a message for the existing lanes: Slack prints
-// severity, rule and summary, so the summary carries the first lines too.
+// secNotifyAlert renders a message for the lanes: Slack prints severity, rule
+// and summary, so the summary carries the first lines too; email and SMS read
+// the title label for their subject / text.
 func secNotifyAlert(m secnotify.Message) models.Alert {
 	rule := "security." + m.Kind
 	if m.Type != "" {
@@ -9459,44 +9486,213 @@ func secNotifyAlert(m secnotify.Message) models.Alert {
 	if len(summary) > 1000 {
 		summary = strings.ToValidUTF8(summary[:1000], "") + "…"
 	}
+	title := m.Title
+	if title == "" {
+		title = m.Summary
+	}
 	return models.Alert{
 		ID: m.ID, Rule: rule, Severity: m.Severity, DeviceID: m.DeviceID, Summary: summary,
 		Description: strings.Join(m.Lines, "\n"),
-		Labels:      map[string]string{"source": "correlix-security", "kind": m.Kind},
+		Labels:      map[string]string{"source": "correlix-security", "kind": m.Kind, "title": title},
 		FiredAt:     m.At,
 	}
 }
 
-// securityNotifyLanes is ONE tenant's lanes for security notifications: every
-// ENABLED lane with a secret (paging adds PagerDuty). Unlike watch alerts there
-// is no per-lane opt-out yet — a tenant silences planned work with a
-// maintenance window (owner 2026-12-03).
-func (s *server) securityNotifyLanes(tenant string, paging bool) []notify.TenantLane {
-	if s.itsmCfg == nil || owner.IsPlatform(tenant) {
+// securityNotifyLanes is ONE tenant's lanes for one route: every ENABLED
+// webhook lane with a secret, PagerDuty only on a paging route, and the
+// tenant's ENABLED email / SMS contacts on routes that carry them (while the
+// platform has a provider for them). Unlike watch alerts there is no per-lane
+// opt-out yet — a tenant silences planned work with a maintenance window
+// (owner 2026-12-03).
+func (s *server) securityNotifyLanes(tenant, route string) []notify.TenantLane {
+	if owner.IsPlatform(tenant) {
 		return nil
 	}
-	cfg, ok := s.itsmCfg.ConfigFor(tenant)
-	if !ok {
-		return nil
+	var out []notify.TenantLane
+	if s.itsmCfg != nil {
+		if cfg, ok := s.itsmCfg.ConfigFor(tenant); ok {
+			out = securityNotifyLanesFrom(cfg, route)
+		}
 	}
-	return securityNotifyLanesFrom(cfg, paging)
+	emails, phones := s.alertContactRecipients(tenant)
+	if len(emails) > 0 && secnotify.RouteHas(route, secnotify.LaneEmail) && s.tenantContacts.EmailAvailable() {
+		out = append(out, notify.TenantLane{System: notify.TenantLaneEmail, Targets: emails})
+	}
+	if len(phones) > 0 && secnotify.RouteHas(route, secnotify.LaneSMS) && s.tenantContacts.SMSProvider() != "" {
+		out = append(out, notify.TenantLane{System: notify.TenantLaneSMS, Targets: phones})
+	}
+	return out
 }
 
-func securityNotifyLanesFrom(cfg itsmConfig, paging bool) []notify.TenantLane {
+func securityNotifyLanesFrom(cfg itsmConfig, route string) []notify.TenantLane {
 	out := make([]notify.TenantLane, 0, 3)
-	if cfg.Slack.Enabled && cfg.Slack.WebhookURL != "" {
+	chat := secnotify.RouteHas(route, secnotify.LaneChat)
+	if chat && cfg.Slack.Enabled && cfg.Slack.WebhookURL != "" {
 		out = append(out, notify.TenantLane{System: notify.TenantLaneSlack, Secret: cfg.Slack.WebhookURL})
 	}
-	if cfg.Teams.Enabled && cfg.Teams.WebhookURL != "" {
+	if chat && cfg.Teams.Enabled && cfg.Teams.WebhookURL != "" {
 		out = append(out, notify.TenantLane{System: notify.TenantLaneTeams, Secret: cfg.Teams.WebhookURL})
 	}
-	if paging && cfg.PagerDuty.Enabled && cfg.PagerDuty.RoutingKey != "" {
+	if secnotify.RouteHas(route, secnotify.LanePaging) && cfg.PagerDuty.Enabled && cfg.PagerDuty.RoutingKey != "" {
 		out = append(out, notify.TenantLane{System: notify.TenantLanePagerDuty, Secret: cfg.PagerDuty.RoutingKey})
 	}
 	return out
 }
 
+// securityConfiguredLanes names the lane classes ONE tenant has set up, for the
+// policy view (no secrets, no addresses: class names only).
+func (s *server) securityConfiguredLanes(tenant string) []string {
+	have := map[string]bool{}
+	for _, l := range s.securityNotifyLanes(tenant, secnotify.RouteCritical) {
+		switch l.System {
+		case notify.TenantLaneSlack, notify.TenantLaneTeams:
+			have[secnotify.LaneChat] = true
+		case notify.TenantLanePagerDuty:
+			have[secnotify.LanePaging] = true
+		case notify.TenantLaneEmail:
+			have[secnotify.LaneEmail] = true
+		case notify.TenantLaneSMS:
+			have[secnotify.LaneSMS] = true
+		}
+	}
+	out := []string{}
+	for _, l := range []string{secnotify.LaneChat, secnotify.LanePaging, secnotify.LaneEmail, secnotify.LaneSMS} {
+		if have[l] {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
 // SECURITY-NOTIFY-END
+
+// ALERT-CONTACTS-BEGIN — a tenant's own email / SMS notification contacts (A5,
+// owner policy 2026-12-03; internal/alertcontacts). The tenant chooses the
+// recipients; the platform owner's SMTP relay / Twilio account / SNS
+// credential (Platform → Notifications, sealed) carries them. Tenant data:
+// requirePerm administration + the token tenant; PG tenant_iso FORCE RLS
+// (migration 0087), else the platform kv keyed by tenant.
+
+// buildAlertContacts wires the store, the senders and the API. A construction
+// failure is loud and leaves contacts off (the security notifier still reaches
+// the webhook lanes).
+func (s *server) buildAlertContacts() {
+	s.tenantContacts = notify.NewTenantContactSenders(notify.TenantContactProviders{
+		SMTP:    func() (notify.SMTPConfig, bool) { return s.notifyCfg.smtpProvider() },
+		Twilio:  func() (notify.TwilioConfig, bool) { return s.notifyCfg.twilioProvider() },
+		SNS:     func() (notify.SNSConfig, string, string, bool) { return s.notifyCfg.snsProvider() },
+		BaseURL: envOr("RCA_BASE_URL", ""),
+	})
+	var store alertcontacts.Store
+	if ps, ok := platformdb.ActivePG(); ok {
+		store = alertcontacts.NewPGStore(ps.DB())
+	} else {
+		kv, err := alertcontacts.NewKVStore(alertcontacts.KV{Load: platformdb.Load, Save: platformdb.Save,
+			Key: envOr("ALERT_CONTACTS_FILE", "/data/alert_contacts.json")})
+		if err != nil {
+			logError("notify.contacts", "the notification contacts store could not be built — email and SMS contacts are OFF", errf(err))
+			return
+		}
+		store = kv
+	}
+	api, err := alertcontacts.NewAPI(alertcontacts.APIDeps{
+		Store: store, Authz: s.alertContactsAuthz,
+		Providers: func() alertcontacts.Providers {
+			return alertcontacts.Providers{Email: s.tenantContacts.EmailAvailable(), SMS: s.tenantContacts.SMSProvider()}
+		},
+		Routing: secnotify.Routes(),
+		Test:    s.sendAlertContactTest,
+		Audit: func(r *http.Request, action string, detail map[string]any) {
+			tenant, _ := detail["tenant"].(string)
+			s.configAudit(r, tenant, action, detail)
+		},
+		LogError:   func(msg string, f map[string]any) { logWarn("notify.contacts", msg, f) },
+		WriteJSON:  writeJSON,
+		WriteError: writeError,
+	})
+	if err != nil {
+		logError("notify.contacts", "the notification contacts API could not be built — its routes will answer 404", errf(err))
+	}
+	s.alertContacts, s.alertContactsAPI = store, api
+}
+
+// alertContactsAuthz: contacts are per-tenant DATA — requirePerm on
+// administration (the same gate as the tenant's incident-policy lanes) and the
+// caller's token tenant.
+func (s *server) alertContactsAuthz(w http.ResponseWriter, r *http.Request, write bool) (alertcontacts.Principal, bool) {
+	level := LevelRead
+	if write {
+		level = LevelWrite
+	}
+	claims, ok := s.requirePerm(w, r, "administration", level)
+	if !ok {
+		return alertcontacts.Principal{}, false
+	}
+	tenant, cross := principalTenant(claims)
+	return alertcontacts.Principal{Tenant: tenant, Cross: cross, Subject: claims.Sub}, true
+}
+
+func (s *server) handleAlertContacts(w http.ResponseWriter, r *http.Request) {
+	s.alertContactsAPI.HandleCollection(w, r)
+}
+
+func (s *server) handleAlertContact(w http.ResponseWriter, r *http.Request) {
+	s.alertContactsAPI.HandleItem(w, r)
+}
+
+// alertContactRecipients is ONE tenant's enabled email addresses and phone
+// numbers. A store failure is logged (without addresses) and reads as none:
+// the webhook lanes still carry the message.
+func (s *server) alertContactRecipients(tenant string) (emails, phones []string) {
+	if s.alertContacts == nil {
+		return nil, nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	emails, phones, err := alertcontacts.Recipients(ctx, s.alertContacts, tenant)
+	if err != nil {
+		logWarn("notify.contacts", "a workspace's notification contacts could not be read — this message reaches its chat and paging lanes only",
+			map[string]any{"tenant": tenant, "error": err.Error()})
+		return nil, nil
+	}
+	return emails, phones
+}
+
+// buildTenantContactSender is the router's contact-lane builder.
+func (s *server) buildTenantContactSender(tenant string, l notify.TenantLane) notify.Channel {
+	if s.tenantContacts == nil {
+		return nil
+	}
+	return s.tenantContacts.Build(tenant, l)
+}
+
+// sendAlertContactTest sends one test message to one contact, synchronously,
+// so the caller sees the outcome.
+func (s *server) sendAlertContactTest(_ context.Context, tenant string, c alertcontacts.Contact) error {
+	system := notify.TenantLaneEmail
+	if c.Kind == alertcontacts.KindSMS {
+		system = notify.TenantLaneSMS
+	}
+	switch {
+	case system == notify.TenantLaneEmail && !s.tenantContacts.EmailAvailable():
+		return alertcontacts.Unavailable("this platform has no email relay configured — ask your platform administrator to set one up under Platform → Notifications")
+	case system == notify.TenantLaneSMS && s.tenantContacts.SMSProvider() == "":
+		return alertcontacts.Unavailable("this platform has no SMS provider configured — ask your platform administrator to set up Twilio or Amazon SNS under Platform → Notifications")
+	}
+	ch := s.buildTenantContactSender(tenant, notify.TenantLane{System: system, Targets: []string{c.Address}})
+	if ch == nil {
+		return alertcontacts.Unavailable("this contact cannot be sent to right now")
+	}
+	return ch.Send(models.Alert{
+		ID: "contact-test-" + c.ID, Rule: "notify.contact_test", Severity: "test",
+		Summary:     "Test message from Correlix: this contact will receive your workspace's notifications.",
+		Description: "Critical security alerts reach every contact; warnings and the daily digest reach email contacts only.",
+		Labels:      map[string]string{"title": "This contact receives your workspace's alerts"},
+		FiredAt:     time.Now().UTC(),
+	})
+}
+
+// ALERT-CONTACTS-END
 
 // SECURITY-LANE-BEGIN
 // ─── VENDOR ADVISORY SYNC + MATCH REGISTER (internal/advisory/{advsync,advmatch}) ─
@@ -9529,6 +9725,93 @@ func advisoryDevice(d models.Device) advmatch.Device {
 	osi := collectors.ResolveDeviceOS(d.Vendor, d.OS, d.OSVersion)
 	return advmatch.Device{ID: d.ID, Name: d.Name, TenantID: deviceTenant(d), Vendor: d.Vendor,
 		Product: osi.Product, Version: osi.Version}
+}
+
+// advisoryRowForNotify translates a register row for the security notifier
+// (A5). The tenant is the ROW's own, stamped by the evaluator from the
+// device's tenant.
+func advisoryRowForNotify(m advmatch.Match) secnotify.AdvisoryRow {
+	return secnotify.AdvisoryRow{Tenant: m.TenantID, DeviceID: m.DeviceID, Source: m.Source, AdvisoryID: m.AdvisoryID,
+		Title: m.Title, URL: m.URL, State: m.State, Critical: m.Critical, KEV: m.KEV, CVSS: m.CVSS,
+		Severity: m.Severity, Version: m.MatchedVersion}
+}
+
+// advisoryNotifyObserver is the register's write hook (advmatch Deps.Observer):
+// each committed change becomes the notifier's observation. A notifier error is
+// logged and counted there; it never fails the register's pass.
+func (s *server) advisoryNotifyObserver(ctx context.Context, tenant string, changes []advmatch.Change) {
+	n := s.secNotify
+	if n == nil {
+		return
+	}
+	failed := 0
+	var last error
+	for _, c := range changes {
+		var ch secnotify.AdvisoryChange
+		if c.Before != nil {
+			r := advisoryRowForNotify(*c.Before)
+			ch.Before = &r
+		}
+		if c.After != nil {
+			r := advisoryRowForNotify(*c.After)
+			ch.After = &r
+		}
+		if err := n.AdvisoryChanged(ctx, ch); err != nil {
+			failed++
+			last = err
+		}
+	}
+	if failed > 0 {
+		logWarn("security.notify", "advisory changes could not all be turned into notifications — they are retried by the startup backfill on the next restart",
+			map[string]any{"tenant": tenant, "failed": failed, "error": last.Error()})
+	}
+}
+
+// advisoryNotifyBackfill observes the critical rows the register already holds
+// once the first evaluation pass has run (rows written before A5, or while the
+// api was down). Only on the Postgres backend: there the notifier's episodes
+// persist, so a restart re-sends nothing; the in-process store would re-send
+// every critical advisory on every restart.
+func (s *server) advisoryNotifyBackfill(ctx context.Context) {
+	if s.secNotify == nil || s.advMatch == nil || s.advMatchDB == nil {
+		return
+	}
+	if _, ok := platformdb.ActivePG(); !ok {
+		return
+	}
+	deadline := time.Now().Add(30 * time.Minute)
+	for s.advMatch.Last().At.IsZero() {
+		if time.Now().After(deadline) {
+			logWarn("security.notify", "the advisory register never completed a pass — critical advisories already in it are not backfilled into notifications", nil)
+			return
+		}
+		t := time.NewTimer(15 * time.Second)
+		select {
+		case <-ctx.Done():
+			t.Stop()
+			return
+		case <-t.C:
+		}
+	}
+	for _, tenant := range s.configBackupTenants() {
+		if ctx.Err() != nil {
+			return
+		}
+		tctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+		rows, err := s.advMatchDB.TenantRows(tctx, tenant)
+		if err == nil {
+			conv := make([]secnotify.AdvisoryRow, 0, len(rows))
+			for _, m := range rows {
+				conv = append(conv, advisoryRowForNotify(m))
+			}
+			err = s.secNotify.AdvisoryBackfill(tctx, conv, time.Now())
+		}
+		cancel()
+		if err != nil {
+			logWarn("security.notify", "critical advisories could not be backfilled into notifications for a workspace",
+				map[string]any{"tenant": tenant, "error": err.Error()})
+		}
+	}
 }
 
 // buildAdvisoryExposure constructs the sync, the corpus assessor, the match
@@ -9593,6 +9876,9 @@ func (s *server) buildAdvisoryExposure() {
 		Devices:   s.advisoryDevices,
 		Exposure:  checker,
 		Logf:      func(msg string, f map[string]any) { logWarn("advisory.match", msg, f) },
+		// A5: committed register changes → the security notifier (critical
+		// advisories alert on every lane; new non-critical ones reach the digest).
+		Observer: s.advisoryNotifyObserver,
 	})
 	if err != nil {
 		logError("advisory.match", "advisory match evaluator could not be constructed", errf(err))

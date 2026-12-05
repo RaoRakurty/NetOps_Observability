@@ -7218,6 +7218,26 @@ export const api = {
       ? request<ContactPoint>(`/api/notify/contact-points/${encodeURIComponent(c.id)}`, { method: "PUT", body: JSON.stringify(c) })
       : request<ContactPoint>("/api/notify/contact-points", { method: "POST", body: JSON.stringify(c) }),
   deleteContactPoint: (id: string) => request<void>(`/api/notify/contact-points/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  // Notification contacts (A5) — the workspace's own email addresses and SMS
+  // numbers for alerts. The platform's SMTP / Twilio / SNS provider carries
+  // them; a workspace never sets a provider secret.
+  alertContacts: () => request<AlertContactsView>("/api/notify/alert-contacts"),
+  createAlertContact: (c: AlertContactInput) =>
+    request<AlertContact>("/api/notify/alert-contacts", { method: "POST", body: JSON.stringify(c) }),
+  updateAlertContact: (id: string, c: Partial<AlertContactInput>) =>
+    request<AlertContact>(`/api/notify/alert-contacts/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify(c) }),
+  deleteAlertContact: (id: string) =>
+    request<{ deleted: boolean }>(`/api/notify/alert-contacts/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  testAlertContact: (id: string) =>
+    request<{ status: string }>(`/api/notify/alert-contacts/${encodeURIComponent(id)}/test`, { method: "POST" }),
+  // Security notifications (N1/A5): the policy matrix and the episodes.
+  securityNotifyPolicy: () => request<SecNotifyPolicy>("/api/security/notifications/policy"),
+  securityNotifyEpisodes: (state?: "open" | "resolved") =>
+    request<{ episodes: SecNotifyEpisode[] }>(`/api/security/notifications/episodes?limit=200${state ? `&state=${state}` : ""}`),
+  ackSecurityNotifyEpisode: (id: string, note: string) =>
+    request<SecNotifyEpisode>(`/api/security/notifications/episodes/${encodeURIComponent(id)}/ack`, {
+      method: "POST", body: JSON.stringify({ note }),
+    }),
   snmpProfiles: () => request<SnmpProfile[]>("/api/snmp/profiles"),
   addSnmpProfileMetrics: (id: string, metrics: SnmpMetric[]) =>
     request<SnmpProfile>(`/api/snmp/profiles/${encodeURIComponent(id)}/metrics`, {
@@ -12704,3 +12724,81 @@ export type LicenceRefusalBody = {
   licence_state?: LicencePhase;
   message?: string;
 };
+
+// ── Notification contacts (A5) + security notifications ─────────────────────
+
+export type AlertContactKind = "email" | "sms";
+
+export interface AlertContact {
+  tenant_id: string;
+  id: string;
+  kind: AlertContactKind;
+  address: string;
+  label?: string;
+  enabled: boolean;
+  created_at: string;
+  updated_at: string;
+  last_test_at?: string;
+  last_test?: "sent" | "failed";
+}
+
+export interface AlertContactInput {
+  kind: AlertContactKind;
+  address: string;
+  label?: string;
+  enabled?: boolean;
+}
+
+export interface SecNotifyRoute {
+  key: "critical" | "warning" | "digest" | string;
+  lanes: string[];
+  when: string;
+}
+
+export interface AlertContactsView {
+  contacts: AlertContact[];
+  providers: { email: boolean; sms: "twilio" | "sns" | "" | string };
+  limits: Record<AlertContactKind, number>;
+  routing?: SecNotifyRoute[];
+}
+
+export interface SecNotifyClass { severity: "critical" | "warning" | "info" | string; delivery: "immediate" | "digest" | "shown" | string }
+
+export interface SecNotifyType extends SecNotifyClass {
+  id: string;
+  category: string;
+  title: string;
+  source: string;
+  escalated?: SecNotifyClass;
+  escalated_when?: string;
+}
+
+export interface SecNotifyPolicy {
+  types: SecNotifyType[];
+  matrix: Record<string, Record<string, string[]>>;
+  routes: SecNotifyRoute[];
+  configured_lanes: string[];
+  notes: string[];
+}
+
+export interface SecNotifyEpisode {
+  tenant_id: string;
+  id: string;
+  type: string;
+  subject: string;
+  device_id?: string;
+  device_name?: string;
+  severity: string;
+  delivery: string;
+  summary?: string;
+  details?: string[];
+  state: "open" | "resolved" | string;
+  opened_at: string;
+  last_seen_at: string;
+  resolved_at?: string;
+  notified: string;
+  notified_at?: string;
+  acked_by?: string;
+  acked_at?: string;
+  ack_note?: string;
+}

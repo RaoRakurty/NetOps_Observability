@@ -726,6 +726,8 @@ var routeIsolationLedger = map[string]string{
 	"/api/metrics/query_range":    "scoped",
 	"/api/notify/contact-points":  "scoped",
 	"/api/notify/contact-points/": "scoped",
+	"/api/notify/alert-contacts":  "scoped", // a tenant's own email/SMS notification contacts (alert_contacts_isolation_test.go cross-org)
+	"/api/notify/alert-contacts/": "scoped",
 	"/api/notify/itsm":            "scoped",
 	"/api/regions/topology":       "scoped",
 	"/api/reports/executions":     "scoped",

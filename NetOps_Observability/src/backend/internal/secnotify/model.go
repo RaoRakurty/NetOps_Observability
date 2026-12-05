@@ -140,6 +140,9 @@ type Episode struct {
 
 	AckedBy string    `json:"acked_by,omitempty"`
 	AckedAt time.Time `json:"acked_at,omitempty"`
+	// AckNote is the acknowledger's note ("patched in tonight's window"). It is
+	// shown in Correlix only and never sent.
+	AckNote string `json:"ack_note,omitempty"`
 }
 
 // TenantState is the per-tenant digest bookkeeping.

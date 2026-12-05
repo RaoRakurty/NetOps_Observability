@@ -81,7 +81,7 @@ func (m *Metrics) Write(w io.Writer) {
 	defer m.mu.Unlock()
 	fmt.Fprint(w, "# HELP netops_security_notify_messages_total Security notifications handed to the tenant's destinations, by kind and severity.\n")
 	fmt.Fprint(w, "# TYPE netops_security_notify_messages_total counter\n")
-	for _, kind := range []string{KindSingle, KindChange, KindAdvisory, KindFleet, KindFlapping, KindLeftBehind, KindDigest, KindResolve} {
+	for _, kind := range []string{KindSingle, KindChange, KindAdvisory, KindAdvisoryUpdate, KindFleet, KindFlapping, KindLeftBehind, KindDigest, KindResolve} {
 		for _, sev := range []string{SevCritical, SevWarning, SevInfo} {
 			fmt.Fprintf(w, "netops_security_notify_messages_total{kind=%q,severity=%q} %d\n", kind, sev, m.messages[[2]string{kind, sev}])
 		}
