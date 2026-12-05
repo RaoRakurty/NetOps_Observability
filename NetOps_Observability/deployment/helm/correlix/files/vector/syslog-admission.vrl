@@ -7,10 +7,10 @@
 # the engine COULD promote, and leaves the field unset otherwise. It
 # never drops, rewrites or reorders anything: the stamp is additive.
 #
-#   rules_hash : 86da33ecc7b6348438aaeb01c53ba4ea6d86b4970d4a2ffbfcdfb264d84595a4
-#   v          : 86da33ecc7b6
+#   rules_hash : 6cf4471910a336a6a5075edc4af24c71215ed8d1ceb0bffe537923bf57369a51
+#   v          : 6cf4471910a3
 #   floor      : ALARM_SEVERITY_FLOOR = 4
-#   screen     : 124 literals
+#   screen     : 125 literals
 #
 # Field parity: this runs immediately after `syslog_normalized`, so it
 # reads exactly the document `kafka_syslog` serializes onto
@@ -217,22 +217,22 @@ if cx_pk_n < 99 && cx_sev > cx_pk_floor {
 
 # ── gate 1: the device called it warning-or-worse ───────────────────
 if cx_sev <= 4 {
-  .cx_admission = { "v": "86da33ecc7b6", "by": "severity" }
+  .cx_admission = { "v": "6cf4471910a3", "by": "severity" }
 }
 
 # ── gate 2: a known typed symptom marker, at any severity ───────────
 # The haystack is `message + " " + upcase(appname) + " " + facility +
 # " " + event_type`, lower-cased — byte-for-byte the join
 # `syslog_promotable` builds. The alternation below is the screen's
-# 124 literals (longest first, as in the Python tuple); Rust's
+# 125 literals (longest first, as in the Python tuple); Rust's
 # regex compiles an alternation of plain literals into a literal-set
 # matcher, so this is one pass, not 61 substring searches.
 if !exists(.cx_admission) {
   cx_hay = downcase(
     (string(.message) ?? "") + " " + cx_tag + " " +
     (string(.facility) ?? "") + " " + (string(.event_type) ?? ""))
-  if match(cx_hay, r'sethostintfsoperstatus: set operation status |ssisavebackgroundconfigsucceeded-2112|system cpu usage back to normal level|-ftmd-3-erro-1000003: user ifname = |error: kex_exchange_identification: |ssisaveincrementconfigsucceeded-2110|: cannot remove default mac address|tmnxeqphyschasspowersupoutfail-2146|tmnxeqphyschasspowersupinfail-2144| state is 2-way, packet discarded|-session_state_down: bfd session |bgpbackwardtransnotification-2039|tmnxeqphyschassisfanfailure-2148|tmnxeqportetherloopdetected-2025|-tmnxospfngnbrstatechange-2042 |bgpestablishednotification-2038|control-connection-state-change|confd_snmpa_instr,table_func,|tbgpngbackwardtransition-2020|: system cpu usage is above |: system cpu usage is below |ssisaveconfigsucceeded-2002|tmnxmodulemallocfailed-2010|tmnxeqportetheralarm-2017|hrtimer: interrupt took |receivenotification-2006|tmnxenvtemptoohigh-2005|unsupported_transceiver|tbgpngestablished-2019|tmnxeqcardfailure-2001| admin status to down|sendnotification-2005|tmnxconfigcreate-2007|tmnxconfigdelete-2008|tmnxconfigmodify-2006|monitor attached to |tmnxeqporterror-2009| is now unreachable|changed state from |error-status=generr|is flapping between|isisadjacencychange|state changed from |ui_commit_completed|cli_config_io-2011|has moved between|administratively|bfd-state-change|subinterfacedown|between nve and| adjacency to |duplicate host|ifadminstatus |interfacetable|subinterfaceup|vxlan_mac_move|%cisco-sdwan-|corrected_fec|uncorrectable|/phy_updown:|notification|prefix-limit|remote_fault|rx_power_low| failed for|blacklisted|local_fault|signal_loss|temperature|transceiver|unqualified|unsupported|remotepeer|%ethport-|%viptela-|adjchange|bias_high|corrected|down-2004|nbr_reset|qualified|temp_high|threshold|config_i|critical|dup_host|mac_move|portdown|spantree|macflap|standby|up-2005|warning|adjchg|deskew|maxpfx|portup|remote|signal|updown|alarm|align|error|light|local|major|minor|optic|power|clns|evpn|flap|hsrp|lldp|move|post|vrrp|vtep| : |ber|hmm|los|nve|pre') {
-    .cx_admission = { "v": "86da33ecc7b6", "by": "marker" }
+  if match(cx_hay, r' has gone down. reason: administratively down|sethostintfsoperstatus: set operation status |ssisavebackgroundconfigsucceeded-2112|system cpu usage back to normal level|-ftmd-3-erro-1000003: user ifname = |error: kex_exchange_identification: |ssisaveincrementconfigsucceeded-2110|: cannot remove default mac address|tmnxeqphyschasspowersupoutfail-2146|tmnxeqphyschasspowersupinfail-2144| state is 2-way, packet discarded|-session_state_down: bfd session |bgpbackwardtransnotification-2039|tmnxeqphyschassisfanfailure-2148|tmnxeqportetherloopdetected-2025|-tmnxospfngnbrstatechange-2042 |bgpestablishednotification-2038|control-connection-state-change|confd_snmpa_instr,table_func,|tbgpngbackwardtransition-2020|: system cpu usage is above |: system cpu usage is below |ssisaveconfigsucceeded-2002|tmnxmodulemallocfailed-2010|tmnxeqportetheralarm-2017|hrtimer: interrupt took |receivenotification-2006|tmnxenvtemptoohigh-2005|unsupported_transceiver|tbgpngestablished-2019|tmnxeqcardfailure-2001| admin status to down|sendnotification-2005|tmnxconfigcreate-2007|tmnxconfigdelete-2008|tmnxconfigmodify-2006|monitor attached to |tmnxeqporterror-2009| is now unreachable|changed state from |error-status=generr|is flapping between|isisadjacencychange|state changed from |ui_commit_completed|cli_config_io-2011|has moved between|administratively|bfd-state-change|subinterfacedown|between nve and| adjacency to |duplicate host|ifadminstatus |interfacetable|subinterfaceup|vxlan_mac_move|%cisco-sdwan-|corrected_fec|uncorrectable|/phy_updown:|notification|prefix-limit|remote_fault|rx_power_low| failed for|blacklisted|local_fault|signal_loss|temperature|transceiver|unqualified|unsupported|remotepeer|%ethport-|%viptela-|adjchange|bias_high|corrected|down-2004|nbr_reset|qualified|temp_high|threshold|config_i|critical|dup_host|mac_move|portdown|spantree|macflap|standby|up-2005|warning|adjchg|deskew|maxpfx|portup|remote|signal|updown|alarm|align|error|light|local|major|minor|optic|power|clns|evpn|flap|hsrp|lldp|move|post|vrrp|vtep| : |ber|hmm|los|nve|pre') {
+    .cx_admission = { "v": "6cf4471910a3", "by": "marker" }
   }
 }
 
