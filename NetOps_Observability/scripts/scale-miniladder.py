@@ -190,6 +190,11 @@ if SCRIPT_DIR not in sys.path:
     sys.path.insert(0, SCRIPT_DIR)
 import enterprise_outage_chain as chain  # the shared chain (path set above)
 
+# The OpenSearch field every run-doc count/purge/collision query names — shared
+# with the twin so the two cannot drift. The `.keyword` sub-field was UNMAPPED under
+# the netops-syslog template and read 0 for three months (see the module).
+import harness_os_fields as osf
+
 DOCKER_TIMEOUT = 30          # bound EVERY docker call (16.3) — a wedged dockerd
 KAFKA_TOOL_TIMEOUT = 90      # JVM tools (console producer, consumer-groups)
 HTTP_TIMEOUT = 15
@@ -2469,7 +2474,8 @@ OS_PURGE_ETA_SAFETY = float(os.environ.get("MLX_OS_PURGE_ETA_SAFETY", "1.5"))
 # after a refresh interval, so a single flat poll is normal.
 OS_PURGE_STALL_POLLS = int(os.environ.get("MLX_OS_PURGE_STALL_POLLS", "3"))
 OS_PURGE_POLL_S = float(os.environ.get("MLX_OS_PURGE_POLL_S", "30"))
-OS_SYSLOG_INDEX = "netops-syslog-*"
+OS_SYSLOG_INDEX = osf.SYSLOG_INDEX
+OS_SYSLOG_COUNT_FIELD = osf.SYSLOG_COUNT_FIELD
 
 # Preflight drain ETA (resume brief 2026-08-28 gap): when the baseline lag
 # refusal fires, observe the backlog briefly so the refusal carries a number
@@ -5146,6 +5152,38 @@ def purge_telemetry(stack: Stack, prefix: str) -> tuple[dict, list[str]]:
     return ev, problems
 
 
+def os_count_field_check(stack: Stack, index: str = OS_SYSLOG_INDEX,
+                         template: str = osf.SYSLOG_TEMPLATE,
+                         field: str = OS_SYSLOG_COUNT_FIELD) -> tuple[str, str]:
+    """Can a prefix count on `index` `field` see anything at all?
+
+    "Blind" and "zero" must never read the same (2026-12-05): a prefix query on
+    an UNMAPPED field answers `count: 0` with no error, which is exactly how the
+    `.keyword` sub-field (absent under the netops-syslog template) kept the
+    nightly red for three months and turned the collision check and the purge
+    into no-ops that reported success. So the mapping is read back first:
+    `_field_caps` on the concrete indices, or — before the first index of the
+    day exists — the template every new index is created from.
+
+    Returns (verdict, detail) with verdict one of harness_os_fields.KEYWORD /
+    BLIND. Only KEYWORD makes the count evidence.
+    """
+    ok, res = stack.os_req("OS_API_PASSWORD", "svc_api",
+                           f"/{index}/_field_caps?fields={field}")
+    if not ok:
+        return osf.BLIND, f"_field_caps on {index} failed: {res}"
+    verdict, detail = osf.field_caps_verdict(res, field)
+    if verdict != osf.NO_INDEX:
+        return verdict, f"{index}: {detail}"
+    ok, res = stack.os_req("OS_BOOTSTRAP_PASSWORD", "svc_bootstrap",
+                           f"/_index_template/{template}")
+    if not ok:
+        return osf.BLIND, (f"no {index} index yet, and template {template} "
+                           f"could not be read: {res}")
+    verdict, detail = osf.template_field_verdict(res, template, field)
+    return verdict, f"no {index} index yet; {detail}"
+
+
 def os_purge_syslog(stack: Stack, prefix: str, budget_s: float | None = None,
                     poll_s: float = OS_PURGE_POLL_S) -> tuple[dict, list[str]]:
     """Delete every `netops-syslog-*` doc whose hostname carries `prefix`, and
@@ -5159,9 +5197,22 @@ def os_purge_syslog(stack: Stack, prefix: str, budget_s: float | None = None,
     """
     ev: dict = {"os_task": "", "os_deleted": -1, "os_docs_left": -1}
     problems: list[str] = []
-    before = stack.os_count(OS_SYSLOG_INDEX, "hostname.keyword", prefix)
+    before = stack.os_count(OS_SYSLOG_INDEX, OS_SYSLOG_COUNT_FIELD, prefix)
     ev["os_docs_before"] = before
     if before == 0:
+        # "Nothing to purge" is a claim about the run's docs only when the
+        # count can SEE them. With the field unmapped, this branch reported
+        # "verified zero" on every run from 2026-09-03 to 2026-12-05 while the
+        # purge deleted nothing — so a zero is checked before it is believed.
+        verdict, detail = os_count_field_check(stack)
+        ev["os_count_field"] = {"verdict": verdict, "detail": detail}
+        if verdict != osf.KEYWORD:
+            ev["os_docs_left"] = -1
+            problems.append(
+                f"OpenSearch count for {prefix} read 0 but the count is BLIND "
+                f"({detail}) — residue in {OS_SYSLOG_INDEX} is UNKNOWN, not "
+                f"zero, and a prefix delete on that field would remove nothing")
+            return ev, problems
         ev["os_docs_left"] = 0
         ev["os_deleted"] = 0
         log(f"cleanup: no {OS_SYSLOG_INDEX} docs match {prefix} — nothing to purge")
@@ -5181,14 +5232,14 @@ def os_purge_syslog(stack: Stack, prefix: str, budget_s: float | None = None,
         "OS_BOOTSTRAP_PASSWORD", "svc_bootstrap",
         f"/{OS_SYSLOG_INDEX}/_delete_by_query"
         f"?wait_for_completion=false&conflicts=proceed&slices=auto",
-        {"query": {"prefix": {"hostname.keyword": prefix}}},
+        {"query": {"prefix": {OS_SYSLOG_COUNT_FIELD: prefix}}},
         timeout=OS_PURGE_SUBMIT_TIMEOUT_S)
     task = str(res.get("task", "")) if ok and isinstance(res, dict) else ""
     ev["os_task"] = task
     if not task:
         problems.append(
             f"OpenSearch delete_by_query submit FAILED (no task id): {res}")
-        ev["os_docs_left"] = stack.os_count(OS_SYSLOG_INDEX, "hostname.keyword",
+        ev["os_docs_left"] = stack.os_count(OS_SYSLOG_INDEX, OS_SYSLOG_COUNT_FIELD,
                                             prefix)
         if ev["os_docs_left"] != 0:
             problems.append(
@@ -5216,7 +5267,7 @@ def os_purge_syslog(stack: Stack, prefix: str, budget_s: float | None = None,
         nap = min(poll_s, max(0.0, deadline - time.monotonic()))
         if nap > 0:
             time.sleep(nap)
-        left = stack.os_count(OS_SYSLOG_INDEX, "hostname.keyword", prefix)
+        left = stack.os_count(OS_SYSLOG_INDEX, OS_SYSLOG_COUNT_FIELD, prefix)
         elapsed = time.monotonic() - t0
         if left < 0:
             # A count we could not read is NOT progress and NEVER "clean". It
@@ -5273,7 +5324,7 @@ def os_purge_syslog(stack: Stack, prefix: str, budget_s: float | None = None,
                 if not okr:
                     warn(f"cleanup: {OS_SYSLOG_INDEX} _refresh before the final "
                          f"count failed ({rres}) — the zero below is unrefreshed")
-                left = stack.os_count(OS_SYSLOG_INDEX, "hostname.keyword", prefix)
+                left = stack.os_count(OS_SYSLOG_INDEX, OS_SYSLOG_COUNT_FIELD, prefix)
                 if left == 0:
                     log(f"cleanup: OpenSearch purge verified zero after "
                         f"{elapsed:.0f}s (task {task})")
@@ -5662,8 +5713,21 @@ class Harness:
         # statement about PROGRESS across the run, so the counters and the
         # process identity must both be pinned before any workload exists.
         self.baseline["corr_completion"] = self.stack.corr_completion_state()
+        # The count field's MAPPING first: the collision check below, the
+        # accounting balance and the cleanup purge all count by it, and an
+        # unmapped field reads 0 — "clean" — on every one of them.
+        field_verdict, field_detail = os_count_field_check(self.stack)
+        self.baseline["os_count_field"] = {
+            "index": OS_SYSLOG_INDEX, "field": OS_SYSLOG_COUNT_FIELD,
+            "verdict": field_verdict, "detail": field_detail}
+        if field_verdict != osf.KEYWORD:
+            problems.append(
+                f"OpenSearch run-doc count is BLIND — {field_detail}. The "
+                f"accounting balance, the runid-collision check and the cleanup "
+                f"purge all count {OS_SYSLOG_INDEX} by prefix on "
+                f"`{OS_SYSLOG_COUNT_FIELD}`; unknown is not clean")
         self.baseline["os_run_docs"] = self.stack.os_count(
-            "netops-syslog-*", "hostname.keyword", self.prefix)
+            OS_SYSLOG_INDEX, OS_SYSLOG_COUNT_FIELD, self.prefix)
         if "_error" in hz:
             problems.append(f"correlation /healthz unreachable: {hz['_error']}")
         if self.baseline["os_run_docs"] != 0:
@@ -7494,19 +7558,22 @@ class Harness:
         # (bulk flush + refresh).
         deadline = time.monotonic() + 240
         router_total = -1
+        router_bound = max(self.baseline.get("router_lag_total", 0), 0) + 10
         while time.monotonic() < deadline:
             router = self.stack.group_lag("netops-router-syslog")
             router_total = router.get("_total", -1)
-            if 0 <= router_total <= max(self.baseline.get("router_lag_total", 0), 0) + 10:
+            if 0 <= router_total <= router_bound:
                 break
             time.sleep(10)
         ev["router_lag_at_settle"] = router_total
+        router_drained = 0 <= router_total <= router_bound
 
         prev = -1
         os_docs = -1
         deadline = time.monotonic() + 240
         while time.monotonic() < deadline:
-            os_docs = self.stack.os_count("netops-syslog-*", "hostname.keyword", self.acct_prefix)
+            os_docs = self.stack.os_count(OS_SYSLOG_INDEX, OS_SYSLOG_COUNT_FIELD,
+                                         self.acct_prefix)
             if os_docs >= 0 and os_docs == prev:
                 break
             prev = os_docs
@@ -7551,7 +7618,7 @@ class Harness:
         #   injected_total   events this run produced to netops.syslog
         #                    (producer exited 0; canary included).
         #   os_docs          EXACT run docs in netops-syslog-* (prefix query
-        #                    on hostname.keyword) — the raw lane is 1:1 with
+        #                    on OS_SYSLOG_COUNT_FIELD) — the raw lane is 1:1 with
         #                    injected events, no dedup window applies.
         #   dlq_run          EXACT run-attributable correlation DLQ lines
         #                    (payload carries the device hostname).
@@ -7570,6 +7637,24 @@ class Harness:
             problems.append(
                 f"MORE docs ({os_docs}) than injected ({self.injected_total}) — "
                 f"duplication or runid collision")
+        elif (os_docs == 0 and self.injected_total > 0 and router_drained
+              and d_discards == 0 and d_dl == 0 and dlq_run <= 0):
+            # BLIND, not a drop (2026-12-05). The router consumed every event
+            # (its group is drained back to the baseline), Vector counted no
+            # discard and no dead-letter, the DLQ holds nothing — and the count
+            # reads ZERO. A pipeline that lost all of it would have left a mark
+            # on at least one of those; a count that cannot see the lane leaves
+            # none. Three months of "60001 events UNEXPLAINED … silent drop"
+            # were this: the `.keyword` sub-field unmapped under the template.
+            # Still a FAIL — unknown is not clean — but it names the harness.
+            ev["count_blind"] = True
+            problems.append(
+                f"harness cannot see the lane: netops-router-syslog drained "
+                f"(lag {router_total}) with zero Vector discards/dead-letter "
+                f"and an empty DLQ, yet the {OS_SYSLOG_INDEX} prefix count on "
+                f"`{OS_SYSLOG_COUNT_FIELD}` reads 0 of {self.injected_total} "
+                f"injected — the count is blind (field mapping, index "
+                f"permissions or prefix), not evidence of a silent drop")
         elif missing > 0 and missing > explained:
             problems.append(
                 f"{missing} events UNEXPLAINED (injected {self.injected_total}, "
