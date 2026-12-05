@@ -89,6 +89,16 @@ describe("Security notifications", () => {
     expect(await screen.findByText(/admin@acme — patching tonight/)).toBeTruthy();
   });
 
+  it("shows the masked acknowledger the server sends, and never invents an id", async () => {
+    securityNotifyEpisodes.mockResolvedValue({ episodes: [
+      { ...EP, id: "sn-0002", acked_by: "a user", acked_at: "2026-12-03T11:00:00Z", ack_note: "patching" },
+      { ...EP, id: "sn-0003", acked_at: "2026-12-03T11:00:00Z" },
+    ] });
+    render(<SecurityNotifications />);
+    expect(await screen.findByText("a user — patching")).toBeTruthy();
+    expect(screen.getByText("a user")).toBeTruthy(); // acknowledged, no name sent
+  });
+
   it("says so when nothing is open", async () => {
     securityNotifyEpisodes.mockResolvedValue({ episodes: [] });
     render(<SecurityNotifications />);

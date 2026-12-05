@@ -116,7 +116,9 @@ export default function SecurityNotifications() {
     {
       key: "ack", header: "Acknowledged", width: 220, text: (e) => e.acked_by ?? "",
       render: (e) => e.acked_at
-        ? <span title={e.ack_note ?? ""}>{e.acked_by}{e.ack_note ? ` — ${e.ack_note}` : ""}</span>
+        // The server applies the username gate: a name for an administrator or
+        // auditor and a person in this workspace, else "a user" — never an id.
+        ? <span title={e.ack_note ?? ""}>{e.acked_by || "a user"}{e.ack_note ? ` — ${e.ack_note}` : ""}</span>
         : <button className="btn" type="button" onClick={() => { setAckFor(e.id); setNote(""); }}>Acknowledge</button>,
     },
   ], [typeTitle]);

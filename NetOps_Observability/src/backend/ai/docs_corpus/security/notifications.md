@@ -80,7 +80,9 @@ after the maintenance window**. What was fixed inside the window is never sent.
 
 On **Security → Notifications**, open **Recent notifications**, select
 **Acknowledge** and add a note, such as "patching in tonight's window". The
-note and who acknowledged are shown in Correlix. They are never sent.
+note and who acknowledged are shown in Correlix. They are never sent. Who
+acknowledged is shown by name only to administrators and the Auditor role, and
+only for a person in your workspace; everyone else sees **a user**.
 
 ## Usernames
 

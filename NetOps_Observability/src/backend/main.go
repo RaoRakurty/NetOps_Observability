@@ -9361,6 +9361,7 @@ func (s *server) buildSecNotify() {
 	api, err := secnotify.NewAPI(secnotify.APIDeps{
 		Notifier: n, Authz: s.secNotifyAuthz, WriteJSON: writeJSON, WriteError: writeError,
 		ConfiguredLanes: s.securityConfiguredLanes,
+		ActorName:       s.secNotifyActorName,
 	})
 	if err != nil {
 		logError("security.notify", "the security notification API could not be built — its routes will answer 404", errf(err))
@@ -9396,7 +9397,38 @@ func (s *server) secNotifyAuthz(w http.ResponseWriter, r *http.Request, write bo
 	}
 	tenant, cross := principalTenant(claims)
 	exclude, deny := s.operatorTelemetryRestriction(claims, tenant, cross)
-	return secnotify.Principal{Tenant: tenant, Cross: cross, Subject: claims.Sub, Deny: deny, ExcludeTenants: exclude}, true
+	return secnotify.Principal{Tenant: tenant, Cross: cross, Subject: claims.Sub, Deny: deny, ExcludeTenants: exclude,
+		CanSeeUsernames: s.canSeeUsernames(claims)}, true
+}
+
+// secNotifyActorName names an acknowledger for a caller allowed to see
+// usernames (the API applies that gate first) — only a person inside the
+// caller's own scope (the platform owner's cross view sees every tenant's).
+// Anyone else, or a removed account, answers "" and reads as "a user"; a raw
+// principal id is never returned. Same rule as the Security Overview.
+func (s *server) secNotifyActorName(r *http.Request, id string) string {
+	if s.users == nil {
+		return ""
+	}
+	claims, ok := userFrom(r.Context())
+	if !ok {
+		return ""
+	}
+	u, found := s.users.Get(id)
+	if !found {
+		return ""
+	}
+	tenant, cross := principalTenant(claims)
+	if !sameTenant(u.TenantID, tenant, cross) {
+		return ""
+	}
+	if n := strings.TrimSpace(u.DisplayName); n != "" {
+		return n
+	}
+	if u.Username != "" && u.Username != u.ID {
+		return u.Username // a federated account's username is its opaque id: never shown
+	}
+	return ""
 }
 
 // The route entry points resolve s.secNotifyAPI at request time; the module's
