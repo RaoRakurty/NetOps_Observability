@@ -18,15 +18,13 @@ Two columns need a definition.
 
 ## The ownership gate
 
-Interfaces, CPU and temperature are **SNMP-owned even when gNMI is enabled**. The gNMI pipeline maps them, and then deletes them before publishing, precisely so the same canonical series cannot arrive from two transports. The deletion covers `device_if_*`, `device_cpu_percent` and `device_temp_celsius`.
-
-The SNMP side enforces the mirror image: a metric yields to another transport only when it declares that transport as its owner **and** the device actually has that transport. Three metrics declare gNMI as their owner, all from BGP4-MIB: `device_bgp_peer_state`, `device_bgp_fsm_transitions` and `device_bgp_in_updates`.
+A family is produced by exactly one transport per device. A metric yields to another transport only when it declares that transport as its owner **and** the device actually has that transport (it is labelled `gnmi: "true"`). The families that declare gNMI as their owner are the interface state, traffic, error, discard and packet-mix counters, `device_cpu_percent`, `device_mem_percent`, `device_temp_celsius`, `device_bgp_peer_state` and `device_bgp_fsm_transitions`. On a device without gNMI, SNMP produces them. The gNMI pipeline's ownership gate deletes nothing, because no family is SNMP-only on a gNMI device. `device_if_speed`, `device_if_mtu`, `device_if_last_change`, `device_if_fcs_errors` and `device_bgp_in_updates` have no gNMI source, so SNMP produces them on every device.
 
 The families gNMI carries that no SNMP profile produces are the IS-IS set and `device_bgp_pfx_in`. OSPF stays SNMP-owned; gNMI carries IS-IS here, not OSPF.
 
 ## Interface families
 
-Every row is SNMP-owned and collected by default, from the generic profile that applies to every device.
+Every row is collected by default over SNMP, from the generic profile that applies to every device. Ownership follows the gate above.
 
 | Family | Measures | Unit |
 | --- | --- | --- |
@@ -46,6 +44,8 @@ Every row is SNMP-owned and collected by default, from the generic profile that 
 | `device_if_out_bcast_pkts` | Broadcast packets out | Counter |
 | `device_if_speed` | `ifHighSpeed` | Megabits per second |
 | `device_if_mtu` | `ifMtu` | Bytes |
+| `device_if_last_change` | `ifLastChange`, the `sysUpTime` at the last state change | Hundredths of a second |
+| `device_if_fcs_errors` | EtherLike-MIB `dot3StatsFCSErrors`, the physical-layer error count | Counter |
 
 ## System and resource families
 
@@ -86,12 +86,12 @@ Every row is SNMP-owned and collected by default, from the generic profile that 
 
 ## Vendor families
 
-These come from the vendor profile matched by the device's SNMP enterprise number, so they exist only on the matching hardware. All are SNMP-owned and collected by default where the profile matches.
+These come from the vendor profile matched by the device's SNMP enterprise number, so they exist only on the matching hardware. All are collected by default over SNMP where the profile matches; `device_cpu_percent`, `device_mem_percent` and `device_temp_celsius` follow the ownership gate above.
 
 | Vendor | Families |
 | --- | --- |
 | Cisco | `device_cpu_percent`, `device_cpu_1min_percent`, `device_mem_used_bytes`, `device_mem_free_bytes`, `device_temp_celsius`, `device_temp_state`, `device_fan_state`, `device_psu_state` |
-| Arista | `device_cpu_percent`, `device_mem_total_kb`, `device_storage_size`, `device_storage_used`, `device_temp_celsius` |
+| Arista | none: CPU, memory, storage and `device_sensor_value` come from the generic profile. The old shipped file's `device_temp_celsius` row read every ENTITY-SENSOR row (fans and voltages too) and was retired. |
 | Juniper | `device_cpu_percent`, `device_mem_percent`, `device_temp_celsius`, `device_dram_bytes` |
 | Nokia | `device_cpu_percent`, `device_mem_used_kb`, `device_mem_available_kb`, `device_temp_celsius` |
 | Fortinet | `device_cpu_percent`, `device_mem_percent`, `device_mem_total_kb`, `device_disk_used_mb`, `device_disk_capacity_mb`, `device_session_count` |
@@ -136,6 +136,8 @@ Fifteen families are additionally forwarded to the correlation engine as metric 
 | `bgp` | `device_bgp_peer_state`, `device_bgp_fsm_transitions` |
 | `device_resource` | `device_cpu_percent`, `device_mem_percent`, `device_temp_celsius` |
 
+On a device that reports memory only as used and free bytes (Cisco CISCO-MEMORY-POOL), Correlix derives `device_mem_percent` per memory pool, labelled `source="derived"` in VictoriaMetrics, and forwards that derived value to the correlation engine as well.
+
 This list is a filter on the correlation bus, not the collection inventory. Every collected family still reaches VictoriaMetrics whether or not it is on this list.
 
 ## Families no shipped collector emits
@@ -144,10 +146,9 @@ These names exist in the product and produce no series in a shipped deployment. 
 
 | Family | Why it is empty |
 | --- | --- |
-| `device_if_fcs_errors` | On the correlation allowlist and in the older built-in SNMP profile, but not in the profile the shipped compose file mounts, and no gNMI mapping produces it. |
-| `device_bgp_in_updates` | Declared gNMI-owned, so SNMP withholds it on a gNMI-capable device, and the gNMI configuration has no mapping that produces it. The gNMI BGP counter is `device_bgp_pfx_in`, which is a different measurement. On a device without gNMI, SNMP does emit it. |
 | `port_coherent_osnr_db`, `port_prefec_ber`, `port_postfec_ber` | Defined for coherent optics and reachable from no shipped collector. |
-| `device_if_last_change`, `device_poe_port_detection_status`, `device_poe_port_power_class`, `device_poe_pse_consumption_watts` | Present in the built-in profiles and absent from the profile the shipped compose file mounts, which replaces the built-in of the same name. |
+
+Until this release `device_if_fcs_errors`, `device_if_last_change` and the three `device_poe_*` families were also empty on every install: the shipped `snmp_profiles.json` replaced the built-in generic profile with a copy that lacked them. The shipped file is now an empty overlay that merges over the built-in profiles, so all five are collected. `device_bgp_in_updates` is SNMP-owned and collected on every device.
 
 ## Absence is reported as absent, never as zero
 

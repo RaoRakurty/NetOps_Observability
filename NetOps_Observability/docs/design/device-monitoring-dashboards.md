@@ -84,7 +84,7 @@ The fleet cockpit. Sections (tinted, collapsible) in reference order:
 
 ## 2. Data inventory — what we actually collect
 
-**SNMP metrics in VictoriaMetrics** (runtime profile `src/config/snmp_profiles.json`,
+**SNMP metrics in VictoriaMetrics** (profiles `src/backend/collectors/profiles.go`; `src/config/snmp_profiles.json` is an empty overlay,
 labels `device`, `index`):
 - Interface: `device_if_in_octets`, `device_if_out_octets`,
   `device_if_oper_status`, `device_if_admin_status`, `device_if_speed`,

@@ -21,7 +21,7 @@ from rule_model import Rule, compile_rule, install_fidelity, pack_digest, rules_
 SOURCE = "telemetry-catalog/events.yaml"
 
 #: HAND-BUMPED in events.yaml on any rule change; rides on every signal.
-PARSER_REV = '2026-12-02-config-change-syslog'
+PARSER_REV = '2026-12-05-port-token-delimiter'
 
 #: The telemetry-catalog event-family fidelity ladder, as of PARSER_REV — the
 #: families that declare a `fidelity_status`. A family the catalog knows but
@@ -3049,7 +3049,7 @@ _ROWS: tuple[dict[str, Any], ...] = (
                       'unsupported\\s+transceiver|unqualified\\s+(sfp|transceiver|optic)|not\\s+qualified|UNSUPPORTED_TRANSCEIVER|transceiver[^\\n]{0,80}not\\s+supported',
                       'i']},
      'extract': {'port': {'alt': [{'ev': ['interface', 'if_name', 'ifname', 'port']},
-                                  {'re': [['msg', '\\b((?:Ethernet|Eth|Et|Gi|Te|Fo|Hu|xe-|ge-|et-)[\\w./:-]+)', 1, '']]}]},
+                                  {'re': [['msg', '\\b((?:Ethernet|Eth|Et|Gi|Te|Fo|Hu|xe-|ge-|et-)[\\w/-]*\\w(?:[.:]\\w+)*)', 1, '']]}]},
                  'message': {'var': 'msg', 'slice': 240}},
      'emit': {'metric': 'port_event',
               'modality': 'device_telemetry',
@@ -3075,7 +3075,7 @@ _ROWS: tuple[dict[str, Any], ...] = (
                       '(rx|receive)[^\\n]{0,80}power[^\\n]{0,80}(low|below)[^\\n]{0,80}(alarm|threshold)|RX_POWER_LOW|low\\s+rx\\s+power',
                       'i']},
      'extract': {'port': {'alt': [{'ev': ['interface', 'if_name', 'ifname', 'port']},
-                                  {'re': [['msg', '\\b((?:Ethernet|Eth|Et|Gi|Te|Fo|Hu|xe-|ge-|et-)[\\w./:-]+)', 1, '']]}]},
+                                  {'re': [['msg', '\\b((?:Ethernet|Eth|Et|Gi|Te|Fo|Hu|xe-|ge-|et-)[\\w/-]*\\w(?:[.:]\\w+)*)', 1, '']]}]},
                  'message': {'var': 'msg', 'slice': 240}},
      'emit': {'metric': 'port_event',
               'modality': 'device_telemetry',
@@ -3099,7 +3099,7 @@ _ROWS: tuple[dict[str, Any], ...] = (
      'pattern_src': '(temperature|temp)[^\\n]{0,80}(high|above)[^\\n]{0,80}(alarm|threshold|warning)|TEMP_HIGH|high\\s+temperature',
      'guard': {'re': ['pctoken', '(temperature|temp)[^\\n]{0,80}(high|above)[^\\n]{0,80}(alarm|threshold|warning)|TEMP_HIGH|high\\s+temperature', 'i']},
      'extract': {'port': {'alt': [{'ev': ['interface', 'if_name', 'ifname', 'port']},
-                                  {'re': [['msg', '\\b((?:Ethernet|Eth|Et|Gi|Te|Fo|Hu|xe-|ge-|et-)[\\w./:-]+)', 1, '']]}]},
+                                  {'re': [['msg', '\\b((?:Ethernet|Eth|Et|Gi|Te|Fo|Hu|xe-|ge-|et-)[\\w/-]*\\w(?:[.:]\\w+)*)', 1, '']]}]},
                  'message': {'var': 'msg', 'slice': 240}},
      'emit': {'metric': 'port_event',
               'modality': 'device_telemetry',
@@ -3123,7 +3123,7 @@ _ROWS: tuple[dict[str, Any], ...] = (
      'pattern_src': '(tx\\s+)?bias[^\\n]{0,80}(high|current)[^\\n]{0,80}(alarm|threshold)|BIAS_HIGH',
      'guard': {'re': ['pctoken', '(tx\\s+)?bias[^\\n]{0,80}(high|current)[^\\n]{0,80}(alarm|threshold)|BIAS_HIGH', 'i']},
      'extract': {'port': {'alt': [{'ev': ['interface', 'if_name', 'ifname', 'port']},
-                                  {'re': [['msg', '\\b((?:Ethernet|Eth|Et|Gi|Te|Fo|Hu|xe-|ge-|et-)[\\w./:-]+)', 1, '']]}]},
+                                  {'re': [['msg', '\\b((?:Ethernet|Eth|Et|Gi|Te|Fo|Hu|xe-|ge-|et-)[\\w/-]*\\w(?:[.:]\\w+)*)', 1, '']]}]},
                  'message': {'var': 'msg', 'slice': 240}},
      'emit': {'metric': 'port_event',
               'modality': 'device_telemetry',
@@ -3147,7 +3147,7 @@ _ROWS: tuple[dict[str, Any], ...] = (
      'pattern_src': 'uncorrectable[^\\n]{0,80}(fec|codeword|block)|FEC[^\\n]{0,80}UNCORRECTABLE|post[-_ ]?fec[^\\n]{0,80}(error|ber)',
      'guard': {'re': ['pctoken', 'uncorrectable[^\\n]{0,80}(fec|codeword|block)|FEC[^\\n]{0,80}UNCORRECTABLE|post[-_ ]?fec[^\\n]{0,80}(error|ber)', 'i']},
      'extract': {'port': {'alt': [{'ev': ['interface', 'if_name', 'ifname', 'port']},
-                                  {'re': [['msg', '\\b((?:Ethernet|Eth|Et|Gi|Te|Fo|Hu|xe-|ge-|et-)[\\w./:-]+)', 1, '']]}]},
+                                  {'re': [['msg', '\\b((?:Ethernet|Eth|Et|Gi|Te|Fo|Hu|xe-|ge-|et-)[\\w/-]*\\w(?:[.:]\\w+)*)', 1, '']]}]},
                  'message': {'var': 'msg', 'slice': 240}},
      'emit': {'metric': 'port_event',
               'modality': 'device_telemetry',
@@ -3171,7 +3171,7 @@ _ROWS: tuple[dict[str, Any], ...] = (
      'pattern_src': 'pre[-_ ]?fec\\s+ber|fec[^\\n]{0,80}corrected[^\\n]{0,80}(rate|high)|CORRECTED_FEC',
      'guard': {'re': ['pctoken', 'pre[-_ ]?fec\\s+ber|fec[^\\n]{0,80}corrected[^\\n]{0,80}(rate|high)|CORRECTED_FEC', 'i']},
      'extract': {'port': {'alt': [{'ev': ['interface', 'if_name', 'ifname', 'port']},
-                                  {'re': [['msg', '\\b((?:Ethernet|Eth|Et|Gi|Te|Fo|Hu|xe-|ge-|et-)[\\w./:-]+)', 1, '']]}]},
+                                  {'re': [['msg', '\\b((?:Ethernet|Eth|Et|Gi|Te|Fo|Hu|xe-|ge-|et-)[\\w/-]*\\w(?:[.:]\\w+)*)', 1, '']]}]},
                  'message': {'var': 'msg', 'slice': 240}},
      'emit': {'metric': 'port_event',
               'modality': 'device_telemetry',
@@ -3195,7 +3195,7 @@ _ROWS: tuple[dict[str, Any], ...] = (
      'pattern_src': 'local\\s+fault|LOCAL_FAULT',
      'guard': {'re': ['pctoken', 'local\\s+fault|LOCAL_FAULT', 'i']},
      'extract': {'port': {'alt': [{'ev': ['interface', 'if_name', 'ifname', 'port']},
-                                  {'re': [['msg', '\\b((?:Ethernet|Eth|Et|Gi|Te|Fo|Hu|xe-|ge-|et-)[\\w./:-]+)', 1, '']]}]},
+                                  {'re': [['msg', '\\b((?:Ethernet|Eth|Et|Gi|Te|Fo|Hu|xe-|ge-|et-)[\\w/-]*\\w(?:[.:]\\w+)*)', 1, '']]}]},
                  'message': {'var': 'msg', 'slice': 240}},
      'emit': {'metric': 'port_event',
               'modality': 'device_telemetry',
@@ -3219,7 +3219,7 @@ _ROWS: tuple[dict[str, Any], ...] = (
      'pattern_src': 'remote\\s+fault|REMOTE_FAULT',
      'guard': {'re': ['pctoken', 'remote\\s+fault|REMOTE_FAULT', 'i']},
      'extract': {'port': {'alt': [{'ev': ['interface', 'if_name', 'ifname', 'port']},
-                                  {'re': [['msg', '\\b((?:Ethernet|Eth|Et|Gi|Te|Fo|Hu|xe-|ge-|et-)[\\w./:-]+)', 1, '']]}]},
+                                  {'re': [['msg', '\\b((?:Ethernet|Eth|Et|Gi|Te|Fo|Hu|xe-|ge-|et-)[\\w/-]*\\w(?:[.:]\\w+)*)', 1, '']]}]},
                  'message': {'var': 'msg', 'slice': 240}},
      'emit': {'metric': 'port_event',
               'modality': 'device_telemetry',
@@ -3243,7 +3243,7 @@ _ROWS: tuple[dict[str, Any], ...] = (
      'pattern_src': 'deskew|align[^\\n]{0,80}(marker|lane)[^\\n]{0,80}(fail|lost)|PCS[^\\n]{0,80}DESKEW',
      'guard': {'re': ['pctoken', 'deskew|align[^\\n]{0,80}(marker|lane)[^\\n]{0,80}(fail|lost)|PCS[^\\n]{0,80}DESKEW', 'i']},
      'extract': {'port': {'alt': [{'ev': ['interface', 'if_name', 'ifname', 'port']},
-                                  {'re': [['msg', '\\b((?:Ethernet|Eth|Et|Gi|Te|Fo|Hu|xe-|ge-|et-)[\\w./:-]+)', 1, '']]}]},
+                                  {'re': [['msg', '\\b((?:Ethernet|Eth|Et|Gi|Te|Fo|Hu|xe-|ge-|et-)[\\w/-]*\\w(?:[.:]\\w+)*)', 1, '']]}]},
                  'message': {'var': 'msg', 'slice': 240}},
      'emit': {'metric': 'port_event',
               'modality': 'device_telemetry',
@@ -3267,7 +3267,7 @@ _ROWS: tuple[dict[str, Any], ...] = (
      'pattern_src': 'hi[-_ ]?ber|high\\s+bit\\s+error',
      'guard': {'re': ['pctoken', 'hi[-_ ]?ber|high\\s+bit\\s+error', 'i']},
      'extract': {'port': {'alt': [{'ev': ['interface', 'if_name', 'ifname', 'port']},
-                                  {'re': [['msg', '\\b((?:Ethernet|Eth|Et|Gi|Te|Fo|Hu|xe-|ge-|et-)[\\w./:-]+)', 1, '']]}]},
+                                  {'re': [['msg', '\\b((?:Ethernet|Eth|Et|Gi|Te|Fo|Hu|xe-|ge-|et-)[\\w/-]*\\w(?:[.:]\\w+)*)', 1, '']]}]},
                  'message': {'var': 'msg', 'slice': 240}},
      'emit': {'metric': 'port_event',
               'modality': 'device_telemetry',
@@ -3291,7 +3291,7 @@ _ROWS: tuple[dict[str, Any], ...] = (
      'pattern_src': 'no\\s+(light|signal)|loss\\s+of\\s+(light|signal)|LOS\\b|SIGNAL_LOSS',
      'guard': {'re': ['pctoken', 'no\\s+(light|signal)|loss\\s+of\\s+(light|signal)|LOS\\b|SIGNAL_LOSS', 'i']},
      'extract': {'port': {'alt': [{'ev': ['interface', 'if_name', 'ifname', 'port']},
-                                  {'re': [['msg', '\\b((?:Ethernet|Eth|Et|Gi|Te|Fo|Hu|xe-|ge-|et-)[\\w./:-]+)', 1, '']]}]},
+                                  {'re': [['msg', '\\b((?:Ethernet|Eth|Et|Gi|Te|Fo|Hu|xe-|ge-|et-)[\\w/-]*\\w(?:[.:]\\w+)*)', 1, '']]}]},
                  'message': {'var': 'msg', 'slice': 240}},
      'emit': {'metric': 'port_event',
               'modality': 'device_telemetry',
@@ -3315,7 +3315,7 @@ _ROWS: tuple[dict[str, Any], ...] = (
      'pattern_src': 'transceiver[^\\n]{0,80}(insert|remov)[^\\n]{0,80}(insert|remov)|SFP[^\\n]{0,80}flap|optic[^\\n]{0,80}flap',
      'guard': {'re': ['pctoken', 'transceiver[^\\n]{0,80}(insert|remov)[^\\n]{0,80}(insert|remov)|SFP[^\\n]{0,80}flap|optic[^\\n]{0,80}flap', 'i']},
      'extract': {'port': {'alt': [{'ev': ['interface', 'if_name', 'ifname', 'port']},
-                                  {'re': [['msg', '\\b((?:Ethernet|Eth|Et|Gi|Te|Fo|Hu|xe-|ge-|et-)[\\w./:-]+)', 1, '']]}]},
+                                  {'re': [['msg', '\\b((?:Ethernet|Eth|Et|Gi|Te|Fo|Hu|xe-|ge-|et-)[\\w/-]*\\w(?:[.:]\\w+)*)', 1, '']]}]},
                  'message': {'var': 'msg', 'slice': 240}},
      'emit': {'metric': 'port_event',
               'modality': 'device_telemetry',
@@ -4484,6 +4484,6 @@ RULES: tuple[Rule, ...] = tuple(compile_rule(row) for row in _ROWS)
 
 #: The hash the BAKE computed. `RULES_HASH` recomputes it at import; they must
 #: agree, which is what makes a hand-edit of this file impossible to hide.
-BAKED_RULES_HASH = '78885ec9c00283eaac9fd38bf487423ce7866dbbabb8ef66ef1fc55ca746eed2'
+BAKED_RULES_HASH = 'df3407eced9447da58e79a1073e027c6f24cac4c451478d5c5e0b8305057008f'
 PACK_DIGEST: str = pack_digest(SYSLOG_GRAMMARS, SYSLOG_ENVELOPES)
 RULES_HASH: str = rules_hash(RULES, PACK_DIGEST)
