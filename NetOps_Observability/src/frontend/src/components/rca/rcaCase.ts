@@ -2,8 +2,8 @@
 // Copyright 2026 Correlix
 
 import { confirmAdvice, confirmProtocol } from "./confirmAdvice";
-import { CorrTimeline, CorrObject, CorrSignal, Seam, VerificationRun } from "../../services/api";
-import { isRoutingKind, kindLabel, entityLabel, modalityLabel, MODALITY_ORDER, mentionsInternal, signatureNocTitle, PLANE_NOC_TITLE, ownerLabel, nocVerdictReason, evidenceSourceLabel, isSecurityModality, securityClassTitle, securityProvider, seamTypeLabel, SECURITY_MODALITY, SECURITY_SOURCE_LABEL } from "./labels";
+import { CorrTimeline, CorrObject, CorrSignal, Seam, VerificationRun, type RcaReportJson } from "../../services/api";
+import { isRoutingKind, isRoutingOrLinkKind, observationClassLabel, DEVICE_ALARMS_LABEL, kindLabel, entityLabel, modalityLabel, MODALITY_ORDER, mentionsInternal, signatureNocTitle, ownerLabel, nocVerdictReason, evidenceSourceLabel, isSecurityModality, securityClassTitle, securityProvider, seamTypeLabel, SECURITY_MODALITY, SECURITY_SOURCE_LABEL } from "./labels";
 import { weakestFidelity } from "../../lib/fidelity";
 import { nameDevicesIn } from "../../lib/deviceNames";
 import { parseTs } from "../../lib/time";
@@ -12,7 +12,7 @@ import type { TopologyContext } from "./topologyContext";
 import { phraseFor, isContextStory as isContextStoryId, type ConfidenceLevel } from "./rcaPhrases";
 import {
   parseRanking, splitRanking, headlineTier, headlineOf, buildHowWeKnow, buildBackground, buildOthers,
-  buildAffectedAxes, impactSentence, isStandingFindingKind, hasFirstSeen,
+  buildAffectedAxes, impactSentence, isStandingFindingKind, hasFirstSeen, observedConditionKind, noRequiredClauseSatisfied,
   type KnowRow, type BackgroundItem, type OtherExplanation, type AffectedAxis, type ImpactAxesFromReport,
 } from "./rcaDocument";
 import { flowsHref } from "../../lib/flowsLink";
@@ -233,6 +233,54 @@ export interface CaseEventExtras {
   // (lib/deviceNames). DISPLAY ONLY: the engine's identity is never rewritten,
   // and the raw id stays in the evidence/debug views.
   deviceNames?: ReadonlyMap<string, string>;
+  // The server report's incident lifecycle (states.incident). The server says
+  // "recovering" only when recovery evidence about the incident's OWN entities
+  // passed its recovery gate (internal/rca RecoveryEvidenceForIncident, tracker
+  // 443). The page never re-derives it from the clears in the window: the
+  // window also carries other devices' clears (significance PR 2).
+  incidentState?: string;
+  // The server report's next actions (next_actions): the leading template's
+  // first steps AFTER the evidence-family gate (internal/rca planActions), plus
+  // the planner's own checks. The same list as the PDF's "What to do now". The
+  // page never prints a template's raw first steps (significance PR 2).
+  gatedActions?: GatedAction[];
+}
+
+/** One server-planned next action, as the page shows it. */
+export interface GatedAction { action: string; purpose?: string }
+
+const INCIDENT_STATES = new Set(["active", "recovering", "recovered", "no_longer_observed", "closed", "merged", "superseded"]);
+const MAX_GATED_ACTIONS = 8;
+const MAX_ACTION_CHARS = 300;
+
+/**
+ * The slices of the server RCA report JSON the case page reads, validated (the
+ * report is data from another service: only known states, only non-empty
+ * strings, bounded). Both case pages (the RCA inspector and the investigation
+ * page) read the report through this one function, so they say the same thing.
+ */
+export function caseExtrasFromReport(r: RcaReportJson | null | undefined): CaseEventExtras {
+  if (!r || typeof r !== "object") return {};
+  const str = (v: unknown): string | undefined => (typeof v === "string" && v.trim() ? v : undefined);
+  const out: CaseEventExtras = {
+    times: { recovered_at: str(r.times?.recovered_at), component_recovered_at: str(r.times?.component_recovered_at) },
+    impact: { real_user: str(r.states?.impact_real_user), synthetic: str(r.states?.impact_synthetic) },
+  };
+  if (r.promotion?.manual) out.promotion = { manual: r.promotion.manual };
+  const title = str(r.title);
+  if (title) out.reportTitle = title.slice(0, 300);
+  const incident = str(r.states?.incident);
+  if (incident && INCIDENT_STATES.has(incident)) out.incidentState = incident;
+  // Present (even empty) whenever the server planned: an empty plan is an
+  // answer — "no step applies" — not a reason to fall back to raw steps.
+  if (Array.isArray(r.next_actions)) {
+    out.gatedActions = (r.next_actions as unknown[])
+      .filter((a): a is Record<string, unknown> => !!a && typeof a === "object")
+      .map((a) => ({ action: (str(a.action) ?? "").trim().slice(0, MAX_ACTION_CHARS), purpose: str(a.purpose) }))
+      .filter((a) => a.action !== "")
+      .slice(0, MAX_GATED_ACTIONS);
+  }
+  return out;
 }
 
 // deviceLabel — the operator name of a device token. An id the inventory names
@@ -254,6 +302,24 @@ export function deviceLabel(raw: string, names?: ReadonlyMap<string, string>): s
   return entityLabel(raw);
 }
 
+// The identity a recovery must share with the case (mirror of the server's
+// rcaRecoveryEntityKey): entity type + id. An empty id names nothing.
+function entityKey(s: Pick<CorrSignal, "entity_type" | "entity_id">): string {
+  const id = (s.entity_id ?? "").trim();
+  return id ? `${s.entity_type ?? ""}\u0000${id}` : "";
+}
+
+/** The case's own entities: those its attached anomalous evidence names. */
+export function ownEntityKeys(signals: ReadonlyArray<Pick<CorrSignal, "kind" | "attached" | "entity_type" | "entity_id">>): Set<string> {
+  const own = new Set<string>();
+  for (const s of signals) {
+    if (!s.attached || s.kind.endsWith("_clear")) continue;
+    const k = entityKey(s);
+    if (k) own.add(k);
+  }
+  return own;
+}
+
 // buildCaseEvents — pure derivation of the chronological event list from data
 // the workspace already holds. Only timestamps present in the payload are used.
 export function buildCaseEvents(timeline: CorrTimeline, obj: CorrObject, extras?: CaseEventExtras): CaseEvent[] {
@@ -268,11 +334,19 @@ export function buildCaseEvents(timeline: CorrTimeline, obj: CorrObject, extras?
 
   // First sighting of each distinct symptom (attached anomalous evidence only;
   // internal/platform entities never appear) + first clear per symptom.
+  // A clear counts only when it is about one of the case's OWN anomalous
+  // entities — the server's recovery rule (RecoveryEvidenceForIncident, tracker
+  // 443). The window slice carries every clear in the case's time bounds,
+  // tenant-wide, so another device's link-up is in it and must never read as
+  // this case's recovery (significance PR 2: a vEdge-100 clear in a cEDGE case).
+  const own = ownEntityKeys(timeline.signals);
   const firstByKind = new Map<string, CorrSignal>();
   const clearByKind = new Map<string, CorrSignal>();
   for (const s of timeline.signals) {
     if (mentionsInternal(s.entity_id)) continue;
     if (s.kind.endsWith("_clear")) {
+      const key = entityKey(s);
+      if (!key || !own.has(key)) continue;
       const k = s.kind.replace(/_clear$/, "");
       const prev = clearByKind.get(k);
       if (!prev || (t(s.ts) ?? 0) < (t(prev.ts) ?? 0)) clearByKind.set(k, s);
@@ -291,7 +365,9 @@ export function buildCaseEvents(timeline: CorrTimeline, obj: CorrObject, extras?
   const seenSources = new Set<string>();
   firsts.forEach((s, i) => {
     const entity = deviceLabel(s.entity_id.split(":")[0], extras?.deviceNames);
-    const source = modalityLabel(isRoutingKind(s.kind) ? "control_plane" : s.modality_class);
+    // Named by the kind, never the lane alone: a configuration trap on the
+    // control-plane lane is a device alarm, not "Routing & link events".
+    const source = observationClassLabel(s);
     const newSource = !seenSources.has(source);
     seenSources.add(source);
     const detail = [
@@ -701,7 +777,17 @@ export function buildRcaCase(timeline: CorrTimeline, obj: CorrObject, _seams: Re
   const headline = headlineOf(timeline.top_hypothesis, causalRanked);
   const headlineId = headline?.id ?? (causalRanked.length || backgroundRanked.length || !timeline.top_hypothesis || isContextStoryId(timeline.top_hypothesis) ? "undetermined" : timeline.top_hypothesis);
   const hasDevice = (att.device_telemetry ?? 0) > 0;
-  const hasRouting = (att.control_plane ?? 0) > 0;
+  // The control-plane LANE carried evidence: one independent stream for the
+  // confirm rule below, whatever rode it.
+  const hasControlPlane = (att.control_plane ?? 0) > 0;
+  // A routing or link EVENT is among it — the only case the page may say
+  // "routing". A configuration trap, a controller-relayed admin login or a
+  // generic alarm rides the same lane and is not one (significance PR 2;
+  // mirror of the server's rcaLaneHasRoutingOrLinkKind).
+  const hasRouting = timeline.signals.some((s) => s.attached && !s.kind.endsWith("_clear") && planeKey(s) === "control_plane" && (isRoutingKind(s.kind) || isRoutingOrLinkKind(s.kind)));
+  // The lane in the words of what rode it (mirror of rcaLaneLabelIn).
+  const planeLabel = (p: string): string => (p === "control_plane" && hasControlPlane && !hasRouting ? DEVICE_ALARMS_LABEL : modalityLabel(p));
+  const planeTitle = (p: string): string => (p === "control_plane" && hasControlPlane && !hasRouting ? DEVICE_ALARMS_LABEL : PLANE_TITLE[p] ?? modalityLabel(p));
   const attachedCount = timeline.signals.filter((s) => s.attached && !s.kind.endsWith("_clear")).length;
 
   // INDEPENDENT evidence streams (NOC hard rule): a routing-or-device event,
@@ -715,7 +801,7 @@ export function buildRcaCase(timeline: CorrTimeline, obj: CorrObject, _seams: Re
   // MEASURED the same fault — so it never counts toward the two measurement
   // streams, and it is never an impact stream.
   const hasSecurity = (att.security ?? 0) > 0;
-  const streamCount = [hasRouting || hasDevice, (att.passive_flow ?? 0) > 0, (att.active_probe ?? 0) > 0].filter(Boolean).length;
+  const streamCount = [hasControlPlane || hasDevice, (att.passive_flow ?? 0) > 0, (att.active_probe ?? 0) > 0].filter(Boolean).length;
   const confirmed = effTier === "confirmed" && streamCount >= 2;
   const suspected = !confirmed && (effTier === "suspected" || effTier === "confirmed");
 
@@ -744,9 +830,18 @@ export function buildRcaCase(timeline: CorrTimeline, obj: CorrObject, _seams: Re
   })();
   const hasCloudEarly = cloudAppEarly !== "" || timeline.signals.some((s) => s.source === "cloud" && s.attached && !s.kind.endsWith("_clear"));
 
-  let title = headlineId !== "undetermined" ? signatureNocTitle(headlineId)
+  // No signature leads: the title names the OBSERVED kind (the server's §3.1
+  // rule), never the lane it rode — a configuration trap is control-plane
+  // evidence and it must never read as a routing change (significance PR 2).
+  // A leader none of whose REQUIRED evidence was seen (§3.3, "nearest
+  // competitor — not observed") does not name the case either: the server
+  // titles that case by the observed kind too (lab: an OSPF template ranked
+  // first on a configuration read).
+  const observedKind = observedConditionKind(timeline.signals, headline);
+  const unobservedLeader = !!headline && !!observedKind && noRequiredClauseSatisfied(headline);
+  let title = headlineId !== "undetermined" && !unobservedLeader ? signatureNocTitle(headlineId)
     : hasCloudEarly ? (cloudAppEarly ? `Cloud application issue — ${cloudAppEarly}` : "Cloud service issue")
-      : (PLANE_NOC_TITLE[dominantMeasured || dominant] ?? "Telemetry anomaly — cause undetermined");
+      : (observedKind ? kindLabel(observedKind) : "Telemetry anomaly — cause undetermined");
   if (!confirmed && hasDevice && hasRouting && /routing|network/i.test(title) && !/wan|provider|boundary/i.test(title)) title = "Device & routing change";
   // The server report's title wins (RCA document v2 §3.1: the title names the
   // OBSERVED condition; an unconfirmed hypothesis is only a suffix). One title
@@ -757,10 +852,14 @@ export function buildRcaCase(timeline: CorrTimeline, obj: CorrObject, _seams: Re
   if (serverTitle) title = serverTitle;
 
   const confidence = confirmed ? "High" : attachedCount >= 2 ? "Medium" : "Low";
-  // lifecycle (user state model): active → recovering (clears seen, still open) →
-  // recovered (object closed). Drives the RCA-state badge + the MONITOR decision.
-  const hasClears = timeline.signals.some((s) => s.kind.endsWith("_clear"));
-  const lifecycle: "active" | "recovering" | "recovered" = obj.state !== "open" ? "recovered" : hasClears ? "recovering" : "active";
+  // lifecycle (user state model): active → recovering → recovered (object
+  // closed). Drives the RCA-state badge + the MONITOR decision. "Recovering" is
+  // the SERVER's assessment (states.incident): recovery evidence about the
+  // case's own entities passed its recovery gate. A clear anywhere in the window
+  // is not enough — the window carries other devices' clears too. Without the
+  // server's assessment the page claims no recovery (significance PR 2).
+  const lifecycle: "active" | "recovering" | "recovered" = obj.state !== "open" ? "recovered"
+    : extras?.incidentState === "recovering" ? "recovering" : "active";
   // (The old single "RCA state" badge conflated lifecycle with analysis maturity;
   // the pills below now carry Incident and Analysis as independent dimensions.)
 
@@ -821,7 +920,7 @@ export function buildRcaCase(timeline: CorrTimeline, obj: CorrObject, _seams: Re
   // independent-stream components the confirm rule counts, so the summary can
   // never out-claim the verdict; streams are named in operator labels.
   const streamLabels = [
-    ...(hasRouting || hasDevice ? [modalityLabel(hasRouting ? "control_plane" : "device_telemetry")] : []),
+    ...(hasControlPlane || hasDevice ? [hasRouting ? modalityLabel("control_plane") : hasDevice ? modalityLabel("device_telemetry") : DEVICE_ALARMS_LABEL] : []),
     ...((att.passive_flow ?? 0) > 0 ? [modalityLabel("passive_flow")] : []),
     ...((att.active_probe ?? 0) > 0 ? [modalityLabel("active_probe")] : []),
     ...(hasSecurity ? [SECURITY_SOURCE_LABEL] : []),
@@ -848,7 +947,10 @@ export function buildRcaCase(timeline: CorrTimeline, obj: CorrObject, _seams: Re
   const faultPhrases: string[] = [];
   if ([...kindsSeen].some((k) => k.includes("loss"))) faultPhrases.push("packet loss");
   if ([...kindsSeen].some((k) => k.includes("latency") || k.includes("rtt") || k.includes("timeout"))) faultPhrases.push("latency");
-  if (hasRouting) faultPhrases.push("routing instability");
+  // Named by the kind: a routing-protocol event is routing instability, a link
+  // event is link instability, and anything else on the lane is neither.
+  if ([...kindsSeen].some((k) => isRoutingKind(k))) faultPhrases.push("routing instability");
+  else if (hasRouting) faultPhrases.push("link instability");
   if ([...kindsSeen].some((k) => k.includes("dns"))) faultPhrases.push("DNS trouble");
   const seamWhere = SEAM_PHRASE[owner] ?? (owner ? `the ${ownerLabel(owner).toLowerCase()} side` : "");
   const possiblyCause = !confirmed && !contradicted && headlineId !== "undetermined"
@@ -907,7 +1009,7 @@ export function buildRcaCase(timeline: CorrTimeline, obj: CorrObject, _seams: Re
         ? `A cloud issue was observed${cloudAppEarly ? ` for ${cloudAppEarly}` : ""}. ${impactLine}`
         : dominant === "active_probe"
           ? `Automated checks detected loss or latency in this window. No independent routing, device, traffic-flow, or application evidence confirmed the same failure. ${impactLine}`
-          : `Anomalous ${modalityLabel(dominant).toLowerCase()} evidence was observed in this window. No independent evidence class confirmed the same failure. ${impactLine}`;
+          : `Anomalous ${planeLabel(dominant).toLowerCase()} evidence was observed in this window. No independent evidence class confirmed the same failure. ${impactLine}`;
 
   // What the routing evidence actually was. The engine refuses a routing
   // witness that only the controller (management plane) relayed — say so,
@@ -930,7 +1032,7 @@ export function buildRcaCase(timeline: CorrTimeline, obj: CorrObject, _seams: Re
         ? `The controller reported ${routeWhat}; no router reported it directly.`
         : `${routeWhat.charAt(0).toUpperCase()}${routeWhat.slice(1)} was observed on the affected routing adjacency.`)
         : dominant === "active_probe" ? "Active-check sources reported degradation to the same target during an overlapping time window."
-          : `Anomalous ${modalityLabel(dominant).toLowerCase()} evidence was observed in the same time window and scope.`,
+          : `Anomalous ${planeLabel(dominant).toLowerCase()} evidence was observed in the same time window and scope.`,
   }];
   if (confirmed) why.push({ tone: "green", label: "Why confirmed", text: "Two independent sources measured the same fault in the same time window and affected scope." });
   else why.push({
@@ -939,11 +1041,11 @@ export function buildRcaCase(timeline: CorrTimeline, obj: CorrObject, _seams: Re
       ? "This issue currently rests on a single observation. A second, independent source is needed before the cause can be confirmed."
       : hasSecurity && streamCount < 2
         ? "A security rule or a controller's statement supports this, but it is not a measurement of the fault. Two independent measurement sources are needed to confirm."
-        : `The supporting observations come from the ${modalityLabel(dominantMeasured || dominant).toLowerCase()} evidence class. No independent routing, device, traffic-flow, or application evidence confirmed the same failure.`,
+        : `The supporting observations come from the ${planeLabel(dominantMeasured || dominant).toLowerCase()} evidence class. No independent routing, device, traffic-flow, or application evidence confirmed the same failure.`,
   });
   why.push({
     tone: "blue", label: "What would confirm it",
-    text: dominant === "active_probe" && !hasRouting && !hasDevice
+    text: dominant === "active_probe" && !hasControlPlane && !hasDevice
       ? "Identify whether the checks failed during DNS, TCP, TLS, or HTTP; validate vantage independence; and compare the incident window with real-user traffic, load-balancer health, application errors, and network telemetry."
       // Named for the protocol the case is about — the headline, then the
       // title, then the routing signal (confirmAdvice.ts, ticket P-5B357F).
@@ -1021,7 +1123,7 @@ export function buildRcaCase(timeline: CorrTimeline, obj: CorrObject, _seams: Re
     const main = p === dominant && n > 0;
     return {
       variant: main ? "main" : n > 0 ? "confirm" : "missing", dot: main ? "orange" : n > 0 ? "green" : "gray",
-      title: PLANE_TITLE[p] ?? modalityLabel(p), pill: main ? { tone: "orange", text: "Main evidence" } : n > 0 ? { tone: "green", text: "Used" } : { tone: "gray", text: "Nothing collected" },
+      title: planeTitle(p), pill: main ? { tone: "orange", text: "Main evidence" } : n > 0 ? { tone: "green", text: "Used" } : { tone: "gray", text: "Nothing collected" },
       desc: PLANE_DESC[p] ?? "", finding: n > 0 ? `${n} ${n === 1 ? "observation" : "observations"} used.` : "No telemetry from this evidence class reached the platform in this window — unavailable or not configured.",
       foot: n > 0 ? (main ? "Primary evidence for this issue" : "Supports the case") : "Coverage gap — absence is not evidence of health",
       ...(n > 0 && planeFidelity(p) ? { fidelity: planeFidelity(p) } : {}),
@@ -1058,7 +1160,7 @@ export function buildRcaCase(timeline: CorrTimeline, obj: CorrObject, _seams: Re
   const t0 = Date.parse((timeline.window_start || "").replace(" ", "T") + "Z");
   const span = Math.max(1, Date.parse((timeline.window_end || "").replace(" ", "T") + "Z") - t0);
   const lanes = new Map<string, TimelineLane>();
-  for (const p of MODALITY_ORDER) lanes.set(p, { dot: p === "control_plane" ? "orange" : p === "device_telemetry" ? "blue" : p === "passive_flow" ? "green" : "purple", label: PLANE_TITLE[p] ?? modalityLabel(p), markers: [] });
+  for (const p of MODALITY_ORDER) lanes.set(p, { dot: p === "control_plane" ? "orange" : p === "device_telemetry" ? "blue" : p === "passive_flow" ? "green" : "purple", label: planeTitle(p), markers: [] });
   // The security lane appears only when the case carries security evidence —
   // the same additive rule the evidence matrix follows, so an empty lane never
   // implies the platform was watching a class it has no feed for.
@@ -1086,10 +1188,17 @@ export function buildRcaCase(timeline: CorrTimeline, obj: CorrObject, _seams: Re
     if (hasRouting) hypotheses.push({ rank: `#${hypotheses.length + 1}`, hypo: "Customer-impacting routing issue", sub: device || "routing", conf: { tone: "gray", text: "Low" }, reason: "Possible, but peer-side or downstream evidence is missing." });
   }
 
-  // Steps come from the CAUSAL headline when the caller passed none, never from
-  // a background story.
-  const planSteps = steps.length ? steps : (headline?.firstSteps ?? []);
-  const nextActions: NextAction[] = (planSteps.length ? planSteps.slice(0, 5).map((s, i) => ({ badge: i === 0 ? "INVESTIGATE" : "CHECK", text: s })) : [
+  // Steps pass the SERVER's evidence gate, never straight from a template: a
+  // template's first steps are stored even on a hypothesis below the floor
+  // with no evidence behind it (lab: EXSTART/MTU advice on a config read). The
+  // server plan (next_actions) keeps a step only when the evidence family it
+  // interrogates took part in this case. `steps` is the caller's own, already
+  // gated list; with neither, the page prints the generic check, never the raw
+  // template steps (significance PR 2).
+  const planned: GatedAction[] = extras?.gatedActions ?? steps.map((s) => ({ action: s }));
+  const nextActions: NextAction[] = (planned.length ? planned.slice(0, 5).map((a, i) => ({
+    badge: a.purpose === "monitoring" ? "MONITOR" : i === 0 ? "INVESTIGATE" : "CHECK", text: a.action,
+  })) : [
     { badge: "INVESTIGATE", text: "Check the affected device/interface state and recent changes around the event window." },
   ]);
   if (!confirmed) nextActions.push({ badge: "HOLD", tone: "green", text: "Hold ticketing/escalation until a second independent source confirms the fault." });
@@ -1101,7 +1210,9 @@ export function buildRcaCase(timeline: CorrTimeline, obj: CorrObject, _seams: Re
 
   const subtitle = confirmed ? "Independent evidence across multiple planes"
     : (hasDevice && hasRouting) ? "Device-health and routing/link evidence"
-      : hasRouting ? "Routing/link evidence" : "Limited evidence — single source";
+      : hasRouting ? "Routing/link evidence"
+        : (hasDevice && hasControlPlane) ? "Device-health evidence and device alarms"
+          : hasControlPlane ? "Device alarms" : "Limited evidence — single source";
 
   // ── cloud projection (#81 P3G 1c) — additive. Surface the app / resources /
   // config-changes the object carries on the cloud plane, and whether an
@@ -1323,7 +1434,7 @@ export function buildRcaCase(timeline: CorrTimeline, obj: CorrObject, _seams: Re
     cloud,
     appImpact,
     debug: {
-      accounting: timeline.signals.filter((s) => s.attached && !s.kind.endsWith("_clear")).slice(0, 8).map((s) => ({ signal: kindLabel(s.kind), used: { tone: "green", text: "Used" }, weight: "—", reason: `Attached ${isRoutingKind(s.kind) ? "routing/link" : modalityLabel(s.modality_class).toLowerCase()} evidence.` })),
+      accounting: timeline.signals.filter((s) => s.attached && !s.kind.endsWith("_clear")).slice(0, 8).map((s) => ({ signal: kindLabel(s.kind), used: { tone: "green", text: "Used" }, weight: "—", reason: `Attached ${isRoutingKind(s.kind) ? "routing/link" : observationClassLabel(s).toLowerCase()} evidence.` })),
       promotion: [
         { k: "Observed threshold", v: "1 trusted event" }, { k: "Suspected threshold", v: "localized object" },
         { k: "Probable threshold", v: "2 independent sources" }, { k: "Confirmed threshold", v: "2 independent measurement sources" },

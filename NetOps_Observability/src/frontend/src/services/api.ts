@@ -1286,6 +1286,11 @@ export type RcaReportJson = {
   states?: RcaReportStatesLite;
   times?: RcaReportTimesLite;
   promotion?: RcaPromotionStatus;
+  // The report's title (RCA v2 §3.1 title rule) and its evidence-gated action
+  // plan (rca_actions.go planActions) — both read by the case page through
+  // caseExtrasFromReport, which validates them.
+  title?: unknown;
+  next_actions?: unknown;
   [k: string]: unknown;
 };
 
