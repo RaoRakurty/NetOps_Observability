@@ -36,7 +36,16 @@ type Principal struct {
 	// cross (operator) caller never sees.
 	Deny           bool
 	ExcludeTenants []string
+	// CanSeeUsernames is the username gate (owner decision 2026-12-03): an
+	// administrator or the Auditor reads an acknowledger's name; everyone else
+	// reads MaskedActor. Resolved by the composition root (canSeeUsernames).
+	CanSeeUsernames bool
 }
+
+// MaskedActor is how an acknowledger reads for a caller behind the username
+// gate, and for a person the caller may not see (another workspace's account,
+// a removed one). A raw principal id is never returned.
+const MaskedActor = "a user"
 
 // visible applies the operator restriction to a row a scope returned.
 func (p Principal) visible(e Episode) bool {
@@ -56,6 +65,10 @@ type APIDeps struct {
 	Authz      func(w http.ResponseWriter, r *http.Request, write bool) (Principal, bool)
 	WriteJSON  func(w http.ResponseWriter, status int, v any)
 	WriteError func(w http.ResponseWriter, status int, err error)
+	// ActorName resolves an acknowledger's principal id to the name an allowed
+	// caller reads, or "" when that person is outside the caller's scope or no
+	// longer exists (optional; nil reads MaskedActor for everyone).
+	ActorName func(r *http.Request, id string) string
 	// ConfiguredLanes reports which lanes (LaneChat, LanePaging, LaneEmail,
 	// LaneSMS) ONE tenant has configured right now, for the policy view
 	// (optional; nil shows none). Called with the caller's own tenant only.
@@ -186,7 +199,7 @@ func (a *API) HandleEpisodes(w http.ResponseWriter, r *http.Request) {
 	out := make([]Episode, 0, len(eps))
 	for _, e := range eps {
 		if p.visible(e) {
-			out = append(out, e)
+			out = append(out, a.present(r, p, e))
 		}
 	}
 	a.d.WriteJSON(w, http.StatusOK, map[string]any{"episodes": out})
@@ -245,7 +258,7 @@ func (a *API) getEpisode(w http.ResponseWriter, r *http.Request, id string) {
 		a.d.WriteError(w, http.StatusNotFound, errNoEpisode)
 		return
 	}
-	a.d.WriteJSON(w, http.StatusOK, ep)
+	a.d.WriteJSON(w, http.StatusOK, a.present(r, p, ep))
 }
 
 func (a *API) ackEpisode(w http.ResponseWriter, r *http.Request, id string) {
@@ -276,7 +289,7 @@ func (a *API) ackEpisode(w http.ResponseWriter, r *http.Request, id string) {
 		a.d.WriteError(w, http.StatusNotFound, errNoEpisode)
 		return
 	}
-	a.d.WriteJSON(w, http.StatusOK, ep)
+	a.d.WriteJSON(w, http.StatusOK, a.present(r, p, ep))
 }
 
 // Ack records who acknowledged an episode. The write goes to the episode's OWN
@@ -328,4 +341,22 @@ func readAckNote(w http.ResponseWriter, r *http.Request) (string, error) {
 		return "", errors.New("the acknowledgement body is not valid JSON")
 	}
 	return in.Note, nil
+}
+
+// present applies the username gate to an episode on its way out: the stored
+// acknowledger is a principal id, and it leaves as a name (an allowed caller,
+// a person inside the caller's scope) or as MaskedActor — never as the id.
+func (a *API) present(r *http.Request, p Principal, e Episode) Episode {
+	id := strings.TrimSpace(e.AckedBy)
+	if id == "" {
+		e.AckedBy = ""
+		return e
+	}
+	e.AckedBy = MaskedActor
+	if p.CanSeeUsernames && a.d.ActorName != nil {
+		if n := clean(a.d.ActorName(r, id), 128); n != "" && n != id {
+			e.AckedBy = n
+		}
+	}
+	return e
 }
