@@ -255,7 +255,11 @@ func (s *Syncer) checkClaimed(ctx context.Context, dev configstore.Device, tenan
 		return s.eval.record(ctx, v)
 	}
 
+	pullStart := s.now()
 	running, vendor, err := s.d.Reader.ReadRunning(ctx, dev)
+	// Our own session on the device, successful or not (a refused login still
+	// raises the controller's login event): hints it causes are self-echoes.
+	s.eval.own.note(stateKey{tenant, dev.ID}, pullStart, s.now())
 	if err != nil {
 		v := base
 		v.State, v.GoldenSHA = StateUnknown, golden.SHA
