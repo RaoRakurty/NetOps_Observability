@@ -9920,7 +9920,8 @@ func (s *server) buildAdvisoryExposure() {
 // buildAdvisoryExposureChecker builds the A4 feature-presence checker: the
 // reviewed, embedded predicate set; the tenant-scoped config-backup reader;
 // and the read-only show-command runner over the backup login's SSH gateway
-// (allowlisted commands only, bounded, cached per sync cycle, audited). A
+// (any read-only show command the rule-based validator accepts, taken only from
+// curated predicate data; bounded, cached per sync cycle, audited). A
 // failure is logged and leaves exposure unchecked — never "not configured".
 func (s *server) buildAdvisoryExposureChecker() *exposure.Checker {
 	reg := vendorprofile.Default()
@@ -9998,7 +9999,7 @@ func (s *server) advisoryShowFamily(_ context.Context, tenant, deviceID string) 
 	return string(fam), nil
 }
 
-// advisoryShowRun runs ONE allowlisted read-only command through the SAME SSH
+// advisoryShowRun runs ONE validated read-only command through the SAME SSH
 // gateway, host-key custody and least-privilege login config capture uses.
 func (s *server) advisoryShowRun(ctx context.Context, tenant, deviceID, command string, interactive bool, maxBytes int64) (string, error) {
 	d, err := s.advisoryShowDevice(tenant, deviceID)
@@ -10015,8 +10016,9 @@ func (s *server) advisoryShowRun(ctx context.Context, tenant, deviceID, command 
 	return gw.Run(ctx, d, command, maxBytes)
 }
 
-// advisoryShowAudit records one read-only check: command id, device, outcome,
-// duration — never the output.
+// advisoryShowAudit records one read-only check: the command text (curated
+// repository data, never device or advisory text) and its SHA-256, the shortcut
+// id when there is one, device, outcome, duration — never the output.
 func (s *server) advisoryShowAudit(ev exposure.ShowAuditEvent) {
 	if s.audit == nil {
 		return
@@ -10026,6 +10028,7 @@ func (s *server) advisoryShowAudit(ev exposure.ShowAuditEvent) {
 		Method: "WORKER", Path: "/api/devices/" + ev.DeviceID + "/advisory-check",
 		Status: http.StatusOK, Decision: "allow",
 		Detail: map[string]any{"action": "advisory.show_command", "device": ev.DeviceID, "command_id": ev.CommandID,
+			"command": ev.Command, "command_sha256": ev.CommandHash,
 			"outcome": ev.Outcome, "duration_ms": ev.Duration.Milliseconds()},
 	})
 }

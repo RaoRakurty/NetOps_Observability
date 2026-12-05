@@ -232,6 +232,9 @@ type Evaluator struct {
 	deps     Deps
 	producer *secbus.Producer
 	touches  touchBuffer
+	// own records Correlix's own device sessions (sync checks and backups) so
+	// the change hints they cause are not turned into more pulls (ownsessions.go).
+	own ownSessions
 }
 
 // New builds an Evaluator, failing CLOSED on an incomplete Deps.
@@ -277,6 +280,11 @@ func (e *Evaluator) Metrics() *Metrics {
 // to keep the ONE sealed observed copy the diff view reads. Nothing here logs it
 // or puts it on the bus.
 func (e *Evaluator) Observe(ctx context.Context, ev configstore.CaptureEvent) configstore.DriftVerdict {
+	// A backup capture is one of our own sessions on the device: the config
+	// trap and controller login it causes must not schedule another pull.
+	if !ev.CapturedAt.IsZero() {
+		e.own.note(stateKey{NormTenant(ev.Tenant), ev.Device.ID}, ev.CapturedAt.Add(-time.Minute), ev.CapturedAt)
+	}
 	timeline, added, removed := e.classify(ev)
 	// The automatic baseline's capture is in_sync, but a change since the
 	// previous capture is still a change (see the header).

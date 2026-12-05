@@ -19,7 +19,8 @@ func shippedOpts() LoadOptions {
 }
 
 // TestShippedPredicatesLoad — the reviewed set loads, every document carries
-// its vendor provenance, and every show command it names is allowlisted.
+// its vendor provenance, and every show command it names resolves to a command
+// the read-only validator accepts (a shortcut id that exists, or literal text).
 func TestShippedPredicatesLoad(t *testing.T) {
 	s, err := LoadShipped(shippedOpts())
 	if err != nil {
@@ -36,11 +37,18 @@ func TestShippedPredicatesLoad(t *testing.T) {
 		}
 		for _, c := range p.Checks {
 			if c.Method == MethodShowCommand {
-				cmd, ok := reg.AdvisoryShowCommand(c.CommandID)
-				if !ok {
-					t.Errorf("%s: command %s not allowlisted", p.ID, c.CommandID)
+				text := c.Command
+				if (c.CommandID == "") == (c.Command == "") {
+					t.Errorf("%s: a show check must carry exactly one of a shortcut id or command text", p.ID)
 				}
-				if err := vendorprofile.ValidateAdvisoryShowCommand(cmd.Command); err != nil {
+				if c.CommandID != "" {
+					cmd, ok := reg.AdvisoryShowCommand(c.CommandID)
+					if !ok {
+						t.Errorf("%s: shortcut %s does not exist", p.ID, c.CommandID)
+					}
+					text = cmd.Command
+				}
+				if err := vendorprofile.ValidateAdvisoryShowCommand(text); err != nil {
 					t.Errorf("%s: %v", p.ID, err)
 				}
 			}
@@ -132,6 +140,34 @@ func TestLoadRefusesMalformedDocuments(t *testing.T) {
 			d["checks"] = []any{map[string]any{"method": "show_command", "command": "acme.reload", "dialects": []string{"cisco-ios"},
 				"exposed_when": map[string]any{"present": map[string]any{"pattern": "x"}}}}
 		},
+		"show and command": func(d map[string]any) {
+			d["checks"] = []any{map[string]any{"method": "show_command", "command": "acme.show", "show": "show snmp user",
+				"dialects": []string{"cisco-ios"}, "exposed_when": map[string]any{"present": map[string]any{"pattern": "x"}}}}
+		},
+		"show_command w/o either": func(d map[string]any) {
+			d["checks"] = []any{map[string]any{"method": "show_command", "dialects": []string{"cisco-ios"},
+				"exposed_when": map[string]any{"present": map[string]any{"pattern": "x"}}}}
+		},
+		"show: tech-support": func(d map[string]any) {
+			d["checks"] = []any{map[string]any{"method": "show_command", "show": "show tech-support", "dialects": []string{"cisco-ios"},
+				"exposed_when": map[string]any{"present": map[string]any{"pattern": "x"}}}}
+		},
+		"show: redirect filter": func(d map[string]any) {
+			d["checks"] = []any{map[string]any{"method": "show_command", "show": "show run | redirect flash:x", "dialects": []string{"cisco-ios"},
+				"exposed_when": map[string]any{"present": map[string]any{"pattern": "x"}}}}
+		},
+		"show: not a show verb": func(d map[string]any) {
+			d["checks"] = []any{map[string]any{"method": "show_command", "show": "copy run start", "dialects": []string{"cisco-ios"},
+				"exposed_when": map[string]any{"present": map[string]any{"pattern": "x"}}}}
+		},
+		"show: chaining": func(d map[string]any) {
+			d["checks"] = []any{map[string]any{"method": "show_command", "show": "show run ; reload", "dialects": []string{"cisco-ios"},
+				"exposed_when": map[string]any{"present": map[string]any{"pattern": "x"}}}}
+		},
+		"config w/ show": func(d map[string]any) { d["checks"].([]any)[0].(map[string]any)["show"] = "show snmp user" },
+		"statement w/ show": func(d map[string]any) {
+			d["checks"] = []any{map[string]any{"method": "vendor_statement", "show": "show snmp user"}}
+		},
 		"raw command text": func(d map[string]any) {
 			d["checks"] = []any{map[string]any{"method": "show_command", "command": "show running-config", "dialects": []string{"cisco-ios"},
 				"exposed_when": map[string]any{"present": map[string]any{"pattern": "x"}}}}
@@ -197,5 +233,28 @@ func TestShowOnlyNotConfiguredCheckLoads(t *testing.T) {
 	p, _ := s.Lookup("acme-sa-1")
 	if p.Checks[0].Exposed != nil || p.Checks[0].NotConfigured == nil || p.Checks[0].CommandID != "acme.show" {
 		t.Fatalf("unexpected check %+v", p.Checks[0])
+	}
+}
+
+// TestShowCommandByTextLoadsWithoutAShortcut — owner 2026-12-03: a predicate
+// may carry ANY read-only show command as text; it needs no vendor-profile row
+// (no CommandExists at all), only the rule-based validator's approval.
+func TestShowCommandByTextLoadsWithoutAShortcut(t *testing.T) {
+	d := goodDoc()
+	d["checks"] = []any{map[string]any{"method": "show_command", "show": "show running-config | include ip http",
+		"dialects":     []string{"cisco-ios"},
+		"exposed_when": map[string]any{"present": map[string]any{"pattern": "^ip http server$"}}}}
+	b, err := json.Marshal(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := Load(fstest.MapFS{"d/acme-sa-1.json": &fstest.MapFile{Data: b}}, "d", LoadOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, _ := s.Lookup("acme-sa-1")
+	c := p.Checks[0]
+	if c.Command != "show running-config | include ip http" || c.CommandID != "" || c.Exposed == nil {
+		t.Fatalf("unexpected check %+v", c)
 	}
 }
