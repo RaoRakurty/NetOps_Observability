@@ -62,24 +62,28 @@ operator can override it with the device label `device_type`.
 ## What every recognized device gets
 
 The `generic` SNMP profile carries enterprise number 0 and applies to every
-device. It reads 33 objects from standard MIBs. No configuration selects it.
+device. It reads 42 objects from standard MIBs. No configuration selects it.
 
 | Family | Metrics |
 |---|---|
 | System | `device_sysuptime` |
-| Interface state | `device_if_oper_status`, `device_if_admin_status`, `device_if_last_change`, `device_if_speed` |
+| Interface state | `device_if_admin_status`, `device_if_oper_status`, `device_if_last_change`, `device_if_speed`, `device_if_mtu` |
 | Interface traffic | `device_if_in_octets`, `device_if_out_octets` (both `ifHC*` 64-bit counters) |
 | Interface errors | `device_if_in_errors`, `device_if_out_errors`, `device_if_in_discards`, `device_if_out_discards`, `device_if_fcs_errors` |
 | Interface packet mix | unicast, multicast and broadcast counters in each direction |
-| Host resources | `device_cpu_percent` (`hrProcessorLoad`) |
+| Host resources | `device_cpu_percent` (`hrProcessorLoad`), `device_mem_total_kb` (`hrMemorySize`), `device_storage_size`, `device_storage_used` (`hrStorageTable`) |
 | Environment | `device_sensor_value` (`entPhySensorValue`) |
-| BGP | `device_bgp_peer_state`, `device_bgp_fsm_transitions`, `device_bgp_in_updates` (BGP4-MIB) |
+| BGP | `device_bgp_peer_state`, `device_bgp_fsm_transitions`, `device_bgp_in_updates`, `device_bgp_peer_remote_as`, `device_bgp_local_as` (BGP4-MIB) |
 | OSPF | `device_ospf_nbr_state`, `device_ospf_if_state`, `device_ospf_area`, `device_ospf_lsdb_count`, `device_ospf_spf_runs_total`, `device_ospf_if_hello_seconds`, `device_ospf_if_dead_seconds` |
 | Power over Ethernet | `device_poe_port_detection_status`, `device_poe_port_power_class`, `device_poe_pse_consumption_watts` |
 
-The three BGP metrics carry `owner: gnmi`. On a device labelled `gnmi: "true"`
-the SNMP collector withholds them and gNMI serves them instead. On every other
-device SNMP serves them. See
+The interface state, traffic, error, discard and packet-mix counters,
+`device_cpu_percent`, `device_bgp_peer_state` and `device_bgp_fsm_transitions`
+carry `owner: gnmi`. On a device labelled `gnmi: "true"` the SNMP collector
+withholds them and gNMI serves them instead. On every other device SNMP serves
+them. `device_if_speed`, `device_if_mtu`, `device_if_last_change`,
+`device_if_fcs_errors` and `device_bgp_in_updates` have no gNMI source, so SNMP
+keeps serving them on every device. See
 [Set up gNMI streaming telemetry](/onboard-devices/streaming-gnmi).
 
 ## Vendor metric packs
@@ -91,13 +95,14 @@ The source states why in each case.
 
 | Vendor | Extra metrics |
 |---|---|
-| Cisco | `device_cpu_percent`, `device_mem_used_bytes`, `device_temp_celsius` |
-| Juniper | `device_cpu_percent`, `device_mem_percent`, `device_temp_celsius` |
+| Cisco | `device_cpu_percent`, `device_cpu_1min_percent`, `device_mem_used_bytes`, `device_mem_free_bytes` (memory % is derived from these two), `device_temp_celsius`, `device_temp_state`, `device_fan_state`, `device_psu_state` |
+| Juniper | `device_cpu_percent`, `device_mem_percent`, `device_temp_celsius`, `device_dram_bytes` |
+| Nokia | `device_cpu_percent`, `device_mem_used_kb`, `device_mem_available_kb`, `device_temp_celsius` (TIMETRA MIBs; SR Linux has no HOST-RESOURCES) |
 | Huawei | `device_cpu_percent`, `device_mem_percent`, `device_temp_celsius` |
 | Extreme | `device_cpu_percent`, `device_mem_free_kb`, `device_temp_celsius` |
 | MikroTik | `device_temp_celsius`, `device_cpu_temp_celsius`, `device_voltage_dv` |
-| Fortinet | `device_fw_cpu_pct`, `device_fw_mem_pct`, `device_fw_session_active` |
-| Palo Alto | `device_fw_session_active`, `device_fw_session_max`, `device_fw_session_util_pct`, `device_fw_ha_state`, `device_fw_gp_tunnels` |
+| Fortinet | `device_cpu_percent`, `device_mem_percent`, `device_mem_total_kb`, `device_disk_used_mb`, `device_disk_capacity_mb`, `device_session_count` |
+| Palo Alto | `device_fw_session_active`, `device_fw_session_max`, `device_fw_session_util_pct`, `device_fw_ha_state`, `device_fw_gp_tunnels`, and the same session and HA values as `device_session_count`, `device_session_max`, `device_session_util_percent`, `device_ha_state` |
 | Check Point | `device_fw_cpu_pct`, `device_fw_mem_active_bytes`, `device_fw_conns` |
 | F5 | eight `device_lb_*` metrics: virtual-server and pool-member availability, pool and client connections, trunk status and member counts, memory used |
 | Arista | none. CPU, memory and temperature come from HOST-RESOURCES-MIB and ENTITY-SENSOR-MIB, which the generic profile already reads. |
@@ -106,13 +111,24 @@ The source states why in each case.
 | Ubiquiti | none. UniFi device health lives in the controller API, not in device SNMP. |
 | Aruba, Ruckus | none. Wired uplink ports come from the generic floor; wireless radio and client metrics are a separate family. |
 
-Nokia, HP, Linux and Net-SNMP are recognized as vendors but have no SNMP metric
-pack at all. Those devices get the generic profile only.
+HP, Linux and Net-SNMP are recognized as vendors but have no SNMP metric pack
+at all. Those devices get the generic profile only.
 
 To add an OID for a platform, extend a profile from
 **Administration → Discovery → SNMP Profiles → Profiles**, or supply a
-JSON file at `SNMP_PROFILES_FILE`. A file profile whose name matches a built-in
-replaces it.
+JSON overlay at `SNMP_PROFILES_FILE`. The shipped overlay is empty. A file
+profile whose name matches a built-in is merged into it, row by row:
+
+- A row with a built-in metric's name replaces that row in place.
+- A row with a new name is added.
+- A built-in row the file does not mention keeps being polled.
+- `"disabled": true` on a row stops polling the built-in row of that name.
+- `"replace": true` on a profile replaces the whole built-in profile.
+
+Each replaced, disabled or replacing row is written to the collector log when
+the file loads. Before this release a matching file profile always replaced
+the built-in one, so a file written for that behaviour now also gets the
+built-in rows it never listed. Add `"replace": true` to keep the old result.
 
 ## Device configuration templates
 

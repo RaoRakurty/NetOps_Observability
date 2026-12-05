@@ -108,3 +108,48 @@ def test_h11_normal_dom_line_still_classifies_the_same():
     for msg, want in cases:
         s = port_event_signal(ev(msg), "t1", T0)
         assert s is not None and s.kind == want, f"{msg!r} → {s.kind if s else None}, want {want}"
+
+
+# ── audit D4: the port token never swallows the delimiter after it ───────────
+
+
+def test_d4_cisco_sff8472_line_names_the_port_without_its_colon():
+    """The real IOS/IOS-XE DOM threshold line puts a colon straight after the
+    port. `[\\w./:-]+` captured it, so the signal's entity was `leaf1:Te1/0/1:`
+    — an interface id no link signal of Te1/0/1 shares, so the optic and the
+    link it degraded never joined."""
+    line = ("%SFF8472-5-THRESHOLD_VIOLATION: Te1/0/1: Rx power low alarm; "
+            "Operating value: -23.5 dBm, Threshold value: -20.0 dBm.")
+    s = port_event_signal(ev(line), "t1", T0)
+    assert s is not None and s.kind == "dom_rx_power_low"
+    assert s.entity_id == "leaf1:Te1/0/1"
+    assert s.attrs["interface"] == "Te1/0/1"
+
+
+def test_d4_port_token_keeps_inner_separators_and_drops_trailing_ones():
+    """Multi-vendor: `.` and `:` survive only between word characters — the
+    subinterface dot and the Juniper channelisation colon are part of the name;
+    a sentence-ending period or a field colon is not."""
+    cases = [
+        # (message, expected port)
+        ("Rx power low alarm on Te1/0/1: check optic", "Te1/0/1"),          # Cisco, colon delimiter
+        ("Rx power low alarm on Ethernet1/1.", "Ethernet1/1"),              # Arista/NX-OS, end of sentence
+        ("Rx power low alarm on xe-0/0/0:1", "xe-0/0/0:1"),                 # Junos channelised port
+        ("Rx power low alarm on xe-0/0/0:1: lane 2", "xe-0/0/0:1"),         # ... then a delimiter
+        ("Rx power low alarm on Gi0/0/0.100", "Gi0/0/0.100"),               # IOS subinterface
+        ("Rx power low alarm on et-0/0/2:3.0, threshold", "et-0/0/2:3.0"),  # Junos channel + unit
+        ("Rx power low alarm on Ethernet5/1/2", "Ethernet5/1/2"),           # breakout as slashes
+    ]
+    for msg, want in cases:
+        s = port_event_signal(ev(msg), "t1", T0)
+        assert s is not None and s.kind == "dom_rx_power_low", msg
+        assert s.attrs["interface"] == want, f"{msg!r} → {s.attrs['interface']!r}, want {want!r}"
+        assert s.entity_id == f"leaf1:{want}"
+
+
+def test_d4_port_regex_stays_linear_on_separator_runs():
+    """H11 discipline for the new token: a long run of separators after a
+    port prefix must not backtrack."""
+    text = "Rx power low alarm on Te1" + ".:" * 4000 + "x"
+    elapsed = min(_measure(lambda: port_event_signal(ev(text), "t1", T0)) for _ in range(3))
+    assert elapsed < 0.05, f"classifier took {elapsed:.3f}s"

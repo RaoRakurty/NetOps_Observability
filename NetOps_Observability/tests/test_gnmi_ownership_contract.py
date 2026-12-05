@@ -129,6 +129,38 @@ def snmp_owners() -> dict[str, dict[str, str]]:
     return out
 
 
+# The SNMP profile overlay files a deployment actually loads (SNMP_PROFILES_FILE,
+# /config/snmp_profiles.json): Compose mounts src/config, Helm ships the staged
+# copy in its ConfigMap.
+SHIPPED_PROFILE_OVERLAYS = [
+    os.path.join(ROOT, "src", "config", "snmp_profiles.json"),
+    os.path.join(ROOT, "deployment", "helm", "correlix", "files", "config", "snmp_profiles.json"),
+]
+
+
+def test_shipped_profile_overlays_are_empty():
+    """Everything here proves the contract against builtinProfiles() — which is
+    only what RUNS while the shipped overlay adds nothing to it.
+
+    Audit D3 (2026-12-05): the shipped JSON carried its own copies of the
+    generic/cisco/arista/juniper/fortinet profiles, and at the time a same-named
+    file profile REPLACED the built-in. Every install therefore ran interface
+    rows with no gNMI Owner (both transports emitted them on a gNMI device), an
+    Arista temperature row no gnmic subscription covers, and no FCS/ifLastChange/
+    PoE rows at all — while this file, reading profiles.go, passed. Product rows
+    belong in profiles.go; the shipped file is the operator's empty overlay.
+    """
+    import json
+
+    for path in SHIPPED_PROFILE_OVERLAYS:
+        with open(path) as fh:
+            data = json.load(fh)
+        assert data == [], (
+            f"{os.path.relpath(path, ROOT)} carries {len(data)} profile(s): the "
+            "ownership contract is proven against builtinProfiles() only, so a row "
+            "shipped in the overlay runs unchecked. Move it into profiles.go.")
+
+
 # ── the invariant ─────────────────────────────────────────────────────────────
 
 def test_gated_families_are_snmp_owned_everywhere():
@@ -267,10 +299,11 @@ def test_interface_families_gnmi_cannot_supply_stay_snmp_owned():
 
 # gnmic target → the SNMP profiles selectProfiles() would apply to that device
 # (the generic floor always, plus the vendor profile matching its sysObjectID
-# enterprise). Nokia SR Linux has no vendor profile; Arista's is registered but
-# empty. This is what decides what a target LOSES by being labelled gNMI-capable:
-# only families some applicable SNMP profile was actually emitting.
-VENDOR_SNMP_PROFILES = {"nokia": {"generic"}, "arista": {"generic", "arista"}}
+# enterprise). Nokia's profile carries the TIMETRA native CPU/memory/temperature
+# rows (moved in from the retired shipped JSON, audit D3); Arista's is registered
+# but empty. This is what decides what a target LOSES by being labelled
+# gNMI-capable: only families some applicable SNMP profile was actually emitting.
+VENDOR_SNMP_PROFILES = {"nokia": {"generic", "nokia"}, "arista": {"generic", "arista"}}
 
 # The vendor each subscription belongs to, taken from the vendor-tag processors
 # so the two cannot disagree (a subscription missing from vendor-arista/-nokia

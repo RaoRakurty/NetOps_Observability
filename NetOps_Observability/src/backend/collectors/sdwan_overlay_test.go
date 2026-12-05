@@ -659,17 +659,140 @@ func TestCollectorCycleOverAMixedEstate(t *testing.T) {
 // reports used/free bytes) ───────────────────────────────────────────────────
 
 func TestDerivedMemPercent(t *testing.T) {
-	got := derivedMemPercent("r1", "cisco",
-		map[string]int64{"1": 750, "11": 10, "2": 5, "3": 0},
-		map[string]int64{"1": 250, "11": 90, "3": 0}, 1000)
+	got, events := derivedMemPercent("r1", "cisco",
+		map[string]int64{"1": 750, "11": 10, "2": 5, "3": 0, "4": 1},
+		map[string]int64{"1": 250, "11": 90, "3": 0, "4": 2}, 1000)
 	want := []string{
 		`device_mem_percent{device="r1",vendor="cisco",index="1",source="derived"} 75.00 1000`,
 		`device_mem_percent{device="r1",vendor="cisco",index="11",source="derived"} 10.00 1000`,
+		`device_mem_percent{device="r1",vendor="cisco",index="4",source="derived"} 33.33 1000`,
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 	// Pool 2 (no free half) and pool 3 (zero total) yield nothing — never a guess.
+
+	// Audit D5: every derived line has its bus event — same pool, same value at
+	// the line's precision, the canonical device_resource shape the engine reads.
+	wantEv := []struct {
+		index string
+		value float64
+	}{{"1", 75}, {"11", 10}, {"4", 33.33}}
+	if len(events) != len(wantEv) {
+		t.Fatalf("events = %d, want %d: %+v", len(events), len(wantEv), events)
+	}
+	for i, w := range wantEv {
+		ev := events[i]
+		if ev.Metric != "device_mem_percent" || ev.SignalFamily != "device_resource" || ev.Unit != "percent" ||
+			ev.Device != "r1" || ev.Vendor != "cisco" || ev.Index != w.index || ev.Value != w.value ||
+			ev.CollectionPath != "snmp_poll" || ev.ModalityClass != "device_telemetry" || ev.ObserverType != "device" ||
+			ev.TS != "1970-01-01T00:00:01Z" {
+			t.Errorf("event %d = %+v, want index %s value %v", i, ev, w.index, w.value)
+		}
+	}
+}
+
+// Audit D5, end to end over a fake agent: a classic Cisco box answering only
+// CISCO-MEMORY-POOL used/free produces the device_mem_percent bus event the
+// engine scores — not only the VictoriaMetrics line.
+func TestPollDeviceForwardsDerivedCiscoMemoryToTheBus(t *testing.T) {
+	used := []int{1, 3, 6, 1, 4, 1, 9, 9, 48, 1, 1, 1, 5}
+	free := []int{1, 3, 6, 1, 4, 1, 9, 9, 48, 1, 1, 1, 6}
+	table := agentTable(9)
+	table[dottedOID(used, 1)] = intVal(600)
+	table[dottedOID(free, 1)] = intVal(400)
+	addr := fakeUDPAgent(t, table)
+
+	c := NewSNMPMetrics(func() []Target { return nil }).(*metricsCollector)
+	c.profiles = []SNMPProfile{{Name: "cisco", Enterprise: 9, Metrics: []SNMPMetric{
+		{Name: "device_mem_used_bytes", OID: used, Table: true},
+		{Name: "device_mem_free_bytes", OID: free, Table: true},
+	}}}
+	r := c.pollDevice(context.Background(), Target{ID: "r1", Address: addr, Community: "public"})
+
+	var line string
+	for _, l := range r.lines {
+		if strings.HasPrefix(l, "device_mem_percent{") {
+			line = l
+		}
+	}
+	if !strings.Contains(line, `index="1",source="derived"} 60.00`) {
+		t.Fatalf("derived VM line missing: %q\n%s", line, strings.Join(r.lines, "\n"))
+	}
+	var got []MetricEvent
+	for _, ev := range r.events {
+		if ev.Metric == "device_mem_percent" {
+			got = append(got, ev)
+		}
+	}
+	if len(got) != 1 || got[0].Value != 60 || got[0].Index != "1" || got[0].Device != "r1" || got[0].Vendor != "cisco" {
+		t.Fatalf("device_mem_percent bus events = %+v, want one 60%% event for pool 1", got)
+	}
+	// The used/free byte counters themselves stay VictoriaMetrics-only.
+	for _, ev := range r.events {
+		if ev.Metric == "device_mem_used_bytes" || ev.Metric == "device_mem_free_bytes" {
+			t.Errorf("%s reached the bus; only the derived percentage is RCA evidence", ev.Metric)
+		}
+	}
+}
+
+// A device that reports a native device_mem_percent is never given a derived one
+// on either lane, and a gNMI-owned memory family is withheld on a gNMI device.
+func TestDerivedMemoryYieldsToNativeAndToGNMI(t *testing.T) {
+	used := []int{1, 3, 6, 1, 4, 1, 9, 9, 48, 1, 1, 1, 5}
+	free := []int{1, 3, 6, 1, 4, 1, 9, 9, 48, 1, 1, 1, 6}
+	native := []int{1, 3, 6, 1, 4, 1, 9, 9, 999, 1}
+	table := agentTable(9)
+	table[dottedOID(used, 1)] = intVal(600)
+	table[dottedOID(free, 1)] = intVal(400)
+	table[dottedOID(native, 1)] = intVal(42)
+	addr := fakeUDPAgent(t, table)
+
+	poll := func(metrics []SNMPMetric, tg Target) deviceOutcome {
+		c := NewSNMPMetrics(func() []Target { return nil }).(*metricsCollector)
+		c.profiles = []SNMPProfile{{Name: "cisco", Enterprise: 9, Metrics: metrics}}
+		return c.pollDevice(context.Background(), tg)
+	}
+	memRows := []SNMPMetric{
+		{Name: "device_mem_used_bytes", OID: used, Table: true},
+		{Name: "device_mem_free_bytes", OID: free, Table: true},
+	}
+	countDerived := func(r deviceOutcome) (lines, events int) {
+		for _, l := range r.lines {
+			if strings.Contains(l, `source="derived"`) {
+				lines++
+			}
+		}
+		for _, ev := range r.events {
+			if ev.Metric == "device_mem_percent" && ev.Value == 60 {
+				events++
+			}
+		}
+		return lines, events
+	}
+	hasLine := func(r deviceOutcome, prefix string) bool {
+		for _, l := range r.lines {
+			if strings.HasPrefix(l, prefix) {
+				return true
+			}
+		}
+		return false
+	}
+	withNative := append([]SNMPMetric{{Name: "device_mem_percent", OID: native, Table: true}}, memRows...)
+	r := poll(withNative, Target{ID: "r1", Address: addr, Community: "public"})
+	if !hasLine(r, "device_mem_percent{") || !hasLine(r, "device_mem_used_bytes{") {
+		t.Fatalf("the poll did not walk the rows (vacuous): %v", r.lines)
+	}
+	if l, e := countDerived(r); l != 0 || e != 0 {
+		t.Errorf("native memory %% present: derived lines=%d events=%d, want 0/0", l, e)
+	}
+	r = poll(memRows, Target{ID: "r1", Address: addr, Community: "public", GNMICapable: true})
+	if !hasLine(r, "device_mem_used_bytes{") {
+		t.Fatalf("the gNMI device's used/free rows were not walked (vacuous): %v", r.lines)
+	}
+	if l, e := countDerived(r); l != 0 || e != 0 {
+		t.Errorf("gNMI device owns memory: derived lines=%d events=%d, want 0/0", l, e)
+	}
 }
 
 func TestOSPFNeighborAddr(t *testing.T) {

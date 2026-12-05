@@ -5,6 +5,10 @@ package collectors
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"log"
 	"os"
 	"strconv"
 	"strings"
@@ -14,9 +18,11 @@ import (
 // idea as leading NMS platforms "profiles"). A profile is a set of OID→metric definitions
 // selected by the device's sysObjectID enterprise number. The generic profile
 // (Enterprise 0) applies to every device using standard MIBs; vendor profiles
-// layer vendor-specific health OIDs on top. Built-ins ship in code; an operator
-// can extend/override them with a JSON file (SNMP_PROFILES_FILE) — no recompile,
-// no MIB compiler, exactly the curated OID-catalog approach we settled on.
+// layer vendor-specific health OIDs on top. Built-ins ship in code and are the
+// whole product catalog; an operator can extend or override them with a JSON
+// overlay (SNMP_PROFILES_FILE, merged row by row — see mergeProfiles) — no
+// recompile, no MIB compiler, exactly the curated OID-catalog approach we
+// settled on.
 
 // SNMPMetric is one pollable object. For a scalar the instance ".0" is appended
 // at poll time; for a table the column is walked and each row labelled by index.
@@ -106,6 +112,8 @@ func builtinProfiles() []SNMPProfile {
 				// ifHighSpeed (Mbps) — denominator for the utilization panels;
 				// without it inbound/outbound utilization % is empty.
 				{Name: "device_if_speed", OID: []int{1, 3, 6, 1, 2, 1, 31, 1, 1, 1, 15}, Table: true},
+				// ifMtu — the MTU-mismatch panel. No gNMI mapping, so no Owner.
+				{Name: "device_if_mtu", OID: []int{1, 3, 6, 1, 2, 1, 2, 2, 1, 4}, Table: true},
 				// Error/discard counters — the "interfaces with most errors" and
 				// the four error/discard graphs read these.
 				{Name: "device_if_in_errors", OID: []int{1, 3, 6, 1, 2, 1, 2, 2, 1, 14}, Table: true, Owner: "gnmi"},    // ifInErrors
@@ -125,7 +133,13 @@ func builtinProfiles() []SNMPProfile {
 				{Name: "device_if_out_mcast_pkts", OID: []int{1, 3, 6, 1, 2, 1, 31, 1, 1, 1, 12}, Table: true, Owner: "gnmi"},
 				{Name: "device_if_out_bcast_pkts", OID: []int{1, 3, 6, 1, 2, 1, 31, 1, 1, 1, 13}, Table: true, Owner: "gnmi"},
 				{Name: "device_cpu_percent", OID: []int{1, 3, 6, 1, 2, 1, 25, 3, 3, 1, 2}, Table: true, Owner: "gnmi"}, // hrProcessorLoad (HOST-RESOURCES-MIB)
-				{Name: "device_sensor_value", OID: []int{1, 3, 6, 1, 2, 1, 99, 1, 1, 1, 4}, Table: true},               // entPhySensorValue (ENTITY-SENSOR-MIB)
+				// HOST-RESOURCES memory and storage (hrMemorySize scalar, hrStorageTable
+				// size/used in allocation units) — the storage panels and the Arista /
+				// Linux RAM view. VM-only (not on the RCA allowlist).
+				{Name: "device_mem_total_kb", OID: []int{1, 3, 6, 1, 2, 1, 25, 2, 2}},                    // hrMemorySize
+				{Name: "device_storage_size", OID: []int{1, 3, 6, 1, 2, 1, 25, 2, 3, 1, 5}, Table: true}, // hrStorageSize
+				{Name: "device_storage_used", OID: []int{1, 3, 6, 1, 2, 1, 25, 2, 3, 1, 6}, Table: true}, // hrStorageUsed
+				{Name: "device_sensor_value", OID: []int{1, 3, 6, 1, 2, 1, 99, 1, 1, 1, 4}, Table: true}, // entPhySensorValue (ENTITY-SENSOR-MIB)
 				// BGP4-MIB bgpPeerTable (index = bgpPeerRemoteAddr) — gNMI-OWNED where a
 				// device has gNMI (OpenConfig carries richer BGP: per-AFI prefixes, vrf),
 				// SNMP is the agentless fallback. IndexLabel "peer" matches gNMI's contract.
@@ -209,6 +223,10 @@ func builtinProfiles() []SNMPProfile {
 				{Name: "device_mem_used_bytes", OID: []int{1, 3, 6, 1, 4, 1, 9, 9, 48, 1, 1, 1, 5}, Table: true},                 // ciscoMemoryPoolUsed
 				{Name: "device_mem_free_bytes", OID: []int{1, 3, 6, 1, 4, 1, 9, 9, 48, 1, 1, 1, 6}, Table: true},                 // ciscoMemoryPoolFree
 				{Name: "device_temp_celsius", OID: []int{1, 3, 6, 1, 4, 1, 9, 9, 13, 1, 3, 1, 3}, Table: true, Owner: "gnmi"},    // ciscoEnvMonTemperatureValue
+				{Name: "device_cpu_1min_percent", OID: []int{1, 3, 6, 1, 4, 1, 9, 9, 109, 1, 1, 1, 1, 7}, Table: true},           // cpmCPUTotal1minRev
+				{Name: "device_temp_state", OID: []int{1, 3, 6, 1, 4, 1, 9, 9, 13, 1, 3, 1, 6}, Table: true},                     // ciscoEnvMonTemperatureState
+				{Name: "device_fan_state", OID: []int{1, 3, 6, 1, 4, 1, 9, 9, 13, 1, 4, 1, 3}, Table: true},                      // ciscoEnvMonFanState
+				{Name: "device_psu_state", OID: []int{1, 3, 6, 1, 4, 1, 9, 9, 13, 1, 5, 1, 3}, Table: true},                      // ciscoEnvMonSupplyState
 			},
 		},
 		{
@@ -218,6 +236,11 @@ func builtinProfiles() []SNMPProfile {
 				{Name: "device_cpu_percent", OID: []int{1, 3, 6, 1, 4, 1, 2636, 3, 1, 13, 1, 8}, Table: true, Owner: "gnmi"},  // jnxOperatingCPU
 				{Name: "device_temp_celsius", OID: []int{1, 3, 6, 1, 4, 1, 2636, 3, 1, 13, 1, 7}, Table: true, Owner: "gnmi"}, // jnxOperatingTemp
 				{Name: "device_mem_percent", OID: []int{1, 3, 6, 1, 4, 1, 2636, 3, 1, 13, 1, 11}, Table: true, Owner: "gnmi"}, // jnxOperatingBuffer
+				// Carried over from the retired shipped JSON under its running series
+				// name. The column is jnxOperatingMemory, which JUNIPER-MIB defines in
+				// MEGABYTES (mibs/index/oididx.json), so the "_bytes" suffix is wrong;
+				// nothing reads the series yet and renaming it is a separate change.
+				{Name: "device_dram_bytes", OID: []int{1, 3, 6, 1, 4, 1, 2636, 3, 1, 13, 1, 15}, Table: true}, // jnxOperatingMemory (MB)
 			},
 		},
 		// F5 BIG-IP (F5-BIGIP-SYSTEM/LOCAL-MIB). Load-balancer health — the
@@ -258,18 +281,33 @@ func builtinProfiles() []SNMPProfile {
 				{Name: "device_fw_session_max", OID: []int{1, 3, 6, 1, 4, 1, 25461, 2, 1, 2, 3, 2}},      // panSessionMax (scalar)
 				{Name: "device_fw_ha_state", OID: []int{1, 3, 6, 1, 4, 1, 25461, 2, 1, 2, 1, 11}},        // panSysHAState (scalar enum)
 				{Name: "device_fw_gp_tunnels", OID: []int{1, 3, 6, 1, 4, 1, 25461, 2, 1, 2, 5, 1, 3}},    // panGPGWUtilizationActiveTunnels (scalar)
+				// The same session/HA scalars under the vendor-neutral names the retired
+				// shipped JSON's "palo_alto" profile emitted (and src/config/rules.yaml
+				// alerts on: device_session_count). Both name sets ran side by side on
+				// every install; folding them here keeps that until one set is retired.
+				{Name: "device_session_count", OID: []int{1, 3, 6, 1, 4, 1, 25461, 2, 1, 2, 3, 3}},        // panSessionActive (scalar)
+				{Name: "device_session_max", OID: []int{1, 3, 6, 1, 4, 1, 25461, 2, 1, 2, 3, 2}},          // panSessionMax (scalar)
+				{Name: "device_session_util_percent", OID: []int{1, 3, 6, 1, 4, 1, 25461, 2, 1, 2, 3, 1}}, // panSessionUtilization (scalar %)
+				{Name: "device_ha_state", OID: []int{1, 3, 6, 1, 4, 1, 25461, 2, 1, 2, 1, 11}},            // panSysHAState (scalar enum)
 			},
 		},
-		// FortiGate (FORTINET-FORTIGATE-MIB). Firewall health metrics — complements
-		// the existing FortiGate onboarding/syslog lane (which had detection +
-		// events but no CPU/session/mem series). Verify against a live FortiOS.
+		// FortiGate (FORTINET-FORTIGATE-MIB fgSystemInfo scalars). VERIFIED against
+		// FortiOS 6.2.2 (sysObjectID 12356.101.1.60): .3 CPU %, .4 memory %, .5
+		// memory KB, .6/.7 disk MB used/total (MB, not %), .8 sessions. The
+		// fgHwSensors temperature table is absent on VMs, so no temperature row.
+		// These are the rows every install has actually run (from the retired
+		// shipped JSON, which replaced the old doc-claimed device_fw_* rows) and the
+		// names src/config/rules.yaml alerts on (device_disk_*, device_session_count).
 		{
 			Name:       "fortinet",
 			Enterprise: 12356,
 			Metrics: []SNMPMetric{
-				{Name: "device_fw_cpu_pct", OID: []int{1, 3, 6, 1, 4, 1, 12356, 101, 4, 1, 3}},        // fgSysCpuUsage (scalar %)
-				{Name: "device_fw_mem_pct", OID: []int{1, 3, 6, 1, 4, 1, 12356, 101, 4, 1, 4}},        // fgSysMemUsage (scalar %)
-				{Name: "device_fw_session_active", OID: []int{1, 3, 6, 1, 4, 1, 12356, 101, 4, 1, 8}}, // fgSysSesCount (scalar)
+				{Name: "device_cpu_percent", OID: []int{1, 3, 6, 1, 4, 1, 12356, 101, 4, 1, 3}, Owner: "gnmi"}, // fgSysCpuUsage (scalar %)
+				{Name: "device_mem_percent", OID: []int{1, 3, 6, 1, 4, 1, 12356, 101, 4, 1, 4}, Owner: "gnmi"}, // fgSysMemUsage (scalar %)
+				{Name: "device_mem_total_kb", OID: []int{1, 3, 6, 1, 4, 1, 12356, 101, 4, 1, 5}},               // fgSysMemCapacity (scalar KB)
+				{Name: "device_disk_used_mb", OID: []int{1, 3, 6, 1, 4, 1, 12356, 101, 4, 1, 6}},               // fgSysDiskUsage (scalar MB)
+				{Name: "device_disk_capacity_mb", OID: []int{1, 3, 6, 1, 4, 1, 12356, 101, 4, 1, 7}},           // fgSysDiskCapacity (scalar MB)
+				{Name: "device_session_count", OID: []int{1, 3, 6, 1, 4, 1, 12356, 101, 4, 1, 8}},              // fgSysSesCount (scalar)
 			},
 		},
 		// Check Point (CHECKPOINT-MIB). Gateway health — connections + CPU + memory.
@@ -362,12 +400,39 @@ func builtinProfiles() []SNMPProfile {
 		},
 		// Arista EOS — standard-MIB native: CPU/memory via HOST-RESOURCES and
 		// temperature via ENTITY-SENSOR are ALL supplied by the generic floor
-		// (hrProcessorLoad + entPhySensorValue). A dedicated profile would only
-		// duplicate the floor, so this stays registered-only for labelling.
+		// (hrProcessorLoad, hrMemorySize, hrStorage, entPhySensorValue). A
+		// dedicated profile would only duplicate the floor, so this stays
+		// registered-only for labelling.
+		//
+		// The retired shipped JSON (audit D3) ran an "arista" profile that
+		// duplicated those generic rows and re-labelled entPhySensorValue as
+		// device_temp_celsius. That row is deliberately NOT carried over: it
+		// covered every ENTITY-SENSOR row (fan rpm, volts, amps — not only
+		// celsius sensors), so the engine's temperature detector was fed mixed
+		// units, and it cannot be gNMI-owned because the Arista gnmic
+		// subscriptions stream no temperature path
+		// (tests/test_gnmi_ownership_contract.py). A celsius-filtered Arista
+		// temperature row is a separate change.
 		{
 			Name:       "arista",
 			Enterprise: 30065,
 			Metrics:    []SNMPMetric{},
+		},
+		// Nokia SR Linux / SR OS (TIMETRA-SYSTEM-MIB sgi* + TIMETRA-CHASSIS-MIB
+		// tmnxHwTemperature). SR Linux does NOT implement HOST-RESOURCES, so the
+		// generic hrProcessorLoad returns nothing there and these native OIDs are
+		// required. VERIFIED against SR Linux v26.3.2 on a 7220 IXR-D3L (sysObjectID
+		// 6527.1.20.27): sgiCpuUsage=45, tmnxHwTemperature=50C. CPU and temperature
+		// are gNMI-owned families (an SR Linux labelled gnmi:"true" streams both).
+		{
+			Name:       "nokia",
+			Enterprise: 6527,
+			Metrics: []SNMPMetric{
+				{Name: "device_cpu_percent", OID: []int{1, 3, 6, 1, 4, 1, 6527, 3, 1, 2, 1, 1, 1}, Owner: "gnmi"},                      // sgiCpuUsage (scalar %)
+				{Name: "device_mem_used_kb", OID: []int{1, 3, 6, 1, 4, 1, 6527, 3, 1, 2, 1, 1, 9}},                                     // sgiKbMemoryUsed (scalar)
+				{Name: "device_mem_available_kb", OID: []int{1, 3, 6, 1, 4, 1, 6527, 3, 1, 2, 1, 1, 10}},                               // sgiKbMemoryAvailable (scalar)
+				{Name: "device_temp_celsius", OID: []int{1, 3, 6, 1, 4, 1, 6527, 3, 1, 2, 2, 1, 8, 1, 18}, Table: true, Owner: "gnmi"}, // tmnxHwTemperature
+			},
 		},
 		// Dell — networking OS is fragmented (OS10 / OS9-Force10 / PowerConnect,
 		// each a different enterprise sub-tree, and 674 also covers iDRAC servers).
@@ -381,12 +446,11 @@ func builtinProfiles() []SNMPProfile {
 	}
 }
 
-// loadProfiles returns the built-in catalog merged with an optional JSON
-// override file (SNMP_PROFILES_FILE, default /config/snmp_profiles.json). A
-// file profile with the same Name as a built-in replaces it; new names are
-// appended. Missing/invalid file → built-ins only.
+// loadProfiles returns the built-in catalog with the optional operator overlay
+// file (SNMP_PROFILES_FILE, default /config/snmp_profiles.json) merged over it
+// (mergeProfiles). Missing file → built-ins only; an unreadable or invalid file
+// → built-ins only, and the reason is logged (never a silent fallback).
 func loadProfiles() []SNMPProfile {
-	profs := builtinProfiles()
 	path := os.Getenv("SNMP_PROFILES_FILE")
 	if path == "" {
 		path = "/config/snmp_profiles.json"
@@ -394,45 +458,165 @@ func loadProfiles() []SNMPProfile {
 	// #nosec G304 G703 -- path is the operator-configured SNMP_PROFILES_FILE, not user input
 	b, err := os.ReadFile(path)
 	if err != nil {
-		return profs
+		if !errors.Is(err, fs.ErrNotExist) {
+			log.Printf("snmpmetrics: SNMP profile overlay %s unreadable, using built-in profiles only: %v", path, err)
+		}
+		return builtinProfiles()
 	}
 	var ext []profileJSON
-	if json.Unmarshal(b, &ext) != nil {
-		return profs
+	if err := json.Unmarshal(b, &ext); err != nil {
+		log.Printf("snmpmetrics: SNMP profile overlay %s is not valid JSON, using built-in profiles only: %v", path, err)
+		return builtinProfiles()
 	}
+	profs, notes := mergeProfiles(builtinProfiles(), ext)
+	for _, n := range notes {
+		log.Printf("snmpmetrics: SNMP profile overlay %s: %s", path, n)
+	}
+	return profs
+}
+
+// mergeProfiles layers the overlay file over the built-in catalog (audit D3,
+// 2026-12-05). The built-in catalog is the floor: a row is never lost because a
+// file happens to name the same profile.
+//
+//   - A file profile with a NEW name is appended whole.
+//   - A file profile with a built-in's name MERGES into it row by row: a file
+//     metric with the same Name replaces that built-in row IN PLACE (walk order
+//     is part of the contract — ifAdminStatus before ifOperStatus, tracker 388);
+//     a file metric with a new Name is appended; every built-in row the file
+//     does not mention is kept.
+//   - `"disabled": true` on a file metric removes the built-in row of that Name
+//     — the explicit way to stop polling one.
+//   - `"replace": true` on a file profile restores the pre-D3 behaviour: the
+//     file profile replaces the built-in of that name entirely.
+//
+// Until D3 every same-named file profile replaced its built-in wholesale, and
+// the shipped src/config/snmp_profiles.json carried stale copies of five of
+// them. That silently dropped every built-in row a copy lacked (EtherLike FCS
+// errors, ifLastChange, PoE: if_crc had no SNMP source on any install), the
+// gNMI ownership the contract tests assert, and the admin-before-oper walk
+// order — while every test read profiles.go and passed. The shipped file is now
+// an empty overlay (TestShippedProfileFileIsAnEmptyOverlay), so profiles.go is
+// what runs. An operator file written against the old semantics keeps working:
+// its rows still win where it names them, and it now also gets the built-in
+// rows it never mentioned. Each override is returned in notes (logged at load)
+// so a stale override of a built-in row stays visible.
+func mergeProfiles(builtin []SNMPProfile, ext []profileJSON) ([]SNMPProfile, []string) {
+	profs := append([]SNMPProfile(nil), builtin...)
+	var notes []string
 	idxByName := make(map[string]int, len(profs))
 	for i, p := range profs {
 		idxByName[p.Name] = i
 	}
 	for _, pj := range ext {
 		conv := SNMPProfile{Name: pj.Name, Enterprise: pj.Enterprise}
+		var disabled []string
 		for _, m := range pj.Metrics {
+			if m.Disabled {
+				disabled = append(disabled, m.Name)
+				continue
+			}
 			oid := parseDottedOID(m.OID)
 			if oid == nil {
+				notes = append(notes, fmt.Sprintf("profile %q metric %q: malformed oid %q skipped", pj.Name, m.Name, m.OID))
 				continue
 			}
 			conv.Metrics = append(conv.Metrics, SNMPMetric{
 				Name: m.Name, OID: oid, Table: m.Table, Owner: m.Owner, IndexLabel: m.IndexLabel})
 		}
-		if i, ok := idxByName[conv.Name]; ok {
-			profs[i] = conv
-		} else {
+		i, ok := idxByName[conv.Name]
+		if !ok {
 			idxByName[conv.Name] = len(profs)
 			profs = append(profs, conv)
+			continue
+		}
+		if pj.Replace {
+			notes = append(notes, fmt.Sprintf("profile %q replaces the built-in profile of that name (replace: true)", conv.Name))
+			profs[i] = conv
+			continue
+		}
+		merged, mnotes := mergeProfileMetrics(profs[i], conv.Metrics, disabled)
+		if pj.Enterprise != profs[i].Enterprise {
+			mnotes = append(mnotes, fmt.Sprintf("profile %q: enterprise %d ignored, the built-in's %d is kept",
+				conv.Name, pj.Enterprise, profs[i].Enterprise))
+		}
+		profs[i] = merged
+		notes = append(notes, mnotes...)
+	}
+	return profs, notes
+}
+
+// mergeProfileMetrics merges one file profile's rows into its built-in
+// namesake (see mergeProfiles). The built-in profile is not mutated.
+func mergeProfileMetrics(base SNMPProfile, rows []SNMPMetric, disabled []string) (SNMPProfile, []string) {
+	var notes []string
+	off := make(map[string]bool, len(disabled))
+	for _, n := range disabled {
+		off[n] = true
+	}
+	fileByName := make(map[string]SNMPMetric, len(rows))
+	for _, m := range rows {
+		if _, dup := fileByName[m.Name]; !dup {
+			fileByName[m.Name] = m // first row of a name wins, as the walk would
 		}
 	}
-	return profs
+	out := SNMPProfile{Name: base.Name, Enterprise: base.Enterprise}
+	used := make(map[string]bool, len(rows))
+	for _, m := range base.Metrics {
+		if off[m.Name] {
+			notes = append(notes, fmt.Sprintf("profile %q: built-in metric %q disabled", base.Name, m.Name))
+			continue
+		}
+		if fm, ok := fileByName[m.Name]; ok {
+			if !used[m.Name] {
+				used[m.Name] = true
+				if !sameMetric(fm, m) {
+					notes = append(notes, fmt.Sprintf("profile %q: metric %q overrides the built-in row (oid %s owner %q -> oid %s owner %q)",
+						base.Name, m.Name, oidString(m.OID), m.Owner, oidString(fm.OID), fm.Owner))
+				}
+				out.Metrics = append(out.Metrics, fm)
+			}
+			continue
+		}
+		out.Metrics = append(out.Metrics, m)
+	}
+	for _, m := range rows {
+		if used[m.Name] {
+			continue
+		}
+		used[m.Name] = true
+		out.Metrics = append(out.Metrics, m)
+	}
+	return out, notes
+}
+
+// sameMetric reports whether two rows poll and label identically.
+func sameMetric(a, b SNMPMetric) bool {
+	if a.Name != b.Name || a.Table != b.Table || a.Owner != b.Owner || a.IndexLabel != b.IndexLabel || len(a.OID) != len(b.OID) {
+		return false
+	}
+	for i := range a.OID {
+		if a.OID[i] != b.OID[i] {
+			return false
+		}
+	}
+	return true
 }
 
 type profileJSON struct {
 	Name       string `json:"name"`
 	Enterprise int    `json:"enterprise"`
-	Metrics    []struct {
+	// Replace: the file profile replaces the built-in of the same name entirely
+	// (the pre-D3 semantics). Default false: the file merges over it.
+	Replace bool `json:"replace"`
+	Metrics []struct {
 		Name       string `json:"name"`
 		OID        string `json:"oid"`
 		Table      bool   `json:"table"`
 		Owner      string `json:"owner"`
 		IndexLabel string `json:"index_label"`
+		// Disabled removes the built-in row of this Name (no oid needed).
+		Disabled bool `json:"disabled"`
 	} `json:"metrics"`
 }
 

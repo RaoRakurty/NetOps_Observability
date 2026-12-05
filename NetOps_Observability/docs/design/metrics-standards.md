@@ -8,7 +8,7 @@ them.
 
 | Signal | Standard | Our source today | Status |
 |---|---|---|---|
-| Interface octets/errors/discards/pkts | **SNMP IF-MIB** (RFC 2863), 64-bit ifHC* | SNMP poll (`snmp_profiles.json`, `ifHCInOctets`/`ifHCOutOctets`/`ifInErrors`…) | ✅ compliant |
+| Interface octets/errors/discards/pkts | **SNMP IF-MIB** (RFC 2863), 64-bit ifHC* | SNMP poll (`collectors/profiles.go`, `ifHCInOctets`/`ifHCOutOctets`/`ifInErrors`…) | ✅ compliant |
 | BGP/OSPF session/adjacency state | BGP4-MIB / OSPF-MIB (IETF) | SNMP poll (added build-order Phase 3) | ✅ compliant |
 | One-way delay | **RFC 2679 / 7679** | — (overlay latency from the tunnel collector is round-trip-ish, vendor-derived) | ❌ needs active probe + synced clocks |
 | One-way packet loss | **RFC 2680** | tunnel `loss_pct` (vendor) | ⚠️ partial — not IPPM one-way |

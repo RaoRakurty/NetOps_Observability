@@ -106,3 +106,11 @@ eda0b8063ef29b66c961004c8c12791a43cc0dd0:NetOps_Observability/src/backend/intern
 # the 2026-11-30 train so every PR's merge ref carries it (CI scans all
 # branches' history). Owner-approved 2026-12-01.
 f881cd265bb4e87fe407e4facf1bcac81baa27a5:NetOps_Observability/src/frontend/src/pages/config/BackupLogin.test.tsx:private-key:85
+#
+# test_parser_provenance_w1b.py — false positive (audit D4, PR #494,
+# 2026-12-05): the pinned parser rules_hash (a public sha256 over
+# telemetry-catalog/events.yaml) was first assigned to a constant whose NAME
+# contained "TOKEN", which the generic-api-key heuristic reads as a credential.
+# No secret material. The constant is renamed RULES_HASH_PORT_DELIMITER in a
+# later commit of the same PR, but this pushed commit is immutable.
+f0bc1336a501c525e0f7ea00420879bb8d04beed:NetOps_Observability/src/correlation/test_parser_provenance_w1b.py:generic-api-key:719
