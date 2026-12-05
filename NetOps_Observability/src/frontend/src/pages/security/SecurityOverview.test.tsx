@@ -148,6 +148,19 @@ describe("Security Overview — honesty", () => {
     expect(screen.getByRole("button", { name: /Ask Iris about the findings trend/i })).toBeTruthy();
   });
 
+  it("shows each trend day as a UTC date, never a raw timestamp", async () => {
+    securityFindingTrend.mockResolvedValue({ buckets: [
+      { t: "2026-12-03T00:00:00Z", fail: 3, warn: 1, pass: 9 },
+      { t: "2026-12-04T00:00:00.000Z", fail: 2, warn: 1, pass: 9 },
+    ] });
+    render(<SecurityOverview />);
+    const table = await screen.findByRole("table", { name: /findings by day/i });
+    expect(within(table).getByRole("columnheader", { name: "Day (UTC)" })).toBeTruthy();
+    const days = within(table).getAllByRole("rowheader").map((h) => h.textContent);
+    expect(days).toEqual(["Dec 03, 2026", "Dec 04, 2026"]);
+    expect(table.textContent).not.toMatch(/T\d\d:\d\d|Z\b/);
+  });
+
   it("reuses no app-shell class name anywhere in the section", async () => {
     const { container } = render(<SecurityOverview />);
     await screen.findByRole("region", { name: "Needs attention now" });

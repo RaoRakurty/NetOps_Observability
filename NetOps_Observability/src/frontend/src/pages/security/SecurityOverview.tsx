@@ -6,7 +6,7 @@ import "./Security.css";
 import {
   api, SecFacets, SecOverview, SecTrend, Seam,
 } from "../../services/api";
-import { fmtDateTime } from "../../lib/time";
+import { fmtDate, fmtDateTime } from "../../lib/time";
 import { operatorError } from "../../lib/errors";
 import { SeamStrip } from "./parts";
 import AskIris from "../../components/AskIris";
@@ -148,12 +148,15 @@ export default function SecurityOverview() {
           <div className="sec-ov-tablewrap">
             <table className="ds-table sec-ov-table" aria-label="Findings by day">
               <thead>
-                <tr><th scope="col">Day</th><th scope="col">Fail</th><th scope="col">Warning</th><th scope="col">Pass</th><th scope="col">Total</th></tr>
+                <tr><th scope="col">Day (UTC)</th><th scope="col">Fail</th><th scope="col">Warning</th><th scope="col">Pass</th><th scope="col">Total</th></tr>
               </thead>
               <tbody>
                 {points.map((p) => (
                   <tr key={p.t}>
-                    <th scope="row" style={{ fontWeight: 500, textAlign: "left" }}>{p.t}</th>
+                    {/* Buckets are UTC days (the API's date_histogram has no time
+                        zone), so the date is read in UTC: a local reading would
+                        shift a midnight bucket onto the previous day. */}
+                    <th scope="row" style={{ fontWeight: 500, textAlign: "left" }}>{fmtDate(p.t, { mode: "utc" })}</th>
                     <td>{p.fail.toLocaleString()}</td>
                     <td>{p.warn.toLocaleString()}</td>
                     <td>{p.pass.toLocaleString()}</td>

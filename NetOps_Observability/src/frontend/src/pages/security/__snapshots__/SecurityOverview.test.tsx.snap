@@ -2448,7 +2448,7 @@ exports[`Security Overview — snapshot > matches the rendered page for the fixt
             <th
               scope="col"
             >
-              Day
+              Day (UTC)
             </th>
             <th
               scope="col"
@@ -2478,7 +2478,7 @@ exports[`Security Overview — snapshot > matches the rendered page for the fixt
               scope="row"
               style="font-weight: 500; text-align: left;"
             >
-              2026-08-30
+              Aug 30, 2026
             </th>
             <td>
               5
@@ -2498,7 +2498,7 @@ exports[`Security Overview — snapshot > matches the rendered page for the fixt
               scope="row"
               style="font-weight: 500; text-align: left;"
             >
-              2026-08-31
+              Aug 31, 2026
             </th>
             <td>
               4
@@ -2518,7 +2518,7 @@ exports[`Security Overview — snapshot > matches the rendered page for the fixt
               scope="row"
               style="font-weight: 500; text-align: left;"
             >
-              2026-09-01
+              Sep 01, 2026
             </th>
             <td>
               4
