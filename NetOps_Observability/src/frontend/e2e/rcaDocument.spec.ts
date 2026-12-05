@@ -150,6 +150,70 @@ test("P-424934 reads as the NOC RCA document — background never confirms", asy
   await shot(page, "rca-view-p424934");
 });
 
+// ── cEDGE-80 / P-CFD19E (significance PR 2, 2026-12-05) ──────────────────────
+// The lab object that held no fault: Correlix's own config-sync session (an
+// admin logout relayed by vManage, the device's config trap) plus a warn-level
+// CPU shift — and, in the same minutes, an unrelated vEdge-100 interface clear.
+// The OSPF template ranked first with none of its required evidence seen. The
+// page used to read "Recovering", "routing", and print EXSTART/MTU advice. It
+// now reads the server's lifecycle, the server's gated plan, and the kind.
+const CEDGE_ID = "cfd19e00-0000-4000-8000-000000000000";
+const CEDGE_OBJ = {
+  ...OBJ, correlation_id: CEDGE_ID, top_hypothesis: "undetermined", verdict_tier: "undetermined", signal_count: 4,
+  affected: JSON.stringify({ devices: ["cEDGE-80"] }),
+  hypotheses: JSON.stringify({ ranking: { hypotheses: [{
+    id: "sig.ent.access.ospf-adjacency-flap", title: "OSPF adjacency flap", confidence: 0, coverage: 0,
+    satisfied: [], missing: ["ospf_adjacency_change"],
+    verdict: { verdict_tier: "undetermined", owner: "netops", first_steps: [
+      "If the neighbor is stuck in EXSTART/EXCHANGE, verify ip mtu on both ends; stabilize the interface if it is flapping"] },
+  }] } }),
+};
+const cedgeSig = (i: number, over: Record<string, unknown>) => sig(i, {
+  entity_id: "cEDGE-80", attrs: "{}", source: "trap", observer_type: "device", observer_id: "cEDGE-80",
+  collection_path: "snmp", kind: "device_config_change", severity: "info", ...over,
+});
+const CEDGE_TIMELINE = {
+  ...TIMELINE, correlation_id: CEDGE_ID, verdict_tier: "undetermined", top_hypothesis: "undetermined",
+  signals: [
+    cedgeSig(1, { kind: "controller_alarm", modality_class: "management_plane", source: "controller", observer_type: "controller",
+      observer_id: "ctl-vmanage-bfa81d722501", collection_path: "via_controller" }),
+    cedgeSig(2, { is_trigger: false }),
+    cedgeSig(3, { is_trigger: false }),
+    cedgeSig(4, { kind: "device_resource_anomaly", modality_class: "device_telemetry", source: "metric", severity: "warn", is_trigger: false }),
+    cedgeSig(5, { kind: "link_state_change_clear", entity_type: "interface", entity_id: "vEdge-100:ge0/1", observer_id: "vEdge-100",
+      source: "syslog", attached: false, is_trigger: false }),
+  ],
+};
+const CEDGE_REPORT = {
+  ...REPORT, title: "Device config change on cEDGE-80",
+  states: { ...REPORT.states, incident: "active" },
+  next_actions: [{ priority: 1, action: "Continue monitoring under the active policy", owner: "NOC", operational_priority: "P2", purpose: "monitoring" }],
+};
+
+test("cEDGE-80: a config read reads as what it is — not routing, not recovering, no OSPF advice", async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 1000 });
+  await page.addInitScript((fx) => { (window as unknown as { __RCA_PREVIEW__: unknown }).__RCA_PREVIEW__ = fx; },
+    { object: CEDGE_OBJ, timeline: CEDGE_TIMELINE, report: CEDGE_REPORT });
+  await page.route(/^https?:\/\/[^/]+\/api\//, (route: Route) => route.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
+  await page.goto("/rca-preview.html");
+  await expect(page.locator(".rw-doc-title").first()).toBeVisible({ timeout: 60_000 });
+  const ws = workspace(page);
+
+  // the server's title, from the observed kind
+  await expect(ws.locator(".rw-whatbroke")).toContainText("Device config change on cEDGE-80");
+  // the server's lifecycle: another device's clear is not this case's recovery
+  await expect(ws.getByText("Incident: Active")).toBeVisible();
+  // the server's gated plan, never the OSPF template's raw steps
+  await expect(ws.locator(".rw-next")).toContainText("Continue monitoring under the active policy");
+
+  const text = await ws.innerText();
+  expect(text).not.toContain("Recovering");
+  expect(text).not.toMatch(/EXSTART|ip mtu/);
+  expect(text).not.toMatch(/routing instability|Routing adjacency change|Device & routing change|Customer-impacting routing issue/);
+  expect(text).not.toContain("vEdge-100");
+  await shot(page, "rca-view-cedge80");
+});
+
 // ── P-3E0400 (RCA document v2 regression case) ─────────────────────────────────
 // The captured lab case: six observations on cedge-60-07ae8615, no measured
 // path, no neighbour data. Its eight-page PDF said "this correlation object is

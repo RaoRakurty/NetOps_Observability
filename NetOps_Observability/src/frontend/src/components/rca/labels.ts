@@ -182,16 +182,6 @@ const SIG_NOC_TITLE: Record<string, string> = {
   "sig.ent.security.proxy-swg-egress-failure": "Web proxy egress failure",
   "sig.ent.app.edge-firewall-reject": "Cloud security group rejecting application traffic",
 };
-// Dominant evidence plane → NOC headline when no signature has matched.
-// Titles describe the OBSERVED condition factually — the NOT CONFIRMED / Confidence
-// badges carry the verdict, not the title (no speculative "Possible …" hedging).
-export const PLANE_NOC_TITLE: Record<string, string> = {
-  active_probe: "Path performance change",
-  device_telemetry: "Device health change",
-  control_plane: "Routing adjacency change",
-  passive_flow: "Traffic flow change",
-  security: "Security finding",
-};
 // Domain-correct fallback for an unmapped signature — order matters: cloud and
 // SD-WAN/tunnel are tested BEFORE the generic WAN/provider catch, so a cloud or
 // overlay fault is never mislabelled "WAN / provider path change" (the bug the
@@ -294,6 +284,39 @@ const KIND_META: Record<string, { modality: string; source: string }> = {
 // timeline's "Routing & link events" lane where operators expect to find them.
 export function isRoutingKind(kind: string): boolean {
   return /bgp|ospf|isis|^ldp|rsvp|adjacency|route_|_route|^bfd|peer/.test(kind);
+}
+
+// Kind substrings that make an observation a routing or link EVENT — the mirror
+// of rcaRoutingLinkTokens in backend/internal/rca/rca_report.go (RCA v2 §3.7;
+// labels.parity.test.ts pins the two lists together). The control-plane lane
+// also carries things that are not routing at all — a configuration trap, an
+// admin login relayed by a controller, a generic device alarm — so the lane
+// alone never decides that the page says "routing" (significance PR 2).
+export const ROUTING_LINK_TOKENS: readonly string[] = [
+  "bgp", "ospf", "isis", "adjacency", "route", "routing", "link_state", "lldp",
+  "cdp", "stp", "vrrp", "hsrp", "fhrp", "mac_flap", "if_oper", "interface_state",
+  "tunnel", "bfd", "omp", "control_connection", "sdwan_control",
+];
+
+/** True when the kind is a routing or link event (mirror of rcaIsRoutingOrLinkKind). */
+export function isRoutingOrLinkKind(kind: string): boolean {
+  const k = kind.toLowerCase().replace(/_clear$/, "");
+  return ROUTING_LINK_TOKENS.some((t) => k.includes(t));
+}
+
+// The control-plane lane named by what rode it (mirror of rcaLaneLabelIn): it
+// reads "Routing & link events" only when a routing or link event is among its
+// observations; a lane carrying only other alarms says "Device alarms".
+export const DEVICE_ALARMS_LABEL = "Device alarms";
+
+/** The operator class of ONE observation, named by its kind: a routing kind is
+ *  routing/link however it was observed; a non-routing kind on the control-plane
+ *  lane is a device alarm, never "routing"; everything else keeps its lane label. */
+export function observationClassLabel(s: { kind: string; modality_class: string }): string {
+  const k = s.kind.replace(/_clear$/, "");
+  if (isRoutingKind(k)) return modalityLabel("control_plane");
+  if (s.modality_class === "control_plane" && !isRoutingOrLinkKind(k)) return DEVICE_ALARMS_LABEL;
+  return modalityLabel(s.modality_class);
 }
 
 export function kindMeta(kind: string): { modality: string; source: string } {
