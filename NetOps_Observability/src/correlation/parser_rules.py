@@ -1828,12 +1828,11 @@ _ROWS: tuple[dict[str, Any], ...] = (
      'family': None,
      'vendors': ['cisco'],
      'fidelity_status': 'doc_claimed',
-     'pattern_src': '%BFD-\\d-SESSION_STATE_DOWN: BFD session \\S{1,64} to neighbor \\S{1,64} on interface \\S{1,128} has gone down\\. Reason: '
-                    'Administratively Down',
+     'pattern_src': '%BFD-\\d-SESSION_STATE_DOWN: BFD session \\S{1,64} to neighbor \\S{1,64} on interface \\S{1,128} has gone down',
      'guard': {'all': [{'contains': ['msg', 'SESSION_STATE_DOWN']},
+                       {'contains': ['msg', 'has gone down. Reason: Administratively Down']},
                        {'re': ['msg',
-                               '%BFD-\\d-SESSION_STATE_DOWN: BFD session \\S{1,64} to neighbor \\S{1,64} on interface \\S{1,128} has gone down\\. '
-                               'Reason: Administratively Down',
+                               '%BFD-\\d-SESSION_STATE_DOWN: BFD session \\S{1,64} to neighbor \\S{1,64} on interface \\S{1,128} has gone down',
                                '']}]},
      'severity': 'info',
      'extract': {'session': {'re': [['msg', 'BFD session (\\S{1,64}) to neighbor', 1, '']]},
@@ -4580,6 +4579,6 @@ RULES: tuple[Rule, ...] = tuple(compile_rule(row) for row in _ROWS)
 
 #: The hash the BAKE computed. `RULES_HASH` recomputes it at import; they must
 #: agree, which is what makes a hand-edit of this file impossible to hide.
-BAKED_RULES_HASH = '120f28d9b49d4ed8c66424219c8716769db020192b8a78d4e6cfbea71fba652e'
+BAKED_RULES_HASH = 'e0e4481f9bf272930c37827064eeafd1aac7f79feb754ef773c608a59f95727c'
 PACK_DIGEST: str = pack_digest(SYSLOG_GRAMMARS, SYSLOG_ENVELOPES)
 RULES_HASH: str = rules_hash(RULES, PACK_DIGEST)

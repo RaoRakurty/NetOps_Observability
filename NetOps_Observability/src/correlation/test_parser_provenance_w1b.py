@@ -739,7 +739,7 @@ RULES_HASH_PORT_DELIMITER = "df3407eced9447da58e79a1073e027c6f24cac4c451478d5c5e
 #: ciscoConfigManEvent copied to the terminal, a local file or the network is a READ),
 #: `trap.bfd.session.admin_down` and the NX-OS pack's `syslog.nxos.bfd.admin_down`
 #: (RFC 5880 AdminDown → bfd_admin_down at info), each ahead of the row it narrows. Merged onto D4.
-RULES_HASH_SIGNIFICANCE_PR1 = "120f28d9b49d4ed8c66424219c8716769db020192b8a78d4e6cfbea71fba652e"
+RULES_HASH_SIGNIFICANCE_PR1 = "e0e4481f9bf272930c37827064eeafd1aac7f79feb754ef773c608a59f95727c"
 RULES_HASH_A3 = RULES_HASH_SIGNIFICANCE_PR1
 
 

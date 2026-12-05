@@ -543,7 +543,7 @@ def test_the_parser_is_untouched():
     narrows; no link row moved."""
     assert parser_rules.PARSER_REV == "2026-12-05-significance-connector-mappings"
     assert parser_rules.BAKED_RULES_HASH == (
-        "120f28d9b49d4ed8c66424219c8716769db020192b8a78d4e6cfbea71fba652e")
+        "e0e4481f9bf272930c37827064eeafd1aac7f79feb754ef773c608a59f95727c")
     assert parser_rules.RULES_HASH == parser_rules.BAKED_RULES_HASH
     assert len(parser_rules.RULES) == PINNED_RULE_COUNT
     link_rules = [r for r in parser_rules.RULES if r.kind == "link_state_change" and r.emit]

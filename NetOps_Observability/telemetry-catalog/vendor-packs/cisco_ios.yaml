@@ -192,11 +192,12 @@ rules:
     family: null
     vendors: [cisco]
     fidelity_status: doc_claimed
-    pattern_src: '%BFD-\d-SESSION_STATE_DOWN: BFD session \S{1,64} to neighbor \S{1,64} on interface \S{1,128} has gone down\. Reason: Administratively Down'
+    pattern_src: '%BFD-\d-SESSION_STATE_DOWN: BFD session \S{1,64} to neighbor \S{1,64} on interface \S{1,128} has gone down'
     guard:
       all:
         - {contains: [msg, 'SESSION_STATE_DOWN']}
-        - {re: [msg, '%BFD-\d-SESSION_STATE_DOWN: BFD session \S{1,64} to neighbor \S{1,64} on interface \S{1,128} has gone down\. Reason: Administratively Down', '']}
+        - {contains: [msg, 'has gone down. Reason: Administratively Down']}
+        - {re: [msg, '%BFD-\d-SESSION_STATE_DOWN: BFD session \S{1,64} to neighbor \S{1,64} on interface \S{1,128} has gone down', '']}
     severity: info
     extract:
       session: {re: [[msg, 'BFD session (\S{1,64}) to neighbor', 1, '']]}
