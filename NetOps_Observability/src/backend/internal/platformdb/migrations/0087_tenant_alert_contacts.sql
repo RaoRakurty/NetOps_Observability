@@ -18,7 +18,7 @@
 -- RLS: tenant_iso, FORCE (0081 is the template). The api reads and writes
 -- exclusively through WithTenant; the platform operator's cross read is the '*'
 -- GUC. Additive and idempotent — safe to apply forward.
--- 0086 is reserved by an open change (the PSIRT A4 feature-check builder);
+-- 0086 is advisory_match_exposure (PSIRT A4);
 -- numbers apply by file name, so the gap is harmless.
 
 CREATE TABLE IF NOT EXISTS tenant_alert_contacts (
