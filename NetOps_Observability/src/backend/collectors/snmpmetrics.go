@@ -363,6 +363,11 @@ func (c *metricsCollector) pollDevice(ctx context.Context, tg Target) deviceOutc
 	memUsed, memFree := map[string]int64{}, map[string]int64{}
 	memPctNative := false
 	cpuNative := false
+	// The same (metric, OID) selected through two profiles is polled once: the
+	// generic and vendor profiles are additive, and an operator overlay written
+	// against the pre-D3 file (which copied generic rows into vendor profiles,
+	// and spelled Palo Alto "palo_alto") would otherwise emit one series twice.
+	polled := map[string]bool{}
 	for _, prof := range selectProfiles(c.profiles, ent, entOK) {
 		for _, m := range prof.Metrics {
 			// Single-contract ownership: yield a metric to the transport that owns
@@ -371,6 +376,11 @@ func (c *metricsCollector) pollDevice(ctx context.Context, tg Target) deviceOutc
 			if m.ownedElsewhere(tg) {
 				continue
 			}
+			key := m.Name + "@" + oidString(m.OID)
+			if polled[key] {
+				continue
+			}
+			polled[key] = true
 			// Canonical index label (e.g. bgpPeerTable → "peer") so an SNMP-owned
 			// series matches the contract the richer transport uses; "" → "index".
 			idxLabel := m.indexLabel()
