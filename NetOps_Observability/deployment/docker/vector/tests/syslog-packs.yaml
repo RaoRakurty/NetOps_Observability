@@ -5,7 +5,7 @@
 #
 # `vector test` proof that the shipped syslog_normalized transform agrees with
 # `syslog_packs.PackTable.parse` and with every pack fixture's own expect:.
-# cases: 185
+# cases: 186
 #
 # Keep every dollar sign out of this file: Vector interpolates environment
 # variables in the raw config text, comments included.
@@ -224,6 +224,23 @@ tests:
           appname: "unknown"
           severity: "notice"
           message: "%BFD-5-SESSION_STATE_DOWN: BFD session 1090519041 to neighbor 192.0.2.6 on interface Ethernet1/5 has gone down. Reason: Control Detection Time Expired."
+          timestamp: "2026-01-01T00:00:00Z"
+    outputs:
+      - extract_from: syslog_normalized
+        conditions:
+          - type: vrl
+            source: |
+              assert!(!exists(.event_category), "no pack row applies")
+              assert!(!includes(["cisco_iosxe.v1", "cisco_iosxr.v1", "cisco_mgmt_audit.v1", "cisco_sdwan.v1", "cisco_sdwan_diag.v1", "cisco_sdwan_mgmt_poll.v1", "dell_dnos6.v1", "hpe_comware.v1", "junos.v1", "nokia_srlinux.v1", "nokia_sros.v1", "sonic.v1", "standard_mgmt_audit.v1", "standard_system.v1"], .parser_id), "no pack row applies")
+  - name: "cisco_ios: an NX-OS BFD session taken down by an operator is activity, not a flap"
+    inputs:
+      - insert_at: syslog_normalized
+        type: log
+        log_fields:
+          hostname: "sw01.pdx01"
+          appname: "unknown"
+          severity: "notice"
+          message: "%BFD-5-SESSION_STATE_DOWN: BFD session 1090519041 to neighbor 192.0.2.6 on interface Ethernet1/5 has gone down. Reason: Administratively Down."
           timestamp: "2026-01-01T00:00:00Z"
     outputs:
       - extract_from: syslog_normalized

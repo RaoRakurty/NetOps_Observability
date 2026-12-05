@@ -48,6 +48,31 @@ EMITTED_KINDS: frozenset[str] = PRODUCER_EMITTED_KINDS | EVIDENCE_BUS_KINDS
 # Emitted-but-unconsumed kinds that are INTENTIONALLY required by no signature.
 # Structured: every entry says why it is allowed to stay unconsumed.
 INTENTIONAL_BLIND: dict[str, dict] = {
+    # Significance PR 1 (owner 2026-12-05): typed controller activity. Stage [1]
+    # inputs only: each arrives at info, below severity_open_floor, so alone it
+    # opens nothing, and no template reads it, so it is never a cause. Whether
+    # activity may join an object at all is the significance registry's (PR 3/4),
+    # not this entry's.
+    "login_activity": {
+        "reason": "significance PR 1 — a device login / logout relayed by the controller (vManage system-login-change / system-logout-change; often Correlix's own config-sync session). Activity, not a fault: info, no template reads it",
+        "owner": "correlix", "date_added": "2026-12-05",
+    },
+    "ipsec_rekey": {
+        "reason": "significance PR 1 — a scheduled IPsec SA rekey (vManage tunnel-ipsec-rekey). Activity, not a fault: a rekey that fails and loses the tunnel shows as the BFD / tunnel transition. Until PR 1 the text fallback made each one a controller_tunnel_state fault (coverage audit D1)",
+        "owner": "correlix", "date_added": "2026-12-05",
+    },
+    "tloc_change": {
+        "reason": "significance PR 1 — the edge's NAT public address / port moved (vManage control-connection-tloc-ip-change, port hopping). Activity; the control connection is not lost. Until PR 1 the text fallback made 517 lab rows control-connection loss (coverage audit D1). Churn as degradation is a later, provisional registry row",
+        "owner": "correlix", "date_added": "2026-12-05",
+    },
+    "bfd_admin_down": {
+        "reason": "significance PR 1 — a BFD session in AdminDown (RFC 5880 §4.1 / §6.2: taken down on purpose, not a failure), from vManage bfd-state-change, the polled session table and the BFD-STD-MIB down trap with diag administrativelyDown(7). Activity, never controller_bfd_down / bfd_session_flap",
+        "owner": "correlix", "date_added": "2026-12-05",
+    },
+    "controller_activity": {
+        "reason": "significance PR 1 — any other typed controller activity (vManage omp-policy, omp-number-of-vsmarts-change, fib-update(s)) and a session reported mid-transition (OMP init / handshake, BFD init): known, not a fault, and not a recovery. Info; no template reads it",
+        "owner": "correlix", "date_added": "2026-12-05",
+    },
     "device_cpu_context": {
         "reason": "tracker 489 (owner 2026-11-24, ENGINE_SEMVER 3.8.0) — CPU on a platform whose data plane busy-polls by design (catalog.BUSY_POLL_PLATFORMS). Context by decision: it joins a real fault's component and is shown in its evidence, but a component of context kinds alone opens no object (engine stage [5]) and no template reads it, so it is never a cause",
         "owner": "correlix", "date_added": "2026-11-24",

@@ -79,6 +79,26 @@ The integration row shows a recent successful poll, and its observations appear 
 | State | Health the controller asserts, such as tunnel up or down, device reachable, BFD session state | A state table with first-seen, last-seen and flap tracking |
 | Events | Alarms and discrete changes, such as BFD down, control-connection loss, policy change | The correlation engine, as management-plane evidence |
 
+### Fault, activity or unclassified
+
+A controller event is typed from the vendor's own stable identifier: the alarm rule or event name on Catalyst SD-WAN Manager, the alert type on Meraki, the event type on NDFC and Prime, the alarm type on Versa Director. Correlix never guesses a type from the event's wording. An identifier Correlix has no row for arrives as a generic **controller alarm**: it is kept as evidence, bound to its device, but it never counts as a specific fault such as a link down, a lost control connection or a tunnel failure.
+
+Some typed events report routine activity, not a fault. They arrive at the lowest severity and never count as a fault on their own:
+
+| Activity | Source event (Catalyst SD-WAN Manager unless stated) |
+|---|---|
+| Login and logout | `system-login-change`, `system-logout-change`. Correlix's own configuration backups log in too. |
+| IPsec rekey | `tunnel-ipsec-rekey`. A rekey that fails and drops the tunnel shows as the BFD or tunnel transition instead. |
+| TLOC address or port change | `control-connection-tloc-ip-change`. The edge's NAT address or port moved; the control connection is not lost. |
+| BFD session administratively down | `bfd-state-change` with `admin-down`, the polled BFD session table, the standard BFD trap with diagnostic 7 and the NX-OS log line with reason *Administratively Down*. An operator disabled the session (RFC 5880). |
+| Other typed activity | `omp-policy`, `omp-number-of-vsmarts-change`, `fib-update`, and an OMP session still being set up (`init`, `handshake`). |
+
+An OMP peer report is bound to the edge that lost the vSmart, not to the vSmart that reported it, and only `down` is a loss: `up` is its recovery.
+
+A device's configuration-change notification (CISCO-CONFIG-MAN-MIB) that only copied the configuration out — to a terminal, a local file or a backup server — is a configuration **read**. It is counted and is not evidence; only a copy into the running or startup configuration is a change.
+
+Catalyst Center, Meraki, NDFC, Prime and Versa have no recorded payloads yet, so only the identifiers their documented samples carry have rows today. Their other alarms arrive as generic controller alarms until a row is added.
+
 ### How controller evidence is weighed
 
 A controller is one witness, not the truth. Its observations carry the `management_plane` modality, and the independence gate applies:

@@ -71,7 +71,7 @@
           "mib_nodes": 1099,
           "mibs": 14,
           "rules": {
-            "doc_claimed": 19,
+            "doc_claimed": 20,
             "lab_validated": 1,
             "unrated": 1
           },
@@ -81,7 +81,7 @@
           "fixtures": 58,
           "grammars": 27,
           "rules": {
-            "doc_claimed": 13,
+            "doc_claimed": 14,
             "lab_validated": 9,
             "unrated": 13
           }
@@ -383,7 +383,7 @@
           "mib_nodes": 1781,
           "mibs": 26,
           "rules": {
-            "doc_claimed": 6,
+            "doc_claimed": 7,
             "unrated": 7
           },
           "trap_definitions": 6

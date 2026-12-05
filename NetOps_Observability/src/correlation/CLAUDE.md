@@ -978,6 +978,25 @@ The rig gate is `scripts/scale-miniladder.py` t-storm-2.5k (INVARIANTS.md §10).
   observation names the hypothesis; it does not confirm alone). Real 20.6 alarms carry the
   device in `devices[].system-ip`; before E2a the connector read a top-level field and every
   alarm reached the engine with no device (testdata/vmanage_20.6, recorded on the lab).
+- **Keyed, never guessed (significance PR 1, owner 2026-12-05).** Every connector types an
+  event ONLY from its keyed table on the vendor's stable identifier (vManage rule / event
+  name; Meraki alertTypeId; NDFC / Prime eventType; Versa type; `nms/canonical_alarm_kinds.go`);
+  anything else is `controller_alarm`. The text fallbacks are gone: vManage's had made 517
+  lab `control-connection-tloc-ip-change` rows control-connection loss and every
+  `tunnel-ipsec-rekey` a tunnel fault (coverage audit D1); E2b's guesses for the five other
+  controllers were never checked against a payload (their source-equivalence profiles
+  dropped accordingly). The generic webhook accepts only a closed kind vocabulary. Typed
+  ACTIVITY kinds arrive at info: `login_activity`, `ipsec_rekey`, `tloc_change`,
+  `bfd_admin_down` (RFC 5880 AdminDown — vManage event, polled session table, BFD-STD trap
+  diag 7, NX-OS reason) and `controller_activity` (omp-policy, FIB updates, a session
+  mid-transition). They are `producers.EMITTED_KINDS` + `coverage.INTENTIONAL_BLIND`; no
+  template reads them, alone they open nothing (below the floor), but they are ordinary
+  nodes and can still join a grounded component — whether activity may is the significance
+  registry's decision (PR 3/4). `omp-peer-state-change` reads `peer-new-state` (audit D2)
+  and binds to the edge named in `peer`. A ciscoConfigManEvent whose destination is not
+  running / startup / erase is a config READ: `trap.config.read`, known_benign, counted in
+  `traps_withheld`. Stage [1] inputs only: no template, gate or constant moved, so
+  ENGINE_SEMVER does not move.
 - **Controller metrics on the metric lane (E3, 2026-11-02).** vManage's real-time
   per-device interface and system APIs (nms/vmanage_realtime.go; streams
   `interface_realtime`, `system_realtime`, defaults) emit the SNMP canonical families

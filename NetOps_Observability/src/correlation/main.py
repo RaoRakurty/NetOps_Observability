@@ -989,7 +989,7 @@ TRAPS_RECANON_DECLINED = 0     # 387 PR 13c': the receiver tried every rung with
 TRAPS_DROPPED = 0              # REJECTED: tenant refused (quarantined) or dead-lettered
 TRAPS_UNATTRIBUTED = 0         # no inventory device: searchable, no RCA signal
 TRAPS_UNCLASSIFIED = 0         # no family matched: searchable, no RCA signal (anti-noise)
-TRAPS_WITHHELD = 0             # classified, deliberately no signal (BGP not-a-session-failure)
+TRAPS_WITHHELD = 0             # classified, deliberately no signal (BGP not-a-session-failure, known_benign row)
 # Tracker 495: of TRAPS_WITHHELD, the BGP downs withheld because the trap could not
 # state its transition and the metric lane's peer memory says never established.
 BGP_TRAP_WITHHELD_BY_PEER_STATE = 0
@@ -13497,6 +13497,7 @@ async def handle_snmptrap(ev: dict) -> None:
         keep_deadletter_payload("trap", ev, exc)
         return
     withheld_before = bgp_not_session_failure_total()
+    benign_before = known_benign_total()
     try:
         sig = trap_control_signal(ev, tenant, datetime.now(timezone.utc))
     except DeadLetter as exc:
@@ -13510,7 +13511,11 @@ async def handle_snmptrap(ev: dict) -> None:
         # none of these is a rejection, so none is counted as dropped.
         if not device:
             TRAPS_UNATTRIBUTED += 1
-        elif bgp_not_session_failure_total() != withheld_before:
+        elif (bgp_not_session_failure_total() != withheld_before
+              or known_benign_total() != benign_before):
+            # Classified, deliberately no signal: a BGP down that was never a
+            # session failure, or a known_benign row (significance PR 1: a config
+            # READ, trap.config.read; by rule in corr_parser_known_benign_total).
             TRAPS_WITHHELD += 1
         else:
             TRAPS_UNCLASSIFIED += 1
@@ -16566,7 +16571,7 @@ def _health_payload() -> dict:
             "traps_dropped": TRAPS_DROPPED,          # rejected only (tenant refused / dead-letter)
             "traps_unattributed": TRAPS_UNATTRIBUTED,
             "traps_unclassified": TRAPS_UNCLASSIFIED,
-            "traps_withheld": TRAPS_WITHHELD,        # BGP not-a-session-failure, by class: corr_trap_bgp_not_session_failure_total
+            "traps_withheld": TRAPS_WITHHELD,        # BGP not-a-session-failure (by class: corr_trap_bgp_not_session_failure_total) + known_benign trap rows (corr_parser_known_benign_total)
             "traps_withheld_by_peer_state": BGP_TRAP_WITHHELD_BY_PEER_STATE,  # tracker 495: of traps_withheld
             # tracker 379: cumulative counters → rates before the episode detector.
             "metrics_counter_seeded": COUNTER_RATES.counts["seed"],

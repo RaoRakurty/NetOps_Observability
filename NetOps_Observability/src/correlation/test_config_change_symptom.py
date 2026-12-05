@@ -336,7 +336,11 @@ def test_both_observers_emit_the_kind():
     """The A9b shipping decision, closed (owner, 2026-12-02, tracker 220): the
     vendor-neutral syslog row emits beside the trap and the vendor-pack rows,
     and no row of this kind is shadow any more."""
-    emitting = sorted(r.rule_id for r in P.RULES if r.kind == KIND and not r.shadow)
+    # Significance PR 1: `trap.config.read` carries the kind but is known_benign — a
+    # config READ is counted and emits nothing — so it is not an emitting row.
+    emitting = sorted(r.rule_id for r in P.RULES
+                      if r.kind == KIND and not r.shadow and not r.known_benign)
+    assert [r.rule_id for r in P.RULES if r.kind == KIND and r.known_benign] == ["trap.config.read"]
     shadowed = sorted(r.rule_id for r in P.RULES if r.kind == KIND and r.shadow)
     assert emitting == ["syslog.config.change", "syslog.junos.config.commit_completed",
                         "syslog.sros.config.change", "trap.config.change"]

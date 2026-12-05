@@ -85,6 +85,8 @@ _RETURN_KIND = re.compile(r'return\s+"((?:controller|wireless|device)_[a-z_]+)"'
 # A connector's canonical kind TABLE (e.g. nms/vmanage_kinds.go, E2a): entries
 # written down("kind", …) / up("kind", …) or Kind: "kind".
 _TABLE_KIND = re.compile(r'(?:\b(?:down|up)\(|(?<![A-Za-z])Kind:\s*)"([a-z][a-z_]+)"')
+# A connector's own keyed row (significance PR 1): `"<type id>": {Kind: "kind"`.
+_KEYED_ROW_KIND = re.compile(r'"[^"\n]+":\s*\{Kind:\s*"([a-z][a-z_]+)"')
 _REGISTRY_RE = re.compile(r'\breg\("([a-z0-9_]+)"')
 
 
@@ -180,6 +182,10 @@ def connector_kinds(vendor: str) -> frozenset[str]:
         elif name.endswith("_kinds.go"):
             pattern = _TABLE_KIND
         else:
+            # A normalizer returns a kind literal, or (significance PR 1) keys
+            # it in its own table: `"<type id>": {Kind: "…"}` (alarmKind rows,
+            # canonical_alarm_kinds.go).
+            kinds.update(_KEYED_ROW_KIND.findall(src))
             pattern = _RETURN_KIND
         kinds.update(pattern.findall(src))
     return frozenset(kinds)

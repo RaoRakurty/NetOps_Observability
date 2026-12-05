@@ -212,6 +212,20 @@ func TestNoMappedKindIsAnOrphan(t *testing.T) {
 		// Owner 2026-11-25 (ENGINE_SEMVER 3.9.0): CPU / memory thresholds — the
 		// kind the trap and syslog lanes already emit, held by the resource dwell.
 		"device_resource_anomaly": true,
+		// Significance PR 1: the activity kinds — registered with the engine as
+		// emitted and intentionally blind (producers.py, coverage.py).
+		kindLoginActivity: true, kindIPsecRekey: true, kindTLOCChange: true,
+		kindControllerActivity: true, kindBFDAdminDown: true,
+	}
+	activityKinds := map[string]bool{kindLoginActivity: true, kindIPsecRekey: true, kindTLOCChange: true,
+		kindControllerActivity: true, kindBFDAdminDown: true}
+	for n, k := range vmanageEventKinds {
+		if activityKinds[k.Kind] != k.Activity {
+			t.Errorf("event %s: kind %s with Activity=%v — an activity kind must be marked Activity, and only one", n, k.Kind, k.Activity)
+		}
+		if k.AdminKind != "" && !activityKinds[k.AdminKind] {
+			t.Errorf("event %s: admin kind %s is not an activity kind", n, k.AdminKind)
+		}
 	}
 	for r, k := range vmanageAlarmKinds {
 		if !allowed[k.Kind] {
@@ -351,19 +365,171 @@ func TestControllerReportedSessionWithoutAValidEdgeIsNotFlipped(t *testing.T) {
 	}
 }
 
-// TestControllerReportedOMPSessionIsFlipped: omp-peer-state-change from the
-// vSmart names the edge the same way and is flipped the same way.
+// TestControllerReportedOMPSessionIsFlipped (coverage audit D2): the RECORDED
+// omp-peer-state-change shape (lab vManage 20.6.1, netops.corr_signals
+// 2026-11-23..12-02): reported by the vSmart, the far end in `peer`, the new
+// state in `peer-new-state`, no peer-type. The test this replaces encoded a
+// constructed payload (`peer-system-ip`, `new-state`) the controller never sent,
+// so every recorded report — ups included — was a "high" loss bound to the vSmart.
 func TestControllerReportedOMPSessionIsFlipped(t *testing.T) {
-	raw := `{"data":[{"id":"o1","eventname":"omp-peer-state-change","component":"OMP",
-	  "entry_time":1795649018000,"system_ip":"10.255.255.2","host_name":"vSmart",
-	  "details":"personality=vsmart; peer-type=vedge; peer-system-ip=10.255.255.80; new-state=down"}]}`
+	raw := `{"data":[
+	 {"id":"o1","eventname":"omp-peer-state-change","component":"OMP","severity_level":"major","device_type":"vsmart",
+	  "entry_time":1796342718000,"system_ip":"10.255.255.2","host_name":"vSmart",
+	  "details":"host-name=vSmart; peer=10.255.255.20; peer-new-state=down"},
+	 {"id":"o2","eventname":"omp-peer-state-change","component":"OMP","severity_level":"major","device_type":"vsmart",
+	  "entry_time":1796342728000,"system_ip":"10.255.255.2","host_name":"vSmart",
+	  "details":"host-name=vSmart; peer=10.255.255.20; peer-new-state=handshake-in-gr"},
+	 {"id":"o3","eventname":"omp-peer-state-change","component":"OMP","severity_level":"major","device_type":"vsmart",
+	  "entry_time":1796342738000,"system_ip":"10.255.255.2","host_name":"vSmart",
+	  "details":"host-name=vSmart; peer=10.255.255.20; peer-new-state=up"}]}`
 	b, err := vmanageEventsTransform("t1", "i1", []byte(raw), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	e := b.Events[0]
-	if e.DeviceID != "10.255.255.80" || e.PeerID != "10.255.255.2" || e.CorrelationHints["peer_type"] != "vsmart" {
-		t.Errorf("OMP session not flipped edge-centred: dev=%s peer=%s hints=%v", e.DeviceID, e.PeerID, e.CorrelationHints)
+	if len(b.Events) != 3 {
+		t.Fatalf("want 3 events, got %d", len(b.Events))
+	}
+	want := []struct{ kind, sev string }{
+		{"controller_control_connection_loss", "high"},
+		{"controller_activity", "info"}, // mid-handshake: neither a loss nor a recovery
+		{"controller_control_connection_loss_clear", "info"},
+	}
+	for i, w := range want {
+		e := b.Events[i]
+		if e.NormalizedEventType != w.kind || e.Severity != w.sev {
+			t.Errorf("event %d → %s/%s, want %s/%s", i, e.NormalizedEventType, e.Severity, w.kind, w.sev)
+		}
+		// Bound to the EDGE that lost the vSmart, not to the vSmart.
+		if e.DeviceID != "10.255.255.20" || e.PeerID != "10.255.255.2" ||
+			e.CorrelationHints["peer_type"] != "vsmart" || e.CorrelationHints["reported_by"] != "10.255.255.2" ||
+			e.CorrelationHints["session_direction"] != "edge_lost_controller" {
+			t.Errorf("event %d not edge-centred: dev=%s peer=%s hints=%v", i, e.DeviceID, e.PeerID, e.CorrelationHints)
+		}
+	}
+	// An OMP report with no usable peer address names nobody: unflipped.
+	raw = `{"data":[{"id":"o4","eventname":"omp-peer-state-change","component":"OMP","device_type":"vsmart",
+	  "entry_time":1796342738000,"system_ip":"10.255.255.2","details":"peer=not-an-ip; peer-new-state=down"}]}`
+	b, err = vmanageEventsTransform("t1", "i1", []byte(raw), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e := b.Events[0]; e.DeviceID != "10.255.255.2" || e.CorrelationHints["session_direction"] != "" {
+		t.Errorf("flipped on an invalid peer: %+v", e)
+	}
+}
+
+// TestRecordedActivityEventsAreNotFaults (significance PR 1, coverage audit D1):
+// each event below is RECORDED on the lab (netops.corr_signals, details copied
+// verbatim). Before PR 1 the substring fallback made the TLOC change a
+// control-connection loss, the rekey a tunnel fault, omp-policy and
+// omp-number-of-vsmarts-change control-connection losses, and the rest
+// controller_alarm at vManage's severity. Each is now its activity kind at info.
+func TestRecordedActivityEventsAreNotFaults(t *testing.T) {
+	rows := []struct{ name, comp, sev, details, kind string }{
+		{"control-connection-tloc-ip-change", "Control", "medium", "host-name=vEdge-20; personality=vedge; old-public-ip=200.20.2.20; old-public-port=12386; new-public-ip=200.20.2.20; new-public-port=12406", kindTLOCChange},
+		{"tunnel-ipsec-rekey", "Control", "medium", "host-name=vEdge-20; personality=vedge; color=mpls", kindIPsecRekey},
+		{"system-login-change", "System", "medium", "host-name=vEdge-100; user-name=admin; user-id=-12044", kindLoginActivity},
+		{"system-logout-change", "System", "medium", "host-name=vEdge-100; user-name=admin; user-id=-12044", kindLoginActivity},
+		{"omp-policy", "OMP", "major", "host-name=vEdge-20; policy=add; vsmart-peer=10.255.255.2", kindControllerActivity},
+		{"omp-number-of-vsmarts-change", "OMP", "major", "host-name=cEDGE-80; number-of-vsmarts=1", kindControllerActivity},
+		{"fib-update", "VPN", "medium", "host-name=vEdge-52; vpn-id=0; address-family-type=ipv4; fib-last-update-time=2026-12-04T20:10:48+00:00", kindControllerActivity},
+		{"fib-updates", "VPN", "medium", "host-name=cEDGE-80; address-family-type=fib-updates-af-ipv4; fib-last-update-time=2026-12-01T22:35:32.625+00:00", kindControllerActivity},
+	}
+	type row struct {
+		ID         string `json:"id"`
+		EventName  string `json:"eventname"`
+		Component  string `json:"component"`
+		Severity   string `json:"severity_level"`
+		EntryTime  string `json:"entry_time"`
+		SystemIP   string `json:"system_ip"`
+		Details    string `json:"details"`
+		DeviceType string `json:"device_type"`
+	}
+	var data []row
+	for i, r := range rows {
+		data = append(data, row{ID: "a" + strings.Repeat("x", i+1), EventName: r.name, Component: r.comp, Severity: r.sev,
+			EntryTime: "1796342718000", SystemIP: "10.255.255.20", Details: r.details, DeviceType: "vedge"})
+	}
+	raw, err := json.Marshal(map[string]any{"data": data})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := vmanageEventsTransform("t1", "i1", raw, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(b.Events) != len(rows) || len(b.States) != 0 {
+		t.Fatalf("events/states = %d/%d, want %d/0", len(b.Events), len(b.States), len(rows))
+	}
+	for i, r := range rows {
+		e := b.Events[i]
+		if e.NormalizedEventType != r.kind || e.Severity != "info" || e.EvidenceRole != RoleSupporting ||
+			e.CorrelationHints["significance"] != "activity" {
+			t.Errorf("%s → %s/%s/%s hints=%v, want %s/info/supporting activity", r.name, e.NormalizedEventType,
+				e.Severity, e.EvidenceRole, e.CorrelationHints, r.kind)
+		}
+		if e.DeviceID != "10.255.255.20" || e.CorrelationHints["session_direction"] != "" {
+			t.Errorf("%s: activity is bound to its own device, unflipped: %+v", r.name, e)
+		}
+	}
+}
+
+// TestBFDAdminDownIsNotAFailure: RFC 5880 §4.1 / §6.2 — AdminDown is a session
+// an operator took down. The recorded bfd-state-change shape (lab cEDGE-60)
+// with new-state=admin-down is activity; down stays the fault, up its clear,
+// and a state in between (init) is neither.
+func TestBFDAdminDownIsNotAFailure(t *testing.T) {
+	const det = "host-name=cEDGE-60; src-ip=200.60.1.60; dst-ip=200.40.1.40; proto=ipsec; src-port=12346; dst-port=12346; local-system-ip=10.255.255.60; local-color=biz-internet; remote-system-ip=10.255.255.40; remote-color=biz-internet; new-state=%s; deleted=false; flap-reason=na"
+	for state, want := range map[string]struct{ kind, sev string }{
+		"down":       {"controller_bfd_down", "high"},
+		"up":         {"controller_bfd_down_clear", "info"},
+		"admin-down": {kindBFDAdminDown, "info"},
+		"AdminDown":  {kindBFDAdminDown, "info"},
+		"init":       {kindControllerActivity, "info"},
+	} {
+		raw, err := json.Marshal(map[string]any{"data": []map[string]string{{
+			"id": "b-" + state, "eventname": "bfd-state-change", "component": "BFD", "severity_level": "major",
+			"entry_time": "1796342718000", "system_ip": "10.255.255.60", "device_type": "vedge",
+			"details": strings.ReplaceAll(det, "%s", state),
+		}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, err := vmanageEventsTransform("t1", "i1", raw, nil)
+		if err != nil || len(b.Events) != 1 {
+			t.Fatalf("%s: %v %+v", state, err, b)
+		}
+		if e := b.Events[0]; e.NormalizedEventType != want.kind || e.Severity != want.sev {
+			t.Errorf("new-state=%s → %s/%s, want %s/%s", state, e.NormalizedEventType, e.Severity, want.kind, want.sev)
+		}
+	}
+}
+
+// TestPolledBFDAdminDownIsActivity: the polled BFD session table reads an
+// admin-down session as admin-down (not down), and its transitions are
+// activity, never controller_bfd_down.
+func TestPolledBFDAdminDownIsActivity(t *testing.T) {
+	if got := vmBFDState("admin-down"); got != bfdStateAdminDown {
+		t.Errorf("vmBFDState(admin-down) = %q", got)
+	}
+	if got := vmBFDState("down"); got != "down" {
+		t.Errorf("vmBFDState(down) = %q", got)
+	}
+	if got := vmBFDState("up"); got != "up" {
+		t.Errorf("vmBFDState(up) = %q", got)
+	}
+	rec := StateRecord{StateKind: "bfd", EntityKey: "k", DeviceID: "10.255.255.60"}
+	spec := ConnectorSpec{SourceSystem: "vmanage"}
+	for _, c := range []struct{ from, to, kind, sev string }{
+		{"up", bfdStateAdminDown, kindBFDAdminDown, "info"},
+		{bfdStateAdminDown, "down", kindBFDAdminDown, "info"}, // released: the first step back up
+		{bfdStateAdminDown, "up", "controller_bfd_down_clear", "info"},
+		{"up", "down", "controller_bfd_down", "high"},
+	} {
+		evs := SDWANStateChangeEvents(spec, "t1", "i1", []StateChange{{Record: rec, From: c.from, To: c.to}})
+		if len(evs) != 1 || evs[0].NormalizedEventType != c.kind || evs[0].Severity != c.sev {
+			t.Errorf("%s → %s: %+v, want %s/%s", c.from, c.to, evs, c.kind, c.sev)
+		}
 	}
 }
 

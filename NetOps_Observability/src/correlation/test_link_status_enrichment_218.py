@@ -411,6 +411,8 @@ def test_no_other_rule_drops_an_attr():
                          "trap.sdwan.omp", "trap.sdwan.omp.clear", "trap.sdwan.omp_tloc_change",
                          "trap.sdwan.bfd", "trap.sdwan.bfd.clear", "trap.sdwan.interface",
                          "trap.sdwan.bgp_peer", "trap.bfd.session", "trap.bfd.session.clear",
+                         # significance PR 1: the AdminDown row omits a session it cannot name.
+                         "trap.bfd.session.admin_down",
                          # tracker 388: a Junos link UP names no cause.
                          "syslog.junos.link.state_change",
                          # tracker 388: an SR Linux up line names neither cause nor reason.

@@ -38,7 +38,7 @@ func (NDFCTransformer) Transform(tenant, integrationID string, raw []byte) (Batc
 	}
 	var b Batch
 	for _, a := range resp.Alarms {
-		net, stateKind := ndfcNormType(a.EventType, a.Category, a.PolicyChange)
+		net, stateKind := ndfcNormType(a.EventType, a.PolicyChange)
 		et := msToTime(a.CreatedTime)
 		e := ControllerEvent{
 			TenantID: tenant, IntegrationID: integrationID, SourceSystem: "ndfc",
@@ -78,26 +78,24 @@ func (NDFCTransformer) Transform(tenant, integrationID string, raw []byte) (Batc
 	return b, nil
 }
 
-func ndfcNormType(eventType, category string, policyChange bool) (string, string) {
+// ndfcEventKinds is NDFC's keyed table, on `eventType`
+// (canonical_alarm_kinds.go). doc_claimed: LINK_DOWN is the identifier the
+// documented fixture carries (fixtures/ndfc/fabric_alarm.json). Every other
+// event type is controller_alarm until a recorded payload adds its row; until
+// 2026-12-05 the connector guessed from substrings of the type and category
+// ("link" + "down", "bgp", "deploy", "config" …), significance PR 1.
+var ndfcEventKinds = map[string]alarmKind{
+	"link_down": {Kind: "link_state_change", StateKind: "intf_oper"},
+}
+
+// ndfcNormType: the alarm's structured policyChange flag is a policy change;
+// otherwise the keyed kind for its eventType, else controller_alarm.
+func ndfcNormType(eventType string, policyChange bool) (string, string) {
 	if policyChange {
 		return "controller_policy_change", ""
 	}
-	t := strings.ToLower(eventType + " " + category)
-	switch {
-	case strings.Contains(t, "link") && strings.Contains(t, "down"):
-		// E2b: canonical link state (was controller_alarm, which no template reads).
-		return "link_state_change", "intf_oper"
-	case routingOrLifecycleKind(t) != "":
-		// E2b: routing adjacencies, restarts and optics before the generic rules
-		// below ("down", "change"), which used to swallow them.
-		k, st, _ := classifyAlarmText(t)
-		return k, st
-	case strings.Contains(t, "deploy") || strings.Contains(t, "config"):
-		return "controller_policy_change", ""
-	default:
-		if k, st, ok := classifyAlarmText(t); ok {
-			return k, st
-		}
-		return "controller_alarm", ""
+	if k, ok := keyedAlarmKind(ndfcEventKinds, eventType); ok {
+		return k.Kind, k.StateKind
 	}
+	return "controller_alarm", ""
 }
