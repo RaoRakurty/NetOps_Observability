@@ -1,0 +1,1448 @@
+{
+  "document": {
+    "acknowledgments": [
+      {
+        "summary": "Cisco would like to thank Stephen Fewer, Senior Principal Security Researcher, and Jonah Burgess, Senior Security Researcher, both of Rapid7, for reporting this vulnerability."
+      }
+    ],
+    "category": "csaf_security_advisory",
+    "csaf_version": "2.0",
+    "notes": [
+      {
+        "category": "summary",
+        "title": "Summary",
+        "text": "May 2026: This security advisory provides the details and fix information for a vulnerability that was discovered and fixed after the Cisco Catalyst SD-WAN Controller Authentication Bypass Vulnerability [\"https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-sdwan-rpa-EHchtZk\"] was disclosed in February 2026. This new advisory is for a new vulnerability in the control connection handshaking. The Indicators of Compromise [\"#IOC\"] section of this advisory includes Show Control Connections guidance to help with system checks.\r\n\r\nA vulnerability in the peering authentication in Cisco Catalyst SD-WAN Controller, formerly SD-WAN vSmart, Cisco Catalyst SD-WAN Manager, formerly SD-WAN vManage, and Cisco Catalyst SD-WAN Validator, formerly SD-WAN vBond, could allow an unauthenticated, remote attacker to bypass authentication and obtain administrative privileges on an affected system.\r\n\r\nThis vulnerability exists because the peering authentication mechanism in an affected system is not working properly. An attacker could exploit this vulnerability by sending crafted requests to the affected system. A successful exploit could allow the attacker to log in to an affected Cisco Catalyst SD-WAN Controller as an internal, high-privileged, non-root user account. Using this account, the attacker could access NETCONF, which would then allow the attacker to manipulate network configuration for the SD-WAN fabric.\r\n\r\nCisco has released software updates that address this vulnerability. There are no workarounds that address this vulnerability.\r\n\r\nImportant: To preserve possible indicators of compromise, customers should issue the request admin-tech [\"https://www.cisco.com/c/en/us/support/docs/routers/sd-wan/225842-remediate-catalyst-sd-wan-security.html\"] command from each of the control components in the SD-WAN deployment before upgrading. After the admin-tech file has been collected, software should be upgraded at the earliest opportunity.\r\n\r\nBefore upgrading an SD-WAN deployment to a fixed release, retain relevant logs. After upgrading, verify that the system has not been compromised by checking the logs for the indicators of compromise as documented in this advisory. If the logs show indicators of compromise and the system is confirmed to be compromised, applying the software update alone will not resolve the vulnerability. In such cases, follow the specific remediation steps that are provided by the Cisco Technical Assistance Center (TAC) to help secure the system.\r\n\r\n"
+      },
+      {
+        "category": "general",
+        "title": "Vulnerable Products",
+        "text": "This vulnerability affects Cisco Catalyst SD-WAN Controller, Cisco Catalyst SD-WAN Manager, and Cisco Catalyst SD-WAN Validator, regardless of system configuration.\r\n\r\nThis vulnerability affects all deployment types, including:\r\n\r\nOn-Prem Deployment\r\nCisco SD-WAN Cloud-Pro\r\nCisco SD-WAN Cloud (Cisco Managed)\r\nCisco SD-WAN for Government (FedRAMP)\r\n\r\nFor information about which Cisco software releases are vulnerable, see the Fixed Software [\"#fs\"] section of this advisory."
+      },
+      {
+        "category": "general",
+        "title": "Products Confirmed Not Vulnerable",
+        "text": "Only products listed in the Vulnerable Products [\"#vp\"] section of this advisory are known to be affected by these vulnerabilities."
+      },
+      {
+        "category": "general",
+        "title": "Indicators of Compromise",
+        "text": "Cisco Catalyst SD-WAN Controller systems that are exposed to the internet and that have ports exposed to the internet are at risk of exposure to compromise. In some instances, these indicators of compromises may occur during standard operations. Therefore, they must be assessed against normal network posture to identify and avoid false positives.\r\n\r\nCustomers are encouraged to audit the auth.log file, located at /var/log/auth.log, for entries that are related to Accepted publickey for vmanage-admin from unknown or unauthorized IP addresses, as shown in the following example:\r\n\r\n\r\n2026-02-10T22:51:36+00:00 vm <auth.info> sshd[804]: Accepted publickey for vmanage-admin from <SYSTEM IP ADDRESS> port [REDACTED PORT] ssh2: RSA SHA256:[REDACTED KEY]\r\n\r\nCustomers must check the IP address in the auth.log log file against the configured System IPs that are listed in the Cisco Catalyst SD-WAN Manager web UI in the WebUI > Devices > System IP column.\r\n\r\nFor help determining if a Cisco Catalyst SD-WAN Controller or Cisco Catalyst SD-WAN Manager has been compromised, customers should open a case with the Cisco Technical Assistance Center (TAC). TAC cases should be opened as a Severity 3 with the CVE-ID CVE-2026-20182 in the title. Before opening a new TAC case, customers are encouraged to issue the request admin-tech command from each of the control components in the SD-WAN deployment so that the admin-tech file can be provided to the Cisco TAC for review.\r\n\r\nPeering Event Validation Guidance\r\n\r\nAll control connection peering events that are identified in Cisco Catalyst SD-WAN logs require manual validation to confirm their legitimacy, with a specific focus placed on vmanage peering types. Threat actors who compromise SD-WAN infrastructure often establish unauthorized peer connections that may appear superficially normal but occur at unexpected times, originate from unrecognized IP addresses, or involve device types that are inconsistent with the environment's architecture. A comprehensive review process is essential to distinguish between legitimate network operations and potential indicators of compromise.\r\n\r\nValidation Checklist\r\n\r\nVerify the timestamp of each peering event against known maintenance windows, scheduled configuration changes, and normal operational hours for your environment.\r\nConfirm the public IP address corresponds to infrastructure owned or operated by your organization or authorized partners by cross-referencing against asset inventories and authorized IP ranges.\r\nValidate that the peer system IP matches documented device assignments within your SD-WAN topology.\r\nReview the peer type (vmanage, vsmart, vedge, vbond) to ensure it aligns with expected device roles in your deployment.\r\nCorrelate multiple events from the same source IP or system IP to identify patterns of reconnaissance or persistent access attempts.\r\nCross-reference event timing with authentication logs, change management records, and user activity to establish whether the connection was initiated by authorized personnel.\r\n\r\nExample Log Entry\r\n\r\n\r\nJul 26 22:03:33 vSmart-01 VDAEMON_0[2571]: %Viptela-vSmart-VDAEMON_0-5-NTCE-1000001: control-connection-state-change new-state:up peer-type:vmanagepeer-system-ip:1.1.1.10 public-ip:192.168.3.20 public-port:12345 domain-id:1 site-id:1005\r\n\r\nIn the identified example, the peer-system-ip should be validated as matching the expected IP address schema in-use, the timestamp should be validated as matching any events that might cause a peering event to occur, and the public-ip should be validated as being an expected source for a peering event.\r\n\r\nShow Control Connections Guidance\r\n\r\nTo check the command output for the presence of state:up and no challenge-ack for potential compromise, use the commands show control connections detail or show control connections-history detail. If this information shows up in the command output, open a case with the Cisco TAC for further support.\r\n\r\nFrom the CLI of a Controller or Manager: Use either show control connections detail or show control connections-history detail.\r\n\r\nFrom the CLI of a Validator: Use either show orchestrator connections detail or show orchestrator connections-history detail.\r\n\r\nExample Output:\r\n\r\n\r\n----------------------------------------------------------------------\r\n REMOTE-COLOR- default SYSTEM-IP- 2.2.2.2   PEER-PERSONALITY- vmanage\r\n----------------------------------------------------------------------\r\nsite-id             562\r\ndomain-id           0\r\nprotocol            dtls\r\nprotocol-version    DTLS1_2\r\ncipher-name         ECDHE-RSA-AES256-GCM-SHA384\r\nprivate-ip          10.0.0.1\r\nprivate-port        12346\r\npublic-ip           192.168.1.1\r\npublic-port         50825\r\norg-name            orgname-example\r\nstate               up [Local Err: NO_ERROR] [Remote Err: NO_ERROR]\r\nuptime              0:00:16:58\r\nhello interval      1000\r\nhello tolerance     12000\r\npeer-session-id      0x00eda0acc5\r\n\r\n\r\n  Tx Statistics-\r\n  --------------\r\n    hello                   3423293\r\n    connects                0\r\n    registers               0\r\n    register-replies        0\r\n    challenge               1\r\n    challenge-response      0\r\n  challenge-ack           0  <-- challenge-ack 0\r\n    teardown                0\r\n    teardown-all            0\r\n    vmanage-to-peer         0\r\n    register-to-vmanage     1\r\n    create-cert-reply       0\r\n  Rx Statistics-\r\n  --------------\r\n    hello                   3423291\r\n    connects                0\r\n    registers               0\r\n    register-replies        0\r\n    challenge               0\r\n    challenge-response      1\r\n  challenge-ack           0  <-- challenge-ack 0\r\n    teardown                0\r\n    vmanage-to-peer         1\r\n    register-to-vmanage     0\r\n  create-cert             0"
+      },
+      {
+        "category": "general",
+        "title": "Workarounds",
+        "text": "There are no workarounds that address this vulnerability."
+      },
+      {
+        "category": "general",
+        "title": "Fixed Software",
+        "text": "Cisco considers any workarounds and mitigations (if applicable) to be temporary solutions until an upgrade to a fixed software release is available. To fully remediate this vulnerability and avoid future exposure as described in this advisory, Cisco strongly recommends that customers upgrade to the fixed software indicated in this advisory.\r\n      Fixed Releases\r\nIn the following table, the left column lists Cisco software releases. The right column indicates whether a release is affected by the vulnerability that is described in this advisory and the first release that includes the fix for this vulnerability. Customers are advised to upgrade to an appropriate fixed software release [\"https://sec.cloudapps.cisco.com/security/center/resources/security_vulnerability_policy.html#fixes\"] as indicated in this section.\r\n        Cisco Catalyst SD-WAN Release  First Fixed Release          Earlier than 20.9(<sup>1</sup>)  Migrate to a fixed release.      20.9  20.9.9.1      20.10  20.12.7.1      20.11(<sup>1</sup>)  20.12.7.1      20.12  20.12.5.4\r\n20.12.6.2\r\n20.12.7.1      20.13(<sup>1</sup>)  20.15.5.2      20.14(<sup>1</sup>)  20.15.5.2      20.15  20.15.4.4\r\n20.15.5.2      20.16(<sup>1</sup>)  20.18.2.2      20.18  20.18.2.2      26.1  26.1.1.1\r\n1. These releases have reached End of Software Maintenance [\"https://www.cisco.com/c/en/us/products/routers/sd-wan/eos-eol-notice-listing.html\"]. Cisco strongly encourages customers to upgrade to a supported release [\"https://www.cisco.com/c/en/us/td/docs/routers/sdwan/release/notes/compatibility-and-server-recommendations.html\"].\r\nThe Cisco Product Security Incident Response Team (PSIRT) validates only the affected and fixed release information that is documented in this advisory.\r\n\r\nCisco has also addressed this vulnerability in Cisco SD-WAN Cloud (Cisco Managed) Release 20.15.506, which is cloud based. No user action is required. Customers can determine the current remediation status or software version by using the Help function in the service GUI.\r\n\r\nCustomers who need additional information are advised to contact the Cisco TAC or their contracted maintenance providers.\r\n\r\nAdditional Information\r\n\r\nTo check component and software release compatibility, see the Catalyst SD-WAN Control Component Compatibility Matrix [\"https://www.cisco.com/c/dam/en/us/td/docs/Website/enterprise/catalyst_sdwan_compatibility_matrix/index.html\"].\r\nFor help planning an upgrade, see the Cisco Catalyst SD-WAN Upgrade Matrix [\"https://www.cisco.com/c/dam/en/us/td/docs/Website/enterprise/catalyst-sdwan-upgrade-matrix/index.html\"].\r\nFor additional remediation assistance, see Remediate Catalyst SD-WAN Security Advisory - May 2026 [\"https://www.cisco.com/c/en/us/support/docs/routers/sd-wan/225842-remediate-catalyst-sd-wan-security.html\"]."
+      },
+      {
+        "category": "general",
+        "title": "Vulnerability Policy",
+        "text": "To learn about Cisco security vulnerability disclosure policies and publications, see the Security Vulnerability Policy [\"http://www.cisco.com/web/about/security/psirt/security_vulnerability_policy.html\"]. This document also contains instructions for obtaining fixed software and receiving security vulnerability information from Cisco."
+      },
+      {
+        "category": "general",
+        "title": "Exploitation and Public Announcements",
+        "text": "In May 2026, the Cisco Product Security Incident Response Team (PSIRT) became aware of limited exploitation of this vulnerability. Cisco strongly recommends that customers upgrade to a fixed software release to remediate this vulnerability."
+      },
+      {
+        "category": "general",
+        "title": "Source",
+        "text": "Cisco would like to thank Stephen Fewer, Senior Principal Security Researcher, and Jonah Burgess, Senior Security Researcher, both of Rapid7, for reporting this vulnerability."
+      },
+      {
+        "category": "legal_disclaimer",
+        "title": "Legal Disclaimer",
+        "text": "SOFTWARE DOWNLOADS AND TECHNICAL SUPPORT\r\n\r\nThe Cisco Support and Downloads [\"https://www.cisco.com/c/en/us/support/index.html\"] page on Cisco.com provides information about licensing and downloads. This page can also display customer device support coverage for customers who use the My Devices tool. Please note that customers may download only software that was procured from Cisco directly or through a Cisco authorized reseller or partner and for which the license is still valid.\r\n\r\nCustomers who purchase directly from Cisco but do not hold a Cisco service contract and customers who make purchases through third-party vendors but are unsuccessful in obtaining fixed software through their point of sale should obtain upgrades by contacting the Cisco Technical Assistance Center (TAC) [\"https://www.cisco.com/c/en/us/support/web/tsd-cisco-worldwide-contacts.html\"]. Customers should have the product serial number available and be prepared to provide the URL of this advisory as evidence of entitlement to a free upgrade.\r\n\r\nWhen considering software upgrades [\"https://sec.cloudapps.cisco.com/security/center/resources/security_vulnerability_policy.html#fixes\"], customers are advised to regularly consult the advisories [\"https://www.cisco.com/go/psirt\"] for the relevant Cisco products to determine exposure and a complete upgrade solution. In all cases, customers should ensure that the devices to be upgraded contain sufficient memory and confirm that current hardware and software configurations will continue to be supported properly by the new release. If the information is not clear, customers are advised to contact the Cisco Technical Assistance Center (TAC) [\"https://www.cisco.com/c/en/us/support/web/tsd-cisco-worldwide-contacts.html\"] or their contracted maintenance providers.\r\nLEGAL DISCLAIMER DETAILS\r\n\r\nCISCO DOES NOT MAKE ANY EXPRESS OR IMPLIED GUARANTEES OR WARRANTIES OF ANY KIND, INCLUDING THE WARRANTIES OF MERCHANTABILITY OR FITNESS FOR A PARTICULAR USE. WITHOUT LIMITING THE GENERALITY OF THE FOREGOING, CISCO DOES NOT GUARANTEE THE ACCURACY OR COMPLETENESS OF THIS INFORMATION. THIS DOCUMENT IS PROVIDED ON AN \"AS IS\" BASIS. YOUR USE OF THE INFORMATION ON THE DOCUMENT OR MATERIALS LINKED FROM THE DOCUMENT IS AT YOUR OWN RISK. CISCO RESERVES THE RIGHT TO CHANGE OR UPDATE THIS DOCUMENT AT ANY TIME.\r\n\r\nCopies or summaries of the information contained in this Security Advisory may lack important information or contain factual errors. Customers are advised to visit the Cisco Security Advisories [\"https://www.cisco.com/go/psirt\"] page for the most recent version of this Security Advisory. The Cisco Product Security Incident Response Team (PSIRT) assesses only the affected and fixed release information that is documented in this advisory. See the Cisco Security Vulnerability Policy [\"https://sec.cloudapps.cisco.com/security/center/resources/security_vulnerability_policy.html#fixes\"] for more information."
+      }
+    ],
+    "publisher": {
+      "category": "vendor",
+      "contact_details": "psirt@cisco.com",
+      "issuing_authority": "Cisco PSIRT",
+      "name": "Cisco",
+      "namespace": "https://cisco.com"
+    },
+    "references": [
+      {
+        "category": "self",
+        "summary": "Cisco Catalyst SD-WAN Controller Authentication Bypass Vulnerability",
+        "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-sdwan-rpa2-v69WY2SW"
+      },
+      {
+        "category": "external",
+        "summary": "Cisco Security Vulnerability Policy",
+        "url": "https://sec.cloudapps.cisco.com/security/center/resources/security_vulnerability_policy.html"
+      },
+      {
+        "category": "external",
+        "summary": "Cisco Catalyst SD-WAN Controller Authentication Bypass Vulnerability",
+        "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-sdwan-rpa-EHchtZk"
+      },
+      {
+        "category": "external",
+        "summary": "request admin-tech",
+        "url": "https://www.cisco.com/c/en/us/support/docs/routers/sd-wan/225842-remediate-catalyst-sd-wan-security.html"
+      },
+      {
+        "category": "external",
+        "summary": "fixed software release",
+        "url": "https://sec.cloudapps.cisco.com/security/center/resources/security_vulnerability_policy.html#fixes"
+      },
+      {
+        "category": "external",
+        "summary": "End of Software Maintenance",
+        "url": "https://www.cisco.com/c/en/us/products/routers/sd-wan/eos-eol-notice-listing.html"
+      },
+      {
+        "category": "external",
+        "summary": "supported release",
+        "url": "https://www.cisco.com/c/en/us/td/docs/routers/sdwan/release/notes/compatibility-and-server-recommendations.html"
+      },
+      {
+        "category": "external",
+        "summary": "Catalyst SD-WAN Control Component Compatibility Matrix",
+        "url": "https://www.cisco.com/c/dam/en/us/td/docs/Website/enterprise/catalyst_sdwan_compatibility_matrix/index.html"
+      },
+      {
+        "category": "external",
+        "summary": "Cisco Catalyst SD-WAN Upgrade Matrix",
+        "url": "https://www.cisco.com/c/dam/en/us/td/docs/Website/enterprise/catalyst-sdwan-upgrade-matrix/index.html"
+      },
+      {
+        "category": "external",
+        "summary": "Security Vulnerability Policy",
+        "url": "http://www.cisco.com/web/about/security/psirt/security_vulnerability_policy.html"
+      },
+      {
+        "category": "external",
+        "summary": "Cisco Support and Downloads",
+        "url": "https://www.cisco.com/c/en/us/support/index.html"
+      },
+      {
+        "category": "external",
+        "summary": "Cisco Technical Assistance Center (TAC)",
+        "url": "https://www.cisco.com/c/en/us/support/web/tsd-cisco-worldwide-contacts.html"
+      },
+      {
+        "category": "external",
+        "summary": "the advisories",
+        "url": "https://www.cisco.com/go/psirt"
+      }
+    ],
+    "title": "Cisco Catalyst SD-WAN Controller Authentication Bypass Vulnerability",
+    "tracking": {
+      "current_release_date": "2026-06-16T17:39:46+00:00",
+      "generator": {
+        "date": "2026-11-14T02:51:03+00:00",
+        "engine": {
+          "name": "TVCE"
+        }
+      },
+      "id": "cisco-sa-sdwan-rpa2-v69WY2SW",
+      "initial_release_date": "2026-05-14T16:00:00+00:00",
+      "revision_history": [
+        {
+          "date": "2026-05-14T16:00:00+00:00",
+          "number": "1.0.0",
+          "summary": "Initial public release."
+        },
+        {
+          "date": "2026-05-27T22:13:44+00:00",
+          "number": "1.1.0",
+          "summary": "Added details about upgrading software, retaining logs, checking for indicators of compromise, and contacting Cisco TAC."
+        },
+        {
+          "date": "2026-06-16T17:39:46+00:00",
+          "number": "2.0.0",
+          "summary": "Added Cisco Catalyst SD-WAN Validator."
+        }
+      ],
+      "status": "final",
+      "version": "2.0.0"
+    }
+  },
+  "product_tree": {
+    "branches": [
+      {
+        "name": "Cisco",
+        "category": "vendor",
+        "branches": [
+          {
+            "name": "Cisco Catalyst SD-WAN Manager",
+            "category": "product_family",
+            "branches": [
+              {
+                "name": "20.6",
+                "category": "product_version",
+                "branches": [
+                  {
+                    "name": "20.6.1",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "20.6.1",
+                      "product_id": "CSAFPID-284370"
+                    }
+                  },
+                  {
+                    "name": "20.6.1.1",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "20.6.1.1",
+                      "product_id": "CSAFPID-285023"
+                    }
+                  },
+                  {
+                    "name": "20.6.2.1",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "20.6.2.1",
+                      "product_id": "CSAFPID-286244"
+                    }
+                  },
+                  {
+                    "name": "20.6.2.2",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "20.6.2.2",
+                      "product_id": "CSAFPID-286266"
+                    }
+                  },
+                  {
+                    "name": "20.6.2",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "20.6.2",
+                      "product_id": "CSAFPID-286285"
+                    }
+                  },
+                  {
+                    "name": "20.6.3",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "20.6.3",
+                      "product_id": "CSAFPID-286735"
+                    }
+                  },
+                  {
+                    "name": "20.6.3.1",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "20.6.3.1",
+                      "product_id": "CSAFPID-288261"
+                    }
+                  },
+                  {
+                    "name": "20.6.4",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "20.6.4",
+                      "product_id": "CSAFPID-289311"
+                    }
+                  },
+                  {
+                    "name": "20.6.5",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "20.6.5",
+                      "product_id": "CSAFPID-292796"
+                    }
+                  },
+                  {
+                    "name": "20.6.5.1",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "20.6.5.1",
+                      "product_id": "CSAFPID-295326"
+                    }
+                  },
+                  {
+                    "name": "20.6.5.3",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "20.6.5.3",
+                      "product_id": "CSAFPID-295544"
+                    }
+                  },
+                  {
+                    "name": "20.6.1.2",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "20.6.1.2",
+                      "product_id": "CSAFPID-295548"
+                    }
+                  },
+                  {
+                    "name": "20.6.3.2",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "20.6.3.2",
+                      "product_id": "CSAFPID-295553"
+                    }
+                  },
+                  {
+                    "name": "20.6.4.1",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "20.6.4.1",
+                      "product_id": "CSAFPID-295558"
+                    }
+                  },
+                  {
+                    "name": "20.6.5.2",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "20.6.5.2",
+                      "product_id": "CSAFPID-295567"
+                    }
+                  },
+                  {
+                    "name": "20.6.5.4",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "20.6.5.4",
+                      "product_id": "CSAFPID-296653"
+                    }
+                  },
+                  {
+                    "name": "20.6.3.3",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "20.6.3.3",
+                      "product_id": "CSAFPID-296655"
+                    }
+                  },
+                  {
+                    "name": "20.6.4.2",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "20.6.4.2",
+                      "product_id": "CSAFPID-299946"
+                    }
+                  },
+                  {
+                    "name": "20.6.3.0.45",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "20.6.3.0.45",
+                      "product_id": "CSAFPID-300353"
+                    }
+                  },
+                  {
+                    "name": "20.6.3.0.46",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "20.6.3.0.46",
+                      "product_id": "CSAFPID-300354"
+                    }
+                  },
+                  {
+                    "name": "20.6.3.0.47",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "20.6.3.0.47",
+                      "product_id": "CSAFPID-300355"
+                    }
+                  },
+                  {
+                    "name": "20.6.3.4",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "20.6.3.4",
+                      "product_id": "CSAFPID-300356"
+                    }
+                  },
+                  {
+                    "name": "20.6.4.0.21",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "20.6.4.0.21",
+                      "product_id": "CSAFPID-300357"
+                    }
+                  },
+                  {
+                    "name": "20.6.5.1.10",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "20.6.5.1.10",
+                      "product_id": "CSAFPID-300358"
+                    }
+                  },
+                  {
+                    "name": "20.6.5.1.11",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "20.6.5.1.11",
+                      "product_id": "CSAFPID-300359"
+                    }
+                  },
+                  {
+                    "name": "20.6.5.1.7",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "20.6.5.1.7",
+                      "product_id": "CSAFPID-300360"
+                    }
+                  },
+                  {
+                    "name": "20.6.5.1.9",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "20.6.5.1.9",
+                      "product_id": "CSAFPID-300361"
+                    }
+                  },
+                  {
+                    "name": "20.6.5.2.4",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "20.6.5.2.4",
+                      "product_id": "CSAFPID-300362"
+                    }
+                  },
+                  {
+                    "name": "20.6.5.5",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "20.6.5.5",
+                      "product_id": "CSAFPID-300363"
+                    }
+                  },
+                  {
+                    "name": "20.6.5.2.8",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "20.6.5.2.8",
+                      "product_id": "CSAFPID-300763"
+                    }
+                  },
+                  {
+                    "name": "20.6.5.1.13",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "20.6.5.1.13",
+                      "product_id": "CSAFPID-300764"
+                    }
+                  },
+                  {
+                    "name": "20.6.6",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "20.6.6",
+                      "product_id": "CSAFPID-300840"
+                    }
+                  },
+                  {
+                    "name": "20.6.7",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "20.6.7",
+                      "product_id": "CSAFPID-301853"
+                    }
+                  },
+                  {
+                    "name": "20.6.8",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "20.6.8",
+                      "product_id": "CSAFPID-303130"
+                    }
+                  }
+                ]
+              },
+              {
+                "name": "20.18",
+                "category": "product_version",
+                "branches": [
+                  {
+                    "name": "20.18.1",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "20.18.1",
+                      "product_id": "CSAFPID-306947"
+                    }
+                  },
+                  {
+                    "name": "20.18.2",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "20.18.2",
+                      "product_id": "CSAFPID-306949"
+                    }
+                  },
+                  {
+                    "name": "20.18.2.1",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "20.18.2.1",
+                      "product_id": "CSAFPID-307096"
+                    }
+                  },
+                  {
+                    "name": "20.18.3",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "20.18.3",
+                      "product_id": "CSAFPID-308563"
+                    }
+                  },
+                  {
+                    "name": "20.18.3_LI_Images",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "20.18.3_LI_Images",
+                      "product_id": "CSAFPID-308564"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "name": "Cisco Catalyst SD-WAN Controller",
+            "category": "product_family",
+            "branches": [
+              {
+                "name": "20.6",
+                "category": "product_version",
+                "branches": [
+                  {
+                    "name": "20.6.1",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "20.6.1",
+                      "product_id": "CSAFPID-300477"
+                    }
+                  },
+                  {
+                    "name": "20.6.1.2",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "20.6.1.2",
+                      "product_id": "CSAFPID-300478"
+                    }
+                  },
+                  {
+                    "name": "20.6.2",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "20.6.2",
+                      "product_id": "CSAFPID-300479"
+                    }
+                  },
+                  {
+                    "name": "20.6.3",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "20.6.3",
+                      "product_id": "CSAFPID-300480"
+                    }
+                  },
+                  {
+                    "name": "20.6.3.2",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "20.6.3.2",
+                      "product_id": "CSAFPID-300481"
+                    }
+                  },
+                  {
+                    "name": "20.6.3.3",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "20.6.3.3",
+                      "product_id": "CSAFPID-300482"
+                    }
+                  },
+                  {
+                    "name": "20.6.4",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "20.6.4",
+                      "product_id": "CSAFPID-300483"
+                    }
+                  },
+                  {
+                    "name": "20.6.4.1",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "20.6.4.1",
+                      "product_id": "CSAFPID-300484"
+                    }
+                  },
+                  {
+                    "name": "20.6.5",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "20.6.5",
+                      "product_id": "CSAFPID-300485"
+                    }
+                  },
+                  {
+                    "name": "20.6.5.2",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "20.6.5.2",
+                      "product_id": "CSAFPID-300486"
+                    }
+                  },
+                  {
+                    "name": "20.6.5.3",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "20.6.5.3",
+                      "product_id": "CSAFPID-300487"
+                    }
+                  },
+                  {
+                    "name": "20.6.5.4",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "20.6.5.4",
+                      "product_id": "CSAFPID-300488"
+                    }
+                  },
+                  {
+                    "name": "20.6.6",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "20.6.6",
+                      "product_id": "CSAFPID-302607"
+                    }
+                  },
+                  {
+                    "name": "20.6.7",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "20.6.7",
+                      "product_id": "CSAFPID-302613"
+                    }
+                  },
+                  {
+                    "name": "20.6.8",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "20.6.8",
+                      "product_id": "CSAFPID-307258"
+                    }
+                  }
+                ]
+              },
+              {
+                "name": "20.18",
+                "category": "product_version",
+                "branches": [
+                  {
+                    "name": "20.18.1",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "20.18.1",
+                      "product_id": "CSAFPID-307255"
+                    }
+                  },
+                  {
+                    "name": "20.18.2",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "20.18.2",
+                      "product_id": "CSAFPID-307256"
+                    }
+                  },
+                  {
+                    "name": "20.18.2.1",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "20.18.2.1",
+                      "product_id": "CSAFPID-307257"
+                    }
+                  },
+                  {
+                    "name": "20.18.2.2",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "20.18.2.2",
+                      "product_id": "CSAFPID-308720"
+                    }
+                  },
+                  {
+                    "name": "20.18.3",
+                    "category": "service_pack",
+                    "product": {
+                      "name": "20.18.3",
+                      "product_id": "CSAFPID-308721"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "name": "Cisco Catalyst SD-WAN",
+            "category": "product_name",
+            "product": {
+              "name": "Cisco Catalyst SD-WAN",
+              "product_id": "CSAFPID-277995"
+            }
+          }
+        ]
+      }
+    ],
+    "relationships": [
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco Catalyst SD-WAN Manager 20.6.1 when installed on Cisco Catalyst SD-WAN",
+          "product_id": "CSAFPID-284370:277995"
+        },
+        "product_reference": "CSAFPID-284370",
+        "relates_to_product_reference": "CSAFPID-277995"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco Catalyst SD-WAN Manager 20.6.1.1 when installed on Cisco Catalyst SD-WAN",
+          "product_id": "CSAFPID-285023:277995"
+        },
+        "product_reference": "CSAFPID-285023",
+        "relates_to_product_reference": "CSAFPID-277995"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco Catalyst SD-WAN Manager 20.6.2.1 when installed on Cisco Catalyst SD-WAN",
+          "product_id": "CSAFPID-286244:277995"
+        },
+        "product_reference": "CSAFPID-286244",
+        "relates_to_product_reference": "CSAFPID-277995"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco Catalyst SD-WAN Manager 20.6.2.2 when installed on Cisco Catalyst SD-WAN",
+          "product_id": "CSAFPID-286266:277995"
+        },
+        "product_reference": "CSAFPID-286266",
+        "relates_to_product_reference": "CSAFPID-277995"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco Catalyst SD-WAN Manager 20.6.2 when installed on Cisco Catalyst SD-WAN",
+          "product_id": "CSAFPID-286285:277995"
+        },
+        "product_reference": "CSAFPID-286285",
+        "relates_to_product_reference": "CSAFPID-277995"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco Catalyst SD-WAN Manager 20.6.3 when installed on Cisco Catalyst SD-WAN",
+          "product_id": "CSAFPID-286735:277995"
+        },
+        "product_reference": "CSAFPID-286735",
+        "relates_to_product_reference": "CSAFPID-277995"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco Catalyst SD-WAN Manager 20.6.3.1 when installed on Cisco Catalyst SD-WAN",
+          "product_id": "CSAFPID-288261:277995"
+        },
+        "product_reference": "CSAFPID-288261",
+        "relates_to_product_reference": "CSAFPID-277995"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco Catalyst SD-WAN Manager 20.6.4 when installed on Cisco Catalyst SD-WAN",
+          "product_id": "CSAFPID-289311:277995"
+        },
+        "product_reference": "CSAFPID-289311",
+        "relates_to_product_reference": "CSAFPID-277995"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco Catalyst SD-WAN Manager 20.6.5 when installed on Cisco Catalyst SD-WAN",
+          "product_id": "CSAFPID-292796:277995"
+        },
+        "product_reference": "CSAFPID-292796",
+        "relates_to_product_reference": "CSAFPID-277995"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco Catalyst SD-WAN Manager 20.6.5.1 when installed on Cisco Catalyst SD-WAN",
+          "product_id": "CSAFPID-295326:277995"
+        },
+        "product_reference": "CSAFPID-295326",
+        "relates_to_product_reference": "CSAFPID-277995"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco Catalyst SD-WAN Manager 20.6.5.3 when installed on Cisco Catalyst SD-WAN",
+          "product_id": "CSAFPID-295544:277995"
+        },
+        "product_reference": "CSAFPID-295544",
+        "relates_to_product_reference": "CSAFPID-277995"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco Catalyst SD-WAN Manager 20.6.1.2 when installed on Cisco Catalyst SD-WAN",
+          "product_id": "CSAFPID-295548:277995"
+        },
+        "product_reference": "CSAFPID-295548",
+        "relates_to_product_reference": "CSAFPID-277995"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco Catalyst SD-WAN Manager 20.6.3.2 when installed on Cisco Catalyst SD-WAN",
+          "product_id": "CSAFPID-295553:277995"
+        },
+        "product_reference": "CSAFPID-295553",
+        "relates_to_product_reference": "CSAFPID-277995"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco Catalyst SD-WAN Manager 20.6.4.1 when installed on Cisco Catalyst SD-WAN",
+          "product_id": "CSAFPID-295558:277995"
+        },
+        "product_reference": "CSAFPID-295558",
+        "relates_to_product_reference": "CSAFPID-277995"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco Catalyst SD-WAN Manager 20.6.5.2 when installed on Cisco Catalyst SD-WAN",
+          "product_id": "CSAFPID-295567:277995"
+        },
+        "product_reference": "CSAFPID-295567",
+        "relates_to_product_reference": "CSAFPID-277995"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco Catalyst SD-WAN Manager 20.6.5.4 when installed on Cisco Catalyst SD-WAN",
+          "product_id": "CSAFPID-296653:277995"
+        },
+        "product_reference": "CSAFPID-296653",
+        "relates_to_product_reference": "CSAFPID-277995"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco Catalyst SD-WAN Manager 20.6.3.3 when installed on Cisco Catalyst SD-WAN",
+          "product_id": "CSAFPID-296655:277995"
+        },
+        "product_reference": "CSAFPID-296655",
+        "relates_to_product_reference": "CSAFPID-277995"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco Catalyst SD-WAN Manager 20.6.4.2 when installed on Cisco Catalyst SD-WAN",
+          "product_id": "CSAFPID-299946:277995"
+        },
+        "product_reference": "CSAFPID-299946",
+        "relates_to_product_reference": "CSAFPID-277995"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco Catalyst SD-WAN Manager 20.6.3.0.45 when installed on Cisco Catalyst SD-WAN",
+          "product_id": "CSAFPID-300353:277995"
+        },
+        "product_reference": "CSAFPID-300353",
+        "relates_to_product_reference": "CSAFPID-277995"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco Catalyst SD-WAN Manager 20.6.3.0.46 when installed on Cisco Catalyst SD-WAN",
+          "product_id": "CSAFPID-300354:277995"
+        },
+        "product_reference": "CSAFPID-300354",
+        "relates_to_product_reference": "CSAFPID-277995"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco Catalyst SD-WAN Manager 20.6.3.0.47 when installed on Cisco Catalyst SD-WAN",
+          "product_id": "CSAFPID-300355:277995"
+        },
+        "product_reference": "CSAFPID-300355",
+        "relates_to_product_reference": "CSAFPID-277995"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco Catalyst SD-WAN Manager 20.6.3.4 when installed on Cisco Catalyst SD-WAN",
+          "product_id": "CSAFPID-300356:277995"
+        },
+        "product_reference": "CSAFPID-300356",
+        "relates_to_product_reference": "CSAFPID-277995"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco Catalyst SD-WAN Manager 20.6.4.0.21 when installed on Cisco Catalyst SD-WAN",
+          "product_id": "CSAFPID-300357:277995"
+        },
+        "product_reference": "CSAFPID-300357",
+        "relates_to_product_reference": "CSAFPID-277995"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco Catalyst SD-WAN Manager 20.6.5.1.10 when installed on Cisco Catalyst SD-WAN",
+          "product_id": "CSAFPID-300358:277995"
+        },
+        "product_reference": "CSAFPID-300358",
+        "relates_to_product_reference": "CSAFPID-277995"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco Catalyst SD-WAN Manager 20.6.5.1.11 when installed on Cisco Catalyst SD-WAN",
+          "product_id": "CSAFPID-300359:277995"
+        },
+        "product_reference": "CSAFPID-300359",
+        "relates_to_product_reference": "CSAFPID-277995"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco Catalyst SD-WAN Manager 20.6.5.1.7 when installed on Cisco Catalyst SD-WAN",
+          "product_id": "CSAFPID-300360:277995"
+        },
+        "product_reference": "CSAFPID-300360",
+        "relates_to_product_reference": "CSAFPID-277995"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco Catalyst SD-WAN Manager 20.6.5.1.9 when installed on Cisco Catalyst SD-WAN",
+          "product_id": "CSAFPID-300361:277995"
+        },
+        "product_reference": "CSAFPID-300361",
+        "relates_to_product_reference": "CSAFPID-277995"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco Catalyst SD-WAN Manager 20.6.5.2.4 when installed on Cisco Catalyst SD-WAN",
+          "product_id": "CSAFPID-300362:277995"
+        },
+        "product_reference": "CSAFPID-300362",
+        "relates_to_product_reference": "CSAFPID-277995"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco Catalyst SD-WAN Manager 20.6.5.5 when installed on Cisco Catalyst SD-WAN",
+          "product_id": "CSAFPID-300363:277995"
+        },
+        "product_reference": "CSAFPID-300363",
+        "relates_to_product_reference": "CSAFPID-277995"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco Catalyst SD-WAN Manager 20.6.5.2.8 when installed on Cisco Catalyst SD-WAN",
+          "product_id": "CSAFPID-300763:277995"
+        },
+        "product_reference": "CSAFPID-300763",
+        "relates_to_product_reference": "CSAFPID-277995"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco Catalyst SD-WAN Manager 20.6.5.1.13 when installed on Cisco Catalyst SD-WAN",
+          "product_id": "CSAFPID-300764:277995"
+        },
+        "product_reference": "CSAFPID-300764",
+        "relates_to_product_reference": "CSAFPID-277995"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco Catalyst SD-WAN Manager 20.6.6 when installed on Cisco Catalyst SD-WAN",
+          "product_id": "CSAFPID-300840:277995"
+        },
+        "product_reference": "CSAFPID-300840",
+        "relates_to_product_reference": "CSAFPID-277995"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco Catalyst SD-WAN Manager 20.6.7 when installed on Cisco Catalyst SD-WAN",
+          "product_id": "CSAFPID-301853:277995"
+        },
+        "product_reference": "CSAFPID-301853",
+        "relates_to_product_reference": "CSAFPID-277995"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco Catalyst SD-WAN Manager 20.6.8 when installed on Cisco Catalyst SD-WAN",
+          "product_id": "CSAFPID-303130:277995"
+        },
+        "product_reference": "CSAFPID-303130",
+        "relates_to_product_reference": "CSAFPID-277995"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco Catalyst SD-WAN Manager 20.18.1 when installed on Cisco Catalyst SD-WAN",
+          "product_id": "CSAFPID-306947:277995"
+        },
+        "product_reference": "CSAFPID-306947",
+        "relates_to_product_reference": "CSAFPID-277995"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco Catalyst SD-WAN Manager 20.18.2 when installed on Cisco Catalyst SD-WAN",
+          "product_id": "CSAFPID-306949:277995"
+        },
+        "product_reference": "CSAFPID-306949",
+        "relates_to_product_reference": "CSAFPID-277995"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco Catalyst SD-WAN Manager 20.18.2.1 when installed on Cisco Catalyst SD-WAN",
+          "product_id": "CSAFPID-307096:277995"
+        },
+        "product_reference": "CSAFPID-307096",
+        "relates_to_product_reference": "CSAFPID-277995"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco Catalyst SD-WAN Manager 20.18.3 when installed on Cisco Catalyst SD-WAN",
+          "product_id": "CSAFPID-308563:277995"
+        },
+        "product_reference": "CSAFPID-308563",
+        "relates_to_product_reference": "CSAFPID-277995"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco Catalyst SD-WAN Manager 20.18.3_LI_Images when installed on Cisco Catalyst SD-WAN",
+          "product_id": "CSAFPID-308564:277995"
+        },
+        "product_reference": "CSAFPID-308564",
+        "relates_to_product_reference": "CSAFPID-277995"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco Catalyst SD-WAN Controller 20.6.1 when installed on Cisco Catalyst SD-WAN",
+          "product_id": "CSAFPID-300477:277995"
+        },
+        "product_reference": "CSAFPID-300477",
+        "relates_to_product_reference": "CSAFPID-277995"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco Catalyst SD-WAN Controller 20.6.1.2 when installed on Cisco Catalyst SD-WAN",
+          "product_id": "CSAFPID-300478:277995"
+        },
+        "product_reference": "CSAFPID-300478",
+        "relates_to_product_reference": "CSAFPID-277995"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco Catalyst SD-WAN Controller 20.6.2 when installed on Cisco Catalyst SD-WAN",
+          "product_id": "CSAFPID-300479:277995"
+        },
+        "product_reference": "CSAFPID-300479",
+        "relates_to_product_reference": "CSAFPID-277995"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco Catalyst SD-WAN Controller 20.6.3 when installed on Cisco Catalyst SD-WAN",
+          "product_id": "CSAFPID-300480:277995"
+        },
+        "product_reference": "CSAFPID-300480",
+        "relates_to_product_reference": "CSAFPID-277995"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco Catalyst SD-WAN Controller 20.6.3.2 when installed on Cisco Catalyst SD-WAN",
+          "product_id": "CSAFPID-300481:277995"
+        },
+        "product_reference": "CSAFPID-300481",
+        "relates_to_product_reference": "CSAFPID-277995"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco Catalyst SD-WAN Controller 20.6.3.3 when installed on Cisco Catalyst SD-WAN",
+          "product_id": "CSAFPID-300482:277995"
+        },
+        "product_reference": "CSAFPID-300482",
+        "relates_to_product_reference": "CSAFPID-277995"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco Catalyst SD-WAN Controller 20.6.4 when installed on Cisco Catalyst SD-WAN",
+          "product_id": "CSAFPID-300483:277995"
+        },
+        "product_reference": "CSAFPID-300483",
+        "relates_to_product_reference": "CSAFPID-277995"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco Catalyst SD-WAN Controller 20.6.4.1 when installed on Cisco Catalyst SD-WAN",
+          "product_id": "CSAFPID-300484:277995"
+        },
+        "product_reference": "CSAFPID-300484",
+        "relates_to_product_reference": "CSAFPID-277995"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco Catalyst SD-WAN Controller 20.6.5 when installed on Cisco Catalyst SD-WAN",
+          "product_id": "CSAFPID-300485:277995"
+        },
+        "product_reference": "CSAFPID-300485",
+        "relates_to_product_reference": "CSAFPID-277995"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco Catalyst SD-WAN Controller 20.6.5.2 when installed on Cisco Catalyst SD-WAN",
+          "product_id": "CSAFPID-300486:277995"
+        },
+        "product_reference": "CSAFPID-300486",
+        "relates_to_product_reference": "CSAFPID-277995"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco Catalyst SD-WAN Controller 20.6.5.3 when installed on Cisco Catalyst SD-WAN",
+          "product_id": "CSAFPID-300487:277995"
+        },
+        "product_reference": "CSAFPID-300487",
+        "relates_to_product_reference": "CSAFPID-277995"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco Catalyst SD-WAN Controller 20.6.5.4 when installed on Cisco Catalyst SD-WAN",
+          "product_id": "CSAFPID-300488:277995"
+        },
+        "product_reference": "CSAFPID-300488",
+        "relates_to_product_reference": "CSAFPID-277995"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco Catalyst SD-WAN Controller 20.6.6 when installed on Cisco Catalyst SD-WAN",
+          "product_id": "CSAFPID-302607:277995"
+        },
+        "product_reference": "CSAFPID-302607",
+        "relates_to_product_reference": "CSAFPID-277995"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco Catalyst SD-WAN Controller 20.6.7 when installed on Cisco Catalyst SD-WAN",
+          "product_id": "CSAFPID-302613:277995"
+        },
+        "product_reference": "CSAFPID-302613",
+        "relates_to_product_reference": "CSAFPID-277995"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco Catalyst SD-WAN Controller 20.6.8 when installed on Cisco Catalyst SD-WAN",
+          "product_id": "CSAFPID-307258:277995"
+        },
+        "product_reference": "CSAFPID-307258",
+        "relates_to_product_reference": "CSAFPID-277995"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco Catalyst SD-WAN Controller 20.18.1 when installed on Cisco Catalyst SD-WAN",
+          "product_id": "CSAFPID-307255:277995"
+        },
+        "product_reference": "CSAFPID-307255",
+        "relates_to_product_reference": "CSAFPID-277995"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco Catalyst SD-WAN Controller 20.18.2 when installed on Cisco Catalyst SD-WAN",
+          "product_id": "CSAFPID-307256:277995"
+        },
+        "product_reference": "CSAFPID-307256",
+        "relates_to_product_reference": "CSAFPID-277995"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco Catalyst SD-WAN Controller 20.18.2.1 when installed on Cisco Catalyst SD-WAN",
+          "product_id": "CSAFPID-307257:277995"
+        },
+        "product_reference": "CSAFPID-307257",
+        "relates_to_product_reference": "CSAFPID-277995"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco Catalyst SD-WAN Controller 20.18.2.2 when installed on Cisco Catalyst SD-WAN",
+          "product_id": "CSAFPID-308720:277995"
+        },
+        "product_reference": "CSAFPID-308720",
+        "relates_to_product_reference": "CSAFPID-277995"
+      },
+      {
+        "category": "installed_on",
+        "full_product_name": {
+          "name": "Cisco Catalyst SD-WAN Controller 20.18.3 when installed on Cisco Catalyst SD-WAN",
+          "product_id": "CSAFPID-308721:277995"
+        },
+        "product_reference": "CSAFPID-308721",
+        "relates_to_product_reference": "CSAFPID-277995"
+      }
+    ]
+  },
+  "vulnerabilities": [
+    {
+      "cve": "CVE-2026-20182",
+      "ids": [
+        {
+          "system_name": "Cisco Bug ID",
+          "text": "CSCwt50498"
+        }
+      ],
+      "notes": [
+        {
+          "category": "other",
+          "title": "Affected Product Comprehensiveness",
+          "text": "Complete."
+        }
+      ],
+      "product_status": {
+        "known_affected": [
+          "CSAFPID-300477",
+          "CSAFPID-300478",
+          "CSAFPID-300479",
+          "CSAFPID-300480",
+          "CSAFPID-300481",
+          "CSAFPID-300482",
+          "CSAFPID-300483",
+          "CSAFPID-300484",
+          "CSAFPID-300485",
+          "CSAFPID-300486",
+          "CSAFPID-300487",
+          "CSAFPID-300488",
+          "CSAFPID-302607",
+          "CSAFPID-302613",
+          "CSAFPID-307255",
+          "CSAFPID-307256",
+          "CSAFPID-307257",
+          "CSAFPID-307258",
+          "CSAFPID-308720",
+          "CSAFPID-308721",
+          "CSAFPID-284370",
+          "CSAFPID-285023",
+          "CSAFPID-286244",
+          "CSAFPID-286266",
+          "CSAFPID-286285",
+          "CSAFPID-286735",
+          "CSAFPID-288261",
+          "CSAFPID-289311",
+          "CSAFPID-292796",
+          "CSAFPID-295326",
+          "CSAFPID-295544",
+          "CSAFPID-295548",
+          "CSAFPID-295553",
+          "CSAFPID-295558",
+          "CSAFPID-295567",
+          "CSAFPID-296653",
+          "CSAFPID-296655",
+          "CSAFPID-299946",
+          "CSAFPID-300353",
+          "CSAFPID-300354",
+          "CSAFPID-300355",
+          "CSAFPID-300356",
+          "CSAFPID-300357",
+          "CSAFPID-300358",
+          "CSAFPID-300359",
+          "CSAFPID-300360",
+          "CSAFPID-300361",
+          "CSAFPID-300362",
+          "CSAFPID-300363",
+          "CSAFPID-300763",
+          "CSAFPID-300764",
+          "CSAFPID-300840",
+          "CSAFPID-301853",
+          "CSAFPID-303130",
+          "CSAFPID-306947",
+          "CSAFPID-306949",
+          "CSAFPID-307096",
+          "CSAFPID-308563",
+          "CSAFPID-308564"
+        ]
+      },
+      "remediations": [
+        {
+          "category": "vendor_fix",
+          "details": "Cisco has released software updates that address this vulnerability.",
+          "product_ids": [
+            "CSAFPID-300477",
+            "CSAFPID-300478",
+            "CSAFPID-300479",
+            "CSAFPID-300480",
+            "CSAFPID-300481",
+            "CSAFPID-300482",
+            "CSAFPID-300483",
+            "CSAFPID-300484",
+            "CSAFPID-300485",
+            "CSAFPID-300486",
+            "CSAFPID-300487",
+            "CSAFPID-300488",
+            "CSAFPID-302607",
+            "CSAFPID-302613",
+            "CSAFPID-307255",
+            "CSAFPID-307256",
+            "CSAFPID-307257",
+            "CSAFPID-307258",
+            "CSAFPID-308720",
+            "CSAFPID-308721",
+            "CSAFPID-284370",
+            "CSAFPID-285023",
+            "CSAFPID-286244",
+            "CSAFPID-286266",
+            "CSAFPID-286285",
+            "CSAFPID-286735",
+            "CSAFPID-288261",
+            "CSAFPID-289311",
+            "CSAFPID-292796",
+            "CSAFPID-295326",
+            "CSAFPID-295544",
+            "CSAFPID-295548",
+            "CSAFPID-295553",
+            "CSAFPID-295558",
+            "CSAFPID-295567",
+            "CSAFPID-296653",
+            "CSAFPID-296655",
+            "CSAFPID-299946",
+            "CSAFPID-300353",
+            "CSAFPID-300354",
+            "CSAFPID-300355",
+            "CSAFPID-300356",
+            "CSAFPID-300357",
+            "CSAFPID-300358",
+            "CSAFPID-300359",
+            "CSAFPID-300360",
+            "CSAFPID-300361",
+            "CSAFPID-300362",
+            "CSAFPID-300363",
+            "CSAFPID-300763",
+            "CSAFPID-300764",
+            "CSAFPID-300840",
+            "CSAFPID-301853",
+            "CSAFPID-303130",
+            "CSAFPID-306947",
+            "CSAFPID-306949",
+            "CSAFPID-307096",
+            "CSAFPID-308563",
+            "CSAFPID-308564"
+          ],
+          "url": "https://software.cisco.com"
+        }
+      ],
+      "scores": [
+        {
+          "cvss_v3": {
+            "baseScore": 10.0,
+            "baseSeverity": "CRITICAL",
+            "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H",
+            "version": "3.1"
+          },
+          "products": [
+            "CSAFPID-300477",
+            "CSAFPID-300478",
+            "CSAFPID-300479",
+            "CSAFPID-300480",
+            "CSAFPID-300481",
+            "CSAFPID-300482",
+            "CSAFPID-300483",
+            "CSAFPID-300484",
+            "CSAFPID-300485",
+            "CSAFPID-300486",
+            "CSAFPID-300487",
+            "CSAFPID-300488",
+            "CSAFPID-302607",
+            "CSAFPID-302613",
+            "CSAFPID-307255",
+            "CSAFPID-307256",
+            "CSAFPID-307257",
+            "CSAFPID-307258",
+            "CSAFPID-308720",
+            "CSAFPID-308721",
+            "CSAFPID-284370",
+            "CSAFPID-285023",
+            "CSAFPID-286244",
+            "CSAFPID-286266",
+            "CSAFPID-286285",
+            "CSAFPID-286735",
+            "CSAFPID-288261",
+            "CSAFPID-289311",
+            "CSAFPID-292796",
+            "CSAFPID-295326",
+            "CSAFPID-295544",
+            "CSAFPID-295548",
+            "CSAFPID-295553",
+            "CSAFPID-295558",
+            "CSAFPID-295567",
+            "CSAFPID-296653",
+            "CSAFPID-296655",
+            "CSAFPID-299946",
+            "CSAFPID-300353",
+            "CSAFPID-300354",
+            "CSAFPID-300355",
+            "CSAFPID-300356",
+            "CSAFPID-300357",
+            "CSAFPID-300358",
+            "CSAFPID-300359",
+            "CSAFPID-300360",
+            "CSAFPID-300361",
+            "CSAFPID-300362",
+            "CSAFPID-300363",
+            "CSAFPID-300763",
+            "CSAFPID-300764",
+            "CSAFPID-300840",
+            "CSAFPID-301853",
+            "CSAFPID-303130",
+            "CSAFPID-306947",
+            "CSAFPID-306949",
+            "CSAFPID-307096",
+            "CSAFPID-308563",
+            "CSAFPID-308564"
+          ]
+        }
+      ],
+      "title": "Cisco Catalyst SD-WAN Controller Authentication Bypass Vulnerability"
+    }
+  ]
+}
