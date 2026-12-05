@@ -731,11 +731,15 @@ RULES_HASH_HEADLINES = "12a56dd7e78f035fe97c7a31cd8a7f4eb3cac102081a818041b5cc5e
 #: pack's completion row keeps answering Junos). The workload profile is versioned to V2.
 RULES_HASH_CONFIG_CHANGE_SYSLOG = "78885ec9c00283eaac9fd38bf487423ce7866dbbabb8ef66ef1fc55ca746eed2"
 #:
+#: Audit D4 (2026-12-05): the twelve syslog port-lane rows' port extract ends on a word
+#: character (`Te1/0/1:` → `Te1/0/1`; Gi0/0/0.100 and xe-0/0/0:1 kept). Extract only.
+RULES_HASH_PORT_DELIMITER = "df3407eced9447da58e79a1073e027c6f24cac4c451478d5c5e0b8305057008f"
+#:
 #: Significance PR 1 (owner, 2026-12-05): `trap.config.read` (known_benign: a
 #: ciscoConfigManEvent copied to the terminal, a local file or the network is a READ),
 #: `trap.bfd.session.admin_down` and the NX-OS pack's `syslog.nxos.bfd.admin_down`
-#: (RFC 5880 AdminDown → bfd_admin_down at info), each ahead of the row it narrows.
-RULES_HASH_SIGNIFICANCE_PR1 = "4c8cd9901db96a72e8c52cc5e23172e9d0b071e0c97e7efd2f8b6415a4f29338"
+#: (RFC 5880 AdminDown → bfd_admin_down at info), each ahead of the row it narrows. Merged onto D4.
+RULES_HASH_SIGNIFICANCE_PR1 = "120f28d9b49d4ed8c66424219c8716769db020192b8a78d4e6cfbea71fba652e"
 RULES_HASH_A3 = RULES_HASH_SIGNIFICANCE_PR1
 
 

@@ -54,14 +54,27 @@ handle beside it. The view switch at the top right offers **Operator View** and
 ### Step 2 - What broke
 
 The case title states what was observed, in NOC language rather than in engine
-identifiers. The status line under it carries four independent facts, so a
-lifecycle state can never be mistaken for an analysis state:
+identifiers. It names the kind of evidence, for example `Device config change`
+or `BGP neighbor change`. It never names only the channel the evidence arrived
+on. A configuration change, an admin login or a generic device alarm is never
+called a routing change. A cause whose required evidence was not seen never
+names the case. The page and the PDF report carry the same title.
+
+The status line under the title carries four independent facts, so a lifecycle
+state can never be mistaken for an analysis state:
 
 - The **verdict** pill: `CONFIRMED`, `NOT CONFIRMED`, `RULED OUT` for a
   contradicted case, or `RECOVERED`.
 - **Confidence**, the engine's own grade of its leading hypothesis.
-- **Incident**, the lifecycle: Active, Recovering or Recovered.
+- **Incident**, the lifecycle: Active, Recovering or Recovered. `Recovering`
+  means the RCA report found recovery evidence on the case's own devices or
+  interfaces. A clear from another device in the same minutes does not count,
+  and the event timeline does not list it.
 - **Analysis**, the engine tier: Confirmed, Suspected, Inconclusive or Detected.
+
+The evidence lanes follow the same rule. The routing lane reads **Routing /
+link** only when a routing or link event took part. When the lane carries only
+other device alarms, such as a configuration trap, it reads **Device alarms**.
 
 The **Decision** callout below the pills states the recommended action in one
 line.
@@ -109,6 +122,12 @@ radius**. **Event timeline**. **Time impact**. **External ticket**. **Cloud
 application and resources**. **Application impact**. **Evidence matrix**.
 **Confidence ladder**. **Evidence timeline**. **How the failure propagated**.
 **Hypothesis ranking**. **Ticket and escalation decision**. **Next actions**.
+
+**Next actions** is the plan from the RCA report, the same list as **What to do
+now** in the PDF. A playbook step appears only when evidence of the kind it
+checks took part in this case. For example, an OSPF step does not appear on a
+case whose only evidence is a configuration change. When no step applies, the
+panel shows a general device check.
 
 **Evidence detail** adds **Evidence accounting** (which observation was used and
 why), **Promotion logic** and the **Correlation data model**.

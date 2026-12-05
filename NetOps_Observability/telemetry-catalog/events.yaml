@@ -271,6 +271,15 @@ version: 1
 # `%SYS-5-CONFIG_I` as noise, so the profile is versioned to V2 (`EVENT_MIX_NOISE_V2`,
 # `docs/scale/CORRELIX_REFERENCE_CAPACITY_V2.md`).
 #
+# 2026-12-05-port-token-delimiter (coverage audit D4): the twelve syslog port-lane rows'
+# message extract (the shared `port_extract` anchor) ends the port token on a word
+# character, keeping `.` / `:` only between word characters (Gi0/0/0.100, xe-0/0/0:1).
+# Before it `[\w./:-]+` captured the delimiter after the name, so Cisco's
+# `%SFF8472-5-THRESHOLD_VIOLATION: Te1/0/1: Rx power low alarm; ...` bound the signal to
+# interface `Te1/0/1:`, which no link signal of that port shares. Extract only: which rule
+# a line matches is unchanged, so no workload line reclassifies; a port the old class read
+# without a trailing `.`/`:` reads the same.
+#
 # 2026-12-05-significance-connector-mappings (significance PR 1, owner 2026-12-05): three
 # rows, each AHEAD of the row that used to take its lines, so no other line moves.
 # `trap.config.read` is known_benign: a ciscoConfigManEvent whose destination is the
@@ -1514,7 +1523,13 @@ rules:
       port:
         alt:
           - {ev: [interface, if_name, ifname, port]}
-          - {re: [[msg, '\b((?:Ethernet|Eth|Et|Gi|Te|Fo|Hu|xe-|ge-|et-)[\w./:-]+)', 1, '']]}
+          # Audit D4 (2026-12-05): the port token ends on a word character. `.`
+          # and `:` are kept only BETWEEN word characters — subinterface
+          # Gi0/0/0.100, Juniper channelised xe-0/0/0:1 — so the delimiter after
+          # the name is never captured. The old class `[\w./:-]+` made Cisco's
+          # `%SFF8472-5-THRESHOLD_VIOLATION: Te1/0/1: Rx power low alarm; ...`
+          # yield `Te1/0/1:`, an interface id no link signal of that port shares.
+          - {re: [[msg, '\b((?:Ethernet|Eth|Et|Gi|Te|Fo|Hu|xe-|ge-|et-)[\w/-]*\w(?:[.:]\w+)*)', 1, '']]}
       message: {var: msg, slice: 240}
     emit: &port_emit
       # `kind` is omitted: bake_rules fills it from the row (these twelve rules

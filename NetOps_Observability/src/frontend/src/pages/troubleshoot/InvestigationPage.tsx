@@ -57,7 +57,7 @@ import Icon from "../../components/Icon";
 import RcaCaseHeader from "../../components/rca/RcaCaseHeader";
 import RcaPathCausality from "../../components/rca/RcaPathCausality";
 import { readTopologyContext, type TopologyContext } from "../../components/rca/topologyContext";
-import { buildRcaCase, type RcaCase } from "../../components/rca/rcaCase";
+import { buildRcaCase, caseExtrasFromReport, type CaseEventExtras, type RcaCase } from "../../components/rca/rcaCase";
 import { isContextStory } from "../../components/rca/rcaPhrases";
 import TacEscalationPanel from "./TacEscalationPanel";
 import TacCaseChip from "../../components/tac/TacCaseChip";
@@ -180,6 +180,9 @@ export default function InvestigationPage({ rangeMinutes = 60, initialCaseId = "
   // Best-effort: absent, RcaPathCausality falls back to the timeline's spine.
   const [pathAttr, setPathAttr] = useState<RcaPathAttribution | null>(null);
   const [topoCtx, setTopoCtx] = useState<TopologyContext | null>(null);
+  // The server report's read-side slices (own-entity recovery, gated next
+  // actions, title) — the same validated read the RCA inspector uses.
+  const [reportExtras, setReportExtras] = useState<CaseEventExtras>({});
   const [handoffNote, setHandoffNote] = useState("");
 
   // Lane states feed the answer card's ONE layer line. A lane earns a layer by
@@ -240,7 +243,7 @@ export default function InvestigationPage({ rangeMinutes = 60, initialCaseId = "
   useEffect(() => {
     let alive = true;
     setObj(null); setTimeline(null); setTicket(null); setCaseErr(""); setLaneStates({});
-    setPathAttr(null); setTopoCtx(null);
+    setPathAttr(null); setTopoCtx(null); setReportExtras({});
     setEscalateOpen(false); setIrisOpen(false); setHandoffNote(""); setTacCase(null);
     if (!corrId) return;
     // The case read is the one fetch that is NOT best-effort: if it fails the
@@ -257,25 +260,27 @@ export default function InvestigationPage({ rangeMinutes = 60, initialCaseId = "
     // Wrapped so a backend (or a test double) without the report read is a
     // missing path panel, never a thrown render.
     Promise.resolve().then(() => api.rcaReportJson(corrId))
-      .then((r) => { if (alive) { setPathAttr(r?.path_attribution ?? null); setTopoCtx(readTopologyContext(r)); } })
+      .then((r) => { if (alive) { setPathAttr(r?.path_attribution ?? null); setTopoCtx(readTopologyContext(r)); setReportExtras(caseExtrasFromReport(r)); } })
       .catch(() => { /* report JSON is best-effort; the path falls back to the timeline */ });
     return () => { alive = false; };
   }, [pickedKey, corrId]);
 
-  // The matched signature's playbook — the same derivation the RCA inspector uses.
-  const { recommendedSteps, recommendedOwner } = useMemo(() => {
-    const hyp = parseJSON<{ ranking?: { hypotheses?: { id?: string; context_story?: boolean; verdict?: { first_steps?: string[]; owner?: string } }[] } }>(obj?.hypotheses, {});
-    // Owner D1: a background story never assigns the fix or sets first steps.
+  // The matched signature's owner — the same derivation the RCA inspector uses.
+  // Its first steps are not read: the server's evidence-gated plan arrives in
+  // reportExtras, and a template's raw steps never reach the page.
+  const recommendedOwner = useMemo(() => {
+    const hyp = parseJSON<{ ranking?: { hypotheses?: { id?: string; context_story?: boolean; verdict?: { owner?: string } }[] } }>(obj?.hypotheses, {});
+    // Owner D1: a background story never assigns the fix.
     const list = (hyp.ranking?.hypotheses ?? []).filter((h) => !isContextStory(h.id, h.context_story));
     const top = list.find((h) => h.id === obj?.top_hypothesis)
       ?? (obj && obj.top_hypothesis !== "undetermined" ? list[0] : undefined);
-    return { recommendedSteps: top?.verdict?.first_steps ?? [], recommendedOwner: top?.verdict?.owner ?? "" };
+    return top?.verdict?.owner ?? "";
   }, [obj]);
 
   const rcaCase: RcaCase | null = useMemo(() => {
     if (!obj || !timeline) return null;
-    return buildRcaCase(timeline, obj, seams, recommendedOwner, recommendedSteps, seamOwners);
-  }, [obj, timeline, seams, recommendedOwner, recommendedSteps, seamOwners]);
+    return buildRcaCase(timeline, obj, seams, recommendedOwner, [], seamOwners, reportExtras);
+  }, [obj, timeline, seams, recommendedOwner, seamOwners, reportExtras]);
 
   const rows: PickRow[] = useMemo(() => pickRows(cases, mine), [cases, mine]);
   const row = rows.find((r) => r.id === picked?.id) ?? null;

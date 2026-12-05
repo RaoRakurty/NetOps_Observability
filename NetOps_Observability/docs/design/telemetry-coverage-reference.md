@@ -397,11 +397,15 @@ They are correct-by-index and unproven-by-device, which is exactly what
 ### F.3 Where the definitions live, and what is still open
 
 The runtime definitions are in **`deployment/docker/gnmic/gnmic.yaml`** (+ its
-correlation twin) for the gNMI lane and in **both** SNMP profile sources for the
-SNMP lane — `src/backend/collectors/profiles.go` (built-ins) **and**
-`src/config/snmp_profiles.json`, because compose mounts `src/config` at
-`/config` and a JSON profile REPLACES the built-in of the same name at runtime.
-Editing only the Go file would leave the deployment unchanged.
+correlation twin) for the gNMI lane and in `src/backend/collectors/profiles.go`
+for the SNMP lane. Since audit D3 (2026-12-05) that is the ONLY SNMP source:
+`src/config/snmp_profiles.json` (mounted at `/config`, and staged into the Helm
+chart) is an EMPTY operator overlay that merges over the built-ins row by row
+(`mergeProfiles`), and `TestShippedProfileFileIsAnEmptyOverlay` plus
+`tests/test_gnmi_ownership_contract.py` fail if a product row lands there
+instead. Before D3 a JSON profile REPLACED the built-in of the same name, and
+the shipped JSON's stale copies dropped FCS, ifLastChange and PoE on every
+install.
 
 **Open: the code-owned catalog is not yet updated.** `telemetry-catalog/`
 (`identity.yaml`, `normalization.yaml`, `collection.yaml`, `normalize.py`) is the

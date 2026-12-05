@@ -16,9 +16,11 @@ name: perf-nightly
 #      must finish under a generous 30s ceiling. A catastrophic-regression
 #      detector — the naive O(n²) engine measured ~48s — NOT a benchmark.
 #
-# Failure policy: a failed run is the alert — GitHub notifies on workflow
-# failure, and the run stays red on the Actions page. Wiring failures to the
-# ntfy phone-alert channel (as stack-watchdog does for the stack) is a
+# Failure policy: a failed SCHEDULED run opens (or comments on) the workflow's
+# `nightly-red` issue (job `report-red`, 2026-12-05) — GitHub's own failure
+# mail reaches only whoever last edited the cron line, which is how
+# scale-miniladder-nightly sat red for two months unnoticed. Wiring failures to
+# the ntfy phone-alert channel (as stack-watchdog does for the stack) remains a
 # FOLLOW-UP, noted here so the gap is a decision, not an oversight.
 
 on:
@@ -74,3 +76,26 @@ jobs:
         env:
           PERF_CANARY: '1'
         run: python -m pytest -v -m perf_canary test_perf_canary.py
+
+  # ---- a red SCHEDULED night is an issue, not a silent red row ------------
+  # scale-miniladder-nightly was red from 2026-10-04 to 2026-12-05 and nobody
+  # saw it. One open `nightly-red` issue per workflow; later red nights
+  # comment on it (scripts/ci/nightly_red_issue.py). Least privilege: only
+  # this job can write issues; the workflow default stays contents: read.
+  report-red:
+    name: open/update the nightly-red issue
+    needs: [perf]
+    if: >-
+      always() && github.event_name == 'schedule' &&
+      (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+      actions: read
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - uses: ./.github/actions/nightly-red-issue
+        with:
+          token: ${{ github.token }}
