@@ -27,7 +27,6 @@ import (
 	"testing"
 	"time"
 
-	"netops/backend/internal/advisory"
 	"netops/backend/internal/advisory/advsync"
 	"netops/backend/internal/advisory/corpus"
 	"netops/backend/internal/discovery"
@@ -89,7 +88,8 @@ func ctlAdvServer(t *testing.T) (*server, map[string]string) {
 	}
 	// The CVE-2026-20127 shape: the tree lists the Manager only, the lead
 	// sentence names all three control components.
-	adv := corpus.Advisory{Source: advisory.SourceCiscoCSAF, ID: "cisco-sa-sdwan-rpa-test", Publisher: "Cisco PSIRT",
+	adv := corpus.Advisory{Source: "cisco-csaf", // advisory.SourceCiscoCSAF (this file stays off the removable producer)
+		ID: "cisco-sa-sdwan-rpa-test", Publisher: "Cisco PSIRT",
 		Title:    "Cisco Catalyst SD-WAN Controller Authentication Bypass Vulnerability",
 		Summary:  "A vulnerability in the peering authentication in Cisco Catalyst SD-WAN Controller, formerly SD-WAN vSmart, Cisco Catalyst SD-WAN Manager, formerly SD-WAN vManage, and Cisco Catalyst SD-WAN Validator, formerly SD-WAN vBond, could allow an unauthenticated, remote attacker to bypass authentication.",
 		Severity: "critical", Vulnerabilities: []corpus.Vulnerability{{CVE: "CVE-2026-20127", CVSS: 10, KEV: true,
