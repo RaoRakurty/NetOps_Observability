@@ -379,6 +379,14 @@ EMITTED_KINDS: frozenset[str] = frozenset({
     "controller_tunnel_state", "controller_bfd_down",
     "controller_control_connection_loss", "controller_device_unreachable",
     "controller_policy_change",
+    # Significance PR 1 (owner 2026-12-05): typed controller ACTIVITY, never a
+    # fault — a login / logout, a scheduled IPsec rekey, a TLOC NAT address/port
+    # change, BFD AdminDown (RFC 5880, deliberate), and any other typed activity
+    # or a session mid-transition (nms/vmanage_kinds.go). Emitted at info; no
+    # template reads them (coverage.INTENTIONAL_BLIND). Until then the connector's
+    # text fallback made the TLOC change a control-connection loss and the rekey a
+    # tunnel fault (coverage audit D1).
+    "login_activity", "ipsec_rekey", "tloc_change", "bfd_admin_down", "controller_activity",
     # Wireless state-transition lane (#128 Phase 3 — nms/wireless_events.go
     # synthesizes these onto netops.controller_events from ap_join/radio_oper
     # state changes; controller_events.py binds them to wireless entities).

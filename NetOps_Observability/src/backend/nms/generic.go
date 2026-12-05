@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"net/http"
+	"strings"
 	"time"
 )
 
@@ -50,7 +51,7 @@ func (GenericTransformer) Transform(tenant, integrationID string, raw []byte) (B
 	}
 	var b Batch
 	for _, g := range evs {
-		net := firstNonEmpty(g.Normalized, "controller_alarm")
+		net := genericKind(g.Normalized)
 		e := ControllerEvent{
 			TenantID: tenant, IntegrationID: integrationID, SourceSystem: "generic",
 			Vendor: "generic", Product: "Generic REST/Webhook",
@@ -76,6 +77,33 @@ func (GenericTransformer) Transform(tenant, integrationID string, raw []byte) (B
 		b.Events = append(b.Events, e)
 	}
 	return b, nil
+}
+
+// genericKinds is the closed vocabulary a generic sender may state as its
+// `normalized_event_type`: the canonical kinds the engine's controller lane
+// binds (src/correlation/controller_events.py _ENTITY_BY_KIND) and the activity
+// kinds (vmanage_kinds.go). Each also accepts its `_clear`.
+var genericKinds = map[string]bool{
+	"controller_tunnel_state": true, "controller_bfd_down": true, "controller_control_connection_loss": true,
+	"controller_device_unreachable": true, "controller_policy_change": true, "controller_alarm": true,
+	"link_state_change": true, "bgp_adjacency_change": true, "ospf_adjacency_change": true,
+	"isis_adjacency_change": true, "routing_adjacency_change": true, "device_restart": true,
+	"transceiver_unsupported": true, "device_resource_anomaly": true,
+	kindLoginActivity: true, kindIPsecRekey: true, kindTLOCChange: true,
+	kindControllerActivity: true, kindBFDAdminDown: true,
+}
+
+// genericKind is the kind a generic event takes: the sender's stated kind when it
+// is in genericKinds (or its `_clear`), else controller_alarm (significance PR 1).
+// The payload is untrusted: before 2026-12-05 any string the sender wrote became
+// the engine kind verbatim, so a mapping typo or an invented word reached the
+// engine as a kind nothing knows.
+func genericKind(stated string) string {
+	k := strings.ToLower(strings.TrimSpace(stated))
+	if genericKinds[strings.TrimSuffix(k, "_clear")] {
+		return k
+	}
+	return kindControllerAlarm
 }
 
 // GenericWebhook verifies an HMAC-SHA256 shared-secret signature (header

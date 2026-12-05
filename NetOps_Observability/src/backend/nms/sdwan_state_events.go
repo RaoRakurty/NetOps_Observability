@@ -59,6 +59,11 @@ func SDWANStateChangeEvents(spec ConnectorSpec, tenant, integrationID string, ch
 		}
 		severity, role, transition := "info", RoleSupporting, "recovery"
 		switch {
+		case ch.Record.StateKind == "bfd" && (ch.To == bfdStateAdminDown || ch.From == bfdStateAdminDown && ch.To == "down"):
+			// RFC 5880 AdminDown: an operator took the session down, or released
+			// it (AdminDown → Down is the first step back up, §6.8.16). Activity
+			// at info, never controller_bfd_down (significance PR 1).
+			typ, transition = kindBFDAdminDown, "admin"
 		case sdwanBad(ch.To):
 			severity, role, transition = "high", RoleDiscriminating, "fault" // canonical (model.go); "major" read as WARN and never opened
 		case ch.To == "yellow" || ch.To == "warning":
@@ -70,6 +75,9 @@ func SDWANStateChangeEvents(spec ConnectorSpec, tenant, integrationID string, ch
 		hints := map[string]string{
 			"state_kind": ch.Record.StateKind, "entity": ch.Record.EntityKey,
 			"from": ch.From, "to": ch.To, "transition": transition,
+		}
+		if transition == "admin" {
+			hints["significance"] = "activity"
 		}
 		if ch.Record.TunnelID != "" {
 			hints["tunnel_scheme"] = "tloc_pair"

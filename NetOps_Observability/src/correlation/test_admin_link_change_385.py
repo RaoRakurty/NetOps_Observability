@@ -470,7 +470,7 @@ STEP0_CONTROL = ("ambiguous-undetermined", "bgp-peer-flap-confirmed",
 # 0.05-tail template it had displaced returns (dns-local-resolver-failure on
 # bgp-peer-flap-confirmed, portsecurity-errdisable on the two link fixtures).
 STEP0_DIGEST = "d759d11ac19cf0dd"
-PINNED_RULE_COUNT = 103  # parser_rules.RULES since tracker 387 wave 2 (Comware PHY_UPDOWN row)
+PINNED_RULE_COUNT = 106  # parser_rules.RULES since significance PR 1 (config-read + two BFD AdminDown rows)
 
 
 def test_control_digest_frozen_before_the_change():
@@ -535,10 +535,12 @@ def test_the_parser_is_untouched():
     Re-pinned for the 2026-11-30 Logs headlines: vendor-pack presentation only (titles,
     labels, three SD-WAN grammars); no rule row moved.
     Re-pinned for tracker 220 (2026-12-02): syslog.config.change leaves shadow (its
-    guard gains a word boundary, its Junos arms go); no link row moved."""
-    assert parser_rules.PARSER_REV == "2026-12-02-config-change-syslog"
+    guard gains a word boundary, its Junos arms go); no link row moved.
+    Re-pinned for significance PR 1 (2026-12-05): a config-READ known_benign trap row
+    and two BFD AdminDown rows, each ahead of the row it narrows; no link row moved."""
+    assert parser_rules.PARSER_REV == "2026-12-05-significance-connector-mappings"
     assert parser_rules.BAKED_RULES_HASH == (
-        "78885ec9c00283eaac9fd38bf487423ce7866dbbabb8ef66ef1fc55ca746eed2")
+        "4c8cd9901db96a72e8c52cc5e23172e9d0b071e0c97e7efd2f8b6415a4f29338")
     assert parser_rules.RULES_HASH == parser_rules.BAKED_RULES_HASH
     assert len(parser_rules.RULES) == PINNED_RULE_COUNT
     link_rules = [r for r in parser_rules.RULES if r.kind == "link_state_change" and r.emit]

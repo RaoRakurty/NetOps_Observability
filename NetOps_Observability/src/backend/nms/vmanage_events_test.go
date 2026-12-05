@@ -75,7 +75,7 @@ func TestVManageInventoryNeverBecomesAlarms(t *testing.T) {
 }
 
 func TestVManageAlarmsStillParseByStream(t *testing.T) {
-	b, err := VManageAutoTransformer{}.TransformStream("t-a", "i", "alarms", []byte(`{"data":[{"uuid":"u1","eventname":"bfd-state-change","type":"bfd","severity":"Critical","system_ip":"10.255.255.40","active":true,"entry_time":1792296403391}]}`))
+	b, err := VManageAutoTransformer{}.TransformStream("t-a", "i", "alarms", []byte(`{"data":[{"uuid":"u1","eventname":"rulename","type":"node_down","rule_name_display":"BFD_Node_Down","severity":"Critical","system_ip":"10.255.255.40","active":true,"entry_time":1792296403391}]}`))
 	if err != nil || len(b.Events) != 1 || len(b.States) != 1 || b.States[0].CurrentState != "down" {
 		t.Fatalf("alarm path: %+v %v", b, err)
 	}

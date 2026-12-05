@@ -190,6 +190,23 @@ type vmEventKind struct {
 	StateKind string
 	StateKey  string   // the details key carrying the new state ("" = no direction)
 	Up        []string // new-state values that mean "recovered"
+	// Down, when set, names the ONLY new-state values that are the fault. A value
+	// in neither Up, Down nor Admin is a session still being set up or torn down
+	// (OMP init / handshake / handshake-in-gr, BFD init), or no state at all: it
+	// is reported as controller_activity, never as a loss. Unset keeps the older
+	// reading (every value that is not Up is the fault), which the
+	// control-connection and routing events still use.
+	Down []string
+	// Admin names new-state values that report a DELIBERATE administrative state:
+	// BFD AdminDown (RFC 5880 §4.1 / §6.2, the session was taken down on purpose,
+	// not a failure). Such an event is emitted as AdminKind, as activity.
+	Admin     []string
+	AdminKind string
+	// Activity marks a typed event that reports activity, not a fault: a login,
+	// an IPsec rekey, a TLOC address/port change, a FIB update (significance
+	// PR 1, owner 2026-12-05). It is emitted at info, supporting, with no state
+	// fact, whatever severity vManage gave it.
+	Activity bool
 	// LinkCause is what the event NAME says caused a link transition: "admin"
 	// for an operator's shutdown. It rides to the engine as
 	// correlation_hints.link_cause, which stage [1] (controller_events.py) lifts
@@ -205,30 +222,87 @@ type vmEventKind struct {
 	RecoveryText string
 }
 
-// vmanageEventKinds maps /dataservice/event names to canonical kinds.
+// The kinds a vManage event may take besides the fault kinds (significance PR 1,
+// owner 2026-12-05). None is a fault kind and no template reads one: the engine
+// registers each as emitted and intentionally blind (src/correlation/producers.py
+// EMITTED_KINDS, coverage.py INTENTIONAL_BLIND), and emits it at info.
+const (
+	kindLoginActivity      = "login_activity"      // system-login-change / system-logout-change
+	kindIPsecRekey         = "ipsec_rekey"         // tunnel-ipsec-rekey: a scheduled SA rekey
+	kindTLOCChange         = "tloc_change"         // control-connection-tloc-ip-change: NAT address/port moved
+	kindControllerActivity = "controller_activity" // other typed activity, and a session mid-transition
+	kindBFDAdminDown       = "bfd_admin_down"      // RFC 5880 AdminDown: deliberate, not a failure
+	// kindControllerAlarm is the ONLY kind an event or alarm missing from a
+	// connector's keyed table may take: the generic, unclassified controller alarm.
+	kindControllerAlarm = "controller_alarm"
+)
+
+func activity(kind string) vmEventKind { return vmEventKind{Kind: kind, Activity: true} }
+
+// vmanageEventKinds maps /dataservice/event names to canonical kinds. It is the
+// ONLY place a vManage event gets a specific kind: a name it does not list is
+// controller_alarm (significance PR 1, coverage audit D1). Until 2026-12-05 a
+// substring guess over the name ran for every unlisted event, and on the lab it
+// turned 517 control-connection-tloc-ip-change rows into control-connection loss
+// and every tunnel-ipsec-rekey into a tunnel fault.
 //
-// bgp-peer-state-change is lab-recorded (testdata/vmanage_20.6/events.json);
-// the others follow the same documented `<subject>-state-change` naming and
-// detail grammar — doc_claimed until a lab capture shows each one.
+// RECORDED on the lab's vManage 20.6.1 (netops.corr_signals, 2026-11-13 to
+// 12-05): bgp-peer-state-change, bfd-state-change (new-state=up|down),
+// control-connection-state-change, omp-peer-state-change (reported by the
+// vSmart: `peer=<edge>; peer-new-state=up|down|init|handshake|handshake-in-gr`),
+// omp-state-change, omp-policy, omp-number-of-vsmarts-change,
+// ospf-neighbor-state-change, cpu-usage, memory-usage, system-login-change,
+// system-logout-change, tunnel-ipsec-rekey, control-connection-tloc-ip-change,
+// fib-update, fib-updates. The others follow the same documented grammar and are
+// doc_claimed until a lab capture shows each one; so is BFD's admin-down value.
 var vmanageEventKinds = map[string]vmEventKind{
 	"bgp-peer-state-change":           {Kind: "bgp_adjacency_change", StateKind: "bgp", StateKey: "bgp-new-state", Up: []string{"established"}},
 	"ospf-neighbor-state-change":      {Kind: "ospf_adjacency_change", StateKind: "ospf", StateKey: "new-state", Up: []string{"full"}},
 	"interface-state-change":          {Kind: "link_state_change", StateKind: "interface", StateKey: "new-state", Up: []string{"up"}},
 	"interface-admin-state-change":    {Kind: "link_state_change", StateKind: "interface", StateKey: "new-state", Up: []string{"up"}, LinkCause: "admin"},
-	"bfd-state-change":                {Kind: "controller_bfd_down", StateKind: "bfd", StateKey: "new-state", Up: []string{"up"}},
 	"control-connection-state-change": {Kind: "controller_control_connection_loss", StateKind: "control_conn", StateKey: "new-state", Up: []string{"up"}},
-	"omp-peer-state-change":           {Kind: "controller_control_connection_loss", StateKind: "omp", StateKey: "new-state", Up: []string{"up"}},
-	"system-reboot-complete":          {Kind: "device_restart"},
-	"system-reboot-issued":            {Kind: "device_restart"},
+	// BFD. AdminDown is RFC 5880's deliberate state; the other spellings are
+	// accepted because the field is untrusted controller text.
+	"bfd-state-change": {Kind: "controller_bfd_down", StateKind: "bfd", StateKey: "new-state", Up: []string{"up"},
+		Down: []string{"down"}, Admin: []string{"admin-down", "admindown", "admin_down", "admin down"}, AdminKind: kindBFDAdminDown},
+	// OMP. The wire key is `peer-new-state`, not `new-state` (coverage audit D2):
+	// reading the wrong key made every report, the ups included, a "high" loss.
+	"omp-peer-state-change": {Kind: "controller_control_connection_loss", StateKind: "omp", StateKey: "peer-new-state",
+		Up: []string{"up"}, Down: []string{"down"}},
+	// The edge's own OMP state (recorded: new-state=up).
+	"omp-state-change": {Kind: "controller_control_connection_loss", StateKind: "omp", StateKey: "new-state",
+		Up: []string{"up"}, Down: []string{"down"}},
+	"system-reboot-complete": {Kind: "device_restart"},
+	"system-reboot-issued":   {Kind: "device_restart"},
 	// Resource thresholds (owner 2026-11-25, ENGINE_SEMVER 3.9.0). cpu-usage is
 	// lab-recorded (above N% / critically high / back to normal); memory-usage
 	// follows the same grammar (3 lab rows in 7 days, "is above N%").
 	"cpu-usage":    {Kind: "device_resource_anomaly", Resource: "cpu", RecoveryText: "back to normal"},
 	"memory-usage": {Kind: "device_resource_anomaly", Resource: "memory", RecoveryText: "back to normal"},
+	// Activity, not faults (significance PR 1, owner 2026-12-05).
+	"system-login-change":  activity(kindLoginActivity), // `user-name=…`: often Correlix's own Sync session
+	"system-logout-change": activity(kindLoginActivity),
+	// A scheduled IPsec SA rekey (`color=<tloc color>`). A rekey that FAILS and
+	// loses the tunnel shows as the BFD / tunnel transition, never as this event.
+	"tunnel-ipsec-rekey": activity(kindIPsecRekey),
+	// The edge's public (NAT) address or port moved (`old-public-ip/-port`,
+	// `new-public-ip/-port`): port hopping. The control connection is NOT lost.
+	"control-connection-tloc-ip-change": activity(kindTLOCChange),
+	// The vSmart added or removed a centralized policy on the edge (`policy=add|
+	// delete; vsmart-peer=…`), recorded at OMP re-establishment.
+	"omp-policy": activity(kindControllerActivity),
+	// How many vSmarts the edge peers with (`number-of-vsmarts=N`).
+	"omp-number-of-vsmarts-change": activity(kindControllerActivity),
+	// A forwarding-table refresh (`vpn-id`, `address-family-type`, last update).
+	"fib-update":  activity(kindControllerActivity),
+	"fib-updates": activity(kindControllerActivity),
 }
 
-// vmanageEventKind returns the canonical kind for a device event and whether
-// the event reports a recovery.
+// vmanageEventKind returns the kind a device event takes and whether it reports a
+// recovery; ok=false when the name is not in the table (the caller emits
+// controller_alarm). The entry comes back RESOLVED against the event's own
+// details: an Admin state or a mid-transition state returns an activity entry (no
+// state kind, no state key), so the caller can never read it as the fault.
 func vmanageEventKind(name string, det map[string]string) (vmEventKind, bool, bool) {
 	k, ok := vmanageEventKinds[strings.ToLower(strings.TrimSpace(name))]
 	if !ok {
@@ -236,11 +310,14 @@ func vmanageEventKind(name string, det map[string]string) (vmEventKind, bool, bo
 	}
 	recovery := false
 	if k.StateKey != "" {
-		st := strings.ToLower(strings.TrimSpace(det[k.StateKey]))
-		for _, u := range k.Up {
-			if st == u {
-				recovery = true
-			}
+		st := strings.TrimSpace(det[k.StateKey])
+		switch {
+		case containsFold(k.Up, st):
+			recovery = true
+		case containsFold(k.Admin, st):
+			return activity(k.AdminKind), false, true
+		case len(k.Down) > 0 && !containsFold(k.Down, st):
+			return activity(kindControllerActivity), false, true
 		}
 	}
 	if k.StateKey == "" && k.RecoveryText != "" {
@@ -253,6 +330,22 @@ func vmanageEventKind(name string, det map[string]string) (vmEventKind, bool, bo
 		}
 	}
 	return k, recovery, true
+}
+
+// vmanageEventFamily is the state kind an event NAME belongs to ("" = none),
+// whatever one report resolved to: an OMP session mid-handshake is still an OMP
+// session, bound to the same edge as its loss.
+func vmanageEventFamily(name string) string {
+	return vmanageEventKinds[strings.ToLower(strings.TrimSpace(name))].StateKind
+}
+
+func containsFold(vals []string, s string) bool {
+	for _, v := range vals {
+		if strings.EqualFold(v, s) {
+			return true
+		}
+	}
+	return false
 }
 
 // vmNodeRole is the SD-WAN role of the device an event concerns, from its

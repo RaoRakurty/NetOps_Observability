@@ -88,6 +88,22 @@ func vmUpDown(s string) string {
 	return "down"
 }
 
+// bfdStateAdminDown is a BFD session an operator took down (RFC 5880 §4.1 /
+// §6.2 AdminDown): down on purpose, not a failure. Its transition is activity
+// (SDWANStateChangeEvents), never controller_bfd_down.
+const bfdStateAdminDown = "admin-down"
+
+// vmBFDState: up, admin-down, or down. Until 2026-12-05 every non-up state read
+// as down, so a session shut by an operator was a BFD failure (significance
+// PR 1). The admin spellings are accepted because the field is untrusted text.
+func vmBFDState(s string) string {
+	switch strings.ToLower(strings.TrimSpace(s)) {
+	case "admin-down", "admindown", "admin_down", "admin down":
+		return bfdStateAdminDown
+	}
+	return vmUpDown(s)
+}
+
 func vmanageBFDTransform(tenant, integrationID string, raw []byte) (Batch, error) {
 	rows, err := vmRows(raw)
 	if err != nil {
@@ -104,7 +120,7 @@ func vmanageBFDTransform(tenant, integrationID string, raw []byte) (Batch, error
 		}
 		b.States = append(b.States, ControllerState{
 			TenantID: tenant, IntegrationID: integrationID, SourceSystem: "vmanage",
-			EntityKey: key, StateKind: "bfd", CurrentState: vmUpDown(r.State),
+			EntityKey: key, StateKind: "bfd", CurrentState: vmBFDState(r.State),
 			DeviceID: r.VDevice, SiteID: string(r.SiteID), Time: vmTime(r.LastUpd),
 			// BFD's `color` is the FAR end's colour (both ends mirror it).
 			TunnelID: CanonicalTunnelID(r.VDevice, r.LocalCol, r.PeerIP, r.Color), PeerID: r.PeerIP,

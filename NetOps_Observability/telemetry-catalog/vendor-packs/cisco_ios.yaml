@@ -180,6 +180,41 @@ rules:
   # to neighbor [chars] on interface [chars] has gone down. Reason: [chars].`
   # https://www.cisco.com/c/en/us/td/docs/switches/datacenter/nexus9000/sw/106x/system-messages/n9k-syslogs-10-6-2-f.html
   # `bfd_session_flap`, the standard kind trap.bfd.session emits, at warn (D3).
+  # The same line when the reason is RFC 5880's diag 7, Administratively Down
+  # (§4.1 / §6.2): an operator disabled the session, which is not a failure
+  # (significance PR 1, owner 2026-12-05). Activity, `bfd_admin_down` at info; the
+  # reason text is the RFC's diag name. Every other reason stays the row below.
+  - rule_id: syslog.nxos.bfd.admin_down
+    lane: syslog
+    source: syslog
+    kind: bfd_admin_down
+    entity_type: device
+    family: null
+    vendors: [cisco]
+    fidelity_status: doc_claimed
+    pattern_src: '%BFD-\d-SESSION_STATE_DOWN: BFD session \S{1,64} to neighbor \S{1,64} on interface \S{1,128} has gone down\. Reason: Administratively Down'
+    guard:
+      all:
+        - {contains: [msg, 'SESSION_STATE_DOWN']}
+        - {re: [msg, '%BFD-\d-SESSION_STATE_DOWN: BFD session \S{1,64} to neighbor \S{1,64} on interface \S{1,128} has gone down\. Reason: Administratively Down', '']}
+    severity: info
+    extract:
+      session: {re: [[msg, 'BFD session (\S{1,64}) to neighbor', 1, '']]}
+      peer: {re: [[msg, 'to neighbor (\S{1,64}) on interface', 1, '']]}
+      ifname: {re: [[msg, 'on interface (\S{1,128}) has gone down', 1, '']]}
+      state: {const: admin_down}
+    emit:
+      metric: bfd_session
+      modality: control_plane
+      entity: {type: device, id: '{host}'}
+      native_id: '{host}|bfd|{peer|?}|{ifname|?}|admin_down|{ts_ms}'
+      tokens: [{t: '{host}'}, {t: '{peer}'}]
+      attrs:
+        session: {var: session}
+        peer: {var: peer}
+        interface: {var: ifname}
+        state: {var: state}
+
   - rule_id: syslog.nxos.bfd.down
     lane: syslog
     source: syslog
@@ -414,6 +449,16 @@ fixtures:
     message: '%BFD-5-SESSION_STATE_DOWN: BFD session 1090519041 to neighbor 192.0.2.6 on interface Ethernet1/5 has gone down. Reason: Control Detection Time Expired.'
     expect: {}
     signal: {rule_id: syslog.nxos.bfd.down, kind: bfd_session_flap, severity: warn, opens_alone: false, state: down, peer: 192.0.2.6}
+
+  - name: an NX-OS BFD session taken down by an operator is activity, not a flap
+    fidelity: doc_claimed
+    source: 'https://www.cisco.com/c/en/us/td/docs/switches/datacenter/nexus9000/sw/106x/system-messages/n9k-syslogs-10-6-2-f.html (BFD-5-SESSION_STATE_DOWN; the reason is RFC 5880 diag 7, Administratively Down)'
+    hostname: sw01.pdx01
+    appname: unknown
+    severity: notice
+    message: '%BFD-5-SESSION_STATE_DOWN: BFD session 1090519041 to neighbor 192.0.2.6 on interface Ethernet1/5 has gone down. Reason: Administratively Down.'
+    expect: {}
+    signal: {rule_id: syslog.nxos.bfd.admin_down, kind: bfd_admin_down, severity: info, opens_alone: false, state: admin_down, peer: 192.0.2.6}
 
   - name: the three-part IOS form is not the XR grammar
     fidelity: doc_claimed

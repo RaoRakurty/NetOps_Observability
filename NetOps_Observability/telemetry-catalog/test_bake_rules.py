@@ -59,7 +59,10 @@ def test_the_lanes_are_the_declared_ones(rows):
     # · 102 with tracker 388's syslog link cause: SR Linux port/subinterface state and the
     #   SONiC portmgrd shutdown.
     # · 103 with 387 vendor wave 2: the Comware V7 PHY_UPDOWN link row.
-    assert len(runtime) == 103, (
+    # · 106 with significance PR 1: the config-READ known_benign trap row
+    #   (`trap.config.read`) and the BFD AdminDown rows (`trap.bfd.session.admin_down`,
+    #   NX-OS `syslog.nxos.bfd.admin_down`).
+    assert len(runtime) == 106, (
         f"{len(runtime)} runtime rules — if that is intended, re-pin this "
         "count and the golden corpus in src/correlation")
 

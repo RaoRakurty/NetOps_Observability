@@ -220,18 +220,26 @@ func vmanageEventsTransform(tenant, integrationID string, raw []byte, mem *vmBGP
 		}
 		et := vmTime(int64(r.EntryTime))
 		det := vmDetails(r.Details)
-		normType, stateKind := vmanageNormType(r.EventName, r.Component, r.EventName)
+		normType, stateKind := vmanageUnkeyed()
 		severity := vmEventSeverity(r.Severity)
-		recovery := false
+		recovery, isActivity := false, false
 		// Canonical kind from the event name (vmanage_kinds.go); direction from
-		// the event's own new-state detail, never from polling.
+		// the event's own new-state detail, never from polling. A name the table
+		// does not list stays the generic controller alarm.
 		linkCause, resource := "", ""
 		if k, rec, ok := vmanageEventKind(r.EventName, det); ok {
 			normType, stateKind, recovery = k.Kind, k.StateKind, rec
 			linkCause, resource = k.LinkCause, k.Resource
+			isActivity = k.Activity
 			if !recovery && k.StateKey != "" {
 				severity = "high" // a session / link going down — the trap rules' severity
 			}
+		}
+		if isActivity {
+			// Significance PR 1: activity is context, never fault evidence — at
+			// info whatever vManage called it (rekeys and TLOC moves came as warn,
+			// omp-policy as major).
+			severity = "info"
 		}
 		e := ControllerEvent{
 			TenantID: tenant, IntegrationID: integrationID, SourceSystem: "vmanage",
@@ -265,21 +273,38 @@ func vmanageEventsTransform(tenant, integrationID string, raw []byte, mem *vmBGP
 			}
 		}
 		peerType := vmPeerType(det["peer-type"])
-		if (stateKind == "control_conn" || stateKind == "omp") && isEdgePeerType(peerType) &&
-			net.ParseIP(strings.TrimSpace(det["peer-system-ip"])) != nil {
+		// The session family comes from the event NAME, so an OMP report that
+		// resolved to activity (mid-handshake) binds to the same edge as its loss.
+		family := vmanageEventFamily(r.EventName)
+		edge, edgeLostRole := "", ""
+		switch {
+		case (family == "control_conn" || family == "omp") && isEdgePeerType(peerType) &&
+			net.ParseIP(strings.TrimSpace(det["peer-system-ip"])) != nil:
 			// Tracker 397 (control_session.go): the CONTROLLER reported this
-			// session and named the edge as its peer. Flip it edge-centred —
-			// "edge <peer-system-ip> lost controller <system_ip>" — so the engine
-			// reads the edge as the side that lost connectivity and the reporter
-			// as the controller it lost. The reporter is kept in the hints.
-			edge := strings.TrimSpace(det["peer-system-ip"])
+			// session and named the edge as its peer-system-ip.
+			edge, edgeLostRole = strings.TrimSpace(det["peer-system-ip"]), vmPeerType(det["personality"])
+		case family == "omp" && peerType == "" && vmNodeRole(r.DeviceType) == "controller" &&
+			net.ParseIP(strings.TrimSpace(det["peer"])) != nil:
+			// Coverage audit D2: vManage 20.6.1 reports omp-peer-state-change FROM
+			// THE vSMART (device_type vsmart) and names the far end as `peer`, with
+			// no peer-type (recorded on the lab: `host-name=vSmart;
+			// peer=10.255.255.20; peer-new-state=up`). Before this the loss was
+			// bound to the vSmart. A vSmart's OMP peer can in principle be another
+			// vSmart; the report cannot say, and the far end is still the side
+			// whose session to this controller changed.
+			edge, edgeLostRole = strings.TrimSpace(det["peer"]), vmPeerType(r.DeviceType)
+		}
+		if edge != "" {
+			// Flip it edge-centred, "edge <peer> lost controller <system_ip>", so
+			// the engine reads the edge as the side that lost connectivity and the
+			// reporter as the controller it lost. The reporter is kept in the hints.
 			e.DeviceID, e.DeviceName, e.PeerID = edge, "", r.SystemIP
 			e.CorrelationHints["system_ip"] = edge
 			e.CorrelationHints["reported_by"] = r.SystemIP
 			e.CorrelationHints["session_direction"] = "edge_lost_controller"
-			if role := vmPeerType(det["personality"]); isControllerRole(role) {
+			if isControllerRole(edgeLostRole) {
 				// vsmart | vbond | vmanage — which controller role the edge lost.
-				e.CorrelationHints["peer_type"] = role
+				e.CorrelationHints["peer_type"] = edgeLostRole
 			}
 		} else if peerType != "" {
 			// vsmart | vbond | vmanage — which controller role the lost session ran to.
@@ -303,6 +328,10 @@ func vmanageEventsTransform(tenant, integrationID string, raw []byte, mem *vmBGP
 			e.Severity = "info"
 			e.EvidenceRole = RoleSupporting
 			e.CorrelationHints["transition"] = "recovery"
+		}
+		if isActivity {
+			e.EvidenceRole = RoleSupporting
+			e.CorrelationHints["significance"] = "activity"
 		}
 		e.DedupeKey = DedupeKey(e)
 		b.Events = append(b.Events, e)

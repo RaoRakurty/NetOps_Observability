@@ -39,7 +39,7 @@ func (CatalystTransformer) Transform(tenant, integrationID string, raw []byte) (
 	}
 	var b Batch
 	for _, iss := range resp.Response {
-		net, stateKind := catalystNormType(iss.Category, iss.Name, iss.EntityType)
+		net := catalystIssueKind
 		et := msToTime(iss.LastOccTime)
 		e := ControllerEvent{
 			TenantID: tenant, IntegrationID: integrationID, SourceSystem: "catalyst_center",
@@ -61,19 +61,10 @@ func (CatalystTransformer) Transform(tenant, integrationID string, raw []byte) (
 			EvidenceRole:        roleForEventType(net),
 			CorrelationHints:    map[string]string{"entity_type": iss.EntityType, "entity": iss.Entity},
 		}
-		// E2b: an alarm whose text reports the state came back is a recovery
-		// (<kind>_clear at info), never fault evidence.
-		applyRecovery(&e, e.EventType+" "+e.Message)
+		// No state fact: the issue's direction was read from its text, which is
+		// no longer done (catalystIssueKind).
 		e.DedupeKey = DedupeKey(e)
 		b.Events = append(b.Events, e)
-
-		if stateKind != "" && strings.EqualFold(iss.Status, "active") {
-			b.States = append(b.States, ControllerState{
-				TenantID: tenant, IntegrationID: integrationID, SourceSystem: "catalyst_center",
-				EntityKey: firstNonEmpty(iss.Entity, iss.DeviceName), StateKind: stateKind,
-				CurrentState: "down", DeviceID: iss.DeviceID, SiteID: iss.SiteID, Time: et,
-			})
-		}
 	}
 	return b, nil
 }
@@ -85,26 +76,12 @@ func ifaceIfIntf(entityType, entity string) string {
 	return ""
 }
 
-func catalystNormType(category, name, entityType string) (string, string) {
-	t := strings.ToLower(category + " " + name + " " + entityType)
-	switch {
-	case strings.Contains(t, "interface") && strings.Contains(t, "down"):
-		// E2b: canonical link state (was controller_alarm, which no template reads).
-		return "link_state_change", "intf_oper"
-	case routingOrLifecycleKind(t) != "":
-		// E2b: a BGP / OSPF / IS-IS peer, a reload or an optic named on a DEVICE
-		// entity is not the device being unreachable — classify it before the
-		// generic "down on a device" rule below, which used to swallow it.
-		k, st, _ := classifyAlarmText(t)
-		return k, st
-	case strings.Contains(t, "reachab") || strings.Contains(t, "unreachable") || strings.Contains(t, "down") && strings.Contains(t, "device"):
-		return "controller_device_unreachable", "reachability"
-	case strings.Contains(t, "onboarding") || strings.Contains(t, "config") || strings.Contains(t, "provision"):
-		return "controller_policy_change", ""
-	default:
-		if k, st, ok := classifyAlarmText(t); ok {
-			return k, st
-		}
-		return "controller_alarm", ""
-	}
-}
+// catalystIssueKind: every Catalyst Center issue is the generic controller
+// alarm. The assurance-issues response this connector reads carries no stable
+// issue-type identifier to key a table on (canonical_alarm_kinds.go): `name` is
+// rendered text ("Interface GigabitEthernet1/0/1 is down on switch
+// SW-Access-3") and `category` a broad bucket, and no payload has been
+// recorded. Until 2026-12-05 the connector guessed link / BGP / reachability /
+// configuration faults from substrings of that text (significance PR 1). The
+// issue keeps its device, site and interface binding.
+const catalystIssueKind = "controller_alarm"

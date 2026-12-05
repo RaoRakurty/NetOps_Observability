@@ -24,29 +24,29 @@ Matchable = enabled RCA templates whose every mandatory clause the profile can s
 | Syslog only | syslog | 9/13 | 19 | lab_validated |
 | vManage only | vmanage | 11/13 | 13 | lab_validated |
 | vManage + device push (edge collector) | vmanage, syslog, trap, flow | 13/13 | 24 | lab_validated |
-| Catalyst Center only | catalyst_center | 7/13 | 8 | doc_claimed |
-| Meraki only | meraki | 7/13 | 8 | doc_claimed |
-| NDFC only | ndfc | 6/13 | 6 | doc_claimed |
-| Prime only | prime | 7/13 | 8 | doc_claimed |
-| Versa Director only | versa_director | 7/13 | 7 | doc_claimed |
+| Catalyst Center only | catalyst_center | 0/13 | 0 | doc_claimed |
+| Meraki only | meraki | 1/13 | 1 | doc_claimed |
+| NDFC only | ndfc | 2/13 | 2 | doc_claimed |
+| Prime only | prime | 1/13 | 2 | doc_claimed |
+| Versa Director only | versa_director | 1/13 | 1 | doc_claimed |
 | SNMP + push + vManage | snmp_poll, syslog, trap, flow, vmanage | 13/13 | 24 | lab_validated |
 
 ## Matrix
 
 | Evidence | snmp_poll | gnmi | syslog | trap | flow | vmanage | catalyst_center | meraki | ndfc | prime | versa_director | versa_concerto | catalyst_9800 | generic |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| **link_state** | ✅ | 💤 | ✅ | ✅ | — | ✅ | ✅ᵈ | ✅ᵈ | ✅ᵈ | ✅ᵈ | ✅ᵈ | ✅ᵈ | ❓ | ❓ |
+| **link_state** | ✅ | 💤 | ✅ | ✅ | — | ✅ | 🟠 | ✅ᵈ | ✅ᵈ | 🟠 | 🟠 | 🟠 | ❓ | ❓ |
 | **interface_health** | ✅ | 💤 | — | — | — | ✅ | ⬜ | ⬜ | ⬜ | ❓ | ⬜ | ⬜ | ❓ | ❓ |
-| **bgp_session** | ✅ | 💤 | ✅ | ✅ | — | ✅ | ✅ᵈ | ✅ᵈ | ✅ᵈ | ✅ᵈ | ✅ᵈ | ✅ᵈ | — | ❓ |
-| **igp_adjacency** | ✅ | 💤 | ✅ | ✅ | — | ✅ | ✅ᵈ | ✅ᵈ | ✅ᵈ | ✅ᵈ | ✅ᵈ | ✅ᵈ | — | ❓ |
+| **bgp_session** | ✅ | 💤 | ✅ | ✅ | — | ✅ | 🟠 | 🟠 | 🟠 | 🟠 | 🟠 | 🟠 | — | ❓ |
+| **igp_adjacency** | ✅ | 💤 | ✅ | ✅ | — | ✅ | 🟠 | 🟠 | 🟠 | 🟠 | 🟠 | 🟠 | — | ❓ |
 | **overlay_tunnel** | 🟠 | ⬜ | ✅ | ✅ | — | ✅ | ❓ | ⬜ | ❓ | — | ✅ᵈ | ✅ᵈ | — | ❓ |
 | **control_connection** | ❓ | ❓ | ✅ | ✅ | — | ✅ | — | — | — | — | ❓ | ❓ | — | ❓ |
-| **device_reachability** | 🟠 | ⬜ | — | — | — | ✅ | ✅ᵈ | ✅ᵈ | ❓ | ✅ᵈ | 🟠 | 🟠 | ❓ | ❓ |
-| **device_restart** | 🟠 | ⬜ | ⬜ | ✅ | — | ✅ | ✅ᵈ | ✅ᵈ | ✅ᵈ | ✅ᵈ | ✅ᵈ | ✅ᵈ | ❓ | ❓ |
+| **device_reachability** | 🟠 | ⬜ | — | — | — | ✅ | 🟠 | 🟠 | ❓ | ✅ᵈ | 🟠 | 🟠 | ❓ | ❓ |
+| **device_restart** | 🟠 | ⬜ | ⬜ | ✅ | — | ✅ | 🟠 | 🟠 | 🟠 | 🟠 | 🟠 | 🟠 | ❓ | ❓ |
 | **device_resource** | ✅ | 💤 | ✅ | ✅ | — | ✅ | ⬜ | — | ❓ | ❓ | 🟠 | 🟠 | ❓ | ❓ |
-| **config_change** | ⬜ | ⬜ | ✅ | ✅ | — | ✅ | ✅ᵈ | ✅ᵈ | ✅ᵈ | ✅ᵈ | ✅ᵈ | ✅ᵈ | ❓ | ❓ |
+| **config_change** | ⬜ | ⬜ | ✅ | ✅ | — | ✅ | 🟠 | 🟠 | ✅ᵈ | 🟠 | 🟠 | 🟠 | ❓ | ❓ |
 | **l2_control** | ⬜ | ⬜ | ✅ | ✅ | — | ❓ | ❓ | ❓ | ❓ | ❓ | — | — | — | ❓ |
-| **physical_layer** | ⬜ | ⬜ | ✅ | ⬜ | — | ✅ | ✅ᵈ | ✅ᵈ | ✅ᵈ | ✅ᵈ | ✅ᵈ | ✅ᵈ | — | ❓ |
+| **physical_layer** | ⬜ | ⬜ | ✅ | ⬜ | — | ✅ | 🟠 | 🟠 | 🟠 | 🟠 | 🟠 | 🟠 | — | ❓ |
 | **flow_volume** | — | — | — | — | ✅ | — | — | — | — | — | — | — | — | ❓ |
 
 ## Orphan kinds — collected, then thrown away
@@ -55,8 +55,7 @@ A connector emits these; the engine has no such kind, so no template can use the
 
 | Kind | Emitted by | Why | Fix |
 |---|---|---|---|
-| `controller_alarm` | catalyst_center, meraki, ndfc, prime, versa_concerto, versa_director, vmanage | the catch-all type for every controller alarm the connector does not classify — including BGP, OSPF, interface, reboot, device- and hardware-health; no template, producer registry or modality table names it | E2: canonical kinds per state/alarm class (link / BGP / IGP / restart / config); controller_alarm only for truly unclassified alarms, registered as intentionally blind |
-| `controller_health_score` | versa_concerto, versa_director | Versa appliance health; the engine has no such kind | E2: map to a canonical resource / health kind, or register as context-only |
+| `controller_alarm` | meraki, ndfc, prime, versa_concerto, versa_director, vmanage | the catch-all type for every controller alarm the connector does not classify — including BGP, OSPF, interface, reboot, device- and hardware-health; no template, producer registry or modality table names it | E2: canonical kinds per state/alarm class (link / BGP / IGP / restart / config); controller_alarm only for truly unclassified alarms, registered as intentionally blind |
 | `hi_ber_indication` | syslog | emitted by the syslog.port.hi_ber_indication rule, but the physical-layer template generator keeps only the FIRST supporting kind, so the second (hi_ber_indication on pcs-lane-deskew-failure) is dropped and no registry knows it | register the kind and keep every supporting kind as an optional clause (catalog _spdc_template) |
 
 ## Registry drift — supplied, but the engine's coverage registry says pending
@@ -76,7 +75,7 @@ engine's own coverage report under-states what it receives.
 | `pcs_local_fault` | syslog | same — produced by a syslog port rule |
 | `pcs_remote_fault` | syslog | same — produced by a syslog port rule |
 | `prefec_ber_rising` | syslog | same — produced by a syslog port rule |
-| `transceiver_unsupported` | catalyst_center, meraki, ndfc, prime, syslog, versa_concerto, versa_director, vmanage | same — produced by a syslog port rule |
+| `transceiver_unsupported` | syslog, vmanage | same — produced by a syslog port rule |
 
 ## Gaps by source
 
@@ -148,76 +147,111 @@ Supplies: flow_volume (flow_volume_anomaly).
 
 ### vmanage — Cisco Catalyst SD-WAN Manager (vManage)
 
-Supplies: link_state (if_metric_anomaly, link_state_change); interface_health (if_discards, if_errors, if_metric_anomaly); bgp_session (bgp_adjacency_change); igp_adjacency (ospf_adjacency_change); overlay_tunnel (controller_bfd_down, controller_tunnel_state); control_connection (controller_control_connection_loss); device_reachability (controller_device_unreachable); device_restart (device_restart); device_resource (device_resource_anomaly); config_change (controller_policy_change); physical_layer (transceiver_unsupported).
+Supplies: link_state (if_metric_anomaly, link_state_change); interface_health (if_discards, if_errors, if_metric_anomaly); bgp_session (bgp_adjacency_change); igp_adjacency (ospf_adjacency_change); overlay_tunnel (controller_bfd_down); control_connection (controller_control_connection_loss); device_reachability (controller_device_unreachable); device_restart (device_restart); device_resource (device_resource_anomaly); config_change (controller_policy_change); physical_layer (transceiver_unsupported).
 
 - **l2_control** ❓ unverified: VRRP / STP state on cEdge via vManage not assessed
 - **flow_volume** — unavailable: cflowd is exported by the edges directly, not by vManage; vAnalytics is not integrated
 
 ### catalyst_center — Cisco Catalyst Center (DNA Center)
 
-Supplies: link_state (link_state_change); bgp_session (bgp_adjacency_change); igp_adjacency (isis_adjacency_change, ospf_adjacency_change, routing_adjacency_change); device_reachability (controller_device_unreachable); device_restart (device_restart); config_change (controller_policy_change); physical_layer (transceiver_unsupported).
+Supplies: nothing the engine consumes yet.
 
+- **link_state** 🟠 normalization_pending: link / interface alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller (significance PR 1)
 - **interface_health** ⬜ collection_pending: interface statistics API not collected
+- **bgp_session** 🟠 normalization_pending: BGP alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller (significance PR 1)
+- **igp_adjacency** 🟠 normalization_pending: OSPF / IS-IS / EIGRP alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller (significance PR 1)
 - **overlay_tunnel** ❓ unverified: SD-Access fabric tunnel state not assessed
 - **control_connection** — unavailable: not an SD-WAN controller
+- **device_reachability** 🟠 normalization_pending: device-down / unreachable alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller (significance PR 1)
+- **device_restart** 🟠 normalization_pending: reload / reboot alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller (significance PR 1)
 - **device_resource** ⬜ collection_pending: assurance device-health (CPU / memory) not collected
+- **config_change** 🟠 normalization_pending: configuration / policy change alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller (significance PR 1)
 - **l2_control** ❓ unverified: L2 issues not assessed
+- **physical_layer** 🟠 normalization_pending: optic / transceiver alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller (significance PR 1)
 - **flow_volume** — unavailable: the controller does not export flows
 
 ### meraki — Cisco Meraki Dashboard
 
-Supplies: link_state (link_state_change); bgp_session (bgp_adjacency_change); igp_adjacency (isis_adjacency_change, ospf_adjacency_change, routing_adjacency_change); device_reachability (controller_device_unreachable); device_restart (device_restart); config_change (controller_policy_change); physical_layer (transceiver_unsupported).
+Supplies: link_state (link_state_change).
 
 - **interface_health** ⬜ collection_pending: uplink loss / latency and port statistics APIs not collected
+- **bgp_session** 🟠 normalization_pending: BGP alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller (significance PR 1)
+- **igp_adjacency** 🟠 normalization_pending: OSPF / IS-IS / EIGRP alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller (significance PR 1)
 - **overlay_tunnel** ⬜ collection_pending: AutoVPN peer status API not collected
 - **control_connection** — unavailable: cloud-managed; no SD-WAN control connection concept
+- **device_reachability** 🟠 normalization_pending: device-down / unreachable alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller (significance PR 1)
+- **device_restart** 🟠 normalization_pending: reload / reboot alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller (significance PR 1)
 - **device_resource** — unavailable: the Dashboard does not expose device CPU / memory
+- **config_change** 🟠 normalization_pending: configuration / policy change alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller (significance PR 1)
 - **l2_control** ❓ unverified: STP / port events not assessed
+- **physical_layer** 🟠 normalization_pending: optic / transceiver alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller (significance PR 1)
 - **flow_volume** — unavailable: NetFlow is exported by the MX directly, not by the Dashboard
 
 ### ndfc — Cisco Nexus Dashboard Fabric Controller
 
-Supplies: link_state (link_state_change); bgp_session (bgp_adjacency_change); igp_adjacency (isis_adjacency_change, ospf_adjacency_change, routing_adjacency_change); device_restart (device_restart); config_change (controller_policy_change); physical_layer (transceiver_unsupported).
+Supplies: link_state (link_state_change); config_change (controller_policy_change).
 
 - **interface_health** ⬜ collection_pending: interface statistics not collected
+- **bgp_session** 🟠 normalization_pending: BGP alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller (significance PR 1)
+- **igp_adjacency** 🟠 normalization_pending: OSPF / IS-IS / EIGRP alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller (significance PR 1)
 - **overlay_tunnel** ❓ unverified: VXLAN / VTEP state via NDFC not assessed
 - **control_connection** — unavailable: not an SD-WAN controller
 - **device_reachability** ❓ unverified: switch reachability events not assessed
+- **device_restart** 🟠 normalization_pending: reload / reboot alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller (significance PR 1)
 - **device_resource** ❓ unverified: resource events not assessed
 - **l2_control** ❓ unverified: L2 events not assessed
+- **physical_layer** 🟠 normalization_pending: optic / transceiver alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller (significance PR 1)
 - **flow_volume** — unavailable: the controller does not export flows
 
 ### prime — Cisco Prime Infrastructure
 
-Supplies: link_state (link_state_change); bgp_session (bgp_adjacency_change); igp_adjacency (isis_adjacency_change, ospf_adjacency_change, routing_adjacency_change); device_reachability (controller_device_unreachable); device_restart (device_restart); config_change (controller_policy_change); physical_layer (transceiver_unsupported).
+Supplies: device_reachability (controller_device_unreachable).
 
+- **link_state** 🟠 normalization_pending: link / interface alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller (significance PR 1)
 - **interface_health** ❓ unverified: interface statistics API not assessed
+- **bgp_session** 🟠 normalization_pending: BGP alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller (significance PR 1)
+- **igp_adjacency** 🟠 normalization_pending: OSPF / IS-IS / EIGRP alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller (significance PR 1)
 - **overlay_tunnel** — unavailable: not an overlay controller
 - **control_connection** — unavailable: not an SD-WAN controller
+- **device_restart** 🟠 normalization_pending: reload / reboot alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller (significance PR 1)
 - **device_resource** ❓ unverified: resource alarms not assessed
+- **config_change** 🟠 normalization_pending: configuration / policy change alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller (significance PR 1)
 - **l2_control** ❓ unverified: L2 alarms not assessed
+- **physical_layer** 🟠 normalization_pending: optic / transceiver alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller (significance PR 1)
 - **flow_volume** — unavailable: the controller does not export flows
 
 ### versa_director — Versa Director
 
-Supplies: link_state (link_state_change); bgp_session (bgp_adjacency_change); igp_adjacency (isis_adjacency_change, ospf_adjacency_change, routing_adjacency_change); overlay_tunnel (controller_tunnel_state); device_restart (device_restart); config_change (controller_policy_change); physical_layer (transceiver_unsupported).
+Supplies: overlay_tunnel (controller_tunnel_state).
 
+- **link_state** 🟠 normalization_pending: link / interface alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller (significance PR 1)
 - **interface_health** ⬜ collection_pending: interface statistics not collected; LEF statistics go to Versa Analytics
+- **bgp_session** 🟠 normalization_pending: BGP alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller (significance PR 1)
+- **igp_adjacency** 🟠 normalization_pending: OSPF / IS-IS / EIGRP alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller (significance PR 1)
 - **control_connection** ❓ unverified: controller-connection alarms not assessed
 - **device_reachability** 🟠 normalization_pending: appliance-down alarms fall through to controller_alarm (design §7b E2)
-- **device_resource** 🟠 normalization_pending: appliance health is typed controller_health_score (an orphan kind) (design §7b E2)
+- **device_restart** 🟠 normalization_pending: reload / reboot alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller (significance PR 1)
+- **device_resource** 🟠 normalization_pending: appliance health and SLA alarms are controller_alarm (until significance PR 1 an "sla" text guess typed them as the orphan controller_health_score); no keyed identifier recorded (design §7b E2)
+- **config_change** 🟠 normalization_pending: configuration / policy change alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller (significance PR 1)
 - **l2_control** — unavailable: not reported by the Director
+- **physical_layer** 🟠 normalization_pending: optic / transceiver alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller (significance PR 1)
 - **flow_volume** — unavailable: flows are exported as LEF to Versa Analytics, not by the Director
 
 ### versa_concerto — Versa Concerto
 
-Supplies: link_state (link_state_change); bgp_session (bgp_adjacency_change); igp_adjacency (isis_adjacency_change, ospf_adjacency_change, routing_adjacency_change); overlay_tunnel (controller_tunnel_state); device_restart (device_restart); config_change (controller_policy_change); physical_layer (transceiver_unsupported).
+Supplies: overlay_tunnel (controller_tunnel_state).
 
+- **link_state** 🟠 normalization_pending: link / interface alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller (significance PR 1)
 - **interface_health** ⬜ collection_pending: interface statistics not collected
+- **bgp_session** 🟠 normalization_pending: BGP alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller (significance PR 1)
+- **igp_adjacency** 🟠 normalization_pending: OSPF / IS-IS / EIGRP alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller (significance PR 1)
 - **control_connection** ❓ unverified: controller-connection alarms not assessed
 - **device_reachability** 🟠 normalization_pending: appliance-down alarms fall through to controller_alarm (design §7b E2)
-- **device_resource** 🟠 normalization_pending: appliance health is typed controller_health_score (an orphan kind) (design §7b E2)
+- **device_restart** 🟠 normalization_pending: reload / reboot alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller (significance PR 1)
+- **device_resource** 🟠 normalization_pending: appliance health and SLA alarms are controller_alarm (until significance PR 1 an "sla" text guess typed them as the orphan controller_health_score); no keyed identifier recorded (design §7b E2)
+- **config_change** 🟠 normalization_pending: configuration / policy change alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller (significance PR 1)
 - **l2_control** — unavailable: not reported by Concerto
+- **physical_layer** 🟠 normalization_pending: optic / transceiver alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller (significance PR 1)
 - **flow_volume** — unavailable: flows go to Versa Analytics, not Concerto
 
 ### catalyst_9800 — Cisco Catalyst 9800 WLC (wireless)

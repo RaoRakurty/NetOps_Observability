@@ -210,6 +210,14 @@ KIND_MODALITY: dict[str, ModalityClass] = {
     "controller_control_connection_loss": ModalityClass.MANAGEMENT_PLANE,
     "controller_device_unreachable": ModalityClass.MANAGEMENT_PLANE,
     "controller_policy_change": ModalityClass.MANAGEMENT_PLANE,
+    # Significance PR 1: typed controller activity (no template reads any of them).
+    "login_activity": ModalityClass.MANAGEMENT_PLANE,
+    "ipsec_rekey": ModalityClass.MANAGEMENT_PLANE,
+    "tloc_change": ModalityClass.MANAGEMENT_PLANE,
+    "controller_activity": ModalityClass.MANAGEMENT_PLANE,
+    # BFD AdminDown: the BFD-STD trap and NX-OS rows stamp control_plane, like
+    # bfd_session_flap; the vManage relay of the same kind arrives management_plane.
+    "bfd_admin_down": ModalityClass.CONTROL_PLANE,
     # Wireless state-transition lane (#128 — nms/wireless_events.go stamps
     # management_plane via_controller).
     "wireless_ap_down": ModalityClass.MANAGEMENT_PLANE,
