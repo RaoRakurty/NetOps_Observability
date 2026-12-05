@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"netops/backend/internal/advisory/advmatch"
@@ -337,7 +338,7 @@ func TestSNMPv3OnlyFallsBackToShowSNMPUser(t *testing.T) {
 	if got := outcomeOf(t, res, "cisco-sa-iosxe-webui-privesc-j22SaA4z"); got.Exposure.Method != advmatch.MethodConfig {
 		t.Errorf("web UI decided by %s, want config", got.Exposure.Method)
 	}
-	// Only allowlisted commands ran, each at most once (cached per cycle).
+	// Only the curated checks' commands ran, each at most once (cached per cycle).
 	seen := map[string]bool{}
 	for _, call := range gw.calls {
 		switch call {
@@ -436,5 +437,50 @@ func TestStampFollowsTheShowSwitch(t *testing.T) {
 	on = false
 	if c.Stamp() == a {
 		t.Fatal("switching show checks off did not change the checker stamp")
+	}
+}
+
+// TestShowCheckGivenAsTextRunsThroughTheChecker — a curated predicate that
+// carries the command TEXT (no vendor-profile shortcut) is loaded, run through
+// RunCommand on a device whose grammar the check covers, and decides the row;
+// the exposure names the command text and no shortcut id.
+func TestShowCheckGivenAsTextRunsThroughTheChecker(t *testing.T) {
+	const cmd = "show running-config | include ip http"
+	doc := `{"schema_version":1,"id":"acme-sa-text","advisory_ids":["acme-sa-text"],"predicate_version":1,
+"platforms":["iosxe"],"confidence":"high","summary":"Affected when the HTTP server is on.",
+"provenance":{"source":"cisco-csaf","document":"x.json","note":"Vulnerable Products","excerpt":"ip http server"},
+"checks":[{"method":"show_command","show":"` + cmd + `","dialects":["cisco-ios"],
+"exposed_when":{"present":{"pattern":"^ip http (secure-)?server$","top_level":true}},
+"not_configured_when":{"absent":{"pattern":"^ip http (secure-)?server$","top_level":true}}}]}`
+	set, err := predicates.Load(fstest.MapFS{"p/acme-sa-text.json": &fstest.MapFile{Data: []byte(doc)}}, "p", predicates.LoadOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	gw := &fakeGateway{family: "cisco", out: map[string]string{cmd: "ip http server\n"}}
+	audit := &auditLog{}
+	c, err := New(Deps{Predicates: set, Configs: &fakeConfigs{cfg: map[string]Config{}}, Dialects: vendorprofile.Default(),
+		Redact: redactCisco, Shows: newRunner(t, gw, true, audit)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res := c.Check(context.Background(), dev, []advmatch.Candidate{{Source: "cisco-csaf", AdvisoryID: "acme-sa-text", Platform: "iosxe"}})
+	got := outcomeOf(t, res, "acme-sa-text")
+	if got.Outcome != advmatch.ExposureExposed || got.Exposure.Method != advmatch.MethodShowCommand ||
+		got.Exposure.Command != cmd || got.Exposure.CommandID != "" || !evidenceHas(got, "ip http server") {
+		t.Fatalf("text show check = %+v", got)
+	}
+	if len(gw.calls) != 1 || gw.calls[0] != cmd {
+		t.Fatalf("sent %v", gw.calls)
+	}
+	if len(audit.evs) != 1 || audit.evs[0].Command != cmd || audit.evs[0].CommandHash != CommandHash(cmd) {
+		t.Fatalf("audit = %+v", audit.evs)
+	}
+	// A device outside the check's grammar never gets the command.
+	gwJ := &fakeGateway{family: "juniper", out: map[string]string{cmd: "ip http server\n"}}
+	cJ, _ := New(Deps{Predicates: set, Configs: &fakeConfigs{cfg: map[string]Config{}}, Dialects: vendorprofile.Default(),
+		Redact: redactCisco, Shows: newRunner(t, gwJ, true, nil)})
+	resJ := cJ.Check(context.Background(), dev, []advmatch.Candidate{{Source: "cisco-csaf", AdvisoryID: "acme-sa-text", Platform: "iosxe"}})
+	if g := outcomeOf(t, resJ, "acme-sa-text"); g.Outcome != advmatch.ExposureNotAssessed || g.Reason != reasonShowRefused || len(gwJ.calls) != 0 {
+		t.Fatalf("wrong grammar = %s (%s), %d calls", g.Outcome, g.Reason, len(gwJ.calls))
 	}
 }
