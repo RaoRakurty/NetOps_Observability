@@ -280,7 +280,15 @@ version: 1
 # a line matches is unchanged, so no workload line reclassifies; a port the old class read
 # without a trailing `.`/`:` reads the same.
 #
-parser_rev: 2026-12-05-port-token-delimiter
+# 2026-12-05-significance-connector-mappings (significance PR 1, owner 2026-12-05): three
+# rows, each AHEAD of the row that used to take its lines, so no other line moves.
+# `trap.config.read` is known_benign: a ciscoConfigManEvent whose destination is the
+# terminal, a local file or the network is a config READ (lab: 11,200 such traps in two
+# weeks, Correlix's own config backups, each typed a change). `trap.bfd.session.admin_down`
+# and the NX-OS pack's `syslog.nxos.bfd.admin_down` read RFC 5880 AdminDown (diag 7 /
+# "Reason: Administratively Down") as `bfd_admin_down` at info, never a BFD flap.
+#
+parser_rev: 2026-12-05-significance-connector-mappings
 
 # ══ SCHEMA: a `rules:` row ═══════════════════════════════════════════════════
 #
@@ -2552,6 +2560,45 @@ rules:
         authenticated: {var: authed}
       omit_empty: &bfd_std_omit [session]
 
+  # AdminDown is not a failure (significance PR 1, owner 2026-12-05). RFC 5880
+  # §4.1 / §6.2: a session an operator disabled reports AdminDown, and bfdSessDown
+  # carries bfdSessDiag (column 13, the same varbind the session index is read
+  # from) = administrativelyDown(7). Such a down is activity, `bfd_admin_down` at
+  # info, never `bfd_session_flap`. Any other diag — or none — stays the fault row
+  # below. The label (`administrativelyDown(7)`, the vendored index carries the
+  # enum) and the bare integer are both read.
+  - rule_id: trap.bfd.session.admin_down
+    lane: trap
+    source: trap
+    kind: bfd_admin_down
+    entity_type: device
+    family: null
+    fidelity_status: doc_claimed
+    vendors: [standard]
+    severity: info
+    guard:
+      all:
+        - {eq: [oid, '1.3.6.1.2.1.222.0.2']}
+        - {eq: ['$diag', '7']}
+    extract:
+      session_index: {vbindex: ['1.3.6.1.2.1.222.1.2.1.13']}
+      session: {re: [['$session_index', '^(\d+)$', 1, '']]}
+      diag_raw: {vb: ['1.3.6.1.2.1.222.1.2.1.13']}
+      diag: {re: [['$diag_raw', '^\s*(?:[A-Za-z]+\()?(\d+)\)?\s*$', 1, '']]}
+    emit:
+      kind: bfd_admin_down
+      metric: bfd_session
+      modality: control_plane
+      entity: *bfd_std_entity
+      native_id: '{device}|trap_bfd_std|{session|?}|admin_down|{ts_ms}'
+      tokens: [{t: '{device}'}]
+      attrs:
+        session: {var: session}
+        diag: {var: diag}
+        trap_oid: {var: oid}
+        authenticated: {var: authed}
+      omit_empty: [session]
+
   - rule_id: trap.bfd.session
     lane: trap
     source: trap
@@ -3078,6 +3125,57 @@ rules:
   # Both fall to the generic `device_alarm` net (their severity seed keeps them
   # above the floor), so an optics swap can never be ranked as the change that
   # caused an outage.
+  #
+  # NOT A CONFIG CHANGE EITHER: A CONFIG READ (significance PR 1, owner 2026-12-05).
+  # ciscoConfigManEvent fires on every config COPY, and its
+  # ccmHistoryEventConfigDestination (CISCO-CONFIG-MAN-MIB HistoryEventMedium:
+  # erase(1) commandSource(2) running(3) startup(4) local(5) networkTftp(6)
+  # networkRcp(7) networkFtp(8) networkScp(9)) says where the config went. Sent to
+  # the terminal (commandSource — `show running-config`, a config-sync pull), to a
+  # local file or to the network (a backup), nothing on the box changed. The lab,
+  # 2026-11-21..12-05: 11,200 of these traps carried destination 2 against 4 with
+  # running(3) — Correlix's own config backups, each read as a change. Typed
+  # `known_benign` (counted, no signal, nothing after it runs): a read is not
+  # correlation evidence. The vendored index carries no labels for the TC, so the
+  # raw integer is what arrives; a label, when an agent sends one, is matched too.
+  # Destination absent or unreadable → the row does not match, and the change row
+  # below types it as before (fail-safe: a write is never dropped). One recorded
+  # `show running-config` trap is still owed as proof of the commandSource reading.
+  - rule_id: trap.config.read
+    lane: trap
+    source: trap
+    kind: device_config_change
+    entity_type: device
+    family: null
+    fidelity_status: doc_claimed
+    vendors: [cisco]
+    severity: info
+    known_benign: true
+    benign_reason: a configuration READ (ccmHistoryEventConfigDestination commandSource, local file or network copy) changes nothing on the device; only running(3), startup(4) and erase(1) are writes
+    guard:
+      all:
+        - any:
+            - {eq: [oid, '1.3.6.1.4.1.9.9.43.2.0.1']}   # ciscoConfigManEvent
+            - {eq: [name, ciscoConfigManEvent]}
+        - equals_any:
+            - '$read_dest'
+            - [commandsource, local, networktftp, networkrcp, networkftp, networkscp, '2', '5', '6', '7', '8', '9']
+    extract:
+      read_dest_raw: {vb: ['1.3.6.1.4.1.9.9.43.1.1.6.1.5']}
+      # `label(raw)` or the bare integer → the label word when present, else the number.
+      read_dest:
+        re: [['$read_dest_raw', '^\s*([A-Za-z]+)\(\d+\)\s*$', 1, ''],
+             ['$read_dest_raw', '^\s*(\d+)\s*$', 1, '']]
+        lower: true
+    emit:
+      kind: device_config_change
+      metric: device_config_change
+      modality: control_plane
+      entity: {type: device, id: '{device}'}
+      native_id: '{device}|trap_config_read|{read_dest|?}|{ts_ms}'
+      tokens: [{t: '{device}'}]
+      attrs: {}
+
   - rule_id: trap.config.change
     lane: trap
     source: trap

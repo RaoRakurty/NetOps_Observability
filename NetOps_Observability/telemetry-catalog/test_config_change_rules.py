@@ -345,7 +345,7 @@ def test_the_kind_is_emitted_and_named_by_real_templates():
     signature names is inert evidence. This is the assertion that makes the new
     kind legitimate rather than a repeat of that mistake."""
     assert KIND in P.EMITTED_KINDS
-    emitting = [r.rule_id for r in P.RULES if r.kind == KIND and not r.shadow]
+    emitting = [r.rule_id for r in P.RULES if r.kind == KIND and not r.shadow and not r.known_benign]
     # Tracker 387 wave 1: vendor-pack rows (Nokia SR OS, Junos) emit it from syslog;
     # tracker 220 (owner, 2026-12-02): the vendor-neutral row emits too.
     assert set(emitting) == {"trap.config.change", "syslog.config.change",
@@ -412,3 +412,75 @@ def test_the_mnemonic_must_end_at_config_i(message):
         bad = dict(ev, message=message.replace("CONFIG_I", longer, 1))
         sig = P.syslog_control_signal(bad, "t1", T0)
         assert sig is None or sig.attrs["rule_id"] != "syslog.config.change", bad["message"]
+
+
+# ══ 7. significance PR 1: a config READ is not a change ══════════════════════
+
+def _config_man_event(destination: str | None) -> dict:
+    """The lab's recorded ciscoConfigManEvent shape (netops.corr_signals attrs,
+    2026-11-21..12-05: source commandline, destination the RAW integer — the
+    vendored index has no labels for HistoryEventMedium)."""
+    vbs = [{"oid": "1.3.6.1.4.1.9.9.43.1.1.6.1.3.7", "name": "ccmHistoryEventCommandSource",
+            "value": "1"}]
+    if destination is not None:
+        vbs.append({"oid": "1.3.6.1.4.1.9.9.43.1.1.6.1.5.7",
+                    "name": "ccmHistoryEventConfigDestination", "value": destination})
+    return {"_signal": "snmptrap", "timestamp": "2026-12-03T10:00:00.000Z", "device": "cedge-80",
+            "host": "10.255.255.80", "snmp_version": "2c", "authenticated": False,
+            "trap_oid": "1.3.6.1.4.1.9.9.43.2.0.1", "trap_name": "ciscoConfigManEvent",
+            "event_type": "cisco_config_man_event", "severity": "warning", "varbinds": vbs}
+
+
+@pytest.mark.parametrize("destination,is_read", [
+    # HistoryEventMedium: erase(1) commandSource(2) running(3) startup(4) local(5)
+    # networkTftp(6) networkRcp(7) networkFtp(8) networkScp(9).
+    ("2", True), ("5", True), ("6", True), ("7", True), ("8", True), ("9", True),
+    ("commandSource(2)", True), ("networkScp(9)", True), ("local(5)", True),
+    ("1", False), ("3", False), ("4", False),
+    ("running(3)", False), ("startup(4)", False), ("erase(1)", False),
+    # Fail-safe: no destination, or one we cannot read, stays a change.
+    (None, False), ("", False), ("bogus", False), ("22", False),
+])
+def test_a_config_read_is_known_benign_and_a_write_stays_a_change(destination, is_read):
+    before = P.KNOWN_BENIGN_HITS.get("trap.config.read", 0)
+    sig = P.trap_control_signal(_config_man_event(destination), "t1", T0)
+    hits = P.KNOWN_BENIGN_HITS.get("trap.config.read", 0) - before
+    if is_read:
+        assert sig is None and hits == 1, (destination, sig)
+    else:
+        assert hits == 0 and sig is not None, (destination, sig)
+        assert sig.attrs["rule_id"] == "trap.config.change" and sig.kind == KIND
+
+
+def test_cli_running_config_changed_is_always_a_change():
+    """ccmCLIRunningConfigChanged carries no destination and only ever reports an
+    edit of the running config: the read row never takes it."""
+    ev = _config_man_event("2")
+    ev.update(trap_oid="1.3.6.1.4.1.9.9.43.2.0.2", trap_name="ccmCLIRunningConfigChanged")
+    sig = P.trap_control_signal(ev, "t1", T0)
+    assert sig is not None and sig.attrs["rule_id"] == "trap.config.change"
+
+
+# ══ 8. significance PR 1: BFD AdminDown is not a failure ═════════════════════
+
+@pytest.mark.parametrize("diag,kind,severity", [
+    ("administrativelyDown(7)", "bfd_admin_down", "info"),
+    ("7", "bfd_admin_down", "info"),
+    ("controlDetectionTimeExpired(1)", "bfd_session_flap", "warn"),
+    ("neighborSignaledSessionDown(3)", "bfd_session_flap", "warn"),
+    ("1", "bfd_session_flap", "warn"),
+    (None, "bfd_session_flap", "warn"),
+])
+def test_bfd_std_down_with_admin_diag_is_activity(diag, kind, severity):
+    """RFC 5880 §4.1 / §6.2: diag 7 (administrativelyDown) is a session an operator
+    disabled. BFD-STD-MIB bfdSessDown carries bfdSessDiag (RFC 7331)."""
+    vbs = [] if diag is None else [{"oid": "1.3.6.1.2.1.222.1.2.1.13.5", "name": "bfdSessDiag", "value": diag}]
+    ev = {"_signal": "snmptrap", "timestamp": "2026-12-03T10:00:00.000Z", "device": "leaf1",
+          "host": "10.0.0.1", "snmp_version": "2c", "authenticated": False,
+          "trap_oid": "1.3.6.1.2.1.222.0.2", "trap_name": "bfdSessDown", "event_type": "bfd_sess_down",
+          "severity": "warning", "varbinds": vbs}
+    sig = P.trap_control_signal(ev, "t1", T0)
+    assert sig is not None and sig.kind == kind and sig.severity.value == severity, (diag, sig)
+    if kind == "bfd_admin_down":
+        assert sig.entity_id == "leaf1:bfd-5", "AdminDown binds the session the fault row would"
+        assert "bfd_admin_down" in P.EMITTED_KINDS

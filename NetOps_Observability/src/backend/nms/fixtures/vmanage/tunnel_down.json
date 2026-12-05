@@ -2,9 +2,9 @@
   "data": [
     {
       "uuid": "abcd-1234-ef56-7890",
-      "eventname": "bfd-state-change",
-      "type": "bfd_tloc_down",
-      "rule_name_display": "BFD Session Down",
+      "eventname": "rulename",
+      "type": "tloc_down",
+      "rule_name_display": "BFD_TLOC_Down",
       "component": "BFD",
       "severity": "Critical",
       "severity_number": 1,

@@ -5,7 +5,6 @@ package nms
 
 import (
 	"encoding/json"
-	"strings"
 	"time"
 )
 
@@ -81,22 +80,24 @@ func (VersaDirectorTransformer) Transform(tenant, integrationID string, raw []by
 	return b, nil
 }
 
+// versaDirectorAlarmKinds is Versa Director's keyed table, on the alarm `type`
+// (canonical_alarm_kinds.go). doc_claimed: sdwanTunnelDown is the identifier
+// the documented fixture carries (fixtures/versa_director/tunnel_alarm.json).
+// Every other type is controller_alarm until a recorded payload adds its row;
+// until 2026-12-05 the connector guessed from substrings of the type ("tunnel",
+// "sla" → the orphan controller_health_score, "policy", "bgp" …), significance
+// PR 1. An SLA violation is still carried, as the alarm's own structured
+// `slaViolation` flag (correlation_hints.sla_violation).
+var versaDirectorAlarmKinds = map[string]alarmKind{
+	"sdwantunneldown": {Kind: "controller_tunnel_state", StateKind: "tunnel"},
+}
+
+// versaNormType: the keyed kind for a Director alarm type, else controller_alarm.
 func versaNormType(typ string) (string, string) {
-	t := strings.ToLower(typ)
-	switch {
-	case strings.Contains(t, "tunnel"):
-		return "controller_tunnel_state", "tunnel"
-	case strings.Contains(t, "sla"):
-		return "controller_health_score", ""
-	case strings.Contains(t, "policy"):
-		return "controller_policy_change", ""
-	default:
-		// E2b: BGP / OSPF / interface / reboot alarms take their canonical kind.
-		if k, st, ok := classifyAlarmText(t); ok {
-			return k, st
-		}
-		return "controller_alarm", ""
+	if k, ok := keyedAlarmKind(versaDirectorAlarmKinds, typ); ok {
+		return k.Kind, k.StateKind
 	}
+	return "controller_alarm", ""
 }
 
 // VersaConcertoTransformer normalizes Versa Concerto SASE/policy/security events.
@@ -122,10 +123,13 @@ func (VersaConcertoTransformer) Transform(tenant, integrationID string, raw []by
 	}
 	var b Batch
 	for _, ev := range resp.Events {
+		// Every Concerto event is the generic controller alarm (significance
+		// PR 1). Until 2026-12-05 "policy" anywhere in the type or category made
+		// it a policy CHANGE — the discriminating "what changed?" evidence — and
+		// the documented fixture shows why that was wrong: a `policyViolation`
+		// (a security policy BLOCKING an application) is not a change of policy.
+		// No Concerto payload has been recorded to key a table on.
 		net := "controller_alarm"
-		if strings.Contains(strings.ToLower(ev.Type+" "+ev.Category), "policy") {
-			net = "controller_policy_change"
-		}
 		e := ControllerEvent{
 			TenantID: tenant, IntegrationID: integrationID, SourceSystem: "versa_concerto",
 			Vendor: "versa", Product: "Versa Concerto",

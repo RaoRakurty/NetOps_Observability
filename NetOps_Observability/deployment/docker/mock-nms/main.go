@@ -149,10 +149,13 @@ func main() {
 		alarm := map[string]any{
 			// uuid stable within a phase → pipeline dedupes steady-state polls;
 			// new uuid on each transition → a fresh flap event every phase.
-			"uuid":              "mock-bfd-" + itoa(phase),
-			"eventname":         "bfd-state-change",
-			"type":              "bfd_tloc_down",
-			"rule_name_display": "BFD Session Down",
+			"uuid": "mock-bfd-" + itoa(phase),
+			// The recorded 20.6.1 alarm shape (nms/testdata/vmanage_20.6/alarms.json):
+			// the connector keys an alarm on rule_name_display alone, and an
+			// unknown rule is the generic controller_alarm (significance PR 1).
+			"eventname":         "rulename",
+			"type":              "tloc_down",
+			"rule_name_display": "BFD_TLOC_Down",
 			"component":         "BFD",
 			"severity":          "Critical",
 			"severity_number":   1,
@@ -169,8 +172,8 @@ func main() {
 		}
 		// A second, steadier device so the UI shows more than one entity.
 		tunnel := map[string]any{
-			"uuid": "mock-tunnel-baseline", "eventname": "tunnel-state-change",
-			"type": "tunnel_up", "rule_name_display": "Tunnel Up", "component": "Tunnel",
+			"uuid": "mock-tunnel-baseline", "eventname": "rulename",
+			"type": "tloc_up", "rule_name_display": "BFD_TLOC_Up", "component": "BFD",
 			"severity": "Medium", "severity_number": 3, "entry_time": nowMS - 3600_000,
 			"system_ip": "10.2.2.2", "host_name": "vEdge-DC-1", "site_id": "200",
 			"active": false, "acknowledged": true,

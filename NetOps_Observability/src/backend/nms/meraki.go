@@ -10,7 +10,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"net/http"
-	"strings"
 	"time"
 )
 
@@ -38,7 +37,7 @@ func (MerakiTransformer) Transform(tenant, integrationID string, raw []byte) (Ba
 	if err := json.Unmarshal(raw, &a); err != nil {
 		return Batch{}, err
 	}
-	net := merakiNormType(a.AlertTypeID, a.AlertType)
+	net := merakiNormType(a.AlertTypeID)
 	e := ControllerEvent{
 		TenantID: tenant, IntegrationID: integrationID, SourceSystem: "meraki",
 		Vendor: "cisco", Product: "Meraki Dashboard",
@@ -66,33 +65,25 @@ func (MerakiTransformer) Transform(tenant, integrationID string, raw []byte) (Ba
 	return Batch{Events: []ControllerEvent{e}}, nil
 }
 
-// merakiNormType maps Meraki alertTypeId to a normalized kind.
-//
-// E2b: an uplink / WAN / port loss is a LINK fault, not a device fault. It was
-// mapped to controller_device_unreachable, which steered the ranking toward a
-// dead device when one circuit had dropped; only a device that went down or is
-// unreachable as a whole is reachability evidence now.
-func merakiNormType(typeID, typeText string) string {
-	t := strings.ToLower(typeID + " " + typeText)
-	switch {
-	case strings.Contains(t, "uplink") || strings.Contains(t, "wan") || strings.Contains(t, "port") ||
-		strings.Contains(t, "cellular") || strings.Contains(t, "connectivity changed"):
-		return "link_state_change"
-	case routingOrLifecycleKind(t) != "":
-		// E2b: routing adjacencies, restarts and optics before the generic
-		// "down" rule below, which used to make them a dead device.
-		return routingOrLifecycleKind(t)
-	case strings.Contains(t, "down") || strings.Contains(t, "unreachable") || strings.Contains(t, "went down") ||
-		strings.Contains(t, "offline") || strings.Contains(t, "came online") || strings.Contains(t, "back online"):
-		return "controller_device_unreachable"
-	case strings.Contains(t, "config") || strings.Contains(t, "settings changed"):
-		return "controller_policy_change"
-	default:
-		if k, _, ok := classifyAlarmText(t); ok {
-			return k
-		}
-		return "controller_alarm"
+// merakiAlertKinds is Meraki's keyed table, on `alertTypeId`
+// (canonical_alarm_kinds.go). doc_claimed: `wan_1_down` is the identifier the
+// documented webhook fixture carries (fixtures/meraki/webhook_alert.json). An
+// uplink loss is a LINK fault, not a dead device (E2b). Every other alert is
+// controller_alarm until a recorded payload or Meraki's published identifier
+// list adds its row; until 2026-12-05 the connector guessed a kind from
+// substrings of the id and the alert text ("port", "wan", "down", "config" …),
+// significance PR 1.
+var merakiAlertKinds = map[string]alarmKind{
+	"wan_1_down": {Kind: "link_state_change"},
+}
+
+// merakiNormType maps a Meraki alertTypeId to its keyed kind, else
+// controller_alarm. The alert's text is never read for a kind.
+func merakiNormType(typeID string) string {
+	if k, ok := keyedAlarmKind(merakiAlertKinds, typeID); ok {
+		return k.Kind
 	}
+	return "controller_alarm"
 }
 
 // MerakiWebhook verifies the Meraki webhook shared secret (constant-time) and

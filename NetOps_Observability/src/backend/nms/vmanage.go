@@ -44,9 +44,9 @@ func (VManageTransformer) Transform(tenant, integrationID string, raw []byte) (B
 	}
 	var b Batch
 	for _, a := range resp.Data {
-		// Canonical kind from the stable rule key (vmanage_kinds.go); the
-		// substring guess remains only for a rule the table does not know.
-		net, stateKind := vmanageNormType(a.Type, a.Component, a.EventName)
+		// Canonical kind from the stable rule key (vmanage_kinds.go); a rule the
+		// table does not know is the generic controller alarm.
+		net, stateKind := vmanageUnkeyed()
 		recovery := !a.Active
 		resource := ""
 		if k, ok := vmanageAlarmKind(a.RuleDisp); ok {
@@ -122,27 +122,11 @@ func (VManageTransformer) Transform(tenant, integrationID string, raw []byte) (B
 	return b, nil
 }
 
-// vmanageNormType returns (normalized_event_type, stateKind). stateKind is ""
-// when the alarm is not an operational up/down state.
-func vmanageNormType(typ, component, eventName string) (string, string) {
-	t := strings.ToLower(typ + " " + component + " " + eventName)
-	switch {
-	case strings.Contains(t, "bfd"):
-		return "controller_bfd_down", "bfd"
-	case strings.Contains(t, "control") && strings.Contains(t, "conn"):
-		return "controller_control_connection_loss", "control_conn"
-	case strings.Contains(t, "omp"):
-		// OMP is SD-WAN's overlay control-plane routing — its own state kind.
-		return "controller_control_connection_loss", "omp"
-	case strings.Contains(t, "tunnel") || strings.Contains(t, "tloc"):
-		return "controller_tunnel_state", "tunnel"
-	case strings.Contains(t, "bgp"):
-		return "controller_alarm", "bgp"
-	case strings.Contains(t, "reachab") || strings.Contains(t, "unreach"):
-		return "controller_device_unreachable", "reachability"
-	case strings.Contains(t, "policy") || strings.Contains(t, "template"):
-		return "controller_policy_change", ""
-	default:
-		return "controller_alarm", ""
-	}
-}
+// vmanageUnkeyed is what an alarm rule or event name missing from the keyed
+// tables (vmanage_kinds.go) becomes: the generic controller alarm, with no state
+// fact. Never a control-loss, tunnel, BFD or reachability kind (significance
+// PR 1, owner 2026-12-05; coverage audit D1). Until then a substring guess over
+// type + component + name ran here, and "tloc" / "omp" / "control conn" in an
+// activity event's NAME minted fault evidence: 517 TLOC address changes became
+// control-connection loss on the lab, and every IPsec rekey a tunnel fault.
+func vmanageUnkeyed() (string, string) { return kindControllerAlarm, "" }

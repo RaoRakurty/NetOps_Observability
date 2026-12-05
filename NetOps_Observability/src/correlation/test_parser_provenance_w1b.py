@@ -261,6 +261,20 @@ RULE_FIXTURES: dict[str, tuple[str, dict]] = {
     # is a grammar nobody is measuring, which is the opposite of the point.
     "syslog.config.change": ("control", syslog_ev(
         "%SYS-5-CONFIG_I", "Configured from console by admin on vty0")),
+    # -- significance PR 1: a config READ (destination commandSource(2), the raw
+    # integer the lab's traps carry) is known_benign; a BFD down with diag
+    # administrativelyDown(7) is AdminDown, not a flap ---------------------------
+    "trap.config.read": ("trap", trap_ev(
+        trap_oid="1.3.6.1.4.1.9.9.43.2.0.1", trap_name="ciscoConfigManEvent",
+        event_type="cisco_config_man_event",
+        varbinds=[{"oid": "1.3.6.1.4.1.9.9.43.1.1.6.1.3.7",
+                   "name": "ccmHistoryEventCommandSource", "value": "commandLine(1)"},
+                  {"oid": "1.3.6.1.4.1.9.9.43.1.1.6.1.5.7",
+                   "name": "ccmHistoryEventConfigDestination", "value": "2"}])),
+    "trap.bfd.session.admin_down": ("trap", trap_ev(
+        trap_oid="1.3.6.1.2.1.222.0.2", trap_name="bfdSessDown",
+        varbinds=[{"oid": "1.3.6.1.2.1.222.1.2.1.13.4", "name": "bfdSessDiag",
+                   "value": "administrativelyDown(7)"}])),
     "trap.config.change": ("trap", trap_ev(
         trap_oid="1.3.6.1.4.1.9.9.43.2.0.1", trap_name="ciscoConfigManEvent",
         event_type="cisco_config_man_event",
@@ -350,6 +364,9 @@ OTHER_LANE_KINDS = frozenset({
     "cloud_waf_log", "controller_bfd_down",
     "controller_control_connection_loss", "controller_device_unreachable",
     "controller_policy_change", "controller_tunnel_state",
+    # significance PR 1: typed controller activity (nms/vmanage_kinds.go), the
+    # controller lane's; bfd_admin_down also has trap / NX-OS rule rows.
+    "login_activity", "ipsec_rekey", "tloc_change", "controller_activity",
     "device_resource_anomaly", "flow_volume_anomaly", "if_metric_anomaly",
     # ENGINE_SEMVER 3.7.0 kind split: the METRIC lane's interface fault / state
     # episodes (producers.INTERFACE_METRIC_KINDS via main.metric_identity).
@@ -717,7 +734,13 @@ RULES_HASH_CONFIG_CHANGE_SYSLOG = "78885ec9c00283eaac9fd38bf487423ce7866dbbabb8e
 #: Audit D4 (2026-12-05): the twelve syslog port-lane rows' port extract ends on a word
 #: character (`Te1/0/1:` → `Te1/0/1`; Gi0/0/0.100 and xe-0/0/0:1 kept). Extract only.
 RULES_HASH_PORT_DELIMITER = "df3407eced9447da58e79a1073e027c6f24cac4c451478d5c5e0b8305057008f"
-RULES_HASH_A3 = RULES_HASH_PORT_DELIMITER
+#:
+#: Significance PR 1 (owner, 2026-12-05): `trap.config.read` (known_benign: a
+#: ciscoConfigManEvent copied to the terminal, a local file or the network is a READ),
+#: `trap.bfd.session.admin_down` and the NX-OS pack's `syslog.nxos.bfd.admin_down`
+#: (RFC 5880 AdminDown → bfd_admin_down at info), each ahead of the row it narrows. Merged onto D4.
+RULES_HASH_SIGNIFICANCE_PR1 = "e0e4481f9bf272930c37827064eeafd1aac7f79feb754ef773c608a59f95727c"
+RULES_HASH_A3 = RULES_HASH_SIGNIFICANCE_PR1
 
 
 def _guard_patterns(node) -> list[str]:

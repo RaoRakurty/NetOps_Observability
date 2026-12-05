@@ -3,7 +3,7 @@
 
 # Telemetry Coverage Matrix — what Correlix recognizes
 
-Derived from `telemetry-catalog/events.yaml` at **parser_rev `2026-12-05-port-token-delimiter`**, plus the metric-episode lane reconstructed from
+Derived from `telemetry-catalog/events.yaml` at **parser_rev `2026-12-05-significance-connector-mappings`**, plus the metric-episode lane reconstructed from
 `src/backend/collectors/metric_events.go` (`rcaMetricFamilies`) and
 `src/correlation/main.py` (`metric_identity`). Nothing here is written by
 hand: `coverage_matrix.py --check` fails CI if this file and the catalog
@@ -19,11 +19,11 @@ engine treats them as such. Fidelity is the catalog's ladder
 
 ## Summary
 
-- **35** typed symptoms (the two severity-floor `device_alarm`
+- **36** typed symptoms (the two severity-floor `device_alarm`
   nets are the safety net, not coverage, and are excluded).
-- **17** of them arrive on **two or more independent sources**
+- **18** of them arrive on **two or more independent sources**
   and can therefore be corroborated across observers.
-- **17** are carried by a typed SNMP-trap rule (3 before the A9 trap audit, 7 after it, 17 since the A9b config-change follow-up).
+- **18** are carried by a typed SNMP-trap rule (3 before the A9 trap audit, 7 after it, 18 since the A9b config-change follow-up).
 - **18** are single-source today — the list below
   says which, and the audit section says why.
 
@@ -31,6 +31,7 @@ engine treats them as such. Fidelity is the catalog's ladder
 
 | Symptom (Signal kind) | syslog | trap | metric episode | vendors | fidelity |
 |---|---|---|---|---|---|
+| **`bfd_admin_down`** | `syslog.nxos.bfd.admin_down` | `trap.bfd.session.admin_down` | — | `cisco`, `standard` | syslog: doc_claimed · trap: doc_claimed |
 | **`bfd_session_flap`** | `syslog.nxos.bfd.down` | `trap.bfd.session` | — | `cisco`, `standard` | syslog: doc_claimed · trap: doc_claimed |
 | `bfd_session_flap_clear` | — | `trap.bfd.session.clear` | — | `standard` | trap: doc_claimed |
 | **`bgp_adjacency_change`** | `syslog.bgp.adjacency_change`, `syslog.bgp.notification`, `syslog.junos.bgp.state_change`, `syslog.sros.bgp.down`, `syslog.sros.bgp.notification`, `syslog.sros.bgp.up` | `trap.bgp.adjacency_change`, `trap.bgp.adjacency_change.event_type`, `trap.bgp.cisco_bgp4`, `trap.bgp.nokia_ng`, `trap.sdwan.bgp_peer` | `bgp_state_anomaly` | `any`, `arista`, `cisco`, `juniper`, `nokia`, `standard` | syslog: code/doc_claimed · trap: code/doc_claimed |
@@ -40,7 +41,7 @@ engine treats them as such. Fidelity is the catalog's ladder
 | **`controller_control_connection_loss`** | `syslog.sdwan.control_connection.down` | `trap.sdwan.control_connection`, `trap.sdwan.omp` | — | `cisco` | syslog: doc_claimed · trap: doc_claimed |
 | **`controller_control_connection_loss_clear`** | `syslog.sdwan.control_connection.up` | `trap.sdwan.control_connection.clear`, `trap.sdwan.omp.clear` | — | `cisco` | syslog: doc_claimed · trap: doc_claimed |
 | **`device_alarm`** | `syslog.sdwan.fp.default_mac`, `syslog.sdwan.ftmd.interface_dump`, `syslog.sdwan.snmp_agent.poll_error`, `syslog.sros.clear`, `syslog.sros.config.saved`, `syslog.sros.equipment.failure`, `syslog.sros.port.alarm`, `syslog.standard.kernel_hrtimer_slow`, `syslog.standard.ospf_dd_two_way`, `syslog.standard.sshd_banner_probe` | `trap.sdwan.omp_tloc_change` | — | `any`, `cisco`, `nokia` | syslog: doc_claimed/lab_validated · trap: doc_claimed |
-| **`device_config_change`** | `syslog.config.change`, `syslog.junos.config.commit_completed`, `syslog.sros.config.change` | `trap.config.change` | — | `arista`, `cisco`, `juniper`, `nokia` | syslog: doc_claimed · trap: doc_claimed |
+| **`device_config_change`** | `syslog.config.change`, `syslog.junos.config.commit_completed`, `syslog.sros.config.change` | `trap.config.change`, `trap.config.read` | — | `arista`, `cisco`, `juniper`, `nokia` | syslog: doc_claimed · trap: doc_claimed |
 | **`device_resource_anomaly`** | `syslog.sdwan.cpu_high.critical`, `syslog.sdwan.cpu_high.warning` | `trap.resource.cpu_threshold`, `trap.sdwan.cpu_threshold`, `trap.sdwan.memory_threshold` | — | `cisco` | syslog: lab_validated · trap: doc_claimed |
 | **`device_resource_anomaly_clear`** | `syslog.sdwan.cpu_high.clear`, `syslog.sdwan.cpu_normal.clear` | `trap.resource.cpu_threshold.clear`, `trap.sdwan.cpu_threshold.clear`, `trap.sdwan.memory_threshold.clear` | — | `cisco` | syslog: lab_validated · trap: doc_claimed/lab_validated |
 | `device_restart` | — | `trap.device.restart`, `trap.device.restart.event_type` | — | `any`, `standard` | trap: code |

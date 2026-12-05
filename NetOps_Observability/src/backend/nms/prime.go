@@ -37,7 +37,7 @@ func (PrimeTransformer) Transform(tenant, integrationID string, raw []byte) (Bat
 	}
 	var b Batch
 	for _, a := range alarms {
-		net, stateKind := primeNormType(a.EventType, a.Category)
+		net, stateKind := primeNormType(a.EventType)
 		et := msToTime(a.TimeStamp)
 		e := ControllerEvent{
 			TenantID: tenant, IntegrationID: integrationID, SourceSystem: "prime",
@@ -113,25 +113,20 @@ func parsePrime(raw []byte) ([]primeAlarm, error) {
 	return out, nil
 }
 
-func primeNormType(eventType, category string) (string, string) {
-	t := strings.ToLower(eventType + " " + category)
-	switch {
-	case routingOrLifecycleKind(t) != "":
-		// E2b: routing adjacencies, restarts and optics before the generic rules
-		// below ("down", "change"), which used to swallow them.
-		k, st, _ := classifyAlarmText(t)
-		return k, st
-	case strings.Contains(t, "unreach") || strings.Contains(t, "reachab"):
-		return "controller_device_unreachable", "reachability"
-	case strings.Contains(t, "config"):
-		// E5b: a configuration word, not any "change" — "interface state
-		// change" is a link event and must not be ranked as the change that
-		// caused an outage.
-		return "controller_policy_change", ""
-	default:
-		if k, st, ok := classifyAlarmText(t); ok {
-			return k, st
-		}
-		return "controller_alarm", ""
+// primeEventKinds is Prime Infrastructure's keyed table, on `eventType`
+// (canonical_alarm_kinds.go). doc_claimed: DEVICE_UNREACHABLE is the identifier
+// the documented fixture carries (fixtures/prime/device_alarm.xml). Every other
+// event type is controller_alarm until a recorded payload adds its row; until
+// 2026-12-05 the connector guessed from substrings of the type and category
+// ("unreach", "config", "bgp", "reload" …), significance PR 1.
+var primeEventKinds = map[string]alarmKind{
+	"device_unreachable": {Kind: "controller_device_unreachable", StateKind: "reachability"},
+}
+
+// primeNormType: the keyed kind for an alarm's eventType, else controller_alarm.
+func primeNormType(eventType string) (string, string) {
+	if k, ok := keyedAlarmKind(primeEventKinds, eventType); ok {
+		return k.Kind, k.StateKind
 	}
+	return "controller_alarm", ""
 }

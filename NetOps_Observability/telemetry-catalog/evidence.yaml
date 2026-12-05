@@ -141,6 +141,13 @@ sources:
     computed_from: connector
     fidelity: doc_claimed   # no recorded payload yet (E2b)
     gaps:
+      link_state: {status: normalization_pending, detail: "link / interface alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller", ref: "significance PR 1"}
+      bgp_session: {status: normalization_pending, detail: "BGP alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller", ref: "significance PR 1"}
+      igp_adjacency: {status: normalization_pending, detail: "OSPF / IS-IS / EIGRP alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller", ref: "significance PR 1"}
+      device_reachability: {status: normalization_pending, detail: "device-down / unreachable alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller", ref: "significance PR 1"}
+      device_restart: {status: normalization_pending, detail: "reload / reboot alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller", ref: "significance PR 1"}
+      config_change: {status: normalization_pending, detail: "configuration / policy change alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller", ref: "significance PR 1"}
+      physical_layer: {status: normalization_pending, detail: "optic / transceiver alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller", ref: "significance PR 1"}
       interface_health: {status: collection_pending, detail: "interface statistics API not collected"}
       overlay_tunnel: {status: unverified, detail: "SD-Access fabric tunnel state not assessed"}
       control_connection: {status: unavailable, detail: "not an SD-WAN controller"}
@@ -153,6 +160,12 @@ sources:
     computed_from: connector
     fidelity: doc_claimed   # no recorded payload yet (E2b)
     gaps:
+      bgp_session: {status: normalization_pending, detail: "BGP alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller", ref: "significance PR 1"}
+      igp_adjacency: {status: normalization_pending, detail: "OSPF / IS-IS / EIGRP alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller", ref: "significance PR 1"}
+      device_reachability: {status: normalization_pending, detail: "device-down / unreachable alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller", ref: "significance PR 1"}
+      device_restart: {status: normalization_pending, detail: "reload / reboot alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller", ref: "significance PR 1"}
+      config_change: {status: normalization_pending, detail: "configuration / policy change alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller", ref: "significance PR 1"}
+      physical_layer: {status: normalization_pending, detail: "optic / transceiver alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller", ref: "significance PR 1"}
       interface_health: {status: collection_pending, detail: "uplink loss / latency and port statistics APIs not collected"}
       overlay_tunnel: {status: collection_pending, detail: "AutoVPN peer status API not collected"}
       control_connection: {status: unavailable, detail: "cloud-managed; no SD-WAN control connection concept"}
@@ -165,6 +178,10 @@ sources:
     computed_from: connector
     fidelity: doc_claimed   # no recorded payload yet (E2b)
     gaps:
+      bgp_session: {status: normalization_pending, detail: "BGP alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller", ref: "significance PR 1"}
+      igp_adjacency: {status: normalization_pending, detail: "OSPF / IS-IS / EIGRP alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller", ref: "significance PR 1"}
+      device_restart: {status: normalization_pending, detail: "reload / reboot alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller", ref: "significance PR 1"}
+      physical_layer: {status: normalization_pending, detail: "optic / transceiver alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller", ref: "significance PR 1"}
       interface_health: {status: collection_pending, detail: "interface statistics not collected"}
       overlay_tunnel: {status: unverified, detail: "VXLAN / VTEP state via NDFC not assessed"}
       control_connection: {status: unavailable, detail: "not an SD-WAN controller"}
@@ -178,6 +195,12 @@ sources:
     computed_from: connector
     fidelity: doc_claimed   # no recorded payload yet (E2b)
     gaps:
+      link_state: {status: normalization_pending, detail: "link / interface alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller", ref: "significance PR 1"}
+      bgp_session: {status: normalization_pending, detail: "BGP alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller", ref: "significance PR 1"}
+      igp_adjacency: {status: normalization_pending, detail: "OSPF / IS-IS / EIGRP alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller", ref: "significance PR 1"}
+      device_restart: {status: normalization_pending, detail: "reload / reboot alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller", ref: "significance PR 1"}
+      config_change: {status: normalization_pending, detail: "configuration / policy change alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller", ref: "significance PR 1"}
+      physical_layer: {status: normalization_pending, detail: "optic / transceiver alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller", ref: "significance PR 1"}
       interface_health: {status: unverified, detail: "interface statistics API not assessed"}
       overlay_tunnel: {status: unavailable, detail: "not an overlay controller"}
       control_connection: {status: unavailable, detail: "not an SD-WAN controller"}
@@ -190,10 +213,16 @@ sources:
     computed_from: connector
     fidelity: doc_claimed   # no recorded payload yet (E2b)
     gaps:
+      link_state: {status: normalization_pending, detail: "link / interface alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller", ref: "significance PR 1"}
+      bgp_session: {status: normalization_pending, detail: "BGP alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller", ref: "significance PR 1"}
+      igp_adjacency: {status: normalization_pending, detail: "OSPF / IS-IS / EIGRP alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller", ref: "significance PR 1"}
+      device_restart: {status: normalization_pending, detail: "reload / reboot alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller", ref: "significance PR 1"}
+      config_change: {status: normalization_pending, detail: "configuration / policy change alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller", ref: "significance PR 1"}
+      physical_layer: {status: normalization_pending, detail: "optic / transceiver alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller", ref: "significance PR 1"}
       interface_health: {status: collection_pending, detail: "interface statistics not collected; LEF statistics go to Versa Analytics"}
       control_connection: {status: unverified, detail: "controller-connection alarms not assessed"}
       device_reachability: {status: normalization_pending, detail: "appliance-down alarms fall through to controller_alarm", ref: "design §7b E2"}
-      device_resource: {status: normalization_pending, detail: "appliance health is typed controller_health_score (an orphan kind)", ref: "design §7b E2"}
+      device_resource: {status: normalization_pending, detail: "appliance health and SLA alarms are controller_alarm (until significance PR 1 an \"sla\" text guess typed them as the orphan controller_health_score); no keyed identifier recorded", ref: "design §7b E2"}
       l2_control: {status: unavailable, detail: "not reported by the Director"}
       flow_volume: {status: unavailable, detail: "flows are exported as LEF to Versa Analytics, not by the Director"}
 
@@ -202,10 +231,16 @@ sources:
     computed_from: connector
     fidelity: doc_claimed   # no recorded payload yet (E2b)
     gaps:
+      link_state: {status: normalization_pending, detail: "link / interface alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller", ref: "significance PR 1"}
+      bgp_session: {status: normalization_pending, detail: "BGP alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller", ref: "significance PR 1"}
+      igp_adjacency: {status: normalization_pending, detail: "OSPF / IS-IS / EIGRP alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller", ref: "significance PR 1"}
+      device_restart: {status: normalization_pending, detail: "reload / reboot alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller", ref: "significance PR 1"}
+      config_change: {status: normalization_pending, detail: "configuration / policy change alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller", ref: "significance PR 1"}
+      physical_layer: {status: normalization_pending, detail: "optic / transceiver alarms are controller_alarm: the text guess that typed them was retired (owner 2026-12-05) and no keyed type identifier has been recorded for this controller", ref: "significance PR 1"}
       interface_health: {status: collection_pending, detail: "interface statistics not collected"}
       control_connection: {status: unverified, detail: "controller-connection alarms not assessed"}
       device_reachability: {status: normalization_pending, detail: "appliance-down alarms fall through to controller_alarm", ref: "design §7b E2"}
-      device_resource: {status: normalization_pending, detail: "appliance health is typed controller_health_score (an orphan kind)", ref: "design §7b E2"}
+      device_resource: {status: normalization_pending, detail: "appliance health and SLA alarms are controller_alarm (until significance PR 1 an \"sla\" text guess typed them as the orphan controller_health_score); no keyed identifier recorded", ref: "design §7b E2"}
       l2_control: {status: unavailable, detail: "not reported by Concerto"}
       flow_volume: {status: unavailable, detail: "flows go to Versa Analytics, not Concerto"}
 
@@ -249,9 +284,6 @@ orphan_kinds:
   controller_alarm:
     reason: "the catch-all type for every controller alarm the connector does not classify — including BGP, OSPF, interface, reboot, device- and hardware-health; no template, producer registry or modality table names it"
     fix: "E2: canonical kinds per state/alarm class (link / BGP / IGP / restart / config); controller_alarm only for truly unclassified alarms, registered as intentionally blind"
-  controller_health_score:
-    reason: "Versa appliance health; the engine has no such kind"
-    fix: "E2: map to a canonical resource / health kind, or register as context-only"
   hi_ber_indication:
     reason: "emitted by the syslog.port.hi_ber_indication rule, but the physical-layer template generator keeps only the FIRST supporting kind, so the second (hi_ber_indication on pcs-lane-deskew-failure) is dropped and no registry knows it"
     fix: "register the kind and keep every supporting kind as an optional clause (catalog _spdc_template)"

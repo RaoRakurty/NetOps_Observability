@@ -1,14 +1,14 @@
 {
-  "catalyst_center_only": 8,
-  "everything": 23,
-  "gnmi_push": 18,
-  "meraki_only": 8,
-  "ndfc_only": 6,
-  "prime_only": 8,
-  "snmp_only": 12,
-  "snmp_push": 20,
-  "syslog_only": 18,
-  "versa_only": 7,
-  "vmanage_only": 12,
-  "vmanage_push": 23
+  "catalyst_center_only": 0,
+  "everything": 24,
+  "gnmi_push": 19,
+  "meraki_only": 1,
+  "ndfc_only": 2,
+  "prime_only": 2,
+  "snmp_only": 13,
+  "snmp_push": 21,
+  "syslog_only": 19,
+  "versa_only": 1,
+  "vmanage_only": 13,
+  "vmanage_push": 24
 }

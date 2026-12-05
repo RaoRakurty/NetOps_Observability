@@ -545,7 +545,9 @@ def test_the_module_cannot_reclassify_a_v1_noise_line():
     # V1's drift explicitly). The A4 plane still adds no rule (asserted below).
     # 2026-12-05-port-token-delimiter: audit D4 narrows the port-lane rows' port
     # EXTRACT; extracts never change which rule a line matches, so no line moves.
-    assert parser_rules.PARSER_REV == "2026-12-05-port-token-delimiter", (
+    # 2026-12-05-significance-connector-mappings: a config-READ known_benign trap row and two BFD AdminDown rows
+    # (trap, NX-OS); the V1 pool is IOS syslog noise, so no V1 line moves.
+    assert parser_rules.PARSER_REV == "2026-12-05-significance-connector-mappings", (
         "the parser revision moved — an A4 change must not touch the parser")
     assert not any(r.rule_id.startswith("proactive") for r in RULES)
 

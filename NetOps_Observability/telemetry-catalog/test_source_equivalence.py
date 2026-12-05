@@ -135,8 +135,15 @@ def test_every_registered_connector_has_its_normalizer_files() -> None:
 
 def test_the_go_kind_parser_still_reads_the_normalizers() -> None:
     vm = S.connector_kinds("vmanage")
-    for k in ("controller_bfd_down", "controller_tunnel_state", "controller_alarm"):
+    # controller_tunnel_state left vManage in significance PR 1: only the retired
+    # text guess emitted it ("tunnel" / "tloc" in a name — every IPsec rekey).
+    for k in ("controller_bfd_down", "controller_device_unreachable", "controller_alarm"):
         assert k in vm, f"vManage normalizer parse lost {k} — the regex no longer matches the Go source"
+    assert "controller_tunnel_state" not in vm
+    # Significance PR 1: a connector's own keyed rows (`"<id>": {Kind: "…"}`) are read.
+    assert "link_state_change" in S.connector_kinds("meraki")
+    assert "controller_tunnel_state" in S.connector_kinds("versa_director")
+    assert "controller" not in S.connector_kinds("catalyst_9800"), "a device Kind field is not a kind row"
     # The SD-WAN state table's KEYS are states, never kinds.
     assert "device_health" not in vm
     # E2a: the canonical kind table (nms/vmanage_kinds.go) is read too, and a

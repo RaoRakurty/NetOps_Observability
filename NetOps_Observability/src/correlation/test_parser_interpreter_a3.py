@@ -154,7 +154,9 @@ def test_the_rule_count_is_what_the_lanes_add_up_to():
     # · 102 with tracker 388's syslog link cause (SR Linux port/subinterface state, the
     #   SONiC portmgrd shutdown).
     # · 103 with 387 vendor wave 2 (the Comware V7 PHY_UPDOWN link row).
-    assert len(P.RULES) == 103
+    # · 106 with significance PR 1 (trap.config.read known_benign, trap.bfd.session.admin_down,
+    #   NX-OS syslog.nxos.bfd.admin_down).
+    assert len(P.RULES) == 106
 
 
 # ══ 2. the schema ════════════════════════════════════════════════════════════
@@ -432,6 +434,9 @@ def test_the_baseline_skips_are_exactly_the_post_freeze_promotions(golden):
         "trap.sdwan.bfd", "trap.sdwan.bfd.clear", "trap.sdwan.interface", "trap.sdwan.bgp_peer",
         "trap.bfd.session", "trap.bfd.session.clear",
         "trap.resource.cpu_threshold", "trap.resource.cpu_threshold.clear",
+        # significance PR 1: BFD AdminDown (diag 7), a row the frozen code never had.
+        # (trap.config.read is known_benign: it emits nothing, so it never skips.)
+        "trap.bfd.session.admin_down",
         # tracker 387 vendor wave 2: the Comware V5 LINK_UPDOWN / LINEPROTO_UPDOWN pack
         # fixtures are answered by the vendor-neutral link row, which now also names the
         # port of a `<if> link status is DOWN.` line; the frozen code read it as `unknown`.

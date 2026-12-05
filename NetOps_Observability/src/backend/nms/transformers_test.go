@@ -86,9 +86,11 @@ func TestCatalystTransformer(t *testing.T) {
 	if e.SiteName == "" || e.DeviceName != "SW-Access-3" {
 		t.Fatalf("site/device: %+v", e)
 	}
-	// Active interface issue → a state row.
-	if len(b.States) != 1 || b.States[0].StateKind != "intf_oper" {
-		t.Fatalf("expected intf_oper state: %+v", b.States)
+	// Significance PR 1: the issue's TEXT ("Interface … is down") no longer
+	// makes a link fault or a state row — the response has no stable type key,
+	// so the issue is the generic controller alarm, still bound to its port.
+	if e.NormalizedEventType != "controller_alarm" || len(b.States) != 0 {
+		t.Fatalf("catalyst issue → %s with %d states, want controller_alarm and none", e.NormalizedEventType, len(b.States))
 	}
 }
 
@@ -132,12 +134,14 @@ func TestVersaConcertoTransformer(t *testing.T) {
 		t.Fatal(err)
 	}
 	e := b.Events[0]
-	if e.SourceSystem != "versa_concerto" || e.NormalizedEventType != "controller_policy_change" || e.Application != "TorGuard" {
-		t.Fatalf("concerto mapping: %+v", e)
+	// Significance PR 1: a policyViolation (a security policy BLOCKING an app)
+	// is not a change of policy; "policy" in the type no longer makes it the
+	// discriminating "what changed?" evidence.
+	if e.SourceSystem != "versa_concerto" || e.NormalizedEventType != "controller_alarm" || e.Application != "TorGuard" {
+		t.Fatalf("concerto mapping: %s %+v", e.NormalizedEventType, e)
 	}
-	// Policy change → discriminating evidence role.
-	if e.EvidenceRole != RoleDiscriminating {
-		t.Fatalf("policy change must be discriminating, got %s", e.EvidenceRole)
+	if e.EvidenceRole != RoleSupporting {
+		t.Fatalf("an unclassified alarm is supporting, got %s", e.EvidenceRole)
 	}
 }
 
@@ -296,14 +300,22 @@ func TestVManageStatsTransformerMetrics(t *testing.T) {
 }
 
 func TestVManageOMPStateKind(t *testing.T) {
-	// An OMP alarm must map to the omp state kind (not generic).
-	raw := `{"data":[{"uuid":"o1","type":"omp-state-change","component":"OMP","severity":"Major","entry_time":1751540400000,"system_ip":"10.1.1.1","host_name":"vEdge-1","site_id":"100","active":true}]}`
+	// A keyed OMP alarm rule (recorded shape, testdata/vmanage_20.6/alarms.json)
+	// maps to the omp state kind.
+	raw := `{"data":[{"uuid":"o1","type":"node_down","rule_name_display":"OMP_Node_Down","eventname":"rulename","component":"OMP","severity":"Major","entry_time":1751540400000,"system_ip":"10.1.1.1","host_name":"vEdge-1","site_id":"100","active":true}]}`
 	b, err := VManageTransformer{}.Transform("t-b", "int-vm", []byte(raw))
 	if err != nil || len(b.States) != 1 {
 		t.Fatalf("omp: %v states=%d", err, len(b.States))
 	}
-	if b.States[0].StateKind != "omp" {
-		t.Fatalf("omp state kind = %s", b.States[0].StateKind)
+	if b.States[0].StateKind != "omp" || b.Events[0].NormalizedEventType != "controller_control_connection_loss" {
+		t.Fatalf("omp state kind = %s, event %s", b.States[0].StateKind, b.Events[0].NormalizedEventType)
+	}
+	// Significance PR 1: "omp" in an UNKEYED alarm's type no longer makes it a
+	// control-connection loss with an OMP state — it is the generic alarm.
+	raw = `{"data":[{"uuid":"o2","type":"omp-state-change","component":"OMP","severity":"Major","entry_time":1751540400000,"system_ip":"10.1.1.1","host_name":"vEdge-1","site_id":"100","active":true}]}`
+	b, err = VManageTransformer{}.Transform("t-b", "int-vm", []byte(raw))
+	if err != nil || len(b.States) != 0 || len(b.Events) != 1 || b.Events[0].NormalizedEventType != "controller_alarm" {
+		t.Fatalf("unkeyed omp alarm: %v %+v", err, b)
 	}
 }
 
