@@ -182,8 +182,15 @@ ALL = set(tp.CI_GROUPS)
 
 @pytest.mark.parametrize("paths,expected", [
     # documentation only → the always-run jobs alone
-    ([P + "docs/TRACKER.md", P + "README.md", "CLAUDE.md"], set()),
+    (["CLAUDE.md"], set()),
     ([P + "docs/runbooks/x.md", P + "tests/test_x.py"], set()),
+    ([P + "docs/design/plan.md", P + "docs/audit/INVARIANTS.md"], set()),
+    # README.md and top-level docs/*.md are scanned by a backend test
+    # (env_docs_guard_test.go): a tracker edit naming an unbuilt flag went red
+    # on main on 2026-12-05 because the backend group was skipped
+    ([P + "docs/TRACKER.md"], {"backend"}),
+    ([P + "README.md"], {"backend"}),
+    ([P + "docs/ARCHITECTURE.md", "CLAUDE.md"], {"backend"}),
     # backend source: a sub-package needs backend; the root package boots the stack
     ([P + "src/backend/collectors/vrf.go"], {"backend"}),
     ([P + "src/backend/main.go"], {"backend", "install-boot"}),
