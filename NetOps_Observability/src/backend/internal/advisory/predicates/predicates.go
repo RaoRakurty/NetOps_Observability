@@ -3,8 +3,8 @@
 
 // Package predicates is the CURATED feature-presence data for vendor
 // advisories (PSIRT plan A4): for one advisory, which configuration — or which
-// allowlisted read-only show command's output — says the vulnerable feature is
-// on, and which says it is off.
+// read-only show command's output — says the vulnerable feature is on, and
+// which says it is off.
 //
 // RCA framing: this is reference data for the exposure-evidence stage. It turns
 // "the device runs an affected version" into "the device runs an affected
@@ -34,8 +34,10 @@
 //	{"method": "config", "dialects": ["cisco-ios"],
 //	 "exposed_when": <cfgpredicate predicate>,
 //	 "not_configured_when": <cfgpredicate predicate>}       // optional
-//	{"method": "show_command", "command": "<allowlisted id>", "dialects": [...],
+//	{"method": "show_command", "show": "<read-only command text>", "dialects": [...],
 //	 "exposed_when": …, "not_configured_when": …}           // over the output lines
+//	{"method": "show_command", "command": "<named shortcut id>", …}  // the same,
+//	                                                        // by a vendor-profile row
 //	{"method": "vendor_statement"}                          // "regardless of configuration"
 //
 // exposed_when PASS → exposed. not_configured_when PASS → not configured; when
@@ -45,13 +47,23 @@
 // not_configured_when (the usual case). Anything else is "not assessed", and
 // the next check is tried. The first check with a definitive answer decides.
 //
+// A show_command check carries EITHER the command text ("show") OR the id of a
+// vendor-profile named shortcut ("command"), never both. ANY read-only show
+// command is allowed (owner 2026-12-03), provided it passes
+// vendorprofile.ValidateAdvisoryShowCommand — show/display verb, plain words,
+// at most one read-only output filter with a literal, no chaining/redirect/
+// control byte, and a denylist of heavy commands (tech-support,
+// diagnostic-information). The same validator runs again before every run.
+//
 // TRUST. The data is third-party-derived (a vendor's advisory text, §15) but
-// HUMAN-REVIEWED: the build-time proposer (propose_test.go) only writes
-// proposals to a scratch directory; nothing reads vendor text at run time, and
-// a predicate can name a show command only by an id that the vendor-profile
-// allowlist already carries. Every document is validated at load — unknown
-// keys, unknown command ids, malformed rules and duplicate advisory keys are
-// refused, and one bad document refuses the whole set.
+// HUMAN-REVIEWED: commands come ONLY from these curated documents (and the
+// vendor profiles' named shortcuts), checked into the repository. The
+// build-time proposer (propose_test.go) only writes proposals to a scratch
+// directory; nothing reads vendor advisory text at run time, so an advisory can
+// never choose or compose a command. Every document is validated at load —
+// unknown keys, unknown shortcut ids, a command the validator refuses,
+// malformed rules and duplicate advisory keys are refused, and one bad
+// document refuses the whole set.
 package predicates
 
 import (
@@ -69,6 +81,7 @@ import (
 
 	"netops/backend/internal/cfgparse"
 	"netops/backend/internal/cfgpredicate"
+	"netops/backend/internal/vendorprofile"
 )
 
 //go:embed *.json
@@ -118,8 +131,11 @@ type Provenance struct {
 // Check is one compiled check.
 type Check struct {
 	Method string
-	// CommandID is the allowlisted show command (show_command only).
+	// CommandID is the vendor-profile named shortcut (show_command by id).
 	CommandID string
+	// Command is the validated read-only command text (show_command by
+	// text). Exactly one of CommandID / Command is set on a show_command check.
+	Command string
 	// Dialects the check's rules read (config / show_command).
 	Dialects []cfgparse.Dialect
 	// Exposed decides "exposed" on PASS (nil: this check cannot prove exposure).
@@ -164,14 +180,17 @@ type Set struct {
 
 // LoadOptions are Load's validators.
 type LoadOptions struct {
-	// CommandExists reports whether a show-command id is in the vendor-profile
-	// allowlist. Required when any document has a show_command check.
+	// CommandExists reports whether a show-command id is a vendor-profile
+	// named shortcut. Required when any document has a show_command check that
+	// references an id ("command"); a check that carries the text ("show") is
+	// held to vendorprofile.ValidateAdvisoryShowCommand instead.
 	CommandExists func(id string) bool
 }
 
 type checkDoc struct {
 	Method            string          `json:"method"`
 	Command           string          `json:"command,omitempty"`
+	Show              string          `json:"show,omitempty"`
 	Dialects          []string        `json:"dialects,omitempty"`
 	ExposedWhen       json.RawMessage `json:"exposed_when,omitempty"`
 	NotConfiguredWhen json.RawMessage `json:"not_configured_when,omitempty"`
@@ -377,22 +396,33 @@ func compileCheck(file, id string, i int, cd checkDoc, opts LoadOptions) (Check,
 	c := Check{Method: cd.Method}
 	switch cd.Method {
 	case MethodVendorStatement:
-		if cd.Command != "" || len(cd.Dialects) > 0 || len(cd.ExposedWhen) > 0 || len(cd.NotConfiguredWhen) > 0 {
+		if cd.Command != "" || cd.Show != "" || len(cd.Dialects) > 0 || len(cd.ExposedWhen) > 0 || len(cd.NotConfiguredWhen) > 0 {
 			return Check{}, invalid(file, "%s: a vendor_statement check carries no command, dialects or rules", where)
 		}
 		return c, nil
 	case MethodConfig:
-		if cd.Command != "" {
+		if cd.Command != "" || cd.Show != "" {
 			return Check{}, invalid(file, "%s: a config check names no command", where)
 		}
 	case MethodShowCommand:
-		if cd.Command == "" {
-			return Check{}, invalid(file, "%s: a show_command check needs an allowlisted command id", where)
+		switch {
+		case cd.Command != "" && cd.Show != "":
+			return Check{}, invalid(file, "%s: a show_command check carries either show (the command text) or command (a shortcut id), not both", where)
+		case cd.Show != "":
+			// The ONE read-only validator; the runner applies it again
+			// immediately before the command is sent.
+			if err := vendorprofile.ValidateAdvisoryShowCommand(cd.Show); err != nil {
+				return Check{}, invalid(file, "%s: show: %v", where, err)
+			}
+			c.Command = cd.Show
+		case cd.Command != "":
+			if opts.CommandExists == nil || !opts.CommandExists(cd.Command) {
+				return Check{}, invalid(file, "%s: command %q is not a vendor-profile show-command shortcut id (put the command text in show)", where, cd.Command)
+			}
+			c.CommandID = cd.Command
+		default:
+			return Check{}, invalid(file, "%s: a show_command check needs show (a read-only command) or command (a shortcut id)", where)
 		}
-		if opts.CommandExists == nil || !opts.CommandExists(cd.Command) {
-			return Check{}, invalid(file, "%s: command %q is not in the vendor-profile show-command allowlist", where, cd.Command)
-		}
-		c.CommandID = cd.Command
 	default:
 		return Check{}, invalid(file, "%s: method must be config, show_command or vendor_statement", where)
 	}

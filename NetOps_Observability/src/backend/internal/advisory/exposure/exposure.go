@@ -21,8 +21,11 @@
 //     config store. The configuration is parsed in memory and never leaves the
 //     process; only REDACTED evidence lines (the config redactor, then the
 //     engine's key-material masks, then truncation) are returned.
-//  2. show_command — an allowlisted read-only show command (vendor-profile
-//     allowlist, by id) run over the backup login's SSH gateway (show.go).
+//  2. show_command — any read-only show command, rule-validated + denylist
+//     (vendorprofile.ValidateAdvisoryShowCommand), given as text in the
+//     curated predicate or by a vendor-profile shortcut id, run over the
+//     backup login's SSH gateway (show.go). Commands come only from curated
+//     data in the repository, never from vendor advisory text at run time.
 //  3. vendor_statement — the vendor states the issue applies whatever the
 //     configuration.
 //
@@ -399,7 +402,15 @@ func (c *Checker) runShow(ctx context.Context, st *deviceState, chk predicates.C
 	c.mu.Lock()
 	c.usesShow[devKey{st.tenant, st.d.ID}] = true
 	c.mu.Unlock()
-	res, err := c.deps.Shows.Run(ctx, st.tenant, st.d.ID, chk.CommandID)
+	var res ShowResult
+	var err error
+	if chk.Command != "" {
+		// Command text from the curated predicate: the runner re-validates it
+		// and refuses a device outside the check's grammars before any login.
+		res, err = c.deps.Shows.RunCommand(ctx, st.tenant, st.d.ID, chk.Command, chk.Dialects)
+	} else {
+		res, err = c.deps.Shows.Run(ctx, st.tenant, st.d.ID, chk.CommandID)
+	}
 	switch {
 	case err == nil:
 	case errors.Is(err, ErrShowDisabled):

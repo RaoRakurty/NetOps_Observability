@@ -11,20 +11,37 @@ import (
 	"netops/backend/internal/cfgparse"
 )
 
-// advisory_checks_test.go — the advisory exposure checker's show-command
-// allowlist is CLOSED and READ-ONLY: anything that is not a plain show/display
-// command with at most one `| include`/`| section` literal filter is refused at
-// load, and the shipped rows are pinned so a silent addition fails review here.
+// advisory_checks_test.go — the advisory exposure checker's show commands are
+// READ-ONLY and RULE-VALIDATED (owner 2026-12-03: any read-only show command,
+// not a closed list): a show/display verb, plain words, at most one read-only
+// output filter with a literal, and a denylist of heavy commands. Anything else
+// is refused at load and again at run time; the shipped named shortcuts are
+// pinned so a silent change fails review here.
 
 func TestValidateAdvisoryShowCommandAcceptsReadOnlyForms(t *testing.T) {
 	for _, cmd := range []string{
+		// The owner's acceptance set.
 		"show ip http server status",
-		"show snmp user",
-		"show version | include operating mode",
 		"show running-config | include ip http",
+		"show snmp user",
+		"display current-configuration | include snmp",
+		"show version | count",
+		// Every read-only filter.
+		"show version | include operating mode",
 		"show running-config | section crypto ssl policy",
+		"show running-config | exclude ip",
+		"show running-config | begin ip http",
+		"show running-config | count lobby",
+		"show configuration system services | match web-management",
+		"show configuration system services | except telnet",
+		"show configuration system services | no-more",
 		"display current-configuration | include snmp-agent",
+		// Plain command words with interface / address punctuation.
 		"show interfaces Gi0/0/1",
+		"show interfaces ge-0/0/0.100",
+		"show ip route vrf MGMT 10.0.0.0/8",
+		"show router 1 interface 1/1/1,1/1/2",
+		"show diagnostic result module all", // the light show-verb command, not the display bundle
 	} {
 		if err := ValidateAdvisoryShowCommand(cmd); err != nil {
 			t.Errorf("%q refused: %v", cmd, err)
@@ -34,45 +51,97 @@ func TestValidateAdvisoryShowCommandAcceptsReadOnlyForms(t *testing.T) {
 
 func TestValidateAdvisoryShowCommandRefuses(t *testing.T) {
 	cases := map[string]string{
-		"":                                             "empty",
+		"": "empty",
+		"show " + strings.Repeat("x", MaxAdvisoryShowCommandBytes): "over the length bound",
+		"conf t":                                       "not a show verb",
 		"configure terminal":                           "not a show verb",
+		"copy run start":                               "not a show verb",
 		"copy running-config tftp://10.0.0.1/x":        "not a show verb",
 		"reload":                                       "not a show verb",
+		"write mem":                                    "not a show verb",
 		"write memory":                                 "not a show verb",
 		"debug ip http all":                            "not a show verb",
 		"terminal length 0":                            "not a show verb",
-		"admin display-config":                         "capture-only verb, not in this allowlist",
-		"info from running flat":                       "capture-only verb, not in this allowlist",
+		"request support information":                  "not a show verb",
+		"admin display-config":                         "capture-only verb",
+		"info from running flat":                       "capture-only verb",
+		"show":                                         "a verb with no subject",
+		"display":                                      "a verb with no subject",
+		"SHOW version":                                 "verb is exactly show",
+		"show run ; reload":                            "chaining",
 		"show version; reload":                         "chaining",
 		"show version && reload":                       "chaining",
 		"show version\nreload":                         "newline",
 		"show version\rreload":                         "carriage return",
+		"show version\treload":                         "tab",
 		"show version `id`":                            "backtick",
 		"show version $(id)":                           "subshell",
+		"show version\\":                               "backslash",
 		"show running-config > flash:x":                "redirect",
-		"show running-config | redirect flash:x":       "unapproved filter",
-		"show running-config | append flash:x":         "unapproved filter",
-		"show running-config | tee flash:x":            "unapproved filter",
-		"show running-config | begin ip http":          "unapproved filter",
-		"show running-config | exclude ip":             "unapproved filter",
-		"show running-config | count lobby":            "unapproved filter",
+		"show running-config >> flash:x":               "append redirect",
+		"show running-config | redirect flash:x":       "write filter",
+		"show run | redirect flash:x":                  "write filter",
+		"show run | tee x":                             "write filter",
+		"show run | append x":                          "write filter",
+		"show configuration | save x":                  "write filter",
+		"show run | file x":                            "write filter",
+		"show run | format x":                          "format filter",
+		"show run | json":                              "output-format filter",
+		"show configuration | display json":            "output-format filter",
+		"show configuration | compare rollback 1":      "not a read-only filter",
+		"show run | include a | include b":             "second pipe",
 		"show running-config | include ip http|secure": "second pipe",
 		"show running-config | include ip.*http":       "regex metacharacter",
 		"show running-config | include ^ip http":       "regex metacharacter",
 		"show running-config | include (ip)":           "regex metacharacter",
 		"show running-config | include":                "missing literal",
+		"show running-config | match":                  "missing literal",
+		"show running-config | no-more x":              "no-more takes no argument",
 		"show running-config |include ip":              "irregular filter spacing",
 		"show running-config  | include ip":            "irregular filter spacing",
 		"show running-config | include  ip":            "irregular literal spacing",
+		"show running-config | include ip ":            "trailing literal space",
 		"show running-config | include \"ip\"":         "quote",
 		"show running-config | include 'ip'":           "quote",
-		" show version":                                "untrimmed",
+		"show snmp user \"x\"":                         "quote",
+		" show version":                                "leading space",
+		"show version ":                                "trailing space",
+		"show  version":                                "double space",
 		"show version\x00":                             "control byte",
-		"show  version":                                "irregular spacing",
+		"show version\x7f":                             "DEL byte",
+		"show ip route ?":                              "help",
+		"show ip *":                                    "glob",
+		"show tech-support":                            "denied: tech-support",
+		"show tech":                                    "denied: tech-support abbreviation",
+		"show tec":                                     "denied: tech-support abbreviation",
+		"show tech-support details":                    "denied: tech-support with a suffix",
+		"show tech-support platform | include x":       "denied: tech-support filtered",
+		"show Tech-Support":                            "denied: case-insensitive",
+		"show techsupport":                             "denied: the one-word spelling",
+		"display diagnostic-information":               "denied: diagnostic bundle",
+		"display diagnostic":                           "denied: diagnostic bundle abbreviation",
+		"display diagn":                                "denied: diagnostic bundle abbreviation",
+		"display diagnostic-information | include x":   "denied: diagnostic bundle filtered",
 	}
 	for cmd, why := range cases {
 		if err := ValidateAdvisoryShowCommand(cmd); err == nil {
 			t.Errorf("%q accepted (%s)", cmd, why)
+		}
+	}
+}
+
+// TestValidateAdvisoryShowCommandDenylistIsWhatRefuses proves the heavy
+// commands are refused BY THE DENYLIST (they are otherwise well-formed show
+// commands), and that write filters are refused as filters.
+func TestValidateAdvisoryShowCommandDenylistIsWhatRefuses(t *testing.T) {
+	for _, cmd := range []string{"show tech-support", "show tech", "show techsupport", "display diagnostic-information", "display diagn"} {
+		if err := ValidateAdvisoryShowCommand(cmd); err == nil || !strings.Contains(err.Error(), "is denied") {
+			t.Errorf("%q: %v, want a denylist refusal", cmd, err)
+		}
+	}
+	for _, cmd := range []string{"show run | redirect flash:x", "show run | tee x", "show run | append x", "show configuration | save x"} {
+		if err := ValidateAdvisoryShowCommand(cmd); err == nil || !strings.Contains(err.Error(), "not a read-only output filter") {
+			t.Errorf("%q: %v, want a filter refusal", cmd, err)
 		}
 	}
 }
@@ -134,8 +203,9 @@ func TestLoaderRefusesAMalformedParseDialect(t *testing.T) {
 	}
 }
 
-// TestShippedAdvisoryShowCommandsArePinned — the closed allowlist, row by row.
-// Adding a command is a reviewed change to THIS table as well as the profile.
+// TestShippedAdvisoryShowCommandsArePinned — the named shortcuts, row by row.
+// A predicate no longer needs a row here (it may carry the command text), but
+// changing a shortcut is a reviewed change to THIS table as well as the profile.
 func TestShippedAdvisoryShowCommandsArePinned(t *testing.T) {
 	reg := Default()
 	want := map[string]string{

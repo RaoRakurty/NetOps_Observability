@@ -129,7 +129,7 @@ type DeviceRef struct {
 	MatchedVersion string    `json:"matched_version,omitempty"`
 	FirstSeen      time.Time `json:"first_seen"`
 	// Exposure / ExposureStale: how the exposure verdict was reached (method,
-	// predicate, the config version or allowlisted command read, REDACTED
+	// predicate, the config version or read-only show command, REDACTED
 	// evidence lines) and whether the last re-check failed.
 	Exposure      *Exposure `json:"exposure,omitempty"`
 	ExposureStale bool      `json:"exposure_stale,omitempty"`
