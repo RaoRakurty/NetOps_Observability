@@ -42,16 +42,57 @@ Security section: they are not fed into root-cause analysis.
 
 ## What you see
 
-| Section | What it shows |
-|---|---|
-| **Needs attention now** | Open critical items: **Critical advisories** (a critical advisory matching a device's software version, exposed or not checked yet) with the devices affected, **Critical alerts not acknowledged**, **Critical controls failing** with the devices affected, and **Devices drifted from golden**. Items Correlix does not produce yet are listed underneath as **Coming with** the feature that will produce them: critical configuration regressions (change re-audit), certificates expiring (certificate monitoring) and telemetry stopped (telemetry-stopped detection). |
-| **Advisories** | **Critical**, **Known exploited**, **Affected devices** and **Exposed devices**; **Matches** split into exposed, feature not configured and not checked; the top five advisories with CVSS, a **KEV** chip and the devices affected; and when the vendor feeds last synced, naming any that cannot be reached. |
-| **Configuration** | **Golden configuration**: devices drifted from golden and since when, in sync, not checked (with the reason), and no golden yet, plus the time of the last Sync check. **Hardening controls**: failing controls, devices affected, critical controls, and how many devices the last assessment reached. |
-| **Top fixes** | Up to ten fixes in one ranked list: what, how many devices, the fix in one line, and a link. Critical items confirmed on the device come first, then known-exploited advisories, then critical advisories whose exposure is not checked yet, then high, then drift from golden. The fix line is the vendor's fixed release or workaround, or the hardening rule's configuration for the device's platform. |
-| **Recent security notifications** | The ten newest: when, what, severity, how it was delivered (**Sent**, **Waiting for the daily digest**, **Sent in the daily digest**, **Shown in Correlix only**, **Held for a maintenance window**) and who acknowledged it. |
-| **What was not checked** | Each gap as a count with its reason: no backup login, no configuration backup, OS version unknown (advisories not assessed), **Not checked: no rules for this platform**, advisory sources unreachable. The **Security lane** panel below it says whether the hardening scanner is running. |
-| **Exposure by seam** | Findings per seam. An unassessed seam shows `—`. **Seam groups** lists which seams carry the same traffic as a redundant pair. |
-| **Findings over time** | **Fail**, **Warning**, **Pass** and **Total** per day. |
+### Needs attention now
+
+Four tiles, each a count: **Critical advisories**, **Critical alerts not
+acknowledged**, **Critical controls failing** and **Devices drifted from
+golden**. Items Correlix does not produce yet are listed underneath as
+**Coming with** the feature that will produce them: configuration regressions
+(change re-audit), certificates expiring (certificate monitoring) and telemetry
+stopped (telemetry-stopped detection).
+
+### Advisories
+
+The **Critical** and **Known exploited** counts, how many of your devices
+match at least one advisory and how many of those are exposed; **Matches** split into exposed, feature not configured and not checked; the top
+five advisories with CVSS, a **KEV** chip and their device count; and when the
+vendor feeds last synced, naming any that cannot be reached.
+
+### Configuration
+
+**Golden configuration**: devices drifted from golden and since when, in sync,
+not checked (with the reason) and no golden yet, plus the time of the last Sync
+check. **Hardening controls**: failing controls, the devices they fail on,
+critical controls, and how many devices the last assessment reached.
+
+### Top fixes
+
+Up to ten fixes in one ranked list: what, how many devices, the fix in one line,
+and a link. Critical items confirmed on the device come first, then
+known-exploited advisories, then critical advisories whose exposure is not
+checked yet, then high, then drift from golden. The fix line is the vendor's
+fixed release or workaround, or the hardening rule's configuration for the
+device's platform.
+
+### Recent security notifications
+
+The ten newest, with when, what, severity, delivery and acknowledgement.
+
+### What was not checked
+
+Each gap as a count with its reason: no backup login, no configuration backup,
+OS version unknown (advisories not assessed), **Not checked: no rules for this
+platform**, advisory sources unreachable. The **Security lane** panel below it
+says whether the hardening scanner is running.
+
+### Exposure by seam and findings over time
+
+**Exposure by seam** counts findings per seam; an unassessed seam shows `—`.
+**Seam groups** lists which seams carry the same traffic as a redundant pair.
+**Findings over time** gives **Fail**, **Warning**, **Pass** and **Total** per
+day.
+
+### When a number is missing
 
 A dash (`—`) in place of a number means the source behind it could not be read,
 and the reason is shown next to it: **Not enabled**, **No access**,

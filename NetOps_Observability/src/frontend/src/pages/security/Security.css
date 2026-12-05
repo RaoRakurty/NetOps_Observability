@@ -234,6 +234,12 @@ a.sec-ov-attn-item:hover .sec-ov-attn-l, button.sec-ov-attn-item:hover .sec-ov-a
 }
 .sec-ov-table td { font-size: 14px; padding: 8px 12px 8px 0; vertical-align: top; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
 .sec-ov-table tbody tr:last-child td, .sec-ov-table tbody tr:last-child th { border-bottom: 0; }
+/* A row header (the trend's day) is body text, not a column header: the global
+   .ds-table th rule would render it as small shaded capitals. */
+.sec-ov-table tbody th {
+  text-transform: none; letter-spacing: normal; font-size: 14px; font-weight: 500;
+  color: var(--fg); background: none; padding: 8px 12px 8px 0; border-bottom: 1px solid var(--border); white-space: nowrap;
+}
 .sec-ov-numcell { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .sec-ov-nowrap { white-space: nowrap; }
 .sec-ov-title { display: block; font-weight: 500; }
