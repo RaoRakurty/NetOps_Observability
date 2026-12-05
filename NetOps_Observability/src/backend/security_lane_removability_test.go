@@ -27,7 +27,11 @@ package backend
 //	 enterprise/ leaves the lane assessing the core dialect. Both deletions are
 //	 driven by the SAME main.go marker blocks.)
 //	rm security_lane_isolation_test.go seclane_restriction_test.go \
-//	   security_lane_removability_test.go advisory_matches_isolation_test.go
+//	   security_lane_removability_test.go advisory_matches_isolation_test.go \
+//	   security_overview_isolation_test.go
+//	(internal/secoverview imports no producer package — it reads the advisory
+//	 routes over the mux, which then 404, and its sections read "not enabled";
+//	 only its isolation test seeds advisory/hardening data, so it goes too)
 //	(the vendor advisory sync + match register — internal/advisory/advsync and
 //	 advmatch, wired in main.go's SECURITY-LANE blocks — go with
 //	 internal/advisory; its migration 0084 table is then simply unused)
@@ -83,6 +87,11 @@ var securityImportAllowlist = map[string]bool{
 	// The §3a test of the advisory match register (internal/advisory/advmatch);
 	// removed with the producer (recipe above).
 	"advisory_matches_isolation_test.go": true,
+	// The §3a test of the Security Overview (internal/secoverview) seeds real
+	// advisory matches and checks the mirrored hardening/advmatch vocabulary;
+	// removed with the producer (recipe above). The overview package itself
+	// imports no producer package.
+	"security_overview_isolation_test.go": true,
 	// The licence gate on the hardening DIALECT registry. Deliberately its own
 	// file so it is `rm`-able with the producer (recipe above); the code it
 	// tests, main.go's licenceDialectAllowed, carries SECURITY-LANE markers.

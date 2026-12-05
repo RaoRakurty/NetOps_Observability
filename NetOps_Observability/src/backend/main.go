@@ -177,6 +177,7 @@ import (
 	"netops/backend/internal/secfindings"
 	"netops/backend/internal/secnotify"
 	"netops/backend/internal/secobs"
+	"netops/backend/internal/secoverview"
 	"netops/backend/internal/secprofile"
 	"netops/backend/internal/selfheal"
 	"netops/backend/internal/session"
@@ -765,6 +766,9 @@ type server struct {
 	secAPI         *secapi.API
 	secStore       secapi.Store
 	secFindMetrics *secapi.Metrics
+	// Security Overview (internal/secoverview): a read-side aggregate over the
+	// security read APIs above, read in-process under the caller's own request.
+	secOverview *secoverview.API
 	// SEC-FRAMEWORKS-BEGIN
 	// Which compliance frameworks a tenant has opted into (owner, 2026-09-03:
 	// compliance is analyzed per customer requirement, not run for everybody).
@@ -4309,6 +4313,9 @@ func (s *server) routes(mux *http.ServeMux) {
 	// per-tenant administration gate with the owner stamped from the token.
 	mux.HandleFunc("/api/security/frameworks", s.secAPI.HandleFrameworks)
 	mux.HandleFunc("/api/security/compliance", s.secAPI.HandleCompliance)
+	// SECURITY OVERVIEW (internal/secoverview): one read-only aggregate over
+	// the security read APIs, each read through THIS mux as the caller.
+	mux.HandleFunc("/api/security/overview", s.securityOverviewHandler(mux))
 	// SECURITY NOTIFICATIONS (N1, internal/secnotify): the policy view and the
 	// caller's OWN tenant's notification episodes. Registered individually so
 	// the route-isolation ledger sees each.
@@ -5762,6 +5769,8 @@ func (s *server) handlePromMetrics(w http.ResponseWriter, r *http.Request) {
 	}
 	// N1: the security notifier's decisions (nil-safe).
 	s.secNotify.Metrics().Write(w)
+	// The Security Overview's reads and unreadable sources (nil-safe).
+	s.secOverview.Metrics().Write(w)
 	// Tracker 359: routing outcomes of tenant watch alerts (nil-safe).
 	s.tenantWatch.WriteMetrics(w)
 }
@@ -7972,6 +7981,50 @@ func (s *server) licenceFeature(f entitlement.Feature, next http.HandlerFunc) ht
 		next(w, r)
 	}
 }
+
+// SECURITY-OVERVIEW-BEGIN — GET /api/security/overview (internal/secoverview).
+//
+// The overview composes the existing security read APIs (advisories, config
+// drift and the backup login, hardening findings, posture, notification
+// episodes) by running each one IN-PROCESS through the API mux under the
+// caller's own request: the principal, the per-source permission gate, the
+// licence gate and every source's tenant scope apply exactly as for a direct
+// call, so the overview adds no data access path (§3a). Acknowledgers arrive
+// already resolved by the episodes API's username gate (secNotifyActorName,
+// the one resolver); the overview also redacts episode text for a caller
+// behind the gate.
+func (s *server) securityOverviewHandler(mux http.Handler) http.HandlerFunc {
+	api, err := secoverview.NewAPI(secoverview.Deps{
+		Fetch:      secoverview.HandlerFetcher{H: mux},
+		Authz:      s.secOverviewAuthz,
+		Redact:     ai.RedactUsernames,
+		WriteJSON:  writeJSON,
+		WriteError: writeError,
+		LogError: func(msg string, f map[string]any) {
+			logError("security.overview", msg, f)
+		},
+	})
+	if err != nil {
+		logError("security.overview", "the security overview could not be built — its route will answer 503", errf(err))
+		return func(w http.ResponseWriter, r *http.Request) {
+			writeError(w, http.StatusServiceUnavailable, errors.New("the security overview is not available on this server"))
+		}
+	}
+	s.secOverview = api
+	return api.ServeHTTP
+}
+
+// secOverviewAuthz: the overview is per-tenant DATA read with the sources'
+// own gate (infrastructure:read); each source re-checks its own.
+func (s *server) secOverviewAuthz(w http.ResponseWriter, r *http.Request) (secoverview.Viewer, bool) {
+	claims, ok := s.requirePerm(w, r, "infrastructure", LevelRead)
+	if !ok {
+		return secoverview.Viewer{}, false
+	}
+	return secoverview.Viewer{CanSeeUsernames: s.canSeeUsernames(claims)}, true
+}
+
+// SECURITY-OVERVIEW-END
 
 // METERING-BEGIN — the internal/metering wiring (tracker 258).
 //

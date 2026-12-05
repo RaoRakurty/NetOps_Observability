@@ -19,6 +19,7 @@ const seams = vi.fn();
 const securityLaneStatus = vi.fn();
 const seamGroups = vi.fn();
 const permissions = vi.fn();
+const securityOverview = vi.fn();
 
 vi.mock("../../services/api", () => ({
   api: {
@@ -30,6 +31,7 @@ vi.mock("../../services/api", () => ({
     securityLaneStatus: (...a: unknown[]) => securityLaneStatus(...a),
     seamGroups: (...a: unknown[]) => seamGroups(...a),
     permissions: (...a: unknown[]) => permissions(...a),
+    securityOverview: (...a: unknown[]) => securityOverview(...a),
   },
 }));
 vi.mock("../../context/workspace", () => ({ useWorkspace: () => ({ enabled: false, openInspector: vi.fn() }) }));
@@ -37,7 +39,7 @@ vi.mock("../../context/workspace", () => ({ useWorkspace: () => ({ enabled: fals
 import SecurityOverview from "./SecurityOverview";
 import Exposures from "./Exposures";
 import { FindingDetail } from "./parts";
-import { FACETS, FINDINGS, POSTURE, SEAMS, TREND } from "./fixtures";
+import { FACETS, FINDINGS, OVERVIEW, POSTURE, SEAMS, TREND } from "./fixtures";
 
 afterEach(cleanup);
 beforeEach(() => {
@@ -50,36 +52,40 @@ beforeEach(() => {
   securityLaneStatus.mockRejectedValue(new Error("404 Not Found: "));
   seamGroups.mockResolvedValue([]);
   permissions.mockResolvedValue({ role: "viewer", permissions: { infrastructure: 1 } });
+  securityOverview.mockResolvedValue(OVERVIEW);
 });
 
 describe("Security Overview a11y", () => {
   it("names every region so a screen reader can jump between them", async () => {
     render(<SecurityOverview />);
-    expect(await screen.findByRole("region", { name: /assessment coverage/i })).toBeTruthy();
-    // The CTEM funnel was removed on 2026-12-03 (its "Validate" stage was a
-    // constant 0): no pipeline list is rendered any more.
-    expect(screen.queryByRole("list", { name: /exposure management pipeline/i })).toBeNull();
-    expect(screen.getByRole("table", { name: /verdict trend by day/i })).toBeTruthy();
-    for (const lane of ["Hardening & posture", "Seam exposure", "Standards coverage"]) {
-      expect(screen.getByRole("region", { name: lane })).toBeTruthy();
+    expect(await screen.findByRole("region", { name: "Needs attention now" })).toBeTruthy();
+    for (const r of ["Advisories", "Configuration", "Top fixes", "Recent security notifications",
+      "What was not checked", "Exposure by seam", "Findings over time"]) {
+      expect(screen.getByRole("region", { name: r })).toBeTruthy();
     }
+    expect(screen.queryByRole("list", { name: /exposure management pipeline/i })).toBeNull();
+    expect(screen.getByRole("table", { name: /findings by day/i })).toBeTruthy();
   });
 
-  it("gives the lanes real sub-headings", async () => {
+  it("gives the configuration halves real sub-headings", async () => {
     render(<SecurityOverview />);
-    expect(await screen.findByRole("heading", { name: "Seam exposure", level: 3 })).toBeTruthy();
-  });
-
-  it("announces the scan freshness through a live region", async () => {
-    render(<SecurityOverview />);
-    const live = await screen.findByText(/Last assessment/);
-    expect(live.getAttribute("role")).toBe("status");
+    expect(await screen.findByRole("heading", { name: "Golden configuration", level: 3 })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Hardening controls", level: 3 })).toBeTruthy();
   });
 
   it("labels a severity by TEXT, never by color alone", async () => {
     render(<SecurityOverview />);
-    const lane = await screen.findByRole("region", { name: "Seam exposure" });
-    expect(within(lane).getByText(/core-01/)).toBeTruthy();
+    const fixes = await screen.findByRole("table", { name: "Top fixes" });
+    expect(within(fixes).getAllByText("Critical").length).toBeGreaterThan(0);
+    for (const chip of Array.from(fixes.querySelectorAll(".kit-status"))) {
+      expect(chip.textContent?.trim()).not.toBe("");
+    }
+  });
+
+  it("every attention link names what it opens", async () => {
+    render(<SecurityOverview />);
+    const strip = await screen.findByRole("region", { name: "Needs attention now" });
+    for (const a of within(strip).getAllByRole("link")) expect(a.textContent).toMatch(/[A-Za-z]/);
   });
 });
 

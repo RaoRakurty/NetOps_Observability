@@ -395,12 +395,6 @@
     "stateBadges": 0,
     "reason": "visual-language phase 3 residual — replace with tokens / StatusChip when the page is next touched"
   },
-  "pages/security/SecurityOverview.tsx": {
-    "colours": 4,
-    "hueMaps": 0,
-    "stateBadges": 0,
-    "reason": "visual-language phase 3 residual — replace with tokens / StatusChip when the page is next touched"
-  },
   "pages/security/SecurityRules.tsx": {
     "colours": 1,
     "hueMaps": 0,

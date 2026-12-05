@@ -1,143 +1,137 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Correlix
 
-// SecurityOverview.test.tsx — the Security Overview. The assertions that
-// matter are the honesty ones: an unassessed estate must never render as clear,
-// an unscored seam must never render as a zero, and (owner decisions
-// 2026-12-03) the page shows no exposure story and no CTEM funnel — security is
-// self-contained, and the funnel's "Validate" stage was a constant 0.
+// SecurityOverview.test.tsx — the page around the six overview sections (each
+// section's own states are in OverviewPanels.test.tsx). What is pinned here:
+// the page reads ONE aggregate for the six sections, keeps the two panels that
+// still add information (exposure by seam, findings over time), dropped the
+// three it duplicated, never shows a number for a section it could not load,
+// and (owner decisions 2026-12-03) shows no exposure story and no CTEM funnel.
 
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render, screen, cleanup, within } from "@testing-library/react";
 
-const securityPosture = vi.fn();
+const securityOverview = vi.fn();
 const securityFindingFacets = vi.fn();
-const securityFindings = vi.fn();
 const securityFindingTrend = vi.fn();
 const seams = vi.fn();
-// The producer-lane strip the page now embeds (LaneHealth) — mocked here so the
-// overview's own assertions are not measuring the lane panel.
 const securityLaneStatus = vi.fn();
 const securityScan = vi.fn();
-// The seam-group roll-up embedded under "Exposure by seam", and the permission
-// read that decides whether its state control is offered at all.
 const seamGroups = vi.fn();
 const permissions = vi.fn();
+const securityPosture = vi.fn();
+const securityFindings = vi.fn();
 
 vi.mock("../../services/api", () => ({
   api: {
-    securityPosture: (...a: unknown[]) => securityPosture(...a),
+    securityOverview: (...a: unknown[]) => securityOverview(...a),
     securityFindingFacets: (...a: unknown[]) => securityFindingFacets(...a),
-    securityFindings: (...a: unknown[]) => securityFindings(...a),
     securityFindingTrend: (...a: unknown[]) => securityFindingTrend(...a),
     seams: (...a: unknown[]) => seams(...a),
     securityLaneStatus: (...a: unknown[]) => securityLaneStatus(...a),
     securityScan: (...a: unknown[]) => securityScan(...a),
     seamGroups: (...a: unknown[]) => seamGroups(...a),
     permissions: (...a: unknown[]) => permissions(...a),
+    securityPosture: (...a: unknown[]) => securityPosture(...a),
+    securityFindings: (...a: unknown[]) => securityFindings(...a),
   },
 }));
 
+// Rendered times depend on the host time zone and the current year; the page's
+// structure is what these tests pin, so every timestamp renders as one token.
+vi.mock("../../lib/time", async (orig) => ({
+  ...(await orig<typeof import("../../lib/time")>()),
+  fmtDateTime: (v: unknown) => (v ? "<time>" : "—"),
+}));
+
 import SecurityOverview from "./SecurityOverview";
-import { FACETS, FINDINGS, POSTURE, POSTURE_UNASSESSED, SEAMS, TREND } from "./fixtures";
+import { FACETS, OVERVIEW, OVERVIEW_UNREADABLE, SEAMS, TREND } from "./fixtures";
 
 afterEach(cleanup);
 
 beforeEach(() => {
-  for (const m of [securityPosture, securityFindingFacets, securityFindings,
-    securityFindingTrend, seams,
-    securityLaneStatus, securityScan, seamGroups, permissions]) m.mockReset();
+  for (const m of [securityOverview, securityFindingFacets, securityFindingTrend, seams,
+    securityLaneStatus, securityScan, seamGroups, permissions, securityPosture, securityFindings]) m.mockReset();
   seamGroups.mockResolvedValue([]);
   permissions.mockResolvedValue({ role: "viewer", permissions: { infrastructure: 1 } });
-  // Dormant lane by default: 404 is what a deployment with FEATURE_SECURITY_LANE
-  // off actually answers, and it is the state most installs are in.
   securityLaneStatus.mockRejectedValue(new Error("404 Not Found: "));
-  securityPosture.mockResolvedValue(POSTURE);
+  securityOverview.mockResolvedValue(OVERVIEW);
   securityFindingFacets.mockResolvedValue(FACETS);
-  securityFindings.mockResolvedValue({ items: FINDINGS, next_cursor: null, total: FINDINGS.length });
   securityFindingTrend.mockResolvedValue(TREND);
   seams.mockResolvedValue(SEAMS);
 });
 
-// Review findings 3.3-10 and 3.3-11.
-describe("Security Overview — what the counts actually count", () => {
-  it('"N scored seams" counts SEAMS, not the findings they hold', async () => {
+const SECTIONS = [
+  "Needs attention now", "Advisories", "Configuration", "Top fixes",
+  "Recent security notifications", "What was not checked", "Exposure by seam", "Findings over time",
+];
+
+describe("Security Overview — layout", () => {
+  it("renders the six overview sections, then exposure by seam and findings over time, in order", async () => {
     render(<SecurityOverview />);
-    await screen.findByRole("region", { name: /assessment coverage/i });
-    // FACETS.seam is { ISP: 2, internet: 1 }: two seams holding three findings.
-    const line = screen.getByText(/scored seams\./).closest("p")!;
-    expect(line.textContent).toMatch(/across\s*2\s*scored seams/);
-    expect(line.textContent).not.toMatch(/across\s*3\s*scored seams/);
+    await screen.findByRole("region", { name: "Needs attention now" });
+    const headings = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
+    expect(headings).toEqual(SECTIONS);
   });
 
-  it("a lane with a server-side count does not claim it has no verdicts", async () => {
-    // The badge comes from the server-side facet; the rows are filtered out of
-    // the first page of findings. A page that does not happen to contain a
-    // seam-exposure row must not make the card say there are none.
-    securityFindings.mockResolvedValue({
-      items: FINDINGS.filter((f) => f.evidence_class !== "exposure"),
-      next_cursor: null,
-      total: 40,
-    });
+  it("reads the six sections from ONE aggregate call, not the per-source APIs", async () => {
     render(<SecurityOverview />);
-    await screen.findByRole("region", { name: /assessment coverage/i });
-
-    const card = screen.getByRole("region", { name: "Seam exposure" });
-    expect(within(card).getByText(/1 current/)).toBeTruthy();
-    expect(within(card).queryByText("No verdicts yet.")).toBeNull();
-    expect(within(card).getByText(/None in the newest findings/)).toBeTruthy();
-  });
-});
-
-describe("Security Overview — no funnel, no story (owner decisions 2026-12-03)", () => {
-  it("renders no CTEM funnel: no Validate or Mobilize stage, no pipeline list", async () => {
-    render(<SecurityOverview />);
-    await screen.findByRole("region", { name: /assessment coverage/i });
-    expect(screen.queryByRole("list", { name: /exposure management pipeline/i })).toBeNull();
-    for (const word of ["Validate", "Mobilize", "Prioritize", "live-confirmed", "owner assigned"]) {
-      expect(screen.queryByText(new RegExp(word, "i"))).toBeNull();
-    }
-  });
-
-  it("renders no exposure story, flagship or causality chain, and asks for none", async () => {
-    render(<SecurityOverview />);
-    await screen.findByRole("region", { name: /assessment coverage/i });
-    for (const text of [/exposure story/i, /flagship/i, /causality chain/i, /No story grounded/i]) {
-      expect(screen.queryByText(text)).toBeNull();
-    }
-    expect(screen.queryByRole("list", { name: /causality chain/i })).toBeNull();
-  });
-
-  it("asks the API for CURRENT verdicts only", async () => {
-    render(<SecurityOverview />);
-    await screen.findByRole("region", { name: /assessment coverage/i });
+    await screen.findByRole("region", { name: "Needs attention now" });
+    expect(securityOverview).toHaveBeenCalledTimes(1);
+    expect(securityPosture).not.toHaveBeenCalled();
+    expect(securityFindings).not.toHaveBeenCalled();
+    // The seam strip and the trend still read current verdicts only.
     expect(securityFindingFacets).toHaveBeenCalledWith(expect.objectContaining({ current: true }));
-    expect(securityFindings).toHaveBeenCalledWith(expect.objectContaining({ current: true }));
   });
 
-  it("reuses no app-shell class name anywhere in the section", async () => {
-    // styles.css owns `.rail` (grid-area: sidebar) and `.main` (grid-area:
-    // main). Either inside `.sec` paints out of its cell over its siblings.
-    const { container } = render(<SecurityOverview />);
-    await screen.findByRole("region", { name: /assessment coverage/i });
-    expect(container.querySelectorAll(".rail, .main").length).toBe(0);
-    expect(container.querySelectorAll(".sec-row .sec-main").length).toBeGreaterThan(0);
+  it("dropped the panels the redesign duplicates", async () => {
+    render(<SecurityOverview />);
+    await screen.findByRole("region", { name: "Needs attention now" });
+    for (const gone of [/assessment coverage/i, /findings by lane/i, /standards coverage/i, /hardening & posture/i]) {
+      expect(screen.queryByRole("region", { name: gone })).toBeNull();
+      expect(screen.queryByText(gone)).toBeNull();
+    }
+  });
+
+  it("states when the overview was computed", async () => {
+    render(<SecurityOverview />);
+    expect(await screen.findByText(/^As of /)).toBeTruthy();
   });
 });
 
 describe("Security Overview — honesty", () => {
-  it("leads with coverage and names the unassessed gap in words", async () => {
+  it("a failed overview read is an alert and no section shows a number", async () => {
+    securityOverview.mockRejectedValue(new Error("500 Internal Server Error: boom"));
     render(<SecurityOverview />);
-    expect(await screen.findByText(/1900 of 2547 assets assessed/)).toBeTruthy();
-    expect(screen.getByText(/647 unassessed \(unknown, not clear\)/)).toBeTruthy();
-    expect(screen.getByText(/never assessed/i)).toBeTruthy();
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Needs attention now" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Top fixes" })).toBeNull();
+    // The panels with their own sources still render.
+    expect(screen.getByRole("region", { name: "Exposure by seam" })).toBeTruthy();
   });
 
-  it("a wholly unassessed estate says posture is UNKNOWN, and shows no coverage bar", async () => {
-    securityPosture.mockResolvedValue(POSTURE_UNASSESSED);
+  it("with every source unreadable, no section shows a count, and coming items stay coming", async () => {
+    securityOverview.mockResolvedValue(OVERVIEW_UNREADABLE);
+    const { container } = render(<SecurityOverview />);
+    const strip = await screen.findByRole("region", { name: "Needs attention now" });
+    for (const n of Array.from(strip.querySelectorAll(".sec-ov-attn-n"))) expect(n.textContent).toBe("—");
+    expect(within(strip).getByRole("list", { name: "Not tracked yet" }).textContent).toMatch(/Coming with change re-audit/);
+    expect(container.querySelector(".sec-ov-figs")).toBeNull();
+  });
+
+  it("never claims compliance, security or a percentage", async () => {
+    const { container } = render(<SecurityOverview />);
+    await screen.findByRole("region", { name: "Needs attention now" });
+    const text = Array.from(container.querySelectorAll(".sec-ov")).slice(0, 6).map((s) => s.textContent).join(" ");
+    expect(text).not.toMatch(/compliant|\bsecure\b|%/i);
+  });
+
+  it("renders no CTEM funnel and no exposure story (owner decisions 2026-12-03)", async () => {
     render(<SecurityOverview />);
-    expect(await screen.findByText(/posture is unknown, not clear/i)).toBeTruthy();
-    expect(screen.getByText(/No assessment has run yet/i)).toBeTruthy();
+    await screen.findByRole("region", { name: "Needs attention now" });
+    for (const word of [/Validate/, /Mobilize/, /exposure story/i, /flagship/i, /causality chain/i]) {
+      expect(screen.queryByText(word)).toBeNull();
+    }
   });
 
   it("an unscored seam renders an em dash and the word unassessed, never a zero", async () => {
@@ -145,37 +139,43 @@ describe("Security Overview — honesty", () => {
     const saas = (await screen.findByText("SaaS")).closest(".sec-seam")!;
     expect(within(saas).getByText("—")).toBeTruthy();
     expect(within(saas).getByText("unassessed")).toBeTruthy();
-    const isp = screen.getAllByText("ISP")[0].closest(".sec-seam")!;
-    expect(within(isp).getByText("2")).toBeTruthy();
   });
 
-  // The 2026-09-06 word sweep moved "counts of tagged hardening findings, not a
-  // framework compliance verdict" into ai/skills/explain/sec.standards-untagged.md.
-  // The lane must still NOT claim compliance, and the `(i)` must still be there
-  // to say what the count is — both are pinned here.
-  it("labels standards counts as tagged hardening findings, never framework compliance", async () => {
-    render(<SecurityOverview />);
-    expect(await screen.findByRole("button", { name: /Ask Iris about Standards coverage/i })).toBeTruthy();
-    expect(screen.queryByText(/framework compliance score/i)).toBeNull();
-  });
-
-  it("says why the trend is empty rather than drawing a reassuring blank chart", async () => {
+  it("says why the trend is empty rather than drawing a reassuring blank table", async () => {
     securityFindingTrend.mockResolvedValue({ buckets: [] });
     render(<SecurityOverview />);
     expect(await screen.findByText(/No assessment history in range/i)).toBeTruthy();
-    expect(screen.getByRole("button", { name: /Ask Iris about the verdict trend/i })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Ask Iris about the findings trend/i })).toBeTruthy();
+  });
+
+  it("shows each trend day as a UTC date, never a raw timestamp", async () => {
+    securityFindingTrend.mockResolvedValue({ buckets: [
+      { t: "2026-12-03T00:00:00Z", fail: 3, warn: 1, pass: 9 },
+      { t: "2026-12-04T00:00:00.000Z", fail: 2, warn: 1, pass: 9 },
+    ] });
+    render(<SecurityOverview />);
+    const table = await screen.findByRole("table", { name: /findings by day/i });
+    expect(within(table).getByRole("columnheader", { name: "Day (UTC)" })).toBeTruthy();
+    const days = within(table).getAllByRole("rowheader").map((h) => h.textContent);
+    expect(days).toEqual(["Dec 03, 2026", "Dec 04, 2026"]);
+    expect(table.textContent).not.toMatch(/T\d\d:\d\d|Z\b/);
+  });
+
+  it("reuses no app-shell class name anywhere in the section", async () => {
+    const { container } = render(<SecurityOverview />);
+    await screen.findByRole("region", { name: "Needs attention now" });
+    expect(container.querySelectorAll(".rail, .main").length).toBe(0);
   });
 });
 
 describe("Security Overview — snapshot", () => {
-  it("matches the rendered posture page for the fixture set", async () => {
+  it("matches the rendered page for the fixture set", async () => {
     const { container } = render(<SecurityOverview />);
-    await screen.findByRole("region", { name: /assessment coverage/i });
-    // Wait for the embedded lane strip to SETTLE too (the mocked 404 = "not
-    // enabled") before snapshotting: snapshotting while it still read "Reading
-    // the lane status…" raced the rejected promise and failed on CI runners
-    // that resolved it first (main @ 5d3f0ce79, 2026-12-03).
+    await screen.findByRole("region", { name: "Needs attention now" });
     await screen.findByText(/security lane is not enabled/i);
+    // The ages are relative to the wall clock; the structure is what the
+    // snapshot pins.
+    for (const el of Array.from(container.querySelectorAll('[data-testid="sec-ov-feed"], [data-testid="sec-ov-drift-line"], [data-testid="sec-ov-hardening-line"]'))) el.textContent = "";
     expect(container.firstChild).toMatchSnapshot();
   });
 });

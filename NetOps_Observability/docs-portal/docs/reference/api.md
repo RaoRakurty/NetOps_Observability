@@ -9,7 +9,7 @@ sidebar_position: 20
 
 # REST API reference
 
-Correlix publishes 242 documented operations across 23 groups. The table below is generated from the route table the server itself serves, so it cannot drift from the running API.
+Correlix publishes 243 documented operations across 23 groups. The table below is generated from the route table the server itself serves, so it cannot drift from the running API.
 
 Fetch the machine-readable document from your own deployment:
 
@@ -293,6 +293,7 @@ A request without a credential is refused with `401` and the body `{"error":"mis
 | `GET` | `/api/security/notifications/episodes/&#123;id&#125;` | One security notification episode; another workspace's id answers 404. |
 | `POST` | `/api/security/notifications/episodes/&#123;id&#125;/ack` | Acknowledge an episode with an optional &#123;note&#125; (infrastructure:write); another workspace's id answers 404. |
 | `GET` | `/api/security/notifications/policy` | Security notification policy: the class × delivery matrix per observation type, which destinations each route reaches (critical: every lane; warning: chat + email; digest: chat + email), the caller's configured lanes and the policy numbers. |
+| `GET` | `/api/security/overview` | The Security Overview in one read: open critical items (count + source state, never a zero for a source that could not be read; items with no producer yet are "coming"), the advisory and configuration pictures, up to ten ranked fixes, the ten newest security notifications (acknowledger masked as "a user" unless the caller is an administrator or auditor) and what could not be checked. Composed server-side from the caller's own advisories, config drift, backup login, hardening findings, posture and notification episodes — each read under the caller's own scope (infrastructure:read) |
 | `GET` | `/api/security/posture` | Assessment coverage and last scan for the caller's tenant |
 | `GET` | `/api/security/rules` | Detection catalog with the tenant's enable state (mitre is an ARRAY of ATT&CK technique ids, omitted when the rule carries none) |
 | `PUT` | `/api/security/rules` | Enable/disable detections for the caller's tenant (administration:write) |
