@@ -218,6 +218,21 @@ def _is_backend_root_go(rel: str) -> bool:
     return rel.startswith("src/backend/") and rel.endswith(".go") and "/" not in rel[len("src/backend/"):]
 
 
+def _backend_reads_doc(rel: str) -> bool:
+    """README.md and the TOP-LEVEL docs/*.md are read by a backend test.
+
+    `TestEveryDocumentedEnvSwitchIsConsumed` (src/backend/env_docs_guard_test.go)
+    scans ../../README.md and every ../../docs/*.md (not subdirectories) for
+    UPPER_SNAKE env names and fails on one nothing consumes. Found 2026-12-05:
+    #491 (tracker only) named a planned flag, the backend group was skipped as
+    "docs only", and main went red. fnmatch's `*` crosses `/`, so this is a
+    function, not a CI_RULES pattern: docs/design/*.md stays always-run only.
+    """
+    if rel == "README.md":
+        return True
+    return rel.startswith("docs/") and rel.endswith(".md") and "/" not in rel[len("docs/"):]
+
+
 def ci_groups(paths: list[str], event: str = "pull_request") -> dict:
     """Which CI job groups a diff needs. Pure: no IO.
 
@@ -245,6 +260,8 @@ def ci_groups(paths: list[str], event: str = "pull_request") -> dict:
             continue
         if _is_backend_root_go(rel):
             hits.append(BOOT)
+        if _backend_reads_doc(rel):
+            hits.append("backend")
         need.update(hits)
         reasons.append(f"{','.join(sorted(set(hits))) or 'always-run only'}: {raw}")
     groups = {g: (full or g in need) for g in CI_GROUPS}
