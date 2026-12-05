@@ -12919,6 +12919,8 @@ export interface SecNotifyEpisode {
   resolved_at?: string;
   notified: string;
   notified_at?: string;
+  /** The acknowledger as this caller may read it: a name for an administrator
+   * or auditor (a person in the caller's workspace), else "a user". Never an id. */
   acked_by?: string;
   acked_at?: string;
   ack_note?: string;

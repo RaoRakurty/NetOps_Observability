@@ -134,19 +134,13 @@ func newHarness(t *testing.T) *harness {
 		PathAdvisoryDetail: map[string]any{"remediations": []map[string]string{{"category": "vendor_fix", "text": "Upgrade to 17.9.5"}}},
 		PathEpisodes: EpisodeList{Episodes: []Episode{
 			{ID: "e1", Type: "telnet_enabled", Severity: "critical", State: "open", OpenedAt: t0.Add(-time.Hour),
-				Summary: "Telnet enabled on edge-1 by alice", Notified: "sent", AckedBy: "u_123", AckedAt: t0},
+				Summary: "Telnet enabled on edge-1 by alice", Notified: "sent", AckedBy: "Alice Admin", AckedAt: t0},
 			{ID: "e2", Type: "cert_expiring_7d", Severity: "warning", State: "open", OpenedAt: t0.Add(-2 * time.Hour), Notified: "weird"},
 		}},
 	}}}
 	api, err := NewAPI(Deps{
-		Fetch: h.fetch,
-		Authz: func(w http.ResponseWriter, r *http.Request) (Viewer, bool) { return h.viewer, true },
-		ActorName: func(_ *http.Request, id string) string {
-			if id == "u_123" {
-				return "Alice Admin"
-			}
-			return ""
-		},
+		Fetch:      h.fetch,
+		Authz:      func(w http.ResponseWriter, r *http.Request) (Viewer, bool) { return h.viewer, true },
 		Redact:     func(s string) string { return strings.ReplaceAll(s, "alice", "a user") },
 		WriteJSON:  func(w http.ResponseWriter, st int, v any) { w.WriteHeader(st); _ = json.NewEncoder(w).Encode(v) },
 		WriteError: func(w http.ResponseWriter, st int, err error) { http.Error(w, err.Error(), st) },
@@ -180,7 +174,7 @@ func TestOverviewUsernameGate(t *testing.T) {
 		t.Fatalf("items = %+v", ov.Notifications.Items)
 	}
 	first := ov.Notifications.Items[0]
-	if first.AckedBy != MaskedActor || strings.Contains(body, "Alice") || strings.Contains(body, "u_123") || strings.Contains(body, "alice") {
+	if first.AckedBy != MaskedActor || strings.Contains(body, "Alice") || strings.Contains(body, "alice") {
 		t.Fatalf("a caller behind the username gate must read %q and no name: %s", MaskedActor, body)
 	}
 	if first.What != "Telnet enabled on edge-1 by a user" || first.Delivered != DeliveredSent || first.AckedAt == nil {
@@ -194,12 +188,12 @@ func TestOverviewUsernameGate(t *testing.T) {
 	if ov.Notifications.Items[0].AckedBy != "Alice Admin" || !strings.Contains(ov.Notifications.Items[0].What, "alice") {
 		t.Fatalf("an allowed viewer reads the name: %+v", ov.Notifications.Items[0])
 	}
-	// An id the resolver will not name (out of scope, removed) is never shown raw.
+	// An acknowledgement the API sent with no name reads "a user", never blank.
 	h.fetch.body[PathEpisodes] = EpisodeList{Episodes: []Episode{{ID: "e9", Severity: "info", State: "open",
-		OpenedAt: t0, AckedBy: "u_other_tenant", AckedAt: t0}}}
-	_, ov, body = h.get(t, PathOverview)
-	if ov.Notifications.Items[0].AckedBy != MaskedActor || strings.Contains(body, "u_other_tenant") {
-		t.Fatalf("an unresolvable acknowledger must read %q: %s", MaskedActor, body)
+		OpenedAt: t0, AckedBy: "", AckedAt: t0}}}
+	_, ov, _ = h.get(t, PathOverview)
+	if ov.Notifications.Items[0].AckedBy != MaskedActor {
+		t.Fatalf("a nameless acknowledgement must read %q: %+v", MaskedActor, ov.Notifications.Items[0])
 	}
 }
 

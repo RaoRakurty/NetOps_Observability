@@ -10,9 +10,10 @@ package secoverview
 // scoped by that source's own gate (principalTenant + the source's storage
 // scope); a non-cross caller can never receive another tenant's row, and a
 // platform owner's "All tenants" view is whatever each source already serves
-// that view. The one thing it adds is the USERNAME GATE on notification
-// acknowledgements (owner 2026-12-03): a caller who may not see usernames
-// reads "a user", and the episode text is redacted the same way.
+// that view. Acknowledgers arrive already resolved by the episodes API's own
+// username gate (a name for an allowed caller, else "a user", never an id);
+// the overview keeps that answer, forces "a user" again for a caller behind
+// the gate (defence in depth), and redacts the episode text the same way.
 
 import (
 	"errors"
@@ -38,11 +39,6 @@ type Deps struct {
 	Fetch Fetcher
 	// Authz gates the route (it writes the refusal itself).
 	Authz func(w http.ResponseWriter, r *http.Request) (Viewer, bool)
-	// ActorName resolves an acknowledger's principal id to the name an
-	// allowed viewer reads, or "" when that person is outside the caller's
-	// scope or no longer exists (optional; nil reads "a user"). A raw
-	// principal id is never shown.
-	ActorName func(r *http.Request, id string) string
 	// Redact masks the accounts in a free-text line for a viewer behind the
 	// username gate.
 	Redact     func(string) string
@@ -107,7 +103,7 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	in := a.read(r)
 	ov, refs := Build(in, a.d.Now())
 	ApplyRemediations(&ov.Fixes, a.details(r, refs))
-	ov.Notifications.Items = a.notificationRows(r, in.Episodes, v)
+	ov.Notifications.Items = a.notificationRows(in.Episodes, v)
 	if !ov.Notifications.OK() {
 		ov.Notifications.Items = []NotificationRow{}
 	}
@@ -260,7 +256,7 @@ var knownDelivered = map[string]bool{
 }
 
 // notificationRows renders the newest episodes for this viewer.
-func (a *API) notificationRows(r *http.Request, eps []Episode, v Viewer) []NotificationRow {
+func (a *API) notificationRows(eps []Episode, v Viewer) []NotificationRow {
 	sorted := append([]Episode(nil), eps...)
 	sort.SliceStable(sorted, func(i, j int) bool {
 		if !sorted[i].OpenedAt.Equal(sorted[j].OpenedAt) {
@@ -285,22 +281,22 @@ func (a *API) notificationRows(r *http.Request, eps []Episode, v Viewer) []Notif
 		if !e.AckedAt.IsZero() {
 			at := e.AckedAt.UTC()
 			row.AckedAt = &at
-			row.AckedBy = a.actor(r, e.AckedBy, v)
+			row.AckedBy = actor(e.AckedBy, v)
 		}
 		out = append(out, row)
 	}
 	return out
 }
 
-// actor is the acknowledger as this viewer may read it.
-func (a *API) actor(r *http.Request, id string, v Viewer) string {
-	if !v.CanSeeUsernames || a.d.ActorName == nil || strings.TrimSpace(id) == "" {
+// actor is the acknowledger as this viewer may read it. The episodes API has
+// already resolved it under the same caller (secnotify's username gate); a
+// caller behind the gate reads "a user" whatever arrived.
+func actor(fromAPI string, v Viewer) string {
+	n := strings.TrimSpace(fromAPI)
+	if !v.CanSeeUsernames || n == "" {
 		return MaskedActor
 	}
-	if n := strings.TrimSpace(a.d.ActorName(r, id)); n != "" {
-		return clip(n, 128)
-	}
-	return MaskedActor
+	return clip(n, 128)
 }
 
 // humanize turns a type id ("cert_expiring_7d") into words.

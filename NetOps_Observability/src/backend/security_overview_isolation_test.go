@@ -142,7 +142,10 @@ func soServer(t *testing.T) *soFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	api, err := secnotify.NewAPI(secnotify.APIDeps{Notifier: n, Authz: s.secNotifyAuthz, WriteJSON: writeJSON, WriteError: writeError})
+	// The production gate and resolver (secNotifyAuthz sets CanSeeUsernames;
+	// secNotifyActorName is the one acknowledger resolver the overview reuses).
+	api, err := secnotify.NewAPI(secnotify.APIDeps{Notifier: n, Authz: s.secNotifyAuthz, ActorName: s.secNotifyActorName,
+		WriteJSON: writeJSON, WriteError: writeError})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -292,10 +295,10 @@ func TestSecurityOverviewUsernameGate(t *testing.T) {
 	// Another tenant's account is never named, even to an administrator, and a
 	// raw principal id is never the answer.
 	r := req(http.MethodGet, secoverview.PathOverview, "", tAdmin("acme"))
-	if got := fx.s.secOverviewActorName(r, fx.gusID); got != "" {
+	if got := fx.s.secNotifyActorName(r, fx.gusID); got != "" {
 		t.Fatalf("acme's admin resolved globex's acknowledger: %q", got)
 	}
-	if got := fx.s.secOverviewActorName(r, "no-such-user"); got != "" {
+	if got := fx.s.secNotifyActorName(r, "no-such-user"); got != "" {
 		t.Fatalf("an unknown id resolved to %q", got)
 	}
 }
