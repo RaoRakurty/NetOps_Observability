@@ -118,6 +118,43 @@ export function headlineOf(topId: string | undefined, causal: RankedHyp[]): Rank
   return causal.find((h) => h.id === topId) ?? causal[0];
 }
 
+/**
+ * The OBSERVED condition's kind (RCA v2 §3.1; mirror of the server's
+ * buildObservedCondition in internal/rca/rca_report_wording.go): among the
+ * attached anomalous evidence, the kind that carries the most of the headline's
+ * satisfied clauses; else the most frequent kind (alphabetical on a tie). A
+ * standing finding or a security rule never names what broke. "" when there is
+ * no anomalous evidence to name. The page titles an unmatched case by this kind,
+ * never by the lane it rode: a configuration trap rides the control-plane lane,
+ * and it is not a routing event (significance PR 2).
+ */
+export function observedConditionKind(
+  signals: ReadonlyArray<Pick<CorrSignal, "kind" | "attached" | "modality_class">>,
+  headline?: Pick<RankedHyp, "satisfied">,
+): string {
+  const counts = new Map<string, number>();
+  for (const s of signals) {
+    if (!s.attached || !s.kind || s.kind.endsWith("_clear")) continue;
+    if (isStandingFindingKind(s.kind) || (s.modality_class ?? "").toLowerCase() === "security") continue;
+    counts.set(s.kind, (counts.get(s.kind) ?? 0) + 1);
+  }
+  let pick = "";
+  let best = 0;
+  for (const clause of headline?.satisfied ?? []) {
+    for (const raw of clause.split("|")) {
+      const alt = raw.trim();
+      const n = counts.get(alt) ?? 0;
+      if (n > best) { best = n; pick = alt; }
+    }
+  }
+  if (pick) return pick;
+  for (const k of [...counts.keys()].sort()) {
+    const n = counts.get(k) ?? 0;
+    if (n > best) { best = n; pick = k; }
+  }
+  return pick;
+}
+
 // ── plain-words sources ────────────────────────────────────────────────────
 
 /** A controller named from its observer id, in vendor words (multi-vendor). */

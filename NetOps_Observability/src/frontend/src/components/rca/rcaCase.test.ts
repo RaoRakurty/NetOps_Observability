@@ -2,7 +2,7 @@
 // Copyright 2026 Correlix
 
 import { describe, it, expect } from "vitest";
-import { buildRcaCase, buildCaseEvents, EXAMPLE_CASE, flowsLaneHref, deviceLabel } from "./rcaCase";
+import { buildRcaCase, buildCaseEvents, caseExtrasFromReport, EXAMPLE_CASE, flowsLaneHref, deviceLabel, type CaseEventExtras } from "./rcaCase";
 import { flowsHref, parseDeepLink } from "../../lib/flowsLink";
 import { signal, timeline, corrObject } from "../../test/factories";
 
@@ -26,7 +26,8 @@ describe("buildRcaCase — suspected single-signal routing object", () => {
   const c = buildRcaCase(tl, obj, {}, "NetOps", []);
 
   it("titles it factually by observed condition (no speculative 'Possible …')", () => {
-    expect(c.title).toBe("Routing adjacency change");
+    // Significance PR 2: named by the observed KIND, not the lane it rode.
+    expect(c.title).toBe("BGP state change");
     expect(c.title).not.toMatch(/^Possible/);
   });
 
@@ -811,7 +812,7 @@ describe("buildRcaCase — fidelity gap (A7) is rendered only when the engine se
 // and a security + via_controller confirming pair. The RCA view must read
 // "Possibly because of …" (or "Cause not determined"), put the finding in the
 // background band, claim no impact and draw no definitive break.
-function p424934(withCausal = true) {
+function p424934(withCausal = true, extras?: CaseEventExtras) {
   const story = {
     id: "sig.ent.security.exposure-story", confidence: 1, confidence_label: "confirmed",
     satisfied: ["security_exposure", "bgp_adjacency_change|link_state_change"], missing: [],
@@ -850,7 +851,7 @@ function p424934(withCausal = true) {
     hypotheses: JSON.stringify({ ranking: { hypotheses: hyps } }),
     affected: JSON.stringify({ devices: ["cEDGE-81"], sites: ["RETAIL-WALMART"] }),
   });
-  return buildRcaCase(tl, obj, {}, "netops", []);
+  return buildRcaCase(tl, obj, {}, "netops", [], undefined, extras);
 }
 
 describe("buildRcaCase — P-424934: a background story never confirms (owner D1/D3/D4)", () => {
@@ -892,9 +893,19 @@ describe("buildRcaCase — P-424934: a background story never confirms (owner D1
     expect(c.oneWitness).toBe("Every observation above came through vManage, so together they count as one witness.");
   });
 
-  it("never paints a definitive break and takes the owner/steps from the causal story", () => {
+  it("never paints a definitive break and takes the steps from the server's gated plan", () => {
     expect(c.measuredBreak).toBe(false);
-    expect(c.nextActions[0].text).toBe("Check the BGP session state and last reset reason on cEDGE-81");
+    // Significance PR 2: no server plan → no template step at all (neither the
+    // causal story's nor the background story's), only the generic check.
+    const texts = c.nextActions.map((a) => a.text).join(" | ");
+    expect(texts).not.toMatch(/BGP session state|exposure evidence/);
+    // The server plans from the CAUSAL blob (background stories leave it first),
+    // so its gated plan leads with the BGP step — and the page shows exactly that.
+    const withPlan = p424934(true, caseExtrasFromReport({
+      next_actions: [{ action: "Check the BGP session state and last reset reason on cEDGE-81", purpose: "discrimination" }],
+    }));
+    expect(withPlan.nextActions[0].text).toBe("Check the BGP session state and last reset reason on cEDGE-81");
+    expect(withPlan.nextActions.map((a) => a.text).join(" | ")).not.toMatch(/exposure evidence/);
   });
 
   it("a background-only object reads 'Cause not determined'", () => {
