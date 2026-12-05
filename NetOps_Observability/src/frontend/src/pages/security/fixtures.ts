@@ -16,7 +16,7 @@
 
 import type {
   SecCompliance, SecFacets, SecFinding, SecFindingsPage,
-  SecFrameworkCatalog, SecPosture, SecRule, SecTrend, Seam,
+  SecFrameworkCatalog, SecOverview, SecPosture, SecRule, SecTrend, Seam,
 } from "../../services/api";
 
 export const finding = (over: Partial<SecFinding> = {}): SecFinding => ({
@@ -307,5 +307,101 @@ export const COMPLIANCE: SecCompliance = {
         },
       ],
     },
+  ],
+};
+
+// ── Security Overview (GET /api/security/overview) ───────────────────────────
+// Lab-like: four cEdges each carrying ~118 advisory matches, so the counts are
+// in the hundreds while the top list and the fix list stay capped; one source
+// of every kind of coverage gap; and the three "coming" items, which must
+// never render as a count.
+export const OVERVIEW: SecOverview = {
+  generated_at: "2026-12-03T12:00:00Z",
+  attention: [
+    { key: "critical_advisories", state: "ok", count: 9, devices: 4 },
+    { key: "critical_notifications", state: "ok", count: 2 },
+    { key: "critical_controls", state: "ok", count: 3, devices: 4 },
+    { key: "drifted_devices", state: "ok", count: 1 },
+    { key: "config_regressions", state: "coming", coming_with: "change re-audit" },
+    { key: "certificate_expiry", state: "coming", coming_with: "certificate monitoring" },
+    { key: "telemetry_stopped", state: "coming", coming_with: "telemetry-stopped detection" },
+  ],
+  advisories: {
+    state: "ok", critical: 9, kev: 2, affected_devices: 4, exposed_devices: 2, devices: 4,
+    exposure: { exposed: 6, not_configured: 31, not_checked: 435 },
+    top: [
+      { source: "cisco-csaf", advisory_id: "cisco-sa-iosxe-webui-privesc-j22SaA4z", title: "Cisco IOS XE Software Web UI Privilege Escalation Vulnerability", severity: "critical", cvss: 10, kev: true, critical: true, devices: 4, exposed: 2 },
+      { source: "cisco-csaf", advisory_id: "cisco-sa-sdwan-vman-sc-LRLfu2z", title: "Cisco Catalyst SD-WAN Manager Unauthenticated Access Vulnerability", severity: "critical", cvss: 9.8, kev: false, critical: true, devices: 4, exposed: 0 },
+      { source: "cisco-csaf", advisory_id: "cisco-sa-snmp-dos-sdxnSUcW", title: "Cisco IOS and IOS XE Software SNMP Denial of Service Vulnerabilities", severity: "high", cvss: 7.7, kev: true, critical: false, devices: 4, exposed: 0 },
+      { source: "cisco-csaf", advisory_id: "cisco-sa-ikev2-dos-g4cmrr7C", title: "Cisco IOS XE Software IKEv2 Denial of Service Vulnerability", severity: "high", cvss: 8.6, kev: false, critical: false, devices: 4, exposed: 0 },
+      { source: "cisco-csaf", advisory_id: "cisco-sa-dhcp-dos-T3CXPO9z", title: "Cisco IOS XE Software DHCP Snooping Denial of Service Vulnerability", severity: "high", cvss: 8.6, kev: false, critical: false, devices: 3, exposed: 0 },
+    ],
+    feed: { state: "partial", last_success: "2026-12-03T09:00:00Z", sources: 6, unreachable: ["fortinet-csaf"] },
+    partial: false,
+  },
+  configuration: {
+    drift: {
+      state: "ok", drifted: 1, oldest_drift_since: "2026-12-02T08:15:00Z", in_sync: 2, no_baseline: 0, unknown: 1,
+      last_checked: "2026-12-03T11:45:00Z",
+      unknown_reasons: [{ reason: "The running configuration could not be read", devices: 1 }],
+      partial: false,
+    },
+    hardening: {
+      state: "ok", failing_controls: 14, devices_affected: 4, critical_controls: 3, critical_devices: 4,
+      last_assessed: "2026-12-03T11:00:00Z", assessed: 4, total: 5, partial: false,
+    },
+  },
+  fixes: {
+    items: [
+      { kind: "advisory", title: "Cisco IOS XE Software Web UI Privilege Escalation Vulnerability", severity: "critical", kev: true, exposed: true, devices: 4, cvss: 10, fix_kind: "upgrade", fix: "Upgrade to Cisco IOS XE Software Release 17.9.4a or later.", source: "cisco-csaf", id: "cisco-sa-iosxe-webui-privesc-j22SaA4z", rank: 0 },
+      { kind: "hardening", title: "Telnet disabled on VTY lines", severity: "critical", kev: false, exposed: true, devices: 4, fix_kind: "configure", fix: "line vty 0 4", rank: 0 },
+      { kind: "advisory", title: "Cisco IOS and IOS XE Software SNMP Denial of Service Vulnerabilities", severity: "high", kev: true, exposed: false, devices: 4, cvss: 7.7, fix_kind: "workaround", fix: "Allow only trusted SNMP managers with an SNMP view and an ACL.", source: "cisco-csaf", id: "cisco-sa-snmp-dos-sdxnSUcW", rank: 1 },
+      { kind: "advisory", title: "Cisco Catalyst SD-WAN Manager Unauthenticated Access Vulnerability", severity: "critical", kev: false, exposed: false, devices: 4, cvss: 9.8, fix_kind: "vendor", source: "cisco-csaf", id: "cisco-sa-sdwan-vman-sc-LRLfu2z", rank: 2 },
+      { kind: "hardening", title: "HTTP server disabled", severity: "high", kev: false, exposed: true, devices: 3, fix_kind: "configure", fix: "no ip http server", rank: 3 },
+      { kind: "drift", title: "Configuration drifted from golden", severity: "warning", kev: false, exposed: true, devices: 1, fix_kind: "review", rank: 4 },
+    ],
+    missing: [],
+  },
+  notifications: {
+    state: "ok", open_critical_unacked: 2,
+    items: [
+      { id: "ep-1", when: "2026-12-03T11:30:00Z", what: "Critical advisory affects a configured feature: cisco-sa-iosxe-webui-privesc-j22SaA4z", device: "cEdge-40", severity: "critical", state: "open", delivered: "sent" },
+      { id: "ep-2", when: "2026-12-03T10:05:00Z", what: "Telnet was enabled", device: "cEdge-41", severity: "critical", state: "open", delivered: "sent" },
+      { id: "ep-3", when: "2026-12-03T08:00:00Z", what: "Configuration drifted from golden", device: "cEdge-42", severity: "warning", state: "open", delivered: "digest", acked_by: "a user", acked_at: "2026-12-03T08:20:00Z" },
+      { id: "ep-4", when: "2026-12-02T22:10:00Z", what: "Certificate expires within 30 or 60 days", device: "cEdge-43", severity: "info", state: "resolved", delivered: "shown" },
+    ],
+  },
+  coverage: [
+    { key: "no_config_backup", devices: 1 },
+    { key: "os_version_unknown", devices: 1 },
+    { key: "no_hardening_rules", devices: 1, detail: "Viptela vEdge 20.9" },
+    { key: "advisory_sources_unreachable", sources: 1, detail: "fortinet-csaf" },
+  ],
+};
+
+/** The same overview with every source unreadable: no section may show a number. */
+export const OVERVIEW_UNREADABLE: SecOverview = {
+  generated_at: "2026-12-03T12:00:00Z",
+  attention: [
+    { key: "critical_advisories", state: "unavailable", source: "unavailable" },
+    { key: "critical_notifications", state: "unavailable", source: "denied" },
+    { key: "critical_controls", state: "unavailable", source: "unlicensed" },
+    { key: "drifted_devices", state: "unavailable", source: "off" },
+    { key: "config_regressions", state: "coming", coming_with: "change re-audit" },
+    { key: "certificate_expiry", state: "coming", coming_with: "certificate monitoring" },
+    { key: "telemetry_stopped", state: "coming", coming_with: "telemetry-stopped detection" },
+  ],
+  advisories: { ...OVERVIEW.advisories, state: "unavailable", critical: 0, kev: 0, top: [] },
+  configuration: {
+    drift: { ...OVERVIEW.configuration.drift, state: "off", drifted: 0 },
+    hardening: { ...OVERVIEW.configuration.hardening, state: "unlicensed", failing_controls: 0 },
+  },
+  fixes: { items: [], missing: ["advisory", "hardening", "drift"] },
+  notifications: { state: "denied", open_critical_unacked: 0, items: [] },
+  coverage: [
+    { key: "backup_login_unknown", source: "denied" },
+    { key: "config_backup_off" },
+    { key: "advisory_coverage_unknown", source: "unavailable" },
+    { key: "hardening_coverage_unknown", source: "unlicensed" },
   ],
 };

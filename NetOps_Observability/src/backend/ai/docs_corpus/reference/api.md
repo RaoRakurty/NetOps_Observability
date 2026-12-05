@@ -9,7 +9,7 @@ sidebar_position: 20
 
 # REST API reference
 
-Correlix publishes 232 documented operations across 22 groups. The table below is generated from the route table the server itself serves, so it cannot drift from the running API.
+Correlix publishes 233 documented operations across 22 groups. The table below is generated from the route table the server itself serves, so it cannot drift from the running API.
 
 Fetch the machine-readable document from your own deployment:
 
@@ -278,6 +278,7 @@ A request without a credential is refused with `401` and the body `{"error":"mis
 | `GET` | `/api/security/frameworks` | Compliance framework catalogue (id, name, version, base vs projection-of-800-53, scope) with the caller tenant's enable state, plus the published CIS device benchmarks and the section each hardening rule cites. `configured:false` means the tenant has not chosen and the shipped default set (NIST 800-53 Rev5 + CIS Controls) is shown |
 | `PUT` | `/api/security/frameworks` | Choose which compliance frameworks the caller's tenant is assessed against (administration:write; body is [&#123;framework_id, enabled&#125;] over a closed vocabulary; the owner is stamped from the token and the cross-tenant view is refused) |
 | `GET` | `/api/security/lane/status` | Security producer lane status: last scan id/time/outcome per tenant (own-only; cross-tenant for the platform admin) |
+| `GET` | `/api/security/overview` | The Security Overview in one read: open critical items (count + source state, never a zero for a source that could not be read; items with no producer yet are "coming"), the advisory and configuration pictures, up to ten ranked fixes, the ten newest security notifications (acknowledger masked as "a user" unless the caller is an administrator or auditor) and what could not be checked. Composed server-side from the caller's own advisories, config drift, backup login, hardening findings, posture and notification episodes — each read under the caller's own scope (infrastructure:read) |
 | `GET` | `/api/security/posture` | Assessment coverage and last scan for the caller's tenant |
 | `GET` | `/api/security/rules` | Detection catalog with the tenant's enable state (mitre is an ARRAY of ATT&CK technique ids, omitted when the rule carries none) |
 | `PUT` | `/api/security/rules` | Enable/disable detections for the caller's tenant (administration:write) |

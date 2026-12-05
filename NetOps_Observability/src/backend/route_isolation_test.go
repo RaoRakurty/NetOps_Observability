@@ -487,6 +487,11 @@ var routeIsolationLedger = map[string]string{
 	"/api/security/rules":           "scoped", // GET catalog + tenant state; PUT administration:write, owner from the token
 	"/api/security/frameworks":      "scoped", // GET catalogue + tenant selection; PUT administration:write, owner from the token
 	"/api/security/compliance":      "scoped", // per-framework scorecards over the caller's own findings
+	// Security Overview (internal/secoverview): a read-only aggregate that reads
+	// each security source above IN-PROCESS through the same mux under the
+	// caller's own claims, so its scope is exactly theirs; it adds the username
+	// gate on acknowledgements. security_overview_isolation_test.go.
+	"/api/security/overview": "scoped",
 	// Security notifications (N1, internal/secnotify): the episodes are the
 	// caller's OWN tenant's (principalTenant; PG tenant_iso FORCE RLS,
 	// migration 0085); a foreign id answers 404 on GET and ack.

@@ -1,8 +1,8 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`Security Overview — snapshot > matches the rendered posture page for the fixture set 1`] = `
+exports[`Security Overview — snapshot > matches the rendered page for the fixture set 1`] = `
 <div
-  class="sec dm-board"
+  class="sec dm-board sec-overview"
 >
   <header
     class="kit-ph"
@@ -32,691 +32,222 @@ exports[`Security Overview — snapshot > matches the rendered posture page for 
     >
       Security Overview
     </h1>
-  </header>
-  <details
-    class="dm-group"
-    open=""
-  >
-    <summary
-      class="dm-group-head"
-      style="--g: #e11d48;"
+    <p
+      class="kit-ph-sub"
     >
-      <svg
-        aria-hidden="true"
-        class="dm-group-chevron"
-        fill="none"
-        height="14"
-        stroke="currentColor"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-        stroke-width="1.75"
-        viewBox="0 0 24 24"
-        width="14"
-      >
-        <path
-          d="m9 6 6 6-6 6"
-        />
-      </svg>
-      <span>
-        Assessment coverage
-      </span>
-    </summary>
-    <div
-      class="dm-group-body"
-    >
-      <div
-        class="sec-band"
-      >
-        <section
-          aria-label="Assessment coverage"
-          class="sec-card sec-coverage"
-        >
-          <div
-            class="sec-eyebrow"
-          >
-            Assessment coverage
-          </div>
-          <div
-            class="sec-cov-num"
-          >
-            75
-            <small>
-              %
-            </small>
-          </div>
-          <div
-            class="sec-cov-lbl"
-          >
-            1900 of 2547 assets assessed · 647 unassessed (unknown, not clear)
-          </div>
-          <div
-            class="sec-cov-bar"
-          >
-            <i
-              style="width: 75%;"
-            />
-          </div>
-          <p
-            class="sec-line"
-            style="margin: 8px 0px 0px;"
-          >
-            647
-             never assessed
-            <button
-              aria-label="Ask Iris about assessment coverage"
-              class="ask-iris"
-              data-topic="sec.coverage"
-              title="Ask Iris about assessment coverage"
-              type="button"
-            >
-              <svg
-                aria-hidden="true"
-                fill="none"
-                height="16"
-                stroke="currentColor"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                stroke-width="1.75"
-                viewBox="0 0 24 24"
-                width="16"
-              >
-                <circle
-                  cx="12"
-                  cy="12"
-                  r="10"
-                />
-                <line
-                  x1="12"
-                  x2="12"
-                  y1="16"
-                  y2="11"
-                />
-                <line
-                  x1="12"
-                  x2="12.01"
-                  y1="8"
-                  y2="8"
-                />
-              </svg>
-            </button>
-          </p>
-        </section>
-      </div>
-      <p
+      <span
         class="sec-line"
-        role="status"
-        style="margin: 0px;"
       >
-        Last assessment 
-        Sep 01, 10:00:00 UTC
-         · scan 
-        scan-7
-      </p>
-      <div
-        class="panel"
-        style="min-width: 0;"
-      >
-        <div
-          class="panel-tools"
-        >
-          <h3
-            class="panel-zoomable"
-            title="Enlarge"
-          >
-            Security lane
-          </h3>
-          <button
-            aria-label="Enlarge Security lane"
-            class="panel-zoom-btn"
-            title="Enlarge"
-          >
-            ⤢
-          </button>
-        </div>
-        <div
-          class="empty"
-        >
-          The security lane is not enabled here. A platform administrator can turn on “Security findings” in Platform › Features.
-          <button
-            aria-label="Ask Iris about the security lane"
-            class="ask-iris"
-            data-topic="lane.not-enabled"
-            title="Ask Iris about the security lane"
-            type="button"
-          >
-            <svg
-              aria-hidden="true"
-              fill="none"
-              height="16"
-              stroke="currentColor"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              stroke-width="1.75"
-              viewBox="0 0 24 24"
-              width="16"
-            >
-              <circle
-                cx="12"
-                cy="12"
-                r="10"
-              />
-              <line
-                x1="12"
-                x2="12"
-                y1="16"
-                y2="11"
-              />
-              <line
-                x1="12"
-                x2="12.01"
-                y1="8"
-                y2="8"
-              />
-            </svg>
-          </button>
-        </div>
-      </div>
-    </div>
-  </details>
-  <details
-    class="dm-group"
-    open=""
-  >
-    <summary
-      class="dm-group-head"
-      style="--g: #8b5cf6;"
-    >
-      <svg
-        aria-hidden="true"
-        class="dm-group-chevron"
-        fill="none"
-        height="14"
-        stroke="currentColor"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-        stroke-width="1.75"
-        viewBox="0 0 24 24"
-        width="14"
-      >
-        <path
-          d="m9 6 6 6-6 6"
-        />
-      </svg>
-      <span>
-        Findings by lane
+        As of 
+        &lt;time&gt;
       </span>
-    </summary>
-    <div
-      class="dm-group-body"
-    >
-      <div
-        class="sec-lanes"
-      >
-        <section
-          aria-label="Hardening & posture"
-          class="sec-card"
-        >
-          <div
-            class="sec-lane-h"
-          >
-            <h3
-              class="t"
-              style="margin: 0px;"
-            >
-              Hardening & posture
-              <button
-                aria-label="Ask Iris about Hardening & posture"
-                class="ask-iris"
-                data-topic="sec.lane-no-producer"
-                title="Ask Iris about Hardening & posture"
-                type="button"
-              >
-                <svg
-                  aria-hidden="true"
-                  fill="none"
-                  height="16"
-                  stroke="currentColor"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  stroke-width="1.75"
-                  viewBox="0 0 24 24"
-                  width="16"
-                >
-                  <circle
-                    cx="12"
-                    cy="12"
-                    r="10"
-                  />
-                  <line
-                    x1="12"
-                    x2="12"
-                    y1="16"
-                    y2="11"
-                  />
-                  <line
-                    x1="12"
-                    x2="12.01"
-                    y1="8"
-                    y2="8"
-                  />
-                </svg>
-              </button>
-            </h3>
-            <span
-              class="badge bad"
-            >
-              4 current
-            </span>
-          </div>
-          <button
-            class="sec-row"
-            type="button"
-          >
-            <span
-              aria-hidden="true"
-              class="sec-stripe t-bad"
-            />
-            <span
-              class="sec-main"
-            >
-              <b>
-                Remote logging host not configured
-              </b>
-              <span
-                class="sub"
-              >
-                core-01
-                 · seam ISP
-              </span>
-            </span>
-            <span
-              class="fix"
-            >
-              transport input ssh
-            </span>
-          </button>
-          <button
-            class="sec-row"
-            type="button"
-          >
-            <span
-              aria-hidden="true"
-              class="sec-stripe t-bad"
-            />
-            <span
-              class="sec-main"
-            >
-              <b>
-                Non-TLS HTTP server
-              </b>
-              <span
-                class="sub"
-              >
-                edge-02 · Juniper Junos 22.4
-              </span>
-            </span>
-            <span
-              class="fix"
-            >
-              delete system services web-management http
-            </span>
-          </button>
-          <button
-            class="sec-row"
-            type="button"
-          >
-            <span
-              aria-hidden="true"
-              class="sec-stripe t-warn"
-            />
-            <span
-              class="sec-main"
-            >
-              <b>
-                SNMP v2c community
-              </b>
-              <span
-                class="sub"
-              >
-                spine-01 · Nokia SR Linux
-                 · seam ISP
-              </span>
-            </span>
-            <span
-              class="fix"
-            >
-              snmp v3 authPriv
-            </span>
-          </button>
-        </section>
-        <section
-          aria-label="Seam exposure"
-          class="sec-card"
-        >
-          <div
-            class="sec-lane-h"
-          >
-            <h3
-              class="t"
-              style="margin: 0px;"
-            >
-              Seam exposure
-              <button
-                aria-label="Ask Iris about Seam exposure"
-                class="ask-iris"
-                data-topic="sec.lane-no-producer"
-                title="Ask Iris about Seam exposure"
-                type="button"
-              >
-                <svg
-                  aria-hidden="true"
-                  fill="none"
-                  height="16"
-                  stroke="currentColor"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  stroke-width="1.75"
-                  viewBox="0 0 24 24"
-                  width="16"
-                >
-                  <circle
-                    cx="12"
-                    cy="12"
-                    r="10"
-                  />
-                  <line
-                    x1="12"
-                    x2="12"
-                    y1="16"
-                    y2="11"
-                  />
-                  <line
-                    x1="12"
-                    x2="12.01"
-                    y1="8"
-                    y2="8"
-                  />
-                </svg>
-              </button>
-            </h3>
-            <span
-              class="badge bad"
-            >
-              1 current
-            </span>
-          </div>
-          <button
-            class="sec-row"
-            type="button"
-          >
-            <span
-              aria-hidden="true"
-              class="sec-stripe t-bad"
-            />
-            <span
-              class="sec-main"
-            >
-              <b>
-                Telnet on VTY — ISP seam
-              </b>
-              <span
-                class="sub"
-              >
-                core-01 · Cisco IOS-XE 17.9
-                 · seam ISP
-              </span>
-            </span>
-            <span
-              class="fix"
-            >
-              transport input ssh
-            </span>
-          </button>
-        </section>
-        <section
-          aria-label="Standards coverage"
-          class="sec-card"
-        >
-          <div
-            class="sec-lane-h"
-          >
-            <h3
-              class="t"
-              style="margin: 0px;"
-            >
-              Standards coverage
-              <button
-                aria-label="Ask Iris about Standards coverage"
-                class="ask-iris"
-                data-topic="sec.standards-untagged"
-                title="Ask Iris about Standards coverage"
-                type="button"
-              >
-                <svg
-                  aria-hidden="true"
-                  fill="none"
-                  height="16"
-                  stroke="currentColor"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  stroke-width="1.75"
-                  viewBox="0 0 24 24"
-                  width="16"
-                >
-                  <circle
-                    cx="12"
-                    cy="12"
-                    r="10"
-                  />
-                  <line
-                    x1="12"
-                    x2="12"
-                    y1="16"
-                    y2="11"
-                  />
-                  <line
-                    x1="12"
-                    x2="12.01"
-                    y1="8"
-                    y2="8"
-                  />
-                </svg>
-              </button>
-            </h3>
-            <span
-              class="badge "
-            >
-              3 tagged
-            </span>
-          </div>
-          <div>
-            <div
-              class="sec-row"
-              style="cursor: default;"
-            >
-              <span
-                aria-hidden="true"
-                class="sec-stripe"
-              />
-              <span
-                class="sec-main"
-              >
-                <b>
-                  CIS
-                </b>
-              </span>
-              <span
-                class="fix"
-              >
-                3
-              </span>
-            </div>
-            <div
-              class="sec-row"
-              style="cursor: default;"
-            >
-              <span
-                aria-hidden="true"
-                class="sec-stripe"
-              />
-              <span
-                class="sec-main"
-              >
-                <b>
-                  NIST-CSF
-                </b>
-              </span>
-              <span
-                class="fix"
-              >
-                1
-              </span>
-            </div>
-            <div
-              class="sec-row"
-              style="cursor: default;"
-            >
-              <span
-                aria-hidden="true"
-                class="sec-stripe"
-              />
-              <span
-                class="sec-main"
-              >
-                <b>
-                  PCI-DSS
-                </b>
-              </span>
-              <span
-                class="fix"
-              >
-                1
-              </span>
-            </div>
-          </div>
-        </section>
-      </div>
-    </div>
-  </details>
-  <details
-    class="dm-group"
-    open=""
+    </p>
+  </header>
+  <section
+    aria-labelledby="sec-ov-attn-h"
+    class="sec-ov"
   >
-    <summary
-      class="dm-group-head"
-      style="--g: #f59e0b;"
-    >
-      <svg
-        aria-hidden="true"
-        class="dm-group-chevron"
-        fill="none"
-        height="14"
-        stroke="currentColor"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-        stroke-width="1.75"
-        viewBox="0 0 24 24"
-        width="14"
-      >
-        <path
-          d="m9 6 6 6-6 6"
-        />
-      </svg>
-      <span>
-        Exposure by seam
-      </span>
-    </summary>
     <div
-      class="dm-group-body"
+      class="sec-ov-h"
     >
-      <div
-        class="sec-seams"
+      <h2
+        id="sec-ov-attn-h"
       >
-        <div
-          class="sec-seam"
+        Needs attention now
+      </h2>
+      <button
+        aria-label="Ask Iris about Needs attention now"
+        class="ask-iris"
+        data-topic="sec.overview-attention"
+        title="Ask Iris about Needs attention now"
+        type="button"
+      >
+        <svg
+          aria-hidden="true"
+          fill="none"
+          height="16"
+          stroke="currentColor"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          stroke-width="1.75"
+          viewBox="0 0 24 24"
+          width="16"
+        >
+          <circle
+            cx="12"
+            cy="12"
+            r="10"
+          />
+          <line
+            x1="12"
+            x2="12"
+            y1="16"
+            y2="11"
+          />
+          <line
+            x1="12"
+            x2="12.01"
+            y1="8"
+            y2="8"
+          />
+        </svg>
+      </button>
+    </div>
+    <ul
+      class="sec-ov-attn"
+    >
+      <li
+        data-key="critical_advisories"
+        data-state="ok"
+      >
+        <a
+          class="sec-ov-attn-item"
+          href="#/security/advisories"
         >
           <span
-            aria-hidden="true"
-            class="edge t-bad"
-          />
-          <div
-            class="nm"
+            class="sec-ov-attn-n"
+            data-tone="bad"
           >
-            ISP
-          </div>
-          <div
-            class="ct"
+            9
+          </span>
+          <span
+            class="sec-ov-attn-l"
+          >
+            Critical advisories
+          </span>
+          <span
+            class="sec-line"
+          >
+            4 devices
+          </span>
+        </a>
+      </li>
+      <li
+        data-key="critical_notifications"
+        data-state="ok"
+      >
+        <button
+          class="sec-ov-attn-item"
+          type="button"
+        >
+          <span
+            class="sec-ov-attn-n"
+            data-tone="bad"
           >
             2
-          </div>
-          <div
-            class="ow"
+          </span>
+          <span
+            class="sec-ov-attn-l"
           >
-            open findings · isp
-          </div>
-        </div>
-        <div
-          class="sec-seam"
+            Critical alerts not acknowledged
+          </span>
+          <span
+            class="sec-line"
+          >
+             
+          </span>
+        </button>
+      </li>
+      <li
+        data-key="critical_controls"
+        data-state="ok"
+      >
+        <a
+          class="sec-ov-attn-item"
+          href="#/security/compliance/exposures"
         >
           <span
-            aria-hidden="true"
-            class="edge t-bad"
-          />
-          <div
-            class="nm"
+            class="sec-ov-attn-n"
+            data-tone="bad"
           >
-            Internet
-          </div>
-          <div
-            class="ct"
+            3
+          </span>
+          <span
+            class="sec-ov-attn-l"
+          >
+            Critical controls failing
+          </span>
+          <span
+            class="sec-line"
+          >
+            4 devices
+          </span>
+        </a>
+      </li>
+      <li
+        data-key="drifted_devices"
+        data-state="ok"
+      >
+        <a
+          class="sec-ov-attn-item"
+          href="#/infrastructure/config-drift"
+        >
+          <span
+            class="sec-ov-attn-n"
+            data-tone="bad"
           >
             1
-          </div>
-          <div
-            class="ow"
-          >
-            open findings · enterprise
-          </div>
-        </div>
-        <div
-          class="sec-seam"
-        >
+          </span>
           <span
-            aria-hidden="true"
-            class="edge "
-          />
-          <div
-            class="nm"
+            class="sec-ov-attn-l"
           >
-            SaaS
-          </div>
-          <div
-            class="ct sec-unassessed"
+            Devices drifted from golden
+          </span>
+          <span
+            class="sec-line"
           >
-            —
-          </div>
-          <div
-            class="ow"
-          >
-            unassessed
-          </div>
-        </div>
-      </div>
-      <p
-        class="sec-line"
-        style="margin: 0px;"
+             
+          </span>
+        </a>
+      </li>
+    </ul>
+    <ul
+      aria-label="Not tracked yet"
+      class="sec-ov-coming"
+    >
+      <li
+        data-key="config_regressions"
       >
-        Unassessed seams show 
-        <span
-          class="sec-unassessed"
+        Critical config regressions
+         · 
+        Coming with change re-audit
+      </li>
+      <li
+        data-key="certificate_expiry"
+      >
+        Certificates expiring
+         · 
+        Coming with certificate monitoring
+      </li>
+      <li
+        data-key="telemetry_stopped"
+      >
+        Telemetry stopped
+         · 
+        Coming with telemetry-stopped detection
+      </li>
+    </ul>
+  </section>
+  <div
+    class="sec-ov-cols"
+  >
+    <section
+      aria-labelledby="sec-ov-adv-h"
+      class="sec-ov"
+    >
+      <div
+        class="sec-ov-h"
+      >
+        <h2
+          id="sec-ov-adv-h"
         >
-          —
-        </span>
+          Advisories
+        </h2>
         <button
-          aria-label="Ask Iris about exposure by seam"
+          aria-label="Ask Iris about Advisories"
           class="ask-iris"
-          data-topic="seam.exposure"
-          title="Ask Iris about exposure by seam"
+          data-topic="sec.overview-advisories"
+          title="Ask Iris about Advisories"
           type="button"
         >
           <svg
@@ -749,258 +280,478 @@ exports[`Security Overview — snapshot > matches the rendered posture page for 
             />
           </svg>
         </button>
-      </p>
+        <a
+          class="sec-ov-link"
+          href="#/security/advisories"
+        >
+          Advisories & Exposures ›
+        </a>
+      </div>
       <div
-        class="panel"
-        style="min-width: 0;"
+        class="sec-ov-figs"
       >
         <div
-          class="panel-tools"
+          class="sec-ov-fig"
+          data-tone="bad"
         >
-          <h3
-            class="panel-zoomable"
-            title="Enlarge"
+          <span
+            class="sec-ov-fig-n"
           >
-            Seam groups
-          </h3>
-          <label>
-            <span
-              class="sr-only"
-            >
-              Filter seam groups by state
-            </span>
-            <select
-              aria-label="Filter seam groups by state"
-            >
-              <option
-                value=""
-              >
-                Every state
-              </option>
-              <option
-                value="suggested"
-              >
-                suggested
-              </option>
-              <option
-                value="confirmed"
-              >
-                confirmed
-              </option>
-              <option
-                value="active"
-              >
-                active
-              </option>
-              <option
-                value="rejected"
-              >
-                rejected
-              </option>
-              <option
-                value="retired"
-              >
-                retired
-              </option>
-            </select>
-          </label>
-          <button
-            aria-label="Enlarge Seam groups"
-            class="panel-zoom-btn"
-            title="Enlarge"
+            9
+          </span>
+          <span
+            class="sec-ov-fig-l"
           >
-            ⤢
-          </button>
+            Critical
+          </span>
         </div>
         <div
-          class="empty"
+          class="sec-ov-fig"
+          data-tone="bad"
         >
-          No seam group recorded yet.
-          <button
-            aria-label="Ask Iris about a seam group"
-            class="ask-iris"
-            data-topic="seam.group"
-            title="Ask Iris about a seam group"
-            type="button"
+          <span
+            class="sec-ov-fig-n"
           >
-            <svg
-              aria-hidden="true"
-              fill="none"
-              height="16"
-              stroke="currentColor"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              stroke-width="1.75"
-              viewBox="0 0 24 24"
-              width="16"
-            >
-              <circle
-                cx="12"
-                cy="12"
-                r="10"
-              />
-              <line
-                x1="12"
-                x2="12"
-                y1="16"
-                y2="11"
-              />
-              <line
-                x1="12"
-                x2="12.01"
-                y1="8"
-                y2="8"
-              />
-            </svg>
-          </button>
+            2
+          </span>
+          <span
+            class="sec-ov-fig-l"
+          >
+            Known exploited
+          </span>
+        </div>
+        <div
+          class="sec-ov-fig"
+        >
+          <span
+            class="sec-ov-fig-n"
+          >
+            4
+          </span>
+          <span
+            class="sec-ov-fig-l"
+          >
+            Affected devices
+          </span>
+        </div>
+        <div
+          class="sec-ov-fig"
+        >
+          <span
+            class="sec-ov-fig-n"
+          >
+            2
+          </span>
+          <span
+            class="sec-ov-fig-l"
+          >
+            Exposed devices
+          </span>
         </div>
       </div>
-    </div>
-  </details>
-  <details
-    class="dm-group"
-    open=""
-  >
-    <summary
-      class="dm-group-head"
-      style="--g: #14b8a6;"
-    >
-      <svg
-        aria-hidden="true"
-        class="dm-group-chevron"
-        fill="none"
-        height="14"
-        stroke="currentColor"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-        stroke-width="1.75"
-        viewBox="0 0 24 24"
-        width="14"
+      <p
+        class="sec-line"
+        data-testid="sec-ov-exposure"
       >
-        <path
-          d="m9 6 6 6-6 6"
-        />
-      </svg>
-      <span>
-        Verdict trend
-      </span>
-    </summary>
-    <div
-      class="dm-group-body"
-    >
+        Matches: 
+        6
+         exposed · 
+        31
+         feature not configured · 
+        435
+         not checked
+      </p>
       <div
-        class="panel"
-        style="min-width: 0;"
+        class="sec-ov-tablewrap"
       >
-        <div
-          class="panel-tools"
-        >
-          <h3
-            class="panel-zoomable"
-            title="Enlarge"
-          >
-            Verdicts per day
-          </h3>
-          <button
-            aria-label="Enlarge Verdicts per day"
-            class="panel-zoom-btn"
-            title="Enlarge"
-          >
-            ⤢
-          </button>
-        </div>
         <table
-          aria-label="Verdict trend by day"
-          class="ds-table"
+          aria-label="Top advisories"
+          class="ds-table sec-ov-table"
         >
           <thead>
             <tr>
               <th
                 scope="col"
               >
-                Day
+                Advisory
               </th>
               <th
                 scope="col"
               >
-                Fail
+                CVSS
               </th>
               <th
                 scope="col"
               >
-                Warning
+                Severity
               </th>
               <th
                 scope="col"
               >
-                Pass
-              </th>
-              <th
-                scope="col"
-              >
-                Total
+                Devices
               </th>
             </tr>
           </thead>
           <tbody>
             <tr>
-              <th
-                scope="row"
-                style="font-weight: 500; text-align: left;"
+              <td>
+                <span
+                  class="sec-ov-title"
+                >
+                  Cisco IOS XE Software Web UI Privilege Escalation Vulnerability
+                </span>
+                <span
+                  class="sec-line sec-ov-id"
+                >
+                  cisco-sa-iosxe-webui-privesc-j22SaA4z
+                </span>
+              </td>
+              <td
+                class="sec-ov-numcell"
               >
-                2026-08-30
-              </th>
-              <td>
-                5
+                10.0
               </td>
               <td>
-                2
+                <span
+                  class="sec-ov-chips"
+                >
+                  <span
+                    class="kit-status"
+                    data-kind="critical"
+                    data-tone="bad"
+                    title="Critical"
+                  >
+                    <svg
+                      aria-hidden="true"
+                      fill="none"
+                      height="14"
+                      stroke="currentColor"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      stroke-width="1.75"
+                      viewBox="0 0 24 24"
+                      width="14"
+                    >
+                      <circle
+                        cx="12"
+                        cy="12"
+                        r="10"
+                      />
+                      <path
+                        d="m4.9 4.9 14.2 14.2"
+                      />
+                    </svg>
+                    <span>
+                      Critical
+                    </span>
+                  </span>
+                  <span
+                    class="kit-status"
+                    data-kind="bad"
+                    data-tone="bad"
+                    title="Listed in the CISA Known Exploited Vulnerabilities catalog"
+                  >
+                    <svg
+                      aria-hidden="true"
+                      fill="none"
+                      height="14"
+                      stroke="currentColor"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      stroke-width="1.75"
+                      viewBox="0 0 24 24"
+                      width="14"
+                    >
+                      <circle
+                        cx="12"
+                        cy="12"
+                        r="10"
+                      />
+                      <path
+                        d="m4.9 4.9 14.2 14.2"
+                      />
+                    </svg>
+                    <span>
+                      KEV
+                    </span>
+                  </span>
+                </span>
               </td>
-              <td>
-                30
-              </td>
-              <td>
-                37
+              <td
+                class="sec-ov-numcell"
+              >
+                4
+                 (2 exposed)
               </td>
             </tr>
             <tr>
-              <th
-                scope="row"
-                style="font-weight: 500; text-align: left;"
-              >
-                2026-08-31
-              </th>
               <td>
-                4
+                <span
+                  class="sec-ov-title"
+                >
+                  Cisco Catalyst SD-WAN Manager Unauthenticated Access Vulnerability
+                </span>
+                <span
+                  class="sec-line sec-ov-id"
+                >
+                  cisco-sa-sdwan-vman-sc-LRLfu2z
+                </span>
+              </td>
+              <td
+                class="sec-ov-numcell"
+              >
+                9.8
               </td>
               <td>
+                <span
+                  class="sec-ov-chips"
+                >
+                  <span
+                    class="kit-status"
+                    data-kind="critical"
+                    data-tone="bad"
+                    title="Critical"
+                  >
+                    <svg
+                      aria-hidden="true"
+                      fill="none"
+                      height="14"
+                      stroke="currentColor"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      stroke-width="1.75"
+                      viewBox="0 0 24 24"
+                      width="14"
+                    >
+                      <circle
+                        cx="12"
+                        cy="12"
+                        r="10"
+                      />
+                      <path
+                        d="m4.9 4.9 14.2 14.2"
+                      />
+                    </svg>
+                    <span>
+                      Critical
+                    </span>
+                  </span>
+                </span>
+              </td>
+              <td
+                class="sec-ov-numcell"
+              >
+                4
+              </td>
+            </tr>
+            <tr>
+              <td>
+                <span
+                  class="sec-ov-title"
+                >
+                  Cisco IOS and IOS XE Software SNMP Denial of Service Vulnerabilities
+                </span>
+                <span
+                  class="sec-line sec-ov-id"
+                >
+                  cisco-sa-snmp-dos-sdxnSUcW
+                </span>
+              </td>
+              <td
+                class="sec-ov-numcell"
+              >
+                7.7
+              </td>
+              <td>
+                <span
+                  class="sec-ov-chips"
+                >
+                  <span
+                    class="kit-status"
+                    data-kind="critical"
+                    data-tone="bad"
+                    title="High"
+                  >
+                    <svg
+                      aria-hidden="true"
+                      fill="none"
+                      height="14"
+                      stroke="currentColor"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      stroke-width="1.75"
+                      viewBox="0 0 24 24"
+                      width="14"
+                    >
+                      <circle
+                        cx="12"
+                        cy="12"
+                        r="10"
+                      />
+                      <path
+                        d="m4.9 4.9 14.2 14.2"
+                      />
+                    </svg>
+                    <span>
+                      High
+                    </span>
+                  </span>
+                  <span
+                    class="kit-status"
+                    data-kind="bad"
+                    data-tone="bad"
+                    title="Listed in the CISA Known Exploited Vulnerabilities catalog"
+                  >
+                    <svg
+                      aria-hidden="true"
+                      fill="none"
+                      height="14"
+                      stroke="currentColor"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      stroke-width="1.75"
+                      viewBox="0 0 24 24"
+                      width="14"
+                    >
+                      <circle
+                        cx="12"
+                        cy="12"
+                        r="10"
+                      />
+                      <path
+                        d="m4.9 4.9 14.2 14.2"
+                      />
+                    </svg>
+                    <span>
+                      KEV
+                    </span>
+                  </span>
+                </span>
+              </td>
+              <td
+                class="sec-ov-numcell"
+              >
+                4
+              </td>
+            </tr>
+            <tr>
+              <td>
+                <span
+                  class="sec-ov-title"
+                >
+                  Cisco IOS XE Software IKEv2 Denial of Service Vulnerability
+                </span>
+                <span
+                  class="sec-line sec-ov-id"
+                >
+                  cisco-sa-ikev2-dos-g4cmrr7C
+                </span>
+              </td>
+              <td
+                class="sec-ov-numcell"
+              >
+                8.6
+              </td>
+              <td>
+                <span
+                  class="sec-ov-chips"
+                >
+                  <span
+                    class="kit-status"
+                    data-kind="critical"
+                    data-tone="bad"
+                    title="High"
+                  >
+                    <svg
+                      aria-hidden="true"
+                      fill="none"
+                      height="14"
+                      stroke="currentColor"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      stroke-width="1.75"
+                      viewBox="0 0 24 24"
+                      width="14"
+                    >
+                      <circle
+                        cx="12"
+                        cy="12"
+                        r="10"
+                      />
+                      <path
+                        d="m4.9 4.9 14.2 14.2"
+                      />
+                    </svg>
+                    <span>
+                      High
+                    </span>
+                  </span>
+                </span>
+              </td>
+              <td
+                class="sec-ov-numcell"
+              >
+                4
+              </td>
+            </tr>
+            <tr>
+              <td>
+                <span
+                  class="sec-ov-title"
+                >
+                  Cisco IOS XE Software DHCP Snooping Denial of Service Vulnerability
+                </span>
+                <span
+                  class="sec-line sec-ov-id"
+                >
+                  cisco-sa-dhcp-dos-T3CXPO9z
+                </span>
+              </td>
+              <td
+                class="sec-ov-numcell"
+              >
+                8.6
+              </td>
+              <td>
+                <span
+                  class="sec-ov-chips"
+                >
+                  <span
+                    class="kit-status"
+                    data-kind="critical"
+                    data-tone="bad"
+                    title="High"
+                  >
+                    <svg
+                      aria-hidden="true"
+                      fill="none"
+                      height="14"
+                      stroke="currentColor"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      stroke-width="1.75"
+                      viewBox="0 0 24 24"
+                      width="14"
+                    >
+                      <circle
+                        cx="12"
+                        cy="12"
+                        r="10"
+                      />
+                      <path
+                        d="m4.9 4.9 14.2 14.2"
+                      />
+                    </svg>
+                    <span>
+                      High
+                    </span>
+                  </span>
+                </span>
+              </td>
+              <td
+                class="sec-ov-numcell"
+              >
                 3
-              </td>
-              <td>
-                31
-              </td>
-              <td>
-                38
-              </td>
-            </tr>
-            <tr>
-              <th
-                scope="row"
-                style="font-weight: 500; text-align: left;"
-              >
-                2026-09-01
-              </th>
-              <td>
-                4
-              </td>
-              <td>
-                1
-              </td>
-              <td>
-                32
-              </td>
-              <td>
-                37
               </td>
             </tr>
           </tbody>
@@ -1008,14 +759,1783 @@ exports[`Security Overview — snapshot > matches the rendered posture page for 
       </div>
       <p
         class="sec-line"
-        style="margin: 0px;"
+        data-testid="sec-ov-feed"
+      />
+    </section>
+    <section
+      aria-labelledby="sec-ov-cfg-h"
+      class="sec-ov"
+    >
+      <div
+        class="sec-ov-h"
       >
-        5
-         current findings across 
-        2
-         scored seams.
-      </p>
+        <h2
+          id="sec-ov-cfg-h"
+        >
+          Configuration
+        </h2>
+        <button
+          aria-label="Ask Iris about Configuration"
+          class="ask-iris"
+          data-topic="sec.overview-configuration"
+          title="Ask Iris about Configuration"
+          type="button"
+        >
+          <svg
+            aria-hidden="true"
+            fill="none"
+            height="16"
+            stroke="currentColor"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            stroke-width="1.75"
+            viewBox="0 0 24 24"
+            width="16"
+          >
+            <circle
+              cx="12"
+              cy="12"
+              r="10"
+            />
+            <line
+              x1="12"
+              x2="12"
+              y1="16"
+              y2="11"
+            />
+            <line
+              x1="12"
+              x2="12.01"
+              y1="8"
+              y2="8"
+            />
+          </svg>
+        </button>
+      </div>
+      <div
+        class="sec-ov-sub-h"
+      >
+        <h3>
+          Golden configuration
+        </h3>
+        <a
+          class="sec-ov-link"
+          href="#/infrastructure/config-drift"
+        >
+          Config Drift ›
+        </a>
+      </div>
+      <div
+        class="sec-ov-figs"
+      >
+        <div
+          class="sec-ov-fig"
+          data-tone="bad"
+        >
+          <span
+            class="sec-ov-fig-n"
+          >
+            1
+          </span>
+          <span
+            class="sec-ov-fig-l"
+          >
+            Drifted from golden
+          </span>
+        </div>
+        <div
+          class="sec-ov-fig"
+        >
+          <span
+            class="sec-ov-fig-n"
+          >
+            2
+          </span>
+          <span
+            class="sec-ov-fig-l"
+          >
+            In sync
+          </span>
+        </div>
+        <div
+          class="sec-ov-fig"
+        >
+          <span
+            class="sec-ov-fig-n"
+          >
+            1
+          </span>
+          <span
+            class="sec-ov-fig-l"
+          >
+            Not checked
+          </span>
+        </div>
+        <div
+          class="sec-ov-fig"
+        >
+          <span
+            class="sec-ov-fig-n"
+          >
+            0
+          </span>
+          <span
+            class="sec-ov-fig-l"
+          >
+            No golden yet
+          </span>
+        </div>
+      </div>
+      <p
+        class="sec-line"
+        data-testid="sec-ov-drift-line"
+      />
+      <ul
+        aria-label="Why sync was not checked"
+        class="sec-ov-reasons"
+      >
+        <li>
+          <span
+            class="sec-ov-reason-n"
+          >
+            1
+          </span>
+           
+          The running configuration could not be read
+        </li>
+      </ul>
+      <div
+        class="sec-ov-sub-h"
+      >
+        <h3>
+          Hardening controls
+        </h3>
+        <a
+          class="sec-ov-link"
+          href="#/security/compliance"
+        >
+          Compliance ›
+        </a>
+      </div>
+      <div
+        class="sec-ov-figs"
+      >
+        <div
+          class="sec-ov-fig"
+          data-tone="bad"
+        >
+          <span
+            class="sec-ov-fig-n"
+          >
+            14
+          </span>
+          <span
+            class="sec-ov-fig-l"
+          >
+            Failing controls
+          </span>
+        </div>
+        <div
+          class="sec-ov-fig"
+        >
+          <span
+            class="sec-ov-fig-n"
+          >
+            4
+          </span>
+          <span
+            class="sec-ov-fig-l"
+          >
+            Devices affected
+          </span>
+        </div>
+        <div
+          class="sec-ov-fig"
+          data-tone="bad"
+        >
+          <span
+            class="sec-ov-fig-n"
+          >
+            3
+          </span>
+          <span
+            class="sec-ov-fig-l"
+          >
+            Critical controls
+          </span>
+        </div>
+      </div>
+      <p
+        class="sec-line"
+        data-testid="sec-ov-hardening-line"
+      />
+    </section>
+  </div>
+  <section
+    aria-labelledby="sec-ov-fix-h"
+    class="sec-ov"
+  >
+    <div
+      class="sec-ov-h"
+    >
+      <h2
+        id="sec-ov-fix-h"
+      >
+        Top fixes
+      </h2>
+      <button
+        aria-label="Ask Iris about Top fixes"
+        class="ask-iris"
+        data-topic="sec.overview-fixes"
+        title="Ask Iris about Top fixes"
+        type="button"
+      >
+        <svg
+          aria-hidden="true"
+          fill="none"
+          height="16"
+          stroke="currentColor"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          stroke-width="1.75"
+          viewBox="0 0 24 24"
+          width="16"
+        >
+          <circle
+            cx="12"
+            cy="12"
+            r="10"
+          />
+          <line
+            x1="12"
+            x2="12"
+            y1="16"
+            y2="11"
+          />
+          <line
+            x1="12"
+            x2="12.01"
+            y1="8"
+            y2="8"
+          />
+        </svg>
+      </button>
     </div>
-  </details>
+    <div
+      class="sec-ov-tablewrap"
+    >
+      <table
+        aria-label="Top fixes"
+        class="ds-table sec-ov-table"
+      >
+        <thead>
+          <tr>
+            <th
+              scope="col"
+            >
+              #
+            </th>
+            <th
+              scope="col"
+            >
+              What
+            </th>
+            <th
+              scope="col"
+            >
+              Devices
+            </th>
+            <th
+              scope="col"
+            >
+              Fix
+            </th>
+            <th
+              scope="col"
+            >
+              <span
+                class="sr-only"
+              >
+                Open
+              </span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td
+              class="sec-ov-numcell"
+            >
+              1
+            </td>
+            <td>
+              <span
+                class="sec-ov-title"
+              >
+                Cisco IOS XE Software Web UI Privilege Escalation Vulnerability
+              </span>
+              <span
+                class="sec-ov-chips"
+              >
+                <span
+                  class="kit-status"
+                  data-kind="critical"
+                  data-tone="bad"
+                  title="Critical"
+                >
+                  <svg
+                    aria-hidden="true"
+                    fill="none"
+                    height="14"
+                    stroke="currentColor"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    stroke-width="1.75"
+                    viewBox="0 0 24 24"
+                    width="14"
+                  >
+                    <circle
+                      cx="12"
+                      cy="12"
+                      r="10"
+                    />
+                    <path
+                      d="m4.9 4.9 14.2 14.2"
+                    />
+                  </svg>
+                  <span>
+                    Critical
+                  </span>
+                </span>
+                <span
+                  class="kit-status"
+                  data-kind="bad"
+                  data-tone="bad"
+                  title="Listed in the CISA Known Exploited Vulnerabilities catalog"
+                >
+                  <svg
+                    aria-hidden="true"
+                    fill="none"
+                    height="14"
+                    stroke="currentColor"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    stroke-width="1.75"
+                    viewBox="0 0 24 24"
+                    width="14"
+                  >
+                    <circle
+                      cx="12"
+                      cy="12"
+                      r="10"
+                    />
+                    <path
+                      d="m4.9 4.9 14.2 14.2"
+                    />
+                  </svg>
+                  <span>
+                    KEV
+                  </span>
+                </span>
+              </span>
+            </td>
+            <td
+              class="sec-ov-numcell"
+            >
+              4
+            </td>
+            <td
+              class="sec-ov-fix"
+            >
+              Upgrade: Upgrade to Cisco IOS XE Software Release 17.9.4a or later.
+            </td>
+            <td>
+              <a
+                aria-label="Open Cisco IOS XE Software Web UI Privilege Escalation Vulnerability"
+                class="sec-ov-link"
+                href="#/security/advisories"
+              >
+                Open ›
+              </a>
+            </td>
+          </tr>
+          <tr>
+            <td
+              class="sec-ov-numcell"
+            >
+              2
+            </td>
+            <td>
+              <span
+                class="sec-ov-title"
+              >
+                Telnet disabled on VTY lines
+              </span>
+              <span
+                class="sec-ov-chips"
+              >
+                <span
+                  class="kit-status"
+                  data-kind="critical"
+                  data-tone="bad"
+                  title="Critical"
+                >
+                  <svg
+                    aria-hidden="true"
+                    fill="none"
+                    height="14"
+                    stroke="currentColor"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    stroke-width="1.75"
+                    viewBox="0 0 24 24"
+                    width="14"
+                  >
+                    <circle
+                      cx="12"
+                      cy="12"
+                      r="10"
+                    />
+                    <path
+                      d="m4.9 4.9 14.2 14.2"
+                    />
+                  </svg>
+                  <span>
+                    Critical
+                  </span>
+                </span>
+              </span>
+            </td>
+            <td
+              class="sec-ov-numcell"
+            >
+              4
+            </td>
+            <td
+              class="sec-ov-fix sec-mono"
+            >
+              Configure: line vty 0 4
+            </td>
+            <td>
+              <a
+                aria-label="Open Telnet disabled on VTY lines"
+                class="sec-ov-link"
+                href="#/security/compliance/exposures"
+              >
+                Open ›
+              </a>
+            </td>
+          </tr>
+          <tr>
+            <td
+              class="sec-ov-numcell"
+            >
+              3
+            </td>
+            <td>
+              <span
+                class="sec-ov-title"
+              >
+                Cisco IOS and IOS XE Software SNMP Denial of Service Vulnerabilities
+              </span>
+              <span
+                class="sec-ov-chips"
+              >
+                <span
+                  class="kit-status"
+                  data-kind="critical"
+                  data-tone="bad"
+                  title="High"
+                >
+                  <svg
+                    aria-hidden="true"
+                    fill="none"
+                    height="14"
+                    stroke="currentColor"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    stroke-width="1.75"
+                    viewBox="0 0 24 24"
+                    width="14"
+                  >
+                    <circle
+                      cx="12"
+                      cy="12"
+                      r="10"
+                    />
+                    <path
+                      d="m4.9 4.9 14.2 14.2"
+                    />
+                  </svg>
+                  <span>
+                    High
+                  </span>
+                </span>
+                <span
+                  class="kit-status"
+                  data-kind="bad"
+                  data-tone="bad"
+                  title="Listed in the CISA Known Exploited Vulnerabilities catalog"
+                >
+                  <svg
+                    aria-hidden="true"
+                    fill="none"
+                    height="14"
+                    stroke="currentColor"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    stroke-width="1.75"
+                    viewBox="0 0 24 24"
+                    width="14"
+                  >
+                    <circle
+                      cx="12"
+                      cy="12"
+                      r="10"
+                    />
+                    <path
+                      d="m4.9 4.9 14.2 14.2"
+                    />
+                  </svg>
+                  <span>
+                    KEV
+                  </span>
+                </span>
+                <span
+                  class="kit-status"
+                  data-kind="neutral"
+                  data-tone="neutral"
+                  title="Exposure not checked"
+                >
+                  <svg
+                    aria-hidden="true"
+                    fill="none"
+                    height="14"
+                    stroke="currentColor"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    stroke-width="1.75"
+                    viewBox="0 0 24 24"
+                    width="14"
+                  >
+                    <circle
+                      cx="12"
+                      cy="12"
+                      r="9"
+                    />
+                  </svg>
+                  <span>
+                    Exposure not checked
+                  </span>
+                </span>
+              </span>
+            </td>
+            <td
+              class="sec-ov-numcell"
+            >
+              4
+            </td>
+            <td
+              class="sec-ov-fix"
+            >
+              Workaround: Allow only trusted SNMP managers with an SNMP view and an ACL.
+            </td>
+            <td>
+              <a
+                aria-label="Open Cisco IOS and IOS XE Software SNMP Denial of Service Vulnerabilities"
+                class="sec-ov-link"
+                href="#/security/advisories"
+              >
+                Open ›
+              </a>
+            </td>
+          </tr>
+          <tr>
+            <td
+              class="sec-ov-numcell"
+            >
+              4
+            </td>
+            <td>
+              <span
+                class="sec-ov-title"
+              >
+                Cisco Catalyst SD-WAN Manager Unauthenticated Access Vulnerability
+              </span>
+              <span
+                class="sec-ov-chips"
+              >
+                <span
+                  class="kit-status"
+                  data-kind="critical"
+                  data-tone="bad"
+                  title="Critical"
+                >
+                  <svg
+                    aria-hidden="true"
+                    fill="none"
+                    height="14"
+                    stroke="currentColor"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    stroke-width="1.75"
+                    viewBox="0 0 24 24"
+                    width="14"
+                  >
+                    <circle
+                      cx="12"
+                      cy="12"
+                      r="10"
+                    />
+                    <path
+                      d="m4.9 4.9 14.2 14.2"
+                    />
+                  </svg>
+                  <span>
+                    Critical
+                  </span>
+                </span>
+                <span
+                  class="kit-status"
+                  data-kind="neutral"
+                  data-tone="neutral"
+                  title="Exposure not checked"
+                >
+                  <svg
+                    aria-hidden="true"
+                    fill="none"
+                    height="14"
+                    stroke="currentColor"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    stroke-width="1.75"
+                    viewBox="0 0 24 24"
+                    width="14"
+                  >
+                    <circle
+                      cx="12"
+                      cy="12"
+                      r="9"
+                    />
+                  </svg>
+                  <span>
+                    Exposure not checked
+                  </span>
+                </span>
+              </span>
+            </td>
+            <td
+              class="sec-ov-numcell"
+            >
+              4
+            </td>
+            <td
+              class="sec-ov-fix"
+            >
+              See the vendor advisory
+            </td>
+            <td>
+              <a
+                aria-label="Open Cisco Catalyst SD-WAN Manager Unauthenticated Access Vulnerability"
+                class="sec-ov-link"
+                href="#/security/advisories"
+              >
+                Open ›
+              </a>
+            </td>
+          </tr>
+          <tr>
+            <td
+              class="sec-ov-numcell"
+            >
+              5
+            </td>
+            <td>
+              <span
+                class="sec-ov-title"
+              >
+                HTTP server disabled
+              </span>
+              <span
+                class="sec-ov-chips"
+              >
+                <span
+                  class="kit-status"
+                  data-kind="critical"
+                  data-tone="bad"
+                  title="High"
+                >
+                  <svg
+                    aria-hidden="true"
+                    fill="none"
+                    height="14"
+                    stroke="currentColor"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    stroke-width="1.75"
+                    viewBox="0 0 24 24"
+                    width="14"
+                  >
+                    <circle
+                      cx="12"
+                      cy="12"
+                      r="10"
+                    />
+                    <path
+                      d="m4.9 4.9 14.2 14.2"
+                    />
+                  </svg>
+                  <span>
+                    High
+                  </span>
+                </span>
+              </span>
+            </td>
+            <td
+              class="sec-ov-numcell"
+            >
+              3
+            </td>
+            <td
+              class="sec-ov-fix sec-mono"
+            >
+              Configure: no ip http server
+            </td>
+            <td>
+              <a
+                aria-label="Open HTTP server disabled"
+                class="sec-ov-link"
+                href="#/security/compliance/exposures"
+              >
+                Open ›
+              </a>
+            </td>
+          </tr>
+          <tr>
+            <td
+              class="sec-ov-numcell"
+            >
+              6
+            </td>
+            <td>
+              <span
+                class="sec-ov-title"
+              >
+                Configuration drifted from golden
+              </span>
+              <span
+                class="sec-ov-chips"
+              >
+                <span
+                  class="kit-status"
+                  data-kind="warning"
+                  data-tone="warn"
+                  title="Warning"
+                >
+                  <svg
+                    aria-hidden="true"
+                    fill="none"
+                    height="14"
+                    stroke="currentColor"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    stroke-width="1.75"
+                    viewBox="0 0 24 24"
+                    width="14"
+                  >
+                    <circle
+                      cx="12"
+                      cy="12"
+                      r="10"
+                    />
+                    <line
+                      x1="12"
+                      x2="12"
+                      y1="8"
+                      y2="12"
+                    />
+                    <line
+                      x1="12"
+                      x2="12.01"
+                      y1="16"
+                      y2="16"
+                    />
+                  </svg>
+                  <span>
+                    Warning
+                  </span>
+                </span>
+              </span>
+            </td>
+            <td
+              class="sec-ov-numcell"
+            >
+              1
+            </td>
+            <td
+              class="sec-ov-fix"
+            >
+              Compare with golden, then restore it or accept the change
+            </td>
+            <td>
+              <a
+                aria-label="Open Configuration drifted from golden"
+                class="sec-ov-link"
+                href="#/infrastructure/config-drift"
+              >
+                Open ›
+              </a>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+  <section
+    aria-labelledby="sec-ov-ntf-h"
+    class="sec-ov"
+    id="sec-ov-notifications"
+  >
+    <div
+      class="sec-ov-h"
+    >
+      <h2
+        id="sec-ov-ntf-h"
+      >
+        Recent security notifications
+      </h2>
+      <button
+        aria-label="Ask Iris about Recent security notifications"
+        class="ask-iris"
+        data-topic="sec.overview-notifications"
+        title="Ask Iris about Recent security notifications"
+        type="button"
+      >
+        <svg
+          aria-hidden="true"
+          fill="none"
+          height="16"
+          stroke="currentColor"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          stroke-width="1.75"
+          viewBox="0 0 24 24"
+          width="16"
+        >
+          <circle
+            cx="12"
+            cy="12"
+            r="10"
+          />
+          <line
+            x1="12"
+            x2="12"
+            y1="16"
+            y2="11"
+          />
+          <line
+            x1="12"
+            x2="12.01"
+            y1="8"
+            y2="8"
+          />
+        </svg>
+      </button>
+    </div>
+    <div
+      class="sec-ov-tablewrap"
+    >
+      <table
+        aria-label="Recent security notifications"
+        class="ds-table sec-ov-table"
+      >
+        <thead>
+          <tr>
+            <th
+              scope="col"
+            >
+              When
+            </th>
+            <th
+              scope="col"
+            >
+              What
+            </th>
+            <th
+              scope="col"
+            >
+              Severity
+            </th>
+            <th
+              scope="col"
+            >
+              Delivery
+            </th>
+            <th
+              scope="col"
+            >
+              Acknowledged
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td
+              class="sec-ov-nowrap"
+            >
+              &lt;time&gt;
+            </td>
+            <td>
+              <span
+                class="sec-ov-title"
+              >
+                Critical advisory affects a configured feature: cisco-sa-iosxe-webui-privesc-j22SaA4z
+              </span>
+              <span
+                class="sec-line sec-ov-id"
+              >
+                cEdge-40
+              </span>
+            </td>
+            <td>
+              <span
+                class="sec-ov-chips"
+              >
+                <span
+                  class="kit-status"
+                  data-kind="critical"
+                  data-tone="bad"
+                  title="Critical"
+                >
+                  <svg
+                    aria-hidden="true"
+                    fill="none"
+                    height="14"
+                    stroke="currentColor"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    stroke-width="1.75"
+                    viewBox="0 0 24 24"
+                    width="14"
+                  >
+                    <circle
+                      cx="12"
+                      cy="12"
+                      r="10"
+                    />
+                    <path
+                      d="m4.9 4.9 14.2 14.2"
+                    />
+                  </svg>
+                  <span>
+                    Critical
+                  </span>
+                </span>
+              </span>
+            </td>
+            <td>
+              Sent
+            </td>
+            <td>
+              <span
+                class="sec-line"
+              >
+                Not acknowledged
+              </span>
+            </td>
+          </tr>
+          <tr>
+            <td
+              class="sec-ov-nowrap"
+            >
+              &lt;time&gt;
+            </td>
+            <td>
+              <span
+                class="sec-ov-title"
+              >
+                Telnet was enabled
+              </span>
+              <span
+                class="sec-line sec-ov-id"
+              >
+                cEdge-41
+              </span>
+            </td>
+            <td>
+              <span
+                class="sec-ov-chips"
+              >
+                <span
+                  class="kit-status"
+                  data-kind="critical"
+                  data-tone="bad"
+                  title="Critical"
+                >
+                  <svg
+                    aria-hidden="true"
+                    fill="none"
+                    height="14"
+                    stroke="currentColor"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    stroke-width="1.75"
+                    viewBox="0 0 24 24"
+                    width="14"
+                  >
+                    <circle
+                      cx="12"
+                      cy="12"
+                      r="10"
+                    />
+                    <path
+                      d="m4.9 4.9 14.2 14.2"
+                    />
+                  </svg>
+                  <span>
+                    Critical
+                  </span>
+                </span>
+              </span>
+            </td>
+            <td>
+              Sent
+            </td>
+            <td>
+              <span
+                class="sec-line"
+              >
+                Not acknowledged
+              </span>
+            </td>
+          </tr>
+          <tr>
+            <td
+              class="sec-ov-nowrap"
+            >
+              &lt;time&gt;
+            </td>
+            <td>
+              <span
+                class="sec-ov-title"
+              >
+                Configuration drifted from golden
+              </span>
+              <span
+                class="sec-line sec-ov-id"
+              >
+                cEdge-42
+              </span>
+            </td>
+            <td>
+              <span
+                class="sec-ov-chips"
+              >
+                <span
+                  class="kit-status"
+                  data-kind="warning"
+                  data-tone="warn"
+                  title="Warning"
+                >
+                  <svg
+                    aria-hidden="true"
+                    fill="none"
+                    height="14"
+                    stroke="currentColor"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    stroke-width="1.75"
+                    viewBox="0 0 24 24"
+                    width="14"
+                  >
+                    <circle
+                      cx="12"
+                      cy="12"
+                      r="10"
+                    />
+                    <line
+                      x1="12"
+                      x2="12"
+                      y1="8"
+                      y2="12"
+                    />
+                    <line
+                      x1="12"
+                      x2="12.01"
+                      y1="16"
+                      y2="16"
+                    />
+                  </svg>
+                  <span>
+                    Warning
+                  </span>
+                </span>
+              </span>
+            </td>
+            <td>
+              Waiting for the daily digest
+            </td>
+            <td>
+              a user
+               · 
+              &lt;time&gt;
+            </td>
+          </tr>
+          <tr>
+            <td
+              class="sec-ov-nowrap"
+            >
+              &lt;time&gt;
+            </td>
+            <td>
+              <span
+                class="sec-ov-title"
+              >
+                Certificate expires within 30 or 60 days
+              </span>
+              <span
+                class="sec-line sec-ov-id"
+              >
+                cEdge-43
+              </span>
+            </td>
+            <td>
+              <span
+                class="sec-ov-chips"
+              >
+                <span
+                  class="kit-status"
+                  data-kind="info"
+                  data-tone="info"
+                  title="Info"
+                >
+                  <svg
+                    aria-hidden="true"
+                    fill="none"
+                    height="14"
+                    stroke="currentColor"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    stroke-width="1.75"
+                    viewBox="0 0 24 24"
+                    width="14"
+                  >
+                    <circle
+                      cx="12"
+                      cy="12"
+                      r="10"
+                    />
+                    <line
+                      x1="12"
+                      x2="12"
+                      y1="16"
+                      y2="11"
+                    />
+                    <line
+                      x1="12"
+                      x2="12.01"
+                      y1="8"
+                      y2="8"
+                    />
+                  </svg>
+                  <span>
+                    Info
+                  </span>
+                </span>
+                <span
+                  class="kit-status"
+                  data-kind="resolved"
+                  data-tone="ok"
+                  title="Resolved"
+                >
+                  <svg
+                    aria-hidden="true"
+                    fill="none"
+                    height="14"
+                    stroke="currentColor"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    stroke-width="1.75"
+                    viewBox="0 0 24 24"
+                    width="14"
+                  >
+                    <path
+                      d="M20 6 9 17l-5-5"
+                    />
+                  </svg>
+                  <span>
+                    Resolved
+                  </span>
+                </span>
+              </span>
+            </td>
+            <td>
+              Shown in Correlix only
+            </td>
+            <td>
+              <span
+                class="sec-line"
+              >
+                Not acknowledged
+              </span>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+  <section
+    aria-labelledby="sec-ov-cov-h"
+    class="sec-ov"
+  >
+    <div
+      class="sec-ov-h"
+    >
+      <h2
+        id="sec-ov-cov-h"
+      >
+        What was not checked
+      </h2>
+      <button
+        aria-label="Ask Iris about What was not checked"
+        class="ask-iris"
+        data-topic="sec.overview-coverage"
+        title="Ask Iris about What was not checked"
+        type="button"
+      >
+        <svg
+          aria-hidden="true"
+          fill="none"
+          height="16"
+          stroke="currentColor"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          stroke-width="1.75"
+          viewBox="0 0 24 24"
+          width="16"
+        >
+          <circle
+            cx="12"
+            cy="12"
+            r="10"
+          />
+          <line
+            x1="12"
+            x2="12"
+            y1="16"
+            y2="11"
+          />
+          <line
+            x1="12"
+            x2="12.01"
+            y1="8"
+            y2="8"
+          />
+        </svg>
+      </button>
+    </div>
+    <ul
+      aria-label="Coverage gaps"
+      class="sec-ov-cov"
+    >
+      <li
+        data-key="no_config_backup"
+      >
+        <span
+          class="sec-ov-reason-n"
+        >
+          1
+        </span>
+        <span
+          class="sec-ov-cov-unit"
+        >
+          device
+        </span>
+        <span
+          class="sec-ov-cov-why"
+        >
+          No configuration backup yet
+        </span>
+      </li>
+      <li
+        data-key="os_version_unknown"
+      >
+        <span
+          class="sec-ov-reason-n"
+        >
+          1
+        </span>
+        <span
+          class="sec-ov-cov-unit"
+        >
+          device
+        </span>
+        <span
+          class="sec-ov-cov-why"
+        >
+          OS version unknown, so advisories are not assessed
+        </span>
+      </li>
+      <li
+        data-key="no_hardening_rules"
+      >
+        <span
+          class="sec-ov-reason-n"
+        >
+          1
+        </span>
+        <span
+          class="sec-ov-cov-unit"
+        >
+          device
+        </span>
+        <span
+          class="sec-ov-cov-why"
+        >
+          Not checked: no rules for this platform: Viptela vEdge 20.9
+        </span>
+      </li>
+      <li
+        data-key="advisory_sources_unreachable"
+      >
+        <span
+          class="sec-ov-reason-n"
+        >
+          1
+        </span>
+        <span
+          class="sec-ov-cov-unit"
+        >
+          source
+        </span>
+        <span
+          class="sec-ov-cov-why"
+        >
+          Advisory sources unreachable: fortinet-csaf
+        </span>
+      </li>
+    </ul>
+    <div
+      class="panel"
+      style="min-width: 0;"
+    >
+      <div
+        class="panel-tools"
+      >
+        <h3
+          class="panel-zoomable"
+          title="Enlarge"
+        >
+          Security lane
+        </h3>
+        <button
+          aria-label="Enlarge Security lane"
+          class="panel-zoom-btn"
+          title="Enlarge"
+        >
+          ⤢
+        </button>
+      </div>
+      <div
+        class="empty"
+      >
+        The security lane is not enabled here. A platform administrator can turn on “Security findings” in Platform › Features.
+        <button
+          aria-label="Ask Iris about the security lane"
+          class="ask-iris"
+          data-topic="lane.not-enabled"
+          title="Ask Iris about the security lane"
+          type="button"
+        >
+          <svg
+            aria-hidden="true"
+            fill="none"
+            height="16"
+            stroke="currentColor"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            stroke-width="1.75"
+            viewBox="0 0 24 24"
+            width="16"
+          >
+            <circle
+              cx="12"
+              cy="12"
+              r="10"
+            />
+            <line
+              x1="12"
+              x2="12"
+              y1="16"
+              y2="11"
+            />
+            <line
+              x1="12"
+              x2="12.01"
+              y1="8"
+              y2="8"
+            />
+          </svg>
+        </button>
+      </div>
+    </div>
+  </section>
+  <section
+    aria-labelledby="sec-ov-seam-h"
+    class="sec-ov"
+  >
+    <div
+      class="sec-ov-h"
+    >
+      <h2
+        id="sec-ov-seam-h"
+      >
+        Exposure by seam
+      </h2>
+      <button
+        aria-label="Ask Iris about exposure by seam"
+        class="ask-iris"
+        data-topic="seam.exposure"
+        title="Ask Iris about exposure by seam"
+        type="button"
+      >
+        <svg
+          aria-hidden="true"
+          fill="none"
+          height="16"
+          stroke="currentColor"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          stroke-width="1.75"
+          viewBox="0 0 24 24"
+          width="16"
+        >
+          <circle
+            cx="12"
+            cy="12"
+            r="10"
+          />
+          <line
+            x1="12"
+            x2="12"
+            y1="16"
+            y2="11"
+          />
+          <line
+            x1="12"
+            x2="12.01"
+            y1="8"
+            y2="8"
+          />
+        </svg>
+      </button>
+    </div>
+    <div
+      class="sec-seams"
+    >
+      <div
+        class="sec-seam"
+      >
+        <span
+          aria-hidden="true"
+          class="edge t-bad"
+        />
+        <div
+          class="nm"
+        >
+          ISP
+        </div>
+        <div
+          class="ct"
+        >
+          2
+        </div>
+        <div
+          class="ow"
+        >
+          open findings · isp
+        </div>
+      </div>
+      <div
+        class="sec-seam"
+      >
+        <span
+          aria-hidden="true"
+          class="edge t-bad"
+        />
+        <div
+          class="nm"
+        >
+          Internet
+        </div>
+        <div
+          class="ct"
+        >
+          1
+        </div>
+        <div
+          class="ow"
+        >
+          open findings · enterprise
+        </div>
+      </div>
+      <div
+        class="sec-seam"
+      >
+        <span
+          aria-hidden="true"
+          class="edge "
+        />
+        <div
+          class="nm"
+        >
+          SaaS
+        </div>
+        <div
+          class="ct sec-unassessed"
+        >
+          —
+        </div>
+        <div
+          class="ow"
+        >
+          unassessed
+        </div>
+      </div>
+    </div>
+    <p
+      class="sec-line"
+      style="margin: 0px;"
+    >
+      5
+       current findings across 
+      2
+       scored seams · unassessed seams show 
+      <span
+        class="sec-unassessed"
+      >
+        —
+      </span>
+    </p>
+    <div
+      class="panel"
+      style="min-width: 0;"
+    >
+      <div
+        class="panel-tools"
+      >
+        <h3
+          class="panel-zoomable"
+          title="Enlarge"
+        >
+          Seam groups
+        </h3>
+        <label>
+          <span
+            class="sr-only"
+          >
+            Filter seam groups by state
+          </span>
+          <select
+            aria-label="Filter seam groups by state"
+          >
+            <option
+              value=""
+            >
+              Every state
+            </option>
+            <option
+              value="suggested"
+            >
+              suggested
+            </option>
+            <option
+              value="confirmed"
+            >
+              confirmed
+            </option>
+            <option
+              value="active"
+            >
+              active
+            </option>
+            <option
+              value="rejected"
+            >
+              rejected
+            </option>
+            <option
+              value="retired"
+            >
+              retired
+            </option>
+          </select>
+        </label>
+        <button
+          aria-label="Enlarge Seam groups"
+          class="panel-zoom-btn"
+          title="Enlarge"
+        >
+          ⤢
+        </button>
+      </div>
+      <div
+        class="empty"
+      >
+        No seam group recorded yet.
+        <button
+          aria-label="Ask Iris about a seam group"
+          class="ask-iris"
+          data-topic="seam.group"
+          title="Ask Iris about a seam group"
+          type="button"
+        >
+          <svg
+            aria-hidden="true"
+            fill="none"
+            height="16"
+            stroke="currentColor"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            stroke-width="1.75"
+            viewBox="0 0 24 24"
+            width="16"
+          >
+            <circle
+              cx="12"
+              cy="12"
+              r="10"
+            />
+            <line
+              x1="12"
+              x2="12"
+              y1="16"
+              y2="11"
+            />
+            <line
+              x1="12"
+              x2="12.01"
+              y1="8"
+              y2="8"
+            />
+          </svg>
+        </button>
+      </div>
+    </div>
+  </section>
+  <section
+    aria-labelledby="sec-ov-trend-h"
+    class="sec-ov"
+  >
+    <div
+      class="sec-ov-h"
+    >
+      <h2
+        id="sec-ov-trend-h"
+      >
+        Findings over time
+      </h2>
+    </div>
+    <div
+      class="sec-ov-tablewrap"
+    >
+      <table
+        aria-label="Findings by day"
+        class="ds-table sec-ov-table"
+      >
+        <thead>
+          <tr>
+            <th
+              scope="col"
+            >
+              Day
+            </th>
+            <th
+              scope="col"
+            >
+              Fail
+            </th>
+            <th
+              scope="col"
+            >
+              Warning
+            </th>
+            <th
+              scope="col"
+            >
+              Pass
+            </th>
+            <th
+              scope="col"
+            >
+              Total
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th
+              scope="row"
+              style="font-weight: 500; text-align: left;"
+            >
+              2026-08-30
+            </th>
+            <td>
+              5
+            </td>
+            <td>
+              2
+            </td>
+            <td>
+              30
+            </td>
+            <td>
+              37
+            </td>
+          </tr>
+          <tr>
+            <th
+              scope="row"
+              style="font-weight: 500; text-align: left;"
+            >
+              2026-08-31
+            </th>
+            <td>
+              4
+            </td>
+            <td>
+              3
+            </td>
+            <td>
+              31
+            </td>
+            <td>
+              38
+            </td>
+          </tr>
+          <tr>
+            <th
+              scope="row"
+              style="font-weight: 500; text-align: left;"
+            >
+              2026-09-01
+            </th>
+            <td>
+              4
+            </td>
+            <td>
+              1
+            </td>
+            <td>
+              32
+            </td>
+            <td>
+              37
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
 </div>
 `;

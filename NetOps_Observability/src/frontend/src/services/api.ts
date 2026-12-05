@@ -8567,6 +8567,7 @@ export const api = {
   securityFindingTrend: (query: SecFindingQuery = {}, bucket = "1d") =>
     request<SecTrend>(`/api/security/findings/trend?${secFindingParams({ ...query, cursor: undefined, limit: undefined })}&bucket=${encodeURIComponent(bucket)}`),
   securityPosture: () => request<SecPosture>("/api/security/posture"),
+  securityOverview: () => request<SecOverview>("/api/security/overview"),
   // The security PRODUCER lane's own health, and the manual trigger. Both
   // routes are registered only while FEATURE_SECURITY_LANE is on — a dormant
   // deployment answers 404, which the page reads as "the lane is not enabled
@@ -12056,6 +12057,126 @@ export type SecCompliance = {
   current_findings: number;
   truncated?: boolean;
   notes?: Record<string, string>;
+};
+
+// ── Security Overview (internal/secoverview) ───────────────────────────────
+// GET /api/security/overview — one read-only aggregate over the security read
+// APIs, each read server-side under the caller's own request (so every number
+// is scoped exactly as its source is). Honesty contract, mirrored by the page:
+// a section whose source could not be read has state !== "ok" and NO numbers
+// (never zero); an item whose producer does not exist yet is "coming".
+// Vendor and device text is DATA — render it as escaped text only.
+
+/** ok · off (feature not enabled) · denied · unlicensed · unavailable. */
+export type SecOverviewSourceState = "ok" | "off" | "denied" | "unlicensed" | "unavailable";
+
+export type SecOverviewAttentionItem = {
+  key: string;
+  state: "ok" | "unavailable" | "coming";
+  /** Present only when state is "ok". */
+  count?: number;
+  devices?: number;
+  source?: SecOverviewSourceState;
+  coming_with?: string;
+};
+
+export type SecOverviewAdvisoryRow = {
+  source: string;
+  advisory_id: string;
+  title: string;
+  severity: string;
+  cvss: number;
+  kev: boolean;
+  critical: boolean;
+  devices: number;
+  exposed: number;
+};
+
+export type SecOverviewAdvisories = {
+  state: SecOverviewSourceState;
+  critical: number;
+  kev: number;
+  affected_devices: number;
+  exposed_devices: number;
+  devices: number;
+  exposure: { exposed: number; not_configured: number; not_checked: number };
+  top: SecOverviewAdvisoryRow[];
+  feed: { state: string; last_success: string | null; sources: number; unreachable: string[] };
+  partial: boolean;
+};
+
+export type SecOverviewReason = { reason: string; devices: number };
+
+export type SecOverviewDrift = {
+  state: SecOverviewSourceState;
+  drifted: number;
+  oldest_drift_since: string | null;
+  in_sync: number;
+  no_baseline: number;
+  unknown: number;
+  last_checked: string | null;
+  unknown_reasons: SecOverviewReason[];
+  partial: boolean;
+};
+
+export type SecOverviewHardening = {
+  state: SecOverviewSourceState;
+  failing_controls: number;
+  devices_affected: number;
+  critical_controls: number;
+  critical_devices: number;
+  last_assessed: string | null;
+  /** From the posture source; absent when it was not read. */
+  assessed?: number;
+  total?: number;
+  partial: boolean;
+};
+
+export type SecOverviewFix = {
+  kind: "advisory" | "hardening" | "drift";
+  title: string;
+  severity: string;
+  kev: boolean;
+  exposed: boolean;
+  devices: number;
+  cvss?: number;
+  fix_kind: "upgrade" | "workaround" | "vendor" | "configure" | "review";
+  fix?: string;
+  source?: string;
+  id?: string;
+  rank: number;
+};
+
+export type SecOverviewNotification = {
+  id: string;
+  when: string;
+  what: string;
+  device?: string;
+  severity: string;
+  state: string;
+  /** sent · digest · digested · shown · held · pending · flapping · dropped ("" = unknown). */
+  delivered: string;
+  /** "a user" for a caller behind the username gate. */
+  acked_by?: string;
+  acked_at?: string;
+};
+
+export type SecOverviewCoverageRow = {
+  key: string;
+  devices?: number;
+  sources?: number;
+  detail?: string;
+  source?: SecOverviewSourceState;
+};
+
+export type SecOverview = {
+  generated_at: string;
+  attention: SecOverviewAttentionItem[];
+  advisories: SecOverviewAdvisories;
+  configuration: { drift: SecOverviewDrift; hardening: SecOverviewHardening };
+  fixes: { items: SecOverviewFix[]; missing: string[] };
+  notifications: { state: SecOverviewSourceState; open_critical_unacked: number; items: SecOverviewNotification[] };
+  coverage: SecOverviewCoverageRow[];
 };
 
 // ── Iris AI ───────────────────────────────────────────────────────────────
