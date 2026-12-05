@@ -51,6 +51,11 @@ var envDocsExempt = map[string]string{
 	// chhttp.go. When tracker 207 ships and its row is deleted, delete this
 	// entry with it.
 	"TOO_MANY_BYTES": "ClickHouse exception name (code 307) cited in tracker 207 — a third-party error identifier, not an env switch",
+	// The PLANNED engine flag of significance PR 4 (tracker 520: "opening rule
+	// behind CORR_SIGNIFICANCE default OFF"). The tracker names it as future
+	// work, not as a switch an operator can set today. PR 4 wires it in
+	// src/correlation; delete this entry in that change.
+	"CORR_SIGNIFICANCE": "planned significance PR 4 flag named in tracker 520 as not-yet-built work; delete when PR 4 wires it",
 }
 
 var upperSnakeRe = regexp.MustCompile(`[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+`)
