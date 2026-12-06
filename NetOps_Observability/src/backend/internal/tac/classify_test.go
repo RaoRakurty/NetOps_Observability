@@ -72,7 +72,7 @@ func TestClassifyTable(t *testing.T) {
 		},
 		{
 			name:           "config change",
-			ev:             Evidence{Alerts: []string{"ConfigChanged"}, LogLines: []string{"%SYS-5-CONFIG_I: Configured from console"}},
+			ev:             Evidence{LogLines: []string{"%SYS-5-CONFIG_I: Configured from console"}},
 			want:           "config-change",
 			wantClassified: true,
 		},

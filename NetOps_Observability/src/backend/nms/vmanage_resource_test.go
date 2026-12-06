@@ -111,7 +111,9 @@ func TestNodeRoleNamesControllerNodes(t *testing.T) {
 	}
 }
 
-func TestResourceThresholdAlarmsMapAndClear(t *testing.T) {
+// The second row is the same CPU_Usage alarm re-read after vManage ended it: it
+// stays the raise (tracker 524). The return to normal is the cpu-usage EVENT.
+func TestResourceThresholdAlarmsMap(t *testing.T) {
 	raw := []byte(`{"data":[
 	 {"uuid":"u1","rule_name_display":"CPU_Usage","eventname":"cpu-usage","component":"System","severity":"Critical","entry_time":1,"active":true,"devices":[{"system-ip":"10.255.255.51"}],"values":[{"host-name":"vEdge-51"}]},
 	 {"uuid":"u1","rule_name_display":"CPU_Usage","eventname":"cpu-usage","component":"System","severity":"Critical","entry_time":2,"active":false,"devices":[{"system-ip":"10.255.255.51"}],"values":[{"host-name":"vEdge-51"}]},
@@ -127,7 +129,7 @@ func TestResourceThresholdAlarmsMapAndClear(t *testing.T) {
 	}
 	want := []struct{ kind, res string }{
 		{"device_resource_anomaly", "cpu"},
-		{"device_resource_anomaly_clear", "cpu"},
+		{"device_resource_anomaly", "cpu"},
 		{"device_resource_anomaly", "memory"},
 		{"controller_alarm", ""}, // Disk_Usage stays unclassified (vmanageUnclassifiedAlarms)
 	}

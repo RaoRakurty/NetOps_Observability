@@ -219,6 +219,13 @@ SETTINGS index_granularity = 8192`,
     layer_coverage   String DEFAULT '{}',
     app_impact       String DEFAULT '{}',
     attribution      String DEFAULT '{}',
+    significance_current LowCardinality(String) DEFAULT '',
+    significance_peak    LowCardinality(String) DEFAULT '',
+    problem_basis        LowCardinality(String) DEFAULT '',
+    reclass_reason       LowCardinality(String) DEFAULT '',
+    problem_since        Nullable(DateTime64(3)),
+    first_fault_at       Nullable(DateTime64(3)),
+    first_impact_at      Nullable(DateTime64(3)),
     merged_into      Nullable(UUID),
     created_at       DateTime64(3) DEFAULT now64(3)
 )
@@ -245,6 +252,23 @@ ORDER BY (tenant_id, correlation_id, version)`,
 		// churns a version), consumed by the RCA report/render.
 		`ALTER TABLE netops.corr_objects
     ADD COLUMN IF NOT EXISTS attribution String DEFAULT '{}' AFTER app_impact`,
+
+		// Significance PR 4 (tracker 520, owner decisions 2026-12-05): is this
+		// object a Problem, why, and since when — written by the engine only with
+		// CORR_SIGNIFICANCE on. '' / NULL = NOT EVALUATED (every row before PR 4
+		// and every flag-off row); readers fall back to today's rule. Narrow
+		// columns, NOT in content_hash. They MUST converge before the engine
+		// writes them: the engine inserts with input_format_skip_unknown_fields=1,
+		// so a column the table lacks is dropped silently — deploy the api first.
+		// They run BEFORE the corr_objects_latest replace below so the SELECT *
+		// view is rebuilt with them on the same boot.
+		`ALTER TABLE netops.corr_objects ADD COLUMN IF NOT EXISTS significance_current LowCardinality(String) DEFAULT '' AFTER attribution`,
+		`ALTER TABLE netops.corr_objects ADD COLUMN IF NOT EXISTS significance_peak LowCardinality(String) DEFAULT '' AFTER significance_current`,
+		`ALTER TABLE netops.corr_objects ADD COLUMN IF NOT EXISTS problem_basis LowCardinality(String) DEFAULT '' AFTER significance_peak`,
+		`ALTER TABLE netops.corr_objects ADD COLUMN IF NOT EXISTS reclass_reason LowCardinality(String) DEFAULT '' AFTER problem_basis`,
+		`ALTER TABLE netops.corr_objects ADD COLUMN IF NOT EXISTS problem_since Nullable(DateTime64(3)) AFTER reclass_reason`,
+		`ALTER TABLE netops.corr_objects ADD COLUMN IF NOT EXISTS first_fault_at Nullable(DateTime64(3)) AFTER problem_since`,
+		`ALTER TABLE netops.corr_objects ADD COLUMN IF NOT EXISTS first_impact_at Nullable(DateTime64(3)) AFTER first_fault_at`,
 
 		// P2 structural fix (docs/scale/P2_STEP5_2P5K_VERDICT_2026-08-29 §3):
 		// `hypotheses` is 46.01 of corr_objects' 48.9 GiB uncompressed (94 %), so
@@ -309,7 +333,14 @@ LIMIT 1 BY tenant_id, correlation_id`,
     debug_excluded   UInt8 DEFAULT 0,
     low_authority    UInt8 DEFAULT 0,
     chaos_fixture    LowCardinality(String) DEFAULT '',
-    seam_type        LowCardinality(String) DEFAULT ''
+    seam_type        LowCardinality(String) DEFAULT '',
+    significance_current LowCardinality(String) DEFAULT '',
+    significance_peak    LowCardinality(String) DEFAULT '',
+    problem_basis        LowCardinality(String) DEFAULT '',
+    reclass_reason       LowCardinality(String) DEFAULT '',
+    problem_since        Nullable(DateTime64(3)),
+    first_fault_at       Nullable(DateTime64(3)),
+    first_impact_at      Nullable(DateTime64(3))
 )
 ENGINE = ReplacingMergeTree(created_at)
 PARTITION BY (tenant_id)
@@ -347,6 +378,18 @@ ORDER BY (tenant_id, correlation_id)`,
 		// they are merely unlabelled, and the reconciler's drift repair
 		// (CorrCurrentNarrowInsertPrefix) re-projects them with the real value.
 		`ALTER TABLE netops.corr_current ADD COLUMN IF NOT EXISTS seam_type LowCardinality(String) DEFAULT '' AFTER chaos_fixture`,
+
+		// Significance PR 4: the same seven columns projected onto corr_current, so
+		// the Problems list reads them without touching history. The reconciler
+		// (CorrCurrentNarrowInsertPrefix) copies them from history like every other
+		// projected column; '' / NULL on rows written before them = not evaluated.
+		`ALTER TABLE netops.corr_current ADD COLUMN IF NOT EXISTS significance_current LowCardinality(String) DEFAULT '' AFTER seam_type`,
+		`ALTER TABLE netops.corr_current ADD COLUMN IF NOT EXISTS significance_peak LowCardinality(String) DEFAULT '' AFTER significance_current`,
+		`ALTER TABLE netops.corr_current ADD COLUMN IF NOT EXISTS problem_basis LowCardinality(String) DEFAULT '' AFTER significance_peak`,
+		`ALTER TABLE netops.corr_current ADD COLUMN IF NOT EXISTS reclass_reason LowCardinality(String) DEFAULT '' AFTER problem_basis`,
+		`ALTER TABLE netops.corr_current ADD COLUMN IF NOT EXISTS problem_since Nullable(DateTime64(3)) AFTER reclass_reason`,
+		`ALTER TABLE netops.corr_current ADD COLUMN IF NOT EXISTS first_fault_at Nullable(DateTime64(3)) AFTER problem_since`,
+		`ALTER TABLE netops.corr_current ADD COLUMN IF NOT EXISTS first_impact_at Nullable(DateTime64(3)) AFTER first_fault_at`,
 
 		// One-time backfill from history (idempotent: the NOT IN makes a re-run a
 		// no-op). Sanctioned #100 shape: the FOLD picks narrow keys only; the wide

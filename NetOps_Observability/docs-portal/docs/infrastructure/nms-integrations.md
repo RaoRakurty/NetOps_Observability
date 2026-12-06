@@ -95,6 +95,10 @@ Some typed events report routine activity, not a fault. They arrive at the lowes
 
 An OMP peer report is bound to the edge that lost the vSmart, not to the vSmart that reported it, and only `down` is a loss: `up` is its recovery.
 
+A Catalyst SD-WAN Manager alarm takes its direction from its rule, or from its own new-state value for a rule that reports both directions (interface, vBond and OMP state changes). The controller clears an alarm by raising another one, such as the matching *Up* rule, so a fault alarm stays a fault even when it had already cleared by the time Correlix read it, and its recovery is the alarm that cleared it. A generic controller alarm that had already ended arrives at the lowest severity.
+
+Correlix reads the controller's alarms; it cannot make the controller raise them. If the alarm stream stays empty for days while the event stream keeps reporting BFD or control-connection changes, check the controller's own alarm service.
+
 A device's configuration-change notification (CISCO-CONFIG-MAN-MIB) that only copied the configuration out — to a terminal, a local file or a backup server — is a configuration **read**. It is counted and is not evidence; only a copy into the running or startup configuration is a change.
 
 Catalyst Center, Meraki, NDFC, Prime and Versa have no recorded payloads yet, so only the identifiers their documented samples carry have rows today. Their other alarms arrive as generic controller alarms until a row is added.

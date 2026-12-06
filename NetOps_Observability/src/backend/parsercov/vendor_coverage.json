@@ -67,21 +67,21 @@
       "display_name": "Cisco",
       "lanes": {
         "snmptrap": {
-          "fixtures": 16,
+          "fixtures": 18,
           "mib_nodes": 1099,
           "mibs": 14,
           "rules": {
-            "doc_claimed": 20,
+            "doc_claimed": 22,
             "lab_validated": 1,
             "unrated": 1
           },
           "trap_definitions": 16
         },
         "syslog": {
-          "fixtures": 58,
+          "fixtures": 61,
           "grammars": 27,
           "rules": {
-            "doc_claimed": 14,
+            "doc_claimed": 15,
             "lab_validated": 9,
             "unrated": 13
           }
@@ -380,8 +380,8 @@
       "lanes": {
         "snmptrap": {
           "fixtures": 20,
-          "mib_nodes": 1781,
-          "mibs": 26,
+          "mib_nodes": 1853,
+          "mibs": 28,
           "rules": {
             "doc_claimed": 7,
             "unrated": 7

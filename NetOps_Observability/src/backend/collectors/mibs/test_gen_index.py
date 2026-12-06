@@ -381,6 +381,29 @@ def test_the_ietf_modules_replaced_the_cisco_extracts(fetch_env):
                     f"rest of the line becomes live tokens: {line!r}")
 
 
+def test_the_vrrp_modules_are_the_rfc_text_and_hsrp_is_absent():
+    """Tracker 525: VRRP-MIB is RFC 2787 and VRRPV3-MIB is RFC 6527, extracted from
+    the RFC text. The mirrors' VRRP-MIB is a 2006 Internet-Draft ("RFC XXXX") and
+    must never land here; CISCO-HSRP-MIB stays out (tracker 390)."""
+    for name, rfc, updated in (("VRRP-MIB", "2787", '"200003030000Z"'),
+                               ("VRRPV3-MIB", "6527", '"201202130000Z"')):
+        with open(os.path.join(gen.VENDORED, name), encoding="ascii") as fh:
+            text = fh.read()
+        assert f"RFC {rfc}" in text and "trustee.ietf.org/license-info" in text
+        assert f"{name} DEFINITIONS ::= BEGIN" in text
+        assert f"LAST-UPDATED {updated}" in text, f"{name} is not the RFC {rfc} module"
+        assert "RFC XXXX" not in text, f"{name} is the Internet-Draft, not the RFC"
+        header = text.split(f"{name} DEFINITIONS ::= BEGIN", 1)[0]
+        for lineno, line in enumerate(header.split("\n"), 1):
+            if line.startswith("--"):
+                assert line.count("--") == 1, f"{name}:{lineno}: {line!r}"
+    assert not os.path.exists(os.path.join(gen.VENDORED, "CISCO-HSRP-MIB"))
+    assert "CISCO-HSRP-MIB" not in gen.FETCH_PINS and "CISCO-HSRP-MIB" not in gen.DEFAULT_MIBS
+    assert {"1.3.6.1.2.1.68", "1.3.6.1.2.1.207"} <= set(gen.NETSNMP_ROOTS)
+    # Not via pysmi: it would resolve the draft from a mirror.
+    assert "VRRP-MIB" not in gen.DEFAULT_MIBS and "VRRPV3-MIB" not in gen.DEFAULT_MIBS
+
+
 # ══ tracker 387: one commit, and one symbol in many modules ══════════════════
 
 #: Owner D4. Cisco's own repo, at an exact commit: a branch name would let the

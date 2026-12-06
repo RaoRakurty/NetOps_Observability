@@ -5,6 +5,7 @@ package nms
 
 import (
 	"encoding/json"
+	"sort"
 	"strings"
 	"time"
 )
@@ -42,22 +43,27 @@ func (VManageTransformer) Transform(tenant, integrationID string, raw []byte) (B
 	if err := json.Unmarshal(raw, &resp); err != nil {
 		return Batch{}, err
 	}
+	// vManage answers newest first. A fault and the alarm that cleared it often
+	// arrive in one poll, and the state tracker folds facts in arrival order, so
+	// they are emitted oldest first: down, then up — never the reverse.
+	sort.SliceStable(resp.Data, func(i, j int) bool { return resp.Data[i].EntryTime < resp.Data[j].EntryTime })
 	var b Batch
 	for _, a := range resp.Data {
-		// Canonical kind from the stable rule key (vmanage_kinds.go); a rule the
-		// table does not know is the generic controller alarm.
+		// Canonical kind and direction from the keyed table alone
+		// (vmanage_kinds.go); a rule the table does not know is the generic
+		// controller alarm. `active` is NOT a direction (tracker 524,
+		// vmAlarmKind): an alarm read after it cleared is still the fault it
+		// reported, and its clear is the alarm that cleared it.
 		net, stateKind := vmanageUnkeyed()
-		recovery := !a.Active
+		recovery, isActivity, keyed := false, false, false
 		resource := ""
-		if k, ok := vmanageAlarmKind(a.RuleDisp); ok {
-			net, stateKind, resource = k.Kind, k.StateKind, k.Resource
-			if k.Recovery {
-				recovery = true
-			}
-			if net == "link_state_change" {
-				if st := strings.ToLower(vmValue(a.Values, "new-state", "if-oper-status", "if-admin-status")); st == "up" {
-					recovery = true
-				}
+		if k, rec, act, ok := vmanageAlarmDirection(a.RuleDisp, a.Values); ok {
+			keyed = true
+			net, stateKind, resource, recovery = k.Kind, k.StateKind, k.Resource, rec
+			if act {
+				// A both-ways rule whose new state is neither up nor down: a
+				// session still changing — activity, never a loss.
+				net, stateKind, resource, isActivity = kindControllerActivity, "", "", true
 			}
 		}
 		systemIP := firstNonEmpty(a.SystemIP, vmValue(a.Devices, "system-ip"))
@@ -89,17 +95,31 @@ func (VManageTransformer) Transform(tenant, integrationID string, raw []byte) (B
 			e.CorrelationHints["resource"] = resource
 		}
 		if recovery {
-			// A cleared alarm is a RECOVERY, not a fault: before 2026-10-25 it
-			// was emitted under the fault kind with the vendor's original
-			// severity, so a cleared Critical arrived as crit evidence. It now
-			// takes the engine's clear convention and its own dedupe identity
-			// (vManage may reuse the alarm uuid when the alarm clears).
+			// A recovery alarm (an *_Up rule, a new-state=up change) takes the
+			// engine's clear convention at info: it is not fault evidence.
 			e.NormalizedEventType += "_clear"
 			e.Severity = "info"
 			e.EvidenceRole = RoleSupporting
 			e.CorrelationHints["transition"] = "recovery"
-			if e.EventID != "" {
-				e.EventID += ":clear"
+		}
+		if isActivity {
+			e.Severity = "info"
+			e.EvidenceRole = RoleSupporting
+			e.CorrelationHints["significance"] = "activity"
+		}
+		if !a.Active {
+			// Context only: the alarm had already ended when it was read. It
+			// changes neither kind nor direction.
+			e.CorrelationHints["alarm_state"] = "cleared"
+			if !keyed {
+				// An UNCLASSIFIED alarm that had already ended (vManage ends its
+				// informational alarms at once: serial-file uploads, CSRs, root
+				// chains — all stamped Critical) is kept as an info node, so it
+				// can join a grounded component but never opens a case alone.
+				// Until tracker 524 it became controller_alarm_clear, a kind no
+				// table names. What an unclassified alarm may open is the
+				// significance registry's decision, not the connector's.
+				e.Severity = "info"
 			}
 		}
 		e.DedupeKey = DedupeKey(e)
@@ -108,7 +128,7 @@ func (VManageTransformer) Transform(tenant, integrationID string, raw []byte) (B
 		// The same alarm is also a STATE fact when it's up/down-shaped.
 		if stateKind != "" {
 			cur := "down"
-			if recovery { // a cleared alarm, an *_Up rule or an interface back up
+			if recovery { // an *_Up rule or a new-state=up change
 				cur = "up"
 			}
 			b.States = append(b.States, ControllerState{

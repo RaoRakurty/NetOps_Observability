@@ -9,7 +9,7 @@ sidebar_position: 40
 
 # Built-in alert rules
 
-Correlix ships 205 alert rules and evaluates them continuously against the metric store. They are defined in `src/config/rules.yaml` (device and interface conditions) and `src/config/rules-scale-slo.yaml` (platform self-health). Edit either file and restart `vmalert` to change them.
+Correlix ships 199 alert rules and evaluates them continuously against the metric store. They are defined in `src/config/rules.yaml` (device and interface conditions) and `src/config/rules-scale-slo.yaml` (platform self-health). Edit either file and restart `vmalert` to change them.
 
 ## Delivery tiers
 
@@ -81,11 +81,11 @@ These are the conditions that wake somebody up. Each one means telemetry is bein
 | `FanFailed` | critical |  | &#123;&#123; $labels.device &#125;&#125; fan&#123;&#123; $labels.index &#125;&#125; state &#123;&#123; $value &#125;&#125; (failed/warning) |
 | `PowerSupplyFailed` | critical |  | &#123;&#123; $labels.device &#125;&#125; PSU&#123;&#123; $labels.index &#125;&#125; state &#123;&#123; $value &#125;&#125; (failed/warning) |
 | `GenericSensorAnomaly` | info |  | &#123;&#123; $labels.device &#125;&#125; ENTITY sensor&#123;&#123; $labels.index &#125;&#125; anomaly (z&gt;4) |
-| `OpticRxPowerLow` | warning |  | &#123;&#123; $labels.device &#125;&#125; if&#123;&#123; $labels.index &#125;&#125; optic Rx &#123;&#123; $value &#125;&#125;dBm low |
-| `OpticRxPowerCritical` | critical |  | &#123;&#123; $labels.device &#125;&#125; if&#123;&#123; $labels.index &#125;&#125; optic Rx &#123;&#123; $value &#125;&#125;dBm — LOS imminent |
-| `OpticTxPowerLow` | warning |  | &#123;&#123; $labels.device &#125;&#125; if&#123;&#123; $labels.index &#125;&#125; optic Tx &#123;&#123; $value &#125;&#125;dBm low (failing laser) |
-| `OpticTemperatureHigh` | warning |  | &#123;&#123; $labels.device &#125;&#125; if&#123;&#123; $labels.index &#125;&#125; transceiver &#123;&#123; $value &#125;&#125;C |
-| `OpticBiasDrift` | info |  | &#123;&#123; $labels.device &#125;&#125; if&#123;&#123; $labels.index &#125;&#125; optic bias drift |
+| `OpticRxPowerLow` | warning |  | &#123;&#123; $labels.device &#125;&#125; &#123;&#123; $labels.port &#125;&#125; optic Rx &#123;&#123; $value &#125;&#125;dBm low |
+| `OpticRxPowerCritical` | critical |  | &#123;&#123; $labels.device &#125;&#125; &#123;&#123; $labels.port &#125;&#125; optic Rx &#123;&#123; $value &#125;&#125;dBm — LOS imminent |
+| `OpticTxPowerLow` | warning |  | &#123;&#123; $labels.device &#125;&#125; &#123;&#123; $labels.port &#125;&#125; optic Tx &#123;&#123; $value &#125;&#125;dBm low (failing laser) |
+| `OpticTemperatureHigh` | warning |  | &#123;&#123; $labels.device &#125;&#125; &#123;&#123; $labels.port &#125;&#125; transceiver &#123;&#123; $value &#125;&#125;C |
+| `OpticBiasDrift` | info |  | &#123;&#123; $labels.device &#125;&#125; &#123;&#123; $labels.port &#125;&#125; optic bias drift |
 | `BGPSessionDown` | critical |  | &#123;&#123; $labels.device &#125;&#125; BGP peer &#123;&#123; $labels.peer &#125;&#125;&#123;&#123; if $labels.vrf &#125;&#125; in &#123;&#123; $labels.vrf &#125;&#125;&#123;&#123; end &#125;&#125; not established |
 | `BGPPeerNotEstablished` | warning |  | &#123;&#123; $labels.device &#125;&#125; BGP peer &#123;&#123; $labels.peer &#125;&#125;&#123;&#123; if $labels.vrf &#125;&#125; in &#123;&#123; $labels.vrf &#125;&#125;&#123;&#123; end &#125;&#125; has not been established at any point in the last 7 days (a configured neighbour that cannot connect) |
 | `BGPPeerFlapping` | warning |  | &#123;&#123; $labels.device &#125;&#125; BGP peer &#123;&#123; $labels.peer &#125;&#125; flapping |
@@ -97,24 +97,18 @@ These are the conditions that wake somebody up. Each one means telemetry is bein
 | `OSPFAdjacencyFlapping` | warning |  | &#123;&#123; $labels.device &#125;&#125; OSPF neighbor &#123;&#123; $labels.neighbor &#125;&#125; flapping |
 | `ISISAdjacencyDown` | critical |  | &#123;&#123; $labels.device &#125;&#125; IS-IS adjacency to &#123;&#123; $labels.isis_neighbor &#125;&#125; on &#123;&#123; $labels.ifName &#125;&#125; not up |
 | `ISISAdjacencyFlapping` | warning |  | &#123;&#123; $labels.device &#125;&#125; IS-IS adjacency to &#123;&#123; $labels.isis_neighbor &#125;&#125; flapping |
-| `RouteTableShrink` | critical |  | &#123;&#123; $labels.device &#125;&#125; RIB shrank &gt;500 routes/10m |
-| `FIBNearCapacity` | warning |  | &#123;&#123; $labels.device &#125;&#125; FIB/TCAM &gt;90% (blackhole risk) |
 | `TrafficZScoreAnomalyIn` | info |  | &#123;&#123; $labels.device &#125;&#125; if&#123;&#123; $labels.index &#125;&#125; inbound traffic anomaly (z&gt;3) |
 | `TrafficDropAnomaly` | warning |  | &#123;&#123; $labels.device &#125;&#125; if&#123;&#123; $labels.index &#125;&#125; traffic collapsed while up (z&lt;-3) |
 | `SustainedLinkGrowth` | info |  | &#123;&#123; $labels.device &#125;&#125; if&#123;&#123; $labels.index &#125;&#125; sustained &gt;70% — plan upgrade |
 | `MemoryLeakTrend` | warning |  | &#123;&#123; $labels.device &#125;&#125; memory +&#123;&#123; $value &#125;&#125;pp/6h — possible leak |
 | `StorageWillFill24h` | warning |  | &#123;&#123; $labels.device &#125;&#125; storage&#123;&#123; $labels.index &#125;&#125; projected full &lt;24h |
 | `CPUBaselineRising` | info |  | &#123;&#123; $labels.device &#125;&#125; baseline CPU rising +&#123;&#123; $value &#125;&#125;pp/12h |
-| `TunnelDown` | critical |  | Tunnel &#123;&#123; $labels.tunnel &#125;&#125; DOWN |
+| `TunnelDown` | critical |  | &#123;&#123; $labels.device &#125;&#125; has &#123;&#123; $value &#125;&#125; SD-WAN tunnel(s) down (BFD sessions not up), above its lowest count in the last 7 days |
 | `TunnelLatencyHigh` | warning |  | Tunnel &#123;&#123; $labels.tunnel &#125;&#125; latency &#123;&#123; $value &#125;&#125;ms &gt; SLA |
 | `TunnelLatencyCritical` | critical |  | Tunnel &#123;&#123; $labels.tunnel &#125;&#125; latency &#123;&#123; $value &#125;&#125;ms — SLA breach |
 | `TunnelJitterHigh` | warning |  | Tunnel &#123;&#123; $labels.tunnel &#125;&#125; jitter &#123;&#123; $value &#125;&#125;ms (voice/video risk) |
 | `TunnelLossHigh` | critical |  | Tunnel &#123;&#123; $labels.tunnel &#125;&#125; loss &#123;&#123; $value &#125;&#125;% — SLA breach |
 | `TunnelLatencyAnomaly` | info |  | Tunnel &#123;&#123; $labels.tunnel &#125;&#125; latency anomaly (z&gt;3) |
-| `AuthFailureBurst` | warning |  | &#123;&#123; $labels.device &#125;&#125; &#123;&#123; $value &#125;&#125; auth failures/s (brute force?) |
-| `AuthFailureCritical` | critical |  | &#123;&#123; $labels.device &#125;&#125; sustained login failures — credential attack |
-| `ConfigChanged` | info |  | &#123;&#123; $labels.device &#125;&#125; running-config changed |
-| `PortAuthFailure` | warning |  | &#123;&#123; $labels.device &#125;&#125; if&#123;&#123; $labels.index &#125;&#125; 802.1X failures |
 | `TLSServedCertExpiringSoon` | warning |  | &#123;&#123; $labels.endpoint &#125;&#125; is SERVING a TLS certificate that expires in under 24h — the loading service needs a reload/restart to pick up the re-minted SVID |
 | `TLSServedCertExpiryCritical` | critical |  | &#123;&#123; $labels.endpoint &#125;&#125; serves a certificate expiring in under 6h — clients of this endpoint WILL start failing; reload/restart it now |
 | `TLSClientCertExpiringSoon` | warning |  | &#123;&#123; $labels.identity &#125;&#125; is presenting a client certificate that expires in under 48h — it loaded its SVID at start and has not picked up the re-mint; run scripts/rotate-tls-services.sh or restart that service |

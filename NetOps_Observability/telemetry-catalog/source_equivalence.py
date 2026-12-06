@@ -83,8 +83,8 @@ CONNECTOR_FILES: dict[str, tuple[str, ...]] = {
 _MAP_VALUE_KIND = re.compile(r':\s*"((?:controller|wireless|device)_[a-z_]+)"')
 _RETURN_KIND = re.compile(r'return\s+"((?:controller|wireless|device)_[a-z_]+)"')
 # A connector's canonical kind TABLE (e.g. nms/vmanage_kinds.go, E2a): entries
-# written down("kind", …) / up("kind", …) or Kind: "kind".
-_TABLE_KIND = re.compile(r'(?:\b(?:down|up)\(|(?<![A-Za-z])Kind:\s*)"([a-z][a-z_]+)"')
+# written down("kind", …) / up("kind", …) / changed("kind", …) or Kind: "kind".
+_TABLE_KIND = re.compile(r'(?:\b(?:down|up|changed)\(|(?<![A-Za-z])Kind:\s*)"([a-z][a-z_]+)"')
 # A connector's own keyed row (significance PR 1): `"<type id>": {Kind: "kind"`.
 _KEYED_ROW_KIND = re.compile(r'"[^"\n]+":\s*\{Kind:\s*"([a-z][a-z_]+)"')
 _REGISTRY_RE = re.compile(r'\breg\("([a-z0-9_]+)"')

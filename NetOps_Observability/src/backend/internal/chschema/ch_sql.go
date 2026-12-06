@@ -70,7 +70,9 @@ const corrCurrentInsertHead = `INSERT INTO netops.corr_current
     (tenant_id, correlation_id, version, state, window_start, window_end,
      top_hypothesis, top_confidence, verdict_tier, evidence_missing, affected,
      signal_count, node_count, engine_version, catalog_version, merged_into,
-     created_at, owner, plane_count, debug_excluded, low_authority, seam_type)
+     created_at, owner, plane_count, debug_excluded, low_authority, seam_type,
+     significance_current, significance_peak, problem_basis, reclass_reason,
+     problem_since, first_fault_at, first_impact_at)
 SELECT o.tenant_id, o.correlation_id, o.version, o.state, o.window_start, o.window_end,
        o.top_hypothesis, o.top_confidence, o.verdict_tier, o.evidence_missing, o.affected,
        o.signal_count, o.node_count, o.engine_version, o.catalog_version, o.merged_into,
@@ -85,7 +87,12 @@ const corrCurrentInsertTail = `
        -- per page. Done ONCE here, on the repair path that already reads the
        -- blob, so a row this reconciler writes carries the grounded seam type
        -- instead of the '' an un-backfilled row would keep.
-       JSONExtractString(o.hypotheses,'grounding_context','seams',1,'seam_type')
+       JSONExtractString(o.hypotheses,'grounding_context','seams',1,'seam_type'),
+       -- Significance PR 4: copied from history verbatim (narrow columns, the
+       -- engine's own decision). A repair that left them out would blank the
+       -- projection's Problem state, since corr_current is latest-row-wins.
+       o.significance_current, o.significance_peak, o.problem_basis, o.reclass_reason,
+       o.problem_since, o.first_fault_at, o.first_impact_at
   FROM netops.corr_objects AS o
  WHERE (o.tenant_id, o.correlation_id, o.version, o.created_at) IN (`
 

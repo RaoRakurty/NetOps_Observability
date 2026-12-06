@@ -9,8 +9,8 @@
 # Python screen admit exactly the same lines.
 #
 #   rules_hash : 86da33ecc7b6348438aaeb01c53ba4ea6d86b4970d4a2ffbfcdfb264d84595a4
-#   cases      : 221 (215 fixture corpus and vendor packs + 6 hand)
-#   admitted   : 142 / 221 (79 correctly rejected)
+#   cases      : 224 (218 fixture corpus and vendor packs + 6 hand)
+#   admitted   : 145 / 224 (79 correctly rejected)
 #
 # Run (from the repo root). Keep every dollar sign out of this file:
 # Vector interpolates environment variables in the raw config TEXT,
@@ -1475,6 +1475,54 @@ tests:
         type: log
         log_fields:
           message: "%Viptela-vEdge-1-ftmd-6-INFO-1400002: Notification: bfd-state-change severity-level:major host-name:\"vEdge-1\" system-ip:192.0.2.1 local-color:\"mpls\" remote-color:\"biz-internet\" new-state:up deleted:\"false\" flap-reason:na"
+          appname: "FTMD"
+          severity: "notice"
+          hostname: "vEdge-1"
+    outputs:
+      - extract_from: syslog_admission_stamp
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
+  - name: "pack cisco_sdwan: a BFD session in RFC 5880 AdminDown is activity, not a loss"
+    inputs:
+      - insert_at: syslog_admission_stamp
+        type: log
+        log_fields:
+          message: "%Viptela-vEdge-1-ftmd-6-INFO-1400002: Notification: bfd-state-change severity-level:major host-name:\"vEdge-1\" system-ip:192.0.2.1 local-color:\"mpls\" remote-color:\"biz-internet\" new-state:admin-down deleted:\"false\" flap-reason:na"
+          appname: "FTMD"
+          severity: "notice"
+          hostname: "vEdge-1"
+    outputs:
+      - extract_from: syslog_admission_stamp
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
+  - name: "pack cisco_sdwan: an on-demand tunnel torn down after its idle timeout is activity, not a loss"
+    inputs:
+      - insert_at: syslog_admission_stamp
+        type: log
+        log_fields:
+          message: "%Viptela-vEdge-1-ftmd-6-INFO-1400002: Notification: bfd-state-change severity-level:major host-name:\"vEdge-1\" system-ip:192.0.2.1 local-color:\"mpls\" remote-color:\"biz-internet\" new-state:down deleted:\"true\" flap-reason:ondemand-idle-timeout-delete"
+          appname: "FTMD"
+          severity: "notice"
+          hostname: "vEdge-1"
+    outputs:
+      - extract_from: syslog_admission_stamp
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
+              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
+  - name: "pack cisco_sdwan: a deleted BFD session is still a loss (a TLOC withdrawn after a control loss deletes it too)"
+    inputs:
+      - insert_at: syslog_admission_stamp
+        type: log
+        log_fields:
+          message: "%Viptela-vEdge-1-ftmd-6-INFO-1400002: Notification: bfd-state-change severity-level:major host-name:\"vEdge-1\" system-ip:192.0.2.1 local-color:\"mpls\" remote-color:\"biz-internet\" new-state:down deleted:\"true\" flap-reason:bfd-deleted"
           appname: "FTMD"
           severity: "notice"
           hostname: "vEdge-1"

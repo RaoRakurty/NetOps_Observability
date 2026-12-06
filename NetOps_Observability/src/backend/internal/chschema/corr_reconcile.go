@@ -157,15 +157,23 @@ const CorrOrphanCloseMarker = "reconciler/orphan-close"
 // versions into a closing version (state='closed', version+1, fresh
 // created_at). Wide columns are carried VERBATIM — no fold in this literal
 // (#100 rule 2: the fold lives in CorrOrphanClosePickSQL, narrow keys only).
+// "Every" is enforced: TestOrphanCloseCarriesEveryHistoryColumn derives the
+// column set from the corr_objects CREATE, which is how `attribution` (path
+// causality P2) was found missing here when significance PR 4 added its seven
+// columns — the janitor's closing version used to reset it to '{}'.
 const corrOrphanCloseInsertHead = `INSERT INTO netops.corr_objects
     (tenant_id, correlation_id, version, state, window_start, window_end, trigger_signal,
      top_hypothesis, top_confidence, verdict_tier, hypotheses, evidence_missing, affected,
      signal_count, node_count, engine_version, topology_version, catalog_version,
-     layer_coverage, app_impact, merged_into, created_at)
+     layer_coverage, app_impact, attribution, merged_into,
+     significance_current, significance_peak, problem_basis, reclass_reason,
+     problem_since, first_fault_at, first_impact_at, created_at)
 SELECT tenant_id, correlation_id, version + 1, 'closed', window_start, window_end, trigger_signal,
        top_hypothesis, top_confidence, verdict_tier, hypotheses, evidence_missing, affected,
        signal_count, node_count, '` + CorrOrphanCloseMarker + `', topology_version, catalog_version,
-       layer_coverage, app_impact, merged_into, now64(3)
+       layer_coverage, app_impact, attribution, merged_into,
+       significance_current, significance_peak, problem_basis, reclass_reason,
+       problem_since, first_fault_at, first_impact_at, now64(3)
   FROM netops.corr_objects
  WHERE (tenant_id, correlation_id, version, created_at) IN (`
 
