@@ -1,0 +1,1425 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Correlix
+
+"""Significance registry — stage [1]: what each signal kind MEANS (significance PR 3).
+
+Owner decisions 2026-12-05 (tracker 520, all eight approved as recommended; design of
+record: the "Finalized design" of the significance review). This module is the typed,
+per-kind registry the design asks for: ONE row for every kind the engine can receive,
+saying what the kind is (protocol truth) and how it is handled (operational policy).
+No text heuristic anywhere: a kind is looked up by its exact name, a variant by a
+closed attrs key (`signals.CLAUSE_ATTR_KEYS`), and a kind with no row is UNKNOWN.
+
+SHADOW ONLY (PR 3). Nothing in the engine reads a row to decide anything. The two
+counters at the bottom ("would open an object", "would be a Problem") evaluate the
+design's opening rule and Problem basis beside the live stage [5] decision and are
+exported as metrics; no template, gate, verdict, object hash, `evidence_missing` or
+ENGINE_SEMVER moves. The registry digest is exported (/healthz `significance`, metric
+`corr_significance_registry_info`) but is NOT part of `engine.engine_version` yet:
+PR 4 (behind `CORR_SIGNIFICANCE`, ENGINE_SEMVER 3.13.0) joins it to the config hash.
+
+THE FIELDS (design "Registry → Fields per row")
+  protocol truth (code, never tenant-editable): `cls`, `required_attrs`,
+      `prerequisite`, `lifecycle` (the clear rule) and `rca`.
+  operational policy (PR 9 makes these tenant-editable): `visibility`,
+      `correlation_eligible`, `problem`, `notify`, `maintenance`, `dwell`.
+  The five visibility flags that replace a "noise" class: visibility,
+  correlation_eligible, problem, rca, notify.
+  provenance and evidence: `authority` (the lanes that may state the kind, as
+  `signals.Source` values), `severity` (where its normalized severity comes from),
+  `scope` (blast-radius unit), `evidence` (RFC / MIB / vendor document),
+  `confidence` (mapping confidence), `fixture_status` + `fixture`.
+  Origin key (every row, design): (tenant, origin_device, canonical entity key) —
+  `ORIGIN_KEY`, the E1 origin-observer identity.
+
+CLEARS. The engine's lifecycle convention is structural: `build_nodes` skips every
+`<kind>_clear`, so a clear is never a node, evidence or a witness. A `<kind>_clear`
+whose base kind has a row resolves to a derived CLEAR row (design row 12, "lifecycle
+clear"); one whose base has no row is UNKNOWN like any other unmapped kind. Two
+recovery kinds arrive under names that are NOT `_clear` (`cloud_bgp_session_up`,
+`cloud_vpn_tunnel_up`, coverage audit D14): they have explicit CLEAR rows here, and
+the rename that would stop them being live nodes moves objects, so it waits for PR 4.
+
+TOTALITY is CI-enforced (`test_significance_registry.py`): every kind any lane can put
+on the spine — `coverage.EMITTED_KINDS`, the syslog / trap / port rule table and its
+clear kinds, the cloud lane's `CLOUD_KINDS`, the controller lane's entity table and the
+connectors' closed vocabulary (`nms/generic.go genericKinds`, `nms/wireless_events.go`)
+with their clears, the A4 proactive checks and the wireless onboarding episodes — must
+resolve to a registered row, and every row must declare its fixture.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass, field, fields, replace
+from enum import Enum
+from typing import Protocol
+
+from signals import CLAUSE_ATTR_KEYS, Severity, Signal, Source, clause_attr
+
+# ── vocabularies ─────────────────────────────────────────────────────────────
+
+
+class SemanticClass(str, Enum):
+    """The design's semantic classes. CLEAR is design row 12's "lifecycle clear":
+    it ends its base kind's condition and is never a node."""
+
+    FAULT = "fault"
+    DEGRADATION = "degradation"
+    ACTIVITY = "activity"
+    CONTEXT = "context"
+    UNKNOWN = "unknown"
+    CLEAR = "clear"
+
+
+class Lifecycle(str, Enum):
+    """What ends the condition a kind reports (the design's "lifecycle and clear rule")."""
+
+    CLEAR_KIND = "clear_kind"      # a `<kind>_clear` report ends it
+    EPISODE = "episode"            # CUSUM clear: 3 samples |z| < 1σ (episodes.py)
+    DWELL_WATCH = "dwell_watch"    # A4: fires after a dwell, `<kind>_clear` when good again
+    STATE_REPORT = "state_report"  # each report states the current state; the next one supersedes it
+    POINT = "point"                # a point event; nothing to end
+    RECOVERY = "recovery"          # this kind IS the end of another kind's condition
+
+
+class Visibility(str, Enum):
+    SHOWN = "shown"
+    SHOWN_AT_HIGH = "shown_at_high"  # shown at high and above, collapsed below (design row 27)
+    COLLAPSED = "collapsed"
+    HIDDEN = "hidden"
+
+
+class ProblemEligibility(str, Enum):
+    ALWAYS = "always"
+    CONDITIONAL = "conditional"
+    NEVER = "never"
+
+
+class RcaRole(str, Enum):
+    """How a kind may take part in RCA. ANCHOR means MAY anchor — the stage [7] gate
+    (witness independence, trusted authority, support planes) still decides."""
+
+    ANCHOR = "anchor"
+    SUPPORT = "support"
+    CONTEXT = "context"
+    NONE = "none"
+
+
+class Notify(str, Enum):
+    POLICY = "policy"   # by tenant ticket / page policy
+    NEVER = "never"
+
+
+class Maintenance(str, Enum):
+    """What a covering maintenance window changes (design "Maintenance and change").
+    A window never means "not a fault"; it changes notification policy only."""
+
+    HOLD = "hold"                              # ticket/page held while planned; released if still bad at window end
+    HOLD_UNLESS_IMPACT_UNEXPECTED = "hold_unless_impact_unexpected"  # not held when the window expects no impact
+    PROVIDER_WINDOW = "provider_window"        # a provider's scheduled-change event is itself the window
+    NONE = "none"                              # never notifies, nothing to hold
+
+
+class Confidence(str, Enum):
+    HIGH = "high"
+    MEDIUM = "medium"
+    LOW = "low"
+
+
+class FixtureStatus(str, Enum):
+    RECORDED = "recorded"    # a payload recorded from a real device / controller
+    SYNTHETIC = "synthetic"  # a test-constructed signal or payload
+    OWED = "owed"            # no fixture yet; stated, not hidden
+
+
+#: Signals sharing this key are one observation (design: every row). The E1
+#: origin-observer identity (`signals.ORIGIN_DEVICE_ATTR`), canonicalised per tenant.
+ORIGIN_KEY: tuple[str, ...] = ("tenant_id", "origin_device", "canonical_entity_key")
+
+#: The lanes a row may name as its authority.
+_SOURCES: frozenset[str] = frozenset(s.value for s in Source)
+
+# ── the row ──────────────────────────────────────────────────────────────────
+
+
+@dataclass(frozen=True)
+class Variant:
+    """An attribute-conditioned reading of a kind ("kind plus attribute condition").
+    Read through `signals.clause_attr` over the closed `CLAUSE_ATTR_KEYS` only, so a
+    variant can never key on free text. A `None` field inherits the row's value."""
+
+    attr: str
+    values: frozenset[str]
+    reason: str
+    cls: SemanticClass | None = None
+    visibility: Visibility | None = None
+    problem: ProblemEligibility | None = None
+    rca: RcaRole | None = None
+    notify: Notify | None = None
+    maintenance: Maintenance | None = None
+
+
+@dataclass(frozen=True)
+class KindRow:
+    kind: str
+    cls: SemanticClass
+    lifecycle: Lifecycle
+    prerequisite: str
+    severity: str
+    authority: tuple[str, ...]
+    visibility: Visibility
+    correlation_eligible: bool
+    problem: ProblemEligibility
+    rca: RcaRole
+    notify: Notify
+    maintenance: Maintenance
+    scope: str
+    evidence: str
+    confidence: Confidence
+    fixture_status: FixtureStatus
+    fixture: str = ""
+    fixture_names: str = ""          # the token a synthetic fixture must contain ("" = the kind)
+    required_attrs: tuple[str, ...] = ()
+    dwell: str = ""
+    impact_bearing: bool = False     # measured-impact Problem basis (design)
+    sustained_state: bool = False    # an A4 "still bad, for long enough" check
+    variants: tuple[Variant, ...] = ()
+    note: str = ""
+
+    def to_dict(self) -> dict:
+        out: dict = {}
+        for f in fields(self):
+            v = getattr(self, f.name)
+            if f.name == "variants":
+                v = [{k: (sorted(x) if isinstance(x, frozenset) else
+                          x.value if isinstance(x, Enum) else x)
+                      for k, x in ((g.name, getattr(var, g.name)) for g in fields(var))}
+                     for var in v]
+            elif isinstance(v, Enum):
+                v = v.value
+            elif isinstance(v, tuple):
+                v = list(v)
+            out[f.name] = v
+        return out
+
+
+@dataclass(frozen=True)
+class Reading:
+    """One signal read through its row (and the variant its attrs select)."""
+
+    kind: str
+    registered: bool
+    cls: SemanticClass
+    visibility: Visibility
+    problem: ProblemEligibility
+    rca: RcaRole
+    notify: Notify
+    maintenance: Maintenance
+    correlation_eligible: bool
+    impact_bearing: bool
+    sustained_state: bool
+    variant: str = ""   # "<attr>=<value>" when a variant applied
+
+
+class RegistryError(ValueError):
+    """The registry table is malformed (raised at import: fail closed, never silent)."""
+
+
+# ── row presets (policy defaults per class; protocol truth is stated per row) ──
+
+_DEVICE_LANES = (Source.SYSLOG.value, Source.TRAP.value)
+
+
+def _row(kind: str, cls: SemanticClass, **kw: object) -> KindRow:
+    return KindRow(kind=kind, cls=cls, **kw)  # type: ignore[arg-type]
+
+
+#: Policy defaults per class. Protocol truth (class, prerequisite, lifecycle, rca) and
+#: the provenance fields are stated on every row; a row overrides any default.
+_CLASS_DEFAULTS: Mapping[SemanticClass, Mapping[str, object]] = {
+    SemanticClass.FAULT: {
+        "lifecycle": Lifecycle.CLEAR_KIND, "visibility": Visibility.SHOWN,
+        "correlation_eligible": True, "problem": ProblemEligibility.ALWAYS, "rca": RcaRole.ANCHOR,
+        "notify": Notify.POLICY, "maintenance": Maintenance.HOLD},
+    SemanticClass.DEGRADATION: {
+        "lifecycle": Lifecycle.EPISODE, "visibility": Visibility.SHOWN,
+        "correlation_eligible": True, "problem": ProblemEligibility.CONDITIONAL,
+        "rca": RcaRole.ANCHOR, "notify": Notify.POLICY, "maintenance": Maintenance.HOLD},
+    SemanticClass.ACTIVITY: {
+        "lifecycle": Lifecycle.POINT, "prerequisite": "", "visibility": Visibility.HIDDEN,
+        "correlation_eligible": True, "problem": ProblemEligibility.NEVER, "rca": RcaRole.CONTEXT,
+        "notify": Notify.NEVER, "maintenance": Maintenance.NONE},
+    SemanticClass.CONTEXT: {
+        "lifecycle": Lifecycle.POINT, "prerequisite": "", "visibility": Visibility.COLLAPSED,
+        "correlation_eligible": True, "problem": ProblemEligibility.NEVER, "rca": RcaRole.CONTEXT,
+        "notify": Notify.NEVER, "maintenance": Maintenance.NONE},
+    SemanticClass.UNKNOWN: {
+        "lifecycle": Lifecycle.POINT, "prerequisite": "", "visibility": Visibility.SHOWN_AT_HIGH,
+        "correlation_eligible": True, "problem": ProblemEligibility.CONDITIONAL,
+        "rca": RcaRole.NONE, "notify": Notify.POLICY, "maintenance": Maintenance.HOLD,
+        "note": ("unclassified alarm (design row 27): opens only at normalized crit; a Problem "
+                 "only where tenant policy promotes it, else the Needs-classification queue "
+                 "(owner decision 3)")},
+}
+
+
+def _preset(cls: SemanticClass, kind: str, kw: Mapping[str, object]) -> KindRow:
+    return _row(kind, cls, **{**_CLASS_DEFAULTS[cls], **kw})
+
+
+def _fault(kind: str, **kw: object) -> KindRow:
+    return _preset(SemanticClass.FAULT, kind, kw)
+
+
+def _degradation(kind: str, **kw: object) -> KindRow:
+    return _preset(SemanticClass.DEGRADATION, kind, kw)
+
+
+def _activity(kind: str, **kw: object) -> KindRow:
+    return _preset(SemanticClass.ACTIVITY, kind, kw)
+
+
+def _context(kind: str, **kw: object) -> KindRow:
+    return _preset(SemanticClass.CONTEXT, kind, kw)
+
+
+def _unknown(kind: str, **kw: object) -> KindRow:
+    return _preset(SemanticClass.UNKNOWN, kind, kw)
+
+
+_ADMIN = Variant(
+    attr="link_cause", values=frozenset({"admin"}), cls=SemanticClass.ACTIVITY,
+    visibility=Visibility.COLLAPSED, problem=ProblemEligibility.NEVER, rca=RcaRole.CONTEXT,
+    notify=Notify.NEVER, maintenance=Maintenance.NONE,
+    reason="link shut by an operator (design row 2, tracker 385/388): a change, the change "
+           "half of admin-link-change-induced, never a fault")
+
+_T = "src/correlation/"
+
+# ── THE TABLE ────────────────────────────────────────────────────────────────
+# Rows in kind order. A design-row number in `note` ("row N") points at the design's
+# representative table; every other row is this PR's reading, with its confidence.
+
+_ROWS: tuple[KindRow, ...] = (
+    _context(
+        "active_verification_healthy", rca=RcaRole.SUPPORT,
+        severity="fixed at info (verification_producer)", authority=(Source.VERIFICATION.value,),
+        scope="device", evidence="RCA spec item 8: a read-only ssh/snmp check answered healthy",
+        confidence=Confidence.HIGH, fixture_status=FixtureStatus.SYNTHETIC,
+        fixture=_T + "test_active_verification.py", fixture_names="VERIFICATION_HEALTHY_KIND",
+        note="refuting evidence, read by scoring's refutes_kinds path; not an observation of a condition"),
+    _context(
+        "active_verification_result", rca=RcaRole.SUPPORT,
+        severity="verification_producer (check outcome)", authority=(Source.VERIFICATION.value,),
+        scope="device", evidence="RCA spec item 8: a read-only ssh/snmp check found the fault state",
+        confidence=Confidence.HIGH, fixture_status=FixtureStatus.SYNTHETIC,
+        fixture=_T + "test_template_index_167.py",
+        note="corroborating evidence about a hypothesis (scoring corroborates_kinds)"),
+    _degradation(
+        "app_error_rate_high", prerequisite="", impact_bearing=True,
+        severity="lb_normalize threshold map", authority=(Source.METRIC.value,), scope="app",
+        evidence="LB / proxy / ingress error-rate telemetry (#98 P5)", confidence=Confidence.MEDIUM,
+        fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_lb_normalize.py",
+        dwell="persistence 120 s (P) for the measured-impact basis"),
+    _degradation(
+        "app_latency_high", prerequisite="", impact_bearing=True,
+        severity="lb_normalize threshold map", authority=(Source.METRIC.value,), scope="app",
+        evidence="LB / proxy / ingress latency telemetry (#98 P5)", confidence=Confidence.MEDIUM,
+        fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_lb_normalize.py",
+        dwell="persistence 120 s (P) for the measured-impact basis"),
+    _context(
+        "app_identity", correlation_eligible=False, visibility=Visibility.HIDDEN, rca=RcaRole.NONE,
+        severity="fixed at info (app_producers)", authority=(Source.APP_IDENTITY.value,), scope="app",
+        evidence="#81 P5 fused application identity", confidence=Confidence.HIGH,
+        fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_app_identity.py",
+        note="enrichment only: build_nodes never makes it a node"),
+    _activity(
+        "bfd_admin_down", severity="fixed at info (vManage event, polled session, BFD-STD diag 7, NX-OS)",
+        authority=(Source.CONTROLLER.value, *_DEVICE_LANES), scope="session",
+        evidence="RFC 5880 §4.1 / §6.2: AdminDown is deliberate, not a failure",
+        confidence=Confidence.HIGH, fixture_status=FixtureStatus.SYNTHETIC,
+        fixture="telemetry-catalog/test_config_change_rules.py",
+        note="row 4 (significance PR 1 rule)"),
+    _fault(
+        "bfd_session_flap", prerequisite="session was Up; diag not AdminDown (bfd_admin_down is its own kind)",
+        severity="trap/syslog pack map; warn unless the vendor calls it critical (D3)",
+        authority=_DEVICE_LANES, scope="session", evidence="RFC 5880 §6.2 (BFD-STD-MIB bfdSessDown)",
+        confidence=Confidence.HIGH, fixture_status=FixtureStatus.SYNTHETIC,
+        fixture=_T + "test_trap_packs_387.py", note="row 3 (BFD Down)"),
+    _fault(
+        "bgp_adjacency_change",
+        prerequisite="session was Established (stage [1]: trap / controller transition class, "
+                     "peer-state memory; never-established and progressing are withheld)",
+        severity="pack map / connector canonical severity (D3)",
+        authority=(*_DEVICE_LANES, Source.CONTROLLER.value), scope="session",
+        evidence="RFC 4271 §8.2.2 (BGP4-MIB / CISCO-BGP4-MIB backward transition)",
+        confidence=Confidence.HIGH, fixture_status=FixtureStatus.RECORDED,
+        fixture="src/backend/collectors/testdata/bgp_transition_classes.json",
+        note="row 5 (BGP session lost)"),
+    _context(
+        "bgp_bogon_seen", severity="BGP evaluator rule severity", authority=(Source.BGP.value,),
+        scope="prefix", evidence="routing-observatory rule (internal/bgpwatch)",
+        confidence=Confidence.LOW, fixture_status=FixtureStatus.SYNTHETIC,
+        fixture=_T + "test_bgp_grounding.py", note="no template reads it"),
+    _degradation(
+        "bgp_origin_change", lifecycle=Lifecycle.POINT, prerequisite="", rca=RcaRole.SUPPORT,
+        severity="BGP evaluator rule severity", authority=(Source.BGP.value,), scope="prefix",
+        evidence="routing-observatory rule (internal/bgpwatch): origin AS changed",
+        confidence=Confidence.LOW, fixture_status=FixtureStatus.SYNTHETIC,
+        fixture=_T + "test_bgp_grounding.py",
+        note="may be planned (a re-homing) or a hijack: never a Problem alone"),
+    _fault(
+        "bgp_peer_down", problem=ProblemEligibility.CONDITIONAL, rca=RcaRole.SUPPORT,
+        prerequisite="peer was up in the observatory's view",
+        severity="BGP evaluator rule severity", authority=(Source.BGP.value,), scope="session",
+        evidence="routing-observatory rule (internal/bgpwatch)", confidence=Confidence.MEDIUM,
+        fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_bgp_grounding.py",
+        note="an external view of a peer; the device's own session report is bgp_adjacency_change"),
+    _degradation(
+        "bgp_route_churn", lifecycle=Lifecycle.POINT, prerequisite="", rca=RcaRole.SUPPORT,
+        severity="syslog rule (NBR_RESET / MAXPFX)", authority=(Source.SYSLOG.value,), scope="session",
+        evidence="IOS %BGP-5-NBR_RESET / %BGP-4-MAXPFX", confidence=Confidence.MEDIUM,
+        fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_syslog_coverage_184.py"),
+    _degradation(
+        "bgp_rpki_invalid", lifecycle=Lifecycle.POINT, prerequisite="", rca=RcaRole.SUPPORT,
+        severity="BGP evaluator rule severity", authority=(Source.BGP.value,), scope="prefix",
+        evidence="RFC 6811 origin validation (routing-observatory rule)", confidence=Confidence.LOW,
+        fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_bgp_grounding.py"),
+    _fault(
+        "bgp_session_not_established", lifecycle=Lifecycle.DWELL_WATCH, sustained_state=True,
+        problem=ProblemEligibility.CONDITIONAL, rca=RcaRole.NONE,
+        prerequisite="configured and not shut, past the 600 s restart grace (P); intent inferred "
+                     "until bgpPeerAdminStatus is collected (owner decision 4)",
+        severity="A4 check (proactive.py)", authority=(Source.METRIC.value, Source.SYSLOG.value),
+        scope="session", evidence="RFC 4271 §8 FSM (peer parked in Idle / Active)",
+        confidence=Confidence.MEDIUM, fixture_status=FixtureStatus.SYNTHETIC,
+        fixture=_T + "test_proactive_checks_a4.py", dwell="A4 dwell 300 s (P)",
+        note="row 6: a Problem and a configuration ticket, never an RCA document; A4 check is "
+             "shadow until PR 5"),
+    _fault(
+        "bgp_state_anomaly", lifecycle=Lifecycle.EPISODE,
+        prerequisite="peer has been established in this process (bgp_session_admission)",
+        severity="CUSUM peak z (producers.severity_for)", authority=(Source.METRIC.value,),
+        scope="session", evidence="BGP4-MIB bgpPeerState / FSM transition counters (polled)",
+        confidence=Confidence.MEDIUM, fixture_status=FixtureStatus.SYNTHETIC,
+        fixture=_T + "test_bgp_never_established_metric_495.py",
+        note="the polled twin of bgp_adjacency_change"),
+    _activity(
+        "bgp_transit_change", visibility=Visibility.COLLAPSED,
+        severity="BGP evaluator rule severity", authority=(Source.BGP.value,), scope="prefix",
+        evidence="routing-observatory rule (internal/bgpwatch): upstream transit changed",
+        confidence=Confidence.LOW, fixture_status=FixtureStatus.SYNTHETIC,
+        fixture=_T + "test_bgp_grounding.py"),
+    _fault(
+        "bgp_visibility_loss", problem=ProblemEligibility.CONDITIONAL, rca=RcaRole.SUPPORT,
+        prerequisite="prefix was visible", severity="BGP evaluator rule severity",
+        authority=(Source.BGP.value,), scope="prefix",
+        evidence="routing-observatory rule (internal/bgpwatch): prefix withdrawn from collectors",
+        confidence=Confidence.LOW, fixture_status=FixtureStatus.SYNTHETIC,
+        fixture=_T + "test_bgp_grounding.py"),
+    _context(
+        "clock_skew", correlation_eligible=False, visibility=Visibility.HIDDEN, rca=RcaRole.NONE,
+        severity="fixed (producers.clock_skew_signal)", authority=(Source.SYSLOG.value, Source.CLOUD.value),
+        scope="device", evidence="log-time standard S5/R5", confidence=Confidence.HIGH,
+        fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_clock_skew.py",
+        note="META finding: recorded to corr_signals, never buffered into the window"),
+    _activity(
+        "cloud_audit", visibility=Visibility.COLLAPSED,
+        severity="cloud lane (provider audit record)", authority=(Source.CLOUD.value,),
+        scope="cloud_resource", evidence="CloudTrail / Azure Activity Log / GCP Audit Logs",
+        confidence=Confidence.MEDIUM, fixture_status=FixtureStatus.SYNTHETIC,
+        fixture=_T + "test_dem_experience_fixtures.py",
+        note="the change half of the cloud change-induced templates"),
+    _fault(
+        "cloud_bgp_flap", lifecycle=Lifecycle.POINT, problem=ProblemEligibility.CONDITIONAL,
+        prerequisite="session was up", severity="cloud-ingest seam transition",
+        authority=(Source.CLOUD.value,), scope="cloud_resource",
+        evidence="provider BGP session status (#105 P0 seam kinds)", confidence=Confidence.MEDIUM,
+        fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_seam_kinds.py",
+        maintenance=Maintenance.PROVIDER_WINDOW),
+    _fault(
+        "cloud_bgp_session_down", problem=ProblemEligibility.CONDITIONAL, lifecycle=Lifecycle.STATE_REPORT,
+        prerequisite="peer was up", severity="cloud-ingest seam transition",
+        authority=(Source.CLOUD.value,), scope="cloud_resource",
+        evidence="AWS Direct Connect / Azure ExpressRoute per-peer BGP availability / GCP Interconnect",
+        confidence=Confidence.MEDIUM, fixture_status=FixtureStatus.SYNTHETIC,
+        fixture=_T + "test_seam_kinds.py", maintenance=Maintenance.PROVIDER_WINDOW,
+        note="row 20: a Problem when every peer of the group is down or impact is measured, "
+             "else 'redundancy reduced'"),
+    _row(
+        "cloud_bgp_session_up", SemanticClass.CLEAR, lifecycle=Lifecycle.RECOVERY, prerequisite="",
+        severity="cloud-ingest seam transition", authority=(Source.CLOUD.value,),
+        visibility=Visibility.HIDDEN, correlation_eligible=False,
+        problem=ProblemEligibility.NEVER, rca=RcaRole.NONE, notify=Notify.NEVER,
+        maintenance=Maintenance.NONE, scope="cloud_resource",
+        evidence="provider BGP session status", confidence=Confidence.MEDIUM,
+        fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_seam_kinds.py",
+        note="ends cloud_bgp_session_down. Coverage audit D14: it arrives under a non-`_clear` "
+             "name, so build_nodes keeps it as a live node today; the rename moves objects "
+             "(cloud-ingest, Go cloud_security.go and the engine together) and waits for PR 4"),
+    _activity(
+        "cloud_change", visibility=Visibility.COLLAPSED,
+        severity="cloud lane (provider change record)", authority=(Source.CLOUD.value,),
+        scope="cloud_resource", evidence="provider config / route / security-group change",
+        confidence=Confidence.MEDIUM, fixture_status=FixtureStatus.SYNTHETIC,
+        fixture=_T + "test_cloud_producers.py",
+        note="the change half of the cloud change-induced templates"),
+    _degradation(
+        "cloud_dns_log", lifecycle=Lifecycle.POINT, prerequisite="",
+        severity="cloud log rollup (cloud_log_parsers)", authority=(Source.CLOUD.value,), scope="service",
+        evidence="Route 53 resolver / Azure DNS query logs, aggregated per (name, rcode)",
+        confidence=Confidence.MEDIUM, fixture_status=FixtureStatus.SYNTHETIC,
+        fixture=_T + "test_cloud_log_parsers.py"),
+    _degradation(
+        "cloud_flow_log", lifecycle=Lifecycle.POINT, prerequisite="",
+        severity="cloud log rollup (cloud_log_parsers)", authority=(Source.CLOUD.value,), scope="app",
+        evidence="VPC / VNet flow logs: SG / NACL REJECT rollup", confidence=Confidence.MEDIUM,
+        fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_cloud_log_parsers.py"),
+    _context(
+        "cloud_flow_pair", severity="cloud log rollup", authority=(Source.CLOUD.value,),
+        scope="cloud_resource", evidence="VPC / VNet flow logs: top-K ACCEPT pair volume",
+        confidence=Confidence.HIGH, fixture_status=FixtureStatus.SYNTHETIC,
+        fixture=_T + "test_cloud_log_parsers.py", note="observed traffic, not a condition"),
+    _context(
+        "cloud_flow_volume", severity="cloud log rollup", authority=(Source.CLOUD.value,),
+        scope="cloud_resource", evidence="VPC / VNet flow logs: ACCEPT volume per interface",
+        confidence=Confidence.HIGH, fixture_status=FixtureStatus.SYNTHETIC,
+        fixture=_T + "test_cloud_log_parsers.py", note="traffic volume is context (owner 2026-11-24)"),
+    _degradation(
+        "cloud_gateway_blackhole_drop", lifecycle=Lifecycle.POINT, prerequisite="",
+        severity="cloud-ingest seam metric", authority=(Source.CLOUD.value,), scope="cloud_resource",
+        evidence="Transit Gateway PacketDropCountBlackhole", confidence=Confidence.MEDIUM,
+        fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_seam_kinds.py"),
+    _degradation(
+        "cloud_gateway_no_route_drop", lifecycle=Lifecycle.POINT, prerequisite="",
+        severity="cloud-ingest seam metric", authority=(Source.CLOUD.value,), scope="cloud_resource",
+        evidence="Transit Gateway PacketDropCountNoRoute", confidence=Confidence.MEDIUM,
+        fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_seam_kinds.py"),
+    _fault(
+        "cloud_health", lifecycle=Lifecycle.STATE_REPORT, problem=ProblemEligibility.CONDITIONAL,
+        prerequisite="", severity="cloud lane (stated health)", authority=(Source.CLOUD.value,),
+        scope="app", evidence="the workload's own health lane (cloud_enrich.go)",
+        confidence=Confidence.MEDIUM, fixture_status=FixtureStatus.SYNTHETIC,
+        fixture=_T + "test_cloud_producers.py",
+        note="a status kind: the up / degraded / down state rides in attrs no clause reads"),
+    _degradation(
+        "cloud_link_error", lifecycle=Lifecycle.POINT, prerequisite="",
+        severity="cloud-ingest seam metric", authority=(Source.CLOUD.value,), scope="cloud_resource",
+        evidence="Direct Connect / ExpressRoute physical error counters", confidence=Confidence.MEDIUM,
+        fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_seam_kinds.py"),
+    _fault(
+        "cloud_lb_log", lifecycle=Lifecycle.POINT, prerequisite="",
+        problem=ProblemEligibility.CONDITIONAL,
+        maintenance=Maintenance.HOLD_UNLESS_IMPACT_UNEXPECTED, impact_bearing=True,
+        severity="cloud log rollup (cloud_log_parsers)", authority=(Source.CLOUD.value,), scope="app",
+        evidence="ALB / App Gateway / Front Door access logs: 5xx rollup", confidence=Confidence.MEDIUM,
+        fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_cloud_log_parsers.py",
+        dwell="persistence 120 s (P) for the measured-impact basis",
+        note="LB 5xx from logs: impact-bearing, a Problem only by persistence (design)"),
+    _context(
+        "cloud_metric", severity="cloud lane (raw provider metric)", authority=(Source.CLOUD.value,),
+        scope="cloud_resource", evidence="CloudWatch / Azure Monitor sample", confidence=Confidence.MEDIUM,
+        fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_cloud_producers.py",
+        note="a raw sample, not an episode (cloud_resource_anomaly is the episode)"),
+    _fault(
+        "cloud_nat_port_exhaustion", lifecycle=Lifecycle.POINT, problem=ProblemEligibility.CONDITIONAL,
+        prerequisite="", severity="cloud-ingest seam metric", authority=(Source.CLOUD.value,),
+        scope="cloud_resource", evidence="NAT gateway ErrorPortAllocation", confidence=Confidence.MEDIUM,
+        fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_seam_kinds.py"),
+    _fault(
+        "cloud_physical_link_down", lifecycle=Lifecycle.STATE_REPORT, problem=ProblemEligibility.CONDITIONAL,
+        prerequisite="link was up", severity="cloud-ingest seam transition",
+        authority=(Source.CLOUD.value,), scope="cloud_resource",
+        evidence="Direct Connect ConnectionState / ExpressRoute port status", confidence=Confidence.MEDIUM,
+        fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_seam_kinds.py",
+        maintenance=Maintenance.PROVIDER_WINDOW, note="redundant links: a Problem by group or impact"),
+    _degradation(
+        "cloud_resource_anomaly", prerequisite="",
+        severity="CUSUM peak z (producers.severity_for)", authority=(Source.METRIC.value,),
+        scope="cloud_resource", evidence="CloudWatch / Azure Monitor canonical metric episode",
+        confidence=Confidence.MEDIUM, fixture_status=FixtureStatus.SYNTHETIC,
+        fixture=_T + "test_series_admission_p6.py", dwell="CUSUM onset / clear"),
+    _fault(
+        "cloud_resource_health", lifecycle=Lifecycle.STATE_REPORT, problem=ProblemEligibility.CONDITIONAL,
+        prerequisite="", severity="cloud lane (stated health)", authority=(Source.CLOUD.value,),
+        scope="cloud_resource", evidence="AWS Health / Azure Resource Health status",
+        confidence=Confidence.MEDIUM, fixture_status=FixtureStatus.OWED,
+        note="a status kind: the stated state rides in attrs no clause reads"),
+    _degradation(
+        "cloud_route_count_drop", lifecycle=Lifecycle.POINT, prerequisite="",
+        severity="cloud-ingest seam metric", authority=(Source.CLOUD.value,), scope="cloud_resource",
+        evidence="provider route-table / BGP received-route count", confidence=Confidence.MEDIUM,
+        fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_seam_kinds.py"),
+    _context(
+        "cloud_state_unknown", severity="cloud-ingest freshness budget", authority=(Source.CLOUD.value,),
+        scope="cloud_resource", evidence="#105 P0: a state past its freshness budget",
+        confidence=Confidence.HIGH, fixture_status=FixtureStatus.SYNTHETIC,
+        fixture=_T + "test_seam_kinds.py", note="we do not know the state: never an 'up', never a fault"),
+    _degradation(
+        "cloud_vpn_packet_drop", lifecycle=Lifecycle.POINT, prerequisite="",
+        severity="cloud-ingest seam metric", authority=(Source.CLOUD.value,), scope="cloud_resource",
+        evidence="VPN gateway tunnel packet-drop counters", confidence=Confidence.MEDIUM,
+        fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_seam_kinds.py"),
+    _fault(
+        "cloud_vpn_tunnel_down", lifecycle=Lifecycle.STATE_REPORT, problem=ProblemEligibility.CONDITIONAL,
+        prerequisite="tunnel was up", severity="cloud-ingest seam transition",
+        authority=(Source.CLOUD.value,), scope="cloud_resource",
+        evidence="AWS VPN TunnelState / Azure VPN connection status", confidence=Confidence.MEDIUM,
+        fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_seam_kinds.py",
+        maintenance=Maintenance.PROVIDER_WINDOW, note="two tunnels per connection: by group or impact"),
+    _row(
+        "cloud_vpn_tunnel_up", SemanticClass.CLEAR, lifecycle=Lifecycle.RECOVERY, prerequisite="",
+        severity="cloud-ingest seam transition", authority=(Source.CLOUD.value,),
+        visibility=Visibility.HIDDEN, correlation_eligible=False,
+        problem=ProblemEligibility.NEVER, rca=RcaRole.NONE, notify=Notify.NEVER,
+        maintenance=Maintenance.NONE, scope="cloud_resource",
+        evidence="AWS VPN TunnelState / Azure VPN connection status", confidence=Confidence.MEDIUM,
+        fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_seam_kinds.py",
+        note="ends cloud_vpn_tunnel_down. Coverage audit D14: a live node today under a "
+             "non-`_clear` name; the rename moves objects and waits for PR 4"),
+    _degradation(
+        "cloud_waf_log", lifecycle=Lifecycle.POINT, prerequisite="", rca=RcaRole.SUPPORT,
+        severity="cloud log rollup (cloud_log_parsers)", authority=(Source.CLOUD.value,),
+        scope="cloud_resource", evidence="AWS WAF / Azure WAF BLOCK rollup per (ACL, rule)",
+        confidence=Confidence.MEDIUM, fixture_status=FixtureStatus.SYNTHETIC,
+        fixture=_T + "test_cloud_log_parsers.py"),
+    _activity(
+        "controller_activity", severity="fixed at info (nms/vmanage_kinds.go)",
+        authority=(Source.CONTROLLER.value,), scope="device",
+        evidence="vManage typed events: OMP policy, FIB updates, a session mid-transition",
+        confidence=Confidence.MEDIUM, fixture_status=FixtureStatus.SYNTHETIC,
+        fixture="src/backend/nms/vmanage_kinds_test.go"),
+    _unknown(
+        "controller_alarm", severity="connector canonical severity (nms/normalize.go)",
+        authority=(Source.CONTROLLER.value,), scope="device",
+        evidence="any controller alarm missing from its connector's keyed table (significance PR 1)",
+        confidence=Confidence.HIGH, fixture_status=FixtureStatus.RECORDED,
+        fixture="src/backend/nms/testdata/vmanage_20.6/alarms.json"),
+    _fault(
+        "controller_bfd_down", rca=RcaRole.SUPPORT, prerequisite="session was Up",
+        severity="connector canonical severity / trap pack map",
+        authority=(Source.CONTROLLER.value, *_DEVICE_LANES), scope="path",
+        evidence="vManage bfd-state-change / BFD_Node_Down; Viptela BFD trap", confidence=Confidence.MEDIUM,
+        fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_controller_events.py",
+        note="row 3 relayed: a controller relay counts for detection; management plane supports, "
+             "never anchors (stage [7] D1)"),
+    _fault(
+        "controller_control_connection_loss", prerequisite="connection / OMP peer was up",
+        severity="connector canonical severity / pack map (D3)",
+        authority=(Source.CONTROLLER.value, *_DEVICE_LANES), scope="device",
+        evidence="vManage control-connection-state-change, OMP_Node_Down; Viptela control trap",
+        confidence=Confidence.MEDIUM, fixture_status=FixtureStatus.RECORDED,
+        fixture="src/backend/nms/testdata/vmanage_20.6/events_control_connection.json",
+        note="row 11 (OMP peer down); row 12 (up) is its clear"),
+    _fault(
+        "controller_device_unreachable", rca=RcaRole.SUPPORT, prerequisite="device was reachable",
+        severity="connector canonical severity", authority=(Source.CONTROLLER.value,), scope="device",
+        evidence="controller reachability state (vManage / Prime / Catalyst Center)",
+        confidence=Confidence.MEDIUM, fixture_status=FixtureStatus.SYNTHETIC,
+        fixture=_T + "test_controller_events.py"),
+    _context(
+        "controller_health_score", severity="connector canonical severity",
+        authority=(Source.CONTROLLER.value,), scope="site",
+        evidence="controller site health score", confidence=Confidence.LOW,
+        fixture_status=FixtureStatus.OWED, note="no connector emits it today"),
+    _context(
+        "controller_inventory_context", visibility=Visibility.HIDDEN,
+        severity="connector canonical severity", authority=(Source.CONTROLLER.value,), scope="device",
+        evidence="controller inventory record", confidence=Confidence.LOW,
+        fixture_status=FixtureStatus.OWED, note="no connector emits it today"),
+    _activity(
+        "controller_policy_change", visibility=Visibility.COLLAPSED,
+        severity="connector canonical severity", authority=(Source.CONTROLLER.value,), scope="device",
+        evidence="vManage / NDFC policy or template push", confidence=Confidence.MEDIUM,
+        fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_controller_events.py",
+        note="the change half (management plane, support only)"),
+    _context(
+        "controller_topology_context", visibility=Visibility.HIDDEN,
+        severity="connector canonical severity", authority=(Source.CONTROLLER.value,), scope="device",
+        evidence="controller topology record", confidence=Confidence.LOW,
+        fixture_status=FixtureStatus.OWED, note="no connector emits it today"),
+    _fault(
+        "controller_tunnel_state", rca=RcaRole.SUPPORT, prerequisite="tunnel was up",
+        severity="connector canonical severity", authority=(Source.CONTROLLER.value,), scope="path",
+        evidence="Versa / vManage tunnel state", confidence=Confidence.MEDIUM,
+        fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_controller_events.py"),
+    _context(
+        "database_metric", severity="cloud lane (raw provider metric)", authority=(Source.CLOUD.value,),
+        scope="cloud_resource", evidence="RDS / Azure SQL metric sample", confidence=Confidence.MEDIUM,
+        fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_cloud_producers.py"),
+    _unknown(
+        "device_alarm", severity="pack severity map; opens alone only on emerg/alert/crit (D3)",
+        authority=_DEVICE_LANES, scope="device",
+        evidence="generic-alarm net (#80 §4): a device alarm no typed rule recognised",
+        confidence=Confidence.HIGH, fixture_status=FixtureStatus.SYNTHETIC,
+        fixture=_T + "test_alarm_identity_198.py"),
+    _activity(
+        "device_config_change", visibility=Visibility.COLLAPSED,
+        severity="fixed at info (syslog CONFIG_I / config traps)", authority=_DEVICE_LANES,
+        scope="device",
+        evidence="IOS/EOS %SYS-5-CONFIG_I, NX-OS VSHD CONFIG_I, Junos UI_COMMIT; CISCO-CONFIG-MAN-MIB "
+                 "ciscoConfigManEvent destination running(3) / startup(4)",
+        confidence=Confidence.MEDIUM, fixture_status=FixtureStatus.SYNTHETIC,
+        fixture=_T + "test_config_change_symptom.py",
+        note="row 25 (config written; the change half). A config READ is trap.config.read, "
+             "known_benign, and never reaches the window (row 26)"),
+    _context(
+        "device_cpu_context", severity="capped at warn (resource_dwell.recast_busy_poll)",
+        authority=(Source.METRIC.value, *_DEVICE_LANES, Source.CONTROLLER.value), scope="device",
+        evidence="busy-poll data plane (catalog.BUSY_POLL_PLATFORMS)", confidence=Confidence.HIGH,
+        fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_resource_dwell_489.py",
+        note="row 14 on a busy-poll model"),
+    _degradation(
+        "device_resource_anomaly", prerequisite="",
+        severity="CUSUM peak z / threshold trap and syslog pack map / connector severity (D3)",
+        authority=(Source.METRIC.value, *_DEVICE_LANES, Source.CONTROLLER.value), scope="device",
+        evidence="HOST-RESOURCES / CISCO-PROCESS-MIB, vendor threshold traps, vManage cpu-usage",
+        confidence=Confidence.HIGH, fixture_status=FixtureStatus.RECORDED,
+        fixture="src/backend/nms/testdata/vmanage_20.6/events.json",
+        dwell="threshold dwell 300 s (resource_dwell.py); CUSUM onset / clear on the metric lane",
+        variants=(Variant(
+            attr="node_role", values=frozenset({"controller"}), rca=RcaRole.SUPPORT,
+            reason="controller CPU / memory (row 13): a Problem only with A4 saturation or with "
+                   "control loss; supports, does not anchor"),),
+        note="row 14 (edge CPU / memory): a Problem only via A4 + policy; anchors as a second plane"),
+    _degradation(
+        "device_resource_saturation", lifecycle=Lifecycle.DWELL_WATCH, sustained_state=True,
+        prerequisite="held past the A4 dwell", severity="A4 check (proactive.py)",
+        authority=(Source.METRIC.value,), scope="device",
+        evidence="A4 heartbeat: CPU / memory pinned high", confidence=Confidence.HIGH,
+        fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_proactive_checks_a4.py",
+        dwell="A4 dwell (P)", note="the sustained-critical-degradation basis; shadow until PR 5"),
+    _fault(
+        "device_restart",
+        prerequisite="reason crash / power / watchdog / unknown; an operator reload is activity "
+                     "(row 22) but no lane stamps the reason yet",
+        severity="trap pack map / connector canonical severity",
+        authority=(Source.TRAP.value, Source.CONTROLLER.value), scope="device",
+        evidence="SNMPv2-MIB coldStart / warmStart, vManage system-reboot-*", confidence=Confidence.MEDIUM,
+        fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_controller_canonical_e2a.py",
+        note="row 21; a restart outside a window's scope is a Problem"),
+    _degradation(
+        "dom_lane_bias_anomaly", lifecycle=Lifecycle.POINT, prerequisite="",
+        severity="port rule severity", authority=(Source.SYSLOG.value,), scope="interface",
+        evidence="transceiver DOM laser bias (#94 port intelligence)", confidence=Confidence.MEDIUM,
+        fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_port_events.py"),
+    _degradation(
+        "dom_rx_power_low", lifecycle=Lifecycle.POINT, prerequisite="",
+        severity="port rule severity", authority=(Source.SYSLOG.value,), scope="interface",
+        evidence="transceiver DOM rx power below threshold", confidence=Confidence.MEDIUM,
+        fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_port_events.py"),
+    _degradation(
+        "dom_temperature_high", lifecycle=Lifecycle.POINT, prerequisite="",
+        severity="port rule severity", authority=(Source.SYSLOG.value,), scope="interface",
+        evidence="transceiver DOM temperature above threshold", confidence=Confidence.MEDIUM,
+        fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_port_events.py"),
+    _degradation(
+        "evpn_mac_move", lifecycle=Lifecycle.POINT, prerequisite="",
+        severity="syslog rule severity", authority=(Source.SYSLOG.value,), scope="device",
+        evidence="EVPN MAC mobility (RFC 7432 §15)", confidence=Confidence.LOW,
+        fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_producers.py",
+        note="provisional (design: EVPN moves not finalized)"),
+    _degradation(
+        "fec_corrected_rate_high", lifecycle=Lifecycle.POINT, prerequisite="",
+        severity="port rule severity", authority=(Source.SYSLOG.value,), scope="interface",
+        evidence="FEC corrected-codeword rate (IEEE 802.3 Clause 91)", confidence=Confidence.MEDIUM,
+        fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "fixtures/fx_fec_masking_i.json"),
+    _degradation(
+        "fhrp_state_change", lifecycle=Lifecycle.POINT, prerequisite="",
+        severity="syslog / trap rule severity", authority=_DEVICE_LANES, scope="device",
+        evidence="HSRP (RFC 2281) / VRRP (RFC 5798) role change", confidence=Confidence.LOW,
+        fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_producers.py",
+        note="a failover is redundancy used, not the cause; provisional"),
+    _context(
+        "flow_volume_anomaly", severity="capped at warn (producers.episode_signal)",
+        authority=(Source.FLOW.value,), scope="interface", lifecycle=Lifecycle.EPISODE,
+        evidence="flow export volume episode", confidence=Confidence.HIGH,
+        fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_flow_app_attribution.py",
+        note="traffic volume is context (owner 2026-11-24, ENGINE_SEMVER 3.7.0)"),
+    _fault(
+        "hi_ber_indication", lifecycle=Lifecycle.POINT, problem=ProblemEligibility.CONDITIONAL,
+        prerequisite="", severity="port rule severity", authority=(Source.SYSLOG.value,),
+        scope="interface", evidence="PCS hi_ber (IEEE 802.3 Clause 82)", confidence=Confidence.MEDIUM,
+        fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "fixtures/fx_uncorrectable_j.json"),
+    _degradation(
+        "if_crc", prerequisite="", severity="CUSUM peak z (σ floor)", authority=(Source.METRIC.value,),
+        scope="interface", evidence="IF-MIB / EtherLike dot3StatsFCSErrors", confidence=Confidence.HIGH,
+        fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_structure_gate_157.py",
+        dwell="CUSUM onset / clear", note="row 15: a Problem when sustained critical or with a link fault"),
+    _degradation(
+        "if_discards", prerequisite="", severity="CUSUM peak z (σ floor)", authority=(Source.METRIC.value,),
+        scope="interface", evidence="IF-MIB ifIn/OutDiscards", confidence=Confidence.HIGH,
+        fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_traffic_judgement_37_volume.py",
+        dwell="CUSUM onset / clear", note="row 15"),
+    _degradation(
+        "if_errors", prerequisite="", severity="CUSUM peak z (σ floor)", authority=(Source.METRIC.value,),
+        scope="interface", evidence="IF-MIB ifIn/OutErrors", confidence=Confidence.HIGH,
+        fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_e2e_rca.py",
+        dwell="CUSUM onset / clear", note="row 15"),
+    _context(
+        "if_metric_anomaly", lifecycle=Lifecycle.EPISODE, severity="capped at warn (producers.episode_signal)",
+        authority=(Source.METRIC.value,), scope="interface",
+        evidence="IF-MIB ifHC In/Out Octets rate episode", confidence=Confidence.HIGH,
+        fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_traffic_judgement_37_volume.py",
+        note="traffic volume is context (owner 2026-11-24, ENGINE_SEMVER 3.7.0)"),
+    _fault(
+        "if_state_anomaly", lifecycle=Lifecycle.EPISODE,
+        prerequisite="port was up (the CUSUM baseline); cause not admin",
+        severity="CUSUM peak z (σ-floor exempt state)", authority=(Source.METRIC.value,),
+        scope="interface", evidence="IF-MIB ifOperStatus / ifAdminStatus, OpenConfig oper-status",
+        confidence=Confidence.MEDIUM, fixture_status=FixtureStatus.SYNTHETIC,
+        fixture=_T + "test_if_admin_cause_388.py", variants=(_ADMIN,),
+        note="row 1 on the polled lane; link_cause=admin from the polled ifAdminStatus (tracker 388)"),
+    _fault(
+        "igp_state_anomaly", lifecycle=Lifecycle.EPISODE, prerequisite="adjacency was Full / Up",
+        severity="CUSUM peak z (σ-floor exempt state)", authority=(Source.METRIC.value,),
+        scope="session", evidence="OSPF-MIB ospfNbrState / ISIS-MIB isisISAdjState (polled)",
+        confidence=Confidence.MEDIUM, fixture_status=FixtureStatus.SYNTHETIC,
+        fixture=_T + "test_metric_intake.py", note="row 7 on the polled lane"),
+    _activity(
+        "ipsec_rekey", severity="fixed at info (nms/vmanage_kinds.go)",
+        authority=(Source.CONTROLLER.value,), scope="path",
+        evidence="vManage tunnel-ipsec-rekey (scheduled SA rekey)", confidence=Confidence.MEDIUM,
+        fixture_status=FixtureStatus.RECORDED, fixture="src/backend/nms/testdata/vmanage_20.6/events.json",
+        note="row 9; a FAILED rekey shows as the tunnel's own loss"),
+    _fault(
+        "ipsec_tunnel_status", lifecycle=Lifecycle.STATE_REPORT, prerequisite="tunnel was up",
+        severity="cloud lane (gateway status)", authority=(Source.CLOUD.value,), scope="cloud_resource",
+        evidence="strongSwan / cloud VPN gateway IKE / IPsec SA state", confidence=Confidence.MEDIUM,
+        fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "fixtures/cloud-ipsec-tunnel-down-confirmed.json",
+        note="a status kind: the stated state rides in attrs no clause reads"),
+    _fault(
+        "ipsec_underlay_status", lifecycle=Lifecycle.STATE_REPORT, problem=ProblemEligibility.CONDITIONAL,
+        prerequisite="peer address was reachable", severity="cloud lane (gateway off-tunnel check)",
+        authority=(Source.CLOUD.value,), scope="cloud_resource",
+        evidence="the gateway's off-tunnel reachability check (owner 2026-07-13)",
+        confidence=Confidence.MEDIUM, fixture_status=FixtureStatus.SYNTHETIC,
+        fixture=_T + "fixtures/ipsec-underlay-down-confirmed.json"),
+    _fault(
+        "isis_adjacency_change", prerequisite="adjacency was Up",
+        severity="pack map / connector canonical severity (D3)",
+        authority=(*_DEVICE_LANES, Source.CONTROLLER.value), scope="session",
+        evidence="ISO/IEC 10589 / RFC 1195 (ISIS-MIB isisAdjacencyChange)", confidence=Confidence.HIGH,
+        fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_engine.py"),
+    _fault(
+        "isis_adjacency_not_up", lifecycle=Lifecycle.DWELL_WATCH, sustained_state=True,
+        problem=ProblemEligibility.CONDITIONAL, prerequisite="adjacency was Up; held past the A4 dwell",
+        severity="A4 check (proactive.py)", authority=(Source.METRIC.value, Source.SYSLOG.value),
+        scope="session", evidence="ISO/IEC 10589 adjacency state", confidence=Confidence.MEDIUM,
+        fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_proactive_checks_a4.py",
+        dwell="A4 dwell (P)", note="shadow until PR 5"),
+    _context(
+        "lb_4xx_high", severity="lb_normalize threshold map", authority=(Source.METRIC.value,), scope="app",
+        evidence="LB 4xx rate: client / auth / config indicator", confidence=Confidence.HIGH,
+        fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_lb_normalize.py",
+        note="never outage-confirming (coverage.INTENTIONAL_BLIND)"),
+    _fault(
+        "lb_5xx", lifecycle=Lifecycle.POINT, problem=ProblemEligibility.CONDITIONAL, impact_bearing=True,
+        maintenance=Maintenance.HOLD_UNLESS_IMPACT_UNEXPECTED, prerequisite="",
+        severity="lb_normalize threshold map", authority=(Source.METRIC.value,), scope="app",
+        evidence="LB / proxy 5xx rate (#98 P5)", confidence=Confidence.MEDIUM,
+        fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_lb_normalize.py",
+        dwell="persistence 120 s (P) for the measured-impact basis",
+        note="impact-bearing: a Problem by persistence (design)"),
+    _fault(
+        "lb_target_unhealthy", lifecycle=Lifecycle.STATE_REPORT, problem=ProblemEligibility.CONDITIONAL,
+        prerequisite="target was healthy", severity="lb_normalize threshold map",
+        authority=(Source.METRIC.value,), scope="app", evidence="LB target-group health",
+        confidence=Confidence.MEDIUM, fixture_status=FixtureStatus.SYNTHETIC,
+        fixture=_T + "test_lb_normalize.py", note="one target of a pool is redundancy reduced"),
+    _fault(
+        "link_down_no_light", lifecycle=Lifecycle.POINT, prerequisite="port was up",
+        severity="port rule severity", authority=(Source.SYSLOG.value,), scope="interface",
+        evidence="link down with no rx light (#94 port intelligence)", confidence=Confidence.MEDIUM,
+        fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "fixtures/fx_mpo_polarity_a.json"),
+    _degradation(
+        "link_flap_on_insert", lifecycle=Lifecycle.POINT, prerequisite="",
+        severity="port rule severity", authority=(Source.SYSLOG.value,), scope="interface",
+        evidence="link flaps on transceiver insertion (#94)", confidence=Confidence.LOW,
+        fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_port_events.py"),
+    _fault(
+        "link_state_change", prerequisite="port was up; cause not admin",
+        severity="pack map (D3): %LINK-3-UPDOWN opens, untagged LINEPROTO down is warn",
+        authority=(*_DEVICE_LANES, Source.CONTROLLER.value), scope="interface",
+        evidence="IF-MIB linkDown (RFC 2863), vendor UPDOWN syslog, vManage interface-state-change",
+        confidence=Confidence.HIGH, fixture_status=FixtureStatus.SYNTHETIC,
+        fixture=_T + "test_link_cause_syslog_388.py", variants=(_ADMIN,),
+        note="row 1 (link down); row 2 is the admin variant"),
+    _activity(
+        "lldp_neighbor_change", visibility=Visibility.COLLAPSED,
+        severity="syslog rule severity", authority=(Source.SYSLOG.value,), scope="interface",
+        evidence="LLDP (IEEE 802.1AB) / CDP neighbour add or remove", confidence=Confidence.MEDIUM,
+        fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_producers.py",
+        note="a neighbour loss beside a link fault is the fault's context"),
+    _activity(
+        "login_activity", severity="fixed at info (nms/vmanage_kinds.go)",
+        authority=(Source.CONTROLLER.value,), scope="device",
+        evidence="vManage system-login-change / system-logout-change", confidence=Confidence.HIGH,
+        fixture_status=FixtureStatus.RECORDED, fixture="src/backend/nms/testdata/vmanage_20.6/events.json",
+        note="row 23; often Correlix's own config-sync session"),
+    _degradation(
+        "mac_flap", lifecycle=Lifecycle.POINT, prerequisite="",
+        severity="syslog rule severity", authority=(Source.SYSLOG.value,), scope="device",
+        evidence="IOS %SW_MATM-4-MACFLAP_NOTIF / NX-OS L2FM MAC move", confidence=Confidence.LOW,
+        fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_producers.py",
+        note="provisional (design: MAC flap not finalized)"),
+    _fault(
+        "ospf_adjacency_change", prerequisite="neighbour was Full (to 2-Way reads unknown, tracker 444)",
+        severity="pack map / connector canonical severity (D3)",
+        authority=(*_DEVICE_LANES, Source.CONTROLLER.value), scope="session",
+        evidence="RFC 2328 §10.1 (OSPF-MIB ospfNbrStateChange)", confidence=Confidence.HIGH,
+        fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_positional_state_380.py",
+        note="row 7 (Full to lower); row 8 (2-Way) never emits a fault"),
+    _fault(
+        "ospf_adjacency_not_full", lifecycle=Lifecycle.DWELL_WATCH, sustained_state=True,
+        problem=ProblemEligibility.CONDITIONAL, prerequisite="neighbour was Full; held past the A4 dwell",
+        severity="A4 check (proactive.py)", authority=(Source.METRIC.value, Source.SYSLOG.value),
+        scope="session", evidence="RFC 2328 §10.1 neighbour states", confidence=Confidence.MEDIUM,
+        fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_proactive_checks_a4.py",
+        dwell="A4 dwell (P)", note="shadow until PR 5"),
+    _fault(
+        "pcs_deskew_fault", lifecycle=Lifecycle.POINT, prerequisite="",
+        severity="port rule severity", authority=(Source.SYSLOG.value,), scope="interface",
+        evidence="PCS lane deskew failure (IEEE 802.3 Clause 82)", confidence=Confidence.MEDIUM,
+        fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "fixtures/fx_pam4_skew_e.json"),
+    _fault(
+        "pcs_local_fault", lifecycle=Lifecycle.POINT, prerequisite="",
+        severity="port rule severity", authority=(Source.SYSLOG.value,), scope="interface",
+        evidence="PCS local fault (IEEE 802.3 Clause 46)", confidence=Confidence.MEDIUM,
+        fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_port_events.py"),
+    _fault(
+        "pcs_remote_fault", lifecycle=Lifecycle.POINT, prerequisite="",
+        severity="port rule severity", authority=(Source.SYSLOG.value,), scope="interface",
+        evidence="PCS remote fault (IEEE 802.3 Clause 46)", confidence=Confidence.MEDIUM,
+        fixture_status=FixtureStatus.OWED),
+    _degradation(
+        "prefec_ber_rising", lifecycle=Lifecycle.POINT, prerequisite="",
+        severity="port rule severity", authority=(Source.SYSLOG.value,), scope="interface",
+        evidence="pre-FEC BER rising (IEEE 802.3 Clause 91)", confidence=Confidence.MEDIUM,
+        fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_port_events.py"),
+    _fault(
+        "probe_loss", lifecycle=Lifecycle.POINT, problem=ProblemEligibility.CONDITIONAL,
+        impact_bearing=True, maintenance=Maintenance.HOLD_UNLESS_IMPACT_UNEXPECTED,
+        prerequisite="not a debug or self probe (never windowed); low-authority probes never confirm",
+        severity="probe lane classification", authority=(Source.PROBE.value,), scope="path",
+        evidence="STAMP (RFC 8762) / TWAMP / ICMP loss", confidence=Confidence.HIGH,
+        fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_engine.py",
+        dwell="persistence 120 s (P) for the measured-impact basis",
+        note="row 16. Coverage audit D13 (recorded, fix in PR 4): sig.ent.wan-edge.congestion is "
+             "unanchored (test_catalog.ANCHOR_PENDING) and requires if_util_high, which no producer "
+             "emits, so a lone probe_loss ranks it at 0.5 coverage"),
+    _degradation(
+        "probe_rtt_anomaly", lifecycle=Lifecycle.POINT, prerequisite="not a debug or self probe",
+        impact_bearing=True, severity="probe lane classification", authority=(Source.PROBE.value,),
+        scope="path", evidence="STAMP / TWAMP round-trip departure", confidence=Confidence.HIGH,
+        fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_e2e_rca.py",
+        dwell="sustained check (P)", note="row 17"),
+    _context(
+        "provider_event", lifecycle=Lifecycle.STATE_REPORT, visibility=Visibility.SHOWN,
+        maintenance=Maintenance.PROVIDER_WINDOW, severity="cloud lane (provider category / status)",
+        authority=(Source.CLOUD.value,), scope="service",
+        evidence="AWS Health event (issue / scheduledChange / accountNotification)",
+        confidence=Confidence.MEDIUM, fixture_status=FixtureStatus.SYNTHETIC,
+        fixture="src/backend/cloud_security_test.go",
+        note="a provider's scheduled change counts as a declared window for that resource (design)"),
+    _fault(
+        "routing_adjacency_change", prerequisite="adjacency was up",
+        severity="syslog rule severity / connector canonical severity",
+        authority=(Source.SYSLOG.value, Source.CONTROLLER.value), scope="session",
+        evidence="EIGRP %DUAL-5-NBRCHANGE and other routing-peer transitions", confidence=Confidence.MEDIUM,
+        fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_positional_state_380.py"),
+    _activity(
+        "security_policy_change", visibility=Visibility.COLLAPSED,
+        severity="cloud lane (provider change record)", authority=(Source.CLOUD.value,),
+        scope="cloud_resource", evidence="security-group / NSG / firewall-policy change",
+        confidence=Confidence.MEDIUM, fixture_status=FixtureStatus.SYNTHETIC,
+        fixture="src/backend/cloud_signals_test.go",
+        note="a NETWORK change record (the change half), not a security verdict"),
+    _degradation(
+        "stp_topology_change", lifecycle=Lifecycle.POINT, prerequisite="",
+        severity="syslog / trap rule severity", authority=_DEVICE_LANES, scope="device",
+        evidence="IEEE 802.1D topologyChange / BRIDGE-MIB", confidence=Confidence.LOW,
+        fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_producers.py",
+        note="provisional (design: STP change not finalized)"),
+    _fault(
+        "synthetic_cert_expired", lifecycle=Lifecycle.STATE_REPORT, problem=ProblemEligibility.CONDITIONAL,
+        rca=RcaRole.SUPPORT, prerequisite="", severity="synthetic_normalize reason map",
+        authority=(Source.PROBE.value,), scope="app", evidence="synthetic TLS check: certificate expired",
+        confidence=Confidence.HIGH, fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_golden_wire.py"),
+    _context(
+        "synthetic_cert_expiring", severity="synthetic_normalize reason map",
+        authority=(Source.PROBE.value,), scope="app",
+        evidence="synthetic TLS check: certificate within its warning window",
+        confidence=Confidence.HIGH, fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_golden_wire.py",
+        note="ahead of a fault, not a fault"),
+)
+
+# The synthetic application-experience failures (synthetic_normalize.SEMANTIC_KINDS)
+# share one reading: an external check that carries traffic failed, so the kind is
+# impact-bearing and a Problem by persistence (design, measured impact).
+_SYNTHETIC_FAILURES: tuple[tuple[str, SemanticClass, str], ...] = (
+    ("synthetic_dns_fail", SemanticClass.FAULT, "synthetic DNS resolution failed"),
+    ("synthetic_http_4xx", SemanticClass.DEGRADATION, "synthetic HTTP check answered 4xx to a known-good request"),
+    ("synthetic_http_5xx", SemanticClass.FAULT, "synthetic HTTP check answered 5xx"),
+    ("synthetic_http_fail", SemanticClass.FAULT, "synthetic HTTP check failed"),
+    ("synthetic_http_latency_high", SemanticClass.DEGRADATION, "synthetic HTTP check over its latency budget"),
+    ("synthetic_icmp_loss", SemanticClass.FAULT, "synthetic ICMP loss"),
+    ("synthetic_tcp_connect_fail", SemanticClass.FAULT, "synthetic TCP connect failed"),
+    ("synthetic_tcp_probe_fail", SemanticClass.FAULT, "synthetic TCP probe failed"),
+    ("synthetic_timeout", SemanticClass.FAULT, "synthetic check timed out"),
+    ("synthetic_tls_fail", SemanticClass.FAULT, "synthetic TLS handshake failed"),
+)
+_SYNTHETIC_FIXTURE = {
+    "synthetic_http_fail": _T + "fixtures/dem-b-network-degradation-backend-healthy.json",
+    "synthetic_http_latency_high": _T + "test_parser_provenance_w1b.py",
+    "synthetic_tcp_probe_fail": _T + "test_parser_provenance_w1b.py",
+    "synthetic_dns_fail": _T + "test_synthetic_app_experience.py",
+    "synthetic_http_5xx": _T + "test_synthetic_app_experience.py",
+}
+
+_ROWS += tuple(
+    _row(kind, cls, lifecycle=Lifecycle.POINT, prerequisite="not a debug or self probe",
+         severity="synthetic_normalize reason map", authority=(Source.PROBE.value,),
+         visibility=Visibility.SHOWN, correlation_eligible=True,
+         problem=ProblemEligibility.CONDITIONAL, rca=RcaRole.ANCHOR, notify=Notify.POLICY,
+         maintenance=Maintenance.HOLD_UNLESS_IMPACT_UNEXPECTED, scope="app",
+         evidence=f"external Digital-Experience check (synthetics.go): {what}",
+         confidence=Confidence.HIGH, fixture_status=FixtureStatus.SYNTHETIC,
+         fixture=_SYNTHETIC_FIXTURE.get(kind, _T + "test_golden_wire.py"),
+         impact_bearing=True, dwell="persistence 120 s (P) for the measured-impact basis",
+         note="impact-bearing (design: synthetic failure); probes never confirm at low authority")
+    for kind, cls, what in _SYNTHETIC_FAILURES
+)
+
+_ROWS += (
+    _activity(
+        "tloc_change", visibility=Visibility.COLLAPSED, severity="fixed at info (nms/vmanage_kinds.go)",
+        authority=(Source.CONTROLLER.value,), scope="device",
+        evidence="vManage control-connection-tloc-ip-change (NAT address / port moved)",
+        confidence=Confidence.MEDIUM, fixture_status=FixtureStatus.SYNTHETIC,
+        fixture="src/backend/nms/vmanage_kinds_test.go",
+        fixture_names="control-connection-tloc-ip-change",
+        note="row 10: degradation on churn ≥ 3 / 600 s (P) is not built; shown on churn is PR 4+"),
+    _fault(
+        "transceiver_unsupported", lifecycle=Lifecycle.POINT, problem=ProblemEligibility.CONDITIONAL,
+        prerequisite="", severity="port rule severity / connector canonical severity",
+        authority=(Source.SYSLOG.value, Source.CONTROLLER.value), scope="interface",
+        evidence="IOS %PHY-4-UNSUPPORTED_TRANSCEIVER, vManage Unsupported_SFP_Detected",
+        confidence=Confidence.MEDIUM, fixture_status=FixtureStatus.SYNTHETIC,
+        fixture=_T + "test_port_events.py", note="the port may still pass traffic"),
+    _fault(
+        "vtep_state_change", prerequisite="VTEP / NVE peer was up", severity="syslog rule severity",
+        authority=(Source.SYSLOG.value,), scope="device",
+        evidence="NX-OS NVE peer state (VXLAN, RFC 7348)", confidence=Confidence.MEDIUM,
+        fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_producers.py"),
+    _fault(
+        "wireless_ap_down", rca=RcaRole.SUPPORT, prerequisite="AP was joined",
+        severity="connector canonical severity", authority=(Source.CONTROLLER.value,),
+        scope="access_point", evidence="WLC AP join state (nms/wireless_events.go)",
+        confidence=Confidence.MEDIUM, fixture_status=FixtureStatus.SYNTHETIC,
+        fixture=_T + "test_wireless_correlation.py"),
+    _degradation(
+        "wireless_ap_join_flap", lifecycle=Lifecycle.POINT, prerequisite="", rca=RcaRole.SUPPORT,
+        severity="connector canonical severity", authority=(Source.CONTROLLER.value,),
+        scope="access_point", evidence="WLC AP join flap (nms/wireless_events.go)",
+        confidence=Confidence.LOW, fixture_status=FixtureStatus.SYNTHETIC,
+        fixture=_T + "fixtures/wireless-capwap-instability-d1-suspected.json",
+        note="provisional (design: wireless flap counts not finalized)"),
+    _degradation(
+        "wireless_channel_util_high", prerequisite="", rca=RcaRole.SUPPORT,
+        severity="connector canonical severity", authority=(Source.CONTROLLER.value,), scope="radio",
+        evidence="WLC RRM channel utilisation", confidence=Confidence.LOW,
+        fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_wireless_correlation.py",
+        note="no producer yet (coverage.NORMALIZATION_PENDING)"),
+    _degradation(
+        "wireless_coverage_low_rssi", prerequisite="", rca=RcaRole.SUPPORT,
+        severity="connector canonical severity", authority=(Source.CONTROLLER.value,), scope="radio",
+        evidence="WLC RRM coverage hole", confidence=Confidence.LOW,
+        fixture_status=FixtureStatus.SYNTHETIC,
+        fixture=_T + "fixtures/wireless-rf-coverage-hole-suspected.json",
+        note="no producer yet (coverage.COLLECTION_PENDING)"),
+    _degradation(
+        "wireless_interference", prerequisite="", rca=RcaRole.SUPPORT,
+        severity="connector canonical severity", authority=(Source.CONTROLLER.value,), scope="radio",
+        evidence="WLC RRM interference", confidence=Confidence.LOW,
+        fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_wireless_correlation.py",
+        note="no producer yet (coverage.COLLECTION_PENDING)"),
+    _degradation(
+        "wireless_noise_high", prerequisite="", rca=RcaRole.SUPPORT,
+        severity="connector canonical severity", authority=(Source.CONTROLLER.value,), scope="radio",
+        evidence="WLC RRM noise floor", confidence=Confidence.LOW,
+        fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "fixtures/wireless-rf-non-wifi-suspected.json",
+        note="no producer yet (coverage.COLLECTION_PENDING)"),
+)
+
+# Wireless onboarding failures (wireless_onboarding.FAILURE_KIND_BY_PHASE): one
+# client's failed attempt is design row 18 — a degradation, collapsed, never a
+# Problem alone. A site-wide storm (row 19) has no producer.
+_ROWS += tuple(
+    _degradation(
+        kind, lifecycle=Lifecycle.POINT, prerequisite="", visibility=Visibility.COLLAPSED,
+        problem=ProblemEligibility.NEVER, rca=RcaRole.SUPPORT, maintenance=Maintenance.NONE,
+        notify=Notify.NEVER,
+        severity="high on a terminal failure, warn when degraded (wireless_onboarding.episode_signal)",
+        authority=(Source.CONTROLLER.value,), scope="wireless_session",
+        evidence=f"client onboarding episode: {phase}", confidence=Confidence.LOW,
+        fixture_status=FixtureStatus.SYNTHETIC if fixture else FixtureStatus.OWED, fixture=fixture,
+        dwell="per-client episode", note="row 18 (one client); row 19 (site storm) has no producer")
+    for kind, phase, fixture in (
+        ("wireless_onboarding_assoc_failure", "association / discovery / first data", ""),
+        ("wireless_onboarding_auth_failure", "authentication", _T + "test_wireless_onboarding.py"),
+        ("wireless_onboarding_dhcp_failure", "addressing", _T + "test_wireless_onboarding.py"),
+        ("wireless_onboarding_dns_failure", "name resolution", _T + "test_wireless_correlation.py"),
+        ("wireless_onboarding_key_failure", "key exchange", ""),
+    )
+)
+
+_ROWS += (
+    _activity(
+        "wireless_radar_event", visibility=Visibility.COLLAPSED,
+        severity="connector canonical severity", authority=(Source.CONTROLLER.value,), scope="radio",
+        evidence="DFS radar detection forcing a channel move", confidence=Confidence.LOW,
+        fixture_status=FixtureStatus.OWED, note="no connector emits it today"),
+    _fault(
+        "wireless_radio_down", rca=RcaRole.SUPPORT, problem=ProblemEligibility.CONDITIONAL,
+        prerequisite="radio was up", severity="connector canonical severity",
+        authority=(Source.CONTROLLER.value,), scope="radio",
+        evidence="WLC radio oper state (nms/wireless_events.go)", confidence=Confidence.MEDIUM,
+        fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_wireless_correlation.py",
+        note="the AP's other radio usually still serves"),
+    _degradation(
+        "wireless_retry_rate_high", prerequisite="", rca=RcaRole.SUPPORT,
+        severity="connector canonical severity", authority=(Source.CONTROLLER.value,), scope="radio",
+        evidence="WLC radio retry rate", confidence=Confidence.LOW,
+        fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_wireless_correlation.py",
+        note="no producer yet (coverage.COLLECTION_PENDING)"),
+    _fault(
+        "wireless_wlc_member_failover", lifecycle=Lifecycle.POINT, rca=RcaRole.SUPPORT,
+        problem=ProblemEligibility.CONDITIONAL, prerequisite="",
+        severity="connector canonical severity", authority=(Source.CONTROLLER.value,),
+        scope="wireless_controller", evidence="WLC HA / N+1 member failover", confidence=Confidence.LOW,
+        fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_wireless_correlation.py",
+        note="a failover is redundancy used; a Problem by impact"),
+)
+
+# ── registry construction (validated at import: fail closed) ──────────────────
+
+
+def _validate(rows: Iterable[KindRow]) -> dict[str, KindRow]:
+    out: dict[str, KindRow] = {}
+    for r in rows:
+        if r.kind in out:
+            raise RegistryError(f"duplicate significance row for kind {r.kind!r}")
+        if not r.kind or r.kind != r.kind.strip() or r.kind.lower() != r.kind:
+            raise RegistryError(f"malformed kind {r.kind!r}")
+        if not r.authority or any(a not in _SOURCES for a in r.authority):
+            raise RegistryError(f"{r.kind}: authority must name signals.Source values, got {r.authority}")
+        if not (r.severity and r.scope and r.evidence):
+            raise RegistryError(f"{r.kind}: severity, scope and evidence must be stated")
+        if (r.fixture_status is FixtureStatus.OWED) == bool(r.fixture):
+            raise RegistryError(f"{r.kind}: a fixture path is required unless the fixture is owed, "
+                                "and an owed fixture names none")
+        if r.cls is SemanticClass.CLEAR and r.correlation_eligible:
+            raise RegistryError(f"{r.kind}: a clear is never correlation-eligible (build_nodes skips it)")
+        for v in r.variants:
+            if v.attr not in CLAUSE_ATTR_KEYS:
+                raise RegistryError(f"{r.kind}: variant attr {v.attr!r} is not in signals.CLAUSE_ATTR_KEYS")
+            if not v.values or "" in v.values:
+                raise RegistryError(f"{r.kind}: a variant needs non-empty values")
+        out[r.kind] = r
+    return out
+
+
+REGISTRY: Mapping[str, KindRow] = _validate(_ROWS)
+
+#: The reading of a kind with no row: UNKNOWN, opening only at crit (design).
+UNKNOWN_READING = Reading(
+    kind="", registered=False, cls=SemanticClass.UNKNOWN, visibility=Visibility.SHOWN_AT_HIGH,
+    problem=ProblemEligibility.CONDITIONAL, rca=RcaRole.NONE, notify=Notify.POLICY,
+    maintenance=Maintenance.HOLD, correlation_eligible=True, impact_bearing=False,
+    sustained_state=False)
+
+
+def registry_digest(rows: Mapping[str, KindRow] | None = None) -> str:
+    """sha256 over the canonical JSON of every row, in kind order. Stable across
+    processes and dict order; any edit to any field moves it. PR 4 joins it to the
+    engine config hash; until then it is exported only."""
+    table = REGISTRY if rows is None else rows
+    canon = json.dumps([table[k].to_dict() for k in sorted(table)],
+                       sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+    return hashlib.sha256(canon.encode("utf-8")).hexdigest()
+
+
+REGISTRY_DIGEST: str = registry_digest()
+
+_CLEAR_SUFFIX = "_clear"
+
+
+def row_for(kind: str) -> KindRow | None:
+    """The kind's own row, or None (UNKNOWN). Exact name only."""
+    return REGISTRY.get(kind)
+
+
+def is_registered(kind: str) -> bool:
+    """True when `kind` resolves to a row: its own, or a `<base>_clear` whose base has one."""
+    return kind in REGISTRY or (kind.endswith(_CLEAR_SUFFIX) and kind[: -len(_CLEAR_SUFFIX)] in REGISTRY)
+
+
+def _base_reading(row: KindRow) -> Reading:
+    return Reading(kind=row.kind, registered=True, cls=row.cls, visibility=row.visibility,
+                   problem=row.problem, rca=row.rca, notify=row.notify,
+                   maintenance=row.maintenance, correlation_eligible=row.correlation_eligible,
+                   impact_bearing=row.impact_bearing, sustained_state=row.sustained_state)
+
+
+#: One immutable reading per row, built once: the common read is a dict lookup.
+_READINGS: Mapping[str, Reading] = {k: _base_reading(r) for k, r in REGISTRY.items()}
+#: Kinds whose reading can depend on attrs (variants or required attributes).
+_ATTR_DEPENDENT: frozenset[str] = frozenset(
+    k for k, r in REGISTRY.items() if r.variants or r.required_attrs)
+_CLEAR_READING = Reading(
+    kind="", registered=True, cls=SemanticClass.CLEAR, visibility=Visibility.HIDDEN,
+    problem=ProblemEligibility.NEVER, rca=RcaRole.NONE, notify=Notify.NEVER,
+    maintenance=Maintenance.NONE, correlation_eligible=False, impact_bearing=False,
+    sustained_state=False)
+
+
+def read(kind: str, attrs: Mapping[str, object] | None = None) -> Reading:
+    """Read one (kind, attrs) through the registry. Total: never raises.
+
+    A row's variants apply in table order, first match wins, through
+    `signals.clause_attr` (bounded, fail-closed). `<base>_clear` with a registered
+    base is a CLEAR. Anything else unregistered is UNKNOWN."""
+    reading = _READINGS.get(kind)
+    if reading is None:
+        if kind.endswith(_CLEAR_SUFFIX) and kind[: -len(_CLEAR_SUFFIX)] in REGISTRY:
+            return replace(_CLEAR_READING, kind=kind)
+        return replace(UNKNOWN_READING, kind=kind)
+    if kind not in _ATTR_DEPENDENT:
+        return reading
+    row = REGISTRY[kind]
+    a: Mapping[str, object] = attrs if isinstance(attrs, Mapping) else {}
+    if row.required_attrs and any(
+            not (isinstance(a.get(k), str) and str(a.get(k)).strip()) for k in row.required_attrs):
+        return replace(UNKNOWN_READING, kind=kind, registered=True)
+    if row.variants and a:
+        probe = _AttrView(a)
+        for v in row.variants:
+            val = clause_attr(probe, v.attr)  # type: ignore[arg-type]
+            if val and val in v.values:
+                return replace(
+                    reading, variant=f"{v.attr}={val}",
+                    cls=v.cls or reading.cls, visibility=v.visibility or reading.visibility,
+                    problem=v.problem or reading.problem, rca=v.rca or reading.rca,
+                    notify=v.notify or reading.notify,
+                    maintenance=v.maintenance or reading.maintenance)
+    return reading
+
+
+@dataclass(frozen=True)
+class _AttrView:
+    """The one field `signals.clause_attr` reads, so a bare attrs mapping is read by
+    exactly the same bounded predicate the scorer uses."""
+
+    attrs: Mapping[str, object]
+
+
+def read_signal(sig: Signal) -> Reading:
+    return read(sig.kind, sig.attrs if isinstance(sig.attrs, dict) else None)
+
+
+# ── the design's decision rules, evaluated in SHADOW ─────────────────────────
+
+_SEV_RANK: Mapping[Severity, int] = {Severity.INFO: 0, Severity.WARN: 1, Severity.HIGH: 2, Severity.CRIT: 3}
+
+#: Measured impact: an impact-bearing kind persisting this long (design, provisional).
+IMPACT_PERSISTENCE_S: float = 120.0
+
+
+def opening_eligible(reading: Reading, severity: Severity) -> bool:
+    """The design's opening-eligible node test (stage [5], decision 1):
+    a fault at warn or above (its prerequisite is met: stage [1] withholds what fails
+    it, a variant reads what the attrs say); a degradation at high or above (its dwell
+    is stage [1]'s, already applied); or an unknown at normalized crit."""
+    if not reading.correlation_eligible:
+        return False
+    rank = _SEV_RANK.get(severity, 0)
+    if reading.cls is SemanticClass.FAULT:
+        return rank >= _SEV_RANK[Severity.WARN]
+    if reading.cls is SemanticClass.DEGRADATION:
+        return rank >= _SEV_RANK[Severity.HIGH]
+    if reading.cls is SemanticClass.UNKNOWN:
+        return rank >= _SEV_RANK[Severity.CRIT]
+    return False
+
+
+class NodeLike(Protocol):
+    """What the shadow reads of an engine node (engine.Node satisfies it)."""
+
+    @property
+    def kind(self) -> str: ...
+    @property
+    def signals(self) -> tuple[Signal, ...]: ...
+    @property
+    def peak_severity(self) -> Severity: ...
+
+
+#: The Problem bases, in the order they are tried (first match names the basis).
+PROBLEM_BASES: tuple[str, ...] = ("hard_fault", "measured_impact", "sustained_degradation")
+#: A component the shadow would open that has no basis: an unknown at crit waits for
+#: tenant policy (owner decision 3, "Needs classification"); anything else is Under watch.
+SHADOW_OUTCOMES: tuple[str, ...] = (*PROBLEM_BASES, "needs_classification", "under_watch")
+
+
+@dataclass(frozen=True)
+class ShadowDecision:
+    opens: bool
+    outcome: str  # one of SHADOW_OUTCOMES, "" when it would not open
+
+
+_FAULTISH: frozenset[SemanticClass] = frozenset({SemanticClass.FAULT, SemanticClass.DEGRADATION})
+
+
+def _hard(r: Reading, rank: int) -> bool:
+    return (r.cls is SemanticClass.FAULT and rank >= _SEV_RANK[Severity.HIGH]
+            and r.problem is ProblemEligibility.ALWAYS)
+
+
+def _sustained(r: Reading, rank: int) -> bool:
+    return r.sustained_state and r.cls in _FAULTISH and rank >= _SEV_RANK[Severity.HIGH]
+
+
+def _unknown_crit(r: Reading, rank: int) -> bool:
+    return r.cls is SemanticClass.UNKNOWN and rank >= _SEV_RANK[Severity.CRIT]
+
+
+def shadow_decide(nodes: Sequence[NodeLike], has_edge: bool, open_floor: int) -> ShadowDecision:
+    """The design's stage [5] opening rule + Problem basis over one component. Pure.
+
+    Opening: the existing singleton rule still applies (a no-edge component below the
+    open floor opens nothing), AND the component holds an opening-eligible node.
+    Problem (first basis that holds):
+      hard_fault            a fault at high or above whose row is always Problem-eligible
+                            (a controller relay counts for detection);
+      measured_impact       an impact-bearing kind whose signals span ≥ 120 s (P) on one node;
+      sustained_degradation an A4 sustained-state kind at high or above.
+    Promoted unknown needs tenant policy (PR 9), so an unknown at crit is counted as
+    needs_classification; everything else is under_watch."""
+    peak = max((_SEV_RANK.get(n.peak_severity, 0) for n in nodes), default=0)
+    if not has_edge and peak < open_floor:
+        return ShadowDecision(False, "")
+    eligible = False
+    hard = impact = sustained = unknown_crit = False
+    for n in nodes:
+        # A node is one kind. When its reading cannot depend on attrs (no variant, no
+        # required attribute) every signal reads alike, and each test below is
+        # monotone in severity, so the node's peak decides it: O(nodes), not O(signals).
+        if n.kind in _ATTR_DEPENDENT:
+            pairs = [(read_signal(s), s) for s in n.signals]
+        else:
+            r0 = read(n.kind)
+            pairs = [(r0, s) for s in n.signals] if r0.impact_bearing else []
+            sev = n.peak_severity
+            rank = _SEV_RANK.get(sev, 0)
+            eligible = eligible or opening_eligible(r0, sev)
+            if r0.correlation_eligible:
+                hard = hard or _hard(r0, rank)
+                sustained = sustained or _sustained(r0, rank)
+                unknown_crit = unknown_crit or _unknown_crit(r0, rank)
+        impact_ts: list[float] = []
+        for r, s in pairs:
+            rank = _SEV_RANK.get(s.severity, 0)
+            if opening_eligible(r, s.severity):
+                eligible = True
+            if not r.correlation_eligible:
+                continue
+            hard = hard or _hard(r, rank)
+            sustained = sustained or _sustained(r, rank)
+            unknown_crit = unknown_crit or _unknown_crit(r, rank)
+            if r.impact_bearing and r.cls in _FAULTISH:
+                impact_ts.append(s.ts.timestamp())
+        if impact_ts and max(impact_ts) - min(impact_ts) >= IMPACT_PERSISTENCE_S:
+            impact = True
+    if not eligible:
+        return ShadowDecision(False, "")
+    if hard:
+        return ShadowDecision(True, "hard_fault")
+    if impact:
+        return ShadowDecision(True, "measured_impact")
+    if sustained:
+        return ShadowDecision(True, "sustained_degradation")
+    if unknown_crit:
+        return ShadowDecision(True, "needs_classification")
+    return ShadowDecision(True, "under_watch")
+
+
+@dataclass
+class ShadowCounters:
+    """Process counters for the shadow (observability only: nothing reads them back).
+    Counted where a cohort touches a component, like the engine's other stage [5]
+    counters, so they are a rate of evaluations, not a count of objects."""
+
+    components: dict[tuple[str, str], int] = field(default_factory=dict)
+    outcomes: dict[str, int] = field(default_factory=dict)
+    errors: int = 0
+
+    def observe(self, live_opens: bool, decision: ShadowDecision) -> None:
+        key = ("open" if live_opens else "none", "open" if decision.opens else "none")
+        self.components[key] = self.components.get(key, 0) + 1
+        if decision.opens:
+            self.outcomes[decision.outcome] = self.outcomes.get(decision.outcome, 0) + 1
+
+    def note_error(self) -> None:
+        self.errors += 1
+
+    def reset(self) -> None:
+        self.components.clear()
+        self.outcomes.clear()
+        self.errors = 0
+
+    def health(self) -> dict:
+        return {
+            "registry_digest": REGISTRY_DIGEST,
+            "registry_rows": len(REGISTRY),
+            "in_engine_hash": False,
+            "shadow_components": {f"live_{a}_shadow_{b}": self.components.get((a, b), 0)
+                                  for a in ("open", "none") for b in ("open", "none")},
+            "shadow_outcomes": {o: self.outcomes.get(o, 0) for o in SHADOW_OUTCOMES},
+            "shadow_errors": self.errors,
+        }
+
+    def metric_lines(self) -> tuple[str, ...]:
+        lines = [
+            ("# HELP corr_significance_registry_info The significance registry in force (PR 3, "
+             "shadow: not part of the engine version yet). Value 1; the digest is the label."),
+            "# TYPE corr_significance_registry_info gauge",
+            f'corr_significance_registry_info{{digest="{REGISTRY_DIGEST}"}} 1',
+            "# HELP corr_significance_registry_rows Kinds with a significance registry row.",
+            "# TYPE corr_significance_registry_rows gauge",
+            f"corr_significance_registry_rows {len(REGISTRY)}",
+            ("# HELP corr_significance_shadow_components_total Cohort touches of a stage [5] "
+             "component: whether the live engine opened an object, and whether the significance "
+             "opening rule would (shadow, decides nothing)."),
+            "# TYPE corr_significance_shadow_components_total counter",
+        ]
+        for a in ("open", "none"):
+            for b in ("open", "none"):
+                lines.append(f'corr_significance_shadow_components_total{{live="{a}",shadow="{b}"}} '
+                             f"{self.components.get((a, b), 0)}")
+        lines += [
+            ("# HELP corr_significance_shadow_outcomes_total Components the significance opening "
+             "rule would open, by the Problem basis that would hold (shadow, decides nothing)."),
+            "# TYPE corr_significance_shadow_outcomes_total counter",
+            *(f'corr_significance_shadow_outcomes_total{{outcome="{o}"}} {self.outcomes.get(o, 0)}'
+              for o in SHADOW_OUTCOMES),
+            ("# HELP corr_significance_shadow_errors_total Shadow evaluations that raised (never "
+             "reaches the engine; a non-zero value is a registry bug)."),
+            "# TYPE corr_significance_shadow_errors_total counter",
+            f"corr_significance_shadow_errors_total {self.errors}",
+        ]
+        return tuple(lines)
+
+
+SHADOW = ShadowCounters()
