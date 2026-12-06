@@ -151,7 +151,7 @@ tests:
               device: vedge-52-1a2b3c4d
               state: not_up
             exp_annotations:
-              summary: "vedge-52-1a2b3c4d has 1 SD-WAN tunnel(s) down (BFD sessions not up), more than at any time in the last 7 days"
+              summary: "vedge-52-1a2b3c4d has 1 SD-WAN tunnel(s) down (BFD sessions not up), above its lowest count in the last 7 days"
 
   # 5) The same from vManage's device counters (NMS-only installs): a rise fires,
   #    a steady count does not.
@@ -172,7 +172,7 @@ tests:
               integration_id: vm1
               source_system: vmanage
             exp_annotations:
-              summary: "cedge-80-9c8d7e6f has 3 SD-WAN tunnel(s) down (BFD sessions not up), more than at any time in the last 7 days"
+              summary: "cedge-80-9c8d7e6f has 3 SD-WAN tunnel(s) down (BFD sessions not up), above its lowest count in the last 7 days"
 
   # 6) Tunnel path quality from vManage app-route buckets: one sample per 10 min,
   #    the newest arriving 40-50 min old. The rule still sees a reading 45 min

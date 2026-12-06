@@ -655,7 +655,7 @@ groups:
         labels:
           severity: critical
         annotations:
-          summary: "{{ $labels.device }} has {{ $value }} SD-WAN tunnel(s) down (BFD sessions not up), more than at any time in the last 7 days"
+          summary: "{{ $labels.device }} has {{ $value }} SD-WAN tunnel(s) down (BFD sessions not up), above its lowest count in the last 7 days"
 
       - alert: TunnelLatencyHigh
         expr: last_over_time(controller_metric_tunnel_latency_ms[90m]) > 150

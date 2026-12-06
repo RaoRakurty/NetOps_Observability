@@ -103,7 +103,7 @@ These are the conditions that wake somebody up. Each one means telemetry is bein
 | `MemoryLeakTrend` | warning |  | &#123;&#123; $labels.device &#125;&#125; memory +&#123;&#123; $value &#125;&#125;pp/6h — possible leak |
 | `StorageWillFill24h` | warning |  | &#123;&#123; $labels.device &#125;&#125; storage&#123;&#123; $labels.index &#125;&#125; projected full &lt;24h |
 | `CPUBaselineRising` | info |  | &#123;&#123; $labels.device &#125;&#125; baseline CPU rising +&#123;&#123; $value &#125;&#125;pp/12h |
-| `TunnelDown` | critical |  | &#123;&#123; $labels.device &#125;&#125; has &#123;&#123; $value &#125;&#125; SD-WAN tunnel(s) down (BFD sessions not up), more than at any time in the last 7 days |
+| `TunnelDown` | critical |  | &#123;&#123; $labels.device &#125;&#125; has &#123;&#123; $value &#125;&#125; SD-WAN tunnel(s) down (BFD sessions not up), above its lowest count in the last 7 days |
 | `TunnelLatencyHigh` | warning |  | Tunnel &#123;&#123; $labels.tunnel &#125;&#125; latency &#123;&#123; $value &#125;&#125;ms &gt; SLA |
 | `TunnelLatencyCritical` | critical |  | Tunnel &#123;&#123; $labels.tunnel &#125;&#125; latency &#123;&#123; $value &#125;&#125;ms — SLA breach |
 | `TunnelJitterHigh` | warning |  | Tunnel &#123;&#123; $labels.tunnel &#125;&#125; jitter &#123;&#123; $value &#125;&#125;ms (voice/video risk) |
