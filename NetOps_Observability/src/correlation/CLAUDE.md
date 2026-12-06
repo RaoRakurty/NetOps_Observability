@@ -381,6 +381,11 @@ the window filters (e.g. M:8157-8161).
 - Two-sided CUSUM: H=4σ, K=0.5σ, at least 20 baseline samples; clears after 3 samples
   with |z|<1σ.
 - Severity from peak z: <5 warn, ≥5 high, ≥8 crit (`producers.severity_for`).
+- **Series key (tracker 522).** (tenant, entity, metric), plus the row for a multi-index
+  `device_resource` sample (`episodes.series_index`: per-core CPU, per-sensor temperature,
+  per-pool memory; `""`/`system` = whole device, printable, ≤64 chars). The entity stays
+  the device; only the CUSUM state, the A4 watch, the legacy z-score key, the episode's
+  `native_id` and `attrs.series_index` carry the row. Every other family keys as before.
 - **σ floor (owner 2026-11-24, ENGINE_SEMVER 3.7.0, kill switch `CORR_SIGMA_FLOOR=0`,
   default ON).** For the counter and resource families the detector divides by
   `σ_eff = max(σ, SIGMA_FLOOR_REL·|mean|, SIGMA_FLOOR_ABS[metric])` and freezes σ_eff at
