@@ -19,7 +19,7 @@ device's software version. Every match is listed, of every severity.
 
 | Source | What it is | Covers |
 |---|---|---|
-| Cisco | the public CSAF directory, plus Cisco's publication list for its Security Impact Rating | IOS, IOS XE, IOS XR, NX-OS, ASA, SD-WAN |
+| Cisco | the public CSAF directory, plus Cisco's publication list for its Security Impact Rating | IOS, IOS XE, IOS XR, NX-OS, ASA, SD-WAN edges and the SD-WAN Manager, Controller and Validator |
 | Fortinet | the FortiGuard advisory RSS feed and the CSAF document each item links | FortiOS |
 | Palo Alto Networks | the public CSAF directory | PAN-OS |
 | Arista | the CSAF RSS feed | EOS |
@@ -49,6 +49,22 @@ because a vendor was unreachable.
 
 Vendors with no public machine-readable feed (for example Versa, whose
 advisories need a login) are covered only through CVE records, where they exist.
+
+## SD-WAN controllers
+
+With a Catalyst SD-WAN Manager integration, the Manager (vManage), Controller
+(vSmart) and Validator (vBond) are matched too, each as its own product, using
+the version vManage reports for it. They are listed under **By device** with
+their names from vManage. They are not added to the device inventory and do not
+count toward the device licence.
+
+Cisco's advisories sometimes say in their text that the Controller or Validator
+is affected but leave it out of the machine-readable product list (no Cisco
+advisory lists the Validator). The three components share one release train, so
+when an advisory's opening sentence names a component the list leaves out,
+Correlix matches that component against the releases the list gives for another
+component in the same advisory. This happens only for an advisory with a single
+CVE.
 
 ## Read the page
 
