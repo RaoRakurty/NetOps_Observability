@@ -1026,7 +1026,8 @@ The rig gate is `scripts/scale-miniladder.py` t-storm-2.5k (INVARIANTS.md §10).
   dropped accordingly). The generic webhook accepts only a closed kind vocabulary. Typed
   ACTIVITY kinds arrive at info: `login_activity`, `ipsec_rekey`, `tloc_change`,
   `bfd_admin_down` (RFC 5880 AdminDown — vManage event, polled session table, BFD-STD trap
-  diag 7, NX-OS reason) and `controller_activity` (omp-policy, FIB updates, a session
+  diag 7, NX-OS reason, and Viptela's trap/syslog only for `new-state:admin-down` or the on-demand
+  tunnel idle teardown `ondemand-idle-timeout-delete` — `bfd-deleted` alone stays a fault, tracker 532 d) and `controller_activity` (omp-policy, FIB updates, a session
   mid-transition). They are `producers.EMITTED_KINDS` + `coverage.INTENTIONAL_BLIND`; no
   template reads them, alone they open nothing (below the floor), but they are ordinary
   nodes and can still join a grounded component — the significance registry (PR 3, §1) reads
