@@ -190,6 +190,9 @@ from proactive import (
     CHECKS as PROACTIVE_CHECKS,
 )
 from proactive import (
+    GRACE_TRIGGERS as PROACTIVE_GRACE_TRIGGERS,
+)
+from proactive import (
     ProactiveEvent,
     ProactiveMonitor,
     proactive_signal,
@@ -950,8 +953,8 @@ _SHADOW_TASKS: set[asyncio.Task] = set()
 # dropped and never re-formed, a device pinned at its CPU/memory ceiling. Module
 # state like DETECTOR and for the same reason (dwell timers are per-process,
 # bounded, and deliberately not persisted across a restart — see
-# ProactiveMonitor.reset). EVERY check ships shadow, so this observes and counts
-# and emits nothing until a check is promoted.
+# ProactiveMonitor.reset). A check emits only when it is live (PROMOTABLE,
+# CORR_PROACTIVE_LIVE, CORR_SIGNIFICANCE); otherwise it observes and counts.
 PROACTIVE = ProactiveMonitor()
 # Tracker 489 (owner 2026-11-24, ENGINE_SEMVER 3.8.0): a device's CPU / memory
 # threshold alarm is fault evidence only once it has stood CORR_RESOURCE_DWELL_S
@@ -2447,6 +2450,15 @@ def buffer_signal(sig: Signal, *, dwell_released: bool = False) -> None:
             sig = dc_replace(sig, ts=arrival, stored_signal_id=str(sig.signal_id))
         else:
             EVENT_TS_PAST_STALE += 1
+    # Significance PR 5b (owner D5): the A4 restart grace. A device_restart from any
+    # lane (trap, syslog, controller) is remembered per (tenant, tenant-canonical
+    # device) — resolved through the signal's OWN tenant resolver, the same call the
+    # resource dwell above uses — so a check carrying `restart_grace_s` holds its
+    # onset while the box re-forms its adjacencies. After the clamp, so a device
+    # clock in the future cannot stretch the grace. Bounded inside the monitor.
+    if sig.kind == "device_restart":
+        _dev = cached_identity_resolver_for(sig.tenant_id).canonical_device(sig.entity_id)
+        PROACTIVE.note_restart(tenant=sig.tenant_id, device=_dev or sig.entity_id, ts=sig.ts)
     # tracker 165 phase 6: share the two IMMUTABLE identity fields across the
     # retained set. Done HERE, at the single window-entry chokepoint, so only
     # signals that are actually retained pay for it and the transient ones do
@@ -13360,11 +13372,19 @@ async def handle_metric(ev: dict) -> None:
     # admin cause); the later call skips it. With every check shadow this moves
     # only the A4 counters and the named shadow-hit log.
     proactive_fed = False
+    # Significance PR 5b (D5): a check with a restart grace looks the restart up by
+    # the tenant-canonical device — the key buffer_signal feeds — resolved only for
+    # the metrics such a check watches (proactive.GRACE_TRIGGERS).
+    a4_device = ""
+    if metric in PROACTIVE_GRACE_TRIGGERS:
+        _raw_dev = str(ev.get("device") or "")
+        a4_device = (cached_identity_resolver_for(canon_tenant(tenant)).canonical_device(_raw_dev)
+                     or _raw_dev)
     if metric in BGP_STATE_METRICS:
         await _emit_proactive(PROACTIVE.observe_metric(
             tenant=tenant, entity_id=entity_id, metric=metric, value=value,
             ts=event_ts, observer_id=str(ev.get("device") or ""), tokens=tokens,
-            peer=str(ev.get("peer") or ""), index=row_index,
+            peer=str(ev.get("peer") or ""), index=row_index, device=a4_device,
         ))
         proactive_fed = True
 
@@ -13424,7 +13444,7 @@ async def handle_metric(ev: dict) -> None:
         await _emit_proactive(PROACTIVE.observe_metric(
             tenant=tenant, entity_id=entity_id, metric=metric, value=value,
             ts=event_ts, observer_id=str(ev.get("device") or ""), tokens=tokens,
-            peer=str(ev.get("peer") or ""), index=row_index,
+            peer=str(ev.get("peer") or ""), index=row_index, device=a4_device,
         ))
 
     # Legacy rolling z-score finding (back-compat, netops.findings). Keyed on the
@@ -15547,6 +15567,27 @@ def _metrics_text(health: dict | None = None) -> str:
     for _cid, _hits in sorted(_proactive["live_hits"].items()):
         lines.append(f'corr_proactive_hits_total{{check_id="{_cid}"}} {_hits}')
     lines += [
+        # Significance PR 5b (D4): standing re-asserts a LIVE polled check emitted
+        # while its condition held (one per CORR_PROACTIVE_REASSERT_S, each on a
+        # fresh bad sample). Kept apart from corr_proactive_hits_total so onsets and
+        # clears stay comparable with the shadow series.
+        "# HELP corr_proactive_reasserts_total Standing re-asserts emitted by live proactive checks, by check.",
+        "# TYPE corr_proactive_reasserts_total counter",]
+    for _cid, _n in sorted(_proactive["reasserts"].items()):
+        lines.append(f'corr_proactive_reasserts_total{{check_id="{_cid}"}} {_n}')
+    lines += [
+        # Significance PR 5b (D5): the restart memory and the onsets it held back.
+        "# HELP corr_proactive_restarts_held Devices with a remembered restart (bounded by CORR_PROACTIVE_MAX_RESTARTS).",
+        "# TYPE corr_proactive_restarts_held gauge",
+        f"corr_proactive_restarts_held {PROACTIVE.restarts_held()}",
+        "# HELP corr_proactive_restarts_evicted_total Remembered restarts dropped at the cardinality cap.",
+        "# TYPE corr_proactive_restarts_evicted_total counter",
+        f"corr_proactive_restarts_evicted_total {PROACTIVE.restarts_evicted}",
+        "# HELP corr_proactive_grace_held_total Onset evaluations a restart grace held back.",
+        "# TYPE corr_proactive_grace_held_total counter",
+        f"corr_proactive_grace_held_total {PROACTIVE.grace_held}",
+    ]
+    lines += [
         # The size of the "something is still wrong" set: watches currently
         # holding a bad state, whether or not their dwell has expired. A gauge,
         # because it is a level and not a rate.
@@ -16968,6 +17009,10 @@ def _health_payload() -> dict:
             "signals": PROACTIVE_SIGNALS,
             "shadow_fired_pending": len(PROACTIVE.shadow_fired),
             "shadow_fired_dropped": PROACTIVE.shadow_fired_dropped,
+            # Significance PR 5b (D5): the restart memory.
+            "restarts_held": PROACTIVE.restarts_held(),
+            "restarts_evicted": PROACTIVE.restarts_evicted,
+            "grace_held": PROACTIVE.grace_held,
         },
         # A7: is the fidelity weighting rule in force, and what has it done?
         # `capped_objects` counts RCA objects whose verdict the rule held at

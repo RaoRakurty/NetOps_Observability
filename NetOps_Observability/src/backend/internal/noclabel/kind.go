@@ -32,6 +32,7 @@ var kindLabels = map[string]string{
 	"bgp_bogon_seen":           "Route for a reserved address range (bogon)",
 	"ospf_adjacency_change":    "OSPF neighbor change",
 	"isis_adjacency_change":    "IS-IS neighbor change",
+	"ospf_adjacency_not_full":  "OSPF neighbor stuck below Full",
 	"routing_adjacency_change": "Routing neighbor change",
 	"igp_state_anomaly":        "IGP neighbor state change",
 	"bfd_session_flap":         "BFD session flap",

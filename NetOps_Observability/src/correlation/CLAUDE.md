@@ -526,7 +526,8 @@ and the adjacency lane fires only from the engine-loop sweep (`main.proactive_sw
 fed BEFORE the tracker-495 admission, so a never-established peer reaches A4 while CUSUM still
 does not score it — C14; every other metric after the episode detector), the trap and the
 syslog handlers. **Live switch (PR 5a, D1):** a check emits only when its id is in code
-`proactive.PROMOTABLE` (EMPTY in 5a: each per-check PR 5b–5d adds one) AND in env
+`proactive.PROMOTABLE` (each per-check PR 5b–5d adds one; since 5b it holds
+`proactive.ospf.nbr_state_not_full`) AND in env
 `CORR_PROACTIVE_LIVE` (closed vocabulary; unknown / not-promotable ids are refused, logged at
 start-up, counted on `corr_proactive_live_refused{reason}`) AND `CORR_SIGNIFICANCE` is on —
 one gate, `ProactiveMonitor._event`. The live set is NOT in the config hash (run_window and
@@ -543,6 +544,39 @@ templates go only into the flag-on catalog (`apply_significance_catalog`), never
 monitor and process level against a null monitor, fire-time stamp, C14, C24, §3a). Flag-on
 objects ⊆ flag-off objects holds for `run_window` over a fixed window; at the process level a
 live check adds signals and so can add objects.
+**PR 5b (owner D4 / D5, 2026-12-06; rules revision 4).** *D4 standing re-assert:* on the
+POLLED lane a fired watch that is still bad emits a `standing` event (same kind, `attrs.phase`)
+every `CORR_PROACTIVE_REASSERT_S` (300 s), each on a fresh bad sample taken at least that long
+after the previous emission (`_Watch.last_emit`, device clock), and stops at the clear; the
+sweep never re-asserts and the adjacency lane never does. Its `native_id` adds its own fire
+time (distinct per repeat, idempotent on redelivery). Same kind and severity on the same node,
+so `material_hash` does not move and the object keeps its id (continuation adopts it when the
+onset ages out); without it the lone onset aged out and the object quiesced while the
+condition held (C16). A shadow check's repeat is neither emitted nor counted. Live repeats:
+`corr_proactive_reasserts_total{check_id}`. *D5 restart grace:* `ProactiveCheck.restart_grace_s`
+(only the OSPF polled check in 5b, 600 s, `CORR_PROACTIVE_RESTART_GRACE_S`) holds the ONSET
+until that long after the last `device_restart` seen for (tenant, tenant-canonical device):
+`main.buffer_signal` feeds `ProactiveMonitor.note_restart` (after the ts clamp, device resolved
+through the signal's own tenant resolver); `handle_metric` resolves the sample's device the same
+way only for `proactive.GRACE_TRIGGERS`. Per monitor, LRU-bounded (`CORR_PROACTIVE_MAX_RESTARTS`,
+65,536), keeps the latest; a sweep fire is held on both clocks; no engine-start grace. Gauges
+`corr_proactive_restarts_held`, `..._restarts_evicted_total`, `corr_proactive_grace_held_total`.
+*Promotion:* `proactive.ospf.nbr_state_not_full` is PROMOTABLE (D7: the polled lane owns the
+kind; the syslog twin stays shadow) with `ok_values=(4.0,)` — 2-Way never opens or holds a run
+(C21, RFC 2328 §10.4). `ospf_adjacency_not_full` (+ `_clear`) is in `producers.EMITTED_KINDS`,
+`confirmability.KIND_MODALITY` (device_telemetry) and `coverage.INTENTIONAL_BLIND` (the
+flag-off catalog has no reader; flag on it is fully_connected). It is deliberately NOT in
+`layers.py`: that table is flag-independent and a layer moves the direction vote of the
+off-parity window 03/b. `sig.ent.access.ospf-adjacency-stuck` moved from
+`proactive.PROACTIVE_TEMPLATES` to `catalog.SIGNIFICANCE_TEMPLATES` (appended by
+`apply_significance_catalog`; flag-on catalog only), `allow_root_cause_confirmed=False` with a
+cap reason, `required_modalities` device_telemetry. Stage [5] `decide` reads a sustained row's
+`first_fault_at` from `attrs.dwell_onset` (bounded, tz-aware, not after the signal); its
+`problem_since` stays the fire time. Proof: `test_proactive_promotion_pr5b.py` (2-Way, EXSTART,
+grace hold/release incl. the sweep, re-assert cadence / fresh sample / clear / adjacency lane,
+no re-version and one object through `engine_cycle`, the C16 contrast, fixture 3b through the
+monitor into `run_window`, the cap, both catalogs, §3a restarts and two tenants' series,
+objects and peaks).
 
 **Partitioning.** Producers key by tenant (murmur2); every topic has the same partition
 count, so replica k owns partition k of every topic (scale-correlation.md:9-22).
@@ -800,7 +834,9 @@ M:1420). 149 templates, 103 enabled (3.12.0 removed the exposure and hardening-d
    would drop the window's incidents, and both halves are recorded on the object. The
    rank-memo codec rebuilds `required_met` (len(required) − len(missing)) and a
    dropped-step mask exactly. Proof: `test_significance_stage6.py`, adversarial 3, 19 and
-   the D13 window (`10-partial-loss-latency/e`). Rules revision 3.
+   the D13 window (`10-partial-loss-latency/e`). Rules revision 3; 4 since PR 5b, which
+   appends the flag-on-only `catalog.SIGNIFICANCE_TEMPLATES` (the capped OSPF adjacency-stuck
+   template of the promoted A4 check, §1).
 7. **Top < CONFIDENCE_FLOOR 0.3 → `undetermined`**, with `evidence_missing` from the 2
    nearest templates. No forced root cause, ever (SC:1050-1086).
 
@@ -947,7 +983,7 @@ priority queue (evidence_plane.py).
 - Outside every hash: `layer_coverage`, `app_impact`, `attribution`. Path attribution
   never touches the verdict (E:2894, E:3539).
 
-**Significance columns (PR 4c, `CORR_SIGNIFICANCE` on; `SIGNIFICANCE_RULES_REV` 2, 3 since PR 4d).** The
+**Significance columns (PR 4c, `CORR_SIGNIFICANCE` on; `SIGNIFICANCE_RULES_REV` 2, 3 since PR 4d, 4 since PR 5b).** The
 seven Problem columns of PR 4a (`significance.SIGNIFICANCE_COLUMNS`: `significance_current`,
 `significance_peak`, `problem_basis`, `reclass_reason`, `problem_since`, `first_fault_at`,
 `first_impact_at`) are history, which a frozen snapshot does not hold, so they are folded in

@@ -351,6 +351,7 @@ export const KIND_NOC: Readonly<Record<string, string>> = {
   bgp_rpki_invalid: "Route origin not authorised (RPKI invalid)",
   bgp_bogon_seen: "Route for a reserved address range (bogon)",
   ospf_adjacency_change: "OSPF neighbor change",
+  ospf_adjacency_not_full: "OSPF neighbor stuck below Full",
   isis_adjacency_change: "IS-IS neighbor change",
   routing_adjacency_change: "Routing neighbor change",
   igp_state_anomaly: "IGP neighbor state change",

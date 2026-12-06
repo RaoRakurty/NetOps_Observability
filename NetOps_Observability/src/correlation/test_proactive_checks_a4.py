@@ -389,14 +389,20 @@ def test_an_unwatched_metric_costs_one_dict_lookup_and_opens_no_watch():
 
 # ── 2. the shadow contract ──────────────────────────────────────────────────
 
+#: The checks promotion PRs have made promotable, one per PR (significance PR 5
+#: plan §7): 5b the OSPF polled check. 5c / 5d each add exactly one id here.
+PROMOTED_SO_FAR = frozenset({"proactive.ospf.nbr_state_not_full"})
+
+
 def test_every_check_ships_shadow():
     """The A8/A9b default. If this ever fails, a check was made promotable —
     which is legitimate in its own per-check PR (5b, 5c, 5d), and must be a
     DELIBERATE change that also does the rest of `proactive.PROMOTION`
     (register the kind, a flag-on-only template, the rules revision), not an
-    id someone added while debugging. Significance PR 5a ships the switch with
-    nothing promotable, so nothing is live whatever the env or the flag says."""
-    assert P.PROMOTABLE == frozenset(), (
+    id someone added while debugging. Since 5b the OSPF polled check is
+    promotable; with nothing requested in CORR_PROACTIVE_LIVE nothing is live
+    whatever the flag says, so every check still SHIPS shadow."""
+    assert P.PROMOTABLE == PROMOTED_SO_FAR, (
         f"{sorted(P.PROMOTABLE)} are promotable — promotion must also register "
         f"the kind in producers.EMITTED_KINDS, put any signature into the "
         f"flag-on catalog only, and move SIGNIFICANCE_RULES_REV")
@@ -437,9 +443,14 @@ def test_shadow_kinds_are_not_declared_as_emitted():
 
     The coverage gate reads that set as "the engine produces this", and a
     shadow check produces nothing. Declaring it early would make the kind an
-    orphan producer forever and hide a real orphan behind it.
+    orphan producer forever and hide a real orphan behind it. Since PR 5b a
+    PROMOTABLE check's kind (and its clear) IS declared — exactly those, no
+    more: the kinds only shadow checks emit stay out.
     """
-    assert P.SHADOW_KINDS.isdisjoint(EMITTED_KINDS)
+    assert P.PROMOTABLE_KINDS == {P.CHECK_BY_ID[c].kind for c in PROMOTED_SO_FAR}
+    assert (P.SHADOW_KINDS - P.PROMOTABLE_KINDS).isdisjoint(EMITTED_KINDS)
+    for kind in P.PROMOTABLE_KINDS:
+        assert kind in EMITTED_KINDS and f"{kind}_clear" in EMITTED_KINDS, kind
 
 
 def test_every_check_has_a_recorded_promotion_condition():
@@ -646,24 +657,54 @@ def test_the_authored_signatures_load_beside_the_builtins():
 def test_every_shadow_kind_has_a_signature_waiting_for_it():
     """A promoted kind with no consumer is a dead template in the other
     direction — evidence nothing reasons over. Each check's kind is required
-    by at least one authored signature."""
-    required = {k for t in P.PROACTIVE_TEMPLATES
-                for c in t["requires"] for k in c["kind"].split("|")}
-    assert P.SHADOW_KINDS <= required
+    by at least one authored signature: a still-shadow kind's waits in
+    `PROACTIVE_TEMPLATES`, a promoted kind's has MOVED to the flag-on catalog
+    (`catalog.SIGNIFICANCE_TEMPLATES`, PR 5b) and is no longer authored here."""
+    from catalog import SIGNIFICANCE_TEMPLATES
+
+    def required(templates) -> set[str]:
+        return {k for t in templates for c in t["requires"] for k in c["kind"].split("|")
+                if not c.get("optional")}
+
+    waiting = required(P.PROACTIVE_TEMPLATES)
+    flag_on = required(SIGNIFICANCE_TEMPLATES)
+    assert P.SHADOW_KINDS <= waiting | flag_on
+    assert P.PROMOTABLE_KINDS <= flag_on
+    moved = {t["id"] for t in SIGNIFICANCE_TEMPLATES}
+    assert moved.isdisjoint(t["id"] for t in P.PROACTIVE_TEMPLATES), "authored twice"
 
 
 def test_promotion_closes_the_coverage_gap(monkeypatch):
     """The two halves of promotion are steps 2 and 3 and they must land
     TOGETHER: registering the kind without the signature makes an orphan
     producer, and installing the signature without the kind makes a dead
-    template. With both, every new kind classifies fully_connected."""
-    merged = load_catalog(list(BUILTIN_TEMPLATES) + list(P.PROACTIVE_TEMPLATES))
+    template. With both, every new kind classifies fully_connected.
+
+    PR 5b landed both halves for the OSPF polled check: in the FLAG-ON catalog
+    (where its template lives) the kind is fully_connected as shipped; in the
+    flag-off catalog, which has no reader by design, it is an intentional blind
+    spot. A still-shadow kind is a dead template against its waiting signature
+    until its own promotion registers it."""
+    flag_on = builtin_catalog(significance=True)
+    flag_off = builtin_catalog(significance=False)
+    for kind in sorted(P.PROMOTABLE_KINDS):
+        assert classify_kind(kind, flag_on) == "fully_connected", kind
+        assert classify_kind(kind, flag_off) == "intentional_blind", kind
+    shadow_only = P.SHADOW_KINDS - P.PROMOTABLE_KINDS
+    merged = load_catalog([*flag_on_raw(), *P.PROACTIVE_TEMPLATES])
     # Before: signature installed, kind unregistered → dead template.
     assert classify_kind("bgp_session_not_established", merged) == "dead_template"
     monkeypatch.setattr(coverage, "EMITTED_KINDS",
-                        coverage.EMITTED_KINDS | P.SHADOW_KINDS)
+                        coverage.EMITTED_KINDS | shadow_only)
     for kind in sorted(P.SHADOW_KINDS):
         assert classify_kind(kind, merged) == "fully_connected", kind
+
+
+def flag_on_raw() -> list[dict]:
+    """The flag-on catalog's raw template dicts (built-ins edited + the flag-on
+    templates), the input `builtin_catalog(significance=True)` loads."""
+    from catalog import apply_significance_catalog
+    return apply_significance_catalog(list(BUILTIN_TEMPLATES))
 
 
 # ── 5. bounded, tenant-scoped, order-safe ───────────────────────────────────
@@ -830,7 +871,8 @@ def test_stats_expose_the_table_next_to_the_counters():
     # history beside its live one.
     assert set(stats["shadow_hits"]) == set(P.CHECK_BY_ID)
     assert stats["live_switch"]["live"] == []
-    assert stats["live_switch"]["promotable"] == []
+    assert stats["live_switch"]["promotable"] == sorted(PROMOTED_SO_FAR)
+    assert set(stats["reasserts"]) == set(P.CHECK_BY_ID)
 
 
 def test_stats_say_a_live_check_is_not_shadow(promote):

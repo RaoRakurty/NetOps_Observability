@@ -180,6 +180,11 @@ KIND_MODALITY: dict[str, ModalityClass] = {
     # Tracker 387: trap recoveries and the standard BFD session kind. A clear is
     # never a node (build_nodes), so it adds nothing to a template's reachability.
     "device_resource_anomaly_clear": ModalityClass.DEVICE_TELEMETRY,
+    # Significance PR 5b: the promoted A4 OSPF check is the POLLED lane's
+    # (proactive.ospf.nbr_state_not_full, device_telemetry) — D7: one lane owns the
+    # kind; the syslog twin (control_plane) stays shadow.
+    "ospf_adjacency_not_full": ModalityClass.DEVICE_TELEMETRY,
+    "ospf_adjacency_not_full_clear": ModalityClass.DEVICE_TELEMETRY,
     "controller_bfd_down_clear": ModalityClass.MANAGEMENT_PLANE,
     "controller_control_connection_loss_clear": ModalityClass.MANAGEMENT_PLANE,
     "bfd_session_flap": ModalityClass.CONTROL_PLANE,
