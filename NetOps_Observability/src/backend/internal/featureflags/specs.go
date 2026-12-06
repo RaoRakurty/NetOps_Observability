@@ -131,7 +131,7 @@ func PlatformSpecs() []Spec {
 		// Risky: it logs in to devices.
 		{Env: "FEATURE_ADVISORY_SHOW_CHECKS", Label: "Advisory show-command checks", Group: analytics, Apply: live, Risky: true, Semantics: OnUnlessFalse,
 			Help: "When a vendor advisory's condition cannot be read from a device's backed-up configuration, run one of a few fixed read-only show commands on the device (with the configuration backup login) to check whether the vulnerable feature is on. Never changes a device. Needs Configuration backup on."},
-		{Env: "FEATURE_SECURITY_LANE", Label: "Security findings", Group: analytics, Apply: restart, Help: "Correlate security events with network faults."},
+		{Env: "FEATURE_SECURITY_LANE", Label: "Security findings", Group: analytics, Apply: restart, Help: "Check every device for vendor security advisories and hardening gaps, and keep the results as security findings. Findings are kept apart from incident analysis: they never become evidence for a root cause."},
 		{Env: "FEATURE_ACTIVE_VERIFICATION", Label: "Active verification", Group: analytics, Apply: restart, Help: "Test a suspected cause with safe, read-only checks."},
 		{Env: "FEATURE_SVC_FLOW_ROLLUP", Label: "Service traffic totals", Group: analytics, Apply: restart, Help: "Roll flow traffic up per service every minute."},
 

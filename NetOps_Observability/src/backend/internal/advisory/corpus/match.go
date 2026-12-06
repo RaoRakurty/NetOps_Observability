@@ -90,8 +90,7 @@ func BuildIndex(advs []Advisory, vid VendorIdentity) *Index {
 		a := &own[i]
 		for j := range a.Vulnerabilities {
 			v := &a.Vulnerabilities[j]
-			for k := range v.Platforms {
-				p := &v.Platforms[k]
+			for _, p := range indexPlatforms(a, v) {
 				fam, ok := platformFamily(vid, a, p)
 				if !ok {
 					ix.unattributed++
@@ -114,6 +113,33 @@ func BuildIndex(advs []Advisory, vid VendorIdentity) *Index {
 		}
 	}
 	return ix
+}
+
+// indexPlatforms is the platforms one vulnerability is indexed under: each
+// stored platform, plus the control components its advisory names but its
+// product tree omits (control_components.go). A platform stored under the
+// UNMAPPED form of its product name (keyed before a ProductKey mapping for
+// that product existed — "catalystsdwancontroller") is indexed under today's
+// key: a record is rewritten only when the vendor changes the document, so
+// without this a new mapping would never reach the stored corpus. Any other
+// stored key is kept as is. The stored records are never modified: re-keyed
+// platforms are copies.
+func indexPlatforms(a *Advisory, v *Vulnerability) []*Platform {
+	out := make([]*Platform, 0, len(v.Platforms))
+	for k := range v.Platforms {
+		p := &v.Platforms[k]
+		if key := ProductKey(p.Product); key != "" && key != p.Key && p.Key == unmappedKey(p.Product) {
+			cp := *p
+			cp.Key = key
+			p = &cp
+		}
+		out = append(out, p)
+	}
+	for _, p := range impliedControlComponents(a, v) {
+		cp := p
+		out = append(out, &cp)
+	}
+	return out
 }
 
 // Len is the number of advisories indexed.
