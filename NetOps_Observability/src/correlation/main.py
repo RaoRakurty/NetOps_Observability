@@ -151,10 +151,11 @@ from engine import (
     prepare_run_window,
     required_retention_s,
     run_window,
+    significance_metric_lines,
     volume_context_metric_lines,
 )
 from entity_resolver import EntityResolver, identity_resolver_for
-from episodes import EpisodeDetector, sigma_floor, sigma_floor_enabled
+from episodes import EpisodeDetector, series_index, sigma_floor, sigma_floor_enabled
 from evidence_plane import (
     EVIDENCE_CLASS_DECISION,
     EVIDENCE_CLASS_HEARTBEAT,
@@ -259,6 +260,7 @@ from signals import (
     series_admission_enabled,
     series_bucket_env_valid,
     series_bucket_s,
+    significance_enabled,
 )
 from significance import SHADOW as SIGNIFICANCE_SHADOW
 from synthetic_normalize import synthetic_app_signal
@@ -1563,7 +1565,13 @@ PROBE_PATHS_FILE = os.environ.get("PROBE_PATHS_ENRICH_FILE", "/data/enrichment/p
 # BGP-LS LSDB yields data; absent → source abstains (the engine directs via flow/trace).
 ROUTING_DIRECTION_FILE = os.environ.get("ROUTING_DIRECTION_FILE", "/data/enrichment/routing_direction.json")
 
-ENGINE_CFG = EngineConfig()
+# Significance PR 4b (tracker 520): CORR_SIGNIFICANCE reaches the engine as a config
+# member, so it is in engine_version (with the registry digest) exactly when it is on.
+ENGINE_CFG = EngineConfig(significance=significance_enabled())
+if ENGINE_CFG.significance:
+    log.info("significance opening rule ON (CORR_SIGNIFICANCE): stage [5] opens an object "
+             "only with an opening-eligible node and records its Problem basis (config %s)",
+             ENGINE_CFG.config_hash())
 # E5c: the config-change family needs the E1 origin-observer rule (the same
 # change seen by a controller and by the device must never be two witnesses).
 # Requested without it, the family stays OFF — say so loudly, never silently.
@@ -8625,6 +8633,7 @@ async def feed_episode_detector(
     observer_type: ObserverType = ObserverType.DEVICE,
     extra_attrs: dict | None = None,
     series_source: str | None = None,
+    series_index: str = "",
 ) -> bool:
     """Stage [1]+[2]: run CUSUM over the canonical (entity, metric) series and
     persist episode signals. Identity is the canonical entity_id (device:ifName
@@ -8636,11 +8645,20 @@ async def feed_episode_detector(
     `series_source` (P6 PR-C2, set by the metric lane only while
     CORR_SERIES_ADMISSION is on): the sample's collection path, so the detector
     admits one sample per series bucket across sources and the episode records
-    the sources that fed it. None = the legacy call, byte for byte."""
+    the sources that fed it. None = the legacy call, byte for byte.
+
+    `series_index` (tracker 522, the metric lane's `episodes.series_index`): the
+    row of a multi-index series (a core, sensor or pool of the device), so each
+    row keeps its own CUSUM. "" = single-index: the legacy call, byte for byte."""
     global DEADLETTER_COUNT, DEVICE_TELEMETRY_SIGNALS
     if not CORR_SIGNALS_ENABLED or ch is None:
         return False
-    if series_source is None:
+    if series_index:
+        # source=None is the detector's own no-admission path; bucket_s is read
+        # only with a source.
+        ev = DETECTOR.observe(tenant, entity_id, metric, event_ts, value, clock_quality="unknown",
+                              source=series_source, bucket_s=series_bucket_s(), index=series_index)
+    elif series_source is None:
         ev = DETECTOR.observe(tenant, entity_id, metric, event_ts, value, clock_quality="unknown")
     else:
         ev = DETECTOR.observe(tenant, entity_id, metric, event_ts, value, clock_quality="unknown",
@@ -13048,6 +13066,12 @@ async def handle_metric(ev: dict) -> None:
         METRICS_DROPPED_NO_IDENTITY += 1
         return
     entity_id, entity_type, kind_prefix, tokens = ident
+    # Tracker 522 (stage [2]): the row of a multi-index resource series (per-core
+    # CPU, per-sensor temperature, per-pool memory). The entity stays the device;
+    # the per-series state below (episode detector, A4 watch, legacy z-score) is
+    # keyed by the row too, so rows of one metric no longer interleave. "" for
+    # every single-index series: their keys are unchanged.
+    row_index = series_index(str(ev.get("signal_family") or ""), ev.get("index"))
     if metric in UNSCORED_INTERFACE_METRICS:
         # 3.7.0 (owner 2026-11-24): interface speed is collected (VictoriaMetrics
         # has it) but never an anomaly — vManage flips loopback/system speed
@@ -13166,6 +13190,7 @@ async def handle_metric(ev: dict) -> None:
         # P6 PR-E: attrs["canon"] = {raw, basis} only when the key was rewritten
         # (None otherwise: the legacy call, byte for byte).
         extra_attrs=canon_attrs,
+        series_index=row_index,
     )
 
     # A4 heartbeat plane. The episode detector above answers "did this move?";
@@ -13177,7 +13202,7 @@ async def handle_metric(ev: dict) -> None:
     await _emit_proactive(PROACTIVE.observe_metric(
         tenant=tenant, entity_id=entity_id, metric=metric, value=value,
         ts=event_ts, observer_id=str(ev.get("device") or ""), tokens=tokens,
-        peer=str(ev.get("peer") or ""),
+        peer=str(ev.get("peer") or ""), index=row_index,
     ))
 
     # Legacy rolling z-score finding (back-compat, netops.findings). Keyed on the
@@ -13185,7 +13210,8 @@ async def handle_metric(ev: dict) -> None:
     # shared metric name, and on the VERIFIED tenant (M29b) so same-named
     # entities in different tenants never share a baseline. Superseded by the
     # episode detector above; kept until the findings surface retires.
-    z = score(tenant, entity_id, metric, value)
+    # Tracker 522: a multi-index row keeps its own z-score baseline too.
+    z = score(tenant, f"{entity_id}[{row_index}]" if row_index else entity_id, metric, value)
     if z is None:
         return
     await emit(
@@ -15890,6 +15916,11 @@ def _metrics_text(health: dict | None = None) -> str:
         # Significance PR 3 (tracker 520): the registry digest in force and the shadow
         # "would open / would be a Problem" counters. Decide nothing.
         *SIGNIFICANCE_SHADOW.metric_lines(),
+        # Significance PR 4b: the opening rule in force, and what it held back.
+        "# HELP corr_significance_enabled 1 when the stage [5] significance opening rule is in force (CORR_SIGNIFICANCE).",
+        "# TYPE corr_significance_enabled gauge",
+        f"corr_significance_enabled {1 if ENGINE_CFG.significance else 0}",
+        *significance_metric_lines(),
         # Tracker 489: the CPU/memory threshold dwell (suppressed flaps, releases).
         *RESOURCE_DWELL.metric_lines(),
         # 3.9.0: shared observations skipped at a vantage's hub hop.

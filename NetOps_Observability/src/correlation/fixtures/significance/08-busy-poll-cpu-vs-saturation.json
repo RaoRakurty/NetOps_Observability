@@ -1,0 +1,34 @@
+{
+  "about": "busy-poll CPU context vs sustained saturation vs a CPU episode",
+  "case": 8,
+  "windows": {
+    "a": [
+      {
+        "entity": "vedge-cloud-1",
+        "kind": "device_cpu_context",
+        "modality": "device_telemetry",
+        "path": "snmp_poll",
+        "sev": "warn",
+        "source": "metric"
+      }
+    ],
+    "b": [
+      {
+        "entity": "edge-1",
+        "kind": "device_resource_saturation",
+        "modality": "device_telemetry",
+        "path": "snmp_poll",
+        "source": "metric"
+      }
+    ],
+    "c": [
+      {
+        "entity": "edge-1",
+        "kind": "device_resource_anomaly",
+        "modality": "device_telemetry",
+        "path": "snmp_poll",
+        "source": "metric"
+      }
+    ]
+  }
+}

@@ -375,7 +375,8 @@ required). It adds:
 ### gNMI metrics and correlation — BUILT, off by default, not yet live-attested
 
 gNMI is collected by the `gnmic` sidecar (`deployment/docker/gnmic/gnmic.yaml`),
-which subscribes to the fabric and remote-writes two lanes to VictoriaMetrics: a
+which subscribes to the inventory's `gnmi: "true"` devices (the api writes the
+target list, tracker 526: `docs/runbooks/gnmi-collection.md`) and remote-writes two lanes to VictoriaMetrics: a
 raw `gnmi_*` debug lane and a canonical `device_*` lane normalized by a
 thirteen-stage processor chain. That has always been a **store** path — gnmic was
 not a bus producer, so no gNMI sample ever reached the correlation engine. The

@@ -1,0 +1,13 @@
+{
+  "about": "a hard fault (the maintenance half of the case is PR 6)",
+  "case": 14,
+  "windows": {
+    "a": [
+      {
+        "entity": "edge-1:Gi1",
+        "entity_type": "interface",
+        "kind": "link_state_change"
+      }
+    ]
+  }
+}

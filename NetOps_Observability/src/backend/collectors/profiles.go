@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log"
+	"math"
 	"os"
 	"strconv"
 	"strings"
@@ -59,6 +60,24 @@ type SNMPMetric struct {
 	// the canonical contract the richer transport uses (e.g. bgpPeerTable index →
 	// "peer", ospfNbrTable → "neighbor"). Empty → "index".
 	IndexLabel string
+	// Scale multiplies the polled integer into the unit the metric NAME states
+	// (Prometheus base units: a "_bytes" series carries bytes). 0 or 1 = the value
+	// as the device reports it. Tracker 534: jnxOperatingMemory is MEGABYTES, so
+	// device_dram_bytes polls it with Scale 1<<20 rather than lie in its name.
+	Scale int64
+}
+
+// scaled applies Scale to a polled value. ok=false when the product would
+// overflow int64 — the caller then drops and logs the sample, never emitting a
+// wrapped or clamped number.
+func (m SNMPMetric) scaled(v int64) (int64, bool) {
+	if m.Scale <= 1 {
+		return v, true
+	}
+	if v > math.MaxInt64/m.Scale || v < math.MinInt64/m.Scale {
+		return 0, false
+	}
+	return v * m.Scale, true
 }
 
 // ownedElsewhere reports whether the SNMP collector should YIELD this metric to
@@ -238,9 +257,9 @@ func builtinProfiles() []SNMPProfile {
 				{Name: "device_mem_percent", OID: []int{1, 3, 6, 1, 4, 1, 2636, 3, 1, 13, 1, 11}, Table: true, Owner: "gnmi"}, // jnxOperatingBuffer
 				// Carried over from the retired shipped JSON under its running series
 				// name. The column is jnxOperatingMemory, which JUNIPER-MIB defines in
-				// MEGABYTES (mibs/index/oididx.json), so the "_bytes" suffix is wrong;
-				// nothing reads the series yet and renaming it is a separate change.
-				{Name: "device_dram_bytes", OID: []int{1, 3, 6, 1, 4, 1, 2636, 3, 1, 13, 1, 15}, Table: true}, // jnxOperatingMemory (MB)
+				// MEGABYTES (mibs/index/oididx.json); Scale converts it to the bytes
+				// the name states (tracker 534, Prometheus base units).
+				{Name: "device_dram_bytes", OID: []int{1, 3, 6, 1, 4, 1, 2636, 3, 1, 13, 1, 15}, Table: true, Scale: 1 << 20}, // jnxOperatingMemory (MB → bytes)
 			},
 		},
 		// F5 BIG-IP (F5-BIGIP-SYSTEM/LOCAL-MIB). Load-balancer health — the
@@ -276,15 +295,12 @@ func builtinProfiles() []SNMPProfile {
 			Name:       "paloalto",
 			Enterprise: 25461,
 			Metrics: []SNMPMetric{
-				{Name: "device_fw_session_active", OID: []int{1, 3, 6, 1, 4, 1, 25461, 2, 1, 2, 3, 3}},   // panSessionActive (scalar)
-				{Name: "device_fw_session_util_pct", OID: []int{1, 3, 6, 1, 4, 1, 25461, 2, 1, 2, 3, 1}}, // panSessionUtilization (scalar %)
-				{Name: "device_fw_session_max", OID: []int{1, 3, 6, 1, 4, 1, 25461, 2, 1, 2, 3, 2}},      // panSessionMax (scalar)
-				{Name: "device_fw_ha_state", OID: []int{1, 3, 6, 1, 4, 1, 25461, 2, 1, 2, 1, 11}},        // panSysHAState (scalar enum)
-				{Name: "device_fw_gp_tunnels", OID: []int{1, 3, 6, 1, 4, 1, 25461, 2, 1, 2, 5, 1, 3}},    // panGPGWUtilizationActiveTunnels (scalar)
-				// The same session/HA scalars under the vendor-neutral names the retired
-				// shipped JSON's "palo_alto" profile emitted (and src/config/rules.yaml
-				// alerts on: device_session_count). Both name sets ran side by side on
-				// every install; folding them here keeps that until one set is retired.
+				{Name: "device_fw_gp_tunnels", OID: []int{1, 3, 6, 1, 4, 1, 25461, 2, 1, 2, 5, 1, 3}}, // panGPGWUtilizationActiveTunnels (scalar)
+				// Session + HA scalars under the vendor-neutral names FortiGate shares
+				// and src/config/rules.yaml alerts on (device_session_count). Tracker
+				// 534 retired the duplicate device_fw_session_active / _util_pct / _max
+				// and device_fw_ha_state rows: they polled these SAME OIDs a second time
+				// under names nothing read (TestNoProfilePollsOneOIDUnderTwoNames).
 				{Name: "device_session_count", OID: []int{1, 3, 6, 1, 4, 1, 25461, 2, 1, 2, 3, 3}},        // panSessionActive (scalar)
 				{Name: "device_session_max", OID: []int{1, 3, 6, 1, 4, 1, 25461, 2, 1, 2, 3, 2}},          // panSessionMax (scalar)
 				{Name: "device_session_util_percent", OID: []int{1, 3, 6, 1, 4, 1, 25461, 2, 1, 2, 3, 1}}, // panSessionUtilization (scalar %)
@@ -521,8 +537,12 @@ func mergeProfiles(builtin []SNMPProfile, ext []profileJSON) ([]SNMPProfile, []s
 				notes = append(notes, fmt.Sprintf("profile %q metric %q: malformed oid %q skipped", pj.Name, m.Name, m.OID))
 				continue
 			}
+			if m.Scale < 0 {
+				notes = append(notes, fmt.Sprintf("profile %q metric %q: negative scale %d skipped", pj.Name, m.Name, m.Scale))
+				continue
+			}
 			conv.Metrics = append(conv.Metrics, SNMPMetric{
-				Name: m.Name, OID: oid, Table: m.Table, Owner: m.Owner, IndexLabel: m.IndexLabel})
+				Name: m.Name, OID: oid, Table: m.Table, Owner: m.Owner, IndexLabel: m.IndexLabel, Scale: m.Scale})
 		}
 		i, ok := idxByName[conv.Name]
 		if !ok {
@@ -592,7 +612,8 @@ func mergeProfileMetrics(base SNMPProfile, rows []SNMPMetric, disabled []string)
 
 // sameMetric reports whether two rows poll and label identically.
 func sameMetric(a, b SNMPMetric) bool {
-	if a.Name != b.Name || a.Table != b.Table || a.Owner != b.Owner || a.IndexLabel != b.IndexLabel || len(a.OID) != len(b.OID) {
+	if a.Name != b.Name || a.Table != b.Table || a.Owner != b.Owner || a.IndexLabel != b.IndexLabel ||
+		a.Scale != b.Scale || len(a.OID) != len(b.OID) {
 		return false
 	}
 	for i := range a.OID {
@@ -615,6 +636,8 @@ type profileJSON struct {
 		Table      bool   `json:"table"`
 		Owner      string `json:"owner"`
 		IndexLabel string `json:"index_label"`
+		// Scale: see SNMPMetric.Scale (0/1 = as reported; negative is refused).
+		Scale int64 `json:"scale"`
 		// Disabled removes the built-in row of this Name (no oid needed).
 		Disabled bool `json:"disabled"`
 	} `json:"metrics"`

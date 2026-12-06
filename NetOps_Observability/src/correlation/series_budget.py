@@ -7,7 +7,7 @@ Two structures are LRU-bounded by the same cap and can BOTH be at cap with
 disjoint key spaces:
 
   * ``main.SERIES``                       — legacy z-score, keyed (device, metric)
-  * ``episodes.EpisodeDetector._state``   — CUSUM episodes, keyed (tenant, entity, metric)
+  * ``episodes.EpisodeDetector._state``   — CUSUM episodes, keyed (tenant, entity, metric[, row]) — tracker 522
 
 The cap used to default to a flat 200 000 per structure. Measured on the real
 structures (tracemalloc over a synthetic fill, python 3.10, 2026-08-14): one

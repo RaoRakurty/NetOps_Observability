@@ -398,6 +398,15 @@ spec:
             # every shipped profile. Leave it off.
             - {name: ENABLE_GNMI_CORRELATION, value: "false"}
             - {name: GNMI_CORRELATION_BROKERS, value: {{ include "correlix.brokerUrls" $ | quote }}}
+            # Tracker 526: device gNMI passwords, one per platform the vendor
+            # profiles bind. The api's target list carries only `$NAME`
+            # references that gnmic expands from here. Optional keys: a platform
+            # whose password is not in the Secret simply fails to authenticate,
+            # which collector_target_up{collector="gnmi"} reports.
+            {{- range $k := list "GNMI_SRLINUX_PASSWORD" "GNMI_EOS_PASSWORD" }}
+            - name: {{ $k }}
+              valueFrom: {secretKeyRef: {name: {{ include "correlix.secretName" $ }}, key: {{ $k }}, optional: true}}
+            {{- end }}
           # NO PROBE. The shipped gnmic.yaml configures no api-server, so the
           # process opens no listening socket at all. Same reasoning as goflow2:
           # the honest liveness signal is the gNMI metric arrival rate in
@@ -406,6 +415,13 @@ spec:
 {{ toYaml .Values.gnmic.resources | indent 12 }}
           volumeMounts:
             - {name: conf, mountPath: /app/conf, readOnly: true}
+            {{- if .Values.sharedData.enabled }}
+            # Tracker 526: the inventory-derived target list the api writes into
+            # the shared volume's enrichment directory (gnmic_targets.json).
+            # Without the shared volume gnmic has no targets — the same named
+            # limitation as tenant enrichment (docs/DEPLOY_KUBERNETES.md).
+            - {name: shared, mountPath: /app/enrichment, subPath: enrichment, readOnly: true}
+            {{- end }}
             {{- if .Values.vmauth.enabled }}
             - {name: vmauth-cred, mountPath: /run/secrets/vmauth/gnmic, readOnly: true}
             {{- if .Values.tls.enabled }}
@@ -414,6 +430,9 @@ spec:
             {{- end }}
       volumes:
         - {name: conf, configMap: {name: correlix-gnmic}}
+        {{- if .Values.sharedData.enabled }}
+        - {name: shared, persistentVolumeClaim: {claimName: api-data, readOnly: true}}
+        {{- end }}
         {{- if .Values.vmauth.enabled }}
 {{ include "correlix.vmauthCredVolume" (dict "root" $ "key" "VMAUTH_GNMIC_PASSWORD") | indent 8 }}
         {{- if .Values.tls.enabled }}

@@ -381,6 +381,11 @@ the window filters (e.g. M:8157-8161).
 - Two-sided CUSUM: H=4σ, K=0.5σ, at least 20 baseline samples; clears after 3 samples
   with |z|<1σ.
 - Severity from peak z: <5 warn, ≥5 high, ≥8 crit (`producers.severity_for`).
+- **Series key (tracker 522).** (tenant, entity, metric), plus the row for a multi-index
+  `device_resource` sample (`episodes.series_index`: per-core CPU, per-sensor temperature,
+  per-pool memory; `""`/`system` = whole device, printable, ≤64 chars). The entity stays
+  the device; only the CUSUM state, the A4 watch, the legacy z-score key, the episode's
+  `native_id` and `attrs.series_index` carry the row. Every other family keys as before.
 - **σ floor (owner 2026-11-24, ENGINE_SEMVER 3.7.0, kill switch `CORR_SIGMA_FLOOR=0`,
   default ON).** For the counter and resource families the detector divides by
   `σ_eff = max(σ, SIGMA_FLOOR_REL·|mean|, SIGMA_FLOOR_ABS[metric])` and freezes σ_eff at
@@ -483,16 +488,18 @@ variants key ONLY on `CLAUSE_ATTR_KEYS` through `clause_attr` (link_cause=admin 
 row 2; node_role=controller → support, row 13). No text heuristic: an unregistered kind is
 UNKNOWN (opens only at crit). `read(kind, attrs)` is total. `REGISTRY_DIGEST` (sha256 of the
 canonical rows) is exported (/healthz `significance`, `corr_significance_registry_info`)
-but is **not** in `engine_version` — PR 4 (3.13.0) joins it. Totality is CI-enforced by
+and joins the config hash, with `SIGNIFICANCE_RULES_REV`, ONLY while `CORR_SIGNIFICANCE` is on
+(PR 4b, 3.13.0; flag-off hash stays `d92aacb66561`). Totality is CI-enforced by
 `test_significance_registry.py`, which computes the receivable kinds from the lanes
 themselves (coverage.EMITTED_KINDS, producers.RULES + clear_when, CLOUD_KINDS, the
 controller entity table + Go `nms/generic.go genericKinds` + `wireless_events.go` with
 clears, A4 checks, wireless onboarding, synthetic / app-edge / app-identity) and fails
 naming what to add; it also pins the design's representative rows, the digest, and that
-every row declares a fixture (8 owed, listed). Recorded, not fixed (verdict-moving, PR 4):
-D13 (congestion template unanchored; a lone probe_loss ranks it 0.5) and D14
-(`cloud_bgp_session_up` / `cloud_vpn_tunnel_up` are CLEAR rows but still live nodes under
-non-`_clear` names). Stage [5] shadow: §2.
+every row declares a fixture (8 owed, listed). D13 (congestion template unanchored; a lone
+probe_loss ranks it 0.5) is recorded, fixed in PR 4d (stage [6]). D14
+(`cloud_bgp_session_up` / `cloud_vpn_tunnel_up` are CLEAR rows under non-`_clear` names):
+with `CORR_SIGNIFICANCE` on `build_nodes` skips them (`significance.CLEAR_ROW_KINDS`); off
+they are still live nodes; the rename is tracker 528. Stage [5] rule and shadow: §2.
 
 **Partitioning.** Producers key by tenant (murmur2); every topic has the same partition
 count, so replica k owns partition k of every topic (scale-correlation.md:9-22).
@@ -555,18 +562,38 @@ count, so replica k owns partition k of every topic (scale-correlation.md:9-22).
   `CPU_CONTEXT_KINDS` {`device_cpu_context`}) with busy-poll CPU in it opens NO object. A real
   fault on the box grounds to it by containment and folds it in; no template reads it, so it is
   never the headline. Counted (cohort touch): `corr_cpu_context_singletons_total`.
+- **Significance opening rule (PR 4b, ENGINE_SEMVER 3.13.0, flag `CORR_SIGNIFICANCE`,
+  default OFF, `EngineConfig.significance`).** `significance.decide(comp, has_edge, open_floor)`:
+  opens only with an opening-eligible node (fault ≥ warn, degradation ≥ high, unknown at crit;
+  debug-only probes skipped) AND the singleton rule; then the Problem basis — hard_fault (fault
+  ≥ high, always Problem-eligible) · measured_impact (an impact-bearing kind spanning ≥ 120 s
+  (P) on one node) · sustained_degradation (an A4 kind ≥ high) · needs_classification (unknown
+  at crit; promotion needs tenant policy, PR 9) · under_watch; plus `first_fault_at`,
+  `first_impact_at`, `problem_since` from the window's own signals. **ON:** run_window runs it
+  AFTER the four legacy gates (ANDed, never instead: the admin-port rule is not subsumed, so
+  flag-on objects ⊆ flag-off objects, tier and top hypothesis unchanged); not opening →
+  `continue`, counted `corr_significance_not_opened_total` on cohort touch; a raise is counted
+  (`corr_significance_errors_total`) and the object opens with no state (never lose an
+  incident). The opened object carries `ObjectSnapshot.significance` (`SignificanceState`:
+  current under_watch | needs_classification | problem, basis, three timestamps); `current` +
+  `basis` are a top-level `"significance"` block in the hypotheses blob and a
+  `"significance"` leaf in the material hash, both PRESENT-ONLY (Under watch → Problem
+  re-versions); the timestamps reach the corr_objects columns in PR 4c. The storm aggregate
+  is under_watch. **OFF:** state is None everywhere, so every object is byte-identical to
+  3.12.0 except the semver leaf — proven against a baseline the 3.12.0 engine wrote
+  (`fixtures/significance/offparity_baseline.json` via `significance_offparity.py`; catalog
+  fixtures warn + high, golden wire, the adversarial windows). Continuation is unchanged
+  (`find_continuation` scans OPEN_OBJECTS only). The 20 adversarial fixtures of the design are
+  `test_significance_adversarial.py` (3 and 19 are stage [6], PR 4d; C5/C6/C7/C10 are
+  `xfail(strict)`). Gauge `corr_significance_enabled`; healthz `significance.in_engine_hash`.
 - **Significance shadow (PR 3, decides nothing).** For every cohort-touched component,
   `engine._significance_shadow` counts the live decision (`_opens_live`: the same gates as the
-  loop, pinned against run_window's own output) beside the design's rule
-  (`significance.shadow_decide`): opens only with an opening-eligible node (fault ≥ warn,
-  degradation ≥ high, unknown at crit) AND the singleton rule; then the Problem basis —
-  hard_fault (fault ≥ high, always Problem-eligible) · measured_impact (an impact-bearing
-  kind spanning ≥ 120 s (P) on one node) · sustained_degradation (an A4 kind ≥ high) ·
-  needs_classification (unknown at crit; promotion needs tenant policy, PR 9) · under_watch.
+  loop, pinned against run_window's own output) beside `significance.shadow_decide`, which
+  since PR 4b is a view of `decide`.
   `corr_significance_shadow_components_total{live,shadow}`,
   `corr_significance_shadow_outcomes_total{outcome}`, `..._errors_total` (a raise is counted,
-  never reaches the engine). No snapshot field, hash or constant moved: every object is
-  byte-identical with the hook removed (test_significance_shadow.py, all catalog fixtures).
+  never reaches the engine). Flag off it changes nothing: every object is byte-identical with
+  the hook removed (test_significance_shadow.py, all catalog fixtures).
   The cEDGE-80 window (login + config write + warn CPU) counts live=open, shadow=none.
 
 **Identity** `cid = uuid5(corrobj|tenant|earliest node key|onset_ms)` (E:3752).
@@ -898,7 +925,10 @@ plane are). Prove it with fixtures.
 **Must stay green:** test_engine, test_fixtures, test_golden_wire*, test_replay*,
 test_engine_complexity, test_confirmability, test_coverage, test_p2_rank_memo,
 test_p3_equivalence, test_fidelity_weighting_a7, test_no_module_global_leakage,
-test_significance_registry (a new kind on any lane needs a registry row), test_significance_shadow.
+test_significance_registry (a new kind on any lane needs a registry row), test_significance_shadow,
+test_significance_adversarial (flag-off byte identity against the 3.12.0 baseline; regenerate
+`fixtures/significance/offparity_baseline.json` only by running `significance_offparity.py` on
+the PRE-change tree).
 
 **New lane:** follow data-contract §6, KIND_MODALITY and the coverage gate. If scoring
 reads a new attrs key, add it to the rank_memo projection (rank_memo.py:935-965).
@@ -1069,7 +1099,8 @@ The rig gate is `scripts/scale-miniladder.py` t-storm-2.5k (INVARIANTS.md §10).
   3.10.0 since the tracker-388 polled admin change, 3.11.0 since security PR0 — the threat
 story, the D1 anchor exception and the `security_signal` kinds retired, non-fault security
 verdicts withheld at stage [1]; 3.12.0 since security was made self-contained — the
-`security` evidence class and its two context stories removed); byte-identical when no
+`security` evidence class and its two context stories removed; 3.13.0 since significance PR
+4b — the stage [5] opening rule behind `CORR_SIGNIFICANCE`, default OFF); byte-identical when no
   tunnel rows exist. The verdict tier still
   stays suspected for controller-only evidence until T2 changes the witness rule.
 - Controller evidence later than 516.5 s behind the watermark never correlates. vManage

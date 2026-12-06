@@ -1,7 +1,7 @@
 ---
 title: Set up gNMI streaming telemetry
 sidebar_label: Set up gNMI streaming telemetry
-description: Add a gNMI subscription for a device through the gnmic collector, hand the gNMI-owned metric families to it, and confirm the stream is live.
+description: Label a device for gNMI streaming, supply its platform password, and confirm the stream is live.
 page_type: task
 sidebar_position: 7
 ---
@@ -40,53 +40,82 @@ affected devices in the same change.
 
 ## Before you begin
 
-- Access to the deployment configuration. On a managed deployment, ask the
-  platform owner and give them the address, port and account.
-- A read-only gNMI account on the device.
-- Reachability from Correlix to the device's gNMI port. Nokia SR Linux serves
-  gNMI over TLS on 57400; Arista EOS serves it on 6030. The port is a device
-  setting, so confirm it rather than assuming.
-- The device already in the inventory. See
+- The device already in the inventory with its vendor, and for a vendor with
+  several platforms (Nokia SR OS and SR Linux) its OS. See
   [Add a device by hand](/onboard-devices/add-devices-manually).
+- A read-only gNMI account on the device.
+- Reachability from Correlix to the device's gNMI port. The platform default is
+  used unless you set another: Nokia SR Linux 57400, Arista EOS 6030.
+- Access to the deployment environment, to set the device password. On a
+  managed deployment, ask the platform owner.
+
+You do not edit the `gnmic` configuration. Correlix builds its target list from
+the inventory: every monitored device labelled `gnmi: "true"` whose platform
+ships a subscription set becomes a target, named by its device id. The list is
+rewritten within a minute of an inventory change and `gnmic` picks it up on its
+next 30-second read.
 
 ## Steps
 
 ### Step 1 — Enable gNMI on the device
 
-Nokia SR Linux serves gNMI on 57400 as part of its management stack. On Arista
-EOS the shipped lab targets use plaintext gRPC on 6030. Note the port, whether
-the device requires TLS, and the account you provisioned.
+Nokia SR Linux serves gNMI over TLS as part of its management stack. Arista EOS
+serves it when `management api gnmi` is configured, with or without TLS. Note
+the port, whether the device uses TLS, and the account you provisioned.
 
-### Step 2 — Add the target
+### Step 2 — Supply the password
 
-Edit `deployment/docker/gnmic/gnmic.yaml` and add a target keyed by
-`address:port`. The `name` becomes the `source` label on every sample, so make
-it match the device's inventory name.
+Device passwords come from the `gnmic` container's environment, one variable
+per platform. Set the one for your platform in `deployment/docker/.env` (on
+Kubernetes, the same key in the chart's Secret):
 
-```yaml
-  172.40.40.11:57400:
-    name: spine1
-    password: ${SRL_GNMI_PASS}
-    subscriptions: [srl-interfaces, srl-cpu, srl-bgp, srl-isis, srl-isis-db, srl-isis-timers]
+| Platform | Variable | Subscription sets |
+|---|---|---|
+| Nokia SR Linux | `GNMI_SRLINUX_PASSWORD` | `srl-interfaces`, `srl-cpu`, `srl-bgp`, `srl-isis`, `srl-isis-db`, `srl-isis-timers` |
+| Arista EOS | `GNMI_EOS_PASSWORD` | `oc-interfaces`, `oc-cpu`, `oc-bgp` |
+
+The target list carries only a reference to the variable, never the password.
+The account name is `admin` on every target. Other platforms have no shipped
+subscription set; a device of one is reported, not guessed at (see the result
+below).
+
+### Step 3 — Label the device
+
+Set `gnmi: "true"` on the device record. Optional labels:
+
+| Label | Values | Default |
+|---|---|---|
+| `gnmi_port` | 1–65535 | the platform default above |
+| `gnmi_tls` | `verify`, `skip-verify`, `insecure` | `verify` (TLS, certificate checked) |
+
+`skip-verify` (TLS without checking the certificate) and `insecure`
+(plaintext) are honoured only when the platform owner sets
+`GNMI_ALLOW_INSECURE=true`, which a production security profile refuses.
+
+```bash
+curl -s -X POST -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"id":"core-1","address":"192.0.2.11","vendor":"nokia","os":"SR Linux","labels":{"gnmi":"true"}}' \
+  http://localhost:8000/api/devices
 ```
 
-An Arista EOS target uses the OpenConfig subscription sets and declares
-plaintext:
+The label also makes the SNMP collector withhold the gNMI-owned families on the
+device. Without it, both transports report BGP for it.
 
-```yaml
-  172.40.40.21:6030:
-    name: leaf1
-    password: ${EOS_GNMI_PASS}
-    insecure: true
-    subscriptions: [oc-interfaces, oc-bgp]
-```
+### Step 4 — Turn on gNMI collection
+
+Turn on **gNMI streaming telemetry** on the Features page (Platform →
+Configuration → Features). While it is off the target list is empty and `gnmic`
+dials nothing.
 
 The shipped subscription sets are these. Adding another platform means adding
-its paths; no other platform's paths ship.
+its paths and its `gnmi_telemetry` binding in the vendor profile; no other
+platform's paths ship.
 
 | Set | Paths | Mode |
 |---|---|---|
 | `oc-interfaces` | OpenConfig interface counters, oper-status, admin-status | sample, 30s |
+| `oc-cpu` | OpenConfig per-core CPU utilisation | sample, 30s |
 | `oc-bgp` | OpenConfig session-state, established-transitions, per-AFI prefixes received | on-change, 30s heartbeat |
 | `srl-interfaces` | SR Linux native interface statistics, oper-state, admin-state | sample, 30s |
 | `srl-cpu` | SR Linux control CPU, memory and temperature | sample, 30s |
@@ -100,67 +129,25 @@ hello, not the configured hold interval. A sampled series therefore looks like a
 sawtooth. What it is evidence for is the floor: a value trending toward zero, or
 a series going stale, means hellos stopped arriving.
 
-### Step 3 — Supply the password
-
-The shipped configuration reads device passwords from the environment. Set
-`SRL_GNMI_PASS` or `EOS_GNMI_PASS` in `deployment/docker/.env`. Never write a
-password into the YAML.
-
-### Step 4 — Turn on the liveness collector
-
-Set `ENABLE_GNMI_COLLECTION=true` in `deployment/docker/.env`. It defaults to
-`false`. This flag controls the backend's `gnmi` status collector, not the
-`gnmic` sidecar, which runs whenever the service is up.
-
-### Step 5 — Apply
-
-```bash
-docker compose up -d --force-recreate gnmic
-docker compose up -d api
-```
-
-### Step 6 — Hand the owned families to gNMI
-
-Set the label `gnmi: "true"` on the device record. The SNMP collector then
-withholds the gNMI-owned families on that device. Without the label, both
-transports report BGP for it.
-
-```bash
-curl -s -X POST -H "Authorization: Bearer $TOKEN" \
-  -H 'Content-Type: application/json' \
-  -d '{"id":"spine1","address":"172.40.40.11","labels":{"gnmi":"true"}}' \
-  http://localhost:8000/api/devices
-```
-
 ## Result
 
-The `gnmi` collector reports the number of distinct sources that have streamed
-telemetry in the last five minutes. It asks the metric store rather than probing
-the device, so `targets` and `reachable` are equal by construction: a source
-that reported inside the window is an established stream.
+The `gnmi` collector checks every target in the list against the metric store
+each minute. Its row in **Platform → Collectors** reports `targets` (the list)
+and `reachable` (the ones that streamed in the last five minutes), and names
+the silent devices. Each target is also the metric
+`collector_target_up{collector="gnmi",device="<device id>"}`, and a target
+silent for 15 minutes raises the warning `GNMITargetNotStreaming`.
 
-On the lab stack, where streaming is off, the row reads:
-
-```json
-{
-  "name": "gnmi",
-  "kind": "protocol",
-  "enabled": false,
-  "healthy": true,
-  "last_tick": "0001-01-01T00:00:00Z",
-  "targets": 0,
-  "reachable": 0
-}
-```
-
-`"healthy": true` on a disabled collector means nothing has failed, because
-nothing has run. `last_tick` at the zero time is what says the collector has
-never polled. Read the two fields together, and read `enabled` first.
+A labelled device that is not a target is counted by reason in
+`netops_gnmi_targets_skipped`, and a fixable reason (no subscription set for
+its platform, a missing OS on a multi-platform vendor, a refused `gnmi_tls`, a
+malformed address or port) raises `GNMIDeviceNotATarget`.
 
 Two metric lanes carry the stream:
 
 - The raw lane writes every subscribed path verbatim under the `gnmi_`
-  prefix, tagged with a `source` label equal to the target name. Query it in
+  prefix, tagged with a `source` label equal to the target name, which is the
+  device id. Query it in
   **Explore → Metrics** to confirm a specific device is streaming. It is a
   comparison and debugging surface, and no console panel reads it.
 - The canonical lane renames mapped paths to the same `device_*` names SNMP
@@ -184,8 +171,8 @@ change that needs those gaps closed first.
 
 | Symptom | Cause | What to do |
 |---|---|---|
-| The target count stays at zero | The port is blocked, or the target's TLS setting disagrees with the device | Test reachability to the gNMI port; add or remove `insecure: true` to match |
-| Authentication errors in the `gnmic` log | The password environment variable is unset or wrong | Check the variable the target references in `.env` |
+| `GNMITargetNotStreaming` for a device | The port is blocked, the password is wrong, or the device's certificate cannot be verified | Test reachability to the gNMI port; check the platform's password variable; read the `gnmic` log for the device id; set `gnmi_tls` to match the device |
+| `GNMIDeviceNotATarget` | A labelled device was left out of the list | Read `netops_gnmi_targets_skipped` by reason; set the device's vendor and OS, fix the label, or set `GNMI_ALLOW_INSECURE` if the device really serves plaintext |
 | Both transports report BGP for one device | The `gnmi: "true"` label is missing | Set the label so the SNMP collector yields those families |
 | Interface panels still update once a minute | Interfaces are SNMP-owned by design | Expected. The ownership gate deletes `device_if_*` from the gNMI canonical lane |
 | A new subscription produces no canonical series | Its path has no rename rule, so the fail-closed step dropped it | Add the mapping, or read the path on the raw `gnmi_` lane |

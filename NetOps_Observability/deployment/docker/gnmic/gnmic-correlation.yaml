@@ -16,7 +16,7 @@
 #
 # gnmic — gNMI dial-in telemetry collector (sidecar).
 #
-# Subscribes to the clos-multivendor fabric over gNMI and remote-writes the
+# Subscribes to the inventory's gNMI-capable devices and remote-writes the
 # samples to VictoriaMetrics, so gNMI telemetry lands alongside the SNMP
 # metrics and is queryable through the same /api/metrics path.
 #
@@ -26,48 +26,24 @@
 
 username: admin
 encoding: json_ietf
-skip-verify: true
 log: true
-targets:
-  # ---- Nokia SR Linux (TLS, self-signed -> skip-verify) ----
-  172.40.40.11:57400:
-    name: spine1
-    password: ${SRL_GNMI_PASS}
-    # Item 4: BGP/protocol subscriptions widened to network-instance[name=*] so
-    # per-VRF / routing-instance / VPRN state flows (the widening lives in the
-    # srl-bgp path definitions below; this target just lists subscription names).
-    subscriptions: [srl-interfaces, srl-cpu, srl-bgp, srl-isis, srl-isis-db, srl-isis-timers]
-  172.40.40.12:57400:
-    name: spine2
-    password: ${SRL_GNMI_PASS}
-    subscriptions: [srl-interfaces, srl-cpu, srl-bgp, srl-isis, srl-isis-db, srl-isis-timers]
-
-  # ---- Arista cEOS (plaintext gNMI :6030) ----
-  172.40.40.21:6030:
-    name: leaf1
-    password: ${EOS_GNMI_PASS}
-    insecure: true
-    subscriptions: [oc-interfaces, oc-cpu, oc-bgp]
-  172.40.40.22:6030:
-    name: leaf2
-    password: ${EOS_GNMI_PASS}
-    insecure: true
-    subscriptions: [oc-interfaces, oc-cpu, oc-bgp]
-  172.40.40.23:6030:
-    name: leaf3
-    password: ${EOS_GNMI_PASS}
-    insecure: true
-    subscriptions: [oc-interfaces, oc-cpu, oc-bgp]
-  172.40.40.24:6030:
-    name: leaf4
-    password: ${EOS_GNMI_PASS}
-    insecure: true
-    subscriptions: [oc-interfaces, oc-cpu, oc-bgp]
-  172.40.40.32:6030:
-    name: wan-r2
-    password: ${EOS_GNMI_PASS}
-    insecure: true
-    subscriptions: [oc-interfaces, oc-cpu, oc-bgp]
+# Targets come from the device INVENTORY, not from this file (tracker 526).
+# The api writes one target per monitored inventory device labelled
+# `gnmi: "true"` whose platform ships a subscription set (vendor profile
+# `gnmi_telemetry`) into the shared enrichment directory, named by its device
+# id; this loader re-reads it every interval and adds / removes targets as the
+# inventory changes. No file yet (a fresh install, or no gNMI device) means no
+# targets. Each target's password is a `$GNMI_<PLATFORM>_PASSWORD` reference
+# expanded from this container's environment (expand-env), so a device
+# credential never appears in the file. Transport: verified TLS unless the
+# device's `gnmi_tls` label asks otherwise AND the api permits it
+# (GNMI_ALLOW_INSECURE). Whether each target streams is the api's
+# collector_target_up{collector="gnmi",device=<id>} (alert GNMITargetNotStreaming).
+loader:
+  type: file
+  path: /app/enrichment/gnmic_targets.json
+  interval: 30s
+  expand-env: true
 
 subscriptions:
   # OpenConfig interface counters + oper/admin status (Arista).
@@ -338,7 +314,11 @@ outputs:
     # MetricEvent struct (collectors/metric_events.go) so the two producers put
     # the same bytes on the same topic. `value` is unquoted on purpose: it comes
     # from corr-rca-shape, which admits it only after `type == "number"`.
-    msg-template: '{"observer_type":"device","modality_class":"device_telemetry","collection_path":"gnmi_subscribe","device":{{ index .tags "device" | fromJSON }}{{ with index .tags "vendor" }},"vendor":{{ . | fromJSON }}{{ end }}{{ with index .tags "ifName" }},"if_name":{{ . | fromJSON }}{{ end }}{{ with index .tags "peer" }},"peer":{{ . | fromJSON }}{{ end }}{{ with index .tags "neighbor" }},"neighbor":{{ . | fromJSON }}{{ end }},"signal_family":{{ index .tags "signal_family" | fromJSON }},"metric":{{ index .tags "metric" | fromJSON }},"value":{{ index .tags "mvalue" }},"unit":{{ index .tags "unit" | fromJSON }},"ts":{{ index .tags "ts" | fromJSON }}}'
+    # `index` is rendered for the device_resource family only (tracker 522): the
+    # per-core OpenConfig component (canon-tags renames component_name → index)
+    # is the row the engine keys a multi-index series by, exactly as the Go
+    # producer's Index; Nokia's aggregate cpu[index=all] carries none.
+    msg-template: '{"observer_type":"device","modality_class":"device_telemetry","collection_path":"gnmi_subscribe","device":{{ index .tags "device" | fromJSON }}{{ with index .tags "vendor" }},"vendor":{{ . | fromJSON }}{{ end }}{{ with index .tags "ifName" }},"if_name":{{ . | fromJSON }}{{ end }}{{ if eq (index .tags "signal_family") "device_resource" }}{{ with index .tags "index" }},"index":{{ . | fromJSON }}{{ end }}{{ end }}{{ with index .tags "peer" }},"peer":{{ . | fromJSON }}{{ end }}{{ with index .tags "neighbor" }},"neighbor":{{ . | fromJSON }}{{ end }},"signal_family":{{ index .tags "signal_family" | fromJSON }},"metric":{{ index .tags "metric" | fromJSON }},"value":{{ index .tags "mvalue" }},"unit":{{ index .tags "unit" | fromJSON }},"ts":{{ index .tags "ts" | fromJSON }}}'
     # Partition key = ${source}_${subscription-name}: a device's series stay
     # ordered on one partition. See the tenant-key gap above.
     insert-key: true

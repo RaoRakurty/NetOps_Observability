@@ -1,0 +1,74 @@
+{
+  "about": "partial loss or latency with no hard-down",
+  "case": 10,
+  "windows": {
+    "a": [
+      {
+        "entity": "vantage-1->edge-1",
+        "entity_type": "path",
+        "kind": "probe_loss",
+        "modality": "active_probe",
+        "observer": "vantage-1",
+        "repeat": {
+          "count": 14,
+          "every_s": 10
+        },
+        "source": "probe",
+        "t": 0.0,
+        "tokens": [
+          "edge-1"
+        ]
+      }
+    ],
+    "b": [
+      {
+        "entity": "vantage-1->edge-1",
+        "entity_type": "path",
+        "kind": "probe_loss",
+        "modality": "active_probe",
+        "observer": "vantage-1",
+        "repeat": {
+          "count": 7,
+          "every_s": 10
+        },
+        "source": "probe",
+        "t": 0.0,
+        "tokens": [
+          "edge-1"
+        ]
+      }
+    ],
+    "c": [
+      {
+        "entity": "vantage-1->edge-1",
+        "entity_type": "path",
+        "kind": "probe_rtt_anomaly",
+        "modality": "active_probe",
+        "observer": "vantage-1",
+        "source": "probe",
+        "tokens": [
+          "edge-1"
+        ]
+      }
+    ],
+    "d": [
+      {
+        "entity": "vantage-1->edge-1",
+        "entity_type": "path",
+        "kind": "probe_loss",
+        "modality": "active_probe",
+        "observer": "vantage-1",
+        "repeat": {
+          "count": 11,
+          "every_s": 60
+        },
+        "sev": "warn",
+        "source": "probe",
+        "t": 0.0,
+        "tokens": [
+          "edge-1"
+        ]
+      }
+    ]
+  }
+}

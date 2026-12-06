@@ -336,6 +336,54 @@ func validateProfile(name string, p Profile) error {
 	if err := validateIdentityProbe(where, p); err != nil {
 		return err
 	}
+	if err := validateGNMITelemetry(where, p.GNMITelemetry); err != nil {
+		return err
+	}
+	return nil
+}
+
+// gnmiSubscriptionRE is the shape of a gnmic subscription NAME (gnmic.yaml keys:
+// `srl-interfaces`, `oc-bgp`): lower-case, digits and hyphens. It is written
+// into the target file gnmic expands environment references in, so it can
+// carry no `$`, quote or whitespace.
+var gnmiSubscriptionRE = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
+
+// gnmiPasswordEnvRE names a gnmic device-password variable. The `GNMI_` prefix
+// keeps it out of gnmic's own GNMIC_* config-merge namespace, and the
+// `_PASSWORD` suffix keeps it inside the support-bundle redactor and the
+// env-credential ratchet.
+var gnmiPasswordEnvRE = regexp.MustCompile(`^GNMI_[A-Z0-9_]{1,48}_PASSWORD$`)
+
+// maxGNMISubscriptions bounds one platform's subscription set.
+const maxGNMISubscriptions = 32
+
+// validateGNMITelemetry enforces the gNMI streaming binding (tracker 526): a
+// declared binding is complete — a port, at least one subscription and the
+// password variable — because a half-declared one would make a target gnmic
+// cannot dial or subscribe with.
+func validateGNMITelemetry(where string, g GNMITelemetry) error {
+	if !g.Declared() {
+		return nil
+	}
+	if g.DefaultPort < 1 || g.DefaultPort > 65535 {
+		return fmt.Errorf("vendorprofile: %s: gnmi_telemetry.default_port %d is not a TCP port", where, g.DefaultPort)
+	}
+	if len(g.Subscriptions) == 0 || len(g.Subscriptions) > maxGNMISubscriptions {
+		return fmt.Errorf("vendorprofile: %s: gnmi_telemetry.subscriptions must list 1..%d names", where, maxGNMISubscriptions)
+	}
+	seen := map[string]bool{}
+	for _, s := range g.Subscriptions {
+		if !gnmiSubscriptionRE.MatchString(s) {
+			return fmt.Errorf("vendorprofile: %s: gnmi_telemetry subscription %q is not a gnmic subscription name", where, s)
+		}
+		if seen[s] {
+			return fmt.Errorf("vendorprofile: %s: gnmi_telemetry subscription %q declared twice", where, s)
+		}
+		seen[s] = true
+	}
+	if !gnmiPasswordEnvRE.MatchString(g.PasswordEnv) {
+		return fmt.Errorf("vendorprofile: %s: gnmi_telemetry.password_env %q must be GNMI_<NAME>_PASSWORD", where, g.PasswordEnv)
+	}
 	return nil
 }
 

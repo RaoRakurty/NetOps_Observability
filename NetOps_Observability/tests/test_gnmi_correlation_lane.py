@@ -58,12 +58,14 @@ CANONICAL_CHAIN = [
 ]
 
 # handle_metric's wire contract, in the field order the Go MetricEvent struct
-# marshals (src/backend/collectors/metric_events.go). if_alias/index have no
-# gNMI source and are omitted, exactly as `omitempty` omits them in Go.
+# marshals (src/backend/collectors/metric_events.go). if_alias has no gNMI
+# source and is omitted, exactly as `omitempty` omits it in Go; `index` is
+# rendered for the device_resource family only (tracker 522: the per-core row the
+# engine keys a multi-index series by).
 CONTRACT_ORDER = [
     "observer_type", "modality_class", "collection_path", "device", "vendor",
-    "if_name", "peer", "neighbor", "signal_family", "metric", "value", "unit",
-    "ts",
+    "if_name", "index", "peer", "neighbor", "signal_family", "metric", "value",
+    "unit", "ts",
 ]
 
 
@@ -312,7 +314,7 @@ def run_processors(events: list, names: list) -> list:
             fh.write(json.dumps(events) + "\n")
         cmd = ["docker", "run", "--rm", "--network", "none",
                "-v", f"{GNMIC_DIR}:/app/conf:ro", "-v", f"{inp}:/in.json:ro",
-               "-e", "SRL_GNMI_PASS=unused", "-e", "EOS_GNMI_PASS=unused",
+               "-e", "GNMI_SRLINUX_PASSWORD=unused", "-e", "GNMI_EOS_PASSWORD=unused",
                "-e", "VICTORIA_WRITE_URL=http://unused/api/v1/write",
                "-e", "GNMI_CORRELATION_BROKERS=unused:9092",
                "-e", "GNMI_CORRELATION_TOPIC=netops.metrics",
@@ -682,6 +684,24 @@ def test_msg_template_renders_the_metric_event_contract():
         # Field ORDER too: both producers put the same bytes on the topic.
         order = [k for k in CONTRACT_ORDER if k in got]
         assert list(got) == order, f"field order drifted: {list(got)}"
+
+
+@needs_go
+def test_msg_template_carries_the_resource_row_index_only_for_device_resource():
+    """Tracker 522: Arista's per-core CPU (component CPU0..n → tag `index`) must
+    reach the engine as separate rows, or the cores interleave in one CUSUM. Any
+    other family's `index` tag is not identity on this wire and stays off it."""
+    got = json.loads(render(shaped("device_cpu_percent", "device_resource", "percent", 41,
+                                   index="CPU1", vendor="arista")))
+    assert got["index"] == "CPU1"
+    order = [k for k in CONTRACT_ORDER if k in got]
+    assert list(got) == order, f"field order drifted: {list(got)}"
+    nokia = json.loads(render(shaped("device_cpu_percent", "device_resource", "percent", 12,
+                                     device="spine1", vendor="nokia")))
+    assert "index" not in nokia, "an aggregate CPU must not get a synthetic row"
+    iface = json.loads(render(shaped("device_if_in_octets", "interface", "bytes", 9,
+                                     ifName="Ethernet1", index="7", vendor="arista")))
+    assert "index" not in iface
 
 
 @needs_go

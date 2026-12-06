@@ -1,0 +1,22 @@
+{
+  "about": "flow export loss on one sampler: volume episodes only",
+  "case": 11,
+  "windows": {
+    "a": [
+      {
+        "entity": "exporter-1",
+        "kind": "flow_volume_anomaly",
+        "modality": "passive_flow",
+        "observer": "exporter-1",
+        "path": "flow_export",
+        "repeat": {
+          "count": 6,
+          "every_s": 60
+        },
+        "sev": "warn",
+        "source": "flow",
+        "t": 0.0
+      }
+    ]
+  }
+}

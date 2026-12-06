@@ -400,6 +400,39 @@ type IdentityCommand struct {
 	ModelPatterns []string `json:"model_patterns,omitempty"`
 }
 
+// GNMITelemetry is a platform's contribution to gNMI STREAMING collection
+// (tracker 526): which of the gnmic subscriptions this platform serves, the port
+// its gNMI server listens on by default, and the name of the environment
+// variable the collector reads its device password from.
+//
+// WHY IT IS DATA. The gnmic target list is built from the inventory: a device
+// labelled `gnmi: "true"` becomes a target whose subscriptions are this
+// platform's set. Before tracker 526 the list was seven literal lab addresses in
+// gnmic.yaml, redialled every 10 s on every customer install. The subscription
+// names are the ones deployment/docker/gnmic/gnmic.yaml defines, and a binding
+// names only subscriptions tagged with its own vendor there
+// (tests/test_gnmic_target_bindings.py).
+//
+// The password is never data: PasswordEnv names a variable that only the gnmic
+// process holds; the api writes `$<PasswordEnv>` into the target and gnmic
+// expands it (loader expand-env), so a device credential never leaves gnmic's
+// own environment and is never in a file the api writes.
+type GNMITelemetry struct {
+	// DefaultPort is the platform's default gNMI listener (SR Linux 57400, EOS
+	// 6030). A device label `gnmi_port` overrides it.
+	DefaultPort int `json:"default_port,omitempty"`
+	// Subscriptions are gnmic subscription names, in the order they are listed.
+	Subscriptions []string `json:"subscriptions,omitempty"`
+	// PasswordEnv is the gnmic environment variable holding this platform's
+	// device password (`GNMI_<PLATFORM>_PASSWORD`).
+	PasswordEnv string `json:"password_env,omitempty"`
+}
+
+// Declared reports whether the platform declares gNMI streaming at all.
+func (g GNMITelemetry) Declared() bool {
+	return g.DefaultPort != 0 || len(g.Subscriptions) > 0 || g.PasswordEnv != ""
+}
+
 // IdentityProbe is a platform's contribution to HARDWARE IDENTITY discovery:
 // WHICH read-only commands print this platform's chassis serial number and
 // model, and HOW to read those two fields out of what they print.
@@ -728,6 +761,10 @@ type Profile struct {
 	// SSH visit the OS-version rung already makes. Empty = no identity source is
 	// established here, and the row's serial stays UNSET (see the type doc).
 	IdentityProbe IdentityProbe `json:"identity_probe,omitempty"`
+	// GNMITelemetry is this platform's gNMI streaming binding (tracker 526).
+	// Empty = the platform has no shipped gnmic subscription set, so a device of
+	// it is never made a gNMI target (counted, never guessed).
+	GNMITelemetry GNMITelemetry `json:"gnmi_telemetry,omitempty"`
 }
 
 // VendorRecord is the vendor-level view: identity, detection, dialect and the
