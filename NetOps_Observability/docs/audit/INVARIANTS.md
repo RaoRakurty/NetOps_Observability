@@ -1327,3 +1327,31 @@ unattributed by design until tracker 372.
 | Free-form test targets are allowlisted (catalogue, advisory sources, SaaS suffixes; https:443 only; no IP literals) — not an SSRF probe | ✅ | **BUILD** — `TestCheckTestURLAllowlist`, root private-target 400 |
 | §3a: platform-global; tenant and org admins refused on every route incl. as_tenant; the proxy password is sealed, write-only, never audited by value; audit first (no audit, no change) | ✅ | **BUILD** — root `TestOutboundNetworkIsPlatformAdminOnly`, `TestSettingsPutGetPasswordWriteOnlyAndSealed`, `TestSettingsRefusals` |
 | Observed on the lab behind the Versa gateway (trust the root, advisory sources + Iris model test recover) | ❌ **not run** | Owed after deploy: the lab steps in the PR. |
+
+## 51. The SD-WAN control components are matched against vendor advisories — BUILT, not deployed (owner 2026-12-05)
+
+**The Catalyst SD-WAN Manager (vManage), Controller (vSmart) and Validator (vBond) are advisory subjects, each as its own platform, with the version vManage reports. They are not inventory: no licence, poller, SSH or show-command path reaches them.** Before it (lab, 2026-12-05) all three sat in `controller_devices` (`managed=false`, 20.6.1) and the register held no row for any of them; Cisco's "Cisco Catalyst SD-WAN Controller" keyed to an unmapped platform, and no Cisco CSAF tree lists the Validator.
+
+| Invariant | Status | Proof |
+|---|---|---|
+| Every Cisco spelling of the three components (current CSAF families, Viptela-era names) keys onto `sdwanmanager` / `sdwancontroller` / `sdwanvalidator`; the edges keep `sdwan` / `iosxe` | ✅ | **BUILD** — `TestProductKeyControlComponents` |
+| Device side: the role comes from vManage's device-type (a vBond's model is `vedge-cloud`), mapped to the vendor's product name for that role; an edge or an unknown role gets none | ✅ | **BUILD** — `TestControllerNodeProductPerRole` |
+| On the real CSAF of CVE-2026-20127 (tree: Manager only) and CVE-2026-20182 (Manager + Controller): 20.6.1 Manager, Controller and Validator are affected by both; the Manager-only web-auth advisory reaches the Manager only; an unlisted release is not affected; no version is unassessed | ✅ | **BUILD** — `TestControllerRolesMatchControllerAdvisories`, `TestControllerAdvisoriesStayOnTheControlPlane` |
+| A component the lead sentence names but the tree omits takes a listed sibling's releases — single-CVE advisories only, one-sentence scope, the stored record untouched | ✅ | **BUILD** — `TestImpliedControlComponentsIsNarrow` |
+| A record stored under the unmapped key of its product is re-keyed at index time; any other stored key is kept | ✅ | **BUILD** — `TestIndexReKeysStoredPlatforms`, `TestAssessNeverMatchesAcrossVendors` |
+| §3a: nodes read per integration under its owner; an owner the caller may not see is never read; own-only list / detail; foreign node id → 404 incl. `as_tenant`; rows under the node's owner | ✅ | **BUILD** — `TestControllerNodesListsOnlyAdmittedOwnersControlPlane`, root `TestAdvisoryControllerNodesAreOwnTenantOnly`, `TestAdvisoryControllerRolesAreAssessed` |
+| Observed on the lab: vManage, vSmart and vBond 20.6.1 carry CVE-2026-20127 / -20182 / -20245 (KEV) after deploy | ❌ **not run** | Owed after the api deploy. |
+
+## 52. Every kind the engine can receive has a significance registry row; the shadow decides nothing — BUILT, shadow only (significance PR 3, tracker 520, owner decisions 2026-12-05)
+
+**`src/correlation/significance.py` is the design's typed per-kind registry (class, prerequisite, lifecycle, RCA role, the five visibility flags, authority, evidence, mapping confidence, fixture). Stage [5] counts what its opening rule and Problem basis would decide beside the live decision. Nothing reads either back.**
+
+| Invariant | Status | Proof |
+|---|---|---|
+| Every kind any lane can put on the spine resolves to a row (or, for `<kind>_clear`, its base row) — computed from the lanes (coverage.EMITTED_KINDS, producers.RULES + clear_when, CLOUD_KINDS, the controller entity table + Go `genericKinds` / wireless synthesis with clears, A4 checks, onboarding, synthetic, app edge, app identity), never a hand list; a new kind fails CI naming what to add | ✅ | **CI** — `test_significance_registry.py::test_every_receivable_kind_has_a_row` |
+| No text heuristic: a kind is read by exact name, a variant only by a closed `CLAUSE_ATTR_KEYS` value through `clause_attr`; an unregistered kind is UNKNOWN and opens only at crit | ✅ | **CI** — `test_variants_key_only_on_closed_clause_attrs`, `test_unmapped_kind_is_unknown_and_opens_only_at_crit`, import-time `RegistryError` |
+| Every row declares its fixture (recorded / synthetic path that exists and names the kind, or owed — 8 owed, listed) | ✅ | **CI** — `test_every_row_declares_its_fixture`, `test_owed_fixtures_are_few_and_listed` |
+| The registry digest is stable, pinned, and NOT in `engine_version` (joins in PR 4, ENGINE_SEMVER 3.13.0) | ✅ | **CI** — `test_digest_is_stable_and_pinned`, `test_digest_is_not_in_the_engine_version_yet` |
+| Shadow only: every object over all catalog fixture windows (warn and high) is byte-identical (id, content hash, material hash, row) with the shadow hook removed; a shadow raise is counted, never raised | ✅ | **CI** — `test_significance_shadow.py::test_snapshots_are_byte_identical_with_the_hook_removed`, `test_a_registry_error_is_counted_not_raised` |
+| The shadow's live predicate equals run_window's own decision (per window, live=open count = objects emitted) | ✅ | **CI** — same parity test |
+| Measured on the lab: `corr_significance_shadow_components_total{live="open",shadow="none"}` over a week, the input to PR 4's acceptance replay | ❌ **not run** | Owed after deploy (correlation service). |
