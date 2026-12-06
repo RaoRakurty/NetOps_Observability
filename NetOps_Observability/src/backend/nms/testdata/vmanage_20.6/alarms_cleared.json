@@ -1,0 +1,474 @@
+{
+ "data": [
+  {
+   "acknowledged": true,
+   "active": false,
+   "component": "VPN",
+   "devices": [
+    {
+     "system-ip": "10.255.255.20"
+    }
+   ],
+   "entry_time": 1794027494096,
+   "eventname": "rulename",
+   "id": "lI5ftKEBnpPPzZIMGuDf",
+   "message": "All OSPF peering sessions are down",
+   "rule_name_display": "OSPF_Router_Down",
+   "rulename": "router_down",
+   "severity": "Critical",
+   "severity_number": 1,
+   "system_ip": "10.255.255.20",
+   "type": "router_down",
+   "uuid": "ff0cfd47-fa79-4c76-bbfc-4e9c04e6ba9c",
+   "values": [
+    {
+     "host-name": "vEdge-20",
+     "system-ip": "10.255.255.20",
+     "vpn-id": "0"
+    }
+   ]
+  },
+  {
+   "acknowledged": false,
+   "active": false,
+   "component": "System",
+   "devices": [
+    {
+     "system-ip": "10.255.255.80"
+    }
+   ],
+   "entry_time": 1793923593047,
+   "eventname": "cpu-usage",
+   "id": "_YItrqEBnpPPzZIMtrGW",
+   "message": "System CPU load is 1min-190%, 5min-496%, 15min-362%",
+   "rule_name_display": "CPU_Usage",
+   "rulename": "cpu-usage",
+   "severity": "Minor",
+   "severity_number": 4,
+   "system_ip": "10.255.255.80",
+   "type": "cpu-usage",
+   "uuid": "e3d6b7ba-48aa-47e2-9e71-de5a74bc84e3",
+   "values": [
+    {
+     "host-name": "cEDGE-80",
+     "system-ip": "10.255.255.80"
+    }
+   ]
+  },
+  {
+   "acknowledged": false,
+   "active": false,
+   "cleared_by": "e3d6b7ba-48aa-47e2-9e71-de5a74bc84e3",
+   "cleared_time": 1793923589061,
+   "component": "System",
+   "devices": [
+    {
+     "system-ip": "10.255.255.80"
+    }
+   ],
+   "entry_time": 1793923365950,
+   "eventname": "cpu-usage",
+   "id": "TIIqrqEBnpPPzZIMQ7Gx",
+   "message": "System CPU load is 1min-1681%, 5min-845%, 15min-415%",
+   "rule_name_display": "CPU_Usage",
+   "rulename": "cpu-usage",
+   "severity": "Critical",
+   "severity_number": 1,
+   "system_ip": "10.255.255.80",
+   "type": "cpu-usage",
+   "uuid": "15475eb5-5bac-4f02-8293-309ec61e054c",
+   "values": [
+    {
+     "host-name": "cEDGE-80",
+     "system-ip": "10.255.255.80"
+    }
+   ]
+  },
+  {
+   "acknowledged": false,
+   "active": false,
+   "component": "Control",
+   "devices": [
+    {
+     "system-ip": "10.255.255.60"
+    }
+   ],
+   "entry_time": 1793923214276,
+   "eventname": "rulename",
+   "id": "hIInrqEBnpPPzZIM9bAb",
+   "message": "Control connections for the node came up",
+   "rule_name_display": "Control_Node_Up",
+   "rulename": "node_up",
+   "severity": "Medium",
+   "severity_number": 3,
+   "site_id": "60",
+   "system_ip": "10.255.255.60",
+   "type": "node_up",
+   "uuid": "a4407092-2f3d-4b68-8575-54c654365a40",
+   "values": [
+    {
+     "host-name": "cEDGE-60",
+     "site-id": "60",
+     "system-ip": "10.255.255.60"
+    }
+   ]
+  },
+  {
+   "acknowledged": false,
+   "active": false,
+   "cleared_by": "a4407092-2f3d-4b68-8575-54c654365a40",
+   "cleared_time": 1793923222374,
+   "component": "Control",
+   "devices": [
+    {
+     "system-ip": "10.255.255.60"
+    }
+   ],
+   "entry_time": 1793923097407,
+   "eventname": "rulename",
+   "id": "_IImrqEBnpPPzZIMK69_",
+   "message": "All Control connections for the node are down",
+   "rule_name_display": "Control_Node_Down",
+   "rulename": "node_down",
+   "severity": "Critical",
+   "severity_number": 1,
+   "site_id": "60",
+   "system_ip": "10.255.255.60",
+   "type": "node_down",
+   "uuid": "d64d177d-a109-4624-be2f-4b6390d2ac91",
+   "values": [
+    {
+     "host-name": "cEDGE-60",
+     "site-id": "60",
+     "system-ip": "10.255.255.60"
+    }
+   ]
+  },
+  {
+   "acknowledged": false,
+   "active": false,
+   "component": "BFD",
+   "devices": [
+    {
+     "system-ip": "10.255.255.20"
+    }
+   ],
+   "entry_time": 1793515224956,
+   "eventname": "rulename",
+   "id": "6D7WlaEBnpPPzZIMf9qE",
+   "message": "BFD sessions for the tloc came up",
+   "rule_name_display": "BFD_TLOC_Up",
+   "rulename": "tloc_up",
+   "severity": "Medium",
+   "severity_number": 3,
+   "site_id": "20",
+   "system_ip": "10.255.255.20",
+   "type": "tloc_up",
+   "uuid": "3549df6d-b78c-41a9-99de-29d4cf43fca4",
+   "values": [
+    {
+     "color": "biz-internet",
+     "host-name": "vEdge-20",
+     "site-id": "20",
+     "system-ip": "10.255.255.20"
+    }
+   ]
+  },
+  {
+   "acknowledged": false,
+   "active": false,
+   "cleared_by": "3549df6d-b78c-41a9-99de-29d4cf43fca4",
+   "cleared_time": 1793515225104,
+   "component": "BFD",
+   "devices": [
+    {
+     "system-ip": "10.255.255.20"
+    }
+   ],
+   "entry_time": 1793515018970,
+   "eventname": "rulename",
+   "id": "VT7TlaEBnpPPzZIMWo_p",
+   "message": "All BFD sessions for the tloc are down",
+   "rule_name_display": "BFD_TLOC_Down",
+   "rulename": "tloc_down",
+   "severity": "Medium",
+   "severity_number": 3,
+   "site_id": "20",
+   "system_ip": "10.255.255.20",
+   "type": "tloc_down",
+   "uuid": "496736de-2534-41ca-a828-351bc5d61e09",
+   "values": [
+    {
+     "color": "biz-internet",
+     "host-name": "vEdge-20",
+     "site-id": "20",
+     "system-ip": "10.255.255.20"
+    }
+   ]
+  },
+  {
+   "acknowledged": true,
+   "active": false,
+   "component": "System",
+   "devices": [
+    {
+     "system-ip": "10.255.255.40"
+    }
+   ],
+   "entry_time": 1792891224173,
+   "eventname": "pseudo-commit-status",
+   "id": "KdalcKEBnpPPzZIMAMKE",
+   "message": "OMP state changed",
+   "rule_name_display": "Pseudo_Commit_Status",
+   "rulename": "pseudo-commit-status",
+   "severity": "Minor",
+   "severity_number": 4,
+   "system_ip": "10.255.255.40",
+   "type": "pseudo-commit-status",
+   "uuid": "33a254e3-72a6-40c4-a269-eb6e9c8ba597",
+   "values": [
+    {
+     "host-name": "cEDGE-40",
+     "system-ip": "10.255.255.40"
+    }
+   ]
+  },
+  {
+   "acknowledged": false,
+   "active": false,
+   "component": "OMP",
+   "devices": [
+    {
+     "system-ip": "10.255.255.40"
+    }
+   ],
+   "entry_time": 1791659205899,
+   "eventname": "omp-state-change",
+   "id": "bg81J6EBIY9jKAsu5dgW",
+   "message": "OMP state changed",
+   "rule_name_display": "OMP_State_Change",
+   "rulename": "omp-state-change",
+   "severity": "Medium",
+   "severity_number": 3,
+   "system_ip": "10.255.255.40",
+   "type": "omp-state-change",
+   "uuid": "43cf3f33-083d-4567-86d0-2ab5a5f7e48c",
+   "values": [
+    {
+     "host-name": "cEDGE-40",
+     "new-state": "up",
+     "system-ip": "10.255.255.40"
+    }
+   ]
+  },
+  {
+   "acknowledged": false,
+   "active": false,
+   "component": "Control",
+   "devices": [
+    {
+     "system-ip": "10.255.255.1"
+    }
+   ],
+   "entry_time": 1791563368747,
+   "eventname": "control-vbond-state-change",
+   "id": "Zlt_IaEBA60-6_VdicVH",
+   "message": "vBond state changed",
+   "rule_name_display": "Control_vBond_State_Change",
+   "rulename": "control-vbond-state-change",
+   "severity": "Major",
+   "severity_number": 2,
+   "system_ip": "10.255.255.1",
+   "type": "control-vbond-state-change",
+   "uuid": "2a3738d8-2176-46b0-bda4-cfc8fba6f18c",
+   "values": [
+    {
+     "host-name": "vManage",
+     "new-state": "up",
+     "system-ip": "10.255.255.1"
+    }
+   ]
+  },
+  {
+   "acknowledged": false,
+   "active": false,
+   "cleared_by": "2a3738d8-2176-46b0-bda4-cfc8fba6f18c",
+   "cleared_time": 1791563367590,
+   "component": "Control",
+   "devices": [
+    {
+     "system-ip": "10.255.255.1"
+    }
+   ],
+   "entry_time": 1791562427775,
+   "eventname": "control-no-active-vbond",
+   "id": "aVtxIaEBA60-6_VdLcSn",
+   "message": "No active control vBond",
+   "rule_name_display": "Control_No_Active_vBond",
+   "rulename": "control-no-active-vbond",
+   "severity": "Critical",
+   "severity_number": 1,
+   "system_ip": "10.255.255.1",
+   "type": "control-no-active-vbond",
+   "uuid": "3244f12c-c302-4a98-b9f7-d06360211dce",
+   "values": [
+    {
+     "host-name": "vManage",
+     "system-ip": "10.255.255.1"
+    }
+   ]
+  },
+  {
+   "acknowledged": false,
+   "active": false,
+   "component": "VPN",
+   "devices": [
+    {
+     "system-ip": "10.255.255.80"
+    }
+   ],
+   "entry_time": 1791501522972,
+   "eventname": "interface-state-change",
+   "id": "RFHPHaEBA60-6_Vd2MBK",
+   "message": "The interface oper-state changed to up",
+   "rule_name_display": "Interface_State_Change",
+   "rulename": "interface-state-change",
+   "severity": "Medium",
+   "severity_number": 3,
+   "system_ip": "10.255.255.80",
+   "type": "interface-state-change",
+   "uuid": "59cc7377-c58f-4e76-bae8-7bbac9547eb1",
+   "values": [
+    {
+     "host-name": "cEDGE-80",
+     "if-name": "Tunnel2",
+     "new-state": "up",
+     "system-ip": "10.255.255.80",
+     "vpn-id": "0"
+    }
+   ]
+  },
+  {
+   "acknowledged": true,
+   "active": false,
+   "component": "Security",
+   "devices": [
+    {
+     "system-ip": "10.255.255.60"
+    }
+   ],
+   "entry_time": 1791434464507,
+   "eventname": "security-new-csr-generated",
+   "id": "t0fQGaEBA60-6_VdnTcT",
+   "message": "New CSR Generated",
+   "rule_name_display": "New_CSR_Generated",
+   "rulename": "security-new-csr-generated",
+   "severity": "Critical",
+   "severity_number": 1,
+   "system_ip": "10.255.255.60",
+   "type": "security-new-csr-generated",
+   "uuid": "50a678fa-85ec-4098-abb0-f75da6ae3624",
+   "values": [
+    {
+     "host-name": "cEdge-60",
+     "system-ip": "10.255.255.60"
+    }
+   ]
+  },
+  {
+   "acknowledged": false,
+   "active": false,
+   "cleared_by": "59cc7377-c58f-4e76-bae8-7bbac9547eb1",
+   "cleared_time": 1791501521612,
+   "component": "VPN",
+   "devices": [
+    {
+     "system-ip": "10.255.255.80"
+    }
+   ],
+   "entry_time": 1791399987792,
+   "eventname": "interface-state-change",
+   "id": "GkHCF6EBA60-6_Vdinxv",
+   "message": "The interface oper-state changed to down",
+   "rule_name_display": "Interface_State_Change",
+   "rulename": "interface-state-change",
+   "severity": "Critical",
+   "severity_number": 1,
+   "system_ip": "10.255.255.80",
+   "type": "interface-state-change",
+   "uuid": "b427daa5-1e6f-4a93-8d5c-85b00a5a3824",
+   "values": [
+    {
+     "host-name": "cEdge-80",
+     "if-name": "Tunnel2",
+     "new-state": "down",
+     "system-ip": "10.255.255.80",
+     "vpn-id": "0"
+    }
+   ]
+  },
+  {
+   "acknowledged": false,
+   "active": false,
+   "component": "OMP",
+   "devices": [
+    {
+     "system-ip": "10.255.255.2"
+    }
+   ],
+   "entry_time": 1791393003821,
+   "eventname": "rulename",
+   "id": "I0BXF6EBA60-6_Vd-YY3",
+   "message": "OMP sessions for the vsmart came up",
+   "rule_name_display": "OMP_Vsmart_Up",
+   "rulename": "node_up",
+   "severity": "Medium",
+   "severity_number": 3,
+   "site_id": "250",
+   "system_ip": "10.255.255.2",
+   "type": "node_up",
+   "uuid": "ffb1f53a-177c-4356-a875-a8932c884f46",
+   "values": [
+    {
+     "host-name": "vSmart",
+     "site-id": "250",
+     "system-ip": "10.255.255.2"
+    }
+   ]
+  },
+  {
+   "acknowledged": false,
+   "active": false,
+   "cleared_by": "ffb1f53a-177c-4356-a875-a8932c884f46",
+   "cleared_time": 1791393004002,
+   "component": "OMP",
+   "devices": [
+    {
+     "system-ip": "10.255.255.2"
+    }
+   ],
+   "entry_time": 1791389348495,
+   "eventname": "rulename",
+   "id": "gEAgF6EBA60-6_VdMlGf",
+   "message": "All OMP sessions for the vsmart are down",
+   "rule_name_display": "OMP_Vsmart_Down",
+   "rulename": "node_down",
+   "severity": "Critical",
+   "severity_number": 1,
+   "site_id": "250",
+   "system_ip": "10.255.255.2",
+   "type": "node_down",
+   "uuid": "ee6589fa-dfa9-45d9-8a2c-bbb9a2821034",
+   "values": [
+    {
+     "host-name": "vSmart",
+     "site-id": "250",
+     "system-ip": "10.255.255.2"
+    }
+   ]
+  }
+ ],
+ "pageInfo": {
+  "count": 16
+ }
+}

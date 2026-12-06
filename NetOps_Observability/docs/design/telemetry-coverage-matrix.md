@@ -3,7 +3,7 @@
 
 # Telemetry Coverage Matrix — what Correlix recognizes
 
-Derived from `telemetry-catalog/events.yaml` at **parser_rev `2026-12-05-significance-connector-mappings`**, plus the metric-episode lane reconstructed from
+Derived from `telemetry-catalog/events.yaml` at **parser_rev `2026-12-06-fhrp-evidence-viptela-bfd-admin`**, plus the metric-episode lane reconstructed from
 `src/backend/collectors/metric_events.go` (`rcaMetricFamilies`) and
 `src/correlation/main.py` (`metric_identity`). Nothing here is written by
 hand: `coverage_matrix.py --check` fails CI if this file and the catalog
@@ -31,7 +31,7 @@ engine treats them as such. Fidelity is the catalog's ladder
 
 | Symptom (Signal kind) | syslog | trap | metric episode | vendors | fidelity |
 |---|---|---|---|---|---|
-| **`bfd_admin_down`** | `syslog.nxos.bfd.admin_down` | `trap.bfd.session.admin_down` | — | `cisco`, `standard` | syslog: doc_claimed · trap: doc_claimed |
+| **`bfd_admin_down`** | `syslog.nxos.bfd.admin_down`, `syslog.sdwan.bfd.admin_down` | `trap.bfd.session.admin_down`, `trap.sdwan.bfd.admin_down` | — | `cisco`, `standard` | syslog: doc_claimed · trap: doc_claimed |
 | **`bfd_session_flap`** | `syslog.nxos.bfd.down` | `trap.bfd.session` | — | `cisco`, `standard` | syslog: doc_claimed · trap: doc_claimed |
 | `bfd_session_flap_clear` | — | `trap.bfd.session.clear` | — | `standard` | trap: doc_claimed |
 | **`bgp_adjacency_change`** | `syslog.bgp.adjacency_change`, `syslog.bgp.notification`, `syslog.junos.bgp.state_change`, `syslog.sros.bgp.down`, `syslog.sros.bgp.notification`, `syslog.sros.bgp.up` | `trap.bgp.adjacency_change`, `trap.bgp.adjacency_change.event_type`, `trap.bgp.cisco_bgp4`, `trap.bgp.nokia_ng`, `trap.sdwan.bgp_peer` | `bgp_state_anomaly` | `any`, `arista`, `cisco`, `juniper`, `nokia`, `standard` | syslog: code/doc_claimed · trap: code/doc_claimed |
@@ -50,7 +50,7 @@ engine treats them as such. Fidelity is the catalog's ladder
 | `dom_temperature_high` | `syslog.port.dom_temperature_high` | — | — | `generic` | syslog: code |
 | `evpn_mac_move` | `syslog.evpn.mac_move` | — | — | `arista`, `cisco` | syslog: code |
 | `fec_corrected_rate_high` | `syslog.port.fec_corrected_rate_high` | — | — | `generic` | syslog: code |
-| **`fhrp_state_change`** | `syslog.fhrp.state_change` | `trap.fhrp.state_change` | — | `arista`, `cisco`, `juniper`, `standard` | syslog: code · trap: doc_claimed |
+| **`fhrp_state_change`** | `syslog.fhrp.state_change` | `trap.fhrp.hsrp`, `trap.fhrp.state_change` | — | `arista`, `cisco`, `juniper`, `standard` | syslog: code · trap: doc_claimed |
 | `hi_ber_indication` | `syslog.port.hi_ber_indication` | — | — | `generic` | syslog: code |
 | **`isis_adjacency_change`** | `syslog.isis.adjacency_change`, `syslog.junos.isis.adjacency` | `trap.isis.adjacency_change` | `igp_state_anomaly` | `cisco`, `juniper`, `nokia`, `standard` | syslog: code/doc_claimed · trap: doc_claimed |
 | `link_down_no_light` | `syslog.port.link_down_no_light` | — | — | `generic` | syslog: code |

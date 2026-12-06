@@ -425,7 +425,7 @@ def _rows() -> list[dict]:
 def test_a_rule_names_only_oids_that_resolve_in_the_index():
     nodes = _index()
     rows = _rows()
-    assert len(rows) == 18  # + trap.bfd.session.admin_down (significance PR 1)
+    assert len(rows) == 19  # + trap.bfd.session.admin_down (significance PR 1), trap.sdwan.bfd.admin_down (532 d)
     for row in rows:
         for oid in _oids_in(row["guard"]) | _oids_in(row.get("extract")):
             assert oid in nodes, f"{row['rule_id']}: {oid} is not in the MIB index"

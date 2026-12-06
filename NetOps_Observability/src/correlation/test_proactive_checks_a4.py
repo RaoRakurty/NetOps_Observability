@@ -547,7 +547,9 @@ def test_the_module_cannot_reclassify_a_v1_noise_line():
     # EXTRACT; extracts never change which rule a line matches, so no line moves.
     # 2026-12-05-significance-connector-mappings: a config-READ known_benign trap row and two BFD AdminDown rows
     # (trap, NX-OS); the V1 pool is IOS syslog noise, so no V1 line moves.
-    assert parser_rules.PARSER_REV == "2026-12-05-significance-connector-mappings", (
+    # 2026-12-06-fhrp-evidence-viptela-bfd-admin: trap.fhrp.hsrp, NX-OS HSRP wording on
+    # syslog.fhrp.state_change, the Viptela BFD deliberate-down rows; no V1 line moves.
+    assert parser_rules.PARSER_REV == "2026-12-06-fhrp-evidence-viptela-bfd-admin", (
         "the parser revision moved — an A4 change must not touch the parser")
     assert not any(r.rule_id.startswith("proactive") for r in RULES)
 

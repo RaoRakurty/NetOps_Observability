@@ -4092,7 +4092,7 @@
     },
     "ietf-rfc-mibs": {
       "license": "BSD-3-Clause",
-      "note": "MIB modules reproduced from IETF RFCs are Code Components; the IETF Trust Legal Provisions license them under the Simplified/Modified BSD terms set out in section 4.e, so redistribution is permitted with the notice. Each file carries an ASCII header naming its RFC, the rfc-editor.org URL, the 'Code Component' status, the IETF Trust licence pointer (https://trustee.ietf.org/license-info) and the Internet Society copyright line. P-BRIDGE-MIB and Q-BRIDGE-MIB carry the Internet Society (2006) / RFC 4363 notice inline in the module text. SNMPv2-TC (RFC 2579, STD 58) and SNMPv2-CONF (RFC 2580, STD 58) joined this entry on 2026-09-04 under decision D3, replacing Cisco's edited extracts of the obsoleted RFC 1903/1904; the replacements were verified line-for-line against net-snmp's own upstream IETF copies.",
+      "note": "MIB modules reproduced from IETF RFCs are Code Components; the IETF Trust Legal Provisions license them under the Simplified/Modified BSD terms set out in section 4.e, so redistribution is permitted with the notice. Each file carries an ASCII header naming its RFC, the rfc-editor.org URL, the 'Code Component' status, the IETF Trust licence pointer (https://trustee.ietf.org/license-info) and the Internet Society copyright line. P-BRIDGE-MIB and Q-BRIDGE-MIB carry the Internet Society (2006) / RFC 4363 notice inline in the module text. SNMPv2-TC (RFC 2579, STD 58) and SNMPv2-CONF (RFC 2580, STD 58) joined this entry on 2026-09-04 under decision D3, replacing Cisco's edited extracts of the obsoleted RFC 1903/1904; the replacements were verified line-for-line against net-snmp's own upstream IETF copies. VRRP-MIB (RFC 2787) and VRRPV3-MIB (RFC 6527) joined on 2026-12-06 (tracker 525), extracted from the rfc-editor.org text the same way (provenance and RFC .txt sha256 in vendored/SOURCES.md); the mirrors' VRRP-MIB is a 2006 Internet-Draft, so it was not used.",
       "paths": [
         "src/backend/collectors/mibs/vendored/BRIDGE-MIB",
         "src/backend/collectors/mibs/vendored/IANAifType-MIB",
@@ -4107,7 +4107,9 @@
         "src/backend/collectors/mibs/vendored/SNMPv2-CONF",
         "src/backend/collectors/mibs/vendored/SNMPv2-SMI",
         "src/backend/collectors/mibs/vendored/SNMPv2-TC",
-        "src/backend/collectors/mibs/vendored/TOKEN-RING-RMON-MIB"
+        "src/backend/collectors/mibs/vendored/TOKEN-RING-RMON-MIB",
+        "src/backend/collectors/mibs/vendored/VRRP-MIB",
+        "src/backend/collectors/mibs/vendored/VRRPV3-MIB"
       ],
       "unit": "source tarball (correlix-source-*.tar.gz)",
       "usage": "data",

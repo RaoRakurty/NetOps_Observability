@@ -23,16 +23,38 @@ import "strings"
 // vmanageUnclassifiedAlarms with the reason it is not state evidence; the test
 // over the recorded vocabulary fails on a rule that is neither, so a new
 // release's new rule is noticed instead of falling silently to
-// `controller_alarm`. Modality is unchanged (management_plane): a relayed
+// `controller_alarm`. The vocabulary endpoint is not complete: a rule seen only
+// in recorded alarm rows (OMP_Vsmart_Down/Up) is mapped too, and the test
+// accepts it from those recordings. Modality is unchanged (management_plane): a relayed
 // observation names the right hypothesis, it does not by itself confirm one.
 
 // vmAlarmKind is one rule's canonical mapping. Recovery marks a rule that
 // reports a return to a good state (the *_Up rules): it is emitted under the
 // engine's clear convention (`<kind>_clear`), never as fault evidence.
+//
+// The direction of an alarm comes from this table ALONE — its rule, or for a
+// rule that covers both directions the alarm's own new-state value — never from
+// the alarm's `active` flag (tracker 524). vManage 20.x clears an alarm by
+// raising ANOTHER alarm (`cleared_by` = the *_Up rule, the new-state=up change,
+// or the next threshold alarm: every one of the 198 cleared alarms recorded on
+// the lab, 2026-09-28 to 11-07) and then flips the first alarm's `active` in
+// place, leaving its entry_time unchanged. The poller reads each alarm on
+// entry_time, so `active=false` only ever meant "this fault had already ended
+// when it was read" — and it used to turn that fault into a clear of an object
+// never opened, while the clearing alarm's own clear arrived beside it.
 type vmAlarmKind struct {
 	Kind      string
 	StateKind string // the ControllerState kind it also feeds ("" = none)
 	Recovery  bool
+	// Up / Down: the rule covers both directions and the alarm's own new-state
+	// value says which (Interface_State_Change, Control_vBond_State_Change,
+	// OMP_State_Change). A value in Up is the recovery. When Down is set only
+	// its values are the fault, and any other value (or none) is a session still
+	// changing — controller_activity, never a loss: the events lane's rule
+	// (vmEventKind.Down). Without Down every value not in Up is the fault (the
+	// interface reading).
+	Up   []string
+	Down []string
 	// Resource names the resource a THRESHOLD alarm is about ("cpu" | "memory"),
 	// riding to the engine as correlation_hints.resource: stage [1]
 	// (controller_events.py) lifts it into the signal's `resource` attr, so the
@@ -46,9 +68,17 @@ func up(kind, state string) vmAlarmKind {
 	return vmAlarmKind{Kind: kind, StateKind: state, Recovery: true}
 }
 
+// changed is a rule that reports both directions in its new-state value.
+func changed(kind, state string, downVals ...string) vmAlarmKind {
+	return vmAlarmKind{Kind: kind, StateKind: state, Up: []string{"up"}, Down: downVals}
+}
+
 // resourceThreshold is a CPU / memory threshold alarm: canonical
-// device_resource_anomaly evidence (owner 2026-11-25), its clear the alarm
-// clearing (active=false → `_clear`, like every other rule).
+// device_resource_anomaly evidence (owner 2026-11-25). vManage clears it by
+// raising the next threshold alarm (recorded: a Critical CPU_Usage cleared by a
+// Minor one), so every CPU_Usage / Memory_Usage alarm is a raise; the return to
+// normal is the cpu-usage / memory-usage EVENT ("back to normal",
+// vmanageEventKinds) — the same canonical kind and resource.
 func resourceThreshold(res string) vmAlarmKind {
 	return vmAlarmKind{Kind: "device_resource_anomaly", Resource: res}
 }
@@ -68,20 +98,22 @@ var vmanageAlarmKinds = map[string]vmAlarmKind{
 	// "Control_Node_Down" fell through to controller_alarm under the substring
 	// guess ("control" without "conn"): a node that lost its control
 	// connections is exactly control-connection loss.
-	"Control_Node_Down":          down("controller_control_connection_loss", "control_conn"),
-	"Control_Node_Up":            up("controller_control_connection_loss", "control_conn"),
-	"Control_Site_Down":          down("controller_control_connection_loss", "control_conn"),
-	"Control_Site_Up":            up("controller_control_connection_loss", "control_conn"),
-	"Control_TLOC_Down":          down("controller_control_connection_loss", "control_conn"),
-	"Control_TLOC_Up":            up("controller_control_connection_loss", "control_conn"),
-	"Control_Vsmart_Down":        down("controller_control_connection_loss", "control_conn"),
-	"Control_Vsmart_Up":          up("controller_control_connection_loss", "control_conn"),
-	"Control_Vsmarts_Up":         up("controller_control_connection_loss", "control_conn"),
-	"Control_All_Vsmarts_Down":   down("controller_control_connection_loss", "control_conn"),
-	"Control_Vmanage_Down":       down("controller_control_connection_loss", "control_conn"),
-	"Control_Vmanage_Up":         up("controller_control_connection_loss", "control_conn"),
-	"Control_No_Active_vBond":    down("controller_control_connection_loss", "control_conn"),
-	"Control_vBond_State_Change": down("controller_control_connection_loss", "control_conn"),
+	"Control_Node_Down":        down("controller_control_connection_loss", "control_conn"),
+	"Control_Node_Up":          up("controller_control_connection_loss", "control_conn"),
+	"Control_Site_Down":        down("controller_control_connection_loss", "control_conn"),
+	"Control_Site_Up":          up("controller_control_connection_loss", "control_conn"),
+	"Control_TLOC_Down":        down("controller_control_connection_loss", "control_conn"),
+	"Control_TLOC_Up":          up("controller_control_connection_loss", "control_conn"),
+	"Control_Vsmart_Down":      down("controller_control_connection_loss", "control_conn"),
+	"Control_Vsmart_Up":        up("controller_control_connection_loss", "control_conn"),
+	"Control_Vsmarts_Up":       up("controller_control_connection_loss", "control_conn"),
+	"Control_All_Vsmarts_Down": down("controller_control_connection_loss", "control_conn"),
+	"Control_Vmanage_Down":     down("controller_control_connection_loss", "control_conn"),
+	"Control_Vmanage_Up":       up("controller_control_connection_loss", "control_conn"),
+	"Control_No_Active_vBond":  down("controller_control_connection_loss", "control_conn"),
+	// Recorded: values[].new-state=up, and it is the alarm that clears
+	// Control_No_Active_vBond (cleared_by). It used to be a loss either way.
+	"Control_vBond_State_Change": changed("controller_control_connection_loss", "control_conn", "down"),
 	// OMP — the overlay's control-plane routing protocol.
 	"OMP_Node_Down":        down("controller_control_connection_loss", "omp"),
 	"OMP_Node_Up":          up("controller_control_connection_loss", "omp"),
@@ -89,7 +121,14 @@ var vmanageAlarmKinds = map[string]vmAlarmKind{
 	"OMP_Site_Up":          up("controller_control_connection_loss", "omp"),
 	"OMP_All_Vsmarts_Down": down("controller_control_connection_loss", "omp"),
 	"OMP_Vsmarts_Up":       up("controller_control_connection_loss", "omp"),
-	"OMP_State_Change":     down("controller_control_connection_loss", "omp"),
+	// Recorded: values[].new-state=up — the edge's own OMP state.
+	"OMP_State_Change": changed("controller_control_connection_loss", "omp", "down"),
+	// RECORDED in /dataservice/alarms rows on the lab 20.6.1 (the vSmart's OMP
+	// sessions, testdata/vmanage_20.6/alarms_cleared.json) although the
+	// release's vocabulary endpoint (alarm_rules.json) does not list them: they
+	// fell to controller_alarm until 2026-12-06.
+	"OMP_Vsmart_Down": down("controller_control_connection_loss", "omp"),
+	"OMP_Vsmart_Up":   up("controller_control_connection_loss", "omp"),
 	// Routing adjacencies — the same canonical kinds the device's own traps and
 	// syslog produce (events.yaml), bound to the same entity shape.
 	"BGP_Router_Down":  down("bgp_adjacency_change", "bgp"),
@@ -98,8 +137,8 @@ var vmanageAlarmKinds = map[string]vmAlarmKind{
 	"OSPF_Router_Up":   up("ospf_adjacency_change", "ospf"),
 	// Interfaces: direction comes from the alarm's new-state value, not the
 	// rule name (one rule covers both directions).
-	"Interface_State_Change":       down("link_state_change", "interface"),
-	"Interface_Admin_State_Change": down("link_state_change", "interface"),
+	"Interface_State_Change":       changed("link_state_change", "interface"),
+	"Interface_Admin_State_Change": changed("link_state_change", "interface"),
 	// Device lifecycle and configuration.
 	"System_Reboot_Issued": down("device_restart", ""),
 	"Template_Rollback":    down("controller_policy_change", ""),
@@ -181,6 +220,32 @@ var vmanageUnclassifiedAlarms = map[string]string{
 func vmanageAlarmKind(rule string) (vmAlarmKind, bool) {
 	k, ok := vmanageAlarmKinds[strings.TrimSpace(rule)]
 	return k, ok
+}
+
+// vmanageAlarmNewStateKeys are where an alarm's values carry its new state.
+var vmanageAlarmNewStateKeys = []string{"new-state", "if-oper-status", "if-admin-status"}
+
+// vmanageAlarmDirection resolves one alarm against the keyed table: its mapping,
+// whether it reports a recovery, and whether it is activity (a both-ways rule
+// whose new state is neither up nor down). ok=false when the rule is not in the
+// table (the caller emits controller_alarm). The alarm's `active` flag is not an
+// input (vmAlarmKind).
+func vmanageAlarmDirection(rule string, values []map[string]any) (k vmAlarmKind, recovery, activity, ok bool) {
+	k, ok = vmanageAlarmKind(rule)
+	if !ok {
+		return vmAlarmKind{}, false, false, false
+	}
+	if len(k.Up) == 0 {
+		return k, k.Recovery, false, true
+	}
+	st := vmValue(values, vmanageAlarmNewStateKeys...)
+	switch {
+	case containsFold(k.Up, st):
+		return k, true, false, true
+	case len(k.Down) > 0 && !containsFold(k.Down, st):
+		return k, false, true, true
+	}
+	return k, false, false, true
 }
 
 // vmEventKind maps one vManage device-event name to its canonical kind. The

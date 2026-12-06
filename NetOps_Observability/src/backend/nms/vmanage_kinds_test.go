@@ -47,9 +47,12 @@ func TestEveryRecordedAlarmRuleIsMappedOrExplained(t *testing.T) {
 			t.Errorf("unclassified rule %q has no reason", r)
 		}
 	}
+	// The vocabulary endpoint is not complete: a rule may be mapped from a
+	// RECORDED alarm row instead (OMP_Vsmart_Down/Up, tracker 524).
+	live := recordedAlarmRules(t)
 	for r := range vmanageAlarmKinds {
-		if !contains(rules, r) {
-			t.Errorf("mapped rule %q is not in the recorded 20.6 vocabulary — a typo maps nothing", r)
+		if !contains(rules, r) && !live[r] {
+			t.Errorf("mapped rule %q is in neither the recorded 20.6 vocabulary nor a recorded alarm — a typo maps nothing", r)
 		}
 	}
 	for r := range vmanageUnclassifiedAlarms {
@@ -57,6 +60,26 @@ func TestEveryRecordedAlarmRuleIsMappedOrExplained(t *testing.T) {
 			t.Errorf("unclassified rule %q is not in the recorded 20.6 vocabulary", r)
 		}
 	}
+}
+
+// recordedAlarmRules is every rule_name_display in the recorded alarm payloads.
+func recordedAlarmRules(t *testing.T) map[string]bool {
+	t.Helper()
+	out := map[string]bool{}
+	for _, f := range []string{"alarms.json", "alarms_cleared.json"} {
+		var doc struct {
+			Data []struct {
+				Rule string `json:"rule_name_display"`
+			} `json:"data"`
+		}
+		if err := json.Unmarshal(readFixture(t, f), &doc); err != nil {
+			t.Fatalf("%s: %v", f, err)
+		}
+		for _, r := range doc.Data {
+			out[r.Rule] = true
+		}
+	}
+	return out
 }
 
 func contains(xs []string, x string) bool {
@@ -92,7 +115,9 @@ func TestRecordedAlarmsCarryTheirDevice(t *testing.T) {
 
 // TestRecordedAlarmsTakeCanonicalKinds: every recorded alarm is a BFD, control
 // or OMP rule; none may fall to the orphan controller_alarm, and an *_Up rule
-// or a cleared alarm is a recovery (the engine's _clear convention).
+// is a recovery (the engine's _clear convention). Every recorded alarm is
+// `active=false` — read after it ended — and a *_Down rule is still the fault
+// (tracker 524: `active` used to turn all twenty into clears).
 func TestRecordedAlarmsTakeCanonicalKinds(t *testing.T) {
 	b, err := VManageTransformer{}.Transform("t1", "i1", readFixture(t, "alarms.json"))
 	if err != nil {
@@ -111,6 +136,9 @@ func TestRecordedAlarmsTakeCanonicalKinds(t *testing.T) {
 		isClear := strings.HasSuffix(e.NormalizedEventType, "_clear")
 		if strings.HasSuffix(rule, "_Up") && !isClear {
 			t.Errorf("rule %s is a recovery but was emitted as fault %s", rule, e.NormalizedEventType)
+		}
+		if strings.HasSuffix(rule, "_Down") && isClear {
+			t.Errorf("rule %s is a fault but was emitted as %s", rule, e.NormalizedEventType)
 		}
 		if isClear && e.Severity != "info" {
 			t.Errorf("recovery %s carries severity %s, want info", rule, e.Severity)
