@@ -1328,7 +1328,21 @@ unattributed by design until tracker 372.
 | §3a: platform-global; tenant and org admins refused on every route incl. as_tenant; the proxy password is sealed, write-only, never audited by value; audit first (no audit, no change) | ✅ | **BUILD** — root `TestOutboundNetworkIsPlatformAdminOnly`, `TestSettingsPutGetPasswordWriteOnlyAndSealed`, `TestSettingsRefusals` |
 | Observed on the lab behind the Versa gateway (trust the root, advisory sources + Iris model test recover) | ❌ **not run** | Owed after deploy: the lab steps in the PR. |
 
-## 51. Every kind the engine can receive has a significance registry row; the shadow decides nothing — BUILT, shadow only (significance PR 3, tracker 520, owner decisions 2026-12-05)
+## 51. The SD-WAN control components are matched against vendor advisories — BUILT, not deployed (owner 2026-12-05)
+
+**The Catalyst SD-WAN Manager (vManage), Controller (vSmart) and Validator (vBond) are advisory subjects, each as its own platform, with the version vManage reports. They are not inventory: no licence, poller, SSH or show-command path reaches them.** Before it (lab, 2026-12-05) all three sat in `controller_devices` (`managed=false`, 20.6.1) and the register held no row for any of them; Cisco's "Cisco Catalyst SD-WAN Controller" keyed to an unmapped platform, and no Cisco CSAF tree lists the Validator.
+
+| Invariant | Status | Proof |
+|---|---|---|
+| Every Cisco spelling of the three components (current CSAF families, Viptela-era names) keys onto `sdwanmanager` / `sdwancontroller` / `sdwanvalidator`; the edges keep `sdwan` / `iosxe` | ✅ | **BUILD** — `TestProductKeyControlComponents` |
+| Device side: the role comes from vManage's device-type (a vBond's model is `vedge-cloud`), mapped to the vendor's product name for that role; an edge or an unknown role gets none | ✅ | **BUILD** — `TestControllerNodeProductPerRole` |
+| On the real CSAF of CVE-2026-20127 (tree: Manager only) and CVE-2026-20182 (Manager + Controller): 20.6.1 Manager, Controller and Validator are affected by both; the Manager-only web-auth advisory reaches the Manager only; an unlisted release is not affected; no version is unassessed | ✅ | **BUILD** — `TestControllerRolesMatchControllerAdvisories`, `TestControllerAdvisoriesStayOnTheControlPlane` |
+| A component the lead sentence names but the tree omits takes a listed sibling's releases — single-CVE advisories only, one-sentence scope, the stored record untouched | ✅ | **BUILD** — `TestImpliedControlComponentsIsNarrow` |
+| A record stored under the unmapped key of its product is re-keyed at index time; any other stored key is kept | ✅ | **BUILD** — `TestIndexReKeysStoredPlatforms`, `TestAssessNeverMatchesAcrossVendors` |
+| §3a: nodes read per integration under its owner; an owner the caller may not see is never read; own-only list / detail; foreign node id → 404 incl. `as_tenant`; rows under the node's owner | ✅ | **BUILD** — `TestControllerNodesListsOnlyAdmittedOwnersControlPlane`, root `TestAdvisoryControllerNodesAreOwnTenantOnly`, `TestAdvisoryControllerRolesAreAssessed` |
+| Observed on the lab: vManage, vSmart and vBond 20.6.1 carry CVE-2026-20127 / -20182 / -20245 (KEV) after deploy | ❌ **not run** | Owed after the api deploy. |
+
+## 52. Every kind the engine can receive has a significance registry row; the shadow decides nothing — BUILT, shadow only (significance PR 3, tracker 520, owner decisions 2026-12-05)
 
 **`src/correlation/significance.py` is the design's typed per-kind registry (class, prerequisite, lifecycle, RCA role, the five visibility flags, authority, evidence, mapping confidence, fixture). Stage [5] counts what its opening rule and Problem basis would decide beside the live decision. Nothing reads either back.**
 
