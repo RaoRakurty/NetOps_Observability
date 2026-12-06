@@ -1,0 +1,68 @@
+{
+  "about": "unclassified alarms whose free text reads like a fault",
+  "case": 13,
+  "windows": {
+    "ctl_crit": [
+      {
+        "attrs": {
+          "message": "link down failed"
+        },
+        "entity": "edge-1",
+        "kind": "controller_alarm",
+        "modality": "management_plane",
+        "observer": "vmanage",
+        "path": "via_controller",
+        "sev": "crit",
+        "source": "controller"
+      }
+    ],
+    "ctl_crit_plain": [
+      {
+        "attrs": {
+          "message": "fan tray 2"
+        },
+        "entity": "edge-1",
+        "kind": "controller_alarm",
+        "modality": "management_plane",
+        "observer": "vmanage",
+        "path": "via_controller",
+        "sev": "crit",
+        "source": "controller"
+      }
+    ],
+    "ctl_high": [
+      {
+        "attrs": {
+          "message": "link down failed"
+        },
+        "entity": "edge-1",
+        "kind": "controller_alarm",
+        "modality": "management_plane",
+        "observer": "vmanage",
+        "path": "via_controller",
+        "source": "controller"
+      }
+    ],
+    "dev_crit": [
+      {
+        "attrs": {
+          "message": "interface down failure"
+        },
+        "entity": "edge-1",
+        "kind": "device_alarm",
+        "sev": "crit",
+        "source": "syslog"
+      }
+    ],
+    "dev_high": [
+      {
+        "attrs": {
+          "message": "interface down failure"
+        },
+        "entity": "edge-1",
+        "kind": "device_alarm",
+        "source": "syslog"
+      }
+    ]
+  }
+}

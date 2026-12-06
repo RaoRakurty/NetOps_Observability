@@ -1,0 +1,29 @@
+{
+  "about": "BFD AdminDown (activity) beside a login vs a real BFD failure",
+  "case": 4,
+  "windows": {
+    "a": [
+      {
+        "entity": "edge-1:tloc-a",
+        "kind": "bfd_admin_down",
+        "sev": "info"
+      },
+      {
+        "entity": "edge-1",
+        "kind": "login_activity",
+        "modality": "management_plane",
+        "observer": "vmanage",
+        "path": "via_controller",
+        "sev": "info",
+        "source": "controller",
+        "t": 3
+      }
+    ],
+    "b": [
+      {
+        "entity": "edge-1:tloc-a",
+        "kind": "bfd_session_flap"
+      }
+    ]
+  }
+}

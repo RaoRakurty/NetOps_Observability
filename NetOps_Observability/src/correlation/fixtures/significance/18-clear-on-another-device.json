@@ -1,0 +1,27 @@
+{
+  "about": "a fault on A and an unrelated clear on B in the same time bounds",
+  "case": 18,
+  "windows": {
+    "a": [
+      {
+        "entity": "edge-a:Gi1",
+        "entity_type": "interface",
+        "kind": "link_state_change"
+      },
+      {
+        "entity": "edge-b:Gi1",
+        "entity_type": "interface",
+        "kind": "link_state_change_clear",
+        "sev": "info",
+        "t": 30
+      }
+    ],
+    "a_only": [
+      {
+        "entity": "edge-a:Gi1",
+        "entity_type": "interface",
+        "kind": "link_state_change"
+      }
+    ]
+  }
+}

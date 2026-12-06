@@ -45,9 +45,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 PROJECT = os.path.abspath(os.path.join(HERE, "..", ".."))
 NMS = os.path.join(PROJECT, "src", "backend", "nms")
 
-# Bump deliberately when a row changes (and say why in the PR): from PR 4 this digest
-# is part of the engine version, so a row edit re-versions every open object.
-REGISTRY_DIGEST_PIN = "f0da9b426dfe363325b01921bb29049b66d395c2993c4be302bbdb9322c023ce"
+# Bump deliberately when a row changes (and say why in the PR): with CORR_SIGNIFICANCE on
+# this digest is part of the engine version, so a row edit re-versions every open object.
+# PR 4b moved it (f0da9b42… -> f1d9151b…): the D14 notes of cloud_bgp_session_up /
+# cloud_vpn_tunnel_up now say the flag skips them, and probe_loss's D13 note names PR 4d.
+REGISTRY_DIGEST_PIN = "f1d9151b9473c4a974ea1cbf12aebf19470f78556293da72a373334ac08c5545"
 
 
 def _read(path: str) -> str:
@@ -293,23 +295,46 @@ def test_template_consumed_kinds_have_an_rca_role() -> None:
 
 
 def test_d13_congestion_template_still_unanchored_recorded() -> None:
-    """Coverage audit D13, recorded here and fixed in PR 4: the congestion template is
-    unanchored and needs a kind no producer emits, so a lone probe_loss ranks it 0.5.
-    When PR 4 anchors it this test (and the probe_loss row note) must change."""
+    """Coverage audit D13, recorded here and fixed in PR 4d (stage [6]): the congestion
+    template is unanchored and needs a kind no producer emits, so a lone probe_loss
+    ranks it 0.5. When PR 4d anchors it this test (and the probe_loss row note) must
+    change."""
     import test_catalog
     assert "sig.ent.wan-edge.congestion" in test_catalog.ANCHOR_PENDING
     assert "if_util_high" not in coverage.EMITTED_KINDS
     assert "D13" in S.REGISTRY["probe_loss"].note
 
 
-def test_d14_cloud_up_kinds_are_clears_recorded() -> None:
-    """Coverage audit D14: the two cloud recoveries are CLEAR rows. They still arrive
-    under non-`_clear` names, so build_nodes keeps them as live nodes today; renaming
-    them changes objects and therefore waits for PR 4 (recorded, not fixed here)."""
+def test_d14_cloud_up_kinds_are_clears_and_skipped_with_the_flag_on() -> None:
+    """Coverage audit D14: the two cloud recoveries are CLEAR rows under non-`_clear`
+    names. PR 4b: with CORR_SIGNIFICANCE on, build_nodes skips them like any `_clear`;
+    off, they are still live nodes (3.12.0 behaviour). The rename is tracker 528."""
+    assert S.CLEAR_ROW_KINDS == frozenset({"cloud_bgp_session_up", "cloud_vpn_tunnel_up"})
     for kind in ("cloud_bgp_session_up", "cloud_vpn_tunnel_up"):
         assert S.REGISTRY[kind].cls is S.SemanticClass.CLEAR
         assert "D14" in S.REGISTRY[kind].note
         assert kind in cloud_producers.CLOUD_KINDS
+        window = (_sig_for_d14(kind),)
+        assert [n.kind for n in engine.build_nodes(window)] == [kind]
+        assert engine.build_nodes(window, skip_clear_rows=True) == ()
+
+
+def _sig_for_d14(kind: str):  # type: ignore[no-untyped-def]
+    from datetime import datetime, timezone
+
+    from signals import (
+        EntityType,
+        ModalityClass,
+        Observer,
+        ObserverType,
+        Severity,
+        Signal,
+        Source,
+    )
+    return Signal(tenant_id="t1", ts=datetime(2026, 12, 6, tzinfo=timezone.utc), source=Source.CLOUD,
+                  kind=kind, observer=Observer(observer_id="aws", observer_type=ObserverType.CLOUD_API),
+                  modality_class=ModalityClass.CONTROL_PLANE, entity_type=EntityType.CLOUD_RESOURCE,
+                  entity_id="vgw-1:peer-a", severity=Severity.INFO, native_id=f"d14|{kind}")
 
 
 def test_digest_is_stable_and_pinned() -> None:
@@ -326,14 +351,22 @@ def test_digest_moves_on_any_field_edit() -> None:
     assert S.registry_digest(rows) != S.REGISTRY_DIGEST
 
 
-def test_digest_is_not_in_the_engine_version_yet(monkeypatch: pytest.MonkeyPatch) -> None:
-    """PR 3 is shadow only: the digest joins the engine config hash in PR 4 (3.13.0)."""
-    cfg = engine.EngineConfig()
-    before = engine.engine_version(cfg)
-    assert engine.ENGINE_SEMVER == "3.12.0"
-    assert S.REGISTRY_DIGEST not in before
-    monkeypatch.setattr(S, "REGISTRY_DIGEST", "0" * 64)
-    assert engine.engine_version(cfg) == before
+def test_digest_joins_the_engine_version_only_with_the_flag_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    """PR 4b (3.13.0, plan decision 2): the registry digest and the rules revision are
+    in the config hash ONLY with CORR_SIGNIFICANCE on. Off, a registry edit moves no
+    object (nothing reads it) and the hash is the 3.12.0 one."""
+    off, on = engine.EngineConfig(), engine.EngineConfig(significance=True)
+    assert engine.ENGINE_SEMVER == "3.13.0"
+    assert off.config_hash() == "d92aacb66561"
+    assert on.config_hash() != off.config_hash()
+    off_before, on_before = off.config_hash(), on.config_hash()
+    monkeypatch.setattr(engine, "SIGNIFICANCE_REGISTRY_DIGEST", "0" * 64)
+    assert off.config_hash() == off_before
+    assert on.config_hash() != on_before
+    monkeypatch.setattr(engine, "SIGNIFICANCE_REGISTRY_DIGEST", S.REGISTRY_DIGEST)
+    monkeypatch.setattr(engine, "SIGNIFICANCE_RULES_REV", S.SIGNIFICANCE_RULES_REV + 1)
+    assert off.config_hash() == off_before
+    assert on.config_hash() != on_before
 
 
 def test_registry_rejects_malformed_rows() -> None:

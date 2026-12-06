@@ -1,0 +1,34 @@
+{
+  "about": "a reload with redundancy (no impact) vs a reload with measured impact",
+  "case": 7,
+  "windows": {
+    "a": [
+      {
+        "entity": "edge-1",
+        "kind": "device_restart"
+      }
+    ],
+    "b": [
+      {
+        "entity": "edge-1",
+        "kind": "device_restart"
+      },
+      {
+        "entity": "vantage-1->edge-1",
+        "entity_type": "path",
+        "kind": "probe_loss",
+        "modality": "active_probe",
+        "observer": "vantage-1",
+        "repeat": {
+          "count": 14,
+          "every_s": 10
+        },
+        "source": "probe",
+        "t": 5,
+        "tokens": [
+          "edge-1"
+        ]
+      }
+    ]
+  }
+}

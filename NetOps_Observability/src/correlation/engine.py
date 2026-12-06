@@ -67,12 +67,31 @@ from signals import (
     clause_attr,
     controller_peer,
 )
+from significance import CLEAR_ROW_KINDS as SIGNIFICANCE_CLEAR_ROW_KINDS
+from significance import REGISTRY_DIGEST as SIGNIFICANCE_REGISTRY_DIGEST
 from significance import SHADOW as SIGNIFICANCE_SHADOW
-from significance import shadow_decide
+from significance import (
+    SIGNIFICANCE_RULES_REV,
+    STORM_AGGREGATE_STATE,
+    SignificanceState,
+    shadow_decide,
+)
+from significance import decide as significance_decide
 from verdicts import Verdict as GateVerdict
 from verdicts import VerdictTier
 
-ENGINE_SEMVER = "3.12.0"  # 3.12.0 = security decoupled: no security verdict is evidence (owner 2026-12-03).
+ENGINE_SEMVER = "3.13.0"  # 3.13.0 = significance PR 4b: the stage [5] opening rule behind CORR_SIGNIFICANCE.
+# 3.13.0 (owner decisions 2026-12-05, tracker 520, significance PR 4b): stage [5]. Behind
+# `CORR_SIGNIFICANCE` (default OFF, `EngineConfig.significance`) a component the existing
+# gates let through opens an object only when it also holds an opening-eligible node by
+# the significance registry (`significance.decide`, ANDed: the legacy gates stay), and
+# the object carries its Problem basis (`ObjectSnapshot.significance`, embedded in the
+# blob and the material hash present-only). ON, the registry digest and
+# SIGNIFICANCE_RULES_REV join the config hash and build_nodes skips the two non-`_clear`
+# CLEAR kinds (D14). OFF, every object is byte-identical to 3.12.0 except this semver
+# leaf (proven against a baseline written by the 3.12.0 engine:
+# test_significance_adversarial.py). Every open object re-versions once (engine_ver is in
+# the material hash).
 # 3.12.0 (owner decisions 2026-12-03, security T2, INVARIANTS §48): security is
 # self-contained. Stage [1] removes the `security` evidence class (netops.security:
 # security_posture / security_exposure and their clears) from signals.EVIDENCE_CLASSES,
@@ -227,6 +246,10 @@ class EngineConfig:
     reinforce_cross_modality: float = 1.25
     direction_conf: float = 0.8           # claimed only on 2-of-3 agreement
     severity_open_floor: str = "high"     # singleton episodes ≥ this open an object
+    # Significance PR 4b (CORR_SIGNIFICANCE, default OFF): the stage [5] opening rule
+    # and Problem basis. In the config hash ONLY when on (with the registry digest and
+    # the rules revision), so the flag-off hash is the 3.12.0 one (d92aacb66561).
+    significance: bool = False
     # NOTE (tracker 165): `window_s = 900.0` used to live here. It was never an
     # engine parameter — the core never read it, and its only other appearance
     # was a comment saying the CALLER buffers it. Keeping a second temporal
@@ -241,10 +264,15 @@ class EngineConfig:
     # failing, so historical replay still runs and says what changed.
 
     def config_hash(self) -> str:
-        blob = json.dumps(
-            {k: getattr(self, k) for k in sorted(self.__dataclass_fields__)},
-            separators=(",", ":"), sort_keys=True,
-        )
+        fields_: dict = {k: getattr(self, k) for k in sorted(self.__dataclass_fields__)}
+        if fields_.pop("significance"):
+            # The opening rule reads the registry: an edit to any row, or to the rules
+            # that read it, is a different engine (design: "the registry digest joins
+            # the engine config hash"). Off, nothing reads it, so it stays out.
+            fields_["significance"] = True
+            fields_["significance_registry"] = SIGNIFICANCE_REGISTRY_DIGEST
+            fields_["significance_rules"] = SIGNIFICANCE_RULES_REV
+        blob = json.dumps(fields_, separators=(",", ":"), sort_keys=True)
         return hashlib.sha256(blob.encode()).hexdigest()[:12]
 
 
@@ -606,11 +634,16 @@ class Node:
 _SEV_RANK = {Severity.INFO: 0, Severity.WARN: 1, Severity.HIGH: 2, Severity.CRIT: 3}
 
 
-def build_nodes(window: tuple[Signal, ...]) -> tuple[Node, ...]:
+def build_nodes(window: tuple[Signal, ...], *, skip_clear_rows: bool = False) -> tuple[Node, ...]:
     by_key: dict[str, list[Signal]] = {}
     for s in window:
         if s.kind.endswith("_clear"):
             continue  # clears close episodes; they are not evidence nodes
+        if skip_clear_rows and s.kind in SIGNIFICANCE_CLEAR_ROW_KINDS:
+            # Significance PR 4b, D14 (CORR_SIGNIFICANCE on): a recovery under a
+            # non-`_clear` name (cloud_bgp_session_up, cloud_vpn_tunnel_up) is a
+            # clear by its registry row, so it is not an evidence node either.
+            continue
         if s.source is Source.APP_IDENTITY:
             continue  # #81 P5: identity is ENRICHMENT, never a graph node — it can
             # never seed/extend an object (AD-5 "NO separate app RCA"). It is matched
@@ -1571,7 +1604,7 @@ def prepare_run_window(
         # Episodes never correlate across tenants (§7) — the caller partitions.
         raise ValueError(f"run_window requires a single-tenant window, got {sorted(tenants)}")
     tenant = sigs[0].tenant_id
-    nodes = build_nodes(sigs)
+    nodes = build_nodes(sigs, skip_clear_rows=cfg.significance)
     if not nodes:
         return None
     # #81 P5: the app-identity ENRICHMENT pool — excluded from build_nodes (so it can
@@ -2608,6 +2641,11 @@ class ObjectSnapshot:
     # and `aggregation` above.
     carried_verdict_tier: str = ""
     carried_top_hypothesis: str = ""
+    # Significance PR 4b: what stage [5] decided (Under watch / Needs classification /
+    # Problem + basis, and the three timestamps). None for EVERY flag-off object, and
+    # for a flag-on one whose decision raised (counted, the object still opens), so
+    # the blob, both hashes and the row are byte-identical to 3.12.0 when it is None.
+    significance: SignificanceState | None = None
 
     def attribution_blob(self) -> str:
         """The corr_objects.attribution JSON the RCA report reads (the P3 render
@@ -3025,10 +3063,13 @@ class ObjectSnapshot:
                 "data_class": self.data_class, "environment": self.environment,
                 "scenario_id": self.scenario_id, "run_id": self.run_id,
             }
-        return json.dumps({
-            "ranking": self.ranking.to_dict(),
-            "grounding_context": ctx,
-        }, separators=(",", ":"), sort_keys=True)
+        doc: dict = {"ranking": self.ranking.to_dict(), "grounding_context": ctx}
+        # Significance PR 4b: the stage [5] decision, PRESENT-ONLY (absent on every
+        # flag-off object, so its blob, hence content_hash and the replay pin, is
+        # the 3.12.0 one). Top level: it is a decision about the object, not grounding.
+        if self.significance is not None:
+            doc["significance"] = self.significance.blob()
+        return json.dumps(doc, separators=(",", ":"), sort_keys=True)
 
     def content_hash(self) -> str:
         """Change detector for versioning: hashes everything EXCEPT version/
@@ -3102,7 +3143,7 @@ class ObjectSnapshot:
         # chunk-serialized so the C encoder never holds the GIL across the whole
         # storm object (see _streaming_json_digest16). This is the damping
         # change-detector — its output MUST NOT move.
-        return _streaming_json_digest16({
+        doc: dict = {
             "nodes": [n.key for n in self.nodes],
             # Evidence kind AND severity per entity: a WARN→CRIT escalation of
             # the same evidence is operator-meaningful and must re-version.
@@ -3115,7 +3156,13 @@ class ObjectSnapshot:
                         for h in r.hypotheses],
             "verdict": [r.top_hypothesis, r.verdict_tier.value],
             "engine": self.engine_ver,
-        })
+        }
+        # Significance PR 4b: Under watch -> Problem (or a basis change) is
+        # operator-meaningful and re-versions. PRESENT-ONLY: a flag-off object's
+        # damping digest is the 3.12.0 one.
+        if self.significance is not None:
+            doc["significance"] = [self.significance.current, self.significance.basis]
+        return _streaming_json_digest16(doc)
 
     def top_confidence(self) -> float:
         r = self.ranking
@@ -3833,6 +3880,47 @@ def volume_context_metric_lines() -> tuple[str, ...]:
     )
 
 
+# Significance PR 4b (§10: no silent drop). Process counters like the ones above —
+# observability only, never read by the engine. `not_opened` counts cohort touches of
+# a component the legacy gates let through and the opening rule did not; `errors`
+# counts decisions that raised (the object opened anyway, with no state).
+_SIGNIFICANCE_NOT_OPENED_TOTAL = 0
+_SIGNIFICANCE_ERRORS_TOTAL = 0
+
+
+def _count_significance_not_opened() -> None:
+    global _SIGNIFICANCE_NOT_OPENED_TOTAL
+    _SIGNIFICANCE_NOT_OPENED_TOTAL += 1
+
+
+def _count_significance_error() -> None:
+    global _SIGNIFICANCE_ERRORS_TOTAL
+    _SIGNIFICANCE_ERRORS_TOTAL += 1
+
+
+def significance_not_opened_total() -> int:
+    return _SIGNIFICANCE_NOT_OPENED_TOTAL
+
+
+def significance_errors_total() -> int:
+    return _SIGNIFICANCE_ERRORS_TOTAL
+
+
+def significance_metric_lines() -> tuple[str, ...]:
+    """The opening rule's exposition lines; the names are owned by the module that counts."""
+    return (
+        ("# HELP corr_significance_not_opened_total Cohort touches of a stage [5] component "
+         "the legacy gates let through and the significance opening rule did not open "
+         "(CORR_SIGNIFICANCE on, significance PR 4b). The evidence is kept."),
+        "# TYPE corr_significance_not_opened_total counter",
+        f"corr_significance_not_opened_total {_SIGNIFICANCE_NOT_OPENED_TOTAL}",
+        ("# HELP corr_significance_errors_total Significance decisions that raised; the "
+         "object opened without a significance state (a non-zero value is a registry bug)."),
+        "# TYPE corr_significance_errors_total counter",
+        f"corr_significance_errors_total {_SIGNIFICANCE_ERRORS_TOTAL}",
+    )
+
+
 def _opens_live(comp: tuple[Node, ...], comp_edges: tuple[Edge, ...], open_floor: int) -> bool:
     """Whether `run_window`'s stage [5] gates let `comp` through to an object — the
     same predicates, in the same order, as the loop (volume context, busy-poll CPU
@@ -4148,6 +4236,27 @@ def run_window(
                     _deduped_total += c
                     _agg_nodes.append(dn)
             continue  # singleton below the open floor: episode, not an object
+        # ── Significance PR 4b: the opening rule (CORR_SIGNIFICANCE) ──────────
+        # ANDed with the four gates above, never instead of them (the admin-port
+        # rule is not subsumed), so flag-on objects are a subset of flag-off ones.
+        # A component with no opening-eligible node (activity, context, a
+        # degradation below high, an unknown below crit) opens NO object; its
+        # signals stay in the window and corr_signals, so a later grounded fault
+        # still folds them in. A decision that raises is counted and the object
+        # opens without a state: an incident is never lost to a registry bug.
+        sig_state: SignificanceState | None = None
+        if cfg.significance:
+            try:
+                decision = significance_decide(comp, bool(comp_edges), open_floor)
+            except Exception:  # noqa: BLE001 — never lose an incident to a registry bug
+                _count_significance_error()
+                decision = None
+            if decision is not None:
+                if not decision.opens:
+                    if cohort_keys is None or not cohort_keys.isdisjoint(comp_keys):
+                        _count_significance_not_opened()
+                    continue
+                sig_state = decision.state()
         # ── P1 change G: the cohort-touch gate (spec §2) ──────────────────────
         # Everything ABOVE this point still runs every cohort: the storm-aggregate
         # branch rebuilds its counter object from ALL below-floor nodes, is O(nodes)
@@ -4296,6 +4405,7 @@ def run_window(
             paths=view,
             attribution=attribution,
             attribution_path=attribution_path,
+            significance=sig_state,
         )
         snapshots.append(snapshot)
         # P1 change G: remember it for the cohorts in this epoch that do not
@@ -4358,6 +4468,8 @@ def run_window(
             storm_window_span_s=span,
             data_class=agg_dc,
             paths=view,
+            # Significance PR 4b: a noise counter is never a Problem.
+            significance=STORM_AGGREGATE_STATE if cfg.significance else None,
         ))
     return snapshots
 

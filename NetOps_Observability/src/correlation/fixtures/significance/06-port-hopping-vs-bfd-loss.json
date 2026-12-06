@@ -1,0 +1,43 @@
+{
+  "about": "TLOC port hopping (activity) vs hopping with controller BFD loss",
+  "case": 6,
+  "windows": {
+    "a": [
+      {
+        "entity": "edge-1",
+        "kind": "tloc_change",
+        "modality": "management_plane",
+        "observer": "vmanage",
+        "path": "via_controller",
+        "repeat": {
+          "count": 4,
+          "every_s": 150
+        },
+        "sev": "info",
+        "source": "controller",
+        "t": 0.0
+      }
+    ],
+    "b": [
+      {
+        "entity": "edge-1",
+        "kind": "tloc_change",
+        "modality": "management_plane",
+        "observer": "vmanage",
+        "path": "via_controller",
+        "repeat": {
+          "count": 4,
+          "every_s": 150
+        },
+        "sev": "info",
+        "source": "controller",
+        "t": 0.0
+      },
+      {
+        "entity": "edge-1",
+        "kind": "controller_bfd_down",
+        "t": 460
+      }
+    ]
+  }
+}

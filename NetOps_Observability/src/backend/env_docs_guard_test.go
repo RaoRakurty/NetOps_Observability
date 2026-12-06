@@ -51,12 +51,6 @@ var envDocsExempt = map[string]string{
 	// chhttp.go. When tracker 207 ships and its row is deleted, delete this
 	// entry with it.
 	"TOO_MANY_BYTES": "ClickHouse exception name (code 307) cited in tracker 207 — a third-party error identifier, not an env switch",
-	// A PLANNED engine flag: tracker 520's significance programme names the
-	// switch its PR 4 will add ("opening rule behind CORR_SIGNIFICANCE default
-	// OFF"). The row describes future work, not a switch an operator can set
-	// today. When PR 4 wires it, the consumer satisfies this guard — delete
-	// this entry in that PR.
-	"CORR_SIGNIFICANCE": "planned flag named in tracker 520 (significance PR 4), not built yet — delete when PR 4 wires it",
 	// A DELETED switch: the guarded wireless remediation framework (#128
 	// Phase 8) was removed 2026-12-06 (owner: no device writes). The name
 	// survives only in historical records — the signed-off wireless design
