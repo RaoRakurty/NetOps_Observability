@@ -756,7 +756,7 @@ RULES_HASH_SIGNIFICANCE_PR1 = "e0e4481f9bf272930c37827064eeafd1aac7f79feb754ef77
 #: OID), the VRRP VRID read from the row index on `trap.fhrp.state_change`, NX-OS's
 #: two HSRP wordings on `syslog.fhrp.state_change`, and the Viptela BFD deliberate-down
 #: rows (`trap.sdwan.bfd.admin_down`, the pack's `syslog.sdwan.bfd.admin_down`).
-RULES_HASH_FHRP_525 = "7e6465180b51cedeb93cacf3e332a087db332a80a76d41954f91583c55527c80"
+RULES_HASH_FHRP_525 = "18c23ca33acab25120caa0b34e04471b01489d206abfe85ad1f50875d91958b3"
 RULES_HASH_A3 = RULES_HASH_FHRP_525
 
 

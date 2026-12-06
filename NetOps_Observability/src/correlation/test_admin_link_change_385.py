@@ -546,7 +546,7 @@ def test_the_parser_is_untouched():
     row moved."""
     assert parser_rules.PARSER_REV == "2026-12-06-fhrp-evidence-viptela-bfd-admin"
     assert parser_rules.BAKED_RULES_HASH == (
-        "7e6465180b51cedeb93cacf3e332a087db332a80a76d41954f91583c55527c80")
+        "18c23ca33acab25120caa0b34e04471b01489d206abfe85ad1f50875d91958b3")
     assert parser_rules.RULES_HASH == parser_rules.BAKED_RULES_HASH
     assert len(parser_rules.RULES) == PINNED_RULE_COUNT
     link_rules = [r for r in parser_rules.RULES if r.kind == "link_state_change" and r.emit]

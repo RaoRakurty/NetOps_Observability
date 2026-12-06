@@ -299,8 +299,10 @@ version: 1
 # to be warn with an empty state and is now the role it names (a takeover is high).
 # Viptela BFD: `trap.sdwan.bfd.admin_down` and the pack's `syslog.sdwan.bfd.admin_down`
 # read a deliberate down (`new-state:admin-down` in syslog; the on-demand idle-timeout
-# teardown on both lanes) as `bfd_admin_down` at info, each ahead of the fault row it
-# narrows. No other line moves.
+# teardown on both lanes) as `bfd_admin_down` at info. The syslog row sits ahead of the
+# fault row it narrows; the trap row sits last, ahead of the generic net (its guard reads
+# vars, see the trap-lane cost gate), and `trap.sdwan.bfd` refuses that teardown itself.
+# No other line moves.
 #
 parser_rev: 2026-12-06-fhrp-evidence-viptela-bfd-admin
 
@@ -2411,56 +2413,6 @@ rules:
         authenticated: {var: authed}
       omit_empty: &sdwan_bfd_omit [severity_native, tunnel_id, tunnel_scheme, flap_reason]
 
-  # A deliberate teardown is not a failure (tracker 532 d; the convention of
-  # significance PR 1's `bfd_admin_down`). This trap CANNOT report RFC 5880
-  # AdminDown: viptelaBfdNewState is `OperState` { up(0), down(1) } and
-  # viptelaBfdFlapReason is `BfdFlapReasonEnum` { bfd-deleted(1), remote-down(2),
-  # timeout(3), na(4), not-known(5), ondemand-idle-timeout-delete(6) } — the same
-  # in the pinned 20.12 module (sha256 63c82876…) and in 26.1 at the pinned commit.
-  # The one deliberate down it can state is `ondemand-idle-timeout-delete`: an
-  # on-demand tunnel torn down by design after its idle timeout. That down is
-  # activity, `bfd_admin_down` at info with `admin_basis=ondemand_idle_timeout`,
-  # bound like the fault row. `bfd-deleted` stays the fault row: a session is also
-  # deleted when its TLOC is withdrawn after a control-plane loss, so it does not
-  # say "on purpose". `remote-down` is the far end's report and says nothing
-  # about why.
-  - rule_id: trap.sdwan.bfd.admin_down
-    lane: trap
-    source: trap
-    kind: bfd_admin_down
-    entity_type: path
-    family: null
-    fidelity_status: doc_claimed
-    vendors: [cisco]
-    severity: info
-    guard:
-      all:
-        - {eq: [oid, '1.3.6.1.4.1.41916.100.2.4']}
-        - {eq: ['$event_state', raise]}
-        - {re: ['$flap_reason', '^\s*(?:ondemand-idle-timeout-delete(?:\(6\))?|6)\s*$']}
-    extract: *sdwan_bfd_extract
-    emit:
-      kind: bfd_admin_down
-      metric: sdwan_bfd
-      modality: control_plane
-      entity:
-        when: {truthy: '$tunnel'}
-        type: path
-        id: '{tunnel}'
-        else: {type: device, id: '{device}'}
-      native_id: '{device}|trap_bfd|{tunnel|?}|admin_down|{ts_ms}'
-      tokens: [{t: '{device}'}, {t: '{tunnel}'}]
-      attrs:
-        state: {const: admin_down}
-        admin_basis: {const: ondemand_idle_timeout}
-        severity_native: {var: native}
-        tunnel_id: {var: tunnel}
-        tunnel_scheme: {var: tunnel_scheme}
-        flap_reason: {var: flap_reason}
-        trap_oid: {var: oid}
-        authenticated: {var: authed}
-      omit_empty: *sdwan_bfd_omit
-
   - rule_id: trap.sdwan.bfd
     lane: trap
     source: trap
@@ -2473,6 +2425,8 @@ rules:
       all:
         - {eq: [oid, '1.3.6.1.4.1.41916.100.2.4']}
         - {eq: ['$event_state', raise]}
+        # tracker 532 d: the on-demand idle teardown is `trap.sdwan.bfd.admin_down`.
+        - {not: {re: ['$flap_reason', &ondemand_teardown '^\s*(?:ondemand-idle-timeout-delete(?:\(6\))?|6)\s*$']}}
     extract: *sdwan_bfd_extract
     emit:
       kind: controller_bfd_down
@@ -3420,6 +3374,62 @@ rules:
         trap_oid: {var: oid}
         event_type: {var: etype}
         authenticated: {var: authed}
+
+  # A deliberate teardown is not a failure (tracker 532 d; the convention of
+  # significance PR 1's `bfd_admin_down`). This trap CANNOT report RFC 5880
+  # AdminDown: viptelaBfdNewState is `OperState` { up(0), down(1) } and
+  # viptelaBfdFlapReason is `BfdFlapReasonEnum` { bfd-deleted(1), remote-down(2),
+  # timeout(3), na(4), not-known(5), ondemand-idle-timeout-delete(6) } — the same
+  # in the pinned 20.12 module (sha256 63c82876…) and in 26.1 at the pinned commit.
+  # The one deliberate down it can state is `ondemand-idle-timeout-delete`: an
+  # on-demand tunnel torn down by design after its idle timeout. That down is
+  # activity, `bfd_admin_down` at info with `admin_basis=ondemand_idle_timeout`,
+  # bound like the fault row. `bfd-deleted` stays the fault row: a session is also
+  # deleted when its TLOC is withdrawn after a control-plane loss, so it does not
+  # say "on purpose". `remote-down` is the far end's report and says nothing
+  # about why.
+  #
+  # PLACED LAST, just ahead of the generic net, on purpose: its guard reads
+  # extracted vars, so every trap that walks past it pays a table bind (the
+  # trap-lane cost gate, test_parser_interpreter_a3). Here only a trap no other
+  # row took walks past it; `trap.sdwan.bfd` refuses the teardown itself, so
+  # the order cannot change which row answers.
+  - rule_id: trap.sdwan.bfd.admin_down
+    lane: trap
+    source: trap
+    kind: bfd_admin_down
+    entity_type: path
+    family: null
+    fidelity_status: doc_claimed
+    vendors: [cisco]
+    severity: info
+    guard:
+      all:
+        - {eq: [oid, '1.3.6.1.4.1.41916.100.2.4']}
+        - {eq: ['$event_state', raise]}
+        - {re: ['$flap_reason', *ondemand_teardown]}
+    extract: *sdwan_bfd_extract
+    emit:
+      kind: bfd_admin_down
+      metric: sdwan_bfd
+      modality: control_plane
+      entity:
+        when: {truthy: '$tunnel'}
+        type: path
+        id: '{tunnel}'
+        else: {type: device, id: '{device}'}
+      native_id: '{device}|trap_bfd|{tunnel|?}|admin_down|{ts_ms}'
+      tokens: [{t: '{device}'}, {t: '{tunnel}'}]
+      attrs:
+        state: {const: admin_down}
+        admin_basis: {const: ondemand_idle_timeout}
+        severity_native: {var: native}
+        tunnel_id: {var: tunnel}
+        tunnel_scheme: {var: tunnel_scheme}
+        flap_reason: {var: flap_reason}
+        trap_oid: {var: oid}
+        authenticated: {var: authed}
+      omit_empty: *sdwan_bfd_omit
 
   # Generic trap alarm (#80 §4 keystone) — an unclassified trap is still real
   # evidence IF the device/MIB flagged it at warning or worse. Below the floor
