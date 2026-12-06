@@ -5,6 +5,8 @@ human-in-the-loop auto-actions · auto vendor-case opening). It **extends the
 existing** `correlix-ai-hld.md` §10 phase plan (P5/P6/P7) and the intelligence
 plan — it does NOT reinvent them. Opus builds each phase; Fable specs/grades.
 
+> **Note (2026-12-06, owner):** the wireless five-gate framework (`wireless_actions.go`, #128 Phase 8) was DELETED: no device writes. The five-gate *shape* lives on in `internal/irisaction` and `internal/tac`; references to the wireless implementation below are historical.
+
 ## Ground truth (what Iris is today — build on this, don't duplicate)
 Iris = two brains behind one "Iris AI" drawer: a provider-agnostic **free-form
 chat proxy** (`/api/copilot/chat`) and a **grounded, cited, tool-using engine**

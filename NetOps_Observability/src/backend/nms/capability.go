@@ -47,10 +47,8 @@ const (
 	CapOnboardingFailures Capability = "wireless.onboarding_failures"
 	CapAPUplinkMapping    Capability = "wireless.ap_uplink_mapping"
 	CapMLOLinks           Capability = "wireless.mlo_links"
-	// Remediation capabilities (Phase 8; declaring one does NOT enable it —
-	// FEATURE_WIRELESS_ACTIONS gates execution, default off).
-	CapRRMActions       Capability = "wireless.rrm_actions"
-	CapClientDisconnect Capability = "wireless.client_disconnect"
+	// No remediation capabilities: the Phase 8 write path was deleted
+	// 2026-12-06 (owner) — the platform never writes to devices.
 )
 
 // Fidelity is how proven a capability's mapping is (the evidence ladder).
