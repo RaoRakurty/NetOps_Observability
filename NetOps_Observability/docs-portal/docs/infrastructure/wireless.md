@@ -1,6 +1,6 @@
 ---
 title: Monitor wireless
-description: Read the vendor-neutral wireless inventory - controllers, access points with uplinks, slot-keyed radios, and WLANs - and understand the guarded action framework.
+description: Read the vendor-neutral wireless inventory - controllers, access points with uplinks, slot-keyed radios, and WLANs.
 page_type: task
 sidebar_position: 8
 ---
@@ -101,23 +101,10 @@ The read-only routes:
 | `GET /api/wireless/aps` | Every visible access point, with its radios overlaid. Append `/{id}` for one. |
 | `GET /api/wireless/wlans` | Every visible WLAN profile. |
 | `GET /api/wireless/bssids` | Every visible BSSID, with its radio, WLAN and AP references. |
-| `GET /api/wireless/actions` | The guarded action register. It returns 404 while `FEATURE_WIRELESS_ACTIONS` is off. |
 
-### Guarded actions, and why version 1 refuses to run one
+### No device actions
 
-`FEATURE_WIRELESS_ACTIONS` defaults to `false`, and while it is off the action routes return 404. Where it is on, three low-risk action kinds exist: `rrm_channel_change` on one radio, `ap_radio_reset` on one AP, and `client_deauth` on one client session. Each proposal passes five gates in order, and every gate fails closed:
-
-| Gate | What it requires |
-|---|---|
-| 1 Proposal | The action's evidence family must have participated in the correlation object it claims to remediate. An action is never proposed from a title. |
-| 2 Eligibility | The kind must be in the tenant allowlist, which is empty by default; the verdict must be `confirmed`, so a suspected or undetermined verdict never remediates; and the target must be exactly one entity of the action's type. |
-| 3 Approval | A named human approver. Per-type auto-approve is opt-in, off by default, and audited as itself. |
-| 4 Execution | Idempotent and timeout-bounded, through the vendor connector only, never over raw SSH. |
-| 5 Verification | After execution the originating observation is re-measured in a settle window. Not recovered means rollback where possible and the action records as failed. |
-
-Version 1 registers **no executor**. An approved action that reaches gate 4 therefore records the state `failed` with the reason `gate 4: no executor registered — the vendor write RPC has not earned live validation (Phase 9)`. The framework reports a refusal rather than pretending to have acted. Every transition is an audit event.
-
-The approval queue itself is on **Operations → Problems**, beneath the incident queue. See [review a proposed wireless remediation](/infrastructure/review-a-wireless-remediation) for the decision procedure.
+Correlix never changes a wireless controller, access point or client. The dormant remediation framework that earlier releases carried was removed on 2026-12-06, and its routes no longer exist.
 
 ### Client data and retention
 
@@ -129,5 +116,3 @@ No per-client series reaches the metric store, and that is enforced by the schem
 
 - [Connect a vendor controller](/infrastructure/nms-integrations) for connecting the Catalyst 9800 that fills these tables.
 - [Work with the device inventory](/infrastructure/devices) for the fleet rows the controllers and access points project into.
-- [Feature flags](/reference/feature-flags) for `FEATURE_WIRELESS_ACTIONS`.
-- [Review a proposed wireless remediation](/infrastructure/review-a-wireless-remediation) for approving, rejecting and executing a proposed action.

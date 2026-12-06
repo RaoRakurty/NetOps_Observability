@@ -20,7 +20,6 @@ vi.mock("../services/api", () => ({
     rcaPathView: vi.fn(),
     correlationTicketCreate: vi.fn(),
     devices: vi.fn(() => Promise.resolve([])),
-    wirelessRemediations: vi.fn(() => Promise.reject(new Error("off"))),
   },
 }));
 
