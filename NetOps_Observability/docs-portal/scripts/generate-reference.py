@@ -228,7 +228,6 @@ FLAG_NOTES = {
     "FEATURE_TWILIO_NOTIFICATIONS": "Send SMS through Twilio.",
     "FEATURE_UNIFI": "Collect from a UniFi controller.",
     "FEATURE_WAN_ECHO": "Measure WAN circuits with echo probes.",
-    "FEATURE_WIRELESS_ACTIONS": "Allow guarded wireless remediation actions.",
 }
 
 

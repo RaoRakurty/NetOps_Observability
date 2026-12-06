@@ -159,8 +159,10 @@ configuration) emits one security finding, control id `CFG-DRIFT-001`, category
 `drift`, onto the security evidence topic — from a sync check or a backup
 alike. A device that stays drifted the same way emits nothing more. A backup
 whose configuration changed since the previous one also emits a `changed`
-finding, so correlation keeps seeing configuration changes. `in_sync` emits
-nothing.
+finding, so the findings history records every configuration change. `in_sync`
+emits nothing. Drift findings are security findings only: root-cause analysis
+never uses them. It learns about configuration changes from the devices' own
+log messages and traps.
 
 The finding carries **a diff summary only**. Its title reads
 `Device configuration drift (+728/-0 lines)`, its observed and intended fields

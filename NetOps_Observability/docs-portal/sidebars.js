@@ -142,7 +142,6 @@ const sidebars = {
             'infrastructure/paths-and-tunnels',
             'infrastructure/wan-interface-metrics',
             'infrastructure/wireless',
-            'infrastructure/review-a-wireless-remediation',
             'infrastructure/nms-integrations',
           ],
         },

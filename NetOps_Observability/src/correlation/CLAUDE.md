@@ -470,6 +470,30 @@ the window filters (e.g. M:8157-8161).
   test_identity_canon_isolation.py, test_identity_canon_wiring_p6e.py,
   test_source_parity_e7.py `KNOWN_DIVERGENCES` / `_ON`).
 
+**Significance registry (significance PR 3, owner decisions 2026-12-05, tracker 520; SHADOW).**
+`significance.py` is the typed per-kind registry of the approved design: one `KindRow` for
+every kind any lane can put on the spine (130 rows; a `<kind>_clear` reads its base row as a
+derived CLEAR). Protocol truth per row: `cls` (fault | degradation | activity | context |
+unknown | clear), `prerequisite`, `lifecycle` (the clear rule), `required_attrs`, `rca`
+(anchor | support | context | none — "may anchor", the stage [7] gate still decides).
+Policy: the five visibility flags (`visibility`, `correlation_eligible`, `problem`, `rca`,
+`notify`), `maintenance`, `dwell`. Provenance: `authority` (Source values), `severity`
+source, `scope`, `evidence`, `confidence`, `fixture_status` + `fixture`. Attribute
+variants key ONLY on `CLAUSE_ATTR_KEYS` through `clause_attr` (link_cause=admin → activity,
+row 2; node_role=controller → support, row 13). No text heuristic: an unregistered kind is
+UNKNOWN (opens only at crit). `read(kind, attrs)` is total. `REGISTRY_DIGEST` (sha256 of the
+canonical rows) is exported (/healthz `significance`, `corr_significance_registry_info`)
+but is **not** in `engine_version` — PR 4 (3.13.0) joins it. Totality is CI-enforced by
+`test_significance_registry.py`, which computes the receivable kinds from the lanes
+themselves (coverage.EMITTED_KINDS, producers.RULES + clear_when, CLOUD_KINDS, the
+controller entity table + Go `nms/generic.go genericKinds` + `wireless_events.go` with
+clears, A4 checks, wireless onboarding, synthetic / app-edge / app-identity) and fails
+naming what to add; it also pins the design's representative rows, the digest, and that
+every row declares a fixture (8 owed, listed). Recorded, not fixed (verdict-moving, PR 4):
+D13 (congestion template unanchored; a lone probe_loss ranks it 0.5) and D14
+(`cloud_bgp_session_up` / `cloud_vpn_tunnel_up` are CLEAR rows but still live nodes under
+non-`_clear` names). Stage [5] shadow: §2.
+
 **Partitioning.** Producers key by tenant (murmur2); every topic has the same partition
 count, so replica k owns partition k of every topic (scale-correlation.md:9-22).
 
@@ -531,6 +555,19 @@ count, so replica k owns partition k of every topic (scale-correlation.md:9-22).
   `CPU_CONTEXT_KINDS` {`device_cpu_context`}) with busy-poll CPU in it opens NO object. A real
   fault on the box grounds to it by containment and folds it in; no template reads it, so it is
   never the headline. Counted (cohort touch): `corr_cpu_context_singletons_total`.
+- **Significance shadow (PR 3, decides nothing).** For every cohort-touched component,
+  `engine._significance_shadow` counts the live decision (`_opens_live`: the same gates as the
+  loop, pinned against run_window's own output) beside the design's rule
+  (`significance.shadow_decide`): opens only with an opening-eligible node (fault ≥ warn,
+  degradation ≥ high, unknown at crit) AND the singleton rule; then the Problem basis —
+  hard_fault (fault ≥ high, always Problem-eligible) · measured_impact (an impact-bearing
+  kind spanning ≥ 120 s (P) on one node) · sustained_degradation (an A4 kind ≥ high) ·
+  needs_classification (unknown at crit; promotion needs tenant policy, PR 9) · under_watch.
+  `corr_significance_shadow_components_total{live,shadow}`,
+  `corr_significance_shadow_outcomes_total{outcome}`, `..._errors_total` (a raise is counted,
+  never reaches the engine). No snapshot field, hash or constant moved: every object is
+  byte-identical with the hook removed (test_significance_shadow.py, all catalog fixtures).
+  The cEDGE-80 window (login + config write + warn CPU) counts live=open, shadow=none.
 
 **Identity** `cid = uuid5(corrobj|tenant|earliest node key|onset_ms)` (E:3752).
 - A cid that overlaps an open object adopts that object's id: entity Jaccard ≥0.4 +
@@ -860,7 +897,8 @@ plane are). Prove it with fixtures.
 
 **Must stay green:** test_engine, test_fixtures, test_golden_wire*, test_replay*,
 test_engine_complexity, test_confirmability, test_coverage, test_p2_rank_memo,
-test_p3_equivalence, test_fidelity_weighting_a7, test_no_module_global_leakage.
+test_p3_equivalence, test_fidelity_weighting_a7, test_no_module_global_leakage,
+test_significance_registry (a new kind on any lane needs a registry row), test_significance_shadow.
 
 **New lane:** follow data-contract §6, KIND_MODALITY and the coverage gate. If scoring
 reads a new attrs key, add it to the rank_memo projection (rank_memo.py:935-965).
@@ -991,8 +1029,8 @@ The rig gate is `scripts/scale-miniladder.py` t-storm-2.5k (INVARIANTS.md §10).
   diag 7, NX-OS reason) and `controller_activity` (omp-policy, FIB updates, a session
   mid-transition). They are `producers.EMITTED_KINDS` + `coverage.INTENTIONAL_BLIND`; no
   template reads them, alone they open nothing (below the floor), but they are ordinary
-  nodes and can still join a grounded component — whether activity may is the significance
-  registry's decision (PR 3/4). `omp-peer-state-change` reads `peer-new-state` (audit D2)
+  nodes and can still join a grounded component — the significance registry (PR 3, §1) reads
+  them as ACTIVITY in shadow; acting on it is PR 4. `omp-peer-state-change` reads `peer-new-state` (audit D2)
   and binds to the edge named in `peer`. A ciscoConfigManEvent whose destination is not
   running / startup / erase is a config READ: `trap.config.read`, known_benign, counted in
   `traps_withheld`. Stage [1] inputs only: no template, gate or constant moved, so

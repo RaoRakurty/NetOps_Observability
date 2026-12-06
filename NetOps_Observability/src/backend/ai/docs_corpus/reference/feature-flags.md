@@ -79,7 +79,6 @@ Two rules hold for all of them:
 | `FEATURE_TWILIO_NOTIFICATIONS` | `false` | Send SMS through Twilio. |
 | `FEATURE_UNIFI` | `false` | Collect from a UniFi controller. |
 | `FEATURE_WAN_ECHO` | `false` | Measure WAN circuits with echo probes. |
-| `FEATURE_WIRELESS_ACTIONS` | `false` | Allow guarded wireless remediation actions. |
 
 ## Related
 

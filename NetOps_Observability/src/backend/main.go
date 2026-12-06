@@ -709,7 +709,6 @@ type server struct {
 	providers       *integration.Registry                // inbound provider translators (registry)
 	nms             *nmsRuntime                          // NMS vendor-controller framework #95 (nil unless FEATURE_NMS_INTEGRATIONS)
 	wireless        wireless.Store                       // wireless canonical inventory #128 (always set: mem on file backend, PG on postgres)
-	wirelessActions *wirelessActionStore                 // #128 Phase 8 guarded remediation (dormant unless FEATURE_WIRELESS_ACTIONS)
 	intMetrics      *integrationMetrics                  // integration-platform Prometheus counters
 	vault           *vault.Vault                         // secret-custody envelope (dormant unless SEAL_PROVIDER set)
 	tlsSrv          *tlsServer                           // opt-in HTTPS/mTLS listener config (nil = plaintext)
@@ -1808,7 +1807,6 @@ func newServer() *server {
 	} else {
 		srv.wireless = wireless.NewMemStore()
 	}
-	srv.wirelessActions = newWirelessActionStore()
 	// BGP Operations (item 10): the watchlist is DURABLE ON BOTH BACKENDS —
 	// Postgres (migration 0035, tenant_iso FORCE-RLS) when it is active, the
 	// tenant-keyed JSON register otherwise, exactly as the alert policy store
@@ -4619,9 +4617,9 @@ func (s *server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/wireless/aps/", s.handleWirelessAPs)
 	mux.HandleFunc("/api/wireless/wlans", s.handleWirelessWLANs)
 	mux.HandleFunc("/api/wireless/bssids", s.handleWirelessBSSIDs)
-	// #128 Phase 8 guarded remediation: 404 unless FEATURE_WIRELESS_ACTIONS.
-	mux.HandleFunc("/api/wireless/actions", s.handleWirelessActions)
-	mux.HandleFunc("/api/wireless/actions/", s.handleWirelessActionItem)
+	// #128 Phase 8 guarded remediation (/api/wireless/actions) was DELETED
+	// 2026-12-06 (owner): the platform never writes to devices.
+	// TestWirelessActionsRouteDeleted keeps it from quietly returning.
 	// Platform-stack self-monitoring (platform-owner only).
 	mux.HandleFunc("/api/stack/health", s.handleStackHealth)
 	mux.HandleFunc("/api/audit", s.handleAudit)
@@ -9793,17 +9791,56 @@ func (s *server) sendAlertContactTest(_ context.Context, tenant string, c alertc
 
 // advisoryDevices is the evaluator's inventory: every device of every tenant,
 // each with its OWN tenant (the register is written under the device's
-// tenant, never a caller's) and its version from the single OS resolver.
+// tenant, never a caller's) and its version from the single OS resolver —
+// plus every controller's own control-plane nodes (advisoryControllerNodes).
 func (s *server) advisoryDevices() []advmatch.Device {
-	if s.discovery == nil {
-		return nil
+	var all []models.Device
+	if s.discovery != nil {
+		all = s.discovery.Devices()
 	}
-	all := s.discovery.Devices()
-	out := make([]advmatch.Device, 0, len(all))
+	nodes := s.advisoryControllerNodes(context.Background(), func(string) bool { return true })
+	out := make([]advmatch.Device, 0, len(all)+len(nodes))
 	for _, d := range all {
 		out = append(out, advisoryDevice(d))
 	}
+	for _, n := range nodes {
+		out = append(out, advisoryControllerDevice(n))
+	}
 	return out
+}
+
+// advisoryControllerNodes is the controllers' own nodes (Catalyst SD-WAN
+// Manager / Controller / Validator) as advisory subjects. They are not
+// inventory — not devices of the managed network, never licensed or polled —
+// but they run vendor software that vendor advisories name, and 2026's
+// exploited SD-WAN controller CVEs are exactly about them. Each integration's
+// nodes are read under that integration's owner (nms.ControllerNodes, §3a);
+// admit narrows the owners read to those a caller may see. A read failure is
+// logged and yields no nodes: the evaluator leaves the rows of a device it is
+// not handed exactly as they are, and the page omits them for that request.
+func (s *server) advisoryControllerNodes(ctx context.Context, admit func(owner string) bool) []nms.ControllerNode {
+	if s.nms == nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	nodes, err := nms.ControllerNodes(ctx, s.nms.Store(), admit)
+	if err != nil {
+		logWarn("advisory.match", "controller nodes could not be read; they are not assessed this pass", errf(err))
+		return nil
+	}
+	return nodes
+}
+
+// advisoryControllerDevice is one controller node as the evaluator sees it:
+// the role's vendor product name (nms.ControllerNodeProduct, keyed onto the
+// advisory corpus's platform by corpus.ProductKey) and the version the
+// controller reports for it. An unreported version stays "" — unassessed,
+// never "not affected".
+func advisoryControllerDevice(n nms.ControllerNode) advmatch.Device {
+	d := n.Device
+	return advmatch.Device{ID: d.ID, Name: d.Name, TenantID: deviceTenant(d), Vendor: d.Vendor,
+		Product: n.Product, Version: controllerReportedVersion(d)}
 }
 
 func advisoryDevice(d models.Device) advmatch.Device {
@@ -10133,7 +10170,9 @@ func (s *server) advisoryAuthz(w http.ResponseWriter, r *http.Request) (advmatch
 }
 
 // advisoryVisibleDevices is the caller's devices through the tenancy
-// chokepoint (visibleDevicesFor), the same set /api/vulns reads.
+// chokepoint (visibleDevicesFor), the same set /api/vulns reads, plus the
+// controller nodes of the owners the caller may see, through the same device
+// visibility rule.
 func (s *server) advisoryVisibleDevices(r *http.Request, p advmatch.Principal) []advmatch.Device {
 	if p.Deny {
 		return nil
@@ -10149,6 +10188,13 @@ func (s *server) advisoryVisibleDevices(r *http.Request, p advmatch.Principal) [
 			continue
 		}
 		out = append(out, advisoryDevice(d))
+	}
+	vis := s.deviceVisibilityFor(claims)
+	for _, n := range s.advisoryControllerNodes(r.Context(), p.Admits) {
+		if !p.Admits(deviceTenant(n.Device)) || !vis.visible(n.Device) {
+			continue
+		}
+		out = append(out, advisoryControllerDevice(n))
 	}
 	return out
 }
