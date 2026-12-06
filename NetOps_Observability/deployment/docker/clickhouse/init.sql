@@ -489,6 +489,21 @@ CREATE TABLE IF NOT EXISTS netops.corr_objects
     -- projection column (NOT in content_hash), consumed by the RCA report/render.
     -- Live ALTER must also land here (init.sql is the fresh-install schema authority).
     attribution      String DEFAULT '{}',    -- JSON: path-causality on-path attribution
+    -- Significance PR 4 (tracker 520, owner decisions 2026-12-05): is this object a
+    -- Problem, why, and since when. Written by the engine only with
+    -- CORR_SIGNIFICANCE on. '' / NULL = NOT EVALUATED (every row before PR 4, and
+    -- every row with the flag off), which the UI reads as today's rule. Narrow
+    -- columns, NOT in content_hash. current = under_watch | needs_classification |
+    -- problem (peak never falls). basis = hard_fault | measured_impact |
+    -- sustained_degradation | needs_classification. reclass_reason = evidence_added
+    -- | evidence_aged | refuted | planned_maintenance | registry_revision.
+    significance_current LowCardinality(String) DEFAULT '',
+    significance_peak    LowCardinality(String) DEFAULT '',
+    problem_basis        LowCardinality(String) DEFAULT '',
+    reclass_reason       LowCardinality(String) DEFAULT '',
+    problem_since        Nullable(DateTime64(3)),
+    first_fault_at       Nullable(DateTime64(3)),
+    first_impact_at      Nullable(DateTime64(3)),
     created_at       DateTime64(3) DEFAULT now64(3)
 )
 ENGINE = MergeTree
@@ -548,7 +563,16 @@ CREATE TABLE IF NOT EXISTS netops.corr_current
     -- UNGROUNDED — the same thing an absent JSON key meant to the reader before.
     -- It is the twelfth and last value the time-intelligence fold needs, and its
     -- absence was the ONLY reason that fold still had to read corr_objects.
-    seam_type        LowCardinality(String) DEFAULT ''
+    seam_type        LowCardinality(String) DEFAULT '',
+    -- Significance PR 4: the same seven columns as corr_objects, projected so the
+    -- Problems list never reads the history table. '' / NULL = not evaluated.
+    significance_current LowCardinality(String) DEFAULT '',
+    significance_peak    LowCardinality(String) DEFAULT '',
+    problem_basis        LowCardinality(String) DEFAULT '',
+    reclass_reason       LowCardinality(String) DEFAULT '',
+    problem_since        Nullable(DateTime64(3)),
+    first_fault_at       Nullable(DateTime64(3)),
+    first_impact_at      Nullable(DateTime64(3))
 )
 ENGINE = ReplacingMergeTree(created_at)
 PARTITION BY (tenant_id)

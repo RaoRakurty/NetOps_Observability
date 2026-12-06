@@ -569,9 +569,11 @@ jobs:
         # SKIPS without CH_TEST_URL, so the step also refuses a run that skipped.
         # -p 1: flowquery and servicecat share ONE server and each drops and
         # recreates netops.flows, so the packages must never run concurrently.
+        # chschema (significance PR 4a) drops and recreates the netops.corr_*
+        # tables and runs the boot converge over a pre-PR-4 shape.
         run: |
           set -euo pipefail
-          go test -tags=integration -count=1 -p 1 -timeout 15m -v ./internal/flowquery/ ./internal/servicecat/ | tee "$RUNNER_TEMP/ch-integration.log"
+          go test -tags=integration -count=1 -p 1 -timeout 15m -v ./internal/flowquery/ ./internal/servicecat/ ./internal/chschema/ | tee "$RUNNER_TEMP/ch-integration.log"
           if grep -q -- '--- SKIP' "$RUNNER_TEMP/ch-integration.log"; then
             echo "an integration test skipped: CH_TEST_URL did not reach it" >&2
             exit 1
