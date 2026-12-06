@@ -165,7 +165,7 @@
   
   <div class="kv">
     <span class="k">Possible cause (unconfirmed)</span><span class="v">The IPsec tunnel&#39;s IKE/DPD keepalives failed, so every application behind the tunnel lost its private path.</span>
-    <span class="k">Evidence in hand</span><span class="v" style="font-weight:400">Ipsec tunnel status (one observation)</span>
+    <span class="k">Evidence in hand</span><span class="v" style="font-weight:400">IPsec/IKE tunnel state (one observation)</span>
     
   </div>
   
@@ -178,10 +178,10 @@
 <div class="pmh">5 · How we know</div>
 <section>
   
-  <ol class="actions"><li>The device&#39;s routing events showed ipsec tunnel status (one observation).</li></ol>
+  <ol class="actions"><li>The device&#39;s routing events showed IPsec/IKE tunnel state (one observation).</li></ol>
   
   
-  <p><b>What the evidence shows:</b> Anomalies in routing &amp; link events, active checks align in the same time window and scope. The packet loss is not evidence for the leading explanation (IPsec tunnel down — cloud private path), which needs ipsec tunnel status.</p>
+  <p><b>What the evidence shows:</b> Anomalies in routing &amp; link events, active checks align in the same time window and scope. The packet loss is not evidence for the leading explanation (IPsec tunnel down — cloud private path), which needs IPsec/IKE tunnel state.</p>
   <p><b>Independent sources:</b> Confirmed by independent evidence.</p>
   
   <div class="note">No causal sequence is proposed for this case — the engine has not matched a propagation pattern, and none is invented.</div>
@@ -357,7 +357,7 @@
   
   <table><thead><tr><th style="width:24%">Symptom</th><th style="width:20%">Seen by</th><th style="width:12%">First</th><th style="width:13%">Latest</th><th>Recurrence over the window</th></tr></thead><tbody>
   <tr>
-    <td><b>Ipsec tunnel status</b></td>
+    <td><b>IPsec/IKE tunnel state</b></td>
     <td>Routing &amp; link events</td>
     <td style="font-family:ui-monospace,monospace">18:00 UTC</td>
     <td>2h 0m ago</td>
@@ -476,7 +476,7 @@
         <div class="note" style="color:#334155">The IPsec tunnel&#39;s IKE/DPD keepalives failed, so every application behind the tunnel lost its private path.</div>
         <div class="note">condition: confirmed · causal role: probable origin</div></td>
     <td>Confirmed</td>
-    <td>Ipsec tunnel status (one observation)</td>
+    <td>IPsec/IKE tunnel state (one observation)</td>
     <td></td>
   </tr>
   </tbody></table>

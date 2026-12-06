@@ -76,10 +76,12 @@ describe("significance PR 2 · Recovering is the server's own-entity rule", () =
     expect(lifecyclePill(build({ incidentState: "recovering" }))).toBe("Incident: Recovering");
   });
 
-  it("a closed object stays Recovered whatever the server field says", () => {
+  it("a closed object never reads an open state from the server field", () => {
+    // Tracker 533: a closed case takes the server's closed-state word
+    // (recovered / no_longer_observed); a stale open word reads only Closed.
     const { tl, obj } = cedge80();
     const c = buildRcaCase(tl, { ...obj, state: "closed" }, {}, "netops", [], undefined, { incidentState: "active" });
-    expect(lifecyclePill(c)).toBe("Incident: Recovered");
+    expect(lifecyclePill(c)).toBe("Incident: Closed");
   });
 
   it("caseExtrasFromReport carries only the server's known lifecycle states", () => {

@@ -122,7 +122,8 @@ export function headlineOf(topId: string | undefined, causal: RankedHyp[]): Rank
  * The OBSERVED condition's kind (RCA v2 §3.1; mirror of the server's
  * buildObservedCondition in internal/rca/rca_report_wording.go): among the
  * attached anomalous evidence, the kind that carries the most of the headline's
- * satisfied clauses; else the most frequent kind (alphabetical on a tie). A
+ * satisfied clauses; else the most frequent kind. On a tie the kind more often
+ * observed directly (not relayed by a controller) wins, then alphabetical. A
  * standing finding or a security rule never names what broke. "" when there is
  * no anomalous evidence to name. The page titles an unmatched case by this kind,
  * never by the lane it rode: a configuration trap rides the control-plane lane,
@@ -133,25 +134,32 @@ export function observedConditionKind(
   headline?: Pick<RankedHyp, "satisfied">,
 ): string {
   const counts = new Map<string, number>();
+  // Observations that did NOT arrive as a controller's relayed statement: on a
+  // tie the device's own observation names the case before the controller's
+  // report of it (tracker 533 — "Controller alarm on cedge-80" titled a
+  // configuration read). Mirror of the server's `direct` count.
+  const direct = new Map<string, number>();
   for (const s of signals) {
     if (!s.attached || !s.kind || s.kind.endsWith("_clear")) continue;
     if (isStandingFindingKind(s.kind) || (s.modality_class ?? "").toLowerCase() === "security") continue;
     counts.set(s.kind, (counts.get(s.kind) ?? 0) + 1);
+    if ((s.modality_class ?? "") !== "management_plane") direct.set(s.kind, (direct.get(s.kind) ?? 0) + 1);
   }
+  // More observations win, then more direct ones; candidates come in a fixed
+  // order (clause order, then alphabetical), so an exact tie keeps the first.
   let pick = "";
   let best = 0;
+  let bestDirect = 0;
+  const offer = (k: string) => {
+    const n = counts.get(k) ?? 0;
+    const d = direct.get(k) ?? 0;
+    if (n > best || (n === best && n > 0 && d > bestDirect)) { pick = k; best = n; bestDirect = d; }
+  };
   for (const clause of headline?.satisfied ?? []) {
-    for (const raw of clause.split("|")) {
-      const alt = raw.trim();
-      const n = counts.get(alt) ?? 0;
-      if (n > best) { best = n; pick = alt; }
-    }
+    for (const raw of clause.split("|")) offer(raw.trim());
   }
   if (pick) return pick;
-  for (const k of [...counts.keys()].sort()) {
-    const n = counts.get(k) ?? 0;
-    if (n > best) { best = n; pick = k; }
-  }
+  for (const k of [...counts.keys()].sort()) offer(k);
   return pick;
 }
 

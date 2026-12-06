@@ -1171,22 +1171,35 @@ func rcaPlural(n int) string {
 // anomalous evidence and the leading template's satisfied clauses.
 func buildObservedCondition(hb rcaHypBlob, scope rcaReportScope, anomalous []map[string]any) rcaObservedCondition {
 	counts := map[string]int{}
+	// direct: observations of the kind that did NOT arrive as a controller's
+	// relayed statement (management plane). On a tie the device's own
+	// observation names the case before a controller's report of it (tracker
+	// 533: "Controller alarm on cedge-80" titled a configuration read).
+	direct := map[string]int{}
 	for _, sig := range anomalous {
 		k := asString(sig["kind"])
 		if k == "" || rcaIsStandingFindingKind(k) || asString(sig["modality_class"]) == "security" {
 			continue // a standing finding or a security rule never names what broke
 		}
 		counts[k]++
+		if asString(sig["modality_class"]) != "management_plane" {
+			direct[k]++
+		}
 	}
-	pick := ""
+	// better: more observations, then more direct ones; candidates are offered
+	// in a fixed order (clause order, then alphabetical), so the first of an
+	// exact tie wins and the pick is deterministic. Mirrored by the page's
+	// observedConditionKind (rcaDocument.ts).
+	pick, best, bestDirect := "", 0, 0
+	offer := func(k string) {
+		if n := counts[k]; n > best || (n == best && n > 0 && direct[k] > bestDirect) {
+			pick, best, bestDirect = k, n, direct[k]
+		}
+	}
 	if len(hb.Ranking.Hypotheses) > 0 {
-		best := 0
 		for _, clause := range hb.Ranking.Hypotheses[0].Satisfied {
 			for _, alt := range strings.Split(clause, "|") {
-				alt = strings.TrimSpace(alt)
-				if counts[alt] > best {
-					best, pick = counts[alt], alt
-				}
+				offer(strings.TrimSpace(alt))
 			}
 		}
 	}
@@ -1196,11 +1209,8 @@ func buildObservedCondition(hb rcaHypBlob, scope rcaReportScope, anomalous []map
 			keys = append(keys, k)
 		}
 		sort.Strings(keys)
-		best := 0
 		for _, k := range keys {
-			if counts[k] > best {
-				best, pick = counts[k], k
-			}
+			offer(k)
 		}
 	}
 	if pick == "" {
