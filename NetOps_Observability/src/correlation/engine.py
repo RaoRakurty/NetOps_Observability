@@ -71,6 +71,7 @@ from significance import CLEAR_ROW_KINDS as SIGNIFICANCE_CLEAR_ROW_KINDS
 from significance import REGISTRY_DIGEST as SIGNIFICANCE_REGISTRY_DIGEST
 from significance import SHADOW as SIGNIFICANCE_SHADOW
 from significance import (
+    SIGNIFICANCE_COLUMNS,
     SIGNIFICANCE_RULES_REV,
     STORM_AGGREGATE_STATE,
     SignificanceState,
@@ -3175,7 +3176,8 @@ class ObjectSnapshot:
 
     def to_object_row(self, version: int, state: str = "open", merged_into: str = "",
                       *, hypotheses: str | None = None,
-                      affected: Mapping[str, Iterable[str]] | None = None) -> dict:
+                      affected: Mapping[str, Iterable[str]] | None = None,
+                      significance: Mapping[str, object] | None = None) -> dict:
         """The corr_objects row. `hypotheses` is a PASS-THROUGH of an already-built
         hypotheses_blob() (P1 §3): one persist needs the blob for the row and the
         caller has usually just built it for the content hash, and the blob is the
@@ -3191,7 +3193,14 @@ class ObjectSnapshot:
         (sorted, empty buckets dropped) so the column is a deterministic function of
         the set the caller accumulated, whatever order it accumulated it in. None —
         the default, every non-terminal version, and every existing call site —
-        takes `self.affected()`, byte-for-byte what it always was."""
+        takes `self.affected()`, byte-for-byte what it always was.
+
+        Significance PR 4c (stage [8]). `significance` is a PASS-THROUGH of the
+        seven Problem columns (`significance.SIGNIFICANCE_COLUMNS`) the caller folded
+        across this object's versions (main._significance_fold): the peak and the
+        minima are history, which a frozen snapshot does not hold. Keys are added
+        ONLY when it is given (the `merged_into` precedent), so every flag-off row,
+        and every existing call site, is byte-for-byte what it always was."""
         r = self.ranking
         row = {
             "tenant_id": self.tenant_id,
@@ -3230,6 +3239,9 @@ class ObjectSnapshot:
         }
         if merged_into:
             row["merged_into"] = merged_into  # set ONLY on a terminal 'merged' snapshot
+        if significance is not None:
+            # All seven or a KeyError: a partial dict would write a half-blank row.
+            row.update({k: significance[k] for k in SIGNIFICANCE_COLUMNS})
         return row
 
     def to_edge_rows(self, version: int) -> list[dict]:

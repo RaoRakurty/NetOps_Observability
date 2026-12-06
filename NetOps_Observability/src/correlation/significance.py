@@ -1361,6 +1361,93 @@ class Decision:
 #: a flood of below-floor singletons — never a Problem.
 STORM_AGGREGATE_STATE = SignificanceState("under_watch")
 
+
+# ── stage [8]: current / peak across versions (significance PR 4c) ───────────
+
+#: The seven Problem columns on netops.corr_objects / netops.corr_current (PR 4a,
+#: chschema/corr_schema.go), in table order. Empty string / NULL = not evaluated.
+SIGNIFICANCE_COLUMNS: tuple[str, ...] = (
+    "significance_current", "significance_peak", "problem_basis", "reclass_reason",
+    "problem_since", "first_fault_at", "first_impact_at",
+)
+
+#: Design "Current and peak": why significance_current changed. The engine writes the
+#: first three; `refuted` and `planned_maintenance` are reserved for PR 6 (tenant
+#: policy / maintenance windows), and an operator's reclassification is stored
+#: outside the engine and applied at read time.
+RECLASS_REASONS: tuple[str, ...] = (
+    "evidence_added", "evidence_aged", "registry_revision", "refuted", "planned_maintenance",
+)
+ENGINE_RECLASS_REASONS: tuple[str, ...] = RECLASS_REASONS[:3]
+
+
+def significance_rank(current: str) -> int:
+    """The order `significance_peak` rises in: under_watch < needs_classification <
+    problem. Anything else (``""`` = not evaluated, a value read back from storage
+    that this build does not know) ranks below every real value."""
+    try:
+        return SIGNIFICANCE_CURRENT.index(current)
+    except ValueError:
+        return -1
+
+
+@dataclass(frozen=True)
+class SignificanceFold:
+    """One object's significance across its persisted versions (stage [8]).
+
+    `current` / `basis` / `engine_ver` are the LAST EVALUATED state (kept across a
+    version whose decision raised, so the next change still gets a reason);
+    `evaluated` says whether THIS version had a state at all — the columns then
+    read empty, never a stale value presented as this version's. `peak` only rises;
+    the three timestamps are minima across versions; `reclass_reason` names the
+    most recent change of `current` and stays until the next one (corr_current is
+    latest-row-wins, so a per-version-only reason would vanish on the next touch)."""
+
+    current: str = ""
+    basis: str = ""
+    peak: str = ""
+    reclass_reason: str = ""
+    problem_since: datetime | None = None
+    first_fault_at: datetime | None = None
+    first_impact_at: datetime | None = None
+    engine_ver: str = ""
+    evaluated: bool = False
+
+
+def fold_significance(prev: SignificanceFold | None, state: SignificanceState | None,
+                      engine_ver: str) -> SignificanceFold:
+    """Fold one version's stage [5] state into the object's history. Pure.
+
+    * peak never falls (`significance_rank`);
+    * problem_since / first_fault_at / first_impact_at are the earliest across
+      versions (a window that slid past the first fault keeps the first fault);
+    * a change of `current` against the last evaluated one gets a reason:
+      `registry_revision` when the engine version that evaluated it differs (a
+      seed from a replica on another engine, a redeploy), else `evidence_added`
+      when it rose and `evidence_aged` when it fell. The first evaluation, and one
+      after a never-evaluated history, has no reason.
+    * `state is None` (the decision raised, counted at stage [5]) changes nothing
+      but `evaluated`."""
+    p = prev if prev is not None else SignificanceFold()
+    if state is None:
+        return replace(p, evaluated=False)
+    cur = state.current
+    peak = cur if significance_rank(cur) > significance_rank(p.peak) else p.peak
+    reason = p.reclass_reason
+    if p.current in SIGNIFICANCE_CURRENT and cur != p.current:
+        if p.engine_ver and p.engine_ver != engine_ver:
+            reason = "registry_revision"
+        elif significance_rank(cur) > significance_rank(p.current):
+            reason = "evidence_added"
+        else:
+            reason = "evidence_aged"
+    return SignificanceFold(
+        current=cur, basis=state.basis, peak=peak, reclass_reason=reason,
+        problem_since=_earliest(p.problem_since, state.problem_since),
+        first_fault_at=_earliest(p.first_fault_at, state.first_fault_at),
+        first_impact_at=_earliest(p.first_impact_at, state.first_impact_at),
+        engine_ver=engine_ver, evaluated=True)
+
 _FAULTISH: frozenset[SemanticClass] = frozenset({SemanticClass.FAULT, SemanticClass.DEGRADATION})
 
 
