@@ -9,11 +9,16 @@
 # ≥1 series, so every expr ends in a comparison.
 #
 # NOTE on the parser: it reads block-style labels only (severity: under labels:)
-# and strips trailing # comments — so the [NEEDS METRIC] notes below are
-# documentation; those rules reference telemetry the collectors do not emit yet,
-# so they simply never fire until the metric exists (see
-# docs/research/noc-alert-rules.md §2.4). ~33 of these fire on metrics we collect
-# today; the rest are forward-compatible.
+# and strips trailing # comments, so an expr must never contain a `#`.
+#
+# EVERY METRIC A RULE NAMES MUST BE ONE SOMETHING WRITES (tracker 527). Until
+# 2026-12-06 nineteen rules carried "[NEEDS METRIC]" notes and queried names no
+# collector writes (device_if_crc_errors, device_optic_*, tunnel_*, ...), so they
+# could never fire while looking shipped. Each was renamed to the series that IS
+# written, with a promtool test (rules-tests/needs-metric-renames.test.yaml), or
+# deleted where nothing writes that measurement. container_*, node_*,
+# ClickHouse*, kafka_* and vector_* series come from the platform's own scrape
+# targets (vmscrape.yml), not from Correlix collectors.
 #
 # Metric vocabulary + thresholds rationale: docs/research/noc-alert-rules.md.
 
@@ -226,8 +231,10 @@ groups:
         annotations:
           summary: "{{ $labels.device }} if{{ $labels.index }} error-rate z-score anomaly"
 
-      - alert: InterfaceCRCErrors   # [NEEDS METRIC] dot3StatsFCSErrors
-        expr: rate(device_if_crc_errors[5m]) > 1
+      # EtherLike-MIB dot3StatsFCSErrors, SNMP-polled on every device
+      # (collectors/profiles.go device_if_fcs_errors, labelled like ifInErrors).
+      - alert: InterfaceCRCErrors
+        expr: rate(device_if_fcs_errors[5m]) > 1
         for: 10m
         labels:
           severity: warning
@@ -401,48 +408,53 @@ groups:
         annotations:
           summary: "{{ $labels.device }} ENTITY sensor{{ $labels.index }} anomaly (z>4)"
 
-      - alert: OpticRxPowerLow   # [NEEDS METRIC] device_optic_rx_power_dbm
-        expr: device_optic_rx_power_dbm < -14
+      # Optics (DOM/DDM): collectors/dom_sensors.go and dom_adapters.go write
+      # port_optics_{rx_power_dbm,tx_power_dbm,temperature_c,tx_bias_ma}
+      # {device,vendor,port}, already in dBm / C / mA, from ENTITY-SENSOR-MIB or
+      # the Juniper and Nokia DOM tables. Opt-in: the "Optics readings (DOM)"
+      # switch (FEATURE_PORT_DOM) on the Features page; off, these stay silent.
+      - alert: OpticRxPowerLow
+        expr: port_optics_rx_power_dbm < -14
         for: 5m
         labels:
           severity: warning
         annotations:
-          summary: "{{ $labels.device }} if{{ $labels.index }} optic Rx {{ $value }}dBm low"
+          summary: "{{ $labels.device }} {{ $labels.port }} optic Rx {{ $value }}dBm low"
 
-      - alert: OpticRxPowerCritical   # [NEEDS METRIC]
-        expr: device_optic_rx_power_dbm < -18
+      - alert: OpticRxPowerCritical
+        expr: port_optics_rx_power_dbm < -18
         for: 2m
         labels:
           severity: critical
         annotations:
-          summary: "{{ $labels.device }} if{{ $labels.index }} optic Rx {{ $value }}dBm — LOS imminent"
+          summary: "{{ $labels.device }} {{ $labels.port }} optic Rx {{ $value }}dBm — LOS imminent"
 
-      - alert: OpticTxPowerLow   # [NEEDS METRIC]
-        expr: device_optic_tx_power_dbm < -8
+      - alert: OpticTxPowerLow
+        expr: port_optics_tx_power_dbm < -8
         for: 5m
         labels:
           severity: warning
         annotations:
-          summary: "{{ $labels.device }} if{{ $labels.index }} optic Tx {{ $value }}dBm low (failing laser)"
+          summary: "{{ $labels.device }} {{ $labels.port }} optic Tx {{ $value }}dBm low (failing laser)"
 
-      - alert: OpticTemperatureHigh   # [NEEDS METRIC]
-        expr: device_optic_temp_c > 70
+      - alert: OpticTemperatureHigh
+        expr: port_optics_temperature_c > 70
         for: 5m
         labels:
           severity: warning
         annotations:
-          summary: "{{ $labels.device }} if{{ $labels.index }} transceiver {{ $value }}C"
+          summary: "{{ $labels.device }} {{ $labels.port }} transceiver {{ $value }}C"
 
-      - alert: OpticBiasDrift   # [NEEDS METRIC] laser ageing
-        expr: (device_optic_bias_ma - avg_over_time(device_optic_bias_ma[6h])) / clamp_min(stddev_over_time(device_optic_bias_ma[6h]), 0.1) > 3
+      - alert: OpticBiasDrift   # laser ageing
+        expr: (port_optics_tx_bias_ma - avg_over_time(port_optics_tx_bias_ma[6h])) / clamp_min(stddev_over_time(port_optics_tx_bias_ma[6h]), 0.1) > 3
         for: 30m
         labels:
           severity: info
         annotations:
-          summary: "{{ $labels.device }} if{{ $labels.index }} optic bias drift"
+          summary: "{{ $labels.device }} {{ $labels.port }} optic bias drift"
 
   # ----------------------------------------------------------------------------
-  # Routing / control-plane   [all NEEDS METRIC — collectors don't emit yet]
+  # Routing / control-plane
   # ----------------------------------------------------------------------------
   - name: noc-routing
     interval: 30s
@@ -556,21 +568,10 @@ groups:
         annotations:
           summary: "{{ $labels.device }} IS-IS adjacency to {{ $labels.isis_neighbor }} flapping"
 
-      - alert: RouteTableShrink   # [NEEDS METRIC]
-        expr: delta(device_route_count[10m]) < -500
-        for: 5m
-        labels:
-          severity: critical
-        annotations:
-          summary: "{{ $labels.device }} RIB shrank >500 routes/10m"
-
-      - alert: FIBNearCapacity   # [NEEDS METRIC] TCAM exhaustion
-        expr: device_fib_count / clamp_min(device_fib_max, 1) > 0.90
-        for: 15m
-        labels:
-          severity: warning
-        annotations:
-          summary: "{{ $labels.device }} FIB/TCAM >90% (blackhole risk)"
+      # RouteTableShrink (device_route_count) and FIBNearCapacity
+      # (device_fib_count / device_fib_max) were deleted 2026-12-06 (tracker
+      # 527): no collector writes a RIB size or a FIB/TCAM occupancy series.
+      # Re-add them together with the collector that writes one.
 
   # ----------------------------------------------------------------------------
   # Capacity / trend (z-score & linear prediction over real metrics)
@@ -627,96 +628,85 @@ groups:
           summary: "{{ $labels.device }} baseline CPU rising +{{ $value }}pp/12h"
 
   # ----------------------------------------------------------------------------
-  # Latency / jitter / SLA   [NEEDS METRIC + VM mirror — see research §2.4]
+  # SD-WAN tunnels (tracker 527: the old tunnel_* names were never written)
   # ----------------------------------------------------------------------------
+  # Path quality is the controller's own measurement: nms/vmanage_metrics.go
+  # writes controller_metric_tunnel_{latency_ms,jitter_ms,loss_pct} per tunnel
+  # {device,tunnel,peer,local_color,remote_color,...} from vManage app-route
+  # statistics. They arrive as 10-minute buckets stamped at the bucket start and
+  # are read only once settled (30 min), so the newest sample is 40-50 min old
+  # when it lands and an instant read of the bare series finds nothing. Every
+  # rule reads the newest sample of the last 90 min (last_over_time), as the
+  # tunnel view does (internal/tunnelview QualityQuery).
   - name: noc-sla
     interval: 30s
     rules:
-      - alert: TunnelDown   # [NEEDS METRIC] tunnel_status to VictoriaMetrics
-        expr: tunnel_status == 0
+      # No per-tunnel up/down series exists. What IS written is each device's
+      # count of BFD sessions (one per SD-WAN tunnel) that are not up: over SNMP
+      # (collectors/sdwan_overlay.go device_sdwan_bfd_peers{state="not_up"}) and
+      # from vManage (controller_metric_device_bfd_sessions_down). A configured
+      # tunnel that can never come up (a colour that cannot reach its peer) sits
+      # in that count for ever, so the rule fires only when the count rises above
+      # its own 7-day low: a tunnel that WAS up went down (the BGPSessionDown
+      # rule, tracker 495). A loss older than 7 days becomes the new low.
+      - alert: TunnelDown
+        expr: device_sdwan_bfd_peers{state="not_up"} > min_over_time(device_sdwan_bfd_peers{state="not_up"}[7d]) or controller_metric_device_bfd_sessions_down > min_over_time(controller_metric_device_bfd_sessions_down[7d])
         for: 1m
         labels:
           severity: critical
         annotations:
-          summary: "Tunnel {{ $labels.tunnel }} DOWN"
+          summary: "{{ $labels.device }} has {{ $value }} SD-WAN tunnel(s) down (BFD sessions not up), above its lowest count in the last 7 days"
 
-      - alert: TunnelLatencyHigh   # [NEEDS METRIC]
-        expr: tunnel_latency_ms > 150
+      - alert: TunnelLatencyHigh
+        expr: last_over_time(controller_metric_tunnel_latency_ms[90m]) > 150
         for: 5m
         labels:
           severity: warning
         annotations:
           summary: "Tunnel {{ $labels.tunnel }} latency {{ $value }}ms > SLA"
 
-      - alert: TunnelLatencyCritical   # [NEEDS METRIC]
-        expr: tunnel_latency_ms > 300
+      - alert: TunnelLatencyCritical
+        expr: last_over_time(controller_metric_tunnel_latency_ms[90m]) > 300
         for: 2m
         labels:
           severity: critical
         annotations:
           summary: "Tunnel {{ $labels.tunnel }} latency {{ $value }}ms — SLA breach"
 
-      - alert: TunnelJitterHigh   # [NEEDS METRIC]
-        expr: tunnel_jitter_ms > 30
+      - alert: TunnelJitterHigh
+        expr: last_over_time(controller_metric_tunnel_jitter_ms[90m]) > 30
         for: 5m
         labels:
           severity: warning
         annotations:
           summary: "Tunnel {{ $labels.tunnel }} jitter {{ $value }}ms (voice/video risk)"
 
-      - alert: TunnelLossHigh   # [NEEDS METRIC]
-        expr: tunnel_loss_pct > 2
+      - alert: TunnelLossHigh
+        expr: last_over_time(controller_metric_tunnel_loss_pct[90m]) > 2
         for: 5m
         labels:
           severity: critical
         annotations:
           summary: "Tunnel {{ $labels.tunnel }} loss {{ $value }}% — SLA breach"
 
-      - alert: TunnelLatencyAnomaly   # [NEEDS METRIC]
-        expr: (tunnel_latency_ms - avg_over_time(tunnel_latency_ms[2h])) / clamp_min(stddev_over_time(tunnel_latency_ms[2h]), 1) > 3
+      # 10-minute buckets: a 6 h baseline is 36 readings (the old 2 h was 12,
+      # too few for a standard deviation worth dividing by).
+      - alert: TunnelLatencyAnomaly
+        expr: (last_over_time(controller_metric_tunnel_latency_ms[90m]) - avg_over_time(controller_metric_tunnel_latency_ms[6h])) / clamp_min(stddev_over_time(controller_metric_tunnel_latency_ms[6h]), 1) > 3
         for: 5m
         labels:
           severity: info
         annotations:
           summary: "Tunnel {{ $labels.tunnel }} latency anomaly (z>3)"
 
-  # ----------------------------------------------------------------------------
-  # Security / syslog   [NEEDS METRIC — syslog counterization not wired]
-  # ----------------------------------------------------------------------------
-  - name: noc-security
-    interval: 30s
-    rules:
-      - alert: AuthFailureBurst   # [NEEDS METRIC] device_auth_failures_total
-        expr: rate(device_auth_failures_total[5m]) > 5
-        for: 5m
-        labels:
-          severity: warning
-        annotations:
-          summary: "{{ $labels.device }} {{ $value }} auth failures/s (brute force?)"
-
-      - alert: AuthFailureCritical   # [NEEDS METRIC]
-        expr: rate(device_auth_failures_total[5m]) > 20
-        for: 2m
-        labels:
-          severity: critical
-        annotations:
-          summary: "{{ $labels.device }} sustained login failures — credential attack"
-
-      - alert: ConfigChanged   # [NEEDS METRIC] device_config_change_total
-        expr: increase(device_config_change_total[5m]) > 0
-        for: 0m
-        labels:
-          severity: info
-        annotations:
-          summary: "{{ $labels.device }} running-config changed"
-
-      - alert: PortAuthFailure   # [NEEDS METRIC] device_dot1x_failures_total
-        expr: rate(device_dot1x_failures_total[5m]) > 3
-        for: 5m
-        labels:
-          severity: warning
-        annotations:
-          summary: "{{ $labels.device }} if{{ $labels.index }} 802.1X failures"
+  # Security / syslog: AuthFailureBurst and AuthFailureCritical
+  # (device_auth_failures_total), ConfigChanged (device_config_change_total) and
+  # PortAuthFailure (device_dot1x_failures_total) were deleted 2026-12-06 (tracker
+  # 527). Nothing counts these per device into the metric store. A configuration
+  # change reaches the correlation engine as the typed device_config_change
+  # signal (telemetry-catalog/events.yaml), which is where RCA reads it; login
+  # and 802.1X failures stay searchable device logs (the device-log threat rules
+  # were removed on 2026-12-02, INVARIANTS section 42).
 
   # ----------------------------------------------------------------------------
   # TLS posture (SEC-019.1). The 2026-08-05 incident: services that load

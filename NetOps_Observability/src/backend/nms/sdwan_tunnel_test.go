@@ -155,11 +155,14 @@ func TestEverySpecDeclaresItsMakerOrIsGeneric(t *testing.T) {
 	}
 }
 
-// A cleared vManage alarm is a recovery at info, deduped apart from the alarm.
-func TestInactiveVManageAlarmIsAClear(t *testing.T) {
+// Tracker 524: the same vManage alarm re-read after it cleared (the cursor
+// overlap) is the SAME fault — same kind, same dedupe identity — never a clear
+// synthesized from `active=false`. Its clear is the alarm that cleared it
+// (vmanage_alarm_cleared_test.go).
+func TestInactiveVManageAlarmIsNotAClear(t *testing.T) {
 	raw := []byte(`{"data":[
-	 {"uuid":"u-1","type":"bfd_session_down","component":"BFD","eventname":"bfd-state-change","severity":"Critical","rule_name_display":"BFD down","entry_time":1700000000000,"system_ip":"10.0.0.1","host_name":"e1","site_id":"10","active":true,"values":[]},
-	 {"uuid":"u-1","type":"bfd_session_down","component":"BFD","eventname":"bfd-state-change","severity":"Critical","rule_name_display":"BFD down","entry_time":1700000060000,"system_ip":"10.0.0.1","host_name":"e1","site_id":"10","active":false,"values":[]}]}`)
+	 {"uuid":"u-1","type":"tloc_down","component":"BFD","eventname":"rulename","severity":"Critical","rule_name_display":"BFD_TLOC_Down","entry_time":1700000000000,"system_ip":"10.0.0.1","host_name":"e1","site_id":"10","active":true,"values":[]},
+	 {"uuid":"u-1","type":"tloc_down","component":"BFD","eventname":"rulename","severity":"Critical","rule_name_display":"BFD_TLOC_Down","entry_time":1700000000000,"system_ip":"10.0.0.1","host_name":"e1","site_id":"10","active":false,"values":[]}]}`)
 	b, err := VManageTransformer{}.Transform("t-a", "nmsi-1", raw)
 	if err != nil {
 		t.Fatal(err)
@@ -167,15 +170,20 @@ func TestInactiveVManageAlarmIsAClear(t *testing.T) {
 	if len(b.Events) != 2 {
 		t.Fatalf("want 2 events, got %d", len(b.Events))
 	}
-	act, clr := b.Events[0], b.Events[1]
-	if strings.HasSuffix(act.NormalizedEventType, "_clear") || act.Severity != "crit" {
-		t.Fatalf("active alarm: %+v", act)
+	first, reread := b.Events[0], b.Events[1]
+	for _, e := range b.Events {
+		if strings.HasSuffix(e.NormalizedEventType, "_clear") || e.NormalizedEventType != "controller_bfd_down" || e.Severity != "crit" {
+			t.Fatalf("a BFD_TLOC_Down is the fault whether or not it is still active: %+v", e)
+		}
 	}
-	if clr.NormalizedEventType != act.NormalizedEventType+"_clear" || clr.Severity != "info" || clr.EvidenceRole != RoleSupporting {
-		t.Fatalf("a cleared Critical must not arrive as crit evidence: %+v", clr)
+	if reread.DedupeKey != first.DedupeKey {
+		t.Fatal("the re-read must de-duplicate against the first read, not become a second object")
 	}
-	if clr.DedupeKey == act.DedupeKey {
-		t.Fatal("the clear reused the alarm's dedupe key and would be dropped as a duplicate")
+	if n := len(NewPipeline(10).Route(b).Events); n != 1 {
+		t.Fatalf("the pipeline delivered the fault %d times, want once", n)
+	}
+	if reread.CorrelationHints["alarm_state"] != "cleared" || first.CorrelationHints["alarm_state"] != "" {
+		t.Fatalf("alarm_state hints: first %v re-read %v", first.CorrelationHints, reread.CorrelationHints)
 	}
 }
 

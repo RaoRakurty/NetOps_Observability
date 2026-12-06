@@ -33,7 +33,7 @@
     "contributing_note": "Not determined. The engine does not yet separate contributing factors from alternative hypotheses; alternatives are listed under hypotheses and are never relabeled as contributing factors.",
     "symptoms": [
       {
-        "label": "Ipsec tunnel status",
+        "label": "IPsec/IKE tunnel state",
         "kind": "ipsec_tunnel_status",
         "source_lineage": "observed by Routing \u0026 link events (evidence summary)",
         "first": "18:00 UTC",
@@ -390,7 +390,7 @@
         "v": "[P1] Check the tunnel's IKE_SA on the VPN gateway"
       }
     ],
-    "why_suspected": "Anomalies in routing \u0026 link events, active checks align in the same time window and scope. The packet loss is not evidence for the leading explanation (IPsec tunnel down — cloud private path), which needs ipsec tunnel status."
+    "why_suspected": "Anomalies in routing \u0026 link events, active checks align in the same time window and scope. The packet loss is not evidence for the leading explanation (IPsec tunnel down — cloud private path), which needs IPsec/IKE tunnel state."
   },
   "signal_summary": {
     "total": 2,
@@ -422,7 +422,7 @@
     "verdict_reason": "Confirmed by independent evidence.",
     "symptoms": [
       {
-        "label": "Ipsec tunnel status",
+        "label": "IPsec/IKE tunnel state",
         "kind": "ipsec_tunnel_status",
         "source": "Routing \u0026 link events",
         "first": "18:00 UTC",
@@ -716,7 +716,7 @@
       "confidence": 0.9,
       "label": "confirmed",
       "supporting": [
-        "Ipsec tunnel status (one observation)"
+        "IPsec/IKE tunnel state (one observation)"
       ],
       "contradicted": false,
       "owner": "NetOps"
@@ -745,7 +745,7 @@
     "statement": "The fault condition is confirmed. The underlying root cause remains under investigation.",
     "possible_cause": "The IPsec tunnel's IKE/DPD keepalives failed, so every application behind the tunnel lost its private path.",
     "evidence_known": [
-      "Ipsec tunnel status (one observation)"
+      "IPsec/IKE tunnel state (one observation)"
     ]
   },
   "ownership": {
@@ -890,8 +890,8 @@
     "how_we_know": [
       {
         "source": "The device's routing events showed",
-        "observation": "Ipsec tunnel status",
-        "text": "The device's routing events showed ipsec tunnel status (one observation)."
+        "observation": "IPsec/IKE tunnel state",
+        "text": "The device's routing events showed IPsec/IKE tunnel state (one observation)."
       }
     ],
     "path": {

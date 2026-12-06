@@ -58,7 +58,9 @@ identifiers. It names the kind of evidence, for example `Device config change`
 or `BGP neighbor change`. It never names only the channel the evidence arrived
 on. A configuration change, an admin login or a generic device alarm is never
 called a routing change. A cause whose required evidence was not seen never
-names the case. The page and the PDF report carry the same title.
+names the case. The page and the PDF report carry the same title, in the same
+words. When two kinds of evidence were seen equally often, the one the device
+reported itself names the case before one a controller relayed.
 
 The status line under the title carries four independent facts, so a lifecycle
 state can never be mistaken for an analysis state:
@@ -66,10 +68,13 @@ state can never be mistaken for an analysis state:
 - The **verdict** pill: `CONFIRMED`, `NOT CONFIRMED`, `RULED OUT` for a
   contradicted case, or `RECOVERED`.
 - **Confidence**, the engine's own grade of its leading hypothesis.
-- **Incident**, the lifecycle: Active, Recovering or Recovered. `Recovering`
-  means the RCA report found recovery evidence on the case's own devices or
-  interfaces. A clear from another device in the same minutes does not count,
-  and the event timeline does not list it.
+- **Incident**, the lifecycle: Active, Recovering, Recovered or No longer
+  observed. `Recovering` means the RCA report found recovery evidence on the
+  case's own devices or interfaces. A clear from another device in the same
+  minutes does not count, and the event timeline does not list it. A closed case
+  reads `Recovered` only when the RCA report saw recovery evidence. A case that
+  closed because its observations stopped reads `No longer observed`: recovery
+  is not confirmed. A closed case whose report has not loaded reads `Closed`.
 - **Analysis**, the engine tier: Confirmed, Suspected, Inconclusive or Detected.
 
 The evidence lanes follow the same rule. The routing lane reads **Routing /
@@ -86,6 +91,12 @@ confirmed case names the number of independent sources that cross-checked it. A
 single-source case names that source and states that a second independent source
 is needed. A case with no supported cause states that no cause has enough
 supporting evidence yet. No reason is expressed as a percentage.
+
+**What would confirm it** names the second source to look for. It names a
+protocol only when this case carries it: the leading cause, when some of its
+required evidence was seen, or the evidence itself. A cause none of whose
+required evidence was seen never names it, so a configuration-change case is not
+asked for OSPF neighbor state.
 
 Each row below the reason is one symptom, with a density bar showing when it was
 observed and a fidelity badge showing the weakest parser tier behind it. A row
@@ -126,8 +137,9 @@ application and resources**. **Application impact**. **Evidence matrix**.
 **Next actions** is the plan from the RCA report, the same list as **What to do
 now** in the PDF. A playbook step appears only when evidence of the kind it
 checks took part in this case. For example, an OSPF step does not appear on a
-case whose only evidence is a configuration change. When no step applies, the
-panel shows a general device check.
+case whose only evidence is a configuration change. A step that names no kind of
+evidence appears only when some of the leading cause's required evidence was
+seen. When no step applies, the panel shows a general device check.
 
 **Evidence detail** adds **Evidence accounting** (which observation was used and
 why), **Promotion logic** and the **Correlation data model**.

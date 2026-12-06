@@ -84,6 +84,14 @@ func (t *StateTracker) Apply(s ControllerState) (StateRecord, *StateChange) {
 		t.recs[key] = rec
 		return rec, nil // first sighting: not a flap
 	}
+	if !s.Time.IsZero() && ts.Before(prev.LastSeen) {
+		// A fact older than the one already folded is stale, not a transition
+		// (tracker 524): the vManage alarm cursor re-reads two minutes behind
+		// itself, so a fault and the alarm that cleared it come back after the
+		// clear was applied, and re-applying the fault flapped the entity back
+		// down. A fact with no time of its own is "now" and is never stale.
+		return prev, nil
+	}
 
 	prev.LastSeen = ts
 	prev.DeviceID, prev.SiteID = s.DeviceID, s.SiteID

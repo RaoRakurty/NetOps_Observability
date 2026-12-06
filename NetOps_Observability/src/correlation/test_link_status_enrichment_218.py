@@ -413,6 +413,9 @@ def test_no_other_rule_drops_an_attr():
                          "trap.sdwan.bgp_peer", "trap.bfd.session", "trap.bfd.session.clear",
                          # significance PR 1: the AdminDown row omits a session it cannot name.
                          "trap.bfd.session.admin_down",
+                         # trackers 532 d / 525: the Viptela teardown row and the HSRP
+                         # literal-OID row omit what the trap did not carry.
+                         "trap.sdwan.bfd.admin_down", "trap.fhrp.hsrp",
                          # tracker 388: a Junos link UP names no cause.
                          "syslog.junos.link.state_change",
                          # tracker 388: an SR Linux up line names neither cause nor reason.

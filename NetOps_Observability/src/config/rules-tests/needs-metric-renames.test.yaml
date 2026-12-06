@@ -1,0 +1,260 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Correlix
+
+# promtool unit tests for tracker 527: the rules that used to query metric names
+# nothing writes ("[NEEDS METRIC]") and now query the series the collectors DO
+# write. Each case drives the rule with the real series name and label set of
+# its writer, so a rename back to an unwritten name fails here:
+#   * InterfaceCRCErrors   <- device_if_fcs_errors       (collectors/profiles.go)
+#   * Optic*               <- port_optics_*              (collectors/dom_sensors.go)
+#   * TunnelDown           <- device_sdwan_bfd_peers     (collectors/sdwan_overlay.go)
+#                             controller_metric_device_bfd_sessions_down (nms/vmanage_metrics.go)
+#   * TunnelLatency*/Jitter/Loss <- controller_metric_tunnel_* (nms/vmanage_metrics.go)
+rule_files:
+  - /etc/prometheus/rules.yaml
+
+evaluation_interval: 1m
+
+tests:
+  # 1) FCS errors at 2/s for longer than the hold fire; 0.5/s never does.
+  - interval: 1m
+    input_series:
+      - series: 'device_if_fcs_errors{device="leaf-1",vendor="arista",index="5",ifName="Ethernet5"}'
+        values: "0+120x30"
+      - series: 'device_if_fcs_errors{device="leaf-1",vendor="arista",index="6",ifName="Ethernet6"}'
+        values: "0+30x30"
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: InterfaceCRCErrors
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: InterfaceCRCErrors
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              device: leaf-1
+              vendor: arista
+              index: "5"
+              ifName: Ethernet5
+            exp_annotations:
+              summary: "leaf-1 if5 CRC/FCS errors 2/s (cabling/optic)"
+
+  # 2) Optics, in the units the DOM collector writes (dBm, C).
+  - interval: 1m
+    input_series:
+      - series: 'port_optics_rx_power_dbm{device="mx-1",vendor="juniper",port="xe-0/0/1"}'
+        values: "-15x20"
+      - series: 'port_optics_rx_power_dbm{device="mx-1",vendor="juniper",port="xe-0/0/2"}'
+        values: "-19x20"
+      - series: 'port_optics_rx_power_dbm{device="mx-1",vendor="juniper",port="xe-0/0/3"}'
+        values: "-5x20"
+      - series: 'port_optics_tx_power_dbm{device="mx-1",vendor="juniper",port="xe-0/0/1"}'
+        values: "-9x20"
+      - series: 'port_optics_tx_power_dbm{device="mx-1",vendor="juniper",port="xe-0/0/3"}'
+        values: "-2x20"
+      - series: 'port_optics_temperature_c{device="mx-1",vendor="juniper",port="xe-0/0/1"}'
+        values: "75x20"
+      - series: 'port_optics_temperature_c{device="mx-1",vendor="juniper",port="xe-0/0/3"}'
+        values: "45x20"
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: OpticRxPowerLow
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: OpticRxPowerLow
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              device: mx-1
+              vendor: juniper
+              port: xe-0/0/1
+            exp_annotations:
+              summary: "mx-1 xe-0/0/1 optic Rx -15dBm low"
+          - exp_labels:
+              severity: warning
+              device: mx-1
+              vendor: juniper
+              port: xe-0/0/2
+            exp_annotations:
+              summary: "mx-1 xe-0/0/2 optic Rx -19dBm low"
+      - eval_time: 10m
+        alertname: OpticRxPowerCritical
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              device: mx-1
+              vendor: juniper
+              port: xe-0/0/2
+            exp_annotations:
+              summary: "mx-1 xe-0/0/2 optic Rx -19dBm — LOS imminent"
+      - eval_time: 10m
+        alertname: OpticTxPowerLow
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              device: mx-1
+              vendor: juniper
+              port: xe-0/0/1
+            exp_annotations:
+              summary: "mx-1 xe-0/0/1 optic Tx -9dBm low (failing laser)"
+      - eval_time: 10m
+        alertname: OpticTemperatureHigh
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              device: mx-1
+              vendor: juniper
+              port: xe-0/0/1
+            exp_annotations:
+              summary: "mx-1 xe-0/0/1 transceiver 75C"
+
+  # 3) Laser bias steps from a steady 6 mA to 8 mA: the drift fires once
+  #    held for 30 min; the steady port never does.
+  - interval: 1m
+    input_series:
+      - series: 'port_optics_tx_bias_ma{device="mx-1",vendor="juniper",port="xe-0/0/1"}'
+        values: "6x359 8x40"
+      - series: 'port_optics_tx_bias_ma{device="mx-1",vendor="juniper",port="xe-0/0/3"}'
+        values: "6.1x400"
+    alert_rule_test:
+      - eval_time: 380m
+        alertname: OpticBiasDrift
+        exp_alerts: []
+      - eval_time: 392m
+        alertname: OpticBiasDrift
+        exp_alerts:
+          - exp_labels:
+              severity: info
+              device: mx-1
+              vendor: juniper
+              port: xe-0/0/1
+            exp_annotations:
+              summary: "mx-1 xe-0/0/1 optic bias drift"
+
+  # 4) SD-WAN tunnels over SNMP: a tunnel that was up goes down -> TunnelDown;
+  #    two tunnels that never came up (the steady not_up count) stay silent.
+  - interval: 1m
+    input_series:
+      - series: 'device_sdwan_bfd_peers{device="vedge-52-1a2b3c4d",state="not_up"}'
+        values: "0x20 1x10"
+      - series: 'device_sdwan_bfd_peers{device="vedge-53-5e6f7a8b",state="not_up"}'
+        values: "2x30"
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: TunnelDown
+        exp_alerts: []
+      - eval_time: 25m
+        alertname: TunnelDown
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              device: vedge-52-1a2b3c4d
+              state: not_up
+            exp_annotations:
+              summary: "vedge-52-1a2b3c4d has 1 SD-WAN tunnel(s) down (BFD sessions not up), above its lowest count in the last 7 days"
+
+  # 5) The same from vManage's device counters (NMS-only installs): a rise fires,
+  #    a steady count does not.
+  - interval: 1m
+    input_series:
+      - series: 'controller_metric_device_bfd_sessions_down{device="cedge-80-9c8d7e6f",tenant_id="t1",integration_id="vm1",source_system="vmanage"}'
+        values: "1x20 3x10"
+      - series: 'controller_metric_device_bfd_sessions_down{device="cedge-81-0a1b2c3d",tenant_id="t1",integration_id="vm1",source_system="vmanage"}'
+        values: "1x30"
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: TunnelDown
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              device: cedge-80-9c8d7e6f
+              tenant_id: t1
+              integration_id: vm1
+              source_system: vmanage
+            exp_annotations:
+              summary: "cedge-80-9c8d7e6f has 3 SD-WAN tunnel(s) down (BFD sessions not up), above its lowest count in the last 7 days"
+
+  # 6) Tunnel path quality from vManage app-route buckets: one sample per 10 min,
+  #    the newest arriving 40-50 min old. The rule still sees a reading 45 min
+  #    after its timestamp, and lets it go once it is older than 90 min.
+  - interval: 10m
+    input_series:
+      - series: 'controller_metric_tunnel_latency_ms{device="10.255.255.51",tunnel="10.255.255.51:mpls-10.255.255.52:mpls",peer="10.255.255.52"}'
+        values: "200 200 200"
+      - series: 'controller_metric_tunnel_latency_ms{device="10.255.255.51",tunnel="10.255.255.51:biz-internet-10.255.255.53:biz-internet",peer="10.255.255.53"}'
+        values: "40 40 40"
+      - series: 'controller_metric_tunnel_jitter_ms{device="10.255.255.51",tunnel="10.255.255.51:mpls-10.255.255.52:mpls",peer="10.255.255.52"}'
+        values: "45 45 45"
+      - series: 'controller_metric_tunnel_loss_pct{device="10.255.255.51",tunnel="10.255.255.51:mpls-10.255.255.52:mpls",peer="10.255.255.52"}'
+        values: "5 5 5"
+    alert_rule_test:
+      - eval_time: 65m
+        alertname: TunnelLatencyHigh
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              device: 10.255.255.51
+              tunnel: "10.255.255.51:mpls-10.255.255.52:mpls"
+              peer: 10.255.255.52
+            exp_annotations:
+              summary: "Tunnel 10.255.255.51:mpls-10.255.255.52:mpls latency 200ms > SLA"
+      - eval_time: 65m
+        alertname: TunnelLatencyCritical
+        exp_alerts: []
+      - eval_time: 65m
+        alertname: TunnelJitterHigh
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              device: 10.255.255.51
+              tunnel: "10.255.255.51:mpls-10.255.255.52:mpls"
+              peer: 10.255.255.52
+            exp_annotations:
+              summary: "Tunnel 10.255.255.51:mpls-10.255.255.52:mpls jitter 45ms (voice/video risk)"
+      - eval_time: 65m
+        alertname: TunnelLossHigh
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              device: 10.255.255.51
+              tunnel: "10.255.255.51:mpls-10.255.255.52:mpls"
+              peer: 10.255.255.52
+            exp_annotations:
+              summary: "Tunnel 10.255.255.51:mpls-10.255.255.52:mpls loss 5% — SLA breach"
+      # The last reading (t=20m) is 100 min old: no longer the present.
+      - eval_time: 120m
+        alertname: TunnelLatencyHigh
+        exp_alerts: []
+      - eval_time: 120m
+        alertname: TunnelLossHigh
+        exp_alerts: []
+
+  # 7) Critical latency, and the z-score anomaly against a 6 h baseline of
+  #    10-minute buckets; a steady tunnel raises no anomaly.
+  - interval: 10m
+    input_series:
+      - series: 'controller_metric_tunnel_latency_ms{device="10.255.255.51",tunnel="10.255.255.51:mpls-10.255.255.52:mpls",peer="10.255.255.52"}'
+        values: "48 52 48 52 48 52 48 52 48 52 48 52 48 52 48 52 48 52 48 52 48 52 48 52 48 52 48 52 48 52 48 52 48 52 48 52 350"
+      - series: 'controller_metric_tunnel_latency_ms{device="10.255.255.51",tunnel="10.255.255.51:biz-internet-10.255.255.53:biz-internet",peer="10.255.255.53"}'
+        values: "48 52 48 52 48 52 48 52 48 52 48 52 48 52 48 52 48 52 48 52 48 52 48 52 48 52 48 52 48 52 48 52 48 52 48 52 50"
+    alert_rule_test:
+      - eval_time: 368m
+        alertname: TunnelLatencyCritical
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              device: 10.255.255.51
+              tunnel: "10.255.255.51:mpls-10.255.255.52:mpls"
+              peer: 10.255.255.52
+            exp_annotations:
+              summary: "Tunnel 10.255.255.51:mpls-10.255.255.52:mpls latency 350ms — SLA breach"
+      - eval_time: 368m
+        alertname: TunnelLatencyAnomaly
+        exp_alerts:
+          - exp_labels:
+              severity: info
+              device: 10.255.255.51
+              tunnel: "10.255.255.51:mpls-10.255.255.52:mpls"
+              peer: 10.255.255.52
+            exp_annotations:
+              summary: "Tunnel 10.255.255.51:mpls-10.255.255.52:mpls latency anomaly (z>3)"

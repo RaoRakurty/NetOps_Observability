@@ -182,6 +182,15 @@ func rcaFamilyEvidencePresent(f rcaActionFamily, kindCounts map[string]int, lane
 	return false
 }
 
+// rcaStepAnchoredByLeader reports whether a first step that names no evidence
+// family may still be shown: the step then speaks for the leading template's
+// own evidence, so at least one of that template's REQUIRED clauses must have
+// been satisfied in this incident. Satisfied holds required ∪ optional hits;
+// rcaNoRequiredClauseSatisfied separates an optional-only match (k = 0).
+func rcaStepAnchoredByLeader(h rcaHypEntry) bool {
+	return len(h.Satisfied) > 0 && !rcaNoRequiredClauseSatisfied(h)
+}
+
 // ---- the planner ------------------------------------------------------------------
 
 type rcaActionInput struct {
@@ -243,7 +252,8 @@ func planActions(in rcaActionInput) []rcaAction {
 	// a step whose wording interrogates a protocol family requires that
 	// family's evidence to have participated in THIS incident.
 	if len(in.Hyp.Ranking.Hypotheses) > 0 {
-		for _, step := range in.Hyp.Ranking.Hypotheses[0].Verdict.FirstSteps {
+		leader := in.Hyp.Ranking.Hypotheses[0]
+		for _, step := range leader.Verdict.FirstSteps {
 			if len(out) >= 3 {
 				break
 			}
@@ -252,6 +262,16 @@ func planActions(in rcaActionInput) []rcaAction {
 			// with an absent one (e.g. "examine the flow … verify IKE output")
 			// is cross-issue contamination and is dropped whole.
 			fams := rcaStepFamilies(step)
+			if len(fams) == 0 && !rcaStepAnchoredByLeader(leader) {
+				// A step that names no family in the table is about the
+				// template's OWN evidence (a MAC-move, VLAN, RF or DHCP step —
+				// 56 % of the catalog's first steps name no family). It is
+				// shown only when that evidence was seen: the leader has a
+				// satisfied required clause. A leader none of whose required
+				// evidence was seen (§3.3) never instructs (tracker 533; the
+				// lab's OSPF template on a configuration read).
+				continue
+			}
 			applicable := true
 			expected := ""
 			for _, f := range fams {

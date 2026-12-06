@@ -35,6 +35,11 @@ type parityFile struct {
 	SignatureTitles map[string]string `json:"signature_titles"`
 	CascadeProbes   map[string]string `json:"cascade_probes"`
 	HypothesisTitle []parityHypCase   `json:"hypothesis_titles"`
+	// KindLabels: every kind in the Go label table (kind.go) in plain words
+	// (tracker 533). labels.ts kindLabel must say the same words, and
+	// telemetry-catalog/test_kind_labels.py fails when the engine emits a
+	// kind that is not here.
+	KindLabels map[string]string `json:"kind_labels"`
 }
 
 // cascadeProbeIDs — one id per SignatureTitle cascade rung (plus the dropped
@@ -75,6 +80,10 @@ func buildParity() parityFile {
 			"src/frontend/src/components/rca/labels.ts must produce the same titles.",
 		SignatureTitles: map[string]string{},
 		CascadeProbes:   map[string]string{},
+		KindLabels:      map[string]string{},
+	}
+	for kind := range kindLabels {
+		p.KindLabels[kind] = Kind(kind)
 	}
 	for id := range sigTitle {
 		p.SignatureTitles[id] = SignatureTitle(id)
@@ -129,6 +138,16 @@ func TestLabelParityFixtureMatchesGo(t *testing.T) {
 	for id, title := range want.CascadeProbes {
 		if onDisk.CascadeProbes[id] != title {
 			diffs = append(diffs, id+" (cascade): go="+title+" fixture="+onDisk.CascadeProbes[id])
+		}
+	}
+	for kind, label := range want.KindLabels {
+		if onDisk.KindLabels[kind] != label {
+			diffs = append(diffs, kind+" (kind): go="+label+" fixture="+onDisk.KindLabels[kind])
+		}
+	}
+	for kind := range onDisk.KindLabels {
+		if _, ok := want.KindLabels[kind]; !ok {
+			diffs = append(diffs, kind+" (kind): in the fixture but no longer in the Go label table")
 		}
 	}
 	sort.Strings(diffs)
