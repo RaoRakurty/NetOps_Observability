@@ -260,6 +260,7 @@ from signals import (
     series_bucket_env_valid,
     series_bucket_s,
 )
+from significance import SHADOW as SIGNIFICANCE_SHADOW
 from synthetic_normalize import synthetic_app_signal
 from tls_ident import PeerIdentityMiddleware
 from trap_collapse import TransitionCollapser
@@ -15904,6 +15905,9 @@ def _metrics_text(health: dict | None = None) -> str:
         *admin_link_change_metric_lines(),
         *volume_context_metric_lines(),
         *cpu_context_metric_lines(),
+        # Significance PR 3 (tracker 520): the registry digest in force and the shadow
+        # "would open / would be a Problem" counters. Decide nothing.
+        *SIGNIFICANCE_SHADOW.metric_lines(),
         # Tracker 489: the CPU/memory threshold dwell (suppressed flaps, releases).
         *RESOURCE_DWELL.metric_lines(),
         # 3.9.0: shared observations skipped at a vantage's hub hop.
@@ -16689,6 +16693,9 @@ def _health_payload() -> dict:
         # tier and what it said about each episode the detector opened. Counted
         # only; nothing the engine decides with reads it.
         "seasonal_shadow": SEASONAL_SHADOW.health(),
+        # Significance PR 3 (tracker 520): the per-kind registry's digest (exported,
+        # NOT in the engine version until PR 4) and the stage [5] shadow counters.
+        "significance": SIGNIFICANCE_SHADOW.health(),
         # A4 heartbeat plane: the check table (what each check IS, and whether
         # it is still shadow) beside its counters, so the shadow rate can be
         # read against the check that produced it without a second lookup.

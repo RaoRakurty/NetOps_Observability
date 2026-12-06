@@ -94,6 +94,31 @@ func (VManageFacts) MapFacts(n NativeDeviceFacts) InventoryFacts {
 	}
 }
 
+// ControllerNodeProduct is the vendor's own product name for one of a
+// controller's OWN nodes (a control-plane role, not a managed device), keyed
+// by the integration's source system and the stored neutral role. It is the
+// name the vendor's security advisories use for that software, so the
+// advisory corpus keys both sides identically (corpus.ProductKey): a
+// controller role is matched as a platform like any other. "" when the
+// integration names no product for the role (an edge is identified by its own
+// OS, never by this).
+func ControllerNodeProduct(sourceSystem, role string) string {
+	switch strings.ToLower(strings.TrimSpace(sourceSystem)) {
+	case "vmanage":
+		// Catalyst SD-WAN control components, by their current Cisco names
+		// (formerly vManage, vSmart, vBond).
+		switch NormalizeRole(role) {
+		case RoleManager:
+			return "Cisco Catalyst SD-WAN Manager"
+		case RoleController:
+			return "Cisco Catalyst SD-WAN Controller"
+		case RoleOrchestrator:
+			return "Cisco Catalyst SD-WAN Validator"
+		}
+	}
+	return ""
+}
+
 // FactsOf reads the facts a stored controller device states. The record was
 // validated when it was stored; the role is checked against the closed set
 // again because the store is a cache (§3: never trust cached data unvalidated).
