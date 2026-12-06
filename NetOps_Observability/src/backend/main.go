@@ -710,7 +710,6 @@ type server struct {
 	providers       *integration.Registry                // inbound provider translators (registry)
 	nms             *nmsRuntime                          // NMS vendor-controller framework #95 (nil unless FEATURE_NMS_INTEGRATIONS)
 	wireless        wireless.Store                       // wireless canonical inventory #128 (always set: mem on file backend, PG on postgres)
-	wirelessActions *wirelessActionStore                 // #128 Phase 8 guarded remediation (dormant unless FEATURE_WIRELESS_ACTIONS)
 	intMetrics      *integrationMetrics                  // integration-platform Prometheus counters
 	vault           *vault.Vault                         // secret-custody envelope (dormant unless SEAL_PROVIDER set)
 	tlsSrv          *tlsServer                           // opt-in HTTPS/mTLS listener config (nil = plaintext)
@@ -1819,7 +1818,6 @@ func newServer() *server {
 	} else {
 		srv.wireless = wireless.NewMemStore()
 	}
-	srv.wirelessActions = newWirelessActionStore()
 	// BGP Operations (item 10): the watchlist is DURABLE ON BOTH BACKENDS —
 	// Postgres (migration 0035, tenant_iso FORCE-RLS) when it is active, the
 	// tenant-keyed JSON register otherwise, exactly as the alert policy store
@@ -4630,9 +4628,9 @@ func (s *server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/wireless/aps/", s.handleWirelessAPs)
 	mux.HandleFunc("/api/wireless/wlans", s.handleWirelessWLANs)
 	mux.HandleFunc("/api/wireless/bssids", s.handleWirelessBSSIDs)
-	// #128 Phase 8 guarded remediation: 404 unless FEATURE_WIRELESS_ACTIONS.
-	mux.HandleFunc("/api/wireless/actions", s.handleWirelessActions)
-	mux.HandleFunc("/api/wireless/actions/", s.handleWirelessActionItem)
+	// #128 Phase 8 guarded remediation (/api/wireless/actions) was DELETED
+	// 2026-12-06 (owner): the platform never writes to devices.
+	// TestWirelessActionsRouteDeleted keeps it from quietly returning.
 	// Platform-stack self-monitoring (platform-owner only).
 	mux.HandleFunc("/api/stack/health", s.handleStackHealth)
 	mux.HandleFunc("/api/audit", s.handleAudit)

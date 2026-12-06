@@ -1029,6 +1029,12 @@ verdict with citations. Wireless changes nothing here and must not.
 
 ## 19. Guarded remediation architecture
 
+> **DELETED 2026-12-06 (owner): no device writes.** The Phase 8 framework this
+> section designed (`wireless_actions.go`, `wireless/actions.go`, the
+> `/api/wireless/actions` routes, its Features-page switch and the approval
+> UI) was removed from the product, and the action executor is cancelled. The
+> section below is kept as the historical design record only.
+
 Nothing exists (B4). This is a build, and it is the part of the programme most
 likely to cause a customer outage if rushed.
 
@@ -1287,7 +1293,7 @@ bounded context per change) and spec §34.
 | **5** | **Multi-vendor proof.** Aruba + Mist + controllerless fixtures; the §15 matrix. | All 9 models produce correct edges **and correct absences** |
 | **6** | **Iris module + read-only tools.** | Redaction verified; tenant scoping verified |
 | **7** | **UI.** Wireless views, RF neighbourhood, client timeline. | — |
-| **8** | **Guarded remediation** (`FEATURE_WIRELESS_ACTIONS=false` default). | Five gates enforced; verification loop proven; blast radius bounded |
+| **8** | **Guarded remediation** (`FEATURE_WIRELESS_ACTIONS=false` default). **DELETED 2026-12-06 (owner): no device writes** — see §19. | Five gates enforced; verification loop proven; blast radius bounded |
 | **9** | **Live validation.** Physical fault injection on real hardware. | `live_validated` fidelity **earned**, not claimed |
 
 **Phases 1–5 are the product.** 6–8 are leverage. **Phase 9 cannot start without

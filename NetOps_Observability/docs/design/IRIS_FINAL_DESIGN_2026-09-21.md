@@ -24,6 +24,8 @@ with the cost of each option — never as an open question dressed up as a decis
 
 ---
 
+> **Note (2026-12-06, owner):** the wireless five-gate framework (`wireless_actions.go`, #128 Phase 8) was DELETED: no device writes. The five-gate *shape* lives on in `internal/irisaction` and `internal/tac`; references to the wireless implementation below are historical.
+
 ## 0. The one structural fact everything below reuses
 
 Every mechanism this codebase already has for "let a human or a customer widen what Iris knows or

@@ -51,10 +51,6 @@ The empty states mean different things:
 For the KPI tiles over the same queue, follow **KPIs in Command Center →** to
 **Overview → Home**.
 
-When the guarded wireless remediation workflow is on, proposals waiting for a
-person appear under the queue. See
-[Review a proposed wireless remediation](/infrastructure/review-a-wireless-remediation).
-
 ## Related
 
 - [Dashboards and reports](/dashboards-reports/overview) for the Command Center.

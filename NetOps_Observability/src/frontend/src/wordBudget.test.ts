@@ -376,7 +376,6 @@ describe("UI word budget — a screen states facts, it does not teach", () => {
     "pages/WanCircuits.tsx",
     "pages/wanCircuits.model.ts",
     "pages/Wireless.tsx",
-    "pages/WirelessRemediation.tsx",
     "pages/DeviceDetailPage.tsx",
     "pages/DeviceNeighbors.tsx",
     "pages/protocols/ProtocolsPage.tsx",
