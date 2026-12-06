@@ -154,7 +154,7 @@ from engine import (
     volume_context_metric_lines,
 )
 from entity_resolver import EntityResolver, identity_resolver_for
-from episodes import EpisodeDetector, sigma_floor, sigma_floor_enabled
+from episodes import EpisodeDetector, series_index, sigma_floor, sigma_floor_enabled
 from evidence_plane import (
     EVIDENCE_CLASS_DECISION,
     EVIDENCE_CLASS_HEARTBEAT,
@@ -8624,6 +8624,7 @@ async def feed_episode_detector(
     observer_type: ObserverType = ObserverType.DEVICE,
     extra_attrs: dict | None = None,
     series_source: str | None = None,
+    series_index: str = "",
 ) -> bool:
     """Stage [1]+[2]: run CUSUM over the canonical (entity, metric) series and
     persist episode signals. Identity is the canonical entity_id (device:ifName
@@ -8635,11 +8636,20 @@ async def feed_episode_detector(
     `series_source` (P6 PR-C2, set by the metric lane only while
     CORR_SERIES_ADMISSION is on): the sample's collection path, so the detector
     admits one sample per series bucket across sources and the episode records
-    the sources that fed it. None = the legacy call, byte for byte."""
+    the sources that fed it. None = the legacy call, byte for byte.
+
+    `series_index` (tracker 522, the metric lane's `episodes.series_index`): the
+    row of a multi-index series (a core, sensor or pool of the device), so each
+    row keeps its own CUSUM. "" = single-index: the legacy call, byte for byte."""
     global DEADLETTER_COUNT, DEVICE_TELEMETRY_SIGNALS
     if not CORR_SIGNALS_ENABLED or ch is None:
         return False
-    if series_source is None:
+    if series_index:
+        # source=None is the detector's own no-admission path; bucket_s is read
+        # only with a source.
+        ev = DETECTOR.observe(tenant, entity_id, metric, event_ts, value, clock_quality="unknown",
+                              source=series_source, bucket_s=series_bucket_s(), index=series_index)
+    elif series_source is None:
         ev = DETECTOR.observe(tenant, entity_id, metric, event_ts, value, clock_quality="unknown")
     else:
         ev = DETECTOR.observe(tenant, entity_id, metric, event_ts, value, clock_quality="unknown",
@@ -13047,6 +13057,12 @@ async def handle_metric(ev: dict) -> None:
         METRICS_DROPPED_NO_IDENTITY += 1
         return
     entity_id, entity_type, kind_prefix, tokens = ident
+    # Tracker 522 (stage [2]): the row of a multi-index resource series (per-core
+    # CPU, per-sensor temperature, per-pool memory). The entity stays the device;
+    # the per-series state below (episode detector, A4 watch, legacy z-score) is
+    # keyed by the row too, so rows of one metric no longer interleave. "" for
+    # every single-index series: their keys are unchanged.
+    row_index = series_index(str(ev.get("signal_family") or ""), ev.get("index"))
     if metric in UNSCORED_INTERFACE_METRICS:
         # 3.7.0 (owner 2026-11-24): interface speed is collected (VictoriaMetrics
         # has it) but never an anomaly — vManage flips loopback/system speed
@@ -13165,6 +13181,7 @@ async def handle_metric(ev: dict) -> None:
         # P6 PR-E: attrs["canon"] = {raw, basis} only when the key was rewritten
         # (None otherwise: the legacy call, byte for byte).
         extra_attrs=canon_attrs,
+        series_index=row_index,
     )
 
     # A4 heartbeat plane. The episode detector above answers "did this move?";
@@ -13176,7 +13193,7 @@ async def handle_metric(ev: dict) -> None:
     await _emit_proactive(PROACTIVE.observe_metric(
         tenant=tenant, entity_id=entity_id, metric=metric, value=value,
         ts=event_ts, observer_id=str(ev.get("device") or ""), tokens=tokens,
-        peer=str(ev.get("peer") or ""),
+        peer=str(ev.get("peer") or ""), index=row_index,
     ))
 
     # Legacy rolling z-score finding (back-compat, netops.findings). Keyed on the
@@ -13184,7 +13201,8 @@ async def handle_metric(ev: dict) -> None:
     # shared metric name, and on the VERIFIED tenant (M29b) so same-named
     # entities in different tenants never share a baseline. Superseded by the
     # episode detector above; kept until the findings surface retires.
-    z = score(tenant, entity_id, metric, value)
+    # Tracker 522: a multi-index row keeps its own z-score baseline too.
+    z = score(tenant, f"{entity_id}[{row_index}]" if row_index else entity_id, metric, value)
     if z is None:
         return
     await emit(

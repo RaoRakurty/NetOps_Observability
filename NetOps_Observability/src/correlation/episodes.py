@@ -139,6 +139,43 @@ def sigma_floor_enabled() -> bool:
 MAX_SOURCE_LEN = 64
 MAX_RUN_SOURCES = 8
 
+# Tracker 522 (coverage audit D6): a MULTI-INDEX family is one metric name with
+# several rows per device — per-core CPU (hrProcessorLoad, cpmCPUTotal, OpenConfig
+# components CPU0..n), per-FRU / per-sensor temperature (jnxOperatingTemp,
+# ciscoEnvMonTemperature, tmnxHwTemperature) and per-pool memory (jnxOperating-
+# Buffer, the derived CISCO-MEMORY-POOL percentage). Keyed (tenant, device, metric)
+# those rows INTERLEAVED in one CUSUM: a 4-core box at 90/10/10/10 % baselined on
+# the mix (a huge σ that masks a real spike on one core), and a core that moved
+# alone shifted the shared baseline under the others. The detector now keys such a
+# series by its row as well. The ENTITY is unchanged (the device: per-core CPU is
+# still the device's evidence, the node every lane grounds on); only the series
+# state and the episode's native_id carry the row. `interface` / `bgp` / `igp`
+# already fold their row into entity_id, and a `cloud_resource` sample's index IS
+# its entity, so they stay single-index here.
+MULTI_INDEX_FAMILIES = frozenset({"device_resource"})
+# Row labels that mean "the whole device" — one series per device, so it keys
+# exactly as before: an SNMP scalar GET (no row), and the SD-WAN systemStatus
+# scalars the collector labels `system` (collectors/sdwan_system.go).
+SCALAR_INDEXES = frozenset({"", "system"})
+MAX_INDEX_LEN = 64
+# The attrs key an indexed episode names its row under (producers.episode_signal).
+# Read by no template, clause or verdict: context for the reader only.
+SERIES_INDEX_ATTR = "series_index"
+
+
+def series_index(signal_family: str, index: object) -> str:
+    """The row a sample's series is keyed by, or "" for a single-index series.
+
+    Non-empty only for a MULTI_INDEX_FAMILIES sample whose wire `index` names a
+    row. Zero trust (§3): the index is device-supplied, so only its printable
+    characters are kept and it is capped (it lands in series state and in the
+    episode's native_id). "" keeps the (tenant, entity, metric) key byte for byte."""
+    if signal_family not in MULTI_INDEX_FAMILIES or not isinstance(index, (str, int)) \
+            or isinstance(index, bool):
+        return ""
+    idx = "".join(ch for ch in str(index) if ch.isprintable()).strip()[:MAX_INDEX_LEN]
+    return "" if idx in SCALAR_INDEXES else idx
+
 
 @dataclass(frozen=True)
 class EpisodeEvent:
@@ -159,6 +196,9 @@ class EpisodeEvent:
     # the CUSUM run that opened it (onset) or the run + open period (clear).
     # Empty unless series admission is on (the caller passed `source=`).
     sources: frozenset[str] = frozenset()
+    # Tracker 522: the row of a multi-index series (`series_index`); "" for
+    # every single-index series, whose event is unchanged.
+    index: str = ""
 
 
 @dataclass
@@ -244,7 +284,7 @@ class _SeriesState:
 
 
 class EpisodeDetector:
-    """Per-(tenant, entity, metric) CUSUM episode state machine.
+    """Per-(tenant, entity, metric[, index]) CUSUM episode state machine.
 
     Deterministic: same ordered (ts, value) stream ⇒ same events. No wall-clock
     reads — event time only (replay contract).
@@ -262,7 +302,9 @@ class EpisodeDetector:
         # than losing the process. An OPEN episode is never the LRU victim
         # unless every series is open.
         self._max_series = max_series if max_series is not None else MAX_SERIES
-        self._state: OrderedDict[tuple[str, str, str], _SeriesState] = OrderedDict()
+        # (tracker 522) A multi-index series adds its row:
+        # (tenant, entity, metric, index).
+        self._state: OrderedDict[tuple[str, ...], _SeriesState] = OrderedDict()
         self.evicted = 0
         # P6 PR-C2: samples refused because a DIFFERENT source already filled
         # that (series, bucket) — /healthz ingest.series_cross_source_dropped.
@@ -289,6 +331,7 @@ class EpisodeDetector:
         *,
         source: str | None = None,
         bucket_s: float = DEFAULT_INTERVAL_S,
+        index: str = "",
     ) -> EpisodeEvent | None:
         """Feed one sample; returns an EpisodeEvent on onset/clear, else None.
 
@@ -300,15 +343,21 @@ class EpisodeDetector:
         (`cross_source_dropped`). A source's own samples are always admitted,
         so its jitter is never mistaken for a duplicate. A refused sample
         touches nothing but the LRU order: not the baseline, not the interval
-        estimate, not the CUSUM."""
+        estimate, not the CUSUM.
+
+        `index` (tracker 522): the row of a multi-index series
+        (`series_index`), so the per-core / per-sensor / per-pool rows of one
+        metric each keep their own baseline and CUSUM. "" = single-index: the
+        (tenant, entity, metric) key, byte for byte."""
         key = (tenant_id, entity_id, metric)
-        st = self._state.get(key)
+        skey: tuple[str, ...] = (*key, index) if index else key
+        st = self._state.get(skey)
         if st is None:
             st = _SeriesState()
-            self._state[key] = st
+            self._state[skey] = st
             self._evict_if_needed()
         else:
-            self._state.move_to_end(key)          # LRU touch
+            self._state.move_to_end(skey)         # LRU touch
         src: str | None = None
         if source is not None:
             if not bucket_s > 0.0:
@@ -350,8 +399,8 @@ class EpisodeDetector:
         z = (value - mean) / std
 
         if st.open:
-            return self._while_open(st, key, ts, value, z, src)
-        return self._while_closed(st, key, ts, value, z, src, std_eff)
+            return self._while_open(st, key, ts, value, z, src, index)
+        return self._while_closed(st, key, ts, value, z, src, std_eff, index)
 
     @staticmethod
     def _note_source(st: _SeriesState, src: str | None) -> None:
@@ -366,7 +415,7 @@ class EpisodeDetector:
     def _while_closed(
         self, st: _SeriesState, key: tuple[str, str, str],
         ts: datetime, value: float, z: float, src: str | None = None,
-        std_eff: float | None = None,
+        std_eff: float | None = None, index: str = "",
     ) -> EpisodeEvent | None:
         pos_was = st.s_pos > 0.0
         neg_was = st.s_neg > 0.0
@@ -420,7 +469,7 @@ class EpisodeDetector:
                 onset_uncertainty_s=uncertainty, value=value,
                 baseline=st.frozen_mean, deviation=z,
                 peak_deviation=st.peak, integral=st.integral,
-                sources=frozenset(st.run_sources),
+                sources=frozenset(st.run_sources), index=index,
             )
 
         st.push(value)  # below threshold: sample joins the baseline
@@ -431,6 +480,7 @@ class EpisodeDetector:
     def _while_open(
         self, st: _SeriesState, key: tuple[str, str, str],
         ts: datetime, value: float, z: float, src: str | None = None,
+        index: str = "",
     ) -> EpisodeEvent | None:
         self._note_source(st, src)
         st.peak = max(st.peak, abs(z))
@@ -451,7 +501,7 @@ class EpisodeDetector:
                 value=value, baseline=st.frozen_mean, deviation=z,
                 peak_deviation=st.peak, integral=st.integral,
                 clear_ts=clear_ts,
-                sources=frozenset(st.run_sources),
+                sources=frozenset(st.run_sources), index=index,
             )
             # Reset for the next episode; recovered samples re-seed the baseline.
             st.open = False

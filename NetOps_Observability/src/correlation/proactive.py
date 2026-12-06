@@ -485,13 +485,23 @@ class ProactiveMonitor:
     def observe_metric(
         self, *, tenant: str, entity_id: str, metric: str, value: float,
         ts: datetime, observer_id: str, tokens: tuple[str, ...] = (),
-        peer: str = "",
+        peer: str = "", index: str = "",
     ) -> tuple[ProactiveEvent, ...]:
         """A canonical metric sample. Returns the events the caller may act on
-        — EMPTY for every shadow check, whose firing is counted and dropped."""
+        — EMPTY for every shadow check, whose firing is counted and dropped.
+
+        `index` (tracker 522): the row of a multi-index series
+        (`episodes.series_index`: a core, sensor or pool). Each row keeps its
+        own watch — interleaved, one core's good sample reset another core's
+        dwell on the same poll — while the event still reports the device,
+        exactly as an adjacency's watch is per peer. "" = unchanged."""
         checks = CHECKS_BY_TRIGGER.get(metric)
         if not checks:
             return ()
+        if index:
+            return self._advance(checks, tenant, f"{entity_id}[{index}]", value, ts,
+                                 observer_id, tokens, peer, metric,
+                                 report_entity=entity_id)
         return self._advance(checks, tenant, entity_id, value, ts,
                              observer_id, tokens, peer, metric)
 
