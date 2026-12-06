@@ -331,36 +331,128 @@ export function kindMeta(kind: string): { modality: string; source: string } {
 // Friendly NOC names for the engine's signal kinds. Used everywhere a kind is
 // shown to an operator (timeline labels, marker panel, tooltips). Debug surfaces
 // that need the exact engine kind use the raw `kind` string directly instead.
-const KIND_NOC: Record<string, string> = {
-  probe_rtt_anomaly: "Slower response", probe_latency_departure: "Response-time change",
-  probe_loss: "Packet loss", dns_latency_high: "Slow DNS", dns_failure_rate: "DNS failures",
-  // Go noclabel.Kind wording (RCA document v2 §3.1): a counter/rate departure,
-  // NOT a state change — the observed condition that titles P-3E0400.
-  if_metric_anomaly: "Interface metric anomaly", if_util_high: "High link utilization",
-  device_alarm: "Device alarm", mac_flap: "MAC address flap",
-  if_errors: "Interface errors", metric_anomaly: "Metric change",
-  if_discards: "Interface discards", if_crc: "Interface CRC errors",
+// Every engine evidence kind in plain words — word for word the Go table
+// (backend/internal/noclabel/kind.go), which is the definition: the server
+// titles an unmatched case by its observed kind and the page must say the same
+// words (tracker 533: bgp_state_anomaly read "BGP state change" here and "BGP
+// neighbor change" on the PDF). labels.parity.test.ts pins every entry to
+// src/contracts/noc_label_parity.json, generated from Go.
+export const KIND_NOC: Readonly<Record<string, string>> = {
+  // routing
+  bgp_adjacency_change: "BGP neighbor change",
+  bgp_state_anomaly: "BGP neighbor change",
+  bgp_peer_down: "BGP neighbor down",
+  bgp_peer_flap: "BGP neighbor flap",
+  bgp_route_churn: "BGP route churn",
+  bgp_path_change: "Route change",
+  bgp_origin_change: "Route origin changed",
+  bgp_transit_change: "Upstream transit changed",
+  bgp_visibility_loss: "Route visibility loss",
+  bgp_rpki_invalid: "Route origin not authorised (RPKI invalid)",
+  bgp_bogon_seen: "Route for a reserved address range (bogon)",
+  ospf_adjacency_change: "OSPF neighbor change",
+  isis_adjacency_change: "IS-IS neighbor change",
+  routing_adjacency_change: "Routing neighbor change",
+  igp_state_anomaly: "IGP neighbor state change",
+  bfd_session_flap: "BFD session flap",
+  bfd_admin_down: "BFD session administratively down",
+  // link and layer 2
+  link_state_change: "Link up/down",
+  lldp_neighbor_change: "Neighbor change",
+  stp_topology_change: "Spanning-tree change",
+  topology_change: "Topology change",
+  mac_flap: "MAC address flap",
+  evpn_mac_move: "EVPN MAC move",
+  fhrp_state_change: "Gateway redundancy change (HSRP/VRRP)",
+  vtep_state_change: "VXLAN tunnel endpoint change",
+  // interface counters
+  if_errors: "Interface errors",
+  if_discards: "Interface discards", // ENGINE_SEMVER 3.7.0 kind split
+  if_crc: "Interface CRC errors",
+  // a counter/rate departure on an interface, NOT a state change (RCA v2
+  // §3.1: the observed condition that titles P-3E0400)
+  if_metric_anomaly: "Interface metric anomaly",
   if_state_anomaly: "Interface state change",
-  device_resource_anomaly: "Device CPU/memory change", qos_drops: "QoS drops",
-  device_cpu_context: "Device CPU (expected high)",
-  link_state_change: "Link up/down", lldp_neighbor_change: "Neighbor change",
-  bgp_adjacency_change: "BGP neighbor change", bgp_state_anomaly: "BGP state change",
-  bgp_path_change: "Route change", ospf_adjacency_change: "OSPF neighbor change",
-  flow_volume_anomaly: "Traffic volume change", lb_5xx: "Gateway errors",
-  cloud_gw_anomaly: "Cloud gateway change", cloud_health_event: "Cloud health event",
-  tunnel_degraded: "Tunnel degraded", tunnel_flap: "Tunnel flap",
-  // Cloud App Observability kinds (#81 P3G) — operator language for the cloud plane.
-  cloud_health: "Cloud app health event", cloud_resource_health: "Cloud resource health change",
-  cloud_metric: "Cloud metric change", database_metric: "Database metric change",
-  cloud_flow_log: "Cloud flow-log change", cloud_lb_log: "Load-balancer error rate",
-  cloud_change: "Cloud configuration change", cloud_audit: "Cloud audit event",
-  security_policy_change: "Security policy change",
+  if_util_high: "High link utilization",
+  qos_drops: "QoS drops",
+  metric_anomaly: "Metric change",
+  // device
+  device_alarm: "Device alarm", // never a routing or link event (§3.7)
+  device_config_change: "Device config change",
+  device_resource_anomaly: "Device CPU/memory change",
+  device_cpu_context: "Device CPU (expected high)", // tracker 489: context, not a cause
+  device_restart: "Device restart",
+  clock_skew: "Clock out of sync",
+  login_activity: "Admin login activity",
+  sot_drift: "Inventory drift",
+  // SD-WAN controller and overlay
+  controller_alarm: "Controller alarm",
+  controller_activity: "Controller activity",
+  controller_policy_change: "Controller policy change",
+  controller_control_connection_loss: "Controller connection lost",
+  controller_device_unreachable: "Device unreachable from the controller",
+  controller_bfd_down: "BFD session down (controller view)",
+  controller_tunnel_state: "Tunnel state change (controller view)",
+  tloc_change: "SD-WAN transport change",
+  tunnel_degraded: "Tunnel degraded",
+  tunnel_flap: "Tunnel flap",
+  tunnel_down: "Tunnel down",
   ipsec_tunnel_status: "IPsec/IKE tunnel state",
   ipsec_underlay_status: "Underlay path check (gateway to peer)",
-  // Security evidence-class kinds (T2b). The lane discriminator IS the kind; the
-  // producing rule/control identity rides in attrs.
-  security_posture: "Security posture finding", security_exposure: "Exposure finding",
+  ipsec_rekey: "IPsec rekey",
+  // traffic flow
+  flow_volume_anomaly: "Traffic volume change",
+  // active checks
+  probe_loss: "Packet loss",
+  probe_rtt_anomaly: "Response-time change",
+  probe_latency_departure: "Response-time change",
+  dns_latency_high: "Slow DNS",
+  dns_failure_rate: "DNS failures",
+  synthetic_icmp_loss: "Ping loss",
+  synthetic_dns_fail: "DNS lookup failed",
+  synthetic_tcp_connect_fail: "TCP connection failed",
+  synthetic_tcp_probe_fail: "TCP check failed",
+  synthetic_tls_fail: "TLS handshake failed",
+  synthetic_http_fail: "Web check failed",
+  synthetic_http_4xx: "Web check client errors (4xx)",
+  synthetic_http_5xx: "Web check server errors (5xx)",
+  synthetic_http_latency_high: "Slow web response",
+  synthetic_timeout: "Check timed out",
+  fqdn_probe_fail: "Name-based check failed",
+  synthetic_cert_expired: "Certificate expired",
+  synthetic_cert_expiring: "Certificate expiring soon",
+  active_verification_result: "Verification check result",
+  active_verification_healthy: "Verification check passed",
+  // application and load balancer
+  app_error_rate_high: "Application error rate high",
+  app_latency_high: "Slow application response",
+  lb_5xx: "Gateway errors",
+  lb_4xx_high: "Load-balancer client errors (4xx)",
+  lb_target_unhealthy: "Load-balancer target unhealthy",
+  // cloud
+  cloud_health: "Cloud app health event",
+  cloud_health_event: "Cloud health event",
+  cloud_resource_health: "Cloud resource health change",
+  cloud_resource_anomaly: "Cloud resource change",
+  cloud_metric: "Cloud metric change",
+  cloud_gw_anomaly: "Cloud gateway change",
+  database_metric: "Database metric change",
+  cloud_flow_log: "Cloud flow-log change",
+  cloud_lb_log: "Load-balancer error rate",
+  cloud_dns_log: "Cloud DNS errors",
+  cloud_waf_log: "Web firewall blocks",
+  cloud_change: "Cloud configuration change",
+  cloud_audit: "Cloud audit event",
+  // wireless
+  wireless_ap_down: "Access point down",
+  wireless_ap_join_flap: "Access point rejoining repeatedly",
+  wireless_radio_down: "Access point radio down",
+  // security (stored rows only since ENGINE_SEMVER 3.12.0; never a title)
+  security_posture: "Security hardening finding",
+  security_exposure: "Security exposure finding",
   security_signal: "Security detection",
+  security_policy_change: "Security policy change",
+  // Clause names the engine writes for discriminators — not kinds; page-only.
   // tracker 385: how the engine names the discriminator that rules out a link fault.
   "link_state_change[link_cause=admin]": "Interface shut down by an operator",
   // SD-WAN controller fan-in (2026-11-11): the structure-conditioned discriminator

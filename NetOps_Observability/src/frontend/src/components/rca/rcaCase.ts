@@ -249,6 +249,35 @@ export interface CaseEventExtras {
 /** One server-planned next action, as the page shows it. */
 export interface GatedAction { action: string; purpose?: string }
 
+/**
+ * The incident lifecycle the page shows. An open object is active, or
+ * recovering when the server says so (its own-entity recovery rule). A CLOSED
+ * object takes the server's own word (tracker 533): "recovered" only when the
+ * server saw recovery evidence, "no_longer_observed" when the observations
+ * stopped without any — quiet is not recovered. Without the server's word a
+ * closed object is only "closed": the page never claims a recovery it was not
+ * told about.
+ */
+export type IncidentLifecycle = "active" | "recovering" | "recovered" | "no_longer_observed" | "merged" | "closed";
+
+/** The lifecycle in NOC words — the server's rcaIncidentWords, short form. */
+export const INCIDENT_WORDS: Readonly<Record<IncidentLifecycle, string>> = {
+  active: "Active",
+  recovering: "Recovering",
+  recovered: "Recovered",
+  no_longer_observed: "No longer observed",
+  merged: "Merged into another case",
+  closed: "Closed",
+};
+
+export function incidentLifecycle(objState: string | undefined, serverState: string | undefined): IncidentLifecycle {
+  const obj = (objState ?? "").trim();
+  if (obj === "open") return serverState === "recovering" ? "recovering" : "active";
+  if (serverState === "recovered" || serverState === "no_longer_observed") return serverState;
+  if (serverState === "merged" || serverState === "superseded" || obj === "merged" || obj === "superseded") return "merged";
+  return "closed";
+}
+
 const INCIDENT_STATES = new Set(["active", "recovering", "recovered", "no_longer_observed", "closed", "merged", "superseded"]);
 const MAX_GATED_ACTIONS = 8;
 const MAX_ACTION_CHARS = 300;
@@ -852,14 +881,16 @@ export function buildRcaCase(timeline: CorrTimeline, obj: CorrObject, _seams: Re
   if (serverTitle) title = serverTitle;
 
   const confidence = confirmed ? "High" : attachedCount >= 2 ? "Medium" : "Low";
-  // lifecycle (user state model): active → recovering → recovered (object
-  // closed). Drives the RCA-state badge + the MONITOR decision. "Recovering" is
-  // the SERVER's assessment (states.incident): recovery evidence about the
-  // case's own entities passed its recovery gate. A clear anywhere in the window
-  // is not enough — the window carries other devices' clears too. Without the
-  // server's assessment the page claims no recovery (significance PR 2).
-  const lifecycle: "active" | "recovering" | "recovered" = obj.state !== "open" ? "recovered"
-    : extras?.incidentState === "recovering" ? "recovering" : "active";
+  // lifecycle (user state model): active → recovering → recovered | no longer
+  // observed (object closed). Drives the incident pill + the decision.
+  // "Recovering" is the SERVER's assessment (states.incident): recovery
+  // evidence about the case's own entities passed its recovery gate. A clear
+  // anywhere in the window is not enough — the window carries other devices'
+  // clears too (significance PR 2). A closed case reads the server's word too:
+  // a case that went quiet without recovery evidence is "No longer observed",
+  // never "Recovered" (tracker 533). Without the server's assessment the page
+  // claims no recovery.
+  const lifecycle = incidentLifecycle(obj.state, extras?.incidentState);
   // (The old single "RCA state" badge conflated lifecycle with analysis maturity;
   // the pills below now carry Incident and Analysis as independent dimensions.)
 
@@ -982,8 +1013,15 @@ export function buildRcaCase(timeline: CorrTimeline, obj: CorrObject, _seams: Re
   // ticket decision → exact global NOC phrase (consistent wording across the app).
   // confirmed → OPEN; cleared/recovered with no impact → MONITOR; >=2 aligned but
   // unconfirmed streams → INVESTIGATE; otherwise → HOLD.
-  const decisionKind: "open" | "monitor" | "investigate" | "hold" =
-    confirmed ? "open" : lifecycle === "recovered" ? "monitor" : streamCount >= 2 ? "investigate" : "hold";
+  // A closed case that went quiet without recovery evidence is watched, but the
+  // decision never says it cleared (tracker 533).
+  const decisionKind: "open" | "monitor" | "quiet" | "closed" | "merged" | "investigate" | "hold" =
+    confirmed ? "open"
+      : lifecycle === "recovered" ? "monitor"
+        : lifecycle === "no_longer_observed" ? "quiet"
+          : lifecycle === "merged" ? "merged"
+            : lifecycle === "closed" ? "closed"
+              : streamCount >= 2 ? "investigate" : "hold";
   // Who is affected — read ONLY from impact evidence (or the server report's
   // impact axes), never from the verdict (owner review 2026-11-11, gap 1).
   const affectedSites: string[] = (() => {
@@ -998,6 +1036,9 @@ export function buildRcaCase(timeline: CorrTimeline, obj: CorrObject, _seams: Re
     open: `OPEN INCIDENT — the fault is confirmed by independent evidence from two sources. ${impactLine} Assign ownership and begin restoration workflow.`,
     investigate: "INVESTIGATE — evidence is aligned but not independently confirmed. Work the \"What would confirm it\" list before opening a customer incident.",
     monitor: "MONITOR — the triggering anomaly has cleared and no customer-impacting evidence was observed within available telemetry coverage. Auto-closes after the monitoring window if there is no recurrence and no customer-impact evidence.",
+    quiet: "MONITOR — the anomaly is no longer observed, but no recovery evidence was captured, so recovery is not confirmed. Reopens if the same condition recurs.",
+    closed: "MONITOR — this case is closed. Whether a recovery was observed is not known yet. Reopens if the same condition recurs.",
+    merged: "MERGED — this case was merged into another. Monitoring, ticketing and restoration continue on the surviving case.",
     hold: `HOLD — not confirmed. ${impactLine} Auto-ticketing remains on hold until independent evidence confirms the fault.`,
   };
 
@@ -1023,6 +1064,12 @@ export function buildRcaCase(timeline: CorrTimeline, obj: CorrObject, _seams: Re
   const routeWhat = routeLabel
     ? `${/^[A-Z][a-z]/.test(routeLabel) ? "a " + routeLabel.charAt(0).toLowerCase() + routeLabel.slice(1) : (/^[AEIOU]/.test(routeLabel) ? "an " : "a ") + routeLabel}`
     : "a routing/link change";
+  // The names "What would confirm it" may take its protocol from (tracker 533).
+  const leaderSpeaks = headlineId !== "undetermined" && !(headline && noRequiredClauseSatisfied(headline));
+  const attachedKinds = [...new Set(timeline.signals
+    .filter((s) => s.attached && !s.kind.endsWith("_clear") && !isSecurityModality(s.modality_class) && !isStandingFindingKind(s.kind))
+    .map((s) => s.kind))].sort();
+  const confirmNames = [leaderSpeaks ? headlineId : "", routeKind, observedKind, ...attachedKinds];
   const why: WhyLine[] = [{
     tone: "orange", label: "What the evidence shows",
     text: (hasDevice && hasRouting) ? (routingFromController
@@ -1047,9 +1094,13 @@ export function buildRcaCase(timeline: CorrTimeline, obj: CorrObject, _seams: Re
     tone: "blue", label: "What would confirm it",
     text: dominant === "active_probe" && !hasControlPlane && !hasDevice
       ? "Identify whether the checks failed during DNS, TCP, TLS, or HTTP; validate vantage independence; and compare the incident window with real-user traffic, load-balancer health, application errors, and network telemetry."
-      // Named for the protocol the case is about — the headline, then the
-      // title, then the routing signal (confirmAdvice.ts, ticket P-5B357F).
-      : confirmAdvice(confirmProtocol(headlineId !== "undetermined" ? headlineId : "", title, routeKind), hasDevice),
+      // Named for the protocol the case is about (confirmAdvice.ts, ticket
+      // P-5B357F) — and only one this case carries (tracker 533): the leader
+      // when some of its required evidence was seen (what it still misses is
+      // explicitly missing for this case), then the evidence actually attached.
+      // A leader none of whose required evidence was seen (§3.3) and the title
+      // (which may carry that leader as a suffix) never name the protocol.
+      : confirmAdvice(confirmProtocol(...confirmNames), hasDevice),
   });
 
   // ── blast radius, ONE source of truth (2026-09-02). The engine's `affected`
@@ -1370,7 +1421,9 @@ export function buildRcaCase(timeline: CorrTimeline, obj: CorrObject, _seams: Re
     // the lifecycle pill. "Recovered" is an incident state, never an analysis.
     pills: [
       { tone: phraseTone, text: confidencePhraseText },
-      { tone: "orange", text: `Incident: ${lifecycle === "recovered" ? "Recovered" : lifecycle === "recovering" ? "Recovering" : "Active"}` },
+      // Quiet, closed-unknown and merged are neutral: absence of data never
+      // renders as health or as an active fault (the server's gray/blue).
+      { tone: lifecycle === "no_longer_observed" || lifecycle === "closed" || lifecycle === "merged" ? "gray" : "orange", text: `Incident: ${INCIDENT_WORDS[lifecycle]}` },
     ],
     decision: { tone: confirmed ? "confirmed" : "", text: DECISION_TEXT[decisionKind] },
     verdictState, ruledOut, whyNot,
