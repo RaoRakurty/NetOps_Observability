@@ -2132,6 +2132,11 @@ WATCHDOG_NTFY_TOPIC=
 # low-health components open no object, and an object records why it is a
 # Problem (default off until the acceptance gates pass).
 #CORR_SIGNIFICANCE=0
+# CORR_PROACTIVE_LIVE lists the proactive (sustained-state) checks allowed to
+# raise evidence, by check id. Empty by default: every check only counts. A
+# check goes live only once a release makes it promotable AND
+# CORR_SIGNIFICANCE is on; anything else is refused and logged at start-up.
+#CORR_PROACTIVE_LIVE=
 
 # Device-side ingestion ports (host-side, mapped into the syslog-ng /
 # goflow2 containers). Use standard ports (514, 2055, 4739, 6343) on

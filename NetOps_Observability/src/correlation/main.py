@@ -86,7 +86,7 @@ import log_redact
 import signals
 from aggregation import AGG_EVICT_REASONS, AggPlane, DeltaClass
 from app_producers import app_identity_from_event
-from bgp_session_admission import BgpSessionAdmission
+from bgp_session_admission import BGP_STATE_METRICS, BgpSessionAdmission
 from canon import (
     AXES as CANON_AXES,
 )
@@ -187,10 +187,22 @@ from path_graph import (
     path_hop_hub_skipped_total,
 )
 from proactive import (
+    CHECKS as PROACTIVE_CHECKS,
+)
+from proactive import (
     ProactiveEvent,
     ProactiveMonitor,
     proactive_signal,
     proactive_stats,
+)
+from proactive import (
+    is_live as proactive_is_live,
+)
+from proactive import (
+    live_refusal_counts as proactive_live_refusal_counts,
+)
+from proactive import (
+    live_status as proactive_live_status,
 )
 from producers import (
     BGP_NOT_A_SESSION_FAILURE,
@@ -1612,6 +1624,29 @@ if identity_canon_requested() and not identity_canon_enabled():
 elif identity_canon_enabled():
     log.info("identity canonicalisation ON (CORR_IDENTITY_CANON): event-lane entities and "
              "metric series keys are rewritten to the tenant's canonical spelling")
+
+
+def log_proactive_live_switch() -> dict:
+    """Significance PR 5a (tracker 520, D1): say at start-up which A4 checks are
+    live and refuse, loudly, every requested id that is not — unknown, not yet in
+    proactive.PROMOTABLE, or held back because CORR_SIGNIFICANCE is off. Returns
+    the status it logged (tests read it)."""
+    status = proactive_live_status()
+    for ref in status["refused"]:
+        log.error("%s names %s, which stays shadow (refused: %s)",
+                  status["env"], ref["check_id"], ref["reason"])
+    if status["overflow"]:
+        log.error("%s names %d ids past the readable bound; they are refused as unknown",
+                  status["env"], status["overflow"])
+    log.info("A4 proactive checks: live=%s promotable=%s requested=%s significance=%s",
+             ",".join(status["live"]) or "none",
+             ",".join(status["promotable"]) or "none",
+             ",".join(status["requested"]) or "none",
+             "on" if status["significance_enabled"] else "off")
+    return status
+
+
+log_proactive_live_switch()
 CATALOG = builtin_catalog()
 
 # Evidence window: every canonical Signal written to the spine also lands here
@@ -8641,7 +8676,7 @@ async def engine_loop() -> None:
         # AFTER the object sweep and in its own try — a dwell timer must never
         # be the reason correlation stops.
         try:
-            await _emit_proactive(PROACTIVE.sweep(datetime.now(timezone.utc)))
+            await proactive_sweep(datetime.now(timezone.utc))
         except Exception:
             log.exception("proactive sweep failed (observable, §10; loop continues)")
         # Tracker 489: release the CPU/memory threshold raises whose dwell expired
@@ -8667,14 +8702,36 @@ def release_resource_dwell() -> int:
     return len(released)
 
 
+async def proactive_sweep(now: datetime) -> int:
+    """One A4 sweep from the engine loop: emit what the sweep fired (only live
+    checks produce events), then log every named shadow firing since the last
+    drain — the metric lane's as well as the sweep's. Returns the number of
+    shadow firings logged."""
+    await _emit_proactive(PROACTIVE.sweep(now))
+    return log_proactive_shadow_hits()
+
+
+def log_proactive_shadow_hits() -> int:
+    """Significance PR 5a (C24): drain the monitor's bounded shadow-hit log and
+    write one structured line per firing, so a shadow check's hits can be
+    adjudicated entity by entity before it is promoted. Values are already
+    log-safe (proactive.log_safe); nothing beyond the device / entity id."""
+    hits = PROACTIVE.drain_shadow_fired()
+    for h in hits:
+        log.info("proactive shadow hit: check_id=%s phase=%s tenant=%s entity=%s held_s=%.0f",
+                 h.check_id, h.phase, h.tenant_id or "-", h.entity_id, h.held_s)
+    return len(hits)
+
+
 async def _emit_proactive(events: tuple[ProactiveEvent, ...]) -> None:
-    """Persist + buffer the signals a PROMOTED proactive check produced.
+    """Persist + buffer the signals a LIVE proactive check produced.
 
     While every check is shadow this is called with an empty tuple on every
     path, which is the point: the wiring is live and exercised, and promotion
-    is the one-line flag flip `proactive.PROMOTION` describes rather than a
-    second change to main.py under time pressure. Tested against a
-    deliberately-promoted check in test_proactive_checks_a4.py.
+    is the switch `proactive.is_live` describes (PROMOTABLE, CORR_PROACTIVE_LIVE,
+    CORR_SIGNIFICANCE) rather than a second change to main.py under time
+    pressure. Tested against a deliberately-promoted check in
+    test_proactive_checks_a4.py and test_proactive_promotion_pr5.py.
 
     Same lane discipline as every other producer here: batched to
     corr_signals, then admitted to the window through `agg_admit` /
@@ -13293,6 +13350,24 @@ async def handle_metric(ev: dict) -> None:
         METRICS_SERIES_UNIT_REJECTED += 1
         return
 
+    # Significance PR 5a (C14): the A4 plane reads a BGP peer's FSM state BEFORE
+    # the tracker-495 admission below. That admission keeps a never-established
+    # peer away from CUSUM (an idle <-> active move is not a flap), and it used to
+    # return before A4 too — so `proactive.bgp.not_established` was starved of
+    # exactly the peer it exists for (0 shadow hits on the lab against two peers
+    # stuck the whole week). The value, entity and tokens are the ones the later
+    # call would have seen (the state metric is not a counter and carries no
+    # admin cause); the later call skips it. With every check shadow this moves
+    # only the A4 counters and the named shadow-hit log.
+    proactive_fed = False
+    if metric in BGP_STATE_METRICS:
+        await _emit_proactive(PROACTIVE.observe_metric(
+            tenant=tenant, entity_id=entity_id, metric=metric, value=value,
+            ts=event_ts, observer_id=str(ev.get("device") or ""), tokens=tokens,
+            peer=str(ev.get("peer") or ""), index=row_index,
+        ))
+        proactive_fed = True
+
     # Tracker 495 (stage [1]): only an ESTABLISHED session going down is a BGP
     # session failure (owner, tracker 387) — the trap and controller lanes already
     # withhold a never-established down. A peer whose FSM-state series has never
@@ -13343,12 +13418,14 @@ async def handle_metric(ev: dict) -> None:
     # CUSUM baseline structurally cannot, because a box that has been at 97 %
     # CPU all week has 97 % as its baseline. Cheap on the hot path: one dict
     # lookup on the metric name, and every metric that is not one of the three
-    # the plane watches returns immediately.
-    await _emit_proactive(PROACTIVE.observe_metric(
-        tenant=tenant, entity_id=entity_id, metric=metric, value=value,
-        ts=event_ts, observer_id=str(ev.get("device") or ""), tokens=tokens,
-        peer=str(ev.get("peer") or ""), index=row_index,
-    ))
+    # the plane watches returns immediately. A BGP state sample was already fed
+    # before the admission (C14, above).
+    if not proactive_fed:
+        await _emit_proactive(PROACTIVE.observe_metric(
+            tenant=tenant, entity_id=entity_id, metric=metric, value=value,
+            ts=event_ts, observer_id=str(ev.get("device") or ""), tokens=tokens,
+            peer=str(ev.get("peer") or ""), index=row_index,
+        ))
 
     # Legacy rolling z-score finding (back-compat, netops.findings). Keyed on the
     # canonical entity_id so per-interface/per-peer series don't collide on a
@@ -15482,7 +15559,25 @@ def _metrics_text(health: dict | None = None) -> str:
         "# HELP corr_proactive_watch_evictions_total Watches dropped at the cardinality cap.",
         "# TYPE corr_proactive_watch_evictions_total counter",
         f"corr_proactive_watch_evictions_total {PROACTIVE.evicted}",
+        "# HELP corr_proactive_shadow_fired_dropped_total Named shadow firings dropped from the bounded log between two drains (C24).",
+        "# TYPE corr_proactive_shadow_fired_dropped_total counter",
+        f"corr_proactive_shadow_fired_dropped_total {PROACTIVE.shadow_fired_dropped}",
+        # Significance PR 5a (D1): which checks are LIVE right now (promotable in
+        # code AND named in CORR_PROACTIVE_LIVE AND CORR_SIGNIFICANCE on), and the
+        # requested ids that are not, by closed reason. Bounded: check_id comes from
+        # the fixed table, reason from proactive.REFUSAL_REASONS.
+        "# HELP corr_proactive_check_live 1 when the proactive check emits signals (PROMOTABLE, CORR_PROACTIVE_LIVE and CORR_SIGNIFICANCE all hold).",
+        "# TYPE corr_proactive_check_live gauge",
     ]
+    for _check in PROACTIVE_CHECKS:
+        lines.append(f'corr_proactive_check_live{{check_id="{_check.check_id}"}} '
+                     f'{1 if proactive_is_live(_check.check_id) else 0}')
+    lines += [
+        "# HELP corr_proactive_live_refused Ids in CORR_PROACTIVE_LIVE that stay shadow, by reason (unknown, not_promotable, significance_off).",
+        "# TYPE corr_proactive_live_refused gauge",
+    ]
+    for _reason, _n in sorted(proactive_live_refusal_counts().items()):
+        lines.append(f'corr_proactive_live_refused{{reason="{_reason}"}} {_n}')
     lines += [
         # The unclassified safety nets (#80 §4). Rising against a flat typed
         # rate = the estate started emitting something the parser cannot read.
@@ -16863,12 +16958,16 @@ def _health_payload() -> dict:
         # A4 heartbeat plane: the check table (what each check IS, and whether
         # it is still shadow) beside its counters, so the shadow rate can be
         # read against the check that produced it without a second lookup.
+        # Significance PR 5a: `live_switch` (promotable / requested / live /
+        # refused with reasons / CORR_SIGNIFICANCE) and the named shadow-hit log.
         "proactive": {
             **proactive_stats(),
             "open_watches": PROACTIVE.open_watches(),
             "watches": len(PROACTIVE),
             "watch_evictions": PROACTIVE.evicted,
             "signals": PROACTIVE_SIGNALS,
+            "shadow_fired_pending": len(PROACTIVE.shadow_fired),
+            "shadow_fired_dropped": PROACTIVE.shadow_fired_dropped,
         },
         # A7: is the fidelity weighting rule in force, and what has it done?
         # `capped_objects` counts RCA objects whose verdict the rule held at

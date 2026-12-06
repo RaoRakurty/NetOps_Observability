@@ -516,6 +516,34 @@ unchanged. D14
 with `CORR_SIGNIFICANCE` on `build_nodes` skips them (`significance.CLEAR_ROW_KINDS`); off
 they are still live nodes; the rename is tracker 528. Stage [5] rule and shadow: §2.
 
+**A4 proactive plane (`proactive.py`, a dwell side-plane beside [2]; its output is a [1]
+signal).** Eight checks ask "is it STILL bad, for ≥ 300 s?" of a state the engine otherwise
+sees only as a transition: BGP below established, OSPF short of Full, IS-IS not up (each on the
+polled metric lane and on the syslog/trap adjacency lane), CPU / memory ≥ 90 %. Watches are
+keyed (tenant, entity, check), LRU-bounded, expire after 3600 s of silence, are not persisted,
+and the adjacency lane fires only from the engine-loop sweep (`main.proactive_sweep`, every
+30 s, anti-skew gate). Fed by `handle_metric` (since significance PR 5a the BGP state metric is
+fed BEFORE the tracker-495 admission, so a never-established peer reaches A4 while CUSUM still
+does not score it — C14; every other metric after the episode detector), the trap and the
+syslog handlers. **Live switch (PR 5a, D1):** a check emits only when its id is in code
+`proactive.PROMOTABLE` (EMPTY in 5a: each per-check PR 5b–5d adds one) AND in env
+`CORR_PROACTIVE_LIVE` (closed vocabulary; unknown / not-promotable ids are refused, logged at
+start-up, counted on `corr_proactive_live_refused{reason}`) AND `CORR_SIGNIFICANCE` is on —
+one gate, `ProactiveMonitor._event`. The live set is NOT in the config hash (run_window and
+replay never run A4); gauge `corr_proactive_check_live{check_id}`, /healthz
+`proactive.live_switch`. Otherwise a firing is SHADOW: counted
+(`corr_proactive_shadow_hits_total`) and named in a bounded log (64, overflow counted) that main
+drains after each sweep as `proactive shadow hit: check_id= phase= tenant= entity= held_s=`
+(values log-safe) — the evidence a promotion is adjudicated on (C24). A live signal is stamped
+at the FIRE time (dwell satisfied; a clear at the clear) with the onset in `attrs.dwell_onset`
+(D3, the tracker-489 precedent); `native_id` stays (tenant, entity, check, phase, onset). Its
+templates go only into the flag-on catalog (`apply_significance_catalog`), never into
+`BUILTIN_TEMPLATES` (that would move `cat-27e5adfadf2b` and `FIXTURE_GOLDEN`). Proof:
+`test_proactive_checks_a4.py`, `test_proactive_promotion_pr5.py` (three-way gate, flag-off at
+monitor and process level against a null monitor, fire-time stamp, C14, C24, §3a). Flag-on
+objects ⊆ flag-off objects holds for `run_window` over a fixed window; at the process level a
+live check adds signals and so can add objects.
+
 **Partitioning.** Producers key by tenant (murmur2); every topic has the same partition
 count, so replica k owns partition k of every topic (scale-correlation.md:9-22).
 
