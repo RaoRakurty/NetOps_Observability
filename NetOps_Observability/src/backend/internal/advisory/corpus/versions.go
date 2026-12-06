@@ -27,14 +27,7 @@ var vendorPrefixes = []string{"cisco", "paloaltonetworks", "fortinet", "juniper"
 // vrp…). Unknown names keep their normalized form, so two sources that spell
 // a product the same way still meet.
 func ProductKey(name string) string {
-	n := vuln.NormProduct(name)
-	for _, p := range vendorPrefixes {
-		if strings.HasPrefix(n, p) && len(n) > len(p) {
-			n = n[len(p):]
-			break
-		}
-	}
-	n = strings.TrimSuffix(n, "software")
+	n := productStem(name)
 	switch {
 	case n == "":
 		return ""
@@ -42,8 +35,20 @@ func ProductKey(name string) string {
 		return "asa"
 	case strings.Contains(n, "firewallthreatdefense"), strings.Contains(n, "firepowerthreatdefense"):
 		return "ftd"
+	// The three Catalyst SD-WAN control components are three platforms, one
+	// per role, under their current and former (Viptela-era) names. Cisco CSAF
+	// names the Manager and the Controller as product families ("Cisco
+	// Catalyst SD-WAN Manager", "Cisco Catalyst SD-WAN Controller", live
+	// corpus 2026-12-05); the inventory side keys a controller's own node by
+	// the same product name (nms.ControllerNodeProduct).
 	case n == "catalystsdwanmanager", n == "sdwanmanager", n == "sdwanvmanage", n == "vmanage":
 		return "sdwanmanager"
+	case n == "catalystsdwancontroller", n == "sdwancontroller", n == "sdwanvsmart", n == "sdwanvsmartcontroller",
+		n == "vsmart", n == "vsmartcontroller":
+		return "sdwancontroller"
+	case n == "catalystsdwanvalidator", n == "sdwanvalidator", n == "sdwanvbond", n == "sdwanvbondorchestrator",
+		n == "vbond", n == "vbondorchestrator":
+		return "sdwanvalidator"
 	case n == "catalystsdwan", n == "sdwan", n == "viptela", n == "vedge", n == "sdwanvedgerouters",
 		strings.HasPrefix(n, "sdwanvedge"), n == "vedgerouter", n == "vedgecloud":
 		// Cisco CSAF names the Viptela OS edges "Cisco SD-WAN vEdge Router" /
@@ -60,6 +65,30 @@ func ProductKey(name string) string {
 		return "junos"
 	case n == "junososevolved", n == "junosevolved":
 		return "junosevolved"
+	}
+	return vuln.NormProduct(n)
+}
+
+// productStem is a product name normalized, without its vendor prefix and
+// "software" suffix — what ProductKey's mapping reads.
+func productStem(name string) string {
+	n := vuln.NormProduct(name)
+	for _, p := range vendorPrefixes {
+		if strings.HasPrefix(n, p) && len(n) > len(p) {
+			n = n[len(p):]
+			break
+		}
+	}
+	return strings.TrimSuffix(n, "software")
+}
+
+// unmappedKey is the key ProductKey gives a name no mapping case claims. A
+// stored platform whose key equals it was keyed before a mapping for its
+// product existed (see indexPlatforms).
+func unmappedKey(name string) string {
+	n := productStem(name)
+	if n == "" {
+		return ""
 	}
 	return vuln.NormProduct(n)
 }

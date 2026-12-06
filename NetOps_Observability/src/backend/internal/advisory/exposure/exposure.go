@@ -5,11 +5,12 @@
 // advisories (PSIRT plan A4): the device runs an affected version — is the
 // vulnerable feature actually configured on it?
 //
-// RCA framing: this is the exposure-evidence stage's second half. The match
-// register (internal/advisory/advmatch) knows the version facts; this package
-// adds the configuration facts, so the register can say "exposed",
-// "feature not configured" or — honestly — "not checked". Exposure remains
-// BACKGROUND evidence for the correlation engine (owner 2026-12-02).
+// Framing: this is the advisory register's second half. The match register
+// (internal/advisory/advmatch) knows the version facts; this package adds the
+// configuration facts, so the register can say "exposed", "feature not
+// configured" or — honestly — "not checked". The verdict is a security
+// finding only and never evidence for the correlation engine: security is
+// self-contained (owner decision 2026-12-03, INVARIANTS §48).
 //
 // HOW. For each version-matched advisory with a curated predicate
 // (internal/advisory/predicates), the checks run in order and the first
