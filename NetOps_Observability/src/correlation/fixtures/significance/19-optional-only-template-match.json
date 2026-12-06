@@ -1,0 +1,21 @@
+{
+  "about": "interface errors beside a config change: templates match only on optional clauses (the IGP flaps' corroboration and 'what changed?' clues), none on a required one",
+  "case": 19,
+  "windows": {
+    "a": [
+      {
+        "entity": "edge-1:Gi1",
+        "entity_type": "interface",
+        "kind": "if_errors",
+        "modality": "device_telemetry",
+        "source": "metric"
+      },
+      {
+        "entity": "edge-1",
+        "kind": "device_config_change",
+        "sev": "info",
+        "t": 5
+      }
+    ]
+  }
+}

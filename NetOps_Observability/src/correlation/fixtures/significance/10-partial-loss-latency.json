@@ -1,5 +1,6 @@
 {
   "about": "partial loss or latency with no hard-down",
+  "about_e": "coverage audit D13: segment loss beside QoS drops and no utilisation reading; flag off it headlines sig.ent.wan-edge.congestion at 0.55, which needs if_util_high",
   "case": 10,
   "windows": {
     "a": [
@@ -68,6 +69,28 @@
         "tokens": [
           "edge-1"
         ]
+      }
+    ],
+    "e": [
+      {
+        "deviation": 4.0,
+        "entity": "vantage-1->edge-1",
+        "entity_type": "segment",
+        "kind": "probe_loss",
+        "modality": "active_probe",
+        "observer": "vantage-1",
+        "source": "probe",
+        "tokens": [
+          "edge-1"
+        ]
+      },
+      {
+        "entity": "edge-1:Gi1",
+        "entity_type": "interface",
+        "kind": "qos_drops",
+        "modality": "device_telemetry",
+        "source": "metric",
+        "t": 5
       }
     ]
   }

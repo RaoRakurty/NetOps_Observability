@@ -495,8 +495,10 @@ themselves (coverage.EMITTED_KINDS, producers.RULES + clear_when, CLOUD_KINDS, t
 controller entity table + Go `nms/generic.go genericKinds` + `wireless_events.go` with
 clears, A4 checks, wireless onboarding, synthetic / app-edge / app-identity) and fails
 naming what to add; it also pins the design's representative rows, the digest, and that
-every row declares a fixture (8 owed, listed). D13 (congestion template unanchored; a lone
-probe_loss ranks it 0.5) is recorded, fixed in PR 4d (stage [6]). D14
+every row declares a fixture (8 owed, listed). D13 (congestion template unanchored and needing
+`if_util_high`, which no producer emits, so loss beside drops headlined it at 0.55): with
+`CORR_SIGNIFICANCE` on, the catalog anchors that clause (PR 4d, stage [6], §4); off it is
+unchanged. D14
 (`cloud_bgp_session_up` / `cloud_vpn_tunnel_up` are CLEAR rows under non-`_clear` names):
 with `CORR_SIGNIFICANCE` on `build_nodes` skips them (`significance.CLEAR_ROW_KINDS`); off
 they are still live nodes; the rename is tracker 528. Stage [5] rule and shadow: §2.
@@ -571,7 +573,8 @@ count, so replica k owns partition k of every topic (scale-correlation.md:9-22).
   at crit; promotion needs tenant policy, PR 9) · under_watch; plus `first_fault_at`,
   `first_impact_at`, `problem_since` from the window's own signals. **ON:** run_window runs it
   AFTER the four legacy gates (ANDed, never instead: the admin-port rule is not subsumed, so
-  flag-on objects ⊆ flag-off objects, tier and top hypothesis unchanged); not opening →
+  flag-on objects ⊆ flag-off objects, tier never higher; the top hypothesis moves only by
+  the stage [6] D13 anchor, §4); not opening →
   `continue`, counted `corr_significance_not_opened_total` on cohort touch; a raise is counted
   (`corr_significance_errors_total`) and the object opens with no state (never lose an
   incident). The opened object carries `ObjectSnapshot.significance` (`SignificanceState`:
@@ -584,7 +587,7 @@ count, so replica k owns partition k of every topic (scale-correlation.md:9-22).
   (`fixtures/significance/offparity_baseline.json` via `significance_offparity.py`; catalog
   fixtures warn + high, golden wire, the adversarial windows). Continuation is unchanged
   (`find_continuation` scans OPEN_OBJECTS only). The 20 adversarial fixtures of the design are
-  `test_significance_adversarial.py` (3 and 19 are stage [6], PR 4d; C5/C6/C7/C10 are
+  `test_significance_adversarial.py` (3 and 19 are stage [6], PR 4d, §4; C5/C6/C7/C10 are
   `xfail(strict)`). Gauge `corr_significance_enabled`; healthz `significance.in_engine_hash`.
 - **Significance shadow (PR 3, decides nothing).** For every cohort-touched component,
   `engine._significance_shadow` counts the live decision (`_opens_live`: the same gates as the
@@ -706,7 +709,12 @@ M:1420). 149 templates, 103 enabled (3.12.0 removed the exposure and hardening-d
 - `context_story` (owner D2, 2026-11-11): co-occurrence on one node, not a cause. No
   template carries it since 3.12.0 (the exposure / hardening-drift stories were the only
   ones); the rule is pinned on a synthetic template (test_owner_decisions_d1_d3.py).
-- `verdict{owner, layer, first_steps}`.
+- `verdict{owner, layer, first_steps, step_needs}`. `step_needs` (significance PR 4d):
+  `StepNeed{index, needs: Clause}` makes a first step CONDITIONAL — emitted only while some
+  signal satisfies `needs` (`scoring.conditional_steps`). Validated: index in range and
+  unique, the clause never anchor / optional / context, never every step gated. Its kinds
+  are in the tracker-167 kind index, so the analytic score stays exact. Empty on every
+  flag-off template, and the version hash drops it when empty.
 - Narration: `seams`, `operator_phrase`, `manager_phrase`, `blast_radius`,
   `false_positives`, `causal_chain`.
 - Declared but read nowhere: `within_s`, `applies_when`, `direction_expect` [lead].
@@ -734,6 +742,24 @@ M:1420). 149 templates, 103 enabled (3.12.0 removed the exposure and hardening-d
    capped at suspected (`score_template` applies the same cap as
    `allow_root_cause_confirmed=false`). Confidence numbers are never touched. The
    seam-affinity tie-break re-orders only the leading run of the leader's own class.
+6a. **Significance PR 4d (stage [6], `Catalog.significance`, flag `CORR_SIGNIFICANCE`,
+   default OFF).** `builtin_catalog()` follows the flag (`significance=` overrides) and ON
+   returns `apply_significance_catalog` (pure, targets by id, a missing target raises):
+   `ospf-adjacency-flap` step 2 (EXSTART/MTU) needs `ospf_adjacency_not_full` (kind-level:
+   no closed attr carries the neighbour state, plan C4), and D13 anchors
+   `wan-edge.congestion` on `if_util_high`. ON, after scoring, `rank` drops every
+   hypothesis whose `required_met` (required clauses satisfied; set by `score_template`, 0
+   on the analytic and structure-refusal rows, never in `to_dict`) is 0 — even a forced
+   competitor, and the structure-gate refusal row goes with it (plan decision 0.4). A
+   surviving row keeps its place, so the top hypothesis is unchanged except the D13
+   delta; with nothing left the result is undetermined, no hypotheses, no
+   `evidence_missing`. The catalog flag is a `|significance` marker in the version hash
+   only when true (flag-off pin `cat-27e5adfadf2b`). run_window counts a config/catalog
+   flag disagreement (`corr_significance_catalog_mismatch_total`), never raises: refusing
+   would drop the window's incidents, and both halves are recorded on the object. The
+   rank-memo codec rebuilds `required_met` (len(required) − len(missing)) and a
+   dropped-step mask exactly. Proof: `test_significance_stage6.py`, adversarial 3, 19 and
+   the D13 window (`10-partial-loss-latency/e`). Rules revision 3.
 7. **Top < CONFIDENCE_FLOOR 0.3 → `undetermined`**, with `evidence_missing` from the 2
    nearest templates. No forced root cause, ever (SC:1050-1086).
 
@@ -926,6 +952,7 @@ plane are). Prove it with fixtures.
 test_engine_complexity, test_confirmability, test_coverage, test_p2_rank_memo,
 test_p3_equivalence, test_fidelity_weighting_a7, test_no_module_global_leakage,
 test_significance_registry (a new kind on any lane needs a registry row), test_significance_shadow,
+test_significance_stage6,
 test_significance_adversarial (flag-off byte identity against the 3.12.0 baseline; regenerate
 `fixtures/significance/offparity_baseline.json` only by running `significance_offparity.py` on
 the PRE-change tree).
