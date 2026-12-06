@@ -103,8 +103,14 @@ kind and never read the verdict. The Go producer enforces the same rule at the b
 Stage [6] and [7] deltas: §4 and §5. (Its proof file was folded into
 `test_security_decouple_312.py` in 3.12.0, when the class itself was removed.)
 
-**SNMP allowlist.** `rcaMetricFamilies` names 17 metrics; everything else stays in
-VictoriaMetrics only (`collectors/metric_events.go:75-108`).
+**SNMP allowlist.** `rcaMetricFamilies` names 18 metrics; everything else stays in
+VictoriaMetrics only (`collectors/metric_events.go`). The 18th, `device_bgp_peer_admin_status`
+(significance PR 5c-go, owner D8 2026-12-06), is BGP4-MIB `bgpPeerAdminStatus` stop(1)/start(2);
+gNMI maps OpenConfig neighbor `enabled` and SR Linux neighbor `admin-state` onto the same values
+(gnmic `canon-bgp-admin-state`). Same (device, peer) identity as `device_bgp_peer_state`, polled
+before it. Stage [1] registration only: `series_admission.SERIES_SEMANTICS` (bgp / state) and
+`producers.UNSCORED_METRICS` (the `device_if_speed` path: counted, never scored, feeds no CUSUM,
+A4 or tracker-495 memory). The admin memory that reads it is 5c's engine half.
 
 **Vendor packs (tracker 387, 2026-11-09).** `telemetry-catalog/vendor-packs/*.yaml` is
 one file per vendor: body and envelope grammars, a severity map, rule rows and fixtures.
@@ -415,7 +421,9 @@ the window filters (e.g. M:8157-8161).
   `if_metric_anomaly` (traffic VOLUME), errors → `if_errors`, discards → `if_discards`,
   FCS → `if_crc`, oper/admin status → `if_state_anomaly`. `device_if_speed` is collected and
   counted (`corr_metrics_not_scored_total`, /healthz `ingest.metrics_not_scored`), never
-  scored (vManage flips loopback speed 10 ↔ 1000). Volume kinds (`producers.VOLUME_KINDS`:
+  scored (vManage flips loopback speed 10 ↔ 1000); so is `device_bgp_peer_admin_status`
+  (`producers.UNSCORED_METRICS`; `UNSCORED_INTERFACE_METRICS` is the same set under the name
+  main imports). Volume kinds (`producers.VOLUME_KINDS`:
   `if_metric_anomaly`, `flow_volume_anomaly`) are capped at warn in `episode_signal`.
 - **Seasonal SHADOW (N-H6 step 4, flag `CORR_SEASONAL_SHADOW`, default OFF, 2026-11-19).**
   Owner ruling: "the correlation engine's truest intention shouldn't be diverted." A side

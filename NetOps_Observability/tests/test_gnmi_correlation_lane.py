@@ -52,7 +52,7 @@ OVERLAY_PROCESSOR = "corr-rca-shape"
 # can be handed back to SNMP.
 CANONICAL_CHAIN = [
     "canon-override-ts", "canon-names", "canon-status-enums", "canon-bgp-enums",
-    "canon-isis-enums", "canon-isis-area-info", "canon-convert", "vendor-nokia",
+    "canon-bgp-admin-state", "canon-isis-enums", "canon-isis-area-info", "canon-convert", "vendor-nokia",
     "vendor-arista", "transport-tag", "canon-tags", "canon-isis-level-tag",
     "ownership-gate", "drop-unmapped", "drop-internal-tags",
 ]
@@ -170,7 +170,7 @@ def test_shaper_allowlist_equals_rca_metric_families():
         f"  only in metric_events.go: {sorted(set(go) - set(jq))}\n"
         f"  only in the gnmic shaper: {sorted(set(jq) - set(go))}\n"
         f"  differing meta: {differing}")
-    assert len(go) == 17, "the allowlist changed size — update BOTH producers"
+    assert len(go) == 18, "the allowlist changed size — update BOTH producers"
 
 
 def test_canonically_mapped_non_rca_families_are_not_admitted():
@@ -542,6 +542,11 @@ def test_shaper_refuses_samples_that_cannot_ground_a_signal():
         # bgp family without peer
         {"name": "x", "timestamp": TS_NS, "tags": {"device": "d1"},
          "values": {"device_bgp_peer_state": 6}},
+        {"name": "x", "timestamp": TS_NS, "tags": {"device": "d1"},
+         "values": {"device_bgp_peer_admin_status": 1}},
+        # an admin status canon-bgp-admin-state could not map stays a string
+        {"name": "x", "timestamp": TS_NS, "tags": {"device": "d1", "peer": "10.0.0.1"},
+         "values": {"device_bgp_peer_admin_status": "disable"}},
         # igp family without any neighbour tag (tracker 222)
         {"name": "x", "timestamp": TS_NS, "tags": {"device": "d1"},
          "values": {"device_isis_adj_state": 3}},
@@ -558,6 +563,150 @@ def test_shaper_refuses_samples_that_cannot_ground_a_signal():
          "values": {"device_if_totally_unknown": 1}},
     ]
     assert run_processors(hostile, [OVERLAY_PROCESSOR]) == []
+
+
+# ── 5b. BGP peer admin status (significance PR 5c-go, owner D8) ───────────────
+#
+# REALISTIC fixtures, not captures: no device was subscribed for this change.
+# The shapes follow the recorded captures beside them (telemetry-catalog/
+# fixtures/arista_ceos_4.36_bgp_oc_once.jsonl and nokia_srl_24.10_bgp_native_
+# once.jsonl): the same tag keys, the SRL module-prefixed path, and OpenConfig's
+# `enabled` as a JSON BOOLEAN, which is what gnmic decodes a gNMI bool into.
+
+ADMIN_FIXTURES = [
+    # OpenConfig (Arista): peer 10.0.0.1 stopped by the operator, 10.0.0.2 enabled.
+    {"name": "oc-bgp", "timestamp": TS_NS,
+     "tags": {"source": "leaf1", "subscription-name": "oc-bgp",
+              "network-instance_name": "default",
+              "neighbor_neighbor-address": "10.0.0.1",
+              "protocol_identifier": "BGP", "protocol_name": "BGP"},
+     "values": {"network-instances/network-instance/protocols/protocol/bgp/"
+                "neighbors/neighbor/state/enabled": False,
+                "network-instances/network-instance/protocols/protocol/bgp/"
+                "neighbors/neighbor/state/session-state": "IDLE"}},
+    {"name": "oc-bgp", "timestamp": TS_NS,
+     "tags": {"source": "leaf1", "subscription-name": "oc-bgp",
+              "network-instance_name": "default",
+              "neighbor_neighbor-address": "10.0.0.2",
+              "protocol_identifier": "BGP", "protocol_name": "BGP"},
+     "values": {"network-instances/network-instance/protocols/protocol/bgp/"
+                "neighbors/neighbor/state/enabled": True}},
+    # SR Linux native: admin-state enable/disable, module-prefixed path.
+    {"name": "srl-bgp", "timestamp": TS_NS,
+     "tags": {"source": "spine1", "subscription-name": "srl-bgp",
+              "network-instance_name": "default",
+              "neighbor_peer-address": "10.0.0.11"},
+     "values": {"/srl_nokia-network-instance:network-instance/protocols/"
+                "srl_nokia-bgp:bgp/neighbor/admin-state": "disable",
+                "/srl_nokia-network-instance:network-instance/protocols/"
+                "srl_nokia-bgp:bgp/neighbor/session-state": "idle"}},
+    {"name": "srl-bgp", "timestamp": TS_NS,
+     "tags": {"source": "spine1", "subscription-name": "srl-bgp",
+              "network-instance_name": "default",
+              "neighbor_peer-address": "10.0.0.12"},
+     "values": {"/srl_nokia-network-instance:network-instance/protocols/"
+                "srl_nokia-bgp:bgp/neighbor/admin-state": "enable"}},
+    # An SR Linux PORT admin-state on the same stream: must stay the interface
+    # family with the IF-MIB numerics (enable → up(1)), never a BGP admin status.
+    {"name": "srl-interfaces", "timestamp": TS_NS,
+     "tags": {"source": "spine1", "subscription-name": "srl-interfaces",
+              "interface_name": "ethernet-1/1"},
+     "values": {"/srl_nokia-interfaces:interface/admin-state": "enable"}},
+    # A token outside the convention: removed, never guessed at.
+    {"name": "srl-bgp", "timestamp": TS_NS,
+     "tags": {"source": "spine1", "subscription-name": "srl-bgp",
+              "network-instance_name": "default",
+              "neighbor_peer-address": "10.0.0.13"},
+     "values": {"/srl_nokia-network-instance:network-instance/protocols/"
+                "srl_nokia-bgp:bgp/neighbor/admin-state": "maintenance"}},
+]
+
+# BGP4-MIB bgpPeerAdminStatus: stop(1) / start(2) — the value the SNMP lane polls.
+ADMIN_EXPECTED = {
+    ("leaf1", "10.0.0.1"): (1, "arista"),
+    ("leaf1", "10.0.0.2"): (2, "arista"),
+    ("spine1", "10.0.0.11"): (1, "nokia"),
+    ("spine1", "10.0.0.12"): (2, "nokia"),
+}
+
+
+@needs_gnmic
+def test_bgp_admin_status_is_canonical_on_the_victoria_lane():
+    """The VictoriaMetrics lane: one series per peer, the SNMP value convention,
+    and exactly the label set the peer's state series carries."""
+    # An event whose only value was an unmapped token comes back with no
+    # `values` at all: the token was removed and nothing is written for it.
+    out = [dict(e, values=e.get("values") or {})
+           for e in run_processors(ADMIN_FIXTURES, DETERMINISTIC_CHAIN)]
+    admin = [e for e in out if "device_bgp_peer_admin_status" in e["values"]]
+    got = {(e["tags"]["device"], e["tags"]["peer"]):
+           (e["values"]["device_bgp_peer_admin_status"], e["tags"]["vendor"])
+           for e in admin}
+    assert got == ADMIN_EXPECTED, (
+        "OpenConfig enabled false/true and SR Linux disable/enable must map onto "
+        "bgpPeerAdminStatus stop(1)/start(2); an unknown token must vanish. "
+        f"got {got}")
+    for e in admin:
+        assert isinstance(e["values"]["device_bgp_peer_admin_status"], int)
+    state = {(e["tags"]["device"], e["tags"]["peer"]): e for e in out
+             if "device_bgp_peer_state" in e["values"]}
+    for key in (("leaf1", "10.0.0.1"), ("spine1", "10.0.0.11")):
+        a = next(e for e in admin if (e["tags"]["device"], e["tags"]["peer"]) == key)
+        assert set(a["tags"]) == set(state[key]["tags"]) == {
+            "device", "peer", "vrf", "vendor", "transport"}, (
+            f"admin and state series of {key} must carry the same canonical labels")
+    port = [e for e in out if "device_if_admin_status" in e["values"]]
+    assert len(port) == 1 and port[0]["values"]["device_if_admin_status"] == 1, (
+        "an SR Linux PORT admin-state stays device_if_admin_status up(1)")
+    assert not any("/" in k or "-" in k for e in out for k in e["values"]), \
+        "a path-shaped value name reached the canonical namespace"
+
+
+@needs_gnmic
+def test_bgp_admin_status_reaches_the_bus_with_the_state_identity():
+    out = run_processors(ADMIN_FIXTURES, DETERMINISTIC_CHAIN + [OVERLAY_PROCESSOR])
+    admin = {(e["tags"]["device"], e["tags"]["peer"]): e for e in out
+             if e["tags"]["metric"] == "device_bgp_peer_admin_status"}
+    assert set(admin) == set(ADMIN_EXPECTED)
+    for key, (value, vendor) in ADMIN_EXPECTED.items():
+        tags = admin[key]["tags"]
+        assert tags["signal_family"] == "bgp" and tags["unit"] == "state"
+        assert tags["mvalue"] == str(value) and tags["vendor"] == vendor
+        assert tags["ts"] == TS_ISO
+    state = {(e["tags"]["device"], e["tags"]["peer"]) for e in out
+             if e["tags"]["metric"] == "device_bgp_peer_state"}
+    assert state == {("leaf1", "10.0.0.1"), ("spine1", "10.0.0.11")}
+    assert state <= set(admin), "admin and state samples of a peer share (device, peer)"
+    body = json.loads(render(admin[("spine1", "10.0.0.11")])) if shutil.which("go") else None
+    if body is not None:
+        assert body["peer"] == "10.0.0.11" and body["metric"] == "device_bgp_peer_admin_status"
+        assert body["value"] == 1 and body["signal_family"] == "bgp"
+        assert "index" not in body and "if_name" not in body
+
+
+def test_bgp_admin_status_paths_are_subscribed_and_mapped_in_both_files():
+    """Static: the two paths are in the subscriptions that already carry the
+    peer's state (so the vendor tag and identity tags are the same), and each
+    canon-names rule is anchored to one vendor's spelling."""
+    for path in (BASE_CFG, CORR_CFG):
+        cfg = load(path)
+        subs = cfg["subscriptions"]
+        assert any(p.endswith("/bgp/neighbors/neighbor/state/enabled")
+                   for p in subs["oc-bgp"]["paths"])
+        assert any(p.endswith("/bgp/neighbor[peer-address=*]/admin-state")
+                   for p in subs["srl-bgp"]["paths"])
+        rules = {tf["replace"]["old"]: tf["replace"]["new"]
+                 for tf in cfg["processors"]["canon-names"]["event-strings"]["transforms"]}
+        mapped = {o for o, n in rules.items() if n == "device_bgp_peer_admin_status"}
+        assert mapped == {".*bgp/neighbors/neighbor/state/enabled$",
+                          ".*bgp/neighbor/admin-state$"}
+        oc = re.compile(".*bgp/neighbors/neighbor/state/enabled$")
+        srl = re.compile(".*bgp/neighbor/admin-state$")
+        assert not oc.search("network-instance/protocols/srl_nokia-bgp:bgp/neighbor/admin-state")
+        assert not srl.search("protocols/protocol/bgp/neighbors/neighbor/state/enabled")
+        lane = cfg["outputs"]["victoria-canonical"]["event-processors"]
+        assert lane.index("canon-bgp-admin-state") < lane.index("canon-convert"), \
+            "the admin mapping must run before canon-convert, which cannot read a boolean"
 
 
 # ── 6. the msg-template, run through Go's OWN text/template ───────────────────

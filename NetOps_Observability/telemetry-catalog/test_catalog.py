@@ -105,3 +105,32 @@ def test_unknown_enum_token_is_dropped_not_emitted(cat):
 def test_unmapped_path_is_dropped(cat):
     ev = {"tags": {"source": "x:6030"}, "values": {"/some/unmapped/path": 5}}
     assert normalize_event(ev, vendor="arista", cat=cat) == []
+
+
+# ---- BGP peer admin status (significance PR 5c-go). REALISTIC events, not
+# captures: the collection rows are doc_claimed until a fixture is recorded. ----
+
+def test_bgp_admin_status_maps_to_bgp4_mib_stop_start(cat):
+    oc = "network-instances/network-instance/protocols/protocol/bgp/neighbors/neighbor/state/enabled"
+    srl = ("/srl_nokia-network-instance:network-instance/protocols/"
+           "srl_nokia-bgp:bgp/neighbor/admin-state")
+    cases = [
+        ("arista", {"neighbor_neighbor-address": "10.0.0.1"}, oc, False, 1),
+        ("arista", {"neighbor_neighbor-address": "10.0.0.1"}, oc, True, 2),
+        ("nokia", {"neighbor_peer-address": "10.0.0.11"}, srl, "disable", 1),
+        ("nokia", {"neighbor_peer-address": "10.0.0.11"}, srl, "enable", 2),
+    ]
+    for vendor, peer_tag, path, raw, want in cases:
+        ev = {"tags": {"source": "d1:57400", "network-instance_name": "default", **peer_tag},
+              "values": {path: raw}}
+        series = normalize_event(ev, vendor=vendor, cat=cat)
+        assert [s["name"] for s in series] == ["device_bgp_peer_admin_status"], (vendor, raw)
+        assert series[0]["value"] == want, (vendor, raw)
+        assert set(series[0]["labels"]) == {"device", "vendor", "peer", "vrf", "transport"}
+
+
+def test_bgp_admin_status_unknown_token_is_dropped(cat):
+    ev = {"tags": {"source": "d1:57400", "neighbor_peer-address": "10.0.0.11"},
+          "values": {"/srl_nokia-network-instance:network-instance/protocols/"
+                     "srl_nokia-bgp:bgp/neighbor/admin-state": "maintenance"}}
+    assert normalize_event(ev, vendor="nokia", cat=cat) == []

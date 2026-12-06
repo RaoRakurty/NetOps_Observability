@@ -101,6 +101,12 @@ var rcaMetricFamilies = map[string]metricMeta{
 	// BGP peer state (BGP4-MIB) — discrete control-plane RCA evidence.
 	"device_bgp_peer_state":      {"bgp", "state"},
 	"device_bgp_fsm_transitions": {"bgp", "transitions"},
+	// BGP peer admin status, BGP4-MIB bgpPeerAdminStatus stop(1)/start(2); gNMI
+	// maps OpenConfig `enabled` and SR Linux `admin-state` onto the same values.
+	// Same peer identity as the state. On the bus so the engine can tell an
+	// operator-stopped peer from a broken one (significance PR 5c-go, owner D8);
+	// the engine stores it and never scores it.
+	"device_bgp_peer_admin_status": {"bgp", "state"},
 	// IGP adjacency state (tracker 222). A NEW family: the identity is
 	// (device, neighbour), which is neither `interface` (no ifName on the OSPF
 	// side) nor `bgp` (an IS-IS system-id is not a peer address). OSPF arrives

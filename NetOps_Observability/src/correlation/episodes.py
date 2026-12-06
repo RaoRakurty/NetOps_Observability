@@ -115,7 +115,7 @@ SIGMA_FLOOR_REL: dict[str, float] = {
 SIGMA_FLOOR_EXEMPT = frozenset({
     "device_if_oper_status", "device_if_admin_status", "device_bgp_peer_state",
     "device_ospf_nbr_state", "device_isis_adj_state", "device_bgp_fsm_transitions",
-    "device_if_speed",
+    "device_if_speed", "device_bgp_peer_admin_status",
 })
 
 

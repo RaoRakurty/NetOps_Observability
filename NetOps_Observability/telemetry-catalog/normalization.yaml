@@ -86,6 +86,27 @@ families:
       reason: "BGP4-MIB is IPv4-only AND weakly implemented on cEOS/SRL (device_bgp_peer_state has zero SNMP series on this fabric). gNMI owns BGP state; SNMP bgpPeerState kept only as a fallback for agentless/older gear."
     dedup_key: [device, vrf, peer]
 
+  # BGP peer ADMIN status (significance PR 5c-go, owner D8 2026-12-06): tells an
+  # operator-stopped peer from a broken one. Canonical value = BGP4-MIB
+  # bgpPeerAdminStatus stop(1)/start(2) — the SNMP lane polls it as is
+  # (bgpPeerAdminStatus, cbgpPeer2/3AdminStatus); OpenConfig `enabled` is a
+  # boolean and SR Linux `admin-state` is enable/disable. In gnmic the mapping is
+  # the canon-bgp-admin-state script (event-strings cannot read a boolean).
+  device_bgp_peer_admin_status:
+    match:
+      - ".*bgp/neighbors/neighbor/state/enabled$"   # OpenConfig (Arista)
+      - ".*bgp/neighbor/admin-state$"                # Nokia SRL native
+    kind: state_enum
+    unit: enum
+    labels: [device, vendor, peer, vrf, transport]
+    enum:
+      "1": [stop, "false", disable]
+      "2": [start, "true", enable]
+    owner:
+      transport: gnmi
+      reason: "Qualifies device_bgp_peer_state and follows its owner: gNMI where the device has it, SNMP bgpPeerAdminStatus otherwise."
+    dedup_key: [device, vrf, peer]
+
   # ===================== Phase 3 candidate families =====================
   # Canonical SPECS derived from verified standards (telemetry-coverage-reference
   # §A). The mapping is authoritative; whether a given vendor/platform actually

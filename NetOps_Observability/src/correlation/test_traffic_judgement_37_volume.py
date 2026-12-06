@@ -63,7 +63,9 @@ def test_every_interface_family_has_a_kind_or_is_explicitly_unscored():
     iface = {m for m, s in SERIES_SEMANTICS.items() if s.family == "interface"}
     undecided = sorted(iface - set(INTERFACE_METRIC_KINDS) - UNSCORED_INTERFACE_METRICS)
     assert undecided == [], f"map these to a kind or list them unscored: {undecided}"
-    assert UNSCORED_INTERFACE_METRICS == {"device_if_speed"}
+    unscored_iface = {m for m in UNSCORED_INTERFACE_METRICS
+                      if SERIES_SEMANTICS[m].family == "interface"}
+    assert unscored_iface == {"device_if_speed"}
 
 
 def _ev(peak: float) -> EpisodeEvent:

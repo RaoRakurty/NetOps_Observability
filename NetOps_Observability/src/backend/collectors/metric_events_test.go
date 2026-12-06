@@ -26,6 +26,7 @@ func TestBuildMetricEvent_FilterAllowlist(t *testing.T) {
 		"device_if_in_discards", "device_if_out_discards", "device_if_speed",
 		"device_if_fcs_errors",
 		"device_bgp_peer_state", "device_bgp_fsm_transitions",
+		"device_bgp_peer_admin_status",
 		"device_ospf_nbr_state", "device_isis_adj_state",
 		"device_cpu_percent", "device_mem_percent", "device_temp_celsius",
 	}
@@ -83,6 +84,20 @@ func TestBuildMetricEvent_BGPPeerIdentity(t *testing.T) {
 	}
 	if ev.IfName != "" {
 		t.Errorf("bgp event must not carry an ifName: %q", ev.IfName)
+	}
+}
+
+// BGP admin status (significance PR 5c-go) is the SAME peer identity as the
+// state, family bgp, unit state: the engine keys both by (device, peer).
+func TestBuildMetricEvent_BGPAdminStatusSharesThePeerIdentity(t *testing.T) {
+	st, ok1 := buildMetricEvent("device_bgp_peer_state", "pe1", "cisco", "192.0.2.7", "", "", 1, 1_700_000_000_000)
+	ad, ok2 := buildMetricEvent("device_bgp_peer_admin_status", "pe1", "cisco", "192.0.2.7", "", "", 1, 1_700_000_000_000)
+	if !ok1 || !ok2 {
+		t.Fatal("both BGP families must reach the bus")
+	}
+	if ad.SignalFamily != "bgp" || ad.Unit != "state" || ad.Peer != st.Peer || ad.Index != st.Index ||
+		ad.Device != st.Device || ad.IfName != "" || ad.Neighbor != "" {
+		t.Errorf("admin event identity must equal the state's: admin=%+v state=%+v", ad, st)
 	}
 }
 
