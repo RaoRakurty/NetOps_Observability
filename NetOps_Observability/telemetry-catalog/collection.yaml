@@ -185,7 +185,7 @@ rows:
       blocked_on: "not yet captured; needs a gnmic subscribe on an SR Linux spine with one neighbor admin-disabled"
       how: "gnmic subscribe the admin-state leaf on spine1, disable one neighbor, capture enable+disable as a fixture"
   - vendor: cisco
-    platform: ios-xe
+    platform: ios_xe
     os_version: ">=16.0"
     signal_family: device_bgp_peer_admin_status
     method: snmp
