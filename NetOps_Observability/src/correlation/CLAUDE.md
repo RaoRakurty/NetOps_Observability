@@ -578,8 +578,8 @@ count, so replica k owns partition k of every topic (scale-correlation.md:9-22).
   current under_watch | needs_classification | problem, basis, three timestamps); `current` +
   `basis` are a top-level `"significance"` block in the hypotheses blob and a
   `"significance"` leaf in the material hash, both PRESENT-ONLY (Under watch → Problem
-  re-versions); the timestamps reach the corr_objects columns in PR 4c. The storm aggregate
-  is under_watch. **OFF:** state is None everywhere, so every object is byte-identical to
+  re-versions); stage [8] folds it into the seven Problem columns (PR 4c, §6). The storm
+  aggregate is under_watch. **OFF:** state is None everywhere, so every object is byte-identical to
   3.12.0 except the semver leaf — proven against a baseline the 3.12.0 engine wrote
   (`fixtures/significance/offparity_baseline.json` via `significance_offparity.py`; catalog
   fixtures warn + high, golden wire, the adversarial windows). Continuation is unchanged
@@ -880,6 +880,34 @@ priority queue (evidence_plane.py).
 - Outside every hash: `layer_coverage`, `app_impact`, `attribution`. Path attribution
   never touches the verdict (E:2894, E:3539).
 
+**Significance columns (PR 4c, `CORR_SIGNIFICANCE` on; `SIGNIFICANCE_RULES_REV` 2).** The
+seven Problem columns of PR 4a (`significance.SIGNIFICANCE_COLUMNS`: `significance_current`,
+`significance_peak`, `problem_basis`, `reclass_reason`, `problem_since`, `first_fault_at`,
+`first_impact_at`) are history, which a frozen snapshot does not hold, so they are folded in
+main: `main._significance_fold(reg, snap)` → `significance.fold_significance`, kept on the
+REGISTRATION as `reg["sig"]` (a continuation adoption reuses the dict, so it keeps it). The
+peak never falls (under_watch < needs_classification < problem); the three timestamps are
+minima across versions; `reclass_reason` names the latest change of `current` and stays
+until the next one (corr_current is latest-row-wins): `registry_revision` when another engine
+version evaluated the previous state, else `evidence_added` (rose) / `evidence_aged` (fell);
+`refuted` / `planned_maintenance` are reserved for PR 6. A version whose decision raised
+writes an empty current / basis and keeps the history. Folded once per WRITTEN row — new
+object, re-version, heartbeat touch, the three terminal persists and the handoff flush, never
+a damped cycle — and passed through `to_object_row(significance=)` (keys only when given) and
+`_touch_current(significance=)`: `_persist_snapshot` copies them onto corr_current from the
+row (`CORR_CURRENT_SIGNIFICANCE_FIELDS`, a separate tuple: `CORR_CURRENT_FIELDS` is pinned),
+the touch carries them itself, since a touch row without them would blank the columns. The
+ownership seed (tracker 155) also selects them with the flag on (`_SEED_SIGNIFICANCE_COLUMNS`,
+validated by `_seed_significance`: closed vocabularies, epoch-ms timestamps, peak ≥ current)
+and seeds `reg["sig"]`, so an adopted identity continues its peak and minima. Replay
+(`StoredObject.significance()`) compares `current` and `basis`, and replays an object that
+carries the block under `EngineConfig(significance=True)` when the caller passes no config.
+**OFF:** no snapshot has a state and no registration a fold, so no row carries a key; the
+scripted persist sequence (new, re-version, touch, cap close, quiesce close; one and two
+tenants) gives the PR 4b rows and dedup tokens byte for byte, and `_seed_sql` is the PR 4b
+string (`test_significance_fold.py`, `significance_persist_script.py` run in a fresh
+interpreter: the engine's per-tenant state outlives a run).
+
 **Narration** per hypothesis (SC:196-253): phrases, blast radius, false positives,
 seams, causal chain, owner, first_steps.
 Owner ∈ netops | carrier | cloud_provider | app_team | colo_provider | isp |
@@ -928,7 +956,8 @@ test_p3_equivalence, test_fidelity_weighting_a7, test_no_module_global_leakage,
 test_significance_registry (a new kind on any lane needs a registry row), test_significance_shadow,
 test_significance_adversarial (flag-off byte identity against the 3.12.0 baseline; regenerate
 `fixtures/significance/offparity_baseline.json` only by running `significance_offparity.py` on
-the PRE-change tree).
+the PRE-change tree), test_significance_fold (stage [8] columns; its flag-off persist digest was
+produced by `significance_persist_script.py` on the PR 4b tree — regenerate only there).
 
 **New lane:** follow data-contract §6, KIND_MODALITY and the coverage gate. If scoring
 reads a new attrs key, add it to the rank_memo projection (rank_memo.py:935-965).

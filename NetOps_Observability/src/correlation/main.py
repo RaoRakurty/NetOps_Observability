@@ -262,6 +262,14 @@ from signals import (
     series_bucket_s,
     significance_enabled,
 )
+from significance import (
+    ENGINE_RECLASS_REASONS,
+    SIGNIFICANCE_COLUMNS,
+    SIGNIFICANCE_CURRENT,
+    SignificanceFold,
+    fold_significance,
+    significance_rank,
+)
 from significance import SHADOW as SIGNIFICANCE_SHADOW
 from synthetic_normalize import synthetic_app_signal
 from tls_ident import PeerIdentityMiddleware
@@ -3403,6 +3411,15 @@ CORR_CURRENT_FIELDS = (
     "engine_version", "catalog_version", "merged_into",
 )
 
+# Significance PR 4c (stage [8]): the seven Problem columns corr_current ALSO carries
+# (PR 4a). A SEPARATE tuple, deliberately: CORR_CURRENT_FIELDS is pinned against
+# `_current_row_fields` by test_heartbeat_touch_p3.py, and these keys are present
+# ONLY when the significance flag put a state on the object — a flag-off projection
+# row is byte-for-byte the pre-4c one. Both writers of the row carry them
+# (`_persist_snapshot` from the object row, `_touch_current` from the fold), because
+# corr_current is latest-row-wins: a touch without them would blank the columns.
+CORR_CURRENT_SIGNIFICANCE_FIELDS: tuple[str, ...] = SIGNIFICANCE_COLUMNS
+
 
 def _current_row_fields(snap: ObjectSnapshot, version: int, state: str) -> dict:
     """The CORR_CURRENT_FIELDS subset of `to_object_row`, built WITHOUT the row.
@@ -6155,7 +6172,8 @@ async def _emit_child_rows(table: str, snap: ObjectSnapshot, build_page,
 
 
 async def _touch_current(snap: ObjectSnapshot, version: int, state: str,
-                         content_hash: str) -> None:
+                         content_hash: str,
+                         significance: Mapping[str, object] | None = None) -> None:
     """P3 change A: the HEARTBEAT write -- the corr_current row and nothing else.
 
     A heartbeat is, by definition, a re-persist whose `material_hash` did not
@@ -6190,6 +6208,12 @@ async def _touch_current(snap: ObjectSnapshot, version: int, state: str,
     Failure is counted on the SAME #101 counter as the dual-write it replaces: a
     lost touch is a stale Command Center row, self-healed by the next write and
     force-repaired by the Go corr_current reconciler.
+
+    `significance` (PR 4c) is the object's folded Problem columns
+    (`_significance_fold`), or None (flag off: no key, the row is the pre-4c one).
+    It MUST be passed whenever the object has a state: corr_current is
+    latest-row-wins, so a touch row without the keys would blank the columns the
+    previous version wrote.
     """
     assert ch is not None
     global PROJECTION_WRITE_FAILURES
@@ -6205,6 +6229,8 @@ async def _touch_current(snap: ObjectSnapshot, version: int, state: str,
     failure: tuple[str, bool] | None = None
     try:
         current_row = _current_row_fields(snap, version, state)
+        if significance is not None:
+            current_row.update({k: significance[k] for k in CORR_CURRENT_SIGNIFICANCE_FIELDS})
         # Same offload rule as the Decision write's badge build (P2 step 4d):
         # inline for a small object, off the loop thread for a storm object.
         current_row.update(await _decision_offload(
@@ -6279,11 +6305,56 @@ async def _affected_final(reg: dict, snap: ObjectSnapshot) -> dict | None:
     return hist.merged_with(await _snap_call(snap, snap.affected))
 
 
+# ── Significance PR 4c: stage [8] current / peak ─────────────────────────────
+# Like the tracker-187 accumulator, the fold lives on the REGISTRATION dict
+# (`reg["sig"]`), so a continuation adoption (which reuses OPEN_OBJECTS[cont]) and
+# a seeded identity (`_seed_register`, flag on) keep the history. Called once per
+# WRITTEN row — a new object, a re-version, a heartbeat touch, the three terminal
+# persists and the handoff flush — never on a damped cycle (current / basis are in
+# the material hash, so a damped cycle cannot have moved them).
+
+def _significance_columns(fold: SignificanceFold) -> dict:
+    """The seven Problem columns for one written row, in table order. A version
+    whose decision raised (`evaluated` False) writes an empty current / basis —
+    "not evaluated" — and keeps the peak and the minima, which are history."""
+    def _ts(dt: datetime | None) -> int | None:
+        return _ch_dt(dt) if dt is not None else None
+    return {
+        "significance_current": fold.current if fold.evaluated else "",
+        "significance_peak": fold.peak,
+        "problem_basis": fold.basis if fold.evaluated else "",
+        "reclass_reason": fold.reclass_reason,
+        "problem_since": _ts(fold.problem_since),
+        "first_fault_at": _ts(fold.first_fault_at),
+        "first_impact_at": _ts(fold.first_impact_at),
+    }
+
+
+def _significance_fold(reg: dict, snap: ObjectSnapshot) -> dict | None:
+    """Fold `snap`'s stage [5] state into the object's history and return the
+    seven columns its row carries — or None when there is nothing to write.
+
+    PRESENT-ONLY, like the blob and material-hash leaves: a flag-off snapshot has
+    no state and a flag-off registration no fold (`_seed_register` seeds one only
+    with the flag on), so every flag-off row is the pre-4c row. Peak never falls,
+    the three timestamps are minima across versions, and `reclass_reason` is one of
+    evidence_added / evidence_aged / registry_revision (`fold_significance`)."""
+    prev = reg.get("sig")
+    if not isinstance(prev, SignificanceFold):
+        prev = None
+    if snap.significance is None and prev is None:
+        return None
+    fold = fold_significance(prev, snap.significance, snap.engine_ver)
+    reg["sig"] = fold
+    return _significance_columns(fold)
+
+
 async def _persist_snapshot(snap: ObjectSnapshot, version: int, state: str,
                             window: Sequence[Signal], merged_into: str = "",
                             loop_yield=_noop_yield,
                             priority_class: int = EVIDENCE_CLASS_DECISION,
-                            affected: dict | None = None) -> None:
+                            affected: dict | None = None,
+                            significance: Mapping[str, object] | None = None) -> None:
     """The Decision write, then the Evidence write (inline or deferred).
 
     P2 step 4 (spec §1/§4): everything up to and including the `corr_current`
@@ -6301,6 +6372,11 @@ async def _persist_snapshot(snap: ObjectSnapshot, version: int, state: str,
     monotone history union. It is passed by the TERMINAL persists only — quiesce
     close, the 163 cap close and the lifecycle merge — and never by an open
     version, a heartbeat re-persist or a direct call from outside the engine.
+
+    `significance` (PR 4c) is the object's folded Problem columns
+    (`_significance_fold`): written on the corr_objects row and on the corr_current
+    projection, present-only (None, the flag-off case, leaves both rows the pre-4c
+    bytes).
     """
     assert ch is not None
     # Tracker 155b D3, and deliberately the FIRST statement of the write: every
@@ -6364,7 +6440,8 @@ async def _persist_snapshot(snap: ObjectSnapshot, version: int, state: str,
     # monotone union of this object's own persisted history (`_affected_final`).
     # None on every other path -> the row is byte-for-byte what it always was.
     obj_row = await _snap_call(snap, snap.to_object_row, version, state, merged_into,
-                               hypotheses=hypotheses, affected=affected)
+                               hypotheses=hypotheses, affected=affected,
+                               significance=significance)
     # The callers' cooperative gate, consulted INSIDE the object as well as
     # between objects (storm-s03). Quiesce, the count cap and the reconcile loop
     # all yield per OBJECT, which bounds the batch — but one object's Decision
@@ -6414,6 +6491,9 @@ async def _persist_snapshot(snap: ObjectSnapshot, version: int, state: str,
     failure: tuple[str, bool] | None = None  # (error, retryable)
     try:
         current_row = {k: obj_row[k] for k in CORR_CURRENT_FIELDS if k in obj_row}
+        # PR 4c: present only when the object row carries them (flag on).
+        current_row.update({k: obj_row[k] for k in CORR_CURRENT_SIGNIFICANCE_FIELDS
+                            if k in obj_row})
         # P2 step 4d: `_current_badges` json.loads the WHOLE hypotheses blob to
         # read four fields off `ranking.hypotheses[0].verdict` — measured at
         # 489 ms on a 20-node/50k-edge storm object, the single largest
@@ -7692,7 +7772,8 @@ async def _epoch_lifecycle(epoch: _EngineEpoch, loop_yield,
         await _persist_snapshot(reg["snapshot"], reg["version"], "merged", [],
                                 merged_into=survivor_cid, loop_yield=loop_yield,
                                 priority_class=EVIDENCE_CLASS_TERMINAL,
-                                affected=await _affected_final(reg, reg["snapshot"]))
+                                affected=await _affected_final(reg, reg["snapshot"]),
+                                significance=_significance_fold(reg, reg["snapshot"]))
         log.info("corr-object %s merged into %s (split-brain de-duplicated)",
                  merged_cid[:8], survivor_cid[:8])
         _merged_away.add(merged_cid)
@@ -7759,7 +7840,8 @@ async def _epoch_lifecycle(epoch: _EngineEpoch, loop_yield,
             await _persist_snapshot(reg["snapshot"], reg["version"], "closed", [],
                                     loop_yield=loop_yield,
                                     priority_class=EVIDENCE_CLASS_TERMINAL,
-                                    affected=await _affected_final(reg, reg["snapshot"]))
+                                    affected=await _affected_final(reg, reg["snapshot"]),
+                                    significance=_significance_fold(reg, reg["snapshot"]))
             # `.pop`, not `del`: a rebalance may have forgotten the object
             # while the persist awaited (ultra #19).
             OPEN_OBJECTS.pop(cid, None)
@@ -7818,7 +7900,8 @@ async def _epoch_lifecycle(epoch: _EngineEpoch, loop_yield,
             await _persist_snapshot(reg["snapshot"], reg["version"], "closed", [],
                                     loop_yield=loop_yield,
                                     priority_class=EVIDENCE_CLASS_TERMINAL,
-                                    affected=await _affected_final(reg, reg["snapshot"]))
+                                    affected=await _affected_final(reg, reg["snapshot"]),
+                                    significance=_significance_fold(reg, reg["snapshot"]))
             # `.pop`, not `del` — ultra #19, same reason as the quiesce loop.
             OPEN_OBJECTS.pop(cid, None)
             _ARCHIVE_SLICE_HASH.pop(cid, None)
@@ -8308,7 +8391,9 @@ async def _engine_cycle_inner(epoch: _EngineEpoch | None) -> None:
                 # A brand-new incident: the highest-value Evidence there is.
                 await _persist_snapshot(snap, 1, "open", window,
                                         loop_yield=_loop_yield,
-                                        priority_class=EVIDENCE_CLASS_DECISION)
+                                        priority_class=EVIDENCE_CLASS_DECISION,
+                                        significance=_significance_fold(
+                                            OPEN_OBJECTS[snap.correlation_id], snap))
                 await _affected_note(OPEN_OBJECTS[snap.correlation_id], snap)
                 VERSIONS_PERSISTED += 1
                 _wa_note_outcome(tenant, "persisted")
@@ -8341,7 +8426,8 @@ async def _engine_cycle_inner(epoch: _EngineEpoch | None) -> None:
                     # pick (correlation_id, version) from corr_current and look
                     # the edges up in corr_edges, so the projection must keep
                     # pointing at a version that HAS rows.
-                    await _touch_current(snap, reg["version"], "open", chash)
+                    await _touch_current(snap, reg["version"], "open", chash,
+                                         significance=_significance_fold(reg, snap))
                     VERSIONS_HEARTBEAT_TOUCHED += 1
                     _wa_note_outcome(tenant, "heartbeat_touch")
                 elif material_moved or heartbeat_due:
@@ -8358,7 +8444,8 @@ async def _engine_cycle_inner(epoch: _EngineEpoch | None) -> None:
                                else EVIDENCE_CLASS_HEARTBEAT)
                     await _persist_snapshot(snap, reg["version"], "open", window,
                                             loop_yield=_loop_yield,
-                                            priority_class=_pclass)
+                                            priority_class=_pclass,
+                                            significance=_significance_fold(reg, snap))
                     # A seed-descended object has now written a version of its
                     # own: the D2b first-persist guard is spent (155b).
                     _seed_first_persist_done(reg)
@@ -11808,7 +11895,10 @@ async def _handoff_flush(partitions: frozenset[int]) -> tuple[int, int]:
                     # is for the acquiring replica: it is the row its seed will
                     # read. Never the heartbeat class.
                     priority_class=EVIDENCE_CLASS_DECISION,
-                    affected=hist.merged_with({}) if hist is not None else None),
+                    affected=hist.merged_with({}) if hist is not None else None,
+                    # PR 4c: the row the acquiring replica's seed reads carries
+                    # the peak and the minima this owner folded.
+                    significance=_significance_fold(reg, snap)),
                 timeout=left)
         except asyncio.CancelledError:
             raise
@@ -12084,7 +12174,21 @@ async def _seed_owned_tenants(partitions: frozenset[int]) -> tuple[str, ...]:
     return tuple(sorted(set(owned)))
 
 
-def _seed_sql(tenants: tuple[str, ...]) -> str:
+# Significance PR 4c: the extra columns the seed reads with CORR_SIGNIFICANCE on, so
+# a seeded identity continues its current / peak / minima across the handoff. Spliced
+# onto the end of the `verdict_tier,` line, so with the flag off `_seed_sql` is
+# byte-for-byte the pre-4c string (pinned by test_significance_fold.py).
+_SEED_SIGNIFICANCE_COLUMNS = """
+             significance_current,
+             significance_peak,
+             reclass_reason,
+             toUnixTimestamp64Milli(problem_since)   AS problem_since_ms,
+             toUnixTimestamp64Milli(first_fault_at)  AS first_fault_at_ms,
+             toUnixTimestamp64Milli(first_impact_at) AS first_impact_at_ms,
+             engine_version,"""
+
+
+def _seed_sql(tenants: tuple[str, ...], significance: bool = False) -> str:
     """The seed's row query — latest version per object, open only, horizoned,
     tenant-scoped, capped.
 
@@ -12102,8 +12206,12 @@ def _seed_sql(tenants: tuple[str, ...]) -> str:
 
     `count() OVER ()` is evaluated over the full filtered result before LIMIT
     applies, so the over-cap overflow is EXACT rather than "at least one".
+
+    `significance` (PR 4c, CORR_SIGNIFICANCE on) also selects the Problem columns
+    `_seed_significance` validates; the scope (WHERE / LIMIT) is the same string.
     """
     tlist = ", ".join(f"'{t}'" for t in tenants)
+    sig_cols = _SEED_SIGNIFICANCE_COLUMNS if significance else ""
     return f"""
       SELECT tenant_id,
              toString(correlation_id)              AS correlation_id,
@@ -12112,7 +12220,7 @@ def _seed_sql(tenants: tuple[str, ...]) -> str:
              toUnixTimestamp64Milli(window_end)    AS window_end_ms,
              affected,
              top_hypothesis,
-             verdict_tier,
+             verdict_tier,{sig_cols}
              toUnixTimestamp64Milli(created_at)    AS created_at_ms,
              count() OVER ()                       AS open_total
         FROM netops.corr_current FINAL
@@ -12124,6 +12232,36 @@ def _seed_sql(tenants: tuple[str, ...]) -> str:
       FORMAT JSON
     """  # nosec B608 — tenant ids are charset-validated (_seed_safe_tenant); every
     # other interpolation is an int()/float() cast of a module constant.
+
+
+def _seed_significance(row: Mapping[str, object]) -> SignificanceFold | None:
+    """The fold a seeded identity continues from (PR 4c, CORR_SIGNIFICANCE on), or
+    None when the durable row carries none (a flag-off writer, a pre-4c row).
+
+    ZERO TRUST (§3): a ClickHouse row is input. An unknown current / peak / reason
+    reads as empty, a timestamp that is not epoch milliseconds as absent, an
+    over-long engine version as empty; a peak below the current is raised to it
+    (the peak never falls, whatever the store says). The last evaluated current
+    rides on the fold, so a change on the first adopted version gets its reason —
+    `registry_revision` when the row was written by another engine version."""
+    def _closed(v: object, allowed: tuple[str, ...]) -> str:
+        return v if isinstance(v, str) and v in allowed else ""
+    current = _closed(row.get("significance_current"), SIGNIFICANCE_CURRENT)
+    peak = _closed(row.get("significance_peak"), SIGNIFICANCE_CURRENT)
+    if significance_rank(current) > significance_rank(peak):
+        peak = current
+    reason = _closed(row.get("reclass_reason"), ENGINE_RECLASS_REASONS)
+    raw_engine = row.get("engine_version")
+    engine_ver = raw_engine if isinstance(raw_engine, str) and len(raw_engine) <= 128 else ""
+    since = _seed_dt(row.get("problem_since_ms"))
+    fault = _seed_dt(row.get("first_fault_at_ms"))
+    impact = _seed_dt(row.get("first_impact_at_ms"))
+    if not (current or peak or reason) and since is None and fault is None and impact is None:
+        return None
+    return SignificanceFold(current=current, basis="", peak=peak, reclass_reason=reason,
+                            problem_since=since, first_fault_at=fault,
+                            first_impact_at=impact, engine_ver=engine_ver,
+                            evaluated=False)
 
 
 def _seed_register(row: Mapping[str, object], now: datetime,
@@ -12259,6 +12397,13 @@ def _seed_register(row: Mapping[str, object], now: datetime,
         # anything, so these are inert until evidence arrives.
         "seed_tier": seed_tier, "seed_hypothesis": seed_hyp,
     }
+    # Significance PR 4c, flag on only: the object continues its peak and minima
+    # across the handoff (`_significance_fold` picks `reg["sig"]` up on the first
+    # adopted version). Flag off the key never exists.
+    if ENGINE_CFG.significance:
+        sig = _seed_significance(row)
+        if sig is not None:
+            OPEN_OBJECTS[cid]["sig"] = sig
     return True
 
 
@@ -12275,7 +12420,7 @@ async def _run_ownership_seed(partitions: frozenset[int]) -> None:
             log.info("ownership seed: no open objects for the %d newly acquired "
                      "partition(s) — nothing to reconstruct", len(partitions))
             return
-        rows = await _seed_ch_query(_seed_sql(tenants))
+        rows = await _seed_ch_query(_seed_sql(tenants, significance=ENGINE_CFG.significance))
     except asyncio.CancelledError:
         raise
     except Exception as exc:  # noqa: BLE001 — fail-open is the contract (§9/§10)
