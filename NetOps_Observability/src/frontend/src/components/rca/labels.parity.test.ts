@@ -5,7 +5,7 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { signatureNocTitle, hypothesisNocTitle, kindLabel } from "./labels";
+import { signatureNocTitle, hypothesisNocTitle, kindLabel, KIND_NOC } from "./labels";
 
 // labels.parity.test.ts — the TS half of the noclabel ↔ labels.ts parity
 // contract (RCA document v2 §3.2/§7). src/contracts/noc_label_parity.json is
@@ -19,6 +19,7 @@ interface ParityFile {
   signature_titles: Record<string, string>;
   cascade_probes: Record<string, string>;
   hypothesis_titles: { id: string; catalog_title: string; want: string }[];
+  kind_labels: Record<string, string>;
 }
 
 const FIXTURE = join(dirname(fileURLToPath(import.meta.url)), "../../../../contracts/noc_label_parity.json");
@@ -49,6 +50,38 @@ describe("labels.ts ↔ noclabel parity (src/contracts/noc_label_parity.json)", 
     for (const c of parity.hypothesis_titles) {
       expect(hypothesisNocTitle(c.id, c.catalog_title), c.id).toBe(c.want);
     }
+  });
+});
+
+// Tracker 533: every evidence kind the Go label table names reads the same in
+// the UI. An unmatched case is titled by its observed kind on the page AND on
+// the PDF, so one kind must never read two ways (bgp_state_anomaly did).
+describe("kind labels ↔ noclabel.Kind (fixture kind_labels)", () => {
+  it("the fixture carries the kind table (a vacuous parity test proves nothing)", () => {
+    expect(Object.keys(parity.kind_labels ?? {}).length).toBeGreaterThan(50);
+  });
+
+  it("every Go kind label reads the same in kindLabel, and its _clear too", () => {
+    const drift = Object.entries(parity.kind_labels)
+      .filter(([kind, want]) => kindLabel(kind) !== want || kindLabel(`${kind}_clear`) !== want)
+      .map(([kind, want]) => `${kind}: ts=${kindLabel(kind)} go=${want}`);
+    expect(drift).toEqual([]);
+  });
+
+  it("the UI names no evidence kind the Go table does not (page-only clause names aside)", () => {
+    // kindLabel's own entries that are plain kind ids must be Go's too, or the
+    // page would title a case in words the PDF does not use.
+    const go = new Set(Object.keys(parity.kind_labels));
+    const kinds = Object.keys(KIND_NOC).filter((k) => /^[a-z0-9_]+$/.test(k));
+    expect(kinds.length).toBeGreaterThan(50);
+    expect(kinds.filter((k) => !go.has(k))).toEqual([]);
+  });
+
+  it("the lab mismatches are gone", () => {
+    expect(kindLabel("bgp_state_anomaly")).toBe("BGP neighbor change");
+    expect(kindLabel("bgp_state_anomaly")).toBe(kindLabel("bgp_adjacency_change"));
+    expect(kindLabel("probe_rtt_anomaly")).toBe("Response-time change");
+    expect(kindLabel("device_config_change")).toBe("Device config change");
   });
 });
 

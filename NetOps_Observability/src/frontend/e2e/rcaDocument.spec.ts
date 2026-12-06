@@ -211,7 +211,34 @@ test("cEDGE-80: a config read reads as what it is — not routing, not recoverin
   expect(text).not.toMatch(/EXSTART|ip mtu/);
   expect(text).not.toMatch(/routing instability|Routing adjacency change|Device & routing change|Customer-impacting routing issue/);
   expect(text).not.toContain("vEdge-100");
+  // tracker 533: "What would confirm it" never cites the unobserved OSPF leader
+  expect(text).not.toMatch(/OSPF neighbor state/);
   await shot(page, "rca-view-cedge80");
+});
+
+// Tracker 533: the same object, closed because its observations stopped. The
+// server says `no_longer_observed` (no recovery evidence was captured); the page
+// used to read "Recovered" for any closed object.
+test("cEDGE-80 closed without recovery evidence reads No longer observed, never Recovered", async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 1000 });
+  await page.addInitScript((fx) => { (window as unknown as { __RCA_PREVIEW__: unknown }).__RCA_PREVIEW__ = fx; }, {
+    object: { ...CEDGE_OBJ, state: "closed" },
+    timeline: CEDGE_TIMELINE,
+    report: { ...CEDGE_REPORT, title: "Device config change on cEDGE-80 — no longer observed", states: { ...CEDGE_REPORT.states, incident: "no_longer_observed" } },
+  });
+  await page.route(/^https?:\/\/[^/]+\/api\//, (route: Route) => route.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
+  await page.goto("/rca-preview.html");
+  await expect(page.locator(".rw-doc-title").first()).toBeVisible({ timeout: 60_000 });
+  const ws = workspace(page);
+
+  await expect(ws.getByText("Incident: No longer observed")).toBeVisible();
+  await expect(ws.getByText(/no recovery evidence was captured/).first()).toBeVisible();
+  const text = await ws.innerText();
+  // (the Time impact panel's stage column is named "Recovered" on every case —
+  // the claim is the lifecycle pill, the verdict and the decision)
+  expect(text).not.toContain("Incident: Recovered");
+  expect(text).not.toMatch(/\bRECOVERED\b|has recovered|anomaly has cleared/);
+  await shot(page, "rca-view-cedge80-closed");
 });
 
 // ── P-3E0400 (RCA document v2 regression case) ─────────────────────────────────

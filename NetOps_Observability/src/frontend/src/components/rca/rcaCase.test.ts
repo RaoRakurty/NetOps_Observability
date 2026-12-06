@@ -26,8 +26,9 @@ describe("buildRcaCase — suspected single-signal routing object", () => {
   const c = buildRcaCase(tl, obj, {}, "NetOps", []);
 
   it("titles it factually by observed condition (no speculative 'Possible …')", () => {
-    // Significance PR 2: named by the observed KIND, not the lane it rode.
-    expect(c.title).toBe("BGP state change");
+    // Significance PR 2: named by the observed KIND, not the lane it rode —
+    // in the Go table's words, the same as the PDF (tracker 533).
+    expect(c.title).toBe("BGP neighbor change");
     expect(c.title).not.toMatch(/^Possible/);
   });
 
@@ -470,10 +471,16 @@ describe("buildRcaCase — canonical 5-state verdict (convergence)", () => {
     expect(Array.isArray(c.whyNot)).toBe(true);
   });
 
-  it("a closed object → verdictState 'recovered' and a RECOVERED pill", () => {
-    const c = buildRcaCase(tl, corrObject({ verdict_tier: "suspected", state: "closed", signal_count: 1 }), {}, "NetOps", []);
+  it("a closed object the server saw recover → verdictState 'recovered' and a RECOVERED pill", () => {
+    const c = buildRcaCase(tl, corrObject({ verdict_tier: "suspected", state: "closed", signal_count: 1 }), {}, "NetOps", [], undefined, { incidentState: "recovered" });
     expect(c.verdictState).toBe("recovered");
     expect(c.pills.map((p) => p.text)).toContain("Incident: Recovered");
+  });
+
+  it("a closed object without the server's word claims no recovery (tracker 533)", () => {
+    const c = buildRcaCase(tl, corrObject({ verdict_tier: "suspected", state: "closed", signal_count: 1 }), {}, "NetOps", []);
+    expect(c.verdictState).toBe("suspected");
+    expect(c.pills.map((p) => p.text)).toContain("Incident: Closed");
   });
 
   it("a contradicted top hypothesis → verdictState 'contradicted' + ruledOut populated", () => {
@@ -613,7 +620,7 @@ describe("buildCaseEvents — chronological event timeline (owner P1 2026-07-19)
   });
 
   it("first sighting per symptom only — repeats collapse; the first is marked First symptom", () => {
-    const bgp = events.filter((e) => /BGP state change on wan-r2/i.test(e.label) && !/cleared/i.test(e.label));
+    const bgp = events.filter((e) => /BGP neighbor change on wan-r2/i.test(e.label) && !/cleared/i.test(e.label));
     expect(bgp).toHaveLength(1);
     expect(events[0].label).toMatch(/^First symptom — /);
     expect(events[0].detail).toContain("detection trigger");
@@ -717,7 +724,7 @@ describe("buildRcaCase — security evidence is its own independent source class
   });
 
   it("gives the evidence summary row the subclass label, not a plane label", () => {
-    const row = c.evidenceSummary?.rows.find((r) => r.label === "Exposure finding");
+    const row = c.evidenceSummary?.rows.find((r) => r.label === "Security exposure finding");
     expect(row?.source).toBe("Exposure");
     expect(row?.fidelity).toBe("doc_claimed");
   });

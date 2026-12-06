@@ -17,7 +17,7 @@ func TestKind(t *testing.T) {
 		t.Errorf("clear-suffix kind = %q", got)
 	}
 	// unmapped kind humanizes instead of leaking the raw token
-	if got := Kind("qos_drops"); got != "Qos drops" {
+	if got := Kind("made_up_kind"); got != "Made up kind" {
 		t.Errorf("fallback = %q", got)
 	}
 	if got := Kind(""); got != "Event" {

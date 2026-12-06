@@ -224,7 +224,7 @@
 <section>
   
   <table><thead><tr><th style="width:36%">Explanation</th><th>Why it is not the answer</th></tr></thead><tbody>
-  <tr><td><b>Local DNS resolver failure</b></td><td>Not observed — none of the observations it requires was seen (it needs: Dns failure rate or Dns latency high; Synthetic http fail or Fqdn probe fail). Listed as the nearest competitor — not observed.</td></tr><tr><td><b>MAC address flapping</b></td><td>Not observed — none of the observations it requires was seen (it needs: MAC address flap). Listed as the nearest competitor — not observed.</td></tr><tr><td><b>OSPF adjacency flap</b></td><td>Not observed — none of the observations it requires was seen (it needs: OSPF neighbor change). Listed as the nearest competitor — not observed.</td></tr>
+  <tr><td><b>Local DNS resolver failure</b></td><td>Not observed — none of the observations it requires was seen (it needs: DNS failures or Slow DNS; Web check failed or Name-based check failed). Listed as the nearest competitor — not observed.</td></tr><tr><td><b>MAC address flapping</b></td><td>Not observed — none of the observations it requires was seen (it needs: MAC address flap). Listed as the nearest competitor — not observed.</td></tr><tr><td><b>OSPF adjacency flap</b></td><td>Not observed — none of the observations it requires was seen (it needs: OSPF neighbor change). Listed as the nearest competitor — not observed.</td></tr>
   </tbody></table>
   
 </section>
@@ -495,7 +495,7 @@
         <div class="note">none of its required observations was seen</div></td>
     <td>—</td>
     <td><div class="note">optional context only: Device CPU/memory change (one observation)</div></td>
-    <td>observe Dns failure rate or Dns latency high; observe Synthetic http fail or Fqdn probe fail</td>
+    <td>observe DNS failures or Slow DNS; observe Web check failed or Name-based check failed</td>
   </tr><tr style="opacity:.7">
     <td style="font-family:ui-monospace,monospace;font-weight:800">3</td>
     <td><b>MAC address flapping</b> <span class="pill gray">nearest competitor — not observed</span>
