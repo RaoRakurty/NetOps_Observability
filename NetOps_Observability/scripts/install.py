@@ -2128,6 +2128,10 @@ WATCHDOG_NTFY_TOPIC=
 # CORR_SEASONAL_SHADOW counts what a seasonal baseline would have said about
 # each episode the engine opened; it never changes a decision (default off).
 #CORR_SEASONAL_SHADOW=0
+# CORR_SIGNIFICANCE turns on the significance opening rule: activity-only and
+# low-health components open no object, and an object records why it is a
+# Problem (default off until the acceptance gates pass).
+#CORR_SIGNIFICANCE=0
 
 # Device-side ingestion ports (host-side, mapped into the syslog-ng /
 # goflow2 containers). Use standard ports (514, 2055, 4739, 6343) on

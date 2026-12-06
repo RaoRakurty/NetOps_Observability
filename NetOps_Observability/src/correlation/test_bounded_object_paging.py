@@ -185,7 +185,11 @@ T0 = datetime(2026, 6, 12, 9, 42, 0, tzinfo=timezone.utc)
 # "b6523e371663acce" exactly, so `engine` and `ranking/catalog_version` are the only
 # moved leaves (the fixture holds no security evidence). STEP0_DIGEST
 # (test_admin_link_change_385) did not move: recomputed, still "d759d11ac19cf0dd".
-FIXTURE_GOLDEN = "48535d0a46acb3ae"
+# RE-FROZEN, 2026-12-06, ENGINE_SEMVER 3.12.0 -> 3.13.0 (significance PR 4b; was
+# "48535d0a46acb3ae"). CHECKED by recomputing this snapshot with ENGINE_SEMVER patched
+# back to "3.12.0": it reproduces "48535d0a46acb3ae" exactly, so `engine` is the only
+# moved leaf (flag off: no significance block; the catalog did not move).
+FIXTURE_GOLDEN = "a3d49eede33633f9"
 
 
 def _sig(kind, et, eid, *, off=0.0, src=Source.METRIC, sev=Severity.HIGH,

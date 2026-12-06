@@ -235,6 +235,9 @@ env:
   ENABLE_SNMP_COLLECTION: "false"
   ENABLE_SNMP_METRICS: "false"
   ENABLE_GNMI_COLLECTION: "false"
+  # Tracker 526: honour a device's `gnmi_tls: skip-verify|insecure` label in the
+  # gnmic target list (DEV-001: refused on a production security profile).
+  GNMI_ALLOW_INSECURE: "false"
   ENABLE_NETCONF_COLLECTION: "false"
   ENABLE_TUNNEL_DISCOVERY: "false"
   ENABLE_SDWAN_OVERLAY: "true"

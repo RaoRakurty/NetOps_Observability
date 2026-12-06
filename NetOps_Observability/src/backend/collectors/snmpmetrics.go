@@ -398,7 +398,12 @@ func (c *metricsCollector) pollDevice(ctx context.Context, tg Target) deviceOutc
 				if m.Name == "device_bgp_peer_remote_as" {
 					bgp.noteRemoteAS(rows)
 				}
-				for idx, v := range rows {
+				for idx, raw := range rows {
+					val, ok := m.scaled(valueInt(raw))
+					if !ok {
+						logScaleOverflow(tg.ID, m.Name)
+						continue
+					}
 					if isIface {
 						// Keep index for series stability; add ifName for humans.
 						name := ifNames[idx]
@@ -408,16 +413,16 @@ func (c *metricsCollector) pollDevice(ctx context.Context, tg Target) deviceOutc
 						alias := ifAliases[idx] // "" when no description configured
 						lines = append(lines, fmt.Sprintf(
 							"%s{device=%q,vendor=%q,index=%q,ifName=%q,ifAlias=%q} %d %d",
-							m.Name, tg.ID, vendor, idx, name, alias, valueInt(v), now))
-						if ev, ok := buildMetricEvent(m.Name, tg.ID, vendor, idx, name, alias, valueInt(v), now); ok {
+							m.Name, tg.ID, vendor, idx, name, alias, val, now))
+						if ev, ok := buildMetricEvent(m.Name, tg.ID, vendor, idx, name, alias, val, now); ok {
 							events = append(events, ev)
 						}
 					} else {
 						switch m.Name {
 						case "device_mem_used_bytes":
-							memUsed[idx] = valueInt(v)
+							memUsed[idx] = val
 						case "device_mem_free_bytes":
-							memFree[idx] = valueInt(v)
+							memFree[idx] = val
 						case "device_mem_percent":
 							memPctNative = true
 						case "device_cpu_percent":
@@ -428,23 +433,28 @@ func (c *metricsCollector) pollDevice(ctx context.Context, tg Target) deviceOutc
 							lbl = ospfNeighborAddr(idx)
 						}
 						lines = append(lines, fmt.Sprintf("%s{device=%q,vendor=%q,%s=%q} %d %d",
-							m.Name, tg.ID, vendor, idxLabel, lbl, valueInt(v), now))
-						if ev, ok := buildMetricEvent(m.Name, tg.ID, vendor, idx, "", "", valueInt(v), now); ok {
+							m.Name, tg.ID, vendor, idxLabel, lbl, val, now))
+						if ev, ok := buildMetricEvent(m.Name, tg.ID, vendor, idx, "", "", val, now); ok {
 							events = append(events, ev)
 						}
 					}
 				}
 			} else {
-				v, err := snmpGet(dctx, addr, creds, append(append([]int(nil), m.OID...), 0))
+				raw, err := snmpGet(dctx, addr, creds, append(append([]int(nil), m.OID...), 0))
 				if err != nil {
 					continue
 				}
+				v, ok := m.scaled(valueInt(raw))
+				if !ok {
+					logScaleOverflow(tg.ID, m.Name)
+					continue
+				}
 				if m.Name == "device_bgp_local_as" {
-					bgp.localAS = valueInt(v)
+					bgp.localAS = v
 				}
 				lines = append(lines, fmt.Sprintf("%s{device=%q,vendor=%q} %d %d",
-					m.Name, tg.ID, vendor, valueInt(v), now))
-				if ev, ok := buildMetricEvent(m.Name, tg.ID, vendor, "", "", "", valueInt(v), now); ok {
+					m.Name, tg.ID, vendor, v, now))
+				if ev, ok := buildMetricEvent(m.Name, tg.ID, vendor, "", "", "", v, now); ok {
 					events = append(events, ev)
 				}
 			}
@@ -741,6 +751,17 @@ func ospfNeighborAddr(idx string) string {
 		}
 	}
 	return strings.Join(parts[:4], ".")
+}
+
+// scaleOverflowLogAt rate-limits the profile-Scale overflow log (one line a
+// minute across the collector). An overflowing sample is dropped, never wrapped.
+var scaleOverflowLogAt atomic.Int64
+
+func logScaleOverflow(device, metric string) {
+	now := time.Now().Unix()
+	if last := scaleOverflowLogAt.Load(); now-last >= 60 && scaleOverflowLogAt.CompareAndSwap(last, now) {
+		log.Printf("snmpmetrics: %s on device=%s overflows int64 after its profile scale — sample dropped", metric, device)
+	}
 }
 
 // enrichFailLogAt rate-limits the per-device enrichment failure log (one line

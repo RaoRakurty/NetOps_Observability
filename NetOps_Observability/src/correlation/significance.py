@@ -10,13 +10,16 @@ saying what the kind is (protocol truth) and how it is handled (operational poli
 No text heuristic anywhere: a kind is looked up by its exact name, a variant by a
 closed attrs key (`signals.CLAUSE_ATTR_KEYS`), and a kind with no row is UNKNOWN.
 
-SHADOW ONLY (PR 3). Nothing in the engine reads a row to decide anything. The two
-counters at the bottom ("would open an object", "would be a Problem") evaluate the
-design's opening rule and Problem basis beside the live stage [5] decision and are
-exported as metrics; no template, gate, verdict, object hash, `evidence_missing` or
-ENGINE_SEMVER moves. The registry digest is exported (/healthz `significance`, metric
-`corr_significance_registry_info`) but is NOT part of `engine.engine_version` yet:
-PR 4 (behind `CORR_SIGNIFICANCE`, ENGINE_SEMVER 3.13.0) joins it to the config hash.
+PR 3 added the registry and a SHADOW of the design's stage [5] decision (the counters
+at the bottom: "would open an object", "would be a Problem"). PR 4b (ENGINE_SEMVER
+3.13.0) makes the decision real behind `CORR_SIGNIFICANCE` (default OFF): `decide` is
+the opening rule, ANDed with the existing stage [5] gates in `engine.run_window`, and
+the Problem basis an opened object carries (`SignificanceState`). With the flag on,
+the registry digest and `SIGNIFICANCE_RULES_REV` join the engine config hash and
+`build_nodes` also skips kinds whose own row is CLEAR (`CLEAR_ROW_KINDS`, D14). With
+it off, nothing here reaches an object: every snapshot is byte-identical to 3.12.0
+except the ENGINE_SEMVER leaf (test_significance_adversarial.py). The shadow counters
+keep counting either way.
 
 THE FIELDS (design "Registry → Fields per row")
   protocol truth (code, never tenant-editable): `cls`, `required_attrs`,
@@ -37,8 +40,9 @@ CLEARS. The engine's lifecycle convention is structural: `build_nodes` skips eve
 whose base kind has a row resolves to a derived CLEAR row (design row 12, "lifecycle
 clear"); one whose base has no row is UNKNOWN like any other unmapped kind. Two
 recovery kinds arrive under names that are NOT `_clear` (`cloud_bgp_session_up`,
-`cloud_vpn_tunnel_up`, coverage audit D14): they have explicit CLEAR rows here, and
-the rename that would stop them being live nodes moves objects, so it waits for PR 4.
+`cloud_vpn_tunnel_up`, coverage audit D14): they have explicit CLEAR rows here. With
+CORR_SIGNIFICANCE on, `build_nodes` skips them like any `_clear` (`CLEAR_ROW_KINDS`);
+the kind rename itself stays separate (tracker 528).
 
 TOTALITY is CI-enforced (`test_significance_registry.py`): every kind any lane can put
 on the spine — `coverage.EMITTED_KINDS`, the syslog / trap / port rule table and its
@@ -53,10 +57,21 @@ import hashlib
 import json
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, fields, replace
+from datetime import datetime
 from enum import Enum
 from typing import Protocol
 
-from signals import CLAUSE_ATTR_KEYS, Severity, Signal, Source, clause_attr
+from signals import (
+    CLAUSE_ATTR_KEYS,
+    ModalityClass,
+    ProbeAuthority,
+    Severity,
+    Signal,
+    Source,
+    clause_attr,
+    probe_authority_of,
+    significance_enabled,
+)
 
 # ── vocabularies ─────────────────────────────────────────────────────────────
 
@@ -457,8 +472,9 @@ _ROWS: tuple[KindRow, ...] = (
         evidence="provider BGP session status", confidence=Confidence.MEDIUM,
         fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_seam_kinds.py",
         note="ends cloud_bgp_session_down. Coverage audit D14: it arrives under a non-`_clear` "
-             "name, so build_nodes keeps it as a live node today; the rename moves objects "
-             "(cloud-ingest, Go cloud_security.go and the engine together) and waits for PR 4"),
+             "name; with CORR_SIGNIFICANCE on build_nodes skips it (CLEAR_ROW_KINDS, PR 4b), off "
+             "it is still a live node. The rename (cloud-ingest, Go cloud_security.go and the "
+             "engine together) is tracker 528"),
     _activity(
         "cloud_change", visibility=Visibility.COLLAPSED,
         severity="cloud lane (provider change record)", authority=(Source.CLOUD.value,),
@@ -577,8 +593,9 @@ _ROWS: tuple[KindRow, ...] = (
         maintenance=Maintenance.NONE, scope="cloud_resource",
         evidence="AWS VPN TunnelState / Azure VPN connection status", confidence=Confidence.MEDIUM,
         fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_seam_kinds.py",
-        note="ends cloud_vpn_tunnel_down. Coverage audit D14: a live node today under a "
-             "non-`_clear` name; the rename moves objects and waits for PR 4"),
+        note="ends cloud_vpn_tunnel_down. Coverage audit D14: a non-`_clear` name; with "
+             "CORR_SIGNIFICANCE on build_nodes skips it (CLEAR_ROW_KINDS, PR 4b), off it is "
+             "still a live node. The rename is tracker 528"),
     _degradation(
         "cloud_waf_log", lifecycle=Lifecycle.POINT, prerequisite="", rca=RcaRole.SUPPORT,
         severity="cloud log rollup (cloud_log_parsers)", authority=(Source.CLOUD.value,),
@@ -908,7 +925,7 @@ _ROWS: tuple[KindRow, ...] = (
         evidence="STAMP (RFC 8762) / TWAMP / ICMP loss", confidence=Confidence.HIGH,
         fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_engine.py",
         dwell="persistence 120 s (P) for the measured-impact basis",
-        note="row 16. Coverage audit D13 (recorded, fix in PR 4): sig.ent.wan-edge.congestion is "
+        note="row 16. Coverage audit D13 (recorded, fix in PR 4d): sig.ent.wan-edge.congestion is "
              "unanchored (test_catalog.ANCHOR_PENDING) and requires if_util_high, which no producer "
              "emits, so a lone probe_loss ranks it at 0.5 coverage"),
     _degradation(
@@ -1176,6 +1193,12 @@ def registry_digest(rows: Mapping[str, KindRow] | None = None) -> str:
 
 REGISTRY_DIGEST: str = registry_digest()
 
+#: Kinds whose OWN row is a lifecycle clear although the name does not end in
+#: `_clear` (coverage audit D14: `cloud_bgp_session_up`, `cloud_vpn_tunnel_up`).
+#: With CORR_SIGNIFICANCE on, `engine.build_nodes` skips them like any `_clear`.
+CLEAR_ROW_KINDS: frozenset[str] = frozenset(
+    k for k, r in REGISTRY.items() if r.cls is SemanticClass.CLEAR)
+
 _CLEAR_SUFFIX = "_clear"
 
 
@@ -1301,6 +1324,63 @@ class ShadowDecision:
     outcome: str  # one of SHADOW_OUTCOMES, "" when it would not open
 
 
+#: Bumped by each significance sub-PR that changes what `decide` or the registry's
+#: consumers produce. Joins the engine config hash, with REGISTRY_DIGEST, only while
+#: CORR_SIGNIFICANCE is on (engine.EngineConfig.config_hash). 1 = PR 4b (the stage
+#: [5] opening rule, the Problem basis, D14).
+SIGNIFICANCE_RULES_REV: int = 1
+
+#: `SignificanceState.current` values (design: "Problems · Under watch · Needs
+#: classification"). The basis is one of PROBLEM_BASES when current is "problem",
+#: else "".
+SIGNIFICANCE_CURRENT: tuple[str, ...] = ("under_watch", "needs_classification", "problem")
+
+
+@dataclass(frozen=True)
+class SignificanceState:
+    """What stage [5] decided about one object at one evaluation (significance PR 4).
+
+    `current` / `basis` are embedded in the snapshot's hypotheses blob and material
+    hash (present-only: a flag-off object has no state and no key). The three
+    timestamps are the design's new ones — first fault, first impact and when the
+    object became a Problem — derived from this window's own signals; they reach
+    the corr_objects columns in PR 4c, where the peak and the minima across versions
+    are folded."""
+
+    current: str
+    basis: str = ""
+    first_fault_at: datetime | None = None
+    first_impact_at: datetime | None = None
+    problem_since: datetime | None = None
+
+    def blob(self) -> dict:
+        return {"current": self.current, "basis": self.basis}
+
+
+@dataclass(frozen=True)
+class Decision:
+    """`decide`'s answer: whether the component opens, its outcome (one of
+    SHADOW_OUTCOMES, "" when it does not open) and the three timestamps."""
+
+    opens: bool
+    outcome: str
+    first_fault_at: datetime | None = None
+    first_impact_at: datetime | None = None
+    problem_since: datetime | None = None
+
+    def state(self) -> SignificanceState:
+        """The snapshot's state. Only meaningful when `opens`."""
+        if self.outcome in PROBLEM_BASES:
+            return SignificanceState("problem", self.outcome, self.first_fault_at,
+                                     self.first_impact_at, self.problem_since)
+        current = "needs_classification" if self.outcome == "needs_classification" else "under_watch"
+        return SignificanceState(current, "", self.first_fault_at, self.first_impact_at, None)
+
+
+#: A storm-noise aggregate object (engine, storm mode) is a counter standing in for
+#: a flood of below-floor singletons — never a Problem.
+STORM_AGGREGATE_STATE = SignificanceState("under_watch")
+
 _FAULTISH: frozenset[SemanticClass] = frozenset({SemanticClass.FAULT, SemanticClass.DEGRADATION})
 
 
@@ -1317,7 +1397,27 @@ def _unknown_crit(r: Reading, rank: int) -> bool:
     return r.cls is SemanticClass.UNKNOWN and rank >= _SEV_RANK[Severity.CRIT]
 
 
-def shadow_decide(nodes: Sequence[NodeLike], has_edge: bool, open_floor: int) -> ShadowDecision:
+def _fault_seen(r: Reading, rank: int) -> bool:
+    """A fault observation for `first_fault_at`: an opening-eligible fault."""
+    return r.correlation_eligible and r.cls is SemanticClass.FAULT and rank >= _SEV_RANK[Severity.WARN]
+
+
+def _debug_probe(s: Signal) -> bool:
+    """A debug-only probe never counts toward a decision (design: 'debug and
+    self-probes never count'). Stage [1] keeps them out of the live window; this
+    holds the rule for any window handed to the pure engine."""
+    return probe_authority_of(s) is ProbeAuthority.DEBUG_ONLY
+
+
+def _earliest(a: datetime | None, b: datetime | None) -> datetime | None:
+    if a is None:
+        return b
+    if b is None:
+        return a
+    return min(a, b)
+
+
+def decide(nodes: Sequence[NodeLike], has_edge: bool, open_floor: int) -> Decision:
     """The design's stage [5] opening rule + Problem basis over one component. Pure.
 
     Opening: the existing singleton rule still applies (a no-edge component below the
@@ -1327,54 +1427,109 @@ def shadow_decide(nodes: Sequence[NodeLike], has_edge: bool, open_floor: int) ->
                             (a controller relay counts for detection);
       measured_impact       an impact-bearing kind whose signals span ≥ 120 s (P) on one node;
       sustained_degradation an A4 sustained-state kind at high or above.
-    Promoted unknown needs tenant policy (PR 9), so an unknown at crit is counted as
-    needs_classification; everything else is under_watch."""
+    Promoted unknown needs tenant policy (PR 9), so an unknown at crit is
+    needs_classification; everything else is under_watch. Debug-only probes are
+    skipped.
+
+    Timestamps (from this window's signals): `first_fault_at` = the earliest
+    opening-eligible fault; `first_impact_at` = the earliest signal of an impact
+    that was measured (persisted ≥ 120 s); `problem_since` (a Problem only) = the
+    earliest moment any holding basis held — a hard or sustained signal's own time,
+    or the first impact signal at or past the 120 s persistence."""
     peak = max((_SEV_RANK.get(n.peak_severity, 0) for n in nodes), default=0)
     if not has_edge and peak < open_floor:
-        return ShadowDecision(False, "")
+        return Decision(False, "")
     eligible = False
     hard = impact = sustained = unknown_crit = False
+    fault_at: datetime | None = None
+    hard_at: datetime | None = None
+    sustained_at: datetime | None = None
+    impact_at: datetime | None = None
+    impact_since: datetime | None = None
     for n in nodes:
+        sigs: Sequence[Signal] = n.signals
+        if sigs and sigs[0].modality_class is ModalityClass.ACTIVE_PROBE:
+            sigs = [s for s in sigs if not _debug_probe(s)]
+            if not sigs:
+                continue
         # A node is one kind. When its reading cannot depend on attrs (no variant, no
         # required attribute) every signal reads alike, and each test below is
-        # monotone in severity, so the node's peak decides it: O(nodes), not O(signals).
+        # monotone in severity, so the node's peak decides it: O(nodes), not O(signals)
+        # — the timestamps then take the node's first signal that passes the test.
         if n.kind in _ATTR_DEPENDENT:
-            pairs = [(read_signal(s), s) for s in n.signals]
+            pairs = [(read_signal(s), s) for s in sigs]
         else:
             r0 = read(n.kind)
-            pairs = [(r0, s) for s in n.signals] if r0.impact_bearing else []
-            sev = n.peak_severity
+            pairs = [(r0, s) for s in sigs] if r0.impact_bearing else []
+            if sigs is n.signals:
+                sev = n.peak_severity
+            else:
+                sev = max((s.severity for s in sigs), key=lambda v: _SEV_RANK.get(v, 0))
             rank = _SEV_RANK.get(sev, 0)
             eligible = eligible or opening_eligible(r0, sev)
             if r0.correlation_eligible:
-                hard = hard or _hard(r0, rank)
-                sustained = sustained or _sustained(r0, rank)
+                if _hard(r0, rank):
+                    hard = True
+                    hard_at = _earliest(hard_at, next(
+                        s.ts for s in sigs if _hard(r0, _SEV_RANK.get(s.severity, 0))))
+                if _sustained(r0, rank):
+                    sustained = True
+                    sustained_at = _earliest(sustained_at, next(
+                        s.ts for s in sigs if _sustained(r0, _SEV_RANK.get(s.severity, 0))))
                 unknown_crit = unknown_crit or _unknown_crit(r0, rank)
-        impact_ts: list[float] = []
+                if _fault_seen(r0, rank):
+                    fault_at = _earliest(fault_at, next(
+                        s.ts for s in sigs if _fault_seen(r0, _SEV_RANK.get(s.severity, 0))))
+        impact_ts: list[datetime] = []
         for r, s in pairs:
             rank = _SEV_RANK.get(s.severity, 0)
             if opening_eligible(r, s.severity):
                 eligible = True
             if not r.correlation_eligible:
                 continue
-            hard = hard or _hard(r, rank)
-            sustained = sustained or _sustained(r, rank)
+            if _hard(r, rank):
+                hard = True
+                hard_at = _earliest(hard_at, s.ts)
+            if _sustained(r, rank):
+                sustained = True
+                sustained_at = _earliest(sustained_at, s.ts)
             unknown_crit = unknown_crit or _unknown_crit(r, rank)
+            if _fault_seen(r, rank):
+                fault_at = _earliest(fault_at, s.ts)
             if r.impact_bearing and r.cls in _FAULTISH:
-                impact_ts.append(s.ts.timestamp())
-        if impact_ts and max(impact_ts) - min(impact_ts) >= IMPACT_PERSISTENCE_S:
-            impact = True
+                impact_ts.append(s.ts)
+        if impact_ts:
+            lo = min(impact_ts)
+            if (max(impact_ts) - lo).total_seconds() >= IMPACT_PERSISTENCE_S:
+                impact = True
+                impact_at = _earliest(impact_at, lo)
+                impact_since = _earliest(impact_since, min(
+                    t for t in impact_ts if (t - lo).total_seconds() >= IMPACT_PERSISTENCE_S))
     if not eligible:
-        return ShadowDecision(False, "")
+        return Decision(False, "")
+    since: datetime | None = None
+    for holds, at in ((hard, hard_at), (impact, impact_since), (sustained, sustained_at)):
+        if holds:
+            since = _earliest(since, at)
     if hard:
-        return ShadowDecision(True, "hard_fault")
-    if impact:
-        return ShadowDecision(True, "measured_impact")
-    if sustained:
-        return ShadowDecision(True, "sustained_degradation")
-    if unknown_crit:
-        return ShadowDecision(True, "needs_classification")
-    return ShadowDecision(True, "under_watch")
+        outcome = "hard_fault"
+    elif impact:
+        outcome = "measured_impact"
+    elif sustained:
+        outcome = "sustained_degradation"
+    elif unknown_crit:
+        return Decision(True, "needs_classification", fault_at, impact_at, None)
+    else:
+        return Decision(True, "under_watch", fault_at, impact_at, None)
+    return Decision(True, outcome, fault_at, impact_at, since)
+
+
+def shadow_decide(nodes: Sequence[NodeLike], has_edge: bool, open_floor: int) -> ShadowDecision:
+    """PR 3's shadow view of `decide`: whether the component would open, and its
+    outcome. Kept so the shadow counters (and their tests) read exactly what the
+    engine decides with the flag on."""
+    d = decide(nodes, has_edge, open_floor)
+    return ShadowDecision(d.opens, d.outcome)
 
 
 @dataclass
@@ -1405,7 +1560,7 @@ class ShadowCounters:
         return {
             "registry_digest": REGISTRY_DIGEST,
             "registry_rows": len(REGISTRY),
-            "in_engine_hash": False,
+            "in_engine_hash": significance_enabled(),
             "shadow_components": {f"live_{a}_shadow_{b}": self.components.get((a, b), 0)
                                   for a in ("open", "none") for b in ("open", "none")},
             "shadow_outcomes": {o: self.outcomes.get(o, 0) for o in SHADOW_OUTCOMES},
@@ -1414,8 +1569,8 @@ class ShadowCounters:
 
     def metric_lines(self) -> tuple[str, ...]:
         lines = [
-            ("# HELP corr_significance_registry_info The significance registry in force (PR 3, "
-             "shadow: not part of the engine version yet). Value 1; the digest is the label."),
+            ("# HELP corr_significance_registry_info The significance registry in force. Part of "
+             "the engine version only while CORR_SIGNIFICANCE is on. Value 1; the digest is the label."),
             "# TYPE corr_significance_registry_info gauge",
             f'corr_significance_registry_info{{digest="{REGISTRY_DIGEST}"}} 1',
             "# HELP corr_significance_registry_rows Kinds with a significance registry row.",

@@ -142,6 +142,17 @@ func (p *Pool) SetTrapReceiveOnlyTargets(fn TargetFunc) {
 	}
 }
 
+// SetGNMIExpectedTargets installs the published gnmic target list (tracker
+// 526: inventory device ids), so the gNMI collector reports each target that is
+// not streaming instead of only counting what does. Safe at any time.
+func (p *Pool) SetGNMIExpectedTargets(fn func() []string) {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	if g, ok := p.collectors["gnmi"].(*gnmiCollector); ok {
+		g.SetExpected(fn)
+	}
+}
+
 // Status returns a snapshot of all registered collectors.
 func (p *Pool) Status() []Status {
 	p.mu.RLock()

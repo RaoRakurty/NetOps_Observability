@@ -1,0 +1,30 @@
+{
+  "about": "OSPF 2-Way between DROthers (warn), alone and beside an admin login",
+  "case": 2,
+  "windows": {
+    "alone": [
+      {
+        "entity": "edge-1:10.0.0.9",
+        "kind": "ospf_adjacency_change",
+        "sev": "warn"
+      }
+    ],
+    "grounded": [
+      {
+        "entity": "edge-1:10.0.0.9",
+        "kind": "ospf_adjacency_change",
+        "sev": "warn"
+      },
+      {
+        "entity": "edge-1",
+        "kind": "login_activity",
+        "modality": "management_plane",
+        "observer": "vmanage",
+        "path": "via_controller",
+        "sev": "info",
+        "source": "controller",
+        "t": 5
+      }
+    ]
+  }
+}

@@ -148,6 +148,7 @@
     },
     {
       "platform": "srlinux",
+      "gnmi_telemetry": {"default_port": 57400, "subscriptions": ["srl-interfaces", "srl-cpu", "srl-bgp", "srl-isis", "srl-isis-db", "srl-isis-timers"], "password_env": "GNMI_SRLINUX_PASSWORD"},
       "os_version_probe": {
         "gnmi_paths": [
           "/platform/control[slot=A]/software-version",

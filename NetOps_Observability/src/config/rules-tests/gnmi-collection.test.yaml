@@ -1,0 +1,96 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Correlix
+
+# promtool unit tests for the gnmi-collection group (rules-scale-slo.yaml,
+# warning tier, tracker 526). Values, not presence:
+#   * a published target silent for longer than the hold fires, per device;
+#     one that comes back inside the hold, and a streaming one, never do;
+#   * no per-target sample at all (metric store unreadable, collection off) is
+#     silent;
+#   * a labelled device skipped for a fixable reason fires; the deliberate
+#     reasons (licence ceiling, controller-relayed, switch off) never do.
+rule_files:
+  - /etc/prometheus/rules-scale-slo.yaml
+
+evaluation_interval: 1m
+
+tests:
+  # 1) dev-a silent throughout, dev-b streaming, dev-c silent for 10 minutes only,
+  #    and another collector's down target is not gNMI's business.
+  - interval: 1m
+    input_series:
+      - series: 'collector_target_up{collector="gnmi",device="dev-a"}'
+        values: "0x40"
+      - series: 'collector_target_up{collector="gnmi",device="dev-b"}'
+        values: "1x40"
+      - series: 'collector_target_up{collector="gnmi",device="dev-c"}'
+        values: "0x10 1x30"
+      - series: 'collector_target_up{collector="snmpv2c",device="dev-d"}'
+        values: "0x40"
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: GNMITargetNotStreaming
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: GNMITargetNotStreaming
+        exp_alerts:
+          - exp_labels:
+              alertname: GNMITargetNotStreaming
+              severity: warning
+              tier: warning
+              layer: ingest
+              device: dev-a
+            exp_annotations:
+              summary: "gNMI device dev-a has sent no streaming telemetry for 15 minutes"
+              description: "The device is labelled gnmi=true and is in the gnmic target list, but no gNMI sample from it has reached the metric store. Its gNMI-owned families (BGP, IS-IS, CPU and memory where gNMI owns them) are withheld from SNMP on a gNMI device, so they are missing. The usual causes are the device not reachable on its gNMI port, a wrong or missing GNMI_<PLATFORM>_PASSWORD, a TLS certificate gnmic cannot verify (see the gnmi_tls label), or the device's gNMI server not enabled."
+              runbook: "docs/runbooks/gnmi-collection.md#gnmitargetnotstreaming"
+
+  # 2) No per-target sample at all: silent (not knowing is not "device silent").
+  - interval: 1m
+    input_series:
+      - series: 'collector_up{collector="gnmi"}'
+        values: "0x40"
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: GNMITargetNotStreaming
+        exp_alerts: []
+
+  # 3) A fixable skip fires after 30 minutes; deliberate skips do not add to it.
+  - interval: 1m
+    input_series:
+      - series: 'netops_gnmi_targets_skipped{job="netops-api",reason="no_platform_binding"}'
+        values: "2x60"
+      - series: 'netops_gnmi_targets_skipped{job="netops-api",reason="not_monitored"}'
+        values: "5x60"
+      - series: 'netops_gnmi_targets_skipped{job="netops-api",reason="insecure_not_allowed"}'
+        values: "0x60"
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: GNMIDeviceNotATarget
+        exp_alerts: []
+      - eval_time: 40m
+        alertname: GNMIDeviceNotATarget
+        exp_alerts:
+          - exp_labels:
+              alertname: GNMIDeviceNotATarget
+              severity: warning
+              tier: warning
+              layer: ingest
+            exp_annotations:
+              summary: "2 device(s) labelled gnmi=true are not gNMI targets"
+              description: "SNMP stops polling the gNMI-owned families on a device labelled gnmi=true, so a labelled device that is not a gnmic target loses those series outright. netops_gnmi_targets_skipped says why, by reason: no_platform_binding (its vendor or OS has no shipped gNMI subscription set, or the OS label is missing on a multi-platform vendor), insecure_not_allowed (gnmi_tls asks for skip-verify or insecure but GNMI_ALLOW_INSECURE is off), or a malformed id, address, gnmi_port or gnmi_tls label."
+              runbook: "docs/runbooks/gnmi-collection.md#gnmidevicenotatarget"
+
+  # 4) Only deliberate skips: silent.
+  - interval: 1m
+    input_series:
+      - series: 'netops_gnmi_targets_skipped{job="netops-api",reason="not_monitored"}'
+        values: "5x60"
+      - series: 'netops_gnmi_targets_skipped{job="netops-api",reason="collection_disabled"}'
+        values: "3x60"
+      - series: 'netops_gnmi_targets_skipped{job="netops-api",reason="not_collected"}'
+        values: "1x60"
+    alert_rule_test:
+      - eval_time: 50m
+        alertname: GNMIDeviceNotATarget
+        exp_alerts: []

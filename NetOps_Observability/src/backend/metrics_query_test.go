@@ -43,7 +43,7 @@ func TestMetricsScopeFiltersScopedWithDevices(t *testing.T) {
 	for _, want := range []string{
 		`{device=~"core-1",resource_id=""}`,
 		`{hostname=~"core-1\\.acme",device="",resource_id=""}`, // RE2-escaped, then PromQL-string-escaped
-		`{source=~"core-1\\.acme",device="",resource_id=""}`,
+		`{source=~"core-1",device="",resource_id=""}`,          // raw gnmic lane: source = device ID (tracker 526)
 	} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("missing filter %q in %v", want, got)
@@ -72,8 +72,10 @@ func TestMetricsScopeFiltersScopedNoDevices(t *testing.T) {
 // device matcher is emitted (no empty hostname/source matchers).
 func TestMetricsScopeFiltersIdsOnly(t *testing.T) {
 	got := metricsScopeFilters([]string{"a", "b"}, nil, false)
-	if len(got) != 1 || got[0] != `{device=~"a|b",resource_id=""}` {
-		t.Fatalf(`expected single {device=~"a|b",resource_id=""}; got %v`, got)
+	// The device label, and the raw gnmic lane's source = device id (tracker 526).
+	want := []string{`{device=~"a|b",resource_id=""}`, `{source=~"a|b",device="",resource_id=""}`}
+	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
+		t.Fatalf(`expected %v; got %v`, want, got)
 	}
 }
 
@@ -177,6 +179,27 @@ func TestMetricsScopeNameMatchersNeverAdmitDeviceLabelledSeries(t *testing.T) {
 	}
 	if !admitted(got, telegraf) {
 		t.Error("a device-less series of the caller's own named device must still be admitted")
+	}
+}
+
+// Tracker 526: the raw gnmic lane (gnmi_*, no `device` label) carries gnmic's
+// `source` = the target name = the inventory device ID. A tenant that NAMES one
+// of its devices after another tenant's device id must not read that device's
+// raw stream, and the owner must still read its own.
+func TestMetricsScopeRawGNMISourceIsMatchedByDeviceIDNotName(t *testing.T) {
+	raw := map[string]string{"__name__": "gnmi_interface_statistics_in_octets", "source": "dev-tenant-a-17"}
+	owner := metricsScopeFilters([]string{"dev-tenant-a-17"}, []string{"core-1"}, false)
+	if !admitted(owner, raw) {
+		t.Errorf("the owning tenant lost its own raw gNMI series: %v", owner)
+	}
+	squatter := metricsScopeFilters([]string{"dev-tenant-b-3"}, []string{"dev-tenant-a-17"}, false)
+	if admitted(squatter, raw) {
+		t.Errorf("TENANT LEAK: a device NAMED after another tenant's device id read its raw gNMI stream: %v", squatter)
+	}
+	// The restricted Global view hides the restricted device's raw stream by id.
+	ex := metricsExcludeFilters([]string{"dev-tenant-a-17"}, []string{"core-1"}, nil, cloudExclusion{})
+	if admittedEx(ex, raw) {
+		t.Errorf("a restricted device's raw gNMI series slipped through: %v", ex)
 	}
 }
 

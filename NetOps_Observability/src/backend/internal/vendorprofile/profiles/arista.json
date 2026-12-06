@@ -72,6 +72,7 @@
   "profiles": [
     {
       "platform": "eos",
+      "gnmi_telemetry": {"default_port": 6030, "subscriptions": ["oc-interfaces", "oc-cpu", "oc-bgp"], "password_env": "GNMI_EOS_PASSWORD"},
       "os_version_probe": {
         "gnmi_paths": [
           "/system/state/software-version",

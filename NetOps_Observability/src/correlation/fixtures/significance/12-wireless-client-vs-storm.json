@@ -1,0 +1,29 @@
+{
+  "about": "one wireless client's auth failures at warn and at high",
+  "case": 12,
+  "windows": {
+    "high": [
+      {
+        "entity": "client-aa",
+        "entity_type": "wireless_client",
+        "kind": "wireless_onboarding_auth_failure",
+        "modality": "management_plane",
+        "observer": "vmanage",
+        "path": "via_controller",
+        "source": "controller"
+      }
+    ],
+    "warn": [
+      {
+        "entity": "client-aa",
+        "entity_type": "wireless_client",
+        "kind": "wireless_onboarding_auth_failure",
+        "modality": "management_plane",
+        "observer": "vmanage",
+        "path": "via_controller",
+        "sev": "warn",
+        "source": "controller"
+      }
+    ]
+  }
+}

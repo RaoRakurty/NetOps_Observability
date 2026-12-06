@@ -92,10 +92,10 @@ These come from the vendor profile matched by the device's SNMP enterprise numbe
 | --- | --- |
 | Cisco | `device_cpu_percent`, `device_cpu_1min_percent`, `device_mem_used_bytes`, `device_mem_free_bytes`, `device_temp_celsius`, `device_temp_state`, `device_fan_state`, `device_psu_state` |
 | Arista | none: CPU, memory, storage and `device_sensor_value` come from the generic profile. The old shipped file's `device_temp_celsius` row read every ENTITY-SENSOR row (fans and voltages too) and was retired. |
-| Juniper | `device_cpu_percent`, `device_mem_percent`, `device_temp_celsius`, `device_dram_bytes` |
+| Juniper | `device_cpu_percent`, `device_mem_percent`, `device_temp_celsius`, `device_dram_bytes` (jnxOperatingMemory, reported in MB by the device and stored in bytes) |
 | Nokia | `device_cpu_percent`, `device_mem_used_kb`, `device_mem_available_kb`, `device_temp_celsius` |
 | Fortinet | `device_cpu_percent`, `device_mem_percent`, `device_mem_total_kb`, `device_disk_used_mb`, `device_disk_capacity_mb`, `device_session_count` |
-| Palo Alto | `device_session_count`, `device_session_max`, `device_session_util_percent`, `device_ha_state`, plus `device_fw_*` from the built-in profile |
+| Palo Alto | `device_session_count`, `device_session_max`, `device_session_util_percent`, `device_ha_state`, `device_fw_gp_tunnels` |
 | F5 | `device_lb_*` |
 | Check Point | `device_fw_conns`, `device_fw_cpu_pct`, `device_fw_mem_active_bytes` |
 | MikroTik | `device_temp_celsius`, `device_cpu_temp_celsius`, `device_voltage_dv` |
@@ -128,12 +128,13 @@ Each block is produced by one opt-in collector. `probe_*` is shared by two of th
 
 ## The correlation allowlist
 
-Fifteen families are additionally forwarded to the correlation engine as metric events, grouped under three family names:
+Seventeen families are additionally forwarded to the correlation engine as metric events, grouped under four family names:
 
 | Group | Families |
 | --- | --- |
 | `interface` | `device_if_oper_status`, `device_if_admin_status`, `device_if_in_octets`, `device_if_out_octets`, `device_if_in_errors`, `device_if_out_errors`, `device_if_in_discards`, `device_if_out_discards`, `device_if_fcs_errors`, `device_if_speed` |
 | `bgp` | `device_bgp_peer_state`, `device_bgp_fsm_transitions` |
+| `igp` | `device_ospf_nbr_state` (SNMP), `device_isis_adj_state` (gNMI) |
 | `device_resource` | `device_cpu_percent`, `device_mem_percent`, `device_temp_celsius` |
 
 On a device that reports memory only as used and free bytes (Cisco CISCO-MEMORY-POOL), Correlix derives `device_mem_percent` per memory pool, labelled `source="derived"` in VictoriaMetrics, and forwards that derived value to the correlation engine as well.

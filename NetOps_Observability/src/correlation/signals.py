@@ -685,6 +685,29 @@ def set_config_change_family(enabled: bool) -> None:
     _CONFIG_CHANGE_FAMILY = bool(enabled)
 
 
+# ── Significance PR 4: the stage [5] opening rule (flag CORR_SIGNIFICANCE) ──
+# Owner decisions 2026-12-05 (tracker 520). ON, a component the existing stage [5]
+# gates let through opens an object only when it also holds an opening-eligible
+# node by the significance registry (significance.decide), and the object carries
+# its Problem basis. The flag reaches the engine through `EngineConfig.significance`
+# (main.ENGINE_CFG), so it is part of the config hash — with the registry digest —
+# only when ON. Default OFF: every object is byte-identical to 3.12.0 except the
+# ENGINE_SEMVER leaf (test_significance_adversarial.py, the off-parity baseline).
+_SIGNIFICANCE: bool = os.environ.get(
+    "CORR_SIGNIFICANCE", "0").strip().lower() in ("1", "true", "yes", "on")
+
+
+def significance_enabled() -> bool:
+    """Is the significance opening rule requested (CORR_SIGNIFICANCE)?"""
+    return _SIGNIFICANCE
+
+
+def set_significance(enabled: bool) -> None:
+    """Test hook: toggle the flag in-process. Production reads the env var."""
+    global _SIGNIFICANCE
+    _SIGNIFICANCE = bool(enabled)
+
+
 # ── P6 PR-E: stage [1] identity canonicalisation (flag CORR_IDENTITY_CANON) ──
 # One box, one session or one port reaches the engine under a different
 # spelling per lane (syslog hostname or management IP vs the inventory id;
