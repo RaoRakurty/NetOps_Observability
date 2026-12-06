@@ -543,6 +543,7 @@ func (p Profile) clone() Profile {
 		}
 	}
 	out.OSVersionProbe.GNMIPaths = cp(p.OSVersionProbe.GNMIPaths)
+	out.GNMITelemetry.Subscriptions = cp(p.GNMITelemetry.Subscriptions)
 	out.IdentityProbe = p.IdentityProbe.clone()
 	out.Advisory.ProductIDs = cp(p.Advisory.ProductIDs)
 	return out
@@ -943,6 +944,49 @@ func (o OSVersionProbe) clone() OSVersionProbe {
 	out := o
 	out.GNMIPaths = cp(o.GNMIPaths)
 	return out
+}
+
+// GNMITelemetryForDevice resolves the gNMI streaming binding (tracker 526) for
+// an inventory row: its vendor (any inventory spelling, InventoryVendorID) and
+// its free-form OS/platform label. The rule is OSVersionProbeForDevice's —
+// vendor-bounded, because the answer names subscriptions a live device will be
+// asked to serve — with one addition: a row with NO OS label resolves when its
+// vendor has exactly ONE platform and that platform is gNMI-bound (an operator
+// who labels an Arista box `gnmi: "true"` need not also type "EOS"). A vendor
+// with several platforms and no label is ambiguous — a Nokia row could be SR OS
+// or SR Linux, whose gNMI trees differ — so ok=false, never a guess.
+func (r *Registry) GNMITelemetryForDevice(vendor, osText string) (Profile, GNMITelemetry, bool) {
+	v, ok := r.InventoryVendorID(vendor)
+	if !ok {
+		return Profile{}, GNMITelemetry{}, false
+	}
+	if strings.TrimSpace(osText) == "" {
+		var only Profile
+		n := 0
+		for _, id := range r.order {
+			if p := r.profiles[id]; p.Vendor == v {
+				only = p
+				n++
+			}
+		}
+		if n != 1 || !only.GNMITelemetry.Declared() {
+			return Profile{}, GNMITelemetry{}, false
+		}
+		out := only.clone()
+		return out, out.GNMITelemetry, true
+	}
+	p, ok := r.ProfileForOS(v, osText)
+	if !ok {
+		p, ok = r.ProfileForPlatformText(osText)
+		if !ok || p.Vendor != v {
+			return Profile{}, GNMITelemetry{}, false
+		}
+	}
+	if !p.GNMITelemetry.Declared() {
+		return Profile{}, GNMITelemetry{}, false
+	}
+	out := p.clone()
+	return out, out.GNMITelemetry, true
 }
 
 // ─── hardware identity probe ─────────────────────────────────────────────────

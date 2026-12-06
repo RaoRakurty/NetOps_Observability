@@ -110,7 +110,11 @@ func metricsExcludeFilters(ids, names, tenants []string, cloud cloudExclusion) [
 	}
 	unlabelled := `{device=""`
 	if nameRe != "" {
-		unlabelled += `,hostname!~"` + nameRe + `",source!~"` + nameRe + `"`
+		unlabelled += `,hostname!~"` + nameRe + `"`
+	}
+	if idRe != "" {
+		// The raw gnmic lane's `source` is the device id (tracker 526).
+		unlabelled += `,source!~"` + idRe + `"`
 	}
 	return []string{labelled + tenantClause + "}", unlabelled + tenantClause + "}"}
 }
@@ -281,17 +285,24 @@ func metricsScopeFilters(ids, names []string, cross bool) []string {
 		filters = append(filters, `{device=~"`+idRe+`",resource_id=""}`)
 	}
 	if nameRe := regexAlternation(names); nameRe != "" {
-		// hostname (Telegraf) and a raw gnmic `source` tag carry the device
-		// NAME on series that have no `device` label. The name matchers are
-		// bound to exactly those series (device=""): a series that HAS a device
-		// label is owned by that label alone. Without the binding these OR'd
-		// filters admitted any series whose `source`/`hostname` happened to
-		// equal one of the caller's device names — and collectors put
-		// constants in `source` ("derived", "sdwan-system", "mpls-l3vpn"), so a
-		// tenant that named a device after one read every tenant's series
+		// hostname (Telegraf) carries the device NAME on series that have no
+		// `device` label. The matcher is bound to exactly those series
+		// (device=""): a series that HAS a device label is owned by that label
+		// alone. Without the binding these OR'd filters admitted any series
+		// whose `hostname` happened to equal one of the caller's device names
 		// (2026-10-11). Device names are set by the device owner (sysName).
 		filters = append(filters, `{hostname=~"`+nameRe+`",device="",resource_id=""}`)
-		filters = append(filters, `{source=~"`+nameRe+`",device="",resource_id=""}`)
+	}
+	if idRe := regexAlternation(ids); idRe != "" {
+		// The raw gnmic lane (gnmi_*) carries no `device` label, only gnmic's
+		// `source` = the target NAME, which since tracker 526 is the inventory
+		// device ID (internal/gnmitargets). Matching it against the caller's
+		// device NAMES would let a tenant that named a device after another
+		// tenant's device id read that device's raw stream; ids are unique.
+		// Bound to device="" because collectors put constants in `source`
+		// ("derived", "sdwan-system", "mpls-l3vpn") on series that DO carry a
+		// device label.
+		filters = append(filters, `{source=~"`+idRe+`",device="",resource_id=""}`)
 	}
 	return filters
 }

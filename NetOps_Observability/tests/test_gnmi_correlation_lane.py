@@ -312,7 +312,7 @@ def run_processors(events: list, names: list) -> list:
             fh.write(json.dumps(events) + "\n")
         cmd = ["docker", "run", "--rm", "--network", "none",
                "-v", f"{GNMIC_DIR}:/app/conf:ro", "-v", f"{inp}:/in.json:ro",
-               "-e", "SRL_GNMI_PASS=unused", "-e", "EOS_GNMI_PASS=unused",
+               "-e", "GNMI_SRLINUX_PASSWORD=unused", "-e", "GNMI_EOS_PASSWORD=unused",
                "-e", "VICTORIA_WRITE_URL=http://unused/api/v1/write",
                "-e", "GNMI_CORRELATION_BROKERS=unused:9092",
                "-e", "GNMI_CORRELATION_TOPIC=netops.metrics",

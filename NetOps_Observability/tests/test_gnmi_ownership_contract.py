@@ -319,6 +319,28 @@ def subscription_vendors(cfg: dict) -> dict[str, str]:
     return out
 
 
+VENDOR_PROFILES_DIR = os.path.join(ROOT, "src", "backend", "internal", "vendorprofile", "profiles")
+
+
+def gnmi_bindings() -> list[tuple[str, str, list[str]]]:
+    """(profile id, vendor, subscriptions) of every vendor-profile platform that
+    declares `gnmi_telemetry` — what a gnmic target subscribes to since tracker
+    526 (the api builds the target list from the inventory with these sets; the
+    shipped gnmic.yaml carries no static targets)."""
+    import json
+    out = []
+    for name in sorted(os.listdir(VENDOR_PROFILES_DIR)):
+        if not name.endswith(".json"):
+            continue
+        with open(os.path.join(VENDOR_PROFILES_DIR, name)) as fh:
+            doc = json.load(fh)
+        for prof in doc.get("profiles") or []:
+            g = prof.get("gnmi_telemetry")
+            if g:
+                out.append((f"{doc['vendor']}/{prof['platform']}", doc["vendor"], list(g["subscriptions"])))
+    return out
+
+
 def path_covers(path: str, pattern: str) -> bool:
     """Would a subscription on `path` produce a value name matching `pattern`?
 
@@ -371,13 +393,17 @@ def test_every_gnmi_owned_family_is_subscribed_on_every_target():
                for tf in cfg["processors"]["canon-names"]["event-strings"]["transforms"]
                if "replace" in tf and tf["replace"].get("apply-on") == "name"]
 
-    for addr, tgt in sorted(cfg["targets"].items()):
-        subs = tgt["subscriptions"]
+    bindings = gnmi_bindings()
+    assert bindings, "no vendor profile declares gnmi_telemetry: gnmic would have no target"
+    for target, binding_vendor, subs in bindings:
         tgt_vendors = {vendors[s] for s in subs if s in vendors}
         assert len(tgt_vendors) == 1, (
-            f"target {tgt.get('name', addr)} mixes vendors across its "
+            f"target {target} mixes vendors across its "
             f"subscriptions ({sorted(tgt_vendors)}) — the vendor tag is ambiguous")
         vendor = tgt_vendors.pop()
+        assert vendor == binding_vendor, (
+            f"target {target} is a {binding_vendor} platform but its subscriptions "
+            f"are tagged {vendor}")
         profiles = VENDOR_SNMP_PROFILES[vendor]
 
         # What SNMP was emitting for this device and has now stopped emitting.
@@ -392,7 +418,7 @@ def test_every_gnmi_owned_family_is_subscribed_on_every_target():
         }
         missing = sorted(must_cover - covered)
         assert not missing, (
-            f"target {tgt.get('name', addr)} ({vendor}) subscribes to no path "
+            f"target {target} ({vendor}) subscribes to no path "
             f"producing {missing}, but those families are gNMI-owned and the "
             f"{sorted(profiles)} SNMP profile(s) define them: labelling this "
             "device gNMI-capable loses the series outright")

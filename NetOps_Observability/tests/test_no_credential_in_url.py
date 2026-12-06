@@ -133,7 +133,7 @@ ENV_CREDENTIALS_REMAINING: dict[str, set[str]] = {
     "postgres": {"POSTGRES_PASSWORD"},
     "redis": {"REDISCLI_AUTH"},
     "keycloak": {"KC_BOOTSTRAP_ADMIN_PASSWORD", "KEYCLOAK_ADMIN_PASSWORD", "KC_DB_PASSWORD"},
-    "gnmic": {"SRL_GNMI_PASS", "EOS_GNMI_PASS"},    # device logins, not service credentials
+    "gnmic": {"GNMI_SRLINUX_PASSWORD", "GNMI_EOS_PASSWORD"},  # device logins (tracker 526), not service credentials
     "vector-aggregator": {"INGEST_TOKEN_TRAPS", "INGEST_TOKEN_PROBES", "INGEST_TOKEN_METRICS",
                           "INGEST_TOKEN_BUS"},
     "vector-router": {"CLICKHOUSE_PASSWORD", "INGEST_TOKEN"},
