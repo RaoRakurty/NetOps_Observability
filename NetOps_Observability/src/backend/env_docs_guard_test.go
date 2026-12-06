@@ -57,6 +57,13 @@ var envDocsExempt = map[string]string{
 	// today. When PR 4 wires it, the consumer satisfies this guard — delete
 	// this entry in that PR.
 	"CORR_SIGNIFICANCE": "planned flag named in tracker 520 (significance PR 4), not built yet — delete when PR 4 wires it",
+	// A DELETED switch: the guarded wireless remediation framework (#128
+	// Phase 8) was removed 2026-12-06 (owner: no device writes). The name
+	// survives only in historical records — the signed-off wireless design
+	// report and the v0.9.0-rc1 release notes — which are never rewritten.
+	// Nothing consumes it ON PURPOSE; wireless_actions_deleted_test.go keeps
+	// the route and the Features-page switch from coming back.
+	"FEATURE_WIRELESS_ACTIONS": "deleted 2026-12-06 (owner: no device writes); named only in historical design/release records, deliberately not consumed",
 }
 
 var upperSnakeRe = regexp.MustCompile(`[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+`)
