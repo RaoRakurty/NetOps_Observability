@@ -251,7 +251,7 @@ a threshold line on an ordinary box never stands 300 s and so never surfaces thr
 the metric lane's CPU episode still sees a sustained level change.
 **Controller-relayed thresholds, on event time (owner 2026-11-25, ENGINE_SEMVER 3.9.0).** vManage's
 `cpu-usage` / `memory-usage` events and `CPU_Usage` / `Memory_Usage` alarms are canonical
-`device_resource_anomaly` ("back to normal" / alarm cleared → `_clear`) with
+`device_resource_anomaly` ("back to normal" on an event, or the alarm that clears it → `_clear`; an alarm's `active=false` only means it had ended when read, never a clear — tracker 524) with
 `correlation_hints.resource` and, on events, `node_role` from `device_type` (vmanage/vsmart/vbond →
 controller, vedge/cedge → edge; `nms/vmanage_kinds.go`); stage [1] lifts both into attrs from closed
 vocabularies (`controller_events.controller_resource` / `controller_node_role`). `Source.CONTROLLER`
