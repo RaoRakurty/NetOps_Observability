@@ -14,12 +14,38 @@ Sources (pulled 2026-06-17): `https://mibs.pysnmp.com/asn1/<MODULE>`
 
 `BRIDGE-MIB`, `P-BRIDGE-MIB`, `Q-BRIDGE-MIB`, `IF-MIB`, `IANAifType-MIB`,
 `RMON-MIB`, `RMON2-MIB`, `TOKEN-RING-RMON-MIB`, `RFC1213-MIB`, `RFC1155-SMI`,
-`RFC-1212`, `SNMPv2-SMI`, `SNMPv2-TC`, `SNMPv2-CONF`.
+`RFC-1212`, `SNMPv2-SMI`, `SNMPv2-TC`, `SNMPv2-CONF`; and, from the RFC text (below),
+`VRRP-MIB` and `VRRPV3-MIB`.
 
 MIB modules published in an RFC are **Code Components**: the IETF Trust's Legal
 Provisions Relating to IETF Documents licence them under the BSD licence set out
 in Section 4.e of those provisions (https://trustee.ietf.org/license-info), so
 redistribution is permitted with the notice.
+
+### `VRRP-MIB` / `VRRPV3-MIB` — extracted from the RFCs (2026-12-06, tracker 525)
+
+First-hop redundancy notifications (`vrrpTrapNewMaster`, `vrrpv3NewMaster`), compiled
+by the net-snmp pass (`NETSNMP_ROOTS` 1.3.6.1.2.1.68 and .207). Extracted the same way
+as `SNMPv2-TC` below: the RFC's module verbatim, page headers, footers and form feeds
+removed, plus a provenance header with one `--` per line.
+
+| File | RFC | URL | sha256 of the fetched RFC .txt |
+|------|-----|-----|--------------------------------|
+| `VRRP-MIB` | RFC 2787, *Definitions of Managed Objects for the Virtual Router Redundancy Protocol*, March 2000 (section 3) | https://www.rfc-editor.org/rfc/rfc2787.txt | `a6f95e8dd32bd4855ab3747889564b00100173ad2ed802a3ddc0c24db832ea16` |
+| `VRRPV3-MIB` | RFC 6527, *Definitions of Managed Objects for the Virtual Router Redundancy Protocol Version 3 (VRRPv3)*, March 2012 (section 10) | https://www.rfc-editor.org/rfc/rfc6527.txt | `ef171e64076deeda04104ae42ef182587d31a8c7058db0bc69db035167f69ae6` |
+
+Why vendored and not pinned from a mirror like the other IETF imports: the mirrors'
+`VRRP-MIB` (mibs.pysnmp.com and LibreNMS, both 1,806 lines, `LAST-UPDATED
+"200612130000Z"`, "published as RFC XXXX") is the 2006 unified-VRRP Internet-Draft, not
+RFC 2787, and defines objects no RFC ever published. Neither module is in
+`DEFAULT_MIBS`, so pysmi never pulls that draft. The LibreNMS `VRRPV3-MIB` is RFC 6527
+(identical to this extract modulo whitespace). RFC 6527 obsoletes RFC 2787, but VRRPv2
+routers still implement RFC 2787 and send its notification, so both are needed.
+
+**Not here: `CISCO-HSRP-MIB`.** Cisco MIB facts are tracker 390's open licence question,
+so the HSRP trap row (`telemetry-catalog/events.yaml` `trap.fhrp.hsrp`) names the two
+OIDs and the state enum it needs instead; the module is neither vendored, fetched nor
+compiled.
 
 ### `SNMPv2-TC` / `SNMPv2-CONF` — re-derived from the RFCs (2026-09-04)
 

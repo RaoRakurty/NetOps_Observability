@@ -71,17 +71,17 @@
           "mib_nodes": 1099,
           "mibs": 14,
           "rules": {
-            "doc_claimed": 20,
+            "doc_claimed": 22,
             "lab_validated": 1,
             "unrated": 1
           },
           "trap_definitions": 16
         },
         "syslog": {
-          "fixtures": 58,
+          "fixtures": 61,
           "grammars": 27,
           "rules": {
-            "doc_claimed": 14,
+            "doc_claimed": 15,
             "lab_validated": 9,
             "unrated": 13
           }

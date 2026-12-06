@@ -194,6 +194,10 @@ RULE_FIXTURES: dict[str, tuple[str, dict]] = {
     "trap.sdwan.bfd.clear": ("trap", trap_ev(
         trap_oid="1.3.6.1.4.1.41916.100.2.4", trap_name="viptelaBfdBfdStateChange",
         event_state="clear", severity_native_text="minor", varbinds=[{"oid": "1.3.6.1.4.1.41916.100.1.9.0", "value": "10.255.255.52"}, {"oid": "1.3.6.1.4.1.41916.100.1.10.0", "value": "biz-internet"}, {"oid": "1.3.6.1.4.1.41916.100.1.11.0", "value": "10.255.255.20"}, {"oid": "1.3.6.1.4.1.41916.100.1.12.0", "value": "mpls"}, {"oid": "1.3.6.1.4.1.41916.100.1.13.0", "value": "up(0)"}])),
+    # tracker 532 d: an on-demand tunnel's idle-timeout teardown is deliberate.
+    "trap.sdwan.bfd.admin_down": ("trap", trap_ev(
+        trap_oid="1.3.6.1.4.1.41916.100.2.4", trap_name="viptelaBfdBfdStateChange",
+        event_state="raise", severity_native_text="major", varbinds=[{"oid": "1.3.6.1.4.1.41916.100.1.9.0", "value": "10.255.255.52"}, {"oid": "1.3.6.1.4.1.41916.100.1.10.0", "value": "biz-internet"}, {"oid": "1.3.6.1.4.1.41916.100.1.11.0", "value": "10.255.255.20"}, {"oid": "1.3.6.1.4.1.41916.100.1.12.0", "value": "mpls"}, {"oid": "1.3.6.1.4.1.41916.100.1.13.0", "value": "down(1)"}, {"oid": "1.3.6.1.4.1.41916.100.1.164.0", "value": "ondemand-idle-timeout-delete(6)"}])),
     "trap.sdwan.bfd": ("trap", trap_ev(
         trap_oid="1.3.6.1.4.1.41916.100.2.4", trap_name="viptelaBfdBfdStateChange",
         event_state="raise", severity_native_text="major", varbinds=[{"oid": "1.3.6.1.4.1.41916.100.1.9.0", "value": "10.255.255.52"}, {"oid": "1.3.6.1.4.1.41916.100.1.10.0", "value": "biz-internet"}, {"oid": "1.3.6.1.4.1.41916.100.1.11.0", "value": "10.255.255.20"}, {"oid": "1.3.6.1.4.1.41916.100.1.12.0", "value": "mpls"}, {"oid": "1.3.6.1.4.1.41916.100.1.13.0", "value": "down(1)"}])),
@@ -244,12 +248,19 @@ RULE_FIXTURES: dict[str, tuple[str, dict]] = {
     "trap.stp.topology_change": ("trap", trap_ev(
         trap_oid="1.3.6.1.2.1.17.0.2", trap_name="topologyChange",
         event_type="topology_change")),
+    # -- tracker 525: VRRP decodes by name (VRRP-MIB / VRRPV3-MIB in the index);
+    # HSRP keys on cHsrpStateChange's literal OID (CISCO-HSRP-MIB is not compiled,
+    # tracker 390), so the HSRP trap now has its own row -------------------------
     "trap.fhrp.state_change": ("trap", trap_ev(
-        trap_oid="1.3.6.1.4.1.9.9.106.2.0.1", trap_name="cHsrpStateChange",
-        event_type="c_hsrp_state_change",
+        trap_oid="1.3.6.1.2.1.68.0.1", trap_name="vrrpTrapNewMaster",
+        event_type="vrrp_trap_new_master",
         varbinds=[{"oid": IFN + ".5", "name": "ifName", "value": "Vlan100"},
-                  {"oid": "1.3.6.1.4.1.9.9.106.1.2.1.1.11.5.1",
-                   "name": "cHsrpGrpStandbyState", "value": "active(6)"}])),
+                  {"oid": "1.3.6.1.2.1.68.1.3.1.7.5.1",
+                   "name": "vrrpOperMasterIpAddr", "value": "10.0.100.1"}])),
+    "trap.fhrp.hsrp": ("trap", trap_ev(
+        trap_oid="1.3.6.1.4.1.9.9.106.2.0.1", trap_name="enterpriseSpecific",
+        event_type="enterprise_specific", severity="notice",
+        varbinds=[{"oid": "1.3.6.1.4.1.9.9.106.1.2.1.1.15.5.1", "name": "", "value": "6"}])),
     "trap.generic.device_alarm": ("trap", trap_ev(
         trap_oid="1.3.6.1.4.1.9.9.999.0.1", trap_name="vendorAlarm",
         varbinds=[{"oid": "1.3.6.1.4.1.9.9.999.1.1", "name": "alarmText",
@@ -740,7 +751,13 @@ RULES_HASH_PORT_DELIMITER = "df3407eced9447da58e79a1073e027c6f24cac4c451478d5c5e
 #: `trap.bfd.session.admin_down` and the NX-OS pack's `syslog.nxos.bfd.admin_down`
 #: (RFC 5880 AdminDown → bfd_admin_down at info), each ahead of the row it narrows. Merged onto D4.
 RULES_HASH_SIGNIFICANCE_PR1 = "e0e4481f9bf272930c37827064eeafd1aac7f79feb754ef773c608a59f95727c"
-RULES_HASH_A3 = RULES_HASH_SIGNIFICANCE_PR1
+#:
+#: Trackers 525 / 532 d (2026-12-06): `trap.fhrp.hsrp` (cHsrpStateChange by literal
+#: OID), the VRRP VRID read from the row index on `trap.fhrp.state_change`, NX-OS's
+#: two HSRP wordings on `syslog.fhrp.state_change`, and the Viptela BFD deliberate-down
+#: rows (`trap.sdwan.bfd.admin_down`, the pack's `syslog.sdwan.bfd.admin_down`).
+RULES_HASH_FHRP_525 = "7e6465180b51cedeb93cacf3e332a087db332a80a76d41954f91583c55527c80"
+RULES_HASH_A3 = RULES_HASH_FHRP_525
 
 
 def _guard_patterns(node) -> list[str]:

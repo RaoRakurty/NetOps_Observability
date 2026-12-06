@@ -115,6 +115,11 @@ SEVERITY_HINT = {
     # RFC 7331 (tracker 387): every vendor's BFD session, the same split again.
     # They are typed by `trap.bfd.session`, so this only makes the stored level true.
     "bfdSessDown": "warning", "bfdSessUp": "info",
+    # Tracker 525: an FHRP takeover is a change of state (typed by
+    # `trap.fhrp.state_change`). Neither MIB defines a "lost mastership"
+    # notification, so there is no info twin. The auth / protocol-error
+    # notifications stay unhinted: no typed row reads them.
+    "vrrpTrapNewMaster": "warning", "vrrpv3NewMaster": "warning",
 
     # ── CONFIG CHANGE (A9 follow-up) ─────────────────────────────────────────
     # "What changed?" is the first question of every real RCA, and a config
@@ -230,6 +235,11 @@ ASSERTIONS = {  # regression guard — mirrors collectors/oidindex_test.go
     # RFC 7331.
     "1.3.6.1.2.1.222.0.1": ("bfdSessUp", "notification"),
     "1.3.6.1.2.1.222.0.2": ("bfdSessDown", "notification"),
+    # Tracker 525: VRRP-MIB (RFC 2787) and VRRPV3-MIB (RFC 6527).
+    "1.3.6.1.2.1.68.0.1": ("vrrpTrapNewMaster", "notification"),
+    "1.3.6.1.2.1.68.1.3.1.7": ("vrrpOperMasterIpAddr", "column"),
+    "1.3.6.1.2.1.207.0.1": ("vrrpv3NewMaster", "notification"),
+    "1.3.6.1.2.1.207.1.1.1.1.3": ("vrrpv3OperationsMasterIpAddr", "column"),
 }
 
 
@@ -344,6 +354,15 @@ NETSNMP_ROOTS = (
     # its general group carries ospfv3AdminStatus, the v3 half of "OSPF is off".
     "1.3.6.1.2.1.15",
     "1.3.6.1.2.1.191",
+    # Tracker 525 (coverage audit D9): first-hop redundancy. VRRP-MIB (RFC 2787,
+    # VRRPv2: vrrpTrapNewMaster) and VRRPV3-MIB (RFC 6527: vrrpv3NewMaster) are
+    # vendored from the RFC text (IETF Code Components; vendored/SOURCES.md): the
+    # mirrors' "VRRP-MIB" is a 2006 Internet-Draft, not RFC 2787. Neither is in
+    # DEFAULT_MIBS on purpose, so pysmi never pulls that draft from a mirror.
+    # CISCO-HSRP-MIB is deliberately NOT here: Cisco MIB facts are tracker 390's
+    # open licence question, so `trap.fhrp.hsrp` keys on the literal OIDs.
+    "1.3.6.1.2.1.68",
+    "1.3.6.1.2.1.207",
 )
 _TZ_RE = re.compile(r'"([^"]+)"\s+"([\d.]+)"')
 #: `snmptranslate -Td` block header: `MODULE-NAME::nodeName` alone on a line.
