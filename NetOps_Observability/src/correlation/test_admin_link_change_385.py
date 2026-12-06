@@ -470,7 +470,7 @@ STEP0_CONTROL = ("ambiguous-undetermined", "bgp-peer-flap-confirmed",
 # 0.05-tail template it had displaced returns (dns-local-resolver-failure on
 # bgp-peer-flap-confirmed, portsecurity-errdisable on the two link fixtures).
 STEP0_DIGEST = "d759d11ac19cf0dd"
-PINNED_RULE_COUNT = 106  # parser_rules.RULES since significance PR 1 (config-read + two BFD AdminDown rows)
+PINNED_RULE_COUNT = 109  # parser_rules.RULES since trackers 525 / 532 d (trap.fhrp.hsrp + two Viptela BFD deliberate-down rows)
 
 
 def test_control_digest_frozen_before_the_change():
@@ -540,10 +540,13 @@ def test_the_parser_is_untouched():
     stops before a trailing `.`/`:`; no link row moved.
     Re-pinned for significance PR 1 (2026-12-05), merged onto D4: a config-READ
     known_benign trap row and two BFD AdminDown rows, each ahead of the row it
-    narrows; no link row moved."""
-    assert parser_rules.PARSER_REV == "2026-12-05-significance-connector-mappings"
+    narrows; no link row moved.
+    Re-pinned for trackers 525 / 532 d (2026-12-06): FHRP (trap.fhrp.hsrp, the NX-OS
+    HSRP wording, the VRRP VRID) and the Viptela BFD deliberate-down rows; no link
+    row moved."""
+    assert parser_rules.PARSER_REV == "2026-12-06-fhrp-evidence-viptela-bfd-admin"
     assert parser_rules.BAKED_RULES_HASH == (
-        "e0e4481f9bf272930c37827064eeafd1aac7f79feb754ef773c608a59f95727c")
+        "7e6465180b51cedeb93cacf3e332a087db332a80a76d41954f91583c55527c80")
     assert parser_rules.RULES_HASH == parser_rules.BAKED_RULES_HASH
     assert len(parser_rules.RULES) == PINNED_RULE_COUNT
     link_rules = [r for r in parser_rules.RULES if r.kind == "link_state_change" and r.emit]
