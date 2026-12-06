@@ -469,7 +469,10 @@ import (
 //	                  ~330-line stage is behind a compiler-enforced boundary,
 //	                  and the removal rule is unchanged (drop the markers and
 //	                  the package).
-const rootPackageCeiling = 208
+//
+//	2026-12-06: 208 → 207 — wireless_actions.go deleted (owner: no device
+//	                  writes; the guarded wireless remediation framework is gone).
+const rootPackageCeiling = 207
 
 func TestFlatPackageMainDoesNotGrow(t *testing.T) {
 	entries, err := os.ReadDir(".")

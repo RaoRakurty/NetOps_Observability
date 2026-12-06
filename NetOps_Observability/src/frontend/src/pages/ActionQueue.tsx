@@ -25,7 +25,6 @@ import { Segmented } from "../components/ui";
 import { FilterBar, queueColumns, ExpandPanel } from "./CommandCenter";
 import AskIris from "../components/AskIris";
 import { PageHeader } from "../components/kit";
-import WirelessRemediation from "./WirelessRemediation";
 
 export default function ActionQueue() {
   const [corr, setCorr] = useState<CorrObject[]>([]);
@@ -130,11 +129,6 @@ export default function ActionQueue() {
           </div>
         )}
       </div>
-      {/* The guarded wireless approval loop (#128 Phase 8): proposals raised
-          from a confirmed incident's own evidence, waiting on a person. It
-          renders nothing at all while FEATURE_WIRELESS_ACTIONS is off — a
-          dormant workflow must not look like an empty queue. */}
-      <WirelessRemediation />
     </div>
   );
 }

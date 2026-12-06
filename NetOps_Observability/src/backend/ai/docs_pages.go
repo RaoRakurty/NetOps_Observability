@@ -106,7 +106,7 @@ var navPageDocs = map[string]navPage{
 	"infrastructure/applications": {Label: "Infrastructure → Applications", Docs: []pageDoc{wholePage("infrastructure/applications"), wholePage("explore/application-attribution")}},
 	"infrastructure/interfaces":   {Label: "Infrastructure → Interfaces & Optics", Docs: []pageDoc{wholePage("infrastructure/interfaces-and-optics")}},
 	"infrastructure/sites":        {Label: "Infrastructure → Sites", Docs: []pageDoc{wholePage("infrastructure/geomap"), wholePage("automation/sites-and-inventory")}},
-	"infrastructure/wireless":     {Label: "Infrastructure → Wireless", Docs: []pageDoc{wholePage("infrastructure/wireless"), wholePage("infrastructure/review-a-wireless-remediation")}},
+	"infrastructure/wireless":     {Label: "Infrastructure → Wireless", Docs: []pageDoc{wholePage("infrastructure/wireless")}},
 	"infrastructure/nms":          {Label: "Infrastructure → NMS Integrations", Docs: []pageDoc{wholePage("infrastructure/nms-integrations")}},
 	"infrastructure/config-drift": {Label: "Infrastructure → Config Drift", Docs: []pageDoc{wholePage("security/config-drift"), wholePage("security/config-backup")}},
 	"infrastructure/sot":          {Label: "Infrastructure → Source of Truth", Docs: []pageDoc{wholePage("automation/sites-and-inventory"), wholePage("automation/import-and-sync")}},

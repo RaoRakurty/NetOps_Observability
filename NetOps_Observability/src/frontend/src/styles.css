@@ -1567,13 +1567,6 @@ code, kbd, pre, .mono, td.mono {
 .wan-mono { font-size: 12.5px; color: var(--muted); font-family: var(--font-mono, monospace); }
 .stat-foot { font-size: var(--fs-meta); color: var(--muted); }
 
-/* Wireless remediation row lines — a STATED FACT under a cell (who proposed it,
-   what the effect is, the recorded refusal), not an explanatory note. */
-.rem-line { display: block; font-size: 12.5px; color: var(--muted); }
-
-/* The wireless-execute consequence — read in full before the typed confirmation. */
-.rem-danger { margin: 0; font-size: 12.5px; color: var(--bad); font-weight: 500; }
-
 /* "…and N more" under a capped list — a COUNT, not an explanatory note. */
 .list-more { font-size: 12.5px; color: var(--muted); }
 

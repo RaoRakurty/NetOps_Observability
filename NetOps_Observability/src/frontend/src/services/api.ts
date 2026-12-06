@@ -8676,20 +8676,6 @@ export const api = {
   wirelessAPs: () => request<WirelessAP[]>("/api/wireless/aps"),
   wirelessWLANs: () => request<WirelessWLAN[]>("/api/wireless/wlans"),
   wirelessBSSIDs: () => request<WirelessBSSID[]>("/api/wireless/bssids"),
-  // Guarded wireless remediation (#128 Phase 8). Every route 404s while
-  // FEATURE_WIRELESS_ACTIONS is off, which the queue renders as "not enabled
-  // here" rather than an empty queue. A rejection MUST carry a reason; the
-  // server refuses one that does not.
-  wirelessActions: () => request<WirelessActionRow[] | null>("/api/wireless/actions"),
-  wirelessActionApprove: (id: string, reason: string) =>
-    request<WirelessActionRow>(`/api/wireless/actions/${encodeURIComponent(id)}/approve`,
-      { method: "POST", body: JSON.stringify({ reason }) }),
-  wirelessActionReject: (id: string, reason: string) =>
-    request<WirelessActionRow>(`/api/wireless/actions/${encodeURIComponent(id)}/reject`,
-      { method: "POST", body: JSON.stringify({ reason }) }),
-  wirelessActionExecute: (id: string) =>
-    request<WirelessActionRow>(`/api/wireless/actions/${encodeURIComponent(id)}/execute`,
-      { method: "POST", body: JSON.stringify({}) }),
   // Sealed quarantine (F-11 D5) — platform-admin metadata listing plus the
   // depth/age summary. NEVER the payload: the server cannot serialize it.
   // Re-attribution stays a deliberate break-glass operation, not a button.
@@ -11378,24 +11364,6 @@ export type WirelessBSSID = {
   first_seen?: string;
   last_seen?: string;
   stale?: boolean;
-};
-
-// Guarded wireless remediation (#128 Phase 8) — mirrors wireless/actions.go.
-// `state` walks proposed → approved → executed → verified, or → rejected /
-// failed. `reason` is the approver's own words; a rejection always has one.
-export type WirelessActionRow = {
-  id: string;
-  kind: string;
-  target: string;
-  correlation_id: string;
-  state: string;
-  proposed_by: string;
-  approved_by?: string;
-  reason?: string;
-  error?: string;
-  created_at: string;
-  updated_at: string;
-  verify_note?: string;
 };
 
 export type WirelessWLAN = {
