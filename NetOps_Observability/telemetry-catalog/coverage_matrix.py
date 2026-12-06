@@ -70,6 +70,7 @@ METRIC_BUCKET: dict[str, str] = {
     "device_if_speed": "interface",
     "device_bgp_peer_state": "bgp",
     "device_bgp_fsm_transitions": "bgp",
+    "device_bgp_peer_admin_status": "bgp",
     "device_ospf_nbr_state": "igp",
     "device_isis_adj_state": "igp",
     "device_cpu_percent": "device_resource",
@@ -104,8 +105,8 @@ INTERFACE_EPISODE_KIND: dict[str, str] = {
     "device_if_oper_status": "if_state_anomaly",
     "device_if_admin_status": "if_state_anomaly",
 }
-#: Collected and counted, never scored (`producers.UNSCORED_INTERFACE_METRICS`).
-UNSCORED_METRICS: frozenset[str] = frozenset({"device_if_speed"})
+#: Collected and counted, never scored (`producers.UNSCORED_METRICS`).
+UNSCORED_METRICS: frozenset[str] = frozenset({"device_if_speed", "device_bgp_peer_admin_status"})
 
 
 def episode_kind(metric: str) -> str | None:

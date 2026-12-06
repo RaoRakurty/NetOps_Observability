@@ -144,6 +144,111 @@ rows:
     cost: {series_per_device: "~peers", device_cpu: low}
     notes: "Added to the live oc-bgp subscription + canon-names. LIVE: 9 series in VM (cEOS leaves + wan-r2), established-transitions=1, clean {device,peer,vendor,vrf} labels, no stale-ts rejection. Pairs with device_bgp_peer_state to count flaps between samples."
 
+  # --- BGP peer ADMIN status (significance PR 5c-go, owner D8 2026-12-06) ---
+  # Every row is doc_claimed: no device was subscribed or walked for it (builders
+  # never log in to devices). The Go collector tests (collectors/
+  # bgp_admin_status_test.go, bgp_vrf_peers_test.go) and the gnmic shaper tests
+  # (tests/test_gnmi_correlation_lane.py) run REALISTIC rows, not captures.
+  # SONiC has NO source over SNMP (its snmp-subagent implements cbgpPeer2State
+  # only) and no gNMI subscription here; it gets no row on purpose.
+  - vendor: arista
+    platform: ceos
+    os_version: ">=4.30"
+    signal_family: device_bgp_peer_admin_status
+    method: gnmi
+    origin: openconfig
+    path: "/network-instances/network-instance[name=*]/protocols/protocol[identifier=BGP][name=BGP]/bgp/neighbors/neighbor/state/enabled"
+    mode: stream
+    stream_mode: on_change
+    requires: {output_processor: event-override-ts}
+    fidelity_status: doc_claimed
+    source_ref: "OpenConfig openconfig-bgp neighbor config/state `enabled` (boolean)"
+    cost: {series_per_device: "~peers", device_cpu: low}
+    live_capture:
+      status: pending
+      blocked_on: "not yet captured; needs a gnmic subscribe on a cEOS leaf with one neighbor shut (`neighbor X shutdown`)"
+      how: "gnmic subscribe the enabled leaf on leaf1, shut one neighbor, capture both values as a fixture"
+  - vendor: nokia
+    platform: srlinux
+    os_version: ">=23.0"
+    signal_family: device_bgp_peer_admin_status
+    method: gnmi
+    origin: native
+    path: "/network-instance[name=*]/protocols/bgp/neighbor[peer-address=*]/admin-state"
+    mode: stream
+    stream_mode: on_change
+    fidelity_status: doc_claimed
+    source_ref: "SR Linux srl_nokia-bgp neighbor admin-state (enable|disable). A peer-group admin-state is not read."
+    cost: {series_per_device: "~peers", device_cpu: low}
+    live_capture:
+      status: pending
+      blocked_on: "not yet captured; needs a gnmic subscribe on an SR Linux spine with one neighbor admin-disabled"
+      how: "gnmic subscribe the admin-state leaf on spine1, disable one neighbor, capture enable+disable as a fixture"
+  - vendor: cisco
+    platform: ios-xe
+    os_version: ">=16.0"
+    signal_family: device_bgp_peer_admin_status
+    method: snmp
+    origin: standard_mib
+    path: "1.3.6.1.2.1.15.3.1.3 (bgpPeerAdminStatus); VRF / IPv6 peers: CISCO-BGP4-MIB cbgpPeer2AdminStatus 1.3.6.1.4.1.9.9.187.1.2.5.1.4, cbgpPeer3AdminStatus .9.1.6"
+    mode: poll
+    interval: 60s
+    fidelity_status: doc_claimed
+    source_ref: "RFC 4273 BGP4-MIB; CISCO-BGP4-MIB (cbgpPeer2AdminStatus is in the vendored index; cbgpPeer3 is not)"
+    cost: {series_per_device: "~peers", device_cpu: low}
+    live_capture:
+      status: pending
+      blocked_on: "no device walk taken for this change"
+      how: "snmpwalk bgpPeerAdminStatus and cbgpPeer2/3AdminStatus with one neighbor shut, record as a fixture"
+  - vendor: juniper
+    platform: junos
+    os_version: ">=18.0"
+    signal_family: device_bgp_peer_admin_status
+    method: snmp
+    origin: standard_mib
+    path: "1.3.6.1.2.1.15.3.1.3 (bgpPeerAdminStatus)"
+    mode: poll
+    interval: 60s
+    fidelity_status: doc_claimed
+    source_ref: "RFC 4273 BGP4-MIB (Junos implements bgpPeerTable; jnxBgpM2PeerStatus not read)"
+    cost: {series_per_device: "~peers", device_cpu: low}
+    live_capture:
+      status: pending
+      blocked_on: "no Junos device in the lab"
+      how: "snmpwalk bgpPeerAdminStatus with one neighbor deactivated, record as a fixture"
+  - vendor: nokia
+    platform: sros
+    os_version: ">=20.0"
+    signal_family: device_bgp_peer_admin_status
+    method: snmp
+    origin: standard_mib
+    path: "1.3.6.1.2.1.15.3.1.3 (bgpPeerAdminStatus), base instance only"
+    mode: poll
+    interval: 60s
+    fidelity_status: doc_claimed
+    source_ref: "RFC 4273 BGP4-MIB. TIMETRA-BGP-MIB tBgpPeerNgShutdown exists but its textual convention is not resolved in the vendored index, so it is not read"
+    cost: {series_per_device: "~peers", device_cpu: low}
+    live_capture:
+      status: pending
+      blocked_on: "no SR OS device in the lab answering BGP4-MIB"
+      how: "snmpwalk bgpPeerAdminStatus with one neighbor shut, record as a fixture"
+  - vendor: arista
+    platform: eos
+    os_version: ">=4.30"
+    signal_family: device_bgp_peer_admin_status
+    method: snmp
+    origin: standard_mib
+    path: "1.3.6.1.2.1.15.3.1.3 (bgpPeerAdminStatus)"
+    mode: poll
+    interval: 60s
+    fidelity_status: doc_claimed
+    source_ref: "RFC 4273 BGP4-MIB (EOS); gNMI devices use the OpenConfig row above"
+    cost: {series_per_device: "~peers", device_cpu: low}
+    live_capture:
+      status: pending
+      blocked_on: "no device walk taken for this change"
+      how: "snmpwalk bgpPeerAdminStatus on a non-gNMI EOS box with one neighbor shut, record as a fixture"
+
   # --- BGP per-AFI prefixes received (fixes the v4-only blind spot) ---
   # LIVE-CAPTURE CORRECTED THE SPEC: OpenConfig uses a COMBINED afi-safi-name key
   # (IPV4_UNICAST / IPV6_UNICAST), not separate afi+safi like the SNMP BGP4V2-MIB

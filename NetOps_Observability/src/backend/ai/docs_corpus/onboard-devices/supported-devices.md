@@ -73,13 +73,13 @@ device. It reads 42 objects from standard MIBs. No configuration selects it.
 | Interface packet mix | unicast, multicast and broadcast counters in each direction |
 | Host resources | `device_cpu_percent` (`hrProcessorLoad`), `device_mem_total_kb` (`hrMemorySize`), `device_storage_size`, `device_storage_used` (`hrStorageTable`) |
 | Environment | `device_sensor_value` (`entPhySensorValue`) |
-| BGP | `device_bgp_peer_state`, `device_bgp_fsm_transitions`, `device_bgp_in_updates`, `device_bgp_peer_remote_as`, `device_bgp_local_as` (BGP4-MIB) |
+| BGP | `device_bgp_peer_state`, `device_bgp_peer_admin_status`, `device_bgp_fsm_transitions`, `device_bgp_in_updates`, `device_bgp_peer_remote_as`, `device_bgp_local_as` (BGP4-MIB) |
 | OSPF | `device_ospf_nbr_state`, `device_ospf_if_state`, `device_ospf_area`, `device_ospf_lsdb_count`, `device_ospf_spf_runs_total`, `device_ospf_if_hello_seconds`, `device_ospf_if_dead_seconds` |
 | Power over Ethernet | `device_poe_port_detection_status`, `device_poe_port_power_class`, `device_poe_pse_consumption_watts` |
 
 The interface state, traffic, error, discard and packet-mix counters,
-`device_cpu_percent`, `device_bgp_peer_state` and `device_bgp_fsm_transitions`
-carry `owner: gnmi`. On a device labelled `gnmi: "true"` the SNMP collector
+`device_cpu_percent`, `device_bgp_peer_state`, `device_bgp_peer_admin_status` and
+`device_bgp_fsm_transitions` carry `owner: gnmi`. On a device labelled `gnmi: "true"` the SNMP collector
 withholds them and gNMI serves them instead. On every other device SNMP serves
 them. `device_if_speed`, `device_if_mtu`, `device_if_last_change`,
 `device_if_fcs_errors` and `device_bgp_in_updates` have no gNMI source, so SNMP

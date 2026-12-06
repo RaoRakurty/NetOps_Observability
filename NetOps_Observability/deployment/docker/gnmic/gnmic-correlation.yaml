@@ -95,6 +95,12 @@ subscriptions:
       # stale-ts class as session-state; canon-override-ts handles it.
       - "/network-instances/network-instance[name=*]/protocols/protocol[identifier=BGP][name=BGP]/bgp/neighbors/neighbor/state/established-transitions"
       - "/network-instances/network-instance[name=*]/protocols/protocol[identifier=BGP][name=BGP]/bgp/neighbors/neighbor/afi-safis/afi-safi/state/prefixes/received"
+      # Peer ADMIN status (significance PR 5c-go, owner D8 2026-12-06): the
+      # OpenConfig `enabled` boolean (false = the operator stopped the peer).
+      # Mapped by canon-bgp-admin-state onto BGP4-MIB bgpPeerAdminStatus
+      # stop(1)/start(2), the value the SNMP lane polls. doc_claimed: not yet
+      # captured from a device (telemetry-catalog/collection.yaml).
+      - "/network-instances/network-instance[name=*]/protocols/protocol[identifier=BGP][name=BGP]/bgp/neighbors/neighbor/state/enabled"
     mode: stream
     # on-change: emit the instant a session flaps. sample@30s ALIASED short flaps —
     # a leaf-spine bounce tore down + reformed a session inside one sample window,
@@ -113,6 +119,12 @@ subscriptions:
       # path an SR Linux device labelled `gnmi: "true"` would lose the SNMP
       # bgpPeerFsmEstablishedTransitions series and gain nothing.
       - "/network-instance[name=*]/protocols/bgp/neighbor[peer-address=*]/established-transitions"
+      # Peer ADMIN status (significance PR 5c-go): SR Linux's neighbor
+      # `admin-state` (enable/disable), mapped onto bgpPeerAdminStatus
+      # start(2)/stop(1) by canon-bgp-admin-state. A peer GROUP's admin-state is
+      # not read: a peer disabled only at group level still reads enable here.
+      # doc_claimed: not yet captured from a device.
+      - "/network-instance[name=*]/protocols/bgp/neighbor[peer-address=*]/admin-state"
     mode: stream
     stream-mode: on-change
     heartbeat-interval: 30s
@@ -235,7 +247,8 @@ outputs:
   # gnmic subscriptions cover the gNMI-owned families, because the SNMP poller
   # will stop emitting them for that device. Coverage shipped here:
   #   interfaces  — Arista oc-interfaces + Nokia srl-interfaces  (both vendors)
-  #   BGP         — oc-bgp + srl-bgp                             (both vendors)
+  #   BGP         — oc-bgp + srl-bgp                             (both vendors;
+  #                 session state, flap counter and peer admin status)
   #   CPU         — Arista oc-cpu + Nokia srl-cpu                (both vendors)
   #   memory/temp — srl-cpu                                      (Nokia only;
   #                 no SNMP profile defines either for a vendor gnmic covers,
@@ -252,6 +265,7 @@ outputs:
       - canon-names
       - canon-status-enums
       - canon-bgp-enums
+      - canon-bgp-admin-state
       - canon-isis-enums
       - canon-isis-area-info
       - canon-convert
@@ -340,6 +354,7 @@ outputs:
       - canon-names
       - canon-status-enums
       - canon-bgp-enums
+      - canon-bgp-admin-state
       - canon-isis-enums
       - canon-isis-area-info
       - canon-convert
@@ -427,6 +442,13 @@ processors:
         # so neither pattern can match the other vendor's value name.
         - replace: {apply-on: name, old: ".*bgp/neighbor/established-transitions$", new: "device_bgp_fsm_transitions"}
         - replace: {apply-on: name, old: ".*bgp/neighbors/neighbor/afi-safis/afi-safi/state/prefixes/received$", new: "device_bgp_pfx_in"}
+        # BGP peer ADMIN status (significance PR 5c-go). OpenConfig ends
+        # .../neighbors/neighbor/state/enabled; SRL native ends
+        # .../bgp/neighbor/admin-state (no /state/). Anchored: neither matches the
+        # other vendor's name, and the SRL interface rule above anchors on
+        # `interface/admin-state`, so a neighbor's admin-state never reads as a port's.
+        - replace: {apply-on: name, old: ".*bgp/neighbors/neighbor/state/enabled$", new: "device_bgp_peer_admin_status"}
+        - replace: {apply-on: name, old: ".*bgp/neighbor/admin-state$", new: "device_bgp_peer_admin_status"}
         # --- IS-IS adjacency state (IGP, SRL native) ---
         - replace: {apply-on: name, old: ".*isis/instance/interface/adjacency/state$", new: "device_isis_adj_state"}
         # --- IS-IS depth (SRL native): LSP database size, SPF runs, area, hold ---
@@ -485,6 +507,30 @@ processors:
         - replace: {apply-on: value, old: "^opensent$", new: "4"}
         - replace: {apply-on: value, old: "^openconfirm$", new: "5"}
         - replace: {apply-on: value, old: "^established$", new: "6"}
+
+  # [2b'] BGP peer admin status → BGP4-MIB bgpPeerAdminStatus stop(1)/start(2),
+  # the value the SNMP lane polls (significance PR 5c-go, owner D8). OpenConfig
+  # `enabled` is a BOOLEAN, and gnmic's declarative processors cannot touch a
+  # boolean: event-strings and event-convert both leave true/false as they are
+  # (verified against the pinned gnmic 0.46.0 image, 2026-12-06). So this is the
+  # chain's second script, guarded on the canonical name like
+  # canon-isis-area-info: true/enable → 2, false/disable → 1, case-insensitive.
+  # Any other token is REMOVED (fail-closed — an unknown value is never guessed
+  # at), so the series is either the convention or absent.
+  canon-bgp-admin-state:
+    event-starlark:
+      source: |
+        ADMIN = {"true": 2, "enable": 2, "false": 1, "disable": 1}
+        def apply(*events):
+            for e in events:
+                v = e.values.get("device_bgp_peer_admin_status")
+                if v != None:
+                    n = ADMIN.get(str(v).lower())
+                    if n == None:
+                        e.values.pop("device_bgp_peer_admin_status")
+                    else:
+                        e.values["device_bgp_peer_admin_status"] = n
+            return events
 
   # [2c] IS-IS adjacency-state enum → ISIS-MIB isisISAdjState numerics
   # (down1/init2/up3/failed4). SRL emits lowercase up/down.
@@ -682,6 +728,7 @@ processors:
           "device_if_speed":            {"f":"interface","u":"mbps"},
           "device_bgp_peer_state":      {"f":"bgp","u":"state"},
           "device_bgp_fsm_transitions": {"f":"bgp","u":"transitions"},
+          "device_bgp_peer_admin_status": {"f":"bgp","u":"state"},
           "device_ospf_nbr_state":      {"f":"igp","u":"state"},
           "device_isis_adj_state":      {"f":"igp","u":"state"},
           "device_cpu_percent":         {"f":"device_resource","u":"percent"},

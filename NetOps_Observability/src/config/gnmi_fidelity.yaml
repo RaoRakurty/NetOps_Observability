@@ -93,6 +93,28 @@ rows:
       it works standalone — must not be advertised as fully validated cEOS BGP
       streaming for this platform/version/mode until fixed.
 
+  # BGP peer admin status (significance PR 5c-go, owner D8 2026-12-06):
+  # subscribed and mapped (canon-bgp-admin-state), never captured from a device.
+  - vendor: arista
+    platform: ceos
+    os: "4.x"
+    signal_family: bgp_peer_admin_status
+    path: /network-instances/.../bgp/neighbors/neighbor/state/enabled
+    mode: on_change
+    collector_mode: persistent_multi_target
+    status: doc_claimed
+    notes: OpenConfig boolean, mapped to bgpPeerAdminStatus stop(1)/start(2)
+
+  - vendor: nokia
+    platform: sr_linux
+    os: "23.x"
+    signal_family: bgp_peer_admin_status
+    path: /network-instance/protocols/bgp/neighbor/admin-state
+    mode: on_change
+    collector_mode: persistent_multi_target
+    status: doc_claimed
+    notes: enable/disable, mapped to start(2)/stop(1); a peer-group admin-state is not read
+
   # ── Cisco 8000v / IOS XR — Phase 2 target, documented only (NOT supported) ──
   - vendor: cisco
     platform: c8000v

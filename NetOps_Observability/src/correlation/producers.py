@@ -100,10 +100,23 @@ INTERFACE_METRIC_KINDS: dict[str, str] = {
     "device_if_oper_status": "if_state_anomaly",
     "device_if_admin_status": "if_state_anomaly",
 }
-# Interface metrics collected and counted but NEVER scored: vManage reports
-# loopback / system interface speed flipping 10 <-> 1000 Mbps (1,752 high/crit
-# "anomalies" in 7 lab days); a speed change is configuration, not a fault.
-UNSCORED_INTERFACE_METRICS: frozenset[str] = frozenset({"device_if_speed"})
+# RCA-family metrics collected and counted (corr_metrics_not_scored_total, /healthz
+# ingest.metrics_not_scored) but NEVER scored:
+#  * device_if_speed — vManage reports loopback / system interface speed flipping
+#    10 <-> 1000 Mbps (1,752 high/crit "anomalies" in 7 lab days); a speed change
+#    is configuration, not a fault (3.7.0).
+#  * device_bgp_peer_admin_status — BGP4-MIB bgpPeerAdminStatus stop(1)/start(2)
+#    (significance PR 5c-go, owner D8 2026-12-06). Collected so a later stage-[1]
+#    admin memory can tell an operator-stopped peer from a broken one; until that
+#    engine change it is accepted and counted only. Scored, an admin toggle would
+#    be a `bgp_state_anomaly` and a stop would read as a failure.
+UNSCORED_METRICS: frozenset[str] = frozenset({
+    "device_if_speed",
+    "device_bgp_peer_admin_status",
+})
+# The name main.handle_metric imports (from 3.7.0, when speed was the only
+# member). The same set, not a subset: one early return covers both.
+UNSCORED_INTERFACE_METRICS: frozenset[str] = UNSCORED_METRICS
 # Traffic-volume kinds are CONTEXT (owner 2026-11-24): capped at warn here, and a
 # component made only of them opens no object (engine.VOLUME_CONTEXT_KINDS).
 VOLUME_KINDS: frozenset[str] = frozenset({"if_metric_anomaly", "flow_volume_anomaly"})

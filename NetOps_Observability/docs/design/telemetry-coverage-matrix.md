@@ -88,6 +88,7 @@ only witness, so they are single-source by construction.
 | Canonical metric family | signal_family bucket | episode kind |
 |---|---|---|
 | `device_bgp_fsm_transitions` | `bgp` | `bgp_state_anomaly` |
+| `device_bgp_peer_admin_status` | `bgp` | `collected, never scored` |
 | `device_bgp_peer_state` | `bgp` | `bgp_state_anomaly` |
 | `device_cpu_percent` | `device_resource` | `device_resource_anomaly` |
 | `device_if_admin_status` | `interface` | `if_state_anomaly` |
