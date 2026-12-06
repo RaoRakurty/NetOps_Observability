@@ -4014,8 +4014,6 @@ classes:
       whether the area type (stub/NSSA) or a max-metric setting explains the
       absence.
     detect:
-      alerts:
-        - RouteTableShrink
       signatures:
         - ospf-stub-area
         - ospf-max-metric
@@ -4349,8 +4347,6 @@ classes:
       The database and the overload bit, then metric style consistency across
       the level.
     detect:
-      alerts:
-        - RouteTableShrink
       signatures:
         - isis-overload-routes
         - isis-narrow-metric
@@ -6076,8 +6072,6 @@ classes:
       The running configuration and the change record, correlated against the
       first symptom timestamp.
     detect:
-      alerts:
-        - ConfigChanged
       hypotheses:
         - sig.ent.wan-edge.controller-change-induced
         - sig.ent.access.admin-link-change-induced
