@@ -18,6 +18,8 @@ supported."*
 
 ---
 
+> **Note (2026-12-06, owner):** the wireless five-gate framework (`wireless_actions.go`, #128 Phase 8) was DELETED: no device writes. The five-gate *shape* lives on in `internal/irisaction` and `internal/tac`; references to the wireless implementation below are historical.
+
 ## 0. What this document is, and the document map
 
 This is **the** Iris design — one structure, jobs-to-be-done down to the storage row, so that a

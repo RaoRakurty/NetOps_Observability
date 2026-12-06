@@ -25,7 +25,7 @@
 // every executor is registered by Kind, so there is no third path to add one
 // through.
 //
-// THE FIVE GATES (wireless_actions.go / internal/tac, generalized):
+// THE FIVE GATES (internal/tac, generalized):
 //
 //  1. PROPOSAL     only from an investigation that CONCLUDED with supported
 //     evidence on a server-resolved case; the payload is built by the server
