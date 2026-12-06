@@ -67,6 +67,8 @@ from signals import (
     clause_attr,
     controller_peer,
 )
+from significance import SHADOW as SIGNIFICANCE_SHADOW
+from significance import shadow_decide
 from verdicts import Verdict as GateVerdict
 from verdicts import VerdictTier
 
@@ -3831,6 +3833,35 @@ def volume_context_metric_lines() -> tuple[str, ...]:
     )
 
 
+def _opens_live(comp: tuple[Node, ...], comp_edges: tuple[Edge, ...], open_floor: int) -> bool:
+    """Whether `run_window`'s stage [5] gates let `comp` through to an object — the
+    same predicates, in the same order, as the loop (volume context, busy-poll CPU
+    context, one port's admin change, the singleton rule with its admin exemption).
+    Read only by the significance shadow; pinned against run_window's own output by
+    test_significance_shadow.py, so it cannot drift silently."""
+    if _volume_context_only(comp) or _cpu_context_only(comp):
+        return False
+    if comp_edges and _admin_port_change_only(comp, open_floor):
+        return False
+    return not (not comp_edges and (_admin_change_only(comp[0], open_floor)
+                                    or _SEV_RANK[comp[0].peak_severity] < open_floor))
+
+
+def _significance_shadow(comp: tuple[Node, ...], comp_edges: tuple[Edge, ...],
+                         open_floor: int) -> None:
+    """Significance PR 3 (owner 2026-12-05, tracker 520): evaluate the design's stage [5]
+    opening rule and Problem basis (significance.shadow_decide) beside the live decision
+    and count both. SHADOW ONLY: no return value, no snapshot field, no hash — the
+    engine's output is byte-identical with this hook present or absent
+    (test_significance_shadow.py). A registry bug is counted, never raised into the
+    engine (§10: observable, not silent)."""
+    try:
+        SIGNIFICANCE_SHADOW.observe(_opens_live(comp, comp_edges, open_floor),
+                                    shadow_decide(comp, bool(comp_edges), open_floor))
+    except Exception:  # noqa: BLE001 — the shadow must never break the live path
+        SIGNIFICANCE_SHADOW.note_error()
+
+
 def _storm_dedup_node(node: Node) -> tuple[Node, int]:
     """§1 dedup: collapse a node's repeated signals to ONE representative per grounding
     identity + an occurrences count. Returns (possibly-rewritten node, collapsed count).
@@ -4069,6 +4100,11 @@ def run_window(
         comp_keys = {n.key for n in comp}
         comp_edges = tuple(e for k in sorted(comp_keys)
                            for e in edges_by_from.get(k, ()))
+        if cohort_keys is None or not cohort_keys.isdisjoint(comp_keys):
+            # Significance PR 3 (SHADOW): count what the design's opening rule and
+            # Problem basis would say beside the live decision below. Reads the
+            # component, writes only process counters; nothing here reaches a snapshot.
+            _significance_shadow(comp, comp_edges, open_floor)
         if _volume_context_only(comp):
             # 3.7.0: traffic volume is context, not an incident. Counted where a
             # cohort touches it; the signals stay in the window and corr_signals.
