@@ -19,6 +19,7 @@ import (
 	"netops/backend/internal/credscrub"
 	"netops/backend/internal/devidentity"
 	"netops/backend/internal/devmon"
+	"netops/backend/internal/gnmitargets"
 	"netops/backend/internal/invfacts"
 	"netops/backend/internal/owner"
 	"netops/backend/internal/vendorprofile"
@@ -535,6 +536,37 @@ func (s *server) refreshInventoryFacts() {
 	}
 }
 
+// publishGNMITargets writes the gnmic target list (tracker 526) beside the
+// registry: one target per monitored, directly collected inventory device
+// labelled gnmi=true whose platform ships a gNMI subscription set, named by its
+// device id (internal/gnmitargets). The same SNMP-inventory hold as the
+// registry applies — a list written from a half-read inventory would make gnmic
+// drop and redial targets for a tick. A failed write keeps the previous file.
+func (s *server) publishGNMITargets(dir string) {
+	if s.gnmiTargets == nil || s.discovery == nil {
+		return
+	}
+	if !s.discovery.Ready("snmp") {
+		return // logged by writeTenantEnrichmentOnce on the same tick
+	}
+	res := gnmitargets.Build(s.discovery.Devices(), vendorprofile.Default(), gnmitargets.Policy{
+		Enabled:       os.Getenv("ENABLE_GNMI_COLLECTION") == "true",
+		AllowInsecure: os.Getenv("GNMI_ALLOW_INSECURE") == "true",
+		Collected:     collectedDirectly,
+	})
+	changed, err := gnmitargets.WriteFile(dir, res.Targets)
+	if err != nil {
+		s.gnmiTargets.Failed()
+		log.Printf("gnmi-targets: write %s/%s: %v — the previous list stands", dir, gnmitargets.FileName, err)
+		return
+	}
+	s.gnmiTargets.Set(res, time.Now())
+	if changed {
+		log.Printf("gnmi-targets: wrote %d gNMI targets to %s/%s (skipped by reason: %v)",
+			len(res.Targets), dir, gnmitargets.FileName, res.Skipped)
+	}
+}
+
 // startTenantEnrichment runs the export loop until ctx is cancelled. It is a
 // no-op unless TENANT_ENRICHMENT_DIR is set (so the file backend / dev builds
 // without the shared volume are unaffected). It writes once immediately, then
@@ -556,6 +588,7 @@ func (s *server) startTenantEnrichment(ctx context.Context) {
 		// ConfD's session lines are stored with the community in them.
 		s.publishCommunityFingerprints()
 		s.writeTenantEnrichmentOnce(dir)
+		s.publishGNMITargets(dir)
 	}
 	go func() {
 		write()

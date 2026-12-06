@@ -487,10 +487,12 @@ services:
     networks: [netops]
     restart: *restart
 
-  # gnmic — gNMI dial-in telemetry collector. Subscribes to the multivendor
-  # fabric (Arista OpenConfig, Nokia SR Linux native) and remote-writes the
-  # streamed samples to VictoriaMetrics. Device gNMI passwords are env-injected
-  # (lab defaults below; override in .env). Config: ./gnmic/gnmic.yaml.
+  # gnmic — gNMI dial-in telemetry collector. Subscribes to the inventory's
+  # gNMI-capable devices (tracker 526: the api writes the target list from the
+  # inventory into data/api/enrichment/gnmic_targets.json; gnmic's file loader
+  # re-reads it) and remote-writes the streamed samples to VictoriaMetrics.
+  # Device gNMI passwords are env-injected per platform (no default: set them in
+  # .env for your devices). Config: ./gnmic/gnmic.yaml.
   gnmic:
     image: ghcr.io/openconfig/gnmic:0.46.0@sha256:9538f93a9a85e996d0ad5f7c523835e874557be84b8d279c2a51d2f092b24c7e
     mem_limit: ${GNMIC_MEM_LIMIT:-512m}
@@ -514,13 +516,14 @@ services:
       # moved its metric writes to vmauth (gnmic.yaml carries zero INGEST
       # refs) — the credential was a dead grant and is dropped, shrinking the
       # shared token's holder set.
-      # SC-009: these are the bundled containerlab fabric's DEVICE login passwords
-      # (creds the collector uses to reach lab nodes), not platform secrets — they
-      # match the lab's device config and install.py can't generate them. For a
-      # REAL fabric, override SRL_GNMI_PASS/EOS_GNMI_PASS in .env with your device
-      # credentials. Left as lab defaults so the bundled lab works zero-config.
-      SRL_GNMI_PASS: ${SRL_GNMI_PASS:-NokiaSrl1!}
-      EOS_GNMI_PASS: ${EOS_GNMI_PASS:-admin}
+      # Device gNMI login passwords, one per platform the vendor profiles bind
+      # (vendorprofile gnmi_telemetry.password_env). The api writes each target's
+      # password as a `$GNMI_<PLATFORM>_PASSWORD` REFERENCE that gnmic expands
+      # from here, so the credential never leaves this container. No default:
+      # tracker 526 removed the lab fabric's built-in passwords (SC-009) along
+      # with its seven literal targets. The pre-526 names are still read.
+      GNMI_SRLINUX_PASSWORD: ${GNMI_SRLINUX_PASSWORD:-${SRL_GNMI_PASS:-}}
+      GNMI_EOS_PASSWORD: ${GNMI_EOS_PASSWORD:-${EOS_GNMI_PASS:-}}
       # SEC-010: the write endpoint gnmic.yaml expands (${VICTORIA_WRITE_URL}).
       # Declared HERE (the consumer) — it sat under the api service until the
       # 2026-08-09 enforce wave, where the api never reads it (dead env); TLS
@@ -538,6 +541,9 @@ services:
       GNMI_CORRELATION_TOPIC: ${GNMI_CORRELATION_TOPIC:-netops.metrics}
     volumes:
       - ./gnmic:/app/conf:ro
+      # Tracker 526: the inventory-derived target list (gnmic_targets.json),
+      # written by the api beside device_tenant.csv. Read-only.
+      - ../../data/api/enrichment:/app/enrichment:ro
     depends_on: [victoria]
     networks: [netops]
     restart: *restart
@@ -1898,6 +1904,10 @@ services:
       # Profile-driven multivendor stats poller — emits device_cpu_percent etc.
       ENABLE_SNMP_METRICS: ${ENABLE_SNMP_METRICS:-true}
       ENABLE_GNMI_COLLECTION: ${ENABLE_GNMI_COLLECTION:-false}
+      # Tracker 526: a device's `gnmi_tls: skip-verify|insecure` label is honoured
+      # in the gnmic target list only when this is true (the DEV-001 rule,
+      # internal/secprofile: fatal on a production security profile).
+      GNMI_ALLOW_INSECURE: ${GNMI_ALLOW_INSECURE:-false}
       ENABLE_NETCONF_COLLECTION: ${ENABLE_NETCONF_COLLECTION:-false}
       # Background loop that fills in the vendor of inventory devices whose
       # sysObjectID was never resolved (extra SNMP walks). Opt-in.

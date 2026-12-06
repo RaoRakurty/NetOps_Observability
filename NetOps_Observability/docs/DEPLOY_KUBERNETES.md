@@ -160,9 +160,9 @@ mean to start clean.
 ### Shared data volume
 
 The compose stack bind-mounts `data/api/enrichment` and
-`data/api/processors/router` from the api into vector-aggregator, vector-router
-and correlation. On Kubernetes that is one `ReadWriteMany` volume: the api
-writes it, the three consumers mount it read-only.
+`data/api/processors/router` from the api into vector-aggregator, vector-router,
+correlation and gnmic. On Kubernetes that is one `ReadWriteMany` volume: the api
+writes it, the consumers mount it read-only.
 
 With no RWX class, set `sharedData.enabled=false`. The consequences, stated
 rather than left to be discovered:
@@ -170,7 +170,11 @@ rather than left to be discovered:
 * tenant enrichment falls back to the default tenant (`device_tenant.csv` is not
   visible to the aggregator or the engine);
 * the router uses the default processor set baked into the chart — operator-
-  authored, hot-reloaded processors are unavailable.
+  authored, hot-reloaded processors are unavailable;
+* gnmic has no targets: its target list (`gnmic_targets.json`, built from the
+  inventory's `gnmi: "true"` devices, tracker 526) is written there. Device gNMI
+  passwords are the optional Secret keys `GNMI_SRLINUX_PASSWORD` and
+  `GNMI_EOS_PASSWORD`.
 
 ---
 

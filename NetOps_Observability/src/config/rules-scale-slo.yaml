@@ -1734,3 +1734,36 @@ groups:
           summary: "the routine-syslog roll-up is not rolling — routine session counts will be lost when their originals expire"
           description: "Routine management-session syslog (monitoring polls, controller NETCONF sessions) is kept raw for only about three days; its per-minute counts and usernames are kept for the full log window only in the netops-syslogrollup roll-ups the api writes. The api has not completed a roll-up tick for over an hour, or every tick in the last 30 minutes failed. Nothing is lost while the originals still exist (the job re-rolls any gap shorter than their window on its own), but after about two days the oldest originals start expiring uncounted. Read the api log for routine-syslog roll-up, and netops_routine_rollup_runs_total by result; the usual causes are OpenSearch refusing the netops_api role on netops-syslogrollup-* (securityadmin not re-run) or OpenSearch being unavailable."
           runbook: "docs/runbooks/routine-syslog.md"
+
+  # Tracker 526: gNMI targets come from the inventory (internal/gnmitargets); the
+  # api's gNMI collector checks each published target streams. Before it the
+  # shipped gnmic config dialled seven literal lab addresses every 10 s on every
+  # install and nothing anywhere reported that none of them answered.
+  - name: gnmi-collection
+    rules:
+      - alert: GNMITargetNotStreaming
+        # collector_target_up{collector="gnmi",device=<inventory id>}: 0 = the
+        # device is in gnmic's target list and produced no gnmi_* sample in the
+        # collector's 5-minute window. Not written at all while the metric store
+        # cannot be read, so a VictoriaMetrics outage never fires this.
+        expr: max by (device) (collector_target_up{collector="gnmi"}) == 0
+        for: 15m
+        labels: { severity: warning, tier: warning, layer: ingest }
+        annotations:
+          summary: "gNMI device {{ $labels.device }} has sent no streaming telemetry for 15 minutes"
+          description: "The device is labelled gnmi=true and is in the gnmic target list, but no gNMI sample from it has reached the metric store. Its gNMI-owned families (BGP, IS-IS, CPU and memory where gNMI owns them) are withheld from SNMP on a gNMI device, so they are missing. The usual causes are the device not reachable on its gNMI port, a wrong or missing GNMI_<PLATFORM>_PASSWORD, a TLS certificate gnmic cannot verify (see the gnmi_tls label), or the device's gNMI server not enabled."
+          runbook: "docs/runbooks/gnmi-collection.md#gnmitargetnotstreaming"
+
+      - alert: GNMIDeviceNotATarget
+        # Labelled gnmi=true but left out of the list for a reason an operator
+        # can fix. not_monitored (licence ceiling), not_collected (controller
+        # relayed) and collection_disabled (the Features switch) are deliberate
+        # states and do not count.
+        expr: |
+          sum(netops_gnmi_targets_skipped{reason=~"no_platform_binding|bad_identity|bad_address|bad_port|bad_tls_label|insecure_not_allowed|duplicate_id|over_target_cap"}) > 0
+        for: 30m
+        labels: { severity: warning, tier: warning, layer: ingest }
+        annotations:
+          summary: "{{ $value }} device(s) labelled gnmi=true are not gNMI targets"
+          description: "SNMP stops polling the gNMI-owned families on a device labelled gnmi=true, so a labelled device that is not a gnmic target loses those series outright. netops_gnmi_targets_skipped says why, by reason: no_platform_binding (its vendor or OS has no shipped gNMI subscription set, or the OS label is missing on a multi-platform vendor), insecure_not_allowed (gnmi_tls asks for skip-verify or insecure but GNMI_ALLOW_INSECURE is off), or a malformed id, address, gnmi_port or gnmi_tls label."
+          runbook: "docs/runbooks/gnmi-collection.md#gnmidevicenotatarget"

@@ -95,6 +95,7 @@ import (
 	"netops/backend/internal/devmon"
 	"netops/backend/internal/discovery"
 	"netops/backend/internal/discoveryscope"
+	"netops/backend/internal/gnmitargets"
 	// CONFIG-BACKUP-BEGIN
 	"netops/backend/internal/hardening"
 	// CONFIG-BACKUP-END
@@ -727,6 +728,10 @@ type server struct {
 	// devIdentityMetrics: netops_tenant_registry_* — the controller-derived
 	// registry rows of tracker 371 and the export ticks held back.
 	devIdentityMetrics *devidentity.Metrics
+	// gnmiTargets is the last gnmic target list published from the inventory
+	// (tracker 526, internal/gnmitargets): netops_gnmi_targets_* and the ids
+	// the gNMI collector checks.
+	gnmiTargets *gnmitargets.Published
 	// enrichIfAddr is the registry export's read of the merged interface map
 	// (device → address → ifName); nil = fetchIfAddrMap. A seam for tests.
 	enrichIfAddr   func(ctx context.Context) (map[string]map[string]string, error)
@@ -1171,6 +1176,11 @@ func newServer() *server {
 	pool.Enable("snmpv2c", snmpOn)
 	pool.Enable("snmpv3", snmpOn)
 	pool.Enable("gnmi", os.Getenv("ENABLE_GNMI_COLLECTION") == "true")
+	// Tracker 526: the gnmic target list is published from the inventory by the
+	// enrichment export (publishGNMITargets); the gNMI collector checks each
+	// published target is actually streaming.
+	gnmiTargets := &gnmitargets.Published{}
+	pool.SetGNMIExpectedTargets(gnmiTargets.IDs)
 	pool.Enable("netconf", os.Getenv("ENABLE_NETCONF_COLLECTION") == "true")
 	pool.Enable("tunnels", os.Getenv("ENABLE_TUNNEL_DISCOVERY") == "true")
 	// SD-WAN overlay facts over SNMP (tracker 349): probes each device for the
@@ -1532,6 +1542,7 @@ func newServer() *server {
 		ifBridgeMetrics:    ifbridge.NewMetrics(),
 		invFacts:           invfacts.NewStore(),
 		devIdentityMetrics: devidentity.NewMetrics(),
+		gnmiTargets:        gnmiTargets,
 		probePaths:         newProbePathVerifier(features),
 		demRunVerifier:     newDEMRunVerifier(features),
 		flowDatasets:       flownames.NewDatasetWatch(),
@@ -5466,6 +5477,11 @@ func (s *server) handlePromMetrics(w http.ResponseWriter, r *http.Request) {
 	s.ifBridgeMetrics.WriteMetrics(w)
 	s.invFacts.WriteMetrics(w)
 	s.devIdentityMetrics.WriteMetrics(w)
+	if s.gnmiTargets != nil {
+		if err := s.gnmiTargets.WriteProm(w); err != nil {
+			log.Printf("metrics: gnmi target gauges: %v", err)
+		}
+	}
 	probercontrol.WriteResultMetrics(w, s.probePaths, s.demRunVerifier)
 	s.flowDatasets.WriteMetrics(w)
 	if s.nmsResolver != nil {
