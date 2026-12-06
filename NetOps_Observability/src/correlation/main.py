@@ -13600,6 +13600,11 @@ async def handle_controller_event(ev: dict) -> None:
         return
     await batch_signal(sig.to_ch_row())  # batched: lane=controller_events
     CONTROLLER_EVENTS_SIGNALS += 1
+    # Tracker 532 b (owner: security never feeds the engine): kept above, never windowed.
+    security_kind = controller_events_mod.security_not_evidence(sig)
+    if security_kind:
+        controller_events_mod.count_security_withheld(security_kind)
+        return
     # Stage [1], tracker 387 on this lane: a relayed BGP "down" of a session that was
     # never established is evidence (kept above, in corr_signals) but not a session
     # failure, so it never enters the window. Counted like the trap lane's.
@@ -15262,6 +15267,7 @@ def _metrics_text(health: dict | None = None) -> str:
         "# TYPE corr_controller_bgp_not_session_failure_total counter",]
     for _cls, _hits in sorted(controller_events_mod.BGP_NOT_A_SESSION_FAILURE.items()):
         lines.append(f'corr_controller_bgp_not_session_failure_total{{class="{_cls}"}} {_hits}')
+    lines += controller_events_mod.security_withheld_metric_lines()  # tracker 532 b
     # Tracker 495, the metric lane: BGP samples of a peer whose state has never been
     # established in this process — not scored. Unlabelled (one series).
     lines += [

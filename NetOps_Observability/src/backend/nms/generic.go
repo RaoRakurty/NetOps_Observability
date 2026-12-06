@@ -81,8 +81,8 @@ func (GenericTransformer) Transform(tenant, integrationID string, raw []byte) (B
 
 // genericKinds is the closed vocabulary a generic sender may state as its
 // `normalized_event_type`: the canonical kinds the engine's controller lane
-// binds (src/correlation/controller_events.py _ENTITY_BY_KIND) and the activity
-// kinds (vmanage_kinds.go). Each also accepts its `_clear`.
+// binds (src/correlation/controller_events.py _ENTITY_BY_KIND), the activity
+// kinds and the security kinds (vmanage_kinds.go). Each also accepts its `_clear`.
 var genericKinds = map[string]bool{
 	"controller_tunnel_state": true, "controller_bfd_down": true, "controller_control_connection_loss": true,
 	"controller_device_unreachable": true, "controller_policy_change": true, "controller_alarm": true,
@@ -91,6 +91,10 @@ var genericKinds = map[string]bool{
 	"transceiver_unsupported": true, "device_resource_anomaly": true,
 	kindLoginActivity: true, kindIPsecRekey: true, kindTLOCChange: true,
 	kindControllerActivity: true, kindBFDAdminDown: true,
+	// The security kinds (tracker 532 b): accepted so a sender can state one, and
+	// kept off the engine's windows like any connector's (controller_events.py
+	// CONTROLLER_SECURITY_KINDS).
+	kindSecurityLoginFailure: true, kindSecurityAlarm: true,
 }
 
 // genericKind is the kind a generic event takes: the sender's stated kind when it

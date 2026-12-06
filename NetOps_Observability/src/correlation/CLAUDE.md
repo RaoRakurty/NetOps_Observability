@@ -72,6 +72,19 @@ WAF / proxy `sig.ent.security.*` templates read NETWORK faults and stay). Stage 
 (`device_config_change` from syslog / trap) are untouched. The generic verdict gate below
 (`verdict_attr`) stays as registry machinery no class declares today. Proof:
 `test_security_decouple_312.py`.
+**The controller lane: stored, never windowed (tracker 532 b, 2026-12-06).** The rule above did
+not reach `netops.controller_events`, where vManage's failed AAA logins and UTD / IPS /
+zone-firewall alarms arrived as `controller_alarm` (a failed login at `high` could open an object
+alone). The connectors now type every controller-relayed security record with a closed kind —
+`security_login_failure` (vManage `system-aaa-login-fail`, a failed login in its audit log) or
+`security_alarm` (the 14 UTD / ZBFW rules and `aaa_Admin_Password_Change`; the generic webhook
+accepts both) — and stage [1] `main.handle_controller_event` writes the `corr_signals` row (the
+event feed keeps the record) and then returns before `buffer_signal` for any kind in
+`controller_events.CONTROLLER_SECURITY_KINDS` (and its `_clear`), counted
+`corr_controller_security_withheld_total{kind}`: never a node, never part of an object, at any
+severity. Both registry rows are `correlation_eligible=False`, HIDDEN, rca NONE. The same
+"kept, not windowed" seam as the lane's BGP never-established rule. No template, gate or constant
+moved: ENGINE_SEMVER does not move. Proof: `test_controller_security_kinds_532.py`.
 
 **Security PR0 (owner decisions 2026-12-02, ENGINE_SEMVER 3.11.0, INVARIANTS §42).** The
 review found 494 of the lab's 496 CONFIRMED objects were `threat-signal-story`, mostly on
@@ -472,7 +485,7 @@ the window filters (e.g. M:8157-8161).
 
 **Significance registry (significance PR 3, owner decisions 2026-12-05, tracker 520; SHADOW).**
 `significance.py` is the typed per-kind registry of the approved design: one `KindRow` for
-every kind any lane can put on the spine (130 rows; a `<kind>_clear` reads its base row as a
+every kind any lane can put on the spine (132 rows; a `<kind>_clear` reads its base row as a
 derived CLEAR). Protocol truth per row: `cls` (fault | degradation | activity | context |
 unknown | clear), `prerequisite`, `lifecycle` (the clear rule), `required_attrs`, `rca`
 (anchor | support | context | none — "may anchor", the stage [7] gate still decides).
@@ -1027,12 +1040,21 @@ The rig gate is `scripts/scale-miniladder.py` t-storm-2.5k (INVARIANTS.md §10).
   ACTIVITY kinds arrive at info: `login_activity`, `ipsec_rekey`, `tloc_change`,
   `bfd_admin_down` (RFC 5880 AdminDown — vManage event, polled session table, BFD-STD trap
   diag 7, NX-OS reason, and Viptela's trap/syslog only for `new-state:admin-down` or the on-demand
-  tunnel idle teardown `ondemand-idle-timeout-delete` — `bfd-deleted` alone stays a fault, tracker 532 d) and `controller_activity` (omp-policy, FIB updates, a session
-  mid-transition). They are `producers.EMITTED_KINDS` + `coverage.INTENTIONAL_BLIND`; no
+  tunnel idle teardown `ondemand-idle-timeout-delete` — `bfd-deleted` alone stays a fault, tracker 532 d) and `controller_activity` (omp-policy, FIB updates, vManage
+  `data-block-create/-delete` housekeeping (tracker 532 c), a session mid-transition, and a
+  vManage audit-log entry whose module is not on the keyed change list — only `template` is,
+  doc-claimed; `vmanage-root-ca` and every other module were `controller_policy_change` until
+  tracker 532 f). They are `producers.EMITTED_KINDS` + `coverage.INTENTIONAL_BLIND`; no
   template reads them, alone they open nothing (below the floor), but they are ordinary
   nodes and can still join a grounded component — the significance registry (PR 3, §1) reads
   them as ACTIVITY in shadow; acting on it is PR 4. `omp-peer-state-change` reads `peer-new-state` (audit D2)
-  and binds to the edge named in `peer`. A ciscoConfigManEvent whose destination is not
+  and binds to the edge named in `peer` — only when that peer is KNOWN to be an edge (tracker
+  532 e): its device type comes from what the connector has learnt per tenant + integration
+  (the inventory stream's `device-type`, or the peer's own event rows; `nms/vmanage_roles.go`).
+  A vSmart peer stays on the reporting vSmart, the other vSmart as peer with its role,
+  `session_direction=controller_lost_controller`; a peer of unknown role keeps the edge binding
+  but is labelled `peer_lost_controller` (no hint is read by the engine; the entity binding is
+  what changes for a vSmart pair). A ciscoConfigManEvent whose destination is not
   running / startup / erase is a config READ: `trap.config.read`, known_benign, counted in
   `traps_withheld`. Stage [1] inputs only: no template, gate or constant moved, so
   ENGINE_SEMVER does not move.

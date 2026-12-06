@@ -55,11 +55,12 @@ func (VManageTransformer) Transform(tenant, integrationID string, raw []byte) (B
 		// vmAlarmKind): an alarm read after it cleared is still the fault it
 		// reported, and its clear is the alarm that cleared it.
 		net, stateKind := vmanageUnkeyed()
-		recovery, isActivity, keyed := false, false, false
+		recovery, isActivity, isSecurity, keyed := false, false, false, false
 		resource := ""
 		if k, rec, act, ok := vmanageAlarmDirection(a.RuleDisp, a.Values); ok {
 			keyed = true
 			net, stateKind, resource, recovery = k.Kind, k.StateKind, k.Resource, rec
+			isSecurity = k.Security
 			if act {
 				// A both-ways rule whose new state is neither up nor down: a
 				// session still changing — activity, never a loss.
@@ -106,6 +107,14 @@ func (VManageTransformer) Transform(tenant, integrationID string, raw []byte) (B
 			e.Severity = "info"
 			e.EvidenceRole = RoleSupporting
 			e.CorrelationHints["significance"] = "activity"
+		}
+		if isSecurity {
+			// A security alarm (vmAlarmKind.Security): kept with vManage's own
+			// severity for the record, never correlation evidence — the engine's
+			// controller lane keeps it in corr_signals and out of every window
+			// (owner rule 2026-12-02 / 12-05; tracker 532 b).
+			e.EvidenceRole = RoleSupporting
+			e.CorrelationHints["significance"] = "security"
 		}
 		if !a.Active {
 			// Context only: the alarm had already ended when it was read. It

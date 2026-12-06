@@ -47,7 +47,7 @@ NMS = os.path.join(PROJECT, "src", "backend", "nms")
 
 # Bump deliberately when a row changes (and say why in the PR): from PR 4 this digest
 # is part of the engine version, so a row edit re-versions every open object.
-REGISTRY_DIGEST_PIN = "f0da9b426dfe363325b01921bb29049b66d395c2993c4be302bbdb9322c023ce"
+REGISTRY_DIGEST_PIN = "e463c2e51b74811fe2172bb8a98caaafd03739d5bf24248a57bb93cf67f2d790"
 
 
 def _read(path: str) -> str:
