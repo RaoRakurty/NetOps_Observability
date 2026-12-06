@@ -421,6 +421,8 @@ class _Snap:
     def __init__(self, cid: str) -> None:
         self.correlation_id = cid
         self.tenant_id = "t1"
+        # ObjectSnapshot's flag-off value: the terminal persists fold it (PR 4c).
+        self.significance = None
 
 
 class _Epoch:
