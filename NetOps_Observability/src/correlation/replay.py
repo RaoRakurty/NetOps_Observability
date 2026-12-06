@@ -301,12 +301,14 @@ def replay(
     computed with CORR_SIGNIFICANCE on, so when the caller passes no `cfg` it
     replays under `EngineConfig(significance=True)` — the engine pin then compares
     like for like, whatever the replaying process's own flag. An explicit `cfg` is
-    never overridden. (The catalog takes no significance flag in this build; the
-    stage [6] half of PR 4 decides whether it does.)"""
+    never overridden. The catalog follows the same rule (PR 4d: stage [6] reads
+    `catalog.significance`): with no `catalog` given it is built with the flag the
+    config carries, never from the replaying process's environment, so stage [5]
+    and stage [6] replay under one setting."""
     stored_sig = stored.significance()
-    catalog = catalog or builtin_catalog()
     if cfg is None:
         cfg = EngineConfig(significance=True) if stored_sig is not None else EngineConfig()
+    catalog = catalog or builtin_catalog(significance=cfg.significance)
     report = DriftReport(
         correlation_id=stored.correlation_id,
         stored_version=stored.version,

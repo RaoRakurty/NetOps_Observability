@@ -79,7 +79,7 @@ def st(current: str, basis: str = "", *, fault: float | None = None,
 
 
 def run(window: list[Signal], cfg: EngineConfig) -> list[ObjectSnapshot]:
-    return run_window(tuple(window), builtin_catalog(), (), cfg)
+    return run_window(tuple(window), builtin_catalog(significance=cfg.significance), (), cfg)
 
 
 def one(snaps: list[ObjectSnapshot]) -> ObjectSnapshot:
@@ -536,3 +536,24 @@ def test_an_explicit_config_is_never_overridden() -> None:
     assert "significance: stored problem/hard_fault, replay none" in report.differences
     report = replay(_stored(hard_fault_snap(OFF)), _window(), cfg=ON)
     assert "significance: none stored, replay problem/hard_fault" in report.differences
+
+
+@pytest.mark.parametrize("process_flag", [False, True])
+def test_replay_catalog_follows_the_stored_object_not_the_process_flag(process_flag: bool) -> None:
+    # PR 4c + 4d together: stage [6] reads `catalog.significance`, and replay builds
+    # its catalog from the config it chose for the stored object, never from the
+    # replaying process's CORR_SIGNIFICANCE. So a flag-on object replays with a
+    # flag-on catalog and a flag-off object with a flag-off one, and run_window
+    # never sees a config/catalog mismatch.
+    import signals
+    was = signals.significance_enabled()
+    signals.set_significance(process_flag)
+    try:
+        before = engine.significance_catalog_mismatch_total()
+        on = replay(_stored(hard_fault_snap(ON)), _window())
+        off = replay(_stored(hard_fault_snap(OFF)), _window())
+        assert on.clean and on.catalog_pin_match, on.differences
+        assert off.clean and off.catalog_pin_match, off.differences
+        assert engine.significance_catalog_mismatch_total() == before
+    finally:
+        signals.set_significance(was)
