@@ -338,7 +338,11 @@ outputs:
     # MetricEvent struct (collectors/metric_events.go) so the two producers put
     # the same bytes on the same topic. `value` is unquoted on purpose: it comes
     # from corr-rca-shape, which admits it only after `type == "number"`.
-    msg-template: '{"observer_type":"device","modality_class":"device_telemetry","collection_path":"gnmi_subscribe","device":{{ index .tags "device" | fromJSON }}{{ with index .tags "vendor" }},"vendor":{{ . | fromJSON }}{{ end }}{{ with index .tags "ifName" }},"if_name":{{ . | fromJSON }}{{ end }}{{ with index .tags "peer" }},"peer":{{ . | fromJSON }}{{ end }}{{ with index .tags "neighbor" }},"neighbor":{{ . | fromJSON }}{{ end }},"signal_family":{{ index .tags "signal_family" | fromJSON }},"metric":{{ index .tags "metric" | fromJSON }},"value":{{ index .tags "mvalue" }},"unit":{{ index .tags "unit" | fromJSON }},"ts":{{ index .tags "ts" | fromJSON }}}'
+    # `index` is rendered for the device_resource family only (tracker 522): the
+    # per-core OpenConfig component (canon-tags renames component_name → index)
+    # is the row the engine keys a multi-index series by, exactly as the Go
+    # producer's Index; Nokia's aggregate cpu[index=all] carries none.
+    msg-template: '{"observer_type":"device","modality_class":"device_telemetry","collection_path":"gnmi_subscribe","device":{{ index .tags "device" | fromJSON }}{{ with index .tags "vendor" }},"vendor":{{ . | fromJSON }}{{ end }}{{ with index .tags "ifName" }},"if_name":{{ . | fromJSON }}{{ end }}{{ if eq (index .tags "signal_family") "device_resource" }}{{ with index .tags "index" }},"index":{{ . | fromJSON }}{{ end }}{{ end }}{{ with index .tags "peer" }},"peer":{{ . | fromJSON }}{{ end }}{{ with index .tags "neighbor" }},"neighbor":{{ . | fromJSON }}{{ end }},"signal_family":{{ index .tags "signal_family" | fromJSON }},"metric":{{ index .tags "metric" | fromJSON }},"value":{{ index .tags "mvalue" }},"unit":{{ index .tags "unit" | fromJSON }},"ts":{{ index .tags "ts" | fromJSON }}}'
     # Partition key = ${source}_${subscription-name}: a device's series stay
     # ordered on one partition. See the tenant-key gap above.
     insert-key: true

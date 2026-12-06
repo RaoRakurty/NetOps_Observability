@@ -42,7 +42,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import replace as dc_replace
 from datetime import datetime, timezone
 
-from episodes import EpisodeDetector, EpisodeEvent
+from episodes import SERIES_INDEX_ATTR, EpisodeDetector, EpisodeEvent
 from parser_rules import (
     BAKED_RULES_HASH,
     PACK_DIGEST,
@@ -714,6 +714,14 @@ def episode_signal(
     }
     if ev.clear_ts is not None:
         attrs["clear_ts"] = ev.clear_ts.isoformat()
+    series = metric
+    if ev.index:
+        # Tracker 522: a multi-index series (one core / sensor / pool of the
+        # device) names its row, in attrs for the reader and in native_id so two
+        # rows opening on the same poll stay two signals (one poll stamps every
+        # row with one time). A single-index episode is unchanged byte for byte.
+        attrs[SERIES_INDEX_ATTR] = ev.index
+        series = f"{metric}[{ev.index}]"
     if ev.sources:
         # P6 PR-C2 honest observer (series admission on): the episode records
         # WHICH collection paths fed it, not just the path of the sample that
@@ -737,7 +745,7 @@ def episode_signal(
         # open floor, so it never opens an object alone and joins a real fault.
         # (severity_for never returns below warn, so the cap is warn itself.)
         severity=Severity.WARN if kind_prefix in VOLUME_KINDS else severity_for(ev.peak_deviation),
-        native_id=f"{tenant_id}|{entity_id}|{metric}|{ev.phase}|{onset_ms}",
+        native_id=f"{tenant_id}|{entity_id}|{series}|{ev.phase}|{onset_ms}",
         entity_tokens=entity_tokens,
         path_id=path_id,
         metric_name=metric,
