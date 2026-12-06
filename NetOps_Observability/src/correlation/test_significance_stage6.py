@@ -36,6 +36,7 @@ from catalog import (
     BUILTIN_TEMPLATES,
     SIGNIFICANCE_ANCHORS,
     SIGNIFICANCE_STEP_NEEDS,
+    SIGNIFICANCE_TEMPLATES,
     Catalog,
     Verdict,
     apply_significance_catalog,
@@ -133,7 +134,11 @@ def test_apply_significance_catalog_is_pure_and_targeted() -> None:
     snapshot = copy.deepcopy(BUILTIN_TEMPLATES)
     out = apply_significance_catalog(BUILTIN_TEMPLATES)
     assert BUILTIN_TEMPLATES == snapshot, "the rewrite mutated its input"
-    changed = {a["id"] for a, b in zip(out, BUILTIN_TEMPLATES, strict=True) if a != b}
+    # PR 5b: the flag-on-only templates are APPENDED after the edited built-ins.
+    edited, appended = out[:len(BUILTIN_TEMPLATES)], out[len(BUILTIN_TEMPLATES):]
+    assert [t["id"] for t in appended] == [t["id"] for t in SIGNIFICANCE_TEMPLATES]
+    assert appended == [dict(t) for t in SIGNIFICANCE_TEMPLATES]
+    changed = {a["id"] for a, b in zip(edited, BUILTIN_TEMPLATES, strict=True) if a != b}
     assert changed == set(SIGNIFICANCE_STEP_NEEDS) | set(SIGNIFICANCE_ANCHORS)
     flap = next(t for t in out if t["id"] == OSPF_FLAP)
     assert flap["verdict"]["step_needs"] == [

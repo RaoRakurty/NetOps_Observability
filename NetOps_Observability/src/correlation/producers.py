@@ -329,6 +329,10 @@ EMITTED_KINDS: frozenset[str] = frozenset({
     # tracker 380: the device-lane link/adjacency recoveries, reported as clears like
     # every other lane's (emit.clear_when). build_nodes skips them.
     "link_state_change_clear", "bgp_adjacency_change_clear", "ospf_adjacency_change_clear", "isis_adjacency_change_clear", "routing_adjacency_change_clear", "vtep_state_change_clear",
+    # A4 proactive checks PROMOTABLE (significance PR 5b; proactive.PROMOTABLE_KINDS,
+    # pinned by test_proactive_checks_a4): the polled OSPF check owns the kind (D7).
+    # Emitted only while the check is live; the shadow kinds stay unregistered.
+    "ospf_adjacency_not_full", "ospf_adjacency_not_full_clear",
     # generic-alarm keystone (#80 §4)
     "device_alarm",
     # metric episodes (main.py metric_identity + C6 flow). 3.7.0 kind split (owner

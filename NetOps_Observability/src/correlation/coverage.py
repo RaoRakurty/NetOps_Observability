@@ -93,6 +93,14 @@ INTENTIONAL_BLIND: dict[str, dict] = {
         "reason": "supporting / corroborating evidence only",
         "owner": "correlix", "date_added": "2026-06-20",
     },
+    "ospf_adjacency_not_full": {
+        "reason": "significance PR 5b — the promoted A4 OSPF polled check (proactive.ospf.nbr_state_not_full; live only under CORR_SIGNIFICANCE + CORR_PROACTIVE_LIVE). Its signature sig.ent.access.ospf-adjacency-stuck is in the FLAG-ON catalog only (catalog.SIGNIFICANCE_TEMPLATES), so the flag-off catalog has no reader by design: adding one to BUILTIN_TEMPLATES would move cat-27e5adfadf2b and FIXTURE_GOLDEN. Flag on it classifies fully_connected",
+        "owner": "correlix", "date_added": "2026-12-06",
+    },
+    "ospf_adjacency_not_full_clear": {
+        "reason": "significance PR 5b — the A4 OSPF polled check's recovery, reported as a clear like every other lane's. build_nodes skips every *_clear kind, so it closes and never becomes fault evidence or a template input",
+        "owner": "correlix", "date_added": "2026-12-06",
+    },
     "device_restart": {
         "reason": "contributing lifecycle context",
         "owner": "correlix", "date_added": "2026-06-20",

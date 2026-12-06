@@ -52,7 +52,7 @@ NMS = os.path.join(PROJECT, "src", "backend", "nms")
 # PR 4d moved it (f1d9151b… -> 75c14975…: probe_loss's D13 note) and tracker 532 moved it
 # (rows security_alarm and security_login_failure added, controller_activity's evidence
 # text); both together, train 2026-12-06c: 5d92fee7….
-REGISTRY_DIGEST_PIN = "5d92fee7f3281ec7aee17bc74b98242d39a18396cd0b4cf738015ccd53712b46"
+REGISTRY_DIGEST_PIN = "5838a873c78d1bd2057a5c32ea335b34c1ce445f8b3e942d21c6ce8bec4e38f9"
 
 
 def _read(path: str) -> str:

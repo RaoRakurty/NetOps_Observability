@@ -93,7 +93,7 @@ def test_a_check_is_live_only_when_all_three_hold(monkeypatch, promotable, reque
     out = []
     for t in range(0, int(DWELL) + 61, 60):
         out += mon.observe_metric(tenant="t1", entity_id="leaf-1:10.0.0.2",
-                                  metric="device_ospf_nbr_state", value=4.0, ts=_at(t),
+                                  metric="device_ospf_nbr_state", value=5.0, ts=_at(t),
                                   observer_id="leaf-1")
     assert len(out) == (1 if want else 0)
     assert P.SHADOW_HITS[cid] == (0 if want else 1)
@@ -101,13 +101,17 @@ def test_a_check_is_live_only_when_all_three_hold(monkeypatch, promotable, reque
 
 
 def test_5a_ships_nothing_promotable_so_every_request_is_refused(monkeypatch):
-    """The shipped code with every real id requested and the flag on: nothing is
-    live, and every id is refused as not_promotable — never silently honoured."""
+    """The shipped code with every real id requested and the flag on: only what a
+    promotion PR made promotable goes live (5b: the OSPF polled check), and every
+    other id is refused as not_promotable — never silently honoured. (5a shipped
+    PROMOTABLE empty; 5b is the first promotion.)"""
+    ospf = "proactive.ospf.nbr_state_not_full"
     _switch(monkeypatch, promotable=P.PROMOTABLE, requested=ALL_IDS, significance_on=True)
-    assert P.PROMOTABLE == frozenset()
-    assert P.live_checks() == ()
-    assert P.live_refusals() == tuple((c, P.REFUSED_NOT_PROMOTABLE) for c in ALL_IDS)
-    assert P.live_refusal_counts() == {"unknown": 0, "not_promotable": 8,
+    assert P.PROMOTABLE == frozenset({ospf})
+    assert P.live_checks() == (ospf,)
+    assert P.live_refusals() == tuple((c, P.REFUSED_NOT_PROMOTABLE) for c in ALL_IDS
+                                      if c != ospf)
+    assert P.live_refusal_counts() == {"unknown": 0, "not_promotable": 7,
                                        "significance_off": 0}
 
 
@@ -198,20 +202,22 @@ def test_healthz_carries_the_switch(monkeypatch):
 
 def test_the_live_set_moves_no_hash_and_no_version(monkeypatch):
     """The live set is input production, not engine function: it is not in the
-    config hash, and 5a moves neither ENGINE_SEMVER, the rules revision, the
-    registry digest nor either catalog version. Literals recorded on the PR 4d
-    tree (bdf80d12d) before this change."""
+    config hash, and moves neither ENGINE_SEMVER, the rules revision, the
+    registry digest nor either catalog version. The flag-OFF literals are the PR
+    4d tree's (bdf80d12d) and never move. The flag-ON literals moved once, with
+    PR 5b's promotion (rules rev 4, the OSPF row note, the flag-on template) —
+    NOT with the live set, which this loop still varies."""
     on, off = engine.EngineConfig(significance=True), engine.EngineConfig()
     for live in ((), ALL_IDS):
         _switch(monkeypatch, promotable=live, requested=live, significance_on=True)
-        assert on.config_hash() == "9a4b4d903a7b"
+        assert on.config_hash() == "86b5c16734b5"            # PR 4d: 9a4b4d903a7b
         assert off.config_hash() == "d92aacb66561"
-        assert builtin_catalog(significance=True).version_hash() == "cat-03be77bbcc79"
+        assert builtin_catalog(significance=True).version_hash() == "cat-aa39ee71f1b7"
         assert builtin_catalog(significance=False).version_hash() == "cat-27e5adfadf2b"
     assert engine.ENGINE_SEMVER == "3.13.0"
-    assert significance.SIGNIFICANCE_RULES_REV == 3
+    assert significance.SIGNIFICANCE_RULES_REV == 4
     assert significance.REGISTRY_DIGEST == (
-        "5d92fee7f3281ec7aee17bc74b98242d39a18396cd0b4cf738015ccd53712b46")
+        "5838a873c78d1bd2057a5c32ea335b34c1ce445f8b3e942d21c6ce8bec4e38f9")
     # Structural: the engine core cannot read the switch at all.
     assert "proactive" not in engine.__dict__
     assert not any(f.name in ("proactive_live", "live_checks")
@@ -220,9 +226,12 @@ def test_the_live_set_moves_no_hash_and_no_version(monkeypatch):
 
 # ── 2. flag-off proof, monitor level (plan §3 item 2) ────────────────────────
 
+#: OSPF runs use EXSTART (5): since PR 5b 2-Way (4) is never bad (C21), so the
+#: 5a inputs' 4.0 would no longer open a run. The pre-change tree counts EXSTART
+#: exactly as it counted 2-Way (both < FULL), so the literal below is unchanged.
 METRIC_RUNS = (
     ("device_bgp_peer_state", "wan-r1:198.51.100.7", 3.0, 6.0, "198.51.100.7"),
-    ("device_ospf_nbr_state", "leaf-1:10.0.0.2", 4.0, 8.0, ""),
+    ("device_ospf_nbr_state", "leaf-1:10.0.0.2", 5.0, 8.0, ""),
     ("device_isis_adj_state", "spine-1:1921.6800.1001", 1.0, 3.0, ""),
     ("device_cpu_percent", "core-1", 97.0, 20.0, ""),
     ("device_mem_percent", "core-2", 95.0, 40.0, ""),
@@ -337,10 +346,11 @@ def _metric(metric: str, value: float, ts: datetime, family: str, **extra) -> di
             **extra}
 
 
-#: (metric, family, extra, bad value, good value or None to stay bad)
+#: (metric, family, extra, bad value, good value or None to stay bad). OSPF bad
+#: is EXSTART (5), not 2-Way (4): see METRIC_RUNS.
 METRIC_LANE = (
     ("device_bgp_peer_state", "bgp", {"peer": BGP_PEER}, 3.0, None),   # never established
-    ("device_ospf_nbr_state", "igp", {"neighbor": "10.0.0.2"}, 4.0, 8.0),
+    ("device_ospf_nbr_state", "igp", {"neighbor": "10.0.0.2"}, 5.0, 8.0),
     ("device_isis_adj_state", "igp", {"neighbor": "1921.6800.1001"}, 1.0, 3.0),
     ("device_cpu_percent", "device_resource", {}, 97.0, 20.0),
     ("device_mem_percent", "device_resource", {}, 95.0, 40.0),
@@ -497,9 +507,10 @@ def test_flag_on_with_an_empty_allowlist_the_process_is_unchanged(monkeypatch, b
     assert _proactive_rows(got) == [] and n == 0
     assert got.inserts == ref.inserts
     assert found == ref_found
-    assert main.ENGINE_CFG.config_hash() == "9a4b4d903a7b"
+    # PR 5b moved the flag-on hash (rules rev 4 + digest), not the allowlist.
+    assert main.ENGINE_CFG.config_hash() == "86b5c16734b5"
     objs = got.rows("netops.corr_objects")
-    assert objs and all(r["engine_version"] == "3.13.0+cfg.9a4b4d903a7b" for r in objs)
+    assert objs and all(r["engine_version"] == "3.13.0+cfg.86b5c16734b5" for r in objs)
 
 
 def test_the_process_drive_does_emit_when_every_check_is_live(monkeypatch, base):
@@ -523,7 +534,7 @@ def test_a_metric_fire_is_stamped_at_the_fire_time_with_its_onset_named(monkeypa
     fired = []
     for t in range(0, 421, 60):
         fired += mon.observe_metric(tenant="t1", entity_id="leaf-1:10.0.0.2",
-                                    metric="device_ospf_nbr_state", value=4.0, ts=_at(t),
+                                    metric="device_ospf_nbr_state", value=5.0, ts=_at(t),
                                     observer_id="leaf-1", tokens=("leaf-1",))
     (ev,) = fired
     assert ev.onset_ts == T0

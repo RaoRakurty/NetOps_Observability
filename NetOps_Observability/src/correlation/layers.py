@@ -80,6 +80,13 @@ _KIND_LAYER: dict[str, CausalLayer] = {
     "ospf_adjacency_change": CausalLayer.NETWORK,
     "isis_adjacency_change": CausalLayer.NETWORK,
     "igp_state_anomaly": CausalLayer.NETWORK,   # tracker 222 (polled IGP adjacency)
+    # `ospf_adjacency_not_full` (the A4 OSPF check promoted in significance PR 5b) is
+    # DELIBERATELY unmapped: this table is read by the engine whatever
+    # CORR_SIGNIFICANCE says, and a layer for the kind moves the direction vote —
+    # and so the flag-off snapshot — of every window that carries it (adversarial
+    # fixture 03/b in the 3.12.0 off-parity baseline). Unmapped, the layer prior
+    # abstains (onset order and topology still vote) and direction never changes
+    # confidence. Map it when the flag-off baseline may move.
     "vtep_state_change": CausalLayer.NETWORK,   # VXLAN VTEP/underlay reachability (L3)
     "route_withdrawal": CausalLayer.NETWORK,
     # FHRP (HSRP/VRRP) first-hop gateway redundancy — an L3 reachability event:
