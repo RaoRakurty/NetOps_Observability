@@ -667,6 +667,50 @@ rules:
     extract: *ctrl_extract
     emit: *ctrl_emit
 
+  # A deliberate BFD down is activity, not a failure (tracker 532 d; significance
+  # PR 1's convention: `bfd_admin_down` at info, which opens nothing alone). Two
+  # readings, both doc_claimed:
+  #   - `new-state:admin-down`: RFC 5880 AdminDown. This line is the device's own
+  #     bfd-state-change notification, the record vManage relays as its
+  #     `bfd-state-change` event, and the connector reads `admin-down` there as
+  #     bfd_admin_down (nms/vmanage_kinds.go, also doc_claimed). The spellings are
+  #     the connector's.
+  #   - `flap-reason:ondemand-idle-timeout-delete`: an on-demand tunnel torn down
+  #     by design after its idle timeout (VIPTELA-TRAPS BfdFlapReasonEnum value 6;
+  #     the trap row `trap.sdwan.bfd.admin_down` reads the same value).
+  # `bfd-deleted`, `remote-down` and `timeout` stay the fault row below.
+  - rule_id: syslog.sdwan.bfd.admin_down
+    lane: syslog
+    source: syslog
+    kind: bfd_admin_down
+    entity_type: device
+    family: null
+    vendors: [cisco]
+    fidelity_status: doc_claimed
+    pattern_src: '\bbfd-state-change\b.{0,500}?\b(?:new-state:"?admin[-_ ]?down\b|flap-reason:"?ondemand-idle-timeout-delete\b)'
+    guard: {re: [msg, '\bbfd-state-change\b.{0,500}?\b(?:new-state:"?admin[-_ ]?down\b|flap-reason:"?ondemand-idle-timeout-delete\b)', 'i']}
+    severity: info
+    extract:
+      reason: {re: [[msg, '\bflap-reason:"?([\w-]{1,48})', 1, '']]}
+      local_color: {re: [[msg, '\blocal-color:"?([\w-]{1,32})', 1, '']]}
+      remote_color: {re: [[msg, '\bremote-color:"?([\w-]{1,32})', 1, '']]}
+      admin_basis:
+        case:
+          - {when: {re: [msg, '\bnew-state:"?admin[-_ ]?down\b', 'i']}, value: admin_down}
+          - {when: {always: true}, value: ondemand_idle_timeout}
+    emit:
+      metric: bfd_session
+      modality: control_plane
+      entity: {type: device, id: '{host}'}
+      native_id: '{host}|bfd|{local_color|?}|{remote_color|?}|admin_down|{ts_ms}'
+      tokens: [{t: '{host}'}]
+      attrs:
+        state: {const: admin_down}
+        admin_basis: {var: admin_basis}
+        flap_reason: {var: reason}
+        local_color: {var: local_color}
+        remote_color: {var: remote_color}
+
   - rule_id: syslog.sdwan.bfd.down
     lane: syslog
     source: syslog
@@ -1570,6 +1614,36 @@ fixtures:
       parser_status: parsed
       event_type: bfd-state-change
     signal: {rule_id: syslog.sdwan.bfd.up, kind: controller_bfd_down_clear, severity: info, opens_alone: false}
+
+  - name: a BFD session in RFC 5880 AdminDown is activity, not a loss
+    fidelity: doc_claimed
+    hostname: vEdge-1
+    appname: FTMD
+    message: '%Viptela-vEdge-1-ftmd-6-INFO-1400002: Notification: bfd-state-change severity-level:major host-name:"vEdge-1" system-ip:192.0.2.1 local-color:"mpls" remote-color:"biz-internet" new-state:admin-down deleted:"false" flap-reason:na'
+    expect:
+      parser_status: parsed
+      event_type: bfd-state-change
+    signal: {rule_id: syslog.sdwan.bfd.admin_down, kind: bfd_admin_down, severity: info, opens_alone: false, state: admin_down}
+
+  - name: an on-demand tunnel torn down after its idle timeout is activity, not a loss
+    fidelity: doc_claimed
+    hostname: vEdge-1
+    appname: FTMD
+    message: '%Viptela-vEdge-1-ftmd-6-INFO-1400002: Notification: bfd-state-change severity-level:major host-name:"vEdge-1" system-ip:192.0.2.1 local-color:"mpls" remote-color:"biz-internet" new-state:down deleted:"true" flap-reason:ondemand-idle-timeout-delete'
+    expect:
+      parser_status: parsed
+      event_type: bfd-state-change
+    signal: {rule_id: syslog.sdwan.bfd.admin_down, kind: bfd_admin_down, severity: info, opens_alone: false, state: admin_down}
+
+  - name: a deleted BFD session is still a loss (a TLOC withdrawn after a control loss deletes it too)
+    fidelity: doc_claimed
+    hostname: vEdge-1
+    appname: FTMD
+    message: '%Viptela-vEdge-1-ftmd-6-INFO-1400002: Notification: bfd-state-change severity-level:major host-name:"vEdge-1" system-ip:192.0.2.1 local-color:"mpls" remote-color:"biz-internet" new-state:down deleted:"true" flap-reason:bfd-deleted'
+    expect:
+      parser_status: parsed
+      event_type: bfd-state-change
+    signal: {rule_id: syslog.sdwan.bfd.down, kind: controller_bfd_down, severity: warn, opens_alone: false}
 
   - name: the same FTMD id with different text is not the benign line
     fidelity: lab_validated
