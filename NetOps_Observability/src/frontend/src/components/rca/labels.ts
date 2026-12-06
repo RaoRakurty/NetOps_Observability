@@ -452,6 +452,9 @@ export const KIND_NOC: Readonly<Record<string, string>> = {
   security_exposure: "Security exposure finding",
   security_signal: "Security detection",
   security_policy_change: "Security policy change",
+  // controller security records (tracker 532 b): stored, never windowed
+  security_login_failure: "Failed login",
+  security_alarm: "Security alarm",
   // Clause names the engine writes for discriminators — not kinds; page-only.
   // tracker 385: how the engine names the discriminator that rules out a link fault.
   "link_state_change[link_cause=admin]": "Interface shut down by an operator",

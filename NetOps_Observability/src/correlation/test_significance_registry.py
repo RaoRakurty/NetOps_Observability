@@ -49,9 +49,10 @@ NMS = os.path.join(PROJECT, "src", "backend", "nms")
 # this digest is part of the engine version, so a row edit re-versions every open object.
 # PR 4b moved it (f0da9b42… -> f1d9151b…): the D14 notes of cloud_bgp_session_up /
 # cloud_vpn_tunnel_up now say the flag skips them, and probe_loss's D13 note names PR 4d.
-# PR 4d moved it (f1d9151b… -> 75c14975…): probe_loss's D13 note says the flag-on catalog
-# anchors the congestion template (no other row changed).
-REGISTRY_DIGEST_PIN = "75c14975a6b36b232e77103a60a5d7ed70faf3f509fcb61bc809b5810f411b6c"
+# PR 4d moved it (f1d9151b… -> 75c14975…: probe_loss's D13 note) and tracker 532 moved it
+# (rows security_alarm and security_login_failure added, controller_activity's evidence
+# text); both together, train 2026-12-06c: 5d92fee7….
+REGISTRY_DIGEST_PIN = "5d92fee7f3281ec7aee17bc74b98242d39a18396cd0b4cf738015ccd53712b46"
 
 
 def _read(path: str) -> str:

@@ -185,6 +185,50 @@ def count_bgp_not_a_session_failure(cls: str) -> None:
         BGP_NOT_A_SESSION_FAILURE[cls] += 1
 
 
+# Security on the controller lane (tracker 532 b). Owner rule (2026-12-02,
+# reaffirmed 2026-12-05): no security signal feeds the correlation engine. 3.12.0
+# enforced it at the producer (security records go to netops.security.audit only)
+# and at the generic evidence intake (a `security_*` record dead-letters); this
+# lane was not covered, and vManage's failed AAA logins and UTD / IPS /
+# zone-firewall alarms reached the window as controller_alarm — at vManage's
+# severity, so a failed login could open an object alone. The connectors now type
+# them with these closed kinds (nms/vmanage_kinds.go), and the lane keeps each one
+# in corr_signals (the event feed, where it was read before) but never puts it in
+# a window (main.handle_controller_event): never a node, never part of an object,
+# never evidence. Counted per kind. A `<kind>_clear` is held the same way.
+CONTROLLER_SECURITY_KINDS: frozenset[str] = frozenset({"security_login_failure", "security_alarm"})
+
+#: Security records kept in corr_signals and withheld from the window, per kind
+#: (the keys are CONTROLLER_SECURITY_KINDS: bounded labels). Exported on /metrics
+#: as corr_controller_security_withheld_total{kind}.
+SECURITY_WITHHELD: dict[str, int] = {k: 0 for k in sorted(CONTROLLER_SECURITY_KINDS)}
+
+
+def security_not_evidence(sig: Signal) -> str:
+    """The security kind `sig` carries ("" when it is not one): such a signal is
+    stored but never windowed (owner rule: security never feeds the engine)."""
+    base = sig.kind.removesuffix("_clear")
+    return base if base in CONTROLLER_SECURITY_KINDS else ""
+
+
+def count_security_withheld(kind: str) -> None:
+    """Count one controller security record kept out of the window."""
+    if kind in SECURITY_WITHHELD:
+        SECURITY_WITHHELD[kind] += 1
+
+
+def security_withheld_metric_lines() -> list[str]:
+    lines = [
+        ("# HELP corr_controller_security_withheld_total Controller-relayed security records (failed "
+         "logins, security-service alarms) kept in corr_signals but never windowed — security never "
+         "feeds the engine (tracker 532 b), by kind."),
+        "# TYPE corr_controller_security_withheld_total counter",
+    ]
+    lines += [f'corr_controller_security_withheld_total{{kind="{k}"}} {n}'
+              for k, n in sorted(SECURITY_WITHHELD.items())]
+    return lines
+
+
 def _parse_ts(raw: object, fallback: datetime) -> datetime:
     """The controller's event time, or `fallback` (ingest time) — never a guess.
 

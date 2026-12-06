@@ -605,7 +605,8 @@ _ROWS: tuple[KindRow, ...] = (
     _activity(
         "controller_activity", severity="fixed at info (nms/vmanage_kinds.go)",
         authority=(Source.CONTROLLER.value,), scope="device",
-        evidence="vManage typed events: OMP policy, FIB updates, a session mid-transition",
+        evidence="vManage typed events: OMP policy, FIB updates, data-block housekeeping, a session "
+                 "mid-transition; audit-log entries that are not a change (tracker 532 c / f)",
         confidence=Confidence.MEDIUM, fixture_status=FixtureStatus.SYNTHETIC,
         fixture="src/backend/nms/vmanage_kinds_test.go"),
     _unknown(
@@ -948,6 +949,27 @@ _ROWS: tuple[KindRow, ...] = (
         authority=(Source.SYSLOG.value, Source.CONTROLLER.value), scope="session",
         evidence="EIGRP %DUAL-5-NBRCHANGE and other routing-peer transitions", confidence=Confidence.MEDIUM,
         fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_positional_state_380.py"),
+    # Tracker 532 b: controller-relayed SECURITY records. Owner rule (2026-12-02,
+    # reaffirmed 2026-12-05): no security signal feeds the engine — the controller lane
+    # keeps them in corr_signals and never windows them (controller_events.py
+    # CONTROLLER_SECURITY_KINDS), so these rows only say so.
+    _context(
+        "security_alarm", correlation_eligible=False, visibility=Visibility.HIDDEN, rca=RcaRole.NONE,
+        severity="vendor severity, kept for the record (nms/vmanage.go)",
+        authority=(Source.CONTROLLER.value,), scope="device",
+        evidence="vManage UTD / IPS / file-reputation / zone-firewall alarms, aaa_Admin_Password_Change "
+                 "(rules in the recorded 20.6 vocabulary)",
+        confidence=Confidence.HIGH, fixture_status=FixtureStatus.SYNTHETIC,
+        fixture=_T + "test_controller_security_kinds_532.py",
+        note="a security signal: stored, never windowed (owner rule)"),
+    _context(
+        "security_login_failure", correlation_eligible=False, visibility=Visibility.HIDDEN,
+        rca=RcaRole.NONE, severity="vendor severity, kept for the record (nms/vmanage_events.go)",
+        authority=(Source.CONTROLLER.value,), scope="device",
+        evidence="vManage system-aaa-login-fail event; failed login in the vManage audit log",
+        confidence=Confidence.HIGH, fixture_status=FixtureStatus.SYNTHETIC,
+        fixture=_T + "test_controller_security_kinds_532.py",
+        note="a security signal: stored, never windowed (owner rule)"),
     _activity(
         "security_policy_change", visibility=Visibility.COLLAPSED,
         severity="cloud lane (provider change record)", authority=(Source.CLOUD.value,),

@@ -91,9 +91,12 @@ Some typed events report routine activity, not a fault. They arrive at the lowes
 | IPsec rekey | `tunnel-ipsec-rekey`. A rekey that fails and drops the tunnel shows as the BFD or tunnel transition instead. |
 | TLOC address or port change | `control-connection-tloc-ip-change`. The edge's NAT address or port moved; the control connection is not lost. |
 | BFD session administratively down | `bfd-state-change` with `admin-down`, the polled BFD session table, the standard BFD trap with diagnostic 7 and the NX-OS log line with reason *Administratively Down*. An operator disabled the session (RFC 5880). |
-| Other typed activity | `omp-policy`, `omp-number-of-vsmarts-change`, `fib-update`, and an OMP session still being set up (`init`, `handshake`). |
+| Other typed activity | `omp-policy`, `omp-number-of-vsmarts-change`, `fib-update`, `data-block-create`, `data-block-delete`, and an OMP session still being set up (`init`, `handshake`). |
+| Audit-log entry that is not a change | Any Catalyst SD-WAN Manager audit-log entry whose module is not `template`, for example a root CA action. Only a template attached to a device counts as a configuration change. |
 
-An OMP peer report is bound to the edge that lost the vSmart, not to the vSmart that reported it, and only `down` is a loss: `up` is its recovery.
+Security records never take part in root-cause analysis. A failed login (`system-aaa-login-fail`, or a failed login in the audit log) and the security-service alarms (UTD, IPS, file reputation, zone-firewall session limits, and the AAA admin password change) are kept and listed in the event feed with the controller's own severity, but they never open, join or support a root cause.
+
+An OMP peer report names its peer only by address, so Correlix reads the peer's role from what the integration already reported about it: the device inventory, or the peer's own events. A report about an edge is bound to the edge that lost the vSmart, not to the vSmart that reported it. A report about another vSmart stays on the vSmart that reported it. Only `down` is a loss: `up` is its recovery.
 
 A Catalyst SD-WAN Manager alarm takes its direction from its rule, or from its own new-state value for a rule that reports both directions (interface, vBond and OMP state changes). The controller clears an alarm by raising another one, such as the matching *Up* rule, so a fault alarm stays a fault even when it had already cleared by the time Correlix read it, and its recovery is the alarm that cleared it. A generic controller alarm that had already ended arrives at the lowest severity.
 

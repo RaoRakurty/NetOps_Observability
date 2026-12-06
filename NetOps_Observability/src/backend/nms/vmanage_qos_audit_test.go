@@ -75,11 +75,50 @@ func TestVManageAuditLog(t *testing.T) {
 	if c.NormalizedEventType != "controller_policy_change" || c.DeviceID != "10.255.255.51" || c.EventID != "audit:a1" || c.CorrelationHints["user"] != "admin" {
 		t.Fatalf("change %+v", c)
 	}
-	if f.NormalizedEventType != "controller_alarm" || f.Severity != "warn" || f.DeviceID != "10.255.255.1" {
+	// Tracker 532 b: a failed login is a SECURITY signal (owner rule 2026-12-02 /
+	// 12-05), never a controller_alarm the engine could window.
+	if f.NormalizedEventType != kindSecurityLoginFailure || f.Severity != "warn" || f.DeviceID != "10.255.255.1" ||
+		f.EvidenceRole != RoleSupporting || f.CorrelationHints["significance"] != "security" {
 		t.Fatalf("failed login %+v", f)
 	}
 	if c.DedupeKey == "" || c.DedupeKey == f.DedupeKey {
 		t.Fatal("dedupe keys")
+	}
+}
+
+// TestVManageAuditOnlyKeyedModulesAreChanges (tracker 532 f): only a module on
+// vmanageAuditChangeModules is a policy CHANGE. Every other module's entry —
+// `vmanage-root-ca` (the module named in tracker 532), a certificate action, a
+// module a release adds — is controller_activity: logged, never "what changed".
+//
+// DOC-CLAIMED, not recorded: the lab's audit log held only `user` entries when
+// it was captured (testdata/vmanage_20.6/auditlog.json), and Cisco documents
+// `logmodule` as a free string. `template` is the module the E5b connector was
+// written against; the rows below are constructed in the recorded field set.
+func TestVManageAuditOnlyKeyedModulesAreChanges(t *testing.T) {
+	raw := `{"data":[
+	 {"logid":"m1","entry_time":1792296264537,"logmodule":"template","logfeature":"template-device-config","loguser":"admin","logmessage":"Template vEdge-50-DT successfully attached to device 10.255.255.51","logdeviceid":"10.255.255.51"},
+	 {"logid":"m2","entry_time":1792296264538,"logmodule":"vmanage-root-ca","logfeature":"vmanage-root-ca","loguser":"admin","logmessage":"x","logdeviceid":"10.255.255.1"},
+	 {"logid":"m3","entry_time":1792296264539,"logmodule":"Some-Future-Module","loguser":"admin","logmessage":"x","logdeviceid":"10.255.255.51"}]}`
+	b, err := VManageAutoTransformer{}.TransformStream("t1", "i1", "audit", []byte(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(b.Events) != 3 {
+		t.Fatalf("want 3 events, got %d", len(b.Events))
+	}
+	want := []struct{ kind, role, sig string }{
+		{"controller_policy_change", string(RoleDiscriminating), ""},
+		{kindControllerActivity, string(RoleSupporting), "activity"},
+		{kindControllerActivity, string(RoleSupporting), "activity"},
+	}
+	for i, w := range want {
+		e := b.Events[i]
+		if e.NormalizedEventType != w.kind || string(e.EvidenceRole) != w.role || e.Severity != "info" ||
+			e.CorrelationHints["significance"] != w.sig {
+			t.Errorf("entry %d (%s) → %s/%s/%s sig=%q, want %s/%s/info sig=%q", i, e.CorrelationHints["audit_module"],
+				e.NormalizedEventType, e.EvidenceRole, e.Severity, e.CorrelationHints["significance"], w.kind, w.role, w.sig)
+		}
 	}
 }
 
