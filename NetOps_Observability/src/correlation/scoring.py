@@ -250,6 +250,12 @@ class HypothesisScore:
     # A function of the template alone; `to_dict` emits it only when true, so a
     # causal hypothesis's dict is the one it always was.
     context_story: bool = False
+    # Significance PR 4d (stage [6]): how many REQUIRED clauses the evidence
+    # satisfied. Read only by `rank` (a flag-on catalog hides a hypothesis that
+    # satisfied none, plan decision 0.4); never in `to_dict`, so no blob, hash or
+    # row carries it. Always len(required) - len(missing), which is how the
+    # rank_memo codec rebuilds it.
+    required_met: int = 0
 
     def confidence_label(self) -> str:
         """The lexical confidence label of the owner's taxonomy (voice contract):
@@ -301,6 +307,18 @@ class HypothesisScore:
             # "Background on this device (not a cause)". Present-only.
             out["context_story"] = True
         return out
+
+
+def conditional_steps(template: Template, evidence: tuple[Signal, ...]) -> tuple[str, ...]:
+    """Significance PR 4d (stage [6]): the template's first steps, each one whose
+    `step_needs` clause no signal satisfies left out. A template with no step needs
+    (every template of the flag-off catalog) returns `first_steps` itself."""
+    verdict = template.verdict
+    if not verdict.step_needs:
+        return verdict.first_steps
+    gated = {n.index: n.needs for n in verdict.step_needs}
+    return tuple(step for i, step in enumerate(verdict.first_steps)
+                 if i not in gated or _satisfying(gated[i], evidence))
 
 
 def score_template(
@@ -486,7 +504,7 @@ def score_template(
         forced_competitors=tuple(forced),
         notes=tuple(notes),
         owner=template.verdict.owner,
-        first_steps=template.verdict.first_steps,
+        first_steps=conditional_steps(template, evidence),
         supporting_hit=supporting_hit,
         seams=tuple(template.seams),
         deployment_scope=template.deployment_scope,
@@ -498,6 +516,7 @@ def score_template(
         fidelity_gap=fidelity_gap,
         fidelity_min=fidelity_low,
         context_story=template.context_story,
+        required_met=len(required) - len(missing),
     )
 
 
@@ -569,6 +588,11 @@ def _template_kinds(template: Template) -> frozenset[str]:
         ks |= disc.absent.kinds()
     for stage in template.causal_chain:
         ks |= witness_clause(stage.witness).kinds()
+    # Significance PR 4d: a step need's kinds too, so an evidence set that holds
+    # one is scored for real and the analytic score below (which can satisfy no
+    # need) stays exact. The flag-off catalog declares none.
+    for need in template.verdict.step_needs:
+        ks |= need.needs.kinds()
     return frozenset(ks)
 
 
@@ -640,7 +664,7 @@ def _build_inapplicable_score(template: Template) -> HypothesisScore:
         forced_competitors=(),
         notes=(),
         owner=template.verdict.owner,
-        first_steps=template.verdict.first_steps,
+        first_steps=conditional_steps(template, ()),
         supporting_hit=False,
         seams=tuple(template.seams),
         deployment_scope=template.deployment_scope,
@@ -1236,6 +1260,18 @@ def rank(catalog: Catalog, evidence: tuple[Signal, ...] | list[Signal]) -> Ranki
     _TEMPLATE_SCORED_TOTAL += scored
     _TEMPLATE_CANDIDATES_TOTAL += len(templates)
     _TEMPLATE_UNGROUNDED_TOTAL += ungrounded
+    if catalog.significance:
+        # Significance PR 4d (stage [6], plan decision 0.4): a hypothesis that
+        # satisfied NO required clause is not a competing explanation, it is a
+        # template that happens to share an optional clue (or an analytic zero, or
+        # a structure-gate refusal row). Hidden — even when a visible template
+        # names it as a forced competitor — so it never fills TOP_K, never becomes
+        # a "ruled out because" row and never feeds the nearest-template
+        # `evidence_missing`. With nothing left the empty branch below answers
+        # undetermined, no hypotheses, no evidence_missing. A template that
+        # satisfied any required clause keeps its row and its place in the order,
+        # so the top hypothesis cannot change (only the D13 anchor moves one).
+        scores = [s for s in scores if s.required_met > 0]
     # Equal confidence → prefer the MORE SPECIFIC explanation (more matched
     # clauses = more of the evidence explained); template id only as the final
     # deterministic tie-break. Keeps a broad single-clause look-alike from

@@ -924,9 +924,10 @@ _ROWS: tuple[KindRow, ...] = (
         evidence="STAMP (RFC 8762) / TWAMP / ICMP loss", confidence=Confidence.HIGH,
         fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_engine.py",
         dwell="persistence 120 s (P) for the measured-impact basis",
-        note="row 16. Coverage audit D13 (recorded, fix in PR 4d): sig.ent.wan-edge.congestion is "
-             "unanchored (test_catalog.ANCHOR_PENDING) and requires if_util_high, which no producer "
-             "emits, so a lone probe_loss ranks it at 0.5 coverage"),
+        note="row 16. Coverage audit D13 (fixed in PR 4d, flag on): sig.ent.wan-edge.congestion "
+             "requires if_util_high, which no producer emits; with CORR_SIGNIFICANCE on that clause "
+             "is its anchor (catalog.SIGNIFICANCE_ANCHORS), so a lone probe_loss no longer ranks "
+             "it. Off it is still unanchored (test_catalog.ANCHOR_PENDING) and ranks 0.5"),
     _degradation(
         "probe_rtt_anomaly", lifecycle=Lifecycle.POINT, prerequisite="not a debug or self probe",
         impact_bearing=True, severity="probe lane classification", authority=(Source.PROBE.value,),
@@ -1305,8 +1306,9 @@ class ShadowDecision:
 #: Bumped by each significance sub-PR that changes what `decide` or the registry's
 #: consumers produce. Joins the engine config hash, with REGISTRY_DIGEST, only while
 #: CORR_SIGNIFICANCE is on (engine.EngineConfig.config_hash). 1 = PR 4b (the stage
-#: [5] opening rule, the Problem basis, D14).
-SIGNIFICANCE_RULES_REV: int = 1
+#: [5] opening rule, the Problem basis, D14). 2 = PR 4c (stage [8]). 3 = PR 4d (stage
+#: [6]: zero-required hypotheses hidden, conditional first steps, the D13 anchor).
+SIGNIFICANCE_RULES_REV: int = 3
 
 #: `SignificanceState.current` values (design: "Problems · Under watch · Needs
 #: classification"). The basis is one of PROBLEM_BASES when current is "problem",

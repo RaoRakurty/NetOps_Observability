@@ -40,6 +40,7 @@ from signals import (
     EntityType,
     ModalityClass,
     config_change_family_enabled,
+    significance_enabled,
 )
 
 CATALOG_SCHEMA_VERSION = 1
@@ -197,6 +198,26 @@ class Discriminator(BaseModel):
     attested: StructureClass | None = None
 
 
+class StepNeed(BaseModel):
+    """Significance PR 4d (stage [6]): a CONDITIONAL first step. The step at `index`
+    of `Verdict.first_steps` is emitted only when some signal in the evidence
+    satisfies `needs` — an EXSTART/MTU step is advice for an adjacency stuck short
+    of FULL, not for every flap. Kind-level in PR 4 (plan decision 0.5): the clause
+    may narrow by the closed `attrs` predicates like any clause, but it is never an
+    anchor, never optional and never context (it gates a step, not a score)."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    index: int = Field(ge=0)
+    needs: Clause
+
+    @model_validator(mode="after")
+    def _needs_is_a_plain_clause(self) -> StepNeed:
+        if self.needs.anchor or self.needs.optional or self.needs.context:
+            raise ValueError("a step need is a plain clause: not anchor, optional or context")
+        return self
+
+
 class Verdict(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -204,6 +225,24 @@ class Verdict(BaseModel):
                    "colo_provider", "isp", "sdwan_vendor"]
     layer: str = Field(min_length=1)            # "L1/L2", "L3/L4", ...
     first_steps: tuple[str, ...] = Field(min_length=1, max_length=5)
+    # Significance PR 4d: conditional first steps (see StepNeed). Empty for every
+    # template of the flag-off catalog, and the catalog version hash drops the key
+    # when it is empty, so the flag-off catalog_version is the one it always was.
+    step_needs: tuple[StepNeed, ...] = ()
+
+    @model_validator(mode="after")
+    def _step_needs_resolve(self) -> Verdict:
+        indices = [n.index for n in self.step_needs]
+        if len(set(indices)) != len(indices):
+            raise ValueError(f"step_needs repeats a step index: {sorted(indices)}")
+        out_of_range = sorted(i for i in indices if i >= len(self.first_steps))
+        if out_of_range:
+            raise ValueError(f"step_needs index {out_of_range} is outside first_steps "
+                             f"(0..{len(self.first_steps) - 1})")
+        if indices and len(set(indices)) == len(self.first_steps):
+            raise ValueError("step_needs gates every first step: at least one must be "
+                             "unconditional, or a hypothesis could carry no step at all")
+        return self
 
 
 class CausalStage(BaseModel):
@@ -410,6 +449,11 @@ class Catalog(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     templates: tuple[Template, ...]
+    # Significance PR 4d (stage [6], flag CORR_SIGNIFICANCE): ON, `scoring.rank`
+    # hides every hypothesis that satisfied no required clause (plan decision 0.4)
+    # and the templates are the `apply_significance_catalog` rewrite. Part of the
+    # version hash only when true, so the flag-off catalog_version is unchanged.
+    significance: bool = False
 
     @field_validator("templates")
     @classmethod
@@ -522,13 +566,25 @@ def _catalog_version_hash(catalog: Catalog) -> str:
 
 
 def _compute_version_hash(catalog: Catalog) -> str:
-    """The real computation, once per distinct catalog."""
+    """The real computation, once per distinct catalog.
+
+    Significance PR 4d: an empty `verdict.step_needs` and a false `significance` are
+    left out of the canonical form, so a catalog that uses neither hashes exactly as
+    it did before either existed (the flag-off pin cat-27e5adfadf2b)."""
     canon = json.dumps(
-        [t.model_dump(mode="json") for t in sorted(catalog.enabled_templates(), key=lambda t: t.id)],
+        [_template_canon(t) for t in sorted(catalog.enabled_templates(), key=lambda t: t.id)],
         sort_keys=True, separators=(",", ":"),
     )
-    digest = hashlib.sha256(f"v{CATALOG_SCHEMA_VERSION}|{canon}".encode()).hexdigest()
+    marker = "|significance" if catalog.significance else ""
+    digest = hashlib.sha256(f"v{CATALOG_SCHEMA_VERSION}|{canon}{marker}".encode()).hexdigest()
     return f"cat-{digest[:12]}"
+
+
+def _template_canon(template: Template) -> dict:
+    out = template.model_dump(mode="json")
+    if not out["verdict"].get("step_needs"):
+        out["verdict"].pop("step_needs", None)
+    return out
 
 
 def load_catalog(raw: list[dict]) -> Catalog:
@@ -4026,11 +4082,77 @@ def apply_config_change_family(raw: list[dict]) -> list[dict]:
     return out
 
 
-def builtin_catalog() -> Catalog:
+#: Significance PR 4d (stage [6]): the conditional first steps of the flag-on catalog,
+#: template id -> ((step index, need clause), ...). Kind-level only in PR 4 (plan
+#: decision 0.5, contradiction C4): no closed attr carries the OSPF neighbour state
+#: (the parsers fold EXSTART into state=down), so the EXSTART/MTU step keys on the A4
+#: `ospf_adjacency_not_full` kind — an adjacency that stayed short of FULL.
+SIGNIFICANCE_STEP_NEEDS: dict[str, tuple[tuple[int, dict], ...]] = {
+    "sig.ent.access.ospf-adjacency-flap": (
+        (2, {"kind": "ospf_adjacency_not_full", "entity_type": "device"}),
+    ),
+}
+
+#: Significance PR 4d, coverage audit D13 (tracker 528): template id -> the required
+#: clause kind that becomes its anchor in the flag-on catalog. The congestion template
+#: needs `if_util_high`, which no producer emits, so before this a lone probe_loss
+#: ranked it at 0.5 coverage. Anchored, it leaves the ranking until utilisation is seen.
+SIGNIFICANCE_ANCHORS: dict[str, str] = {
+    "sig.ent.wan-edge.congestion": "if_util_high",
+}
+
+
+def apply_significance_catalog(raw: list[dict]) -> list[dict]:
+    """Significance PR 4d (stage [6], flag CORR_SIGNIFICANCE): the template edits the
+    flag-on catalog carries — the conditional first steps (SIGNIFICANCE_STEP_NEEDS)
+    and the D13 anchor (SIGNIFICANCE_ANCHORS). Templates are located by id, clauses
+    by kind; a target that is missing raises, so a renamed template is a build break,
+    not a silently dropped edit. Pure: returns new dicts, never mutates `raw`."""
+    seen: set[str] = set()
+    out: list[dict] = []
+    for t in raw:
+        tid = str(t.get("id", ""))
+        needs = SIGNIFICANCE_STEP_NEEDS.get(tid)
+        anchor = SIGNIFICANCE_ANCHORS.get(tid)
+        if needs is None and anchor is None:
+            out.append(t)
+            continue
+        t = dict(t)
+        if needs is not None:
+            t["verdict"] = {**t["verdict"], "step_needs": [
+                {"index": index, "needs": dict(clause)} for index, clause in needs]}
+        if anchor is not None:
+            hits = [i for i, c in enumerate(t["requires"])
+                    if c.get("kind") == anchor and not c.get("optional")]
+            if len(hits) != 1:
+                raise ValueError(f"{tid}: expected one required {anchor!r} clause to anchor, "
+                                 f"found {len(hits)}")
+            t["requires"] = [{**c, "anchor": True} if i == hits[0] else c
+                             for i, c in enumerate(t["requires"])]
+        seen.add(tid)
+        out.append(t)
+    missing = sorted((set(SIGNIFICANCE_STEP_NEEDS) | set(SIGNIFICANCE_ANCHORS)) - seen)
+    if missing:
+        raise ValueError(f"apply_significance_catalog: templates not in the catalog: {missing}")
+    return out
+
+
+def builtin_catalog(*, significance: bool | None = None) -> Catalog:
     """The validated built-in set. Import-time safe: validation errors here
     are a build break, not a runtime surprise (guarded by test). With the E5c
     config-change family in force the network change signatures are rewritten
-    by apply_config_change_family first."""
+    by apply_config_change_family first.
+
+    Significance PR 4d: `significance` None reads CORR_SIGNIFICANCE (the same flag
+    as `EngineConfig.significance`); True applies `apply_significance_catalog` and
+    marks the catalog, so `scoring.rank` hides zero-required hypotheses. False is
+    the catalog every release before 3.13.0 built, byte for byte."""
+    if significance is None:
+        significance = significance_enabled()
+    raw = BUILTIN_TEMPLATES
     if config_change_family_enabled():
-        return load_catalog(apply_config_change_family(BUILTIN_TEMPLATES))
-    return load_catalog(BUILTIN_TEMPLATES)
+        raw = apply_config_change_family(raw)
+    if not significance:
+        return load_catalog(raw)
+    return Catalog(templates=load_catalog(apply_significance_catalog(raw)).templates,
+                   significance=True)

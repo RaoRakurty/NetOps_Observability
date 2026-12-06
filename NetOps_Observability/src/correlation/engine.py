@@ -3886,6 +3886,9 @@ def volume_context_metric_lines() -> tuple[str, ...]:
 # counts decisions that raised (the object opened anyway, with no state).
 _SIGNIFICANCE_NOT_OPENED_TOTAL = 0
 _SIGNIFICANCE_ERRORS_TOTAL = 0
+# Significance PR 4d: run_window calls whose config and catalog disagree on the flag
+# (stage [5] reads `cfg.significance`, stage [6] `catalog.significance`).
+_SIGNIFICANCE_CATALOG_MISMATCH_TOTAL = 0
 
 
 def _count_significance_not_opened() -> None:
@@ -3896,6 +3899,15 @@ def _count_significance_not_opened() -> None:
 def _count_significance_error() -> None:
     global _SIGNIFICANCE_ERRORS_TOTAL
     _SIGNIFICANCE_ERRORS_TOTAL += 1
+
+
+def _count_significance_catalog_mismatch() -> None:
+    global _SIGNIFICANCE_CATALOG_MISMATCH_TOTAL
+    _SIGNIFICANCE_CATALOG_MISMATCH_TOTAL += 1
+
+
+def significance_catalog_mismatch_total() -> int:
+    return _SIGNIFICANCE_CATALOG_MISMATCH_TOTAL
 
 
 def significance_not_opened_total() -> int:
@@ -3918,6 +3930,12 @@ def significance_metric_lines() -> tuple[str, ...]:
          "object opened without a significance state (a non-zero value is a registry bug)."),
         "# TYPE corr_significance_errors_total counter",
         f"corr_significance_errors_total {_SIGNIFICANCE_ERRORS_TOTAL}",
+        ("# HELP corr_significance_catalog_mismatch_total run_window calls whose engine "
+         "config and signature catalog disagree on CORR_SIGNIFICANCE (stage [5] vs stage "
+         "[6], significance PR 4d). Counted, never refused: the objects still open and "
+         "both halves are recorded (engine_version, catalog_version). Non-zero is a wiring bug."),
+        "# TYPE corr_significance_catalog_mismatch_total counter",
+        f"corr_significance_catalog_mismatch_total {_SIGNIFICANCE_CATALOG_MISMATCH_TOTAL}",
     )
 
 
@@ -4106,6 +4124,15 @@ def run_window(
     CORR_COHORT_TOUCH_GATE=0) is exact pre-P2 behaviour.
     """
     cfg = cfg or EngineConfig()
+    # Significance PR 4d: stage [5] (the opening rule) reads `cfg.significance` and
+    # stage [6] (zero-required hiding, conditional steps, D13) `catalog.significance`;
+    # production builds both from CORR_SIGNIFICANCE. A disagreement is COUNTED, never
+    # raised: refusing the call would drop every object of the window (an incident is
+    # never lost to a wiring bug), and running on is replay-safe because each half
+    # is recorded on the object (engine_version carries the config hash, the
+    # catalog_version the catalog's flag marker).
+    if cfg.significance != catalog.significance:
+        _count_significance_catalog_mismatch()
     # tracker 166 Phase 2/5 — the whole prologue below (sort, tenant check,
     # build_nodes, identity pool, PathIndex, discovery scoping, per-node
     # preparation, candidate index) is a pure function of the retained snapshot
