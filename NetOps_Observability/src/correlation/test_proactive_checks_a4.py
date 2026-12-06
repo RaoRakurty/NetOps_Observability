@@ -35,13 +35,13 @@ WHAT THIS FILE PINS, in the order that matters:
 """
 from __future__ import annotations
 
-import dataclasses
 from datetime import datetime, timedelta, timezone
 
 import pytest
 
 import coverage
 import proactive as P
+import signals
 from catalog import BUILTIN_TEMPLATES, builtin_catalog, load_catalog
 from coverage import classify_kind
 from producers import EMITTED_KINDS
@@ -64,30 +64,25 @@ def _at(seconds: float) -> datetime:
     return T0 + timedelta(seconds=seconds)
 
 
-def _promoted(check_id: str) -> P.ProactiveCheck:
-    """The same check with `shadow=False` — what promotion produces."""
-    return dataclasses.replace(P.CHECK_BY_ID[check_id], shadow=False)
-
-
 @pytest.fixture
 def promote(monkeypatch):
-    """Promote ONE check for the duration of a test.
+    """Make ONE check live for the duration of a test.
 
-    The monitor reads the check table through `CHECK_BY_ID` /
-    `CHECKS_BY_TRIGGER`, so promotion in production is exactly this: the same
-    row with one flag flipped. Patching both maps (rather than reaching into
-    the monitor) keeps the test on the real code path.
+    Since significance PR 5a a check is live only when all three of the
+    production switch's conditions hold (`proactive.is_live`): its id is in
+    `PROMOTABLE` (the per-check promotion PR's one-line change), it is named in
+    `CORR_PROACTIVE_LIVE`, and `CORR_SIGNIFICANCE` is on. This sets exactly
+    those three, through monkeypatch so they are restored, and leaves the check
+    table and the monitor on the real code path.
     """
     def _do(check_id: str) -> P.ProactiveCheck:
-        live = _promoted(check_id)
-        by_id = {**P.CHECK_BY_ID, check_id: live}
-        by_trigger = {
-            trig: tuple(by_id[c.check_id] for c in checks)
-            for trig, checks in P.CHECKS_BY_TRIGGER.items()
-        }
-        monkeypatch.setattr(P, "CHECK_BY_ID", by_id)
-        monkeypatch.setattr(P, "CHECKS_BY_TRIGGER", by_trigger)
-        return live
+        assert check_id in P.CHECK_BY_ID, check_id
+        monkeypatch.setattr(P, "PROMOTABLE", P.PROMOTABLE | {check_id})
+        requested = (*P.live_request().requested, check_id)
+        monkeypatch.setattr(P, "_LIVE_REQUEST", P.parse_live_request(",".join(requested)))
+        monkeypatch.setattr(signals, "_SIGNIFICANCE", True)
+        assert P.is_live(check_id)
+        return P.CHECK_BY_ID[check_id]
     return _do
 
 
@@ -117,6 +112,9 @@ def test_bgp_stuck_below_established_fires_once_the_dwell_is_held(promote):
     assert ev.onset_ts == T0
     assert ev.held_s >= DWELL
     assert ev.peer == "198.51.100.7"
+    # ...while the FIRE time is when the dwell was satisfied (significance PR 5a,
+    # D3): the signal is stamped there and names the onset in attrs.dwell_onset.
+    assert ev.fired_ts == _at(DWELL)
 
 
 def test_bgp_established_never_fires(promote):
@@ -392,15 +390,17 @@ def test_an_unwatched_metric_costs_one_dict_lookup_and_opens_no_watch():
 # ── 2. the shadow contract ──────────────────────────────────────────────────
 
 def test_every_check_ships_shadow():
-    """The A8/A9b default. If this ever fails, a check was promoted — which is
-    legitimate, and must be a DELIBERATE change that also does steps 2-5 of
-    `proactive.PROMOTION` (register the kind, install the signature, re-freeze
-    the golden), not a flag someone flipped while debugging."""
-    live = [c.check_id for c in P.CHECKS if not c.shadow]
-    assert live == [], (
-        f"{live} are no longer shadow — promotion must also register the kind "
-        f"in producers.EMITTED_KINDS, install the signature from "
-        f"PROACTIVE_TEMPLATES, and re-freeze FIXTURE_GOLDEN")
+    """The A8/A9b default. If this ever fails, a check was made promotable —
+    which is legitimate in its own per-check PR (5b, 5c, 5d), and must be a
+    DELIBERATE change that also does the rest of `proactive.PROMOTION`
+    (register the kind, a flag-on-only template, the rules revision), not an
+    id someone added while debugging. Significance PR 5a ships the switch with
+    nothing promotable, so nothing is live whatever the env or the flag says."""
+    assert P.PROMOTABLE == frozenset(), (
+        f"{sorted(P.PROMOTABLE)} are promotable — promotion must also register "
+        f"the kind in producers.EMITTED_KINDS, put any signature into the "
+        f"flag-on catalog only, and move SIGNIFICANCE_RULES_REV")
+    assert P.live_checks() == ()
 
 
 def test_a_shadow_firing_is_counted_and_emits_nothing():
@@ -826,4 +826,15 @@ def test_stats_expose_the_table_next_to_the_counters():
     assert stats["checks"] == len(P.CHECKS)
     assert {m["check_id"] for m in stats["checks_meta"]} == set(P.CHECK_BY_ID)
     assert all(m["shadow"] for m in stats["checks_meta"])
-    assert set(stats["shadow_hits"]) == {c.check_id for c in P.CHECKS if c.shadow}
+    # Seeded for EVERY check (PR 5a): a check that goes live keeps its shadow
+    # history beside its live one.
+    assert set(stats["shadow_hits"]) == set(P.CHECK_BY_ID)
+    assert stats["live_switch"]["live"] == []
+    assert stats["live_switch"]["promotable"] == []
+
+
+def test_stats_say_a_live_check_is_not_shadow(promote):
+    promote("proactive.ospf.nbr_state_not_full")
+    meta = {m["check_id"]: m["shadow"] for m in P.proactive_stats()["checks_meta"]}
+    assert meta.pop("proactive.ospf.nbr_state_not_full") is False
+    assert all(meta.values())

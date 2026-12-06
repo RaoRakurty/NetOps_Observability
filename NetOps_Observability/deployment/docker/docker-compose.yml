@@ -1584,6 +1584,12 @@ services:
       # the registry digest joins the engine version (every open object re-versions
       # once). Deploy the api first: it adds the corr_objects columns PR 4c writes.
       CORR_SIGNIFICANCE: ${CORR_SIGNIFICANCE:-0}
+      # Significance PR 5a (tracker 520): the A4 proactive checks to make LIVE,
+      # by check id (comma separated, default empty = every check stays shadow).
+      # A check emits only when its id is also promotable in code (none is yet)
+      # AND CORR_SIGNIFICANCE is on; any other id is refused, logged at start-up
+      # and counted (corr_proactive_live_refused). Not in the engine version.
+      CORR_PROACTIVE_LIVE: ${CORR_PROACTIVE_LIVE:-}
       # T2b: which evidence-CLASS topics the generic intake subscribes to.
       # DELIBERATELY a bare pass-through, NOT ${VAR:-default}: for this one
       # variable "unset" and "empty" are different contracts — unset means

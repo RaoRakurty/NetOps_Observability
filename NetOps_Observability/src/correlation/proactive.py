@@ -46,12 +46,16 @@ and this module deliberately owns only the first.
 
 SHADOW BY DEFAULT — the A8/A9b contract, restated
 -------------------------------------------------
-Every check ships `shadow=True`. A shadow check is evaluated exactly like a
-live one, its firings are counted in `SHADOW_HITS[check_id]`, and then it
-returns NOTHING. That is the same contract `producers._run` gives a shadow
-parser rule (A8), and it is here for the same reason A9b needed it: a new
-condition must earn its promotion by being measured against real production
-traffic before it is allowed to produce evidence.
+Every check is shadow unless it is LIVE (see "The live switch" below). A
+shadow check is evaluated exactly like a live one, its firings are counted in
+`SHADOW_HITS[check_id]` and named in the monitor's bounded `shadow_fired` log
+(check, phase, tenant, entity, held seconds; drained and logged by main after
+each sweep), and then it returns NOTHING. That is the same contract
+`producers._run` gives a shadow parser rule (A8), and it is here for the same
+reason A9b needed it: a new condition must earn its promotion by being
+measured against real production traffic before it is allowed to produce
+evidence — and a hit nobody can attribute to an entity is not evidence anyone
+can adjudicate (significance PR 5 plan, C24).
 
 It is also what keeps the V1 reference qualification honest. A check that
 emits nothing cannot open an object, cannot join a window, cannot move
@@ -60,26 +64,58 @@ the golden/digest pins in `test_bounded_object_paging.py` and
 `tests/test_storm_scenario_profile.py` are byte-identical with this module
 present and absent. `test_proactive_checks_a4.py` asserts exactly that.
 
+THE LIVE SWITCH (significance PR 5a, tracker 520, decision D1)
+-------------------------------------------------------------
+A check emits only when ALL THREE hold (`is_live`):
+
+1. its id is in `PROMOTABLE`, a frozenset in this file that each per-check
+   promotion PR extends by exactly one id — the code-review gate for "one at
+   a time". Empty in 5a: nothing is promotable, so nothing is live.
+2. its id is in `CORR_PROACTIVE_LIVE` (comma/space separated check ids,
+   default empty). A closed vocabulary: an unknown id or one not yet in
+   `PROMOTABLE` stays shadow, is logged as an error at start-up and is counted
+   on the `corr_proactive_live_refused{reason}` gauge — never silently honoured.
+3. `signals.significance_enabled()` (CORR_SIGNIFICANCE). Flag off, nothing is
+   emitted whatever the env says: a high singleton would otherwise open an
+   object through the legacy singleton rule with no significance state.
+
+The gate is ONE place, `ProactiveMonitor._event`. The live set is NOT in the
+engine config hash and moves no version: `run_window` and replay read archived
+signals and never run this plane, so which checks are live is input
+production, not engine function; every emitted signal names its own
+`check_id`, `dwell_s`, `threshold` and `collection_path="proactive_check"`.
+
+A live signal's `ts` is the FIRE time (the moment the dwell was satisfied) and
+its onset rides in `attrs.dwell_onset` — the tracker-489 precedent. Stamped at
+the onset, a signal fired after a 300 s dwell arrived with ~216 s of the
+516.5 s horizon left. `native_id` stays (tenant, entity, check, phase, onset),
+so a redelivered firing is still the same signal.
+
 PROMOTION (per check, one at a time — see `PROMOTION` below)
 ------------------------------------------------------------
-1. Run the check shadow on real traffic and read
-   `corr_proactive_shadow_hits_total{check_id}` — a firing rate that tracks
-   real incidents, not the background.
+1. Run the check shadow on real traffic for at least 7 days; read
+   `corr_proactive_shadow_hits_total{check_id}` and adjudicate every named hit
+   in the "proactive shadow hit" log (precision >= 0.9).
 2. Register the kind: `producers.EMITTED_KINDS`, `confirmability.KIND_MODALITY`,
-   `layers.CAUSAL_LAYER`.
-3. Install the check's signature from `PROACTIVE_TEMPLATES` into
-   `catalog.BUILTIN_TEMPLATES` (they are authored here, validated by the
-   test, and deliberately NOT installed — installing one moves
-   `catalog_version` and therefore `FIXTURE_GOLDEN`).
-4. Re-freeze `FIXTURE_GOLDEN` with the A9b-style proof: the V1 object is
-   byte-identical modulo the `catalog_version` stamp.
-5. Flip `shadow=False` on that one check and rerun the qualification.
+   `layers.CAUSAL_LAYER`, `coverage.INTENTIONAL_BLIND` where no flag-off
+   reader exists.
+3. If the check gets a signature, it goes ONLY into the flag-on catalog
+   (`catalog.apply_significance_catalog`), capped below CONFIRMED. Never into
+   `catalog.BUILTIN_TEMPLATES`: that moves the flag-off catalog version
+   `cat-27e5adfadf2b` and with it `FIXTURE_GOLDEN`, and flag off must stay
+   byte-identical. No golden is re-frozen.
+4. Add the id to `PROMOTABLE` and move `significance.SIGNIFICANCE_RULES_REV`
+   (and `REGISTRY_DIGEST` when a row changes) — flag-on output only.
+5. The operator lists the id in `CORR_PROACTIVE_LIVE` on a deployment with
+   `CORR_SIGNIFICANCE` on; nothing goes live by default until the acceptance
+   gates in the PR 5 plan pass.
 """
 
 from __future__ import annotations
 
 import os
-from collections import OrderedDict
+import re
+from collections import OrderedDict, deque
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -92,6 +128,7 @@ from signals import (
     Severity,
     Signal,
     Source,
+    significance_enabled,
 )
 
 # ── the BGP4-MIB / OSPF-MIB / ISIS-MIB state contracts ───────────────────────
@@ -150,10 +187,13 @@ BadWhen = str
 class ProactiveCheck:
     """One heartbeat condition, as DATA.
 
-    `kind` is the signal kind the check WOULD emit once promoted; while
-    `shadow` is True it is a declaration, not a producer output — which is why
-    it is deliberately absent from `producers.EMITTED_KINDS` (nothing emits
-    it, so the coverage gate must not be told that something does).
+    `kind` is the signal kind the check WOULD emit once live; while the check
+    is shadow (not `is_live`) it is a declaration, not a producer output —
+    which is why it is deliberately absent from `producers.EMITTED_KINDS`
+    (nothing emits it, so the coverage gate must not be told that something
+    does). Whether a check is live is NOT a field of the row: it is the
+    three-way switch `is_live` (PROMOTABLE, CORR_PROACTIVE_LIVE,
+    CORR_SIGNIFICANCE), so there is one gate and no second flag to drift.
     """
 
     check_id: str
@@ -170,12 +210,9 @@ class ProactiveCheck:
     bad_when: BadWhen
     threshold: float = 0.0
     dwell_s: float = DEFAULT_DWELL_S
-    #: A8/A9b: evaluated + counted, emits NOTHING. Flip per check, one at a
-    #: time, following `PROMOTION`.
-    shadow: bool = True
     #: The operator-facing sentence, in the catalog's own voice. Carried on
-    #: the check (not only on the template) so the shadow firing is readable
-    #: in a log line before any signature exists to render it.
+    #: the check (not only on the template) so a firing is readable before any
+    #: signature exists to render it.
     operator_phrase: str = ""
 
     def __post_init__(self) -> None:
@@ -372,12 +409,149 @@ CHECK_BY_ID: Mapping[str, ProactiveCheck] = {c.check_id: c for c in CHECKS}
 #: `producers.EMITTED_KINDS` while every check is shadow — see ProactiveCheck.
 SHADOW_KINDS: frozenset[str] = frozenset(c.kind for c in CHECKS)
 
-#: A8-shaped counters. Pre-seeded at zero so the /metrics series exists before
-#: the first firing (a label set that appears only on failure is a label set
-#: nobody has a dashboard for). Bounded by construction: the key space is the
-#: fixed check table.
-SHADOW_HITS: dict[str, int] = {c.check_id: 0 for c in CHECKS if c.shadow}
+#: A8-shaped counters. Pre-seeded at zero for EVERY check so the /metrics
+#: series exists before the first firing (a label set that appears only on
+#: failure is a label set nobody has a dashboard for) and a check that goes
+#: live keeps its shadow history beside its live one. Bounded by construction:
+#: the key space is the fixed check table.
+SHADOW_HITS: dict[str, int] = {c.check_id: 0 for c in CHECKS}
 LIVE_HITS: dict[str, int] = {c.check_id: 0 for c in CHECKS}
+
+
+# ── the live switch (significance PR 5a, tracker 520, decision D1) ───────────
+
+#: Condition 1 of 3: the check ids a per-check promotion PR has made eligible
+#: to go live. The code-review gate for "one at a time": 5b, 5c and 5d each
+#: add exactly one id (OSPF polled, BGP polled, CPU) with that check's kind
+#: registration, flag-on template and `SIGNIFICANCE_RULES_REV` move. EMPTY in
+#: 5a — the mechanism ships with nothing promotable.
+PROMOTABLE: frozenset[str] = frozenset()
+
+#: Condition 2 of 3: the operator's request, by check id.
+LIVE_ENV = "CORR_PROACTIVE_LIVE"
+
+#: Closed refusal vocabulary (the `reason` label of
+#: `corr_proactive_live_refused`). `significance_off` is a requested,
+#: promotable id held back because condition 3 is false.
+REFUSED_UNKNOWN = "unknown"
+REFUSED_NOT_PROMOTABLE = "not_promotable"
+REFUSED_SIGNIFICANCE_OFF = "significance_off"
+REFUSAL_REASONS: tuple[str, ...] = (
+    REFUSED_UNKNOWN, REFUSED_NOT_PROMOTABLE, REFUSED_SIGNIFICANCE_OFF)
+
+#: Bounds on what the env can make this module hold or print (§9): distinct
+#: tokens read, and the printable length of one refused token.
+_LIVE_MAX_TOKENS = 64
+_TOKEN_PRINT_MAX = 96
+
+_UNSAFE_LOG_CHARS = re.compile(r"[^A-Za-z0-9._:/\[\]@|+-]")
+
+
+def log_safe(value: str, limit: int = 160) -> str:
+    """A value off the wire or out of the env, made safe for one key=value log
+    field: every character outside a conservative identifier set (spaces,
+    control characters, quotes, '=') becomes '_', and the result is truncated.
+    Device ids, IPv4/IPv6 peers, `device:peer` and `device[row]` survive."""
+    return _UNSAFE_LOG_CHARS.sub("_", str(value))[:max(1, int(limit))]
+
+
+@dataclass(frozen=True)
+class LiveRequest:
+    """`CORR_PROACTIVE_LIVE`, parsed. `requested` holds known check ids only
+    (in table order); `unknown` the other tokens, made printable and bounded;
+    `overflow` the tokens past `_LIVE_MAX_TOKENS`, counted as unknown."""
+
+    requested: tuple[str, ...] = ()
+    unknown: tuple[str, ...] = ()
+    overflow: int = 0
+
+
+def parse_live_request(raw: str) -> LiveRequest:
+    """Split on commas and whitespace, de-duplicate, and sort the tokens into
+    known check ids and refusals. Never raises: a malformed env is refused
+    token by token, and nothing it names goes live."""
+    seen: list[str] = []
+    overflow = 0
+    for tok in re.split(r"[,\s]+", str(raw or "")):
+        tok = tok.strip()
+        if not tok or tok in seen:
+            continue
+        if len(seen) >= _LIVE_MAX_TOKENS:
+            overflow += 1
+            continue
+        seen.append(tok)
+    known = frozenset(t for t in seen if t in CHECK_BY_ID)
+    return LiveRequest(
+        requested=tuple(c.check_id for c in CHECKS if c.check_id in known),
+        unknown=tuple(log_safe(t, _TOKEN_PRINT_MAX) for t in seen if t not in known),
+        overflow=overflow,
+    )
+
+
+_LIVE_REQUEST: LiveRequest = parse_live_request(os.environ.get(LIVE_ENV, ""))
+
+
+def live_request() -> LiveRequest:
+    """The parsed `CORR_PROACTIVE_LIVE` in force."""
+    return _LIVE_REQUEST
+
+
+def set_live_request(raw: str | Iterable[str]) -> LiveRequest:
+    """Test hook: replace the request in-process (production reads the env at
+    import, like every other engine flag). Returns the parsed request."""
+    global _LIVE_REQUEST
+    text = raw if isinstance(raw, str) else ",".join(raw)
+    _LIVE_REQUEST = parse_live_request(text)
+    return _LIVE_REQUEST
+
+
+def is_live(check_id: str) -> bool:
+    """THE switch: promotable in code AND requested AND CORR_SIGNIFICANCE on."""
+    return (check_id in PROMOTABLE
+            and check_id in _LIVE_REQUEST.requested
+            and significance_enabled())
+
+
+def live_checks() -> tuple[str, ...]:
+    """The live check ids, in table order. Empty in 5a by construction."""
+    return tuple(c.check_id for c in CHECKS if is_live(c.check_id))
+
+
+def live_refusals() -> tuple[tuple[str, str], ...]:
+    """Every requested token that is NOT live, with its closed-vocabulary
+    reason: (token, reason). Unknown tokens are printable and bounded."""
+    out: list[tuple[str, str]] = [(t, REFUSED_UNKNOWN) for t in _LIVE_REQUEST.unknown]
+    sig_on = significance_enabled()
+    for cid in _LIVE_REQUEST.requested:
+        if cid not in PROMOTABLE:
+            out.append((cid, REFUSED_NOT_PROMOTABLE))
+        elif not sig_on:
+            out.append((cid, REFUSED_SIGNIFICANCE_OFF))
+    return tuple(out)
+
+
+def live_refusal_counts() -> dict[str, int]:
+    """Refused tokens per reason, every reason present (the gauge's series
+    exist at zero). Overflow tokens count as unknown."""
+    counts = {r: 0 for r in REFUSAL_REASONS}
+    for _tok, reason in live_refusals():
+        counts[reason] += 1
+    counts[REFUSED_UNKNOWN] += _LIVE_REQUEST.overflow
+    return counts
+
+
+def live_status() -> dict:
+    """The switch, for /healthz and the start-up line."""
+    return {
+        "env": LIVE_ENV,
+        "promotable": sorted(PROMOTABLE),
+        "requested": list(_LIVE_REQUEST.requested),
+        "live": list(live_checks()),
+        "refused": [{"check_id": t, "reason": r} for t, r in live_refusals()],
+        "refused_counts": live_refusal_counts(),
+        "overflow": _LIVE_REQUEST.overflow,
+        "significance_enabled": significance_enabled(),
+    }
 
 
 # ── events ───────────────────────────────────────────────────────────────────
@@ -404,6 +578,12 @@ class ProactiveEvent:
     metric_name: str
     peer: str = ""
     clear_ts: datetime | None = None
+    #: When the check FIRED: the sample (metric lane) or sweep (adjacency lane)
+    #: at which the dwell was satisfied, or the clear's own time. The signal is
+    #: stamped here (decision D3); the onset stays the causal claim and rides
+    #: in `attrs.dwell_onset`. None only for an event built by hand, which
+    #: falls back to the onset stamp.
+    fired_ts: datetime | None = None
 
     def native_id(self) -> str:
         """Content-bearing and idempotent under redelivery (tracker 198): the
@@ -412,6 +592,24 @@ class ProactiveEvent:
         onset_ms = int(self.onset_ts.timestamp() * 1000)
         return (f"{self.tenant_id}|{self.entity_id}|{self.check_id}|"
                 f"{self.phase}|{onset_ms}")
+
+
+#: Bound on the named shadow firings held between two drains (C24). The engine
+#: loop drains after every sweep (30 s); a burst larger than this keeps the
+#: newest and counts the rest (`ProactiveMonitor.shadow_fired_dropped`).
+SHADOW_FIRED_MAX = 64
+
+
+@dataclass(frozen=True)
+class ShadowHit:
+    """One shadow firing, NAMED — what a promotion decision is adjudicated on.
+    Values are already `log_safe`; nothing beyond the device / entity id."""
+
+    check_id: str
+    phase: str
+    tenant_id: str
+    entity_id: str
+    held_s: float
 
 
 # ── the dwell-timer plane ────────────────────────────────────────────────────
@@ -464,6 +662,10 @@ class ProactiveMonitor:
         self._max = max(1, int(max_watches))
         self._stale = timedelta(seconds=max(1.0, float(stale_after_s)))
         self.evicted = 0
+        #: C24: named shadow firings since the last drain, bounded. Per monitor
+        #: (not module state), so two monitors never see each other's hits.
+        self.shadow_fired: deque[ShadowHit] = deque(maxlen=SHADOW_FIRED_MAX)
+        self.shadow_fired_dropped = 0
 
     # -- introspection ------------------------------------------------------
     def __len__(self) -> int:
@@ -480,6 +682,15 @@ class ProactiveMonitor:
         did not observe; it starts timing again from the next observation."""
         self._watches.clear()
         self.evicted = 0
+        self.shadow_fired.clear()
+        self.shadow_fired_dropped = 0
+
+    def drain_shadow_fired(self) -> tuple[ShadowHit, ...]:
+        """Hand over (and forget) the named shadow firings since the last
+        drain, oldest first. main logs each one after the sweep."""
+        out = tuple(self.shadow_fired)
+        self.shadow_fired.clear()
+        return out
 
     # -- observation --------------------------------------------------------
     def observe_metric(
@@ -660,15 +871,23 @@ class ProactiveMonitor:
                ) -> ProactiveEvent | None:
         """Build the event — then apply the SHADOW GATE.
 
-        A8, restated for this plane: a shadow check is counted here and
-        returns None, so a caller cannot accidentally emit one. The gate is in
-        the constructor rather than at the call sites on purpose — there is
+        A8, restated for this plane: a check that is not `is_live` (code
+        PROMOTABLE AND env CORR_PROACTIVE_LIVE AND CORR_SIGNIFICANCE) is
+        counted here, named in the bounded `shadow_fired` log, and returns
+        None, so a caller cannot accidentally emit one. The gate is in the
+        constructor rather than at the call sites on purpose — there is
         exactly one place to audit, and adding a new call site cannot open a
         hole in it.
         """
         tenant, _entity_key, check_id = key
-        if check.shadow:
+        entity = report_entity or w.entity_id or _entity_key
+        if not is_live(check_id):
             SHADOW_HITS[check_id] = SHADOW_HITS.get(check_id, 0) + 1
+            if len(self.shadow_fired) >= SHADOW_FIRED_MAX:
+                self.shadow_fired_dropped += 1     # deque drops the oldest
+            self.shadow_fired.append(ShadowHit(
+                check_id=check_id, phase=phase, tenant_id=log_safe(tenant),
+                entity_id=log_safe(entity), held_s=round(held, 3)))
             return None
         LIVE_HITS[check_id] = LIVE_HITS.get(check_id, 0) + 1
         onset = w.since if w.since is not None else now
@@ -677,7 +896,7 @@ class ProactiveMonitor:
             check_id=check_id,
             kind=check.kind,
             tenant_id=tenant,
-            entity_id=report_entity or w.entity_id or _entity_key,
+            entity_id=entity,
             entity_tokens=w.tokens,
             onset_ts=onset,
             held_s=round(held, 3),
@@ -686,22 +905,28 @@ class ProactiveMonitor:
             metric_name=check.trigger,
             peer=w.peer,
             clear_ts=now if phase == "clear" else None,
+            fired_ts=now,
         )
 
 
 def proactive_signal(ev: ProactiveEvent) -> Signal:
     """ProactiveEvent → canonical Signal row.
 
-    Only ever reached for a PROMOTED (non-shadow) check — the monitor returns
-    no event for a shadow one — but it ships now, and is tested now against a
-    deliberately-promoted check, so that promotion really is the one-line flip
-    the module docstring promises rather than "flip the flag, then write the
-    emission path under time pressure".
+    Only ever reached for a LIVE check (`is_live`) — the monitor returns no
+    event for a shadow one — but it ships now, and is tested now against a
+    deliberately-promoted check, so that promotion is the switch the module
+    docstring describes rather than "flip the switch, then write the emission
+    path under time pressure".
 
-    Two properties it must have, both inherited from the A9b symptom:
+    Three properties it must have:
       * IDENTITY is content-bearing and idempotent under redelivery — the
         native_id is (tenant, entity, check, phase, onset), so re-observing the
         same held state is the same signal.
+      * TIME is the fire time (decision D3, significance PR 5a): `ts` is when
+        the dwell was satisfied (a clear: when it cleared), and the onset is
+        named in `attrs.dwell_onset` (the tracker-489 precedent). Stamped at the
+        onset, a signal that waited out a 300 s dwell had already spent most of
+        the 516.5 s horizon before it arrived.
       * GROUNDING is the DEVICE (and the peer, when there is one). Never the
         metric name, never the check id: a token that is not one entity welds
         unrelated incidents into one object (#99 R2).
@@ -712,6 +937,7 @@ def proactive_signal(ev: ProactiveEvent) -> Signal:
         "phase": ev.phase,
         "held_s": ev.held_s,
         "dwell_s": check.dwell_s,
+        "dwell_onset": ev.onset_ts.isoformat(),
         "bad_when": check.bad_when,
         "threshold": check.threshold,
         "operator_phrase": check.operator_phrase,
@@ -720,9 +946,13 @@ def proactive_signal(ev: ProactiveEvent) -> Signal:
         attrs["peer"] = ev.peer
     if ev.clear_ts is not None:
         attrs["clear_ts"] = ev.clear_ts.isoformat()
+    if ev.phase == "onset":
+        ts = ev.fired_ts or ev.onset_ts
+    else:
+        ts = ev.clear_ts or ev.fired_ts or ev.onset_ts
     return Signal(
         tenant_id=ev.tenant_id,
-        ts=ev.onset_ts if ev.phase == "onset" else (ev.clear_ts or ev.onset_ts),
+        ts=ts,
         source=check.source,
         kind=check.kind if ev.phase == "onset" else f"{check.kind}_clear",
         observer=Observer(
@@ -754,11 +984,13 @@ def proactive_stats() -> dict:
         "checks": len(CHECKS),
         "checks_meta": [
             {"check_id": c.check_id, "kind": c.kind, "lane": c.lane,
-             "trigger": c.trigger, "dwell_s": c.dwell_s, "shadow": bool(c.shadow)}
+             "trigger": c.trigger, "dwell_s": c.dwell_s,
+             "shadow": not is_live(c.check_id)}
             for c in CHECKS
         ],
         "shadow_hits": dict(SHADOW_HITS),
         "live_hits": dict(LIVE_HITS),
+        "live_switch": live_status(),
     }
 
 
@@ -775,10 +1007,14 @@ def reset_counters() -> None:
 # ── the signatures, authored and NOT installed ───────────────────────────────
 # Template dicts in exactly the `catalog.BUILTIN_TEMPLATES` shape. They are
 # authored here, schema-validated by `test_proactive_checks_a4.py` (built into
-# a real `Catalog` alongside the built-ins), and deliberately left OUT of the
-# built-in list: installing one moves `catalog_version`, which
-# `Snapshot.content_hash()` pins, which moves `FIXTURE_GOLDEN`. Step 3 of
-# PROMOTION installs the one template belonging to the check being promoted.
+# a real `Catalog` alongside the built-ins), and NEVER installed into the
+# built-in list: that moves the flag-off catalog version (`cat-27e5adfadf2b`),
+# which `Snapshot.content_hash()` pins, which moves `FIXTURE_GOLDEN` — and flag
+# off must stay byte-identical. Step 3 of PROMOTION moves the one template
+# belonging to the check being promoted into the FLAG-ON catalog only
+# (`catalog.apply_significance_catalog`), capped below CONFIRMED; no golden is
+# re-frozen. Some checks get none: the BGP template stays out by owner decision
+# 4 (a stuck peer is a configuration ticket, not an RCA headline).
 #
 # Wording follows the catalog's own voice: `operator_phrase` states what the
 # engine believes and why, `first_steps` are what a network engineer does next,
@@ -925,13 +1161,21 @@ PROACTIVE_TEMPLATES: tuple[dict, ...] = (
     },
 )
 
-#: Promotion order and the one-line justification for each. Read with
-#: `PROMOTION` in the module docstring.
+#: The promotion condition for each check. Read with PROMOTION in the module
+#: docstring: every promotion is its own PR that adds ONE id to `PROMOTABLE`,
+#: puts any template into the flag-on catalog only, and moves
+#: `SIGNIFICANCE_RULES_REV`. Order (significance PR 5 plan §4): the OSPF polled
+#: check (5b), then the BGP polled check (5c, after a week of 5a's shadow
+#: soak), then CPU (5d, after the busy-poll recast and the severity tiers).
+#: The adjacency-lane twins, the IS-IS polled check and memory stay shadow.
 PROMOTION: Mapping[str, str] = {
     "proactive.bgp.not_established":
-        "Polled lane, numeric contract (bgpPeerState), no noise-pool overlap — "
-        "the first candidate. Promote when the shadow rate tracks real stuck "
-        "peers rather than devices whose poller is intermittently silent.",
+        "Polled lane, numeric contract (bgpPeerState), no noise-pool overlap. "
+        "Starved until significance PR 5a: the tracker-495 admission returned "
+        "before A4 for a never-established peer, which is exactly the peer "
+        "this check exists for. Promote (5c) only after a week of named shadow "
+        "hits shows the known stuck peers and nothing else, and when the "
+        "restart grace and admin-status questions are decided by the owner.",
     "proactive.bgp.adjacency_down_persisting":
         "Syslog-driven, so it depends on the sweep AND on receiving the "
         "recovery line. Promote only after the metric check above is live and "
@@ -951,11 +1195,11 @@ PROMOTION: Mapping[str, str] = {
         "The metric path the audit doc named as preferred, unblocked by tracker "
         "222 (`igp` is now an RCA family in BOTH producers). Polled, numeric "
         "contract (ospfNbrState), and it does not depend on receiving the "
-        "recovery line. Promote FIRST of the OSPF pair, and only together with "
-        "a dedup rule: it emits the same kind as "
-        "proactive.ospf.adjacency_not_full on a different entity "
-        "(device:neighbour vs device), so promoting both un-deduped counts one "
-        "stuck adjacency twice.",
+        "recovery line. The first promotion (5b), as the ONE lane that owns "
+        "the kind: it emits the same kind as proactive.ospf.adjacency_not_full "
+        "on a different entity (device:neighbour vs device), so the syslog "
+        "twin stays shadow rather than count one stuck adjacency twice. 2-Way "
+        "is a stable state between DROthers and must never count as bad.",
     "proactive.isis.adjacency_not_up":
         "As above, the syslog lane. On a fabric the stakes are "
         "different from the access edge: a lost adjacency is reduced "
@@ -970,7 +1214,9 @@ PROMOTION: Mapping[str, str] = {
     "proactive.device.cpu_sustained_high":
         "Needs a per-platform floor before promotion: 90 % is normal for some "
         "control-plane-heavy platforms and alarming for others, and one global "
-        "constant would make this the noisiest check in the set.",
+        "constant would make this the noisiest check in the set. Every lab "
+        "shadow hit so far was a busy-poll vedge-cloud, so 5d first needs the "
+        "busy-poll recast to read this kind and the owner's severity tiers.",
     "proactive.device.mem_sustained_high":
         "As above; memory is the more portable of the two, because a device at "
         "90 % memory is close to refusing allocations on every platform.",
