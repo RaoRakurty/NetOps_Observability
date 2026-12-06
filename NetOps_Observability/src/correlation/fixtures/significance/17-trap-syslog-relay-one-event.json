@@ -1,0 +1,40 @@
+{
+  "about": "one link-down seen as a trap, its syslog twin and the controller relay",
+  "case": 17,
+  "windows": {
+    "a": [
+      {
+        "attrs": {
+          "origin_device": "edge-1"
+        },
+        "entity": "edge-1:Gi1",
+        "entity_type": "interface",
+        "kind": "link_state_change"
+      },
+      {
+        "attrs": {
+          "origin_device": "edge-1"
+        },
+        "entity": "edge-1:Gi1",
+        "entity_type": "interface",
+        "kind": "link_state_change",
+        "observer": "edge-1.lab",
+        "source": "syslog",
+        "t": 1
+      },
+      {
+        "attrs": {
+          "origin_device": "edge-1"
+        },
+        "entity": "edge-1:Gi1",
+        "entity_type": "interface",
+        "kind": "link_state_change",
+        "modality": "management_plane",
+        "observer": "vmanage",
+        "path": "via_controller",
+        "source": "controller",
+        "t": 2
+      }
+    ]
+  }
+}

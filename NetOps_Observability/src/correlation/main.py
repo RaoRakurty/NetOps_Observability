@@ -151,6 +151,7 @@ from engine import (
     prepare_run_window,
     required_retention_s,
     run_window,
+    significance_metric_lines,
     volume_context_metric_lines,
 )
 from entity_resolver import EntityResolver, identity_resolver_for
@@ -259,6 +260,7 @@ from signals import (
     series_admission_enabled,
     series_bucket_env_valid,
     series_bucket_s,
+    significance_enabled,
 )
 from significance import SHADOW as SIGNIFICANCE_SHADOW
 from synthetic_normalize import synthetic_app_signal
@@ -1563,7 +1565,13 @@ PROBE_PATHS_FILE = os.environ.get("PROBE_PATHS_ENRICH_FILE", "/data/enrichment/p
 # BGP-LS LSDB yields data; absent → source abstains (the engine directs via flow/trace).
 ROUTING_DIRECTION_FILE = os.environ.get("ROUTING_DIRECTION_FILE", "/data/enrichment/routing_direction.json")
 
-ENGINE_CFG = EngineConfig()
+# Significance PR 4b (tracker 520): CORR_SIGNIFICANCE reaches the engine as a config
+# member, so it is in engine_version (with the registry digest) exactly when it is on.
+ENGINE_CFG = EngineConfig(significance=significance_enabled())
+if ENGINE_CFG.significance:
+    log.info("significance opening rule ON (CORR_SIGNIFICANCE): stage [5] opens an object "
+             "only with an opening-eligible node and records its Problem basis (config %s)",
+             ENGINE_CFG.config_hash())
 # E5c: the config-change family needs the E1 origin-observer rule (the same
 # change seen by a controller and by the device must never be two witnesses).
 # Requested without it, the family stays OFF — say so loudly, never silently.
@@ -15890,6 +15898,11 @@ def _metrics_text(health: dict | None = None) -> str:
         # Significance PR 3 (tracker 520): the registry digest in force and the shadow
         # "would open / would be a Problem" counters. Decide nothing.
         *SIGNIFICANCE_SHADOW.metric_lines(),
+        # Significance PR 4b: the opening rule in force, and what it held back.
+        "# HELP corr_significance_enabled 1 when the stage [5] significance opening rule is in force (CORR_SIGNIFICANCE).",
+        "# TYPE corr_significance_enabled gauge",
+        f"corr_significance_enabled {1 if ENGINE_CFG.significance else 0}",
+        *significance_metric_lines(),
         # Tracker 489: the CPU/memory threshold dwell (suppressed flaps, releases).
         *RESOURCE_DWELL.metric_lines(),
         # 3.9.0: shared observations skipped at a vantage's hub hop.

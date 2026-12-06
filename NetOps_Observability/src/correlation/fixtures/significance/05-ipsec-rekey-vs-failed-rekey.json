@@ -1,0 +1,47 @@
+{
+  "about": "normal IPsec rekeys vs a rekey followed by tunnel loss",
+  "case": 5,
+  "windows": {
+    "a": [
+      {
+        "entity": "edge-1",
+        "kind": "ipsec_rekey",
+        "modality": "management_plane",
+        "observer": "vmanage",
+        "path": "via_controller",
+        "repeat": {
+          "count": 5,
+          "every_s": 60
+        },
+        "sev": "info",
+        "source": "controller",
+        "t": 0.0
+      }
+    ],
+    "b": [
+      {
+        "entity": "edge-1",
+        "kind": "ipsec_rekey",
+        "modality": "management_plane",
+        "observer": "vmanage",
+        "path": "via_controller",
+        "repeat": {
+          "count": 5,
+          "every_s": 60
+        },
+        "sev": "info",
+        "source": "controller",
+        "t": 0.0
+      },
+      {
+        "entity": "edge-1",
+        "kind": "ipsec_tunnel_status",
+        "modality": "control_plane",
+        "observer": "aws",
+        "path": "via_cloud_api",
+        "source": "cloud",
+        "t": 250
+      }
+    ]
+  }
+}

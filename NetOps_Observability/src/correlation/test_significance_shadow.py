@@ -235,7 +235,10 @@ def test_snapshots_are_byte_identical_with_the_hook_removed(monkeypatch: pytest.
     assert with_hook == without
 
 
-def test_engine_version_and_catalog_unchanged() -> None:
-    """Shadow only: ENGINE_SEMVER stays 3.12.0 and no config field was added."""
-    assert engine.ENGINE_SEMVER == "3.12.0"
-    assert not any("signif" in f for f in engine.EngineConfig.__dataclass_fields__)
+def test_engine_version_and_catalog_unchanged_with_the_flag_off() -> None:
+    """The shadow decides nothing. PR 4b (3.13.0) added `EngineConfig.significance`,
+    which stays out of the config hash while off, so the flag-off hash is the 3.12.0
+    one; the shadow's corpus above ran with the default (flag-off) config."""
+    assert engine.ENGINE_SEMVER == "3.13.0"
+    assert engine.EngineConfig().significance is False
+    assert engine.EngineConfig().config_hash() == "d92aacb66561"

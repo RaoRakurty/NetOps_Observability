@@ -1,0 +1,23 @@
+{
+  "about": "BGP never established after a restart vs an expected peer failing",
+  "case": 1,
+  "windows": {
+    "a": [
+      {
+        "entity": "edge-1:10.0.0.2",
+        "entity_type": "device",
+        "kind": "bgp_session_not_established",
+        "modality": "device_telemetry",
+        "path": "snmp_poll",
+        "source": "metric"
+      }
+    ],
+    "b": [
+      {
+        "entity": "edge-1:10.0.0.2",
+        "entity_type": "device",
+        "kind": "bgp_adjacency_change"
+      }
+    ]
+  }
+}

@@ -230,6 +230,7 @@ All three are off by default and the modules are inert until switched on
 | `CORRELATION_REPLICA_URLS` | *(empty)* | Explicit correlation replica base URLs to sum per-process parser counters over; empty = the single-replica default |
 | `CORR_SYSLOG_TOPIC` | `netops.syslog` | Point the syslog lane at a pre-screened topic instead of the raw one |
 | `CORR_FIDELITY_WEIGHTING` | `0` | Weigh evidence by parser/source fidelity tier |
+| `CORR_SIGNIFICANCE` | `0` | Significance opening rule (engine 3.13.0): a component opens an object only with an opening-eligible node (fault, degradation at high, unknown at crit), and the object records its Problem basis. Off until the acceptance gates pass; on, every open object re-versions once |
 | `CORR_EVIDENCE_TOPICS` | *(unset)* | Evidence-class lanes to subscribe to. **Unset = all registered classes (since engine 3.12.0: `netops.bgp` only — security verdicts are not correlation evidence); empty = none.** Not written to `.env` for that reason |
 
 The sealed blobs live in `data/config-backups` and `data/pcap` (mode `0700`,

@@ -1,0 +1,111 @@
+{
+  "about": "one redundant cloud BGP peer down vs total loss with and without impact",
+  "case": 9,
+  "windows": {
+    "a": [
+      {
+        "entity": "vgw-1:peer-a",
+        "kind": "cloud_bgp_session_down",
+        "modality": "control_plane",
+        "observer": "aws",
+        "path": "via_cloud_api",
+        "source": "cloud",
+        "tokens": [
+          "vgw-1"
+        ]
+      }
+    ],
+    "b": [
+      {
+        "entity": "vgw-1:peer-a",
+        "kind": "cloud_bgp_session_down",
+        "modality": "control_plane",
+        "observer": "aws",
+        "path": "via_cloud_api",
+        "source": "cloud",
+        "tokens": [
+          "vgw-1"
+        ]
+      },
+      {
+        "entity": "vgw-1:peer-b",
+        "kind": "cloud_bgp_session_down",
+        "modality": "control_plane",
+        "observer": "aws",
+        "path": "via_cloud_api",
+        "source": "cloud",
+        "t": 2,
+        "tokens": [
+          "vgw-1"
+        ]
+      },
+      {
+        "entity": "vantage-1->vgw-1",
+        "entity_type": "path",
+        "kind": "probe_loss",
+        "modality": "active_probe",
+        "observer": "vantage-1",
+        "repeat": {
+          "count": 14,
+          "every_s": 10
+        },
+        "source": "probe",
+        "t": 5,
+        "tokens": [
+          "vgw-1"
+        ]
+      }
+    ],
+    "c": [
+      {
+        "entity": "vgw-1:peer-a",
+        "kind": "cloud_bgp_session_down",
+        "modality": "control_plane",
+        "observer": "aws",
+        "path": "via_cloud_api",
+        "source": "cloud",
+        "tokens": [
+          "vgw-1"
+        ]
+      },
+      {
+        "entity": "vgw-1:peer-b",
+        "kind": "cloud_bgp_session_down",
+        "modality": "control_plane",
+        "observer": "aws",
+        "path": "via_cloud_api",
+        "source": "cloud",
+        "t": 2,
+        "tokens": [
+          "vgw-1"
+        ]
+      }
+    ],
+    "up": [
+      {
+        "entity": "vgw-1:peer-a",
+        "kind": "cloud_bgp_session_down",
+        "modality": "control_plane",
+        "observer": "aws",
+        "path": "via_cloud_api",
+        "source": "cloud",
+        "tokens": [
+          "vgw-1"
+        ]
+      },
+      {
+        "entity": "vgw-1:peer-b",
+        "kind": "cloud_bgp_session_up",
+        "modality": "control_plane",
+        "observer": "aws",
+        "path": "via_cloud_api",
+        "sev": "info",
+        "source": "cloud",
+        "t": 30,
+        "tokens": [
+          "vgw-1"
+        ]
+      }
+    ]
+  }
+}

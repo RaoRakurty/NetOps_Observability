@@ -1,0 +1,29 @@
+{
+  "about": "Correlix's own config-sync session (the cEDGE-80 window)",
+  "case": 16,
+  "windows": {
+    "a": [
+      {
+        "kind": "login_activity",
+        "modality": "management_plane",
+        "observer": "vmanage",
+        "path": "via_controller",
+        "sev": "info",
+        "source": "controller"
+      },
+      {
+        "kind": "device_config_change",
+        "sev": "info",
+        "t": 1
+      },
+      {
+        "kind": "device_resource_anomaly",
+        "modality": "device_telemetry",
+        "path": "snmp_poll",
+        "sev": "warn",
+        "source": "metric",
+        "t": 2
+      }
+    ]
+  }
+}
