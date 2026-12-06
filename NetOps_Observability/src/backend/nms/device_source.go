@@ -138,6 +138,61 @@ func ToInventoryDevice(ic Integration, d ControllerDevice) models.Device {
 	return out
 }
 
+// ControllerNode is one of a controller's OWN nodes (vManage, vSmart, vBond):
+// listed by the controller, not a device of the managed network, so never
+// inventory (Poll skips it) — but it runs vendor software that vendor
+// advisories name, so the advisory register assesses it.
+type ControllerNode struct {
+	// Device is the node in inventory shape (ToInventoryDevice): a stable,
+	// owner-hashed id, the OWNER tenant from the integration record, the
+	// controller-reported version (OSVersionSource "api:<system>").
+	Device models.Device
+	// Product is the vendor's product name for the node's role
+	// (ControllerNodeProduct).
+	Product string
+}
+
+// ControllerNodes lists the controller's own nodes of every enabled
+// integration whose owner admit accepts. Every store read is tenant-scoped to
+// that integration's owner (§3a): an integration admit refuses is never read
+// at all. A nil admit admits nothing (fail closed). A node the integration
+// names no product for is left out — there is nothing to identify it by. Any
+// store failure is returned and no partial list is.
+func ControllerNodes(ctx context.Context, store EnabledLister, admit func(owner string) bool) ([]ControllerNode, error) {
+	if store == nil {
+		return nil, errors.New("controller node listing is not wired")
+	}
+	if admit == nil {
+		return nil, nil
+	}
+	ints, err := store.ListEnabled(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("controller integrations: %w", err)
+	}
+	sort.Slice(ints, func(i, j int) bool { return Key(ints[i].Tenant, ints[i].ID) < Key(ints[j].Tenant, ints[j].ID) })
+	var out []ControllerNode
+	for _, ic := range ints {
+		if !admit(ownerOf(ic.Tenant)) {
+			continue
+		}
+		devs, err := store.Devices(ctx, ic.Tenant, false, ic.ID)
+		if err != nil {
+			return nil, fmt.Errorf("controller devices for %s: %w", ic.ID, err)
+		}
+		for _, d := range devs {
+			if d.Managed {
+				continue
+			}
+			product := ControllerNodeProduct(d.SourceSystem, d.Role)
+			if product == "" {
+				continue
+			}
+			out = append(out, ControllerNode{Device: ToInventoryDevice(ic, d), Product: product})
+		}
+	}
+	return out, nil
+}
+
 // Poll returns the managed devices of every enabled integration.
 func (s *ControllerDeviceSource) Poll(ctx context.Context) ([]models.Device, error) {
 	if s == nil || s.store == nil {
