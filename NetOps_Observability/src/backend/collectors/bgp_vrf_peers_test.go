@@ -158,3 +158,85 @@ func TestBGPCollectorSkipsGNMIAndReportsCapability(t *testing.T) {
 		t.Error("SONiC / unknown vendors read cbgpPeer2:", got)
 	}
 }
+
+// Significance PR 5c-go (owner D8): cbgpPeer2AdminStatus (.4, in the vendored
+// index: stop(1)/start(2)) labels each peer exactly like its state, so an IPv6
+// or non-BGP4-MIB peer's admin status is known too. Realistic rows, not a
+// capture (none exists; builders never walk devices).
+func TestCiscoPeer2AdminStatusLabelsLikeTheState(t *testing.T) {
+	v6 := "2.16.32.1.13.184.0.0.0.0.0.0.0.0.0.0.0.9" // {Type ipv6, len 16, 2001:db8::9}
+	m := newFakeMIB()
+	m.set(oidPlus(cbgpPeer2Entry, 3), "1.4.10.0.0.2", intVal(1)) // idle
+	m.set(oidPlus(cbgpPeer2Entry, 4), "1.4.10.0.0.2", intVal(1)) // stop: the operator's
+	m.set(oidPlus(cbgpPeer2Entry, 3), v6, intVal(3))             // active
+	m.set(oidPlus(cbgpPeer2Entry, 4), v6, intVal(2))             // start: broken
+	m.set(oidPlus(cbgpPeer2Entry, 3), "1.4.10.0.0.3", intVal(6))
+	m.set(oidPlus(cbgpPeer2Entry, 4), "1.4.10.0.0.3", intVal(9)) // out of the enum: unknown
+	m.set(oidPlus(cbgpPeer2Entry, 3), "1.4.10.0.0.4", intVal(6))
+	m.set(oidPlus(cbgpPeer2Entry, 4), "1.4.10.0.0.4", strVal("2")) // not an INTEGER: unknown
+	r, err := bgpP2.read(context.Background(), bgpE(m))
+	if err != nil || r == nil {
+		t.Fatal(err)
+	}
+	lines := strings.Join(bgpVRFLines("tor1", r, 5), "\n")
+	for _, want := range []string{
+		`device_bgp_peer_admin_status{device="tor1",peer="10.0.0.2",vrf="default",mib="cisco-bgp-peer2"} 1 5`,
+		`device_bgp_peer_state{device="tor1",peer="10.0.0.2",vrf="default",mib="cisco-bgp-peer2"} 1 5`,
+		`device_bgp_peer_admin_status{device="tor1",peer="2001:db8::9",vrf="default",mib="cisco-bgp-peer2"} 2 5`,
+		`device_bgp_peer_state{device="tor1",peer="2001:db8::9",vrf="default",mib="cisco-bgp-peer2"} 3 5`,
+	} {
+		if !strings.Contains(lines, want) {
+			t.Errorf("missing %s\n%s", want, lines)
+		}
+	}
+	for _, peer := range []string{"10.0.0.3", "10.0.0.4"} {
+		if strings.Contains(lines, `device_bgp_peer_admin_status{device="tor1",peer="`+peer+`"`) {
+			t.Errorf("an invalid admin cell for %s must leave the admin status unknown, not emit it", peer)
+		}
+		if !strings.Contains(lines, `device_bgp_peer_state{device="tor1",peer="`+peer+`"`) {
+			t.Errorf("an invalid admin cell must never drop the peer %s itself", peer)
+		}
+	}
+	if a, s := strings.Index(lines, `device_bgp_peer_admin_status{device="tor1",peer="10.0.0.2"`),
+		strings.Index(lines, `device_bgp_peer_state{device="tor1",peer="10.0.0.2"`); a > s {
+		t.Error("a peer's admin status is written before its state, the generic poller's order")
+	}
+}
+
+// cbgpPeer3AdminStatus (.6) — doc_claimed: cbgpPeer3 is not in the vendored
+// index; the column follows cbgpPeer2's layout past the two VRF columns.
+func TestCiscoPeer3AdminStatusPerVRF(t *testing.T) {
+	m := newFakeMIB()
+	m.set(oidPlus(cbgpPeer3Entry, 5), "3.1.4.10.0.0.2", intVal(3))
+	m.set(oidPlus(cbgpPeer3Entry, 4), "3.1.4.10.0.0.2", strVal("CUST-A"))
+	m.set(oidPlus(cbgpPeer3Entry, 6), "3.1.4.10.0.0.2", intVal(1))
+	r, err := bgpP3.read(context.Background(), bgpE(m))
+	if err != nil || r == nil {
+		t.Fatal(err)
+	}
+	lines := strings.Join(bgpVRFLines("pe1", r, 5), "\n")
+	want := `device_bgp_peer_admin_status{device="pe1",peer="10.0.0.2",vrf="CUST-A",mib="cisco-bgp-peer3"} 1 5`
+	if !strings.Contains(lines, want) {
+		t.Errorf("missing %s\n%s", want, lines)
+	}
+}
+
+// SONiC (net-snmp enterprise, unknown vendor → cbgpPeer2 only): its
+// snmp-subagent implements cbgpPeer2State and nothing else, so the admin column
+// answers no rows. The peers are still published; no admin status is invented.
+func TestSONiCHasNoSNMPAdminStatus(t *testing.T) {
+	m := newFakeMIB()
+	m.set(oidPlus(cbgpPeer2Entry, 3), "1.4.10.0.0.1", intVal(6))
+	m.set(oidPlus(cbgpPeer2Entry, 3), "2.16.252.0.0.0.0.0.0.0.0.0.0.0.0.0.0.1", intVal(1))
+	r, err := bgpSourcesFor(0, false)[0].read(context.Background(), bgpE(m))
+	if err != nil || r == nil || len(r.Peers) != 2 {
+		t.Fatalf("%+v %v", r, err)
+	}
+	lines := strings.Join(bgpVRFLines("sonic1", r, 5), "\n")
+	if strings.Contains(lines, "device_bgp_peer_admin_status") {
+		t.Errorf("SONiC has no admin-status source over SNMP; nothing may be emitted:\n%s", lines)
+	}
+	if strings.Count(lines, "device_bgp_peer_state{") != 2 {
+		t.Errorf("both SONiC peers' states must still be published:\n%s", lines)
+	}
+}

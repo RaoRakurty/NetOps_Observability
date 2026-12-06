@@ -70,7 +70,7 @@ A check emits only when ALL THREE hold (`is_live`):
 
 1. its id is in `PROMOTABLE`, a frozenset in this file that each per-check
    promotion PR extends by exactly one id — the code-review gate for "one at
-   a time". Empty in 5a: nothing is promotable, so nothing is live.
+   a time". Empty in 5a; since 5b it holds the OSPF polled check.
 2. its id is in `CORR_PROACTIVE_LIVE` (comma/space separated check ids,
    default empty). A closed vocabulary: an unknown id or one not yet in
    `PROMOTABLE` stays shadow, is logged as an error at start-up and is counted
@@ -90,6 +90,27 @@ its onset rides in `attrs.dwell_onset` — the tracker-489 precedent. Stamped at
 the onset, a signal fired after a 300 s dwell arrived with ~216 s of the
 516.5 s horizon left. `native_id` stays (tenant, entity, check, phase, onset),
 so a redelivered firing is still the same signal.
+
+STANDING RE-ASSERT AND RESTART GRACE (significance PR 5b, owner D4 / D5)
+--------------------------------------------------------------------------
+* D4. On the POLLED lane a fired watch that is still bad re-emits a `standing`
+  event every `CORR_PROACTIVE_REASSERT_S` (300 s), each one backed by a fresh
+  bad sample taken after the previous emission, and stops at the clear. Without
+  it a promoted check emitted ONE onset and then nothing: the signal aged out of
+  the 516.5 s horizon and the object quiesced while the condition still held
+  (plan C16). A standing event is the SAME kind on the same entity, so it lands
+  on the same node and moves no `material_hash` leaf (instances collapse to
+  kind + severity per node); its `native_id` carries its own fire time, so each
+  repeat is a distinct signal and a redelivered one is the same signal. The
+  ADJACENCY lane never re-asserts: it has no fresh sample to stand on, and
+  silence is not evidence. A standing repeat of a shadow check is neither
+  emitted nor counted as a hit (the onset was the hit).
+* D5. A check with `restart_grace_s` > 0 fires only when it has been bad for
+  its dwell AND at least that long has passed since the last `device_restart`
+  the engine saw for the device (`ProactiveMonitor.note_restart`, fed from
+  `main.buffer_signal`, keyed (tenant, tenant-canonical device), LRU-bounded).
+  The grace gates the ONSET only; there is no engine-start grace. In 5b only the
+  OSPF polled check carries it (600 s); 5c's BGP check will.
 
 PROMOTION (per check, one at a time — see `PROMOTION` below)
 ------------------------------------------------------------
@@ -141,6 +162,7 @@ from signals import (
 # invites someone to "fix" it.
 BGP_STATE_ESTABLISHED = 6      # bgpPeerState established(6); 1..5 are not
 OSPF_NBR_STATE_FULL = 8        # ospfNbrState full(8); 1..7 are not
+OSPF_NBR_STATE_TWO_WAY = 4     # ospfNbrState twoWay(4): stable between DROthers
 ISIS_ADJ_STATE_UP = 3          # isisISAdjState up(3); 1/2/4 are not
 
 #: Sustained-utilisation floors, percent. Deliberately ABOVE the value a busy
@@ -155,6 +177,20 @@ MEM_HIGH_PCT = float(os.environ.get("CORR_PROACTIVE_MEM_PCT", "90"))
 #: expiry + re-adjacency, and a BGP idle-hold retry, so what remains is a
 #: session/adjacency that is not coming back on its own.
 DEFAULT_DWELL_S = float(os.environ.get("CORR_PROACTIVE_DWELL_S", "300"))
+
+#: Standing re-assert cadence on the polled lane, seconds (owner D4, 2026-12-06).
+#: Below the 516.5 s horizon, so a still-bad condition always has a signal in
+#: the window. 0 disables the re-assert (the 5a one-shot behaviour).
+REASSERT_S = max(0.0, float(os.environ.get("CORR_PROACTIVE_REASSERT_S", "300")))
+
+#: Restart grace for the checks that carry one, seconds (owner D5, 2026-12-06):
+#: a device that reloaded is re-forming its adjacencies, not stuck.
+DEFAULT_RESTART_GRACE_S = max(0.0, float(
+    os.environ.get("CORR_PROACTIVE_RESTART_GRACE_S", "600")))
+
+#: Bound on the (tenant, device) restart memory (§9). The device id comes off
+#: the wire, so the store is LRU-capped and evictions are counted.
+MAX_RESTARTS = max(1, int(os.environ.get("CORR_PROACTIVE_MAX_RESTARTS", "65536")))
 
 #: Bound on distinct watches held in memory (§9: all queues bounded). A watch
 #: key contains a device id and a peer address, both of which come off the
@@ -214,15 +250,27 @@ class ProactiveCheck:
     #: the check (not only on the template) so a firing is readable before any
     #: signature exists to render it.
     operator_phrase: str = ""
+    #: Owner D5 (significance PR 5b): seconds that must have passed since the
+    #: last `device_restart` seen for the device before the check may fire.
+    #: 0 = no grace. Set only where a reload explains the bad state.
+    restart_grace_s: float = 0.0
+    #: Values that are NEVER bad whatever `bad_when` says — they neither open
+    #: nor hold a run. OSPF 2-Way is the case (C21): `< FULL` is permanently
+    #: true between two DROthers, and RFC 2328 §10.4 makes that the steady state.
+    ok_values: tuple[float, ...] = ()
 
     def __post_init__(self) -> None:
         if self.bad_when not in ("below", "at_or_above", "negative"):
             raise ValueError(f"{self.check_id}: unknown bad_when {self.bad_when!r}")
+        if self.restart_grace_s < 0:
+            raise ValueError(f"{self.check_id}: negative restart_grace_s")
 
     def bad(self, value: float) -> bool:
         """Is this observation the condition the check watches for? Total by
         construction — every `bad_when` is validated at construction, so there
         is no silent 'no branch matched, assume healthy' path."""
+        if value in self.ok_values:
+            return False
         if self.bad_when == "below":
             return value < self.threshold
         if self.bad_when == "at_or_above":
@@ -249,10 +297,10 @@ class ProactiveCheck:
 #: neither series the metric checks simply never open a watch, and on an estate
 #: that polls them the signal lane keeps working unchanged.
 #:
-#: Both lanes stay `shadow` until the ownership question in `PROMOTION` is
-#: settled: they emit the same `kind` on different entities (`device` vs
+#: They emit the same `kind` on different entities (`device` vs
 #: `device:neighbour`), so promoting both without a dedup rule would count one
-#: stuck adjacency twice.
+#: stuck adjacency twice. Decision D7 (significance PR 5b): the POLLED lane owns
+#: the kind and is the only one promotable; the adjacency twins stay shadow.
 CHECKS: tuple[ProactiveCheck, ...] = (
     ProactiveCheck(
         check_id="proactive.bgp.not_established",
@@ -330,6 +378,10 @@ CHECKS: tuple[ProactiveCheck, ...] = (
         severity=Severity.HIGH,
         bad_when="below",
         threshold=float(OSPF_NBR_STATE_FULL),
+        # C21: 2-Way is the DROther steady state, never "stuck" (RFC 2328 §10.4).
+        ok_values=(float(OSPF_NBR_STATE_TWO_WAY),),
+        # D5: a reload drops every adjacency; give it time to re-form.
+        restart_grace_s=DEFAULT_RESTART_GRACE_S,
         operator_phrase=(
             "This OSPF neighbour has POLLED below FULL for the whole window — "
             "the current state says so, not a log line we may have missed. An "
@@ -405,8 +457,9 @@ CHECKS_BY_TRIGGER: Mapping[str, tuple[ProactiveCheck, ...]] = {
 }
 CHECK_BY_ID: Mapping[str, ProactiveCheck] = {c.check_id: c for c in CHECKS}
 
-#: The kinds these checks would emit once promoted. NOT registered in
-#: `producers.EMITTED_KINDS` while every check is shadow — see ProactiveCheck.
+#: Every kind a check of this table can emit (live or not). Only the kinds of
+#: PROMOTABLE checks are registered in `producers.EMITTED_KINDS` (see
+#: `PROMOTABLE_KINDS`); the rest are declarations — see ProactiveCheck.
 SHADOW_KINDS: frozenset[str] = frozenset(c.kind for c in CHECKS)
 
 #: A8-shaped counters. Pre-seeded at zero for EVERY check so the /metrics
@@ -416,6 +469,9 @@ SHADOW_KINDS: frozenset[str] = frozenset(c.kind for c in CHECKS)
 #: the key space is the fixed check table.
 SHADOW_HITS: dict[str, int] = {c.check_id: 0 for c in CHECKS}
 LIVE_HITS: dict[str, int] = {c.check_id: 0 for c in CHECKS}
+#: Live `standing` re-asserts (D4), per check. Separate from LIVE_HITS so the
+#: onset/clear series stays comparable with the shadow one.
+REASSERTS: dict[str, int] = {c.check_id: 0 for c in CHECKS}
 
 
 # ── the live switch (significance PR 5a, tracker 520, decision D1) ───────────
@@ -423,9 +479,21 @@ LIVE_HITS: dict[str, int] = {c.check_id: 0 for c in CHECKS}
 #: Condition 1 of 3: the check ids a per-check promotion PR has made eligible
 #: to go live. The code-review gate for "one at a time": 5b, 5c and 5d each
 #: add exactly one id (OSPF polled, BGP polled, CPU) with that check's kind
-#: registration, flag-on template and `SIGNIFICANCE_RULES_REV` move. EMPTY in
-#: 5a — the mechanism ships with nothing promotable.
-PROMOTABLE: frozenset[str] = frozenset()
+#: registration, flag-on template and `SIGNIFICANCE_RULES_REV` move. Empty in
+#: 5a; 5b (rules rev 4) promotes the OSPF polled check — the lane that owns
+#: `ospf_adjacency_not_full` (D7), with 2-Way never bad and a restart grace.
+PROMOTABLE: frozenset[str] = frozenset({"proactive.ospf.nbr_state_not_full"})
+
+#: The kinds a promotable check emits — exactly the A4 kinds registered with
+#: the producer contract (`producers.EMITTED_KINDS`, `confirmability`,
+#: `layers`, `coverage`). Their `_clear` twins are registered too.
+PROMOTABLE_KINDS: frozenset[str] = frozenset(CHECK_BY_ID[c].kind for c in PROMOTABLE)
+
+#: The metrics a check with a restart grace watches. `main.handle_metric`
+#: resolves the tenant-canonical device (the key `note_restart` is fed with)
+#: only for these, so the grace costs nothing on any other sample.
+GRACE_TRIGGERS: frozenset[str] = frozenset(
+    c.trigger for c in CHECKS if c.lane == "metric" and c.restart_grace_s > 0)
 
 #: Condition 2 of 3: the operator's request, by check id.
 LIVE_ENV = "CORR_PROACTIVE_LIVE"
@@ -513,7 +581,7 @@ def is_live(check_id: str) -> bool:
 
 
 def live_checks() -> tuple[str, ...]:
-    """The live check ids, in table order. Empty in 5a by construction."""
+    """The live check ids, in table order (a subset of PROMOTABLE)."""
     return tuple(c.check_id for c in CHECKS if is_live(c.check_id))
 
 
@@ -559,9 +627,11 @@ def live_status() -> dict:
 @dataclass(frozen=True)
 class ProactiveEvent:
     """A check firing. `phase` mirrors `EpisodeEvent`: 'onset' when the dwell
-    is first satisfied, 'clear' when the state returns to good after a fire."""
+    is first satisfied, 'clear' when the state returns to good after a fire, and
+    (significance PR 5b, D4) 'standing' when a fired polled watch is still bad
+    `REASSERT_S` after its previous emission."""
 
-    phase: str                 # 'onset' | 'clear'
+    phase: str                 # 'onset' | 'standing' | 'clear'
     check_id: str
     kind: str
     tenant_id: str
@@ -588,10 +658,16 @@ class ProactiveEvent:
     def native_id(self) -> str:
         """Content-bearing and idempotent under redelivery (tracker 198): the
         identity is the (check, entity, onset), so a re-observed firing of the
-        same held state is the same event, not a second one."""
+        same held state is the same event, not a second one. A `standing`
+        repeat also names its own fire time (D4): each repeat is a distinct
+        signal, and a redelivered one is the same signal."""
         onset_ms = int(self.onset_ts.timestamp() * 1000)
-        return (f"{self.tenant_id}|{self.entity_id}|{self.check_id}|"
+        base = (f"{self.tenant_id}|{self.entity_id}|{self.check_id}|"
                 f"{self.phase}|{onset_ms}")
+        if self.phase == "standing":
+            fired = self.fired_ts or self.onset_ts
+            return f"{base}|{int(fired.timestamp() * 1000)}"
+        return base
 
 
 #: Bound on the named shadow firings held between two drains (C24). The engine
@@ -645,6 +721,12 @@ class _Watch:
     obs_at_sweep: int = -1
     #: Sweep-clock time since which this watch has been silent.
     idle_since: datetime | None = None
+    #: D4: the DEVICE-clock time of the last emission for this run (the onset,
+    #: then each standing repeat). A repeat needs a bad sample at least
+    #: REASSERT_S after it — so every repeat stands on a fresh sample.
+    last_emit: datetime | None = None
+    #: D5: the tenant-canonical device the restart grace is looked up under.
+    device: str = ""
 
 
 class ProactiveMonitor:
@@ -657,11 +739,19 @@ class ProactiveMonitor:
     """
 
     def __init__(self, *, max_watches: int = MAX_WATCHES,
-                 stale_after_s: float = STALE_AFTER_S) -> None:
+                 stale_after_s: float = STALE_AFTER_S,
+                 max_restarts: int = MAX_RESTARTS) -> None:
         self._watches: OrderedDict[tuple[str, str, str], _Watch] = OrderedDict()
         self._max = max(1, int(max_watches))
         self._stale = timedelta(seconds=max(1.0, float(stale_after_s)))
         self.evicted = 0
+        #: D5: the last `device_restart` seen per (tenant, tenant-canonical
+        #: device). Per monitor, LRU-bounded, evictions counted (§9, §3a).
+        self._restarts: OrderedDict[tuple[str, str], datetime] = OrderedDict()
+        self._max_restarts = max(1, int(max_restarts))
+        self.restarts_evicted = 0
+        #: Onset evaluations a restart grace held back (counted per hold).
+        self.grace_held = 0
         #: C24: named shadow firings since the last drain, bounded. Per monitor
         #: (not module state), so two monitors never see each other's hits.
         self.shadow_fired: deque[ShadowHit] = deque(maxlen=SHADOW_FIRED_MAX)
@@ -684,6 +774,52 @@ class ProactiveMonitor:
         self.evicted = 0
         self.shadow_fired.clear()
         self.shadow_fired_dropped = 0
+        self._restarts.clear()
+        self.restarts_evicted = 0
+        self.grace_held = 0
+
+    # -- restart memory (owner D5, significance PR 5b) ------------------------
+    def note_restart(self, *, tenant: str, device: str, ts: datetime) -> None:
+        """Remember a `device_restart` for (tenant, device). `device` is the
+        tenant-canonical id (main resolves it through the tenant's own
+        resolver, the same call the resource dwell uses). Keeps the LATEST
+        restart, so a redelivered or out-of-order older one changes nothing."""
+        if not device or ts.tzinfo is None:
+            return
+        key = (tenant, device)
+        prev = self._restarts.get(key)
+        if prev is not None:
+            self._restarts.move_to_end(key)
+            if ts <= prev:
+                return
+        self._restarts[key] = ts
+        while len(self._restarts) > self._max_restarts:
+            self._restarts.popitem(last=False)
+            self.restarts_evicted += 1
+
+    def last_restart(self, tenant: str, device: str) -> datetime | None:
+        """The latest restart remembered for (tenant, device), or None."""
+        return self._restarts.get((tenant, device))
+
+    def restarts_held(self) -> int:
+        """Distinct (tenant, device) restarts held (a gauge)."""
+        return len(self._restarts)
+
+    def _in_grace(self, check: ProactiveCheck, tenant: str, w: _Watch,
+                  *at: datetime) -> bool:
+        """True while a restart grace holds the check's onset back: a restart
+        was seen for the watch's device less than `restart_grace_s` before ANY
+        of the instants given (the sweep passes its own clock and the device's
+        last sample, so neither clock alone can end the grace early)."""
+        if check.restart_grace_s <= 0 or not w.device:
+            return False
+        r = self._restarts.get((tenant, w.device))
+        if r is None:
+            return False
+        held = any((t - r).total_seconds() < check.restart_grace_s for t in at)
+        if held:
+            self.grace_held += 1
+        return held
 
     def drain_shadow_fired(self) -> tuple[ShadowHit, ...]:
         """Hand over (and forget) the named shadow firings since the last
@@ -696,7 +832,7 @@ class ProactiveMonitor:
     def observe_metric(
         self, *, tenant: str, entity_id: str, metric: str, value: float,
         ts: datetime, observer_id: str, tokens: tuple[str, ...] = (),
-        peer: str = "", index: str = "",
+        peer: str = "", index: str = "", device: str = "",
     ) -> tuple[ProactiveEvent, ...]:
         """A canonical metric sample. Returns the events the caller may act on
         — EMPTY for every shadow check, whose firing is counted and dropped.
@@ -705,16 +841,20 @@ class ProactiveMonitor:
         (`episodes.series_index`: a core, sensor or pool). Each row keeps its
         own watch — interleaved, one core's good sample reset another core's
         dwell on the same poll — while the event still reports the device,
-        exactly as an adjacency's watch is per peer. "" = unchanged."""
+        exactly as an adjacency's watch is per peer. "" = unchanged.
+
+        `device` (D5): the tenant-canonical device a restart grace is looked
+        up under — `note_restart`'s key. "" falls back to `observer_id`."""
         checks = CHECKS_BY_TRIGGER.get(metric)
         if not checks:
             return ()
+        dev = device or observer_id
         if index:
             return self._advance(checks, tenant, f"{entity_id}[{index}]", value, ts,
                                  observer_id, tokens, peer, metric,
-                                 report_entity=entity_id)
+                                 report_entity=entity_id, device=dev)
         return self._advance(checks, tenant, entity_id, value, ts,
-                             observer_id, tokens, peer, metric)
+                             observer_id, tokens, peer, metric, device=dev)
 
     def observe_signal(
         self, *, tenant: str, entity_id: str, kind: str, state: str,
@@ -738,7 +878,7 @@ class ProactiveMonitor:
         key_entity = f"{entity_id}|{peer}" if peer else entity_id
         return self._advance(checks, tenant, key_entity, value, ts,
                              observer_id, tokens, peer, kind,
-                             report_entity=entity_id)
+                             report_entity=entity_id, device=entity_id)
 
     def sweep(self, now: datetime) -> tuple[ProactiveEvent, ...]:
         """Advance every open watch to `now` and fire the ones whose dwell has
@@ -780,6 +920,9 @@ class ProactiveMonitor:
         is unknown, not resolved, and manufacturing a recovery for a device
         that went silent would be exactly the lie this gate exists to prevent.
         A later transition simply opens a new watch.
+
+        A restart grace (D5) holds a sweep fire too, judged on BOTH clocks; the
+        sweep never re-asserts (D4 is the polled lane's, on a fresh sample).
         """
         out: list[ProactiveEvent] = []
         stale: list[tuple[str, str, str]] = []
@@ -800,7 +943,12 @@ class ProactiveMonitor:
                        (now - w.armed_at).total_seconds())
             if held < check.dwell_s:
                 continue
+            if w.last_ts is not None and self._in_grace(check, key[0], w, now, w.last_ts):
+                continue
             w.fired = True
+            # Device clock, like a polled fire: a standing repeat must then
+            # stand on a sample at least REASSERT_S after the last one seen.
+            w.last_emit = w.last_ts
             ev = self._event("onset", check, key, w, held, now)
             if ev is not None:
                 out.append(ev)
@@ -813,7 +961,7 @@ class ProactiveMonitor:
         self, checks: Iterable[ProactiveCheck], tenant: str, entity_id: str,
         value: float, ts: datetime, observer_id: str,
         tokens: tuple[str, ...], peer: str, metric: str,
-        report_entity: str | None = None,
+        report_entity: str | None = None, device: str = "",
     ) -> tuple[ProactiveEvent, ...]:
         out: list[ProactiveEvent] = []
         for check in checks:
@@ -840,6 +988,7 @@ class ProactiveMonitor:
             w.tokens = tokens or w.tokens
             w.peer = peer or w.peer
             w.entity_id = report_entity or entity_id
+            w.device = device or w.device
             if not check.bad(value):
                 if w.fired:
                     ev = self._event("clear", check, key, w, 0.0, ts,
@@ -849,16 +998,32 @@ class ProactiveMonitor:
                 w.since = None
                 w.fired = False
                 w.armed_at = None
+                w.last_emit = None
                 continue
             if w.since is None:
                 w.since = ts
                 w.armed_at = None
             if w.fired:
+                # D4: the polled lane re-asserts a condition that still holds,
+                # on THIS fresh sample, once REASSERT_S has passed since the
+                # last emission. The adjacency lane never does.
+                if (check.lane == "metric" and REASSERT_S > 0
+                        and w.last_emit is not None
+                        and (ts - w.last_emit).total_seconds() >= REASSERT_S):
+                    w.last_emit = ts
+                    ev = self._event("standing", check, key, w,
+                                     (ts - w.since).total_seconds(), ts,
+                                     report_entity=report_entity)
+                    if ev is not None:
+                        out.append(ev)
                 continue
             held = (ts - w.since).total_seconds()
             if held < check.dwell_s:
                 continue
+            if self._in_grace(check, tenant, w, ts):
+                continue
             w.fired = True
+            w.last_emit = ts
             ev = self._event("onset", check, key, w, held, ts,
                              report_entity=report_entity)
             if ev is not None:
@@ -882,6 +1047,10 @@ class ProactiveMonitor:
         tenant, _entity_key, check_id = key
         entity = report_entity or w.entity_id or _entity_key
         if not is_live(check_id):
+            if phase == "standing":
+                # A repeat of a firing already counted and named at its onset:
+                # emitted only when live, never a second shadow hit.
+                return None
             SHADOW_HITS[check_id] = SHADOW_HITS.get(check_id, 0) + 1
             if len(self.shadow_fired) >= SHADOW_FIRED_MAX:
                 self.shadow_fired_dropped += 1     # deque drops the oldest
@@ -889,7 +1058,10 @@ class ProactiveMonitor:
                 check_id=check_id, phase=phase, tenant_id=log_safe(tenant),
                 entity_id=log_safe(entity), held_s=round(held, 3)))
             return None
-        LIVE_HITS[check_id] = LIVE_HITS.get(check_id, 0) + 1
+        if phase == "standing":
+            REASSERTS[check_id] = REASSERTS.get(check_id, 0) + 1
+        else:
+            LIVE_HITS[check_id] = LIVE_HITS.get(check_id, 0) + 1
         onset = w.since if w.since is not None else now
         return ProactiveEvent(
             phase=phase,
@@ -946,7 +1118,7 @@ def proactive_signal(ev: ProactiveEvent) -> Signal:
         attrs["peer"] = ev.peer
     if ev.clear_ts is not None:
         attrs["clear_ts"] = ev.clear_ts.isoformat()
-    if ev.phase == "onset":
+    if ev.phase in ("onset", "standing"):
         ts = ev.fired_ts or ev.onset_ts
     else:
         ts = ev.clear_ts or ev.fired_ts or ev.onset_ts
@@ -954,7 +1126,7 @@ def proactive_signal(ev: ProactiveEvent) -> Signal:
         tenant_id=ev.tenant_id,
         ts=ts,
         source=check.source,
-        kind=check.kind if ev.phase == "onset" else f"{check.kind}_clear",
+        kind=f"{check.kind}_clear" if ev.phase == "clear" else check.kind,
         observer=Observer(
             observer_id=ev.observer_id,
             observer_type=ObserverType.DEVICE,
@@ -990,6 +1162,7 @@ def proactive_stats() -> dict:
         ],
         "shadow_hits": dict(SHADOW_HITS),
         "live_hits": dict(LIVE_HITS),
+        "reasserts": dict(REASSERTS),
         "live_switch": live_status(),
     }
 
@@ -1002,6 +1175,8 @@ def reset_counters() -> None:
         SHADOW_HITS[k] = 0
     for k in LIVE_HITS:
         LIVE_HITS[k] = 0
+    for k in REASSERTS:
+        REASSERTS[k] = 0
 
 
 # ── the signatures, authored and NOT installed ───────────────────────────────
@@ -1015,6 +1190,10 @@ def reset_counters() -> None:
 # (`catalog.apply_significance_catalog`), capped below CONFIRMED; no golden is
 # re-frozen. Some checks get none: the BGP template stays out by owner decision
 # 4 (a stuck peer is a configuration ticket, not an RCA headline).
+#
+# Promoted so far: `sig.ent.access.ospf-adjacency-stuck` (significance PR 5b)
+# MOVED to `catalog.SIGNIFICANCE_TEMPLATES` — it lives there now, capped below
+# CONFIRMED, and is no longer listed here.
 #
 # Wording follows the catalog's own voice: `operator_phrase` states what the
 # engine believes and why, `first_steps` are what a network engineer does next,
@@ -1055,35 +1234,6 @@ PROACTIVE_TEMPLATES: tuple[dict, ...] = (
                 "Read the session state and the last error on the peer (IDLE/CONNECT = we cannot reach it; ACTIVE = it is not answering our OPEN)",
                 "Verify the peering address is reachable and the update-source/TTL/MD5 still match on both sides",
                 "Check for a policy or ACL change on either end inside the window, then escalate to the peer owner if the local side is clean",
-            ],
-        },
-    },
-    {
-        "id": "sig.ent.access.ospf-adjacency-stuck",
-        "title": "OSPF adjacency stuck short of FULL",
-        "domain": "ent.access",
-        "requires": [
-            {"kind": "ospf_adjacency_not_full", "entity_type": "device"},
-            {"kind": "if_errors|if_discards|if_crc|if_state_anomaly|device_resource_saturation|link_state_change",
-             "optional": True},
-            {"kind": "device_config_change", "optional": True},
-        ],
-        "required_modalities": ["control_plane"],
-        "discriminators": [
-            {"absent": {"kind": "link_state_change"}, "within_s": 300,
-             "else_prefer": "sig.ent.access.local-link-fault"},
-        ],
-        "direction_expect": "control-plane -> route -> service",
-        "operator_phrase": (
-            "This OSPF adjacency dropped and has not re-formed for the whole "
-            "window. An adjacency that stays short of FULL is usually MTU, an "
-            "area/authentication mismatch or a one-way link — not a bounce."),
-        "verdict": {
-            "owner": "netops", "layer": "L3 (IGP)",
-            "first_steps": [
-                "Read the neighbor state on both ends — EXSTART/EXCHANGE means MTU, INIT means our hellos are not being heard back",
-                "Compare ip mtu, area id, network type, hello/dead timers and authentication on both interfaces",
-                "Check the interface for one-way loss (errors on one side only) before assuming a protocol misconfiguration",
             ],
         },
     },
@@ -1195,11 +1345,14 @@ PROMOTION: Mapping[str, str] = {
         "The metric path the audit doc named as preferred, unblocked by tracker "
         "222 (`igp` is now an RCA family in BOTH producers). Polled, numeric "
         "contract (ospfNbrState), and it does not depend on receiving the "
-        "recovery line. The first promotion (5b), as the ONE lane that owns "
-        "the kind: it emits the same kind as proactive.ospf.adjacency_not_full "
-        "on a different entity (device:neighbour vs device), so the syslog "
-        "twin stays shadow rather than count one stuck adjacency twice. 2-Way "
-        "is a stable state between DROthers and must never count as bad.",
+        "recovery line. PROMOTABLE since significance PR 5b, as the ONE lane "
+        "that owns the kind (D7): it emits the same kind as "
+        "proactive.ospf.adjacency_not_full on a different entity "
+        "(device:neighbour vs device), so the syslog twin stays shadow rather "
+        "than count one stuck adjacency twice. 2-Way is a stable state between "
+        "DROthers and never counts as bad (ok_values, C21); a device restart "
+        "holds the onset for 600 s (D5). Live by default only after the PR 5 "
+        "plan's acceptance gates (lab fault injection, 7 days live).",
     "proactive.isis.adjacency_not_up":
         "As above, the syslog lane. On a fabric the stakes are "
         "different from the access edge: a lost adjacency is reduced "

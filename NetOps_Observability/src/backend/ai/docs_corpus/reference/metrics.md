@@ -18,7 +18,7 @@ Two columns need a definition.
 
 ## The ownership gate
 
-A family is produced by exactly one transport per device. A metric yields to another transport only when it declares that transport as its owner **and** the device actually has that transport (it is labelled `gnmi: "true"`). The families that declare gNMI as their owner are the interface state, traffic, error, discard and packet-mix counters, `device_cpu_percent`, `device_mem_percent`, `device_temp_celsius`, `device_bgp_peer_state` and `device_bgp_fsm_transitions`. On a device without gNMI, SNMP produces them. The gNMI pipeline's ownership gate deletes nothing, because no family is SNMP-only on a gNMI device. `device_if_speed`, `device_if_mtu`, `device_if_last_change`, `device_if_fcs_errors` and `device_bgp_in_updates` have no gNMI source, so SNMP produces them on every device.
+A family is produced by exactly one transport per device. A metric yields to another transport only when it declares that transport as its owner **and** the device actually has that transport (it is labelled `gnmi: "true"`). The families that declare gNMI as their owner are the interface state, traffic, error, discard and packet-mix counters, `device_cpu_percent`, `device_mem_percent`, `device_temp_celsius`, `device_bgp_peer_state`, `device_bgp_peer_admin_status` and `device_bgp_fsm_transitions`. On a device without gNMI, SNMP produces them. The gNMI pipeline's ownership gate deletes nothing, because no family is SNMP-only on a gNMI device. `device_if_speed`, `device_if_mtu`, `device_if_last_change`, `device_if_fcs_errors` and `device_bgp_in_updates` have no gNMI source, so SNMP produces them on every device.
 
 The families gNMI carries that no SNMP profile produces are the IS-IS set and `device_bgp_pfx_in`. OSPF stays SNMP-owned; gNMI carries IS-IS here, not OSPF.
 
@@ -65,6 +65,7 @@ Every row is collected by default over SNMP, from the generic profile that appli
 | Family | Measures | Owner | Default |
 | --- | --- | --- | --- |
 | `device_bgp_peer_state` | `bgpPeerState`, labelled `peer` | gNMI where present, SNMP otherwise | Yes over SNMP |
+| `device_bgp_peer_admin_status` | Whether the peer is administratively stopped: `bgpPeerAdminStatus`, 1 = stop, 2 = start, labelled `peer` like the state. See the vendor table below. | gNMI where present, SNMP otherwise | Yes over SNMP |
 | `device_bgp_fsm_transitions` | Established-state transitions | gNMI where present, SNMP otherwise | Yes over SNMP |
 | `device_bgp_pfx_in` | Prefixes received | gNMI only | No |
 | `device_ospf_nbr_state` | `ospfNbrState`, labelled `neighbor` | SNMP | Yes |
@@ -126,14 +127,29 @@ Each block is produced by one opt-in collector. `probe_*` is shared by two of th
 | `synthetic_up`, `synthetic_http_status_code`, `synthetic_http_dns_ms`, `synthetic_http_connect_ms`, `synthetic_http_tls_ms`, `synthetic_http_ttfb_ms`, `synthetic_http_total_ms`, `synthetic_http_cert_expiry_days`, `synthetic_tcp_connect_ms`, `synthetic_icmp_rtt_ms`, `synthetic_icmp_loss_pct` | Synthetic HTTP, TCP and ICMP checks | synthetics | `FEATURE_SYNTHETICS`, off |
 | `device_unifi_state`, `device_unifi_clients`, `device_unifi_uptime_seconds`, `device_unifi_satisfaction_pct`, `device_unifi_cpu_pct`, `device_unifi_mem_pct` | UniFi controller device health | unifi | `FEATURE_UNIFI`, off |
 
+### BGP peer admin status by vendor
+
+`device_bgp_peer_admin_status` tells a peer an operator shut down from a peer that is broken. Every transport reports the same values: 1 means stopped, 2 means started. None of these sources has been checked against a recording from a real device yet.
+
+| Vendor | Source | Coverage |
+| --- | --- | --- |
+| Cisco | BGP4-MIB `bgpPeerAdminStatus`. VRF and IPv6 peers come from CISCO-BGP4-MIB `cbgpPeer3AdminStatus` and `cbgpPeer2AdminStatus`. | Vendor documentation |
+| Juniper | BGP4-MIB `bgpPeerAdminStatus` | Vendor documentation |
+| Nokia SR Linux | gNMI, neighbor `admin-state`. A peer group's admin state is not read. | Vendor documentation |
+| Nokia SR OS | BGP4-MIB `bgpPeerAdminStatus`, base routing instance only | Vendor documentation |
+| Arista | gNMI, OpenConfig neighbor `enabled`. BGP4-MIB `bgpPeerAdminStatus` on a device without gNMI. | Vendor documentation |
+| SONiC | None. Its SNMP agent implements only `cbgpPeer2State`. | Not collected |
+
+The correlation engine receives the series and counts it, but does not score it yet.
+
 ## The correlation allowlist
 
-Seventeen families are additionally forwarded to the correlation engine as metric events, grouped under four family names:
+Eighteen families are additionally forwarded to the correlation engine as metric events, grouped under four family names:
 
 | Group | Families |
 | --- | --- |
 | `interface` | `device_if_oper_status`, `device_if_admin_status`, `device_if_in_octets`, `device_if_out_octets`, `device_if_in_errors`, `device_if_out_errors`, `device_if_in_discards`, `device_if_out_discards`, `device_if_fcs_errors`, `device_if_speed` |
-| `bgp` | `device_bgp_peer_state`, `device_bgp_fsm_transitions` |
+| `bgp` | `device_bgp_peer_state`, `device_bgp_fsm_transitions`, `device_bgp_peer_admin_status` |
 | `igp` | `device_ospf_nbr_state` (SNMP), `device_isis_adj_state` (gNMI) |
 | `device_resource` | `device_cpu_percent`, `device_mem_percent`, `device_temp_celsius` |
 

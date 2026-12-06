@@ -162,8 +162,19 @@ func builtinProfiles() []SNMPProfile {
 				// BGP4-MIB bgpPeerTable (index = bgpPeerRemoteAddr) — gNMI-OWNED where a
 				// device has gNMI (OpenConfig carries richer BGP: per-AFI prefixes, vrf),
 				// SNMP is the agentless fallback. IndexLabel "peer" matches gNMI's contract.
-				{Name: "device_bgp_peer_state", OID: []int{1, 3, 6, 1, 2, 1, 15, 3, 1, 2}, Table: true, Owner: "gnmi", IndexLabel: "peer"},       // bgpPeerState
-				{Name: "device_bgp_fsm_transitions", OID: []int{1, 3, 6, 1, 2, 1, 15, 3, 1, 15}, Table: true, Owner: "gnmi", IndexLabel: "peer"}, // bgpPeerFsmEstablishedTransitions
+				//
+				// bgpPeerAdminStatus — stop(1) / start(2) — BEFORE bgpPeerState, on purpose
+				// (the tracker-388 order, as ifAdminStatus before ifOperStatus): a
+				// poll's events reach the bus in walk order, so the admin status of a
+				// peer is known before its state of the same poll. It is what lets the
+				// engine tell an operator-stopped peer from a broken one (significance
+				// PR 5c-go, owner D8 2026-12-06). gNMI-owned like the state it
+				// qualifies: gnmic maps OpenConfig neighbor state/enabled and SR Linux
+				// neighbor admin-state onto the same 1/2 (canon-bgp-admin-state).
+				// Collected and on the bus, NOT scored (engine producers.UNSCORED_METRICS).
+				{Name: "device_bgp_peer_admin_status", OID: []int{1, 3, 6, 1, 2, 1, 15, 3, 1, 3}, Table: true, Owner: "gnmi", IndexLabel: "peer"}, // bgpPeerAdminStatus
+				{Name: "device_bgp_peer_state", OID: []int{1, 3, 6, 1, 2, 1, 15, 3, 1, 2}, Table: true, Owner: "gnmi", IndexLabel: "peer"},        // bgpPeerState
+				{Name: "device_bgp_fsm_transitions", OID: []int{1, 3, 6, 1, 2, 1, 15, 3, 1, 15}, Table: true, Owner: "gnmi", IndexLabel: "peer"},  // bgpPeerFsmEstablishedTransitions
 				// bgpPeerInUpdates has NO gNMI counterpart: neither vendor's subscription
 				// carries an UPDATE-message counter and canon-names maps nothing to it,
 				// so an Owner here would withhold it on every gNMI-capable device and

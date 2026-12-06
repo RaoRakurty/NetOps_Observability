@@ -239,7 +239,7 @@ func TestGNMIMappedFamiliesAreGNMIOwned(t *testing.T) {
 		"device_if_out_mcast_pkts": true, "device_if_out_bcast_pkts": true,
 		"device_cpu_percent": true, "device_mem_percent": true,
 		"device_temp_celsius": true, "device_bgp_peer_state": true,
-		"device_bgp_fsm_transitions": true,
+		"device_bgp_fsm_transitions": true, "device_bgp_peer_admin_status": true,
 	}
 	// Interface families with NO gNMI source: SNMP keeps them on the very same
 	// device. If one of these ever gains an Owner the device loses it outright.

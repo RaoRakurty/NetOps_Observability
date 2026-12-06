@@ -30,7 +30,7 @@ exactly one transport per device.
 | `device_if_*` | SNMP | gNMI interface coverage is a strict subset of SNMP here. No VLANs, loopbacks or sub-interfaces, and speed and admin-state parity is not proven |
 | `device_cpu_percent` | SNMP | The SNMP floor already reads it from HOST-RESOURCES-MIB |
 | `device_temp_celsius` | SNMP | The SNMP floor already reads it from ENTITY-SENSOR-MIB |
-| `device_bgp_peer_state`, `device_bgp_fsm_transitions`, `device_bgp_pfx_in` | gNMI on a device labelled `gnmi: "true"`, SNMP everywhere else | BGP4-MIB is IPv4-only and thin on some platforms |
+| `device_bgp_peer_state`, `device_bgp_peer_admin_status`, `device_bgp_fsm_transitions`, `device_bgp_pfx_in` | gNMI on a device labelled `gnmi: "true"`, SNMP everywhere else | BGP4-MIB is IPv4-only and thin on some platforms |
 | `device_isis_adj_state`, `device_isis_adj_hold_seconds`, `device_isis_lsp_count`, `device_isis_spf_runs_total`, `device_isis_area` | gNMI | No SNMP source is configured for IS-IS |
 | `device_mem_percent` on Nokia SR Linux | gNMI | The platform has no SNMP source for it |
 
@@ -116,10 +116,10 @@ platform's paths ship.
 |---|---|---|
 | `oc-interfaces` | OpenConfig interface counters, oper-status, admin-status | sample, 30s |
 | `oc-cpu` | OpenConfig per-core CPU utilisation | sample, 30s |
-| `oc-bgp` | OpenConfig session-state, established-transitions, per-AFI prefixes received | on-change, 30s heartbeat |
+| `oc-bgp` | OpenConfig session-state, established-transitions, per-AFI prefixes received, neighbor `enabled` (admin status) | on-change, 30s heartbeat |
 | `srl-interfaces` | SR Linux native interface statistics, oper-state, admin-state | sample, 30s |
 | `srl-cpu` | SR Linux control CPU, memory and temperature | sample, 30s |
-| `srl-bgp` | SR Linux native BGP session-state | on-change, 30s heartbeat |
+| `srl-bgp` | SR Linux native BGP session-state, established-transitions, neighbor `admin-state` | on-change, 30s heartbeat |
 | `srl-isis` | SR Linux IS-IS adjacency state | on-change, 30s heartbeat |
 | `srl-isis-db` | SR Linux IS-IS LSP count, SPF runs, area id | sample, 60s |
 | `srl-isis-timers` | SR Linux IS-IS adjacency remaining hold time | sample, 30s |

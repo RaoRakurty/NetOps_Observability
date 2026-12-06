@@ -24,8 +24,8 @@ import (
 //
 // Sources (numeric OIDs compiled with snmptranslate):
 //
-//	cisco-bgp-peer3  CISCO-BGP4-MIB cbgpPeer3Table   9.9.187.1.2.9.1   VrfName .4, State .5, RemoteAs .13   {VrfId, Type, Addr}
-//	cisco-bgp-peer2  CISCO-BGP4-MIB cbgpPeer2Table   9.9.187.1.2.5.1   State .3, RemoteAs .11 (default VRF, v4+v6; SONiC's only BGP table)
+//	cisco-bgp-peer3  CISCO-BGP4-MIB cbgpPeer3Table   9.9.187.1.2.9.1   VrfName .4, State .5, AdminStatus .6, RemoteAs .13   {VrfId, Type, Addr}
+//	cisco-bgp-peer2  CISCO-BGP4-MIB cbgpPeer2Table   9.9.187.1.2.5.1   State .3, AdminStatus .4, RemoteAs .11 (default VRF, v4+v6; SONiC's only BGP table)
 //	nokia-bgp        TIMETRA-BGP-MIB tBgpPeerNgTable 6527.3.1.2.14.4.7.1  ConnState .59, PeerAS4Byte .66  {vRtrID, Type, Addr} + vRtrName join
 //	huawei-bgp       HUAWEI-BGP-VPN-MIB              2011.5.25.177.1.1  AddrFamily VrfName .6; hwBgpPeerTable RemoteAs .2, State .5
 //	viptela-bgp      VIPTELA-OPER-BGP               41916.14.3.1      As .2, State .10 (ZERO-based)     {VpnId, PeerAddr}
@@ -41,6 +41,22 @@ import (
 // emitted with a `vrf` label — the label the gNMI lane already carries.
 // Not forwarded to the correlation bus (its BGP identity is device:peer, which
 // would merge one peer IP from two VRFs; tracker follow-up).
+//
+// Admin status (significance PR 5c-go, owner D8 2026-12-06): stop(1)/start(2),
+// emitted as device_bgp_peer_admin_status with the same labels as the peer's
+// state, only when the agent answered a valid value. Read best-effort beside the
+// state, like RemoteAs: a missing column leaves the admin status unknown, never
+// the peer dropped.
+//   - cbgpPeer2AdminStatus (.4) is in the vendored MIB index (enum stop/start).
+//   - cbgpPeer3AdminStatus (.6) is NOT in the index (cbgpPeer3 is absent from
+//     it): its column follows cbgpPeer2's layout shifted by the two VRF columns,
+//     which the State .5 and RemoteAs .13 columns already read here pin. doc_claimed.
+//   - SONiC's snmp-subagent implements cbgpPeer2State only, so a SONiC peer has
+//     no admin status over SNMP: the column answers nothing and none is emitted.
+//   - Nokia SR OS tBgpPeerNgShutdown (.6) exists, but its textual convention is
+//     not resolved in the vendored index (no enum), so it is not read: SR OS
+//     admin status comes from BGP4-MIB bgpPeerAdminStatus (generic profile) for
+//     the base instance only. Huawei and Viptela: no admin column read.
 
 var bgp4PeerState = []int{1, 3, 6, 1, 2, 1, 15, 3, 1, 2}
 
@@ -61,6 +77,7 @@ type bgpVRFPeer struct {
 	VRF      string
 	Peer     string
 	State    int64 // 1 idle … 6 established
+	Admin    int64 // BGP4-MIB convention: 1 stop, 2 start; 0 = unknown (not emitted)
 	RemoteAS int64 // 0 = unknown
 }
 
@@ -117,6 +134,20 @@ func inetFromArcs(arcs []int) (string, int, bool) {
 
 func bgpStateOK(n int64) bool { return n >= 1 && n <= 6 }
 
+// bgpAdminOf reads an admin-status cell: stop(1) / start(2), the CISCO-BGP4-MIB
+// enum (the same as BGP4-MIB bgpPeerAdminStatus). Anything else — a missing
+// row, a non-integer, an out-of-range value — is unknown (0), never guessed.
+func bgpAdminOf(cells map[string]berVal, idx string) int64 {
+	v, has := cells[idx]
+	if !has || !isIntegerTag(v.tag) {
+		return 0
+	}
+	if n := v.int(); n == 1 || n == 2 {
+		return n
+	}
+	return 0
+}
+
 type bgpEnv struct {
 	walk walkFn
 	addr string
@@ -141,7 +172,8 @@ func readCiscoPeer3(ctx context.Context, e bgpEnv) (*bgpVRFReading, error) {
 	if err != nil || len(states) == 0 {
 		return nil, err
 	}
-	names, _, _ := e.walk(ctx, e.addr, e.cr, oidPlus(cbgpPeer3Entry, 4), e.max) // best-effort: unnamed → by id
+	names, _, _ := e.walk(ctx, e.addr, e.cr, oidPlus(cbgpPeer3Entry, 4), e.max)  // best-effort: unnamed → by id
+	admins, _, _ := e.walk(ctx, e.addr, e.cr, oidPlus(cbgpPeer3Entry, 6), e.max) // best-effort: unknown → not emitted
 	ases, _, _ := e.walk(ctx, e.addr, e.cr, oidPlus(cbgpPeer3Entry, 13), e.max)
 	r := newBGPReading(bgpSrcCiscoP3)
 	r.Truncated = trunc
@@ -167,6 +199,7 @@ func readCiscoPeer3(ctx context.Context, e bgpEnv) (*bgpVRFReading, error) {
 		}
 		p := r.peer(vrf, peer)
 		p.State = v.int()
+		p.Admin = bgpAdminOf(admins, idx)
 		if av, has := ases[idx]; has && isIntegerTag(av.tag) {
 			p.RemoteAS = av.int()
 		}
@@ -179,6 +212,7 @@ func readCiscoPeer2(ctx context.Context, e bgpEnv) (*bgpVRFReading, error) {
 	if err != nil || len(states) == 0 {
 		return nil, err
 	}
+	admins, _, _ := e.walk(ctx, e.addr, e.cr, oidPlus(cbgpPeer2Entry, 4), e.max) // best-effort: SONiC answers none
 	ases, _, _ := e.walk(ctx, e.addr, e.cr, oidPlus(cbgpPeer2Entry, 11), e.max)
 	r := newBGPReading(bgpSrcCiscoP2)
 	r.Truncated = trunc
@@ -194,6 +228,7 @@ func readCiscoPeer2(ctx context.Context, e bgpEnv) (*bgpVRFReading, error) {
 		}
 		p := r.peer(defaultVRF, peer)
 		p.State = v.int()
+		p.Admin = bgpAdminOf(admins, idx)
 		if av, has := ases[idx]; has && isIntegerTag(av.tag) {
 			p.RemoteAS = av.int()
 		}
@@ -395,6 +430,10 @@ func bgpVRFLines(device string, r *bgpVRFReading, now int64) []string {
 	var out []string
 	for _, k := range keys {
 		p := r.Peers[k]
+		if p.Admin != 0 { // before the state, the order the generic poller uses
+			out = append(out, fmt.Sprintf(`device_bgp_peer_admin_status{device=%q,peer=%q,vrf=%q,mib=%q} %d %d`,
+				device, p.Peer, sanitizeLabel(p.VRF), r.Source, p.Admin, now))
+		}
 		out = append(out, fmt.Sprintf(`device_bgp_peer_state{device=%q,peer=%q,vrf=%q,mib=%q} %d %d`,
 			device, p.Peer, sanitizeLabel(p.VRF), r.Source, p.State, now))
 		if p.RemoteAS > 0 {

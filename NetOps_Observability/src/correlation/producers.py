@@ -100,10 +100,23 @@ INTERFACE_METRIC_KINDS: dict[str, str] = {
     "device_if_oper_status": "if_state_anomaly",
     "device_if_admin_status": "if_state_anomaly",
 }
-# Interface metrics collected and counted but NEVER scored: vManage reports
-# loopback / system interface speed flipping 10 <-> 1000 Mbps (1,752 high/crit
-# "anomalies" in 7 lab days); a speed change is configuration, not a fault.
-UNSCORED_INTERFACE_METRICS: frozenset[str] = frozenset({"device_if_speed"})
+# RCA-family metrics collected and counted (corr_metrics_not_scored_total, /healthz
+# ingest.metrics_not_scored) but NEVER scored:
+#  * device_if_speed — vManage reports loopback / system interface speed flipping
+#    10 <-> 1000 Mbps (1,752 high/crit "anomalies" in 7 lab days); a speed change
+#    is configuration, not a fault (3.7.0).
+#  * device_bgp_peer_admin_status — BGP4-MIB bgpPeerAdminStatus stop(1)/start(2)
+#    (significance PR 5c-go, owner D8 2026-12-06). Collected so a later stage-[1]
+#    admin memory can tell an operator-stopped peer from a broken one; until that
+#    engine change it is accepted and counted only. Scored, an admin toggle would
+#    be a `bgp_state_anomaly` and a stop would read as a failure.
+UNSCORED_METRICS: frozenset[str] = frozenset({
+    "device_if_speed",
+    "device_bgp_peer_admin_status",
+})
+# The name main.handle_metric imports (from 3.7.0, when speed was the only
+# member). The same set, not a subset: one early return covers both.
+UNSCORED_INTERFACE_METRICS: frozenset[str] = UNSCORED_METRICS
 # Traffic-volume kinds are CONTEXT (owner 2026-11-24): capped at warn here, and a
 # component made only of them opens no object (engine.VOLUME_CONTEXT_KINDS).
 VOLUME_KINDS: frozenset[str] = frozenset({"if_metric_anomaly", "flow_volume_anomaly"})
@@ -329,6 +342,10 @@ EMITTED_KINDS: frozenset[str] = frozenset({
     # tracker 380: the device-lane link/adjacency recoveries, reported as clears like
     # every other lane's (emit.clear_when). build_nodes skips them.
     "link_state_change_clear", "bgp_adjacency_change_clear", "ospf_adjacency_change_clear", "isis_adjacency_change_clear", "routing_adjacency_change_clear", "vtep_state_change_clear",
+    # A4 proactive checks PROMOTABLE (significance PR 5b; proactive.PROMOTABLE_KINDS,
+    # pinned by test_proactive_checks_a4): the polled OSPF check owns the kind (D7).
+    # Emitted only while the check is live; the shadow kinds stay unregistered.
+    "ospf_adjacency_not_full", "ospf_adjacency_not_full_clear",
     # generic-alarm keystone (#80 §4)
     "device_alarm",
     # metric episodes (main.py metric_identity + C6 flow). 3.7.0 kind split (owner

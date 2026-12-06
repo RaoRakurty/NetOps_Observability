@@ -896,7 +896,10 @@ _ROWS: tuple[KindRow, ...] = (
         severity="A4 check (proactive.py)", authority=(Source.METRIC.value, Source.SYSLOG.value),
         scope="session", evidence="RFC 2328 §10.1 neighbour states", confidence=Confidence.MEDIUM,
         fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_proactive_checks_a4.py",
-        dwell="A4 dwell (P)", note="shadow until PR 5"),
+        dwell="A4 dwell (P)",
+        note=("promotable since PR 5b on the polled lane only (D7; the syslog twin stays "
+              "shadow): 2-Way never bad (C21), 600 s restart grace (D5), re-asserted every "
+              "300 s while held (D4); template capped at suspected")),
     _fault(
         "pcs_deskew_fault", lifecycle=Lifecycle.POINT, prerequisite="",
         severity="port rule severity", authority=(Source.SYSLOG.value,), scope="interface",
@@ -1330,7 +1333,9 @@ class ShadowDecision:
 #: CORR_SIGNIFICANCE is on (engine.EngineConfig.config_hash). 1 = PR 4b (the stage
 #: [5] opening rule, the Problem basis, D14). 2 = PR 4c (stage [8]). 3 = PR 4d (stage
 #: [6]: zero-required hypotheses hidden, conditional first steps, the D13 anchor).
-SIGNIFICANCE_RULES_REV: int = 3
+#: 4 = PR 5b (the OSPF polled A4 check promotable, its capped flag-on template, and
+#: `first_fault_at` of a sustained row read from `attrs.dwell_onset`).
+SIGNIFICANCE_RULES_REV: int = 4
 
 #: `SignificanceState.current` values (design: "Problems · Under watch · Needs
 #: classification"). The basis is one of PROBLEM_BASES when current is "problem",
@@ -1491,6 +1496,37 @@ def _fault_seen(r: Reading, rank: int) -> bool:
     return r.correlation_eligible and r.cls is SemanticClass.FAULT and rank >= _SEV_RANK[Severity.WARN]
 
 
+#: Bound on the `attrs.dwell_onset` string read (an ISO-8601 instant is ~32 chars).
+_DWELL_ONSET_MAX = 64
+
+
+def _dwell_onset(s: Signal) -> datetime | None:
+    """The onset an A4 signal names in `attrs.dwell_onset` (significance PR 5a, D3:
+    the signal is stamped at the FIRE time). Untrusted attrs: only a bounded,
+    timezone-aware ISO instant no later than the signal's own time is believed."""
+    raw = s.attrs.get("dwell_onset") if isinstance(s.attrs, dict) else None
+    if not isinstance(raw, str) or not raw or len(raw) > _DWELL_ONSET_MAX:
+        return None
+    try:
+        onset = datetime.fromisoformat(raw)
+    except ValueError:
+        return None
+    if onset.tzinfo is None or onset > s.ts:
+        return None
+    return onset
+
+
+def _fault_time(r: Reading, s: Signal) -> datetime:
+    """When the fault a signal reports began, for `first_fault_at`. A sustained-state
+    (A4) row is stamped when its dwell was satisfied, so its fault began at the
+    `dwell_onset` it names (PR 5b); every other row at its own time."""
+    if r.sustained_state:
+        onset = _dwell_onset(s)
+        if onset is not None:
+            return onset
+    return s.ts
+
+
 def _debug_probe(s: Signal) -> bool:
     """A debug-only probe never counts toward a decision (design: 'debug and
     self-probes never count'). Stage [1] keeps them out of the live window; this
@@ -1521,7 +1557,9 @@ def decide(nodes: Sequence[NodeLike], has_edge: bool, open_floor: int) -> Decisi
     skipped.
 
     Timestamps (from this window's signals): `first_fault_at` = the earliest
-    opening-eligible fault; `first_impact_at` = the earliest signal of an impact
+    opening-eligible fault (for a sustained-state A4 row, the `attrs.dwell_onset` it
+    names — PR 5b — so the fault time is the onset and `problem_since` the fire
+    time); `first_impact_at` = the earliest signal of an impact
     that was measured (persisted ≥ 120 s); `problem_since` (a Problem only) = the
     earliest moment any holding basis held — a hard or sustained signal's own time,
     or the first impact signal at or past the 120 s persistence."""
@@ -1566,7 +1604,12 @@ def decide(nodes: Sequence[NodeLike], has_edge: bool, open_floor: int) -> Decisi
                     sustained_at = _earliest(sustained_at, next(
                         s.ts for s in sigs if _sustained(r0, _SEV_RANK.get(s.severity, 0))))
                 unknown_crit = unknown_crit or _unknown_crit(r0, rank)
-                if _fault_seen(r0, rank):
+                if _fault_seen(r0, rank) and r0.sustained_state:
+                    # PR 5b: an A4 row's fault began at its dwell onset.
+                    fault_at = _earliest(fault_at, min(
+                        _fault_time(r0, s) for s in sigs
+                        if _fault_seen(r0, _SEV_RANK.get(s.severity, 0))))
+                elif _fault_seen(r0, rank):
                     fault_at = _earliest(fault_at, next(
                         s.ts for s in sigs if _fault_seen(r0, _SEV_RANK.get(s.severity, 0))))
         impact_ts: list[datetime] = []
@@ -1584,7 +1627,7 @@ def decide(nodes: Sequence[NodeLike], has_edge: bool, open_floor: int) -> Decisi
                 sustained_at = _earliest(sustained_at, s.ts)
             unknown_crit = unknown_crit or _unknown_crit(r, rank)
             if _fault_seen(r, rank):
-                fault_at = _earliest(fault_at, s.ts)
+                fault_at = _earliest(fault_at, _fault_time(r, s))
             if r.impact_bearing and r.cls in _FAULTISH:
                 impact_ts.append(s.ts)
         if impact_ts:

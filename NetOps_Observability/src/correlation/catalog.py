@@ -4101,11 +4101,62 @@ SIGNIFICANCE_ANCHORS: dict[str, str] = {
     "sig.ent.wan-edge.congestion": "if_util_high",
 }
 
+#: Significance PR 5b (stage [6], flag CORR_SIGNIFICANCE): templates that exist ONLY
+#: in the flag-on catalog — one per promoted A4 check that has a signature
+#: (proactive.PROMOTABLE). Never in BUILTIN_TEMPLATES: that would move the flag-off
+#: catalog version `cat-27e5adfadf2b` and with it FIXTURE_GOLDEN. Each is capped
+#: below CONFIRMED: a sustained-state reading is the box's own polled state, and while
+#: CORR_ORIGIN_OBSERVER is off that box's syslog would count as a second observer.
+SIGNIFICANCE_TEMPLATES: tuple[dict, ...] = (
+    {
+        # Moved from proactive.PROACTIVE_TEMPLATES (PR 5b): the OSPF polled check
+        # (`proactive.ospf.nbr_state_not_full`, D7: the lane that owns the kind).
+        "id": "sig.ent.access.ospf-adjacency-stuck",
+        "title": "OSPF adjacency stuck short of FULL",
+        "domain": "ent.access",
+        "allow_root_cause_confirmed": False,
+        "confirm_cap_reason": (
+            "confirmed capped to suspected: the adjacency's own polled state says it "
+            "stayed short of FULL, but why (MTU, area/authentication, a one-way link) "
+            "needs both ends' configuration or the interface's own counters — and one "
+            "device's polled state and its own log are one observer "
+            "(allow_root_cause_confirmed=false)"),
+        "requires": [
+            {"kind": "ospf_adjacency_not_full", "entity_type": "device"},
+            {"kind": "if_errors|if_discards|if_crc|if_state_anomaly|device_resource_saturation|link_state_change",
+             "optional": True},
+            {"kind": "device_config_change", "optional": True},
+        ],
+        # The polled lane owns the kind (device telemetry); the syslog twin stays
+        # shadow (D7).
+        "required_modalities": ["device_telemetry"],
+        "discriminators": [
+            {"absent": {"kind": "link_state_change"}, "within_s": 300,
+             "else_prefer": "sig.ent.access.local-link-fault"},
+        ],
+        "direction_expect": "control-plane -> route -> service",
+        "operator_phrase": (
+            "This OSPF neighbour has stayed short of FULL for the whole dwell and is "
+            "still there — not a bounce, and not the 2-Way state DROthers keep. An "
+            "adjacency that stays short of FULL is usually MTU, an "
+            "area/authentication mismatch or a one-way link."),
+        "verdict": {
+            "owner": "netops", "layer": "L3 (IGP)",
+            "first_steps": [
+                "Read the neighbor state on both ends — EXSTART/EXCHANGE means MTU, INIT means our hellos are not being heard back",
+                "Compare ip mtu, area id, network type, hello/dead timers and authentication on both interfaces",
+                "Check the interface for one-way loss (errors on one side only) before assuming a protocol misconfiguration",
+            ],
+        },
+    },
+)
+
 
 def apply_significance_catalog(raw: list[dict]) -> list[dict]:
     """Significance PR 4d (stage [6], flag CORR_SIGNIFICANCE): the template edits the
     flag-on catalog carries — the conditional first steps (SIGNIFICANCE_STEP_NEEDS)
-    and the D13 anchor (SIGNIFICANCE_ANCHORS). Templates are located by id, clauses
+    and the D13 anchor (SIGNIFICANCE_ANCHORS) — plus, since PR 5b, the flag-on-only
+    templates of promoted A4 checks (SIGNIFICANCE_TEMPLATES, appended). Templates are located by id, clauses
     by kind; a target that is missing raises, so a renamed template is a build break,
     not a silently dropped edit. Pure: returns new dicts, never mutates `raw`."""
     seen: set[str] = set()
@@ -4134,6 +4185,13 @@ def apply_significance_catalog(raw: list[dict]) -> list[dict]:
     missing = sorted((set(SIGNIFICANCE_STEP_NEEDS) | set(SIGNIFICANCE_ANCHORS)) - seen)
     if missing:
         raise ValueError(f"apply_significance_catalog: templates not in the catalog: {missing}")
+    # PR 5b: the flag-on-only templates, appended after the edited built-ins. An id
+    # already present is a build break, never a silent shadowing.
+    ids = {str(t.get("id", "")) for t in out}
+    clash = sorted(str(t["id"]) for t in SIGNIFICANCE_TEMPLATES if t["id"] in ids)
+    if clash:
+        raise ValueError(f"apply_significance_catalog: flag-on template ids clash: {clash}")
+    out.extend(dict(t) for t in SIGNIFICANCE_TEMPLATES)
     return out
 
 

@@ -390,6 +390,10 @@ OTHER_LANE_KINDS = frozenset({
     # → main.metric_identity). Its SIGNAL-lane twins, ospf_adjacency_change and
     # isis_adjacency_change, are rule-owned and stay that way.
     "igp_state_anomaly",
+    # significance PR 5b: the A4 plane's promoted OSPF polled check
+    # (proactive.ospf.nbr_state_not_full, proactive.PROMOTABLE_KINDS), owned by
+    # the proactive lane (collection_path "proactive_check"), no parser rule.
+    "ospf_adjacency_not_full", "ospf_adjacency_not_full_clear",
     "ipsec_tunnel_status", "ipsec_underlay_status", "lb_4xx_high", "lb_5xx",
     "lb_target_unhealthy", "probe_loss", "probe_rtt_anomaly",
     "synthetic_cert_expired", "synthetic_cert_expiring", "synthetic_dns_fail",

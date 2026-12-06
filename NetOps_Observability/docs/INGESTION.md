@@ -396,8 +396,10 @@ pair is still served by exactly one transport — and then one `event-jq` stage
 that explodes multi-value events to one metric each, admits only the families in
 `rcaMetricFamilies` (`src/backend/collectors/metric_events.go` — a test asserts
 the two lists are identical), and refuses any sample that could not ground a
-signal. Today that leaves the gNMI-OWNED families: BGP session state and
-transitions, IS-IS adjacency state (the `igp` family, admitted by tracker 222
+signal. Today that leaves the gNMI-OWNED families: BGP session state,
+transitions and peer admin status (OpenConfig `enabled` / SR Linux `admin-state`,
+mapped to BGP4-MIB `bgpPeerAdminStatus` stop 1 / start 2; significance PR 5c-go —
+the engine counts it and does not score it yet), IS-IS adjacency state (the `igp` family, admitted by tracker 222
 together with its OSPF twin on the SNMP side), and Nokia SR Linux memory. CPU and
 temperature stay SNMP-owned; per-AFI BGP prefixes and the four IS-IS DEPTH series
 (LSP count, SPF runs, area, adjacency hold) are canonical for VictoriaMetrics but
