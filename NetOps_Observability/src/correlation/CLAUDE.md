@@ -72,6 +72,19 @@ WAF / proxy `sig.ent.security.*` templates read NETWORK faults and stay). Stage 
 (`device_config_change` from syslog / trap) are untouched. The generic verdict gate below
 (`verdict_attr`) stays as registry machinery no class declares today. Proof:
 `test_security_decouple_312.py`.
+**The controller lane: stored, never windowed (tracker 532 b, 2026-12-06).** The rule above did
+not reach `netops.controller_events`, where vManage's failed AAA logins and UTD / IPS /
+zone-firewall alarms arrived as `controller_alarm` (a failed login at `high` could open an object
+alone). The connectors now type every controller-relayed security record with a closed kind —
+`security_login_failure` (vManage `system-aaa-login-fail`, a failed login in its audit log) or
+`security_alarm` (the 14 UTD / ZBFW rules and `aaa_Admin_Password_Change`; the generic webhook
+accepts both) — and stage [1] `main.handle_controller_event` writes the `corr_signals` row (the
+event feed keeps the record) and then returns before `buffer_signal` for any kind in
+`controller_events.CONTROLLER_SECURITY_KINDS` (and its `_clear`), counted
+`corr_controller_security_withheld_total{kind}`: never a node, never part of an object, at any
+severity. Both registry rows are `correlation_eligible=False`, HIDDEN, rca NONE. The same
+"kept, not windowed" seam as the lane's BGP never-established rule. No template, gate or constant
+moved: ENGINE_SEMVER does not move. Proof: `test_controller_security_kinds_532.py`.
 
 **Security PR0 (owner decisions 2026-12-02, ENGINE_SEMVER 3.11.0, INVARIANTS §42).** The
 review found 494 of the lab's 496 CONFIRMED objects were `threat-signal-story`, mostly on
@@ -477,7 +490,7 @@ the window filters (e.g. M:8157-8161).
 
 **Significance registry (significance PR 3, owner decisions 2026-12-05, tracker 520; SHADOW).**
 `significance.py` is the typed per-kind registry of the approved design: one `KindRow` for
-every kind any lane can put on the spine (130 rows; a `<kind>_clear` reads its base row as a
+every kind any lane can put on the spine (132 rows; a `<kind>_clear` reads its base row as a
 derived CLEAR). Protocol truth per row: `cls` (fault | degradation | activity | context |
 unknown | clear), `prerequisite`, `lifecycle` (the clear rule), `required_attrs`, `rca`
 (anchor | support | context | none — "may anchor", the stage [7] gate still decides).
@@ -495,8 +508,10 @@ themselves (coverage.EMITTED_KINDS, producers.RULES + clear_when, CLOUD_KINDS, t
 controller entity table + Go `nms/generic.go genericKinds` + `wireless_events.go` with
 clears, A4 checks, wireless onboarding, synthetic / app-edge / app-identity) and fails
 naming what to add; it also pins the design's representative rows, the digest, and that
-every row declares a fixture (8 owed, listed). D13 (congestion template unanchored; a lone
-probe_loss ranks it 0.5) is recorded, fixed in PR 4d (stage [6]). D14
+every row declares a fixture (8 owed, listed). D13 (congestion template unanchored and needing
+`if_util_high`, which no producer emits, so loss beside drops headlined it at 0.55): with
+`CORR_SIGNIFICANCE` on, the catalog anchors that clause (PR 4d, stage [6], §4); off it is
+unchanged. D14
 (`cloud_bgp_session_up` / `cloud_vpn_tunnel_up` are CLEAR rows under non-`_clear` names):
 with `CORR_SIGNIFICANCE` on `build_nodes` skips them (`significance.CLEAR_ROW_KINDS`); off
 they are still live nodes; the rename is tracker 528. Stage [5] rule and shadow: §2.
@@ -571,20 +586,21 @@ count, so replica k owns partition k of every topic (scale-correlation.md:9-22).
   at crit; promotion needs tenant policy, PR 9) · under_watch; plus `first_fault_at`,
   `first_impact_at`, `problem_since` from the window's own signals. **ON:** run_window runs it
   AFTER the four legacy gates (ANDed, never instead: the admin-port rule is not subsumed, so
-  flag-on objects ⊆ flag-off objects, tier and top hypothesis unchanged); not opening →
+  flag-on objects ⊆ flag-off objects, tier never higher; the top hypothesis moves only by
+  the stage [6] D13 anchor, §4); not opening →
   `continue`, counted `corr_significance_not_opened_total` on cohort touch; a raise is counted
   (`corr_significance_errors_total`) and the object opens with no state (never lose an
   incident). The opened object carries `ObjectSnapshot.significance` (`SignificanceState`:
   current under_watch | needs_classification | problem, basis, three timestamps); `current` +
   `basis` are a top-level `"significance"` block in the hypotheses blob and a
   `"significance"` leaf in the material hash, both PRESENT-ONLY (Under watch → Problem
-  re-versions); the timestamps reach the corr_objects columns in PR 4c. The storm aggregate
-  is under_watch. **OFF:** state is None everywhere, so every object is byte-identical to
+  re-versions); stage [8] folds it into the seven Problem columns (PR 4c, §6). The storm
+  aggregate is under_watch. **OFF:** state is None everywhere, so every object is byte-identical to
   3.12.0 except the semver leaf — proven against a baseline the 3.12.0 engine wrote
   (`fixtures/significance/offparity_baseline.json` via `significance_offparity.py`; catalog
   fixtures warn + high, golden wire, the adversarial windows). Continuation is unchanged
   (`find_continuation` scans OPEN_OBJECTS only). The 20 adversarial fixtures of the design are
-  `test_significance_adversarial.py` (3 and 19 are stage [6], PR 4d; C5/C6/C7/C10 are
+  `test_significance_adversarial.py` (3 and 19 are stage [6], PR 4d, §4; C5/C6/C7/C10 are
   `xfail(strict)`). Gauge `corr_significance_enabled`; healthz `significance.in_engine_hash`.
 - **Significance shadow (PR 3, decides nothing).** For every cohort-touched component,
   `engine._significance_shadow` counts the live decision (`_opens_live`: the same gates as the
@@ -706,7 +722,12 @@ M:1420). 149 templates, 103 enabled (3.12.0 removed the exposure and hardening-d
 - `context_story` (owner D2, 2026-11-11): co-occurrence on one node, not a cause. No
   template carries it since 3.12.0 (the exposure / hardening-drift stories were the only
   ones); the rule is pinned on a synthetic template (test_owner_decisions_d1_d3.py).
-- `verdict{owner, layer, first_steps}`.
+- `verdict{owner, layer, first_steps, step_needs}`. `step_needs` (significance PR 4d):
+  `StepNeed{index, needs: Clause}` makes a first step CONDITIONAL — emitted only while some
+  signal satisfies `needs` (`scoring.conditional_steps`). Validated: index in range and
+  unique, the clause never anchor / optional / context, never every step gated. Its kinds
+  are in the tracker-167 kind index, so the analytic score stays exact. Empty on every
+  flag-off template, and the version hash drops it when empty.
 - Narration: `seams`, `operator_phrase`, `manager_phrase`, `blast_radius`,
   `false_positives`, `causal_chain`.
 - Declared but read nowhere: `within_s`, `applies_when`, `direction_expect` [lead].
@@ -734,6 +755,24 @@ M:1420). 149 templates, 103 enabled (3.12.0 removed the exposure and hardening-d
    capped at suspected (`score_template` applies the same cap as
    `allow_root_cause_confirmed=false`). Confidence numbers are never touched. The
    seam-affinity tie-break re-orders only the leading run of the leader's own class.
+6a. **Significance PR 4d (stage [6], `Catalog.significance`, flag `CORR_SIGNIFICANCE`,
+   default OFF).** `builtin_catalog()` follows the flag (`significance=` overrides) and ON
+   returns `apply_significance_catalog` (pure, targets by id, a missing target raises):
+   `ospf-adjacency-flap` step 2 (EXSTART/MTU) needs `ospf_adjacency_not_full` (kind-level:
+   no closed attr carries the neighbour state, plan C4), and D13 anchors
+   `wan-edge.congestion` on `if_util_high`. ON, after scoring, `rank` drops every
+   hypothesis whose `required_met` (required clauses satisfied; set by `score_template`, 0
+   on the analytic and structure-refusal rows, never in `to_dict`) is 0 — even a forced
+   competitor, and the structure-gate refusal row goes with it (plan decision 0.4). A
+   surviving row keeps its place, so the top hypothesis is unchanged except the D13
+   delta; with nothing left the result is undetermined, no hypotheses, no
+   `evidence_missing`. The catalog flag is a `|significance` marker in the version hash
+   only when true (flag-off pin `cat-27e5adfadf2b`). run_window counts a config/catalog
+   flag disagreement (`corr_significance_catalog_mismatch_total`), never raises: refusing
+   would drop the window's incidents, and both halves are recorded on the object. The
+   rank-memo codec rebuilds `required_met` (len(required) − len(missing)) and a
+   dropped-step mask exactly. Proof: `test_significance_stage6.py`, adversarial 3, 19 and
+   the D13 window (`10-partial-loss-latency/e`). Rules revision 3.
 7. **Top < CONFIDENCE_FLOOR 0.3 → `undetermined`**, with `evidence_missing` from the 2
    nearest templates. No forced root cause, ever (SC:1050-1086).
 
@@ -880,6 +919,34 @@ priority queue (evidence_plane.py).
 - Outside every hash: `layer_coverage`, `app_impact`, `attribution`. Path attribution
   never touches the verdict (E:2894, E:3539).
 
+**Significance columns (PR 4c, `CORR_SIGNIFICANCE` on; `SIGNIFICANCE_RULES_REV` 2, 3 since PR 4d).** The
+seven Problem columns of PR 4a (`significance.SIGNIFICANCE_COLUMNS`: `significance_current`,
+`significance_peak`, `problem_basis`, `reclass_reason`, `problem_since`, `first_fault_at`,
+`first_impact_at`) are history, which a frozen snapshot does not hold, so they are folded in
+main: `main._significance_fold(reg, snap)` → `significance.fold_significance`, kept on the
+REGISTRATION as `reg["sig"]` (a continuation adoption reuses the dict, so it keeps it). The
+peak never falls (under_watch < needs_classification < problem); the three timestamps are
+minima across versions; `reclass_reason` names the latest change of `current` and stays
+until the next one (corr_current is latest-row-wins): `registry_revision` when another engine
+version evaluated the previous state, else `evidence_added` (rose) / `evidence_aged` (fell);
+`refuted` / `planned_maintenance` are reserved for PR 6. A version whose decision raised
+writes an empty current / basis and keeps the history. Folded once per WRITTEN row — new
+object, re-version, heartbeat touch, the three terminal persists and the handoff flush, never
+a damped cycle — and passed through `to_object_row(significance=)` (keys only when given) and
+`_touch_current(significance=)`: `_persist_snapshot` copies them onto corr_current from the
+row (`CORR_CURRENT_SIGNIFICANCE_FIELDS`, a separate tuple: `CORR_CURRENT_FIELDS` is pinned),
+the touch carries them itself, since a touch row without them would blank the columns. The
+ownership seed (tracker 155) also selects them with the flag on (`_SEED_SIGNIFICANCE_COLUMNS`,
+validated by `_seed_significance`: closed vocabularies, epoch-ms timestamps, peak ≥ current)
+and seeds `reg["sig"]`, so an adopted identity continues its peak and minima. Replay
+(`StoredObject.significance()`) compares `current` and `basis`, and replays an object that
+carries the block under `EngineConfig(significance=True)` when the caller passes no config.
+**OFF:** no snapshot has a state and no registration a fold, so no row carries a key; the
+scripted persist sequence (new, re-version, touch, cap close, quiesce close; one and two
+tenants) gives the PR 4b rows and dedup tokens byte for byte, and `_seed_sql` is the PR 4b
+string (`test_significance_fold.py`, `significance_persist_script.py` run in a fresh
+interpreter: the engine's per-tenant state outlives a run).
+
 **Narration** per hypothesis (SC:196-253): phrases, blast radius, false positives,
 seams, causal chain, owner, first_steps.
 Owner ∈ netops | carrier | cloud_provider | app_team | colo_provider | isp |
@@ -926,9 +993,11 @@ plane are). Prove it with fixtures.
 test_engine_complexity, test_confirmability, test_coverage, test_p2_rank_memo,
 test_p3_equivalence, test_fidelity_weighting_a7, test_no_module_global_leakage,
 test_significance_registry (a new kind on any lane needs a registry row), test_significance_shadow,
+test_significance_stage6,
 test_significance_adversarial (flag-off byte identity against the 3.12.0 baseline; regenerate
 `fixtures/significance/offparity_baseline.json` only by running `significance_offparity.py` on
-the PRE-change tree).
+the PRE-change tree), test_significance_fold (stage [8] columns; its flag-off persist digest was
+produced by `significance_persist_script.py` on the PR 4b tree — regenerate only there).
 
 **New lane:** follow data-contract §6, KIND_MODALITY and the coverage gate. If scoring
 reads a new attrs key, add it to the rank_memo projection (rank_memo.py:935-965).
@@ -1057,12 +1126,21 @@ The rig gate is `scripts/scale-miniladder.py` t-storm-2.5k (INVARIANTS.md §10).
   ACTIVITY kinds arrive at info: `login_activity`, `ipsec_rekey`, `tloc_change`,
   `bfd_admin_down` (RFC 5880 AdminDown — vManage event, polled session table, BFD-STD trap
   diag 7, NX-OS reason, and Viptela's trap/syslog only for `new-state:admin-down` or the on-demand
-  tunnel idle teardown `ondemand-idle-timeout-delete` — `bfd-deleted` alone stays a fault, tracker 532 d) and `controller_activity` (omp-policy, FIB updates, a session
-  mid-transition). They are `producers.EMITTED_KINDS` + `coverage.INTENTIONAL_BLIND`; no
+  tunnel idle teardown `ondemand-idle-timeout-delete` — `bfd-deleted` alone stays a fault, tracker 532 d) and `controller_activity` (omp-policy, FIB updates, vManage
+  `data-block-create/-delete` housekeeping (tracker 532 c), a session mid-transition, and a
+  vManage audit-log entry whose module is not on the keyed change list — only `template` is,
+  doc-claimed; `vmanage-root-ca` and every other module were `controller_policy_change` until
+  tracker 532 f). They are `producers.EMITTED_KINDS` + `coverage.INTENTIONAL_BLIND`; no
   template reads them, alone they open nothing (below the floor), but they are ordinary
   nodes and can still join a grounded component — the significance registry (PR 3, §1) reads
   them as ACTIVITY in shadow; acting on it is PR 4. `omp-peer-state-change` reads `peer-new-state` (audit D2)
-  and binds to the edge named in `peer`. A ciscoConfigManEvent whose destination is not
+  and binds to the edge named in `peer` — only when that peer is KNOWN to be an edge (tracker
+  532 e): its device type comes from what the connector has learnt per tenant + integration
+  (the inventory stream's `device-type`, or the peer's own event rows; `nms/vmanage_roles.go`).
+  A vSmart peer stays on the reporting vSmart, the other vSmart as peer with its role,
+  `session_direction=controller_lost_controller`; a peer of unknown role keeps the edge binding
+  but is labelled `peer_lost_controller` (no hint is read by the engine; the entity binding is
+  what changes for a vSmart pair). A ciscoConfigManEvent whose destination is not
   running / startup / erase is a config READ: `trap.config.read`, known_benign, counted in
   `traps_withheld`. Stage [1] inputs only: no template, gate or constant moved, so
   ENGINE_SEMVER does not move.

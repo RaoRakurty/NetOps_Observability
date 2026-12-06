@@ -29,6 +29,22 @@
     "46915418eec65e134606b0e5d71daab64a9206ec1eae51d2688255d02a2f05d2"
    ]
   ],
+  "03-ospf-stuck-exstart/a": [
+   [
+    "c42c050b-eefb-56a3-9123-d981813eecff",
+    "afd3464f789a5e39",
+    "ecf3e2ccedd5d4ef",
+    "ee40f2eee82ed1ea491b20b2a8f676f4a466219638156acbad12579a73244f08"
+   ]
+  ],
+  "03-ospf-stuck-exstart/b": [
+   [
+    "c42c050b-eefb-56a3-9123-d981813eecff",
+    "da612f32dbb5de3c",
+    "70e7bb19d3872f20",
+    "eb753a31080b81fd68493b5adad7a880f3423250026df3cc451b28a9078e232c"
+   ]
+  ],
   "04-bfd-admin-down-vs-failure/a": [
    [
     "e6a0bb60-1dc8-550f-ad5a-eeed5c7b4660",
@@ -153,6 +169,14 @@
    ]
   ],
   "10-partial-loss-latency/d": [],
+  "10-partial-loss-latency/e": [
+   [
+    "156e2749-99dc-5926-8953-537936cd3732",
+    "4dc4bb00c3c0c556",
+    "d1e0d60a24662244",
+    "440705bb4070bc65123ab1bced974b5638db3d48d7ccf4f3585a5ad5e4de67f2"
+   ]
+  ],
   "11-flow-export-loss/a": [],
   "12-wireless-client-vs-storm/high": [
    [
@@ -257,6 +281,14 @@
     "7d1d1f38dfa5e80d",
     "88a4eccd65941da2",
     "31ecebe96631f6b673e505afc4dd8df052864e71b85e0c744353c37e0c8df4ff"
+   ]
+  ],
+  "19-optional-only-template-match/a": [
+   [
+    "2aff7b45-5aa0-5287-8269-668a4f175025",
+    "d376961331cb0a15",
+    "e8883ee822aa3c2b",
+    "4250942869cde6281a6324153c175d3d1a42199dc68a00f8be12e7df07c853af"
    ]
   ],
   "20-per-minute-activity-nine-hours/cycle": [

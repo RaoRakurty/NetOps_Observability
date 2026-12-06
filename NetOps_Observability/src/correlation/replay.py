@@ -120,6 +120,23 @@ class StoredObject:
         deg = (blob.get("grounding_context") or {}).get("degradation") or {}
         return bool(deg.get("topology_stale")), bool(deg.get("storm_mode"))
 
+    def significance(self) -> dict[str, str] | None:
+        """The stage [5] decision embedded at persist time (significance PR 4b: the
+        top-level `"significance"` block, present only when CORR_SIGNIFICANCE put a
+        state on the object), as {"current", "basis"} — or None when absent.
+
+        Read like `degradation()`: out of the snapshot's OWN blob. A block that is
+        not an object of strings is input that cannot be trusted (§3): its values
+        are rendered as strings so the comparison below names the mismatch instead
+        of silently reading it as absent."""
+        blob = json.loads(self.hypotheses_blob)
+        sig = blob.get("significance")
+        if sig is None:
+            return None
+        if not isinstance(sig, dict):
+            return {"current": repr(sig), "basis": ""}
+        return {"current": str(sig.get("current", "")), "basis": str(sig.get("basis", ""))}
+
     def aggregation(self) -> dict:
         """The P3 aggregation provenance embedded at persist time (design §5),
         or `{}` for an object built on the un-aggregated path.
@@ -278,9 +295,20 @@ def replay(
     cfg: EngineConfig | None = None,
 ) -> DriftReport:
     """Re-run the pure core over the archived window and diff. Pure: callers
-    (HTTP endpoint, CLI, CI) do the IO and hand rows in."""
-    catalog = catalog or builtin_catalog()
-    cfg = cfg or EngineConfig()
+    (HTTP endpoint, CLI, CI) do the IO and hand rows in.
+
+    Significance PR 4c: a stored object that carries a significance block was
+    computed with CORR_SIGNIFICANCE on, so when the caller passes no `cfg` it
+    replays under `EngineConfig(significance=True)` — the engine pin then compares
+    like for like, whatever the replaying process's own flag. An explicit `cfg` is
+    never overridden. The catalog follows the same rule (PR 4d: stage [6] reads
+    `catalog.significance`): with no `catalog` given it is built with the flag the
+    config carries, never from the replaying process's environment, so stage [5]
+    and stage [6] replay under one setting."""
+    stored_sig = stored.significance()
+    if cfg is None:
+        cfg = EngineConfig(significance=True) if stored_sig is not None else EngineConfig()
+    catalog = catalog or builtin_catalog(significance=cfg.significance)
     report = DriftReport(
         correlation_id=stored.correlation_id,
         stored_version=stored.version,
@@ -355,6 +383,7 @@ def _diff(report: DriftReport, stored: StoredObject, fresh: ObjectSnapshot) -> N
         report.note(f"node_count: stored {stored.node_count} vs replay {len(fresh.nodes)}")
     if fresh.signal_count() != stored.signal_count:
         report.note(f"signal_count: stored {stored.signal_count} vs replay {fresh.signal_count()}")
+    _diff_significance(report, stored, fresh)
     _diff_aggregation(report, stored, fresh)
 
     stored_dir = _directions_by_key(stored.edges)
@@ -375,6 +404,29 @@ def _diff(report: DriftReport, stored: StoredObject, fresh: ObjectSnapshot) -> N
         if s_dirs != f_dirs:
             report.note_direction(
                 f"edge direction {key}: stored {_fmt_dirs(s_dirs)} vs replay {_fmt_dirs(f_dirs)}")
+
+
+def _diff_significance(report: DriftReport, stored: StoredObject,
+                       fresh: ObjectSnapshot) -> None:
+    """Significance PR 4c: the stage [5] decision must replay too — `current` and
+    the Problem `basis` the stored blob embeds against the recomputed state.
+    Present-only on both sides: a flag-off object replayed flag-off compares
+    nothing. A block on one side only is named (the decision raised on one side,
+    or the replay ran with a different flag than the object was computed under,
+    which the engine pin above also reports)."""
+    want = stored.significance()
+    st = fresh.significance
+    got = None if st is None else {"current": st.current, "basis": st.basis}
+    if want is None:
+        if got is not None:
+            report.note(f"significance: none stored, replay {got['current']}/{got['basis']}")
+        return
+    if got is None:
+        report.note(f"significance: stored {want['current']}/{want['basis']}, replay none")
+        return
+    for key in ("current", "basis"):
+        if want[key] != got[key]:
+            report.note(f"significance.{key}: stored {want[key]!r} vs replay {got[key]!r}")
 
 
 def _diff_aggregation(report: DriftReport, stored: StoredObject,

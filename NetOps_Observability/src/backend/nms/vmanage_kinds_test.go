@@ -5,6 +5,7 @@ package nms
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -244,6 +245,21 @@ func TestNoMappedKindIsAnOrphan(t *testing.T) {
 		// emitted and intentionally blind (producers.py, coverage.py).
 		kindLoginActivity: true, kindIPsecRekey: true, kindTLOCChange: true,
 		kindControllerActivity: true, kindBFDAdminDown: true,
+		// Tracker 532 b: the security kinds — received by the controller lane and
+		// kept in corr_signals, never windowed (controller_events.py
+		// CONTROLLER_SECURITY_KINDS).
+		kindSecurityLoginFailure: true, kindSecurityAlarm: true,
+	}
+	securityKinds := map[string]bool{kindSecurityLoginFailure: true, kindSecurityAlarm: true}
+	for n, k := range vmanageEventKinds {
+		if securityKinds[k.Kind] != k.Security || (k.Security && (k.Activity || k.StateKind != "" || k.StateKey != "")) {
+			t.Errorf("event %s: kind %s with Security=%v — a security kind must be marked Security, carry no state and not be activity", n, k.Kind, k.Security)
+		}
+	}
+	for r, k := range vmanageAlarmKinds {
+		if securityKinds[k.Kind] != k.Security || (k.Security && (k.StateKind != "" || k.Recovery || len(k.Up) > 0)) {
+			t.Errorf("rule %s: kind %s with Security=%v — a security kind must be marked Security and carry no state or direction", r, k.Kind, k.Security)
+		}
 	}
 	activityKinds := map[string]bool{kindLoginActivity: true, kindIPsecRekey: true, kindTLOCChange: true,
 		kindControllerActivity: true, kindBFDAdminDown: true}
@@ -399,30 +415,48 @@ func TestControllerReportedSessionWithoutAValidEdgeIsNotFlipped(t *testing.T) {
 // state in `peer-new-state`, no peer-type. The test this replaces encoded a
 // constructed payload (`peer-system-ip`, `new-state`) the controller never sent,
 // so every recorded report — ups included — was a "high" loss bound to the vSmart.
-func TestControllerReportedOMPSessionIsFlipped(t *testing.T) {
-	raw := `{"data":[
+//
+// Tracker 532 e: the flip is to the EDGE only when the peer is known to be an
+// edge — here from the inventory stream (/dataservice/device row of the lab's
+// vEdge-20, 10.255.255.20, device-type vedge).
+const ompRecordedRows = `{"data":[
 	 {"id":"o1","eventname":"omp-peer-state-change","component":"OMP","severity_level":"major","device_type":"vsmart",
 	  "entry_time":1796342718000,"system_ip":"10.255.255.2","host_name":"vSmart",
-	  "details":"host-name=vSmart; peer=10.255.255.20; peer-new-state=down"},
+	  "details":"host-name=vSmart; peer=%[1]s; peer-new-state=down"},
 	 {"id":"o2","eventname":"omp-peer-state-change","component":"OMP","severity_level":"major","device_type":"vsmart",
 	  "entry_time":1796342728000,"system_ip":"10.255.255.2","host_name":"vSmart",
-	  "details":"host-name=vSmart; peer=10.255.255.20; peer-new-state=handshake-in-gr"},
+	  "details":"host-name=vSmart; peer=%[1]s; peer-new-state=handshake-in-gr"},
 	 {"id":"o3","eventname":"omp-peer-state-change","component":"OMP","severity_level":"major","device_type":"vsmart",
 	  "entry_time":1796342738000,"system_ip":"10.255.255.2","host_name":"vSmart",
-	  "details":"host-name=vSmart; peer=10.255.255.20; peer-new-state=up"}]}`
-	b, err := vmanageEventsTransform("t1", "i1", []byte(raw), nil)
+	  "details":"host-name=vSmart; peer=%[1]s; peer-new-state=up"}]}`
+
+var ompWantKinds = []struct{ kind, sev string }{
+	{"controller_control_connection_loss", "high"},
+	{"controller_activity", "info"}, // mid-handshake: neither a loss nor a recovery
+	{"controller_control_connection_loss_clear", "info"},
+}
+
+// inventoryRow is one /dataservice/device row in the shape the inventory stream
+// reads (vmanageInventoryTransform).
+func inventoryRow(systemIP, host, deviceType string) string {
+	return fmt.Sprintf(`{"system-ip":%q,"host-name":%q,"device-type":%q,"reachability":"reachable","site-id":"1"}`,
+		systemIP, host, deviceType)
+}
+
+func TestControllerReportedOMPSessionIsFlipped(t *testing.T) {
+	tr := NewVManageAutoTransformer()
+	inv := `{"data":[` + inventoryRow("10.255.255.20", "vEdge-20", "vedge") + `]}`
+	if _, err := tr.TransformStream("t1", "i1", "inventory", []byte(inv)); err != nil {
+		t.Fatal(err)
+	}
+	b, err := tr.TransformStream("t1", "i1", "events", []byte(fmt.Sprintf(ompRecordedRows, "10.255.255.20")))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(b.Events) != 3 {
 		t.Fatalf("want 3 events, got %d", len(b.Events))
 	}
-	want := []struct{ kind, sev string }{
-		{"controller_control_connection_loss", "high"},
-		{"controller_activity", "info"}, // mid-handshake: neither a loss nor a recovery
-		{"controller_control_connection_loss_clear", "info"},
-	}
-	for i, w := range want {
+	for i, w := range ompWantKinds {
 		e := b.Events[i]
 		if e.NormalizedEventType != w.kind || e.Severity != w.sev {
 			t.Errorf("event %d → %s/%s, want %s/%s", i, e.NormalizedEventType, e.Severity, w.kind, w.sev)
@@ -435,7 +469,7 @@ func TestControllerReportedOMPSessionIsFlipped(t *testing.T) {
 		}
 	}
 	// An OMP report with no usable peer address names nobody: unflipped.
-	raw = `{"data":[{"id":"o4","eventname":"omp-peer-state-change","component":"OMP","device_type":"vsmart",
+	raw := `{"data":[{"id":"o4","eventname":"omp-peer-state-change","component":"OMP","device_type":"vsmart",
 	  "entry_time":1796342738000,"system_ip":"10.255.255.2","details":"peer=not-an-ip; peer-new-state=down"}]}`
 	b, err = vmanageEventsTransform("t1", "i1", []byte(raw), nil)
 	if err != nil {
@@ -443,6 +477,197 @@ func TestControllerReportedOMPSessionIsFlipped(t *testing.T) {
 	}
 	if e := b.Events[0]; e.DeviceID != "10.255.255.2" || e.CorrelationHints["session_direction"] != "" {
 		t.Errorf("flipped on an invalid peer: %+v", e)
+	}
+}
+
+// TestVSmartToVSmartOMPLossIsNotAnEdgeLoss (tracker 532 e): a vSmart also peers
+// OMP with the overlay's other vSmarts. The same recorded report shape naming a
+// peer the connector knows to be a vSmart is a controller↔controller session:
+// it stays on the reporting vSmart, names the other vSmart as its peer with that
+// vSmart's own role, and is never labelled edge_lost_controller. The peer's type
+// comes from what the connector already learnt — the inventory stream, or the
+// peer's own event rows in the same poll.
+func TestVSmartToVSmartOMPLossIsNotAnEdgeLoss(t *testing.T) {
+	check := func(t *testing.T, b Batch) {
+		t.Helper()
+		var omp []ControllerEvent
+		for _, e := range b.Events {
+			if e.EventType == "omp-peer-state-change" {
+				omp = append(omp, e)
+			}
+		}
+		if len(omp) != 3 {
+			t.Fatalf("want 3 OMP events, got %d", len(omp))
+		}
+		for i, w := range ompWantKinds {
+			e := omp[i]
+			if e.NormalizedEventType != w.kind || e.Severity != w.sev {
+				t.Errorf("event %d → %s/%s, want %s/%s", i, e.NormalizedEventType, e.Severity, w.kind, w.sev)
+			}
+			if e.DeviceID != "10.255.255.2" || e.PeerID != "10.255.255.3" ||
+				e.CorrelationHints["peer_type"] != "vsmart" ||
+				e.CorrelationHints["session_direction"] != "controller_lost_controller" ||
+				e.CorrelationHints["reported_by"] != "" || e.CorrelationHints["system_ip"] != "10.255.255.2" {
+				t.Errorf("event %d: dev=%s peer=%s hints=%v — want it on the reporting vSmart, peer the other vSmart",
+					i, e.DeviceID, e.PeerID, e.CorrelationHints)
+			}
+		}
+	}
+	t.Run("type from the inventory stream", func(t *testing.T) {
+		tr := NewVManageAutoTransformer()
+		inv := `{"data":[` + inventoryRow("10.255.255.2", "vSmart", "vsmart") + "," +
+			inventoryRow("10.255.255.3", "vSmart-2", "vsmart") + `]}`
+		if _, err := tr.TransformStream("t1", "i1", "inventory", []byte(inv)); err != nil {
+			t.Fatal(err)
+		}
+		b, err := tr.TransformStream("t1", "i1", "events", []byte(fmt.Sprintf(ompRecordedRows, "10.255.255.3")))
+		if err != nil {
+			t.Fatal(err)
+		}
+		check(t, b)
+	})
+	t.Run("type from the peer's own event in the same poll", func(t *testing.T) {
+		rows := strings.TrimSuffix(fmt.Sprintf(ompRecordedRows, "10.255.255.3"), "]}") +
+			`,{"id":"p1","eventname":"cpu-usage","component":"System","device_type":"vsmart","entry_time":1796342700000,` +
+			`"system_ip":"10.255.255.3","details":"host-name=vSmart-2; warning=System cpu usage back to normal level"}]}`
+		b, err := vmanageEventsTransform("t1", "i1", []byte(rows), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		check(t, b)
+	})
+	t.Run("another tenant's inventory is not this tenant's", func(t *testing.T) {
+		// §3a: the type memory is keyed by tenant AND integration.
+		tr := NewVManageAutoTransformer()
+		inv := `{"data":[` + inventoryRow("10.255.255.3", "vSmart-2", "vsmart") + `]}`
+		for _, ti := range [][2]string{{"t2", "i1"}, {"t1", "i2"}} {
+			if _, err := tr.TransformStream(ti[0], ti[1], "inventory", []byte(inv)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		b, err := tr.TransformStream("t1", "i1", "events", []byte(fmt.Sprintf(ompRecordedRows, "10.255.255.3")))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := b.Events[0].CorrelationHints["session_direction"]; got != "peer_lost_controller" {
+			t.Errorf("session_direction = %q: another tenant's / integration's inventory must not type this peer", got)
+		}
+	})
+}
+
+// TestOMPPeerOfUnknownRoleIsNotClaimedAnEdge (tracker 532 e): with no inventory
+// and no event of the peer, the role is unknown. The binding stays as before
+// (the recorded shape is an edge peer, and moving it on an unknown would split
+// one session's reports), but the label claims only what is known.
+func TestOMPPeerOfUnknownRoleIsNotClaimedAnEdge(t *testing.T) {
+	b, err := vmanageEventsTransform("t1", "i1", []byte(fmt.Sprintf(ompRecordedRows, "10.255.255.20")), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, e := range b.Events {
+		if e.DeviceID != "10.255.255.20" || e.PeerID != "10.255.255.2" ||
+			e.CorrelationHints["session_direction"] != "peer_lost_controller" {
+			t.Errorf("event %d: dev=%s peer=%s hints=%v", i, e.DeviceID, e.PeerID, e.CorrelationHints)
+		}
+	}
+}
+
+func TestRoleMemoryIsBounded(t *testing.T) {
+	m := newVMRoleMemory(2)
+	m.learn("t", "i", "10.0.0.1", "vedge")
+	m.learn("t", "i", "10.0.0.2", "vsmart")
+	m.learn("t", "i", "10.0.0.3", "vsmart") // past the cap: not learnt
+	m.learn("t", "i", "10.0.0.1", "vsmart") // a known address still updates
+	m.learn("t", "i", "10.0.0.4", "not one word!")
+	if m.deviceType("t", "i", "10.0.0.3") != "" || m.deviceType("t", "i", "10.0.0.1") != "vsmart" ||
+		m.deviceType("t", "i", "10.0.0.2") != "vsmart" {
+		t.Errorf("memory = %v", m.m)
+	}
+	var nilMem *vmRoleMemory
+	nilMem.learn("t", "i", "10.0.0.1", "vedge")
+	if nilMem.deviceType("t", "i", "10.0.0.1") != "" {
+		t.Error("a nil memory knows nothing")
+	}
+}
+
+// TestSecurityEventsAndAlarmsNeverReachTheEngineAsFaults (tracker 532 b; owner
+// rule 2026-12-02, reaffirmed 2026-12-05: no security signal feeds the
+// correlation engine). A failed AAA login (event), a UTD / zone-firewall / AAA
+// admin alarm, and a failed login in the audit log each take a closed security
+// kind with no state fact and a supporting role; the engine's controller lane
+// keeps them in corr_signals and out of every window (controller_events.py
+// CONTROLLER_SECURITY_KINDS, test_controller_security_kinds_532.py). Before it
+// `system-aaa-login-fail` was controller_alarm at high and could open an object
+// alone. The event names were seen on the lab (significance PR 1 sweep); the
+// details here are constructed — no payload is recorded under testdata.
+func TestSecurityEventsAndAlarmsNeverReachTheEngineAsFaults(t *testing.T) {
+	ev := `{"data":[{"id":"s1","eventname":"system-aaa-login-fail","component":"System","severity_level":"major",
+	  "device_type":"vedge","entry_time":1796342718000,"system_ip":"10.255.255.20","details":"host-name=vEdge-20; user-name=bob"}]}`
+	b, err := vmanageEventsTransform("t1", "i1", []byte(ev), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(b.Events) != 1 || len(b.States) != 0 {
+		t.Fatalf("events/states = %d/%d, want 1/0", len(b.Events), len(b.States))
+	}
+	if e := b.Events[0]; e.NormalizedEventType != kindSecurityLoginFailure || e.EvidenceRole != RoleSupporting ||
+		e.CorrelationHints["significance"] != "security" || e.Severity != "high" || e.DeviceID != "10.255.255.20" {
+		t.Errorf("aaa login failure → %+v", e)
+	}
+	// Every security rule of the recorded vocabulary, as an alarm row.
+	var rules []string
+	for r, k := range vmanageAlarmKinds {
+		if k.Security {
+			rules = append(rules, r)
+		}
+	}
+	if len(rules) != 15 {
+		t.Fatalf("want the 15 security rules (14 UTD / ZBFW + aaa_Admin_Password_Change), got %d", len(rules))
+	}
+	for _, r := range rules {
+		raw := fmt.Sprintf(`{"data":[{"uuid":"u-%[1]s","rule_name_display":%[1]q,"component":"Security","severity":"Critical",
+		  "entry_time":1796342718000,"active":true,"devices":[{"system-ip":"10.255.255.20"}]}]}`, r)
+		b, err := VManageTransformer{}.Transform("t1", "i1", []byte(raw))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(b.Events) != 1 || len(b.States) != 0 {
+			t.Fatalf("%s: events/states = %d/%d, want 1/0", r, len(b.Events), len(b.States))
+		}
+		if e := b.Events[0]; e.NormalizedEventType != kindSecurityAlarm || e.EvidenceRole != RoleSupporting ||
+			e.CorrelationHints["significance"] != "security" || e.Severity != "crit" {
+			t.Errorf("%s → %s/%s/%s hints=%v", r, e.NormalizedEventType, e.Severity, e.EvidenceRole, e.CorrelationHints)
+		}
+	}
+	// A generic sender may state a security kind; it is kept, not refused.
+	if genericKind("security_alarm") != kindSecurityAlarm || genericKind("security_login_failure") != kindSecurityLoginFailure {
+		t.Error("the generic vocabulary must accept the security kinds")
+	}
+}
+
+// TestDataBlockHousekeepingIsActivity (tracker 532 c): vManage's own data-block
+// create / delete events state no condition of the managed network. They were
+// controller_alarm warn; they are controller_activity at info, never a fault.
+// The names were seen on the lab (significance PR 1 sweep); the details here are
+// constructed — no payload is recorded under testdata.
+func TestDataBlockHousekeepingIsActivity(t *testing.T) {
+	raw := `{"data":[
+	 {"id":"d1","eventname":"data-block-create","component":"System","severity_level":"medium","device_type":"vmanage",
+	  "entry_time":1796342718000,"system_ip":"10.255.255.1","details":"host-name=vManage"},
+	 {"id":"d2","eventname":"data-block-delete","component":"System","severity_level":"medium","device_type":"vmanage",
+	  "entry_time":1796342719000,"system_ip":"10.255.255.1","details":"host-name=vManage"}]}`
+	b, err := vmanageEventsTransform("t1", "i1", []byte(raw), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(b.Events) != 2 || len(b.States) != 0 {
+		t.Fatalf("events/states = %d/%d, want 2/0", len(b.Events), len(b.States))
+	}
+	for _, e := range b.Events {
+		if e.NormalizedEventType != kindControllerActivity || e.Severity != "info" || e.EvidenceRole != RoleSupporting ||
+			e.CorrelationHints["significance"] != "activity" {
+			t.Errorf("%s → %s/%s/%s", e.EventType, e.NormalizedEventType, e.Severity, e.EvidenceRole)
+		}
 	}
 }
 

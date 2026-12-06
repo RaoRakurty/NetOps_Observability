@@ -73,12 +73,20 @@ type VManageAutoTransformer struct {
 	// bgp carries each BGP peer's reports across polls (vmanage_bgp_memory.go).
 	// nil (the zero value) keeps classification to one poll's reports.
 	bgp *vmBGPMemory
+	// roles carries each system-ip's device type across polls
+	// (vmanage_roles.go, tracker 532 e). nil (the zero value) reads every peer
+	// whose type this poll does not state as unknown.
+	roles *vmRoleMemory
 }
 
-// NewVManageAutoTransformer is the transformer with its cross-poll BGP memory —
-// one per Registry, i.e. per Runtime, so the memory is owned, not global.
+// NewVManageAutoTransformer is the transformer with its cross-poll BGP and
+// device-type memories — one per Registry, i.e. per Runtime, so each memory is
+// owned, not global.
 func NewVManageAutoTransformer() VManageAutoTransformer {
-	return VManageAutoTransformer{bgp: newVMBGPMemory(vmBGPMemoryMaxPeers, vmBGPMemoryReports, vmBGPMemoryTTLms)}
+	return VManageAutoTransformer{
+		bgp:   newVMBGPMemory(vmBGPMemoryMaxPeers, vmBGPMemoryReports, vmBGPMemoryTTLms),
+		roles: newVMRoleMemory(vmRoleMemoryMax),
+	}
 }
 
 func (VManageAutoTransformer) Transform(tenant, integrationID string, raw []byte) (Batch, error) {

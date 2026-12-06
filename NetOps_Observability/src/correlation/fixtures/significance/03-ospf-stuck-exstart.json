@@ -1,0 +1,40 @@
+{
+  "about": "OSPF flap beside interface errors, without (a) and with (b) the A4 reading that the adjacency stayed short of FULL; the EXSTART/MTU first step is for (b) only",
+  "case": 3,
+  "windows": {
+    "a": [
+      {
+        "entity": "edge-1:10.0.0.9",
+        "kind": "ospf_adjacency_change"
+      },
+      {
+        "entity": "edge-1:Gi1",
+        "entity_type": "interface",
+        "kind": "if_errors",
+        "modality": "device_telemetry",
+        "source": "metric",
+        "t": 5
+      }
+    ],
+    "b": [
+      {
+        "entity": "edge-1:10.0.0.9",
+        "kind": "ospf_adjacency_change"
+      },
+      {
+        "entity": "edge-1:Gi1",
+        "entity_type": "interface",
+        "kind": "if_errors",
+        "modality": "device_telemetry",
+        "source": "metric",
+        "t": 5
+      },
+      {
+        "entity": "edge-1:10.0.0.9",
+        "kind": "ospf_adjacency_not_full",
+        "source": "syslog",
+        "t": 60
+      }
+    ]
+  }
+}

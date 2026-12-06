@@ -735,7 +735,7 @@ class _CatalogView:
     templates it was encoded against are alive, and `scoring._CATALOG_PLAN_CACHE`
     may evict them at any time."""
 
-    __slots__ = ("catalog", "const", "index", "templates")
+    __slots__ = ("catalog", "const", "gated", "index", "required", "templates")
 
     def __init__(self, catalog) -> None:
         self.catalog = catalog
@@ -749,6 +749,27 @@ class _CatalogView:
              tuple((st.stage, st.root, st.unobserved_note)
                    for st in t.causal_chain))
             for t in self.templates)
+        # Significance PR 4d: `required_met` is len(required) - len(missing) by
+        # construction, and a conditional first step (Verdict.step_needs) is
+        # either the template's step or absent — so both rebuild exactly from
+        # the template plus what the blob already carries (a dropped-step mask).
+        self.required: tuple[int, ...] = tuple(
+            sum(1 for c in t.requires if not c.optional) for t in self.templates)
+        self.gated: tuple[tuple[int, ...], ...] = tuple(
+            tuple(sorted(n.index for n in t.verdict.step_needs))
+            for t in self.templates)
+
+
+def _dropped_steps(steps: tuple[str, ...], declared: tuple[str, ...],
+                   gated: tuple[int, ...]) -> int | None:
+    """The bitmask of conditional steps `steps` leaves out of `declared`, or None
+    when no subset of the gated steps reproduces it (then nothing is encoded).
+    The smallest mask wins, so the encoding is deterministic."""
+    for mask in range(1 << len(gated)):
+        dropped = {g for b, g in enumerate(gated) if mask >> b & 1}
+        if tuple(x for i, x in enumerate(declared) if i not in dropped) == steps:
+            return sum(1 << i for i in dropped)
+    return None
 
 
 _VIEW_CACHE: dict[str, _CatalogView] = {}
@@ -791,10 +812,19 @@ def encode_result(result: RankingResult) -> bytes | None:
         if i is None:
             return None                    # the catalog cannot rebuild it
         fixed, stages = const[i]
-        if (h.title, h.owner, h.first_steps, h.seams, h.deployment_scope,
+        dropped = 0
+        steps = h.first_steps
+        if steps != fixed[2]:
+            mask = _dropped_steps(steps, fixed[2], view.gated[i])
+            if mask is None:
+                return None                # not a conditional-step subset
+            dropped, steps = mask, fixed[2]
+        if (h.title, h.owner, steps, h.seams, h.deployment_scope,
                 h.operator_phrase, h.manager_phrase, h.blast_radius,
                 h.false_positives, h.context_story) != fixed:
             return None                    # a "constant" field is not constant
+        if h.required_met != view.required[i] - len(h.missing):
+            return None                    # required_met is not derivable
         chain = h.causal_chain
         if len(chain) != len(stages):
             return None
@@ -820,6 +850,7 @@ def encode_result(result: RankingResult) -> bytes | None:
             tuple(sorted(p.value for p in cov.low_authority_probe_scopes)),
             cov.excluded_debug,
             tuple(rungs),
+            dropped,
         ))
     body = marshal.dumps(
         (result.catalog_version, result.top_hypothesis,
@@ -846,7 +877,7 @@ def decode_result(blob: bytes) -> RankingResult | None:
     for (i, coverage, confidence, contradicted, supporting, satisfied, gaps,
          contradictions, forced, notes, gate_tier, reasons, modalities,
          observers, pair, fate_groups, trusted, low_authority, excluded,
-         rungs) in hyps:
+         rungs, dropped) in hyps:
         fixed, stages = const[i]
         scores.append(HypothesisScore(
             template_id=templates[i].id,
@@ -875,7 +906,8 @@ def decode_result(blob: bytes) -> RankingResult | None:
             forced_competitors=tuple(forced),
             notes=tuple(notes),
             owner=fixed[1],
-            first_steps=fixed[2],
+            first_steps=(fixed[2] if not dropped else tuple(
+                x for b, x in enumerate(fixed[2]) if not dropped >> b & 1)),
             supporting_hit=supporting,
             seams=fixed[3],
             deployment_scope=fixed[4],
@@ -884,6 +916,7 @@ def decode_result(blob: bytes) -> RankingResult | None:
             blast_radius=fixed[7],
             false_positives=fixed[8],
             context_story=fixed[9],
+            required_met=view.required[i] - len(gaps),
             causal_chain=tuple(
                 {"stage": stage[0], "root": stage[1], "witnessed": witnessed,
                  "kinds": list(kinds),

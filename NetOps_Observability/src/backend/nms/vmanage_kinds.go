@@ -55,6 +55,13 @@ type vmAlarmKind struct {
 	// interface reading).
 	Up   []string
 	Down []string
+	// Security marks a rule that reports a security signal (UTD / IPS / file
+	// reputation, zone-firewall session limits, an AAA admin password change).
+	// Owner rule (2026-12-02, reaffirmed 2026-12-05): no security signal feeds
+	// the correlation engine. It is emitted as kindSecurityAlarm with no state
+	// fact; the engine keeps it in corr_signals and never windows it (tracker
+	// 532 b).
+	Security bool
 	// Resource names the resource a THRESHOLD alarm is about ("cpu" | "memory"),
 	// riding to the engine as correlation_hints.resource: stage [1]
 	// (controller_events.py) lifts it into the signal's `resource` attr, so the
@@ -82,6 +89,9 @@ func changed(kind, state string, downVals ...string) vmAlarmKind {
 func resourceThreshold(res string) vmAlarmKind {
 	return vmAlarmKind{Kind: "device_resource_anomaly", Resource: res}
 }
+
+// securityAlarm is a rule that reports a security signal (vmAlarmKind.Security).
+func securityAlarm() vmAlarmKind { return vmAlarmKind{Kind: kindSecurityAlarm, Security: true} }
 
 // vmanageAlarmKinds maps a vManage alarm rule to its canonical kind.
 var vmanageAlarmKinds = map[string]vmAlarmKind{
@@ -155,65 +165,70 @@ var vmanageAlarmKinds = map[string]vmAlarmKind{
 	// controller_alarm and a 4-second flap opened its own case.
 	"CPU_Usage":    resourceThreshold("cpu"),
 	"Memory_Usage": resourceThreshold("memory"),
+	// Security signals (tracker 532 b, owner rule 2026-12-02 / 12-05: no security
+	// signal feeds the engine). Until 2026-12-06 they were controller_alarm — a
+	// node like any other, which at vManage's severity could open an object
+	// alone. Each rule is in the recorded 20.6 vocabulary (alarm_rules.json); no
+	// alarm row of any of them has been recorded on the lab.
+	"aaa_Admin_Password_Change":                 securityAlarm(),
+	"UTD signature package installation failed": securityAlarm(),
+	"UTD_File_Analysis_Status_Event":            securityAlarm(),
+	"UTD_File_Analysis_Upload_Status":           securityAlarm(),
+	"UTD_File_Reputation_Alert":                 securityAlarm(),
+	"UTD_File_Reputation_Retrospective_Alert":   securityAlarm(),
+	"UTD_File_Reputation_Status_Event":          securityAlarm(),
+	"UTD_IPS_Alert":                             securityAlarm(),
+	"UTD_Notification":                          securityAlarm(),
+	"UTD_Update":                                securityAlarm(),
+	"UTD_Version_Mismatch":                      securityAlarm(),
+	"ZBFW_Half_Open_Limit_Hit":                  securityAlarm(),
+	"ZBFW_Session_Maximum":                      securityAlarm(),
+	"ZBFW_Session_Rate_Alert_Off":               securityAlarm(),
+	"ZBFW_Session_Rate_Alert_On":                securityAlarm(),
 }
 
 // vmanageUnclassifiedAlarms are the rules that stay `controller_alarm` on
 // purpose, each with the reason it is not (yet) canonical state evidence.
 var vmanageUnclassifiedAlarms = map[string]string{
-	"Disk_Usage":                                "resource threshold — canonical resource evidence is the metric episode (E3)",
-	"Vmanage_Critical_Space_Usage":              "the controller's own disk, not the managed network",
-	"vManage_Queue_State":                       "the controller's own processing queue",
-	"SLA_Violation":                             "app-route SLA — tunnel_degraded is a NORMALIZATION_PENDING kind with no engine binding yet",
-	"SLA_Violation_Packet_Drop":                 "app-route SLA — tunnel_degraded is a NORMALIZATION_PENDING kind with no engine binding yet",
-	"Tracker_State_Change":                      "endpoint/interface tracker: the tracked object is not identified in the alarm",
-	"Pim_Interface_State_Change":                "multicast PIM interface state — no canonical multicast kind",
-	"DHCP_Server_State_Change":                  "DHCP server state — no canonical kind",
-	"Process_Restart":                           "a process restarted, not the device (device_restart would be wrong)",
-	"System_IP_Reuse":                           "identity conflict — a fabric configuration fault, no canonical kind",
-	"Cloned_Vedge_Detected":                     "identity conflict — a fabric configuration fault, no canonical kind",
-	"Geo_Fence_Alert_Status":                    "location policy — not network state",
-	"Cloud On Ramp":                             "cloud on-ramp orchestration status — no canonical kind",
-	"Multicloud":                                "multicloud orchestration status — no canonical kind",
-	"APPQOE_ALARM":                              "AppQoE service — no canonical kind",
-	"AppQoe service node state":                 "AppQoE service — no canonical kind",
-	"AppQoe site id mismatch":                   "AppQoE configuration — no canonical kind",
-	"Default App List Update":                   "application catalogue update — not network state",
-	"Renamed_Apps_Detected_Notification":        "application catalogue — not network state",
-	"Unsupported_Apps_Detected_Notification":    "application catalogue — not network state",
-	"SD-AVC Cloud Connector Credentials Error":  "controller credential — not network state",
-	"Container App installation failed":         "software lifecycle — not network state",
-	"Container activate failed":                 "software lifecycle — not network state",
-	"Container reload failed":                   "software lifecycle — not network state",
-	"Container reset failed":                    "software lifecycle — not network state",
-	"Container upgrade failed":                  "software lifecycle — not network state",
-	"Device Activation Failed":                  "software lifecycle — not network state",
-	"Device Upgrade Failed":                     "software lifecycle — not network state",
-	"ZTP Upgrade Failed":                        "software lifecycle — not network state",
-	"Clear_Installed_Certificate":               "certificate lifecycle — not network state",
-	"New_CSR_Generated":                         "certificate lifecycle — not network state",
-	"Root_Cert_Chain_Installed":                 "certificate lifecycle — not network state",
-	"Root_Cert_Chain_Uninstalled":               "certificate lifecycle — not network state",
-	"Acknowledgement file not uploaded":         "licensing / serial-file administration — not network state",
-	"Devices Have No License Associated":        "licensing — not network state",
-	"System_License_Mismatch":                   "licensing — not network state",
-	"license-is-out-of-compliance":              "licensing — not network state",
-	"vEdge_Serial_File_Uploaded":                "licensing / serial-file administration — not network state",
-	"vSmart/vManage_Serial_File_Uploaded":       "licensing / serial-file administration — not network state",
-	"aaa_Admin_Password_Change":                 "administrative audit — not network state",
-	"UTD signature package installation failed": "security service lifecycle — routes to the security lane, not network state",
-	"UTD_File_Analysis_Status_Event":            "security service — routes to the security lane",
-	"UTD_File_Analysis_Upload_Status":           "security service — routes to the security lane",
-	"UTD_File_Reputation_Alert":                 "security finding — routes to the security lane",
-	"UTD_File_Reputation_Retrospective_Alert":   "security finding — routes to the security lane",
-	"UTD_File_Reputation_Status_Event":          "security service — routes to the security lane",
-	"UTD_IPS_Alert":                             "security finding — routes to the security lane",
-	"UTD_Notification":                          "security service — routes to the security lane",
-	"UTD_Update":                                "security service lifecycle — routes to the security lane",
-	"UTD_Version_Mismatch":                      "security service lifecycle — routes to the security lane",
-	"ZBFW_Half_Open_Limit_Hit":                  "firewall session limit — routes to the security lane",
-	"ZBFW_Session_Maximum":                      "firewall session limit — routes to the security lane",
-	"ZBFW_Session_Rate_Alert_Off":               "firewall session rate — routes to the security lane",
-	"ZBFW_Session_Rate_Alert_On":                "firewall session rate — routes to the security lane",
+	"Disk_Usage":                               "resource threshold — canonical resource evidence is the metric episode (E3)",
+	"Vmanage_Critical_Space_Usage":             "the controller's own disk, not the managed network",
+	"vManage_Queue_State":                      "the controller's own processing queue",
+	"SLA_Violation":                            "app-route SLA — tunnel_degraded is a NORMALIZATION_PENDING kind with no engine binding yet",
+	"SLA_Violation_Packet_Drop":                "app-route SLA — tunnel_degraded is a NORMALIZATION_PENDING kind with no engine binding yet",
+	"Tracker_State_Change":                     "endpoint/interface tracker: the tracked object is not identified in the alarm",
+	"Pim_Interface_State_Change":               "multicast PIM interface state — no canonical multicast kind",
+	"DHCP_Server_State_Change":                 "DHCP server state — no canonical kind",
+	"Process_Restart":                          "a process restarted, not the device (device_restart would be wrong)",
+	"System_IP_Reuse":                          "identity conflict — a fabric configuration fault, no canonical kind",
+	"Cloned_Vedge_Detected":                    "identity conflict — a fabric configuration fault, no canonical kind",
+	"Geo_Fence_Alert_Status":                   "location policy — not network state",
+	"Cloud On Ramp":                            "cloud on-ramp orchestration status — no canonical kind",
+	"Multicloud":                               "multicloud orchestration status — no canonical kind",
+	"APPQOE_ALARM":                             "AppQoE service — no canonical kind",
+	"AppQoe service node state":                "AppQoE service — no canonical kind",
+	"AppQoe site id mismatch":                  "AppQoE configuration — no canonical kind",
+	"Default App List Update":                  "application catalogue update — not network state",
+	"Renamed_Apps_Detected_Notification":       "application catalogue — not network state",
+	"Unsupported_Apps_Detected_Notification":   "application catalogue — not network state",
+	"SD-AVC Cloud Connector Credentials Error": "controller credential — not network state",
+	"Container App installation failed":        "software lifecycle — not network state",
+	"Container activate failed":                "software lifecycle — not network state",
+	"Container reload failed":                  "software lifecycle — not network state",
+	"Container reset failed":                   "software lifecycle — not network state",
+	"Container upgrade failed":                 "software lifecycle — not network state",
+	"Device Activation Failed":                 "software lifecycle — not network state",
+	"Device Upgrade Failed":                    "software lifecycle — not network state",
+	"ZTP Upgrade Failed":                       "software lifecycle — not network state",
+	"Clear_Installed_Certificate":              "certificate lifecycle — not network state",
+	"New_CSR_Generated":                        "certificate lifecycle — not network state",
+	"Root_Cert_Chain_Installed":                "certificate lifecycle — not network state",
+	"Root_Cert_Chain_Uninstalled":              "certificate lifecycle — not network state",
+	"Acknowledgement file not uploaded":        "licensing / serial-file administration — not network state",
+	"Devices Have No License Associated":       "licensing — not network state",
+	"System_License_Mismatch":                  "licensing — not network state",
+	"license-is-out-of-compliance":             "licensing — not network state",
+	"vEdge_Serial_File_Uploaded":               "licensing / serial-file administration — not network state",
+	"vSmart/vManage_Serial_File_Uploaded":      "licensing / serial-file administration — not network state",
 }
 
 // vmanageAlarmKind returns the canonical mapping for a vManage alarm rule.
@@ -272,6 +287,12 @@ type vmEventKind struct {
 	// PR 1, owner 2026-12-05). It is emitted at info, supporting, with no state
 	// fact, whatever severity vManage gave it.
 	Activity bool
+	// Security marks a typed event that reports a security signal (an AAA login
+	// failure). Owner rule (2026-12-02, reaffirmed 2026-12-05): no security
+	// signal feeds the correlation engine. It keeps vManage's severity for the
+	// record, carries no state fact, and the engine keeps it in corr_signals and
+	// never windows it (tracker 532 b).
+	Security bool
 	// LinkCause is what the event NAME says caused a link transition: "admin"
 	// for an operator's shutdown. It rides to the engine as
 	// correlation_hints.link_cause, which stage [1] (controller_events.py) lifts
@@ -297,12 +318,22 @@ const (
 	kindTLOCChange         = "tloc_change"         // control-connection-tloc-ip-change: NAT address/port moved
 	kindControllerActivity = "controller_activity" // other typed activity, and a session mid-transition
 	kindBFDAdminDown       = "bfd_admin_down"      // RFC 5880 AdminDown: deliberate, not a failure
+	// The SECURITY kinds (tracker 532 b). Owner rule (2026-12-02, reaffirmed
+	// 2026-12-05): no security signal feeds the correlation engine. They ride
+	// netops.controller_events so the record stays in corr_signals (the event
+	// feed, where it was read before), and the engine's controller lane never
+	// puts one in a window (src/correlation/controller_events.py
+	// CONTROLLER_SECURITY_KINDS): never a fault, never part of an object.
+	kindSecurityLoginFailure = "security_login_failure" // a failed AAA login (event or audit log)
+	kindSecurityAlarm        = "security_alarm"         // a UTD / IPS / zone-firewall / AAA-admin alarm
 	// kindControllerAlarm is the ONLY kind an event or alarm missing from a
 	// connector's keyed table may take: the generic, unclassified controller alarm.
 	kindControllerAlarm = "controller_alarm"
 )
 
 func activity(kind string) vmEventKind { return vmEventKind{Kind: kind, Activity: true} }
+
+func securityEvent(kind string) vmEventKind { return vmEventKind{Kind: kind, Security: true} }
 
 // vmanageEventKinds maps /dataservice/event names to canonical kinds. It is the
 // ONLY place a vManage event gets a specific kind: a name it does not list is
@@ -361,6 +392,16 @@ var vmanageEventKinds = map[string]vmEventKind{
 	// A forwarding-table refresh (`vpn-id`, `address-family-type`, last update).
 	"fib-update":  activity(kindControllerActivity),
 	"fib-updates": activity(kindControllerActivity),
+	// Tracker 532 c: vManage's own data-block housekeeping (the names were seen
+	// on the lab's corr_signals in the significance PR 1 sweep as
+	// controller_alarm warn; no payload is recorded under testdata). Activity:
+	// it states no condition of the managed network.
+	"data-block-create": activity(kindControllerActivity),
+	"data-block-delete": activity(kindControllerActivity),
+	// Tracker 532 b: a failed AAA login is a SECURITY signal, not a fault (owner
+	// rule 2026-12-02 / 12-05). Seen on the lab's corr_signals as
+	// controller_alarm high (significance PR 1 sweep); no payload recorded.
+	"system-aaa-login-fail": securityEvent(kindSecurityLoginFailure),
 }
 
 // vmanageEventKind returns the kind a device event takes and whether it reports a

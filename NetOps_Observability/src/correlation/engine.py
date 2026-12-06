@@ -71,6 +71,7 @@ from significance import CLEAR_ROW_KINDS as SIGNIFICANCE_CLEAR_ROW_KINDS
 from significance import REGISTRY_DIGEST as SIGNIFICANCE_REGISTRY_DIGEST
 from significance import SHADOW as SIGNIFICANCE_SHADOW
 from significance import (
+    SIGNIFICANCE_COLUMNS,
     SIGNIFICANCE_RULES_REV,
     STORM_AGGREGATE_STATE,
     SignificanceState,
@@ -3175,7 +3176,8 @@ class ObjectSnapshot:
 
     def to_object_row(self, version: int, state: str = "open", merged_into: str = "",
                       *, hypotheses: str | None = None,
-                      affected: Mapping[str, Iterable[str]] | None = None) -> dict:
+                      affected: Mapping[str, Iterable[str]] | None = None,
+                      significance: Mapping[str, object] | None = None) -> dict:
         """The corr_objects row. `hypotheses` is a PASS-THROUGH of an already-built
         hypotheses_blob() (P1 §3): one persist needs the blob for the row and the
         caller has usually just built it for the content hash, and the blob is the
@@ -3191,7 +3193,14 @@ class ObjectSnapshot:
         (sorted, empty buckets dropped) so the column is a deterministic function of
         the set the caller accumulated, whatever order it accumulated it in. None —
         the default, every non-terminal version, and every existing call site —
-        takes `self.affected()`, byte-for-byte what it always was."""
+        takes `self.affected()`, byte-for-byte what it always was.
+
+        Significance PR 4c (stage [8]). `significance` is a PASS-THROUGH of the
+        seven Problem columns (`significance.SIGNIFICANCE_COLUMNS`) the caller folded
+        across this object's versions (main._significance_fold): the peak and the
+        minima are history, which a frozen snapshot does not hold. Keys are added
+        ONLY when it is given (the `merged_into` precedent), so every flag-off row,
+        and every existing call site, is byte-for-byte what it always was."""
         r = self.ranking
         row = {
             "tenant_id": self.tenant_id,
@@ -3230,6 +3239,9 @@ class ObjectSnapshot:
         }
         if merged_into:
             row["merged_into"] = merged_into  # set ONLY on a terminal 'merged' snapshot
+        if significance is not None:
+            # All seven or a KeyError: a partial dict would write a half-blank row.
+            row.update({k: significance[k] for k in SIGNIFICANCE_COLUMNS})
         return row
 
     def to_edge_rows(self, version: int) -> list[dict]:
@@ -3886,6 +3898,9 @@ def volume_context_metric_lines() -> tuple[str, ...]:
 # counts decisions that raised (the object opened anyway, with no state).
 _SIGNIFICANCE_NOT_OPENED_TOTAL = 0
 _SIGNIFICANCE_ERRORS_TOTAL = 0
+# Significance PR 4d: run_window calls whose config and catalog disagree on the flag
+# (stage [5] reads `cfg.significance`, stage [6] `catalog.significance`).
+_SIGNIFICANCE_CATALOG_MISMATCH_TOTAL = 0
 
 
 def _count_significance_not_opened() -> None:
@@ -3896,6 +3911,15 @@ def _count_significance_not_opened() -> None:
 def _count_significance_error() -> None:
     global _SIGNIFICANCE_ERRORS_TOTAL
     _SIGNIFICANCE_ERRORS_TOTAL += 1
+
+
+def _count_significance_catalog_mismatch() -> None:
+    global _SIGNIFICANCE_CATALOG_MISMATCH_TOTAL
+    _SIGNIFICANCE_CATALOG_MISMATCH_TOTAL += 1
+
+
+def significance_catalog_mismatch_total() -> int:
+    return _SIGNIFICANCE_CATALOG_MISMATCH_TOTAL
 
 
 def significance_not_opened_total() -> int:
@@ -3918,6 +3942,12 @@ def significance_metric_lines() -> tuple[str, ...]:
          "object opened without a significance state (a non-zero value is a registry bug)."),
         "# TYPE corr_significance_errors_total counter",
         f"corr_significance_errors_total {_SIGNIFICANCE_ERRORS_TOTAL}",
+        ("# HELP corr_significance_catalog_mismatch_total run_window calls whose engine "
+         "config and signature catalog disagree on CORR_SIGNIFICANCE (stage [5] vs stage "
+         "[6], significance PR 4d). Counted, never refused: the objects still open and "
+         "both halves are recorded (engine_version, catalog_version). Non-zero is a wiring bug."),
+        "# TYPE corr_significance_catalog_mismatch_total counter",
+        f"corr_significance_catalog_mismatch_total {_SIGNIFICANCE_CATALOG_MISMATCH_TOTAL}",
     )
 
 
@@ -4106,6 +4136,15 @@ def run_window(
     CORR_COHORT_TOUCH_GATE=0) is exact pre-P2 behaviour.
     """
     cfg = cfg or EngineConfig()
+    # Significance PR 4d: stage [5] (the opening rule) reads `cfg.significance` and
+    # stage [6] (zero-required hiding, conditional steps, D13) `catalog.significance`;
+    # production builds both from CORR_SIGNIFICANCE. A disagreement is COUNTED, never
+    # raised: refusing the call would drop every object of the window (an incident is
+    # never lost to a wiring bug), and running on is replay-safe because each half
+    # is recorded on the object (engine_version carries the config hash, the
+    # catalog_version the catalog's flag marker).
+    if cfg.significance != catalog.significance:
+        _count_significance_catalog_mismatch()
     # tracker 166 Phase 2/5 — the whole prologue below (sort, tenant check,
     # build_nodes, identity pool, PathIndex, discovery scoping, per-node
     # preparation, candidate index) is a pure function of the retained snapshot

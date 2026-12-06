@@ -605,7 +605,8 @@ _ROWS: tuple[KindRow, ...] = (
     _activity(
         "controller_activity", severity="fixed at info (nms/vmanage_kinds.go)",
         authority=(Source.CONTROLLER.value,), scope="device",
-        evidence="vManage typed events: OMP policy, FIB updates, a session mid-transition",
+        evidence="vManage typed events: OMP policy, FIB updates, data-block housekeeping, a session "
+                 "mid-transition; audit-log entries that are not a change (tracker 532 c / f)",
         confidence=Confidence.MEDIUM, fixture_status=FixtureStatus.SYNTHETIC,
         fixture="src/backend/nms/vmanage_kinds_test.go"),
     _unknown(
@@ -924,9 +925,10 @@ _ROWS: tuple[KindRow, ...] = (
         evidence="STAMP (RFC 8762) / TWAMP / ICMP loss", confidence=Confidence.HIGH,
         fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_engine.py",
         dwell="persistence 120 s (P) for the measured-impact basis",
-        note="row 16. Coverage audit D13 (recorded, fix in PR 4d): sig.ent.wan-edge.congestion is "
-             "unanchored (test_catalog.ANCHOR_PENDING) and requires if_util_high, which no producer "
-             "emits, so a lone probe_loss ranks it at 0.5 coverage"),
+        note="row 16. Coverage audit D13 (fixed in PR 4d, flag on): sig.ent.wan-edge.congestion "
+             "requires if_util_high, which no producer emits; with CORR_SIGNIFICANCE on that clause "
+             "is its anchor (catalog.SIGNIFICANCE_ANCHORS), so a lone probe_loss no longer ranks "
+             "it. Off it is still unanchored (test_catalog.ANCHOR_PENDING) and ranks 0.5"),
     _degradation(
         "probe_rtt_anomaly", lifecycle=Lifecycle.POINT, prerequisite="not a debug or self probe",
         impact_bearing=True, severity="probe lane classification", authority=(Source.PROBE.value,),
@@ -947,6 +949,27 @@ _ROWS: tuple[KindRow, ...] = (
         authority=(Source.SYSLOG.value, Source.CONTROLLER.value), scope="session",
         evidence="EIGRP %DUAL-5-NBRCHANGE and other routing-peer transitions", confidence=Confidence.MEDIUM,
         fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_positional_state_380.py"),
+    # Tracker 532 b: controller-relayed SECURITY records. Owner rule (2026-12-02,
+    # reaffirmed 2026-12-05): no security signal feeds the engine — the controller lane
+    # keeps them in corr_signals and never windows them (controller_events.py
+    # CONTROLLER_SECURITY_KINDS), so these rows only say so.
+    _context(
+        "security_alarm", correlation_eligible=False, visibility=Visibility.HIDDEN, rca=RcaRole.NONE,
+        severity="vendor severity, kept for the record (nms/vmanage.go)",
+        authority=(Source.CONTROLLER.value,), scope="device",
+        evidence="vManage UTD / IPS / file-reputation / zone-firewall alarms, aaa_Admin_Password_Change "
+                 "(rules in the recorded 20.6 vocabulary)",
+        confidence=Confidence.HIGH, fixture_status=FixtureStatus.SYNTHETIC,
+        fixture=_T + "test_controller_security_kinds_532.py",
+        note="a security signal: stored, never windowed (owner rule)"),
+    _context(
+        "security_login_failure", correlation_eligible=False, visibility=Visibility.HIDDEN,
+        rca=RcaRole.NONE, severity="vendor severity, kept for the record (nms/vmanage_events.go)",
+        authority=(Source.CONTROLLER.value,), scope="device",
+        evidence="vManage system-aaa-login-fail event; failed login in the vManage audit log",
+        confidence=Confidence.HIGH, fixture_status=FixtureStatus.SYNTHETIC,
+        fixture=_T + "test_controller_security_kinds_532.py",
+        note="a security signal: stored, never windowed (owner rule)"),
     _activity(
         "security_policy_change", visibility=Visibility.COLLAPSED,
         severity="cloud lane (provider change record)", authority=(Source.CLOUD.value,),
@@ -1305,8 +1328,9 @@ class ShadowDecision:
 #: Bumped by each significance sub-PR that changes what `decide` or the registry's
 #: consumers produce. Joins the engine config hash, with REGISTRY_DIGEST, only while
 #: CORR_SIGNIFICANCE is on (engine.EngineConfig.config_hash). 1 = PR 4b (the stage
-#: [5] opening rule, the Problem basis, D14).
-SIGNIFICANCE_RULES_REV: int = 1
+#: [5] opening rule, the Problem basis, D14). 2 = PR 4c (stage [8]). 3 = PR 4d (stage
+#: [6]: zero-required hypotheses hidden, conditional first steps, the D13 anchor).
+SIGNIFICANCE_RULES_REV: int = 3
 
 #: `SignificanceState.current` values (design: "Problems · Under watch · Needs
 #: classification"). The basis is one of PROBLEM_BASES when current is "problem",
@@ -1358,6 +1382,93 @@ class Decision:
 #: A storm-noise aggregate object (engine, storm mode) is a counter standing in for
 #: a flood of below-floor singletons — never a Problem.
 STORM_AGGREGATE_STATE = SignificanceState("under_watch")
+
+
+# ── stage [8]: current / peak across versions (significance PR 4c) ───────────
+
+#: The seven Problem columns on netops.corr_objects / netops.corr_current (PR 4a,
+#: chschema/corr_schema.go), in table order. Empty string / NULL = not evaluated.
+SIGNIFICANCE_COLUMNS: tuple[str, ...] = (
+    "significance_current", "significance_peak", "problem_basis", "reclass_reason",
+    "problem_since", "first_fault_at", "first_impact_at",
+)
+
+#: Design "Current and peak": why significance_current changed. The engine writes the
+#: first three; `refuted` and `planned_maintenance` are reserved for PR 6 (tenant
+#: policy / maintenance windows), and an operator's reclassification is stored
+#: outside the engine and applied at read time.
+RECLASS_REASONS: tuple[str, ...] = (
+    "evidence_added", "evidence_aged", "registry_revision", "refuted", "planned_maintenance",
+)
+ENGINE_RECLASS_REASONS: tuple[str, ...] = RECLASS_REASONS[:3]
+
+
+def significance_rank(current: str) -> int:
+    """The order `significance_peak` rises in: under_watch < needs_classification <
+    problem. Anything else (``""`` = not evaluated, a value read back from storage
+    that this build does not know) ranks below every real value."""
+    try:
+        return SIGNIFICANCE_CURRENT.index(current)
+    except ValueError:
+        return -1
+
+
+@dataclass(frozen=True)
+class SignificanceFold:
+    """One object's significance across its persisted versions (stage [8]).
+
+    `current` / `basis` / `engine_ver` are the LAST EVALUATED state (kept across a
+    version whose decision raised, so the next change still gets a reason);
+    `evaluated` says whether THIS version had a state at all — the columns then
+    read empty, never a stale value presented as this version's. `peak` only rises;
+    the three timestamps are minima across versions; `reclass_reason` names the
+    most recent change of `current` and stays until the next one (corr_current is
+    latest-row-wins, so a per-version-only reason would vanish on the next touch)."""
+
+    current: str = ""
+    basis: str = ""
+    peak: str = ""
+    reclass_reason: str = ""
+    problem_since: datetime | None = None
+    first_fault_at: datetime | None = None
+    first_impact_at: datetime | None = None
+    engine_ver: str = ""
+    evaluated: bool = False
+
+
+def fold_significance(prev: SignificanceFold | None, state: SignificanceState | None,
+                      engine_ver: str) -> SignificanceFold:
+    """Fold one version's stage [5] state into the object's history. Pure.
+
+    * peak never falls (`significance_rank`);
+    * problem_since / first_fault_at / first_impact_at are the earliest across
+      versions (a window that slid past the first fault keeps the first fault);
+    * a change of `current` against the last evaluated one gets a reason:
+      `registry_revision` when the engine version that evaluated it differs (a
+      seed from a replica on another engine, a redeploy), else `evidence_added`
+      when it rose and `evidence_aged` when it fell. The first evaluation, and one
+      after a never-evaluated history, has no reason.
+    * `state is None` (the decision raised, counted at stage [5]) changes nothing
+      but `evaluated`."""
+    p = prev if prev is not None else SignificanceFold()
+    if state is None:
+        return replace(p, evaluated=False)
+    cur = state.current
+    peak = cur if significance_rank(cur) > significance_rank(p.peak) else p.peak
+    reason = p.reclass_reason
+    if p.current in SIGNIFICANCE_CURRENT and cur != p.current:
+        if p.engine_ver and p.engine_ver != engine_ver:
+            reason = "registry_revision"
+        elif significance_rank(cur) > significance_rank(p.current):
+            reason = "evidence_added"
+        else:
+            reason = "evidence_aged"
+    return SignificanceFold(
+        current=cur, basis=state.basis, peak=peak, reclass_reason=reason,
+        problem_since=_earliest(p.problem_since, state.problem_since),
+        first_fault_at=_earliest(p.first_fault_at, state.first_fault_at),
+        first_impact_at=_earliest(p.first_impact_at, state.first_impact_at),
+        engine_ver=engine_ver, evaluated=True)
 
 _FAULTISH: frozenset[SemanticClass] = frozenset({SemanticClass.FAULT, SemanticClass.DEGRADATION})
 

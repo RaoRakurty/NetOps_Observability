@@ -28,9 +28,17 @@ func (t VManageAutoTransformer) TransformStream(tenant, integrationID, stream st
 	case "alarms":
 		return VManageTransformer{}.Transform(tenant, integrationID, raw)
 	case "events":
-		return vmanageEventsTransform(tenant, integrationID, raw, t.bgp)
+		return vmanageEventsTransformWith(tenant, integrationID, raw, t.bgp, t.roles)
 	case "inventory":
-		return vmanageInventoryTransform(tenant, integrationID, raw)
+		b, err := vmanageInventoryTransform(tenant, integrationID, raw)
+		if err == nil {
+			// Every node of the fabric, with its type: what the OMP flip reads to
+			// label a vSmart's peer by its actual role (tracker 532 e).
+			for _, d := range b.Devices {
+				t.roles.learn(tenant, integrationID, d.Key, vmDeviceTypeOfRole(d.Role))
+			}
+		}
+		return b, err
 	case "approute", "statistics":
 		return vmanageAppRouteAggTransform(tenant, integrationID, raw)
 	case "qos":
@@ -167,6 +175,14 @@ func vmBGPTransition(prev, newState string) (class, basis string) {
 // vmanageEventsTransform maps /dataservice/event rows. mem (nil = none) carries
 // each BGP peer's reports across polls; the reports of this batch are added to it.
 func vmanageEventsTransform(tenant, integrationID string, raw []byte, mem *vmBGPMemory) (Batch, error) {
+	return vmanageEventsTransformWith(tenant, integrationID, raw, mem, nil)
+}
+
+// vmanageEventsTransformWith is vmanageEventsTransform with the device-type
+// memory (nil = none; vmanage_roles.go). Every row's own reporter type is learnt
+// into it before any OMP flip reads it, so a peer that reports in the same poll
+// is known even with no memory.
+func vmanageEventsTransformWith(tenant, integrationID string, raw []byte, mem *vmBGPMemory, roles *vmRoleMemory) (Batch, error) {
 	var resp struct {
 		Data []struct {
 			ID        string `json:"id"`
@@ -188,9 +204,16 @@ func vmanageEventsTransform(tenant, integrationID string, raw []byte, mem *vmBGP
 	// Each BGP peer's reports in this poll, oldest first, so a report's prior
 	// state can be read from the one before it (vmBGPTransition).
 	bgpHistory := map[string][]vmBGPReport{}
+	// The device type each reporter states for itself, this poll (tracker 532 e).
+	// Kept apart from the memory so a nil memory still sees this poll's rows.
+	batchTypes := map[string]string{}
 	for _, r := range resp.Data {
 		if r.ID == "" || net.ParseIP(r.SystemIP) == nil {
 			continue
+		}
+		if dt := vmPeerType(r.DeviceType); dt != "" {
+			batchTypes[r.SystemIP] = dt
+			roles.learn(tenant, integrationID, r.SystemIP, dt)
 		}
 		det := vmDetails(r.Details)
 		if k, _, ok := vmanageEventKind(r.EventName, det); ok && k.StateKind == "bgp" && det["peer"] != "" && det[k.StateKey] != "" {
@@ -222,7 +245,7 @@ func vmanageEventsTransform(tenant, integrationID string, raw []byte, mem *vmBGP
 		det := vmDetails(r.Details)
 		normType, stateKind := vmanageUnkeyed()
 		severity := vmEventSeverity(r.Severity)
-		recovery, isActivity := false, false
+		recovery, isActivity, isSecurity := false, false, false
 		// Canonical kind from the event name (vmanage_kinds.go); direction from
 		// the event's own new-state detail, never from polling. A name the table
 		// does not list stays the generic controller alarm.
@@ -230,7 +253,7 @@ func vmanageEventsTransform(tenant, integrationID string, raw []byte, mem *vmBGP
 		if k, rec, ok := vmanageEventKind(r.EventName, det); ok {
 			normType, stateKind, recovery = k.Kind, k.StateKind, rec
 			linkCause, resource = k.LinkCause, k.Resource
-			isActivity = k.Activity
+			isActivity, isSecurity = k.Activity, k.Security
 			if !recovery && k.StateKey != "" {
 				severity = "high" // a session / link going down — the trap rules' severity
 			}
@@ -277,6 +300,7 @@ func vmanageEventsTransform(tenant, integrationID string, raw []byte, mem *vmBGP
 		// resolved to activity (mid-handshake) binds to the same edge as its loss.
 		family := vmanageEventFamily(r.EventName)
 		edge, edgeLostRole := "", ""
+		ompControllerPeer, peerRoleUnknown := "", false
 		switch {
 		case (family == "control_conn" || family == "omp") && isEdgePeerType(peerType) &&
 			net.ParseIP(strings.TrimSpace(det["peer-system-ip"])) != nil:
@@ -289,12 +313,35 @@ func vmanageEventsTransform(tenant, integrationID string, raw []byte, mem *vmBGP
 			// THE vSMART (device_type vsmart) and names the far end as `peer`, with
 			// no peer-type (recorded on the lab: `host-name=vSmart;
 			// peer=10.255.255.20; peer-new-state=up`). Before this the loss was
-			// bound to the vSmart. A vSmart's OMP peer can in principle be another
-			// vSmart; the report cannot say, and the far end is still the side
-			// whose session to this controller changed.
-			edge, edgeLostRole = strings.TrimSpace(det["peer"]), vmPeerType(r.DeviceType)
+			// bound to the vSmart.
+			//
+			// Tracker 532 e: the report does not say what the peer IS, and a vSmart
+			// also peers OMP with the overlay's other vSmarts. The peer's role
+			// comes from the device type the connector has learnt for that address
+			// (this poll's rows, else the inventory / earlier events,
+			// vmanage_roles.go), never from the assumption that it is an edge.
+			peer := strings.TrimSpace(det["peer"])
+			peerDT := firstNonEmpty(batchTypes[peer], roles.deviceType(tenant, integrationID, peer))
+			switch vmNodeRole(peerDT) {
+			case "controller":
+				// Controller ↔ controller: no edge lost anything. The event stays
+				// on the reporting controller, names the other controller as its
+				// peer with that controller's own role.
+				ompControllerPeer = peerDT
+			case "edge":
+				edge, edgeLostRole = peer, vmPeerType(r.DeviceType)
+			default:
+				// Role unknown (no inventory poll and no event of the peer yet):
+				// bound as before — the recorded shape is an edge peer, and moving
+				// the binding on an unknown would split one session's reports —
+				// but labelled for what is known: a peer lost this controller.
+				edge, edgeLostRole, peerRoleUnknown = peer, vmPeerType(r.DeviceType), true
+			}
 		}
-		if edge != "" {
+		if ompControllerPeer != "" {
+			e.CorrelationHints["peer_type"] = ompControllerPeer
+			e.CorrelationHints["session_direction"] = "controller_lost_controller"
+		} else if edge != "" {
 			// Flip it edge-centred, "edge <peer> lost controller <system_ip>", so
 			// the engine reads the edge as the side that lost connectivity and the
 			// reporter as the controller it lost. The reporter is kept in the hints.
@@ -302,6 +349,9 @@ func vmanageEventsTransform(tenant, integrationID string, raw []byte, mem *vmBGP
 			e.CorrelationHints["system_ip"] = edge
 			e.CorrelationHints["reported_by"] = r.SystemIP
 			e.CorrelationHints["session_direction"] = "edge_lost_controller"
+			if peerRoleUnknown {
+				e.CorrelationHints["session_direction"] = "peer_lost_controller"
+			}
 			if isControllerRole(edgeLostRole) {
 				// vsmart | vbond | vmanage — which controller role the edge lost.
 				e.CorrelationHints["peer_type"] = edgeLostRole
@@ -332,6 +382,15 @@ func vmanageEventsTransform(tenant, integrationID string, raw []byte, mem *vmBGP
 		if isActivity {
 			e.EvidenceRole = RoleSupporting
 			e.CorrelationHints["significance"] = "activity"
+		}
+		if isSecurity {
+			// Owner rule (2026-12-02, reaffirmed 2026-12-05): no security signal
+			// feeds the correlation engine. The record keeps vManage's own severity
+			// for the event store; the engine's controller lane keeps it in
+			// corr_signals and never windows it (controller_events.py
+			// CONTROLLER_SECURITY_KINDS).
+			e.EvidenceRole = RoleSupporting
+			e.CorrelationHints["significance"] = "security"
 		}
 		e.DedupeKey = DedupeKey(e)
 		b.Events = append(b.Events, e)
@@ -423,15 +482,22 @@ func vmanageInventoryTransform(tenant, integrationID string, raw []byte) (Batch,
 	return b, nil
 }
 
-// vmanageAuditTransform: /dataservice/auditlog → change events.
+// vmanageAuditTransform: /dataservice/auditlog → change, activity and security
+// events.
 //
-// Template attaches, policy pushes, config syncs and certificate installs are
-// CHANGES — the evidence an RCA asks for first ("what changed before it
-// broke?"). They become controller_policy_change on the device they touched.
-// A successful login is not a change and is dropped; a failed one is kept as
-// an alarm on the manager. Entries without a device system-ip (a template
-// edited but not yet pushed, a push keyed by chassis UUID) are dropped: the
-// same push also logs one entry per device by system-ip.
+// Only an entry of a module on vmanageAuditChangeModules (template attaches) is
+// a CHANGE — the evidence an RCA asks for first ("what changed
+// before it broke?") — and becomes controller_policy_change on the device it
+// touched. Every other module's entry (a certificate or root-CA action, a device
+// action, anything a release adds) is controller_activity: the controller logged
+// that someone did something, which states no change to the network (tracker
+// 532 f; until 2026-12-06 every non-login entry, `vmanage-root-ca` included, was
+// a policy change). A successful login is not a change and is dropped; a failed
+// one is a SECURITY signal (security_login_failure), which the engine keeps in
+// corr_signals and never windows (owner rule 2026-12-02 / 12-05, tracker 532 b).
+// Entries without a device system-ip (a template edited but not yet pushed, a
+// push keyed by chassis UUID) are dropped: the same push also logs one entry per
+// device by system-ip.
 func vmanageAuditTransform(tenant, integrationID string, raw []byte) (Batch, error) {
 	var resp struct {
 		Data []struct {
@@ -453,12 +519,15 @@ func vmanageAuditTransform(tenant, integrationID string, raw []byte) (Batch, err
 			continue
 		}
 		module := strings.ToLower(strings.TrimSpace(r.Module))
-		normType, severity := "controller_policy_change", "info"
-		if module == "user" {
+		normType, severity, significance := kindControllerActivity, "info", "activity"
+		switch {
+		case module == "user":
 			if !strings.Contains(strings.ToLower(r.Message), "fail") {
 				continue // a successful login changes nothing
 			}
-			normType, severity = "controller_alarm", "warn"
+			normType, severity, significance = kindSecurityLoginFailure, "warn", "security"
+		case vmanageAuditChangeModules[module]:
+			normType, significance = "controller_policy_change", ""
 		}
 		e := ControllerEvent{
 			TenantID: tenant, IntegrationID: integrationID, SourceSystem: "vmanage",
@@ -469,8 +538,27 @@ func vmanageAuditTransform(tenant, integrationID string, raw []byte) (Batch, err
 			EvidenceRole:     roleForEventType(normType),
 			CorrelationHints: map[string]string{"audit_module": r.Module, "audit_feature": r.Feature, "user": r.User},
 		}
+		if significance != "" {
+			e.CorrelationHints["significance"] = significance
+		}
 		e.DedupeKey = DedupeKey(e)
 		b.Events = append(b.Events, e)
 	}
 	return b, nil
+}
+
+// vmanageAuditChangeModules are the audit-log modules whose entries are a
+// configuration CHANGE pushed to a device (tracker 532 f). DOC-CLAIMED, not
+// recorded: the lab's 20.6.1 audit log held only `user` entries when it was
+// captured (testdata/vmanage_20.6/auditlog.json), and Cisco's AuditLogEntry
+// schema documents `logmodule` as a free string with the example "user"
+// (developer.cisco.com/docs/sdwan/auditlogentry) without listing its values.
+// `template` (a template attached / pushed to a device) is the one module name
+// the E5b connector was written against (its constructed test payload); no
+// policy-activation module name is known from any source, so none is listed. A
+// module not listed here is activity, never a change: a list that is too short
+// loses a change line, one that is too long invents one, and only the first is
+// honest. Record a real template push and a policy activation, then widen it.
+var vmanageAuditChangeModules = map[string]bool{
+	"template": true,
 }

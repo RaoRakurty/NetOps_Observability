@@ -1,12 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Correlix
 
-"""Significance PR 4b — the stage [5] opening rule and Problem basis (tracker 520).
+"""Significance PR 4b/4d — the stage [5] opening rule and Problem basis, and the
+stage [6] half: zero-required hypotheses hidden, conditional first steps, the D13
+anchor (tracker 520).
 
 Owner decisions 2026-12-05; design "Lab replay and acceptance → Adversarial fixtures,
 each must pass on its own". The windows live in fixtures/significance/NN-name.json
 (significance_offparity.py loads them); every case runs `run_window` with the flag
-OFF (`EngineConfig()`) and ON (`EngineConfig(significance=True)`).
+OFF (`EngineConfig()`, `builtin_catalog(significance=False)`) and ON (`EngineConfig(
+significance=True)` with `builtin_catalog(significance=True)`, as production builds both
+from CORR_SIGNIFICANCE).
 
 Proven here:
   * FLAG OFF IS 3.12.0. Every snapshot of the catalog fixtures (as written and raised
@@ -16,9 +20,11 @@ Proven here:
     (fixtures/significance/offparity_baseline.json). The config hash and the catalog
     version are the 3.12.0 ones; no flag-off blob or row carries a significance key.
   * FLAG ON NEVER ADDS. The opening rule is ANDed with the legacy gates: the flag-on
-    objects are a subset of the flag-off ones, the tier never rises and the top
-    hypothesis never changes (stage [6] is PR 4d).
-  * The 18 adversarial cases of PR 4b (fixtures 3 and 19 are stage [6], PR 4d). Where
+    objects are a subset of the flag-off ones and the tier never rises. Stage [6]
+    hides only hypotheses that satisfied no required clause, so the top hypothesis is
+    unchanged except the enumerated D13 delta (the congestion template, now anchored
+    on if_util_high, leaves the headline it held on loss + drops alone).
+  * The 20 adversarial cases (3 and 19 are stage [6], PR 4d). Where
     the design asks for something the code cannot know yet, the case is
     `xfail(strict=True)` naming the plan's contradiction (C5, C6, C7, C10), so the day
     it starts passing the test says so.
@@ -48,7 +54,10 @@ TIER_RANK = {VerdictTier.UNDETERMINED: 0, VerdictTier.SUSPECTED: 1, VerdictTier.
 
 
 def run(window: list[Signal], cfg: EngineConfig, **kw: object) -> list[ObjectSnapshot]:
-    return run_window(tuple(window), builtin_catalog(), (), cfg, **kw)  # type: ignore[arg-type]
+    """The engine as production builds it: config and catalog from the same flag
+    (stage [5] reads the config, stage [6] the catalog — significance PR 4d)."""
+    catalog = builtin_catalog(significance=cfg.significance)
+    return run_window(tuple(window), catalog, (), cfg, **kw)  # type: ignore[arg-type]
 
 
 def win(name: str, variant: str) -> list[Signal]:
@@ -121,12 +130,21 @@ def _corpus() -> Iterator[tuple[str, list[Signal]]]:
     yield from O.corpus()
 
 
+# Plan §5.6: the only windows of the corpus whose top hypothesis moves with the flag
+# on. Each is the D13 congestion template losing a headline it held without the
+# utilisation reading its anchor names (significance PR 4d).
+D13_TEMPLATE = "sig.ent.wan-edge.congestion"
+D13_DELTA = frozenset({"10-partial-loss-latency/e"})
+
+
 def test_flag_on_objects_are_a_subset_and_never_rise() -> None:
     """Plan decision 3 / §5.6 over the whole corpus: the rule is ANDed with the legacy
-    gates, so every flag-on object is a flag-off object with the same evidence, the
-    same top hypothesis and a tier that is never higher; every flag-on object carries
-    a state, every flag-off object none."""
+    gates, so every flag-on object is a flag-off object with the same evidence and a
+    tier that is never higher; the top hypothesis is the same except the enumerated
+    D13 delta; no flag-on hypothesis satisfied zero required clauses; every flag-on
+    object carries a state, every flag-off object none."""
     opened = closed = 0
+    moved: set[str] = set()
     for label, window in _corpus():
         off = {s.correlation_id: s for s in run(window, OFF)}
         on = {s.correlation_id: s for s in run(window, ON)}
@@ -137,12 +155,17 @@ def test_flag_on_objects_are_a_subset_and_never_rise() -> None:
             opened += 1
             assert s_off.significance is None and s_on.significance is not None, label
             assert s_on.significance.current in S.SIGNIFICANCE_CURRENT, label
-            assert s_on.ranking.top_hypothesis == s_off.ranking.top_hypothesis, label
+            if s_on.ranking.top_hypothesis != s_off.ranking.top_hypothesis:
+                moved.add(label)
+                assert s_off.ranking.top_hypothesis == D13_TEMPLATE, label
+                assert D13_TEMPLATE not in {h.template_id for h in s_on.ranking.hypotheses}, label
+            assert all(h.required_met > 0 for h in s_on.ranking.hypotheses), label
             assert TIER_RANK[s_on.ranking.verdict_tier] <= TIER_RANK[s_off.ranking.verdict_tier], label
             # D14 is the only node-level difference: a CLEAR-row kind leaves.
             assert ({n.key for n in s_off.nodes} - {n.key for n in s_on.nodes}) <= {
                 n.key for n in s_off.nodes if n.kind in S.CLEAR_ROW_KINDS}, label
     assert opened > 50 and closed > 0
+    assert moved == D13_DELTA, sorted(moved ^ D13_DELTA)
 
 
 def test_flag_on_hashes_carry_the_state_present_only() -> None:
@@ -244,6 +267,38 @@ def test_02_ospf_two_way_grounded_opens_nothing() -> None:
     assert on == []
 
 
+def _hyp(snap: ObjectSnapshot, template_id: str):  # type: ignore[no-untyped-def]
+    found = [h for h in snap.ranking.hypotheses if h.template_id == template_id]
+    assert len(found) == 1, [h.template_id for h in snap.ranking.hypotheses]
+    return found[0]
+
+
+OSPF_FLAP = "sig.ent.access.ospf-adjacency-flap"
+EXSTART_STEP = ("If the neighbor is stuck in EXSTART/EXCHANGE, verify ip mtu on both ends; "
+                "stabilize the interface if it is flapping")
+
+
+def test_03_ospf_stuck_in_exstart() -> None:
+    """Stage [6], conditional first steps (plan decision 0.5, C4: kind-level). The
+    EXSTART/MTU step is advice for an adjacency that stayed short of FULL, so with
+    the flag on the flap hypothesis carries it only beside ospf_adjacency_not_full."""
+    off, on = (one(s) for s in both("03-ospf-stuck-exstart", "a"))
+    assert off.ranking.top_hypothesis == on.ranking.top_hypothesis == OSPF_FLAP
+    assert EXSTART_STEP in _hyp(off, OSPF_FLAP).first_steps          # 3.12.0 behaviour
+    steps = _hyp(on, OSPF_FLAP).first_steps
+    assert EXSTART_STEP not in steps and len(steps) == 2
+    assert steps == _hyp(off, OSPF_FLAP).first_steps[:2]
+    assert on.significance is not None and on.significance.basis == "hard_fault"
+    off, on = (one(s) for s in both("03-ospf-stuck-exstart", "b"))
+    assert on.ranking.top_hypothesis == OSPF_FLAP
+    assert _hyp(on, OSPF_FLAP).first_steps == _hyp(off, OSPF_FLAP).first_steps
+    assert EXSTART_STEP in _hyp(on, OSPF_FLAP).first_steps
+    # The persisted blob carries exactly the emitted steps.
+    blob = json.loads(on.hypotheses_blob())
+    flap = [h for h in blob["ranking"]["hypotheses"] if h["id"] == OSPF_FLAP]
+    assert flap and flap[0]["verdict"]["first_steps"][2] == EXSTART_STEP
+
+
 def test_04_bfd_admin_down_vs_failure() -> None:
     off, on = both("04-bfd-admin-down-vs-failure", "a")
     assert len(off) == 1 and on == []
@@ -317,6 +372,20 @@ def test_10_partial_loss_and_latency() -> None:
     for variant in ("b", "c"):
         st = state(both("10-partial-loss-latency", variant)[1])
         assert (st.current, st.basis, st.first_impact_at) == ("under_watch", "", None), variant
+
+
+def test_10_d13_loss_and_drops_no_longer_read_as_congestion() -> None:
+    """Coverage audit D13 (tracker 528): segment loss beside QoS drops headlined WAN
+    edge congestion (0.55) though nothing measured utilisation — the template needs
+    if_util_high, which no producer emits. Flag on, that clause is the anchor, so the
+    template leaves this ranking; the tier is never higher."""
+    off, on = (one(s) for s in both("10-partial-loss-latency", "e"))
+    assert off.ranking.top_hypothesis == D13_TEMPLATE
+    assert any("needs if_util_high" in m for m in off.ranking.evidence_missing)
+    assert D13_TEMPLATE not in {h.template_id for h in on.ranking.hypotheses}
+    assert on.ranking.top_hypothesis != D13_TEMPLATE
+    assert TIER_RANK[on.ranking.verdict_tier] <= TIER_RANK[off.ranking.verdict_tier]
+    assert not any(D13_TEMPLATE in m for m in on.ranking.evidence_missing)
 
 
 @pytest.mark.xfail(strict=True, reason="C10: an ungrounded warn probe_loss is a singleton below "
@@ -397,6 +466,25 @@ def test_18_a_clear_on_another_device_changes_nothing() -> None:
     assert on.content_hash() == alone.content_hash()
     again = one(run(win("18-clear-on-another-device", "a"), ON))
     assert again.content_hash() == on.content_hash()  # deterministic re-run
+
+
+def test_19_optional_only_template_match_is_hidden() -> None:
+    """Stage [6], plan decision 0.4: interface errors beside a config change satisfy
+    only optional clauses (the IGP flaps' corroboration, 'what changed?'). Flag off
+    those templates fill the hypothesis list and the checklist names kinds the
+    evidence never suggested; flag on the object is Under watch with no hypothesis
+    and no evidence_missing."""
+    off, on = (one(s) for s in both("19-optional-only-template-match", "a"))
+    assert off.ranking.top_hypothesis == "undetermined"
+    assert off.ranking.hypotheses and all(h.required_met == 0 for h in off.ranking.hypotheses)
+    assert off.ranking.evidence_missing                               # 3.12.0 behaviour
+    assert on.significance is not None
+    assert (on.significance.current, on.significance.basis) == ("under_watch", "")
+    assert on.ranking.top_hypothesis == "undetermined"
+    assert on.ranking.verdict_tier is VerdictTier.UNDETERMINED
+    assert on.ranking.hypotheses == ()
+    assert on.ranking.evidence_missing == ()
+    assert json.loads(on.hypotheses_blob())["ranking"]["evidence_missing"] == []
 
 
 # ── fixture 20: per-minute activity on one device for nine hours ──────────────

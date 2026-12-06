@@ -49,7 +49,10 @@ NMS = os.path.join(PROJECT, "src", "backend", "nms")
 # this digest is part of the engine version, so a row edit re-versions every open object.
 # PR 4b moved it (f0da9b42… -> f1d9151b…): the D14 notes of cloud_bgp_session_up /
 # cloud_vpn_tunnel_up now say the flag skips them, and probe_loss's D13 note names PR 4d.
-REGISTRY_DIGEST_PIN = "f1d9151b9473c4a974ea1cbf12aebf19470f78556293da72a373334ac08c5545"
+# PR 4d moved it (f1d9151b… -> 75c14975…: probe_loss's D13 note) and tracker 532 moved it
+# (rows security_alarm and security_login_failure added, controller_activity's evidence
+# text); both together, train 2026-12-06c: 5d92fee7….
+REGISTRY_DIGEST_PIN = "5d92fee7f3281ec7aee17bc74b98242d39a18396cd0b4cf738015ccd53712b46"
 
 
 def _read(path: str) -> str:
@@ -294,15 +297,26 @@ def test_template_consumed_kinds_have_an_rca_role() -> None:
                     assert row.rca in (S.RcaRole.ANCHOR, S.RcaRole.SUPPORT), (t.id, k)
 
 
-def test_d13_congestion_template_still_unanchored_recorded() -> None:
-    """Coverage audit D13, recorded here and fixed in PR 4d (stage [6]): the congestion
-    template is unanchored and needs a kind no producer emits, so a lone probe_loss
-    ranks it 0.5. When PR 4d anchors it this test (and the probe_loss row note) must
-    change."""
+def test_d13_congestion_template_is_anchored_with_the_flag_on() -> None:
+    """Coverage audit D13, fixed in PR 4d (stage [6]): the congestion template needs
+    if_util_high, a kind no producer emits, so unanchored a probe_loss (beside any
+    drop) ranks it. The flag-on catalog makes that clause its anchor
+    (catalog.SIGNIFICANCE_ANCHORS); the flag-off catalog is 3.12.0's, so there it is
+    still in test_catalog.ANCHOR_PENDING. The behaviour is pinned by
+    test_significance_adversarial.py::test_10_d13_loss_and_drops_no_longer_read_as_congestion."""
+    import catalog
     import test_catalog
-    assert "sig.ent.wan-edge.congestion" in test_catalog.ANCHOR_PENDING
+    tid = "sig.ent.wan-edge.congestion"
+    assert catalog.SIGNIFICANCE_ANCHORS == {tid: "if_util_high"}
     assert "if_util_high" not in coverage.EMITTED_KINDS
-    assert "D13" in S.REGISTRY["probe_loss"].note
+    on = builtin_catalog(significance=True).get(tid)
+    off = builtin_catalog(significance=False).get(tid)
+    assert on is not None and off is not None
+    assert [c.kind for c in on.requires if c.anchor] == ["if_util_high"]
+    assert not any(c.anchor for c in off.requires)
+    assert tid in test_catalog.ANCHOR_PENDING
+    note = S.REGISTRY["probe_loss"].note
+    assert "D13" in note and "fixed in PR 4d" in note and "anchor" in note
 
 
 def test_d14_cloud_up_kinds_are_clears_and_skipped_with_the_flag_on() -> None:

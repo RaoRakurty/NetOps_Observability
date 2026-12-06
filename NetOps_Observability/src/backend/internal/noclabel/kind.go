@@ -132,6 +132,9 @@ var kindLabels = map[string]string{
 	"security_exposure":      "Security exposure finding",
 	"security_signal":        "Security detection",
 	"security_policy_change": "Security policy change",
+	// controller security records (tracker 532 b): stored, never windowed
+	"security_login_failure": "Failed login",
+	"security_alarm":         "Security alarm",
 }
 
 // Kind is a signal kind in plain words. A kind the table does not know reads
