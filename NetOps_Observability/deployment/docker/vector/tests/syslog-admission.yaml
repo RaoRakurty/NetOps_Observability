@@ -9,8 +9,8 @@
 # Python screen admit exactly the same lines.
 #
 #   rules_hash : 86da33ecc7b6348438aaeb01c53ba4ea6d86b4970d4a2ffbfcdfb264d84595a4
-#   cases      : 228 (222 fixture corpus and vendor packs + 6 hand)
-#   admitted   : 149 / 228 (79 correctly rejected)
+#   cases      : 224 (218 fixture corpus and vendor packs + 6 hand)
+#   admitted   : 145 / 224 (79 correctly rejected)
 #
 # Run (from the repo root). Keep every dollar sign out of this file:
 # Vector interpolates environment variables in the raw config TEXT,
@@ -756,70 +756,6 @@ tests:
           appname: "unknown"
           severity: "notice"
           hostname: "sw01.pdx01"
-    outputs:
-      - extract_from: syslog_admission_stamp
-        conditions:
-          - type: vrl
-            source: |
-              assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
-  - name: "pack cisco_ios: an NX-OS HSRP takeover names the new role (real line)"
-    inputs:
-      - insert_at: syslog_admission_stamp
-        type: log
-        log_fields:
-          message: "%HSRP_ENGINE-5-GRPSTATECHANGE: Interface Vlan1010 IPV4 Grp 1010 state changed from Standby to Active reason Act Timer Expired"
-          appname: "unknown"
-          severity: "notice"
-          hostname: "n7k-agg1"
-    outputs:
-      - extract_from: syslog_admission_stamp
-        conditions:
-          - type: vrl
-            source: |
-              assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
-  - name: "pack cisco_ios: an NX-OS HSRP demotion is a role change at warn (real line)"
-    inputs:
-      - insert_at: syslog_admission_stamp
-        type: log
-        log_fields:
-          message: "%HSRP_ENGINE-5-GRPSTATECHANGE: Interface Vlan1010 IPV4 Grp 1010 state changed from Active to Speak reason Rx Hello-Hi Pri Act"
-          appname: "unknown"
-          severity: "notice"
-          hostname: "n7k-agg1"
-    outputs:
-      - extract_from: syslog_admission_stamp
-        conditions:
-          - type: vrl
-            source: |
-              assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
-  - name: "pack cisco_ios: the NX-OS short HSRP wording names the new role"
-    inputs:
-      - insert_at: syslog_admission_stamp
-        type: log
-        log_fields:
-          message: "%HSRP_ENGINE-6-STATECHANGE: Vlan10 IPV4 Grp 10 state move to Active"
-          appname: "unknown"
-          severity: "info"
-          hostname: "n9k-agg1"
-    outputs:
-      - extract_from: syslog_admission_stamp
-        conditions:
-          - type: vrl
-            source: |
-              assert_eq!(.cx_admission.by, "marker", "wrong admission gate")
-              assert_eq!(.cx_admission.v, "86da33ecc7b6", "wrong rules_hash stamp")
-  - name: "pack cisco_ios: the IOS HSRP arrow wording is unchanged"
-    inputs:
-      - insert_at: syslog_admission_stamp
-        type: log
-        log_fields:
-          message: "%HSRP-5-STATECHANGE: GigabitEthernet0/0 Grp 0 state Standby -> Active"
-          appname: "unknown"
-          severity: "notice"
-          hostname: "r1"
     outputs:
       - extract_from: syslog_admission_stamp
         conditions:

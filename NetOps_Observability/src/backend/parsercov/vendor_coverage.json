@@ -67,7 +67,7 @@
       "display_name": "Cisco",
       "lanes": {
         "snmptrap": {
-          "fixtures": 16,
+          "fixtures": 18,
           "mib_nodes": 1099,
           "mibs": 14,
           "rules": {
@@ -380,8 +380,8 @@
       "lanes": {
         "snmptrap": {
           "fixtures": 20,
-          "mib_nodes": 1781,
-          "mibs": 26,
+          "mib_nodes": 1853,
+          "mibs": 28,
           "rules": {
             "doc_claimed": 7,
             "unrated": 7

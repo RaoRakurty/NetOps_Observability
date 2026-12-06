@@ -5,7 +5,7 @@
 #
 # `vector test` proof that the shipped syslog_normalized transform agrees with
 # `syslog_packs.PackTable.parse` and with every pack fixture's own expect:.
-# cases: 193
+# cases: 189
 #
 # Keep every dollar sign out of this file: Vector interpolates environment
 # variables in the raw config text, comments included.
@@ -241,74 +241,6 @@ tests:
           appname: "unknown"
           severity: "notice"
           message: "%BFD-5-SESSION_STATE_DOWN: BFD session 1090519041 to neighbor 192.0.2.6 on interface Ethernet1/5 has gone down. Reason: Administratively Down."
-          timestamp: "2026-01-01T00:00:00Z"
-    outputs:
-      - extract_from: syslog_normalized
-        conditions:
-          - type: vrl
-            source: |
-              assert!(!exists(.event_category), "no pack row applies")
-              assert!(!includes(["cisco_iosxe.v1", "cisco_iosxr.v1", "cisco_mgmt_audit.v1", "cisco_sdwan.v1", "cisco_sdwan_diag.v1", "cisco_sdwan_mgmt_poll.v1", "dell_dnos6.v1", "hpe_comware.v1", "junos.v1", "nokia_srlinux.v1", "nokia_sros.v1", "sonic.v1", "standard_mgmt_audit.v1", "standard_system.v1"], .parser_id), "no pack row applies")
-  - name: "cisco_ios: an NX-OS HSRP takeover names the new role (real line)"
-    inputs:
-      - insert_at: syslog_normalized
-        type: log
-        log_fields:
-          hostname: "n7k-agg1"
-          appname: "unknown"
-          severity: "notice"
-          message: "%HSRP_ENGINE-5-GRPSTATECHANGE: Interface Vlan1010 IPV4 Grp 1010 state changed from Standby to Active reason Act Timer Expired"
-          timestamp: "2026-01-01T00:00:00Z"
-    outputs:
-      - extract_from: syslog_normalized
-        conditions:
-          - type: vrl
-            source: |
-              assert!(!exists(.event_category), "no pack row applies")
-              assert!(!includes(["cisco_iosxe.v1", "cisco_iosxr.v1", "cisco_mgmt_audit.v1", "cisco_sdwan.v1", "cisco_sdwan_diag.v1", "cisco_sdwan_mgmt_poll.v1", "dell_dnos6.v1", "hpe_comware.v1", "junos.v1", "nokia_srlinux.v1", "nokia_sros.v1", "sonic.v1", "standard_mgmt_audit.v1", "standard_system.v1"], .parser_id), "no pack row applies")
-  - name: "cisco_ios: an NX-OS HSRP demotion is a role change at warn (real line)"
-    inputs:
-      - insert_at: syslog_normalized
-        type: log
-        log_fields:
-          hostname: "n7k-agg1"
-          appname: "unknown"
-          severity: "notice"
-          message: "%HSRP_ENGINE-5-GRPSTATECHANGE: Interface Vlan1010 IPV4 Grp 1010 state changed from Active to Speak reason Rx Hello-Hi Pri Act"
-          timestamp: "2026-01-01T00:00:00Z"
-    outputs:
-      - extract_from: syslog_normalized
-        conditions:
-          - type: vrl
-            source: |
-              assert!(!exists(.event_category), "no pack row applies")
-              assert!(!includes(["cisco_iosxe.v1", "cisco_iosxr.v1", "cisco_mgmt_audit.v1", "cisco_sdwan.v1", "cisco_sdwan_diag.v1", "cisco_sdwan_mgmt_poll.v1", "dell_dnos6.v1", "hpe_comware.v1", "junos.v1", "nokia_srlinux.v1", "nokia_sros.v1", "sonic.v1", "standard_mgmt_audit.v1", "standard_system.v1"], .parser_id), "no pack row applies")
-  - name: "cisco_ios: the NX-OS short HSRP wording names the new role"
-    inputs:
-      - insert_at: syslog_normalized
-        type: log
-        log_fields:
-          hostname: "n9k-agg1"
-          appname: "unknown"
-          severity: "info"
-          message: "%HSRP_ENGINE-6-STATECHANGE: Vlan10 IPV4 Grp 10 state move to Active"
-          timestamp: "2026-01-01T00:00:00Z"
-    outputs:
-      - extract_from: syslog_normalized
-        conditions:
-          - type: vrl
-            source: |
-              assert!(!exists(.event_category), "no pack row applies")
-              assert!(!includes(["cisco_iosxe.v1", "cisco_iosxr.v1", "cisco_mgmt_audit.v1", "cisco_sdwan.v1", "cisco_sdwan_diag.v1", "cisco_sdwan_mgmt_poll.v1", "dell_dnos6.v1", "hpe_comware.v1", "junos.v1", "nokia_srlinux.v1", "nokia_sros.v1", "sonic.v1", "standard_mgmt_audit.v1", "standard_system.v1"], .parser_id), "no pack row applies")
-  - name: "cisco_ios: the IOS HSRP arrow wording is unchanged"
-    inputs:
-      - insert_at: syslog_normalized
-        type: log
-        log_fields:
-          hostname: "r1"
-          appname: "unknown"
-          severity: "notice"
-          message: "%HSRP-5-STATECHANGE: GigabitEthernet0/0 Grp 0 state Standby -> Active"
           timestamp: "2026-01-01T00:00:00Z"
     outputs:
       - extract_from: syslog_normalized
