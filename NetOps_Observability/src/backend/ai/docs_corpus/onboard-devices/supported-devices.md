@@ -96,13 +96,13 @@ The source states why in each case.
 | Vendor | Extra metrics |
 |---|---|
 | Cisco | `device_cpu_percent`, `device_cpu_1min_percent`, `device_mem_used_bytes`, `device_mem_free_bytes` (memory % is derived from these two), `device_temp_celsius`, `device_temp_state`, `device_fan_state`, `device_psu_state` |
-| Juniper | `device_cpu_percent`, `device_mem_percent`, `device_temp_celsius`, `device_dram_bytes` |
+| Juniper | `device_cpu_percent`, `device_mem_percent`, `device_temp_celsius`, `device_dram_bytes` (stored in bytes) |
 | Nokia | `device_cpu_percent`, `device_mem_used_kb`, `device_mem_available_kb`, `device_temp_celsius` (TIMETRA MIBs; SR Linux has no HOST-RESOURCES) |
 | Huawei | `device_cpu_percent`, `device_mem_percent`, `device_temp_celsius` |
 | Extreme | `device_cpu_percent`, `device_mem_free_kb`, `device_temp_celsius` |
 | MikroTik | `device_temp_celsius`, `device_cpu_temp_celsius`, `device_voltage_dv` |
 | Fortinet | `device_cpu_percent`, `device_mem_percent`, `device_mem_total_kb`, `device_disk_used_mb`, `device_disk_capacity_mb`, `device_session_count` |
-| Palo Alto | `device_fw_session_active`, `device_fw_session_max`, `device_fw_session_util_pct`, `device_fw_ha_state`, `device_fw_gp_tunnels`, and the same session and HA values as `device_session_count`, `device_session_max`, `device_session_util_percent`, `device_ha_state` |
+| Palo Alto | `device_session_count`, `device_session_max`, `device_session_util_percent`, `device_ha_state`, `device_fw_gp_tunnels`. Earlier releases also wrote the session and HA values a second time as `device_fw_session_active`, `device_fw_session_max`, `device_fw_session_util_pct` and `device_fw_ha_state`; those duplicate names are no longer collected. |
 | Check Point | `device_fw_cpu_pct`, `device_fw_mem_active_bytes`, `device_fw_conns` |
 | F5 | eight `device_lb_*` metrics: virtual-server and pool-member availability, pool and client connections, trunk status and member counts, memory used |
 | Arista | none. CPU, memory and temperature come from HOST-RESOURCES-MIB and ENTITY-SENSOR-MIB, which the generic profile already reads. |
@@ -124,6 +124,9 @@ profile whose name matches a built-in is merged into it, row by row:
 - A built-in row the file does not mention keeps being polled.
 - `"disabled": true` on a row stops polling the built-in row of that name.
 - `"replace": true` on a profile replaces the whole built-in profile.
+- `"scale": N` on a row multiplies the polled value by N, so the series is
+  in the unit its name states (for example `1048576` for a value the device
+  reports in megabytes under a `_bytes` name).
 
 Each replaced, disabled or replacing row is written to the collector log when
 the file loads. Before this release a matching file profile always replaced

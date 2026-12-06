@@ -1442,7 +1442,12 @@ func newServer() *server {
 	// ClickHouse; the trail above stays the durable record either way.
 	audit = newAuditSignalBridge(audit)
 
-	snmpProfiles, err := newSNMPProfileStore(envOr("SNMP_PROFILES_FILE", "/data/snmp_profiles.json"))
+	// Tracker 534: the UI profile library's own persistence. SNMP_PROFILES_FILE
+	// is the collector's read-only overlay (collectors/profiles.go, a different
+	// format); this store used to read AND rewrite that same variable, so an
+	// operator who set it for the overlay had it overwritten in the library's
+	// format on the next api start. One variable, one reader.
+	snmpProfiles, err := newSNMPProfileStore(envOr("SNMP_PROFILE_LIBRARY_FILE", "/data/snmp_profiles.json"))
 	if err != nil {
 		log.Fatalf("snmp profile store: %v", err)
 	}
