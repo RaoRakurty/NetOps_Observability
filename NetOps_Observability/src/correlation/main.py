@@ -193,6 +193,9 @@ from proactive import (
     GRACE_TRIGGERS as PROACTIVE_GRACE_TRIGGERS,
 )
 from proactive import (
+    UPTIME_METRIC as PROACTIVE_UPTIME_METRIC,
+)
+from proactive import (
     ProactiveEvent,
     ProactiveMonitor,
     proactive_signal,
@@ -209,6 +212,7 @@ from proactive import (
 )
 from producers import (
     BGP_NOT_A_SESSION_FAILURE,
+    CONTEXT_METRICS,
     UNSCORED_INTERFACE_METRICS,
     bgp_not_session_failure_total,
     bgp_transition_class,
@@ -13362,6 +13366,28 @@ async def handle_metric(ev: dict) -> None:
         METRICS_SERIES_UNIT_REJECTED += 1
         return
 
+    # Significance PR 5b.1: A4 CONTEXT (producers.CONTEXT_METRICS) — never scored
+    # (no counter rate, CUSUM, episode, corr_signals row or z-score), counted as not
+    # scored, and read by the proactive plane only HERE, after the timestamp gate,
+    # the tenant check and canonicalisation, so a refused tenant or a stale sample
+    # never reaches its memory and the role is keyed by the very (tenant, entity)
+    # the OSPF state watch is (canon on: the same rewrite).
+    #  * sysUpTime → the restart grace, keyed by the tenant-canonical device the
+    #    GRACE_TRIGGERS block below resolves (the key buffer_signal feeds);
+    #  * the OSPF adjacency role → whether 2-Way is a fault for this neighbour.
+    if metric in CONTEXT_METRICS:
+        METRICS_NOT_SCORED += 1
+        if metric == PROACTIVE_UPTIME_METRIC:
+            _raw_dev = str(ev.get("device") or "")
+            PROACTIVE.observe_uptime(
+                tenant=tenant, ticks=value, ts=event_ts,
+                device=(cached_identity_resolver_for(canon_tenant(tenant)).canonical_device(_raw_dev)
+                        or _raw_dev))
+        else:
+            PROACTIVE.observe_role(tenant=tenant, entity_id=entity_id, metric=metric,
+                                   value=value, ts=event_ts)
+        return
+
     # Significance PR 5a (C14): the A4 plane reads a BGP peer's FSM state BEFORE
     # the tracker-495 admission below. That admission keeps a never-established
     # peer away from CUSUM (an idle <-> active move is not a flap), and it used to
@@ -15586,6 +15612,34 @@ def _metrics_text(health: dict | None = None) -> str:
         "# HELP corr_proactive_grace_held_total Onset evaluations a restart grace held back.",
         "# TYPE corr_proactive_grace_held_total counter",
         f"corr_proactive_grace_held_total {PROACTIVE.grace_held}",
+        # Significance PR 5b.1: where restarts came from (a device_restart signal or
+        # a sysUpTime below the grace), sysUpTime samples refused, and the OSPF
+        # adjacency-role memory with how each 2-Way sample was judged. Bounded
+        # labels: proactive.RESTART_BASES and proactive.ROLE_OUTCOMES.
+        "# HELP corr_proactive_restarts_noted_total Restarts recorded for the restart grace, by source.",
+        "# TYPE corr_proactive_restarts_noted_total counter",
+    ]
+    for _basis, _n in sorted(PROACTIVE.restarts_noted.items()):
+        lines.append(f'corr_proactive_restarts_noted_total{{basis="{_basis}"}} {_n}')
+    lines += [
+        "# HELP corr_proactive_uptime_rejected_total sysUpTime samples refused as not a TimeTicks.",
+        "# TYPE corr_proactive_uptime_rejected_total counter",
+        f"corr_proactive_uptime_rejected_total {PROACTIVE.uptime_rejected}",
+        "# HELP corr_proactive_adjacency_role_total OSPF 2-Way samples judged against the adjacency role, by outcome.",
+        "# TYPE corr_proactive_adjacency_role_total counter",
+    ]
+    for _outcome, _n in sorted(PROACTIVE.role_outcomes.items()):
+        lines.append(f'corr_proactive_adjacency_role_total{{outcome="{_outcome}"}} {_n}')
+    lines += [
+        "# HELP corr_proactive_adjacency_roles_held Adjacency roles held (bounded by CORR_PROACTIVE_MAX_ROLES).",
+        "# TYPE corr_proactive_adjacency_roles_held gauge",
+        f"corr_proactive_adjacency_roles_held {PROACTIVE.roles_held()}",
+        "# HELP corr_proactive_adjacency_roles_evicted_total Adjacency roles dropped at the cardinality cap.",
+        "# TYPE corr_proactive_adjacency_roles_evicted_total counter",
+        f"corr_proactive_adjacency_roles_evicted_total {PROACTIVE.roles_evicted}",
+        "# HELP corr_proactive_adjacency_role_rejected_total Adjacency-role samples refused (not 1 or 2).",
+        "# TYPE corr_proactive_adjacency_role_rejected_total counter",
+        f"corr_proactive_adjacency_role_rejected_total {PROACTIVE.roles_rejected}",
     ]
     lines += [
         # The size of the "something is still wrong" set: watches currently
@@ -17013,6 +17067,13 @@ def _health_payload() -> dict:
             "restarts_held": PROACTIVE.restarts_held(),
             "restarts_evicted": PROACTIVE.restarts_evicted,
             "grace_held": PROACTIVE.grace_held,
+            # Significance PR 5b.1: sysUpTime and the OSPF adjacency role.
+            "restarts_noted": dict(PROACTIVE.restarts_noted),
+            "uptime_rejected": PROACTIVE.uptime_rejected,
+            "adjacency_roles_held": PROACTIVE.roles_held(),
+            "adjacency_roles_evicted": PROACTIVE.roles_evicted,
+            "adjacency_role_rejected": PROACTIVE.roles_rejected,
+            "adjacency_role_outcomes": dict(PROACTIVE.role_outcomes),
         },
         # A7: is the fidelity weighting rule in force, and what has it done?
         # `capped_objects` counts RCA objects whose verdict the rule held at

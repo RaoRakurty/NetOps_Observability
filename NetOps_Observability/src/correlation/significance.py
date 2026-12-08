@@ -898,7 +898,9 @@ _ROWS: tuple[KindRow, ...] = (
         fixture_status=FixtureStatus.SYNTHETIC, fixture=_T + "test_proactive_checks_a4.py",
         dwell="A4 dwell (P)",
         note=("promotable since PR 5b on the polled lane only (D7; the syslog twin stays "
-              "shadow): 2-Way never bad (C21), 600 s restart grace (D5), re-asserted every "
+              "shadow): 2-Way bad only where the collector says Full is required (C21, "
+              "PR 5b.1; unknown role = healthy, O1), 600 s restart grace from a "
+              "device_restart or a sysUpTime below it (D5, PR 5b.1), re-asserted every "
               "300 s while held (D4); template capped at suspected")),
     _fault(
         "pcs_deskew_fault", lifecycle=Lifecycle.POINT, prerequisite="",

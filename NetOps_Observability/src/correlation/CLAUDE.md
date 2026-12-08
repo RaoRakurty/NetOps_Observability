@@ -103,8 +103,15 @@ kind and never read the verdict. The Go producer enforces the same rule at the b
 Stage [6] and [7] deltas: §4 and §5. (Its proof file was folded into
 `test_security_decouple_312.py` in 3.12.0, when the class itself was removed.)
 
-**SNMP allowlist.** `rcaMetricFamilies` names 18 metrics; everything else stays in
-VictoriaMetrics only (`collectors/metric_events.go`). The 18th, `device_bgp_peer_admin_status`
+**SNMP allowlist.** `rcaMetricFamilies` names 20 metrics; everything else stays in
+VictoriaMetrics only (`collectors/metric_events.go`). The 19th and 20th (significance PR 5b.1)
+are A4 CONTEXT, never scored (`producers.CONTEXT_METRICS`, §1 A4): `device_sysuptime`
+(SNMPv2-MIB sysUpTime, TimeTicks, family device_resource, unit timeticks) and
+`device_ospf_nbr_adjacency_required` (1 required / 2 not required, RFC 2328 §10.4, decided by the
+collector from OSPF-MIB ospfIfTable + ipAdEntNetMask in `collectors/ospf_adjacency.go`, absent
+when undecided; same (device, raw ospfNbrTable index) identity as `device_ospf_nbr_state`, sent
+ahead of it in a poll). No gnmic subscription produces either (the shaper admits them for parity).
+Rollout: engine before collector, collector rolled back first. The 18th, `device_bgp_peer_admin_status`
 (significance PR 5c-go, owner D8 2026-12-06), is BGP4-MIB `bgpPeerAdminStatus` stop(1)/start(2);
 gNMI maps OpenConfig neighbor `enabled` and SR Linux neighbor `admin-state` onto the same values
 (gnmic `canon-bgp-admin-state`). Same (device, peer) identity as `device_bgp_peer_state`, polled
@@ -423,7 +430,8 @@ the window filters (e.g. M:8157-8161).
   counted (`corr_metrics_not_scored_total`, /healthz `ingest.metrics_not_scored`), never
   scored (vManage flips loopback speed 10 ↔ 1000); so is `device_bgp_peer_admin_status`
   (`producers.UNSCORED_METRICS`; `UNSCORED_INTERFACE_METRICS` is the same set under the name
-  main imports). Volume kinds (`producers.VOLUME_KINDS`:
+  main imports). `producers.CONTEXT_METRICS` (sysUpTime, the OSPF adjacency role; PR 5b.1) are
+  never scored either, but are read by A4 after the gates (§1). Volume kinds (`producers.VOLUME_KINDS`:
   `if_metric_anomaly`, `flow_volume_anomaly`) are capped at warn in `episode_signal`.
 - **Seasonal SHADOW (N-H6 step 4, flag `CORR_SEASONAL_SHADOW`, default OFF, 2026-11-19).**
   Owner ruling: "the correlation engine's truest intention shouldn't be diverted." A side
@@ -571,7 +579,7 @@ way only for `proactive.GRACE_TRIGGERS`. Per monitor, LRU-bounded (`CORR_PROACTI
 `corr_proactive_restarts_held`, `..._restarts_evicted_total`, `corr_proactive_grace_held_total`.
 *Promotion:* `proactive.ospf.nbr_state_not_full` is PROMOTABLE (D7: the polled lane owns the
 kind; the syslog twin stays shadow) with `ok_values=(4.0,)` — 2-Way never opens or holds a run
-(C21, RFC 2328 §10.4). `ospf_adjacency_not_full` (+ `_clear`) is in `producers.EMITTED_KINDS`,
+(C21, RFC 2328 §10.4) unless its adjacency role says Full is required (PR 5b.1, below). `ospf_adjacency_not_full` (+ `_clear`) is in `producers.EMITTED_KINDS`,
 `confirmability.KIND_MODALITY` (device_telemetry) and `coverage.INTENTIONAL_BLIND` (the
 flag-off catalog has no reader; flag on it is fully_connected). It is deliberately NOT in
 `layers.py`: that table is flag-independent and a layer moves the direction vote of the
@@ -585,6 +593,31 @@ grace hold/release incl. the sweep, re-assert cadence / fresh sample / clear / a
 no re-version and one object through `engine_cycle`, the C16 contrast, fixture 3b through the
 monitor into `run_window`, the cap, both catalogs, §3a restarts and two tenants' series,
 objects and peaks).
+**PR 5b.1 (owner spec 2026-12-08, O1–O4; rules revision stays 4).** The OSPF polled check fires
+only when the state is not Full AND below Full ≥ 300 s AND the device up ≥ 600 s (timers
+concurrent). Two context series, routed in `handle_metric` AFTER the timestamp gate,
+`verified_tenant`, canonicalisation and the unit check (`producers.CONTEXT_METRICS`: counted
+`corr_metrics_not_scored_total`, no corr_signals row, counter rate, CUSUM or z-score), feed the
+monitor: *uptime* — `ProactiveMonitor.observe_uptime` (key: the same tenant-canonical device as
+`GRACE_TRIGGERS`) notes `ts − ticks/100` as a restart when below `MAX_RESTART_GRACE_S` (600 s), so
+a lost coldStart / warmStart trap or one sent before the engine started still holds the grace;
+the trap path is untouched, the latest instant wins; a value outside TimeTicks [0, 2^32), a bool or
+non-finite is refused (`corr_proactive_uptime_rejected_total`); `corr_proactive_restarts_noted_total
+{basis=signal|uptime}`. O3: an SNMP-agent restart holds ≤ 600 s; O4: the 497-day wrap reads as a
+reload (pinned). *Role* — `observe_role` keeps the latest (tenant, metric, entity) → (1|2, poll
+ts), LRU `CORR_PROACTIVE_MAX_ROLES` (100k), values ∉ {1, 2} refused; `ProactiveCheck.ok_unless_metric`
+(OSPF polled check only) makes a 2-Way `ok_values` sample bad where the role is a fresh
+(`CORR_PROACTIVE_ROLE_TTL_S` 900 s, poll clock) "required"; "not required", no role and stale
+leave it ok (O1: an older collector or a vendor with no OSPF-MIB is exactly 5b); a run fired on
+"required" is latched until Full or an explicit "not required"; EXSTART etc. ignore the role.
+Counted `corr_proactive_adjacency_role_total{outcome}` (required | not_required | unknown | stale |
+latched), roles held / evicted / rejected, /healthz `proactive.adjacency_*`. The collector decides
+"required" for p2p / p2mp, this router DR / BDR, the neighbour DR / BDR (on any local interface),
+and (O2) a DROther with no DR elected; unknown on a down / loopback / waiting interface, a failed or
+ambiguous join, a missing DR / BDR column. Vendors: Cisco, Juniper, Arista over OSPF-MIB
+(doc_claimed); SR OS (TIMETRA-OSPF-NG-MIB not polled), SONiC and gNMI-only devices have no OSPF
+neighbour series today, so no role. Only `REGISTRY_DIGEST` (the row note) and the flag-on config
+hash moved. Proof: `test_proactive_pr5b1.py`, `collectors/ospf_adjacency_test.go`.
 
 **Partitioning.** Producers key by tenant (murmur2); every topic has the same partition
 count, so replica k owns partition k of every topic (scale-correlation.md:9-22).
