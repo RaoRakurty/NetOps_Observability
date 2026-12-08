@@ -22,7 +22,7 @@ import { StatStrip, Stat, Skeleton, InfoTip, Modal, Segmented } from "../compone
 import { Group } from "../components/board/panels";
 import { AwsLogo } from "../components/ConnectorLogos";
 import ConnectorGlyph from "../components/ConnectorGlyph";
-import { teamsErrors, snsErrors, hasErrors, FieldErrors } from "../lib/notifyValidation";
+import { teamsErrors, snsErrors, snsCredentialErrors, hasErrors, FieldErrors } from "../lib/notifyValidation";
 import { operatorError, httpFailure } from "../lib/errors";
 import { userLabel } from "../lib/userLabel";
 import Icon from "../components/Icon";
@@ -3650,6 +3650,9 @@ export function NotificationsAdmin() {
   const [inboundEnabled, setInboundEnabled] = useState(false);
   const [openCh, setOpenCh] = useState<ChannelId | null>(null); // which channel's setup modal is open
   const [secret, setSecret] = useState({ smtp: "", twilio: "", ntfy: "", slack: "", pager: "", teams: "" });
+  // Amazon SNS AWS keys — typed replacements only; never filled from the API.
+  const blankSnsKeys = { accessKeyId: "", secretAccessKey: "", sessionToken: "" };
+  const [snsKeys, setSnsKeys] = useState(blankSnsKeys);
   const [msg, setMsg] = useState<Record<string, string>>({});
   // Contact points (reusable delivery audiences referenced by reports).
   const [cps, setCps] = useState<ContactPoint[]>([]);
@@ -3763,6 +3766,8 @@ export function NotificationsAdmin() {
   const snsErrs: FieldErrors = sns
     ? snsErrors({ enabled: sns.enabled, topic_arn: sns.topic_arn, region: sns.region, phone_numbers: sns.phone_numbers, scope: sns.scope })
     : {};
+  const snsKeyErrs: FieldErrors = snsCredentialErrors(snsKeys);
+  const snsKeysTyped = !!(snsKeys.accessKeyId.trim() || snsKeys.secretAccessKey.trim() || snsKeys.sessionToken.trim());
 
   const saveTeams = async () => {
     if (!teams) return;
@@ -3775,17 +3780,33 @@ export function NotificationsAdmin() {
       setTeams(await api.notifyTeamsUpdate(body)); setSecret((s) => ({ ...s, teams: "" })); flash("teams", "Saved.");
     } catch (e) { flash("teams", operatorError(e, "Those Teams settings were not saved.")); }
   };
+  const snsBaseBody = (c: SNSConfig): Partial<SNSConfig> => ({
+    enabled: c.enabled, topic_arn: c.topic_arn.trim(), region: c.region.trim(),
+    phone_numbers: c.phone_numbers.trim(), min_severity: c.min_severity, scope: c.scope,
+  });
   const saveSns = async () => {
     if (!sns) return;
-    if (hasErrors(snsErrs)) { flash("sns", "Fix the highlighted fields first."); return; }
+    if (hasErrors(snsErrs) || hasErrors(snsKeyErrs)) { flash("sns", "Fix the highlighted fields first."); return; }
     try {
-      // credentials_set is a read-only status field — never echo it back.
-      const body: Partial<SNSConfig> = {
-        enabled: sns.enabled, topic_arn: sns.topic_arn.trim(), region: sns.region.trim(),
-        phone_numbers: sns.phone_numbers.trim(), min_severity: sns.min_severity, scope: sns.scope,
-      };
-      setSns(await api.notifySNSUpdate(body)); flash("sns", "Saved.");
+      // The *_set / credentials_* fields are read-only status — never echoed
+      // back. The keys are write-only: sent ONLY when the operator typed a
+      // replacement; omitting them is what tells the API to keep the stored pair.
+      const body = snsBaseBody(sns);
+      if (snsKeysTyped) {
+        body.access_key_id = snsKeys.accessKeyId.trim();
+        body.secret_access_key = snsKeys.secretAccessKey.trim();
+        if (snsKeys.sessionToken.trim()) body.session_token = snsKeys.sessionToken.trim();
+      }
+      setSns(await api.notifySNSUpdate(body)); setSnsKeys(blankSnsKeys); flash("sns", "Saved.");
     } catch (e) { flash("sns", operatorError(e, "Those Amazon SNS settings were not saved.")); }
+  };
+  const removeSnsKeys = async () => {
+    if (!sns) return;
+    if (!window.confirm("Remove the saved AWS keys? Amazon SNS stops sending until new keys are saved.")) return;
+    try {
+      setSns(await api.notifySNSUpdate({ ...snsBaseBody(sns), clear_credentials: true }));
+      setSnsKeys(blankSnsKeys); flash("sns", "Saved keys removed.");
+    } catch (e) { flash("sns", operatorError(e, "The saved AWS keys were not removed.")); }
   };
   const test = async (k: string, fn: () => Promise<{ status: string }>) => {
     try { await fn(); flash(k, "Test sent — check your inbox/phone."); }
@@ -4032,18 +4053,48 @@ export function NotificationsAdmin() {
                   </div>
                   <SeveritySelect value={sns.min_severity} onChange={(v) => setSns({ ...sns, min_severity: v })} />
                 </div>
-                {/* AWS credentials are deliberately NOT editable here: they live in
-                    the deployment environment and are never stored or returned by
-                    the API, so the surface can only report their presence. */}
-                <div className="ds-readonly-note">
-                  <span className="adm-line">
-                    AWS credentials come from the environment.
-                    <AskIris topic="notify.sns-credentials" label="AWS credentials" />
-                  </span>
-                  <span className={`conn-status ${sns.credentials_set ? "good" : "warn"}`}>
-                    {sns.credentials_set ? "Credentials detected" : "Credentials not set"}
-                  </span>
+                {/* AWS keys (owner rule 2026-12-07: set here, never in .env).
+                    Write-only: the API returns *_set booleans, never a value, so
+                    the fields only ever hold a typed replacement. */}
+                <h3 className="ds-modal-section"><Icon name="key" size={16} /> AWS access keys
+                  <AskIris topic="notify.sns-credentials" label="AWS credentials" />
+                </h3>
+                <ol className="notify-key-steps" aria-label="How to add AWS access keys">
+                  <li>In AWS IAM, create a user that may publish to this topic, or send SMS.</li>
+                  <li>Create an access key for that user.</li>
+                  <li>Paste the access key ID and the secret access key below, then select Save.</li>
+                </ol>
+                <div className="notify-key-status">
+                  {sns.credentials_source === "saved" ? (
+                    <StatusChip kind="ok" label="Keys saved" />
+                  ) : sns.credentials_source === "fallback" ? (
+                    <StatusChip kind="info" label="Support fallback in use" title="Save keys here so they are managed in Correlix." />
+                  ) : (
+                    <StatusChip kind="warn" label="Keys not set" />
+                  )}
                 </div>
+                {sns.sealing_available === false && (
+                  <p className="notify-key-note" role="note">Secret sealing is off, so keys cannot be saved. Enable TLS.</p>
+                )}
+                <div className="form-grid">
+                  <div>
+                    <LabeledInput label={`Access key ID${sns.access_key_set ? " (stored)" : ""}`} type="password" value={snsKeys.accessKeyId} onChange={(v) => setSnsKeys((k) => ({ ...k, accessKeyId: v }))} placeholder={sns.access_key_set ? "•••••• (unchanged)" : "AKIA…"} info="The ID of the IAM access key. Write-only — leave blank to keep the stored key." />
+                    <FieldError msg={snsKeyErrs.access_key_id} />
+                  </div>
+                  <div>
+                    <LabeledInput label={`Secret access key${sns.secret_key_set ? " (stored)" : ""}`} type="password" value={snsKeys.secretAccessKey} onChange={(v) => setSnsKeys((k) => ({ ...k, secretAccessKey: v }))} placeholder={sns.secret_key_set ? "•••••• (unchanged)" : ""} info="Shown once by AWS when the key is created. Write-only — leave blank to keep the stored key." />
+                    <FieldError msg={snsKeyErrs.secret_access_key} />
+                  </div>
+                  <div>
+                    <LabeledInput label={`Session token (optional)${sns.session_token_set ? " (stored)" : ""}`} type="password" value={snsKeys.sessionToken} onChange={(v) => setSnsKeys((k) => ({ ...k, sessionToken: v }))} placeholder={sns.session_token_set ? "•••••• (unchanged)" : "temporary keys only"} info="Only for temporary keys (an access key ID that starts with ASIA). Saved with the key pair it belongs to." />
+                    <FieldError msg={snsKeyErrs.session_token} />
+                  </div>
+                </div>
+                {sns.access_key_set && (
+                  <div className="notify-key-actions">
+                    <button className="btn" onClick={removeSnsKeys}>Remove saved keys</button>
+                  </div>
+                )}
                 <RequiredLegend />
                 <div className="admin-actions">
                   <button className="btn accent" onClick={saveSns}>Save</button>

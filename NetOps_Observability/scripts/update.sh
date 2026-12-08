@@ -184,8 +184,9 @@ KNOBS = {
     "TWILIO_FROM_NUMBER":        "",
     "TWILIO_TO_NUMBERS":         "",
     "FEATURE_SNS_NOTIFICATIONS": "false",
-    "AWS_ACCESS_KEY_ID":         "",
-    "AWS_SECRET_ACCESS_KEY":     "",
+    # AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY are deliberately NOT knobs: SNS
+    # keys are entered in the web console (Platform -> Notifications -> Amazon
+    # SNS) and sealed there, so an upgrade never adds empty credential lines.
     "AWS_REGION":                "",
     "SNS_PHONE_NUMBERS":         "",
     "SNS_TOPIC_ARN":             "",

@@ -152,6 +152,30 @@ export function snsErrors(cfg: {
   return errs;
 }
 
+const AWS_ACCESS_KEY_ID_RE = /^[A-Z0-9]{16,128}$/;
+// Visible ASCII, no space: the secret and token travel in HTTP headers.
+const AWS_HEADER_SAFE_RE = /^[\x21-\x7e]*$/;
+
+/**
+ * snsCredentialErrors mirrors notify.ValidateSNSCredentialInput. All three
+ * blank = keep the stored keys (valid). Otherwise the access key ID and the
+ * secret travel together, and a session token is never accepted alone. The
+ * messages never echo a typed value.
+ */
+export function snsCredentialErrors(k: { accessKeyId: string; secretAccessKey: string; sessionToken: string }): FieldErrors {
+  const errs: FieldErrors = {};
+  const ak = k.accessKeyId.trim();
+  const sk = k.secretAccessKey.trim();
+  const tok = k.sessionToken.trim();
+  if (ak === "" && sk === "" && tok === "") return errs;
+  if (ak === "") errs.access_key_id = "Enter the access key ID too — the two keys are saved together.";
+  else if (!AWS_ACCESS_KEY_ID_RE.test(ak)) errs.access_key_id = "An access key ID is 16 to 128 upper-case letters and digits (it starts with AKIA or ASIA).";
+  if (sk === "") errs.secret_access_key = "Enter the secret access key too — the two keys are saved together.";
+  else if (sk.length < 16 || sk.length > 256 || !AWS_HEADER_SAFE_RE.test(sk)) errs.secret_access_key = "A secret access key is 16 to 256 visible characters with no spaces.";
+  if (tok !== "" && (tok.length > 8192 || !AWS_HEADER_SAFE_RE.test(tok))) errs.session_token = "A session token is at most 8192 visible characters with no spaces.";
+  return errs;
+}
+
 /** hasErrors is the save-button guard. */
 export function hasErrors(e: FieldErrors): boolean {
   return Object.keys(e).length > 0;

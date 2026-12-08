@@ -1813,10 +1813,10 @@ TWILIO_FROM_NUMBER=
 # comma-separated E.164 numbers
 TWILIO_TO_NUMBERS=
 
-# SMS via AWS SNS (cheaper than Twilio; SMS only, no voice)
+# SMS via AWS SNS (cheaper than Twilio; SMS only, no voice). The AWS access
+# keys are NOT set here: enter them in the web console, Platform ->
+# Notifications -> Amazon SNS, where they are sealed and never shown again.
 FEATURE_SNS_NOTIFICATIONS=false
-AWS_ACCESS_KEY_ID=
-AWS_SECRET_ACCESS_KEY=
 # e.g. us-east-1
 AWS_REGION=
 # comma-separated E.164 numbers, OR set SNS_TOPIC_ARN

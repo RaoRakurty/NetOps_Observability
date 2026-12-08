@@ -170,10 +170,13 @@ TWILIO_TO_NUMBERS=+15557654321,+15559998888
 
 ### SMS via AWS SNS
 
+Configure SNS in the console: **Platform → Notifications → Amazon SNS**. The
+AWS access key ID, secret access key and (temporary keys only) session token
+are entered there, sealed with the platform vault and never shown again — they
+do not go in `.env`. The destination can still be seeded once from `.env`:
+
 ```
 FEATURE_SNS_NOTIFICATIONS=true
-AWS_ACCESS_KEY_ID=AKIA...
-AWS_SECRET_ACCESS_KEY=...
 AWS_REGION=us-east-1
 SNS_PHONE_NUMBERS=+15557654321
 # Or publish to a topic instead — SNS will fan out to subscribed
