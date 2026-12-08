@@ -175,6 +175,7 @@ func (a *DiscoveryAggregator) osProbeCandidatesLocked(now time.Time) []osProbeCa
 			target: osprobe.Target{
 				DeviceID: d.ID, Name: d.Name, Address: d.Address,
 				Vendor: d.Vendor, OSText: osProbeText(d), TenantID: d.TenantID,
+				CredentialRef: d.CredentialRef,
 			},
 			current: cur,
 		})

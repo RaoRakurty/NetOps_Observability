@@ -46,10 +46,13 @@ type Profiles interface {
 // ─── (a) SNMP sysDescr ───────────────────────────────────────────────────────
 
 // SysDescrFunc is the injected SNMP identity read. It matches
-// collectors.DetectVendor's shape: it returns what the device SAID, and an
-// unreachable device answers with empty strings rather than an error, because
-// an SNMP timeout is indistinguishable from "no agent here" at this layer.
-type SysDescrFunc func(ctx context.Context, addr string) (vendor, sysDescr string)
+// collectors.DetectVendorTarget's shape: it returns what the device SAID, and
+// an unreachable device answers with empty strings rather than an error,
+// because an SNMP timeout is indistinguishable from "no agent here" at this
+// layer. It receives the whole Target (device id, tenant, credential_ref) so
+// the implementation can resolve the device's own SNMP credential, v2c or v3,
+// rather than one deployment-wide community.
+type SysDescrFunc func(ctx context.Context, t Target) (vendor, sysDescr string)
 
 // SNMPSource is the top rung: the device's own description line.
 //
@@ -126,7 +129,7 @@ func (s *SNMPSource) Probe(ctx context.Context, t Target) (string, error) {
 	if strings.TrimSpace(t.Address) == "" {
 		return "", fmt.Errorf("%w: no address", ErrNotConfigured)
 	}
-	_, descr := s.Describe(ctx, t.Address)
+	_, descr := s.Describe(ctx, t)
 	return strings.TrimSpace(descr), nil
 }
 
