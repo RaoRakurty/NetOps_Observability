@@ -281,6 +281,16 @@ func TestOSPFAdjacencyReading_HostileInput(t *testing.T) {
 	}
 }
 
+func TestOSPFAdjacencyReading_ASecondWalkAddsNoDuplicate(t *testing.T) {
+	var r ospfAdjacencyReading
+	r.noteNeighbors(map[string]berVal{"10.1.1.4.0": intVal(4), "10.2.2.2.0": intVal(8)})
+	r.noteNeighbors(map[string]berVal{"10.1.1.4.0": intVal(4), "10.1.1.2.0": intVal(8)})
+	sort.Strings(r.nbrs)
+	if !reflect.DeepEqual(r.nbrs, []string{"10.1.1.2.0", "10.1.1.4.0", "10.2.2.2.0"}) {
+		t.Errorf("neighbours = %v, want each once", r.nbrs)
+	}
+}
+
 func TestOSPFAdjacencyReading_NeighbourBound(t *testing.T) {
 	var r ospfAdjacencyReading
 	rows := map[string]berVal{}

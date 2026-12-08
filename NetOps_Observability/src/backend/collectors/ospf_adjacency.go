@@ -277,12 +277,22 @@ type ospfAdjacencyReading struct {
 	ifStateRead bool
 }
 
+// noteNeighbors records the neighbour indexes of one ospfNbrTable walk. A
+// second walk (an operator overlay that polls the column under another
+// profile) adds only indexes not seen yet, so no neighbour is classified twice.
 func (r *ospfAdjacencyReading) noteNeighbors(rows map[string]berVal) {
+	seen := make(map[string]bool, len(r.nbrs))
+	for _, idx := range r.nbrs {
+		seen[idx] = true
+	}
 	for idx := range rows {
 		if len(r.nbrs) >= maxOSPFNeighborsPerDevice {
 			break
 		}
-		r.nbrs = append(r.nbrs, idx)
+		if !seen[idx] {
+			seen[idx] = true
+			r.nbrs = append(r.nbrs, idx)
+		}
 	}
 }
 
