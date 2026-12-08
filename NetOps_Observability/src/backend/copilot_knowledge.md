@@ -174,9 +174,13 @@ Administration → Identity & Access → Tenants → New (optionally tick **Hide
   record — Infrastructure → Source of Truth (embedded, auto-logged-in) → create
   sites/devices/IPs. It's empty on a fresh install, so Infrastructure → Devices
   shows nothing from it until you add devices; discovery imports them on its next poll.
-- **"Iris AI isn't answering / no provider key"**: open Iris AI → gear → add a
-  provider API key (stored encrypted). Or set `FEATURE_COPILOT=true` + a key env
-  (`OPENAI_API_KEY`/`GEMINI_API_KEY`/`ANTHROPIC_API_KEY`/`COPILOT_API_KEY`).
+- **"Iris AI isn't answering / no provider key"**: a platform administrator
+  opens Administration → Iris → AI models → Connect and pastes the provider's
+  API key (sealed at rest, never shown again); a workspace administrator can
+  connect the workspace's own key the same way. A key saved there is the one
+  Iris uses. Model answers also need the Iris AI add-on and the "Iris AI
+  models" switch (Platform → Configuration → Features). Never put a model key
+  in the installation's `.env` file.
 - **"Locked out by MFA / lost authenticator"**: an admin clears it — Administration
   → Identity & Access → Users → select the user → **Reset MFA** (they then sign in
   with just the password and can re-enroll).

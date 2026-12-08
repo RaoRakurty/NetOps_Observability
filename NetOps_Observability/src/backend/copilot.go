@@ -30,8 +30,9 @@ var appKnowledge string
 //
 // The frontend Iris AI tab posts a chat history to /api/copilot/chat.
 // We forward to the configured LLM provider and stream the response back.
-// Provider credentials are read from env at request time so rotating
-// COPILOT_API_KEY doesn't require a restart.
+// Provider credentials are resolved at request time: a tenant's own key, else
+// the platform key saved in the UI, else (only when nothing is saved) the env
+// break-glass key — see platformProviderKeys in copilot_config.go.
 //
 // Trust boundary (OWASP LLM Top 10 — see CLAUDE.md §15):
 //   - The endpoint is authenticated + audited (withAuth/withAudit in main.go).
@@ -441,6 +442,9 @@ func copilotProviderChain() []string {
 	return order
 }
 
+// providerKey is the ENV break-glass key for a provider (support/TAC only,
+// owner rule 2026-12-07). It is consulted only when no key is saved in the UI;
+// never call it directly to pick a key — use platformProviderKeys.
 func providerKey(name string) string {
 	switch name {
 	case "openai":

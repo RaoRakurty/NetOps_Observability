@@ -159,13 +159,39 @@ describe("ConnectModelWizard — platform model", () => {
     expect((within(d).getByRole("button", { name: "Next" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it("a key set by the installer is never asked for", async () => {
+  it("a key in use that was not saved here is optional, never locks the field, and a pasted key replaces it", async () => {
+    // Owner rule 2026-12-07: the key saved in this dialog wins over a support
+    // break-glass key, so the field must stay editable.
+    testCopilotConfig.mockResolvedValue({
+      ok: true, provider: "anthropic", model: "claude-haiku-4-5", latency_ms: 500,
+      tiers: [
+        { tier: "default", model: "claude-sonnet-4-6", ok: true, latency_ms: 500 },
+        { tier: "fast", model: "claude-haiku-4-5", ok: true, latency_ms: 300 },
+        { tier: "strong", model: "claude-opus-4-8", ok: true, latency_ms: 900 },
+      ],
+    });
     const { d } = mount({ start: { ...keyed, key_source: "env" } });
     next(d);
-    expect((within(d).getByLabelText("API key") as HTMLInputElement).disabled).toBe(true);
+    const input = within(d).getByLabelText("API key") as HTMLInputElement;
+    expect(input.disabled).toBe(false);
+    expect(input.placeholder).toBe("A key is in use — paste one to replace it");
+    expect((within(d).getByRole("button", { name: "Next" }) as HTMLButtonElement).disabled).toBe(false);
     next(d);
     await act(async () => { fireEvent.click(within(d).getByRole("button", { name: "Test all three models" })); });
     expect(testCopilotConfig).toHaveBeenCalledWith(expect.objectContaining({ provider: "anthropic", key: undefined }));
+    next(d);
+    expect(within(d).getByText("Key already in use")).toBeTruthy();
+    // Back to Key, paste one: that key is tested and saved.
+    fireEvent.click(within(d).getByRole("button", { name: "Back" }));
+    fireEvent.click(within(d).getByRole("button", { name: "Back" }));
+    fireEvent.change(within(d).getByLabelText("API key"), { target: { value: "draft-replacement" } });
+    next(d);
+    await act(async () => { fireEvent.click(within(d).getByRole("button", { name: "Test all three models" })); });
+    expect(testCopilotConfig).toHaveBeenLastCalledWith(expect.objectContaining({ provider: "anthropic", key: "draft-replacement" }));
+    next(d);
+    expect(within(d).getByText("New key")).toBeTruthy();
+    await act(async () => { fireEvent.click(within(d).getByRole("button", { name: "Save" })); });
+    expect(setCopilotConfig).toHaveBeenCalledWith(expect.objectContaining({ provider: "anthropic", key: "draft-replacement" }));
   });
 
   it("closing an unconnected platform wizard stops the first-login landing (was \"Not now\")", () => {

@@ -206,8 +206,8 @@ func (s *CopilotConfigStore) Set(c CopilotConfig) CopilotConfig {
 }
 
 // APIKey returns the UI-configured provider key (decrypted), or "" if none was
-// stored. Used to resolve the assistant key for the configured provider when no
-// env key is set.
+// stored. A stored key is the platform key for the configured provider and
+// wins over any env break-glass key (the caller's platformProviderKeys).
 func (s *CopilotConfigStore) APIKey() string {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
