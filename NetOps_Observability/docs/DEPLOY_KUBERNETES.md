@@ -113,11 +113,13 @@ out of your shell history.**
 | `OS_API_PASSWORD`, `OS_ROUTER_PASSWORD`, `OS_CORRELATION_PASSWORD`, `OS_BOOTSTRAP_PASSWORD`, `OS_DASHBOARDS_PASSWORD`, `OS_AGGREGATOR_PASSWORD` | opensearch-security-init | Only when `bootstrap.opensearchSecurityInit.enabled`. |
 | `VMAUTH_API_PASSWORD`, `_PROBER_`, `_VMALERT_`, `_GNMIC_`, `_VECTOR_`, `_GRAFANA_` | vmauth, and each named client | Only when `vmauth.enabled`. With it on, api, prober, vmalert, gnmic and vector-aggregator connect through vmauth, each with its own key mounted as a file, and the NetworkPolicy closes their direct path to `victoria:8428`. vmauth itself must keep these six in its environment: it cannot read a password from a file, and the chart has no renderer. The watchdog CronJob still queries `victoria:8428` directly (read-only, no vmauth identity). |
 
-Integration credentials (Slack, PagerDuty, SMTP, ServiceNow, Jira, Teams,
-`COPILOT_API_KEY`) go in a **second** Secret named by
-`secrets.existingIntegrationSecret`, mounted `envFrom` on the api only, so the
-platform credentials and the integration credentials can have different owners
-and rotations.
+Integration credentials (Slack, PagerDuty, SMTP, ServiceNow, Jira, Teams) go in
+a **second** Secret named by `secrets.existingIntegrationSecret`, mounted
+`envFrom` on the api only, so the platform credentials and the integration
+credentials can have different owners and rotations. AI model keys do not
+belong in it: connect a model in **Administration → Iris → AI models →
+Connect**, where the key is sealed at rest and wins over any environment key
+(an environment model key is a support/troubleshooting break-glass only).
 
 ### External Secrets Operator
 

@@ -142,8 +142,9 @@ const copilotTestBody = 8 << 10
 
 // handleCopilotConfigTest: POST /api/copilot/config/test (platform admin, C3).
 // Body {provider, key?, model?}. A blank key tests the key the platform would
-// use for that provider (env, else the stored one). The key is used for this
-// one call only: never persisted, never logged, never echoed.
+// use for that provider (platformKeyFor: the key saved here, else the env
+// break-glass key only when nothing is saved). The key is used for this one
+// call only: never persisted, never logged, never echoed.
 func (s *server) handleCopilotConfigTest(w http.ResponseWriter, r *http.Request) {
 	claims, ok := s.requirePlatformAdmin(w, r)
 	if !ok {
@@ -169,10 +170,7 @@ func (s *server) handleCopilotConfigTest(w http.ResponseWriter, r *http.Request)
 	}
 	key := req.key
 	if key == "" {
-		key = providerKey(name)
-		if key == "" && name == cfg.Provider {
-			key = s.copilotCfg.APIKey()
-		}
+		key = platformKeyFor(name, cfg, s.copilotCfg.APIKey())
 	}
 	if key == "" {
 		writeError(w, http.StatusBadRequest, errors.New("no API key to test — paste one first"))
@@ -316,6 +314,60 @@ func (s *server) runProviderProbe(r *http.Request, claims jwtClaims, name, key, 
 	return res
 }
 
+// Platform key precedence (owner rule 2026-12-07: a value set in the UI wins;
+// an env value is a hidden support/TAC break-glass only):
+//
+//  1. the key saved in the UI (Connect-model wizard, PUT /api/copilot/config)
+//     — sealed at rest, for the provider it was saved for. When one is saved
+//     it is the WHOLE platform chain: no env key is consulted, so a key left in
+//     .env can never shadow it, and platform traffic never rides a provider the
+//     operator did not pick in the UI;
+//  2. only when NO key is saved: the env break-glass keys (providerKey), one
+//     candidate per provider of copilotProviderChain that has one;
+//  3. nothing — key-free grounded mode.
+//
+// A tenant's own BYO key sits above all of this and is resolved per principal
+// in providerCandidatesForTier (§3a: it only ever serves its own tenant).
+const (
+	keySourceStored = "stored" // saved in the UI
+	keySourceEnv    = "env"    // break-glass
+	keySourceNone   = "none"
+)
+
+// platformProviderKey is one provider the platform chain may call, the key it
+// would use and where that key came from. Server-side only: never serialized.
+type platformProviderKey struct {
+	name, key, source string
+}
+
+// platformProviderKeys resolves the platform chain in the precedence above.
+// cfg is the effective platform config, storedKey its decrypted UI-saved key.
+func platformProviderKeys(cfg copilotConfig, storedKey string) []platformProviderKey {
+	if storedKey = strings.TrimSpace(storedKey); storedKey != "" {
+		if name := ai.NormalizeProvider(cfg.Provider); name != "" {
+			return []platformProviderKey{{name: name, key: storedKey, source: keySourceStored}}
+		}
+	}
+	var out []platformProviderKey
+	for _, name := range copilotProviderChain() {
+		if key := providerKey(name); key != "" {
+			out = append(out, platformProviderKey{name: name, key: key, source: keySourceEnv})
+		}
+	}
+	return out
+}
+
+// platformKeyFor is the key the platform chain would use for one provider, or
+// "" when it would not call that provider at all.
+func platformKeyFor(name string, cfg copilotConfig, storedKey string) string {
+	for _, p := range platformProviderKeys(cfg, storedKey) {
+		if p.name == name {
+			return p.key
+		}
+	}
+	return ""
+}
+
 // copilotEnvKeyVars are the env vars that can carry a provider key out-of-band.
 var copilotEnvKeyVars = []string{"COPILOT_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "ANTHROPIC_API_KEY"}
 
@@ -334,14 +386,15 @@ func (s *server) copilotKeyPresent() bool {
 	return copilotAnyEnvKey() || s.copilotCfg.APIKey() != ""
 }
 
-// copilotKeySource tells the UI where the active key comes from: "env", "stored"
-// (pasted in settings), or "none". env wins (it's resolved first per provider).
+// copilotKeySource tells the UI where the active key comes from: "stored"
+// (saved in the UI), "env" (break-glass, only when nothing is saved) or
+// "none". The saved key wins (platformProviderKeys).
 func (s *server) copilotKeySource() string {
-	if copilotAnyEnvKey() {
-		return "env"
-	}
 	if s.copilotCfg.APIKey() != "" {
-		return "stored"
+		return keySourceStored
 	}
-	return "none"
+	if copilotAnyEnvKey() {
+		return keySourceEnv
+	}
+	return keySourceNone
 }
