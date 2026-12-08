@@ -485,7 +485,7 @@ func equalStrings(got, want []string) bool {
 // ── the SNMP rung's identity (ENTITY-MIB, published by the poller) ──────────
 
 func snmpWithChassis(serial, model string, err error) *SNMPSource {
-	s := NewSNMPSource(func(context.Context, string) (string, string) {
+	s := NewSNMPSource(func(context.Context, Target) (string, string) {
 		return "cisco", "Cisco IOS XE Software, Version 17.09.04a"
 	})
 	s.Chassis = func(_ context.Context, id string) (string, string, error) {
@@ -564,7 +564,7 @@ func TestSNMPRungNeverDisplacesAPersonsSerial(t *testing.T) {
 // inventory id (tenant-unique), so two tenants' devices at the same address
 // each get their OWN serial (§3a).
 func TestSNMPRungIsKeyedByDeviceIDNotAddress(t *testing.T) {
-	s := NewSNMPSource(func(context.Context, string) (string, string) { return "", "" })
+	s := NewSNMPSource(func(context.Context, Target) (string, string) { return "", "" })
 	s.Chassis = func(_ context.Context, id string) (string, string, error) {
 		return map[string]string{"tenantA-dev": "SN-A", "tenantB-dev": "SN-B"}[id], "", nil
 	}

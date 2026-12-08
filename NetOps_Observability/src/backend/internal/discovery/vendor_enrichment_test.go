@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"netops/backend/collectors"
 	"netops/backend/internal/osprobe"
 	"netops/backend/models"
 )
@@ -22,8 +23,8 @@ import (
 const ciscoSysDescr = "Cisco IOS Software, ISR Software (X86_64_LINUX_IOSD-UNIVERSALK9-M), Version 15.2(4)S7, RELEASE SOFTWARE (fc4)"
 
 // fakeDetector is the injected stand-in for the SNMP vendor/sysDescr read.
-func fakeDetector(vendor, descr string) func(context.Context, string, string) (string, string) {
-	return func(context.Context, string, string) (string, string) { return vendor, descr }
+func fakeDetector(vendor, descr string) func(context.Context, collectors.Target) (string, string) {
+	return func(context.Context, collectors.Target) (string, string) { return vendor, descr }
 }
 
 // TestEnrichVendors_StampsVersionProvenance is review 3.5-21.
@@ -41,7 +42,7 @@ func TestEnrichVendors_StampsVersionProvenance(t *testing.T) {
 		a.detectVendor = fakeDetector("cisco", ciscoSysDescr)
 
 		before := time.Now().UTC()
-		a.enrichVendors(context.Background(), "public")
+		a.enrichVendors(context.Background())
 
 		got := a.cache["r1"]
 		if got.Vendor != "cisco" {
@@ -76,7 +77,7 @@ func TestEnrichVendors_StampsVersionProvenance(t *testing.T) {
 		a := NewDiscoveryAggregator()
 		a.cache["r1"] = models.Device{ID: "r1", Name: "r1", Address: "192.0.2.10", Source: "static"}
 		a.detectVendor = fakeDetector("cisco", ciscoSysDescr)
-		a.enrichVendors(context.Background(), "public")
+		a.enrichVendors(context.Background())
 
 		cands := a.osProbeCandidatesLocked(time.Now().UTC())
 		if len(cands) != 1 {
@@ -96,7 +97,7 @@ func TestEnrichVendors_StampsVersionProvenance(t *testing.T) {
 			OSVersion: TruncateDescr(ciscoSysDescr),
 		}
 		a.detectVendor = fakeDetector("cisco", ciscoSysDescr)
-		a.enrichVendors(context.Background(), "public")
+		a.enrichVendors(context.Background())
 
 		got := a.cache["r1"]
 		if got.OSVersionSource != string(osprobe.MethodSNMP) || got.OSVersionAt.IsZero() {
@@ -114,7 +115,7 @@ func TestEnrichVendors_StampsVersionProvenance(t *testing.T) {
 			OSVersion: TruncateDescr(ciscoSysDescr), OSVersionSource: string(osprobe.MethodManual), OSVersionAt: at,
 		}
 		a.detectVendor = fakeDetector("cisco", ciscoSysDescr)
-		a.enrichVendors(context.Background(), "public")
+		a.enrichVendors(context.Background())
 
 		got := a.cache["r1"]
 		if got.OSVersionSource != string(osprobe.MethodManual) || !got.OSVersionAt.Equal(at) {
@@ -127,7 +128,7 @@ func TestEnrichVendors_StampsVersionProvenance(t *testing.T) {
 		a := NewDiscoveryAggregator()
 		a.cache["r1"] = models.Device{ID: "r1", Name: "r1", Address: "192.0.2.10", Source: "static"}
 		a.detectVendor = fakeDetector("", "")
-		a.enrichVendors(context.Background(), "public")
+		a.enrichVendors(context.Background())
 
 		got := a.cache["r1"]
 		if got.OSVersion != "" || got.OSVersionSource != "" || !got.OSVersionAt.IsZero() {

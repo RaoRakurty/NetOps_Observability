@@ -1161,6 +1161,12 @@ func newServer() *server {
 		}
 		return out
 	})
+	// The vendor-detection pass dials each device with the SAME credential the
+	// pool polls it with (the device's SNMP profile, tenant-checked, v2c or v3),
+	// not a deployment-wide SNMP_COMMUNITY — resolved per device on every pass.
+	d.SetSNMPTargetResolver(func(dev models.Device) collectors.Target {
+		return snmpcred.TargetFor(dev, snmpCredsRef, credOverridesRef)
+	})
 	// ENABLE_SNMP_COLLECTION drives both SNMP version collectors; the v2c/v3
 	// split is by per-device credential profile, not a separate toggle.
 	snmpOn := os.Getenv("ENABLE_SNMP_COLLECTION") == "true"

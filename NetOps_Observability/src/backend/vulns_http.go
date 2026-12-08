@@ -12,15 +12,16 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"os"
 	"sort"
 	"time"
 
 	"netops/backend/collectors"
 	"netops/backend/internal/configstore"
 	"netops/backend/internal/osprobe"
+	"netops/backend/internal/snmpcred"
 	"netops/backend/internal/vendorprofile"
 	"netops/backend/internal/vuln"
+	"netops/backend/models"
 
 	"netops/backend/internal/httppage"
 )
@@ -187,15 +188,39 @@ func (s *server) handleVulns(w http.ResponseWriter, r *http.Request) {
 // this binary, and a rung whose transport is not configured reports itself
 // UNAVAILABLE rather than being silently absent.
 
-// osProbeSysDescr adapts the SNMP identity read to the ladder's top rung. The
-// community is read at PROBE time, not captured at boot, so an operator who
-// changes it does not have to restart the process for the rung to follow.
-func osProbeSysDescr(ctx context.Context, addr string) (string, string) {
-	community := os.Getenv("SNMP_COMMUNITY")
-	if community == "" {
-		community = "public"
+// osProbeSysDescrWith adapts the SNMP identity read to the ladder's top rung.
+//
+// The credential is the device's OWN SNMP profile, resolved exactly as the
+// poller resolves it (resolve = the pool's snmpcred.TargetFor): the sentinel's
+// learned override, else the row's credential_ref, both tenant-checked so one
+// tenant's profile is never sent to another tenant's device (§3a), v2c or v3.
+// Only a device with no usable profile falls back, and to the poller's own
+// fallback (SNMP_COMMUNITY, then "public"). It used to read only that env
+// community, so a device whose profile an operator set in the UI was probed
+// with the wrong credential and stayed unassessed.
+//
+// It is resolved at PROBE time, not captured at boot, so a profile an operator
+// binds or edits does not need a restart for the rung to follow.
+func osProbeSysDescrWith(resolve func(dev models.Device) collectors.Target, detect func(ctx context.Context, t collectors.Target) (string, string)) osprobe.SysDescrFunc {
+	return func(ctx context.Context, t osprobe.Target) (string, string) {
+		dev := models.Device{
+			ID: t.DeviceID, Name: t.Name, Address: t.Address,
+			TenantID: t.TenantID, CredentialRef: t.CredentialRef,
+		}
+		tgt := collectors.Target{ID: dev.ID, Name: dev.Name, Address: dev.Address, TenantID: dev.TenantID}
+		if resolve != nil {
+			tgt = resolve(dev)
+		}
+		tgt.Address = t.Address
+		return detect(ctx, tgt)
 	}
-	return collectors.DetectVendor(ctx, addr, community)
+}
+
+// snmpTargetFor is the poller pool's per-device SNMP target resolution
+// (snmpcred.TargetFor) over this server's credential store and the sentinel's
+// learned overrides. Nil stores resolve to "no profile" (the poller fallback).
+func (s *server) snmpTargetFor(dev models.Device) collectors.Target {
+	return snmpcred.TargetFor(dev, s.snmpCreds, s.credOverrides)
 }
 
 // osProbeSSHRunner adapts the config-capture SSH gateway — the SAME vendored
@@ -293,7 +318,7 @@ func (s *server) buildOSVersionLadder() {
 	// from the device's own ENTITY-MIB (collectors.FetchChassisIdentityMap) —
 	// keyed by inventory id, so the answer is this row's device and nobody
 	// else's (§3a), and no second connection is made to the device.
-	snmpRung := osprobe.NewSNMPSource(osProbeSysDescr)
+	snmpRung := osprobe.NewSNMPSource(osProbeSysDescrWith(s.snmpTargetFor, collectors.DetectVendorTarget))
 	snmpRung.Chassis = func(ctx context.Context, deviceID string) (string, string, error) {
 		m, err := collectors.FetchChassisIdentityMap(ctx)
 		if err != nil {
