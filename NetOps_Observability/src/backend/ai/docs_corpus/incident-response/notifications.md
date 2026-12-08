@@ -53,10 +53,27 @@ Enter the values for the channel you picked.
 | Slack | `/api/notify/slack` | Incoming webhook URL. |
 | PagerDuty | `/api/notify/pagerduty` | Events v2 routing key. |
 | Microsoft Teams | `/api/notify/teams` | Incoming webhook URL. |
-| Amazon SNS | `/api/notify/sns` | Topic ARN or phone numbers, and a region. |
+| Amazon SNS | `/api/notify/sns` | Topic ARN or phone numbers, a region, and an AWS access key ID and secret access key. |
 
-Amazon SNS credentials stay in the environment as `AWS_ACCESS_KEY_ID` and
-`AWS_SECRET_ACCESS_KEY`. They are never stored in the channel configuration.
+#### Amazon SNS access keys
+
+1. In AWS IAM, create a user that is allowed `sns:Publish` on the topic, or on
+   SMS if you send to phone numbers.
+2. Create an access key for that user and copy the access key ID and the secret
+   access key.
+3. In the **Amazon SNS** tile, paste both into **Access key ID** and **Secret
+   access key**. Fill **Session token** only for temporary keys (an access key
+   ID that starts with `ASIA`).
+4. Select **Save**. The fields empty and show that a key is stored.
+
+The keys are write-only. Leave the fields blank to keep the stored keys; enter a
+new pair to replace them; select **Remove saved keys** to delete them. A new pair
+always replaces both halves, so a request with only one of them is refused with
+`400`.
+
+The keys are sealed with the platform vault before they are stored. If secret
+sealing is off, saving keys is refused with `503`, and nothing is written.
+Sealing is on whenever TLS is enabled, which is the installer's default.
 
 ### Step 3: set the minimum severity
 
@@ -101,7 +118,7 @@ returned again. A `GET` on a channel route reads the secret back as a boolean:
 | Slack | `webhook_set` |
 | PagerDuty | `routing_set` |
 | Microsoft Teams | `webhook_set` |
-| Amazon SNS | `credentials_set` |
+| Amazon SNS | `access_key_set`, `secret_key_set`, `session_token_set` |
 
 A `PUT` that omits the secret preserves the stored one, which is what lets the
 console mask a value it can never re-read. Secrets are encrypted at rest with the

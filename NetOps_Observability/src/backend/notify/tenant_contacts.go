@@ -62,9 +62,10 @@ const tenantSMSBudgetsMax = 10000
 type TenantContactProviders struct {
 	SMTP   func() (SMTPConfig, bool)
 	Twilio func() (TwilioConfig, bool)
-	// SNS returns the channel config and the credential pair (from the trusted
-	// process environment, never stored config).
-	SNS func() (cfg SNSConfig, accessKey, secretKey string, ok bool)
+	// SNS returns the channel config and the resolved credential (the key pair
+	// saved under Platform → Notifications; the hidden environment break-glass
+	// only when none is saved).
+	SNS func() (cfg SNSConfig, cred AWSCredentials, ok bool)
 	// BaseURL is the dashboard's public URL for the "open Correlix" link
 	// (optional; RCA_BASE_URL).
 	BaseURL string
@@ -120,18 +121,18 @@ func (s *TenantContactSenders) twilio() (TwilioConfig, bool) {
 	return c, true
 }
 
-func (s *TenantContactSenders) sns() (SNSConfig, string, string, bool) {
+func (s *TenantContactSenders) sns() (SNSConfig, AWSCredentials, bool) {
 	if s == nil || s.p.SNS == nil {
-		return SNSConfig{}, "", "", false
+		return SNSConfig{}, AWSCredentials{}, false
 	}
-	c, ak, sk, ok := s.p.SNS()
-	if !ok || !c.Enabled || ak == "" || sk == "" {
-		return SNSConfig{}, "", "", false
+	c, cred, ok := s.p.SNS()
+	if !ok || !c.Enabled || !cred.Usable() {
+		return SNSConfig{}, AWSCredentials{}, false
 	}
 	if region := snsRegion(c); region == "" {
-		return SNSConfig{}, "", "", false
+		return SNSConfig{}, AWSCredentials{}, false
 	}
-	return c, ak, sk, true
+	return c, cred, true
 }
 
 func snsRegion(c SNSConfig) string {
@@ -154,7 +155,7 @@ func (s *TenantContactSenders) SMSProvider() string {
 	if _, ok := s.twilio(); ok {
 		return SMSProviderTwilio
 	}
-	if _, _, _, ok := s.sns(); ok {
+	if _, _, ok := s.sns(); ok {
 		return SMSProviderSNS
 	}
 	return ""
@@ -325,8 +326,8 @@ func (t *tenantSMS) Send(a models.Alert) error {
 		}
 		return tw.Text(text)
 	}
-	if c, ak, sk, ok := t.s.sns(); ok {
-		sn := NewSNS(ak, sk, snsRegion(c), t.to, "")
+	if c, cred, ok := t.s.sns(); ok {
+		sn := NewSNS(cred.AccessKeyID, cred.SecretAccessKey, snsRegion(c), t.to, "").WithSessionToken(cred.SessionToken)
 		if t.s.p.SNSEndpoint != "" {
 			sn = sn.WithEndpoint(t.s.p.SNSEndpoint)
 		}

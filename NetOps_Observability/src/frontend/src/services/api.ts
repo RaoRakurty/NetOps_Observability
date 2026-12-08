@@ -518,10 +518,10 @@ export type TeamsConfig = {
   min_severity: string;
 };
 
-// Amazon SNS — SMS to E.164 numbers and/or publish to a topic ARN. There is no
-// write-only secret here on purpose: the AWS access/secret key pair lives in
-// the deployment environment and is never stored or returned by the API. The
-// only thing the surface ever says about it is `credentials_set`.
+// Amazon SNS — SMS to E.164 numbers and/or publish to a topic ARN. The AWS keys
+// are entered here (owner rule 2026-12-07: never in .env): write-only on PUT,
+// sealed at rest, and read back only as the *_set booleans. A PUT that omits
+// all three keeps the stored keys; clear_credentials removes them.
 export type SNSConfig = {
   enabled: boolean;
   topic_arn: string;
@@ -529,7 +529,16 @@ export type SNSConfig = {
   phone_numbers: string; // comma-separated E.164 list
   min_severity: string;
   scope: string; // "all" | "platform"
-  credentials_set?: boolean; // read-only on GET — env credential presence
+  access_key_id?: string; // write-only on PUT
+  secret_access_key?: string; // write-only on PUT
+  session_token?: string; // write-only on PUT (temporary keys only)
+  clear_credentials?: boolean; // PUT action: remove the saved keys
+  access_key_set?: boolean; // read-only on GET
+  secret_key_set?: boolean; // read-only on GET
+  session_token_set?: boolean; // read-only on GET
+  credentials_set?: boolean; // read-only on GET — a usable key pair exists
+  credentials_source?: "saved" | "fallback" | "none"; // read-only on GET
+  sealing_available?: boolean; // read-only on GET — false = keys cannot be saved
 };
 
 // ---------- Audit trail (tenant-scoped) ----------

@@ -4704,12 +4704,15 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 .conn-logo.api-token { background: #eef6f1; color: #2e9e6b; }
 .conn-logo.api-rest { background: #eef2f8; color: #4b6a8a; }
 
-/* ds-readonly-note — a config value the admin surface can REPORT but never set
-   (e.g. SNS's AWS credentials, which live in the deployment environment). Reads
-   as an explanatory strip with a status chip, not an editable field. */
-.ds-readonly-note { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
-  gap: var(--sp-2); margin-top: var(--sp-3); padding: var(--sp-2) var(--sp-3);
-  border: 1px dashed var(--panel-border); border-radius: var(--radius-md); background: var(--surface); }
+/* notify-key-* — the write-only credential block in a channel modal (Amazon
+   SNS AWS keys): numbered how-to steps, a status chip, and plain notes. NOC
+   standard: body text at the 14px floor, theme tokens only. */
+.notify-key-steps { margin: var(--sp-2) 0 var(--sp-3); padding-left: 22px; font-size: var(--fs-sm);
+  line-height: 1.55; color: var(--fg); }
+.notify-key-steps li + li { margin-top: 2px; }
+.notify-key-status { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin-bottom: var(--sp-3); }
+.notify-key-note { font-size: var(--fs-sm); line-height: 1.5; color: var(--muted); margin: var(--sp-2) 0; }
+.notify-key-actions { margin: var(--sp-2) 0 var(--sp-3); }
 
 /* embedded provider form inside a glass modal — no nested card chrome */
 .auth-form { display: block; }

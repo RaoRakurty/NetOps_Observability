@@ -638,6 +638,22 @@ def test_env_template_points_platform_alerts_at_the_console():
     assert "Platform -> Platform alerts" in src
 
 
+def test_sns_aws_keys_are_not_offered_in_env():
+    """Owner rule 2026-12-07: a customer never puts a credential in .env. The
+    SNS AWS keys are entered in the console (sealed, write-only), so neither the
+    fresh-install template nor update.sh's reconciliation may materialize an
+    empty AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY line, and the template says
+    where the keys go instead. (The env names stay readable as a hidden support
+    fallback, and the compose passthrough is untouched — the cloud-connector
+    broker reads the same names.)"""
+    install = INSTALL_PY.read_text()
+    knobs = _update_knobs()
+    for var in ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"):
+        assert f"\n{var}=" not in install, f"{var} must not be in the .env template"
+        assert var not in knobs, f"{var} must not be reconciled into an upgraded .env"
+    assert "Platform ->\n# Notifications -> Amazon SNS" in install
+
+
 def test_bgp_feature_flags_are_fully_plumbed_to_the_api():
     """Every FEATURE_* flag internal/bgpwatch and internal/bgpdepth declare as
     their own `Env… = "…"` constant must be passed through on the api.
