@@ -8,8 +8,12 @@ package backend
 //
 //   - the feature flag is the ONLY thing that turns the transport on (off ⇒ the
 //     collector stays nil ⇒ the endpoint keeps answering 503);
-//   - a missing credential is refused BEFORE anything is dialled;
-//   - the dedicated diagnostics identity wins over the config-backup fallback,
+//   - a missing credential is refused BEFORE anything is dialled, with a
+//     message that names the product page, never an environment variable;
+//   - the DEVICE LOGIN set in the product (owner tenant → platform default)
+//     wins over every environment break-glass, and never crosses tenants;
+//   - among the break-glass identities, the dedicated one wins over the
+//     config-backup one,
 //     the fallback is used only when the dedicated one is entirely unset, and a
 //     PARTIAL dedicated identity is an error rather than a silent fallback onto
 //     a different account;
@@ -53,9 +57,62 @@ func pdClearEnv(t *testing.T) {
 func TestProtocolDiagCredential_MissingIsRefused(t *testing.T) {
 	pdClearEnv(t)
 	s := pdTestServer(t)
-	if _, err := s.protocolDiagCredential(); err == nil {
+	_, err := s.protocolDiagCredential("acme")
+	if err == nil {
 		t.Fatal("expected an error with no credential configured; got nil " +
 			"(a guessed or empty credential must never reach a device)")
+	}
+	// Owner rule 2026-12-07: the customer is pointed at the product, never at .env.
+	if err.Error() != configstore.NoDeviceLoginMessage {
+		t.Fatalf("the refusal must name the Device Logins page, got %q", err)
+	}
+}
+
+// pdServerWithLogins is pdTestServer plus the REAL device-login store, built by
+// the same buildDeviceLogins() newServer calls.
+func pdServerWithLogins(t *testing.T) *server {
+	t.Helper()
+	t.Setenv("CONFIG_BACKUP_LOGINS_FILE", filepath.Join(t.TempDir(), "device_logins.json"))
+	s := pdTestServer(t)
+	s.vault = newTestVault(t)
+	if err := s.buildDeviceLogins(); err != nil {
+		t.Fatalf("buildDeviceLogins: %v", err)
+	}
+	return s
+}
+
+func TestProtocolDiagCredential_DeviceLoginWinsOverEveryBreakGlass(t *testing.T) {
+	pdClearEnv(t)
+	t.Setenv(protocoldiag.EnvSSHUser, "diag-ro")
+	t.Setenv(protocoldiag.EnvSSHPassword, "diag-secret")
+	t.Setenv(configstore.EnvSSHUser, "backup-ro")
+	t.Setenv(configstore.EnvSSHPassword, "backup-secret")
+	s := pdServerWithLogins(t)
+	if _, err := s.configLogins.Set("acme", configstore.LoginInput{Username: "acme-ui", Password: "ui-pw"}, "ops@acme"); err != nil {
+		t.Fatal(err)
+	}
+	cred, err := s.protocolDiagCredential("acme")
+	if err != nil || cred.Username != "acme-ui" || cred.Password != "ui-pw" {
+		t.Fatalf("the product-set login must win over the env break-glass; got %q %v", cred.Username, err)
+	}
+	// §3a: acme's login is never used on another tenant's device — globex falls
+	// through to the break-glass here, not to acme's account.
+	cred, err = s.protocolDiagCredential("globex")
+	if err != nil || cred.Username != "diag-ro" {
+		t.Fatalf("TENANT LEAK or wrong fallback for globex: %q %v", cred.Username, err)
+	}
+}
+
+func TestProtocolDiagCredential_PlatformDefaultServesEveryTenant(t *testing.T) {
+	pdClearEnv(t)
+	s := pdServerWithLogins(t)
+	if _, err := s.configLogins.Set(configstore.PlatformLoginScope, configstore.LoginInput{Username: "plat-ro", Password: "p"}, "root"); err != nil {
+		t.Fatal(err)
+	}
+	for _, owner := range []string{"acme", "globex"} {
+		if cred, err := s.protocolDiagCredential(owner); err != nil || cred.Username != "plat-ro" {
+			t.Fatalf("%s: platform default not used: %q %v", owner, cred.Username, err)
+		}
 	}
 }
 
@@ -67,7 +124,7 @@ func TestProtocolDiagCredential_DedicatedWinsOverFallback(t *testing.T) {
 	t.Setenv(configstore.EnvSSHPassword, "backup-secret")
 
 	s := pdTestServer(t)
-	cred, err := s.protocolDiagCredential()
+	cred, err := s.protocolDiagCredential("acme")
 	if err != nil {
 		t.Fatalf("resolve: %v", err)
 	}
@@ -82,7 +139,7 @@ func TestProtocolDiagCredential_FallsBackWhenDedicatedUnset(t *testing.T) {
 	t.Setenv(configstore.EnvSSHKey, "backup-key-pem")
 
 	s := pdTestServer(t)
-	cred, err := s.protocolDiagCredential()
+	cred, err := s.protocolDiagCredential("acme")
 	if err != nil {
 		t.Fatalf("resolve: %v", err)
 	}
@@ -100,7 +157,7 @@ func TestProtocolDiagCredential_PartialDedicatedDoesNotFallBack(t *testing.T) {
 	t.Setenv(configstore.EnvSSHPassword, "backup-secret")
 
 	s := pdTestServer(t)
-	cred, err := s.protocolDiagCredential()
+	cred, err := s.protocolDiagCredential("acme")
 	if err == nil {
 		t.Fatalf("a partially configured dedicated identity must be an error, got %q", cred.Username)
 	}

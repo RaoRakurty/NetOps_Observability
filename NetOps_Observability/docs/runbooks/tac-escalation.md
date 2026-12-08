@@ -29,20 +29,19 @@ Investigate → Troubleshooting → an incident → **Escalate to TAC**.
 
 ## 2. Turning live collection on
 
-Collection is **dormant by default**. It shares one flag and one identity with
+Collection is **dormant by default**. It shares one switch and one login with
 the protocol-diagnostics collector, deliberately: one read-only account, one
 host-key custody, one thing to audit.
 
-```
-FEATURE_PROTOCOL_DIAG_COLLECT=true
-PROTOCOL_DIAG_SSH_USER=<least-privilege read-only account>
-PROTOCOL_DIAG_SSH_PASSWORD=…      # or PROTOCOL_DIAG_SSH_KEY
-PROTOCOL_DIAG_SSH_PORT=22         # optional
-```
+- Switch: **Run diagnostic commands** on Platform → Configuration → Features
+  (`FEATURE_PROTOCOL_DIAG_COLLECT`).
+- Login: the **device login** set in the product under Administration →
+  Discovery → Device Logins — the device's own workspace login, else the
+  platform default. Customers never set it in `.env` (owner rule 2026-12-07).
 
-The identity, its precedence (`PROTOCOL_DIAG_SSH_*`, falling back to
-`CONFIG_BACKUP_SSH_*` only when none of the three is set) and how to prove it
-still authenticates — `scripts/check-device-ssh.sh` — are in
+`PROTOCOL_DIAG_SSH_*` (then `CONFIG_BACKUP_SSH_*`) remain only as a **support
+break-glass**, used when no device login is set; the product login always wins.
+How to prove a login still authenticates — `scripts/check-device-ssh.sh` — is in
 **`docs/runbooks/device-ssh-credentials.md`**. Check it there first when a
 collect returns nothing: a rotated device password fails inside the collector,
 not at the HTTP boundary.

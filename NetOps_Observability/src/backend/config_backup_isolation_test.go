@@ -152,6 +152,11 @@ func cfgServerWith(t *testing.T, preBuild func(fx *cfgFixture, sealer configSeal
 	if preBuild != nil {
 		preBuild(fx, sealer)
 	}
+	// newServer builds the device-login store first (it is not a config-backup
+	// setting); the fixture mirrors that order.
+	if err := s.buildDeviceLogins(); err != nil {
+		t.Fatalf("buildDeviceLogins: %v", err)
+	}
 	if err := s.buildConfigBackup(); err != nil {
 		t.Fatalf("buildConfigBackup: %v", err)
 	}

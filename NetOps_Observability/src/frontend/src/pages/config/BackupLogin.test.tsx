@@ -40,7 +40,7 @@ describe("BackupLogin", () => {
     configBackupLogin.mockResolvedValue(NONE);
     configSetBackupLogin.mockResolvedValue(SET);
     render(<BackupLogin />);
-    expect(await screen.findByText("No login is set, so no device can be backed up yet.")).toBeTruthy();
+    expect(await screen.findByText("No login is set, so Correlix cannot back up, diagnose or capture on any device yet.")).toBeTruthy();
     expect(screen.getByText("No login")).toBeTruthy();
 
     const save = screen.getByRole("button", { name: "Save login" }) as HTMLButtonElement;
@@ -57,7 +57,7 @@ describe("BackupLogin", () => {
     expect(await screen.findByText(/Saved\. Back up a device now/)).toBeTruthy();
     // write-only: the password field is cleared after a save
     expect((screen.getByLabelText("Password") as HTMLInputElement).value).toBe("");
-    expect(screen.getByText(/Backups log in as backup-ro \(password\)/)).toBeTruthy();
+    expect(screen.getByText(/Correlix logs in to devices as backup-ro \(password\)/)).toBeTruthy();
   });
 
   it("lets a username change keep the saved password, and removes the login", async () => {
@@ -114,8 +114,8 @@ describe("BackupLogin", () => {
   });
 
   it("summarises every source in plain words", () => {
-    expect(loginSummary({ ...NONE, effective: "platform" }).text).toMatch(/platform default login/);
-    expect(loginSummary({ ...NONE, effective: "install" }).text).toMatch(/set when Correlix was installed/);
+    expect(loginSummary({ ...NONE, effective: "platform" }).text).toMatch(/platform default device login/);
+    expect(loginSummary({ ...NONE, effective: "install" }).text).toMatch(/temporary login set by Correlix support/);
     expect(loginSummary({ ...SET, scope: "platform", effective: "platform" }).text).toMatch(/This is the platform default/);
     expect(loginSummary(NONE).ok).toBe(false);
   });

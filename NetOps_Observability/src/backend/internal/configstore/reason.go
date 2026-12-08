@@ -33,7 +33,7 @@ import (
 // The capture failure sentinels the classification keys on.
 var (
 	// ErrNoCredential: no complete backup login resolves for the device.
-	ErrNoCredential = errors.New("no SSH login is set for configuration backup")
+	ErrNoCredential = errors.New("no device login is set")
 	// ErrHostKeyMismatch: the device presented a key that differs from the pin.
 	ErrHostKeyMismatch = errors.New("host key mismatch")
 	// ErrCLIRefused: the CLI answered the read command with a refusal.
@@ -47,16 +47,21 @@ var (
 // that sets one rather than parse a sentence.
 const CodeBackupLoginMissing = "backup_login_missing"
 
-// LoginPlaceHint names where an operator sets the backup login. One spelling,
+// LoginPlaceHint names where an operator sets the device login. One spelling,
 // used by every sentence below and asserted by the UI test that renders it.
-const LoginPlaceHint = "Infrastructure → Config Drift → Backup login"
+const LoginPlaceHint = "Administration → Discovery → Device Logins"
+
+// NoDeviceLoginMessage is what every device-reading feature (backup, sync,
+// diagnostics, TAC collect, packet capture) says when no login resolves. It
+// names the product page, never an environment variable: a customer never puts
+// a login in .env (owner rule 2026-12-07).
+const NoDeviceLoginMessage = "No device login is set. Set a read-only SSH login under " + LoginPlaceHint + "."
 
 // Operator-facing failure sentences. Constant text, authored here: no device or
 // request byte ever reaches one, so they need no scrubbing.
 const (
-	reasonNoLogin = "No SSH login is set for configuration backup. Set a read-only login under " +
-		LoginPlaceHint + ", then back up again."
-	reasonAuth = "The device rejected the backup login (wrong username, password or key). " +
+	reasonNoLogin = NoDeviceLoginMessage + " Then back up again."
+	reasonAuth    = "The device rejected the backup login (wrong username, password or key). " +
 		"Check the login under " + LoginPlaceHint + "."
 	reasonHostKey = "The device's SSH host key has changed since Correlix first connected, so the backup " +
 		"was refused (possible man-in-the-middle). If the device was replaced or re-keyed, reset its pinned key."
@@ -69,7 +74,9 @@ const (
 	reasonEmpty       = "The device returned an empty configuration."
 	reasonUnreachable = "The device did not answer over SSH in time (the connection or the read timed out)."
 	reasonConnRefused = "The device refused the SSH connection (is SSH enabled on it?)."
-	reasonBadKey      = "The saved SSH key for the backup login could not be read. Save it again under " +
+	reasonNoRoute     = "Correlix has no network path to the device's SSH address (network or host unreachable). " +
+		"Check that the management address is reachable from Correlix."
+	reasonBadKey = "The saved SSH key for the backup login could not be read. Save it again under " +
 		LoginPlaceHint + "."
 )
 
@@ -99,6 +106,8 @@ func FailureReason(err error) (reason string, known bool) {
 		return reasonBadKey, true
 	case errors.Is(err, syscall.ECONNREFUSED):
 		return reasonConnRefused, true
+	case errors.Is(err, syscall.ENETUNREACH), errors.Is(err, syscall.EHOSTUNREACH):
+		return reasonNoRoute, true
 	}
 	var nerr net.Error
 	if errors.As(err, &nerr) && nerr.Timeout() {

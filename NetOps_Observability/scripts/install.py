@@ -2036,9 +2036,12 @@ WATCHDOG_NTFY_TOPIC=
 # running-config, sealed at rest, content-addressed, with a drift verdict per
 # device. NEEDS: (1) a sealing provider — add 'seal' to COMPOSE_PROFILES and
 # set SEAL_PROVIDER=swtpm, or the module refuses to start rather than write
-# configurations in cleartext; (2) a least-privilege read-only capture
-# account; (3) disk for the sealed blobs under data/config-backups (0700,
+# configurations in cleartext; (2) a least-privilege read-only DEVICE LOGIN,
+# set in the product under Administration -> Discovery -> Device Logins (never
+# here); (3) disk for the sealed blobs under data/config-backups (0700,
 # api-owned) — roughly config size x KEEP_VERSIONS x devices.
+# The *_SSH_* lines in this file are a SUPPORT (TAC) BREAK-GLASS only, used when
+# no device login is set in the product; the product login always wins.
 #FEATURE_CONFIG_BACKUP=true
 #CONFIG_BACKUP_INTERVAL=24h
 #CONFIG_BACKUP_KEEP_VERSIONS=30
@@ -2049,8 +2052,8 @@ WATCHDOG_NTFY_TOPIC=
 #
 # On-demand packet capture — a bounded, operator-triggered tcpdump over the
 # same read-only SSH gateway, sealed at rest. Duration/size ceilings are HARD
-# CAPS in code, not knobs; only retention and the capture identity are
-# tunable. NEEDS the same sealing provider as config backup, plus disk under
+# CAPS in code, not knobs; only retention is tunable. Logs in with the device
+# login set in the product. NEEDS the same sealing provider as config backup, plus disk under
 # data/pcap (0700, api-owned): PCAP_KEEP x up to 25 MiB per capture.
 #FEATURE_PACKET_CAPTURE=true
 #PCAP_KEEP=20
@@ -2064,8 +2067,9 @@ WATCHDOG_NTFY_TOPIC=
 # device you pick, over the SAME read-only SSH gateway and pinned host-key
 # custody as config backup. With the flag off the collect button returns an
 # honest 503; the catalog and the paste-your-own-output analysis still work
-# (neither touches a device). NEEDS a least-privilege read-only account —
-# leaving PROTOCOL_DIAG_SSH_* empty reuses the CONFIG_BACKUP_SSH_* one.
+# (neither touches a device). Logs in with the device login set in the product
+# (Administration -> Discovery -> Device Logins); PROTOCOL_DIAG_SSH_* is the
+# support break-glass only.
 #FEATURE_PROTOCOL_DIAG_COLLECT=true
 #PROTOCOL_DIAG_SSH_USER=
 #PROTOCOL_DIAG_SSH_PASSWORD=

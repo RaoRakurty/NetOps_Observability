@@ -1956,6 +1956,11 @@ func newServer() *server {
 	// capture and the operator terminal.
 	srv.protocolCatalog = protocoldiag.DefaultCatalog()
 	srv.protocolAnalyzer = protocoldiag.DefaultAnalyzer()
+	// Device logins first: diagnostics, TAC, config backup and packet capture
+	// all resolve their SSH login through this store.
+	if err := srv.buildDeviceLogins(); err != nil {
+		logError("device.login", "device login store could not be built — features that log in to devices will only find a support break-glass login", errf(err))
+	}
 	if err := srv.buildProtocolDiagCollector(); err != nil {
 		// Fail LOUD, not silently dormant: the operator asked for live collect.
 		logError("protocol-diag", "live collect transport could not be wired — collect stays 503", errf(err))
@@ -4361,12 +4366,15 @@ func (s *server) routes(mux *http.ServeMux) {
 	// SECURITY-LANE-BEGIN
 	s.registerSecurityLaneRoutes(mux)
 	// SECURITY-LANE-END
+	// DEVICE LOGINS — the read-only SSH login every device-reading feature uses
+	// (backup, sync, diagnostics, TAC, packet capture). Routed whatever is
+	// switched on: it is a device credential, not a config-backup setting.
+	if s.configLoginAPI != nil {
+		mux.HandleFunc("/api/config/backup-login", s.configLoginAPI.ServeHTTP)
+	}
 	// CONFIG-BACKUP-BEGIN
 	if s.configDrift != nil {
 		mux.HandleFunc("/api/config/drift", s.configDrift.HandleDriftList)
-	}
-	if s.configLoginAPI != nil {
-		mux.HandleFunc("/api/config/backup-login", s.configLoginAPI.ServeHTTP)
 	}
 	if s.configSyncSettingsAPI != nil {
 		mux.HandleFunc("/api/config/sync-settings", s.configSyncSettingsAPI.ServeHTTP)
@@ -8769,25 +8777,13 @@ func (s *server) configCaptureAudit(tenant, deviceID, action string, detail map[
 // password/key are sealed at rest like every other reversible secret (§8).
 //
 // The login is resolved per device from its OWNING tenant (the inventory row,
-// never a request): that tenant's backup login, else the platform default, else
-// the install-time CONFIG_BACKUP_SSH_* default (configInstallLogin). The first
-// two are set in the product (Infrastructure → Config Drift → Backup login), so
-// an appliance never needs .env edited for backups to work.
+// never a request) through deviceLogin: that tenant's device login, else the
+// platform default — both set in the product (Administration → Discovery →
+// Device Logins) — else the CONFIG_BACKUP_SSH_* break-glass kept for support.
 func (s *server) configGateway() *configstore.SSHGateway {
 	return &configstore.SSHGateway{
 		Credentials: func(_ context.Context, dev configstore.Device) (configstore.Credential, error) {
-			if s.configLogins == nil {
-				cred, ok, err := s.configInstallLogin()
-				if err != nil {
-					return configstore.Credential{}, err
-				}
-				if !ok {
-					return configstore.Credential{}, configstore.ErrNoCredential
-				}
-				return cred, nil
-			}
-			cred, _, err := s.configLogins.Resolve(dev.TenantID, s.configInstallLogin)
-			return cred, err
+			return s.deviceLogin(dev.TenantID, s.configInstallLogin)
 		},
 		HostKeyCheck: s.sshHosts.check,
 		DialTimeout:  sshDialTimeout(),
@@ -8801,10 +8797,11 @@ func (s *server) configGateway() *configstore.SSHGateway {
 	}
 }
 
-// configInstallLogin is the INSTALL-TIME default backup login: the legacy
+// configInstallLogin is the SUPPORT break-glass device login: the
 // CONFIG_BACKUP_SSH_* variables (secrets vault-sealed like every other
-// reversible secret). ok=false when it is not configured. It is the last
-// fallback, after the tenant's and the platform's product-set logins.
+// reversible secret). ok=false when it is not configured. Product
+// troubleshooting / TAC only (owner rule 2026-12-07) — the last fallback after
+// the tenant's and the platform's product-set logins, never a customer path.
 func (s *server) configInstallLogin() (configstore.Credential, bool, error) {
 	user := os.Getenv(configstore.EnvSSHUser)
 	pw, err := s.vault.Decrypt("", "configstore.capture.password", os.Getenv(configstore.EnvSSHPassword))
@@ -8846,6 +8843,65 @@ func (s *server) configLoginAuthz(w http.ResponseWriter, r *http.Request) (confi
 	return configstore.LoginPrincipal{Scope: scope, Subject: claims.Sub, CanWrite: canWrite}, true
 }
 
+// buildDeviceLogins CONSTRUCTS the DEVICE LOGIN store and its API — the
+// read-only SSH account every device-reading feature logs in with: config
+// backup + sync, protocol diagnostics, TAC collect, the Iris state battery,
+// packet capture, advisory show checks and the OS-version probe.
+//
+// It is built UNCONDITIONALLY, not behind FEATURE_CONFIG_BACKUP: the login is
+// a device credential, not a backup setting, and each of those features must
+// find it whichever of them is switched on (owner rule 2026-12-07: a customer
+// never puts a login in .env; every login has a UI option). It starts nothing.
+func (s *server) buildDeviceLogins() error {
+	logins, err := configstore.NewLoginStore(platformKV{},
+		envOr("CONFIG_BACKUP_LOGINS_FILE", "/data/config_backup_logins.json"), configSealer{v: s.vault},
+		func() time.Time { return time.Now().UTC() })
+	if err != nil {
+		return err
+	}
+	loginAPI, err := configstore.NewLoginAPI(configstore.LoginAPIDeps{
+		Store: logins,
+		Authz: s.configLoginAuthz,
+		// A support (TAC) break-glass login in the environment is reported as
+		// such — it is never presented as the customer's way to set one.
+		InstallConfigured: func() bool {
+			_, ok, ierr := s.configInstallLogin()
+			return ierr == nil && ok
+		},
+		Audit:      s.configAudit,
+		WriteJSON:  writeJSON,
+		WriteError: writeError,
+		LogError:   func(m string, f map[string]any) { logError("device.login", m, f) },
+	})
+	if err != nil {
+		return err
+	}
+	s.configLogins, s.configLoginAPI = logins, loginAPI
+	return nil
+}
+
+// deviceLogin resolves the device login for a device owned by `owner`: the
+// owner tenant's login, else the platform default, else `breakGlass` — an
+// environment login kept ONLY for product troubleshooting / TAC (owner rule
+// 2026-12-07), never documented to customers. configstore.ErrNoCredential
+// (wrapped) when nothing resolves.
+func (s *server) deviceLogin(owner string, breakGlass configstore.InstallLogin) (configstore.Credential, error) {
+	if s.configLogins == nil {
+		if breakGlass != nil {
+			cred, ok, err := breakGlass()
+			if err != nil {
+				return configstore.Credential{}, err
+			}
+			if ok {
+				return cred, nil
+			}
+		}
+		return configstore.Credential{}, configstore.ErrNoCredential
+	}
+	cred, _, err := s.configLogins.Resolve(owner, breakGlass)
+	return cred, err
+}
+
 // buildConfigBackup CONSTRUCTS the drift evaluator, then the capture manager
 // over it, and stores all three on the server. Order matters: the manager's
 // drift observers ARE the evaluator's methods.
@@ -8858,29 +8914,6 @@ func (s *server) buildConfigBackup() error {
 	versions := s.configVersionStore()
 	sealer := configSealer{v: s.vault}
 	blobs, err := configstore.NewFileBlobStore(envOr(configstore.EnvDir, configstore.DefaultDir), sealer.Marker())
-	if err != nil {
-		return err
-	}
-	// The backup login store — before the gateway, whose credential resolver
-	// reads it per capture.
-	logins, err := configstore.NewLoginStore(platformKV{},
-		envOr("CONFIG_BACKUP_LOGINS_FILE", "/data/config_backup_logins.json"), sealer,
-		func() time.Time { return time.Now().UTC() })
-	if err != nil {
-		return err
-	}
-	loginAPI, err := configstore.NewLoginAPI(configstore.LoginAPIDeps{
-		Store: logins,
-		Authz: s.configLoginAuthz,
-		InstallConfigured: func() bool {
-			_, ok, ierr := s.configInstallLogin()
-			return ierr == nil && ok
-		},
-		Audit:      s.configAudit,
-		WriteJSON:  writeJSON,
-		WriteError: writeError,
-		LogError:   func(m string, f map[string]any) { logError("config.backup", m, f) },
-	})
 	if err != nil {
 		return err
 	}
@@ -9013,7 +9046,6 @@ func (s *server) buildConfigBackup() error {
 		return err
 	}
 	s.configDrift, s.configBackup = drift, mgr
-	s.configLogins, s.configLoginAPI = logins, loginAPI
 	s.configSync, s.configSyncSettingsAPI = syncer, syncSettingsAPI
 	s.configAPI = configstore.NewAPI(mgr, drift.StatusFor).WithSync(syncer)
 	return nil
@@ -9323,20 +9355,19 @@ func (s *server) pcapRuntimeAudit(tenant, deviceID, action string, detail map[st
 // secret (§8).
 func (s *server) pcapGateway() *pcap.SSHGateway {
 	return &pcap.SSHGateway{
-		Credentials: func(context.Context, pcap.Device) (pcap.Credential, error) {
-			user := os.Getenv(pcap.EnvSSHUser)
-			pw, err := s.vault.Decrypt("", "pcap.capture.password", os.Getenv(pcap.EnvSSHPassword))
+		// The DEVICE LOGIN set in the product (owner tenant → platform
+		// default), then the PCAP_SSH_* support break-glass. A customer never
+		// sets a login in .env (owner rule 2026-12-07).
+		Credentials: func(_ context.Context, dev pcap.Device) (pcap.Credential, error) {
+			cred, err := s.deviceLogin(dev.TenantID, s.pcapBreakGlassLogin)
 			if err != nil {
+				if errors.Is(err, configstore.ErrNoCredential) {
+					return pcap.Credential{}, errors.New(configstore.NoDeviceLoginMessage)
+				}
 				return pcap.Credential{}, err
 			}
-			key, err := s.vault.Decrypt("", "pcap.capture.key", os.Getenv(pcap.EnvSSHKey))
-			if err != nil {
-				return pcap.Credential{}, err
-			}
-			if user == "" || (pw == "" && key == "") {
-				return pcap.Credential{}, errors.New("no packet-capture credential configured (set PCAP_SSH_USER and PCAP_SSH_PASSWORD or _KEY)")
-			}
-			return pcap.Credential{Username: user, Password: pw, PrivateKey: key}, nil
+			return pcap.Credential{Username: cred.Username, Password: cred.Password,
+				PrivateKey: cred.PrivateKey, Passphrase: cred.Passphrase}, nil
 		},
 		HostKeyCheck: s.sshHosts.check,
 		DialTimeout:  sshDialTimeout(),
@@ -9348,6 +9379,24 @@ func (s *server) pcapGateway() *pcap.SSHGateway {
 			}
 		},
 	}
+}
+
+// pcapBreakGlassLogin is the PCAP_SSH_* support break-glass (product
+// troubleshooting / TAC only; owner rule 2026-12-07). ok=false when unset.
+func (s *server) pcapBreakGlassLogin() (configstore.Credential, bool, error) {
+	user := os.Getenv(pcap.EnvSSHUser)
+	pw, err := s.vault.Decrypt("", "pcap.capture.password", os.Getenv(pcap.EnvSSHPassword))
+	if err != nil {
+		return configstore.Credential{}, false, err
+	}
+	key, err := s.vault.Decrypt("", "pcap.capture.key", os.Getenv(pcap.EnvSSHKey))
+	if err != nil {
+		return configstore.Credential{}, false, err
+	}
+	if user == "" || (pw == "" && key == "") {
+		return configstore.Credential{}, false, nil
+	}
+	return configstore.Credential{Username: user, Password: pw, PrivateKey: key}, true, nil
 }
 
 // buildPacketCapture CONSTRUCTS the capture manager and its HTTP surface. There

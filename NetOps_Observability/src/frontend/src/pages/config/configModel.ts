@@ -148,12 +148,12 @@ export function isAutoBaseline(v: { golden?: unknown; golden_auto?: unknown } | 
 
 // ── the backup login ────────────────────────────────────────────────────────
 
-/** Where the backup login is set (the Config Drift page). */
-export const BACKUP_LOGIN_HREF = "#/infrastructure/config-drift";
+/** Where the device login is set: Administration → Discovery → Device Logins. */
+export const BACKUP_LOGIN_HREF = "#/admin/discovery/logins";
 /** The code "Back up now" answers with (409) when the device has no login. */
 export const BACKUP_LOGIN_CODE = "backup_login_missing";
 export const BACKUP_LOGIN_MISSING_MESSAGE =
-  "Configuration backup needs a read-only SSH login for your devices. Set it under Infrastructure → Config Drift → Backup login.";
+  "Correlix needs a read-only SSH login for your devices to back them up, run diagnostics or capture packets. Set it under Administration → Discovery → Device Logins.";
 
 /** Whether a caught "Back up now" error is the no-login refusal. */
 export function isLoginMissing(e: unknown): boolean {
