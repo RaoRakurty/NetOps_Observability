@@ -1983,8 +1983,9 @@ APIKEY_RATE_LIMIT_PER_MIN=600
 # "Iris AI models" under Platform -> Configuration -> Features. That switch is
 # set on the page only, never in this file.
 # Provider: 'gemini' (default, free tier), 'anthropic' or 'openai'.
-# COPILOT_API_KEY is SUPPORT/TROUBLESHOOTING ONLY — leave it blank. A key here
-# is resolved BEFORE the key saved in the UI, so it would shadow it.
+# COPILOT_API_KEY is SUPPORT/TROUBLESHOOTING ONLY — leave it blank. A key saved
+# in the UI (Administration -> Iris -> AI models -> Connect) always wins; a key
+# here is a fallback used only when no key is saved in the UI.
 FEATURE_COPILOT=true
 COPILOT_PROVIDER=gemini
 COPILOT_API_KEY=

@@ -63,9 +63,9 @@ provider, where the key came from and when it was last tested. Select
 2. **Key** — paste the API key. It is encrypted at rest and never shown again.
    When a key is already saved for this provider, leave the field blank to keep
    it. This dialog is the only place a model key belongs; never put one in the
-   installation's `.env` file. (If support has set a key on the server while
-   troubleshooting, the row shows where the key came from and the dialog does
-   not ask for one.)
+   installation's `.env` file. A key saved here always wins. A key that support
+   set on the server while troubleshooting is only a fallback, used when no key
+   is saved here; the row shows where the key in use came from.
 3. **Test** — select **Test all three models**. Iris calls the **Default
    model**, the model for **Quick answers** and the model for **Deep
    investigations**, and shows each one's result and time. **Advanced: model

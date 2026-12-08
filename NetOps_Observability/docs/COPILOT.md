@@ -23,10 +23,11 @@ COPILOT_MODEL=                       # blank = the provider's recommended model
 
 *Support/TAC only:* `COPILOT_API_KEY` and the per-provider
 `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` / `GEMINI_API_KEY` / `GOOGLE_API_KEY`
-are still read as a break-glass key. Note that today an env key is resolved
-**before** the UI-stored key (`providerKey` in `copilot.go`,
-`copilotKeySource` in `copilot_config.go`), so a key left in `.env` shadows the
-one saved in the wizard — leave them blank on a customer install.
+are still read as a break-glass fallback. Precedence: a tenant's own key →
+the platform key saved in the UI (**Administration → Iris → AI models →
+Connect**) → an env key, used **only when no key is saved in the UI** → none
+(`platformProviderKeys` / `copilotKeySource` in `copilot_config.go`). A key
+saved in the UI always wins; leave the env slots blank on a customer install.
 
 `COPILOT_PROVIDER_CHAIN` sets the order in which providers are tried. A tenant's
 own key takes priority over the platform chain, and a tenant set to
