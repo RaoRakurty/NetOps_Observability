@@ -67,10 +67,16 @@ SERIES_SEMANTICS: dict[str, SeriesSemantics] = {
     # IGP adjacency (OSPF-MIB; IS-IS via gNMI).
     "device_ospf_nbr_state": SeriesSemantics("igp", "state", STATE),
     "device_isis_adj_state": SeriesSemantics("igp", "state", STATE),
+    # Whether an OSPF neighbour needs a FULL adjacency (RFC 2328 §10.4), 1/2
+    # (significance PR 5b.1): A4 context, never scored (producers.CONTEXT_METRICS).
+    "device_ospf_nbr_adjacency_required": SeriesSemantics("igp", "state", STATE),
     # Device resource (HOST-RESOURCES / vendor MIBs; vManage system realtime).
     "device_cpu_percent": SeriesSemantics("device_resource", "percent", GAUGE),
     "device_mem_percent": SeriesSemantics("device_resource", "percent", GAUGE),
     "device_temp_celsius": SeriesSemantics("device_resource", "celsius", GAUGE),
+    # SNMPv2-MIB sysUpTime, TimeTicks (significance PR 5b.1): the A4 restart
+    # grace's second source, never scored (producers.CONTEXT_METRICS).
+    "device_sysuptime": SeriesSemantics("device_resource", "timeticks", GAUGE),
 }
 
 
