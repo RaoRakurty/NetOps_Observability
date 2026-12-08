@@ -30,18 +30,11 @@ Throughout, replace `correlix.example.com` with your host. Collect these values 
 
 ### Step 1 — Bring up Keycloak
 
-Keycloak ships with Correlix and is opt-in.
+Keycloak ships with Correlix and runs by default: the installer creates its database and starts it. Only an installation deliberately set up without single sign-on (`sso` dropped from `COMPOSE_PROFILES` to save footprint) lacks it; to add it there, put `sso` back in `COMPOSE_PROFILES` in `deployment/docker/.env` and re-run `python3 scripts/install.py`, which creates the database and starts the service.
 
-1. In `deployment/docker/.env`, add `sso` to `COMPOSE_PROFILES`.
-2. Re-run the installer. With `sso` in the profile list it creates Keycloak's database itself and starts the service:
-
-   ```bash
-   python3 scripts/install.py
-   ```
-
-3. Open the Keycloak admin console at `https://correlix.example.com/auth/` and sign in with `KEYCLOAK_ADMIN` and `KEYCLOAK_ADMIN_PASSWORD` from `.env`.
-4. Create a realm, for example `correlix`.
-5. In that realm, create an OpenID Connect client for Correlix:
+1. Open the Keycloak admin console at `https://correlix.example.com/auth/` and sign in with `KEYCLOAK_ADMIN` and `KEYCLOAK_ADMIN_PASSWORD` from `.env`.
+2. Create a realm, for example `correlix`.
+3. In that realm, create an OpenID Connect client for Correlix:
 
    | Field | Required | Value |
    | --- | --- | --- |
@@ -50,7 +43,7 @@ Keycloak ships with Correlix and is opt-in.
    | **Valid redirect URIs** | Yes | `https://correlix.example.com/api/auth/sso/callback` |
    | **Web origins** | Recommended | `https://correlix.example.com` |
 
-6. Copy the client secret from the client's **Credentials** tab.
+4. Copy the client secret from the client's **Credentials** tab. You enter it in Correlix in step 6, never in `.env`.
 
 Verify: `https://correlix.example.com/auth/realms/correlix/.well-known/openid-configuration` returns JSON whose `issuer` is exactly `https://correlix.example.com/auth/realms/correlix`. That string is used twice more, and the scheme and host must match character for character.
 
@@ -132,8 +125,8 @@ Sign in to Correlix as the platform administrator and open **Platform → Securi
 
 Select **Save**. The tile shows **Enabled · Ready**.
 
-:::note The OIDC environment variables are a first-boot seed
-Once a configuration has been saved from this page, the saved configuration wins over the environment. Editing `OIDC_*` in `.env` afterwards changes nothing. Change it here.
+:::note Set single sign-on here, never in `.env`
+The client secret and every other single sign-on setting belong on this page. Correlix stores the secret encrypted and never shows it again. A configuration saved here wins over any `OIDC_*` value left in `.env` by an older installation, so editing `.env` changes nothing.
 :::
 
 Verify: sign out. The login page shows the **Okta** button, selecting it lands on Okta, and signing in returns you to Correlix. Check the new account under **Administration → People & access → Identity & Access → Users** for the right email, tenant and role.

@@ -150,13 +150,11 @@ The routes behind the console:
 | `GET` `/api/itsm/servicenow` | Read-only ServiceNow connector status. |
 | `GET` `/api/itsm/jira` | Read-only Jira connector status. |
 
-Environment variables seed the global connector on first run only. After that
-the stored configuration is the source of truth.
-
-| Connector | Feature flag | Other variables |
-|---|---|---|
-| ServiceNow | `FEATURE_SERVICENOW_NOTIFICATIONS` | `SERVICENOW_INSTANCE_URL`, `SERVICENOW_USER`, `SERVICENOW_PASSWORD`, `SERVICENOW_MIN_SEVERITY`, `SERVICENOW_ASSIGNMENT_GROUP`, `SERVICENOW_STATE_FILE` |
-| Jira | `FEATURE_JIRA_NOTIFICATIONS` | `JIRA_BASE_URL`, `JIRA_EMAIL`, `JIRA_API_TOKEN`, `JIRA_PROJECT_KEY`, `JIRA_ISSUE_TYPE`, `JIRA_MIN_SEVERITY`, `JIRA_RESOLVE_TRANSITION`, `JIRA_STATE_FILE` |
+Set the ServiceNow and Jira logins on this page only. Never put a user name,
+password or API token in the installation's `.env` file. The console stores
+them encrypted and never shows them again. If an older installation had the
+connector set in `.env`, Correlix copied that setting into the console once.
+From then on the console setting is the one in force.
 
 Enabling a connector does not by itself file tickets from RCA cases. That is a
 separate lane, gated by `FEATURE_RCA_TICKETING`. See
