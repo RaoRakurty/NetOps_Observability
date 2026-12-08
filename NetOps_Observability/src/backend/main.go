@@ -1196,7 +1196,8 @@ func newServer() *server {
 	pool.Enable("bgp_vrf_peers", os.Getenv("ENABLE_VRF_COLLECTION") == "true")
 	pool.Enable("snmpmetrics", os.Getenv("ENABLE_SNMP_METRICS") == "true")
 	// Ubiquiti UniFi controller connector (device health via the controller API,
-	// not device SNMP). Opt-in; needs UNIFI_URL + creds.
+	// not device SNMP). The controller is configured per tenant in NMS
+	// Integrations; the collector here is only the hidden env break-glass.
 	pool.Enable("unifi", os.Getenv("FEATURE_UNIFI") == "true")
 	// LLDP neighbour discovery (real Layer-1 topology links via SNMP LLDP-MIB) —
 	// opt-in; without it the Device Topology keeps the labelled tier-inference
@@ -1981,6 +1982,14 @@ func newServer() *server {
 			// plaintext in a map that dies with the process.
 			srv.nms = newNMSRuntime(nms.NewNonDurableStore())
 		}
+		// The UniFi connector type follows its Features-page switch: off, it is
+		// not offered and not polled. On, a UI-configured UniFi integration
+		// always wins over the hidden env break-glass collector (owner rule
+		// 2026-12-07: no customer login lives in .env).
+		if os.Getenv("FEATURE_UNIFI") != "true" {
+			srv.nms.Registry().Remove("unifi")
+		}
+		pool.SetUniFiOverride(nmsUniFiConfigured(srv.nms.Store()))
 		srv.nms.SetWirelessStore(srv.wireless) // #128: wireless-inventory sink
 		// Cloud-hosted controllers are reached through the Outbound network
 		// proxy and its inspection CAs; private addresses go direct.

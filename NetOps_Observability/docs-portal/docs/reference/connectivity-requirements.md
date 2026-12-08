@@ -61,7 +61,7 @@ Syslog ingest is unauthenticated at the transport. There is no ACL and no creden
 | 179 | TCP | api collector | BGP-LS session to a route reflector | `ENABLE_BGPLS_DISCOVERY`, off. Peers from `BGPLS_PEERS`. |
 | 862 | UDP | prober | STAMP and TWAMP-Light probes | `FEATURE_ACTIVE_PROBE`, off. Per-target port from `STAMP_TARGETS`. |
 | 443 | TCP | prober | Traceroute TCP-SYN method, WAN echo TCP fallback, TCP synthetics | `TRACEROUTE_TCP_PORT`, `WAN_ECHO_TCP_PORT` and the synthetics target list, all default 443. |
-| Vendor-set | TCP | api | UniFi controller API over HTTPS | `FEATURE_UNIFI`, off. The URL is `UNIFI_URL`. |
+| Vendor-set | TCP | api | UniFi controller API over HTTPS | `FEATURE_UNIFI`, off, plus a UniFi integration in **Infrastructure → NMS Integrations**. The port is the one in that integration's base URL. |
 
 ## Outbound, to the internet
 

@@ -21,7 +21,7 @@ Every connector is read-only. None of them writes to a controller or changes its
 
 ### Step 1 - Pick the vendor
 
-Open **Infrastructure → NMS Integrations** and select the vendor tile. Nine connectors ship:
+Open **Infrastructure → NMS Integrations** and select the vendor tile. Ten connectors ship:
 
 | Connector | Authentication it supports |
 |---|---|
@@ -33,6 +33,7 @@ Open **Infrastructure → NMS Integrations** and select the vendor tile. Nine co
 | Cisco Prime Infrastructure | Basic only. |
 | Versa Director | Basic or OAuth. OAuth is preferred. |
 | Versa Concerto | Basic or OAuth. OAuth is preferred. |
+| Ubiquiti UniFi Network | Username and password, exchanged for a session. Needs `FEATURE_UNIFI` on the Features page. |
 | Generic REST and webhook | Basic, API key, token or OAuth. |
 
 ### Step 2 - Walk the wizard
@@ -40,6 +41,8 @@ Open **Infrastructure → NMS Integrations** and select the vendor tile. Nine co
 1. **Connection**: the controller base URL, the poll interval in seconds, and which streams to poll. The interval is floored at 30 seconds and each connector carries its own vendor default.
 2. **Credentials**: the fields that vendor's auth flow requires.
 3. **Review & connect**: a live authentication test and a first poll.
+
+For UniFi, use a local controller account with a read-only (View Only) role. A UI.com cloud account with two-factor sign-in cannot log in through the API. **Site ID** is the short id in the controller URL (`/manage/site/<id>`), and a blank site means `default`. Correlix detects whether the controller is a UniFi OS console or a self-hosted Network application. The connector emits device-level health only: state, clients, uptime, satisfaction, CPU and memory as `device_unifi_*` series.
 
 For a controller with a self-signed certificate, enable **Accept self-signed certificate** on that integration. It is a per-integration opt-in and strict TLS verification is the default.
 
