@@ -52,7 +52,7 @@ func TestAuthPolicy(t *testing.T) {
 }
 
 func TestSpecsCoverAllVendors(t *testing.T) {
-	want := []string{"meraki", "catalyst_center", "vmanage", "ndfc", "prime", "versa_director", "versa_concerto", "generic"}
+	want := []string{"meraki", "catalyst_center", "vmanage", "ndfc", "prime", "versa_director", "versa_concerto", "unifi", "generic"}
 	s := Specs()
 	for _, v := range want {
 		if _, ok := s[v]; !ok {

@@ -125,7 +125,7 @@ Each block is produced by one opt-in collector. `probe_*` is shared by two of th
 | `probe_rtt_ms`, `probe_owd_ms`, `probe_pdv_ms`, `probe_loss_pct`, `probe_sent`, `probe_recv` with `probe="stamp"` | One-way delay, delay variation and loss | STAMP sender | `FEATURE_ACTIVE_PROBE`, off |
 | `probe_hop_rtt_ms`, `probe_path_length`, `probe_path_reached`, `probe_path_changed` with `probe="traceroute"` | Hop-by-hop path measurement | traceroute | `FEATURE_TRACEROUTE`, off |
 | `synthetic_up`, `synthetic_http_status_code`, `synthetic_http_dns_ms`, `synthetic_http_connect_ms`, `synthetic_http_tls_ms`, `synthetic_http_ttfb_ms`, `synthetic_http_total_ms`, `synthetic_http_cert_expiry_days`, `synthetic_tcp_connect_ms`, `synthetic_icmp_rtt_ms`, `synthetic_icmp_loss_pct` | Synthetic HTTP, TCP and ICMP checks | synthetics | `FEATURE_SYNTHETICS`, off |
-| `device_unifi_state`, `device_unifi_clients`, `device_unifi_uptime_seconds`, `device_unifi_satisfaction_pct`, `device_unifi_cpu_pct`, `device_unifi_mem_pct` | UniFi controller device health | unifi | `FEATURE_UNIFI`, off |
+| `device_unifi_state`, `device_unifi_clients`, `device_unifi_uptime_seconds`, `device_unifi_satisfaction_pct`, `device_unifi_cpu_pct`, `device_unifi_mem_pct` | UniFi controller device health, one series set per UniFi integration, labelled with its `tenant_id` and `integration_id` | unifi NMS connector | `FEATURE_UNIFI`, off |
 
 ### BGP peer admin status by vendor
 

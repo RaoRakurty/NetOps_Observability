@@ -14,6 +14,7 @@ import "time"
 //   - NDFC / Nexus Dashboard: user/pass → JWT (20m) or API key; no OAuth.
 //   - Prime (legacy): raw Basic only.
 //   - Versa Director: Basic or OAuth. Versa Concerto: OAuth.
+//   - UniFi Network: username/password → session cookie; no OAuth.
 //
 // Per the auth policy: Basic (or API key for Meraki) is always a supported
 // path for testing; OAuth is PreferredAuth wherever the vendor supports it.
@@ -138,6 +139,22 @@ func Specs() map[string]ConnectorSpec {
 			Streams:       []string{"tenants", "sase", "policy", "events"},
 			DefaultPoll:   5 * time.Minute,
 			RatePerSec:    5, // unverified vendor limit: conservative default
+		},
+		"unifi": {
+			Vendor: "unifi", Product: "Ubiquiti UniFi Network", Maker: "ubiquiti", SourceSystem: "unifi",
+			// Metrics only, labelled by device name (unifi.go): nothing is
+			// joined to inventory, so the key kind is opaque.
+			DeviceKeyKind: KeyNone,
+			// Username/password → session cookie (UniFi OS: TOKEN; classic
+			// Network application: unifises). No OAuth, no API-key read path.
+			SupportedAuth: []AuthKind{AuthBasic, AuthSession},
+			PreferredAuth: AuthSession,
+			Poll:          true,
+			Streams:       []string{"device_health"},
+			// The env collector this replaces polled every 60 s; one call
+			// per cycle, so a minute costs the controller nothing.
+			DefaultPoll: time.Minute,
+			RatePerSec:  2, // unverified vendor limit: conservative default (a cycle is 3 calls)
 		},
 		"generic": {
 			Vendor: "generic", Product: "Generic REST/Webhook", SourceSystem: "generic",

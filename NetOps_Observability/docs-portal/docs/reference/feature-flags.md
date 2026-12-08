@@ -77,7 +77,7 @@ Two rules hold for all of them:
 | `FEATURE_TEAMS_NOTIFICATIONS` | `false` | Post to Microsoft Teams. |
 | `FEATURE_TRACEROUTE` | `false` | Run path discovery (traceroute) in the prober (Features page: Path discovery). |
 | `FEATURE_TWILIO_NOTIFICATIONS` | `false` | Send SMS through Twilio. |
-| `FEATURE_UNIFI` | `false` | Collect from a UniFi controller. |
+| `FEATURE_UNIFI` | `false` | Offer the UniFi controller connector in NMS Integrations. |
 | `FEATURE_WAN_ECHO` | `false` | Measure WAN circuits with echo probes. |
 
 ## Related

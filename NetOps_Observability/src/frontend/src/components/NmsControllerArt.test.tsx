@@ -181,14 +181,14 @@ describe("NMS controller registry", () => {
     const categories = new Set(
       Object.values(NMS_CONTROLLER_REGISTRY).map((e) => e.category.toLowerCase()),
     );
-    for (const brand of ["meraki", "catalyst", "versa", "prime", "nexus", "cisco", "vmanage"]) {
+    for (const brand of ["meraki", "catalyst", "versa", "prime", "nexus", "cisco", "vmanage", "unifi", "ubiquiti"]) {
       for (const c of categories) expect(c, `category "${c}" names a product`).not.toContain(brand);
     }
   });
 
   it("names every scene for the state it draws, never for a product", () => {
     for (const [scene, title] of Object.entries(SCENE_TITLE)) {
-      for (const brand of ["meraki", "catalyst", "versa", "prime", "nexus", "cisco", ".com"]) {
+      for (const brand of ["meraki", "catalyst", "versa", "prime", "nexus", "cisco", "unifi", "ubiquiti", ".com"]) {
         expect(title.toLowerCase(), `scene "${scene}" title imitates a vendor console`).not.toContain(brand);
       }
     }

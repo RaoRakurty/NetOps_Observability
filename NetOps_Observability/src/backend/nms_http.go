@@ -384,8 +384,14 @@ func (s *server) nmsIntegrationCRUD(w http.ResponseWriter, r *http.Request, id s
 			http.Error(w, "vendor is immutable", http.StatusBadRequest)
 			return
 		}
-		conn, _ := s.nms.Registry().Get(c.Vendor)
-		applyNMSInput(&c, in, conn.Spec())
+		// A connector type switched off on the Features page (e.g. unifi
+		// without FEATURE_UNIFI) is withdrawn from the registry; its stored
+		// integrations can still be paused, renamed or re-credentialed.
+		var spec nms.ConnectorSpec
+		if conn, ok := s.nms.Registry().Get(c.Vendor); ok {
+			spec = conn.Spec()
+		}
+		applyNMSInput(&c, in, spec)
 		// F-76: same refusal as the create path — check before the config write.
 		if len(in.Credentials) > 0 && !nms.StoreDurable(s.nms.Store()) {
 			writeError(w, http.StatusNotImplemented, nms.ErrStorageNotDurable)

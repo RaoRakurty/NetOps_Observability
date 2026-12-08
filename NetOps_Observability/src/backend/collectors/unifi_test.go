@@ -4,9 +4,54 @@
 package collectors
 
 import (
+	"context"
+	"net/http"
+	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 )
+
+// TestUniFiEnvBreakGlassStandsDownForUI: the env configuration is a hidden
+// break-glass. While a UniFi controller is configured in the UI the env
+// collector never contacts the controller; without one it does.
+func TestUniFiEnvBreakGlassStandsDownForUI(t *testing.T) {
+	var logins atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/login" {
+			logins.Add(1)
+		}
+		w.WriteHeader(http.StatusUnauthorized) // stop after login: nothing is emitted
+	}))
+	defer srv.Close()
+	t.Setenv("FEATURE_UNIFI", "true")
+	t.Setenv("UNIFI_URL", srv.URL)
+	t.Setenv("UNIFI_USER", "ro")
+	t.Setenv("UNIFI_PASSWORD", "pw-"+t.Name())
+
+	p := &Pool{collectors: map[string]Collector{}, enabled: map[string]bool{}}
+	p.register(NewUniFi())
+	u := p.collectors["unifi"].(*unifiCollector)
+
+	var ui atomic.Bool
+	ui.Store(true)
+	p.SetUniFiOverride(func(context.Context) bool { return ui.Load() })
+	u.cycle(t.Context())
+	if n := logins.Load(); n != 0 {
+		t.Fatalf("env break-glass contacted the controller %d times while the UI owns it", n)
+	}
+	ui.Store(false)
+	u.cycle(t.Context())
+	if n := logins.Load(); n != 1 {
+		t.Fatalf("with no UI integration the break-glass must poll; logins=%d", n)
+	}
+	// No override wired (prober / no NMS runtime): the env path runs.
+	p.SetUniFiOverride(nil)
+	u.cycle(t.Context())
+	if n := logins.Load(); n != 2 {
+		t.Fatalf("nil override must not suppress the break-glass; logins=%d", n)
+	}
+}
 
 // Sample UniFi /stat/device response (trimmed to the fields we normalize): one
 // AP (uap) and one switch (usw).

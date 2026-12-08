@@ -1919,7 +1919,11 @@ services:
       # sysObjectID was never resolved (extra SNMP walks). Opt-in.
       ENABLE_VENDOR_DETECTION: ${ENABLE_VENDOR_DETECTION:-false}
       # Ubiquiti UniFi controller connector — device health via the controller
-      # API (client count, state, cpu/mem, satisfaction). Opt-in; needs URL+creds.
+      # API (client count, state, cpu/mem, satisfaction). Switched on the
+      # Features page; each controller is configured per tenant in NMS
+      # Integrations (password sealed, write-only). The UNIFI_* lines below are
+      # a hidden TAC break-glass only: ignored while any UniFi integration
+      # exists, and never the documented way to connect a controller.
       FEATURE_UNIFI: ${FEATURE_UNIFI:-false}
       UNIFI_URL: ${UNIFI_URL:-}
       UNIFI_SITE: ${UNIFI_SITE:-default}
