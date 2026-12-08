@@ -7,14 +7,27 @@ the Go API calls an LLM on the operator's behalf. Evaluation is covered in
 
 ## Configuration
 
-Install defaults live in `deployment/docker/.env`:
+The provider, model and **API key** are set in the product UI: **Administration
+→ Iris → AI models → Connect** (the Connect-model wizard, backed by
+`GET`/`PUT /api/copilot/config` and `POST /api/copilot/config/test`). The key is
+sealed at rest and write-only. A customer never puts a model key in `.env`
+(owner rule 2026-12-07).
+
+Non-secret install defaults live in `deployment/docker/.env`:
 
 ```
 FEATURE_COPILOT=true
-COPILOT_PROVIDER=anthropic           # anthropic, openai or gemini
-COPILOT_API_KEY=...                  # the secret
-COPILOT_MODEL=...                    # any model the provider supports
+COPILOT_PROVIDER=gemini              # anthropic, openai or gemini
+COPILOT_MODEL=                       # blank = the provider's recommended model
 ```
+
+*Support/TAC only:* `COPILOT_API_KEY` and the per-provider
+`ANTHROPIC_API_KEY` / `OPENAI_API_KEY` / `GEMINI_API_KEY` / `GOOGLE_API_KEY`
+are still read as a break-glass fallback. Precedence: a tenant's own key →
+the platform key saved in the UI (**Administration → Iris → AI models →
+Connect**) → an env key, used **only when no key is saved in the UI** → none
+(`platformProviderKeys` / `copilotKeySource` in `copilot_config.go`). A key
+saved in the UI always wins; leave the env slots blank on a customer install.
 
 `COPILOT_PROVIDER_CHAIN` sets the order in which providers are tried. A tenant's
 own key takes priority over the platform chain, and a tenant set to

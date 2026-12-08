@@ -217,7 +217,8 @@ stores use their tenant-keyed files.
 ### 2026-10-04 — discovery community → SNMP profile
 
 Subnet discovery no longer stores a community of its own; the sweep tries the
-platform-owned SNMP profiles (Administration → Data sources → SNMP Profiles).
+platform-owned SNMP profiles (Administration → Discovery → SNMP Profiles →
+Credentials).
 On first boot after the upgrade the api migrates a stored discovery community
 once into a platform-owned v2c profile named **Migrated discovery community**
 (a comma-separated list becomes one profile per community: "Migrated discovery
@@ -236,7 +237,10 @@ What to check:
   devices purely through `SNMP_COMMUNITY` (no stored discovery community) has
   nothing to migrate: with no platform profile the sweep is refused
   (**Last scan stopped** on Subnet Discovery) instead of probing with `public`
-  — add a platform SNMP profile.
+  — add a platform SNMP profile in the UI. Do not move the community into
+  `.env`: a customer never puts a credential there (owner rule 2026-12-07);
+  `SNMP_COMMUNITY` is a support/TAC break-glass fallback only, and a device's
+  profile always wins over it.
 
 ## Your state backend does not change on upgrade (tracker 245)
 

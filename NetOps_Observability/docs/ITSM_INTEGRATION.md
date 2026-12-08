@@ -7,15 +7,24 @@
 > under **Administration → ITSM** (`GET /api/itsm/servicenow`,
 > `GET /api/itsm/jira`). Either or both can run at once.
 >
-> - **ServiceNow** — `FEATURE_SERVICENOW_NOTIFICATIONS=true`,
->   `SERVICENOW_INSTANCE_URL`, `SERVICENOW_USER`, `SERVICENOW_PASSWORD`, optional
->   `SERVICENOW_MIN_SEVERITY` (default `critical`) and
->   `SERVICENOW_ASSIGNMENT_GROUP`.
-> - **Jira** — `FEATURE_JIRA_NOTIFICATIONS=true`, `JIRA_BASE_URL`, `JIRA_EMAIL`,
->   `JIRA_API_TOKEN`, `JIRA_PROJECT_KEY`, optional `JIRA_ISSUE_TYPE`
->   (default `Task`), `JIRA_MIN_SEVERITY` (default `critical`) and
->   `JIRA_RESOLVE_TRANSITION` (transition name/id used to close; auto-detected
->   from `Done`/`Resolve`/`Close`-like transitions when unset).
+> **Where they are configured:** **Administration → Incident response →
+> Integrations** (ServiceNow / Jira tiles → `GET`/`PUT /api/notify/itsm`). The
+> logins (ServiceNow user + password, Jira email + API token) are entered there,
+> sealed at rest and write-only. A customer never puts them in `.env` (owner
+> rule 2026-12-07).
+>
+> - **ServiceNow** — instance URL, user, password, optional minimum severity
+>   (default `critical`) and assignment group.
+> - **Jira** — base URL, Atlassian email, API token, project key, optional issue
+>   type (default `Task`), minimum severity (default `critical`) and resolve
+>   transition (name/id used to close; auto-detected from
+>   `Done`/`Resolve`/`Close`-like transitions when unset).
+>
+> *Support/TAC only:* the legacy `FEATURE_SERVICENOW_NOTIFICATIONS` /
+> `SERVICENOW_*` and `FEATURE_JIRA_NOTIFICATIONS` / `JIRA_*` env vars still seed
+> the global connector once, on a first run with no stored config
+> (`itsm_config.go` `itsmConfigFromEnv`); the stored UI config wins thereafter.
+> They are a break-glass path, not the setup path.
 >
 > Full inbound (poll/webhook) state-sync remains the build plan below.
 
