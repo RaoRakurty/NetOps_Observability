@@ -64,7 +64,7 @@ test("platform administrator turns gNMI on from Sensors and restarts to apply it
   const srv = newServer();
   await boot(page, true, srv);
   await page.goto("/#/admin/discovery/sensors");
-  await expect(page.getByRole("button", { name: /3\. Sensors/ })).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByRole("button", { name: /4\. Sensors/ })).toHaveAttribute("aria-expanded", "true");
   await page.getByRole("button", { name: "Turn on gNMI streaming telemetry" }).click();
   await expect(page.getByText("On after restart")).toBeVisible();
   await page.getByTestId("sensor-restart-banner").getByRole("button", { name: "Restart now" }).click();
@@ -78,7 +78,7 @@ test("a tenant administrator never sees or fetches Sensors — not even through 
   await page.goto("/#/admin/discovery/sensors");
   await expect(page.getByRole("heading", { name: "Discovery" })).toBeVisible();
   await expect(page.getByRole("button", { name: /Sensors/ })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /2\. Network Scan/ })).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByRole("button", { name: /3\. Network Scan/ })).toHaveAttribute("aria-expanded", "true");
   await page.waitForTimeout(500);
   expect(srv.collectorReads).toBe(0);
   expect(srv.featureReads).toBe(0);
