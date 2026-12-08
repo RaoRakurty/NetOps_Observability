@@ -73,9 +73,11 @@ METRIC_BUCKET: dict[str, str] = {
     "device_bgp_peer_admin_status": "bgp",
     "device_ospf_nbr_state": "igp",
     "device_isis_adj_state": "igp",
+    "device_ospf_nbr_adjacency_required": "igp",
     "device_cpu_percent": "device_resource",
     "device_mem_percent": "device_resource",
     "device_temp_celsius": "device_resource",
+    "device_sysuptime": "device_resource",
 }
 
 #: signal_family bucket → the episode kind `main.metric_identity` resolves it to.
@@ -107,12 +109,14 @@ INTERFACE_EPISODE_KIND: dict[str, str] = {
 }
 #: Collected and counted, never scored (`producers.UNSCORED_METRICS`).
 UNSCORED_METRICS: frozenset[str] = frozenset({"device_if_speed", "device_bgp_peer_admin_status"})
+#: A4 context, never scored (`producers.CONTEXT_METRICS`, significance PR 5b.1).
+CONTEXT_METRICS: frozenset[str] = frozenset({"device_sysuptime", "device_ospf_nbr_adjacency_required"})
 
 
 def episode_kind(metric: str) -> str | None:
     """The episode kind the engine emits for a canonical metric, or None (not on
     the bus, or collected but never scored)."""
-    if metric in UNSCORED_METRICS:
+    if metric in UNSCORED_METRICS or metric in CONTEXT_METRICS:
         return None
     bucket = METRIC_BUCKET.get(metric)
     if bucket is None:
@@ -371,7 +375,9 @@ def render(data: dict, rows: list[dict], families: dict, parser_rev: str) -> str
     w("|---|---|---|")
     for metric in sorted(METRIC_BUCKET):
         bucket = METRIC_BUCKET[metric]
-        w(f"| `{metric}` | `{bucket}` | `{episode_kind(metric) or 'collected, never scored'}` |")
+        label = ("A4 context, never scored" if metric in CONTEXT_METRICS
+                 else "collected, never scored")
+        w(f"| `{metric}` | `{bucket}` | `{episode_kind(metric) or label}` |")
     w("")
     w("A metric family absent from this table never reaches the correlation bus")
     w("at all (the collector's RCA allowlist is the gate), so an event family")

@@ -103,7 +103,9 @@ only witness, so they are single-source by construction.
 | `device_if_speed` | `interface` | `collected, never scored` |
 | `device_isis_adj_state` | `igp` | `igp_state_anomaly` |
 | `device_mem_percent` | `device_resource` | `device_resource_anomaly` |
+| `device_ospf_nbr_adjacency_required` | `igp` | `A4 context, never scored` |
 | `device_ospf_nbr_state` | `igp` | `igp_state_anomaly` |
+| `device_sysuptime` | `device_resource` | `A4 context, never scored` |
 | `device_temp_celsius` | `device_resource` | `device_resource_anomaly` |
 
 A metric family absent from this table never reaches the correlation bus

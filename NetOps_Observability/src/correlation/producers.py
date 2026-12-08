@@ -117,6 +117,21 @@ UNSCORED_METRICS: frozenset[str] = frozenset({
 # The name main.handle_metric imports (from 3.7.0, when speed was the only
 # member). The same set, not a subset: one early return covers both.
 UNSCORED_INTERFACE_METRICS: frozenset[str] = UNSCORED_METRICS
+# RCA-family metrics that are A4 CONTEXT (significance PR 5b.1): never scored —
+# no counter rate, CUSUM, episode, corr_signals row or z-score — but, unlike the
+# unscored set above, read AFTER the metric lane's timestamp and tenant gates by
+# the proactive plane (`main.handle_metric` → ProactiveMonitor):
+#  * device_sysuptime — SNMPv2-MIB sysUpTime (TimeTicks): a device whose uptime is
+#    below the restart grace has just reloaded, even when its coldStart /
+#    warmStart trap was lost (`observe_uptime`).
+#  * device_ospf_nbr_adjacency_required — 1 required / 2 not required (RFC 2328
+#    §10.4, decided in the collector): OSPF 2-Way is a fault only where Full is
+#    required (`observe_role`).
+# Disjoint from UNSCORED_METRICS (test-pinned): that set returns before the gates.
+CONTEXT_METRICS: frozenset[str] = frozenset({
+    "device_sysuptime",
+    "device_ospf_nbr_adjacency_required",
+})
 # Traffic-volume kinds are CONTEXT (owner 2026-11-24): capped at warn here, and a
 # component made only of them opens no object (engine.VOLUME_CONTEXT_KINDS).
 VOLUME_KINDS: frozenset[str] = frozenset({"if_metric_anomaly", "flow_volume_anomaly"})

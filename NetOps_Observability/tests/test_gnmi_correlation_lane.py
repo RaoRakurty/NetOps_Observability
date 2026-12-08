@@ -170,7 +170,17 @@ def test_shaper_allowlist_equals_rca_metric_families():
         f"  only in metric_events.go: {sorted(set(go) - set(jq))}\n"
         f"  only in the gnmic shaper: {sorted(set(jq) - set(go))}\n"
         f"  differing meta: {differing}")
-    assert len(go) == 18, "the allowlist changed size — update BOTH producers"
+    assert len(go) == 20, "the allowlist changed size — update BOTH producers"
+
+
+def test_pr5b1_context_families_are_admitted_with_the_go_meta():
+    """Significance PR 5b.1: sysUpTime (the A4 restart grace's second source)
+    and the OSPF adjacency-required role (RFC 2328 §10.4) are engine CONTEXT,
+    never scored. No gnmic subscription produces either today; the shaper
+    carries them so a future gNMI source reaches the bus with the SNMP meta."""
+    jq = jq_rca_table()
+    assert jq["device_sysuptime"] == ("device_resource", "timeticks")
+    assert jq["device_ospf_nbr_adjacency_required"] == ("igp", "state")
 
 
 def test_canonically_mapped_non_rca_families_are_not_admitted():

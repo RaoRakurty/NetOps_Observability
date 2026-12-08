@@ -403,7 +403,16 @@ the engine counts it and does not score it yet), IS-IS adjacency state (the `igp
 together with its OSPF twin on the SNMP side), and Nokia SR Linux memory. CPU and
 temperature stay SNMP-owned; per-AFI BGP prefixes and the four IS-IS DEPTH series
 (LSP count, SPF runs, area, adjacency hold) are canonical for VictoriaMetrics but
-are not RCA families, so they stop at the shaper.
+are not RCA families, so they stop at the shaper. Two allowlist rows are engine
+CONTEXT that no gnmic subscription produces today (significance PR 5b.1):
+`device_sysuptime` (SNMPv2-MIB sysUpTime, TimeTicks — the OSPF A4 check's restart
+grace learns a reload from it when the coldStart / warmStart trap was lost) and
+`device_ospf_nbr_adjacency_required` (1 = the neighbour needs a FULL adjacency,
+2 = it does not, RFC 2328 §10.4, decided by the SNMP collector from OSPF-MIB
+`ospfIfTable` + `ipAdEntNetMask`; absent when undecided). The engine reads both
+after its timestamp and tenant gates and scores neither. Rollout order: deploy
+the engine before the collector (an older engine would score sysUpTime as a
+resource level), roll the collector back first.
 
 Enable it with one line — `GNMIC_CONFIG_FILE=gnmic-correlation.yaml` — and read
 these constraints first:

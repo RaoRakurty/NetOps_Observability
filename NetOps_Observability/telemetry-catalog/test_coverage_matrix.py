@@ -112,6 +112,8 @@ def test_the_interface_kind_mirror_matches_the_engine_table():
     producers = pytest.importorskip("producers")
     assert M.INTERFACE_EPISODE_KIND == producers.INTERFACE_METRIC_KINDS
     assert M.UNSCORED_METRICS == producers.UNSCORED_METRICS == producers.UNSCORED_INTERFACE_METRICS
+    assert M.CONTEXT_METRICS == producers.CONTEXT_METRICS
+    assert not (M.CONTEXT_METRICS & M.UNSCORED_METRICS)
     assert producers.interface_metric_kind("x") == M.EPISODE_KIND["interface"]
 
 

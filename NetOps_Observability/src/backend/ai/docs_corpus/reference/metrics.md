@@ -51,7 +51,7 @@ Every row is collected by default over SNMP, from the generic profile that appli
 
 | Family | Measures | Owner | Default |
 | --- | --- | --- | --- |
-| `device_sysuptime` | `sysUpTime` | SNMP | Yes |
+| `device_sysuptime` | `sysUpTime`, hundredths of a second since the SNMP agent started. The correlation engine also reads it to recognise a device that has just reloaded. | SNMP | Yes |
 | `device_cpu_percent` | Processor load | SNMP | Yes |
 | `device_mem_total_kb` | Total memory | SNMP | Yes |
 | `device_storage_size` | Storage allocation units | SNMP | Yes |
@@ -69,6 +69,7 @@ Every row is collected by default over SNMP, from the generic profile that appli
 | `device_bgp_fsm_transitions` | Established-state transitions | gNMI where present, SNMP otherwise | Yes over SNMP |
 | `device_bgp_pfx_in` | Prefixes received | gNMI only | No |
 | `device_ospf_nbr_state` | `ospfNbrState`, labelled `neighbor` | SNMP | Yes |
+| `device_ospf_nbr_adjacency_required` | Whether the neighbour must reach Full (RFC 2328 section 10.4): 1 = required, 2 = not required, labelled `neighbor` like the state. Two routers that are neither the DR nor the BDR of a shared segment stay at 2-Way by design, and the value is 2 for them. No series when the collector cannot decide. Read from `ospfIfTable` and `ipAdEntNetMask`, only on a device that lists an OSPF neighbour. | SNMP | Yes |
 | `device_ospf_if_state` | `ospfIfState` | SNMP | Yes |
 | `device_ospf_lsdb_count` | LSAs per area, labelled `area` | SNMP | Yes |
 | `device_ospf_area` | Area membership. An info series: read the label, not the value. | SNMP | Yes |
