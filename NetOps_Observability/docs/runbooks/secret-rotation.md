@@ -173,10 +173,18 @@ untouched. Delete the moved directory once the new broker is healthy.
 | `GRAFANA_ADMIN_PASSWORD` | `docker compose exec -T grafana grafana cli admin reset-admin-password --password-from-stdin`, then set the same value in `.env`. |
 | `KEYCLOAK_ADMIN_PASSWORD` | Keycloak console → Users → `admin` → Credentials, then set the same value in `.env`. |
 | `NETBOX_SUPERUSER_PASSWORD` | NetBox UI (`/netbox/`) → user → change password, then set the same value in `.env`. |
-| `NETBOX_TOKEN` | NetBox → Admin → API Tokens: mint a replacement, revoke the old one, set the new value in `.env`, recreate `api`. |
+| `NETBOX_TOKEN` (the **bundled** NetBox's installer-generated service token only) | NetBox → Admin → API Tokens: mint a replacement, revoke the old one, set the new value in `.env`, recreate `api`. The managed connector auto-wires this token (`netbox_config.go` `effective()`), so it has no UI field today. |
 
-In each case `.env` is being made to *match* a change you made in the store — the
+In each table row `.env` is being made to *match* a change you made in the store — the
 opposite direction from the defect this runbook exists to prevent.
+
+**An EXTERNAL NetBox's API token is not an `.env` value.** The customer sets
+and rotates it in the product UI at **Infrastructure → Source of Truth**
+(external mode → API token; `PUT /api/automation/netbox`, sealed at rest,
+write-only; a blank field keeps the stored token). The legacy
+`NETBOX_URL` / `NETBOX_TOKEN` external pair is a support/TAC break-glass
+fallback only — a UI-configured external NetBox wins over it — and is never
+handed to a customer (owner rule 2026-12-07).
 
 ---
 

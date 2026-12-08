@@ -5376,14 +5376,18 @@ func (s *server) handleCredentials(w http.ResponseWriter, r *http.Request) {
 	if _, ok := s.requirePlatformAdmin(w, r); !ok {
 		return
 	}
-	// Scaffold: credentials live in env / external vault. Never echo secrets back.
+	// Presence booleans only — never echo a secret back. Each integration is
+	// read from the store the admin UI writes (the sealed notify / NetBox
+	// config), so a channel configured in the product UI reports true; legacy
+	// env wiring counts only where the code still runs it as a break-glass
+	// path (owner rule 2026-12-07: customers never put a login in .env).
 	writeJSON(w, http.StatusOK, map[string]any{
-		"netbox":     os.Getenv("NETBOX_TOKEN") != "",
+		"netbox":     s.netboxCfg.tokenSet(),
 		"slack":      s.notifyCfg.publicSlack().WebhookSet,
 		"pagerduty":  s.notifyCfg.publicPagerDuty().RoutingSet,
-		"smtp":       os.Getenv("SMTP_HOST") != "",
-		"twilio":     os.Getenv("TWILIO_ACCOUNT_SID") != "",
-		"aws_sns":    os.Getenv("AWS_ACCESS_KEY_ID") != "" && os.Getenv("AWS_REGION") != "",
+		"smtp":       s.notifyCfg.smtpConfigured(),
+		"twilio":     s.notifyCfg.twilioConfigured(),
+		"aws_sns":    s.notifyCfg.snsConfigured(),
 		"opensearch": os.Getenv("OPENSEARCH_URL") != "",
 		"clickhouse": os.Getenv("CLICKHOUSE_URL") != "",
 		// Feature availability only — the assistant UI renders whenever the feature

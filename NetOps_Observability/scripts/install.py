@@ -1788,6 +1788,15 @@ ENABLE_SNMP_COLLECTION=true
 ENABLE_GNMI_COLLECTION=false
 ENABLE_NETCONF_COLLECTION=false
 
+# ---- Notification channels: SUPPORT / TROUBLESHOOTING ONLY ---------------
+# Set every channel and its credential in the product UI at
+# Administration -> Incident response -> Notifications (Email, SMS & Push
+# [Twilio + ntfy], Slack, PagerDuty, Microsoft Teams, Amazon SNS). The UI
+# seals each secret at rest and never shows it again. Leave the values below
+# blank: they are a hidden break-glass seed for support/TAC, not the setup
+# path. Slack/PagerDuty/SNS are copied into the UI store once (latched); after
+# that the UI wins. The Email and Twilio slots still register a separate
+# legacy channel while their FEATURE_ switch is true.
 FEATURE_SLACK_NOTIFICATIONS=false
 SLACK_WEBHOOK_URL=
 
@@ -1804,7 +1813,8 @@ SMTP_PASS=
 # comma-separated list of recipient addresses
 SMTP_TO=
 
-# SMS via Twilio (requires a Twilio account)
+# SMS via Twilio — support/troubleshooting only; set it in the UI
+# (Administration -> Incident response -> Notifications -> SMS & Push).
 FEATURE_TWILIO_NOTIFICATIONS=false
 TWILIO_ACCOUNT_SID=
 TWILIO_AUTH_TOKEN=
@@ -1813,7 +1823,10 @@ TWILIO_FROM_NUMBER=
 # comma-separated E.164 numbers
 TWILIO_TO_NUMBERS=
 
-# SMS via AWS SNS (cheaper than Twilio; SMS only, no voice)
+# SMS via AWS SNS (cheaper than Twilio; SMS only, no voice). The topic ARN,
+# phone numbers and region are set in the UI (Administration -> Incident
+# response -> Notifications -> Amazon SNS); the SNS_* / AWS_REGION slots here
+# are a support/troubleshooting seed only.
 FEATURE_SNS_NOTIFICATIONS=false
 AWS_ACCESS_KEY_ID=
 AWS_SECRET_ACCESS_KEY=
@@ -1825,7 +1838,10 @@ SNS_TOPIC_ARN=
 
 # ITSM — ServiceNow auto-ticketing. Opens a deduped incident when an alert at
 # or above SERVICENOW_MIN_SEVERITY fires and auto-resolves it when the alert
-# clears. See docs/ITSM_INTEGRATION.md.
+# clears. See docs/ITSM_INTEGRATION.md. SUPPORT/TROUBLESHOOTING ONLY: set the
+# connector and its login in the UI at Administration -> Incident response ->
+# Integrations (ServiceNow tile). These slots seed it once on a first run with
+# no stored config; the UI config wins after that. Leave them blank.
 FEATURE_SERVICENOW_NOTIFICATIONS=false
 # e.g. https://dev12345.service-now.com
 SERVICENOW_INSTANCE_URL=
@@ -1837,6 +1853,8 @@ SERVICENOW_ASSIGNMENT_GROUP=
 # ITSM — Jira auto-ticketing. Same bi-directional shape as ServiceNow: opens a
 # deduped issue at/above JIRA_MIN_SEVERITY and transitions it to Done when the
 # alert clears. Auth is an Atlassian email + API token. See docs/ITSM_INTEGRATION.md.
+# SUPPORT/TROUBLESHOOTING ONLY: set it in the UI at Administration -> Incident
+# response -> Integrations (Jira tile); same one-shot seed as ServiceNow.
 FEATURE_JIRA_NOTIFICATIONS=false
 # e.g. https://yourorg.atlassian.net
 JIRA_BASE_URL=
@@ -1855,12 +1873,15 @@ JIRA_RESOLVE_TRANSITION=
 # backend stays dependency-free. install.py creates the keycloak database
 # (Keycloak cannot create its own and crash-loops without it) and starts the
 # service. Realm, OIDC client, identity providers and role mappings are all
-# configured from Administration → Authentication → SSO — no Keycloak console
-# work (the api drives Keycloak's admin API with the credentials below).
-# NOTE: the OIDC_* values below are a first-boot SEED / fallback only — a config
-# saved from Administration → Authentication is persisted in the kv store and
-# WINS over this file (see docs/runbooks/okta-sso-setup.md §2b). Editing them
-# here does nothing once a real config has been saved.
+# configured from Platform → Security → Authentication → Single Sign-On — no
+# Keycloak console work (the api drives Keycloak's admin API with the
+# credentials below).
+# NOTE: the OIDC_* values below are SUPPORT/TROUBLESHOOTING ONLY — a first-boot
+# seed / break-glass fallback. Set SSO, including the client secret, in the UI
+# at Platform → Security → Authentication; a config saved there is persisted
+# (secret sealed) and WINS over this file (see docs/runbooks/okta-sso-setup.md
+# §2b). Leave OIDC_CLIENT_SECRET blank. LDAP and TACACS+ (bind password,
+# shared secret) are set on the same page, never here.
 OIDC_ENABLED=false
 # e.g. http://localhost:{port}/auth/realms/netops
 OIDC_ISSUER=
@@ -1896,7 +1917,10 @@ TLS_SERVICE_CERT_ROOT=
 # internally; the API auto-wires to it (NETBOX_INTERNAL_URL) with the seeded
 # token, so the UI needs no URL/token. Start it with:  docker compose --profile
 # netbox up -d   (omit the profile to run without the bundled NetBox). To use an
-# EXTERNAL NetBox instead, leave NETBOX_INTERNAL_URL blank and set NETBOX_URL.
+# EXTERNAL NetBox instead, set its URL and API token in the UI at
+# Infrastructure -> Source of Truth (external mode; the token is sealed and a
+# UI-configured external NetBox wins). NETBOX_URL below is a support/
+# troubleshooting fallback only — never put an external NetBox token here.
 NETBOX_INTERNAL_URL=http://netbox:8080/netbox
 # Origins NetBox trusts for POST/edit (creating inventory) via the proxied UI at
 # /netbox/. Set to the URL you browse from, e.g. http://<host>:8000.
@@ -1954,10 +1978,13 @@ APIKEY_RATE_LIMIT_PER_MIN=600
 # Correlix AI assistant (Iris). ON by default in key-free GROUNDED mode
 # (deterministic, in-process, no external calls). Set FEATURE_COPILOT=false to
 # turn Iris off entirely. Model answers and AI investigations are the Iris AI
-# add-on (Enterprise includes it): with it licensed, add a provider key in the
-# assistant settings UI, then turn on "Iris AI models" under Administration ->
-# Features. That switch is set on the page only, never in this file.
+# add-on (Enterprise includes it): with it licensed, connect a model and its
+# key in the UI at Administration -> Iris -> AI models -> Connect, then turn on
+# "Iris AI models" under Platform -> Configuration -> Features. That switch is
+# set on the page only, never in this file.
 # Provider: 'gemini' (default, free tier), 'anthropic' or 'openai'.
+# COPILOT_API_KEY is SUPPORT/TROUBLESHOOTING ONLY — leave it blank. A key here
+# is resolved BEFORE the key saved in the UI, so it would shadow it.
 FEATURE_COPILOT=true
 COPILOT_PROVIDER=gemini
 COPILOT_API_KEY=
@@ -1984,10 +2011,13 @@ CORR_CHAOS_FIXTURES=
 
 # ---- Critical alert push (#101 first-customer gate) ----------------------
 # Critical alerts MUST leave the app before go-live — in-app visibility alone
-# fails acceptance (docs/runbooks/first-customer-acceptance.md §4). Set a
-# DEDICATED ntfy topic here (or configure any channel in Admin →
-# Notifications). NEVER reuse the external watchdog's topic — set
-# WATCHDOG_NTFY_TOPIC so the platform can refuse it. Verify with
+# fails acceptance (docs/runbooks/first-customer-acceptance.md §4). Configure
+# a channel in the UI at Administration -> Incident response -> Notifications
+# (ntfy is under the SMS & Push tile: a DEDICATED topic, min severity
+# critical). The FEATURE_NTFY_NOTIFICATIONS / NTFY_ALERT_* slots below are
+# SUPPORT/TROUBLESHOOTING ONLY — a one-shot seed into the UI store; leave them
+# blank. NEVER reuse the external watchdog's topic — set WATCHDOG_NTFY_TOPIC so
+# the platform can refuse it. Verify with
 # scripts/verify-critical-alert-channel.sh --send.
 FEATURE_NTFY_NOTIFICATIONS=false
 NTFY_ALERT_TOPIC=

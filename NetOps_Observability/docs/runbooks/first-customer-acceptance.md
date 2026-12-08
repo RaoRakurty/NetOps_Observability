@@ -54,9 +54,12 @@ first customer.** A projection failure at 02:00 must reach a phone/pager.
       watchdog independence is intentional (it must be able to report the
       stack's own death). Export `WATCHDOG_NTFY_TOPIC` in `.env` so the API
       refuses it server-side.
-      Recommended setup: Admin → Notifications → ntfy, new dedicated topic,
-      min severity critical — or seed at install via
-      `FEATURE_NTFY_NOTIFICATIONS=true` + `NTFY_ALERT_TOPIC=...` in `.env`.
+      Setup: Administration → Incident response → Notifications → **SMS &
+      Push** tile → ntfy, new dedicated topic (and token, if the topic is
+      protected), min severity critical. The customer sets this in the UI,
+      never in `.env` (owner rule 2026-12-07). The `FEATURE_NTFY_NOTIFICATIONS`
+      / `NTFY_ALERT_*` `.env` slots are a one-shot support/TAC seed only — do
+      not hand them to a customer as the setup path.
 - [ ] The contract alerts parse to their real queries (CI:
       `go test ./alerts/ -run 'TestShippedRulesFileParses|TestParseRulesYAMLScalarStyles'`):
       `CHMemoryLimitExceeded`, `CHFailedQueriesRising`,

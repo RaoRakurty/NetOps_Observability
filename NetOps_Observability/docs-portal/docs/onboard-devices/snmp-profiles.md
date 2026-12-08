@@ -101,8 +101,11 @@ sweep. Platform-owned profiles are also the only credentials the sweep tries —
 discovery has no community of its own.
 
 A device with no `credential_ref` and no adopted override (see below) falls back
-to the deployment-wide `SNMP_COMMUNITY`, which defaults to `public`. That is
-the poller's last resort only; it is never used by discovery.
+to the community `public`. That is the poller's last resort only; it is never
+used by discovery. Do not rely on it, and never set a community in the
+installation's `.env` file: store every community and SNMPv3 secret here, in
+**Administration → Discovery → SNMP Profiles → Credentials**, and bind the
+device to it.
 
 Which collector polls a device follows from the resolved credential. A v1 or
 v2c profile puts the device on the `snmpv2c` collector; a v3 profile puts it on
@@ -120,7 +123,7 @@ polling is running on a profile other than the one bound. When the bound profile
 answers again the override is cleared.
 
 The adopted profile drives polling for a device with no `credential_ref` too: such
-a device polls with the adopted profile instead of `SNMP_COMMUNITY`. The
+a device polls with the adopted profile instead of the `public` fallback. The
 verification runner's SNMP target follows the same rule.
 
 The sentinel selects among credentials you have already stored. It never guesses
