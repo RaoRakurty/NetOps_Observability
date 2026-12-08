@@ -262,6 +262,24 @@ sources:
       physical_layer: {status: unavailable, detail: "not reported by the WLC"}
       flow_volume: {status: unavailable, detail: "the WLC integration does not export flows"}
 
+  - id: unifi
+    title: "Ubiquiti UniFi Network controller"
+    computed_from: connector
+    gaps:
+      link_state: {status: collection_pending, detail: "device-level health only: per-port state is not read (owner hold on the wireless/UniFi design)"}
+      interface_health: {status: collection_pending, detail: "per-port counters are not read (owner hold)"}
+      bgp_session: {status: unavailable, detail: "UniFi Network reports no BGP sessions through /stat/device"}
+      igp_adjacency: {status: unavailable, detail: "UniFi Network reports no IGP adjacencies through /stat/device"}
+      overlay_tunnel: {status: unverified, detail: "UniFi site-to-site VPN state not assessed"}
+      control_connection: {status: unavailable, detail: "not an SD-WAN controller"}
+      device_reachability: {status: normalization_pending, detail: "the controller's device state is emitted as the device_unifi_state series, not as a reachability kind (no state/event class: owner hold)"}
+      device_restart: {status: normalization_pending, detail: "uptime is emitted as device_unifi_uptime_seconds; a reset is not turned into device_restart"}
+      device_resource: {status: normalization_pending, detail: "CPU / memory ride device_unifi_cpu_pct / device_unifi_mem_pct, not the canonical device_* family the episode detector reads"}
+      config_change: {status: unverified, detail: "UniFi controller events / audit log not read"}
+      l2_control: {status: unverified, detail: "STP / LLDP via the controller not assessed"}
+      physical_layer: {status: unverified, detail: "SFP diagnostics via the controller not assessed"}
+      flow_volume: {status: unavailable, detail: "the UniFi integration does not export flows"}
+
   - id: generic
     title: "Generic webhook / API connector"
     computed_from: connector

@@ -33,21 +33,21 @@ Matchable = enabled RCA templates whose every mandatory clause the profile can s
 
 ## Matrix
 
-| Evidence | snmp_poll | gnmi | syslog | trap | flow | vmanage | catalyst_center | meraki | ndfc | prime | versa_director | versa_concerto | catalyst_9800 | generic |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| **link_state** | ✅ | 💤 | ✅ | ✅ | — | ✅ | 🟠 | ✅ᵈ | ✅ᵈ | 🟠 | 🟠 | 🟠 | ❓ | ❓ |
-| **interface_health** | ✅ | 💤 | — | — | — | ✅ | ⬜ | ⬜ | ⬜ | ❓ | ⬜ | ⬜ | ❓ | ❓ |
-| **bgp_session** | ✅ | 💤 | ✅ | ✅ | — | ✅ | 🟠 | 🟠 | 🟠 | 🟠 | 🟠 | 🟠 | — | ❓ |
-| **igp_adjacency** | ✅ | 💤 | ✅ | ✅ | — | ✅ | 🟠 | 🟠 | 🟠 | 🟠 | 🟠 | 🟠 | — | ❓ |
-| **overlay_tunnel** | 🟠 | ⬜ | ✅ | ✅ | — | ✅ | ❓ | ⬜ | ❓ | — | ✅ᵈ | ✅ᵈ | — | ❓ |
-| **control_connection** | ❓ | ❓ | ✅ | ✅ | — | ✅ | — | — | — | — | ❓ | ❓ | — | ❓ |
-| **device_reachability** | 🟠 | ⬜ | — | — | — | ✅ | 🟠 | 🟠 | ❓ | ✅ᵈ | 🟠 | 🟠 | ❓ | ❓ |
-| **device_restart** | 🟠 | ⬜ | ⬜ | ✅ | — | ✅ | 🟠 | 🟠 | 🟠 | 🟠 | 🟠 | 🟠 | ❓ | ❓ |
-| **device_resource** | ✅ | 💤 | ✅ | ✅ | — | ✅ | ⬜ | — | ❓ | ❓ | 🟠 | 🟠 | ❓ | ❓ |
-| **config_change** | ⬜ | ⬜ | ✅ | ✅ | — | ✅ | 🟠 | 🟠 | ✅ᵈ | 🟠 | 🟠 | 🟠 | ❓ | ❓ |
-| **l2_control** | ⬜ | ⬜ | ✅ | ✅ | — | ❓ | ❓ | ❓ | ❓ | ❓ | — | — | — | ❓ |
-| **physical_layer** | ⬜ | ⬜ | ✅ | ⬜ | — | ✅ | 🟠 | 🟠 | 🟠 | 🟠 | 🟠 | 🟠 | — | ❓ |
-| **flow_volume** | — | — | — | — | ✅ | — | — | — | — | — | — | — | — | ❓ |
+| Evidence | snmp_poll | gnmi | syslog | trap | flow | vmanage | catalyst_center | meraki | ndfc | prime | versa_director | versa_concerto | catalyst_9800 | unifi | generic |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| **link_state** | ✅ | 💤 | ✅ | ✅ | — | ✅ | 🟠 | ✅ᵈ | ✅ᵈ | 🟠 | 🟠 | 🟠 | ❓ | ⬜ | ❓ |
+| **interface_health** | ✅ | 💤 | — | — | — | ✅ | ⬜ | ⬜ | ⬜ | ❓ | ⬜ | ⬜ | ❓ | ⬜ | ❓ |
+| **bgp_session** | ✅ | 💤 | ✅ | ✅ | — | ✅ | 🟠 | 🟠 | 🟠 | 🟠 | 🟠 | 🟠 | — | — | ❓ |
+| **igp_adjacency** | ✅ | 💤 | ✅ | ✅ | — | ✅ | 🟠 | 🟠 | 🟠 | 🟠 | 🟠 | 🟠 | — | — | ❓ |
+| **overlay_tunnel** | 🟠 | ⬜ | ✅ | ✅ | — | ✅ | ❓ | ⬜ | ❓ | — | ✅ᵈ | ✅ᵈ | — | ❓ | ❓ |
+| **control_connection** | ❓ | ❓ | ✅ | ✅ | — | ✅ | — | — | — | — | ❓ | ❓ | — | — | ❓ |
+| **device_reachability** | 🟠 | ⬜ | — | — | — | ✅ | 🟠 | 🟠 | ❓ | ✅ᵈ | 🟠 | 🟠 | ❓ | 🟠 | ❓ |
+| **device_restart** | 🟠 | ⬜ | ⬜ | ✅ | — | ✅ | 🟠 | 🟠 | 🟠 | 🟠 | 🟠 | 🟠 | ❓ | 🟠 | ❓ |
+| **device_resource** | ✅ | 💤 | ✅ | ✅ | — | ✅ | ⬜ | — | ❓ | ❓ | 🟠 | 🟠 | ❓ | 🟠 | ❓ |
+| **config_change** | ⬜ | ⬜ | ✅ | ✅ | — | ✅ | 🟠 | 🟠 | ✅ᵈ | 🟠 | 🟠 | 🟠 | ❓ | ❓ | ❓ |
+| **l2_control** | ⬜ | ⬜ | ✅ | ✅ | — | ❓ | ❓ | ❓ | ❓ | ❓ | — | — | — | ❓ | ❓ |
+| **physical_layer** | ⬜ | ⬜ | ✅ | ⬜ | — | ✅ | 🟠 | 🟠 | 🟠 | 🟠 | 🟠 | 🟠 | — | ❓ | ❓ |
+| **flow_volume** | — | — | — | — | ✅ | — | — | — | — | — | — | — | — | — | ❓ |
 
 ## Orphan kinds — collected, then thrown away
 
@@ -271,6 +271,24 @@ Supplies: nothing the engine consumes yet.
 - **l2_control** — unavailable: not reported by the WLC
 - **physical_layer** — unavailable: not reported by the WLC
 - **flow_volume** — unavailable: the WLC integration does not export flows
+
+### unifi — Ubiquiti UniFi Network controller
+
+Supplies: nothing the engine consumes yet.
+
+- **link_state** ⬜ collection_pending: device-level health only: per-port state is not read (owner hold on the wireless/UniFi design)
+- **interface_health** ⬜ collection_pending: per-port counters are not read (owner hold)
+- **bgp_session** — unavailable: UniFi Network reports no BGP sessions through /stat/device
+- **igp_adjacency** — unavailable: UniFi Network reports no IGP adjacencies through /stat/device
+- **overlay_tunnel** ❓ unverified: UniFi site-to-site VPN state not assessed
+- **control_connection** — unavailable: not an SD-WAN controller
+- **device_reachability** 🟠 normalization_pending: the controller's device state is emitted as the device_unifi_state series, not as a reachability kind (no state/event class: owner hold)
+- **device_restart** 🟠 normalization_pending: uptime is emitted as device_unifi_uptime_seconds; a reset is not turned into device_restart
+- **device_resource** 🟠 normalization_pending: CPU / memory ride device_unifi_cpu_pct / device_unifi_mem_pct, not the canonical device_* family the episode detector reads
+- **config_change** ❓ unverified: UniFi controller events / audit log not read
+- **l2_control** ❓ unverified: STP / LLDP via the controller not assessed
+- **physical_layer** ❓ unverified: SFP diagnostics via the controller not assessed
+- **flow_volume** — unavailable: the UniFi integration does not export flows
 
 ### generic — Generic webhook / API connector
 
