@@ -1709,6 +1709,12 @@ export type BackupConfig = {
   retain_count?: number | null;
   updated_by?: string;
   updated_at?: string;
+  // A deliberate stop of the daily backup (2026-12-09). Only the REASON is
+  // sent on a PUT (with schedule_enabled false); who and when are stamped by
+  // the server from the token. Turning the schedule on clears all three.
+  schedule_disabled_reason?: string;
+  schedule_disabled_by?: string;
+  schedule_disabled_at?: string;
 };
 export type FullBackupRun = {
   status: string;
@@ -1810,6 +1816,8 @@ export type SnapshotView = {
   restorable_verified: boolean | null;
   restorable_verified_at?: string;
   restorable_detail: string;
+  /** "never" or a VerifyOutcome. could_not_run / not_comparable are NOT failures. */
+  restorable_outcome?: VerifyOutcome | "never";
 };
 
 /** GET /api/system/backup/snapshots/list */
@@ -1830,6 +1838,13 @@ export type OperationTarget = {
   rename_prefix?: string;
 };
 
+/**
+ * The restore test's outcome (contract.go VerifyOutcome*). Only "mismatch" is a
+ * failed restore test: could_not_run never reached a comparison, and
+ * not_comparable restored fine but had no fair live source to compare with.
+ */
+export type VerifyOutcome = "pass" | "mismatch" | "could_not_run" | "not_comparable";
+
 /** The restorability probe's evidence — counts, not a boolean claim. */
 export type VerifyResult = {
   snapshot: string;
@@ -1837,7 +1852,10 @@ export type VerifyResult = {
   temp_index: string;
   source_docs: number;
   restored_docs: number;
+  /** Kept for older servers; derived — true exactly when outcome is "pass". */
   match: boolean;
+  /** Absent only from a server older than 2026-12-09. */
+  outcome?: VerifyOutcome;
   temp_deleted: boolean;
   duration_seconds: number;
   detail?: string;
@@ -1938,6 +1956,30 @@ export type EngineCoverage = {
   rpo_objective_hours?: number | null;
   rpo_objective_detail?: string;
   detail?: string;
+  // ── state codes (2026-12-09): the server decides, the page owns the words ──
+  copy_state?: CopyState;
+  verify_state?: VerifyState;
+  verify_at?: string;
+  schedule_state?: ScheduleState;
+  schedule_off_by?: string;
+  schedule_off_at?: string;
+  schedule_off_reason?: string;
+  where?: WhereKept;
+  /** system_bundle only: each store's verdict inside the newest bundle. */
+  components?: CoverageComponent[];
+  /** device_configs only: devices with a capture, and those whose newest failed. */
+  devices?: number;
+  devices_failing?: number;
+};
+
+export type CopyState = "never" | "ok" | "partial" | "stale" | "failed" | "unknown" | "not_applicable";
+export type VerifyState = "never" | "pass" | "fail" | "could_not_run" | "not_comparable" | "not_applicable";
+export type ScheduleState = "on" | "off" | "off_by_choice" | "not_applied" | "apply_failed";
+export type WhereKept = "none" | "this_host" | "second_disk" | "off_host_pending" | "off_host" | "off_host_verified";
+export type ComponentState = "ok" | "partial" | "failed" | "skipped" | "unknown" | "never";
+export type CoverageComponent = {
+  id: "postgres" | "clickhouse" | "victoriametrics" | "secrets_tls" | string;
+  state: ComponentState;
 };
 
 /** A scheduled job that touches this host's data but is not owned by the product. */

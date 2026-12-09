@@ -21,6 +21,7 @@ import { render, screen, cleanup, waitFor, within } from "@testing-library/react
 
 const mocks = vi.hoisted(() => ({
   stackHealth: vi.fn(), metricsQuery: vi.fn(), flowsByType: vi.fn(), searchLogs: vi.fn(),
+  storageMeasured: vi.fn(),
 }));
 vi.mock("../services/api", () => ({ api: { ...mocks } }));
 
@@ -56,6 +57,15 @@ beforeEach(() => {
   });
   mocks.flowsByType.mockResolvedValue({ data: [{ flow_type: "netflow", flows: 90, exporters: 3 }] });
   mocks.searchLogs.mockResolvedValue({ hits: { total: { value: 7 } } });
+  mocks.storageMeasured.mockResolvedValue({
+    scope: "__platform__", cross_tenant: true, generated_at: new Date().toISOString(),
+    readings: [
+      { store: "victoriametrics", scope: "__platform__", bytes_on_disk: 1073741824, detail: "", source: "GET /api/v1/status/tsdb", sampled_at: new Date().toISOString() },
+      { store: "kafka", scope: "__platform__", bytes_on_disk: null, detail: "not measured — the bus exposes no size", source: "", sampled_at: new Date().toISOString() },
+    ],
+    total_measured_bytes: 1073741824, unmeasured_stores: ["kafka"],
+    measurement_note: "PARTIAL. One store was not weighed.",
+  });
 });
 afterEach(() => cleanup());
 
@@ -170,5 +180,33 @@ describe("Stack Health — a malformed answer degrades, it never crashes", () =>
     render(<StackHealth />);
     const sec = within(await screen.findByText("Collection").then((el) => el.closest("[data-section='collection']") as HTMLElement));
     expect(await sec.findByText("No collector reported.")).toBeInTheDocument();
+  });
+});
+
+// Storage moved here from Data Protection (2026-12-09, owner decision D2): a
+// footprint is a capacity question. The honesty rule travels with it — an
+// unweighed store is named, and the total calls itself a lower bound.
+describe("the Storage section", () => {
+  it("shows the measured footprint, and names what was not weighed", async () => {
+    render(<StackHealth />);
+    const sec = await waitFor(() => {
+      const el = document.querySelector('[data-section="storage"]') as HTMLElement | null;
+      expect(el).not.toBeNull();
+      return el as HTMLElement;
+    });
+    expect((await within(sec).findAllByText("1.0 GiB")).length).toBeGreaterThan(0);
+    expect(within(sec).getByText("measured total (lower bound)")).toBeInTheDocument();
+    expect(within(sec).getAllByText("Events queued on the bus").length).toBeGreaterThan(0);
+  });
+
+  it("a refused read is a sentence, not a crash", async () => {
+    mocks.storageMeasured.mockRejectedValue(new Error("403 forbidden"));
+    render(<StackHealth />);
+    const sec = await waitFor(() => {
+      const el = document.querySelector('[data-section="storage"]') as HTMLElement | null;
+      expect(el).not.toBeNull();
+      return el as HTMLElement;
+    });
+    expect(await within(sec).findByText(/Read it again/)).toBeInTheDocument();
   });
 });

@@ -24,7 +24,7 @@ Read [Back up and restore](/deploy/back-up-and-restore) first for how the search
 **To read the snapshot inventory:**
 
 1. Go to **Platform → Security → Data Protection**.
-2. Read the answer card at the top — **Recoverable: Yes / Not yet / Unknown**, the last good copy, what would be lost, the last drill. It is computed live at request time, so an unregistered repository or a missing off-host copy reads as a problem rather than as a blank. The copies themselves are under **Recover → Restore from a copy**.
+2. Read the headline at the top — **Protected / At risk / Not protected / Off by choice** — and the **Log & event search copies** row of the status table: last good copy, its age against the schedule, last test restore and where it is kept. Everything is computed live at request time, so an unregistered repository or a missing off-host copy reads as a problem rather than as a blank. The copies themselves are under **Restore…**.
 3. Read the same state from the command line:
 
    ```bash
@@ -32,7 +32,7 @@ Read [Back up and restore](/deploy/back-up-and-restore) first for how the search
      http://localhost:8000/api/system/backup/snapshots/list
    ```
 
-   Each entry carries the snapshot name, its state, its shard counts, and the restorable-verified verdict. An entry that has never been probed reports as unverified — the page reads that as **Never proved**. Never proved is a different fact from good, and the page never collapses the two.
+   Each entry carries the snapshot name, its state, its shard counts, and the restorable-verified verdict. Each entry also carries `restorable_outcome`: `never`, `pass`, `mismatch`, `could_not_run` or `not_comparable`. The page reads them as **Never run**, **Passed … ago**, **Failed**, **Couldn't run** and **Not comparable**; only a mismatch is a failed restore test.
 
 4. Read the policy and the repository state with the companion route:
 
@@ -85,7 +85,7 @@ Read [Back up and restore](/deploy/back-up-and-restore) first for how the search
      http://localhost:8000/api/system/backup/snapshots/verify
    ```
 
-3. Poll the returned operation. The probe restores the smallest index under a temporary name, compares the document count against the source, and deletes the temporary copy. The count comparison is the assertion. A restore that returns a different count is a failed restore even though every call returned `200`.
+3. Poll the returned operation. The probe restores the smallest index that is a fair comparison — still live, and dated *before* the day the snapshot was taken, so it is no longer receiving writes — under a temporary name, compares the document count against the live source, and deletes the temporary copy. The count comparison is the assertion: a different count is a failed restore (`verify.outcome: mismatch`) even though every call returned `200`. When nothing in the snapshot is a fair comparison the outcome is `not_comparable`, and a probe that never got as far as comparing is `could_not_run`; neither is a failure, and the scheduled probe retries a `could_not_run` up to three times.
 
 **To restore a snapshot:**
 

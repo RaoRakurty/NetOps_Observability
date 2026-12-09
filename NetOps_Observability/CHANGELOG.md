@@ -120,6 +120,15 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 - **Device configurations carry their real capture date**, read from the version register (newest
   success/failure, devices whose newest capture failed — tracker 247).
 - The hard-coded "outside jobs" list is gone (it was partly wrong); `external` stays an empty list.
+- **The page is rebuilt as a readable status page** (owner: "lots of drill failed and red text … it
+  looks so raw"): one headline (Protected / At risk / Not protected / Off by choice) with one
+  sentence and one button; three numbered setup steps while the appliance has never been backed
+  up; ONE three-row table (appliance backup with its stores as chips, log & event search copies,
+  device configurations) with last good copy · age against target · last test restore · where kept
+  · next step; fixed words and colours per state (red only for a real failure); restore points and
+  a grouped activity list behind disclosures; 14 px minimum. The measured bytes-on-disk section
+  moved to **Stack Health**; the tenant read-only banner (unreachable on a platform-only page) is
+  gone.
 
 ### 2026-10
 
