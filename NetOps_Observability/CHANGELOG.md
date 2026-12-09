@@ -59,7 +59,7 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 - **SNMP communities are no longer stored.** The trap receiver published the v1/v2c community as
   `snmp_community`, so it reached the bus and `netops-snmptrap-*`. It is now compared on receipt and
   discarded; events carry `snmp_community_present: true` instead. Both Vector tiers delete the field
-  from older records, and log search, every export format and the pipeline debugger strip it from
+  from older records, and log search and every export format strip it from
   stored documents, which age out with log retention (14 days by default). Treat any community used
   by a device that sent v1/v2c traps to an earlier build as exposed.
 - **Full TLS/mTLS transport mesh**, enabled by a single question in the installer: ingress TLS,
@@ -106,6 +106,18 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
   an `OPTIONS` there is authenticated like any other method (`401` without a token);
   WebSocket upgrades are same-origin only (a missing Origin, i.e. a non-browser client, still
   works with a valid token). The real-user setup page loses its "allow your web address" note.
+- **The pipeline debugger** (2026-12-09, owner decision: it never proved a trace end to end) — the
+  Platform → Tools → Pipeline Debugger page, the `correlix-debug` CLI and its bundle binary, the
+  `/api/debug/*` routes, `internal/pipedebug` and `internal/parsetrace`, the trap receiver's parse
+  hook, the correlation sidecar's `/debug/kafka-peek` and `/debug/loglevel` routes (the sidecar
+  keeps `/healthz` and `/metrics`), the marked-record hooks in both Vector tiers (`cx_debug` /
+  RFC 5737 flow fingerprint, the `cx_parse_trace` stamp), the `cx_synthetic` log-search exclusion,
+  the watchdog's `DEBUG_LEVEL_STUCK` class and the `CORR_DEBUG_TOKEN` secret. Old bookmarks land
+  on Platform → Stack Health; the bundle's SUPPORT.txt points there and to the support bundle.
+  `update.sh` names a leftover `CORR_DEBUG_TOKEN` line and any old session directories
+  (`data/api/debug`, `data/debug`) with their size and the command that removes them; it deletes
+  nothing. The router's flow-decode and trap-community cases moved, unchanged, to
+  `vector-router/tests/flows-decode.yaml`.
 
 ---
 

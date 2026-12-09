@@ -622,17 +622,16 @@ def test_restorability_reuses_the_shared_vm_query_seam():
 def _restorable_block() -> str:
     """The SNAPSHOT_RESTORABLE_CHECK block, lifted for standalone execution.
 
-    The end sentinel is the NEXT probe gate, not the F-16 banner further down.
-    That distinction is load-bearing: on 2026-09-05 the pipeline debugger added
-    two more probes (DEBUG_LEVEL_CHECK and, inside it, the parse-marker follow)
-    between this block and F-16, so slicing to F-16 silently swallowed them —
-    every assertion here that counts `problems` then saw three probes' output
-    and this suite failed while the watchdog was perfectly correct. The
-    assertions below make a wrong slice fail LOUDLY as a wrong slice rather
-    than as a fake defect in the block under test."""
+    The end sentinel is the NEXT probe gate (today F-16's
+    WATCHDOG_REPORT_ALERTS), not a comment banner. That distinction is
+    load-bearing: when another probe once sat between this block and F-16, a
+    banner-based slice silently swallowed it and every assertion here that
+    counts `problems` saw two probes' output while the watchdog was perfectly
+    correct. The assertions below make a wrong slice fail LOUDLY as a wrong
+    slice rather than as a fake defect in the block under test."""
     src = WATCHDOG.read_text()
     start = src.index('if [ "${SNAPSHOT_RESTORABLE_CHECK:-1}" = "1" ]; then')
-    end = src.index('if [ "${DEBUG_LEVEL_CHECK:-1}" = "1" ]; then', start)
+    end = src.index('if [ "${WATCHDOG_REPORT_ALERTS:-1}" = "1" ]; then', start)
     block = src[start:end]
     # Trim the trailing comment banner that belongs to the NEXT section.
     block = block[:block.rindex("\nfi\n") + 4]
@@ -642,8 +641,8 @@ def _restorable_block() -> str:
     assert "netops_opensearch_snapshot_restorable" in block, (
         "the extracted block is not the restorability probe — the watchdog was "
         "restructured and this extractor's start sentinel is stale")
-    for foreign in ("DEBUG_LEVEL_CHECK", "netops_debug_level_active",
-                    "netops_debug_parse_marker_active"):
+    for foreign in ("WATCHDOG_REPORT_ALERTS", "CLIENT_CERT_CHECK",
+                    "PLATFORM_ALERT_ROUTE_CHECK"):
         assert foreign not in block, (
             f"the extracted block has swallowed {foreign} — another probe now "
             f"sits between the start and end sentinels, so every `problems` "

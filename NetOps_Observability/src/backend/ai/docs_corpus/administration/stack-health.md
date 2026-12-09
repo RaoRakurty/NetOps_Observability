@@ -56,5 +56,4 @@ down. **Monitored devices** at `0` means nothing is configured for collection.
 
 - [Verify the deployment](/deploy/verify-deployment)
 - [Watch Correlix with the self-monitoring dashboards](/administration/self-monitoring)
-- [Follow a record through the pipeline](/administration/pipeline-debugger)
 - [Review collector status](/administration/sensors)
