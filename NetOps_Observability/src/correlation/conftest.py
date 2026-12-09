@@ -119,6 +119,10 @@ def _hermetic_consumer_supervision():
         main.CONSUMER_START_FAILURES = 0
         main.CONSUMER_RESTARTS = 0
         main.CONSUMER_LAST_ERROR = ""
+        main.CONSUMER_DOWN_SINCE = None
+        for site in main.CONSUMER_STRAY_CANCELS:
+            main.CONSUMER_STRAY_CANCELS[site] = 0
+        main.LIFESPAN_SHUTTING_DOWN = False
         main.EVIDENCE_TOPIC_REPROBES = 0
         main.EVIDENCE_TOPIC_RESUBSCRIBES = 0
         main.EVIDENCE_TOPICS_DROPPED.clear()
