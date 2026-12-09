@@ -118,10 +118,9 @@ export default function RumSetup() {
               need these two lines:
             </p>
             <Code text={cspLines(origin).join(";\n") + ";"} label="Content security policy additions" />
-            <p data-testid="rum-cors-step">
-              Each app's web address must also be allowed under{" "}
-              <a href="#/platform/cors-origins">Platform → Configuration → Cross-origin access</a> (the platform
-              administrator does this). Until it is, browsers block the data.
+            <p data-testid="rum-any-site">
+              Nothing else to allow: Correlix accepts the tag from any of your sites. The key can only
+              send data, never read it, and the browser sends no sign-in details with it.
             </p>
           </li>
 

@@ -69,15 +69,16 @@ describe("RumSetup", () => {
     vi.spyOn(api, "demRumSources").mockResolvedValue(OK);
     const { container } = render(<RumSetup />);
     await screen.findByTestId("rum-summary");
-    expect(container.textContent).not.toMatch(/CORS_ALLOWED_ORIGINS|\.env\b/);
+    expect(container.textContent).not.toMatch(/\.env\b/);
   });
 
-  it("links the allow step to the Cross-origin access setting (tracker 439)", async () => {
+  it("has no cross-origin allow step: the intake accepts any site (owner 2026-12-09)", async () => {
     vi.spyOn(api, "demRumSources").mockResolvedValue(OK);
-    render(<RumSetup />);
-    const step = screen.getByTestId("rum-cors-step");
-    const link = step.querySelector("a");
-    expect(link?.getAttribute("href")).toBe("#/platform/cors-origins");
-    expect(step.textContent).toMatch(/Cross-origin access/);
+    const { container } = render(<RumSetup />);
+    await screen.findByTestId("rum-summary");
+    expect(container.querySelectorAll("ol.dx-setup-steps > li")).toHaveLength(4);
+    expect(container.textContent).not.toMatch(/Cross-origin access/);
+    expect(container.querySelector('a[href^="#/platform/"]')).toBeNull();
+    expect(screen.getByTestId("rum-any-site").textContent).toMatch(/any of your sites.*only\s+send data, never read it/s);
   });
 });

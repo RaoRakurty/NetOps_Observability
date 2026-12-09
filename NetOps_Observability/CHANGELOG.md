@@ -95,6 +95,17 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 - Seeded lab devices, unasked network scanning, shipped sourcemaps and vendor names from the UI on
   first run.
 - The topbar theme toggle — appearance is chosen at login and changed from account settings.
+- **The platform "Cross-origin access" setting** (2026-12-09, owner decision) — the page
+  (Platform → Configuration), `/api/platform/cors-origins`, `internal/corsallow`, the stored list
+  (`/data/cors_allowed_origins.json`, left inert on disk), the `CORS_ALLOWED_ORIGINS` install value
+  and the unread `enable_cors` config key. It is replaced by a FIXED policy (`internal/rumcors`) on
+  the two real-user ingest routes only: `/api/dem/events` and `/api/dem/business-events` answer a
+  browser on any site (Origin reflected, `Vary: Origin`, POST/OPTIONS, never
+  `Access-Control-Allow-Credentials`) because they are write-only and the ingest key is send-only.
+  Every other route now sends no CORS headers and no longer answers every `OPTIONS` with `204` —
+  an `OPTIONS` there is authenticated like any other method (`401` without a token);
+  WebSocket upgrades are same-origin only (a missing Origin, i.e. a non-browser client, still
+  works with a valid token). The real-user setup page loses its "allow your web address" note.
 
 ---
 
