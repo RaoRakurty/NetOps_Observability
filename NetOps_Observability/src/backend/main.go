@@ -7354,6 +7354,10 @@ func (s *server) dataProtectDeps(cfg dataprotect.ConfigStore) dataprotect.Deps {
 		// failure the probe closes, so only an explicit "false" disables it.
 		ProbeEnabled:  envOr("SNAPSHOT_PROBE_ENABLED", "true") == "true",
 		ProbeInterval: snapshotProbeInterval(),
+		// Stamped every minute by the host-side backup applier (the stack
+		// watchdog, or the opt-in cron install.py offers); host data/api is
+		// the api's /data, so the scripts' default and this one meet.
+		ApplierHeartbeatPath: envOr("BACKUP_APPLIER_HEARTBEAT", "/data/backup-applier.heartbeat.json"),
 	}
 }
 
@@ -7591,7 +7595,7 @@ func (dataProtectLog) Error(component, msg string, fields map[string]any) {
 // "not_applicable" with a reason — never as a measurement failure.
 type dataProtectDeviceConfigs struct{ s *server }
 
-func (a dataProtectDeviceConfigs) Facts() (dataprotect.DeviceConfigFacts, bool) {
+func (a dataProtectDeviceConfigs) Facts(ctx context.Context) (dataprotect.DeviceConfigFacts, bool) {
 	facts := dataprotect.DeviceConfigFacts{
 		FeatureFlagEnv:  configstore.EnvFeatureFlag,
 		IntervalEnv:     configstore.EnvInterval,
@@ -7606,6 +7610,18 @@ func (a dataProtectDeviceConfigs) Facts() (dataprotect.DeviceConfigFacts, bool) 
 		snap := m.Snapshot()
 		facts.Versions, facts.Failed, facts.Pruned = snap["versions_total"], snap["runs_failed"], snap["pruned_total"]
 		facts.HasCounters = true
+	}
+	// The newest capture dates come from the version register (they survive a
+	// restart). Bounded (§9): the coverage page must not hang on a slow store,
+	// and a failed read is "not measured", never "never captured".
+	sctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	if sum, ok, err := a.s.configBackup.CaptureSummary(sctx); err != nil {
+		logWarn("backup.coverage", "device config capture summary unreadable", map[string]any{"error": err.Error()})
+	} else if ok {
+		facts.LastSuccess, facts.LastFailure = sum.LastSuccess, sum.LastFailure
+		facts.Devices, facts.DevicesFailing = sum.Devices, sum.DevicesFailing
+		facts.HasCaptureTimes = true
 	}
 	return facts, true
 }

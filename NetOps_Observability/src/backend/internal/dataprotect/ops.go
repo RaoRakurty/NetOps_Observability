@@ -582,19 +582,41 @@ type snapshotVerdict struct {
 	// this snapshot. It bounds the retry so a permanently broken repository
 	// cannot spin (§9 bounded everything).
 	Attempts int `json:"attempts,omitempty"`
+	// Outcome is the VerifyOutcome* code. Absent in files written before it
+	// existed; outcome() derives it from the two booleans for those.
+	Outcome string `json:"outcome,omitempty"`
+}
+
+// outcome is the record's VerifyOutcome* code, derived for legacy records.
+func (v snapshotVerdict) outcome() string {
+	switch {
+	case v.Inconclusive:
+		return VerifyOutcomeCouldNotRun
+	case v.Outcome != "":
+		return v.Outcome
+	case v.Verified:
+		return VerifyOutcomePass
+	default:
+		return VerifyOutcomeMismatch
+	}
 }
 
 // proven reports whether this record is evidence that the snapshot restores.
-// An inconclusive attempt is NEVER proven — default-closed.
-func (v snapshotVerdict) proven() bool { return v.Verified && !v.Inconclusive }
+// An inconclusive attempt is NEVER proven — default-closed — and neither is a
+// restore with nothing fair to compare it against.
+func (v snapshotVerdict) proven() bool { return v.outcome() == VerifyOutcomePass }
 
 // verdictAt is when the probe last produced an actual VERDICT, which is what
 // netops_opensearch_snapshot_restorable_verified_timestamp_seconds means and
 // what the OpenSearchSnapshotNotRestorable rule's description promises: a
-// non-zero value says the probe RAN and the restore failed. An attempt that
-// never ran must therefore leave it at zero.
+// non-zero value with restorable=0 says the probe RAN and the restore failed.
+// An attempt that never ran must therefore leave it at zero, and so must a
+// restore that worked but had no fair source to compare with — that is not a
+// failed restore, and paging it as one would be the exact false alarm this
+// change removes. The gauge still reads 0 (not proven): default-closed.
 func (v snapshotVerdict) verdictAt() time.Time {
-	if v.Inconclusive {
+	switch v.outcome() {
+	case VerifyOutcomeCouldNotRun, VerifyOutcomeNotComparable:
 		return time.Time{}
 	}
 	return v.At
@@ -705,6 +727,15 @@ func (v *verdictStore) record(name string, rec snapshotVerdict) error {
 func (s *Service) RunRestorabilityProbe(ctx context.Context, snapshot string, progress func(string)) (res VerifyResult, err error) {
 	started := s.now()
 	res = VerifyResult{Snapshot: snapshot, SourceDocs: -1, RestoredDocs: -1}
+	// Registered FIRST, so it runs LAST (after the cleanup below): any return
+	// that carries an error is a probe that never reached a comparison, and it
+	// says so in the closed vocabulary rather than leaving Outcome blank for a
+	// client to read as "failed".
+	defer func() {
+		if err != nil {
+			res.Outcome, res.Match = VerifyOutcomeCouldNotRun, false
+		}
+	}()
 
 	// 1. Resolve the snapshot.
 	docs, err := s.fetchSnapshots(ctx)
@@ -734,19 +765,37 @@ func (s *Service) RunRestorabilityProbe(ctx context.Context, snapshot string, pr
 		return res, jsonError("snapshot " + doc.Snapshot + " contains no indices — there is nothing to restore")
 	}
 
-	// 2. Pick the SMALLEST index by LIVE doc count, preferring one that still
-	//    exists live so the comparison is meaningful.
+	// 2. Pick the SMALLEST index by LIVE doc count among the indices that are a
+	//    FAIR comparison: still present live, AND dated strictly before the
+	//    day the snapshot started.
+	//
+	//    The date rule is the 2026-12-09 fix. The probe compares the restored
+	//    count with the LIVE count, so an index still taking writes after the
+	//    snapshot always "mismatches" — and the smallest index in a nightly
+	//    snapshot is almost always TODAY's daily index, an hour or two old and
+	//    growing. That produced a red "Drill failed" most nights for a copy that
+	//    was perfectly good. An index dated before the snapshot day had stopped
+	//    receiving its day's writes before the snapshot was taken; an undated
+	//    index (no -YYYY.MM.DD suffix) cannot be shown to have, so it is not
+	//    a candidate either.
 	//
 	//    Deliberately one _cat call for every live index rather than
 	//    /_cat/indices/<name>: _cat 404s the whole request when ANY named index
 	//    is missing, and "the snapshot's indices no longer exist live" is
 	//    exactly the case this step has to handle rather than crash on.
-	progress("choosing the smallest index in " + doc.Snapshot)
+	progress("choosing the smallest comparable index in " + doc.Snapshot)
 	live, liveErr := s.liveDocCounts(ctx)
+	snapDay, snapDated := snapshotDay(doc)
 	idx, sourceDocs := "", int64(-1)
+	stillLive := 0
 	for _, name := range doc.Indices {
 		n, ok := live[name]
 		if !ok {
+			continue
+		}
+		stillLive++
+		day, dated := indexDay(name)
+		if !snapDated || !dated || !day.Before(snapDay) {
 			continue
 		}
 		if idx == "" || n < sourceDocs {
@@ -754,15 +803,21 @@ func (s *Service) RunRestorabilityProbe(ctx context.Context, snapshot string, pr
 		}
 	}
 	if idx == "" {
-		// NOTHING in the snapshot still exists live. Restore the smallest by
-		// SNAPSHOT SIZE instead, and be explicit that the result is
-		// unverifiable — unverifiable is NOT verified.
+		// Nothing in the snapshot is a fair comparison. Restore the smallest by
+		// SNAPSHOT SIZE anyway — that still proves the restore mechanism works —
+		// and be explicit that the result is NOT COMPARABLE, which is neither a
+		// pass nor a failure.
 		smallest, sizeErr := s.smallestIndexBySnapshotSize(ctx, doc)
 		if sizeErr != nil {
 			return res, sizeErr
 		}
 		idx = smallest
-		res.Detail = "none of this snapshot's indices still exists live, so the restored doc count could not be compared to a source"
+		if stillLive == 0 {
+			res.Detail = "none of this snapshot's indices still exists live, so the restored doc count could not be compared to a source"
+		} else {
+			res.Detail = "every index of this snapshot that still exists live is dated on or after the day the snapshot " +
+				"was taken, so it may still be taking writes and its live count could not be compared fairly"
+		}
 		if liveErr != nil {
 			res.Detail += " (live index list unreadable: " + liveErr.Error() + ")"
 		}
@@ -836,8 +891,17 @@ func (s *Service) RunRestorabilityProbe(ctx context.Context, snapshot string, pr
 	}
 	res.RestoredDocs = cnt.Count
 
-	// 6. The verdict. An uncomparable source (SourceDocs < 0) is NEVER a match.
-	res.Match = res.SourceDocs >= 0 && res.SourceDocs == res.RestoredDocs
+	// 6. The verdict. An uncomparable source (SourceDocs < 0) is NEVER a match
+	//    — and never a mismatch either: it is not_comparable.
+	switch {
+	case res.SourceDocs < 0:
+		res.Outcome = VerifyOutcomeNotComparable
+	case res.SourceDocs == res.RestoredDocs:
+		res.Outcome = VerifyOutcomePass
+	default:
+		res.Outcome = VerifyOutcomeMismatch
+	}
+	res.Match = res.Outcome == VerifyOutcomePass
 	res.DurationSeconds = int(s.now().Sub(started).Seconds())
 	if res.Detail == "" {
 		if res.Match {
@@ -870,6 +934,40 @@ func (s *Service) liveDocCounts(ctx context.Context) (map[string]int64, error) {
 		out[r.Index] = n
 	}
 	return out, nil
+}
+
+// indexDateRe matches the daily suffix every shipped index family carries
+// (vector writes `netops-<family>-<tenant>-%Y.%m.%d`). `-` is admitted as the
+// separator too so a hand-made daily index is still recognised.
+var indexDateRe = regexp.MustCompile(`-(\d{4})[.-](\d{2})[.-](\d{2})$`)
+
+// indexDay is the UTC day an index's name says it holds, or ok=false for an
+// undated index (or a suffix that is not a real calendar date).
+func indexDay(name string) (time.Time, bool) {
+	m := indexDateRe.FindStringSubmatch(name)
+	if m == nil {
+		return time.Time{}, false
+	}
+	d, err := time.Parse("2006-01-02", m[1]+"-"+m[2]+"-"+m[3])
+	if err != nil {
+		return time.Time{}, false
+	}
+	return d.UTC(), true
+}
+
+// snapshotDay is the UTC day a snapshot STARTED (its end time when no start was
+// reported). ok=false when neither is known: then nothing can be shown to have
+// stopped taking writes before it, and the probe reports not_comparable.
+func snapshotDay(doc osSnapshotDoc) (time.Time, bool) {
+	ms := doc.StartTimeMs
+	if ms <= 0 {
+		ms = doc.EndTimeMs
+	}
+	if ms <= 0 {
+		return time.Time{}, false
+	}
+	t := time.UnixMilli(ms).UTC()
+	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC), true
 }
 
 // smallestIndexBySnapshotSize is the fallback when nothing in the snapshot
@@ -918,7 +1016,19 @@ func (s *Service) recordProbeVerdict(res VerifyResult, runErr error) {
 	if name == "" {
 		return // nothing to key on; the operation's own Error already carries the failure
 	}
-	verdict := snapshotVerdict{Verified: runErr == nil && res.Match, At: s.now().UTC(), Detail: res.Detail}
+	outcome := res.Outcome
+	if outcome == "" {
+		// Belt and braces: a result that reached here without an outcome is
+		// read default-closed, never as a pass.
+		outcome = VerifyOutcomeMismatch
+		if res.SourceDocs < 0 {
+			outcome = VerifyOutcomeNotComparable
+		}
+	}
+	verdict := snapshotVerdict{
+		Verified: runErr == nil && outcome == VerifyOutcomePass,
+		At:       s.now().UTC(), Detail: res.Detail, Outcome: outcome,
+	}
 	if runErr != nil {
 		// The probe did not reach a comparison, so this is an ATTEMPT, not a
 		// verdict: it is retried (bounded) and it must not render as a failed
@@ -926,7 +1036,7 @@ func (s *Service) recordProbeVerdict(res VerifyResult, runErr error) {
 		// bounded even though each run knows nothing about the last.
 		attempts := s.verdicts.all()[name].Attempts + 1
 		verdict = snapshotVerdict{
-			At: s.now().UTC(), Inconclusive: true, Attempts: attempts,
+			At: s.now().UTC(), Inconclusive: true, Attempts: attempts, Outcome: VerifyOutcomeCouldNotRun,
 			Detail: strings.TrimSpace("the restorability probe could NOT be run (attempt " +
 				strconv.Itoa(attempts) + " of " + strconv.Itoa(maxProbeAttempts) + "): " +
 				runErr.Error() + " " + res.Detail),
@@ -1080,14 +1190,7 @@ func (s *Service) runScheduledProbe(ctx context.Context, snapshot string) bool {
 		if o.Target.Snapshot == "" {
 			o.Target.Snapshot = res.Snapshot
 		}
-		switch {
-		case probeErr != nil:
-			o.State, o.Error = OpStateFailed, probeErr.Error()
-		case !res.Match:
-			o.State, o.Error = OpStateFailed, "restorability probe did NOT match: "+res.Detail
-		default:
-			o.State = OpStateSucceeded
-		}
+		o.State, o.Error = verifyOperationOutcome(res, probeErr)
 	})
 	if probeErr != nil {
 		s.deps.Log.Error("backup.probe", "scheduled restorability probe could not be run — the newest snapshot is not proven restorable, and it will be retried",
@@ -1096,9 +1199,30 @@ func (s *Service) runScheduledProbe(ctx context.Context, snapshot string) bool {
 	}
 	s.deps.Log.Info("backup.probe", "restorability probe completed", map[string]any{
 		"snapshot": res.Snapshot, "operation": op.ID, "index": res.Index, "match": res.Match,
-		"source_docs": res.SourceDocs, "restored_docs": res.RestoredDocs,
+		"outcome": res.Outcome, "source_docs": res.SourceDocs, "restored_docs": res.RestoredDocs,
 	})
 	return true
+}
+
+// verifyOperationOutcome is the ONE mapping from a probe result to the verify
+// operation's terminal state, shared by the scheduled probe and the operator's
+// POST …/verify so the two can never disagree.
+//
+//   - could not run  → failed, with the reason (the operation did not do its job);
+//   - mismatch       → failed, "did NOT match" (a real failed restore test);
+//   - pass           → succeeded;
+//   - not comparable → succeeded: the restore ran to completion. The verdict is
+//     not a pass, and Verify.Outcome says so — but calling the OPERATION failed
+//     is what put a red "Drill failed" on a good copy.
+func verifyOperationOutcome(res VerifyResult, runErr error) (state, errText string) {
+	switch {
+	case runErr != nil:
+		return OpStateFailed, runErr.Error()
+	case res.Outcome == VerifyOutcomeMismatch:
+		return OpStateFailed, "restorability probe did NOT match: " + res.Detail
+	default:
+		return OpStateSucceeded, ""
+	}
 }
 
 // snapshotProbeJitter is a few minutes of crypto/rand start delay. math/rand is
@@ -1176,8 +1300,23 @@ func (s *Service) snapshotViewOf(ctx context.Context, d osSnapshotDoc, verdicts 
 			v.SizeDetail = "size unreadable: " + err.Error()
 		}
 	}
-	switch rec, ok := verdicts[d.Snapshot]; {
-	case ok && rec.Inconclusive:
+	v.RestorableOutcome = VerifyNever
+	rec, seen := verdicts[d.Snapshot]
+	if seen {
+		v.RestorableOutcome = rec.outcome()
+	}
+	switch {
+	case seen && rec.outcome() == VerifyOutcomeNotComparable:
+		// The restore WORKED, but nothing in the snapshot was a fair
+		// comparison. Not a failed verify — unproven, with the reason.
+		v.RestorableVerified = nil
+		v.RestorableDetail = rec.Detail
+		if v.RestorableDetail == "" {
+			v.RestorableDetail = "restored, but no index in this snapshot could be compared fairly with a live source"
+		}
+		v.RestorableDetail += " — probed " + rec.At.UTC().Format(time.RFC3339) +
+			". This is NOT a failed verification."
+	case seen && rec.Inconclusive:
 		// The probe COULD NOT RUN. That is not a failed verify, and rendering it
 		// as one (restorable_verified=false) reported a verification that never
 		// happened. It stays NULL — unproven, exactly like never-probed, which
@@ -1190,7 +1329,7 @@ func (s *Service) snapshotViewOf(ctx context.Context, d osSnapshotDoc, verdicts 
 		}
 		v.RestorableDetail += " — last attempted " + rec.At.UTC().Format(time.RFC3339) +
 			". This is NOT a failed verification: no restore was ever compared."
-	case ok:
+	case seen:
 		verified := rec.Verified
 		v.RestorableVerified = &verified
 		v.RestorableVerifiedAt = rec.At.UTC().Format(time.RFC3339)
