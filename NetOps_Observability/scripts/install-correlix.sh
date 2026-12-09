@@ -1671,14 +1671,15 @@ TLS_CRON_MARK="# correlix-tls-rotate (managed by install-correlix.sh)"
 crontab_without_mark() {
   # `crontab -l` exits 1 with "no crontab for <user>" when none exists — that
   # is an empty table, not an error. Anything else is a real failure.
-  local out rc=0
+  # $1 = the marker to drop (default: the certificate-rotation line).
+  local mark="${1:-$TLS_CRON_MARK}" out rc=0
   out="$(crontab -l 2>&1)" || rc=$?
   if [ "$rc" -ne 0 ]; then
     case "$out" in *"no crontab for"*) return 0 ;; esac
     printf '%s\n' "$out" >&2
     return 1
   fi
-  printf '%s\n' "$out" | grep -vF "$TLS_CRON_MARK" || true  # grep exits 1 when every line was ours: still a valid (empty) table
+  printf '%s\n' "$out" | grep -vF "$mark" || true  # grep exits 1 when every line was ours: still a valid (empty) table
 }
 
 install_tls_rotation_cron() {
@@ -1708,6 +1709,26 @@ remove_tls_rotation_cron() {
     crontab -r 2>/dev/null || true
   else
     printf '%s\n' "$table" | crontab - || warn "could not rewrite the crontab — remove the '$TLS_CRON_MARK' line by hand (crontab -e)"
+  fi
+}
+
+# The Data Protection backup applier (owner decision D4, 2026-12-09): an
+# opt-in every-minute line install.py adds with --backup-applier=yes (or when
+# the operator accepts its offer). Uninstall removes it with everything else:
+# left behind it would keep running scripts/ from a tree that no longer
+# serves a stack. The marker is install.py's BACKUP_APPLIER_CRON_MARK.
+BACKUP_APPLIER_CRON_MARK="# correlix-backup-applier (managed by install.py)"
+
+remove_backup_applier_cron() {
+  command -v crontab >/dev/null 2>&1 || return 0  # no cron = nothing of ours can be scheduled
+  local table
+  table="$(crontab_without_mark "$BACKUP_APPLIER_CRON_MARK")" || { warn "could not read the crontab — remove the '$BACKUP_APPLIER_CRON_MARK' line by hand (crontab -e)"; return 0; }
+  if [ -z "$table" ]; then
+    # Removing an absent table also exits 1 ("no crontab"): either way nothing
+    # of ours remains, which is the only outcome this step promises.
+    crontab -r 2>/dev/null || true
+  else
+    printf '%s\n' "$table" | crontab - || warn "could not rewrite the crontab — remove the '$BACKUP_APPLIER_CRON_MARK' line by hand (crontab -e)"
   fi
 }
 
@@ -1994,6 +2015,7 @@ cmd_uninstall() {
   fi
   ok "containers removed"
   remove_tls_rotation_cron
+  remove_backup_applier_cron
   if [ "$PURGE" = 1 ]; then
     say "Purging data, configuration, and loaded images..."
     # Data FIRST, images second: the removal needs a local image to run the

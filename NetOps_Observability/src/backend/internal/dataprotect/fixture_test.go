@@ -77,8 +77,8 @@ func newOSStub() *osStub {
 			{
 				"snapshot": "netops-daily-2026-09-02", "state": "SUCCESS",
 				"indices":              []string{"netops-flows-2026.09.02", "netops-syslog-2026.09.02"},
-				"start_time_in_millis": int64(1788000000000),
-				"end_time_in_millis":   int64(1788000180000),
+				"start_time_in_millis": int64(1788399000000),
+				"end_time_in_millis":   int64(1788399180000),
 				"duration_in_millis":   int64(180000),
 				"shards":               map[string]any{"total": 4, "successful": 4, "failed": 0},
 				"failures":             []any{},
@@ -86,8 +86,8 @@ func newOSStub() *osStub {
 			{
 				"snapshot": "netops-daily-2026-09-01", "state": "PARTIAL",
 				"indices":              []string{"netops-flows-2026.09.01"},
-				"start_time_in_millis": int64(1787913600000),
-				"end_time_in_millis":   int64(1787913700000),
+				"start_time_in_millis": int64(1788312600000),
+				"end_time_in_millis":   int64(1788312700000),
 				"duration_in_millis":   int64(100000),
 				"shards":               map[string]any{"total": 2, "successful": 1, "failed": 1},
 				"failures": []any{map[string]any{
@@ -466,7 +466,7 @@ type stubDeviceConfigs struct {
 	on    bool
 }
 
-func (d stubDeviceConfigs) Facts() (DeviceConfigFacts, bool) { return d.facts, d.on }
+func (d stubDeviceConfigs) Facts(context.Context) (DeviceConfigFacts, bool) { return d.facts, d.on }
 
 func testWriteJSON(w http.ResponseWriter, status int, body any) {
 	w.Header().Set("Content-Type", "application/json")

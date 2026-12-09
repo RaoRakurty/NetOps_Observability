@@ -30,6 +30,8 @@ is the platform or the network.
    (**Operational**, **Degraded** or **Down**), a detail line and the probe
    latency in milliseconds.
 4. Scroll to **Collection** to check the devices side.
+5. Scroll to **Storage** for the bytes each store holds on disk, read back from
+   the store itself (moved here from Data Protection).
 
 The page refreshes every 15 seconds.
 
@@ -51,6 +53,11 @@ collector is healthy and the devices are not answering. It is not a pipeline
 failure. Start at the device end: a rotated SNMP community or SNMPv3 user, an
 access list or firewall between Correlix and the devices, or the devices being
 down. **Monitored devices** at `0` means nothing is configured for collection.
+
+**Storage** shows the measured total and any store that could not be weighed.
+While one store is not weighed, the total reads **measured total (lower
+bound)**. **Bytes by store** lists each store with the query its number came
+from; a store nobody could weigh says why, and is never shown as `0 B`.
 
 ## Related
 

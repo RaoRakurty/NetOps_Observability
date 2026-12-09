@@ -152,18 +152,11 @@ func TestBackupCoverageHonestyInvariants(t *testing.T) {
 				})
 			}
 
-			// The external list is present and every entry says it is not
-			// governed here; the view says the list is incomplete.
-			if len(view.External) == 0 {
-				t.Error("external mechanisms must be listed — a host job the GUI does not govern is the defect this page closes")
-			}
-			for _, ext := range view.External {
-				if ext.Name == "" || ext.Source == "" || ext.Detail == "" {
-					t.Errorf("incomplete external mechanism: %+v", ext)
-				}
-				if !strings.Contains(ext.Detail, "external to the product") {
-					t.Errorf("external mechanism must say it is not governed here: %q", ext.Detail)
-				}
+			// The external list is gone (2026-12-09): it was hard-coded, partly
+			// wrong, and nothing the api can measure. It stays on the wire as an
+			// EMPTY array (never null) for older clients.
+			if view.External == nil || len(view.External) != 0 {
+				t.Errorf("external must be an empty, non-nil list: %#v", view.External)
 			}
 			if !strings.Contains(view.Detail, "not a complete inventory") &&
 				!strings.Contains(view.Detail, "not a\ncomplete inventory") {
@@ -304,10 +297,16 @@ func TestBackupCoverageSpecificClaims(t *testing.T) {
 		t.Errorf("the reason must name the switch that turns the module on: %q", dc.CoveredReason)
 	}
 	if dc.LastAttempt != nil {
-		t.Error("the manager records no last-run timestamp, so last_attempt must be null — never invented")
+		t.Error("with the module off nothing is captured, so last_attempt must be null — never invented")
 	}
-	if !strings.Contains(dc.RPODetail, "does not record a last-run timestamp") {
-		t.Errorf("the missing timestamp must be explained: %q", dc.RPODetail)
+	if !strings.Contains(dc.RPODetail, "module is off") {
+		t.Errorf("the missing recovery point must be explained: %q", dc.RPODetail)
+	}
+	if strings.Contains(dc.Schedule.Detail, "env change") || !strings.Contains(dc.Schedule.Detail, "Features") {
+		t.Errorf("the module is switched on from the Features page, not by an env change: %q", dc.Schedule.Detail)
+	}
+	if dc.CopyState != CopyNotApplicable || dc.ScheduleState != ScheduleOff || dc.VerifyState != VerifyNotApplicable {
+		t.Errorf("module-off state codes: copy=%q schedule=%q verify=%q", dc.CopyState, dc.ScheduleState, dc.VerifyState)
 	}
 
 	// The intent store is reachable from the same service (sanity: the coverage

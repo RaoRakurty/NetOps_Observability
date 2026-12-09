@@ -1,12 +1,12 @@
 ---
 topic: backup.loss-window
-question: What does "Would lose" mean?
-keywords: would lose, loss window, how much data lost, recovery point reality
+question: What does "you would lose" mean?
+keywords: would lose, loss window, how much data lost, recovery point reality, never copied
 ---
-How much work an outage starting right now would destroy: the time between the
-last good copy and this moment, taken from the WORST store, and named. It is
-measured, not a target — the schedule you asked for and the objective you
-declared are shown separately, further down. It reads "up to" when every store
-reported the age of its last copy, and "at least" when one or more did not:
-a floor is not a maximum, and a number that quietly ignored a store that never
-answered would be the same lie in a smaller font.
+How much work losing this host right now would destroy: the time between the
+last good copy and this moment, taken from the WORST store. It is measured, not
+a target. A store that has never been copied is named outright — "Everything in
+Metrics history — never copied" — because skipping it would report hours of
+loss for an appliance that would in fact lose everything in that store. It
+reads "up to" when every copied store reported the age of its last copy, and
+"at least" when one did not: a floor is not a maximum.
