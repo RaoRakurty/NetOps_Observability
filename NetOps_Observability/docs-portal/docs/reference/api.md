@@ -9,7 +9,7 @@ sidebar_position: 20
 
 # REST API reference
 
-Correlix publishes 242 documented operations across 22 groups. The table below is generated from the route table the server itself serves, so it cannot drift from the running API.
+Correlix publishes 231 documented operations across 22 groups. The table below is generated from the route table the server itself serves, so it cannot drift from the running API.
 
 Fetch the machine-readable document from your own deployment:
 
@@ -308,17 +308,6 @@ A request without a credential is refused with `401` and the body `{"error":"mis
 | Method | Path | What it does |
 |---|---|---|
 | `GET` | `/api/admin/parser/stats` | Parser rule corpus, per-rule hit counts, promotion rate, ingest pre-filter split and the per-vendor coverage scorecard, summed across the correlation replicas (platform admin) |
-| `GET` | `/api/debug/loglevel` | Report each module's runtime log level and its armed auto-revert time — a LIVE reading for the switch this process owns, the last change requested through this api for the others, and the honest reason for a module that cannot be switched at runtime at all (platform admin) |
-| `PUT` | `/api/debug/loglevel` | Raise one module to debug for a BOUNDED window (hard cap 30 minutes) with an auto-revert armed in the module's own process; a module with no runtime switch answers applied:false and says why, never a faked success (platform admin) |
-| `GET` | `/api/debug/parsemarker` | Report whether the parser decision-trace filter is armed and when it auto-disarms (platform admin) |
-| `PUT` | `/api/debug/parsemarker` | Arm the parser decision-trace filter on a needle for a BOUNDED window (hard cap 30 minutes) so a REAL, unmarked record's parse decisions are recorded; default-off and auto-disarming inside the traced process. An injected record carrying its own cx_debug marker is traced without this (platform admin) |
-| `GET` | `/api/debug/sessions` | List the debug session directories this api has written, newest first: id, verb, kind, device, tenant, start time and the per-session verdict tally. An empty list always carries the reason it is empty (platform admin) |
-| `GET` | `/api/debug/sessions/&#123;id&#125;` | One debug session: its manifest, timeline and human stage table, plus the module log files it holds (platform admin) |
-| `GET` | `/api/debug/sessions/&#123;id&#125;/bundle` | Download a session as a redacted, checksummed tar.gz — SHA256SUMS inside the archive and the body's own digest in X-Correlix-Bundle-SHA256 (platform admin) |
-| `GET` | `/api/debug/sessions/&#123;id&#125;/module/&#123;module&#125;` | One module's log file from a session, bounded in bytes and lines, with truncation stated rather than silent (platform admin) |
-| `GET` | `/api/debug/stage/&#123;stage&#125;` | One stage's evidence for a marker (kafka\|opensearch\|victoria\|clickhouse\|correlation\|api, plus parser and ui on demand), with the exact query used (platform admin) |
-| `POST` | `/api/debug/trace` | Inject ONE marked synthetic record (kind=syslog\|trap\|flow) into the stack's own ingress — never a device — and start the async follow; kind=gnmi is PASSIVE-ONLY (passive:true, device, since_seconds) and injects nothing, because a gNMI update originates on the device; returns the marker and a receipt (platform admin) |
-| `GET` | `/api/debug/trace/&#123;marker&#125;` | Poll a trace's per-stage status: seen \| not_seen \| not_observable (with the reason) for the bus, the three stores, correlation and the api (platform admin) |
 | `GET` | `/api/flows/top` | Top talkers (NetFlow/ClickHouse) |
 | `POST` | `/api/logs/search` | Search logs (OpenSearch) |
 | `GET` | `/api/logs/severity-counts` | How many records of each stored severity match a log search (?signal=, ?query=, ?from=, ?to=), counted by the store over the same tenant-scoped surface the search reads. Returns &#123;signal, total, counts:[&#123;field, value, count&#125;], unrated, other&#125;: a record with both severity and level counts once by severity, one with neither is unrated, words past the per-field limit are in other, so the parts add up to total |

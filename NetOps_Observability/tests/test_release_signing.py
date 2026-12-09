@@ -74,7 +74,6 @@ STUB_EXECUTABLES = (
     "install-correlix.sh",
     "prepare-host.sh",
     "correlix-setup",
-    "correlix-debug",
     "correlix-licence",
 )
 BASE_MANIFEST = (

@@ -842,15 +842,6 @@ def test_every_field_the_pipeline_stamps_is_declared_or_deliberately_not():
         "lcp_ms", "inp_ms", "cls", "ttfb_ms", "fcp_ms",   # web vitals (ms; cls unitless)
         "quantity",                              # business_events only
         "parser_id", "parser_status",            # declared on syslog only; see below
-        # W2 pipeline-debugger decision trace. DELIBERATELY UNDECLARED: it is
-        # stamped ONLY on a record carrying the debugger's `cx_debug=<ulid>`
-        # marker (pipedebug.MarkerTag), so it is absent from every production
-        # document, and it is read out of _source by `correlix-debug` /
-        # `docker logs`, never queried. Declaring it would advertise a
-        # searchable field that no real document has. Under `dynamic: false` an
-        # undeclared field is stored and not indexed — no mapping conflict, no
-        # rejected doc; tests/test_pipeline_debug_vrl.py pins both halves.
-        "cx_parse_trace",
         # tracker 387: the frame as received. Kept for retrieval, never searched; the
         # cleaned `message` is the searchable one, so indexing this as well would index
         # every line twice.

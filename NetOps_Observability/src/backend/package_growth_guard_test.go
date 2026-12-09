@@ -455,21 +455,10 @@ import (
 //	                  quarantine restore loop also calls. Net effect on §2: the
 //	                  whole domain (~3.7k lines) is in internal/dataprotect;
 //	                  ~150 lines of adapter stay.
-//	2026-09-05  208  ±0: the pipeline debugger's UI-query stage (stage 10) was
-//	                  briefly a root file (pipedebug_uiquery.go, W2) and is now
-//	                  internal/pipedebug/uiprobe.go. The runner needs the api's
-//	                  OWN surfaces — logsScope (the tenant/visibility log
-//	                  chokepoint), the cx_synthetic must_not clause, the
-//	                  credentialed OpenSearch client and the real
-//	                  handleFlowsTopTalkers / handleMetricsQueryRange handlers —
-//	                  which is precisely why it must NOT re-implement them; it
-//	                  reaches them through the pipedebug.UIQueryHost interface,
-//	                  whose ~30-line adapter (debugUIHost) lives in main.go
-//	                  inside the DEBUG-ROUTES markers with the rest of the
-//	                  debugger's wiring. Net effect on §2: no new root file, the
-//	                  ~330-line stage is behind a compiler-enforced boundary,
-//	                  and the removal rule is unchanged (drop the markers and
-//	                  the package).
+//	2026-09-05  208  ±0: the pipeline debugger's UI-query stage was briefly a
+//	                  root file and moved into the debugger's own internal
+//	                  package behind a host interface. (The whole debugger was
+//	                  removed on 2026-12-09; no root file came back.)
 //
 //	2026-12-06: 208 → 207 — wireless_actions.go deleted (owner: no device
 //	                  writes; the guarded wireless remediation framework is gone).

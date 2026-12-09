@@ -125,14 +125,10 @@ import (
 	"netops/backend/internal/metering"
 	// METERING-END
 	"netops/backend/internal/metricval"
+	"netops/backend/internal/oslog"
 	// PACKET-CAPTURE-BEGIN
 	"netops/backend/internal/pcap"
 	// PACKET-CAPTURE-END
-	// DEBUG-ROUTES-BEGIN
-	"netops/backend/internal/oslog"
-	"netops/backend/internal/parsetrace"
-	"netops/backend/internal/pipedebug"
-	// DEBUG-ROUTES-END
 	"netops/backend/internal/featureflags"
 	"netops/backend/internal/irisaction"
 	"netops/backend/internal/iriscache"
@@ -785,28 +781,6 @@ type server struct {
 	// subpackage; only the wiring is here (§2, the secapi precedent).
 	parserCov        *parsercov.API
 	parserCovMetrics *parsercov.Metrics
-	// DEBUG-ROUTES-BEGIN
-	// Pipeline debugger (docs/design/PIPELINE_DEBUGGER_2026-09-04.md). The
-	// handlers live in internal/pipedebug over injected seams; only the wiring
-	// is here (§2, the secapi precedent), and it is deletable as a unit —
-	// removing the five DEBUG-ROUTES marker blocks in this file (import, this
-	// struct hunk, the newServer wiring, the four mux registrations and the
-	// debugDeps builder), the three in logs.go / correlation/main.py, and the
-	// internal/pipedebug package removes the whole feature and nothing else.
-	debugAPI *pipedebug.API
-	// debugRing is the bounded, per-marker in-memory log buffer that serves a
-	// trace's `api` stage WITHOUT reading the applogs index — a debugger must
-	// not depend on the pipeline it is debugging.
-	debugRing *pipedebug.Ring
-	// debugAPILevel owns this process's runtime log level with the auto-revert
-	// armed HERE, so a module never stays at debug because a caller died.
-	debugAPILevel *pipedebug.LevelSwitch
-	// debugParseFilter is the runtime PARSER decision-trace switch
-	// (internal/parsetrace). It is the collectors' process-wide default, joined
-	// to the debug ring at boot: a record carrying a cx_debug marker is traced
-	// unconditionally, and an operator arms it by needle for a REAL record.
-	debugParseFilter *parsetrace.Filter
-	// DEBUG-ROUTES-END
 	// SECURITY-LANE-BEGIN — P3-EMIT removable module; see internal/seclane's
 	// package doc, "REMOVAL RULE". nil unless FEATURE_SECURITY_LANE=true.
 	securityLane *seclane.Lane
@@ -2085,35 +2059,6 @@ func newServer() *server {
 	srv.secAPI = secapi.New(srv.securityAPIDeps())     // handlers over injected seams (§5)
 	srv.parserCovMetrics = parsercov.NewMetrics()      // netops_parser_coverage_* counters
 	srv.parserCov = parsercov.New(srv.parserCovDeps()) // handlers over injected seams (§5)
-	// DEBUG-ROUTES-BEGIN
-	// The ring is installed as the applog OBSERVER, so any log line carrying a
-	// `cx_debug=<ulid>` marker is retained in memory for the trace that owns it.
-	// Off-path cost when no trace is running is one map lookup per log line; the
-	// ring itself is bounded at pipedebug.RingCapacity lines.
-	srv.debugRing = pipedebug.NewRing()
-	applog.SetObserver(func(level, component, msg string, fields map[string]any) {
-		marker := pipedebug.MarkerIn(msg, fields)
-		if marker == "" {
-			return
-		}
-		srv.debugRing.Append(marker, pipedebug.RingLine{
-			Level: level, Component: component, Msg: msg, Fields: fields,
-		})
-	})
-	srv.debugAPILevel = pipedebug.NewLevelSwitch(pipedebug.ModuleAPI, func(l pipedebug.Level) error {
-		applog.SetLevel(string(l))
-		return nil
-	})
-	// The collectors' parse hook and the debug ring are joined HERE, and only
-	// here: internal/parsetrace knows nothing about the debugger's HTTP surface
-	// and internal/pipedebug knows nothing about the SNMP decoder, so neither
-	// imports the other (§2 — no hidden coupling). A decision line lands in the
-	// ring under the record's marker AND in the structured application log, so
-	// it survives whether the reader is `correlix-debug` or `docker logs api`.
-	srv.debugParseFilter = parsetrace.Default()
-	srv.debugParseFilter.SetSink(srv.parseTraceSink)
-	srv.debugAPI = pipedebug.New(srv.debugDeps()) // handlers over injected seams (§5)
-	// DEBUG-ROUTES-END
 	srv.rcaRevisions = newRcaRevisionStore(rcaRevisionsPath())
 
 	srv.portStore = newPortStore() // Port Intelligence #94 P5
@@ -4034,9 +3979,8 @@ func (s *server) routes(mux *http.ServeMux) {
 	// (internal/ticketing/caseconn_http.go). Until they existed the store had a
 	// reader and no writer, so every connector read "Not configured" forever.
 	//
-	// The adapter is wired HERE, beside the registration, for the same reason
-	// the pipeline debugger's UI host is (package_growth_guard_test.go): the
-	// escalation adapter block in protocol_diagnostics.go is at its ceiling, and
+	// The adapter is wired HERE, beside the registration
+	// (package_growth_guard_test.go): the escalation adapter block in protocol_diagnostics.go is at its ceiling, and
 	// the decisions this surface makes — the per-connector form, the write-only
 	// secret merge, the read-only probe — are all in internal/ticketing where
 	// they belong. What is left is the gate mapping and the response writers.
@@ -4328,27 +4272,6 @@ func (s *server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/security/notifications/episodes", s.handleSecNotifyEpisodes)
 	mux.HandleFunc("/api/security/notifications/episodes/", s.handleSecNotifyEpisode) // GET {id} · POST {id}/ack
 	// SEC-FRAMEWORKS-END
-	// DEBUG-ROUTES-BEGIN
-	// Pipeline debugger (design §4). requirePlatformAdmin on all four — a trace
-	// reads one tenant's telemetry out of the shared stores and a log-level
-	// change is stack-wide plumbing, so a tenant admin's full
-	// administration:admin must NOT reach them (§3a rule 3). Every route is
-	// audited by the withAudit chokepoint (all four are mutating or carry an
-	// explicit pdAudit-style record) and body-capped inside the handlers.
-	mux.HandleFunc("/api/debug/trace", s.debugAPI.HandleTrace)
-	mux.HandleFunc("/api/debug/trace/", s.debugAPI.HandleTraceStatus)
-	mux.HandleFunc("/api/debug/loglevel", s.debugAPI.HandleLogLevel)
-	mux.HandleFunc("/api/debug/parsemarker", s.debugAPI.HandleParseMarker)
-	mux.HandleFunc("/api/debug/stage/", s.debugAPI.HandleStage)
-	// The session routes (W3, the in-GUI viewer) read the debugger's own output
-	// directory: the index, one session, one MODULE LOG FILE and the redacted,
-	// checksummed bundle. Same gate and the same audit as the rest of the
-	// family, and for the same reason twice over — a module log file can carry
-	// a tenant's own log line, so it is platform-admin material and every read
-	// of one is recorded.
-	mux.HandleFunc("/api/debug/sessions", s.debugAPI.HandleSessions)
-	mux.HandleFunc("/api/debug/sessions/", s.debugAPI.HandleSession)
-	// DEBUG-ROUTES-END
 	// SECURITY-LANE-BEGIN
 	s.registerSecurityLaneRoutes(mux)
 	// SECURITY-LANE-END
@@ -5599,18 +5522,6 @@ func (s *server) handlePromMetrics(w http.ResponseWriter, r *http.Request) {
 	// The route CONFIGURATION's health: store readable, pages routed, SMS cap.
 	platformalert.WriteMetrics(w, s.platformAlerts, s.platformAlertRouter) // nil-safe
 	// VMALERT-WEBHOOK-END
-	// DEBUG-ROUTES-BEGIN — ALWAYS written, with zeros when nothing is raised.
-	// scripts/stack-watchdog.sh's DEBUG_LEVEL_STUCK class is the only layer that
-	// survives this process being wedged, and it can see nothing but /metrics.
-	// If these gauges were omitted while nothing was raised, "the check could
-	// not run" and "the check passed" would look identical to it — the exact
-	// inversion the 2026-09-02 post-mortem is about.
-	if s.debugAPILevel != nil {
-		fmt.Fprint(w, pipedebug.RenderMetrics(
-			map[pipedebug.Module]pipedebug.LevelReader{pipedebug.ModuleAPI: s.debugAPILevel},
-			s.debugParseFilter, s.debugRing))
-	}
-	// DEBUG-ROUTES-END
 	// BGP-WATCH-BEGIN
 	if s.bgpWatchEval != nil {
 		s.bgpWatchEval.Metrics().Write(w)
@@ -6454,217 +6365,6 @@ func (s *server) parserCovDeps() parsercov.Deps {
 		Mask:          func(tenant string, cross bool, text string) string { return s.credScrub.For(tenant, cross).Mask(text) },
 	}
 }
-
-// DEBUG-ROUTES-BEGIN
-// ── Pipeline debugger wiring (design PIPELINE_DEBUGGER_2026-09-04 §4) ───────
-//
-// internal/pipedebug holds NO ambient authority: the gate, the store clients,
-// the injection sockets, the sidecar transport and the clock all arrive here,
-// explicitly (the secapi/parsercov precedent). Deleting this function, the four
-// other DEBUG-ROUTES marker blocks in this file and the internal/pipedebug
-// package removes the debugger without touching anything else.
-
-// debugAuthz is the ONE gate for every debug route.
-//
-// GATE CHOICE (§3a rule 3). requirePlatformAdmin, never requireAdmin: a trace
-// reads a tenant's telemetry back out of the SHARED stores, and a log-level
-// change is stack-wide plumbing that affects every tenant's service. A tenant
-// or org admin holds full administration:admin, so a scope-blind requireAdmin
-// here would be a privilege leak, not a convenience.
-func (s *server) debugAuthz(w http.ResponseWriter, r *http.Request) (pipedebug.Principal, bool) {
-	claims, ok := s.requirePlatformAdmin(w, r)
-	if !ok {
-		return pipedebug.Principal{}, false
-	}
-	tenant, cross := principalTenant(claims)
-	// The ClickHouse scope is derived HERE, at the one chokepoint, and carried on
-	// the principal. This closure used to be a Deps hook that wrote the
-	// tenant/cross rule out again from (Tenant, Cross) — which is the pure rule
-	// with no compliance overlay, so a platform admin who scoped INTO a tenant
-	// that switched the operator-visibility restriction on read that tenant's
-	// corr_evidence and flow rows anyway. s.chTenantScopeFor folds the
-	// restriction in; a hand-rolled copy of it cannot.
-	return pipedebug.Principal{
-		Subject: claims.Sub, Tenant: tenant, Cross: cross,
-		CHScope: s.chTenantScopeFor(claims),
-		// The metric-store boundary comes from the SAME chokepoint every other
-		// VictoriaMetrics lane uses (metrics_query.go), folded once and carried
-		// whole. The passive gNMI stage reads by DEVICE NAME, so without this a
-		// restricted tenant's series — or another tenant's, for an operator
-		// scoped in with the switcher — came back to whoever could name the
-		// device (review 3.9-07).
-		Metrics: pipedebug.MetricsScope{Derived: true, Filters: s.metricsScopeFiltersFor(claims)},
-	}, true
-}
-
-// debugVictoriaExport is Deps.VictoriaExport: the export transport, refusing a
-// scoped read it cannot enforce.
-//
-// extra_filters[] is a VictoriaMetrics extension. Against a Prometheus upstream
-// it is IGNORED, which would turn a scoped debug read into an unscoped one with
-// no error anywhere — so a caller carrying a boundary is refused instead, the
-// same rule igpmonVMQuery and the forecast lane apply.
-func (s *server) debugVictoriaExport(client *http.Client) func(context.Context, string, []string, time.Time, time.Time) ([]byte, error) {
-	base := envOr("VICTORIA_URL", envOr("METRICS_URL", "http://victoria:8428"))
-	export := pipedebug.NewVictoriaExport(client, base)
-	return func(ctx context.Context, match string, filters []string, start, end time.Time) ([]byte, error) {
-		if len(filters) > 0 && !metricsUpstreamIsVictoria(base) {
-			return nil, errors.New("metrics scoping requires a VictoriaMetrics backend; refusing an unscopable read")
-		}
-		return export(ctx, match, filters, start, end)
-	}
-}
-
-// parseTraceSink is the collectors' parse-decision sink: one decision line into
-// the debug ring for the trace that owns it, and into the structured log so it
-// survives whether the reader is `correlix-debug` or `docker logs api`.
-//
-// TWO KINDS OF MARKER ARRIVE HERE, and only one of them is trustworthy. An
-// ARMED-FILTER match carries the operator's own needle, which is not
-// marker-shaped: arming is an authenticated act and those lines are kept. A
-// MARKER-shaped value came off the RECORD, and the records reaching the parse
-// hook include unauthenticated ones — a trap whose community does not match
-// loses device attribution but is still parsed — so a marker this process never
-// minted belongs to somebody else. Writing its lines would let whoever can
-// reach a collector port spend an operator's trace memory and fill the
-// application log during the incident the trace was opened for (review 3.3-13).
-// The ring refuses such a line on its own; this skips the log line too.
-//
-// What does NOT change is when a record is TRACED: a marked record still traces
-// with no arm, which is the design's reason 1.
-func (s *server) parseTraceSink(marker, component, msg string, fields map[string]any) {
-	if pipedebug.ValidMarker(marker) && !s.debugRing.Admitted(marker) {
-		return
-	}
-	s.debugRing.Append(marker, pipedebug.RingLine{
-		Level: "debug", Component: component, Msg: msg, Fields: fields,
-	})
-	applog.Debug(component, msg, fields)
-}
-
-// debugUIHost adapts *server to pipedebug.UIQueryHost — the seam stage 10 runs
-// the SPA's own queries over.
-//
-// It is an ADAPTER, not logic: every method forwards to the api surface the SPA
-// itself calls, so the tenant clause, the visibility policy and the ClickHouse
-// row policy exercised by a trace are the production ones. Re-implementing any
-// of them here is the drift this seam exists to prevent.
-type debugUIHost struct{ s *server }
-
-func (h debugUIHost) LogsScope(r *http.Request, signal string) (string, []any, []any, bool, bool) {
-	return h.s.logsScope(r, signal)
-}
-
-func (h debugUIHost) SyntheticExclusion() map[string]any { return syntheticDebugExclusion() }
-
-func (h debugUIHost) SearchOpenSearch(method, path string, body any) (*http.Response, error) {
-	return openSearch(method, path, body)
-}
-
-func (h debugUIHost) IndexPatternFor(signal, tenant string, cross bool) string {
-	return oslog.TenantIndexPattern(signal, tenant, cross)
-}
-
-func (h debugUIHost) ServeFlowsTopTalkers(w http.ResponseWriter, r *http.Request) {
-	h.s.handleFlowsTopTalkers(w, r)
-}
-
-func (h debugUIHost) ServeMetricsQueryRange(w http.ResponseWriter, r *http.Request) {
-	h.s.handleMetricsQueryRange(w, r)
-}
-
-// debugDeps assembles the injected collaborators.
-func (s *server) debugDeps() pipedebug.Deps {
-	client := backendHTTPClient(20 * time.Second)
-	corrURL := envOr("CORRELATION_URL", "http://correlation:8000")
-	sidecar, err := pipedebug.SidecarBase(
-		os.Getenv(pipedebug.EnvSidecarURL), corrURL,
-		envInt(pipedebug.EnvSidecarPort, pipedebug.DefaultSidecarPort))
-	if err != nil {
-		// MISCONFIGURED is not the same as NOT CONFIGURED (§10): an unusable
-		// CORRELATION_URL is an operator mistake, and it must be named at boot
-		// rather than surfacing later as "the bus stage is not observable".
-		logError("pipedebug", "cannot derive the correlation debug sidecar URL — the Kafka peek and the correlation log-level control will report as unavailable", map[string]any{"err": err.Error()})
-	}
-	// UNSET IS THE SHIPPED DEFAULT: with no token the bus peek and the
-	// correlation log-level control report "not observable / not switchable"
-	// WITH THE REASON, rather than being silently open on the internal network
-	// (§3 — no implicit trust between services).
-	token := os.Getenv(pipedebug.EnvSidecarToken)
-
-	return pipedebug.Deps{
-		Authz:          s.debugAuthz,
-		Search:         openSearch,
-		OSIndexPattern: oslog.TenantIndexPattern,
-		CHSelect:       chSelect,
-		VictoriaExport: s.debugVictoriaExport(client),
-		KafkaPeek:      pipedebug.NewKafkaPeek(client, sidecar, token),
-		CorrLogLevel:   pipedebug.NewCorrLogLevel(client, sidecar, token),
-		CorrHealth:     pipedebug.NewCorrHealth(client, strings.TrimRight(corrURL, "/")),
-		SetAPILevel:    s.debugAPILevel.Set,
-		// Vector is deliberately NOT wired: it reads VECTOR_LOG at process start
-		// and exposes no log-level mutation on its API, so there is nothing
-		// honest to call. The handler answers with pipedebug.VectorLevelReason,
-		// which names the substitute (`vector tap`) instead of faking a switch.
-		VectorLogLevel: nil,
-		InjectSyslog: func(ctx context.Context, frame string) error {
-			return pipedebug.NewUDPInjector(
-				envOr(pipedebug.EnvSyslogTarget, pipedebug.DefaultSyslogTarget),
-				5*time.Second)(ctx, []byte(frame))
-		},
-		InjectTrap: pipedebug.NewUDPInjector(
-			envOr(pipedebug.EnvTrapTarget, pipedebug.DefaultTrapTarget), 5*time.Second),
-		// The flow probe goes to the STACK's own goflow2 listener, exactly as
-		// the syslog and trap probes go to the stack's own receivers. There is
-		// deliberately no gNMI counterpart: a gNMI update originates on the
-		// device, so the seam that would be needed to fake one does not exist.
-		InjectFlow: pipedebug.NewUDPInjector(
-			envOr(pipedebug.EnvFlowTarget, pipedebug.DefaultFlowTarget), 5*time.Second),
-		ParseFilter: s.debugParseFilter,
-		UIQueryRun:  pipedebug.NewUIQueryRun(debugUIHost{s: s}),
-		Ring:        s.debugRing,
-		// Where a GUI-started trace writes its §3 session directory, and where
-		// the session routes read from. Inside the api's OWN data volume by
-		// default: it is the one directory this container is guaranteed to be
-		// able to create 0700 and write. The host-side CLI keeps writing its
-		// own data/debug on the host — an operator who wants both in one place
-		// mounts that directory and sets DEBUG_SESSION_ROOT to the mount.
-		SessionRoot: envOr(pipedebug.EnvSessionRoot, filepath.Join(envOr("DATA_DIR", "/data"), "debug")),
-		// The read side of /api/debug/loglevel reports a LIVE reading only for
-		// the switch this process owns. Every other module is reported as the
-		// last change requested through this api, labelled as such — a guessed
-		// level is how a module left at debug goes unnoticed.
-		LevelReaders: map[pipedebug.Module]pipedebug.LevelReader{pipedebug.ModuleAPI: s.debugAPILevel},
-		Audit:        s.debugAudit,
-		WriteJSON:    writeJSON,
-		WriteError:   writeError,
-		Now:          func() time.Time { return time.Now().UTC() },
-		MaskValue:    func(tenant string, cross bool, v any) (any, bool) { return s.credScrub.For(tenant, cross).MaskValue(v) },
-	}
-}
-
-// debugAudit records a debug action into the immutable trail with the
-// `sensitive` tag — the pdAudit shape, so the two operator-initiated features
-// that touch tenant telemetry read identically in the compliance view.
-func (s *server) debugAudit(r *http.Request, tenant, action string, detail map[string]any) {
-	if s.audit == nil {
-		return
-	}
-	claims, _ := userFrom(r.Context())
-	_, cross := principalTenant(claims)
-	if detail == nil {
-		detail = map[string]any{}
-	}
-	detail["action"] = action
-	detail["sensitive"] = true
-	s.audit.Record(AuditEvent{
-		Actor: claims.Sub, Tenant: tenant, Cross: cross,
-		Method: r.Method, Path: r.URL.Path, Status: http.StatusOK, Decision: "allow",
-		Remote: auditClientIP(r), Detail: detail,
-	})
-}
-
-// DEBUG-ROUTES-END
 
 // ── Security (CTEM) API wiring — Project 3 P3-API ───────────────────────────
 //

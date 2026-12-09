@@ -19,7 +19,6 @@
 #     ADVANCED.md                        external-Kafka + advanced settings
 #     TROUBLESHOOTING.md                 customer-safe fixes
 #     correlix-setup                     graphical installer (7b)
-#     correlix-debug                     pipeline debugger CLI (7c)
 #     correlix-licence                   licence verify/show CLI (7d)
 #     LICENSES.md                        third-party distribution notices
 #                                        (GENERATED from docs/THIRD_PARTY_LICENSES.md
@@ -348,7 +347,7 @@ finalize_bundle() {
   # Integrity manifest covers EVERY shipped artifact, including the
   # correlix-setup binary (design gui-installer-2026-08.md §5 H6 — a binary
   # outside SHA256SUMS is an unverifiable execution path on the customer host)
-  # and, for the same reason, correlix-debug (7c) and correlix-licence (7d).
+  # and, for the same reason, correlix-licence (7d).
   # LICENSE, NOTICE and LICENSES/*.txt are listed explicitly: LICENSING.md is
   # caught by ./*.md, but the extensionless notices and the two licence TEXTS the
   # bundle's notice points at would otherwise sit outside the integrity manifest.
@@ -356,7 +355,7 @@ finalize_bundle() {
   # corresponding source is a compliance artifact, and a customer must be able to
   # prove the tarball they received is the one we measured.
   # ./*.txt covers README.txt and SUPPORT.txt.
-  (cd "$BUNDLE_DIR" && sha256sum ./*.tar.* ./*.md ./*.txt LICENSE NOTICE ./LICENSES/*.txt MANIFEST install-correlix.sh prepare-host.sh correlix-setup correlix-debug correlix-licence ./source-offer/* > SHA256SUMS)
+  (cd "$BUNDLE_DIR" && sha256sum ./*.tar.* ./*.md ./*.txt LICENSE NOTICE ./LICENSES/*.txt MANIFEST install-correlix.sh prepare-host.sh correlix-setup correlix-licence ./source-offer/* > SHA256SUMS)
   # The documentation portal is a TREE, so it is appended rather than globbed: a
   # documentation set the customer cannot verify is one an attacker can edit, and
   # the offline portal is what a customer reads when the product will not start.
@@ -1136,7 +1135,7 @@ cp "$ROOT/scripts/install-correlix.sh" "$BUNDLE_DIR/install-correlix.sh"
 cp "$ROOT/scripts/prepare-host.sh" "$BUNDLE_DIR/prepare-host.sh"
 chmod +x "$BUNDLE_DIR/install-correlix.sh" "$BUNDLE_DIR/prepare-host.sh"
 
-# The bundle ships THREE Go binaries (7b, 7c, 7d). Check the toolchain once, by
+# The bundle ships TWO Go binaries (7b, 7d). Check the toolchain once, by
 # name,
 # instead of letting `go: command not found` surface as an opaque set -e abort
 # in the middle of a 20-minute build (§16.1/§16.2: a missing tool is reported by
@@ -1144,7 +1143,7 @@ chmod +x "$BUNDLE_DIR/install-correlix.sh" "$BUNDLE_DIR/prepare-host.sh"
 # branch on purpose — a bundle silently missing a shipped artifact is the exact
 # omission this section exists to prevent.
 command -v go >/dev/null \
-  || { echo "FATAL: go toolchain not found on the build host — correlix-setup (7b), correlix-debug (7c) and correlix-licence (7d) are shipped bundle artifacts and must never be silently omitted. Install Go (see go.mod's toolchain pin) and rerun." >&2; exit 1; }
+  || { echo "FATAL: go toolchain not found on the build host — correlix-setup (7b) and correlix-licence (7d) are shipped bundle artifacts and must never be silently omitted. Install Go (see go.mod's toolchain pin) and rerun." >&2; exit 1; }
 
 # 7b. The graphical installer (correlix-setup): a static stdlib-only Go binary
 #     serving the embedded setup wizard. Built here so the customer host needs
@@ -1153,43 +1152,6 @@ echo "-- building correlix-setup (graphical installer)"
 ( cd "$ROOT/scripts/installer-gui" && \
   CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o "$BUNDLE_DIR/correlix-setup" . )
 chmod +x "$BUNDLE_DIR/correlix-setup"
-
-# 7c. The pipeline debugger (correlix-debug): the host-side operator CLI that
-#     traces ONE marked synthetic record through the whole pipeline and writes
-#     one log file per module. Design docs/design/PIPELINE_DEBUGGER_2026-09-04.md
-#     §1; runbook docs/runbooks/pipeline-debug.md.
-#
-#     WHY IT SHIPS IN A CUSTOMER BUNDLE (the question §16.5 forces us to answer
-#     for every shipped artifact): the design of record says "shipped in the
-#     bundle next to the installer", and the reason is the 2026-09-02 outage —
-#     telemetry went in and did not come out for three hours while every
-#     container read `healthy`. Answering "which hop lost it?" has to be
-#     possible ON the customer's host; telling a customer to install a Go
-#     toolchain and build from the source tarball is not an answer. Shipping it
-#     grants no new authority: the four /api/debug routes it drives are
-#     requirePlatformAdmin + audited, and the CLI must log in as that admin, so
-#     the binary is useless to anyone who is not already a platform admin. It
-#     therefore stays OUT of LAB_PATHS (which is the operator-only exclude list)
-#     and IS covered by SHA256SUMS below, like correlix-setup.
-#
-#     Build convention: identical to correlix-setup above — host toolchain,
-#     CGO_ENABLED=0 (static, no glibc dependency on the customer host),
-#     -trimpath -ldflags="-s -w", and NO GOOS/GOARCH override. That is this
-#     bundle's established convention for its Go binaries; the build host is the
-#     release host and the supported customer platform is Linux x86_64 (README).
-#     Pinning a different target for this one binary would make the bundle's two
-#     executables disagree about what a bundle runs on.
-echo "-- building correlix-debug (pipeline debugger)"
-( cd "$ROOT/src/backend" && \
-  CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o "$BUNDLE_DIR/correlix-debug" ./cmd/correlix-debug )
-chmod +x "$BUNDLE_DIR/correlix-debug"
-# Prove the artifact actually runs HERE rather than on the customer's host.
-# `--help` exits 0 and touches nothing (no .env, no network, no stack), so this
-# is a pure liveness check on the bytes we are about to ship. stdout is noise we
-# have inspected (the usage text); stderr is left visible so a real failure is
-# readable (§16.1).
-"$BUNDLE_DIR/correlix-debug" --help >/dev/null \
-  || { echo "FATAL: the freshly built correlix-debug does not run (--help failed) — refusing to ship an unusable binary" >&2; exit 1; }
 
 # 7d. The licence tool (correlix-licence): the host-side CLI that VERIFIES and
 #     PRINTS a Correlix licence file. Design docs/design/LICENSING_MODEL_2026-09-04.md;
@@ -1208,15 +1170,15 @@ chmod +x "$BUNDLE_DIR/correlix-debug"
 #     PUBLIC verification key; `keygen`/`sign` are issuer-side subcommands that
 #     are useless without the private signing key, which is not in this repo and
 #     never enters a bundle (§16.5). It therefore stays OUT of LAB_PATHS and IS
-#     covered by SHA256SUMS below, exactly like correlix-setup and correlix-debug.
+#     covered by SHA256SUMS below, exactly like correlix-setup.
 #
-#     Build convention: identical to 7b/7c — host toolchain, CGO_ENABLED=0,
+#     Build convention: identical to 7b — host toolchain, CGO_ENABLED=0,
 #     -trimpath -ldflags="-s -w", no GOOS/GOARCH override.
 echo "-- building correlix-licence (licence verification tool)"
 ( cd "$ROOT/src/backend" && \
   CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o "$BUNDLE_DIR/correlix-licence" ./cmd/correlix-licence )
 chmod +x "$BUNDLE_DIR/correlix-licence"
-# Same liveness proof as correlix-debug: `--help` exits 0, reads no file, opens
+# Liveness proof: `--help` exits 0, reads no file, opens
 # no socket and needs no licence, so this measures the bytes we are about to
 # ship and nothing else. stdout is the usage text (inspected noise); stderr
 # stays visible so a real failure is readable (§16.1).
@@ -1339,25 +1301,6 @@ Correlix moves telemetry internally over a Kafka-compatible event bus.
 - Supported platforms: Ubuntu 22.04+ / Debian 12, x86_64. Other Linux may
   work (set \`CORRELIX_SKIP_OS_CHECK=1\` to bypass the gate) but is not
   validated.
-
-## Pipeline diagnostics (\`correlix-debug\`)
-
-When telemetry "goes in and does not come out", \`correlix-debug\` (shipped
-next to the installer) sends ONE marked synthetic record through the real
-ingest path and reports, hop by hop, where it was last seen:
-
-    ./correlix-debug --help
-    ./correlix-debug trace --root NetOps_Observability --kind syslog --device <device-id>
-
-It writes one log file per module under
-\`NetOps_Observability/data/debug/<timestamp>-trace-<id>/\`. Package that
-session for support with:
-
-    ./correlix-debug bundle --root NetOps_Observability --last 1
-
-It signs in as the platform administrator, never writes to a device, tags
-everything it injects as synthetic (so it is excluded from your log search),
-and any log level it raises reverts automatically.
 
 ## Licence file (\`correlix-licence\`)
 
@@ -1574,12 +1517,10 @@ COLLECT A DIAGNOSTIC BUNDLE
   and no telemetry records. Read its MANIFEST before you send it.
 
 IF TELEMETRY GOES IN AND NOTHING COMES OUT
-  ./correlix-debug trace --root NetOps_Observability --kind syslog --device ID
-  ./correlix-debug bundle --root NetOps_Observability --last 1
-
-  This sends one marked synthetic record through the real ingest path and
-  reports, hop by hop, where it was last seen. It writes to no device, and
-  everything it injects is tagged synthetic.
+  Open Platform -> Stack Health in the console. It shows each data store and
+  the event bus, and its Collection section has one row per collector and per
+  flow source (lane health): which lane stopped receiving, and since when.
+  Then collect the diagnostic bundle above and send it with what you saw.
 
 LICENCE QUESTIONS
   ./correlix-licence show   licence.json     customer, tier, expiry, ceilings

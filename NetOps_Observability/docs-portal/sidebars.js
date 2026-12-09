@@ -88,7 +88,6 @@ const sidebars = {
             'send-data/syslog',
             'send-data/traps',
             'send-data/flows',
-            'send-data/debug-the-pipeline',
           ],
         },
         {
@@ -286,7 +285,6 @@ const sidebars = {
         'administration/iris-learning',
         'administration/iris-actions',
         'administration/licence',
-        'administration/debug-the-pipeline-cli',
         'administration/review-quarantined-telemetry',
         'administration/sensors',
         {
@@ -296,7 +294,6 @@ const sidebars = {
             'administration/stack-health',
             'administration/self-monitoring',
             'administration/search-dashboards',
-            'administration/pipeline-debugger',
             'administration/data-protection',
             'administration/outbound-network',
           ],

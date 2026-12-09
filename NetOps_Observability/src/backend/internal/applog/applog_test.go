@@ -66,76 +66,8 @@ func TestSwapWriterForTestRestores(t *testing.T) {
 	}
 }
 
-// ── the pipeline debugger's two additions (DEBUG-ROUTES) ────────────────────
-
-// Debug is OFF by default: the shipped stack's log volume must be byte-for-byte
-// unchanged by the existence of this function.
-func TestDebugIsOffByDefaultAndAddsLinesWhenOn(t *testing.T) {
-	var buf bytes.Buffer
-	restore := SwapWriterForTest(&buf)
-	defer restore()
-	defer SetDebug(false)
-
-	SetDebug(false)
-	Debug("unit", "should not appear", nil)
-	if buf.Len() != 0 {
-		t.Fatalf("Debug emitted with debug off: %q", buf.String())
-	}
-
-	if prev := SetDebug(true); prev {
-		t.Error("SetDebug did not report the previous state")
-	}
-	Debug("unit", "should appear", nil)
-	if !strings.Contains(buf.String(), "should appear") {
-		t.Fatalf("Debug did not emit with debug on: %q", buf.String())
-	}
-	var ev map[string]any
-	if err := json.Unmarshal(buf.Bytes(), &ev); err != nil {
-		t.Fatal(err)
-	}
-	if ev["level"] != "debug" {
-		t.Errorf("level = %v, want debug", ev["level"])
-	}
-}
-
-// Turning debug on must never SUPPRESS anything: info/warn/error are
-// unconditional, so the switch can only ever add lines.
-func TestInfoWarnErrorAreUnaffectedByTheDebugSwitch(t *testing.T) {
-	for _, on := range []bool{false, true} {
-		var buf bytes.Buffer
-		restore := SwapWriterForTest(&buf)
-		SetDebug(on)
-		Info("unit", "i", nil)
-		Warn("unit", "w", nil)
-		Error("unit", "e", nil)
-		restore()
-		if n := strings.Count(strings.TrimSpace(buf.String()), "\n") + 1; n != 3 {
-			t.Errorf("debug=%v: %d lines, want 3 — the switch must never suppress a level", on, n)
-		}
-	}
-	SetDebug(false)
-}
-
-func TestSetLevelSpeaksTheTwoValueVocabularyAndFailsSafe(t *testing.T) {
-	defer SetDebug(false)
-	if prev := SetLevel("debug"); prev != "info" {
-		t.Errorf("previous = %q, want info", prev)
-	}
-	if Level() != "debug" || !DebugEnabled() {
-		t.Error("SetLevel(debug) did not take effect")
-	}
-	// Anything unrecognised turns debug OFF — the fail-safe direction.
-	for _, bad := range []string{"info", "trace", "", "WARN", "nonsense"} {
-		SetLevel("debug")
-		SetLevel(bad)
-		if DebugEnabled() {
-			t.Errorf("SetLevel(%q) left debug emission on", bad)
-		}
-	}
-}
-
-// The observer is what lets the debugger serve the API's own marker lines
-// WITHOUT reading them back through the pipeline under test.
+// The observer is an in-process tap on the emitted stream: every event reaches
+// it, and the restore func detaches it.
 func TestObserverSeesEveryEventAndIsRestorable(t *testing.T) {
 	var buf bytes.Buffer
 	restoreW := SwapWriterForTest(&buf)

@@ -331,20 +331,6 @@ var apiRoutes = []apiRoute{
 	// TenantIndexPattern + TenantFilter. The propose route APPLIES NOTHING: it
 	// returns a drafted catalog row as text, which a human lands by pull
 	// request against telemetry-catalog/events.yaml.
-	// Pipeline debugger (design PIPELINE_DEBUGGER_2026-09-04). Platform admin
-	// only; every trace record is tagged synthetic and excluded from the
-	// customer-facing log search.
-	{"POST", "/api/debug/trace", "Telemetry", "Inject ONE marked synthetic record (kind=syslog|trap|flow) into the stack's own ingress — never a device — and start the async follow; kind=gnmi is PASSIVE-ONLY (passive:true, device, since_seconds) and injects nothing, because a gNMI update originates on the device; returns the marker and a receipt (platform admin)"},
-	{"GET", "/api/debug/trace/{marker}", "Telemetry", "Poll a trace's per-stage status: seen | not_seen | not_observable (with the reason) for the bus, the three stores, correlation and the api (platform admin)"},
-	{"PUT", "/api/debug/loglevel", "Telemetry", "Raise one module to debug for a BOUNDED window (hard cap 30 minutes) with an auto-revert armed in the module's own process; a module with no runtime switch answers applied:false and says why, never a faked success (platform admin)"},
-	{"GET", "/api/debug/stage/{stage}", "Telemetry", "One stage's evidence for a marker (kafka|opensearch|victoria|clickhouse|correlation|api, plus parser and ui on demand), with the exact query used (platform admin)"},
-	{"PUT", "/api/debug/parsemarker", "Telemetry", "Arm the parser decision-trace filter on a needle for a BOUNDED window (hard cap 30 minutes) so a REAL, unmarked record's parse decisions are recorded; default-off and auto-disarming inside the traced process. An injected record carrying its own cx_debug marker is traced without this (platform admin)"},
-	{"GET", "/api/debug/parsemarker", "Telemetry", "Report whether the parser decision-trace filter is armed and when it auto-disarms (platform admin)"},
-	{"GET", "/api/debug/loglevel", "Telemetry", "Report each module's runtime log level and its armed auto-revert time — a LIVE reading for the switch this process owns, the last change requested through this api for the others, and the honest reason for a module that cannot be switched at runtime at all (platform admin)"},
-	{"GET", "/api/debug/sessions", "Telemetry", "List the debug session directories this api has written, newest first: id, verb, kind, device, tenant, start time and the per-session verdict tally. An empty list always carries the reason it is empty (platform admin)"},
-	{"GET", "/api/debug/sessions/{id}", "Telemetry", "One debug session: its manifest, timeline and human stage table, plus the module log files it holds (platform admin)"},
-	{"GET", "/api/debug/sessions/{id}/module/{module}", "Telemetry", "One module's log file from a session, bounded in bytes and lines, with truncation stated rather than silent (platform admin)"},
-	{"GET", "/api/debug/sessions/{id}/bundle", "Telemetry", "Download a session as a redacted, checksummed tar.gz — SHA256SUMS inside the archive and the body's own digest in X-Correlix-Bundle-SHA256 (platform admin)"},
 	{"GET", "/api/admin/parser/stats", "Telemetry", "Parser rule corpus, per-rule hit counts, promotion rate, ingest pre-filter split and the per-vendor coverage scorecard, summed across the correlation replicas (platform admin)"},
 	{"GET", "/api/telemetry/unrecognized", "Telemetry", "Mined templates of the caller's log lines the parser would not admit (days, limit, lane)"},
 	{"POST", "/api/telemetry/unrecognized/{template_id}/propose", "Telemetry", "Draft a telemetry-catalog rule row and fixture for one unrecognized template — returned as text, applied nowhere (alerts:write)"},

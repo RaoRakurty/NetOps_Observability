@@ -277,13 +277,7 @@ FRAMES = [
         "message": "cmd_logger_api.c(83) 29333 %% NOTE CLI:10.1.3.211:administrator:User  logged in",
         "parser_id": "dell_dnos6.v1", "parser_status": "parsed", "vendor": "dell",
         "event_type": "cli_logged_in", "audit_user": "administrator"}),
-    # Our own senders. internal/pipedebug's probe must keep its marker in the message, and
-    # the cloud lane's filter (`cloud=<provider> {`) reads the same field.
-    ("the pipeline debugger's probe",
-     b"<134>1 2026-11-09T09:00:00.000000Z spine1 correlix-debug - - - cx_debug=01HZZZZZZZZZZZZZZZZZZZZZZZ probe", {
-         "frame_format": "rfc5424", "hostname": "spine1", "appname": "correlix-debug",
-         "severity": "info", "syslog_facility": "local0",
-         "message": "cx_debug=01HZZZZZZZZZZZZZZZZZZZZZZZ probe"}),
+    # Our own senders. The cloud lane's filter (`cloud=<provider> {`) reads the message.
     ("a cloud lane line", b'<134>1 2026-11-09T09:00:00Z fw1 cloudd - - - cloud=aws {"event":"x"}', {
         "frame_format": "rfc5424", "hostname": "fw1", "appname": "cloudd",
         "message": 'cloud=aws {"event":"x"}'}),

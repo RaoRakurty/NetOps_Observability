@@ -441,7 +441,7 @@ def test_update_reconciliation_enumerates_the_new_keys():
     # would leave an upgraded install delivering nothing forever. install.py's
     # migration mints them with generate_token (URL-safe: it rides URL userinfo).
     lines = dict(line.split("=", 1) for line in _install_module()._env_migration_lines({}))
-    for secret in ("VMALERT_WEBHOOK_TOKEN", "CORR_DEBUG_TOKEN"):
+    for secret in ("VMALERT_WEBHOOK_TOKEN",):
         assert secret not in knobs, f"{secret} is a minted secret, not a knob"
         assert re.fullmatch(r"[A-Za-z0-9_-]{40,}", lines[secret]), (
             f"{secret} must be migrated as a GENERATED url-safe secret, not as "
@@ -682,3 +682,56 @@ def test_bgp_feature_flags_are_fully_plumbed_to_the_api():
             f"${{{var}:-false}} — these flags are dormant-by-default in code, "
             f"and a compose default that turns one on (or spells the fallback "
             f"differently) is a config lie.")
+
+
+# ── the removed pipeline debugger (owner decision 2026-12-09) ────────────────
+
+def test_pipeline_debugger_secret_is_retired_everywhere():
+    """CORR_DEBUG_TOKEN served only the removed debugger: nothing mints, passes
+    or rotates it, and update.sh names a leftover line instead of keeping it."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("secret_rotation", ROOT / "scripts" / "secret_rotation.py")
+    sr = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(sr)
+    assert "CORR_DEBUG_TOKEN" not in COMPOSE.read_text()
+    assert "CORR_DEBUG_TOKEN" not in _install_module().generate_secrets()
+    assert not any(line.startswith("CORR_DEBUG_TOKEN=")
+                   for line in _install_module()._env_migration_lines({}))
+    assert "CORR_DEBUG_TOKEN" not in sr.POLICY
+    update = UPDATE_SH.read_text()
+    retired = update[update.index("RETIRED = {"):update.index("for k, advice in RETIRED.items():")]
+    assert '"CORR_DEBUG_TOKEN"' in retired, "update.sh must name a leftover CORR_DEBUG_TOKEN line"
+
+
+def _leftover_block() -> str:
+    src = UPDATE_SH.read_text()
+    start = src.index("# ---- 9: leftover pipeline-debugger sessions")
+    end = src.index("# ---- done", start)
+    return src[start:end]
+
+
+def test_update_reports_leftover_debug_sessions_and_deletes_nothing(tmp_path):
+    """Owner D2: the old session directories are NAMED with their size and the
+    remove command, never deleted by the upgrade."""
+    import subprocess
+    for rel in ("data/api/debug/20261001-trace-x", "data/debug/20261002-trace-y"):
+        d = tmp_path / rel
+        d.mkdir(parents=True)
+        (d / "manifest.json").write_text("{}" * 2048)
+    script = "set -euo pipefail\nROOT=" + repr(str(tmp_path)) + "\n" + _leftover_block()
+    run = subprocess.run(["bash", "-c", script], capture_output=True, text=True, timeout=30, check=False)
+    assert run.returncode == 0, run.stderr
+    for rel in ("data/api/debug", "data/debug"):
+        path = str(tmp_path / rel)
+        assert f"NOTICE: {path} holds old pipeline-debugger sessions (" in run.stdout, run.stdout
+        assert f"sudo rm -rf -- '{path}'" in run.stdout, run.stdout
+        assert (tmp_path / rel).is_dir(), f"{rel} was deleted — the upgrade must only report it"
+    assert "unknown" not in run.stdout, run.stdout
+
+
+def test_update_is_silent_when_no_debug_sessions_remain(tmp_path):
+    import subprocess
+    script = "set -euo pipefail\nROOT=" + repr(str(tmp_path)) + "\n" + _leftover_block()
+    run = subprocess.run(["bash", "-c", script], capture_output=True, text=True, timeout=30, check=False)
+    assert run.returncode == 0, run.stderr
+    assert run.stdout == "", run.stdout

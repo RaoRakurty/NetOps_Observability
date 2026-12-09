@@ -79,7 +79,7 @@ RCA Reports, Recovery Scorecard) · Iris AI (this assistant) · **Administration
 (tenant-level: Incident Response · Data sources · Data handling · Identity &
 Access · Access & Audit · API Access · Settings) · **Platform** (PROVIDER ONLY:
 Licence · Security = Authentication + Data Protection · Tools = Stack Health,
-Self-Monitoring, Search Dashboards, Pipeline Debugger, Regions).
+Self-Monitoring, Search Dashboards, Regions).
 The two governance sections split by BACKEND GATE, not by topic: Administration
 holds pages whose routes are requireAdmin + tenant-filtered, Platform holds
 pages whose routes are requirePlatformAdmin/requireCrossTenant. A tenant admin
