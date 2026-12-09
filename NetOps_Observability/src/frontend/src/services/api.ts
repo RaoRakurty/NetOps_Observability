@@ -8682,13 +8682,6 @@ export const api = {
     }),
   revokeApiKey: (id: string) => request<void>(`/api/apikeys/${encodeURIComponent(id)}`, { method: "DELETE" }),
 
-  // GraphQL — single typed endpoint; powers the in-app explorer.
-  graphql: (query: string, variables?: Record<string, unknown>) =>
-    request<{ data?: Record<string, unknown>; errors?: unknown }>("/api/graphql", {
-      method: "POST",
-      body: JSON.stringify({ query, variables }),
-    }),
-
   // ----- SNMP credential profiles -----
   snmpOptions: () => request<SNMPOptions>("/api/snmp/options"),
   listSnmpCreds: () => request<SNMPCredential[]>("/api/snmp/credentials"),

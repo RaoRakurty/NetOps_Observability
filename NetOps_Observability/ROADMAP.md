@@ -102,13 +102,14 @@ pushed out to Keycloak; the API only verifies tokens).
   run at once. See [`docs/ITSM_INTEGRATION.md`](docs/ITSM_INTEGRATION.md).
 - ✅ **Tenant scoping extended** past devices/alerts to **flows** (by device
   address), **findings/tunnels** (by device id/name), **saved objects**
-  (`tenant_id`, scoped list + mutate), GraphQL, and global search. Leak cases
+  (`tenant_id`, scoped list + mutate), and global search. Leak cases
   pinned by `tenancy_saved_test.go` + `tenancy_flows_test.go`.
-- ✅ **GraphQL explorer + per-key rate limits + usage stats** — an in-app,
-  GraphiQL-style console (query editor + examples + JSON pane) over the typed,
-  tenant-scoped `/api/graphql`; per-API-key fixed-window rate limiting (429 +
+- ✅ **Per-key rate limits + usage stats** — per-API-key fixed-window rate limiting (429 +
   `Retry-After`) with live current-minute usage and lifetime call counts in
   Administration → API Access. See [`docs/API_ACCESS.md`](docs/API_ACCESS.md).
+  The GraphQL explorer and `/api/graphql` shipped alongside it were **removed
+  2026-12-09** (owner decision: nothing in the product used them; API users
+  keep REST + OpenAPI + API keys).
 - ✅ **Postgres-ready identity/saved stores** — all JSON-blob stores persist
   through one pluggable backend (`kvstore.go`): file by default, Postgres with
   `STORE_BACKEND=postgres` (`pgkv.go`, stdlib `database/sql` only — the default
@@ -124,7 +125,6 @@ pushed out to Keycloak; the API only verifies tokens).
   range, plus user-defined custom presets in the picker (`theme/timeprefs.ts`).
 
 ## ▶ Phase 8 — Further backlog
-- Promote the GraphQL naïve dispatch to a real schema + resolvers.
 - ITSM inbound state-sync loop (poll/webhook) reflecting ticket state onto
   incidents; field-mapping editor; CMDB enrichment for ServiceNow.
 - Postgres backend: ship a committed `-tags pg` driver import + migrations.

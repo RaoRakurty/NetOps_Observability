@@ -674,7 +674,6 @@ var routeIsolationLedger = map[string]string{
 	"/api/flows/top":        "scoped",
 	"/api/flows/topn":       "scoped",
 	"/api/geomap":           "scoped",
-	"/api/graphql":          "scoped",
 	"/api/health/score":     "scoped",
 	"/api/incidents":        "scoped",
 	"/api/incidents/":       "scoped",

@@ -167,7 +167,6 @@ var navPageDocs = map[string]navPage{
 	"platform/opensearch":        {Label: "Platform → Tools → Search Dashboards", Docs: []pageDoc{wholePage("administration/search-dashboards")}},
 	"platform/pipeline-debugger": {Label: "Platform → Tools → Pipeline Debugger", Docs: []pageDoc{wholePage("administration/pipeline-debugger"), wholePage("send-data/debug-the-pipeline")}},
 	"platform/regions":           {Label: "Platform → Tools → Regions", Docs: []pageDoc{wholePage("administration/regions")}},
-	"platform/graphql":           {Label: "Platform → Tools → GraphQL Explorer", Docs: []pageDoc{wholePage("administration/graphql-explorer")}},
 	"platform/quarantine":        {Label: "Platform → Tools → Quarantine", Docs: []pageDoc{wholePage("administration/review-quarantined-telemetry")}},
 }
 

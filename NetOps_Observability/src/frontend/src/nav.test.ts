@@ -59,7 +59,7 @@ describe("Explain/Stack → Administration → Platform moves", () => {
   });
 
   it("aliases legacy stack routes through Administration into Platform", () => {
-    for (const leaf of ["health", "grafana", "opensearch", "graphql"]) {
+    for (const leaf of ["health", "grafana", "opensearch"]) {
       expect(resolveRoute(`#/stack/${leaf}`, adminNav)).toMatchObject({
         section: { id: "platform" },
         leaf: { id: leaf },
@@ -89,7 +89,7 @@ describe("Explain/Stack → Administration → Platform moves", () => {
     const admin = tenantNav.find((s) => s.id === "admin");
     expect(admin).toBeDefined();
     const ids = (admin?.children ?? []).map((l) => l.id);
-    for (const gated of ["health", "grafana", "opensearch", "graphql", "auth", "data-protection", "regions"]) {
+    for (const gated of ["health", "grafana", "opensearch", "auth", "data-protection", "regions"]) {
       expect(ids).not.toContain(gated);
     }
     // And the legacy deep links to them cannot resolve onto the gated page —
