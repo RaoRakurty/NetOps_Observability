@@ -79,9 +79,6 @@ export const ROUTE_CHUNKS: Record<string, () => Promise<unknown>> = {
   LogsExplore: () => import("./pages/LogsExplore"),
   // Configuration backup & drift (Project 3, FEATURE_CONFIG_BACKUP).
   ConfigDrift: () => import("./pages/config/ConfigDrift"),
-  // Pipeline debugger GUI (Platform → Tools) — the in-console view over the
-  // same /api/debug/* routes correlix-debug drives from the CLI.
-  PipelineDebugger: () => import("./pages/platform/PipelineDebugger"),
   // ITSM delivery observability (Administration → Incident Response).
   // Administration → RCA Tickets: rules + case routing + deliveries as one flow.
   RcaTickets: () => import("./pages/admin/RcaTickets"),
@@ -164,8 +161,6 @@ const LogsExplore = lazy(ROUTE_CHUNKS["LogsExplore"] as () => Promise<{ default:
 // Parser programme A6 — Administration → Data Collection coverage view.
 // Fleet configuration drift — Infrastructure → Config Drift.
 const ConfigDrift = lazy(ROUTE_CHUNKS["ConfigDrift"] as () => Promise<{ default: React.ComponentType<any> }>);
-// Pipeline debugger GUI — Platform → Tools.
-const PipelineDebugger = lazy(ROUTE_CHUNKS["PipelineDebugger"] as () => Promise<{ default: React.ComponentType<any> }>);
 // ITSM delivery outbox + audit trail — Administration → Incident Response.
 const RcaTickets = lazy(ROUTE_CHUNKS["RcaTickets"] as () => Promise<{ default: React.ComponentType<any> }>);
 const DiscoveryHub = lazy(ROUTE_CHUNKS["DiscoveryHub"] as () => Promise<{ default: React.ComponentType<any> }>);
@@ -644,12 +639,6 @@ export const NAV: NavSection[] = [
       { id: "health", label: "Stack Health", icon: "activity", group: "Tools", render: () => <StackHealth /> },
       { id: "grafana", label: "Self-Monitoring", icon: "metrics", group: "Tools", requiresGrafana: true, render: () => <GrafanaTab /> },
       { id: "opensearch", label: "Search Dashboards", icon: "search", group: "Tools", render: () => <SearchDashboardsTab /> },
-      // pipeline-debugger → internal/pipedebug via debugAuthz →
-      // requirePlatformAdmin on all five /api/debug/* routes. The agreed route
-      // id names the group as well as the leaf; the two-part router has no room
-      // for that, so "platform/tools/pipeline-debugger" is aliased onto this
-      // leaf below (LEGACY_ROUTE_ALIAS) and resolves to the same page.
-      { id: "pipeline-debugger", label: "Pipeline Debugger", icon: "bug", group: "Tools", render: () => <PipelineDebugger /> },
       { id: "regions", label: "Regions", icon: "map", group: "Tools", render: () => <RegionsAdmin /> },
       { id: "graphql", label: "GraphQL Explorer", icon: "code", group: "Tools", render: () => <GraphQLExplorer /> },
       // quarantine → pipeline_processors.go handleQuarantineList,
@@ -882,10 +871,11 @@ const LEGACY_ROUTE_ALIAS: Record<string, string> = {
   "admin/opensearch": "platform/opensearch",
   "admin/regions": "platform/regions",
   "admin/graphql": "platform/graphql",
-  // The debugger GUI's agreed route id carries a "tools" segment the two-part
-  // section/leaf router has no room for, so it is aliased onto the real leaf
-  // rather than left to fall back to the section's first page.
-  "platform/tools/pipeline-debugger": "platform/pipeline-debugger",
+  // The pipeline debugger was removed (owner, 2026-12-09). Its two addresses —
+  // the leaf and the agreed three-segment id that named the Tools group — land
+  // on Stack Health, the screen that now answers "which lane stopped?".
+  "platform/pipeline-debugger": "platform/health",
+  "platform/tools/pipeline-debugger": "platform/health",
   "platform/tools": "platform/health",
   // Licence came BACK (2026-09-05, after the read split): the GET is
   // requireAdmin with a per-tenant projection, so the page is tenant-level and
@@ -926,7 +916,7 @@ const LEGACY_SECTION_ALIAS: Record<string, string> = {
 // applies its usual first-section/first-leaf fallback).
 function aliasSegs(segs: string[]): string[] | null {
   // A three-segment key is tried FIRST, so a route that names a group as well
-  // as a leaf ("platform/tools/pipeline-debugger") maps onto the real
+  // as a leaf (e.g. "platform/tools/<leaf>") maps onto the real
   // section/leaf pair instead of being read as leaf "tools" plus an in-page
   // sub-item. Only the three consumed segments are replaced; anything deeper
   // (a genuine sub-item suffix) is preserved.

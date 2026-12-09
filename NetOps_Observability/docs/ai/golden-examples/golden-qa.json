@@ -611,20 +611,6 @@
       "notes": "nav-leaf coverage (N-G1): Platform \u2192 Tools \u2192 GraphQL Explorer"
     },
     {
-      "id": "docs-054",
-      "category": "docs",
-      "question": "My syslog is not showing up, how do I trace where the record stopped?",
-      "expect": {
-        "slugs": [
-          "administration/pipeline-debugger",
-          "send-data/debug-the-pipeline",
-          "administration/debug-the-pipeline-cli"
-        ]
-      },
-      "nav": "platform/pipeline-debugger",
-      "notes": "nav-leaf coverage (N-G1): Platform \u2192 Tools \u2192 Pipeline Debugger"
-    },
-    {
       "id": "docs-055",
       "category": "docs",
       "question": "Can this appliance be recovered, and how much data would we lose?",

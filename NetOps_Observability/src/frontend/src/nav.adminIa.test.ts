@@ -42,7 +42,6 @@ const GATES: Record<string, { scope: "platform" | "tenant"; gate: string }> = {
   // (infrastructure, read), so the UI is STRICTER than the route. Fail-closed
   // is the safe direction; unhiding it would be a new exposure.
   graphql: { scope: "platform", gate: "graphql.go handleGraphQL → requirePerm(infrastructure, read); UI kept provider-only (fail-closed)" },
-  "pipeline-debugger": { scope: "platform", gate: "internal/pipedebug/http.go via debugAuthz → requirePlatformAdmin, on all five /api/debug/* routes" },
   features: { scope: "platform", gate: "feature_flags.go handlePlatformFeatures / handlePlatformRestart → requirePlatformAdmin" },
   "platform-alerts": { scope: "platform", gate: "internal/platformalert via main.go platformAlertAPI → requirePlatformAdmin, on GET/PUT and the test send" },
   "outbound-network": { scope: "platform", gate: "internal/egress via main.go egressAPI → requirePlatformAdmin, on GET/PUT, CA add/remove, test and trust" },
@@ -124,20 +123,23 @@ describe("Platform is ONE provider-only section", () => {
 
   it("Tools holds the provider's instruments, stack health first", () => {
     const tools = groupIds(platform, "Tools");
-    expect(tools.slice(0, 4)).toEqual(["health", "grafana", "opensearch", "pipeline-debugger"]);
+    expect(tools.slice(0, 3)).toEqual(["health", "grafana", "opensearch"]);
     expect(tools).toContain("regions");
     expect(tools).toContain("graphql");
   });
 
-  it("carries the Pipeline Debugger at the route id the CLI guide names", () => {
-    // The agreed id is platform/tools/pipeline-debugger; the two-part router
-    // resolves it through the three-segment alias onto this leaf.
-    expect(resolveRoute("#/platform/tools/pipeline-debugger", providerNav)).toMatchObject({
-      section: { id: "platform" },
-      leaf: { id: "pipeline-debugger" },
-    });
-    expect(resolveRoute("#/platform/pipeline-debugger", providerNav).leaf?.id).toBe("pipeline-debugger");
-    expect(landingResolves("#/platform/tools/pipeline-debugger", providerNav)).toBe(true);
+  it("lands the removed Pipeline Debugger's bookmarks on Stack Health", () => {
+    // The debugger was removed (owner, 2026-12-09). Both of its addresses —
+    // the leaf and the three-segment id that named the Tools group — resolve
+    // to Stack Health, never to a dead leaf or the section's first page.
+    expect(leafIds(platform)).not.toContain("pipeline-debugger");
+    for (const hash of ["#/platform/pipeline-debugger", "#/platform/tools/pipeline-debugger"]) {
+      expect(resolveRoute(hash, providerNav)).toMatchObject({
+        section: { id: "platform" },
+        leaf: { id: "health" },
+      });
+      expect(landingResolves(hash, providerNav)).toBe(true);
+    }
   });
 
   it("no longer carries Licence — its read is tenant-level since 2026-09-05", () => {

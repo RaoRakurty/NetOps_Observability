@@ -171,10 +171,10 @@ const LEGACY: [string, string, string][] = [
   ["#/admin/grafana", "platform", "grafana"],
   ["#/admin/opensearch", "platform", "opensearch"],
   ["#/admin/graphql", "platform", "graphql"],
-  // The debugger GUI's agreed route id names its group as well as its leaf;
-  // the two-part router has no room for that, so it is aliased.
   ["#/platform/tools", "platform", "health"],
-  ["#/platform/tools/pipeline-debugger", "platform", "pipeline-debugger"],
+  // The removed pipeline debugger's two addresses land on Stack Health.
+  ["#/platform/pipeline-debugger", "platform", "health"],
+  ["#/platform/tools/pipeline-debugger", "platform", "health"],
   // Explain + Stack (dissolved 2026-07-10; Stack's four leaves moved on to
   // Platform on 2026-09-05, so a pre-2026-07 bookmark makes BOTH hops)
   ["#/explain", "admin", "access"],
@@ -258,7 +258,8 @@ describe("canonicalHash — suffix + query preservation", () => {
     expect(canonicalHash("#/admin/auth?tab=oidc")).toBe("#/platform/auth?tab=oidc");
     expect(canonicalHash("#/stack/opensearch")).toBe("#/platform/opensearch");
     // The three-segment alias consumes all three segments — no stray tail.
-    expect(canonicalHash("#/platform/tools/pipeline-debugger")).toBe("#/platform/pipeline-debugger");
+    expect(canonicalHash("#/platform/tools/pipeline-debugger")).toBe("#/platform/health");
+    expect(canonicalHash("#/platform/pipeline-debugger")).toBe("#/platform/health");
   });
 
   it("leaves canonical routes and resource URLs alone", () => {
