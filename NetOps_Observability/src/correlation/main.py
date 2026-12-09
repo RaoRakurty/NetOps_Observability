@@ -50,15 +50,18 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import csv
+import faulthandler
 import functools
 import gc
 import glob
 import hashlib
+import io
 import json
 import logging
 import math
 import os
 import re
+import signal
 import sys
 import threading
 import time
@@ -10544,14 +10547,87 @@ CORR_REVOKE_BUDGET_S = float(os.environ.get("CORR_REVOKE_BUDGET_S", "5"))
 CORR_CONSUME_YIELD_EVERY_N = int(os.environ.get("CORR_CONSUME_YIELD_EVERY_N", "20"))
 
 
+# ── stray CancelledError: a library cancel is NOT a shutdown (incident 2026-12-09)
+#
+# aiokafka 0.11.0 `Fetcher.close()` cancels its pending fetch tasks and then
+# AWAITS each one (`x.cancel(); await x`). A fetch task that was sleeping out
+# its retry backoff inside `except KafkaError` lets that CancelledError escape
+# from the await — into `consumer.stop()`, i.e. into OUR task, which nobody
+# cancelled. Until this fix every supervisor handler re-raised CancelledError as
+# if it were shutdown, and the post-round `_stop_bounded` sat outside every try:
+# one broker hiccup ended `consume()` "cancelled" with no log line and nothing
+# awaiting it. The consumer group sat at 0 members for two hours while /healthz
+# stayed 200 by design (tracker 174). Upstream fixed it only in aiokafka 0.16.0.
+#
+# The test is `Task.cancelling()` (3.11+; the runtime is 3.12): a cancellation
+# somebody REQUESTED of this task keeps the count above zero until it is
+# uncancelled (asyncio.timeout / wait_for uncancel their own). A CancelledError
+# that arrives with the count at zero came from inside a library: it is a
+# consumer failure — logged, counted and retried like any other — never an exit.
+CONSUMER_STRAY_CANCEL_SITES: tuple[str, ...] = (
+    "start", "commit", "handle", "round", "stop", "backoff")
+CONSUMER_STRAY_CANCELS: dict[str, int] = dict.fromkeys(CONSUMER_STRAY_CANCEL_SITES, 0)
+
+
+class StrayCancelledError(Exception):
+    """A CancelledError this task never asked for, re-typed as an ordinary
+    failure so the supervisor's `except Exception` restart path owns it."""
+
+    def __init__(self, site: str) -> None:
+        super().__init__(f"stray CancelledError at consumer {site} (no shutdown requested)")
+        self.site = site
+
+
+def _cancel_requested() -> bool:
+    """True when the CURRENT task has a cancellation requested of it (a real
+    shutdown). Fail-safe to True where it cannot be known (no task, or an
+    interpreter without `Task.cancelling`), which keeps the pre-fix behaviour."""
+    task = asyncio.current_task()
+    if task is None:
+        return True
+    cancelling = getattr(task, "cancelling", None)
+    if cancelling is None:
+        return True
+    return bool(cancelling() > 0)
+
+
+def _note_stray_cancel(site: str, exc: BaseException | None = None) -> StrayCancelledError:
+    """Count one stray cancel at `site` and log it. `exc` is passed ONLY where
+    the cancel is absorbed in place (stop, backoff), so its traceback — the
+    library path that raised it — is kept; where it is re-raised as a
+    StrayCancelledError the restart line logs the chained traceback instead."""
+    CONSUMER_STRAY_CANCELS[site] = CONSUMER_STRAY_CANCELS.get(site, 0) + 1
+    log.error("stray CancelledError at consumer %s — nobody cancelled the "
+              "supervisor; treating it as a consumer failure, NOT a shutdown "
+              "(incident 2026-12-09, aiokafka Fetcher.close). stray_total=%d",
+              site, sum(CONSUMER_STRAY_CANCELS.values()), exc_info=exc)
+    return StrayCancelledError(site)
+
+
+async def _no_stray_cancel(aw: Awaitable[object], site: str) -> None:
+    """Await `aw`; a CancelledError nobody requested becomes a
+    StrayCancelledError (an ordinary Exception). A real cancel passes through."""
+    try:
+        await aw
+    except asyncio.CancelledError as exc:
+        if _cancel_requested():
+            raise
+        raise _note_stray_cancel(site) from exc
+
+
 async def _stop_bounded(consumer) -> None:
     """Stop a consumer without letting a hung broker wedge the supervisor.
     On timeout the old consumer is ABANDONED (its group member times out
-    broker-side); a fresh consumer replaces it. Never raises."""
+    broker-side); a fresh consumer replaces it. Raises ONLY a genuine
+    cancellation of the calling task: a stray CancelledError out of
+    `consumer.stop()` (aiokafka 0.11.0 Fetcher.close, incident 2026-12-09) is
+    counted, logged and abandoned exactly like a timeout."""
     try:
         await asyncio.wait_for(consumer.stop(), timeout=CONSUMER_STOP_TIMEOUT_S)
-    except asyncio.CancelledError:
-        raise
+    except asyncio.CancelledError as exc:
+        if _cancel_requested():
+            raise
+        _note_stray_cancel("stop", exc)
     except Exception:
         log.exception("consumer stop failed/timed out — abandoning old consumer")
 
@@ -10891,6 +10967,21 @@ CONSUMER_STARTS = 0                 # successful consumer.start() calls
 CONSUMER_START_FAILURES = 0         # start() raised (bad broker, missing REQUIRED topic)
 CONSUMER_RESTARTS = 0               # supervision rounds that ended in a failure
 CONSUMER_LAST_ERROR = ""            # "<ExcType>: <topic-or-detail>", never a payload
+# Monotonic instant the consumer last STOPPED running (or `consume()` began,
+# before its first successful start); None while running or never supervised.
+# Read through consumer_down_seconds() → /healthz `consumer_down_s` and the
+# `corr_consumer_down_seconds` gauge: "not running" is a boolean, "not running
+# for two hours" (incident 2026-12-09) is the fact an operator needs.
+CONSUMER_DOWN_SINCE: float | None = None
+
+
+def consumer_down_seconds(now: float | None = None) -> float:
+    """Seconds since the consumer last stopped running; 0 while it runs, and 0
+    for a process that never supervised one (unit tests, pre-lifespan)."""
+    since = CONSUMER_DOWN_SINCE
+    if CONSUMER_RUNNING or since is None:
+        return 0.0
+    return max(0.0, (time.monotonic() if now is None else now) - since)
 # What the LIVE consumer actually holds — REQUIRED_TOPICS plus whichever
 # optional lanes resolved. Distinct from TOPICS (what is DECLARED): the gap
 # between the two is the thing that has to be visible.
@@ -10984,6 +11075,11 @@ def _topic_failure_reason(exc: BaseException) -> str:
         return "unauthorized"
     if name == "UnknownTopicOrPartitionError":
         return "absent"
+    if isinstance(exc, StrayCancelledError):
+        # Not a broker answer at all: a library-internal CancelledError
+        # (incident 2026-12-09). Named so CONSUMER_LAST_ERROR does not send the
+        # operator to the broker for it.
+        return f"stray_cancel@{exc.site}"
     return "unreachable"
 
 
@@ -12936,8 +13032,17 @@ async def consume() -> None:
     The subscription is PARTITIONED (see REQUIRED_TOPICS / OPTIONAL_TOPICS):
     start() is asked only about the required lanes, so an absent or ungranted
     OPTIONAL evidence topic can no longer hold the whole engine in a restart
-    loop — the exact 2026-09-02 (and 2026-08-16) outage."""
+    loop — the exact 2026-09-02 (and 2026-08-16) outage.
+
+    ONLY A REQUESTED CANCELLATION ENDS IT (incident 2026-12-09). A
+    CancelledError raised while nobody cancelled this task (aiokafka 0.11.0
+    Fetcher.close re-raising its own fetch-task cancel into stop()) is a
+    consumer failure: counted on `corr_consumer_stray_cancel_total{site}`,
+    logged, and retried with backoff like any other (`_cancel_requested`)."""
     global CONSUMER_RUNNING, CONSUMER_STARTS, CONSUMER_RESTARTS, CONSUMER_LAST_ERROR
+    global CONSUMER_DOWN_SINCE
+    if CONSUMER_DOWN_SINCE is None:
+        CONSUMER_DOWN_SINCE = time.monotonic()
     backoff = 1.0
     while True:
         # REQUIRED lanes only: `consumer.start()` -> `_wait_topics()` is
@@ -12974,7 +13079,9 @@ async def consume() -> None:
             # rejection preserved the rows durably inside flush(), which counts
             # as handled — exactly the per-row discipline, at batch granularity.
             await SIGNAL_BATCH.flush()
-            await asyncio.wait_for(consumer.commit(), timeout=CONSUMER_STOP_TIMEOUT_S)
+            await _no_stray_cancel(
+                asyncio.wait_for(consumer.commit(), timeout=CONSUMER_STOP_TIMEOUT_S),
+                "commit")
             # Every flushed row's offset is now committed — the batcher's
             # replay guard has nothing left to absorb (P1 thrash fix).
             SIGNAL_BATCH.note_committed()
@@ -13025,8 +13132,13 @@ async def consume() -> None:
 
         try:
             try:
-                await asyncio.wait_for(consumer.start(),
-                                       timeout=CONSUMER_START_TIMEOUT_S)
+                # A stray CancelledError out of start() becomes a
+                # StrayCancelledError here, so it takes the named start-failure
+                # path below and the round retries (incident 2026-12-09).
+                await _no_stray_cancel(
+                    asyncio.wait_for(consumer.start(),
+                                     timeout=CONSUMER_START_TIMEOUT_S),
+                    "start")
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
@@ -13039,6 +13151,7 @@ async def consume() -> None:
                 raise
             CONSUMER_STARTS += 1
             CONSUMER_RUNNING = True
+            CONSUMER_DOWN_SINCE = None
             CONSUMER_LAST_ERROR = ""
             # start() succeeded, so every REQUIRED lane resolved: retract any
             # standing refusal (tracker 309). Done HERE rather than in the
@@ -13082,8 +13195,13 @@ async def consume() -> None:
                     event = json.loads(msg.value.decode("utf-8")) if msg.value else None
                     await handle(msg.topic, event)
                     consecutive_failures = 0
-                except asyncio.CancelledError:
-                    raise
+                except asyncio.CancelledError as exc:
+                    if _cancel_requested():
+                        raise
+                    # Not a shutdown and not the payload's fault: never
+                    # quarantined. The round fails and restarts; this offset is
+                    # not in the handled ledger, so it is replayed.
+                    raise _note_stray_cancel("handle") from exc
                 except Exception as exc:
                     # `event` is still None when the DECODE itself failed —
                     # quarantine the RAW bytes then, so the poison payload that
@@ -13121,10 +13239,17 @@ async def consume() -> None:
                     since_yield = 0
                     await asyncio.sleep(_consume_yield_delay())
         except asyncio.CancelledError:
-            with contextlib.suppress(Exception):
-                await _commit(force=True)  # clean shutdown: nothing replays
-            await _stop_bounded(consumer)
-            raise
+            if _cancel_requested():
+                with contextlib.suppress(Exception):
+                    await _commit(force=True)  # clean shutdown: nothing replays
+                await _stop_bounded(consumer)
+                raise
+            # Stray (incident 2026-12-09): from the iterator, the optional-lane
+            # resolution or a flush — anywhere not wrapped above. A failure.
+            stray = _note_stray_cancel("round")
+            CONSUMER_RESTARTS += 1
+            CONSUMER_LAST_ERROR = f"{type(stray).__name__}: {_topic_failure_reason(stray)}"
+            log.exception("consumer failed (stray cancel); restarting in %.0fs", backoff)
         except Exception as exc:
             CONSUMER_RESTARTS += 1
             CONSUMER_LAST_ERROR = f"{type(exc).__name__}: {_topic_failure_reason(exc)}"
@@ -13137,12 +13262,26 @@ async def consume() -> None:
             # successful start (that gap is what let three hours of restarts
             # render as "ok").
             CONSUMER_RUNNING = False
+            if CONSUMER_DOWN_SINCE is None:
+                CONSUMER_DOWN_SINCE = time.monotonic()
             if reprobe_task is not None:
                 reprobe_task.cancel()
                 with contextlib.suppress(asyncio.CancelledError, Exception):
                     await reprobe_task
-        await _stop_bounded(consumer)
-        await asyncio.sleep(backoff)
+        # Post-round teardown + backoff. Until 2026-12-09 this sat outside every
+        # try, so a stray CancelledError out of stop() (the incident) left the
+        # while-loop and ended the supervisor silently. Now nothing but a
+        # REQUESTED cancellation leaves the loop — including one the reprobe
+        # await above absorbed, which is honoured here rather than lost.
+        try:
+            await _stop_bounded(consumer)
+            if _cancel_requested():
+                raise asyncio.CancelledError
+            await asyncio.sleep(backoff)
+        except asyncio.CancelledError as exc:
+            if _cancel_requested():
+                raise
+            _note_stray_cancel("backoff", exc)
         backoff = min(backoff * 2, 60.0)
 
 
@@ -14828,9 +14967,134 @@ def _start_health_sidecar() -> object | None:
     return srv
 
 
+# ── lifespan-task death is fatal (incident 2026-12-09) ──────────────────────
+#
+# The intake supervisor ended "cancelled" and NOTHING noticed: the task had no
+# done-callback and nothing awaited it until shutdown, the event loop and the
+# health sidecar kept running, and /healthz stayed 200 by design (tracker 174).
+# A lifespan task is a load-bearing loop; one that ends while the process is not
+# shutting down leaves a zombie engine. So it is fatal, loudly: one CRITICAL
+# line naming the task and its exception, every thread's stack on stderr, then
+# `os._exit(LIFESPAN_TASK_EXIT_CODE)` so the container's restart policy brings a
+# whole engine back (a restart replays from the last committed offset; dedup
+# absorbs it). A task that RETURNS is not fatal: `engine_loop` and
+# `cloud_log_tailer` return at boot by design when they are switched off.
+LIFESPAN_TASK_EXIT_CODE = 70        # EX_SOFTWARE (sysexits.h)
+# Set at the top of the lifespan teardown, BEFORE any task is cancelled, so the
+# cancellations of a normal shutdown never trip the exit.
+LIFESPAN_SHUTTING_DOWN = False
+# Bounds for the SIGUSR1 asyncio dump (a forensic aid must not itself flood).
+SIGUSR1_MAX_TASKS = 500
+SIGUSR1_MAX_AWAIT_DEPTH = 32
+
+
+def _lifespan_task_done(task: asyncio.Task) -> None:
+    """Done-callback on every lifespan task (see the block comment above)."""
+    if LIFESPAN_SHUTTING_DOWN:
+        return
+    exc: BaseException | None
+    if task.cancelled():
+        exc, why = None, "cancelled"
+    else:
+        exc = task.exception()
+        if exc is None:
+            log.info("lifespan task %s returned (switched off or finished)", task.get_name())
+            return
+        why = f"{type(exc).__name__}: {exc}"
+    log.critical("lifespan task %s ENDED outside shutdown (%s) — dumping every "
+                 "thread's stack and exiting %d so the restart policy restarts "
+                 "the engine (incident 2026-12-09: a dead loop task with nothing "
+                 "awaiting it is a silent outage)",
+                 task.get_name(), why, LIFESPAN_TASK_EXIT_CODE, exc_info=exc)
+    try:
+        faulthandler.dump_traceback(all_threads=True)
+    except Exception as dump_exc:  # noqa: BLE001 — the exit must happen regardless
+        log.warning("faulthandler dump failed before exit: %s", type(dump_exc).__name__)
+    for stream in (sys.stdout, sys.stderr):
+        with contextlib.suppress(Exception):
+            stream.flush()
+    os._exit(LIFESPAN_TASK_EXIT_CODE)
+
+
+def _coro_await_chain(coro: object) -> list[str]:
+    """The await chain of a suspended coroutine, outermost first. Task.print_stack
+    shows only the outermost frame of a suspended coroutine; the line that is
+    actually blocked is at the END of the cr_await chain."""
+    lines: list[str] = []
+    cur: object | None = coro
+    while cur is not None and len(lines) < SIGUSR1_MAX_AWAIT_DEPTH:
+        frame = (getattr(cur, "cr_frame", None) or getattr(cur, "gi_frame", None)
+                 or getattr(cur, "ag_frame", None))
+        if frame is None:
+            lines.append(f"    awaiting {cur!r:.200}")
+            break
+        code = frame.f_code
+        lines.append(f'    File "{code.co_filename}", line {frame.f_lineno}, '
+                     f"in {getattr(code, 'co_qualname', code.co_name)}")
+        cur = (getattr(cur, "cr_await", None) or getattr(cur, "gi_yieldfrom", None)
+               or getattr(cur, "ag_await", None))
+    return lines
+
+
+def _dump_asyncio_tasks() -> None:
+    """SIGUSR1, the asyncio half: every task's name, state and await chain, in
+    ONE log record. Runs on the event loop, so it answers only once the loop
+    turns; the thread half (faulthandler) answers even when the loop is wedged."""
+    try:
+        tasks = sorted(asyncio.all_tasks(), key=lambda t: t.get_name())
+    except RuntimeError:
+        return
+    buf = io.StringIO()
+    for t in tasks[:SIGUSR1_MAX_TASKS]:
+        cancelling = getattr(t, "cancelling", lambda: -1)()
+        buf.write(f"--- task {t.get_name()} done={t.done()} cancelling={cancelling}\n")
+        buf.write("\n".join(_coro_await_chain(t.get_coro())) + "\n")
+    if len(tasks) > SIGUSR1_MAX_TASKS:
+        buf.write(f"--- {len(tasks) - SIGUSR1_MAX_TASKS} more tasks not shown\n")
+    log.warning("SIGUSR1 forensics: %d asyncio tasks (thread stacks are on stderr "
+                "from faulthandler)\n%s", len(tasks), buf.getvalue())
+
+
+def _install_sigusr1_forensics(loop: asyncio.AbstractEventLoop) -> bool:
+    """`kill -USR1 <engine pid>`: every thread's stack (faulthandler, from C, so
+    it answers with the loop wedged) AND every asyncio task's await chain. The
+    loop handler goes in FIRST and faulthandler chains to it: the reverse order
+    would let signal.signal() replace faulthandler's handler. Never fatal —
+    off the main thread (TestClient) only the thread half is installed, and
+    without chaining, since the previous action would be SIGUSR1's default
+    (terminate). Returns whether the asyncio half is installed."""
+    if not hasattr(signal, "SIGUSR1"):
+        return False
+    loop_half = True
+    try:
+        loop.add_signal_handler(signal.SIGUSR1, _dump_asyncio_tasks)
+    except (ValueError, RuntimeError, NotImplementedError) as exc:
+        loop_half = False
+        log.warning("SIGUSR1 asyncio task dump unavailable here (%s) — thread "
+                    "stacks only", type(exc).__name__)
+    try:
+        faulthandler.register(signal.SIGUSR1, all_threads=True, chain=loop_half)
+    except (ValueError, RuntimeError, OSError) as exc:
+        log.warning("SIGUSR1 thread-stack dump unavailable (%s)", type(exc).__name__)
+    log.info("forensics: kill -USR1 dumps thread stacks%s",
+             " + asyncio tasks" if loop_half else "")
+    return loop_half
+
+
+def _uninstall_sigusr1_forensics(loop: asyncio.AbstractEventLoop, loop_half: bool) -> None:
+    if not hasattr(signal, "SIGUSR1"):
+        return
+    with contextlib.suppress(Exception):
+        faulthandler.unregister(signal.SIGUSR1)
+    if loop_half:
+        with contextlib.suppress(Exception):
+            loop.remove_signal_handler(signal.SIGUSR1)
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    global ch
+    global ch, LIFESPAN_SHUTTING_DOWN
+    LIFESPAN_SHUTTING_DOWN = False
     # Boot gate: a configured-but-unwritable dead-letter dir refuses startup
     # (raising here aborts uvicorn's lifespan startup → non-zero exit → the
     # container restarts loudly instead of silently losing evidence).
@@ -14857,20 +15121,33 @@ async def lifespan(_app: FastAPI):
     # must sequence it LAST of the loop tasks — cancelling it is what runs
     # `consumer.stop()` and therefore what issues LeaveGroup, and the ownership
     # handoff flush has to land before that.
-    consume_task = asyncio.create_task(consume())
+    consume_task = asyncio.create_task(consume(), name="consume")
     tasks = [
         consume_task,
-        asyncio.create_task(engine_loop()),
-        asyncio.create_task(cloud_log_tailer()),  # #81 P3B file source (opt-in)
-        asyncio.create_task(batch_flush_loop()),  # ≤2s latency bound for batched writes
-        asyncio.create_task(loop_lag_watchdog()),  # P1: names the next blocker itself
-        asyncio.create_task(health_snapshot_loop()),  # tracker 174 sidecar feed
+        asyncio.create_task(engine_loop(), name="engine_loop"),
+        # #81 P3B file source (opt-in)
+        asyncio.create_task(cloud_log_tailer(), name="cloud_log_tailer"),
+        # ≤2s latency bound for batched writes
+        asyncio.create_task(batch_flush_loop(), name="batch_flush_loop"),
+        # P1: names the next blocker itself
+        asyncio.create_task(loop_lag_watchdog(), name="loop_lag_watchdog"),
+        # tracker 174 sidecar feed
+        asyncio.create_task(health_snapshot_loop(), name="health_snapshot_loop"),
     ]
     if diagnostics.enabled():
-        tasks.append(asyncio.create_task(diag_snapshot_loop()))
+        tasks.append(asyncio.create_task(diag_snapshot_loop(), name="diag_snapshot_loop"))
+    # Incident 2026-12-09: a lifespan task that ends outside shutdown is fatal
+    # and loud (`_lifespan_task_done`), never a silent zombie engine.
+    for task in tasks:
+        task.add_done_callback(_lifespan_task_done)
+    loop = asyncio.get_running_loop()
+    sigusr1_loop_half = _install_sigusr1_forensics(loop)
     try:
         yield
     finally:
+        # FIRST, before any cancel below: from here on a lifespan task ending
+        # is the shutdown, not a fault (`_lifespan_task_done`).
+        LIFESPAN_SHUTTING_DOWN = True
         # Tracker 155: the ownership seed is not in `tasks` (it is created by a
         # rebalance callback, not here) but it must not outlive the loop either
         # — an un-awaited pending task at teardown is exactly the kind of
@@ -14949,6 +15226,8 @@ async def lifespan(_app: FastAPI):
         # first would strand exactly the rows the drain exists to save.
         with contextlib.suppress(Exception):
             await offload_stop()
+        # Last, so a teardown that hangs can still be dumped with SIGUSR1.
+        _uninstall_sigusr1_forensics(loop, sigusr1_loop_half)
         await ch.close()
 
 
@@ -15404,6 +15683,16 @@ def _metrics_text(health: dict | None = None) -> str:
         "# HELP corr_consumer_restarts_total Supervision rounds that ended in a failure.",
         "# TYPE corr_consumer_restarts_total counter",
         f"corr_consumer_restarts_total {CONSUMER_RESTARTS}",
+        # Incident 2026-12-09: CancelledErrors nobody requested (aiokafka 0.11.0
+        # Fetcher.close), each now a counted consumer failure instead of a
+        # silent supervisor exit. Closed `site` label set.
+        "# HELP corr_consumer_stray_cancel_total Unrequested CancelledErrors the consumer supervisor treated as failures, by site.",
+        "# TYPE corr_consumer_stray_cancel_total counter",
+        *(f'corr_consumer_stray_cancel_total{{site="{site}"}} {CONSUMER_STRAY_CANCELS.get(site, 0)}'
+          for site in CONSUMER_STRAY_CANCEL_SITES),
+        "# HELP corr_consumer_down_seconds Seconds since the consumer last stopped running (0 while running).",
+        "# TYPE corr_consumer_down_seconds gauge",
+        f"corr_consumer_down_seconds {consumer_down_seconds():.1f}",
         "# HELP corr_health_degraded 1 when /healthz status is not ok (see health_reasons).",
         "# TYPE corr_health_degraded gauge",
         f"corr_health_degraded {int(h['status'] != 'ok')}",
@@ -16301,6 +16590,10 @@ def _health_payload() -> dict:
         # reading the body does not have to diff the consumer block to find out
         # which of them fired.
         "health_reasons": health_reasons,
+        # Seconds since the consumer last stopped running; 0 while it runs
+        # (incident 2026-12-09). The body still answers 200 whatever this says
+        # (tracker 174) — it is the number to alert and to read, not a probe.
+        "consumer_down_s": round(consumer_down_seconds(), 1),
         # Scale P0: per-instance partition ownership (co-partitioned tenant
         # slices). PER-INSTANCE diagnostics by design — with --scale
         # correlation=N, Docker DNS round-robins correlation:8000, so this

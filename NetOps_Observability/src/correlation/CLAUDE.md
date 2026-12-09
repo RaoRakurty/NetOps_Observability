@@ -619,6 +619,33 @@ ambiguous join, a missing DR / BDR column. Vendors: Cisco, Juniper, Arista over 
 neighbour series today, so no role. Only `REGISTRY_DIGEST` (the row note) and the flag-on config
 hash moved. Proof: `test_proactive_pr5b1.py`, `collectors/ospf_adjacency_test.go`.
 
+**Kafka intake supervisor (stage [1] plumbing; contract since incident 2026-12-09).**
+`main.consume()` is the only thing that feeds stage [1]. Its contract:
+- Every failure of a round (start, a handler run, commit, the fetch iterator, optional-lane
+  resolution) is logged, counted and retried with backoff (1 s → 60 s). Every broker await is
+  bounded (`CONSUMER_START_TIMEOUT_S` / `CONSUMER_STOP_TIMEOUT_S`); a hung `stop()` abandons the
+  consumer and a fresh one follows.
+- **Only a cancellation someone requested ends it.** A `CancelledError` with
+  `asyncio.current_task().cancelling() == 0` is a library's, not a shutdown (aiokafka 0.11.0
+  `Fetcher.close()` lets a fetch task's backoff-sleep cancel escape into `consumer.stop()`; fixed
+  upstream only in 0.16.0). It is a consumer failure: `_note_stray_cancel(site)` →
+  `corr_consumer_stray_cancel_total{site=start|commit|handle|round|stop|backoff}`, restart.
+  `handle` strays are never quarantined (not the payload's fault) and their offset is replayed.
+  The post-round stop + backoff sit in a try, so nothing else can leave the loop.
+- Every lifespan task (`consume`, `engine_loop`, `cloud_log_tailer`, `batch_flush_loop`,
+  `loop_lag_watchdog`, `health_snapshot_loop`, `diag_snapshot_loop`) has
+  `_lifespan_task_done`: ending by exception or cancel while `LIFESPAN_SHUTTING_DOWN` is false
+  logs CRITICAL, dumps every thread (faulthandler) and `os._exit(70)`, so the restart policy
+  restarts the engine (replay from the last commit; dedup absorbs it). A clean return is not
+  fatal (`engine_loop` / `cloud_log_tailer` return when switched off). The flag is set first in
+  the lifespan teardown.
+- `kill -USR1 <python pid>` dumps every thread's stack (faulthandler, works with the loop
+  wedged) and every asyncio task's await chain (`_dump_asyncio_tasks`, once the loop turns).
+- /healthz `consumer_down_s` and `corr_consumer_down_seconds`: seconds since the consumer last
+  stopped running (0 while running). /healthz stays 200 regardless (tracker 174).
+No signal, attr, hash or constant moved: ENGINE_SEMVER does not move. Proof:
+`test_consumer_supervisor.py` (incl. a pin on the real aiokafka 0.11.0 `Fetcher.close` path).
+
 **Partitioning.** Producers key by tenant (murmur2); every topic has the same partition
 count, so replica k owns partition k of every topic (scale-correlation.md:9-22).
 

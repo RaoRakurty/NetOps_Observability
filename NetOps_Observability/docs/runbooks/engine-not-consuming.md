@@ -227,6 +227,55 @@ error.** Two shapes:
 > it, and the gauge is retracted the instant `start()` succeeds, so a firing
 > alert always means "right now".
 
+### 3.2.1 No lane fault, no restart loop — the supervisor itself stopped (2026-12-09 shape)
+
+**What it looked like.** The consumer group had 0 members for 2 h, but there was no
+`TopicAuthorizationFailed`, no repeating `consumer failed; restarting` line, and
+`corr_consumer_start_failures_total` / `corr_consumer_restarts_total` were flat.
+`/healthz` answered 200 (it always does, tracker 174). The engine's Kafka supervisor
+`consume()` had *ended*: aiokafka 0.11.0's `Fetcher.close()` raised a stray
+`CancelledError` into `consumer.stop()` after a connection failure, the supervisor took it
+for a shutdown, and nothing awaited the task until shutdown.
+
+**Since the fix this shape cannot stay silent:**
+
+* a stray `CancelledError` is a counted consumer failure and the round restarts:
+  `corr_consumer_stray_cancel_total{site}` rises, and the log has
+  `stray CancelledError at consumer <site> — nobody cancelled the supervisor`.
+  An occasional `site="stop"` after a broker blip is the known aiokafka 0.11.0 defect,
+  absorbed. A steady climb means the broker connection keeps failing: go to §3.2 / §3.4.
+* if any engine loop task (`consume`, `engine_loop`, `batch_flush_loop`, …) still ends
+  while the process is serving, the engine logs
+  `lifespan task <name> ENDED outside shutdown (…)`, dumps every thread's stack to stderr
+  and exits with code **70**. Docker's restart policy restarts it. Look for it with:
+
+  ```bash
+  docker compose -f deployment/docker/docker-compose.yml logs --tail=500 correlation \
+    | grep -E 'ENDED outside shutdown|stray CancelledError|Current thread|Thread 0x'
+  docker inspect -f '{{.RestartCount}} {{.State.ExitCode}}' "$(docker ps -aqf label=com.docker.compose.service=correlation)"
+  ```
+
+  A rising restart count with exit code 70 is a crash loop with a named task. Read the
+  CRITICAL line and the stack dump under it before restarting anything by hand.
+* `/healthz` carries `consumer_down_s` (seconds since the consumer last stopped running,
+  0 while running) and `/metrics` carries `corr_consumer_down_seconds`. A value that keeps
+  growing while the process is up is this file's whole subject.
+
+**Live forensics with SIGUSR1 (read-only, the engine keeps running).** The engine dumps
+every thread's stack (from C, so it answers even when the event loop is wedged) and every
+asyncio task with its await chain (once the loop turns):
+
+```bash
+# Host PID of the python process (the container's PID 1 is docker-init, not python).
+docker top "$(docker ps -qf label=com.docker.compose.service=correlation)" -o pid,args
+sudo kill -USR1 <python pid>
+docker compose -f deployment/docker/docker-compose.yml logs --since=1m correlation
+```
+
+Do **not** use `docker kill -s USR1` / `docker compose kill -s USR1`: a `docker kill` with
+a signal sets Docker's manual-stop flag, so the container is not restarted after the next
+reboot (the 2026-11-23 vmauth `STRANDED_SERVICE`, see `scripts/stack-watchdog.sh`).
+
 ### 3.3 Bootstrap: ACLs and topics
 
 Both are **idempotent** — safe to re-run, safe after every rebuild, and safe

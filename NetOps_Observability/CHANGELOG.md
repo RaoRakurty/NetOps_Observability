@@ -128,6 +128,21 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### 2026-12
 
+#### Correlation engine — the Kafka intake can no longer die silently (incident 2026-12-09)
+- **A library's `CancelledError` is no longer taken for a shutdown.** aiokafka 0.11.0's
+  `Fetcher.close()` can raise a stray `CancelledError` into `consumer.stop()` after a connection
+  failure (fixed upstream only in 0.16.0). The engine's supervisor treated it as the shutdown and
+  ended: 2 h with 0 consumer-group members, no log line, `/healthz` 200. It now re-raises only a
+  cancellation that was requested of it (`Task.cancelling()`); anything else is a counted consumer
+  failure that restarts the round (`corr_consumer_stray_cancel_total{site}`).
+- **A loop task that ends while the engine is serving exits the process** (CRITICAL log naming
+  the task, every thread's stack on stderr, exit code 70) so Docker's restart policy restarts it.
+  A normal shutdown is unaffected.
+- **`kill -USR1 <engine pid>` dumps every thread and every asyncio task** for live forensics.
+- **`/healthz` `consumer_down_s` and `corr_consumer_down_seconds`**: how long the consumer has not
+  been running (0 while it runs). `/healthz` still always answers 200 (tracker 174).
+- No evidence, RCA or ENGINE_SEMVER change. Runbook: `docs/runbooks/engine-not-consuming.md` §3.2.1.
+
 #### Data Protection — every state is now true (owner, 2026-12-09)
 - **The restore test no longer fails good copies.** The OpenSearch probe compares only an index
   dated BEFORE the snapshot day (today's daily index is still taking writes, so its live count
