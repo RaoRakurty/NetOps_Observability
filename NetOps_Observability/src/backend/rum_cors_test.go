@@ -146,6 +146,15 @@ func TestEveryOtherRouteGetsNoCORSAndNoShortCircuitedPreflight(t *testing.T) {
 		}
 	}
 
+	// With no blanket preflight answer in front of it, an OPTIONS must not
+	// slip past authentication to a handler: without a token it is a 401 like
+	// any other method, on read and write routes alike.
+	for _, p := range []string{"/api/devices", "/api/dem/rum/sources", "/api/users", "/api/apikeys"} {
+		if r := rumCall(t, front.URL, http.MethodOptions, p, rumShop, "", "", rumPreflight); r.StatusCode != http.StatusUnauthorized {
+			t.Errorf("unauthenticated OPTIONS %s = %d, want 401", p, r.StatusCode)
+		}
+	}
+
 	// The platform "Cross-origin access" setting is gone. (The path is built
 	// from parts so the repo-wide grep for the removed setting stays clean.)
 	gone := "/api/platform/" + "cors" + "-origins"
