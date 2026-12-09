@@ -948,15 +948,66 @@ fi
 BACKUP_INTENT="${BACKUP_INTENT_FILE:-$SCRIPT_DIR/../data/api/system_backup.json}"
 BACKUP_APPLY="${BACKUP_APPLY_SCRIPT:-$SCRIPT_DIR/apply-backup-config.sh}"
 BACKUP_STAMP="${BACKUP_APPLY_STAMP:-$SCRIPT_DIR/.backup-config.applied}"
+# Applier HEARTBEAT (2026-12-09). The api cannot see the host crontab, so the
+# Data Protection page could not tell "daily backup on and enforced" from "on
+# and nothing on this host runs it". Every run stamps this file (time + ok |
+# failed, nothing else — the applier's output can name a credentialed
+# destination, so none of it goes in). Same file and format as
+# scripts/backup-applier-tick.sh, the opt-in cron install.py offers.
+BACKUP_HEARTBEAT="${BACKUP_APPLIER_HEARTBEAT:-$(dirname "$BACKUP_INTENT")/backup-applier.heartbeat.json}"
+APPLIER_LEADER_S="${APPLIER_LEADER_S:-180}"
+
+# write_applier_heartbeat STATE — atomic, 0644 (the api container reads it). An
+# absent directory means no api data dir on this host: nothing reads it, so
+# nothing is written. A write that fails is a problem, not a shrug.
+write_applier_heartbeat() {
+  local state="$1" dir tmp
+  dir="$(dirname "$BACKUP_HEARTBEAT")"
+  [ -d "$dir" ] || return 0
+  if ! tmp="$(mktemp "$dir/.backup-applier.heartbeat.XXXXXX" 2>&1)"; then
+    problems+=("backup applier heartbeat cannot be created in $dir — the Data Protection page will report the daily backup as not running: $tmp")
+    return 0
+  fi
+  if printf '{"at":"%s","state":"%s","source":"stack-watchdog"}\n' \
+       "$(date -u +'%Y-%m-%dT%H:%M:%SZ')" "$state" > "$tmp" \
+     && chmod 0644 "$tmp" && mv -f "$tmp" "$BACKUP_HEARTBEAT"; then
+    return 0
+  fi
+  rm -f "$tmp"
+  problems+=("backup applier heartbeat $BACKUP_HEARTBEAT is unwritable — the Data Protection page will report the daily backup as not running")
+}
+
+# tick_holds_the_applier_role — ONE APPLIER PER HOST. apply-backup-config.sh
+# writes the crontab of whoever runs it, so this root watchdog and the install
+# user's backup-applier-tick cron would each install the nightly backup. The
+# applier that stamped the heartbeat in the last APPLIER_LEADER_S seconds keeps
+# the role; the watchdog steps aside (and leaves the heartbeat alone) while the
+# tick holds it, and takes over the moment the tick's heartbeat goes stale.
+tick_holds_the_applier_role() {
+  local mtime src
+  [ -f "$BACKUP_HEARTBEAT" ] || return 1
+  mtime="$(stat -c %Y "$BACKUP_HEARTBEAT" 2>/dev/null)" || return 1  # vanished between the test and the stat: no leader
+  [ $(( $(date +%s) - mtime )) -le "$APPLIER_LEADER_S" ] || return 1
+  src="$(grep -o '"source":"[^"]*"' "$BACKUP_HEARTBEAT" | head -n 1 | cut -d'"' -f4)" || src=""
+  [ "$src" = "backup-applier-tick" ]
+}
 
 apply_backup_intent() {
   local out detail
-  [ -f "$BACKUP_INTENT" ] || return 0   # no stored intent — nothing to enforce
+  if tick_holds_the_applier_role; then
+    return 0                            # the install user's applier cron owns this host's intent
+  fi
+  if [ ! -f "$BACKUP_INTENT" ]; then    # no stored intent — nothing to enforce
+    write_applier_heartbeat ok
+    return 0
+  fi
   if [ -f "$BACKUP_STAMP" ] && [ ! "$BACKUP_INTENT" -nt "$BACKUP_STAMP" ]; then
-    return 0                            # intent unchanged since the last successful apply
+    write_applier_heartbeat ok          # intent unchanged since the last successful apply
+    return 0
   fi
   if [ ! -x "$BACKUP_APPLY" ]; then
     problems+=("backup intent stored at $BACKUP_INTENT but applier $BACKUP_APPLY is missing/not executable — GUI backup settings are NOT enforced on this host")
+    write_applier_heartbeat failed
     return 0
   fi
   # §16.3: every external call bounded — the applier shells into python3 and
@@ -964,6 +1015,7 @@ apply_backup_intent() {
   # on the host degrades to a named skip (§16.2), never to an unbounded call.
   if ! command -v timeout >/dev/null 2>&1; then
     logerr "watchdog: backup-intent apply skipped: no 'timeout' on PATH (the apply must stay bounded)"
+    write_applier_heartbeat failed
     return 0
   fi
   if out=$(timeout 120 "$BACKUP_APPLY" 2>&1); then
@@ -974,12 +1026,14 @@ apply_backup_intent() {
     else
       problems+=("backup intent applied but stamp $BACKUP_STAMP is unwritable — the apply would repeat every minute")
     fi
+    write_applier_heartbeat ok
   else
     # Prefer the applier's own ERROR line; a timeout kill or bare failure has
     # none, so fall back to its last output line (never an empty diagnostic).
     detail=$(printf '%s' "$out" | grep 'ERROR' | tail -1)
     [ -n "$detail" ] || detail=$(printf '%s' "$out" | tail -1)
     problems+=("backup-config apply FAILED (GUI intent NOT enforced): $(printf '%s' "${detail:-no output}" | cut -c1-200)")
+    write_applier_heartbeat failed
   fi
 }
 apply_backup_intent

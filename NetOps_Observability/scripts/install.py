@@ -47,6 +47,7 @@ import math
 import os
 import re
 import secrets
+import shlex
 import shutil
 import socket
 import stat
@@ -3995,6 +3996,123 @@ def resolve_tls_choice(args) -> bool:
     return answer in ("", "y", "yes")
 
 
+# ── the backup applier cron (owner decision D4, 2026-12-09) ─────────────────
+# The api stores the Data Protection page's daily-backup intent but runs in a
+# container and cannot write the host crontab. Something on the host must run
+# scripts/apply-backup-config.sh when the intent changes; the stack watchdog
+# does when it is installed, and a fresh install had nothing — so the page's
+# "daily backup: on" never ran. This step installs scripts/backup-applier-tick.sh
+# as ONE marker-tagged line in the install user's crontab (the same user and
+# shape as install-correlix.sh's certificate-rotation line: it gains no
+# privilege). Opt-in: offered interactively ([y/N]), or --backup-applier=yes;
+# --backup-applier=no removes it, and so does `install-correlix.sh uninstall`.
+BACKUP_APPLIER_CRON_MARK = "# correlix-backup-applier (managed by install.py)"
+
+
+def backup_applier_cron_line(root: Path) -> str:
+    """The crontab line, or ValueError for a path cron cannot carry safely
+    (`%` is a newline to cron; a control character breaks the line)."""
+    tick = root / "scripts" / "backup-applier-tick.sh"
+    log = root / "data" / "backup-applier.log"
+    for p in (tick, log):
+        s = str(p)
+        if "%" in s or any(ord(c) < 0x20 or ord(c) == 0x7F for c in s):
+            raise ValueError(f"install path {s!r} contains a character cron cannot carry "
+                             "('%' or a control character)")
+    return (f"* * * * * /bin/bash {shlex.quote(str(tick))} >> {shlex.quote(str(log))} 2>&1 "
+            f"{BACKUP_APPLIER_CRON_MARK}")
+
+
+def _read_crontab(runner) -> str | None:
+    """The current crontab text ('' for none), or None when it cannot be read.
+    `crontab -l` exits 1 with "no crontab for <user>" on an empty table — that
+    is an empty table, not an error."""
+    r = runner(["crontab", "-l"], capture_output=True, text=True, timeout=15, check=False)
+    if r.returncode == 0:
+        return r.stdout
+    if "no crontab for" in (r.stderr or "").lower():
+        return ""
+    warn(f"could not read the crontab: {(r.stderr or '').strip() or f'exit {r.returncode}'}")
+    return None
+
+
+def set_backup_applier_cron(root: Path, enable: bool, *, runner=subprocess.run,
+                            which=shutil.which) -> bool:
+    """Install (enable=True) or remove the backup applier cron line. Idempotent:
+    any earlier marker-tagged line is replaced, every other line is kept.
+    Returns True when the crontab now matches the request (verified)."""
+    if which("crontab") is None:
+        if enable:
+            warn("crontab is not installed: the Data Protection page's daily backup cannot be "
+                 "applied on this host. Install cron (Debian/Ubuntu: sudo apt-get install cron · "
+                 "RHEL: sudo dnf install cronie), then re-run with --backup-applier=yes")
+            return False
+        return True  # no cron = nothing of ours can be scheduled
+    try:
+        line = backup_applier_cron_line(root)
+    except ValueError as e:
+        warn(f"backup applier cron NOT installed: {e}")
+        return False
+    current = _read_crontab(runner)
+    if current is None:
+        warn("backup applier cron NOT changed — remove or add the "
+             f"'{BACKUP_APPLIER_CRON_MARK}' line by hand (crontab -e)")
+        return False
+    kept = [ln for ln in current.splitlines() if BACKUP_APPLIER_CRON_MARK not in ln]
+    if enable:
+        kept.append(line)
+    new_text = "\n".join(kept) + "\n" if kept else ""
+    if new_text == (current if current.endswith("\n") or not current else current + "\n"):
+        info("backup applier cron already " + ("installed" if enable else "absent"))
+        return True
+    r = runner(["crontab", "-"], input=new_text, capture_output=True, text=True,
+               timeout=15, check=False)
+    if r.returncode != 0:
+        warn(f"could not write the crontab ({(r.stderr or '').strip() or f'exit {r.returncode}'}) — "
+             "backup applier cron NOT " + ("installed" if enable else "removed"))
+        return False
+    after = _read_crontab(runner)
+    present = after is not None and BACKUP_APPLIER_CRON_MARK in after
+    if after is None or present != enable:
+        warn("verification failed: the backup applier cron line is "
+             + ("missing" if enable else "still present") + " after writing the crontab")
+        return False
+    if enable:
+        ok("backup applier scheduled (every minute; log: data/backup-applier.log) — "
+           "the Data Protection page's daily backup now runs on this host when turned on")
+    else:
+        ok("backup applier cron removed")
+    return True
+
+
+def apply_backup_applier_choice(root: Path, choice: bool | None) -> None:
+    """Act on the resolved choice. A failure is a WARNING, not a failed install:
+    the stack is healthy without it, and the page itself says when no host
+    applier is running the schedule."""
+    if choice is None:
+        return
+    # No progress stage of its own: the GUI stage contract (PROGRESS_STAGES) is
+    # pinned, and this is a host-side extra, not an install phase.
+    step("backup applier cron " + ("(install)" if choice else "(remove)"))
+    set_backup_applier_cron(root, choice)
+
+
+def resolve_backup_applier_choice(args) -> bool | None:
+    """--backup-applier wins. Interactive without the flag: OFFER it, default
+    No ([y/N] — it changes the host crontab). Unattended without the flag:
+    None, i.e. leave the crontab exactly as it is."""
+    if args.backup_applier is not None:
+        return args.backup_applier == "yes"
+    if not sys.stdin.isatty():
+        return None
+    try:
+        answer = input("  Let the Data Protection page's daily backup run on this host "
+                       "(adds one every-minute cron line)? [y/N] ").strip().lower()
+    except EOFError:
+        return None
+    return True if answer in ("y", "yes") else None
+
+
 def splice_env_values(env_path: Path, values: dict[str, str],
                       header: list[str], label: str) -> None:
     """Line-surgery `values` into .env (idempotent): substitute existing keys
@@ -6499,6 +6617,11 @@ def main() -> None:
                          "idempotent; backs .env up first (.env.pre-migrate-<stamp>, "
                          "0600); prints key names only. scripts/update.sh and "
                          "scripts/deploy.sh run it.")
+    ap.add_argument("--backup-applier", choices=["yes", "no"], default=None,
+                    help="yes: add the every-minute cron line that applies the Data "
+                         "Protection page's daily-backup settings on this host "
+                         "(scripts/backup-applier-tick.sh); no: remove it. Omitted: "
+                         "offered interactively, left unchanged when unattended.")
     ap.add_argument("--custody-rollback", nargs="?", const="", default=None, metavar="DATA_DIR",
                     help="Before going back to a release from before 2026-11-09: widen "
                          "data/tls to what that release's containers expect (keys 0644, "
@@ -6778,6 +6901,9 @@ def main() -> None:
     # through the same line-surgery path; the actual activation is two-phase
     # around compose_up below.
     tls_enabled = resolve_tls_choice(args)
+    # Asked up front with the TLS question so an interactive operator is not
+    # interrupted mid-install; applied at the end (it needs no running stack).
+    backup_applier = resolve_backup_applier_choice(args)
     # Under TLS the ingress is 443 and the plaintext port is loopback-only
     # (compose.tls.yml), so "localhost" is not merely unhelpful to a remote
     # operator, it is the ONLY thing that would not answer them. Resolve the
@@ -6812,6 +6938,7 @@ def main() -> None:
                "rerun without --no-start to complete enablement.")
         else:
             ok(".env and data/ ready. Skipping docker compose up (per --no-start).")
+        apply_backup_applier_choice(root, backup_applier)
         _result_ok(dash_url, _parse_env(env_path).get("ADMIN_USERNAME", "admin"))
         _timing_finish("ok")
         return
@@ -6900,6 +7027,8 @@ def main() -> None:
     if "self-monitoring" in args.profiles:
         step("wiring grafana clickhouse datasource", stage="bootstrap-grafana")
         bootstrap_grafana(root, secrets_map)
+
+    apply_backup_applier_choice(root, backup_applier)
 
     print()
     print("==============================================================")

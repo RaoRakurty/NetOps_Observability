@@ -114,6 +114,38 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ---
 
+### 2026-12
+
+#### Data Protection — every state is now true (owner, 2026-12-09)
+- **The restore test no longer fails good copies.** The OpenSearch probe compares only an index
+  dated BEFORE the snapshot day (today's daily index is still taking writes, so its live count
+  always "mismatched"); with nothing comparable the outcome is `not_comparable`, not a failure.
+  `VerifyResult.outcome` is `pass | mismatch | could_not_run | not_comparable` (`match` kept,
+  derived); a probe that could not run never counts as a failed restore test, and neither stamps
+  the failed-restore metric timestamp.
+- **Coverage rows carry closed state codes** the page words for itself: `copy_state`,
+  `verify_state`, `schedule_state`, `where`, plus per-store `components` on the bundle row
+  (ClickHouse tables shipped schema-only read **partial**) and fleet counts on device configs.
+- **"Off by choice"**: turning the daily backup off with a reason records who and when (from the
+  token); the rows read `off_by_choice` instead of five red rows for one decision.
+- **"On, but nothing runs it"**: the host appliers (stack watchdog, and the new
+  `scripts/backup-applier-tick.sh`) stamp `data/api/backup-applier.heartbeat.json`; no fresh
+  heartbeat reads `not_applied`. `install.py --backup-applier=yes|no` (also offered interactively,
+  default No) adds/removes the cron line; `install-correlix.sh uninstall` removes it. One applier
+  per host: whichever stamped the heartbeat in the last 3 minutes keeps the role.
+- **Device configurations carry their real capture date**, read from the version register (newest
+  success/failure, devices whose newest capture failed — tracker 247).
+- The hard-coded "outside jobs" list is gone (it was partly wrong); `external` stays an empty list.
+- **The page is rebuilt as a readable status page** (owner: "lots of drill failed and red text … it
+  looks so raw"): one headline (Protected / At risk / Not protected / Off by choice) with one
+  sentence and one button; three numbered setup steps while the appliance has never been backed
+  up; ONE three-row table (appliance backup with its stores as chips, log & event search copies,
+  device configurations) with last good copy · age against target · last test restore · where kept
+  · next step; fixed words and colours per state (red only for a real failure); restore points and
+  a grouped activity list behind disclosures; 14 px minimum. The measured bytes-on-disk section
+  moved to **Stack Health**; the tenant read-only banner (unreachable on a platform-only page) is
+  gone.
+
 ### 2026-10
 
 #### Discovery & SNMP credentials

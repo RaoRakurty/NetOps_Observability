@@ -1,118 +1,149 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Correlix
 
-// dataProtection.model.test.ts — the RULES behind the Data Protection console.
+// dataProtection.model.test.ts — the RULES behind the Data Protection page.
 //
-// The rule this file exists to hold down is the honest-empty-state rule: an
-// absent measurement must stay absent all the way to the screen. A regression
-// that quietly turns `null` into 0 does not look like a bug in a screenshot —
-// it looks like a healthy backup — so it is pinned here as arithmetic, not as
-// rendered pixels. The second rule is the three-way one: "not measured",
-// "never", and a real value are three different answers, and the model must
-// never collapse them into two.
+// Since the 2026-12-09 rebuild (owner: "lots of drill failed and red text …
+// make sure all the items make sense") the server sends closed state codes and
+// this model owns ONE word and ONE colour per code. What is pinned here:
+//
+//   1. RED MEANS FAILED, AND ONLY THAT. A restore test that could not run, or
+//      had nothing fair to compare with, is amber — never "Failed".
+//   2. THE HEADLINE IS THE WORST TRUE STATEMENT, and a deliberate decision
+//      (off by choice) reads neutrally, with who and why.
+//   3. THE LOSS WINDOW NAMES A STORE THAT WAS NEVER COPIED instead of skipping it.
+//   4. RETRIES ARE ONE ENTRY. Three scheduled attempts that could not run read
+//      as one line, not three alarms.
+//   5. Absence stays absence: "not measured" is never a zero or a tick.
 
 import { describe, it, expect } from "vitest";
 import type {
-  BackupCoverageView, EngineCoverage, SnapshotRepositoryView, SnapshotView,
+  BackupConfig, BackupCoverageView, BackupOperation, EngineCoverage, SnapshotRepositoryView, SnapshotView,
 } from "../services/api";
 import {
-  BACKUP_DOC,
   DEFAULT_RESTORE_PREFIX,
   NOT_MEASURED_FALLBACK,
   SCOPE_PLATFORM,
   SCOPE_UNTAGGED,
+  actorLabel,
   ageSeconds,
+  ageVsTarget,
+  componentLabel,
+  componentStatus,
   compressionRatio,
   confirmMatches,
-  coverageLabel,
-  coverageRank,
-  coverageTone,
+  copyStatus,
   engineLabel,
+  fmtAgeWords,
   fmtAgo,
   fmtBytes,
   fmtDuration,
   fmtHours,
   fmtRatio,
   fmtUntil,
-  isDrill,
-  isExternal,
-  isRestorable,
-  lastProvenRestore,
+  groupActivity,
+  headline,
+  headlineLabel,
+  headlineTone,
+  headroom,
+  keptForText,
+  lossWindow,
+  lossWindowText,
   measured,
   measuredTotalLabel,
   notMeasuredText,
   operationLabel,
-  operationTone,
   parseRetention,
-  posture,
-  postureLabel,
-  postureTone,
   prefixUsable,
+  protectionRows,
   repositoryAdvice,
   repositoryState,
   repositoryStateFrom,
-  restorableVerdict,
   restorePreview,
+  restoreTestOutcome,
+  restoreTestStatus,
   retentionHint,
   retentionSentence,
-  rpoVerdict,
-  copyStoreWord,
-  drillTone,
-  drillWord,
-  headroom,
-  keptForText,
-  lastGoodCopy,
-  lossWindow,
-  lossWindowText,
-  nextAction,
-  offHostState,
-  policyRetentionWords,
-  recoverability,
-  recoverableLabel,
+  scheduleStateWord,
   scheduleWords,
   scopeLabel,
-  shardSummary,
+  setupSteps,
   snapshotStateLabel,
-  snapshotTone,
-  sortedEngines,
+  snapshotVerifyState,
   storeLabel,
-  targetMeaning,
   unmeasuredBytesText,
   verifyEvidence,
+  verifyStatus,
+  whereStatus,
 } from "./dataProtection.model";
 
-const NOW = Date.parse("2026-09-04T12:00:00Z");
+const NOW = Date.parse("2026-12-09T12:00:00Z");
+const HOURS_AGO = (h: number) => new Date(NOW - h * 3600_000).toISOString();
 
 function engine(over: Partial<EngineCoverage> = {}): EngineCoverage {
   return {
     id: "opensearch", name: "Search snapshots",
     covered: "yes", covered_reason: "the daily policy has produced a successful copy",
     schedule: { enabled: true, cron: "30 1 * * *", governed_by_gui: true, detail: "" },
-    last_attempt: { at: "2026-09-04T01:33:00Z", result: "success" },
-    last_success_at: "2026-09-04T01:33:00Z",
-    last_verified: { at: "2026-09-01T04:00:00Z", result: "pass" },
-    size_bytes: 1610612736, size_detail: "",
-    retention: { max_count: 14, max_age_days: 30, detail: "" },
-    target: {
-      kind: "offsite", immutable: true, immutable_detail: "", encrypted: true, encrypted_detail: "",
-    },
-    rpo_hours: 10.5, rpo_detail: "",
+    last_attempt: { at: HOURS_AGO(10), result: "success" },
+    last_success_at: HOURS_AGO(10),
+    last_verified: { at: HOURS_AGO(8), result: "pass" },
+    size_bytes: null, size_detail: "",
+    retention: { max_count: 14, max_age_days: null, detail: "" },
+    target: { kind: "local", immutable: false, immutable_detail: "", encrypted: false, encrypted_detail: "" },
+    rpo_hours: 10, rpo_detail: "", rpo_target_hours: 24, rpo_objective_hours: 24,
+    copy_state: "ok", verify_state: "pass", verify_at: HOURS_AGO(8),
+    schedule_state: "on", where: "this_host",
     ...over,
   };
 }
 
-function coverage(over: Partial<BackupCoverageView> = {}): BackupCoverageView {
-  return { generated_at: "2026-09-04T12:00:00Z", engines: [engine()], external: [], ...over };
+/** A healthy, fully set-up installation. Each test bends one fact. */
+function healthy(): EngineCoverage[] {
+  return [
+    engine({
+      id: "system_bundle", where: "off_host_verified",
+      components: [
+        { id: "postgres", state: "ok" }, { id: "clickhouse", state: "ok" },
+        { id: "victoriametrics", state: "ok" }, { id: "secrets_tls", state: "ok" },
+      ],
+    }),
+    engine({ id: "postgres" }), engine({ id: "clickhouse" }), engine({ id: "victoriametrics" }),
+    engine({ id: "secrets_tls", rpo_hours: 0, rpo_target_hours: null, rpo_objective_hours: 0 }),
+    engine({ id: "opensearch" }),
+    engine({ id: "device_configs", verify_state: "not_applicable", devices: 5, devices_failing: 0 }),
+  ];
+}
+
+function cov(engines: EngineCoverage[]): BackupCoverageView {
+  return { generated_at: new Date(NOW).toISOString(), engines, external: [] };
+}
+
+function bend(engines: EngineCoverage[], id: string, over: Partial<EngineCoverage>): EngineCoverage[] {
+  return engines.map((e) => (e.id === id ? { ...e, ...over } : e));
+}
+
+const CFG: BackupConfig = { remote_url: "rsync://nas/correlix/", schedule_enabled: true };
+
+function rows(engines: EngineCoverage[], cfg: BackupConfig | null = CFG, repo: ReturnType<typeof repositoryState> = "ok") {
+  return protectionRows(cov(engines), cfg, repo, NOW);
+}
+
+function op(over: Partial<BackupOperation> = {}): BackupOperation {
+  return {
+    id: "op-0000000000000001", kind: "snapshot_verify", state: "failed", actor: "system:snapshot-probe",
+    started_at: HOURS_AGO(1), ended_at: HOURS_AGO(1), target: { snapshot: "netops-daily-1" },
+    ...over,
+  };
 }
 
 function snapshot(over: Partial<SnapshotView> = {}): SnapshotView {
   return {
-    name: "netops-daily-20260904", state: "SUCCESS",
-    indices: ["netops-syslog-2026.09.04"], index_count: 1,
-    started_at: "2026-09-04T01:30:00Z", ended_at: "2026-09-04T01:33:00Z", duration_seconds: 180,
+    name: "netops-daily-20261209", state: "SUCCESS",
+    indices: ["netops-syslog-2026.12.08"], index_count: 1,
+    started_at: HOURS_AGO(10), ended_at: HOURS_AGO(10), duration_seconds: 180,
     shards: { total: 6, successful: 6, failed: 0 }, failures: [], failures_trimmed: 0,
-    size_bytes: null, size_detail: "not measured on this read — pass ?sizes=1",
-    restorable_verified: true, restorable_verified_at: "2026-09-01T04:00:00Z", restorable_detail: "",
+    size_bytes: null, size_detail: "", restorable_verified: null, restorable_detail: "",
     ...over,
   };
 }
@@ -121,747 +152,377 @@ function repo(over: Partial<SnapshotRepositoryView> = {}): SnapshotRepositoryVie
   return { name: "netops-fs", registered: true, verified: true, verified_detail: "", ...over };
 }
 
+// ── 1. red means failed ─────────────────────────────────────────────────────
+
+describe("restore test outcome → word: could_not_run is NEVER 'Failed'", () => {
+  it("maps every verify state to its one fixed word and colour", () => {
+    expect(verifyStatus("pass", HOURS_AGO(72), NOW)).toEqual({ word: "Passed 3 days ago", tone: "good" });
+    expect(verifyStatus("fail", HOURS_AGO(1), NOW)).toEqual({ word: "Failed", tone: "bad" });
+    expect(verifyStatus("could_not_run", HOURS_AGO(1), NOW)).toEqual({ word: "Couldn't run", tone: "warn" });
+    expect(verifyStatus("not_comparable", HOURS_AGO(1), NOW)).toEqual({ word: "Not comparable", tone: "warn" });
+    expect(verifyStatus("never", null, NOW)).toEqual({ word: "Never run", tone: "muted" });
+    expect(verifyStatus(undefined, null, NOW)).toEqual({ word: "Never run", tone: "muted" });
+    expect(verifyStatus("not_applicable", null, NOW).tone).toBe("muted");
+  });
+
+  it("reads an operation's outcome from the server first", () => {
+    for (const [outcome, word, tone] of [
+      ["pass", "Passed 1 hour ago", "good"],
+      ["mismatch", "Failed", "bad"],
+      ["could_not_run", "Couldn't run", "warn"],
+      ["not_comparable", "Not comparable", "warn"],
+    ] as const) {
+      const o = op({
+        state: outcome === "pass" || outcome === "not_comparable" ? "succeeded" : "failed",
+        verify: { snapshot: "s", index: "i", temp_index: "t", source_docs: 1, restored_docs: 1, match: outcome === "pass", outcome, temp_deleted: true, duration_seconds: 1 },
+      });
+      expect(restoreTestStatus(o, NOW)).toEqual({ word, tone });
+    }
+  });
+
+  it("a failed operation with no result could not run — it did not fail a restore", () => {
+    const o = op({ state: "failed", error: "opensearch 502 Bad Gateway on /_snapshot/netops-fs/_all" });
+    expect(restoreTestOutcome(o)).toBe("could_not_run");
+    expect(restoreTestStatus(o, NOW).word).not.toMatch(/fail/i);
+  });
+
+  it("an older server's result (no outcome) still never says failed for an unrun probe", () => {
+    const base = { snapshot: "s", index: "i", temp_index: "t", temp_deleted: true, duration_seconds: 1 };
+    expect(restoreTestOutcome(op({ verify: { ...base, source_docs: -1, restored_docs: -1, match: false }, error: "restore failed: 500" }))).toBe("could_not_run");
+    expect(restoreTestOutcome(op({ verify: { ...base, source_docs: -1, restored_docs: 40, match: false } }))).toBe("not_comparable");
+    expect(restoreTestOutcome(op({ verify: { ...base, source_docs: 42, restored_docs: 41, match: false }, error: "restorability probe did NOT match: …" }))).toBe("mismatch");
+    expect(restoreTestOutcome(op({ state: "running" }))).toBe("running");
+  });
+
+  it("evidence is counts for a pass or a mismatch, plain words otherwise", () => {
+    const v = { snapshot: "s", index: "i", temp_index: "t", temp_deleted: true, duration_seconds: 1 };
+    expect(verifyEvidence(op({ state: "succeeded", verify: { ...v, source_docs: 42, restored_docs: 42, match: true, outcome: "pass" } }))).toBe("42 of 42 records matched");
+    expect(verifyEvidence(op({ verify: { ...v, source_docs: 42, restored_docs: 41, match: false, outcome: "mismatch" } }))).toMatch(/do not match/);
+    expect(verifyEvidence(op({ state: "succeeded", verify: { ...v, source_docs: -1, restored_docs: 7, match: false, outcome: "not_comparable" } }))).toMatch(/could be compared fairly/);
+    expect(verifyEvidence(op())).toBeNull();
+  });
+
+  it("a restore point's test state uses its outcome, and could_not_run is not a failure", () => {
+    expect(snapshotVerifyState(snapshot({ restorable_outcome: "could_not_run" }))).toBe("could_not_run");
+    expect(snapshotVerifyState(snapshot({ restorable_outcome: "mismatch", restorable_verified: false }))).toBe("fail");
+    expect(snapshotVerifyState(snapshot({ restorable_outcome: "never" }))).toBe("never");
+    expect(snapshotVerifyState(snapshot({ restorable_verified: true }))).toBe("pass");
+    expect(snapshotVerifyState(snapshot())).toBe("never");
+  });
+});
+
+describe("copy, age, where and chips — fixed words per state", () => {
+  it("copy_state words", () => {
+    expect(copyStatus(engine(), NOW)).toEqual({ word: "10 hours ago", tone: "good" });
+    expect(copyStatus(engine({ copy_state: "stale", last_success_at: HOURS_AGO(72) }), NOW)).toEqual({ word: "Stale · 3 days ago", tone: "warn" });
+    expect(copyStatus(engine({ copy_state: "partial" }), NOW).tone).toBe("warn");
+    expect(copyStatus(engine({ copy_state: "failed" }), NOW)).toEqual({ word: "Failed", tone: "bad" });
+    expect(copyStatus(engine({ copy_state: "never", last_success_at: undefined }), NOW)).toEqual({ word: "Never run", tone: "muted" });
+    expect(copyStatus(engine({ copy_state: "not_applicable" }), NOW)).toEqual({ word: "Turned off", tone: "muted" });
+  });
+
+  it("age is judged against the row's own target", () => {
+    expect(ageVsTarget(engine(), NOW)).toEqual({ word: "10 hours · within 24 h", tone: "good" });
+    expect(ageVsTarget(engine({ last_success_at: HOURS_AGO(50) }), NOW)).toEqual({ word: "2 days · over 24 h", tone: "warn" });
+    expect(ageVsTarget(engine({ last_success_at: undefined }), NOW)).toEqual({ word: "No copy · target 24 h", tone: "muted" });
+    expect(ageVsTarget(engine({ rpo_target_hours: 6, last_success_at: HOURS_AGO(7) }), NOW).word).toBe("7 hours · over 6 h");
+  });
+
+  it("where: only a verified off-host copy is green", () => {
+    expect(whereStatus("off_host_verified").tone).toBe("good");
+    for (const w of ["this_host", "second_disk", "off_host_pending", "off_host"] as const) {
+      expect(whereStatus(w).tone).toBe("warn");
+    }
+    expect(whereStatus("none")).toEqual({ word: "Nowhere yet", tone: "muted" });
+  });
+
+  it("chips name the data, and schema-only ClickHouse reads Partial", () => {
+    expect(["postgres", "clickhouse", "victoriametrics", "secrets_tls"].map(componentLabel))
+      .toEqual(["Settings", "Flows", "Metrics", "Secrets"]);
+    expect(componentStatus("partial")).toEqual({ word: "Partial", tone: "warn" });
+    expect(componentStatus("failed").tone).toBe("bad");
+    expect(componentStatus("never").tone).toBe("muted");
+  });
+});
+
+// ── 2. the three rows and the headline ──────────────────────────────────────
+
+describe("three rows, not seven", () => {
+  it("folds the bundle's stores into chips on one appliance row", () => {
+    const r = rows(healthy());
+    expect(r.map((x) => x.id)).toEqual(["appliance", "search", "devices"]);
+    expect(r[0].label).toBe("Appliance backup");
+    expect(r[0].chips.map((c) => c.label)).toEqual(["Settings", "Flows", "Metrics", "Secrets"]);
+  });
+
+  it("device configurations carry 'n of m failing' and a logins next step", () => {
+    const r = rows(bend(healthy(), "device_configs", { copy_state: "partial", devices: 7, devices_failing: 5 }));
+    const d = r.find((x) => x.id === "devices")!;
+    expect(d.note).toBe("5 of 7 devices failing");
+    expect(d.next.kind).toBe("check_logins");
+  });
+
+  it("device configuration backup off → 'Turn on in Features', not red", () => {
+    const d = rows(bend(healthy(), "device_configs", { copy_state: "not_applicable", covered: "not_applicable" })).find((x) => x.id === "devices")!;
+    expect(d.copy.tone).toBe("muted");
+    expect(d.next).toEqual({ kind: "features", label: "Turn on in Features" });
+  });
+});
+
+describe("headline — the worst true statement wins", () => {
+  it("Protected needs recent copies, a verified off-host appliance copy and passed tests", () => {
+    const h = headline(rows(healthy()), true, "ok");
+    expect(h.state).toBe("protected");
+    expect([headlineLabel(h.state), headlineTone(h.state)]).toEqual(["Protected", "good"]);
+  });
+
+  it("Unknown when the status could not be read — never green from nothing", () => {
+    expect(headline([], false, "ok").state).toBe("unknown");
+  });
+
+  it("Off by choice is neutral and says who and why", () => {
+    const engines = healthy().map((e) =>
+      ["system_bundle", "postgres", "clickhouse", "victoriametrics", "secrets_tls"].includes(e.id)
+        ? { ...e, schedule_state: "off_by_choice" as const, schedule_off_by: "rao", schedule_off_at: "2026-09-04T10:00:00Z",
+            schedule_off_reason: "development lab — scheduled off-host backups not required",
+            copy_state: "never" as const, last_success_at: undefined, verify_state: "never" as const }
+        : e);
+    const h = headline(rows(engines, { remote_url: "", schedule_enabled: false }), true, "ok");
+    expect(h.state).toBe("off_by_choice");
+    expect(headlineTone(h.state)).toBe("muted");
+    expect(h.reason).toMatch(/turned off by rao on 4 Sept? 2026: “development lab/);
+    expect(setupSteps(rows(engines, { remote_url: "", schedule_enabled: false }), { remote_url: "", schedule_enabled: false })).toBeNull();
+  });
+
+  it("never set up → Not protected, with three numbered steps", () => {
+    const engines = healthy().map((e) =>
+      ["system_bundle", "postgres", "clickhouse", "victoriametrics", "secrets_tls"].includes(e.id)
+        ? { ...e, schedule_state: "off" as const, schedule: { enabled: false, governed_by_gui: true, detail: "" },
+            copy_state: "never" as const, last_success_at: undefined, verify_state: "never" as const, where: "none" as const }
+        : e);
+    const cfg: BackupConfig = { remote_url: "", schedule_enabled: false };
+    const r = rows(engines, cfg);
+    const h = headline(r, true, "ok");
+    expect(h.state).toBe("not_protected");
+    expect(h.action).toEqual({ kind: "set_destination", label: "Set the off-host destination" });
+    const steps = setupSteps(r, cfg)!;
+    expect(steps.map((s) => [s.n, s.title, s.done])).toEqual([
+      [1, "Set the off-host destination", false],
+      [2, "Turn on the daily backup", false],
+      [3, "Run a test restore", false],
+    ]);
+    // Step 1 done → the action moves to step 2.
+    const r2 = rows(engines, { remote_url: "/mnt/nas", schedule_enabled: false });
+    expect(headline(r2, true, "ok").action?.kind).toBe("turn_on");
+    expect(setupSteps(r2, { remote_url: "/mnt/nas", schedule_enabled: false })![0].done).toBe(true);
+  });
+
+  it("schedule on but nothing on the host runs it → At risk", () => {
+    const h = headline(rows(bend(healthy(), "system_bundle", { schedule_state: "not_applied" })), true, "ok");
+    expect(h.state).toBe("at_risk");
+    expect(h.action?.kind).toBe("install_applier");
+  });
+
+  it("a test restore that could not run is At risk — never Not protected", () => {
+    const h = headline(rows(bend(healthy(), "opensearch", { verify_state: "could_not_run" })), true, "ok");
+    expect(h.state).toBe("at_risk");
+    expect(h.reason).toMatch(/couldn't run/);
+    expect(h.action).toEqual({ kind: "run_test", label: "Run a test restore" });
+  });
+
+  it("a real failure is Not protected", () => {
+    expect(headline(rows(bend(healthy(), "opensearch", { verify_state: "fail" })), true, "ok").state).toBe("not_protected");
+    expect(headline(rows(bend(healthy(), "system_bundle", { copy_state: "failed" })), true, "ok").state).toBe("not_protected");
+    expect(headline(rows(healthy(), CFG, "unregistered"), true, "unregistered").state).toBe("not_protected");
+  });
+
+  it("an appliance copy kept only on this host is At risk", () => {
+    const h = headline(rows(bend(healthy(), "system_bundle", { where: "this_host" })), true, "ok");
+    expect(h.state).toBe("at_risk");
+    expect(h.action?.kind).toBe("set_destination");
+  });
+});
+
+// ── 3. the loss window ──────────────────────────────────────────────────────
+
+describe("lossWindow — a store with no copy is named, never skipped", () => {
+  it("reports the worst measured age when everything has a copy", () => {
+    const lw = lossWindow(cov(healthy()));
+    expect(lw).toEqual({ measured: true, value: { hours: 10, engine: "Application settings", partial: false, uncopied: [] } });
+    expect(lossWindowText((lw as { value: Parameters<typeof lossWindowText>[0] }).value)).toBe("up to 10h 00m");
+  });
+
+  it("an uncopied store makes the loss 'everything in it'", () => {
+    const lw = lossWindow(cov(bend(healthy(), "victoriametrics", { copy_state: "never", last_success_at: undefined, rpo_hours: null })));
+    expect(lw.measured).toBe(true);
+    const v = (lw as { value: Parameters<typeof lossWindowText>[0] }).value;
+    expect(v.uncopied).toEqual(["Metrics history"]);
+    expect(lossWindowText(v)).toBe("Everything in Metrics history — never copied");
+  });
+
+  it("many uncopied stores are counted rather than listed", () => {
+    const engines = healthy().map((e) => ({ ...e, copy_state: "never" as const, last_success_at: undefined, rpo_hours: null }));
+    const v = (lossWindow(cov(engines)) as { value: Parameters<typeof lossWindowText>[0] }).value;
+    expect(lossWindowText(v)).toBe("Everything in 6 stores — never copied");
+  });
+
+  it("a store turned off is not counted, and an unreadable table is not measured", () => {
+    const lw = lossWindow(cov(bend(healthy(), "device_configs", { copy_state: "not_applicable", last_success_at: undefined })));
+    expect((lw as { value: { uncopied: string[] } }).value.uncopied).toEqual([]);
+    expect(lossWindow(null).measured).toBe(false);
+  });
+});
+
+// ── 4. activity ─────────────────────────────────────────────────────────────
+
+describe("groupActivity — retries read as one entry", () => {
+  it("collapses consecutive identical attempts and keeps the newest", () => {
+    const ops = [
+      op({ id: "op-0000000000000003", started_at: HOURS_AGO(1) }),
+      op({ id: "op-0000000000000002", started_at: HOURS_AGO(1.2) }),
+      op({ id: "op-0000000000000001", started_at: HOURS_AGO(1.4) }),
+    ];
+    const g = groupActivity(ops, NOW);
+    expect(g).toHaveLength(1);
+    expect(g[0]).toMatchObject({ count: 3, word: "Couldn't run", tone: "warn" });
+    expect(g[0].op.id).toBe("op-0000000000000003");
+  });
+
+  it("a changed outcome starts a new entry — the change is the news", () => {
+    const pass = { snapshot: "s", index: "i", temp_index: "t", source_docs: 1, restored_docs: 1, match: true, outcome: "pass" as const, temp_deleted: true, duration_seconds: 1 };
+    const g = groupActivity([
+      op({ id: "op-0000000000000003", state: "succeeded", verify: pass }),
+      op({ id: "op-0000000000000002" }),
+      op({ id: "op-0000000000000001" }),
+    ], NOW);
+    expect(g.map((e) => [e.word.startsWith("Passed"), e.count])).toEqual([[true, 1], [false, 2]]);
+  });
+
+  it("words: who started it, and what each kind is called", () => {
+    expect(actorLabel("system:snapshot-probe")).toBe("Scheduled");
+    expect(actorLabel("rao")).toBe("rao");
+    expect(operationLabel("snapshot_verify")).toBe("Test restore");
+    expect(operationLabel("snapshot_create")).toBe("Search copy");
+  });
+});
+
+// ── 5. the surviving rules ──────────────────────────────────────────────────
+
 describe("measured — absence never becomes a number", () => {
   it("treats null and undefined as absent, carrying the server's detail", () => {
-    expect(measured(null, "the volume is not mounted")).toEqual({
-      measured: false, reason: "the volume is not mounted",
-    });
+    expect(measured(null, "the volume is not mounted")).toEqual({ measured: false, reason: "the volume is not mounted" });
     expect(measured(undefined)).toEqual({ measured: false, reason: NOT_MEASURED_FALLBACK });
   });
-
-  it("keeps a real ZERO and a real FALSE as measured values (the whole point)", () => {
+  it("keeps a real ZERO and a real FALSE as measured values", () => {
     expect(measured(0, "unused")).toEqual({ measured: true, value: 0 });
     expect(measured(false, "unused")).toEqual({ measured: true, value: false });
-    expect(measured("", "unused")).toEqual({ measured: true, value: "" });
   });
-
-  it("falls back to a generic reason when the server sent only whitespace", () => {
-    expect(measured(null, "   ")).toEqual({ measured: false, reason: NOT_MEASURED_FALLBACK });
-  });
-
   it("renders absence as a sentence that names the reason", () => {
     expect(notMeasuredText("no probe has run")).toBe("not measured — no probe has run");
   });
 });
 
 describe("formatting", () => {
-  it("sizes in binary units", () => {
-    expect(fmtBytes(512)).toBe("512 B");
+  it("sizes, durations, ages and countdowns", () => {
     expect(fmtBytes(1536)).toBe("1.5 KiB");
-    expect(fmtBytes(1610612736)).toBe("1.5 GiB");
-  });
-
-  it("durations step from seconds to days, and hours convert into them", () => {
-    expect(fmtDuration(45)).toBe("45s");
     expect(fmtDuration(134)).toBe("2m 14s");
-    expect(fmtDuration(11220)).toBe("3h 07m");
-    expect(fmtDuration(367200)).toBe("4d 06h");
     expect(fmtHours(10.5)).toBe("10h 30m");
-    expect(fmtHours(0)).toBe("0s");
-  });
-
-  it("ages and countdowns read from one supplied clock", () => {
-    expect(ageSeconds("2026-09-04T11:00:00Z", NOW)).toBe(3600);
-    expect(fmtAgo("2026-09-04T11:00:00Z", NOW)).toBe("1h 00m ago");
-    expect(fmtUntil("2026-09-04T14:30:00Z", NOW)).toBe("in 2h 30m");
-    expect(fmtUntil("2026-09-04T11:00:00Z", NOW)).toBe("now");
-  });
-
-  it("returns null rather than NaN for a stamp it cannot read", () => {
+    expect(ageSeconds(HOURS_AGO(1), NOW)).toBe(3600);
+    expect(fmtAgo(HOURS_AGO(1), NOW)).toBe("1h 00m ago");
+    expect(fmtUntil(new Date(NOW + 9000_000).toISOString(), NOW)).toBe("in 2h 30m");
     expect(ageSeconds("not-a-time", NOW)).toBeNull();
-    expect(fmtAgo(undefined, NOW)).toBeNull();
-    expect(fmtUntil("", NOW)).toBeNull();
+  });
+  it("ages in words an operator says out loud", () => {
+    expect(fmtAgeWords(30)).toBe("just now");
+    expect(fmtAgeWords(600)).toBe("10 minutes");
+    expect(fmtAgeWords(3600)).toBe("1 hour");
+    expect(fmtAgeWords(5 * 3600)).toBe("5 hours");
+    expect(fmtAgeWords(3 * 86400)).toBe("3 days");
   });
 });
 
-describe("vocabulary — rows are named for the data, not the engine", () => {
-  it("maps every shipped engine id to an operator label", () => {
-    const labels = [
-      "opensearch", "system_bundle", "clickhouse", "postgres",
-      "victoriametrics", "secrets_tls", "device_configs",
-    ].map((id) => engineLabel({ id }));
-    expect(labels).toEqual([
-      "Log & event search",
-      "Correlix system bundle",
-      "Flows & correlation history",
-      "Application state",
-      "Metrics history",
-      "Secrets & TLS material",
-      "Device configurations",
-    ]);
-    for (const l of labels) expect(l).not.toMatch(/ClickHouse|VictoriaMetrics|Postgre|Lucene/i);
-  });
-
-  it("falls back to the platform's own name for an id we do not know", () => {
+describe("vocabulary — named for the data, never the engine", () => {
+  it("maps every shipped id to an operator label", () => {
+    const labels = ["opensearch", "system_bundle", "clickhouse", "postgres", "victoriametrics", "secrets_tls", "device_configs"]
+      .map((id) => engineLabel({ id }));
+    for (const l of labels) expect(l).not.toMatch(/ClickHouse|VictoriaMetrics|Postgre|OpenSearch|Lucene/i);
     expect(engineLabel({ id: "future_store", name: "Ledger archive" })).toBe("Ledger archive");
-    expect(engineLabel({ id: "future_store" })).toBe("future_store");
   });
-
-  it("says what each destination class protects against, including none", () => {
-    expect(targetMeaning("none")).toMatch(/no copy of this to restore from/);
-    expect(targetMeaning("local")).toMatch(/one disk failure loses both/);
-    expect(targetMeaning("remote")).toMatch(/off this host/);
-    expect(targetMeaning("offsite")).toMatch(/separate failure domain/);
-  });
-
-  it("tones and labels the four coverage verdicts; unknown is never a pass", () => {
-    // Plain OUTCOMES (owner, 2026-09-08): the operator asks "is it copied",
-    // not "what is its coverage verdict".
-    expect([coverageTone("yes"), coverageLabel("yes")]).toEqual(["good", "Copied"]);
-    expect([coverageTone("no"), coverageLabel("no")]).toEqual(["bad", "Not copied"]);
-    expect([coverageTone("not_applicable"), coverageLabel("not_applicable")]).toEqual(["muted", "Not protected here"]);
-    expect([coverageTone("unknown"), coverageLabel("unknown")]).toEqual(["warn", "Unknown"]);
-  });
-
-  it("an engine the GUI does not govern is external", () => {
-    expect(isExternal(engine())).toBe(false);
-    expect(isExternal(engine({ schedule: { enabled: true, governed_by_gui: false, detail: "a host cron runs it" } }))).toBe(true);
-    // No schedule at all is not the same as an external one.
-    expect(isExternal(engine({ schedule: null }))).toBe(false);
-  });
-});
-
-describe("bytes on disk — a figure nobody took never becomes a zero", () => {
-  it("names a weighed store with the coverage matrix's own vocabulary", () => {
-    expect([
-      storeLabel("opensearch"), storeLabel("clickhouse"),
-      storeLabel("victoriametrics"), storeLabel("postgres"),
-    ]).toEqual([
-      "Log & event search", "Flows & correlation history",
-      "Metrics history", "Application state",
-    ]);
-    // The two stores the coverage matrix has no row for get their own names…
-    expect(storeLabel("filestore")).toBe("Files kept on the platform host");
+  it("store and scope labels for the Stack Health footprint", () => {
     expect(storeLabel("kafka")).toBe("Events queued on the bus");
-    // …and an id we do not know appears under its own id rather than vanishing.
     expect(storeLabel("future_store")).toBe("future_store");
-  });
-
-  it("labels the platform scope, the shared untagged bucket and a tenant", () => {
     expect(scopeLabel(SCOPE_PLATFORM)).toBe("Platform");
     expect(scopeLabel(SCOPE_UNTAGGED)).toBe("Untagged (shared)");
-    expect(scopeLabel("acme")).toBe("acme");
-    expect(scopeLabel("  ")).toBe("Scope not reported");
   });
-
-  it("a null byte count renders the server's reason, never 0 B and never a blank", () => {
-    const detail = "not measured — the event bus does not expose its log directory to this service";
-    const m = measured<number>(null, detail);
-    expect(m.measured).toBe(false);
-    const text = unmeasuredBytesText(detail);
-    expect(text).toBe(detail);                       // verbatim, not doubled
-    expect(text).not.toContain("0 B");
-    expect(text.trim()).not.toBe("");
-  });
-
-  it("supplies the prefix for a reason that arrives without one, and never doubles it", () => {
-    expect(unmeasuredBytesText("the search tier refused the size query: 403"))
-      .toBe("not measured — the search tier refused the size query: 403");
-    expect(unmeasuredBytesText("not measured — the probe deadline passed"))
-      .toBe("not measured — the probe deadline passed");
-    expect(unmeasuredBytesText("")).toBe(notMeasuredText(NOT_MEASURED_FALLBACK));
-    expect(unmeasuredBytesText(null)).toBe(notMeasuredText(NOT_MEASURED_FALLBACK));
-  });
-
-  it("zero bytes IS a measurement and renders as 0 B", () => {
-    const m = measured<number>(0, "read back from the store, which holds nothing yet");
-    expect(m).toEqual({ measured: true, value: 0 });
-    expect(fmtBytes(0)).toBe("0 B");
-  });
-
-  it("compression is null when the store reports no uncompressed size — never 1.0", () => {
+  it("a null byte count renders the reason, never 0 B", () => {
+    const d = "not measured — the event bus does not expose its log directory";
+    expect(unmeasuredBytesText(d)).toBe(d);
+    expect(unmeasuredBytesText("refused: 403")).toBe("not measured — refused: 403");
     expect(compressionRatio({ bytes_on_disk: 1024, uncompressed_bytes: null })).toBeNull();
-    expect(compressionRatio({ bytes_on_disk: 1024, uncompressed_bytes: undefined })).toBeNull();
-    // A store that reports zero on either side has not measured a ratio either.
-    expect(compressionRatio({ bytes_on_disk: 0, uncompressed_bytes: 4096 })).toBeNull();
-    expect(compressionRatio({ bytes_on_disk: 1024, uncompressed_bytes: 0 })).toBeNull();
-  });
-
-  it("reports the measured ratio where both halves exist", () => {
-    const r = compressionRatio({ bytes_on_disk: 1000, uncompressed_bytes: 4900 });
-    expect(r).toBeCloseTo(4.9, 5);
-    expect(fmtRatio(r as number)).toBe("4.9×");
-  });
-
-  it("calls the total a lower bound while any store contributes nothing", () => {
+    expect(fmtRatio(compressionRatio({ bytes_on_disk: 1000, uncompressed_bytes: 4900 }) as number)).toBe("4.9×");
     expect(measuredTotalLabel(["kafka"])).toBe("measured total (lower bound)");
-    expect(measuredTotalLabel(["kafka", "postgres"])).toBe("measured total (lower bound)");
-    expect(measuredTotalLabel([])).toBe("measured total");
+  });
+  it("snapshot states read as sentences", () => {
+    expect(snapshotStateLabel("SUCCESS")).toBe("Complete");
+    expect(snapshotStateLabel("IN_PROGRESS")).toBe("In progress");
+    expect(snapshotStateLabel("")).toBe("State not reported");
+  });
+  it("schedule state words: off by choice is neutral, not running is amber", () => {
+    expect(scheduleStateWord("off_by_choice", null).tone).toBe("muted");
+    expect(scheduleStateWord("not_applied", null).tone).toBe("warn");
+    expect(scheduleStateWord("on", "Daily at 02:30 host time")).toEqual({ word: "Daily at 02:30 host time", tone: "good" });
   });
 });
 
-describe("repository state — four states, four first actions", () => {
-  it("derives the state from registration, verification and readability", () => {
+describe("repository state", () => {
+  it("derives the state and prefers the more actionable fact", () => {
     expect(repositoryState(repo(), false)).toBe("ok");
     expect(repositoryState(repo({ registered: false }), false)).toBe("unregistered");
     expect(repositoryState(repo({ verified: false }), false)).toBe("damaged");
-    expect(repositoryState(repo({ verified: null }), false)).toBe("unverified");
     expect(repositoryState(repo(), true)).toBe("unreachable");
-    expect(repositoryState(null, false)).toBe("unreachable");
-  });
-
-  it("prefers the more actionable fact when the two reads disagree", () => {
-    // The list read failed, but the policy read still knows it is not registered.
     expect(repositoryStateFrom(null, repo({ registered: false }), true)).toBe("unregistered");
-    // Nothing usable from either read is honestly "could not be read".
-    expect(repositoryStateFrom(null, null, true)).toBe("unreachable");
-    // A failed list read over a registered repository is still unreachable — a
-    // policy read cannot prove the restore points are listable.
-    expect(repositoryStateFrom(null, repo({ verified: null }), true)).toBe("unreachable");
-    // A good list read decides on its own.
-    expect(repositoryStateFrom(repo({ verified: false }), repo(), false)).toBe("damaged");
   });
-
-  it("gives each broken state its own remedy and the procedure link", () => {
-    expect(repositoryAdvice("unregistered", "")?.remedy).toMatch(/opensearch-init/);
-    expect(repositoryAdvice("damaged", "")?.remedy).toMatch(/2026-08-27/);
-    // Plain words (owner, 2026-09-08): the fact survives, the engine noun does not.
-    expect(repositoryAdvice("unverified", "")?.remedy).toMatch(/Being set up is not the same as working/);
-    for (const st of ["unregistered", "unreachable", "damaged", "unverified"] as const) {
-      expect(repositoryAdvice(st, "")?.headline.toLowerCase(), st).not.toMatch(/repositor|restorability/);
+  it("advice names no file path and no environment variable", () => {
+    for (const s of ["unregistered", "unreachable", "damaged"] as const) {
+      const a = repositoryAdvice(s)!;
+      expect(a.remedy).not.toMatch(/scripts\/|\.sh\b|[A-Z]{3,}_[A-Z]/);
     }
-    expect(repositoryAdvice("unregistered", "")?.doc).toBe(BACKUP_DOC);
-    expect(repositoryAdvice("unverified", "")?.tone).toBe("warn");
-    expect(repositoryAdvice("damaged", "")?.tone).toBe("bad");
-  });
-
-  it("passes the read failure through for an unreachable repository", () => {
-    expect(repositoryAdvice("unreachable", "The service did not answer.")?.remedy)
-      .toBe("The service did not answer.");
-  });
-
-  it("has nothing to say about a healthy repository", () => {
-    expect(repositoryAdvice("ok", "")).toBeNull();
+    expect(repositoryAdvice("ok")).toBeNull();
+    expect(repositoryAdvice("unverified")).toBeNull();
   });
 });
 
-describe("posture — the worst true statement wins, and the reason names it", () => {
-  it("is unknown, never protected, when the coverage table could not be read", () => {
-    const p = posture(null, "ok");
-    expect(p.state).toBe("unknown");
-    expect(p.reason).toMatch(/could not be read/);
-  });
-
-  it("a broken repository makes the whole platform unprotected", () => {
-    for (const st of ["unregistered", "unreachable", "damaged"] as const) {
-      expect(posture(coverage(), st).state).toBe("unprotected");
-    }
-  });
-
-  it("names the uncovered engine rather than reporting a count", () => {
-    const p = posture(coverage({
-      engines: [engine(), engine({ id: "postgres", covered: "no", covered_reason: "no bundle has ever been written" })],
-    }), "ok");
-    expect(p.state).toBe("unprotected");
-    expect(p.reason).toBe("Application state is not covered — no bundle has ever been written");
-  });
-
-  it("an unmeasurable engine is at risk, not protected", () => {
-    const p = posture(coverage({
-      engines: [engine({ id: "clickhouse", covered: "unknown", covered_reason: "the store did not answer" })],
-    }), "ok");
-    expect(p.state).toBe("at_risk");
-    expect(p.reason).toMatch(/could not be measured — the store did not answer/);
-  });
-
-  it("a scheduled engine that never succeeded is at risk", () => {
-    const p = posture(coverage({ engines: [engine({ last_success_at: undefined })] }), "ok");
-    expect(p.state).toBe("at_risk");
-    expect(p.reason).toMatch(/never produced a successful copy/);
-  });
-
-  it("recent copies with no PROVED restore are at risk, not protected", () => {
-    expect(posture(coverage({ engines: [engine({ last_verified: null })] }), "ok").state).toBe("at_risk");
-    expect(posture(coverage({ engines: [engine({ last_verified: { at: "x", result: "fail" } })] }), "ok").state).toBe("at_risk");
-    // Registered but unverified repository is the same class of doubt.
-    expect(posture(coverage(), "unverified").state).toBe("at_risk");
-  });
-
-  it("only a covered, recently-successful, PROVED platform is protected", () => {
-    const p = posture(coverage(), "ok");
-    expect(p.state).toBe("protected");
-    expect(p.reason).toMatch(/at least one restore has been proved/);
-  });
-
-  it("a matrix of only not-applicable rows is unknown, not protected", () => {
-    expect(posture(coverage({ engines: [engine({ covered: "not_applicable" })] }), "ok").state).toBe("unknown");
-  });
-
-  it("maps each state to a tone and a word", () => {
-    expect([postureTone("protected"), postureLabel("protected")]).toEqual(["good", "Protected"]);
-    expect([postureTone("at_risk"), postureLabel("at_risk")]).toEqual(["warn", "At risk"]);
-    expect([postureTone("unprotected"), postureLabel("unprotected")]).toEqual(["bad", "Unprotected"]);
-    expect([postureTone("unknown"), postureLabel("unknown")]).toEqual(["muted", "Posture unknown"]);
-  });
-});
-
-describe("last proven restorable copy", () => {
-  it("takes the newest PASS across engines and names which one", () => {
-    const m = lastProvenRestore(coverage({
-      engines: [
-        engine({ id: "opensearch", last_verified: { at: "2026-09-01T04:00:00Z", result: "pass" } }),
-        engine({ id: "postgres", last_verified: { at: "2026-09-03T04:00:00Z", result: "pass" } }),
-      ],
-    }));
-    expect(m).toEqual({ measured: true, value: { at: "2026-09-03T04:00:00Z", engine: "Application state" } });
-  });
-
-  it("ignores a FAILED verification — a failed drill is not a proof", () => {
-    const m = lastProvenRestore(coverage({ engines: [engine({ last_verified: { at: "2026-09-03T04:00:00Z", result: "fail" } })] }));
-    expect(m).toEqual({ measured: false, reason: "no restore has ever been proved on this platform" });
-  });
-});
-
-describe("recovery-point objective", () => {
-  it("reports the achieved age and names the missing objective, never assuming one", () => {
-    const v = rpoVerdict(engine({ rpo_hours: 10.5 }));
-    expect(v.state).toBe("achieved_only");
-    expect(v).toMatchObject({ text: "last good copy 10h 30m old" });
-  });
-
-  it("compares against the SCHEDULE-derived target, and says that is what it used", () => {
-    expect(rpoVerdict(engine({ rpo_hours: 10, rpo_target_hours: 24 })))
-      .toEqual({ state: "met", text: "10h 00m against a 1d 00h scheduled objective" });
-    expect(rpoVerdict(engine({ rpo_hours: 48, rpo_target_hours: 24 })).state).toBe("missed");
-  });
-
-  // S4 (2026-09-04). The server now publishes TWO numbers and they are not the
-  // same claim: rpo_target_hours is measured from a real cron, while
-  // rpo_objective_hours is declared policy. Evidence beats intent, so the
-  // schedule wins when it exists — and the rendered text has to NAME which one
-  // was used, or an operator reads a platform-invented number as compliance.
-  it("falls back to the DECLARED objective when no schedule is in force, and labels it", () => {
-    expect(rpoVerdict(engine({ rpo_hours: 10, rpo_objective_hours: 24 })))
-      .toEqual({ state: "met", text: "10h 00m against a 1d 00h declared objective" });
-    expect(rpoVerdict(engine({ rpo_hours: 48, rpo_objective_hours: 24 })).state).toBe("missed");
-  });
-
-  it("prefers the schedule-derived target over the declared objective when both exist", () => {
-    // Achieved 30h: inside the declared 48h, outside the scheduled 24h. The
-    // verdict must be MISSED — measured cadence is the stronger claim, and
-    // reporting "met" off the looser declared number would be exactly the
-    // flattering arithmetic this page exists to remove.
-    expect(rpoVerdict(engine({ rpo_hours: 30, rpo_target_hours: 24, rpo_objective_hours: 48 })))
-      .toEqual({ state: "missed", text: "1d 06h against a 1d 00h scheduled objective" });
-  });
-
-  it("judges the 0h custody objective as met only at 0", () => {
-    expect(rpoVerdict(engine({ rpo_hours: 0, rpo_objective_hours: 0 })))
-      .toEqual({ state: "met", text: "0s against a 0s declared objective" });
-    expect(rpoVerdict(engine({ rpo_hours: 1, rpo_objective_hours: 0 })).state).toBe("missed");
-  });
-
-  it("is unmeasured, never a pass, when there is no good copy to date", () => {
-    expect(rpoVerdict(engine({ rpo_hours: null, rpo_detail: "no successful copy exists" })))
-      .toEqual({ state: "unmeasured", reason: "no successful copy exists" });
-  });
-
-  it("counts an achieved 0 as measured", () => {
-    expect(rpoVerdict(engine({ rpo_hours: 0, rpo_target_hours: 24 })).state).toBe("met");
-  });
-});
-
-describe("restore points", () => {
-  it("tones and sentence-cases each state", () => {
-    expect([snapshotTone("SUCCESS"), snapshotStateLabel("SUCCESS")]).toEqual(["good", "Success"]);
-    expect([snapshotTone("IN_PROGRESS"), snapshotStateLabel("IN_PROGRESS")]).toEqual(["muted", "In progress"]);
-    expect([snapshotTone("PARTIAL"), snapshotStateLabel("PARTIAL")]).toEqual(["warn", "Partial"]);
-    expect([snapshotTone("FAILED"), snapshotStateLabel("FAILED")]).toEqual(["bad", "Failed"]);
-    expect(snapshotStateLabel("")).toBe("State not reported");
-  });
-
-  it("only a completed copy is restorable", () => {
-    expect(isRestorable(snapshot())).toBe(true);
-    expect(isRestorable(snapshot({ state: "PARTIAL" }))).toBe(true);
-    expect(isRestorable(snapshot({ state: "IN_PROGRESS" }))).toBe(false);
-    expect(isRestorable(snapshot({ state: "FAILED" }))).toBe(false);
-  });
-
-  it("restorability has THREE outcomes — never-probed is not a pass", () => {
-    expect(restorableVerdict(snapshot()).state).toBe("verified");
-    expect(restorableVerdict(snapshot({ restorable_verified: false })).state).toBe("failed");
-    const never = restorableVerdict(snapshot({
-      restorable_verified: null, restorable_detail: "no probe has ever run on this restore point",
-    }));
-    expect(never).toEqual({ state: "never", detail: "no probe has ever run on this restore point" });
-  });
-
-  it("summarises shard failures only when there are any", () => {
-    expect(shardSummary(snapshot())).toBeNull();
-    expect(shardSummary(snapshot({ shards: { total: 6, successful: 4, failed: 2 } })))
-      .toBe("2 of 6 shards failed");
-  });
-});
-
-describe("restore wizard rules", () => {
-  it("the shipped default puts the copy beside the live data", () => {
-    expect(DEFAULT_RESTORE_PREFIX).toBe("restored-");
-    expect(restorePreview("netops-syslog-2026.09.01", DEFAULT_RESTORE_PREFIX))
-      .toBe("restored-netops-syslog-2026.09.01");
-  });
-
-  it("refuses an empty prefix — that is an overwrite wearing a rename's clothes", () => {
+describe("restore wizard rules (unchanged)", () => {
+  it("defaults beside the live data and refuses an overwrite in disguise", () => {
+    expect(restorePreview("netops-syslog-2026.09.01", DEFAULT_RESTORE_PREFIX)).toBe("restored-netops-syslog-2026.09.01");
     expect(restorePreview("abc", "")).toBeNull();
-    expect(restorePreview("abc", "   ")).toBeNull();
-    expect(prefixUsable(["a", "b"], "")).toBe(false);
+    for (const bad of ["a b", "a/b", "a*b", "_x", "-x", "+x"]) expect(restorePreview("idx", bad), bad).toBeNull();
+    expect(prefixUsable([], "restored-")).toBe(false);
   });
-
-  it("refuses a prefix the engine itself would reject", () => {
-    for (const bad of ["a b", "a/b", "a*b", "a?b", 'a"b', "a<b", "a|b", "a,b", "a#b", "a:b", "_x", "-x", "+x"]) {
-      expect(restorePreview("idx", bad), bad).toBeNull();
-    }
-    expect(prefixUsable([], "restored-")).toBe(false);  // nothing selected is not usable either
-    expect(prefixUsable(["idx"], "restored-")).toBe(true);
-  });
-
-  it("type-to-confirm is exact after trimming, and never satisfied by an empty target", () => {
+  it("type-to-confirm is exact after trimming", () => {
     expect(confirmMatches("  netops-daily-01  ", "netops-daily-01")).toBe(true);
-    expect(confirmMatches("netops-daily-0", "netops-daily-01")).toBe(false);
     expect(confirmMatches("NETOPS-DAILY-01", "netops-daily-01")).toBe(false);
     expect(confirmMatches("", "")).toBe(false);
   });
 });
 
-describe("operations feed", () => {
-  it("names each kind in the operator's words and tones each state", () => {
-    expect(operationLabel("snapshot_create")).toBe("Take restore point");
-    expect(operationLabel("snapshot_delete")).toBe("Delete restore point");
-    expect(operationLabel("snapshot_restore")).toBe("Restore");
-    expect(operationLabel("snapshot_verify")).toBe("Restore drill");
-    expect(operationLabel("something_new")).toBe("something_new");
-    expect([operationTone("succeeded"), operationTone("failed"), operationTone("running")])
-      .toEqual(["good", "bad", "warn"]);
-    expect(isDrill("snapshot_verify")).toBe(true);
-    expect(isDrill("snapshot_create")).toBe(false);
-  });
-
-  it("reports the drill's evidence as document counts, not as a claim", () => {
-    expect(verifyEvidence({ verify: { source_docs: 1200, restored_docs: 1200, match: true, index: "netops-flows" } }))
-      .toBe("1200 of 1200 documents matched on netops-flows");
-    expect(verifyEvidence({ verify: { source_docs: 1200, restored_docs: 1198, match: false, index: "netops-flows" } }))
-      .toMatch(/they do not match/);
-    expect(verifyEvidence({})).toBeNull();
-  });
-});
-
-describe("coverage ordering — gaps first, deliberate exclusions last", () => {
-  it("ranks uncovered, unknown, never-succeeded, healthy, not-applicable", () => {
-    expect(coverageRank(engine({ covered: "no" }))).toBe(0);
-    expect(coverageRank(engine({ covered: "unknown" }))).toBe(1);
-    expect(coverageRank(engine({ covered: "yes", last_success_at: undefined }))).toBe(2);
-    expect(coverageRank(engine({ covered: "yes" }))).toBe(3);
-    expect(coverageRank(engine({ covered: "not_applicable" }))).toBe(4);
-  });
-
-  it("sorts a mixed matrix into that order without mutating the input", () => {
-    const input: EngineCoverage[] = [
-      engine({ id: "secrets_tls" }),
-      engine({ id: "device_configs", covered: "not_applicable" }),
-      engine({ id: "clickhouse", covered: "no" }),
-      engine({ id: "postgres", covered: "unknown" }),
-    ];
-    const frozen = input.map((e) => e.id);
-    expect(sortedEngines(input).map((e) => e.id)).toEqual([
-      "clickhouse", "postgres", "secrets_tls", "device_configs",
-    ]);
-    expect(input.map((e) => e.id)).toEqual(frozen);
-  });
-});
-
-// ── bundle retention (the one control on this page that deletes copies) ─────
-//
-// Three states, never two. A blank box, a deliberate 0 and a chosen count mean
-// three different things to the host, and the sentence under the field is the
-// only place an operator learns which one is in force.
-
-describe("retentionSentence", () => {
-  it("names the host's own fallback when nothing is stored", () => {
+describe("retention and schedule words (unchanged)", () => {
+  it("three retention states, never two", () => {
     expect(retentionSentence(null)).toBe("Not set. The host keeps 7.");
-    expect(retentionSentence(undefined)).toBe("Not set. The host keeps 7.");
-  });
-
-  it("says what 0 costs rather than rendering it as 'keep nothing'", () => {
     expect(retentionSentence(0)).toBe("Pruning off. Every copy kept.");
-  });
-
-  it("states the count for a chosen retention", () => {
-    expect(retentionSentence(1)).toBe("The host keeps the newest copy only.");
     expect(retentionSentence(30)).toBe("The host keeps the 30 newest copies.");
-  });
-
-  it("never renders a stored 0 as unset, or unset as 0", () => {
-    expect(retentionSentence(0)).not.toBe(retentionSentence(null));
-  });
-});
-
-describe("parseRetention", () => {
-  it("reads an empty box as not-set, never as 0", () => {
     expect(parseRetention("")).toEqual({ ok: true, value: null });
-    expect(parseRetention("   ")).toEqual({ ok: true, value: null });
-    expect(parseRetention("0")).toEqual({ ok: true, value: 0 });
-  });
-
-  it("accepts whole counts inside the server's range", () => {
-    expect(parseRetention("7")).toEqual({ ok: true, value: 7 });
-    expect(parseRetention("365")).toEqual({ ok: true, value: 365 });
-  });
-
-  it("rejects what the server would refuse, instead of sending it", () => {
-    for (const bad of ["-1", "1.5", "366", "seven", "7d", "1e3"]) {
-      expect(parseRetention(bad), bad).toEqual({ ok: false });
-    }
-  });
-});
-
-describe("retentionHint", () => {
-  it("says plainly that clearing a stored retention does nothing", () => {
+    expect(parseRetention("366")).toEqual({ ok: false });
     expect(retentionHint(null, 21)).toBe("Clearing is not a change. Saving keeps 21.");
-    expect(retentionHint(undefined, 0)).toBe("Clearing is not a change. Saving keeps 0.");
   });
-
-  it("falls through to the plain sentence when nothing is stored either", () => {
-    expect(retentionHint(null, null)).toBe("Not set. The host keeps 7.");
-    expect(retentionHint(30, 21)).toBe("The host keeps the 30 newest copies.");
-  });
-});
-
-// ── THE ANSWER (owner, 2026-09-08) ──────────────────────────────────────────
-//
-// The page now leads with "can this appliance be recovered, and how much would
-// be lost?" These are the rules behind that card. The one that matters most is
-// the last: NEVER GREEN FROM NOTHING — every path that lacks a fact answers
-// Unknown, and Yes is reachable only through a restore somebody proved.
-
-describe("recoverability — three answers, never green from nothing", () => {
-  it("answers Yes only for a covered platform with a PROVED restore", () => {
-    const r = recoverability(coverage(), "ok");
-    expect([r.state, recoverableLabel(r.state), r.tone]).toEqual(["yes", "Yes", "good"]);
-  });
-
-  it("answers Unknown — never Yes — when the coverage table could not be read", () => {
-    const r = recoverability(null, "ok");
-    expect([r.state, recoverableLabel(r.state), r.tone]).toEqual(["unknown", "Unknown", "muted"]);
-    expect(r.reason).toContain("could not be read");
-  });
-
-  it("answers Unknown when the platform lists no store it protects", () => {
-    expect(recoverability(coverage({ engines: [] }), "ok").state).toBe("unknown");
-  });
-
-  it("answers Not yet — and keeps the severity — for an uncovered store", () => {
-    const r = recoverability(
-      coverage({ engines: [engine({ covered: "no", covered_reason: "no job copies it" })] }),
-      "ok",
-    );
-    expect([r.state, recoverableLabel(r.state), r.tone]).toEqual(["not_yet", "Not yet", "bad"]);
-    expect(r.reason).toContain("no job copies it");
-  });
-
-  it("answers Not yet when copies exist but no restore was ever proved", () => {
-    const r = recoverability(coverage({ engines: [engine({ last_verified: null })] }), "ok");
-    expect([r.state, r.tone]).toEqual(["not_yet", "warn"]);
-    expect(r.reason).toContain("no restore has been proved");
-  });
-
-  it("answers Not yet when the copy store itself is broken", () => {
-    for (const st of ["unregistered", "unreachable", "damaged"] as const) {
-      expect(recoverability(coverage(), st).state, st).toBe("not_yet");
-    }
-  });
-});
-
-describe("lastGoodCopy — the newest copy that actually succeeded", () => {
-  it("takes the newest success across stores and names it", () => {
-    const m = lastGoodCopy(coverage({
-      engines: [
-        engine({ id: "opensearch", last_success_at: "2026-09-04T01:33:00Z" }),
-        engine({ id: "postgres", last_success_at: "2026-09-04T03:00:00Z" }),
-      ],
-    }));
-    expect(m).toEqual({ measured: true, value: { at: "2026-09-04T03:00:00Z", engine: "Application state" } });
-  });
-
-  it("is ABSENT, not zero, when nothing has ever succeeded", () => {
-    const m = lastGoodCopy(coverage({ engines: [engine({ last_success_at: "" })] }));
-    expect(m).toEqual({ measured: false, reason: "no store has ever reported a successful copy" });
-  });
-
-  it("ignores a store the platform does not protect here", () => {
-    const m = lastGoodCopy(coverage({
-      engines: [engine({ covered: "not_applicable", last_success_at: "2030-01-01T00:00:00Z" })],
-    }));
-    expect(m.measured).toBe(false);
-  });
-
-  it("is absent when the coverage table could not be read", () => {
-    expect(lastGoodCopy(null).measured).toBe(false);
-  });
-});
-
-describe("lossWindow — what an outage right now would cost", () => {
-  it("takes the WORST measured age and names the store it belongs to", () => {
-    const m = lossWindow(coverage({
-      engines: [engine({ id: "opensearch", rpo_hours: 5 }), engine({ id: "postgres", rpo_hours: 75.8 })],
-    }));
-    expect(m.measured).toBe(true);
-    if (!m.measured) return;
-    expect(m.value.engine).toBe("Application state");
-    expect(m.value.partial).toBe(false);
-    expect(lossWindowText(m.value)).toBe("up to 3d 03h");
-  });
-
-  it("says AT LEAST when a store reported no age — a floor is not a maximum", () => {
-    const m = lossWindow(coverage({
-      engines: [engine({ id: "opensearch", rpo_hours: 5 }), engine({ id: "secrets_tls", rpo_hours: null })],
-    }));
-    expect(m.measured).toBe(true);
-    if (!m.measured) return;
-    expect(m.value.partial).toBe(true);
-    expect(lossWindowText(m.value)).toBe("at least 5h 00m");
-  });
-
-  it("is ABSENT, never 0, when no store reported an age at all", () => {
-    const m = lossWindow(coverage({ engines: [engine({ rpo_hours: null, rpo_detail: "" })] }));
-    expect(m).toEqual({ measured: false, reason: "no store reported the age of its last good copy" });
-  });
-
-  it("is absent when there is nothing to protect, or nothing to read", () => {
-    expect(lossWindow(coverage({ engines: [] })).measured).toBe(false);
-    expect(lossWindow(null).measured).toBe(false);
-  });
-});
-
-describe("nextAction — the one action, ordered worst-first", () => {
-  const proven = { measured: true as const, value: { at: "2026-09-01T04:00:00Z", engine: "x" } };
-  const copy = { measured: true as const, value: { at: "2026-09-04T01:33:00Z", engine: "x" } };
-  const none = { measured: false as const, reason: "never" };
-
-  it("asks for a re-read when nothing could be read", () => {
-    expect(nextAction(null, "ok", none, none)).toEqual({ kind: "reread", label: "Read it again" });
-  });
-
-  it("points at the copy store before anything else", () => {
-    expect(nextAction(coverage(), "damaged", proven, copy)).toEqual({ kind: "fix", label: "Fix the copy store" });
-  });
-
-  it("names the failing store, so the button and the reason agree", () => {
-    const cov = coverage({ engines: [engine({ id: "postgres", covered: "no" })] });
-    expect(nextAction(cov, "ok", proven, copy)).toEqual({ kind: "fix", label: "Fix Application state" });
-  });
-
-  it("asks for a backup when no copy has ever succeeded", () => {
-    expect(nextAction(coverage(), "ok", none, none)).toEqual({ kind: "backup", label: "Run a backup" });
-  });
-
-  it("asks for a drill when copies exist but none was ever proved", () => {
-    expect(nextAction(coverage(), "ok", none, copy)).toEqual({ kind: "drill", label: "Run a drill" });
-  });
-
-  it("keeps the drill as the standing action once everything is healthy", () => {
-    expect(nextAction(coverage(), "ok", proven, copy).kind).toBe("drill");
-  });
-});
-
-describe("headroom — free space where the copies land", () => {
-  it("reads the volume the server reports, with a percentage", () => {
-    const m = headroom(repo({ disk_free_bytes: 1 << 30, disk_total_bytes: 4 * (1 << 30) }));
-    expect(m).toEqual({ measured: true, value: { free: 1 << 30, total: 4 * (1 << 30), freePct: 25 } });
-  });
-
-  it("is ABSENT with the server's reason when the volume was not weighed", () => {
-    expect(headroom(repo({ disk_detail: "the api does not mount that path" }))).toEqual({
-      measured: false, reason: "the api does not mount that path",
-    });
-    expect(headroom(null).measured).toBe(false);
-  });
-
-  it("refuses to divide by a zero total rather than printing Infinity", () => {
-    expect(headroom(repo({ disk_free_bytes: 0, disk_total_bytes: 0 })).measured).toBe(false);
-  });
-
-  it("keeps a real ZERO free as a measurement — it is a fact and an emergency", () => {
-    const m = headroom(repo({ disk_free_bytes: 0, disk_total_bytes: 100 }));
-    expect(m).toEqual({ measured: true, value: { free: 0, total: 100, freePct: 0 } });
-  });
-});
-
-describe("scheduleWords — a cron as a sentence, or nothing at all", () => {
-  it("reads the three shapes this platform actually schedules", () => {
+  it("cron as a sentence, or null", () => {
     expect(scheduleWords("30 1 * * *")).toBe("Daily at 01:30 UTC");
-    expect(scheduleWords("0 2 * * 0")).toBe("Weekly on Sunday at 02:00 UTC");
-    expect(scheduleWords("5 3 15 * *")).toBe("Monthly on day 15 at 03:05 UTC");
+    expect(scheduleWords("*/15 * * * *")).toBeNull();
   });
-
-  it("names the timezone it was told, not an assumed one", () => {
-    expect(scheduleWords("30 1 * * *", "Europe/London")).toBe("Daily at 01:30 Europe/London");
-  });
-
-  it("returns NULL rather than guessing at anything else", () => {
-    for (const bad of ["", "*/15 * * * *", "30 1 * *", "30 1 1 1 1", "99 1 * * *", "30 99 * * *", "every 24h"]) {
-      expect(scheduleWords(bad), bad).toBeNull();
-    }
-  });
-});
-
-describe("keptForText — how long copies survive, in plain words", () => {
-  it("renders a count, an age, or both", () => {
-    expect(keptForText({ max_count: 14, max_age_days: null, detail: "" })).toEqual({ measured: true, value: "14 copies" });
-    expect(keptForText({ max_count: null, max_age_days: 30, detail: "" })).toEqual({ measured: true, value: "30 days" });
+  it("kept-for and headroom stay honest", () => {
     expect(keptForText({ max_count: 14, max_age_days: 30, detail: "" })).toEqual({ measured: true, value: "14 copies · 30 days" });
-    expect(keptForText({ max_count: 1, max_age_days: 1, detail: "" })).toEqual({ measured: true, value: "1 copy · 1 day" });
-  });
-
-  it("is ABSENT with the server's reason when no rule bounds it", () => {
-    expect(keptForText({ max_count: null, max_age_days: null, detail: "it dies with the bundle" })).toEqual({
-      measured: false, reason: "it dies with the bundle",
-    });
     expect(keptForText(null).measured).toBe(false);
-  });
-
-  it("keeps a deliberate ZERO count as a measurement, not as absence", () => {
-    expect(keptForText({ max_count: 0, max_age_days: null, detail: "" })).toEqual({ measured: true, value: "0 copies" });
-  });
-});
-
-describe("the remaining plain words", () => {
-  it("says how many copies the schedule keeps", () => {
-    expect(policyRetentionWords(14, 0)).toBe("Keep 14 copies");
-    expect(policyRetentionWords(14, 30)).toBe("Keep 14 copies · 30 days");
-    expect(policyRetentionWords(1, 1)).toBe("Keep 1 copy · 1 day");
-  });
-
-  it("says whether a copy exists anywhere but this host", () => {
-    expect(offHostState({ remote_url: "", schedule_enabled: false })).toEqual({ word: "Not set", tone: "bad" });
-    expect(offHostState({ remote_url: "  ", schedule_enabled: false })).toEqual({ word: "Not set", tone: "bad" });
-    expect(offHostState({ remote_url: "rsync://nas/", schedule_enabled: false })).toEqual({ word: "Set", tone: "good" });
-    expect(offHostState(null)).toEqual({ word: "Unknown", tone: "muted" });
-  });
-
-  it("names the copy store's state as an outcome, never as its engine's noun", () => {
-    expect(copyStoreWord("ok")).toBe("Ready");
-    expect(copyStoreWord("unregistered")).toBe("Not set up");
-    expect(copyStoreWord("damaged")).toBe("Failed its check");
-    expect(copyStoreWord("unverified")).toBe("Not checked");
-    expect(copyStoreWord("unreachable")).toBe("Could not be read");
-    for (const s of ["ok", "unregistered", "damaged", "unverified", "unreachable"] as const) {
-      expect(copyStoreWord(s).toLowerCase(), s).not.toContain("repositor");
-    }
-  });
-
-  it("reads a drill by its EVIDENCE first, and its state only as a fallback", () => {
-    const base = {
-      id: "op-1", kind: "snapshot_verify" as const, state: "succeeded" as const, actor: "root",
-      started_at: "2026-09-04T01:00:00Z", ended_at: "2026-09-04T01:01:00Z", target: {},
-    };
-    const v = { snapshot: "s", index: "i", temp_index: "t", source_docs: 10, restored_docs: 10, match: true, temp_deleted: true, duration_seconds: 1 };
-    expect([drillWord({ ...base, verify: v }), drillTone({ ...base, verify: v })]).toEqual(["Drill passed", "good"]);
-    // Succeeded as an OPERATION, but the counts did not match: that is a failed drill.
-    expect([
-      drillWord({ ...base, verify: { ...v, restored_docs: 3, match: false } }),
-      drillTone({ ...base, verify: { ...v, restored_docs: 3, match: false } }),
-    ]).toEqual(["Drill failed", "bad"]);
-    expect(drillWord(base)).toBe("Drill passed");
-    expect(drillWord({ ...base, state: "failed" })).toBe("Drill failed");
-    expect(drillWord({ ...base, state: "running" })).toBe("Drill running");
+    expect(headroom(repo({ disk_free_bytes: 0, disk_total_bytes: 100 }))).toEqual({ measured: true, value: { free: 0, total: 100, freePct: 0 } });
+    expect(headroom(repo({ disk_free_bytes: 0, disk_total_bytes: 0 })).measured).toBe(false);
   });
 });

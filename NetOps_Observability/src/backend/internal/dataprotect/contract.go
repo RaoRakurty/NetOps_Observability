@@ -93,14 +93,19 @@ type SnapshotView struct {
 	SizeDetail string `json:"size_detail"`
 	// RestorableVerified is the probe verdict: true = a restore of this snapshot
 	// was actually performed and doc counts matched; false = a probe RAN and did
-	// not match; nil = UNPROVEN — either never probed, or probed and the probe
-	// could not be run to a comparison (RestorableDetail says which, and a
-	// could-not-run is retried). "Unproven" is NOT "fine", and a probe that
+	// not match; nil = UNPROVEN — never probed, probed and the probe could not
+	// be run to a comparison (retried), or restored with no fair source to
+	// compare against (RestorableDetail and RestorableOutcome say which). "Unproven" is NOT "fine", and a probe that
 	// never ran is deliberately NOT reported as a failed verification: the two
 	// send an operator down completely different roads.
 	RestorableVerified   *bool  `json:"restorable_verified"`
 	RestorableVerifiedAt string `json:"restorable_verified_at,omitempty"` // RFC3339 UTC
 	RestorableDetail     string `json:"restorable_detail"`
+	// RestorableOutcome is the same verdict as a CLOSED code the GUI words for
+	// itself: "never" (no probe has touched it) or one of the VerifyOutcome*
+	// codes. A not_comparable or could_not_run outcome leaves
+	// RestorableVerified nil — neither is a failed restore.
+	RestorableOutcome string `json:"restorable_outcome"`
 }
 
 // SnapshotListView is GET /api/system/backup/snapshots/list.
@@ -137,16 +142,41 @@ type OperationTarget struct {
 	RenamePrefix string   `json:"rename_prefix,omitempty"` // restore only
 }
 
+// Restorability-probe outcomes (VerifyResult.Outcome). A CLOSED vocabulary,
+// and the reason it exists (2026-12-09): the page printed "Drill failed" for
+// every result whose `match` was false, and three very different things set it
+// false — the counts genuinely differed, the probe could not run at all, and
+// the probe ran but had no fair source to compare with. Only the first is a
+// failed restore test.
+const (
+	// VerifyOutcomePass — restored, and the doc count equals the live source.
+	VerifyOutcomePass = "pass"
+	// VerifyOutcomeMismatch — restored, and the counts DIFFER: a real failure.
+	VerifyOutcomeMismatch = "mismatch"
+	// VerifyOutcomeCouldNotRun — the probe never reached a comparison (the
+	// inventory was unreadable, the restore call failed, the cluster was
+	// restarting). Not evidence about the copy either way; retried, bounded.
+	VerifyOutcomeCouldNotRun = "could_not_run"
+	// VerifyOutcomeNotComparable — the restore worked, but no index in the
+	// snapshot was a fair comparison: none still exists live, or every one that
+	// does is dated on or after the snapshot day and may still be taking writes.
+	VerifyOutcomeNotComparable = "not_comparable"
+)
+
 // VerifyResult is the restorability probe's evidence. It is deliberately the
 // counts, not a boolean: "the restore returned 200" is not proof, matching doc
 // counts against the live source is.
 type VerifyResult struct {
-	Snapshot        string `json:"snapshot"`
-	Index           string `json:"index"`      // the index that was probed (smallest by doc count)
-	TempIndex       string `json:"temp_index"` // the disposable target it was restored into
-	SourceDocs      int64  `json:"source_docs"`
-	RestoredDocs    int64  `json:"restored_docs"`
-	Match           bool   `json:"match"`
+	Snapshot     string `json:"snapshot"`
+	Index        string `json:"index"`      // the index that was probed (smallest by doc count)
+	TempIndex    string `json:"temp_index"` // the disposable target it was restored into
+	SourceDocs   int64  `json:"source_docs"`
+	RestoredDocs int64  `json:"restored_docs"`
+	// Match is kept for older clients and is DERIVED: true exactly when
+	// Outcome is VerifyOutcomePass. Read Outcome.
+	Match bool `json:"match"`
+	// Outcome is one of the VerifyOutcome* codes.
+	Outcome         string `json:"outcome"`
 	TempDeleted     bool   `json:"temp_deleted"`
 	DurationSeconds int    `json:"duration_seconds"`
 	Detail          string `json:"detail,omitempty"`
@@ -351,7 +381,99 @@ type EngineCoverage struct {
 	RPOTargetDetail string   `json:"rpo_target_detail"`
 
 	Detail string `json:"detail,omitempty"`
+
+	// ── state codes (2026-12-09) ────────────────────────────────────────────
+	// Closed codes the GUI words for itself; the prose fields above stay for
+	// the detail disclosures and for API readers. The server decides the
+	// state; the page owns the sentence.
+
+	// CopyState is the newest copy's standing: never | ok | partial | stale |
+	// failed | unknown | not_applicable. "partial" is a copy that landed with
+	// part of the store missing (ClickHouse tables over the size ceiling ship
+	// as schema only). "stale" is a good copy older than the target allows.
+	CopyState string `json:"copy_state"`
+	// VerifyState is the newest restore test: never | pass | fail |
+	// could_not_run | not_comparable | not_applicable. Only "fail" is a failed
+	// restore test. not_applicable is a store no restore test exists for
+	// (device configuration versions).
+	VerifyState string `json:"verify_state"`
+	// VerifyAt is when VerifyState was established (RFC3339 UTC); empty for
+	// "never".
+	VerifyAt string `json:"verify_at,omitempty"`
+	// ScheduleState is whether copies are being taken: on | off |
+	// off_by_choice | not_applied | apply_failed. "off_by_choice" is a schedule
+	// a named person deliberately stopped with a recorded reason (the three
+	// ScheduleOff* fields). "not_applied" is a schedule stored here that no
+	// host applier has picked up (no fresh heartbeat); "apply_failed" is one
+	// the host applier tried and could not install.
+	ScheduleState     string `json:"schedule_state"`
+	ScheduleOffBy     string `json:"schedule_off_by,omitempty"`
+	ScheduleOffAt     string `json:"schedule_off_at,omitempty"` // RFC3339 UTC
+	ScheduleOffReason string `json:"schedule_off_reason,omitempty"`
+	// Where is where the newest copy lives: none | this_host | second_disk |
+	// off_host_pending | off_host | off_host_verified. off_host_pending is a
+	// destination configured that no run has yet delivered to; off_host_verified
+	// is a copy re-checksummed AT the destination.
+	Where string `json:"where"`
+	// Components is the per-store verdict inside the system bundle, on the
+	// system_bundle row only, in a fixed order (postgres, clickhouse,
+	// victoriametrics, secrets_tls). Never nil on that row.
+	Components []CoverageComponent `json:"components,omitempty"`
+	// Devices / DevicesFailing are the device_configs row's fleet counts:
+	// devices with any recorded capture, and those whose NEWEST capture failed
+	// (tracker 247). Nil on every other row, and nil there too when the
+	// version register could not answer.
+	Devices        *int `json:"devices,omitempty"`
+	DevicesFailing *int `json:"devices_failing,omitempty"`
 }
+
+// CoverageComponent is one store's verdict inside the newest system bundle.
+type CoverageComponent struct {
+	// ID is the store's coverage-row id (postgres | clickhouse |
+	// victoriametrics | secrets_tls).
+	ID string `json:"id"`
+	// State is ok | partial | failed | skipped | unknown | never.
+	State string `json:"state"`
+}
+
+// Copy / verify / schedule / where / component state codes. Closed
+// vocabularies — a GUI switch over any of them is total.
+const (
+	CopyNever         = "never"
+	CopyOK            = "ok"
+	CopyPartial       = "partial"
+	CopyStale         = "stale"
+	CopyFailed        = "failed"
+	CopyUnknown       = "unknown"
+	CopyNotApplicable = "not_applicable"
+
+	VerifyNever         = "never"
+	VerifyPass          = "pass"
+	VerifyFail          = "fail"
+	VerifyCouldNotRun   = "could_not_run"
+	VerifyNotComparable = "not_comparable"
+	VerifyNotApplicable = "not_applicable"
+
+	ScheduleOn          = "on"
+	ScheduleOff         = "off"
+	ScheduleOffByChoice = "off_by_choice"
+	ScheduleNotApplied  = "not_applied"
+	ScheduleApplyFailed = "apply_failed"
+
+	WhereNone            = "none"
+	WhereThisHost        = "this_host"
+	WhereSecondDisk      = "second_disk"
+	WhereOffHostPending  = "off_host_pending"
+	WhereOffHost         = "off_host"
+	WhereOffHostVerified = "off_host_verified"
+
+	ComponentOK      = "ok"
+	ComponentPartial = "partial"
+	ComponentFailed  = "failed"
+	ComponentSkipped = "skipped"
+	ComponentUnknown = "unknown"
+	ComponentNever   = "never"
+)
 
 // ExternalMechanism is a scheduled job that touches this host's data but is NOT
 // owned by the product — a host cron the operator installed. The page shows it
@@ -367,8 +489,13 @@ type ExternalMechanism struct {
 
 // BackupCoverageView is GET /api/system/backup/coverage.
 type BackupCoverageView struct {
-	GeneratedAt time.Time           `json:"generated_at"`
-	Engines     []EngineCoverage    `json:"engines"`  // never nil
-	External    []ExternalMechanism `json:"external"` // never nil
-	Detail      string              `json:"detail,omitempty"`
+	GeneratedAt time.Time        `json:"generated_at"`
+	Engines     []EngineCoverage `json:"engines"` // never nil
+	// External is kept for older clients and is ALWAYS EMPTY (2026-12-09). It
+	// was a hard-coded list of host jobs the api cannot actually see, and part
+	// of it was wrong (it called a 10-minute cron "weekly"). A list the product
+	// cannot measure is not evidence; the host applier's own heartbeat
+	// (EngineCoverage.ScheduleState) replaces the one entry that mattered.
+	External []ExternalMechanism `json:"external"` // never nil, always empty
+	Detail   string              `json:"detail,omitempty"`
 }

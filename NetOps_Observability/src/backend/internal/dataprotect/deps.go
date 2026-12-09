@@ -165,13 +165,26 @@ type DeviceConfigFacts struct {
 	Failed      int64
 	Pruned      int64
 	HasCounters bool
+
+	// LastSuccess / LastFailure are the newest successful and failed captures
+	// across the fleet, read from the version register (so they survive an api
+	// restart). Devices / DevicesFailing count devices with any recorded
+	// attempt and those whose NEWEST attempt failed (tracker 247: a dead
+	// credential on part of the fleet must be visible while the rest succeed).
+	// HasCaptureTimes is false when the register could not answer — the row
+	// then says "not measured", never "never captured".
+	LastSuccess     time.Time
+	LastFailure     time.Time
+	Devices         int
+	DevicesFailing  int
+	HasCaptureTimes bool
 }
 
 // DeviceConfigSource yields the config-backup module's coverage facts.
 // ok=false means the module is OFF, which is a first-class answer
 // (covered="not_applicable"), not a measurement failure.
 type DeviceConfigSource interface {
-	Facts() (DeviceConfigFacts, bool)
+	Facts(ctx context.Context) (DeviceConfigFacts, bool)
 }
 
 // ── Deps ────────────────────────────────────────────────────────────────────
@@ -247,6 +260,13 @@ type Deps struct {
 	// ProbeInterval is the minimum spacing between probes
 	// (SNAPSHOT_PROBE_INTERVAL). Optional (<= 0 uses DefaultProbeInterval).
 	ProbeInterval time.Duration
+	// ApplierHeartbeatPath is the file the HOST-side backup applier stamps on
+	// every run (BACKUP_APPLIER_HEARTBEAT; written by scripts/stack-watchdog.sh
+	// and scripts/backup-applier-tick.sh). It is how the page tells "the daily
+	// backup is on and the host enforces it" apart from "the daily backup is on
+	// and nothing on the host is running it". Empty = never readable, which
+	// reads exactly like an absent heartbeat.
+	ApplierHeartbeatPath string
 }
 
 // normalize fills the documented fallbacks. It never invents an interface the

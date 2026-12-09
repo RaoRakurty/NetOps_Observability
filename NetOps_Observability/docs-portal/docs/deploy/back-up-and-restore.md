@@ -1,6 +1,6 @@
 ---
 title: Back up and restore
-description: Configure search-tier snapshots and an off-host full backup from the Data Protection page, prove a restore works with the drill, and restore for real.
+description: Read the Data Protection status page, set up the off-host daily backup in three steps, prove a restore works, and restore for real.
 page_type: task
 sidebar_position: 11
 ---
@@ -16,40 +16,47 @@ That default is deliberate. A nightly full backup on the same disk fills the vol
 - Platform administrator rights. The data-protection surface is platform-global, not per tenant.
 - An off-host destination: an absolute path to a separately mounted device, or an `rsync://`, `s3://`, `gs://`, `file://`, `b2://` or `azure://` URL.
 - A transport the host can run: `rsync`, `rclone`, `scp`, `aws`, `gsutil`, `b2`, `azcopy` or `cp`, with bare flags only.
-- Shell access on the host for the restore drill.
+- Shell access on the host for the appliance backup's test restore.
 
 ## Steps
 
 1. Go to **Platform → Security → Data Protection**.
 
-2. Read the card at the top before changing anything. The page answers one question — *can this appliance be recovered, and how much would be lost?* — and the card carries the answer (**Recoverable: Yes / Not yet / Unknown**), the age of the last good copy, what an outage right now would cost, the last drill, and the one action that matters. Every value is computed live from the contract, never stored, so an unregistered repository or an absent remote reads as a problem rather than as a blank. **Recoverable: Yes** requires a restore somebody actually proved with a drill; an unreadable read answers **Unknown**, never green.
+2. Read the headline before changing anything. It is one of four words — **Protected**, **At risk**, **Not protected** or **Off by choice** — with one sentence saying why, one button for the next step, and the line *If this host were lost now, you would lose: …*. A store that has never been copied is named there ("Everything in Metrics history — never copied"), never skipped. **Protected** needs recent copies, an appliance backup kept off this host and verified there, and passed test restores; an unreadable status reads **Unknown**, never green.
 
-3. Check the schedule and the retention in **Protect**. They are two plain lines with an **Edit** beside each; copies are on by default, daily, with a retention count. Turning the schedule off asks for a reason first and records it, so a stopped schedule can never look like an accident.
+3. If the appliance has never been backed up, the page shows three numbered steps. Follow them in order:
 
-4. Set the off-host remote and the push command. On the page that is the **Off-host copy** line in Protect; its **Edit** opens the destination, the push command, the schedule and how many copies the host keeps.
+   1. **Set the off-host destination** — an absolute path to a separately mounted device, or an `rsync://`, `s3://`, `gs://`, `file://`, `b2://` or `azure://` URL.
+   2. **Turn on the daily backup** — 02:30 host time by default; **More settings** in the same form changes the time, the transfer command and how many copies the host keeps.
+   3. **Run a test restore** — see step 6.
 
-   ```
-   BACKUP_REMOTE="rsync://backup.example.com/correlix/"
-   BACKUP_PUSH="rsync -a"
-   ```
+4. Make sure something on the host puts the daily backup into effect. The api runs in a container and cannot write the host's schedule, so a host-side applier does it within a minute of every change. The stack watchdog does it when it is installed; otherwise re-run the installer and answer **yes** when it offers to run the daily backup (unattended: `python3 scripts/install.py --backup-applier=yes`; `--backup-applier=no` removes it, and so does uninstalling). Until an applier is running, the page says **On · not running on the host** and the headline reads **At risk**.
 
-   You can set the same values directly in `deployment/docker/.env`.
+5. If you keep the daily backup off on purpose — a development lab, for example — say why in the **Why is it off?** box of the same form. The page then reads **Off by choice**, with who turned it off, when, and the reason, in grey rather than red.
 
-5. Enable the scheduled full backup. The default schedule is `30 2 * * *`, which is 02:30 daily.
+6. Prove a restore works. The status table's **Last test restore** column has one fixed word per state:
 
-6. Prove the restore works. **Recover → Run a drill** does it from the console against the newest good copy and records the result in the drill history there. From a shell, the drill writes a canary into each live store, backs it up through the real path, restores into a disposable empty container, and asserts the canary came back with the correct content.
+   | Word | Meaning |
+   |---|---|
+   | **Never run** (grey) | No test restore has been done. |
+   | **Passed … ago** (green) | A real restore was compared with the live data and matched. |
+   | **Failed** (red) | A real restore did NOT match. Act on this one. |
+   | **Couldn't run** (amber) | The test never got as far as comparing — the search tier was restarting, for example. It is retried automatically and is not a failure. |
+   | **Not comparable** (amber) | The restore worked, but nothing in that copy could be compared fairly with live data (the only indices left were still taking writes). |
+
+   For **log & event search copies**, **Run a test restore** does it from the page: it restores the smallest index dated *before* the copy was taken into a throwaway name, compares the record count with the live index, and deletes the throwaway. For the **appliance backup**, the test runs on the host and restores the newest backup into throwaway copies of each store:
 
    ```bash
-   scripts/restore-drill.sh
+   scripts/backup-drill.sh
    ```
 
-   Restrict it to one store with `--stores pg`, and keep the scratch containers for inspection with `--keep`.
+   Its result appears on the page when it finishes.
 
-7. Re-run the drill after any change to the backup path, and periodically as a disaster-recovery exercise. A backup that has never been restored is a hypothesis.
+7. Re-run the test restore after any change to the backup path, and periodically as a disaster-recovery exercise. A backup that has never been restored is a hypothesis.
 
 ## Result
 
-The answer card reads **Recoverable: Yes** with the drill's timestamp beside it, **Protect** shows the off-host copy as **Set** and the schedule as a sentence ("Daily at 01:30 UTC"), and the drill result is at the top of **Recover**. The evidence behind all of that — the per-store matrix with its schedules, sizes, destinations and objectives; the list of copies you can restore from; the audit trail; and the measured bytes on disk — sits one disclosure down under **Per-store details**, **Restore from a copy**, **Activity** and **Bytes by store**. The snapshot policy reads back through the API:
+The headline reads **Protected**. The status table has three rows — **Appliance backup** (with chips for the settings, flows, metrics and secrets it carries; a chip reads **Partial** when part of that store was copied as structure only), **Log & event search copies** and **Device configurations** — and each row shows its last good copy, its age against its target, its last test restore, where it is kept and its next step. **Settings** holds the three switches, each with **Edit**. Restore points sit behind **Restore…**, and **Activity** lists what ran, with repeated attempts of the same thing as one entry. Measured bytes on disk are on **Platform → Tools → Stack Health**. The snapshot policy reads back through the API:
 
 ```bash
 curl -s -H "Authorization: Bearer $TOKEN" \
@@ -96,7 +103,7 @@ curl -s -H "Authorization: Bearer $TOKEN" \
 }
 ```
 
-That response is an honest one, and worth reading closely. The search tier has a registered repository and a snapshot, but the newest is 184 hours old, there is no off-host copy, and `on_host_only_warning` is true. Backups and primary data share a disk, so one disk failure loses both. On the page that same state reads **Recoverable: Not yet**, with **Would lose: at least 7d 16h** and **Off-host copy: Not set**.
+That response is an honest one, and worth reading closely. The search tier has a registered repository and a snapshot, but the newest is 184 hours old, there is no off-host copy, and `on_host_only_warning` is true. Backups and primary data share a disk, so one disk failure loses both. On the page that same state reads **At risk**, with the search copies row **Stale** and **Off-host destination: Not set**.
 
 ## Two behaviours that will surprise you if nobody says them
 
@@ -106,7 +113,7 @@ That response is an honest one, and worth reading closely. The search tier has a
 cannot enable the scheduled backup without an off-host remote — a local-only nightly backup fills the disk it needs
 ```
 
-Set `BACKUP_REMOTE` first, then enable the schedule.
+Set the off-host destination first, then turn on the daily backup.
 
 **A scheduled backup with no run report renders as "never ran / not reporting", never as blank.** The status carries the full-backup component's last run, read from the report the backup script writes. When the schedule is enabled and no report exists, the page says so:
 
@@ -140,7 +147,7 @@ scripts/backup.sh /var/backups/netops/$(date +%F).tar.zst
 
 It records `PASS` or `FAIL` per component in a manifest inside the tarball and exits non-zero if any component failed. A backup job that cannot fail is not a backup job. `--verify` re-reads a tarball's manifest and fails if it records a failure or is missing an artifact.
 
-The backend stores your intent in its own state, and a host-side applier enforces it: it writes `BACKUP_REMOTE` into `.env` and installs or removes the backup cron entry. The split exists because the backend runs in a container and cannot write the host crontab. The applier runs automatically from the watchdog cron whenever the stored intent is newer than its last-applied stamp, so a change made in the console is live on the host within a minute.
+The backend stores your intent in its own state, and a host-side applier enforces it: it writes `BACKUP_REMOTE` into `.env` and installs or removes the backup cron entry. The split exists because the backend runs in a container and cannot write the host crontab. The applier runs every minute — from the watchdog cron, or from the line `install.py --backup-applier=yes` adds — applies the stored intent whenever it is newer than its last-applied stamp, and stamps a heartbeat the page reads, so a change made in the console is live on the host within a minute and a schedule nothing enforces is shown as such. Run only one applier per host: whichever stamped the heartbeat in the last three minutes keeps the role, and the other steps aside.
 
 ## Restoring for real
 
@@ -152,7 +159,7 @@ The backend stores your intent in its own state, and a host-side applier enforce
 6. Bring the stack up against the restored volumes.
 7. Run `scripts/restore-drill.sh` to confirm the result, and `bash scripts/deploy-qualify.sh` to confirm the pipeline is working.
 
-Definitions for anything on the page — what decides the verdict, what "Would lose" measures, why an off-host copy matters, how long copies are kept — are behind the `(i)` beside each label: it asks Iris, which answers from the authored file and cites it.
+Definitions for anything on the page — what decides the headline, what "would lose" measures, why an off-host copy matters, how long copies are kept — are behind the `(i)` beside each label: it asks Iris, which answers from the authored file and cites it.
 
 ## Known gaps, stated rather than hidden
 

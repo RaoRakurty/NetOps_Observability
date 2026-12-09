@@ -127,6 +127,9 @@ func (s *Service) HandleConfig(w http.ResponseWriter, r *http.Request) {
 			if clean.RetainCount == nil {
 				clean.RetainCount = prev.RetainCount
 			}
+			// The bundle schedule's deliberate-stop record: WHO and WHEN are
+			// always this caller's token and the server clock, never the body.
+			carryScheduleStop(&clean, *prev, caller.Subject, clean.UpdatedAt)
 			*prev = clean
 			return nil
 		})
@@ -150,6 +153,9 @@ func (s *Service) HandleConfig(w http.ResponseWriter, r *http.Request) {
 				// distinct state it is rather than as a zero that would read as
 				// "pruning off".
 				"retain_count": auditRetain(clean.RetainCount),
+				// A deliberate stop is a data-protection decision with a
+				// named owner; the trail carries the reason as stored.
+				"schedule_disabled_reason": clean.ScheduleDisabledReason,
 			},
 		})
 		if putErr != nil {
@@ -511,11 +517,14 @@ func (s *Service) handleSnapshotAction(w http.ResponseWriter, r *http.Request, c
 					o.Target.Snapshot = res.Snapshot
 				}
 			})
-			if err != nil {
-				return err
-			}
-			if !res.Match {
-				return jsonError("restorability probe did NOT match: " + res.Detail)
+			// The same mapping the scheduled probe uses: only a probe that
+			// could not run, or one whose counts genuinely differ, fails the
+			// operation. A not-comparable restore ran to completion.
+			if state, msg := verifyOperationOutcome(res, err); state == OpStateFailed {
+				if err != nil {
+					return err
+				}
+				return jsonError(msg)
 			}
 			return nil
 		}
