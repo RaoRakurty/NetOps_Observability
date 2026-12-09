@@ -10,8 +10,7 @@
 // receiver and both Vector tiers no longer emit or forward the field, but stored
 // documents only leave when retention ages them out. Every path that serves
 // `_source` therefore strips here: the interactive log search, every export mode
-// (sync and queued), the pipeline debugger's store and bus stages, and the
-// quarantine restore.
+// (sync and queued), and the quarantine restore.
 //
 // The strip is unconditional. It names no signal, index or vendor and makes no
 // exception for a value such as "public", so a read that spans index families
@@ -47,13 +46,6 @@ import (
 
 // TrapCommunityField is the document key that held the v1/v2c community.
 const TrapCommunityField = "snmp_community"
-
-// redactedText replaces the key and value in ScrubText's output.
-const redactedText = `"` + TrapCommunityField + `":"[REDACTED]"`
-
-// quotedCommunityValue matches the key and its string value in serialized JSON,
-// including a value cut short by an excerpt limit (no closing quote).
-var quotedCommunityValue = regexp.MustCompile(`"` + TrapCommunityField + `"\s*:\s*"(?:[^"\\]|\\.?)*"?`)
 
 // ValueMasker masks known credential values by value (internal/credscrub). It
 // never reveals which values it holds: MayHold only gates the parse, and
@@ -275,14 +267,6 @@ func StripSearchResponse(raw []byte, vm ValueMasker) ([]byte, error) {
 	}
 	top["hits"] = inner
 	return encode(top)
-}
-
-// ScrubText replaces the field's value in serialized JSON that is handled as
-// text, such as a bus record excerpt that may be cut short and so cannot be
-// parsed. Every other byte is kept: the pipeline debugger's own redaction runs over
-// the excerpt and marks what it hid, so masking here would hide that from its reader.
-func ScrubText(s string) string {
-	return quotedCommunityValue.ReplaceAllString(s, redactedText)
 }
 
 // encode marshals without HTML escaping, so a stripped document differs from

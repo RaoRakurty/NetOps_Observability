@@ -142,7 +142,7 @@ func TestTenantIDExcludeCondForNamesOnlyRestrictedTenants(t *testing.T) {
 // SCOPE OF THIS GUARD, stated so the next reader does not over-trust it: it
 // sweeps package backend, which is where the chokepoint lives and where every
 // bypass found so far lived (the manual ticket path, the Active Verification
-// subresource, the pipeline debugger's Deps hook). It does NOT reach the
+// subresource, the since-removed pipeline debugger's Deps hook). It does NOT reach the
 // subpackages, and there is exactly one derivation out there today —
 // pathgraph.ScopeFor, which package pathgraph cannot avoid because it cannot
 // import package backend to reach the chokepoint. That one is covered a

@@ -1151,46 +1151,6 @@ var routeIsolationLedger = map[string]string{
 	// tenant's devices are logged in to, §3a rule 3). config_sync_isolation_test.go.
 	"/api/config/sync-settings": "globalRef",
 	"/api/openapi.json":         "public",
-	// Pipeline debugger (docs/design/PIPELINE_DEBUGGER_2026-09-04.md §4). All
-	// five are PLATFORM plumbing, requirePlatformAdmin (s.debugAuthz), NOT
-	// requireAdmin: a trace injects a marked synthetic record into the stack's
-	// own ingress and reads it back out of the SHARED stores, and a log-level
-	// change alters every tenant's service. A tenant/org admin holds full
-	// administration:admin, so a scope-blind gate here would be a privilege
-	// leak (§3a rule 3), which is why these are not "scoped".
-	//
-	// The `tenant` selector on /api/debug/trace and /api/debug/stage NARROWS a
-	// cross-tenant principal (the as_tenant shape) and can never widen a scoped
-	// one: effectiveTenant refuses a request naming a tenant other than the
-	// caller's own, and the trace status route 404s a marker outside the
-	// caller's scope rather than confirming it exists. Proven by
-	// internal/pipedebug/http_test.go.
-	"/api/debug/trace":    "platform",
-	"/api/debug/trace/":   "platform",
-	"/api/debug/loglevel": "platform",
-	"/api/debug/stage/":   "platform",
-	// The parser decision-trace switch is platform for a second, stronger
-	// reason than the gate: the filter it arms is ONE process-global needle
-	// inside the traced services (internal/parsetrace), so an armed marker
-	// records the parse decisions of EVERY tenant's records that match it.
-	// There is no per-tenant instance of it to scope, and inventing one would
-	// be a lie about what the switch does. Hence platform-admin-only, bounded
-	// (30-minute hard cap) and auto-disarming, and the audit trail records the
-	// needle's LENGTH rather than the needle (a message fragment is a
-	// customer's log line, §8). Gate + grammar + PII tests:
-	// internal/pipedebug/w2_test.go.
-	"/api/debug/parsemarker": "platform",
-	// The session viewer (W3). PLATFORM for the same reason as the trace that
-	// writes them, and one more: a session directory holds the per-module log
-	// files of whatever the trace crossed, so a single module file can carry a
-	// tenant's own log line. The routes are requirePlatformAdmin, every read is
-	// audited, the id and the module name are closed grammars before any path
-	// is joined, and a session whose manifest names another tenant is a 404 to
-	// a scoped principal — the same 404 an absent one gets, so an id's
-	// existence is never confirmed to a caller who may not read it (§3a rule
-	// 1). Proven by internal/pipedebug/sessions_test.go.
-	"/api/debug/sessions":  "platform",
-	"/api/debug/sessions/": "platform",
 
 	// Discovered-site adoption (2026-11-20): the plan is built over the
 	// caller's visible devices in its OWN tenant (the cross-tenant view must

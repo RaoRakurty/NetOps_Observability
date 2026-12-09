@@ -305,7 +305,7 @@ func cutAtLastGap(s string) (before, after string, ok bool) {
 // offset on a strings.ToLower COPY, which is not length-preserving, and then
 // slicing the ORIGINAL — was found in more than one package: it panicked this
 // parser on device output carrying U+023A/U+023E or invalid UTF-8, and it
-// leaked a bearer token out of the pipeline debugger's redactor. One
+// leaked a bearer token out of the (since removed) pipeline debugger's redactor. One
 // implementation, one set of tests, no second chance to get it wrong. Read
 // internal/asciifold for the full rationale.
 func asciiFoldIndex(s, marker string) int { return asciifold.Index(s, marker) }
