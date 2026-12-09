@@ -17,6 +17,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -246,10 +247,6 @@ func TestSeverityCountsFollowTheRoutineToggle(t *testing.T) {
 	if strings.Contains(jsonOf(b["filter"]), "routine_mgmt") || !strings.Contains(jsonOf(b["filter"]), `"tenant_id":"acme"`) {
 		t.Errorf("scope filter changed: %s", jsonOf(b["filter"]))
 	}
-	// The scope's own must_not members (the synthetic-debug exclusion) are kept.
-	if !strings.Contains(jsonOf(b["must_not"]), "match_phrase") {
-		t.Errorf("the scope's must_not members were lost: %s", jsonOf(b["must_not"]))
-	}
 	if out := decodeSeverity(t, w); out.RoutineMgmtIncluded == nil || *out.RoutineMgmtIncluded {
 		t.Errorf("routine_mgmt_included = %v, want false", out.RoutineMgmtIncluded)
 	}
@@ -267,6 +264,36 @@ func TestSeverityCountsFollowTheRoutineToggle(t *testing.T) {
 	s.handleLogsSeverityCounts(w, req(http.MethodGet, "/api/logs/severity-counts?signal=syslog&include_routine_mgmt=sometimes", "", acme()))
 	if w.Code != http.StatusBadRequest {
 		t.Errorf("non-boolean flag: status %d, want 400", w.Code)
+	}
+
+	// The scope's own must_not members are kept beside the routine clause: a
+	// platform owner's Global view carries the operator-visibility exclusion
+	// (terms tenant_id) for a restricted tenant, and counting the routine class
+	// out must not drop it.
+	tenants, err := newTenantStore(filepath.Join(t.TempDir(), "tenants.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	g, err := tenants.Create("Globex", "globex", "", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tenants.SetOperatorRestricted(g.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	s.tenants = tenants
+	n := len(*bodies)
+	w = httptest.NewRecorder()
+	s.handleLogsSeverityCounts(w, req(http.MethodGet, "/api/logs/severity-counts?signal=syslog", "", platformOwner()))
+	if w.Code != http.StatusOK || len(*bodies) != n+1 {
+		t.Fatalf("owner count: status %d, %d store requests (body %s)", w.Code, len(*bodies)-n, w.Body.String())
+	}
+	mn := jsonOf(queryBool(t, decodeStoreBody(t, (*bodies)[n]))["must_not"])
+	if !strings.Contains(mn, logroutine.RulePoll) {
+		t.Errorf("owner count lost the routine clause: %s", mn)
+	}
+	if !strings.Contains(mn, `"tenant_id":["`+g.ID+`"]`) {
+		t.Errorf("the scope's must_not members were lost: %s", mn)
 	}
 }
 

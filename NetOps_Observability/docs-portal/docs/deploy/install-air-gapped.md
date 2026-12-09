@@ -47,7 +47,7 @@ Use this when the target host has no egress. For a host that can reach a registr
    | `docs/index.html` | The full documentation portal, built static. Readable with no network. |
    | `LICENSES.md`, `LICENSE`, `LICENSING.md`, `LICENSES/`, `NOTICE` | Third-party notices and the project's own licence. |
    | `source-offer/` | Corresponding source for the GPL/LGPL components Correlix redistributes. |
-   | `correlix-setup`, `correlix-debug`, `correlix-licence` | The graphical installer, the pipeline debugger, the offline licence verifier. |
+   | `correlix-setup`, `correlix-licence` | The graphical installer, the offline licence verifier. |
 
 3. Transfer the whole bundle directory to the target host and extract it there.
 

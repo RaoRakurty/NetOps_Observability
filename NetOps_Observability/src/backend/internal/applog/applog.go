@@ -12,9 +12,7 @@ import (
 	"io"
 	"netops/backend/internal/logredact"
 	"os"
-	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 )
 
@@ -25,45 +23,9 @@ type Logger struct {
 	w  io.Writer
 }
 
-// debugEnabled gates Debug() only. It is deliberately NOT a full level ladder:
-// a ladder invites LOWERING a module below its operational level, which hides
-// an incident rather than debugging one. Info/Warn/Error are unconditional and
-// always have been — turning this on ADDS lines and never removes any.
-//
-// Atomic rather than mutex-guarded because every Debug call reads it and the
-// overwhelming majority of calls are made with it off.
-var debugEnabled atomic.Bool
-
-// SetDebug turns debug-level emission on or off and returns the PREVIOUS state,
-// so a caller can restore exactly what it found. The pipeline debugger drives
-// this through internal/pipedebug.LevelSwitch, which arms the auto-revert.
-func SetDebug(on bool) (previous bool) { return debugEnabled.Swap(on) }
-
-// DebugEnabled reports whether debug emission is on.
-func DebugEnabled() bool { return debugEnabled.Load() }
-
-// Level renders the current level as the two-value vocabulary the debug route
-// speaks ("debug" | "info").
-func Level() string {
-	if debugEnabled.Load() {
-		return "debug"
-	}
-	return "info"
-}
-
-// SetLevel accepts that same vocabulary. Anything other than "debug" turns
-// debug emission OFF — the fail-safe direction for an unrecognised value.
-func SetLevel(level string) (previous string) {
-	prev := Level()
-	debugEnabled.Store(strings.EqualFold(strings.TrimSpace(level), "debug"))
-	return prev
-}
-
-// Observer is notified of every emitted event, after it is written. It exists
-// for ONE consumer: the pipeline debugger's bounded in-memory ring, which must
-// be able to serve the API's own log lines for a trace marker WITHOUT reading
-// them back through the applogs → Kafka → OpenSearch pipeline that is itself
-// the thing under test.
+// Observer is notified of every emitted event, after it is written: an
+// in-process tap on the log stream that does not read the lines back through
+// the applogs → Kafka → OpenSearch pipeline.
 //
 // It is a single slot, not a list: one optional in-process observer is a seam,
 // a registry of them is an event bus nobody asked for. It must not block and
@@ -106,7 +68,7 @@ func New(w io.Writer) *Logger { return &Logger{w: w} }
 // "component" detail).
 func (l *Logger) Log(level, component, msg string, fields map[string]any) {
 	// tracker 367: the backstop. Credentials are masked before the line is
-	// written AND before the observer (the pipedebug ring) sees it.
+	// written AND before the observer sees it.
 	// Copy-on-write: the caller's map is never mutated.
 	msg = logredact.String(msg)
 	fields = logredact.Fields(fields)
@@ -140,16 +102,6 @@ func Warn(component, msg string, fields map[string]any) { std.Log("warn", compon
 
 // Error logs at level error on the process logger.
 func Error(component, msg string, fields map[string]any) { std.Log("error", component, msg, fields) }
-
-// Debug logs at level debug on the process logger — but ONLY while debug
-// emission is on (SetDebug/SetLevel). Off by default, so the shipped stack's
-// log volume is byte-for-byte unchanged by the existence of this function.
-func Debug(component, msg string, fields map[string]any) {
-	if !debugEnabled.Load() {
-		return
-	}
-	std.Log("debug", component, msg, fields)
-}
 
 // Log logs at a caller-chosen level on the process logger — for adapters that
 // forward another component's already-leveled events (e.g. the notifier).

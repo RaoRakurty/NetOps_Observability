@@ -63,5 +63,4 @@ from; a store nobody could weigh says why, and is never shown as `0 B`.
 
 - [Verify the deployment](/deploy/verify-deployment)
 - [Watch Correlix with the self-monitoring dashboards](/administration/self-monitoring)
-- [Follow a record through the pipeline](/administration/pipeline-debugger)
 - [Review collector status](/administration/sensors)

@@ -341,12 +341,6 @@
     "stateBadges": 1,
     "reason": "visual-language phase 3 A/B area — pending its sweep"
   },
-  "pages/platform/pipelineDebugger.css": {
-    "colours": 3,
-    "hueMaps": 0,
-    "stateBadges": 0,
-    "reason": "visual-language phase 3 residual — replace with tokens / StatusChip when the page is next touched"
-  },
   "pages/PortsWorkbench.tsx": {
     "colours": 11,
     "hueMaps": 0,

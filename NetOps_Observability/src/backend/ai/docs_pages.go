@@ -157,17 +157,16 @@ var navPageDocs = map[string]navPage{
 	"admin/licence":               {Label: "Administration → Workspace → License", Docs: []pageDoc{wholePage("administration/licence"), wholePage("reference/licensing")}},
 
 	// Platform (provider-only)
-	"platform/auth":              {Label: "Platform → Security → Authentication", Docs: []pageDoc{wholePage("administration/authentication"), wholePage("administration/okta-sso"), wholePage("administration/tenant-sign-in")}},
-	"platform/data-protection":   {Label: "Platform → Security → Data Protection", Docs: []pageDoc{wholePage("administration/data-protection"), wholePage("deploy/back-up-and-restore")}},
-	"platform/features":          {Label: "Platform → Configuration → Features", Docs: []pageDoc{wholePage("administration/features")}},
-	"platform/platform-alerts":   {Label: "Platform → Configuration → Platform alerts", Docs: []pageDoc{wholePage("monitoring/host-monitoring")}},
-	"platform/outbound-network":  {Label: "Platform → Configuration → Outbound network", Docs: []pageDoc{wholePage("administration/outbound-network"), wholePage("reference/connectivity-requirements")}},
-	"platform/health":            {Label: "Platform → Tools → Stack Health", Docs: []pageDoc{wholePage("administration/stack-health")}},
-	"platform/grafana":           {Label: "Platform → Tools → Self-Monitoring", Docs: []pageDoc{wholePage("administration/self-monitoring")}},
-	"platform/opensearch":        {Label: "Platform → Tools → Search Dashboards", Docs: []pageDoc{wholePage("administration/search-dashboards")}},
-	"platform/pipeline-debugger": {Label: "Platform → Tools → Pipeline Debugger", Docs: []pageDoc{wholePage("administration/pipeline-debugger"), wholePage("send-data/debug-the-pipeline")}},
-	"platform/regions":           {Label: "Platform → Tools → Regions", Docs: []pageDoc{wholePage("administration/regions")}},
-	"platform/quarantine":        {Label: "Platform → Tools → Quarantine", Docs: []pageDoc{wholePage("administration/review-quarantined-telemetry")}},
+	"platform/auth":             {Label: "Platform → Security → Authentication", Docs: []pageDoc{wholePage("administration/authentication"), wholePage("administration/okta-sso"), wholePage("administration/tenant-sign-in")}},
+	"platform/data-protection":  {Label: "Platform → Security → Data Protection", Docs: []pageDoc{wholePage("administration/data-protection"), wholePage("deploy/back-up-and-restore")}},
+	"platform/features":         {Label: "Platform → Configuration → Features", Docs: []pageDoc{wholePage("administration/features")}},
+	"platform/platform-alerts":  {Label: "Platform → Configuration → Platform alerts", Docs: []pageDoc{wholePage("monitoring/host-monitoring")}},
+	"platform/outbound-network": {Label: "Platform → Configuration → Outbound network", Docs: []pageDoc{wholePage("administration/outbound-network"), wholePage("reference/connectivity-requirements")}},
+	"platform/health":           {Label: "Platform → Tools → Stack Health", Docs: []pageDoc{wholePage("administration/stack-health")}},
+	"platform/grafana":          {Label: "Platform → Tools → Self-Monitoring", Docs: []pageDoc{wholePage("administration/self-monitoring")}},
+	"platform/opensearch":       {Label: "Platform → Tools → Search Dashboards", Docs: []pageDoc{wholePage("administration/search-dashboards")}},
+	"platform/regions":          {Label: "Platform → Tools → Regions", Docs: []pageDoc{wholePage("administration/regions")}},
+	"platform/quarantine":       {Label: "Platform → Tools → Quarantine", Docs: []pageDoc{wholePage("administration/review-quarantined-telemetry")}},
 }
 
 // pageRouteKey normalises an untrusted route to a table key, or "" when it is

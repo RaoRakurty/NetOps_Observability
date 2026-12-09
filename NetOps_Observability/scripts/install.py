@@ -1253,18 +1253,6 @@ def generate_secrets() -> dict[str, str]:
         # would leave vmalert with nothing to present and silently restore the
         # "13 alerts firing, none delivered" state this credential exists to end.
         "VMALERT_WEBHOOK_TOKEN":     generate_token(32),
-        # Pipeline debugger (correlix-debug) — the shared secret the api
-        # presents to the correlation container's debug sidecar for the bounded
-        # bus PEEK and the correlation log-level switch
-        # (docs/design/PIPELINE_DEBUGGER_2026-09-04.md §4). BOTH services read
-        # the same value from this file; unset means the routes answer 503 and
-        # a trace honestly reports the bus stage as "not observable", which is
-        # a debugger that goes blind on exactly the install that needs it.
-        # PLAINTEXT in .env, not vault-sealed: compose has to interpolate it
-        # into two containers (same reasoning as INGEST_TOKEN). URL-safe by
-        # construction, so it is safe in a bearer header and in any future
-        # userinfo use.
-        "CORR_DEBUG_TOKEN":          generate_token(32),
         # Tracker 387 (a), owner D1: the per-install key the api fingerprints
         # SNMP communities with and the Vector aggregator matches ConfD's
         # session lines against, so a community is dropped BEFORE storage. It
@@ -1373,15 +1361,6 @@ def _env_migration_lines(env: dict, profiles: str = DEFAULT_PROFILES,
         # Byte-identical to the docker-compose default and to
         # alertwebhook.DefaultCooldown.
         additions.append("VMALERT_WEBHOOK_COOLDOWN=30m")
-    # Migration (pipeline debugger): a pre-debugger .env has no sidecar
-    # secret, so the bus peek and the correlation log-level switch stay
-    # default-closed forever on an upgraded install — `correlix-debug
-    # trace` would report the bus stage "not observable" on the very host
-    # where someone is trying to find a lost record. Seeded, never
-    # overwritten: an operator-set value is authoritative, and rewriting it
-    # here would desynchronise the api from the correlation sidecar.
-    if "CORR_DEBUG_TOKEN" not in env:
-        additions.append(f"CORR_DEBUG_TOKEN={generate_token(32)}")
     # Migration (tracker 387 (a)): the community fingerprint key. Without it the
     # aggregator's key file cannot be rendered and its config would be refused.
     if "CREDSCRUB_FP_KEY" not in env:
@@ -1736,21 +1715,6 @@ INGEST_TOKEN={secrets_map["INGEST_TOKEN"]}
 #                            alert. Must match the compose default (30m).
 VMALERT_WEBHOOK_TOKEN={secrets_map["VMALERT_WEBHOOK_TOKEN"]}
 VMALERT_WEBHOOK_COOLDOWN=30m
-
-# Pipeline debugger (correlix-debug — docs/runbooks/pipeline-debug.md).
-#   CORR_DEBUG_TOKEN   the shared secret the api presents to the correlation
-#                      container's debug sidecar. It gates exactly two
-#                      default-closed routes on that sidecar: a BOUNDED,
-#                      group-less bus PEEK (it cannot move the engine's
-#                      offsets) and a self-reverting log-level switch. The
-#                      SAME value must be set for both services — compose
-#                      passes this one variable to each. EMPTY means both
-#                      routes answer 503 and a trace reports the bus stage as
-#                      "not observable" WITH that reason (never as a lost
-#                      record). PLAINTEXT on purpose, like INGEST_TOKEN: two
-#                      containers have to receive it via compose
-#                      interpolation, so it cannot be vault-sealed.
-CORR_DEBUG_TOKEN={secrets_map["CORR_DEBUG_TOKEN"]}
 
 # SNMP community at rest (tracker 387 (a), owner D1: a community is never
 # stored). The api fingerprints its configured communities with this key and

@@ -100,7 +100,6 @@ spec:
             - name: CLICKHOUSE_PASSWORD
               valueFrom: {secretKeyRef: {name: {{ $secret }}, key: CLICKHOUSE_PASSWORD}}
             - {name: CORRELATION_URL, value: "http://correlation:8000"}
-            - {name: CORR_HEALTH_SIDECAR_PORT, value: "8094"}
             - {name: PROBE_EVENT_SINK_URL, value: "http://vector-aggregator:8689/"}
             - {name: SNMP_TRAP_SINK_URL, value: "http://vector-aggregator:8688/"}
             - {name: PROBER_ID, value: "api"}
@@ -119,8 +118,6 @@ spec:
             # ── alert delivery (the only end-to-end proof the chain works) ──
             - name: VMALERT_WEBHOOK_TOKEN
               valueFrom: {secretKeyRef: {name: {{ $secret }}, key: VMALERT_WEBHOOK_TOKEN}}
-            - name: CORR_DEBUG_TOKEN
-              valueFrom: {secretKeyRef: {name: {{ $secret }}, key: CORR_DEBUG_TOKEN}}
             # ── identity ──
             - name: JWT_SECRET
               valueFrom: {secretKeyRef: {name: {{ $secret }}, key: JWT_SECRET}}
@@ -231,8 +228,6 @@ spec:
             - {name: CLICKHOUSE_USER, value: {{ .Values.clickhouse.user | quote }}}
             - name: CLICKHOUSE_PASSWORD
               valueFrom: {secretKeyRef: {name: {{ include "correlix.secretName" $ }}, key: CLICKHOUSE_PASSWORD}}
-            - name: CORR_DEBUG_TOKEN
-              valueFrom: {secretKeyRef: {name: {{ include "correlix.secretName" $ }}, key: CORR_DEBUG_TOKEN}}
             - {name: LOG_LEVEL, value: {{ .Values.correlation.logLevel | quote }}}
             - {name: CORR_WINDOW_BUFFER, value: {{ .Values.correlation.windowBuffer | quote }}}
             - {name: CORR_DLQ_DIR, value: "/data/deadletter"}
