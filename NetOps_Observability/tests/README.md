@@ -53,7 +53,7 @@ src/correlation/
 `smoke.sh` logs in once and asserts a 2xx from every major surface: health,
 auth/me/permissions, devices, collectors, alerts, rules, findings, logs
 (indices + search), metrics (tiles/names/query), flows (top/by-proto/timeseries),
-tunnels, saved, reports, global search, GraphQL, OpenAPI, and both ITSM
+tunnels, saved, reports, global search, OpenAPI, and both ITSM
 connectors. It's a breadth sweep — depth lives in the Go/pytest suites.
 
 ## 2. Authentication test matrix (item 2)
@@ -143,7 +143,7 @@ implement the **pool model enforced at the API boundary** (`tenancy.go`): every
 tenant-owned resource carries `tenant_id`; the principal's tenant comes from the
 token claim; reads are filtered and cross-tenant fetch-by-id returns **404, not
 403** (never confirm another tenant's id exists). Scoping now spans devices,
-alerts, flows, findings, tunnels, saved objects, GraphQL, and global search —
+alerts, flows, findings, tunnels, saved objects, and global search —
 pinned by `tenancy_test.go`, `tenancy_http_test.go`, `tenancy_saved_test.go`,
 `tenancy_flows_test.go`.
 

@@ -38,10 +38,6 @@ const GATES: Record<string, { scope: "platform" | "tenant"; gate: string }> = {
   grafana: { scope: "platform", gate: "nginx auth_request → auth.go handleOSDGate → isPlatformOwner" },
   opensearch: { scope: "platform", gate: "nginx auth_request → auth.go handleOSDGate → isPlatformOwner" },
   regions: { scope: "platform", gate: "region_router.go handleRegionTopology → requireCrossTenant" },
-  // The one deliberate over-restriction: /api/graphql is requirePerm
-  // (infrastructure, read), so the UI is STRICTER than the route. Fail-closed
-  // is the safe direction; unhiding it would be a new exposure.
-  graphql: { scope: "platform", gate: "graphql.go handleGraphQL → requirePerm(infrastructure, read); UI kept provider-only (fail-closed)" },
   "pipeline-debugger": { scope: "platform", gate: "internal/pipedebug/http.go via debugAuthz → requirePlatformAdmin, on all five /api/debug/* routes" },
   features: { scope: "platform", gate: "feature_flags.go handlePlatformFeatures / handlePlatformRestart → requirePlatformAdmin" },
   "platform-alerts": { scope: "platform", gate: "internal/platformalert via main.go platformAlertAPI → requirePlatformAdmin, on GET/PUT and the test send" },
@@ -127,7 +123,6 @@ describe("Platform is ONE provider-only section", () => {
     const tools = groupIds(platform, "Tools");
     expect(tools.slice(0, 4)).toEqual(["health", "grafana", "opensearch", "pipeline-debugger"]);
     expect(tools).toContain("regions");
-    expect(tools).toContain("graphql");
   });
 
   it("carries the Pipeline Debugger at the route id the CLI guide names", () => {
@@ -273,7 +268,6 @@ describe("redirects — no saved link is orphaned by the move", () => {
     ["#/admin/health", "health"],
     ["#/admin/grafana", "grafana"],
     ["#/admin/opensearch", "opensearch"],
-    ["#/admin/graphql", "graphql"],
   ];
 
   it("#/platform/licence → admin/licence — the one leaf that moved BACK", () => {

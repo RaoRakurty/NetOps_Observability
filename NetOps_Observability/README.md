@@ -55,7 +55,7 @@ NetOps_Observability/
 │   ├── secret_rotation.py   — what --reset-env may rotate, and how
 │   └── bootstrap-opensearch.sh
 ├── src/
-│   ├── backend/             — Go API (REST + GraphQL stub + Copilot proxy)
+│   ├── backend/             — Go API (REST + Copilot proxy)
 │   ├── correlation/         — Python correlation/AI service (FastAPI)
 │   ├── frontend/            — React + TS + ECharts dashboard
 │   └── config/              — YAML templates mounted into the stack

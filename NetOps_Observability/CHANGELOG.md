@@ -53,6 +53,7 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 | 09-03 | On stacks already running TLS, the findings lane was unwritable | `bootstrap-opensearch.sh` is now TLS-aware and the sole owner of index templates — re-run it |
 | 09-08 | **A tenant-bound sign-in URL (`/t/{slug}`, `/org/{id}`) now refuses an account that does not belong to that realm** — platform and `global`-tenant accounts included | Platform staff sign in at the installation's own address through a provider no tenant owns, or at `/api/auth/sso/login?idp=<alias>`. A customer's tenant link no longer signs them in, and neither does an elevation door on one |
 | 10-04 | **Subnet discovery has no community of its own.** `community` is removed from `/api/discovery/config` (`community_set` gone from `GET`; a `PUT` with a non-empty `community` → `400`); the scan tries the platform-owned SNMP profiles instead, and `SNMP_COMMUNITY` no longer feeds discovery | Nothing on upgrade — a stored discovery community is migrated once into platform SNMP profile(s) named "Migrated discovery community" (log: `discovery community migrated to SNMP profile`). Scripts that `PUT` a `community` must drop it and create an SNMP profile instead. With no platform profile the sweep is refused, not probed with `public` |
+| 12-09 | **`/api/graphql` and the GraphQL Explorer page are removed** (owner decision) | Move any GraphQL client to the REST endpoints listed in `/api/openapi.json`, authenticated with an API key. `/api/graphql` now answers `404`; an old `#/platform/graphql` bookmark opens the Platform section's first page |
 
 ### Security
 
@@ -95,6 +96,10 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 - Seeded lab devices, unasked network scanning, shipped sourcemaps and vendor names from the UI on
   first run.
 - The topbar theme toggle — appearance is chosen at login and changed from account settings.
+- **The GraphQL endpoint (`/api/graphql`) and its in-app GraphQL Explorer** (2026-12-09, owner
+  decision). Nothing in the product used them except the explorer itself; API users keep REST +
+  OpenAPI + API keys. The handler, its query parser, the explorer page, its Iris help topic and docs
+  page are deleted; a test pins the route at `404` and its absence from OpenAPI.
 
 ---
 
