@@ -94,7 +94,6 @@ export const ROUTE_CHUNKS: Record<string, () => Promise<unknown>> = {
   Quarantine: () => import("./pages/platform/Quarantine"),
   Features: () => import("./pages/platform/Features"),
   PlatformAlerts: () => import("./pages/platform/PlatformAlerts"),
-  CorsOrigins: () => import("./pages/platform/CorsOrigins"),
   OutboundNetwork: () => import("./pages/platform/OutboundNetwork"),
 };
 
@@ -175,7 +174,6 @@ const IrisAdmin = lazy(ROUTE_CHUNKS["IrisAdmin"] as () => Promise<{ default: Rea
 const Quarantine = lazy(ROUTE_CHUNKS["Quarantine"] as () => Promise<{ default: React.ComponentType<any> }>);
 const Features = lazy(ROUTE_CHUNKS["Features"] as () => Promise<{ default: React.ComponentType<any> }>);
 const PlatformAlerts = lazy(ROUTE_CHUNKS["PlatformAlerts"] as () => Promise<{ default: React.ComponentType<any> }>);
-const CorsOrigins = lazy(ROUTE_CHUNKS["CorsOrigins"] as () => Promise<{ default: React.ComponentType<any> }>);
 const OutboundNetwork = lazy(ROUTE_CHUNKS["OutboundNetwork"] as () => Promise<{ default: React.ComponentType<any> }>);
 
 // A leaf is one rendered view. Sections with multiple leaves get a SubNav.
@@ -628,10 +626,6 @@ export const NAV: NavSection[] = [
       //                   (where Correlix's OWN alerts go; owner 2026-11-11:
       //                   GUI, not env)
       { id: "platform-alerts", label: "Platform alerts", icon: "bell", group: "Configuration", render: () => <PlatformAlerts /> },
-      // cors-origins → internal/corsallow via corsAPI, requirePlatformAdmin on
-      //                GET/PUT (tracker 439: the real-user tag's cross-origin
-      //                allowlist; a saved list wins over CORS_ALLOWED_ORIGINS)
-      { id: "cors-origins", label: "Cross-origin access", icon: "globe", group: "Configuration", render: () => <CorsOrigins /> },
       // outbound-network → internal/egress via egressAPI, requirePlatformAdmin
       //                    on every route (2026-12-03: the proxy + the
       //                    TLS-inspection CAs every outbound feature uses;
