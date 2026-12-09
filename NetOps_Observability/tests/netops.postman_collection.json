@@ -125,7 +125,6 @@
     {
       "name": "API & ITSM",
       "item": [
-        { "name": "GraphQL", "request": { "method": "POST", "header": [ { "key": "Content-Type", "value": "application/json" } ], "body": { "mode": "raw", "raw": "{ \"query\": \"{ devices { id name } alerts { id severity } health }\" }" }, "url": { "raw": "{{base}}/api/graphql", "host": ["{{base}}"], "path": ["api","graphql"] } } },
         { "name": "OpenAPI spec", "request": { "auth": { "type": "noauth" }, "method": "GET", "url": { "raw": "{{base}}/api/openapi.json", "host": ["{{base}}"], "path": ["api","openapi.json"] } } },
         { "name": "ITSM ServiceNow status", "request": { "method": "GET", "url": { "raw": "{{base}}/api/itsm/servicenow", "host": ["{{base}}"], "path": ["api","itsm","servicenow"] } } },
         { "name": "ITSM Jira status", "request": { "method": "GET", "url": { "raw": "{{base}}/api/itsm/jira", "host": ["{{base}}"], "path": ["api","itsm","jira"] } } },

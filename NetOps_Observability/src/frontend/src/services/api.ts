@@ -6293,21 +6293,6 @@ export interface PlatformAlertTiers {
   warning: boolean;
 }
 
-/** GET /api/platform/cors-origins — the cross-origin allowlist (tracker 439). */
-export interface CorsOriginsView {
-  /** The list in force. */
-  origins: string[];
-  /** saved = the platform admin's list; env = the install value; none = neither. */
-  source: "saved" | "env" | "none";
-  /** The install value (CORS_ALLOWED_ORIGINS), what "reset" returns to. */
-  env_origins: string[];
-  /** Install entries refused, each with the reason. */
-  env_dropped: string[];
-  updated_by?: string;
-  updated_at?: string;
-  max_origins: number;
-}
-
 /** One certificate as the Outbound network page shows it (internal/egress). */
 export interface EgressCertInfo {
   subject: string;
@@ -7144,8 +7129,8 @@ export const api = {
       body: JSON.stringify({ channel }),
     }),
 
-  // Cross-origin access (tracker 439) — which app web addresses may call the
-  // API from a browser. Platform-owner only (requirePlatformAdmin).
+  // Outbound network (2026-12-03) — the proxy + TLS-inspection CAs every
+  // outbound client rides. Platform-owner only (requirePlatformAdmin).
   outboundNetwork: () => request<OutboundNetworkView>("/api/platform/outbound-network"),
   saveOutboundNetwork: (u: OutboundNetworkUpdate) =>
     request<OutboundNetworkView>("/api/platform/outbound-network", { method: "PUT", body: JSON.stringify(u) }),
@@ -7160,11 +7145,6 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ ...target, fingerprint, label }),
     }),
-  corsOrigins: () => request<CorsOriginsView>("/api/platform/cors-origins"),
-  saveCorsOrigins: (origins: string[]) =>
-    request<CorsOriginsView>("/api/platform/cors-origins", { method: "PUT", body: JSON.stringify({ origins }) }),
-  resetCorsOrigins: () =>
-    request<CorsOriginsView>("/api/platform/cors-origins", { method: "PUT", body: JSON.stringify({ reset: true }) }),
 
   // Token policy (access/refresh lifetimes) — admin-gated, clamped server-side.
   tokenPolicy: () => request<TokenPolicy>("/api/auth/token-policy"),
@@ -8701,13 +8681,6 @@ export const api = {
       body: JSON.stringify(req),
     }),
   revokeApiKey: (id: string) => request<void>(`/api/apikeys/${encodeURIComponent(id)}`, { method: "DELETE" }),
-
-  // GraphQL — single typed endpoint; powers the in-app explorer.
-  graphql: (query: string, variables?: Record<string, unknown>) =>
-    request<{ data?: Record<string, unknown>; errors?: unknown }>("/api/graphql", {
-      method: "POST",
-      body: JSON.stringify({ query, variables }),
-    }),
 
   // ----- SNMP credential profiles -----
   snmpOptions: () => request<SNMPOptions>("/api/snmp/options"),

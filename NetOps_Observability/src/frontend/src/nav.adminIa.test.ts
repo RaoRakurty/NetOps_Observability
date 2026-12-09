@@ -38,14 +38,9 @@ const GATES: Record<string, { scope: "platform" | "tenant"; gate: string }> = {
   grafana: { scope: "platform", gate: "nginx auth_request → auth.go handleOSDGate → isPlatformOwner" },
   opensearch: { scope: "platform", gate: "nginx auth_request → auth.go handleOSDGate → isPlatformOwner" },
   regions: { scope: "platform", gate: "region_router.go handleRegionTopology → requireCrossTenant" },
-  // The one deliberate over-restriction: /api/graphql is requirePerm
-  // (infrastructure, read), so the UI is STRICTER than the route. Fail-closed
-  // is the safe direction; unhiding it would be a new exposure.
-  graphql: { scope: "platform", gate: "graphql.go handleGraphQL → requirePerm(infrastructure, read); UI kept provider-only (fail-closed)" },
   "pipeline-debugger": { scope: "platform", gate: "internal/pipedebug/http.go via debugAuthz → requirePlatformAdmin, on all five /api/debug/* routes" },
   features: { scope: "platform", gate: "feature_flags.go handlePlatformFeatures / handlePlatformRestart → requirePlatformAdmin" },
   "platform-alerts": { scope: "platform", gate: "internal/platformalert via main.go platformAlertAPI → requirePlatformAdmin, on GET/PUT and the test send" },
-  "cors-origins": { scope: "platform", gate: "internal/corsallow via main.go corsAPI → requirePlatformAdmin, on GET/PUT (tracker 439)" },
   "outbound-network": { scope: "platform", gate: "internal/egress via main.go egressAPI → requirePlatformAdmin, on GET/PUT, CA add/remove, test and trust" },
   quarantine: { scope: "platform", gate: "pipeline_processors.go handleQuarantineList → requirePlatformAdmin (the index holds events attributable to NO tenant)" },
   // ── Administration ─────────────────────────────────────────────────────────
@@ -113,10 +108,10 @@ describe("Platform is ONE provider-only section", () => {
     expect(platform.label).toBe("Platform");
   });
 
-  it("carries the Security and Tools groups the owner asked for, plus Configuration (Features, tracker 348; Platform alerts, 2026-11-11; Cross-origin access, tracker 439)", () => {
+  it("carries the Security and Tools groups the owner asked for, plus Configuration (Features, tracker 348; Platform alerts, 2026-11-11; Outbound network, 2026-12-03)", () => {
     const groups = [...new Set((platform.children ?? []).map((l) => l.group).filter(Boolean))];
     expect(groups).toEqual(["Security", "Configuration", "Tools"]);
-    expect(groupIds(platform, "Configuration")).toEqual(["features", "platform-alerts", "cors-origins", "outbound-network"]);
+    expect(groupIds(platform, "Configuration")).toEqual(["features", "platform-alerts", "outbound-network"]);
   });
 
   it("Security holds the provider-level security plumbing", () => {
@@ -127,7 +122,6 @@ describe("Platform is ONE provider-only section", () => {
     const tools = groupIds(platform, "Tools");
     expect(tools.slice(0, 4)).toEqual(["health", "grafana", "opensearch", "pipeline-debugger"]);
     expect(tools).toContain("regions");
-    expect(tools).toContain("graphql");
   });
 
   it("carries the Pipeline Debugger at the route id the CLI guide names", () => {
@@ -273,7 +267,6 @@ describe("redirects — no saved link is orphaned by the move", () => {
     ["#/admin/health", "health"],
     ["#/admin/grafana", "grafana"],
     ["#/admin/opensearch", "opensearch"],
-    ["#/admin/graphql", "graphql"],
   ];
 
   it("#/platform/licence → admin/licence — the one leaf that moved BACK", () => {

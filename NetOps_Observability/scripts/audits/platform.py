@@ -114,9 +114,6 @@ class Audit:
         self.get("OpenAPI spec", "/api/openapi.json")
         self.get("Accessible scopes", "/api/scopes")
         self.get("Audit log", "/api/audit?limit=10")
-        st, b = self.api.call("POST", "/api/graphql", body={"query": "{ __typename }"})
-        self.rep.expect("GraphQL endpoint responds", st in (200, 400, 422),
-                        ok_detail=f"status {st}", bad_detail=f"status {st}: {b}", warn_on_fail=True)
 
         r.section("Unauthenticated access is rejected")
         for nm, p in (("devices", "/api/devices"), ("alerts", "/api/alerts"),

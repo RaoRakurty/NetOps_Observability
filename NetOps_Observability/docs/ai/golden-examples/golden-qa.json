@@ -599,18 +599,6 @@
       "notes": "nav-leaf coverage (N-G1): Platform \u2192 Tools \u2192 Search Dashboards"
     },
     {
-      "id": "docs-053",
-      "category": "docs",
-      "question": "How do I run a GraphQL query in the console?",
-      "expect": {
-        "slugs": [
-          "administration/graphql-explorer"
-        ]
-      },
-      "nav": "platform/graphql",
-      "notes": "nav-leaf coverage (N-G1): Platform \u2192 Tools \u2192 GraphQL Explorer"
-    },
-    {
       "id": "docs-054",
       "category": "docs",
       "question": "My syslog is not showing up, how do I trace where the record stopped?",
@@ -1554,18 +1542,6 @@
       },
       "nav": "platform/platform-alerts",
       "notes": "nav-leaf coverage (N-G1): Platform \u2192 Configuration \u2192 Platform alerts"
-    },
-    {
-      "id": "docs-152",
-      "category": "docs",
-      "question": "How do I allow my app's web address so the real-user tag can send data to Correlix from a browser?",
-      "expect": {
-        "slugs": [
-          "administration/cross-origin-access"
-        ]
-      },
-      "nav": "platform/cors-origins",
-      "notes": "nav-leaf coverage (N-G1): Platform \u2192 Configuration \u2192 Cross-origin access (tracker 439)"
     },
     {
       "id": "docs-204",

@@ -17,8 +17,9 @@ package backend
 // the platform owner may see every tenant — so a surface that calls it passes
 // ordinary tenant-isolation tests and silently serves the one class of tenant
 // that asked not to be readable. Every direct caller it ever had has now been
-// wrong at least once: /api/graphql and /api/topology/view read it, and the
-// report scheduler DELIVERED it to a notify channel on a timer (tracker 297).
+// wrong at least once: a query endpoint since removed and /api/topology/view
+// read it, and the report scheduler DELIVERED it to a notify channel on a timer
+// (tracker 297).
 //
 // So the rule is structural, not a convention: alertVisibleTenantOnly is called
 // in ONE place, alertVisibility.visible, and this test fails the build on a

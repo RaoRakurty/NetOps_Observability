@@ -674,7 +674,6 @@ var routeIsolationLedger = map[string]string{
 	"/api/flows/top":        "scoped",
 	"/api/flows/topn":       "scoped",
 	"/api/geomap":           "scoped",
-	"/api/graphql":          "scoped",
 	"/api/health/score":     "scoped",
 	"/api/incidents":        "scoped",
 	"/api/incidents/":       "scoped",
@@ -922,10 +921,6 @@ var routeIsolationLedger = map[string]string{
 	// send; tenant/org admins refused (platform_alert_route_test.go).
 	"/api/platform/alerting/host-route":      "platform",
 	"/api/platform/alerting/host-route/test": "platform",
-	// Cross-origin access (tracker 439): ONE platform-global allowlist,
-	// requirePlatformAdmin on GET/PUT; tenant/org admins refused
-	// (cors_origins_route_test.go).
-	"/api/platform/cors-origins": "platform",
 	// Outbound network (2026-12-03): ONE platform-global record (proxy +
 	// TLS-inspection CAs), requirePlatformAdmin on every route — read, save,
 	// CA add/remove, Test connection, Trust this CA; tenant/org admins

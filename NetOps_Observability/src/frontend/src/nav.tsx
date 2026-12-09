@@ -94,7 +94,6 @@ export const ROUTE_CHUNKS: Record<string, () => Promise<unknown>> = {
   Quarantine: () => import("./pages/platform/Quarantine"),
   Features: () => import("./pages/platform/Features"),
   PlatformAlerts: () => import("./pages/platform/PlatformAlerts"),
-  CorsOrigins: () => import("./pages/platform/CorsOrigins"),
   OutboundNetwork: () => import("./pages/platform/OutboundNetwork"),
 };
 
@@ -146,7 +145,6 @@ const AuthenticationAdmin = lazy(() => import("./tabs/admin").then((m) => ({ def
 const ApiAccessAdmin = lazy(() => import("./tabs/admin").then((m) => ({ default: m.ApiAccessAdmin })));
 const IntegrationsAdmin = lazy(() => import("./tabs/admin").then((m) => ({ default: m.IntegrationsAdmin })));
 const NotificationsAdmin = lazy(() => import("./tabs/admin").then((m) => ({ default: m.NotificationsAdmin })));
-const GraphQLExplorer = lazy(() => import("./tabs/admin").then((m) => ({ default: m.GraphQLExplorer })));
 const VulnerabilityManagement = lazy(ROUTE_CHUNKS["VulnerabilityManagement"] as () => Promise<{ default: React.ComponentType<any> }>);
 const SecurityOverview = lazy(ROUTE_CHUNKS["SecurityOverview"] as () => Promise<{ default: React.ComponentType<any> }>);
 const SecurityCompliance = lazy(ROUTE_CHUNKS["SecurityCompliance"] as () => Promise<{ default: React.ComponentType<any> }>);
@@ -175,7 +173,6 @@ const IrisAdmin = lazy(ROUTE_CHUNKS["IrisAdmin"] as () => Promise<{ default: Rea
 const Quarantine = lazy(ROUTE_CHUNKS["Quarantine"] as () => Promise<{ default: React.ComponentType<any> }>);
 const Features = lazy(ROUTE_CHUNKS["Features"] as () => Promise<{ default: React.ComponentType<any> }>);
 const PlatformAlerts = lazy(ROUTE_CHUNKS["PlatformAlerts"] as () => Promise<{ default: React.ComponentType<any> }>);
-const CorsOrigins = lazy(ROUTE_CHUNKS["CorsOrigins"] as () => Promise<{ default: React.ComponentType<any> }>);
 const OutboundNetwork = lazy(ROUTE_CHUNKS["OutboundNetwork"] as () => Promise<{ default: React.ComponentType<any> }>);
 
 // A leaf is one rendered view. Sections with multiple leaves get a SubNav.
@@ -628,10 +625,6 @@ export const NAV: NavSection[] = [
       //                   (where Correlix's OWN alerts go; owner 2026-11-11:
       //                   GUI, not env)
       { id: "platform-alerts", label: "Platform alerts", icon: "bell", group: "Configuration", render: () => <PlatformAlerts /> },
-      // cors-origins → internal/corsallow via corsAPI, requirePlatformAdmin on
-      //                GET/PUT (tracker 439: the real-user tag's cross-origin
-      //                allowlist; a saved list wins over CORS_ALLOWED_ORIGINS)
-      { id: "cors-origins", label: "Cross-origin access", icon: "globe", group: "Configuration", render: () => <CorsOrigins /> },
       // outbound-network → internal/egress via egressAPI, requirePlatformAdmin
       //                    on every route (2026-12-03: the proxy + the
       //                    TLS-inspection CAs every outbound feature uses;
@@ -643,10 +636,6 @@ export const NAV: NavSection[] = [
       // grafana    → nginx auth_request → handleOSDGate, isPlatformOwner
       // opensearch → nginx auth_request → handleOSDGate, isPlatformOwner
       // regions    → region_router.go handleRegionTopology, requireCrossTenant
-      // graphql    → /api/graphql is requirePerm(infrastructure, read); the UI
-      //              keeps it provider-only, which is STRICTER than the route,
-      //              i.e. fail-closed. Unhiding it would be a new exposure and
-      //              is not part of this change.
       { id: "health", label: "Stack Health", icon: "activity", group: "Tools", render: () => <StackHealth /> },
       { id: "grafana", label: "Self-Monitoring", icon: "metrics", group: "Tools", requiresGrafana: true, render: () => <GrafanaTab /> },
       { id: "opensearch", label: "Search Dashboards", icon: "search", group: "Tools", render: () => <SearchDashboardsTab /> },
@@ -657,7 +646,6 @@ export const NAV: NavSection[] = [
       // leaf below (LEGACY_ROUTE_ALIAS) and resolves to the same page.
       { id: "pipeline-debugger", label: "Pipeline Debugger", icon: "bug", group: "Tools", render: () => <PipelineDebugger /> },
       { id: "regions", label: "Regions", icon: "map", group: "Tools", render: () => <RegionsAdmin /> },
-      { id: "graphql", label: "GraphQL Explorer", icon: "code", group: "Tools", render: () => <GraphQLExplorer /> },
       // quarantine → pipeline_processors.go handleQuarantineList,
       // requirePlatformAdmin: the index holds events that could not be
       // attributed to ANY tenant, so it is provider-only by construction.
@@ -732,7 +720,7 @@ export function filteredNav(platformAdmin: boolean, grafanaEnabled = true): NavS
 //     original segments are appended, so in-page suffixes survive
 //     (monitoring/appobs/investigations → operations/cloud/investigations).
 //  2. LEGACY_SECTION_ALIAS, leaf-preserving section renames for leaves not in
-//     table 1 (stack/graphql → admin/graphql; leaf ids were preserved there).
+//     table 1 (stack/health → platform/health; leaf ids were preserved there).
 const LEGACY_ROUTE_ALIAS: Record<string, string> = {
   // Dashboards section → Overview / Analytics
   "dashboards": "overview/home",
@@ -887,7 +875,6 @@ const LEGACY_ROUTE_ALIAS: Record<string, string> = {
   "admin/grafana": "platform/grafana",
   "admin/opensearch": "platform/opensearch",
   "admin/regions": "platform/regions",
-  "admin/graphql": "platform/graphql",
   // The debugger GUI's agreed route id carries a "tools" segment the two-part
   // section/leaf router has no room for, so it is aliased onto the real leaf
   // rather than left to fall back to the section's first page.
@@ -915,8 +902,8 @@ const LEGACY_ROUTE_ALIAS: Record<string, string> = {
 // when table 1 has no exact entry.
 const LEGACY_SECTION_ALIAS: Record<string, string> = {
   explain: "admin",
-  // Every leaf the old Stack section carried (health · grafana · opensearch ·
-  // graphql) now lives in Platform, so the leaf-preserving rename points there.
+  // Every leaf the old Stack section carried (health · grafana · opensearch)
+  // now lives in Platform, so the leaf-preserving rename points there.
   stack: "platform",
   dashboards: "overview",
   monitoring: "operations",
