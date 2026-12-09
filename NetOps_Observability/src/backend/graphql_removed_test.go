@@ -22,18 +22,23 @@ func TestGraphQLEndpointIsGone(t *testing.T) {
 	srv, _ := newTestServerState(t)
 	admin := login(t, srv, "admin", "Passw0rd!2345").Token
 
+	// An authenticated caller reaches the router and finds nothing there. An
+	// anonymous one is refused by the auth layer first (401), exactly like any
+	// other unrouted /api path — the API does not tell strangers which paths
+	// exist.
 	body := map[string]any{"query": "{ devices { id } }"}
 	for _, tc := range []struct {
 		name, method, token string
+		want                int
 	}{
-		{"admin POST", http.MethodPost, admin},
-		{"admin GET", http.MethodGet, admin},
-		{"anonymous POST", http.MethodPost, ""},
+		{"admin POST", http.MethodPost, admin, http.StatusNotFound},
+		{"admin GET", http.MethodGet, admin, http.StatusNotFound},
+		{"anonymous POST", http.MethodPost, "", http.StatusUnauthorized},
 	} {
 		st, raw := do(t, srv, tc.method, removedGraphQLPath, tc.token, body)
-		if st != http.StatusNotFound {
-			t.Errorf("%s %s = %d, want 404 — the endpoint was removed: %s",
-				tc.name, removedGraphQLPath, st, truncBody(raw))
+		if st != tc.want {
+			t.Errorf("%s %s = %d, want %d — the endpoint was removed: %s",
+				tc.name, removedGraphQLPath, st, tc.want, truncBody(raw))
 		}
 		if strings.Contains(string(raw), `"data"`) || strings.Contains(string(raw), `"errors"`) {
 			t.Errorf("%s %s answered with a GraphQL-shaped body: %s", tc.name, removedGraphQLPath, truncBody(raw))
@@ -43,7 +48,8 @@ func TestGraphQLEndpointIsGone(t *testing.T) {
 
 func TestOpenAPIDoesNotAdvertiseGraphQL(t *testing.T) {
 	srv, _ := newTestServerState(t)
-	st, raw := do(t, srv, http.MethodGet, "/api/openapi.json", "", nil)
+	admin := login(t, srv, "admin", "Passw0rd!2345").Token
+	st, raw := do(t, srv, http.MethodGet, "/api/openapi.json", admin, nil)
 	if st != http.StatusOK {
 		t.Fatalf("GET /api/openapi.json = %d: %s", st, truncBody(raw))
 	}
