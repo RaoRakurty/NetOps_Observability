@@ -11,7 +11,6 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"net/url"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -295,37 +294,21 @@ func (h *Hub) atCapacity() bool {
 // wsOriginAllowed defends WebSocket upgrades against Cross-Site WebSocket
 // Hijacking (SR-006). WS handshakes are exempt from the same-origin policy and
 // CORS, so a malicious page could open a socket to our event feed using a token
-// it observed. Browsers always send Origin on a WS handshake, so: a present
-// Origin MUST be same-origin (matches the request Host) or explicitly
-// allowlisted (the cross-origin allowlist, read live — internal/corsallow). A
+// it observed. Browsers always send Origin on a WS handshake, so a present
+// Origin MUST be same-origin (its host equals the request Host) — there is no
+// cross-origin exception: the dashboard is served same-origin, and the only
+// cross-origin browser caller (the real-user tag) never opens a socket. A
 // missing Origin is a non-browser client (CLI/agent) which can't be a CSWSH
-// victim and still needs a valid token.
-func (s *server) wsOriginAllowed(r *http.Request) bool { return wsOriginAllowedWith(r, s.corsAllowed) }
-
-func wsOriginAllowedWith(r *http.Request, allowed func(origin string) bool) bool {
-	origin := r.Header.Get("Origin")
-	if origin == "" {
-		return true
-	}
-	u, err := url.Parse(origin)
-	if err != nil {
-		return false // unparseable Origin — deny (fail closed, SR-006)
-	}
-	if u.Host == "" {
-		return false // an Origin with no host can never match r.Host — deny
-	}
-	if strings.EqualFold(u.Host, r.Host) {
-		return true
-	}
-	return allowed(origin)
-}
+// victim and still needs a valid token. Shared by /api/events and the device
+// SSH upgrade (device_ssh.go).
+func wsOriginAllowed(r *http.Request) bool { return ws.OriginAllowed(r, nil) }
 
 func (s *server) handleEvents(w http.ResponseWriter, r *http.Request) {
 	if !strings.EqualFold(r.Header.Get("Upgrade"), "websocket") {
 		http.Error(w, "websocket upgrade required", http.StatusBadRequest)
 		return
 	}
-	if !s.wsOriginAllowed(r) {
+	if !wsOriginAllowed(r) {
 		http.Error(w, "forbidden origin", http.StatusForbidden)
 		return
 	}

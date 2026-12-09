@@ -298,7 +298,6 @@ const sidebars = {
             'administration/search-dashboards',
             'administration/pipeline-debugger',
             'administration/data-protection',
-            'administration/cross-origin-access',
             'administration/outbound-network',
           ],
         },

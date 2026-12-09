@@ -208,14 +208,14 @@ func TestWSOriginRejectsBothWaysExplicitly(t *testing.T) {
 		r := httptest.NewRequest(http.MethodGet, "http://api.local/api/events", nil)
 		r.Host = "api.local"
 		r.Header.Set("Origin", origin)
-		if wsOriginAllowedWith(r, func(string) bool { return false }) {
+		if wsOriginAllowed(r) {
 			t.Fatalf("origin %q must be refused", origin)
 		}
 	}
 	r := httptest.NewRequest(http.MethodGet, "http://api.local/api/events", nil)
 	r.Host = "api.local"
 	r.Header.Set("Origin", "http://api.local")
-	if !wsOriginAllowedWith(r, func(string) bool { return false }) {
+	if !wsOriginAllowed(r) {
 		t.Fatal("a same-origin handshake must be allowed")
 	}
 }
