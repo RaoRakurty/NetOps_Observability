@@ -368,7 +368,7 @@ the Correlix role for both protocols.
 #### Administration 403s are partly CORRECT
 
 A tenant `super-admin` still cannot open platform-GLOBAL pages — Collectors,
-Regions, Sessions, Stack Health, Self-Monitoring, OpenSearch, GraphQL Explorer,
+Regions, Sessions, Stack Health, Self-Monitoring, OpenSearch,
 Authentication, Token Policy, LLM keys, notification channels. These are
 `platformOnly` / `requirePlatformAdmin` (CLAUDE.md §3a): a tenant admin
 configuring the platform's own auth providers would leak privilege across every

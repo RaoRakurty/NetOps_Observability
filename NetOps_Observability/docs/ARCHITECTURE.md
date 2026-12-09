@@ -31,7 +31,7 @@ and ownership, or to present its results.
               │                     ClickHouse corr_* tables
               └────────────┬─────────────┘
                            ▼
-       API  (Go REST + GraphQL + Iris, tenant-scoped)
+       API  (Go REST + Iris, tenant-scoped)
                            │
                            ▼
        UI  (React + ECharts, served by nginx)
@@ -191,7 +191,6 @@ the caller's tenant. The main route families:
 | `/api/logs/*` | OpenSearch |
 | `/api/flows/*` | ClickHouse: `/api/flows/links` and `/api/flows/links/series` read the per-interface roll-up `netops.flow_iface_1m` plus raw `netops.flows` for minutes not rolled yet (`internal/flowquery/source.go`); every other flow route reads `netops.flows`; `/api/flows/capacity` reads the interface counters in VictoriaMetrics |
 | `/api/ai/*`, `/api/copilot/chat` | Iris (see below) |
-| `/api/graphql` | a fixed schema with its own parser, permission-checked (`graphql.go`) |
 
 **Iris** is the assistant. `/api/ai/ask` answers through the grounded engine in
 `src/backend/ai/`: read-only tools, tenant-scoped data, and citations checked

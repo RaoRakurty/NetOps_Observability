@@ -67,7 +67,8 @@ test("the setup walks four steps, puts a generated key into the tag and the rule
   const table = setup.getByRole("table", { name: "Apps sending real-user data" });
   await expect(table.getByText("Went quiet")).toBeVisible();
   await expect(table.getByText("Named by its web address")).toBeVisible();
-  await expect(setup).not.toContainText("CORS_ALLOWED_ORIGINS");
+  await expect(setup).not.toContainText("Cross-origin access");
+  await expect(setup.getByTestId("rum-any-site")).toContainText("accepts the tag from any of your sites");
 });
 
 test("body text is at least 14px and a phone width does not scroll sideways", async ({ page }) => {

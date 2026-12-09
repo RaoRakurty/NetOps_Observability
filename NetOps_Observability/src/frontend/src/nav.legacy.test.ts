@@ -170,7 +170,6 @@ const LEGACY: [string, string, string][] = [
   ["#/admin/health", "platform", "health"],
   ["#/admin/grafana", "platform", "grafana"],
   ["#/admin/opensearch", "platform", "opensearch"],
-  ["#/admin/graphql", "platform", "graphql"],
   // The debugger GUI's agreed route id names its group as well as its leaf;
   // the two-part router has no room for that, so it is aliased.
   ["#/platform/tools", "platform", "health"],
@@ -183,7 +182,6 @@ const LEGACY: [string, string, string][] = [
   ["#/stack/health", "platform", "health"],
   ["#/stack/grafana", "platform", "grafana"],
   ["#/stack/opensearch", "platform", "opensearch"],
-  ["#/stack/graphql", "platform", "graphql"],
   // panels.tsx ghost drill routes (never real sections — they used to silently
   // land on Home; now they land where the panel meant to send the operator)
   ["#/explore/metrics", "explore", "metrics"],
@@ -224,6 +222,29 @@ describe("legacy-hash ratchet — every pre-redesign route resolves", () => {
       "#/infrastructure/topology-canvas",
     ]) {
       expect(landingResolves(h, nav), h).toBe(true);
+    }
+  });
+});
+
+// The GraphQL Explorer was deleted with its endpoint (owner 2026-12-09). Its
+// old addresses get NO alias: a stale bookmark takes the router's ordinary
+// unknown-leaf path (the section's first page) and is not a valid landing.
+describe("removed leaf — GraphQL Explorer", () => {
+  it.each([
+    ["#/platform/graphql", "platform"],
+    ["#/admin/graphql", "admin"],
+    ["#/stack/graphql", "platform"],
+  ])("%s falls back to %s's first page", (hash, section) => {
+    const r = resolveRoute(hash, nav);
+    expect(r.section.id).toBe(section);
+    expect(r.leaf?.id).toBe(r.section.children?.[0]?.id);
+    expect(r.leaf?.id).not.toBe("graphql");
+    expect(landingResolves(hash, nav)).toBe(false);
+  });
+
+  it("no section carries a graphql leaf", () => {
+    for (const s of nav) {
+      expect((s.children ?? []).map((l) => l.id)).not.toContain("graphql");
     }
   });
 });
@@ -451,7 +472,7 @@ describe("new tree shape (owner tree, 2026-08)", () => {
     // The rest of the provider-level set left Administration entirely — the
     // Platform section carries the gate now, so a tenant admin sees no section.
     expect(tenantNav.find((s) => s.id === "platform")).toBeUndefined();
-    for (const moved of ["auth", "data-protection", "regions", "health", "grafana", "opensearch", "graphql"]) {
+    for (const moved of ["auth", "data-protection", "regions", "health", "grafana", "opensearch"]) {
       expect(ids("admin")).not.toContain(moved);
     }
     // Sessions is NO LONGER platform-stamped (2026-09-05): handleSessions is

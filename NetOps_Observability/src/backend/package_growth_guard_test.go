@@ -84,9 +84,10 @@ import (
 //	                  family is one strongly-connected component. Six rca_*
 //	                  handler/store files stayed and consume the exported
 //	                  surface (rca.Report, rca.BuildReport, …).
-//	2026-07-27  262  internal/gqlparse (the F-72 GraphQL subset parser — zero
-//	                  external deps, one consumer; the handler and its RBAC
-//	                  gate stayed)
+//	2026-07-27  262  the F-72 query-document subset parser moved to its own
+//	                  internal package (zero external deps, one consumer; the
+//	                  handler and its RBAC gate stayed) → DELETED 2026-12-09
+//	                  together with that endpoint (owner decision)
 //	2026-07-27  260  internal/verify (the Active Verification engine + its
 //	                  prebuilt modules — closed command tables, deterministic
 //	                  parsers, injected Dialers; the SSH runner, service,
@@ -472,7 +473,9 @@ import (
 //
 //	2026-12-06: 208 → 207 — wireless_actions.go deleted (owner: no device
 //	                  writes; the guarded wireless remediation framework is gone).
-const rootPackageCeiling = 207
+//	2026-12-09: 207 → 206 — the query-language endpoint's handler file deleted
+//	                  (owner: API users keep REST + OpenAPI + API keys).
+const rootPackageCeiling = 206
 
 func TestFlatPackageMainDoesNotGrow(t *testing.T) {
 	entries, err := os.ReadDir(".")

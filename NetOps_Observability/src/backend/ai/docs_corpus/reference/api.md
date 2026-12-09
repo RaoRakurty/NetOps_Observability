@@ -9,7 +9,7 @@ sidebar_position: 20
 
 # REST API reference
 
-Correlix publishes 243 documented operations across 23 groups. The table below is generated from the route table the server itself serves, so it cannot drift from the running API.
+Correlix publishes 242 documented operations across 22 groups. The table below is generated from the route table the server itself serves, so it cannot drift from the running API.
 
 Fetch the machine-readable document from your own deployment:
 
@@ -259,12 +259,6 @@ A request without a credential is refused with `401` and the body `{"error":"mis
 | `GET` | `/api/protocols/&#123;proto&#125;/adjacencies` | Per-adjacency OSPF/IS-IS view for &#123;proto&#125; = ospf \| isis: live state where a series exists, plus the windowed change timeline from syslog/trap events, keyset-paged (?device=, ?since= 1m..7d, ?limit= 1..1000, ?cursor=). `up` is null for an event-only adjacency — history is not evidence of the state right now |
 | `GET` | `/api/protocols/&#123;proto&#125;/health` | One device's IGP health for &#123;proto&#125; = ospf \| isis: neighbour/up/down counts (null without a live series), IS-IS levels, adjacency changes, flap count and a stability score that always carries the basis it was computed from. plus the depth blocks `lsdb` / `areas` / `spf_runs` / `timers`, each with its own coverage flag and each null + a note naming the absent series when nothing collects it — never 0 (?device= required, ?since= 1m..7d) |
 | `GET` | `/api/protocols/&#123;proto&#125;/summary` | Fleet roll-up per device for &#123;proto&#125; = ospf \| isis, worst-first by flap count (?since= 1m..7d, ?limit= 1..500). `adjacencies` / `down_adjacencies` are LIVE counts and are null without a live series; a partial roll-up says so in `notes` and `truncated` |
-
-## Query
-
-| Method | Path | What it does |
-|---|---|---|
-| `POST` | `/api/graphql` | GraphQL endpoint (devices/alerts/findings/health) |
 
 ## RCA
 
