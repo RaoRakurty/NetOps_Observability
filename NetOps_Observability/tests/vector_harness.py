@@ -14,7 +14,7 @@ as
 for a case whose VRL is deterministic and whose neighbours, which have exactly
 the same shape, pass. Seen on CI three times (PR #24 run 39041076150, fixture 14
 of syslog-admission.yaml; train PR #38 run 39049371440 and PR #88 run
-40142538158, "flows: protocol PIM is 103" of the router parse-trace suite).
+40142538158, "flows: protocol PIM is 103", a case now in the router flows-decode suite).
 
 The cause is in Vector's in-memory buffer, not in our config or VRL. In 0.40,
 `LimitedReceiver::next` (lib/vector-buffers/src/topology/channel/
