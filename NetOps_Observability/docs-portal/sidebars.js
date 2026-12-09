@@ -294,7 +294,6 @@ const sidebars = {
             'administration/stack-health',
             'administration/self-monitoring',
             'administration/search-dashboards',
-            'administration/graphql-explorer',
             'administration/data-protection',
             'administration/outbound-network',
           ],

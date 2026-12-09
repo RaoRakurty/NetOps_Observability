@@ -843,7 +843,6 @@ REQUIRED_PATHS = [
     "src/backend/logs.go",
     "src/backend/flows.go",
     "src/backend/copilot.go",
-    "src/backend/graphql.go",
     "src/backend/auth.go",
     # The auth tier moved into packages (P2 decomposition); anchor the moved
     # files, plus the /cmd entrypoint the image builds from (P2 W5).

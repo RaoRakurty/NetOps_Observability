@@ -90,7 +90,7 @@ calling the route directly still returns `403`.
 | **Administration → Workspace → License** | Mixed | All administrators read it, in their own scope; install and remove are platform-only |
 | **Platform → Security → Authentication** | Platform-global | Platform administrator only |
 | **Platform → Security → Data Protection** | Platform-global | Platform administrator only |
-| **Platform → Tools → Stack Health · Self-Monitoring · Search Dashboards · Regions · GraphQL Explorer** | Platform-global | Platform administrator only |
+| **Platform → Tools → Stack Health · Self-Monitoring · Search Dashboards · Regions** | Platform-global | Platform administrator only |
 
 There is one licence file per installation: the same file sets the ceilings every
 tenant on the installation runs under, and installing or replacing it is a

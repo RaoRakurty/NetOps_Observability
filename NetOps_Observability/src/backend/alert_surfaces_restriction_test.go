@@ -5,8 +5,8 @@ package backend
 
 // alert_surfaces_restriction_test.go — the CLAUDE.md §3a rule-5 isolation tests
 // for the operator-visibility restriction (Tenant.OperatorRestricted) on the
-// alert readers that are NOT GET /api/alerts: the GraphQL `alerts` field
-// (/api/graphql), the topology canvas overlay (/api/topology/view), the omnibox
+// alert readers that are NOT GET /api/alerts: the topology canvas overlay
+// (/api/topology/view), the omnibox
 // (/api/search/global) and the per-device grouping the persisted graph enriches
 // through (activeAlertsByDevice).
 //
@@ -147,117 +147,6 @@ func newRestrictedSurfaceFixture(t *testing.T) *restrictedSurfaceFixture {
 			Summary: "engine consumer lag is climbing", FiredAt: now},
 	)
 	return &restrictedSurfaceFixture{t: t, s: s, acme: acme.ID, globex: globex.ID}
-}
-
-// ── /api/graphql — the `alerts` root field ───────────────────────────────────
-
-// gqlAlerts drives the REAL POST /api/graphql handler and returns the alert ids
-// it answered with plus the raw body, so a leak test can grep bytes rather than
-// only typed ids.
-func (f *restrictedSurfaceFixture) gqlAlerts(claims jwtClaims) (map[string]bool, string) {
-	f.t.Helper()
-	w := httptest.NewRecorder()
-	body := `{"query":"{ alerts { id rule severity summary } }"}`
-	f.s.handleGraphQL(w, req(http.MethodPost, "/api/graphql", body, claims))
-	if w.Code != http.StatusOK {
-		f.t.Fatalf("POST /api/graphql = %d (%s)", w.Code, w.Body.String())
-	}
-	var out struct {
-		Data struct {
-			Alerts []struct {
-				ID string `json:"id"`
-			} `json:"alerts"`
-		} `json:"data"`
-		Errors []struct {
-			Message string `json:"message"`
-		} `json:"errors"`
-	}
-	if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
-		f.t.Fatalf("decode graphql: %v (%s)", err, w.Body.String())
-	}
-	if len(out.Errors) > 0 {
-		f.t.Fatalf("graphql errors: %v (%s)", out.Errors, w.Body.String())
-	}
-	ids := map[string]bool{}
-	for _, a := range out.Data.Alerts {
-		ids[a.ID] = true
-	}
-	return ids, w.Body.String()
-}
-
-// TestGraphQLAlertsHonourTheOperatorVisibilityRestriction — the GraphQL `alerts`
-// field is GET /api/alerts through a second door. It filtered ONLY when the
-// caller was tenant-scoped, and with the tenancy-only rule even then, so the
-// platform owner's Global query returned every restricted tenant's incidents
-// unfiltered and an ?as_tenant into one returned that tenant's outright.
-func TestGraphQLAlertsHonourTheOperatorVisibilityRestriction(t *testing.T) {
-	f := newRestrictedSurfaceFixture(t)
-
-	// Baseline: before anything is restricted the owner reads all four, so this
-	// test cannot pass on a field that answers with nothing.
-	ids, _ := f.gqlAlerts(f.owner())
-	for _, want := range []string{surfAcmeAlertID, surfAcmeExpID, surfGlobexAlertID, surfStackAlertID} {
-		if !ids[want] {
-			t.Fatalf("baseline: owner's GraphQL alerts do not contain %q (got %v) — the fixture does not reach the resolver", want, ids)
-		}
-	}
-	// acme's OWN view, captured BEFORE the switch so the guard at the end
-	// compares against a set this test measured rather than one it assumed.
-	acmeBefore, _ := f.gqlAlerts(f.acmeUser())
-	if !acmeBefore[surfAcmeAlertID] || !acmeBefore[surfAcmeExpID] {
-		t.Fatalf("baseline: acme's own GraphQL alerts = %v, want its device alert and its experience alert", acmeBefore)
-	}
-
-	f.restrictAcme()
-
-	// ── half 1: the Global/cross view drops the restricted tenant. ──
-	ids, raw := f.gqlAlerts(f.owner())
-	for _, hidden := range []string{surfAcmeAlertID, surfAcmeExpID} {
-		if ids[hidden] {
-			t.Errorf("RESTRICTION LEAK: the platform owner's GraphQL Global alerts returned acme's %q: %s", hidden, raw)
-		}
-	}
-	for _, leak := range []string{surfAcmeSummary, "acme-core", surfAcmeExpTarget, "198.51.100.9"} {
-		if strings.Contains(raw, leak) {
-			t.Errorf("RESTRICTION LEAK: acme's %q appears in the owner's GraphQL response body: %s", leak, raw)
-		}
-	}
-	// ── an unrestricted tenant is unmoved, and a platform-owned object survives
-	//    every filter. ──
-	if !ids[surfGlobexAlertID] {
-		t.Errorf("restricting acme also hid globex's %q from the owner (got %v)", surfGlobexAlertID, ids)
-	}
-	if !ids[surfStackAlertID] {
-		t.Errorf("restricting acme also hid the platform's own %q (got %v)", surfStackAlertID, ids)
-	}
-
-	// ── half 2: ?as_tenant into the restricted tenant is denied — no alert of
-	//    that tenant, and not the platform's own either. ──
-	ids, raw = f.gqlAlerts(ownerActing(f.owner(), f.acme))
-	if len(ids) != 0 {
-		t.Errorf("RESTRICTION LEAK: owner→acme GraphQL alerts returned %d alerts: %s", len(ids), raw)
-	}
-	for _, leak := range []string{surfAcmeAlertID, surfAcmeSummary, surfAcmeExpTarget} {
-		if strings.Contains(raw, leak) {
-			t.Errorf("RESTRICTION LEAK: owner→acme GraphQL body contains acme's %q: %s", leak, raw)
-		}
-	}
-
-	// ── the owner scoped into the UNRESTRICTED tenant still reads it. ──
-	if ids, _ = f.gqlAlerts(ownerActing(f.owner(), f.globex)); !ids[surfGlobexAlertID] {
-		t.Errorf("owner→globex GraphQL alerts = %v, want globex's own alert — restricting acme must not move globex", ids)
-	}
-
-	// ── the restricted tenant's OWN view is unchanged. The switch hides a tenant
-	//    from the PLATFORM, never from itself. ──
-	acmeAfter, rawAcme := f.gqlAlerts(f.acmeUser())
-	if !sameSet(acmeBefore, acmeAfter) {
-		t.Errorf("the restriction damaged acme's OWN GraphQL view: %v before, %v after (%s)",
-			sortedKeys(acmeBefore), sortedKeys(acmeAfter), rawAcme)
-	}
-	if acmeAfter[surfGlobexAlertID] {
-		t.Errorf("acme's own GraphQL view saw globex's %q: %v", surfGlobexAlertID, acmeAfter)
-	}
 }
 
 // ── /api/topology/view — the alert overlay on the canvas ─────────────────────

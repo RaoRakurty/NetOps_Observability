@@ -4519,7 +4519,6 @@ func (s *server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/ai/hypotheses/", s.handleAIHypotheses)                        // Iris investigation hypotheses (N-B3): own tenant, by id
 	mux.HandleFunc("/api/ai/investigations", s.handleAIInvestigations)                 // Iris read-only investigations (N-I1): own tenant, recent
 	mux.HandleFunc("/api/ai/investigations/", s.handleAIInvestigations)                // Iris read-only investigations (N-I1): one trace by id
-	mux.HandleFunc("/api/graphql", s.handleGraphQL)
 	// Self-describing API + ITSM connector status.
 	mux.HandleFunc("/api/openapi.json", s.handleOpenAPI)
 	mux.HandleFunc("/api/itsm/servicenow", s.handleITSMServiceNow)
@@ -4605,7 +4604,7 @@ func (s *server) handleHealth(w http.ResponseWriter, _ *http.Request) {
 // indicator. Any authenticated principal gets liveness + version + uptime; the
 // fleet/collector/discovery aggregates are platform plumbing that reveal global
 // fleet size, so they're gated to the platform owner (SR-009, mirroring the
-// REST handleCollectors / GraphQL health gates for SR-010).
+// REST handleCollectors gate for SR-010).
 func (s *server) handleHealthDetail(w http.ResponseWriter, r *http.Request) {
 	claims, ok := userFrom(r.Context())
 	if !ok {

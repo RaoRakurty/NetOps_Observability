@@ -166,7 +166,6 @@ var navPageDocs = map[string]navPage{
 	"platform/grafana":          {Label: "Platform → Tools → Self-Monitoring", Docs: []pageDoc{wholePage("administration/self-monitoring")}},
 	"platform/opensearch":       {Label: "Platform → Tools → Search Dashboards", Docs: []pageDoc{wholePage("administration/search-dashboards")}},
 	"platform/regions":          {Label: "Platform → Tools → Regions", Docs: []pageDoc{wholePage("administration/regions")}},
-	"platform/graphql":          {Label: "Platform → Tools → GraphQL Explorer", Docs: []pageDoc{wholePage("administration/graphql-explorer")}},
 	"platform/quarantine":       {Label: "Platform → Tools → Quarantine", Docs: []pageDoc{wholePage("administration/review-quarantined-telemetry")}},
 }
 

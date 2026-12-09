@@ -599,18 +599,6 @@
       "notes": "nav-leaf coverage (N-G1): Platform \u2192 Tools \u2192 Search Dashboards"
     },
     {
-      "id": "docs-053",
-      "category": "docs",
-      "question": "How do I run a GraphQL query in the console?",
-      "expect": {
-        "slugs": [
-          "administration/graphql-explorer"
-        ]
-      },
-      "nav": "platform/graphql",
-      "notes": "nav-leaf coverage (N-G1): Platform \u2192 Tools \u2192 GraphQL Explorer"
-    },
-    {
       "id": "docs-055",
       "category": "docs",
       "question": "Can this appliance be recovered, and how much data would we lose?",

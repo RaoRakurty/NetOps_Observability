@@ -25,7 +25,7 @@ behind a single nginx entry point on `:8000`. Multi-tenant, zero-trust.
 6. **Analytics** — the Python/FastAPI **correlation** service: rolling z-score
    anomaly detection + event correlation; writes findings to ClickHouse.
 7. **API** — the Go backend (stdlib-first): REST + JSON, a WebSocket event hub
-   (`/api/events`), a GraphQL stub, the copilot proxy, a device-SSH gateway.
+   (`/api/events`), the copilot proxy, a device-SSH gateway.
 8. **UI** — React 18 + TypeScript + Vite + ECharts SPA.
 9. **Edge** — nginx reverse proxy on `:8000` routes `/` (SPA), `/api/*`,
    `/admin/*`, and platform-owner-gated consoles `/grafana`,
@@ -64,7 +64,7 @@ and shown under **Infrastructure → Devices**.
   Security + ClickHouse row policies + per-tenant OpenSearch indices. Platform-
   owner-only surfaces: the whole **Platform** section (Licence, Authentication,
   Data Protection, Stack Health, Self-Monitoring, Search Dashboards, Pipeline
-  Debugger, Regions, GraphQL), Administration → Data sources → **Sensors** and **Subnet Discovery**, and
+  Debugger, Regions), Administration → Data sources → **Sensors** and **Subnet Discovery**, and
   creating tenants.
 - RBAC roles: super-admin, admin, operator, read-only (+ Auditor, API-Client).
 
@@ -79,7 +79,7 @@ RCA Reports, Recovery Scorecard) · Iris AI (this assistant) · **Administration
 (tenant-level: Incident Response · Data sources · Data handling · Identity &
 Access · Access & Audit · API Access · Settings) · **Platform** (PROVIDER ONLY:
 Licence · Security = Authentication + Data Protection · Tools = Stack Health,
-Self-Monitoring, Search Dashboards, Regions, GraphQL).
+Self-Monitoring, Search Dashboards, Regions).
 The two governance sections split by BACKEND GATE, not by topic: Administration
 holds pages whose routes are requireAdmin + tenant-filtered, Platform holds
 pages whose routes are requirePlatformAdmin/requireCrossTenant. A tenant admin
