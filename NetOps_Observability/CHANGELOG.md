@@ -102,7 +102,8 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
   the two real-user ingest routes only: `/api/dem/events` and `/api/dem/business-events` answer a
   browser on any site (Origin reflected, `Vary: Origin`, POST/OPTIONS, never
   `Access-Control-Allow-Credentials`) because they are write-only and the ingest key is send-only.
-  Every other route now sends no CORS headers and no longer answers every `OPTIONS` with `204`;
+  Every other route now sends no CORS headers and no longer answers every `OPTIONS` with `204` —
+  an `OPTIONS` there is authenticated like any other method (`401` without a token);
   WebSocket upgrades are same-origin only (a missing Origin, i.e. a non-browser client, still
   works with a valid token). The real-user setup page loses its "allow your web address" note.
 
