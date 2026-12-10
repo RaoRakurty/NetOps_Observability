@@ -74,10 +74,16 @@ func TestCipherPolicyNoWeakSuites(t *testing.T) {
 	}
 }
 
-// TestCurveAndVersionPolicy locks the curve preference and the protocol floor /
-// renegotiation stance.
+// TestCurveAndVersionPolicy locks the key-exchange allow-list (ML-KEM hybrids +
+// the classical fallback; order is NOT a preference in Go, see secureCurves) and
+// the protocol floor / renegotiation stance. Dropping a hybrid, or the classical
+// fallback, fails here; the handshake tests in pqkex_test.go prove the wire.
 func TestCurveAndVersionPolicy(t *testing.T) {
-	want := []tls.CurveID{tls.X25519, tls.CurveP256, tls.CurveP384}
+	t.Setenv(PQKexEnv, "")
+	want := []tls.CurveID{
+		tls.X25519MLKEM768, tls.SecP256r1MLKEM768, tls.SecP384r1MLKEM1024,
+		tls.X25519, tls.CurveP256, tls.CurveP384,
+	}
 	got := secureCurves()
 	if len(got) != len(want) {
 		t.Fatalf("curve list = %v, want %v", got, want)
@@ -88,6 +94,9 @@ func TestCurveAndVersionPolicy(t *testing.T) {
 		}
 	}
 	base := baseConfig()
+	if len(base.CurvePreferences) != len(want) {
+		t.Errorf("baseConfig CurvePreferences = %v, want the policy list %v", base.CurvePreferences, want)
+	}
 	if base.MinVersion != tls.VersionTLS12 {
 		t.Errorf("MinVersion = %x, want TLS 1.2 floor", base.MinVersion)
 	}

@@ -244,7 +244,61 @@ previous version predates key custody. The next upgrade tightens again.
 | handshake refused with `certificate required` / `bad certificate` | caller has no client cert, or an identity not in the server's allowlist; the api counts these in `netops_tls_identity_rejected_total` | verify the caller presents the RIGHT SVID (`openssl s_client` + the workloadid registry), not just *a* cert |
 | `sslmode=disable` (or any non-TLS pg client) fails with `no pg_hba.conf entry … no encryption` | working as intended (§4) | fix the client's DSN to `verify-full` |
 | device syslog stops after a rotation | syslog-ng loads its client SVID at start (F-1 hop: TLS to vector-aggregator:6601 with a REQUIRED client cert) | the sweep restarts syslog-ng for exactly this reason; if it was skipped, `docker compose restart syslog-ng` — the disk-buffer holds messages across the gap |
+| a peer fails the handshake only since the post-quantum change (`handshake failure`, a reset or timeout right after ClientHello), while older Correlix builds connected | the peer or a middlebox in front of it mishandles the larger ML-KEM hybrid ClientHello | §5a — confirm first, then TAC may defer |
 | `up{instance="api:8080"} == 0`, all `netops_*` metrics dark | victoria's mTLS scrape client not configured while the api is mTLS-only | compose.tls.yml carries the victoria scrape variant (`vmscrape-mtls.yml` + the victoria client SVID); verify both halves are active |
+
+## 5a. Post-quantum key exchange — TAC break-glass (`TLS_PQ_KEX`)
+
+**TAC / troubleshooting only. Not a customer setting** — it is never offered in
+the UI and customers do not edit `.env`.
+
+Every TLS 1.3 handshake the Go backend builds through `tlsconfig` (the api
+listener, the api's clients to the stores, LDAPS) offers hybrid post-quantum key
+exchange — `X25519MLKEM768`, `SecP256r1MLKEM768`, `SecP384r1MLKEM1024` — with the
+classical `X25519`/P-256/P-384 as fallback. A peer that does not speak a hybrid
+simply negotiates a classical group; TLS 1.2 is unaffected. The hybrid
+ClientHello is larger (~1.2 KB more), which a rare old TLS stack or middlebox
+mishandles.
+
+**Confirm before deferring.** Check the posture and the peer:
+
+```bash
+# What this api offers (1 = hybrid, 0 = classical-only) and why:
+docker exec "$(docker ps -qf label=com.docker.compose.service=victoria)" \
+  wget -qO- --timeout=5 \
+  'http://127.0.0.1:8428/api/v1/query?query=netops_tls_pq_kex_hybrid'
+docker compose logs api | grep -i "post-quantum"
+# Does the peer complete a classical-only handshake but not a hybrid one?
+openssl s_client -connect <peer>:<port> -groups X25519 </dev/null        # expect success
+openssl s_client -connect <peer>:<port> -groups X25519MLKEM768 </dev/null # OpenSSL ≥ 3.5
+```
+
+**Defer (break-glass).** In `deployment/docker/.env` set `TLS_PQ_KEX=deferred`,
+then `docker compose up -d api`. Every tlsconfig-built leg in that process drops to
+classical groups. The api then logs, at every start,
+`post-quantum key exchange DEFERRED: TLS 1.3 handshakes are classical-only` (WARN)
+and exports `netops_tls_pq_kex_hybrid{mode="deferred"} 0`, so a deferred box is
+always visible. Record the peer and the case; remove the line (and recreate the
+api) once the peer is fixed — deferral is meant to be temporary.
+
+| `TLS_PQ_KEX` | Effect | Gauge |
+|---|---|---|
+| unset, `hybrid` | hybrids offered (default) | `{mode="hybrid"} 1` |
+| `deferred` (any case) | classical groups only | `{mode="deferred"} 0` |
+| anything else | **ignored — hybrids stay ON** (fail closed to the secure default), WARN `unrecognised TLS_PQ_KEX value ignored` | `{mode="invalid"} 1` |
+
+Notes:
+- `{mode="hybrid"} 0` means something BENEATH the policy stripped the hybrids —
+  in practice `GODEBUG=tlsmlkem=0` (all three) or `tlssecpmlkem=0` (the two SecP
+  ones; the gauge stays 1 while `X25519MLKEM768` remains). Go intersects our list
+  with its own GODEBUG-adjusted defaults, so GODEBUG still applies. Use
+  `TLS_PQ_KEX`, not GODEBUG: it is the documented, logged path.
+- FIPS 140-3 mode (`GODEBUG=fips140=on|only`) keeps all three hybrids; Go only
+  drops the non-approved `X25519`.
+- Go clients built outside `tlsconfig` (notification e-mail, ticketing, egress,
+  the tlsprobe sweep, …) use Go's own defaults, which already include the
+  hybrids; `TLS_PQ_KEX` does not reach them (`GODEBUG=tlsmlkem=0` would).
+- nginx (the browser edge) is configured separately.
 
 ## 6. Where the deep procedures live
 
