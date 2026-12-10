@@ -128,6 +128,22 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### 2026-12
 
+#### Licensing — compliance records pruned to what ships (PQC clean-up)
+- **The source-offer pin table, the retained source archives and the licence reviews now describe
+  only what a Correlix image carries.** The nginx 1.27-era pins (`geoip`, `gettext` 0.22.5,
+  `libgcrypt`, `libgpg-error`, `libidn2`, `libunistring`), the Debian `hostname` / `libseccomp` /
+  `netbase` 6.5 / `base-files` 13.8 pins left from `netops-correlation`'s pre-Alpine base, 15
+  retained archives and 11 reviews (nginx 1.27.5 + four modules, `aom-libs`, `libjpeg-turbo`,
+  `libmd`, `xz-libs 5.6.3-r1`, both `Simple Launcher` spellings) are gone, checked against the
+  per-image manifests behind the committed inventory. The release bundle's `source-offer/` drops
+  from 35 artifacts to 25; the pins the `alpine:3.21` inherited-layer regression fixture still needs
+  stay and say so.
+- **`.python-rundeps` states its conclusion.** Its review now records `NONE` (no licence applies) —
+  it is a zero-file `apk --virtual` marker — and `verify-source-reviews.py` accepts `NONE` only
+  where the package's own apk record names no licence and installs no file. `verify-source-reviews.py`
+  now reports 19/19 passing, none needing a human; two await the owner's signature
+  (`.python-rundeps`, `nginx 1.30.9-r1`). The written offer names busybox's shipped r31 packaging.
+
 #### Front door — post-quantum hybrid key exchange (PQC PR B)
 - **The HTTPS front door now negotiates ML-KEM hybrid key exchange by default.** TLS 1.3 clients
   that support it (current Chrome, Firefox, Edge, Safari, OpenSSL 3.5, Go 1.24+) get

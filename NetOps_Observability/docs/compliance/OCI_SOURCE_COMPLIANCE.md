@@ -269,8 +269,8 @@ history, and the obligation is to the *recipient of the binary*, so:
 |---|---|---|
 | pin table, checksums, provenance, licence facts | `scripts/source-mirror.json` (git) | forever, in history |
 | compliance manifests + inventory | `docs/compliance/` (git) | forever, in history |
-| small source archives (≤ ~500 KB: every Alpine packaging archive, the small Debian source packages, three small upstream tarballs) | `compliance/corresponding-sources/` (git) — taken FIRST by the installer, unasked (no env var; `CORRELIX_SOURCE_MIRROR_DIR` only *adds* a directory to try before it) and re-checksummed exactly as a download would be | forever, in history |
-| large upstream tarballs (gettext, libgcrypt, libgpg-error, libidn2, libunistring, musl, libseccomp's orig, busybox, syslog-ng) | **the Correlix corresponding-source archive** — AWS S3, Versioning + Object Lock, content-addressed by sha256 (`docs/compliance/SOURCE_ARCHIVE.md`, tracker 262); then the release bundle's `source-offer/`, covered by its `SHA256SUMS`, and uploaded as GitHub Release assets by `release-bundle.yml` | the retention period in `scripts/source-retention-policy.json`, enforced by Object Lock, and never shorter than the release they support (§8) |
+| small source archives (≤ ~500 KB: every Alpine packaging archive, the small Debian source packages, four small upstream tarballs) | `compliance/corresponding-sources/` (git) — taken FIRST by the installer, unasked (no env var; `CORRELIX_SOURCE_MIRROR_DIR` only *adds* a directory to try before it) and re-checksummed exactly as a download would be | forever, in history |
+| large upstream tarballs (busybox, gettext, musl ×2 — 1.2.5 is the regression fixture's — and syslog-ng) | **the Correlix corresponding-source archive** — AWS S3, Versioning + Object Lock, content-addressed by sha256 (`docs/compliance/SOURCE_ARCHIVE.md`, tracker 262); then the release bundle's `source-offer/`, covered by its `SHA256SUMS`, and uploaded as GitHub Release assets by `release-bundle.yml` | the retention period in `scripts/source-retention-policy.json`, enforced by Object Lock, and never shorter than the release they support (§8) |
 
 An air-gapped build host sets `CORRELIX_SOURCE_MIRROR_DIR` to a directory of
 pre-fetched archives. The checksum gate applies there exactly as it does to a
@@ -346,6 +346,25 @@ is why the cheaper fix is to shrink that surface (tracker 263) rather than to
 ship the archive. Whatever is shipped is retained in the Correlix
 corresponding-source archive (tracker 262,
 `docs/compliance/SOURCE_ARCHIVE.md`).
+
+**State on 2026-12-10 (pruned to what ships).** `components` holds 25 pins and
+`deferred` 7 rows — the Alpine userland of `netops-correlation` (`apk-tools`,
+`libapk`, `gdbm`, `keyutils-libs`, `libcom_err`, `libnsl`, `readline`). Every
+pin serves a version the committed inventory records, with one deliberate
+exception: the **regression-fixture pins** (busybox 1.37.0-r12 packaging,
+alpine-baselayout 3.6.8-r1, apk-tools 2.14.6, musl 1.2.5, pax-utils 1.3.8 —
+each says so in its `notes`). `tests/fixtures/oci-regression/sbom-a321.cdx.json`
+is an `alpine:3.21` image that `tests/test_oci_compliance.py` and
+`supply-chain.yml` evaluate against this same table, and a copyleft component
+in neither section fails every mode, so those pins go when that fixture is
+regenerated, never on their own. Removed in the same change, because no image
+carries them: the 1.27-era `geoip`, `gettext` 0.22.5, `libgcrypt`,
+`libgpg-error`, `libidn2` and `libunistring` pins (upstream + packaging), the
+Debian `hostname` 3.25, `libseccomp` 2.6.0, `netbase` 6.5 and `base-files`
+13.8+deb13u5 pins left over from `python:3.12-slim` (tracker 263), and the two
+`Simple Launcher` register rows — `Dockerfile.correlation` deletes those six
+PE stubs and asserts they are gone (tracker 238(b)). `git show` recovers any of
+them if a past release has to be re-audited.
 
 ---
 
@@ -628,6 +647,19 @@ in writing rather than settles. `dash 0.5.12-12` — the other 2026-09-05
   `nuget` when a .NET cataloger names them first), so both spellings are
   recorded — a scanner-shape difference must never drop an obligation.
 
+**State on 2026-12-10.** 19 review entries (30 -> 19: 11 deleted, 1 restated).
+The deleted ones described bytes no image carries any more: the nginx 1.27.5
+package and its four dynamic modules, `aom-libs`, `libjpeg-turbo`, `libmd` and
+`xz-libs 5.6.3-r1` (all from the `nginx:1.27-alpine` base), and both
+`Simple Launcher` spellings, whose six PE stubs `Dockerfile.correlation`
+deletes and asserts gone (tracker 238(b)) — the committed inventory records
+none of them. `.python-rundeps` was restated rather than deleted, because
+`netops-correlation` still ships it: its `governing_licences` is now `NONE`,
+the SPDX value for "no licence applies", which `verify-source-reviews.py`
+accepts only where the package's own apk record names no licence **and**
+installs no file (checked against the image). No entry is `unclear` or
+`needs_human` any more.
+
 ### 12.1 The signature has a mechanical floor (tracker 238(a))
 
 A signature is worth exactly what the evidence under it is worth, so the owner's
@@ -644,7 +676,7 @@ rather than a one-off because §13 rewrites this table on every base-image bump:
 | 4 | the rationale explains the **shipped artifact**, not the source tree in general (or, where the package's own licence record carries no copyleft term at all, says so — and the pass is reported as "by exclusion") |
 | 5 | no TODO / TBD / UNKNOWN / placeholder anywhere in the entry |
 | 6 | the version is the **shipped** one: apk `V:`, dpkg `Version:`, CPython's `patchlevel.h`, corroborated against `docs/compliance/oci-inventory.json` |
-| 7 | evidence and conclusion do not contradict: the licences the package's own metadata records must support the ones the review claims, a copyleft term may be narrowed away only when the rationale **names it** and rests on the package's file list, and a copyleft conclusion can never come back as `source_required: false` |
+| 7 | evidence and conclusion do not contradict: the licences the package's own metadata records must support the ones the review claims, a copyleft term may be narrowed away only when the rationale **names it** and rests on the package's file list, and a copyleft conclusion can never come back as `source_required: false`; `NONE` (no licence applies) is accepted only for a package whose own apk record names no licence and installs no file |
 
 ```bash
 python3 scripts/verify-source-reviews.py --check   # report; exit 1 on any failure
@@ -672,6 +704,14 @@ signed. Four are not:
 * **`Simple Launcher 1.1.0.14`** (×2, `needs_human`) — not eligible for sign-off
   at all, and unverifiable by construction: the entry's own evidence kind is
   `no-licence-evidence-in-image`.
+
+**Verification of 2026-12-10** (after the prune, §12 state above). All 19
+entries pass all seven conditions; 17 are signed. The two passing-but-unsigned
+ones are `nginx 1.30.9-r1` (re-recorded by the nginx bump) and
+`.python-rundeps 20260901.001029` (restated with `NONE`) — signing them is the
+owner's `--sign`. Of the 2026-09-13 failures, `xz-libs 5.6.3-r1` and both
+`Simple Launcher` entries left with the bytes they described, and
+`.python-rundeps` now states its conclusion.
 
 ---
 
@@ -726,6 +766,14 @@ inherited-layer regression fixture still scans busybox 1.37.0-r12, and pruning
 the ones nothing ships any more (geoip, libgcrypt, libgpg-error, libidn2,
 libunistring and the older alpine-baselayout/apk-tools/gettext/musl/pax-utils)
 is a separate, reviewable change.
+
+**The 2026-12-10 prune** is that change. Every pin, retained archive and review
+was checked against the per-image manifests behind the committed inventory (the
+same digests) and against the regression fixture's own scan: what neither
+carries was deleted (§6 and §12 state), what only the fixture carries stayed and
+is labelled as such in its `notes`, and the inventory and notices were
+regenerated from the four committed SBOMs with no rescan, because no image
+changed.
 
 ---
 

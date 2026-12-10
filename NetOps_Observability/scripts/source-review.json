@@ -51,31 +51,6 @@
   "tracker": "238, 263",
   "reviews": [
     {
-      "component": "aom-libs",
-      "version": "3.11.0-r0",
-      "package_type": "apk",
-      "images": [
-        "netops-frontend",
-        "netops-nginx"
-      ],
-      "evidence": {
-        "kind": "alpine-apkbuild",
-        "image": "netops-frontend",
-        "path": "aports main/aom/APKBUILD @ 566a03ffbe0922833d0cc76ee4f93a44df5dfb93",
-        "sha256": "81b66c7d315024956ff011bef245702827ea866cc5b6cb689b2e23dd5b0120d2"
-      },
-      "governing_licences": [
-        "BSD-2-Clause",
-        "AOM-Patent-License-1.0"
-      ],
-      "source_required": false,
-      "needs_human": false,
-      "rationale": "Alpine's APKBUILD at the aports commit this image records states license=\"BSD-2-Clause AND custom\"; the custom term is the Alliance for Open Media Patent License 1.0, a patent grant. Neither is copyleft.",
-      "reviewer": "Claude Fable 5.1 — automated first pass",
-      "reviewed": "2026-09-05",
-      "owner_signoff": true
-    },
-    {
       "component": "base-files",
       "version": "12.4+deb12u14",
       "package_type": "deb",
@@ -94,60 +69,6 @@
       "source_required": true,
       "needs_human": false,
       "rationale": "base-files ships no machine-readable copyright; its free-text copyright states the package is distributed under the GNU GPL 'version 2 of the License, or (at your option) any later version'.",
-      "reviewer": "Claude Fable 5.1 — automated first pass",
-      "reviewed": "2026-09-05",
-      "owner_signoff": true
-    },
-    {
-      "component": "libjpeg-turbo",
-      "version": "3.0.4-r0",
-      "package_type": "apk",
-      "images": [
-        "netops-frontend",
-        "netops-nginx"
-      ],
-      "evidence": {
-        "kind": "alpine-apkbuild",
-        "image": "netops-frontend",
-        "path": "aports main/libjpeg-turbo/APKBUILD @ 30b4b4d47dba66db916d78a58ea7a4639447a04f",
-        "sha256": "67e6385d61b64922d6c69037c7995ddc143742e74eb09aaf6cf0b25ead75ef46"
-      },
-      "governing_licences": [
-        "BSD-3-Clause",
-        "IJG",
-        "Zlib"
-      ],
-      "source_required": false,
-      "needs_human": false,
-      "rationale": "Alpine's APKBUILD states license=\"BSD-3-Clause AND IJG AND Zlib\" — three notice-only licences.",
-      "reviewer": "Claude Fable 5.1 — automated first pass",
-      "reviewed": "2026-09-05",
-      "owner_signoff": true
-    },
-    {
-      "component": "libmd",
-      "version": "1.1.0-r0",
-      "package_type": "apk",
-      "images": [
-        "netops-frontend",
-        "netops-nginx"
-      ],
-      "evidence": {
-        "kind": "alpine-apkbuild",
-        "image": "netops-frontend",
-        "path": "aports main/libmd/APKBUILD @ 73e716067b9edc32c4cc7818cb7d206e57fdde15",
-        "sha256": "83078a3887ff126b1a816783d77b630c95cd9d35b02301519c07ff02532bb625"
-      },
-      "governing_licences": [
-        "BSD-3-Clause",
-        "BSD-2-Clause",
-        "ISC",
-        "Beerware",
-        "public-domain"
-      ],
-      "source_required": false,
-      "needs_human": false,
-      "rationale": "Alpine's APKBUILD states license=\"BSD-3-Clause AND BSD-2-Clause AND ISC AND Beerware AND Public Domain\" — no copyleft term.",
       "reviewer": "Claude Fable 5.1 — automated first pass",
       "reviewed": "2026-09-05",
       "owner_signoff": true
@@ -177,31 +98,6 @@
     },
     {
       "component": "nginx",
-      "version": "1.27.5-r1",
-      "package_type": "apk",
-      "images": [
-        "netops-frontend",
-        "netops-nginx"
-      ],
-      "evidence": {
-        "kind": "apk-installed-db-record",
-        "image": "netops-frontend",
-        "path": "/lib/apk/db/installed",
-        "record": "P:nginx\nV:1.27.5-r1\nU:https://nginx.org/\nL:2-clause BSD-like license\no:nginx\nm:NGINX Packaging <nginx-packaging@f5.com>\nc:",
-        "sha256": "5b68c6efd6f662022f5d5318f6548ba1598d2860efb9ba71cd1a10748b5598d8"
-      },
-      "governing_licences": [
-        "BSD-2-Clause"
-      ],
-      "source_required": false,
-      "needs_human": false,
-      "rationale": "This package is built and signed by NGINX, not by Alpine: the image's apk database records m:NGINX Packaging <nginx-packaging@f5.com> and an EMPTY aports commit. Its recorded licence is the free-text '2-clause BSD-like license', i.e. the two-clause BSD licence nginx and njs are released under — notice only. The audit could not resolve it because Syft split that phrase into the tokens '2-clause', 'BSD-like' and 'license'.",
-      "reviewer": "Claude Fable 5.1 — automated first pass",
-      "reviewed": "2026-09-05",
-      "owner_signoff": true
-    },
-    {
-      "component": "nginx",
       "version": "1.30.9-r1",
       "package_type": "apk",
       "images": [
@@ -223,172 +119,6 @@
       "rationale": "This package is built and signed by NGINX, not by Alpine: the image's apk database records m:NGINX Packaging <nginx-packaging@f5.com> and NO aports commit (the record carries no c: field). Its recorded licence is the free-text '2-clause BSD-like license', i.e. the two-clause BSD licence nginx is released under — notice only. The alpine-slim image ships this one nginx package and none of the dynamic-module packages. The audit could not resolve it because Syft split that phrase into the tokens '2-clause', 'BSD-like' and 'license'.",
       "reviewer": "Claude Opus 5.5 — automated first pass (base-image bump to nginx:1.30-alpine-slim, PQC PR B)",
       "reviewed": "2026-12-10",
-      "owner_signoff": false
-    },
-    {
-      "component": "nginx-module-geoip",
-      "version": "1.27.5-r1",
-      "package_type": "apk",
-      "images": [
-        "netops-frontend",
-        "netops-nginx"
-      ],
-      "evidence": {
-        "kind": "apk-installed-db-record",
-        "image": "netops-frontend",
-        "path": "/lib/apk/db/installed",
-        "record": "P:nginx-module-geoip\nV:1.27.5-r1\nU:https://nginx.org/\nL:2-clause BSD-like license\no:nginx-module-geoip\nm:NGINX Packaging <nginx-packaging@f5.com>\nc:",
-        "sha256": "2b9c7cef45028f6931779f844e09b155b97f42d590f8c3de7a9de2a8393633c0"
-      },
-      "governing_licences": [
-        "BSD-2-Clause"
-      ],
-      "source_required": false,
-      "needs_human": false,
-      "rationale": "This package is built and signed by NGINX, not by Alpine: the image's apk database records m:NGINX Packaging <nginx-packaging@f5.com> and an EMPTY aports commit. Its recorded licence is the free-text '2-clause BSD-like license', i.e. the two-clause BSD licence nginx and njs are released under — notice only. The audit could not resolve it because Syft split that phrase into the tokens '2-clause', 'BSD-like' and 'license'.",
-      "reviewer": "Claude Fable 5.1 — automated first pass",
-      "reviewed": "2026-09-05",
-      "owner_signoff": true
-    },
-    {
-      "component": "nginx-module-image-filter",
-      "version": "1.27.5-r1",
-      "package_type": "apk",
-      "images": [
-        "netops-frontend",
-        "netops-nginx"
-      ],
-      "evidence": {
-        "kind": "apk-installed-db-record",
-        "image": "netops-frontend",
-        "path": "/lib/apk/db/installed",
-        "record": "P:nginx-module-image-filter\nV:1.27.5-r1\nU:https://nginx.org/\nL:2-clause BSD-like license\no:nginx-module-image-filter\nm:NGINX Packaging <nginx-packaging@f5.com>\nc:",
-        "sha256": "cad5a678d0fabb515963b711fc37a53a897cb204caa4319573c93dc8ad2322cb"
-      },
-      "governing_licences": [
-        "BSD-2-Clause"
-      ],
-      "source_required": false,
-      "needs_human": false,
-      "rationale": "This package is built and signed by NGINX, not by Alpine: the image's apk database records m:NGINX Packaging <nginx-packaging@f5.com> and an EMPTY aports commit. Its recorded licence is the free-text '2-clause BSD-like license', i.e. the two-clause BSD licence nginx and njs are released under — notice only. The audit could not resolve it because Syft split that phrase into the tokens '2-clause', 'BSD-like' and 'license'.",
-      "reviewer": "Claude Fable 5.1 — automated first pass",
-      "reviewed": "2026-09-05",
-      "owner_signoff": true
-    },
-    {
-      "component": "nginx-module-njs",
-      "version": "1.27.5.0.8.10-r1",
-      "package_type": "apk",
-      "images": [
-        "netops-frontend",
-        "netops-nginx"
-      ],
-      "evidence": {
-        "kind": "apk-installed-db-record",
-        "image": "netops-frontend",
-        "path": "/lib/apk/db/installed",
-        "record": "P:nginx-module-njs\nV:1.27.5.0.8.10-r1\nU:https://nginx.org/\nL:2-clause BSD-like license\no:nginx-module-njs\nm:NGINX Packaging <nginx-packaging@f5.com>\nc:",
-        "sha256": "d6ca9d7ceb46a80273135adb6bbc339f142e8cd7d086151f57688171bca2c61a"
-      },
-      "governing_licences": [
-        "BSD-2-Clause"
-      ],
-      "source_required": false,
-      "needs_human": false,
-      "rationale": "This package is built and signed by NGINX, not by Alpine: the image's apk database records m:NGINX Packaging <nginx-packaging@f5.com> and an EMPTY aports commit. Its recorded licence is the free-text '2-clause BSD-like license', i.e. the two-clause BSD licence nginx and njs are released under — notice only. The audit could not resolve it because Syft split that phrase into the tokens '2-clause', 'BSD-like' and 'license'.",
-      "reviewer": "Claude Fable 5.1 — automated first pass",
-      "reviewed": "2026-09-05",
-      "owner_signoff": true
-    },
-    {
-      "component": "nginx-module-xslt",
-      "version": "1.27.5-r1",
-      "package_type": "apk",
-      "images": [
-        "netops-frontend",
-        "netops-nginx"
-      ],
-      "evidence": {
-        "kind": "apk-installed-db-record",
-        "image": "netops-frontend",
-        "path": "/lib/apk/db/installed",
-        "record": "P:nginx-module-xslt\nV:1.27.5-r1\nU:https://nginx.org/\nL:2-clause BSD-like license\no:nginx-module-xslt\nm:NGINX Packaging <nginx-packaging@f5.com>\nc:",
-        "sha256": "13f7654e46332ece6c2a345abc84c44deded2fbcb8f86be117259a351e335fee"
-      },
-      "governing_licences": [
-        "BSD-2-Clause"
-      ],
-      "source_required": false,
-      "needs_human": false,
-      "rationale": "This package is built and signed by NGINX, not by Alpine: the image's apk database records m:NGINX Packaging <nginx-packaging@f5.com> and an EMPTY aports commit. Its recorded licence is the free-text '2-clause BSD-like license', i.e. the two-clause BSD licence nginx and njs are released under — notice only. The audit could not resolve it because Syft split that phrase into the tokens '2-clause', 'BSD-like' and 'license'.",
-      "reviewer": "Claude Fable 5.1 — automated first pass",
-      "reviewed": "2026-09-05",
-      "owner_signoff": true
-    },
-    {
-      "component": "Simple Launcher",
-      "version": "1.1.0.14",
-      "package_type": "nuget",
-      "images": [
-        "netops-correlation"
-      ],
-      "evidence": {
-        "kind": "no-licence-evidence-in-image",
-        "image": "netops-correlation",
-        "path": "/usr/local/lib/python3.12/site-packages/pip/_vendor/distlib/*.exe",
-        "sha256": ""
-      },
-      "governing_licences": [],
-      "source_required": "unclear",
-      "needs_human": true,
-      "rationale": "Syft's pe-binary-package-cataloger identifies six WINDOWS PE executables vendored inside pip (/usr/local/lib/python3.12/site-packages/pip/_vendor/distlib/{t32,t64,t64-arm,w32,w64,w64-arm}.exe) as 'Simple Launcher 1.1.0.14'. They cannot execute in this Linux image and nothing links them, but the image ships NO licence text beside them: pip 25.0.1's own LICENSE.txt covers pip, and pip's _vendor/vendor.txt names 'distlib==0.3.9' without stating distlib's or the launcher stubs' licence. Correlix will not assert a licence it cannot read out of the artifact it ships. The package TYPE this entry is keyed by is a property of the SCANNER, not of the image: Syft's pe-binary-package-cataloger reports these stubs as package type `binary` with no purl, while a run whose dotnet cataloger names them first reports type `nuget` with `pkg:nuget/Simple%20Launcher@1.1.0.14` (the shape the 2026-09-05 inventory was first recorded with). Both spellings describe the same six files, so BOTH are recorded — a scanner-shape difference must never silently drop an undischarged obligation.",
-      "reviewer": "Claude Fable 5.1 — automated first pass",
-      "reviewed": "2026-09-05",
-      "owner_signoff": false
-    },
-    {
-      "component": "Simple Launcher",
-      "version": "1.1.0.14",
-      "package_type": "binary",
-      "images": [
-        "netops-correlation"
-      ],
-      "evidence": {
-        "kind": "no-licence-evidence-in-image",
-        "image": "netops-correlation",
-        "path": "/usr/local/lib/python3.12/site-packages/pip/_vendor/distlib/*.exe",
-        "sha256": ""
-      },
-      "governing_licences": [],
-      "source_required": "unclear",
-      "needs_human": true,
-      "rationale": "Syft's pe-binary-package-cataloger identifies six WINDOWS PE executables vendored inside pip (/usr/local/lib/python3.12/site-packages/pip/_vendor/distlib/{t32,t64,t64-arm,w32,w64,w64-arm}.exe) as 'Simple Launcher 1.1.0.14'. They cannot execute in this Linux image and nothing links them, but the image ships NO licence text beside them: pip 25.0.1's own LICENSE.txt covers pip, and pip's _vendor/vendor.txt names 'distlib==0.3.9' without stating distlib's or the launcher stubs' licence. Correlix will not assert a licence it cannot read out of the artifact it ships. The package TYPE this entry is keyed by is a property of the SCANNER, not of the image: Syft's pe-binary-package-cataloger reports these stubs as package type `binary` with no purl, while a run whose dotnet cataloger names them first reports type `nuget` with `pkg:nuget/Simple%20Launcher@1.1.0.14` (the shape the 2026-09-05 inventory was first recorded with). Both spellings describe the same six files, so BOTH are recorded — a scanner-shape difference must never silently drop an undischarged obligation.",
-      "reviewer": "Claude Fable 5.1 — automated first pass",
-      "reviewed": "2026-09-05",
-      "owner_signoff": false
-    },
-    {
-      "component": "xz-libs",
-      "version": "5.6.3-r1",
-      "package_type": "apk",
-      "images": [
-        "netops-frontend",
-        "netops-nginx"
-      ],
-      "evidence": {
-        "kind": "alpine-apkbuild",
-        "image": "netops-frontend",
-        "path": "aports main/xz/APKBUILD @ 0e019d9722d6d8e51ef4658074b2bc736f60b4dc",
-        "sha256": "6fdbe408e8db564a99bc99691a14a3df49c8d1579f6503b43c8e669dd196596e"
-      },
-      "governing_licences": [
-        "0BSD"
-      ],
-      "source_required": false,
-      "needs_human": false,
-      "rationale": "Alpine records ONE licence for the whole xz source package, but the xz-libs subpackage ships only liblzma.so.5 (verified against the image's apk database file list) and liblzma is 0BSD upstream — Debian reaches the same determination independently for the same library (liblzma5 copyright, `Files: *` -> 0BSD). The GPL-2.0-or-later term covers the xz shell scripts and the GNU build system, which this subpackage does not ship.",
-      "reviewer": "Claude Fable 5.1 — automated first pass",
-      "reviewed": "2026-09-05",
       "owner_signoff": false
     },
     {
@@ -427,12 +157,14 @@
         "path": "/lib/apk/db/installed (the P:.python-rundeps record)",
         "sha256": "a756b795087d987ff7294ea0fcb7552de0079557fb883553c8b3db49d1c3b242"
       },
-      "governing_licences": [],
+      "governing_licences": [
+        "NONE"
+      ],
       "source_required": false,
       "needs_human": false,
-      "rationale": "Not a work at all. The apk database record the image carries reads T:'virtual meta package', S:0, I:0, L: empty, and carries NO F:/R: lines — the package installs zero files. It is the `apk add --virtual .python-rundeps` marker the upstream python:3.12-alpine build uses to pin the shared libraries CPython links (its D: line lists so:libbz2, so:libssl, so:libsqlite3 …), each of which is inventoried and evaluated in its own right. A package that distributes no bytes can carry no corresponding-source obligation; the obligation, where there is one, belongs to the packages it depends on.",
-      "reviewer": "Claude Fable 5.1 — automated first pass",
-      "reviewed": "2026-09-06",
+      "rationale": "Not a work at all. The apk database record the image carries reads T:'virtual meta package', S:0, I:0, L: empty, and carries NO F:/R: lines — the package installs zero files. It is the `apk add --virtual .python-rundeps` marker the upstream python:3.12-alpine build uses to pin the shared libraries CPython links (its D: line lists so:libbz2, so:libssl, so:libsqlite3 …), each of which is inventoried and evaluated in its own right. A package that distributes no bytes can carry no corresponding-source obligation; the obligation, where there is one, belongs to the packages it depends on. Its governing licence is therefore recorded as NONE, the SPDX value for 'no licence applies': there is no artifact for one to govern. scripts/verify-source-reviews.py accepts NONE only when the package's own apk record names no licence AND installs no file, which is checked against the image, not taken from this sentence.",
+      "reviewer": "Claude Fable 5.1 — automated first pass; governing licence stated by Claude Opus 5.5, automated first pass (2026-12-10)",
+      "reviewed": "2026-12-10",
       "owner_signoff": false
     },
     {

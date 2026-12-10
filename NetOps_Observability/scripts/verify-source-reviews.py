@@ -49,6 +49,8 @@ THE SEVEN CONDITIONS (all must hold before `--sign` flips one boolean)
      govern the shipped binary; a copyleft term may be narrowed away only when
      the rationale NAMES that term and rests on the package's file list; and a
      copyleft conclusion may never come back as `source_required: false`.
+     `NONE` (SPDX: no licence applies) is accepted only where the package's own
+     apk record names no licence AND installs no file — a virtual marker.
 
 WHAT IT WILL NEVER DO
   It never edits a conclusion, a rationale, a licence or an evidence record to
@@ -151,6 +153,12 @@ FILE_LIST_MARKERS = (
     "no files", "shipped binary", "this subpackage does not ship",
 )
 MIN_RATIONALE_CHARS = 60
+
+# §7: the SPDX value for "no licence applies", canonicalised. Allowed as a
+# governing licence ONLY for a package whose own apk record names no licence
+# and installs no file (an `apk add --virtual` marker); see
+# Verifier.check_no_licence_claim.
+NO_LICENCE_KEY = "none"
 
 # §7 for free-text evidence (a Debian copyright file, an in-image licence
 # text): a licence claim is only verifiable against prose when we know what
@@ -994,6 +1002,10 @@ class Verifier:
         if "text" not in facts:
             return  # the evidence never arrived; condition 1/2 already said so
 
+        if any(canon(g, self.oci) == NO_LICENCE_KEY for g in gov):
+            self.check_no_licence_claim(gov, req, facts, res)
+            return
+
         tokens = self.evidence_tokens(facts)
         if tokens:
             self.compare_tokens(gov, tokens, req, rationale, low, facts, res)
@@ -1013,6 +1025,45 @@ class Verifier:
                 res.note(f"the APKBUILD at the cited commit does not spell "
                          f"{', '.join(unknown)}; the image's apk database does "
                          f"(a per-subpackage licence override)")
+
+    def check_no_licence_claim(self, gov: list[str], req: Any, facts: dict,
+                               res: Result) -> None:
+        """`governing_licences: ["NONE"]` — the SPDX value for "no licence
+        applies" — is a claim about the ARTIFACT, so it is checked against the
+        artifact rather than against prose: the package's own apk record must
+        name no licence AND install no file. A package that distributes bytes is
+        always governed by something, so the claim fails closed everywhere else
+        (any other evidence kind, a record with an `L:` value, a record with an
+        `R:` line, NONE beside a real licence, or an obligation concluded for a
+        work that does not exist)."""
+        if len(gov) != 1:
+            others = [g for g in gov if canon(g, self.oci) != NO_LICENCE_KEY]
+            res.fail(7, f"`NONE` says no licence governs the artifact, so it cannot "
+                        f"stand beside {', '.join(others) or 'a second NONE'}")
+            return
+        if req is not False:
+            res.fail(7, f"`NONE` says there is no licensed work, but the review "
+                        f"concludes source_required={req!r}")
+        record = facts.get("record")
+        if not isinstance(record, dict):
+            res.fail(7, f"`NONE` can only be verified against the package's own apk "
+                        f"database record (evidence kind {KIND_APK_RECORD_FILE!r}); "
+                        f"evidence of kind {facts.get('kind')!r} cannot show that "
+                        f"the package distributes nothing")
+            return
+        recorded = (record["fields"].get("L") or [""])[0].strip()
+        if recorded:
+            res.fail(7, f"the review says no licence governs the artifact, but the "
+                        f"package's own licence record is {recorded!r}")
+        files = list(record.get("files") or [])
+        if files:
+            res.fail(7, f"the review says no licence governs the artifact, but the "
+                        f"package installs {len(files)} file(s) (first "
+                        f"{files[0]!r}); distributed bytes are always governed by "
+                        f"something")
+        if not recorded and not files:
+            res.note("`NONE` accepted: the package's own apk record names no licence "
+                     "and installs zero files (no R: line)")
 
     def compare_tokens(self, gov: list[str], tokens: list[str], req: Any,
                        rationale: str, low: str, facts: dict, res: Result) -> None:
@@ -1324,6 +1375,27 @@ def selftest() -> int:
     res_bad = Verifier(fetcher, oci, inventory=inv).verify(bad)
     check("an unnamed dropped copyleft term fails condition 7",
           res_bad.conditions_failed(), [7])
+
+    # `NONE` is verified against the record: no L:, no R: — and nothing else.
+    virt_db = "C:Q1v=\nP:.rundeps\nV:1\nT:virtual meta package\nL:\n"
+    virt = json.loads(json.dumps(good))
+    virt.update(component=".rundeps", version="1", governing_licences=["NONE"],
+                rationale=("Not a work at all: the apk record the image carries "
+                           "installs zero files and names no licence."))
+    virt["evidence"]["path"] = "/lib/apk/db/installed (the P:.rundeps record)"
+    virt["evidence"]["sha256"] = hashlib.sha256(virt_db.encode()).hexdigest()
+    virt_fetch = MappingFetcher(files={("netops-correlation", APK_DB_PATH):
+                                       virt_db.encode()})
+    virt_inv = {"components": [{"name": ".rundeps", "version": "1",
+                                "package_type": "apk"}]}
+    check("NONE on a zero-file, unlicensed record passes",
+          [f"C{f.condition}: {f.reason}" for f in
+           Verifier(virt_fetch, oci, inventory=virt_inv).verify(virt).findings], [])
+    not_virt = json.loads(json.dumps(good))
+    not_virt["governing_licences"] = ["NONE"]
+    check("NONE on a package that installs files fails condition 7",
+          Verifier(fetcher, oci, inventory=inv).verify(not_virt).conditions_failed(),
+          [7])
 
     if fails:
         for f in fails:
