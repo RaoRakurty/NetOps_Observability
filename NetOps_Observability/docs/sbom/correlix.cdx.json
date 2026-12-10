@@ -1,10 +1,10 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:0e8dd480-099b-5330-ba22-cafe01c35e89",
+  "serialNumber": "urn:uuid:75f6c1bc-0e8e-5cc8-86d9-baff2c63210d",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-02T05:04:38+00:00",
+    "timestamp": "2026-12-09T15:37:32+00:00",
     "tools": {
       "components": [
         {
@@ -16,9 +16,9 @@
     },
     "component": {
       "type": "application",
-      "bom-ref": "correlix@2026.12.02-g6dab1298#correlix",
+      "bom-ref": "correlix@2026.12.09-g8f35b9db#correlix",
       "name": "correlix",
-      "version": "2026.12.02-g6dab1298",
+      "version": "2026.12.09-g8f35b9db",
       "description": "Correlix \u2014 correlix dependency inventory"
     },
     "properties": [
@@ -707,10 +707,10 @@
     },
     {
       "type": "container",
-      "bom-ref": "container:nginx:1.27-alpine@sha256:65645c7bb6a0661892a8b03b89d0743208a18dd2f3f17a54ef4b76fb8e2f2a10",
+      "bom-ref": "container:nginx:1.30-alpine-slim@sha256:15f5fb02d6a2d69445635ec1c4caeb155bd536375b1fd23e7fd81cb472df081b",
       "name": "nginx",
-      "version": "sha256:65645c7bb6a0661892a8b03b89d0743208a18dd2f3f17a54ef4b76fb8e2f2a10",
-      "purl": "pkg:oci/nginx@sha256%3A65645c7bb6a0661892a8b03b89d0743208a18dd2f3f17a54ef4b76fb8e2f2a10?tag=1.27-alpine",
+      "version": "sha256:15f5fb02d6a2d69445635ec1c4caeb155bd536375b1fd23e7fd81cb472df081b",
+      "purl": "pkg:oci/nginx@sha256%3A15f5fb02d6a2d69445635ec1c4caeb155bd536375b1fd23e7fd81cb472df081b?tag=1.30-alpine-slim",
       "properties": [
         {
           "name": "correlix:class",
@@ -718,11 +718,11 @@
         },
         {
           "name": "correlix:image:ref",
-          "value": "nginx:1.27-alpine@sha256:65645c7bb6a0661892a8b03b89d0743208a18dd2f3f17a54ef4b76fb8e2f2a10"
+          "value": "nginx:1.30-alpine-slim@sha256:15f5fb02d6a2d69445635ec1c4caeb155bd536375b1fd23e7fd81cb472df081b"
         },
         {
           "name": "correlix:image:tag",
-          "value": "1.27-alpine"
+          "value": "1.30-alpine-slim"
         },
         {
           "name": "correlix:image:digest-pinned",
@@ -736,7 +736,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "65645c7bb6a0661892a8b03b89d0743208a18dd2f3f17a54ef4b76fb8e2f2a10"
+          "content": "15f5fb02d6a2d69445635ec1c4caeb155bd536375b1fd23e7fd81cb472df081b"
         }
       ]
     },

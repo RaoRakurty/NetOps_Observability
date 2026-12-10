@@ -298,7 +298,44 @@ Notes:
 - Go clients built outside `tlsconfig` (notification e-mail, ticketing, egress,
   the tlsprobe sweep, …) use Go's own defaults, which already include the
   hybrids; `TLS_PQ_KEX` does not reach them (`GODEBUG=tlsmlkem=0` would).
-- nginx (the browser edge) is configured separately.
+- nginx (the browser edge) reads the same variable — next subsection.
+
+### The nginx front door (browser edge)
+
+The same posture and the same `TLS_PQ_KEX` value apply to the HTTPS front door —
+nginx is a separate TLS stack, so it has its own mechanism, but **one `.env` line
+covers both**.
+
+| | |
+|---|---|
+| Groups offered (server preference) | `X25519MLKEM768`, `SecP256r1MLKEM768`, `SecP384r1MLKEM1024`, then `X25519`, `prime256v1` (P-256), `secp384r1` (P-384). OpenSSL 3.5 group tuples: a client that supports any hybrid is steered to one, with a HelloRetryRequest if it sent only a classical key share |
+| Where it lives | `deployment/docker/nginx/tls.conf.example` includes `/etc/nginx/correlix-kex/*.conf`, which `/docker-entrypoint.d/40-correlix-tls-pq-kex.sh` (baked into `netops-nginx`) writes at container start from `TLS_PQ_KEX` — same parsing as the api (trimmed, any case; `deferred` = classical only; anything else = hybrids on, WARN `event=invalid_value`) |
+| Requires | nginx built against OpenSSL ≥ 3.5. `netops-nginx` is `nginx:1.30-alpine-slim` (OpenSSL 3.5.x) since 2026-12-10; 1.27-alpine carried 3.3 and refused every hybrid-only client with `handshake_failure` |
+| Fail-closed | the include is a glob: if the generated file is absent, nginx keeps `ssl_ecdh_curve auto` and OpenSSL 3.5's own default list, which leads with `X25519MLKEM768`. The script never exits non-zero, so a break-glass problem can never stop the UI |
+| Start-up evidence | one `component=nginx-tls-pq-kex` line per start: `level=info event=kex_configured mode=hybrid …`; `level=warn … mode=deferred` while the break-glass is set; `level=error event=write_failed … mode_requested=deferred mode_effective=hybrid` if it could not be applied |
+| Per-request evidence | the TLS server's access-log line ends `tls=<version> kex=<negotiated group> cipher=<suite>`, e.g. `tls=TLSv1.3 kex=X25519MLKEM768 …` — searchable in `netops-platformlogs-*` (plain text in `message`, no new field) |
+| Proven by | `scripts/deploy-qualify.sh` **Q12** (real handshakes against the published 443: hybrid-only client → `X25519MLKEM768`; classical-only and TLS 1.2 clients served; the hybrid leg is ADVISORY while `deferred` is set, the classical legs stay REQUIRED) and `scripts/preflight-configs.sh` `nginx-tls` (both modes parse on the shipped OpenSSL) |
+
+Deferring the front door: set `TLS_PQ_KEX=deferred` as above, then
+
+```bash
+docker compose up -d nginx        # the value is read once at start
+docker compose logs nginx | grep component=nginx-tls-pq-kex   # expect mode=deferred
+scripts/deploy-qualify.sh --no-bootstrap   # Q12 turns ADVISORY and says why
+```
+
+Checking the front door by hand needs an OpenSSL ≥ 3.5 client; the apache/kafka
+4.1 image carries one:
+
+```bash
+docker run --rm --pull never --network host --entrypoint openssl apache/kafka:4.1.1 \
+  s_client -connect 127.0.0.1:443 -groups X25519MLKEM768 -tls1_3 -brief </dev/null
+#   -> "Negotiated TLS1.3 group: X25519MLKEM768"
+```
+
+On Kubernetes the Helm chart terminates TLS at the cluster's ingress controller,
+so there this posture is the ingress controller's setting.
+
 
 ## 6. Where the deep procedures live
 
@@ -328,3 +365,7 @@ Notes:
   `docs/security/TLS_ASSURANCE_REPORT_2026_08.md` is the evidence document.
 - The fresh `--tls=yes` install path is exercised end-to-end by the blocking
   `tls-install-boot` CI job (fresh-install-integrity workflow).
+- Post-quantum front door (§5a), 2026-12-10: the handshake matrix — three hybrid-
+  only clients, two classical-only, TLS 1.2, the OpenSSL default client and a
+  classical-share-first client, each against `TLS_PQ_KEX` unset and `deferred` —
+  run against the built `netops-nginx` image standalone (not yet on the lab).

@@ -128,7 +128,11 @@ def test_oneshots_do_not_use_compose_run() -> None:
         stripped = ln.strip()
         if re.match(r"(warn|say|record|printf|echo)\b", stripped):
             continue
-        if re.search(r"\brun\s+--rm\b", stripped) or re.search(
+        # A plain `docker run --rm` (Q12's throwaway TLS client) is not a
+        # compose one-shot; it is named and force-removed when its bound fires
+        # (test_q12_a_killed_probe_container_is_removed_by_name).
+        if (re.search(r"\brun\s+--rm\b", stripped)
+                and not re.search(r"\bdocker\s+run\s+--rm\s+--name\b", stripped)) or re.search(
                 r"(^|[|&;(]|\$\()\s*(docker\s+compose|dc)\b[^\"']*\brun\b", stripped):
             offenders.append(stripped)
     assert not offenders, (
@@ -1084,3 +1088,180 @@ def test_run_oneshot_sweeps_before_it_recreates() -> None:
     s = _script()
     body = s[s.index("run_oneshot() {"):]
     assert body.index("oneshot_sweep_recreate_debris") < body.index("up -d --no-deps --force-recreate")
+
+
+# --- Q12: post-quantum hybrid key exchange at the HTTPS front door ----------
+#
+# The transcripts below are REAL `openssl s_client -brief` output (OpenSSL
+# 3.5.4, the apache/kafka 4.1.1 image's CLI) against nginx 1.30.9 / OpenSSL
+# 3.5.10 with tls.conf.example, captured 2026-12-10. pq_group must read the
+# negotiated group out of exactly this shape.
+
+_S_HYBRID = """Connecting to 172.27.0.2
+depth=0 CN=localhost
+verify error:num=18:self-signed certificate
+CONNECTION ESTABLISHED
+Protocol version: TLSv1.3
+Ciphersuite: TLS_AES_256_GCM_SHA384
+Peer certificate: CN=localhost
+Hash used: SHA256
+Signature type: rsa_pss_rsae_sha256
+Verification error: self-signed certificate
+Negotiated TLS1.3 group: X25519MLKEM768
+DONE"""
+
+_S_P256 = _S_HYBRID.replace("Negotiated TLS1.3 group: X25519MLKEM768",
+                            "Peer Temp Key: ECDH, prime256v1, 256 bits")
+
+_S_TLS12 = """Connecting to 172.27.0.2
+depth=0 CN=localhost
+verify error:num=18:self-signed certificate
+CONNECTION ESTABLISHED
+Protocol version: TLSv1.2
+Ciphersuite: ECDHE-RSA-AES128-GCM-SHA256
+Peer certificate: CN=localhost
+Hash used: SHA256
+Signature type: rsa_pss_rsae_sha256
+Verification error: self-signed certificate
+Supported Elliptic Curve Point Formats: uncompressed:ansiX962_compressed_prime:ansiX962_compressed_char2
+Peer Temp Key: X25519, 253 bits
+DONE"""
+
+_S_REFUSED = """Connecting to 172.27.0.3
+288BF5881D7F0000:error:0A000410:SSL routines:ssl3_read_bytes:ssl/tls alert handshake failure:ssl/record/rec_layer_s3.c:916:SSL alert number 40"""
+
+
+def _q12_helpers() -> str:
+    """deploy-qualify.sh's Q12 helpers, out of the shipped file, plus the two
+    generic helpers they lean on (redact/oneline)."""
+    src = _script()
+    redact = src[src.index("redact() {"):src.index("# One-line, length-capped")]
+    oneline = next(l for l in src.splitlines() if l.startswith("oneline()"))
+    q12 = src[src.index("pq_parse_mode() {"):src.index("PQ_IMAGE=''")]
+    return "set -euo pipefail\n" + redact + oneline + "\n" + q12
+
+
+def _q12(call: str, env: dict | None = None) -> str:
+    return _run_bash(_q12_helpers() + "\n" + call, env)
+
+
+def test_q12_reads_the_negotiated_group_from_real_transcripts() -> None:
+    assert _q12('pq_group "$T"', {"T": _S_HYBRID}) == "ok:X25519MLKEM768"
+    assert _q12('pq_group "$T"', {"T": _S_P256}) == "ok:prime256v1"
+    assert _q12('pq_group "$T"', {"T": _S_TLS12}) == "ok:X25519"
+    refused = _q12('pq_group "$T"', {"T": _S_REFUSED})
+    assert refused == "fail:refused: ssl/tls alert handshake failure", refused
+
+
+def test_q12_a_failure_is_never_explained_by_the_self_signed_notice() -> None:
+    # A handshake that dies AFTER the certificate arrived must not be reported
+    # as "verify error … self-signed certificate" — that line is on every probe.
+    t = "depth=0 CN=localhost\nverify error:num=18:self-signed certificate\nwrite:errno=104"
+    assert "self-signed" not in _q12('pq_group "$T"', {"T": t})
+    assert _q12('pq_group ""').startswith("fail:no handshake")
+
+
+def test_q12_parses_the_knob_exactly_like_go_and_the_entrypoint() -> None:
+    cases = {"": "hybrid", "hybrid": "hybrid", "HYBRID": "hybrid",
+             "deferred": "deferred", "DEFERRED": "deferred", "  Deferred ": "deferred",
+             "Deferd": "invalid", "off": "invalid", "false": "invalid",
+             "def erred": "invalid"}
+    for raw, want in cases.items():
+        got = _q12('pq_parse_mode "$V"', {"V": raw})
+        assert got == want, f"TLS_PQ_KEX={raw!r}: {got} != {want}"
+
+
+def _judge(mode: str, hyb: str, cls: str, t12: str) -> tuple[str, str, str]:
+    out = _q12(f'pq_judge "{mode}" "{hyb}" "{cls}" "{t12}"')
+    head, _, detail = out.partition("\t")
+    verdict, _, klass = head.partition(" ")
+    return verdict, klass, detail
+
+
+def test_q12_hybrid_on_and_negotiated_passes_as_required() -> None:
+    v, k, d = _judge("hybrid", "ok:X25519MLKEM768", "ok:X25519", "ok:X25519")
+    assert (v, k) == ("PASS", "REQUIRED"), d
+    assert "hybrid-only client: X25519MLKEM768" in d and "TLS 1.2 client: X25519" in d
+
+
+def test_q12_a_classical_only_front_door_fails_by_default() -> None:
+    # The pre-2026-12-10 state: OpenSSL 3.3, hybrid client gets handshake_failure.
+    v, k, d = _judge("hybrid", "fail:refused: ssl/tls alert handshake failure",
+                     "ok:X25519", "ok:X25519")
+    assert (v, k) == ("FAIL", "REQUIRED"), d
+    assert "REFUSED a post-quantum hybrid client" in d and "OpenSSL >= 3.5" in d
+
+
+def test_q12_a_typo_in_the_knob_still_demands_the_hybrid() -> None:
+    v, k, d = _judge("invalid", "ok:X25519MLKEM768", "ok:X25519", "ok:X25519")
+    assert (v, k) == ("PASS", "REQUIRED") and "unrecognised value" in d
+    v, k, _ = _judge("invalid", "fail:refused", "ok:X25519", "ok:X25519")
+    assert (v, k) == ("FAIL", "REQUIRED")
+
+
+def test_q12_deferred_makes_the_hybrid_leg_advisory_and_says_why() -> None:
+    v, k, d = _judge("deferred", "fail:refused", "ok:X25519", "ok:X25519")
+    assert (v, k) == ("ADVISORY", "ADVISORY"), d
+    assert "TAC break-glass" in d and "OFF" in d
+    # Knob set but the door is still hybrid: the break-glass did not apply.
+    v, k, d = _judge("deferred", "ok:X25519MLKEM768", "ok:X25519", "ok:X25519")
+    assert (v, k) == ("ADVISORY", "ADVISORY") and "did not apply" in d
+
+
+def test_q12_classical_and_tls12_clients_are_required_whatever_the_knob() -> None:
+    # Hybrids PREFERRED, never required (owner decision D1): a door that
+    # refuses an ordinary client is broken in every mode, deferred included.
+    for mode in ("hybrid", "deferred", "invalid"):
+        v, k, d = _judge(mode, "ok:X25519MLKEM768", "fail:refused", "ok:X25519")
+        assert (v, k) == ("FAIL", "REQUIRED") and "classical-only" in d, (mode, d)
+        v, k, d = _judge(mode, "ok:X25519MLKEM768", "ok:X25519", "fail:refused")
+        assert (v, k) == ("FAIL", "REQUIRED") and "TLS 1.2" in d, (mode, d)
+
+
+def test_q12_only_openssl_3_5_or_later_can_be_the_client() -> None:
+    def ok(v: str) -> bool:
+        return _q12(f'if pq_openssl_ok "{v}"; then echo yes; else echo no; fi').strip() == "yes"
+    assert ok("OpenSSL 3.5.4 30 Sep 2025 (Library: OpenSSL 3.5.4 30 Sep 2025)")
+    assert ok("OpenSSL 3.6.0 1 Oct 2026") and ok("OpenSSL 4.0.1 1 Jan 2027")
+    assert not ok("OpenSSL 3.0.2 15 Mar 2022 (Library: OpenSSL 3.0.2 15 Mar 2022)")
+    assert not ok("OpenSSL 3.3.3 11 Feb 2025")
+    assert not ok("LibreSSL 3.9.2") and not ok("(failed) docker: No such image")
+
+
+def _q12_block() -> str:
+    src = _script()
+    return src[src.index("# --- Q12: the HTTPS front door"):src.index("# --- Q11 (REQUIRED)")]
+
+
+def test_q12_the_client_is_a_throwaway_never_pulled_never_exec() -> None:
+    block = _q12_block()
+    for flag in ("--rm", "--pull never", "--read-only", "--cap-drop ALL",
+                 "no-new-privileges:true", "--entrypoint openssl"):
+        assert flag in block, f"the probe container lost {flag}"
+    assert "exec" not in re.sub(r"#.*", "", block).replace("exec'd", ""), (
+        "Q12 must never exec into a stack container")
+    assert "-groups X25519MLKEM768 -tls1_3" in block
+    assert "-groups X25519 -tls1_3" in block and "-tls1_2" in block
+
+
+def test_q12_is_wired_with_the_right_classes_and_documented() -> None:
+    block = _q12_block()
+    assert '[ "$q12_mode" = deferred ] && q12_class=ADVISORY' in block
+    assert 'record SKIP ADVISORY "$Q12_LABEL" "no TLS front' in block, (
+        "the declared-plaintext baseline is not a failure")
+    assert "grep -qx '/etc/nginx/conf.d/tls.conf'" in block, (
+        "the TLS front is detected from what compose.tls.yml mounts")
+    usage = _script()[_script().index("usage() {"):_script().index("TIMEOUT_SEC=300")]
+    assert "Q12 the HTTPS front door negotiates post-quantum HYBRID" in usage
+    assert "DQ_PQ_PROBE_IMAGE" in usage and "DQ_TLS_TARGET" in usage
+
+
+def test_q12_a_killed_probe_container_is_removed_by_name() -> None:
+    """`timeout` kills the docker CLI, not the container it started (the
+    2026-09-03 orphan shape). The probe is named, and removed by that name
+    when the bound fires — with the removal's failure reported."""
+    src = _script()
+    fn = src[src.index("pq_openssl() {"):src.index("pq_resolve_tool() {")]
+    assert 'docker run --rm --name "$name"' in fn
+    assert '[ "$rc" -eq 124 ] || [ "$rc" -eq 137 ]' in fn
+    assert 'dkr rm -f "$name"' in fn and "could not be removed" in fn

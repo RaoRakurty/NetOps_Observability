@@ -2764,6 +2764,14 @@ services:
       dockerfile: deployment/docker/Dockerfile.nginx
     ports:
       - "${BASE_PORT:-8000}:8080"
+    environment:
+      # TAC-only break-glass for post-quantum hybrid key exchange on the HTTPS
+      # front (tls.conf). Unset = hybrid ON (the default); `deferred` = classical
+      # groups only; any other value fails closed to hybrid. Read once at start by
+      # /docker-entrypoint.d/40-correlix-tls-pq-kex.sh — the SAME variable the Go
+      # services read, so one line in .env covers the whole box. Not a customer
+      # switch (no Features entry, by design): docs/runbooks/tls-mtls.md §5a.
+      TLS_PQ_KEX: ${TLS_PQ_KEX:-}
     volumes:
       - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
       - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro

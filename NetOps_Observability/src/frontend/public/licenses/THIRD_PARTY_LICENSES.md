@@ -145,7 +145,7 @@ distributed and carries no notice obligation.
 
 | Component | Version | Licence | Notes |
 |---|---|---|---|
-| `nginx` | 1.27-alpine | BSD-2-Clause | Base image for our own frontend/nginx images. Alpine base. |
+| `nginx` | 1.30-alpine-slim | BSD-2-Clause | Base image for our own frontend/nginx images. Alpine base. |
 
 ## frontend image (netops-frontend) — /docs static site
 
@@ -236,13 +236,8 @@ distributed and carries no notice obligation.
 |---|---|---|---|
 | `.python-rundeps` | 20260901.001029 | UNKNOWN | origin: inherited-base-layer; source: not-required |
 | `alpine` | 3.24.1 | UNKNOWN | origin: unknown; source: not-required |
-| `alpine-baselayout` | 3.7.2-r1 | GPL-2.0-only | origin: inherited-base-layer; source: missing |
-| `alpine-baselayout-data` | 3.7.2-r1 | GPL-2.0-only | origin: inherited-base-layer; source: missing |
-| `alpine-keys` | 2.6-r0 | MIT | origin: inherited-base-layer; source: not-required |
 | `alpine-release` | 3.24.1-r0 | MIT | origin: inherited-base-layer; source: not-required |
 | `apk-tools` | 3.0.6-r0 | GPL-2.0-only | origin: inherited-base-layer; source: missing |
-| `busybox` | 1.37.0-r31 | GPL-2.0-only | origin: inherited-base-layer; source: verified; corresponding source retained as source-offer/busybox-1.37.0.tar.bz2 (distro-packaging-mismatch) |
-| `busybox-binsh` | 1.37.0-r31 | GPL-2.0-only | origin: inherited-base-layer; source: verified; corresponding source retained as source-offer/busybox-1.37.0.tar.bz2 (distro-packaging-mismatch) |
 | `ca-certificates` | 20260611-r0 | MIT ; MPL-2.0 | origin: inherited-base-layer; source: not-required |
 | `ca-certificates-bundle` | 20260611-r0 | MIT ; MPL-2.0 | origin: inherited-base-layer; source: not-required |
 | `gdbm` | 1.26-r0 | GPL-3.0-or-later | origin: inherited-base-layer; source: missing |
@@ -250,10 +245,10 @@ distributed and carries no notice obligation.
 | `krb5-conf` | 1.0-r2 | MIT | origin: inherited-base-layer; source: not-required |
 | `krb5-libs` | 1.22.2-r1 | MIT | origin: inherited-base-layer; source: not-required |
 | `libapk` | 3.0.6-r0 | GPL-2.0-only | origin: inherited-base-layer; source: missing |
+| `libbz2` | 1.0.8-r6 | bzip2-1.0.6 | origin: inherited-base-layer; source: not-required |
 | `libcom_err` | 1.47.4-r0 | GPL-2.0-or-later ; LGPL-2.0-or-later ; BSD-3-Clause ; MIT | origin: inherited-base-layer; source: missing |
 | `libcrypto3` | 3.5.8-r0 | Apache-2.0 | origin: inherited-base-layer; source: not-required |
 | `libffi` | 3.5.2-r1 | MIT | origin: inherited-base-layer; source: not-required |
-| `libintl` | 1.0-r0 | LGPL-2.1-or-later | origin: inherited-base-layer; source: missing |
 | `libncursesw` | 6.6_p20260516-r0 | X11 | origin: inherited-base-layer; source: not-required |
 | `libnsl` | 2.0.1-r2 | LGPL-2.0-or-later | origin: inherited-base-layer; source: missing |
 | `libpanelw` | 6.6_p20260516-r0 | X11 | origin: inherited-base-layer; source: not-required |
@@ -263,14 +258,12 @@ distributed and carries no notice obligation.
 | `libuuid` | 2.42.1-r0 | BSD-3-Clause | origin: inherited-base-layer; source: not-required |
 | `libverto` | 0.3.2-r2 | MIT | origin: inherited-base-layer; source: not-required |
 | `musl` | 1.2.6-r2 | MIT | origin: inherited-base-layer; source: not-required |
-| `musl-utils` | 1.2.6-r2 | MIT ; BSD-2-Clause ; GPL-2.0-or-later | origin: inherited-base-layer; source: missing |
+| `musl-utils` | 1.2.6-r2 | MIT ; BSD-2-Clause ; GPL-2.0-or-later | origin: inherited-base-layer; source: verified; corresponding source retained as source-offer/musl-1.2.6.tar.gz (distro-exact) |
 | `ncurses-terminfo-base` | 6.6_p20260516-r0 | X11 | origin: inherited-base-layer; source: not-required |
 | `pip` | 25.0.1 | MIT | origin: inherited-base-layer; source: not-required |
 | `python` | 3.12.14 | PSF-2.0 | origin: inherited-base-layer; source: not-required |
 | `readline` | 8.3.3-r1 | GPL-3.0-or-later | origin: inherited-base-layer; source: missing |
-| `scanelf` | 1.3.9-r1 | GPL-2.0-only | origin: inherited-base-layer; source: missing |
 | `sqlite-libs` | 3.53.4-r0 | blessing | origin: inherited-base-layer; source: not-required |
-| `ssl_client` | 1.37.0-r31 | GPL-2.0-only | origin: inherited-base-layer; source: verified; corresponding source retained as source-offer/busybox-1.37.0.tar.bz2 (distro-packaging-mismatch) |
 | `tzdata` | 2026c-r0 | Public-Domain | origin: inherited-base-layer; source: not-required |
 | `xz-libs` | 5.8.3-r0 | 0BSD ; Public-Domain | origin: inherited-base-layer; source: not-required |
 | `zlib` | 1.3.2-r0 | Zlib | origin: inherited-base-layer; source: not-required |
@@ -279,80 +272,33 @@ distributed and carries no notice obligation.
 
 | Component | Version | Licence | Notes |
 |---|---|---|---|
-| `libbz2` | 1.0.8-r6 | bzip2-1.0.6 | origin: inherited-base-layer; source: not-required |
+| `alpine-baselayout` | 3.7.2-r1 | GPL-2.0-only | origin: inherited-base-layer; source: verified; corresponding source retained as source-offer/alpine-baselayout-3.7.2-r1-alpine-aports.tar.gz (distro-exact) |
+| `alpine-baselayout-data` | 3.7.2-r1 | GPL-2.0-only | origin: inherited-base-layer; source: verified; corresponding source retained as source-offer/alpine-baselayout-3.7.2-r1-alpine-aports.tar.gz (distro-exact) |
+| `alpine-keys` | 2.6-r0 | MIT | origin: inherited-base-layer; source: not-required |
+| `busybox` | 1.37.0-r31 | GPL-2.0-only | origin: inherited-base-layer; source: verified; corresponding source retained as source-offer/busybox-1.37.0.tar.bz2 (distro-exact) |
+| `busybox-binsh` | 1.37.0-r31 | GPL-2.0-only | origin: inherited-base-layer; source: verified; corresponding source retained as source-offer/busybox-1.37.0.tar.bz2 (distro-exact) |
+| `libintl` | 1.0-r0 | LGPL-2.1-or-later | origin: inherited-base-layer; source: verified; corresponding source retained as source-offer/gettext-1.0.tar.xz (distro-exact) |
+| `scanelf` | 1.3.9-r1 | GPL-2.0-only | origin: inherited-base-layer; source: verified; corresponding source retained as source-offer/pax-utils-1.3.9.tar.xz (distro-exact) |
+| `ssl_client` | 1.37.0-r31 | GPL-2.0-only | origin: inherited-base-layer; source: verified; corresponding source retained as source-offer/busybox-1.37.0.tar.bz2 (distro-exact) |
 
 ## inherited base-image layers of: netops-frontend, netops-nginx
 
 | Component | Version | Licence | Notes |
 |---|---|---|---|
-| `alpine` | 3.21.3 | UNKNOWN | origin: unknown; source: not-required |
-| `alpine-baselayout` | 3.6.8-r1 | GPL-2.0-only | origin: inherited-base-layer; source: verified; corresponding source retained as source-offer/alpine-baselayout-3.6.8-r1-alpine-aports.tar.gz (distro-exact) |
-| `alpine-baselayout-data` | 3.6.8-r1 | GPL-2.0-only | origin: inherited-base-layer; source: verified; corresponding source retained as source-offer/alpine-baselayout-3.6.8-r1-alpine-aports.tar.gz (distro-exact) |
-| `alpine-keys` | 2.5-r0 | MIT | origin: inherited-base-layer; source: not-required |
-| `alpine-release` | 3.21.3-r0 | MIT | origin: inherited-base-layer; source: not-required |
-| `aom-libs` | 3.11.0-r0 | BSD-2-Clause ; AOM-Patent-License-1.0 | origin: inherited-base-layer; source: not-required |
-| `apk-tools` | 2.14.6-r3 | GPL-2.0-only | origin: inherited-base-layer; source: verified; corresponding source retained as source-offer/apk-tools-v2.14.6.tar.gz (distro-exact) |
-| `brotli-libs` | 1.1.0-r2 | MIT | origin: inherited-base-layer; source: not-required |
-| `busybox` | 1.37.0-r12 | GPL-2.0-only | origin: inherited-base-layer; source: verified; corresponding source retained as source-offer/busybox-1.37.0.tar.bz2 (distro-exact) |
-| `busybox-binsh` | 1.37.0-r12 | GPL-2.0-only | origin: inherited-base-layer; source: verified; corresponding source retained as source-offer/busybox-1.37.0.tar.bz2 (distro-exact) |
-| `c-ares` | 1.34.5-r0 | MIT | origin: inherited-base-layer; source: not-required |
-| `ca-certificates` | 20241121-r1 | MIT ; MPL-2.0 | origin: inherited-base-layer; source: not-required |
-| `ca-certificates-bundle` | 20241121-r1 | MIT ; MPL-2.0 | origin: inherited-base-layer; source: not-required |
-| `curl` | 8.12.1-r1 | curl | origin: inherited-base-layer; source: not-required |
-| `fontconfig` | 2.15.0-r1 | MIT | origin: inherited-base-layer; source: not-required |
-| `freetype` | 2.13.3-r0 | FTL OR GPL-2.0-or-later | origin: inherited-base-layer; source: not-required |
-| `geoip` | 1.6.12-r5 | LGPL-2.1-or-later | origin: inherited-base-layer; source: verified; corresponding source retained as source-offer/GeoIP-1.6.12.tar.gz (distro-exact) |
-| `gettext-envsubst` | 0.22.5-r0 | GPL-3.0-or-later AND LGPL-2.1-or-later AND MIT | origin: inherited-base-layer; source: verified; corresponding source retained as source-offer/gettext-0.22.5.tar.xz (distro-exact) |
-| `libavif` | 1.0.4-r0 | BSD-2-Clause | origin: inherited-base-layer; source: not-required |
-| `libbsd` | 0.12.2-r0 | BSD-3-Clause | origin: inherited-base-layer; source: not-required |
-| `libcrypto3` | 3.3.3-r0 | Apache-2.0 | origin: inherited-base-layer; source: not-required |
-| `libcurl` | 8.12.1-r1 | curl | origin: inherited-base-layer; source: not-required |
-| `libdav1d` | 1.5.0-r0 | BSD-2-Clause | origin: inherited-base-layer; source: not-required |
-| `libedit` | 20240808.3.1-r0 | BSD-3-Clause | origin: inherited-base-layer; source: not-required |
-| `libexpat` | 2.7.0-r0 | MIT | origin: inherited-base-layer; source: not-required |
-| `libgcrypt` | 1.10.3-r1 | LGPL-2.1-or-later AND GPL-2.0-or-later | origin: inherited-base-layer; source: verified; corresponding source retained as source-offer/libgcrypt-1.10.3.tar.bz2 (distro-exact) |
-| `libgd` | 2.3.3-r9 | GD | origin: inherited-base-layer; source: not-required |
-| `libgpg-error` | 1.51-r0 | GPL-2.0-or-later AND LGPL-2.1-or-later | origin: inherited-base-layer; source: verified; corresponding source retained as source-offer/libgpg-error-1.51.tar.bz2 (distro-exact) |
-| `libice` | 1.1.1-r6 | X11 | origin: inherited-base-layer; source: not-required |
-| `libidn2` | 2.3.7-r0 | GPL-2.0-or-later OR LGPL-3.0-or-later | origin: inherited-base-layer; source: verified; corresponding source retained as source-offer/libidn2-2.3.7.tar.gz (distro-exact) |
-| `libintl` | 0.22.5-r0 | LGPL-2.1-or-later | origin: inherited-base-layer; source: verified; corresponding source retained as source-offer/gettext-0.22.5.tar.xz (distro-exact) |
-| `libjpeg-turbo` | 3.0.4-r0 | BSD-3-Clause ; IJG ; Zlib | origin: inherited-base-layer; source: not-required |
-| `libmd` | 1.1.0-r0 | BSD-3-Clause ; BSD-2-Clause ; ISC ; Beerware ; public-domain | origin: inherited-base-layer; source: not-required |
-| `libncursesw` | 6.5_p20241006-r3 | X11 | origin: inherited-base-layer; source: not-required |
-| `libpng` | 1.6.47-r0 | Libpng | origin: inherited-base-layer; source: not-required |
-| `libpsl` | 0.21.5-r3 | MIT | origin: inherited-base-layer; source: not-required |
-| `libsharpyuv` | 1.4.0-r0 | BSD-3-Clause | origin: inherited-base-layer; source: not-required |
-| `libsm` | 1.2.4-r4 | MIT | origin: inherited-base-layer; source: not-required |
-| `libssl3` | 3.3.3-r0 | Apache-2.0 | origin: inherited-base-layer; source: not-required |
-| `libunistring` | 1.2-r0 | GPL-2.0-or-later OR LGPL-3.0-or-later | origin: inherited-base-layer; source: verified; corresponding source retained as source-offer/libunistring-1.2.tar.xz (distro-exact) |
-| `libuuid` | 2.40.4-r1 | BSD-3-Clause | origin: inherited-base-layer; source: not-required |
-| `libwebp` | 1.4.0-r0 | BSD-3-Clause | origin: inherited-base-layer; source: not-required |
-| `libx11` | 1.8.10-r0 | X11 | origin: inherited-base-layer; source: not-required |
-| `libxau` | 1.0.11-r4 | MIT | origin: inherited-base-layer; source: not-required |
-| `libxcb` | 1.16.1-r0 | MIT | origin: inherited-base-layer; source: not-required |
-| `libxdmcp` | 1.1.5-r1 | MIT | origin: inherited-base-layer; source: not-required |
-| `libxext` | 1.3.6-r2 | MIT | origin: inherited-base-layer; source: not-required |
-| `libxml2` | 2.13.4-r5 | MIT | origin: inherited-base-layer; source: not-required |
-| `libxpm` | 3.5.17-r0 | X11 | origin: inherited-base-layer; source: not-required |
-| `libxslt` | 1.1.42-r2 | X11 | origin: inherited-base-layer; source: not-required |
-| `libxt` | 1.3.1-r0 | MIT | origin: inherited-base-layer; source: not-required |
-| `musl` | 1.2.5-r9 | MIT | origin: inherited-base-layer; source: not-required |
-| `musl-utils` | 1.2.5-r9 | MIT AND BSD-2-Clause AND GPL-2.0-or-later | origin: inherited-base-layer; source: verified; corresponding source retained as source-offer/musl-1.2.5.tar.gz (distro-exact) |
-| `ncurses-terminfo-base` | 6.5_p20241006-r3 | X11 | origin: inherited-base-layer; source: not-required |
-| `nghttp2-libs` | 1.64.0-r0 | MIT | origin: inherited-base-layer; source: not-required |
-| `nginx` | 1.27.5-r1 | BSD-2-Clause | origin: inherited-base-layer; source: not-required |
-| `nginx-module-geoip` | 1.27.5-r1 | BSD-2-Clause | origin: inherited-base-layer; source: not-required |
-| `nginx-module-image-filter` | 1.27.5-r1 | BSD-2-Clause | origin: inherited-base-layer; source: not-required |
-| `nginx-module-njs` | 1.27.5.0.8.10-r1 | BSD-2-Clause | origin: inherited-base-layer; source: not-required |
-| `nginx-module-xslt` | 1.27.5-r1 | BSD-2-Clause | origin: inherited-base-layer; source: not-required |
-| `pcre2` | 10.43-r0 | BSD-3-Clause | origin: inherited-base-layer; source: not-required |
-| `scanelf` | 1.3.8-r1 | GPL-2.0-only | origin: inherited-base-layer; source: verified; corresponding source retained as source-offer/pax-utils-1.3.8.tar.xz (distro-exact) |
-| `ssl_client` | 1.37.0-r12 | GPL-2.0-only | origin: inherited-base-layer; source: verified; corresponding source retained as source-offer/busybox-1.37.0.tar.bz2 (distro-exact) |
-| `tiff` | 4.7.0-r0 | libtiff | origin: inherited-base-layer; source: not-required |
-| `tzdata` | 2025b-r0 | Public-Domain | origin: inherited-base-layer; source: not-required |
-| `xz-libs` | 5.6.3-r1 | 0BSD | origin: inherited-base-layer; source: not-required |
-| `zlib` | 1.3.1-r2 | Zlib | origin: inherited-base-layer; source: not-required |
-| `zstd-libs` | 1.5.6-r2 | BSD-3-Clause OR GPL-2.0-or-later | origin: inherited-base-layer; source: not-required |
+| `alpine` | 3.24.4 | UNKNOWN | origin: unknown; source: not-required |
+| `alpine-release` | 3.24.4-r0 | MIT | origin: inherited-base-layer; source: not-required |
+| `apk-tools` | 3.0.9-r0 | GPL-2.0-only | origin: inherited-base-layer; source: verified; corresponding source retained as source-offer/apk-tools-v3.0.9.tar.gz (distro-exact) |
+| `ca-certificates-bundle` | 20261020-r0 | MIT ; MPL-2.0 | origin: inherited-base-layer; source: not-required |
+| `gettext-envsubst` | 1.0-r0 | GPL-3.0-or-later AND LGPL-2.1-or-later AND MIT | origin: inherited-base-layer; source: verified; corresponding source retained as source-offer/gettext-1.0.tar.xz (distro-exact) |
+| `libapk` | 3.0.9-r0 | GPL-2.0-only | origin: inherited-base-layer; source: verified; corresponding source retained as source-offer/apk-tools-v3.0.9.tar.gz (distro-exact) |
+| `libcrypto3` | 3.5.10-r0 | Apache-2.0 | origin: inherited-base-layer; source: not-required |
+| `libssl3` | 3.5.10-r0 | Apache-2.0 | origin: inherited-base-layer; source: not-required |
+| `musl` | 1.2.6-r3 | MIT | origin: inherited-base-layer; source: not-required |
+| `musl-utils` | 1.2.6-r3 | MIT AND BSD-2-Clause AND GPL-2.0-or-later | origin: inherited-base-layer; source: verified; corresponding source retained as source-offer/musl-1.2.6.tar.gz (distro-exact) |
+| `nginx` | 1.30.9-r1 | BSD-2-Clause | origin: inherited-base-layer; source: not-required |
+| `pcre2` | 10.49-r0 | BSD-3-Clause | origin: inherited-base-layer; source: not-required |
+| `tzdata` | 2026f-r0 | Public-Domain | origin: inherited-base-layer; source: not-required |
+| `zlib` | 1.3.2-r1 | Zlib | origin: inherited-base-layer; source: not-required |
 
 ## misc build/lab helper images
 
