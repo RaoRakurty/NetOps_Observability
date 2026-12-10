@@ -2366,6 +2366,12 @@ services:
       TLS_CLIENT_ALLOWED_DNS: ${TLS_CLIENT_ALLOWED_DNS:-}
       TLS_CLIENT_ALLOWED_URIS: ${TLS_CLIENT_ALLOWED_URIS:-}
       TLS_RELOAD_INTERVAL: ${TLS_RELOAD_INTERVAL:-30s}
+      # Post-quantum hybrid key exchange (ML-KEM) is ON for every TLS 1.3 leg
+      # built through tlsconfig. TAC-ONLY break-glass, never a customer setting:
+      # TLS_PQ_KEX=deferred drops to classical groups for a peer that cannot
+      # take the hybrid ClientHello. Logged at WARN and exported as
+      # netops_tls_pq_kex_hybrid. docs/runbooks/tls-mtls.md §5a.
+      TLS_PQ_KEX: ${TLS_PQ_KEX:-}
       # Internal CA self-bootstrap (#18 phase 2) + outbound backend TLS (phase 3).
       TLS_INTERNAL_CA: ${TLS_INTERNAL_CA:-}
       TLS_TRUST_DOMAIN: ${TLS_TRUST_DOMAIN:-netops}
