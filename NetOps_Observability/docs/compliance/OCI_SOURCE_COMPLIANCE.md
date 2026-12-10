@@ -760,7 +760,7 @@ twice byte-identical, all retained in git except `gettext-1.0.tar.xz` and
 `musl-1.2.6.tar.gz` (over the threshold; owed to the S3 archive with the others).
 Three of those commits are the ones `netops-correlation` already recorded, so
 five of its `deferred` rows were discharged in the same change (§6). One review
-was re-recorded for the new version (`nginx 1.30.9-r1`) and awaits sign-off
+was re-recorded for the new version (`nginx 1.30.9-r1`) and was signed by the owner on 2026-12-10 (`verify-source-reviews.py --sign`, all seven conditions passing)
 (§12.1). The pins for the 1.27-era versions were left in place — the
 inherited-layer regression fixture still scans busybox 1.37.0-r12, and pruning
 the ones nothing ships any more (geoip, libgcrypt, libgpg-error, libidn2,

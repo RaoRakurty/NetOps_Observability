@@ -119,7 +119,7 @@
       "rationale": "This package is built and signed by NGINX, not by Alpine: the image's apk database records m:NGINX Packaging <nginx-packaging@f5.com> and NO aports commit (the record carries no c: field). Its recorded licence is the free-text '2-clause BSD-like license', i.e. the two-clause BSD licence nginx is released under — notice only. The alpine-slim image ships this one nginx package and none of the dynamic-module packages. The audit could not resolve it because Syft split that phrase into the tokens '2-clause', 'BSD-like' and 'license'.",
       "reviewer": "Claude Opus 5.5 — automated first pass (base-image bump to nginx:1.30-alpine-slim, PQC PR B)",
       "reviewed": "2026-12-10",
-      "owner_signoff": false
+      "owner_signoff": true
     },
     {
       "component": "python",
