@@ -201,6 +201,31 @@
       "owner_signoff": true
     },
     {
+      "component": "nginx",
+      "version": "1.30.9-r1",
+      "package_type": "apk",
+      "images": [
+        "netops-frontend",
+        "netops-nginx"
+      ],
+      "evidence": {
+        "kind": "apk-installed-db-record",
+        "image": "netops-frontend",
+        "path": "/lib/apk/db/installed",
+        "record": "P:nginx\nV:1.30.9-r1\nU:https://nginx.org/\nL:2-clause BSD-like license\no:nginx\nm:NGINX Packaging <nginx-packaging@f5.com>",
+        "sha256": "1b3c4f31427c08bbd2fcc2fe07a73376ca3f714f893bb924fd73de51b1dcf0d9"
+      },
+      "governing_licences": [
+        "BSD-2-Clause"
+      ],
+      "source_required": false,
+      "needs_human": false,
+      "rationale": "This package is built and signed by NGINX, not by Alpine: the image's apk database records m:NGINX Packaging <nginx-packaging@f5.com> and NO aports commit (the record carries no c: field). Its recorded licence is the free-text '2-clause BSD-like license', i.e. the two-clause BSD licence nginx is released under — notice only. The alpine-slim image ships this one nginx package and none of the dynamic-module packages. The audit could not resolve it because Syft split that phrase into the tokens '2-clause', 'BSD-like' and 'license'.",
+      "reviewer": "Claude Opus 5.5 — automated first pass (base-image bump to nginx:1.30-alpine-slim, PQC PR B)",
+      "reviewed": "2026-12-10",
+      "owner_signoff": false
+    },
+    {
       "component": "nginx-module-geoip",
       "version": "1.27.5-r1",
       "package_type": "apk",

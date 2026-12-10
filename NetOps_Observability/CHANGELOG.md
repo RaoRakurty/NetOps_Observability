@@ -128,6 +128,27 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### 2026-12
 
+#### Front door — post-quantum hybrid key exchange (PQC PR B)
+- **The HTTPS front door now negotiates ML-KEM hybrid key exchange by default.** TLS 1.3 clients
+  that support it (current Chrome, Firefox, Edge, Safari, OpenSSL 3.5, Go 1.24+) get
+  `X25519MLKEM768` (or `SecP256r1MLKEM768` / `SecP384r1MLKEM1024`); every other client, TLS 1.2
+  included, negotiates X25519 / P-256 / P-384 exactly as before. Before this, a client offering only
+  `X25519MLKEM768` was refused with `handshake_failure`: nginx 1.27-alpine carried OpenSSL 3.3.
+- **`netops-nginx` and `netops-frontend` move to `nginx:1.30-alpine-slim` (OpenSSL 3.5).** Same nginx
+  build, without the dynamic-module packages no Correlix config loads: 21 apk packages instead of
+  75 in the edge image, and the compliance inventory for those images falls from 69 components to
+  22. Corresponding source re-pinned at the new build commits (distro-exact), which also discharges
+  five of `netops-correlation`'s recorded obligations; the `nginx 1.30.9-r1` licence review awaits
+  sign-off before a release.
+- **One opt-out, TAC only:** `TLS_PQ_KEX=deferred` in `.env` (the same variable the Go services read)
+  drops the hybrids at the next nginx start; any other value fails closed to hybrid and is logged.
+  Not a customer switch. The negotiated group is in every TLS access-log line (`kex=…`), and the
+  container logs its mode at start.
+- **`deploy-qualify.sh` Q12** handshakes the published 443: a hybrid-only client must get
+  `X25519MLKEM768` and classical / TLS 1.2 clients must still be served (hybrid leg ADVISORY while the
+  break-glass is set). `preflight-configs.sh` now validates the TLS front in both modes on the shipped
+  OpenSSL. `docs/runbooks/tls-mtls.md` §7.
+
 #### Correlation engine — the Kafka intake can no longer die silently (incident 2026-12-09)
 - **A library's `CancelledError` is no longer taken for a shutdown.** aiokafka 0.11.0's
   `Fetcher.close()` can raise a stray `CancelledError` into `consumer.stop()` after a connection

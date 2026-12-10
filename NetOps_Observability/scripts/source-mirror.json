@@ -183,6 +183,43 @@
       "retained_in_git": "compliance/corresponding-sources/busybox-1.37.0-r12-alpine-aports.tar.gz"
     },
     {
+      "name": "busybox",
+      "component": "busybox",
+      "version": "1.37.0-r31",
+      "role": "distro-packaging",
+      "origin": "inherited-base-layer",
+      "correspondence": "distro-exact",
+      "file": "busybox-1.37.0-r31-alpine-aports.tar.gz",
+      "url": "https://gitlab.alpinelinux.org/alpine/aports/-/archive/c3ef5d10e6ef6528852c51f0564963e2f8c1be19/aports-c3ef5d10e6ef6528852c51f0564963e2f8c1be19.tar.gz?path=main/busybox",
+      "sha256": "950940b6fa4239604286b6e9c7eade8161e071d76867c1ec075a22c2e3c38f4a",
+      "size_bytes": 75751,
+      "retained_in_git": "compliance/corresponding-sources/busybox-1.37.0-r31-alpine-aports.tar.gz",
+      "verified_against": "self-measured 2026-12-10 from the canonical GitLab archive of the aports tree at the EXACT commit the shipped image records for this package; fetched twice and byte-identical. GitLab publishes no digest for a generated archive, so this is our own measurement recorded once and enforced forever — a future archive-format change FAILS the build rather than shipping unverified bytes (serve the retained copy from CORRELIX_SOURCE_MIRROR_DIR).",
+      "license": "GPL-2.0-only — the packaging is distributed under the package's own licence",
+      "distro_package": {
+        "distro": "alpine",
+        "distro_version": "3.24.4",
+        "package": "busybox",
+        "package_version": "1.37.0-r31",
+        "build_ref": "c3ef5d10e6ef6528852c51f0564963e2f8c1be19",
+        "build_ref_source": "the `c:` field of /lib/apk/db/installed in the shipped image — the aports commit that built this package. Syft carries it through as syft:metadata:gitCommitOfApkPort, so the claim is checked against the image, not asserted.",
+        "repository": "https://gitlab.alpinelinux.org/alpine/aports",
+        "path": "main/busybox"
+      },
+      "provides": [
+        {
+          "package_type": "apk",
+          "source_package": "busybox",
+          "upstream_version": "1.37.0"
+        }
+      ],
+      "images": [
+        "netops-frontend (deployment/docker/Dockerfile.frontend)",
+        "netops-nginx (deployment/docker/Dockerfile.nginx)"
+      ],
+      "notes": "Alpine's complete packaging for busybox 1.37.0-r31 at the exact commit the nginx 1.30 alpine-slim image records (APKBUILD, every distribution patch, busyboxconfig). The upstream tarball is unchanged from 1.37.0-r12 — busybox-1.37.0.tar.bz2, already pinned above, matches the sha512 this APKBUILD states — so upstream + this archive are the corresponding source for busybox, busybox-binsh and ssl_client: correspondence `distro-exact`."
+    },
+    {
       "name": "alpine-baselayout",
       "component": "alpine-baselayout",
       "version": "3.6.8-r1",
@@ -218,6 +255,44 @@
         "netops-nginx (deployment/docker/Dockerfile.nginx)"
       ],
       "notes": "alpine-baselayout has NO separate upstream release: the aports tree IS the complete work (init scripts, /etc skeleton files and the APKBUILD that installs them). This one archive is therefore the whole corresponding source for both alpine-baselayout and alpine-baselayout-data. Two data files it names (protocols-6.4, services-6.4) are fetched by the recipe from Debian's netbase v6.4 tag; netbase 6.4's own source is retained separately in this same table."
+    },
+    {
+      "name": "alpine-baselayout",
+      "component": "alpine-baselayout",
+      "version": "3.7.2-r1",
+      "role": "distro-packaging",
+      "origin": "inherited-base-layer",
+      "correspondence": "distro-exact",
+      "file": "alpine-baselayout-3.7.2-r1-alpine-aports.tar.gz",
+      "url": "https://gitlab.alpinelinux.org/alpine/aports/-/archive/60a7585bbab2fa0f762504eb617dbca90216e31f/aports-60a7585bbab2fa0f762504eb617dbca90216e31f.tar.gz?path=main/alpine-baselayout",
+      "sha256": "511c70b4c1115fb9c2f7880c49eb84f4519bbd85222eb09ad36af98e98284d2c",
+      "size_bytes": 10775,
+      "retained_in_git": "compliance/corresponding-sources/alpine-baselayout-3.7.2-r1-alpine-aports.tar.gz",
+      "verified_against": "self-measured 2026-12-10 from the canonical GitLab archive of the aports tree at the EXACT commit the shipped image records for this package; fetched twice and byte-identical. GitLab publishes no digest for a generated archive, so this is our own measurement recorded once and enforced forever — a future archive-format change FAILS the build rather than shipping unverified bytes (serve the retained copy from CORRELIX_SOURCE_MIRROR_DIR).",
+      "license": "GPL-2.0-only",
+      "distro_package": {
+        "distro": "alpine",
+        "distro_version": "3.24.4",
+        "package": "alpine-baselayout",
+        "package_version": "3.7.2-r1",
+        "build_ref": "60a7585bbab2fa0f762504eb617dbca90216e31f",
+        "build_ref_source": "the `c:` field of /lib/apk/db/installed in the shipped image — the aports commit that built this package. Syft carries it through as syft:metadata:gitCommitOfApkPort, so the claim is checked against the image, not asserted.",
+        "repository": "https://gitlab.alpinelinux.org/alpine/aports",
+        "path": "main/alpine-baselayout"
+      },
+      "provides": [
+        {
+          "package_type": "apk",
+          "source_package": "alpine-baselayout",
+          "upstream_version": "3.7.2"
+        }
+      ],
+      "images": [
+        "netops-frontend (deployment/docker/Dockerfile.frontend)",
+        "netops-nginx (deployment/docker/Dockerfile.nginx)",
+        "netops-correlation (deployment/docker/Dockerfile.correlation)"
+      ],
+      "notes": "alpine-baselayout has NO separate upstream release: the aports tree IS the complete work (init scripts, /etc skeleton files and the APKBUILD that installs them), so this one archive is the whole corresponding source for both alpine-baselayout and alpine-baselayout-data. The two data files the recipe fetches (protocols-6.4, services-6.4) come from Debian's netbase v6.4 tag, whose own source is retained separately in this table (netbase_6.4). The SAME build commit ships in netops-correlation (python:3.12-alpine on 3.24), so this entry discharges that image's obligation too — its `deferred` rows were removed with this entry (2026-12-10)."
     },
     {
       "name": "apk-tools",
@@ -276,6 +351,77 @@
           "package_type": "apk",
           "source_package": "apk-tools",
           "upstream_version": "2.14.6"
+        }
+      ],
+      "images": [
+        "netops-frontend (deployment/docker/Dockerfile.frontend)",
+        "netops-nginx (deployment/docker/Dockerfile.nginx)"
+      ]
+    },
+    {
+      "name": "apk-tools",
+      "component": "apk-tools",
+      "version": "3.0.9",
+      "role": "corresponding-source",
+      "origin": "inherited-base-layer",
+      "correspondence": "upstream-release",
+      "image": "nginx:1.30-alpine-slim (base of netops-frontend and netops-nginx)",
+      "compose_pin_source": "deployment/docker/Dockerfile.frontend, deployment/docker/Dockerfile.nginx",
+      "file": "apk-tools-v3.0.9.tar.gz",
+      "url": "https://gitlab.alpinelinux.org/alpine/apk-tools/-/archive/v3.0.9/apk-tools-v3.0.9.tar.gz",
+      "mirrors": [
+        {
+          "url": "https://distfiles.alpinelinux.org/distfiles/v3.24/apk-tools-v3.0.9.tar.gz",
+          "why": "Alpine's own distfiles mirror for 3.24 — the exact tarball Alpine builds the apk from. Fetched 2026-12-10 and it hashes to the pin below byte-for-byte."
+        }
+      ],
+      "sha256": "0063029a3eb228fd494b6804613ac53c30372a1a79ac83e23cefa78368767726",
+      "size_bytes": 392363,
+      "retained_in_git": "compliance/corresponding-sources/apk-tools-v3.0.9.tar.gz",
+      "verified_against": "Alpine's own `sha512sums` in the APKBUILD at aports commit 13685e8f2cf1c103cbba2fb9efcfcf19f4918df0 — fetched and matched byte-for-byte on 2026-12-10. The sha256 recorded here is Correlix's measurement of those same distribution-attested bytes.",
+      "license": "GPL-2.0-only",
+      "provides": [
+        {
+          "package_type": "apk",
+          "source_package": "apk-tools",
+          "upstream_version": "3.0.9"
+        }
+      ],
+      "images": [
+        "netops-frontend (deployment/docker/Dockerfile.frontend)",
+        "netops-nginx (deployment/docker/Dockerfile.nginx)"
+      ],
+      "notes": "Serves both apk packages built from this origin and shipped in the image: apk-tools and libapk."
+    },
+    {
+      "name": "apk-tools",
+      "component": "apk-tools",
+      "version": "3.0.9-r0",
+      "role": "distro-packaging",
+      "origin": "inherited-base-layer",
+      "correspondence": "distro-exact",
+      "file": "apk-tools-3.0.9-r0-alpine-aports.tar.gz",
+      "url": "https://gitlab.alpinelinux.org/alpine/aports/-/archive/13685e8f2cf1c103cbba2fb9efcfcf19f4918df0/aports-13685e8f2cf1c103cbba2fb9efcfcf19f4918df0.tar.gz?path=main/apk-tools",
+      "sha256": "6f65702f2a9805b1767b93cca8c5639ea2f1987c34457cb76970be679cd41e85",
+      "size_bytes": 2646,
+      "retained_in_git": "compliance/corresponding-sources/apk-tools-3.0.9-r0-alpine-aports.tar.gz",
+      "verified_against": "self-measured 2026-12-10 from the canonical GitLab archive of the aports tree at the EXACT commit the shipped image records for this package; fetched twice and byte-identical. GitLab publishes no digest for a generated archive, so this is our own measurement recorded once and enforced forever — a future archive-format change FAILS the build rather than shipping unverified bytes (serve the retained copy from CORRELIX_SOURCE_MIRROR_DIR).",
+      "license": "GPL-2.0-only",
+      "distro_package": {
+        "distro": "alpine",
+        "distro_version": "3.24.4",
+        "package": "apk-tools",
+        "package_version": "3.0.9-r0",
+        "build_ref": "13685e8f2cf1c103cbba2fb9efcfcf19f4918df0",
+        "build_ref_source": "the `c:` field of /lib/apk/db/installed in the shipped image — the aports commit that built this package. Syft carries it through as syft:metadata:gitCommitOfApkPort, so the claim is checked against the image, not asserted.",
+        "repository": "https://gitlab.alpinelinux.org/alpine/aports",
+        "path": "main/apk-tools"
+      },
+      "provides": [
+        {
+          "package_type": "apk",
+          "source_package": "apk-tools",
+          "upstream_version": "3.0.9"
         }
       ],
       "images": [
@@ -420,6 +566,79 @@
       "images": [
         "netops-frontend (deployment/docker/Dockerfile.frontend)",
         "netops-nginx (deployment/docker/Dockerfile.nginx)"
+      ]
+    },
+    {
+      "name": "gettext",
+      "component": "gettext",
+      "version": "1.0",
+      "role": "corresponding-source",
+      "origin": "inherited-base-layer",
+      "correspondence": "upstream-release",
+      "image": "nginx:1.30-alpine-slim (base of netops-frontend and netops-nginx)",
+      "compose_pin_source": "deployment/docker/Dockerfile.frontend, deployment/docker/Dockerfile.nginx",
+      "file": "gettext-1.0.tar.xz",
+      "url": "https://ftp.gnu.org/gnu/gettext/gettext-1.0.tar.xz",
+      "mirrors": [
+        {
+          "url": "https://distfiles.alpinelinux.org/distfiles/v3.24/gettext-1.0.tar.xz",
+          "why": "Alpine's own distfiles mirror for 3.24 — the exact tarball Alpine builds the apk from. Fetched 2026-12-10 and it hashes to the pin below byte-for-byte."
+        }
+      ],
+      "sha256": "71132a3fb71e68245b8f2ac4e9e97137d3e5c02f415636eb508ae607bc01add7",
+      "size_bytes": 10721600,
+      "retained_in_git": "",
+      "verified_against": "Alpine's own `sha512sums` in the APKBUILD at aports commit a0b12dbf67fb047e79a1b76c6dfe6f2904d0d391 — fetched and matched byte-for-byte on 2026-12-10. The sha256 recorded here is Correlix's measurement of those same distribution-attested bytes.",
+      "license": "GPL-3.0-or-later AND LGPL-2.1-or-later AND MIT",
+      "provides": [
+        {
+          "package_type": "apk",
+          "source_package": "gettext",
+          "upstream_version": "1.0"
+        }
+      ],
+      "images": [
+        "netops-frontend (deployment/docker/Dockerfile.frontend)",
+        "netops-nginx (deployment/docker/Dockerfile.nginx)",
+        "netops-correlation (deployment/docker/Dockerfile.correlation)"
+      ],
+      "notes": "Serves BOTH apk packages built from this origin: gettext-envsubst (GPL-3.0-or-later AND LGPL-2.1-or-later AND MIT) and libintl (LGPL-2.1-or-later). Too large for git (10.7 MB): fetched per release from the pinned URL until it is ingested into the Correlix corresponding-source archive (tracker 262). Also discharges netops-correlation's gettext 1.0-r0 obligation (same aports commit)."
+    },
+    {
+      "name": "gettext",
+      "component": "gettext",
+      "version": "1.0-r0",
+      "role": "distro-packaging",
+      "origin": "inherited-base-layer",
+      "correspondence": "distro-exact",
+      "file": "gettext-1.0-r0-alpine-aports.tar.gz",
+      "url": "https://gitlab.alpinelinux.org/alpine/aports/-/archive/a0b12dbf67fb047e79a1b76c6dfe6f2904d0d391/aports-a0b12dbf67fb047e79a1b76c6dfe6f2904d0d391.tar.gz?path=main/gettext",
+      "sha256": "b2f39e9e937de5790de74ab3bf5a6ae4672d7336fcae6c550793a207b9310998",
+      "size_bytes": 3658,
+      "retained_in_git": "compliance/corresponding-sources/gettext-1.0-r0-alpine-aports.tar.gz",
+      "verified_against": "self-measured 2026-12-10 from the canonical GitLab archive of the aports tree at the EXACT commit the shipped image records for this package; fetched twice and byte-identical. GitLab publishes no digest for a generated archive, so this is our own measurement recorded once and enforced forever — a future archive-format change FAILS the build rather than shipping unverified bytes (serve the retained copy from CORRELIX_SOURCE_MIRROR_DIR).",
+      "license": "GPL-3.0-or-later AND LGPL-2.1-or-later AND MIT",
+      "distro_package": {
+        "distro": "alpine",
+        "distro_version": "3.24.4",
+        "package": "gettext",
+        "package_version": "1.0-r0",
+        "build_ref": "a0b12dbf67fb047e79a1b76c6dfe6f2904d0d391",
+        "build_ref_source": "the `c:` field of /lib/apk/db/installed in the shipped image — the aports commit that built this package. Syft carries it through as syft:metadata:gitCommitOfApkPort, so the claim is checked against the image, not asserted.",
+        "repository": "https://gitlab.alpinelinux.org/alpine/aports",
+        "path": "main/gettext"
+      },
+      "provides": [
+        {
+          "package_type": "apk",
+          "source_package": "gettext",
+          "upstream_version": "1.0"
+        }
+      ],
+      "images": [
+        "netops-frontend (deployment/docker/Dockerfile.frontend)",
+        "netops-nginx (deployment/docker/Dockerfile.nginx)",
+        "netops-correlation (deployment/docker/Dockerfile.correlation)"
       ]
     },
     {
@@ -792,6 +1011,114 @@
       ]
     },
     {
+      "name": "musl",
+      "component": "musl",
+      "version": "1.2.6",
+      "role": "corresponding-source",
+      "origin": "inherited-base-layer",
+      "correspondence": "upstream-release",
+      "image": "nginx:1.30-alpine-slim (base of netops-frontend and netops-nginx)",
+      "compose_pin_source": "deployment/docker/Dockerfile.frontend, deployment/docker/Dockerfile.nginx",
+      "file": "musl-1.2.6.tar.gz",
+      "url": "https://musl.libc.org/releases/musl-1.2.6.tar.gz",
+      "mirrors": [
+        {
+          "url": "https://distfiles.alpinelinux.org/distfiles/v3.24/musl-1.2.6.tar.gz",
+          "why": "Alpine's own distfiles mirror for 3.24 — the exact tarball Alpine builds the apk from. Fetched 2026-12-10 and it hashes to the pin below byte-for-byte."
+        }
+      ],
+      "sha256": "d585fd3b613c66151fc3249e8ed44f77020cb5e6c1e635a616d3f9f82460512a",
+      "size_bytes": 1082499,
+      "retained_in_git": "",
+      "verified_against": "Alpine's own `sha512sums` in the APKBUILD at aports commit 8f79d39391b46d6dbf1800fb68b8212a21d5ee2e — fetched and matched byte-for-byte on 2026-12-10. The sha256 recorded here is Correlix's measurement of those same distribution-attested bytes.",
+      "license": "MIT AND BSD-2-Clause AND GPL-2.0-or-later",
+      "provides": [
+        {
+          "package_type": "apk",
+          "source_package": "musl",
+          "upstream_version": "1.2.6"
+        }
+      ],
+      "images": [
+        "netops-frontend (deployment/docker/Dockerfile.frontend)",
+        "netops-nginx (deployment/docker/Dockerfile.nginx)",
+        "netops-correlation (deployment/docker/Dockerfile.correlation)"
+      ],
+      "notes": "musl itself is MIT and carries no corresponding-source obligation. The obligation belongs to the musl-utils SUBPACKAGE, whose getent/getconf/iconv/ldconfig are built from sources that live in the aports tree, not in the musl tarball — so the packaging archive beside this entry is the part that actually discharges it, and both are retained. musl.libc.org timed out on 2026-12-10; the bytes were taken from Alpine's distfiles mirror and match Alpine's sha512."
+    },
+    {
+      "name": "musl",
+      "component": "musl",
+      "version": "1.2.6-r3",
+      "role": "distro-packaging",
+      "origin": "inherited-base-layer",
+      "correspondence": "distro-exact",
+      "file": "musl-1.2.6-r3-alpine-aports.tar.gz",
+      "url": "https://gitlab.alpinelinux.org/alpine/aports/-/archive/8f79d39391b46d6dbf1800fb68b8212a21d5ee2e/aports-8f79d39391b46d6dbf1800fb68b8212a21d5ee2e.tar.gz?path=main/musl",
+      "sha256": "537af7503e34572fd9d2b8b9960471635cca6a026dc83d9b79764abb4d437822",
+      "size_bytes": 19013,
+      "retained_in_git": "compliance/corresponding-sources/musl-1.2.6-r3-alpine-aports.tar.gz",
+      "verified_against": "self-measured 2026-12-10 from the canonical GitLab archive of the aports tree at the EXACT commit the shipped image records for this package; fetched twice and byte-identical. GitLab publishes no digest for a generated archive, so this is our own measurement recorded once and enforced forever — a future archive-format change FAILS the build rather than shipping unverified bytes (serve the retained copy from CORRELIX_SOURCE_MIRROR_DIR).",
+      "license": "MIT AND BSD-2-Clause AND GPL-2.0-or-later",
+      "distro_package": {
+        "distro": "alpine",
+        "distro_version": "3.24.4",
+        "package": "musl",
+        "package_version": "1.2.6-r3",
+        "build_ref": "8f79d39391b46d6dbf1800fb68b8212a21d5ee2e",
+        "build_ref_source": "the `c:` field of /lib/apk/db/installed in the shipped image — the aports commit that built this package. Syft carries it through as syft:metadata:gitCommitOfApkPort, so the claim is checked against the image, not asserted.",
+        "repository": "https://gitlab.alpinelinux.org/alpine/aports",
+        "path": "main/musl"
+      },
+      "provides": [
+        {
+          "package_type": "apk",
+          "source_package": "musl",
+          "upstream_version": "1.2.6"
+        }
+      ],
+      "images": [
+        "netops-frontend (deployment/docker/Dockerfile.frontend)",
+        "netops-nginx (deployment/docker/Dockerfile.nginx)"
+      ]
+    },
+    {
+      "name": "musl",
+      "component": "musl",
+      "version": "1.2.6-r2",
+      "role": "distro-packaging",
+      "origin": "inherited-base-layer",
+      "correspondence": "distro-exact",
+      "file": "musl-1.2.6-r2-alpine-aports.tar.gz",
+      "url": "https://gitlab.alpinelinux.org/alpine/aports/-/archive/f5640d3a10f664c9119720c60515265d3d6f6d01/aports-f5640d3a10f664c9119720c60515265d3d6f6d01.tar.gz?path=main/musl",
+      "sha256": "79ac6b07f4943f572207f2bde328438a3f8ceab114fae14afb5d207520f87ba6",
+      "size_bytes": 16920,
+      "retained_in_git": "compliance/corresponding-sources/musl-1.2.6-r2-alpine-aports.tar.gz",
+      "verified_against": "self-measured 2026-12-10 from the canonical GitLab archive of the aports tree at the EXACT commit the shipped image records for this package; fetched twice and byte-identical. GitLab publishes no digest for a generated archive, so this is our own measurement recorded once and enforced forever — a future archive-format change FAILS the build rather than shipping unverified bytes (serve the retained copy from CORRELIX_SOURCE_MIRROR_DIR).",
+      "license": "MIT AND BSD-2-Clause AND GPL-2.0-or-later",
+      "distro_package": {
+        "distro": "alpine",
+        "distro_version": "3.24.1",
+        "package": "musl",
+        "package_version": "1.2.6-r2",
+        "build_ref": "f5640d3a10f664c9119720c60515265d3d6f6d01",
+        "build_ref_source": "the `c:` field of /lib/apk/db/installed in the shipped image — the aports commit that built this package. Syft carries it through as syft:metadata:gitCommitOfApkPort, so the claim is checked against the image, not asserted.",
+        "repository": "https://gitlab.alpinelinux.org/alpine/aports",
+        "path": "main/musl"
+      },
+      "provides": [
+        {
+          "package_type": "apk",
+          "source_package": "musl",
+          "upstream_version": "1.2.6"
+        }
+      ],
+      "images": [
+        "netops-correlation (deployment/docker/Dockerfile.correlation)"
+      ],
+      "notes": "netops-correlation (python:3.12-alpine on 3.24) ships musl 1.2.6-r2 — one revision behind the nginx images' r3, from the same upstream tarball (musl-1.2.6.tar.gz, pinned above; this APKBUILD states the same sha512). This archive is the packaging at the commit THAT image records, which is what makes its musl-utils `distro-exact` rather than a packaging mismatch; it discharges the `deferred` row recorded for it on 2026-09-06."
+    },
+    {
       "name": "pax-utils",
       "component": "pax-utils",
       "version": "1.3.8",
@@ -854,6 +1181,79 @@
       "images": [
         "netops-frontend (deployment/docker/Dockerfile.frontend)",
         "netops-nginx (deployment/docker/Dockerfile.nginx)"
+      ]
+    },
+    {
+      "name": "pax-utils",
+      "component": "pax-utils",
+      "version": "1.3.9",
+      "role": "corresponding-source",
+      "origin": "inherited-base-layer",
+      "correspondence": "upstream-release",
+      "image": "nginx:1.30-alpine-slim (base of netops-frontend and netops-nginx)",
+      "compose_pin_source": "deployment/docker/Dockerfile.frontend, deployment/docker/Dockerfile.nginx",
+      "file": "pax-utils-1.3.9.tar.xz",
+      "url": "https://dev.gentoo.org/~sam/distfiles/app-misc/pax-utils/pax-utils-1.3.9.tar.xz",
+      "mirrors": [
+        {
+          "url": "https://distfiles.alpinelinux.org/distfiles/v3.24/pax-utils-1.3.9.tar.xz",
+          "why": "Alpine's own distfiles mirror for 3.24 — the exact tarball Alpine builds the apk from. Fetched 2026-12-10 and it hashes to the pin below byte-for-byte."
+        }
+      ],
+      "sha256": "7409f246b3c59b3e2d459d2232a6f7374469637ae6cf616c115b8d5830cab840",
+      "size_bytes": 123560,
+      "retained_in_git": "compliance/corresponding-sources/pax-utils-1.3.9.tar.xz",
+      "verified_against": "Alpine's own `sha512sums` in the APKBUILD at aports commit c61801eeacb3ffcd9c2025b09e402153bb93fb39 — fetched and matched byte-for-byte on 2026-12-10. The sha256 recorded here is Correlix's measurement of those same distribution-attested bytes.",
+      "license": "GPL-2.0-only",
+      "provides": [
+        {
+          "package_type": "apk",
+          "source_package": "pax-utils",
+          "upstream_version": "1.3.9"
+        }
+      ],
+      "images": [
+        "netops-frontend (deployment/docker/Dockerfile.frontend)",
+        "netops-nginx (deployment/docker/Dockerfile.nginx)",
+        "netops-correlation (deployment/docker/Dockerfile.correlation)"
+      ],
+      "notes": "Shipped as the `scanelf` subpackage (apk originPackage pax-utils). Also discharges netops-correlation's pax-utils 1.3.9-r1 obligation (same aports commit)."
+    },
+    {
+      "name": "pax-utils",
+      "component": "pax-utils",
+      "version": "1.3.9-r1",
+      "role": "distro-packaging",
+      "origin": "inherited-base-layer",
+      "correspondence": "distro-exact",
+      "file": "pax-utils-1.3.9-r1-alpine-aports.tar.gz",
+      "url": "https://gitlab.alpinelinux.org/alpine/aports/-/archive/c61801eeacb3ffcd9c2025b09e402153bb93fb39/aports-c61801eeacb3ffcd9c2025b09e402153bb93fb39.tar.gz?path=main/pax-utils",
+      "sha256": "088acb7dcf101e5ee21e05fea89a21f14868d0efa84aafc0bb252bad38d63f93",
+      "size_bytes": 1155,
+      "retained_in_git": "compliance/corresponding-sources/pax-utils-1.3.9-r1-alpine-aports.tar.gz",
+      "verified_against": "self-measured 2026-12-10 from the canonical GitLab archive of the aports tree at the EXACT commit the shipped image records for this package; fetched twice and byte-identical. GitLab publishes no digest for a generated archive, so this is our own measurement recorded once and enforced forever — a future archive-format change FAILS the build rather than shipping unverified bytes (serve the retained copy from CORRELIX_SOURCE_MIRROR_DIR).",
+      "license": "GPL-2.0-only",
+      "distro_package": {
+        "distro": "alpine",
+        "distro_version": "3.24.4",
+        "package": "pax-utils",
+        "package_version": "1.3.9-r1",
+        "build_ref": "c61801eeacb3ffcd9c2025b09e402153bb93fb39",
+        "build_ref_source": "the `c:` field of /lib/apk/db/installed in the shipped image — the aports commit that built this package. Syft carries it through as syft:metadata:gitCommitOfApkPort, so the claim is checked against the image, not asserted.",
+        "repository": "https://gitlab.alpinelinux.org/alpine/aports",
+        "path": "main/pax-utils"
+      },
+      "provides": [
+        {
+          "package_type": "apk",
+          "source_package": "pax-utils",
+          "upstream_version": "1.3.9"
+        }
+      ],
+      "images": [
+        "netops-frontend (deployment/docker/Dockerfile.frontend)",
+        "netops-nginx (deployment/docker/Dockerfile.nginx)",
+        "netops-correlation (deployment/docker/Dockerfile.correlation)"
       ]
     },
     {
@@ -1350,38 +1750,11 @@
     "byte-identical) plus every upstream release file with the sha512 ALPINE's own",
     "APKBUILD declares at that commit. Mirroring is therefore mechanical; the reason it",
     "has not happened is recorded in docs/TRACKER.md rows 238, 260 and 261 rather than",
-    "implied by silence."
+    "implied by silence.",
+    "",
+    "2026-12-10 — FIVE ALPINE ROWS DISCHARGED BY THE NGINX RE-PIN. Moving netops-frontend and netops-nginx to nginx:1.30-alpine-slim (Alpine 3.24, for OpenSSL 3.5 / ML-KEM) put alpine-baselayout 3.7.2-r1, gettext 1.0-r0 and pax-utils 1.3.9-r1 into those images at the SAME aports commits netops-correlation records, so the artifacts retained for the nginx images discharge correlation's rows too (alpine-baselayout, alpine-baselayout-data, libintl, scanelf). musl-utils 1.2.6-r2 was discharged with its own packaging archive (aports f5640d3a, 19 KB) beside the shared upstream musl 1.2.6 tarball. Their coordinates were deleted with the rows; the remaining rows are unchanged."
   ],
   "deferred": [
-    {
-      "component": "alpine-baselayout",
-      "version": "3.7.2-r1",
-      "package_type": "apk",
-      "license": "GPL-2.0-only",
-      "license_confidence": "expression",
-      "origin": "inherited-base-layer",
-      "images": [
-        "netops-correlation"
-      ],
-      "tracker": 263,
-      "recorded": "2026-09-06",
-      "source_coordinates_ref": "alpine/alpine-baselayout_3.7.2-r1"
-    },
-    {
-      "component": "alpine-baselayout-data",
-      "version": "3.7.2-r1",
-      "package_type": "apk",
-      "license": "GPL-2.0-only",
-      "license_confidence": "expression",
-      "origin": "inherited-base-layer",
-      "images": [
-        "netops-correlation"
-      ],
-      "tracker": 263,
-      "recorded": "2026-09-06",
-      "source_coordinates_ref": "alpine/alpine-baselayout_3.7.2-r1",
-      "notes": "subpackage of the alpine-baselayout origin package; same corresponding source"
-    },
     {
       "component": "apk-tools",
       "version": "3.0.6-r0",
@@ -1456,21 +1829,6 @@
       "notes": "subpackage of the e2fsprogs origin package; same corresponding source"
     },
     {
-      "component": "libintl",
-      "version": "1.0-r0",
-      "package_type": "apk",
-      "license": "LGPL-2.1-or-later",
-      "license_confidence": "expression",
-      "origin": "inherited-base-layer",
-      "images": [
-        "netops-correlation"
-      ],
-      "tracker": 263,
-      "recorded": "2026-09-06",
-      "source_coordinates_ref": "alpine/gettext_1.0-r0",
-      "notes": "subpackage of the gettext origin package; same corresponding source"
-    },
-    {
       "component": "libnsl",
       "version": "2.0.1-r2",
       "package_type": "apk",
@@ -1485,21 +1843,6 @@
       "source_coordinates_ref": "alpine/libnsl_2.0.1-r2"
     },
     {
-      "component": "musl-utils",
-      "version": "1.2.6-r2",
-      "package_type": "apk",
-      "license": "MIT AND BSD-2-Clause AND GPL-2.0-or-later",
-      "license_confidence": "expression",
-      "origin": "inherited-base-layer",
-      "images": [
-        "netops-correlation"
-      ],
-      "tracker": 263,
-      "recorded": "2026-09-06",
-      "source_coordinates_ref": "alpine/musl_1.2.6-r2",
-      "notes": "subpackage of the musl origin package; the getent/getconf/iconv/ldconfig sources live in the aports tree, so the packaging archive is the part that discharges it"
-    },
-    {
       "component": "readline",
       "version": "8.3.3-r1",
       "package_type": "apk",
@@ -1512,21 +1855,6 @@
       "tracker": 263,
       "recorded": "2026-09-06",
       "source_coordinates_ref": "alpine/readline_8.3.3-r1"
-    },
-    {
-      "component": "scanelf",
-      "version": "1.3.9-r1",
-      "package_type": "apk",
-      "license": "GPL-2.0-only",
-      "license_confidence": "expression",
-      "origin": "inherited-base-layer",
-      "images": [
-        "netops-correlation"
-      ],
-      "tracker": 263,
-      "recorded": "2026-09-06",
-      "source_coordinates_ref": "alpine/pax-utils_1.3.9-r1",
-      "notes": "subpackage of the pax-utils origin package; same corresponding source"
     },
     {
       "component": "Simple Launcher",
@@ -1572,39 +1900,6 @@
     }
   ],
   "deferred_source_coordinates": {
-    "alpine/alpine-baselayout_3.7.2-r1": {
-      "distro": "alpine",
-      "release": "3.24.1",
-      "source_package": "alpine-baselayout",
-      "package_version": "3.7.2-r1",
-      "aports_repository": "https://gitlab.alpinelinux.org/alpine/aports",
-      "aports_path": "main/alpine-baselayout",
-      "aports_ref": "60a7585bbab2fa0f762504eb617dbca90216e31f",
-      "aports_ref_source": "the `c:` field of /lib/apk/db/installed in the shipped image — the aports commit that built this package. Syft carries it through as syft:metadata:gitCommitOfApkPort, so the claim is checked against the image, not asserted.",
-      "apkbuild_license": "GPL-2.0-only",
-      "files": [
-        {
-          "file": "aports-60a7585bbab2fa0f762504eb617dbca90216e31f.tar.gz?path=main/alpine-baselayout",
-          "role": "distro-packaging (the aports tree for this package at its build commit)",
-          "url": "https://gitlab.alpinelinux.org/alpine/aports/-/archive/60a7585bbab2fa0f762504eb617dbca90216e31f/aports-60a7585bbab2fa0f762504eb617dbca90216e31f.tar.gz?path=main/alpine-baselayout",
-          "sha256": "511c70b4c1115fb9c2f7880c49eb84f4519bbd85222eb09ad36af98e98284d2c",
-          "size_bytes": 10775
-        },
-        {
-          "file": "protocols-6.4",
-          "role": "upstream-release",
-          "url": "https://salsa.debian.org/md/netbase/-/raw/v6.4/etc/protocols",
-          "sha512": "3a00083bcdf5a9e884c9d07877d52311e3d99e79cbee656e236ba06e08ba0dddb7ba76494fdc9dd1a826c48e197a790a69e6bb458e9df64832d6b5e904e9fd15"
-        },
-        {
-          "file": "services-6.4",
-          "role": "upstream-release",
-          "url": "https://salsa.debian.org/md/netbase/-/raw/v6.4/etc/services",
-          "sha512": "47b0f3ee73af2d259bd206a026204be0ea25531a895a0b035a904b38fe5407bc3dd2beab7f8fcb3d760587e6159702ebdb9cbc4f508942befdf7f10c10c87888"
-        }
-      ],
-      "attestation": "the packaging archive's sha256 is Correlix's own measurement of the canonical GitLab archive of the aports tree at the EXACT commit the shipped image records for this package (fetched twice on 2026-09-06 and byte-identical; GitLab publishes no digest for a generated archive). Every upstream sha512 is the one Alpine's own APKBUILD declares at that same commit. Correlix has NOT yet fetched and retained these bytes."
-    },
     "alpine/apk-tools_3.0.6-r0": {
       "distro": "alpine",
       "release": "3.24.1",
@@ -1713,33 +2008,6 @@
       ],
       "attestation": "the packaging archive's sha256 is Correlix's own measurement of the canonical GitLab archive of the aports tree at the EXACT commit the shipped image records for this package (fetched twice on 2026-09-06 and byte-identical; GitLab publishes no digest for a generated archive). Every upstream sha512 is the one Alpine's own APKBUILD declares at that same commit. Correlix has NOT yet fetched and retained these bytes."
     },
-    "alpine/gettext_1.0-r0": {
-      "distro": "alpine",
-      "release": "3.24.1",
-      "source_package": "gettext",
-      "package_version": "1.0-r0",
-      "aports_repository": "https://gitlab.alpinelinux.org/alpine/aports",
-      "aports_path": "main/gettext",
-      "aports_ref": "a0b12dbf67fb047e79a1b76c6dfe6f2904d0d391",
-      "aports_ref_source": "the `c:` field of /lib/apk/db/installed in the shipped image — the aports commit that built this package. Syft carries it through as syft:metadata:gitCommitOfApkPort, so the claim is checked against the image, not asserted.",
-      "apkbuild_license": "GPL-3.0-or-later AND LGPL-2.1-or-later AND MIT",
-      "files": [
-        {
-          "file": "aports-a0b12dbf67fb047e79a1b76c6dfe6f2904d0d391.tar.gz?path=main/gettext",
-          "role": "distro-packaging (the aports tree for this package at its build commit)",
-          "url": "https://gitlab.alpinelinux.org/alpine/aports/-/archive/a0b12dbf67fb047e79a1b76c6dfe6f2904d0d391/aports-a0b12dbf67fb047e79a1b76c6dfe6f2904d0d391.tar.gz?path=main/gettext",
-          "sha256": "b2f39e9e937de5790de74ab3bf5a6ae4672d7336fcae6c550793a207b9310998",
-          "size_bytes": 3658
-        },
-        {
-          "file": "gettext-1.0.tar.xz",
-          "role": "upstream-release",
-          "url": "https://ftp.gnu.org/gnu/gettext/gettext-1.0.tar.xz",
-          "sha512": "fa657faf5685dae7121a9b0293d3308a3910a72b90943a7a493b88cf88e95f29c5758e1573320169fe9beac6f101ef76f4165a279a7f3294155d7a773e2fa09f"
-        }
-      ],
-      "attestation": "the packaging archive's sha256 is Correlix's own measurement of the canonical GitLab archive of the aports tree at the EXACT commit the shipped image records for this package (fetched twice on 2026-09-06 and byte-identical; GitLab publishes no digest for a generated archive). Every upstream sha512 is the one Alpine's own APKBUILD declares at that same commit. Correlix has NOT yet fetched and retained these bytes."
-    },
     "alpine/libnsl_2.0.1-r2": {
       "distro": "alpine",
       "release": "3.24.1",
@@ -1763,33 +2031,6 @@
           "role": "upstream-release",
           "url": "https://github.com/thkukuk/libnsl/releases/download/v2.0.1/libnsl-2.0.1.tar.xz",
           "sha512": "0ffdf15b4380fc89bf11f4f64b74ed999099c0ab3ee39cafd52f933a5000f9b1ed3987c8c13533a7cd92474aadd4cc9909a2e1eabc9143f0cb11746385e5fc57"
-        }
-      ],
-      "attestation": "the packaging archive's sha256 is Correlix's own measurement of the canonical GitLab archive of the aports tree at the EXACT commit the shipped image records for this package (fetched twice on 2026-09-06 and byte-identical; GitLab publishes no digest for a generated archive). Every upstream sha512 is the one Alpine's own APKBUILD declares at that same commit. Correlix has NOT yet fetched and retained these bytes."
-    },
-    "alpine/musl_1.2.6-r2": {
-      "distro": "alpine",
-      "release": "3.24.1",
-      "source_package": "musl",
-      "package_version": "1.2.6-r2",
-      "aports_repository": "https://gitlab.alpinelinux.org/alpine/aports",
-      "aports_path": "main/musl",
-      "aports_ref": "f5640d3a10f664c9119720c60515265d3d6f6d01",
-      "aports_ref_source": "the `c:` field of /lib/apk/db/installed in the shipped image — the aports commit that built this package. Syft carries it through as syft:metadata:gitCommitOfApkPort, so the claim is checked against the image, not asserted.",
-      "apkbuild_license": "MIT",
-      "files": [
-        {
-          "file": "aports-f5640d3a10f664c9119720c60515265d3d6f6d01.tar.gz?path=main/musl",
-          "role": "distro-packaging (the aports tree for this package at its build commit)",
-          "url": "https://gitlab.alpinelinux.org/alpine/aports/-/archive/f5640d3a10f664c9119720c60515265d3d6f6d01/aports-f5640d3a10f664c9119720c60515265d3d6f6d01.tar.gz?path=main/musl",
-          "sha256": "79ac6b07f4943f572207f2bde328438a3f8ceab114fae14afb5d207520f87ba6",
-          "size_bytes": 16920
-        },
-        {
-          "file": "musl-1.2.6.tar.gz",
-          "role": "upstream-release",
-          "url": "https://musl.libc.org/releases/musl-1.2.6.tar.gz",
-          "sha512": "1adad96eddb3a2eb0cacb3e363b0046568925fcdd75cf8b0503f2139df1f693d64730779ca0ce8131b7624ab2d37f4247bb1d3393c523de6e30d2b1d7732555c"
         }
       ],
       "attestation": "the packaging archive's sha256 is Correlix's own measurement of the canonical GitLab archive of the aports tree at the EXACT commit the shipped image records for this package (fetched twice on 2026-09-06 and byte-identical; GitLab publishes no digest for a generated archive). Every upstream sha512 is the one Alpine's own APKBUILD declares at that same commit. Correlix has NOT yet fetched and retained these bytes."
@@ -1835,33 +2076,6 @@
           "role": "upstream-release",
           "url": "https://ftp.gnu.org/gnu/readline/readline-8.3-patches/readline83-003",
           "sha512": "6b3ebffe994d0cd4d3466b15e3aee9a73613109283a4442f3bf10e28edcd1204df824c71356d66d01ac21014a806023a101fedf94526a19f6f590d9ffdc864cd"
-        }
-      ],
-      "attestation": "the packaging archive's sha256 is Correlix's own measurement of the canonical GitLab archive of the aports tree at the EXACT commit the shipped image records for this package (fetched twice on 2026-09-06 and byte-identical; GitLab publishes no digest for a generated archive). Every upstream sha512 is the one Alpine's own APKBUILD declares at that same commit. Correlix has NOT yet fetched and retained these bytes."
-    },
-    "alpine/pax-utils_1.3.9-r1": {
-      "distro": "alpine",
-      "release": "3.24.1",
-      "source_package": "pax-utils",
-      "package_version": "1.3.9-r1",
-      "aports_repository": "https://gitlab.alpinelinux.org/alpine/aports",
-      "aports_path": "main/pax-utils",
-      "aports_ref": "c61801eeacb3ffcd9c2025b09e402153bb93fb39",
-      "aports_ref_source": "the `c:` field of /lib/apk/db/installed in the shipped image — the aports commit that built this package. Syft carries it through as syft:metadata:gitCommitOfApkPort, so the claim is checked against the image, not asserted.",
-      "apkbuild_license": "GPL-2.0-only",
-      "files": [
-        {
-          "file": "aports-c61801eeacb3ffcd9c2025b09e402153bb93fb39.tar.gz?path=main/pax-utils",
-          "role": "distro-packaging (the aports tree for this package at its build commit)",
-          "url": "https://gitlab.alpinelinux.org/alpine/aports/-/archive/c61801eeacb3ffcd9c2025b09e402153bb93fb39/aports-c61801eeacb3ffcd9c2025b09e402153bb93fb39.tar.gz?path=main/pax-utils",
-          "sha256": "088acb7dcf101e5ee21e05fea89a21f14868d0efa84aafc0bb252bad38d63f93",
-          "size_bytes": 1155
-        },
-        {
-          "file": "pax-utils-1.3.9.tar.xz",
-          "role": "upstream-release",
-          "url": "https://dev.gentoo.org/~sam/distfiles/app-misc/pax-utils/pax-utils-1.3.9.tar.xz",
-          "sha512": "96caf7f2087bedc7949db828d966835f7d691e29ef8177dee00605c10d433d4c5b5770a3d7f2e25e3c0218f5b9a6c6967669a3dea18cf138d6f0111d2bb5288b"
         }
       ],
       "attestation": "the packaging archive's sha256 is Correlix's own measurement of the canonical GitLab archive of the aports tree at the EXACT commit the shipped image records for this package (fetched twice on 2026-09-06 and byte-identical; GitLab publishes no digest for a generated archive). Every upstream sha512 is the one Alpine's own APKBUILD declares at that same commit. Correlix has NOT yet fetched and retained these bytes."

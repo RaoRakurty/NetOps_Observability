@@ -193,7 +193,7 @@ which keeps its own licences and its own obligations.</p>
 <h2 id="frontend-nginx-images-netops-frontend-netops-nginx">frontend + nginx images (netops-frontend, netops-nginx)</h2>
 <div class="tw"><table>
 <tr><th>Component</th><th>Version</th><th>Licence</th><th>Notes</th></tr>
-<tr><td><code>nginx</code></td><td>1.27-alpine</td><td>BSD-2-Clause</td><td>Base image for our own frontend/nginx images. Alpine base.</td></tr>
+<tr><td><code>nginx</code></td><td>1.30-alpine-slim</td><td>BSD-2-Clause</td><td>Base image for our own frontend/nginx images. Alpine base.</td></tr>
 </table></div>
 <h2 id="frontend-image-netops-frontend-docs-static-site">frontend image (netops-frontend) — /docs static site</h2>
 <div class="tw"><table>
@@ -280,13 +280,8 @@ which keeps its own licences and its own obligations.</p>
 <tr><th>Component</th><th>Version</th><th>Licence</th><th>Notes</th></tr>
 <tr><td><code>.python-rundeps</code></td><td>20260901.001029</td><td>UNKNOWN</td><td>origin: inherited-base-layer; source: not-required</td></tr>
 <tr><td><code>alpine</code></td><td>3.24.1</td><td>UNKNOWN</td><td>origin: unknown; source: not-required</td></tr>
-<tr><td><code>alpine-baselayout</code></td><td>3.7.2-r1</td><td>GPL-2.0-only</td><td>origin: inherited-base-layer; source: missing</td></tr>
-<tr><td><code>alpine-baselayout-data</code></td><td>3.7.2-r1</td><td>GPL-2.0-only</td><td>origin: inherited-base-layer; source: missing</td></tr>
-<tr><td><code>alpine-keys</code></td><td>2.6-r0</td><td>MIT</td><td>origin: inherited-base-layer; source: not-required</td></tr>
 <tr><td><code>alpine-release</code></td><td>3.24.1-r0</td><td>MIT</td><td>origin: inherited-base-layer; source: not-required</td></tr>
 <tr><td><code>apk-tools</code></td><td>3.0.6-r0</td><td>GPL-2.0-only</td><td>origin: inherited-base-layer; source: missing</td></tr>
-<tr><td><code>busybox</code></td><td>1.37.0-r31</td><td>GPL-2.0-only</td><td>origin: inherited-base-layer; source: verified; corresponding source retained as source-offer/busybox-1.37.0.tar.bz2 (distro-packaging-mismatch)</td></tr>
-<tr><td><code>busybox-binsh</code></td><td>1.37.0-r31</td><td>GPL-2.0-only</td><td>origin: inherited-base-layer; source: verified; corresponding source retained as source-offer/busybox-1.37.0.tar.bz2 (distro-packaging-mismatch)</td></tr>
 <tr><td><code>ca-certificates</code></td><td>20260611-r0</td><td>MIT ; MPL-2.0</td><td>origin: inherited-base-layer; source: not-required</td></tr>
 <tr><td><code>ca-certificates-bundle</code></td><td>20260611-r0</td><td>MIT ; MPL-2.0</td><td>origin: inherited-base-layer; source: not-required</td></tr>
 <tr><td><code>gdbm</code></td><td>1.26-r0</td><td>GPL-3.0-or-later</td><td>origin: inherited-base-layer; source: missing</td></tr>
@@ -294,10 +289,10 @@ which keeps its own licences and its own obligations.</p>
 <tr><td><code>krb5-conf</code></td><td>1.0-r2</td><td>MIT</td><td>origin: inherited-base-layer; source: not-required</td></tr>
 <tr><td><code>krb5-libs</code></td><td>1.22.2-r1</td><td>MIT</td><td>origin: inherited-base-layer; source: not-required</td></tr>
 <tr><td><code>libapk</code></td><td>3.0.6-r0</td><td>GPL-2.0-only</td><td>origin: inherited-base-layer; source: missing</td></tr>
+<tr><td><code>libbz2</code></td><td>1.0.8-r6</td><td>bzip2-1.0.6</td><td>origin: inherited-base-layer; source: not-required</td></tr>
 <tr><td><code>libcom_err</code></td><td>1.47.4-r0</td><td>GPL-2.0-or-later ; LGPL-2.0-or-later ; BSD-3-Clause ; MIT</td><td>origin: inherited-base-layer; source: missing</td></tr>
 <tr><td><code>libcrypto3</code></td><td>3.5.8-r0</td><td>Apache-2.0</td><td>origin: inherited-base-layer; source: not-required</td></tr>
 <tr><td><code>libffi</code></td><td>3.5.2-r1</td><td>MIT</td><td>origin: inherited-base-layer; source: not-required</td></tr>
-<tr><td><code>libintl</code></td><td>1.0-r0</td><td>LGPL-2.1-or-later</td><td>origin: inherited-base-layer; source: missing</td></tr>
 <tr><td><code>libncursesw</code></td><td>6.6_p20260516-r0</td><td>X11</td><td>origin: inherited-base-layer; source: not-required</td></tr>
 <tr><td><code>libnsl</code></td><td>2.0.1-r2</td><td>LGPL-2.0-or-later</td><td>origin: inherited-base-layer; source: missing</td></tr>
 <tr><td><code>libpanelw</code></td><td>6.6_p20260516-r0</td><td>X11</td><td>origin: inherited-base-layer; source: not-required</td></tr>
@@ -307,14 +302,12 @@ which keeps its own licences and its own obligations.</p>
 <tr><td><code>libuuid</code></td><td>2.42.1-r0</td><td>BSD-3-Clause</td><td>origin: inherited-base-layer; source: not-required</td></tr>
 <tr><td><code>libverto</code></td><td>0.3.2-r2</td><td>MIT</td><td>origin: inherited-base-layer; source: not-required</td></tr>
 <tr><td><code>musl</code></td><td>1.2.6-r2</td><td>MIT</td><td>origin: inherited-base-layer; source: not-required</td></tr>
-<tr><td><code>musl-utils</code></td><td>1.2.6-r2</td><td>MIT ; BSD-2-Clause ; GPL-2.0-or-later</td><td>origin: inherited-base-layer; source: missing</td></tr>
+<tr><td><code>musl-utils</code></td><td>1.2.6-r2</td><td>MIT ; BSD-2-Clause ; GPL-2.0-or-later</td><td>origin: inherited-base-layer; source: verified; corresponding source retained as source-offer/musl-1.2.6.tar.gz (distro-exact)</td></tr>
 <tr><td><code>ncurses-terminfo-base</code></td><td>6.6_p20260516-r0</td><td>X11</td><td>origin: inherited-base-layer; source: not-required</td></tr>
 <tr><td><code>pip</code></td><td>25.0.1</td><td>MIT</td><td>origin: inherited-base-layer; source: not-required</td></tr>
 <tr><td><code>python</code></td><td>3.12.14</td><td>PSF-2.0</td><td>origin: inherited-base-layer; source: not-required</td></tr>
 <tr><td><code>readline</code></td><td>8.3.3-r1</td><td>GPL-3.0-or-later</td><td>origin: inherited-base-layer; source: missing</td></tr>
-<tr><td><code>scanelf</code></td><td>1.3.9-r1</td><td>GPL-2.0-only</td><td>origin: inherited-base-layer; source: missing</td></tr>
 <tr><td><code>sqlite-libs</code></td><td>3.53.4-r0</td><td>blessing</td><td>origin: inherited-base-layer; source: not-required</td></tr>
-<tr><td><code>ssl_client</code></td><td>1.37.0-r31</td><td>GPL-2.0-only</td><td>origin: inherited-base-layer; source: verified; corresponding source retained as source-offer/busybox-1.37.0.tar.bz2 (distro-packaging-mismatch)</td></tr>
 <tr><td><code>tzdata</code></td><td>2026c-r0</td><td>Public-Domain</td><td>origin: inherited-base-layer; source: not-required</td></tr>
 <tr><td><code>xz-libs</code></td><td>5.8.3-r0</td><td>0BSD ; Public-Domain</td><td>origin: inherited-base-layer; source: not-required</td></tr>
 <tr><td><code>zlib</code></td><td>1.3.2-r0</td><td>Zlib</td><td>origin: inherited-base-layer; source: not-required</td></tr>
@@ -322,79 +315,32 @@ which keeps its own licences and its own obligations.</p>
 <h2 id="inherited-base-image-layers-of-netops-correlation-netops-frontend-netops-nginx">inherited base-image layers of: netops-correlation, netops-frontend, netops-nginx</h2>
 <div class="tw"><table>
 <tr><th>Component</th><th>Version</th><th>Licence</th><th>Notes</th></tr>
-<tr><td><code>libbz2</code></td><td>1.0.8-r6</td><td>bzip2-1.0.6</td><td>origin: inherited-base-layer; source: not-required</td></tr>
+<tr><td><code>alpine-baselayout</code></td><td>3.7.2-r1</td><td>GPL-2.0-only</td><td>origin: inherited-base-layer; source: verified; corresponding source retained as source-offer/alpine-baselayout-3.7.2-r1-alpine-aports.tar.gz (distro-exact)</td></tr>
+<tr><td><code>alpine-baselayout-data</code></td><td>3.7.2-r1</td><td>GPL-2.0-only</td><td>origin: inherited-base-layer; source: verified; corresponding source retained as source-offer/alpine-baselayout-3.7.2-r1-alpine-aports.tar.gz (distro-exact)</td></tr>
+<tr><td><code>alpine-keys</code></td><td>2.6-r0</td><td>MIT</td><td>origin: inherited-base-layer; source: not-required</td></tr>
+<tr><td><code>busybox</code></td><td>1.37.0-r31</td><td>GPL-2.0-only</td><td>origin: inherited-base-layer; source: verified; corresponding source retained as source-offer/busybox-1.37.0.tar.bz2 (distro-exact)</td></tr>
+<tr><td><code>busybox-binsh</code></td><td>1.37.0-r31</td><td>GPL-2.0-only</td><td>origin: inherited-base-layer; source: verified; corresponding source retained as source-offer/busybox-1.37.0.tar.bz2 (distro-exact)</td></tr>
+<tr><td><code>libintl</code></td><td>1.0-r0</td><td>LGPL-2.1-or-later</td><td>origin: inherited-base-layer; source: verified; corresponding source retained as source-offer/gettext-1.0.tar.xz (distro-exact)</td></tr>
+<tr><td><code>scanelf</code></td><td>1.3.9-r1</td><td>GPL-2.0-only</td><td>origin: inherited-base-layer; source: verified; corresponding source retained as source-offer/pax-utils-1.3.9.tar.xz (distro-exact)</td></tr>
+<tr><td><code>ssl_client</code></td><td>1.37.0-r31</td><td>GPL-2.0-only</td><td>origin: inherited-base-layer; source: verified; corresponding source retained as source-offer/busybox-1.37.0.tar.bz2 (distro-exact)</td></tr>
 </table></div>
 <h2 id="inherited-base-image-layers-of-netops-frontend-netops-nginx">inherited base-image layers of: netops-frontend, netops-nginx</h2>
 <div class="tw"><table>
 <tr><th>Component</th><th>Version</th><th>Licence</th><th>Notes</th></tr>
-<tr><td><code>alpine</code></td><td>3.21.3</td><td>UNKNOWN</td><td>origin: unknown; source: not-required</td></tr>
-<tr><td><code>alpine-baselayout</code></td><td>3.6.8-r1</td><td>GPL-2.0-only</td><td>origin: inherited-base-layer; source: verified; corresponding source retained as source-offer/alpine-baselayout-3.6.8-r1-alpine-aports.tar.gz (distro-exact)</td></tr>
-<tr><td><code>alpine-baselayout-data</code></td><td>3.6.8-r1</td><td>GPL-2.0-only</td><td>origin: inherited-base-layer; source: verified; corresponding source retained as source-offer/alpine-baselayout-3.6.8-r1-alpine-aports.tar.gz (distro-exact)</td></tr>
-<tr><td><code>alpine-keys</code></td><td>2.5-r0</td><td>MIT</td><td>origin: inherited-base-layer; source: not-required</td></tr>
-<tr><td><code>alpine-release</code></td><td>3.21.3-r0</td><td>MIT</td><td>origin: inherited-base-layer; source: not-required</td></tr>
-<tr><td><code>aom-libs</code></td><td>3.11.0-r0</td><td>BSD-2-Clause ; AOM-Patent-License-1.0</td><td>origin: inherited-base-layer; source: not-required</td></tr>
-<tr><td><code>apk-tools</code></td><td>2.14.6-r3</td><td>GPL-2.0-only</td><td>origin: inherited-base-layer; source: verified; corresponding source retained as source-offer/apk-tools-v2.14.6.tar.gz (distro-exact)</td></tr>
-<tr><td><code>brotli-libs</code></td><td>1.1.0-r2</td><td>MIT</td><td>origin: inherited-base-layer; source: not-required</td></tr>
-<tr><td><code>busybox</code></td><td>1.37.0-r12</td><td>GPL-2.0-only</td><td>origin: inherited-base-layer; source: verified; corresponding source retained as source-offer/busybox-1.37.0.tar.bz2 (distro-exact)</td></tr>
-<tr><td><code>busybox-binsh</code></td><td>1.37.0-r12</td><td>GPL-2.0-only</td><td>origin: inherited-base-layer; source: verified; corresponding source retained as source-offer/busybox-1.37.0.tar.bz2 (distro-exact)</td></tr>
-<tr><td><code>c-ares</code></td><td>1.34.5-r0</td><td>MIT</td><td>origin: inherited-base-layer; source: not-required</td></tr>
-<tr><td><code>ca-certificates</code></td><td>20241121-r1</td><td>MIT ; MPL-2.0</td><td>origin: inherited-base-layer; source: not-required</td></tr>
-<tr><td><code>ca-certificates-bundle</code></td><td>20241121-r1</td><td>MIT ; MPL-2.0</td><td>origin: inherited-base-layer; source: not-required</td></tr>
-<tr><td><code>curl</code></td><td>8.12.1-r1</td><td>curl</td><td>origin: inherited-base-layer; source: not-required</td></tr>
-<tr><td><code>fontconfig</code></td><td>2.15.0-r1</td><td>MIT</td><td>origin: inherited-base-layer; source: not-required</td></tr>
-<tr><td><code>freetype</code></td><td>2.13.3-r0</td><td>FTL OR GPL-2.0-or-later</td><td>origin: inherited-base-layer; source: not-required</td></tr>
-<tr><td><code>geoip</code></td><td>1.6.12-r5</td><td>LGPL-2.1-or-later</td><td>origin: inherited-base-layer; source: verified; corresponding source retained as source-offer/GeoIP-1.6.12.tar.gz (distro-exact)</td></tr>
-<tr><td><code>gettext-envsubst</code></td><td>0.22.5-r0</td><td>GPL-3.0-or-later AND LGPL-2.1-or-later AND MIT</td><td>origin: inherited-base-layer; source: verified; corresponding source retained as source-offer/gettext-0.22.5.tar.xz (distro-exact)</td></tr>
-<tr><td><code>libavif</code></td><td>1.0.4-r0</td><td>BSD-2-Clause</td><td>origin: inherited-base-layer; source: not-required</td></tr>
-<tr><td><code>libbsd</code></td><td>0.12.2-r0</td><td>BSD-3-Clause</td><td>origin: inherited-base-layer; source: not-required</td></tr>
-<tr><td><code>libcrypto3</code></td><td>3.3.3-r0</td><td>Apache-2.0</td><td>origin: inherited-base-layer; source: not-required</td></tr>
-<tr><td><code>libcurl</code></td><td>8.12.1-r1</td><td>curl</td><td>origin: inherited-base-layer; source: not-required</td></tr>
-<tr><td><code>libdav1d</code></td><td>1.5.0-r0</td><td>BSD-2-Clause</td><td>origin: inherited-base-layer; source: not-required</td></tr>
-<tr><td><code>libedit</code></td><td>20240808.3.1-r0</td><td>BSD-3-Clause</td><td>origin: inherited-base-layer; source: not-required</td></tr>
-<tr><td><code>libexpat</code></td><td>2.7.0-r0</td><td>MIT</td><td>origin: inherited-base-layer; source: not-required</td></tr>
-<tr><td><code>libgcrypt</code></td><td>1.10.3-r1</td><td>LGPL-2.1-or-later AND GPL-2.0-or-later</td><td>origin: inherited-base-layer; source: verified; corresponding source retained as source-offer/libgcrypt-1.10.3.tar.bz2 (distro-exact)</td></tr>
-<tr><td><code>libgd</code></td><td>2.3.3-r9</td><td>GD</td><td>origin: inherited-base-layer; source: not-required</td></tr>
-<tr><td><code>libgpg-error</code></td><td>1.51-r0</td><td>GPL-2.0-or-later AND LGPL-2.1-or-later</td><td>origin: inherited-base-layer; source: verified; corresponding source retained as source-offer/libgpg-error-1.51.tar.bz2 (distro-exact)</td></tr>
-<tr><td><code>libice</code></td><td>1.1.1-r6</td><td>X11</td><td>origin: inherited-base-layer; source: not-required</td></tr>
-<tr><td><code>libidn2</code></td><td>2.3.7-r0</td><td>GPL-2.0-or-later OR LGPL-3.0-or-later</td><td>origin: inherited-base-layer; source: verified; corresponding source retained as source-offer/libidn2-2.3.7.tar.gz (distro-exact)</td></tr>
-<tr><td><code>libintl</code></td><td>0.22.5-r0</td><td>LGPL-2.1-or-later</td><td>origin: inherited-base-layer; source: verified; corresponding source retained as source-offer/gettext-0.22.5.tar.xz (distro-exact)</td></tr>
-<tr><td><code>libjpeg-turbo</code></td><td>3.0.4-r0</td><td>BSD-3-Clause ; IJG ; Zlib</td><td>origin: inherited-base-layer; source: not-required</td></tr>
-<tr><td><code>libmd</code></td><td>1.1.0-r0</td><td>BSD-3-Clause ; BSD-2-Clause ; ISC ; Beerware ; public-domain</td><td>origin: inherited-base-layer; source: not-required</td></tr>
-<tr><td><code>libncursesw</code></td><td>6.5_p20241006-r3</td><td>X11</td><td>origin: inherited-base-layer; source: not-required</td></tr>
-<tr><td><code>libpng</code></td><td>1.6.47-r0</td><td>Libpng</td><td>origin: inherited-base-layer; source: not-required</td></tr>
-<tr><td><code>libpsl</code></td><td>0.21.5-r3</td><td>MIT</td><td>origin: inherited-base-layer; source: not-required</td></tr>
-<tr><td><code>libsharpyuv</code></td><td>1.4.0-r0</td><td>BSD-3-Clause</td><td>origin: inherited-base-layer; source: not-required</td></tr>
-<tr><td><code>libsm</code></td><td>1.2.4-r4</td><td>MIT</td><td>origin: inherited-base-layer; source: not-required</td></tr>
-<tr><td><code>libssl3</code></td><td>3.3.3-r0</td><td>Apache-2.0</td><td>origin: inherited-base-layer; source: not-required</td></tr>
-<tr><td><code>libunistring</code></td><td>1.2-r0</td><td>GPL-2.0-or-later OR LGPL-3.0-or-later</td><td>origin: inherited-base-layer; source: verified; corresponding source retained as source-offer/libunistring-1.2.tar.xz (distro-exact)</td></tr>
-<tr><td><code>libuuid</code></td><td>2.40.4-r1</td><td>BSD-3-Clause</td><td>origin: inherited-base-layer; source: not-required</td></tr>
-<tr><td><code>libwebp</code></td><td>1.4.0-r0</td><td>BSD-3-Clause</td><td>origin: inherited-base-layer; source: not-required</td></tr>
-<tr><td><code>libx11</code></td><td>1.8.10-r0</td><td>X11</td><td>origin: inherited-base-layer; source: not-required</td></tr>
-<tr><td><code>libxau</code></td><td>1.0.11-r4</td><td>MIT</td><td>origin: inherited-base-layer; source: not-required</td></tr>
-<tr><td><code>libxcb</code></td><td>1.16.1-r0</td><td>MIT</td><td>origin: inherited-base-layer; source: not-required</td></tr>
-<tr><td><code>libxdmcp</code></td><td>1.1.5-r1</td><td>MIT</td><td>origin: inherited-base-layer; source: not-required</td></tr>
-<tr><td><code>libxext</code></td><td>1.3.6-r2</td><td>MIT</td><td>origin: inherited-base-layer; source: not-required</td></tr>
-<tr><td><code>libxml2</code></td><td>2.13.4-r5</td><td>MIT</td><td>origin: inherited-base-layer; source: not-required</td></tr>
-<tr><td><code>libxpm</code></td><td>3.5.17-r0</td><td>X11</td><td>origin: inherited-base-layer; source: not-required</td></tr>
-<tr><td><code>libxslt</code></td><td>1.1.42-r2</td><td>X11</td><td>origin: inherited-base-layer; source: not-required</td></tr>
-<tr><td><code>libxt</code></td><td>1.3.1-r0</td><td>MIT</td><td>origin: inherited-base-layer; source: not-required</td></tr>
-<tr><td><code>musl</code></td><td>1.2.5-r9</td><td>MIT</td><td>origin: inherited-base-layer; source: not-required</td></tr>
-<tr><td><code>musl-utils</code></td><td>1.2.5-r9</td><td>MIT AND BSD-2-Clause AND GPL-2.0-or-later</td><td>origin: inherited-base-layer; source: verified; corresponding source retained as source-offer/musl-1.2.5.tar.gz (distro-exact)</td></tr>
-<tr><td><code>ncurses-terminfo-base</code></td><td>6.5_p20241006-r3</td><td>X11</td><td>origin: inherited-base-layer; source: not-required</td></tr>
-<tr><td><code>nghttp2-libs</code></td><td>1.64.0-r0</td><td>MIT</td><td>origin: inherited-base-layer; source: not-required</td></tr>
-<tr><td><code>nginx</code></td><td>1.27.5-r1</td><td>BSD-2-Clause</td><td>origin: inherited-base-layer; source: not-required</td></tr>
-<tr><td><code>nginx-module-geoip</code></td><td>1.27.5-r1</td><td>BSD-2-Clause</td><td>origin: inherited-base-layer; source: not-required</td></tr>
-<tr><td><code>nginx-module-image-filter</code></td><td>1.27.5-r1</td><td>BSD-2-Clause</td><td>origin: inherited-base-layer; source: not-required</td></tr>
-<tr><td><code>nginx-module-njs</code></td><td>1.27.5.0.8.10-r1</td><td>BSD-2-Clause</td><td>origin: inherited-base-layer; source: not-required</td></tr>
-<tr><td><code>nginx-module-xslt</code></td><td>1.27.5-r1</td><td>BSD-2-Clause</td><td>origin: inherited-base-layer; source: not-required</td></tr>
-<tr><td><code>pcre2</code></td><td>10.43-r0</td><td>BSD-3-Clause</td><td>origin: inherited-base-layer; source: not-required</td></tr>
-<tr><td><code>scanelf</code></td><td>1.3.8-r1</td><td>GPL-2.0-only</td><td>origin: inherited-base-layer; source: verified; corresponding source retained as source-offer/pax-utils-1.3.8.tar.xz (distro-exact)</td></tr>
-<tr><td><code>ssl_client</code></td><td>1.37.0-r12</td><td>GPL-2.0-only</td><td>origin: inherited-base-layer; source: verified; corresponding source retained as source-offer/busybox-1.37.0.tar.bz2 (distro-exact)</td></tr>
-<tr><td><code>tiff</code></td><td>4.7.0-r0</td><td>libtiff</td><td>origin: inherited-base-layer; source: not-required</td></tr>
-<tr><td><code>tzdata</code></td><td>2025b-r0</td><td>Public-Domain</td><td>origin: inherited-base-layer; source: not-required</td></tr>
-<tr><td><code>xz-libs</code></td><td>5.6.3-r1</td><td>0BSD</td><td>origin: inherited-base-layer; source: not-required</td></tr>
-<tr><td><code>zlib</code></td><td>1.3.1-r2</td><td>Zlib</td><td>origin: inherited-base-layer; source: not-required</td></tr>
-<tr><td><code>zstd-libs</code></td><td>1.5.6-r2</td><td>BSD-3-Clause OR GPL-2.0-or-later</td><td>origin: inherited-base-layer; source: not-required</td></tr>
+<tr><td><code>alpine</code></td><td>3.24.4</td><td>UNKNOWN</td><td>origin: unknown; source: not-required</td></tr>
+<tr><td><code>alpine-release</code></td><td>3.24.4-r0</td><td>MIT</td><td>origin: inherited-base-layer; source: not-required</td></tr>
+<tr><td><code>apk-tools</code></td><td>3.0.9-r0</td><td>GPL-2.0-only</td><td>origin: inherited-base-layer; source: verified; corresponding source retained as source-offer/apk-tools-v3.0.9.tar.gz (distro-exact)</td></tr>
+<tr><td><code>ca-certificates-bundle</code></td><td>20261020-r0</td><td>MIT ; MPL-2.0</td><td>origin: inherited-base-layer; source: not-required</td></tr>
+<tr><td><code>gettext-envsubst</code></td><td>1.0-r0</td><td>GPL-3.0-or-later AND LGPL-2.1-or-later AND MIT</td><td>origin: inherited-base-layer; source: verified; corresponding source retained as source-offer/gettext-1.0.tar.xz (distro-exact)</td></tr>
+<tr><td><code>libapk</code></td><td>3.0.9-r0</td><td>GPL-2.0-only</td><td>origin: inherited-base-layer; source: verified; corresponding source retained as source-offer/apk-tools-v3.0.9.tar.gz (distro-exact)</td></tr>
+<tr><td><code>libcrypto3</code></td><td>3.5.10-r0</td><td>Apache-2.0</td><td>origin: inherited-base-layer; source: not-required</td></tr>
+<tr><td><code>libssl3</code></td><td>3.5.10-r0</td><td>Apache-2.0</td><td>origin: inherited-base-layer; source: not-required</td></tr>
+<tr><td><code>musl</code></td><td>1.2.6-r3</td><td>MIT</td><td>origin: inherited-base-layer; source: not-required</td></tr>
+<tr><td><code>musl-utils</code></td><td>1.2.6-r3</td><td>MIT AND BSD-2-Clause AND GPL-2.0-or-later</td><td>origin: inherited-base-layer; source: verified; corresponding source retained as source-offer/musl-1.2.6.tar.gz (distro-exact)</td></tr>
+<tr><td><code>nginx</code></td><td>1.30.9-r1</td><td>BSD-2-Clause</td><td>origin: inherited-base-layer; source: not-required</td></tr>
+<tr><td><code>pcre2</code></td><td>10.49-r0</td><td>BSD-3-Clause</td><td>origin: inherited-base-layer; source: not-required</td></tr>
+<tr><td><code>tzdata</code></td><td>2026f-r0</td><td>Public-Domain</td><td>origin: inherited-base-layer; source: not-required</td></tr>
+<tr><td><code>zlib</code></td><td>1.3.2-r1</td><td>Zlib</td><td>origin: inherited-base-layer; source: not-required</td></tr>
 </table></div>
 <h2 id="misc-build-lab-helper-images">misc build/lab helper images</h2>
 <div class="tw"><table>
@@ -405,7 +351,7 @@ which keeps its own licences and its own obligations.</p>
 <h2 id="source-tarball-correlix-source-tar-gz">source tarball (correlix-source-*.tar.gz)</h2>
 <div class="tw"><table>
 <tr><th>Component</th><th>Version</th><th>Licence</th><th>Notes</th></tr>
-<tr><td><code>ietf-rfc-mibs</code></td><td>RFC code components</td><td>BSD-3-Clause</td><td>MIB modules reproduced from IETF RFCs are Code Components; the IETF Trust Legal Provisions license them under the Simplified/Modified BSD terms set out in section 4.e, so redistribution is permitted with the notice. Each file carries an ASCII header naming its RFC, the rfc-editor.org URL, the 'Code Component' status, the IETF Trust licence pointer (https://trustee.ietf.org/license-info) and the Internet Society copyright line. P-BRIDGE-MIB and Q-BRIDGE-MIB carry the Internet Society (2006) / RFC 4363 notice inline in the module text. SNMPv2-TC (RFC 2579, STD 58) and SNMPv2-CONF (RFC 2580, STD 58) joined this entry on 2026-09-04 under decision D3, replacing Cisco's edited extracts of the obsoleted RFC 1903/1904; the replacements were verified line-for-line against net-snmp's own upstream IETF copies.</td></tr>
+<tr><td><code>ietf-rfc-mibs</code></td><td>RFC code components</td><td>BSD-3-Clause</td><td>MIB modules reproduced from IETF RFCs are Code Components; the IETF Trust Legal Provisions license them under the Simplified/Modified BSD terms set out in section 4.e, so redistribution is permitted with the notice. Each file carries an ASCII header naming its RFC, the rfc-editor.org URL, the 'Code Component' status, the IETF Trust licence pointer (https://trustee.ietf.org/license-info) and the Internet Society copyright line. P-BRIDGE-MIB and Q-BRIDGE-MIB carry the Internet Society (2006) / RFC 4363 notice inline in the module text. SNMPv2-TC (RFC 2579, STD 58) and SNMPv2-CONF (RFC 2580, STD 58) joined this entry on 2026-09-04 under decision D3, replacing Cisco's edited extracts of the obsoleted RFC 1903/1904; the replacements were verified line-for-line against net-snmp's own upstream IETF copies. VRRP-MIB (RFC 2787) and VRRPV3-MIB (RFC 6527) joined on 2026-12-06 (tracker 525), extracted from the rfc-editor.org text the same way (provenance and RFC .txt sha256 in vendored/SOURCES.md); the mirrors' VRRP-MIB is a 2006 Internet-Draft, so it was not used.</td></tr>
 </table></div>
 <h2 id="source-tarball-api-image-knowledge-only-no-code">source tarball + api image (knowledge only, no code)</h2>
 <div class="tw"><table>

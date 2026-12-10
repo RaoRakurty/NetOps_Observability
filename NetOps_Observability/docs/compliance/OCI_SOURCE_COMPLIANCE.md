@@ -466,7 +466,7 @@ in the same filesystem is mere aggregation, never linking.
 # 1. build the image, resolve its digest, list the pinned base's layers
 docker build -f deployment/docker/Dockerfile.frontend -t netops-frontend .
 docker image inspect netops-frontend --format '{{.Id}}'
-docker image inspect nginx:1.27-alpine@sha256:6564… \
+docker image inspect nginx:1.30-alpine-slim@sha256:15f5… \
   --format '{{range .RootFS.Layers}}{{println .}}{{end}}' | sed '/^$/d' > base.txt
 
 # 2. scan the FINAL image (the scanner publish-images.yml already uses)
@@ -706,6 +706,26 @@ Step 4 matters because both the register and the review table are
 postures and reviews stop matching and the components fall back to failing
 closed — which is the point. Re-record and re-review them deliberately, then
 regenerate the notices (§10 step 6).
+
+**The 2026-12-10 bump (nginx 1.27-alpine → 1.30-alpine-slim, for OpenSSL 3.5 /
+ML-KEM).** Choosing the `-slim` variant of the same nginx build cut the
+frontend/nginx images from 69 inventoried components to 22 — geoip, libgcrypt,
+libgpg-error, libidn2, libunistring and the GCC runtime that the full image's
+Rust acme module would have added are no longer distributed, so they needed no
+new artifact. The rest was re-pinned at the commits the new image records
+(alpine-baselayout 3.7.2-r1, apk-tools 3.0.9-r0, busybox 1.37.0-r31, gettext
+1.0-r0, musl 1.2.6-r3, pax-utils 1.3.9-r1): each upstream tarball matched the
+`sha512sums` of the APKBUILD at that commit, each aports archive was fetched
+twice byte-identical, all retained in git except `gettext-1.0.tar.xz` and
+`musl-1.2.6.tar.gz` (over the threshold; owed to the S3 archive with the others).
+Three of those commits are the ones `netops-correlation` already recorded, so
+five of its `deferred` rows were discharged in the same change (§6). One review
+was re-recorded for the new version (`nginx 1.30.9-r1`) and awaits sign-off
+(§12.1). The pins for the 1.27-era versions were left in place — the
+inherited-layer regression fixture still scans busybox 1.37.0-r12, and pruning
+the ones nothing ships any more (geoip, libgcrypt, libgpg-error, libidn2,
+libunistring and the older alpine-baselayout/apk-tools/gettext/musl/pax-utils)
+is a separate, reviewable change.
 
 ---
 

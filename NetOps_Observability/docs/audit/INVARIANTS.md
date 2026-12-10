@@ -1382,3 +1382,15 @@ unattributed by design until tracker 372.
 | Every recorded `cleared_by` names a later alarm in the same stream that the transform emits under the fault's own kind | ✅ | **RECORDED** — `TestClearingAlarmIsTheRecovery` (6 pairs; all 198 cleared alarms of the window were cleared by an alarm). |
 | A fault and its clear in one poll fold down→up; the 2-minute overlap re-read adds no event and no transition (stale facts are ignored by the state tracker) | ✅ | **BUILD** — `TestAlarmFaultAndItsClearFoldInTimeOrder`, `TestOverlapReReadEmitsNothingNew`, `TestStateTrackerIgnoresAStaleFact`. |
 | Alarm rows reach `corr_signals` on the lab | ❌ **not observed** | The lab controller raises no alarms; restoring its alarm service is an owner action on the controller. |
+
+## 54. The HTTPS front door prefers post-quantum hybrid key exchange and never requires it — BUILT and handshake-proven on the image, not yet on the lab (PQC PR B, 2026-12-10)
+
+**nginx on OpenSSL 3.5 offers `X25519MLKEM768`, `SecP256r1MLKEM768`, `SecP384r1MLKEM1024` ahead of X25519 / P-256 / P-384; TAC's `TLS_PQ_KEX=deferred` is the only way to remove them.**
+
+| Invariant | Status | Proof |
+|---|---|---|
+| The groups line comes only from the entrypoint script, through a GLOB include, so a missing file falls back to OpenSSL's hybrid-first default (never classical-only); `deferred` (trimmed, any case) gives classical only, any other value hybrid + WARN; a failed write never stops nginx, removes a stale file, and is an ERROR when it was the break-glass that failed | ✅ | **BUILD** — `tests/test_nginx_pq_kex.py` (runs the shipped script under POSIX `sh`; wiring between script, tls.conf, Dockerfile, compose and preflight; parity with the qualify gate's parser) |
+| Both modes parse on the SHIPPED OpenSSL with the exact compose.tls.yml file set, and the effective config carries the expected groups | ✅ | **GATE** — `scripts/preflight-configs.sh` `nginx-tls` (fresh-install-integrity), `nginx -T` on the pinned image |
+| A hybrid-only client negotiates `X25519MLKEM768` (and each of the other two hybrids), classical-only and TLS 1.2 clients are served; under `deferred` the hybrid-only clients are refused and the rest unchanged; the access log names the negotiated group | ✅ (image, standalone) | **MANUAL, 2026-12-10** — the built `netops-nginx` run standalone with a throwaway certificate, OpenSSL 3.5.4 client; matrix in the PQC PR B description |
+| A deployed TLS stack passes that matrix (qualify Q12: REQUIRED by default, the hybrid leg ADVISORY under `deferred`) | ❌ **not run on the lab** | `scripts/deploy-qualify.sh` Q12 proven against labelled standalone containers only (PASS, ADVISORY, and FAIL against the old 1.27 image); owed on the first deploy |
+
