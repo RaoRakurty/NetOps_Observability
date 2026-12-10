@@ -194,6 +194,7 @@ import (
 	"netops/backend/policy"
 	"netops/backend/portintel"
 	"netops/backend/timeintel"
+	"netops/backend/tlsconfig"
 	"netops/backend/topology"
 	"netops/backend/wireless"
 	"os"
@@ -709,6 +710,7 @@ type server struct {
 	intMetrics      *integrationMetrics                  // integration-platform Prometheus counters
 	vault           *vault.Vault                         // secret-custody envelope (dormant unless SEAL_PROVIDER set)
 	tlsSrv          *tlsServer                           // opt-in HTTPS/mTLS listener config (nil = plaintext)
+	tlsKex          *tlsconfig.KexPosture                // post-quantum key-exchange posture measured at startup (nil before)
 	tlsPeerProber   *tlsprobe.Prober                     // SEC-019.1 served-cert expiry watcher (nil = plaintext baseline)
 	corrReconcile   corrReconcileStats                   // tracker 328: corr_current reconciler gauges/counters
 	sdwanOverlay    atomic.Pointer[sdwanOverlaySnapshot] // tracker 349: last inferred SD-WAN overlay (reconcile cycle)
@@ -3530,6 +3532,11 @@ func Run() {
 		log.Fatalf("tls: %v", err)
 	}
 	srv.tlsSrv = tlsSrv
+	// Post-quantum key exchange (PQC PR A): measured once, logged loudly when
+	// classical-only, exported on /metrics for every mode (plaintext included —
+	// the backend store clients and LDAPS use the same policy).
+	kexPosture := reportKexPosture(os.Getenv)
+	srv.tlsKex = &kexPosture
 
 	// SEC-019.1: served-certificate expiry prober. The 2026-08-05 incident:
 	// disk SVIDs were fresh (the reissue loop works) while clickhouse and
@@ -5542,6 +5549,7 @@ func (s *server) handlePromMetrics(w http.ResponseWriter, r *http.Request) {
 	if s.tlsSrv != nil {
 		s.tlsSrv.writeTLSMetrics(w)
 	}
+	writeKexPostureMetrics(w, s.tlsKex)
 	if s.tlsPeerProber != nil {
 		s.tlsPeerProber.WriteMetrics(w)
 	}

@@ -45,6 +45,7 @@ The driving spec was strong. Gaps / enhancements we added:
 | 10 | Secure cookies | Tie `SECURE_COOKIES=true` to TLS being terminated end-to-end (already a flag; see `auth.go`/OSD gate). |
 | 11 | Key protection | Private keys 0600 on disk today; **sealed via the #17 Vault in phase 2** (the SealingProvider seam already exists). HSM/TPM is the same seam later. |
 | 12 | Fail modes | **Fail closed everywhere**: a configured-but-broken cert/CA aborts boot (matches `assertRLSCapable` + the Vault). Never silently downgrade. |
+| 13 | Harvest-now-decrypt-later (a recorded session broken by a future quantum computer) | **Post-quantum hybrid key exchange (2026-12-10)**: every TLS 1.3 handshake built through `tlsconfig` offers `X25519MLKEM768`, `SecP256r1MLKEM768` and `SecP384r1MLKEM1024` (CNSA 2.0-aligned) ahead of the classical `X25519`/P-256/P-384 fallback — hybrid-preferred, never hybrid-only; TLS 1.2 peers are unaffected (Go strips the hybrids there). Go ignores the list's ORDER: as a server it picks a hybrid whenever the client supports one, even at the cost of a HelloRetryRequest. The effective offer is measured at startup and exported (`netops_tls_pq_kex_hybrid`); the only opt-out is the TAC break-glass `TLS_PQ_KEX=deferred` (`docs/runbooks/tls-mtls.md` §5a). FIPS 140-3 mode keeps all three hybrids. Certificates stay classical — PQ signatures are later work. |
 
 ---
 
@@ -91,7 +92,8 @@ The driving spec was strong. Gaps / enhancements we added:
 ## 3. Go package structure (landed)
 
 `src/backend/tlsconfig/` — the single policy chokepoint:
-- `policy.go` — version floor, cipher/curve policy, `baseConfig()`.
+- `policy.go` — version floor, cipher/key-exchange policy (ML-KEM hybrids + classical fallback), `baseConfig()`.
+- `pqkex.go` — the TAC-only `TLS_PQ_KEX` break-glass and the measured key-exchange posture.
 - `trust.go` — `TrustBundle` (explicit roots, hot-reload, fail-closed).
 - `reload.go` — `CertReloader` (hot cert rotation, modtime poll, leaf parse).
 - `verify.go` — `PeerPolicy` (DNS/URI SAN least-privilege allowlist).

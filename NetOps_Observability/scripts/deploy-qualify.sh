@@ -1812,8 +1812,7 @@ fi
 # --- Q12: the HTTPS front door negotiates POST-QUANTUM HYBRID key exchange ---
 # nginx/tls.conf offers X25519MLKEM768 (+ SecP256r1MLKEM768, SecP384r1MLKEM1024)
 # ahead of the classical groups by default; the TAC-only TLS_PQ_KEX=deferred
-# break-glass removes the hybrids (docs/runbooks/tls-mtls.md, "Post-quantum key
-# exchange at the front door"). A config line
+# break-glass removes the hybrids (docs/runbooks/tls-mtls.md §5a). A config line
 # is not evidence, so this check makes real handshakes against the published
 # 443 listener:
 #   hybrid   a client offering ONLY X25519MLKEM768 must negotiate it

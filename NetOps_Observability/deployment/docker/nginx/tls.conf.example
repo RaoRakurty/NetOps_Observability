@@ -127,8 +127,8 @@ server {
     # absent nothing matches, nginx keeps `ssl_ecdh_curve auto`, and OpenSSL
     # 3.5's own default leads with X25519MLKEM768 — the front door fails closed
     # to hybrid, never to classical. Do not add a literal ssl_ecdh_curve here:
-    # nginx refuses a duplicate directive. docs/runbooks/tls-mtls.md
-    # ("Post-quantum key exchange") has the posture and the probe.
+    # nginx refuses a duplicate directive. docs/runbooks/tls-mtls.md §5a has the
+    # posture, the break-glass and the probe.
     include                   /etc/nginx/correlix-kex/*.conf;
     ssl_session_cache         shared:TLS:10m;
     ssl_session_timeout       1d;

@@ -147,7 +147,21 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 - **`deploy-qualify.sh` Q12** handshakes the published 443: a hybrid-only client must get
   `X25519MLKEM768` and classical / TLS 1.2 clients must still be served (hybrid leg ADVISORY while the
   break-glass is set). `preflight-configs.sh` now validates the TLS front in both modes on the shipped
-  OpenSSL. `docs/runbooks/tls-mtls.md` §7.
+  OpenSSL. `docs/runbooks/tls-mtls.md` §5a.
+
+#### Security — post-quantum hybrid key exchange on every Go TLS leg (PQC PR A)
+- **TLS 1.3 handshakes built through `tlsconfig` now offer ML-KEM hybrids** —
+  `X25519MLKEM768`, `SecP256r1MLKEM768` and `SecP384r1MLKEM1024` (the CNSA 2.0-aligned one) — ahead
+  of the classical `X25519`/P-256/P-384, which stay as the fallback (hybrid-preferred, not
+  hybrid-only). The explicit curve list had been switching off Go 1.26's default hybrids, so the API
+  listener, the API's store clients and LDAPS were classical-only. TLS 1.2 and non-PQ peers are
+  unaffected. FIPS 140-3 mode keeps all three hybrids (Go drops only `X25519`).
+- **Observable.** The api measures the groups its ClientHello really offers at startup and exports
+  `netops_tls_pq_kex_hybrid{mode}` (1 = hybrid offered); a classical-only box logs a WARN naming the
+  cause, including a `GODEBUG=tlsmlkem=0` that strips the hybrids beneath the policy.
+- **TAC-only break-glass `TLS_PQ_KEX=deferred`** for a peer that cannot take the hybrid ClientHello
+  (`docs/runbooks/tls-mtls.md` §5a). Not a customer setting; an unrecognised value is ignored with a
+  WARN and the hybrids stay on.
 
 #### Correlation engine — the Kafka intake can no longer die silently (incident 2026-12-09)
 - **A library's `CancelledError` is no longer taken for a shutdown.** aiokafka 0.11.0's

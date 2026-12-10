@@ -285,6 +285,68 @@ func (t *tlsServer) writeClientCertMetrics(w io.Writer) {
 	}
 }
 
+// reportKexPosture measures this process's post-quantum key-exchange posture
+// once at startup (tlsconfig.KexPostureNow — the groups Go really offers, after
+// TLS_PQ_KEX, GODEBUG and FIPS mode) and logs it. A classical-only box logs a
+// WARN that names the cause, a mistyped TAC knob logs a WARN that says it was
+// ignored, and a failed measurement is an ERROR (never assumed hybrid). The
+// result is exported by writeKexPostureMetrics. It covers every TLS leg built
+// through tlsconfig in this process — the API listener, the backend store
+// clients, LDAPS — whether or not the API listener itself serves TLS.
+func reportKexPosture(getenv func(string) string) tlsconfig.KexPosture {
+	p := tlsconfig.KexPostureNow(getenv)
+	fields := map[string]any{
+		"mode":    string(p.Mode),
+		"offered": strings.Join(p.OfferedNames(), ","),
+	}
+	if p.Raw != "" {
+		fields["knob"] = tlsconfig.PQKexEnv + "=" + strconv.Quote(p.Raw)
+	}
+	if p.Invalid {
+		logWarn("tls", "unrecognised "+tlsconfig.PQKexEnv+" value ignored: post-quantum hybrid key exchange stays ON (valid: deferred, hybrid)", fields)
+	}
+	switch {
+	case p.ProbeErr != nil:
+		fields["error"] = p.ProbeErr.Error()
+		logError("tls", "post-quantum key-exchange posture could not be measured; reported as classical-only", fields)
+	case !p.Hybrid && p.Mode == tlsconfig.PQKexDeferred:
+		fields["cause"] = tlsconfig.PQKexEnv + "=deferred (TAC break-glass)"
+		logWarn("tls", "post-quantum key exchange DEFERRED: TLS 1.3 handshakes are classical-only", fields)
+	case !p.Hybrid:
+		fields["cause"] = "runtime (GODEBUG tlsmlkem/tlssecpmlkem or crypto policy)"
+		logWarn("tls", "post-quantum key exchange unavailable: TLS 1.3 handshakes are classical-only", fields)
+	default:
+		logInfo("tls", "post-quantum hybrid key exchange enabled on TLS 1.3", fields)
+	}
+	return p
+}
+
+// kexPostureMode is the bounded mode label of netops_tls_pq_kex_hybrid.
+func kexPostureMode(p tlsconfig.KexPosture) string {
+	if p.Invalid {
+		return "invalid"
+	}
+	return string(p.Mode)
+}
+
+// writeKexPostureMetrics exports the posture measured at startup:
+// 1 = TLS 1.3 handshakes built through tlsconfig offer an ML-KEM hybrid,
+// 0 = classical-only. mode is hybrid | deferred | invalid (a mistyped
+// TLS_PQ_KEX, ignored). mode="hybrid" with value 0 means something beneath the
+// knob (GODEBUG) stripped the hybrids. Nil-safe: emits nothing before startup.
+func writeKexPostureMetrics(w io.Writer, p *tlsconfig.KexPosture) {
+	if p == nil {
+		return
+	}
+	v := 0
+	if p.Hybrid {
+		v = 1
+	}
+	fmt.Fprintf(w, "# HELP netops_tls_pq_kex_hybrid Whether TLS 1.3 handshakes built by this process offer ML-KEM hybrid key exchange (1) or are classical-only (0).\n")
+	fmt.Fprintf(w, "# TYPE netops_tls_pq_kex_hybrid gauge\n")
+	fmt.Fprintf(w, "netops_tls_pq_kex_hybrid{mode=%q} %d\n", kexPostureMode(*p), v)
+}
+
 // certValid reports whether the served leaf exists and is within its validity
 // window with at least `margin` left — the readiness signal (#18 phase 4).
 func (t *tlsServer) certValid(margin time.Duration) (bool, string) {
