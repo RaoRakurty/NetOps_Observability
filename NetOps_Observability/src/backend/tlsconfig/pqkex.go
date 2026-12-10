@@ -4,6 +4,7 @@
 package tlsconfig
 
 import (
+	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
@@ -131,10 +132,13 @@ func isHybridGroup(g tls.CurveID) bool {
 // captures the supported_groups extension of its ClientHello at the server half,
 // which then aborts. No certificate, key or network is involved.
 func offeredGroups(clientBase *tls.Config) ([]tls.CurveID, error) {
+	const probeTimeout = 5 * time.Second
+	ctx, cancel := context.WithTimeout(context.Background(), probeTimeout)
+	defer cancel()
 	c1, c2 := net.Pipe()
 	defer func() { _ = c1.Close() }() // in-memory pipe: Close cannot fail meaningfully
 	defer func() { _ = c2.Close() }()
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(probeTimeout)
 	if err := c1.SetDeadline(deadline); err != nil {
 		return nil, err
 	}
@@ -158,7 +162,7 @@ func offeredGroups(clientBase *tls.Config) ([]tls.CurveID, error) {
 		// The server half exists only to read the ClientHello; its handshake
 		// error is errHelloCaptured by design (or a pipe error, surfaced below
 		// as "no ClientHello captured").
-		_ = tls.Server(c1, srvCfg).Handshake()
+		_ = tls.Server(c1, srvCfg).HandshakeContext(ctx)
 		_ = c1.Close()
 	}()
 
@@ -167,7 +171,7 @@ func offeredGroups(clientBase *tls.Config) ([]tls.CurveID, error) {
 	cliCfg.ServerName = "kex-posture.invalid"
 	cliCfg.RootCAs = x509.NewCertPool() // never reached: the server aborts at the hello
 	// The client half fails by design (the server aborts); the capture is the result.
-	_ = tls.Client(c2, cliCfg).Handshake()
+	_ = tls.Client(c2, cliCfg).HandshakeContext(ctx)
 	_ = c2.Close()
 	<-done
 
