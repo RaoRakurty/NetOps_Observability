@@ -708,8 +708,10 @@ signed. Four are not:
 **Verification of 2026-12-10** (after the prune, §12 state above). All 19
 entries pass all seven conditions; 18 are signed (`nginx 1.30.9-r1`, re-recorded
 by the nginx bump, was signed by the owner the same day). The one
-passing-but-unsigned entry is `.python-rundeps 20260901.001029` (restated with
-`NONE`) — signing it is the owner's `--sign`. Of the 2026-09-13 failures, `xz-libs 5.6.3-r1` and both
+passing-but-unsigned entry was `.python-rundeps 20260901.001029` (restated with
+`NONE`); the owner had it signed on 2026-12-11 (`--sign --only .python-rundeps`,
+which re-ran all seven conditions first), so **all 19 entries are now signed**.
+Of the 2026-09-13 failures, `xz-libs 5.6.3-r1` and both
 `Simple Launcher` entries left with the bytes they described, and
 `.python-rundeps` now states its conclusion.
 

@@ -828,12 +828,12 @@ def test_a_review_cannot_clear_a_resolved_copyleft_licence():
 
 
 def test_an_unsigned_review_fails_a_production_release(reviews):
-    """`--release` may not rest on an automated first pass."""
-    unsigned = [r for r in reviews.values() if not r["owner_signoff"]]
-    assert unsigned, (
-        "every review is signed off — if that is real, delete this test; if the "
-        "signatures were added by a script rather than by the owner, do not")
-    r = unsigned[0]
+    """`--release` may not rest on an automated first pass.
+
+    Every committed review is signed (owner, 2026-12-11), so the gate is driven
+    with an unsigned COPY of a real entry: the next base-image bump re-records
+    reviews unsigned, and this is the behaviour that must hold then."""
+    r = dict(next(iter(reviews.values())), owner_signoff=False)
     comp = oci.normalize_component(
         {"type": "library", "name": r["component"], "version": r["version"],
          "purl": f"pkg:{r['package_type']}/debian/{r['component']}@{r['version']}"},
