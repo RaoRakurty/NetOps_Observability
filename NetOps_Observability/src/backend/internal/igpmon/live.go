@@ -5,9 +5,12 @@ package igpmon
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"sort"
+	"strconv"
 	"strings"
+	"time"
 )
 
 // live.go — the OPTIONAL half: adjacency state read live from
@@ -32,6 +35,16 @@ type LiveAdj struct {
 	State  string `json:"state"` // decoded MIB state name
 	Up     bool   `json:"up"`
 	Value  int    `json:"value"` // the raw canonical MIB numeric
+
+	// The engine-mirroring verdict (verdict.go) and the evidence it was read
+	// from. Zero values mean "not read": Role 0 = undecided, BelowSince 0 =
+	// unknown, LastSeen 0 = the row is current.
+	Health     Health `json:"health,omitempty"`
+	Role       int    `json:"-"`
+	BelowSince int64  `json:"-"` // unix seconds the state left Full/Up
+	AtLeast    bool   `json:"-"` // BelowSince is the lookback's start: "longer than"
+	Gone       bool   `json:"-"` // dropped out of the live table, device still reporting
+	LastSeen   int64  `json:"-"` // unix seconds of a gone row's last sample
 }
 
 // liveSet is the outcome of a live-series read: rows plus the honest reason
@@ -40,6 +53,13 @@ type liveSet struct {
 	rows      []LiveAdj
 	available bool // a query ran AND at least one series came back
 	note      string
+	// uptime is device label → seconds since boot (SNMPv2-MIB sysUpTime), for
+	// every device the scoped read returned. Absent = not collected.
+	uptime map[string]int64
+	// extraNotes are the honest sentences for the CONTEXT reads that failed
+	// (role, dwell, vanished rows, uptime). The adjacency state itself is still
+	// served; each sentence names what is missing and what the page did instead.
+	extraNotes []string
 }
 
 // promQuote renders an already-sanitized identifier for a PromQL `=~` matcher.
@@ -90,8 +110,246 @@ func (a *API) metricFilters(r *http.Request, p Principal) ([]string, error) {
 }
 
 // fetchLive reads the protocol's adjacency-state series for the given device
-// identities (empty = every device the caller's filters admit).
-func (a *API) fetchLive(ctx context.Context, r *http.Request, p Principal, proto Proto, ids []string) liveSet {
+// identities (empty = every device the caller's filters admit), plus the
+// context the engine's verdict reads (verdict.go): the OSPF Full-required role,
+// how long each state has been below Full/Up, the neighbours that dropped out
+// of the table inside the window, and each device's uptime. Every one of those
+// reads carries the same extra_filters[] boundary as the state read.
+//
+// names canonicalises device labels (the SNMP lane labels a device by its id,
+// the gNMI lane by its target name), so "is this device still reporting" and
+// "how long has it been up" read the same device across lanes.
+func (a *API) fetchLive(ctx context.Context, r *http.Request, p Principal, proto Proto, ids []string,
+	window time.Duration, names NameIndex) liveSet {
+	set := a.fetchLiveState(ctx, r, p, proto, ids)
+	if !set.available {
+		return set
+	}
+	filters, err := a.metricFilters(r, p)
+	if err != nil { // unreachable: fetchLiveState already refused this principal
+		return liveSet{note: "live series unavailable: no device scope could be derived for this principal"}
+	}
+	now := a.deps.Now().UTC().Unix()
+
+	roles, rerr := a.readRoles(ctx, proto, ids, filters)
+	if rerr != nil {
+		set.extraNotes = append(set.extraNotes, "the OSPF Full-required role could not be read; 2-Way is shown as healthy, "+
+			"which is also what the correlation engine does without a role")
+	}
+	since, serr := a.readBelowSince(ctx, proto, ids, filters)
+	if serr != nil {
+		set.extraNotes = append(set.extraNotes, "how long each adjacency has been below "+upWord(proto)+" could not be read")
+	}
+	rawUptime, uerr := a.readUptime(ctx, ids, filters)
+	if uerr != nil {
+		set.extraNotes = append(set.extraNotes, "device uptime (sysUpTime) could not be read")
+	}
+	uptime := make(map[string]int64, len(rawUptime))
+	for dev, secs := range rawUptime {
+		uptime[names.canonID(dev)] = secs
+	}
+	set.uptime = uptime
+
+	current := map[adjKey]bool{}
+	reporting := map[string]bool{}
+	for i := range set.rows {
+		l := &set.rows[i]
+		current[adjKey{l.Device, l.Peer}] = true
+		reporting[names.canonID(l.Device)] = true
+		l.Role = roles[adjKey{l.Device, l.Peer}]
+		if b, ok := since[liveKey(*l)]; ok {
+			l.BelowSince = b
+			l.AtLeast = b <= now-int64(sinceLookback.Seconds())+int64(2*sinceStep.Seconds())
+		}
+	}
+	for dev := range uptime {
+		reporting[dev] = true
+	}
+
+	gone, gerr := a.readGone(ctx, proto, ids, filters, window, current, func(dev string) bool {
+		return reporting[names.canonID(dev)]
+	})
+	if gerr != nil {
+		set.extraNotes = append(set.extraNotes, "neighbours that dropped out of the live table could not be read; "+
+			"only the neighbours still listed are shown")
+	}
+	set.rows = append(set.rows, gone...)
+
+	for i := range set.rows {
+		l := &set.rows[i]
+		if l.Gone {
+			l.Health = HealthGone
+			l.Up = false
+			continue
+		}
+		belowFor := int64(-1)
+		if l.BelowSince > 0 && now >= l.BelowSince {
+			belowFor = now - l.BelowSince
+		}
+		up := int64(-1)
+		if u, ok := uptime[names.canonID(l.Device)]; ok {
+			up = u
+		}
+		l.Health = classify(proto, l.Value, l.Role, belowFor, up)
+		l.Up = l.Health.healthy()
+	}
+	sortLive(set.rows)
+	return set
+}
+
+// The "below Full since" read: a 7-day lookback (the API's largest window) at a
+// 5-minute step — a stuck adjacency is stuck for hours or days, and the answer
+// has to reach past the page's own window to say so.
+const (
+	sinceLookback = 7 * 24 * time.Hour
+	sinceStep     = 5 * time.Minute
+)
+
+// liveKey is the full series identity: an IS-IS neighbour can hold an L1 and an
+// L2 adjacency on the same interface, and each has its own state.
+func liveKey(l LiveAdj) string {
+	return l.Device + "\x00" + l.Peer + "\x00" + l.IfName + "\x00" + l.Level
+}
+
+func upWord(proto Proto) string {
+	if proto == ProtoOSPF {
+		return "Full"
+	}
+	return "Up"
+}
+
+// readRoles reads the collector's Full-required role (OSPF only; IS-IS has no
+// such notion — every IS-IS adjacency must be Up).
+func (a *API) readRoles(ctx context.Context, proto Proto, ids, filters []string) (map[adjKey]int, error) {
+	out := map[adjKey]int{}
+	if proto.RoleMetric() == "" {
+		return out, nil
+	}
+	samples, err := a.deps.VMQuery(ctx, seriesQuery(proto.RoleMetric(), ids), filters)
+	if err != nil {
+		return out, err
+	}
+	for _, s := range samples {
+		dev := s.Labels["device"]
+		if dev == "" {
+			continue
+		}
+		v := int(s.Value)
+		if v != roleRequired && v != roleNotRequired { // the engine refuses any other value too
+			continue
+		}
+		out[adjKey{dev, s.Labels[proto.PeerLabel()]}] = v
+	}
+	return out, nil
+}
+
+// belowSinceQuery is the instant query whose value is the unix time each series
+// last left Full/Up: the last change of the "is it up" boolean over the
+// lookback. A series that never changed inside it reports the lookback's first
+// step, which the caller renders as "longer than 7 days".
+func belowSinceQuery(proto Proto, ids []string) string {
+	return fmt.Sprintf("tlast_change_over_time((%s == bool %d)[%s:%s])",
+		seriesQuery(proto.AdjMetric(), ids), proto.upValue(), promDuration(sinceLookback), promDuration(sinceStep))
+}
+
+func (a *API) readBelowSince(ctx context.Context, proto Proto, ids, filters []string) (map[string]int64, error) {
+	out := map[string]int64{}
+	samples, err := a.deps.VMQuery(ctx, belowSinceQuery(proto, ids), filters)
+	if err != nil {
+		return out, err
+	}
+	for _, s := range samples {
+		dev := s.Labels["device"]
+		if dev == "" || s.Value <= 0 {
+			continue
+		}
+		out[liveKey(LiveAdj{Device: dev, Peer: s.Labels[proto.PeerLabel()], IfName: s.Labels["ifName"], Level: s.Labels["isis_level"]})] = int64(s.Value)
+	}
+	return out, nil
+}
+
+// uptimeMetric is SNMPv2-MIB sysUpTime (TimeTicks, hundredths of a second) —
+// the same series the engine's restart grace reads (PR 5b.1).
+const uptimeMetric = "device_sysuptime"
+
+func (a *API) readUptime(ctx context.Context, ids, filters []string) (map[string]int64, error) {
+	out := map[string]int64{}
+	samples, err := a.deps.VMQuery(ctx, seriesQuery(uptimeMetric, ids), filters)
+	if err != nil {
+		return out, err
+	}
+	for _, s := range samples {
+		dev := s.Labels["device"]
+		// TimeTicks is [0, 2^32): anything else is not an uptime (the engine
+		// refuses it as well).
+		if dev == "" || s.Value < 0 || s.Value >= 4294967296 {
+			continue
+		}
+		out[dev] = int64(s.Value) / 100
+	}
+	return out, nil
+}
+
+// goneQuery returns, per series seen inside the window, the unix time of its
+// last sample. A series the current read did not return is no longer in the
+// device's table.
+func goneQuery(proto Proto, ids []string, window time.Duration) string {
+	return fmt.Sprintf("tlast_over_time(%s[%s])", seriesQuery(proto.AdjMetric(), ids), promDuration(window))
+}
+
+// readGone finds the neighbours that dropped out of the live table inside the
+// window. One is reported only while its DEVICE still reports (another
+// adjacency series or its uptime is current): a device that went silent
+// altogether is a different fact — nothing is known about its neighbours — and
+// is not turned into a list of "down" adjacencies.
+func (a *API) readGone(ctx context.Context, proto Proto, ids, filters []string, window time.Duration,
+	current map[adjKey]bool, reporting func(device string) bool) ([]LiveAdj, error) {
+	samples, err := a.deps.VMQuery(ctx, goneQuery(proto, ids, window), filters)
+	if err != nil {
+		return nil, err
+	}
+	latest := map[adjKey]LiveAdj{}
+	for _, s := range samples {
+		dev := s.Labels["device"]
+		k := adjKey{dev, s.Labels[proto.PeerLabel()]}
+		if dev == "" || current[k] || !reporting(dev) || s.Value <= 0 {
+			continue
+		}
+		seen := int64(s.Value)
+		if prev, ok := latest[k]; ok && prev.LastSeen >= seen {
+			continue
+		}
+		latest[k] = LiveAdj{
+			Device: dev, Peer: k.peer, IfName: s.Labels["ifName"], Level: s.Labels["isis_level"],
+			VRF: s.Labels["vrf"], State: "gone", Gone: true, LastSeen: seen,
+		}
+	}
+	out := make([]LiveAdj, 0, len(latest))
+	for _, l := range latest {
+		out = append(out, l)
+	}
+	return out, nil
+}
+
+// promDuration renders a whole-second PromQL duration ("604800s").
+func promDuration(d time.Duration) string {
+	return strconv.FormatInt(int64(d.Seconds()), 10) + "s"
+}
+
+func sortLive(rows []LiveAdj) {
+	sort.SliceStable(rows, func(i, j int) bool {
+		if rows[i].Device != rows[j].Device {
+			return rows[i].Device < rows[j].Device
+		}
+		if rows[i].Peer != rows[j].Peer {
+			return rows[i].Peer < rows[j].Peer
+		}
+		return rows[i].Level < rows[j].Level
+	})
+}
+
+// fetchLiveState is the adjacency-state read itself.
+func (a *API) fetchLiveState(ctx context.Context, r *http.Request, p Principal, proto Proto, ids []string) liveSet {
 	filters, err := a.metricFilters(r, p)
 	if err != nil {
 		a.deps.LogWarn("refusing an unscoped metrics read", map[string]any{
@@ -128,12 +386,7 @@ func (a *API) fetchLive(ctx context.Context, r *http.Request, p Principal, proto
 	if len(rows) == 0 {
 		return liveSet{note: noSeriesNote(proto)}
 	}
-	sort.SliceStable(rows, func(i, j int) bool {
-		if rows[i].Device != rows[j].Device {
-			return rows[i].Device < rows[j].Device
-		}
-		return rows[i].Peer < rows[j].Peer
-	})
+	sortLive(rows)
 	return liveSet{rows: rows, available: true}
 }
 

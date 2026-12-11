@@ -42,14 +42,29 @@ const adjRow = (o: Record<string, unknown>) => ({
 beforeEach(() => {
   window.location.hash = "#/analytics/protocols";
   devices.mockResolvedValue([{ id: "r1", name: "core-1", address: "10.1.1.1", source: "snmp", last_seen: "", labels: { site: "DC East" } }]);
-  correlations.mockResolvedValue({ data: [{
-    correlation_id: "corr-1", version: 1, state: "open", window_start: "", verdict_tier: "suspected", signal_count: 3,
-    affected: JSON.stringify({ interfaces: ["10.1.1.1:if3"] }), top_hypothesis: "sig.ent.access.ospf-adjacency-flap",
-  }] });
+  correlations.mockResolvedValue({ data: [
+    // The engine's polled-lane case names the ADJACENCY: <device>:<ospfNbrTable index>.
+    {
+      correlation_id: "corr-1", version: 1, state: "open", window_start: "", verdict_tier: "suspected", signal_count: 3,
+      affected: JSON.stringify({ devices: ["r1:10.0.0.2.0"] }), top_hypothesis: "sig.ent.access.ospf-adjacency-stuck",
+    },
+    // A case on the same ROUTER about something else: it must not land on a neighbour row.
+    {
+      correlation_id: "corr-2", version: 1, state: "open", window_start: "2026-11-20T00:00:00Z", window_end: "2026-11-20T01:00:00Z",
+      verdict_tier: "suspected", signal_count: 3, affected: JSON.stringify({ interfaces: ["10.1.1.1:if3"] }), top_hypothesis: "sig.ent.access.if-down",
+    },
+  ] });
   igpAdjacencies.mockResolvedValue({
-    protocol: "ospf", device: "", window_seconds: 86400, since: "s", now: "n", source: "both", limit: 2000, truncated: false,
+    protocol: "ospf", device: "", window_seconds: 86400, since: "s", now: "2026-12-09T12:00:00Z", source: "both", limit: 2000, truncated: false,
     coverage: cov, notes: [], event_count: 1, ...depth,
-    adjacencies: [adjRow({ up: false, current_state: "down", flaps: 2, last_change: "2026-11-22T01:00:00Z" }), adjRow({ peer: "10.0.0.3" })],
+    adjacencies: [
+      adjRow({ up: false, health: "down", current_state: "exchangeStart", flaps: 2, below_since: "2026-12-06T12:00:00Z", device_uptime_seconds: 864000 }),
+      adjRow({ peer: "10.0.0.3", health: "up" }),
+      // A DROther pair at 2-Way: healthy, never on the attention list.
+      adjRow({ peer: "10.0.0.4", up: true, health: "two_way", current_state: "twoWay", full_required: false }),
+      // A router that flapped, with a device-level case that is about something else.
+      adjRow({ peer: "10.0.0.5", flaps: 1, timeline: [{ ts: "2026-12-09T10:00:00Z", signal_id: "s9", device: "r1", state: "down", severity: "warn", source: "syslog" }] }),
+    ],
   });
   igpSummary.mockResolvedValue({ protocol: "ospf", window_seconds: 86400, since: "s", now: "n", coverage: cov, devices: [], notes: [], truncated: false });
 });
@@ -75,13 +90,22 @@ describe("Protocol Monitoring", () => {
     window.location.hash = "#/analytics/protocols/ospf";
     render(<ProtocolsPage />);
     const panel = await screen.findByLabelText("Needs attention");
-    await waitFor(() => expect(within(panel).getByText("core-1")).toBeTruthy());
-    expect(within(panel).getByText("DC East")).toBeTruthy();
-    expect(within(panel).getByText("Down now")).toBeTruthy();
-    const chip = await within(panel).findByRole("link");
-    expect(chip.getAttribute("href")).toBe("#/investigate/rca?id=corr-1");
-    // The steady adjacency is not listed first; it stays in "All adjacencies".
+    await waitFor(() => expect(within(panel).getAllByText("core-1").length).toBeGreaterThan(0));
+    expect(within(panel).getAllByText("DC East").length).toBeGreaterThan(0);
+    expect(within(panel).getByText("Stuck in ExStart")).toBeTruthy();
+    expect(within(panel).getByText(/MTU mismatch/)).toBeTruthy();
+    // How long it has been stuck, and the router's uptime, on the row.
+    expect(within(panel).getByText("for 3d")).toBeTruthy();
+    expect(within(panel).getByText("up 10d")).toBeTruthy();
+    // The case links to THIS neighbour, and only to it.
+    const chips = await within(panel).findAllByRole("link");
+    expect(chips).toHaveLength(1);
+    expect(chips[0].getAttribute("href")).toBe("#/investigate/rca?id=corr-1");
+    const flapRow = within(panel).getByText("10.0.0.5").closest("tr") as HTMLElement;
+    expect(within(flapRow).queryByRole("link")).toBeNull();
+    // The steady adjacency and the healthy DROther 2-Way are not listed first.
     expect(within(panel).queryByText(/10\.0\.0\.3/)).toBeNull();
+    expect(within(panel).queryByText(/10\.0\.0\.4/)).toBeNull();
   });
 
   it("keeps trend charts closed and unmounted until opened (a closed group does not poll)", async () => {
@@ -101,7 +125,7 @@ describe("Protocol Monitoring", () => {
     window.location.hash = "#/analytics/protocols/ospf";
     render(<ProtocolsPage />);
     const panel = await screen.findByLabelText("Needs attention");
-    await waitFor(() => expect(within(panel).getByText("r1")).toBeTruthy());
+    await waitFor(() => expect(within(panel).getAllByText("r1").length).toBeGreaterThan(0));
     expect(within(panel).queryByRole("link")).toBeNull();
   });
 });

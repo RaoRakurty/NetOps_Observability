@@ -6060,11 +6060,16 @@ export type IgpLsdbBlock = {
  *  an empty list would claim the router belongs to no area. */
 export type IgpAreasBlock = { areas: string[] | null; note?: string };
 
-/** SPF-run counter, as collected (a monotonic counter, never a rate). */
+/** SPF runs. `runs` is the lifetime counter as collected; what an operator
+ *  reads is the RATE — `runs_in_window` (the counter's reset-aware increase over
+ *  the window) and `per_hour`. Both are null when the increase was not read. */
 export type IgpSpfBlock = {
   runs: number | null;
+  runs_in_window?: number | null;
+  per_hour?: number | null;
   scope_label?: string;
   by_scope?: IgpScopeCount[];
+  by_scope_in_window?: IgpScopeCount[];
   note?: string;
 };
 
@@ -6077,7 +6082,8 @@ export type IgpSpfBlock = {
  *  OSPF-MIB's ospfNbrTable has no timer column at all. */
 export type IgpTimerRow = {
   device: string;
-  /** IS-IS: the neighbour system-id. OSPF: the ospfIfTable row index. */
+  /** IS-IS: the neighbour system-id. OSPF: the ospfIfTable row index (the
+   *  server fills `ifname` from it where the interface bridge names it). */
   scope: string;
   ifname?: string;
   level?: string;
@@ -6105,6 +6111,13 @@ export type IgpEvent = {
   source: string; // syslog | trap
 };
 
+/** The live verdict, the correlation engine's own rule (src/correlation,
+ *  significance PR 5b / 5b.1): `two_way` is an OSPF 2-Way where Full is NOT
+ *  required (the DROther steady state — healthy); `forming` is below Full/Up
+ *  for less than the engine's dwell or inside a device's restart grace; `gone`
+ *  dropped out of the device's live neighbour table while the device reports. */
+export type IgpHealth = "up" | "two_way" | "forming" | "down" | "gone";
+
 /** One (device, neighbour) adjacency with its evidence. */
 export type IgpAdjacency = {
   device: string;
@@ -6130,6 +6143,25 @@ export type IgpAdjacency = {
   hold_seconds: number | null;
   /** The window's events for this adjacency, NEWEST FIRST. */
   timeline: IgpEvent[];
+  /** Live rows only. Absent for an event-only adjacency. */
+  health?: IgpHealth;
+  /** OSPF: must this adjacency reach Full? null = the collector could not
+   *  decide (and always null for IS-IS). */
+  full_required?: boolean | null;
+  /** When a not-up live row left Full/Up; `below_since_at_least` = longer
+   *  than this (the 7-day lookback's start). */
+  below_since?: string;
+  below_since_at_least?: boolean;
+  /** A gone row's last sample. */
+  last_seen?: string;
+  /** This row's device uptime (sysUpTime), null when not collected. */
+  device_uptime_seconds?: number | null;
+  /** The far end where the caller's own inventory settles it. */
+  peer_device?: string;
+  peer_name?: string;
+  peer_ifname?: string;
+  /** Shared by the two rows that are the two ends of one link. */
+  link_id?: string;
 };
 
 export type IgpAdjacenciesResponse = {
@@ -6162,6 +6194,10 @@ export type IgpDeviceSummary = {
   last_change?: string;
   adjacencies: number | null;
   down_adjacencies: number | null;
+  /** Below Full/Up but still inside the engine's dwell / restart grace. */
+  forming_adjacencies?: number | null;
+  /** SPF runs per hour over the window; null when not collected. */
+  spf_per_hour?: number | null;
   /** The depth, per device. Null unless that device's OWN series was
    *  collected — a fleet where one router streams an LSDB count and the rest
    *  do not must show the count on that row and "not collected" on the others. */
@@ -6206,6 +6242,8 @@ export type IgpHealthResponse = {
   neighbor_count: number | null;
   adjacencies_up: number | null;
   adjacencies_down: number | null;
+  adjacencies_forming?: number | null;
+  device_uptime_seconds?: number | null;
   adjacency_changes: number;
   flaps: number;
   last_change: string;

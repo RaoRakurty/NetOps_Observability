@@ -491,3 +491,69 @@ func TestIgpmonResponseNeverFabricatesAZero(t *testing.T) {
 		t.Errorf("coverage = %v, want live_series/lsdb false", body["coverage"])
 	}
 }
+
+// TestIGPNameIndexHoldsOnlyTheCallersDevices is the §3a proof for the
+// neighbour-name index (internal/igpmon names.go): an interface address, an
+// LLDP link or an ifIndex table of a device the caller cannot see never enters
+// it, so an OSPF neighbour address or IS-IS system-id on another tenant's
+// router can never come back as that router's name.
+func TestIGPNameIndexHoldsOnlyTheCallersDevices(t *testing.T) {
+	f := newIGPFixture(t)
+	acme := jwtClaims{Sub: "a", Role: RoleOperator, Tenant: "acme"}
+	devs := f.s.visibleDevicesFor(acme)
+	addr := map[string]map[string]string{
+		"acme-core":   {"10.1.0.1": "Gi1", "10.0.0.9": "Gi9"},
+		"globex-core": {"10.2.0.1": "xe-0/0/0", "10.0.0.9": "xe-0/0/9"},
+	}
+	index := map[string]map[string]string{"acme-core": {"1": "Gi1"}, "globex-core": {"1": "xe-0/0/0"}}
+	links := []topoLink{
+		{Source: "acme-core", Target: "globex-core", LocalPort: "Gi2", RemotePort: "xe-0/0/2", Resolved: true},
+		{Source: "acme-core", Target: "shared-dns", LocalPort: "Gi3", RemotePort: "eth0", Resolved: true},
+	}
+	idx := buildIGPNameIndex(devs, addr, index, links)
+	for k, d := range idx.Devices {
+		if d.ID == "globex-core" || k == "gx-edge" {
+			t.Errorf("another tenant's device entered the index: %q → %+v", k, d)
+		}
+	}
+	if _, ok := idx.Addrs["10.2.0.1"]; ok {
+		t.Error("another tenant's interface address entered the index")
+	}
+	if f, ok := idx.Addrs["10.0.0.9"]; !ok || f.Device != "acme-core" {
+		t.Errorf("an address the caller's device owns (another tenant's duplicate is not the caller's) = %+v", f)
+	}
+	if _, ok := idx.IfIndex["globex-core"]; ok {
+		t.Error("another tenant's ifIndex table entered the index")
+	}
+	for l, far := range idx.Links {
+		if l.Device == "globex-core" || far.Device == "globex-core" {
+			t.Errorf("a link with another tenant's end entered the index: %+v → %+v", l, far)
+		}
+	}
+	if idx.Devices["acme-core"].Name != "acme-core" || idx.Addrs["10.1.0.1"].IfName != "Gi1" {
+		t.Errorf("the caller's own device was not indexed: %+v", idx)
+	}
+}
+
+// TestIGPNameIndexDropsAnAddressTwoDevicesClaim: an address two of the
+// caller's own devices report (anycast, a VRRP VIP, overlapping VRFs) names
+// neither.
+func TestIGPNameIndexDropsAnAddressTwoDevicesClaim(t *testing.T) {
+	devs := []models.Device{{ID: "a", Name: "same"}, {ID: "b", Name: "same"}, {ID: "c", Name: "c-name"}}
+	idx := buildIGPNameIndex(devs, map[string]map[string]string{
+		"a": {"10.9.9.9": "vlan10", "10.0.0.1": "Gi1"},
+		"b": {"10.9.9.9": "vlan10"},
+	}, nil, nil)
+	if _, ok := idx.Addrs["10.9.9.9"]; ok {
+		t.Error("a shared address was attributed to one device")
+	}
+	if idx.Addrs["10.0.0.1"].Device != "a" {
+		t.Error("a unique address was lost")
+	}
+	if _, ok := idx.Devices["same"]; ok {
+		t.Error("a name two devices share resolves to one of them")
+	}
+	if idx.Devices["c-name"].ID != "c" {
+		t.Error("a unique name does not resolve")
+	}
+}

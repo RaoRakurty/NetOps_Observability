@@ -9,9 +9,13 @@
 // internet-facing prefix checks (owner, 2026-11-22: "lots of verbose … make it
 // more elegant and useful"). Each tab now leads with what is broken.
 
-import type { CorrObject, Device, IgpAdjacency } from "../../services/api";
+import type { CorrObject, Device, IgpAdjacency, IgpProto } from "../../services/api";
 import { parseAffected, isActionableCorr } from "../commandCenter.model";
 import { friendlyProblemId, signatureNocTitle } from "../../components/rca/labels";
+import {
+  emptyCases, isDownNow, isForming, neighbourKey, verdictLabel,
+  type AdjacencyCases, type CaseRef,
+} from "../igp/igpModel";
 
 export type ProtocolTab = "bgp" | "ospf" | "isis";
 
@@ -113,20 +117,70 @@ export function problemsByDevice(corrs: readonly CorrObject[], idx: DeviceIndex)
   return out;
 }
 
+// ── open cases, per adjacency ──────────────────────────────────────────────
+
+const caseRef = (c: CorrObject): CaseRef => ({
+  id: c.correlation_id,
+  handle: friendlyProblemId(c.correlation_id),
+  title: c.top_hypothesis ? signatureNocTitle(c.top_hypothesis) : "Open problem",
+});
+
+const msOf = (v: string | undefined): number | null => {
+  if (!v) return null;
+  const t = Date.parse(v);
+  return Number.isFinite(t) ? t : null;
+};
+
+/** adjacencyCases indexes the open, actionable cases for the IGP tabs PER
+ *  NEIGHBOUR. The engine names an adjacency's polled-lane case by the entity
+ *  `<device>:<neighbour>` (device:10.0.0.2.0, spine1:0100.0000.0002), which
+ *  links to exactly that row; a case on the device alone is kept with its
+ *  trigger and window so `caseFor` can pin it to the neighbour whose own
+ *  evidence is in it. The newest case wins a key (the list arrives newest first). */
+export function adjacencyCases(corrs: readonly CorrObject[], idx: DeviceIndex): AdjacencyCases {
+  const out = emptyCases();
+  for (const c of corrs) {
+    if (!isActionableCorr(c)) continue;
+    const a = parseAffected(c.affected);
+    const ref = caseRef(c);
+    const devCase = { ref, trigger: c.trigger_signal ?? "", startMs: msOf(c.window_start), endMs: msOf(c.window_end) };
+    const onDevices = new Set<string>();
+    for (const raw of a.devices) {
+      const k = raw.trim();
+      const whole = idx.idOf(k);
+      if (whole) { onDevices.add(whole); continue; }
+      const cut = k.lastIndexOf(":");
+      if (cut <= 0) continue;
+      const id = idx.idOf(k.slice(0, cut));
+      const nbr = k.slice(cut + 1);
+      if (!id || !nbr) continue;
+      const key = neighbourKey(id, nbr);
+      if (!out.byNeighbour.has(key)) out.byNeighbour.set(key, ref);
+    }
+    for (const k of [...a.paths.flatMap((p) => p.split(/->|→/)), ...a.interfaces.map(devicePart)]) {
+      const id = idx.idOf(k);
+      if (id) onDevices.add(id);
+    }
+    for (const id of onDevices) out.byDevice.set(id, [...(out.byDevice.get(id) ?? []), devCase]);
+  }
+  return out;
+}
+
 // ── what needs attention ───────────────────────────────────────────────────
 
-/** True when an adjacency is down now (live), or flapped in the window, or
- *  its newest reported change was a down. Steady and up is not shown first. */
+/** True when an adjacency is down now (the engine's rule: a 2-Way where Full
+ *  is not required is NOT down), forming, flapped in the window, or its newest
+ *  reported change was a down. Steady and healthy is not shown first. */
 export function needsAttention(a: IgpAdjacency): boolean {
-  if (a.state_source === "live_series" && a.up === false) return true;
+  if (isDownNow(a) || isForming(a)) return true;
   if (a.flaps > 0) return true;
   if (a.state_source === "events" && a.timeline[0]?.state === "down") return true;
   return false;
 }
 
-/** Why an adjacency is listed, in two or three words. */
-export function attentionReason(a: IgpAdjacency): string {
-  if (a.state_source === "live_series" && a.up === false) return "Down now";
+/** Why an adjacency is listed, in a few plain words. */
+export function attentionReason(a: IgpAdjacency, proto: IgpProto = "ospf"): string {
+  if (isDownNow(a) || isForming(a)) return a.health ? verdictLabel(a, proto) : "Down now";
   if (a.state_source === "events" && a.timeline[0]?.state === "down") return "Last reported down";
   return a.flaps === 1 ? "Flapped once" : `Flapped ${a.flaps}×`;
 }

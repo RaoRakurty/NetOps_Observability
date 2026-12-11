@@ -128,6 +128,32 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### 2026-12
 
+#### Protocol Monitoring — OSPF and IS-IS pages read like the engine (owner, 2026-12-09; PR 1 of 2)
+- **An adjacency is down only where the correlation engine would call it down.** Each live row
+  carries the engine's own verdict (significance PR 5b / 5b.1): OSPF 2-Way is healthy unless the
+  collector's `device_ospf_nbr_adjacency_required` says Full is required, so two DROthers on a
+  broadcast segment are green, not red; a bad state inside the engine's 300 s dwell (or, for OSPF,
+  a device's 600 s restart grace) is *forming*, not down; a neighbour that dropped out of the live
+  table while its router still reports is *down* (gone). "Down N", the per-device roll-up and the
+  device health counts all use that rule, and Stability is scaled down by stuck adjacencies — a
+  router with a neighbour stuck in ExStart for a week no longer scores 100.
+- **Every row says how long.** "Below Full / Up since" reads up to 7 days back (beyond the page
+  window), so an adjacency stuck for days is never a blank; each row shows its router's uptime and
+  last reboot, and flags a reboot in the last day.
+- **Routers by name, both ends of a link in one row.** An OSPF neighbour address is named from the
+  caller's own interface addresses (IP-MIB), an IS-IS system-id from the LLDP/CDP link on the
+  adjacency's port; the raw id stays visible underneath. The two ends of a link are paired where
+  that evidence settles it (parallel links without port evidence stay unpaired, never guessed).
+  §3a: the name index holds only the caller's visible devices and the module re-checks each one.
+- **Cases link per neighbour.** The engine's adjacency entity (`<device>:<neighbour>`) links to
+  exactly that row; a case on the router alone links only to the neighbour whose own change event
+  triggered it or falls inside it.
+- **SPF runs are a rate** (runs per hour over the window, reset-aware); timestamps are human-readable;
+  OSPF timers show the interface name, not the `ospfIfTable` index; the state charts label whole
+  states by name ("Full", "2-Way") so the axis never repeats "3, 3, 2, 2"; long ids wrap, so no
+  sideways scroll at 1440 px; IS-IS Init and the OSPF stuck states hint at the usual causes. No
+  topology or graph view was added. The BGP tab is PR 2.
+
 #### Licensing — compliance records pruned to what ships (PQC clean-up)
 - **The source-offer pin table, the retained source archives and the licence reviews now describe
   only what a Correlix image carries.** The nginx 1.27-era pins (`geoip`, `gettext` 0.22.5,

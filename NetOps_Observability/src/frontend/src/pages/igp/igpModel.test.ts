@@ -268,7 +268,11 @@ describe("adjTone / stateSourceLabel / currentStateLabel", () => {
     expect(stateSourceLabel({ state_source: "none" })).toBe("not reported");
   });
   it("renders an absent state as a phrase", () => {
-    expect(currentStateLabel({ current_state: "full" })).toBe("full");
+    // The MIB names in the words a router's own CLI uses.
+    expect(currentStateLabel({ current_state: "full" })).toBe("Full");
+    expect(currentStateLabel({ current_state: "twoWay" })).toBe("2-Way");
+    expect(currentStateLabel({ current_state: "exchangeStart" })).toBe("ExStart");
+    expect(currentStateLabel({ current_state: "someVendorState" })).toBe("someVendorState");
     expect(currentStateLabel({ current_state: null })).toBe("not reported");
     expect(currentStateLabel({ current_state: "  " })).toBe("not reported");
   });
@@ -282,7 +286,7 @@ describe("adjCounts", () => {
   ];
   it("counts up/down ONLY from live rows when a live series exists", () => {
     const c = adjCounts(rows, true);
-    expect(c).toEqual({ reported: 3, live: 2, up: 1, down: 1, flaps: 6 });
+    expect(c).toEqual({ reported: 3, live: 2, up: 1, down: 1, forming: 0, flaps: 6 });
   });
   it("returns NULL up/down when no live series backs them — never 0", () => {
     const c = adjCounts(rows, false);
@@ -293,7 +297,7 @@ describe("adjCounts", () => {
     expect(c.flaps).toBe(6);
   });
   it("tolerates an absent list", () => {
-    expect(adjCounts(undefined, true)).toEqual({ reported: 0, live: 0, up: 0, down: 0, flaps: 0 });
+    expect(adjCounts(undefined, true)).toEqual({ reported: 0, live: 0, up: 0, down: 0, forming: 0, flaps: 0 });
     expect(adjCounts(undefined, false).up).toBeNull();
   });
 });
@@ -390,11 +394,21 @@ describe("lsdbView / spfView", () => {
     expect(lsdbView(undefined, false).note.length).toBeGreaterThan(0);
     expect(spfView(undefined, false).note.length).toBeGreaterThan(0);
   });
-  it("SPF runs are reported as the counter value, never converted to a rate", () => {
-    const v = spfView({ runs: 10, scope_label: "area", by_scope: [{ scope: "0.0.0.0", count: 10 }] }, true);
-    expect(v.value).toBe("10");
-    expect(v.scopeLabel).toBe("area");
-    expect(v.value).not.toMatch(/\/|per|hour/i);
+  it("SPF runs are a RATE over the window, from the server's reset-aware increase", () => {
+    const v = spfView({
+      runs: 90000, runs_in_window: 48, per_hour: 2, scope_label: "area",
+      by_scope: [{ scope: "0.0.0.0", count: 90000 }], by_scope_in_window: [{ scope: "0.0.0.0", count: 48 }],
+    }, true, 86400);
+    expect(v.value).toBe("2 / hour");
+    expect(v.detail).toBe("48 runs in 1d");
+    expect(v.scopes).toEqual([{ scope: "0.0.0.0", count: 48 }]);
+    // The lifetime counter is never the headline.
+    expect(v.value).not.toContain("90000");
+  });
+  it("without the increase, the lifetime counter says what it is", () => {
+    const v = spfView({ runs: 10, scope_label: "area" }, true);
+    expect(v.value).toBe("10 since the router started");
+    expect(v.detail).toContain("could not be read");
   });
 });
 
