@@ -278,7 +278,7 @@ which keeps its own licences and its own obligations.</p>
 <h2 id="inherited-base-image-layers-of-netops-correlation">inherited base-image layers of: netops-correlation</h2>
 <div class="tw"><table>
 <tr><th>Component</th><th>Version</th><th>Licence</th><th>Notes</th></tr>
-<tr><td><code>.python-rundeps</code></td><td>20260901.001029</td><td>UNKNOWN</td><td>origin: inherited-base-layer; source: not-required</td></tr>
+<tr><td><code>.python-rundeps</code></td><td>20260901.001029</td><td>NONE</td><td>origin: inherited-base-layer; source: not-required</td></tr>
 <tr><td><code>alpine</code></td><td>3.24.1</td><td>UNKNOWN</td><td>origin: unknown; source: not-required</td></tr>
 <tr><td><code>alpine-release</code></td><td>3.24.1-r0</td><td>MIT</td><td>origin: inherited-base-layer; source: not-required</td></tr>
 <tr><td><code>apk-tools</code></td><td>3.0.6-r0</td><td>GPL-2.0-only</td><td>origin: inherited-base-layer; source: missing</td></tr>
@@ -498,12 +498,12 @@ rely on a third party remaining online:</pre>
 <pre>  BusyBox 1.37.0        GPL-2.0-ONLY (version 2 only; there is no &quot;or later&quot;
                         option). BusyBox is not named in any Correlix
                         Dockerfile: it is inherited from the Alpine layers of
-                        the nginx base image and is present in the Correlix
-                        frontend and reverse-proxy images as the packages
-                        busybox, busybox-binsh and ssl_client, all built from
-                        this one source.
+                        the nginx and python base images and is present in
+                        the Correlix frontend, reverse-proxy and correlation
+                        images as the packages busybox, busybox-binsh and
+                        ssl_client, all built from this one source.
                         In this bundle : source-offer/busybox-1.37.0.tar.bz2
-                                         source-offer/busybox-1.37.0-r12-alpine-aports.tar.gz
+                                         source-offer/busybox-1.37.0-r31-alpine-aports.tar.gz
                                          (Alpine's own packaging for this build:
                                           APKBUILD, the distribution patches and
                                           the build configuration, archived at

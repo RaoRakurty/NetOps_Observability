@@ -234,7 +234,7 @@ distributed and carries no notice obligation.
 
 | Component | Version | Licence | Notes |
 |---|---|---|---|
-| `.python-rundeps` | 20260901.001029 | UNKNOWN | origin: inherited-base-layer; source: not-required |
+| `.python-rundeps` | 20260901.001029 | NONE | origin: inherited-base-layer; source: not-required |
 | `alpine` | 3.24.1 | UNKNOWN | origin: unknown; source: not-required |
 | `alpine-release` | 3.24.1-r0 | MIT | origin: inherited-base-layer; source: not-required |
 | `apk-tools` | 3.0.6-r0 | GPL-2.0-only | origin: inherited-base-layer; source: missing |
@@ -501,12 +501,12 @@ rely on a third party remaining online:
   BusyBox 1.37.0        GPL-2.0-ONLY (version 2 only; there is no "or later"
                         option). BusyBox is not named in any Correlix
                         Dockerfile: it is inherited from the Alpine layers of
-                        the nginx base image and is present in the Correlix
-                        frontend and reverse-proxy images as the packages
-                        busybox, busybox-binsh and ssl_client, all built from
-                        this one source.
+                        the nginx and python base images and is present in
+                        the Correlix frontend, reverse-proxy and correlation
+                        images as the packages busybox, busybox-binsh and
+                        ssl_client, all built from this one source.
                         In this bundle : source-offer/busybox-1.37.0.tar.bz2
-                                         source-offer/busybox-1.37.0-r12-alpine-aports.tar.gz
+                                         source-offer/busybox-1.37.0-r31-alpine-aports.tar.gz
                                          (Alpine's own packaging for this build:
                                           APKBUILD, the distribution patches and
                                           the build configuration, archived at
