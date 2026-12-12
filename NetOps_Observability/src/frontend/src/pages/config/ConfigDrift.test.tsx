@@ -20,6 +20,7 @@ const configSyncDiff = vi.fn();
 vi.mock("../../services/api", () => ({
   api: {
     configDriftList: (...a: unknown[]) => configDriftList(...a),
+    configBackupLogin: () => Promise.resolve({ scope: "tenant", login: { configured: true, username: "ro", method: "password" }, effective: "tenant", can_edit: true, where: "x" }),
     configSync: (...a: unknown[]) => configSync(...a),
     configStatus: (...a: unknown[]) => configStatus(...a),
     configSyncDiff: (...a: unknown[]) => configSyncDiff(...a),

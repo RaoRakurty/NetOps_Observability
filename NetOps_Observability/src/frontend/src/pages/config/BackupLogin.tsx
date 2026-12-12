@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Correlix
 
-// BackupLogin — the read-only SSH login configuration backup logs in with
-// (Infrastructure → Config Drift → Backup login).
+// BackupLogin — the DEVICE LOGIN: the read-only SSH account every feature that
+// reads a device logs in with — configuration backup and sync, diagnostics and
+// TAC collection, and packet capture (Administration → Discovery → Device Logins).
+// Owner rule 2026-12-07: a customer never puts a login in .env; this card is
+// the only place it is set.
 //
 // Before this card the login could only be set in deployment/docker/.env,
 // which a customer never edits, so on a real install every backup failed with
@@ -22,6 +25,7 @@ import { api, type BackupLoginInput, type BackupLoginView } from "../../services
 import { fmtDateTime } from "../../lib/time";
 import { operatorError } from "../../lib/errors";
 import { OutlinedButton, StatusChip } from "../../components/kit";
+import { BACKUP_LOGIN_HREF } from "./configModel";
 
 type Method = "password" | "key";
 
@@ -38,15 +42,15 @@ export function loginSummary(v: BackupLoginView): { ok: boolean; text: string } 
         return {
           ok: true,
           text: v.scope === "platform"
-            ? `Backups log in as ${own}. This is the platform default: every workspace without its own login uses it.`
-            : `Backups log in as ${own}.`,
+            ? `Correlix logs in to devices as ${own}. This is the platform default: every workspace without its own login uses it.`
+            : `Correlix logs in to devices as ${own}.`,
         };
       }
-      return { ok: true, text: "Backups use the platform default login, set by your platform administrator. You can set this workspace's own login below." };
+      return { ok: true, text: "Correlix uses the platform default device login, set by your platform administrator. You can set this workspace's own login below." };
     case "install":
-      return { ok: true, text: "Backups use the login set when Correlix was installed. You can replace it below." };
+      return { ok: true, text: "A temporary login set by Correlix support is in use. Set your own login below; it replaces it." };
     default:
-      return { ok: false, text: "No login is set, so no device can be backed up yet." };
+      return { ok: false, text: "No login is set, so Correlix cannot back up, diagnose or capture on any device yet." };
   }
 }
 
@@ -72,7 +76,7 @@ export default function BackupLogin() {
       apply(await api.configBackupLogin());
       setLoadErr(null);
     } catch (e) {
-      setLoadErr(operatorError(e, "The backup login could not be loaded."));
+      setLoadErr(operatorError(e, "The device login could not be loaded."));
     }
   }, []);
 
@@ -115,7 +119,7 @@ export default function BackupLogin() {
   };
 
   if (loadErr) return <p className="empty cfg-bad" role="alert">{loadErr}</p>;
-  if (!view) return <p className="empty" role="status">Loading the backup login…</p>;
+  if (!view) return <p className="empty" role="status">Loading the device login…</p>;
 
   const summary = loginSummary(view);
   const configured = view.login.configured;
@@ -123,15 +127,15 @@ export default function BackupLogin() {
   const canSave = !busy && username.trim() !== "" && (configured || !secretMissing);
 
   return (
-    <section aria-label="Backup login" style={{ fontSize: 14 }}>
+    <section aria-label="Device login" style={{ fontSize: 14 }}>
       <p style={{ display: "flex", alignItems: "center", gap: 10, margin: "4px 0 10px" }}>
         <StatusChip kind={summary.ok ? "ok" : "bad"} label={summary.ok ? "Login set" : "No login"} />
         <span>{summary.text}</span>
       </p>
       <ol style={{ margin: "0 0 12px", paddingLeft: 22, lineHeight: 1.6 }}>
-        <li>On your devices, create a read-only account that may run <span className="mono">show running-config</span> (or the vendor's equivalent). Correlix only reads configurations; it never changes them.</li>
+        <li>On your devices, create a read-only account that may run <span className="mono">show</span> commands such as <span className="mono">show running-config</span> (or the vendor's equivalent). Correlix only reads from devices; it never changes them.</li>
         <li>Enter the account below. The password or key is sealed when saved and is never shown again.</li>
-        <li>Click <strong>Back up now</strong> on a device (Infrastructure → Devices), or wait for the daily backup.</li>
+        <li>It is used for configuration backup and sync, diagnostics and TAC collection, and packet capture. To check it, click <strong>Back up now</strong> on a device (Infrastructure → Devices).</li>
       </ol>
 
       {!view.can_edit ? (
@@ -192,5 +196,28 @@ export default function BackupLogin() {
         {notice?.text ?? ""}
       </p>
     </section>
+  );
+}
+
+/**
+ * DeviceLoginStatus — the one-line answer on pages that USE the login (Config
+ * Drift): set or not, and a link to the one place it is changed. The login is
+ * edited only on Administration → Discovery → Device Logins.
+ */
+export function DeviceLoginStatus() {
+  const [view, setView] = useState<BackupLoginView | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    api.configBackupLogin().then(setView).catch(() => setFailed(true));
+  }, []);
+  if (failed) return null; // a reader without access simply sees no line
+  if (!view) return <p className="empty" role="status">Loading the device login…</p>;
+  const summary = loginSummary(view);
+  return (
+    <p style={{ display: "flex", alignItems: "center", gap: 10, margin: "4px 0", fontSize: 14 }}>
+      <StatusChip kind={summary.ok ? "ok" : "bad"} label={summary.ok ? "Login set" : "No login"} />
+      <span>{summary.text}</span>
+      <a className="dtv-link" href={BACKUP_LOGIN_HREF}>{summary.ok ? "Change it in Device Logins" : "Set the device login"}</a>
+    </p>
   );
 }

@@ -29,8 +29,8 @@ no sweep.
 
 - `SEAL_PROVIDER` must be configured. Correlix refuses to start the module
   rather than store packet captures in cleartext.
-- Capture credentials: `PCAP_SSH_USER` plus either `PCAP_SSH_PASSWORD` or
-  `PCAP_SSH_KEY`.
+- A device login: the read-only SSH login set under **Administration → Discovery → Device Logins**
+  (shared with configuration backup and diagnostics).
 - A role with `infrastructure:write` to start, download or delete a capture.
   `infrastructure:read` is enough to list captures and read their status.
 - A device on a supported platform: Cisco IOS-XE, Cisco NX-OS, Juniper Junos or

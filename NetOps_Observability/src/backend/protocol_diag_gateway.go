@@ -73,13 +73,18 @@ func pdDeviceFromDiscovery(d models.Device) protocoldiag.Device {
 }
 
 // protocolDiagCredential resolves the least-privilege, read-only diagnostics
-// identity for one session.
+// identity for one session on a device owned by `owner`.
 //
-// Precedence:
-//  1. the DEDICATED identity (PROTOCOL_DIAG_SSH_USER + _PASSWORD or _KEY);
-//  2. failing that — and only when NONE of the three is set — the config-backup
-//     capture identity (CONFIG_BACKUP_SSH_*), which is already a least-privilege
-//     read-only account on the same devices.
+// Precedence (owner rule 2026-12-07: a customer never puts a login in .env —
+// every login has a UI option; the environment is product troubleshooting /
+// TAC break-glass only):
+//  1. the DEVICE LOGIN set in the product for the device's OWNING tenant (the
+//     inventory row, never the request), else the platform default — the same
+//     store config backup, sync and packet capture use
+//     (Administration → Discovery → Device Logins);
+//  2. break-glass: the dedicated PROTOCOL_DIAG_SSH_* identity;
+//  3. break-glass: the CONFIG_BACKUP_SSH_* identity, only when NONE of the
+//     dedicated three is set.
 //
 // A PARTIALLY configured dedicated identity (a user with no secret, or a secret
 // with no user) is a hard error. Falling back there would silently authenticate
@@ -88,41 +93,38 @@ func pdDeviceFromDiscovery(d models.Device) protocoldiag.Device {
 //
 // The returned secret is held for the life of one session by the caller and is
 // never logged, audited or returned (§8).
-func (s *server) protocolDiagCredential() (protocoldiag.Credential, error) {
+func (s *server) protocolDiagCredential(owner string) (protocoldiag.Credential, error) {
+	cred, err := s.deviceLogin(owner, s.protocolDiagBreakGlass)
+	if err != nil {
+		if errors.Is(err, configstore.ErrNoCredential) {
+			return protocoldiag.Credential{}, errors.New(configstore.NoDeviceLoginMessage)
+		}
+		return protocoldiag.Credential{}, err
+	}
+	return protocoldiag.Credential{Username: cred.Username, Password: cred.Password, PrivateKey: cred.PrivateKey}, nil
+}
+
+// protocolDiagBreakGlass is the environment fallback (steps 2–3 above). ok=false
+// when nothing is set; an error for a partially configured dedicated identity.
+func (s *server) protocolDiagBreakGlass() (configstore.Credential, bool, error) {
 	user := os.Getenv(protocoldiag.EnvSSHUser)
 	pw, err := s.vault.Decrypt("", pdVaultFieldPassword, os.Getenv(protocoldiag.EnvSSHPassword))
 	if err != nil {
-		return protocoldiag.Credential{}, err
+		return configstore.Credential{}, false, err
 	}
 	key, err := s.vault.Decrypt("", pdVaultFieldKey, os.Getenv(protocoldiag.EnvSSHKey))
 	if err != nil {
-		return protocoldiag.Credential{}, err
+		return configstore.Credential{}, false, err
 	}
 	switch {
 	case user != "" && (pw != "" || key != ""):
-		return protocoldiag.Credential{Username: user, Password: pw, PrivateKey: key}, nil
+		return configstore.Credential{Username: user, Password: pw, PrivateKey: key}, true, nil
 	case user != "" || pw != "" || key != "":
-		return protocoldiag.Credential{}, fmt.Errorf(
-			"%s is only partially configured — set the user AND a password or key (refusing to fall back to the config-backup account)",
+		return configstore.Credential{}, false, fmt.Errorf(
+			"the support diagnostics login (%s) is only partially configured — set the user AND a password or key (refusing to fall back to another account)",
 			protocoldiag.EnvSSHUser)
 	}
-
-	// Fallback: the config-backup read-only capture identity.
-	fbUser := os.Getenv(configstore.EnvSSHUser)
-	fbPw, err := s.vault.Decrypt("", "configstore.capture.password", os.Getenv(configstore.EnvSSHPassword))
-	if err != nil {
-		return protocoldiag.Credential{}, err
-	}
-	fbKey, err := s.vault.Decrypt("", "configstore.capture.key", os.Getenv(configstore.EnvSSHKey))
-	if err != nil {
-		return protocoldiag.Credential{}, err
-	}
-	if fbUser == "" || (fbPw == "" && fbKey == "") {
-		return protocoldiag.Credential{}, fmt.Errorf(
-			"no protocol-diagnostics credential configured (set %s and %s or %s)",
-			protocoldiag.EnvSSHUser, protocoldiag.EnvSSHPassword, protocoldiag.EnvSSHKey)
-	}
-	return protocoldiag.Credential{Username: fbUser, Password: fbPw, PrivateKey: fbKey}, nil
+	return s.configInstallLogin()
 }
 
 // protocolDiagGateway builds the live SSH command source. HostKeyCheck is the
@@ -131,8 +133,8 @@ func (s *server) protocolDiagCredential() (protocoldiag.Credential, error) {
 // bypass, so this never hands out an unverified connection.
 func (s *server) protocolDiagGateway() *protocoldiag.SSHGateway {
 	return &protocoldiag.SSHGateway{
-		Credentials: func(context.Context, protocoldiag.Device) (protocoldiag.Credential, error) {
-			return s.protocolDiagCredential()
+		Credentials: func(_ context.Context, dev protocoldiag.Device) (protocoldiag.Credential, error) {
+			return s.protocolDiagCredential(dev.TenantID)
 		},
 		HostKeyCheck: s.sshHosts.check,
 		DialTimeout:  sshDialTimeout(),

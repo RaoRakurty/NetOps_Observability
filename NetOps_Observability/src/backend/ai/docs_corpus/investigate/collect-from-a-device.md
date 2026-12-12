@@ -13,7 +13,7 @@ it on, and describes the paste path that works when it is off.
 
 ## Before you begin
 
-- Host access to `deployment/docker/.env` to set the flag and the credential.
+- A platform administrator to turn the feature on, on the Features page.
 - A least-privilege, read-only account on the devices. The feature runs `show`
   commands only, enforced by a read-only guard and a closed per-vendor command
   table, so the identity it authenticates with should not be able to do anything
@@ -33,43 +33,25 @@ device: pick the issue, paste output from your own terminal session, analyze it,
 and export the redacted bundle. Turn the transport on when operators should not
 have to leave the console to capture.
 
-### Step 2 - Enable the flag
+### Step 2 - Turn it on
 
-1. Open `deployment/docker/.env`.
-2. Set the flag. It defaults to `false` in the compose file:
+On **Platform → Configuration → Features**, switch on **Run diagnostic commands**.
 
-   ```bash
-   FEATURE_PROTOCOL_DIAG_COLLECT=true
-   ```
+### Step 3 - Set the device login
 
-### Step 3 - Provision the diagnostics identity
+Open **Administration → Discovery → Device Logins** and enter a read-only
+account with a password or a private key. It is the same login configuration
+backup and packet capture use: the device's own workspace login first, then the
+platform default. The secret is sealed at rest, resolved per session, and never
+reaches a log, a response or an audit record.
 
-Set a dedicated read-only account and either a password or a private key:
+With no login set, **Collect** answers "No device login is set" and names that
+page.
 
-```bash
-PROTOCOL_DIAG_SSH_USER=correlix-diag
-PROTOCOL_DIAG_SSH_PASSWORD=<sealed value>
-# or
-PROTOCOL_DIAG_SSH_KEY=<sealed value>
-PROTOCOL_DIAG_SSH_PORT=22
-```
+### Step 4 - Capture
 
-The secret is sealed at rest and is resolved per session. It never reaches a
-log, a response or an audit record.
-
-:::caution
-A partially configured identity is a hard error, never a silent fallback. If
-`PROTOCOL_DIAG_SSH_USER` is set with no password and no key, the collect fails
-and says so. Only when none of the three variables is set does Correlix fall
-back to the configuration-backup capture identity (`CONFIG_BACKUP_SSH_*`), which
-is already a least-privilege read-only account on the same devices.
-:::
-
-### Step 4 - Restart the API and capture
-
-1. Restart the API so it picks up the flag and the credential.
-2. Open **Investigate → Troubleshooting → Protocol diagnostics**.
-3. Select the issue, select the device, and select **Collect**.
+1. Open **Investigate → Troubleshooting → Protocol diagnostics**.
+2. Select the issue, select the device, and select **Collect**.
 
 The first capture from a device pins that device's SSH host key. The store is
 the same one the operator terminal, configuration capture and packet capture

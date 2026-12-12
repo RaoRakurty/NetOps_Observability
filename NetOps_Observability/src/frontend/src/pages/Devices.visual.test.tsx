@@ -189,9 +189,9 @@ describe("configuration backup in the inventory", () => {
   it("says plainly that backups need a login, with a link to set it", async () => {
     setupConfig("none");
     render(<Devices />);
-    const banner = await screen.findByText(/Configuration backup needs a read-only SSH login/);
+    const banner = await screen.findByText(/Correlix needs a read-only SSH login for your devices/);
     expect(banner).toBeTruthy();
-    expect(screen.getAllByRole("link", { name: "Set the backup login" })[0].getAttribute("href")).toBe("#/infrastructure/config-drift");
+    expect(screen.getAllByRole("link", { name: "Set the device login" })[0].getAttribute("href")).toBe("#/admin/discovery/logins");
     // The Sync column shows Unknown, amber, carrying the reason (owner report
     // 2026-11-30: the reason must win over a blank state).
     const chip = await screen.findByText("Unknown");
@@ -204,7 +204,7 @@ describe("configuration backup in the inventory", () => {
     setupConfig("platform");
     render(<Devices />);
     await screen.findByText("Unknown");
-    expect(screen.queryByText(/Configuration backup needs a read-only SSH login/)).toBeNull();
+    expect(screen.queryByText(/Correlix needs a read-only SSH login for your devices/)).toBeNull();
   });
 
   it("marks a Back up now refused for want of a login as Needs login, linked to the place to set it", async () => {
@@ -215,8 +215,8 @@ describe("configuration backup in the inventory", () => {
     const row = (await screen.findByText("cEDGE-40")).closest(".dtv-row") as HTMLElement;
     fireEvent.click(await within(row).findByRole("button", { name: "Back up now" }));
     const chip = await within(row).findByText("Needs login");
-    expect(chip.closest("a")?.getAttribute("href")).toBe("#/infrastructure/config-drift");
-    expect(await screen.findByText(/Configuration backup needs a read-only SSH login/)).toBeTruthy();
+    expect(chip.closest("a")?.getAttribute("href")).toBe("#/admin/discovery/logins");
+    expect(await screen.findByText(/Correlix needs a read-only SSH login for your devices/)).toBeTruthy();
     expect(mockApi.configStatus).not.toHaveBeenCalled();
   });
 });

@@ -2033,6 +2033,18 @@
       },
       "nav": "security/notifications",
       "notes": "nav-leaf coverage (N-G1): Security \u2192 Notifications (A5)"
+    },
+    {
+      "id": "docs-207",
+      "category": "docs",
+      "question": "Where do I set the device login Correlix uses to back up device configurations?",
+      "expect": {
+        "slugs": [
+          "security/config-backup"
+        ]
+      },
+      "nav": "admin/discovery/logins",
+      "notes": "nav-leaf coverage (N-G1): Administration \u2192 Discovery \u2192 Device Logins (read-only SSH login for backup, diagnostics and packet capture)"
     }
   ]
 }
