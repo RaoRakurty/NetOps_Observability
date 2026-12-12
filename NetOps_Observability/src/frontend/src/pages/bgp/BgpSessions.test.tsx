@@ -134,6 +134,21 @@ describe("BgpSessions — the routers' own sessions", () => {
     await waitFor(() => expect(bgpSessions).toHaveBeenLastCalledWith({ since: "24h" }));
   });
 
+  it("re-reads every minute without blanking the table", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      render(<BgpSessions devices={DEVICES} />);
+      await screen.findAllByTestId("bgp-session-row");
+      expect(bgpSessions).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(60_000);
+      await waitFor(() => expect(bgpSessions).toHaveBeenCalledTimes(2));
+      expect(screen.getAllByTestId("bgp-session-row")).toHaveLength(4);
+      expect(screen.queryByText(/Reading your routers/)).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("says when nothing collects BGP state, instead of an empty table", async () => {
     bgpSessions.mockResolvedValue({ ...LAB, sessions: [], counts: { ...LAB.counts, total: 0 },
       coverage: { ...LAB.coverage, live_series: false }, notes: ["no BGP session state is collected for these devices"] });

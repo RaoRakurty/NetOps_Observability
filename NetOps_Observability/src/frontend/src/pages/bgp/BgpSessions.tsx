@@ -18,7 +18,7 @@
 // SECURITY (§3 / §15): device names, peer addresses, reasons and server notes
 // are remote-authored text rendered as escaped React text. No innerHTML.
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api, type BgpSession, type BgpSessionsResponse, type Device } from "../../services/api";
 import { Segmented, Stat, StatStrip } from "../../components/ui";
 import { Panel } from "../../components/board/panels";
@@ -35,6 +35,9 @@ import {
 /** Rows shown before "show all": every row that needs attention, and enough
  *  steady ones to see the fleet is there. */
 const FIRST_STEADY = 10;
+
+/** A NOC screen left open during an outage must not go stale in silence. */
+const REFRESH_MS = 60_000;
 
 const rcaHref = (corrId: string) => `#/investigate/rca?id=${encodeURIComponent(corrId)}`;
 
@@ -112,6 +115,13 @@ export default function BgpSessions({ cases, devices: given, defaultWindow = "1h
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const [own, setOwn] = useState<Device[]>([]);
   const [all, setAll] = useState(false);
+  const [tick, setTick] = useState(0);
+  const shownWin = useRef<string | null>(null);
+
+  useEffect(() => {
+    const id = window.setInterval(() => setTick((t) => t + 1), REFRESH_MS);
+    return () => window.clearInterval(id);
+  }, []);
 
   useEffect(() => {
     if (given) return;
@@ -124,12 +134,18 @@ export default function BgpSessions({ cases, devices: given, defaultWindow = "1h
 
   useEffect(() => {
     let alive = true;
-    setLoad({ state: "loading" });
+    // A new window starts from "loading"; a refresh keeps the rows on screen
+    // until the new answer replaces them.
+    if (shownWin.current !== win) setLoad({ state: "loading" });
     Promise.resolve().then(() => api.bgpSessions({ since: win }))
-      .then((r) => { if (alive) setLoad(r && Array.isArray(r.sessions) ? { state: "ready", data: r } : { state: "error", note: "The session list came back empty-handed." }); })
+      .then((r) => {
+        if (!alive) return;
+        shownWin.current = win;
+        setLoad(r && Array.isArray(r.sessions) ? { state: "ready", data: r } : { state: "error", note: "The session list came back empty-handed." });
+      })
       .catch((e: unknown) => { if (alive) setLoad({ state: "error", note: operatorError(e, "The BGP sessions could not be read.") }); });
     return () => { alive = false; };
-  }, [win]);
+  }, [win, tick]);
 
   const idx = useMemo(() => deviceIndex(given ?? own), [given, own]);
   const data = load.state === "ready" ? load.data : undefined;
