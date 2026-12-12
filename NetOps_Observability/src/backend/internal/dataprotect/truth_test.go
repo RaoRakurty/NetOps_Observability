@@ -159,7 +159,7 @@ func TestProbeWithNoLiveSourceIsNotComparable(t *testing.T) {
 }
 
 // An unreadable live list is an attempt, not a verdict. Recorded as
-// not_comparable (2026-12-05 to 12-12) it was never retried, so the
+// not_comparable (until 2026-12-12) it was never retried, so the
 // not-restorable page could not clear.
 func TestProbeWithUnreadableLiveListIsRetried(t *testing.T) {
 	stub := newOSStub()

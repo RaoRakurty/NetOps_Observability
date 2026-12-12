@@ -521,9 +521,10 @@ what hid a week of unrestorable backups.
 With a zero timestamp, read the recorded reason before suspecting the
 repository: `verify.detail` on the operation, or the snapshot's entry in
 `data/api/snapshot_verify.json`. A `403` there is a permission problem in the
-check, not a bad copy. From 2026-12-05 to 2026-12-12 the check listed every index on the
-cluster, which the api's role may not do, and paged daily for copies that
-restored correctly; it now lists `netops-*` only.
+check, not a bad copy. Until 2026-12-12 the check listed every index on the
+cluster, which the api's role may not do, so on the lab none of the 59 checks
+recorded since 2026-10-04 could pass although the restore itself worked. It now
+lists `netops-*` only.
 
 ### Start, stop and retune the schedule
 
