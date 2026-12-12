@@ -128,6 +128,16 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### 2026-12
 
+#### Data Protection — the snapshot restore check can reach a verdict again (2026-12-12)
+- **On a secured cluster the nightly check restored the copy and then could not compare it.** It listed
+  every index on the cluster, which names the security plugin's own indices; the api's role may not see
+  those, so OpenSearch refused the whole list (403). The result was filed as "not comparable", which is
+  never retried, so `SNAPSHOT_NOT_RESTORABLE` paged every day for copies that restored correctly. The
+  check now lists `netops-*` only. No permission was widened.
+- **An index list that cannot be read is now "could not run"**, retried up to three times, with the
+  reason in the detail. "Not comparable" again means only that no index was a fair comparison.
+- The test clusters now refuse an unscoped index list the way a secured one does.
+
 #### Iris — two starter questions and "See what you can ask" (owner, 2026-12-12)
 - **The empty Iris panel offers exactly two questions** instead of two primary chips, two example
   chips and four suggestions (some of which, e.g. Okta SSO setup, were not what an operator opens

@@ -784,7 +784,12 @@ func (s *Service) RunRestorabilityProbe(ctx context.Context, snapshot string, pr
 	//    is missing, and "the snapshot's indices no longer exist live" is
 	//    exactly the case this step has to handle rather than crash on.
 	progress("choosing the smallest comparable index in " + doc.Snapshot)
-	live, liveErr := s.liveDocCounts(ctx)
+	live, err := s.liveDocCounts(ctx)
+	if err != nil {
+		// Not "nothing to compare with": we could not look. Recorded as a verdict
+		// it was never retried, and the page stayed lit with no way to clear.
+		return res, fmt.Errorf("the live index list could not be read: %w", err)
+	}
 	snapDay, snapDated := snapshotDay(doc)
 	idx, sourceDocs := "", int64(-1)
 	stillLive := 0
@@ -817,9 +822,6 @@ func (s *Service) RunRestorabilityProbe(ctx context.Context, snapshot string, pr
 		} else {
 			res.Detail = "every index of this snapshot that still exists live is dated on or after the day the snapshot " +
 				"was taken, so it may still be taking writes and its live count could not be compared fairly"
-		}
-		if liveErr != nil {
-			res.Detail += " (live index list unreadable: " + liveErr.Error() + ")"
 		}
 	}
 	res.Index = idx
@@ -915,13 +917,18 @@ func (s *Service) RunRestorabilityProbe(ctx context.Context, snapshot string, pr
 	return res, nil
 }
 
-// liveDocCounts reads every live index's doc count in one _cat call.
+// liveIndexPattern is every index the platform writes, and all the api's
+// OpenSearch role may list. An unscoped _cat/indices also names the security
+// plugin's own indices, and the cluster then refuses the WHOLE request with 403.
+const liveIndexPattern = "netops-*"
+
+// liveDocCounts reads every live platform index's doc count in one _cat call.
 func (s *Service) liveDocCounts(ctx context.Context) (map[string]int64, error) {
 	var rows []struct {
 		Index string `json:"index"`
 		Docs  string `json:"docs.count"`
 	}
-	if err := s.osDo(ctx, http.MethodGet, "/_cat/indices?h=index,docs.count&format=json",
+	if err := s.osDo(ctx, http.MethodGet, "/_cat/indices/"+liveIndexPattern+"?h=index,docs.count&format=json",
 		nil, &rows, 30*time.Second); err != nil {
 		return map[string]int64{}, err
 	}

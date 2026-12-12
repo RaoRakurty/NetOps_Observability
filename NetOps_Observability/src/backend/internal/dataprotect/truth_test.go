@@ -158,6 +158,37 @@ func TestProbeWithNoLiveSourceIsNotComparable(t *testing.T) {
 	}
 }
 
+// An unreadable live list is an attempt, not a verdict. Recorded as
+// not_comparable (2026-12-05 to 12-12) it was never retried, so the
+// not-restorable page could not clear.
+func TestProbeWithUnreadableLiveListIsRetried(t *testing.T) {
+	stub := newOSStub()
+	stub.failLiveList = true
+	h := newHarness(t, stub, withClock(testNow))
+
+	var last time.Time
+	h.svc.ProbeTick(t.Context(), time.Hour, &last)
+	name := h.svc.Operations()[0].Target.Snapshot
+	v := h.svc.verdicts.all()[name]
+	if v.outcome() != VerifyOutcomeCouldNotRun || !v.Inconclusive || v.Attempts != 1 {
+		t.Fatalf("verdict %+v — want could_not_run, attempt 1", v)
+	}
+	if !strings.Contains(v.Detail, "live index list could not be read") {
+		t.Errorf("the detail must name what could not be read: %q", v.Detail)
+	}
+
+	stub.mu.Lock()
+	stub.failLiveList = false
+	stub.mu.Unlock()
+	h.svc.ProbeTick(t.Context(), time.Hour, &last)
+	if v := h.svc.verdicts.all()[name]; !v.proven() {
+		t.Fatalf("verdict after the list came back %+v — want pass", v)
+	}
+	if restorable, at, _ := h.svc.Metrics().Snapshot(); !restorable || at.IsZero() {
+		t.Errorf("metric: restorable=%v at=%v — want true and dated", restorable, at)
+	}
+}
+
 // A genuine count difference on a past-dated index is still a failure.
 func TestProbeMismatchOnAComparableIndexIsAFailure(t *testing.T) {
 	stub := newOSStub()
