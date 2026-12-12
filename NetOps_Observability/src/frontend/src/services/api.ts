@@ -3638,6 +3638,26 @@ export class ServiceBusyError extends Error {
   }
 }
 
+/**
+ * A 429 from our api: refused for rate or lockout reasons. Like
+ * ServiceBusyError the MESSAGE is byte-identical to every other throw from
+ * `request`; the extra half is the advertised Retry-After, UNCAPPED (null when
+ * absent or not delta-seconds) — the sign-in form uses it to say how long an
+ * account lockout lasts, which is not a spinner and must not be clamped.
+ */
+export class RateLimitedError extends Error {
+  constructor(message: string, public readonly retryAfterSeconds: number | null) {
+    super(message);
+    this.name = "RateLimitedError";
+  }
+}
+
+function rawRetryAfterSeconds(res: Response): number | null {
+  const raw = (res.headers.get("Retry-After") ?? "").trim();
+  if (!/^\d+$/.test(raw)) return null;
+  return Number(raw);
+}
+
 const RETRY_AFTER_FALLBACK_SECONDS = 3;
 // A server under pressure can advertise any delay it likes; a UI that honours it
 // literally can sit on a spinner for minutes. The cap is what keeps "retry once
@@ -3713,6 +3733,9 @@ async function failedResponse(res: Response): Promise<never> {
     // so a caller that does not care is unaffected.
     if (res.status === 503) {
       throw new ServiceBusyError(`${res.status} ${res.statusText}: ${text}`, retryAfterSecondsFrom(res));
+    }
+    if (res.status === 429) {
+      throw new RateLimitedError(`${res.status} ${res.statusText}: ${text}`, rawRetryAfterSeconds(res));
     }
     throw new Error(`${res.status} ${res.statusText}: ${text}`);
   }

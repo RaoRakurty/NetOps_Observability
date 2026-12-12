@@ -42,8 +42,25 @@ deployment; for a whole management range, use
    authenticator app.
 
 **Checkpoint:** you land on **Overview → Home**, the Command Center, with the
-icon rail on the left. If sign-in fails or the account reports as locked, see
-[Troubleshooting](/reference/troubleshooting).
+icon rail on the left.
+
+If sign-in fails, a message appears above **Sign in** with a short title and
+one line on what to do next:
+
+| What you see | What it means | What to do |
+|---|---|---|
+| **That username and password don't match** | The username or the password is wrong. Correlix never says which, so the message cannot be used to find out whether an account exists. | Type the password again — the field is cleared and ready. If **Caps Lock is on** appears under the password field, turn Caps Lock off first. |
+| **Sign-in is paused after too many attempts** | Too many failed sign-ins locked the account for a while (15 minutes by default). | Wait for the time shown, or ask a Correlix administrator to unlock the account. |
+| **Sign-in is paused for a moment** | Many failed sign-ins across the system. | Try again in a minute. |
+| **This account can't sign in** | The account is disabled, expired, or its organisation is suspended. | Ask a Correlix administrator. |
+| **That code didn't work** | The two-step verification code was wrong or had already changed. | Enter the current code from your authenticator app. |
+| **Can't reach Correlix** | The browser got no answer from the server. | Check your connection; if the system is restarting, this clears within a minute or two. |
+| **Correlix is busy** / **Sign-in couldn't be completed** | The server could not finish the sign-in. | Try again; if it keeps happening, ask an administrator to check the system. |
+
+There is no self-service password reset: **Change password** on the sign-in
+page needs your current password. If you have forgotten it, a Correlix
+administrator resets it. For the causes behind each message, see
+[Troubleshooting](/reference/troubleshooting#sign-in-problems).
 
 ### Step 2 — Store the SNMP credential
 
