@@ -64,6 +64,8 @@ FAKE_DOCKER = r'''#!/bin/sh
 #   FAKE_PROJECT_ROWS  rows "name policy status service" the project-wide
 #                   stranded-service inspect returns (unset = no containers)
 #   FAKE_INSPECT_STDERR / FAKE_INSPECT_RC  stderr + exit of that inspect
+#   DOCKER_LOG      append every docker invocation here (detect-only proof)
+[ -n "${DOCKER_LOG:-}" ] && printf '%s\n' "$*" >> "$DOCKER_LOG"
 case "$1" in
   ps)
     svc=$(printf '%s\n' "$@" | sed -n 's/.*service=//p' | head -1)
@@ -139,6 +141,19 @@ FAKE_CURL = r'''#!/bin/sh
 #   FAKE_API_EMPTY  a 200 with an EMPTY body (not a serving api either)
 printf 'CURL %s\n' "$*" >> "$CURL_LOG"
 case "$*" in
+  *correlix-test-topic*)
+    # The ntfy publish — matched FIRST: its body can quote any probe URL.
+    # FAKE_NTFY_429 answers 429 and writes the response
+    # headers (with FAKE_NTFY_RETRY_AFTER) to the -D file, as curl would.
+    if [ -n "${FAKE_NTFY_429:-}" ]; then
+      hf=""; prev=""
+      for a in "$@"; do [ "$prev" = "-D" ] && hf="$a"; prev="$a"; done
+      [ -n "$hf" ] && printf 'HTTP/1.1 429 Too Many Requests\r\nRetry-After: %s\r\n\r\n' \
+        "${FAKE_NTFY_RETRY_AFTER:-0}" > "$hf"
+      printf '429'
+      exit 0
+    fi
+    printf '200' ;;
   */admin/version*)
     if [ -n "${FAKE_API_DOWN:-}" ]; then
       echo "curl: (7) Failed to connect to localhost port 8000: Connection refused" >&2
@@ -898,3 +913,191 @@ def test_stranded_check_never_starts_a_container():
               s.index('if [ "${STRANDED_CHECK:-1}" = "1" ]')]
     assert not re.search(r"\bdkr(_slow)?\s+(start|restart|compose)\b", block), (
         "detect only: an operator's deliberate stop must never be overridden")
+
+
+# ---------------------------------------------------------------------------
+# D4 (owner 2026-12-12): reminders while a page-class problem stands, with
+# ntfy back-off. D3: the watchdog is detect-only. `--test` is never run here
+# (it pages the owner's phone); every push lands in the fake curl's log.
+# ---------------------------------------------------------------------------
+
+STILL_DOWN = "NetOps STILL DOWN"
+
+
+def _remind_state(etc) -> Path:
+    found = sorted(etc.glob("*.remind"))
+    assert found, f"no reminder state written under {etc}: {list(etc.iterdir())}"
+    return found[0]
+
+
+def _read_remind(etc) -> dict:
+    return {k: int(v) for k, v in (
+        ln.split() for ln in _remind_state(etc).read_text().splitlines() if ln.strip())}
+
+
+def _write_remind(etc, **vals) -> None:
+    cur = _read_remind(etc)
+    cur.update(vals)
+    _remind_state(etc).write_text("".join(f"{k} {v}\n" for k, v in cur.items()))
+
+
+def _page_class_outage(tmp_path):
+    """A standing API_UNRESPONSIVE (page-class: the stack itself is down, so
+    only this layer can remind) — first run pages it."""
+    _, etc, _, _, _ = _installed_layout(tmp_path)
+    _seed_api_state(etc, first_fail_ago_s=200, escalated=1)
+    r, curl_log = _run(tmp_path, etc, "page-1", FAKE_API_DOWN=1)
+    assert r.returncode == 1, r.stderr
+    assert "NetOps stack DOWN" in curl_log
+    return etc
+
+
+def test_d4_standing_page_is_reminded_every_interval_and_only_then(tmp_path):
+    import time
+    etc = _page_class_outage(tmp_path)
+    st = _read_remind(etc)
+    assert st["page_since"] > 0 and st["last_page_ok"] > 0, st
+
+    # A minute later: still standing, no transition, no reminder yet.
+    r, curl_log = _run(tmp_path, etc, "page-2", FAKE_API_DOWN=1)
+    assert "NetOps stack DOWN" not in curl_log and STILL_DOWN not in curl_log
+
+    # 31 minutes after the page: exactly one reminder, at high priority,
+    # naming how long it has stood and what.
+    _write_remind(etc, last_page_ok=int(time.time()) - 31 * 60,
+                  page_since=int(time.time()) - 31 * 60)
+    r, curl_log = _run(tmp_path, etc, "page-3", FAKE_API_DOWN=1)
+    assert r.returncode == 1
+    assert STILL_DOWN in curl_log, f"no reminder after 31 min:\n{curl_log}\n{r.stderr}"
+    assert "Priority: high" in curl_log
+    assert "API_UNRESPONSIVE" in curl_log and "(31m)" in curl_log
+    assert "reminder sent" in r.stderr
+
+    # The very next run: the reminder clock restarted — silence.
+    r, curl_log = _run(tmp_path, etc, "page-4", FAKE_API_DOWN=1)
+    assert STILL_DOWN not in curl_log
+
+    # Recovery clears the standing marker (one RECOVERED, as before).
+    r, curl_log = _run(tmp_path, etc, "page-recover")
+    assert r.returncode == 0, r.stderr
+    assert "RECOVERED" in curl_log
+    assert _read_remind(etc)["page_since"] == 0
+
+
+def test_d4_reminder_backs_off_on_429_and_honours_retry_after(tmp_path):
+    import time
+    etc = _page_class_outage(tmp_path)
+    _write_remind(etc, last_page_ok=int(time.time()) - 31 * 60)
+
+    # The reminder meets a 429 with Retry-After 900 s: back off for 900 s
+    # (longer than the 300 s base step).
+    r, curl_log = _run(tmp_path, etc, "rl-1", FAKE_API_DOWN=1,
+                       FAKE_NTFY_429=1, FAKE_NTFY_RETRY_AFTER=900)
+    assert STILL_DOWN in curl_log, "the reminder was attempted"
+    assert "HTTP 429" in r.stderr and "Retry-After 900s" in r.stderr, r.stderr
+    st = _read_remind(etc)
+    now = int(time.time())
+    assert 880 <= st["backoff_until"] - now <= 905, st
+    assert st["backoff_step"] == 300
+    assert now - st["last_page_ok"] >= 31 * 60 - 5, "a refused reminder is not a delivered one"
+
+    # Inside the back-off: NOT attempted at all (never provoke the 429 again).
+    r, curl_log = _run(tmp_path, etc, "rl-2", FAKE_API_DOWN=1, FAKE_NTFY_429=1)
+    assert STILL_DOWN not in curl_log
+    assert "reminder DEFERRED" in r.stderr
+
+    # Back-off over, still rate-limited, no Retry-After: the step doubles.
+    _write_remind(etc, backoff_until=int(time.time()) - 1)
+    r, curl_log = _run(tmp_path, etc, "rl-3", FAKE_API_DOWN=1, FAKE_NTFY_429=1)
+    assert STILL_DOWN in curl_log
+    st = _read_remind(etc)
+    assert st["backoff_step"] == 600, st
+    assert 590 <= st["backoff_until"] - int(time.time()) <= 605, st
+
+    # Server recovered: the overdue reminder goes out and the back-off resets.
+    _write_remind(etc, backoff_until=int(time.time()) - 1)
+    r, curl_log = _run(tmp_path, etc, "rl-4", FAKE_API_DOWN=1)
+    assert STILL_DOWN in curl_log
+    st = _read_remind(etc)
+    assert st["backoff_step"] == 0 and st["backoff_until"] == 0, st
+    assert int(time.time()) - st["last_page_ok"] < 60
+
+
+def test_d4_backoff_is_capped(tmp_path):
+    import time
+    etc = _page_class_outage(tmp_path)
+    _write_remind(etc, last_page_ok=int(time.time()) - 31 * 60,
+                  backoff_step=6000, backoff_until=0)
+    r, _ = _run(tmp_path, etc, "cap", FAKE_API_DOWN=1, FAKE_NTFY_429=1)
+    assert _read_remind(etc)["backoff_step"] == 7200
+
+
+def test_d4_non_page_critical_is_not_reminded(tmp_path):
+    """A dead tier-2 service pages once on its transition, and is not reminded."""
+    import time
+    _, etc, _, _, _ = _installed_layout(tmp_path)
+    r, curl_log = _run(tmp_path, etc, "t2-1", FAKE_DOWN_SVC="syslog-ng")
+    assert r.returncode == 1 and "NetOps stack DOWN" in curl_log
+    _write_remind(etc, last_page_ok=int(time.time()) - 3 * 3600)
+    r, curl_log = _run(tmp_path, etc, "t2-2", FAKE_DOWN_SVC="syslog-ng")
+    assert STILL_DOWN not in curl_log
+    assert _read_remind(etc)["page_since"] == 0
+
+
+def test_d4_reminders_can_be_disabled(tmp_path):
+    import time
+    etc = _page_class_outage(tmp_path)
+    _write_remind(etc, last_page_ok=int(time.time()) - 31 * 60)
+    r, curl_log = _run(tmp_path, etc, "off", FAKE_API_DOWN=1,
+                       WATCHDOG_REMIND_INTERVAL_S=0)
+    assert STILL_DOWN not in curl_log
+
+
+def test_d4_page_class_covers_the_page_conditions():
+    s = WATCHDOG.read_text()
+    block = s[s.index("problem_is_page_class() {"):]
+    block = block[:block.index("\n}\n")]
+    for needle in ("ENGINE_NOT_CONSUMING", "log ingest stalled", "CLICKHOUSE_UNREACHABLE",
+                   "ALERT_DELIVERY_BROKEN", "PLATFORM_ALERTS_UNROUTED",
+                   "API_UNRESPONSIVE", '"dashboard "'):
+        assert needle in block, f"page-class lost {needle}"
+    assert "not running" not in block, "a dead tier-2 service must not be reminded"
+
+
+_MUTATING_DOCKER = re.compile(
+    r"\b(dkr|dkr_slow|docker)\s+(start|restart|stop|kill|rm|up|down|pause|"
+    r"unpause|update|run|create|compose)\b")
+
+
+def test_d3_watchdog_never_starts_restarts_or_stops_anything_statically():
+    """D3 (owner 2026-12-12): the watchdog stays DETECT-ONLY. No executable line
+    may invoke a docker verb that changes a container's state. Comments and the
+    operator-facing 'Fix: docker start <name>' advice strings are not calls."""
+    offenders = []
+    for n, raw in enumerate(WATCHDOG.read_text().splitlines(), 1):
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        # Drop double-quoted literals that contain no (unescaped) command
+        # substitution: they are messages, not calls.
+        code = re.sub(r'"(?:[^"\\]|\\.)*"',
+                      lambda m: m.group(0) if "$(" in m.group(0).replace("\\$(", "")
+                      else '""', line)
+        if _MUTATING_DOCKER.search(code):
+            offenders.append(f"{n}: {raw.strip()}")
+    assert not offenders, "watchdog must stay detect-only:\n" + "\n".join(offenders)
+
+
+def test_d3_watchdog_issues_only_read_only_docker_calls_during_an_outage(tmp_path):
+    """Runtime proof: a stack with a dead service, a dead api and a stranded
+    container — every docker call the watchdog makes is a read."""
+    _, etc, _, _, _ = _installed_layout(tmp_path)
+    _seed_api_state(etc, first_fail_ago_s=200, escalated=1)
+    dlog = tmp_path / "docker.log"
+    r, _ = _run(tmp_path, etc, "d3", FAKE_API_DOWN=1, FAKE_DOWN_SVC="correlation",
+                FAKE_PROJECT_ROWS=_VMAUTH_EXITED, DOCKER_LOG=str(dlog))
+    assert r.returncode == 1
+    verbs = {ln.split()[0] for ln in dlog.read_text().splitlines() if ln.strip()}
+    assert verbs, "the fake docker was never called"
+    assert verbs <= {"ps", "inspect", "exec", "logs", "info", "version", "stats"}, (
+        f"the watchdog issued a non-read docker verb: {sorted(verbs)}")
