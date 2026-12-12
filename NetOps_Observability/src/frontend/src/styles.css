@@ -2602,7 +2602,6 @@ code, kbd, pre, .mono, td.mono {
   border: 1px dashed var(--accent-ring); background: var(--accent-soft);
 }
 .iq-note { margin: 0; font-size: 14px; line-height: 1.5; color: var(--muted); }
-.iq-note kbd { font-family: var(--font-mono); font-size: 14px; background: var(--panel); border: 1px solid var(--panel-border); border-radius: 4px; padding: 0 5px; }
 @media (prefers-reduced-motion: reduce) { .iq-q { transition: none; } }
 
 /* When the assistant bubble wraps a grounded card, strip the bubble's own chrome

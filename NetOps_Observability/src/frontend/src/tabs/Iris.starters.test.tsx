@@ -169,7 +169,7 @@ describe("See what you can ask", () => {
 
   it("opens the catalogue of question types in place of the welcome, heading focused", async () => {
     const cat = await openCatalogue();
-    expect(within(cat).getByRole("heading", { level: 2, name: "What you can ask Iris" })).toBe(document.activeElement);
+    expect(within(cat).getByRole("heading", { level: 2, name: "What you can ask" })).toBe(document.activeElement);
     const groups = within(cat).getAllByRole("heading", { level: 3 }).map((h) => h.textContent?.trim());
     expect(groups).toEqual([
       "Problems & cases", "Devices & interfaces", "Routing (BGP, OSPF)",
@@ -206,7 +206,7 @@ describe("See what you can ask", () => {
     const cat = await screen.findByTestId("iris-question-catalogue");
     expect(within(cat).queryByText("Which BGP sessions are down right now?")).toBeNull();
     expect(within(cat).queryByText("What changed in the last hour?")).toBeNull();
-    expect(within(cat).getByText(/natural-language questions feature in your licence/)).toBeTruthy();
+    expect(within(cat).getByText(/natural-language questions in your licence/)).toBeTruthy();
   });
 
   it("Back to chat and Escape both close it", async () => {

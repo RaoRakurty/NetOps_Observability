@@ -56,7 +56,7 @@ test("See what you can ask opens the catalogue of question types and asks from i
   await panel.getByRole("button", { name: /See what you can ask/ }).click();
 
   const cat = panel.getByTestId("iris-question-catalogue");
-  await expect(cat.getByRole("heading", { level: 2, name: "What you can ask Iris" })).toBeFocused();
+  await expect(cat.getByRole("heading", { level: 2, name: "What you can ask" })).toBeFocused();
   await expect(cat.getByRole("heading", { level: 3 })).toHaveText([
     "Problems & cases", "Devices & interfaces", "Routing (BGP, OSPF)",
     "Traffic & flows", "Changes & config", "Correlix setup & integrations",
@@ -95,5 +95,5 @@ test("without data questions the second starter is the top incident and data typ
   await panel.getByRole("button", { name: /See what you can ask/ }).click();
   const cat = panel.getByTestId("iris-question-catalogue");
   await expect(cat.getByText("Which BGP sessions are down right now?")).toHaveCount(0);
-  await expect(cat.getByText(/natural-language questions feature in your licence/)).toBeVisible();
+  await expect(cat.getByText(/natural-language questions in your licence/)).toBeVisible();
 });

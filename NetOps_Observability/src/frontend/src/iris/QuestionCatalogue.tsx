@@ -47,7 +47,7 @@ export default function QuestionCatalogue({ nlquery, onAsk, onFill, onClose }: Q
     <section className="iq-catalogue" aria-labelledby="iq-title" data-testid="iris-question-catalogue"
       onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); onClose(); } }}>
       <div className="iq-head">
-        <h2 id="iq-title" className="iq-title" tabIndex={-1} ref={headingRef}>What you can ask Iris</h2>
+        <h2 id="iq-title" className="iq-title" tabIndex={-1} ref={headingRef}>What you can ask</h2>
         <button type="button" className="iq-back" onClick={onClose}>
           <Icon name="chevron-left" size={16} /> Back to chat
         </button>
@@ -86,13 +86,11 @@ export default function QuestionCatalogue({ nlquery, onAsk, onFill, onClose }: Q
           </section>
         ))}
       </div>
+      {/* Why some types are missing, said once. The "/" commands are already
+          announced under the question box, so they are not repeated here. */}
       {!nlquery && (
-        <p className="iq-note">
-          Questions about device metrics, BGP state, flows by device and changes need the
-          natural-language questions feature in your licence, so they are not listed here.
-        </p>
+        <p className="iq-note">Device, BGP, flow and change questions need natural-language questions in your licence.</p>
       )}
-      <p className="iq-note">Type <kbd>/</kbd> in the question box for quick commands.</p>
     </section>
   );
 }
