@@ -154,6 +154,18 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
   sideways scroll at 1440 px; IS-IS Init and the OSPF stuck states hint at the usual causes. No
   topology or graph view was added. The BGP tab is PR 2.
 
+#### Security — Go toolchain 1.26.11 → 1.26.12 (net/http advisories)
+- **The API, the mock NMS / ServiceNow images and the graphical installer now build on Go 1.26.12**,
+  which fixes three standard-library advisories govulncheck reported as reachable from our HTTP
+  clients and handlers (e.g. the egress transport and prober, NetBox discovery, the WebSocket
+  upgrade): **GO-2026-7049** / CVE-2026-97053 (`net/http`: an HTTPS-proxy HTTP/2 connection pooled
+  under the target's authority), **GO-2026-7051** / CVE-2026-97044 (`net/http`: excessive CPU in IDNA
+  processing) and **GO-2026-7052** / CVE-2026-97047 (`net/http/httputil`: excessive CPU in
+  `ReverseProxy` forwarding many trailers). Patch release; build-environment change only. The same
+  advisories also name `golang.org/x/net` < v0.64.0 (`idna`, `http2`); Correlix imports only its
+  `ipv4` and `icmp` packages, govulncheck reports no reachable x/net symbol, and the module stays at
+  v0.62.0. The `netops-api` compliance evaluation was re-run against the new build (PASS).
+
 #### Licensing — compliance records pruned to what ships (PQC clean-up)
 - **The source-offer pin table, the retained source archives and the licence reviews now describe
   only what a Correlix image carries.** The nginx 1.27-era pins (`geoip`, `gettext` 0.22.5,
