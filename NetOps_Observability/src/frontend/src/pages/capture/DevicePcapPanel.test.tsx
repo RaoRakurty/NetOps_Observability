@@ -26,6 +26,7 @@ const pcapDelete = vi.fn();
 const pcapDownload = vi.fn();
 const portInterfaces = vi.fn();
 const permissions = vi.fn();
+const metricsQuery = vi.fn();
 
 vi.mock("../../services/api", () => ({
   api: {
@@ -36,6 +37,7 @@ vi.mock("../../services/api", () => ({
     pcapDownload: (...a: unknown[]) => pcapDownload(...a),
     portInterfaces: (...a: unknown[]) => portInterfaces(...a),
     permissions: (...a: unknown[]) => permissions(...a),
+    metricsQuery: (...a: unknown[]) => metricsQuery(...a),
   },
 }));
 
@@ -84,7 +86,9 @@ function fillForm(over: { iface?: string; packets?: string; filter?: string } = 
 const startBtn = () => screen.getByRole("button", { name: /Start a packet capture/i });
 
 beforeEach(() => {
-  for (const m of [pcapList, pcapStart, pcapCapture, pcapDelete, pcapDownload, portInterfaces, permissions]) m.mockReset();
+  for (const m of [pcapList, pcapStart, pcapCapture, pcapDelete, pcapDownload, portInterfaces, permissions, metricsQuery]) m.mockReset();
+  // No IF-MIB interfaces by default: the picker falls back to the port inventory / free text.
+  metricsQuery.mockResolvedValue({ status: "success", data: { resultType: "vector", result: [] } });
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
@@ -136,11 +140,10 @@ describe("the capture list", () => {
     expect(screen.getByText("Nothing to download")).toBeTruthy();
   });
 
-  it("says an empty list means nothing was captured, not that the link is quiet", async () => {
+  it("says plainly when no capture has run", async () => {
     ok([]);
     render(<DevicePcapPanel device={DEVICE} />);
-    expect(await screen.findByText(/No packet capture has been run on this device yet/)).toBeTruthy();
-    expect(screen.getByText(/not that the interface is quiet/)).toBeTruthy();
+    expect(await screen.findByText("No capture has run on this device.")).toBeTruthy();
   });
 
   it("renders the status line as a polite live region", async () => {
@@ -157,7 +160,7 @@ describe("client-side guardrails refuse before the wire", () => {
     ok([]);
     pcapStart.mockResolvedValue({ capture_id: "cap-new", status: "running", expires_at: "2026-09-01T13:00:00Z" });
     render(<DevicePcapPanel device={DEVICE} />);
-    await screen.findByText(/No packet capture has been run/);
+    await screen.findByText(/No capture has run on this device/);
     fillForm();
     const slider = screen.getByLabelText(/Capture duration in seconds/i) as HTMLInputElement;
     expect(slider.min).toBe("1");
@@ -174,7 +177,7 @@ describe("client-side guardrails refuse before the wire", () => {
   it("refuses 10 001 packets without POSTing", async () => {
     ok([]);
     render(<DevicePcapPanel device={DEVICE} />);
-    await screen.findByText(/No packet capture has been run/);
+    await screen.findByText(/No capture has run on this device/);
     fillForm({ packets: "10001" });
     fireEvent.click(startBtn());
     await waitFor(() => expect(screen.getByText(/A capture may collect 1-10,000 packets/)).toBeTruthy());
@@ -184,7 +187,7 @@ describe("client-side guardrails refuse before the wire", () => {
   it("refuses a filter injection (`; rm -rf`) inline and never POSTs it", async () => {
     ok([]);
     render(<DevicePcapPanel device={DEVICE} />);
-    await screen.findByText(/No packet capture has been run/);
+    await screen.findByText(/No capture has run on this device/);
     fillForm({ filter: "; rm -rf" });
     // The refusal is live — it shows before the operator even clicks Start.
     await waitFor(() => expect(screen.getByText(/Shell metacharacters are not allowed/)).toBeTruthy());
@@ -199,7 +202,7 @@ describe("starting a capture", () => {
     ok([]);
     pcapStart.mockResolvedValue({ capture_id: "cap-new", status: "running", expires_at: "2026-09-01T13:00:00Z" });
     render(<DevicePcapPanel device={DEVICE} />);
-    await screen.findByText(/No packet capture has been run/);
+    await screen.findByText(/No capture has run on this device/);
     fillForm({ iface: "ge-0/0/0", packets: "500", filter: "host 10.0.0.1 and port 179" });
     fireEvent.change(screen.getByLabelText(/Capture duration in seconds/i), { target: { value: "30" } });
     fireEvent.click(startBtn());
@@ -217,7 +220,7 @@ describe("starting a capture", () => {
     ok([]);
     pcapStart.mockResolvedValue({ capture_id: "cap-new", status: "running", expires_at: "2026-09-01T13:00:00Z" });
     render(<DevicePcapPanel device={DEVICE} />);
-    await screen.findByText(/No packet capture has been run/);
+    await screen.findByText(/No capture has run on this device/);
     fillForm();
     fireEvent.click(startBtn());
     await waitFor(() => expect(pcapStart).toHaveBeenCalledTimes(1));
@@ -230,7 +233,7 @@ describe("starting a capture", () => {
     ok([]);
     pcapStart.mockRejectedValue(new Error("409 Conflict: "));
     render(<DevicePcapPanel device={DEVICE} />);
-    await screen.findByText(/No packet capture has been run/);
+    await screen.findByText(/No capture has run on this device/);
     fillForm();
     fireEvent.click(startBtn());
     expect(await screen.findByText(RUNNING_MESSAGE)).toBeTruthy();
@@ -240,7 +243,7 @@ describe("starting a capture", () => {
     ok([]);
     pcapStart.mockRejectedValue(new Error('400 Bad Request: {"error":"duration_s must be between 1 and 60"}'));
     render(<DevicePcapPanel device={DEVICE} />);
-    await screen.findByText(/No packet capture has been run/);
+    await screen.findByText(/No capture has run on this device/);
     fillForm();
     fireEvent.click(startBtn());
     expect(await screen.findByText("duration_s must be between 1 and 60")).toBeTruthy();
@@ -250,7 +253,7 @@ describe("starting a capture", () => {
     ok([]);
     pcapStart.mockRejectedValue(new Error("403 Forbidden: "));
     render(<DevicePcapPanel device={DEVICE} />);
-    await screen.findByText(/No packet capture has been run/);
+    await screen.findByText(/No capture has run on this device/);
     fillForm();
     fireEvent.click(startBtn());
     expect(await screen.findByText(NO_PERMISSION_MESSAGE)).toBeTruthy();
@@ -378,7 +381,8 @@ describe("polling — bounded, and it stops", () => {
     // The row still says what the DEVICE last said. Rewriting it to `failed`
     // to stop the effect re-arming made one 502 show a running capture as
     // Failed for good and hid the download for the file that did complete.
-    expect(screen.getByText("Running")).toBeTruthy();
+    const row = screen.getByRole("table", { name: /Packet captures for/ }).querySelector("tbody tr");
+    expect(row?.textContent).toContain("Running");
     expect(screen.queryByText("Failed")).toBeNull();
 
     // And the polling still stops — the effect is not re-armed.
@@ -408,7 +412,7 @@ describe("interface picker", () => {
       total: 2,
     });
     render(<DevicePcapPanel device={DEVICE} />);
-    await screen.findByText(/No packet capture has been run/);
+    await screen.findByText(/No capture has run on this device/);
     await waitFor(() => expect(screen.getByRole("option", { name: "Gi0/0/1" })).toBeTruthy());
     expect(screen.getByRole("option", { name: "Gi0/0/2 — to-spine1" })).toBeTruthy();
     // With a picker there is no free-text field and no vendor hint.
@@ -418,8 +422,138 @@ describe("interface picker", () => {
   it("falls back to a free-text field carrying the vendor's naming hint", async () => {
     ok([]);
     render(<DevicePcapPanel device={DEVICE} />);
-    await screen.findByText(/No packet capture has been run/);
+    await screen.findByText(/No capture has run on this device/);
     expect(screen.getByPlaceholderText("GigabitEthernet0/0/1")).toBeTruthy();
     expect(screen.getByText(/Type the interface name exactly as the device reports it/)).toBeTruthy();
+  });
+});
+
+// ── 2026-12-12: per-interface entry point, capability, redesign ────────────
+
+const CAP_OK = { supported: true, filter_supported: true, platform: "Cisco IOS-XE", supported_platforms: ["Arista EOS", "Cisco IOS-XE"] };
+
+describe("pre-filled from the Interfaces tab", () => {
+  it("opens with the chosen interface and POSTs it", async () => {
+    pcapList.mockResolvedValue({ items: [], capability: CAP_OK });
+    permissions.mockResolvedValue({ role: "operator", permissions: { infrastructure: 2 } });
+    portInterfaces.mockResolvedValue({ interfaces: [] });
+    pcapStart.mockResolvedValue({ capture_id: "cap-new", status: "running", expires_at: "2026-09-01T13:00:00Z" });
+    render(<DevicePcapPanel device={DEVICE} initialInterface="GigabitEthernet2" />);
+    await screen.findByText(/No capture has run on this device/);
+    // The chosen interface is selectable even before any inventory names it.
+    expect((screen.getByLabelText("Interface to capture on") as HTMLSelectElement).value).toBe("GigabitEthernet2");
+    expect(screen.getByText("Chosen from the Interfaces tab.")).toBeTruthy();
+    expect(screen.getByTestId("pcap-summary").textContent).toContain("GigabitEthernet2");
+    fireEvent.click(startBtn());
+    await waitFor(() => expect(pcapStart).toHaveBeenCalledTimes(1));
+    expect(pcapStart.mock.calls[0][1]).toEqual({ interface: "GigabitEthernet2", duration_s: 15, max_packets: 1000 });
+  });
+
+  it("still validates a pre-filled interface — a bad name never leaves the browser", async () => {
+    pcapList.mockResolvedValue({ items: [], capability: CAP_OK });
+    permissions.mockResolvedValue({ role: "operator", permissions: { infrastructure: 2 } });
+    portInterfaces.mockResolvedValue({ interfaces: [] });
+    render(<DevicePcapPanel device={DEVICE} initialInterface="Gi1;reload" />);
+    await screen.findByText(/No capture has run on this device/);
+    fireEvent.click(startBtn());
+    expect(await screen.findByText(/not a valid interface name/)).toBeTruthy();
+    expect(pcapStart).not.toHaveBeenCalled();
+  });
+
+  it("offers the device's IF-MIB interfaces (by device id) in the picker", async () => {
+    ok([]);
+    metricsQuery.mockImplementation((q: string) => Promise.resolve({
+      status: "success",
+      data: {
+        resultType: "vector",
+        result: q.startsWith("device_if_oper_status")
+          ? [{ metric: { device: "leaf1", ifName: "Ethernet1", ifAlias: "uplink" }, value: [0, "1"] }]
+          : [],
+      },
+    }));
+    render(<DevicePcapPanel device={DEVICE} />);
+    await screen.findByText(/No capture has run on this device/);
+    await waitFor(() => expect(screen.getByRole("option", { name: "Ethernet1 — uplink" })).toBeTruthy());
+    expect(metricsQuery.mock.calls[0][0]).toBe('device_if_oper_status{device="leaf1"}');
+  });
+});
+
+describe("capability — only where a capture can run", () => {
+  it("a platform with no capture commands gets the reason and no Start button", async () => {
+    pcapList.mockResolvedValue({
+      items: [DONE],
+      capability: { supported: false, filter_supported: false, platform: "Cisco SD-WAN vEdge (Viptela OS)", supported_platforms: ["Arista EOS", "Cisco IOS-XE", "Cisco NX-OS", "Juniper Junos"] },
+    });
+    permissions.mockResolvedValue({ role: "operator", permissions: { infrastructure: 2 } });
+    portInterfaces.mockResolvedValue({ interfaces: [] });
+    render(<DevicePcapPanel device={DEVICE} />);
+    const msg = await screen.findByTestId("pcap-unsupported");
+    expect(msg.textContent).toBe(
+      "Packet capture is not available for Cisco SD-WAN vEdge (Viptela OS) yet. " +
+      "It is available today for Arista EOS, Cisco IOS-XE, Cisco NX-OS and Juniper Junos.",
+    );
+    expect(screen.queryByRole("button", { name: /Start a packet capture/i })).toBeNull();
+    // History stays readable.
+    expect(screen.getByText("cap-done")).toBeTruthy();
+  });
+
+  it("a platform that cannot filter disables the filter step and says why", async () => {
+    pcapList.mockResolvedValue({ items: [], capability: { ...CAP_OK, filter_supported: false } });
+    permissions.mockResolvedValue({ role: "operator", permissions: { infrastructure: 2 } });
+    portInterfaces.mockResolvedValue({ interfaces: [] });
+    render(<DevicePcapPanel device={DEVICE} />);
+    await screen.findByText(/No capture has run on this device/);
+    expect((screen.getByPlaceholderText("host 10.0.0.1 and port 179") as HTMLInputElement).disabled).toBe(true);
+    expect(screen.getByText(/This platform cannot filter a capture/)).toBeTruthy();
+  });
+
+  it("the feature-off card says what enables it — the switch and a capture login", async () => {
+    pcapList.mockRejectedValue(new Error("404 Not Found: "));
+    permissions.mockResolvedValue({ role: "operator", permissions: { infrastructure: 2 } });
+    portInterfaces.mockResolvedValue({ interfaces: [] });
+    render(<DevicePcapPanel device={DEVICE} />);
+    const card = await screen.findByTestId("pcap-off");
+    expect(card.textContent).toContain("Packet capture is off.");
+    expect(card.textContent).toContain("capture login");
+    expect(card.textContent).toContain("Platform › Features");
+  });
+});
+
+describe("the redesigned form", () => {
+  it("numbers the four steps in order", async () => {
+    ok([]);
+    render(<DevicePcapPanel device={DEVICE} />);
+    await screen.findByText(/No capture has run on this device/);
+    const steps = Array.from(document.querySelectorAll(".pcap-step-t")).map((h) => h.textContent);
+    expect(steps).toEqual(["Step 1: Interface", "Step 2: Filter (optional)", "Step 3: Limits", "Step 4: Start"]);
+  });
+
+  it("drops a field's refusal once the operator edits it", async () => {
+    ok([]);
+    render(<DevicePcapPanel device={DEVICE} />);
+    await screen.findByText(/No capture has run on this device/);
+    fillForm({ packets: "10001" });
+    fireEvent.click(startBtn());
+    expect(await screen.findByText(/A capture may collect 1-10,000 packets/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText(/Max packets/i), { target: { value: "500" } });
+    expect(screen.queryByText(/A capture may collect 1-10,000 packets/)).toBeNull();
+  });
+
+  it("shows a live card with progress for a capture started here", async () => {
+    pcapList.mockResolvedValueOnce({ items: [], capability: CAP_OK })
+      .mockResolvedValue({ items: [{ ...RUNNING, capture_id: "cap-new", started_at: new Date().toISOString() }], capability: CAP_OK });
+    permissions.mockResolvedValue({ role: "operator", permissions: { infrastructure: 2 } });
+    portInterfaces.mockResolvedValue({ interfaces: [] });
+    pcapStart.mockResolvedValue({ capture_id: "cap-new", status: "running", expires_at: "2026-09-01T13:00:00Z" });
+    pcapCapture.mockResolvedValue({ ...RUNNING, capture_id: "cap-new" });
+    render(<DevicePcapPanel device={DEVICE} />);
+    await screen.findByText(/No capture has run on this device/);
+    fillForm();
+    fireEvent.click(startBtn());
+    const live = await screen.findByTestId("pcap-live");
+    expect(live.textContent).toContain("GigabitEthernet0/0/1");
+    expect(live.textContent).toContain("stops at 15 s or 1,000 packets");
+    expect(screen.getByRole("progressbar", { name: "Capture time used" })).toBeTruthy();
+    expect((startBtn() as HTMLButtonElement).disabled).toBe(true);
   });
 });

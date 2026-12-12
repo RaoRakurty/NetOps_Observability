@@ -230,7 +230,7 @@ A request without a credential is refused with `401` and the body `{"error":"mis
 
 | Method | Path | What it does |
 |---|---|---|
-| `GET` | `/api/devices/&#123;id&#125;/pcap` | List a device's captures, newest first (infrastructure:read; 404 outside the caller's tenant) |
+| `GET` | `/api/devices/&#123;id&#125;/pcap` | List a device's captures, newest first, plus `capability` — whether this device's platform has a capture command set (`supported`, `filter_supported`, `platform`, `supported_platforms`) (infrastructure:read; 404 outside the caller's tenant) |
 | `POST` | `/api/devices/&#123;id&#125;/pcap` | Start a bounded on-device packet capture on one interface (infrastructure:write; 202 + capture id, 409 when one is already running, 400 naming the bound on a guardrail breach) |
 | `DELETE` | `/api/devices/&#123;id&#125;/pcap/&#123;capture_id&#125;` | Delete a capture and its sealed blob (infrastructure:write; audited) |
 | `GET` | `/api/devices/&#123;id&#125;/pcap/&#123;capture_id&#125;` | One capture's status: running \| stored \| failed, with packets, bytes and the filter it ran with |

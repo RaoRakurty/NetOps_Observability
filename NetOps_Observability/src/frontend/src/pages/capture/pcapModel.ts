@@ -24,7 +24,7 @@
 //    is device- and operator-authored; these helpers return DATA only and every
 //    consumer renders it as an escaped React text node.
 
-import type { PcapCapture, PcapStartRequest, PcapStatus } from "../../services/api";
+import type { PcapCapability, PcapCapture, PcapStartRequest, PcapStatus } from "../../services/api";
 import { classifyError, fmtBytes } from "../config/configModel";
 import type { Tone } from "../config/configModel";
 
@@ -334,12 +334,72 @@ export function fmtFilter(f: string | undefined): string {
   return s === "" ? "no filter (all traffic)" : s;
 }
 
+/** How long a capture ran (or has run so far), in plain words: "15 s", "1 min 4 s". */
+export function fmtElapsed(startedAt: string | undefined, endedAt: string | null | undefined, now: number = Date.now()): string {
+  const a = Date.parse(String(startedAt ?? ""));
+  const b = endedAt ? Date.parse(endedAt) : now;
+  if (!Number.isFinite(a) || !Number.isFinite(b) || b < a) return "—";
+  const s = Math.round((b - a) / 1000);
+  if (s < 60) return `${s} s`;
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return r === 0 ? `${m} min` : `${m} min ${r} s`;
+}
+
+// ── capability: can THIS device capture at all? ────────────────────────────
+
+/**
+ * What the console may offer for one device. Decided from the SERVER's answer
+ * (the list response's `capability`), never from a vendor list kept here:
+ *  · "off"         — the feature is switched off (404/501 on the list)
+ *  · "unsupported" — the platform has no capture command set; no Start is offered
+ *  · "unknown"     — the list could not be read; no Start is offered
+ *  · "ready"       — a capture can be started
+ * An older server that sends no capability is treated as "ready": the server's
+ * own refusal still stands behind the button, exactly as before.
+ */
+export type CaptureAvailability = "off" | "unsupported" | "unknown" | "ready";
+
+export function availabilityOf(cap: PcapCapability | undefined | null): CaptureAvailability {
+  if (!cap || typeof cap.supported !== "boolean") return "ready";
+  return cap.supported ? "ready" : "unsupported";
+}
+
+/** "a, b and c" — the supported-platform list in a sentence. */
+function andList(xs: string[]): string {
+  const v = xs.filter((x) => x.trim() !== "");
+  if (v.length <= 1) return v.join("");
+  return `${v.slice(0, -1).join(", ")} and ${v[v.length - 1]}`;
+}
+
+/** The platform's name for a sentence: the server's label, else the device's own vendor/model. */
+export function platformLabel(cap: PcapCapability | undefined | null, vendor?: string, model?: string): string {
+  const fromServer = String(cap?.platform ?? "").trim();
+  if (fromServer) return fromServer;
+  const own = [vendor, model].map((x) => String(x ?? "").trim()).filter(Boolean).join(" ");
+  return own || "this device's platform";
+}
+
+/** The calm reason an unsupported device gets, naming what CAN capture today. */
+export function unsupportedMessage(cap: PcapCapability | undefined | null, vendor?: string, model?: string): string {
+  const head = `Packet capture is not available for ${platformLabel(cap, vendor, model)} yet.`;
+  const list = andList(cap?.supported_platforms ?? []);
+  return list ? `${head} It is available today for ${list}.` : head;
+}
+
+export const FILTER_UNSUPPORTED_MESSAGE =
+  "This platform cannot filter a capture, so it records everything on the interface. Leave the filter empty.";
+
+export const CAPABILITY_UNKNOWN_MESSAGE =
+  "Packet capture could not be checked for this device just now, so no capture is offered. Try again shortly.";
+
 // ── failure classification ──────────────────────────────────────────────────
 
 export const FEATURE_LABEL = "Packet capture"; // its switch on the Features page
 export const FEATURE_OFF_MESSAGE = "Packet capture is off";
 export const FEATURE_OFF_HINT =
-  "Turn it on to capture packets on a device interface on request and download the .pcap file.";
+  "Turn it on to capture packets on a device interface on request and download the .pcap file. " +
+  "Captures also need a capture login for the device.";
 export const NO_PERMISSION_MESSAGE =
   "You do not have permission to do that — this action needs infrastructure write access.";
 export const RUNNING_MESSAGE =
