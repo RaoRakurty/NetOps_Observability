@@ -57,9 +57,11 @@ func hybridGroups() []tls.CurveID {
 	return []tls.CurveID{tls.X25519MLKEM768, tls.SecP256r1MLKEM768, tls.SecP384r1MLKEM1024}
 }
 
-// classicalGroups are the classical ECDH groups: X25519 (fast, constant-time)
-// then the NIST P-curves. They stay in every policy as the fallback for peers
-// that do not speak a hybrid (hybrid-PREFERRED, never hybrid-only).
+// classicalGroups are the classical ECDH groups: X25519 and the NIST P-curves
+// P-256 and P-384. They stay in every policy as the fallback for peers that do not
+// speak a hybrid (hybrid-PREFERRED, never hybrid-only). This is a SET, not a
+// ranking. The negotiated classical group is chosen by Go's order (see
+// secureCurves), and since Go 1.26.12 that order puts P-384 first.
 func classicalGroups() []tls.CurveID {
 	return []tls.CurveID{tls.X25519, tls.CurveP256, tls.CurveP384}
 }
@@ -74,9 +76,24 @@ func classicalGroups() []tls.CurveID {
 // allow-list intersected with Go's own default set, and the choice follows Go's
 // fixed internal order. As a TLS 1.3 SERVER Go picks, among groups both sides
 // support, a PQ hybrid first (even at the cost of a HelloRetryRequest), then one
-// the client already sent a key share for, then its fixed order
-// (X25519MLKEM768, SecP256r1MLKEM768, SecP384r1MLKEM1024, X25519, P-256, P-384).
-// As a CLIENT it sends an X25519MLKEM768 share plus an X25519 fallback share.
+// the client already sent a key share for, then its fixed order. As a CLIENT it
+// sends a key share for the first group in that order, and for X25519MLKEM768 it
+// also sends a standalone X25519 fallback share (we set CurvePreferences
+// explicitly, so Go's default-only P-384 fallback share does not apply).
+//
+// Go 1.26.12 CHANGED THE CLASSICAL ORDER (crypto/tls defaults.go,
+// GODEBUG tlsdemote256ecc). Up to 1.26.11 it was X25519, P-256, P-384, P-521.
+// From 1.26.12 it is P-384, P-521, X25519, P-256, so the order we inherit is
+// X25519MLKEM768, SecP256r1MLKEM768, SecP384r1MLKEM1024, P-384, X25519, P-256.
+// Hybrid mode is unaffected because X25519MLKEM768 still comes first. With
+// TLS_PQ_KEX=deferred, a TLS 1.3 handshake between two of our endpoints now
+// negotiates P-384 instead of X25519, and a TLS 1.2 handshake does the same. We
+// leave Go's choice alone on purpose. Setting the order back would need
+// GODEBUG=tlsdemote256ecc=0, which applies to the whole process and undoes an
+// upstream hardening for every TLS client in the binary, including the ones
+// tlsconfig does not build. P-384 is the stronger classical group, and the
+// deferred guarantee was never "X25519": it is "no ML-KEM group, and every
+// classical peer still connects". The tests check exactly that.
 //
 // Two consequences worth knowing (verified against Go 1.26 crypto/tls):
 //   - Because the list is intersected with Go's default set, GODEBUG=tlsmlkem=0

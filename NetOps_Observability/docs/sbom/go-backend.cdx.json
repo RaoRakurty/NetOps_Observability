@@ -1,10 +1,10 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:e66b776c-06c9-5926-a1c6-3bdecc435335",
+  "serialNumber": "urn:uuid:ea2f4c26-6d67-50e9-9172-03e30fda6758",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-02T05:04:38+00:00",
+    "timestamp": "2026-12-10T03:23:26+00:00",
     "tools": {
       "components": [
         {
@@ -16,9 +16,9 @@
     },
     "component": {
       "type": "application",
-      "bom-ref": "correlix@2026.12.02-g6dab1298#go-backend",
+      "bom-ref": "correlix@2026.12.10-g41df8625#go-backend",
       "name": "correlix",
-      "version": "2026.12.02-g6dab1298",
+      "version": "2026.12.10-g41df8625",
       "description": "Correlix \u2014 go-backend dependency inventory"
     },
     "properties": [
@@ -119,10 +119,10 @@
     },
     {
       "type": "platform",
-      "bom-ref": "pkg:golang/go@1.26.11",
+      "bom-ref": "pkg:golang/go@1.26.12",
       "name": "go",
-      "version": "1.26.11",
-      "purl": "pkg:golang/go@1.26.11",
+      "version": "1.26.12",
+      "purl": "pkg:golang/go@1.26.12",
       "description": "Go toolchain the backend is built with",
       "properties": [
         {
@@ -135,7 +135,7 @@
         },
         {
           "name": "correlix:go.mod:toolchain",
-          "value": "1.26.11"
+          "value": "1.26.12"
         }
       ]
     },

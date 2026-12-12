@@ -295,6 +295,10 @@ Notes:
   `TLS_PQ_KEX`, not GODEBUG: it is the documented, logged path.
 - FIPS 140-3 mode (`GODEBUG=fips140=on|only`) keeps all three hybrids; Go only
   drops the non-approved `X25519`.
+- Which classical group a deferred handshake lands on is Go's choice, not ours.
+  Since Go 1.26.12, two Correlix endpoints negotiate **P-384**, where they used to
+  negotiate `X25519`. A peer that offers only `X25519` or only P-256 still
+  connects. Expect `secp384r1` in a capture; it does not mean something is wrong.
 - Go clients built outside `tlsconfig` (notification e-mail, ticketing, egress,
   the tlsprobe sweep, …) use Go's own defaults, which already include the
   hybrids; `TLS_PQ_KEX` does not reach them (`GODEBUG=tlsmlkem=0` would).
