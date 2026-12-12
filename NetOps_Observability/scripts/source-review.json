@@ -165,7 +165,7 @@
       "rationale": "Not a work at all. The apk database record the image carries reads T:'virtual meta package', S:0, I:0, L: empty, and carries NO F:/R: lines — the package installs zero files. It is the `apk add --virtual .python-rundeps` marker the upstream python:3.12-alpine build uses to pin the shared libraries CPython links (its D: line lists so:libbz2, so:libssl, so:libsqlite3 …), each of which is inventoried and evaluated in its own right. A package that distributes no bytes can carry no corresponding-source obligation; the obligation, where there is one, belongs to the packages it depends on. Its governing licence is therefore recorded as NONE, the SPDX value for 'no licence applies': there is no artifact for one to govern. scripts/verify-source-reviews.py accepts NONE only when the package's own apk record names no licence AND installs no file, which is checked against the image, not taken from this sentence.",
       "reviewer": "Claude Fable 5.1 — automated first pass; governing licence stated by Claude Opus 5.5, automated first pass (2026-12-10)",
       "reviewed": "2026-12-10",
-      "owner_signoff": false
+      "owner_signoff": true
     },
     {
       "component": "sqlite-libs",

@@ -153,8 +153,8 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 - **`.python-rundeps` states its conclusion.** Its review now records `NONE` (no licence applies) —
   it is a zero-file `apk --virtual` marker — and `verify-source-reviews.py` accepts `NONE` only
   where the package's own apk record names no licence and installs no file. `verify-source-reviews.py`
-  now reports 19/19 passing, none needing a human; only `.python-rundeps` awaits the owner's
-  signature. The written offer names busybox's shipped r31 packaging.
+  now reports 19/19 passing, none needing a human; `.python-rundeps` was then signed on
+  the owner's instruction (2026-12-11), so all 19 reviews carry `owner_signoff: true`. The written offer names busybox's shipped r31 packaging.
 
 #### Front door — post-quantum hybrid key exchange (PQC PR B)
 - **The HTTPS front door now negotiates ML-KEM hybrid key exchange by default.** TLS 1.3 clients
