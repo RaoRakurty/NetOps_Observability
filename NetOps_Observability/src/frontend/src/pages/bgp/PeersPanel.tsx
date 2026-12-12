@@ -1,47 +1,44 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Correlix
 
-// PeersPanel — "Sessions down or flapping" (BGP ops tracker #4): the BGP
-// neighbours on the operator's OWN routers, and who carries their traffic.
+// PeersPanel — "Who carries your traffic" (BGP ops tracker #4): your
+// carriers, and the routers' own BMP feed where one is exported.
+//
+// The routers' polled BGP sessions moved OUT of this card on 2026-12-09
+// (Protocol Monitoring PR 2): they are the full-width session table at the top
+// of the BGP tab (BgpSessions.tsx), which shows the FSM state by name, the
+// reason, how long and the case. This card was half-width and cut off the
+// Learned, Withdrawn and Last-change columns; what stays here is what only it
+// has — the BMP feed (Adj-RIB-In: the transition reason and the route
+// counters, pushed by the router itself) and who carries your prefixes.
 //
 // The heading is the NOC admin's question, not the protocol's name (owner,
-// 2026-09-06). "BMP", "Adj-RIB-In" and the metric name still appear — in the
-// section's secondary line, the row tooltips and the Details disclosure, which
-// is where an engineer looks and a NOC admin does not have to.
+// 2026-09-06). "BMP" and "Adj-RIB-In" still appear in the secondary line and
+// the row tooltips.
 //
-// TWO SOURCES, NEVER CONFLATED. A BMP session is one of the operator's own
-// routers pushing its Adj-RIB-In to us; `device_bgp_peer_state` is an SNMP/gNMI
-// sample of the same session from the outside. They are different witnesses, so
-// each row says which one is talking, and a BMP row wins for the same
-// (device, peer) because only it carries the transition reason and the counters.
-//
-// FIVE HONEST STATES (peersState in the model), because the difference between
-// them is the whole value of the tab:
-//   bmp_off        — FEATURE_BMP is off; the receiver is not even running.
+// THE BMP STATES (peersState in the model), because the difference between
+// them is the whole value of the block:
+//   bmp_off        — FEATURE_BMP is off: the block is not drawn at all. The
+//                    session table above already answers "are my sessions up";
+//                    an absent optional feed is not a finding.
 //   bmp_denied     — the receiver IS running; this caller may not read it.
 //   bmp_unreadable — the receiver is enabled and did not answer. A BROKEN feed.
 //   no_exporter    — the receiver is up but no router is exporting to it.
 //   no_peers       — sessions exist but we have seen no peer state.
 //   rows           — real rows.
-//   error          — the read failed; we say so instead of showing an empty table.
 //
-// The middle two used to be the first one (tracker 295): the BMP read had a
-// catch-all `.catch(() => setBmpAvailable(false))`, so a 502 or a timeout put
-// "the BMP receiver is off (FEATURE_BMP)" on the screen. Off and broken are
-// opposite instructions — one needs no action tonight, the other is why the
-// operator opened this tab — so the status now decides which, via
-// `bmpProbeFrom` (404 = the route is not served = the flag is off; anything
-// else = it is served and the read failed).
+// The middle two used to be the first one (tracker 295): a catch-all put "the
+// BMP receiver is off (FEATURE_BMP)" on the screen for a 502. Off and broken
+// are opposite instructions, so the status decides which, via `bmpProbeFrom`
+// (404 = the route is not served = the flag is off; anything else = it is
+// served and the read failed).
 
 import { useCallback, useEffect, useState } from "react";
-import {
-  api, type BgpBmpSessionsResp, type BgpIncident, type PromInstantResponse,
-} from "../../services/api";
+import { api, type BgpBmpSessionsResp, type BgpIncident } from "../../services/api";
 import { operatorError } from "../../lib/errors";
 import { Chip } from "../../components/noc";
 import {
-  bmpFeedIncomplete, bmpProbeFrom, mergePeerRows, peerRowsFromMetrics,
-  peerRowsFromSessions, peersState, transitSet, type BmpProbe, type PeerRow,
+  bmpProbeFrom, peerRowsFromSessions, peersState, transitSet, type BmpProbe, type PeerRow,
 } from "./bgpAlerts.model";
 import { Section, ShowAll, SubBlock, useCap } from "./Section";
 import AskIris from "../../components/AskIris";
@@ -51,11 +48,9 @@ import { deviceDisplayName, useDeviceNames } from "../../lib/deviceNames";
 const FIRST_PEERS = 12;
 const FIRST_TRANSIT = 6;
 
-const PEER_QUERY = "device_bgp_peer_state";
-
 function stateChip(r: PeerRow) {
   if (r.state === "up") return <Chip label="Up" tone="var(--ok)" title="The session is established." />;
-  if (r.state === "down") return <Chip label="Down" tone="var(--crit)" title={r.reason || "The session is not established."} />;
+  if (r.state === "down") return <Chip label="Down" tone="var(--crit)" title="The router reported this session down." />;
   return (
     <Chip
       label="Not reported"
@@ -66,21 +61,17 @@ function stateChip(r: PeerRow) {
 }
 
 export function PeersPanel({ incidents }: { incidents?: BgpIncident[] }) {
-  // Metric rows carry the device id; an operator reads the hostname.
+  // BMP rows carry the device id; an operator reads the hostname.
   const devNames = useDeviceNames();
   const [sessions, setSessions] = useState<BgpBmpSessionsResp | null>(null);
   const [bmp, setBmp] = useState<BmpProbe>("ok");
   const [bmpErr, setBmpErr] = useState("");
-  const [metrics, setMetrics] = useState<PromInstantResponse | null>(null);
-  const [err, setErr] = useState("");
   const [busy, setBusy] = useState(true);
   const [at, setAt] = useState<number | null>(null);
 
   const load = useCallback(() => {
     let alive = true;
-    setBusy(true); setErr(""); setBmpErr("");
-    // Each source loads independently and fails independently: a dead metric
-    // store must not blank the BMP half, and vice versa.
+    setBusy(true); setBmpErr("");
     api.bgpBmpSessions()
       .then((d) => { if (alive) { setSessions(d); setBmp("ok"); setBmpErr(""); } })
       .catch((e: unknown) => {
@@ -91,24 +82,14 @@ export function PeersPanel({ incidents }: { incidents?: BgpIncident[] }) {
         // A flag that is off is not a failure and has no failure to report; the
         // other two do, and the operator needs the reason, not just the fact.
         setBmpErr(probe === "not_enabled" ? "" : operatorError(e, "The BMP receiver did not answer."));
-      });
-    api.metricsQuery(PEER_QUERY)
-      .then((d) => { if (alive) setMetrics(d); })
-      .catch((e: unknown) => { if (alive) setErr(operatorError(e, "The peer state of your devices could not be read.")); })
+      })
       .finally(() => { if (alive) { setBusy(false); setAt(Date.now()); } });
     return () => { alive = false; };
   }, []);
   useEffect(load, [load]);
 
-  const bmpRows = peerRowsFromSessions(sessions?.sessions);
-  const devRows = peerRowsFromMetrics(metrics);
-  const rows = mergePeerRows(bmpRows, devRows);
-  const state = peersState({
-    error: !!err && rows.length === 0,
-    bmp,
-    sessions: sessions?.sessions.length ?? 0,
-    rows: rows.length,
-  });
+  const rows = peerRowsFromSessions(sessions?.sessions);
+  const state = peersState({ bmp, sessions: sessions?.sessions.length ?? 0, rows: rows.length });
 
   const withTransit = (incidents ?? []).filter((i) => transitSet(i).length > 0);
   const peerCap = useCap(rows, FIRST_PEERS);
@@ -117,22 +98,16 @@ export function PeersPanel({ incidents }: { incidents?: BgpIncident[] }) {
   return (
     <Section
       id="peers"
-      title="Sessions down or flapping"
-      sub="BGP neighbors on your routers, and your carriers"
+      title="Who carries your traffic"
+      sub="Your upstream carriers, and the routers' BMP feed"
       updatedAt={at}
     >
-      <SubBlock title="Neighbor sessions">
+      {/* The BMP feed — drawn only when a receiver is (meant to be) running.
+          With FEATURE_BMP off the session table above is the whole answer. */}
+      {!busy && state !== "bmp_off" && (
+      <SubBlock title="Router feed (BMP)">
 
-        {busy && rows.length === 0 && <div className="empty">Reading peer state…</div>}
-
-        {!busy && state === "bmp_off" && (
-          <div className="empty">
-            Nothing is reporting neighbour state: the BMP receiver is off (<span className="mono">FEATURE_BMP</span>).
-            An absent feed, not a healthy fleet.
-            <AskIris topic="bgp.bmp-not-reporting" label="Nothing is reporting neighbor state" />
-          </div>
-        )}
-        {!busy && state === "bmp_denied" && (
+        {state === "bmp_denied" && (
           <p className="fact-line fact-bad" role="alert">
             <b>Neighbor state is being collected, but not for this account.</b>{" "}
             The BMP receiver is running and refused this read, so this list is
@@ -140,7 +115,7 @@ export function PeersPanel({ incidents }: { incidents?: BgpIncident[] }) {
             BGP feed in your access.
           </p>
         )}
-        {!busy && state === "bmp_unreadable" && (
+        {state === "bmp_unreadable" && (
           <p className="fact-line fact-bad" role="alert">
             <b>The BMP receiver is switched on and did not answer.</b>{" "}
             Neighbor state is missing because the feed is broken, not because the
@@ -148,67 +123,36 @@ export function PeersPanel({ incidents }: { incidents?: BgpIncident[] }) {
             {bmpErr && <> {bmpErr}</>}
           </p>
         )}
-        {!busy && state === "no_exporter" && (
+        {state === "no_exporter" && (
           <div className="empty">
-            No router is sending neighbor state yet. An empty feed, not a converged network.
+            No router is sending its BMP feed yet. An empty feed, not a converged network.
           </div>
         )}
-        {!busy && state === "no_peers" && (
+        {state === "no_peers" && (
           <div className="empty">
             {sessions?.sessions.length} router session(s) are open; none has reported a neighbour yet.
           </div>
         )}
-        {!busy && state === "error" && (
-          <p className="fact-line fact-bad" role="alert">
-            Neighbor state could not be read: {err}
-          </p>
-        )}
-
-        {!busy && bmpFeedIncomplete(bmp, rows.length) && (
-          <p className="fact-line fact-warn" role="alert">
-            <b>This list is incomplete.</b>{" "}
-            {bmp === "not_enabled" &&
-              "The BMP receiver is off, so these rows come only from device sampling — no transition reason and no counters."}
-            {bmp === "denied" &&
-              "The BMP receiver refused this account's read, so the rows it would have carried are missing from this list — they are not missing from the network."}
-            {bmp === "unreadable" &&
-              "The BMP receiver did not answer, so the rows it would have carried are missing. That is a broken feed, not a quiet one."}
-            {bmp === "unreadable" && bmpErr ? <> {bmpErr}</> : null}
-          </p>
-        )}
 
         {rows.length > 0 && (
-          <div className="bgp-scroll">
-            <table className="tbl bgp-tbl" style={{ width: "100%" }}>
-              <thead>
-                <tr>
-                  <th>Router</th><th>Neighbor</th><th>Their AS</th><th>State</th>
-                  <th>Reported by<AskIris topic="bgp.peer-sources" label="Reported by" /></th>
-                  <th className="num">Learned</th><th className="num">Withdrawn</th><th>Last change</th>
-                </tr>
-              </thead>
-              <tbody>
-                {peerCap.rows.map((r) => (
-                  <tr key={r.key}>
-                    <td className="mono">{r.device ? deviceDisplayName(r.device, devNames) : "—"}</td>
-                    <td className="mono">{r.peer || "—"}</td>
-                    <td className="mono">{r.peerAs ? `AS${r.peerAs}` : "—"}</td>
-                    <td>{stateChip(r)}</td>
-                    <td>
-                      <span className="fact-line" title={r.source === "bmp"
-                        ? "Reported by the router's own BMP export (Adj-RIB-In)."
-                        : "Sampled from the router's own BGP peer-state counter — only 'established' counts as up."}>
-                        {r.source === "bmp" ? "BMP" : "device metric"}
-                      </span>
-                    </td>
-                    <td className="mono num">{r.announced ?? "—"}</td>
-                    <td className="mono num">{r.withdrawn ?? "—"}</td>
-                    <td className="fact-line">{r.changedAt ? new Date(r.changedAt).toLocaleString() : "—"}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <ul className="bgp-bmp-rows">
+            {peerCap.rows.map((r) => (
+              <li key={r.key} title="Reported by the router's own BMP export (Adj-RIB-In).">
+                <div className="bgp-bmp-head">
+                  {stateChip(r)}
+                  <span>{r.device ? deviceDisplayName(r.device, devNames) : "—"}</span>
+                  <span aria-hidden="true">→</span>
+                  <span className="mono">{r.peer || "—"}</span>
+                  {r.peerAs ? <span className="mono">AS{r.peerAs}</span> : null}
+                </div>
+                {r.state === "down" && r.reason && <div className="fact-line">Reason: {r.reason}</div>}
+                <div className="fact-line">
+                  {r.announced ?? "—"} learned · {r.withdrawn ?? "—"} withdrawn
+                  {r.changedAt ? <> · changed {new Date(r.changedAt).toLocaleString()}</> : null}
+                </div>
+              </li>
+            ))}
+          </ul>
         )}
         <ShowAll cap={peerCap} noun="peers" />
 
@@ -218,8 +162,9 @@ export function PeersPanel({ incidents }: { incidents?: BgpIncident[] }) {
           </ul>
         ) : null}
       </SubBlock>
+      )}
 
-      <SubBlock title="Who carries your traffic">
+      <SubBlock title="Carriers on your watched prefixes">
         {withTransit.length === 0 ? (
           <div className="empty">
             No paths observed yet, so we cannot say who carries them. Nothing is assumed.

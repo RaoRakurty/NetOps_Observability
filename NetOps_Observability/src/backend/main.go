@@ -851,8 +851,9 @@ type server struct {
 	// Outbound network), applied live to egress on every change.
 	egress      *egress.Manager
 	egressStore *egress.Store
-	// igpAPI serves the read-only OSPF/IS-IS monitoring subtree
-	// /api/protocols/{ospf|isis}/{adjacencies,summary,health} (internal/igpmon).
+	// igpAPI serves the read-only protocol monitoring subtree
+	// /api/protocols/{ospf|isis}/{adjacencies,summary,health} and
+	// /api/protocols/bgp/sessions (internal/igpmon).
 	// It is always on — it collects nothing and reads only telemetry the
 	// platform already has. A nil value (construction refused an incomplete
 	// Deps) answers 404 on every route rather than reading unscoped.
@@ -4088,7 +4089,7 @@ func (s *server) routes(mux *http.ServeMux) {
 	// 11, internal/igpmon). READ-ONLY over telemetry the platform already
 	// collects; every response carries an honest coverage block. Each route is
 	// registered individually so it stays visible to the route-isolation ledger;
-	// a nil igpAPI (construction refused) answers 404 on all six.
+	// a nil igpAPI (construction refused) answers 404 on all seven.
 	if api, err := s.buildIGPMon(); err != nil {
 		logError("igpmon", "OSPF/IS-IS monitoring could not be wired — the routes will answer 404", errf(err))
 	} else {
@@ -4101,6 +4102,9 @@ func (s *server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/protocols/isis/adjacencies", igp)
 	mux.HandleFunc("/api/protocols/isis/summary", igp)
 	mux.HandleFunc("/api/protocols/isis/health", igp)
+	// The routers' own BGP sessions (Protocol Monitoring PR 2, owner 2026-12-09):
+	// the same read path and isolation, one session table (internal/igpmon/bgp.go).
+	mux.HandleFunc("/api/protocols/bgp/sessions", igp)
 	// IGP-MONITORING-END
 	// BMP-BEGIN — the live BGP feed (internal/bmp). Each route is registered
 	// individually so it stays visible to the route-isolation ledger; a nil

@@ -64,7 +64,7 @@ func (m *Metrics) Write(w io.Writer) {
 		}
 		return keys[i][1] < keys[j][1]
 	})
-	fmt.Fprintf(w, "# HELP netops_igpmon_queries_total IGP (OSPF/IS-IS) monitoring reads served, by protocol and operation.\n")
+	fmt.Fprintf(w, "# HELP netops_igpmon_queries_total Protocol (OSPF/IS-IS/BGP) monitoring reads served, by protocol and operation.\n")
 	fmt.Fprintf(w, "# TYPE netops_igpmon_queries_total counter\n")
 	for _, k := range keys {
 		fmt.Fprintf(w, "netops_igpmon_queries_total{proto=%q,op=%q} %d\n", k[0], k[1], vals[k])

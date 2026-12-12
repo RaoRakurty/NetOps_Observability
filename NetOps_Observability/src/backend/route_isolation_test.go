@@ -458,6 +458,10 @@ var routeIsolationLedger = map[string]string{
 	"/api/protocols/isis/adjacencies": "scoped",
 	"/api/protocols/isis/summary":     "scoped",
 	"/api/protocols/isis/health":      "scoped",
+	// The BGP session table rides the same module, chain and boundary
+	// (internal/igpmon/bgp.go); proven by igpmon_deps_test.go
+	// TestIgpmonBGPSessionsIsOwnTenantOnly plus internal/igpmon/bgp_test.go.
+	"/api/protocols/bgp/sessions": "scoped",
 	// Alert episodes (Wave 2 #6): list mirrors the /api/alerts visibility rule
 	// (own tenant + device-less platform rows); triage is own-tenant-only with
 	// cross-tenant ids → 404. Proven by alert_episodes_isolation_test.go.

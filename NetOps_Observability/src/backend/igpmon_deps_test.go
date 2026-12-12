@@ -132,10 +132,10 @@ func igpPaths(device string) []string {
 			"/api/protocols/"+proto+"/health?device="+device,
 		)
 	}
-	return out
+	return append(out, "/api/protocols/bgp/sessions?device="+device)
 }
 
-// igpRoutes names all six registered routes LITERALLY. They are spelled out
+// igpRoutes names all seven registered routes LITERALLY. They are spelled out
 // rather than composed so this file is the searchable proof, for the §3a
 // route-isolation coverage guard and for a human, that every one of them was
 // exercised cross-tenant here:
@@ -143,6 +143,7 @@ func igpPaths(device string) []string {
 //	/api/protocols/ospf/adjacencies  /api/protocols/isis/adjacencies
 //	/api/protocols/ospf/summary      /api/protocols/isis/summary
 //	/api/protocols/ospf/health       /api/protocols/isis/health
+//	/api/protocols/bgp/sessions
 var igpRoutes = []struct{ path, deviceParam string }{
 	{"/api/protocols/ospf/adjacencies", "?device="},
 	{"/api/protocols/ospf/summary", ""},
@@ -150,9 +151,10 @@ var igpRoutes = []struct{ path, deviceParam string }{
 	{"/api/protocols/isis/adjacencies", "?device="},
 	{"/api/protocols/isis/summary", ""},
 	{"/api/protocols/isis/health", "?device="},
+	{"/api/protocols/bgp/sessions", "?device="},
 }
 
-// TestIgpmonEveryRegisteredRouteIsOwnTenantOnly walks all six routes: the
+// TestIgpmonEveryRegisteredRouteIsOwnTenantOnly walks all seven routes: the
 // caller's own device answers, another org's device is a 404 indistinguishable
 // from an absent one, and the ClickHouse read never leaves the caller's scope.
 func TestIgpmonEveryRegisteredRouteIsOwnTenantOnly(t *testing.T) {
@@ -193,8 +195,12 @@ func TestIgpmonEveryRegisteredRouteIsOwnTenantOnly(t *testing.T) {
 // TestIgpmonForeignDeviceIsIndistinguishableFromAnAbsentOne — §3a rule 1.
 func TestIgpmonForeignDeviceIsIndistinguishableFromAnAbsentOne(t *testing.T) {
 	f := newIGPFixture(t)
-	for _, proto := range []string{"ospf", "isis"} {
-		for _, op := range []string{"adjacencies", "health"} {
+	for _, proto := range []string{"ospf", "isis", "bgp"} {
+		ops := []string{"adjacencies", "health"}
+		if proto == "bgp" {
+			ops = []string{"sessions"}
+		}
+		for _, op := range ops {
 			base := "/api/protocols/" + proto + "/" + op + "?device="
 
 			own := f.get(base+"acme-core", acme())
@@ -555,5 +561,93 @@ func TestIGPNameIndexDropsAnAddressTwoDevicesClaim(t *testing.T) {
 	}
 	if idx.Devices["c-name"].ID != "c" {
 		t.Error("a unique name does not resolve")
+	}
+}
+
+// TestIgpmonBGPSessionsIsOwnTenantOnly — the BGP session table through the
+// production wiring, with the PRODUCTION name index: acme's session rows name
+// acme's own router, and a peer address that belongs to globex's router stays a
+// bare address (§3a: names come only from the caller's visible devices). The
+// metric store answers with whatever it is asked for; the boundary under test
+// is what the module SENDS and what it names.
+func TestIgpmonBGPSessionsIsOwnTenantOnly(t *testing.T) {
+	f := newIGPFixture(t)
+	f.s.discovery.Upsert(models.Device{ID: "acme-edge", Name: "acme-edge", Address: "10.1.0.2", TenantID: "acme"})
+	idx := buildIGPNameIndex(f.s.visibleDevicesFor(acme()), map[string]map[string]string{
+		"acme-edge":   {"10.255.0.2": "Loopback0"},
+		"globex-core": {"10.255.9.9": "Loopback0"},
+	}, nil, nil)
+	if _, leaked := idx.Addrs["10.255.9.9"]; leaked {
+		t.Fatal("the production name index holds another tenant's address")
+	}
+	api, err := igpmon.New(igpmon.Deps{
+		Now: time.Now, Authz: f.s.igpmonAuthz, LookupDevice: f.s.igpmonLookupDevice, CanSee: igpmonCanSee,
+		Scope: f.s.chTenantScope, ScopeFilters: f.s.igpmonScopeFilters,
+		CHQuery: func(_ context.Context, scope, sql string) ([]map[string]any, error) {
+			f.ch = append(f.ch, igpCall{scope: scope, sql: sql})
+			return nil, nil
+		},
+		VMQuery: func(_ context.Context, q string, filters []string) ([]igpmon.Sample, error) {
+			f.vm = append(f.vm, igpCall{query: q, filters: append([]string(nil), filters...)})
+			if q != "device_bgp_peer_state" {
+				return nil, nil
+			}
+			return []igpmon.Sample{
+				{Labels: map[string]string{"device": "acme-core", "peer": "10.255.0.2"}, Value: 6},
+				{Labels: map[string]string{"device": "acme-core", "peer": "10.255.9.9"}, Value: 1},
+			}, nil
+		},
+		Names: func(*http.Request, igpmon.Principal) (igpmon.NameIndex, error) {
+			// An index that over-reaches on purpose: the module must re-check it.
+			over := idx
+			over.Addrs = map[string]igpmon.Iface{"10.255.0.2": idx.Addrs["10.255.0.2"], "10.255.9.9": {Device: "globex-core", IfName: "Loopback0"}}
+			over.Devices = map[string]igpmon.DeviceRef{"globex-core": {ID: "globex-core", Name: "gx-edge"}}
+			for k, v := range idx.Devices {
+				over.Devices[k] = v
+			}
+			return over, nil
+		},
+		Metrics: igpmon.NewMetrics(), WriteJSON: writeJSON, WriteError: writeError, LogWarn: func(string, map[string]any) {},
+	})
+	if err != nil {
+		t.Fatalf("igpmon.New: %v", err)
+	}
+	f.api = api
+
+	w := f.get("/api/protocols/bgp/sessions", acme())
+	if w.Code != http.StatusOK {
+		t.Fatalf("own fleet = %d (%s)", w.Code, w.Body.String())
+	}
+	body := w.Body.String()
+	if strings.Contains(body, "globex") || strings.Contains(body, "gx-edge") {
+		t.Fatalf("another org's router was named: %s", body)
+	}
+	var resp struct {
+		Sessions []igpmon.BGPSession `json:"sessions"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	named := 0
+	for _, s := range resp.Sessions {
+		if s.Peer == "10.255.0.2" && s.PeerDevice == "acme-edge" {
+			named++
+		}
+	}
+	if named != 1 {
+		t.Errorf("acme's own iBGP peer was not named: %+v", resp.Sessions)
+	}
+	if len(f.ch) != 1 || f.ch[0].scope != "acme" {
+		t.Errorf("ClickHouse scope: %+v", f.ch)
+	}
+	for _, c := range f.vm {
+		joined := strings.Join(c.filters, " ")
+		if !strings.Contains(joined, "acme-core") || strings.Contains(joined, "globex-core") {
+			t.Errorf("read %q bounded by %v", c.query, c.filters)
+		}
+	}
+	// ?as_tenant= into another org is ignored for a non-owner.
+	if w := f.get("/api/protocols/bgp/sessions?device=globex-core&as_tenant=globex", acme()); w.Code != http.StatusNotFound {
+		t.Errorf("as_tenant into globex = %d, want 404", w.Code)
 	}
 }

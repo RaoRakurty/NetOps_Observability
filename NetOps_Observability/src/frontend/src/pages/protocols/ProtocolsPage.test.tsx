@@ -9,6 +9,7 @@ const correlations = vi.fn();
 const igpAdjacencies = vi.fn();
 const igpSummary = vi.fn();
 const metricLine = vi.fn();
+const bgpSessions = vi.fn();
 
 vi.mock("../../services/api", () => ({
   api: {
@@ -17,11 +18,15 @@ vi.mock("../../services/api", () => ({
     igpAdjacencies: (...a: unknown[]) => igpAdjacencies(...a),
     igpSummary: (...a: unknown[]) => igpSummary(...a),
     igpHealth: () => Promise.resolve(null),
+    bgpSessions: (...a: unknown[]) => bgpSessions(...a),
   },
 }));
 vi.mock("../../components/board/panels", () => ({
   Panel: ({ title, children }: { title: string; children: React.ReactNode }) => <section aria-label={title}>{children}</section>,
-  MetricLine: ({ title }: { title: string }) => { metricLine(title); return <div data-testid="metric-line">{title}</div>; },
+  MetricLine: ({ title, fmtY, integerY }: { title: string; fmtY: (n: number) => string; integerY?: boolean }) => {
+    metricLine(title, fmtY, integerY);
+    return <div data-testid="metric-line">{title}</div>;
+  },
 }));
 vi.mock("../BgpOps", () => ({
   default: ({ embedded }: { embedded?: boolean }) => <div data-testid="bgp-ops" data-embedded={embedded ? "yes" : "no"} />,
@@ -67,6 +72,15 @@ beforeEach(() => {
     ],
   });
   igpSummary.mockResolvedValue({ protocol: "ospf", window_seconds: 86400, since: "s", now: "n", coverage: cov, devices: [], notes: [], truncated: false });
+  bgpSessions.mockResolvedValue({
+    protocol: "bgp", device: "", window_seconds: 3600, since: "s", now: "2026-12-09T12:00:00Z", limit: 5000, truncated: false, notes: [],
+    counts: { total: 1, established: 0, down: 1, starting: 0, admin_down: 0, changing: 0 },
+    coverage: { live_series: true, admin_status: true, remote_as: true, transitions: true, prefixes: false, events: true },
+    sessions: [{
+      device: "r1", device_id: "r1", peer: "10.100.100.100", peer_as: 65010, state: "idle", state_value: 1, admin: "start",
+      health: "down", changes: 0, established_transitions: null, prefixes_received: null, device_uptime_seconds: null, events: [],
+    }],
+  });
 });
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
@@ -76,6 +90,29 @@ describe("Protocol Monitoring", () => {
     expect(screen.getByRole("heading", { name: "Protocol Monitoring" })).toBeTruthy();
     expect(screen.getByTestId("bgp-ops").dataset.embedded).toBe("yes");
     expect(screen.getByRole("tab", { name: "BGP" }).getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("leads BGP with the routers' own sessions, full width ABOVE the internet view", async () => {
+    render(<ProtocolsPage />);
+    const table = await screen.findByTestId("bgp-sessions");
+    const ops = screen.getByTestId("bgp-ops");
+    expect(table.compareDocumentPosition(ops) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const row = await within(table).findByTestId("bgp-session-row");
+    // The router by name (the page's own inventory), the state by name, never "Down".
+    await waitFor(() => expect(within(row).getByText("core-1")).toBeTruthy());
+    expect(within(row).getByText("Idle")).toBeTruthy();
+    expect(within(row).queryByText("Down")).toBeNull();
+  });
+
+  it("labels the BGP state chart by state name on whole values", async () => {
+    render(<ProtocolsPage />);
+    const details = screen.getByText("Session trends").closest("details") as HTMLDetailsElement;
+    details.open = true;
+    fireEvent(details, new Event("toggle"));
+    await waitFor(() => expect(screen.getAllByTestId("metric-line").length).toBe(3));
+    const call = metricLine.mock.calls.find((c) => c[0] === "Peer state over time")!;
+    expect([1, 3, 6, 5.5].map(call[1] as (n: number) => string)).toEqual(["Idle", "Active", "Established", ""]);
+    expect(call[2]).toBe(true);
   });
 
   it("deep-links each tab and writes the tab to the address bar", async () => {

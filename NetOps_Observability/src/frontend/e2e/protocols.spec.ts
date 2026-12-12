@@ -37,6 +37,31 @@ const ADJ = (proto: string) => ({
       timeline: Array.from({ length: 40 }, (_, i) => ({ ts: "2026-12-09T10:00:00Z", signal_id: `s${i}`, device: "r1", state: i % 2 ? "up" : "down", severity: "warn", source: "syslog" })) }),
   ],
 });
+// The BGP tab's session table (PR 2): the two live lab cases — the peer stuck in
+// Idle with the device's own reason, the peer flapping — an operator-stopped
+// peer, an iBGP loopback, and a long VRF / peer / reason that must wrap.
+const bgp = (o: Record<string, unknown>) => ({
+  device: "r1", device_id: "r1", peer: "10.0.0.1", peer_as: null, state: "established", state_value: 6, admin: "start",
+  health: "established", changes: 0, established_transitions: null, prefixes_received: null, device_uptime_seconds: 864000,
+  events: [], ...o,
+});
+const BGP = {
+  protocol: "bgp", device: "", window_seconds: 3600, since: "s", now: "2026-12-09T12:00:00Z", limit: 5000, truncated: false,
+  counts: { total: 5, established: 3, down: 1, starting: 0, admin_down: 1, changing: 1 },
+  coverage: { live_series: true, admin_status: true, remote_as: true, transitions: true, prefixes: false, events: true },
+  notes: [],
+  sessions: [
+    bgp({ peer: "10.100.100.100", vrf: "1", peer_as: 65010, state: "idle", state_value: 1, health: "down",
+      state_since: "2026-12-06T12:00:00Z", last_reason: "hold time expired", last_reason_code: "4/0",
+      last_reason_at: "2026-12-06T12:00:00Z", last_reason_source: "syslog" }),
+    bgp({ device: "r2", device_id: "r2", peer: "192.168.200.34", vrf: "1", changes: 25, established_transitions: 12,
+      state_since: "2026-12-09T11:58:30Z", last_change: "2026-12-09T11:58:30Z" }),
+    bgp({ device: "r2", device_id: "r2", peer: "10.0.0.9", state: "idle", state_value: 1, admin: "stop", health: "admin_down" }),
+    bgp({ peer: "10.1.1.2", state_since: "2026-12-01T12:00:00Z" }),
+    bgp({ peer: "2001:db8:ffff:ffff:ffff:ffff:ffff:fffe", vrf: "customer-" + "x".repeat(80), state_since: "2026-12-01T12:00:00Z",
+      last_reason: "administratively reset by " + "y".repeat(110) }),
+  ],
+};
 const SUM = (proto: string) => ({ protocol: proto, window_seconds: 86400, since: "s", now: "n", coverage: COV, devices: [], notes: [], truncated: false });
 
 async function mockApi(page: Page) {
@@ -55,7 +80,12 @@ async function mockApi(page: Page) {
       // The engine names the ADJACENCY: <device>:<ospfNbrTable index>.
       correlation_id: "5564d1aa-0000-4000-8000-000000000001", version: 1, state: "open", window_start: "", verdict_tier: "suspected",
       signal_count: 3, affected: JSON.stringify({ devices: ["r1:10.0.0.2.0"] }), top_hypothesis: "sig.ent.access.ospf-adjacency-stuck",
+    }, {
+      // …and the BGP session: <device>:<peer>.
+      correlation_id: "6664d1aa-0000-4000-8000-000000000002", version: 1, state: "open", window_start: "", verdict_tier: "suspected",
+      signal_count: 3, affected: JSON.stringify({ devices: ["r1:10.100.100.100"] }), top_hypothesis: "sig.ent.wan-edge.bgp-session-stuck",
     }] });
+    if (p.endsWith("/api/protocols/bgp/sessions")) return json(BGP);
     const m = p.match(/\/api\/protocols\/(ospf|isis)\/(adjacencies|summary|health)$/);
     if (m) return json(m[2] === "adjacencies" ? ADJ(m[1]) : m[2] === "summary" ? SUM(m[1]) : {});
     if (p.includes("/api/bgp/watchlist")) return json({ watchlist: [], incidents: {} });
@@ -170,5 +200,73 @@ for (const theme of ["light", "indigo"] as const) {
     await page.goto("/#/analytics/protocols/ospf");
     await expect(page.locator("table.igp-attention").getByText("core-1").first()).toBeVisible({ timeout: 30_000 });
     expect(await textBelowFloor(page, "[data-testid=protocols-page]")).toEqual([]);
+  });
+}
+
+test("BGP leads with the routers' own sessions: the FSM state by name, the reason on the row, how long, and the case", async ({ page }) => {
+  await mockApi(page);
+  await page.goto("/#/analytics/protocols/bgp");
+  const table = page.locator("table.bgp-sessions-table");
+  await expect(table).toBeVisible({ timeout: 30_000 });
+  // Full width, ABOVE the internet view.
+  const box = await page.getByTestId("bgp-sessions").boundingBox();
+  const verdict = await page.locator('[data-section="verdict"]').boundingBox();
+  expect(box && verdict && box.y < verdict.y).toBeTruthy();
+  const rows = table.locator("tbody tr");
+  // The stuck Idle peer first: by name, never "Down", with its reason, how long and its case.
+  const idle = rows.nth(0);
+  await expect(idle.locator("td").first()).toContainText("core-1");
+  await expect(idle.getByText("Idle", { exact: true })).toBeVisible();
+  await expect(idle.getByText("Not established")).toBeVisible();
+  await expect(idle.getByText("Hold time expired (4/0)")).toBeVisible();
+  await expect(idle.getByText("down for 3d")).toBeVisible();
+  await expect(idle.getByRole("link")).toHaveAttribute("href", /#\/investigate\/rca\?id=6664d1aa/);
+  await expect(table.getByText("Down", { exact: true })).toHaveCount(0);
+  // The flapping peer next, with its change count.
+  const flap = rows.nth(1);
+  await expect(flap.getByText("Flapping")).toBeVisible();
+  await expect(flap.getByText("came up 12×")).toBeVisible();
+  // The operator-stopped peer is not a fault.
+  await expect(table.getByText("Shut down — not a fault")).toBeVisible();
+  // An iBGP loopback named by its router, the address underneath.
+  const ibgp = rows.filter({ hasText: "10.1.1.2" });
+  await expect(ibgp.locator("td").nth(1)).toContainText("edge-2");
+  // Only the stuck session carries the case.
+  await expect(table.getByRole("link")).toHaveCount(1);
+  // The internet view is still below it.
+  await expect(page.getByRole("heading", { name: "Is BGP healthy?" })).toBeVisible();
+});
+
+test("the BGP tab has no sideways scroll at a 1440 px desktop", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await mockApi(page);
+  await page.goto("/#/analytics/protocols/bgp");
+  await expect(page.locator("table.bgp-sessions-table")).toBeVisible({ timeout: 30_000 });
+  const overflow = await page.evaluate(() => {
+    const out: string[] = [];
+    const root = document.querySelector<HTMLElement>("[data-testid=bgp-sessions]")!;
+    const scrollers: HTMLElement[] = [...root.querySelectorAll<HTMLElement>("*")];
+    for (let el: HTMLElement | null = root; el; el = el.parentElement) scrollers.push(el);
+    for (const el of scrollers) {
+      if (el.scrollWidth > el.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(el).overflowX)) {
+        out.push(`${el.tagName.toLowerCase()}.${el.className} scrolls ${el.scrollWidth} > ${el.clientWidth}`);
+      }
+    }
+    const r = root.querySelector("table")!.getBoundingClientRect();
+    if (r.right > window.innerWidth + 1) out.push(`table ends at ${Math.round(r.right)} > ${window.innerWidth}`);
+    const doc = document.documentElement;
+    if (doc.scrollWidth > doc.clientWidth + 1) out.push(`document ${doc.scrollWidth} > ${doc.clientWidth}`);
+    return out;
+  });
+  expect(overflow).toEqual([]);
+});
+
+for (const theme of ["light", "indigo"] as const) {
+  test(`the BGP session table meets the type floor in the ${theme === "light" ? "light" : "dark"} theme`, async ({ page }) => {
+    await page.addInitScript((t) => localStorage.setItem("netops.theme", t), theme);
+    await mockApi(page);
+    await page.goto("/#/analytics/protocols/bgp");
+    await expect(page.locator("table.bgp-sessions-table").getByText("core-1").first()).toBeVisible({ timeout: 30_000 });
+    expect(await textBelowFloor(page, "[data-testid=bgp-sessions]")).toEqual([]);
   });
 }

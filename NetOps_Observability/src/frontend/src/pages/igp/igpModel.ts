@@ -772,8 +772,14 @@ export const neighbourKey = (deviceId: string, peer: string | undefined) => `${d
  *     change events, or one of them falls inside the case's window.
  *
  *  A device-level case with no such evidence on this neighbour is not shown on
- *  its row: it is about something else on that router. */
-export function caseFor(a: IgpAdjacency, deviceId: string | undefined, cases: AdjacencyCases | undefined): CaseRef | undefined {
+ *  its row: it is about something else on that router. The BGP session table
+ *  uses the same rule, its session's change events standing in for the
+ *  timeline. */
+export function caseFor(
+  a: Pick<IgpAdjacency, "peer"> & { timeline?: readonly { signal_id: string; ts: string }[] },
+  deviceId: string | undefined,
+  cases: AdjacencyCases | undefined,
+): CaseRef | undefined {
   if (!deviceId || !cases) return undefined;
   const exact = cases.byNeighbour.get(neighbourKey(deviceId, a.peer));
   if (exact) return exact;

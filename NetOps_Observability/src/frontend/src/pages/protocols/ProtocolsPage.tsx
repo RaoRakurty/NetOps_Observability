@@ -3,10 +3,12 @@
 
 // ProtocolsPage — Analytics › Protocol Monitoring: one leaf, three tabs.
 //
-//   #/analytics/protocols/bgp    BGP — the outage view (sessions down or
-//                                flapping, prefixes, what to do next), formerly
-//                                its own "BGP Operations" leaf, plus session
-//                                trends behind a closed group
+//   #/analytics/protocols/bgp    BGP — the routers' own sessions first, full
+//                                width (state by name, reason, how long, case;
+//                                2026-12-09), then the internet view (prefixes,
+//                                origin checks, paths), formerly its own "BGP
+//                                Operations" leaf, plus session trends behind a
+//                                closed group
 //   #/analytics/protocols/ospf   OSPF adjacencies — what needs attention first
 //   #/analytics/protocols/isis   IS-IS adjacencies — the same
 //
@@ -23,6 +25,8 @@ import { MetricLine } from "../../components/board/panels";
 import AskIris from "../../components/AskIris";
 import { api, type CorrObject, type Device } from "../../services/api";
 import BgpOps from "../BgpOps";
+import BgpSessions from "../bgp/BgpSessions";
+import { BGP_STATE_TICK } from "../bgp/bgpSessionsModel";
 import IgpAdjacencies from "../igp/IgpAdjacencies";
 import {
   PROTOCOL_TABS, adjacencyCases, deviceIndex, tabFromHash, tabHash, type ProtocolTab,
@@ -58,8 +62,8 @@ export default function ProtocolsPage({ rangeMinutes = 60 }: { rangeMinutes?: nu
     return () => window.removeEventListener("hashchange", apply);
   }, []);
 
-  // Inventory (names, sites) and open cases, read once for the IGP tabs' "Case"
-  // chips — linked per NEIGHBOUR, not per router. Either read failing leaves
+  // Inventory (names, sites) and open cases, read once for every tab's "Case"
+  // chips — linked per NEIGHBOUR / BGP session, not per router. Either read failing leaves
   // the chips out, never the page.
   useEffect(() => {
     let alive = true;
@@ -98,11 +102,12 @@ export default function ProtocolsPage({ rangeMinutes = 60 }: { rangeMinutes?: nu
       <div id="protocols-panel" role="tabpanel" aria-labelledby={`protocols-tab-${tab}`}>
         {tab === "bgp" && (
           <>
+            <BgpSessions cases={cases} devices={devices} />
             <BgpOps embedded />
-            <Trends title="Session trends" keyNote={<>State 6 is established.<AskIris topic="bgp.peer-states" label="BGP peer state" /></>}>
-              <MetricLine title="Peer state over time" query="device_bgp_peer_state" minutes={m} fmtY={(n) => `${n.toFixed(0)}`} labelKeys={["device", "peer"]} stepped />
-              <MetricLine title="Session changes (/min)" query="rate(device_bgp_fsm_transitions[5m]) * 60" minutes={m} fmtY={(n) => `${n.toFixed(2)}/min`} labelKeys={["device", "peer"]} />
-              <MetricLine title="Prefixes received" query="device_bgp_pfx_in" minutes={m} fmtY={(n) => `${n.toFixed(0)}`} labelKeys={["device", "peer"]} stepped />
+            <Trends title="Session trends" keyNote={<>Established is the working state; everything below it is a session not carrying routes.<AskIris topic="bgp.peer-states" label="BGP peer state" /></>}>
+              <MetricLine title="Peer state over time" query="device_bgp_peer_state" minutes={m} fmtY={BGP_STATE_TICK} integerY labelKeys={["device", "peer"]} stepped />
+              <MetricLine title="Sessions coming up (per minute)" query="rate(device_bgp_fsm_transitions[5m]) * 60" minutes={m} fmtY={(n) => `${n.toFixed(2)}/min`} labelKeys={["device", "peer"]} />
+              <MetricLine title="Prefixes received" query="device_bgp_pfx_in" minutes={m} fmtY={(n) => `${n.toFixed(0)}`} integerY labelKeys={["device", "peer"]} stepped />
             </Trends>
           </>
         )}

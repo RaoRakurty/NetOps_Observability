@@ -293,7 +293,7 @@ describe("frontend render budgets (high-EPS payloads)", () => {
         // Plain-language headings (owner, 2026-09-06). These markers are the
         // renamed sub-blocks, one per lazy panel, plus the feed's row wording —
         // they prove every panel actually rendered, not just the page shell.
-        verify: showsAll(BGP_SELECTED, "Recent alerts", "Neighbour sessions", "Seen on your network", "learned"),
+        verify: showsAll(BGP_SELECTED, "Recent alerts", "Router feed (BMP)", "Seen on your network", "learned"),
       },
     ),
     180_000,
