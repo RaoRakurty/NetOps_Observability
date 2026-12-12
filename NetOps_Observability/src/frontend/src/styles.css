@@ -7367,30 +7367,85 @@ button.cc-kpi-btn.on::after { content: "Filtered"; display: block; margin-top: 5
 .cfg-diff-hunk { color: var(--accent); }
 .cfg-diff-meta { color: var(--muted); }
 
+/* ── Device page sections (shared by the Interfaces list + Packet capture) ──
+   The device tabs' card system: the .cc-panel sections the Neighbors and By VRF
+   tabs use, stacked with the same 14px rhythm and capped at the same 1100px
+   reading width. Theme tokens only, so light and dark both follow; NOC
+   standard (14px body, plain language). */
+.ddp-stack { display: flex; flex-direction: column; gap: 14px; max-width: 1100px; min-width: 0; }
+.ddp-body > .ddp-section { margin-bottom: 14px; }
+.ddp-section-body { padding: 14px 15px; }
+.ddp-note { margin: 0; font-size: var(--fs-sm); line-height: 1.5; color: var(--fg); }
+.ddp-muted { color: var(--fg-muted); }
+.ddp-bad { color: var(--bad); }
+.ddp-table-scroll { max-height: 420px; overflow: auto; }
+.ddp-table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
+.ddp-table thead th {
+  position: sticky; top: 0; z-index: 1; background: var(--glass-bg, var(--surface-2));
+  text-align: left; font-size: var(--fs-meta); font-weight: 500; letter-spacing: .02em;
+  color: var(--fg-muted); padding: 8px 15px; border-bottom: 1px solid var(--border); white-space: nowrap;
+}
+.ddp-table tbody th, .ddp-table tbody td {
+  text-align: left; font-weight: 400; padding: 9px 15px; vertical-align: middle;
+  border-top: 1px solid var(--panel-border, var(--border)); border-bottom: 0; color: var(--fg);
+}
+/* A row header reads as data: no header caps, no sticky header background. */
+.ddp-table tbody th {
+  position: static; background: transparent; text-transform: none; letter-spacing: normal;
+  font-size: var(--fs-sm); white-space: normal;
+}
+.ddp-table tbody tr:first-child th, .ddp-table tbody tr:first-child td { border-top: 0; }
+.ddp-table tbody tr { transition: background .12s ease; }
+.ddp-table tbody tr:hover { background: var(--hover); }
+.ddp-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.ddp-table .mono { font-family: var(--font-mono); }
+.ddp-cell-action { text-align: right; white-space: nowrap; width: 1%; }
+.ddp-cell-action .btn { padding: 5px 11px; }
+@media (prefers-reduced-motion: reduce) { .ddp-table tbody tr { transition: none; } }
+
 /* ── Packet capture (Project 3, FEATURE_PACKET_CAPTURE) ──
-   The device "Packet capture" tab. Reuses the configuration panel's frame
-   (.cfg-panel/.cfg-note/.cfg-actions) so the two device-operations surfaces
-   read as one; only the request form is new. */
-.pcap-form {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: 12px;
-  align-items: start;
-  padding: 12px;
-  border: 1px solid var(--panel-border);
-  border-radius: var(--radius, 8px);
+   The device "Capture" tab: a numbered start form (1 interface · 2 filter ·
+   3 limits · 4 start), a live card while a capture runs, and the history. The
+   fields are the shared form scaffold (.form-field/.form-label/.form-input/
+   .form-select/.form-hint); only the step frame is specific to this tab. */
+.pcap-steps {
+  list-style: none; margin: 0; padding: 0; display: grid; gap: 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@media (max-width: 760px) { .pcap-steps { grid-template-columns: minmax(0, 1fr); } }
+.pcap-step {
+  display: flex; gap: 12px; align-items: flex-start; min-width: 0;
+  padding: 14px; border: 1px solid var(--panel-border, var(--border)); border-radius: var(--r-3);
   background: var(--surface);
 }
-.pcap-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 12.5px; }
-.pcap-field > span:first-child { font-weight: 500; color: var(--fg); }
-.pcap-field input[type="range"] { width: 100%; accent-color: var(--accent); }
-.pcap-field-wide { grid-column: 1 / -1; }
-.pcap-actions { display: flex; align-items: flex-end; gap: 8px; grid-column: 1 / -1; }
-.pcap-filter-cell { max-width: 220px; overflow-wrap: anywhere; }
+.pcap-step-n {
+  flex: none; display: inline-flex; align-items: center; justify-content: center;
+  width: 26px; height: 26px; border-radius: 999px; font-size: var(--fs-sm); font-weight: 600;
+  color: var(--accent); background: var(--accent-soft); border: 1px solid var(--accent-ring);
+}
+.pcap-step-body { display: flex; flex-direction: column; gap: 10px; min-width: 0; flex: 1; }
+.pcap-step-t { margin: 3px 0 0; font-size: var(--fs-sm); font-weight: 600; color: var(--fg); }
+.pcap-limits { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+.pcap-readout { margin-left: 6px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--accent); }
+.pcap-range { width: 100%; height: 40px; margin: 0; accent-color: var(--accent); }
+.pcap-start-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.pcap-steps .form-input:disabled, .pcap-steps .form-select:disabled { opacity: .6; cursor: not-allowed; }
+.pcap-steps .form-input[aria-invalid="true"] { border-color: var(--bad); }
+.pcap-live { display: flex; flex-direction: column; gap: 10px; }
+.pcap-progress { height: 8px; border-radius: 999px; background: var(--hover); overflow: hidden; }
+.pcap-progress > span { display: block; height: 100%; border-radius: inherit; background: var(--accent-grad, var(--accent)); transition: width .9s linear; }
+.pcap-notice:empty { display: none; }
+.pcap-notice.on { padding: 10px 14px; border: 1px solid var(--panel-border, var(--border)); border-radius: var(--r-3); background: var(--surface); }
+/* A 32-hex capture id: shown short, whole in the tooltip and to assistive tech. */
+.pcap-id { font-size: var(--fs-meta); margin-top: 2px; max-width: 16ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pcap-filter-cell { min-width: 180px; max-width: 260px; overflow-wrap: anywhere; }
+.pcap-actions { display: inline-flex; gap: 6px; align-items: center; justify-content: flex-end; }
+.pcap-row-error { margin-top: 4px; max-width: 260px; }
+@media (prefers-reduced-motion: reduce) { .pcap-progress > span { transition: none; } }
 
 /* ── Protocol diagnostics (Troubleshooting → Protocol diagnostics, item 7) ──
    The issue checklist, the per-command capture/paste column and the analysis
-   verdicts. Reuses the device-operations frame (.cfg-panel/.pcap-form) so the
+   verdicts. Reuses the device-operations frame (.cfg-panel) so the
    surface reads as one with Config backup and Packet capture. Device text is
    always an escaped React text node inside .pd-pre — never markup. */
 .pd-panel { gap: 12px; }
