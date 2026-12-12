@@ -146,6 +146,35 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 - Engine version unchanged (3.13.0); the flag-off engine and both catalogs are byte-identical; with the
   flag on the significance rules revision is 5.
 
+#### Protocol Monitoring — the BGP tab leads with your routers' own sessions (owner, 2026-12-09; PR 2 of 2)
+- **One full-width session table at the top of the BGP tab**, one row per (router, VRF, peer), worst
+  first: router, peer, peer AS, state, admin status, how long, last error, prefixes received,
+  changes in the window (and the last one), and the session's open case. It replaces the half-width
+  card that cut off Learned, Withdrawn and Last change. New read: `GET /api/protocols/bgp/sessions`
+  (same module, read path and §3a boundary as the OSPF/IS-IS routes).
+- **The state is the FSM state, by name.** Idle, Connect, Active, OpenSent, OpenConfirm and
+  Established are no longer folded into "Down". What the state means is the correlation engine's
+  rule (`bgp_session_not_established`): below Established is a fault only past the 300 s dwell and a
+  device's 600 s restart grace ("coming up" before that), and a peer an operator shut down
+  (BGP4-MIB `bgpPeerAdminStatus` = stop, owner D8) is "shut down — not a fault", never red.
+- **The reason is on the row**, not in a tooltip: the device's own NOTIFICATION line ("Hold time
+  expired (4/0)") from its syslog or trap, up to 7 days back; where the device stated none, the
+  usual causes of the state it is parked in. **How long** reads up to 7 days back ("down for 3d",
+  "up for 2h"); a flapping session shows its change count and how often it came up.
+- **Peers by name.** An iBGP peer on a loopback (or an eBGP peer on a link to one of your routers)
+  is named from your own routers' interface addresses or their polled address; the raw address
+  stays underneath. §3a: names come only from the caller's visible devices.
+- **Cases link per session** — the engine's `<device>:<peer>` case links to exactly that row; a
+  case on the router alone links only to the session whose own change event triggered it.
+  IPv6 peers (`edge-1:2001:db8::1`) now resolve too, on every protocol tab.
+- **Charts and layout.** The peer-state chart labels its axis "Idle … Established" on whole values;
+  the table wraps long VRFs, IPv6 peers and reasons so the tab never scrolls sideways at 1440 px.
+- **Not collected, said so.** Received prefixes exist only over gNMI (OpenConfig); accepted
+  (post-policy) prefixes are not collected on any lane, and the table says that once instead of
+  printing zeros. The BMP feed and your carriers stay in their own card (now "Who carries your
+  traffic"); the internet view below — RIPEstat, origin checks, paths, reserved addresses,
+  approved providers — is unchanged.
+
 #### Protocol Monitoring — OSPF and IS-IS pages read like the engine (owner, 2026-12-09; PR 1 of 2)
 - **An adjacency is down only where the correlation engine would call it down.** Each live row
   carries the engine's own verdict (significance PR 5b / 5b.1): OSPF 2-Way is healthy unless the

@@ -14,7 +14,8 @@ import (
 	"netops/backend/internal/httppage"
 )
 
-// http.go — the read surface, under /api/protocols/{ospf|isis}/*.
+// http.go — the read surface, under /api/protocols/{ospf|isis}/* and
+// /api/protocols/bgp/sessions (bgp.go).
 //
 // Every handler follows the same order, and the order IS the isolation
 // guarantee (the pcap/configstore precedent):
@@ -74,6 +75,15 @@ func (a *API) Handler() http.HandlerFunc {
 		}
 		protoTok, op, found := strings.Cut(rest, "/")
 		if !found || strings.Contains(op, "/") {
+			http.NotFound(w, r)
+			return
+		}
+		// BGP is its own read (bgp.go): one session table, no IGP depth.
+		if protoTok == string(protoBGP) {
+			if op == "sessions" {
+				a.handleBGPSessions(w, r)
+				return
+			}
 			http.NotFound(w, r)
 			return
 		}

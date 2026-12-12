@@ -7480,6 +7480,27 @@ button.cc-kpi-btn.on::after { content: "Filtered"; display: block; margin-top: 5
 .igp-view .ds-table td { overflow-wrap: anywhere; vertical-align: top; }
 .igp-view .ds-table-wrap { max-width: 100%; }
 .igp-view .igp-timeline { max-width: 22ch; }
+/* Protocol Monitoring BGP tab (owner 2026-12-09): the routers' own sessions,
+   full width at the top. Same rule as the IGP tabs — no sideways scroll at a
+   1440 px desktop: long ids and reasons WRAP inside their cell. */
+.bgp-sessions { margin: var(--sp-2) 0; }
+.bgp-sessions .ds-table td { overflow-wrap: break-word; vertical-align: top; }
+.bgp-sessions .ds-table td.bgp-wrap { overflow-wrap: anywhere; min-width: 12ch; max-width: 24ch; }
+.bgp-sessions .ds-table td.bgp-peer { overflow-wrap: anywhere; min-width: 16ch; max-width: 24ch; }
+.bgp-sessions .ds-table td.bgp-reason { overflow-wrap: anywhere; min-width: 18ch; max-width: 30ch; }
+.bgp-sessions .ds-table td.bgp-when { min-width: 14ch; }
+.bgp-sessions .ds-table td.bgp-changes { min-width: 12ch; }
+.bgp-sessions .bgp-nowrap { white-space: nowrap; }
+.bgp-sessions .ds-table th { white-space: normal; vertical-align: bottom; }
+.bgp-sessions .ds-table-wrap { max-width: 100%; }
+.bgp-sessions .ds-table td[data-tone="warn"] { color: var(--warn); }
+.bgp-sessions tr[data-tone="bad"] > td:first-child { box-shadow: inset 3px 0 0 var(--bad); }
+.bgp-sessions tr[data-tone="warn"] > td:first-child { box-shadow: inset 3px 0 0 var(--warn); }
+.bgp-sessions .bgp-fsm { font-weight: 600; }
+.bgp-sessions-tools { display: inline-flex; align-items: center; gap: var(--sp-2); margin-left: auto; }
+.bgp-bmp-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.bgp-bmp-rows > li { padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; overflow-wrap: anywhere; }
+.bgp-bmp-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 
 /* ── Shell error boundary (components/ErrorBoundary.tsx) ─────────────────────
    The panel an operator sees instead of a white screen when a route throws.
