@@ -84,6 +84,7 @@ from pydantic import BaseModel
 
 import controller_events as controller_events_mod
 import diagnostics
+import intake_deadline
 import log_redact
 import signals
 from aggregation import AGG_EVICT_REASONS, AggPlane, DeltaClass
@@ -10502,6 +10503,14 @@ async def cloud_log_tailer() -> None:
 # the process looked healthy).
 CONSUMER_STOP_TIMEOUT_S = float(os.environ.get("CONSUMER_STOP_TIMEOUT_S", "30"))
 CONSUMER_START_TIMEOUT_S = float(os.environ.get("CONSUMER_START_TIMEOUT_S", "90"))
+# The supervisor's restart backoff: 1 s doubling to a 60 s cap. Named (not
+# literals inside consume()) because the D1 intake progress deadline depends on
+# the WORST supervision round staying under it — see
+# `supervision_round_bound_s()`: start + required-lane diagnosis + stop +
+# backoff must be shorter than CORR_INTAKE_DEADLINE_S, or a plain broker outage
+# would read as a wedged intake.
+CONSUMER_BACKOFF_INITIAL_S = 1.0
+CONSUMER_BACKOFF_MAX_S = 60.0
 # Tracker #126: manual-commit batching. Replay-after-crash is bounded to at
 # most N already-HANDLED messages (dedup tokens absorb the redelivery); an
 # unhandled offset is never committed.
@@ -11004,6 +11013,30 @@ def consumer_down_seconds(now: float | None = None) -> float:
     if CONSUMER_RUNNING or since is None:
         return 0.0
     return max(0.0, (time.monotonic() if now is None else now) - since)
+
+
+# ── intake PROGRESS DEADLINE (owner decision D1, 2026-12-12) ────────────────
+#
+# The supervisor above guarantees `consume()` never ENDS silently; this is the
+# deadline for the intake that does not end but stops MOVING (a handler await
+# that never returns, a fetcher that stopped fetching, a wedged loop). What
+# counts as progress, why it runs on a thread, and how a broker outage behaves
+# (never trips while the supervisor cycles start(); defers while no bootstrap
+# server accepts TCP) are in `intake_deadline.py`'s module docstring. Past the
+# deadline the process exits INTAKE_DEADLINE_EXIT_CODE (75) and the restart
+# policy restarts it; /healthz stays 200 regardless (tracker 174). 0 disables.
+CORR_INTAKE_DEADLINE_S = float(os.environ.get(
+    "CORR_INTAKE_DEADLINE_S", str(intake_deadline.DEFAULT_DEADLINE_S)))
+CORR_INTAKE_CHECK_S = float(os.environ.get(
+    "CORR_INTAKE_CHECK_S", str(intake_deadline.DEFAULT_CHECK_S)))
+CORR_INTAKE_PROBE_TIMEOUT_S = float(os.environ.get(
+    "CORR_INTAKE_PROBE_TIMEOUT_S", str(intake_deadline.DEFAULT_PROBE_TIMEOUT_S)))
+INTAKE_DEADLINE_EXIT_CODE = intake_deadline.EXIT_CODE
+# Written by `consume()` on the event loop, read by the deadline thread.
+INTAKE = intake_deadline.IntakeProgress()
+# Bound on waiting for the asyncio half of the exit forensics (the loop may be
+# the wedged thing; the thread half never needs it).
+INTAKE_TRIP_ASYNCIO_DUMP_WAIT_S = 5.0
 # What the LIVE consumer actually holds — REQUIRED_TOPICS plus whichever
 # optional lanes resolved. Distinct from TOPICS (what is DECLARED): the gap
 # between the two is the thing that has to be visible.
@@ -13065,8 +13098,13 @@ async def consume() -> None:
     global CONSUMER_DOWN_SINCE
     if CONSUMER_DOWN_SINCE is None:
         CONSUMER_DOWN_SINCE = time.monotonic()
-    backoff = 1.0
+    backoff = CONSUMER_BACKOFF_INITIAL_S
     while True:
+        # D1 progress deadline: a supervision round beginning IS progress of
+        # the intake's supervisor — this is what keeps a broker outage's
+        # start() -> backoff restart loop from ever tripping the deadline
+        # (intake_deadline.py). Every step until the next one is bounded.
+        INTAKE.note_progress(time.monotonic())
         # REQUIRED lanes only: `consumer.start()` -> `_wait_topics()` is
         # all-or-nothing over the subscription, so this is what keeps one
         # optional lane from deciding whether the other twelve run.
@@ -13175,6 +13213,10 @@ async def consume() -> None:
             CONSUMER_RUNNING = True
             CONSUMER_DOWN_SINCE = None
             CONSUMER_LAST_ERROR = ""
+            # D1: from here on, this consumer's fetch rounds are the progress
+            # the deadline thread samples (an idle topic's empty polls count).
+            INTAKE.note_progress(time.monotonic())
+            INTAKE.set_consumer(consumer)
             # start() succeeded, so every REQUIRED lane resolved: retract any
             # standing refusal (tracker 309). Done HERE rather than in the
             # failure path so the gauge and the /healthz field can never outlive
@@ -13192,12 +13234,16 @@ async def consume() -> None:
                      len(subscribed) - len(REQUIRED_TOPICS),
                      dict(sorted(EVIDENCE_TOPICS_DROPPED.items())),
                      KAFKA_BOOTSTRAP, CORR_COMMIT_EVERY_N, CORR_COMMIT_EVERY_S)
-            backoff = 1.0
+            backoff = CONSUMER_BACKOFF_INITIAL_S
             consecutive_failures = 0
             async for msg in consumer:
                 # Per-EVENT isolation: one bad record must cost one record, not
                 # the whole ten-topic consumer (see quarantine_event above).
                 event = None
+                # D1: a record is in hand. Until end_record below, fetch rounds
+                # on OTHER partitions must not count as progress — one stuck
+                # handler is a wedged intake however idle the rest is.
+                INTAKE.begin_record(time.monotonic())
                 # tracker 165 phase 3: the idle backstop may only shed evidence
                 # when this process is level with the broker, so it needs to know
                 # what we have actually consumed. Deliberately OUTSIDE the payload
@@ -13247,6 +13293,8 @@ async def consume() -> None:
                 handled_offsets[TopicPartition(msg.topic, msg.partition)] = msg.offset + 1
                 uncommitted += 1
                 await _commit()
+                # D1: handled AND (when due) committed — the intake moved.
+                INTAKE.end_record(time.monotonic())
                 # Cooperative poll cadence (P1 max-poll thrash): aiokafka's
                 # buffered fast path and an all-sync handler never yield, so
                 # under a backlog this task could monopolize the event loop
@@ -13286,6 +13334,10 @@ async def consume() -> None:
             CONSUMER_RUNNING = False
             if CONSUMER_DOWN_SINCE is None:
                 CONSUMER_DOWN_SINCE = time.monotonic()
+            # D1: this consumer's fetch rounds no longer count, and a record
+            # that was in hand when the round failed is not "being handled".
+            INTAKE.set_consumer(None)
+            INTAKE.abandon_record()
             if reprobe_task is not None:
                 reprobe_task.cancel()
                 with contextlib.suppress(asyncio.CancelledError, Exception):
@@ -13304,7 +13356,7 @@ async def consume() -> None:
             if _cancel_requested():
                 raise
             _note_stray_cancel("backoff", exc)
-        backoff = min(backoff * 2, 60.0)
+        backoff = min(backoff * 2, CONSUMER_BACKOFF_MAX_S)
 
 
 async def handle(topic: str, event: dict | None) -> None:
@@ -15045,6 +15097,91 @@ def _lifespan_task_done(task: asyncio.Task) -> None:
     os._exit(LIFESPAN_TASK_EXIT_CODE)
 
 
+def _intake_deadline_trip(verdict: intake_deadline.Verdict,
+                          loop: asyncio.AbstractEventLoop | None = None) -> None:
+    """D1: the intake made no progress past its deadline while the broker
+    accepts connections. Runs on the deadline THREAD (the loop may be the wedged
+    thing). One structured CRITICAL line, every thread's stack (faulthandler,
+    from C), the asyncio await chains when the loop still turns (bounded wait),
+    then `os._exit(INTAKE_DEADLINE_EXIT_CODE)` — hard and bounded: no teardown,
+    no await, nothing that can hang on the wedge it is escaping."""
+    log.critical(
+        "event=intake_progress_deadline since_progress_s=%.0f deadline_s=%.0f "
+        "consumer_running=%s handling_record=%s assigned_partitions=%d "
+        "exit_code=%d — the Kafka intake made NO progress (no record handled, no "
+        "fetch round completed, no supervision round begun) for longer than its "
+        "deadline while a bootstrap server accepts connections. Dumping every "
+        "thread and asyncio task, then exiting so the restart policy restarts "
+        "the engine (replay from the last commit; dedup absorbs it). Owner "
+        "decision D1 2026-12-12; runbook docs/runbooks/engine-not-consuming.md",
+        verdict.since_progress_s, CORR_INTAKE_DEADLINE_S, CONSUMER_RUNNING,
+        INTAKE.handling_since is not None,
+        sum(len(v) for v in list(CONSUMER_ASSIGNMENT.values())),
+        INTAKE_DEADLINE_EXIT_CODE)
+    try:
+        faulthandler.dump_traceback(all_threads=True)
+    except Exception as dump_exc:  # noqa: BLE001 — the exit must happen regardless
+        log.warning("faulthandler dump failed before exit: %s", type(dump_exc).__name__)
+    if loop is not None:
+        dumped = threading.Event()
+
+        def _dump() -> None:
+            try:
+                _dump_asyncio_tasks()
+            finally:
+                dumped.set()
+        try:
+            loop.call_soon_threadsafe(_dump)
+        except RuntimeError:
+            dumped.set()   # loop already closed: nothing to dump
+        if not dumped.wait(INTAKE_TRIP_ASYNCIO_DUMP_WAIT_S):
+            log.critical("event=intake_progress_deadline asyncio_dump=skipped — the "
+                         "event loop did not turn within %.0fs (it is wedged; the "
+                         "thread stacks above show where)",
+                         INTAKE_TRIP_ASYNCIO_DUMP_WAIT_S)
+    for stream in (sys.stdout, sys.stderr):
+        with contextlib.suppress(Exception):
+            stream.flush()
+    os._exit(INTAKE_DEADLINE_EXIT_CODE)
+
+
+def _intake_idle_replica() -> bool:
+    """True when the last completed assignment gave this replica NOTHING (a
+    replica beyond BUS_PARTITIONS) — legitimately idle, never a stall. Read from
+    the deadline thread; a concurrent rebalance answers False (keep the clock)."""
+    try:
+        return consumer_state() == "idle"
+    except Exception:  # noqa: BLE001 — a foreign-thread read; unknown is "not idle"
+        return False
+
+
+def supervision_round_bound_s() -> float:
+    """The longest a FAILING supervision round can take between two
+    `INTAKE.note_progress` stamps: start() (bounded) + the required-lane
+    diagnosis probe (bounded) + stop() (bounded) + the capped backoff. The
+    deadline must exceed it, or a broker outage's restart loop would trip it."""
+    return (CONSUMER_START_TIMEOUT_S + CORR_TOPIC_PROBE_TIMEOUT_S
+            + CONSUMER_STOP_TIMEOUT_S + CONSUMER_BACKOFF_MAX_S)
+
+
+def build_intake_deadline_monitor(loop: asyncio.AbstractEventLoop | None
+                                  ) -> intake_deadline.DeadlineMonitor:
+    """The D1 deadline thread, wired to this module's state (see
+    intake_deadline.py). Separate from `lifespan` so tests build the same
+    object with a fake clock and a recording `on_trip`."""
+    return intake_deadline.DeadlineMonitor(
+        INTAKE,
+        deadline_s=CORR_INTAKE_DEADLINE_S,
+        check_s=CORR_INTAKE_CHECK_S,
+        sample_fetch=intake_deadline.sample_fetch_mark,
+        idle_check=_intake_idle_replica,
+        shutting_down=lambda: LIFESPAN_SHUTTING_DOWN,
+        probe_broker=lambda: intake_deadline.broker_reachable(
+            KAFKA_BOOTSTRAP, CORR_INTAKE_PROBE_TIMEOUT_S),
+        on_trip=lambda verdict: _intake_deadline_trip(verdict, loop),
+    )
+
+
 def _coro_await_chain(coro: object) -> list[str]:
     """The await chain of a suspended coroutine, outermost first. Task.print_stack
     shows only the outermost frame of a suspended coroutine; the line that is
@@ -15171,12 +15308,24 @@ async def lifespan(_app: FastAPI):
         task.add_done_callback(_lifespan_task_done)
     loop = asyncio.get_running_loop()
     sigusr1_loop_half = _install_sigusr1_forensics(loop)
+    # D1 (owner 2026-12-12): the intake progress deadline, on its own thread so
+    # it still acts when the loop is the wedged thing. Dormant at 0.
+    intake_monitor = build_intake_deadline_monitor(loop)
+    if 0 < CORR_INTAKE_DEADLINE_S <= supervision_round_bound_s():
+        log.warning("event=intake_deadline_misconfigured deadline_s=%.0f "
+                    "supervision_round_bound_s=%.0f — CORR_INTAKE_DEADLINE_S is not "
+                    "longer than one failing supervision round, so a broker outage "
+                    "can trip it; raise it or lower CONSUMER_*_TIMEOUT_S",
+                    CORR_INTAKE_DEADLINE_S, supervision_round_bound_s())
+    intake_monitor.start()
     try:
         yield
     finally:
         # FIRST, before any cancel below: from here on a lifespan task ending
-        # is the shutdown, not a fault (`_lifespan_task_done`).
+        # is the shutdown, not a fault (`_lifespan_task_done`) — and the
+        # deadline judges `shutting_down` before anything else.
         LIFESPAN_SHUTTING_DOWN = True
+        intake_monitor.stop()
         # Tracker 155: the ownership seed is not in `tasks` (it is created by a
         # rebalance callback, not here) but it must not outlive the loop either
         # — an un-awaited pending task at teardown is exactly the kind of
@@ -15745,6 +15894,24 @@ def _metrics_text(health: dict | None = None) -> str:
         "# HELP corr_consumer_down_seconds Seconds since the consumer last stopped running (0 while running).",
         "# TYPE corr_consumer_down_seconds gauge",
         f"corr_consumer_down_seconds {consumer_down_seconds():.1f}",
+        # D1 (owner 2026-12-12): seconds since the Kafka intake last made
+        # progress (a record handled, a fetch round completed, a supervision
+        # round begun), as the deadline thread last judged it. The process
+        # exits at corr_intake_deadline_seconds unless the broker refuses TCP
+        # (then the state is deferred_broker_unreachable and it stays up).
+        "# HELP corr_intake_since_progress_seconds Seconds since the Kafka intake last made progress (0 when the deadline is not armed).",
+        "# TYPE corr_intake_since_progress_seconds gauge",
+        f"corr_intake_since_progress_seconds {INTAKE.since_progress_s:.1f}",
+        "# HELP corr_intake_deadline_seconds The intake progress deadline (0 = disabled).",
+        "# TYPE corr_intake_deadline_seconds gauge",
+        f"corr_intake_deadline_seconds {CORR_INTAKE_DEADLINE_S:.0f}",
+        "# HELP corr_intake_deadline_state 1 for the deadline's current state.",
+        "# TYPE corr_intake_deadline_state gauge",
+        *(f'corr_intake_deadline_state{{state="{st}"}} {int(INTAKE.state == st)}'
+          for st in intake_deadline.STATES),
+        "# HELP corr_intake_deadline_deferred_total Deadline checks past the deadline that did NOT exit because no bootstrap server accepted TCP.",
+        "# TYPE corr_intake_deadline_deferred_total counter",
+        f"corr_intake_deadline_deferred_total {INTAKE.deferred_total}",
         "# HELP corr_health_degraded 1 when /healthz status is not ok (see health_reasons).",
         "# TYPE corr_health_degraded gauge",
         f"corr_health_degraded {int(h['status'] != 'ok')}",
@@ -16646,6 +16813,16 @@ def _health_payload() -> dict:
         # (incident 2026-12-09). The body still answers 200 whatever this says
         # (tracker 174) — it is the number to alert and to read, not a probe.
         "consumer_down_s": round(consumer_down_seconds(), 1),
+        # D1 (owner 2026-12-12): the intake progress deadline as the deadline
+        # thread last judged it. Informational like consumer_down_s — /healthz
+        # still answers 200 (tracker 174); the deadline acts by EXITING the
+        # process, never by failing the probe.
+        "intake": {
+            "since_progress_s": round(INTAKE.since_progress_s, 1),
+            "deadline_s": CORR_INTAKE_DEADLINE_S,
+            "state": INTAKE.state,
+            "deferred_total": INTAKE.deferred_total,
+        },
         # Scale P0: per-instance partition ownership (co-partitioned tenant
         # slices). PER-INSTANCE diagnostics by design — with --scale
         # correlation=N, Docker DNS round-robins correlation:8000, so this

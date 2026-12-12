@@ -323,3 +323,66 @@ func TestPcapDownloadOfAnUnfinishedCaptureIsNotAnEmptyFile(t *testing.T) {
 		t.Fatalf("download of a running capture = %d, want 409 (an empty pcap would read as a capture that saw nothing)", w.Code)
 	}
 }
+
+// TestPcapListReportsTheDeviceCapability: the list answer says whether THIS
+// device's platform has a capture command set, from the same Supports check
+// Start makes — so the console offers "Capture packets" only where it can work
+// and names the platform when it cannot (owner, 2026-12-12: capture differs
+// from device to device). It rides on the list route, so it is gated and
+// tenant-resolved exactly like the device read: a foreign device's capability
+// is a 404 like everything else under it.
+func TestPcapListReportsTheDeviceCapability(t *testing.T) {
+	fx := seededFixture(t)
+	fx.devices["acme-vedge"] = Device{ID: "acme-vedge", Name: "acme-vedge", Address: "10.1.0.40",
+		Vendor: "cisco", OS: "viptela", Model: "vedge-cloud", TenantID: "acme"}
+	fx.as("acme", false)
+
+	type resp struct {
+		Capability captureCapability `json:"capability"`
+	}
+	read := func(device string) captureCapability {
+		t.Helper()
+		w := fx.do(http.MethodGet, "/api/devices/"+device+"/pcap", "")
+		if w.Code != http.StatusOK {
+			t.Fatalf("list %s = %d (%s)", device, w.Code, w.Body.String())
+		}
+		var r resp
+		if err := json.Unmarshal(w.Body.Bytes(), &r); err != nil {
+			t.Fatalf("list %s: %v", device, err)
+		}
+		return r.Capability
+	}
+
+	want := []string{"Arista EOS", "Cisco IOS-XE", "Cisco NX-OS", "Juniper Junos"}
+	nx := read("acme-core")
+	if !nx.Supported || !nx.FilterSupported || nx.Platform != "Cisco NX-OS" {
+		t.Fatalf("NX-OS capability = %+v, want supported with a filter, labelled Cisco NX-OS", nx)
+	}
+	if strings.Join(nx.SupportedPlatforms, "|") != strings.Join(want, "|") {
+		t.Fatalf("supported platforms = %v, want %v (the profiles that carry capture commands)", nx.SupportedPlatforms, want)
+	}
+
+	ve := read("acme-vedge")
+	if ve.Supported || ve.FilterSupported {
+		t.Fatalf("vEdge capability = %+v: no profile carries a vEdge capture command set", ve)
+	}
+	if !strings.Contains(ve.Platform, "vEdge") {
+		t.Fatalf("an unsupported device must be named by its profile, got %q", ve.Platform)
+	}
+	// And the capability is the SAME answer Start gives: a capture on it is refused.
+	w := fx.do(http.MethodPost, "/api/devices/acme-vedge/pcap", `{"interface":"ge0/0","duration_s":5,"max_packets":10}`)
+	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), ErrNoPlatform.Error()) {
+		t.Fatalf("start on an unsupported platform = %d (%s), want the ErrNoPlatform 400", w.Code, w.Body.String())
+	}
+
+	unknown := read("acme-mystery")
+	if unknown.Supported || unknown.Platform != "" {
+		t.Fatalf("an unrecognised platform = %+v, want unsupported and unnamed (never a guessed label)", unknown)
+	}
+
+	// Cross-tenant: the capability of a foreign device is not readable at all.
+	w = fx.do(http.MethodGet, "/api/devices/globex-core/pcap", "")
+	if w.Code != http.StatusNotFound || strings.Contains(w.Body.String(), "capability") {
+		t.Fatalf("foreign device capability = %d (%s), want the plain 404", w.Code, w.Body.String())
+	}
+}

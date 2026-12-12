@@ -11,6 +11,7 @@ import InterfacePerformance from "./InterfacePerformance";
 import DeviceNeighbors from "./DeviceNeighbors";
 import DeviceConfigPanel from "./config/DeviceConfigPanel";
 import DevicePcapPanel from "./capture/DevicePcapPanel";
+import DeviceInterfaceList from "./device/DeviceInterfaceList";
 import DeviceChangeCheck from "./change/DeviceChangeCheck";
 import VrfInterfaces from "./device/VrfInterfaces";
 import ControllerOverview, { controllerOf, controllerOnly } from "./device/ControllerOverview";
@@ -42,6 +43,10 @@ type Tab = "overview" | "interfaces" | "vrf" | "routing" | "config" | "capture" 
 
 export default function DeviceDetailPage({ device, onClose }: { device: Device; onClose: () => void }) {
   const [tab, setTab] = useState<Tab>("overview");
+  // The interface chosen by an Interfaces-tab "Capture packets" action; the
+  // Capture tab opens with it pre-filled (owner, 2026-12-12).
+  const [captureIface, setCaptureIface] = useState("");
+  const openCapture = (ifName: string) => { setCaptureIface(ifName); setTab("capture"); };
   const d = device;
   const sel = labelSelector({ device: d.id });
   const seen = new Date(d.last_seen).getTime();
@@ -129,7 +134,15 @@ export default function DeviceDetailPage({ device, onClose }: { device: Device; 
               {ctl && <ControllerOverview device={d} info={ctl} />}
             </>
           )}
-          {tab === "interfaces" && <InterfacePerformance initialDevice={d.id} rangeMinutes={60} />}
+          {/* The device's interfaces by their own names, each with a "Capture
+              packets" action that opens the Capture tab with it chosen — then
+              the performance board for the same device. */}
+          {tab === "interfaces" && (
+            <>
+              <DeviceInterfaceList device={d} onCapture={openCapture} />
+              <InterfacePerformance initialDevice={d.id} rangeMinutes={60} />
+            </>
+          )}
           {/* Interfaces grouped by routing instance, in the DEVICE's own dialect
               (item 4). The tab label is the vendor's word — a Juniper operator
               reads "By routing-instance". The panel renders its own honest
@@ -142,7 +155,7 @@ export default function DeviceDetailPage({ device, onClose }: { device: Device; 
           {tab === "config" && <DeviceConfigPanel device={d} />}
           {/* On-demand, bounded packet capture (FEATURE_PACKET_CAPTURE).
               Renders its own "not enabled" card when the flag is off. */}
-          {tab === "capture" && <DevicePcapPanel device={d} />}
+          {tab === "capture" && <DevicePcapPanel device={d} initialInterface={captureIface} />}
           {/* Before/after change check: a baseline taken with read-only show
               commands, compared after the change (Iris change assistance). */}
           {tab === "change" && <DeviceChangeCheck device={d} />}

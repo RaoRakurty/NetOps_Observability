@@ -147,6 +147,56 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 - Docs: Ask Iris page gains "What you can ask" (same question types); December release notes; the
   embedded Iris docs corpus re-synced.
 
+#### Sign-in — a failed sign-in reads as a message, not a server reply (owner, 2026-12-12)
+- **The login page used to print the api's raw envelope** (`{"error":"invalid username or password"}`)
+  in small red text. Every refusal the auth doors actually send is now classified
+  (`src/frontend/src/pages/loginFailure.ts`) into an inline alert with a glyph, a plain title and one
+  helpful line: wrong credentials, lockout (with the `Retry-After` turned into "about N minutes"),
+  failed-login pressure, disabled account / suspended organisation / account policy, wrong or expired
+  MFA code, LDAP/TACACS method not set up or directory down, server unreachable (fetch rejected, proxy
+  502/504), busy (503 after the one automatic retry) and server error.
+- **No enumeration:** a wrong password and an unknown username give the identical title, and BOTH fields
+  are marked `aria-invalid` — the UI never implies which part was wrong.
+- **Accessibility:** `role="alert"`/`aria-live="assertive"`, re-mounted per failure so a repeat is
+  announced; focus returns to the emptied password field (or MFA code); a live "Caps Lock is on" hint
+  from `KeyboardEvent.getModifierState`, folded into the refusal; text ≥ 14 px; a 220 ms entrance
+  dropped under `prefers-reduced-motion`; forced-colours fallback.
+- **Theme tokens only:** the alert is coloured from new `--login-alert-*` tokens (`color-mix` of the
+  scene's `--bad`/`--warn`/`--accent`) defined for both the dark and light login scenes.
+- `services/api.ts`: a 429 now throws `RateLimitedError` carrying the uncapped `Retry-After`; its message
+  is byte-identical to before, so every other caller is unaffected.
+- Docs: quickstart sign-in step (what each message means), troubleshooting sign-in problems, December
+  release notes.
+
+#### Packet capture — capture from the interface, a tab that matches its siblings, and only where it can run (owner, 2026-12-12)
+- **Per-interface entry point.** The device page's **Interfaces** tab now opens with an
+  **Interfaces** card: every interface by the name the device itself uses (IF-MIB `ifName`, keyed by
+  device id), its description and admin/oper state, and a **Capture packets** action per row that
+  opens the **Capture** tab with that interface chosen. The pre-fill is only a choice: the request
+  still passes the client grammar and the server's own checks.
+- **The Capture tab redesigned on the device card system** (the `.cc-panel` sections Neighbors and
+  By VRF use, same 1100 px grid): a numbered **New capture** form (1 interface · 2 filter ·
+  3 limits · 4 start) built from the shared form scaffold, a **Capture running** card with elapsed
+  time, packets and a progress bar, and a **Capture history** table (time, interface, filter,
+  packets/size, duration, status chip, Download .pcap / Delete). Theme tokens only; 14 px body;
+  no sideways scroll at 1440 px in either theme. A field's refusal now clears when it is edited.
+  Every bound is unchanged: 60 s / 10,000 packets, the filter grammar, bounded polling, escaped text,
+  permission gates.
+- **Capture is offered only where a platform has capture commands.** `GET /api/devices/{id}/pcap`
+  now carries `capability` (`supported`, `filter_supported`, `platform`, `supported_platforms`) —
+  the command table's own `Supports` answer, on the same tenant-resolved, read-gated route. A
+  platform without a capture command set gets a disabled action and "Packet capture is not
+  available for <platform> yet", naming the four that can (Arista EOS, Cisco IOS-XE, Cisco NX-OS,
+  Juniper Junos); a platform that cannot filter gets the filter step disabled with the reason.
+- **Fix: a vEdge, IOS-XR or ASA is no longer sent IOS-XE capture commands.** The capture-family
+  rules end in a bare-vendor fallback (`cisco` → IOS-XE). A device whose platform text names a
+  different same-vendor profile with no capture commands (Viptela vEdge, IOS-XR, ASA) is now refused
+  with `ErrNoPlatform` by both `Supports` and `For`; a device that reports only its vendor, or an
+  IOS-XE/Catalyst/ISR box, still captures. The registry's resolution golden is unchanged.
+- Docs: [Capture packets on a device](docs-portal/docs/security/packet-capture.md) (entry point,
+  numbered steps, what enables it, supported platforms), the API reference, and the December
+  release notes.
+
 #### Correlation — a BGP peer that never comes up can become a case (significance PR 5c, behind `CORR_SIGNIFICANCE`)
 - **The polled BGP check (`proactive.bgp.not_established`) is now promotable.** On a deployment with
   `CORR_SIGNIFICANCE` on and the id listed in `CORR_PROACTIVE_LIVE`, a configured, enabled peer that
@@ -282,6 +332,30 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 - **TAC-only break-glass `TLS_PQ_KEX=deferred`** for a peer that cannot take the hybrid ClientHello
   (`docs/runbooks/tls-mtls.md` §5a). Not a customer setting; an unrecognised value is ignored with a
   WARN and the hybrids stay on.
+
+#### Engine liveness follow-ups D1–D5 (owner decisions 2026-12-12, incident 2026-12-09)
+- **D1 — a 300 s intake progress deadline.** If the correlation engine's Kafka intake makes no
+  progress for `CORR_INTAKE_DEADLINE_S` (default 300; 0 disables) — no record handled, no fetch
+  round completed (an idle topic's successful empty polls count), no supervision round begun —
+  the engine logs `event=intake_progress_deadline`, dumps every thread and asyncio task and exits
+  **75**, so the restart policy restarts it. It runs on its own thread (a wedged event loop is
+  covered). A Kafka outage does not trip it: the supervisor's start/backoff loop is progress, and a
+  running consumer whose broker refuses TCP is deferred (`deferred_broker_unreachable`), not
+  exited. New series: `corr_intake_since_progress_seconds`, `corr_intake_deadline_seconds`,
+  `corr_intake_deadline_state{state}`, `corr_intake_deadline_deferred_total`; `/healthz` `intake`.
+- **D2 — `/healthz` stays 200 by design** (tracker 174); the deadline acts by exiting, not by the
+  probe. Documented in the liveness matrix.
+- **D3 — the external watchdog stays detect-only**: it never starts, restarts or stops a container;
+  now pinned by tests.
+- **D4 — reminders.** The watchdog re-pushes "NetOps STILL DOWN" every 30 min
+  (`WATCHDOG_REMIND_INTERVAL_S`) while a page-class problem stands, and pauses reminders while ntfy
+  refuses pushes (429 / failure: 5 min doubling to 2 h, or the server's `Retry-After`). The stack's
+  own delivery already repeats a still-firing page once per `VMALERT_WEBHOOK_COOLDOWN` (30 min);
+  that is now pinned by a test.
+- **D5 — aiokafka stays on 0.11.0** (the stray-cancel fix exists only in unreleased 0.16.0); the
+  pin carries its reason and a tripwire test fails any blind bump.
+- No evidence, RCA or ENGINE_SEMVER change. Runbooks: `docs/runbooks/engine-not-consuming.md`
+  §3.2.1–3.2.2, `docs/runbooks/engine-liveness-matrix.md`.
 
 #### Correlation engine — the Kafka intake can no longer die silently (incident 2026-12-09)
 - **A library's `CancelledError` is no longer taken for a shutdown.** aiokafka 0.11.0's

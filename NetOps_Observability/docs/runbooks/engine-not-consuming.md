@@ -57,6 +57,25 @@ Layer 3 exists because *a stack cannot report its own death*. It queries
 VictoriaMetrics directly and pages over ntfy, which is deliberately not one of
 the platform's own notifiers.
 
+**What each layer does about it (owner decisions D2–D4, 2026-12-12):**
+
+* **None of them restarts anything.** The watchdog is detect-only (D3): it never
+  starts, restarts or stops a container — `tests/test_watchdog_transitions.py`
+  pins that. The only thing that restarts the engine is the engine itself (the
+  exits in §3.2.1–3.2.2) plus Docker's restart policy.
+* **`/healthz` keeps answering 200 (D2, tracker 174).** The container
+  healthcheck must not turn a busy engine into a restart; the engine's own
+  progress deadline (§3.2.2) is what acts on a wedge.
+* **A standing page is re-announced, from two independent places (D4).** Layer 2
+  re-pushes a still-firing `tier: page` alert once per cool-down
+  (`VMALERT_WEBHOOK_COOLDOWN`, 30 min), because vmalert re-sends it every
+  evaluation. Layer 3 re-pushes `⏰ NetOps STILL DOWN` every 30 min
+  (`WATCHDOG_REMIND_INTERVAL_S`) while a page-class problem stands, and pauses its
+  reminders while ntfy refuses pushes (429 or failure: 5 min doubling to 2 h, or
+  the server's `Retry-After`). Neither reads the other's state, so either one
+  still reminds when the other is the thing that is down. On 2026-12-09 the one
+  watchdog push was buried among ~72 flap transitions and never repeated.
+
 ### The heartbeat (how layer 2 proves itself)
 
 `AlertingHeartbeat` fires **always** (`expr: vector(1)`, `severity: info`,
@@ -275,6 +294,58 @@ docker compose -f deployment/docker/docker-compose.yml logs --since=1m correlati
 Do **not** use `docker kill -s USR1` / `docker compose kill -s USR1`: a `docker kill` with
 a signal sets Docker's manual-stop flag, so the container is not restarted after the next
 reboot (the 2026-11-23 vmauth `STRANDED_SERVICE`, see `scripts/stack-watchdog.sh`).
+
+### 3.2.2 Joined, "running", and not moving — the intake progress deadline (D1, 2026-12-12)
+
+The supervisor in §3.2.1 guarantees the intake never *ends* silently. The engine also
+has a **progress deadline** for the intake that does not end but stops *moving*: a handler
+await that never returns, an aiokafka fetcher that stopped fetching, a rejoin that never
+completes, an event loop that stopped turning.
+
+**Progress** is any of: a record handled (handler returned, offset in the commit ledger); a
+fetch round completed for the assignment (`AIOKafkaConsumer.last_poll_timestamp` changed —
+aiokafka stamps every successful fetch response, **including an empty one**, so an idle topic
+is progress); a supervision round begun (each `consumer.start()` attempt). A record whose
+handling began and has not finished means no progress since it began, however busy the other
+partitions are. Not armed: deadline 0, shutdown, before supervision starts, or a replica that
+holds zero partitions after an assignment (`CorrelationReplicaIdle` owns that).
+
+If none of that happens for `CORR_INTAKE_DEADLINE_S` (default **300 s**) and a bootstrap
+server accepts a TCP connection, the engine logs
+
+```
+CRITICAL correlation event=intake_progress_deadline since_progress_s=… deadline_s=300 consumer_running=… handling_record=… exit_code=75 — …
+```
+
+dumps every thread (faulthandler) and every asyncio task's await chain (when the loop still
+turns, bounded at 5 s), and exits **75**. Docker's restart policy restarts it; the fresh
+engine replays from the last committed offset and dedup absorbs the overlap. The check runs
+on its own thread (`intake-deadline`), so a wedged event loop is covered too.
+
+**A Kafka outage does not trip it:**
+
+| Outage shape | What happens |
+|---|---|
+| Consumer not running (start() failing) | Every supervision round is progress; a failing round is bounded (start 90 + diagnosis 15 + stop 30 + backoff ≤ 60 s = 195 s < 300 s). The engine stays up in its own retry loop however long the outage lasts; `CorrConsumerNotRunning` pages. |
+| Consumer running, broker gone (TCP refused / timing out) | Fetch rounds stop; at the deadline the TCP probe fails, so the state becomes `deferred_broker_unreachable` (`corr_intake_deadline_deferred_total` rises, one ERROR `event=intake_deadline_deferred` per transition) and the engine stays up — a restart cannot cure an absent broker. When the broker returns, fetching resumes and the state is `progressing` again. |
+| Broker answers TCP, our intake still does not move | That is the wedge: exit 75. The restarted engine is then in row 1 or healthy. At most one restart per outage. |
+
+**Reading it:**
+
+```bash
+docker inspect -f '{{.RestartCount}} {{.State.ExitCode}}' "$(docker ps -aqf label=com.docker.compose.service=correlation)"
+docker compose -f deployment/docker/docker-compose.yml logs --tail=2000 correlation \
+  | grep -E 'event=intake_|Current thread|Thread 0x|--- task '
+```
+
+Exit **75** = this deadline; exit **70** = a loop task ended (§3.2.1). `/metrics` carries
+`corr_intake_since_progress_seconds` (time since progress, as last judged),
+`corr_intake_deadline_seconds`, `corr_intake_deadline_state{state}` and
+`corr_intake_deadline_deferred_total`; `/healthz` carries the same under `intake` and still
+answers 200 (D2). A restart count that climbs every ~5 min with exit 75 and the broker up is a
+repeating wedge: the thread and task dump under each CRITICAL line names where it sat — read
+it before anything else. `CORR_INTAKE_DEADLINE_S=0` disables the deadline (TAC only); the engine
+warns at start-up when the deadline is not longer than one failing supervision round.
 
 ### 3.3 Bootstrap: ACLs and topics
 

@@ -233,12 +233,6 @@
     "stateBadges": 0,
     "reason": "visual-language phase 3 residual — replace with tokens / StatusChip when the page is next touched"
   },
-  "pages/capture/DevicePcapPanel.tsx": {
-    "colours": 0,
-    "hueMaps": 0,
-    "stateBadges": 1,
-    "reason": "visual-language phase 3 residual — replace with tokens / StatusChip when the page is next touched"
-  },
   "pages/ComplianceMonitoring.tsx": {
     "colours": 4,
     "hueMaps": 0,
