@@ -33,7 +33,7 @@ import { Segmented, Stat, StatStrip } from "../../components/ui";
 import { Panel } from "../../components/board/panels";
 import AskIris from "../../components/AskIris";
 import { fmtDateTime } from "../../lib/time";
-import { deviceIndex, needsAttention, type DeviceIndex } from "../protocols/protocolsModel";
+import { attentionReason, deviceIndex, needsAttention, type DeviceIndex } from "../protocols/protocolsModel";
 import {
   IGP_WINDOWS,
   PEER_LABEL,
@@ -367,6 +367,7 @@ function NeighbourCell({ a, idx }: { a: IgpAdjacency; idx: DeviceIndex }) {
 function VerdictCell({ link, proto, idx }: { link: LinkRow; proto: IgpProto; idx: DeviceIndex }) {
   const { a, b } = link;
   const hint = stateHint(a, proto) || (b ? stateHint(b, proto) : "");
+  const flaps = a.flaps + (b?.flaps ?? 0);
   const nameOf = (raw: string) => {
     const id = idx.idOf(raw);
     return id ? idx.nameOf(id) : raw;
@@ -374,8 +375,11 @@ function VerdictCell({ link, proto, idx }: { link: LinkRow; proto: IgpProto; idx
   return (
     <td>
       <span className="igp-state" data-tone={adjTone(a) || (a.state_source === "live_series" ? "" : "warn")}>
-        {a.state_source === "live_series" ? verdictLabel(a, proto) : `${currentStateLabel(a)} (${stateSourceLabel(a)})`}
+        {a.state_source === "live_series" ? verdictLabel(a, proto) : attentionReason(a, proto)}
       </span>
+      {a.state_source === "live_series" && flaps > 0 && (
+        <div className="fact-line">{flaps === 1 ? "Flapped once" : `Flapped ${flaps}×`} in the window</div>
+      )}
       {b && (
         <div className="fact-line">
           {nameOf(b.device)} sees:{" "}
@@ -392,10 +396,16 @@ function VerdictCell({ link, proto, idx }: { link: LinkRow; proto: IgpProto; idx
 function SinceCell({ a, nowMs }: { a: IgpAdjacency; nowMs: number }) {
   const v = sinceView(a, nowMs);
   if (!v.text) return <td>—</td>;
+  const live = a.state_source === "live_series";
+  const lead = live && a.health === "gone"
+    ? "last seen "
+    : live && a.up === false
+      ? (a.below_since_at_least ? "before " : "since ")
+      : "last change ";
   return (
     <td>
       {v.text}
-      {v.at && <div className="fact-line">{a.below_since_at_least ? "before " : "since "}{fmtDateTime(v.at)}</div>}
+      {v.at && <div className="fact-line">{lead}{fmtDateTime(v.at)}</div>}
     </td>
   );
 }

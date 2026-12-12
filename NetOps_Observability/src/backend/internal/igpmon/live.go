@@ -56,6 +56,9 @@ type liveSet struct {
 	// uptime is device label → seconds since boot (SNMPv2-MIB sysUpTime), for
 	// every device the scoped read returned. Absent = not collected.
 	uptime map[string]int64
+	// queried is true when the state read itself answered (with or without
+	// series) — the context reads run only then.
+	queried bool
 	// extraNotes are the honest sentences for the CONTEXT reads that failed
 	// (role, dwell, vanished rows, uptime). The adjacency state itself is still
 	// served; each sentence names what is missing and what the page did instead.
@@ -122,7 +125,8 @@ func (a *API) metricFilters(r *http.Request, p Principal) ([]string, error) {
 func (a *API) fetchLive(ctx context.Context, r *http.Request, p Principal, proto Proto, ids []string,
 	window time.Duration, names NameIndex) liveSet {
 	set := a.fetchLiveState(ctx, r, p, proto, ids)
-	if !set.available {
+	if !set.queried {
+		// A refused or failed state read: nothing else is read on its behalf.
 		return set
 	}
 	filters, err := a.metricFilters(r, p)
@@ -130,15 +134,24 @@ func (a *API) fetchLive(ctx context.Context, r *http.Request, p Principal, proto
 		return liveSet{note: "live series unavailable: no device scope could be derived for this principal"}
 	}
 	now := a.deps.Now().UTC().Unix()
+	// The state read ANSWERED. Even with no current series the device's uptime
+	// is read, and so are the neighbours that dropped out of the table: a
+	// router whose ONLY neighbour died has no current adjacency series at all,
+	// and that is exactly the row the page must show.
+	stateAnswered := set.available
 
-	roles, rerr := a.readRoles(ctx, proto, ids, filters)
-	if rerr != nil {
-		set.extraNotes = append(set.extraNotes, "the OSPF Full-required role could not be read; 2-Way is shown as healthy, "+
-			"which is also what the correlation engine does without a role")
-	}
-	since, serr := a.readBelowSince(ctx, proto, ids, filters)
-	if serr != nil {
-		set.extraNotes = append(set.extraNotes, "how long each adjacency has been below "+upWord(proto)+" could not be read")
+	roles, since := map[adjKey]int{}, map[string]int64{}
+	if stateAnswered {
+		var rerr, serr error
+		roles, rerr = a.readRoles(ctx, proto, ids, filters)
+		if rerr != nil {
+			set.extraNotes = append(set.extraNotes, "the OSPF Full-required role could not be read; 2-Way is shown as healthy, "+
+				"which is also what the correlation engine does without a role")
+		}
+		since, serr = a.readBelowSince(ctx, proto, ids, filters)
+		if serr != nil {
+			set.extraNotes = append(set.extraNotes, "how long each adjacency has been below "+upWord(proto)+" could not be read")
+		}
 	}
 	rawUptime, uerr := a.readUptime(ctx, ids, filters)
 	if uerr != nil {
@@ -174,6 +187,14 @@ func (a *API) fetchLive(ctx context.Context, r *http.Request, p Principal, proto
 			"only the neighbours still listed are shown")
 	}
 	set.rows = append(set.rows, gone...)
+	if !stateAnswered {
+		if len(gone) == 0 {
+			// Still nothing to show: keep the honest "no live series" answer,
+			// with the uptime that was read.
+			return liveSet{note: set.note, queried: true, uptime: uptime}
+		}
+		set.available, set.note = true, ""
+	}
 
 	for i := range set.rows {
 		l := &set.rows[i]
@@ -362,7 +383,7 @@ func (a *API) fetchLiveState(ctx context.Context, r *http.Request, p Principal, 
 		return liveSet{note: "live series unavailable: the metric store could not be queried"}
 	}
 	if len(samples) == 0 {
-		return liveSet{note: noSeriesNote(proto)}
+		return liveSet{note: noSeriesNote(proto), queried: true}
 	}
 	rows := make([]LiveAdj, 0, len(samples))
 	for _, s := range samples {
@@ -384,10 +405,10 @@ func (a *API) fetchLiveState(ctx context.Context, r *http.Request, p Principal, 
 		})
 	}
 	if len(rows) == 0 {
-		return liveSet{note: noSeriesNote(proto)}
+		return liveSet{note: noSeriesNote(proto), queried: true}
 	}
 	sortLive(rows)
-	return liveSet{rows: rows, available: true}
+	return liveSet{rows: rows, available: true, queried: true}
 }
 
 // noSeriesNote is the honest sentence a UI renders when a protocol has no live

@@ -327,3 +327,30 @@ func TestSummaryCarriesThePerDeviceSPFRate(t *testing.T) {
 		t.Errorf("summary spf_per_hour = %v, want 0.5", body["devices"])
 	}
 }
+
+// A router whose ONLY neighbour died has no current adjacency series at all;
+// the dropped neighbour must still be shown, and counted, as down.
+func TestOnlyNeighbourGoneIsStillShownDown(t *testing.T) {
+	h := newHarness(t)
+	h.seedDevice("r1", "r1", "acme")
+	ids := []string{"r1"}
+	now := h.now.Unix()
+	h.samples[goneQuery(ProtoOSPF, ids, defaultWindow)] = []Sample{
+		{Labels: map[string]string{"device": "r1", "neighbor": "10.0.0.2"}, Value: float64(now - 3600)},
+	}
+	h.samples[seriesQuery(uptimeMetric, ids)] = []Sample{{Labels: map[string]string{"device": "r1"}, Value: 5000 * 100}}
+	_, body := h.get("/api/protocols/ospf/health?device=r1")
+	if body["adjacencies_down"] != float64(1) || !coverageOf(t, body).LiveSeries {
+		t.Errorf("the only, vanished neighbour: down=%v live=%v, want 1 / true", body["adjacencies_down"], coverageOf(t, body).LiveSeries)
+	}
+	// With nothing gone either, the answer stays the honest "no live series",
+	// but the uptime that was read is still reported.
+	delete(h.samples, goneQuery(ProtoOSPF, ids, defaultWindow))
+	_, body = h.get("/api/protocols/ospf/health?device=r1")
+	if body["adjacencies_down"] != nil || coverageOf(t, body).LiveSeries {
+		t.Errorf("no series at all must stay not-collected, got down=%v", body["adjacencies_down"])
+	}
+	if body["device_uptime_seconds"] != float64(5000) {
+		t.Errorf("uptime dropped with the live series: %v", body["device_uptime_seconds"])
+	}
+}
