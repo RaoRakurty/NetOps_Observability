@@ -7,7 +7,7 @@
 // uncollected source render as a digit, these fail.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 const devices = vi.fn();
 const igpAdjacencies = vi.fn();
@@ -227,9 +227,9 @@ describe("ready", () => {
     render(<IgpAdjacencies proto="isis" />);
     const rollup = await screen.findByLabelText("IS-IS by device");
     await waitFor(() => expect(within(rollup).getByText("leaf2")).toBeTruthy());
-    // adjacencies + down + LSDB + SPF runs + areas: every uncollected column on
-    // the row says so, and not one of them is a 0.
-    expect(within(rollup).getAllByText("not collected").length).toBe(5);
+    // adjacencies + down + forming + LSDB + SPF + areas: every uncollected
+    // column on the row says so, and not one of them is a 0.
+    expect(within(rollup).getAllByText("not collected").length).toBe(6);
     expect(within(rollup).queryAllByText("0")).toHaveLength(0);
     expect(rollup.textContent).toContain("This roll-up is partial");
     expect(rollup.textContent).toContain("2000 most recent");
@@ -359,7 +359,10 @@ describe("advanced depth blocks", () => {
   it("renders a COLLECTED LSDB and SPF count with their per-level breakdown", async () => {
     igpHealth.mockResolvedValue(healthBody({
       lsdb: { lsp_count: 8, scope_label: "isis_level", by_scope: [{ scope: "L1", count: 2 }, { scope: "L2", count: 6 }] },
-      spf_runs: { runs: 10, scope_label: "isis_level", by_scope: [{ scope: "L2", count: 10 }] },
+      spf_runs: {
+        runs: 9000, runs_in_window: 12, per_hour: 0.5, scope_label: "isis_level",
+        by_scope: [{ scope: "L2", count: 9000 }], by_scope_in_window: [{ scope: "L2", count: 12 }],
+      },
       coverage: coverage({ lsdb: true, spf_runs: true }),
     }));
     render(<IgpAdjacencies proto="isis" />);
@@ -373,7 +376,10 @@ describe("advanced depth blocks", () => {
     expect(lsdb.textContent).toContain("L2");
     const spf = panel.querySelector('.igp-depth[data-block="SPF runs"]') as HTMLElement;
     expect(spf.dataset.collected).toBe("yes");
-    expect((spf.querySelector(".igp-depth-value") as HTMLElement).textContent).toBe("10");
+    // A rate over the window, never the lifetime counter (owner 2026-12-09).
+    expect((spf.querySelector(".igp-depth-value") as HTMLElement).textContent).toBe("0.5 / hour");
+    expect(spf.textContent).toContain("12 runs in 1d");
+    expect(spf.textContent).not.toContain("9000");
   });
 
   it("renders an UNCOLLECTED LSDB as 'Not collected' plus the server's reason — never a digit", async () => {
@@ -485,7 +491,8 @@ describe("advanced depth blocks", () => {
     expect(within(table).getByRole("columnheader", { name: "Hold remaining" })).toBeTruthy();
     expect(within(table).getByText("27s")).toBeTruthy();
     // The adjacency with no hold sample says so — a 0 would read as "expiring".
-    expect(within(table).getAllByText("not collected").length).toBe(1);
+    const holdCells = [...table.querySelectorAll("td.mono")].filter((td) => td.textContent === "not collected");
+    expect(holdCells.length).toBe(1);
   });
 
   it("gives OSPF adjacencies NO hold column — OSPF-MIB has no per-neighbor timer", async () => {
@@ -497,5 +504,79 @@ describe("advanced depth blocks", () => {
     await waitFor(() => expect(view().dataset.state).toBe("ready"));
     const table = screen.getByLabelText("OSPF adjacencies").querySelector("table") as HTMLElement;
     expect(within(table).queryByRole("columnheader", { name: "Hold remaining" })).toBeNull();
+  });
+});
+
+describe("owner fixes 2026-12-09", () => {
+  it("pairs both ends of a link into one row with router names, the raw id kept beside them", async () => {
+    devices.mockResolvedValue([
+      { id: "spine1", name: "spine-1", address: "10.0.0.1", source: "gnmi", last_seen: "" },
+      { id: "leaf1", name: "leaf-1", address: "10.0.0.11", source: "gnmi", last_seen: "" },
+    ]);
+    igpAdjacencies.mockResolvedValue(adjBody({
+      now: "2026-12-09T12:00:00Z",
+      adjacencies: [
+        adjRow({ device: "spine1", peer: "0100.0000.0011", ifname: "ethernet-1/1.0", peer_device: "leaf1", peer_name: "leaf-1",
+          peer_ifname: "ethernet-1/49", link_id: "L", current_state: "init", up: false, health: "down",
+          below_since: "2026-12-06T12:00:00Z", device_uptime_seconds: 3600 }),
+        adjRow({ device: "leaf1", peer: "0100.0000.0001", ifname: "ethernet-1/49.0", peer_device: "spine1", peer_name: "spine-1",
+          peer_ifname: "ethernet-1/1", link_id: "L", health: "up", device_uptime_seconds: 864000 }),
+      ],
+    }));
+    render(<IgpAdjacencies proto="isis" />);
+    const panel = await screen.findByLabelText("Needs attention");
+    const rows = await within(panel).findAllByRole("row");
+    expect(rows).toHaveLength(2); // header + ONE link row for both ends
+    const row = rows[1];
+    expect(row.textContent).toContain("spine-1");
+    expect(row.textContent).toContain("leaf-1");
+    expect(row.textContent).toContain("0100.0000.0011"); // the raw system-id stays visible
+    expect(row.textContent).toContain("Stuck in Init");
+    expect(row.textContent).toContain("leaf-1 sees:");
+    // IS-IS Init hints at the usual causes.
+    expect(row.textContent).toMatch(/One-way hellos.*authentication.*MTU.*level/);
+    // How long it has been stuck, and each router's uptime with a recent reboot flagged.
+    expect(row.textContent).toContain("for 3d");
+    expect(row.querySelector('[data-recent-reboot="yes"]')).not.toBeNull();
+    expect(row.textContent).toContain("up 10d");
+  });
+
+  it("a DROther 2-Way is green and stays off the attention list; a required one is red", async () => {
+    igpAdjacencies.mockResolvedValue(adjBody({
+      protocol: "ospf",
+      adjacencies: [
+        adjRow({ peer: "10.0.0.2", level: undefined, current_state: "twoWay", up: true, health: "two_way", full_required: false }),
+        adjRow({ peer: "10.0.0.3", level: undefined, current_state: "twoWay", up: false, health: "down", full_required: true }),
+      ],
+    }));
+    render(<IgpAdjacencies proto="ospf" />);
+    const panel = await screen.findByLabelText("Needs attention");
+    await waitFor(() => expect(within(panel).getByText("Stuck in 2-Way — Full required")).toBeTruthy());
+    expect(within(panel).queryByText("10.0.0.2")).toBeNull();
+    const down = screen.getByText("Down now").closest(".ds-stat") as HTMLElement;
+    expect(within(down).getByText("1")).toBeTruthy();
+    const all = screen.getByLabelText("OSPF adjacencies");
+    const ok = within(all).getByText("2-Way — Full not required (DROther)");
+    expect(ok.getAttribute("data-tone")).toBe("good");
+  });
+
+  it("names OSPF timer rows by interface, keeping the table index underneath", async () => {
+    igpHealth.mockResolvedValue({
+      protocol: "ospf", device: "edge1", device_name: "edge1", window_seconds: 86400, since: "s", now: "2026-12-09T12:00:00Z",
+      levels: null, neighbor_count: 1, adjacencies_up: 1, adjacencies_down: 0, adjacency_changes: 0, flaps: 0, last_change: "",
+      stability: { flaps_per_hour: 0, score: 100, basis: "b" }, ...noDepth(),
+      timers: { scope_kind: "interface", rows: [{ device: "edge1", scope: "10.0.0.5.0", ifname: "GigabitEthernet2", hello_seconds: 10, dead_seconds: 40 }] },
+      coverage: coverage({ timers: true }), source: "s", notes: [], device_uptime_seconds: 7200,
+    });
+    devices.mockResolvedValue([{ id: "edge1", name: "edge1", address: "10.0.0.5", source: "snmp", last_seen: "" }]);
+    render(<IgpAdjacencies proto="ospf" />);
+    await waitFor(() => expect(igpAdjacencies).toHaveBeenCalled());
+    fireEvent.change(screen.getByLabelText("Device"), { target: { value: "edge1" } });
+    const panel = await screen.findByLabelText("IGP timers");
+    expect(await within(panel).findByText("GigabitEthernet2")).toBeTruthy();
+    expect(within(panel).getByText("index 10.0.0.5.0")).toBeTruthy();
+    const health = await screen.findByLabelText("Device IGP health");
+    expect(health.textContent).toContain("up 2h");
+    expect(health.textContent).toContain("last reboot");
   });
 });

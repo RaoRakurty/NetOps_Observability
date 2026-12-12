@@ -25,8 +25,9 @@ import { api, type CorrObject, type Device } from "../../services/api";
 import BgpOps from "../BgpOps";
 import IgpAdjacencies from "../igp/IgpAdjacencies";
 import {
-  PROTOCOL_TABS, deviceIndex, problemsByDevice, tabFromHash, tabHash, type ProtocolTab,
+  PROTOCOL_TABS, adjacencyCases, deviceIndex, tabFromHash, tabHash, type ProtocolTab,
 } from "./protocolsModel";
+import { ISIS_STATE_TICK, OSPF_IF_STATE_TICK, OSPF_STATE_TICK } from "../igp/igpModel";
 
 import { PageHeader } from "../../components/kit";
 /** A closed-by-default group whose body mounts only once it is opened. */
@@ -57,8 +58,9 @@ export default function ProtocolsPage({ rangeMinutes = 60 }: { rangeMinutes?: nu
     return () => window.removeEventListener("hashchange", apply);
   }, []);
 
-  // Inventory (names, sites) and open problems, read once for the IGP tabs'
-  // "Problem" chips. Either read failing leaves the chips out, never the page.
+  // Inventory (names, sites) and open cases, read once for the IGP tabs' "Case"
+  // chips — linked per NEIGHBOUR, not per router. Either read failing leaves
+  // the chips out, never the page.
   useEffect(() => {
     let alive = true;
     Promise.resolve().then(() => api.devices())
@@ -70,7 +72,7 @@ export default function ProtocolsPage({ rangeMinutes = 60 }: { rangeMinutes?: nu
     return () => { alive = false; };
   }, []);
 
-  const problems = useMemo(() => problemsByDevice(corrs, deviceIndex(devices)), [corrs, devices]);
+  const cases = useMemo(() => adjacencyCases(corrs, deviceIndex(devices)), [corrs, devices]);
 
   const open = (t: ProtocolTab) => {
     if (t === tab) return;
@@ -106,19 +108,19 @@ export default function ProtocolsPage({ rangeMinutes = 60 }: { rangeMinutes?: nu
         )}
         {tab === "ospf" && (
           <>
-            <IgpAdjacencies proto="ospf" problems={problems} />
-            <Trends title="State trends" keyNote={<>State 8 is full.<AskIris topic="ospf.neighbor-states" label="OSPF neighbor state" /></>}>
-              <MetricLine title="Neighbor state over time" query="device_ospf_nbr_state" minutes={m} fmtY={(n) => `${n.toFixed(0)}`} labelKeys={["device", "neighbor"]} stepped />
-              <MetricLine title="Interface state over time" query="device_ospf_if_state" minutes={m} fmtY={(n) => `${n.toFixed(0)}`} labelKeys={["device", "index"]} stepped />
+            <IgpAdjacencies proto="ospf" cases={cases} />
+            <Trends title="State trends" keyNote={<>Full is the formed state; 2-Way is normal between two routers that are neither DR nor BDR.<AskIris topic="ospf.neighbor-states" label="OSPF neighbor state" /></>}>
+              <MetricLine title="Neighbor state over time" query="device_ospf_nbr_state" minutes={m} fmtY={OSPF_STATE_TICK} integerY labelKeys={["device", "neighbor"]} stepped />
+              <MetricLine title="Interface state over time" query="device_ospf_if_state" minutes={m} fmtY={OSPF_IF_STATE_TICK} integerY labelKeys={["device", "index"]} stepped />
             </Trends>
           </>
         )}
         {tab === "isis" && (
           <>
-            <IgpAdjacencies proto="isis" problems={problems} />
-            <Trends title="State trends" keyNote={<>State 3 is up.<AskIris topic="isis.adjacency-states" label="IS-IS adjacency state" /></>}>
-              <MetricLine title="Adjacency state over time" query="device_isis_adj_state" minutes={m} fmtY={(n) => `${n.toFixed(0)}`} labelKeys={["device", "isis_neighbor"]} stepped />
-              <MetricLine title="Adjacencies up by device" query="count by (device) (device_isis_adj_state == 3)" minutes={m} fmtY={(n) => `${n.toFixed(0)}`} labelKeys={["device"]} stepped />
+            <IgpAdjacencies proto="isis" cases={cases} />
+            <Trends title="State trends" keyNote={<>Up is the formed state; Init means hellos are one-way.<AskIris topic="isis.adjacency-states" label="IS-IS adjacency state" /></>}>
+              <MetricLine title="Adjacency state over time" query="device_isis_adj_state" minutes={m} fmtY={ISIS_STATE_TICK} integerY labelKeys={["device", "isis_neighbor"]} stepped />
+              <MetricLine title="Adjacencies up by device" query="count by (device) (device_isis_adj_state == 3)" minutes={m} fmtY={(n) => `${n.toFixed(0)}`} integerY labelKeys={["device"]} stepped />
             </Trends>
           </>
         )}

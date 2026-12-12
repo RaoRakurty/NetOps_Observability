@@ -6,6 +6,7 @@ package igpmon
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -49,6 +50,12 @@ type harness struct {
 	now          time.Time
 	// onWarn observes the module's structured warnings (§10: no silent failure).
 	onWarn func(msg string, fields map[string]any)
+	// names is the neighbour-name index the integrator would build (nil = the
+	// empty index); namesErr makes the read fail.
+	names    *NameIndex
+	namesErr error
+	// vmErrFor fails only the queries it returns true for.
+	vmErrFor func(q string) bool
 
 	api *API
 }
@@ -96,7 +103,19 @@ func newHarness(t *testing.T) *harness {
 			if h.vmErr != nil {
 				return nil, h.vmErr
 			}
+			if h.vmErrFor != nil && h.vmErrFor(q) {
+				return nil, errTestStore
+			}
 			return h.samples[q], nil
+		},
+		Names: func(r *http.Request, p Principal) (NameIndex, error) {
+			if h.namesErr != nil {
+				return NameIndex{}, h.namesErr
+			}
+			if h.names == nil {
+				return NameIndex{}, nil
+			}
+			return *h.names, nil
 		},
 		Metrics:   NewMetrics(),
 		WriteJSON: func(w http.ResponseWriter, status int, body any) { writeTestJSON(w, status, body) },
@@ -115,6 +134,9 @@ func newHarness(t *testing.T) *harness {
 	h.api = api
 	return h
 }
+
+// errTestStore is the failure a selectively-failing store returns.
+var errTestStore = errors.New("store unavailable")
 
 func writeTestJSON(w http.ResponseWriter, status int, body any) {
 	b, err := json.Marshal(body)

@@ -20,9 +20,22 @@ const adj = (o: Record<string, unknown>) => ({
   flaps: 0, changes: 0, up_events: 0, down_events: 0, hold_seconds: null, timeline: [], ...o,
 });
 const ADJ = (proto: string) => ({
-  protocol: proto, device: "", window_seconds: 86400, since: "s", now: "n", source: "both", limit: 2000, truncated: false,
+  protocol: proto, device: "", window_seconds: 86400, since: "s", now: "2026-12-09T12:00:00Z", source: "both", limit: 2000, truncated: false,
   coverage: COV, notes: [], event_count: 2, ...DEPTH,
-  adjacencies: [adj({ up: false, current_state: "down", flaps: 2, last_change: "2026-11-22T01:00:00Z" }), adj({ peer: "10.0.0.3" })],
+  adjacencies: [
+    // Stuck in ExStart for 3 days, paired with its far end (r2 sees it as Init).
+    adj({ up: false, health: "down", current_state: "exchangeStart", flaps: 2, last_change: "2026-11-22T01:00:00Z",
+      below_since: "2026-12-06T12:00:00Z", device_uptime_seconds: 864000,
+      peer_device: "r2", peer_name: "edge-2", peer_ifname: "GigabitEthernet0/0/0/1", link_id: "L1" }),
+    adj({ device: "r2", peer: "10.0.0.1", ifname: "GigabitEthernet0/0/0/1", up: false, health: "down", current_state: "init",
+      below_since: "2026-12-06T12:00:00Z", device_uptime_seconds: 3600, peer_device: "r1", peer_name: "core-1", peer_ifname: "Gi1", link_id: "L1" }),
+    adj({ peer: "10.0.0.3", health: "up" }),
+    // Two DROthers on a broadcast segment: 2-Way is healthy, never red.
+    adj({ peer: "10.0.0.4", current_state: "twoWay", up: true, health: "two_way", full_required: false }),
+    // A long, unresolved neighbour id and a long timeline: they must wrap, not scroll.
+    adj({ peer: "49.0001.0100.0000.0099." + "0".repeat(96), ifname: "TenGigabitEthernet0/0/0/0.4094" + "9".repeat(40), flaps: 30,
+      timeline: Array.from({ length: 40 }, (_, i) => ({ ts: "2026-12-09T10:00:00Z", signal_id: `s${i}`, device: "r1", state: i % 2 ? "up" : "down", severity: "warn", source: "syslog" })) }),
+  ],
 });
 const SUM = (proto: string) => ({ protocol: proto, window_seconds: 86400, since: "s", now: "n", coverage: COV, devices: [], notes: [], truncated: false });
 
@@ -34,10 +47,14 @@ async function mockApi(page: Page) {
     const p = url.pathname;
     if (p.includes("/api/auth/me")) return json(ME);
     if (p.includes("/api/scopes")) return json({ scopes: [{ tenant_id: "t_acme", tenant_name: "Acme", org_id: "o", org_name: "Acme", region: "us" }], all_tenants: false });
-    if (p.endsWith("/api/devices")) return json([{ id: "r1", name: "core-1", address: "10.1.1.1", source: "snmp", last_seen: "", labels: { site: "DC East" } }]);
+    if (p.endsWith("/api/devices")) return json([
+      { id: "r1", name: "core-1", address: "10.1.1.1", source: "snmp", last_seen: "", labels: { site: "DC East" } },
+      { id: "r2", name: "edge-2", address: "10.1.1.2", source: "snmp", last_seen: "", labels: { site: "DC West" } },
+    ]);
     if (p.endsWith("/api/correlations")) return json({ data: [{
+      // The engine names the ADJACENCY: <device>:<ospfNbrTable index>.
       correlation_id: "5564d1aa-0000-4000-8000-000000000001", version: 1, state: "open", window_start: "", verdict_tier: "suspected",
-      signal_count: 3, affected: JSON.stringify({ interfaces: ["10.1.1.1:if3"] }), top_hypothesis: "sig.ent.access.ospf-adjacency-flap",
+      signal_count: 3, affected: JSON.stringify({ devices: ["r1:10.0.0.2.0"] }), top_hypothesis: "sig.ent.access.ospf-adjacency-stuck",
     }] });
     const m = p.match(/\/api\/protocols\/(ospf|isis)\/(adjacencies|summary|health)$/);
     if (m) return json(m[2] === "adjacencies" ? ADJ(m[1]) : m[2] === "summary" ? SUM(m[1]) : {});
@@ -70,17 +87,61 @@ test("the old BGP Operations address opens the BGP tab", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "BGP Operations" })).toHaveCount(0);
 });
 
-test("OSPF leads with what needs attention: device by name, site, why, and the open problem", async ({ page }) => {
+test("OSPF leads with what needs attention: one row per link, names, how long, uptime, and the neighbour's case", async ({ page }) => {
   await mockApi(page);
   await page.goto("/#/analytics/protocols/ospf");
   await expect(page.getByRole("heading", { name: "Needs attention" })).toBeVisible({ timeout: 30_000 });
   const panel = page.locator("table.igp-attention");
-  await expect(panel.getByText("core-1")).toBeVisible();
-  await expect(panel.getByText("DC East")).toBeVisible();
-  await expect(panel.getByText("Down now")).toBeVisible();
-  await expect(panel.getByRole("link")).toHaveAttribute("href", /#\/investigate\/rca\?id=5564d1aa/);
-  // The steady adjacency is behind "All adjacencies", not in the answer.
+  // Both ends of the stuck link are ONE row, worst end first, routers by name.
+  const link = panel.locator("tbody tr").filter({ hasText: "edge-2 sees:" });
+  await expect(link).toHaveCount(1);
+  await expect(link.locator("td").first()).toContainText("core-1");
+  await expect(link.locator("td").nth(1)).toContainText("edge-2");
+  await expect(link.getByText("DC East")).toBeVisible();
+  await expect(link.getByText("Stuck in ExStart")).toBeVisible();
+  await expect(link.getByText("for 3d")).toBeVisible();
+  // Each end's uptime, and the far end's reboot an hour ago flagged.
+  await expect(link.locator("td").nth(4)).toContainText("core-1: up 10d");
+  await expect(link.locator("td").nth(4)).toContainText("edge-2: up 1h");
+  await expect(link.locator('[data-recent-reboot="yes"]')).toHaveCount(1);
+  // The raw neighbour id stays visible under the name.
+  await expect(link.getByText("10.0.0.2", { exact: true })).toBeVisible();
+  // The case links to that neighbour — and to no other row.
+  await expect(link.getByRole("link")).toHaveAttribute("href", /#\/investigate\/rca\?id=5564d1aa/);
+  await expect(panel.getByRole("link")).toHaveCount(1);
+  // Healthy rows — a Full one and a DROther 2-Way — are not in the answer.
   await expect(panel.getByText(/10\.0\.0\.3/)).toHaveCount(0);
+  await expect(panel.getByText(/10\.0\.0\.4/)).toHaveCount(0);
+});
+
+test("no sideways scroll at a 1440 px desktop, with every table open", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await mockApi(page);
+  await page.goto("/#/analytics/protocols/ospf");
+  await expect(page.locator("table.igp-attention")).toBeVisible({ timeout: 30_000 });
+  for (const s of await page.locator(".igp-view details summary").all()) await s.click();
+  await expect(page.locator("table.igp-all")).toBeVisible();
+  const overflow = await page.evaluate(() => {
+    // Anything that scrolls sideways — inside the page or any container that
+    // holds it — and any table wider than the window.
+    const out: string[] = [];
+    const page = document.querySelector<HTMLElement>("[data-testid=protocols-page]")!;
+    const scrollers: HTMLElement[] = [...page.querySelectorAll<HTMLElement>("*")];
+    for (let el: HTMLElement | null = page; el; el = el.parentElement) scrollers.push(el);
+    for (const el of scrollers) {
+      if (el.scrollWidth > el.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(el).overflowX)) {
+        out.push(`${el.tagName.toLowerCase()}.${el.className} scrolls ${el.scrollWidth} > ${el.clientWidth}`);
+      }
+    }
+    document.querySelectorAll<HTMLElement>(".igp-view table").forEach((t, i) => {
+      const r = t.getBoundingClientRect();
+      if (r.right > window.innerWidth + 1) out.push(`table ${i} ends at ${Math.round(r.right)} > ${window.innerWidth}`);
+    });
+    const doc = document.documentElement;
+    if (doc.scrollWidth > doc.clientWidth + 1) out.push(`document ${doc.scrollWidth} > ${doc.clientWidth}`);
+    return out;
+  });
+  expect(overflow).toEqual([]);
 });
 
 /** Every visible text run under `root` below the floor: 14px, or 12.5px for a chip. */
@@ -107,7 +168,7 @@ for (const theme of ["light", "indigo"] as const) {
     await page.addInitScript((t) => localStorage.setItem("netops.theme", t), theme);
     await mockApi(page);
     await page.goto("/#/analytics/protocols/ospf");
-    await expect(page.locator("table.igp-attention").getByText("core-1")).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator("table.igp-attention").getByText("core-1").first()).toBeVisible({ timeout: 30_000 });
     expect(await textBelowFloor(page, "[data-testid=protocols-page]")).toEqual([]);
   });
 }

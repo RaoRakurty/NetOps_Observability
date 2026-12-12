@@ -231,11 +231,40 @@ function notConnectedNote(proto: IgpProto, notes: string[] | undefined): string 
 export type AdjTone = "good" | "bad" | "warn" | "";
 
 /** adjTone colours a row ONLY from the live verdict. An event-only adjacency
- *  gets no colour: the last thing we were told is not the state now. */
-export function adjTone(a: Pick<IgpAdjacency, "up" | "state_source">): AdjTone {
+ *  gets no colour: the last thing we were told is not the state now.
+ *
+ *  The verdict is the correlation engine's (server `health`): an OSPF 2-Way
+ *  where Full is not required is GOOD (two DROthers on a broadcast segment stop
+ *  at 2-Way forever, RFC 2328 §10.4); a state the engine is still waiting on is
+ *  WARN, never red; only `down` / `gone` are red. */
+export function adjTone(a: Pick<IgpAdjacency, "up" | "state_source" | "health">): AdjTone {
   if (a.state_source !== "live_series" || typeof a.up !== "boolean") return "";
-  return a.up ? "good" : "bad";
+  switch (a.health) {
+    case "up":
+    case "two_way":
+      return "good";
+    case "forming":
+      return "warn";
+    case "down":
+    case "gone":
+      return "bad";
+    default:
+      return a.up ? "good" : "bad";
+  }
 }
+
+/** Down NOW under the engine's rule: down or gone. A server without a verdict
+ *  falls back to the bare live state. */
+export function isDownNow(a: Pick<IgpAdjacency, "up" | "state_source" | "health">): boolean {
+  if (a.state_source !== "live_series" || typeof a.up !== "boolean") return false;
+  if (a.health) return a.health === "down" || a.health === "gone";
+  return a.up === false;
+}
+
+/** Below Full/Up, but the engine is still inside its dwell or the device's
+ *  restart grace: not a fault yet. */
+export const isForming = (a: Pick<IgpAdjacency, "state_source" | "health">): boolean =>
+  a.state_source === "live_series" && a.health === "forming";
 
 /** stateSourceLabel names WHERE the shown state came from, so a reader never
  *  has to guess whether they are looking at "now" or at "last reported". */
@@ -250,10 +279,77 @@ export function stateSourceLabel(a: Pick<IgpAdjacency, "state_source" | "last_ch
   }
 }
 
+/** The MIB state names in the words on a router's own CLI. */
+const STATE_WORD: Record<string, string> = {
+  full: "Full",
+  twoway: "2-Way",
+  exchangestart: "ExStart",
+  exchange: "Exchange",
+  loading: "Loading",
+  init: "Init",
+  attempt: "Attempt",
+  down: "Down",
+  up: "Up",
+  failed: "Failed",
+  gone: "Gone",
+  unknown: "Unknown",
+};
+
 /** currentStateLabel — the state text, with the honest fallback. */
 export function currentStateLabel(a: Pick<IgpAdjacency, "current_state">): string {
   const s = (a.current_state ?? "").trim();
-  return s === "" ? "not reported" : s;
+  if (s === "") return "not reported";
+  return STATE_WORD[s.toLowerCase()] ?? s;
+}
+
+/** verdictLabel — what is wrong (or right) with the adjacency, in a NOC
+ *  operator's words. Falls back to the state for an event-only row. */
+export function verdictLabel(a: IgpAdjacency, proto: IgpProto): string {
+  const st = currentStateLabel(a);
+  switch (a.health) {
+    case "up":
+      return st;
+    case "two_way":
+      return "2-Way — Full not required (DROther)";
+    case "forming":
+      return `Forming (${st})`;
+    case "gone":
+      return "Gone from the neighbour table";
+    case "down":
+      if (proto === "ospf" && (a.current_state ?? "").toLowerCase() === "twoway") return "Stuck in 2-Way — Full required";
+      return `Stuck in ${st}`;
+    default:
+      return st;
+  }
+}
+
+/** stateHint — the usual causes, for the states that have them. Plain
+ *  language; it names where to look, it does not diagnose. */
+export function stateHint(a: IgpAdjacency, proto: IgpProto): string {
+  if (!(a.health === "down" || a.health === "forming" || a.health === "gone")) return "";
+  const st = (a.current_state ?? "").toLowerCase();
+  if (a.health === "gone") {
+    return "The router dropped this neighbour when its dead / hold timer ran out — the link, the far router or its routing process stopped answering.";
+  }
+  if (proto === "isis") {
+    if (st === "init") {
+      return "One-way hellos: this router hears the neighbour, but the neighbour does not list it back. Usual causes: authentication mismatch, MTU (hello padding), or a level (L1 / L2) mismatch.";
+    }
+    return "Check the link, the IS-IS level (L1 / L2), the area and authentication on both ends.";
+  }
+  switch (st) {
+    case "init":
+      return "One-way: hellos arrive, but this router is not in the neighbour's hellos. Check ACLs or filters, authentication, and hello / dead timers on both ends.";
+    case "exchangestart":
+    case "exchange":
+      return "Usually an MTU mismatch on the link (database exchange stalls), or a duplicate router ID.";
+    case "loading":
+      return "The database exchange is not completing: check MTU and packet loss on the link.";
+    case "twoway":
+      return "Full is required here (point-to-point, or a DR / BDR is involved). Check MTU, authentication and area settings on both ends.";
+    default:
+      return "Check the link, the area, authentication and hello / dead timers on both ends.";
+  }
 }
 
 /** adjKey is a stable React key for an adjacency row. */
@@ -276,11 +372,11 @@ export function timelineTicks(a: Pick<IgpAdjacency, "timeline">, cap = 40): Time
     .reverse();
 }
 
-/** worstFirst is the display order for adjacency rows: down-now first, then the
- *  most flaps, then device/peer. The server sorts by (device, peer) for a
- *  stable page; the operator wants the broken ones on top. */
+/** worstFirst is the display order for adjacency rows: down-now first, then
+ *  forming, then the most flaps, then device/peer. The server sorts by
+ *  (device, peer) for a stable page; the operator wants the broken ones on top. */
 export function worstFirst(rows: IgpAdjacency[]): IgpAdjacency[] {
-  const rank = (a: IgpAdjacency) => (a.state_source === "live_series" && a.up === false ? 0 : 1);
+  const rank = (a: IgpAdjacency) => (isDownNow(a) ? 0 : isForming(a) ? 1 : 2);
   return [...(rows ?? [])].sort((a, b) => {
     if (rank(a) !== rank(b)) return rank(a) - rank(b);
     if (a.flaps !== b.flaps) return b.flaps - a.flaps;
@@ -297,24 +393,28 @@ export interface AdjCounts {
   live: number | null;
   up: number | null;
   down: number | null;
+  /** Below Full/Up but still inside the engine's dwell / restart grace. */
+  forming: number | null;
   flaps: number;
 }
 export function adjCounts(rows: IgpAdjacency[] | undefined, liveCollected: boolean): AdjCounts {
   const list = rows ?? [];
   const flaps = list.reduce((n, a) => n + (a.flaps || 0), 0);
   if (!liveCollected) {
-    return { reported: list.length, live: null, up: null, down: null, flaps };
+    return { reported: list.length, live: null, up: null, down: null, forming: null, flaps };
   }
   let live = 0;
   let up = 0;
   let down = 0;
+  let forming = 0;
   for (const a of list) {
     if (a.state_source !== "live_series" || typeof a.up !== "boolean") continue;
     live++;
-    if (a.up) up++;
-    else down++;
+    if (isDownNow(a)) down++;
+    else if (isForming(a)) forming++;
+    else up++;
   }
-  return { reported: list.length, live, up, down, flaps };
+  return { reported: list.length, live, up, down, forming, flaps };
 }
 
 /** windowLabel renders the honored window the server reported back — never the
@@ -358,6 +458,8 @@ export interface DepthView {
    *  source is absent on THIS deployment; inventing a client-side reason is how
    *  a UI starts lying. */
   note: string;
+  /** A second line under the value (e.g. the count behind a rate). */
+  detail?: string;
 }
 
 /** SCOPE_LABEL renders the raw series label name as the word an operator uses. */
@@ -396,14 +498,31 @@ export function lsdbView(block: IgpLsdbBlock | undefined, collected: boolean): D
   );
 }
 
-/** spfView — the SPF-run counter, reported as the counter value it is. It is
- *  never converted to a rate here: a rate over a window the counter may have
- *  reset inside is a number the reader cannot check. */
-export function spfView(block: IgpSpfBlock | undefined, collected: boolean): DepthView {
-  return depthView(
+/** spfView — SPF runs as a RATE: runs per hour over the window, from the
+ *  server's reset-aware increase (a reboot inside the window does not show up
+ *  as a negative or a lifetime-sized number). The lifetime counter is only the
+ *  fallback when the server could not read the increase, and then it says so. */
+export function spfView(block: IgpSpfBlock | undefined, collected: boolean, windowSeconds?: number): DepthView {
+  const base = depthView(
     collected, block?.runs, block?.scope_label, block?.by_scope, block?.note,
     "No SPF-run counter is collected for these devices.",
   );
+  if (!base.collected) return base;
+  if (isMeasured(block?.per_hour) && isMeasured(block?.runs_in_window)) {
+    const win = windowSeconds ? ` in ${windowLabel(windowSeconds)}` : " in the window";
+    return {
+      ...base,
+      value: `${fmtRate(block!.per_hour!)} / hour`,
+      detail: `${block!.runs_in_window} runs${win}`,
+      scopes: block?.by_scope_in_window ?? [],
+    };
+  }
+  return { ...base, value: `${base.value} since the router started`, detail: "the rate over the window could not be read" };
+}
+
+/** fmtRate renders a per-hour rate: one decimal under 10, whole above. */
+export function fmtRate(n: number): string {
+  return n >= 10 ? String(Math.round(n)) : n.toFixed(1).replace(/\.0$/, "");
 }
 
 export interface AreasView {
@@ -493,3 +612,189 @@ export function holdLabel(a: Pick<IgpAdjacency, "hold_seconds">): string {
 export function areasCell(areas: string[] | null | undefined): string {
   return Array.isArray(areas) && areas.length > 0 ? areas.join(", ") : "not collected";
 }
+
+// ── how long, since when ────────────────────────────────────────────────────
+
+/** fmtSpan renders a duration in the two largest units an operator reads:
+ *  "3d 4h", "5h 12m", "7m", "40s". */
+export function fmtSpan(seconds: number): string {
+  const s = Math.max(0, Math.floor(Number(seconds) || 0));
+  const d = Math.floor(s / 86400);
+  const h = Math.floor((s % 86400) / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  if (d > 0) return h > 0 ? `${d}d ${h}h` : `${d}d`;
+  if (h > 0) return m > 0 ? `${h}h ${m}m` : `${h}h`;
+  if (m > 0) return `${m}m`;
+  return `${s}s`;
+}
+
+const tsMs = (v: string | undefined): number | null => {
+  if (!v) return null;
+  const t = Date.parse(v);
+  return Number.isFinite(t) ? t : null;
+};
+
+/** sinceView — how long the row has been in its trouble, and since when.
+ *
+ *  A not-up live row answers from `below_since` (when it left Full / Up — the
+ *  server reads up to 7 days back, so an adjacency stuck for days is never a
+ *  blank); a gone row from its last sample; everything else from its newest
+ *  change event. `at` is the instant to render with the page's time format. */
+export interface SinceView {
+  /** "for 3d 4h", "more than 7 days", "gone 2h ago", or "" when nothing is known. */
+  text: string;
+  at: string | null;
+}
+export function sinceView(a: IgpAdjacency, nowMs: number): SinceView {
+  if (a.state_source === "live_series" && a.health === "gone") {
+    const t = tsMs(a.last_seen);
+    return t === null ? { text: "", at: null } : { text: `gone ${fmtSpan((nowMs - t) / 1000)} ago`, at: a.last_seen! };
+  }
+  if (a.state_source === "live_series" && a.up === false) {
+    if (a.below_since_at_least) return { text: "more than 7 days", at: a.below_since ?? null };
+    const t = tsMs(a.below_since);
+    if (t !== null) return { text: `for ${fmtSpan((nowMs - t) / 1000)}`, at: a.below_since! };
+  }
+  const t = tsMs(a.last_change);
+  return t === null ? { text: "", at: null } : { text: `${fmtSpan((nowMs - t) / 1000)} ago`, at: a.last_change! };
+}
+
+/** uptimeView — the device's uptime and the reboot it implies. A reboot in the
+ *  last day is flagged: it is the first thing to rule in or out when a whole
+ *  router's adjacencies drop. */
+export interface UptimeView {
+  text: string;
+  rebootedAt: number | null;
+  recent: boolean;
+}
+export function uptimeView(seconds: number | null | undefined, nowMs: number): UptimeView {
+  if (!isMeasured(seconds) || seconds < 0) return { text: "not collected", rebootedAt: null, recent: false };
+  return { text: `up ${fmtSpan(seconds)}`, rebootedAt: nowMs - seconds * 1000, recent: seconds < 86400 };
+}
+
+// ── the neighbour, by name ──────────────────────────────────────────────────
+
+/** neighbourName — the far router's name when the server resolved it from the
+ *  caller's own inventory; the raw id (address / system-id) otherwise. */
+export function neighbourName(a: Pick<IgpAdjacency, "peer" | "peer_name">): string {
+  return (a.peer_name || "").trim() || (a.peer || "").trim() || "—";
+}
+
+/** neighbourRawId — the raw id, shown secondarily when a name is shown. */
+export function neighbourRawId(a: Pick<IgpAdjacency, "peer" | "peer_name">): string {
+  return (a.peer_name || "").trim() && (a.peer || "").trim() ? a.peer!.trim() : "";
+}
+
+// ── links: the two ends of one adjacency in one row ─────────────────────────
+
+/** One link: `a` is always the WORSE end (the problem reads first), `b` the
+ *  far end's own row when the server paired them. */
+export interface LinkRow {
+  key: string;
+  a: IgpAdjacency;
+  b?: IgpAdjacency;
+}
+
+const rowRank = (a: IgpAdjacency) => (isDownNow(a) ? 0 : isForming(a) ? 1 : a.flaps > 0 ? 2 : 3);
+
+/** linkRows pairs the rows sharing a `link_id` into one, worst end first, and
+ *  keeps the worst-first order of the input for the links. */
+export function linkRows(rows: IgpAdjacency[]): LinkRow[] {
+  const ordered = worstFirst(rows ?? []);
+  const byLink = new Map<string, IgpAdjacency[]>();
+  for (const r of ordered) {
+    if (!r.link_id) continue;
+    byLink.set(r.link_id, [...(byLink.get(r.link_id) ?? []), r]);
+  }
+  const out: LinkRow[] = [];
+  const done = new Set<string>();
+  for (const r of ordered) {
+    if (r.link_id) {
+      if (done.has(r.link_id)) continue;
+      done.add(r.link_id);
+      const ends = byLink.get(r.link_id) ?? [r];
+      if (ends.length === 2) {
+        const [x, y] = rowRank(ends[0]) <= rowRank(ends[1]) ? [ends[0], ends[1]] : [ends[1], ends[0]];
+        out.push({ key: `link ${r.link_id}`, a: x, b: y });
+        continue;
+      }
+    }
+    out.push({ key: adjKey(r), a: r });
+  }
+  return out;
+}
+
+// ── open cases, per NEIGHBOUR ───────────────────────────────────────────────
+
+/** The case a problem chip links to. */
+export interface CaseRef {
+  id: string;
+  handle: string;
+  title: string;
+}
+
+/** One open case the engine raised on a device, with what pins it to a
+ *  neighbour when its entity does not name one. */
+export interface DeviceCase {
+  ref: CaseRef;
+  trigger: string;
+  startMs: number | null;
+  endMs: number | null;
+}
+
+/** AdjacencyCases is the open-case index the IGP tabs read. */
+export interface AdjacencyCases {
+  /** `${deviceId}|${neighbour}` → the case raised on that adjacency. */
+  byNeighbour: Map<string, CaseRef>;
+  /** device id → the cases raised on the device without naming a neighbour. */
+  byDevice: Map<string, DeviceCase[]>;
+}
+
+export const emptyCases = (): AdjacencyCases => ({ byNeighbour: new Map(), byDevice: new Map() });
+
+/** normNeighbour folds the two spellings of one neighbour onto one key: the
+ *  OSPF-MIB row index "10.0.0.2.0" (the engine's entity) and the bare address
+ *  "10.0.0.2" (the live series and syslog). IS-IS system-ids are lower-cased. */
+export function normNeighbour(raw: string | undefined): string {
+  const t = (raw ?? "").trim().toLowerCase();
+  const m = t.match(/^(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})\.\d+$/);
+  return m ? m[1] : t;
+}
+
+export const neighbourKey = (deviceId: string, peer: string | undefined) => `${deviceId}|${normNeighbour(peer)}`;
+
+/** caseFor — the open case on THIS neighbour, never merely on its router:
+ *
+ *  1. the engine's polled-lane case names the adjacency itself (entity
+ *     `<device>:<neighbour>`), so it links exactly;
+ *  2. a case raised on the device alone links only to the neighbour whose own
+ *     evidence is in it — the case was triggered by one of this neighbour's
+ *     change events, or one of them falls inside the case's window.
+ *
+ *  A device-level case with no such evidence on this neighbour is not shown on
+ *  its row: it is about something else on that router. */
+export function caseFor(a: IgpAdjacency, deviceId: string | undefined, cases: AdjacencyCases | undefined): CaseRef | undefined {
+  if (!deviceId || !cases) return undefined;
+  const exact = cases.byNeighbour.get(neighbourKey(deviceId, a.peer));
+  if (exact) return exact;
+  const onDevice = cases.byDevice.get(deviceId) ?? [];
+  const ids = new Set((a.timeline ?? []).map((e) => e.signal_id));
+  const times = (a.timeline ?? []).map((e) => tsMs(e.ts)).filter((t): t is number => t !== null);
+  for (const c of onDevice) {
+    if (c.trigger && ids.has(c.trigger)) return c.ref;
+    if (c.startMs !== null && times.some((t) => t >= c.startMs! && (c.endMs === null || t <= c.endMs))) return c.ref;
+  }
+  return undefined;
+}
+
+// ── trend-chart axis labels ─────────────────────────────────────────────────
+
+const enumTick = (names: Record<number, string>) => (n: number): string =>
+  Number.isInteger(n) ? (names[n] ?? String(n)) : "";
+
+/** Y-axis labels for the state charts: the state's NAME on whole values, and
+ *  nothing between them, so no label ever repeats (owner report 2026-12-09:
+ *  "3, 3, 2, 2, 1, 1"). */
+export const OSPF_STATE_TICK = enumTick({ 1: "Down", 2: "Attempt", 3: "Init", 4: "2-Way", 5: "ExStart", 6: "Exchange", 7: "Loading", 8: "Full" });
+export const OSPF_IF_STATE_TICK = enumTick({ 1: "Down", 2: "Loopback", 3: "Waiting", 4: "P2P", 5: "DR", 6: "BDR", 7: "DROther" });
+export const ISIS_STATE_TICK = enumTick({ 1: "Down", 2: "Init", 3: "Up", 4: "Failed" });

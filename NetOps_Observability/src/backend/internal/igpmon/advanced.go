@@ -5,8 +5,11 @@ package igpmon
 
 import (
 	"context"
+	"math"
 	"net/http"
 	"sort"
+	"strings"
+	"time"
 )
 
 // advanced.go — the "IGP advanced" depth beyond adjacency state: the LSP/LSA
@@ -137,14 +140,21 @@ type AreasBlock struct {
 	Note  string   `json:"note,omitempty"`
 }
 
-// SPFBlock is the SPF-run counter. Runs is a monotonic counter as collected;
-// this module reports the value, never a rate — a rate over a window the
-// counter may have reset inside is a number nobody can check.
+// SPFBlock is the SPF-run counter. Runs is the monotonic counter as collected
+// (lifetime, since the router's process started). What an operator reads is
+// the RATE: RunsInWindow is the counter's increase over the window — computed
+// by the metric store's increase(), which is reset-aware, so a reboot inside
+// the window does not produce a negative or a lifetime-sized number — and
+// PerHour is that over the window's hours. Both are null when the increase
+// could not be read.
 type SPFBlock struct {
-	Runs       *int         `json:"runs"`
-	ScopeLabel string       `json:"scope_label,omitempty"`
-	ByScope    []ScopeCount `json:"by_scope,omitempty"`
-	Note       string       `json:"note,omitempty"`
+	Runs            *int         `json:"runs"`
+	RunsInWindow    *int         `json:"runs_in_window"`
+	PerHour         *float64     `json:"per_hour"`
+	ScopeLabel      string       `json:"scope_label,omitempty"`
+	ByScope         []ScopeCount `json:"by_scope,omitempty"`
+	ByScopeInWindow []ScopeCount `json:"by_scope_in_window,omitempty"`
+	Note            string       `json:"note,omitempty"`
 }
 
 // TimersBlock is the adjacency/interface timer set. Rows is null when no timer
@@ -164,6 +174,31 @@ type advanced struct {
 	areas  areaSet
 	spf    countSet
 	timers timerSet
+	// spfWindow is the SPF counter's increase over the window (reset-aware);
+	// available=false when it could not be read, which leaves the rate null.
+	spfWindow     countSet
+	windowSeconds int
+}
+
+// spfRates is runs-in-window ÷ hours, per device.
+func (a advanced) spfRates() map[string]float64 {
+	if !a.spf.available || !a.spfWindow.available {
+		return nil
+	}
+	out := make(map[string]float64, len(a.spfWindow.byDevice))
+	for dev, n := range a.spfWindow.byDevice {
+		out[dev] = perHour(n, a.windowSeconds)
+	}
+	return out
+}
+
+// perHour renders a count over a window as a rate per hour, to 0.1.
+func perHour(n, windowSeconds int) float64 {
+	hours := float64(windowSeconds) / 3600
+	if hours <= 0 {
+		return 0
+	}
+	return math.Round(float64(n)/hours*10) / 10
 }
 
 // notes returns the honest sentence for every ABSENT block, in a fixed order so
@@ -207,7 +242,13 @@ func (a advanced) spfBlock(proto Proto) SPFBlock {
 		return SPFBlock{Note: a.spf.note}
 	}
 	total := a.spf.total()
-	return SPFBlock{Runs: &total, ScopeLabel: proto.ScopeLabel(), ByScope: a.spf.scopes()}
+	b := SPFBlock{Runs: &total, ScopeLabel: proto.ScopeLabel(), ByScope: a.spf.scopes()}
+	if a.spfWindow.available {
+		inWin := a.spfWindow.total()
+		rate := perHour(inWin, a.windowSeconds)
+		b.RunsInWindow, b.PerHour, b.ByScopeInWindow = &inWin, &rate, a.spfWindow.scopes()
+	}
+	return b
 }
 
 func (a advanced) timersBlock(proto Proto) TimersBlock {
@@ -226,13 +267,28 @@ func (a advanced) timersBlock(proto Proto) TimersBlock {
 // PromQL expression would make a single absent series indistinguishable from
 // four absent series, and this package's entire contract is that each source
 // answers for itself.
-func (a *API) fetchAdvanced(ctx context.Context, r *http.Request, p Principal, proto Proto, ids []string) advanced {
-	return advanced{
-		lsdb:   a.fetchLSDB(ctx, r, p, proto, ids),
-		areas:  a.fetchAreas(ctx, r, p, proto, ids),
-		spf:    a.fetchSPF(ctx, r, p, proto, ids),
-		timers: a.fetchTimers(ctx, r, p, proto, ids),
+func (a *API) fetchAdvanced(ctx context.Context, r *http.Request, p Principal, proto Proto, ids []string,
+	window time.Duration, names NameIndex) advanced {
+	adv := advanced{
+		lsdb:          a.fetchLSDB(ctx, r, p, proto, ids),
+		areas:         a.fetchAreas(ctx, r, p, proto, ids),
+		spf:           a.fetchSPF(ctx, r, p, proto, ids),
+		timers:        a.fetchTimers(ctx, r, p, proto, ids, names),
+		windowSeconds: int(window.Seconds()),
 	}
+	if adv.spf.available {
+		adv.spfWindow = a.fetchCounts(ctx, r, p, proto, spfIncreaseQuery(proto, ids, window),
+			"SPF-run rate", "SPF-run", spfNote(proto), nil)
+	}
+	return adv
+}
+
+// spfIncreaseQuery is the SPF counter's increase over the window, per device
+// and scope. increase() is reset-aware: a counter that restarts inside the
+// window (a reboot, a process restart) is not read as a negative run count.
+func spfIncreaseQuery(proto Proto, ids []string, window time.Duration) string {
+	return "sum by (device, " + proto.ScopeLabel() + ") (increase(" +
+		seriesQuery(proto.SPFMetric(), ids) + "[" + promDuration(window) + "]))"
 }
 
 // fetchCounts is the shared body of the two counting probes.
@@ -252,7 +308,11 @@ func (a *API) fetchCounts(ctx context.Context, r *http.Request, p Principal, pro
 		return countSet{note: what + " unavailable: no device scope could be derived for this principal — " +
 			"this is a wiring fault, NOT evidence that no " + kind + " series exists"}
 	}
-	samples, err := a.deps.VMQuery(ctx, seriesQuery(metric, ids), filters)
+	q := metric
+	if !strings.Contains(metric, "(") { // a bare series name, not an already-built query
+		q = seriesQuery(metric, ids)
+	}
+	samples, err := a.deps.VMQuery(ctx, q, filters)
 	if err != nil {
 		return countSet{note: what + " unavailable: the metric store could not be queried — " +
 			"this is NOT evidence that no " + kind + " series exists"}
@@ -356,7 +416,7 @@ func (a *API) fetchAreas(ctx context.Context, r *http.Request, p Principal, prot
 // per-INTERFACE hello/dead intervals (ospfNbrTable has no timer column at all,
 // so a per-neighbour OSPF timer is not collectable over SNMP). The block says
 // which shape it returned rather than letting a reader assume.
-func (a *API) fetchTimers(ctx context.Context, r *http.Request, p Principal, proto Proto, ids []string) timerSet {
+func (a *API) fetchTimers(ctx context.Context, r *http.Request, p Principal, proto Proto, ids []string, names NameIndex) timerSet {
 	filters, err := a.metricFilters(r, p)
 	if err != nil {
 		a.deps.LogWarn("refusing an unscoped metrics read", map[string]any{
@@ -368,7 +428,9 @@ func (a *API) fetchTimers(ctx context.Context, r *http.Request, p Principal, pro
 	if proto == ProtoISIS {
 		return a.fetchISISTimers(ctx, filters, proto, ids)
 	}
-	return a.fetchOSPFTimers(ctx, filters, proto, ids)
+	set := a.fetchOSPFTimers(ctx, filters, proto, ids)
+	nameOSPFTimerRows(set.rows, names)
+	return set
 }
 
 // fetchISISTimers reads device_isis_adj_hold_seconds, one row per adjacency.
@@ -519,4 +581,54 @@ func timerNote(proto Proto) string {
 	return "no IS-IS timer series is collected for these devices (" + proto.HoldMetric() +
 		" is the per-adjacency REMAINING hold time from SR Linux over gNMI — a countdown reset by every " +
 		"received hello, not a configured interval)"
+}
+
+// nameOSPFTimerRows gives an OSPF timer row the interface NAME an operator
+// reads instead of the ospfIfTable index it is keyed by
+// (ospfIfIpAddress.ospfAddressLessIf): a numbered interface by its address
+// (IP-MIB ipAddrTable, the interface bridge), an unnumbered one
+// (0.0.0.0.<ifIndex>) by its ifIndex (IF-MIB). The address must belong to the
+// SAME device; anything the evidence does not settle keeps the raw index, which
+// stays visible as the row's scope.
+func nameOSPFTimerRows(rows []TimerRow, names NameIndex) {
+	for i := range rows {
+		row := &rows[i]
+		if row.IfName != "" {
+			continue
+		}
+		dev := names.canonID(row.Device)
+		ip, addrless, ok := splitOSPFIndex(row.Scope)
+		if !ok {
+			continue
+		}
+		if ip == "0.0.0.0" {
+			if m := names.IfIndex[dev]; m != nil {
+				row.IfName = m[addrless]
+			}
+			continue
+		}
+		if f, found := names.Addrs[ip]; found && f.Device == dev {
+			row.IfName = f.IfName
+		}
+	}
+}
+
+// splitOSPFIndex splits "a.b.c.d.n" into the address and the address-less
+// index. Any other shape is refused, never guessed at.
+func splitOSPFIndex(idx string) (ip, addrless string, ok bool) {
+	parts := strings.Split(idx, ".")
+	if len(parts) != 5 {
+		return "", "", false
+	}
+	for _, p := range parts {
+		if p == "" {
+			return "", "", false
+		}
+		for _, r := range p {
+			if r < '0' || r > '9' {
+				return "", "", false
+			}
+		}
+	}
+	return strings.Join(parts[:4], "."), parts[4], true
 }

@@ -260,14 +260,23 @@ func (a *API) handleAdjacencies(w http.ResponseWriter, r *http.Request, proto Pr
 		next = encodeCursor(last.TSMillis, last.SignalID)
 	}
 
-	live := a.fetchLive(ctx, r, p, proto, deviceIDs)
+	names, nameNote := a.scopedNames(r, p)
+	live := a.fetchLive(ctx, r, p, proto, deviceIDs, window, names)
 	cov.LiveSeries = live.available
 	if !live.available {
 		notes = append(notes, live.note)
 	}
-	adv := a.fetchAdvanced(ctx, r, p, proto, deviceIDs)
+	notes = append(notes, live.extraNotes...)
+	if nameNote != "" {
+		notes = append(notes, nameNote)
+	}
+	adv := a.fetchAdvanced(ctx, r, p, proto, deviceIDs, window, names)
 	cov.applyAdvanced(adv)
 	notes = append(notes, adv.notes()...)
+
+	adjs := MergeAdjacencies(live.rows, events, adv.timers.byAdj, maxTimeline)
+	attachUptime(adjs, live.uptime, names)
+	resolveNames(proto, adjs, names)
 
 	a.deps.Metrics.Query(proto, "adjacencies")
 	a.deps.WriteJSON(w, http.StatusOK, map[string]any{
@@ -276,7 +285,7 @@ func (a *API) handleAdjacencies(w http.ResponseWriter, r *http.Request, proto Pr
 		"window_seconds": int(window.Seconds()),
 		"since":          since.Format(time.RFC3339),
 		"now":            now.Format(time.RFC3339),
-		"adjacencies":    MergeAdjacencies(live.rows, events, adv.timers.byAdj, maxTimeline),
+		"adjacencies":    adjs,
 		"event_count":    len(events),
 		"lsdb":           adv.lsdbBlock(proto),
 		"areas":          adv.areasBlock(),
@@ -338,18 +347,23 @@ func (a *API) handleSummary(w http.ResponseWriter, r *http.Request, proto Proto)
 			"roll-up covers only the %d most recent adjacency-change events in the window", maxSummaryEvents))
 	}
 
-	live := a.fetchLive(ctx, r, p, proto, nil)
+	names, nameNote := a.scopedNames(r, p)
+	live := a.fetchLive(ctx, r, p, proto, nil, window, names)
 	cov.LiveSeries = live.available
 	if !live.available {
 		notes = append(notes, live.note)
 	}
-	adv := a.fetchAdvanced(ctx, r, p, proto, nil)
+	notes = append(notes, live.extraNotes...)
+	if nameNote != "" {
+		notes = append(notes, nameNote)
+	}
+	adv := a.fetchAdvanced(ctx, r, p, proto, nil, window, names)
 	cov.applyAdvanced(adv)
 	notes = append(notes, adv.notes()...)
 
-	devices := AttachAdvanced(
+	devices := attachAdvanced(
 		Summarize(live.rows, events, live.available),
-		adv.lsdb.byDevice, adv.spf.byDevice, adv.areas.byDevice)
+		adv.lsdb.byDevice, adv.spf.byDevice, adv.spfRates(), adv.areas.byDevice)
 	deviceTruncated := false
 	if len(devices) > limit {
 		devices = devices[:limit]
@@ -421,10 +435,15 @@ func (a *API) handleHealth(w http.ResponseWriter, r *http.Request, proto Proto) 
 		events = events[:maxSummaryEvents]
 	}
 
-	live := a.fetchLive(ctx, r, p, proto, deviceIDs)
+	names, nameNote := a.scopedNames(r, p)
+	live := a.fetchLive(ctx, r, p, proto, deviceIDs, window, names)
 	cov.LiveSeries = live.available
 	if !live.available {
 		notes = append(notes, live.note)
+	}
+	notes = append(notes, live.extraNotes...)
+	if nameNote != "" {
+		notes = append(notes, nameNote)
 	}
 
 	flaps := 0
@@ -438,25 +457,37 @@ func (a *API) handleHealth(w http.ResponseWriter, r *http.Request, proto Proto) 
 		}
 	}
 
-	// Live-only counts. Null without a series — never 0.
-	var neighborCount, adjUp, adjDown *int
+	// Live-only counts. Null without a series — never 0. "Down" is the
+	// engine's rule (verdict.go): a 2-Way where Full is not required is up, an
+	// adjacency the engine is still waiting on is forming, and a neighbour gone
+	// from the table is down.
+	var neighborCount, adjUp, adjDown, adjForming *int
 	var levels []string
+	notDown, downNow := -1, -1
 	if live.available {
-		total, up, down := 0, 0, 0
+		total, up, down, forming := 0, 0, 0, 0
 		seenLevel := map[string]bool{}
 		for _, l := range live.rows {
 			total++
-			if l.Up {
-				up++
-			} else {
+			switch {
+			case liveDown(l):
 				down++
+			case l.Health == HealthForming:
+				forming++
+			default:
+				up++
 			}
 			if l.Level != "" && !seenLevel[l.Level] {
 				seenLevel[l.Level] = true
 				levels = append(levels, l.Level)
 			}
 		}
-		neighborCount, adjUp, adjDown = &total, &up, &down
+		neighborCount, adjUp, adjDown, adjForming = &total, &up, &down, &forming
+		notDown, downNow = up+forming, down
+	}
+	var uptime *int64
+	if u, ok := live.uptime[names.canonID(dev.ID)]; ok {
+		uptime = &u
 	}
 	if len(levels) == 0 {
 		levels = nil
@@ -468,33 +499,37 @@ func (a *API) handleHealth(w http.ResponseWriter, r *http.Request, proto Proto) 
 	// adjacency series' isis_level label — it says which levels this device has
 	// an ADJACENCY on, which is a different (and independently useful) fact from
 	// the area addresses the instance is configured with.
-	adv := a.fetchAdvanced(ctx, r, p, proto, deviceIDs)
+	adv := a.fetchAdvanced(ctx, r, p, proto, deviceIDs, window, names)
 	cov.applyAdvanced(adv)
 	notes = append(notes, adv.notes()...)
 
 	a.deps.Metrics.Query(proto, "health")
 	a.deps.WriteJSON(w, http.StatusOK, map[string]any{
-		"protocol":          string(proto),
-		"device":            dev.ID,
-		"device_name":       dev.Name,
-		"window_seconds":    int(window.Seconds()),
-		"since":             since.Format(time.RFC3339),
-		"now":               now.Format(time.RFC3339),
-		"levels":            levels,
-		"neighbor_count":    neighborCount,
-		"adjacencies_up":    adjUp,
-		"adjacencies_down":  adjDown,
-		"adjacency_changes": len(events),
-		"flaps":             flaps,
-		"last_change":       lastChange,
-		"stability":         stabilityScore(flaps, int(window.Seconds())),
-		"lsdb":              adv.lsdbBlock(proto),
-		"areas":             adv.areasBlock(),
-		"spf_runs":          adv.spfBlock(proto),
-		"timers":            adv.timersBlock(proto),
-		"coverage":          cov,
-		"source":            sourceLabel(cov),
-		"notes":             notes,
+		"protocol":         string(proto),
+		"device":           dev.ID,
+		"device_name":      dev.Name,
+		"window_seconds":   int(window.Seconds()),
+		"since":            since.Format(time.RFC3339),
+		"now":              now.Format(time.RFC3339),
+		"levels":           levels,
+		"neighbor_count":   neighborCount,
+		"adjacencies_up":   adjUp,
+		"adjacencies_down": adjDown,
+		// The engine is still waiting on these (inside its dwell or the
+		// device's restart grace): neither down nor up.
+		"adjacencies_forming":   adjForming,
+		"device_uptime_seconds": uptime,
+		"adjacency_changes":     len(events),
+		"flaps":                 flaps,
+		"last_change":           lastChange,
+		"stability":             stabilityScore(flaps, int(window.Seconds()), notDown, downNow),
+		"lsdb":                  adv.lsdbBlock(proto),
+		"areas":                 adv.areasBlock(),
+		"spf_runs":              adv.spfBlock(proto),
+		"timers":                adv.timersBlock(proto),
+		"coverage":              cov,
+		"source":                sourceLabel(cov),
+		"notes":                 notes,
 	})
 }
 

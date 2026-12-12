@@ -565,7 +565,7 @@ func TestStabilityScore(t *testing.T) {
 		{0, 0, 0, 100, "0 adjacency down-transitions over 1h"},
 	}
 	for _, c := range cases {
-		got := stabilityScore(c.flaps, c.seconds)
+		got := stabilityScore(c.flaps, c.seconds, -1, -1)
 		if got.FlapsPerHour != c.rate {
 			t.Errorf("flaps=%d window=%ds → rate %v, want %v", c.flaps, c.seconds, got.FlapsPerHour, c.rate)
 		}
@@ -582,7 +582,7 @@ func TestStabilityScore(t *testing.T) {
 	// Monotonic, no cliff: more flaps never scores better.
 	prev := 101.0
 	for f := 0; f < 40; f++ {
-		s := stabilityScore(f, 3600).Score
+		s := stabilityScore(f, 3600, -1, -1).Score
 		if s > prev {
 			t.Fatalf("score is not monotonic at %d flaps: %v > %v", f, s, prev)
 		}

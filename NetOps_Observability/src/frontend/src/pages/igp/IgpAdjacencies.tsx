@@ -23,6 +23,7 @@ import { useEffect, useMemo, useState } from "react";
 import {
   api,
   type Device,
+  type IgpAdjacency,
   type IgpAdjacenciesResponse,
   type IgpHealthResponse,
   type IgpProto,
@@ -32,14 +33,21 @@ import { Segmented, Stat, StatStrip } from "../../components/ui";
 import { Panel } from "../../components/board/panels";
 import AskIris from "../../components/AskIris";
 import { fmtDateTime } from "../../lib/time";
-import { attentionReason, deviceIndex, needsAttention, type ProblemRef } from "../protocols/protocolsModel";
+import { attentionReason, deviceIndex, needsAttention, type DeviceIndex } from "../protocols/protocolsModel";
 import {
   IGP_WINDOWS,
   PEER_LABEL,
   PROTO_LABEL,
   adjCounts,
-  adjKey,
   adjTone,
+  caseFor,
+  linkRows,
+  neighbourName,
+  neighbourRawId,
+  sinceView,
+  stateHint,
+  uptimeView,
+  verdictLabel,
   classifyAdjacencies,
   classifyHealth,
   classifySummary,
@@ -48,6 +56,7 @@ import {
   countOrNotCollected,
   coverageChips,
   currentStateLabel,
+  fmtRate,
   holdLabel,
   igpError,
   igpLoading,
@@ -60,8 +69,10 @@ import {
   timersView,
   windowLabel,
   worstFirst,
+  type AdjacencyCases,
   type DepthView,
   type IgpResult,
+  type LinkRow,
 } from "./igpModel";
 
 // ── the shared state renderer ───────────────────────────────────────────────
@@ -150,6 +161,7 @@ function DepthCount({ title, view }: { title: string; view: DepthView }) {
     <div className="igp-depth" data-block={title} data-collected="yes">
       <span className="mini-meta igp-depth-title">{title}</span>
       <span className="igp-depth-value mono">{view.value}</span>
+      {view.detail && <span className="fact-line">{view.detail}</span>}
       {view.scopes.length > 0 && (
         <ul className="fact-line igp-depth-scopes" aria-label={`${title} by ${view.scopeLabel}`}>
           {view.scopes.map((sc) => (
@@ -196,7 +208,16 @@ function TimersPanel({ result }: { result: IgpResult<IgpHealthResponse> }) {
             <tbody>
               {view.rows.map((row) => (
                 <tr key={`${row.device} ${row.scope}`}>
-                  <td className="mono">{row.scope || "—"}</td>
+                  {view.kind === "interface" ? (
+                    <td>
+                      {/* The interface NAME; the ospfIfTable index it is keyed by
+                          stays visible underneath for checking against the MIB. */}
+                      <span className="mono">{row.ifname || row.scope || "—"}</span>
+                      {row.ifname && row.scope && <div className="fact-line mono">index {row.scope}</div>}
+                    </td>
+                  ) : (
+                    <td className="mono">{row.scope || "—"}</td>
+                  )}
                   {view.kind === "adjacency" ? (
                     <>
                       <td className="mono">{row.ifname || "—"}</td>
@@ -224,6 +245,8 @@ function TimersPanel({ result }: { result: IgpResult<IgpHealthResponse> }) {
 
 function HealthBlock({ result }: { result: IgpResult<IgpHealthResponse> }) {
   const h = result.data;
+  const nowMs = h ? Date.parse(h.now) || Date.now() : Date.now();
+  const up = uptimeView(h?.device_uptime_seconds, nowMs);
   return (
     <Panel title="Device IGP health">
       <StateBlock result={result}>
@@ -241,12 +264,15 @@ function HealthBlock({ result }: { result: IgpResult<IgpHealthResponse> }) {
                 value={countOrNotCollected(h.adjacencies_down)}
                 tone={isMeasured(h.adjacencies_down) && h.adjacencies_down > 0 ? "bad" : ""}
               />
+              {isMeasured(h.adjacencies_forming) && h.adjacencies_forming > 0 && (
+                <Stat label="Forming" value={String(h.adjacencies_forming)} tone="warn" />
+              )}
               <Stat label="Flaps in window" value={String(h.flaps)} tone={h.flaps > 0 ? "warn" : ""} />
               <Stat label="Stability" value={h.stability ? h.stability.score.toFixed(1) : "—"} />
             </StatStrip>
             <div className="igp-depth-row">
               <DepthCount title="LSDB / LSP count" view={lsdbView(h.lsdb, h.coverage?.lsdb ?? false)} />
-              <DepthCount title="SPF runs" view={spfView(h.spf_runs, h.coverage?.spf_runs ?? false)} />
+              <DepthCount title="SPF runs" view={spfView(h.spf_runs, h.coverage?.spf_runs ?? false, h.window_seconds)} />
             </div>
             {h.stability?.basis && <p className="mini-meta">{h.stability.basis}</p>}
             <table className="ds-table">
@@ -267,12 +293,19 @@ function HealthBlock({ result }: { result: IgpResult<IgpHealthResponse> }) {
                   <td>{h.levels && h.levels.length ? h.levels.join(", ") : "not collected"}</td>
                 </tr>
                 <tr>
+                  <th scope="row">Uptime</th>
+                  <td>
+                    {up.text}
+                    {up.rebootedAt !== null && <> — last reboot {fmtDateTime(up.rebootedAt)}</>}
+                  </td>
+                </tr>
+                <tr>
                   <th scope="row">Adjacency changes</th>
                   <td className="mono">{h.adjacency_changes}</td>
                 </tr>
                 <tr>
                   <th scope="row">Last change</th>
-                  <td className="mono">{h.last_change || "none in window"}</td>
+                  <td>{h.last_change ? fmtDateTime(h.last_change) : "none in window"}</td>
                 </tr>
               </tbody>
             </table>
@@ -294,13 +327,116 @@ export interface IgpAdjacenciesProps {
   proto: IgpProto;
   /** Initial ?since= token. Must be one the server accepts (1m..7d). */
   defaultWindow?: string;
-  /** Open problems by inventory device id, for the "Problem" chip. */
-  problems?: ReadonlyMap<string, ProblemRef>;
+  /** Open cases, indexed per NEIGHBOUR (protocolsModel.adjacencyCases). */
+  cases?: AdjacencyCases;
 }
 
 const rcaHref = (corrId: string) => `#/investigate/rca?id=${encodeURIComponent(corrId)}`;
 
-export default function IgpAdjacencies({ proto, defaultWindow = "24h", problems }: IgpAdjacenciesProps) {
+// ── one link's cells ────────────────────────────────────────────────────────
+//
+// A row is a LINK: the two ends of one adjacency, paired by the server where
+// the caller's own inventory settles it, worst end first. Every cell names the
+// router by name and keeps the raw id (address / system-id) underneath.
+
+function RouterCell({ a, idx }: { a: IgpAdjacency; idx: DeviceIndex }) {
+  const id = idx.idOf(a.device);
+  const site = id ? idx.siteOf(id) : "";
+  return (
+    <td>
+      {id ? idx.nameOf(id) : a.device}
+      {a.ifname && <div className="fact-line mono">{a.ifname}</div>}
+      {site && <div className="fact-line">{site}</div>}
+    </td>
+  );
+}
+
+function NeighbourCell({ a, idx }: { a: IgpAdjacency; idx: DeviceIndex }) {
+  const peerId = a.peer_device ? idx.idOf(a.peer_device) : undefined;
+  const name = peerId ? idx.nameOf(peerId) : neighbourName(a);
+  const raw = name !== (a.peer || "") ? (a.peer || neighbourRawId(a)) : "";
+  return (
+    <td>
+      <span className={a.peer_name || peerId ? "" : "mono"}>{name}</span>
+      {a.peer_ifname && <div className="fact-line mono">{a.peer_ifname}</div>}
+      {raw && <div className="fact-line mono" title="The neighbour id the router reports">{raw}</div>}
+    </td>
+  );
+}
+
+function VerdictCell({ link, proto, idx }: { link: LinkRow; proto: IgpProto; idx: DeviceIndex }) {
+  const { a, b } = link;
+  const hint = stateHint(a, proto) || (b ? stateHint(b, proto) : "");
+  const flaps = a.flaps + (b?.flaps ?? 0);
+  const nameOf = (raw: string) => {
+    const id = idx.idOf(raw);
+    return id ? idx.nameOf(id) : raw;
+  };
+  return (
+    <td>
+      <span className="igp-state" data-tone={adjTone(a) || (a.state_source === "live_series" ? "" : "warn")}>
+        {a.state_source === "live_series" ? verdictLabel(a, proto) : attentionReason(a, proto)}
+      </span>
+      {a.state_source === "live_series" && flaps > 0 && (
+        <div className="fact-line">{flaps === 1 ? "Flapped once" : `Flapped ${flaps}×`} in the window</div>
+      )}
+      {b && (
+        <div className="fact-line">
+          {nameOf(b.device)} sees:{" "}
+          <span className="igp-state" data-tone={adjTone(b)}>
+            {b.state_source === "live_series" ? verdictLabel(b, proto) : currentStateLabel(b)}
+          </span>
+        </div>
+      )}
+      {hint && <div className="fact-line igp-hint">{hint}</div>}
+    </td>
+  );
+}
+
+function SinceCell({ a, nowMs }: { a: IgpAdjacency; nowMs: number }) {
+  const v = sinceView(a, nowMs);
+  if (!v.text) return <td>—</td>;
+  const live = a.state_source === "live_series";
+  const lead = live && a.health === "gone"
+    ? "last seen "
+    : live && a.up === false
+      ? (a.below_since_at_least ? "before " : "since ")
+      : "last change ";
+  return (
+    <td>
+      {v.text}
+      {v.at && <div className="fact-line">{lead}{fmtDateTime(v.at)}</div>}
+    </td>
+  );
+}
+
+function UptimeCell({ link, nowMs, idx }: { link: LinkRow; nowMs: number; idx: DeviceIndex }) {
+  const ends = [link.a, ...(link.b ? [link.b] : [])];
+  return (
+    <td>
+      {ends.map((e, i) => {
+        const u = uptimeView(e.device_uptime_seconds, nowMs);
+        const id = idx.idOf(e.device);
+        return (
+          <div key={e.device + i} className={i === 0 ? "" : "fact-line"} data-recent-reboot={u.recent ? "yes" : "no"}>
+            {link.b && <>{id ? idx.nameOf(id) : e.device}: </>}
+            {u.text}
+            {u.rebootedAt !== null && (
+              <span className={u.recent ? "igp-reboot-recent" : "fact-line"}> · rebooted {fmtDateTime(u.rebootedAt)}</span>
+            )}
+          </div>
+        );
+      })}
+    </td>
+  );
+}
+
+function CaseCell({ link, idx, cases }: { link: LinkRow; idx: DeviceIndex; cases?: AdjacencyCases }) {
+  const ref = caseFor(link.a, idx.idOf(link.a.device), cases) ?? (link.b ? caseFor(link.b, idx.idOf(link.b.device), cases) : undefined);
+  return <td>{ref ? <a className="chip-link" href={rcaHref(ref.id)} title={ref.title}>{ref.handle}</a> : "—"}</td>;
+}
+
+export default function IgpAdjacencies({ proto, defaultWindow = "24h", cases }: IgpAdjacenciesProps) {
   const [win, setWin] = useState<string>(defaultWindow);
   const [device, setDevice] = useState<string>("");
   const [devices, setDevices] = useState<Device[]>([]);
@@ -349,7 +485,12 @@ export default function IgpAdjacencies({ proto, defaultWindow = "24h", problems 
     [payload],
   );
   const idx = useMemo(() => deviceIndex(devices), [devices]);
-  const attention = useMemo(() => rows.filter(needsAttention), [rows]);
+  const links = useMemo(() => linkRows(rows), [rows]);
+  const attention = useMemo(
+    () => links.filter((l) => needsAttention(l.a) || (l.b ? needsAttention(l.b) : false)),
+    [links],
+  );
+  const nowMs = payload ? Date.parse(payload.now) || Date.now() : Date.now();
   const nameOf = (raw: string) => {
     const id = idx.idOf(raw);
     return id ? idx.nameOf(id) : raw;
@@ -389,33 +530,25 @@ export default function IgpAdjacencies({ proto, defaultWindow = "24h", problems 
               <table className="ds-table igp-attention">
                 <thead>
                   <tr>
-                    <th scope="col">Device</th>
+                    <th scope="col">Router</th>
                     <th scope="col">{PEER_LABEL[proto]}</th>
                     <th scope="col">What</th>
-                    <th scope="col">Since</th>
-                    <th scope="col">Problem</th>
+                    <th scope="col">How long</th>
+                    <th scope="col">Uptime</th>
+                    <th scope="col">Case</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {attention.map((a) => {
-                    const id = idx.idOf(a.device);
-                    const site = id ? idx.siteOf(id) : "";
-                    const pr = id ? problems?.get(id) : undefined;
-                    return (
-                      <tr key={adjKey(a)} data-attention={adjTone(a) || "warn"}>
-                        <td>
-                          {nameOf(a.device)}
-                          {site && <div className="fact-line">{site}</div>}
-                        </td>
-                        <td className="mono">{a.peer || "—"}{a.ifname ? ` · ${a.ifname}` : ""}</td>
-                        <td><span className="igp-state" data-tone={adjTone(a) || "warn"}>{attentionReason(a)}</span></td>
-                        <td>{a.last_change ? fmtDateTime(a.last_change) : "—"}</td>
-                        <td>
-                          {pr ? <a className="chip-link" href={rcaHref(pr.id)} title={pr.title}>{pr.handle}</a> : "—"}
-                        </td>
-                      </tr>
-                    );
-                  })}
+                  {attention.map((l) => (
+                    <tr key={l.key} data-attention={adjTone(l.a) || "warn"}>
+                      <RouterCell a={l.a} idx={idx} />
+                      <NeighbourCell a={l.a} idx={idx} />
+                      <VerdictCell link={l} proto={proto} idx={idx} />
+                      <SinceCell a={l.a} nowMs={nowMs} />
+                      <UptimeCell link={l} nowMs={nowMs} idx={idx} />
+                      <CaseCell link={l} idx={idx} cases={cases} />
+                    </tr>
+                  ))}
                 </tbody>
               </table>
             </div>
@@ -435,6 +568,9 @@ export default function IgpAdjacencies({ proto, defaultWindow = "24h", problems 
           value={countOrNotCollected(counts.down)}
           tone={isMeasured(counts.down) && counts.down > 0 ? "bad" : ""}
         />
+        {isMeasured(counts.forming) && counts.forming > 0 && (
+          <Stat label="Forming" value={String(counts.forming)} tone="warn" />
+        )}
         <Stat label="Flaps in window" value={String(counts.flaps)} tone={counts.flaps > 0 ? "warn" : ""} />
       </StatStrip>
 
@@ -444,16 +580,15 @@ export default function IgpAdjacencies({ proto, defaultWindow = "24h", problems 
           collected" are already stated, once, by "Needs attention" above. */}
       {adj.state === "ready" && (
       <details className="igp-more">
-        <summary>All adjacencies ({rows.length})</summary>
+        <summary>All adjacencies ({links.length})</summary>
       <Panel title={`${PROTO_LABEL[proto]} adjacencies`}>
         <StateBlock result={adj}>
           <div className="ds-table-wrap">
-            <table className="ds-table">
+            <table className="ds-table igp-all">
               <thead>
                 <tr>
-                  <th scope="col">Device</th>
+                  <th scope="col">Router</th>
                   <th scope="col">{PEER_LABEL[proto]}</th>
-                  <th scope="col">Interface</th>
                   {proto === "isis" && <th scope="col">Level</th>}
                   <th scope="col">
                     State <AskIris topic={proto === "isis" ? "isis.adjacency-states" : "ospf.neighbor-states"} label={`${PROTO_LABEL[proto]} states`} />
@@ -463,25 +598,36 @@ export default function IgpAdjacencies({ proto, defaultWindow = "24h", problems 
                       collected at all. */}
                   {proto === "isis" && <th scope="col">Hold remaining</th>}
                   <th scope="col">Flaps</th>
-                  <th scope="col">Last change</th>
+                  <th scope="col">How long</th>
+                  <th scope="col">Uptime</th>
                   <th scope="col">Timeline (oldest → newest)</th>
                 </tr>
               </thead>
               <tbody>
-                {rows.map((a) => (
-                  <tr key={adjKey(a)} data-tone={adjTone(a)} data-source={a.state_source}>
-                    <td>{nameOf(a.device)}</td>
-                    <td className="mono">{a.peer || "—"}</td>
-                    <td className="mono">{a.ifname || "—"}</td>
-                    {proto === "isis" && <td>{a.level || "—"}</td>}
+                {links.map((l) => (
+                  <tr key={l.key} data-tone={adjTone(l.a)} data-source={l.a.state_source}>
+                    <RouterCell a={l.a} idx={idx} />
+                    <NeighbourCell a={l.a} idx={idx} />
+                    {proto === "isis" && <td>{l.a.level || "—"}</td>}
                     <td>
-                      <span className="igp-state" data-tone={adjTone(a)}>{currentStateLabel(a)}</span>{" "}
-                      <span className="mini-meta">({stateSourceLabel(a)})</span>
+                      <span className="igp-state" data-tone={adjTone(l.a)}>
+                        {l.a.state_source === "live_series" ? verdictLabel(l.a, proto) : currentStateLabel(l.a)}
+                      </span>{" "}
+                      <span className="mini-meta">({stateSourceLabel(l.a)})</span>
+                      {l.b && (
+                        <div className="fact-line">
+                          {nameOf(l.b.device)} sees:{" "}
+                          <span className="igp-state" data-tone={adjTone(l.b)}>
+                            {l.b.state_source === "live_series" ? verdictLabel(l.b, proto) : currentStateLabel(l.b)}
+                          </span>
+                        </div>
+                      )}
                     </td>
-                    {proto === "isis" && <td className="mono">{holdLabel(a)}</td>}
-                    <td className="mono">{a.flaps}</td>
-                    <td className="mono">{a.last_change || "—"}</td>
-                    <td><Timeline ticks={timelineTicks(a)} /></td>
+                    {proto === "isis" && <td className="mono">{holdLabel(l.a)}</td>}
+                    <td className="mono">{l.a.flaps + (l.b?.flaps ?? 0)}</td>
+                    <SinceCell a={l.a} nowMs={nowMs} />
+                    <UptimeCell link={l} nowMs={nowMs} idx={idx} />
+                    <td><Timeline ticks={timelineTicks(l.a)} /></td>
                   </tr>
                 ))}
               </tbody>
@@ -516,10 +662,11 @@ export default function IgpAdjacencies({ proto, defaultWindow = "24h", problems 
                   <th scope="col">Device</th>
                   <th scope="col">Adjacencies</th>
                   <th scope="col">Down</th>
+                  <th scope="col">Forming</th>
                   <th scope="col">Flaps</th>
                   <th scope="col">Changes</th>
                   <th scope="col">LSDB</th>
-                  <th scope="col">SPF runs</th>
+                  <th scope="col">SPF / hour</th>
                   <th scope="col">{proto === "isis" ? "Area addresses" : "Areas"}</th>
                   <th scope="col">Last change</th>
                 </tr>
@@ -535,15 +682,23 @@ export default function IgpAdjacencies({ proto, defaultWindow = "24h", problems 
                     >
                       {countOrNotCollected(d.down_adjacencies)}
                     </td>
+                    <td className="mono" data-tone={isMeasured(d.forming_adjacencies) && d.forming_adjacencies > 0 ? "warn" : ""}>
+                      {countOrNotCollected(d.forming_adjacencies)}
+                    </td>
                     <td className="mono">{d.flaps}</td>
                     <td className="mono">{d.changes}</td>
                     {/* Per device, not per fleet: a router that reports no LSDB
                         series says "not collected" on its own row while its
                         neighbour shows a real count. */}
                     <td className="mono">{countOrNotCollected(d.lsp_count)}</td>
-                    <td className="mono">{countOrNotCollected(d.spf_runs)}</td>
+                    {/* A RATE over the window, never the lifetime counter: a
+                        router up for a year has run SPF tens of thousands of
+                        times, which says nothing about now. */}
+                    <td className="mono">
+                      {isMeasured(d.spf_per_hour) ? fmtRate(d.spf_per_hour) : isMeasured(d.spf_runs) ? "rate not read" : "not collected"}
+                    </td>
                     <td className="mono">{areasCell(d.areas)}</td>
-                    <td className="mono">{d.last_change || "—"}</td>
+                    <td>{d.last_change ? fmtDateTime(d.last_change) : "—"}</td>
                   </tr>
                 ))}
               </tbody>

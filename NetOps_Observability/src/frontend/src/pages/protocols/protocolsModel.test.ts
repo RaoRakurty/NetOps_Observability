@@ -4,7 +4,7 @@
 import { describe, expect, it } from "vitest";
 import type { CorrObject, Device, IgpAdjacency } from "../../services/api";
 import {
-  attentionReason, deviceIndex, needsAttention, problemsByDevice, tabFromHash, tabHash,
+  adjacencyCases, attentionReason, deviceIndex, needsAttention, problemsByDevice, tabFromHash, tabHash,
 } from "./protocolsModel";
 
 const dev = (id: string, name: string, address = "", site = ""): Device =>
@@ -79,5 +79,34 @@ describe("needsAttention", () => {
     expect(attentionReason(adj({ flaps: 1 }))).toBe("Flapped once");
     expect(attentionReason(adj({ flaps: 4 }))).toBe("Flapped 4×");
     expect(attentionReason(adj({ state_source: "events", up: null, timeline: [{ ts: "t", signal_id: "s", device: "r1", state: "down", severity: "warn", source: "syslog" }] }))).toBe("Last reported down");
+  });
+});
+
+describe("adjacencyCases", () => {
+  const idx = deviceIndex([dev("r1", "core-1", "10.1.1.1"), dev("spine1", "spine1", "10.2.2.2")]);
+  it("indexes the engine's adjacency entity per neighbour, and device cases per device", () => {
+    const c = adjacencyCases([
+      corr("ospf", { devices: ["r1:10.0.0.2.0"] }),
+      corr("isis", { devices: ["spine1:0100.0000.0002"] }),
+      corr("dev", { devices: ["core-1"] }, { trigger_signal: "s1", window_start: "2026-12-09T09:00:00Z", window_end: "2026-12-09T10:00:00Z" }),
+      corr("noise", { devices: ["r1:10.0.0.9.0"] }, { verdict_tier: "undetermined", signal_count: 1 }),
+    ], idx);
+    expect(c.byNeighbour.get("r1|10.0.0.2")?.id).toBe("ospf");
+    expect(c.byNeighbour.get("spine1|0100.0000.0002")?.id).toBe("isis");
+    expect(c.byNeighbour.has("r1|10.0.0.9")).toBe(false);
+    const onR1 = c.byDevice.get("r1") ?? [];
+    expect(onR1.map((d) => d.ref.id)).toEqual(["dev"]);
+    expect(onR1[0].trigger).toBe("s1");
+  });
+  it("a neighbour entity on a device outside the caller's inventory is dropped", () => {
+    const c = adjacencyCases([corr("x", { devices: ["other-tenant-router:10.0.0.2.0"] })], idx);
+    expect(c.byNeighbour.size).toBe(0);
+  });
+  it("lists a DROther 2-Way as healthy, and says why a required one is listed", () => {
+    expect(needsAttention(adj({ current_state: "twoWay", up: true, health: "two_way" }))).toBe(false);
+    const stuck = adj({ current_state: "twoWay", up: false, health: "down", full_required: true });
+    expect(needsAttention(stuck)).toBe(true);
+    expect(attentionReason(stuck, "ospf")).toBe("Stuck in 2-Way — Full required");
+    expect(needsAttention(adj({ up: false, health: "forming", current_state: "init" }))).toBe(true);
   });
 });
