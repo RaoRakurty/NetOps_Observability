@@ -105,14 +105,10 @@ INTERFACE_METRIC_KINDS: dict[str, str] = {
 #  * device_if_speed — vManage reports loopback / system interface speed flipping
 #    10 <-> 1000 Mbps (1,752 high/crit "anomalies" in 7 lab days); a speed change
 #    is configuration, not a fault (3.7.0).
-#  * device_bgp_peer_admin_status — BGP4-MIB bgpPeerAdminStatus stop(1)/start(2)
-#    (significance PR 5c-go, owner D8 2026-12-06). Collected so a later stage-[1]
-#    admin memory can tell an operator-stopped peer from a broken one; until that
-#    engine change it is accepted and counted only. Scored, an admin toggle would
-#    be a `bgp_state_anomaly` and a stop would read as a failure.
+# (device_bgp_peer_admin_status was here from PR 5c-go until PR 5c gave it a reader:
+# it is A4 context now, below.)
 UNSCORED_METRICS: frozenset[str] = frozenset({
     "device_if_speed",
-    "device_bgp_peer_admin_status",
 })
 # The name main.handle_metric imports (from 3.7.0, when speed was the only
 # member). The same set, not a subset: one early return covers both.
@@ -127,10 +123,16 @@ UNSCORED_INTERFACE_METRICS: frozenset[str] = UNSCORED_METRICS
 #  * device_ospf_nbr_adjacency_required — 1 required / 2 not required (RFC 2328
 #    §10.4, decided in the collector): OSPF 2-Way is a fault only where Full is
 #    required (`observe_role`).
+#  * device_bgp_peer_admin_status — BGP4-MIB bgpPeerAdminStatus stop(1)/start(2)
+#    (collected since PR 5c-go, owner D8 2026-12-06; read since PR 5c): a peer the
+#    device reports stopped is never "stuck" for the A4 BGP polled check
+#    (`bgp_peer_admin.BgpPeerAdmin`). Scored, an admin toggle would be a
+#    `bgp_state_anomaly` and a stop would read as a failure.
 # Disjoint from UNSCORED_METRICS (test-pinned): that set returns before the gates.
 CONTEXT_METRICS: frozenset[str] = frozenset({
     "device_sysuptime",
     "device_ospf_nbr_adjacency_required",
+    "device_bgp_peer_admin_status",
 })
 # Traffic-volume kinds are CONTEXT (owner 2026-11-24): capped at warn here, and a
 # component made only of them opens no object (engine.VOLUME_CONTEXT_KINDS).
@@ -361,6 +363,9 @@ EMITTED_KINDS: frozenset[str] = frozenset({
     # pinned by test_proactive_checks_a4): the polled OSPF check owns the kind (D7).
     # Emitted only while the check is live; the shadow kinds stay unregistered.
     "ospf_adjacency_not_full", "ospf_adjacency_not_full_clear",
+    # PR 5c: the polled BGP check owns its kind (D7); no template reads it, by owner
+    # decision 4 (coverage.INTENTIONAL_BLIND).
+    "bgp_session_not_established", "bgp_session_not_established_clear",
     # generic-alarm keystone (#80 §4)
     "device_alarm",
     # metric episodes (main.py metric_identity + C6 flow). 3.7.0 kind split (owner

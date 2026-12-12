@@ -103,7 +103,8 @@ def _phases(evs) -> list[tuple[str, float]]:
 # ── 0. registration ──────────────────────────────────────────────────────────
 
 def test_context_metrics_are_registered_and_never_scored():
-    assert CONTEXT_METRICS == {UPTIME, ROLE}
+    # PR 5c added bgpPeerAdminStatus (the A4 BGP check's admin memory).
+    assert CONTEXT_METRICS == {UPTIME, ROLE, "device_bgp_peer_admin_status"}
     assert not (CONTEXT_METRICS & UNSCORED_METRICS), "the unscored set returns before the gates"
     assert (SERIES_SEMANTICS[UPTIME].family, SERIES_SEMANTICS[UPTIME].unit) == ("device_resource", "timeticks")
     assert (SERIES_SEMANTICS[ROLE].family, SERIES_SEMANTICS[ROLE].unit) == ("igp", "state")
@@ -628,14 +629,15 @@ def test_process_canon_on_the_role_key_is_the_watch_key(proc, monkeypatch, canon
 # ── 5. pins: the flag-off output does not move ───────────────────────────────
 
 def test_pins():
-    """Flag-off hash, both catalogs, ENGINE_SEMVER and the rules revision are the
-    PR 5b tree's. PR 5b.1 moved only the registry digest (the OSPF row note) and,
-    with it, the flag-on config hash."""
+    """Flag-off hash, both catalogs and ENGINE_SEMVER are the PR 5b tree's. PR 5b.1
+    moved only the registry digest (the OSPF row note) and, with it, the flag-on
+    config hash; PR 5c then moved the rules revision (5) and the digest (the BGP
+    row), and with them the flag-on hash again — no catalog."""
     assert engine.EngineConfig().config_hash() == "d92aacb66561"
     assert builtin_catalog(significance=False).version_hash() == "cat-27e5adfadf2b"
     assert builtin_catalog(significance=True).version_hash() == "cat-aa39ee71f1b7"
     assert engine.ENGINE_SEMVER == "3.13.0"
-    assert significance.SIGNIFICANCE_RULES_REV == 4
-    assert significance.REGISTRY_DIGEST == (
-        "6c8cb84b8df1c28bc3a8dffabfe951a49dad698a3697fbbad769d34f14b27278")
-    assert EngineConfig(significance=True).config_hash() == "f4f292f2831e"
+    assert significance.SIGNIFICANCE_RULES_REV == 5                   # 5b.1: 4
+    assert significance.REGISTRY_DIGEST == (                           # 5b.1: 6c8cb84b…
+        "7bb10ae2b639b5e04645bce03de40b8c3abc4bfe4cd198faf37f2a4f0a7875a5")
+    assert EngineConfig(significance=True).config_hash() == "f44646e296ba"  # 5b.1: f4f292f2831e

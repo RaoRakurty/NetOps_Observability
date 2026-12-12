@@ -125,16 +125,19 @@ def _every(start: float, stop: float, value: float, step: float = 60.0) -> dict[
 
 # ── 0. what 5b ships ─────────────────────────────────────────────────────────
 
-def test_the_ospf_polled_check_is_the_one_promotable_check():
-    assert P.PROMOTABLE == frozenset({OSPF})
-    assert P.PROMOTABLE_KINDS == frozenset({KIND})
+def test_the_ospf_polled_check_is_promotable():
+    """5b promoted the OSPF polled check; 5c added the BGP polled check beside it
+    (test_proactive_promotion_pr5c.py), so the sets now hold both — and only those."""
+    bgp = "proactive.bgp.not_established"
+    assert P.PROMOTABLE == frozenset({OSPF, bgp})
+    assert P.PROMOTABLE_KINDS == frozenset({KIND, "bgp_session_not_established"})
     c = P.CHECK_BY_ID[OSPF]
     assert c.ok_values == (TWO_WAY,) and c.restart_grace_s == GRACE == 600.0
     assert REASSERT == 300.0
-    assert P.GRACE_TRIGGERS == frozenset({METRIC})
-    # The grace is set ONLY on the OSPF polled check in 5b (5c's BGP check next).
-    assert [x.check_id for x in P.CHECKS if x.restart_grace_s > 0] == [OSPF]
-    assert significance.SIGNIFICANCE_RULES_REV == 4
+    assert P.GRACE_TRIGGERS == frozenset({METRIC, "device_bgp_peer_state"})
+    # The grace is set on the two polled checks 5b and 5c promoted, nowhere else.
+    assert [x.check_id for x in P.CHECKS if x.restart_grace_s > 0] == [bgp, OSPF]
+    assert significance.SIGNIFICANCE_RULES_REV == 5          # 5b: 4
     assert engine.ENGINE_SEMVER == "3.13.0"
 
 

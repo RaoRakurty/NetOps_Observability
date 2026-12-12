@@ -405,14 +405,17 @@ _ROWS: tuple[KindRow, ...] = (
     _fault(
         "bgp_session_not_established", lifecycle=Lifecycle.DWELL_WATCH, sustained_state=True,
         problem=ProblemEligibility.CONDITIONAL, rca=RcaRole.NONE,
-        prerequisite="configured and not shut, past the 600 s restart grace (P); intent inferred "
-                     "until bgpPeerAdminStatus is collected (owner decision 4)",
+        prerequisite="configured and not shut (bgpPeerAdminStatus stop(1) opens no watch; no "
+                     "admin statement = fail-open, D8), past the 600 s restart grace (D5)",
         severity="A4 check (proactive.py)", authority=(Source.METRIC.value, Source.SYSLOG.value),
         scope="session", evidence="RFC 4271 §8 FSM (peer parked in Idle / Active)",
         confidence=Confidence.MEDIUM, fixture_status=FixtureStatus.SYNTHETIC,
         fixture=_T + "test_proactive_checks_a4.py", dwell="A4 dwell 300 s (P)",
-        note="row 6: a Problem and a configuration ticket, never an RCA document; A4 check is "
-             "shadow until PR 5"),
+        note=("row 6: a Problem and a configuration ticket, never an RCA document (no "
+              "template in either catalog, owner decision 4); promotable since PR 5c on the "
+              "polled lane only (D7; the syslog twin stays shadow): Idle <-> Active is ONE "
+              "run, re-asserted every 300 s while held (D4); attrs.never_established for "
+              "the ticket wording")),
     _fault(
         "bgp_state_anomaly", lifecycle=Lifecycle.EPISODE,
         prerequisite="peer has been established in this process (bgp_session_admission)",
@@ -1336,8 +1339,9 @@ class ShadowDecision:
 #: [5] opening rule, the Problem basis, D14). 2 = PR 4c (stage [8]). 3 = PR 4d (stage
 #: [6]: zero-required hypotheses hidden, conditional first steps, the D13 anchor).
 #: 4 = PR 5b (the OSPF polled A4 check promotable, its capped flag-on template, and
-#: `first_fault_at` of a sustained row read from `attrs.dwell_onset`).
-SIGNIFICANCE_RULES_REV: int = 4
+#: `first_fault_at` of a sustained row read from `attrs.dwell_onset`). 5 = PR 5c (the
+#: BGP polled A4 check promotable — restart grace, admin-status gate, no template).
+SIGNIFICANCE_RULES_REV: int = 5
 
 #: `SignificanceState.current` values (design: "Problems · Under watch · Needs
 #: classification"). The basis is one of PROBLEM_BASES when current is "problem",

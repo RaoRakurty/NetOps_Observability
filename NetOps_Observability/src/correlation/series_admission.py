@@ -60,9 +60,9 @@ SERIES_SEMANTICS: dict[str, SeriesSemantics] = {
     # BGP (BGP4-MIB).
     "device_bgp_peer_state": SeriesSemantics("bgp", "state", STATE),
     "device_bgp_fsm_transitions": SeriesSemantics("bgp", "transitions", COUNTER),
-    # bgpPeerAdminStatus stop(1)/start(2) (significance PR 5c-go, owner D8): an
-    # input to a later stage-[1] admin memory; collected, counted, never scored
-    # (producers.UNSCORED_METRICS).
+    # bgpPeerAdminStatus stop(1)/start(2) (significance PR 5c-go, owner D8): read by
+    # the A4 BGP check's admin memory since PR 5c (bgp_peer_admin.py); never scored
+    # (producers.CONTEXT_METRICS).
     "device_bgp_peer_admin_status": SeriesSemantics("bgp", "state", STATE),
     # IGP adjacency (OSPF-MIB; IS-IS via gNMI).
     "device_ospf_nbr_state": SeriesSemantics("igp", "state", STATE),

@@ -128,6 +128,24 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### 2026-12
 
+#### Correlation — a BGP peer that never comes up can become a case (significance PR 5c, behind `CORR_SIGNIFICANCE`)
+- **The polled BGP check (`proactive.bgp.not_established`) is now promotable.** On a deployment with
+  `CORR_SIGNIFICANCE` on and the id listed in `CORR_PROACTIVE_LIVE`, a configured, enabled peer that
+  has stayed below Established for 5 minutes becomes ONE Problem, re-asserted every 5 minutes while it
+  holds and cleared when the session establishes. A peer cycling Idle ↔ Active is one case, never one
+  per flap. The trap, syslog and controller lanes keep the rule that only an established session going
+  down is a session failure. Off by default; nothing changes unless both settings are made.
+- **An operator's shutdown is not a stuck session (owner D8).** The engine now reads the
+  `bgpPeerAdminStatus` the collectors have sent since PR 5c-go: a peer the device reports
+  administratively stopped opens nothing, and a case already open clears. No admin status, or a stale
+  one, leaves the check as it was (fail-open). Tenant-keyed and bounded.
+- **A reload is given 10 minutes** (the restart grace the OSPF check already has) before a peer still
+  coming up counts as stuck.
+- **No root cause is claimed (owner decision 4):** these cases headline "undetermined" — a stuck peer is
+  a configuration ticket, not an RCA document. Each carries `never_established` for the ticket wording.
+- Engine version unchanged (3.13.0); the flag-off engine and both catalogs are byte-identical; with the
+  flag on the significance rules revision is 5.
+
 #### Protocol Monitoring — the BGP tab leads with your routers' own sessions (owner, 2026-12-09; PR 2 of 2)
 - **One full-width session table at the top of the BGP tab**, one row per (router, VRF, peer), worst
   first: router, peer, peer AS, state, admin status, how long, last error, prefixes received,

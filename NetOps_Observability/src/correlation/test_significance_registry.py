@@ -54,7 +54,10 @@ NMS = os.path.join(PROJECT, "src", "backend", "nms")
 # text); both together, train 2026-12-06c: 5d92fee7…. PR 5b moved it to 5838a873… (the
 # ospf_adjacency_not_full note). PR 5b.1 moved it (5838a873… -> 6c8cb84b…): the same note
 # now says 2-Way is bad where Full is required and the grace also reads sysUpTime.
-REGISTRY_DIGEST_PIN = "6c8cb84b8df1c28bc3a8dffabfe951a49dad698a3697fbbad769d34f14b27278"
+# PR 5c moved it (6c8cb84b… -> 7bb10ae2…): the bgp_session_not_established row's
+# prerequisite (bgpPeerAdminStatus is collected and gates the watch, D8) and note
+# (promotable on the polled lane, no template, owner decision 4).
+REGISTRY_DIGEST_PIN = "7bb10ae2b639b5e04645bce03de40b8c3abc4bfe4cd198faf37f2a4f0a7875a5"
 
 
 def _read(path: str) -> str:
