@@ -77,7 +77,7 @@ in the next minute. The route now spends its budget deliberately.
 
 | Tier | What happens |
 |---|---|
-| `page` | **Immediate**, high priority, as before. Retries on 429/5xx/transport with capped exponential backoff + jitter (5 attempts, 2 m deadline, `Retry-After` honoured when the server sends it). A page that still never lands is logged at **ERROR** with its alertname and counted under `reason="rate_limited"` or `reason="send_error"` — never dropped silently. |
+| `page` | **Immediate**, high priority, as before. Retries on 429/5xx/transport with capped exponential backoff + jitter (5 attempts, 2 m deadline, `Retry-After` honoured when the server sends it). A page that still never lands is logged at **ERROR** with its alertname and counted under `reason="rate_limited"` or `reason="send_error"` — never dropped silently. **Reminder (D4, 2026-12-12):** while it keeps firing, vmalert re-sends it every evaluation and the cool-down (`VMALERT_WEBHOOK_COOLDOWN`, default 30 m) admits it once per window — so a standing page is re-pushed every 30 minutes (`internal/alertwebhook/page_reminder_test.go`). |
 | resolution **of a page** | **Immediate**, low priority. |
 | `watch` / everything else | **Never pushed on its own.** Folded into a per-topic **digest** — alertname × count × first/last seen × one summary line — sent at most once per `PLATFORM_ALERTS_WARNING_DIGEST_INTERVAL` (default `30m`), bounded in size and explicit about any overflow. A warning that **resolves inside the window** is folded into the same entry as `RESOLVED` and never pushed alone. A digest takes exactly **one** attempt: if it fails it is re-sent next window with the accumulated content. |
 | heartbeat | Never pushed, as before. |
@@ -107,6 +107,34 @@ stale warning summary.
 | **A** | vmalert rule → delivered via the webhook to `notify.Dispatcher` | api-side rule engine being down |
 | **B** | `scripts/stack-watchdog.sh` → ntfy (independent channel) | **the entire stack**, alerting included |
 | **C** | container healthcheck / `restart:` policy | nothing subtle — it is the floor, not the ceiling |
+| **D** | the engine's own liveness exits: a loop task that ends (exit 70) and the intake **progress deadline** (300 s, exit 75), both acted on by the `restart:` policy | the event loop being wedged (the deadline runs on its own thread) |
+
+**Who acts, and who only tells (owner decisions D2–D4, 2026-12-12):**
+
+* **D2 — `/healthz` stays 200 by design (tracker 174).** The correlation
+  healthcheck answers from a loop-independent sidecar and never fails on engine
+  liveness: under a storm the loop is legitimately busy, and a healthcheck that
+  failed then would have Docker restart a working engine mid-backlog. Liveness
+  is carried in the body (`status`, `health_reasons`, `consumer_down_s`,
+  `intake`) and in the metrics; the remedy for a wedge is layer D, which exits
+  the process on evidence (no intake progress for 300 s with the broker up),
+  not on a probe timeout.
+* **D3 — the watchdog (B) is detect-only.** It never starts, restarts, stops or
+  kills a container; its only mutation is reclaiming Docker build cache above
+  `DISK_PRUNE_PCT`. A watchdog that restarted things would race the restart
+  policy, override an operator's deliberate stop (see `STRANDED_SERVICE`) and
+  hide the evidence a person needs. Pinned by
+  `tests/test_watchdog_transitions.py::test_d3_*`.
+* **D4 — reminders live in A and B, independently.** A: the page cool-down
+  re-push above. B: `⏰ NetOps STILL DOWN` every `WATCHDOG_REMIND_INTERVAL_S`
+  (1800) while a page-class problem stands (engine not consuming, log ingest
+  stalled, ClickHouse unreachable, alert delivery broken / unrouted, api
+  unresponsive, dashboard down — a dead tier-2 service is announced once and
+  not reminded), paused while ntfy refuses pushes (429 or failure: 300 s
+  doubling to `WATCHDOG_NTFY_BACKOFF_MAX_S` 7200, or `Retry-After` when longer;
+  reset by any delivered push). Neither reads the other's state, so the
+  reminder survives whichever layer is down. Transition pushes themselves are
+  still unthrottled (tracker 326).
 
 ---
 
@@ -114,7 +142,7 @@ stale warning summary.
 
 | Service | Doing its job means | Proof metric | Expected-idle guard | Tier | Covered by |
 |---|---|---|---|---|---|
-| **correlation** | Its Kafka consumer is joined **and draining** the 12 required lanes (`REQUIRED_TOPICS`, `src/correlation/main.py`) into RCA — plus 1 optional evidence lane (`netops.bgp`; `netops.security` is no longer consumed since engine 3.12.0, 2026-12-03), whose absence is a warning, not a page | `kafka_consumergroup_members{consumergroup="netops-correlation"}`; `corr_consumer_running`; `corr_consumer_down_seconds` (since 2026-12-09); `kafka_consumergroup_lag_sum` | None needed — the prober ticks 24/7, so this lane is *never* legitimately idle | **page** | A: `CorrelationConsumerDead` **NEW**, `CorrelationLagGrowing` **NEW**, `CorrConsumerNotRunning` **NEW**, `CorrConsumerRestartLoop` **NEW** · B: watchdog consumer probe **NEW** · C: `:8094` (HTTP-200 only, tracker 174 — deliberately weak) · D (2026-12-09): a loop task that ends outside shutdown exits the process with code 70 so the restart policy acts (`_lifespan_task_done`); a stray aiokafka `CancelledError` is a counted restart (`corr_consumer_stray_cancel_total`), not an exit |
+| **correlation** | Its Kafka consumer is joined **and draining** the 12 required lanes (`REQUIRED_TOPICS`, `src/correlation/main.py`) into RCA — plus 1 optional evidence lane (`netops.bgp`; `netops.security` is no longer consumed since engine 3.12.0, 2026-12-03), whose absence is a warning, not a page | `kafka_consumergroup_members{consumergroup="netops-correlation"}`; `corr_consumer_running`; `corr_consumer_down_seconds` (since 2026-12-09); `kafka_consumergroup_lag_sum` | None needed — the prober ticks 24/7, so this lane is *never* legitimately idle | **page** | A: `CorrelationConsumerDead` **NEW**, `CorrelationLagGrowing` **NEW**, `CorrConsumerNotRunning` **NEW**, `CorrConsumerRestartLoop` **NEW** · B: watchdog consumer probe **NEW** · C: `:8094` (HTTP-200 only, tracker 174 — deliberately weak) · D (2026-12-09): a loop task that ends outside shutdown exits the process with code 70 so the restart policy acts (`_lifespan_task_done`); a stray aiokafka `CancelledError` is a counted restart (`corr_consumer_stray_cancel_total`), not an exit · D (2026-12-12, D1): **intake progress deadline** — no record handled, no fetch round (empty polls count) and no supervision round for 300 s while the broker accepts TCP ⇒ exit 75 (`corr_intake_since_progress_seconds`, `corr_intake_deadline_state{state}`; a broker outage is `deferred_broker_unreachable`, never an exit; `engine-not-consuming.md` §3.2.2) |
 | **correlation** (required lanes) | Every REQUIRED lane is *subscribable* — the broker neither refuses nor lacks it. Membership cannot see this: `start()` resolves the whole subscription at once, so one refused lane stops all of them | `corr_required_topic_unavailable{topic,reason}`; `corr_required_topic_unavailable_count` (always published, `0` = healthy) | Labelled gauge only exists while a lane is refused; the `_count` is always there, so `0` is a positive statement | warning | A: `CorrRequiredLaneUnauthorized` **NEW** (the *page* for the outcome is `CorrConsumerNotRunning` above) · `scripts/deploy-qualify.sh` **Q1b** |
 | **correlation** (evidence lanes) | Each optional `CORR_EVIDENCE_TOPICS` lane is subscribed | `corr_evidence_topic_dropped{topic,reason}` | Gauge only exists while a lane is dropped | watch | A: `CorrEvidenceLaneNotGrounded` **NEW** |
 | **correlation** (engine internals) | Loop not starved; window not evicting; batches landing | `corr_loop_lag_stalls_total`, `corr_window_signals`, `corr_signal_batch_pending` | Counter-based (`increase`), silent when idle | watch | A: `CorrelationEventLoopStalling`, `CorrWindowBufferNearCap`, `CorrSignalBatchBacklog`, `CorrSignalRowsQuarantined`, `CorrelationRebalanceChurn`, `CorrelationWindowStaysCold`, `CorrelationReplicaIdle` |
@@ -181,6 +209,10 @@ stale warning summary.
   without anyone remembering to write a rule.
 * **No paging on tier-2.** A degraded dashboard is not worth a 3 a.m. phone
   call, and pretending otherwise is how the pager gets muted.
+* **No healthcheck that fails on engine liveness (D2).** `/healthz` stays 200;
+  layer D acts on the evidence instead (see "Who acts" above).
+* **No auto-remediation in the watchdog (D3).** It reports; the restart policy
+  and the engine's own exits act.
 
 ## Surfaced by this work (pre-existing, owner attention)
 

@@ -478,6 +478,45 @@ def test_pinned_real_aiokafka_fetcher_close_stray_cancel(monkeypatch):
             "the regression pin no longer exercises the incident path")
 
 
+def test_aiokafka_pin_is_deliberate():
+    """D5 (owner 2026-12-12): stay on aiokafka 0.11.0. This is a TRIPWIRE, not
+    a version check for its own sake: whoever bumps the pin lands here and must
+    (1) confirm the new version still drives the incident path through
+    `test_pinned_real_aiokafka_fetcher_close_stray_cancel` (or carries the
+    upstream fix, released only as 0.16.0 — unreleased at the time of writing),
+    (2) re-run this file and test_intake_deadline.py, then (3) update EXPECTED.
+    Both the human-edited pin and the hash-locked file must agree, and the pin
+    must keep its reason next to it."""
+    import os
+    import re
+
+    import aiokafka
+
+    expected = "0.11.0"
+    here = os.path.dirname(os.path.abspath(__file__))
+    with open(os.path.join(here, "requirements.in"), encoding="utf-8") as fh:
+        req_in = fh.read()
+    with open(os.path.join(here, "requirements.txt"), encoding="utf-8") as fh:
+        req_txt = fh.read()
+    pins_in = re.findall(r"^aiokafka==(\S+)", req_in, re.MULTILINE)
+    pins_txt = re.findall(r"^aiokafka==(\S+)", req_txt, re.MULTILINE)
+    assert pins_in == [expected] and pins_txt == [expected], (
+        f"aiokafka pin moved ({pins_in} / {pins_txt}); see this test's docstring "
+        "before bumping (incident 2026-12-09, owner decision D5)")
+    # The comment block directly above the pin (consecutive `#` lines).
+    lines = req_in[:req_in.index("aiokafka==")].splitlines()
+    block: list[str] = []
+    while lines and lines[-1].startswith("#"):
+        block.insert(0, lines.pop())
+    reason = "\n".join(block)
+    assert all(k in reason for k in ("D5", "0.16.0", "2026-12-09")), (
+        "the pin lost the comment that says why it must not be bumped blindly")
+    assert aiokafka.__version__ == expected, (
+        f"the test environment runs aiokafka {aiokafka.__version__}, not the "
+        f"pinned {expected}: the pinned-path regression test is not testing "
+        "what ships")
+
+
 # ── lifespan tasks: death outside shutdown is fatal and loud ─────────────────
 
 

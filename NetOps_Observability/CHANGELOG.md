@@ -264,6 +264,30 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
   (`docs/runbooks/tls-mtls.md` §5a). Not a customer setting; an unrecognised value is ignored with a
   WARN and the hybrids stay on.
 
+#### Engine liveness follow-ups D1–D5 (owner decisions 2026-12-12, incident 2026-12-09)
+- **D1 — a 300 s intake progress deadline.** If the correlation engine's Kafka intake makes no
+  progress for `CORR_INTAKE_DEADLINE_S` (default 300; 0 disables) — no record handled, no fetch
+  round completed (an idle topic's successful empty polls count), no supervision round begun —
+  the engine logs `event=intake_progress_deadline`, dumps every thread and asyncio task and exits
+  **75**, so the restart policy restarts it. It runs on its own thread (a wedged event loop is
+  covered). A Kafka outage does not trip it: the supervisor's start/backoff loop is progress, and a
+  running consumer whose broker refuses TCP is deferred (`deferred_broker_unreachable`), not
+  exited. New series: `corr_intake_since_progress_seconds`, `corr_intake_deadline_seconds`,
+  `corr_intake_deadline_state{state}`, `corr_intake_deadline_deferred_total`; `/healthz` `intake`.
+- **D2 — `/healthz` stays 200 by design** (tracker 174); the deadline acts by exiting, not by the
+  probe. Documented in the liveness matrix.
+- **D3 — the external watchdog stays detect-only**: it never starts, restarts or stops a container;
+  now pinned by tests.
+- **D4 — reminders.** The watchdog re-pushes "NetOps STILL DOWN" every 30 min
+  (`WATCHDOG_REMIND_INTERVAL_S`) while a page-class problem stands, and pauses reminders while ntfy
+  refuses pushes (429 / failure: 5 min doubling to 2 h, or the server's `Retry-After`). The stack's
+  own delivery already repeats a still-firing page once per `VMALERT_WEBHOOK_COOLDOWN` (30 min);
+  that is now pinned by a test.
+- **D5 — aiokafka stays on 0.11.0** (the stray-cancel fix exists only in unreleased 0.16.0); the
+  pin carries its reason and a tripwire test fails any blind bump.
+- No evidence, RCA or ENGINE_SEMVER change. Runbooks: `docs/runbooks/engine-not-consuming.md`
+  §3.2.1–3.2.2, `docs/runbooks/engine-liveness-matrix.md`.
+
 #### Correlation engine — the Kafka intake can no longer die silently (incident 2026-12-09)
 - **A library's `CancelledError` is no longer taken for a shutdown.** aiokafka 0.11.0's
   `Fetcher.close()` can raise a stray `CancelledError` into `consumer.stop()` after a connection

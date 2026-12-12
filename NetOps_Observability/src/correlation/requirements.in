@@ -12,6 +12,16 @@ fastapi==0.133.1
 # CVE-2026-54283 (urlencoded form limits ignored -> DoS).
 starlette==1.3.1
 uvicorn[standard]==0.30.6
+# aiokafka STAYS on 0.11.0 (owner decision D5, 2026-12-12) — do not bump it
+# blindly. 0.11.0's Fetcher.close() lets a fetch task's backoff-sleep
+# CancelledError escape into consumer.stop() (incident 2026-12-09: the engine's
+# intake died silently for 2 h). The upstream fix exists only in the UNRELEASED
+# 0.16.0; no released version carries it. main.py absorbs the defect
+# (`_no_stray_cancel` / `_stop_bounded`, counted in
+# corr_consumer_stray_cancel_total) and test_consumer_supervisor.py pins it on
+# the real 0.11.0 code path. A bump must come with that pin re-verified against
+# the new version AND the expected version in
+# test_consumer_supervisor.py::test_aiokafka_pin_is_deliberate updated.
 aiokafka==0.11.0
 # Snappy codec for aiokafka: the flows topic arrives snappy-compressed and the
 # missing codec KILLED the consumer at first fetch (UnsupportedCodecError —

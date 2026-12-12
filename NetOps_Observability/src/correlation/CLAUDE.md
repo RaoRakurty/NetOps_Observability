@@ -677,9 +677,24 @@ admin gate at monitor and process level, fail-open, §3a), `test_bgp_admin_statu
 - `kill -USR1 <python pid>` dumps every thread's stack (faulthandler, works with the loop
   wedged) and every asyncio task's await chain (`_dump_asyncio_tasks`, once the loop turns).
 - /healthz `consumer_down_s` and `corr_consumer_down_seconds`: seconds since the consumer last
-  stopped running (0 while running). /healthz stays 200 regardless (tracker 174).
+  stopped running (0 while running). /healthz stays 200 regardless (tracker 174, owner D2).
+- **Progress deadline (owner D1, 2026-12-12; `intake_deadline.py`).** A daemon THREAD
+  (`intake-deadline`, so a wedged loop is covered) judges `main.INTAKE`: progress = a record
+  handled (`end_record` after `_commit`), a fetch round (the max `last_poll_timestamp` over the
+  assignment CHANGED — empty polls count), or a supervision round begun (`note_progress` per
+  start() attempt). A record in hand (`begin_record`) anchors the clock however busy other
+  partitions are. Past `CORR_INTAKE_DEADLINE_S` (300; 0 disables) with a bootstrap server
+  accepting TCP: CRITICAL `event=intake_progress_deadline`, faulthandler + asyncio dump,
+  `os._exit(75)`. Broker refusing TCP -> `deferred_broker_unreachable`, never an exit; a failing
+  supervision round is bounded by `supervision_round_bound_s()` (195 s) < 300, so an outage's
+  restart loop never trips. Not armed for an idle replica (zero partitions after assignment).
+  `corr_intake_since_progress_seconds`, `corr_intake_deadline_state{state}`,
+  `corr_intake_deadline_deferred_total`, /healthz `intake`.
+- **aiokafka stays 0.11.0 (owner D5)**: the pin's reason is in `requirements.in`;
+  `test_aiokafka_pin_is_deliberate` fails a blind bump.
 No signal, attr, hash or constant moved: ENGINE_SEMVER does not move. Proof:
-`test_consumer_supervisor.py` (incl. a pin on the real aiokafka 0.11.0 `Fetcher.close` path).
+`test_consumer_supervisor.py` (incl. a pin on the real aiokafka 0.11.0 `Fetcher.close` path),
+`test_intake_deadline.py` (fake clock + the real consume() and thread).
 
 **Partitioning.** Producers key by tenant (murmur2); every topic has the same partition
 count, so replica k owns partition k of every topic (scale-correlation.md:9-22).

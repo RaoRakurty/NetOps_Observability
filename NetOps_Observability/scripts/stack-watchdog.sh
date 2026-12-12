@@ -21,7 +21,14 @@
 # 2026-08-15): a sustained outage produces one push, not one per minute — and
 # a STANDING advisory problem (config drift, a stale backup) can no longer
 # swallow the push for a NEW critical one (a service dying), which is exactly
-# what the old single up/down flag did.
+# what the old single up/down flag did. While a PAGE-CLASS problem stays
+# standing, a "STILL DOWN" reminder follows every 30 minutes, backed off while
+# ntfy refuses pushes (D4, 2026-12-12; see problem_is_page_class).
+#
+# DETECT-ONLY (D3, 2026-12-12): the watchdog never starts, restarts, stops or
+# kills a container — it reports, and a person (or the container's own restart
+# policy) acts. Its only mutation is reclaiming Docker BUILD CACHE when the disk
+# crosses DISK_PRUNE_PCT. tests/test_watchdog_transitions.py pins both.
 #
 # Config (NTFY_TOPIC, HC_PING_URL, WATCHDOG_EMAIL, ...) lives in
 # stack-watchdog.env next to this script, or — for packaged installs, written
@@ -129,7 +136,18 @@ EXPECTED_SERVICES="${WATCHDOG_SERVICES:-api clickhouse correlation frontend gofl
 nginx opensearch opensearch-dashboards postgres prober redis \
 syslog-ng vector-aggregator vector-router victoria vmalert}"
 
+# Outcome of the most recent push() — read by the reminder logic at the end of
+# the run (D4, 2026-12-12): ok | rate_limited | failed | unconfigured.
+# PUSH_RATE_LIMITED / PUSH_RETRY_AFTER / PUSH_FAILED / PUSH_OK accumulate over
+# the whole run so ANY push that met a 429 (a transition, a restart notice, a
+# reminder) backs the reminders off.
+PUSH_OUTCOME=""
+PUSH_RATE_LIMITED=0
+PUSH_RETRY_AFTER=0
+PUSH_FAILED=0
+PUSH_OK=0
 push() {  # title, tags, priority, body
+  PUSH_OUTCOME="unconfigured"
   if [ -z "${NTFY_TOPIC:-}" ]; then
     # ntfy can only publish TO A TOPIC; email fan-out rides the topic publish.
     # WATCHDOG_EMAIL alone is therefore a misconfiguration — name it (§16.1)
@@ -144,9 +162,38 @@ push() {  # title, tags, priority, body
   # Per-message email fan-out: the ntfy server also delivers this notification
   # to the address (needs a server with SMTP configured; ntfy.sh has it).
   [ -n "${WATCHDOG_EMAIL:-}" ] && hdr+=(-H "Email: $WATCHDOG_EMAIL")
-  curl -fsS -m 10 "${hdr[@]}" \
-    -d "$4" "$NTFY_SERVER/$NTFY_TOPIC" -o /dev/null \
-    || logerr "watchdog: ntfy push failed"
+  # D4: the HTTP status is captured (no -f) so a 429 is told apart from any
+  # other failure, and the response headers go to a temp file so the server's
+  # Retry-After can be honoured. A host where mktemp fails still pushes; it
+  # only loses Retry-After (named, §16.1).
+  local hfile="" dopt=() code="" rc=0 ra=""
+  if hfile=$(mktemp "${TMPDIR:-/tmp}/watchdog-ntfy.XXXXXX" 2>&1); then
+    dopt=(-D "$hfile")
+  else
+    logerr "watchdog: mktemp failed ($hfile) — this push cannot read Retry-After"
+    hfile=""
+  fi
+  code=$(curl -sS -m 10 "${hdr[@]}" "${dopt[@]}" -w '%{http_code}' \
+    -d "$4" "$NTFY_SERVER/$NTFY_TOPIC" -o /dev/null) || rc=$?
+  if [ "$rc" -eq 0 ] && [[ "$code" =~ ^2[0-9][0-9]$ ]]; then
+    PUSH_OUTCOME="ok"
+    PUSH_OK=1
+  elif [ "$code" = "429" ]; then
+    PUSH_OUTCOME="rate_limited"
+    PUSH_RATE_LIMITED=1
+    PUSH_FAILED=1
+    [ -n "$hfile" ] && ra=$(grep -i '^retry-after:' "$hfile" | tail -1 | tr -dc '0-9')
+    if [ -n "$ra" ] && [ "$ra" -gt "$PUSH_RETRY_AFTER" ]; then
+      PUSH_RETRY_AFTER=$ra
+    fi
+    logerr "watchdog: ntfy push failed: HTTP 429 rate-limited (Retry-After ${ra:-unset}s) — reminders back off"
+  else
+    PUSH_OUTCOME="failed"
+    PUSH_FAILED=1
+    logerr "watchdog: ntfy push failed (HTTP ${code:-none}, curl rc=$rc)"
+  fi
+  [ -n "$hfile" ] && rm -f -- "$hfile"
+  return 0
 }
 
 json_str() {  # encode $1 as a JSON string literal (incl. surrounding quotes)
@@ -2002,6 +2049,109 @@ problem_is_critical() {
   return 1
 }
 
+# -----------------------------------------------------------------------------
+# D4 (owner decision 2026-12-12): REMINDERS while a page-class problem stands.
+#
+# The transition machine below pushes a sustained outage ONCE. On 2026-12-09
+# that one push (engine not consuming) was buried among ~72 flap transitions
+# and nothing ever re-said it; the engine consumed nothing for two hours. So,
+# while a PAGE-CLASS problem stays standing, the watchdog re-pushes a reminder
+# every WATCHDOG_REMIND_INTERVAL_S (default 1800 = 30 min; 0 disables).
+#
+# Why HERE (layer 3) and not only in the stack: the stack's own delivery
+# (vmalert -> api receiver, layer 2) already repeats a still-firing page once
+# per cool-down (VMALERT_WEBHOOK_COOLDOWN, default 30m) — pinned by
+# internal/alertwebhook/page_reminder_test.go — but it is dead exactly when the
+# api or vmalert is (the 2026-09-16 three-day outage). This reminder reads only
+# this script's own state file, so neither layer's reminder depends on the
+# other. The watchdog stays DETECT-ONLY: it never starts, restarts or stops a
+# container (tests/test_watchdog_transitions.py pins that).
+#
+# Page-class = the watchdog's view of the four `tier: page` conditions plus the
+# two ways the stack itself is down (when layers 1–2 cannot remind):
+#   engine not consuming · log ingest stalled · ClickHouse unreachable ·
+#   alert delivery broken / platform alerts unrouted · api unresponsive ·
+#   dashboard down.
+# A dead tier-2 service (grafana, ...) still pages once on its transition but
+# is NOT reminded: a pager that repeats every 30 min for a dashboard is how a
+# pager gets muted.
+#
+# Rate-limit awareness (ntfy.sh limits per source IP, tracker 326): ANY push
+# this run that met a 429 or failed backs the reminders off — 5 min doubling
+# to WATCHDOG_NTFY_BACKOFF_MAX_S (default 7200), or the server's Retry-After
+# when that is longer; a successful push resets it. During a back-off the
+# reminder is skipped (logged), never queued, so the watchdog cannot provoke
+# the 429 storm it is backing off from. Transition pushes are unchanged.
+# -----------------------------------------------------------------------------
+REMIND_STATE="${WATCHDOG_REMIND_STATE:-${STATE_FILE}.remind}"
+REMIND_INTERVAL_S="${WATCHDOG_REMIND_INTERVAL_S:-1800}"
+NTFY_BACKOFF_BASE_S="${WATCHDOG_NTFY_BACKOFF_BASE_S:-300}"
+NTFY_BACKOFF_MAX_S="${WATCHDOG_NTFY_BACKOFF_MAX_S:-7200}"
+for _knob in REMIND_INTERVAL_S NTFY_BACKOFF_BASE_S NTFY_BACKOFF_MAX_S; do
+  if ! [[ "${!_knob}" =~ ^[0-9]+$ ]]; then
+    logerr "watchdog: $_knob='${!_knob}' is not a whole number of seconds — using the default"
+    case "$_knob" in
+      REMIND_INTERVAL_S) REMIND_INTERVAL_S=1800 ;;
+      NTFY_BACKOFF_BASE_S) NTFY_BACKOFF_BASE_S=300 ;;
+      NTFY_BACKOFF_MAX_S) NTFY_BACKOFF_MAX_S=7200 ;;
+    esac
+  fi
+done
+
+problem_is_page_class() {
+  case "$1" in
+    *ENGINE_NOT_CONSUMING*|*"log ingest stalled"*|*CLICKHOUSE_UNREACHABLE*|\
+    *ALERT_DELIVERY_BROKEN*|*PLATFORM_ALERTS_UNROUTED*|*API_UNRESPONSIVE*|\
+    "dashboard "*)
+      return 0 ;;
+  esac
+  return 1
+}
+
+# Reminder state: "key epoch" lines. Unknown keys and non-numeric values are
+# ignored (a hand-edited or truncated file degrades to "no reminder sent yet").
+rem_page_since=0
+rem_last_page_ok=0
+rem_backoff_until=0
+rem_backoff_step=0
+if [ -f "$REMIND_STATE" ]; then
+  while read -r _k _v; do
+    [[ "${_v:-}" =~ ^[0-9]+$ ]] || continue
+    case "$_k" in
+      page_since) rem_page_since=$_v ;;
+      last_page_ok) rem_last_page_ok=$_v ;;
+      backoff_until) rem_backoff_until=$_v ;;
+      backoff_step) rem_backoff_step=$_v ;;
+    esac
+  done < "$REMIND_STATE"
+fi
+
+# Fold this run's push outcomes into the back-off, then persist. Called on
+# every path that ends the run after the transition machine.
+write_remind_state() {
+  local now
+  now=$(date +%s)
+  if [ "$PUSH_FAILED" = 1 ]; then
+    if [ "$rem_backoff_step" -gt 0 ]; then
+      rem_backoff_step=$(( rem_backoff_step * 2 ))
+    else
+      rem_backoff_step=$NTFY_BACKOFF_BASE_S
+    fi
+    [ "$rem_backoff_step" -gt "$NTFY_BACKOFF_MAX_S" ] && rem_backoff_step=$NTFY_BACKOFF_MAX_S
+    local wait_s=$rem_backoff_step
+    [ "$PUSH_RETRY_AFTER" -gt "$wait_s" ] && wait_s=$PUSH_RETRY_AFTER
+    rem_backoff_until=$(( now + wait_s ))
+    logerr "watchdog: ntfy delivery failing$([ "$PUSH_RATE_LIMITED" = 1 ] && printf ' (rate-limited)') — reminders paused for ${wait_s}s"
+  elif [ "$PUSH_OK" = 1 ]; then
+    rem_backoff_step=0
+    rem_backoff_until=0
+  fi
+  printf 'page_since %s\nlast_page_ok %s\nbackoff_until %s\nbackoff_step %s\n' \
+    "$rem_page_since" "$rem_last_page_ok" "$rem_backoff_until" "$rem_backoff_step" \
+    > "$REMIND_STATE" 2>/dev/null ||
+    logerr "watchdog: could not persist reminder state to $REMIND_STATE"
+}
+
 nsvc=$(echo "$EXPECTED_SERVICES" | wc -w | tr -d ' ')
 
 declare -A prev_set=()
@@ -2071,15 +2221,22 @@ if [ ${#problems[@]} -eq 0 ]; then
     notify_webhook "up" "All $nsvc services healthy again."
   fi
   write_state
+  rem_page_since=0
+  write_remind_state
   exit 0
 fi
 
 msg=$(printf '%s\n' "${problems[@]}")
 [ -n "${HC_PING_URL:-}" ] && curl -fsS -m 10 --data-raw "$msg" "${HC_PING_URL%/}/fail" -o /dev/null
 
+crit_push_attempted=0
 if [ ${#new_crit[@]} -gt 0 ]; then
   push "🚨 NetOps stack DOWN on $(hostname)" "rotating_light" "urgent" \
     "$(printf 'NEW: %s\n' "${new_crit[@]}"; printf 'ALL CURRENT PROBLEMS:\n'; printf '%s\n' "${problems[@]}")"
+  crit_push_attempted=1
+  # A delivered page restarts the reminder clock; a failed one does not, so
+  # the reminder doubles as its retry once any back-off has passed.
+  [ "$PUSH_OUTCOME" = ok ] && rem_last_page_ok=$(date +%s)
   notify_webhook "down" "$msg"
 elif [ "$prev_had_crit" = 1 ] && [ "$cur_has_crit" = 0 ]; then
   push "✅ NetOps criticals CLEARED on $(hostname)" "white_check_mark" "default" \
@@ -2091,6 +2248,33 @@ elif [ ${#new_adv[@]} -gt 0 ]; then
   notify_webhook "degraded" "$(printf '%s\n' "${new_adv[@]}")"
 fi
 
+# D4 reminder (see the block above problem_is_page_class).
+page_probs=()
+for prob in "${problems[@]}"; do
+  problem_is_page_class "$prob" && page_probs+=("$prob")
+done
+now_s=$(date +%s)
+if [ ${#page_probs[@]} -eq 0 ]; then
+  rem_page_since=0
+else
+  [ "$rem_page_since" -eq 0 ] && rem_page_since=$now_s
+  if [ "$crit_push_attempted" = 0 ] && [ "$REMIND_INTERVAL_S" -gt 0 ] &&
+     [ $(( now_s - rem_last_page_ok )) -ge "$REMIND_INTERVAL_S" ]; then
+    if [ "$now_s" -lt "$rem_backoff_until" ]; then
+      logerr "watchdog: reminder DEFERRED — ntfy is backing off for another $(( rem_backoff_until - now_s ))s (page-class problems still standing: ${#page_probs[@]})"
+    else
+      standing_min=$(( (now_s - rem_page_since) / 60 ))
+      push "⏰ NetOps STILL DOWN on $(hostname) (${standing_min}m)" "rotating_light" "high" \
+        "$(printf 'REMINDER — standing for %sm, re-sent every %sm while it lasts:\n' "$standing_min" "$(( REMIND_INTERVAL_S / 60 ))"; printf '%s\n' "${page_probs[@]}"; printf 'ALL CURRENT PROBLEMS:\n'; printf '%s\n' "${problems[@]}")"
+      if [ "$PUSH_OUTCOME" = ok ]; then
+        rem_last_page_ok=$now_s
+        logerr "watchdog: reminder sent (page-class problems standing ${standing_min}m)"
+      fi
+    fi
+  fi
+fi
+
 write_state
+write_remind_state
 logerr "watchdog: DOWN -> $msg"
 exit 1

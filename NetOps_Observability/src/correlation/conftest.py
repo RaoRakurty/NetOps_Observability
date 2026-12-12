@@ -120,6 +120,7 @@ def _hermetic_consumer_supervision():
         main.CONSUMER_RESTARTS = 0
         main.CONSUMER_LAST_ERROR = ""
         main.CONSUMER_DOWN_SINCE = None
+        main.INTAKE.reset()
         for site in main.CONSUMER_STRAY_CANCELS:
             main.CONSUMER_STRAY_CANCELS[site] = 0
         main.LIFESPAN_SHUTTING_DOWN = False
