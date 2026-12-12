@@ -101,6 +101,13 @@ describe("adjacencyCases", () => {
   it("a neighbour entity on a device outside the caller's inventory is dropped", () => {
     const c = adjacencyCases([corr("x", { devices: ["other-tenant-router:10.0.0.2.0"] })], idx);
     expect(c.byNeighbour.size).toBe(0);
+    // …also when the neighbour is an IPv6 BGP peer full of colons.
+    expect(adjacencyCases([corr("y", { devices: ["other-tenant-router:2001:db8::1"] })], idx).byNeighbour.size).toBe(0);
+  });
+  it("keys a BGP session on an IPv6 peer by the device before its FIRST colon", () => {
+    const c = adjacencyCases([corr("bgp6", { devices: ["r1:2001:db8::1"] }), corr("bgp4", { devices: ["core-1:10.100.100.100"] })], idx);
+    expect(c.byNeighbour.get("r1|2001:db8::1")?.id).toBe("bgp6");
+    expect(c.byNeighbour.get("r1|10.100.100.100")?.id).toBe("bgp4");
   });
   it("lists a DROther 2-Way as healthy, and says why a required one is listed", () => {
     expect(needsAttention(adj({ current_state: "twoWay", up: true, health: "two_way" }))).toBe(false);

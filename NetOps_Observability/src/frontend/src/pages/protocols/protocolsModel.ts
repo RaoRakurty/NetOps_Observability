@@ -131,8 +131,8 @@ const msOf = (v: string | undefined): number | null => {
   return Number.isFinite(t) ? t : null;
 };
 
-/** adjacencyCases indexes the open, actionable cases for the IGP tabs PER
- *  NEIGHBOUR. The engine names an adjacency's polled-lane case by the entity
+/** adjacencyCases indexes the open, actionable cases for the protocol tabs
+ *  PER NEIGHBOUR (an OSPF / IS-IS adjacency, or a BGP session). The engine names an adjacency's polled-lane case by the entity
  *  `<device>:<neighbour>` (device:10.0.0.2.0, spine1:0100.0000.0002), which
  *  links to exactly that row; a case on the device alone is kept with its
  *  trigger and window so `caseFor` can pin it to the neighbour whose own
@@ -149,10 +149,16 @@ export function adjacencyCases(corrs: readonly CorrObject[], idx: DeviceIndex): 
       const k = raw.trim();
       const whole = idx.idOf(k);
       if (whole) { onDevices.add(whole); continue; }
-      const cut = k.lastIndexOf(":");
-      if (cut <= 0) continue;
-      const id = idx.idOf(k.slice(0, cut));
-      const nbr = k.slice(cut + 1);
+      // `<device>:<neighbour>`. The neighbour may itself hold colons (a BGP
+      // peer on IPv6: `edge-1:2001:db8::1`), so the FIRST colon whose left
+      // side is one of the caller's devices wins when the last one does not.
+      let cut = k.lastIndexOf(":");
+      let id = cut > 0 ? idx.idOf(k.slice(0, cut)) : undefined;
+      if (!id) {
+        cut = k.indexOf(":");
+        id = cut > 0 ? idx.idOf(k.slice(0, cut)) : undefined;
+      }
+      const nbr = cut > 0 ? k.slice(cut + 1) : "";
       if (!id || !nbr) continue;
       const key = neighbourKey(id, nbr);
       if (!out.byNeighbour.has(key)) out.byNeighbour.set(key, ref);

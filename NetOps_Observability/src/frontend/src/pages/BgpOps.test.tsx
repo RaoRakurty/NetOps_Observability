@@ -427,7 +427,10 @@ const RENAMED_HEADINGS: [old: string, plain: string][] = [
   // new heading on the real component. Listed so ONE place records the rename.
   ["RPKI origin validation", "Prefix origin problems"],
   ["Incidents — watched prefixes", "Prefixes you’re watching"],
-  ["Peers — sessions and transit", "Sessions down or flapping"],
+  ["Peers — sessions and transit", "Who carries your traffic"],
+  // 2026-12-09: the sessions themselves moved to the full-width session table
+  // above the outage view (BgpSessions.tsx); this card kept the carriers.
+  ["Sessions down or flapping", "Who carries your traffic"],
   ["Bogons — set in force and sightings", "Addresses that should never be routed"],
   ["ASPA — AS provider authorization", "Approved upstream providers"],
 ];

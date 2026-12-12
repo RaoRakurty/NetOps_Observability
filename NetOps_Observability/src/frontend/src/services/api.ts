@@ -6261,6 +6261,70 @@ export type IgpHealthResponse = {
  *  REFUSES anything outside that (400), it does not silently clamp. */
 export type IgpWindow = string;
 
+// ---- BGP sessions (Protocol Monitoring PR 2, owner 2026-12-09) ------------
+// GET /api/protocols/bgp/sessions — the routers' OWN BGP sessions, one row per
+// (device, VRF, peer), worst first. Same honesty contract as the IGP routes: a
+// source nobody collects is null plus a note, never 0.
+
+/** bgpPeerState as collected (RFC 4273), never folded into "down". */
+export type BgpFsmState = "idle" | "connect" | "active" | "opensent" | "openconfirm" | "established" | "unknown";
+
+/** The correlation engine's verdict: `starting` is below Established inside
+ *  the engine's 300 s dwell or a device's 600 s restart grace; `admin_down` is
+ *  a peer the operator stopped (bgpPeerAdminStatus stop) — not a fault. */
+export type BgpSessionHealth = "established" | "starting" | "admin_down" | "down";
+
+export type BgpSessionEvent = { ts: string; signal_id: string; state: "up" | "down" | "unknown" };
+
+export type BgpSession = {
+  device: string;
+  device_id: string;
+  vrf?: string;
+  peer: string;
+  peer_device?: string;
+  peer_name?: string;
+  peer_ifname?: string;
+  peer_as: number | null;
+  state: BgpFsmState;
+  state_value: number;
+  /** bgpPeerAdminStatus; "" when not collected. */
+  admin: "start" | "stop" | "";
+  health: BgpSessionHealth;
+  /** When it last entered (established) or left Established — up to 7 days back. */
+  state_since?: string;
+  state_since_at_least?: boolean;
+  /** The last FSM change of any kind inside the window. */
+  last_change?: string;
+  /** Sampled state changes in the window. */
+  changes: number;
+  /** bgpPeerFsmEstablishedTransitions increase in the window; null = not collected. */
+  established_transitions: number | null;
+  /** null = not collected (gNMI only). Accepted prefixes are not collected anywhere. */
+  prefixes_received: number | null;
+  last_down?: string;
+  /** The device's own words from its NOTIFICATION line, up to 7 days back. */
+  last_reason?: string;
+  last_reason_code?: string;
+  last_reason_at?: string;
+  last_reason_source?: string;
+  device_uptime_seconds: number | null;
+  events: BgpSessionEvent[];
+};
+
+export type BgpSessionsResponse = {
+  protocol: "bgp";
+  device: string;
+  window_seconds: number;
+  since: string;
+  now: string;
+  sessions: BgpSession[];
+  counts: { total: number; established: number; down: number; starting: number; admin_down: number; changing: number };
+  coverage: { live_series: boolean; admin_status: boolean; remote_as: boolean; transitions: boolean; prefixes: boolean; events: boolean };
+  notes: string[];
+  limit: number;
+  truncated: boolean;
+};
+
 // ---- Interfaces grouped by routing instance (frontend-wave item 4) ---------
 // Wire shape of GET /api/devices/{id}/interfaces/by-vrf (backend
 // internal/ifgroup). Every MEASURED field is nullable on purpose: null means
@@ -9472,6 +9536,14 @@ export const api = {
     return request<IgpSummaryResponse>(
       `/api/protocols/${encodeURIComponent(proto)}/summary${qs ? `?${qs}` : ""}`,
     );
+  },
+  /** The routers' own BGP sessions, worst first. Omit `device` for the fleet. */
+  bgpSessions: (opts: { device?: string; since?: IgpWindow } = {}) => {
+    const p = new URLSearchParams();
+    if (opts.device) p.set("device", opts.device);
+    if (opts.since) p.set("since", opts.since);
+    const qs = p.toString();
+    return request<BgpSessionsResponse>(`/api/protocols/bgp/sessions${qs ? `?${qs}` : ""}`);
   },
   /** One device's IGP health. `device` is REQUIRED (400 without it). */
   igpHealth: (proto: IgpProto, device: string, opts: { since?: IgpWindow } = {}) => {
