@@ -53,7 +53,7 @@ different path, described under
 
 | Tier | Rules | Delivery |
 |---|---|---|
-| `page` | 11 rules in the `engine-liveness` group | Pushed to the operator's phone immediately, at high priority. |
+| `page` | 11 rules in the `engine-liveness` group | Pushed to the operator's phone immediately, at high priority, and again every 30 minutes while it keeps firing. See [Monitor Correlix itself](/monitoring/host-monitoring). |
 | `heartbeat` | `AlertingHeartbeat` only | Never routed to a person. It stamps a metric that proves the delivery path works. |
 | default (warning) | Everything else, including every rule in `rules.yaml` | Folded into a periodic digest on the platform self-health route. |
 
