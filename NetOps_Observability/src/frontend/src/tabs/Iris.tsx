@@ -40,6 +40,8 @@ import ActionProposalCards from "../iris/ActionProposalCards";
 import QueryCorrection from "../iris/QueryCorrection";
 import { hasAIEntitlement } from "../lib/aiEntitlements";
 import { modelsBanner } from "../iris/aiModelsBanner";
+import QuestionCatalogue from "../iris/QuestionCatalogue";
+import { placeholderRange, startersFor } from "../iris/questionCatalogue";
 import { operatorError } from "../lib/errors";
 
 // The Iris box's server conversation (tracker 337 N-C7/N-E4): only its id
@@ -102,13 +104,6 @@ import { useShell } from "../context/shell";
 // replies are not yet fenced as data (tracker 333), so it cannot carry the
 // grounded claim on its own. The server-planned skill chain inside the
 // orchestrator is the supported investigator.
-
-const SUGGESTIONS = [
-  "Why might my edge router be dropping BGP sessions?",
-  "How do I set up SNMP device discovery?",
-  "How do I connect Okta SSO (OIDC)?",
-  "Summarize the most recent critical alerts",
-];
 
 // Slash commands — guided shortcuts into the SAME grounded AI flow as free text
 // (Claude-Code style). Each carries a module badge + availability so the menu is
@@ -298,6 +293,10 @@ export default function Iris({ controls, context, onBusyChange, onLeave, ask, on
   // opt-out. Loads only for tenant admins (403/400 otherwise → stays null).
   const [tcfg, setTcfg] = useState<AITenantConfig | null>(null);
   const [showHelp, setShowHelp] = useState(false);
+  // "See what you can ask" (owner 2026-12-12): the catalogue of question
+  // types, shown in place of the conversation until the operator picks a
+  // question or goes back. The conversation itself is untouched.
+  const [showCatalogue, setShowCatalogue] = useState(false);
   // The AI models settings live on Administration → Iris → AI models (owner
   // 2026-11-19, "consolidate"); the gear, the banner and "Add API key" open it.
   const openModels = () => { setShowHelp(false); window.location.hash = IRIS_MODELS_ROUTE; };
@@ -318,7 +317,7 @@ export default function Iris({ controls, context, onBusyChange, onLeave, ask, on
     setConversation(null); // a cleared chat forgets its follow-up context too
     setCarriedIrisView(null); // …and the subject it was carrying
     setDraft(""); setError(null);
-    setShowHelp(false); setSlashOpen(false);
+    setShowHelp(false); setSlashOpen(false); setShowCatalogue(false);
     taRef.current?.focus();
   };
 
@@ -355,6 +354,7 @@ export default function Iris({ controls, context, onBusyChange, onLeave, ask, on
     const idx = newHistory.length; // index the assistant reply will land at
     setHistory(newHistory);
     setDraft("");
+    setShowCatalogue(false); // an asked question is the answer the operator wants to see
     setBusy(true);
     setError(null);
     try {
@@ -462,6 +462,29 @@ export default function Iris({ controls, context, onBusyChange, onLeave, ask, on
     } finally {
       setBusy(false);
     }
+  };
+
+  // The two starters on the empty panel (iris/questionCatalogue.ts).
+  const starters = startersFor({ nlquery: nlqEntitled });
+  const runStarter = (action: "now" | "topIncident" | "send", label: string) => {
+    if (action === "now") void askGrounded();
+    else if (action === "topIncident") void askTopIncident();
+    else void send(label);
+  };
+
+  // A catalogue question with a part to fill in ("Why is BGP down on
+  // <device>?") goes into the question box with that part SELECTED, so the
+  // first keystroke replaces it. It is never sent with the placeholder in it.
+  const fillQuestion = (q: string) => {
+    setShowCatalogue(false);
+    setDraft(q);
+    const range = placeholderRange(q);
+    requestAnimationFrame(() => {
+      const ta = taRef.current;
+      if (!ta) return;
+      ta.focus();
+      if (range) ta.setSelectionRange(range[0], range[1]);
+    });
   };
 
   // AskIris (components/AskIris.tsx) — the `(i)` beside a number on any screen.
@@ -599,14 +622,10 @@ export default function Iris({ controls, context, onBusyChange, onLeave, ask, on
       {showHelp && (
         <div className="op-settings op-help">
           <div className="op-help-h">What Iris AI can do</div>
-          <ul className="op-help-list">
-            <li><b>Live state</b> — “what’s going on right now”, what to focus on first.</li>
-            <li><b>Incidents</b> — “show me the critical incidents”, the prioritized action list.</li>
-            <li><b>RCA</b> — “explain this incident”, root cause, evidence, missing streams.</li>
-            <li><b>Modules</b> — top talkers, metric anomalies, busiest services, integration health.</li>
-            <li><b>Playbooks</b> — “how do I troubleshoot a BGP flap?”, CCIE-grade guidance.</li>
-            <li><b>Navigation</b> — “where do I configure ServiceNow?”.</li>
-          </ul>
+          {/* One list of question types, not two that drift: the catalogue. */}
+          <button type="button" className="op-seeall op-seeall-left" onClick={() => { setShowHelp(false); setShowCatalogue(true); }}>
+            See what you can ask <Icon name="chevron-right" size={14} />
+          </button>
           {/* The claim, stated exactly as the routing makes it true (tracker
               330): grounded by default, labelled when it isn't. */}
           <div className="op-help-tip">Type <kbd>/</kbd> for suggested questions. Answers come from your own network data and show their sources. An answer from a general AI model is marked <b>General answer</b>.</div>
@@ -646,44 +665,43 @@ export default function Iris({ controls, context, onBusyChange, onLeave, ask, on
 
       {/* Conversation */}
       <div className="op-msgs">
-        {history.length === 0 && (
+        {showCatalogue && (
+          <QuestionCatalogue
+            nlquery={nlqEntitled}
+            onAsk={(q) => { setShowCatalogue(false); void send(q); }}
+            onFill={fillQuestion}
+            onClose={() => setShowCatalogue(false)}
+          />
+        )}
+        {!showCatalogue && history.length === 0 && (
           <div className="op-welcome">
             <div className="op-welcome-icon"><Icon name="copilot" size={26} /></div>
             <div className="op-welcome-title">How can I help?</div>
             <div className="op-welcome-sub">Ask about your network, an incident, or setup.</div>
-            {/* Grounded NOC summary — works without a provider key (evidence-only
-                fallback), so it's always offered as the first action. */}
-            <div className="op-chips">
-              <button className="op-chip op-chip-primary" onClick={askGrounded}>
-                <Icon name="copilot" size={14} /> What&apos;s going on right now?
-              </button>
-              <button className="op-chip op-chip-primary" onClick={askTopIncident}>
-                <Icon name="alerts" size={14} /> Explain the top incident
-              </button>
-            </div>
-            {/* Module-aware example questions (P4) — grounded + key-free, so they
-                showcase what Iris AI can read across modules. */}
-            <div className="op-examplerow">
-              {["Show me the top talkers", "Any metric anomalies right now?"].map((s) => (
-                <button key={s} className="op-example" onClick={() => send(s)}>{s}</button>
+            {/* Exactly two starters (owner 2026-12-12), each checked against
+                the route that answers it (iris/questionCatalogue.ts): what is
+                wrong now — the grounded summary, key-free — and protocol
+                health when the data arm can answer it. */}
+            <div className="op-chips" data-testid="iris-starters">
+              {starters.map((st) => (
+                <button key={st.label} type="button" className="op-chip op-chip-primary" onClick={() => runStarter(st.action, st.label)}>
+                  <Icon name={st.icon} size={14} /> {st.label}
+                </button>
               ))}
             </div>
+            <button type="button" className="op-seeall" onClick={() => setShowCatalogue(true)}>
+              See what you can ask <Icon name="chevron-right" size={14} />
+            </button>
             {(cfg && !cfg.key_present) || (!cfg && tcfg && tcfg.assistant_enabled && !tenantReady) ? (
               <div className="op-nokey">
                 <Icon name="key" size={15} /> Connect a provider key for free-form chat.
                 <button className="dash-btn accent" style={{ marginLeft: 6 }} onClick={openModels}>Add API key</button>
               </div>
-            ) : (
-              <div className="op-chips">
-                {SUGGESTIONS.map((s) => (
-                  <button key={s} className="op-chip" onClick={() => send(s)}>{s}</button>
-                ))}
-              </div>
-            )}
+            ) : null}
           </div>
         )}
 
-        {history.map((m, i) => (
+        {!showCatalogue && history.map((m, i) => (
           <div key={i} className={`op-row ${m.role}`}>
             {m.role === "assistant" && <span className="op-avatar"><Icon name="copilot" size={14} /></span>}
             <div className={`op-bubble ${m.role}${m.role === "assistant" && grounded[i] ? " op-bubble-grounded" : ""}`}>
