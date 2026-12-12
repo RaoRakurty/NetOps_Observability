@@ -19,6 +19,10 @@
 
 import { describe, it, expect } from "vitest";
 import {
+  availabilityOf,
+  fmtElapsed,
+  platformLabel,
+  unsupportedMessage,
   DURATION_MESSAGE,
   FEATURE_OFF_MESSAGE,
   MAX_DURATION_S,
@@ -280,5 +284,35 @@ describe("formatting", () => {
     expect(fmtPackets(10000)).toBe("10,000");
     expect(fmtPackets(0)).toBe("0");
     expect(fmtPackets(undefined)).toBe("—");
+  });
+});
+
+describe("capability helpers (2026-12-12)", () => {
+  const cap = { supported: false, filter_supported: false, platform: "Cisco SD-WAN vEdge (Viptela OS)", supported_platforms: ["Arista EOS", "Cisco IOS-XE", "Juniper Junos"] };
+
+  it("availabilityOf follows the server's answer; no answer is not a refusal", () => {
+    expect(availabilityOf(cap)).toBe("unsupported");
+    expect(availabilityOf({ ...cap, supported: true })).toBe("ready");
+    expect(availabilityOf(undefined)).toBe("ready");
+    expect(availabilityOf(null)).toBe("ready");
+  });
+
+  it("unsupportedMessage names the platform and what can capture today", () => {
+    expect(unsupportedMessage(cap)).toBe(
+      "Packet capture is not available for Cisco SD-WAN vEdge (Viptela OS) yet. It is available today for Arista EOS, Cisco IOS-XE and Juniper Junos.",
+    );
+    expect(unsupportedMessage({ ...cap, platform: "", supported_platforms: [] }, "nokia", "7750")).toBe(
+      "Packet capture is not available for nokia 7750 yet.",
+    );
+    expect(platformLabel(null)).toBe("this device's platform");
+  });
+
+  it("fmtElapsed says how long a capture ran", () => {
+    expect(fmtElapsed("2026-09-01T12:00:00Z", "2026-09-01T12:00:15Z")).toBe("15 s");
+    expect(fmtElapsed("2026-09-01T12:00:00Z", "2026-09-01T12:01:04Z")).toBe("1 min 4 s");
+    expect(fmtElapsed("2026-09-01T12:00:00Z", "2026-09-01T12:02:00Z")).toBe("2 min");
+    expect(fmtElapsed("2026-09-01T12:00:00Z", null, Date.parse("2026-09-01T12:00:07Z"))).toBe("7 s");
+    expect(fmtElapsed("garbage", null)).toBe("—");
+    expect(fmtElapsed("2026-09-01T12:00:10Z", "2026-09-01T12:00:00Z")).toBe("—");
   });
 });
