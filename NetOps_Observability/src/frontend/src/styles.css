@@ -7470,10 +7470,10 @@ button.cc-kpi-btn.on::after { content: "Filtered"; display: block; margin-top: 5
 .igp-tick[data-state="down"] { color: var(--bad, #dc2626); }
 .igp-tick[data-state="unknown"] { color: var(--muted); }
 .ds-table td[data-tone="bad"] { color: var(--bad, #dc2626); }
-.ds-table td[data-tone="warn"] { color: var(--warn, #d97706); }
-.igp-state[data-tone="warn"] { color: var(--warn, #d97706); }
+.ds-table td[data-tone="warn"] { color: var(--warn); }
+.igp-state[data-tone="warn"] { color: var(--warn); }
 .igp-hint { max-width: 46ch; }
-.igp-reboot-recent { color: var(--warn, #d97706); font-weight: 500; }
+.igp-reboot-recent { color: var(--warn); font-weight: 500; }
 /* Protocol Monitoring IGP tabs (owner 2026-12-09): no sideways scroll at a
    1440 px desktop. Long ids (system-ids, interface names, the timeline) WRAP
    inside their cell instead of widening the table past its panel. */
