@@ -14,9 +14,11 @@ no sweep.
 
 ## Before you begin
 
-- `FEATURE_PACKET_CAPTURE` must be `true` on the backend. It defaults to off,
-  and with it off no capture route is registered: every path answers `404`, so
-  the feature is not enumerable. On the lab stack:
+- **The Packet capture switch must be on.** A platform administrator turns it
+  on in **Platform › Features** (it is `FEATURE_PACKET_CAPTURE` underneath, off
+  by default). With it off no capture route is registered: every path answers
+  `404`, the feature is not enumerable, and the console shows a calm
+  "Packet capture is off" card instead of the form.
 
   ```bash
   curl -s -H "Authorization: Bearer $TOKEN" \
@@ -27,30 +29,74 @@ no sweep.
   404 page not found
   ```
 
+- **A capture login for the device.** Captures sign in to the device over SSH
+  with a least-privilege capture account. Today the platform administrator sets
+  it as `PCAP_SSH_USER` plus either `PCAP_SSH_PASSWORD` or `PCAP_SSH_KEY`
+  ([Optional modules](/deploy/optional-modules)).
 - `SEAL_PROVIDER` must be configured. Correlix refuses to start the module
   rather than store packet captures in cleartext.
-- Capture credentials: `PCAP_SSH_USER` plus either `PCAP_SSH_PASSWORD` or
-  `PCAP_SSH_KEY`.
 - A role with `infrastructure:write` to start, download or delete a capture.
   `infrastructure:read` is enough to list captures and read their status.
-- A device on a supported platform: Cisco IOS-XE, Cisco NX-OS, Juniper Junos or
-  Arista EOS.
+- **A device on a platform that can capture.** Capture commands differ from
+  platform to platform, and only these have a capture command set today:
+
+  | Platform | How the device captures |
+  |---|---|
+  | Arista EOS | `tcpdump` from the EOS bash shell |
+  | Cisco IOS-XE | Embedded Packet Capture (`monitor capture`) |
+  | Cisco NX-OS | `ethanalyzer` |
+  | Juniper Junos | `monitor traffic … write-file` |
+
+  Every other platform — Cisco SD-WAN vEdge (Viptela OS), IOS-XR, classic
+  ASA, Nokia, SONiC, Fortinet, Palo Alto, Huawei and the rest — has no capture
+  command set yet. Correlix never guesses one: the **Capture packets** action
+  is disabled on those devices and the Capture tab says
+  "Packet capture is not available for *platform* yet", naming the platforms
+  that can capture. A device that reports only its vendor (for example "cisco")
+  is treated as that vendor's capture platform; a device whose platform text
+  names a different platform of the vendor (a vEdge, an IOS-XR router, an ASA)
+  is refused rather than sent another platform's commands.
 
 ## Steps
 
+Start from the device's interface, so the capture lands on the right port.
+
 1. Go to **Infrastructure → Devices** and select the device.
-2. Select the **Packet capture** tab.
-3. Choose an **Interface**, or type one when no interface list is available.
-4. Set **Duration** on the slider. The range is 1 to 60 seconds.
-5. Set **Max packets**. The range is 1 to 10,000.
-6. Enter a **Filter (optional)**, for example `host 10.0.0.1 and port 179`.
-7. Select **Start capture**.
-8. Wait for the row to reach **Done**, then select **Download**.
+2. Select the **Interfaces** tab. The **Interfaces** card lists every interface
+   by the name the device itself uses (for example `GigabitEthernet2` on Cisco,
+   `ge-0/0/0` on Junos, `Ethernet1` on Arista), with its description and
+   admin/oper state.
+3. On the interface's row, select **Capture packets**. The **Capture** tab
+   opens with that interface already chosen ("Chosen from the Interfaces tab").
+
+   You can also open the **Capture** tab directly and pick the interface there.
+
+The **New capture** card then walks through four numbered steps:
+
+1. **Interface** — the interface to capture on. When no interface list is
+   available, type the name exactly as the device reports it.
+2. **Filter (optional)** — only packets matching a filter, for example
+   `host 10.0.0.1 and port 179`. On a platform that cannot filter, this step is
+   disabled and says so: the capture records everything on the interface.
+3. **Limits** — **Duration** (1 to 60 seconds) and **Max packets**
+   (1 to 10,000). Whichever is reached first stops the capture.
+4. **Start** — a one-line summary of what will be captured, then
+   **Start capture**.
+
+While the capture runs, a **Capture running** card shows the interface, the
+seconds elapsed, the packets so far and a progress bar, and the form is paused
+(one capture per device at a time). The page checks the capture every
+2 seconds and stops checking as soon as it finishes.
+
+When the row in **Capture history** reaches **Done**, select
+**Download .pcap** and open the file in Wireshark.
 
 ## Result
 
-The capture appears in the history table and moves through its states. The
-console polls until it reaches a terminal state.
+The capture appears in the **Capture history** table — time, interface,
+filter, packets and size, duration, status, and **Download .pcap** /
+**Delete** — and moves through its states. The console polls until it reaches
+a terminal state.
 
 | Status | What it means |
 |---|---|
@@ -58,6 +104,15 @@ console polls until it reaches a terminal state.
 | **Done** | The capture finished and the file is available to download |
 | **Failed** | The capture did not complete, and the reason is on the row |
 | **Expired** | Retention closed and the file was deleted. The counts are what the capture recorded; the packets are gone |
+
+The list answer carries the device's capability, so the console offers a
+capture only where one can run:
+
+```json
+{"items": […], "capability": {"supported": true, "filter_supported": true,
+ "platform": "Cisco IOS-XE",
+ "supported_platforms": ["Arista EOS", "Cisco IOS-XE", "Cisco NX-OS", "Juniper Junos"]}}
+```
 
 The API answers `202 Accepted` on start:
 
@@ -68,7 +123,8 @@ The API answers `202 Accepted` on start:
 The download is served as `application/vnd.tcpdump.pcap` with a filename built
 only from server-minted ids.
 
-An empty history says nothing was captured, not that nothing was there.
+An empty history ("No capture has run on this device.") says nothing was
+captured, not that nothing was there.
 
 ## The guardrails
 

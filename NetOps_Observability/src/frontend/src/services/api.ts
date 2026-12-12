@@ -4677,8 +4677,21 @@ export type PcapCapture = {
   error?: string;
 };
 
+/** Whether THIS device's platform has a capture command set — the server's
+ *  own answer (the same check a start makes), so the console offers a capture
+ *  only where one can run. Absent on an older server: treat as unknown. */
+export type PcapCapability = {
+  supported: boolean;
+  /** false = the platform cannot filter; a filtered request would be refused. */
+  filter_supported: boolean;
+  /** The platform's label ("Cisco IOS-XE"); "" / absent when unrecognised. */
+  platform?: string;
+  /** Every platform that can capture, by label. */
+  supported_platforms: string[];
+};
+
 /** Newest first. */
-export type PcapList = { items: PcapCapture[] };
+export type PcapList = { items: PcapCapture[]; capability?: PcapCapability };
 
 export type PcapStartRequest = {
   interface: string;

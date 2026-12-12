@@ -149,6 +149,35 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 - Docs: quickstart sign-in step (what each message means), troubleshooting sign-in problems, December
   release notes.
 
+#### Packet capture — capture from the interface, a tab that matches its siblings, and only where it can run (owner, 2026-12-12)
+- **Per-interface entry point.** The device page's **Interfaces** tab now opens with an
+  **Interfaces** card: every interface by the name the device itself uses (IF-MIB `ifName`, keyed by
+  device id), its description and admin/oper state, and a **Capture packets** action per row that
+  opens the **Capture** tab with that interface chosen. The pre-fill is only a choice: the request
+  still passes the client grammar and the server's own checks.
+- **The Capture tab redesigned on the device card system** (the `.cc-panel` sections Neighbors and
+  By VRF use, same 1100 px grid): a numbered **New capture** form (1 interface · 2 filter ·
+  3 limits · 4 start) built from the shared form scaffold, a **Capture running** card with elapsed
+  time, packets and a progress bar, and a **Capture history** table (time, interface, filter,
+  packets/size, duration, status chip, Download .pcap / Delete). Theme tokens only; 14 px body;
+  no sideways scroll at 1440 px in either theme. A field's refusal now clears when it is edited.
+  Every bound is unchanged: 60 s / 10,000 packets, the filter grammar, bounded polling, escaped text,
+  permission gates.
+- **Capture is offered only where a platform has capture commands.** `GET /api/devices/{id}/pcap`
+  now carries `capability` (`supported`, `filter_supported`, `platform`, `supported_platforms`) —
+  the command table's own `Supports` answer, on the same tenant-resolved, read-gated route. A
+  platform without a capture command set gets a disabled action and "Packet capture is not
+  available for <platform> yet", naming the four that can (Arista EOS, Cisco IOS-XE, Cisco NX-OS,
+  Juniper Junos); a platform that cannot filter gets the filter step disabled with the reason.
+- **Fix: a vEdge, IOS-XR or ASA is no longer sent IOS-XE capture commands.** The capture-family
+  rules end in a bare-vendor fallback (`cisco` → IOS-XE). A device whose platform text names a
+  different same-vendor profile with no capture commands (Viptela vEdge, IOS-XR, ASA) is now refused
+  with `ErrNoPlatform` by both `Supports` and `For`; a device that reports only its vendor, or an
+  IOS-XE/Catalyst/ISR box, still captures. The registry's resolution golden is unchanged.
+- Docs: [Capture packets on a device](docs-portal/docs/security/packet-capture.md) (entry point,
+  numbered steps, what enables it, supported platforms), the API reference, and the December
+  release notes.
+
 #### Correlation — a BGP peer that never comes up can become a case (significance PR 5c, behind `CORR_SIGNIFICANCE`)
 - **The polled BGP check (`proactive.bgp.not_established`) is now promotable.** On a deployment with
   `CORR_SIGNIFICANCE` on and the id listed in `CORR_PROACTIVE_LIVE`, a configured, enabled peer that
