@@ -43,6 +43,43 @@ finding. **Findings could not be loaded.** means the read failed. That is not
 "no findings": the queue is unknown, and any rows still shown are from the last
 successful read.
 
+## Syslog burst findings
+
+A **Syslog burst** finding says that one device started logging much more than
+it normally does. Its **Component** is `syslog` and its **Kind** is
+`correlation`. One burst writes one finding when it starts, one an hour while it
+lasts, and one when it ends.
+
+| Finding | Severity | What it tells you |
+|---|---|---|
+| **Syslog burst on fw1: 5 messages in the last minute, worst severity critical** | Warning | The burst started. The score is the severity points of the last 60 seconds. |
+| **Syslog burst on fw1 is still going after 1 hour: 3,600 messages so far** | Warning | The burst has not ended. At most one of these an hour. |
+| **Syslog burst on fw1 ended after 10 minutes: 600 messages** | Info | The burst is over. The description gives the busiest minute and the worst severity. |
+
+**When a burst starts.** Each message scores by severity: emergency 8, alert 7,
+critical 6, error 5, warning 3, notice 2, informational 1, debug 0. A burst
+starts when the last 60 seconds score at least 30 points and at least three
+times what that device usually scores. Correlix learns the usual level from the
+device's own log, so a device that always logs a lot is not a burst.
+
+**When a burst ends.** It ends after 10 minutes below half the level that starts
+one, also when the device goes completely silent. A shorter pause is the same
+burst.
+
+**What is not counted.** Routine management sessions: the SNMP, NETCONF and SSH
+logins and logouts that monitoring systems and controllers cause all day, when
+the device logs them at notice or informational. A refused login or a wrong SNMP
+community always counts, so a storm of failed logins is still a burst.
+
+**After a restart of the correlation engine** the usual levels are learned
+again, and a burst that was open is not closed by a finding. A device that logs
+more than 30 points a minute all the time starts one burst, which closes two to
+three hours later with **this rate is now its usual level**. A burst that is
+really going on is reported once more.
+
+A syslog burst is a pointer to the device's log, not evidence. It never becomes
+part of an RCA case.
+
 ## Related
 
 - [Anomalies and correlation](/incidents/anomalies-and-correlations)

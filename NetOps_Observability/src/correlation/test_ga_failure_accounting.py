@@ -35,6 +35,7 @@ from pathlib import Path
 import pytest
 
 import main
+from syslog_burst import QUIET_S, WINDOW_S
 
 MAIN_PY = Path(main.__file__)
 
@@ -374,9 +375,14 @@ def test_burst_drains_to_steady_state_memory(monkeypatch, registry):
     assert len(main.WINDOW_BUFFER) == 0, "window buffer did not drain past the horizon"
     assert len(main._BUFFERED_IDS) == 0, "dedup id set leaked after the buffer drained"
 
-    # The burst tracker sweeps to empty once its 60s window has passed.
-    monkeypatch.setattr(main, "_SYSLOG_SWEEP_LAST", 0.0)
-    main._sweep_syslog_buckets(time.time() + main.SYSLOG_WINDOW + 1)
+    # The burst tracker sweeps to empty. Every host opened an episode, which is
+    # held through its quiet period so it can be closed with a finding; then the
+    # whole state goes.
+    assert len(main.SYSLOG_BUCKET) == 60
+    t0 = time.time()
+    run(main.sweep_syslog_bursts(t0 + WINDOW_S + 1))
+    assert all(not s.bins for s in main.SYSLOG_BUCKET.values())
+    run(main.sweep_syslog_bursts(t0 + WINDOW_S + QUIET_S + 1))
     assert len(main.SYSLOG_BUCKET) == 0, "syslog burst buckets did not sweep to empty"
 
 
