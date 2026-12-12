@@ -73,6 +73,22 @@ func mustNegotiate(t *testing.T, server, client *tls.Config, wantVersion uint16,
 	}
 }
 
+// mustNegotiateClassical asserts a TLS 1.3 handshake that settles on one of
+// classicalGroups() and therefore on no hybrid.
+func mustNegotiateClassical(t *testing.T, server, client *tls.Config) {
+	t.Helper()
+	cs, ce, se := handshakeState(server, client)
+	if ce != nil || se != nil {
+		t.Fatalf("handshake failed: client=%v server=%v", ce, se)
+	}
+	if cs.Version != tls.VersionTLS13 {
+		t.Errorf("version = %x, want TLS 1.3", cs.Version)
+	}
+	if !slices.Contains(classicalGroups(), cs.CurveID) || slices.Contains(hybridGroups(), cs.CurveID) {
+		t.Errorf("negotiated group = %v, want a classical group from %v", cs.CurveID, classicalGroups())
+	}
+}
+
 func classicalOnly(groups []tls.CurveID) bool {
 	return !slices.ContainsFunc(groups, isHybridGroup)
 }
@@ -148,9 +164,19 @@ func TestPQDeferredRemovesHybrids(t *testing.T) {
 					t.Errorf("deferred server accepted a %v-only client; hybrids must be gone", g)
 				}
 			}
-			mustNegotiate(t, f.server, f.ourClient(t), tls.VersionTLS13, tls.X25519)
+			// Deferred means classical, not a particular classical group: Go
+			// ignores CurvePreferences order and picks by its own (policy.go
+			// secureCurves). That was X25519 up to go1.26.11 and is P-384
+			// from go1.26.12 (tlsdemote256ecc). Assert the guarantee, which is
+			// a classical group from our set and never a hybrid, not Go's
+			// internal ranking.
+			mustNegotiateClassical(t, f.server, f.ourClient(t))
 			// A hybrid-capable peer falls back to classical rather than failing.
-			mustNegotiate(t, f.server, f.rawClient(nil, 0), tls.VersionTLS13, tls.X25519)
+			mustNegotiateClassical(t, f.server, f.rawClient(nil, 0))
+			// Every classical group in our set is still accepted on its own.
+			for _, g := range classicalGroups() {
+				mustNegotiate(t, f.server, f.rawClient([]tls.CurveID{g}, 0), tls.VersionTLS13, g)
+			}
 		})
 	}
 }
