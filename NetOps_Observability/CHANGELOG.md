@@ -128,6 +128,17 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### 2026-12
 
+#### Ingest — container logs come back by themselves after a slow boot (2026-12-12)
+- **Vector's `docker_logs` source asks Docker for the container list once, at start.** After a host
+  reboot on the lab that call timed out, the source ended, and no container log was collected until
+  the aggregator was restarted by hand. The container read `healthy` throughout.
+- **`cx-docker-watch.sh`** runs beside Vector in the compose `vector-aggregator`. A live source counts
+  every container it follows in `vector_containers_watched_total`, however quiet the container; a dead
+  one never exports it. None followed for 5 minutes: stop Vector gracefully, exit 75, let the restart
+  policy bring it back. At most 3 restarts an hour, counted on the data volume; no restart if the
+  count cannot be written.
+- Not enabled on Kubernetes, where a pod has no Docker socket and this source never works.
+
 #### Iris — two starter questions and "See what you can ask" (owner, 2026-12-12)
 - **The empty Iris panel offers exactly two questions** instead of two primary chips, two example
   chips and four suggestions (some of which, e.g. Okta SSO setup, were not what an operator opens

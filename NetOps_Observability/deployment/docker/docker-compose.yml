@@ -678,6 +678,9 @@ services:
       CX_CREDFP_SET: "SECRET[credfpset.current]"
       # Reload when the published set changes (a reload re-runs both backends).
       CX_ENRICHMENT_EXTRA: /etc/vector/enrichment/community_fp.txt
+      # Restart vector when its container-log source gave up at start (docker
+      # slow after a reboot): cx-docker-watch.sh, at most 3 restarts an hour.
+      CX_DOCKER_WATCH: "1"
     volumes:
       - ./vector:/etc/vector/conf:ro
       # F-04: disk-buffer spool (data_dir in vector.yaml). Host-mounted so the
