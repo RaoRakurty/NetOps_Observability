@@ -29,31 +29,45 @@ Find the symptom in the index, then work the checks in order. They are ordered f
 
 ## Sign-in problems {#sign-in-problems}
 
-**Error: "invalid username or password" on a password you believe is correct**
+The sign-in page shows each refusal as a short title with one line of advice. The API's own message, which scripts and the audit log see, is given beside each title below.
 
-Causes. The wrong sign-in method for the account. A federated account cannot authenticate as a local one, or the reverse. An account whose status is disabled. A password that expired under the scope's policy.
+**"That username and password don't match" (API: "invalid username or password", HTTP 401) on a password you believe is correct**
+
+Causes. The wrong sign-in method for the account. A federated account cannot authenticate as a local one, or the reverse. Caps Lock — the page shows **Caps Lock is on** under the password field when the browser reports it.
 
 Solutions.
 
 1. Confirm the method selector above the username field matches how the account is provisioned.
 2. If the account uses MFA, the password step succeeds first and the 6-digit code is asked second. A rejected code usually means the authenticator's clock has drifted or the code expired while it was being typed. Wait for the next code.
-3. Ask an administrator to check the account's status under **Administration → People & access → Identity & Access**. The message is deliberately the same for a wrong password and an unknown username, so it never confirms whether an account exists.
+3. Ask an administrator to check the account under **Administration → People & access → Identity & Access**. The message is deliberately the same for a wrong password and an unknown username, so it never confirms whether an account exists, and the page marks both fields rather than only one.
 
-**Error: "account temporarily locked due to failed sign-ins; try again later", HTTP 429**
+**"This account can't sign in" (API: "account disabled", HTTP 401, or an account-policy reason, HTTP 403)**
+
+Cause. The password was right, but the account is disabled, past its validity or inactivity limit, or its organisation is suspended ("Your organisation's access is suspended"). This is only ever shown after the password is verified, so it reveals nothing to someone guessing.
+
+Solution. An administrator re-enables the account or the organisation under **Administration → People & access → Identity & Access**.
+
+**"Sign-in is paused after too many attempts" (API: "account temporarily locked due to failed sign-ins; try again later", HTTP 429)**
 
 Causes. Consecutive failed sign-ins reached the scope's threshold. The shipped policy is 3 attempts and a 900-second lock, which is 15 minutes.
 
 Solutions.
 
-1. Wait for the lock to expire. The response carries a `Retry-After` header with the remaining seconds. More wrong guesses while locked do not extend it, but they do not help either.
+1. Wait for the lock to expire. The response carries a `Retry-After` header with the remaining seconds, and the sign-in page turns it into "Try again in about N minutes". More wrong guesses while locked do not extend it, but they do not help either.
 2. A successful sign-in clears the counter.
 3. An administrator can change the threshold and duration per scope under **Administration → People & access → Identity & Access → (scope) → Security Settings**. See [Configure authentication](/administration/authentication).
 
-**Error: "sign-in temporarily unavailable due to failed-login pressure", HTTP 429**
+**"Sign-in is paused for a moment" (API: "sign-in temporarily unavailable due to failed-login pressure", HTTP 429)**
 
 Cause. The lockout tracker is full of live locks, which happens under a username-spraying attack.
 
 Solution. This is the deliberate response, and it clears itself as locks expire. Refusing sign-ins loudly is the lesser failure: the alternative is silently not counting failures, which would disable brute-force protection for every account while the console still reported lockout as enabled.
+
+**"Can't reach Correlix", "Correlix is busy" or "Sign-in couldn't be completed"**
+
+Cause. The browser got no answer (network, or the stack restarting behind nginx), the server stayed busy after the page's one automatic retry (HTTP 503), or the server failed (HTTP 5xx). None of these is about the credentials, so the password is kept.
+
+Solution. Try again shortly. If it persists, check the stack: [Upgrade a deployment](/deploy/upgrade) covers confirming which build is running, and `docker compose ps` shows any service that is not healthy.
 
 **Error: "… is not an identity provider for … Ask your administrator for this organization's sign-in link."**
 

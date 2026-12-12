@@ -32,6 +32,7 @@
 // there is nothing in the response that could tell it.
 
 import { RateLimitedError } from "../services/api";
+import { httpFailure, operatorError } from "../lib/errors";
 
 export type LoginFailureKind =
   | "credentials" | "code" | "expired" | "blocked" | "method" | "locked"
@@ -69,14 +70,16 @@ const CREDENTIALS_DETAIL = "Check both and try again — passwords are case-sens
 const CAPS_DETAIL = "Caps Lock is on. Passwords are case-sensitive — turn it off and try again.";
 const ORG_ADDRESS_EXTRA = "If your organisation has its own sign-in address, use that instead.";
 
-/** Status + the server's own sentence, recovered from request()'s Error message. */
+/**
+ * Status + the server's own sentence, recovered from request()'s throw.
+ * The envelope is split by lib/errors.ts httpFailure — the one reader of a raw
+ * error the product allows (errorEnvelope.test.ts) — and anything that is not
+ * an HTTP refusal is reduced by operatorError, never read raw.
+ */
 export function parseApiError(err: unknown): { status: number | null; message: string } {
-  const raw = err instanceof Error ? err.message : typeof err === "string" ? err : "";
-  // request() throws `${status} ${statusText}: ${body}`; statusText is empty
-  // over HTTP/2, so the space-and-text part is optional.
-  const m = /^(\d{3})\b[^:]*:\s?([\s\S]*)$/.exec(raw);
-  if (!m) return { status: null, message: raw.trim() };
-  return { status: Number(m[1]), message: envelopeText(m[2]) };
+  const f = httpFailure(err);
+  if (!f) return { status: null, message: operatorError(err, "") };
+  return { status: f.status, message: envelopeText(f.body) };
 }
 
 function envelopeText(body: string): string {
@@ -117,7 +120,7 @@ const NETWORK_FAILURE = /failed to fetch|networkerror|load failed|network reques
 export function classifyLoginError(err: unknown, opts: ClassifyOptions = {}): LoginFailure {
   const step = opts.step ?? "password";
   // fetch() itself rejecting: no response at all, so nothing to parse.
-  if (err instanceof TypeError || (err instanceof Error && NETWORK_FAILURE.test(err.message))) {
+  if (err instanceof TypeError || NETWORK_FAILURE.test(String(err))) {
     return unreachable();
   }
   const { status, message } = parseApiError(err);

@@ -24,7 +24,7 @@ describe("parseApiError", () => {
     expect(parseApiError(thrown(502, "Bad Gateway", "<html><body>bad</body></html>")).message).toBe("");
   });
   it("leaves a non-HTTP error as its message", () => {
-    expect(parseApiError(new Error("boom"))).toEqual({ status: null, message: "boom" });
+    expect(parseApiError(new Error("boom"))).toEqual({ status: null, message: "Boom." });
   });
 });
 
