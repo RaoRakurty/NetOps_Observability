@@ -324,6 +324,7 @@ const sidebars = {
       label: 'Release notes',
       link: { type: 'doc', id: 'release-notes/whats-new' },
       items: [
+        'release-notes/2026-12',
         'release-notes/2026-11',
         'release-notes/2026-10',
         'release-notes/2026-09',

@@ -1,7 +1,7 @@
 ---
 title: Investigate an incident with Iris
 sidebar_label: Ask Iris
-description: Query Iris from the case, the investigation lane or the drawer, then read the skill, the chain, the citations and what is missing.
+description: The kinds of question Iris answers, where to ask them, the slash commands, and how to read an answer, its citations and what is missing.
 page_type: task
 sidebar_position: 3
 ---
@@ -9,8 +9,8 @@ sidebar_position: 3
 # Investigate an incident with Iris
 
 Iris answers about the incident in front of you, from your own tenant's
-evidence. Use the three places you can ask, the slash commands, and the anatomy
-of an answer to know what a claim rests on.
+evidence. Use the kinds of question below, the three places you can ask, the
+slash commands, and the anatomy of an answer to know what a claim rests on.
 
 ## Before you begin
 
@@ -19,6 +19,47 @@ of an answer to know what a claim rests on.
   read, and never another tenant's rows.
 - Expect to be told what is missing. An answer that cannot confirm a cause says
   so and lists the evidence it still needs.
+
+## What you can ask
+
+An empty Iris panel offers two questions to start with:
+
+- **What's going on right now?** — the current picture: active incidents, what
+  to work first, impact and next actions. Answered from your own data, with or
+  without an AI model.
+- **Which BGP sessions are down right now?** — every BGP session that is not
+  Established. When your licence does not include natural-language data
+  questions, this second starter is **Explain the top incident** instead.
+
+Under them, **See what you can ask** opens the list of question types below,
+with examples. Select a complete example to ask it. An example with a
+*device* slot goes into the question box with the slot selected: type the
+device's name and press Enter. The **?** (Help) button in the panel header
+opens the same list.
+
+The examples are a guide, not exact commands: ask in your own words. If Iris
+cannot answer a question, it says so and suggests what it can answer.
+
+| Question type | Examples |
+|---|---|
+| **Problems & cases** | What's going on right now? · Explain the top incident · What happened overnight? · Which incidents are still undetermined? · What's abnormal right now for this time of week? |
+| **Devices & interfaces** | Is *device* healthy? · Which devices are offline? · Top 5 devices by CPU in the last hour. · Which 5 interfaces are busiest? · Show interface errors on *device* today. |
+| **Routing (BGP, OSPF)** | Which BGP sessions are down right now? · Show BGP flaps in the last 24 hours. · Why is BGP down on *device*? · Why is OSPF down on *device*? |
+| **Traffic & flows** | Show me the top talkers · Top talkers on *device* in the last hour. |
+| **Changes & config** | What changed in the last hour? · Show config changes on *device* today. · Review this change plan: *paste the plan* |
+| **Correlix setup & integrations** | How do I set up SNMP discovery? · Where do I configure ServiceNow? · Are my integrations healthy? |
+
+Questions about device metrics, interfaces, BGP state, flows on a named device
+and changes are answered by Iris's natural-language data questions, which your
+licence must include. Without it, those examples are not listed, and the
+others still work. The flows answers need NetFlow, sFlow or IPFIX from your
+devices; the change answers need configuration sync. See
+[Set up Iris](/iris-ai/setup).
+
+A **why** question about a device ("Why is BGP down on edge-1?") runs a
+troubleshooting method rather than listing data: see
+[Iris skills and chaining](/iris-ai/skills). A change-plan review is read-only:
+see [Change assistance](/iris-ai/change-assistance).
 
 ## Steps
 

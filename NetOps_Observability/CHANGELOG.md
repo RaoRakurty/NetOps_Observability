@@ -128,6 +128,25 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### 2026-12
 
+#### Iris — two starter questions and "See what you can ask" (owner, 2026-12-12)
+- **The empty Iris panel offers exactly two questions** instead of two primary chips, two example
+  chips and four suggestions (some of which, e.g. Okta SSO setup, were not what an operator opens
+  Iris for): **What's going on right now?** (the grounded current-state + focus answer, key-free) and
+  **Which BGP sessions are down right now?** (the NL data arm). Without the `ai.nlquery` entitlement
+  the second is **Explain the top incident**, because the BGP question would otherwise get the
+  "didn't catch that" answer.
+- **"See what you can ask"** opens an in-panel catalogue of question TYPES — Problems & cases,
+  Devices & interfaces, Routing (BGP, OSPF), Traffic & flows, Changes & config, Correlix setup &
+  integrations — 2–5 examples each (`src/frontend/src/iris/questionCatalogue.ts`). Every phrasing was
+  checked against the route that answers it: `ai.Classify`, skill selection (`SelectSkill`) or the
+  deterministic NL compiler; data-arm questions are hidden from a caller without `ai.nlquery`, so the
+  catalogue never lists a question Iris cannot answer for them. A complete example is asked on click;
+  one with a `<device>` slot is put in the question box with the slot selected. Also reachable from the
+  panel's Help, whose hand-written capability list it replaces. Docked-by-default and slash commands
+  unchanged.
+- Docs: Ask Iris page gains "What you can ask" (same question types); December release notes; the
+  embedded Iris docs corpus re-synced.
+
 #### Correlation — a BGP peer that never comes up can become a case (significance PR 5c, behind `CORR_SIGNIFICANCE`)
 - **The polled BGP check (`proactive.bgp.not_established`) is now promotable.** On a deployment with
   `CORR_SIGNIFICANCE` on and the id listed in `CORR_PROACTIVE_LIVE`, a configured, enabled peer that

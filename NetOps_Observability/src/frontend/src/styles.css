@@ -2550,6 +2550,60 @@ code, kbd, pre, .mono, td.mono {
 }
 .op-example:hover { color: var(--accent); border-color: var(--accent-ring); border-style: solid; background: var(--accent-soft); }
 
+/* "See what you can ask" — the path from the two starters to the catalogue. */
+.op-seeall {
+  display: inline-flex; align-items: center; gap: 4px; margin-top: 14px;
+  background: none; border: 0; padding: 8px 4px; min-height: 36px; cursor: pointer;
+  font-size: 14px; font-weight: 500; color: var(--accent);
+  text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px;
+}
+.op-seeall:hover { text-decoration-thickness: 2px; }
+.op-seeall:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.op-seeall-left { margin-top: 0; padding-left: 0; }
+
+/* The question catalogue (iris/QuestionCatalogue.tsx). */
+.iq-catalogue { display: flex; flex-direction: column; gap: 12px; padding: 4px 2px 8px; }
+.iq-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.iq-title { margin: 0; font-size: 17px; font-weight: 600; letter-spacing: -0.015em; color: var(--fg); }
+.iq-title:focus { outline: none; }
+.iq-title:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.iq-back {
+  display: inline-flex; align-items: center; gap: 4px; cursor: pointer; font-size: 14px; color: var(--muted);
+  background: none; border: 1px solid var(--panel-border); border-radius: 999px; padding: 5px 12px 5px 8px;
+}
+.iq-back:hover { color: var(--fg); border-color: var(--accent-ring); }
+.iq-back:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.iq-intro { margin: 0; font-size: 14px; line-height: 1.5; color: var(--muted); }
+.iq-groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+.iq-group {
+  border: 1px solid var(--panel-border); border-radius: 12px; padding: 12px;
+  background: var(--panel); display: flex; flex-direction: column; gap: 6px;
+}
+.iq-group-title { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; color: var(--fg); }
+.iq-group-icon {
+  display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 8px;
+  color: var(--accent); background: var(--accent-soft);
+}
+.iq-group-blurb { margin: 0 0 2px; font-size: 14px; line-height: 1.45; color: var(--muted); }
+.iq-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.iq-q {
+  width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  text-align: left; cursor: pointer; font-size: 14px; line-height: 1.4; color: var(--fg);
+  background: transparent; border: 1px solid transparent; border-radius: 8px; padding: 7px 8px;
+  transition: background .12s, border-color .12s;
+}
+.iq-q svg { flex: none; color: var(--muted); }
+.iq-q:hover { background: var(--accent-soft); border-color: var(--accent-ring); }
+.iq-q:hover svg { color: var(--accent); }
+.iq-q:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.iq-slot {
+  display: inline-block; padding: 0 6px; margin: 0 1px; border-radius: 6px;
+  font-style: italic; color: var(--accent);
+  border: 1px dashed var(--accent-ring); background: var(--accent-soft);
+}
+.iq-note { margin: 0; font-size: 14px; line-height: 1.5; color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { .iq-q { transition: none; } }
+
 /* When the assistant bubble wraps a grounded card, strip the bubble's own chrome
    so the card is the only surface (no double border / nested padding). */
 .op-bubble-grounded { max-width: 92%; padding: 0; border: 0; background: transparent; }
@@ -2806,8 +2860,6 @@ code, kbd, pre, .mono, td.mono {
 
 /* Help panel (reuses .op-settings chrome). */
 .op-help-h { font-weight: 600; font-size: 14px; margin-bottom: 6px; }
-.op-help-list { margin: 0 0 8px; padding-left: 16px; display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: var(--fg); }
-.op-help-list b { color: var(--accent); font-weight: 500; }
 .op-help-tip { font-size: 14px; color: var(--muted); line-height: 1.5; }
 .op-help-tip kbd { font-family: var(--font-mono); background: var(--panel); border: 1px solid var(--panel-border); border-radius: 4px; padding: 0 5px; }
 
