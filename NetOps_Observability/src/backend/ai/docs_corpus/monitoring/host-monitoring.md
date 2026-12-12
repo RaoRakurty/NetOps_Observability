@@ -130,7 +130,7 @@ Platform self-health alerts arrive on the channels you chose, classified by tier
 
 | Tier | What it is | Priority | How it is sent |
 |---|---|---|---|
-| `page` | One of the eleven `tier: page` rules. | High | Pushed immediately, and retried. |
+| `page` | One of the eleven `tier: page` rules. | High | Pushed immediately, and retried. Sent again every 30 minutes while it keeps firing. |
 | `resolved` | The resolution of any alert. | Low | Pushed immediately when it resolves a page. |
 | warning | Every other firing alert. | Default | Folded into the periodic digest. |
 
@@ -140,6 +140,19 @@ summary, then a fixed, ordered set of labels: `severity`, `layer`, `rule_layer`,
 `tier`, `service`, `instance`, `job`, `consumergroup`, `container`. The list is
 fixed rather than "every label", because an unbounded label dump makes the one
 line that matters unreadable.
+
+### Reminders while a page keeps firing
+
+A page that is still firing is sent again once every 30 minutes until it
+resolves. The rule evaluator re-sends a firing alert on every evaluation, and
+the receiver lets the same alert through once per cool-down
+(`VMALERT_WEBHOOK_COOLDOWN`, install default `30m`). A longer cool-down means
+fewer reminders. The resolution is still pushed at once when the condition
+clears.
+
+The external watchdog sends its own reminders over its own topic (see below).
+The two do not depend on each other, so you are still reminded when the stack
+itself is what is down.
 
 ### What never reaches this route
 
@@ -206,6 +219,27 @@ Each run:
    tracked per problem class. A sustained outage produces one push, not one per
    minute, and a standing advisory problem can no longer swallow the push for a
    new critical one.
+6. Sends a reminder, **NetOps STILL DOWN**, every 30 minutes while a page-class
+   problem stays open. Page-class problems are: the engine not consuming, log
+   ingest stalled, ClickHouse unreachable, alert delivery broken or reaching
+   nobody, the api not answering, and the console down. A stopped supporting
+   service, such as the dashboards, is announced once and not repeated.
+
+If ntfy refuses a push, for example with HTTP 429 from the public server's rate
+limit, the watchdog pauses its reminders: 5 minutes, doubling after each further
+refusal up to 2 hours, or longer when the server asks for it with `Retry-After`.
+A push that gets through resets the pause. The watchdog never queues reminders
+during a pause, so it cannot make the rate limiting worse. A new problem is
+still pushed immediately.
+
+### The watchdog only reports
+
+The watchdog never starts, restarts or stops a container. It tells you what is
+wrong and how to fix it, and you, or the container's own restart policy, act on
+it. A watchdog that restarted services would race Docker's restart policy,
+undo a stop you made on purpose, and destroy the evidence you need. The only
+change it ever makes is to reclaim Docker build cache when the disk passes the
+prune threshold.
 
 Configuration lives in `scripts/stack-watchdog.env` beside the script, or in
 `/etc/correlix/stack-watchdog.env` on a packaged install. The sibling file wins
@@ -220,6 +254,9 @@ the script.
 | `HC_PING_URL` | The healthchecks.io ping URL. Blank disables the dead-man's-switch. |
 | `WATCHDOG_WEBHOOK_URL` | A generic webhook posted on every up-to-down and down-to-up transition. |
 | `WATCHDOG_SERVICES` | Overrides the compose services checked. |
+| `WATCHDOG_REMIND_INTERVAL_S` | Seconds between reminders while a page-class problem stays open. Default `1800`; `0` turns reminders off. |
+| `WATCHDOG_NTFY_BACKOFF_BASE_S` | First reminder pause after a refused push. Default `300`. |
+| `WATCHDOG_NTFY_BACKOFF_MAX_S` | Longest reminder pause. Default `7200`. |
 
 To confirm delivery works, run the script with `--test`. It exercises every
 configured channel, including the api liveness probe.
@@ -235,6 +272,36 @@ HTTPS proxy, or trust your TLS-inspection gateway's CA, in **Platform →
 Configuration → Outbound network** — see
 [Outbound network, proxies & TLS inspection](/administration/outbound-network).
 :::
+
+## When the correlation engine stops moving
+
+The correlation engine checks its own intake from Kafka. If it has handled no
+record, completed no fetch from the bus and started no new connection attempt
+for **5 minutes**, while the Kafka broker still accepts connections, the engine
+logs `event=intake_progress_deadline`, records where every thread and task was
+waiting, and exits with code 75. Docker's restart policy starts it again, and it
+resumes from the last committed position, so no event is skipped.
+
+- **A quiet network does not trip it.** An empty poll of the bus counts as
+  progress.
+- **A Kafka outage does not trip it.** While the engine cannot connect, it keeps
+  retrying inside the running process. If the broker refuses connections while
+  the engine was consuming, the engine waits for it rather than restarting
+  (`corr_intake_deadline_state{state="deferred_broker_unreachable"}`).
+- **The health endpoint keeps answering 200.** The container health check
+  (`/healthz` on port 8094) deliberately never fails because the engine is busy
+  or stuck, so Docker never restarts a working engine in the middle of a burst.
+  The engine's own 5-minute check is what restarts it, on evidence. The body of
+  `/healthz` shows the state under `intake`, and
+  `corr_intake_since_progress_seconds` shows how long since the last progress.
+
+To see whether it has happened, read the container's exit code and restart
+count: exit code 75 means this check restarted the engine.
+
+```bash
+docker inspect -f '{{.RestartCount}} {{.State.ExitCode}}' \
+  "$(docker ps -aqf label=com.docker.compose.service=correlation)"
+```
 
 ## Related
 
