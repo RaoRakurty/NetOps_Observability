@@ -6,13 +6,16 @@
 The collectors now send `device_bgp_peer_admin_status` (BGP4-MIB bgpPeerAdminStatus
 stop(1)/start(2); gNMI maps OpenConfig `enabled` and SR Linux `admin-state` onto
 the same values) on netops.metrics, with the same (device, peer) identity as
-`device_bgp_peer_state`. A later engine change reads it to tell an
-operator-stopped peer from a broken one. THIS change only registers it:
+`device_bgp_peer_state`. 5c-go registered it; significance PR 5c gave it its
+reader (the admin memory, `bgp_peer_admin.py`, pinned in
+test_proactive_promotion_pr5c.py). What this file pins:
 
   * series admission knows its family, unit and semantics (bgp / state / state);
-  * it is collected and counted, never scored — the `device_if_speed` path
-    (`producers.UNSCORED_METRICS`, the set `main.handle_metric` returns on);
-  * it feeds nothing: no CUSUM, no A4 watch, no tracker-495 memory, no signal.
+  * it is never scored — since PR 5c it is A4 CONTEXT (`producers.CONTEXT_METRICS`,
+    routed AFTER the timestamp and tenant gates), no longer the `device_if_speed`
+    early return (`producers.UNSCORED_METRICS`);
+  * it feeds ONLY the admin memory: no CUSUM, no A4 watch of its own, no
+    tracker-495 memory, no signal, no corr_signals row.
 """
 from __future__ import annotations
 
@@ -20,10 +23,11 @@ import unittest
 from datetime import datetime, timedelta, timezone
 
 import main
+from bgp_peer_admin import BgpPeerAdmin
 from bgp_session_admission import BGP_STATE_METRICS, BgpSessionAdmission
 from counter_rate import CUMULATIVE_METRICS, CounterRates
 from episodes import SIGMA_FLOOR_ABS, SIGMA_FLOOR_EXEMPT, EpisodeEvent
-from producers import UNSCORED_INTERFACE_METRICS, UNSCORED_METRICS
+from producers import CONTEXT_METRICS, UNSCORED_INTERFACE_METRICS, UNSCORED_METRICS
 from series_admission import SERIES_SEMANTICS, STATE, unit_contradicts
 
 ADMIN = "device_bgp_peer_admin_status"
@@ -53,8 +57,8 @@ def test_series_admission_knows_it_as_a_bgp_state():
 
 
 def test_it_is_collected_never_scored():
-    assert ADMIN in UNSCORED_METRICS
-    # main.handle_metric returns on THIS name; it must carry the admin status.
+    """PR 5c: A4 context (read after the gates), not the early unscored return."""
+    assert ADMIN in CONTEXT_METRICS and ADMIN not in UNSCORED_METRICS
     assert main.UNSCORED_INTERFACE_METRICS is UNSCORED_INTERFACE_METRICS is UNSCORED_METRICS
 
 
@@ -94,11 +98,13 @@ class MetricLaneTest(unittest.IsolatedAsyncioTestCase):
         self._saved = (main.ch, main.CORR_SIGNALS_ENABLED, main.COUNTER_RATES,
                        main.BGP_SESSION_ADMISSION, main.DETECTOR.observe,
                        main.METRICS_NOT_SCORED, main.METRICS_DROPPED,
-                       main.METRICS_ACCEPTED, main.PROACTIVE.observe_metric)
+                       main.METRICS_ACCEPTED, main.PROACTIVE.observe_metric,
+                       main.BGP_PEER_ADMIN)
         main.ch = self.ch
         main.CORR_SIGNALS_ENABLED = True
         main.COUNTER_RATES = CounterRates()
         main.BGP_SESSION_ADMISSION = BgpSessionAdmission()
+        main.BGP_PEER_ADMIN = BgpPeerAdmin()
         main.DETECTOR.observe = self._fake_observe
         real_observe = main.PROACTIVE.observe_metric
 
@@ -112,7 +118,8 @@ class MetricLaneTest(unittest.IsolatedAsyncioTestCase):
         (main.ch, main.CORR_SIGNALS_ENABLED, main.COUNTER_RATES,
          main.BGP_SESSION_ADMISSION, main.DETECTOR.observe,
          main.METRICS_NOT_SCORED, main.METRICS_DROPPED,
-         main.METRICS_ACCEPTED, main.PROACTIVE.observe_metric) = self._saved
+         main.METRICS_ACCEPTED, main.PROACTIVE.observe_metric,
+         main.BGP_PEER_ADMIN) = self._saved
 
     def _fake_observe(self, tenant, entity_id, metric, ts, value, clock_quality="unknown", **_kw):
         self.fed.append((entity_id, metric, value))
@@ -120,7 +127,7 @@ class MetricLaneTest(unittest.IsolatedAsyncioTestCase):
                             onset_uncertainty_s=30.0, value=value, baseline=1.0,
                             deviation=9.0, peak_deviation=9.0, integral=50.0)
 
-    async def test_admin_samples_are_counted_and_feed_nothing(self):
+    async def test_admin_samples_are_counted_and_feed_only_the_admin_memory(self):
         before = (main.METRICS_NOT_SCORED, main.METRICS_DROPPED, main.METRICS_ACCEPTED)
         now = datetime.now(timezone.utc)
         # start, stop, start, from both producers (the SNMP poll and gNMI).
@@ -130,11 +137,15 @@ class MetricLaneTest(unittest.IsolatedAsyncioTestCase):
         await main.SIGNAL_BATCH.flush()
         assert main.METRICS_NOT_SCORED == before[0] + 4, "each sample is counted as not scored"
         assert main.METRICS_DROPPED == before[1], "an admin sample is never a DROP (no-identity, stale…)"
-        assert main.METRICS_ACCEPTED == before[2], "the not-scored path returns before acceptance, as speed does"
+        assert main.METRICS_ACCEPTED == before[2] + 4, (
+            "PR 5c: A4 context passes the timestamp and tenant gates before it is read")
         assert self.fed == [], "never fed to the episode detector (no CUSUM)"
-        assert self.proactive == [], "never fed to the A4 plane"
+        assert self.proactive == [], "never a watch of its own on the A4 plane"
         assert main.BGP_SESSION_ADMISSION.health()["peers"] == 0, "not FSM-state evidence"
         assert [r for r in self.ch.rows if r["_table"] == "netops.corr_signals"] == []
+        # The only state it writes: the admin memory, latest by poll time (stop).
+        (status, _ts) = main.BGP_PEER_ADMIN.status("global", f"{DEVICE}:{PEER}")
+        assert status == 1.0 and len(main.BGP_PEER_ADMIN) == 1
 
     async def test_the_state_series_is_scored_exactly_as_before_beside_it(self):
         """Interleaved on the wire (admin first, the poll's walk order), the
@@ -148,11 +159,15 @@ class MetricLaneTest(unittest.IsolatedAsyncioTestCase):
         assert [(m, v) for _e, m, v in self.fed] == [(STATE_METRIC, 6), (STATE_METRIC, 6), (STATE_METRIC, 1)]
         assert self.proactive == [STATE_METRIC] * 3
 
-    async def test_no_tenant_state_is_created_for_it(self):
-        """§3a: nothing keyed by tenant is written for an admin sample, so there
-        is nothing another tenant could read. Two tenants, the same peer name."""
+    async def test_the_admin_memory_is_tenant_keyed(self):
+        """§3a: the admin memory is keyed by the VERIFIED tenant. Two tenants, the
+        same peer name: A stopped it, B did not — each reads only its own."""
         now = datetime.now(timezone.utc)
         await main.handle_metric(_bgp(ADMIN, 1, now, tenant="tenant-a"))
         await main.handle_metric(_bgp(ADMIN, 2, now, tenant="tenant-b"))
+        ent = f"{DEVICE}:{PEER}"
+        assert main.BGP_PEER_ADMIN.stopped("tenant-a", ent, now) is True
+        assert main.BGP_PEER_ADMIN.stopped("tenant-b", ent, now) is False
+        assert main.BGP_PEER_ADMIN.stopped("tenant-c", ent, now) is False
         assert main.BGP_SESSION_ADMISSION.health()["peers"] == 0
         assert self.fed == [] and self.proactive == []

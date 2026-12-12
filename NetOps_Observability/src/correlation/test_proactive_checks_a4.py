@@ -43,7 +43,7 @@ import coverage
 import proactive as P
 import signals
 from catalog import BUILTIN_TEMPLATES, builtin_catalog, load_catalog
-from coverage import classify_kind
+from coverage import classify_kind, consumed_kinds
 from producers import EMITTED_KINDS
 from signals import DeadLetter, ModalityClass, Severity, Source
 
@@ -390,8 +390,14 @@ def test_an_unwatched_metric_costs_one_dict_lookup_and_opens_no_watch():
 # ── 2. the shadow contract ──────────────────────────────────────────────────
 
 #: The checks promotion PRs have made promotable, one per PR (significance PR 5
-#: plan §7): 5b the OSPF polled check. 5c / 5d each add exactly one id here.
-PROMOTED_SO_FAR = frozenset({"proactive.ospf.nbr_state_not_full"})
+#: plan §7): 5b the OSPF polled check, 5c the BGP polled check. 5d adds one more.
+PROMOTED_SO_FAR = frozenset({"proactive.ospf.nbr_state_not_full",
+                             "proactive.bgp.not_established"})
+
+#: Promoted kinds that NO catalog reads, by owner decision: the BGP polled check's
+#: kind is a Problem and a configuration ticket, never an RCA headline (owner
+#: decision 4, PR 5c) — its signature stays authored here and uninstalled.
+UNREAD_BY_DECISION = frozenset({"bgp_session_not_established"})
 
 
 def test_every_check_ships_shadow():
@@ -401,7 +407,8 @@ def test_every_check_ships_shadow():
     (register the kind, a flag-on-only template, the rules revision), not an
     id someone added while debugging. Since 5b the OSPF polled check is
     promotable; with nothing requested in CORR_PROACTIVE_LIVE nothing is live
-    whatever the flag says, so every check still SHIPS shadow."""
+    whatever the flag says, so every check still SHIPS shadow. Since 5c the BGP
+    polled check is promotable too (with no signature, owner decision 4)."""
     assert P.PROMOTABLE == PROMOTED_SO_FAR, (
         f"{sorted(P.PROMOTABLE)} are promotable — promotion must also register "
         f"the kind in producers.EMITTED_KINDS, put any signature into the "
@@ -659,7 +666,9 @@ def test_every_shadow_kind_has_a_signature_waiting_for_it():
     direction — evidence nothing reasons over. Each check's kind is required
     by at least one authored signature: a still-shadow kind's waits in
     `PROACTIVE_TEMPLATES`, a promoted kind's has MOVED to the flag-on catalog
-    (`catalog.SIGNIFICANCE_TEMPLATES`, PR 5b) and is no longer authored here."""
+    (`catalog.SIGNIFICANCE_TEMPLATES`, PR 5b) and is no longer authored here —
+    except a kind NO catalog reads by owner decision (`UNREAD_BY_DECISION`, PR
+    5c), whose signature stays authored here and is installed nowhere."""
     from catalog import SIGNIFICANCE_TEMPLATES
 
     def required(templates) -> set[str]:
@@ -669,7 +678,11 @@ def test_every_shadow_kind_has_a_signature_waiting_for_it():
     waiting = required(P.PROACTIVE_TEMPLATES)
     flag_on = required(SIGNIFICANCE_TEMPLATES)
     assert P.SHADOW_KINDS <= waiting | flag_on
-    assert P.PROMOTABLE_KINDS <= flag_on
+    assert P.PROMOTABLE_KINDS - UNREAD_BY_DECISION <= flag_on
+    assert UNREAD_BY_DECISION <= P.PROMOTABLE_KINDS
+    assert UNREAD_BY_DECISION <= waiting and UNREAD_BY_DECISION.isdisjoint(flag_on)
+    for sig in (True, False):
+        assert UNREAD_BY_DECISION.isdisjoint(consumed_kinds(builtin_catalog(significance=sig)))
     moved = {t["id"] for t in SIGNIFICANCE_TEMPLATES}
     assert moved.isdisjoint(t["id"] for t in P.PROACTIVE_TEMPLATES), "authored twice"
 
@@ -684,16 +697,21 @@ def test_promotion_closes_the_coverage_gap(monkeypatch):
     (where its template lives) the kind is fully_connected as shipped; in the
     flag-off catalog, which has no reader by design, it is an intentional blind
     spot. A still-shadow kind is a dead template against its waiting signature
-    until its own promotion registers it."""
+    until its own promotion registers it. PR 5c registered the BGP polled check's
+    kind WITHOUT a signature, on purpose (owner decision 4): it is an intentional
+    blind spot in both catalogs."""
     flag_on = builtin_catalog(significance=True)
     flag_off = builtin_catalog(significance=False)
     for kind in sorted(P.PROMOTABLE_KINDS):
-        assert classify_kind(kind, flag_on) == "fully_connected", kind
+        want_on = "intentional_blind" if kind in UNREAD_BY_DECISION else "fully_connected"
+        assert classify_kind(kind, flag_on) == want_on, kind
         assert classify_kind(kind, flag_off) == "intentional_blind", kind
     shadow_only = P.SHADOW_KINDS - P.PROMOTABLE_KINDS
+    assert shadow_only
     merged = load_catalog([*flag_on_raw(), *P.PROACTIVE_TEMPLATES])
     # Before: signature installed, kind unregistered → dead template.
-    assert classify_kind("bgp_session_not_established", merged) == "dead_template"
+    for kind in sorted(shadow_only):
+        assert classify_kind(kind, merged) == "dead_template", kind
     monkeypatch.setattr(coverage, "EMITTED_KINDS",
                         coverage.EMITTED_KINDS | shadow_only)
     for kind in sorted(P.SHADOW_KINDS):

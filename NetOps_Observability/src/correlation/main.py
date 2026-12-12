@@ -88,6 +88,8 @@ import log_redact
 import signals
 from aggregation import AGG_EVICT_REASONS, AggPlane, DeltaClass
 from app_producers import app_identity_from_event
+from bgp_peer_admin import ADMIN_METRIC as BGP_ADMIN_METRIC
+from bgp_peer_admin import BgpPeerAdmin
 from bgp_session_admission import BGP_STATE_METRICS, BgpSessionAdmission
 from canon import (
     AXES as CANON_AXES,
@@ -971,6 +973,10 @@ RESOURCE_DWELL = ResourceDwell()
 # Tracker 495: the metric lane's BGP admission — a peer whose state series has never
 # shown ESTABLISHED is not scored (bgp_session_admission.py). Keyed (tenant, peer).
 BGP_SESSION_ADMISSION = BgpSessionAdmission()
+# Significance PR 5c (owner D8): the last polled bgpPeerAdminStatus per (tenant,
+# peer) — an operator-stopped peer is never a stuck session for the A4 BGP polled
+# check (bgp_peer_admin.py). Fail-open: no / stale / unreadable statement = as before.
+BGP_PEER_ADMIN = BgpPeerAdmin()
 # Tracker 388: the metric lane's admin cause — the last polled ifAdminStatus per
 # (tenant, interface) stamps link_cause=admin on that port's state episodes
 # (if_admin_cause.py; kill switch CORR_IF_ADMIN_CAUSE=0).
@@ -8741,6 +8747,22 @@ def log_proactive_shadow_hits() -> int:
     return len(hits)
 
 
+#: The A4 check whose open signals carry `attrs.never_established` (PR 5c).
+_BGP_POLLED_CHECK = "proactive.bgp.not_established"
+
+
+def _proactive_annotations(ev: ProactiveEvent) -> dict | None:
+    """Significance PR 5c: the BGP polled check's onset and standing signals carry
+    `never_established` — whether the tracker-495 memory has state evidence for the
+    peer and never saw it ESTABLISHED in this process — for PR 6's ticket wording
+    ("never came up" vs "went down and stayed down"). Read-only on the memory; not
+    a clause key, not in the rank memo, not identity. A clear carries nothing."""
+    if ev.check_id != _BGP_POLLED_CHECK or ev.phase not in ("onset", "standing"):
+        return None
+    return {"never_established": BGP_SESSION_ADMISSION.never_established(
+        ev.tenant_id, ev.entity_id)}
+
+
 async def _emit_proactive(events: tuple[ProactiveEvent, ...]) -> None:
     """Persist + buffer the signals a LIVE proactive check produced.
 
@@ -8762,7 +8784,7 @@ async def _emit_proactive(events: tuple[ProactiveEvent, ...]) -> None:
         return
     for ev in events:
         try:
-            sig = proactive_signal(ev)
+            sig = proactive_signal(ev, _proactive_annotations(ev))
         except DeadLetter as exc:
             DEADLETTER_COUNT += 1
             keep_deadletter_payload("proactive", {"check_id": ev.check_id,
@@ -13512,7 +13534,10 @@ async def handle_metric(ev: dict) -> None:
     # the OSPF state watch is (canon on: the same rewrite).
     #  * sysUpTime → the restart grace, keyed by the tenant-canonical device the
     #    GRACE_TRIGGERS block below resolves (the key buffer_signal feeds);
-    #  * the OSPF adjacency role → whether 2-Way is a fault for this neighbour.
+    #  * the OSPF adjacency role → whether 2-Way is a fault for this neighbour;
+    #  * bgpPeerAdminStatus (PR 5c, D8) → the admin memory, keyed by the very
+    #    (tenant, entity) the BGP state watch uses: an operator-stopped peer is
+    #    never "stuck".
     if metric in CONTEXT_METRICS:
         METRICS_NOT_SCORED += 1
         if metric == PROACTIVE_UPTIME_METRIC:
@@ -13521,6 +13546,8 @@ async def handle_metric(ev: dict) -> None:
                 tenant=tenant, ticks=value, ts=event_ts,
                 device=(cached_identity_resolver_for(canon_tenant(tenant)).canonical_device(_raw_dev)
                         or _raw_dev))
+        elif metric == BGP_ADMIN_METRIC:
+            BGP_PEER_ADMIN.observe(tenant, entity_id, value, event_ts)
         else:
             PROACTIVE.observe_role(tenant=tenant, entity_id=entity_id, metric=metric,
                                    value=value, ts=event_ts)
@@ -13545,10 +13572,12 @@ async def handle_metric(ev: dict) -> None:
         a4_device = (cached_identity_resolver_for(canon_tenant(tenant)).canonical_device(_raw_dev)
                      or _raw_dev)
     if metric in BGP_STATE_METRICS:
+        # PR 5c (D8): the device's own admin statement for this peer, if fresh.
         await _emit_proactive(PROACTIVE.observe_metric(
             tenant=tenant, entity_id=entity_id, metric=metric, value=value,
             ts=event_ts, observer_id=str(ev.get("device") or ""), tokens=tokens,
             peer=str(ev.get("peer") or ""), index=row_index, device=a4_device,
+            admin_stopped=BGP_PEER_ADMIN.stopped(tenant, entity_id, event_ts),
         ))
         proactive_fed = True
 
@@ -15464,6 +15493,24 @@ def _metrics_text(health: dict | None = None) -> str:
         "# TYPE corr_metric_if_admin_cause_total counter",
         f'corr_metric_if_admin_cause_total{{metric="admin_status"}} {_iac["stamped_admin"]}',
         f'corr_metric_if_admin_cause_total{{metric="oper_status"}} {_iac["stamped_oper"]}',]
+    # Significance PR 5c (owner D8): the BGP peer admin memory (bgp_peer_admin.py).
+    # Bounded labels: bgp_peer_admin.READ_OUTCOMES.
+    _bpa = BGP_PEER_ADMIN.counts()
+    lines += [
+        "# HELP corr_bgp_peer_admin_peers BGP peers whose last polled bgpPeerAdminStatus is remembered.",
+        "# TYPE corr_bgp_peer_admin_peers gauge",
+        f"corr_bgp_peer_admin_peers {_bpa['tracked']}",
+        "# HELP corr_bgp_peer_admin_rejected_total bgpPeerAdminStatus samples that were not stop(1) / start(2).",
+        "# TYPE corr_bgp_peer_admin_rejected_total counter",
+        f"corr_bgp_peer_admin_rejected_total {_bpa['rejected']}",
+        "# HELP corr_bgp_peer_admin_evicted_total Remembered admin statuses dropped at the cardinality cap.",
+        "# TYPE corr_bgp_peer_admin_evicted_total counter",
+        f"corr_bgp_peer_admin_evicted_total {_bpa['evicted']}",
+        "# HELP corr_bgp_peer_admin_reads_total BGP state samples by the admin statement that qualified them.",
+        "# TYPE corr_bgp_peer_admin_reads_total counter",
+    ]
+    for _outcome, _n in sorted(BGP_PEER_ADMIN.reads.items()):
+        lines.append(f'corr_bgp_peer_admin_reads_total{{outcome="{_outcome}"}} {_n}')
     _proactive = proactive_stats()
     lines += [
         # A4 proactive checks. The SAME split as the parser's shadow series and
@@ -15500,6 +15547,11 @@ def _metrics_text(health: dict | None = None) -> str:
         "# HELP corr_proactive_grace_held_total Onset evaluations a restart grace held back.",
         "# TYPE corr_proactive_grace_held_total counter",
         f"corr_proactive_grace_held_total {PROACTIVE.grace_held}",
+        # Significance PR 5c (owner D8): BGP state samples the A4 plane read as
+        # healthy because the device reports the peer administratively stopped.
+        "# HELP corr_proactive_admin_held_total Polled samples an admin-gated A4 check read as healthy (peer administratively stopped).",
+        "# TYPE corr_proactive_admin_held_total counter",
+        f"corr_proactive_admin_held_total {PROACTIVE.admin_held}",
         # Significance PR 5b.1: where restarts came from (a device_restart signal or
         # a sysUpTime below the grace), sysUpTime samples refused, and the OSPF
         # adjacency-role memory with how each 2-Way sample was judged. Bounded
@@ -16969,6 +17021,9 @@ def _health_payload() -> dict:
             "restarts_held": PROACTIVE.restarts_held(),
             "restarts_evicted": PROACTIVE.restarts_evicted,
             "grace_held": PROACTIVE.grace_held,
+            # Significance PR 5c (D8): the BGP admin gate and its memory.
+            "admin_held": PROACTIVE.admin_held,
+            "bgp_peer_admin": BGP_PEER_ADMIN.counts(),
             # Significance PR 5b.1: sysUpTime and the OSPF adjacency role.
             "restarts_noted": dict(PROACTIVE.restarts_noted),
             "uptime_rejected": PROACTIVE.uptime_rejected,

@@ -112,7 +112,7 @@ SIGMA_FLOOR_REL: dict[str, float] = {
 # RCA families (series_admission.SERIES_SEMANTICS) that keep the unfloored z:
 # enumerated states (a change of state is the signal), a transition counter whose
 # any increment matters, interface speed (never scored at all, 3.7.0), and the
-# A4 context series (never scored, significance PR 5b.1: producers.CONTEXT_METRICS).
+# A4 context series (never scored, significance PR 5b.1 / 5c: producers.CONTEXT_METRICS).
 SIGMA_FLOOR_EXEMPT = frozenset({
     "device_if_oper_status", "device_if_admin_status", "device_bgp_peer_state",
     "device_ospf_nbr_state", "device_isis_adj_state", "device_bgp_fsm_transitions",

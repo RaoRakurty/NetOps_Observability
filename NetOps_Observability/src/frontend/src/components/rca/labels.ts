@@ -343,6 +343,7 @@ export const KIND_NOC: Readonly<Record<string, string>> = {
   bgp_state_anomaly: "BGP neighbor change",
   bgp_peer_down: "BGP neighbor down",
   bgp_peer_flap: "BGP neighbor flap",
+  bgp_session_not_established: "BGP neighbor not coming up",
   bgp_route_churn: "BGP route churn",
   bgp_path_change: "Route change",
   bgp_origin_change: "Route origin changed",

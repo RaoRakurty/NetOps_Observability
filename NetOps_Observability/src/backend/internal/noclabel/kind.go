@@ -37,6 +37,8 @@ var kindLabels = map[string]string{
 	"igp_state_anomaly":        "IGP neighbor state change",
 	"bfd_session_flap":         "BFD session flap",
 	"bfd_admin_down":           "BFD session administratively down",
+	// the A4 BGP polled check (significance PR 5c): a peer that stays below Established
+	"bgp_session_not_established": "BGP neighbor not coming up",
 	// link and layer 2
 	"link_state_change":    "Link up/down",
 	"lldp_neighbor_change": "Neighbor change",

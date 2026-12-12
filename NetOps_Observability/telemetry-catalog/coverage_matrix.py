@@ -108,9 +108,10 @@ INTERFACE_EPISODE_KIND: dict[str, str] = {
     "device_if_admin_status": "if_state_anomaly",
 }
 #: Collected and counted, never scored (`producers.UNSCORED_METRICS`).
-UNSCORED_METRICS: frozenset[str] = frozenset({"device_if_speed", "device_bgp_peer_admin_status"})
-#: A4 context, never scored (`producers.CONTEXT_METRICS`, significance PR 5b.1).
-CONTEXT_METRICS: frozenset[str] = frozenset({"device_sysuptime", "device_ospf_nbr_adjacency_required"})
+UNSCORED_METRICS: frozenset[str] = frozenset({"device_if_speed"})
+#: A4 context, never scored (`producers.CONTEXT_METRICS`, significance PR 5b.1 / 5c).
+CONTEXT_METRICS: frozenset[str] = frozenset({"device_sysuptime", "device_ospf_nbr_adjacency_required",
+                                             "device_bgp_peer_admin_status"})
 
 
 def episode_kind(metric: str) -> str | None:
