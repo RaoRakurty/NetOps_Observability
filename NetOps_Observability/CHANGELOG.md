@@ -128,6 +128,27 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### 2026-12
 
+#### Sign-in — a failed sign-in reads as a message, not a server reply (owner, 2026-12-12)
+- **The login page used to print the api's raw envelope** (`{"error":"invalid username or password"}`)
+  in small red text. Every refusal the auth doors actually send is now classified
+  (`src/frontend/src/pages/loginFailure.ts`) into an inline alert with a glyph, a plain title and one
+  helpful line: wrong credentials, lockout (with the `Retry-After` turned into "about N minutes"),
+  failed-login pressure, disabled account / suspended organisation / account policy, wrong or expired
+  MFA code, LDAP/TACACS method not set up or directory down, server unreachable (fetch rejected, proxy
+  502/504), busy (503 after the one automatic retry) and server error.
+- **No enumeration:** a wrong password and an unknown username give the identical title, and BOTH fields
+  are marked `aria-invalid` — the UI never implies which part was wrong.
+- **Accessibility:** `role="alert"`/`aria-live="assertive"`, re-mounted per failure so a repeat is
+  announced; focus returns to the emptied password field (or MFA code); a live "Caps Lock is on" hint
+  from `KeyboardEvent.getModifierState`, folded into the refusal; text ≥ 14 px; a 220 ms entrance
+  dropped under `prefers-reduced-motion`; forced-colours fallback.
+- **Theme tokens only:** the alert is coloured from new `--login-alert-*` tokens (`color-mix` of the
+  scene's `--bad`/`--warn`/`--accent`) defined for both the dark and light login scenes.
+- `services/api.ts`: a 429 now throws `RateLimitedError` carrying the uncapped `Retry-After`; its message
+  is byte-identical to before, so every other caller is unaffected.
+- Docs: quickstart sign-in step (what each message means), troubleshooting sign-in problems, December
+  release notes.
+
 #### Correlation — a BGP peer that never comes up can become a case (significance PR 5c, behind `CORR_SIGNIFICANCE`)
 - **The polled BGP check (`proactive.bgp.not_established`) is now promotable.** On a deployment with
   `CORR_SIGNIFICANCE` on and the id listed in `CORR_PROACTIVE_LIVE`, a configured, enabled peer that

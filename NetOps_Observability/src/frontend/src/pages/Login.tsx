@@ -3,6 +3,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { api, AuthMethods, ServiceBusyError, takeSessionEndMessage } from "../services/api";
+import { classifyLoginError, noticeFailure, ssoFailure, type LoginFailure } from "./loginFailure";
 import { readAppearance, setAppearancePref } from "../theme/prefs";
 import { BRAND } from "../brand";
 
@@ -11,17 +12,43 @@ import { BRAND } from "../brand";
 // docs, where title case is right. Here it is a caption under a wordmark.
 const LOGIN_CAPTION = "Network observability";
 
-// What a saturated server gets to say, after we have already retried for the
-// operator (tracker 322). Deliberately not the raw envelope: "503 Service
-// Unavailable" reads as a broken product, when what happened is that the box
-// was too busy for a moment. No advice to "contact support" either — the thing
-// that actually works is waiting a little.
-const BUSY_MESSAGE = "The system is busy — try again shortly.";
 import Icon from "../components/Icon";
 import ChangePasswordCard from "../components/ChangePasswordCard";
 import eyeIris from "../assets/brand/eye-iris.webp";
 
 type Method = "local" | "ldap" | "tacacs";
+
+// The id every failure alert carries, so the fields it is about can point at it
+// with aria-describedby.
+const ALERT_ID = "login-alert";
+
+// A failed sign-in, said once: a glyph, a plain title and one helpful line.
+// role="alert" makes it assertive; the parent re-mounts it (key) on every new
+// failure, so a second identical refusal is announced again and replays the
+// entrance — otherwise an operator who retries and fails sees nothing change.
+// Colours come from the scene's --login-alert-* tokens, which both
+// appearances define; the entrance is dropped under prefers-reduced-motion.
+function LoginAlert({ failure }: { failure: LoginFailure }) {
+  return (
+    <div
+      id={ALERT_ID}
+      className={`login-alert login-alert--${failure.tone}`}
+      role={failure.tone === "info" ? "status" : "alert"}
+      aria-live={failure.tone === "info" ? "polite" : "assertive"}
+      aria-atomic="true"
+      data-kind={failure.kind}
+    >
+      <span className="login-alert-icon" aria-hidden="true">
+        <Icon name={failure.icon} size={18} />
+      </span>
+      <div className="login-alert-body">
+        <p className="login-alert-title">{failure.title}</p>
+        <p className="login-alert-detail">{failure.detail}</p>
+        {failure.extra && <p className="login-alert-detail">{failure.extra}</p>}
+      </div>
+    </div>
+  );
+}
 
 // The wordmark: CORRELIX with the O replaced by the iris of the eye artwork.
 // Screen readers get the brand name once; the split glyphs are decorative.
@@ -84,9 +111,23 @@ export default function Login({ onLoggedIn }: { onLoggedIn: () => void }) {
   const [password, setPassword] = useState("");
   const [showPw, setShowPw] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(
-    () => sessionStorage.getItem("netops_sso_error"),
-  );
+  const [error, setErrorState] = useState<LoginFailure | null>(() => {
+    const sso = sessionStorage.getItem("netops_sso_error");
+    return sso ? ssoFailure(sso) : null;
+  });
+  // Bumped on every failure so the alert re-mounts (re-announce + re-animate).
+  const [alertSeq, setAlertSeq] = useState(0);
+  const setError = (f: LoginFailure | null) => {
+    setErrorState(f);
+    if (f) setAlertSeq((n) => n + 1);
+  };
+  // The credentials were refused: BOTH fields are marked, never just one —
+  // marking only the password would say the username was right.
+  const [credsInvalid, setCredsInvalid] = useState(false);
+  // Caps Lock, as the browser reports it on key events in the password field.
+  // Shown live under the field, and folded into the refusal if it was on.
+  const [capsOn, setCapsOn] = useState(false);
+  const mfaRef = useRef<HTMLInputElement>(null);
   const [methods, setMethods] = useState<AuthMethods | null>(null);
   const [method, setMethod] = useState<Method>("local");
   // Why the user landed here, if a server-side session ended (idle/absolute/revoked).
@@ -122,6 +163,13 @@ export default function Login({ onLoggedIn }: { onLoggedIn: () => void }) {
   const standingProviders = ssoProviders.filter((p) => p.access !== "elevation");
   const elevationProviders = ssoProviders.filter((p) => p.access === "elevation");
 
+  // getModifierState is the only honest source: it is what the OS reports for
+  // THIS key event. Absent (some synthetic events), the hint simply stays off.
+  const trackCaps = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    const on = typeof e.getModifierState === "function" && e.getModifierState("CapsLock");
+    setCapsOn(on);
+  };
+
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (busy) return; // a second Enter while the request is in flight
@@ -131,11 +179,13 @@ export default function Login({ onLoggedIn }: { onLoggedIn: () => void }) {
     setFieldErr(fe);
     if (fe.user || fe.pw) {
       setError(null);
+      setCredsInvalid(false);
       (fe.user ? userRef : pwRef).current?.focus();
       return;
     }
     setBusy(true);
     setError(null);
+    setCredsInvalid(false);
     // ONE sign-in attempt. "halt" means the flow has already moved somewhere
     // else (the MFA step, the forced password change) and this submit is done.
     const attempt = async (): Promise<"in" | "halt"> => {
@@ -149,7 +199,10 @@ export default function Login({ onLoggedIn }: { onLoggedIn: () => void }) {
         // reset-on-first-login). No token was issued — send the user to the
         // pre-auth change-password form rather than onLoggedIn().
         if (r.mustChangePassword) {
-          setError(r.message ?? "A password reset is required before you can sign in.");
+          setError(noticeFailure(
+            "Choose a new password to continue",
+            r.message ?? "A password reset is required before you can sign in.",
+          ));
           setView("changepw");
           return "halt";
         }
@@ -179,13 +232,24 @@ export default function Login({ onLoggedIn }: { onLoggedIn: () => void }) {
           outcome = await attempt();
         } catch (again) {
           if (!(again instanceof ServiceBusyError)) throw again;
-          setError(BUSY_MESSAGE);
+          // What a saturated server gets to say after we already retried for
+          // the operator (tracker 322): "busy", never "503 Service Unavailable".
+          setError(classifyLoginError(again));
           return;
         }
       }
       if (outcome === "in") onLoggedIn();
     } catch (e) {
-      setError((e as Error).message.replace(/^401 Unauthorized: ?/, ""));
+      const failure = classifyLoginError(e, { step: "password", capsLock: capsOn });
+      setError(failure);
+      if (failure.kind === "credentials") {
+        // Start the retry where it has to start: an empty, focused password
+        // field. The username is kept — retyping it is busywork, and keeping it
+        // says nothing about whether it was right.
+        setCredsInvalid(true);
+        setPassword("");
+        pwRef.current?.focus();
+      }
     } finally {
       setBusy(false);
     }
@@ -200,7 +264,12 @@ export default function Login({ onLoggedIn }: { onLoggedIn: () => void }) {
       await api.mfaLogin(mfaToken, mfaCode.trim());
       onLoggedIn();
     } catch (e) {
-      setError((e as Error).message.replace(/^401 Unauthorized: ?/, ""));
+      const failure = classifyLoginError(e, { step: "mfa" });
+      setError(failure);
+      if (failure.kind === "code") {
+        setMfaCode("");
+        mfaRef.current?.focus();
+      }
     } finally {
       setBusy(false);
     }
@@ -218,6 +287,7 @@ export default function Login({ onLoggedIn }: { onLoggedIn: () => void }) {
               <label className="form-label" htmlFor="mfa-code">Authentication code</label>
               <input
                 id="mfa-code"
+                ref={mfaRef}
                 className="form-input"
                 autoFocus
                 inputMode="numeric"
@@ -226,10 +296,12 @@ export default function Login({ onLoggedIn }: { onLoggedIn: () => void }) {
                 placeholder="123456"
                 value={mfaCode}
                 onChange={(e) => setMfaCode(e.target.value.replace(/\D/g, ""))}
+                aria-invalid={error?.kind === "code" ? true : undefined}
+                aria-describedby={error ? ALERT_ID : undefined}
                 style={{ letterSpacing: "0.3em", fontSize: 18, textAlign: "center" }}
               />
             </div>
-            {error && <p className="login-msg" role="alert" aria-live="polite">{error}</p>}
+            {error && <LoginAlert key={alertSeq} failure={error} />}
             <button className="btn-accent" disabled={busy || mfaCode.length < 6} type="submit" style={{ width: "100%" }}>
               {busy ? "Verifying…" : "Verify"}
             </button>
@@ -296,10 +368,10 @@ export default function Login({ onLoggedIn }: { onLoggedIn: () => void }) {
               className="form-input"
               autoFocus
               value={username}
-              onChange={(e) => { setUsername(e.target.value); if (fieldErr.user) setFieldErr((f) => ({ ...f, user: undefined })); }}
+              onChange={(e) => { setUsername(e.target.value); setCredsInvalid(false); if (fieldErr.user) setFieldErr((f) => ({ ...f, user: undefined })); }}
               autoComplete="username"
-              aria-invalid={fieldErr.user ? true : undefined}
-              aria-describedby={fieldErr.user ? "login-user-err" : undefined}
+              aria-invalid={fieldErr.user || credsInvalid ? true : undefined}
+              aria-describedby={fieldErr.user ? "login-user-err" : credsInvalid ? ALERT_ID : undefined}
             />
             {fieldErr.user && (
               <p className="login-field-err" id="login-user-err">
@@ -318,10 +390,16 @@ export default function Login({ onLoggedIn }: { onLoggedIn: () => void }) {
                 className="pw-input"
                 type={showPw ? "text" : "password"}
                 value={password}
-                onChange={(e) => { setPassword(e.target.value); if (fieldErr.pw) setFieldErr((f) => ({ ...f, pw: undefined })); }}
+                onChange={(e) => { setPassword(e.target.value); setCredsInvalid(false); if (fieldErr.pw) setFieldErr((f) => ({ ...f, pw: undefined })); }}
+                onKeyDown={trackCaps}
+                onKeyUp={trackCaps}
+                onBlur={() => setCapsOn(false)}
                 autoComplete="current-password"
-                aria-invalid={fieldErr.pw ? true : undefined}
-                aria-describedby={fieldErr.pw ? "login-pw-err" : undefined}
+                aria-invalid={fieldErr.pw || credsInvalid ? true : undefined}
+                aria-describedby={
+                  [fieldErr.pw ? "login-pw-err" : credsInvalid ? ALERT_ID : "", capsOn ? "login-caps" : ""]
+                    .filter(Boolean).join(" ") || undefined
+                }
               />
               <button
                 type="button"
@@ -339,14 +417,15 @@ export default function Login({ onLoggedIn }: { onLoggedIn: () => void }) {
                 {fieldErr.pw}
               </p>
             )}
+            {capsOn && (
+              <p className="login-caps" id="login-caps" role="status">
+                <Icon name="key" size={14} aria-hidden="true" />
+                Caps Lock is on
+              </p>
+            )}
           </div>
 
-          {error && (
-            <p className="login-msg" role="alert">
-              <Icon name="alert-triangle" size={14} aria-hidden="true" />
-              {error}
-            </p>
-          )}
+          {error && <LoginAlert key={alertSeq} failure={error} />}
 
           {/* Disabled only while the request is in flight — never as a stand-in
               for validation, which now speaks for itself above. */}

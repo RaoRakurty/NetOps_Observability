@@ -13,6 +13,7 @@ that controls it where one exists.
 
 | Month | Headline |
 |---|---|
+| [December 2026](/release-notes/2026-12) | Clearer sign-in failures in both appearances. |
 | [November 2026](/release-notes/2026-11) | Iris understands any phrasing (the Iris AI add-on), 25 troubleshooting methods applied to your discovered network, investigations, read-only change assistance, seasonal answers, Slack/Teams and MCP; Flows link and capacity views; lean storage for routine syslog. |
 | [October 2026](/release-notes/2026-10) | Devices from your SD-WAN controller and deeper vManage data, the redesigned Administration area, Iris opens docked, certificate renewal without restarts, tenant-isolation fixes. |
 | [September 2026](/release-notes/2026-09) | The Security section, BGP depth and the BMP receiver, the symptom-first Investigation surface, protocol diagnostics with live collect, IGP depth, Iris skills and chaining, configuration backup and drift, packet capture. |
