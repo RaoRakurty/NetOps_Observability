@@ -158,7 +158,7 @@ func TestPcapForeignDeviceIsAlways404ThroughTheRealGate(t *testing.T) {
 		{http.MethodGet, "/api/devices/globex-core/pcap/" + pcapGlobexCapture + "/download"},
 		{http.MethodDelete, "/api/devices/globex-core/pcap/" + pcapGlobexCapture},
 	} {
-		w := pcapDo(t, s, tc.method, tc.path, `{"interface":"Ethernet1/1"}`, acme())
+		w := pcapDo(t, s, tc.method, tc.path, `{"login":{"username":"jdoe","password":"typed-secret-1"},"interface":"Ethernet1/1"}`, acme())
 		if w.Code != http.StatusNotFound {
 			t.Errorf("cross-tenant %s %s = %d, want 404 (%s)", tc.method, tc.path, w.Code, w.Body.String())
 		}
@@ -243,7 +243,7 @@ func TestPcapWriteGateRefusesAReadOnlyPrincipal(t *testing.T) {
 		t.Fatalf("read-only list = %d (%s)", w.Code, w.Body.String())
 	}
 	for _, tc := range []struct{ method, path, body string }{
-		{http.MethodPost, "/api/devices/acme-core/pcap", `{"interface":"Ethernet1/1"}`},
+		{http.MethodPost, "/api/devices/acme-core/pcap", `{"login":{"username":"jdoe","password":"typed-secret-1"},"interface":"Ethernet1/1"}`},
 		{http.MethodGet, "/api/devices/acme-core/pcap/" + pcapAcmeCapture + "/download", ""},
 		{http.MethodDelete, "/api/devices/acme-core/pcap/" + pcapAcmeCapture, ""},
 	} {
@@ -260,11 +260,11 @@ func TestPcapWriteGateRefusesAReadOnlyPrincipal(t *testing.T) {
 func TestPcapGuardrailsThroughTheRealGate(t *testing.T) {
 	s := pcapServer(t)
 	for _, tc := range []struct{ body, want string }{
-		{`{"interface":"Ethernet1/1","duration_s":600}`, "duration_s"},
-		{`{"interface":"Ethernet1/1","max_packets":999999}`, "max_packets"},
-		{`{"interface":"eth0; reboot"}`, "interface"},
-		{`{"interface":"Ethernet1/1","filter":"host 1.2.3.4; reload"}`, "filter"},
-		{`{"interface":"Ethernet1/1","tenant_id":"globex"}`, "invalid"},
+		{`{"login":{"username":"jdoe","password":"typed-secret-1"},"interface":"Ethernet1/1","duration_s":600}`, "duration_s"},
+		{`{"login":{"username":"jdoe","password":"typed-secret-1"},"interface":"Ethernet1/1","max_packets":999999}`, "max_packets"},
+		{`{"login":{"username":"jdoe","password":"typed-secret-1"},"interface":"eth0; reboot"}`, "interface"},
+		{`{"login":{"username":"jdoe","password":"typed-secret-1"},"interface":"Ethernet1/1","filter":"host 1.2.3.4; reload"}`, "filter"},
+		{`{"login":{"username":"jdoe","password":"typed-secret-1"},"interface":"Ethernet1/1","tenant_id":"globex"}`, "invalid"},
 	} {
 		w := pcapDo(t, s, http.MethodPost, "/api/devices/acme-core/pcap", tc.body, acme())
 		if w.Code != http.StatusBadRequest {

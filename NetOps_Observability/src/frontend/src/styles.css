@@ -7522,6 +7522,9 @@ button.cc-kpi-btn.on::after { content: "Filtered"; display: block; margin-top: 5
   padding: 14px; border: 1px solid var(--panel-border, var(--border)); border-radius: var(--r-3);
   background: var(--surface);
 }
+/* An odd last step takes the whole row. */
+.pcap-step:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.pcap-seg { align-self: flex-start; }
 .pcap-step-n {
   flex: none; display: inline-flex; align-items: center; justify-content: center;
   width: 26px; height: 26px; border-radius: 999px; font-size: var(--fs-sm); font-weight: 600;

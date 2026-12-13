@@ -36,7 +36,7 @@ import (
 // `{"tenant_id": …}` is not read by any handler here.
 
 // maxRequestBody bounds a control-plane write body (§9).
-const maxRequestBody = 4 << 10
+const maxRequestBody = 32 << 10 // a private key is up to 16 KiB
 
 // pcapContentType is the IANA media type for a libpcap capture file.
 const pcapContentType = "application/vnd.tcpdump.pcap"
@@ -165,6 +165,14 @@ type startBody struct {
 	DurationS  int    `json:"duration_s"`
 	MaxPackets int    `json:"max_packets"`
 	Filter     string `json:"filter"`
+	// Login is the user's own login on the device. It has the shape the device
+	// terminal uses, and like there it is never echoed, logged or stored.
+	Login struct {
+		Username   string `json:"username"`
+		Password   string `json:"password"`
+		Key        string `json:"key"`
+		Passphrase string `json:"passphrase"`
+	} `json:"login"`
 }
 
 func (a *API) handleStart(w http.ResponseWriter, r *http.Request, deviceID string) {
@@ -186,6 +194,8 @@ func (a *API) handleStart(w http.ResponseWriter, r *http.Request, deviceID strin
 	rec, err := a.m.Start(r.Context(), p, dev, StartRequest{
 		Interface: body.Interface, DurationSec: body.DurationS,
 		MaxPackets: body.MaxPackets, Filter: body.Filter,
+		Login: Credential{Username: strings.TrimSpace(body.Login.Username), Password: body.Login.Password,
+			PrivateKey: body.Login.Key, Passphrase: body.Login.Passphrase},
 	}, p.Subject)
 	switch {
 	case errors.Is(err, ErrInFlight):
@@ -214,9 +224,8 @@ func (a *API) handleStart(w http.ResponseWriter, r *http.Request, deviceID strin
 		"device": dev.ID, "capture": rec.ID, "interface": rec.Interface,
 		"filter": rec.Filter, "duration_s": rec.DurationSec, "max_packets": rec.MaxPackets,
 		"sensitive": true,
-	}
-	if a.m.deps.LoginSource != nil {
-		started["device_login"] = a.m.deps.LoginSource(dev)
+		// Who the device saw. The password is in no record.
+		"device_login": strings.TrimSpace(body.Login.Username),
 	}
 	a.audit(r, p.Tenant, "pcap_capture_started", started)
 	a.m.deps.WriteJSON(w, http.StatusAccepted, map[string]any{

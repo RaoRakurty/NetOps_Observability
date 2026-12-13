@@ -42,7 +42,7 @@ export type DiscoverySection = { id: string; title: string; summary: string; pla
 
 export const DISCOVERY_SECTIONS: DiscoverySection[] = [
   { id: "snmp", title: "SNMP Profiles", summary: "Credentials for scans and polling" },
-  { id: "logins", title: "Device Logins", summary: "Read-only SSH login for backup, diagnostics and packet capture" },
+  { id: "logins", title: "Device Logins", summary: "SSH login for backup and diagnostics" },
   { id: "scan", title: "Network Scan", summary: "Find devices on address ranges" },
   { id: "sensors", title: "Sensors", summary: "Which collectors run", platformOnly: true },
   { id: "coverage", title: "Collection Coverage", summary: "What each device is collected for" },

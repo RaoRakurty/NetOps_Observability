@@ -349,12 +349,13 @@ describe("the investigation scope is passed to the source", () => {
       "(device_if_oper_status == 2 and device_if_admin_status == 1)"
       + " or device_if_oper_status == 7",
     );
-    expect(within(card("health")).getByText(/every device we watch/)).toBeInTheDocument();
+    expect(await within(card("health")).findByText(/every device we watch/)).toBeInTheDocument();
   });
 
   it("does not repeat the fleet-wide caveat once the case names a device", async () => {
     render(<RoutingLane scope={scoped} />);
     await waitFor(() => expect(mocks.metricsQuery).toHaveBeenCalled());
+    await waitFor(() => expect(card("routing")).not.toHaveAttribute("data-state", "loading"));
     expect(within(card("routing")).queryByText(/every device we watch/)).toBeNull();
   });
 

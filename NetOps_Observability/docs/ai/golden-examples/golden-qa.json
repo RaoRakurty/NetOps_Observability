@@ -2044,7 +2044,7 @@
         ]
       },
       "nav": "admin/discovery/logins",
-      "notes": "nav-leaf coverage (N-G1): Administration \u2192 Discovery \u2192 Device Logins (read-only SSH login for backup, diagnostics and packet capture)"
+      "notes": "nav-leaf coverage (N-G1): Administration \u2192 Discovery \u2192 Device Logins (read-only SSH login for backup and diagnostics)"
     }
   ]
 }

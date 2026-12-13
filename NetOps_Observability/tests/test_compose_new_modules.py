@@ -97,9 +97,6 @@ API_ENV_DEFAULTS = {
     # and deliberately have no env knob at all.
     "FEATURE_PACKET_CAPTURE": "${FEATURE_PACKET_CAPTURE:-false}",
     "PCAP_KEEP": "${PCAP_KEEP:-20}",
-    "PCAP_SSH_USER": "${PCAP_SSH_USER:-}",
-    "PCAP_SSH_PASSWORD": "${PCAP_SSH_PASSWORD:-}",
-    "PCAP_SSH_KEY": "${PCAP_SSH_KEY:-}",
     "PCAP_SSH_PORT": "${PCAP_SSH_PORT:-22}",
     # protocoldiag: the LIVE collect transport is dormant by default (the
     # collect endpoint 503s); the credential falls back to the config-backup

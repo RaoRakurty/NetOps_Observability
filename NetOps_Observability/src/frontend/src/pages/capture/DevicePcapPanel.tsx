@@ -53,6 +53,7 @@
 import FeatureOffNotice from "../../components/FeatureOffNotice";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, type Device, type PcapCapability, type PcapCapture, type PcapStatus } from "../../services/api";
+import Icon from "../../components/Icon";
 import { StatusChip, type StatusKind } from "../../components/kit";
 import { useDeviceInterfaces } from "../device/deviceInterfaces";
 import { fmtDateTime } from "../../lib/time";
@@ -62,9 +63,11 @@ import {
   DEFAULT_DURATION_S,
   DEFAULT_PACKETS,
   DOWNLOAD_BLOCKED_HINT,
+  EMPTY_LOGIN,
   FEATURE_LABEL,
   FEATURE_OFF_HINT,
   FILTER_GRAMMAR_HINT,
+  LOGIN_HINT,
   MAX_DURATION_S,
   MAX_FILTER_LEN,
   MAX_INTERFACE_LEN,
@@ -79,6 +82,7 @@ import {
   STATUS_LABEL,
   FILTER_UNSUPPORTED_MESSAGE,
   TEXT_ONLY_MESSAGE,
+  WIRESHARK_HINT,
   availabilityOf,
   canDownload,
   fmtBytes,
@@ -93,6 +97,7 @@ import {
   validateFilter,
   type CaptureField,
   type FieldErrors,
+  type LoginForm,
 } from "./pcapModel";
 
 type Notice = { tone: "good" | "bad"; text: string };
@@ -164,6 +169,14 @@ export default function DevicePcapPanel({ device, initialInterface = "" }: {
   const [packets, setPackets] = useState<string>(String(DEFAULT_PACKETS));
   const [filter, setFilter] = useState("");
   const [errors, setErrors] = useState<FieldErrors>({});
+  // The user's own login on the device. It stays in this component's memory and
+  // the secret is dropped as soon as the server has taken the capture.
+  const [login, setLogin] = useState<LoginForm>(EMPTY_LOGIN);
+  const editLogin = (part: Partial<LoginForm>, field: CaptureField) => {
+    setLogin((prev) => ({ ...prev, ...part }));
+    clearError(field);
+  };
+  useEffect(() => setLogin(EMPTY_LOGIN), [device.id]);
 
   // Interface inventory. `null` = not looked up yet / unavailable, which is the
   // honest trigger for the free-text fallback — never an empty picker that
@@ -325,7 +338,7 @@ export default function DevicePcapPanel({ device, initialInterface = "" }: {
 
   const start = async () => {
     setNotice(null);
-    const check = validateCapture({ interface: iface, duration_s: duration, max_packets: packets, filter });
+    const check = validateCapture({ interface: iface, duration_s: duration, max_packets: packets, filter, login });
     if (!check.ok) {
       setErrors(check.errors);
       return;
@@ -336,6 +349,7 @@ export default function DevicePcapPanel({ device, initialInterface = "" }: {
       const accepted = await api.pcapStart(device.id, check.request);
       if (!alive.current) return;
       polls.current = 0;
+      setLogin((prev) => ({ ...EMPTY_LOGIN, username: prev.username, useKey: prev.useKey }));
       setStarted({ id: accepted.capture_id, duration_s: check.request.duration_s, max_packets: check.request.max_packets });
       setNotice({
         tone: "good",
@@ -360,7 +374,8 @@ export default function DevicePcapPanel({ device, initialInterface = "" }: {
       if (!alive.current) return;
       setNotice({
         tone: "good",
-        text: `Downloading ${fmtBytes(c.bytes)} of capture ${c.capture_id}. ${DOWNLOAD_BLOCKED_HINT}`,
+        text: `Downloading ${fmtBytes(c.bytes)} of capture ${c.capture_id}. ` +
+          `${c.format === "text" ? "" : `${WIRESHARK_HINT} `}${DOWNLOAD_BLOCKED_HINT}`,
       });
     } catch (e) {
       if (alive.current) setNotice({ tone: "bad", text: pcapErrorMessage(e) });
@@ -558,7 +573,71 @@ export default function DevicePcapPanel({ device, initialInterface = "" }: {
                 </div>
               </Step>
 
-              <Step n={4} title="Start">
+              <Step n={4} title="Your device login">
+                <div className="seg-mini pcap-seg" role="radiogroup" aria-label="Sign in to the device with">
+                  {[false, true].map((k) => (
+                    <button key={String(k)} type="button" role="radio" aria-checked={login.useKey === k} disabled={blocked}
+                      className={login.useKey === k ? "on" : ""} onClick={() => editLogin({ useKey: k }, "secret")}>
+                      {k ? "Private key" : "Password"}
+                    </button>
+                  ))}
+                </div>
+                <div className="pcap-limits">
+                  <div className="form-field">
+                    <label className="form-label" htmlFor="pcap-user">Device username</label>
+                    <input
+                      id="pcap-user"
+                      type="text"
+                      className="form-input"
+                      value={login.username}
+                      autoComplete="off"
+                      spellCheck={false}
+                      onChange={(e) => editLogin({ username: e.target.value }, "username")}
+                      disabled={blocked}
+                      aria-invalid={errors.username ? true : undefined}
+                      aria-describedby={errors.username ? "pcap-user-err" : undefined}
+                    />
+                    {errors.username && <span className="form-hint ddp-bad" id="pcap-user-err">{errors.username}</span>}
+                  </div>
+                  <div className="form-field">
+                    <label className="form-label" htmlFor="pcap-secret">{login.useKey ? "Passphrase (optional)" : "Device password"}</label>
+                    <input
+                      id="pcap-secret"
+                      type="password"
+                      className="form-input"
+                      value={login.useKey ? login.passphrase : login.password}
+                      autoComplete="off"
+                      onChange={(e) => editLogin(login.useKey ? { passphrase: e.target.value } : { password: e.target.value }, "secret")}
+                      disabled={blocked}
+                      aria-invalid={errors.secret && !login.useKey ? true : undefined}
+                      aria-describedby={errors.secret && !login.useKey ? "pcap-secret-err" : "pcap-login-hint"}
+                    />
+                    {errors.secret && !login.useKey && <span className="form-hint ddp-bad" id="pcap-secret-err">{errors.secret}</span>}
+                  </div>
+                </div>
+                {login.useKey && (
+                  <div className="form-field">
+                    <label className="form-label" htmlFor="pcap-key">Private key</label>
+                    <textarea
+                      id="pcap-key"
+                      rows={4}
+                      className="form-input mono"
+                      value={login.key}
+                      placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"
+                      autoComplete="off"
+                      spellCheck={false}
+                      onChange={(e) => editLogin({ key: e.target.value }, "secret")}
+                      disabled={blocked}
+                      aria-invalid={errors.secret ? true : undefined}
+                      aria-describedby={errors.secret ? "pcap-key-err" : "pcap-login-hint"}
+                    />
+                    {errors.secret && <span className="form-hint ddp-bad" id="pcap-key-err">{errors.secret}</span>}
+                  </div>
+                )}
+                <span className="form-hint" id="pcap-login-hint">{LOGIN_HINT}</span>
+              </Step>
+
+              <Step n={5} title="Start">
                 <p className="ddp-note" data-testid="pcap-summary">
                   {summary}
                   {capability?.format === "text" && <span data-testid="pcap-text-only"> {TEXT_ONLY_MESSAGE}</span>}
@@ -671,9 +750,10 @@ export default function DevicePcapPanel({ device, initialInterface = "" }: {
                               className="btn"
                               onClick={() => { void download(c); }}
                               disabled={canWrite === false}
-                              aria-label={`Download capture ${c.capture_id} (${fmtBytes(c.bytes)})`}
+                              title={c.format === "text" ? undefined : `${fmtBytes(c.bytes)} .pcap file`}
+                              aria-label={`${c.format === "text" ? "Download .txt" : "Open in Wireshark"}: capture ${c.capture_id} (${fmtBytes(c.bytes)})`}
                             >
-                              {c.format === "text" ? "Download .txt" : "Download .pcap"}
+                              {c.format === "text" ? "Download .txt" : <><Icon name="packets" size={16} /> Open in Wireshark</>}
                             </button>
                           ) : (
                             <span className="ddp-muted">

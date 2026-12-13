@@ -3,7 +3,8 @@
 
 // BackupLogin — the DEVICE LOGIN: the read-only SSH account every feature that
 // reads a device logs in with — configuration backup and sync, diagnostics and
-// TAC collection, and packet capture (Administration → Discovery → Device Logins).
+// TAC collection (Administration → Discovery → Device Logins). Connect and packet
+// capture never use it: they ask each user for their own login.
 // Owner rule 2026-12-07: a customer never puts a login in .env; this card is
 // the only place it is set.
 //
@@ -50,7 +51,7 @@ export function loginSummary(v: BackupLoginView): { ok: boolean; text: string } 
     case "install":
       return { ok: true, text: "A temporary login set by Correlix support is in use. Set your own login below; it replaces it." };
     default:
-      return { ok: false, text: "No login is set, so Correlix cannot back up, diagnose or capture on any device yet." };
+      return { ok: false, text: "No login is set, so Correlix cannot back up or diagnose any device yet." };
   }
 }
 
@@ -133,9 +134,9 @@ export default function BackupLogin() {
         <span>{summary.text}</span>
       </p>
       <ol style={{ margin: "0 0 12px", paddingLeft: 22, lineHeight: 1.6 }}>
-        <li>On your devices, create a read-only account that may run <span className="mono">show</span> commands such as <span className="mono">show running-config</span> (or the vendor's equivalent). Correlix only reads from devices; it never changes them.</li>
+        <li>On your devices, create a read-only account that may run <span className="mono">show</span> commands such as <span className="mono">show running-config</span> (or the vendor's equivalent). Correlix never changes a device's configuration.</li>
         <li>Enter the account below. The password or key is sealed when saved and is never shown again.</li>
-        <li>It is used for configuration backup and sync, diagnostics and TAC collection, and packet capture. To check it, click <strong>Back up now</strong> on a device (Infrastructure → Devices).</li>
+        <li>It is used for configuration backup and sync, diagnostics and TAC collection. <strong>Connect</strong> and packet capture ask each user for their own login instead. To check it, click <strong>Back up now</strong> on a device (Infrastructure → Devices).</li>
       </ol>
 
       {!view.can_edit ? (

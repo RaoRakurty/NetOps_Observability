@@ -65,7 +65,7 @@ func vedge(out string) func(string) (string, error) {
 }
 
 func TestVEdgeCapturesTextInTheInterfacesVPN(t *testing.T) {
-	got, fx := printing(t, "acme-vedge", StartRequest{Interface: "eth0", DurationSec: 7, MaxPackets: 20, Filter: "udp and port 12346"}, vedge(vedgeText))
+	got, fx := printing(t, "acme-vedge", StartRequest{Login: testLogin, Interface: "eth0", DurationSec: 7, MaxPackets: 20, Filter: "udp and port 12346"}, vedge(vedgeText))
 	if got.Status != StatusStored || got.Packets != 2 {
 		t.Fatalf("capture = %+v", got)
 	}
@@ -89,7 +89,7 @@ func TestVEdgeCapturesTextInTheInterfacesVPN(t *testing.T) {
 }
 
 func TestVEdgeNeverCapturesInAGuessedVPN(t *testing.T) {
-	got, fx := printing(t, "acme-vedge", StartRequest{Interface: "ge0/7", DurationSec: 1}, vedge(vedgeText))
+	got, fx := printing(t, "acme-vedge", StartRequest{Login: testLogin, Interface: "ge0/7", DurationSec: 1}, vedge(vedgeText))
 	if got.Status != StatusFailed || !strings.Contains(got.Error, "ge0/7 is in no VPN") || len(fx.gw.all()) != 1 {
 		t.Errorf("%s %q after %q", got.Status, got.Error, fx.gw.all())
 	}
@@ -117,7 +117,7 @@ func TestFindVPN(t *testing.T) {
 }
 
 func TestFortiOSFramesBecomeACaptureFile(t *testing.T) {
-	got, fx := printing(t, "acme-forti", StartRequest{Interface: "wan1", DurationSec: 5}, func(string) (string, error) { return fortiDump, nil })
+	got, fx := printing(t, "acme-forti", StartRequest{Login: testLogin, Interface: "wan1", DurationSec: 5}, func(string) (string, error) { return fortiDump, nil })
 	if got.Status != StatusStored || got.Packets != 2 {
 		t.Fatalf("capture = %+v", got)
 	}
@@ -154,14 +154,14 @@ func TestAPrintedCaptureThatDidNotFinishFails(t *testing.T) {
 		{"FortiOS, a row lost", "acme-forti", strings.Replace(fortiDump, "0x0010", "0x0011", 1), "a row is missing"},
 		{"FortiOS, a row garbled", "acme-forti", strings.Replace(fortiDump, "0a6d 10a3 \t", "0a6d 10a3 ", 1) + "0x0000\t zz", "could not be read"},
 	} {
-		got, _ := printing(t, c.device, StartRequest{Interface: "eth0", DurationSec: 1}, vedge(c.out))
+		got, _ := printing(t, c.device, StartRequest{Login: testLogin, Interface: "eth0", DurationSec: 1}, vedge(c.out))
 		if got.Status != StatusFailed || !strings.Contains(got.Error, c.reason) {
 			t.Errorf("%s: %s %q, want %q", c.name, got.Status, got.Error, c.reason)
 		}
 	}
 	// A quiet interface is an answer, not a failure.
 	for device, out := range map[string]string{"acme-forti": quiet, "acme-vedge": "^C\n0 packets captured\n0 packets received by filter\n"} {
-		if got, _ := printing(t, device, StartRequest{Interface: "eth0", DurationSec: 1}, vedge(out)); got.Status != StatusStored || got.Packets != 0 {
+		if got, _ := printing(t, device, StartRequest{Login: testLogin, Interface: "eth0", DurationSec: 1}, vedge(out)); got.Status != StatusStored || got.Packets != 0 {
 			t.Errorf("quiet %s: %s %d %q", device, got.Status, got.Packets, got.Error)
 		}
 	}
@@ -193,7 +193,7 @@ func TestInterfaceNamesOfTheCaptureCommand(t *testing.T) {
 
 func TestAnInterfaceThePlatformCannotCaptureIsRefusedAtTheStart(t *testing.T) {
 	fx := newFixture(t, nil)
-	w := fx.do(http.MethodPost, "/api/devices/acme-core/pcap", `{"interface":"Vlan10","duration_s":5}`)
+	w := fx.do(http.MethodPost, "/api/devices/acme-core/pcap", `{`+loginJSON+`,"interface":"Vlan10","duration_s":5}`)
 	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "cannot capture on that interface: Vlan10") {
 		t.Errorf("start = %d %s", w.Code, w.Body.String())
 	}

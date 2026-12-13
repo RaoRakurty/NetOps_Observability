@@ -1544,6 +1544,28 @@ groups:
             and for could not be unsealed, then follow the runbook.
           runbook: "docs/runbooks/device-ssh-credentials.md#6-saved-logins-cannot-be-read"
 
+      # The login can be read, but the devices no longer accept it. Judged on
+      # each device's last answer, so one device that is retried every few
+      # minutes cannot raise it; a minority shows on the Config Drift page.
+      - alert: DevicesRefuseSavedLogin
+        expr: >-
+          sum(netops_device_sign_in_devices{result=~"refused|host_key"})
+          / sum(netops_device_sign_in_devices{result=~"ok|refused|host_key"}) > 0.5
+        for: 15m
+        labels: { severity: warning, layer: platform, tier: warning }
+        annotations:
+          summary: "Most devices refuse the login Correlix has saved for them"
+          description: >-
+            More than half of the devices Correlix signed in to over the
+            last day refused it at the last try: either the login was
+            rejected (netops_device_sign_in_devices, result refused) or the
+            device presented another SSH key than before (result host_key).
+            Configuration backup and sync, diagnostics, packet capture and
+            verification do not work on those devices. Usually a password
+            was changed on the network side. Devices that did not answer at
+            all are not counted here.
+          runbook: "docs/runbooks/device-ssh-credentials.md#7-devices-refuse-the-saved-login"
+
   # ============================================================================
   # parse-coverage (tracker 387 PR 14): a lane must never silently sit unparsed
   # again. The plan exists because syslog was 100 % `unparsed` and nothing noticed:

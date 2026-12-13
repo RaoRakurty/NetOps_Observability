@@ -149,9 +149,14 @@ test("Inventory → device → interface → capture → running → done → do
   await expect(page.getByText(/Shell metacharacters are not allowed/)).toHaveCount(0);
   await page.getByLabel("Max packets").fill("500");
   await expect(page.getByTestId("pcap-summary")).toContainText("GigabitEthernet2");
+  await page.getByLabel("Device username").fill("jdoe");
+  await page.getByLabel("Device password").fill("typed-secret");
   await page.getByRole("button", { name: /Start a packet capture on cEDGE-40/ }).click();
   await expect.poll(() => be.starts.length).toBe(1);
-  expect(be.starts[0]).toEqual({ interface: "GigabitEthernet2", duration_s: 15, max_packets: 500, filter: "host 10.0.0.1 and port 179" });
+  expect(be.starts[0]).toEqual({ login: { username: "jdoe", password: "typed-secret" }, interface: "GigabitEthernet2", duration_s: 15, max_packets: 500, filter: "host 10.0.0.1 and port 179" });
+
+  // The password is gone from the page once the capture runs.
+  await expect(page.getByLabel("Device password")).toHaveValue("");
 
   // Running: the live card, the form paused.
   const live = page.getByTestId("pcap-live");
@@ -165,7 +170,7 @@ test("Inventory → device → interface → capture → running → done → do
   await expect(live).toBeHidden({ timeout: 15_000 });
   const pollsAtDone = be.polls;
   const history = page.getByTestId("pcap-history");
-  const download = history.getByRole("button", { name: `Download capture ${NEW_ID} (64.0 KB)` });
+  const download = history.getByRole("button", { name: `Open in Wireshark: capture ${NEW_ID} (64.0 KB)` });
   await expect(download).toBeVisible();
   const [file] = await Promise.all([page.waitForEvent("download"), download.click()]);
   expect(file.suggestedFilename()).toBe(`dev-1-${NEW_ID}.pcap`);
@@ -181,7 +186,7 @@ test("a vEdge capture is a text file, and the form says so first", async ({ page
   await openDevice(page, "vEdge-41");
   await page.getByRole("tab", { name: "Capture" }).click();
   await expect(page.getByTestId("pcap-text-only")).toContainText("text file (.txt)", { timeout: 30_000 });
-  const download = page.getByTestId("pcap-history").getByRole("button", { name: /Download capture/ });
+  const download = page.getByTestId("pcap-history").getByRole("button", { name: /^Download .txt: capture/ });
   await expect(download).toHaveText("Download .txt");
   const [file] = await Promise.all([page.waitForEvent("download"), download.click()]);
   expect(file.suggestedFilename()).toBe(`dev-2-${OLD.capture_id}.txt`);

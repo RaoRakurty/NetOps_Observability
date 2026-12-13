@@ -187,7 +187,7 @@ func TestPcapHonoursTheOperatorVisibilityRestriction(t *testing.T) {
 	// operator cannot start a fresh capture on an estate it may not read.
 	w := httptest.NewRecorder()
 	if !f.s.pcapAPI.ServeDeviceSubroute(w,
-		req(http.MethodPost, "/api/devices/acme-core/pcap", `{"interface":"Ethernet1/1"}`, scoped)) {
+		req(http.MethodPost, "/api/devices/acme-core/pcap", `{"login":{"username":"jdoe","password":"typed-secret-1"},"interface":"Ethernet1/1"}`, scoped)) {
 		t.Fatal("the pcap subtree did not claim the start route")
 	}
 	if w.Code != http.StatusNotFound {

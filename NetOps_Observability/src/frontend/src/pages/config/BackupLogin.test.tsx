@@ -40,7 +40,7 @@ describe("BackupLogin", () => {
     configBackupLogin.mockResolvedValue(NONE);
     configSetBackupLogin.mockResolvedValue(SET);
     render(<BackupLogin />);
-    expect(await screen.findByText("No login is set, so Correlix cannot back up, diagnose or capture on any device yet.")).toBeTruthy();
+    expect(await screen.findByText("No login is set, so Correlix cannot back up or diagnose any device yet.")).toBeTruthy();
     expect(screen.getByText("No login")).toBeTruthy();
 
     const save = screen.getByRole("button", { name: "Save login" }) as HTMLButtonElement;

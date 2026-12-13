@@ -239,12 +239,13 @@ directory is the ONLY copy of a captured config: include it in the backup
 job (`scripts/backup.sh` covers `data/`).
 
 **On-demand packet capture.** A bounded, operator-triggered `tcpdump` over
-the same read-only SSH gateway, sealed at rest, with the same two
-preconditions as config backup. Its duration and size ceilings are HARD CAPS
+the same read-only SSH gateway, sealed at rest. It needs the same
+active sealing as config backup, and no saved login: each user types their own
+device login for each capture. Its duration and size ceilings are HARD CAPS
 in code and deliberately have no env knob — a setting that could raise "max
 capture duration" to an hour would be the unbounded capture the design
 forbids, wearing a config file. Only retention (`PCAP_KEEP`, default `20` per
-device) is tunable; it logs in with the same device login as config backup. The sealed captures live in
+device) is tunable. The sealed captures live in
 their own `0700` api-owned bind mount, `data/pcap`; budget up to 25 MiB per
 capture x `PCAP_KEEP` x devices in the worst case, and remember a capture can
 contain payload bytes — treat that directory as sensitive.

@@ -126,10 +126,10 @@ type Gateway interface {
 	Fetch(ctx context.Context, dev Device, remotePath string, maxBytes int64) ([]byte, error)
 }
 
-// HoldingGateway is the OPTIONAL capability of a Gateway to run a whole capture
-// on one connection.
-type HoldingGateway interface {
-	Hold() HeldGateway
+// Connector opens the one connection a whole capture runs on, with the login
+// the user typed for it.
+type Connector interface {
+	Hold(login Credential) HeldGateway
 }
 
 // HeldGateway is a Gateway for one capture on one device, used by one goroutine.
@@ -145,6 +145,8 @@ type StartRequest struct {
 	DurationSec int
 	MaxPackets  int
 	Filter      string
+	// Login is used for this capture only, and never recorded.
+	Login Credential
 }
 
 // Deps are the module's injected collaborators (§5). Every field is REQUIRED
@@ -158,7 +160,7 @@ type Deps struct {
 	// for a foreign id too. Required.
 	LookupDevice func(deviceID string) (Device, bool)
 	// Gateway runs the capture commands. Required.
-	Gateway Gateway
+	Gateway Connector
 	// Commands is the per-vendor command table. Required.
 	Commands CommandTable
 	// Sealer is the platform sealing mechanism. Required.
@@ -182,9 +184,6 @@ type Deps struct {
 	// "payload moved off this device at this instant" is exactly the audit
 	// question a capture has to be able to answer. Optional.
 	AuditRuntime func(tenant, deviceID, action string, detail map[string]any)
-	// LoginSource says which saved device login a capture signs in with (a label,
-	// never the login). Optional; the records omit it when nil.
-	LoginSource func(dev Device) string
 	// WriteJSON / WriteError are the platform's response writers. Required.
 	WriteJSON  func(w http.ResponseWriter, status int, body any)
 	WriteError func(w http.ResponseWriter, status int, err error)
@@ -353,6 +352,11 @@ func (m *Manager) Start(ctx context.Context, p Principal, dev Device, req StartR
 		return Capture{}, ErrFilterUnsupported
 	}
 
+	if err := req.Login.check(); err != nil {
+		m.deps.Metrics.RecordRun(OutcomeRefused)
+		return Capture{}, err
+	}
+
 	owner := NormTenant(dev.TenantID)
 	// Durable half of the one-at-a-time gate. It is DEFAULT-CLOSED: a store read
 	// that fails does not get to quietly disable the gate (§3 zero trust, §10 no
@@ -408,7 +412,7 @@ func (m *Manager) Start(ctx context.Context, p Principal, dev Device, req StartR
 	m.deps.Metrics.SetActive(1)
 
 	scope := Principal{Tenant: owner, Cross: false, Subject: p.Subject}
-	body := func() { m.run(scope, dev, rec, bounds) }
+	body := func() { m.run(scope, dev, rec, bounds, req.Login) }
 	if m.deps.Run != nil {
 		m.deps.Run(body)
 	} else {
@@ -444,7 +448,7 @@ func (m *Manager) release(deviceID string) {
 // run is the capture body: start → wait the bound → stop → fetch → seal → store,
 // with cleanup on EVERY exit path. It never returns an error to a caller (there
 // is none by then); every failure is stored on the row and counted.
-func (m *Manager) run(scope Principal, dev Device, rec Capture, bounds Bounds) {
+func (m *Manager) run(scope Principal, dev Device, rec Capture, bounds Bounds, login Credential) {
 	defer m.release(dev.ID)
 	defer m.deps.Metrics.SetActive(-1)
 
@@ -463,12 +467,8 @@ func (m *Manager) run(scope Principal, dev Device, rec Capture, bounds Bounds) {
 		m.fail(ctx, scope, rec, err)
 		return
 	}
-	gw := m.deps.Gateway
-	if hg, ok := gw.(HoldingGateway); ok {
-		held := hg.Hold()
-		defer held.Close()
-		gw = held
-	}
+	gw := m.deps.Gateway.Hold(login)
+	defer gw.Close()
 	if set.VPNCmd != "" {
 		if req.VPN, err = readVPN(ctx, gw, dev, set.VPNCmd, req.Interface); err == nil {
 			set, err = m.deps.Commands.For(dev.Platform(), req)

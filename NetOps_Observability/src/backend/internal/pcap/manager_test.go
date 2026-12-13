@@ -27,14 +27,14 @@ func TestGuardrailsRefuseOutOfBoundRequests(t *testing.T) {
 		req  StartRequest
 		want string
 	}{
-		{"duration over the cap", StartRequest{Interface: "Ethernet1/1", DurationSec: MaxDurationSeconds + 1}, "duration_s"},
-		{"duration far over the cap", StartRequest{Interface: "Ethernet1/1", DurationSec: 3600}, "duration_s"},
-		{"negative duration", StartRequest{Interface: "Ethernet1/1", DurationSec: -1}, "duration_s"},
-		{"packets over the cap", StartRequest{Interface: "Ethernet1/1", MaxPackets: MaxPackets + 1}, "max_packets"},
-		{"negative packets", StartRequest{Interface: "Ethernet1/1", MaxPackets: -5}, "max_packets"},
+		{"duration over the cap", StartRequest{Login: testLogin, Interface: "Ethernet1/1", DurationSec: MaxDurationSeconds + 1}, "duration_s"},
+		{"duration far over the cap", StartRequest{Login: testLogin, Interface: "Ethernet1/1", DurationSec: 3600}, "duration_s"},
+		{"negative duration", StartRequest{Login: testLogin, Interface: "Ethernet1/1", DurationSec: -1}, "duration_s"},
+		{"packets over the cap", StartRequest{Login: testLogin, Interface: "Ethernet1/1", MaxPackets: MaxPackets + 1}, "max_packets"},
+		{"negative packets", StartRequest{Login: testLogin, Interface: "Ethernet1/1", MaxPackets: -5}, "max_packets"},
 		{"no interface", StartRequest{}, "interface"},
-		{"hostile interface", StartRequest{Interface: "eth0; reboot"}, "interface"},
-		{"hostile filter", StartRequest{Interface: "Ethernet1/1", Filter: "host 1.2.3.4; reload"}, "filter"},
+		{"hostile interface", StartRequest{Login: testLogin, Interface: "eth0; reboot"}, "interface"},
+		{"hostile filter", StartRequest{Login: testLogin, Interface: "Ethernet1/1", Filter: "host 1.2.3.4; reload"}, "filter"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			fx := newFixture(t, nil)
@@ -57,7 +57,7 @@ func TestGuardrailsRefuseOutOfBoundRequests(t *testing.T) {
 
 func TestGuardrailsAcceptTheBoundaryValues(t *testing.T) {
 	fx := newFixture(t, nil)
-	b, err := CheckBounds(StartRequest{Interface: "Ethernet1/1", DurationSec: MaxDurationSeconds, MaxPackets: MaxPackets})
+	b, err := CheckBounds(StartRequest{Login: testLogin, Interface: "Ethernet1/1", DurationSec: MaxDurationSeconds, MaxPackets: MaxPackets})
 	if err != nil {
 		t.Fatalf("the exact bound was refused: %v", err)
 	}
@@ -65,7 +65,7 @@ func TestGuardrailsAcceptTheBoundaryValues(t *testing.T) {
 		t.Fatalf("bounds = %+v, want the caps", b)
 	}
 	// Unset fields take the small defaults the design asks for, not the caps.
-	b, err = CheckBounds(StartRequest{Interface: "Ethernet1/1"})
+	b, err = CheckBounds(StartRequest{Login: testLogin, Interface: "Ethernet1/1"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +79,7 @@ func TestByteCapRefusesAnOversizedCapture(t *testing.T) {
 	fx := newFixture(t, nil)
 	fx.gw.oversize = true
 	rec, err := fx.mgr.Start(context.Background(), fx.principal, fx.devices["acme-core"],
-		StartRequest{Interface: "Ethernet1/1", DurationSec: 1}, "a@acme")
+		StartRequest{Login: testLogin, Interface: "Ethernet1/1", DurationSec: 1}, "a@acme")
 	if err != nil {
 		t.Fatalf("Start = %v", err)
 	}
@@ -103,12 +103,12 @@ func TestOneCapturePerDeviceAtATime(t *testing.T) {
 	// runner is made a no-op so the first capture stays in flight.
 	fx := newFixture(t, func(d *Deps) { d.Run = func(func()) {} })
 	first, err := fx.mgr.Start(context.Background(), fx.principal, fx.devices["acme-core"],
-		StartRequest{Interface: "Ethernet1/1", DurationSec: 5}, "a@acme")
+		StartRequest{Login: testLogin, Interface: "Ethernet1/1", DurationSec: 5}, "a@acme")
 	if err != nil {
 		t.Fatalf("first Start = %v", err)
 	}
 	_, err = fx.mgr.Start(context.Background(), fx.principal, fx.devices["acme-core"],
-		StartRequest{Interface: "Ethernet1/2", DurationSec: 5}, "a@acme")
+		StartRequest{Login: testLogin, Interface: "Ethernet1/2", DurationSec: 5}, "a@acme")
 	if !errors.Is(err, ErrInFlight) {
 		t.Fatalf("second Start = %v, want ErrInFlight", err)
 	}
@@ -117,7 +117,7 @@ func TestOneCapturePerDeviceAtATime(t *testing.T) {
 	}
 	// A DIFFERENT device is unaffected — the gate is per-device, not global.
 	if _, err := fx.mgr.Start(context.Background(), fx.principal, fx.devices["acme-iosxe"],
-		StartRequest{Interface: "GigabitEthernet0/0/1", DurationSec: 5}, "a@acme"); err != nil {
+		StartRequest{Login: testLogin, Interface: "GigabitEthernet0/0/1", DurationSec: 5}, "a@acme"); err != nil {
 		t.Fatalf("a second DEVICE was refused: %v", err)
 	}
 	_ = first
@@ -138,7 +138,7 @@ func TestAnExpiredRunningRowDoesNotWedgeTheDeviceForever(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := fx.mgr.Start(ctx, fx.principal, fx.devices["acme-core"],
-		StartRequest{Interface: "Ethernet1/1", DurationSec: 1}, "a@acme"); err != nil {
+		StartRequest{Login: testLogin, Interface: "Ethernet1/1", DurationSec: 1}, "a@acme"); err != nil {
 		t.Fatalf("an EXPIRED running row still blocked the device: %v", err)
 	}
 
@@ -150,14 +150,14 @@ func TestAnExpiredRunningRowDoesNotWedgeTheDeviceForever(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := fx2.mgr.Start(ctx, fx2.principal, fx2.devices["acme-core"],
-		StartRequest{Interface: "Ethernet1/1", DurationSec: 1}, "a@acme"); !errors.Is(err, ErrInFlight) {
+		StartRequest{Login: testLogin, Interface: "Ethernet1/1", DurationSec: 1}, "a@acme"); !errors.Is(err, ErrInFlight) {
 		t.Fatalf("a LIVE running row did not block the device: %v", err)
 	}
 }
 
 func TestOneCaptureAtATimeAt409OverHTTP(t *testing.T) {
 	fx := newFixture(t, func(d *Deps) { d.Run = func(func()) {} })
-	w := fx.do(http.MethodPost, "/api/devices/acme-core/pcap", `{"interface":"Ethernet1/1","duration_s":5}`)
+	w := fx.do(http.MethodPost, "/api/devices/acme-core/pcap", `{`+loginJSON+`,"interface":"Ethernet1/1","duration_s":5}`)
 	if w.Code != http.StatusAccepted {
 		t.Fatalf("first POST = %d (%s)", w.Code, w.Body.String())
 	}
@@ -172,7 +172,7 @@ func TestOneCaptureAtATimeAt409OverHTTP(t *testing.T) {
 	if accepted.Status != StatusRunning || !ValidateCaptureID(accepted.CaptureID) || accepted.ExpiresAt == "" {
 		t.Fatalf("202 body = %+v, want {capture_id, status running, expires_at}", accepted)
 	}
-	w = fx.do(http.MethodPost, "/api/devices/acme-core/pcap", `{"interface":"Ethernet1/1","duration_s":5}`)
+	w = fx.do(http.MethodPost, "/api/devices/acme-core/pcap", `{`+loginJSON+`,"interface":"Ethernet1/1","duration_s":5}`)
 	if w.Code != http.StatusConflict {
 		t.Fatalf("second POST = %d, want 409 (%s)", w.Code, w.Body.String())
 	}
@@ -181,11 +181,11 @@ func TestOneCaptureAtATimeAt409OverHTTP(t *testing.T) {
 func TestGuardrailBreachIsA400WithTheReason(t *testing.T) {
 	fx := newFixture(t, nil)
 	for _, body := range []string{
-		`{"interface":"Ethernet1/1","duration_s":600}`,
-		`{"interface":"Ethernet1/1","max_packets":999999}`,
-		`{"interface":"eth0; reboot"}`,
-		`{"interface":"Ethernet1/1","filter":"host 1.2.3.4; reload"}`,
-		`{"interface":"Ethernet1/1","tenant_id":"globex"}`, // unknown field, rejected not ignored
+		`{` + loginJSON + `,"interface":"Ethernet1/1","duration_s":600}`,
+		`{` + loginJSON + `,"interface":"Ethernet1/1","max_packets":999999}`,
+		`{` + loginJSON + `,"interface":"eth0; reboot"}`,
+		`{` + loginJSON + `,"interface":"Ethernet1/1","filter":"host 1.2.3.4; reload"}`,
+		`{` + loginJSON + `,"interface":"Ethernet1/1","tenant_id":"globex"}`, // unknown field, rejected not ignored
 	} {
 		w := fx.do(http.MethodPost, "/api/devices/acme-core/pcap", body)
 		if w.Code != http.StatusBadRequest {
@@ -200,12 +200,12 @@ func TestGuardrailBreachIsA400WithTheReason(t *testing.T) {
 func TestUnsupportedFilterAndPlatformAreHonestRefusals(t *testing.T) {
 	fx := newFixture(t, nil)
 	// IOS-XE cannot express a filter: refuse rather than capture wider than asked.
-	w := fx.do(http.MethodPost, "/api/devices/acme-iosxe/pcap", `{"interface":"GigabitEthernet0/0/1","filter":"host 10.1.2.3"}`)
+	w := fx.do(http.MethodPost, "/api/devices/acme-iosxe/pcap", `{`+loginJSON+`,"interface":"GigabitEthernet0/0/1","filter":"host 10.1.2.3"}`)
 	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "cannot apply a capture filter") {
 		t.Fatalf("filtered IOS-XE = %d (%s)", w.Code, w.Body.String())
 	}
 	// An unknown platform is refused, not guessed at.
-	w = fx.do(http.MethodPost, "/api/devices/acme-mystery/pcap", `{"interface":"eth0"}`)
+	w = fx.do(http.MethodPost, "/api/devices/acme-mystery/pcap", `{`+loginJSON+`,"interface":"eth0"}`)
 	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "no packet-capture command set") {
 		t.Fatalf("unknown platform = %d (%s)", w.Code, w.Body.String())
 	}
@@ -217,7 +217,7 @@ func TestUnsupportedFilterAndPlatformAreHonestRefusals(t *testing.T) {
 func TestSuccessfulCaptureIsSealedAtRestAndCleanedUp(t *testing.T) {
 	fx := newFixture(t, nil)
 	rec, err := fx.mgr.Start(context.Background(), fx.principal, fx.devices["acme-core"],
-		StartRequest{Interface: "Ethernet1/1", DurationSec: 1, Filter: "tcp and port 22"}, "a@acme")
+		StartRequest{Login: testLogin, Interface: "Ethernet1/1", DurationSec: 1, Filter: "tcp and port 22"}, "a@acme")
 	if err != nil {
 		t.Fatalf("Start = %v", err)
 	}
@@ -288,7 +288,7 @@ func TestSuccessfulCaptureIsSealedAtRestAndCleanedUp(t *testing.T) {
 func TestSealedBlobIsBoundToItsTenantAndDevice(t *testing.T) {
 	fx := newFixture(t, nil)
 	rec, err := fx.mgr.Start(context.Background(), fx.principal, fx.devices["acme-core"],
-		StartRequest{Interface: "Ethernet1/1", DurationSec: 1}, "a@acme")
+		StartRequest{Login: testLogin, Interface: "Ethernet1/1", DurationSec: 1}, "a@acme")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -351,7 +351,7 @@ func TestRetentionPrunesOldestAndDeletesBlobs(t *testing.T) {
 	for i := 0; i < 4; i++ {
 		fx.now = fx.now.Add(time.Minute)
 		rec, err := fx.mgr.Start(ctx, fx.principal, fx.devices["acme-core"],
-			StartRequest{Interface: "Ethernet1/1", DurationSec: 1}, "a@acme")
+			StartRequest{Login: testLogin, Interface: "Ethernet1/1", DurationSec: 1}, "a@acme")
 		if err != nil {
 			t.Fatalf("start %d: %v", i, err)
 		}
@@ -396,7 +396,7 @@ func TestTheDeviceFetchIsAuditedSeparatelyFromTheStart(t *testing.T) {
 		}
 	})
 	if _, err := fx.mgr.Start(context.Background(), fx.principal, fx.devices["acme-core"],
-		StartRequest{Interface: "Ethernet1/1", DurationSec: 1, Filter: "tcp and port 22"}, "a@acme"); err != nil {
+		StartRequest{Login: testLogin, Interface: "Ethernet1/1", DurationSec: 1, Filter: "tcp and port 22"}, "a@acme"); err != nil {
 		t.Fatal(err)
 	}
 	if len(runtime) != 1 {
@@ -427,7 +427,7 @@ func TestTheDeviceFetchIsAuditedSeparatelyFromTheStart(t *testing.T) {
 	})
 	fx2.gw.fetchErr = errors.New("device unreachable")
 	if _, err := fx2.mgr.Start(context.Background(), fx2.principal, fx2.devices["acme-core"],
-		StartRequest{Interface: "Ethernet1/1", DurationSec: 1}, "a@acme"); err != nil {
+		StartRequest{Login: testLogin, Interface: "Ethernet1/1", DurationSec: 1}, "a@acme"); err != nil {
 		t.Fatal(err)
 	}
 	if len(failed) != 1 || failed[0]["actor"] != "a@acme" || failed[0]["interface"] != "Ethernet1/1" || failed[0]["reason"] == "" {
@@ -438,7 +438,7 @@ func TestTheDeviceFetchIsAuditedSeparatelyFromTheStart(t *testing.T) {
 func TestMetricsCoverTheDocumentedSeries(t *testing.T) {
 	fx := newFixture(t, nil)
 	if _, err := fx.mgr.Start(context.Background(), fx.principal, fx.devices["acme-core"],
-		StartRequest{Interface: "Ethernet1/1", DurationSec: 1}, "a@acme"); err != nil {
+		StartRequest{Login: testLogin, Interface: "Ethernet1/1", DurationSec: 1}, "a@acme"); err != nil {
 		t.Fatal(err)
 	}
 	var b strings.Builder
@@ -479,7 +479,7 @@ func TestCaptureOutageDoesNotDestroyStoredCaptures(t *testing.T) {
 	for i := 0; i < 3; i++ {
 		fx.now = fx.now.Add(time.Minute)
 		rec, err := fx.mgr.Start(ctx, fx.principal, dev,
-			StartRequest{Interface: "Ethernet1/1", DurationSec: 1}, "a@acme")
+			StartRequest{Login: testLogin, Interface: "Ethernet1/1", DurationSec: 1}, "a@acme")
 		if err != nil {
 			t.Fatalf("capture %d: %v", i, err)
 		}
@@ -498,7 +498,7 @@ func TestCaptureOutageDoesNotDestroyStoredCaptures(t *testing.T) {
 	for i := 0; i < 30; i++ {
 		fx.now = fx.now.Add(time.Minute)
 		rec, err := fx.mgr.Start(ctx, fx.principal, dev,
-			StartRequest{Interface: "Ethernet1/1", DurationSec: 1}, "a@acme")
+			StartRequest{Login: testLogin, Interface: "Ethernet1/1", DurationSec: 1}, "a@acme")
 		if err != nil {
 			t.Fatalf("attempt %d was refused before it reached the device: %v", i, err)
 		}
@@ -517,7 +517,7 @@ func TestCaptureOutageDoesNotDestroyStoredCaptures(t *testing.T) {
 	fx.gw.execErr = nil
 	fx.now = fx.now.Add(time.Minute)
 	rec, err := fx.mgr.Start(ctx, fx.principal, dev,
-		StartRequest{Interface: "Ethernet1/1", DurationSec: 1}, "a@acme")
+		StartRequest{Login: testLogin, Interface: "Ethernet1/1", DurationSec: 1}, "a@acme")
 	if err != nil {
 		t.Fatalf("recovery capture: %v", err)
 	}
@@ -574,7 +574,7 @@ func TestFailedCapturesArePrunedWhileTheDeviceIsStillDown(t *testing.T) {
 	for i := 0; i < 4*maxFailedCaptures; i++ {
 		fx.now = fx.now.Add(time.Minute)
 		if _, err := fx.mgr.Start(ctx, fx.principal, fx.devices["acme-core"],
-			StartRequest{Interface: "Ethernet1/1", DurationSec: 1}, "a@acme"); err != nil {
+			StartRequest{Login: testLogin, Interface: "Ethernet1/1", DurationSec: 1}, "a@acme"); err != nil {
 			t.Fatalf("attempt %d: %v", i, err)
 		}
 	}
@@ -645,6 +645,8 @@ type ctxGateway struct {
 	mu  sync.Mutex
 	ctx context.Context
 }
+
+func (g *ctxGateway) Hold(Credential) HeldGateway { return g }
 
 // Fetch is the recording point on purpose. The cleanup commands run through
 // Exec with their OWN short context (that is the pattern this defect should
@@ -732,7 +734,7 @@ func TestTheStoredCaptureWriteDoesNotInheritTheDeviceContext(t *testing.T) {
 	})
 
 	rec, err := f.mgr.Start(context.Background(), f.principal, f.devices["acme-core"],
-		StartRequest{Interface: "Ethernet1/1", DurationSec: 1}, "a@acme")
+		StartRequest{Login: testLogin, Interface: "Ethernet1/1", DurationSec: 1}, "a@acme")
 	if err != nil {
 		t.Fatalf("Start = %v", err)
 	}

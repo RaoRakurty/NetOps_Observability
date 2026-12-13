@@ -128,6 +128,14 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### 2026-12
 
+#### Packet capture asks for the user's own device login (owner, 2026-12-13)
+- `POST /api/devices/{id}/pcap` requires `login` (`username` with `password` or `key` + `passphrase`); without
+  it the answer is 400. The login stays in memory for that capture and its cleanup, and is never stored, logged
+  or returned. The audit record's `device_login` is now the device username.
+- Captures no longer use the saved device login, and `PCAP_SSH_USER`, `PCAP_SSH_PASSWORD` and `PCAP_SSH_KEY`
+  are removed; a value left in `.env` is ignored.
+- A login the device rejects is offered once per capture, also not again for the cleanup: repeats lock accounts.
+
 #### An alarm when saved device logins cannot be read (2026-12-13)
 - New gauges `netops_device_login_store_up`, `netops_device_logins_saved` and
   `netops_device_logins_unreadable`, worked out on each scrape by opening every saved login. Counts
@@ -135,9 +143,31 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 - New alert `DeviceLoginsUnreadable` after 10 minutes, and a new required deploy check, **Q13**.
   Before this, an API that could read no login at all passed every check.
 
+#### An alert when devices stop accepting the saved login (2026-12-13)
+
+- Every sign-in with a saved device login is counted by result (`netops_device_sign_ins_total`), and each device
+  by its last answer (`netops_device_sign_in_devices`). No tenant or device name is in the metrics.
+- New alert **DevicesRefuseSavedLogin**: more than half of the devices reject the login or present another SSH
+  key for 15 minutes. Before, a password changed on the network showed only when a backup was missing.
+
+#### The rights a packet capture needs are documented (2026-12-13)
+
+- The guides said a read-only login is enough for packet capture. On most platforms it is not; the capture guide lists what each one needs, with the vendors' documentation as the source.
+
 #### Iris action settings keep an early click (2026-12-13)
 
 - A change made in the first moment after the settings appeared was undone when the form finished loading.
+
+#### A capture's button says Open in Wireshark (owner, 2026-12-13)
+- The finished capture shows **Open in Wireshark** with a capture-file icon; the guide explains how to have the
+  computer open it directly. The icon is ours: the Wireshark fin is a registered trademark.
+
+#### The deployment check raises two false alarms less (2026-12-13)
+- **Q3** failed on any three rising lag samples, even a second's worth of events. It now fails only when the lag
+  is also more than the engine read while it was sampled; an engine that reads nothing still fails on any growth.
+- **Q12** gave its probe containers one name, so a slow probe made the next ones collide and the check said the
+  front door refused a client. Names are now unique, a probe that did not run is tried again, and then reported
+  as not judged, which still does not qualify.
 
 #### Packet capture uses the interface name each platform expects (2026-12-13)
 
@@ -272,8 +302,8 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
   person and is no longer marked `deny`.
 - **Grafana and NetBox.** nginx passes the page being opened to the gate (`X-Original-URI`), which
   records page loads only, once a minute per person and tool.
-- **Packet capture.** A failed capture is recorded with who asked; start and diagnostics records say which
-  saved device login was used.
+- **Packet capture.** A failed capture is recorded with who asked; start records say which device
+  username was used, diagnostics records which saved login.
 - **Old and new values.** Changes to users, roles, security settings, device logins, the sync interval
   and the tenant settings carry `detail.changes` (`internal/audit/change.go`): one entry per field, bounded.
   Call sites pass a view built for the trail, and a field named as a secret is never shown.
@@ -286,10 +316,10 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 #### Device logins — one login set in the product for every SSH feature (owner 2026-12-07, 2026-12-13)
 - **Administration → Discovery → Device Logins.** Config backup and sync, protocol diagnostics, TAC
-  collect, the Iris state battery, packet capture, advisory show checks and the OS probe resolve their
+  collect, the Iris state battery, advisory show checks and the OS probe resolve their
   SSH login there: the device owner tenant's login, then the platform default, then the feature's env
   variables (support break-glass only), otherwise refused with the page to go to.
-- **No login prompt when a signed-in user starts a capture or a collection** (owner 2026-12-13): the
+- **No login prompt when a signed-in user starts a collection** (owner 2026-12-13): the
   Correlix session identifies the person and the audit log records the act.
 - **Automatic backups run.** The first scheduled check is about 3 minutes after start, not a full
   interval later; only devices that are due are backed up; a failed device is retried sooner.

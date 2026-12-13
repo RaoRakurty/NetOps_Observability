@@ -102,6 +102,10 @@ var (
 	// capture command bound. Guessing a capture command at a live router is the
 	// "invent an API" failure mode §7 forbids.
 	ErrNoPlatform = errors.New("no packet-capture command set is bound for this device's platform")
+	// ErrLoginRequired: a capture signs in as the person who starts it.
+	ErrLoginRequired = errors.New("your device login is needed for a packet capture")
+	// ErrLoginRefused: the device rejected the login that was typed.
+	ErrLoginRefused = errors.New("the device rejected the login (wrong username, password or key)")
 	// ErrInterfaceUnsupported is returned when the platform's capture command has
 	// no name for the interface.
 	ErrInterfaceUnsupported = errors.New("this platform cannot capture on that interface")

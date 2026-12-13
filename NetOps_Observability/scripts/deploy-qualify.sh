@@ -1575,7 +1575,18 @@ fi
 # "Lag exists" proves nothing; a frozen or climbing lag is the signature of a
 # consumer that joined and then stopped making progress. Sample repeatedly and
 # fail only on a STRICTLY increasing series (a flat or falling series is fine,
-# and so is a legitimately idle 0).
+# and so is a legitimately idle 0) that is also more than the engine read while
+# we watched: three rising samples of a second's worth of events are noise
+# (2026-12-13: 21, 59, 92 at 50 events/s), while an engine that reads nothing
+# fails on any growth.
+q3_judge() {  # $1 = "lag lag …", $2 = events read between first and last sample ('' = unknown)
+  awk -v s="$1" -v moved="$2" 'BEGIN {
+    n = split(s, a, " ");
+    for (i = 2; i <= n; i++) if (!(a[i] + 0 > a[i-1] + 0)) { print "PASS not strictly increasing"; exit }
+    if (moved != "" && a[n] + 0 <= moved + 0) { print "PASS rising, but less than the " moved + 0 " events it read meanwhile"; exit }
+    print "FAIL" }'
+}
+Q3_OFFSET_EXPR='sum(kafka_consumergroup_current_offset{consumergroup="netops-correlation"})'
 Q3_EXPR='sum(kafka_consumergroup_lag_sum{consumergroup="netops-correlation"})'
 if [ "$METRICS_OK" -eq 0 ]; then
   record SKIP REQUIRED "Q3 correlation lag draining" "$VICTORIA_SKIP_REASON"
@@ -1585,6 +1596,7 @@ else
   lag_samples=''
   lag_err=''
   taken=0
+  q3_from="$(vm_scalar "$Q3_OFFSET_EXPR" 2>&1)" && is_num "$q3_from" || q3_from=''
   while [ "$taken" -lt "$LAG_SAMPLES" ]; do
     if s="$(vm_scalar "$Q3_EXPR" 2>&1)" && is_num "$s"; then
       lag_samples="${lag_samples:+$lag_samples }$s"
@@ -1621,16 +1633,18 @@ else
   else
     lag_first="${lag_samples%% *}"
     lag_last="${lag_samples##* }"
-    if awk -v s="$lag_samples" 'BEGIN {
-          n = split(s, a, " ");
-          if (n < 2) exit 1;
-          for (i = 2; i <= n; i++) if (!(a[i] + 0 > a[i-1] + 0)) exit 1;
-          exit 0 }'; then
+    q3_to="$(vm_scalar "$Q3_OFFSET_EXPR" 2>&1)" && is_num "$q3_to" || q3_to=''
+    q3_moved=''
+    if [ -n "$q3_from" ] && [ -n "$q3_to" ]; then
+      q3_moved="$(awk -v a="$q3_from" -v b="$q3_to" 'BEGIN { printf "%.0f", b - a }')"
+    fi
+    q3_verdict="$(q3_judge "$lag_samples" "$q3_moved")"
+    if [ "$q3_verdict" = FAIL ]; then
       record FAIL REQUIRED "Q3 correlation lag draining" \
-        "lag is STRICTLY INCREASING across $taken samples: [$lag_samples] (first=$lag_first last=$lag_last). The engine is falling behind, not draining."
+        "lag is STRICTLY INCREASING across $taken samples: [$lag_samples] (first=$lag_first last=$lag_last). It read ${q3_moved:-an unknown number of} events meanwhile. The engine is falling behind, not draining."
     else
       record PASS REQUIRED "Q3 correlation lag draining" \
-        "$taken samples, first=$lag_first last=$lag_last (not strictly increasing): [$lag_samples]"
+        "$taken samples, first=$lag_first last=$lag_last (${q3_verdict#PASS }): [$lag_samples]"
     fi
   fi
 fi
@@ -1878,11 +1892,15 @@ pq_group() {
 pq_judge() {  # $1 mode (hybrid|deferred|invalid), $2 hybrid leg, $3 classic leg, $4 tls12 leg
   local mode="$1" hyb="$2" cls="$3" t12="$4" legs
   legs="hybrid-only client: ${hyb#*:}; X25519-only client: ${cls#*:}; TLS 1.2 client: ${t12#*:}"
-  case "$cls" in ok:*) ;; *)
+  case "$cls" in ok:*|unrun:*) ;; *)
     printf 'FAIL REQUIRED\tthe front door REFUSED a classical-only TLS 1.3 client — hybrids must be preferred, never required. %s' "$legs"; return 0 ;;
   esac
-  case "$t12" in ok:*) ;; *)
+  case "$t12" in ok:*|unrun:*) ;; *)
     printf 'FAIL REQUIRED\tthe front door REFUSED a TLS 1.2 client. %s' "$legs"; return 0 ;;
+  esac
+  # A client that never ran says nothing about the front door.
+  case "$hyb $cls $t12" in *unrun:*)
+    printf 'SKIP REQUIRED\ta probe client did not finish, so the front door was not judged. Run this again. %s' "$legs"; return 0 ;;
   esac
   if [ "$mode" = deferred ]; then
     case "$hyb" in
@@ -1914,7 +1932,6 @@ pq_openssl_ok() {
 
 PQ_IMAGE=''      # empty = the host's own openssl is the client
 PQ_TOOL_DESC=''
-PQ_SEQ=0
 # pq_openssl: run `openssl "$@"` with the resolved client, bounded. In an image
 # it is a NAMED throwaway container; if the bound fires, the docker CLI dies but
 # the container would not, so it is force-removed by name and the removal's
@@ -1925,8 +1942,9 @@ pq_openssl() {  # $1 = image ('' = host), $2 = bound seconds, rest = openssl arg
     out="$(bound "$(clamp "$secs")" openssl "$@" </dev/null 2>&1)" || rc=$?
     printf '%s' "$out"; return "$rc"
   fi
-  PQ_SEQ=$((PQ_SEQ + 1))
-  name="dq-pq-probe-$$-$PQ_SEQ"
+  # Every call runs in a $(…) subshell, so a counter would never advance: the
+  # subshell's own pid is what differs from probe to probe.
+  name="dq-pq-probe-$$-$BASHPID"
   out="$(bound "$(clamp "$secs")" docker run --rm --name "$name" --pull never --network host \
           --read-only --cap-drop ALL --security-opt no-new-privileges:true \
           --entrypoint openssl "$img" "$@" </dev/null 2>&1)" || rc=$?
@@ -1967,10 +1985,18 @@ pq_resolve_tool() {  # sets PQ_IMAGE / PQ_TOOL_DESC; returns 1 with PQ_TOOL_DESC
   return 1
 }
 
-pq_leg() {  # $1 target host:port, rest = s_client options -> "ok:<group>" | "fail:<reason>"
-  local target="$1" out; shift
-  out="$(pq_openssl "$PQ_IMAGE" 20 s_client -connect "$target" -servername localhost -brief "$@")" || :  # s_client exits 1 on a refused handshake; the transcript is the verdict, parsed below
-  pq_group "$out"
+pq_leg() {  # $1 target host:port, rest = s_client options -> "ok:<group>" | "fail:<reason>" | "unrun:<reason>"
+  local target="$1" out rc try; shift
+  for try in 1 2; do
+    rc=0
+    out="$(pq_openssl "$PQ_IMAGE" 20 s_client -connect "$target" -servername localhost -brief "$@")" || rc=$?
+    case "$rc" in
+      124|137) out="no answer in 20 s (try $try)" ;;
+      125|126|127) out="the client could not start (try $try): $(oneline "$out" 160)" ;;
+      *) pq_group "$out"; return 0 ;;  # s_client exits 1 on a refused handshake; the transcript is the verdict
+    esac
+  done
+  printf 'unrun:%s' "$out"
 }
 
 Q12_LABEL="Q12 TLS front door: post-quantum hybrid key exchange"

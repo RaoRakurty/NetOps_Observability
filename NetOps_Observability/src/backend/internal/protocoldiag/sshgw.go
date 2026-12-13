@@ -140,6 +140,8 @@ type SSHGateway struct {
 	// OnHostKey is an optional observability hook (first-seen pins are worth a
 	// log line). It never decides anything.
 	OnHostKey func(dev Device, fingerprint string, firstSeen bool)
+	// OnSignIn gets the outcome of every sign-in (nil when it worked). Optional.
+	OnSignIn func(dev Device, err error)
 }
 
 // Run implements Gateway. Output is BUFFERED and bounded by MaxOutputBytes; use
@@ -238,6 +240,11 @@ func (g *SSHGateway) connect(ctx context.Context, dev Device) (*devicessh.Conn, 
 		OnHostKey: func(fp string, firstSeen bool) {
 			if g.OnHostKey != nil {
 				g.OnHostKey(dev, fp, firstSeen)
+			}
+		},
+		OnSignIn: func(err error) {
+			if g.OnSignIn != nil {
+				g.OnSignIn(dev, err)
 			}
 		},
 	})

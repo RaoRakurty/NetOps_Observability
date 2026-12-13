@@ -80,6 +80,7 @@ func (s *server) verifySSHRun(ctx context.Context, dev models.Device, cred verif
 			PrivateKey: cred.PrivateKey, Passphrase: cred.Passphrase, Port: port},
 		HostKeys:    s.sshHosts.policy(deviceTenant(dev)),
 		DialTimeout: sshDialTimeout(),
+		OnSignIn:    func(err error) { s.signIns.Record(deviceTenant(dev), dev.ID, err) },
 	})
 	if err != nil {
 		for _, id := range ids {
