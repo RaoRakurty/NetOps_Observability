@@ -68,15 +68,57 @@ type SSHGateway struct {
 	OnHostKey func(dev Device, fingerprint string, firstSeen bool)
 }
 
-// Exec implements Gateway.
+// Exec implements Gateway on a connection of its own.
 func (g *SSHGateway) Exec(ctx context.Context, dev Device, command string, maxBytes int64) (string, error) {
-	conn, err := g.connect(ctx, dev)
-	if err != nil {
-		return "", err
+	h := g.Hold()
+	defer h.Close()
+	return h.Exec(ctx, dev, command, maxBytes)
+}
+
+// Fetch implements Gateway on a connection of its own.
+func (g *SSHGateway) Fetch(ctx context.Context, dev Device, remotePath string, maxBytes int64) ([]byte, error) {
+	h := g.Hold()
+	defer h.Close()
+	return h.Fetch(ctx, dev, remotePath, maxBytes)
+}
+
+// Hold implements HoldingGateway: one connection, opened on first use, for all
+// the commands of ONE capture on ONE device. Each used to sign in again, about
+// eight times per capture, and every sign-in is a line in the device's log and a
+// free VTY it has to have.
+func (g *SSHGateway) Hold() HeldGateway { return &heldConn{g: g} }
+
+// aliveAfter is how long a held connection may sit unused before it is checked,
+// and aliveWait how long the device has to answer.
+const (
+	aliveAfter = 5 * time.Second
+	aliveWait  = 3 * time.Second
+)
+
+type heldConn struct {
+	g    *SSHGateway
+	conn *devicessh.Conn
+	end  context.CancelFunc
+	used time.Time
+}
+
+// Close implements HeldGateway.
+func (h *heldConn) Close() {
+	if h.conn != nil {
+		h.conn.Close()
+		h.end()
+		h.conn = nil
 	}
-	defer conn.Close()
-	out := &devicessh.CapBuffer{Max: boundBytes(maxBytes, MaxControlOutputBytes)}
-	if err := conn.Exec(ctx, command, out, devicessh.ExecOptions{}); err != nil {
+}
+
+// Exec implements Gateway.
+func (h *heldConn) Exec(ctx context.Context, dev Device, command string, maxBytes int64) (string, error) {
+	var out *devicessh.CapBuffer
+	err := h.do(ctx, dev, func(c *devicessh.Conn) error {
+		out = &devicessh.CapBuffer{Max: boundBytes(maxBytes, MaxControlOutputBytes)}
+		return c.Exec(ctx, command, out, devicessh.ExecOptions{})
+	})
+	if err != nil {
 		return "", tooLarge(err)
 	}
 	return out.String(), nil
@@ -84,20 +126,69 @@ func (g *SSHGateway) Exec(ctx context.Context, dev Device, command string, maxBy
 
 // Fetch implements Gateway using SCP source mode. The path arrives through a
 // store row, so it is checked before anything is dialled (§3).
-func (g *SSHGateway) Fetch(ctx context.Context, dev Device, remotePath string, maxBytes int64) ([]byte, error) {
+func (h *heldConn) Fetch(ctx context.Context, dev Device, remotePath string, maxBytes int64) ([]byte, error) {
 	if err := devicessh.SafeRemotePath(remotePath); err != nil {
 		return nil, fmt.Errorf("pcap: %w", err)
 	}
-	conn, err := g.connect(ctx, dev)
-	if err != nil {
-		return nil, err
-	}
-	defer conn.Close()
-	data, err := conn.FetchSCP(ctx, remotePath, boundBytes(maxBytes, MaxBytes))
+	var data []byte
+	err := h.do(ctx, dev, func(c *devicessh.Conn) (err error) {
+		data, err = c.FetchSCP(ctx, remotePath, boundBytes(maxBytes, MaxBytes))
+		return err
+	})
 	if err != nil {
 		return nil, tooLarge(err)
 	}
 	return data, nil
+}
+
+// do runs op on the held connection. A device that closed it, or that accepts
+// one command per connection, gets a new one — but only when op certainly did
+// not run: a capture command is never sent twice on a guess.
+func (h *heldConn) do(ctx context.Context, dev Device, op func(*devicessh.Conn) error) error {
+	if h.conn != nil && time.Since(h.used) > aliveAfter {
+		actx, cancel := context.WithTimeout(ctx, aliveWait)
+		if !h.conn.Alive(actx) {
+			h.Close()
+		}
+		cancel()
+	}
+	reused := h.conn != nil
+	for {
+		if h.conn == nil {
+			if err := h.open(ctx, dev); err != nil {
+				return err
+			}
+		}
+		err := op(h.conn)
+		h.used = time.Now()
+		if err == nil || ctx.Err() != nil || !errors.Is(err, devicessh.ErrNotRun) {
+			return err
+		}
+		h.Close()
+		if !reused {
+			return err
+		}
+		reused = false
+	}
+}
+
+// open connects. The connection outlives ctx, because the cleanup that must run
+// after a capture ran out of time has a context of its own; ctx still bounds the
+// connecting, and Close ends the connection.
+func (h *heldConn) open(ctx context.Context, dev Device) error {
+	life, end := context.WithCancel(context.WithoutCancel(ctx))
+	stop := context.AfterFunc(ctx, end)
+	conn, err := h.g.connect(life, dev)
+	if !stop() && err == nil {
+		conn.Close()
+		err = ctx.Err()
+	}
+	if err != nil {
+		end()
+		return err
+	}
+	h.conn, h.end = conn, end
+	return nil
 }
 
 // tooLarge names a cap refusal with this package's own error.

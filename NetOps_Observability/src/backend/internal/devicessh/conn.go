@@ -24,6 +24,7 @@ import (
 	"math/big"
 	"net"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -47,6 +48,9 @@ var (
 	ErrInvalidKey = errors.New("invalid private key")
 	// ErrTooLarge: the device sent more than the caller's cap.
 	ErrTooLarge = errors.New("the device sent more than the size cap")
+	// ErrNotRun marks a command the device never started, so running it again on
+	// another connection cannot run it twice.
+	ErrNotRun = errors.New("the command was not run")
 )
 
 // PinCheck is the trust-on-first-use check as a pair of functions, for callers
@@ -149,6 +153,7 @@ type Conn struct {
 	client *ssh.Client
 	stop   func() bool
 	once   sync.Once
+	ended  chan struct{} // closed when the connection is gone, whoever ended it
 }
 
 // Connect dials, checks the host key and signs in. ctx governs the WHOLE life of
@@ -213,7 +218,12 @@ func connectOnce(ctx context.Context, p ConnParams, addr string, auth []ssh.Auth
 	if !bounded {
 		_ = conn.SetDeadline(time.Time{}) // best-effort: a deadline that stays only ends the connection early
 	}
-	return &Conn{client: client, stop: stop}, false, nil
+	c = &Conn{client: client, stop: stop, ended: make(chan struct{})}
+	go func() {
+		_ = client.Wait() // the reason is reported by whichever command it interrupts
+		close(c.ended)
+	}()
+	return c, false, nil
 }
 
 // Close ends the connection. Safe to call more than once.
@@ -222,6 +232,94 @@ func (c *Conn) Close() {
 		c.stop()
 		_ = c.client.Close() // best-effort: nothing actionable on close failure
 	})
+}
+
+// Alive reports whether the device still answers on this connection; a false
+// answer closes it. Devices drop idle connections, some without saying so.
+func (c *Conn) Alive(ctx context.Context) bool {
+	defer context.AfterFunc(ctx, c.Close)()
+	// Any reply will do: a device that does not know the request refuses it.
+	_, _, err := c.client.SendRequest("keepalive@openssh.com", true, nil)
+	if err != nil {
+		c.Close()
+	}
+	return err == nil
+}
+
+// openSession starts one exec, shell or copy channel. The wait for the device to
+// accept it ends with ctx, and with the connection: the library can wait for
+// ever when the connection ends just as the channel is being opened, and closing
+// it again does not wake that wait.
+func (c *Conn) openSession(ctx context.Context) (*ssh.Session, error) {
+	type opened struct {
+		session *ssh.Session
+		err     error
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, notRun{fmt.Errorf("ssh session: %w", err)}
+	}
+	ch := make(chan opened, 1) // buffered: an abandoned open must not block its goroutine here
+	go func() {
+		session, err := c.client.NewSession()
+		ch <- opened{session, err}
+	}()
+	var err error
+	select {
+	case o := <-ch:
+		if o.err == nil && ctx.Err() == nil {
+			return o.session, nil
+		}
+		err = o.err
+		if err == nil { // accepted just as the time ran out
+			_ = o.session.Close() // best-effort: nothing has run on it
+			err = ctx.Err()
+		}
+	case <-ctx.Done():
+		c.Close()
+		err = ctx.Err()
+	case <-c.ended:
+		err = io.EOF
+	}
+	return nil, notRun{fmt.Errorf("ssh session: %w", err)}
+}
+
+// closeGrace is how long a device has to confirm that a command was cut off
+// before the whole connection is closed.
+const closeGrace = 2 * time.Second
+
+// endWith ends session when ctx does. A device that does not even confirm that
+// loses the connection: the connection may outlive ctx, the command may not.
+// Call release when the command is over.
+func (c *Conn) endWith(ctx context.Context, session *ssh.Session) (release func()) {
+	over := make(chan struct{})
+	stop := context.AfterFunc(ctx, func() {
+		time.AfterFunc(closeGrace, func() {
+			select {
+			case <-over:
+			default:
+				c.Close()
+			}
+		})
+		_ = session.Close() // best-effort: the timer above is the one that must work
+	})
+	return func() {
+		close(over)
+		stop()
+	}
+}
+
+// notRun keeps the text of an error and marks it ErrNotRun.
+type notRun struct{ error }
+
+func (e notRun) Unwrap() []error { return []error{e.error, ErrNotRun} }
+
+// markRefused marks a start error as ErrNotRun when the device answered "no". A
+// connection that died while asking says nothing about whether the command ran.
+func markRefused(start, shown error) error {
+	if strings.HasPrefix(start.Error(), "ssh: command ") {
+		return notRun{shown}
+	}
+	return shown
 }
 
 // ExecOptions are the choices that differ between features.
@@ -237,12 +335,12 @@ type ExecOptions struct {
 // that keeps sending holds the call until ctx ends. The refusal is returned.
 // ctx bounds this command; the connection's own context still bounds both.
 func (c *Conn) Exec(ctx context.Context, command string, out io.Writer, opt ExecOptions) error {
-	session, err := c.client.NewSession()
+	session, err := c.openSession(ctx)
 	if err != nil {
-		return fmt.Errorf("ssh session: %w", err)
+		return err
 	}
 	defer func() { _ = session.Close() }() // best-effort: already closed after a normal exit
-	defer context.AfterFunc(ctx, func() { _ = session.Close() })()
+	defer c.endWith(ctx, session)()
 
 	sink := &cutOff{w: out, cut: func() { _ = session.Close() }} // best-effort: the refusal is what we report
 	session.Stdout = sink
@@ -250,7 +348,10 @@ func (c *Conn) Exec(ctx context.Context, command string, out io.Writer, opt Exec
 	if opt.Stderr != nil {
 		session.Stderr = opt.Stderr
 	}
-	err = session.Run(command)
+	if err := session.Start(command); err != nil {
+		return markRefused(err, fmt.Errorf("command %q failed: %w", command, err))
+	}
+	err = session.Wait()
 	if refused := sink.err(); refused != nil {
 		return refused
 	}

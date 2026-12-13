@@ -24,12 +24,12 @@ func (c *Conn) FetchSCP(ctx context.Context, remotePath string, maxBytes int64) 
 	if err := SafeRemotePath(remotePath); err != nil {
 		return nil, err
 	}
-	session, err := c.client.NewSession()
+	session, err := c.openSession(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("ssh session: %w", err)
+		return nil, err
 	}
 	defer func() { _ = session.Close() }() // best-effort: already closed after a normal exit
-	defer context.AfterFunc(ctx, func() { _ = session.Close() })()
+	defer c.endWith(ctx, session)()
 
 	stdin, err := session.StdinPipe()
 	if err != nil {
@@ -41,7 +41,7 @@ func (c *Conn) FetchSCP(ctx context.Context, remotePath string, maxBytes int64) 
 	}
 	session.Stderr = io.Discard
 	if err := session.Start("scp -f " + remotePath); err != nil {
-		return nil, fmt.Errorf("scp start: %w", err)
+		return nil, markRefused(err, fmt.Errorf("scp start: %w", err))
 	}
 	data, rerr := readSCP(bufio.NewReader(stdout), stdin, maxBytes)
 	_ = stdin.Close() // best-effort: the transfer is over either way

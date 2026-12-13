@@ -128,6 +128,14 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### 2026-12
 
+#### Packet capture signs in once (2026-12-13)
+- All commands of one capture, its file copy and its cleanup share one SSH connection; each used to connect
+  and sign in again. A connection the device dropped, or stopped answering on, is replaced. A command that
+  may already have run is never sent again.
+- `devicessh`: opening a command now ends with the connection and with the command's own time limit. The SSH
+  library could wait for ever when the connection ended at that moment.
+- A test keeps `golang.org/x/crypto/ssh` out of every package but `internal/devicessh`.
+
 #### Active verification uses the device login (2026-12-13)
 - Verification signs in with the login of the device's owner (Administration → Discovery → Device Logins).
   A login saved for verification earlier still wins until it is removed, so an upgrade does not change the

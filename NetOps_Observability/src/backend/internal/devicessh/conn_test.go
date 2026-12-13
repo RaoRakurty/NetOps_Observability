@@ -137,6 +137,102 @@ func TestACommandIsBoundedByItsOwnContext(t *testing.T) {
 	}
 }
 
+// Only a command the device certainly did not start may be sent again.
+func TestErrNotRunIsOnlyClaimedWhenTheDeviceSaidNo(t *testing.T) {
+	srv, p := connDevice(t, nil) // refuses every command
+	var line net.Conn
+	p.Dialer = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		c, err := (&net.Dialer{}).DialContext(ctx, network, addr)
+		line = c
+		return c, err
+	}
+	ctx := testCtx(t)
+	c, err := Connect(ctx, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	if err := c.Exec(ctx, "x", io.Discard, ExecOptions{}); !errors.Is(err, ErrNotRun) || !strings.Contains(err.Error(), `command "x" failed`) {
+		t.Errorf("a refused command = %v, want ErrNotRun", err)
+	}
+	if _, err := c.FetchSCP(ctx, "f", 10); !errors.Is(err, ErrNotRun) {
+		t.Errorf("a refused copy = %v, want ErrNotRun", err)
+	}
+	if !c.Alive(ctx) {
+		t.Error("a working connection reads as dead")
+	}
+	srv.Exec = func(string, ssh.Channel) uint32 { _ = line.Close(); return 0 }
+	if err := c.Exec(ctx, "y", io.Discard, ExecOptions{}); err == nil || errors.Is(err, ErrNotRun) {
+		t.Errorf("a connection lost while running = %v, must not claim the command did not run", err)
+	}
+	if c.Alive(ctx) {
+		t.Error("a lost connection reads as alive")
+	}
+	if err := c.Exec(ctx, "z", io.Discard, ExecOptions{}); !errors.Is(err, ErrNotRun) {
+		t.Errorf("a command on a lost connection = %v, want ErrNotRun", err)
+	}
+}
+
+type muteConn struct {
+	net.Conn
+	mute atomic.Bool
+}
+
+func (m *muteConn) Write(p []byte) (int, error) {
+	if m.mute.Load() {
+		return len(p), nil
+	}
+	return m.Conn.Write(p)
+}
+
+// The library can wait for ever for a command to be accepted when the connection
+// ends at that moment (seen 2026-12-13, about one run in six of the capture
+// tests). The moment cannot be staged, so this stages its two halves: a device
+// that never answers, and a connection reported gone. The context has no
+// deadline, so only that report can end the wait.
+func TestOpeningACommandEndsWhenTheConnectionIsGone(t *testing.T) {
+	_, p := connDevice(t, func(string, ssh.Channel) uint32 { return 0 })
+	var line *muteConn
+	p.Dialer = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		c, err := (&net.Dialer{}).DialContext(ctx, network, addr)
+		line = &muteConn{Conn: c}
+		return line, err
+	}
+	c, err := Connect(t.Context(), p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	over, cancel := context.WithCancel(t.Context())
+	cancel()
+	if err := c.Exec(over, "late", io.Discard, ExecOptions{}); !errors.Is(err, ErrNotRun) {
+		t.Fatalf("a command on an ended context = %v, want ErrNotRun", err)
+	}
+	if !c.Alive(testCtx(t)) {
+		t.Fatal("a command that never started cost the connection")
+	}
+
+	line.mute.Store(true)
+	gone := make(chan struct{})
+	same := &Conn{client: c.client, stop: c.stop, ended: gone}
+	done := make(chan error, 1)
+	go func() { done <- same.Exec(t.Context(), "x", io.Discard, ExecOptions{}) }()
+	select {
+	case err := <-done:
+		t.Fatalf("returned before the connection was gone: %v", err)
+	case <-time.After(100 * time.Millisecond):
+	}
+	close(gone)
+	select {
+	case err := <-done:
+		if !errors.Is(err, ErrNotRun) {
+			t.Errorf("err = %v, want ErrNotRun", err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("still waiting on a connection that is gone")
+	}
+}
+
 func TestTheHostKeyDecision(t *testing.T) {
 	for name, tc := range map[string]struct {
 		keys HostKeyPolicy

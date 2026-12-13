@@ -113,12 +113,12 @@ func extractInteractive(s, command, prompt string) (string, error) {
 // RunPrompt types ONE command at the device's prompt and returns the text between
 // the command's echo and the returning prompt.
 func (c *Conn) RunPrompt(ctx context.Context, command string, maxBytes int64) (string, error) {
-	session, err := c.client.NewSession()
+	session, err := c.openSession(ctx)
 	if err != nil {
-		return "", fmt.Errorf("ssh session: %w", err)
+		return "", err
 	}
 	defer func() { _ = session.Close() }() // best-effort: the shell has been told to exit
-	defer context.AfterFunc(ctx, func() { _ = session.Close() })()
+	defer c.endWith(ctx, session)()
 	// Width wide enough that long config lines are not wrapped; height 0 (the
 	// pager still runs on some CLIs at height 0, which is what the profile's
 	// pager-off suffix is for).
