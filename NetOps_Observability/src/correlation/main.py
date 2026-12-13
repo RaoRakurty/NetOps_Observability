@@ -296,6 +296,15 @@ from significance import (
 )
 from significance import SHADOW as SIGNIFICANCE_SHADOW
 from synthetic_normalize import synthetic_app_signal
+from syslog_burst import PHASES as BURST_PHASES
+from syslog_burst import REASON_EVICTED as BURST_EVICTED
+from syslog_burst import ROUTINE_CATEGORY, burst_weight
+from syslog_burst import Finding as BurstFinding
+from syslog_burst import HostState as BurstHostState
+from syslog_burst import close as burst_close
+from syslog_burst import observe as burst_observe
+from syslog_burst import spent as burst_spent
+from syslog_burst import tick as burst_tick
 from tls_ident import PeerIdentityMiddleware
 from trap_collapse import TransitionCollapser
 from verdicts import VerdictTier
@@ -1180,8 +1189,8 @@ CORR_LOOP_YIELD_MS = float(os.environ.get("CORR_LOOP_YIELD_MS", "50"))
 #   * `verified_tenant` still refuses + deadletters a forged claim;
 #   * `clock_skew_signal` still runs (its trigger is the `clock_skew_s` field,
 #     not the message text, and it already short-circuits in ~0.3 us);
-#   * the severity-weighted BURST detector below still sees every line, so
-#     `syslog burst` findings are bit-for-bit what they were.
+#   * the syslog BURST detector below still sees every line: what it weighs is
+#     decided by `syslog_burst.burst_weight`, never by this filter.
 # A rejected line is therefore exactly as durable, as searchable and as
 # accounted-for as it is today -- it simply is not parsed twice to prove it
 # classifies as nothing.
@@ -9233,8 +9242,8 @@ def natural_key_token(table: str, rows: list) -> str:
 # durability contract had left open: it is NOT an RCA-critical table, so nothing
 # raises CHInsertRejected and the consumer never quarantines the source event —
 # and it is NOT reconstructable either, because the state that produced the row
-# (the rolling z-score baseline sample, the syslog burst bucket, which `emit`
-# resets) is gone by the time the insert fails. Without a durable copy the row
+# (the rolling z-score baseline sample, the syslog burst episode) has moved on by
+# the time the insert fails. Without a durable copy the row
 # is simply gone, which is the accept-and-ignore defect (F-38) the rest of this
 # module exists to prevent.
 #
@@ -13740,34 +13749,153 @@ SEVERITY_WEIGHT = {
 # tenant A's log volume fire a burst finding stamped with tenant B (§3a
 # cross-tenant leak), and made burst output depend on which tenants share an
 # instance (scale P0 tenant-slice equivalence).
-SYSLOG_BUCKET: dict[tuple[str, str], list[tuple[float, int]]] = {}
-SYSLOG_WINDOW = 60.0   # seconds
-SYSLOG_THRESHOLD = 30  # cumulative weight
+# The value is the host's burst state (syslog_burst.HostState): its last minute in
+# 5 s bins, its learned usual level and its open episode. Insertion order is
+# least-recently-active first (the handler re-inserts a host on every line).
+SYSLOG_BUCKET: dict[tuple[str, str], BurstHostState] = {}
+SYSLOG_THRESHOLD = 30  # severity points in 60 s; the floor of the open level
 # Cap on distinct syslog hostnames tracked for burst detection. The key comes
 # from the device — it is attacker-controllable — so it needs a hard bound, not
-# just per-key pruning.
+# just per-key pruning. It bounds the usual level and the open episode too: they
+# live in the same value.
 SYSLOG_BUCKET_MAX = int(os.environ.get("CORR_MAX_SYSLOG_HOSTS", "50000"))
-_SYSLOG_SWEEP_LAST = 0.0
 SYSLOG_SWEEP_EVERY_S = 30.0
+# One sweep pass writes at most this many findings, then yields for a second, so
+# a site-wide storm ending cannot turn one pass into thousands of inserts.
+SYSLOG_SWEEP_MAX_EMITS = 100
+SYSLOG_SWEEP_YIELD_EVERY = 500
+SYSLOG_BURST_FINDINGS: dict[str, int] = dict.fromkeys(BURST_PHASES, 0)
+SYSLOG_BURST_OPEN = 0             # gauge: episodes open at the last sweep
+SYSLOG_BURST_EVICTED = 0          # hosts dropped at SYSLOG_BUCKET_MAX (monotonic)
+SYSLOG_BURST_EMIT_FAILURES = 0    # closing/hourly findings whose write raised (monotonic)
+SYSLOG_ROUTINE_NOT_WEIGHED = 0    # management-session lines scored 0 (monotonic)
+_SYSLOG_EVICT_LOG_LAST = 0.0
+_SYSLOG_JUDGE_FROM = 0.0          # when the lane last became readable (wall clock)
 
 
-def _sweep_syslog_buckets(now: float) -> None:
-    """Drop hosts whose window has emptied; hard-cap the key set as a backstop."""
-    global _SYSLOG_SWEEP_LAST
-    if (now - _SYSLOG_SWEEP_LAST) < SYSLOG_SWEEP_EVERY_S and len(SYSLOG_BUCKET) < SYSLOG_BUCKET_MAX:
-        return
-    _SYSLOG_SWEEP_LAST = now
-    cutoff = now - SYSLOG_WINDOW
-    for host in [h for h, b in SYSLOG_BUCKET.items() if not b or b[-1][0] < cutoff]:
-        SYSLOG_BUCKET.pop(host, None)
-    if len(SYSLOG_BUCKET) > SYSLOG_BUCKET_MAX:
-        # Still over: evict the least-recently-active hosts.
-        for host, _ in sorted(SYSLOG_BUCKET.items(),
-                              key=lambda kv: kv[1][-1][0] if kv[1] else 0.0,
-                              )[:len(SYSLOG_BUCKET) - SYSLOG_BUCKET_MAX]:
-            SYSLOG_BUCKET.pop(host, None)
-        log.warning("syslog burst tracker at cap (%d hosts) — evicting oldest; "
-                    "check for spoofed/rotating syslog hostnames", SYSLOG_BUCKET_MAX)
+async def _emit_burst(finding: BurstFinding, tenant: str, host: str, *,
+                      from_sweep: bool) -> None:
+    """Write one burst finding. FINDINGS ONLY: never a Signal, never the window."""
+    await emit(
+        kind="correlation",
+        severity=finding.severity,
+        device=host,
+        component="syslog",
+        summary=finding.summary,
+        description=finding.description,
+        score=finding.score,
+        labels=finding.labels,
+        tenant_id=tenant,
+        # The sweep runs beside the consumer, whose dedup coordinate is a module
+        # global: borrowing it would shift the per-message sequence of whatever
+        # record is in hand, and a redelivery would then duplicate that record's
+        # rows. An episode's own phase and time identify the row instead.
+        dedup_key=(f"syslog-burst:{finding.episode_id}:{finding.phase}:"
+                   f"{finding.labels['duration_s']}" if from_sweep else ""),
+    )
+    SYSLOG_BURST_FINDINGS[finding.phase] += 1
+
+
+async def _emit_burst_contained(finding: BurstFinding, tenant: str, host: str, *,
+                                from_sweep: bool) -> None:
+    """`_emit_burst` for a finding no record in hand is responsible for: a failed
+    write is counted and loud (§10; `ch_insert` already spooled the row) and must
+    not quarantine an unrelated record or end the sweep."""
+    global SYSLOG_BURST_EMIT_FAILURES
+    try:
+        await _emit_burst(finding, tenant, host, from_sweep=from_sweep)
+    except Exception:
+        SYSLOG_BURST_EMIT_FAILURES += 1
+        log.exception("syslog burst finding could not be written (phase=%s)", finding.phase)
+
+
+async def _evict_syslog_hosts() -> None:
+    """Enforce SYSLOG_BUCKET_MAX, least recently active first.
+
+    An open episode that is evicted is closed with a finding that says tracking
+    stopped, so no "burst" row is left without an end. It takes at least
+    SYSLOG_THRESHOLD points to open one, so a sender rotating spoofed hostnames
+    cannot turn evictions into a finding per line."""
+    global SYSLOG_BURST_EVICTED, _SYSLOG_EVICT_LOG_LAST
+    while len(SYSLOG_BUCKET) > SYSLOG_BUCKET_MAX:
+        key = next(iter(SYSLOG_BUCKET))
+        state = SYSLOG_BUCKET.pop(key)
+        SYSLOG_BURST_EVICTED += 1
+        now = time.time()
+        if now - _SYSLOG_EVICT_LOG_LAST >= SYSLOG_SWEEP_EVERY_S:
+            _SYSLOG_EVICT_LOG_LAST = now
+            log.warning("syslog burst tracker at cap (%d hosts) — evicting oldest "
+                        "(evicted_total=%d); check for spoofed/rotating syslog hostnames",
+                        SYSLOG_BUCKET_MAX, SYSLOG_BURST_EVICTED)
+        finding = burst_close(state, *key, now, BURST_EVICTED)
+        if finding is not None:
+            await _emit_burst_contained(finding, *key, from_sweep=False)
+
+
+def _syslog_lane_readable() -> bool:
+    """Is a host's silence the host's own? Not while the consumer is down or
+    measurably behind: then the lines exist and have not been read yet."""
+    return CONSUMER_RUNNING and (CONSUMER_LAG_TOTAL is None
+                                 or CONSUMER_LAG_TOTAL <= CORR_INGEST_PRIORITY_LAG)
+
+
+async def sweep_syslog_bursts(now: float) -> bool:
+    """One pass over every tracked host: learn its usual level, write the hourly
+    and closing findings, drop hosts that hold nothing. Returns True when the
+    pass stopped at SYSLOG_SWEEP_MAX_EMITS with hosts still to visit.
+
+    Runs beside the consumer and yields to it every SYSLOG_SWEEP_YIELD_EVERY
+    hosts and on every write, so it never holds the intake."""
+    global SYSLOG_BURST_OPEN
+    if ch is None:
+        return False
+    owned: dict[str, bool] = {}
+    emits = 0
+    for i, (key, state) in enumerate(list(SYSLOG_BUCKET.items()), start=1):
+        if i % SYSLOG_SWEEP_YIELD_EVERY == 0:
+            await asyncio.sleep(0)
+        if SYSLOG_BUCKET.get(key) is not state:
+            continue              # evicted while this pass was yielding
+        tenant, host = key
+        if tenant not in owned:
+            owned[tenant] = owns_tenant(tenant, topic=CORR_SYSLOG_TOPIC)
+        if not owned[tenant]:
+            # A rebalance moved this tenant: its lines now go to another replica,
+            # so silence here means nothing and that replica owns the episode.
+            SYSLOG_BUCKET.pop(key, None)
+            continue
+        finding = burst_tick(state, tenant, host, now, SYSLOG_THRESHOLD, _SYSLOG_JUDGE_FROM)
+        if burst_spent(state, now, SYSLOG_THRESHOLD):
+            SYSLOG_BUCKET.pop(key, None)
+        if finding is None:
+            continue
+        await _emit_burst_contained(finding, tenant, host, from_sweep=True)
+        emits += 1
+        if emits >= SYSLOG_SWEEP_MAX_EMITS:
+            return True
+    SYSLOG_BURST_OPEN = sum(1 for s in SYSLOG_BUCKET.values() if s.episode is not None)
+    return False
+
+
+async def syslog_burst_loop() -> None:
+    """Periodic half of the burst detector. Its own task, not a step of an existing
+    one: the engine cycle can be switched off, and a slow findings write must not
+    delay it or the batch flusher."""
+    global _SYSLOG_JUDGE_FROM
+    readable = False
+    more = False
+    while True:
+        await asyncio.sleep(1.0 if more else SYSLOG_SWEEP_EVERY_S)
+        more = False
+        try:
+            if not _syslog_lane_readable():
+                readable = False
+                continue
+            if not readable:
+                readable, _SYSLOG_JUDGE_FROM = True, time.time()
+            more = await sweep_syslog_bursts(time.time())
+        except Exception:
+            log.exception("syslog burst sweep failed (observable, §10; loop continues)")
 
 
 # Probe-authority classification config (Step 3). Registry-sourced fields on the
@@ -14521,7 +14649,7 @@ async def handle_syslog(ev: dict) -> None:
     # Control-plane extraction first (#67 build ⑦): adjacency / link-state
     # events become control_plane signals on the spine regardless of burst
     # behavior — one BGP-down is evidence even when nothing else is on fire.
-    global DEADLETTER_COUNT, SYSLOG_RECEIVED, SYSLOG_SIGNALS
+    global DEADLETTER_COUNT, SYSLOG_RECEIVED, SYSLOG_SIGNALS, SYSLOG_ROUTINE_NOT_WEIGHED
     # Intake is counted BEFORE any filtering: `syslog_received` must mean
     # "arrived from the bus", so a flat-line means the lane died, not that the
     # traffic happened to be unclassifiable.
@@ -14642,41 +14770,32 @@ async def handle_syslog(ev: dict) -> None:
                      float(skew_sig.value))
 
     host = str(ev.get("hostname") or "unknown")
-    sev  = str(ev.get("severity") or "info").lower()
-    weight = SEVERITY_WEIGHT.get(sev, 0)
+    weight = burst_weight(ev, SEVERITY_WEIGHT)
     if weight == 0:
+        if ev.get("event_category") == ROUTINE_CATEGORY:
+            SYSLOG_ROUTINE_NOT_WEIGHED += 1
         return
     now = time.time()
-    # Tenant-scoped bucket key: cp_tenant is the VERIFIED tenant from the top
-    # of this handler (a refused claim returned before reaching here), so two
-    # tenants sharing a hostname can never pool weight into one finding — and
-    # a finding's burst math is identical whether the tenant's slice runs
-    # alone or alongside every other tenant (scale P0 equivalence).
+    # Tenant-scoped key: cp_tenant is the VERIFIED tenant from the top of this
+    # handler (a refused claim returned before reaching here), so two tenants
+    # sharing a hostname can never pool weight into one finding — and a
+    # finding's burst math is identical whether the tenant's slice runs alone or
+    # alongside every other tenant (scale P0 equivalence).
     bkey = (cp_tenant, host)
-    bucket = SYSLOG_BUCKET.setdefault(bkey, [])
-    bucket.append((now, weight))
-    # Drop expired entries.
-    cutoff = now - SYSLOG_WINDOW
-    SYSLOG_BUCKET[bkey] = [(t, w) for t, w in bucket if t >= cutoff]
-    # The per-host LISTS were pruned but the KEY SET never was — and the key is
-    # the device-supplied, spoofable syslog hostname, so a single misbehaving or
-    # hostile sender could grow this map without limit. Sweep empty buckets, and
-    # hard-cap the key set as the backstop.
-    _sweep_syslog_buckets(now)
-    total = sum(w for _, w in SYSLOG_BUCKET[bkey])
-    if total >= SYSLOG_THRESHOLD:
-        await emit(
-            kind="correlation",
-            severity="warning",
-            device=host,
-            component="syslog",
-            summary=f"Syslog burst on {host}: weighted={total}",
-            description=f"≥{SYSLOG_THRESHOLD} severity-points within {int(SYSLOG_WINDOW)}s window.",
-            score=float(total),
-            labels={"host": host},
-            tenant_id=cp_tenant,
-        )
-        SYSLOG_BUCKET[bkey] = []   # reset so we don't spam
+    state = SYSLOG_BUCKET.pop(bkey, None) or BurstHostState(tracked_since=now)
+    SYSLOG_BUCKET[bkey] = state       # re-inserted: most recently active is last
+    finding = burst_observe(state, cp_tenant, host, now, weight, SYSLOG_THRESHOLD)
+    if len(SYSLOG_BUCKET) > SYSLOG_BUCKET_MAX:
+        await _evict_syslog_hosts()
+    if finding is None:
+        return
+    try:
+        await _emit_burst(finding, cp_tenant, host, from_sweep=False)
+    except Exception:
+        # The record is quarantined by the consumer; forget the episode so the
+        # host's next line opens it again instead of the burst going unreported.
+        state.episode = None
+        raise
 
 
 async def handle_flow(ev: dict) -> None:
@@ -14795,7 +14914,7 @@ async def _flush_flow_aggregator(now: datetime) -> None:
 FINDING_ID_NS = uuid.UUID("6b1a5a1e-1f6e-4c0a-9f3b-2f0d9c1a7e41")
 
 
-def finding_dedup_token(row: dict) -> str:
+def finding_dedup_token(row: dict, key: str = "") -> str:
     """The insert_deduplication_token for ONE netops.findings row.
 
     netops.findings has no natural key COLUMN — `id` was a fresh uuid4 per emit
@@ -14821,10 +14940,14 @@ def finding_dedup_token(row: dict) -> str:
     idempotent against, so a per-call nonce takes its place: the token is still
     computed ONCE per emit and reused by every retry of that insert (which is
     what makes the retry safe), and it can never collide with another finding.
+
+    `key` replaces the coordinate for a caller that runs BESIDE the consumer (the
+    syslog burst sweep). The coordinate is a module global, so reading it there
+    would both name the wrong message and advance that message's sequence.
     """
     body = json.dumps({k: v for k, v in row.items() if k != "id"},
                       sort_keys=True, default=str)
-    coord = _next_dedup_token("netops.findings") or f"local:{uuid.uuid4().hex}"
+    coord = key or _next_dedup_token("netops.findings") or f"local:{uuid.uuid4().hex}"
     return "finding:" + coord + ":" + hashlib.sha256(body.encode()).hexdigest()[:32]
 
 
@@ -14844,7 +14967,8 @@ async def emit(**kwargs) -> None:
         # registry lookup (#20: same tenant discriminator as flows/logs).
         "tenant_id":   kwargs.get("tenant_id") or tenant_for(device),
     }
-    token = finding_dedup_token(row)
+    key = kwargs.get("dedup_key")
+    token = finding_dedup_token(row, key) if key else finding_dedup_token(row)
     # The id is DERIVED from that token rather than a fresh uuid4. Server-side
     # dedup already drops the re-sent block, but a redelivered message used to
     # mint a DIFFERENT id for the same logical finding — so the two copies were
@@ -15299,6 +15423,8 @@ async def lifespan(_app: FastAPI):
         asyncio.create_task(loop_lag_watchdog(), name="loop_lag_watchdog"),
         # tracker 174 sidecar feed
         asyncio.create_task(health_snapshot_loop(), name="health_snapshot_loop"),
+        # closes syslog burst episodes, also for a host that went silent
+        asyncio.create_task(syslog_burst_loop(), name="syslog_burst_loop"),
     ]
     if diagnostics.enabled():
         tasks.append(asyncio.create_task(diag_snapshot_loop(), name="diag_snapshot_loop"))
@@ -15660,6 +15786,19 @@ def _metrics_text(health: dict | None = None) -> str:
     ]
     for _outcome, _n in sorted(BGP_PEER_ADMIN.reads.items()):
         lines.append(f'corr_bgp_peer_admin_reads_total{{outcome="{_outcome}"}} {_n}')
+    lines += [
+        # Syslog burst episodes. The label set is the fixed phase list.
+        "# HELP corr_syslog_burst_open Syslog burst episodes open at the last sweep.",
+        "# TYPE corr_syslog_burst_open gauge",
+        f"corr_syslog_burst_open {SYSLOG_BURST_OPEN}",
+        "# HELP corr_syslog_burst_hosts Hosts the syslog burst detector tracks (bounded by CORR_MAX_SYSLOG_HOSTS).",
+        "# TYPE corr_syslog_burst_hosts gauge",
+        f"corr_syslog_burst_hosts {len(SYSLOG_BUCKET)}",
+        "# HELP corr_syslog_burst_findings_total Syslog burst findings written, by episode phase.",
+        "# TYPE corr_syslog_burst_findings_total counter",
+        *(f'corr_syslog_burst_findings_total{{phase="{_phase}"}} {_n}'
+          for _phase, _n in SYSLOG_BURST_FINDINGS.items()),
+    ]
     _proactive = proactive_stats()
     lines += [
         # A4 proactive checks. The SAME split as the parser's shadow series and
@@ -17037,6 +17176,10 @@ def _health_payload() -> dict:
             "probes_received": PROBES_RECEIVED,
             "syslog_received": SYSLOG_RECEIVED,
             "syslog_signals": SYSLOG_SIGNALS,
+            # Syslog burst episodes (syslog_burst.py); per phase on /metrics.
+            "syslog_burst_evicted": SYSLOG_BURST_EVICTED,
+            "syslog_burst_emit_failures": SYSLOG_BURST_EMIT_FAILURES,
+            "syslog_routine_not_weighed": SYSLOG_ROUTINE_NOT_WEIGHED,
             "metrics_received": METRICS_RECEIVED,
             "metrics_accepted": METRICS_ACCEPTED,
             "metrics_dropped": METRICS_DROPPED,

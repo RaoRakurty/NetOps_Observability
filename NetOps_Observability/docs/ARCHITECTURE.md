@@ -168,7 +168,8 @@ RCA auto-promotion requires a `CONFIRMED` verdict with confirmed impact
 
 **Legacy findings path.** `main.py` also keeps an older path that writes
 `netops.findings`: a per-(device, metric) rolling z-score (200 samples, 3σ) and a
-severity-weighted syslog burst detector. It is retained for compatibility and is
+severity-weighted syslog burst detector (one finding when a device rises well
+above its own usual level, one when it ends; `syslog_burst.py`). It is retained for compatibility and is
 not how root causes are determined.
 
 **Horizontal scale.** Every bus producer keys records by tenant (Java murmur2),

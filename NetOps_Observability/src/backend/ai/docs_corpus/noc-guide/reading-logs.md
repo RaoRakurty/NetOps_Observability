@@ -105,7 +105,10 @@ cause; the rest are the same fact repeated.
 after relative quiet, means something transitioned and every subsystem that
 noticed said so. Read the head of the burst. The lines at the end describe
 consequences the earlier lines caused, and they are the ones most likely to
-send you after a symptom instead of a cause.
+send you after a symptom instead of a cause. When a device logs far above its
+own usual level, Correlix writes one
+[syslog burst finding](/investigate/detected-findings#syslog-burst-findings) at
+the start and one at the end.
 
 **An echo across devices is one event, not several.** When neighbouring devices
 report the same condition within seconds, that is one topology-wide fact. Both
