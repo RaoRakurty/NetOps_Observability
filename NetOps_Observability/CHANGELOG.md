@@ -130,7 +130,7 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 #### BGP session history — the read was refused every time (2026-12-13)
 - `bgpEventsSQL` aliased `argMaxIf(reason, …) AS reason`; ClickHouse refuses that (code 174, cyclic
-  aliases), so the BGP page never had a last-down time or reason since it shipped on 12-12. The hermetic
+  aliases), so the BGP page never had a stated reason or a case link since it shipped on 12-12 (nor the API `last_down`). The hermetic
   test pinned the text and passed. `internal/igpmon` now runs both its signal reads against a real
   server in the ClickHouse integration job.
 
