@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"net"
-	"strings"
 	"syscall"
 
 	"netops/backend/internal/devicessh"
@@ -29,8 +28,8 @@ import (
 //
 // The classification reads TYPED errors (sentinels, net.OpError, syscall
 // numbers). The single exception is the SSH authentication refusal:
-// golang.org/x/crypto/ssh reports it only as text ("unable to authenticate"),
-// with no exported type to match.
+// golang.org/x/crypto/ssh reports it only as text, which devicessh.SignInResult
+// reads for every feature.
 
 // The capture failure sentinels the classification keys on.
 var (
@@ -123,7 +122,7 @@ func FailureReason(err error) (reason string, known bool) {
 	if errors.Is(err, context.DeadlineExceeded) {
 		return reasonUnreachable, true
 	}
-	if strings.Contains(err.Error(), "unable to authenticate") {
+	if devicessh.SignInResult(err) == devicessh.SignInRefused {
 		return reasonAuth, true
 	}
 	return "", false

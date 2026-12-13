@@ -45,6 +45,8 @@ var (
 	ErrNoAddress = errors.New("device has no address")
 	// ErrIncompleteLogin: no username, or neither a password nor a key.
 	ErrIncompleteLogin = errors.New("the device login is incomplete")
+	// ErrUnexpectedPrompt: the device asked for something the login cannot answer.
+	ErrUnexpectedPrompt = errors.New("the device asked for more than a username and password")
 	// ErrInvalidKey: the stored private key does not parse.
 	ErrInvalidKey = errors.New("invalid private key")
 	// ErrTooLarge: the device sent more than the caller's cap.

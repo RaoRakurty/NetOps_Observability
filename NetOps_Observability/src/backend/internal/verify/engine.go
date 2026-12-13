@@ -182,6 +182,9 @@ type Target struct {
 type SSHOut struct {
 	Output string
 	Err    error
+	// Unreachable marks an Err where the device did not answer at all. Only that
+	// supports a fault: a refused login or command says nothing about the network.
+	Unreachable bool
 	// Truncated marks output the runner could NOT read to completion — the
 	// per-command timeout killed the session mid-listing, or the output
 	// exceeded the buffer cap. Such a prefix is indistinguishable from a
@@ -478,8 +481,11 @@ func (e *verifyEngine) runSSH(ctx context.Context, t Target, specs []verifyCheck
 			r.Status = StatusSkipped
 			r.Observed = "command did not run (budget or connection loss)"
 		case res.Err != nil:
-			r.Status = verifyStatusUnreachable
-			r.Observed = "ssh exec failed: " + sanitizeObserved(res.Err.Error())
+			r.Status = StatusSkipped
+			if res.Unreachable {
+				r.Status = verifyStatusUnreachable
+			}
+			r.Observed = "not checked over SSH: " + sanitizeObserved(res.Err.Error())
 		case res.Truncated:
 			// The runner could not read this command's output to completion
 			// (timeout kill or buffer cap). A prefix is shape-identical to a

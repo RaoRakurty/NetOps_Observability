@@ -41,7 +41,7 @@ On **Platform → Configuration → Features**, switch on **Run diagnostic comma
 
 Open **Administration → Discovery → Device Logins** and enter a read-only
 account with a password or a private key. It is the same login configuration
-backup and packet capture use: the device's own workspace login first, then the
+backup uses: the device's own workspace login first, then the
 platform default. The secret is sealed at rest, resolved per session, and never
 reaches a log, a response or an audit record.
 
@@ -59,6 +59,10 @@ use, so a device whose key changed is refused identically everywhere. If the
 device was replaced, [remove its saved key](../infrastructure/devices.md#replace-a-saved-ssh-key). A
 deployment with no host-key store refuses to wire the transport at all rather
 than connecting without a host-key policy.
+
+If the device rejects the login, Correlix stops after that one try and says so on
+every command. Each command signs in again, and repeating a wrong password could
+lock the account. A support bundle for TAC stops the same way.
 
 ## Result
 

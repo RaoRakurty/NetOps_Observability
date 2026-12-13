@@ -84,7 +84,7 @@ func (s *server) verifySSHRun(ctx context.Context, dev models.Device, cred verif
 	})
 	if err != nil {
 		for _, id := range ids {
-			out[id] = verify.SSHOut{Err: err}
+			out[id] = verify.SSHOut{Err: err, Unreachable: devicessh.SignInResult(err) == devicessh.SignInUnreachable}
 		}
 		return out
 	}

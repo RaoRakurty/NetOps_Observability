@@ -128,6 +128,16 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### 2026-12
 
+#### A rejected device login is tried once and is not evidence (2026-12-13)
+- Active verification: only a device that does not answer is `unreachable` and corroborates a fault. A rejected
+  login, a changed host key or a command the device refused is `skipped`; it used to reach the correlation engine
+  as HIGH device evidence for link and BGP faults.
+- Protocol diagnostics, the state battery and TAC collection offer a rejected login once; each command signs in
+  again, so they used to repeat it per command. A TAC collection then says why it stopped.
+- Keyboard-interactive sign-in answers password prompts only: not a question shown on screen, not a request for a
+  new password, and at most three times.
+- Diagnostics and TAC collection now use the passphrase of a saved key.
+
 #### Packet capture asks for the user's own device login (owner, 2026-12-13)
 - `POST /api/devices/{id}/pcap` requires `login` (`username` with `password` or `key` + `passphrase`); without
   it the answer is 400. The login stays in memory for that capture and its cleanup, and is never stored, logged

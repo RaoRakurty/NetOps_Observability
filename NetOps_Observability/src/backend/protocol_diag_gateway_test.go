@@ -21,8 +21,13 @@ package backend
 //     operator terminal and config capture use.
 
 import (
+	"crypto/ed25519"
+	"crypto/rand"
+	"encoding/pem"
+
 	"context"
 	"errors"
+	"golang.org/x/crypto/ssh"
 	"net"
 	"path/filepath"
 	"testing"
@@ -289,5 +294,27 @@ func TestPdDeviceFromDiscovery_CarriesAddressPortAndTenant(t *testing.T) {
 	}
 	if pd.Vendor() != protocoldiag.VendorCiscoIOSXE {
 		t.Fatalf("vendor = %q, want the dialect derived from the platform string", pd.Vendor())
+	}
+}
+
+// A key saved with a passphrase works for backup; diagnostics must get the
+// passphrase too, or the same saved login fails there.
+func TestProtocolDiagCredential_CarriesTheKeyPassphrase(t *testing.T) {
+	pdClearEnv(t)
+	_, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	block, err := ssh.MarshalPrivateKeyWithPassphrase(priv, "", []byte("phrase"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := pdServerWithLogins(t)
+	if _, err := s.configLogins.Set("acme", configstore.LoginInput{
+		Username: "ro", PrivateKey: string(pem.EncodeToMemory(block)), Passphrase: "phrase"}, "ops@acme"); err != nil {
+		t.Fatal(err)
+	}
+	if cred, err := s.protocolDiagCredential("acme"); err != nil || cred.Passphrase != "phrase" {
+		t.Fatalf("passphrase = %q, %v", cred.Passphrase, err)
 	}
 }

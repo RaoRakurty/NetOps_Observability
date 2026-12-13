@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"crypto/ed25519"
 	"crypto/rand"
@@ -20,6 +21,7 @@ import (
 	"golang.org/x/crypto/ssh"
 	"net"
 	"netops/backend/collectors"
+	"netops/backend/internal/devicessh"
 	"netops/backend/internal/devicessh/sshtest"
 	"netops/backend/internal/verify"
 	"netops/backend/models"
@@ -220,5 +222,40 @@ func TestVerifyEngineEndToEndWithFakeSSH(t *testing.T) {
 	}
 	if m["ssh_routing"].Status != verify.StatusPass || len(m["ssh_routing"].RefutesKinds) != 2 {
 		t.Fatalf("ssh_routing: %+v", m["ssh_routing"])
+	}
+}
+
+// A login the device refuses says nothing about the network: it must not become
+// evidence for a fault. A device that does not answer still is.
+func TestARefusedLoginIsNotEvidence(t *testing.T) {
+	dev, err := sshtest.Start("right")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = dev.Close() })
+	closed, err := sshtest.Start("right")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = closed.Close()
+	s := &server{sshHosts: newSSHHostStore(filepath.Join(t.TempDir(), "hosts.json")), signIns: devicessh.NewSignIns(time.Now)}
+	for name, tc := range map[string]struct {
+		port        int
+		unreachable bool
+	}{"refused": {dev.Port, false}, "no answer": {closed.Port, true}} {
+		d := s.newVerifyDialers()
+		e := verify.NewEngine(verify.Dialers{
+			TCPReach:   func(context.Context, string) error { return nil },
+			SNMPReach:  d.SNMPReach,
+			SNMPUptime: d.SNMPUptime, SSHRun: d.SSHRun,
+		})
+		got := resultsByCheck(e.Run(t.Context(), []verify.Target{{
+			Device: models.Device{ID: "d", Address: dev.Host, Vendor: "cisco"},
+			SSH:    &verify.SSHCred{User: "u", Password: "wrong", Port: tc.port},
+		}}))
+		r := got["ssh_routing"]
+		if evidence := len(r.CorroboratesKinds) > 0; evidence != tc.unreachable || (r.Status == verify.StatusSkipped) == tc.unreachable {
+			t.Errorf("%s: %+v", name, r)
+		}
 	}
 }

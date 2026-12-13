@@ -96,6 +96,12 @@ type Credential struct {
 	Passphrase string
 }
 
+// LoginRefused reports that the device rejected the login. Every command signs in
+// again, so a caller must stop here: repeating a wrong password locks accounts.
+func LoginRefused(err error) bool {
+	return devicessh.SignInResult(err) == devicessh.SignInRefused
+}
+
 // Gateway runs ONE already-validated read-only command on one device. Injecting
 // it is what lets the whole collect path be tested with no network, and what
 // keeps this package from holding ambient authority to reach devices (§5).

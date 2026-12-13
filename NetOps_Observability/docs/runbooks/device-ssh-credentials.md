@@ -288,6 +288,12 @@ the user.
 
 ---
 
+A refused login is offered once per collection and is never correlation evidence:
+diagnostics and TAC collection stop, and active verification reports its SSH
+checks as skipped. `the device asked for more than a username and password` means
+the device asked a second question (a one-time code, or a new password because
+the old one expired); Correlix does not answer those.
+
 ## Related
 
 * `docs/runbooks/tac-escalation.md` — the TAC collector that shares this identity
