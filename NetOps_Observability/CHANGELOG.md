@@ -128,6 +128,26 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### 2026-12
 
+#### Audit Log — user, role, sign-in method and tenant by name (2026-12-13)
+- Records store `role`, `sign_in` and `client` at the time of the action: `audit.Stamped` wraps the store,
+  so no writer can forget. Older records show the account's present role, marked `role_is_current`.
+- `/api/audit` resolves user, tenant and device names inside the caller's scope, filters by `kind`,
+  `account`, `result` and `routine` in the query, and hands the trail over with `format=csv|json`
+  (bounded, formula-safe, itself audited).
+- The page is rebuilt on the shared kit: server-side filters, row details with before and after values.
+
+#### Snapshot schedule and retention — a deploy no longer undoes the page (2026-12-13)
+- `apply-ism.sh` wrote "daily, keep `OPENSEARCH_SNAPSHOT_KEEP`" at every `compose up`. An update now
+  repeats what the live policy holds and refuses to write when it cannot read it; the variable only
+  seeds a new install.
+
+#### SNMP traps — a BGP session that never came up is summarised (2026-12-13)
+- One dead lab peer wrote 27,000 trap documents in three days. After six moves in full, repeats are
+  counted and one report every 15 minutes carries `repeats_held` and `repeats_since`
+  (`collectors/trap_loop.go`). Only `never_established` and `progressing` reports can be held, which the
+  engine already sets aside; a new state, a new BGP error, session up and session lost always pass.
+- Metric `collector_traps_held{reason="bgp_never_established"}`.
+
 #### Watchdog — "OpenSearch REJECTED documents" means logs were lost (2026-12-13)
 - The phone alarm fired every 20 minutes on a healthy cluster. `doc_status.4xx` also counts
   OpenSearch's index manager deleting config documents that do not exist (10 a sweep, each a 404).

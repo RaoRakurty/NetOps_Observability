@@ -184,6 +184,19 @@ complete one.
 | A trap shows a raw OID | That vendor MIB is not in the index | The trap is still captured at `notice` severity with its OID and bindings |
 | Traps attribute to no device | The source address is not an inventory address, and no rescue path had proof | Source traps from the management address, and check for NAT |
 
+## When a BGP session keeps retrying
+
+A BGP session that has never come up retries for ever, and some routers send
+six traps for each attempt. Correlix stores the first attempts in full. After
+that it counts the repeats and stores one trap every 15 minutes. Its
+`repeats_held` field is the number of traps it stands for and `repeats_since` is
+when they started. Nothing new is held back: a session that comes up, a session
+that was lost, a state this session had not reached before and a new BGP error
+are always stored at once.
+
+To find these sessions, open **Explore → Logs**, choose **Traps** and search for
+`repeats_held:>0`.
+
 ## Related
 
 - [Send syslog](/send-data/syslog)
