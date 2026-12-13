@@ -128,6 +128,12 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### 2026-12
 
+#### Saved device logins can be read again (2026-12-13)
+- Since the device login moved into the product earlier in December, the API built its login store before it
+  had the encryption key. No saved login could be read or changed, so backup, sync, diagnostics, capture
+  and verification could not sign in to devices. Nothing was stored unencrypted: the store refuses to save
+  without the key. The server now has the key from the start and the store is not built without it.
+
 #### Packet capture commands corrected (2026-12-13)
 - IOS-XE: the template fetched a file nothing had written. The packets are now read with
   `show monitor capture NAME buffer dump` and converted to pcap (`internal/pcap/hexdump.go`, fuzzed). A dump

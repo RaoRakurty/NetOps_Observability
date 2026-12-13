@@ -1507,6 +1507,7 @@ func newServer() *server {
 	}
 
 	srv := &server{
+		vault:              vault, // first: the stores built below copy it
 		egress:             egressMgr,
 		features:           features,
 		restart:            featureflags.NewRestartGate(5 * time.Minute),
@@ -1997,7 +1998,6 @@ func newServer() *server {
 		srv.discovery.Register(nms.NewControllerDeviceSource(srv.nms.Store(), 0))
 	}
 	srv.intMetrics = &integrationMetrics{}
-	srv.vault = vault
 	srv.exportPolicy = newExportPolicyStore(envOr("EXPORT_POLICY_FILE", "/data/export_policy.json"))
 	srv.exportLimiter = ratelimit.New()
 	srv.copilotLimiter = ratelimit.New()
@@ -8515,6 +8515,11 @@ func (s *server) configLoginAuthz(w http.ResponseWriter, r *http.Request) (confi
 // find it whichever of them is switched on (owner rule 2026-12-07: a customer
 // never puts a login in .env; every login has a UI option). It starts nothing.
 func (s *server) buildDeviceLogins() error {
+	if s.vault == nil {
+		// The store would accept it and then be unable to read any saved login:
+		// from 2026-12-13 no device login worked for that reason.
+		return errors.New("device logins need the secret-custody vault, which is not set yet")
+	}
 	logins, err := configstore.NewLoginStore(platformKV{},
 		envOr("CONFIG_BACKUP_LOGINS_FILE", "/data/config_backup_logins.json"), configSealer{v: s.vault},
 		func() time.Time { return time.Now().UTC() })
