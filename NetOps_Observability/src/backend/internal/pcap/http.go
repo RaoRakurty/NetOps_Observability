@@ -192,11 +192,15 @@ func (a *API) handleStart(w http.ResponseWriter, r *http.Request, deviceID strin
 		a.m.deps.WriteError(w, http.StatusBadRequest, err)
 		return
 	}
-	a.audit(r, p.Tenant, "pcap_capture_started", map[string]any{
+	started := map[string]any{
 		"device": dev.ID, "capture": rec.ID, "interface": rec.Interface,
 		"filter": rec.Filter, "duration_s": rec.DurationSec, "max_packets": rec.MaxPackets,
 		"sensitive": true,
-	})
+	}
+	if a.m.deps.LoginSource != nil {
+		started["device_login"] = a.m.deps.LoginSource(dev)
+	}
+	a.audit(r, p.Tenant, "pcap_capture_started", started)
 	a.m.deps.WriteJSON(w, http.StatusAccepted, map[string]any{
 		"capture_id": rec.ID, "status": rec.Status, "expires_at": rec.ExpiresAt.UTC(),
 	})

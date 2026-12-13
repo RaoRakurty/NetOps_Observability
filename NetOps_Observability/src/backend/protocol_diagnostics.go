@@ -60,6 +60,7 @@ import (
 	"time"
 
 	"netops/backend/ai"
+	"netops/backend/internal/audit"
 	"netops/backend/internal/chschema"
 	"netops/backend/internal/deviceident"
 	"netops/backend/internal/httppage"
@@ -586,6 +587,7 @@ func (s *server) handleProtocolDiagCollect(w http.ResponseWriter, r *http.Reques
 	// same treatment the stored-configuration read gets.
 	s.pdAudit(r, claims, deviceTenant(dev), "protocol_diagnostics.collect", map[string]any{
 		"device_id": deviceID, "issue_id": issueID, "commands": len(col.Commands),
+		"device_login": s.deviceLoginSource(deviceTenant(dev), s.protocolDiagBreakGlass),
 	})
 
 	// §8 REDACT AT CAPTURE: the on-screen output is the redacted copy (pdRunCollection
@@ -638,6 +640,7 @@ func (s *server) pdAudit(r *http.Request, claims jwtClaims, tenant, action strin
 	}
 	detail["action"] = action
 	detail["sensitive"] = true
+	audit.MarkRecorded(r.Context())
 	s.audit.Record(AuditEvent{
 		Actor: claims.Sub, Tenant: tenant, Cross: cross,
 		Method: r.Method, Path: r.URL.Path, Status: http.StatusOK, Decision: "allow",
@@ -1608,6 +1611,7 @@ func (s *server) tacTemplateAudit(r *http.Request, p tac.TemplatePrincipal, acti
 	}
 	detail["action"] = action
 	detail["sensitive"] = true
+	audit.MarkRecorded(r.Context())
 	s.audit.Record(AuditEvent{
 		Actor: p.Subject, Tenant: p.Tenant, Cross: p.Cross,
 		Method: r.Method, Path: r.URL.Path, Status: http.StatusOK, Decision: "allow",

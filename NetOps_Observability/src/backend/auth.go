@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"netops/backend/internal/apikey"
+	"netops/backend/internal/audit"
 	"netops/backend/internal/jwks"
 	"netops/backend/internal/session"
 	"netops/backend/internal/tenantlocator"
@@ -256,8 +257,11 @@ func (s *server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	user, ok := outcome.user, outcome.found
-	if ok && s.refuseWhileLocked(w, user.ID) {
-		return
+	if ok {
+		noteSignIn(r, user, true, "locked")
+		if s.refuseWhileLocked(w, user.ID) {
+			return
+		}
 	}
 	// throttleKey is what a failure counts against: the resolved PRINCIPAL when
 	// there is one, the typed name when there is not.
@@ -266,6 +270,11 @@ func (s *server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		throttleKey = user.ID
 	}
 	if !ok || !token.VerifyPassword(req.Password, user.PasswordHash) {
+		if ok {
+			noteSignIn(r, user, true, "wrong_password")
+		} else {
+			noteSignIn(r, User{}, false, "unknown_account")
+		}
 		// Count the failure against the lockout policy for the account's scope.
 		allowed, unlock := s.lockoutPolicy(user, ok)
 		// F-25: an UNCOUNTED failure is an unlimited guess. The throttle used to
@@ -289,11 +298,13 @@ func (s *server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	// by the right sign-in does not leave a half-full counter behind.
 	s.loginThrottle.Success(user.ID)
 	s.loginThrottle.Success(req.Username)
+	noteSignIn(r, user, true, "")
 	// A disabled account cannot sign in — parity with the refresh / MFA / SSO /
 	// LDAP / TACACS paths, which all reject status=="disabled". Checked AFTER the
 	// password verifies, so an unauthenticated probe can't use it to enumerate
 	// accounts (a wrong password still returns the generic error above).
 	if user.Status == "disabled" {
+		noteSignIn(r, user, true, "account_disabled")
 		logWarn("auth", "login refused: account disabled", map[string]any{"user": user.ID})
 		writeError(w, http.StatusUnauthorized, errors.New("account disabled"))
 		return
@@ -301,6 +312,7 @@ func (s *server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	// A SUSPENDED tenant blocks its users from signing in (deny-by-default tenant
 	// lifecycle; see userTenantSuspended for the never-lock-out-the-operator rule).
 	if s.userTenantSuspended(user) {
+		noteSignIn(r, user, true, "tenant_suspended")
 		logWarn("auth", "login refused: tenant suspended", map[string]any{"user": user.ID, "tenant_id": user.TenantID})
 		writeError(w, http.StatusForbidden, errors.New("tenant suspended"))
 		return
@@ -429,6 +441,9 @@ func (s *server) recordSessionEvent(r *http.Request, event, userID, sessionID, t
 		decision := "allow"
 		if event == "SESSION_IDLE_EXPIRED" || event == "SESSION_ABSOLUTE_EXPIRED" || event == "SESSION_REVOKED" {
 			decision = "deny"
+		}
+		if extra["reason"] == "logout" {
+			decision = "allow" // the person ended their own session; nothing was refused
 		}
 		detail := map[string]any{"event": event, "session_id": sessionID}
 		for k, v := range extra {
@@ -750,18 +765,22 @@ func (s *server) completeFederatedLogin(w http.ResponseWriter, r *http.Request, 
 	user, err := s.users.ResolveFederatedUnbound(a)
 	if err != nil {
 		status, msg, reason := identityRefusal(err)
+		noteSignIn(r, User{}, false, "refused")
 		logWarn("auth", "federated login refused", map[string]any{"src": source, "reason": reason})
 		writeError(w, status, errors.New(msg))
 		return
 	}
 	s.logBindingSync(user, source) // PBAC Phase A: mirror the provisioned identity
+	noteSignIn(r, user, true, "")
 	if user.Status == "disabled" {
+		noteSignIn(r, user, true, "account_disabled")
 		writeError(w, http.StatusUnauthorized, errors.New("account disabled"))
 		return
 	}
 	// #146b parity: tenant suspension + hard account-lifecycle denials, same
 	// as the password path (403: the credentials were right).
 	if msg := s.federatedLoginBarrier(r, user); msg != "" {
+		noteSignIn(r, user, true, "account_policy")
 		writeError(w, http.StatusForbidden, errors.New(msg))
 		return
 	}
@@ -921,6 +940,9 @@ func (s *server) handleLogout(w http.ResponseWriter, r *http.Request) {
 		// logout is authoritative across the session's lifecycle.
 		sid, hasSession := s.refresh.SessionOf(req.RefreshToken)
 		if hasSession && sid != "" && s.sessions != nil {
+			// Read before the revoke: the record names who signed out.
+			ended, _ := s.sessions.Get(sid)
+			owner, _ := s.users.Get(ended.UserID)
 			killed, err := s.sessions.Revoke(sid)
 			if err != nil {
 				logError("auth", "logout: session revoke did not persist", map[string]any{"session": sid, "err": err.Error()})
@@ -931,7 +953,7 @@ func (s *server) handleLogout(w http.ResponseWriter, r *http.Request) {
 				revoked = true
 				// The audit record is written only for a revoke that actually
 				// happened and actually persisted — it is a compliance artifact.
-				s.recordSessionEvent(r, "SESSION_REVOKED", "", sid, "", map[string]any{"reason": "logout"})
+				s.recordSessionEvent(r, "SESSION_REVOKED", ended.UserID, sid, owner.TenantID, map[string]any{"reason": "logout"})
 			}
 		}
 		tokenKilled, err := s.refresh.Revoke(req.RefreshToken)
@@ -1084,6 +1106,11 @@ func (s *server) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		writeError(w, http.StatusUnauthorized, badCreds)
 		return
+	}
+	// Before a session exists the request carries no principal: name the account.
+	if !authed {
+		audit.SetNote(r.Context(), audit.Note{Tenant: firstNonEmpty(user.TenantID, TenantGlobal),
+			Detail: map[string]any{"action": "password.change", "account": user.ID}})
 	}
 	// Only LOCAL accounts have a password we own. Federated accounts (oidc/saml/
 	// ldap/tacacs) authenticate against the IdP and carry no usable local hash.
@@ -1636,6 +1663,8 @@ func (s *server) handleOSDGate(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.URL.Query().Get("c") == "search" {
 		s.auditRawConsole(r, claims)
+	} else if path, action, ok := auditedConsole(r.Header.Get("X-Original-URI")); ok {
+		s.auditConsoleOpened(r, claims, path, action)
 	}
 	w.Header().Set("X-Netbox-User", netboxRemoteUser())
 	// Grafana auto-login: forward the authenticated principal's username so the

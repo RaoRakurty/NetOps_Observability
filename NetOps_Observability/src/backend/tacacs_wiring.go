@@ -43,6 +43,7 @@ func (s *server) handleTACACSLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	if !ok {
 		logInfo("auth", "tacacs login failed", map[string]any{"user": req.Username})
+		noteSignIn(r, User{}, false, "directory_refused")
 		writeError(w, http.StatusUnauthorized, errors.New("invalid username or password"))
 		return
 	}

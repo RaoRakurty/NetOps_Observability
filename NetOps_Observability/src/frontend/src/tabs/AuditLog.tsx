@@ -17,6 +17,71 @@ function decisionClass(d: string): string {
   return "cell-warn";
 }
 
+// Who the record is about. A refused sign-in has no actor (nobody was signed
+// in), so it says which account was tried, and a background step says who asked.
+export function auditWho(e: AuditEvent): string {
+  const actor = e.actor_name || e.actor || "";
+  const account = e.account_name || e.account || "";
+  if (!account) return actor;
+  return actor ? `${actor} for ${account}` : `Not signed in (tried ${account})`;
+}
+
+const ACTION_TEXT: Record<string, string> = {
+  "login.refused": "Sign-in refused",
+  "login": "Sign-in",
+  "password.change": "Password change",
+  "download": "File downloaded",
+  "report.download": "Report opened",
+  "report_link.opened": "Report link opened",
+  "rca_report.download": "RCA report opened",
+  "grafana.opened": "Grafana opened",
+  "netbox.opened": "NetBox opened",
+  "logs.raw_console": "Raw log console opened",
+  "pcap_capture_started": "Packet capture started",
+  "pcap_capture_fetched": "Packet capture collected",
+  "pcap_capture_failed": "Packet capture failed",
+  "pcap_capture_downloaded": "Packet capture downloaded",
+  "pcap_capture_deleted": "Packet capture deleted",
+  "protocol_diagnostics.collect": "Diagnostics collected from a device",
+};
+
+const REASON_TEXT: Record<string, string> = {
+  wrong_password: "wrong password",
+  wrong_code: "wrong authentication code",
+  unknown_account: "no such account",
+  account_disabled: "account disabled",
+  account_unavailable: "account not available",
+  account_policy: "blocked by account policy",
+  tenant_suspended: "tenant suspended",
+  directory_refused: "refused by the directory server",
+  locked: "account locked after failed sign-ins",
+  logout: "signed out",
+};
+
+const LOGIN_TEXT: Record<string, string> = {
+  tenant: "tenant device login",
+  platform: "platform default device login",
+  support: "support device login",
+};
+
+// What happened, in words, from the record's own detail. "" when the method and
+// path already say everything the record knows.
+export function auditWhat(e: AuditEvent): string {
+  const d = e.detail ?? {};
+  const str = (k: string) => (typeof d[k] === "string" ? (d[k] as string) : "");
+  const action = str("action");
+  const parts = [
+    ACTION_TEXT[action] ?? action,
+    REASON_TEXT[str("reason")] ?? str("reason"),
+    str("device") || str("device_id"),
+    str("interface"),
+    str("file") || str("report"),
+    str("format"),
+    LOGIN_TEXT[str("device_login")] ?? "",
+  ];
+  return parts.filter(Boolean).join(" · ");
+}
+
 const muted: React.CSSProperties = { color: "var(--muted)" };
 
 export default function AuditLog() {
@@ -26,12 +91,20 @@ export default function AuditLog() {
     { key: "time", header: "Time", width: 168, sortable: true,
       sortValue: (e) => new Date(e.time).getTime() || 0,
       render: (e) => fmtDateTime(e.time) },
-    { key: "actor", header: "Actor", width: 150, sortable: true, text: (e) => e.actor ?? "",
-      render: (e) => e.actor || <span style={muted}>—</span> },
+    { key: "actor", header: "Actor", width: 190, sortable: true, text: auditWho,
+      render: (e) => {
+        const who = auditWho(e);
+        return who ? <span title={e.actor || who}>{who}</span> : <span style={muted}>—</span>;
+      } },
     { key: "tenant", header: "Tenant", width: 110, text: (e) => (e.cross ? "platform" : e.tenant ?? ""),
       render: (e) => (e.cross ? <span style={muted}>platform</span> : e.tenant || "—") },
     { key: "action", header: "Action", text: (e) => `${e.method} ${e.path}`,
       render: (e) => <code title={`${e.method} ${e.path}`}>{e.method} {e.path}</code> },
+    { key: "details", header: "Details", text: auditWhat,
+      render: (e) => {
+        const what = auditWhat(e);
+        return what ? <span title={what}>{what}</span> : <span style={muted}>—</span>;
+      } },
     { key: "status", header: "Status", width: 64, align: "right", sortable: true,
       sortValue: (e) => e.status, render: (e) => e.status },
     { key: "decision", header: "Decision", width: 92, sortable: true, text: (e) => e.decision,
