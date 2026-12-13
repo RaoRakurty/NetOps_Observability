@@ -938,6 +938,53 @@ def test_q11_reads_lanes_where_data_enters_not_where_it_is_replayed() -> None:
     assert "collector_targets_reachable" in block
 
 
+# --- Q13: saved device logins readable (2026-12-13) ------------------------
+
+API_START = NOW - 300
+
+
+def _logins(started: object, sampled: object, up: object, saved: object, bad: object) -> tuple[str, str]:
+    src = _script()
+    helpers = [next(l for l in src.splitlines() if l.startswith(n)) for n in ("is_num() {", "num_gt() {")]
+    start = src.index("logins_judge() {")
+    body = "\n".join(["set -euo pipefail", *helpers, src[start:src.index("\n}\n", start) + 3]])
+    args = " ".join(f'"{a}"' for a in (started, sampled, up, saved, bad))
+    verdict, _, detail = _run_bash(f"{body}\nlogins_judge {args}").partition("\t")
+    return verdict, detail
+
+
+def test_q13_fails_when_saved_logins_cannot_be_opened() -> None:
+    verdict, detail = _logins(API_START, NOW, 1, 3, 3)
+    assert verdict == "FAIL", detail
+    assert "3 of 3" in detail
+    # The counts do not exist when the store is down; that must not become a wait.
+    verdict, detail = _logins(API_START, NOW, 0, "", "")
+    assert verdict == "FAIL", detail
+
+
+def test_q13_passes_when_every_login_opens_or_none_is_saved() -> None:
+    assert _logins(API_START, NOW, 1, 3, 0)[0] == "PASS"
+    verdict, detail = _logins(API_START, NOW, 1, 0, 0)
+    assert verdict == "PASS" and "no device login is saved" in detail
+
+
+def test_q13_never_judges_the_previous_apis_sample_or_an_unread_value() -> None:
+    assert _logins(API_START, API_START - 20, 1, 3, 0)[0] == "WAIT"
+    for args in (("", NOW, 1, 3, 0), (API_START, "", 1, 3, 0), (API_START, NOW, "", 3, 0),
+                 (API_START, NOW, 1, "", 0), (API_START, NOW, 1, 3, "")):
+        verdict, detail = _logins(*args)
+        assert verdict == "WAIT", (args, detail)
+
+
+def test_q13_is_required_and_an_unanswered_check_is_not_a_pass() -> None:
+    src = _script()
+    block = src[src.index('Q13_LABEL="Q13'):src.index("# --- Q8 (ADVISORY)")]
+    assert 'FAIL) record FAIL REQUIRED "$Q13_LABEL"' in block
+    assert '*)    record SKIP REQUIRED "$Q13_LABEL"' in block
+    usage = src[src.index("usage() {"):src.index("TIMEOUT_SEC=300")]
+    assert "Q13 the api can read the SAVED DEVICE LOGINS" in usage
+
+
 # --- vm_body: a transport blip is retried before it becomes a SKIP ----------
 # 2026-11-23: one 8 s wget timeout on a loaded host turned Q2c (required) into
 # SKIPPED and the run INCOMPLETE while every engine was consuming.

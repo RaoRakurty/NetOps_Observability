@@ -65,7 +65,8 @@ scripts/deploy-qualify.sh        # must print QUALIFIED
 
 `deploy-qualify.sh` re-runs the idempotent Kafka ACLs, `kafka-init` and
 `opensearch-init` (B1–B3), audits read-only that every router lane has its role
-grant and template (B4), and proves the engines are consuming (Q1–Q11). On a TLS
+grant and template (B4), proves the engines are consuming (Q1–Q11), and checks that
+the api can read every saved device login (Q13). On a TLS
 install it also handshakes the front door (Q12): a hybrid-only client must get
 `X25519MLKEM768` and classical / TLS 1.2 clients must still be served
 (`tls-mtls.md` §5a; ADVISORY for the hybrid leg while TAC's `TLS_PQ_KEX=deferred`

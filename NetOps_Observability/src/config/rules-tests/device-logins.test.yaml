@@ -1,0 +1,105 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Correlix
+
+# promtool unit tests for DeviceLoginsUnreadable (tracker 547,
+# rules-scale-slo.yaml group credential-hygiene).
+rule_files:
+  - /etc/prometheus/rules-scale-slo.yaml
+
+evaluation_interval: 1m
+
+tests:
+  # 1) The store could not be built or read: the counts are absent.
+  - interval: 1m
+    input_series:
+      - series: 'netops_device_login_store_up{job="netops-api"}'
+        values: "0x30"
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: DeviceLoginsUnreadable
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: DeviceLoginsUnreadable
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              layer: platform
+              tier: warning
+            exp_annotations:
+              summary: "Correlix cannot read the saved device logins, so it cannot sign in to devices"
+              description: "Configuration backup and sync, diagnostics, packet capture, verification and the software-version check all sign in with a saved device login. Either the login store is down (netops_device_login_store_up is 0) or some saved logins cannot be decrypted (netops_device_logins_unreadable is above 0). The logins are still stored; do not enter them again before the cause is known. Read the api log for the component device.login and for could not be unsealed, then follow the runbook."
+              runbook: "docs/runbooks/device-ssh-credentials.md#6-saved-logins-cannot-be-read"
+
+  # 2) The store works, but a saved login cannot be opened (2026-12-13).
+  - interval: 1m
+    input_series:
+      - series: 'netops_device_login_store_up{job="netops-api"}'
+        values: "1x30"
+      - series: 'netops_device_logins_saved{job="netops-api"}'
+        values: "3x30"
+      - series: 'netops_device_logins_unreadable{job="netops-api"}'
+        values: "1x30"
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: DeviceLoginsUnreadable
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: DeviceLoginsUnreadable
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              layer: platform
+              tier: warning
+            exp_annotations:
+              summary: "Correlix cannot read the saved device logins, so it cannot sign in to devices"
+              description: "Configuration backup and sync, diagnostics, packet capture, verification and the software-version check all sign in with a saved device login. Either the login store is down (netops_device_login_store_up is 0) or some saved logins cannot be decrypted (netops_device_logins_unreadable is above 0). The logins are still stored; do not enter them again before the cause is known. Read the api log for the component device.login and for could not be unsealed, then follow the runbook."
+              runbook: "docs/runbooks/device-ssh-credentials.md#6-saved-logins-cannot-be-read"
+
+  # 3) Healthy.
+  - interval: 1m
+    input_series:
+      - series: 'netops_device_login_store_up{job="netops-api"}'
+        values: "1x30"
+      - series: 'netops_device_logins_saved{job="netops-api"}'
+        values: "3x30"
+      - series: 'netops_device_logins_unreadable{job="netops-api"}'
+        values: "0x30"
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: DeviceLoginsUnreadable
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: DeviceLoginsUnreadable
+        exp_alerts: []
+
+  # 4) A fresh install has no login saved; that is not a fault.
+  - interval: 1m
+    input_series:
+      - series: 'netops_device_login_store_up{job="netops-api"}'
+        values: "1x30"
+      - series: 'netops_device_logins_saved{job="netops-api"}'
+        values: "0x30"
+      - series: 'netops_device_logins_unreadable{job="netops-api"}'
+        values: "0x30"
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: DeviceLoginsUnreadable
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: DeviceLoginsUnreadable
+        exp_alerts: []
+
+  # 5) A fault that clears within the hold time stays silent.
+  - interval: 1m
+    input_series:
+      - series: 'netops_device_login_store_up{job="netops-api"}'
+        values: "0x6 1x24"
+      - series: 'netops_device_logins_unreadable{job="netops-api"}'
+        values: "_x6 0x24"
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: DeviceLoginsUnreadable
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: DeviceLoginsUnreadable
+        exp_alerts: []

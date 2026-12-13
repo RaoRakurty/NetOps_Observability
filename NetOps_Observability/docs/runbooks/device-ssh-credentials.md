@@ -228,6 +228,33 @@ changed to fix it.
 
 ---
 
+## 6. Saved logins cannot be read
+
+Alert **DeviceLoginsUnreadable**, or `deploy-qualify.sh` **Q13** failing. Nothing
+that signs in to a device works: backup and sync, diagnostics, packet capture,
+verification, the software-version check. Telemetry keeps arriving.
+
+**Do not enter the logins again first.** They are still stored, and saving over
+them hides the cause.
+
+1. Which one is it? On the api's `/metrics`:
+   - `netops_device_login_store_up 0`: the store was not built or cannot be read.
+   - `netops_device_logins_unreadable` above 0: that many of
+     `netops_device_logins_saved` cannot be decrypted.
+2. Read the api log for `"component":"device.login"` and `could not be unsealed`.
+   - `custody is not configured`: the api runs without its key. Check that
+     `SEAL_PROVIDER` is set for the api and `secrets-seal` is healthy. If both
+     are fine it is a product fault (2026-12-13: the store was built before the
+     key was set). Roll the api back and report it.
+   - `decrypt (wrong tenant/field or tampered)`: the stored value does not match
+     its key, for example after a partial restore. Restore the state store and
+     the sealed material from the same backup (`backup-restore.md`).
+   - `could not be read` or `could not be parsed`: the state store. Check
+     Postgres first.
+3. Proof that it is fixed: `scripts/deploy-qualify.sh` prints **PASS** for Q13.
+
+---
+
 ## Related
 
 * `docs/runbooks/tac-escalation.md` — the TAC collector that shares this identity

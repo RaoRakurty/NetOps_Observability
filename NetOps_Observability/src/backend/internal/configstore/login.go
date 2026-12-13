@@ -375,23 +375,34 @@ func (s *LoginStore) credential(scope string) (Credential, bool, error) {
 	if !ok {
 		return Credential{}, false, nil
 	}
-	cred := Credential{Username: rec.Username}
-	open := func(field, sealed string) (string, error) {
-		if sealed == "" {
-			return "", nil
-		}
-		return s.sealer.Open(sc, field, sealed)
-	}
-	if cred.Password, err = open(loginFieldPassword, rec.Password); err != nil {
-		return Credential{}, false, fmt.Errorf("configstore: device login could not be unsealed: %w", err)
-	}
-	if cred.PrivateKey, err = open(loginFieldPrivateKey, rec.PrivateKey); err != nil {
-		return Credential{}, false, fmt.Errorf("configstore: device login could not be unsealed: %w", err)
-	}
-	if cred.Passphrase, err = open(loginFieldPassphrase, rec.Passphrase); err != nil {
-		return Credential{}, false, fmt.Errorf("configstore: device login could not be unsealed: %w", err)
+	cred, err := s.open(sc, rec)
+	if err != nil {
+		return Credential{}, false, err
 	}
 	return cred, true, nil
+}
+
+// open unseals one record under the scope it was saved for.
+func (s *LoginStore) open(scope string, rec loginRecord) (Credential, error) {
+	cred := Credential{Username: rec.Username}
+	for _, f := range []struct {
+		field, sealed string
+		into          *string
+	}{
+		{loginFieldPassword, rec.Password, &cred.Password},
+		{loginFieldPrivateKey, rec.PrivateKey, &cred.PrivateKey},
+		{loginFieldPassphrase, rec.Passphrase, &cred.Passphrase},
+	} {
+		if f.sealed == "" {
+			continue
+		}
+		plain, err := s.sealer.Open(scope, f.field, f.sealed)
+		if err != nil {
+			return Credential{}, fmt.Errorf("configstore: device login could not be unsealed: %w", err)
+		}
+		*f.into = plain
+	}
+	return cred, nil
 }
 
 // InstallLogin yields the install-time default login (the legacy environment

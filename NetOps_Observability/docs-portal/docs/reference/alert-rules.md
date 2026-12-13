@@ -9,7 +9,7 @@ sidebar_position: 40
 
 # Built-in alert rules
 
-Correlix ships 199 alert rules and evaluates them continuously against the metric store. They are defined in `src/config/rules.yaml` (device and interface conditions) and `src/config/rules-scale-slo.yaml` (platform self-health). Edit either file and restart `vmalert` to change them.
+Correlix ships 202 alert rules and evaluates them continuously against the metric store. They are defined in `src/config/rules.yaml` (device and interface conditions) and `src/config/rules-scale-slo.yaml` (platform self-health). Edit either file and restart `vmalert` to change them.
 
 ## Delivery tiers
 
@@ -237,6 +237,7 @@ These are the conditions that wake somebody up. Each one means telemetry is bein
 | `IrisScorecardNotSampling` | warning | ai | The Iris scorecard has not sampled the correlation store in over 30 minutes |
 | `IrisToolEvidenceDropped` | warning | ai | Iris tool &#123;&#123; $labels.tool &#125;&#125; is dropping more than 10% of its results |
 | `CredentialRotationIncomplete` | warning | platform | vmauth still accepts the PREVIOUS credential &#123;&#123; $labels.username &#125;&#125; more than an hour into a rotation |
+| `DeviceLoginsUnreadable` | warning | platform | Correlix cannot read the saved device logins, so it cannot sign in to devices |
 | `ParseLaneStuckUnparsed` | warning | ingest | the &#123;&#123; $labels.lane &#125;&#125; lane has been almost entirely unparsed for over an hour (&#123;&#123; $value \| humanizePercentage &#125;&#125;) |
 | `ParseUnparsedShareRose` | warning | ingest | the unparsed share of the &#123;&#123; $labels.lane &#125;&#125; lane rose sharply against its previous 6 hours |
 | `EngineIgnoredHighSeverityLinesRose` | warning | ingest | far more lines that state a high severity are reaching nothing in the correlation engine than over the last 6 hours |
@@ -245,3 +246,5 @@ These are the conditions that wake somebody up. Each one means telemetry is bein
 | `TrapTitleFallbackRatioRising` | warning | ingest | &#123;&#123; $value \| humanizePercentage &#125;&#125; of SNMP traps have no readable title, up from their usual share |
 | `NMSInterfaceBridgeEmpty` | warning | ingest | the controller answers its interface lists, but none of them reached the interface bridge |
 | `RoutineSyslogRollupStale` | warning | storage | the routine-syslog roll-up is not rolling — routine session counts will be lost when their originals expire |
+| `GNMITargetNotStreaming` | warning | ingest | gNMI device &#123;&#123; $labels.device &#125;&#125; has sent no streaming telemetry for 15 minutes |
+| `GNMIDeviceNotATarget` | warning | ingest | &#123;&#123; $value &#125;&#125; device(s) labelled gnmi=true are not gNMI targets |
