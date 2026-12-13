@@ -1,0 +1,392 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Correlix
+
+package devicessh
+
+// conn_test.go — the shared connection against a real in-process SSH server.
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"io"
+	"net"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"golang.org/x/crypto/ssh"
+
+	"netops/backend/internal/devicessh/sshtest"
+)
+
+func connDevice(t *testing.T, exec func(string, ssh.Channel) uint32) (*sshtest.Server, ConnParams) {
+	t.Helper()
+	srv, err := sshtest.Start("pw")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = srv.Close() })
+	srv.Exec = exec
+	return srv, ConnParams{
+		Address: srv.Host, Creds: &Credentials{Username: "ro", Password: "pw", Port: srv.Port},
+		HostKeys: PinCheck{CheckFunc: func(string, string) (bool, bool) { return true, true }}, DialTimeout: 5 * time.Second,
+	}
+}
+
+func testCtx(t *testing.T) context.Context {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	t.Cleanup(cancel)
+	return ctx
+}
+
+func TestOneConnectionRunsSeveralCommands(t *testing.T) {
+	_, p := connDevice(t, func(cmd string, ch ssh.Channel) uint32 {
+		_, _ = io.WriteString(ch, "out:"+cmd)
+		_, _ = io.WriteString(ch.Stderr(), "err:"+cmd)
+		if cmd == "bad" {
+			return 1
+		}
+		return 0
+	})
+	creds := p.Creds
+	var dials atomic.Int32
+	p.Dialer = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		dials.Add(1)
+		return (&net.Dialer{}).DialContext(ctx, network, addr)
+	}
+	ctx := testCtx(t)
+	c, err := Connect(ctx, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	if creds.Password != "" {
+		t.Error("the password outlived the sign-in")
+	}
+	for _, cmd := range []string{"one", "two"} {
+		out := &CapBuffer{Max: 100}
+		if err := c.Exec(ctx, cmd, out, ExecOptions{}); err != nil || out.String() != "out:"+cmd {
+			t.Errorf("%s = %q, %v; the error stream must be left out", cmd, out.String(), err)
+		}
+	}
+	var stderr bytes.Buffer
+	if err := c.Exec(ctx, "three", io.Discard, ExecOptions{Stderr: &stderr}); err != nil || stderr.String() != "err:three" {
+		t.Errorf("error stream = %q, %v", stderr.String(), err)
+	}
+	if err := c.Exec(ctx, "bad", io.Discard, ExecOptions{}); err == nil || !strings.Contains(err.Error(), `command "bad" failed`) {
+		t.Errorf("a refused command = %v", err)
+	}
+	if dials.Load() != 1 {
+		t.Errorf("%d connections for four commands, want 1", dials.Load())
+	}
+}
+
+// A device that never stops sending must be cut off at the cap, not read until
+// the caller's budget runs out.
+func TestAnEndlessAnswerIsCutOffAtTheCap(t *testing.T) {
+	_, p := connDevice(t, func(_ string, ch ssh.Channel) uint32 {
+		chunk := bytes.Repeat([]byte("x"), 32<<10)
+		for {
+			if _, err := ch.Write(chunk); err != nil {
+				return 0
+			}
+		}
+	})
+	ctx := testCtx(t)
+	c, err := Connect(ctx, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	start := time.Now()
+	if err := c.Exec(ctx, "show log", &CapBuffer{Max: 64 << 10}, ExecOptions{}); !errors.Is(err, ErrTooLarge) {
+		t.Errorf("err = %v, want ErrTooLarge", err)
+	}
+	if took := time.Since(start); took > 3*time.Second {
+		t.Errorf("cut off after %s", took)
+	}
+}
+
+func TestACommandIsBoundedByItsOwnContext(t *testing.T) {
+	release := make(chan struct{})
+	defer close(release)
+	_, p := connDevice(t, func(cmd string, ch ssh.Channel) uint32 {
+		if cmd == "hang" {
+			<-release
+		}
+		_, _ = io.WriteString(ch, "ok")
+		return 0
+	})
+	ctx := testCtx(t)
+	c, err := Connect(ctx, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	short, cancel := context.WithTimeout(ctx, 100*time.Millisecond)
+	defer cancel()
+	if err := c.Exec(short, "hang", io.Discard, ExecOptions{}); err == nil {
+		t.Error("a command past its deadline reported success")
+	}
+	out := &CapBuffer{Max: 10}
+	if err := c.Exec(ctx, "next", out, ExecOptions{}); err != nil || out.String() != "ok" {
+		t.Errorf("the connection did not survive one slow command: %q, %v", out.String(), err)
+	}
+}
+
+// Only a command the device certainly did not start may be sent again.
+func TestErrNotRunIsOnlyClaimedWhenTheDeviceSaidNo(t *testing.T) {
+	srv, p := connDevice(t, nil) // refuses every command
+	var line net.Conn
+	p.Dialer = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		c, err := (&net.Dialer{}).DialContext(ctx, network, addr)
+		line = c
+		return c, err
+	}
+	ctx := testCtx(t)
+	c, err := Connect(ctx, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	if err := c.Exec(ctx, "x", io.Discard, ExecOptions{}); !errors.Is(err, ErrNotRun) || !strings.Contains(err.Error(), `command "x" failed`) {
+		t.Errorf("a refused command = %v, want ErrNotRun", err)
+	}
+	if _, err := c.FetchSCP(ctx, "f", 10); !errors.Is(err, ErrNotRun) {
+		t.Errorf("a refused copy = %v, want ErrNotRun", err)
+	}
+	if !c.Alive(ctx) {
+		t.Error("a working connection reads as dead")
+	}
+	srv.Exec = func(string, ssh.Channel) uint32 { _ = line.Close(); return 0 }
+	if err := c.Exec(ctx, "y", io.Discard, ExecOptions{}); err == nil || errors.Is(err, ErrNotRun) {
+		t.Errorf("a connection lost while running = %v, must not claim the command did not run", err)
+	}
+	if c.Alive(ctx) {
+		t.Error("a lost connection reads as alive")
+	}
+	if err := c.Exec(ctx, "z", io.Discard, ExecOptions{}); !errors.Is(err, ErrNotRun) {
+		t.Errorf("a command on a lost connection = %v, want ErrNotRun", err)
+	}
+}
+
+type muteConn struct {
+	net.Conn
+	mute atomic.Bool
+}
+
+func (m *muteConn) Write(p []byte) (int, error) {
+	if m.mute.Load() {
+		return len(p), nil
+	}
+	return m.Conn.Write(p)
+}
+
+// The library can wait for ever for a command to be accepted when the connection
+// ends at that moment (seen 2026-12-13, about one run in six of the capture
+// tests). The moment cannot be staged, so this stages its two halves: a device
+// that never answers, and a connection reported gone. The context has no
+// deadline, so only that report can end the wait.
+func TestOpeningACommandEndsWhenTheConnectionIsGone(t *testing.T) {
+	_, p := connDevice(t, func(string, ssh.Channel) uint32 { return 0 })
+	var line *muteConn
+	p.Dialer = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		c, err := (&net.Dialer{}).DialContext(ctx, network, addr)
+		line = &muteConn{Conn: c}
+		return line, err
+	}
+	c, err := Connect(t.Context(), p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	over, cancel := context.WithCancel(t.Context())
+	cancel()
+	if err := c.Exec(over, "late", io.Discard, ExecOptions{}); !errors.Is(err, ErrNotRun) {
+		t.Fatalf("a command on an ended context = %v, want ErrNotRun", err)
+	}
+	if !c.Alive(testCtx(t)) {
+		t.Fatal("a command that never started cost the connection")
+	}
+
+	line.mute.Store(true)
+	gone := make(chan struct{})
+	same := &Conn{client: c.client, stop: c.stop, ended: gone}
+	done := make(chan error, 1)
+	go func() { done <- same.Exec(t.Context(), "x", io.Discard, ExecOptions{}) }()
+	select {
+	case err := <-done:
+		t.Fatalf("returned before the connection was gone: %v", err)
+	case <-time.After(100 * time.Millisecond):
+	}
+	close(gone)
+	select {
+	case err := <-done:
+		if !errors.Is(err, ErrNotRun) {
+			t.Errorf("err = %v, want ErrNotRun", err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("still waiting on a connection that is gone")
+	}
+}
+
+func TestTheHostKeyDecision(t *testing.T) {
+	for name, tc := range map[string]struct {
+		keys HostKeyPolicy
+		want error
+		not  error
+	}{
+		"changed key":     {PinCheck{CheckFunc: func(string, string) (bool, bool) { return false, false }}, ErrHostKeyMismatch, ErrHostKeyUnverified},
+		"unreadable pins": {PinCheck{CheckFunc: func(string, string) (bool, bool) { return false, false }, UnreadableFunc: func() error { return errors.New("disk") }}, ErrHostKeyUnverified, ErrHostKeyMismatch},
+		"no policy":       {nil, ErrNoHostKeyPolicy, nil},
+		"empty policy":    {PinCheck{}, ErrNoHostKeyPolicy, ErrHostKeyMismatch},
+	} {
+		_, p := connDevice(t, nil)
+		var dials atomic.Int32
+		p.HostKeys = tc.keys
+		p.Retry = Retry{Attempts: 3, Base: time.Millisecond, Ceiling: time.Millisecond}
+		p.Dialer = func(ctx context.Context, network, addr string) (net.Conn, error) {
+			dials.Add(1)
+			return (&net.Dialer{}).DialContext(ctx, network, addr)
+		}
+		c, err := Connect(testCtx(t), p)
+		if c != nil || !errors.Is(err, tc.want) || (tc.not != nil && errors.Is(err, tc.not)) {
+			t.Errorf("%s: err = %v, want %v", name, err, tc.want)
+		}
+		if dials.Load() > 1 {
+			t.Errorf("%s: dialled %d times; a refused key must never be retried", name, dials.Load())
+		}
+	}
+}
+
+func TestARefusedLoginIsNotRetriedAndADeadDialIs(t *testing.T) {
+	_, p := connDevice(t, nil)
+	p.Retry = Retry{Attempts: 3, Base: time.Millisecond, Ceiling: 2 * time.Millisecond}
+	var dials atomic.Int32
+	p.Dialer = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		dials.Add(1)
+		return (&net.Dialer{}).DialContext(ctx, network, addr)
+	}
+	p.Creds.Password = "wrong"
+	if _, err := Connect(testCtx(t), p); err == nil || dials.Load() != 1 {
+		t.Errorf("wrong password: %v after %d dials, want one refusal", err, dials.Load())
+	}
+	dials.Store(0)
+	p.Creds = &Credentials{Username: "ro", Password: "pw", Port: 22}
+	p.Dialer = func(context.Context, string, string) (net.Conn, error) { dials.Add(1); return nil, errors.New("reset") }
+	if _, err := Connect(testCtx(t), p); err == nil || dials.Load() != 3 {
+		t.Errorf("dead dial: %v after %d dials, want three", err, dials.Load())
+	}
+}
+
+func TestTheConnectionEndsWithItsContext(t *testing.T) {
+	_, p := connDevice(t, func(string, ssh.Channel) uint32 { return 0 })
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	c, err := Connect(ctx, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	cancel()
+	deadline := time.Now().Add(3 * time.Second)
+	for c.Exec(t.Context(), "x", io.Discard, ExecOptions{}) == nil {
+		if time.Now().After(deadline) {
+			t.Fatal("the connection outlived its context")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+func TestConnectRefusesWhatItCannotUse(t *testing.T) {
+	keys := PinCheck{CheckFunc: func(string, string) (bool, bool) { return true, true }}
+	for name, tc := range map[string]struct {
+		p    ConnParams
+		want error
+	}{
+		"no address":  {ConnParams{HostKeys: keys, Creds: &Credentials{Username: "u", Password: "p"}}, ErrNoAddress},
+		"no login":    {ConnParams{HostKeys: keys, Address: "192.0.2.1"}, ErrIncompleteLogin},
+		"no username": {ConnParams{HostKeys: keys, Address: "192.0.2.1", Creds: &Credentials{Password: "p"}}, ErrIncompleteLogin},
+		"no secret":   {ConnParams{HostKeys: keys, Address: "192.0.2.1", Creds: &Credentials{Username: "u"}}, ErrIncompleteLogin},
+		"bad key":     {ConnParams{HostKeys: keys, Address: "192.0.2.1", Creds: &Credentials{Username: "u", PrivateKey: "nope"}}, ErrInvalidKey},
+	} {
+		tc.p.Dialer = func(context.Context, string, string) (net.Conn, error) {
+			t.Errorf("%s: dialled", name)
+			return nil, errors.New("no")
+		}
+		if _, err := Connect(testCtx(t), tc.p); !errors.Is(err, tc.want) {
+			t.Errorf("%s: err = %v, want %v", name, err, tc.want)
+		}
+	}
+}
+
+func TestFetchSCPOverARealConnection(t *testing.T) {
+	body := strings.Repeat("pcap", 1000)
+	_, p := connDevice(t, func(cmd string, ch ssh.Channel) uint32 {
+		if cmd != "scp -f flash:x.pcap" {
+			return 1
+		}
+		ack := make([]byte, 1)
+		_, _ = io.ReadFull(ch, ack)
+		_, _ = io.WriteString(ch, "C0644 4000 x.pcap\n")
+		if _, err := io.ReadFull(ch, ack); err != nil {
+			return 1
+		}
+		_, _ = io.WriteString(ch, body+"\x00")
+		_, _ = io.ReadFull(ch, ack)
+		return 0
+	})
+	ctx := testCtx(t)
+	c, err := Connect(ctx, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	if got, err := c.FetchSCP(ctx, "flash:x.pcap", 4000); err != nil || string(got) != body {
+		t.Errorf("fetched %d bytes, %v", len(got), err)
+	}
+	if got, err := c.FetchSCP(ctx, "flash:x.pcap", 3999); !errors.Is(err, ErrTooLarge) || got != nil {
+		t.Errorf("a file over the cap = %d bytes, %v", len(got), err)
+	}
+	if _, err := c.FetchSCP(ctx, "x; reload", 10); err == nil {
+		t.Error("an unsafe path reached the device")
+	}
+}
+
+func TestRetryDelayIsBoundedAndJittered(t *testing.T) {
+	r := Retry{Base: 500 * time.Millisecond, Ceiling: 4 * time.Second}
+	seen := map[time.Duration]bool{}
+	for range 40 {
+		d := r.Delay(1)
+		if d < r.Base/2 || d >= r.Base {
+			t.Fatalf("first delay %v outside [%v,%v)", d, r.Base/2, r.Base)
+		}
+		seen[d] = true
+	}
+	if len(seen) < 2 {
+		t.Error("no jitter — replicas would re-dial in step")
+	}
+	for attempt := 1; attempt <= 12; attempt++ {
+		if d := r.Delay(attempt); d >= r.Ceiling {
+			t.Errorf("attempt %d delay %v reached the ceiling", attempt, d)
+		}
+	}
+	if d := (Retry{}).Delay(3); d != 0 {
+		t.Errorf("a zero retry waits %v", d)
+	}
+}
+
+func TestExtractInteractiveRefusesPartialOutput(t *testing.T) {
+	if _, err := extractInteractive("show running-config | nomore\nsystem\n", "show running-config | nomore", "vEdge-51#"); !errors.Is(err, ErrNoPrompt) {
+		t.Fatalf("no returning prompt must be an error, got %v", err)
+	}
+	if _, err := extractInteractive("system\nvEdge-51#", "show running-config | nomore", "vEdge-51#"); !errors.Is(err, ErrNoPrompt) {
+		t.Fatalf("no echo must be an error, got %v", err)
+	}
+	if got := cleanTerminal([]byte("a\x1b[?7hb\r\nc\x1b[0m")); got != "ab\nc" {
+		t.Fatalf("cleanTerminal = %q", got)
+	}
+}

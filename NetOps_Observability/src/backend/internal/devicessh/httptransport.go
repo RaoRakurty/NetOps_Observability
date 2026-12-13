@@ -153,9 +153,11 @@ type Created struct {
 
 // CreateParams is one HTTP session open.
 type CreateParams struct {
-	Owner   Owner
-	Cross   bool
-	Address string
+	Owner Owner
+	Cross bool
+	// DeviceTenant owns the device; see OpenParams.
+	DeviceTenant string
+	Address      string
 	// Creds is consumed (wiped) whatever the outcome.
 	Creds *Credentials
 	// Fallback is the browser's reason for using HTTP (NormalizeFallback'd).
@@ -194,7 +196,7 @@ func (g *Gateway) CreateHTTP(ctx context.Context, p CreateParams) (Created, erro
 	key := sessionKey(sid)
 	out := newOutBuffer(reg.cfg.BufferBytes, reg.cfg.Stall)
 	live, err := g.Open(ctx, OpenParams{
-		Owner: p.Owner, Cross: p.Cross, Address: p.Address, Transport: TransportHTTPStream,
+		Owner: p.Owner, Cross: p.Cross, DeviceTenant: p.DeviceTenant, Address: p.Address, Transport: TransportHTTPStream,
 		Creds: p.Creds, Output: out, SessionFP: key[:12],
 	})
 	if err != nil {

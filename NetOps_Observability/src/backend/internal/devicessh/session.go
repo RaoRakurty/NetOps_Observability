@@ -11,7 +11,6 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"errors"
-	"fmt"
 	"io"
 	"net"
 	"strconv"
@@ -183,40 +182,16 @@ func Dial(ctx context.Context, p DialParams) (*Session, error) {
 		shellDone: make(chan struct{}),
 		done:      make(chan struct{}),
 	}
-	hostKeyCB := func(_ string, _ net.Addr, key ssh.PublicKey) error {
-		fp := Fingerprint(key)
-		s.hostFP = fp
-		if uerr := p.HostKeys.Unreadable(); uerr != nil {
-			// Not a mismatch — the pins could not be read at all, so there is
-			// nothing to compare this key against. Say that, rather than accuse
-			// the device.
-			return fmt.Errorf("host key for %s cannot be verified: %w", p.Address, uerr)
-		}
-		first, ok := p.HostKeys.Check(p.Address, fp)
-		if !ok {
-			return fmt.Errorf("host key mismatch for %s (possible MITM) — recorded fingerprint differs", p.Address)
-		}
-		s.firstSeen = first
+	check := hostKeyCallback(p.Address, p.HostKeys, func(fp string, first bool) {
+		s.hostFP, s.firstSeen = fp, first
 		if p.OnHostKey != nil {
 			p.OnHostKey(fp, first)
 		}
-		return nil
-	}
-	cfg := &ssh.ClientConfig{
-		User:            creds.Username,
-		Auth:            auth,
-		HostKeyCallback: hostKeyCB,
-		Timeout:         timeout,
-	}
+	})
 
 	dctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	dial := p.Dialer
-	if dial == nil {
-		d := &net.Dialer{Timeout: timeout}
-		dial = d.DialContext
-	}
-	conn, err := dial(dctx, "tcp", addr)
+	conn, err := dialTCP(dctx, p.Dialer, addr, timeout)
 	if err != nil {
 		return nil, &DialError{Stage: StageConnect, Err: err}
 	}
@@ -226,17 +201,16 @@ func Dial(ctx context.Context, p DialParams) (*Session, error) {
 		_ = conn.Close() // best-effort: the deadline failure is what we report
 		return nil, &DialError{Stage: StageConnect, Err: derr}
 	}
-	sshConn, chans, reqs, err := ssh.NewClientConn(conn, addr, cfg)
+	client, err := clientOver(conn, addr, creds.Username, auth, timeout, check)
 	if err != nil {
-		_ = conn.Close() // best-effort: nothing actionable on close failure
 		return nil, &DialError{Stage: StageHandshake, Err: err}
 	}
 	if derr := conn.SetDeadline(time.Time{}); derr != nil {
-		_ = sshConn.Close() // best-effort
+		_ = client.Close() // best-effort
 		return nil, &DialError{Stage: StageHandshake, Err: derr}
 	}
-	s.client = ssh.NewClient(sshConn, chans, reqs)
-	s.serverVersion = ServerBanner(sshConn.ServerVersion())
+	s.client = client
+	s.serverVersion = ServerBanner(client.ServerVersion())
 
 	fail := func(stage string, err error) (*Session, error) {
 		_ = s.client.Close() // best-effort teardown of a half-open session

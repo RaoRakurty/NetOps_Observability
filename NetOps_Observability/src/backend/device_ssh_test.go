@@ -31,20 +31,20 @@ func TestSSHRoleAllowed(t *testing.T) {
 func TestSSHHostTOFU(t *testing.T) {
 	s := newSSHHostStore(filepath.Join(t.TempDir(), "known_hosts.json"))
 
-	first, ok := s.check("10.0.0.1", "SHA256:aaa")
+	first, ok := s.check("acme", "10.0.0.1", "SHA256:aaa")
 	if !first || !ok {
 		t.Fatalf("first key: firstSeen=%v ok=%v, want true/true", first, ok)
 	}
 	// Same key again — known, not first, accepted.
-	if first, ok := s.check("10.0.0.1", "SHA256:aaa"); first || !ok {
+	if first, ok := s.check("acme", "10.0.0.1", "SHA256:aaa"); first || !ok {
 		t.Fatalf("repeat key: firstSeen=%v ok=%v, want false/true", first, ok)
 	}
 	// Changed key for the same address — refuse.
-	if _, ok := s.check("10.0.0.1", "SHA256:bbb"); ok {
+	if _, ok := s.check("acme", "10.0.0.1", "SHA256:bbb"); ok {
 		t.Fatalf("changed host key must be refused (possible MITM)")
 	}
 	// A different address is independent.
-	if first, ok := s.check("10.0.0.2", "SHA256:ccc"); !first || !ok {
+	if first, ok := s.check("acme", "10.0.0.2", "SHA256:ccc"); !first || !ok {
 		t.Fatalf("new address: firstSeen=%v ok=%v, want true/true", first, ok)
 	}
 }
@@ -54,13 +54,13 @@ func TestSSHHostTOFU(t *testing.T) {
 func TestSSHHostTOFUPersists(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "known_hosts.json")
 	s1 := newSSHHostStore(path)
-	s1.check("10.0.0.9", "SHA256:zzz")
+	s1.check("acme", "10.0.0.9", "SHA256:zzz")
 
 	s2 := newSSHHostStore(path) // reload from disk
-	if _, ok := s2.check("10.0.0.9", "SHA256:different"); ok {
+	if _, ok := s2.check("acme", "10.0.0.9", "SHA256:different"); ok {
 		t.Fatalf("a changed key after reload must still be refused")
 	}
-	if first, ok := s2.check("10.0.0.9", "SHA256:zzz"); first || !ok {
+	if first, ok := s2.check("acme", "10.0.0.9", "SHA256:zzz"); first || !ok {
 		t.Fatalf("the persisted key must be recognized after reload: first=%v ok=%v", first, ok)
 	}
 }

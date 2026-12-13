@@ -45,19 +45,19 @@ import (
 	"fmt"
 	"io/fs"
 	"net/http"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
+	"netops/backend/internal/changeledger"
 	"netops/backend/internal/devicessh"
 	"netops/backend/internal/platformdb"
 	"netops/backend/internal/ws"
 	"netops/backend/internal/wsticket"
 	"netops/backend/models"
-
-	"golang.org/x/crypto/ssh"
 )
 
 // ---- tunables (env-overridable; all fail safe to sane bounds) ---------------
@@ -72,13 +72,24 @@ func sshMaxSession() time.Duration {
 
 // ---- host-key TOFU store ----------------------------------------------------
 
-// sshHostStore persists the first SSH host-key fingerprint seen per address and
-// refuses a later change (trust on first use). Backed by the same platformdb.Backend as
-// the other small config stores; bounded (one row per device address).
+// sshHostStore persists the first SSH host-key fingerprint seen per (owning
+// tenant, address) and refuses a later change (trust on first use). Backed by the
+// same platformdb.Backend as the other small config stores; bounded (one row per
+// device address).
+//
+// The tenant is part of the key because private addresses repeat: keyed by
+// address alone, two tenants each with a 10.0.0.1 shared one pin, so whoever
+// connected second was refused and learned that somebody else has that address
+// (§3a). A pin written before 2026-12-13 carries no tenant. It still binds every
+// tenant that has not connected since, and becomes the tenant's own pin when the
+// key matches — an upgrade never re-arms trust on first use.
 type sshHostStore struct {
-	mu     sync.Mutex
-	path   string
-	hosts  map[string]string // address -> "SHA256:base64" fingerprint
+	mu   sync.Mutex
+	path string
+	// hosts maps sshPinKey(tenant, address) — or a bare address, for a pin older
+	// than per-tenant keys — to a "SHA256:base64" fingerprint. An empty value is
+	// a pin this tenant forgot: the next key is trusted, whatever an old pin says.
+	hosts  map[string]string
 	loaded bool
 	// loadErr is set when the pin file EXISTS but its contents could not be
 	// established — an I/O or permission failure, or JSON we could not parse.
@@ -143,7 +154,7 @@ func (s *sshHostStore) unreadable() error {
 // file could not be read at all, in which case there is nothing to check against
 // and nothing is recorded either. firstSeen=true means the key was just recorded
 // (surface it to the operator).
-func (s *sshHostStore) check(addr, fp string) (firstSeen, ok bool) {
+func (s *sshHostStore) check(tenant, addr, fp string) (firstSeen, ok bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.loadErr != nil {
@@ -151,21 +162,138 @@ func (s *sshHostStore) check(addr, fp string) (firstSeen, ok bool) {
 		// can neither confirm this key nor safely record it as the first one.
 		return false, false
 	}
-	prev, exists := s.hosts[addr]
-	if exists {
+	key := sshPinKey(tenant, addr)
+	prev, own := s.hosts[key]
+	if own && prev != "" {
 		return false, prev == fp
 	}
-	s.hosts[addr] = fp
-	if b, err := json.MarshalIndent(s.hosts, "", "  "); err == nil {
-		if serr := platformdb.Save(s.path, b); serr != nil {
-			// A TOFU pin that fails to persist re-trusts WHATEVER key the host
-			// presents after a restart — a silent MITM window. Loudly visible.
-			logError("device-ssh", "host-key pin not persisted; TOFU trust resets on restart", map[string]any{
-				"err": serr.Error()})
-		}
+	old, inherited := s.hosts[addr]
+	inherited = inherited && !own
+	if inherited && old != fp {
+		return false, false
 	}
-	return true, true
+	s.hosts[key] = fp
+	if err := s.saveLocked(); err != nil {
+		// A TOFU pin that fails to persist re-trusts WHATEVER key the host
+		// presents after a restart — a silent MITM window. Loudly visible.
+		logError("device-ssh", "host-key pin not persisted; TOFU trust resets on restart", map[string]any{
+			"err": err.Error()})
+	}
+	return !inherited, true
 }
+
+// sshPinKey names one tenant's pin for one address. The tenant is escaped, so no
+// tenant id can spell another tenant's key.
+func sshPinKey(tenant, addr string) string {
+	return "tenant/" + url.PathEscape(strings.ToLower(strings.TrimSpace(tenant))) + "|" + addr
+}
+
+func (s *sshHostStore) saveLocked() error {
+	b, err := json.MarshalIndent(s.hosts, "", "  ")
+	if err != nil {
+		return err
+	}
+	return platformdb.Save(s.path, b)
+}
+
+// pinned returns the fingerprint a connection for this tenant is checked
+// against, or "" when the next key will be trusted.
+func (s *sshHostStore) pinned(tenant, addr string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if fp, own := s.hosts[sshPinKey(tenant, addr)]; own {
+		return fp
+	}
+	return s.hosts[addr]
+}
+
+// forget drops one tenant's pin, so the next key the device presents is trusted
+// and recorded. It returns the forgotten fingerprint ("" when there was none).
+// Other tenants' pins for the same address are untouched. Nothing changes when
+// the result cannot be saved: a restart would bring the old pin back unannounced.
+func (s *sshHostStore) forget(tenant, addr string) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.loadErr != nil {
+		return "", s.loadErr
+	}
+	key := sshPinKey(tenant, addr)
+	own, hadOwn := s.hosts[key]
+	old, inherited := s.hosts[addr]
+	was := own
+	if !hadOwn {
+		was = old
+	}
+	if was == "" {
+		return "", nil
+	}
+	if inherited {
+		s.hosts[key] = "" // keeps the pre-tenant pin from binding this tenant again
+	} else {
+		delete(s.hosts, key)
+	}
+	if err := s.saveLocked(); err != nil {
+		if hadOwn {
+			s.hosts[key] = own
+		} else {
+			delete(s.hosts, key)
+		}
+		return "", fmt.Errorf("the saved device keys could not be written: %w", err)
+	}
+	return was, nil
+}
+
+// handleDeviceSSHHostKey serves /api/devices/{id}/ssh-host-key: GET the saved
+// fingerprint, DELETE it after a device was replaced or re-keyed. The pin acted
+// on is the one of the device's OWNING tenant, resolved from the inventory row.
+func (s *server) handleDeviceSSHHostKey(w http.ResponseWriter, r *http.Request) {
+	level := LevelWrite
+	switch r.Method {
+	case http.MethodGet:
+		level = LevelRead
+	case http.MethodDelete:
+	default:
+		w.Header().Set("Allow", "GET, DELETE")
+		writeError(w, http.StatusMethodNotAllowed, errors.New("GET or DELETE"))
+		return
+	}
+	claims, ok := s.requirePerm(w, r, "infrastructure", level)
+	if !ok {
+		return
+	}
+	tenant, cross := principalTenant(claims)
+	dev, found := s.discovery.Get(strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/api/devices/"), sshHostKeySuffix))
+	if !found || !canSeeDevice(dev, tenant, cross) {
+		http.NotFound(w, r)
+		return
+	}
+	if err := s.sshHosts.unreadable(); err != nil {
+		logError("device-ssh", "saved device keys requested while unreadable", map[string]any{"error": err.Error()})
+		writeError(w, http.StatusServiceUnavailable, errors.New("the saved device keys cannot be read"))
+		return
+	}
+	if r.Method == http.MethodGet {
+		writeJSON(w, http.StatusOK, map[string]any{"fingerprint": s.sshHosts.pinned(deviceTenant(dev), dev.Address)})
+		return
+	}
+	// Trusting a new key is as sensitive as opening a terminal: same step-up.
+	if _, ok := s.requireElevated(w, r); !ok {
+		return
+	}
+	was, err := s.sshHosts.forget(deviceTenant(dev), dev.Address)
+	if err != nil {
+		logError("device-ssh", "saved device key not forgotten", map[string]any{"device": dev.ID, "error": err.Error()})
+		writeError(w, http.StatusInternalServerError, errors.New("the saved device key was not removed"))
+		return
+	}
+	changeledger.SetTarget(r.Context(), "device", dev.ID)
+	s.configAudit(r, deviceTenant(dev), "ssh_host_key_forgotten", map[string]any{
+		"device": dev.ID, "address": dev.Address, "fingerprint": was,
+	})
+	writeJSON(w, http.StatusOK, map[string]any{"fingerprint": ""})
+}
+
+const sshHostKeySuffix = "/ssh-host-key"
 
 // ---- handler ----------------------------------------------------------------
 
@@ -334,7 +462,8 @@ func (s *server) bridgeSSH(sock *ws.Conn, claims jwtClaims, tenant string, cross
 	}
 	live, err := gw.Open(context.Background(), devicessh.OpenParams{
 		Owner: devicessh.Owner{Tenant: tenant, User: claims.Sub, DeviceID: dev.ID}, Cross: cross,
-		Address: dev.Address, Transport: devicessh.TransportWebSocket, Creds: &creds,
+		DeviceTenant: deviceTenant(dev),
+		Address:      dev.Address, Transport: devicessh.TransportWebSocket, Creds: &creds,
 		Output: wsOutput{sock: sock},
 		OnHostKey: func(fp string, first bool) {
 			_ = sock.WriteJSON(map[string]any{"type": "hostkey", "fingerprint": fp, "first_seen": first}) // best-effort: informational frame; the session proceeds
@@ -415,7 +544,7 @@ func sshMaxTotal() int {
 func newDeviceSSHGateway(s *server) *devicessh.Gateway {
 	return devicessh.NewGateway(
 		devicessh.NewLimiter(sshMaxPerUser, sshMaxTotal),
-		sshHostPolicy{store: s.sshHosts},
+		s.sshHosts.policy,
 		sshAuditHooks{s: s},
 		func() devicessh.Bounds {
 			return devicessh.Bounds{DialTimeout: sshDialTimeout(), Idle: sshIdleTimeout(), Max: sshMaxSession()}
@@ -427,8 +556,16 @@ func newDeviceSSHGateway(s *server) *devicessh.Gateway {
 	)
 }
 
-// sshHostPolicy adapts the TOFU pin store to the core's HostKeyPolicy.
-type sshHostPolicy struct{ store *sshHostStore }
+// sshHostPolicy is one tenant's view of the TOFU pin store: the tenant that OWNS
+// the device being connected to, never the one the caller signed in to.
+type sshHostPolicy struct {
+	store  *sshHostStore
+	tenant string
+}
+
+func (s *sshHostStore) policy(deviceTenant string) devicessh.HostKeyPolicy {
+	return sshHostPolicy{store: s, tenant: deviceTenant}
+}
 
 func (p sshHostPolicy) Unreadable() error {
 	if p.store == nil {
@@ -437,7 +574,9 @@ func (p sshHostPolicy) Unreadable() error {
 	return p.store.unreadable()
 }
 
-func (p sshHostPolicy) Check(addr, fp string) (bool, bool) { return p.store.check(addr, fp) }
+func (p sshHostPolicy) Check(addr, fp string) (bool, bool) {
+	return p.store.check(p.tenant, addr, fp)
+}
 
 // sshAuditHooks records SSH_OPEN / SSH_DENY / SSH_CLOSE and the matching log
 // lines, identically for both transports. Byte counts only — session content
@@ -681,7 +820,7 @@ func (s *server) sshSessionCreate(w http.ResponseWriter, r *http.Request, id str
 	creds := body.Credentials
 	body.Wipe()
 	created, err := gw.CreateHTTP(r.Context(), devicessh.CreateParams{
-		Owner: owner, Cross: cross, Address: dev.Address, Creds: &creds,
+		Owner: owner, Cross: cross, DeviceTenant: deviceTenant(dev), Address: dev.Address, Creds: &creds,
 		Fallback: body.Fallback, TicketFP: ticketFP,
 	})
 	if err != nil {
@@ -792,12 +931,6 @@ func (s *server) sshSessionClose(w http.ResponseWriter, r *http.Request, id stri
 }
 
 // ---- compatibility shims for callers outside this file -----------------------
-
-func sshFingerprint(key ssh.PublicKey) string { return devicessh.Fingerprint(key) }
-
-func parsePrivateKey(pem, passphrase string) (ssh.Signer, error) {
-	return devicessh.ParsePrivateKey(pem, passphrase)
-}
 
 func clampDim(v, def int) int { return devicessh.ClampDim(v, def) }
 

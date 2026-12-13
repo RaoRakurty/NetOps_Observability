@@ -30,8 +30,8 @@ never puts a login in `.env`). Every feature that reads a device over SSH uses i
 
 | Identity | Who uses it | Where it is configured | Scope |
 |---|---|---|---|
-| **Device login** | configuration backup + sync, protocol-diagnostics collect, TAC collect, the Iris state battery, packet capture, advisory show checks, the OS-version probe | **UI**: Administration → Discovery → Device Logins (`GET/PUT/DELETE /api/config/backup-login`) | per tenant, plus a platform default set by the platform owner; sealed under the scope's DEK |
-| Active Verification SSH credential | the active-verification engine only | **UI**: Settings → Verification (`GET/PUT /api/settings/verification`) | per tenant, sealed under the tenant DEK |
+| **Device login** | configuration backup + sync, protocol-diagnostics collect, TAC collect, the Iris state battery, packet capture, active verification, advisory show checks, the OS-version probe | **UI**: Administration → Discovery → Device Logins (`GET/PUT/DELETE /api/config/backup-login`) | per tenant, plus a platform default set by the platform owner; sealed under the scope's DEK |
+| Older verification sign-in | active verification, for a tenant that saved one before 2026-12-13 and has not removed it; it wins over the device login | no longer settable; removed under Settings → Active verification (`PUT /api/settings/verification` with `clear_ssh`) | per tenant, sealed under the tenant DEK |
 | `CONFIG_BACKUP_SSH_*`, `PROTOCOL_DIAG_SSH_*`, `PCAP_SSH_*` | **support (TAC) break-glass only** — used only when no device login resolves | `deployment/docker/.env` | platform-global |
 
 **Resolution, for a device:** the device's OWNING tenant's device login (from

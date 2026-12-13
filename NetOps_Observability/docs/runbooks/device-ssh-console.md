@@ -35,6 +35,18 @@ Why it exists: lab, 2026-12-03 — from the operator VPN pool `172.30.96.x` ever
 streamed answers worked. A path that drops Upgrades but passes HTTPS is common
 behind corporate proxies, VPN concentrators and TLS-inspection gateways.
 
+## "Host key mismatch" after a device was replaced
+
+Every SSH feature checks one pin store: `/data/ssh_known_hosts.json` (or its
+Postgres row). A pin is keyed `tenant/<owning tenant>|<address>`; a bare address
+is a pin from before 2026-12-13 and still binds every tenant that has no entry of
+its own. An empty value means that tenant removed the old pin.
+
+Confirm with the device owner that the key changed on purpose, then remove the
+pin in the product: device → Overview → **Saved SSH key**. That is audited
+(`ssh_host_key_forgotten`). Do not edit the file: the api holds the pins in
+memory and writes its own copy back.
+
 ## Is it working? (metrics)
 
 | Series | Meaning |

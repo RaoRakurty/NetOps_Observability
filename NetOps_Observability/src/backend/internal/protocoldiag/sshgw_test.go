@@ -33,6 +33,8 @@ import (
 	"time"
 
 	"golang.org/x/crypto/ssh"
+
+	"netops/backend/internal/devicessh"
 )
 
 // diagSSHServer answers ONE exec request with a fixed payload. It is the
@@ -80,7 +82,7 @@ func (s *diagSSHServer) addr() (host string, port int) {
 	return a.IP.String(), a.Port
 }
 
-func (s *diagSSHServer) fingerprint() string { return Fingerprint(s.signer.PublicKey()) }
+func (s *diagSSHServer) fingerprint() string { return devicessh.Fingerprint(s.signer.PublicKey()) }
 
 func (s *diagSSHServer) command() string {
 	s.mu.Lock()
@@ -161,8 +163,8 @@ func diagGatewayFor(srv *diagSSHServer, check func(string, string) (bool, bool))
 		Credentials: func(context.Context, Device) (Credential, error) {
 			return Credential{Username: "diag-ro", Password: srv.password}, nil
 		},
-		HostKeyCheck: check,
-		DialTimeout:  5 * time.Second,
+		HostKeys:    pins(check),
+		DialTimeout: 5 * time.Second,
 	}
 }
 
@@ -257,7 +259,7 @@ func TestSSHGateway_RefusesHostKeyMismatch(t *testing.T) {
 	}
 }
 
-// TestSSHGateway_FailsClosedWithoutHostKeyPolicy: a nil HostKeyCheck is a
+// TestSSHGateway_FailsClosedWithoutHostKeyPolicy: a nil HostKeys is a
 // REFUSAL, not a bypass — and the refusal happens before anything is dialed.
 func TestSSHGateway_FailsClosedWithoutHostKeyPolicy(t *testing.T) {
 	srv := newDiagSSHServer(t, "pw", diagShowOutput)
@@ -366,8 +368,8 @@ func TestSSHGateway_RunStreamDefaultsToTheCeiling(t *testing.T) {
 // TestSSHGateway_RunStreamNeedsAWriter.
 func TestSSHGateway_RunStreamNeedsAWriter(t *testing.T) {
 	gw := &SSHGateway{
-		Credentials:  func(context.Context, Device) (Credential, error) { return Credential{}, nil },
-		HostKeyCheck: func(string, string) (bool, bool) { return true, true },
+		Credentials: func(context.Context, Device) (Credential, error) { return Credential{}, nil },
+		HostKeys:    pins(func(string, string) (bool, bool) { return true, true }),
 	}
 	if _, err := gw.RunStream(context.Background(), Device{ID: "d1", Address: "192.0.2.1"}, "show version", 1024, nil); err == nil {
 		t.Fatal("RunStream must refuse a nil writer")
@@ -424,7 +426,7 @@ func TestSSHGateway_RefusesDeviceWithoutAddress(t *testing.T) {
 		Credentials: func(context.Context, Device) (Credential, error) {
 			return Credential{Username: "u", Password: "p"}, nil
 		},
-		HostKeyCheck: func(string, string) (bool, bool) { return true, true },
+		HostKeys: pins(func(string, string) (bool, bool) { return true, true }),
 	}
 	if _, err := gw.Run(context.Background(), Device{ID: "d1"}, "show version", 1024); !errors.Is(err, ErrNoAddress) {
 		t.Fatalf("err = %v, want ErrNoAddress", err)
@@ -467,11 +469,11 @@ func TestCapStream_StopsAtTheRealCeiling(t *testing.T) {
 	if sink.String() != "01234567" {
 		t.Errorf("wrote %q, want only the 8 bytes that still fit", sink.String())
 	}
-	if !cs.overflowed() {
+	if !cs.overflow {
 		t.Fatal("crossing MaxStreamOutputBytes must set overflow")
 	}
-	if cs.written() != MaxStreamOutputBytes {
-		t.Errorf("written() = %d, want exactly the ceiling %d", cs.written(), MaxStreamOutputBytes)
+	if cs.n != MaxStreamOutputBytes {
+		t.Errorf("written() = %d, want exactly the ceiling %d", cs.n, MaxStreamOutputBytes)
 	}
 
 	// Once over, further writes are swallowed (consumed, not forwarded) so the
@@ -484,8 +486,8 @@ func TestCapStream_StopsAtTheRealCeiling(t *testing.T) {
 	if sink.Len() != before {
 		t.Error("bytes were forwarded after the cap was hit")
 	}
-	if cs.written() != MaxStreamOutputBytes {
-		t.Errorf("written() moved past the ceiling to %d", cs.written())
+	if cs.n != MaxStreamOutputBytes {
+		t.Errorf("written() moved past the ceiling to %d", cs.n)
 	}
 }
 
@@ -496,11 +498,19 @@ func TestCapStream_PropagatesWriterFailure(t *testing.T) {
 	if _, err := cs.Write([]byte("hello")); err == nil {
 		t.Fatal("a writer failure must be reported")
 	}
-	if cs.written() != 0 {
-		t.Errorf("written() = %d after a failed write, want 0", cs.written())
+	if cs.n != 0 {
+		t.Errorf("written() = %d after a failed write, want 0", cs.n)
 	}
 }
 
 type failingWriter struct{}
 
 func (failingWriter) Write([]byte) (int, error) { return 0, io.ErrClosedPipe }
+
+// pins gives every device the same host-key check; nil means no policy at all.
+func pins(check func(addr, fingerprint string) (bool, bool)) func(Device) devicessh.HostKeyPolicy {
+	if check == nil {
+		return nil
+	}
+	return func(Device) devicessh.HostKeyPolicy { return devicessh.PinCheck{CheckFunc: check} }
+}

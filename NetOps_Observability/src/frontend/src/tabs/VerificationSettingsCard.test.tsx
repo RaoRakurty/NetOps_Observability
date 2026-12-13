@@ -3,19 +3,14 @@
 
 // VerificationSettingsCard.test.tsx — Administration → Settings → Active verification.
 //
-// The four things that can go wrong on a settings card holding a credential,
-// and one test each:
+// What can go wrong here, and a test each:
 //
-//   1. A SECRET LEAKING. The stored one is write-only, so the card may only say
-//      whether one exists; a typed one must leave component state the moment the
-//      server accepts it, and must never reach the console.
-//   2. A SAVE SENDING MORE THAN THE OPERATOR CHANGED. The PUT is a patch: the
-//      opt-in toggle sends the opt-in and nothing else, and an untouched
-//      password field sends no password key at all.
+//   1. THE WRONG ACCOUNT. The card names the one verification signs in with: the
+//      device login, or an older sign-in saved here that is still in use.
+//   2. A SAVE SENDING MORE THAN THE OPERATOR CHANGED.
 //   3. UNKNOWN RENDERING AS OFF. When the stored config could not be read, the
 //      values shown are not the stored state — the card says so and refuses to
 //      write over a configuration nobody has seen.
-//   4. A REFUSED SAVE COSTING THE OPERATOR THEIR TYPING.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, cleanup, fireEvent, waitFor } from "@testing-library/react";
@@ -49,8 +44,6 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-const SECRET = "correct-horse-battery-staple";
-
 describe("VerificationSettingsCard", () => {
   it("reads the tenant's settings from /api/settings/verification on mount", async () => {
     mockApi.verificationSettings.mockResolvedValue(stored());
@@ -68,75 +61,37 @@ describe("VerificationSettingsCard", () => {
     await waitFor(() => expect(mockApi.setVerificationSettings).toHaveBeenCalledWith({ enabled: true }));
   });
 
-  it("sends a typed password and no other secret key", async () => {
-    mockApi.verificationSettings.mockResolvedValue(stored({ ssh_user: "netops" }));
-    mockApi.setVerificationSettings.mockResolvedValue(stored({ ssh_user: "netops", ssh_configured: true }));
-    render(<VerificationSettingsForm />);
-    fireEvent.change(await screen.findByLabelText("SSH password"), { target: { value: SECRET } });
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(mockApi.setVerificationSettings).toHaveBeenCalledTimes(1));
-    const body = mockApi.setVerificationSettings.mock.calls[0][0];
-    expect(body).toEqual({ ssh_password: SECRET });
-    expect("ssh_private_key" in body).toBe(false);
-    expect("ssh_passphrase" in body).toBe(false);
-  });
-
-  it("clears the stored sign-in on its own request", async () => {
-    mockApi.verificationSettings.mockResolvedValue(stored({ ssh_configured: true, ssh_user: "netops" }));
-    mockApi.setVerificationSettings.mockResolvedValue(stored());
-    render(<VerificationSettingsForm />);
-    fireEvent.click(await screen.findByRole("button", { name: "Remove the stored sign-in" }));
-    await waitFor(() => expect(mockApi.setVerificationSettings).toHaveBeenCalledWith({ clear_ssh: true }));
-  });
-
-  it("drops a typed secret from the form once the server accepts it, and never logs it", async () => {
-    const log = vi.spyOn(console, "log").mockImplementation(() => {});
-    const errLog = vi.spyOn(console, "error").mockImplementation(() => {});
+  it("asks for no login and points at the one place that has it", async () => {
     mockApi.verificationSettings.mockResolvedValue(stored());
-    mockApi.setVerificationSettings.mockResolvedValue(stored({ ssh_configured: true }));
     const { container } = render(<VerificationSettingsForm />);
-    const pw = await screen.findByLabelText("SSH password");
-    fireEvent.change(pw, { target: { value: SECRET } });
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
-    await screen.findByText("Saved.");
-    expect((screen.getByLabelText("SSH password") as HTMLInputElement).value).toBe("");
-    expect(container.innerHTML).not.toContain(SECRET);
-    for (const spy of [log, errLog]) {
-      for (const call of spy.mock.calls) {
-        expect(JSON.stringify(call)).not.toContain(SECRET);
-      }
-    }
-    log.mockRestore();
-    errLog.mockRestore();
+    expect(await screen.findByText(/No device login is set/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Device Logins" }).getAttribute("href")).toBe("#/admin/discovery/logins");
+    expect(container.querySelector("input[type=password], textarea, input[type=text]")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Remove the older sign-in" })).toBeNull();
   });
 
-  it("keeps the typed values and shows an operator sentence when the save is refused", async () => {
+  it("shows an older sign-in that is still in use and removes only that", async () => {
+    mockApi.verificationSettings.mockResolvedValue(stored({ ssh_configured: true, ssh_user: "netops", device_login: true }));
+    mockApi.setVerificationSettings.mockResolvedValue(stored({ device_login: true }));
+    render(<VerificationSettingsForm />);
+    expect(await screen.findByText(/Signs in as netops/)).toBeTruthy();
+    fireEvent.click(screen.getByLabelText("Verify cases against this tenant's devices"));
+    fireEvent.click(screen.getByRole("button", { name: "Remove the older sign-in" }));
+    await screen.findByText(/Signs in with your device login/);
+    expect(mockApi.setVerificationSettings).toHaveBeenCalledWith({ clear_ssh: true });
+    // The unsaved opt-in is still there to save.
+    expect((screen.getByLabelText("Verify cases against this tenant's devices") as HTMLInputElement).checked).toBe(true);
+  });
+
+  it("keeps the choice and says so when the save is refused", async () => {
     mockApi.verificationSettings.mockResolvedValue(stored());
-    mockApi.setVerificationSettings.mockRejectedValue(new Error('400 Bad Request: {"error":"ssh_port out of range"}'));
+    mockApi.setVerificationSettings.mockRejectedValue(new Error("403 Forbidden"));
     render(<VerificationSettingsForm />);
-    fireEvent.change(await screen.findByLabelText("SSH user"), { target: { value: "netops" } });
+    const box = await screen.findByLabelText("Verify cases against this tenant's devices");
+    fireEvent.click(box);
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
-    expect(await screen.findByText(/out of range/i)).toBeTruthy();
-    expect((screen.getByLabelText("SSH user") as HTMLInputElement).value).toBe("netops");
-  });
-
-  it("refuses a port outside the server's range before the round trip", async () => {
-    mockApi.verificationSettings.mockResolvedValue(stored());
-    render(<VerificationSettingsForm />);
-    fireEvent.change(await screen.findByLabelText("SSH port"), { target: { value: "70000" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
-    await screen.findByText(/between 0 and 65535/);
-    expect(mockApi.setVerificationSettings).not.toHaveBeenCalled();
-  });
-
-  it("says the sign-in exists without describing it", async () => {
-    mockApi.verificationSettings.mockResolvedValue(
-      stored({ ssh_configured: true, ssh_user: "netops", ssh_port: 2222 }),
-    );
-    render(<VerificationSettingsForm />);
-    expect(await screen.findByText(/A sign-in is stored as netops on port 2222/)).toBeTruthy();
-    // The password field carries the same promise, so both matches are expected.
-    expect(screen.getAllByText(/never shown again/).length).toBeGreaterThan(0);
+    expect((await screen.findByRole("alert")).textContent).not.toBe("");
+    expect((box as HTMLInputElement).checked).toBe(true);
   });
 
   it("renders an unreadable configuration as unknown and refuses to write over it", async () => {

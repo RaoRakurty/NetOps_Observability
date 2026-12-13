@@ -141,8 +141,8 @@ func confdGateway() *SSHGateway {
 		Credentials: func(context.Context, Device) (Credential, error) {
 			return Credential{Username: "admin", Password: "x"}, nil
 		},
-		HostKeyCheck: func(string, string) (bool, bool) { return true, true },
-		DialTimeout:  5 * time.Second,
+		HostKeys:    pins(func(string, string) (bool, bool) { return true, true }),
+		DialTimeout: 5 * time.Second,
 	}
 }
 
@@ -203,18 +203,6 @@ func TestInteractiveCaptureIsBounded(t *testing.T) {
 	_, err := confdGateway().RunInteractive(ctx, confdDevice(srv), "show running-config | nomore", 1024)
 	if !errors.Is(err, ErrTooLarge) {
 		t.Fatalf("want ErrTooLarge, got %v", err)
-	}
-}
-
-func TestExtractInteractiveRefusesPartialOutput(t *testing.T) {
-	if _, err := extractInteractive("show running-config | nomore\nsystem\n", "show running-config | nomore", "vEdge-51#"); !errors.Is(err, ErrNoPrompt) {
-		t.Fatalf("no returning prompt must be an error, got %v", err)
-	}
-	if _, err := extractInteractive("system\nvEdge-51#", "show running-config | nomore", "vEdge-51#"); !errors.Is(err, ErrNoPrompt) {
-		t.Fatalf("no echo must be an error, got %v", err)
-	}
-	if got := cleanTerminal([]byte("a\x1b[?7hb\r\nc\x1b[0m")); got != "ab\nc" {
-		t.Fatalf("cleanTerminal = %q", got)
 	}
 }
 

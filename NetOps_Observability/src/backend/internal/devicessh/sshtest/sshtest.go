@@ -14,6 +14,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"encoding/binary"
 	"errors"
 	"net"
 	"strconv"
@@ -33,6 +34,9 @@ type Server struct {
 	Banner string
 	// FloodBytes is how much "flood\r" writes.
 	FloodBytes int
+	// Exec answers a non-interactive command; nil refuses the exec request. Set
+	// it before the first connection.
+	Exec func(command string, ch ssh.Channel) (exit uint32)
 
 	ln     net.Listener
 	signer ssh.Signer
@@ -170,6 +174,18 @@ func (s *Server) channel(ch ssh.Channel, reqs <-chan *ssh.Request) {
 				s.resizes++
 				s.mu.Unlock()
 			}
+		case "exec":
+			var p struct{ Command string }
+			if s.Exec == nil || ssh.Unmarshal(req.Payload, &p) != nil {
+				_ = req.Reply(false, nil) // best-effort: a fake device refusing the request
+				continue
+			}
+			_ = req.Reply(true, nil) // best-effort: a failed reply surfaces as the client's error
+			go func() {
+				status := s.Exec(p.Command, ch)
+				_, _ = ch.SendRequest("exit-status", false, binary.BigEndian.AppendUint32(nil, status)) // best-effort: the channel is closing
+				_ = ch.Close()                                                                          // best-effort: the client may have closed first
+			}()
 		case "shell":
 			_ = req.Reply(true, nil) // best-effort: a fake device; a failed reply surfaces as the client's error
 			s.mu.Lock()

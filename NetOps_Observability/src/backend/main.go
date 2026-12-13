@@ -5101,6 +5101,10 @@ func (s *server) handleDeviceByID(w http.ResponseWriter, r *http.Request) {
 		s.elevatedOnly(s.handleDeviceSSHTicket)(w, r)
 		return
 	}
+	if strings.HasSuffix(r.URL.Path, sshHostKeySuffix) {
+		s.handleDeviceSSHHostKey(w, r)
+		return
+	}
 	// The HTTPS-streaming transport (the WebSocket fallback). Opening a session
 	// is elevation-gated inside the handler, like the ticket mint.
 	if isDeviceSSHSessionsPath(r.URL.Path) {
@@ -8429,7 +8433,7 @@ func (s *server) configCaptureAudit(tenant, deviceID, action string, detail map[
 }
 
 // configGateway binds capture to the SAME SSH client and the SAME host-key TOFU
-// custody the operator terminal uses: HostKeyCheck IS device_ssh.go's pinned
+// custody the operator terminal uses: HostKeys IS device_ssh.go's pinned
 // fingerprint store, so a device whose key changed is refused identically on
 // both paths. Credentials are a least-privilege, read-only account whose
 // password/key are sealed at rest like every other reversible secret (§8).
@@ -8443,9 +8447,9 @@ func (s *server) configGateway() *configstore.SSHGateway {
 		Credentials: func(_ context.Context, dev configstore.Device) (configstore.Credential, error) {
 			return s.deviceLogin(dev.TenantID, s.configInstallLogin)
 		},
-		HostKeyCheck: s.sshHosts.check,
-		DialTimeout:  sshDialTimeout(),
-		Port:         envInt(configstore.EnvSSHPort, 22),
+		HostKeys:    func(dev configstore.Device) devicessh.HostKeyPolicy { return s.sshHosts.policy(dev.TenantID) },
+		DialTimeout: sshDialTimeout(),
+		Port:        envInt(configstore.EnvSSHPort, 22),
 		OnHostKey: func(dev configstore.Device, fp string, first bool) {
 			if first {
 				logInfo("config.backup", "device host key pinned on first capture", map[string]any{
@@ -9032,7 +9036,7 @@ func (s *server) deviceLoginSource(owner string, breakGlass configstore.InstallL
 }
 
 // pcapGateway binds capture to the SAME SSH client and the SAME host-key TOFU
-// custody the operator terminal and config capture use: HostKeyCheck IS
+// custody the operator terminal and config capture use: HostKeys IS
 // device_ssh.go's pinned fingerprint store, so a device whose key changed is
 // refused identically on all three paths. Credentials are a least-privilege
 // account whose password/key are sealed at rest like every other reversible
@@ -9053,9 +9057,9 @@ func (s *server) pcapGateway() *pcap.SSHGateway {
 			return pcap.Credential{Username: cred.Username, Password: cred.Password,
 				PrivateKey: cred.PrivateKey, Passphrase: cred.Passphrase}, nil
 		},
-		HostKeyCheck: s.sshHosts.check,
-		DialTimeout:  sshDialTimeout(),
-		Port:         envInt(pcap.EnvSSHPort, 22),
+		HostKeys:    func(dev pcap.Device) devicessh.HostKeyPolicy { return s.sshHosts.policy(dev.TenantID) },
+		DialTimeout: sshDialTimeout(),
+		Port:        envInt(pcap.EnvSSHPort, 22),
 		OnHostKey: func(dev pcap.Device, fp string, first bool) {
 			if first {
 				logInfo("pcap", "device host key pinned on first capture", map[string]any{

@@ -9,6 +9,8 @@ import (
 	"net"
 	"strings"
 	"syscall"
+
+	"netops/backend/internal/devicessh"
 )
 
 // reason.go — what an operator READS when a capture fails.
@@ -35,7 +37,7 @@ var (
 	// ErrNoCredential: no complete backup login resolves for the device.
 	ErrNoCredential = errors.New("no device login is set")
 	// ErrHostKeyMismatch: the device presented a key that differs from the pin.
-	ErrHostKeyMismatch = errors.New("host key mismatch")
+	ErrHostKeyMismatch = devicessh.ErrHostKeyMismatch
 	// ErrCLIRefused: the CLI answered the read command with a refusal.
 	ErrCLIRefused = errors.New("device refused the capture command")
 	// ErrEmptyConfig: the command succeeded but returned nothing to store.
@@ -64,7 +66,10 @@ const (
 	reasonAuth    = "The device rejected the backup login (wrong username, password or key). " +
 		"Check the login under " + LoginPlaceHint + "."
 	reasonHostKey = "The device's SSH host key has changed since Correlix first connected, so the backup " +
-		"was refused (possible man-in-the-middle). If the device was replaced or re-keyed, reset its pinned key."
+		"was refused (possible man-in-the-middle). If the device was replaced or re-keyed, " +
+		"remove its saved SSH key on the device's Overview tab."
+	reasonPinsUnreadable = "Correlix could not read its saved device keys, so it cannot verify any device " +
+		"and the backup was refused. Check the Correlix data volume."
 	reasonNoVendor = "Correlix has no read-only backup command for this device's platform " +
 		"(its vendor/OS was not recognised)."
 	reasonNoAddress = "The device has no management address to connect to."
@@ -92,6 +97,8 @@ func FailureReason(err error) (reason string, known bool) {
 		return reasonNoLogin, true
 	case errors.Is(err, ErrHostKeyMismatch):
 		return reasonHostKey, true
+	case errors.Is(err, devicessh.ErrHostKeyUnverified):
+		return reasonPinsUnreadable, true
 	case errors.Is(err, ErrNoVendor):
 		return reasonNoVendor, true
 	case errors.Is(err, ErrNoAddress):
@@ -102,7 +109,7 @@ func FailureReason(err error) (reason string, known bool) {
 		return reasonRefused, true
 	case errors.Is(err, ErrEmptyConfig):
 		return reasonEmpty, true
-	case errors.Is(err, errInvalidKey):
+	case errors.Is(err, devicessh.ErrInvalidKey):
 		return reasonBadKey, true
 	case errors.Is(err, syscall.ECONNREFUSED):
 		return reasonConnRefused, true

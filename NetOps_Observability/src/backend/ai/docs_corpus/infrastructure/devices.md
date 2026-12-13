@@ -126,6 +126,21 @@ at least streamed HTTPS responses, to the Correlix host.
 
 Every other key, including Tab for completion and Ctrl+C, goes to the device.
 
+#### Replace a device's saved SSH key {#replace-a-saved-ssh-key}
+
+Correlix saves a device's SSH key the first time it connects and refuses the
+device if a different key answers later, because that can mean somebody is
+impersonating it. After you replace a device, or change its SSH key on purpose:
+
+1. Open the device and stay on **Overview**. **Saved SSH key** shows the key's
+   fingerprint.
+2. Select **Remove saved key…**, then **Remove key**.
+
+Correlix saves the next key that answers at that address, so do this only when
+you know why the key changed. Removing a key needs write access to
+infrastructure, and the audit log records who did it and which key it was. Each
+workspace has its own saved keys, even where two use the same addresses.
+
 ### Step 6 - Assign a device to a site {#assign-a-device-to-a-site}
 
 Site placement is declared intent. It drives the map and the per-site health rollup.

@@ -10,6 +10,7 @@ import { MetricLine, MetricStat, labelSelector, fmtBps, fmtPct } from "../compon
 import InterfacePerformance from "./InterfacePerformance";
 import DeviceNeighbors from "./DeviceNeighbors";
 import DeviceConfigPanel from "./config/DeviceConfigPanel";
+import DeviceSshKey from "./device/DeviceSshKey";
 import DevicePcapPanel from "./capture/DevicePcapPanel";
 import DeviceInterfaceList from "./device/DeviceInterfaceList";
 import DeviceChangeCheck from "./change/DeviceChangeCheck";
@@ -132,6 +133,7 @@ export default function DeviceDetailPage({ device, onClose }: { device: Device; 
                 <MetricLine title="Traffic out" query={`sum(rate(device_if_out_octets${sel}[5m]) * 8)`} minutes={120} fmtY={fmtBps} height={220} />
               </div>
               {ctl && <ControllerOverview device={d} info={ctl} />}
+              <DeviceSshKey device={d} />
             </>
           )}
           {/* The device's interfaces by their own names, each with a "Capture

@@ -112,7 +112,7 @@ func TestAbsentDeviceLocationFileStaysAnEmptyMap(t *testing.T) {
 func TestUnreadableSSHHostPinsRefuseEverySessionAndAreNeverOverwritten(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "ssh_known_hosts.json")
 	seed := newSSHHostStore(path)
-	if first, ok := seed.check("10.0.0.1:22", "SHA256:originalkey"); !first || !ok {
+	if first, ok := seed.check("acme", "10.0.0.1:22", "SHA256:originalkey"); !first || !ok {
 		t.Fatalf("seed pin: first=%v ok=%v", first, ok)
 	}
 	before := stageUnreadableStoreFile(t, path)
@@ -122,10 +122,10 @@ func TestUnreadableSSHHostPinsRefuseEverySessionAndAreNeverOverwritten(t *testin
 		t.Fatal("an unreadable pin file loaded silently — every device is re-trusted on first use and the pins are then overwritten")
 	}
 	// ANY key is refused, including one that would have matched: we cannot tell.
-	if first, ok := s.check("10.0.0.1:22", "SHA256:originalkey"); ok || first {
+	if first, ok := s.check("acme", "10.0.0.1:22", "SHA256:originalkey"); ok || first {
 		t.Fatalf("a session was allowed while the pins could not be read: first=%v ok=%v", first, ok)
 	}
-	if _, ok := s.check("10.0.0.9:22", "SHA256:attackerkey"); ok {
+	if _, ok := s.check("acme", "10.0.0.9:22", "SHA256:attackerkey"); ok {
 		t.Fatal("an UNKNOWN host was trusted on first use while the pins could not be read")
 	}
 
@@ -134,7 +134,7 @@ func TestUnreadableSSHHostPinsRefuseEverySessionAndAreNeverOverwritten(t *testin
 	if reopened.unreadable() != nil {
 		t.Fatalf("the repaired file no longer loads: %v", reopened.unreadable())
 	}
-	if first, ok := reopened.check("10.0.0.1:22", "SHA256:originalkey"); first || !ok {
+	if first, ok := reopened.check("acme", "10.0.0.1:22", "SHA256:originalkey"); first || !ok {
 		t.Fatalf("the original pin did not survive: first=%v ok=%v", first, ok)
 	}
 }
@@ -145,7 +145,7 @@ func TestAbsentSSHHostPinsStillTrustOnFirstUse(t *testing.T) {
 	if err := s.unreadable(); err != nil {
 		t.Fatalf("a pin file that was never written reported %v", err)
 	}
-	if first, ok := s.check("10.0.0.1:22", "SHA256:key"); !first || !ok {
+	if first, ok := s.check("acme", "10.0.0.1:22", "SHA256:key"); !first || !ok {
 		t.Fatalf("first use on a fresh pin store: first=%v ok=%v", first, ok)
 	}
 }

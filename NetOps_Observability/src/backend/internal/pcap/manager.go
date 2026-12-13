@@ -118,6 +118,19 @@ type Gateway interface {
 	Fetch(ctx context.Context, dev Device, remotePath string, maxBytes int64) ([]byte, error)
 }
 
+// HoldingGateway is the OPTIONAL capability of a Gateway to run a whole capture
+// on one connection.
+type HoldingGateway interface {
+	Hold() HeldGateway
+}
+
+// HeldGateway is a Gateway for one capture on one device, used by one goroutine.
+type HeldGateway interface {
+	Gateway
+	// Close ends the connection. Safe to call more than once.
+	Close()
+}
+
 // StartRequest is the operator's ask, BEFORE validation.
 type StartRequest struct {
 	Interface   string
@@ -432,12 +445,19 @@ func (m *Manager) run(scope Principal, dev Device, rec Capture, bounds Bounds) {
 	}
 	rec.RemotePath = set.RemotePath
 
-	// Cleanup is unconditional and runs LAST — a capture point left configured on
-	// a production interface is the design's top operational risk.
-	defer m.cleanup(dev, set)
+	gw := m.deps.Gateway
+	if hg, ok := gw.(HoldingGateway); ok {
+		held := hg.Hold()
+		defer held.Close()
+		gw = held
+	}
+	// Cleanup is unconditional and is the last thing the device is told — a
+	// capture point left configured on a production interface is the design's top
+	// operational risk.
+	defer m.cleanup(gw, dev, set)
 
 	for _, cmd := range set.Start {
-		if _, err := m.deps.Gateway.Exec(ctx, dev, cmd, MaxControlOutputBytes); err != nil {
+		if _, err := gw.Exec(ctx, dev, cmd, MaxControlOutputBytes); err != nil {
 			m.fail(ctx, scope, rec, fmt.Errorf("capture start failed: %w", err))
 			return
 		}
@@ -449,7 +469,7 @@ func (m *Manager) run(scope Principal, dev Device, rec Capture, bounds Bounds) {
 	case <-time.After(time.Duration(bounds.DurationSec) * time.Second):
 	}
 	for _, cmd := range set.Stop {
-		if _, err := m.deps.Gateway.Exec(ctx, dev, cmd, MaxControlOutputBytes); err != nil {
+		if _, err := gw.Exec(ctx, dev, cmd, MaxControlOutputBytes); err != nil {
 			// A stop that failed is worth a WARN but not a failed capture: the
 			// device may have already stopped on its own bound, and the cleanup
 			// deferred above still runs.
@@ -458,7 +478,7 @@ func (m *Manager) run(scope Principal, dev Device, rec Capture, bounds Bounds) {
 		}
 	}
 
-	raw, err := m.deps.Gateway.Fetch(ctx, dev, set.RemotePath, bounds.MaxBytes)
+	raw, err := gw.Fetch(ctx, dev, set.RemotePath, bounds.MaxBytes)
 	if err != nil {
 		m.fail(ctx, scope, rec, fmt.Errorf("capture fetch failed: %w", err))
 		return
@@ -570,14 +590,14 @@ func (m *Manager) fail(ctx context.Context, scope Principal, rec Capture, cause 
 
 // cleanup tears the capture point down and removes the on-device file. It runs
 // with its OWN short context so a cancelled capture still cleans up.
-func (m *Manager) cleanup(dev Device, set CommandSet) {
+func (m *Manager) cleanup(gw Gateway, dev Device, set CommandSet) {
 	if len(set.Cleanup) == 0 {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), StopGrace)
 	defer cancel()
 	for _, cmd := range set.Cleanup {
-		if _, err := m.deps.Gateway.Exec(ctx, dev, cmd, MaxControlOutputBytes); err != nil {
+		if _, err := gw.Exec(ctx, dev, cmd, MaxControlOutputBytes); err != nil {
 			// LOUD: a cleanup that did not run may have left a capture point on a
 			// production interface. It is never swallowed.
 			m.deps.LogError("packet capture cleanup command failed — a capture point may remain on the device",

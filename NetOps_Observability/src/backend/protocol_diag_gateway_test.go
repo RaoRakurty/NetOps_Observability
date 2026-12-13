@@ -17,7 +17,7 @@ package backend
 //     the fallback is used only when the dedicated one is entirely unset, and a
 //     PARTIAL dedicated identity is an error rather than a silent fallback onto
 //     a different account;
-//   - HostKeyCheck is the server's own pinned TOFU store — the same custody the
+//   - HostKeys is the server's own pinned TOFU store — the same custody the
 //     operator terminal and config capture use.
 
 import (
@@ -170,8 +170,8 @@ func TestProtocolDiagGateway_RefusesWithoutCredentialAndNeverDials(t *testing.T)
 	pdClearEnv(t)
 	s := pdTestServer(t)
 	gw := s.protocolDiagGateway()
-	if gw.HostKeyCheck == nil {
-		t.Fatal("HostKeyCheck must be the server's pinned store — a nil policy would be no custody at all")
+	if gw.HostKeys == nil {
+		t.Fatal("HostKeys must be the server's pinned store — a nil policy would be no custody at all")
 	}
 	dialed := false
 	gw.Dial = func(context.Context, string, string) (net.Conn, error) {
@@ -192,24 +192,30 @@ func TestProtocolDiagGateway_RefusesWithoutCredentialAndNeverDials(t *testing.T)
 	}
 }
 
-// TestProtocolDiagGateway_HostKeyCheckIsTheServerStore proves the injected check
+// TestProtocolDiagGateway_HostKeysIsTheServerStore proves the injected check
 // IS the server's TOFU store: the first fingerprint for an address pins, and a
 // DIFFERENT fingerprint for that address is refused afterwards — the same
 // evidence the operator terminal produces.
-func TestProtocolDiagGateway_HostKeyCheckIsTheServerStore(t *testing.T) {
+func TestProtocolDiagGateway_HostKeysIsTheServerStore(t *testing.T) {
 	pdClearEnv(t)
 	s := pdTestServer(t)
 	gw := s.protocolDiagGateway()
-	if gw.HostKeyCheck == nil {
-		t.Fatal("HostKeyCheck must be non-nil (the gateway fails closed without one, but the wiring must supply it)")
+	if gw.HostKeys == nil {
+		t.Fatal("HostKeys must be non-nil (the gateway fails closed without one, but the wiring must supply it)")
 	}
-	first, ok := gw.HostKeyCheck("198.51.100.7", "SHA256:aaa")
+	acme := protocoldiag.Device{Address: "198.51.100.7", TenantID: "acme"}
+	first, ok := gw.HostKeys(acme).Check(acme.Address, "SHA256:aaa")
 	if !first || !ok {
 		t.Fatalf("first sighting must pin and pass; got first=%v ok=%v", first, ok)
 	}
 	// The SERVER's store must now hold it — proving the check is not a private copy.
-	if _, ok := s.sshHosts.check("198.51.100.7", "SHA256:bbb"); ok {
+	if _, ok := s.sshHosts.check("acme", "198.51.100.7", "SHA256:bbb"); ok {
 		t.Fatal("a changed host key must be refused by the server's own store")
+	}
+	// Another tenant's device at the same address is another device.
+	globex := protocoldiag.Device{Address: acme.Address, TenantID: "globex"}
+	if first, ok := gw.HostKeys(globex).Check(globex.Address, "SHA256:bbb"); !first || !ok {
+		t.Fatalf("a second tenant at the same address: first=%v ok=%v, want its own pin", first, ok)
 	}
 }
 

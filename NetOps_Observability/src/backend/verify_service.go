@@ -17,6 +17,7 @@ import (
 	"errors"
 	"fmt"
 	"netops/backend/internal/chschema"
+	"netops/backend/internal/configstore"
 	"netops/backend/internal/snmpcred"
 	"netops/backend/internal/verify"
 	"strings"
@@ -138,6 +139,21 @@ FORMAT JSONEachRow`, chschema.ISO("window_start"), caseID, cond)
 	}, true
 }
 
+// verifyDeviceLogin is the saved device login of a device's owner — the one
+// backup, diagnostics and packet capture use; nil when none resolves, and the
+// SSH checks are then reported as skipped.
+func (s *server) verifyDeviceLogin(owner string) *verify.SSHCred {
+	cred, err := s.deviceLogin(owner, s.configInstallLogin)
+	if err != nil {
+		if !errors.Is(err, configstore.ErrNoCredential) {
+			logError("verify", "the device login could not be read; SSH checks are skipped", map[string]any{"tenant": owner, "error": err.Error()})
+		}
+		return nil
+	}
+	return &verify.SSHCred{User: cred.Username, Password: cred.Password, PrivateKey: cred.PrivateKey,
+		Passphrase: cred.Passphrase, Port: envInt(configstore.EnvSSHPort, 22)}
+}
+
 // resolveVerifyTargets maps the case's implicated device names/ids to
 // discovered devices VISIBLE TO THE CASE'S TENANT, with whatever management
 // channels are configured. Devices the tenant cannot see never become targets.
@@ -151,7 +167,7 @@ func (s *server) resolveVerifyTargets(tenant string, names []string) []verify.Ta
 			want[strings.ToLower(n)] = true
 		}
 	}
-	sshCred := s.verifyCfg.SSHCredFor(tenant)
+	older := s.verifyCfg.SSHCredFor(tenant)
 	var out []verify.Target
 	for _, dev := range s.discovery.Devices() {
 		if !want[strings.ToLower(dev.ID)] && !want[strings.ToLower(dev.Name)] {
@@ -160,7 +176,10 @@ func (s *server) resolveVerifyTargets(tenant string, names []string) []verify.Ta
 		if !canSeeDevice(dev, tenant, false) || strings.TrimSpace(dev.Address) == "" {
 			continue
 		}
-		t := verify.Target{Device: dev, SSH: sshCred}
+		t := verify.Target{Device: dev, SSH: older}
+		if older == nil {
+			t.SSH = s.verifyDeviceLogin(deviceTenant(dev))
+		}
 		// Same resolution the pollers use (override first, even for an unbound
 		// device; tenant-checked) — see snmpcred.ResolveForDevice.
 		if c, ok := snmpcred.ResolveForDevice(s.snmpCreds, s.credOverrides, dev); ok {

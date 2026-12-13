@@ -55,7 +55,8 @@ page.
 
 The first capture from a device pins that device's SSH host key. The store is
 the same one the operator terminal, configuration capture and packet capture
-use, so a device whose key changed is refused identically everywhere. A
+use, so a device whose key changed is refused identically everywhere. If the
+device was replaced, [remove its saved key](../infrastructure/devices.md#replace-a-saved-ssh-key). A
 deployment with no host-key store refuses to wire the transport at all rather
 than connecting without a host-key policy.
 

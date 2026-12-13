@@ -1228,6 +1228,10 @@ code, kbd, pre, .mono, td.mono {
 .ddp-tabs button.on { color: var(--accent); border-bottom-color: var(--accent); }
 .ddp-body { padding: 16px 20px 24px; }
 .ddp-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 16px; }
+.ddp-sshkey { margin-top: 12px; padding: 14px 16px; border: 1px solid var(--border); border-radius: 10px; font-size: 14px; }
+.ddp-sshkey h3 { margin: 0 0 8px; font-size: 14px; font-weight: 600; }
+.ddp-sshkey p { margin: 0 0 8px; overflow-wrap: anywhere; }
+.ddp-sshkey p:empty { display: none; }
 .ddp-grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 12px; }
 
 /* ===== My Dashboard (fixed dense demo board) — numbered section eyebrows + accent

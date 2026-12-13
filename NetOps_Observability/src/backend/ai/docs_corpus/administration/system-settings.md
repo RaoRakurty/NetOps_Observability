@@ -26,7 +26,7 @@ sidebar_position: 9
 | **Time display** | Whether timestamps render in the local zone or UTC, for the whole tenant | All administrators |
 | **DNS** | The resolvers Correlix uses for outbound names | Platform administrator only |
 | **NTP** | The time sources Correlix measures its clock against | Platform administrator only |
-| **Active verification** | Whether the platform signs in to a device to check what a case claims, and the read-only sign-in it uses | All administrators, for their own tenant |
+| **Active verification** | Whether the platform signs in to a device to check what a case claims | All administrators, for their own tenant |
 | **Log export limits** | Anti-exfiltration guardrails on log exports | Platform administrator only |
 
 ## Steps
@@ -83,17 +83,16 @@ In a containerised deployment Correlix measures and reports its offset so you ca
 
 ### Turn on active verification
 
-Active verification signs in to a device to check what a correlation case claims, instead of inferring it from telemetry alone. It needs two things this tenant owns: the opt-in, and a read-only device sign-in.
+Active verification signs in to a device to check what a correlation case claims, instead of inferring it from telemetry alone. It needs this tenant's opt-in, set here, and a read-only [device login](../security/config-backup.md), the same one configuration backup, diagnostics and packet capture use.
 
 1. Find **Active verification** and select **Configure**.
 2. Select **Verify cases against this tenant's devices**.
-3. Enter the read-only **Device sign-in** user and, where the devices do not use the profile's port, the **SSH port**.
-4. Enter either a **Password** or a **Private key**, and a **Key passphrase** where the key needs one.
-5. Select **Save**.
+3. Select **Save**.
+4. If the card says no device login is set, select **Device Logins** and save one. Without it, the checks that sign in are skipped.
 
-The stored secret is write-only. The card states whether a sign-in is stored, and for which user and port, and never shows the password or key again. Leaving a secret field empty keeps the stored one, so you can change the user without re-entering the credential. **Remove the stored sign-in** clears the user, the port and the secret together, which is why it saves on its own rather than alongside other edits.
+Before 2026-12-13 this card had a sign-in of its own. If you saved one, it stays in use and the card names it. To switch to the device login, select **Remove the older sign-in**.
 
-Each save is audited. The audit record carries whether a secret was set, never the secret itself.
+Each save is audited.
 
 Two states are deliberately distinct on this card:
 

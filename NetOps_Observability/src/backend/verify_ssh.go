@@ -4,10 +4,9 @@
 package backend
 
 // verify_ssh.go — production executors for the Active Verification engine
-// (verify_engine.go). The SSH runner reuses the device-SSH gateway's host-key
-// posture (TOFU via s.sshHosts — a changed key is refused, never accepted) and
-// its auth shape (password offered as both password and keyboard-interactive,
-// since many network OSes advertise only the latter).
+// (verify_engine.go). The SSH runner uses the shared device connection
+// (internal/devicessh) and the owning tenant's saved host keys, like every other
+// feature that reads a device.
 //
 // READ-ONLY defense in depth: every command is re-validated against the closed
 // allowlist table HERE, immediately before execution — a non-allowlisted
@@ -16,17 +15,15 @@ package backend
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net"
 	"netops/backend/internal/verify"
 	"sort"
-	"sync/atomic"
+	"sync"
 	"time"
 
 	"netops/backend/collectors"
+	"netops/backend/internal/devicessh"
 	"netops/backend/models"
-
-	"golang.org/x/crypto/ssh"
 )
 
 // newVerifyDialers wires the engine's executor seams to the real network.
@@ -69,94 +66,28 @@ func (s *server) verifySSHRun(ctx context.Context, dev models.Device, cred verif
 		return out
 	}
 
-	var auth []ssh.AuthMethod
-	if cred.PrivateKey != "" {
-		signer, err := parsePrivateKey(cred.PrivateKey, cred.Passphrase)
-		if err != nil {
-			for _, id := range ids {
-				out[id] = verify.SSHOut{Err: fmt.Errorf("invalid verification ssh key: %w", err)}
-			}
-			return out
-		}
-		auth = append(auth, ssh.PublicKeys(signer))
+	addr := dev.Address
+	if host, _, err := net.SplitHostPort(addr); err == nil {
+		addr = host
 	}
-	if cred.Password != "" {
-		pw := cred.Password
-		auth = append(auth, ssh.Password(pw))
-		auth = append(auth, ssh.KeyboardInteractive(
-			func(_, _ string, questions []string, _ []bool) ([]string, error) {
-				answers := make([]string, len(questions))
-				for i := range questions {
-					answers[i] = pw
-				}
-				return answers, nil
-			}))
-	}
-	if len(auth) == 0 {
-		for _, id := range ids {
-			out[id] = verify.SSHOut{Err: errors.New("no verification ssh credential material")}
-		}
-		return out
-	}
-
 	port := cred.Port
 	if port <= 0 || port > 65535 {
 		port = 22
 	}
-	addr := net.JoinHostPort(hostOnly(dev.Address), fmt.Sprintf("%d", port))
-
-	// Host-key TOFU shared with the device-SSH gateway: first key recorded, a
-	// later mismatch refused (possible MITM).
-	hostKeyCB := func(_ string, _ net.Addr, key ssh.PublicKey) error {
-		fp := sshFingerprint(key)
-		if uerr := s.sshHosts.unreadable(); uerr != nil {
-			// Not a mismatch — we could not read the pins at all, so there is
-			// nothing to compare this key against. Say that, rather than accuse
-			// the device.
-			return fmt.Errorf("host key for %s cannot be verified: %w", dev.Address, uerr)
-		}
-		if _, okHost := s.sshHosts.check(hostOnly(dev.Address), fp); !okHost {
-			return fmt.Errorf("host key mismatch for %s (possible MITM) — recorded fingerprint differs", dev.Address)
-		}
-		return nil
-	}
-	cfg := &ssh.ClientConfig{
-		User:            cred.User,
-		Auth:            auth,
-		HostKeyCallback: hostKeyCB,
-		Timeout:         sshDialTimeout(),
-	}
-
-	d := net.Dialer{Timeout: sshDialTimeout()}
-	conn, err := d.DialContext(ctx, "tcp", addr)
+	conn, err := devicessh.Connect(ctx, devicessh.ConnParams{
+		Address: addr,
+		Creds: &devicessh.Credentials{Username: cred.User, Password: cred.Password,
+			PrivateKey: cred.PrivateKey, Passphrase: cred.Passphrase, Port: port},
+		HostKeys:    s.sshHosts.policy(deviceTenant(dev)),
+		DialTimeout: sshDialTimeout(),
+	})
 	if err != nil {
 		for _, id := range ids {
-			out[id] = verify.SSHOut{Err: fmt.Errorf("connect failed: %w", err)}
+			out[id] = verify.SSHOut{Err: err}
 		}
 		return out
 	}
-	sshConn, chans, reqs, err := ssh.NewClientConn(conn, addr, cfg)
-	if err != nil {
-		_ = conn.Close() // best-effort: nothing actionable on close failure
-		for _, id := range ids {
-			out[id] = verify.SSHOut{Err: fmt.Errorf("ssh handshake failed: %w", err)}
-		}
-		return out
-	}
-	client := ssh.NewClient(sshConn, chans, reqs)
-	defer client.Close()
-
-	// ctx watchdog: a cancelled/expired run tears the connection down, which
-	// unblocks any in-flight session.
-	watchdogDone := make(chan struct{})
-	defer close(watchdogDone)
-	go func() {
-		select {
-		case <-ctx.Done():
-			_ = client.Close() // best-effort: watchdog teardown
-		case <-watchdogDone:
-		}
-	}()
+	defer conn.Close()
 
 	perCmd := verify.CheckTimeout()
 	for _, id := range ids {
@@ -164,56 +95,48 @@ func (s *server) verifySSHRun(ctx context.Context, dev models.Device, cred verif
 			// remaining commands stay absent — the engine reports them skipped
 			return out
 		}
-		out[id] = runOneSSHCommand(client, cmds[id], perCmd)
+		out[id] = runOneSSHCommand(ctx, conn, cmds[id], perCmd)
 	}
 	return out
 }
 
 // runOneSSHCommand executes a single allowlisted command in a fresh exec
 // session with a hard timeout and a bounded output buffer.
-func runOneSSHCommand(client *ssh.Client, cmd string, timeout time.Duration) verify.SSHOut {
-	session, err := client.NewSession()
-	if err != nil {
-		return verify.SSHOut{Err: fmt.Errorf("session open failed: %w", err)}
-	}
-	defer session.Close()
-
+func runOneSSHCommand(ctx context.Context, conn *devicessh.Conn, cmd string, timeout time.Duration) verify.SSHOut {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
 	buf := &boundedBuf{cap: verifySSHOutputCap}
-	session.Stdout = buf
-	session.Stderr = buf
-
-	var killed atomic.Bool
-	timer := time.AfterFunc(timeout, func() {
-		killed.Store(true)
-		_ = session.Close() // best-effort: watchdog kill; the session error reaches the caller
-	})
-	defer timer.Stop()
-
-	if err := session.Run(cmd); err != nil {
+	// The error stream is part of what the device said about the command.
+	if err := conn.Exec(ctx, cmd, buf, devicessh.ExecOptions{Stderr: buf}); err != nil {
 		// A nonzero/aborted exec status after a COMPLETE listing is still
 		// evidence — several network OSes do that — and the parser decides
 		// (unparseable ⇒ skipped, never guessed). But output we could not read
-		// to the end is NOT evidence: a timeout kill or a buffer overflow
+		// to the end is NOT evidence: running out of time or a buffer overflow
 		// yields a healthy-looking PREFIX that the parser cannot distinguish
 		// from a full listing, and that prefix would refute a real fault
 		// appearing further down. Mark it so the engine refuses to score it.
-		if buf.Len() > 0 {
-			return verify.SSHOut{Output: buf.String(), Truncated: killed.Load() || buf.overflowed}
+		if text, overflowed := buf.read(); text != "" {
+			return verify.SSHOut{Output: text, Truncated: ctx.Err() != nil || overflowed}
 		}
-		return verify.SSHOut{Err: fmt.Errorf("exec failed: %w", err)}
+		return verify.SSHOut{Err: err}
 	}
-	return verify.SSHOut{Output: buf.String(), Truncated: buf.overflowed}
+	text, overflowed := buf.read()
+	return verify.SSHOut{Output: text, Truncated: overflowed}
 }
 
 // boundedBuf keeps at most cap bytes and silently drops the rest (bounded IO —
-// a chatty device cannot balloon memory).
+// a chatty device cannot balloon memory). Safe for the two writers of one
+// command: its output and its error stream.
 type boundedBuf struct {
 	cap        int
+	mu         sync.Mutex
 	b          []byte
 	overflowed bool // set once the cap dropped bytes — the reader saw a PREFIX
 }
 
 func (w *boundedBuf) Write(p []byte) (int, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
 	room := w.cap - len(w.b)
 	if room <= 0 {
 		w.overflowed = true
@@ -230,5 +153,9 @@ func (w *boundedBuf) Write(p []byte) (int, error) {
 	// listing is parsed as a complete one and becomes false refuting evidence.
 	return len(p), nil
 }
-func (w *boundedBuf) Len() int       { return len(w.b) }
-func (w *boundedBuf) String() string { return string(w.b) }
+
+func (w *boundedBuf) read() (text string, overflowed bool) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return string(w.b), w.overflowed
+}

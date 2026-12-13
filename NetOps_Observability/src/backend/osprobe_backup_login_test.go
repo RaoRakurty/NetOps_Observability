@@ -10,6 +10,7 @@ import (
 
 	"netops/backend/collectors"
 	"netops/backend/internal/configstore"
+	"netops/backend/internal/devicessh"
 	"netops/backend/internal/osprobe"
 	"netops/backend/internal/vendorprofile"
 )
@@ -26,7 +27,9 @@ func TestOSProbeRunnerUsesTheBackupLoginNotOnlyTheEnv(t *testing.T) {
 			asked = dev
 			return configstore.Credential{}, configstore.ErrNoCredential
 		},
-		HostKeyCheck: func(string, string) (bool, bool) { return true, true },
+		HostKeys: func(configstore.Device) devicessh.HostKeyPolicy {
+			return devicessh.PinCheck{CheckFunc: func(string, string) (bool, bool) { return true, true }}
+		},
 	}
 	_, err := osProbeSSHRunner{gw: gw}.Run(context.Background(),
 		osprobe.Target{DeviceID: "dev-1", Address: "192.0.2.10", TenantID: "t_acme"}, "show version")

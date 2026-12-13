@@ -6,20 +6,15 @@
 // Active verification is the platform logging in to a device to CHECK a
 // hypothesis a correlation case made ("the interface really is down"), instead
 // of inferring it from telemetry alone. It needs two things a tenant owns: the
-// opt-in, and a read-only device sign-in. Both live behind
-// GET/PUT /api/settings/verification, which had no panel while every sibling
-// /api/settings/* had one — so the capability existed and no operator could
-// turn it on. The refusal an operator hits without it names this page
-// ("active verification is not enabled for this tenant — opt in under
-// Settings"), which is the wording used here.
+// opt-in, set here, and a read-only device login, set once for every feature
+// under Administration → Discovery → Device Logins. The refusal an operator hits
+// without the opt-in names this page ("active verification is not enabled for
+// this tenant — opt in under Settings"), which is the wording used here.
 //
-// THREE HONESTY RULES, all of them enforced in lib/verificationSettings.ts:
+// THREE HONESTY RULES, enforced in lib/verificationSettings.ts:
 //
-//  1. The stored sign-in is WRITE-ONLY. The server returns `ssh_configured` and
-//     nothing else about it, so this card states whether a sign-in exists and
-//     never renders, echoes or logs the material. A field left empty means
-//     "unchanged", and the save omits the key entirely rather than sending an
-//     empty string the operator might read as "cleared".
+//  1. The card names the account verification signs in with, never a secret. A
+//     sign-in saved here before 2026-12-13 is still in use until it is removed.
 //  2. UNKNOWN IS NOT OFF. When the config store could not be read the server
 //     says so (`config_unavailable` + `config_error`) and what it returned is
 //     NOT the stored state. The card then shows the reason and disables every
@@ -31,27 +26,16 @@
 //     showing a green "on".
 //
 // GATE. The write is requireAdmin and TENANT-scoped (a tenant admin configures
-// its own tenant, never another's) and every save is audited server-side with
-// booleans only — whether a secret was set, never the secret.
+// its own tenant, never another's) and every save is audited server-side.
 
 import { useCallback, useEffect, useState } from "react";
-import { api, type VerificationSettings } from "../services/api";
+import { api, type VerificationSettings, type VerificationSettingsPatch } from "../services/api";
 import Icon from "../components/Icon";
 import { Modal } from "../components/ui";
 import { operatorError } from "../lib/errors";
 import AskIris from "../components/AskIris";
-import {
-  EMPTY_FORM,
-  canEdit,
-  credentialState,
-  formFrom,
-  isDirty,
-  patchFor,
-  runState,
-  validate,
-  type FieldErrors,
-  type VerificationForm,
-} from "../lib/verificationSettings";
+import { canEdit, runState, signInState } from "../lib/verificationSettings";
+import { BACKUP_LOGIN_HREF } from "../pages/config/configModel";
 
 const TONE: Record<string, string> = {
   ok: "var(--ok)",
@@ -60,23 +44,9 @@ const TONE: Record<string, string> = {
   unknown: "var(--warn)",
 };
 
-function Field({ label, hint, error, children }: {
-  label: string; hint?: string; error?: string; children: React.ReactNode;
-}) {
-  return (
-    <label style={{ display: "block", marginBottom: 12 }}>
-      <span style={{ display: "block", fontSize: "var(--fs-meta)", fontWeight: 500, marginBottom: 4 }}>{label}</span>
-      {children}
-      {hint && <span style={{ display: "block", fontSize: "var(--fs-meta)", color: "var(--muted)", marginTop: 3 }}>{hint}</span>}
-      {error && <span role="alert" style={{ display: "block", fontSize: "var(--fs-meta)", color: "var(--crit)", marginTop: 3 }}>{error}</span>}
-    </label>
-  );
-}
-
 export function VerificationSettingsForm({ onSaved }: { onSaved?: (v: VerificationSettings) => void }) {
   const [stored, setStored] = useState<VerificationSettings | null>(null);
-  const [form, setForm] = useState<VerificationForm>(EMPTY_FORM);
-  const [errs, setErrs] = useState<FieldErrors>({});
+  const [enabled, setEnabled] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(true);
@@ -87,7 +57,7 @@ export function VerificationSettingsForm({ onSaved }: { onSaved?: (v: Verificati
     try {
       const v = await api.verificationSettings();
       setStored(v);
-      setForm(formFrom(v));
+      setEnabled(!!v.enabled);
       setLoadFailed(false);
       setErr(null);
     } catch (e) {
@@ -100,32 +70,21 @@ export function VerificationSettingsForm({ onSaved }: { onSaved?: (v: Verificati
 
   useEffect(() => { void load(); }, [load]);
 
-  const set = (k: keyof VerificationForm) => (e: { target: { value: string } }) =>
-    setForm((f) => ({ ...f, [k]: e.target.value }));
-
   const editable = canEdit(stored) && !busy;
 
-  const save = async (clearSSH: boolean) => {
+  const save = async (patch: VerificationSettingsPatch) => {
     setSaved(false);
     setErr(null);
-    const v = validate(form, clearSSH, stored);
-    setErrs(v);
-    if (Object.keys(v).length > 0) return;
-    const patch = patchFor(form, stored, clearSSH);
-    if (Object.keys(patch).length === 0) return;
     setBusy(true);
     try {
       const next = await api.setVerificationSettings(patch);
       setStored(next);
-      // Re-derive from the SERVER's answer, which also drops every typed secret
-      // from component state the moment it has been accepted.
-      setForm(formFrom(next));
+      // Removing the older sign-in must not discard an unsaved opt-in change.
+      if (patch.enabled !== undefined) setEnabled(!!next.enabled);
       setSaved(true);
       onSaved?.(next);
       setTimeout(() => setSaved(false), 2500);
     } catch (e) {
-      // The typed values stay on screen: a refused save must not cost the
-      // operator the credential they just entered.
       setErr(operatorError(e, "The verification settings were not saved."));
     } finally {
       setBusy(false);
@@ -133,6 +92,7 @@ export function VerificationSettingsForm({ onSaved }: { onSaved?: (v: Verificati
   };
 
   const state = runState(stored);
+  const signIn = signInState(stored);
 
   return (
     <div>
@@ -158,103 +118,35 @@ export function VerificationSettingsForm({ onSaved }: { onSaved?: (v: Verificati
         <button className="btn" onClick={() => void load()}>Read the settings again</button>
       ) : (
         <>
-          <Field label="Verification for this tenant">
-            <label style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 13 }}>
-              <input
-                type="checkbox"
-                checked={form.enabled}
-                disabled={!editable}
-                aria-label="Verify cases against this tenant's devices"
-                onChange={(e) => setForm((f) => ({ ...f, enabled: e.target.checked }))}
-              />
-              <span>Verify cases against this tenant&apos;s devices</span>
-            </label>
-          </Field>
-
-          <Field label="Device sign-in" hint={credentialState(stored)}>
+          <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 14, marginBottom: 12 }}>
             <input
-              className="ccw-input"
-              type="text"
-              value={form.sshUser}
+              type="checkbox"
+              checked={enabled}
               disabled={!editable}
-              maxLength={128}
-              placeholder="read-only user, e.g. correlix-ro"
-              aria-label="SSH user"
-              onChange={set("sshUser")}
+              aria-label="Verify cases against this tenant's devices"
+              onChange={(e) => setEnabled(e.target.checked)}
             />
-          </Field>
+            <span>Verify cases against this tenant&apos;s devices</span>
+          </label>
 
-          <Field label="SSH port" error={errs.ssh_port} hint="Empty uses the device profile's port.">
-            <input
-              className="ccw-input"
-              type="text"
-              inputMode="numeric"
-              value={form.sshPort}
-              disabled={!editable}
-              maxLength={5}
-              placeholder="22"
-              aria-label="SSH port"
-              onChange={set("sshPort")}
-            />
-          </Field>
-
-          <Field
-            label="Password"
-            error={errs.ssh_secret}
-            hint="Sealed, never shown again. Empty keeps the stored one."
-          >
-            <input
-              className="ccw-input"
-              type="password"
-              autoComplete="new-password"
-              value={form.sshPassword}
-              disabled={!editable}
-              aria-label="SSH password"
-              onChange={set("sshPassword")}
-            />
-          </Field>
-
-          <Field label="Private key" hint="Paste the key, not a path to it.">
-            <textarea
-              className="ccw-input"
-              rows={3}
-              value={form.sshPrivateKey}
-              disabled={!editable}
-              aria-label="SSH private key"
-              onChange={set("sshPrivateKey")}
-            />
-          </Field>
-
-          <Field label="Key passphrase" error={errs.ssh_passphrase}>
-            <input
-              className="ccw-input"
-              type="password"
-              autoComplete="new-password"
-              value={form.sshPassphrase}
-              disabled={!editable}
-              aria-label="SSH key passphrase"
-              onChange={set("sshPassphrase")}
-            />
-          </Field>
-
-          {errs.clear_ssh && <p role="alert" style={{ fontSize: "var(--fs-meta)", color: "var(--crit)" }}>{errs.clear_ssh}</p>}
+          <p style={{ fontSize: 14 }} data-testid="verify-sign-in">
+            {signIn.text}{" "}
+            {signIn.kind !== "unknown" && <a className="dtv-link" href={BACKUP_LOGIN_HREF}>Device Logins</a>}
+          </p>
 
           <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 8 }}>
             <button
               className="btn-primary"
-              disabled={!editable || !isDirty(form, stored, false)}
-              onClick={() => void save(false)}
+              disabled={!editable || enabled === !!stored?.enabled}
+              onClick={() => void save({ enabled })}
             >
               Save
             </button>
-            <button
-              className="btn"
-              disabled={!editable || !stored?.ssh_configured}
-              title="Remove the stored user, port and secret for this tenant"
-              onClick={() => void save(true)}
-            >
-              Remove the stored sign-in
-            </button>
+            {signIn.kind === "older" && (
+              <button className="btn" disabled={!editable} onClick={() => void save({ clear_ssh: true })}>
+                Remove the older sign-in
+              </button>
+            )}
           </div>
         </>
       )}

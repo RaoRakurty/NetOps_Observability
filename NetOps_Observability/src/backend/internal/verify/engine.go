@@ -160,7 +160,7 @@ func CommandAllowed(cmd string) bool { return commandRegistry().VerifyCommandAll
 
 // ---- targets & executor seams (interfaces for tests, §5 injectable deps) ----
 
-// SSHCred is the tenant-configured, non-interactive read-only login the
+// SSHCred is the saved, non-interactive read-only device login the
 // battery uses. Never logged; never echoed by any API.
 type SSHCred struct {
 	User       string
@@ -175,7 +175,7 @@ type SSHCred struct {
 type Target struct {
 	Device models.Device
 	SNMP   *collectors.Target // nil ⇒ snmp checks skipped (no credential)
-	SSH    *SSHCred           // nil ⇒ ssh checks skipped (not configured)
+	SSH    *SSHCred           // nil ⇒ ssh checks skipped (no device login)
 }
 
 // SSHOut is one command's outcome from the SSH runner.
@@ -442,7 +442,7 @@ func (e *verifyEngine) runSNMP(ctx context.Context, t Target, specs []verifyChec
 func (e *verifyEngine) runSSH(ctx context.Context, t Target, specs []verifyCheckSpec) []CheckResult {
 	started := time.Now()
 	if t.SSH == nil {
-		return skippedResults(t, specs, "no verification SSH credential configured for tenant")
+		return skippedResults(t, specs, "no device login is set")
 	}
 	// Resolve every check's command from the CLOSED table for this vendor.
 	cmds := map[string]string{}

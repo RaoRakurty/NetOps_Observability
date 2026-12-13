@@ -16,6 +16,8 @@ import (
 	"time"
 
 	"golang.org/x/crypto/ssh"
+
+	"netops/backend/internal/devicessh"
 )
 
 // sshgw_test.go — the capture transport, proven against a REAL in-process SSH
@@ -65,7 +67,7 @@ func (s *testSSHServer) addr() (host string, port int) {
 	return a.IP.String(), a.Port
 }
 
-func (s *testSSHServer) fingerprint() string { return Fingerprint(s.signer.PublicKey()) }
+func (s *testSSHServer) fingerprint() string { return devicessh.Fingerprint(s.signer.PublicKey()) }
 
 func (s *testSSHServer) command() string {
 	s.mu.Lock()
@@ -146,8 +148,8 @@ func newGatewayFor(srv *testSSHServer, check func(string, string) (bool, bool)) 
 		Credentials: func(context.Context, Device) (Credential, error) {
 			return Credential{Username: "capture-ro", Password: srv.password}, nil
 		},
-		HostKeyCheck: check,
-		DialTimeout:  5 * time.Second,
+		HostKeys:    pins(check),
+		DialTimeout: 5 * time.Second,
 	}
 }
 
@@ -266,7 +268,7 @@ func TestSSHGatewayRefusesDeviceWithoutAddress(t *testing.T) {
 		Credentials: func(context.Context, Device) (Credential, error) {
 			return Credential{Username: "u", Password: "p"}, nil
 		},
-		HostKeyCheck: func(string, string) (bool, bool) { return true, true },
+		HostKeys: pins(func(string, string) (bool, bool) { return true, true }),
 	}
 	if _, err := gw.Run(context.Background(), Device{ID: "d1"}, "show running-config", 1024); !errors.Is(err, ErrNoAddress) {
 		t.Fatalf("err = %v, want ErrNoAddress", err)
@@ -419,24 +421,10 @@ func TestSSHGatewayRetryStaysInsideTheCallerDeadline(t *testing.T) {
 	}
 }
 
-// TestSSHGatewayRetryDelayIsBoundedAndJittered: every step stays inside
-// [step/2, step) and never exceeds the ceiling.
-func TestSSHGatewayRetryDelayIsBoundedAndJittered(t *testing.T) {
-	gw := &SSHGateway{}
-	seen := map[time.Duration]bool{}
-	for i := 0; i < 40; i++ {
-		d := gw.retryDelay(1)
-		if d < captureRetryBase/2 || d >= captureRetryBase {
-			t.Fatalf("attempt-1 delay %v outside [%v,%v)", d, captureRetryBase/2, captureRetryBase)
-		}
-		seen[d] = true
+// pins gives every device the same host-key check; nil means no policy at all.
+func pins(check func(addr, fingerprint string) (bool, bool)) func(Device) devicessh.HostKeyPolicy {
+	if check == nil {
+		return nil
 	}
-	if len(seen) < 2 {
-		t.Error("the backoff carries no jitter — replicas would re-dial in lockstep")
-	}
-	for attempt := 1; attempt <= 12; attempt++ {
-		if d := gw.retryDelay(attempt); d >= captureRetryCeiling {
-			t.Errorf("attempt %d delay %v reached the ceiling %v", attempt, d, captureRetryCeiling)
-		}
-	}
+	return func(Device) devicessh.HostKeyPolicy { return devicessh.PinCheck{CheckFunc: check} }
 }

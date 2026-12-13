@@ -123,6 +123,7 @@ const ACTION_TEXT: Record<string, string> = {
   "security_settings.updated": "Sign-in and password rules changed",
   "config_backup_login_set": "Device login saved",
   "config_backup_login_cleared": "Device login removed",
+  "ssh_host_key_forgotten": "Saved device SSH key removed",
   "config_sync_settings_set": "Sync interval changed",
   "feature_flag_set": "Feature switch changed",
   "set_time_display": "Time display changed",

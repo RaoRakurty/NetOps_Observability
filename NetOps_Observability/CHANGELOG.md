@@ -128,6 +128,38 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### 2026-12
 
+#### Packet capture signs in once (2026-12-13)
+- All commands of one capture, its file copy and its cleanup share one SSH connection; each used to connect
+  and sign in again. A connection the device dropped, or stopped answering on, is replaced. A command that
+  may already have run is never sent again.
+- `devicessh`: opening a command now ends with the connection and with the command's own time limit. The SSH
+  library could wait for ever when the connection ended at that moment.
+- A test keeps `golang.org/x/crypto/ssh` out of every package but `internal/devicessh`.
+
+#### Active verification uses the device login (2026-12-13)
+- Verification signs in with the login of the device's owner (Administration → Discovery → Device Logins).
+  A login saved for verification earlier still wins until it is removed, so an upgrade does not change the
+  account. `PUT /api/settings/verification` refuses the old `ssh_*` fields with 400; `clear_ssh` stays.
+  The settings answer gains `device_login`.
+- It runs on the shared SSH connection. Output cut short because the whole run ended is now marked
+  truncated and no longer counted as evidence; before, only a per-command timeout was.
+
+#### Device SSH — saved host keys belong to a tenant (2026-12-13)
+- Host-key pins are keyed by (tenant that owns the device, address) instead of address alone. Two tenants
+  at one private address no longer share a pin (§3a). Pins written before this still bind every tenant until
+  that tenant connects with the matching key or removes it, so an upgrade never re-arms trust on first use.
+- `GET/DELETE /api/devices/{id}/ssh-host-key`: read the saved fingerprint (infrastructure read) or remove it
+  (infrastructure write, step-up where configured, audited as `ssh_host_key_forgotten` with the old key).
+  On the device page: Overview → Saved SSH key.
+
+#### Device SSH — one connection for backup, diagnostics and capture (2026-12-13)
+- `internal/devicessh` gained `Connect` with `Exec`, `RunPrompt` (vEdge) and `FetchSCP`. Config backup,
+  protocol diagnostics and packet capture had their own copies of the dial, login, host-key check and
+  watchdog; they are now thin callers, keeping their command tables and size rules. The terminal shares
+  the same host-key decision.
+- A device that keeps sending past the size cap is cut off there; the call used to wait for its deadline.
+- Unreadable host-key pins are reported as that in all of them, not as a changed device key.
+
 #### BGP session history — the read was refused every time (2026-12-13)
 - `bgpEventsSQL` aliased `argMaxIf(reason, …) AS reason`; ClickHouse refuses that (code 174, cyclic
   aliases), so the BGP page never had a stated reason or a case link since it shipped on 12-12 (nor the API `last_down`). The hermetic
