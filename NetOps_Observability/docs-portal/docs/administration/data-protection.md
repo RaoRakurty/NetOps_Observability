@@ -59,7 +59,10 @@ the screen.
    **Off-host · verified**) and **Next step**.
 5. Change a setting from **Settings**: the daily appliance backup, the
    off-host destination, and the search copy schedule and retention, each
-   with **Edit**.
+   with **Edit**. To keep fewer or more search copies, select **Edit** on
+   **Search copies** and change **Keep newest**; copies above that number are
+   deleted at 03:00 UTC. What you save stays in place through restarts and
+   upgrades.
 6. Open **Restore…** to restore from a search copy, test one, or delete one.
 7. Open **Activity** for what ran and who started it. Repeated attempts of
    the same thing with the same outcome are one entry ("3 attempts").

@@ -1737,7 +1737,9 @@ PROBER_CONTROL_KEY={secrets_map["PROBER_CONTROL_KEY"]}
 #                            pins the cluster YELLOW forever). Raise it to >= 1
 #                            on a real multi-node cluster.
 #   OPENSEARCH_SNAPSHOT_KEEP F-59 — daily snapshots retained in the netops-fs
-#                            repository (data/opensearch-snapshots). 0 disables
+#                            repository (data/opensearch-snapshots) on a NEW
+#                            install; after that the Data Protection page is
+#                            where it is changed. 0 disables
 #                            snapshots entirely, leaving the search tier with
 #                            no backup of any kind.
 OPENSEARCH_REPLICAS=0
