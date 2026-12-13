@@ -128,6 +128,26 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### 2026-12
 
+#### BGP session history — the read was refused every time (2026-12-13)
+- `bgpEventsSQL` aliased `argMaxIf(reason, …) AS reason`; ClickHouse refuses that (code 174, cyclic
+  aliases), so the BGP page never had a last-down time or reason since it shipped on 12-12. The hermetic
+  test pinned the text and passed. `internal/igpmon` now runs both its signal reads against a real
+  server in the ClickHouse integration job.
+
+#### ClickHouse — a refused read is not a rejected write (2026-12-13)
+- `netops_clickhouse_write_outcomes_total` counted every statement, so two refused SELECTs paged
+  `ClickHouseWritesRejected` ("rows are being refused"). It now counts writes only; failed reads are
+  `netops_clickhouse_read_failures_total`, and both keep their class in `netops_clickhouse_failures_total`.
+  A response lost half-way is now counted too; it was not counted at all.
+
+#### Snapshot restorability — no false alarm after a restart (2026-12-13)
+- The verdict on record is published at start, before the probe's random delay. The gauge read 0 for up
+  to five minutes after every api restart and the watchdog sent "cannot be restored".
+
+#### NETCONF reachability probe — leaves no error on the device (2026-12-13)
+- It read the SSH banner and hung up, which the device logs as an error every two minutes. It now
+  identifies itself and closes cleanly. Measured on one vEdge: 180 of 969 error lines in six hours.
+
 #### Audit Log — user, role, sign-in method and tenant by name (2026-12-13)
 - Records store `role`, `sign_in` and `client` at the time of the action: `audit.Stamped` wraps the store,
   so no writer can forget. Older records show the account's present role, marked `role_is_current`.

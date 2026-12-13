@@ -189,7 +189,8 @@ platform means adding its paths, and no other platform's paths are shipped.
 - **No device-pushed metric ingest.** There is no endpoint a device can POST
   metrics to. Metrics are polled or streamed.
 - **The NETCONF collector is a reachability probe.** It opens TCP 830 and reads
-  the SSH banner. It runs no NETCONF RPC and produces no metrics.
+  the SSH banner. It runs no NETCONF RPC and produces no metrics. It identifies
+  itself as `Correlix_reachability_check` and never tries to sign in.
 - **A vendor pack is not a guarantee the OIDs answer.** The source comments say
   which packs are unverified against live hardware. A missing metric shows as
   no data, never as zero.
