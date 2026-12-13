@@ -115,7 +115,7 @@ func TestTheOperatorSeesWhyTheDeviceDidNotCapture(t *testing.T) {
 // Over a real connection: output and error stream come back with the failure.
 func TestAFailedCommandReturnsWhatItPrinted(t *testing.T) {
 	d := newHeldDevice(t, nil)
-	h := d.gw.Hold(heldLogin)
+	h := d.gw.Hold(heldLogin, nil)
 	defer h.Close()
 	d.status = func(cmd string, ch ssh.Channel) uint32 {
 		_, _ = ch.Stderr().Write([]byte("no such interface\n"))

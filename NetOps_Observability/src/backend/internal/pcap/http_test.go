@@ -441,8 +441,13 @@ type savedLogin struct {
 	err   error
 }
 
-func (s savedLogin) Name(Device) (string, bool)            { return s.login.Username, s.ok }
-func (s savedLogin) Open(Device) (Credential, bool, error) { return s.login, s.ok, s.err }
+func (s savedLogin) Name(Principal, Device) (string, string, bool) {
+	return s.login.Username, LoginSaved, s.ok
+}
+func (s savedLogin) Open(Principal, Device) (Credential, string, bool, error) {
+	return s.login, LoginSaved, s.ok, s.err
+}
+func (s savedLogin) SignedIn(Principal, Device, Credential, string, error) {}
 
 // The saved account is used only when the user typed nothing. A typed login, even
 // half of one, is never replaced by it.

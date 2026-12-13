@@ -56,8 +56,9 @@ func TestDeviceSignInBelongsToOneWorkspace(t *testing.T) {
 	acmeDev, globexDev := pcap.Device{ID: "acme-core", TenantID: "acme"}, pcap.Device{ID: "globex-core", TenantID: "globex"}
 	uses := func(dev pcap.Device) string {
 		t.Helper()
-		name, ok := savedCaptureLogin{s}.Name(dev)
-		cred, opened, err := savedCaptureLogin{s}.Open(dev)
+		p := pcap.Principal{Tenant: dev.TenantID, Subject: "op"}
+		name, _, ok := savedCaptureLogin{s}.Name(p, dev)
+		cred, _, opened, err := savedCaptureLogin{s}.Open(p, dev)
 		if err != nil || ok != opened || name != cred.Username {
 			t.Fatalf("%s: Name = %q %v, Open = %q %v %v", dev.ID, name, ok, cred.Username, opened, err)
 		}

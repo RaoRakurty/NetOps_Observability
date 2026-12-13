@@ -82,8 +82,9 @@ func TestTheAPI(t *testing.T) {
 	var audits []map[string]any
 	kv := &memKV{}
 	api, err := NewAPI(APIDeps{
-		Store: newStore(t, kv),
-		Authz: func(http.ResponseWriter, *http.Request) (Principal, bool) { return p, true },
+		Store:     newStore(t, kv),
+		Authz:     func(http.ResponseWriter, *http.Request) (Principal, bool) { return p, true },
+		Encrypted: func(r *http.Request) bool { return r.Header.Get("X-Forwarded-Proto") == "https" },
 		Audit: func(_ *http.Request, tenant, action string, d map[string]any) {
 			d["tenant"], d["action"] = tenant, action
 			audits = append(audits, d)
@@ -130,6 +131,16 @@ func TestTheAPI(t *testing.T) {
 	changes, _ := audits[0]["changes"].([]audit.Change)
 	if len(audits) != 1 || audits[0]["tenant"] != "acme" || len(changes) != 1 || changes[0].Old != "ask" || changes[0].New != "saved" {
 		t.Errorf("audit = %+v", audits)
+	}
+	const session = `{"mode":"session","capture_account":"capture"}`
+	if code, body := do(http.MethodPut, session); code != http.StatusBadRequest || !strings.Contains(body, "HTTPS") {
+		t.Errorf("once per session without HTTPS = %d %s", code, body)
+	}
+	r := httptest.NewRequest(http.MethodPut, "/api/config/device-signin", strings.NewReader(session))
+	r.Header.Set("X-Forwarded-Proto", "https")
+	w := httptest.NewRecorder()
+	if api.ServeHTTP(w, r); w.Code != 200 || !strings.Contains(w.Body.String(), `"mode":"session"`) {
+		t.Errorf("once per session = %d %s", w.Code, w.Body.String())
 	}
 	if code, _ := do(http.MethodDelete, ""); code != http.StatusMethodNotAllowed {
 		t.Errorf("DELETE = %d", code)

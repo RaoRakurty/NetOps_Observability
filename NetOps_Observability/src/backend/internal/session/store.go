@@ -58,6 +58,16 @@ type Session struct {
 	AbsoluteTimeoutSec int       `json:"absolute_timeout_sec"`
 }
 
+// Open reports whether the session may still be used at now: active and within
+// both time limits. A request checks only the status (IsActive); the limits are
+// otherwise applied at the next refresh. Anything that outlives a request asks here.
+func (x Session) Open(now time.Time) bool {
+	within := func(limitSec int, since time.Time) bool {
+		return limitSec <= 0 || now.Sub(since) <= time.Duration(limitSec)*time.Second
+	}
+	return x.Status == StatusActive && within(x.AbsoluteTimeoutSec, x.CreatedAt) && within(x.IdleTimeoutSec, x.LastActivityAt)
+}
+
 // KV abstracts where the store persists its JSON blob. The integrator supplies
 // the platform kv layer (file or postgres); the package deliberately does not
 // know which. A missing key must return an os.ErrNotExist-wrapped error.

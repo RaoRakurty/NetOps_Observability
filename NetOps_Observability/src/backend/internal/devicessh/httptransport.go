@@ -165,6 +165,8 @@ type CreateParams struct {
 	// TicketFP is the fingerprint of the one-time ticket this open consumed —
 	// kept with the session so its log lines correlate with the issuance.
 	TicketFP string
+	// LoginSource is recorded with the session; see Info.
+	LoginSource string
 }
 
 // HTTPSessions reports registered HTTP sessions, lingering ones included.
@@ -197,7 +199,7 @@ func (g *Gateway) CreateHTTP(ctx context.Context, p CreateParams) (Created, erro
 	out := newOutBuffer(reg.cfg.BufferBytes, reg.cfg.Stall)
 	live, err := g.Open(ctx, OpenParams{
 		Owner: p.Owner, Cross: p.Cross, DeviceTenant: p.DeviceTenant, Address: p.Address, Transport: TransportHTTPStream,
-		Creds: p.Creds, Output: out, SessionFP: key[:12],
+		Creds: p.Creds, Output: out, SessionFP: key[:12], LoginSource: p.LoginSource,
 	})
 	if err != nil {
 		return Created{}, err

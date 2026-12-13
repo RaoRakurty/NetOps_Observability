@@ -951,6 +951,9 @@ func (s *server) handleLogout(w http.ResponseWriter, r *http.Request) {
 			}
 			if killed {
 				revoked = true
+				if s.heldLogins != nil {
+					s.heldLogins.EndSession(sid)
+				}
 				// The audit record is written only for a revoke that actually
 				// happened and actually persisted — it is a compliance artifact.
 				s.recordSessionEvent(r, "SESSION_REVOKED", ended.UserID, sid, owner.TenantID, map[string]any{"reason": "logout"})
@@ -1294,14 +1297,16 @@ func (s *server) withAuth(next http.Handler) http.Handler {
 			if raw := r.URL.Query().Get("ticket"); raw != "" && s.wsTickets != nil {
 				if tkt, ok := s.wsTickets.Consume(raw, time.Now()); ok {
 					claims := s.withActingTenant(r, jwtClaims{
-						Sub: tkt.UserID, Role: tkt.Role, Tenant: tkt.TenantID,
+						Sub: tkt.UserID, Role: tkt.Role, Tenant: tkt.TenantID, Sid: tkt.SessionID,
 					})
 					// Ticket redemption owes the same per-request account gates as
 					// the JWT path below: a ticket minted seconds before an admin
 					// disabled the user (or suspended the tenant) must not open a
-					// device session. The ticket carries no Sid, so session-active
-					// cannot be checked here — that is a separate design item, not
-					// something to fake with a lookup the ticket doesn't bind.
+					// device session. Nor may one whose own session has ended since.
+					if tkt.SessionID != "" && s.sessions != nil && !s.sessions.IsActive(tkt.SessionID) {
+						writeJSONError(w, http.StatusUnauthorized, "session ended", "SESSION_REVOKED")
+						return
+					}
 					if u, uok := s.users.Get(tkt.UserID); !uok || u.Status == "disabled" {
 						writeError(w, http.StatusUnauthorized, errors.New("account unavailable"))
 						return

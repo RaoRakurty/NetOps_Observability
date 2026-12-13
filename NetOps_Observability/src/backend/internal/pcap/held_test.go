@@ -135,7 +135,7 @@ func TestAWholeCaptureSignsInOnce(t *testing.T) {
 
 func TestADroppedConnectionIsReopenedAndNothingRunsTwice(t *testing.T) {
 	d := newHeldDevice(t, nil)
-	h := d.gw.Hold(heldLogin)
+	h := d.gw.Hold(heldLogin, nil)
 	defer h.Close()
 	for _, cmd := range []string{"one", "two"} {
 		// Each command has its own context; its end does not cost the connection.
@@ -158,7 +158,7 @@ func TestADroppedConnectionIsReopenedAndNothingRunsTwice(t *testing.T) {
 // When the connection dies while a command runs, nobody knows how far it got.
 func TestACommandThatMayHaveRunIsNotSentAgain(t *testing.T) {
 	d := newHeldDevice(t, nil)
-	h := d.gw.Hold(heldLogin)
+	h := d.gw.Hold(heldLogin, nil)
 	defer h.Close()
 	if _, err := h.Exec(t.Context(), d.dev, "first", 100); err != nil {
 		t.Fatal(err)
@@ -175,7 +175,7 @@ func TestACommandThatMayHaveRunIsNotSentAgain(t *testing.T) {
 // A firewall may forget an idle connection: writes vanish and nothing answers.
 func TestASilentConnectionIsReplacedAfterTheCaptureWindow(t *testing.T) {
 	d := newHeldDevice(t, nil)
-	h, ok := d.gw.Hold(heldLogin).(*heldConn)
+	h, ok := d.gw.Hold(heldLogin, nil).(*heldConn)
 	if !ok {
 		t.Fatal("not a held connection")
 	}
@@ -204,7 +204,7 @@ func TestACommandOnASilentConnectionEndsWithItsContext(t *testing.T) {
 		d.last().silent.Store(true) // the request to stop never arrives
 		<-release
 	}
-	h := d.gw.Hold(heldLogin)
+	h := d.gw.Hold(heldLogin, nil)
 	defer h.Close()
 	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
 	defer cancel()
@@ -228,7 +228,7 @@ func TestCleanupStillRunsWhenTheCaptureRanOutOfTime(t *testing.T) {
 			<-release
 		}
 	}
-	h := d.gw.Hold(heldLogin)
+	h := d.gw.Hold(heldLogin, nil)
 	defer h.Close()
 	ctx, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
 	defer cancel()

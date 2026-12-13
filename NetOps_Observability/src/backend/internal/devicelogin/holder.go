@@ -211,6 +211,11 @@ func (h *Holder) Sweep() int {
 	for _, who := range all {
 		h.with(who, "", func(*held) {})
 	}
+	return h.Len()
+}
+
+// Len is how many logins are held, without checking them.
+func (h *Holder) Len() int {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return len(h.m)

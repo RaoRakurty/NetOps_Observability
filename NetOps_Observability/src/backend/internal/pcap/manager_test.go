@@ -646,7 +646,7 @@ type ctxGateway struct {
 	ctx context.Context
 }
 
-func (g *ctxGateway) Hold(Credential) HeldGateway { return g }
+func (g *ctxGateway) Hold(Credential, func(error)) HeldGateway { return g }
 
 // Fetch is the recording point on purpose. The cleanup commands run through
 // Exec with their OWN short context (that is the pattern this defect should

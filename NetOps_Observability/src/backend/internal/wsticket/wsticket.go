@@ -64,7 +64,9 @@ type Ticket struct {
 	Role     string
 	DeviceID string
 	Purpose  string
-	expires  time.Time
+	// SessionID is the browser session that asked for the ticket.
+	SessionID string
+	expires   time.Time
 }
 
 type Store struct {

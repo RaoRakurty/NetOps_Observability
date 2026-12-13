@@ -110,7 +110,7 @@ var testLogin = Credential{Username: "jdoe", Password: "typed-secret-1"}
 // loginJSON is testLogin in a request body.
 const loginJSON = `"login":{"username":"jdoe","password":"typed-secret-1"}`
 
-func (f *fakeGateway) Hold(login Credential) HeldGateway {
+func (f *fakeGateway) Hold(login Credential, _ func(error)) HeldGateway {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.logins = append(f.logins, login)

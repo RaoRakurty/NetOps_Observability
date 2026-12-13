@@ -53,7 +53,9 @@ import (
 	"time"
 
 	"netops/backend/internal/changeledger"
+	"netops/backend/internal/devicelogin"
 	"netops/backend/internal/devicessh"
+	"netops/backend/internal/pcap"
 	"netops/backend/internal/platformdb"
 	"netops/backend/internal/ws"
 	"netops/backend/internal/wsticket"
@@ -295,6 +297,133 @@ func (s *server) handleDeviceSSHHostKey(w http.ResponseWriter, r *http.Request) 
 
 const sshHostKeySuffix = "/ssh-host-key"
 
+// ---- a login typed once per session (owner, 2026-12-13) -----------------------
+
+// codeLoginNeeded tells the page to ask for the device login.
+const codeLoginNeeded = "DEVICE_LOGIN_REQUIRED"
+
+var errLoginNeeded = errors.New("enter your login for this device")
+
+// sessionLoginChoice is the connect request's way to use the login typed earlier
+// in this session instead of sending one.
+type sessionLoginChoice struct {
+	UseSessionLogin bool `json:"use_session_login"`
+}
+
+// browserEncrypted reports whether the browser reached Correlix over HTTPS. The
+// front nginx always says so in X-Forwarded-Proto; r.TLS alone is not proof,
+// because the hop from nginx to here is TLS of its own.
+func browserEncrypted(r *http.Request) bool {
+	if xf := r.Header.Get("X-Forwarded-Proto"); xf != "" {
+		return strings.EqualFold(xf, "https")
+	}
+	return r.TLS != nil
+}
+
+// deviceLoginWho names whose held login this request may use or leave behind:
+// this browser session, this person, the workspace that owns the device. Without
+// a session (an API key) or HTTPS it names nobody, and nothing is held.
+func (s *server) deviceLoginWho(r *http.Request, owner string) devicelogin.Who {
+	claims, ok := userFrom(r.Context())
+	if !ok || !browserEncrypted(r) {
+		return devicelogin.Who{}
+	}
+	return devicelogin.Who{Session: claims.Sid, User: claims.Sub, Tenant: normTenant(owner)}
+}
+
+// deviceLoginAlive is asked on every use: the session is open and within its time
+// limits, the account is enabled, and the workspace still asks once per session.
+func (s *server) deviceLoginAlive(who devicelogin.Who) bool {
+	if s.sessions == nil || s.deviceSignIn == nil {
+		return false
+	}
+	sess, ok := s.sessions.Get(who.Session)
+	if !ok || sess.UserID != who.User || !sess.Open(time.Now()) {
+		return false
+	}
+	if u, ok := s.users.Get(who.User); !ok || u.Status == "disabled" {
+		return false
+	}
+	set, err := s.deviceSignIn.Get(who.Tenant)
+	if err != nil {
+		logError("device.login", "the device sign-in setting could not be read; held logins are dropped", map[string]any{"error": err.Error()})
+	}
+	return err == nil && set.Mode == devicelogin.ModeSession
+}
+
+// fillSessionLogin puts the held login into creds.
+func (s *server) fillSessionLogin(who devicelogin.Who, device string, creds *devicessh.Credentials) (source string, err error) {
+	if s.heldLogins == nil {
+		return "", errLoginNeeded
+	}
+	l, ok := s.heldLogins.Use(who, device)
+	if !ok {
+		return "", errLoginNeeded
+	}
+	creds.Username, creds.Password, creds.PrivateKey, creds.Passphrase = l.Username, l.Password, l.PrivateKey, l.Passphrase
+	return pcap.LoginSession, nil
+}
+
+// deviceLoginAnswered learns from how a device answered a login: one it accepted
+// is held, where the workspace asks once per session; a held one it rejected is
+// not offered to that device again. Any other failure says nothing about a login.
+func (s *server) deviceLoginAnswered(who devicelogin.Who, device string, l devicelogin.Login, source string, err error) {
+	if s.heldLogins == nil {
+		return
+	}
+	switch {
+	case err == nil && source == pcap.LoginTyped:
+		s.heldLogins.Hold(who, l)
+	case err == nil && source == pcap.LoginSession:
+		s.heldLogins.Accepted(who)
+	case source == pcap.LoginSession && (errors.Is(err, pcap.ErrLoginRefused) || devicessh.SignInResult(err) == devicessh.SignInRefused):
+		s.heldLogins.Refused(who, device)
+	}
+}
+
+const deviceLoginSuffix = "/device-login"
+
+// handleDeviceLogin serves /api/devices/{id}/device-login: GET says whether
+// Connect and a capture on this device can use the login this user typed earlier
+// in this session; DELETE forgets it. It answers about the caller's own session
+// only, and never with a secret.
+func (s *server) handleDeviceLogin(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodDelete {
+		w.Header().Set("Allow", "GET, DELETE")
+		writeError(w, http.StatusMethodNotAllowed, errors.New("GET or DELETE"))
+		return
+	}
+	claims, ok := s.requirePerm(w, r, "infrastructure", LevelRead)
+	if !ok {
+		return
+	}
+	tenant, cross := principalTenant(claims)
+	dev, found := s.discovery.Get(strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/api/devices/"), deviceLoginSuffix))
+	if !found || !canSeeDevice(dev, tenant, cross) {
+		http.NotFound(w, r)
+		return
+	}
+	who, owner := s.deviceLoginWho(r, deviceTenant(dev)), normTenant(deviceTenant(dev))
+	out := struct {
+		// OncePerSession: a login typed now is held until the user signs out.
+		OncePerSession bool   `json:"once_per_session"`
+		Username       string `json:"username,omitempty"`
+	}{}
+	if s.heldLogins != nil && s.deviceSignIn != nil {
+		if r.Method == http.MethodDelete {
+			s.heldLogins.Forget(who)
+		}
+		set, err := s.deviceSignIn.Get(owner)
+		if err != nil {
+			logError("device.login", "the device sign-in setting could not be read", map[string]any{"error": err.Error()})
+		}
+		out.OncePerSession = err == nil && set.Mode == devicelogin.ModeSession && who.Session != ""
+		out.Username, _ = s.heldLogins.Username(who, dev.ID)
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, out)
+}
+
 // ---- handler ----------------------------------------------------------------
 
 // sshRoleAllowed gates the gateway to write-capable human roles. SSH into a
@@ -375,7 +504,7 @@ func (s *server) handleDeviceSSHTicket(w http.ResponseWriter, r *http.Request) {
 	}
 	raw, err := s.wsTickets.Issue(wsticket.Ticket{
 		TenantID: tenant, UserID: claims.Sub, Role: claims.Role,
-		DeviceID: id, Purpose: wsticket.PurposeDeviceSSH,
+		DeviceID: id, Purpose: wsticket.PurposeDeviceSSH, SessionID: claims.Sid,
 	}, time.Now())
 	if err != nil {
 		// Capacity refusal is a real condition, not silence (§16.1 in spirit).
@@ -429,22 +558,34 @@ func (s *server) handleDeviceSSH(w http.ResponseWriter, r *http.Request) {
 	}
 	defer conn.Close()
 
-	s.bridgeSSH(conn, claims, tenant, cross, dev)
+	s.bridgeSSH(conn, claims, tenant, cross, dev, s.deviceLoginWho(r, deviceTenant(dev)))
 }
 
 // bridgeSSH reads the connect frame, opens the session through the shared
 // core (internal/devicessh — the same admission, host-key policy, bounds,
 // audit and metrics the HTTPS streaming transport uses) and pumps bytes both
 // ways until either side closes or a bound is hit.
-func (s *server) bridgeSSH(sock *ws.Conn, claims jwtClaims, tenant string, cross bool, dev models.Device) {
+func (s *server) bridgeSSH(sock *ws.Conn, claims jwtClaims, tenant string, cross bool, dev models.Device, who devicelogin.Who) {
 	// First frame: the connect request (creds + initial window). Bounded read.
 	_ = sock.SetReadDeadline(time.Now().Add(60 * time.Second)) // best-effort: a failed deadline set surfaces as a read/write error
 	op, payload, err := sock.ReadMessage()
 	if err != nil || op == ws.OpClose {
 		return
 	}
-	var creds devicessh.Credentials
-	if err := json.Unmarshal(payload, &creds); err != nil || strings.TrimSpace(creds.Username) == "" {
+	var frame struct {
+		devicessh.Credentials
+		sessionLoginChoice
+	}
+	err = json.Unmarshal(payload, &frame)
+	creds, source := frame.Credentials, pcap.LoginTyped
+	frame.Wipe()
+	if err == nil && frame.UseSessionLogin {
+		if source, err = s.fillSessionLogin(who, dev.ID, &creds); err != nil {
+			_ = sock.WriteJSON(map[string]any{"type": "error", "code": codeLoginNeeded, "message": err.Error()}) // best-effort: error report to a client that may be gone
+			return
+		}
+	}
+	if err != nil || strings.TrimSpace(creds.Username) == "" {
 		creds.Wipe()
 		_ = sock.WriteJSON(map[string]any{"type": "error", "message": "first message must be a JSON connect request with a username"}) // best-effort: error report to a client that may be gone
 		return
@@ -460,15 +601,18 @@ func (s *server) bridgeSSH(sock *ws.Conn, claims jwtClaims, tenant string, cross
 		_ = sock.WriteJSON(map[string]any{"type": "error", "message": "the terminal gateway is unavailable"}) // best-effort: error report to a client that may be gone
 		return
 	}
+	used := devicelogin.Login{Username: creds.Username, Password: creds.Password, PrivateKey: creds.PrivateKey, Passphrase: creds.Passphrase}
 	live, err := gw.Open(context.Background(), devicessh.OpenParams{
 		Owner: devicessh.Owner{Tenant: tenant, User: claims.Sub, DeviceID: dev.ID}, Cross: cross,
 		DeviceTenant: deviceTenant(dev),
-		Address:      dev.Address, Transport: devicessh.TransportWebSocket, Creds: &creds,
+		Address:      dev.Address, Transport: devicessh.TransportWebSocket, Creds: &creds, LoginSource: source,
 		Output: wsOutput{sock: sock},
 		OnHostKey: func(fp string, first bool) {
 			_ = sock.WriteJSON(map[string]any{"type": "hostkey", "fingerprint": fp, "first_seen": first}) // best-effort: informational frame; the session proceeds
 		},
 	})
+	s.deviceLoginAnswered(who, dev.ID, used, source, err)
+	used = devicelogin.Login{} // the terminal may stay open for an hour
 	if err != nil {
 		_ = sock.WriteJSON(map[string]any{"type": "error", "message": err.Error()}) // best-effort: error report to a client that may be gone
 		return
@@ -625,6 +769,9 @@ func sshAudit(i devicessh.Info, decision, reason string, bytesIn, bytesOut int64
 		"device": i.DeviceID, "address": i.Address, "host_fingerprint": i.HostFingerprint,
 		"bytes_in": bytesIn, "bytes_out": bytesOut, "duration_s": durSec, "transport": i.Transport,
 	}
+	if i.LoginSource != "" {
+		detail["login_source"] = i.LoginSource
+	}
 	if reason != "" {
 		detail["reason"] = reason
 	}
@@ -780,6 +927,7 @@ func (s *server) sshSessionCreate(w http.ResponseWriter, r *http.Request, id str
 	}
 	var body struct {
 		devicessh.Credentials
+		sessionLoginChoice
 		Ticket   string `json:"ticket"`
 		Fallback string `json:"fallback"`
 	}
@@ -813,16 +961,25 @@ func (s *server) sshSessionCreate(w http.ResponseWriter, r *http.Request, id str
 		writeError(w, http.StatusUnauthorized, errors.New("terminal ticket invalid, expired or already used"))
 		return
 	}
+	who, source := s.deviceLoginWho(r, deviceTenant(dev)), pcap.LoginTyped
+	if body.UseSessionLogin {
+		if source, err = s.fillSessionLogin(who, dev.ID, &body.Credentials); err != nil {
+			writeJSONError(w, http.StatusConflict, err.Error(), codeLoginNeeded)
+			return
+		}
+	}
 	if verr := body.Validate(); verr != nil {
 		writeError(w, http.StatusBadRequest, verr)
 		return
 	}
 	creds := body.Credentials
+	used := devicelogin.Login{Username: creds.Username, Password: creds.Password, PrivateKey: creds.PrivateKey, Passphrase: creds.Passphrase}
 	body.Wipe()
 	created, err := gw.CreateHTTP(r.Context(), devicessh.CreateParams{
 		Owner: owner, Cross: cross, DeviceTenant: deviceTenant(dev), Address: dev.Address, Creds: &creds,
-		Fallback: body.Fallback, TicketFP: ticketFP,
+		Fallback: body.Fallback, TicketFP: ticketFP, LoginSource: source,
 	})
+	s.deviceLoginAnswered(who, dev.ID, used, source, err)
 	if err != nil {
 		writeSSHSessionError(w, err)
 		return

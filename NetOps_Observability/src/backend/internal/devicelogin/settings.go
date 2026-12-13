@@ -3,8 +3,9 @@
 
 // Package devicelogin holds one workspace setting: how its people sign in to
 // devices (owner, 2026-12-13). The default is to ask for the person's own device
-// login each time. A workspace may instead name a saved account for packet
-// capture. Connect always asks: a shared account must not open a shell.
+// login each time. A workspace may ask once per Correlix session instead, or name
+// a saved account for packet capture. A shared account never opens a shell:
+// Connect then still asks.
 //
 // A workspace that set nothing asks. There is no platform default to inherit: an
 // account with capture rights is each workspace's own decision.
@@ -25,8 +26,9 @@ type Mode string
 
 // The modes.
 const (
-	ModeAsk   Mode = "ask"   // each person's own login, each time
-	ModeSaved Mode = "saved" // a saved account, where the workspace allows it
+	ModeAsk     Mode = "ask"     // each person's own login, each time
+	ModeSession Mode = "session" // each person's own login, once per Correlix session (Holder)
+	ModeSaved   Mode = "saved"   // a saved account, where the workspace allows it
 )
 
 // Account names the saved account a packet capture uses in ModeSaved.
@@ -39,7 +41,7 @@ const (
 )
 
 // ErrInvalid: a value outside the closed sets.
-var ErrInvalid = errors.New(`mode must be "ask" or "saved", and capture_account "capture" or "device"`)
+var ErrInvalid = errors.New(`mode must be "ask", "session" or "saved", and capture_account "capture" or "device"`)
 
 // Settings is one workspace's choice.
 type Settings struct {
@@ -50,7 +52,7 @@ type Settings struct {
 }
 
 func (s Settings) valid() bool {
-	return (s.Mode == ModeAsk || s.Mode == ModeSaved) &&
+	return (s.Mode == ModeAsk || s.Mode == ModeSession || s.Mode == ModeSaved) &&
 		(s.CaptureAccount == AccountCapture || s.CaptureAccount == AccountDevice)
 }
 

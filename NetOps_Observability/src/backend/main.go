@@ -805,6 +805,8 @@ type server struct {
 	captureLoginAPI *configstore.LoginAPI
 	deviceSignIn    *devicelogin.Store
 	deviceSignInAPI *devicelogin.API
+	// heldLogins keeps a login typed once per session, in memory only.
+	heldLogins *devicelogin.Holder
 	// configSync runs the read-only sync check (is the running config the
 	// golden one?) on its own cadence, independent of the backup schedule (owner
 	// 2026-12-02); configSyncSettingsAPI serves the cadence at
@@ -3476,6 +3478,22 @@ func Run() {
 		workers.start("nms-device-resolver", func() { srv.runNMSDeviceResolver(ctx) })
 		logInfo("nms", "NMS integration scheduler enabled", nil)
 	}
+	// A login held for a session that ended without a sign-out (a closed browser,
+	// a time limit) leaves memory within a minute.
+	if srv.heldLogins != nil {
+		workers.start("held-device-logins", func() {
+			t := time.NewTicker(time.Minute)
+			defer t.Stop()
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-t.C:
+					srv.heldLogins.Sweep()
+				}
+			}
+		})
+	}
 	// Active Verification auto-trigger (RCA spec item 8): watches suspected-tier
 	// cases in opted-in tenants; bounded per tick, deduped per case (cooldown).
 	if srv.verifyFeatureOn() {
@@ -5110,6 +5128,10 @@ func (s *server) handleDeviceByID(w http.ResponseWriter, r *http.Request) {
 	// cannot still be spent. A pass-through when no elevation IdP is configured.
 	if strings.HasSuffix(r.URL.Path, "/ssh-ticket") {
 		s.elevatedOnly(s.handleDeviceSSHTicket)(w, r)
+		return
+	}
+	if strings.HasSuffix(r.URL.Path, deviceLoginSuffix) {
+		s.handleDeviceLogin(w, r)
 		return
 	}
 	if strings.HasSuffix(r.URL.Path, sshHostKeySuffix) {
@@ -8595,7 +8617,7 @@ func (s *server) buildDeviceSignIn() error {
 		return err
 	}
 	settingsAPI, err := devicelogin.NewAPI(devicelogin.APIDeps{
-		Store: settings, Authz: s.deviceSignInAuthz, Audit: s.configAudit,
+		Store: settings, Authz: s.deviceSignInAuthz, Encrypted: browserEncrypted, Audit: s.configAudit,
 		WriteJSON: writeJSON, WriteError: writeError, LogError: logErr,
 	})
 	if err != nil {
@@ -8603,6 +8625,9 @@ func (s *server) buildDeviceSignIn() error {
 	}
 	s.captureLogins, s.captureLoginAPI = accounts, accountAPI
 	s.deviceSignIn, s.deviceSignInAPI = settings, settingsAPI
+	if s.heldLogins, err = devicelogin.NewHolder(now, s.deviceLoginAlive); err != nil {
+		return err
+	}
 	return nil
 }
 
@@ -8622,8 +8647,10 @@ func (s *server) deviceSignInAuthz(w http.ResponseWriter, r *http.Request) (devi
 		CanWrite: s.roles.Allows(claims.Role, "administration", LevelAdmin)}, true
 }
 
-// savedCaptureLogin is the account a workspace chose for its packet captures.
-// The workspace is the one that OWNS the device, and only its own account counts.
+// savedCaptureLogin is the login a capture uses when its user typed none: the
+// account the workspace chose for its captures, or the login this user typed
+// earlier in this session. The workspace is the one that OWNS the device, and only
+// its own choice and account count.
 type savedCaptureLogin struct{ s *server }
 
 func (c savedCaptureLogin) store(dev pcap.Device) (*configstore.LoginStore, error) {
@@ -8641,29 +8668,48 @@ func (c savedCaptureLogin) store(dev pcap.Device) (*configstore.LoginStore, erro
 }
 
 // Name implements pcap.SavedLogin.
-func (c savedCaptureLogin) Name(dev pcap.Device) (string, bool) {
+func (c savedCaptureLogin) Name(p pcap.Principal, dev pcap.Device) (string, string, bool) {
+	if c.s.heldLogins != nil {
+		if name, ok := c.s.heldLogins.Username(c.who(p, dev), dev.ID); ok {
+			return name, pcap.LoginSession, true
+		}
+	}
 	store, err := c.store(dev)
 	if err == nil && store != nil {
 		var info configstore.LoginInfo
 		if info, err = store.Info(dev.TenantID); err == nil {
-			return info.Username, info.Configured
+			return info.Username, pcap.LoginSaved, info.Configured
 		}
 	}
 	if err != nil {
 		logWarn("pcap", "the saved capture account could not be looked up", map[string]any{"device": dev.ID, "error": err.Error()})
 	}
-	return "", false
+	return "", "", false
+}
+
+func (c savedCaptureLogin) who(p pcap.Principal, dev pcap.Device) devicelogin.Who {
+	return devicelogin.Who{Session: p.Session, User: p.Subject, Tenant: normTenant(dev.TenantID)}
+}
+
+// SignedIn implements pcap.SavedLogin.
+func (c savedCaptureLogin) SignedIn(p pcap.Principal, dev pcap.Device, l pcap.Credential, source string, err error) {
+	c.s.deviceLoginAnswered(c.who(p, dev), dev.ID, devicelogin.Login(l), source, err)
 }
 
 // Open implements pcap.SavedLogin.
-func (c savedCaptureLogin) Open(dev pcap.Device) (pcap.Credential, bool, error) {
+func (c savedCaptureLogin) Open(p pcap.Principal, dev pcap.Device) (pcap.Credential, string, bool, error) {
+	if c.s.heldLogins != nil {
+		if l, ok := c.s.heldLogins.Use(c.who(p, dev), dev.ID); ok {
+			return pcap.Credential(l), pcap.LoginSession, true, nil
+		}
+	}
 	store, err := c.store(dev)
 	if err != nil || store == nil {
-		return pcap.Credential{}, false, err
+		return pcap.Credential{}, "", false, err
 	}
 	cred, ok, err := store.Own(dev.TenantID)
 	return pcap.Credential{Username: cred.Username, Password: cred.Password,
-		PrivateKey: cred.PrivateKey, Passphrase: cred.Passphrase}, ok, err
+		PrivateKey: cred.PrivateKey, Passphrase: cred.Passphrase}, pcap.LoginSaved, ok, err
 }
 
 // deviceLogin resolves the device login for a device owned by `owner`: the
@@ -9089,6 +9135,7 @@ func (s *server) pcapAuthz(w http.ResponseWriter, r *http.Request, gate pcap.Gat
 		Tenant:         tenant,
 		Cross:          cross,
 		Subject:        claims.Sub,
+		Session:        s.deviceLoginWho(r, tenant).Session,
 		Deny:           deny,
 		ExcludeTenants: exclude,
 	}, true
