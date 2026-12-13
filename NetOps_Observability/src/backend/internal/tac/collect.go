@@ -495,15 +495,19 @@ func (c *Collector) Collect(ctx context.Context, p *Plan, supplied []SuppliedOut
 			}
 		}
 		emit(progress, Progress{Index: i, Total: total, Intent: st.Intent, Command: st.Command, Phase: "start"})
-		var cc CollectedCommand
+		var (
+			cc  CollectedCommand
+			err error
+		)
 		if c.streamable(st) && capt.SpillDir != "" {
-			cc = c.runStreamed(ctx, dev, st, capt.SpillDir, i)
+			cc, err = c.runStreamed(ctx, dev, st, capt.SpillDir, i)
 		} else {
-			cc = c.runOne(ctx, dev, st)
+			cc, err = c.runOne(ctx, dev, st)
 		}
+		refused := protocoldiag.LoginRefused(err)
 		capt.Commands = append(capt.Commands, cc)
 		capt.TotalBytes += int64(cc.Bytes)
-		if st.Teardown != "" {
+		if st.Teardown != "" && !refused { // refused: the command never ran
 			// A session-scoped setter is allowed ONLY because Correlix undoes
 			// it, so the teardown runs unconditionally — after a failure, and
 			// after a cancellation too. It is recorded like any other command:
@@ -518,6 +522,10 @@ func (c *Collector) Collect(ctx context.Context, p *Plan, supplied []SuppliedOut
 		}
 		emit(progress, Progress{Index: i, Total: total, Intent: st.Intent, Command: st.Command,
 			Phase: ph, Bytes: cc.Bytes, Err: cc.Err})
+		if refused {
+			capt.Stopped = "the device rejected the login, so the remaining commands were not tried: repeating a refused login can lock the account"
+			break
+		}
 	}
 
 	// Pasted outputs are folded in AFTER the live ones, labelled as supplied.
@@ -532,7 +540,7 @@ func (c *Collector) Collect(ctx context.Context, p *Plan, supplied []SuppliedOut
 }
 
 // runOne runs a single step under its own deadline and redacts its output.
-func (c *Collector) runOne(ctx context.Context, dev protocoldiag.Device, st Step) CollectedCommand {
+func (c *Collector) runOne(ctx context.Context, dev protocoldiag.Device, st Step) (CollectedCommand, error) {
 	to := time.Duration(st.TimeoutSeconds) * time.Second
 	if to <= 0 {
 		to = defaultCommandTimeout
@@ -549,7 +557,7 @@ func (c *Collector) runOne(ctx context.Context, dev protocoldiag.Device, st Step
 	if err != nil {
 		// §8: an error string can echo device output — redact it too.
 		cc.Err = protocoldiag.RedactOutput(err.Error())
-		return cc
+		return cc, err
 	}
 	if int64(len(out)) > st.MaxBytes && st.MaxBytes > 0 {
 		out = out[:st.MaxBytes]
@@ -557,7 +565,7 @@ func (c *Collector) runOne(ctx context.Context, dev protocoldiag.Device, st Step
 	}
 	cc.Output = protocoldiag.RedactOutput(out)
 	cc.Bytes = len(cc.Output)
-	return cc
+	return cc, nil
 }
 
 // streamable reports that this step is one the collector should STREAM.
@@ -589,7 +597,7 @@ func planNeedsStream(p *Plan) bool {
 // buffered path applies, in a stream, with the PEM-block state carried across
 // write boundaries — so a private key split over a hundred packets is redacted
 // exactly as it would be in a 4 KB `show run` output.
-func (c *Collector) runStreamed(ctx context.Context, dev protocoldiag.Device, st Step, dir string, idx int) CollectedCommand {
+func (c *Collector) runStreamed(ctx context.Context, dev protocoldiag.Device, st Step, dir string, idx int) (CollectedCommand, error) {
 	start := c.now().UTC()
 	cc := CollectedCommand{
 		Intent: st.Intent, Title: st.Title, Section: st.Section,
@@ -602,7 +610,7 @@ func (c *Collector) runStreamed(ctx context.Context, dev protocoldiag.Device, st
 	if err != nil {
 		cc.Err = "this output could not be streamed to disk: " + err.Error()
 		cc.DurationMS = c.now().UTC().Sub(start).Milliseconds()
-		return cc
+		return cc, err
 	}
 	red := protocoldiag.NewRedactingWriter(f)
 	to := time.Duration(st.TimeoutSeconds) * time.Second
@@ -639,7 +647,7 @@ func (c *Collector) runStreamed(ctx context.Context, dev protocoldiag.Device, st
 		}
 	}
 	_ = n // the redacted count (red.Written) is the size that matters, not the raw one
-	return cc
+	return cc, runErr
 }
 
 // spillName is the on-disk name of one streamed output. It is built from a

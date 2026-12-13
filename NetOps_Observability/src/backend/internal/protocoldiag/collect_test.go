@@ -180,3 +180,39 @@ type runnerFunc func(context.Context, Device, string) (string, error)
 func (f runnerFunc) Run(ctx context.Context, d Device, cmd string) (string, error) {
 	return f(ctx, d, cmd)
 }
+
+var errRefused = errors.New("ssh handshake: ssh: handshake failed: ssh: unable to authenticate, attempted methods [none password]")
+
+// Every command signs in again, so a refused login must be offered once.
+func TestARefusedLoginIsOfferedOnce(t *testing.T) {
+	calls := 0
+	runner := runnerFunc(func(context.Context, Device, string) (string, error) {
+		calls++
+		return "", errRefused
+	})
+	c, err := NewCollector(DefaultCatalog(), runner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	col, err := c.Collect(context.Background(), ciscoDev, "ospf-neighbor-stuck", stdTarget)
+	if err != nil || calls != 1 || len(col.Commands) < 2 {
+		t.Fatalf("Collect: %d sign-ins for %d commands, %v", calls, len(col.Commands), err)
+	}
+	for _, cc := range col.Commands {
+		if cc.Err != errRefused.Error() {
+			t.Errorf("%s: err = %q", cc.Command, cc.Err)
+		}
+	}
+	calls = 0
+	b, err := NewBatteryCollector(DefaultStateBattery(), runner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	run, err := b.RunBattery(context.Background(), []Device{ciscoDev}, AreaInterfaces, stdTarget)
+	if err != nil || calls != 1 {
+		t.Fatalf("RunBattery: %d sign-ins, %v", calls, err)
+	}
+	if d := run.Devices[0]; d.Status != DeviceStatusFailed || d.Note != "the device rejected the login" || len(d.Commands) == 0 {
+		t.Errorf("state = %+v", d)
+	}
+}

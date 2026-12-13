@@ -10,6 +10,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -437,5 +438,41 @@ func TestMetricsExposeEveryFamily(t *testing.T) {
 	}
 	if NormalizeFallback("remembered") != FallbackRemembered || NormalizeFallback("x") != FallbackNone {
 		t.Fatal("NormalizeFallback")
+	}
+}
+
+func TestThePasswordIsGivenToPasswordPromptsOnly(t *testing.T) {
+	for name, tc := range map[string]struct {
+		prompt string
+		echo   bool
+		ok     bool
+	}{
+		"a hidden prompt":      {"Password: ", false, true},
+		"a shown password ask": {"Password: ", true, true},
+		"a shown question":     {"Verification code: ", true, false},
+		"a new password":       {"Enter new password: ", false, false},
+		"the same one again":   {"Retype password: ", false, false},
+	} {
+		ans, err := answerPrompts("pw")("", "", []string{tc.prompt}, []bool{tc.echo})
+		if tc.ok != (err == nil && len(ans) == 1 && ans[0] == "pw") || (!tc.ok && !errors.Is(err, ErrUnexpectedPrompt)) {
+			t.Errorf("%s: %q, %v", name, ans, err)
+		}
+	}
+	ask := answerPrompts("pw")
+	for i := range maxPromptAnswers + 1 {
+		if _, err := ask("", "", []string{"Password: "}, []bool{false}); (err == nil) != (i < maxPromptAnswers) {
+			t.Errorf("answer %d: %v", i+1, err)
+		}
+	}
+	if ans, err := ask("", "", nil, nil); err != nil || len(ans) != 0 {
+		t.Errorf("a round without a question = %q, %v", ans, err)
+	}
+	for _, err := range []error{
+		fmt.Errorf("ssh handshake: %w", ErrUnexpectedPrompt),
+		errors.New("ssh: disconnect, reason 2: Too many authentication failures"),
+	} {
+		if got := SignInResult(err); got != SignInRefused {
+			t.Errorf("%v counts as %q, want refused", err, got)
+		}
 	}
 }

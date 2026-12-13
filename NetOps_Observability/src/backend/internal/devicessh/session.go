@@ -14,6 +14,7 @@ import (
 	"io"
 	"net"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -145,16 +146,34 @@ func authMethods(c *Credentials) ([]ssh.AuthMethod, error) {
 		// server's advertised list, and many network devices (Arista EOS, Cisco,
 		// Juniper, …) accept ONLY keyboard-interactive — offering password alone
 		// leaves "none" the only attempted method ("no supported methods remain").
-		auth = append(auth, ssh.Password(pw), ssh.KeyboardInteractive(
-			func(_, _ string, questions []string, _ []bool) ([]string, error) {
-				answers := make([]string, len(questions))
-				for i := range questions {
-					answers[i] = pw
-				}
-				return answers, nil
-			}))
+		auth = append(auth, ssh.Password(pw), ssh.KeyboardInteractive(answerPrompts(pw)))
 	}
 	return auth, nil
+}
+
+// maxPromptAnswers bounds how often one sign-in gives the password. A device may
+// rightly ask more than once: it can check a central server, then itself.
+const maxPromptAnswers = 3
+
+// answerPrompts gives the password to a password prompt and to nothing else. A
+// prompt whose answer the device shows on screen, or that asks for a NEW
+// password, ends the sign-in instead.
+func answerPrompts(pw string) ssh.KeyboardInteractiveChallenge {
+	given := 0
+	return func(_, _ string, questions []string, echos []bool) ([]string, error) {
+		answers := make([]string, len(questions))
+		for i, q := range questions {
+			q = strings.ToLower(q)
+			shown := echos[i] && !strings.Contains(q, "password")
+			change := strings.Contains(q, "new ") || strings.Contains(q, "retype")
+			if shown || change || given >= maxPromptAnswers {
+				return nil, ErrUnexpectedPrompt
+			}
+			given++
+			answers[i] = pw
+		}
+		return answers, nil
+	}
 }
 
 // Dial opens a shell on the device. The credentials are wiped before it

@@ -83,12 +83,14 @@ In a containerised deployment Correlix measures and reports its offset so you ca
 
 ### Turn on active verification
 
-Active verification signs in to a device to check what a correlation case claims, instead of inferring it from telemetry alone. It needs this tenant's opt-in, set here, and a read-only [device login](../security/config-backup.md), the same one configuration backup, diagnostics and packet capture use.
+Active verification signs in to a device to check what a correlation case claims, instead of inferring it from telemetry alone. It needs this tenant's opt-in, set here, and a read-only [device login](../security/config-backup.md), the same one configuration backup and diagnostics use.
 
 1. Find **Active verification** and select **Configure**.
 2. Select **Verify cases against this tenant's devices**.
 3. Select **Save**.
 4. If the card says no device login is set, select **Device Logins** and save one. Without it, the checks that sign in are skipped.
+
+A check is also skipped when the device rejects the login or its SSH key changed. That says nothing about the network, so it is never used as evidence in a case. A device that does not answer at all still is.
 
 Before 2026-12-13 this card had a sign-in of its own. If you saved one, it stays in use and the card names it. To switch to the device login, select **Remove the older sign-in**.
 

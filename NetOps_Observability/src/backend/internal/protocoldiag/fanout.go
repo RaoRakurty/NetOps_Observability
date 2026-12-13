@@ -425,8 +425,13 @@ func (c *BatteryCollector) collectOne(ctx context.Context, dev Device, area Area
 	defer cancel()
 
 	okCount := 0
+	var refused error
 	for _, rc := range cmds {
-		if err := devCtx.Err(); err != nil {
+		err := devCtx.Err()
+		if err == nil {
+			err = refused
+		}
+		if err != nil {
 			st.Commands = append(st.Commands, CollectedCommand{
 				SpecID: rc.SpecID, Command: rc.Command, Purpose: rc.Purpose,
 				Timestamp: c.now().UTC(), Err: err.Error(),
@@ -438,6 +443,9 @@ func (c *BatteryCollector) collectOne(ctx context.Context, dev Device, area Area
 		}
 		out, err := c.runner.Run(devCtx, dev, rc.Command)
 		if err != nil {
+			if LoginRefused(err) {
+				refused = err
+			}
 			cc.Err = err.Error()
 			st.Commands = append(st.Commands, cc)
 			continue
@@ -468,6 +476,9 @@ func (c *BatteryCollector) collectOne(ctx context.Context, dev Device, area Area
 	case deadlineHit(devCtx):
 		st.Status = DeviceStatusTimedOut
 		st.Note = "the device did not answer within its collection deadline"
+	case refused != nil:
+		st.Status = DeviceStatusFailed
+		st.Note = "the device rejected the login"
 	default:
 		st.Status = DeviceStatusFailed
 		st.Note = "no command produced output"

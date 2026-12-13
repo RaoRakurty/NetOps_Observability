@@ -102,7 +102,8 @@ func (s *server) protocolDiagCredential(owner string) (protocoldiag.Credential, 
 		}
 		return protocoldiag.Credential{}, err
 	}
-	return protocoldiag.Credential{Username: cred.Username, Password: cred.Password, PrivateKey: cred.PrivateKey}, nil
+	return protocoldiag.Credential{Username: cred.Username, Password: cred.Password,
+		PrivateKey: cred.PrivateKey, Passphrase: cred.Passphrase}, nil
 }
 
 // protocolDiagBreakGlass is the environment fallback (steps 2–3 above). ok=false

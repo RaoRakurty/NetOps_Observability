@@ -358,3 +358,21 @@ func TestCollectProgressEvents(t *testing.T) {
 		t.Fatalf("progress must carry the total, got %d", got[0].Total)
 	}
 }
+
+// Every command signs in again: a refused login must be offered once.
+func TestCollectStopsWhenTheLoginIsRefused(t *testing.T) {
+	p := testPlan(t)
+	f := newFake()
+	p.Steps[0].Teardown = "terminal default length"
+	f.fail[p.Steps[0].Command] = errors.New("ssh handshake: ssh: unable to authenticate, attempted methods [none password]")
+	capt, err := testCollector(t, f).Collect(context.Background(), p, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := len(f.commands()); n != 1 || len(capt.Commands) != 1 || capt.Commands[0].Err == "" {
+		t.Errorf("%d sign-ins, %d recorded", n, len(capt.Commands))
+	}
+	if !strings.Contains(capt.Stopped, "rejected the login") {
+		t.Errorf("stopped = %q", capt.Stopped)
+	}
+}

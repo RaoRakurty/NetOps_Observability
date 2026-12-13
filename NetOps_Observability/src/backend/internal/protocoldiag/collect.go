@@ -152,6 +152,7 @@ func (c *Collector) Collect(ctx context.Context, device Device, issueID string, 
 		CollectedAt:    c.now().UTC(),
 	}
 
+	var refused error
 	for _, s := range issue.Bundle() {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -167,9 +168,15 @@ func (c *Collector) Collect(ctx context.Context, device Device, issueID string, 
 			Purpose:   s.Purpose,
 			Timestamp: c.now().UTC(),
 		}
-		out, err := c.runner.Run(ctx, device, cmd)
+		out, err := "", refused
+		if refused == nil {
+			out, err = c.runner.Run(ctx, device, cmd)
+		}
 		if err != nil {
 			cc.Err = err.Error()
+			if LoginRefused(err) {
+				refused = err
+			}
 		} else {
 			cc.Output = out
 		}

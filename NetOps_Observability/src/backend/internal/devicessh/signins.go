@@ -44,8 +44,10 @@ func SignInResult(err error) string {
 		return SignInHostKey
 	case errors.Is(err, errDial):
 		return SignInUnreachable
-	// x/crypto/ssh has no type for this one, only the text.
-	case strings.Contains(err.Error(), "unable to authenticate"):
+	// x/crypto/ssh has no type for these, only the text.
+	case errors.Is(err, ErrUnexpectedPrompt),
+		strings.Contains(err.Error(), "unable to authenticate"),
+		strings.Contains(strings.ToLower(err.Error()), "too many authentication failures"):
 		return SignInRefused
 	}
 	return SignInOther
