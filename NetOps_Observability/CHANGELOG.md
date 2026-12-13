@@ -135,6 +135,10 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 - New alert `DeviceLoginsUnreadable` after 10 minutes, and a new required deploy check, **Q13**.
   Before this, an API that could read no login at all passed every check.
 
+#### Iris action settings keep an early click (2026-12-13)
+
+- A change made in the first moment after the settings appeared was undone when the form finished loading.
+
 #### Packet capture uses the interface name each platform expects (2026-12-13)
 
 - Arista EOS `tcpdump` knows Linux names (`Ethernet28/1` is `et28_1`) and NX-OS `ethanalyzer` wants
