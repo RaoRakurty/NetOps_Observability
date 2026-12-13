@@ -43,6 +43,7 @@ import (
 //	    prev_state_basis?, state, transition_class, peer_basis, last_error*}
 //	transition_id, transition_seq, transition_representative, occurrence_count,
 //	first_seen, last_seen
+//	repeats_held, repeats_since   reports of a BGP retry loop counted, not sent
 //	guidance{impact[], next_checks[], basis: pack_guidance}
 //	enrichment{fields_observed[], fields_derived[], fields_guidance[], unknown[]}
 //	varbinds[]{oid, name, type, value, raw_value, decoded, ...}
