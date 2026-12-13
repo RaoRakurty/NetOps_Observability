@@ -159,7 +159,7 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 - A change made in the first moment after the settings appeared was undone when the form finished loading.
 
 #### A finished capture is shown as a file to download (owner, 2026-12-13)
-- The history row shows `GigabitEthernet2.pcap` with a capture-file icon; selecting it downloads
+- The history row shows `GigabitEthernet2.pcap` with our own icon, a lens on a packet trace; selecting it downloads
   `<device>-<interface>-<UTC start>.pcap` instead of a name made of two ids. The guide explains how to have the
   computer open it in Wireshark directly. The icon is ours: the Wireshark fin is a registered trademark.
 

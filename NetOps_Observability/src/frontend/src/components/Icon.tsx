@@ -67,13 +67,13 @@ const PATHS: Record<string, JSX.Element> = {
       <path d="M8 13h8M8 17h5" />
     </>
   ),
-  // A packet capture file: a page with a trace on it. Correlix's own glyph — the
-  // Wireshark "fin" is a registered trademark and is not used here.
+  // A packet capture: a lens on a packet trace. Correlix's own mark (owner,
+  // 2026-12-13); the Wireshark fin is a registered trademark and is not used.
   packets: (
     <>
-      <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z" />
-      <path d="M14 3v6h6" />
-      <path d="M7 15h2l1.5-3 2.5 6 1.5-3H17" />
+      <circle cx="10.5" cy="10.5" r="7.5" />
+      <path d="M16 16l5 5" />
+      <path d="M5.8 10.5h2.1l1.5-3.2 2.4 6.2 1.5-3h1.9" />
     </>
   ),
   // Automation — a workflow: two nodes wired through a junction.
