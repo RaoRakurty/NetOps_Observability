@@ -482,6 +482,7 @@ export const NAV: NavSection[] = [
         collapsible: true,
         subItems: [
           { id: "snmp", label: "SNMP Profiles" },
+          { id: "logins", label: "Device Logins" },
           { id: "scan", label: "Network Scan" },
           { id: "sensors", label: "Sensors", platformOnly: true },
           { id: "coverage", label: "Collection Coverage" },

@@ -36,11 +36,13 @@ import Collectors from "../../tabs/Collectors";
 import DataSources from "../DataSources";
 import TelemetryCoverage from "../telemetry/TelemetryCoverage";
 import WanSettings from "../WanSettings";
+import BackupLogin from "../config/BackupLogin";
 
 export type DiscoverySection = { id: string; title: string; summary: string; platformOnly?: boolean };
 
 export const DISCOVERY_SECTIONS: DiscoverySection[] = [
   { id: "snmp", title: "SNMP Profiles", summary: "Credentials for scans and polling" },
+  { id: "logins", title: "Device Logins", summary: "Read-only SSH login for backup, diagnostics and packet capture" },
   { id: "scan", title: "Network Scan", summary: "Find devices on address ranges" },
   { id: "sensors", title: "Sensors", summary: "Which collectors run", platformOnly: true },
   { id: "coverage", title: "Collection Coverage", summary: "What each device is collected for" },
@@ -62,6 +64,7 @@ export function sectionFromHash(hash: string, platformAdmin: boolean): string {
 function render(id: string) {
   switch (id) {
     case "snmp": return <SnmpProfileManager />;
+    case "logins": return <BackupLogin />;
     case "scan": return <SubnetDiscovery />;
     case "sensors": return <Collectors />;
     case "coverage": return <DataSources />;

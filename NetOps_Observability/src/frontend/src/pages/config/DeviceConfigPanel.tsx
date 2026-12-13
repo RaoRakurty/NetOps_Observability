@@ -366,7 +366,7 @@ export default function DeviceConfigPanel({ device }: { device: Device }) {
       )}
       <p className={`mini-meta cfg-note${notice?.tone === "bad" ? " cfg-bad" : ""}`} role="status" aria-live="polite">
         {notice?.text ?? ""}
-        {notice?.loginLink && <> <a className="dtv-link" href={BACKUP_LOGIN_HREF}>Set the backup login</a></>}
+        {notice?.loginLink && <> <a className="dtv-link" href={BACKUP_LOGIN_HREF}>Set the device login</a></>}
       </p>
 
       {versions.length === 0 ? (

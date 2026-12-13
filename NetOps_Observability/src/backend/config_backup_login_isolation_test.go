@@ -5,7 +5,7 @@ package backend
 
 // config_backup_login_isolation_test.go — the CLAUDE.md §3a rule-5 cross-org
 // test for the BACKUP LOGIN (/api/config/backup-login), through the REAL wiring:
-// buildConfigBackup() constructs the store and the API, and the gate under test
+// buildDeviceLogins() constructs the store and the API, and the gate under test
 // is the production s.configLoginAuthz.
 //
 // Proven here:
@@ -31,6 +31,7 @@ import (
 	"testing"
 
 	"netops/backend/internal/configstore"
+	"netops/backend/internal/pcap"
 )
 
 func loginDo(t *testing.T, s *server, method, body string, claims jwtClaims) (int, map[string]any, string) {
@@ -202,5 +203,70 @@ func TestBackupLoginResolutionThroughTheRealGateway(t *testing.T) {
 	}
 	if err := gw.CheckCredentials(ctx, globexDev); err != nil {
 		t.Fatalf("the platform default should apply to globex: %v", err)
+	}
+}
+
+// Packet capture logs in with the SAME product-set device login (owner rule
+// 2026-12-07: never .env for a customer). Proven through the real pcap gateway:
+// the owner tenant's login, never another tenant's; the platform default for a
+// tenant without one; the PCAP_SSH_* break-glass only when nothing is set; and
+// a refusal that names the Device Logins page.
+func TestDeviceLoginServesPacketCapture(t *testing.T) {
+	fx := cfgServer(t)
+	s := fx.s
+	for _, k := range []string{pcap.EnvSSHUser, pcap.EnvSSHPassword, pcap.EnvSSHKey} {
+		t.Setenv(k, "")
+	}
+	gw := s.pcapGateway()
+	acmeDev := pcap.Device{ID: "acme-core", Address: "10.1.0.1", TenantID: "acme"}
+	globexDev := pcap.Device{ID: "globex-core", Address: "10.2.0.1", TenantID: "globex"}
+	ctx := context.Background()
+
+	if _, err := gw.Credentials(ctx, globexDev); err == nil || err.Error() != configstore.NoDeviceLoginMessage {
+		t.Fatalf("no login: want the Device Logins sentence, got %v", err)
+	}
+	if code, _, _ := loginDo(t, s, http.MethodPut, `{"username":"acme-ro","password":"p"}`, tAdmin("acme")); code != 200 {
+		t.Fatal("acme PUT failed")
+	}
+	if cred, err := gw.Credentials(ctx, acmeDev); err != nil || cred.Username != "acme-ro" {
+		t.Fatalf("acme device: %q %v", cred.Username, err)
+	}
+	if _, err := gw.Credentials(ctx, globexDev); err == nil {
+		t.Fatal("TENANT LEAK: globex's device was given acme's login")
+	}
+	t.Setenv(pcap.EnvSSHUser, "tac-ro")
+	t.Setenv(pcap.EnvSSHPassword, "tac-pw")
+	if cred, err := gw.Credentials(ctx, globexDev); err != nil || cred.Username != "tac-ro" {
+		t.Fatalf("break-glass: %q %v", cred.Username, err)
+	}
+	if cred, _ := gw.Credentials(ctx, acmeDev); cred.Username != "acme-ro" {
+		t.Fatalf("the product login must win over the break-glass, got %q", cred.Username)
+	}
+	if code, _, _ := loginDo(t, s, http.MethodPut, `{"username":"plat-ro","password":"p"}`, platformOwner()); code != 200 {
+		t.Fatal("platform PUT failed")
+	}
+	if cred, _ := gw.Credentials(ctx, globexDev); cred.Username != "plat-ro" {
+		t.Fatalf("the platform default must win over the break-glass, got %q", cred.Username)
+	}
+}
+
+// The login store exists whatever is switched on: a server that never built
+// config backup still routes /api/config/backup-login once buildDeviceLogins ran.
+func TestDeviceLoginsAreBuiltWithoutConfigBackup(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("CONFIG_BACKUP_LOGINS_FILE", dir+"/logins.json")
+	roles, err := newRoleStore(dir + "/roles.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &server{roles: roles, vault: newTestVault(t)}
+	if err := s.buildDeviceLogins(); err != nil {
+		t.Fatalf("buildDeviceLogins: %v", err)
+	}
+	if s.configBackup != nil || s.configLoginAPI == nil {
+		t.Fatal("the login API must exist without config backup")
+	}
+	if code, out, raw := loginDo(t, s, http.MethodPut, `{"username":"u","password":"p"}`, tAdmin("acme")); code != 200 || out["effective"] != "tenant" {
+		t.Fatalf("PUT without config backup = %d %s", code, raw)
 	}
 }

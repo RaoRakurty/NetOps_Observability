@@ -128,6 +128,17 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### 2026-12
 
+#### Device logins — one login set in the product for every SSH feature (owner 2026-12-07, 2026-12-13)
+- **Administration → Discovery → Device Logins.** Config backup and sync, protocol diagnostics, TAC
+  collect, the Iris state battery, packet capture, advisory show checks and the OS probe resolve their
+  SSH login there: the device owner tenant's login, then the platform default, then the feature's env
+  variables (support break-glass only), otherwise refused with the page to go to.
+- **No login prompt when a signed-in user starts a capture or a collection** (owner 2026-12-13): the
+  Correlix session identifies the person and the audit log records the act.
+- **Automatic backups run.** The first scheduled check is about 3 minutes after start, not a full
+  interval later; only devices that are due are backed up; a failed device is retried sooner.
+- Unreachable devices get a plain reason.
+
 #### Ingest — container logs come back by themselves after a slow boot (2026-12-12)
 - **Vector's `docker_logs` source asks Docker for the container list once, at start.** After a host
   reboot on the lab that call timed out, the source ended, and no container log was collected until

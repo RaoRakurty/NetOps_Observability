@@ -106,6 +106,15 @@ const (
 	// scheduleJitterFrac is the ±fraction of full jitter on every scheduled
 	// interval, so replicas never capture in lockstep (§9).
 	scheduleJitterFrac = 0.10
+	// startupCheckDelay is when the scheduler first looks for due devices
+	// after start (±jitter) — minutes, not a whole interval.
+	startupCheckDelay = 3 * time.Minute
+	// minDueCheck / maxDueCheck bound how often it looks for due devices.
+	minDueCheck = 5 * time.Minute
+	maxDueCheck = time.Hour
+	// minFailRetry / maxFailRetry bound how soon a failed device is retried.
+	minFailRetry = 15 * time.Minute
+	maxFailRetry = 3 * time.Hour
 	// maxDevicesPerPass bounds ONE scheduled pass's fan-out.
 	maxDevicesPerPass = 5000
 	// minKeepVersions / maxKeepVersions bound the retention knob.

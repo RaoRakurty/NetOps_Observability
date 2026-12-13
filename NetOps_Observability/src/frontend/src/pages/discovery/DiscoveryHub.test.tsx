@@ -34,6 +34,7 @@ vi.mock("../../tabs/Collectors", () => ({ default: marker("sensors") }));
 vi.mock("../DataSources", () => ({ default: marker("coverage") }));
 vi.mock("../telemetry/TelemetryCoverage", () => ({ default: marker("telemetry") }));
 vi.mock("../WanSettings", () => ({ default: marker("wan") }));
+vi.mock("../config/BackupLogin", () => ({ default: marker("logins") }));
 vi.mock("../../components/AskIris", () => ({ default: () => null }));
 
 import DiscoveryHub, { sectionFromHash, visibleSections } from "./DiscoveryHub";
@@ -58,11 +59,19 @@ describe("DiscoveryHub", () => {
     at("#/admin/discovery");
     render(<DiscoveryHub />);
     expect(screen.getByText("1. SNMP Profiles")).toBeTruthy();
-    expect(screen.getByText("2. Network Scan")).toBeTruthy();
-    expect(screen.getByText("3. Sensors")).toBeTruthy();
-    expect(screen.getByText("4. Collection Coverage")).toBeTruthy();
-    expect(screen.getByText("5. Telemetry Coverage")).toBeTruthy();
-    expect(screen.getByText("6. WAN circuits")).toBeTruthy();
+    expect(screen.getByText("2. Device Logins")).toBeTruthy();
+    expect(screen.getByText("3. Network Scan")).toBeTruthy();
+    expect(screen.getByText("4. Sensors")).toBeTruthy();
+    expect(screen.getByText("5. Collection Coverage")).toBeTruthy();
+    expect(screen.getByText("6. Telemetry Coverage")).toBeTruthy();
+    expect(screen.getByText("7. WAN circuits")).toBeTruthy();
+  });
+
+  it("opens Device Logins from its own address (the backup, capture and diagnostics errors link here)", () => {
+    mockUseAuth.mockReturnValue(TENANT);
+    at("#/admin/discovery/logins");
+    render(<DiscoveryHub />);
+    expect(mounted).toEqual(["logins"]);
   });
 
   it("opens the WAN settings section from its own address (the Paths page links here)", () => {
@@ -140,7 +149,7 @@ describe("DiscoveryHub", () => {
     expect(mounted).not.toContain("sensors");
     // The deep link falls back to Network Scan rather than a blank page.
     expect(mounted).toEqual(["scan"]);
-    expect(screen.getByText("3. Collection Coverage")).toBeTruthy();
+    expect(screen.getByText("4. Collection Coverage")).toBeTruthy();
   });
 
   it("one section failing does not blank the page or the other sections", () => {
@@ -157,8 +166,8 @@ describe("DiscoveryHub", () => {
   });
 
   it("section routing helpers", () => {
-    expect(visibleSections(false).map((s) => s.id)).toEqual(["snmp", "scan", "coverage", "telemetry", "wan"]);
-    expect(visibleSections(true).map((s) => s.id)).toEqual(["snmp", "scan", "sensors", "coverage", "telemetry", "wan"]);
+    expect(visibleSections(false).map((s) => s.id)).toEqual(["snmp", "logins", "scan", "coverage", "telemetry", "wan"]);
+    expect(visibleSections(true).map((s) => s.id)).toEqual(["snmp", "logins", "scan", "sensors", "coverage", "telemetry", "wan"]);
     expect(sectionFromHash("#/admin/discovery/sensors", true)).toBe("sensors");
     expect(sectionFromHash("#/admin/discovery/sensors", false)).toBe("scan");
     expect(sectionFromHash("#/admin/discovery/nope", true)).toBe("scan");

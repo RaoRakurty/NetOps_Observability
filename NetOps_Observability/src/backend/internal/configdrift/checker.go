@@ -286,7 +286,14 @@ func (s *Syncer) checkClaimed(ctx context.Context, dev configstore.Device, tenan
 func (s *Syncer) failureReason(err error) string {
 	reason, known := configstore.FailureReason(err)
 	if !known {
-		reason = ReasonCheckFailed + s.eval.deps.Scrub(err.Error())
+		// A failure the operator can act on reads as its sentence (no login,
+		// unreachable, auth rejected …) — the scrubber caps raw text at a few
+		// dozen bytes, which cut "network is unreachable" to "unreac…".
+		if known, ok := configstore.FailureReason(err); ok {
+			reason = ReasonCheckFailed + known
+		} else {
+			reason = ReasonCheckFailed + s.eval.deps.Scrub(err.Error())
+		}
 	}
 	if len(reason) > maxReasonBytes {
 		reason = reason[:maxReasonBytes]

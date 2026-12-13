@@ -29,10 +29,11 @@ no sweep.
   404 page not found
   ```
 
-- **A capture login for the device.** Captures sign in to the device over SSH
-  with a least-privilege capture account. Today the platform administrator sets
-  it as `PCAP_SSH_USER` plus either `PCAP_SSH_PASSWORD` or `PCAP_SSH_KEY`
-  ([Optional modules](/deploy/optional-modules)).
+- **A device login.** Captures sign in to the device with the read-only SSH
+  login saved under **Administration → Discovery → Device Logins**, the same one
+  configuration backup and diagnostics use. You are not asked for a device login
+  when you start a capture: you are already signed in to Correlix, and the
+  [audit log](/administration/audit-log) records that you started it.
 - `SEAL_PROVIDER` must be configured. Correlix refuses to start the module
   rather than store packet captures in cleartext.
 - A role with `infrastructure:write` to start, download or delete a capture.

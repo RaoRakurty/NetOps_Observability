@@ -9,7 +9,9 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"os"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -23,17 +25,19 @@ func TestFailureReasonClassifiesTheActionableFailures(t *testing.T) {
 		err  error
 		want string
 	}{
-		"no login":     {fmt.Errorf("capture credentials unavailable: %w", ErrNoCredential), reasonNoLogin},
-		"host key":     {fmt.Errorf("ssh handshake: %w for 10.0.0.1", ErrHostKeyMismatch), reasonHostKey},
-		"no vendor":    {ErrNoVendor, reasonNoVendor},
-		"no address":   {ErrNoAddress, reasonNoAddress},
-		"too large":    {ErrTooLarge, reasonTooLarge},
-		"cli refused":  {fmt.Errorf("%w: %% Invalid input", ErrCLIRefused), reasonRefused},
-		"empty":        {ErrEmptyConfig, reasonEmpty},
-		"bad key":      {fmt.Errorf("%w: asn1", errInvalidKey), reasonBadKey},
-		"auth":         {errors.New("ssh handshake: ssh: handshake failed: ssh: unable to authenticate, attempted methods [none password]"), reasonAuth},
-		"deadline":     {fmt.Errorf("capture aborted: %w", context.DeadlineExceeded), reasonUnreachable},
-		"dial timeout": {fmt.Errorf("connect: %w", &net.OpError{Op: "dial", Err: timeoutErr{}}), reasonUnreachable},
+		"no login":         {fmt.Errorf("capture credentials unavailable: %w", ErrNoCredential), reasonNoLogin},
+		"host key":         {fmt.Errorf("ssh handshake: %w for 10.0.0.1", ErrHostKeyMismatch), reasonHostKey},
+		"no vendor":        {ErrNoVendor, reasonNoVendor},
+		"no address":       {ErrNoAddress, reasonNoAddress},
+		"too large":        {ErrTooLarge, reasonTooLarge},
+		"cli refused":      {fmt.Errorf("%w: %% Invalid input", ErrCLIRefused), reasonRefused},
+		"empty":            {ErrEmptyConfig, reasonEmpty},
+		"bad key":          {fmt.Errorf("%w: asn1", errInvalidKey), reasonBadKey},
+		"auth":             {errors.New("ssh handshake: ssh: handshake failed: ssh: unable to authenticate, attempted methods [none password]"), reasonAuth},
+		"deadline":         {fmt.Errorf("capture aborted: %w", context.DeadlineExceeded), reasonUnreachable},
+		"net unreachable":  {fmt.Errorf("connect: %w", &net.OpError{Op: "dial", Err: os.NewSyscallError("connect", syscall.ENETUNREACH)}), reasonNoRoute},
+		"host unreachable": {fmt.Errorf("connect: %w", &net.OpError{Op: "dial", Err: os.NewSyscallError("connect", syscall.EHOSTUNREACH)}), reasonNoRoute},
+		"dial timeout":     {fmt.Errorf("connect: %w", &net.OpError{Op: "dial", Err: timeoutErr{}}), reasonUnreachable},
 	} {
 		got, known := FailureReason(tc.err)
 		if !known || got != tc.want {

@@ -40,7 +40,7 @@ import {
 import { runSyncNow, syncDoneMessage } from "./syncNow";
 
 import { PageHeader, StatusChip } from "../../components/kit";
-import BackupLogin from "./BackupLogin";
+import { DeviceLoginStatus } from "./BackupLogin";
 const PAGE_SIZE = 100;
 
 /** Deep link into the device inventory, which pre-filters on ?q=… */
@@ -142,9 +142,10 @@ export default function ConfigDrift() {
 
   return (
     <div className="dm-board"><PageHeader icon="git-compare" title="Config Drift" />
-      {/* The login backups use — first, because nothing below fills without it. */}
-      <Group title="Backup login">
-        <BackupLogin />
+      {/* The device login backups use — first, because nothing below fills
+          without it. It is set on Administration → Discovery → Device Logins. */}
+      <Group title="Device login">
+        <DeviceLoginStatus />
       </Group>
       <Group title="Config drift" hue="#0EA5E9">
         <div className="cfg-toolbar" role="group" aria-label="Filter by sync state">

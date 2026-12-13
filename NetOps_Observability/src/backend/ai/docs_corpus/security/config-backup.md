@@ -20,10 +20,9 @@ different version at any time.
   and the console shows `Config backup is not enabled on this deployment`.
 - `SEAL_PROVIDER` must be configured. Correlix refuses to start the module
   rather than store device configurations in cleartext.
-- Capture credentials: `CONFIG_BACKUP_SSH_USER` plus either
-  `CONFIG_BACKUP_SSH_PASSWORD` or `CONFIG_BACKUP_SSH_KEY`. Use a read-only
-  account. Without them the module refuses to construct and names what is
-  missing.
+- A device login, set under **Administration → Discovery → Device Logins**. Use a
+  read-only account. Without one, **Back up now** answers at once with
+  "No device login is set" and a link to that page.
 - A role with `infrastructure:write` to trigger a capture or set a golden
   baseline. `infrastructure:read` is enough to read versions and diffs.
 - A device whose platform resolves to a supported vendor. See the table below.

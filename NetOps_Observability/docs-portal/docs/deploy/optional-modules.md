@@ -28,12 +28,7 @@ The modules below need more than the flag. The full switch list lives in [Featur
    FEATURE_CONFIG_BACKUP=true
    ```
 
-3. Set everything in the module's **Also needs** column. A partially configured module is a hard error at start, not a silent fallback.
-
-   ```
-   CONFIG_BACKUP_SSH_USER=correlix-ro
-   CONFIG_BACKUP_SSH_KEY=/data/keys/correlix-ro.pem
-   ```
+3. Set everything in the module's **Also needs** column. A partially configured module is a hard error at start, not a silent fallback. Device logins are never set here: configuration backup, packet capture and protocol diagnostics use the read-only SSH login you set in the product under **Administration → Discovery → Device Logins**.
 
 4. Recreate the service that hosts the module.
 
@@ -58,9 +53,9 @@ The module's routes stop answering `404` and start answering. A dormant module a
 | Module | Flag | Also needs |
 |---|---|---|
 | Security evidence lane | `FEATURE_SECURITY_LANE` | Nothing beyond the flag. Bounded by `SECURITY_SCAN_INTERVAL` (default `15m`) and `SECURITY_MAX_FINDINGS_PER_TENANT` (default `5000`). |
-| Configuration backup and drift | `FEATURE_CONFIG_BACKUP` | An active sealing provider, plus `CONFIG_BACKUP_SSH_USER` and one of `CONFIG_BACKUP_SSH_PASSWORD` or `CONFIG_BACKUP_SSH_KEY`. `CONFIG_BACKUP_SSH_PORT` defaults to `22`. Disk for the sealed blobs in `data/config-backups`. |
-| Packet capture | `FEATURE_PACKET_CAPTURE` | The same sealing provider, plus `PCAP_SSH_USER` and one of `PCAP_SSH_PASSWORD` or `PCAP_SSH_KEY`. `PCAP_SSH_PORT` defaults to `22`. Disk for the sealed captures in `data/pcap`. |
-| Protocol diagnostics collect | `FEATURE_PROTOCOL_DIAG_COLLECT` | `PROTOCOL_DIAG_SSH_USER` plus one of `PROTOCOL_DIAG_SSH_PASSWORD` or `PROTOCOL_DIAG_SSH_KEY`. `PROTOCOL_DIAG_SSH_PORT` defaults to `22`. |
+| Configuration backup and drift | `FEATURE_CONFIG_BACKUP` | An active sealing provider, and a device login set in the product (**Administration → Discovery → Device Logins**). Disk for the sealed blobs in `data/config-backups`. |
+| Packet capture | `FEATURE_PACKET_CAPTURE` | The same sealing provider and the same device login. Disk for the sealed captures in `data/pcap`. |
+| Protocol diagnostics collect | `FEATURE_PROTOCOL_DIAG_COLLECT` | The same device login. |
 | BMP receiver | `FEATURE_BMP` | `BMP_LISTEN` if the default `:11019` is wrong for this host, and the matching host port published. Every router that pushes must already exist in the inventory. |
 | BGP alerting | `FEATURE_BGP_ALERTS` | A populated BGP watchlist. The flag turns on the watchlist evaluator that raises transition alerts and emits evidence. |
 | BGP live feed | `FEATURE_BGP_LIVE_FEED` | Egress to the upstream routing-data source. The feed is a bounded per-tenant ring of recent updates. |
@@ -70,13 +65,13 @@ The module's routes stop answering `404` and start answering. A dormant module a
 
 ## Four behaviours to expect
 
-**A partially configured identity is a hard error.** Protocol diagnostics falls back to the configuration-backup capture account when none of its own three variables is set, because that account is already a least-privilege read-only login on the same devices. A user with no secret beside it is refused at start rather than silently authenticating as a different account.
+**One device login, set in the product.** Configuration backup and sync, protocol diagnostics, TAC collection and packet capture all log in with the read-only SSH login set under **Administration → Discovery → Device Logins**: the device's own workspace login first, then the platform default. With none set, each feature says so and names that page. The `CONFIG_BACKUP_SSH_*`, `PROTOCOL_DIAG_SSH_*` and `PCAP_SSH_*` variables are a support (TAC) break-glass only; the login set in the product always wins over them.
 
 **A dormant vault refuses construction.** `FEATURE_SEALED_FIELDS=true` with no key custody stops the API at boot with the reason, instead of accepting seal rules that would not encrypt. The check runs at start, not at the first sealed event hours later in the ingest path where nobody is watching.
 
 **Sealed modules refuse cleartext.** Configuration backup and packet capture will not start without an active sealing provider. Neither module writes a device configuration or a capture to disk unencrypted.
 
-**Some limits are not knobs.** Packet capture's duration and size ceilings are hard caps in code and have no environment variable, because a setting that could raise "maximum capture duration" to an hour would be the unbounded capture the design forbids, wearing a configuration file. Only retention (`PCAP_KEEP`, default `20` per device) and the capture identity are tunable. The BMP receiver's message size, connection count, per-session update depth and read deadlines are hard caps for the same reason.
+**Some limits are not knobs.** Packet capture's duration and size ceilings are hard caps in code and have no environment variable, because a setting that could raise "maximum capture duration" to an hour would be the unbounded capture the design forbids, wearing a configuration file. Only retention (`PCAP_KEEP`, default `20` per device) is tunable; the capture identity is the device login. The BMP receiver's message size, connection count, per-session update depth and read deadlines are hard caps for the same reason.
 
 ## Disk to budget
 

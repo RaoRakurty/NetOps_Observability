@@ -25,40 +25,39 @@ non-zero. The credential is never printed.
 
 ## 1. Which credential does what
 
-There are **three** device-SSH identities in the platform. They are not
-interchangeable, and only two of them share a store.
+**One device login, set in the product** (owner rule 2026-12-07: a customer
+never puts a login in `.env`). Every feature that reads a device over SSH uses it.
 
 | Identity | Who uses it | Where it is configured | Scope |
 |---|---|---|---|
-| **Backup login** | configuration backup + drift | **UI**: Infrastructure → Config Drift → Backup login (`GET/PUT/DELETE /api/config/backup-login`) | per tenant, plus a platform default set by the platform owner; sealed under the scope's DEK |
-| `CONFIG_BACKUP_SSH_*` | the install-time default for configuration backup (used only when no backup login resolves); and, by documented fallback, the protocol-diagnostics and TAC collectors | `deployment/docker/.env` | platform-global |
-| `PROTOCOL_DIAG_SSH_*` | protocol-diagnostics collect + TAC collect — a dedicated diagnostics identity | `deployment/docker/.env` | platform-global |
+| **Device login** | configuration backup + sync, protocol-diagnostics collect, TAC collect, the Iris state battery, packet capture, advisory show checks, the OS-version probe | **UI**: Administration → Discovery → Device Logins (`GET/PUT/DELETE /api/config/backup-login`) | per tenant, plus a platform default set by the platform owner; sealed under the scope's DEK |
 | Active Verification SSH credential | the active-verification engine only | **UI**: Settings → Verification (`GET/PUT /api/settings/verification`) | per tenant, sealed under the tenant DEK |
+| `CONFIG_BACKUP_SSH_*`, `PROTOCOL_DIAG_SSH_*`, `PCAP_SSH_*` | **support (TAC) break-glass only** — used only when no device login resolves | `deployment/docker/.env` | platform-global |
 
-**Configuration backup is set in the product (2026-11-30).** A capture of a
-device uses, in order: the device's OWNING tenant's backup login; else the
-platform default (the platform owner's "All tenants" or Provider view of the
-same card); else the install-time `CONFIG_BACKUP_SSH_*` below; else it is
-refused, and "Back up now" answers *"No SSH login is set for configuration
-backup…"* (HTTP 409, code `backup_login_missing`) at the click. The password /
-key is write-only, sealed under the scope's vault DEK, and never returned.
-Changing a tenant's login needs infrastructure write; the platform default is
-platform-owner only. Source of truth: `internal/configstore/login.go` and
-`configGateway()` in `src/backend/main.go`.
-
-Active Verification has its own sealed-credential UI. The diagnostics/TAC
-collectors still read only the environment (below) — they do not read the
-backup login.
+**Resolution, for a device:** the device's OWNING tenant's device login (from
+the inventory row, never the request); else the platform default (the platform
+owner's "All tenants" or Provider view of the same card); else the feature's
+break-glass variables; else it is refused with *"No device login is set. Set a
+read-only SSH login under Administration → Discovery → Device Logins."* —
+"Back up now" answers that at the click (HTTP 409, code
+`backup_login_missing`). The password / key is write-only, sealed under the
+scope's vault DEK, and never returned. Changing a tenant's login needs
+infrastructure write; the platform default is platform-owner only. The store is
+built whatever features are on. Source of truth: `internal/configstore/login.go`,
+`deviceLogin()` / `configGateway()` / `pcapGateway()` in `src/backend/main.go`,
+`protocolDiagCredential()` in `src/backend/protocol_diag_gateway.go`.
 
 *(For completeness: the SNMP credential/profile UI under Administration → SNMP
 Credentials manages SNMP v2c/v3 material only. It has no SSH fields.)*
 
 ---
 
-## 2. Setting it (the environment path — install-time default)
+## 2. Support break-glass (the environment path — TAC / troubleshooting only)
 
-For configuration backup prefer the product path above; the environment values
-are only the fallback when no backup login is set.
+Customers set the device login in the product (above). The environment values
+below exist only so Correlix support can get a device login working during a
+troubleshooting session when the product path cannot be used; the product login
+always wins over them.
 
 `deployment/docker/.env` is generated at install and **gitignored**. Edit it in
 place on the host; never commit it, never paste its values into a ticket, a chat

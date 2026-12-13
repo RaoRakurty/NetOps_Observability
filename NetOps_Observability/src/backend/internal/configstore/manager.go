@@ -339,40 +339,108 @@ func (m *Manager) Run(ctx context.Context) {
 	if m == nil {
 		return
 	}
-	timer := time.NewTimer(m.jittered())
+	// The first check comes a few minutes after start, not a whole interval
+	// later. Before 2026-12-07 the first sweep waited interval ±10 % (a day)
+	// and every restart reset it, so on an api that restarts more often than
+	// daily NO scheduled backup ever ran — the lab's every version was manual.
+	// Each check backs up only the devices that are DUE (dueForCapture), so
+	// checking often costs one register read per device, not an SSH login.
+	timer := time.NewTimer(m.jitteredAround(startupCheckDelay))
 	defer timer.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-timer.C:
-			m.Sweep(ctx)
-			timer.Reset(m.jittered())
+			m.SweepDue(ctx)
+			timer.Reset(m.jitteredAround(m.checkEvery()))
 		}
 	}
 }
 
-// jittered applies ±scheduleJitterFrac full jitter to the interval.
-func (m *Manager) jittered() time.Duration {
-	span := float64(m.interval) * scheduleJitterFrac
-	if span <= 0 {
-		return m.interval
+// checkEvery is how often the scheduler looks for due devices: a 24th of the
+// backup interval, kept between 5 minutes and an hour.
+func (m *Manager) checkEvery() time.Duration {
+	return clampDuration(m.interval/24, minDueCheck, maxDueCheck)
+}
+
+// failRetry is how soon a device whose LAST attempt failed is tried again: an
+// eighth of the interval, between 15 minutes and 3 hours. It is what lets a
+// login set after a failed start (the commonest first-day failure) take
+// effect within the hour instead of a day later.
+func (m *Manager) failRetry() time.Duration {
+	return clampDuration(m.interval/8, minFailRetry, maxFailRetry)
+}
+
+func clampDuration(d, lo, hi time.Duration) time.Duration {
+	if d < lo {
+		return lo
 	}
-	// crypto/rand: no seeded package-level generator, no shared mutable state.
+	if d > hi {
+		return hi
+	}
+	return d
+}
+
+// dueForCapture reports whether a scheduled check should back up dev now:
+// never backed up, or its newest SUCCESSFUL backup is older than the interval —
+// and in either case its last ATTEMPT (success or failure) is older than
+// failRetry, so a device that keeps failing is retried on a bounded cadence
+// rather than on every check. A register that cannot be read answers "due":
+// skipping a backup is the failure that hides, an extra attempt is not.
+func (m *Manager) dueForCapture(ctx context.Context, tenant string, dev Device, now time.Time) bool {
+	rows, err := m.deps.Store.List(ctx, tenant, false, dev.ID)
+	if err != nil {
+		m.deps.LogWarn("version register unreadable — treating the device as due", map[string]any{
+			"device": dev.ID, "error": m.deps.Scrub(err.Error())})
+		return true
+	}
+	var lastOK, lastAttempt time.Time
+	for _, v := range rows {
+		if v.CapturedAt.After(lastAttempt) {
+			lastAttempt = v.CapturedAt
+		}
+		if v.Status == StatusOK && v.CapturedAt.After(lastOK) {
+			lastOK = v.CapturedAt
+		}
+	}
+	if !lastAttempt.IsZero() && now.Sub(lastAttempt) < m.failRetry() {
+		return false
+	}
+	return lastOK.IsZero() || now.Sub(lastOK) >= m.interval
+}
+
+// SweepDue is the scheduler's pass: Sweep restricted to the devices that are
+// due (dueForCapture). It returns how many captures it attempted.
+func (m *Manager) SweepDue(ctx context.Context) int {
+	return m.sweep(ctx, true)
+}
+
+// jitteredAround is d with ±scheduleJitterFrac full jitter, so replicas and
+// restarts never check in lockstep (§9). crypto/rand: no seeded package-level
+// generator, no shared mutable state.
+func (m *Manager) jitteredAround(d time.Duration) time.Duration {
+	span := float64(d) * scheduleJitterFrac
+	if span <= 0 {
+		return d
+	}
 	n, err := rand.Int(rand.Reader, big.NewInt(int64(2*span)))
 	if err != nil {
-		return m.interval // fail safe to the un-jittered cadence
+		return d // fail safe to the un-jittered delay
 	}
-	out := time.Duration(float64(m.interval) - span + float64(n.Int64()))
-	if out <= 0 {
-		return m.interval
+	if out := time.Duration(float64(d) - span + float64(n.Int64())); out > 0 {
+		return out
 	}
-	return out
+	return d
 }
 
 // Sweep runs ONE bounded pass over every tenant's eligible devices. It returns
 // the number of devices attempted (tests assert the TryLock behaviour on it).
 func (m *Manager) Sweep(ctx context.Context) int {
+	return m.sweep(ctx, false)
+}
+
+func (m *Manager) sweep(ctx context.Context, dueOnly bool) int {
 	if !m.passMu.TryLock() {
 		// A sweep is already running and is doing exactly this work.
 		return 0
@@ -394,6 +462,9 @@ func (m *Manager) Sweep(ctx context.Context) int {
 				m.deps.LogWarn("scheduled capture pass hit the per-pass device cap", map[string]any{
 					"cap": maxDevicesPerPass})
 				return attempted
+			}
+			if dueOnly && !m.dueForCapture(ctx, NormTenant(tenant), dev, m.deps.Now().UTC()) {
+				continue
 			}
 			attempted++
 			if _, err := m.Capture(ctx, dev, NormTenant(tenant), TriggerScheduled); err != nil &&

@@ -4,7 +4,7 @@
 // Configuration backup login (owner report 2026-11-30: "Devices → Back up now
 // doesn't work. Sync says not captured"). The cause was a missing backup login
 // that could only be set in .env. The inventory now says so plainly and links
-// to Infrastructure → Config Drift → Backup login, where the login is set from
+// to Administration → Discovery → Device Logins, where the login is set from
 // the product; the Sync column shows Unknown carrying the reason instead of
 // "Not captured" (sync redesign 2026-12-02).
 
@@ -15,7 +15,7 @@ test.describe.configure({ timeout: 90_000 });
 
 const ME = { username: "alice", role: "operator", tenant_id: "t_acme", platform_admin: false, accessible_tenants: ["t_acme"], all_tenants: false };
 const SCOPES = { scopes: [{ tenant_id: "t_acme", tenant_name: "Acme", org_id: "o", org_name: "Acme", region: "us" }], all_tenants: false };
-const NO_LOGIN = "No SSH login is set for configuration backup. Set a read-only login under Infrastructure → Config Drift → Backup login, then back up again.";
+const NO_LOGIN = "No device login is set. Set a read-only SSH login under Administration → Discovery → Device Logins. Then back up again.";
 
 const DEVICE = {
   id: "cedge-40", name: "cEDGE-40", address: "192.168.222.107", source: "snmp", vendor: "cisco",
@@ -44,7 +44,7 @@ async function mockApi(page: Page, saved: unknown[]) {
         saved.push(body);
         login = { configured: true, username: body.username, method: "password", updated_at: new Date().toISOString(), updated_by: "alice" };
       }
-      return json({ scope: "tenant", login, effective: login.configured ? "tenant" : "none", can_edit: true, where: "Infrastructure → Config Drift → Backup login" });
+      return json({ scope: "tenant", login, effective: login.configured ? "tenant" : "none", can_edit: true, where: "Administration → Discovery → Device Logins" });
     }
     if (p === "/api/devices/cedge-40/config/backup") {
       return json({ code: "backup_login_missing", error: NO_LOGIN }, 409);
@@ -53,12 +53,12 @@ async function mockApi(page: Page, saved: unknown[]) {
   });
 }
 
-test("the inventory says a login is needed and the Config Drift page sets it", async ({ page }) => {
+test("the inventory says a login is needed and Device Logins sets it", async ({ page }) => {
   const saved: unknown[] = [];
   await mockApi(page, saved);
   await page.goto("/#/infrastructure/devices");
 
-  await expect(page.getByText(/Configuration backup needs a read-only SSH login/)).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText(/Correlix needs a read-only SSH login for your devices/)).toBeVisible({ timeout: 60_000 });
   await expect(page.locator('.kit-status[data-tone="warn"]', { hasText: "Unknown" }).first()).toBeVisible();
   await expect(page.getByText("Not captured")).toHaveCount(0);
 
@@ -66,14 +66,14 @@ test("the inventory says a login is needed and the Config Drift page sets it", a
   await page.getByRole("button", { name: "Back up now" }).first().click();
   await expect(page.getByText("Needs login").first()).toBeVisible();
 
-  await page.getByRole("link", { name: "Set the backup login" }).first().click();
-  await expect(page).toHaveURL(/#\/infrastructure\/config-drift/);
-  await expect(page.getByText("No login is set, so no device can be backed up yet.")).toBeVisible();
+  await page.getByRole("link", { name: "Set the device login" }).first().click();
+  await expect(page).toHaveURL(/#\/admin\/discovery\/logins/);
+  await expect(page.getByText("No login is set, so Correlix cannot back up, diagnose or capture on any device yet.")).toBeVisible({ timeout: 60_000 });
 
   await page.getByLabel("Username").fill("backup-ro");
   await page.getByLabel("Password", { exact: true }).fill("S3cret!");
   await page.getByRole("button", { name: "Save login" }).click();
-  await expect(page.getByText(/Backups log in as backup-ro/)).toBeVisible();
+  await expect(page.getByText(/Correlix logs in to devices as backup-ro/)).toBeVisible();
   expect(saved).toEqual([{ username: "backup-ro", password: "S3cret!" }]);
   // Write-only: the password is not left in the field after the save.
   await expect(page.getByLabel("Password", { exact: true })).toHaveValue("");

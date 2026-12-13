@@ -213,8 +213,8 @@ describe("Back up now", () => {
     render(<DeviceConfigPanel device={DEVICE} />);
     fireEvent.click(await screen.findByRole("button", { name: /Back up/ }));
     expect(await screen.findByText(/No SSH login is set for configuration backup/)).toBeTruthy();
-    const link = screen.getByRole("link", { name: "Set the backup login" });
-    expect(link.getAttribute("href")).toBe("#/infrastructure/config-drift");
+    const link = screen.getByRole("link", { name: "Set the device login" });
+    expect(link.getAttribute("href")).toBe("#/admin/discovery/logins");
   });
 
   it("says a backup is already running on 429 instead of throwing an error", async () => {

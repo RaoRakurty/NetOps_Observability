@@ -220,11 +220,10 @@ than degrade:
 1. **Sealing must be active.** Add `seal` to `COMPOSE_PROFILES` and set
    `SEAL_PROVIDER=swtpm`. Without custody the module refuses to start rather
    than write device configurations to disk in cleartext.
-2. **A capture credential.** `CONFIG_BACKUP_SSH_USER` plus
-   `CONFIG_BACKUP_SSH_PASSWORD` or `CONFIG_BACKUP_SSH_KEY` (and
-   `CONFIG_BACKUP_SSH_PORT` if the device does not listen on 22). Use a
-   least-privilege, read-only account. A capture with no credential fails
-   loudly; it is never guessed.
+2. **A device login.** Set a least-privilege, read-only SSH account in the
+   product under **Administration → Discovery → Device Logins** — never in
+   `.env`. A capture with no login fails loudly ("No device login is set"); it
+   is never guessed.
 
 **Disk.** The sealed blobs live in their own bind mount,
 `data/config-backups` (created `0700` and owned by the api's runtime uid by
@@ -245,8 +244,7 @@ preconditions as config backup. Its duration and size ceilings are HARD CAPS
 in code and deliberately have no env knob — a setting that could raise "max
 capture duration" to an hour would be the unbounded capture the design
 forbids, wearing a config file. Only retention (`PCAP_KEEP`, default `20` per
-device) and the capture identity (`PCAP_SSH_USER` with `PCAP_SSH_PASSWORD` or
-`PCAP_SSH_KEY`, `PCAP_SSH_PORT`) are tunable. The sealed captures live in
+device) is tunable; it logs in with the same device login as config backup. The sealed captures live in
 their own `0700` api-owned bind mount, `data/pcap`; budget up to 25 MiB per
 capture x `PCAP_KEEP` x devices in the worst case, and remember a capture can
 contain payload bytes — treat that directory as sensitive.

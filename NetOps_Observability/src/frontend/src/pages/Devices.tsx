@@ -546,7 +546,7 @@ export default function Devices() {
       {configOn && loginSource === "none" && (
         <p className="empty" role="status" style={{ color: "var(--warn)", margin: "0 0 10px", fontSize: 14 }}>
           <strong>{BACKUP_LOGIN_MISSING_MESSAGE}</strong>{" "}
-          <a className="dtv-link" href={BACKUP_LOGIN_HREF}>Set the backup login</a>
+          <a className="dtv-link" href={BACKUP_LOGIN_HREF}>Set the device login</a>
         </p>
       )}
 

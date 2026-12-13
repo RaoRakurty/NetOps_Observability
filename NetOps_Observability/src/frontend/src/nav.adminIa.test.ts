@@ -89,6 +89,9 @@ const GATES: Record<string, { scope: "platform" | "tenant"; gate: string }> = {
   //               requirePlatformAdmin: the hub neither renders nor fetches it
   //               for a tenant (DiscoveryHub.test.tsx) and the sub-item is
   //               platformOnly
+  //   logins    → /api/config/backup-login → requirePerm(infrastructure, read)
+  //               + principal scope; writes infrastructure:write, platform
+  //               default platform-owner only (device logins, owner 2026-12-07)
   //   coverage  → /api/devices → requirePerm(infrastructure, read)
   //   telemetry → /api/telemetry/unrecognized → requirePerm(infrastructure,
   //               read); the parser-stats half alone is requirePlatformAdmin
@@ -210,7 +213,7 @@ describe("Administration groups (owner IA, 2026-09-05)", () => {
     expect(groupIds(admin, "Data sources")).toEqual(["discovery"]);
     const leaf = (admin.children ?? []).find((l) => l.id === "discovery")!;
     expect(leaf.label).toBe("Discovery");
-    expect((leaf.subItems ?? []).map((x) => x.id)).toEqual(["snmp", "scan", "sensors", "coverage", "telemetry", "wan"]);
+    expect((leaf.subItems ?? []).map((x) => x.id)).toEqual(["snmp", "logins", "scan", "sensors", "coverage", "telemetry", "wan"]);
     expect(resolveRoute("#/admin/discovery", providerNav).leaf?.id).toBe("discovery");
     // Tenants keep the page (each section gates itself)…
     expect(leafIds(tenantNav.find((s) => s.id === "admin"))).toContain("discovery");
@@ -221,7 +224,7 @@ describe("Administration groups (owner IA, 2026-09-05)", () => {
       (nav.find((s) => s.id === "admin")?.children ?? []).find((l) => l.id === "discovery")?.subItems?.map((x) => x.id) ?? [];
     expect(sub(providerNav)).toContain("sensors");
     expect(sub(tenantNav)).not.toContain("sensors");
-    expect(sub(tenantNav)).toEqual(["snmp", "scan", "coverage", "telemetry", "wan"]);
+    expect(sub(tenantNav)).toEqual(["snmp", "logins", "scan", "coverage", "telemetry", "wan"]);
   });
 
   it("Processors and Sensitive Data Access are one group", () => {
