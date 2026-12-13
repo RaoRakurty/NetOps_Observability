@@ -136,6 +136,7 @@ def test_trap_semantic_fields_are_declared_with_their_types():
         "transition_id": "keyword", "transition_seq": "integer",
         "transition_representative": "boolean", "occurrence_count": "integer",
         "first_seen": "keyword", "last_seen": "keyword",
+        "repeats_held": "integer", "repeats_since": "keyword",
         "platform": "keyword", "device_type": "keyword",
     }
     wrong = {k: props.get(k, {}).get("type") for k, t in flat.items() if props.get(k, {}).get("type") != t}

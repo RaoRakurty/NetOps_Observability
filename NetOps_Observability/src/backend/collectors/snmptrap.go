@@ -183,14 +183,18 @@ type TrapEvent struct {
 	BGP                      *TrapBGP              `json:"bgp,omitempty"`
 	// One BGP transition's reports (trap_transitions.go). Running values; the
 	// read-time aggregate over transition_id is the final count.
-	TransitionID             string          `json:"transition_id,omitempty"`
-	TransitionSeq            int             `json:"transition_seq,omitempty"`
-	TransitionRepresentative bool            `json:"transition_representative,omitempty"`
-	OccurrenceCount          int             `json:"occurrence_count,omitempty"`
-	FirstSeen                string          `json:"first_seen,omitempty"`
-	LastSeen                 string          `json:"last_seen,omitempty"`
-	Guidance                 *TrapGuidance   `json:"guidance,omitempty"`
-	Enrichment               *TrapEnrichment `json:"enrichment,omitempty"`
+	TransitionID             string `json:"transition_id,omitempty"`
+	TransitionSeq            int    `json:"transition_seq,omitempty"`
+	TransitionRepresentative bool   `json:"transition_representative,omitempty"`
+	OccurrenceCount          int    `json:"occurrence_count,omitempty"`
+	FirstSeen                string `json:"first_seen,omitempty"`
+	LastSeen                 string `json:"last_seen,omitempty"`
+	// RepeatsHeld is how many reports of the same retry loop were counted and
+	// not published since RepeatsSince (trap_loop.go).
+	RepeatsHeld  int             `json:"repeats_held,omitempty"`
+	RepeatsSince string          `json:"repeats_since,omitempty"`
+	Guidance     *TrapGuidance   `json:"guidance,omitempty"`
+	Enrichment   *TrapEnrichment `json:"enrichment,omitempty"`
 
 	// Pack-supplied text for deriveEnvelope; the JSON carries the result.
 	semanticSummary, semanticCategory, semanticFamily string
@@ -1278,6 +1282,7 @@ type trapReceiver struct {
 	received uint64
 	decoded  uint64
 	masked   uint64
+	held     uint64 // atomic: reports of a BGP retry loop not published
 }
 
 // NewTrapReceiver builds the SNMP trap receiver. Listens on SNMP_TRAP_LISTEN
@@ -1821,7 +1826,12 @@ func (r *trapReceiver) forwardLoop(ctx context.Context) {
 func (r *trapReceiver) forward(ctx context.Context, client *http.Client, ev *TrapEvent) {
 	// Fill the NormalizedEvent envelope (#32) just before emit, with the
 	// receiver's per-peer transition memory.
-	deriveEnvelopeWith(ev, r.transitions, time.Now())
+	now := time.Now()
+	deriveEnvelopeWith(ev, r.transitions, now)
+	if r.transitions.holdRepeat(ev, now) {
+		r.countHeld(ctx)
+		return
+	}
 	body, err := json.Marshal(ev)
 	if err != nil {
 		return

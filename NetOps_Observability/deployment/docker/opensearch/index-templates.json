@@ -1203,6 +1203,12 @@
             "last_seen": {
               "type": "keyword"
             },
+            "repeats_held": {
+              "type": "integer"
+            },
+            "repeats_since": {
+              "type": "keyword"
+            },
             "guidance": {
               "type": "object",
               "enabled": false
