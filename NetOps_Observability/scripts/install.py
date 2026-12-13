@@ -4805,6 +4805,7 @@ def _converge(ops, build_flag: str, budget: int, sleep, clock,
     deadline = started + budget
     last = 1
     passes = 0
+    busy_retries = 0
     for passes in range(1, _UP_MAX_PASSES + 1):
         rc, out = ops.up(build_flag) if services is None else ops.up(build_flag, services)
         if rc == 0:
@@ -4815,6 +4816,21 @@ def _converge(ops, build_flag: str, budget: int, sleep, clock,
                         required=required, label=label or ", ".join(services))
             return
         last = rc
+        busy = _UP_PORT_BUSY.search(out)
+        if busy:
+            # Preflight found this port free, so whoever has it took it since —
+            # often Docker itself, between stopping one container and starting
+            # its replacement (seen three times on CI, 2026-12-13).
+            port = int(busy.group(1))
+            holder = _wait_port_free(ops, port, deadline, sleep, clock)
+            if holder:
+                fail(f"docker compose up failed (exit {rc}): host port {port} is in use: "
+                     f"{holder}. Stop it and re-run the installer")
+            if busy_retries < _PORT_BUSY_RETRIES and clock() < deadline:
+                busy_retries += 1
+                warn(f"start pass {passes}: host port {port} was busy and is free now — "
+                     f"retrying ({busy_retries} of {_PORT_BUSY_RETRIES})")
+                continue
         for sig, remedy in _UP_FATAL_SIGNATURES:
             if sig.search(out):
                 fail(f"docker compose up failed (exit {rc}): {remedy}")
@@ -4837,6 +4853,24 @@ def _converge(ops, build_flag: str, budget: int, sleep, clock,
         sleep(pause)
     fail(f"docker compose up did not converge within {budget}s ({passes} passes, "
          f"last exit {last}). Check: docker compose ps -a")
+
+
+def _wait_port_free(ops, port: int, deadline: float, sleep, clock) -> str:
+    """Wait up to _PORT_FREE_WAIT_S until nothing listens on `port`. Returns what
+    still does, or ""."""
+    give_up = min(deadline, clock() + _PORT_FREE_WAIT_S)
+    said = ""
+    while True:
+        holder = ops.port_holder(port)
+        if not holder:
+            sleep(2)  # let the kernel finish with it before the next start
+            return ""
+        if holder != said:
+            info(f"host port {port} is in use: {holder} — waiting for it to be released")
+            said = holder
+        if clock() >= give_up:
+            return holder
+        sleep(2)
 
 
 def _settle(ops, services: list[str], started: float, deadline: float, budget: int,
@@ -4908,6 +4942,13 @@ _UP_FATAL_SIGNATURES = (
      ("the disk is full. Free space under the install directory and Docker's "
       "data root (`docker system df`), then re-run the installer")),
 )
+# Docker's bind failure, e.g.
+#   failed to bind host port 0.0.0.0:443/tcp: address already in use
+# ("port is already allocated" is different: another container publishes it.)
+_UP_PORT_BUSY = re.compile(
+    r"failed to bind host port \S*?:(\d{1,5})/\w+: address already in use", re.IGNORECASE)
+_PORT_BUSY_RETRIES = 3
+_PORT_FREE_WAIT_S = 30
 # The dependency compose gave up on, e.g.
 #   dependency failed to start: container netops-postgres-1 is unhealthy
 _UP_BLOCKER = re.compile(
@@ -5075,6 +5116,35 @@ def planner_overcommit(plan_path: Path) -> str:
     return ""
 
 
+def _port_holder(port: int, proc: Path = Path("/proc")) -> str:
+    """What listens on TCP `port`, from /proc so that it needs neither root nor
+    `ss`; "" if nothing does. The process can be named only when it is Docker's
+    own proxy (its command line carries the port); otherwise its user is."""
+    uids: set[str] = set()
+    for table in ("tcp", "tcp6"):
+        try:
+            rows = (proc / "net" / table).read_text().splitlines()[1:]
+        except OSError as e:
+            if table == "tcp":  # tcp6 is absent on a host without IPv6
+                return f"unknown, {proc}/net/tcp could not be read: {e}"
+            continue
+        for row in rows:
+            f = row.split()
+            if len(f) > 7 and f[3] == "0A" and int(f[1].rsplit(":", 1)[1], 16) == port:
+                uids.add(f[7])
+    if not uids:
+        return ""
+    for cmd in proc.glob("[0-9]*/cmdline"):
+        try:
+            argv = cmd.read_bytes().decode("utf-8", "replace").split("\0")
+        except OSError:
+            continue  # the process ended while we looked
+        if argv[0].endswith("docker-proxy") and f"-host-port\0{port}\0" in "\0".join(argv):
+            target = argv[argv.index("-container-ip") + 1] if "-container-ip" in argv[:-1] else "?"
+            return f"Docker's proxy (process {cmd.parent.name}) for the container at {target}"
+    return f"a process of user id {', '.join(sorted(uids))} (`sudo ss -ltnp 'sport = :{port}'` names it)"
+
+
 class ComposeOps:
     """Everything compose_up asks Docker. Injectable, so the convergence policy
     is tested without a stack (CLAUDE.md §2). Every call is bounded (§9)."""
@@ -5172,6 +5242,11 @@ class ComposeOps:
             return json.loads(r.stdout)
         except ValueError:
             return None
+
+    def port_holder(self, port: int) -> str:
+        """What listens on this TCP port of the host, for a message; "" if
+        nothing does."""
+        return _port_holder(port)
 
     def logs(self, name: str, n: int = 40) -> str:
         try:

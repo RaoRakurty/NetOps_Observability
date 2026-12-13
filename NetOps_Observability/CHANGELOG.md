@@ -128,6 +128,12 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### 2026-12
 
+#### Installer survives a port that is busy for a moment (2026-12-13)
+- When a service cannot start because its host port is in use, `install.py` names what holds the port, waits
+  up to 30 seconds for it to be released and starts again, at most three times. It used to stop at once and
+  blame another process, also when the port was free again a moment later. A port that stays taken still
+  stops the install, now with the holder in the message.
+
 #### Packet capture signs in once (2026-12-13)
 - All commands of one capture, its file copy and its cleanup share one SSH connection; each used to connect
   and sign in again. A connection the device dropped, or stopped answering on, is replaced. A command that
