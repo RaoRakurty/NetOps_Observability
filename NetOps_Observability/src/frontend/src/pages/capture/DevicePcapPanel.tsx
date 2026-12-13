@@ -756,7 +756,7 @@ export default function DevicePcapPanel({ device, initialInterface = "" }: {
                               title={c.format === "text" ? "Download this text file" : "Download this Wireshark capture file"}
                               aria-label={`Download ${shortFileName(c)}, ${fmtBytes(c.bytes)}, capture ${c.capture_id}`}
                             >
-                              <Icon name={c.format === "text" ? "file" : "packets"} size={18} /><span>{shortFileName(c)}</span>
+                              <Icon name={c.format === "text" ? "file" : "packets"} size={22} /><span>{shortFileName(c)}</span>
                             </button>
                           ) : (
                             <span className="ddp-muted">

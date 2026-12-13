@@ -71,9 +71,10 @@ const PATHS: Record<string, JSX.Element> = {
   // 2026-12-13); the Wireshark fin is a registered trademark and is not used.
   packets: (
     <>
-      <circle cx="10.5" cy="10.5" r="7.5" />
-      <path d="M16 16l5 5" />
-      <path d="M5.8 10.5h2.1l1.5-3.2 2.4 6.2 1.5-3h1.9" />
+      <circle cx="10" cy="10" r="8" fill="currentColor" fillOpacity={0.16} />
+      <path d="M5 10.6h2.2l1.7-4 2.5 7 1.5-3H15" />
+      <path d="M13.2 4.9a5.9 5.9 0 0 1 2.2 2.4" strokeWidth={1.2} opacity={0.55} />
+      <path d="M17.4 17.4l4 4" strokeWidth={3.2} />
     </>
   ),
   // Automation — a workflow: two nodes wired through a junction.
