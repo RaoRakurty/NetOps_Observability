@@ -36,7 +36,7 @@ const CAPABILITY: Record<string, unknown> = {
 const OLD = {
   capture_id: "c0ffee00c0ffee00c0ffee00c0ffee01", interface: "GigabitEthernet1",
   started_at: "2026-12-12T08:00:00Z", ended_at: "2026-12-12T08:00:15Z", expires_at: "2026-12-13T08:00:00Z",
-  status: "done", packets: 1000, bytes: 184320, filter: "host 10.0.0.1 and port 179",
+  status: "stored", packets: 1000, bytes: 184320, filter: "host 10.0.0.1 and port 179",
 };
 const NEW_ID = "c0ffee00c0ffee00c0ffee00c0ffee02";
 
@@ -96,7 +96,7 @@ async function boot(page: Page, theme = "indigo"): Promise<Backend> {
       // Status poll: running once with packets climbing, then done.
       be.polls += 1;
       if (be.polls >= 2 && running) {
-        finished = { ...running, status: "done", ended_at: new Date().toISOString(), packets: 412, bytes: 65536 };
+        finished = { ...running, status: "stored", ended_at: new Date().toISOString(), packets: 412, bytes: 65536 };
         return json(finished);
       }
       return json({ ...running, packets: 120, bytes: 20480 });

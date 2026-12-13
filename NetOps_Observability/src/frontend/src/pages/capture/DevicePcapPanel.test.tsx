@@ -52,7 +52,7 @@ const DEVICE = {
 const DONE: PcapCapture = {
   capture_id: "cap-done", interface: "GigabitEthernet0/0/1",
   started_at: "2026-09-01T12:00:00Z", ended_at: "2026-09-01T12:00:15Z",
-  status: "done", packets: 4210, bytes: 2048, filter: "host 10.0.0.1 and port 179",
+  status: "stored", packets: 4210, bytes: 2048, filter: "host 10.0.0.1 and port 179",
 };
 const FAILED: PcapCapture = {
   capture_id: "cap-failed", interface: "GigabitEthernet0/0/2",
@@ -335,7 +335,7 @@ describe("polling — bounded, and it stops", () => {
     ok([RUNNING]);
     // The list re-read that follows a terminal poll must agree with it, or the
     // panel would legitimately re-arm on a capture the server still calls running.
-    const finished = { ...RUNNING, status: "done" as const, ended_at: "2026-09-01T12:30:15Z", packets: 300, bytes: 4096 };
+    const finished = { ...RUNNING, status: "stored" as const, ended_at: "2026-09-01T12:30:15Z", packets: 300, bytes: 4096 };
     pcapList.mockResolvedValueOnce({ items: [RUNNING] }).mockResolvedValue({ items: [finished] });
     pcapCapture.mockResolvedValueOnce({ ...RUNNING, packets: 90 }).mockResolvedValueOnce(finished);
     render(<DevicePcapPanel device={DEVICE} />);

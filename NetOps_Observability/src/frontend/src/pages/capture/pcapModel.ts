@@ -43,14 +43,19 @@ export const MAX_INTERFACE_LEN = 64;
 
 // ── status vocabulary ───────────────────────────────────────────────────────
 
-const STATUS_VALUES: readonly string[] = ["running", "done", "failed", "expired"];
+/** Server word → what the screen shows. A Map, so "constructor" is unknown too.
+ *  pcapModel.test.ts holds it to the constants in internal/pcap/model.go. */
+const STATUS_OF_WIRE: ReadonlyMap<string, PcapStatus> = new Map([
+  ["running", "running"],
+  ["stored", "done"],
+  ["failed", "failed"],
+]);
 
-/** Coerce an untrusted wire value to one of the four lifecycle states. An
+/** Read an untrusted wire value as one of the lifecycle states. An
  *  unrecognised value collapses to "failed" — an unknown state is NEVER
  *  optimistically shown as a finished, downloadable capture. */
 export function pcapStatusOf(v: unknown): PcapStatus {
-  const s = String(v ?? "");
-  return STATUS_VALUES.includes(s) ? (s as PcapStatus) : "failed";
+  return STATUS_OF_WIRE.get(String(v ?? "")) ?? "failed";
 }
 
 export const STATUS_LABEL: Record<PcapStatus, string> = {
