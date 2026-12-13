@@ -4745,7 +4745,11 @@ export type PcapCapability = {
 /** Newest first. */
 export type PcapList = { items: PcapCapture[]; capability?: PcapCapability };
 
+/** The user's own login on the device: used for one capture, never stored. */
+export type PcapLogin = { username: string; password?: string; key?: string; passphrase?: string };
+
 export type PcapStartRequest = {
+  login: PcapLogin;
   interface: string;
   duration_s: number;
   max_packets: number;

@@ -140,7 +140,7 @@ FORMAT JSONEachRow`, chschema.ISO("window_start"), caseID, cond)
 }
 
 // verifyDeviceLogin is the saved device login of a device's owner — the one
-// backup, diagnostics and packet capture use; nil when none resolves, and the
+// backup and diagnostics use; nil when none resolves, and the
 // SSH checks are then reported as skipped.
 func (s *server) verifyDeviceLogin(owner string) *verify.SSHCred {
 	cred, err := s.deviceLogin(owner, s.configInstallLogin)

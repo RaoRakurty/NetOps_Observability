@@ -59,6 +59,9 @@ func (d *heldDevice) commands() []string {
 func (d *heldDevice) last() *line { d.mu.Lock(); defer d.mu.Unlock(); return d.lines[len(d.lines)-1] }
 func (d *heldDevice) dials() int  { d.mu.Lock(); defer d.mu.Unlock(); return len(d.lines) }
 
+// heldLogin is the login the test device accepts.
+var heldLogin = Credential{Username: "jdoe", Password: "pw"}
+
 func newHeldDevice(t *testing.T, payload []byte) *heldDevice {
 	t.Helper()
 	srv, err := sshtest.Start("pw")
@@ -93,9 +96,6 @@ func newHeldDevice(t *testing.T, payload []byte) *heldDevice {
 		return 0
 	}
 	d.gw = &SSHGateway{
-		Credentials: func(context.Context, Device) (Credential, error) {
-			return Credential{Username: "ro", Password: "pw"}, nil
-		},
 		HostKeys:    pins(func(string, string) (bool, bool) { return true, true }),
 		DialTimeout: 5 * time.Second,
 		Dial: func(ctx context.Context, network, addr string) (net.Conn, error) {
@@ -116,7 +116,7 @@ func newHeldDevice(t *testing.T, payload []byte) *heldDevice {
 func TestAWholeCaptureSignsInOnce(t *testing.T) {
 	d := newHeldDevice(t, samplePCAP(3))
 	fx := newFixture(t, func(deps *Deps) { deps.Gateway = d.gw })
-	rec, err := fx.mgr.Start(t.Context(), fx.principal, d.dev, StartRequest{Interface: "Ethernet1/1", DurationSec: 1}, "a@acme")
+	rec, err := fx.mgr.Start(t.Context(), fx.principal, d.dev, StartRequest{Login: heldLogin, Interface: "Ethernet1/1", DurationSec: 1}, "a@acme")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -135,7 +135,7 @@ func TestAWholeCaptureSignsInOnce(t *testing.T) {
 
 func TestADroppedConnectionIsReopenedAndNothingRunsTwice(t *testing.T) {
 	d := newHeldDevice(t, nil)
-	h := d.gw.Hold()
+	h := d.gw.Hold(heldLogin)
 	defer h.Close()
 	for _, cmd := range []string{"one", "two"} {
 		// Each command has its own context; its end does not cost the connection.
@@ -158,7 +158,7 @@ func TestADroppedConnectionIsReopenedAndNothingRunsTwice(t *testing.T) {
 // When the connection dies while a command runs, nobody knows how far it got.
 func TestACommandThatMayHaveRunIsNotSentAgain(t *testing.T) {
 	d := newHeldDevice(t, nil)
-	h := d.gw.Hold()
+	h := d.gw.Hold(heldLogin)
 	defer h.Close()
 	if _, err := h.Exec(t.Context(), d.dev, "first", 100); err != nil {
 		t.Fatal(err)
@@ -175,7 +175,7 @@ func TestACommandThatMayHaveRunIsNotSentAgain(t *testing.T) {
 // A firewall may forget an idle connection: writes vanish and nothing answers.
 func TestASilentConnectionIsReplacedAfterTheCaptureWindow(t *testing.T) {
 	d := newHeldDevice(t, nil)
-	h, ok := d.gw.Hold().(*heldConn)
+	h, ok := d.gw.Hold(heldLogin).(*heldConn)
 	if !ok {
 		t.Fatal("not a held connection")
 	}
@@ -204,7 +204,7 @@ func TestACommandOnASilentConnectionEndsWithItsContext(t *testing.T) {
 		d.last().silent.Store(true) // the request to stop never arrives
 		<-release
 	}
-	h := d.gw.Hold()
+	h := d.gw.Hold(heldLogin)
 	defer h.Close()
 	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
 	defer cancel()
@@ -228,7 +228,7 @@ func TestCleanupStillRunsWhenTheCaptureRanOutOfTime(t *testing.T) {
 			<-release
 		}
 	}
-	h := d.gw.Hold()
+	h := d.gw.Hold(heldLogin)
 	defer h.Close()
 	ctx, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
 	defer cancel()
@@ -243,5 +243,23 @@ func TestCleanupStillRunsWhenTheCaptureRanOutOfTime(t *testing.T) {
 	}
 	if got := d.commands(); !slices.Contains(got, "cleanup") || slices.Contains(got, "late") {
 		t.Errorf("ran %q", got)
+	}
+}
+
+// Every try with a wrong password counts against the user's TACACS account, so a
+// refused login is offered once: not again for the cleanup, or for anything else.
+func TestARefusedLoginIsOfferedOnce(t *testing.T) {
+	d := newHeldDevice(t, samplePCAP(1))
+	fx := newFixture(t, func(deps *Deps) { deps.Gateway = d.gw })
+	rec, err := fx.mgr.Start(t.Context(), fx.principal, d.dev, StartRequest{Login: testLogin, Interface: "Ethernet1/1", DurationSec: 1}, "a@acme")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := fx.store.Get(t.Context(), "acme", false, d.dev.ID, rec.ID)
+	if err != nil || got.Status != StatusFailed || !strings.Contains(got.Error, ErrLoginRefused.Error()) {
+		t.Errorf("capture = %+v, %v", got, err)
+	}
+	if d.dials() != 1 || len(d.commands()) != 0 {
+		t.Errorf("%d sign-ins and %q, want one sign-in and no command", d.dials(), d.commands())
 	}
 }

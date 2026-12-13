@@ -98,10 +98,26 @@ type fakeGateway struct {
 	// answer, when set, answers Exec and ExecFor.
 	answer func(command string) (string, error)
 	limits []time.Duration // what ExecFor was given
+	logins []Credential    // what Hold was given
 	// fetchSize, when > 0, is reported instead of len(payload) so the size cap
 	// can be exercised without allocating 25 MiB.
 	oversize bool
 }
+
+// testLogin is what the user types. Its parts must reach no row, audit or answer.
+var testLogin = Credential{Username: "jdoe", Password: "typed-secret-1"}
+
+// loginJSON is testLogin in a request body.
+const loginJSON = `"login":{"username":"jdoe","password":"typed-secret-1"}`
+
+func (f *fakeGateway) Hold(login Credential) HeldGateway {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.logins = append(f.logins, login)
+	return f
+}
+
+func (f *fakeGateway) Close() {}
 
 func (f *fakeGateway) Exec(_ context.Context, _ Device, command string, _ int64) (string, error) {
 	f.mu.Lock()

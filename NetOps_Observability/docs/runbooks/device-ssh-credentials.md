@@ -26,13 +26,17 @@ non-zero. The credential is never printed.
 ## 1. Which credential does what
 
 **One device login, set in the product** (owner rule 2026-12-07: a customer
-never puts a login in `.env`). Every feature that reads a device over SSH uses it.
+never puts a login in `.env`). Every feature that reads a device over SSH uses it,
+except the two that act for one person: the **Connect** terminal and **packet
+capture** ask the user for their own device login each time (owner, 2026-12-13:
+production devices authenticate people through TACACS+). That login is held in
+memory for the session or the capture and is never stored.
 
 | Identity | Who uses it | Where it is configured | Scope |
 |---|---|---|---|
-| **Device login** | configuration backup + sync, protocol-diagnostics collect, TAC collect, the Iris state battery, packet capture, active verification, advisory show checks, the OS-version probe | **UI**: Administration → Discovery → Device Logins (`GET/PUT/DELETE /api/config/backup-login`) | per tenant, plus a platform default set by the platform owner; sealed under the scope's DEK |
+| **Device login** | configuration backup + sync, protocol-diagnostics collect, TAC collect, the Iris state battery, active verification, advisory show checks, the OS-version probe | **UI**: Administration → Discovery → Device Logins (`GET/PUT/DELETE /api/config/backup-login`) | per tenant, plus a platform default set by the platform owner; sealed under the scope's DEK |
 | Older verification sign-in | active verification, for a tenant that saved one before 2026-12-13 and has not removed it; it wins over the device login | no longer settable; removed under Settings → Active verification (`PUT /api/settings/verification` with `clear_ssh`) | per tenant, sealed under the tenant DEK |
-| `CONFIG_BACKUP_SSH_*`, `PROTOCOL_DIAG_SSH_*`, `PCAP_SSH_*` | **support (TAC) break-glass only** — used only when no device login resolves | `deployment/docker/.env` | platform-global |
+| `CONFIG_BACKUP_SSH_*`, `PROTOCOL_DIAG_SSH_*` | **support (TAC) break-glass only** — used only when no device login resolves | `deployment/docker/.env` | platform-global |
 
 **Resolution, for a device:** the device's OWNING tenant's device login (from
 the inventory row, never the request); else the platform default (the platform
@@ -44,7 +48,7 @@ read-only SSH login under Administration → Discovery → Device Logins."* —
 scope's vault DEK, and never returned. Changing a tenant's login needs
 infrastructure write; the platform default is platform-owner only. The store is
 built whatever features are on. Source of truth: `internal/configstore/login.go`,
-`deviceLogin()` / `configGateway()` / `pcapGateway()` in `src/backend/main.go`,
+`deviceLogin()` / `configGateway()` in `src/backend/main.go`,
 `protocolDiagCredential()` in `src/backend/protocol_diag_gateway.go`.
 
 *(For completeness: the SNMP credential/profile UI under Administration → SNMP
@@ -235,7 +239,7 @@ changed to fix it.
 ## 6. Saved logins cannot be read
 
 Alert **DeviceLoginsUnreadable**, or `deploy-qualify.sh` **Q13** failing. Nothing
-that signs in to a device works: backup and sync, diagnostics, packet capture,
+that signs in to a device with a saved login works: backup and sync, diagnostics,
 verification, the software-version check. Telemetry keeps arriving.
 
 **Do not enter the logins again first.** They are still stored, and saving over
@@ -279,7 +283,8 @@ in to over the last day refused it at the last try.
 
 The counts start empty when the api restarts and fill as devices are asked.
 `netops_device_sign_ins_total` counts every sign-in, by the same results. The
-**Connect** terminal is in neither: its login is typed by the user.
+**Connect** terminal and packet capture are in neither: their login is typed by
+the user.
 
 ---
 

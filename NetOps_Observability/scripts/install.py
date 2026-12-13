@@ -2018,14 +2018,11 @@ WATCHDOG_NTFY_TOPIC=
 #
 # On-demand packet capture — a bounded, operator-triggered tcpdump over the
 # same read-only SSH gateway, sealed at rest. Duration/size ceilings are HARD
-# CAPS in code, not knobs; only retention is tunable. Logs in with the device
-# login set in the product. NEEDS the same sealing provider as config backup, plus disk under
+# CAPS in code, not knobs; only retention is tunable. Each user types their own
+# device login per capture; nothing is stored. NEEDS the same sealing provider as config backup, plus disk under
 # data/pcap (0700, api-owned): PCAP_KEEP x up to 25 MiB per capture.
 #FEATURE_PACKET_CAPTURE=true
 #PCAP_KEEP=20
-#PCAP_SSH_USER=
-#PCAP_SSH_PASSWORD=
-#PCAP_SSH_KEY=
 #PCAP_SSH_PORT=22
 #
 # Protocol diagnostics — LIVE collect. The Troubleshooting page's BGP/OSPF/IS-IS

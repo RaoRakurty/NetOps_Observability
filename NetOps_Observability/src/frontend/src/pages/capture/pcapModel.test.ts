@@ -46,11 +46,15 @@ import {
   validateFilter,
 } from "./pcapModel";
 
+const login = { username: " jdoe ", useKey: false, password: "pw", key: "", passphrase: "" };
+const LOGIN = { username: "jdoe", password: "pw" };
+
 const form = (over: Partial<Parameters<typeof validateCapture>[0]> = {}) => ({
   interface: "GigabitEthernet0/0/1",
   duration_s: 15,
   max_packets: 1000,
   filter: "",
+  login,
   ...over,
 });
 
@@ -188,7 +192,7 @@ describe("the POST payload", () => {
     const r = validateCapture(form({ interface: " ge-0/0/0 ", duration_s: "30", max_packets: "500", filter: "  " }));
     expect(r.ok).toBe(true);
     if (!r.ok) throw new Error("expected acceptance");
-    expect(r.request).toEqual({ interface: "ge-0/0/0", duration_s: 30, max_packets: 500 });
+    expect(r.request).toEqual({ login: LOGIN, interface: "ge-0/0/0", duration_s: 30, max_packets: 500 });
     expect("filter" in r.request).toBe(false);
   });
 
@@ -197,6 +201,7 @@ describe("the POST payload", () => {
     expect(r.ok).toBe(true);
     if (!r.ok) throw new Error("expected acceptance");
     expect(r.request).toEqual({
+      login: LOGIN,
       interface: "GigabitEthernet0/0/1",
       duration_s: 15,
       max_packets: 1000,
@@ -205,10 +210,10 @@ describe("the POST payload", () => {
   });
 
   it("reports every broken field at once rather than one at a time", () => {
-    const r = validateCapture({ interface: "", duration_s: 61, max_packets: 10001, filter: "; rm -rf" });
+    const r = validateCapture({ interface: "", duration_s: 61, max_packets: 10001, filter: "; rm -rf", login: { ...login, username: " ", password: "" } });
     expect(r.ok).toBe(false);
     if (r.ok) throw new Error("expected a refusal");
-    expect(Object.keys(r.errors).sort()).toEqual(["duration_s", "filter", "interface", "max_packets"]);
+    expect(Object.keys(r.errors).sort()).toEqual(["duration_s", "filter", "interface", "max_packets", "secret", "username"]);
   });
 });
 

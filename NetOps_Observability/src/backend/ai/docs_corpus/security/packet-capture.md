@@ -29,13 +29,14 @@ no sweep.
   404 page not found
   ```
 
-- **A device login that may capture.** Captures sign in to the device with the
-  SSH login saved under **Administration → Discovery → Device Logins**, the same one
-  configuration backup and diagnostics use. You are not asked for a device login
-  when you start a capture: you are already signed in to Correlix, and the
-  [audit log](/administration/audit-log) records that you started it.
-  A login that may only run `show` commands is enough for backup and
-  diagnostics, but on most platforms **not for a capture**:
+- **Your own login on the device, with the right to capture.** Correlix asks for
+  it each time you start a capture and signs in to the device as you, so the
+  device and its TACACS+ or RADIUS server record your name. The login is used for
+  that one capture and is never stored or logged. The
+  [audit log](/administration/audit-log) records your Correlix user and the device
+  username. The login saved under **Device Logins** is not used for captures.
+
+  A login that may only run `show` commands is **not enough** on most platforms:
 
   | Platform | What the capture needs |
   |---|---|
@@ -45,10 +46,11 @@ no sweep.
   | Fortinet FortiOS | An admin profile that may run `diagnose` commands (`system-diagnostics`, called `cli-diagnose` from 7.4.2) |
   | Cisco NX-OS, Cisco vEdge | Cisco's capture pages do not name a role. Expect `network-admin` on NX-OS and `netadmin` on vEdge |
 
-  There is one saved login for all features, so a login that may capture also
-  gives backup and diagnostics those rights. If that is more than you want to
-  store, leave the login at `show` commands: everything except packet capture
-  works.
+  Correlix normally signs in once per capture. If the device closes the
+  connection before the capture is finished, Correlix signs in again, and a
+  one-time password no longer works: the capture then fails and says why. A login
+  the device rejects is tried once only, so a typing mistake does not lock your
+  account.
 - `SEAL_PROVIDER` must be configured. Correlix refuses to start the module
   rather than store packet captures in cleartext.
 - A role with `infrastructure:write` to start, download or delete a capture.
@@ -89,7 +91,7 @@ Start from the device's interface, so the capture lands on the right port.
 
    You can also open the **Capture** tab directly and pick the interface there.
 
-The **New capture** card then walks through four numbered steps:
+The **New capture** card then walks through five numbered steps:
 
 1. **Interface** — the interface to capture on. When no interface list is
    available, type the name exactly as the device reports it.
@@ -98,7 +100,9 @@ The **New capture** card then walks through four numbered steps:
    disabled and says so: the capture records everything on the interface.
 3. **Limits** — **Duration** (1 to 60 seconds) and **Max packets**
    (1 to 10,000). Whichever is reached first stops the capture.
-4. **Start** — a one-line summary of what will be captured, then
+4. **Your device login** — your username on the device, with your password or a
+   private key. It is asked every time.
+5. **Start** — a one-line summary of what will be captured, then
    **Start capture**.
 
 While the capture runs, a **Capture running** card shows the interface, the
@@ -107,8 +111,20 @@ seconds elapsed, the packets so far and a progress bar, and the form is paused
 2 seconds and stops checking as soon as it finishes.
 
 When the row in **Capture history** reaches **Done**, select
-**Download .pcap** and open the file in Wireshark. For a vEdge the button is
+**Open in Wireshark**. Correlix downloads a `.pcap` file, and your computer opens
+it in the program set for `.pcap` files. For a vEdge the button is
 **Download .txt**: open the file in any text editor.
+
+To go straight to Wireshark every time:
+
+1. On Windows, keep the Wireshark installer's option to associate capture file
+   extensions with Wireshark. On other systems, set Wireshark as the default
+   program for `.pcap` files.
+2. In Chrome or Edge, open the menu of a downloaded capture and select
+   **Always open files of this type**.
+
+A web page cannot start a program by itself, so without step 2 you open the
+downloaded file with a click.
 
 :::tip
 On vEdge and FortiOS, a capture on the interface Correlix uses to reach the
@@ -119,7 +135,7 @@ device also records Correlix's own SSH session. Use a filter such as
 ## Result
 
 The capture appears in the **Capture history** table — time, interface,
-filter, packets and size, duration, status, and **Download .pcap** (or
+filter, packets and size, duration, status, and **Open in Wireshark** (or
 **.txt**) / **Delete** — and moves through its states. The console polls until it reaches
 a terminal state.
 

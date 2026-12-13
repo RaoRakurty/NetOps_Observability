@@ -2133,7 +2133,8 @@ services:
       # unless FEATURE_PACKET_CAPTURE=true. The duration/size ceilings are HARD
       # CAPS in code and deliberately NOT env knobs — a config that can raise
       # "max capture duration" to an hour is the unbounded capture the design
-      # forbids, wearing a config file. Only retention and identity are tunable.
+      # forbids, wearing a config file. Only retention is tunable; each user types their
+      # own device login per capture, so there is no identity to set.
       FEATURE_PACKET_CAPTURE: ${FEATURE_PACKET_CAPTURE:-false}
       PCAP_KEEP: ${PCAP_KEEP:-20}
       # Sealed capture blobs + the file-backend metadata register. PINNED to
@@ -2142,10 +2143,6 @@ services:
       # die on the next recreate.
       PCAP_DIR: /data/pcap
       PCAP_METADATA_FILE: /data/pcap-metadata.json
-      # Least-privilege capture identity (empty = inert; never guessed).
-      PCAP_SSH_USER: ${PCAP_SSH_USER:-}
-      PCAP_SSH_PASSWORD: ${PCAP_SSH_PASSWORD:-}
-      PCAP_SSH_KEY: ${PCAP_SSH_KEY:-}
       PCAP_SSH_PORT: ${PCAP_SSH_PORT:-22}
       # Protocol diagnostics — LIVE collect (internal/protocoldiag): the
       # operator-triggered BGP/OSPF/IS-IS `show` bundle run over the SAME

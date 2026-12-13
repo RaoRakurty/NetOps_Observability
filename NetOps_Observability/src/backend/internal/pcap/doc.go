@@ -60,11 +60,6 @@ const (
 	EnvKeep = "PCAP_KEEP"
 	// EnvMetaFile is the file-backend metadata register.
 	EnvMetaFile = "PCAP_METADATA_FILE"
-	// EnvSSHUser / EnvSSHPassword / EnvSSHKey are the least-privilege capture
-	// identity, sealed at rest like every other reversible secret.
-	EnvSSHUser     = "PCAP_SSH_USER"
-	EnvSSHPassword = "PCAP_SSH_PASSWORD" // #nosec G101 -- env var NAME, not a credential
-	EnvSSHKey      = "PCAP_SSH_KEY"
 	// EnvSSHPort is the default SSH port when a device carries none.
 	EnvSSHPort = "PCAP_SSH_PORT"
 )

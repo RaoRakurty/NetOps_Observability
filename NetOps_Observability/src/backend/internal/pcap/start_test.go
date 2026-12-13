@@ -24,7 +24,7 @@ func capture(t *testing.T, device string, seconds int, gw func(*fakeGateway)) (C
 		gw(fx.gw)
 	}
 	began := time.Now()
-	rec, err := fx.mgr.Start(t.Context(), fx.principal, fx.devices[device], StartRequest{Interface: "Ethernet1", DurationSec: seconds}, "a@acme")
+	rec, err := fx.mgr.Start(t.Context(), fx.principal, fx.devices[device], StartRequest{Login: testLogin, Interface: "Ethernet1", DurationSec: seconds}, "a@acme")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,7 +115,7 @@ func TestTheOperatorSeesWhyTheDeviceDidNotCapture(t *testing.T) {
 // Over a real connection: output and error stream come back with the failure.
 func TestAFailedCommandReturnsWhatItPrinted(t *testing.T) {
 	d := newHeldDevice(t, nil)
-	h := d.gw.Hold()
+	h := d.gw.Hold(heldLogin)
 	defer h.Close()
 	d.status = func(cmd string, ch ssh.Channel) uint32 {
 		_, _ = ch.Stderr().Write([]byte("no such interface\n"))

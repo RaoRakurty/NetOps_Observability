@@ -119,7 +119,7 @@ A path that carries a capability token is masked before it is stored. A denied r
 Some reads are recorded even though they succeed, because the read itself is the sensitive act. Those events carry `detail.sensitive: true` and are written by the module rather than by the middleware:
 
 - Protocol diagnostics collection and export.
-- Packet capture start, fetch, download and delete, and a capture that failed. The start says which saved device login was used: the tenant's, the platform default or the support login. The login itself is never recorded.
+- Packet capture start, fetch, download and delete, and a capture that failed. The start says which username signed in to the device. The password or key is never recorded.
 - Configuration backup fetch and diff, which also set `redacted: true`.
 
 The unseal path adds its own record with a fuller detail block. See [Review sensitive-data access](/administration/sensitive-data-access).

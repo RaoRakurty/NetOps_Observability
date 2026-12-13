@@ -42,7 +42,7 @@ vi.mock("../../services/api", () => ({
 }));
 
 import DevicePcapPanel from "./DevicePcapPanel";
-import { FEATURE_OFF_MESSAGE, NO_PERMISSION_MESSAGE, RUNNING_MESSAGE } from "./pcapModel";
+import { FEATURE_OFF_MESSAGE, NO_PERMISSION_MESSAGE, RUNNING_MESSAGE, PASSWORD_MESSAGE, USERNAME_MESSAGE } from "./pcapModel";
 
 const DEVICE = {
   id: "leaf1", name: "leaf1", address: "10.0.0.1", vendor: "cisco", source: "static",
@@ -81,7 +81,15 @@ function fillForm(over: { iface?: string; packets?: string; filter?: string } = 
   if (over.filter !== undefined) {
     fireEvent.change(screen.getByPlaceholderText("host 10.0.0.1 and port 179"), { target: { value: over.filter } });
   }
+  signIn();
 }
+
+/** The device login every start needs. */
+function signIn() {
+  fireEvent.change(screen.getByLabelText("Device username"), { target: { value: "jdoe" } });
+  fireEvent.change(screen.getByLabelText("Device password"), { target: { value: "typed-secret" } });
+}
+const LOGIN = { username: "jdoe", password: "typed-secret" };
 
 const startBtn = () => screen.getByRole("button", { name: /Start a packet capture/i });
 
@@ -135,8 +143,8 @@ describe("the capture list", () => {
     ok();
     render(<DevicePcapPanel device={DEVICE} />);
     await screen.findByText("cap-done");
-    expect(screen.getByRole("button", { name: /Download capture cap-done \(2\.0 KB\)/ })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /Download capture cap-failed/ })).toBeNull();
+    expect(screen.getByRole("button", { name: /Open in Wireshark: capture cap-done \(2\.0 KB\)/ })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /capture cap-failed \(/ })).toBeNull();
     expect(screen.getByText("Nothing to download")).toBeTruthy();
   });
 
@@ -208,6 +216,7 @@ describe("starting a capture", () => {
     fireEvent.click(startBtn());
     await waitFor(() => expect(pcapStart).toHaveBeenCalledTimes(1));
     expect(pcapStart).toHaveBeenCalledWith("leaf1", {
+      login: LOGIN,
       interface: "ge-0/0/0",
       duration_s: 30,
       max_packets: 500,
@@ -225,8 +234,48 @@ describe("starting a capture", () => {
     fireEvent.click(startBtn());
     await waitFor(() => expect(pcapStart).toHaveBeenCalledTimes(1));
     expect(pcapStart.mock.calls[0][1]).toEqual({
-      interface: "GigabitEthernet0/0/1", duration_s: 15, max_packets: 1000,
+      login: LOGIN, interface: "GigabitEthernet0/0/1", duration_s: 15, max_packets: 1000,
     });
+  });
+
+  it("asks for the device login every time and drops the password once the capture starts", async () => {
+    ok([]);
+    pcapStart.mockResolvedValue({ capture_id: "cap-new", status: "running", expires_at: "2026-09-01T13:00:00Z" });
+    render(<DevicePcapPanel device={DEVICE} initialInterface="GigabitEthernet2" />);
+    await screen.findByText(/No capture has run on this device/);
+    fireEvent.click(startBtn());
+    expect(await screen.findByText(USERNAME_MESSAGE)).toBeTruthy();
+    expect(screen.getByText(PASSWORD_MESSAGE)).toBeTruthy();
+    expect(pcapStart).not.toHaveBeenCalled();
+
+    signIn();
+    expect((screen.getByLabelText("Device password") as HTMLInputElement).type).toBe("password");
+    fireEvent.click(startBtn());
+    await waitFor(() => expect((screen.getByLabelText("Device password") as HTMLInputElement).value).toBe(""));
+    expect((screen.getByLabelText("Device username") as HTMLInputElement).value).toBe("jdoe");
+    expect(JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage })).not.toContain("typed-secret");
+  });
+
+  it("signs in with a private key, and sends no password with it", async () => {
+    ok([]);
+    pcapStart.mockResolvedValue({ capture_id: "cap-new", status: "running", expires_at: "2026-09-01T13:00:00Z" });
+    render(<DevicePcapPanel device={DEVICE} initialInterface="GigabitEthernet2" />);
+    await screen.findByText(/No capture has run on this device/);
+    signIn();
+    fireEvent.click(screen.getByRole("radio", { name: "Private key" }));
+    fireEvent.change(screen.getByLabelText("Private key", { selector: "textarea" }), { target: { value: "KEY" } });
+    fireEvent.click(startBtn());
+    await waitFor(() => expect(pcapStart).toHaveBeenCalledTimes(1));
+    expect(pcapStart.mock.calls[0][1].login).toEqual({ username: "jdoe", key: "KEY" });
+  });
+
+  it("never carries a typed login to another device", async () => {
+    ok([]);
+    const { rerender } = render(<DevicePcapPanel device={DEVICE} />);
+    await screen.findByText(/No capture has run on this device/);
+    signIn();
+    rerender(<DevicePcapPanel device={{ ...DEVICE, id: "leaf2" }} />);
+    await waitFor(() => expect((screen.getByLabelText("Device password") as HTMLInputElement).value).toBe(""));
   });
 
   it("renders a 409 as 'already running' rather than an error", async () => {
@@ -276,9 +325,10 @@ describe("download", () => {
     pcapDownload.mockResolvedValue(undefined);
     render(<DevicePcapPanel device={DEVICE} />);
     await screen.findByText("cap-done");
-    fireEvent.click(screen.getByRole("button", { name: /Download capture cap-done/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Open in Wireshark: capture cap-done/ }));
     await waitFor(() => expect(pcapDownload).toHaveBeenCalledWith("leaf1", "cap-done", undefined));
     expect(await screen.findByText(/Downloading 2\.0 KB of capture cap-done/)).toBeTruthy();
+    expect(screen.getByText(/opens in Wireshark when/)).toBeTruthy();
     expect(screen.getByText(/this browser blocked the download/)).toBeTruthy();
   });
 
@@ -292,7 +342,7 @@ describe("download", () => {
     render(<DevicePcapPanel device={DEVICE} />);
     await screen.findByText("cap-done");
     expect(screen.getByTestId("pcap-text-only").textContent).toMatch(/packet headers only.*\.txt/);
-    const button = screen.getByRole("button", { name: /Download capture cap-done/ });
+    const button = screen.getByRole("button", { name: /Download \.txt: capture cap-done/ });
     expect(button.textContent).toBe("Download .txt");
     fireEvent.click(button);
     await waitFor(() => expect(pcapDownload).toHaveBeenCalledWith("leaf1", "cap-done", "text"));
@@ -303,7 +353,7 @@ describe("download", () => {
     pcapDownload.mockRejectedValue(new Error("403 Forbidden: "));
     render(<DevicePcapPanel device={DEVICE} />);
     await screen.findByText("cap-done");
-    fireEvent.click(screen.getByRole("button", { name: /Download capture cap-done/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Open in Wireshark: capture cap-done/ }));
     expect(await screen.findByText(NO_PERMISSION_MESSAGE)).toBeTruthy();
   });
 });
@@ -460,9 +510,10 @@ describe("pre-filled from the Interfaces tab", () => {
     expect((screen.getByLabelText("Interface to capture on") as HTMLSelectElement).value).toBe("GigabitEthernet2");
     expect(screen.getByText("Chosen from the Interfaces tab.")).toBeTruthy();
     expect(screen.getByTestId("pcap-summary").textContent).toContain("GigabitEthernet2");
+    signIn();
     fireEvent.click(startBtn());
     await waitFor(() => expect(pcapStart).toHaveBeenCalledTimes(1));
-    expect(pcapStart.mock.calls[0][1]).toEqual({ interface: "GigabitEthernet2", duration_s: 15, max_packets: 1000 });
+    expect(pcapStart.mock.calls[0][1]).toEqual({ login: LOGIN, interface: "GigabitEthernet2", duration_s: 15, max_packets: 1000 });
   });
 
   it("still validates a pre-filled interface — a bad name never leaves the browser", async () => {
@@ -523,25 +574,25 @@ describe("capability — only where a capture can run", () => {
     expect(screen.getByText(/This platform cannot filter a capture/)).toBeTruthy();
   });
 
-  it("the feature-off card says what enables it — the switch and a capture login", async () => {
+  it("the feature-off card says what enables it — the switch and your own login", async () => {
     pcapList.mockRejectedValue(new Error("404 Not Found: "));
     permissions.mockResolvedValue({ role: "operator", permissions: { infrastructure: 2 } });
     portInterfaces.mockResolvedValue({ interfaces: [] });
     render(<DevicePcapPanel device={DEVICE} />);
     const card = await screen.findByTestId("pcap-off");
     expect(card.textContent).toContain("Packet capture is off.");
-    expect(card.textContent).toContain("capture login");
+    expect(card.textContent).toContain("your own login on the device");
     expect(card.textContent).toContain("Platform › Features");
   });
 });
 
 describe("the redesigned form", () => {
-  it("numbers the four steps in order", async () => {
+  it("numbers the steps in order", async () => {
     ok([]);
     render(<DevicePcapPanel device={DEVICE} />);
     await screen.findByText(/No capture has run on this device/);
     const steps = Array.from(document.querySelectorAll(".pcap-step-t")).map((h) => h.textContent);
-    expect(steps).toEqual(["Step 1: Interface", "Step 2: Filter (optional)", "Step 3: Limits", "Step 4: Start"]);
+    expect(steps).toEqual(["Step 1: Interface", "Step 2: Filter (optional)", "Step 3: Limits", "Step 4: Your device login", "Step 5: Start"]);
   });
 
   it("drops a field's refusal once the operator edits it", async () => {

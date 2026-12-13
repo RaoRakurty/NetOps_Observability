@@ -120,7 +120,7 @@ func TestStartRefusesWhenTheInFlightCheckFails(t *testing.T) {
 		d.Run = func(func()) { ran++ }
 	})
 	_, err := fx.mgr.Start(context.Background(), fx.principal, fx.devices["acme-core"],
-		StartRequest{Interface: "Ethernet1/1", DurationSec: 1}, "a@acme")
+		StartRequest{Login: testLogin, Interface: "Ethernet1/1", DurationSec: 1}, "a@acme")
 	if err == nil {
 		t.Fatal("a capture started while the one-at-a-time gate could not be read — " +
 			"the gate is not default-closed")
@@ -153,7 +153,7 @@ func TestStartAnswers500AndLogsWhenTheStoreRefusesTheWrite(t *testing.T) {
 		d.LogError = sink.log
 	})
 	fx.as("acme", false)
-	w := fx.do(http.MethodPost, "/api/devices/acme-core/pcap", `{"interface":"Ethernet1/1","duration_s":1}`)
+	w := fx.do(http.MethodPost, "/api/devices/acme-core/pcap", `{`+loginJSON+`,"interface":"Ethernet1/1","duration_s":1}`)
 	if w.Code != http.StatusInternalServerError {
 		t.Fatalf("a store write failure = %d, want 500 (it is not the operator's mistake): %s", w.Code, w.Body.String())
 	}
@@ -178,10 +178,10 @@ func TestStartStillAnswers400ForAGuardrailBreach(t *testing.T) {
 	fx := newFixture(t, nil)
 	fx.as("acme", false)
 	for _, tc := range []struct{ body, want string }{
-		{`{"interface":"Ethernet1/1","duration_s":3600}`, "60 seconds or less"},
-		{`{"interface":"Ethernet1/1","max_packets":999999}`, "10000 or less"},
-		{`{"interface":"eth0; reboot"}`, "forbidden character"},
-		{`{"interface":"Ethernet1/1","filter":"host 1.2.3.4; rm -rf /"}`, "forbidden character"},
+		{`{` + loginJSON + `,"interface":"Ethernet1/1","duration_s":3600}`, "60 seconds or less"},
+		{`{` + loginJSON + `,"interface":"Ethernet1/1","max_packets":999999}`, "10000 or less"},
+		{`{` + loginJSON + `,"interface":"eth0; reboot"}`, "forbidden character"},
+		{`{` + loginJSON + `,"interface":"Ethernet1/1","filter":"host 1.2.3.4; rm -rf /"}`, "forbidden character"},
 	} {
 		w := fx.do(http.MethodPost, "/api/devices/acme-core/pcap", tc.body)
 		if w.Code != http.StatusBadRequest {

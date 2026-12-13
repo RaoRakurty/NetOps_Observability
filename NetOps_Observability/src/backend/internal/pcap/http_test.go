@@ -6,6 +6,7 @@ package pcap
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -84,7 +85,7 @@ func TestPcapForeignDeviceIsAlways404(t *testing.T) {
 		{http.MethodGet, "/api/devices/globex-core/pcap/" + globexCap + "/download"},
 		{http.MethodDelete, "/api/devices/globex-core/pcap/" + globexCap},
 	} {
-		w := fx.do(tc.method, tc.path, `{"interface":"Ethernet1/1"}`)
+		w := fx.do(tc.method, tc.path, `{`+loginJSON+`,"interface":"Ethernet1/1"}`)
 		if w.Code != http.StatusNotFound {
 			t.Errorf("cross-tenant %s %s = %d, want 404 (%s)", tc.method, tc.path, w.Code, w.Body.String())
 		}
@@ -153,7 +154,7 @@ func TestPcapStartStampsTheDeviceOwnerNotTheCaller(t *testing.T) {
 	fx := newFixture(t, nil)
 	fx.as("", true)
 	rec, err := fx.mgr.Start(context.Background(), fx.principal, fx.devices["globex-core"],
-		StartRequest{Interface: "Ethernet1/1", DurationSec: 1}, "root")
+		StartRequest{Login: testLogin, Interface: "Ethernet1/1", DurationSec: 1}, "root")
 	if err != nil {
 		t.Fatalf("Start = %v", err)
 	}
@@ -211,7 +212,7 @@ func TestPcapStartAndDeleteAreWriteGatedAndAudited(t *testing.T) {
 	fx.as("acme", false)
 	fx.gates = nil
 	w := fx.do(http.MethodPost, "/api/devices/acme-core/pcap",
-		`{"interface":"Ethernet1/1","duration_s":1,"filter":"tcp and port 22"}`)
+		`{`+loginJSON+`,"interface":"Ethernet1/1","duration_s":1,"filter":"tcp and port 22"}`)
 	if w.Code != http.StatusAccepted {
 		t.Fatalf("start = %d (%s)", w.Code, w.Body.String())
 	}
@@ -313,7 +314,7 @@ func TestPcapSubtreeDeclinesForeignPaths(t *testing.T) {
 func TestPcapDownloadOfAnUnfinishedCaptureIsNotAnEmptyFile(t *testing.T) {
 	fx := newFixture(t, func(d *Deps) { d.Run = func(func()) {} })
 	fx.as("acme", false)
-	w := fx.do(http.MethodPost, "/api/devices/acme-core/pcap", `{"interface":"Ethernet1/1","duration_s":5}`)
+	w := fx.do(http.MethodPost, "/api/devices/acme-core/pcap", `{`+loginJSON+`,"interface":"Ethernet1/1","duration_s":5}`)
 	var accepted struct {
 		CaptureID string `json:"capture_id"`
 	}
@@ -321,6 +322,47 @@ func TestPcapDownloadOfAnUnfinishedCaptureIsNotAnEmptyFile(t *testing.T) {
 	w = fx.do(http.MethodGet, "/api/devices/acme-core/pcap/"+accepted.CaptureID+"/download", "")
 	if w.Code != http.StatusConflict {
 		t.Fatalf("download of a running capture = %d, want 409 (an empty pcap would read as a capture that saw nothing)", w.Code)
+	}
+}
+
+// A capture signs in as the person who starts it, and what they typed stays in
+// memory: the password is in no answer, no audit record and no stored row.
+func TestACaptureUsesTheLoginOfTheUserAndKeepsNoneOfIt(t *testing.T) {
+	fx := newFixture(t, nil)
+	for body, want := range map[string]string{
+		`{"interface":"Ethernet1/1"}`:                                                                      "your device login is needed for a packet capture: a username is required",
+		`{"interface":"Ethernet1/1","login":{"username":"jdoe"}}`:                                          "a password or private key is required",
+		`{"interface":"Ethernet1/1","login":{"username":"jdoe","password":"typed-secret-1","enable":"x"}}`: "invalid capture request body",
+	} {
+		w := fx.do(http.MethodPost, "/api/devices/acme-core/pcap", body)
+		if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), want) || strings.Contains(w.Body.String(), "typed-secret") {
+			t.Errorf("%s = %d %s", body, w.Code, w.Body.String())
+		}
+	}
+	if len(fx.gw.logins) != 0 {
+		t.Fatal("a capture without a login reached the device")
+	}
+
+	w := fx.do(http.MethodPost, "/api/devices/acme-core/pcap",
+		`{"interface":"Ethernet1/1","duration_s":1,"login":{"username":" jdoe ","key":"typed-key-2","passphrase":"typed-secret-3"}}`)
+	if w.Code != http.StatusAccepted {
+		t.Fatalf("start = %d %s", w.Code, w.Body.String())
+	}
+	if want := (Credential{Username: "jdoe", PrivateKey: "typed-key-2", Passphrase: "typed-secret-3"}); len(fx.gw.logins) != 1 || fx.gw.logins[0] != want {
+		t.Error("the device was not offered the login that was typed")
+	}
+	started := fx.auditsFor("pcap_capture_started")
+	if len(started) != 1 || started[0].Detail["device_login"] != "jdoe" {
+		t.Errorf("the audit record does not say who signed in to the device: %+v", started)
+	}
+	rows, err := fx.store.List(t.Context(), "acme", false, "acme-core", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, kept := range []string{w.Body.String(), fmt.Sprintf("%+v", fx.audits), fmt.Sprintf("%+v", rows), fmt.Sprintf("%v %+v %#v", fx.gw.logins, fx.gw.logins, fx.gw.logins)} {
+		if strings.Contains(kept, "typed-") {
+			t.Errorf("kept: %s", kept)
+		}
 	}
 }
 
@@ -375,7 +417,7 @@ func TestPcapListReportsTheDeviceCapability(t *testing.T) {
 		t.Fatalf("an unsupported device must be named by its profile, got %q", asa.Platform)
 	}
 	// And the capability is the SAME answer Start gives: a capture on it is refused.
-	w := fx.do(http.MethodPost, "/api/devices/acme-asa/pcap", `{"interface":"ge0/0","duration_s":5,"max_packets":10}`)
+	w := fx.do(http.MethodPost, "/api/devices/acme-asa/pcap", `{`+loginJSON+`,"interface":"ge0/0","duration_s":5,"max_packets":10}`)
 	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), ErrNoPlatform.Error()) {
 		t.Fatalf("start on an unsupported platform = %d (%s), want the ErrNoPlatform 400", w.Code, w.Body.String())
 	}

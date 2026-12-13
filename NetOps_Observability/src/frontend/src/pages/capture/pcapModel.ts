@@ -24,7 +24,7 @@
 //    is device- and operator-authored; these helpers return DATA only and every
 //    consumer renders it as an escaped React text node.
 
-import type { PcapCapability, PcapCapture, PcapStartRequest, PcapStatus } from "../../services/api";
+import type { PcapCapability, PcapCapture, PcapLogin, PcapStartRequest, PcapStatus } from "../../services/api";
 import { classifyError, fmtBytes } from "../config/configModel";
 import type { Tone } from "../config/configModel";
 
@@ -260,10 +260,16 @@ export function validateFilter(raw: string): FilterCheck {
 
 const INTERFACE_RE = /^[A-Za-z0-9][A-Za-z0-9._:/-]*$/;
 
-export type CaptureField = "interface" | "duration_s" | "max_packets" | "filter";
+export type CaptureField = "interface" | "duration_s" | "max_packets" | "filter" | "username" | "secret";
 export type FieldErrors = Partial<Record<CaptureField, string>>;
 
+/** What the user typed to sign in to the device. Page memory only. */
+export type LoginForm = { username: string; useKey: boolean; password: string; key: string; passphrase: string };
+
+export const EMPTY_LOGIN: LoginForm = { username: "", useKey: false, password: "", key: "", passphrase: "" };
+
 export type CaptureForm = {
+  login: LoginForm;
   interface: string;
   duration_s: number | string;
   max_packets: number | string;
@@ -282,6 +288,18 @@ export const INTERFACE_MESSAGE =
   "Choose the interface to capture on, exactly as the device names it.";
 export const INTERFACE_CHARS_MESSAGE =
   "That is not a valid interface name — letters, digits and . _ : / - only.";
+
+export const USERNAME_MESSAGE = "Enter your username on the device.";
+export const PASSWORD_MESSAGE = "Enter your password on the device.";
+export const KEY_MESSAGE = "Paste the private key for this device.";
+export const LOGIN_HINT = "Used for this capture only. Never stored.";
+
+/** The login as the server takes it: only the half that was chosen. */
+function loginOf(f: LoginForm): PcapLogin {
+  const username = f.username.trim();
+  if (!f.useKey) return { username, password: f.password };
+  return f.passphrase === "" ? { username, key: f.key } : { username, key: f.key, passphrase: f.passphrase };
+}
 
 function whole(v: number | string): number | null {
   const s = String(v ?? "").trim();
@@ -314,9 +332,14 @@ export function validateCapture(form: CaptureForm): CaptureCheck {
   const f = validateFilter(filter);
   if (!f.ok) errors.filter = f.reason;
 
+  if (form.login.username.trim() === "") errors.username = USERNAME_MESSAGE;
+  if (form.login.useKey && form.login.key.trim() === "") errors.secret = KEY_MESSAGE;
+  if (!form.login.useKey && form.login.password === "") errors.secret = PASSWORD_MESSAGE;
+
   if (Object.keys(errors).length > 0) return { ok: false, errors };
 
   const request: PcapStartRequest = {
+    login: loginOf(form.login),
     interface: iface,
     duration_s: dur as number,
     max_packets: pkts as number,
@@ -407,11 +430,14 @@ export const FEATURE_LABEL = "Packet capture"; // its switch on the Features pag
 export const FEATURE_OFF_MESSAGE = "Packet capture is off";
 export const FEATURE_OFF_HINT =
   "Turn it on to capture packets on a device interface on request and download the .pcap file. " +
-  "Captures also need a capture login for the device.";
+  "Each capture asks for your own login on the device.";
 export const NO_PERMISSION_MESSAGE =
   "You do not have permission to do that — this action needs infrastructure write access.";
 export const RUNNING_MESSAGE =
   "A capture is already running on this device. Wait for it to finish, or delete it, before starting another.";
+/** A page cannot start a desktop program: the computer picks it by file type. */
+export const WIRESHARK_HINT =
+  "The .pcap file opens in Wireshark when Wireshark is your computer's program for .pcap files.";
 export const DOWNLOAD_BLOCKED_HINT =
   "If nothing arrived, this browser blocked the download — the file is still on the server.";
 

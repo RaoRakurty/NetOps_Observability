@@ -68,7 +68,7 @@ test("the inventory says a login is needed and Device Logins sets it", async ({ 
 
   await page.getByRole("link", { name: "Set the device login" }).first().click();
   await expect(page).toHaveURL(/#\/admin\/discovery\/logins/);
-  await expect(page.getByText("No login is set, so Correlix cannot back up, diagnose or capture on any device yet.")).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText("No login is set, so Correlix cannot back up or diagnose any device yet.")).toBeVisible({ timeout: 60_000 });
 
   await page.getByLabel("Username").fill("backup-ro");
   await page.getByLabel("Password", { exact: true }).fill("S3cret!");

@@ -188,14 +188,27 @@ func (s *pcapTestSSHServer) sourceMode(ch ssh.Channel) {
 
 // pcapGatewayFor wires a gateway at the test server with an injectable host-key
 // policy — the ONE decision these tests exist to pin.
-func pcapGatewayFor(srv *pcapTestSSHServer, check func(addr, fp string) (bool, bool)) *SSHGateway {
-	return &SSHGateway{
-		Credentials: func(context.Context, Device) (Credential, error) {
-			return Credential{Username: "capture-ro", Password: srv.password}, nil
-		},
-		HostKeys:    pins(check),
-		DialTimeout: 5 * time.Second,
-	}
+// perCall runs each call on a connection of its own.
+type perCall struct {
+	*SSHGateway
+	login Credential
+}
+
+func (g perCall) Exec(ctx context.Context, dev Device, cmd string, maxBytes int64) (string, error) {
+	h := g.Hold(g.login)
+	defer h.Close()
+	return h.Exec(ctx, dev, cmd, maxBytes)
+}
+
+func (g perCall) Fetch(ctx context.Context, dev Device, path string, maxBytes int64) ([]byte, error) {
+	h := g.Hold(g.login)
+	defer h.Close()
+	return h.Fetch(ctx, dev, path, maxBytes)
+}
+
+func pcapGatewayFor(srv *pcapTestSSHServer, check func(addr, fp string) (bool, bool)) perCall {
+	return perCall{login: Credential{Username: "jdoe", Password: srv.password},
+		SSHGateway: &SSHGateway{HostKeys: pins(check), DialTimeout: 5 * time.Second}}
 }
 
 func pcapDeviceFor(srv *pcapTestSSHServer) Device {
@@ -395,20 +408,17 @@ func TestPcapSSHGatewayRefusesIncompleteCredentialsAndDevices(t *testing.T) {
 	dev := pcapDeviceFor(srv)
 
 	gw := pcapGatewayFor(srv, func(string, string) (bool, bool) { return false, true })
-	gw.Credentials = func(context.Context, Device) (Credential, error) { return Credential{}, nil }
-	if _, err := gw.Exec(context.Background(), dev, "show capture", MaxControlOutputBytes); err == nil {
-		t.Error("an empty credential was accepted")
-	}
-	gw.Credentials = func(context.Context, Device) (Credential, error) {
-		return Credential{Username: "capture-ro", Password: "wrong"}, nil
-	}
-	if _, err := gw.Exec(context.Background(), dev, "show capture", MaxControlOutputBytes); err == nil {
-		t.Error("a bad password was accepted")
+	for _, login := range []Credential{{}, {Username: " ", Password: "x"}, {Password: "x"}} {
+		gw.login = login
+		if _, err := gw.Exec(context.Background(), dev, "show capture", MaxControlOutputBytes); !errors.Is(err, ErrLoginRequired) {
+			t.Errorf("an incomplete login: %v, want ErrLoginRequired", err)
+		}
 	}
 
-	nocred := &SSHGateway{HostKeys: pins(func(string, string) (bool, bool) { return false, true })}
+	nocred := pcapGatewayFor(srv, func(string, string) (bool, bool) { return false, true })
+	nocred.login = Credential{Username: "jdoe"}
 	if _, err := nocred.Exec(context.Background(), dev, "show capture", MaxControlOutputBytes); err == nil {
-		t.Error("a gateway with no Credentials function connected anyway")
+		t.Error("connected without a password or key")
 	}
 
 	noaddr := pcapGatewayFor(srv, func(string, string) (bool, bool) { return false, true })

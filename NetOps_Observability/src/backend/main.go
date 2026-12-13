@@ -9048,27 +9048,11 @@ func (s *server) deviceLoginSource(owner string, breakGlass configstore.InstallL
 // pcapGateway binds capture to the SAME SSH client and the SAME host-key TOFU
 // custody the operator terminal and config capture use: HostKeys IS
 // device_ssh.go's pinned fingerprint store, so a device whose key changed is
-// refused identically on all three paths. Credentials are a least-privilege
-// account whose password/key are sealed at rest like every other reversible
-// secret (§8).
+// refused identically on all three paths. It has no login: each capture brings
+// the one its user typed (owner, 2026-12-13: device logins are personal, TACACS).
 func (s *server) pcapGateway() *pcap.SSHGateway {
 	return &pcap.SSHGateway{
-		// The DEVICE LOGIN set in the product (owner tenant → platform
-		// default), then the PCAP_SSH_* support break-glass. A customer never
-		// sets a login in .env (owner rule 2026-12-07).
-		Credentials: func(_ context.Context, dev pcap.Device) (pcap.Credential, error) {
-			cred, err := s.deviceLogin(dev.TenantID, s.pcapBreakGlassLogin)
-			if err != nil {
-				if errors.Is(err, configstore.ErrNoCredential) {
-					return pcap.Credential{}, errors.New(configstore.NoDeviceLoginMessage)
-				}
-				return pcap.Credential{}, err
-			}
-			return pcap.Credential{Username: cred.Username, Password: cred.Password,
-				PrivateKey: cred.PrivateKey, Passphrase: cred.Passphrase}, nil
-		},
 		HostKeys:    func(dev pcap.Device) devicessh.HostKeyPolicy { return s.sshHosts.policy(dev.TenantID) },
-		OnSignIn:    func(dev pcap.Device, err error) { s.signIns.Record(dev.TenantID, dev.ID, err) },
 		DialTimeout: sshDialTimeout(),
 		Port:        envInt(pcap.EnvSSHPort, 22),
 		OnHostKey: func(dev pcap.Device, fp string, first bool) {
@@ -9078,24 +9062,6 @@ func (s *server) pcapGateway() *pcap.SSHGateway {
 			}
 		},
 	}
-}
-
-// pcapBreakGlassLogin is the PCAP_SSH_* support break-glass (product
-// troubleshooting / TAC only; owner rule 2026-12-07). ok=false when unset.
-func (s *server) pcapBreakGlassLogin() (configstore.Credential, bool, error) {
-	user := os.Getenv(pcap.EnvSSHUser)
-	pw, err := s.vault.Decrypt("", "pcap.capture.password", os.Getenv(pcap.EnvSSHPassword))
-	if err != nil {
-		return configstore.Credential{}, false, err
-	}
-	key, err := s.vault.Decrypt("", "pcap.capture.key", os.Getenv(pcap.EnvSSHKey))
-	if err != nil {
-		return configstore.Credential{}, false, err
-	}
-	if user == "" || (pw == "" && key == "") {
-		return configstore.Credential{}, false, nil
-	}
-	return configstore.Credential{Username: user, Password: pw, PrivateKey: key}, true, nil
 }
 
 // buildPacketCapture CONSTRUCTS the capture manager and its HTTP surface. There
@@ -9128,7 +9094,6 @@ func (s *server) buildPacketCapture() error {
 		Authz:        s.pcapAuthz,
 		Audit:        s.pcapAudit,
 		AuditRuntime: s.pcapRuntimeAudit,
-		LoginSource:  func(d pcap.Device) string { return s.deviceLoginSource(d.TenantID, s.pcapBreakGlassLogin) },
 		WriteJSON:    writeJSON,
 		WriteError:   writeError,
 		LogWarn:      func(m string, f map[string]any) { logWarn("pcap", m, f) },

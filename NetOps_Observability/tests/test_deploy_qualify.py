@@ -1265,6 +1265,51 @@ def test_q12_classical_and_tls12_clients_are_required_whatever_the_knob() -> Non
         assert (v, k) == ("FAIL", "REQUIRED") and "TLS 1.2" in d, (mode, d)
 
 
+def test_q12_a_client_that_never_ran_does_not_blame_the_front_door() -> None:
+    """2026-12-13: a slow probe left its container behind, the next ones hit
+    'container name already in use', and Q12 said the door refused a client."""
+    v, k, d = _judge("hybrid", "ok:X25519MLKEM768", "unrun:could not start", "ok:X25519")
+    assert (v, k) == ("SKIP", "REQUIRED") and "REFUSED" not in d, d
+    # A real refusal still wins over a probe that did not run.
+    assert _judge("hybrid", "unrun:x", "fail:refused", "ok:X25519")[0] == "FAIL"
+
+    src = _script()
+    fn = src[src.index("pq_leg() {"):src.index("Q12_LABEL=")]
+    leg = (_q12_helpers() + "\nPQ_IMAGE=img\n" + fn
+           + '\npq_openssl() { echo x >>"$N"; printf "%s" "$OUT"; return "$RC"; }\npq_leg h:1')
+    import tempfile
+    for rc, out, want, tries in (("125", "docker: Conflict", "unrun:the client could not start", 2),
+                                 ("124", "", "unrun:no answer in 20 s", 2),
+                                 ("1", _S_REFUSED, "fail:refused", 1),
+                                 ("0", _S_HYBRID, "ok:X25519MLKEM768", 1)):
+        with tempfile.NamedTemporaryFile("r") as n:
+            got = _run_bash(leg, {"RC": rc, "OUT": out, "N": n.name})
+            assert got.startswith(want), (rc, got)
+            assert len(n.read().splitlines()) == tries, rc
+
+
+def test_q12_every_probe_container_has_its_own_name() -> None:
+    src = _script()
+    fn = src[src.index("pq_openssl() {"):src.index("pq_short() {")]
+    names = _run_bash('set -euo pipefail\nclamp() { echo "$1"; }\nbound() { echo "$6"; }\n' + fn
+                      + '\na="$(pq_openssl img 5 version)"; b="$(pq_openssl img 5 version)"; echo "$a $b"').split()
+    assert len(set(names)) == 2 and all(n.startswith("dq-pq-probe-") for n in names), names
+
+
+def test_q3_small_lag_is_noise_and_a_frozen_engine_is_not() -> None:
+    src = _script()
+    fn = src[src.index("q3_judge() {"):src.index("Q3_OFFSET_EXPR=")]
+
+    def judge(samples: str, moved: str) -> str:
+        return _run_bash(fn + f'\nq3_judge "{samples}" "{moved}"').split()[0]
+
+    assert judge("21 59 92", "2000") == "PASS"      # the 2026-12-13 false alarm
+    assert judge("21 59 92", "0") == "FAIL"         # reads nothing
+    assert judge("21 59 92", "") == "FAIL"          # unknown: as strict as before
+    assert judge("900 2700 4500", "400") == "FAIL"  # slower than its input
+    assert judge("4500 2700 2800", "400") == "PASS" # draining
+
+
 def test_q12_only_openssl_3_5_or_later_can_be_the_client() -> None:
     def ok(v: str) -> bool:
         return _q12(f'if pq_openssl_ok "{v}"; then echo yes; else echo no; fi').strip() == "yes"

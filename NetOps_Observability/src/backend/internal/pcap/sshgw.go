@@ -37,10 +37,10 @@ import (
 // source mode is a four-message protocol we can implement exactly, bounded, over
 // the module we already have.
 
-// Credential is the least-privilege capture identity. It is fetched per capture
-// through an injected function so the secret is held for the life of one session
-// and never cached on this struct — and it is never logged, never audited and
-// never returned by any handler (§8).
+// Credential is the device login the user typed for ONE capture (owner,
+// 2026-12-13: devices authenticate people through TACACS, so a login is asked
+// for and never saved). It lives in memory until that capture ends. It is never
+// stored, logged or returned; the audit record carries the username only (§8).
 type Credential struct {
 	Username   string
 	Password   string
@@ -48,10 +48,27 @@ type Credential struct {
 	Passphrase string
 }
 
+// String keeps the login out of anything that prints a value holding one.
+func (Credential) String() string { return "[device login]" }
+
+// GoString is String for %#v.
+func (Credential) GoString() string { return "[device login]" }
+
+// check refuses a login that is not complete, before anything is dialled.
+func (c Credential) check() error {
+	if err := c.forDevice(0).Validate(); err != nil {
+		return fmt.Errorf("%w: %w", ErrLoginRequired, err)
+	}
+	return nil
+}
+
+func (c Credential) forDevice(port int) *devicessh.Credentials {
+	return &devicessh.Credentials{Username: c.Username, Password: c.Password,
+		PrivateKey: c.PrivateKey, Passphrase: c.Passphrase, Port: port}
+}
+
 // SSHGateway is the production Gateway.
 type SSHGateway struct {
-	// Credentials yields the capture identity for a device. Required.
-	Credentials func(ctx context.Context, dev Device) (Credential, error)
 	// HostKeys returns the trust-on-first-use pins a device is checked against:
 	// those of the tenant that owns it. A key that differs from the pin is a
 	// possible MITM and the capture is refused. Required: no policy is a
@@ -66,36 +83,13 @@ type SSHGateway struct {
 	// OnHostKey is an optional observability hook (a first-seen pin is worth a
 	// log line). It never decides anything.
 	OnHostKey func(dev Device, fingerprint string, firstSeen bool)
-	// OnSignIn gets the outcome of every sign-in (nil when it worked). Optional.
-	OnSignIn func(dev Device, err error)
 }
 
-// Exec implements Gateway on a connection of its own.
-func (g *SSHGateway) Exec(ctx context.Context, dev Device, command string, maxBytes int64) (string, error) {
-	h := g.Hold()
-	defer h.Close()
-	return h.Exec(ctx, dev, command, maxBytes)
-}
-
-// ExecFor implements Gateway on a connection of its own.
-func (g *SSHGateway) ExecFor(ctx context.Context, dev Device, command string, limit time.Duration, maxBytes int64) (string, error) {
-	h := g.Hold()
-	defer h.Close()
-	return h.ExecFor(ctx, dev, command, limit, maxBytes)
-}
-
-// Fetch implements Gateway on a connection of its own.
-func (g *SSHGateway) Fetch(ctx context.Context, dev Device, remotePath string, maxBytes int64) ([]byte, error) {
-	h := g.Hold()
-	defer h.Close()
-	return h.Fetch(ctx, dev, remotePath, maxBytes)
-}
-
-// Hold implements HoldingGateway: one connection, opened on first use, for all
+// Hold implements Connector: one connection, opened on first use, for all
 // the commands of ONE capture on ONE device. Each used to sign in again, about
 // eight times per capture, and every sign-in is a line in the device's log and a
 // free VTY it has to have.
-func (g *SSHGateway) Hold() HeldGateway { return &heldConn{g: g} }
+func (g *SSHGateway) Hold(login Credential) HeldGateway { return &heldConn{g: g, login: login} }
 
 // aliveAfter is how long a held connection may sit unused before it is checked,
 // and aliveWait how long the device has to answer.
@@ -105,10 +99,14 @@ const (
 )
 
 type heldConn struct {
-	g    *SSHGateway
-	conn *devicessh.Conn
-	end  context.CancelFunc
-	used time.Time
+	g     *SSHGateway
+	login Credential
+	// refused is set once the device rejected the login. It is not offered
+	// again, not even for the cleanup: repeats lock a TACACS account.
+	refused error
+	conn    *devicessh.Conn
+	end     context.CancelFunc
+	used    time.Time
 }
 
 // Close implements HeldGateway.
@@ -202,15 +200,22 @@ func (h *heldConn) do(ctx context.Context, dev Device, op func(*devicessh.Conn) 
 // after a capture ran out of time has a context of its own; ctx still bounds the
 // connecting, and Close ends the connection.
 func (h *heldConn) open(ctx context.Context, dev Device) error {
+	if h.refused != nil {
+		return h.refused
+	}
 	life, end := context.WithCancel(context.WithoutCancel(ctx))
 	stop := context.AfterFunc(ctx, end)
-	conn, err := h.g.connect(life, dev)
+	conn, err := h.g.connect(life, dev, h.login)
 	if !stop() && err == nil {
 		conn.Close()
 		err = ctx.Err()
 	}
 	if err != nil {
 		end()
+		if devicessh.SignInResult(err) == devicessh.SignInRefused {
+			h.refused = ErrLoginRefused
+			return h.refused
+		}
 		return err
 	}
 	h.conn, h.end = conn, end
@@ -227,10 +232,7 @@ func tooLarge(err error) error {
 
 // connect opens the shared device connection (internal/devicessh): the dial, the
 // host-key check and the sign-in are the same code the device terminal runs.
-func (g *SSHGateway) connect(ctx context.Context, dev Device) (*devicessh.Conn, error) {
-	if g.Credentials == nil {
-		return nil, errors.New("pcap: no capture credentials configured")
-	}
+func (g *SSHGateway) connect(ctx context.Context, dev Device, login Credential) (*devicessh.Conn, error) {
 	if g.HostKeys == nil {
 		// Fail CLOSED. An absent host-key policy is not "trust everything".
 		return nil, errors.New("pcap: no host-key verification configured — refusing to connect")
@@ -246,34 +248,22 @@ func (g *SSHGateway) connect(ctx context.Context, dev Device) (*devicessh.Conn, 
 	if port <= 0 {
 		port = g.Port
 	}
-	cred, err := g.Credentials(ctx, dev)
-	if err != nil {
-		return nil, fmt.Errorf("capture credentials unavailable: %w", err)
-	}
-	if cred.Username == "" || (cred.Password == "" && cred.PrivateKey == "") {
-		return nil, errors.New("pcap: capture credentials are incomplete")
+	if err := login.check(); err != nil {
+		return nil, err
 	}
 	var dial devicessh.DialFunc
 	if g.Dial != nil {
 		dial = g.Dial
 	}
 	return devicessh.Connect(ctx, devicessh.ConnParams{
-		Address: dev.Address,
-		Creds: &devicessh.Credentials{
-			Username: cred.Username, Password: cred.Password,
-			PrivateKey: cred.PrivateKey, Passphrase: cred.Passphrase, Port: port,
-		},
+		Address:     dev.Address,
+		Creds:       login.forDevice(port),
 		HostKeys:    g.HostKeys(dev),
 		DialTimeout: timeout,
 		Dialer:      dial,
 		OnHostKey: func(fp string, firstSeen bool) {
 			if g.OnHostKey != nil {
 				g.OnHostKey(dev, fp, firstSeen)
-			}
-		},
-		OnSignIn: func(err error) {
-			if g.OnSignIn != nil {
-				g.OnSignIn(dev, err)
 			}
 		},
 	})

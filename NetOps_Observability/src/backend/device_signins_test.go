@@ -12,7 +12,6 @@ import (
 	"netops/backend/alerts"
 	"netops/backend/internal/configstore"
 	"netops/backend/internal/devicessh"
-	"netops/backend/internal/pcap"
 	"netops/backend/internal/protocoldiag"
 )
 
@@ -24,7 +23,7 @@ func TestEverySavedLoginSignInIsRecorded(t *testing.T) {
 	s.signIns = devicessh.NewSignIns(nil)
 	refused := errors.New("ssh: unable to authenticate")
 	s.configGateway().OnSignIn(configstore.Device{ID: "a", TenantID: "acme"}, refused)
-	s.pcapGateway().OnSignIn(pcap.Device{ID: "b", TenantID: "acme"}, refused)
+	s.configGateway().OnSignIn(configstore.Device{ID: "b", TenantID: "acme"}, refused)
 	s.protocolDiagGateway().OnSignIn(protocoldiag.Device{ID: "c", TenantID: "acme"}, nil)
 	w := httptest.NewRecorder()
 	s.handlePromMetrics(w, httptest.NewRequest("GET", "/metrics", nil))
