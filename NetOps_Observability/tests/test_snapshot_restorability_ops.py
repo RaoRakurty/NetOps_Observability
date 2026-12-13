@@ -55,6 +55,7 @@ grep-only where execution is possible) pinning:
   * every touched script stays `bash -n`/`sh -n` clean and shellcheck clean.
 """
 
+import json
 import os
 import re
 import shutil
@@ -152,7 +153,8 @@ exit 0
 SM_GET_404 = '{"error":{"root_cause":[{"type":"status_exception","reason":"policy not found"}]},"status":404}'
 
 
-def _sm_get(enabled: str | None) -> str:
+def _sm_get(enabled: str | None, *, cron: str = "30 1 * * *",
+            condition: str = '"min_count":1,"max_count":14') -> str:
     """A realistic _sm/policies GET body (shape copied from the live cluster,
     2026-09-03), optionally with the `enabled` field removed."""
     en = "" if enabled is None else f'"enabled":{enabled},'
@@ -161,9 +163,9 @@ def _sm_get(enabled: str | None) -> str:
         '"_primary_term":8,"sm_policy":{"name":"netops-daily",'
         '"description":"Daily snapshot of netops-* to the netops-fs repository (F-59).",'
         '"schema_version":21,'
-        '"creation":{"schedule":{"cron":{"expression":"30 1 * * *","timezone":"UTC"}},"time_limit":"2h"},'
+        f'"creation":{{"schedule":{{"cron":{{"expression":"{cron}","timezone":"UTC"}}}},"time_limit":"2h"}},'
         '"deletion":{"schedule":{"cron":{"expression":"0 3 * * *","timezone":"UTC"}},'
-        '"condition":{"min_count":1,"max_count":14}},'
+        f'"condition":{{{condition}}}}},'
         '"snapshot_config":{"indices":"netops-*","ignore_unavailable":true,'
         '"include_global_state":false,"repository":"netops-fs"},'
         '"schedule":{"interval":{"start_time":1788436012037,"period":1,"unit":"Minutes"}},'
@@ -244,6 +246,43 @@ def test_sm_update_preserves_an_enabled_schedule(tmp_path):
     assert method == "PUT" and "if_primary_term=8" in url
     assert '"enabled": true' in body, body
     assert "DISABLED by operator intent" not in r.stderr
+
+
+def test_sm_update_preserves_what_the_data_protection_page_saved(tmp_path):
+    """2026-12-13: "keep 3" saved on the page went back to 14 at the next
+    `compose up`, because the body stated the retention from the environment."""
+    _, calls = _run_apply_ism(
+        tmp_path, _sm_get("true", cron="15 4 * * 1-5",
+                          condition='"max_age":"30d","min_count":1,"max_count":3'),
+        extra_env={"OPENSEARCH_SNAPSHOT_KEEP": "14"})
+    (_, _, body), = _sm_writes(calls)
+    doc = json.loads(body)
+    assert doc["deletion"]["condition"] == {"max_count": 3, "max_age": "30d"}
+    assert doc["creation"]["schedule"]["cron"]["expression"] == "15 4 * * 1-5"
+    assert doc["deletion"]["schedule"]["cron"]["expression"] == "0 3 * * *"
+
+
+def test_sm_update_keeps_an_age_only_retention(tmp_path):
+    _, calls = _run_apply_ism(tmp_path, _sm_get("true", condition='"min_count":1,"max_age":"30d"'))
+    (_, _, body), = _sm_writes(calls)
+    assert json.loads(body)["deletion"]["condition"] == {"max_age": "30d"}
+
+
+@pytest.mark.parametrize("live", [
+    {"condition": '"min_count":1'}, {"cron": ""}], ids=["no retention", "no schedule"])
+def test_sm_unreadable_schedule_or_retention_refuses_to_write(tmp_path, live):
+    r, calls = _run_apply_ism(tmp_path, _sm_get("true", **live))
+    assert _sm_writes(calls) == []
+    assert "schedule or retention could not be read" in r.stderr, r.stderr
+
+
+def test_sm_create_starts_with_the_configured_count(tmp_path):
+    _, calls = _run_apply_ism(tmp_path, SM_GET_404,
+                              extra_env={"OPENSEARCH_SNAPSHOT_KEEP": "5"})
+    (_, _, body), = _sm_writes(calls)
+    doc = json.loads(body)
+    assert doc["deletion"]["condition"] == {"max_count": 5}
+    assert doc["creation"]["schedule"]["cron"]["expression"] == "30 1 * * *"
 
 
 def test_sm_create_sets_enabled_true(tmp_path):
