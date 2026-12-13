@@ -24,7 +24,7 @@
 //    is device- and operator-authored; these helpers return DATA only and every
 //    consumer renders it as an escaped React text node.
 
-import type { PcapCapability, PcapCapture, PcapLogin, PcapStartRequest, PcapStatus } from "../../services/api";
+import type { PcapCapability, PcapCapture, PcapFormat, PcapLogin, PcapStartRequest, PcapStatus } from "../../services/api";
 import { classifyError, fmtBytes } from "../config/configModel";
 import type { Tone } from "../config/configModel";
 
@@ -86,6 +86,21 @@ export const STATUS_HELP: Record<PcapStatus, string> = {
 /** A capture in a terminal state is never polled again. */
 export function isTerminal(s: PcapStatus): boolean {
   return s !== "running";
+}
+
+/** A safe, predictable download name: `<device>-<interface>-<UTC start>.pcap` (or `.txt`), with every
+ *  character outside [A-Za-z0-9._-] collapsed to `_` so a name from the wire can
+ *  never steer a path or a Content-Disposition. */
+export function pcapFileName(device: string, iface: string, startedAt: string, format?: PcapFormat): string {
+  const safe = (v: string) => String(v ?? "").replace(/[^A-Za-z0-9._-]+/g, "_").slice(0, 64) || "capture";
+  const t = Date.parse(startedAt);
+  const when = Number.isNaN(t) ? "" : `-${new Date(t).toISOString().slice(0, 19).replace(/[-:]/g, "").replace("T", "-")}Z`;
+  return `${safe(device)}-${safe(iface)}${when}.${format === "text" ? "txt" : "pcap"}`;
+}
+
+/** The file as the history row names it; the row already says device and time. */
+export function shortFileName(c: Pick<PcapCapture, "interface" | "format">): string {
+  return `${c.interface.replace(/\//g, "_")}.${c.format === "text" ? "txt" : "pcap"}`;
 }
 
 /** Only a finished capture that still holds bytes can be downloaded. */

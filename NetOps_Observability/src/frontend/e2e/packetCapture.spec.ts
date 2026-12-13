@@ -170,10 +170,14 @@ test("Inventory → device → interface → capture → running → done → do
   await expect(live).toBeHidden({ timeout: 15_000 });
   const pollsAtDone = be.polls;
   const history = page.getByTestId("pcap-history");
-  const download = history.getByRole("button", { name: `Open in Wireshark: capture ${NEW_ID} (64.0 KB)` });
+  const download = history.getByRole("button", { name: `Download GigabitEthernet2.pcap, 64.0 KB, capture ${NEW_ID}` });
   await expect(download).toBeVisible();
+  // The row's buttons stay inside the card.
+  const del = await history.getByRole("button", { name: /Delete capture/ }).first().boundingBox();
+  const card = await history.boundingBox();
+  expect(del!.x + del!.width).toBeLessThanOrEqual(card!.x + card!.width - 8);
   const [file] = await Promise.all([page.waitForEvent("download"), download.click()]);
-  expect(file.suggestedFilename()).toBe(`dev-1-${NEW_ID}.pcap`);
+  expect(file.suggestedFilename()).toMatch(/^cEDGE-40-GigabitEthernet2-\d{8}-\d{6}Z\.pcap$/);
   expect(be.downloads).toBe(1);
   await page.waitForTimeout(4500);
   expect(be.polls).toBe(pollsAtDone);
@@ -186,10 +190,10 @@ test("a vEdge capture is a text file, and the form says so first", async ({ page
   await openDevice(page, "vEdge-41");
   await page.getByRole("tab", { name: "Capture" }).click();
   await expect(page.getByTestId("pcap-text-only")).toContainText("text file (.txt)", { timeout: 30_000 });
-  const download = page.getByTestId("pcap-history").getByRole("button", { name: /^Download .txt: capture/ });
-  await expect(download).toHaveText("Download .txt");
+  const download = page.getByTestId("pcap-history").getByRole("button", { name: /^Download .*\.txt,/ });
+  await expect(download).toHaveText("GigabitEthernet1.txt");
   const [file] = await Promise.all([page.waitForEvent("download"), download.click()]);
-  expect(file.suggestedFilename()).toBe(`dev-2-${OLD.capture_id}.txt`);
+  expect(file.suggestedFilename()).toBe("vEdge-41-GigabitEthernet1-20261212-080000Z.txt");
   if (SHOTS) await page.screenshot({ path: "e2e/_shots/pcap-text.png", fullPage: true });
 });
 

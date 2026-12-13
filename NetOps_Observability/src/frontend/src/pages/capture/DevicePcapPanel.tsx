@@ -91,7 +91,9 @@ import {
   fmtPackets,
   isTerminal,
   pcapErrorMessage,
+  pcapFileName,
   pcapStatusOf,
+  shortFileName,
   unsupportedMessage,
   validateCapture,
   validateFilter,
@@ -370,11 +372,12 @@ export default function DevicePcapPanel({ device, initialInterface = "" }: {
   const download = async (c: PcapCapture) => {
     setNotice(null);
     try {
-      await api.pcapDownload(device.id, c.capture_id, c.format);
+      const file = pcapFileName(deviceLabel, c.interface, c.started_at, c.format);
+      await api.pcapDownload(device.id, c.capture_id, file);
       if (!alive.current) return;
       setNotice({
         tone: "good",
-        text: `Downloading ${fmtBytes(c.bytes)} of capture ${c.capture_id}. ` +
+        text: `Downloading ${file} (${fmtBytes(c.bytes)}). ` +
           `${c.format === "text" ? "" : `${WIRESHARK_HINT} `}${DOWNLOAD_BLOCKED_HINT}`,
       });
     } catch (e) {
@@ -747,13 +750,13 @@ export default function DevicePcapPanel({ device, initialInterface = "" }: {
                           {canDownload(c) ? (
                             <button
                               type="button"
-                              className="btn"
+                              className="btn pcap-file"
                               onClick={() => { void download(c); }}
                               disabled={canWrite === false}
-                              title={c.format === "text" ? undefined : `${fmtBytes(c.bytes)} .pcap file`}
-                              aria-label={`${c.format === "text" ? "Download .txt" : "Open in Wireshark"}: capture ${c.capture_id} (${fmtBytes(c.bytes)})`}
+                              title={c.format === "text" ? "Download this text file" : "Download this Wireshark capture file"}
+                              aria-label={`Download ${shortFileName(c)}, ${fmtBytes(c.bytes)}, capture ${c.capture_id}`}
                             >
-                              {c.format === "text" ? "Download .txt" : <><Icon name="packets" size={16} /> Open in Wireshark</>}
+                              <Icon name={c.format === "text" ? "file" : "packets"} size={22} /><span>{shortFileName(c)}</span>
                             </button>
                           ) : (
                             <span className="ddp-muted">

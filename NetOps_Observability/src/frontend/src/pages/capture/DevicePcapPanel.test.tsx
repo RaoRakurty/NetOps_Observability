@@ -143,8 +143,8 @@ describe("the capture list", () => {
     ok();
     render(<DevicePcapPanel device={DEVICE} />);
     await screen.findByText("cap-done");
-    expect(screen.getByRole("button", { name: /Open in Wireshark: capture cap-done \(2\.0 KB\)/ })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /capture cap-failed \(/ })).toBeNull();
+    expect(screen.getByRole("button", { name: /Download GigabitEthernet0_0_1\.pcap, 2\.0 KB, capture cap-done/ })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Download .*cap-failed/ })).toBeNull();
     expect(screen.getByText("Nothing to download")).toBeTruthy();
   });
 
@@ -325,9 +325,9 @@ describe("download", () => {
     pcapDownload.mockResolvedValue(undefined);
     render(<DevicePcapPanel device={DEVICE} />);
     await screen.findByText("cap-done");
-    fireEvent.click(screen.getByRole("button", { name: /Open in Wireshark: capture cap-done/ }));
-    await waitFor(() => expect(pcapDownload).toHaveBeenCalledWith("leaf1", "cap-done", undefined));
-    expect(await screen.findByText(/Downloading 2\.0 KB of capture cap-done/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Download .*\.pcap.*cap-done/ }));
+    await waitFor(() => expect(pcapDownload).toHaveBeenCalledWith("leaf1", "cap-done", "leaf1-GigabitEthernet0_0_1-20260901-120000Z.pcap"));
+    expect(await screen.findByText(/Downloading leaf1-GigabitEthernet0_0_1-20260901-120000Z\.pcap \(2\.0 KB\)/)).toBeTruthy();
     expect(screen.getByText(/opens in Wireshark when/)).toBeTruthy();
     expect(screen.getByText(/this browser blocked the download/)).toBeTruthy();
   });
@@ -342,10 +342,10 @@ describe("download", () => {
     render(<DevicePcapPanel device={DEVICE} />);
     await screen.findByText("cap-done");
     expect(screen.getByTestId("pcap-text-only").textContent).toMatch(/packet headers only.*\.txt/);
-    const button = screen.getByRole("button", { name: /Download \.txt: capture cap-done/ });
-    expect(button.textContent).toBe("Download .txt");
+    const button = screen.getByRole("button", { name: /Download .*\.txt.*cap-done/ });
+    expect(button.textContent?.trim()).toBe("GigabitEthernet0_0_1.txt");
     fireEvent.click(button);
-    await waitFor(() => expect(pcapDownload).toHaveBeenCalledWith("leaf1", "cap-done", "text"));
+    await waitFor(() => expect(pcapDownload).toHaveBeenCalledWith("leaf1", "cap-done", "leaf1-GigabitEthernet0_0_1-20260901-120000Z.txt"));
   });
 
   it("notes a 403 on download inline", async () => {
@@ -353,7 +353,7 @@ describe("download", () => {
     pcapDownload.mockRejectedValue(new Error("403 Forbidden: "));
     render(<DevicePcapPanel device={DEVICE} />);
     await screen.findByText("cap-done");
-    fireEvent.click(screen.getByRole("button", { name: /Open in Wireshark: capture cap-done/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Download .*\.pcap.*cap-done/ }));
     expect(await screen.findByText(NO_PERMISSION_MESSAGE)).toBeTruthy();
   });
 });

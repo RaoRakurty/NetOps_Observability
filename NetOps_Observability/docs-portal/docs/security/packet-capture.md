@@ -110,10 +110,11 @@ seconds elapsed, the packets so far and a progress bar, and the form is paused
 (one capture per device at a time). The page checks the capture every
 2 seconds and stops checking as soon as it finishes.
 
-When the row in **Capture history** reaches **Done**, select
-**Open in Wireshark**. Correlix downloads a `.pcap` file, and your computer opens
-it in the program set for `.pcap` files. For a vEdge the button is
-**Download .txt**: open the file in any text editor.
+When the row in **Capture history** reaches **Done**, it shows the capture file,
+for example **GigabitEthernet2.pcap**. Select it to download it to your computer.
+The downloaded file is named after the device, the interface and the start time in
+UTC. Open it in Wireshark. For a vEdge the file is a `.txt`: open it in any text
+editor.
 
 To go straight to Wireshark every time:
 
@@ -135,8 +136,8 @@ device also records Correlix's own SSH session. Use a filter such as
 ## Result
 
 The capture appears in the **Capture history** table — time, interface,
-filter, packets and size, duration, status, and **Open in Wireshark** (or
-**.txt**) / **Delete** — and moves through its states. The console polls until it reaches
+filter, packets and size, duration, status, the `.pcap` (or
+`.txt`) file to download, and **Delete** — and moves through its states. The console polls until it reaches
 a terminal state.
 
 | Status | What it means |
