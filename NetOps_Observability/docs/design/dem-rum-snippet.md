@@ -107,14 +107,22 @@ directly.
         defer></script>
 ```
 
-**Cross-origin.** Your app and Correlix are usually different origins, so the
-platform administrator adds your app's origin under **Platform → Configuration
-→ Cross-origin access** (tracker 439, `internal/corsallow`; a saved list wins
-over the install seed `CORS_ALLOWED_ORIGINS` and is read live by the CORS
-middleware — no restart). Correlix reflects only explicitly allowlisted
-origins — never a wildcard; https only, except localhost — so a missing entry
-fails loudly in the browser console rather than half-working. The setup page
-links to the setting rather than naming the variable.
+**Cross-origin.** Your app and Correlix are usually different origins, and the
+snippet's `fetch` (`mode: "cors"`, `credentials: "omit"`, an `Authorization`
+header) is preflighted. The intake accepts any site: a FIXED policy
+(`internal/rumcors`, owner decision 2026-12-09, replacing the former platform
+allowlist setting) answers CORS on exactly `/api/dem/events` and
+`/api/dem/business-events`, for POST and OPTIONS only — it reflects a
+well-formed http(s) `Origin`, sends `Vary: Origin`,
+`Access-Control-Allow-Methods: POST, OPTIONS`,
+`Access-Control-Allow-Headers: Content-Type, Authorization` and
+`Access-Control-Max-Age: 600`, and **never**
+`Access-Control-Allow-Credentials`. Why reflecting any origin is safe here: the
+two routes are write-only, the ingest key is send-only by design (it is in
+public page source and grants no read anywhere), the owner is stamped from the
+key, and no cookie or session can ride along. Every other route gets no CORS
+headers and no preflight short-circuit, so the rest of the API stays
+same-origin only; WebSocket upgrades are same-origin only too.
 
 ### 5a. One tag for hundreds of apps (2026-11-22)
 

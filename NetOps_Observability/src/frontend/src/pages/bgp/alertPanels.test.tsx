@@ -207,12 +207,18 @@ describe("PrefixesPanel", () => {
 // ── Peers ───────────────────────────────────────────────────────────────────
 
 describe("PeersPanel", () => {
-  it("says the receiver is not running when BMP 404s and no metric arrives", async () => {
+  // 2026-12-09 (Protocol Monitoring PR 2): the routers' polled sessions moved to
+  // the full-width session table at the top of the tab. With the BMP receiver
+  // off there is nothing for this card's feed block to say — the table above
+  // answers "are my sessions up" — so it says nothing, rather than "nothing is
+  // reporting neighbour state", which is no longer true.
+  it("draws no BMP block when the receiver is off, and never reads the device metric", async () => {
     bgpBmpSessions.mockRejectedValue(new Error("404"));
-    metricsQuery.mockResolvedValue({ status: "success", data: { resultType: "vector", result: [] } });
     render(<PeersPanel />);
-    await waitFor(() => expect(screen.getByText(/FEATURE_BMP/)).toBeTruthy());
-    expect(screen.getByText(/absent feed, not a healthy fleet/i)).toBeTruthy();
+    await waitFor(() => expect(screen.getByText(/nothing is assumed/i)).toBeTruthy());
+    expect(screen.queryByText(/FEATURE_BMP/)).toBeNull();
+    expect(screen.queryByText(/Router feed/)).toBeNull();
+    expect(metricsQuery).not.toHaveBeenCalled();
   });
 
   // ── tracker 295 ──────────────────────────────────────────────────────────
@@ -246,45 +252,14 @@ describe("PeersPanel", () => {
     expect(screen.queryByText(/FEATURE_BMP/)).toBeNull();
   });
 
-  it("a device-metric table with a dead BMP half SAYS it is incomplete", async () => {
-    // The worst case: rows render, so the screen looks like an answer, while
-    // every BMP row (the ones carrying the transition reason) is missing.
-    bgpBmpSessions.mockRejectedValue(new Error("504 Gateway Timeout: "));
-    metricsQuery.mockResolvedValue({
-      status: "success",
-      data: { resultType: "vector", result: [{ metric: { device: "edge-r2", peer: "10.1.0.1" }, value: [0, "6"] }] },
-    });
-    render(<PeersPanel />);
-    await waitFor(() => expect(screen.getByText("10.1.0.1")).toBeTruthy());
-    expect(screen.getByText(/This list is incomplete/i)).toBeTruthy();
-    expect(screen.getByText(/did not answer, so the rows it would have carried are missing/i)).toBeTruthy();
-    // And it names the RIGHT missing half: a refused read and a dead one are
-    // different sentences, and neither is the flag-off one.
-    expect(screen.queryByText(/refused this account's read/i)).toBeNull();
-    expect(screen.queryByText(/The BMP receiver is off/i)).toBeNull();
-  });
-
-  it("a REFUSED read on a partial table says refused, not unanswered", async () => {
-    bgpBmpSessions.mockRejectedValue(new Error("403 Forbidden: "));
-    metricsQuery.mockResolvedValue({
-      status: "success",
-      data: { resultType: "vector", result: [{ metric: { device: "edge-r2", peer: "10.1.0.1" }, value: [0, "6"] }] },
-    });
-    render(<PeersPanel />);
-    await waitFor(() => expect(screen.getByText("10.1.0.1")).toBeTruthy());
-    expect(screen.getByText(/refused this account's read/i)).toBeTruthy();
-    expect(screen.getByText(/not missing from the network/i)).toBeTruthy();
-    expect(screen.queryByText(/did not answer/i)).toBeNull();
-  });
-
   it("says nothing is exporting when the receiver is up with no sessions", async () => {
     bgpBmpSessions.mockResolvedValue({ sessions: [], count: 0, coverage: { receiver_enabled: true, sessions_up: 0, complete: false, notes: [] } });
     metricsQuery.mockResolvedValue({ status: "success", data: { resultType: "vector", result: [] } });
     render(<PeersPanel />);
-    await waitFor(() => expect(screen.getByText(/No router is sending neighbor state/i)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/No router is sending its BMP feed/i)).toBeTruthy());
   });
 
-  it("renders both sources in one table and names which witness is talking", async () => {
+  it("lists the BMP feed's peers with the reason and the route counters on the row", async () => {
     bgpBmpSessions.mockResolvedValue({
       sessions: [{
         id: "s1", device_id: "edge-r1", remote_addr: "10.0.0.1", state: "up",
@@ -294,17 +269,14 @@ describe("PeersPanel", () => {
       }],
       count: 1, coverage: { receiver_enabled: true, sessions_up: 1, complete: true, notes: ["bounded monitoring feed"] },
     });
-    metricsQuery.mockResolvedValue({
-      status: "success",
-      data: { resultType: "vector", result: [{ metric: { device: "edge-r2", peer: "10.1.0.1" }, value: [0, "6"] }] },
-    });
     render(<PeersPanel />);
     await waitFor(() => expect(screen.getByText("10.0.0.5")).toBeTruthy());
     expect(screen.getByText("Down")).toBeTruthy();
-    expect(screen.getByText("Up")).toBeTruthy();
-    expect(screen.getByText("BMP")).toBeTruthy();
-    expect(screen.getByText("device metric")).toBeTruthy();
+    expect(screen.getByText("AS64500")).toBeTruthy();
+    expect(screen.getByText("Reason: hold timer")).toBeTruthy();
+    expect(screen.getByText(/0 learned · 12 withdrawn/)).toBeTruthy();
     expect(screen.getByText(/bounded monitoring feed/)).toBeTruthy();
+    expect(metricsQuery).not.toHaveBeenCalled();
   });
 
   it("says the transit set is unmeasured rather than showing an empty box", async () => {
@@ -417,8 +389,8 @@ describe("plain language for a NOC admin", () => {
 
     const peers = render(<PeersPanel />);
     await waitFor(() => expect(peers.container.querySelector("h2")).toBeTruthy());
-    expect(peers.container.querySelector("h2")?.textContent).toBe("Sessions down or flapping");
-    expect(peers.container.querySelector(".bgp-sec-sub")?.textContent).toMatch(/BGP neighbors/);
+    expect(peers.container.querySelector("h2")?.textContent).toBe("Who carries your traffic");
+    expect(peers.container.querySelector(".bgp-sec-sub")?.textContent).toMatch(/BMP feed/);
     peers.unmount();
 
     const bogons = render(<BogonsPanel />);
@@ -475,7 +447,7 @@ describe("a failed lookup leaks no internal address", () => {
     metricsQuery.mockRejectedValue(ENVELOPE());
     const { container } = render(<PeersPanel />);
     const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toBe("Neighbor state could not be read: The service did not answer.");
+    expect(alert.textContent).toMatch(/switched on and did not answer\..* The service did not answer\.$/);
     expectNoInternals(container.textContent ?? "");
   });
 

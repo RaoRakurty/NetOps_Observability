@@ -71,6 +71,24 @@ type Config struct {
 	UpdatedBy string    `json:"updated_by,omitempty"`
 	UpdatedAt time.Time `json:"updated_at,omitempty"`
 
+	// ── the system-bundle schedule's deliberate STOP (2026-12-09) ───────────
+	//
+	// The bundle schedule is OFF on installs where the owner decided it should
+	// be (the lab: "a development lab, scheduled off-host backups are not
+	// required", 2026-09-04). The page could not tell that decision apart from
+	// "nobody ever set it up", so it rendered five red rows for one choice.
+	// When a PUT turns (or keeps) the schedule off WITH a reason, the reason is
+	// stored here with WHO made the decision (stamped from the token, §3a rule
+	// 2 — never from the body) and WHEN, and the coverage rows report
+	// schedule_state="off_by_choice": neutral, named, dated.
+	//
+	// Only ScheduleDisabledReason is read from a request body (it is the
+	// operator's own words, bounded and control-character-free); At and By are
+	// always the server's. Turning the schedule ON clears all three.
+	ScheduleDisabledAt     time.Time `json:"schedule_disabled_at,omitempty"`
+	ScheduleDisabledBy     string    `json:"schedule_disabled_by,omitempty"`
+	ScheduleDisabledReason string    `json:"schedule_disabled_reason,omitempty"`
+
 	// ── the OpenSearch snapshot-schedule INTENT (2026-09-03) ────────────────
 	//
 	// THE DEFECT THESE CLOSE, reproduced live on 2026-09-03T11:47Z:
@@ -247,10 +265,46 @@ func sanitizeConfig(in Config) (Config, error) {
 		}
 		out.RetainCount = &n
 	}
+	// The reason for a deliberate stop: the operator's words, bounded like every
+	// other free text on this surface. It means nothing while the schedule is
+	// on, so it is dropped there rather than stored as a contradiction.
+	reason := strings.TrimSpace(in.ScheduleDisabledReason)
+	if len(reason) > snapshotNoteMax || hasControlChar(reason) {
+		return out, errBadDisabledReason
+	}
+	if !out.ScheduleEnabled {
+		out.ScheduleDisabledReason = reason
+	}
 	if out.ScheduleCron == "" {
 		out.ScheduleCron = "30 2 * * *"
 	}
 	return out, nil
+}
+
+// carryScheduleStop decides the stored deliberate-stop record for one PUT.
+// `next` is the sanitized request (its reason is the only body-supplied part);
+// `prev` is the stored config. The rules:
+//   - schedule ON → no stop record;
+//   - OFF with a NEW reason → a fresh record, stamped with this caller and now;
+//   - OFF with the same reason, or none, while a record exists → kept as is
+//     (re-saving the destination is not a new decision, and must not re-stamp
+//     who made the old one);
+//   - OFF with no reason and no record → plain "off", which the page reports
+//     as not set up rather than as anyone's choice.
+func carryScheduleStop(next *Config, prev Config, actor string, now time.Time) {
+	switch {
+	case next.ScheduleEnabled:
+		next.ScheduleDisabledAt, next.ScheduleDisabledBy, next.ScheduleDisabledReason = time.Time{}, "", ""
+	case next.ScheduleDisabledReason != "" &&
+		(prev.ScheduleEnabled || prev.ScheduleDisabledBy == "" || next.ScheduleDisabledReason != prev.ScheduleDisabledReason):
+		next.ScheduleDisabledAt, next.ScheduleDisabledBy = now, actor
+	case !prev.ScheduleEnabled && prev.ScheduleDisabledBy != "":
+		next.ScheduleDisabledAt = prev.ScheduleDisabledAt
+		next.ScheduleDisabledBy = prev.ScheduleDisabledBy
+		next.ScheduleDisabledReason = prev.ScheduleDisabledReason
+	default:
+		next.ScheduleDisabledAt, next.ScheduleDisabledBy, next.ScheduleDisabledReason = time.Time{}, "", ""
+	}
 }
 
 // backupRetainMax bounds the stored bundle retention. It mirrors the snapshot
@@ -341,6 +395,7 @@ var (
 	errBadPushCommand      = jsonError("push_command must be an allowlisted transport (rsync, rclone, scp, aws, gsutil, b2, azcopy, cp, …) with bare flags only — no shell metacharacters")
 	errBadBackupCron       = jsonError("schedule_cron must be a 5-field cron expression using only digits and the operators * , - /")
 	errBadRetainCount      = jsonError("retain_count must be a whole number between 0 and 365 (0 keeps every bundle artifact — pruning off)")
+	errBadDisabledReason   = jsonError("schedule_disabled_reason must be at most 200 bytes and contain no control characters")
 )
 
 func validBackupRemote(u string) bool {

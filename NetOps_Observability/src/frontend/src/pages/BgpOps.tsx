@@ -16,7 +16,7 @@
 // THREE THINGS THAT CHANGED, AND ONE THAT DID NOT.
 //
 //  1. PLAIN LANGUAGE. Every heading is now a question a NOC admin actually
-//     asks — "Is BGP healthy?", "Sessions down or flapping", "Route changes",
+//     asks — "Is BGP healthy?", "Who carries your traffic", "Route changes",
 //     "Prefix origin problems", "What to do next". The protocol word (RPKI,
 //     ASPA, bogon, BMP, geofeed) is not gone; it moved to the section's
 //     secondary line and to the chip tooltips, where an engineer still finds it
@@ -36,7 +36,7 @@
 //
 //     Layout, top to bottom (each line is one grid ROW):
 //        health bar (pinned) · four KPI tiles
-//        what to do next          | sessions down or flapping
+//        what to do next          | who carries your traffic
 //        route changes .................................. (full width)
 //        how the internet reaches this prefix ........... (full width)
 //        prefixes you're watching | prefix origin problems
@@ -753,7 +753,9 @@ export default function BgpOps({ embedded = false }: { embedded?: boolean } = {}
           </ul>
         </Section>
 
-        {/* 3. sessions down or flapping (own routers) */}
+        {/* 3. who carries your traffic, and the BMP feed. The routers' own
+               polled sessions are the full-width table ABOVE this view
+               (BgpSessions.tsx, 2026-12-09). */}
         <Suspense fallback={<PanelFallback label="the sessions table" />}>
           <PeersPanel incidents={incidentList} />
         </Suspense>

@@ -403,7 +403,16 @@ the engine counts it and does not score it yet), IS-IS adjacency state (the `igp
 together with its OSPF twin on the SNMP side), and Nokia SR Linux memory. CPU and
 temperature stay SNMP-owned; per-AFI BGP prefixes and the four IS-IS DEPTH series
 (LSP count, SPF runs, area, adjacency hold) are canonical for VictoriaMetrics but
-are not RCA families, so they stop at the shaper.
+are not RCA families, so they stop at the shaper. Two allowlist rows are engine
+CONTEXT that no gnmic subscription produces today (significance PR 5b.1):
+`device_sysuptime` (SNMPv2-MIB sysUpTime, TimeTicks — the OSPF A4 check's restart
+grace learns a reload from it when the coldStart / warmStart trap was lost) and
+`device_ospf_nbr_adjacency_required` (1 = the neighbour needs a FULL adjacency,
+2 = it does not, RFC 2328 §10.4, decided by the SNMP collector from OSPF-MIB
+`ospfIfTable` + `ipAdEntNetMask`; absent when undecided). The engine reads both
+after its timestamp and tenant gates and scores neither. Rollout order: deploy
+the engine before the collector (an older engine would score sysUpTime as a
+resource level), roll the collector back first.
 
 Enable it with one line — `GNMIC_CONFIG_FILE=gnmic-correlation.yaml` — and read
 these constraints first:
@@ -470,7 +479,7 @@ Correlix keeps each syslog line twice in the same record: once parsed and once a
 - SNMP community strings are dropped before a line is stored (owner decision D1, tracker 387 (a)). The Vector aggregator, the last stage before Kafka, replaces the community with a token such as `snmp-community:dfWHXmZlCG-y` in `message`, `message_original`, the title, the summary and the user field, and marks the record `snmp_community_present: true`. So `message_original` is the frame as received **except for that token**. The token is a keyed fingerprint: the same community on the same tenant always gives the same token, so repeated sessions still group, but it can't be turned back into the community. Two kinds of line are covered:
   - lines whose **shape** proves a community: ConfD opening a session `via snmp` or refusing a request, net-snmp's `bad community name:`, Junos's `unknown community name (…)`, and a logged `snmp-server community …` / `set snmp community …` command. Replaced always, whatever the value.
   - ConfD's `assigned to groups` and `terminated session` lines, which look exactly like a person's session: the user is replaced only when it **is** one of the communities configured in Correlix (or retired from it), matched on the line's own tenant. A community Correlix was never told about stays in those two lines, and the read-path mask below doesn't know it either. A value shorter than four characters is never matched, the same rule the read-path mask uses.
-- As a second layer, configured community strings are also masked whenever a line is read: in Logs, exports, the pipeline debugger and Iris.
+- As a second layer, configured community strings are also masked whenever a line is read: in Logs, exports and Iris.
 - Records stored before this change still hold the community. The change does not rewrite indices. To remove old ones, let them age out (`OPENSEARCH_LOG_RETENTION_DAYS`), or delete the older `netops-syslog-*` daily indices. Only do that when you no longer need those records: they are your only copy.
 - Usernames in audit lines are kept, because security attribution needs them (D7). Reading them needs the explore read permission, every search and export is written to the audit trail, and an exported file says it is outside the platform's access control and retention. A queued export file is deleted after `EXPORT_ARTIFACT_RETENTION`, 24 hours by default.
 

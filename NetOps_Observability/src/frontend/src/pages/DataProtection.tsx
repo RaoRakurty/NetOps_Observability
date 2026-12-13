@@ -1,72 +1,46 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Correlix
 
-// DataProtection.tsx — the Correlix backup & recovery console.
+// DataProtection.tsx — Platform → Security → Data Protection.
 //
-// THE PAGE ANSWERS ONE QUESTION, AT THE TOP, IN PLAIN WORDS:
+// REBUILT 2026-12-09 (owner: "Page has lots of drill failed and red text. Not
+// sure how to read. It looks so raw. It should be aligned with an enhanced UI
+// and make sure all the items make sense."). The page is now a STATUS PAGE:
 //
-//     "Can this appliance be recovered, and how much would be lost?"
+//   1. HEADLINE   — Protected / At risk / Not protected / Off by choice, in one
+//                   sentence, with ONE primary button.
+//   2. SETUP      — while the appliance has never been backed up, three
+//                   numbered steps: destination, daily backup, test restore.
+//   3. STATUS     — three rows, not seven: the appliance backup (settings,
+//                   flows, metrics and secrets travel in it, shown as chips),
+//                   log & event search copies, and device configurations.
+//                   Columns: last good copy · age against its target · last
+//                   test restore · where it is kept · the next step.
+//   4. SETTINGS   — the three switches, each one line with an Edit button.
+//   5. RESTORE… and ACTIVITY — behind disclosures; repeated attempts of the
+//                   same thing read as one entry.
 //
-// Owner direction, 2026-09-08, verbatim: "Can you revise Data Protection page
-// and clean up the jargon, and bring that to PROD level page. It's looking too
-// messy and not clear about the goal of the page."
+// THE STATES ARE THE SERVER'S, THE WORDS ARE OURS. Every cell comes from a
+// closed code the api decides (copy_state, verify_state, schedule_state,
+// where); dataProtection.model.ts maps each code to one fixed word and colour.
+// Red means exactly one thing — something failed — and a test restore that
+// could not run, or had nothing fair to compare with, is amber, never red.
 //
-// WHAT THAT CHANGED. The console used to open with five peer sections — a
-// posture hero, a nine-column coverage matrix, a seventy-row footprint table, a
-// restore-point grid, two policy forms and an audit feed — every one of them at
-// the same visual weight. All of it was true; none of it was an answer. The
-// page now leads with the ANSWER CARD (recoverable · last good copy · what an
-// outage right now would cost · last drill · the one action that matters), and
-// everything else is arranged behind three plain headings:
-//
-//   PROTECT  — what is copied, when, and for how long. One short table
-//              (store · copied · last copy · kept for), the schedule and the
-//              retention as two editable lines, and whether a copy exists
-//              anywhere but this host.
-//   RECOVER  — restore from a copy, prove a copy with a drill, and the drill
-//              history. The restore-point grid and the audit trail moved behind
-//              disclosures: they are evidence, not the answer.
-//   STORAGE  — bytes on disk, measured. Collapsed, because a footprint is a
-//              capacity question, not a recovery one.
-//
-// NOTHING WAS DELETED FROM THE CONTRACT. The nine-column matrix, the
-// recovery-point objectives, the destination classes, the immutability and
-// encryption badges, the external host jobs, the operations ring capacity and
-// the applier's ownership are all still rendered — one disclosure down, where
-// an operator goes when the short answer is not enough.
-//
-// THE HONESTY RULE IS STILL THE PRODUCT. The server encodes an unmeasured value
-// as null plus a sibling `*_detail`; `measured()` in dataProtection.model.ts is
-// the only door those come through, and nothing here turns an absent value into
-// a 0, a dash or a green tick. "Not measured" (nobody looked) stays visually
-// distinct from "Never" (we looked, and it has not happened). And the answer is
-// never green from nothing: an unreadable coverage table reads Unknown, and
-// Recoverable: Yes requires a restore somebody actually proved.
-//
-// WORDS. Headings are one or two words; a card carries at most one short note;
-// no chip or heading speaks engine ("snapshot repository", "ring", "applier",
-// "restorability") — those live in ai/skills/explain/backup.*.md behind the
-// `(i)`. The destructive-path text (in-place restore, delete) is UNCHANGED and
-// stays on screen in full: a consequence you must read before typing a
-// confirmation is not an explanation, it is part of the action.
-//
-// GATING. Every route behind this page is platform-global and
-// requirePlatformAdmin on the server. A tenant admin sees the answer read-only
-// and is told why the controls are absent, rather than buttons that 403.
+// Storage (bytes on disk) moved to Platform → Tools → Stack Health (owner
+// decision D2). Every route behind this page is platform-global and
+// requirePlatformAdmin on the server, and the page is only reachable from the
+// platform menu.
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   api,
-  type BackupCoverageView,
   type BackupConfig,
+  type BackupCoverageView,
   type BackupOperation,
-  type EngineCoverage,
   type SnapshotListView,
+  type SnapshotPolicy,
   type SnapshotRestoreRequest,
   type SnapshotView,
-  type SnapshotPolicy,
-  type StorageMeasuredReport,
-  type StorageReading,
 } from "../services/api";
 import { useAuth } from "../hooks/useAuth";
 import Icon from "../components/Icon";
@@ -75,74 +49,57 @@ import { Modal } from "../components/ui";
 import Wizard, { type WizardStep } from "../components/Wizard";
 import { operatorError } from "../lib/errors";
 import AskIris from "../components/AskIris";
+import { PageHeader } from "../components/kit";
 import {
   BACKUP_DOC,
   DEFAULT_RESTORE_PREFIX,
+  actorLabel,
   confirmMatches,
-  compressionRatio,
-  copyStoreWord,
-  coverageLabel,
-  coverageTone,
-  drillTone,
-  drillWord,
-  engineLabel,
-  fmtAgo,
-  fmtBytes,
+  fmtAgoWords,
   fmtDuration,
-  fmtRatio,
   fmtUntil,
-  headroom,
-  isDrill,
-  isExternal,
+  groupActivity,
+  headline,
+  headlineLabel,
+  headlineTone,
   isRestorable,
-  keptForText,
-  lastGoodCopy,
-  lastProvenRestore,
+  isRestoreTest,
   lossWindow,
   lossWindowText,
   measured,
-  measuredTotalLabel,
-  nextAction,
   notMeasuredText,
-  offHostState,
+  offByChoiceSentence,
   operationLabel,
-  operationTone,
+  operationStatus,
+  parseRetention,
   policyRetentionWords,
   prefixUsable,
-  recoverability,
-  recoverableLabel,
+  protectionRows,
   repositoryAdvice,
   repositoryStateFrom,
-  restorableVerdict,
   restorePreview,
-  rpoVerdict,
+  retentionHint,
+  scheduleStateWord,
   scheduleWords,
-  scopeLabel,
+  setupSteps,
   shardSummary,
   snapshotStateLabel,
   snapshotTone,
-  parseRetention,
-  retentionHint,
-  sortedEngines,
-  storeLabel,
-  targetMeaning,
-  unmeasuredBytesText,
+  snapshotVerifyState,
   verifyEvidence,
-  type Measured,
-  type NextAction,
-  type RepositoryState,
+  verifyStatus,
+  type NextStep,
+  type NextStepKind,
+  type ProtectionRow,
+  type Status,
   type Tone,
 } from "./dataProtection.model";
 
-import { PageHeader } from "../components/kit";
 /** How often a running operation's progress is re-read. */
 const OP_POLL_MS = 2000;
-
-/** Rows shown before the operator asks for the rest (the ShowAll convention). */
+/** Rows shown before the operator asks for the rest. */
 const ACTIVITY_CAP = 8;
-const DRILL_CAP = 4;
 const INDEX_CAP = 12;
-const STORE_CAP = 12;
 
 // ── panel plumbing ──────────────────────────────────────────────────────────
 
@@ -150,13 +107,10 @@ type Panel<T> = { data: T | null; error: string | null; loading: boolean };
 
 /**
  * One independent read. Each panel owns its own failure so a dead activity feed
- * never blanks the restore points, and the failure is an operator sentence.
+ * never blanks the status table, and the failure is an operator sentence.
  */
 function usePanel<T>(read: () => Promise<T>, fallback: string, key = ""): [Panel<T>, () => void] {
   const [state, setState] = useState<Panel<T>>({ data: null, error: null, loading: true });
-  // The reader is held in a ref so a fresh closure each render does not re-fetch;
-  // `key` is the ONLY thing that re-reads on its own, and it names the query
-  // (a changed query is a different read, a re-rendered parent is not).
   const readRef = useRef(read);
   readRef.current = read;
   const reload = useCallback(() => {
@@ -170,77 +124,28 @@ function usePanel<T>(read: () => Promise<T>, fallback: string, key = ""): [Panel
   return [state, reload];
 }
 
-/** Keeps a long list to its first `n` rows until the operator asks for more. */
-function useCap<T>(items: readonly T[], n: number) {
-  const [expanded, setExpanded] = useState(false);
-  const rows = useMemo(() => (expanded ? [...items] : items.slice(0, n)), [items, n, expanded]);
-  return { rows, hidden: Math.max(0, items.length - rows.length), expanded, toggle: () => setExpanded((v) => !v) };
-}
-
-function ShowAll<T>({ cap, noun }: { cap: ReturnType<typeof useCap<T>>; noun: string }) {
-  if (cap.hidden === 0 && !cap.expanded) return null;
-  return (
-    <button type="button" className="dp-more" onClick={cap.toggle}>
-      {cap.expanded ? `Show fewer ${noun}` : `Show all ${cap.hidden + cap.rows.length} ${noun}`}
-    </button>
-  );
-}
-
 // ── presentation primitives ─────────────────────────────────────────────────
 
 function Pill({ tone, children, title }: { tone: Tone; children: ReactNode; title?: string }) {
   return <span className={`dp-pill dp-${tone}`} title={title}>{children}</span>;
 }
 
-/** A section of the console: a landmark, a stable id, and its own header. */
-function Section({ id, title, note, topic, actions, children }: {
-  id: string; title: string; note?: string;
-  /** The authored explanation for this section (ai/skills/explain/<topic>.md). */
-  topic?: string;
-  actions?: ReactNode; children: ReactNode;
-}) {
-  return (
-    <section className="dp-sec" data-section={id} role="region" aria-label={title}>
-      <div className="dp-sec-hd">
-        <h2>{title}</h2>
-        {note && <span className="dp-sec-note">{note}</span>}
-        {topic && <AskIris topic={topic} label={title} />}
-        <span className="dp-sp" />
-        {actions}
-      </div>
-      <div className="dp-sec-bd">{children}</div>
-    </section>
-  );
+/** A status cell: one fixed word in one fixed colour. */
+function StatusPill({ s, title }: { s: Status; title?: string }) {
+  return <Pill tone={s.tone} title={title}>{s.word}</Pill>;
 }
 
-/**
- * Renders a measured value, or the reason it is absent. This is the only way a
- * nullable contract value reaches the screen — there is deliberately no
- * formatter that takes a bare nullable number.
- */
-function Value<T>({ m, render }: { m: Measured<T>; render: (v: T) => ReactNode }) {
-  if (!m.measured) return <span className="dp-unmeasured">{notMeasuredText(m.reason)}</span>;
-  return <>{render(m.value)}</>;
-}
-
-/** An honest state: what is wrong, the exact next action, and the procedure. */
-function HonestState({ tone, headline, remedy, topic, doc }: {
-  tone: Tone; headline: string; remedy: string;
-  /** Where the reasoning went when the remedy was cut to one sentence. */
-  topic?: string;
-  doc?: string;
+/** An honest note: what is wrong and the next action. */
+function Note({ tone, headline: head, children, doc }: {
+  tone: Tone; headline: string; children?: ReactNode; doc?: string;
 }) {
   return (
     <div className={`dp-honest dp-${tone}`} role="note">
-      <strong>{headline}</strong>
-      <span>
-        {remedy}
-        {topic && <AskIris topic={topic} label={headline} />}
-      </span>
+      <strong>{head}</strong>
+      {children && <span>{children}</span>}
       {doc && (
         <a className="dp-doclink" href={doc} target="_blank" rel="noopener noreferrer">
-          Back up and restore procedure
-          <Icon name="external" size={12} />
+          Backup and restore guide <Icon name="external" size={14} />
         </a>
       )}
     </div>
@@ -260,170 +165,150 @@ function PanelError({ text, onRetry }: { text: string; onRetry: () => void }) {
   );
 }
 
-/** One labelled fact in the answer card or on an editable line. */
-function Fact({ label, topic, children }: { label: string; topic?: string; children: ReactNode }) {
-  return (
-    <div className="dp-fact">
-      <span className="dp-fact-k">
-        {label}
-        {topic && <AskIris topic={topic} label={label} />}
-      </span>
-      <span className="dp-fact-v">{children}</span>
-    </div>
-  );
-}
-
-// ── 1 · the answer ──────────────────────────────────────────────────────────
-
-/**
- * The whole point of the page, in one card.
- *
- * Every value comes from the contract the other sections render — nothing here
- * is a second opinion. An absent value reads "not measured — <reason>", and the
- * verdict is Unknown rather than green whenever the facts behind it are missing.
- */
-function AnswerCard({ coverage, repoState, now, action, onAct, canAct, busy }: {
-  coverage: BackupCoverageView | null;
-  repoState: RepositoryState;
-  now: number;
-  action: NextAction;
-  onAct: () => void;
-  /** False = the action mutates and this caller may not. Never a button that 403s. */
-  canAct: boolean;
-  busy: boolean;
+/** A section: a landmark, a stable id, a heading and its actions. */
+function Section({ id, title, topic, actions, children }: {
+  id: string; title: string; topic?: string; actions?: ReactNode; children: ReactNode;
 }) {
-  const rec = recoverability(coverage, repoState);
-  const copy = lastGoodCopy(coverage);
-  const lose = lossWindow(coverage);
-  const proven = lastProvenRestore(coverage);
-
   return (
-    <section className={`dp-answer dp-${rec.tone}`} data-section="answer" role="region" aria-label="Recovery">
-      <p className="dp-answer-q">Can this appliance be recovered, and how much would be lost?</p>
-      <div className="dp-answer-hd">
-        <span className="dp-answer-k">
-          Recoverable
-          <AskIris topic="backup.recoverable" label="Recoverable" />
-        </span>
-        <span className="dp-answer-v" data-state={rec.state}>{recoverableLabel(rec.state)}</span>
+    <section className="dp-sec" data-section={id} role="region" aria-label={title}>
+      <div className="dp-sec-hd">
+        <h2>{title}</h2>
+        {topic && <AskIris topic={topic} label={title} />}
         <span className="dp-sp" />
-        {canAct && (
-          <button type="button" className="btn accent dp-do" onClick={onAct} disabled={busy}>
-            {busy ? "Working…" : action.label}
-          </button>
-        )}
+        {actions}
       </div>
-      <p className="dp-answer-why">{rec.reason}</p>
-
-      <div className="dp-facts">
-        <Fact label="Last good copy">
-          <Value
-            m={copy}
-            render={(v) => (
-              <>
-                <span className="mono">{fmtAgo(v.at, now) ?? v.at}</span>
-                <span className="dp-fine"> · {v.engine}</span>
-              </>
-            )}
-          />
-        </Fact>
-        <Fact label="Would lose" topic="backup.loss-window">
-          <Value
-            m={lose}
-            render={(v) => (
-              <>
-                <span className="mono">{lossWindowText(v)}</span>
-                <span className="dp-fine"> · {v.engine}</span>
-              </>
-            )}
-          />
-        </Fact>
-        <Fact label="Last drill" topic="backup.proven-restore">
-          {proven.measured ? (
-            <>
-              <Pill tone="good">Drill passed</Pill>{" "}
-              <span className="mono">{fmtAgo(proven.value.at, now) ?? proven.value.at}</span>
-            </>
-          ) : (
-            <Pill tone="warn" title={proven.reason}>Never</Pill>
-          )}
-        </Fact>
-      </div>
+      <div className="dp-sec-bd">{children}</div>
     </section>
   );
 }
 
-// ── 2 · protect ─────────────────────────────────────────────────────────────
+// ── 1 · headline ────────────────────────────────────────────────────────────
 
-/**
- * Absence in the SHORT table. The reason is a server sentence and is often a
- * paragraph — printing it in a four-column table is what made this page a wall
- * of text. It is carried here on hover and IN FULL, unabridged, one disclosure
- * down in the per-store matrix. Nothing is invented and nothing becomes a zero;
- * only the paragraph moves.
- */
-function ShortAbsence({ reason }: { reason: string }) {
-  return <span className="dp-unmeasured" title={notMeasuredText(reason)}>Not measured</span>;
+function HeadlineCard({ rows, coverageRead, coverage, repo, onAct, canAct, busy }: {
+  rows: ProtectionRow[];
+  coverageRead: boolean;
+  coverage: BackupCoverageView | null;
+  repo: ReturnType<typeof repositoryStateFrom>;
+  onAct: (s: NextStep) => void;
+  canAct: boolean;
+  busy: boolean;
+}) {
+  const head = headline(rows, coverageRead, repo);
+  const lose = lossWindow(coverage);
+  return (
+    <section className={`dp-answer dp-${headlineTone(head.state)}`} data-section="headline" role="region" aria-label="Protection status">
+      <div className="dp-answer-hd">
+        <span className="dp-answer-v" data-state={head.state}>{headlineLabel(head.state)}</span>
+        <AskIris topic="backup.posture" label="Protection status" />
+        <span className="dp-sp" />
+        {canAct && head.action && (
+          <button type="button" className="btn accent dp-do" onClick={() => onAct(head.action as NextStep)} disabled={busy}>
+            {busy ? "Working…" : head.action.label}
+          </button>
+        )}
+      </div>
+      <p className="dp-answer-why">{head.reason}</p>
+      {lose.measured && (
+        <p className="dp-answer-loss">
+          If this host were lost now, you would lose: <strong>{lossWindowText(lose.value)}</strong>
+          <AskIris topic="backup.loss-window" label="Would lose" />
+        </p>
+      )}
+    </section>
+  );
 }
 
-/** The short table: what is copied, when it last was, and how long it is kept. */
-function ProtectTable({ engines, now }: { engines: readonly EngineCoverage[]; now: number }) {
-  const rows = useMemo(() => sortedEngines(engines), [engines]);
+// ── 2 · first-time setup ────────────────────────────────────────────────────
+
+function SetupCard({ rows, cfg, onStep, canAct }: {
+  rows: ProtectionRow[]; cfg: BackupConfig | null | undefined;
+  onStep: (s: NextStep) => void; canAct: boolean;
+}) {
+  const steps = setupSteps(rows, cfg);
+  if (!steps) return null;
+  const firstOpen = steps.find((s) => !s.done)?.n;
+  return (
+    <section className="dp-sec dp-setup" data-section="setup" role="region" aria-label="Set up backups">
+      <div className="dp-sec-hd"><h2>Set up backups</h2></div>
+      <ol className="dp-steps">
+        {steps.map((s) => (
+          <li key={s.n} className={s.done ? "is-done" : s.n === firstOpen ? "is-next" : undefined}>
+            <span className="dp-step-n" aria-hidden="true">{s.done ? <Icon name="badge-check" size={16} /> : s.n}</span>
+            <span className="dp-step-t">{s.title}</span>
+            {s.done ? (
+              <span className="dp-step-done">Done</span>
+            ) : canAct && s.n === firstOpen ? (
+              <button type="button" className="btn sm accent" onClick={() => onStep(s.action)}>{s.action.label}</button>
+            ) : null}
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+// ── 3 · status ──────────────────────────────────────────────────────────────
+
+function StatusTable({ rows, onStep, canAct }: {
+  rows: ProtectionRow[]; onStep: (s: NextStep) => void; canAct: boolean;
+}) {
   if (rows.length === 0) {
-    return (
-      <HonestState
-        tone="warn"
-        headline="Nothing was listed to protect."
-        remedy="Read it again; if the list stays empty, the data-protection service is not answering."
-        doc={BACKUP_DOC}
-      />
-    );
+    return <Note tone="warn" headline="Nothing was reported to protect.">Read the page again; if it stays empty, the backup service is not answering.</Note>;
   }
   return (
     <div className="dp-tblwrap">
-      <table className="dp-tbl" aria-label="What is copied">
+      <table className="dp-tbl dp-status" aria-label="What is protected">
         <thead>
           <tr>
-            <th scope="col">Store</th>
-            <th scope="col">Copied</th>
-            <th scope="col">Last copy</th>
-            <th scope="col">Kept for</th>
+            <th scope="col">What</th>
+            <th scope="col">Last good copy</th>
+            <th scope="col">Age against target</th>
+            <th scope="col">Last test restore</th>
+            <th scope="col">Where kept</th>
+            <th scope="col">Next step</th>
           </tr>
         </thead>
         <tbody>
-          {rows.map((e) => {
-            const kept = keptForText(e.retention);
-            return (
-              <tr key={e.id} className={e.covered === "not_applicable" ? "dp-row-na" : undefined}>
-                <th scope="row">{engineLabel(e)}</th>
-                <td>
-                  <Pill tone={coverageTone(e.covered)} title={e.covered_reason}>{coverageLabel(e.covered)}</Pill>
-                </td>
-                <td>
-                  {e.covered === "not_applicable" ? (
-                    <span className="dp-fine">{e.covered_reason}</span>
-                  ) : e.last_success_at ? (
-                    <span className="mono">{fmtAgo(e.last_success_at, now) ?? e.last_success_at}</span>
-                  ) : (
-                    <Pill tone="bad" title={e.covered_reason}>Not copied yet</Pill>
-                  )}
-                </td>
-                <td>
-                  {kept.measured
-                    ? <span>{kept.value}</span>
-                    : <ShortAbsence reason={kept.reason} />}
-                </td>
-              </tr>
-            );
-          })}
+          {rows.map((r) => (
+            <tr key={r.id} data-row={r.id}>
+              <th scope="row">
+                <span className="dp-row-name">{r.label}</span>
+                {r.chips.length > 0 && (
+                  <span className="dp-chips" aria-label="What this backup holds">
+                    {r.chips.map((c) => (
+                      <span key={c.id} className={`dp-chip dp-${c.status.tone}`} title={`${c.label}: ${c.status.word}`}>
+                        {c.label}{c.status.tone === "warn" || c.status.tone === "bad" ? ` · ${c.status.word}` : ""}
+                      </span>
+                    ))}
+                  </span>
+                )}
+                {r.offByChoice && (
+                  <span className="dp-row-sub">Off by choice</span>
+                )}
+                {r.note && <span className="dp-row-sub">{r.note}</span>}
+              </th>
+              <td><StatusPill s={r.copy} /></td>
+              <td><span className={`dp-age dp-${r.age.tone}`}>{r.age.word}</span></td>
+              <td><StatusPill s={r.test} /></td>
+              <td><StatusPill s={r.where} /></td>
+              <td>
+                {r.next.kind === "none" || !canAct ? (
+                  <span className="dp-fine">{r.next.kind === "none" ? r.next.label : "—"}</span>
+                ) : (
+                  <button type="button" className="btn sm" onClick={() => onStep(r.next)}>{r.next.label}</button>
+                )}
+              </td>
+            </tr>
+          ))}
         </tbody>
       </table>
     </div>
   );
 }
 
-/** One editable line: a plain sentence, and the control that changes it. */
-function Line({ label, topic, value, onEdit, canEdit }: {
+// ── 4 · settings ────────────────────────────────────────────────────────────
+
+function SettingLine({ label, topic, value, onEdit, canEdit }: {
   label: string; topic?: string; value: ReactNode; onEdit: () => void; canEdit: boolean;
 }) {
   return (
@@ -438,382 +323,59 @@ function Line({ label, topic, value, onEdit, canEdit }: {
   );
 }
 
-/**
- * Everything the short table demoted, one disclosure down: the full matrix, the
- * recovery-point objectives, the destination classes and the host jobs this
- * page does not govern. Closed by default — this is evidence, not the answer.
- */
-function ProtectDetails({ coverage, repoState, list, now, open, onToggle, anchor }: {
-  coverage: BackupCoverageView;
-  repoState: RepositoryState;
-  list: SnapshotListView | null;
-  now: number;
-  open: boolean;
-  onToggle: (v: boolean) => void;
-  /** A mutable box, not a `ref=` prop: the parent scrolls to it after "Fix …". */
-  anchor: { current: HTMLDetailsElement | null };
-}) {
-  const rows = useMemo(() => sortedEngines(coverage.engines), [coverage.engines]);
-  const rpoRows = rows.filter((e) => e.covered !== "not_applicable");
-  const space = headroom(list?.repository);
-  return (
-    <details
-      className="dp-details" open={open}
-      ref={(el) => { anchor.current = el; }}
-      onToggle={(ev) => onToggle((ev.currentTarget as HTMLDetailsElement).open)}
-    >
-      <summary>Per-store details</summary>
+// ── host-side help ──────────────────────────────────────────────────────────
 
-      <ul className="dp-kv">
-        <li>
-          <span>Copy store</span>
-          <Pill tone={repoState === "ok" ? "good" : repoState === "unverified" ? "warn" : "bad"}>
-            {copyStoreWord(repoState)}
-          </Pill>
-          {list?.repository && (
-            <span className="dp-fine">
-              {list.repository.name}
-              {list.repository.location ? ` · ${list.repository.location}` : ""}
-            </span>
-          )}
-          <AskIris topic="backup.repository" label="Copy store" />
-        </li>
-        <li>
-          <span>Free space</span>
-          <Value
-            m={space}
-            render={(v) => (
-              <span className="mono">
-                {fmtBytes(v.free)} free of {fmtBytes(v.total)} ({v.freePct.toFixed(0)}%)
-              </span>
-            )}
-          />
-        </li>
-      </ul>
+const HOST_HELP: Partial<Record<NextStepKind, { title: string; body: string[] }>> = {
+  install_applier: {
+    title: "Let the host run the daily backup",
+    body: [
+      "The daily backup is switched on here, but nothing on the host is putting it into effect.",
+      "Re-run the installer on the host and answer yes when it offers to run the daily backup. This page shows it as running within a few minutes.",
+    ],
+  },
+  check_applier: {
+    title: "The host could not apply the backup settings",
+    body: [
+      "The host tried to put the daily backup into effect and could not.",
+      "Check that the destination is reachable from the host and that the installer's folder is writable, then save the settings here again.",
+    ],
+  },
+  host_test: {
+    title: "Run a test restore of the appliance backup",
+    body: [
+      "A test restore of the appliance backup runs on the host: it restores the newest backup into throwaway copies of each store and checks every one.",
+      "The backup guide has the one command to run. The result appears on this page when it finishes.",
+    ],
+  },
+  see_failure: {
+    title: "The last appliance backup failed",
+    body: [
+      "The backup log on the host says which part failed and why. The backup guide lists the usual causes.",
+      "Once fixed, the next scheduled backup clears this.",
+    ],
+  },
+  check_logins: {
+    title: "Some device configurations are not being captured",
+    body: [
+      "The newest capture failed for some devices — usually a device login that no longer works.",
+      "Open Infrastructure → Devices: each device shows why its last capture failed.",
+    ],
+  },
+};
 
-      <div className="dp-tblwrap">
-        <table className="dp-tbl" aria-label="Protection coverage by store">
-          <thead>
-            <tr>
-              <th scope="col">Store</th>
-              <th scope="col">Copied</th>
-              <th scope="col">Schedule</th>
-              <th scope="col">Last attempt</th>
-              <th scope="col">Last success</th>
-              <th scope="col">Last proved</th>
-              <th scope="col" className="num">Size</th>
-              <th scope="col">Kept for</th>
-              <th scope="col">Where it lands</th>
-            </tr>
-          </thead>
-          <tbody>{rows.map((e) => <CoverageRow key={e.id} e={e} now={now} />)}</tbody>
-        </table>
-      </div>
-
-      <h3 className="dp-sub-h">
-        Recovery point
-        <AskIris topic="backup.recovery-point" label="Recovery point" />
-      </h3>
-      {rpoRows.length === 0 ? (
-        <span className="dp-unmeasured">{notMeasuredText("the coverage table reported no stores")}</span>
-      ) : (
-        <ul className="dp-rpo-list">
-          {rpoRows.map((e) => {
-            const v = rpoVerdict(e);
-            return (
-              <li key={e.id} className="dp-rpo-item">
-                <span className="dp-rpo-name">{engineLabel(e)}</span>
-                {v.state === "unmeasured" ? (
-                  <span className="dp-unmeasured">{notMeasuredText(v.reason)}</span>
-                ) : v.state === "achieved_only" ? (
-                  <Pill tone="muted" title={v.reason}>{v.text} · objective not set</Pill>
-                ) : (
-                  <Pill tone={v.state === "met" ? "good" : "warn"}>
-                    {v.state === "met" ? "Objective met" : "Objective missed"} · {v.text}
-                  </Pill>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      )}
-
-      <h3 className="dp-sub-h">
-        Outside jobs
-        <AskIris topic="backup.external-job" label="Outside jobs" />
-      </h3>
-      {coverage.external.length === 0 ? (
-        <span className="dp-fine">None reported.</span>
-      ) : (
-        <ul className="dp-feed">
-          {coverage.external.map((x) => (
-            <li key={`${x.source}:${x.name}`}>
-              <span className="dp-feed-a">{x.name}</span>
-              <span className="dp-fine">{x.source}{x.schedule ? ` · ${x.schedule}` : ""}</span>
-              <span className="dp-fine">{x.detail}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-      {coverage.detail && <p className="dp-fine">{coverage.detail}</p>}
-    </details>
-  );
-}
-
-function BoolBadge({ on, onLabel, offLabel, detail }: {
-  on: boolean | null | undefined; onLabel: string; offLabel: string; detail?: string;
-}) {
-  const m = measured(on, detail);
-  if (!m.measured) return <span className="dp-unmeasured">{notMeasuredText(m.reason)}</span>;
-  return <Pill tone={m.value ? "good" : "muted"} title={detail}>{m.value ? onLabel : offLabel}</Pill>;
-}
-
-function CoverageRow({ e, now }: { e: EngineCoverage; now: number }) {
-  const label = engineLabel(e);
-  if (e.covered === "not_applicable") {
-    return (
-      <tr className="dp-row-na">
-        <th scope="row">{label}</th>
-        <td colSpan={8} className="dp-na">
-          <Pill tone="muted">{coverageLabel(e.covered)}</Pill> {e.covered_reason}
-        </td>
-      </tr>
-    );
-  }
-  const schedule = measured(e.schedule, e.detail || e.covered_reason);
-  const attempt = measured(e.last_attempt, e.detail || "no attempt has been recorded for this store");
-  const verified = measured(e.last_verified, e.detail || "no restore has been proved for this store");
-  const size = measured(e.size_bytes, e.size_detail);
-  const kept = keptForText(e.retention);
-
-  return (
-    <tr>
-      <th scope="row">
-        {label}
-        {isExternal(e) && (
-          <span className="dp-fine dp-block" title={e.schedule?.detail}>
-            External{e.schedule?.detail ? ` — ${e.schedule.detail}` : ""}
-          </span>
-        )}
-      </th>
-      <td>
-        <Pill tone={coverageTone(e.covered)} title={e.covered_reason}>{coverageLabel(e.covered)}</Pill>
-        <span className="dp-fine dp-block">{e.covered_reason}</span>
-      </td>
-      <td>
-        <Value
-          m={schedule}
-          render={(v) => (
-            <>
-              <span>{scheduleWords(v.cron, v.timezone) ?? <span className="mono">{v.cron || "no schedule expression"}</span>}</span>
-              {!v.enabled && <span className="dp-fine dp-block">off — {v.detail}</span>}
-            </>
-          )}
-        />
-      </td>
-      <td>
-        <Value
-          m={attempt}
-          render={(v) => (
-            <>
-              <Pill tone={v.result === "success" || v.result === "pass" ? "good" : v.result === "partial" ? "warn" : "bad"}>
-                {v.result}
-              </Pill>{" "}
-              <span className="mono">{fmtAgo(v.at, now) ?? v.at}</span>
-              {v.detail && v.result !== "success" ? <span className="dp-fine dp-block">{v.detail}</span> : null}
-            </>
-          )}
-        />
-      </td>
-      <td>
-        {e.last_success_at
-          ? <span className="mono">{fmtAgo(e.last_success_at, now) ?? e.last_success_at}</span>
-          : <Pill tone="bad" title={e.covered_reason}>Never succeeded</Pill>}
-      </td>
-      <td>
-        <Value
-          m={verified}
-          render={(v) => (
-            <>
-              <Pill tone={v.result === "pass" || v.result === "success" ? "good" : "bad"}>
-                {v.result === "pass" || v.result === "success" ? "Drill passed" : "Drill failed"}
-              </Pill>{" "}
-              <span className="mono">{fmtAgo(v.at, now) ?? v.at}</span>
-            </>
-          )}
-        />
-      </td>
-      <td className="num"><Value m={size} render={(v) => fmtBytes(v)} /></td>
-      <td><Value m={kept} render={(v) => <span>{v}</span>} /></td>
-      <td>
-        <Pill tone={e.target.kind === "none" ? "bad" : e.target.kind === "local" ? "warn" : "good"}
-              title={targetMeaning(e.target.kind)}>
-          {e.target.kind}
-        </Pill>
-        {e.target.location ? <span className="dp-fine dp-block">{e.target.location}</span> : null}
-        <span className="dp-badges">
-          <BoolBadge on={e.target.immutable} onLabel="Immutable" offLabel="Mutable" detail={e.target.immutable_detail} />
-          <BoolBadge on={e.target.encrypted} onLabel="Encrypted" offLabel="Not encrypted" detail={e.target.encrypted_detail} />
-        </span>
-      </td>
-    </tr>
-  );
-}
-
-// ── 4 · storage ─────────────────────────────────────────────────────────────
-//
-// Every storage number this platform published until 2026-09-06 was DERIVED — a
-// row rate times an assumed bytes-per-row. This section is the other kind: each
-// figure was read back from the store that owns the bytes, and each row carries
-// the query it came from and the moment it was taken. A store nobody could weigh
-// keeps the same contract as the rest of the page: the reason, in words, never a
-// zero. It is collapsed because a footprint is a capacity question, not a
-// recovery one.
-
-/** One store's size, or the sentence explaining why there is not one. */
-function ReadingSize({ r }: { r: StorageReading }) {
-  const m = measured(r.bytes_on_disk, r.detail);
-  if (!m.measured) return <span className="dp-unmeasured">{unmeasuredBytesText(r.detail)}</span>;
-  return <span className="mono">{fmtBytes(m.value)}</span>;
-}
-
-/** Where the bytes are inside one store, with the MEASURED ratio where it exists. */
-function ComponentBreakdown({ r }: { r: StorageReading }) {
-  const comps = r.components ?? [];
-  if (comps.length === 0) return null;
-  return (
-    <details className="dp-details">
-      <summary>Where the bytes are · {comps.length} largest</summary>
-      <ul className="dp-parts">
-        {comps.map((c) => {
-          const ratio = compressionRatio(c);
-          return (
-            <li key={c.name} className="dp-part">
-              <span className="dp-part-n mono">{c.name}</span>
-              <span className="mono">{fmtBytes(c.bytes_on_disk)}</span>
-              {c.rows !== null && <span className="dp-fine">{c.rows} rows</span>}
-              {ratio !== null && <span className="dp-fine">{fmtRatio(ratio)} (measured)</span>}
-            </li>
-          );
-        })}
-      </ul>
-    </details>
-  );
-}
-
-function StorageRow({ r, now }: { r: StorageReading; now: number }) {
-  const taken = fmtAgo(r.sampled_at, now) ?? r.sampled_at;
-  const isMeasured = r.bytes_on_disk !== null && r.bytes_on_disk !== undefined;
-  return (
-    <>
-      <tr>
-        <th scope="row">{storeLabel(r.store)}</th>
-        <td>{scopeLabel(r.scope)}</td>
-        <td className="num"><ReadingSize r={r} /></td>
-        <td>
-          <span className="mono">{taken}</span>
-          {isMeasured && r.detail ? <span className="dp-fine dp-block">{r.detail}</span> : null}
-        </td>
-        <td>
-          {r.source
-            ? <span className="dp-audit">{r.source}</span>
-            : <span className="dp-unmeasured">{notMeasuredText("nothing was read, so there is no query to name")}</span>}
-        </td>
-      </tr>
-      {(r.components ?? []).length > 0 && (
-        <tr className="dp-parts-row">
-          <td colSpan={5}><ComponentBreakdown r={r} /></td>
-        </tr>
-      )}
-    </>
-  );
-}
-
-function StorageSection({ report, space, now }: {
-  report: StorageMeasuredReport;
-  space: Measured<{ free: number; total: number; freePct: number }>;
-  now: number;
-}) {
-  const readings = report.readings ?? [];
-  const sorted = useMemo(
-    () => [...readings].sort((a, b) => (b.bytes_on_disk ?? -1) - (a.bytes_on_disk ?? -1)),
-    [readings],
-  );
-  const cap = useCap(sorted, STORE_CAP);
-  return (
-    <>
-      <div className="dp-facts">
-        <Fact label={measuredTotalLabel(report.unmeasured_stores)} topic="backup.measured-bytes">
-          <span className="mono">{fmtBytes(report.total_measured_bytes)}</span>
-          <span className="dp-fine"> · taken {fmtAgo(report.generated_at, now) ?? report.generated_at}</span>
-        </Fact>
-        <Fact label="Free space">
-          <Value
-            m={space}
-            render={(v) => (
-              <span className="mono">{fmtBytes(v.free)} free ({v.freePct.toFixed(0)}%)</span>
-            )}
-          />
-        </Fact>
-        <Fact label="Not weighed">
-          {report.unmeasured_stores.length === 0 ? (
-            <Pill tone="good">Every store weighed</Pill>
-          ) : (
-            <span className="dp-badges">
-              {report.unmeasured_stores.map((s) => <Pill key={s} tone="warn">{storeLabel(s)}</Pill>)}
-            </span>
-          )}
-        </Fact>
-      </div>
-
-      {readings.length === 0 ? (
-        <HonestState tone="warn" headline="Nothing was weighed." remedy={report.measurement_note} />
-      ) : (
-        <details className="dp-details">
-          <summary>Bytes by store · {readings.length}</summary>
-          <p className="dp-fine">{report.measurement_note}</p>
-          <div className="dp-tblwrap">
-            <table className="dp-tbl" aria-label="Bytes on disk by store">
-              <thead>
-                <tr>
-                  <th scope="col">Store</th>
-                  <th scope="col">Scope</th>
-                  <th scope="col" className="num">Bytes on disk</th>
-                  <th scope="col">Taken</th>
-                  <th scope="col">Read from</th>
-                </tr>
-              </thead>
-              <tbody>
-                {cap.rows.map((r) => <StorageRow key={`${r.store}:${r.scope}`} r={r} now={now} />)}
-              </tbody>
-            </table>
-          </div>
-          <ShowAll cap={cap} noun="stores" />
-        </details>
-      )}
-    </>
-  );
-}
-
-// ── 3 · recover ─────────────────────────────────────────────────────────────
+// ── 5 · restore and activity ────────────────────────────────────────────────
 
 /** The live state of one long-running action, polled until it settles. */
-function OperationProgress({ op, onDismiss }: { op: BackupOperation; onDismiss: () => void }) {
+function OperationProgress({ op, now, onDismiss }: { op: BackupOperation; now: number; onDismiss: () => void }) {
   const settled = op.state !== "running";
+  const st = operationStatus(op, now);
   const evidence = verifyEvidence(op);
   return (
-    <div className={`dp-op dp-${operationTone(op.state)}`} role="status" aria-live="polite">
-      <strong>
-        {operationLabel(op.kind)} · {op.state}
-        {op.target?.snapshot ? ` · ${op.target.snapshot}` : ""}
-      </strong>
-      <span>{op.progress || (settled ? "" : "Accepted. Waiting for the first progress report.")}</span>
-      {!settled && <span className="dp-op-bar"><progress aria-label="Operation progress" /></span>}
-      {op.error && <span className="dp-bad-text">{op.error}</span>}
-      {evidence && <span className="dp-audit">{evidence}</span>}
-      {settled && (
-        <span className="dp-audit">Recorded · {op.actor} · {op.kind} · {op.id}</span>
-      )}
+    <div className={`dp-op dp-${st.tone}`} role="status" aria-live="polite">
+      <strong>{operationLabel(op.kind)} · {settled ? st.word : "running"}</strong>
+      {!settled && <span className="dp-op-bar"><progress aria-label="Progress" /></span>}
+      {evidence && <span>{evidence}</span>}
+      {settled && op.error && !evidence && <span className="dp-fine" title={op.error}>It stopped before it finished.</span>}
       {settled && <button type="button" className="dp-more" onClick={onDismiss}>Dismiss</button>}
     </div>
   );
@@ -821,7 +383,7 @@ function OperationProgress({ op, onDismiss }: { op: BackupOperation; onDismiss: 
 
 type RestoreDraft = {
   snap: SnapshotView;
-  indices: string[];        // [] = every index in the restore point
+  indices: string[];        // [] = every index in the copy
   prefix: string;
   inPlace: boolean;
   confirm: string;
@@ -835,15 +397,16 @@ function RestoreWizard({ draft, setDraft, onCancel, onFinish }: {
 }) {
   const all = draft.snap.indices ?? [];
   const chosen = draft.indices.length ? draft.indices : all;
-  const cap = useCap(all, INDEX_CAP);
+  const [showAll, setShowAll] = useState(false);
+  const shown = showAll ? all : all.slice(0, INDEX_CAP);
   const usable = prefixUsable(chosen, draft.prefix);
 
   const steps: WizardStep[] = [
     {
       id: "scope",
       title: "Scope",
-      hint: "Restore the whole copy, or only the indices you name.",
-      isValid: () => draft.indices.length === 0 || draft.indices.length > 0,
+      hint: "Restore the whole copy, or only the parts you name.",
+      isValid: () => true,
       render: () => (
         <div className="dp-form">
           <label className="dp-check">
@@ -857,7 +420,7 @@ function RestoreWizard({ draft, setDraft, onCancel, onFinish }: {
           {draft.indices.length > 0 && (
             <fieldset className="dp-fieldset">
               <legend>Indices to restore</legend>
-              {cap.rows.map((n) => (
+              {shown.map((n) => (
                 <label key={n} className="dp-check">
                   <input
                     type="checkbox"
@@ -865,16 +428,18 @@ function RestoreWizard({ draft, setDraft, onCancel, onFinish }: {
                     onChange={(ev) =>
                       setDraft({
                         ...draft,
-                        indices: ev.target.checked
-                          ? [...draft.indices, n]
-                          : draft.indices.filter((x) => x !== n),
+                        indices: ev.target.checked ? [...draft.indices, n] : draft.indices.filter((x) => x !== n),
                       })
                     }
                   />
                   <span className="mono">{n}</span>
                 </label>
               ))}
-              <ShowAll cap={cap} noun="indices" />
+              {all.length > INDEX_CAP && (
+                <button type="button" className="dp-more" onClick={() => setShowAll((v) => !v)}>
+                  {showAll ? "Show fewer indices" : `Show all ${all.length} indices`}
+                </button>
+              )}
             </fieldset>
           )}
         </div>
@@ -883,7 +448,7 @@ function RestoreWizard({ draft, setDraft, onCancel, onFinish }: {
     {
       id: "destination",
       title: "Destination",
-      hint: "By default the data lands beside the live indices under a new name. Nothing live is touched.",
+      hint: "By default the data lands beside the live data under a new name. Nothing live is touched.",
       isValid: () => (draft.inPlace ? true : usable),
       render: () => (
         <div className="dp-form">
@@ -976,11 +541,7 @@ function RestoreWizard({ draft, setDraft, onCancel, onFinish }: {
           <div><dt>Indices</dt><dd>{draft.indices.length === 0 ? `whole copy (${all.length})` : `${draft.indices.length} selected`}</dd></div>
           <div>
             <dt>Destination</dt>
-            <dd>
-              {draft.inPlace
-                ? "In place — the live indices are closed and replaced"
-                : `Alongside, under the prefix ${draft.prefix}`}
-            </dd>
+            <dd>{draft.inPlace ? "In place — the live indices are closed and replaced" : `Alongside, under the prefix ${draft.prefix}`}</dd>
           </div>
         </dl>
       ),
@@ -1030,61 +591,45 @@ function DeleteConfirm({ snap, onCancel, onConfirm }: {
 // ── the page ────────────────────────────────────────────────────────────────
 
 export default function DataProtection() {
-  const { user, loading: authLoading } = useAuth();
+  const { user } = useAuth();
   const platformAdmin = !!user?.platform_admin;
-  // A single render-time clock: every relative age on one paint is measured
-  // from the same instant, so two rows can be compared against each other.
   const [now, setNow] = useState(() => Date.now());
-  // Sizes cost one repository call per restore point, so they are opt-in.
-  const [withSizes, setWithSizes] = useState(false);
-
-  const readList = useCallback(() => api.snapshotList({ sizes: withSizes }), [withSizes]);
 
   const [coverage, reloadCoverage] = usePanel<BackupCoverageView>(
-    () => api.backupCoverage(),
-    "The list of what is copied could not be read.",
+    () => api.backupCoverage(), "The protection status could not be read.",
   );
   const [list, reloadList] = usePanel<SnapshotListView>(
-    readList,
-    "The restore points could not be read.",
-    String(withSizes),
-  );
-  const [storage, reloadStorage] = usePanel<StorageMeasuredReport>(
-    () => api.storageMeasured(),
-    "The measured bytes on disk could not be read.",
+    () => api.snapshotList({ sizes: false }), "The restore points could not be read.",
   );
   const [policy, reloadPolicy] = usePanel<SnapshotPolicy>(
-    () => api.snapshotPolicy(),
-    "The schedule could not be read.",
+    () => api.snapshotPolicy(), "The search copy schedule could not be read.",
   );
   const [bundle, reloadBundle] = usePanel(
-    () => api.backupConfig(),
-    "The off-host destination could not be read.",
+    () => api.backupConfig(), "The appliance backup settings could not be read.",
   );
   const [ops, reloadOps] = usePanel(
-    () => api.backupOperations(),
-    "The activity trail could not be read.",
+    () => api.backupOperations(), "The activity could not be read.",
   );
 
   const [op, setOp] = useState<BackupOperation | null>(null);
   const [opError, setOpError] = useState<string | null>(null);
   const [restore, setRestore] = useState<RestoreDraft | null>(null);
   const [toDelete, setToDelete] = useState<SnapshotView | null>(null);
-  const [editing, setEditing] = useState<null | "schedule" | "offhost">(null);
+  const [editing, setEditing] = useState<null | "appliance" | "search">(null);
+  const [help, setHelp] = useState<NextStepKind | null>(null);
   const [filter, setFilter] = useState("");
-  const [detailsOpen, setDetailsOpen] = useState(false);
-  const detailsRef = useRef<HTMLDetailsElement | null>(null);
+  const [showAllActivity, setShowAllActivity] = useState(false);
 
   const refreshAll = useCallback(() => {
     setNow(Date.now());
     reloadCoverage();
     reloadList();
     reloadOps();
-    reloadStorage();
-  }, [reloadCoverage, reloadList, reloadOps, reloadStorage]);
+    reloadBundle();
+    reloadPolicy();
+  }, [reloadCoverage, reloadList, reloadOps, reloadBundle, reloadPolicy]);
 
-  // Poll one operation to completion. The first read happens immediately so the
-  // operator sees the action was accepted, not a silent pause.
+  // Poll one operation to completion; the first read happens immediately.
   const opId = op?.id ?? null;
   const opRunning = op?.state === "running";
   useEffect(() => {
@@ -1104,8 +649,6 @@ export default function DataProtection() {
           setOpError(operatorError(e, "The action was started, but its progress could not be read."));
         });
     };
-    // First read immediately (a create often finishes inside a second), then on
-    // the poll cadence — an operator must not stare at "queued" for two seconds.
     timer = setTimeout(tick, 0);
     return () => { live = false; if (timer) clearTimeout(timer); };
   }, [opId, opRunning, refreshAll]);
@@ -1121,95 +664,80 @@ export default function DataProtection() {
     }
   }, [refreshAll]);
 
-  const snapshots = list.data?.snapshots ?? [];
-  const repoBroken = !!list.error;
-  const repoState = repositoryStateFrom(list.data?.repository, policy.data?.repository, repoBroken);
-  const advice = repositoryAdvice(repoState, list.error ?? list.data?.repository?.detail ?? "");
+  const cfg = bundle.data?.config ?? null;
+  const repoState = repositoryStateFrom(list.data?.repository, policy.data?.repository, !!list.error);
+  const advice = repositoryAdvice(repoState);
+  const rows = useMemo(() => protectionRows(coverage.data, cfg, repoState, now), [coverage.data, cfg, repoState, now]);
+  const adviceRef = useRef<HTMLDivElement | null>(null);
 
-  // The ONE action. It is derived from exactly the facts the answer card reads,
-  // so the button and the sentence beside it can never disagree.
-  const action = useMemo(
-    () => nextAction(coverage.data, repoState, lastProvenRestore(coverage.data), lastGoodCopy(coverage.data)),
-    [coverage.data, repoState],
-  );
-  const runAction = useCallback(() => {
-    switch (action.kind) {
-      case "backup":
-        if (platformAdmin) start(() => api.createSnapshot());
+  const doStep = useCallback((s: NextStep) => {
+    switch (s.kind) {
+      case "set_destination":
+      case "turn_on":
+        setEditing("appliance");
         return;
-      case "drill":
+      case "turn_on_search":
+        setEditing("search");
+        return;
+      case "run_test":
         if (platformAdmin) start(() => api.verifySnapshot());
         return;
-      case "fix":
-        // "Fix" is not something a page can do for you: it opens the evidence
-        // that names the failing part, rather than pretending to repair it.
-        setDetailsOpen(true);
-        requestAnimationFrame(() => detailsRef.current?.scrollIntoView({ block: "start" }));
+      case "take_copy":
+        if (platformAdmin) start(() => api.createSnapshot());
+        return;
+      case "features":
+        window.location.hash = "#/platform/features";
+        return;
+      case "fix_store":
+        adviceRef.current?.scrollIntoView({ block: "center" });
+        return;
+      case "none":
         return;
       default:
-        refreshAll();
+        setHelp(s.kind);
     }
-  }, [action.kind, platformAdmin, start, refreshAll]);
+  }, [platformAdmin, start]);
+
+  const snapshots = list.data?.snapshots ?? [];
+  const activity = useMemo(() => groupActivity(ops.data?.operations ?? [], now), [ops.data, now]);
+  const activityRows = showAllActivity ? activity : activity.slice(0, ACTIVITY_CAP);
+  const appRow = rows.find((r) => r.id === "appliance");
+  const searchRow = rows.find((r) => r.id === "search");
+  const bundleEngine = coverage.data?.engines.find((e) => e.id === "system_bundle");
 
   const columns: Column<SnapshotView>[] = useMemo(() => [
     {
-      key: "name", header: "Copy", width: "1.6fr", sortable: true,
-      text: (r) => r.name,
-      render: (r) => <span className="mono dp-nowrap" title={r.name}>{r.name}</span>,
-    },
-    {
-      key: "state", header: "State", width: 130, sortable: true,
-      text: (r) => r.state,
-      render: (r) => <Pill tone={snapshotTone(r.state)}>{snapshotStateLabel(r.state)}</Pill>,
-    },
-    {
-      key: "started", header: "Started", width: 180, sortable: true,
+      key: "taken", header: "Taken", width: 170, sortable: true,
       sortValue: (r) => r.started_at ?? "",
-      text: (r) => r.started_at ?? "",
-      render: (r) => <span className="mono">{r.started_at ?? <span className="dp-unmeasured">start time not reported</span>}</span>,
+      text: (r) => r.name,
+      render: (r) => (
+        <span title={r.name}>
+          {fmtAgoWords(r.ended_at || r.started_at, now) ?? <span className="dp-unmeasured">time not reported</span>}
+        </span>
+      ),
     },
     {
-      key: "duration", header: "Duration", width: 100, align: "right", sortable: true,
-      sortValue: (r) => r.duration_seconds,
-      render: (r) => (r.ended_at ? fmtDuration(r.duration_seconds) : <span className="dp-fine">still running</span>),
+      key: "state", header: "Copy", width: 150, sortable: true,
+      text: (r) => r.state,
+      render: (r) => {
+        const parts = shardSummary(r);
+        return <Pill tone={snapshotTone(r.state)} title={parts ?? undefined}>{snapshotStateLabel(r.state)}</Pill>;
+      },
     },
     {
-      key: "indices", header: "Indices", width: 90, align: "right", sortable: true,
+      key: "test", header: "Test restore", width: 190,
+      text: (r) => snapshotVerifyState(r),
+      render: (r) => <StatusPill s={verifyStatus(snapshotVerifyState(r), r.restorable_verified_at, now)} />,
+    },
+    {
+      key: "size", header: "Indices", width: 90, align: "right", sortable: true,
       sortValue: (r) => r.index_count,
       render: (r) => String(r.index_count),
     },
     {
-      key: "size", header: "Size", width: 150, align: "right", sortable: true,
-      sortValue: (r) => r.size_bytes ?? -1,
-      render: (r) => <Value m={measured(r.size_bytes, r.size_detail)} render={(v) => fmtBytes(v)} />,
-    },
-    {
-      key: "verified", header: "Proved", width: 210,
-      text: (r) => String(r.restorable_verified),
-      render: (r) => {
-        const v = restorableVerdict(r);
-        if (v.state === "never") return <Pill tone="warn" title={v.detail}>Never proved</Pill>;
-        return (
-          <Pill tone={v.state === "verified" ? "good" : "bad"} title={v.detail}>
-            {v.state === "verified" ? "Drill passed" : "Drill failed"}
-            {v.at ? ` · ${fmtAgo(v.at, now) ?? v.at}` : ""}
-          </Pill>
-        );
-      },
-    },
-    {
-      key: "failures", header: "Failures", width: "1fr",
-      text: (r) => r.failures.map((f) => f.reason).join(" "),
-      render: (r) => {
-        if (r.failures.length === 0) return <span className="dp-fine">none reported</span>;
-        const first = r.failures[0];
-        return (
-          <span className="dp-bad-text" title={r.failures.map((f) => `${f.index}[${f.shard}] ${f.reason}`).join("\n")}>
-            {shardSummary(r) ? `${shardSummary(r)} · ` : ""}{first.index}[{first.shard}] {first.reason}
-            {r.failures_trimmed > 0 ? ` · ${r.failures_trimmed} more not listed` : ""}
-          </span>
-        );
-      },
+      key: "name", header: "Name", width: "1fr",
+      text: (r) => r.name,
+      render: (r) => <span className="mono dp-nowrap dp-fine" title={r.name}>{r.name}</span>,
     },
   ], [now]);
 
@@ -1224,314 +752,192 @@ export default function DataProtection() {
         >
           Restore…
         </button>
-        <button
-          type="button" className="btn sm" disabled={!isRestorable(r)}
-          onClick={() => start(() => api.verifySnapshot(r.name))}
-        >
-          Run a drill
+        <button type="button" className="btn sm" disabled={!isRestorable(r)} onClick={() => start(() => api.verifySnapshot(r.name))}>
+          Test restore
         </button>
-        <button type="button" className="btn sm danger" onClick={() => setToDelete(r)}>
-          Delete…
-        </button>
+        <button type="button" className="btn sm danger" onClick={() => setToDelete(r)}>Delete…</button>
       </span>
     );
   }, [platformAdmin, start]);
 
-  const opRows = ops.data?.operations ?? [];
-  const drills = useMemo(() => opRows.filter((o) => isDrill(o.kind)), [opRows]);
-  const activityCap = useCap(opRows, ACTIVITY_CAP);
-  const drillCap = useCap(drills, DRILL_CAP);
-  const proven = lastProvenRestore(coverage.data);
-  const space = headroom(list.data?.repository ?? policy.data?.repository);
-  const offHost = offHostState(bundle.data?.config);
-  const schedule = policy.data
-    ? (policy.data.enabled
-        ? (scheduleWords(policy.data.schedule_cron) ?? policy.data.schedule_cron)
-        : "Off")
+  const searchSchedule = policy.data
+    ? (policy.data.enabled ? (scheduleWords(policy.data.schedule_cron) ?? policy.data.schedule_cron) : "Off")
     : null;
   const nextRun = measured(
     policy.data?.enabled ? policy.data.next_run || null : null,
-    policy.data
-      ? (policy.data.enabled ? "the schedule did not report its next run" : "the schedule is off")
-      : "the schedule could not be read",
+    policy.data ? (policy.data.enabled ? "the schedule did not report its next run" : "the schedule is off") : "the schedule could not be read",
   );
+  const applianceSchedule = scheduleStateWord(
+    bundleEngine?.schedule_state ?? (cfg?.schedule_enabled ? "on" : "off"),
+    scheduleWords(cfg?.schedule_cron, "host time"),
+  );
+  const helpText = help ? HOST_HELP[help] : undefined;
 
   return (
-    <div className="dp-page"><PageHeader icon="lock" title="Data Protection" />
-      {/* ── the answer ── */}
+    <div className="dp-page">
+      <PageHeader icon="lock" title="Data Protection" />
+
       {coverage.error ? (
-        <div className="dp-answer dp-bad" data-section="answer" role="region" aria-label="Recovery">
-          <p className="dp-answer-q">Can this appliance be recovered, and how much would be lost?</p>
+        <section className="dp-answer dp-bad" data-section="headline" role="region" aria-label="Protection status">
           <PanelError text={coverage.error} onRetry={reloadCoverage} />
-        </div>
+        </section>
       ) : coverage.loading && !coverage.data ? (
-        <div className="dp-answer dp-muted" data-section="answer" role="region" aria-label="Recovery">
-          <p className="dp-answer-q">Can this appliance be recovered, and how much would be lost?</p>
-          <Loading what="the recovery answer" />
-        </div>
+        <section className="dp-answer dp-muted" data-section="headline" role="region" aria-label="Protection status">
+          <Loading what="the protection status" />
+        </section>
       ) : (
-        <AnswerCard
-          coverage={coverage.data}
-          repoState={repoState}
-          now={now}
-          action={action}
-          onAct={runAction}
-          canAct={platformAdmin || action.kind === "fix" || action.kind === "reread"}
-          busy={op?.state === "running"}
+        <HeadlineCard
+          rows={rows} coverageRead={!!coverage.data} coverage={coverage.data} repo={repoState}
+          onAct={doStep} canAct={platformAdmin} busy={op?.state === "running"}
         />
       )}
 
-      {opError && <HonestState tone="bad" headline="The action did not complete." remedy={opError} />}
-      {op && <OperationProgress op={op} onDismiss={() => setOp(null)} />}
-      {advice && <HonestState tone={advice.tone} headline={advice.headline} remedy={advice.remedy} doc={advice.doc} />}
-      {!authLoading && !platformAdmin && (
-        <HonestState
-          tone="muted"
-          headline="This page is read-only for you."
-          remedy="Backing up, restoring and drills need a platform administrator."
-          topic="backup.read-only"
-        />
+      {opError && <Note tone="bad" headline="The action did not complete.">{opError}</Note>}
+      {op && <OperationProgress op={op} now={now} onDismiss={() => setOp(null)} />}
+      {advice && (
+        <div ref={adviceRef} className="dp-wide">
+          <Note tone={advice.tone} headline={advice.headline} doc={advice.doc}>{advice.remedy}</Note>
+        </div>
       )}
 
-      {/* ── protect ── */}
+      {coverage.data && <SetupCard rows={rows} cfg={cfg} onStep={doStep} canAct={platformAdmin} />}
+
       <Section
-        id="protect"
-        title="Protect"
-        note="What is copied, and how long it is kept."
+        id="status" title="What is protected" topic="backup.recoverable"
         actions={
-          <>
-            <button type="button" className="btn sm" onClick={refreshAll}>
-              <Icon name="refresh" size={13} /> Re-read
-            </button>
-            {platformAdmin && (
-              <button type="button" className="btn sm" onClick={() => start(() => api.createSnapshot())}>
-                Back up now
-              </button>
-            )}
-          </>
+          <button type="button" className="btn sm" onClick={refreshAll}>
+            <Icon name="refresh" size={14} /> Refresh
+          </button>
         }
       >
         {coverage.data ? (
-          <>
-            <ProtectTable engines={coverage.data.engines} now={now} />
-
-            <div className="dp-lines">
-              <Line
-                label="Schedule" canEdit={platformAdmin} onEdit={() => setEditing("schedule")}
-                value={
-                  policy.error ? <span className="dp-bad-text">{policy.error}</span>
-                  : schedule === null ? <span className="dp-fine">Reading…</span>
-                  : (
-                    <>
-                      <span>{schedule}</span>
-                      <Value m={nextRun} render={(v) => <span className="dp-fine"> · next {fmtUntil(v, now) ?? v}</span>} />
-                    </>
-                  )
-                }
-              />
-              <Line
-                label="Retention" canEdit={platformAdmin} onEdit={() => setEditing("schedule")}
-                topic="backup.kept-for"
-                value={
-                  policy.data
-                    ? <span>{policyRetentionWords(policy.data.retention_max_count, policy.data.retention_max_age_days)}</span>
-                    : <span className="dp-fine">Reading…</span>
-                }
-              />
-              <Line
-                label="Off-host copy" canEdit={platformAdmin} onEdit={() => setEditing("offhost")}
-                topic="backup.off-host"
-                value={
-                  bundle.error ? <span className="dp-bad-text">{bundle.error}</span> : (
-                    <>
-                      <Pill tone={offHost.tone}>{offHost.word}</Pill>{" "}
-                      {bundle.data?.config.remote_url
-                        ? <span className="mono">{bundle.data.config.remote_url}</span>
-                        : <span className="dp-fine">One disk failure would lose both copies.</span>}
-                    </>
-                  )
-                }
-              />
-            </div>
-
-            <ProtectDetails
-              coverage={coverage.data}
-              repoState={repoState}
-              list={list.data}
-              now={now}
-              open={detailsOpen}
-              onToggle={setDetailsOpen}
-              anchor={detailsRef}
-            />
-          </>
-        ) : coverage.error ? null : (
-          <Loading what="what is copied" />
-        )}
+          <StatusTable rows={rows} onStep={doStep} canAct={platformAdmin} />
+        ) : coverage.error ? null : <Loading what="what is protected" />}
       </Section>
 
-      {/* ── recover ── */}
-      <Section
-        id="recover"
-        title="Recover"
-        note="Prove a restore works before you need it."
-        actions={
-          platformAdmin ? (
-            <button type="button" className="btn sm accent" onClick={() => start(() => api.verifySnapshot())}>
-              Run a drill
-            </button>
-          ) : null
-        }
-      >
-        {drills.length === 0 && proven.measured ? (
-          // The answer card says a restore WAS proved; this list is the drills
-          // this page ran, and it is empty. Saying "never proved" here would
-          // contradict the card two inches above it.
-          <HonestState
-            tone="muted"
-            headline="No drill has run from here."
-            remedy={`The last proof came from ${proven.value.engine}, ${fmtAgo(proven.value.at, now) ?? proven.value.at}.`}
-            topic="backup.proven-restore"
+      <Section id="settings" title="Settings">
+        <div className="dp-lines">
+          <SettingLine
+            label="Daily appliance backup" canEdit={platformAdmin} onEdit={() => setEditing("appliance")}
+            value={
+              bundle.error ? <span className="dp-bad-text">{bundle.error}</span>
+              : !cfg ? <span className="dp-fine">Reading…</span>
+              : (
+                <>
+                  <StatusPill s={applianceSchedule} />
+                  {appRow?.offByChoice && <span className="dp-fine"> {offByChoiceSentence(appRow.offByChoice)}</span>}
+                </>
+              )
+            }
           />
-        ) : drills.length === 0 ? (
-          <HonestState
-            tone="warn"
-            headline="No restore has ever been proved."
-            remedy="Run a drill; its result is recorded here."
-            topic="backup.proven-restore"
-            doc={BACKUP_DOC}
+          <SettingLine
+            label="Off-host destination" topic="backup.off-host" canEdit={platformAdmin} onEdit={() => setEditing("appliance")}
+            value={
+              bundle.error ? <span className="dp-bad-text">{bundle.error}</span>
+              : !cfg ? <span className="dp-fine">Reading…</span>
+              : cfg.remote_url ? <span className="mono">{cfg.remote_url}</span>
+              : <span className="dp-fine">Not set — every copy stays on this host.</span>
+            }
           />
+          <SettingLine
+            label="Search copies" topic="backup.kept-for" canEdit={platformAdmin} onEdit={() => setEditing("search")}
+            value={
+              policy.error ? <span className="dp-bad-text">{policy.error}</span>
+              : !policy.data ? <span className="dp-fine">Reading…</span>
+              : (
+                <>
+                  <span>{searchSchedule}</span>
+                  <Value m={nextRun} render={(v) => <span className="dp-fine"> · next {fmtUntil(v, now) ?? v}</span>} />
+                  <span className="dp-fine"> · {policyRetentionWords(policy.data.retention_max_count, policy.data.retention_max_age_days)}</span>
+                  {searchRow?.offByChoice && <span className="dp-fine"> · {offByChoiceSentence(searchRow.offByChoice)}</span>}
+                </>
+              )
+            }
+          />
+        </div>
+      </Section>
+
+      <details className="dp-details dp-wide" data-section="restore">
+        <summary>Restore… · {list.data?.total ?? snapshots.length} search copies</summary>
+        <div className="dp-rowhead">
+          <input
+            className="dp-input dp-filter" placeholder="Filter copies" aria-label="Filter copies"
+            value={filter} onChange={(e) => setFilter(e.target.value)}
+          />
+          {platformAdmin && (
+            <button type="button" className="btn sm" onClick={() => start(() => api.createSnapshot())}>Take a copy now</button>
+          )}
+        </div>
+        {list.error ? (
+          <PanelError text={list.error} onRetry={reloadList} />
+        ) : list.loading && !list.data ? (
+          <Loading what="the copies" />
+        ) : snapshots.length === 0 ? (
+          <Note tone="muted" headline="No search copy exists yet." doc={BACKUP_DOC}>Take a copy, then run a test restore.</Note>
+        ) : (
+          <DataTable
+            rows={snapshots} columns={columns} rowKey={(r) => r.name} filter={filter} height={360}
+            rowActions={rowActions} ariaLabel="Copies"
+            empty={<span className="dp-fine">No copy matches that filter.</span>}
+          />
+        )}
+      </details>
+
+      <details className="dp-details dp-wide" data-section="activity">
+        <summary>Activity · {activity.length}</summary>
+        {ops.error ? (
+          <PanelError text={ops.error} onRetry={reloadOps} />
+        ) : ops.loading && !ops.data ? (
+          <Loading what="the activity" />
+        ) : activity.length === 0 ? (
+          <p className="dp-fine">Nothing has run yet.</p>
         ) : (
           <>
             <ul className="dp-feed">
-              {drillCap.rows.map((a) => (
-                <li key={a.id}>
-                  <Pill tone={drillTone(a)}>{drillWord(a)}</Pill>
-                  <span className="mono dp-feed-t">{fmtAgo(a.started_at, now) ?? a.started_at}</span>
-                  <span className="dp-fine">{a.target?.snapshot ?? a.verify?.snapshot ?? "target not recorded"}</span>
-                  {a.error && <span className="dp-bad-text">{a.error}</span>}
+              {activityRows.map((a) => (
+                <li key={a.op.id}>
+                  <Pill tone={a.tone}>{a.word}</Pill>
+                  <span className="dp-feed-a">{operationLabel(a.op.kind)}</span>
+                  {a.count > 1 && <span className="dp-fine">{a.count} attempts</span>}
+                  <span className="dp-fine">{actorLabel(a.op.actor)} · {fmtAgoWords(a.op.started_at, now) ?? a.op.started_at}</span>
+                  {isRestoreTest(a.op.kind) && verifyEvidence(a.op) && <span className="dp-fine">{verifyEvidence(a.op)}</span>}
+                  {a.op.target?.snapshot && <span className="dp-fine mono" title={a.op.error || undefined}>{a.op.target.snapshot}</span>}
                 </li>
               ))}
             </ul>
-            <ShowAll cap={drillCap} noun="drills" />
+            {activity.length > ACTIVITY_CAP && (
+              <button type="button" className="dp-more" onClick={() => setShowAllActivity((v) => !v)}>
+                {showAllActivity ? "Show fewer entries" : `Show all ${activity.length} entries`}
+              </button>
+            )}
           </>
         )}
-
-        <details className="dp-details">
-          <summary>Restore from a copy · {list.data?.total ?? snapshots.length}</summary>
-          <div className="dp-rowhead">
-            <input
-              className="dp-input dp-filter"
-              placeholder="Filter copies"
-              aria-label="Filter copies"
-              value={filter}
-              onChange={(e) => setFilter(e.target.value)}
-            />
-            <button
-              type="button" className="btn sm" aria-pressed={withSizes}
-              title="Measuring sizes costs one repository call per copy"
-              onClick={() => setWithSizes((v) => !v)}
-            >
-              {withSizes ? "Stop measuring sizes" : "Measure sizes"}
-            </button>
-          </div>
-          {list.error ? (
-            <PanelError text={list.error} onRetry={reloadList} />
-          ) : list.loading && !list.data ? (
-            <Loading what="the copies" />
-          ) : list.data?.detail && snapshots.length === 0 ? (
-            <HonestState
-              tone="bad"
-              headline="The copies could not be listed."
-              remedy={list.data.detail}
-              doc={BACKUP_DOC}
-            />
-          ) : snapshots.length === 0 ? (
-            <HonestState
-              tone="warn"
-              headline="No copy exists yet."
-              remedy="Back up now, then run a drill."
-              topic="backup.no-restore-point"
-              doc={BACKUP_DOC}
-            />
-          ) : (
-            <>
-              {list.data?.detail && <p className="dp-fine">{list.data.detail}</p>}
-              <DataTable
-                rows={snapshots}
-                columns={columns}
-                rowKey={(r) => r.name}
-                filter={filter}
-                height={360}
-                rowActions={rowActions}
-                ariaLabel="Copies"
-                empty={<span className="dp-fine">No copy matches that filter.</span>}
-              />
-            </>
-          )}
-        </details>
-
-        <details className="dp-details">
-          <summary>Activity · {opRows.length}</summary>
-          {ops.error ? (
-            <PanelError text={ops.error} onRetry={reloadOps} />
-          ) : ops.loading && !ops.data ? (
-            <Loading what="the activity trail" />
-          ) : opRows.length === 0 ? (
-            <p className="dp-fine">{ops.data?.detail || "Nothing has run since the platform last started."}</p>
-          ) : (
-            <>
-              <ul className="dp-feed">
-                {activityCap.rows.map((a) => (
-                  <li key={a.id}>
-                    <span className="mono dp-feed-t">{a.started_at}</span>
-                    <Pill tone={operationTone(a.state)}>{a.state}</Pill>
-                    <span className="dp-feed-a">{a.actor}</span>
-                    <span>{operationLabel(a.kind)}{a.target?.snapshot ? ` · ${a.target.snapshot}` : ""}</span>
-                    {a.error && <span className="dp-bad-text">{a.error}</span>}
-                  </li>
-                ))}
-              </ul>
-              <ShowAll cap={activityCap} noun="entries" />
-              {ops.data && <p className="dp-fine">The platform keeps the newest {ops.data.capacity} entries.</p>}
-            </>
-          )}
-        </details>
-      </Section>
-
-      {/* ── storage ── */}
-      <Section
-        id="storage"
-        title="Storage"
-        note="Measured from each store, never estimated."
-        topic="backup.measured-bytes"
-      >
-        {storage.error ? (
-          <PanelError text={storage.error} onRetry={reloadStorage} />
-        ) : storage.data ? (
-          <StorageSection report={storage.data} space={space} now={now} />
-        ) : (
-          <Loading what="the bytes on disk" />
-        )}
-      </Section>
+      </details>
 
       {/* ── modals ── */}
-      {editing === "schedule" && (
-        <Modal title="Schedule and retention" onClose={() => setEditing(null)} wide>
-          <SnapshotPolicyForm
-            panel={policy}
-            onReload={reloadPolicy}
-            canEdit={platformAdmin}
-            onSaved={refreshAll}
-          />
+      {editing === "appliance" && (
+        <Modal title="Appliance backup" onClose={() => setEditing(null)} wide>
+          <BundlePolicyForm panel={bundle} onReload={reloadBundle} canEdit={platformAdmin} onSaved={refreshAll} />
         </Modal>
       )}
-
-      {editing === "offhost" && (
-        <Modal title="Off-host copy" onClose={() => setEditing(null)} wide>
-          <BundlePolicyForm panel={bundle} onReload={reloadBundle} canEdit={platformAdmin} />
+      {editing === "search" && (
+        <Modal title="Search copies" onClose={() => setEditing(null)} wide>
+          <SnapshotPolicyForm panel={policy} onReload={reloadPolicy} canEdit={platformAdmin} onSaved={refreshAll} />
         </Modal>
       )}
-
+      {helpText && (
+        <Modal title={helpText.title} onClose={() => setHelp(null)}>
+          <div className="dp-form">
+            {helpText.body.map((p) => <p key={p} className="dp-help-p">{p}</p>)}
+            <a className="dp-doclink" href={BACKUP_DOC} target="_blank" rel="noopener noreferrer">
+              Backup and restore guide <Icon name="external" size={14} />
+            </a>
+            <div className="dp-actions">
+              <button type="button" className="btn" onClick={() => setHelp(null)}>Close</button>
+            </div>
+          </div>
+        </Modal>
+      )}
       {restore && (
         <Modal
           title={`Restore from ${restore.snap.name}`}
@@ -1553,7 +959,6 @@ export default function DataProtection() {
           />
         </Modal>
       )}
-
       {toDelete && (
         <Modal title={`Delete ${toDelete.name}`} onClose={() => setToDelete(null)}>
           <DeleteConfirm
@@ -1571,16 +976,21 @@ export default function DataProtection() {
   );
 }
 
-// ── schedule and retention (modal) ──────────────────────────────────────────
+/** A measured value, or the reason it is absent — never a fabricated zero. */
+function Value<T>({ m, render }: { m: ReturnType<typeof measured<T>>; render: (v: T) => ReactNode }) {
+  if (!m.measured) return <span className="dp-unmeasured">{notMeasuredText(m.reason)}</span>;
+  return <>{render(m.value)}</>;
+}
+
+// ── search copy schedule and retention (modal) ──────────────────────────────
 
 function SnapshotPolicyForm({ panel, onReload, canEdit, onSaved }: {
   panel: Panel<SnapshotPolicy>; onReload: () => void; canEdit: boolean; onSaved: () => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ tone: Tone; text: string } | null>(null);
-  // Turning the schedule OFF is an intent the platform records with its reason,
-  // so a stopped schedule can never be mistaken for an accident later. The
-  // reason is asked for BEFORE the write, not after.
+  // Turning the schedule OFF records who and why, so a stopped schedule reads
+  // "Off by choice" — never as an accident. The reason is asked BEFORE the write.
   const [disableReason, setDisableReason] = useState<string | null>(null);
   const snap = panel.data;
 
@@ -1601,27 +1011,25 @@ function SnapshotPolicyForm({ panel, onReload, canEdit, onSaved }: {
 
   return (
     <div className="dp-policy">
-      <div className="dp-policy-hd">
-        <label className="dp-check">
-          <input
-            type="checkbox" checked={snap.enabled} disabled={busy || !canEdit}
-            onChange={(e) => {
-              if (e.target.checked) { setDisableReason(null); save({ enabled: true }); return; }
-              setDisableReason("");
-            }}
-          />
-          Copies run on this schedule
-        </label>
-      </div>
+      <label className="dp-check">
+        <input
+          type="checkbox" checked={snap.enabled} disabled={busy || !canEdit}
+          onChange={(e) => {
+            if (e.target.checked) { setDisableReason(null); save({ enabled: true }); return; }
+            setDisableReason("");
+          }}
+        />
+        Take a search copy on this schedule
+      </label>
 
       {disableReason !== null && (
         <div className="dp-honest dp-warn" role="note">
-          <strong>Turning this off stops new copies being made.</strong>
-          <span>Say why, so whoever finds it off later knows it was deliberate.</span>
+          <strong>Turning this off stops new search copies.</strong>
+          <span>Say why — the page shows it, so whoever finds it off knows it was deliberate.</span>
           <label className="dp-field">
             <span>Reason</span>
             <input
-              className="dp-input" aria-label="Reason for turning the schedule off"
+              className="dp-input" aria-label="Reason for turning the schedule off" maxLength={200}
               value={disableReason} onChange={(e) => setDisableReason(e.target.value)}
             />
           </label>
@@ -1637,34 +1045,22 @@ function SnapshotPolicyForm({ panel, onReload, canEdit, onSaved }: {
         </div>
       )}
 
-      {snap.detail && (
-        <HonestState tone="warn" headline="The schedule could not be read in full." remedy={snap.detail} doc={BACKUP_DOC} />
-      )}
       {!snap.enabled && (
-        <HonestState
-          tone="bad"
-          headline="The schedule is off."
-          topic="backup.recovery-point"
-          remedy={
-            "No new copies will be made. " +
-            (snap.disabled_reason
-              ? `Turned off by ${snap.disabled_by || "an unrecorded operator"}${snap.disabled_at ? ` on ${snap.disabled_at}` : ""}: ${snap.disabled_reason}`
-              : "The platform recorded no reason for it being off, so this may not have been deliberate.")
-          }
-          doc={BACKUP_DOC}
-        />
+        <Note tone="muted" headline="The schedule is off.">
+          {snap.disabled_reason
+            ? `Turned off by ${snap.disabled_by || "an administrator"}${snap.disabled_at ? ` on ${snap.disabled_at.slice(0, 10)}` : ""}: “${snap.disabled_reason}”`
+            : "No reason was recorded, so this may not have been deliberate."}
+        </Note>
       )}
       {snap.managed_by && snap.managed_by !== "gui" && (
-        <HonestState
-          tone="warn"
-          headline="This switch is not authoritative."
-          remedy={`The on/off state is owned by ${snap.managed_by}, so a change made here can be overwritten by it.`}
-        />
+        <Note tone="warn" headline="This switch is not the only one.">
+          Something else also sets this schedule, so a change made here can be overwritten.
+        </Note>
       )}
 
       <div className="dp-grid3">
         <label className="dp-field">
-          <span>Window (cron, UTC)</span>
+          <span>Time of day (cron, UTC)</span>
           <input
             className="dp-input mono" defaultValue={snap.schedule_cron} disabled={busy || !canEdit}
             aria-label="Copy window, cron in UTC"
@@ -1705,25 +1101,9 @@ function SnapshotPolicyForm({ panel, onReload, canEdit, onSaved }: {
               </span>
             </>
           ) : (
-            <span className="dp-unmeasured">{notMeasuredText("the schedule has not reported a run")}</span>
+            <span className="dp-fine">Not run yet</span>
           )}
         </li>
-        <li>
-          <span>Next run</span>
-          <Value
-            m={measured(
-              snap.enabled ? snap.next_run || null : null,
-              snap.enabled ? "the schedule did not report its next run" : "the schedule is off",
-            )}
-            render={(v) => <span className="mono">{v}</span>}
-          />
-        </li>
-        {snap.managed_by && (
-          <li>
-            <span>Owned by</span>
-            <span className="dp-fine">{snap.managed_by}{snap.managed_by_detail ? ` — ${snap.managed_by_detail}` : ""}</span>
-          </li>
-        )}
       </ul>
 
       {msg && <p className={`dp-msg dp-${msg.tone}`} role="status">{msg.text}</p>}
@@ -1732,10 +1112,10 @@ function SnapshotPolicyForm({ panel, onReload, canEdit, onSaved }: {
   );
 }
 
-// ── off-host copy (modal) ───────────────────────────────────────────────────
+// ── appliance backup: destination, daily schedule, retention (modal) ────────
 
-function BundlePolicyForm({ panel, onReload, canEdit }: {
-  panel: Panel<{ config: BackupConfig }>; onReload: () => void; canEdit: boolean;
+function BundlePolicyForm({ panel, onReload, canEdit, onSaved }: {
+  panel: Panel<{ config: BackupConfig }>; onReload: () => void; canEdit: boolean; onSaved: () => void;
 }) {
   const [cfg, setCfg] = useState<BackupConfig | null>(null);
   const [busy, setBusy] = useState(false);
@@ -1744,19 +1124,23 @@ function BundlePolicyForm({ panel, onReload, canEdit }: {
   useEffect(() => { if (panel.data) setCfg(panel.data.config); }, [panel.data]);
 
   if (panel.error) return <PanelError text={panel.error} onRetry={onReload} />;
-  if (!cfg) return <Loading what="the off-host destination" />;
+  if (!cfg) return <Loading what="the appliance backup settings" />;
 
+  const stored = panel.data?.config;
   const save = async () => {
     setBusy(true); setMsg(null);
     try {
-      const r = await api.setBackupConfig(cfg);
+      // The reason travels only with an OFF schedule; who and when are stamped
+      // by the server from the session, never sent from here.
+      const body: BackupConfig = {
+        ...cfg,
+        schedule_disabled_reason: cfg.schedule_enabled ? "" : (cfg.schedule_disabled_reason ?? "").trim(),
+      };
+      const r = await api.setBackupConfig(body);
       setCfg(r.config);
-      // Re-read the panel, the way the snapshot form does. Without this the
-      // retention hint went on quoting the value loaded at MOUNT, so after a
-      // save it could tell the operator "Saving keeps 7" while the platform
-      // was already keeping 14.
       onReload();
-      setMsg({ tone: "good", text: "Saved. The host applier picks it up on its next run." });
+      onSaved();
+      setMsg({ tone: "good", text: "Saved. The host picks it up within a few minutes." });
     } catch (e: unknown) {
       setMsg({ tone: "bad", text: operatorError(e, "The change could not be saved.") });
     } finally { setBusy(false); }
@@ -1764,71 +1148,86 @@ function BundlePolicyForm({ panel, onReload, canEdit }: {
 
   return (
     <div className="dp-policy">
-      {!cfg.remote_url && (
-        <HonestState
-          tone="warn"
-          headline="There is no off-host copy."
-          remedy="One disk failure would lose both copies — name a destination below."
-          doc={BACKUP_DOC}
-        />
+      <ol className="dp-steps dp-steps-form">
+        <li>
+          <span className="dp-step-n" aria-hidden="true">1</span>
+          <label className="dp-field dp-grow">
+            <span>Off-host destination</span>
+            <input
+              className="dp-input" aria-label="Off-host destination" disabled={!canEdit}
+              placeholder="rsync://host/correlix/ · s3://bucket/ · /mnt/nas/correlix/"
+              value={cfg.remote_url} onChange={(e) => setCfg({ ...cfg, remote_url: e.target.value })}
+            />
+          </label>
+        </li>
+        <li>
+          <span className="dp-step-n" aria-hidden="true">2</span>
+          <div className="dp-field dp-grow">
+            <label className="dp-check">
+              <input
+                type="checkbox" checked={cfg.schedule_enabled} disabled={!canEdit}
+                onChange={(e) => setCfg({ ...cfg, schedule_enabled: e.target.checked })}
+              />
+              Back up the appliance every day
+            </label>
+            {!cfg.remote_url.trim() && cfg.schedule_enabled && (
+              <span className="dp-bad-text">Set a destination first: a backup kept only on this host fills the disk it protects.</span>
+            )}
+          </div>
+        </li>
+      </ol>
+
+      {!cfg.schedule_enabled && (
+        <label className="dp-field">
+          <span>Why is it off? (shown on the page as “off by choice”)</span>
+          <input
+            className="dp-input" aria-label="Reason the daily backup is off" disabled={!canEdit} maxLength={200}
+            placeholder="e.g. development lab — scheduled backups not required"
+            value={cfg.schedule_disabled_reason ?? ""}
+            onChange={(e) => setCfg({ ...cfg, schedule_disabled_reason: e.target.value })}
+          />
+        </label>
       )}
-      <div className="dp-grid2">
-        <label className="dp-field">
-          <span>Destination</span>
-          <input
-            className="dp-input" aria-label="Off-host destination" disabled={!canEdit}
-            placeholder="rsync://host/correlix/ · s3://bucket/ · /mnt/nas/correlix/"
-            value={cfg.remote_url} onChange={(e) => setCfg({ ...cfg, remote_url: e.target.value })}
-          />
-        </label>
-        <label className="dp-field">
-          <span>Push command</span>
-          <input
-            className="dp-input mono" aria-label="Push command" disabled={!canEdit}
-            placeholder="rsync -a (default) · rclone copy"
-            value={cfg.push_command ?? ""} onChange={(e) => setCfg({ ...cfg, push_command: e.target.value })}
-          />
-        </label>
-      </div>
-      <label className="dp-check">
-        <input
-          type="checkbox" checked={cfg.schedule_enabled} disabled={!canEdit}
-          onChange={(e) => setCfg({ ...cfg, schedule_enabled: e.target.checked })}
-        />
-        Copy off-host on a schedule
-      </label>
-      <div className="dp-grid2">
-        <label className="dp-field">
-          <span>Schedule (cron)</span>
-          <input
-            className="dp-input mono" aria-label="Off-host schedule, cron" disabled={!canEdit}
-            placeholder="30 2 * * *  (02:30 daily)"
-            value={cfg.schedule_cron ?? ""} onChange={(e) => setCfg({ ...cfg, schedule_cron: e.target.value })}
-          />
-        </label>
-        <label className="dp-field">
-          <span>Copies kept<AskIris topic="backup.copies-kept" label="Copies kept" /></span>
-          <input
-            className="dp-input" type="number" min={0} max={365} step={1} inputMode="numeric"
-            aria-label="Off-host copies kept" disabled={!canEdit}
-            placeholder="unset"
-            value={cfg.retain_count ?? ""}
-            onChange={(e) => {
-              // An empty box is "not set", never 0 — see parseRetention. A
-              // value the server would refuse is simply not applied.
-              const r = parseRetention(e.target.value);
-              if (r.ok) setCfg({ ...cfg, retain_count: r.value });
-            }}
-          />
-        </label>
-      </div>
-      <p className="dp-fine">{retentionHint(cfg.retain_count, panel.data?.config.retain_count)}</p>
+
+      <details className="dp-details">
+        <summary>More settings</summary>
+        <div className="dp-grid3">
+          <label className="dp-field">
+            <span>Time of day (cron, host time)</span>
+            <input
+              className="dp-input mono" aria-label="Off-host schedule, cron" disabled={!canEdit}
+              placeholder="30 2 * * *  (02:30 daily)"
+              value={cfg.schedule_cron ?? ""} onChange={(e) => setCfg({ ...cfg, schedule_cron: e.target.value })}
+            />
+          </label>
+          <label className="dp-field">
+            <span>Copies kept<AskIris topic="backup.copies-kept" label="Copies kept" /></span>
+            <input
+              className="dp-input" type="number" min={0} max={365} step={1} inputMode="numeric"
+              aria-label="Off-host copies kept" disabled={!canEdit} placeholder="unset"
+              value={cfg.retain_count ?? ""}
+              onChange={(e) => {
+                const r = parseRetention(e.target.value);
+                if (r.ok) setCfg({ ...cfg, retain_count: r.value });
+              }}
+            />
+          </label>
+          <label className="dp-field">
+            <span>Transfer command</span>
+            <input
+              className="dp-input mono" aria-label="Push command" disabled={!canEdit}
+              placeholder="rsync -a (default) · rclone copy"
+              value={cfg.push_command ?? ""} onChange={(e) => setCfg({ ...cfg, push_command: e.target.value })}
+            />
+          </label>
+        </div>
+        <p className="dp-fine">{retentionHint(cfg.retain_count, stored?.retain_count)}</p>
+      </details>
+
       {msg && <p className={`dp-msg dp-${msg.tone}`} role="status">{msg.text}</p>}
       {canEdit && (
         <div className="dp-actions">
-          <button type="button" className="btn accent" disabled={busy} onClick={save}>
-            {busy ? "Saving…" : "Save"}
-          </button>
+          <button type="button" className="btn accent" disabled={busy} onClick={save}>{busy ? "Saving…" : "Save"}</button>
         </div>
       )}
     </div>

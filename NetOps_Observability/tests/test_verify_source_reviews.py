@@ -548,6 +548,73 @@ def test_c7_a_copyleft_files_star_stanza_cannot_conclude_no_obligation():
     assert "`Files: *` stanza is GPL-2.0-or-later" in got
 
 
+# `NONE` (SPDX: no licence applies) is the honest conclusion for an
+# `apk add --virtual` marker such as python:3.12-alpine's `.python-rundeps`: the
+# record names no licence and installs nothing. It is a claim about the
+# ARTIFACT, so it is checked against the record, never accepted on prose.
+VIRTUAL_DB = ("C:Q1cc=\nP:.rundeps\nV:20260901.001029\nT:virtual meta package\n"
+              "L:\nD:so:libssl.so.3 so:libz.so.1\n")
+
+
+def virtual_review(db: str = VIRTUAL_DB) -> tuple[dict, object, dict]:
+    r = {
+        "component": ".rundeps", "version": "20260901.001029", "package_type": "apk",
+        "images": [IMAGE],
+        "evidence": {"kind": vsr.KIND_APK_RECORD_FILE, "image": IMAGE,
+                     "path": f"{vsr.APK_DB_PATH} (the P:.rundeps record)",
+                     "sha256": hashlib.sha256(db.encode()).hexdigest()},
+        "governing_licences": ["NONE"],
+        "source_required": False, "needs_human": False,
+        "rationale": ("Not a work at all: the apk record the image carries is a "
+                      "virtual meta package that installs zero files and names no "
+                      "licence; the libraries it depends on are evaluated in their "
+                      "own right."),
+        "reviewer": "test", "reviewed": "2026-12-10", "owner_signoff": False,
+    }
+    f = fetcher(files={(IMAGE, vsr.APK_DB_PATH): db.encode()})
+    inv = {"components": [{"name": ".rundeps", "version": "20260901.001029",
+                           "package_type": "apk"}]}
+    return r, f, inv
+
+
+def test_c7_none_passes_for_a_record_with_no_licence_and_no_files():
+    r, f, inv = virtual_review()
+    res = verifier(fetch=f, inventory=inv).verify(r)
+    assert not res.findings, [f"C{x.condition}: {x.reason}" for x in res.findings]
+    assert any("`NONE` accepted" in n for n in res.notes)
+
+
+@pytest.mark.parametrize("db, needle", [
+    (VIRTUAL_DB + "R:libfoo.so.1\n", "installs 1 file(s)"),
+    (VIRTUAL_DB.replace("L:\n", "L:MIT\n"), "licence record is 'MIT'"),
+])
+def test_c7_none_fails_when_the_record_names_a_licence_or_ships_a_file(db, needle):
+    r, f, inv = virtual_review(db)
+    res = verifier(fetch=f, inventory=inv).verify(r)
+    got = " | ".join(f"C{x.condition}: {x.reason}" for x in res.findings)
+    assert res.conditions_failed() == [7], got
+    assert needle in got
+
+
+def test_c7_none_cannot_stand_beside_a_real_licence_or_carry_an_obligation():
+    r, f, inv = virtual_review()
+    r["governing_licences"] = ["NONE", "MIT"]
+    assert "cannot stand beside MIT" in " ".join(
+        x.reason for x in verifier(fetch=f, inventory=inv).verify(r).findings)
+    r, f, inv = virtual_review()
+    r["source_required"] = True
+    assert verifier(fetch=f, inventory=inv).verify(r).conditions_failed() == [7]
+
+
+def test_c7_none_is_never_accepted_on_free_text_evidence():
+    r = dpkg_review()
+    r["governing_licences"] = ["NONE"]
+    r["source_required"] = False
+    text = reasons(r)
+    assert 7 in conditions(r), text
+    assert "can only be verified against the package's own apk" in text
+
+
 # ── --sign: the only change it may make ──────────────────────────────────────
 def table_with(reviews: list[dict]) -> dict:
     return {"_comment": ["a table"], "schema_version": 1, "reviewed": "2026-09-13",

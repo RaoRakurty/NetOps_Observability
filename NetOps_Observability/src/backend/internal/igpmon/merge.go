@@ -7,6 +7,7 @@ import (
 	"math"
 	"sort"
 	"strings"
+	"time"
 )
 
 // merge.go — the pure join of the two evidence sources.
@@ -76,6 +77,31 @@ type Adjacency struct {
 	// sampled COUNTDOWN, not a configured interval, and is null whenever no
 	// such series is collected for this adjacency.
 	HoldSeconds *int `json:"hold_seconds"`
+
+	// Health is the engine-mirroring verdict (verdict.go) — live rows only; an
+	// event-only adjacency has none, because history is not "now".
+	Health Health `json:"health,omitempty"`
+	// FullRequired is the collector's OSPF role: true / false, null when
+	// undecided (and always null for IS-IS).
+	FullRequired *bool `json:"full_required"`
+	// BelowSince is when the state left Full / Up (RFC 3339), for a live row
+	// that is not up. BelowSinceAtLeast marks it as the 7-day lookback's start:
+	// "longer than", not "since".
+	BelowSince        string `json:"below_since,omitempty"`
+	BelowSinceAtLeast bool   `json:"below_since_at_least,omitempty"`
+	// LastSeen is a gone row's last sample (RFC 3339).
+	LastSeen string `json:"last_seen,omitempty"`
+	// DeviceUptimeSeconds is this row's device uptime (sysUpTime), null when
+	// not collected.
+	DeviceUptimeSeconds *int64 `json:"device_uptime_seconds"`
+
+	// The far end, where the caller's own inventory settles it (names.go):
+	// the router's inventory id and name, and its interface.
+	PeerDevice string `json:"peer_device,omitempty"`
+	PeerName   string `json:"peer_name,omitempty"`
+	PeerIfName string `json:"peer_ifname,omitempty"`
+	// LinkID is shared by the two rows that are the two ends of one link.
+	LinkID string `json:"link_id,omitempty"`
 	// Timeline is the window's events for this adjacency, NEWEST FIRST.
 	Timeline []Event `json:"timeline"`
 }
@@ -110,13 +136,30 @@ func MergeAdjacencies(live []LiveAdj, events []Event, holds map[adjKey]int, capT
 	}
 
 	for _, l := range live {
-		a := get(adjKey{l.Device, l.Peer})
+		k := adjKey{l.Device, l.Peer}
+		if prev, ok := byKey[k]; ok && prev.StateSource == "live_series" && !worse(l, prev) {
+			// Two series of one (device, neighbour) — an IS-IS L1 and L2
+			// adjacency, or a duplicate label set: the WORSE one is the row's
+			// state, so a down L1 is never hidden behind an up L2.
+			continue
+		}
+		a := get(k)
 		a.IfName, a.Level, a.VRF = l.IfName, l.Level, l.VRF
 		state := l.State
 		up := l.Up
 		a.CurrentState = &state
 		a.Up = &up
 		a.StateSource = "live_series"
+		a.Health = l.Health
+		a.FullRequired = fullRequired(l.Role)
+		a.BelowSince, a.BelowSinceAtLeast, a.LastSeen = "", false, ""
+		if !up && !l.Gone && l.BelowSince > 0 {
+			a.BelowSince = unixRFC3339(l.BelowSince)
+			a.BelowSinceAtLeast = l.AtLeast
+		}
+		if l.Gone && l.LastSeen > 0 {
+			a.LastSeen = unixRFC3339(l.LastSeen)
+		}
 	}
 
 	// Events arrive newest-first; append in that order so each timeline keeps it.
@@ -166,6 +209,46 @@ func MergeAdjacencies(live []LiveAdj, events []Event, holds map[adjKey]int, capT
 	return out
 }
 
+// healthRank orders verdicts worst-first.
+func healthRank(h Health) int {
+	switch h {
+	case HealthGone:
+		return 0
+	case HealthDown:
+		return 1
+	case HealthForming:
+		return 2
+	case HealthTwoWay:
+		return 3
+	case HealthUp:
+		return 4
+	default:
+		return 5
+	}
+}
+
+// worse reports whether live sample l is worse than the row already merged.
+func worse(l LiveAdj, prev *Adjacency) bool {
+	if l.Health != "" || prev.Health != "" {
+		return healthRank(l.Health) < healthRank(prev.Health)
+	}
+	return !l.Up && prev.Up != nil && *prev.Up
+}
+
+// unixRFC3339 renders unix seconds as RFC 3339 UTC.
+func unixRFC3339(sec int64) string {
+	return time.Unix(sec, 0).UTC().Format(time.RFC3339)
+}
+
+// liveDown is the "down" verdict for a tally: the engine's rule when the
+// verdict was computed, the bare state otherwise.
+func liveDown(l LiveAdj) bool {
+	if l.Health != "" {
+		return l.Health.bad()
+	}
+	return !l.Up
+}
+
 // DeviceSummary is the per-device roll-up.
 type DeviceSummary struct {
 	Device     string `json:"device"`
@@ -179,6 +262,13 @@ type DeviceSummary struct {
 	// the single most dangerous number this API could return.
 	Adjacencies     *int `json:"adjacencies"`
 	DownAdjacencies *int `json:"down_adjacencies"`
+	// FormingAdjacencies counts the adjacencies below Full/Up that the engine
+	// is still waiting on (inside its dwell or the device's restart grace).
+	// They are neither down nor up.
+	FormingAdjacencies *int `json:"forming_adjacencies"`
+	// SPFPerHour is the SPF-run RATE over the window (runs in the window ÷
+	// hours), null when no SPF counter is collected for this device.
+	SPFPerHour *float64 `json:"spf_per_hour"`
 	// The advanced depth, per device. Each is null unless its OWN series was
 	// collected for THIS device — a fleet where one router streams an LSDB count
 	// and the rest do not must show the count on that one row and "not
@@ -217,27 +307,39 @@ func Summarize(live []LiveAdj, events []Event, liveAvailable bool) []DeviceSumma
 		}
 	}
 	if liveAvailable {
-		counts := map[string][2]int{} // device → {total, down}
+		counts := map[string][3]int{} // device → {total, down, forming}
 		for _, l := range live {
 			c := counts[l.Device]
 			c[0]++
-			if !l.Up {
+			if liveDown(l) {
 				c[1]++
+			} else if l.Health == HealthForming {
+				c[2]++
 			}
 			counts[l.Device] = c
 		}
 		for dev, c := range counts {
 			d := get(dev)
-			total, down := c[0], c[1]
+			total, down, forming := c[0], c[1], c[2]
 			d.Adjacencies = &total
 			d.DownAdjacencies = &down
+			d.FormingAdjacencies = &forming
 		}
 	}
 	out := make([]DeviceSummary, 0, len(order))
 	for _, dev := range order {
 		out = append(out, *byDev[dev])
 	}
+	downOf := func(d DeviceSummary) int {
+		if d.DownAdjacencies == nil {
+			return 0
+		}
+		return *d.DownAdjacencies
+	}
 	sort.SliceStable(out, func(i, j int) bool {
+		if downOf(out[i]) != downOf(out[j]) {
+			return downOf(out[i]) > downOf(out[j])
+		}
 		if out[i].Flaps != out[j].Flaps {
 			return out[i].Flaps > out[j].Flaps
 		}
@@ -260,17 +362,30 @@ type Stability struct {
 // stabilityScore maps a flap rate onto 0..100. One flap per hour halves the
 // score; the curve is monotonic and has no cliff, so a small change in the
 // rate never produces a large jump in the number an operator is reading.
-func stabilityScore(flaps int, windowSeconds int) Stability {
+//
+// A STUCK adjacency never flaps, so a flap rate alone scores a router with a
+// neighbour stuck in ExStart for a week at 100 (owner report, 2026-12-09).
+// When the live verdict is known, the flap score is therefore scaled by the
+// share of adjacencies that are not down (down + gone, the engine's rule):
+// one stuck adjacency of four caps the score at 75, and the basis says so.
+// notDown/down < 0 means "no live verdict" and leaves the flap score alone.
+func stabilityScore(flaps int, windowSeconds int, notDown, down int) Stability {
 	hours := float64(windowSeconds) / 3600
 	if hours <= 0 {
 		hours = 1
 	}
 	rate := float64(flaps) / hours
 	score := 100 / (1 + rate)
+	basis := basisSentence(flaps, hours)
+	if notDown >= 0 && down > 0 {
+		score *= float64(notDown) / float64(notDown+down)
+		basis += "; " + plural(down, "adjacency is", "adjacencies are") + " down now out of " +
+			itoa(notDown+down) + " (stuck below Full/Up or gone from the neighbour table), which scales the score"
+	}
 	return Stability{
 		FlapsPerHour: math.Round(rate*1000) / 1000,
 		Score:        math.Round(score*10) / 10,
-		Basis:        basisSentence(flaps, hours),
+		Basis:        basis,
 	}
 }
 
@@ -351,6 +466,11 @@ func formatFloat1(f float64) string {
 // is APPENDED rather than dropped. It is a device participating in the protocol,
 // and silently omitting it would be the same class of error as reporting a zero.
 func AttachAdvanced(devices []DeviceSummary, lsdb, spf map[string]int, areas map[string][]string) []DeviceSummary {
+	return attachAdvanced(devices, lsdb, spf, nil, areas)
+}
+
+// attachAdvanced is AttachAdvanced plus the per-device SPF rate.
+func attachAdvanced(devices []DeviceSummary, lsdb, spf map[string]int, spfRate map[string]float64, areas map[string][]string) []DeviceSummary {
 	idx := make(map[string]int, len(devices))
 	for i, d := range devices {
 		idx[d.Device] = i
@@ -394,5 +514,25 @@ func AttachAdvanced(devices []DeviceSummary, lsdb, spf map[string]int, areas map
 	for dev, list := range areas {
 		devices[idx[dev]].Areas = append([]string(nil), list...)
 	}
+	for dev, rate := range spfRate {
+		if i, ok := idx[dev]; ok {
+			v := rate
+			devices[i].SPFPerHour = &v
+		}
+	}
 	return devices
+}
+
+// attachUptime stamps each row with its device's uptime (seconds), read through
+// the same id/name canonicalisation as the live verdict.
+func attachUptime(adjs []Adjacency, uptime map[string]int64, names NameIndex) {
+	if len(uptime) == 0 {
+		return
+	}
+	for i := range adjs {
+		if u, ok := uptime[names.canonID(adjs[i].Device)]; ok {
+			v := u
+			adjs[i].DeviceUptimeSeconds = &v
+		}
+	}
 }

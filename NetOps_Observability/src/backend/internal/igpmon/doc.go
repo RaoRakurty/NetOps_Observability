@@ -80,6 +80,33 @@
 // an ABSENT series are also kept apart — both end in coverage:false, but only
 // one of them is a statement about what this deployment collects.
 //
+// # The verdict, the names, the rate (owner, 2026-12-09)
+//
+//   - verdict.go mirrors the correlation engine's adjacency rule (significance
+//     PR 5b / 5b.1): OSPF 2-Way is healthy unless the collector's
+//     device_ospf_nbr_adjacency_required says Full is required; a bad state is
+//     "forming" inside the engine's dwell / restart grace; a neighbour that
+//     dropped out of the live table while its device reports is "gone" (down).
+//     The context it reads — role, below-Full-since, the vanished rows and
+//     sysUpTime — travels the same extra_filters[] read path as the state.
+//   - names.go names a neighbour from the caller's OWN inventory (interface
+//     addresses for OSPF, the LLDP/CDP link on the port for IS-IS) and pairs
+//     the two ends of a link. It draws no topology.
+//   - SPF runs are reported as the counter's reset-aware increase over the
+//     window and a per-hour rate; the lifetime counter stays in the block.
+//
+// # BGP sessions (owner, 2026-12-09; Protocol Monitoring PR 2)
+//
+// bgp.go serves GET /api/protocols/bgp/sessions — the routers' own BGP
+// sessions, one row per (device, VRF, peer) — through the same Authz, ?device=
+// resolution, extra_filters[] and tenant_scope as the IGP routes. The verdict
+// mirrors the engine's `bgp_session_not_established` check (300 s dwell, 600 s
+// restart grace) and owner decision D8 (a peer stopped by bgpPeerAdminStatus is
+// not a fault); the FSM state is reported by name, never folded into "down";
+// the last failure reason is the device's own NOTIFICATION line from the
+// bgp_adjacency_change signals; names come from names.go's interface addresses.
+// ProtoFrom does NOT accept "bgp": the IGP handlers never serve it.
+//
 // # Isolation (CLAUDE.md §3a)
 //
 //   - the ClickHouse read runs at the caller's chTenantScope, which is what the

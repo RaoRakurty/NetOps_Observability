@@ -689,6 +689,11 @@ processors:
   # tests/test_gnmi_correlation_lane.py parses BOTH and fails on any difference,
   # so the SNMP producer and the gNMI producer admit exactly the same RCA
   # families onto netops.metrics. Do not widen it here alone.
+  # device_sysuptime and device_ospf_nbr_adjacency_required (significance PR
+  # 5b.1, engine context for the OSPF A4 check) are in the table for that
+  # reason only: no gnmic subscription produces either today (SR Linux boot
+  # time and OpenConfig OSPF neighbours are tracker rows), so the gNMI lane
+  # admits them the day a source exists and never otherwise.
   #
   # It does four things, in order:
   #   1. EXPLODES one gnmic event carrying N values into N single-value events,
@@ -731,9 +736,11 @@ processors:
           "device_bgp_peer_admin_status": {"f":"bgp","u":"state"},
           "device_ospf_nbr_state":      {"f":"igp","u":"state"},
           "device_isis_adj_state":      {"f":"igp","u":"state"},
+          "device_ospf_nbr_adjacency_required": {"f":"igp","u":"state"},
           "device_cpu_percent":         {"f":"device_resource","u":"percent"},
           "device_mem_percent":         {"f":"device_resource","u":"percent"},
-          "device_temp_celsius":        {"f":"device_resource","u":"celsius"}
+          "device_temp_celsius":        {"f":"device_resource","u":"celsius"},
+          "device_sysuptime":           {"f":"device_resource","u":"timeticks"}
         } as $rca
         | [ .[]
             | . as $e

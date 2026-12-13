@@ -10,7 +10,7 @@ import (
 
 // The three inputs that make strings.ToLower grow. Each one is what turned the
 // idiom this package replaces into a panic in showparse and a leaked credential
-// in pipedebug.
+// in the (since removed) pipeline debugger.
 var growers = []struct {
 	name string
 	pad  string

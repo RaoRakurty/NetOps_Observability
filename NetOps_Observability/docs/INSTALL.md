@@ -197,7 +197,7 @@ clearly. Copy the pack next to `install-correlix.sh` and run the command again.
 
 Sizing, upgrade, rollback, backup and uninstall are in the bundle's
 `OPERATIONS.md`. Advanced settings — external Kafka, a different UI port, the
-licence file, the pipeline debugger — are in `ADVANCED.md`.
+licence file — are in `ADVANCED.md`.
 
 ## If something goes wrong
 

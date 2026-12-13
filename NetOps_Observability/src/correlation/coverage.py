@@ -101,6 +101,14 @@ INTENTIONAL_BLIND: dict[str, dict] = {
         "reason": "significance PR 5b — the A4 OSPF polled check's recovery, reported as a clear like every other lane's. build_nodes skips every *_clear kind, so it closes and never becomes fault evidence or a template input",
         "owner": "correlix", "date_added": "2026-12-06",
     },
+    "bgp_session_not_established": {
+        "reason": "significance PR 5c — the promoted A4 BGP polled check (proactive.bgp.not_established; live only under CORR_SIGNIFICANCE + CORR_PROACTIVE_LIVE). PERMANENTLY blind by owner decision 4: a configured, enabled peer that never comes up is a Problem and a configuration ticket, never an RCA document — so NO catalog (flag-off or flag-on) carries a template that reads it (sig.ent.wan-edge.bgp-session-stuck stays authored in proactive.PROACTIVE_TEMPLATES, uninstalled) and its objects headline undetermined",
+        "owner": "correlix", "date_added": "2026-12-12",
+    },
+    "bgp_session_not_established_clear": {
+        "reason": "significance PR 5c — the A4 BGP polled check's recovery (the peer reached ESTABLISHED, or the device reported it administratively stopped), reported as a clear like every other lane's. build_nodes skips every *_clear kind",
+        "owner": "correlix", "date_added": "2026-12-12",
+    },
     "device_restart": {
         "reason": "contributing lifecycle context",
         "owner": "correlix", "date_added": "2026-06-20",

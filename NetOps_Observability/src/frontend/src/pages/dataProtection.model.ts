@@ -1,39 +1,44 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Correlix
 
-// dataProtection.model.ts — the pure half of the Data Protection console.
+// dataProtection.model.ts — the pure half of the Data Protection page.
 //
 // Everything here is a total function over the wire contract in
-// src/backend/system_backup_contract.go: no fetch, no React, no clock of its
-// own (a `now` is always passed in). That is what makes the page's rules
+// src/backend/internal/dataprotect/contract.go: no fetch, no React, no clock of
+// its own (a `now` is always passed in). That is what makes the page's rules
 // testable as rules rather than as rendered pixels.
 //
-// THE ONE RULE THIS FILE EXISTS TO ENFORCE. A backup console that prints a
-// confident zero for something nobody measured is worse than one that prints
-// nothing: an operator reads "0 failures" as proof and stops looking. The
-// server encodes that as "null plus a sibling *_detail saying why"; `measured()`
-// is the only door those values come through, and there is no path that turns
-// an absent number into a 0, a dash, or a green tick.
+// THE 2026-12-09 REBUILD (owner: "Page has lots of drill failed and red text.
+// Not sure how to read. It looks so raw … make sure all the items make
+// sense"). The server now DECIDES every state and sends a closed code
+// (copy_state, verify_state, schedule_state, where, components, and the restore
+// test's outcome); this file owns the WORDS and the COLOUR for each code, in
+// one fixed table per column, so the same state always reads the same way:
 //
-// It also distinguishes two things a naive renderer collapses:
-//   NOT MEASURED — nobody looked (null + detail). Styled as absence.
-//   NEVER        — we looked, and it has not happened (an empty last_success_at,
-//                  a null restorable_verified). That is a measurement, and a bad
-//                  one; it is styled as a gap, not as a shrug.
+//     Never run (grey) · Passed N days ago (green) · Failed (red)
+//     Couldn't run / Not comparable (amber) · Stale (amber) · Off by choice (grey)
 //
-// The vocabulary is the operator's, not the storage engine's: a row is
-// "Metrics history", never the name of the database underneath it.
+// The rules that survive from before, because they were right:
+//   - an absent measurement stays absent ("not measured", never 0 or a tick);
+//   - "never" is a measurement, and reads as one;
+//   - the vocabulary is the operator's: a row is "Metrics", never the name of
+//     the database underneath it, and no operator sentence names a file path
+//     or an environment variable.
 
 import type {
   BackupConfig,
   BackupCoverageView,
   BackupOperation,
+  ComponentState,
+  CopyState,
   CoverageRetention,
-  CoverageTargetKind,
-  CoverageVerdict,
   EngineCoverage,
+  ScheduleState,
   SnapshotRepositoryView,
   SnapshotView,
+  VerifyOutcome,
+  VerifyState,
+  WhereKept,
 } from "../services/api";
 
 // ── measured-or-not ─────────────────────────────────────────────────────────
@@ -109,6 +114,26 @@ export function fmtAgo(iso: string | null | undefined, now: number): string | nu
   return a === null ? null : `${fmtDuration(a)} ago`;
 }
 
+/** An age in words an operator says out loud: "12 minutes", "5 hours", "3 days". */
+export function fmtAgeWords(seconds: number): string {
+  const s = Math.max(0, Math.round(seconds));
+  const plural = (n: number, unit: string) => `${n} ${unit}${n === 1 ? "" : "s"}`;
+  if (s < 90) return "just now";
+  const m = Math.round(s / 60);
+  if (m < 60) return plural(m, "minute");
+  const h = Math.round(s / 3600);
+  if (h < 48) return plural(h, "hour");
+  return plural(Math.round(s / 86400), "day");
+}
+
+/** "5 hours ago" / "just now", or null when the stamp could not be read. */
+export function fmtAgoWords(iso: string | null | undefined, now: number): string | null {
+  const a = ageSeconds(iso, now);
+  if (a === null) return null;
+  const w = fmtAgeWords(a);
+  return w === "just now" ? w : `${w} ago`;
+}
+
 /** "in 5h 20m", or null when the stamp could not be read. */
 export function fmtUntil(iso: string | null | undefined, now: number): string | null {
   if (!iso) return null;
@@ -118,23 +143,28 @@ export function fmtUntil(iso: string | null | undefined, now: number): string | 
   return d <= 0 ? "now" : `in ${fmtDuration(d)}`;
 }
 
+/** A calendar date for "turned off on …": 9 Dec 2026. */
+export function fmtDate(iso: string | null | undefined): string | null {
+  if (!iso) return null;
+  const t = Date.parse(iso);
+  if (Number.isNaN(t)) return null;
+  return new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+}
+
 // ── vocabulary ──────────────────────────────────────────────────────────────
 
 /**
- * The operator's name for each protected engine.
- *
- * Rows are named for the DATA they hold, not for the product that stores it —
- * an operator restores "metrics history", not a time-series database. An id we
- * do not know falls back to the platform's own name, so a new engine appears
- * with a real label instead of being dropped.
+ * The operator's name for each protected store. Rows are named for the DATA
+ * they hold, not for the product that stores it. An id we do not know falls
+ * back to the platform's own name, so a new store appears with a real label.
  */
 const ENGINE_LABELS: Record<string, string> = {
   opensearch: "Log & event search",
-  system_bundle: "Correlix system bundle",
+  system_bundle: "Appliance backup",
   clickhouse: "Flows & correlation history",
-  postgres: "Application state",
+  postgres: "Application settings",
   victoriametrics: "Metrics history",
-  secrets_tls: "Secrets & TLS material",
+  secrets_tls: "Secrets & certificates",
   device_configs: "Device configurations",
 };
 
@@ -142,25 +172,32 @@ export function engineLabel(engine: { id: string; name?: string }): string {
   return ENGINE_LABELS[engine.id] ?? (engine.name || engine.id);
 }
 
-// ── bytes on disk (measured) ────────────────────────────────────────────────
-//
-// The same vocabulary rule as above, applied to the six stores the platform can
-// weigh: a row is named for the DATA it holds. Four of the six already have a
-// name in ENGINE_LABELS and reuse it verbatim — the coverage matrix and the
-// footprint table must never call the same data two different things.
+/** The short chip word for each store inside the appliance backup. */
+const COMPONENT_LABELS: Record<string, string> = {
+  postgres: "Settings",
+  clickhouse: "Flows",
+  victoriametrics: "Metrics",
+  secrets_tls: "Secrets",
+};
+
+export function componentLabel(id: string): string {
+  return COMPONENT_LABELS[id] ?? id;
+}
+
+// ── bytes on disk (measured; rendered on Stack Health) ──────────────────────
 
 /** The scope of a reading that belongs to the installation, not to a tenant. */
 export const SCOPE_PLATFORM = "__platform__";
 /** Real bytes ingest could not attribute to a tenant. Never folded into one. */
 export const SCOPE_UNTAGGED = "untagged";
 
-/** The two stores the coverage matrix has no row for, in the operator's words. */
+/** The two stores the coverage table has no row for, in the operator's words. */
 const STORE_LABELS: Record<string, string> = {
   filestore: "Files kept on the platform host",
   kafka: "Events queued on the bus",
 };
 
-/** The operator's name for a weighed store, shared with the coverage matrix. */
+/** The operator's name for a weighed store, shared with the coverage table. */
 export function storeLabel(store: string): string {
   return STORE_LABELS[store] ?? ENGINE_LABELS[store] ?? store;
 }
@@ -173,11 +210,9 @@ export function scopeLabel(scope: string): string {
 }
 
 /**
- * The sentence beside a byte count nobody took.
- *
- * The server already writes it in this page's voice ("not measured — <why>"),
- * so it is rendered verbatim; the prefix is only supplied for a reading that
- * arrives without one, and never doubled onto a reading that has it.
+ * The sentence beside a byte count nobody took. The server already writes it
+ * in this voice ("not measured — <why>"), so it is rendered verbatim; the
+ * prefix is only supplied for a reading that arrives without one.
  */
 export function unmeasuredBytesText(detail: string | null | undefined): string {
   const d = (detail ?? "").trim();
@@ -187,8 +222,7 @@ export function unmeasuredBytesText(detail: string | null | undefined): string {
 
 /**
  * Uncompressed ÷ on-disk for one component, or null when the store reports no
- * uncompressed size. NULL, never 1.0 — a ratio of one is the claim "this data
- * does not compress", which is a measurement we did not make.
+ * uncompressed size. NULL, never 1.0 — a ratio of one is a claim we did not make.
  */
 export function compressionRatio(c: {
   bytes_on_disk: number;
@@ -205,78 +239,146 @@ export function fmtRatio(r: number): string {
   return `${r.toFixed(1)}×`;
 }
 
-/**
- * What the total is allowed to call itself. While any store contributes
- * nothing, the sum is a floor and says so — an operator who reads a partial
- * sum as the footprint will size the disk for it.
- */
+/** While any store contributes nothing, the sum is a floor and says so. */
 export function measuredTotalLabel(unmeasuredStores: readonly string[]): string {
   return unmeasuredStores.length > 0 ? "measured total (lower bound)" : "measured total";
 }
 
-/** What each destination class actually protects against. */
-export function targetMeaning(kind: CoverageTargetKind): string {
-  switch (kind) {
-    case "none":
-      return "Nowhere. There is no copy of this to restore from.";
-    case "local":
-      return "Same host as the live data — one disk failure loses both.";
-    case "remote":
-      return "Copied off this host.";
-    case "offsite":
-      return "Copied to a separate failure domain.";
+/** Free space where the copies land, or the reason nobody weighed it. */
+export function headroom(
+  repo: SnapshotRepositoryView | null | undefined,
+): Measured<{ free: number; total: number; freePct: number }> {
+  const free = repo?.disk_free_bytes;
+  const total = repo?.disk_total_bytes;
+  const why = repo?.disk_detail || "the platform did not report the volume the copies land on";
+  if (free === null || free === undefined || total === null || total === undefined || total <= 0) {
+    return { measured: false, reason: why };
   }
+  return { measured: true, value: { free, total, freePct: (free / total) * 100 } };
 }
+
+// ── tones and the fixed status tables ───────────────────────────────────────
 
 export type Tone = "good" | "warn" | "bad" | "muted";
 
-/** Coverage verdict → tone. "unknown" is a warning, never a pass. */
-export function coverageTone(v: CoverageVerdict): Tone {
-  switch (v) {
-    case "yes":
-      return "good";
-    case "no":
-      return "bad";
+/** One cell's state: the word on screen and its colour. */
+export type Status = { word: string; tone: Tone };
+
+/** The target a copy's age is judged against, in hours (the schedule's, else the objective, else a day). */
+export function targetHours(e: EngineCoverage): number {
+  const t = e.rpo_target_hours ?? e.rpo_objective_hours ?? null;
+  return t !== null && t > 0 ? t : 24;
+}
+
+/** "Last good copy" — fixed words per copy_state. */
+export function copyStatus(e: EngineCoverage, now: number): Status {
+  const age = fmtAgoWords(e.last_success_at, now);
+  switch (e.copy_state ?? legacyCopyState(e)) {
+    case "ok":
+      return { word: age ?? "Copied", tone: "good" };
+    case "stale":
+      return { word: age ? `Stale · ${age}` : "Stale", tone: "warn" };
+    case "partial":
+      return { word: age ? `Partial · ${age}` : "Partial", tone: "warn" };
+    case "failed":
+      return { word: "Failed", tone: "bad" };
+    case "unknown":
+      return { word: "Couldn't check", tone: "warn" };
     case "not_applicable":
-      return "muted";
+      return { word: "Turned off", tone: "muted" };
     default:
-      return "warn";
+      return { word: "Never run", tone: "muted" };
   }
 }
 
-/**
- * Coverage verdict → the word on screen.
- *
- * Plain OUTCOMES (owner, 2026-09-08): the operator's question is "is this
- * copied", not "what is its coverage verdict". "Covered"/"Coverage unknown"
- * were the engine's vocabulary wearing an operator's coat.
- */
-export function coverageLabel(v: CoverageVerdict): string {
-  switch (v) {
-    case "yes":
-      return "Copied";
-    case "no":
-      return "Not copied";
+/** A server older than 2026-12-09 sends no copy_state; derive the closest honest one. */
+function legacyCopyState(e: EngineCoverage): CopyState {
+  if (e.covered === "not_applicable") return "not_applicable";
+  if (e.last_success_at) return "ok";
+  if (e.covered === "unknown") return "unknown";
+  return "never";
+}
+
+/** "Age vs 24 h target" — the copy's age against the target it is held to. */
+export function ageVsTarget(e: EngineCoverage, now: number): Status {
+  const target = targetHours(e);
+  const t = `${Math.round(target)} h`;
+  const a = ageSeconds(e.last_success_at, now);
+  if (a === null) return { word: `No copy · target ${t}`, tone: "muted" };
+  const hours = a / 3600;
+  const age = fmtAgeWords(a);
+  return hours <= target
+    ? { word: `${age === "just now" ? "Just now" : age} · within ${t}`, tone: "good" }
+    : { word: `${age} · over ${t}`, tone: "warn" };
+}
+
+/** "Last test restore" — fixed words per verify_state. Only "fail" is red. */
+export function verifyStatus(state: VerifyState | undefined, at: string | null | undefined, now: number): Status {
+  const age = fmtAgoWords(at, now);
+  switch (state ?? "never") {
+    case "pass":
+      return { word: age ? `Passed ${age}` : "Passed", tone: "good" };
+    case "fail":
+      return { word: "Failed", tone: "bad" };
+    case "could_not_run":
+      return { word: "Couldn't run", tone: "warn" };
+    case "not_comparable":
+      return { word: "Not comparable", tone: "warn" };
     case "not_applicable":
-      return "Not protected here";
+      return { word: "No test for this", tone: "muted" };
     default:
-      return "Unknown";
+      return { word: "Never run", tone: "muted" };
   }
 }
 
-/** An engine the GUI does not govern is shown as external, never as ours. */
-export function isExternal(e: EngineCoverage): boolean {
-  return e.schedule !== null && !e.schedule.governed_by_gui;
+/** The verify state of a row, derived for a server older than 2026-12-09. */
+export function rowVerifyState(e: EngineCoverage): VerifyState {
+  if (e.verify_state) return e.verify_state;
+  if (!e.last_verified) return "never";
+  return e.last_verified.result === "pass" || e.last_verified.result === "success" ? "pass" : "fail";
+}
+
+/** "Where kept" — this host, a second disk, or off-host (verified or not). */
+export function whereStatus(where: WhereKept | undefined): Status {
+  switch (where ?? "none") {
+    case "this_host":
+      return { word: "This host only", tone: "warn" };
+    case "second_disk":
+      return { word: "Second disk on this host", tone: "warn" };
+    case "off_host_pending":
+      return { word: "Off-host · nothing sent yet", tone: "warn" };
+    case "off_host":
+      return { word: "Off-host · not verified", tone: "warn" };
+    case "off_host_verified":
+      return { word: "Off-host · verified", tone: "good" };
+    default:
+      return { word: "Nowhere yet", tone: "muted" };
+  }
+}
+
+/** One chip inside the appliance backup row. */
+export function componentStatus(state: ComponentState): Status {
+  switch (state) {
+    case "ok":
+      return { word: "Copied", tone: "good" };
+    case "partial":
+      return { word: "Partial", tone: "warn" };
+    case "failed":
+      return { word: "Failed", tone: "bad" };
+    case "skipped":
+      return { word: "Skipped", tone: "warn" };
+    case "unknown":
+      return { word: "Not reported", tone: "warn" };
+    default:
+      return { word: "Never run", tone: "muted" };
+  }
 }
 
 // ── the repository's honest state ───────────────────────────────────────────
 
 /**
- * The four states an operator has to tell apart, derived from the two facts the
- * server carries separately (registered, verified) plus whether the list read
- * at all. They are separate because each one has a DIFFERENT first action —
- * collapsing them into "repository problem" is what let the 2026-08-27 window
- * stay open for a week.
+ * The states an operator has to tell apart for the search-copy store, derived
+ * from the facts the server carries separately. Each has a different first action.
  */
 export type RepositoryState = "ok" | "unregistered" | "damaged" | "unverified" | "unreachable";
 
@@ -288,13 +390,7 @@ export function repositoryState(repo: SnapshotRepositoryView | null, readFailed:
   return "ok";
 }
 
-/**
- * The state, preferring the more ACTIONABLE fact when two reads disagree.
- *
- * The policy read carries the repository's registration even when the restore-
- * point list read failed, and "it is not registered" is a better first sentence
- * than "it could not be read" — the operator's next action differs.
- */
+/** The state, preferring the more ACTIONABLE fact when two reads disagree. */
 export function repositoryStateFrom(
   listRepo: SnapshotRepositoryView | null | undefined,
   policyRepo: SnapshotRepositoryView | null | undefined,
@@ -311,220 +407,30 @@ export type RepositoryAdvice = { headline: string; remedy: string; doc: string; 
 /** Where the backup and restore procedure lives in the bundled documentation. */
 export const BACKUP_DOC = "/docs/deploy/back-up-and-restore";
 
-/**
- * The remedy for each copy-store state. Returns null when there is nothing
- * wrong.
- *
- * The HEADLINES are the operator's words (owner, 2026-09-08): "the copy store",
- * not "the snapshot repository"; "not been checked", not "unverified"; and
- * never "restorability". The engine's own nouns stay in the per-store details
- * and in ai/skills/explain/backup.repository.md, one click away. The remedies
- * keep every FACT — the bootstrap to run, the volume to check, the 2026-08-27
- * failure — because a remedy is an action, not an explanation.
- */
-export function repositoryAdvice(state: RepositoryState, detail: string): RepositoryAdvice | null {
+/** The remedy for a broken search-copy store, or null when nothing is wrong with it. */
+export function repositoryAdvice(state: RepositoryState): RepositoryAdvice | null {
   switch (state) {
     case "unregistered":
       return {
-        headline: "The copy store is not set up.",
-        remedy:
-          "Nothing is being copied and there is nothing to restore from. Run the storage bootstrap " +
-          "on the host (scripts/opensearch-init), then back up from here.",
+        headline: "Search copies are not set up.",
+        remedy: "Nothing from log & event search is being copied. Re-run the installer on the host to set up the copy store.",
         doc: BACKUP_DOC, tone: "bad",
       };
     case "unreachable":
       return {
-        headline: "The copy store cannot be read.",
-        remedy:
-          detail ||
-          "Existing copies can neither be listed nor restored right now. Check that the search tier " +
-          "is running and that its volume is still mounted, then read this page again.",
+        headline: "Search copies cannot be read.",
+        remedy: "Existing copies can neither be listed nor restored right now. Check that log & event search is running, then read this page again.",
         doc: BACKUP_DOC, tone: "bad",
       };
     case "damaged":
       return {
-        headline: "The copy store failed its check.",
-        remedy:
-          "This is the 2026-08-27 state: a store that still lists copies but cannot produce them. " +
-          "Treat every copy in it as unproven, take a fresh one somewhere healthy, and delete " +
-          "nothing until a check passes.",
+        headline: "Search copies failed their check.",
+        remedy: "Treat every search copy as unproven. Take a fresh copy and delete nothing until a test restore passes.",
         doc: BACKUP_DOC, tone: "bad",
-      };
-    case "unverified":
-      return {
-        headline: "The copy store has not been checked.",
-        remedy: "Being set up is not the same as working. Run a drill to prove the newest copy restores.",
-        doc: BACKUP_DOC, tone: "warn",
       };
     default:
       return null;
   }
-}
-
-// ── the overall posture, derived ────────────────────────────────────────────
-//
-// There is no server-side "posture" field, and inventing one in the API would
-// hide the arithmetic. It is derived here, in one place, from facts the server
-// does publish — and the reason it returns is the specific condition that
-// decided it, never a mood.
-
-export type PostureState = "protected" | "at_risk" | "unprotected" | "unknown";
-
-export type Posture = { state: PostureState; reason: string };
-
-export function postureTone(state: PostureState): Tone {
-  switch (state) {
-    case "protected":
-      return "good";
-    case "at_risk":
-      return "warn";
-    case "unprotected":
-      return "bad";
-    default:
-      return "muted";
-  }
-}
-
-export function postureLabel(state: PostureState): string {
-  switch (state) {
-    case "protected":
-      return "Protected";
-    case "at_risk":
-      return "At risk";
-    case "unprotected":
-      return "Unprotected";
-    default:
-      return "Posture unknown";
-  }
-}
-
-/**
- * The headline verdict.
- *
- * Order matters: the WORST true statement wins, and the reason names it. An
- * unreadable coverage table is "unknown", not "protected" — the absence of bad
- * news is not good news.
- */
-export function posture(
-  coverage: BackupCoverageView | null,
-  repoState: RepositoryState,
-): Posture {
-  if (!coverage) {
-    return { state: "unknown", reason: "The coverage table could not be read, so nothing here is a claim about the posture." };
-  }
-  // The repository's own sentence, not the remedy banner's headline: the two sit
-  // one above the other, and repeating the identical string twice reads as a
-  // rendering bug rather than as emphasis.
-  if (repoState === "unregistered") {
-    return { state: "unprotected", reason: "The snapshot repository is not registered, so nothing is being snapshotted." };
-  }
-  if (repoState === "unreachable") {
-    return { state: "unprotected", reason: "The snapshot repository could not be read, so no restore point can be listed or restored right now." };
-  }
-  if (repoState === "damaged") {
-    return { state: "unprotected", reason: "The snapshot repository failed verification, so every restore point in it is unproven." };
-  }
-  const relevant = coverage.engines.filter((e) => e.covered !== "not_applicable");
-  if (relevant.length === 0) {
-    return { state: "unknown", reason: "The platform reported no engine it is responsible for protecting." };
-  }
-  const uncovered = relevant.filter((e) => e.covered === "no");
-  if (uncovered.length === relevant.length) {
-    return { state: "unprotected", reason: `No engine is covered. ${uncovered[0].covered_reason}` };
-  }
-  if (uncovered.length > 0) {
-    return {
-      state: "unprotected",
-      reason: `${engineLabel(uncovered[0])} is not covered — ${uncovered[0].covered_reason}`,
-    };
-  }
-  const unknown = relevant.filter((e) => e.covered === "unknown");
-  if (unknown.length > 0) {
-    return {
-      state: "at_risk",
-      reason: `${engineLabel(unknown[0])} could not be measured — ${unknown[0].covered_reason}`,
-    };
-  }
-  const neverSucceeded = relevant.filter((e) => !e.last_success_at);
-  if (neverSucceeded.length > 0) {
-    return {
-      state: "at_risk",
-      reason: `${engineLabel(neverSucceeded[0])} is scheduled but has never produced a successful copy.`,
-    };
-  }
-  if (repoState === "unverified" || !relevant.some((e) => e.last_verified?.result === "pass")) {
-    return {
-      state: "at_risk",
-      reason: "Every engine has a recent copy, but no restore has been proved. A copy nobody has restored is a copy nobody knows is good.",
-    };
-  }
-  return {
-    state: "protected",
-    reason: "Every engine has a recent copy and at least one restore has been proved.",
-  };
-}
-
-/** The newest proven-restorable moment across every engine, or why there is none. */
-export function lastProvenRestore(coverage: BackupCoverageView | null): Measured<{ at: string; engine: string }> {
-  if (!coverage) return { measured: false, reason: "the coverage table could not be read" };
-  let best: { at: string; engine: string } | null = null;
-  for (const e of coverage.engines) {
-    if (e.last_verified?.result !== "pass") continue;
-    if (!best || e.last_verified.at > best.at) best = { at: e.last_verified.at, engine: engineLabel(e) };
-  }
-  if (!best) return { measured: false, reason: "no restore has ever been proved on this platform" };
-  return { measured: true, value: best };
-}
-
-// ── recovery-point objective ────────────────────────────────────────────────
-
-export type RpoVerdict =
-  | { state: "met" | "missed"; text: string }
-  | { state: "achieved_only"; text: string; reason: string }
-  | { state: "unmeasured"; reason: string };
-
-/**
- * Achieved against the objective it is held to.
- *
- * TWO numbers can play that role and they are NOT the same claim:
- *   - `rpo_target_hours` is MEASURED from the engine's own schedule ("the cron
- *     runs daily, so 24h"). It is null wherever no schedule is in force.
- *   - `rpo_objective_hours` is DECLARED policy ("24h is acceptable for a data
- *     store; 0 for the custody material"). It exists for every engine.
- *
- * The schedule-derived target wins when it exists, because evidence beats
- * intent; the declared objective is the fallback. Either way the rendered text
- * NAMES which one it judged against — conflating them would tell an operator
- * their backups comply with a number the platform invented for itself, which is
- * the exact dishonesty this page exists to remove. With neither available the
- * answer stays `achieved_only`: show the measured age, name the missing half.
- */
-export function rpoVerdict(e: EngineCoverage): RpoVerdict {
-  const achieved = measured(e.rpo_hours, e.rpo_detail);
-  if (!achieved.measured) return { state: "unmeasured", reason: achieved.reason };
-  const scheduled = measured(e.rpo_target_hours, "no schedule-derived recovery-point target is published for this engine");
-  const declared = measured(
-    e.rpo_objective_hours,
-    e.rpo_objective_detail || "no recovery-point objective is declared for this engine",
-  );
-  if (!scheduled.measured && !declared.measured) {
-    // Neither number exists. Name the missing DECLARED objective: an engine
-    // with no schedule is the common case, and "nobody decided what good looks
-    // like here" is the more actionable half of the answer.
-    return {
-      state: "achieved_only",
-      text: `last good copy ${fmtHours(achieved.value)} old`,
-      reason: declared.reason,
-    };
-  }
-  const objective = scheduled.measured
-    ? { value: scheduled.value, label: "scheduled" }
-    : { value: (declared as { measured: true; value: number }).value, label: "declared" };
-  const met = achieved.value <= objective.value;
-  return {
-    state: met ? "met" : "missed",
-    text: `${fmtHours(achieved.value)} against a ${fmtHours(objective.value)} ${objective.label} objective`,
-  };
 }
 
 // ── restore points ──────────────────────────────────────────────────────────
@@ -534,8 +440,6 @@ export function snapshotTone(state: string): Tone {
   switch ((state || "").toUpperCase()) {
     case "SUCCESS":
       return "good";
-    case "IN_PROGRESS":
-      return "muted";
     case "PARTIAL":
       return "warn";
     case "FAILED":
@@ -550,6 +454,7 @@ export function snapshotTone(state: string): Tone {
 export function snapshotStateLabel(state: string): string {
   const s = (state || "").toUpperCase();
   if (!s) return "State not reported";
+  if (s === "SUCCESS") return "Complete";
   const words = s.toLowerCase().split("_");
   return words[0].charAt(0).toUpperCase() + words[0].slice(1) + (words.length > 1 ? " " + words.slice(1).join(" ") : "");
 }
@@ -560,36 +465,35 @@ export function isRestorable(p: SnapshotView): boolean {
   return s === "SUCCESS" || s === "PARTIAL";
 }
 
-/**
- * The restorability verdict, which has THREE outcomes, not two. `null` is
- * "never probed" — a measurement, and a bad one — not "not measured".
- */
-export type RestorableVerdict =
-  | { state: "verified" | "failed"; at: string; detail: string }
-  | { state: "never"; detail: string };
-
-export function restorableVerdict(p: SnapshotView): RestorableVerdict {
-  if (p.restorable_verified === null || p.restorable_verified === undefined) {
-    return { state: "never", detail: p.restorable_detail || "no restorability probe has ever run on this restore point" };
+/** A restore point's test-restore state, from its outcome (or the legacy boolean). */
+export function snapshotVerifyState(p: SnapshotView): VerifyState {
+  switch (p.restorable_outcome) {
+    case "pass":
+      return "pass";
+    case "mismatch":
+      return "fail";
+    case "could_not_run":
+      return "could_not_run";
+    case "not_comparable":
+      return "not_comparable";
+    case "never":
+      return "never";
   }
-  return {
-    state: p.restorable_verified ? "verified" : "failed",
-    at: p.restorable_verified_at ?? "",
-    detail: p.restorable_detail,
-  };
+  if (p.restorable_verified === true) return "pass";
+  if (p.restorable_verified === false) return "fail";
+  return "never";
 }
 
 /** The one-line shard summary, or null when there is nothing to report. */
 export function shardSummary(p: SnapshotView): string | null {
   const sh = p.shards;
-  if (!sh || sh.total === 0) return null;
-  if (sh.failed === 0) return null;
-  return `${sh.failed} of ${sh.total} shards failed`;
+  if (!sh || sh.total === 0 || sh.failed === 0) return null;
+  return `${sh.failed} of ${sh.total} parts were not copied`;
 }
 
 // ── restore wizard ──────────────────────────────────────────────────────────
 
-/** The namespace a renamed restore lands in (mirrors defaultRestorePrefix). */
+/** The namespace a renamed restore lands in (mirrors DefaultRestorePrefix). */
 export const DEFAULT_RESTORE_PREFIX = "restored-";
 
 /** Index names may not start with these; the same set the engine refuses. */
@@ -614,83 +518,478 @@ export function confirmMatches(typed: string, expected: string): boolean {
   return typed.trim() === expected.trim() && expected.trim() !== "";
 }
 
-// ── operations feed ─────────────────────────────────────────────────────────
-
-export function operationTone(state: string): Tone {
-  switch (state) {
-    case "succeeded":
-      return "good";
-    case "failed":
-      return "bad";
-    default:
-      return "warn";
-  }
-}
+// ── activity ────────────────────────────────────────────────────────────────
 
 /** The operator's phrase for each operation kind. */
 export function operationLabel(kind: string): string {
   switch (kind) {
     case "snapshot_create":
-      return "Take restore point";
+      return "Search copy";
     case "snapshot_delete":
-      return "Delete restore point";
+      return "Delete a search copy";
     case "snapshot_restore":
       return "Restore";
     case "snapshot_verify":
-      return "Restore drill";
+      return "Test restore";
     default:
       return kind;
   }
 }
 
-/** A drill is a verification; the drill history is that slice of the feed. */
-export function isDrill(kind: string): boolean {
+/** A restore test is a verification; the test history is that slice of the activity. */
+export function isRestoreTest(kind: string): boolean {
   return kind === "snapshot_verify";
 }
 
 /**
- * The drill's evidence in one sentence. Counts, not a claim: "the restore
- * returned 200" is not proof, matching document counts against the live source is.
+ * A restore test's outcome. The server's `outcome` wins; a server older than
+ * 2026-12-09 sends only `match`, and the counts tell the three non-pass cases
+ * apart. An operation that failed with NO result never reached a comparison:
+ * it could not run — it did NOT fail a restore test.
  */
-export function verifyEvidence(op: { verify?: { source_docs: number; restored_docs: number; match: boolean; index: string } }): string | null {
+export function restoreTestOutcome(op: BackupOperation): VerifyOutcome | "running" {
+  if (op.state === "running") return "running";
   const v = op.verify;
-  if (!v) return null;
-  return v.match
-    ? `${v.restored_docs} of ${v.source_docs} documents matched on ${v.index}`
-    : `${v.restored_docs} documents restored against ${v.source_docs} in ${v.index} — they do not match`;
+  if (v?.outcome) return v.outcome;
+  if (v) {
+    if (v.match) return "pass";
+    if (v.restored_docs < 0) return "could_not_run";
+    if (v.source_docs < 0) return "not_comparable";
+    return op.error && !op.error.includes("did NOT match") ? "could_not_run" : "mismatch";
+  }
+  return op.state === "failed" ? "could_not_run" : "pass";
 }
 
-// ── coverage matrix ordering ────────────────────────────────────────────────
+/** A restore test's state in the fixed vocabulary. */
+export function restoreTestStatus(op: BackupOperation, now: number): Status {
+  const o = restoreTestOutcome(op);
+  if (o === "running") return { word: "Running", tone: "muted" };
+  const state: VerifyState = o === "mismatch" ? "fail" : o;
+  return verifyStatus(state, op.ended_at ?? op.started_at, now);
+}
+
+/** Any operation's outcome in plain words. */
+export function operationStatus(op: BackupOperation, now: number): Status {
+  if (isRestoreTest(op.kind)) return restoreTestStatus(op, now);
+  if (op.state === "running") return { word: "Running", tone: "muted" };
+  return op.state === "succeeded" ? { word: "Done", tone: "good" } : { word: "Failed", tone: "bad" };
+}
+
+/** One activity entry: retries of the same thing collapse into one line. */
+export type ActivityEntry = {
+  op: BackupOperation;   // the NEWEST of the group
+  count: number;         // how many consecutive identical attempts it stands for
+  word: string;
+  tone: Tone;
+};
 
 /**
- * Sort order: real gaps first, then unknowns, then never-succeeded, then
- * healthy, then the rows that are deliberately not protected here. An operator
- * opening this page during an incident reads the top of the table.
+ * Groups the activity ring (newest first) so that consecutive attempts of the
+ * same kind, on the same copy, with the same outcome read as ONE entry —
+ * "Couldn't run · 3 attempts" instead of three alarming rows. A retry that
+ * changed the outcome starts a new entry: that change is the news.
  */
-export function coverageRank(e: EngineCoverage): number {
-  if (e.covered === "not_applicable") return 4;
-  if (e.covered === "no") return 0;
-  if (e.covered === "unknown") return 1;
-  if (!e.last_success_at) return 2;
-  return 3;
+export function groupActivity(ops: readonly BackupOperation[], now: number): ActivityEntry[] {
+  const out: ActivityEntry[] = [];
+  for (const op of ops) {
+    const st = operationStatus(op, now);
+    const prev = out[out.length - 1];
+    const same = prev
+      && prev.op.kind === op.kind
+      && (prev.op.target?.snapshot ?? "") === (op.target?.snapshot ?? "")
+      && prev.op.actor === op.actor
+      && prev.tone === st.tone
+      && wordKey(prev.word) === wordKey(st.word);
+    if (same) { prev.count += 1; continue; }
+    out.push({ op, count: 1, word: st.word, tone: st.tone });
+  }
+  return out;
 }
 
-export function sortedEngines(engines: readonly EngineCoverage[]): EngineCoverage[] {
-  return [...engines].sort((a, b) => coverageRank(a) - coverageRank(b) || engineLabel(a).localeCompare(engineLabel(b)));
+/** "Passed 3 hours ago" and "Passed 2 days ago" are the same outcome. */
+function wordKey(w: string): string {
+  return w.replace(/\s+(\d+\s+\w+\s+ago|just now)$/, "");
 }
 
-// ── bundle retention ────────────────────────────────────────────────────────
+/** Who started an operation, in words: a person, or the platform's own schedule. */
+export function actorLabel(actor: string): string {
+  if (actor.startsWith("system:")) return "Scheduled";
+  return actor || "Unknown";
+}
+
+/**
+ * The restore test's evidence in one sentence — counts, not a claim. Null for
+ * an operation with no result.
+ */
+export function verifyEvidence(op: BackupOperation): string | null {
+  const v = op.verify;
+  if (!v) return null;
+  switch (restoreTestOutcome(op)) {
+    case "pass":
+      return `${v.restored_docs} of ${v.source_docs} records matched`;
+    case "mismatch":
+      return `${v.restored_docs} records restored against ${v.source_docs} — they do not match`;
+    case "not_comparable":
+      return "Restored, but nothing in that copy could be compared fairly with live data";
+    default:
+      return null;
+  }
+}
+
+// ── the three rows ──────────────────────────────────────────────────────────
+
+/** The one next step a row needs, if any. */
+export type NextStepKind =
+  | "set_destination"   // open the off-host destination form
+  | "turn_on"           // open the daily backup form
+  | "install_applier"   // nothing on the host runs the schedule
+  | "check_applier"     // the host tried and could not apply the schedule
+  | "run_test"          // a test restore the page can run itself
+  | "take_copy"         // a search copy the page can take itself
+  | "host_test"         // a test restore that runs on the host
+  | "turn_on_search"    // the search copy schedule is off
+  | "features"          // device configuration backup is off
+  | "check_logins"      // device captures are failing
+  | "fix_store"         // the search copy store is broken
+  | "see_failure"       // the newest copy failed
+  | "none";
+
+export type NextStep = { kind: NextStepKind; label: string };
+
+export type ProtectionRow = {
+  id: "appliance" | "search" | "devices";
+  label: string;
+  copy: Status;
+  age: Status;
+  test: Status;
+  where: Status;
+  next: NextStep;
+  /** appliance only — one chip per store inside the backup. */
+  chips: { id: string; label: string; status: Status }[];
+  /** set when the schedule was turned off deliberately. */
+  offByChoice: { by: string; at: string | null; reason: string } | null;
+  /** device configurations only — "5 of 7 devices failing". */
+  note: string | null;
+};
+
+function findEngine(c: BackupCoverageView, id: string): EngineCoverage | null {
+  return c.engines.find((e) => e.id === id) ?? null;
+}
+
+function offByChoiceOf(e: EngineCoverage): ProtectionRow["offByChoice"] {
+  if (e.schedule_state !== "off_by_choice") return null;
+  return { by: e.schedule_off_by || "an administrator", at: e.schedule_off_at ?? null, reason: e.schedule_off_reason || "" };
+}
+
+/** The appliance backup's next step: setup first, then the schedule, then proof. */
+function applianceNext(e: EngineCoverage, cfg: BackupConfig | null | undefined): NextStep {
+  const copy = e.copy_state ?? legacyCopyState(e);
+  const test = rowVerifyState(e);
+  const hasDest = !!(cfg?.remote_url ?? "").trim();
+  switch (e.schedule_state) {
+    case "off_by_choice":
+      return { kind: "none", label: "Nothing to do" };
+    case "not_applied":
+      return { kind: "install_applier", label: "Let the host run the daily backup" };
+    case "apply_failed":
+      return { kind: "check_applier", label: "Check the host's backup settings" };
+    case "off":
+    case undefined:
+      if (!e.schedule?.enabled) {
+        return hasDest
+          ? { kind: "turn_on", label: "Turn on the daily backup" }
+          : { kind: "set_destination", label: "Set the off-host destination" };
+      }
+  }
+  if (copy === "failed") return { kind: "see_failure", label: "See why the last backup failed" };
+  if (test === "never" || test === "fail" || test === "could_not_run") {
+    return { kind: "host_test", label: "Run a test restore" };
+  }
+  return { kind: "none", label: "Nothing to do" };
+}
+
+function searchNext(e: EngineCoverage, repo: RepositoryState): NextStep {
+  if (repo === "unregistered" || repo === "unreachable" || repo === "damaged") {
+    return { kind: "fix_store", label: "Fix search copies" };
+  }
+  if (e.schedule_state === "off") return { kind: "turn_on_search", label: "Turn the schedule on" };
+  if (e.schedule_state === "off_by_choice") return { kind: "none", label: "Nothing to do" };
+  const copy = e.copy_state ?? legacyCopyState(e);
+  if (copy === "never") return { kind: "take_copy", label: "Take a copy now" };
+  const test = rowVerifyState(e);
+  if (test !== "pass") return { kind: "run_test", label: "Run a test restore" };
+  return { kind: "none", label: "Nothing to do" };
+}
+
+function devicesNext(e: EngineCoverage): NextStep {
+  const copy = e.copy_state ?? legacyCopyState(e);
+  if (copy === "not_applicable") return { kind: "features", label: "Turn on in Features" };
+  if (copy === "failed" || copy === "partial") return { kind: "check_logins", label: "Check device logins" };
+  return { kind: "none", label: "Nothing to do" };
+}
+
+/**
+ * The three rows of the page: the appliance backup (settings, flows, metrics
+ * and secrets travel in it), log & event search copies, and device
+ * configurations. A missing row is left out rather than invented.
+ */
+export function protectionRows(
+  coverage: BackupCoverageView | null,
+  cfg: BackupConfig | null | undefined,
+  repo: RepositoryState,
+  now: number,
+): ProtectionRow[] {
+  if (!coverage) return [];
+  const rows: ProtectionRow[] = [];
+  const bundle = findEngine(coverage, "system_bundle");
+  if (bundle) {
+    const comps = bundle.components ?? ["postgres", "clickhouse", "victoriametrics", "secrets_tls"].map((id) => ({
+      id, state: (findEngine(coverage, id)?.last_success_at ? "ok" : "never") as ComponentState,
+    }));
+    rows.push({
+      id: "appliance",
+      label: engineLabel(bundle),
+      copy: copyStatus(bundle, now),
+      age: ageVsTarget(bundle, now),
+      test: verifyStatus(rowVerifyState(bundle), bundle.verify_at ?? bundle.last_verified?.at, now),
+      where: whereStatus(bundle.where),
+      next: applianceNext(bundle, cfg),
+      chips: comps.map((c) => ({ id: c.id, label: componentLabel(c.id), status: componentStatus(c.state) })),
+      offByChoice: offByChoiceOf(bundle),
+      note: null,
+    });
+  }
+  const search = findEngine(coverage, "opensearch");
+  if (search) {
+    rows.push({
+      id: "search",
+      label: "Log & event search copies",
+      copy: copyStatus(search, now),
+      age: ageVsTarget(search, now),
+      test: verifyStatus(rowVerifyState(search), search.verify_at ?? search.last_verified?.at, now),
+      where: whereStatus(search.where ?? "this_host"),
+      next: searchNext(search, repo),
+      chips: [],
+      offByChoice: offByChoiceOf(search),
+      note: null,
+    });
+  }
+  const devices = findEngine(coverage, "device_configs");
+  if (devices) {
+    const off = (devices.copy_state ?? legacyCopyState(devices)) === "not_applicable";
+    rows.push({
+      id: "devices",
+      label: engineLabel(devices),
+      copy: copyStatus(devices, now),
+      age: off ? { word: "—", tone: "muted" } : ageVsTarget(devices, now),
+      test: verifyStatus(devices.verify_state ?? "not_applicable", null, now),
+      where: whereStatus(devices.where ?? (off ? "none" : "this_host")),
+      next: devicesNext(devices),
+      chips: [],
+      offByChoice: null,
+      note: devices.devices_failing && devices.devices
+        ? `${devices.devices_failing} of ${devices.devices} devices failing`
+        : null,
+    });
+  }
+  return rows;
+}
+
+// ── the headline ────────────────────────────────────────────────────────────
+
+export type HeadlineState = "protected" | "at_risk" | "not_protected" | "off_by_choice" | "unknown";
+
+export type Headline = {
+  state: HeadlineState;
+  /** ONE sentence: the specific condition that decided it. */
+  reason: string;
+  /** The one primary action, or null when there is nothing to press. */
+  action: NextStep | null;
+};
+
+export function headlineLabel(state: HeadlineState): string {
+  switch (state) {
+    case "protected":
+      return "Protected";
+    case "at_risk":
+      return "At risk";
+    case "not_protected":
+      return "Not protected";
+    case "off_by_choice":
+      return "Off by choice";
+    default:
+      return "Unknown";
+  }
+}
+
+export function headlineTone(state: HeadlineState): Tone {
+  switch (state) {
+    case "protected":
+      return "good";
+    case "at_risk":
+      return "warn";
+    case "not_protected":
+      return "bad";
+    default:
+      return "muted";
+  }
+}
+
+/** "turned off by Rao on 9 Dec 2026: development lab". */
+export function offByChoiceSentence(o: NonNullable<ProtectionRow["offByChoice"]>): string {
+  const when = fmtDate(o.at);
+  return `turned off by ${o.by}${when ? ` on ${when}` : ""}${o.reason ? `: “${o.reason}”` : ""}`;
+}
+
+/**
+ * The page's verdict, worst true statement first. Never green from nothing:
+ * an unreadable coverage table is Unknown, and Protected needs a recent copy
+ * of the appliance kept off this host AND a passed test restore.
+ */
+export function headline(rows: readonly ProtectionRow[], coverageRead: boolean, repo: RepositoryState): Headline {
+  if (!coverageRead) {
+    return { state: "unknown", reason: "The protection status could not be read.", action: null };
+  }
+  const app = rows.find((r) => r.id === "appliance");
+  const search = rows.find((r) => r.id === "search");
+  if (!app) return { state: "unknown", reason: "The platform did not report the appliance backup.", action: null };
+
+  // 1. Broken: a failed copy, a failed restore test, or a broken copy store.
+  if (search && (repo === "unregistered" || repo === "unreachable" || repo === "damaged")) {
+    return { state: "not_protected", reason: "Search copies cannot be made or restored right now.", action: search.next };
+  }
+  for (const r of [app, search]) {
+    if (!r) continue;
+    if (r.copy.tone === "bad") {
+      return { state: "not_protected", reason: `The last ${r.id === "appliance" ? "appliance backup" : "search copy"} failed.`, action: r.next };
+    }
+    if (r.test.tone === "bad") {
+      return { state: "not_protected", reason: `The last test restore of the ${r.id === "appliance" ? "appliance backup" : "search copies"} failed.`, action: r.next };
+    }
+  }
+  // 2. A deliberate decision is stated, neutrally, with who and why.
+  if (app.offByChoice) {
+    return {
+      state: "off_by_choice",
+      reason: `The daily appliance backup was ${offByChoiceSentence(app.offByChoice)}.`,
+      action: search && search.next.kind !== "none" ? search.next : null,
+    };
+  }
+  // 3. Never set up.
+  if (app.next.kind === "set_destination" || app.next.kind === "turn_on") {
+    return { state: "not_protected", reason: "The appliance has never been backed up. Three steps set it up.", action: app.next };
+  }
+  // 4. Set up, but something is not yet true.
+  if (app.next.kind === "install_applier") {
+    return { state: "at_risk", reason: "The daily backup is on, but nothing on the host is running it.", action: app.next };
+  }
+  if (app.next.kind === "check_applier") {
+    return { state: "at_risk", reason: "The host could not apply the daily backup settings.", action: app.next };
+  }
+  for (const r of [app, search]) {
+    if (!r) continue;
+    if (r.copy.tone === "warn" || r.copy.tone === "muted") {
+      return { state: "at_risk", reason: `${r.label}: ${r.copy.word.toLowerCase()}.`, action: r.next.kind === "none" ? null : r.next };
+    }
+  }
+  if (app.where.tone !== "good") {
+    return { state: "at_risk", reason: "The appliance backup is not kept off this host, verified.", action: { kind: "set_destination", label: "Set the off-host destination" } };
+  }
+  for (const r of [app, search]) {
+    if (!r) continue;
+    if (r.test.tone !== "good") {
+      return { state: "at_risk", reason: `${r.label}: test restore ${r.test.word.toLowerCase()}.`, action: r.next.kind === "none" ? null : r.next };
+    }
+  }
+  return {
+    state: "protected",
+    reason: "Recent copies exist, the appliance backup is kept off this host, and test restores pass.",
+    action: search ? { kind: "run_test", label: "Run a test restore" } : null,
+  };
+}
+
+// ── first-time setup ────────────────────────────────────────────────────────
+
+export type SetupStep = { n: number; title: string; done: boolean; action: NextStep };
+
+/**
+ * The numbered steps shown while the appliance backup has never been set up
+ * (schedule off, and not by anyone's choice). Null once it is.
+ */
+export function setupSteps(rows: readonly ProtectionRow[], cfg: BackupConfig | null | undefined): SetupStep[] | null {
+  const app = rows.find((r) => r.id === "appliance");
+  if (!app || app.offByChoice) return null;
+  if (app.next.kind !== "set_destination" && app.next.kind !== "turn_on") return null;
+  const hasDest = !!(cfg?.remote_url ?? "").trim();
+  return [
+    { n: 1, title: "Set the off-host destination", done: hasDest, action: { kind: "set_destination", label: "Set destination" } },
+    { n: 2, title: "Turn on the daily backup", done: !!cfg?.schedule_enabled, action: { kind: "turn_on", label: "Turn on" } },
+    { n: 3, title: "Run a test restore", done: app.test.tone === "good", action: { kind: "host_test", label: "How to test" } },
+  ];
+}
+
+// ── what an outage right now would cost ─────────────────────────────────────
+
+export type LossWindow = {
+  hours: number;
+  engine: string;
+  /** True when at least one copied store did not report an age — the window is a floor. */
+  partial: boolean;
+  /** Stores with NO copy at all: losing the host loses everything in them. */
+  uncopied: string[];
+};
+
+/** The stores the loss window is about (the bundle row is the container, not a store). */
+const LOSS_STORES = ["postgres", "clickhouse", "victoriametrics", "secrets_tls", "opensearch", "device_configs"];
+
+/**
+ * "Would lose" comes from REALITY, not from the target. A store with NO copy
+ * is named outright — skipping it (as the page used to) reported a loss window
+ * of hours for an appliance that would in fact lose everything in it.
+ */
+export function lossWindow(coverage: BackupCoverageView | null): Measured<LossWindow> {
+  if (!coverage) return { measured: false, reason: "the protection status could not be read" };
+  const relevant = coverage.engines.filter(
+    (e) => LOSS_STORES.includes(e.id) && (e.copy_state ?? legacyCopyState(e)) !== "not_applicable",
+  );
+  if (relevant.length === 0) {
+    return { measured: false, reason: "the platform reported no store it is responsible for protecting" };
+  }
+  let worst: { hours: number; engine: string } | null = null;
+  let partial = false;
+  const uncopied: string[] = [];
+  for (const e of relevant) {
+    if (!e.last_success_at && (e.copy_state ?? legacyCopyState(e)) !== "unknown") {
+      uncopied.push(engineLabel(e));
+      continue;
+    }
+    const m = measured(e.rpo_hours, e.rpo_detail);
+    if (!m.measured) { partial = true; continue; }
+    if (!worst || m.value > worst.hours) worst = { hours: m.value, engine: engineLabel(e) };
+  }
+  if (!worst && uncopied.length === 0) {
+    return { measured: false, reason: "no store reported the age of its last good copy" };
+  }
+  return { measured: true, value: { hours: worst?.hours ?? 0, engine: worst?.engine ?? "", partial, uncopied } };
+}
+
+/** "Everything in Metrics history (never copied)", "up to 3d 04h", or "at least …". */
+export function lossWindowText(v: LossWindow): string {
+  if (v.uncopied.length > 0) {
+    const list = v.uncopied.length <= 2 ? v.uncopied.join(" and ") : `${v.uncopied.length} stores`;
+    return `Everything in ${list} — never copied`;
+  }
+  return `${v.partial ? "at least " : "up to "}${fmtHours(v.hours)}`;
+}
+
+// ── settings lines ──────────────────────────────────────────────────────────
 
 /** The host applier's fallback when no count is stored (dataprotect.BackupRetainApplierDefault). */
 export const BUNDLE_RETAIN_DEFAULT = 7;
 
 /**
- * What the stored bundle retention actually does, in one sentence.
- *
- * Three states, never two: a chosen count, a deliberate 0 (pruning off), and
- * absent — where the host applier's own fallback is in force and the screen
- * must say whose number it is. A blank field here would read as "no retention",
- * which is the opposite of the truth.
+ * What the stored appliance-backup retention does, in one sentence. Three
+ * states, never two: a chosen count, a deliberate 0, and absent.
  */
 export function retentionSentence(n: number | null | undefined): string {
   if (n === null || n === undefined) return `Not set. The host keeps ${BUNDLE_RETAIN_DEFAULT}.`;
@@ -702,13 +1001,7 @@ export function retentionSentence(n: number | null | undefined): string {
 /** Upper bound, mirroring dataprotect.backupRetainMax. */
 export const BUNDLE_RETAIN_MAX = 365;
 
-/**
- * Parse the retention field. An empty box is "not set" (null), NOT 0 — the two
- * mean opposite things (the host's own fallback versus keep everything for
- * ever), and an input that folded one into the other would let a cleared field
- * disable pruning. A value the server would refuse is rejected here rather
- * than sent, so the operator never has to read a 400 to learn the range.
- */
+/** Parse the retention field. An empty box is "not set" (null), NOT 0. */
 export function parseRetention(raw: string): { ok: true; value: number | null } | { ok: false } {
   const s = raw.trim();
   if (s === "") return { ok: true, value: null };
@@ -718,15 +1011,7 @@ export function parseRetention(raw: string): { ok: true; value: number | null } 
   return { ok: true, value: n };
 }
 
-/**
- * The sentence under the retention box, given what is TYPED and what is STORED.
- *
- * There is deliberately no "unset" operation on the server: an omitted (or
- * null) retain_count means "leave the stored decision alone", so that a partial
- * write from any client can never silently hand the host applier back its own
- * fallback. Emptying the box therefore does nothing — and the screen says that
- * plainly instead of letting the operator believe they cleared it.
- */
+/** The sentence under the retention box, given what is TYPED and what is STORED. */
 export function retentionHint(
   typed: number | null | undefined,
   stored: number | null | undefined,
@@ -738,159 +1023,11 @@ export function retentionHint(
   return retentionSentence(typed);
 }
 
-// ── THE ANSWER (owner, 2026-09-08) ──────────────────────────────────────────
-//
-// The page has one question at the top: "can this appliance be recovered, and
-// how much would be lost?" Everything in this block is that answer, and only
-// that answer. It is DERIVED from the same facts `posture()` reads — the
-// arithmetic stays here, in the open, rather than becoming an unauditable
-// server field.
-//
-// Three states, never four, and never green from nothing: `unknown` is what an
-// unreadable coverage table produces, and `yes` requires a proved restore.
-
-export type Recoverable = "yes" | "not_yet" | "unknown";
-
-export type Recoverability = {
-  state: Recoverable;
-  /** The specific condition that decided it — never a mood. */
-  reason: string;
-  /** Severity carried through from the posture, so "not yet" can still be red. */
-  tone: Tone;
-};
-
-/** The word on screen. */
-export function recoverableLabel(state: Recoverable): string {
-  switch (state) {
-    case "yes":
-      return "Yes";
-    case "not_yet":
-      return "Not yet";
-    default:
-      return "Unknown";
-  }
-}
-
-/**
- * Can this appliance be recovered?
- *
- * `protected` is the ONLY thing that answers yes, and `posture()` grants it
- * only to a platform where every engine has a recent copy AND at least one
- * restore has actually been proved. An unreadable coverage table answers
- * "unknown" and is styled as absence: the absence of bad news is not good news.
- */
-export function recoverability(
-  coverage: BackupCoverageView | null,
-  repoState: RepositoryState,
-): Recoverability {
-  const p = posture(coverage, repoState);
-  const state: Recoverable =
-    p.state === "protected" ? "yes" : p.state === "unknown" ? "unknown" : "not_yet";
-  return { state, reason: p.reason, tone: postureTone(p.state) };
-}
-
-/** The newest SUCCESSFUL copy across every engine, or why there is none. */
-export function lastGoodCopy(
-  coverage: BackupCoverageView | null,
-): Measured<{ at: string; engine: string }> {
-  if (!coverage) return { measured: false, reason: "the coverage table could not be read" };
-  let best: { at: string; engine: string } | null = null;
-  for (const e of coverage.engines) {
-    if (e.covered === "not_applicable") continue;
-    if (!e.last_success_at) continue;
-    if (!best || e.last_success_at > best.at) best = { at: e.last_success_at, engine: engineLabel(e) };
-  }
-  if (!best) return { measured: false, reason: "no store has ever reported a successful copy" };
-  return { measured: true, value: best };
-}
-
-/** How much work is between the last good copy and now, per the WORST store. */
-export type LossWindow = {
-  hours: number;
-  engine: string;
-  /** True when at least one store did not report an age — the window is a floor. */
-  partial: boolean;
-};
-
-/**
- * "Would lose" comes from REALITY, not from the target.
- *
- * `rpo_hours` is the measured age of each engine's last good copy; the target
- * and the declared objective are what somebody hoped for. The worst measured
- * age is what an outage right now would actually cost, and a store that
- * reported no age at all makes that number a LOWER BOUND, said out loud.
- */
-export function lossWindow(coverage: BackupCoverageView | null): Measured<LossWindow> {
-  if (!coverage) return { measured: false, reason: "the coverage table could not be read" };
-  const relevant = coverage.engines.filter((e) => e.covered !== "not_applicable");
-  if (relevant.length === 0) {
-    return { measured: false, reason: "the platform reported no store it is responsible for protecting" };
-  }
-  let worst: { hours: number; engine: string } | null = null;
-  let partial = false;
-  for (const e of relevant) {
-    const m = measured(e.rpo_hours, e.rpo_detail);
-    if (!m.measured) { partial = true; continue; }
-    if (!worst || m.value > worst.hours) worst = { hours: m.value, engine: engineLabel(e) };
-  }
-  if (!worst) return { measured: false, reason: "no store reported the age of its last good copy" };
-  return { measured: true, value: { ...worst, partial } };
-}
-
-/** "up to 3d 04h", or "at least 3d 04h" while any store reported no age. */
-export function lossWindowText(v: LossWindow): string {
-  return `${v.partial ? "at least " : "up to "}${fmtHours(v.hours)}`;
-}
-
-/** The one action that matters right now. */
-export type NextActionKind = "backup" | "drill" | "fix" | "reread";
-export type NextAction = { kind: NextActionKind; label: string };
-
-/**
- * ONE action, chosen by the same worst-first order the verdict uses, so the
- * button and the reason beside it can never disagree.
- */
-export function nextAction(
-  coverage: BackupCoverageView | null,
-  repoState: RepositoryState,
-  proven: Measured<{ at: string; engine: string }>,
-  lastCopy: Measured<{ at: string; engine: string }>,
-): NextAction {
-  if (!coverage) return { kind: "reread", label: "Read it again" };
-  if (repoState === "unregistered" || repoState === "unreachable" || repoState === "damaged") {
-    return { kind: "fix", label: "Fix the copy store" };
-  }
-  const relevant = coverage.engines.filter((e) => e.covered !== "not_applicable");
-  if (relevant.length === 0) return { kind: "reread", label: "Read it again" };
-  const broken = relevant.find((e) => e.covered === "no") ?? relevant.find((e) => e.covered === "unknown");
-  if (broken) return { kind: "fix", label: `Fix ${engineLabel(broken)}` };
-  if (!lastCopy.measured) return { kind: "backup", label: "Run a backup" };
-  if (!proven.measured) return { kind: "drill", label: "Run a drill" };
-  return { kind: "drill", label: "Run a drill" };
-}
-
-// ── plain words for what the contract says in engine vocabulary ─────────────
-
-/** Free space where the copies land, or the reason nobody weighed it. */
-export function headroom(
-  repo: SnapshotRepositoryView | null | undefined,
-): Measured<{ free: number; total: number; freePct: number }> {
-  const free = repo?.disk_free_bytes;
-  const total = repo?.disk_total_bytes;
-  const why = repo?.disk_detail || "the platform did not report the volume the copies land on";
-  if (free === null || free === undefined || total === null || total === undefined || total <= 0) {
-    return { measured: false, reason: why };
-  }
-  return { measured: true, value: { free, total, freePct: (free / total) * 100 } };
-}
-
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 /**
- * A cron expression as a sentence an operator reads, or null when it is not
- * one of the three shapes this platform actually schedules. NULL, never a
- * guess: a mis-read cron on a backup screen is worse than the raw expression,
- * which the details disclosure still prints verbatim.
+ * A cron expression as a sentence, or null when it is not one of the three
+ * shapes this platform actually schedules. NULL, never a guess.
  */
 export function scheduleWords(cron: string | null | undefined, timezone?: string | null): string | null {
   const c = (cron ?? "").trim();
@@ -927,46 +1064,25 @@ export function keptForText(r: CoverageRetention | null | undefined): Measured<s
   return { measured: true, value: parts.join(" · ") };
 }
 
-/** The recovery-point policy's retention, in the same words as the table. */
+/** The search-copy policy's retention, in the same words as the table. */
 export function policyRetentionWords(maxCount: number, maxAgeDays: number): string {
   const parts = [maxCount === 1 ? "1 copy" : `${maxCount} copies`];
   if (maxAgeDays > 0) parts.push(maxAgeDays === 1 ? "1 day" : `${maxAgeDays} days`);
   return `Keep ${parts.join(" · ")}`;
 }
 
-/** Whether there is a copy anywhere but this host, in two words. */
-export function offHostState(cfg: BackupConfig | null | undefined): { word: string; tone: Tone } {
-  if (!cfg) return { word: "Unknown", tone: "muted" };
-  return (cfg.remote_url ?? "").trim()
-    ? { word: "Set", tone: "good" }
-    : { word: "Not set", tone: "bad" };
-}
-
-/** The copy store's state as a plain outcome, never as its engine's noun. */
-export function copyStoreWord(s: RepositoryState): string {
+/** The daily appliance backup's schedule state in words. */
+export function scheduleStateWord(s: ScheduleState | undefined, cronWords: string | null): Status {
   switch (s) {
-    case "unregistered":
-      return "Not set up";
-    case "damaged":
-      return "Failed its check";
-    case "unverified":
-      return "Not checked";
-    case "unreachable":
-      return "Could not be read";
+    case "on":
+      return { word: cronWords ?? "On", tone: "good" };
+    case "off_by_choice":
+      return { word: "Off by choice", tone: "muted" };
+    case "not_applied":
+      return { word: "On · not running on the host", tone: "warn" };
+    case "apply_failed":
+      return { word: "On · the host could not apply it", tone: "warn" };
     default:
-      return "Ready";
+      return { word: "Off", tone: "muted" };
   }
-}
-
-/** A drill's outcome in the operator's words — never a state enum. */
-export function drillWord(op: BackupOperation): string {
-  if (op.verify) return op.verify.match ? "Drill passed" : "Drill failed";
-  if (op.state === "succeeded") return "Drill passed";
-  if (op.state === "failed") return "Drill failed";
-  return "Drill running";
-}
-
-export function drillTone(op: BackupOperation): Tone {
-  if (op.verify) return op.verify.match ? "good" : "bad";
-  return operationTone(op.state);
 }

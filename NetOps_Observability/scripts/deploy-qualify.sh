@@ -186,6 +186,15 @@ WHAT IT DOES
            that gap are the install's own and would fail the gate by
            construction on a healthy fresh appliance)
       Q7  the API answers 200 with a non-empty body
+      Q12 the HTTPS front door negotiates post-quantum HYBRID key exchange
+          (X25519MLKEM768) for a client offering only that, AND still serves a
+          classical-only TLS 1.3 client and a TLS 1.2 client — real handshakes
+          against the published 443, by a throwaway OpenSSL >= 3.5 client
+          (DQ_PQ_PROBE_IMAGE > host openssl > the kafka service's image; never
+          pulled, never exec'd into a stack container). The hybrid leg is
+          ADVISORY while the TAC break-glass TLS_PQ_KEX=deferred is set; the
+          classical legs stay REQUIRED. No TLS front (the declared-plaintext
+          baseline) is an ADVISORY skip
       Q9r OpenSearch cluster status is not RED
       Q11 the MONITORED DEVICES are reporting: when the inventory holds at
           least one device, some lane (SNMP/NETCONF polling, syslog, SNMP
@@ -252,6 +261,11 @@ CONFIG (all optional; a bare checkout works with the defaults)
                            hold and still count as idle       (default 100)
     DQ_Q2_MAX_STALENESS    Q2c: maximum age of kafka-exporter's newest
                            offset sample, seconds             (default 120)
+    DQ_PQ_PROBE_IMAGE      Q12: a local image whose `openssl` is >= 3.5, used
+                           as the handshake client       (default: host
+                           openssl if >= 3.5, else the kafka service's image)
+    DQ_TLS_TARGET          Q12: host:port of the HTTPS front door
+                           (default: nginx's published 8443, i.e. 127.0.0.1:443)
 EOF
 }
 
@@ -1793,6 +1807,213 @@ if poll_until "Q7 api serving" probe_q7; then
   record PASS REQUIRED "Q7 api serving" "$API_PROBE_URL — $PROBE_DETAIL"
 else
   record FAIL REQUIRED "Q7 api serving" "$API_PROBE_URL — $PROBE_DETAIL"
+fi
+
+# --- Q12: the HTTPS front door negotiates POST-QUANTUM HYBRID key exchange ---
+# nginx/tls.conf offers X25519MLKEM768 (+ SecP256r1MLKEM768, SecP384r1MLKEM1024)
+# ahead of the classical groups by default; the TAC-only TLS_PQ_KEX=deferred
+# break-glass removes the hybrids (docs/runbooks/tls-mtls.md §5a). A config line
+# is not evidence, so this check makes real handshakes against the published
+# 443 listener:
+#   hybrid   a client offering ONLY X25519MLKEM768 must negotiate it
+#   classic  a client offering ONLY X25519 (TLS 1.3) must still be served
+#   tls12    a TLS 1.2 client must still be served
+# Hybrids PREFERRED, never required: the classical and TLS 1.2 legs are REQUIRED
+# whatever the knob says (a front door that locks out an ordinary browser is
+# broken). The hybrid leg is REQUIRED by default and ADVISORY while
+# TLS_PQ_KEX=deferred — TAC turned it off on purpose, and the verdict says so.
+#
+# THE CLIENT. Neither the stock nginx image nor most hosts ship an OpenSSL CLI
+# that knows ML-KEM (OpenSSL >= 3.5). In order: DQ_PQ_PROBE_IMAGE (any image
+# with OpenSSL >= 3.5), the host's own openssl if it is >= 3.5, then the image
+# the running `kafka` service was started from (apache/kafka 4.1 carries 3.5).
+# The image is run as a THROWAWAY client — `docker run --rm --pull never
+# --network host --read-only --cap-drop ALL` — never exec'd into a stack
+# container, and never pulled (an air-gapped appliance must not reach out).
+#
+# pq_parse_mode: TLS_PQ_KEX exactly as tlsconfig.readPQKexSetting and the
+# nginx entrypoint parse it -> hybrid | deferred | invalid.
+pq_parse_mode() {
+  local v
+  v="$(printf '%s' "$1" | tr '\n\r\t' '   ' | sed -e 's/^ *//' -e 's/ *$//' | cut -c1-32 | tr '[:upper:]' '[:lower:]')"
+  case "$v" in
+    ''|hybrid) printf 'hybrid' ;;
+    deferred)  printf 'deferred' ;;
+    *)         printf 'invalid' ;;
+  esac
+}
+
+# pq_group: one `openssl s_client -brief` transcript -> "ok:<group>" or
+# "fail:<reason>". OpenSSL 3.5 prints a provider (hybrid) group as
+# "Negotiated TLS1.3 group: X25519MLKEM768" and a classical one as
+# "Peer Temp Key: X25519, 253 bits" / "Peer Temp Key: ECDH, prime256v1, 256 bits".
+pq_group() {
+  local out="$1" g
+  if ! grep -q 'CONNECTION ESTABLISHED' <<<"$out"; then
+    # The first line that says why — but never the self-signed-certificate
+    # notice s_client prints for every handshake it does not verify.
+    g="$(awk 'tolower($0) !~ /^(verify error|verification error)/ && tolower($0) ~ /alert|error|refused|unknown|invalid|timed out/ { print; exit }' <<<"$out")"
+    # "28BB…:error:0A000410:SSL routines:ssl3_read_bytes:ssl/tls alert handshake
+    # failure:ssl/record/…" -> "refused: ssl/tls alert handshake failure"
+    case "$g" in
+      *':error:'*':SSL routines:'*)
+        g="refused: $(sed -E 's/^.*:SSL routines:[^:]*:([^:]*).*$/\1/' <<<"$g")" ;;
+    esac
+    g="$(oneline "${g:-no handshake and no error line from s_client}" 120)"
+    printf 'fail:%s' "${g% }"
+    return 0
+  fi
+  g="$(printf '%s\n' "$out" | sed -n 's/^Negotiated TLS1\.3 group: *\([A-Za-z0-9_-]*\).*/\1/p' | head -1)"
+  if [ -z "$g" ]; then
+    g="$(printf '%s\n' "$out" | sed -n 's/^\(Peer\|Server\) Temp Key: *\(ECDH, *\)\{0,1\}\([A-Za-z0-9_-]*\).*/\3/p' | head -1)"
+  fi
+  printf 'ok:%s' "${g:-unknown-group}"
+}
+
+# pq_judge: mode + the three leg results -> "VERDICT CLASS<TAB>detail".
+pq_judge() {  # $1 mode (hybrid|deferred|invalid), $2 hybrid leg, $3 classic leg, $4 tls12 leg
+  local mode="$1" hyb="$2" cls="$3" t12="$4" legs
+  legs="hybrid-only client: ${hyb#*:}; X25519-only client: ${cls#*:}; TLS 1.2 client: ${t12#*:}"
+  case "$cls" in ok:*) ;; *)
+    printf 'FAIL REQUIRED\tthe front door REFUSED a classical-only TLS 1.3 client — hybrids must be preferred, never required. %s' "$legs"; return 0 ;;
+  esac
+  case "$t12" in ok:*) ;; *)
+    printf 'FAIL REQUIRED\tthe front door REFUSED a TLS 1.2 client. %s' "$legs"; return 0 ;;
+  esac
+  if [ "$mode" = deferred ]; then
+    case "$hyb" in
+      ok:*) printf 'ADVISORY ADVISORY\tTLS_PQ_KEX=deferred is set but the front door STILL negotiates %s — the break-glass did not apply; read the nginx container log (component=nginx-tls-pq-kex). %s' "${hyb#ok:}" "$legs" ;;
+      *)    printf 'ADVISORY ADVISORY\tTLS_PQ_KEX=deferred (TAC break-glass): post-quantum hybrid key exchange is OFF, classical clients served. Remove the line from .env and recreate nginx to restore it. %s' "$legs" ;;
+    esac
+    return 0
+  fi
+  local typo=''
+  [ "$mode" = invalid ] && typo=' (TLS_PQ_KEX holds an unrecognised value; it fails closed to hybrid, as here)'
+  case "$hyb" in
+    ok:X25519MLKEM768)
+      printf 'PASS REQUIRED\thybrid X25519MLKEM768 negotiated, classical and TLS 1.2 clients still served%s. %s' "$typo" "$legs" ;;
+    ok:*)
+      printf 'FAIL REQUIRED\ta client offering ONLY X25519MLKEM768 negotiated %s — not the hybrid. %s' "${hyb#ok:}" "$legs" ;;
+    *)
+      printf 'FAIL REQUIRED\tthe front door REFUSED a post-quantum hybrid client%s — classical-only key exchange. Check the nginx image carries OpenSSL >= 3.5 (docker run --rm <image> nginx -V) and the container log line component=nginx-tls-pq-kex. %s' "$typo" "$legs" ;;
+  esac
+}
+
+# pq_openssl_ok: "OpenSSL 3.5.4 30 Sep 2025 ..." -> 0 when >= 3.5.
+pq_openssl_ok() {
+  local maj min
+  maj="$(printf '%s' "$1" | sed -n 's/^OpenSSL \([0-9]*\)\.\([0-9]*\).*/\1/p' | head -1)"
+  min="$(printf '%s' "$1" | sed -n 's/^OpenSSL \([0-9]*\)\.\([0-9]*\).*/\2/p' | head -1)"
+  [ -n "$maj" ] && [ -n "$min" ] || return 1
+  [ "$maj" -gt 3 ] || { [ "$maj" -eq 3 ] && [ "$min" -ge 5 ]; }
+}
+
+PQ_IMAGE=''      # empty = the host's own openssl is the client
+PQ_TOOL_DESC=''
+PQ_SEQ=0
+# pq_openssl: run `openssl "$@"` with the resolved client, bounded. In an image
+# it is a NAMED throwaway container; if the bound fires, the docker CLI dies but
+# the container would not, so it is force-removed by name and the removal's
+# own failure is reported, never swallowed (the 2026-09-03 orphan lesson).
+pq_openssl() {  # $1 = image ('' = host), $2 = bound seconds, rest = openssl args
+  local img="$1" secs="$2" name out rc=0 rmout; shift 2
+  if [ -z "$img" ]; then
+    out="$(bound "$(clamp "$secs")" openssl "$@" </dev/null 2>&1)" || rc=$?
+    printf '%s' "$out"; return "$rc"
+  fi
+  PQ_SEQ=$((PQ_SEQ + 1))
+  name="dq-pq-probe-$$-$PQ_SEQ"
+  out="$(bound "$(clamp "$secs")" docker run --rm --name "$name" --pull never --network host \
+          --read-only --cap-drop ALL --security-opt no-new-privileges:true \
+          --entrypoint openssl "$img" "$@" </dev/null 2>&1)" || rc=$?
+  if [ "$rc" -eq 124 ] || [ "$rc" -eq 137 ]; then
+    rmout="$(dkr rm -f "$name" 2>&1)" || out="$out (and the probe container $name could not be removed: $(oneline "$rmout" 100))"
+  fi
+  printf '%s' "$out"; return "$rc"
+}
+
+pq_short() { awk '{ print $1, $2; exit }' <<<"$1"; }  # "OpenSSL 3.5.4 30 Sep…" -> "OpenSSL 3.5.4"
+
+pq_resolve_tool() {  # sets PQ_IMAGE / PQ_TOOL_DESC; returns 1 with PQ_TOOL_DESC = why not
+  local img v tried=''
+  if [ -n "${DQ_PQ_PROBE_IMAGE:-}" ]; then
+    v="$(pq_openssl "$DQ_PQ_PROBE_IMAGE" "$DOCKER_TIMEOUT" version)" || v="(failed) $v"
+    if pq_openssl_ok "$v"; then PQ_IMAGE="$DQ_PQ_PROBE_IMAGE"; PQ_TOOL_DESC="$DQ_PQ_PROBE_IMAGE ($(pq_short "$v"))"; return 0; fi
+    PQ_TOOL_DESC="DQ_PQ_PROBE_IMAGE=$DQ_PQ_PROBE_IMAGE has no OpenSSL >= 3.5: $(oneline "$v" 100)"
+    return 1
+  fi
+  if command -v openssl >/dev/null 2>&1; then
+    v="$(pq_openssl '' 10 version)" || v="(failed) $v"
+    if pq_openssl_ok "$v"; then PQ_IMAGE=''; PQ_TOOL_DESC="host openssl ($(pq_short "$v"))"; return 0; fi
+    tried="host openssl is '$(oneline "$v" 40)'"
+  else
+    tried="no openssl on the host"
+  fi
+  if [ -n "$KAFKA_CID" ]; then
+    img="$(dkr inspect -f '{{.Config.Image}}' "$KAFKA_CID" 2>&1)" || img=''
+    if [ -n "$img" ]; then
+      v="$(pq_openssl "$img" "$DOCKER_TIMEOUT" version)" || v="(failed) $v"
+      if pq_openssl_ok "$v"; then PQ_IMAGE="$img"; PQ_TOOL_DESC="${img%%@*} ($(pq_short "$v"))"; return 0; fi
+      tried="$tried; the kafka image $img answered '$(oneline "$v" 60)'"
+    fi
+  else
+    tried="$tried; no running kafka container to borrow a client from"
+  fi
+  PQ_TOOL_DESC="no OpenSSL >= 3.5 client available ($tried). Remedy: set DQ_PQ_PROBE_IMAGE to any local image whose openssl is >= 3.5, or install OpenSSL >= 3.5 on the host."
+  return 1
+}
+
+pq_leg() {  # $1 target host:port, rest = s_client options -> "ok:<group>" | "fail:<reason>"
+  local target="$1" out; shift
+  out="$(pq_openssl "$PQ_IMAGE" 20 s_client -connect "$target" -servername localhost -brief "$@")" || :  # s_client exits 1 on a refused handshake; the transcript is the verdict, parsed below
+  pq_group "$out"
+}
+
+Q12_LABEL="Q12 TLS front door: post-quantum hybrid key exchange"
+NGINX_CID="$(svc_cid nginx)"
+if [ -z "$NGINX_CID" ]; then
+  record SKIP REQUIRED "$Q12_LABEL" "no running 'nginx' container in project '$PROJECT' — the front door cannot be probed."
+elif ! have_time; then
+  deadline_skip "$Q12_LABEL"
+else
+  q12_mounts="$(dkr inspect -f '{{range .Mounts}}{{println .Destination}}{{end}}' "$NGINX_CID" 2>&1)" || q12_mounts="(inspect failed) $q12_mounts"
+  if ! grep -qx '/etc/nginx/conf.d/tls.conf' <<<"$q12_mounts"; then
+    case "$q12_mounts" in
+      '(inspect failed)'*) record SKIP REQUIRED "$Q12_LABEL" "could not read the nginx container's mounts: $(oneline "$q12_mounts" 140)" ;;
+      *) record SKIP ADVISORY "$Q12_LABEL" "no TLS front on this install (tls.conf is not mounted: the declared-plaintext baseline) — nothing to qualify." ;;
+    esac
+  else
+    # Only TLS_PQ_KEX is extracted from the container's environment; nothing
+    # else in it is kept or printed. An unreadable environment reads as unset,
+    # i.e. the hybrid default — the STRICTER expectation, so a failed inspect
+    # can never excuse a classical-only front door.
+    q12_raw="$(dkr inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$NGINX_CID" 2>&1 | sed -n 's/^TLS_PQ_KEX=//p' | head -1)" || q12_raw=''
+    q12_mode="$(pq_parse_mode "$q12_raw")"
+    q12_class=REQUIRED
+    [ "$q12_mode" = deferred ] && q12_class=ADVISORY
+    q12_target="${DQ_TLS_TARGET:-}"
+    if [ -z "$q12_target" ]; then
+      q12_ports="$(dkr port "$NGINX_CID" 8443/tcp 2>&1)" || q12_ports=''  # unpublished = no answer; named below as "not published"
+      q12_port="$(grep -m1 -E '^[0-9.]+:[0-9]+$' <<<"$q12_ports" || true)"  # no IPv4 binding = empty, handled below
+      case "$q12_port" in
+        '')        ;;
+        0.0.0.0:*) q12_target="127.0.0.1:${q12_port##*:}" ;;
+        *)         q12_target="$q12_port" ;;
+      esac
+    fi
+    if [ -z "$q12_target" ]; then
+      record SKIP "$q12_class" "$Q12_LABEL" "tls.conf is mounted but nginx's 8443 is not published on an IPv4 address — set DQ_TLS_TARGET=host:port to probe it."
+    elif ! pq_resolve_tool; then
+      record SKIP "$q12_class" "$Q12_LABEL" "$PQ_TOOL_DESC"
+    else
+      q12_out="$(pq_judge "$q12_mode" \
+        "$(pq_leg "$q12_target" -groups X25519MLKEM768 -tls1_3)" \
+        "$(pq_leg "$q12_target" -groups X25519 -tls1_3)" \
+        "$(pq_leg "$q12_target" -tls1_2)")"
+      q12_head="${q12_out%%$'\t'*}"
+      record "${q12_head% *}" "${q12_head#* }" "$Q12_LABEL" "$q12_target via $PQ_TOOL_DESC — ${q12_out#*$'\t'}"
+    fi
+  fi
 fi
 
 # --- Q11 (REQUIRED): are the MONITORED DEVICES reporting? --------------------

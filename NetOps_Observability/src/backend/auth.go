@@ -1177,11 +1177,11 @@ var publicPaths = []string{
 
 func (s *server) withAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// Pass through CORS preflight unchanged.
-		if r.Method == http.MethodOptions {
-			next.ServeHTTP(w, r)
-			return
-		}
+		// No OPTIONS bypass. The only CORS preflight the API answers (the two
+		// real-user ingest routes) is answered by internal/rumcors BEFORE this
+		// middleware; an OPTIONS anywhere else is authenticated like any other
+		// method, so it can never reach a handler without a principal.
+		//
 		// One predicate, shared with the body-limit middleware (isPublicPath), so
 		// "reachable without a Bearer token" and "capped at the pre-auth size"
 		// can never drift apart — and a public route added in one place is

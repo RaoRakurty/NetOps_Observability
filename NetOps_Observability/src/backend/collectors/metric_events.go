@@ -116,10 +116,25 @@ var rcaMetricFamilies = map[string]metricMeta{
 	// line, which is the adjacency-SIGNAL lane's one weakness.
 	"device_ospf_nbr_state": {"igp", "state"},
 	"device_isis_adj_state": {"igp", "state"},
+	// Whether an OSPF neighbour needs a FULL adjacency (RFC 2328 §10.4):
+	// 1 required, 2 not required, absent when undecided (significance PR 5b.1,
+	// ospf_adjacency.go). Same (device, neighbour) identity as
+	// device_ospf_nbr_state and sent ahead of it in a poll. CONTEXT for the
+	// engine's OSPF A4 check (2-Way is a fault only where Full is required):
+	// never scored, no episode.
+	"device_ospf_nbr_adjacency_required": {"igp", "state"},
 	// Device resource health.
 	"device_cpu_percent":  {"device_resource", "percent"},
 	"device_mem_percent":  {"device_resource", "percent"},
 	"device_temp_celsius": {"device_resource", "celsius"},
+	// SNMPv2-MIB sysUpTime, TimeTicks (hundredths of a second since the SNMP
+	// agent last (re)initialised; wraps at 2^32 ≈ 497 days). CONTEXT for the
+	// engine's A4 restart grace: a device whose uptime is below the grace has
+	// just reloaded, even when its coldStart / warmStart trap was lost
+	// (significance PR 5b.1). Never scored, no episode — an engine that would
+	// score it must not receive it (deploy the engine first, roll back the
+	// collector first).
+	"device_sysuptime": {"device_resource", "timeticks"},
 }
 
 // buildMetricEvent constructs a canonical MetricEvent for a sample, or returns

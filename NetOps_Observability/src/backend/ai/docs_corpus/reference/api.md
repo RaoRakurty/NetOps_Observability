@@ -9,7 +9,7 @@ sidebar_position: 20
 
 # REST API reference
 
-Correlix publishes 243 documented operations across 23 groups. The table below is generated from the route table the server itself serves, so it cannot drift from the running API.
+Correlix publishes 231 documented operations across 22 groups. The table below is generated from the route table the server itself serves, so it cannot drift from the running API.
 
 Fetch the machine-readable document from your own deployment:
 
@@ -230,7 +230,7 @@ A request without a credential is refused with `401` and the body `{"error":"mis
 
 | Method | Path | What it does |
 |---|---|---|
-| `GET` | `/api/devices/&#123;id&#125;/pcap` | List a device's captures, newest first (infrastructure:read; 404 outside the caller's tenant) |
+| `GET` | `/api/devices/&#123;id&#125;/pcap` | List a device's captures, newest first, plus `capability` — whether this device's platform has a capture command set (`supported`, `filter_supported`, `platform`, `supported_platforms`) (infrastructure:read; 404 outside the caller's tenant) |
 | `POST` | `/api/devices/&#123;id&#125;/pcap` | Start a bounded on-device packet capture on one interface (infrastructure:write; 202 + capture id, 409 when one is already running, 400 naming the bound on a guardrail breach) |
 | `DELETE` | `/api/devices/&#123;id&#125;/pcap/&#123;capture_id&#125;` | Delete a capture and its sealed blob (infrastructure:write; audited) |
 | `GET` | `/api/devices/&#123;id&#125;/pcap/&#123;capture_id&#125;` | One capture's status: running \| stored \| failed, with packets, bytes and the filter it ran with |
@@ -259,12 +259,6 @@ A request without a credential is refused with `401` and the body `{"error":"mis
 | `GET` | `/api/protocols/&#123;proto&#125;/adjacencies` | Per-adjacency OSPF/IS-IS view for &#123;proto&#125; = ospf \| isis: live state where a series exists, plus the windowed change timeline from syslog/trap events, keyset-paged (?device=, ?since= 1m..7d, ?limit= 1..1000, ?cursor=). `up` is null for an event-only adjacency — history is not evidence of the state right now |
 | `GET` | `/api/protocols/&#123;proto&#125;/health` | One device's IGP health for &#123;proto&#125; = ospf \| isis: neighbour/up/down counts (null without a live series), IS-IS levels, adjacency changes, flap count and a stability score that always carries the basis it was computed from. plus the depth blocks `lsdb` / `areas` / `spf_runs` / `timers`, each with its own coverage flag and each null + a note naming the absent series when nothing collects it — never 0 (?device= required, ?since= 1m..7d) |
 | `GET` | `/api/protocols/&#123;proto&#125;/summary` | Fleet roll-up per device for &#123;proto&#125; = ospf \| isis, worst-first by flap count (?since= 1m..7d, ?limit= 1..500). `adjacencies` / `down_adjacencies` are LIVE counts and are null without a live series; a partial roll-up says so in `notes` and `truncated` |
-
-## Query
-
-| Method | Path | What it does |
-|---|---|---|
-| `POST` | `/api/graphql` | GraphQL endpoint (devices/alerts/findings/health) |
 
 ## RCA
 
@@ -314,17 +308,6 @@ A request without a credential is refused with `401` and the body `{"error":"mis
 | Method | Path | What it does |
 |---|---|---|
 | `GET` | `/api/admin/parser/stats` | Parser rule corpus, per-rule hit counts, promotion rate, ingest pre-filter split and the per-vendor coverage scorecard, summed across the correlation replicas (platform admin) |
-| `GET` | `/api/debug/loglevel` | Report each module's runtime log level and its armed auto-revert time — a LIVE reading for the switch this process owns, the last change requested through this api for the others, and the honest reason for a module that cannot be switched at runtime at all (platform admin) |
-| `PUT` | `/api/debug/loglevel` | Raise one module to debug for a BOUNDED window (hard cap 30 minutes) with an auto-revert armed in the module's own process; a module with no runtime switch answers applied:false and says why, never a faked success (platform admin) |
-| `GET` | `/api/debug/parsemarker` | Report whether the parser decision-trace filter is armed and when it auto-disarms (platform admin) |
-| `PUT` | `/api/debug/parsemarker` | Arm the parser decision-trace filter on a needle for a BOUNDED window (hard cap 30 minutes) so a REAL, unmarked record's parse decisions are recorded; default-off and auto-disarming inside the traced process. An injected record carrying its own cx_debug marker is traced without this (platform admin) |
-| `GET` | `/api/debug/sessions` | List the debug session directories this api has written, newest first: id, verb, kind, device, tenant, start time and the per-session verdict tally. An empty list always carries the reason it is empty (platform admin) |
-| `GET` | `/api/debug/sessions/&#123;id&#125;` | One debug session: its manifest, timeline and human stage table, plus the module log files it holds (platform admin) |
-| `GET` | `/api/debug/sessions/&#123;id&#125;/bundle` | Download a session as a redacted, checksummed tar.gz — SHA256SUMS inside the archive and the body's own digest in X-Correlix-Bundle-SHA256 (platform admin) |
-| `GET` | `/api/debug/sessions/&#123;id&#125;/module/&#123;module&#125;` | One module's log file from a session, bounded in bytes and lines, with truncation stated rather than silent (platform admin) |
-| `GET` | `/api/debug/stage/&#123;stage&#125;` | One stage's evidence for a marker (kafka\|opensearch\|victoria\|clickhouse\|correlation\|api, plus parser and ui on demand), with the exact query used (platform admin) |
-| `POST` | `/api/debug/trace` | Inject ONE marked synthetic record (kind=syslog\|trap\|flow) into the stack's own ingress — never a device — and start the async follow; kind=gnmi is PASSIVE-ONLY (passive:true, device, since_seconds) and injects nothing, because a gNMI update originates on the device; returns the marker and a receipt (platform admin) |
-| `GET` | `/api/debug/trace/&#123;marker&#125;` | Poll a trace's per-stage status: seen \| not_seen \| not_observable (with the reason) for the bus, the three stores, correlation and the api (platform admin) |
 | `GET` | `/api/flows/top` | Top talkers (NetFlow/ClickHouse) |
 | `POST` | `/api/logs/search` | Search logs (OpenSearch) |
 | `GET` | `/api/logs/severity-counts` | How many records of each stored severity match a log search (?signal=, ?query=, ?from=, ?to=), counted by the store over the same tenant-scoped surface the search reads. Returns &#123;signal, total, counts:[&#123;field, value, count&#125;], unrated, other&#125;: a record with both severity and level counts once by severity, one with neither is unrated, words past the per-field limit are in other, so the parts add up to total |

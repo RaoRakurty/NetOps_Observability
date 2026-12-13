@@ -137,28 +137,6 @@ func TestStripFields(t *testing.T) {
 	StripFields(nil) // a hit with no _source must not panic
 }
 
-func TestScrubText(t *testing.T) {
-	for name, in := range map[string]string{
-		"whole":    `{"a":1,"snmp_community":"` + fabricatedValue + `","b":2}`,
-		"spaced":   `{"snmp_community" : "` + fabricatedValue + `"}`,
-		"cut":      `{"a":1,"snmp_community":"` + fabricatedValue,
-		"escaped":  `{"snmp_community":"x\"` + fabricatedValue + `"}`,
-		"cutEsc":   `{"snmp_community":"` + fabricatedValue + `\`,
-		"repeated": `{"snmp_community":"` + fabricatedValue + `"} {"snmp_community":"` + fabricatedValue + `"}`,
-	} {
-		if got := ScrubText(in); strings.Contains(got, fabricatedValue) {
-			t.Errorf("%s: value survived: %s", name, got)
-		}
-	}
-	if got := ScrubText(`{"a":1,"snmp_community":"x","b":2}`); got != `{"a":1,"snmp_community":"[REDACTED]","b":2}` {
-		t.Errorf("surrounding bytes changed: %s", got)
-	}
-	clean := `{"snmp_community_present":true,"message":"snmp_community"}`
-	if got := ScrubText(clean); got != clean {
-		t.Errorf("clean text changed: %s", got)
-	}
-}
-
 // A credential a device wrote into a line's text is masked wherever the text is
 // stored, on every door that serves _source. Tracker 387 PR 10 stores it twice more.
 func TestStripSourceMasksCredentialsInTextFields(t *testing.T) {

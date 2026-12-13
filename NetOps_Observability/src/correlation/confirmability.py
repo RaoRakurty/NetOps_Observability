@@ -185,6 +185,11 @@ KIND_MODALITY: dict[str, ModalityClass] = {
     # kind; the syslog twin (control_plane) stays shadow.
     "ospf_adjacency_not_full": ModalityClass.DEVICE_TELEMETRY,
     "ospf_adjacency_not_full_clear": ModalityClass.DEVICE_TELEMETRY,
+    # Significance PR 5c: the promoted A4 BGP check is the POLLED lane's
+    # (proactive.bgp.not_established, device_telemetry) — D7; the syslog twin
+    # (proactive.bgp.adjacency_down_persisting, control_plane) stays shadow.
+    "bgp_session_not_established": ModalityClass.DEVICE_TELEMETRY,
+    "bgp_session_not_established_clear": ModalityClass.DEVICE_TELEMETRY,
     "controller_bfd_down_clear": ModalityClass.MANAGEMENT_PLANE,
     "controller_control_connection_loss_clear": ModalityClass.MANAGEMENT_PLANE,
     "bfd_session_flap": ModalityClass.CONTROL_PLANE,

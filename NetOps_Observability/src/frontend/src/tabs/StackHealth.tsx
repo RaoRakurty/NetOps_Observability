@@ -17,6 +17,7 @@ import {
   type FlowSourceRow,
 } from "./stackCollection";
 import { PageHeader } from "../components/kit";
+import StorageFootprint from "../components/StorageFootprint";
 // Stack Health — the platform's OWN infrastructure monitoring: the data
 // backends, event bus, state stores and visualization that make up the stack
 // behind the app. Platform-owner only (the API returns 403 otherwise); the nav
@@ -389,6 +390,9 @@ export default function StackHealth() {
       </div>
 
       <CollectionSection />
+      {/* Bytes on disk, measured — moved here from Data Protection (2026-12-09,
+          owner decision D2): capacity, not recovery. */}
+      <StorageFootprint />
     </div>
   );
 }

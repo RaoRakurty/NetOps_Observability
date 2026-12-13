@@ -84,9 +84,10 @@ import (
 //	                  family is one strongly-connected component. Six rca_*
 //	                  handler/store files stayed and consume the exported
 //	                  surface (rca.Report, rca.BuildReport, …).
-//	2026-07-27  262  internal/gqlparse (the F-72 GraphQL subset parser — zero
-//	                  external deps, one consumer; the handler and its RBAC
-//	                  gate stayed)
+//	2026-07-27  262  the F-72 query-document subset parser moved to its own
+//	                  internal package (zero external deps, one consumer; the
+//	                  handler and its RBAC gate stayed) → DELETED 2026-12-09
+//	                  together with that endpoint (owner decision)
 //	2026-07-27  260  internal/verify (the Active Verification engine + its
 //	                  prebuilt modules — closed command tables, deterministic
 //	                  parsers, injected Dialers; the SSH runner, service,
@@ -454,25 +455,16 @@ import (
 //	                  quarantine restore loop also calls. Net effect on §2: the
 //	                  whole domain (~3.7k lines) is in internal/dataprotect;
 //	                  ~150 lines of adapter stay.
-//	2026-09-05  208  ±0: the pipeline debugger's UI-query stage (stage 10) was
-//	                  briefly a root file (pipedebug_uiquery.go, W2) and is now
-//	                  internal/pipedebug/uiprobe.go. The runner needs the api's
-//	                  OWN surfaces — logsScope (the tenant/visibility log
-//	                  chokepoint), the cx_synthetic must_not clause, the
-//	                  credentialed OpenSearch client and the real
-//	                  handleFlowsTopTalkers / handleMetricsQueryRange handlers —
-//	                  which is precisely why it must NOT re-implement them; it
-//	                  reaches them through the pipedebug.UIQueryHost interface,
-//	                  whose ~30-line adapter (debugUIHost) lives in main.go
-//	                  inside the DEBUG-ROUTES markers with the rest of the
-//	                  debugger's wiring. Net effect on §2: no new root file, the
-//	                  ~330-line stage is behind a compiler-enforced boundary,
-//	                  and the removal rule is unchanged (drop the markers and
-//	                  the package).
+//	2026-09-05  208  ±0: the pipeline debugger's UI-query stage was briefly a
+//	                  root file and moved into the debugger's own internal
+//	                  package behind a host interface. (The whole debugger was
+//	                  removed on 2026-12-09; no root file came back.)
 //
 //	2026-12-06: 208 → 207 — wireless_actions.go deleted (owner: no device
 //	                  writes; the guarded wireless remediation framework is gone).
-const rootPackageCeiling = 207
+//	2026-12-09: 207 → 206 — the query-language endpoint's handler file deleted
+//	                  (owner: API users keep REST + OpenAPI + API keys).
+const rootPackageCeiling = 206
 
 func TestFlatPackageMainDoesNotGrow(t *testing.T) {
 	entries, err := os.ReadDir(".")

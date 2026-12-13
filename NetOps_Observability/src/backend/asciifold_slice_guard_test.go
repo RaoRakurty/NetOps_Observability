@@ -15,8 +15,8 @@ package backend
 // worker goroutine, which takes the API process, the in-process correlation
 // engine and alert delivery with it — or lands the wrong number of bytes along
 // and silently returns the wrong substring. Both faces have already bitten this
-// repository: internal/showparse panicked the API, and internal/pipedebug wrote
-// an UNREDACTED bearer token into a support bundle.
+// repository: internal/showparse panicked the API, and the pipeline debugger's
+// redactor (since removed) wrote an UNREDACTED bearer token into a support bundle.
 //
 // THE FIX SHIPPED. internal/asciifold scans the original bytes, so the offset it
 // returns is always valid for the string the caller will slice. Every site was
@@ -112,7 +112,7 @@ type foldSweep struct {
 }
 
 // foldSpellingC1 and indexSpellingC1 are the two halves of the idiom as it was
-// actually written in showparse and pipedebug.
+// actually written in showparse and the (since removed) pipeline debugger.
 const (
 	foldSpellingC1  = "strings.ToLower"
 	indexSpellingC1 = "strings.Index"

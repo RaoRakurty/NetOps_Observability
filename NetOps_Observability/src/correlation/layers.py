@@ -86,7 +86,9 @@ _KIND_LAYER: dict[str, CausalLayer] = {
     # and so the flag-off snapshot — of every window that carries it (adversarial
     # fixture 03/b in the 3.12.0 off-parity baseline). Unmapped, the layer prior
     # abstains (onset order and topology still vote) and direction never changes
-    # confidence. Map it when the flag-off baseline may move.
+    # confidence. Map it when the flag-off baseline may move. The same holds for
+    # `bgp_session_not_established` (the A4 BGP check promoted in PR 5c): unmapped,
+    # fixture 01/a of the off-parity baseline keeps its direction vote.
     "vtep_state_change": CausalLayer.NETWORK,   # VXLAN VTEP/underlay reachability (L3)
     "route_withdrawal": CausalLayer.NETWORK,
     # FHRP (HSRP/VRRP) first-hop gateway redundancy — an L3 reachability event:

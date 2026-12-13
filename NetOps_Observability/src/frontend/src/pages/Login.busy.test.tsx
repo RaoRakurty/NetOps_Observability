@@ -14,7 +14,7 @@
 //     plain language — never "503 Service Unavailable", which reads as a broken
 //     product;
 //   - a 503 is the ONLY thing it retries: a wrong password is still one
-//     request and still the server's own message.
+//     request, worded by loginFailure.ts (never the raw envelope).
 //
 // The fetch layer is stubbed, not the api module, so the real request()
 // classification (ServiceBusyError + the Retry-After clamp) is under test too.
@@ -140,7 +140,7 @@ describe("sign-in when the server is busy (503)", () => {
     expect((screen.getByRole("button", { name: "Sign in" }) as HTMLButtonElement).disabled).toBe(false);
   });
 
-  it("does not retry a wrong password, and keeps the server's own message", async () => {
+  it("does not retry a wrong password, and says so in plain language", async () => {
     const login = stubAuth(vi.fn(async () =>
       json({ error: "invalid username or password" }, 401)));
     render(<Login onLoggedIn={vi.fn()} />);
@@ -148,7 +148,9 @@ describe("sign-in when the server is busy (503)", () => {
     await signIn();
 
     const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toContain("invalid username or password");
+    // The plain-language title (loginFailure.ts), never the raw JSON envelope.
+    expect(alert.textContent).toContain("That username and password don't match");
+    expect(alert.textContent).not.toContain("{");
     expect(alert.textContent).not.toContain("busy");
     expect(login, "a failed sign-in must be ONE request — a retry doubles every brute-force attempt")
       .toHaveBeenCalledTimes(1);

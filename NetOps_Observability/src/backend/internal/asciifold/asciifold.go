@@ -23,7 +23,7 @@
 //
 //   - internal/showparse (valueAfter) panicked the API process on device output
 //     that carried one of those code points.
-//   - internal/pipedebug (stripBearer) sliced past the start of a bearer token,
+//   - the pipeline debugger's stripBearer (since removed) sliced past the start of a bearer token,
 //     so the token was written UNREDACTED into a debug session directory and
 //     from there into a support bundle, which deliberately does not redact
 //     again. A credential in an exported file (CLAUDE.md §8).

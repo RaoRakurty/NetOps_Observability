@@ -1,15 +1,15 @@
 # API Access
 
 > **Status: implemented.** Scoped, tenant-bound API keys, token auth with
-> rotating refresh, a live **OpenAPI 3** document (`GET /api/openapi.json`), an
-> in-app **GraphQL explorer**, and **per-key rate limits + usage stats** are all
-> live and rendered under **Administration → API Access**. Backend: `apikeys.go`,
-> `openapi.go`, `graphql.go`, `auth.go`, `refresh.go`.
+> rotating refresh, a live **OpenAPI 3** document (`GET /api/openapi.json`) and
+> **per-key rate limits + usage stats** are all live and rendered under
+> **Administration → API Access**. Backend: `apikeys.go`, `openapi.go`,
+> `auth.go`, `refresh.go`.
 
 NetOps is **API-first**: every action in the dashboard is already a documented
 HTTP call against the Go API. This document makes that programmatic surface a
 first-class, self-service product feature — **scoped API keys**, **token auth
-with refresh**, a **live OpenAPI reference**, and a **GraphQL explorer**.
+with refresh**, and a **live OpenAPI reference**.
 
 ---
 
@@ -17,7 +17,6 @@ with refresh**, a **live OpenAPI reference**, and a **GraphQL explorer**.
 
 - REST + JSON endpoints under `/api/` (devices, logs, flows, alerts, findings,
   tunnels, …), all behind `Authorization: Bearer <JWT>`.
-- A **GraphQL stub** at `/api/graphql` in the Go backend.
 - A WebSocket event hub for live updates.
 
 What's missing is *self-service*: non-interactive clients (CI, Grafana
@@ -108,11 +107,6 @@ A client either uses a long-lived **API key** (machine) or the
 - **OpenAPI 3:** serve a generated spec at `/api/openapi.json` and embed a
   reference ("try it" console) in the API Access page. Generated from the Go
   handlers (annotations or a small registry) so it can't drift. **Done.**
-- **GraphQL:** typed endpoint at `/api/graphql` (devices/alerts/rules/health +
-  `__schema`), tenant-scoped, with an in-app **GraphiQL-style explorer** in the
-  API Access page (query editor, example queries, JSON result pane — no external
-  CDN bundle). **Done.** Promoting the naïve dispatch to a full schema/resolver
-  is the remaining follow-up.
 - **Rate limits & quotas:** app-level **per-key rate limiting** (fixed window /
   minute) enforced in the auth middleware — over-cap calls get `429` +
   `Retry-After`. Each key has its own cap (or inherits `APIKEY_RATE_LIMIT_PER_MIN`,
@@ -225,9 +219,11 @@ than one page — integrate against one of the two.
 1. ~~`api_keys` table + key middleware (resolve key → RBAC context).~~ **Done.**
 2. ~~API Access UI wired to key CRUD (generate / list / revoke).~~ **Done.**
 3. ~~OpenAPI generation + embedded reference.~~ **Done.**
-4. ~~GraphQL endpoint + in-app explorer.~~ **Done** (real schema/resolver is the
-   remaining polish).
-5. ~~Per-key rate limiting + usage stats.~~ **Done.**
+4. ~~Per-key rate limiting + usage stats.~~ **Done.**
+
+A query-language endpoint and its in-app explorer were built as step 4 and
+removed on 2026-12-09 (owner decision): nothing in the product used them, and
+REST + OpenAPI + API keys cover every programmatic client.
 
 Depends on the RBAC context from steps 1–2 of `IDENTITY_ACCESS.md`.
 

@@ -55,13 +55,13 @@ func (s *Service) BuildCoverage(ctx context.Context) BackupCoverageView {
 			s.coverageClickHouse(cfg, bundle, drill),
 			s.coverageVictoriaMetrics(cfg, bundle, drill),
 			s.coverageSecretsTLS(cfg, bundle, drill),
-			s.coverageDeviceConfigs(),
+			s.coverageDeviceConfigs(ctx),
 		},
-		External: externalMechanisms(),
+		External: []ExternalMechanism{},
 		Detail: "This table covers the mechanisms the PRODUCT knows about. It is not a " +
 			"complete inventory of everything that copies data on this host: the api runs in a " +
 			"container and cannot read the host crontab, systemd timers or any operator-installed " +
-			"job. Treat the External list as a known subset, never as proof that nothing else runs.",
+			"job, so it lists none of them rather than guessing.",
 	}
 	// The nullable STRUCT fields get their sibling explanation here, in one
 	// place, so a row can never ship a bare null that the GUI has to interpret.
@@ -71,6 +71,7 @@ func (s *Service) BuildCoverage(ctx context.Context) BackupCoverageView {
 	for i := range view.Engines {
 		applyRPOObjective(&view.Engines[i])
 		normalizeCoverageNulls(&view.Engines[i])
+		s.applyStateCodes(&view.Engines[i], cfg, bundle, drill)
 	}
 	return view
 }
@@ -286,10 +287,15 @@ func (s *Service) coverageOpenSearch(ctx context.Context) EngineCoverage {
 	// an operator down two completely different roads. It reads as unproven,
 	// with the reason.
 	var couldNotRun *snapshotVerdict
+	row.VerifyState = VerifyNever
 	if len(docs) > 0 {
 		if success, ok := newestSuccessSnapshot(docs); ok {
 			if v, seen := verdicts[success.Snapshot]; seen {
-				if v.Inconclusive {
+				row.VerifyState = probeVerifyState(v)
+				row.VerifyAt = v.At.UTC().Format(time.RFC3339)
+				if v.Inconclusive || v.outcome() == VerifyOutcomeNotComparable {
+					// Neither is a failed restore: LastVerified stays nil
+					// (unproven) and the detail below says which it was.
 					rec := v
 					couldNotRun = &rec
 				} else {
@@ -320,18 +326,40 @@ func (s *Service) coverageOpenSearch(ctx context.Context) EngineCoverage {
 	// deployment decision, not a product default), so its ABSENCE is reported as
 	// a configuration fact with the fix named, never as a fault the page nags
 	// about and never as something this page could create.
-	row.Target.Detail += " " + s.secondaryRepoSentence(ctx)
+	secondRegistered, secondSentence := s.secondaryRepo(ctx)
+	row.Target.Detail += " " + secondSentence
+
+	// State codes (coverage_state.go). The schedule's deliberate stop is the
+	// one the snapshot-policy PUT records, with who and why.
+	row.Where = WhereThisHost
+	if secondRegistered {
+		row.Where = WhereSecondDisk
+	}
+	row.CopyState = rowCopyState(&row, s.now())
+	cfg := s.config()
+	switch {
+	case policy.Enabled:
+		row.ScheduleState = ScheduleOn
+	case !cfg.SnapshotScheduleDisabledAt.IsZero() && strings.TrimSpace(cfg.SnapshotScheduleDisabledBy) != "":
+		row.ScheduleState = ScheduleOffByChoice
+		row.ScheduleOffBy = cfg.SnapshotScheduleDisabledBy
+		row.ScheduleOffAt = cfg.SnapshotScheduleDisabledAt.UTC().Format(time.RFC3339)
+		row.ScheduleOffReason = cfg.SnapshotScheduleDisabledReason
+	default:
+		row.ScheduleState = ScheduleOff
+	}
 	return row
 }
 
-// secondaryRepoSentence describes the optional off-host `fs` repository. It
-// MEASURES registration rather than trusting the env var: a configured name
-// that OpenSearch has never been told about is precisely the gap between intent
-// and reality this whole surface exists to close.
-func (s *Service) secondaryRepoSentence(ctx context.Context) string {
+// secondaryRepo describes the optional off-host `fs` repository and reports
+// whether it is REGISTERED. It MEASURES registration rather than trusting the
+// env var: a configured name that OpenSearch has never been told about is
+// precisely the gap between intent and reality this whole surface exists to
+// close.
+func (s *Service) secondaryRepo(ctx context.Context) (bool, string) {
 	name := strings.TrimSpace(s.deps.SecondaryRepository)
 	if name == "" {
-		return "No SECOND snapshot repository is configured: set OPENSEARCH_SNAPSHOT_REPO2 (a repository name) " +
+		return false, "No SECOND snapshot repository is configured: set OPENSEARCH_SNAPSHOT_REPO2 (a repository name) " +
 			"and OPENSEARCH_SNAPSHOT_REPO2_LOCATION (a path inside the opensearch container's path.repo, backed " +
 			"by a SEPARATELY MOUNTED device) and re-run the opensearch bootstrap. It is optional and not " +
 			"required for this deployment; without it every restore point shares one disk."
@@ -340,19 +368,19 @@ func (s *Service) secondaryRepoSentence(ctx context.Context) string {
 	err := s.osDo(ctx, http.MethodGet, "/_snapshot/"+url.PathEscape(name), nil, &body, 8*time.Second)
 	switch {
 	case err == nil && len(body) > 0:
-		return "A SECOND snapshot repository " + strconv.Quote(name) + " IS registered — restore points can be " +
+		return true, "A SECOND snapshot repository " + strconv.Quote(name) + " IS registered — restore points can be " +
 			"written to a separately mounted path, off this disk. Registration is not a copy: a repository with " +
 			"no snapshot in it protects nothing, so read it together with the restore points listed on this page."
 	case err == nil:
-		return "A second snapshot repository " + strconv.Quote(name) + " is configured but OpenSearch returned no " +
+		return false, "A second snapshot repository " + strconv.Quote(name) + " is configured but OpenSearch returned no " +
 			"such repository — the bootstrap that registers it has not run since it was configured."
 	default:
 		var se *StatusError
 		if errors.As(err, &se) && se.Status == http.StatusNotFound {
-			return "A second snapshot repository " + strconv.Quote(name) + " is CONFIGURED but NOT REGISTERED " +
+			return false, "A second snapshot repository " + strconv.Quote(name) + " is CONFIGURED but NOT REGISTERED " +
 				"(OpenSearch returned 404) — run the opensearch bootstrap. Until then it protects nothing."
 		}
-		return "A second snapshot repository " + strconv.Quote(name) + " is configured, but its registration could " +
+		return false, "A second snapshot repository " + strconv.Quote(name) + " is configured, but its registration could " +
 			"not be checked: " + err.Error() + ". Unverified is not registered."
 	}
 }
@@ -1019,7 +1047,7 @@ func (s *Service) coverageSecretsTLS(cfg Config, run *FullBackupRun, drill *Back
 // import the module: it needs the module's cadence, depth and counters, not its
 // types, and importing it would be a cross-domain dependency (§13) for four
 // numbers and three env NAMES.
-func (s *Service) coverageDeviceConfigs() EngineCoverage {
+func (s *Service) coverageDeviceConfigs(ctx context.Context) EngineCoverage {
 	row := EngineCoverage{
 		ID:   "device_configs",
 		Name: "Device configuration versions (in-product config backup)",
@@ -1035,14 +1063,17 @@ func (s *Service) coverageDeviceConfigs() EngineCoverage {
 		LastAttempt:  nil,
 		LastVerified: nil,
 		RPOHours:     nil,
-		RPODetail:    "the manager does not record a last-run timestamp, so the age of the newest capture cannot be reported here",
+		// There is no restore test for device configuration versions: each
+		// version is opened (and its seal checked) every time it is read, but
+		// nothing restores the set as a whole.
+		VerifyState: VerifyNotApplicable,
 	}
 	var (
 		facts DeviceConfigFacts
 		on    bool
 	)
 	if s.deps.DeviceConfigs != nil {
-		facts, on = s.deps.DeviceConfigs.Facts()
+		facts, on = s.deps.DeviceConfigs.Facts(ctx)
 	}
 	if !on {
 		row.Covered = CoverageNotApplicable
@@ -1051,14 +1082,16 @@ func (s *Service) coverageDeviceConfigs() EngineCoverage {
 		row.Schedule = &CoverageSchedule{
 			Enabled:       false,
 			GovernedByGUI: false,
-			Detail:        "the module is disabled by feature flag; enabling it is an env change on the api container, not a GUI toggle",
+			Detail:        "the module is turned off; it is switched on from Platform → Configuration → Features (Device configuration backup), not from this page",
 		}
 		row.Retention = &CoverageRetention{
 			Detail: "no versions are stored while the module is off",
 		}
+		row.RPODetail = "the module is off, so nothing is captured and there is no recovery point"
 		row.RPOTargetDetail = "the config-backup module is off, so no capture cadence — and therefore no target — is in force"
 		row.SizeDetail = "not measured — the module is off"
 		row.Detail = "with the module off, a device's running configuration exists only on the device"
+		row.CopyState, row.ScheduleState, row.Where = CopyNotApplicable, ScheduleOff, WhereNone
 		return row
 	}
 	interval := facts.Interval
@@ -1087,20 +1120,76 @@ func (s *Service) coverageDeviceConfigs() EngineCoverage {
 		Detail: "per-device version depth from " + deviceConfigEnv(facts.KeepVersionsEnv, "CONFIG_BACKUP_KEEP_VERSIONS") +
 			"; there is no age-based retention — depth is the only bound",
 	}
-	// The manager exposes counters but no last-run timestamp: report the
-	// counters and say plainly that the timestamp does not exist rather than
-	// inventing one from "now".
 	row.SizeDetail = "not measured as a total — the module reports sealed BYTES WRITTEN as a counter, which is not the same as the size on disk after retention pruning"
+	row.ScheduleState, row.Where = ScheduleOn, WhereThisHost
+
+	// The dates come from the version register itself (every capture is a row
+	// with its own captured_at), so they survive an api restart. Before
+	// 2026-12-09 the row carried no date at all and the page read the gap as
+	// "never".
+	if facts.HasCaptureTimes {
+		applyDeviceCaptureTimes(&row, facts, s.now())
+	} else {
+		row.RPODetail = "the version register could not report when the newest capture was taken, so its age is not measured"
+		row.LastAttemptDetail = "the version register could not report the newest capture attempt"
+		row.CopyState = CopyUnknown
+	}
 	if facts.HasCounters {
 		row.Detail = "counters since this api process started: " +
 			strconv.Itoa(int(facts.Versions)) + " new versions, " +
 			strconv.Itoa(int(facts.Failed)) + " failed captures, " +
-			strconv.Itoa(int(facts.Pruned)) + " pruned. " +
-			"The manager does not record a last-run timestamp, so last_attempt is null rather than guessed."
+			strconv.Itoa(int(facts.Pruned)) + " pruned."
 	} else {
-		row.Detail = "the manager exposes no counters in this build; last_attempt is null rather than guessed"
+		row.Detail = "the manager exposes no counters in this build"
 	}
 	return row
+}
+
+// applyDeviceCaptureTimes folds the register's capture summary into the row.
+// A device whose NEWEST capture failed makes the copy partial (some devices
+// have a current copy and some do not); every device failing makes it failed.
+func applyDeviceCaptureTimes(row *EngineCoverage, facts DeviceConfigFacts, now time.Time) {
+	devices, failing := facts.Devices, facts.DevicesFailing
+	row.Devices, row.DevicesFailing = &devices, &failing
+	if !facts.LastSuccess.IsZero() {
+		row.LastSuccessAt = facts.LastSuccess.UTC().Format(time.RFC3339)
+		hours := now.Sub(facts.LastSuccess).Hours()
+		row.RPOHours = &hours
+		row.RPODetail = "age of the newest successful device configuration capture"
+	} else {
+		row.RPODetail = "no device configuration has ever been captured successfully, so there is no recovery point"
+	}
+	switch {
+	case facts.LastSuccess.IsZero() && facts.LastFailure.IsZero():
+		row.LastAttemptDetail = "no device configuration capture has been recorded yet"
+	case facts.LastFailure.After(facts.LastSuccess):
+		row.LastAttempt = &CoverageRun{
+			At: facts.LastFailure.UTC().Format(time.RFC3339), Result: "failed",
+			Detail: strconv.Itoa(failing) + " of " + strconv.Itoa(devices) + " devices failed their newest capture",
+		}
+	default:
+		row.LastAttempt = &CoverageRun{
+			At: facts.LastSuccess.UTC().Format(time.RFC3339), Result: "success",
+			Detail: strconv.Itoa(failing) + " of " + strconv.Itoa(devices) + " devices failed their newest capture",
+		}
+	}
+	// The register's own word on the fleet beats the newest-attempt rule: a
+	// failure on one device can be newer than the last success on another
+	// without the whole fleet having failed.
+	switch {
+	case facts.LastSuccess.IsZero() && facts.LastFailure.IsZero():
+		row.CopyState = CopyNever
+	case devices > 0 && failing >= devices:
+		row.CopyState = CopyFailed
+	case failing > 0:
+		row.CopyState = CopyPartial
+	default:
+		row.LastAttempt = &CoverageRun{
+			At: facts.LastSuccess.UTC().Format(time.RFC3339), Result: "success",
+			Detail: "every device's newest capture succeeded",
+		}
+		row.CopyState = rowCopyState(row, now)
+	}
 }
 
 // deviceConfigEnv falls back to the shipped env NAME when the integrator did
@@ -1111,39 +1200,6 @@ func deviceConfigEnv(name, fallback string) string {
 		return fallback
 	}
 	return name
-}
-
-// ── external, host-side mechanisms ──────────────────────────────────────────
-
-// externalMechanisms lists the host-side jobs the PRODUCT knows exist. The api
-// runs in a container: it cannot read /etc/crontab, the root crontab or systemd
-// timers, so this list is HARD-CODED from what the product itself installs and
-// is explicitly incomplete (BackupCoverageView.Detail says so). Showing the
-// known subset beats showing nothing, because a GUI toggle that reads "off"
-// while a host job still runs is precisely the defect this page closes.
-func externalMechanisms() []ExternalMechanism {
-	const notGoverned = "external to the product — this page does not govern it"
-	return []ExternalMechanism{
-		{
-			Name:     "stack watchdog backup applier (scripts/stack-watchdog.sh)",
-			Source:   "host crontab",
-			Schedule: "every 1 minute",
-			Detail: notGoverned + "; it reads data/api/system_backup.json and installs/removes the root crontab " +
-				"entry for scripts/backup.sh, which is how the schedule stored on this page reaches cron at all",
-		},
-		{
-			Name:     "weekly docker hygiene (scripts/docker-hygiene.sh)",
-			Source:   "host crontab",
-			Schedule: "weekly",
-			Detail:   notGoverned + "; prunes images/volumes on this host — it does not copy data, but it can remove things",
-		},
-		{
-			Name:     "host hygiene sweep (scripts/host-hygiene.sh)",
-			Source:   "host crontab",
-			Schedule: "weekly",
-			Detail:   notGoverned + "; reclaims host disk space, including under data/ — it can delete what a backup would have needed",
-		},
-	}
 }
 
 // coverageBool is a local helper so a literal true/false can be a pointer field

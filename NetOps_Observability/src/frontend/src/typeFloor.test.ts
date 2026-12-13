@@ -45,7 +45,7 @@ describe("type floor", () => {
 
   // Paths redesign P1 (2026-11-20): the floor held in styles.css while page
   // stylesheets drifted under it — investigation.css carried a 12px label and
-  // the pipeline debugger thirteen 11–12px rules, none of them seen. Every
+  // another page thirteen 11–12px rules, none of them seen. Every
   // shipped .css file is scanned now, with the same canvas exemptions.
   it("no page stylesheet declares anything below 12.5px outside canvas renderers", () => {
     const hits: string[] = [];

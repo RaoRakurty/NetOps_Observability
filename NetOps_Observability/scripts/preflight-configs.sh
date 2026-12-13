@@ -40,7 +40,10 @@ fi
 
 # --- image pins (keep in sync with docker-compose.yml) -----------------------
 VECTOR_IMG="timberio/vector:0.40.0-alpine"
-NGINX_IMG="nginx:1.27-alpine"
+# Same digest the three nginx Dockerfiles pin: the TLS front's key-exchange
+# groups (ML-KEM hybrids) only parse on this image's OpenSSL 3.5, so validating
+# against any other nginx proves nothing about what ships.
+NGINX_IMG="nginx:1.30-alpine-slim@sha256:15f5fb02d6a2d69445635ec1c4caeb155bd536375b1fd23e7fd81cb472df081b"
 PROM_IMG="prom/prometheus:v2.54.1"   # promtool only (rules.yaml validation); not shipped
 VM_IMG="victoriametrics/victoria-metrics:v1.101.0"
 SYSLOGNG_IMG="balabit/syslog-ng:4.7.1"
@@ -194,6 +197,58 @@ check_nginx_mtls(){
   fi
 }
 
+# --- nginx TLS front: the exact compose.tls.yml file set, both PQ modes -------
+# tls.conf takes its `ssl_ecdh_curve` from a file the image's entrypoint script
+# (docker-entrypoint.d/40-correlix-tls-pq-kex.sh) writes at start, so a bare
+# `nginx -t` of tls.conf would validate nginx's DEFAULT groups, not ours. The
+# stock entrypoint runs that script for any `nginx …` command, so `nginx -T`
+# here runs it exactly as the container does, parses the generated directive
+# with the shipped OpenSSL (an unknown group name is an [emerg]) and dumps the
+# effective config, which is checked for the groups each mode must offer.
+check_nginx_tls(){
+  local script="$D/nginx/docker-entrypoint.d/40-correlix-tls-pq-kex.sh"
+  [ -f "$D/nginx/tls.conf.example" ] || { skip "nginx-tls (no tls.conf.example)"; return; }
+  [ -f "$script" ] || { red "nginx-tls — $script is missing (tls.conf includes what it writes)"; return; }
+  if ! command -v openssl >/dev/null 2>&1; then
+    skip "nginx-tls (openssl not on PATH — cannot mint stub certs)"; return
+  fi
+  local tls out rc mode want
+  tls="$(mktemp -d)" || { red "nginx-tls — mktemp failed"; return; }
+  mkdir -p "$tls/nginx" "$tls/certs"
+  out="$(openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj "/CN=preflight-stub" \
+      -keyout "$tls/nginx/nginx.key" -out "$tls/nginx/nginx.crt" 2>&1)" || {
+    red "nginx-tls — stub cert mint failed: $(head -1 <<<"$out")"; rm -rf "$tls"; return; }
+  cp "$tls/nginx/nginx.crt" "$tls/ca.pem"
+  cp "$tls/nginx/nginx.crt" "$tls/certs/fullchain.pem"
+  cp "$tls/nginx/nginx.key" "$tls/certs/privkey.pem"
+  chmod -R a+rX "$tls"
+  for mode in hybrid deferred; do
+    case "$mode" in
+      hybrid)   want="ssl_ecdh_curve X25519MLKEM768:SecP256r1MLKEM768:SecP384r1MLKEM1024/X25519:prime256v1:secp384r1;" ;;
+      deferred) want="ssl_ecdh_curve X25519:prime256v1:secp384r1;" ;;
+    esac
+    out="$(docker run --rm -e "TLS_PQ_KEX=$( [ "$mode" = deferred ] && echo deferred )" \
+        -v "$D/nginx/nginx.conf:/etc/nginx/nginx.conf:ro" \
+        -v "$D/nginx/default-mtls.conf:/etc/nginx/conf.d/default.conf:ro" \
+        -v "$D/nginx/api-mtls.conf.example:/etc/nginx/conf.d/api-mtls.conf:ro" \
+        -v "$D/nginx/tls.conf.example:/etc/nginx/conf.d/tls.conf:ro" \
+        -v "$script:/docker-entrypoint.d/40-correlix-tls-pq-kex.sh:ro" \
+        -v "$tls/nginx:/etc/nginx/tls/nginx:ro" -v "$tls/ca.pem:/etc/nginx/tls/ca.pem:ro" \
+        -v "$tls/certs:/etc/nginx/certs:ro" \
+        "$NGINX_IMG" nginx -T 2>&1)"; rc=$?
+    if [ "$rc" -ne 0 ]; then
+      red "nginx-tls ($mode) — $(grep -iE 'emerg|\[error\]' <<<"$out" | head -1)"
+    elif ! grep -qF "$want" <<<"$out"; then
+      red "nginx-tls ($mode) — the effective config does not carry '$want' (entrypoint log: $(grep -m1 'component=nginx-tls-pq-kex' <<<"$out" || echo none))"
+    elif ! grep -q "component=nginx-tls-pq-kex .*mode=$mode front=tls" <<<"$out"; then
+      red "nginx-tls ($mode) — the entrypoint script did not log mode=$mode for the TLS front"
+    else
+      green "nginx-tls ($mode: tls.conf + mTLS set, entrypoint-generated groups parse on OpenSSL 3.5)"
+    fi
+  done
+  rm -rf "$tls"
+}
+
 # --- metrics: VM validates its scrape config; promtool validates rules.yaml ---
 # (Prometheus the SERVICE is gone — #97 footprint pass — but promtool remains
 # the best build-time validator for the Prometheus-rules-format file the Go
@@ -316,6 +371,7 @@ check_vector "deployment/docker/vector-router/vector.yaml" "vector-router (TLS: 
              "deployment/docker/vector-router/processors-default.yaml" opensearch-secret
 check_nginx
 check_nginx_mtls
+check_nginx_tls
 check_metrics_configs
 check_syslogng
 

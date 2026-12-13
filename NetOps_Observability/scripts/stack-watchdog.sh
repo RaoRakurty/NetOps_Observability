@@ -21,7 +21,14 @@
 # 2026-08-15): a sustained outage produces one push, not one per minute — and
 # a STANDING advisory problem (config drift, a stale backup) can no longer
 # swallow the push for a NEW critical one (a service dying), which is exactly
-# what the old single up/down flag did.
+# what the old single up/down flag did. While a PAGE-CLASS problem stays
+# standing, a "STILL DOWN" reminder follows every 30 minutes, backed off while
+# ntfy refuses pushes (D4, 2026-12-12; see problem_is_page_class).
+#
+# DETECT-ONLY (D3, 2026-12-12): the watchdog never starts, restarts, stops or
+# kills a container — it reports, and a person (or the container's own restart
+# policy) acts. Its only mutation is reclaiming Docker BUILD CACHE when the disk
+# crosses DISK_PRUNE_PCT. tests/test_watchdog_transitions.py pins both.
 #
 # Config (NTFY_TOPIC, HC_PING_URL, WATCHDOG_EMAIL, ...) lives in
 # stack-watchdog.env next to this script, or — for packaged installs, written
@@ -129,7 +136,18 @@ EXPECTED_SERVICES="${WATCHDOG_SERVICES:-api clickhouse correlation frontend gofl
 nginx opensearch opensearch-dashboards postgres prober redis \
 syslog-ng vector-aggregator vector-router victoria vmalert}"
 
+# Outcome of the most recent push() — read by the reminder logic at the end of
+# the run (D4, 2026-12-12): ok | rate_limited | failed | unconfigured.
+# PUSH_RATE_LIMITED / PUSH_RETRY_AFTER / PUSH_FAILED / PUSH_OK accumulate over
+# the whole run so ANY push that met a 429 (a transition, a restart notice, a
+# reminder) backs the reminders off.
+PUSH_OUTCOME=""
+PUSH_RATE_LIMITED=0
+PUSH_RETRY_AFTER=0
+PUSH_FAILED=0
+PUSH_OK=0
 push() {  # title, tags, priority, body
+  PUSH_OUTCOME="unconfigured"
   if [ -z "${NTFY_TOPIC:-}" ]; then
     # ntfy can only publish TO A TOPIC; email fan-out rides the topic publish.
     # WATCHDOG_EMAIL alone is therefore a misconfiguration — name it (§16.1)
@@ -144,9 +162,38 @@ push() {  # title, tags, priority, body
   # Per-message email fan-out: the ntfy server also delivers this notification
   # to the address (needs a server with SMTP configured; ntfy.sh has it).
   [ -n "${WATCHDOG_EMAIL:-}" ] && hdr+=(-H "Email: $WATCHDOG_EMAIL")
-  curl -fsS -m 10 "${hdr[@]}" \
-    -d "$4" "$NTFY_SERVER/$NTFY_TOPIC" -o /dev/null \
-    || logerr "watchdog: ntfy push failed"
+  # D4: the HTTP status is captured (no -f) so a 429 is told apart from any
+  # other failure, and the response headers go to a temp file so the server's
+  # Retry-After can be honoured. A host where mktemp fails still pushes; it
+  # only loses Retry-After (named, §16.1).
+  local hfile="" dopt=() code="" rc=0 ra=""
+  if hfile=$(mktemp "${TMPDIR:-/tmp}/watchdog-ntfy.XXXXXX" 2>&1); then
+    dopt=(-D "$hfile")
+  else
+    logerr "watchdog: mktemp failed ($hfile) — this push cannot read Retry-After"
+    hfile=""
+  fi
+  code=$(curl -sS -m 10 "${hdr[@]}" "${dopt[@]}" -w '%{http_code}' \
+    -d "$4" "$NTFY_SERVER/$NTFY_TOPIC" -o /dev/null) || rc=$?
+  if [ "$rc" -eq 0 ] && [[ "$code" =~ ^2[0-9][0-9]$ ]]; then
+    PUSH_OUTCOME="ok"
+    PUSH_OK=1
+  elif [ "$code" = "429" ]; then
+    PUSH_OUTCOME="rate_limited"
+    PUSH_RATE_LIMITED=1
+    PUSH_FAILED=1
+    [ -n "$hfile" ] && ra=$(grep -i '^retry-after:' "$hfile" | tail -1 | tr -dc '0-9')
+    if [ -n "$ra" ] && [ "$ra" -gt "$PUSH_RETRY_AFTER" ]; then
+      PUSH_RETRY_AFTER=$ra
+    fi
+    logerr "watchdog: ntfy push failed: HTTP 429 rate-limited (Retry-After ${ra:-unset}s) — reminders back off"
+  else
+    PUSH_OUTCOME="failed"
+    PUSH_FAILED=1
+    logerr "watchdog: ntfy push failed (HTTP ${code:-none}, curl rc=$rc)"
+  fi
+  [ -n "$hfile" ] && rm -f -- "$hfile"
+  return 0
 }
 
 json_str() {  # encode $1 as a JSON string literal (incl. surrounding quotes)
@@ -948,15 +995,66 @@ fi
 BACKUP_INTENT="${BACKUP_INTENT_FILE:-$SCRIPT_DIR/../data/api/system_backup.json}"
 BACKUP_APPLY="${BACKUP_APPLY_SCRIPT:-$SCRIPT_DIR/apply-backup-config.sh}"
 BACKUP_STAMP="${BACKUP_APPLY_STAMP:-$SCRIPT_DIR/.backup-config.applied}"
+# Applier HEARTBEAT (2026-12-09). The api cannot see the host crontab, so the
+# Data Protection page could not tell "daily backup on and enforced" from "on
+# and nothing on this host runs it". Every run stamps this file (time + ok |
+# failed, nothing else — the applier's output can name a credentialed
+# destination, so none of it goes in). Same file and format as
+# scripts/backup-applier-tick.sh, the opt-in cron install.py offers.
+BACKUP_HEARTBEAT="${BACKUP_APPLIER_HEARTBEAT:-$(dirname "$BACKUP_INTENT")/backup-applier.heartbeat.json}"
+APPLIER_LEADER_S="${APPLIER_LEADER_S:-180}"
+
+# write_applier_heartbeat STATE — atomic, 0644 (the api container reads it). An
+# absent directory means no api data dir on this host: nothing reads it, so
+# nothing is written. A write that fails is a problem, not a shrug.
+write_applier_heartbeat() {
+  local state="$1" dir tmp
+  dir="$(dirname "$BACKUP_HEARTBEAT")"
+  [ -d "$dir" ] || return 0
+  if ! tmp="$(mktemp "$dir/.backup-applier.heartbeat.XXXXXX" 2>&1)"; then
+    problems+=("backup applier heartbeat cannot be created in $dir — the Data Protection page will report the daily backup as not running: $tmp")
+    return 0
+  fi
+  if printf '{"at":"%s","state":"%s","source":"stack-watchdog"}\n' \
+       "$(date -u +'%Y-%m-%dT%H:%M:%SZ')" "$state" > "$tmp" \
+     && chmod 0644 "$tmp" && mv -f "$tmp" "$BACKUP_HEARTBEAT"; then
+    return 0
+  fi
+  rm -f "$tmp"
+  problems+=("backup applier heartbeat $BACKUP_HEARTBEAT is unwritable — the Data Protection page will report the daily backup as not running")
+}
+
+# tick_holds_the_applier_role — ONE APPLIER PER HOST. apply-backup-config.sh
+# writes the crontab of whoever runs it, so this root watchdog and the install
+# user's backup-applier-tick cron would each install the nightly backup. The
+# applier that stamped the heartbeat in the last APPLIER_LEADER_S seconds keeps
+# the role; the watchdog steps aside (and leaves the heartbeat alone) while the
+# tick holds it, and takes over the moment the tick's heartbeat goes stale.
+tick_holds_the_applier_role() {
+  local mtime src
+  [ -f "$BACKUP_HEARTBEAT" ] || return 1
+  mtime="$(stat -c %Y "$BACKUP_HEARTBEAT" 2>/dev/null)" || return 1  # vanished between the test and the stat: no leader
+  [ $(( $(date +%s) - mtime )) -le "$APPLIER_LEADER_S" ] || return 1
+  src="$(grep -o '"source":"[^"]*"' "$BACKUP_HEARTBEAT" | head -n 1 | cut -d'"' -f4)" || src=""
+  [ "$src" = "backup-applier-tick" ]
+}
 
 apply_backup_intent() {
   local out detail
-  [ -f "$BACKUP_INTENT" ] || return 0   # no stored intent — nothing to enforce
+  if tick_holds_the_applier_role; then
+    return 0                            # the install user's applier cron owns this host's intent
+  fi
+  if [ ! -f "$BACKUP_INTENT" ]; then    # no stored intent — nothing to enforce
+    write_applier_heartbeat ok
+    return 0
+  fi
   if [ -f "$BACKUP_STAMP" ] && [ ! "$BACKUP_INTENT" -nt "$BACKUP_STAMP" ]; then
-    return 0                            # intent unchanged since the last successful apply
+    write_applier_heartbeat ok          # intent unchanged since the last successful apply
+    return 0
   fi
   if [ ! -x "$BACKUP_APPLY" ]; then
     problems+=("backup intent stored at $BACKUP_INTENT but applier $BACKUP_APPLY is missing/not executable — GUI backup settings are NOT enforced on this host")
+    write_applier_heartbeat failed
     return 0
   fi
   # §16.3: every external call bounded — the applier shells into python3 and
@@ -964,6 +1062,7 @@ apply_backup_intent() {
   # on the host degrades to a named skip (§16.2), never to an unbounded call.
   if ! command -v timeout >/dev/null 2>&1; then
     logerr "watchdog: backup-intent apply skipped: no 'timeout' on PATH (the apply must stay bounded)"
+    write_applier_heartbeat failed
     return 0
   fi
   if out=$(timeout 120 "$BACKUP_APPLY" 2>&1); then
@@ -974,12 +1073,14 @@ apply_backup_intent() {
     else
       problems+=("backup intent applied but stamp $BACKUP_STAMP is unwritable — the apply would repeat every minute")
     fi
+    write_applier_heartbeat ok
   else
     # Prefer the applier's own ERROR line; a timeout kill or bare failure has
     # none, so fall back to its last output line (never an empty diagnostic).
     detail=$(printf '%s' "$out" | grep 'ERROR' | tail -1)
     [ -n "$detail" ] || detail=$(printf '%s' "$out" | tail -1)
     problems+=("backup-config apply FAILED (GUI intent NOT enforced): $(printf '%s' "${detail:-no output}" | cut -c1-200)")
+    write_applier_heartbeat failed
   fi
 }
 apply_backup_intent
@@ -1508,8 +1609,7 @@ drift_check nginx             deployment/docker/nginx/nginx.conf          /etc/n
 eng_cid=""
 eng_err=""
 if [ "${ENGINE_CONSUMER_CHECK:-1}" = "1" ] || [ "${SNAPSHOT_RESTORABLE_CHECK:-1}" = "1" ] ||
-   [ "${DEBUG_LEVEL_CHECK:-1}" = "1" ] || [ "${CLIENT_CERT_CHECK:-1}" = "1" ] ||
-   [ "${PLATFORM_ALERT_ROUTE_CHECK:-1}" = "1" ]; then
+   [ "${CLIENT_CERT_CHECK:-1}" = "1" ] || [ "${PLATFORM_ALERT_ROUTE_CHECK:-1}" = "1" ]; then
   eng_cid=$(dkr ps -q --filter "label=com.docker.compose.project=$PROJECT" \
                       --filter "label=com.docker.compose.service=victoria" 2>/dev/null | head -1)
 fi
@@ -1882,180 +1982,6 @@ if [ "${SNAPSHOT_RESTORABLE_CHECK:-1}" = "1" ]; then
 fi
 
 # -----------------------------------------------------------------------------
-# DEBUG LEVEL STUCK (pipeline debugger — docs/design/PIPELINE_DEBUGGER_2026-09-04.md
-# §5, runbook docs/runbooks/pipeline-debug.md §6).
-#
-# `correlix-debug logs` raises a module's runtime log level to debug for a
-# BOUNDED window. THREE reverts are supposed to bring it back down: the CLI when
-# the window ends, the CLI on Ctrl-C, and — the one that survives the CLI being
-# SIGKILLed — the timer the module arms inside its own process
-# (src/backend/internal/pipedebug/levelswitch.go). All three live INSIDE the
-# stack. This is the fourth and the only EXTERNAL one, and it is the only layer
-# that still works when the api is itself the thing that is wedged — which is
-# exactly the case in which the in-process timer did not fire.
-#
-# WHY IT IS A PROBLEM CLASS AT ALL. A module left at debug is not cosmetic: it
-# fills the disk (the 2026-08-26 crunch that cost the snapshot repository began
-# as disk), costs ingest throughput, and writes tenant payloads into logs that
-# ship in support bundles. It is an incident of its own, so it is NAMED, not
-# left to whoever next reads a log.
-#
-# ABSENCE IS NOT HEALTH. Both gauges are exported ALWAYS, including when they
-# read 0, precisely so that "no series" cannot be confused with "nothing is
-# raised". A missing series therefore means this api predates the debug routes
-# or is not being scraped — i.e. a stuck level would NOT be detected here at
-# all. That is a named gap in the log, never a pass and never a page: the same
-# discipline the alert-delivery heartbeat above uses for
-# netops_alert_webhook_enabled.
-#
-# Set DEBUG_LEVEL_CHECK=0 to disable. DEBUG_LEVEL_STUCK_GRACE_SEC (default 300)
-# is the slack allowed past the armed revert time before this complains: the
-# scrape interval, the revert timer's own scheduling and this cron's one-minute
-# granularity all have to fit inside it.
-#
-# Queries are PRE-URL-ENCODED constants for the same reason as the block above
-# (the victoria image has wget only and does not resolve "localhost"); the
-# readable PromQL is in the comment over each one — keep the two in step.
-# -----------------------------------------------------------------------------
-
-# Normalise ONE VictoriaMetrics sample value to an integer, or refuse it.
-#
-# WHY THIS EXISTS RATHER THAN `${v%%.*}` + a shape check. VictoriaMetrics
-# renders sample values in Go's %g, so a LARGE one comes back in exponential
-# form ("1.7569e+09"). `${v%%.*}` on that yields "1", which then passes a naive
-# ^-?[0-9]+$ check and compares as ONE SECOND — a module stuck with no revert
-# armed at all would read as "well inside its window", i.e. as healthy. That is
-# the §16.1 swallow this whole section exists to prevent, so anything that is
-# not a finite decimal (or exponential) number, and anything that cannot be
-# normalised, is refused and reported as UNKNOWN by the caller.
-deb_num=""
-deb_num_err=""
-deb_to_int() {  # $1 = raw VM sample value -> deb_num (integer) | deb_num_err
-  deb_num=""; deb_num_err=""
-  if ! grep -qE '^-?[0-9]+(\.[0-9]+)?([eE][-+]?[0-9]+)?$' <<<"$1"; then
-    deb_num_err="not a number (got '$1')"
-    return 1
-  fi
-  case "$1" in
-    *[eE]*)
-      # Exponential form needs real arithmetic; bash has none for floats.
-      # §16.2: name the missing tool rather than guessing a value from it.
-      if ! command -v awk >/dev/null 2>&1; then
-        deb_num_err="in exponential form ('$1') and awk is not on PATH to normalise it"
-        return 1
-      fi
-      deb_num=$(printf '%s' "$1" | awk '{printf "%d", $1}')
-      ;;
-    *) deb_num=${1%%.*} ;;
-  esac
-  if ! grep -qE '^-?[0-9]+$' <<<"$deb_num"; then
-    deb_num_err="not normalisable to a whole number (got '$1' -> '$deb_num')"
-    deb_num=""
-    return 1
-  fi
-  return 0
-}
-
-if [ "${DEBUG_LEVEL_CHECK:-1}" = "1" ]; then
-  if [ -z "$eng_cid" ]; then
-    # Advisory, like the two probes above: a missing victoria container is
-    # ALREADY a critical from the service loop, and a second push for one fault
-    # is noise. What must not happen is silence about the probe not running.
-    problems+=("debug-level probe SKIPPED: no running victoria container in project '$PROJECT' — nothing checked this minute whether a module was left at debug")
-  elif ! grep -qE '^[0-9]+$' <<<"${DEBUG_LEVEL_STUCK_GRACE_SEC:-300}"; then
-    problems+=("debug-level probe SKIPPED: DEBUG_LEVEL_STUCK_GRACE_SEC is not a whole number of seconds (got '${DEBUG_LEVEL_STUCK_GRACE_SEC:-}') — the window comparison cannot run, and a probe that cannot run is UNKNOWN, not healthy")
-  else
-    deb_grace="${DEBUG_LEVEL_STUCK_GRACE_SEC:-300}"
-    # revert_at is 0 when NO auto-revert is armed at all, so `time() - revert_at`
-    # evaluates to unix-now (~1.7e9). Any "age" older than this floor cannot be
-    # a real armed deadline — it IS the unset value — and that is the MORE
-    # serious condition, reported as such instead of as a nonsense 55-year
-    # duration.
-    deb_no_revert_floor=$(( $(date +%s) - 315360000 ))   # now - 10 years
-
-    # -- 1/2. Module log levels ---------------------------------------------
-    # max(netops_debug_level_active)
-    eng_query 'max%28netops_debug_level_active%29'
-    deb_active="$eng_val"
-    if [ -n "$eng_err" ]; then
-      problems+=("debug-level probe SKIPPED: $eng_err")
-    elif [ -z "$deb_active" ]; then
-      logerr "watchdog: debug log levels NOT checked — netops_debug_level_active is absent (this api predates the pipeline-debugger debug routes, or is not being scraped). The gauge is exported even when it reads 0, so absence is not 'nothing is raised': a module left at debug would go undetected on this deployment. See docs/runbooks/pipeline-debug.md §6."
-    elif ! deb_to_int "$deb_active"; then
-      problems+=("debug-level probe SKIPPED: the debug-level gauge is ${deb_num_err} — treating as UNKNOWN, not as healthy")
-    elif [ "$deb_num" -gt 0 ]; then
-      # Name the module(s). A scalar cannot carry labels, which is why this one
-      # does not ride eng_query — same idiom as the router-lane check above.
-      # netops_debug_level_active == 1
-      deb_mods=""
-      deb_mod_raw=$(dkr exec "$eng_cid" wget -qO- --timeout=5 \
-        'http://127.0.0.1:8428/api/v1/query?query=netops_debug_level_active%20%3D%3D%201' 2>&1)
-      case "$deb_mod_raw" in
-        *'"status":"success"'*)
-          deb_mods=$(printf '%s' "$deb_mod_raw" | grep -oE '"module":"[^"]+"' | cut -d'"' -f4 | sort -u | tr '\n' ' ')
-          ;;
-        *)
-          logerr "watchdog: the debug-level module-label query returned no usable body: $(printf '%s' "$deb_mod_raw" | tr '\n' ' ' | cut -c1-140)"
-          ;;
-      esac
-      deb_mods="${deb_mods% }"
-      # Never let an unnamed module read as no module: the raise is real either
-      # way, only the name is missing.
-      [ -n "${deb_mods// /}" ] || deb_mods="(names UNAVAILABLE — the module-label query returned no usable body)"
-
-      # max(netops_debug_level_active * (time() - netops_debug_level_revert_at_seconds))
-      eng_query 'max%28netops_debug_level_active%20%2A%20%28time%28%29%20-%20netops_debug_level_revert_at_seconds%29%29'
-      deb_past="$eng_val"
-      if [ -n "$eng_err" ]; then
-        logerr "watchdog: the debug-level revert-window query failed: $eng_err"
-        problems+=("debug-level probe SKIPPED: module(s) are at debug (${deb_mods}) but the revert-window query failed, so whether the raise is past its window is UNKNOWN, not healthy — detail in the watchdog log. Runbook: docs/runbooks/pipeline-debug.md §6")
-      elif [ -z "$deb_past" ]; then
-        problems+=("DEBUG_LEVEL_STUCK: module(s) at debug but NO revert timestamp is exported: ${deb_mods} — netops_debug_level_revert_at_seconds is absent while the level gauge reads raised, so NOTHING proves the level will ever come back down. Force it down now: PUT /api/debug/loglevel {\"module\":\"<one of the above>\",\"level\":\"info\"} (platform admin). \`correlix-debug logs\` reverts on exit and the module's own in-process timer reverts on its own — neither can be verified here. Runbook: docs/runbooks/pipeline-debug.md §6")
-      elif ! deb_to_int "$deb_past"; then
-        problems+=("debug-level probe SKIPPED: the debug-level revert window is ${deb_num_err} — treating as UNKNOWN, not as healthy")
-      elif [ "$deb_num" -ge "$deb_no_revert_floor" ]; then
-        problems+=("DEBUG_LEVEL_STUCK: module(s) at debug with NO auto-revert armed: ${deb_mods} — netops_debug_level_revert_at_seconds is 0, so this raise NEVER expires on its own. Debug logging fills the disk, costs ingest throughput and writes tenant payloads into logs that ship in support bundles. Force it down now: PUT /api/debug/loglevel {\"module\":\"<one of the above>\",\"level\":\"info\"} (platform admin). \`correlix-debug logs\` reverts on exit and the module's own in-process timer reverts on its own — neither armed anything here. Runbook: docs/runbooks/pipeline-debug.md §6")
-      elif [ "$deb_num" -gt "$deb_grace" ]; then
-        problems+=("DEBUG_LEVEL_STUCK: module(s) still at debug PAST the auto-revert window: ${deb_mods} — $(( deb_num / 60 ))m past the armed revert time (grace ${deb_grace}s). All three in-stack reverts (the CLI on exit, the CLI on Ctrl-C, the module's own in-process timer) should have fired and did not. Force it down now: PUT /api/debug/loglevel {\"module\":\"<one of the above>\",\"level\":\"info\"} (platform admin); running \`correlix-debug logs\` again also reverts on exit. Runbook: docs/runbooks/pipeline-debug.md §6")
-      fi
-    fi
-
-    # -- 2/2. The parser decision-trace marker filter ------------------------
-    # Same contract, no module label: DEBUG_PARSE_MARKER is ONE process-wide
-    # filter, and while it is armed the parsers write their decision path —
-    # matched profile, extracted field values, drop reasons — for every record
-    # that matches it. Folded into the same DEBUG_LEVEL_STUCK class as the
-    # levels above, with its own wording, because the remedy differs.
-    # max(netops_debug_parse_marker_active)
-    eng_query 'max%28netops_debug_parse_marker_active%29'
-    deb_pm="$eng_val"
-    if [ -n "$eng_err" ]; then
-      problems+=("parse-marker probe SKIPPED: $eng_err")
-    elif [ -z "$deb_pm" ]; then
-      logerr "watchdog: the parser decision-trace marker is NOT checked — netops_debug_parse_marker_active is absent (this api predates the parser debug hook, or is not being scraped). The gauge is exported even when it reads 0, so absence is not 'the filter is off': a marker left armed would go undetected on this deployment. See docs/runbooks/pipeline-debug.md §6."
-    elif ! deb_to_int "$deb_pm"; then
-      problems+=("parse-marker probe SKIPPED: the parse-marker gauge is ${deb_num_err} — treating as UNKNOWN, not as healthy")
-    elif [ "$deb_num" -gt 0 ]; then
-      # max(netops_debug_parse_marker_active * (time() - netops_debug_parse_marker_revert_at_seconds))
-      eng_query 'max%28netops_debug_parse_marker_active%20%2A%20%28time%28%29%20-%20netops_debug_parse_marker_revert_at_seconds%29%29'
-      deb_pm_past="$eng_val"
-      if [ -n "$eng_err" ]; then
-        logerr "watchdog: the parse-marker disarm-window query failed: $eng_err"
-        problems+=("parse-marker probe SKIPPED: the parser decision-trace marker filter is ON but the disarm-window query failed, so whether it is past its window is UNKNOWN, not healthy — detail in the watchdog log. Runbook: docs/runbooks/pipeline-debug.md §6")
-      elif [ -z "$deb_pm_past" ]; then
-        problems+=("DEBUG_LEVEL_STUCK: the parser decision-trace marker filter is ON but NO disarm timestamp is exported — netops_debug_parse_marker_revert_at_seconds is absent while the filter gauge reads armed, so NOTHING proves it will ever disarm; every matching record keeps writing its decision path, extracted field values included. \`correlix-debug logs\` disarms it on exit and the api's own in-process timer disarms it — neither can be verified here. Force the api's level back down with PUT /api/debug/loglevel {\"module\":\"api\",\"level\":\"info\"} (platform admin). Runbook: docs/runbooks/pipeline-debug.md §6")
-      elif ! deb_to_int "$deb_pm_past"; then
-        problems+=("parse-marker probe SKIPPED: the parse-marker disarm window is ${deb_num_err} — treating as UNKNOWN, not as healthy")
-      elif [ "$deb_num" -ge "$deb_no_revert_floor" ]; then
-        problems+=("DEBUG_LEVEL_STUCK: the parser decision-trace marker filter is ON with NO auto-revert armed — netops_debug_parse_marker_revert_at_seconds is 0, so the filter NEVER disarms on its own and every matching record keeps writing its decision path, extracted field values included. \`correlix-debug logs\` disarms it on exit and the api's own in-process timer disarms it — neither armed anything here. Force the api's level back down with PUT /api/debug/loglevel {\"module\":\"api\",\"level\":\"info\"} (platform admin). Runbook: docs/runbooks/pipeline-debug.md §6")
-      elif [ "$deb_num" -gt "$deb_grace" ]; then
-        problems+=("DEBUG_LEVEL_STUCK: the parser decision-trace marker filter is still ON PAST its auto-disarm window — $(( deb_num / 60 ))m past the armed disarm time (grace ${deb_grace}s), so the parsers are still writing their decision paths. \`correlix-debug logs\` disarms it on exit, the api's own in-process timer disarms it, and PUT /api/debug/loglevel {\"module\":\"api\",\"level\":\"info\"} (platform admin) forces it down now. Runbook: docs/runbooks/pipeline-debug.md §6")
-      fi
-    fi
-  fi
-fi
-
-# -----------------------------------------------------------------------------
 # F-16: surface what the alerting engine is actually firing.
 #
 # vmalert evaluates rules.yaml and writes the firing state back into
@@ -2121,6 +2047,109 @@ problem_is_critical() {
       return 0 ;;
   esac
   return 1
+}
+
+# -----------------------------------------------------------------------------
+# D4 (owner decision 2026-12-12): REMINDERS while a page-class problem stands.
+#
+# The transition machine below pushes a sustained outage ONCE. On 2026-12-09
+# that one push (engine not consuming) was buried among ~72 flap transitions
+# and nothing ever re-said it; the engine consumed nothing for two hours. So,
+# while a PAGE-CLASS problem stays standing, the watchdog re-pushes a reminder
+# every WATCHDOG_REMIND_INTERVAL_S (default 1800 = 30 min; 0 disables).
+#
+# Why HERE (layer 3) and not only in the stack: the stack's own delivery
+# (vmalert -> api receiver, layer 2) already repeats a still-firing page once
+# per cool-down (VMALERT_WEBHOOK_COOLDOWN, default 30m) — pinned by
+# internal/alertwebhook/page_reminder_test.go — but it is dead exactly when the
+# api or vmalert is (the 2026-09-16 three-day outage). This reminder reads only
+# this script's own state file, so neither layer's reminder depends on the
+# other. The watchdog stays DETECT-ONLY: it never starts, restarts or stops a
+# container (tests/test_watchdog_transitions.py pins that).
+#
+# Page-class = the watchdog's view of the four `tier: page` conditions plus the
+# two ways the stack itself is down (when layers 1–2 cannot remind):
+#   engine not consuming · log ingest stalled · ClickHouse unreachable ·
+#   alert delivery broken / platform alerts unrouted · api unresponsive ·
+#   dashboard down.
+# A dead tier-2 service (grafana, ...) still pages once on its transition but
+# is NOT reminded: a pager that repeats every 30 min for a dashboard is how a
+# pager gets muted.
+#
+# Rate-limit awareness (ntfy.sh limits per source IP, tracker 326): ANY push
+# this run that met a 429 or failed backs the reminders off — 5 min doubling
+# to WATCHDOG_NTFY_BACKOFF_MAX_S (default 7200), or the server's Retry-After
+# when that is longer; a successful push resets it. During a back-off the
+# reminder is skipped (logged), never queued, so the watchdog cannot provoke
+# the 429 storm it is backing off from. Transition pushes are unchanged.
+# -----------------------------------------------------------------------------
+REMIND_STATE="${WATCHDOG_REMIND_STATE:-${STATE_FILE}.remind}"
+REMIND_INTERVAL_S="${WATCHDOG_REMIND_INTERVAL_S:-1800}"
+NTFY_BACKOFF_BASE_S="${WATCHDOG_NTFY_BACKOFF_BASE_S:-300}"
+NTFY_BACKOFF_MAX_S="${WATCHDOG_NTFY_BACKOFF_MAX_S:-7200}"
+for _knob in REMIND_INTERVAL_S NTFY_BACKOFF_BASE_S NTFY_BACKOFF_MAX_S; do
+  if ! [[ "${!_knob}" =~ ^[0-9]+$ ]]; then
+    logerr "watchdog: $_knob='${!_knob}' is not a whole number of seconds — using the default"
+    case "$_knob" in
+      REMIND_INTERVAL_S) REMIND_INTERVAL_S=1800 ;;
+      NTFY_BACKOFF_BASE_S) NTFY_BACKOFF_BASE_S=300 ;;
+      NTFY_BACKOFF_MAX_S) NTFY_BACKOFF_MAX_S=7200 ;;
+    esac
+  fi
+done
+
+problem_is_page_class() {
+  case "$1" in
+    *ENGINE_NOT_CONSUMING*|*"log ingest stalled"*|*CLICKHOUSE_UNREACHABLE*|\
+    *ALERT_DELIVERY_BROKEN*|*PLATFORM_ALERTS_UNROUTED*|*API_UNRESPONSIVE*|\
+    "dashboard "*)
+      return 0 ;;
+  esac
+  return 1
+}
+
+# Reminder state: "key epoch" lines. Unknown keys and non-numeric values are
+# ignored (a hand-edited or truncated file degrades to "no reminder sent yet").
+rem_page_since=0
+rem_last_page_ok=0
+rem_backoff_until=0
+rem_backoff_step=0
+if [ -f "$REMIND_STATE" ]; then
+  while read -r _k _v; do
+    [[ "${_v:-}" =~ ^[0-9]+$ ]] || continue
+    case "$_k" in
+      page_since) rem_page_since=$_v ;;
+      last_page_ok) rem_last_page_ok=$_v ;;
+      backoff_until) rem_backoff_until=$_v ;;
+      backoff_step) rem_backoff_step=$_v ;;
+    esac
+  done < "$REMIND_STATE"
+fi
+
+# Fold this run's push outcomes into the back-off, then persist. Called on
+# every path that ends the run after the transition machine.
+write_remind_state() {
+  local now
+  now=$(date +%s)
+  if [ "$PUSH_FAILED" = 1 ]; then
+    if [ "$rem_backoff_step" -gt 0 ]; then
+      rem_backoff_step=$(( rem_backoff_step * 2 ))
+    else
+      rem_backoff_step=$NTFY_BACKOFF_BASE_S
+    fi
+    [ "$rem_backoff_step" -gt "$NTFY_BACKOFF_MAX_S" ] && rem_backoff_step=$NTFY_BACKOFF_MAX_S
+    local wait_s=$rem_backoff_step
+    [ "$PUSH_RETRY_AFTER" -gt "$wait_s" ] && wait_s=$PUSH_RETRY_AFTER
+    rem_backoff_until=$(( now + wait_s ))
+    logerr "watchdog: ntfy delivery failing$([ "$PUSH_RATE_LIMITED" = 1 ] && printf ' (rate-limited)') — reminders paused for ${wait_s}s"
+  elif [ "$PUSH_OK" = 1 ]; then
+    rem_backoff_step=0
+    rem_backoff_until=0
+  fi
+  printf 'page_since %s\nlast_page_ok %s\nbackoff_until %s\nbackoff_step %s\n' \
+    "$rem_page_since" "$rem_last_page_ok" "$rem_backoff_until" "$rem_backoff_step" \
+    > "$REMIND_STATE" 2>/dev/null ||
+    logerr "watchdog: could not persist reminder state to $REMIND_STATE"
 }
 
 nsvc=$(echo "$EXPECTED_SERVICES" | wc -w | tr -d ' ')
@@ -2192,15 +2221,22 @@ if [ ${#problems[@]} -eq 0 ]; then
     notify_webhook "up" "All $nsvc services healthy again."
   fi
   write_state
+  rem_page_since=0
+  write_remind_state
   exit 0
 fi
 
 msg=$(printf '%s\n' "${problems[@]}")
 [ -n "${HC_PING_URL:-}" ] && curl -fsS -m 10 --data-raw "$msg" "${HC_PING_URL%/}/fail" -o /dev/null
 
+crit_push_attempted=0
 if [ ${#new_crit[@]} -gt 0 ]; then
   push "🚨 NetOps stack DOWN on $(hostname)" "rotating_light" "urgent" \
     "$(printf 'NEW: %s\n' "${new_crit[@]}"; printf 'ALL CURRENT PROBLEMS:\n'; printf '%s\n' "${problems[@]}")"
+  crit_push_attempted=1
+  # A delivered page restarts the reminder clock; a failed one does not, so
+  # the reminder doubles as its retry once any back-off has passed.
+  [ "$PUSH_OUTCOME" = ok ] && rem_last_page_ok=$(date +%s)
   notify_webhook "down" "$msg"
 elif [ "$prev_had_crit" = 1 ] && [ "$cur_has_crit" = 0 ]; then
   push "✅ NetOps criticals CLEARED on $(hostname)" "white_check_mark" "default" \
@@ -2212,6 +2248,33 @@ elif [ ${#new_adv[@]} -gt 0 ]; then
   notify_webhook "degraded" "$(printf '%s\n' "${new_adv[@]}")"
 fi
 
+# D4 reminder (see the block above problem_is_page_class).
+page_probs=()
+for prob in "${problems[@]}"; do
+  problem_is_page_class "$prob" && page_probs+=("$prob")
+done
+now_s=$(date +%s)
+if [ ${#page_probs[@]} -eq 0 ]; then
+  rem_page_since=0
+else
+  [ "$rem_page_since" -eq 0 ] && rem_page_since=$now_s
+  if [ "$crit_push_attempted" = 0 ] && [ "$REMIND_INTERVAL_S" -gt 0 ] &&
+     [ $(( now_s - rem_last_page_ok )) -ge "$REMIND_INTERVAL_S" ]; then
+    if [ "$now_s" -lt "$rem_backoff_until" ]; then
+      logerr "watchdog: reminder DEFERRED — ntfy is backing off for another $(( rem_backoff_until - now_s ))s (page-class problems still standing: ${#page_probs[@]})"
+    else
+      standing_min=$(( (now_s - rem_page_since) / 60 ))
+      push "⏰ NetOps STILL DOWN on $(hostname) (${standing_min}m)" "rotating_light" "high" \
+        "$(printf 'REMINDER — standing for %sm, re-sent every %sm while it lasts:\n' "$standing_min" "$(( REMIND_INTERVAL_S / 60 ))"; printf '%s\n' "${page_probs[@]}"; printf 'ALL CURRENT PROBLEMS:\n'; printf '%s\n' "${problems[@]}")"
+      if [ "$PUSH_OUTCOME" = ok ]; then
+        rem_last_page_ok=$now_s
+        logerr "watchdog: reminder sent (page-class problems standing ${standing_min}m)"
+      fi
+    fi
+  fi
+fi
+
 write_state
+write_remind_state
 logerr "watchdog: DOWN -> $msg"
 exit 1

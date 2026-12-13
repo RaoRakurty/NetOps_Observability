@@ -5,7 +5,7 @@ package collectors
 
 // snmptrap_community_test.go — the v1/v2c community is a shared device
 // credential. It is checked on receipt and goes no further: not to the bus, not
-// to a log, not into an error, not into a trace.
+// to a log, not into an error.
 
 import (
 	"bytes"
@@ -21,8 +21,6 @@ import (
 	"sync"
 	"testing"
 	"time"
-
-	"netops/backend/internal/parsetrace"
 )
 
 const fabricatedCommunity = "fabricated-community-7f3a"
@@ -186,22 +184,10 @@ func captureOutput(t *testing.T, fn func()) string {
 	return logged.String() + piped.String()
 }
 
-// recordingSink captures parser-trace emissions.
-type recordingSink struct {
-	mu    sync.Mutex
-	lines []string
-}
-
-func (s *recordingSink) sink(_, component, msg string, fields map[string]any) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.lines = append(s.lines, fmt.Sprintf("%s %s %v", component, msg, fields))
-}
-
 // Every receiver path that writes somewhere: a delivered trap, a refused one, an
-// unreachable sink, an armed parser trace and malformed datagrams whose errors
-// reach the collector's status.
-func TestCommunityNeverAppearsInLogsErrorsOrTraces(t *testing.T) {
+// unreachable sink and malformed datagrams whose errors reach the collector's
+// status.
+func TestCommunityNeverAppearsInLogsOrErrors(t *testing.T) {
 	var sinkBodies []string
 	var mu sync.Mutex
 	status := http.StatusOK
@@ -221,15 +207,6 @@ func TestCommunityNeverAppearsInLogsErrorsOrTraces(t *testing.T) {
 		targets: func() []Target { return []Target{tg} },
 		events:  make(chan *TrapEvent, 8),
 	}
-
-	trace := &recordingSink{}
-	f := parsetrace.Default()
-	f.SetSink(trace.sink)
-	defer f.SetSink(nil)
-	if _, err := f.Arm("ifIndex", time.Minute); err != nil {
-		t.Fatal(err)
-	}
-	defer f.Disarm()
 
 	client := &http.Client{Timeout: 2 * time.Second}
 	var errs []string
@@ -280,7 +257,6 @@ func TestCommunityNeverAppearsInLogsErrorsOrTraces(t *testing.T) {
 		"decode errors":      strings.Join(errs, "\n"),
 		"status":             r.status.LastError,
 		"sink bodies":        strings.Join(sinkBodies, "\n"),
-		"parser trace":       strings.Join(trace.snapshot(), "\n"),
 	}
 	for where, text := range haystacks {
 		if strings.Contains(text, fabricatedCommunity) {
@@ -295,15 +271,6 @@ func TestCommunityNeverAppearsInLogsErrorsOrTraces(t *testing.T) {
 			t.Errorf("published trap lost the presence flag: %s", body)
 		}
 	}
-	if len(trace.snapshot()) == 0 {
-		t.Fatal("the armed parser trace emitted nothing: the test proved nothing")
-	}
-}
-
-func (s *recordingSink) snapshot() []string {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return append([]string(nil), s.lines...)
 }
 
 // truncatedAfterCommunity builds a datagram whose community decodes and whose

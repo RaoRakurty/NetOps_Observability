@@ -394,6 +394,9 @@ OTHER_LANE_KINDS = frozenset({
     # (proactive.ospf.nbr_state_not_full, proactive.PROMOTABLE_KINDS), owned by
     # the proactive lane (collection_path "proactive_check"), no parser rule.
     "ospf_adjacency_not_full", "ospf_adjacency_not_full_clear",
+    # significance PR 5c: the promoted BGP polled check (proactive.bgp.not_established),
+    # the same lane, no parser rule.
+    "bgp_session_not_established", "bgp_session_not_established_clear",
     "ipsec_tunnel_status", "ipsec_underlay_status", "lb_4xx_high", "lb_5xx",
     "lb_target_unhealthy", "probe_loss", "probe_rtt_anomaly",
     "synthetic_cert_expired", "synthetic_cert_expiring", "synthetic_dns_fail",

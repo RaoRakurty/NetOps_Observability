@@ -634,9 +634,10 @@ func TestDeviceSSHWebSocketBridgeEndToEnd(t *testing.T) {
 		}
 		return false
 	})
-	if f.s.sshGW.Limiter.InUse() != 0 {
-		t.Fatal("slot not released")
-	}
+	// The slot is released by the bridge's deferred teardown, which can run a
+	// moment AFTER the close is audited — wait for it rather than racing it
+	// (CI flake 2026-12-09: "slot not released" right after the close audit).
+	sshEventually(t, "slot released", func() bool { return f.s.sshGW.Limiter.InUse() == 0 })
 }
 
 func TestDeviceSSHWebSocketBadConnectFrame(t *testing.T) {

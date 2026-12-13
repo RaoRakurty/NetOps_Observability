@@ -25,7 +25,7 @@ import {
 //   · its four collector charts became those rows — the same facts, read now
 //     instead of over a window;
 //   · its flow-source list (per type: flows and exporters) moved with them —
-//     neither Stack Health nor the Pipeline Debugger carried it;
+//     Stack Health did not carry it before;
 //   · its "individual traps live in Log Explorer" pointer and its "flow
 //     analysis lives in the Flows dashboard" pointer were dropped: both
 //     screens are one nav click away and say so themselves.

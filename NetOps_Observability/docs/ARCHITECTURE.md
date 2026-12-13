@@ -31,7 +31,7 @@ and ownership, or to present its results.
               │                     ClickHouse corr_* tables
               └────────────┬─────────────┘
                            ▼
-       API  (Go REST + GraphQL + Iris, tenant-scoped)
+       API  (Go REST + Iris, tenant-scoped)
                            │
                            ▼
        UI  (React + ECharts, served by nginx)
@@ -168,7 +168,8 @@ RCA auto-promotion requires a `CONFIRMED` verdict with confirmed impact
 
 **Legacy findings path.** `main.py` also keeps an older path that writes
 `netops.findings`: a per-(device, metric) rolling z-score (200 samples, 3σ) and a
-severity-weighted syslog burst detector. It is retained for compatibility and is
+severity-weighted syslog burst detector (one finding when a device rises well
+above its own usual level, one when it ends; `syslog_burst.py`). It is retained for compatibility and is
 not how root causes are determined.
 
 **Horizontal scale.** Every bus producer keys records by tenant (Java murmur2),
@@ -191,7 +192,6 @@ the caller's tenant. The main route families:
 | `/api/logs/*` | OpenSearch |
 | `/api/flows/*` | ClickHouse: `/api/flows/links` and `/api/flows/links/series` read the per-interface roll-up `netops.flow_iface_1m` plus raw `netops.flows` for minutes not rolled yet (`internal/flowquery/source.go`); every other flow route reads `netops.flows`; `/api/flows/capacity` reads the interface counters in VictoriaMetrics |
 | `/api/ai/*`, `/api/copilot/chat` | Iris (see below) |
-| `/api/graphql` | a fixed schema with its own parser, permission-checked (`graphql.go`) |
 
 **Iris** is the assistant. `/api/ai/ask` answers through the grounded engine in
 `src/backend/ai/`: read-only tools, tenant-scoped data, and citations checked

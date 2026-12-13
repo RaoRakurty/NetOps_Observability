@@ -60,17 +60,23 @@ SERIES_SEMANTICS: dict[str, SeriesSemantics] = {
     # BGP (BGP4-MIB).
     "device_bgp_peer_state": SeriesSemantics("bgp", "state", STATE),
     "device_bgp_fsm_transitions": SeriesSemantics("bgp", "transitions", COUNTER),
-    # bgpPeerAdminStatus stop(1)/start(2) (significance PR 5c-go, owner D8): an
-    # input to a later stage-[1] admin memory; collected, counted, never scored
-    # (producers.UNSCORED_METRICS).
+    # bgpPeerAdminStatus stop(1)/start(2) (significance PR 5c-go, owner D8): read by
+    # the A4 BGP check's admin memory since PR 5c (bgp_peer_admin.py); never scored
+    # (producers.CONTEXT_METRICS).
     "device_bgp_peer_admin_status": SeriesSemantics("bgp", "state", STATE),
     # IGP adjacency (OSPF-MIB; IS-IS via gNMI).
     "device_ospf_nbr_state": SeriesSemantics("igp", "state", STATE),
     "device_isis_adj_state": SeriesSemantics("igp", "state", STATE),
+    # Whether an OSPF neighbour needs a FULL adjacency (RFC 2328 §10.4), 1/2
+    # (significance PR 5b.1): A4 context, never scored (producers.CONTEXT_METRICS).
+    "device_ospf_nbr_adjacency_required": SeriesSemantics("igp", "state", STATE),
     # Device resource (HOST-RESOURCES / vendor MIBs; vManage system realtime).
     "device_cpu_percent": SeriesSemantics("device_resource", "percent", GAUGE),
     "device_mem_percent": SeriesSemantics("device_resource", "percent", GAUGE),
     "device_temp_celsius": SeriesSemantics("device_resource", "celsius", GAUGE),
+    # SNMPv2-MIB sysUpTime, TimeTicks (significance PR 5b.1): the A4 restart
+    # grace's second source, never scored (producers.CONTEXT_METRICS).
+    "device_sysuptime": SeriesSemantics("device_resource", "timeticks", GAUGE),
 }
 
 

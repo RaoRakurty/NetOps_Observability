@@ -16,7 +16,10 @@
 # compromised emSign intermediates; reached from every TLS client handshake).
 # 2026-11-11: 1.26.10 -> 1.26.11 (net/http GO-2026-6859: HTTP/1 server crash
 # due to a MaxBytesReader header race; reached from our HTTP handlers/clients).
-FROM golang:1.26.11-alpine@sha256:ae52b5bc6ed045a9ed26ab03dc19327a802a9cc9aa8b27ed57f5c6b60579b0bb AS build
+# 2026-12-11: 1.26.11 -> 1.26.12 (net/http GO-2026-7049/7051, net/http/httputil
+# GO-2026-7052: HTTPS-proxy H2 pooling, IDNA and ReverseProxy-trailer CPU DoS;
+# reached from our HTTP clients and handlers).
+FROM golang:1.26.12-alpine@sha256:d8fb4fff81351d1107e8cf6e1e542e556dcb78bb55e70631c65813e4a4e685dd AS build
 WORKDIR /src
 COPY src/backend/ ./
 

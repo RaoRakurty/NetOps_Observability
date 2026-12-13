@@ -183,8 +183,27 @@ def test_a_component_in_a_correlix_layer_is_not_called_inherited(pins):
 
 # ── source obligation, verification and the gate ─────────────────────────────
 
+# The pin table carries Alpine packaging for TWO busybox revisions: r12 (the
+# alpine 3.21 regression fixture these tests scan) and r31 (the nginx:1.30
+# alpine-slim base the shipped images use, 2026-12-10). Both "provide" busybox
+# 1.37.0, so a test that stands in fake bytes for the fixture's artifacts keeps
+# only the packaging entry the FIXTURE records; every other entry is a different
+# build the fixture image does not contain.
+FIXTURE_BUSYBOX = "1.37.0-r12"
+
+
+def _fixture_busybox_only(pins: dict) -> dict:
+    local = json.loads(json.dumps(pins))
+    local["components"] = [
+        e for e in local["components"]
+        if not (e["name"] == "busybox" and e.get("role") == "distro-packaging"
+                and e.get("version") != FIXTURE_BUSYBOX)]
+    return local
+
+
 def test_busybox_source_is_verified_against_a_retained_artifact(pins, tmp_path):
     """`verified` means the BYTES were checked, not that a URL exists."""
+    pins = _fixture_busybox_only(pins)
     entry = next(c for c in pins["components"]
                  if c["name"] == "busybox"
                  and c.get("role", "corresponding-source") == "corresponding-source")
@@ -227,7 +246,7 @@ def _busybox_two_artifact_pins(pins: dict, tmp_path, *,
                                primary_git: str, packaging_git: str):
     """A pins copy whose two busybox artifacts exist on disk (so they verify)
     and carry the requested `retained_in_git` values."""
-    local = json.loads(json.dumps(pins))
+    local = _fixture_busybox_only(pins)
     for e in local["components"]:
         if e["name"] != "busybox":
             continue
@@ -809,12 +828,12 @@ def test_a_review_cannot_clear_a_resolved_copyleft_licence():
 
 
 def test_an_unsigned_review_fails_a_production_release(reviews):
-    """`--release` may not rest on an automated first pass."""
-    unsigned = [r for r in reviews.values() if not r["owner_signoff"]]
-    assert unsigned, (
-        "every review is signed off — if that is real, delete this test; if the "
-        "signatures were added by a script rather than by the owner, do not")
-    r = unsigned[0]
+    """`--release` may not rest on an automated first pass.
+
+    Every committed review is signed (owner, 2026-12-11), so the gate is driven
+    with an unsigned COPY of a real entry: the next base-image bump re-records
+    reviews unsigned, and this is the behaviour that must hold then."""
+    r = dict(next(iter(reviews.values())), owner_signoff=False)
     comp = oci.normalize_component(
         {"type": "library", "name": r["component"], "version": r["version"],
          "purl": f"pkg:{r['package_type']}/debian/{r['component']}@{r['version']}"},

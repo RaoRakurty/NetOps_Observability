@@ -252,7 +252,6 @@ def _layout(tmp_path: Path) -> Path:
         "ENGINE_CONSUMER_CHECK='0'\n"
         "SNAPSHOT_RESTORABLE_CHECK='0'\n"
         "CLIENT_CERT_CHECK='0'\n"
-        "DEBUG_LEVEL_CHECK='0'\n"
     )
     return etc
 

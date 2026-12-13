@@ -58,6 +58,26 @@ func (p Proto) AdjMetric() string {
 	return "device_isis_adj_state"
 }
 
+// RoleMetric is the collector's per-neighbour "must this adjacency be Full?"
+// series (collectors/ospf_adjacency.go, significance PR 5b.1): 1 required,
+// 2 not required, absent when undecided. OSPF only — every IS-IS adjacency must
+// be Up, so IS-IS has no role.
+func (p Proto) RoleMetric() string {
+	if p == ProtoOSPF {
+		return "device_ospf_nbr_adjacency_required"
+	}
+	return ""
+}
+
+// upValue is the canonical numeric of a formed adjacency: OSPF full(8),
+// IS-IS up(3).
+func (p Proto) upValue() int {
+	if p == ProtoOSPF {
+		return ospfStateFull
+	}
+	return isisStateUp
+}
+
 // LSDBMetric is the series name an LSDB/LSP-count would land under IF a
 // collector ever emitted one. Nothing emits it today on either transport, so
 // the query is expected to return no series and the response reports
@@ -296,6 +316,14 @@ type Deps struct {
 	// VMQuery runs one VictoriaMetrics instant query with the given
 	// extra_filters[]. Required.
 	VMQuery func(ctx context.Context, query string, filters []string) ([]Sample, error)
+
+	// Names returns the caller's OWN device index — ids, names, interface
+	// addresses, LLDP/CDP links — that turns a neighbour address or system-id
+	// into a router name (names.go). Optional: nil leaves every neighbour as its
+	// raw id. The module re-checks every device in it against LookupDevice +
+	// CanSee, so an index that over-reaches still cannot name another tenant's
+	// router.
+	Names func(r *http.Request, p Principal) (NameIndex, error)
 
 	// Metrics is the Prometheus counter surface. Optional (nil = no counters).
 	Metrics *Metrics

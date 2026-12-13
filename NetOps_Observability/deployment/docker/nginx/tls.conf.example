@@ -89,6 +89,19 @@ map $http_upgrade $connection_upgrade {
     ''      close;
 }
 
+# Per-request key-exchange evidence. The same fields as nginx.conf's `main`
+# format (redacted request line + referer), plus the TLS version, the NEGOTIATED
+# GROUP and the cipher, so "is this client on a post-quantum hybrid?" is
+# answered per request from the container log (Vector ships it to
+# netops-platformlogs-* as plain text — no new structured field, nothing for the
+# applogs mapping to trip on). $ssl_curve names the hybrids itself on this
+# image (verified 2026-12-10, nginx 1.30.9 / OpenSSL 3.5.10: `kex=X25519MLKEM768`,
+# `kex=SecP384r1MLKEM1024`, `kex=SecP256r1MLKEM768`; classical `kex=X25519`).
+log_format correlix_tls '$remote_addr - $remote_user [$time_local] '
+                        '"$request_redacted" $status $body_bytes_sent '
+                        '"$referer_redacted" "$http_user_agent" '
+                        'tls=$ssl_protocol kex=$ssl_curve cipher=$ssl_cipher';
+
 server {
     listen 8443 ssl;
     http2  on;
@@ -104,10 +117,24 @@ server {
     ssl_protocols             TLSv1.2 TLSv1.3;
     ssl_prefer_server_ciphers on;
     ssl_ciphers               ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305;
-    ssl_ecdh_curve            X25519:prime256v1:secp384r1;
+    # Key exchange: post-quantum HYBRID by default (X25519MLKEM768, then
+    # SecP256r1MLKEM768 / SecP384r1MLKEM1024), classical X25519 / P-256 / P-384
+    # for every client that offers no hybrid — TLS 1.2 is unaffected. The
+    # `ssl_ecdh_curve` line is written at container start by
+    # /docker-entrypoint.d/40-correlix-tls-pq-kex.sh (deployment/docker/nginx/
+    # docker-entrypoint.d/) from the TAC-only TLS_PQ_KEX break-glass, the same
+    # variable the Go services read. It is a GLOB on purpose: if that file is
+    # absent nothing matches, nginx keeps `ssl_ecdh_curve auto`, and OpenSSL
+    # 3.5's own default leads with X25519MLKEM768 — the front door fails closed
+    # to hybrid, never to classical. Do not add a literal ssl_ecdh_curve here:
+    # nginx refuses a duplicate directive. docs/runbooks/tls-mtls.md §5a has the
+    # posture, the break-glass and the probe.
+    include                   /etc/nginx/correlix-kex/*.conf;
     ssl_session_cache         shared:TLS:10m;
     ssl_session_timeout       1d;
     ssl_session_tickets       off; # tickets without rotation weaken forward secrecy
+
+    access_log                /dev/stdout correlix_tls;
 
     # OCSP stapling — enable with a real (non-self-signed) chain:
     # ssl_stapling on;

@@ -49,6 +49,8 @@ type osStub struct {
 	// with. 404 is the real cluster's answer when the restore never created the
 	// index — the commonest path through the cleanup, not a leak.
 	deleteTempStatus int
+	// failLiveList makes the live index list answer 503.
+	failLiveList bool
 	// failRestore makes the _restore call fail.
 	failRestore bool
 	// blockRestore, when non-nil, holds the restore until it is closed (used to
@@ -77,8 +79,8 @@ func newOSStub() *osStub {
 			{
 				"snapshot": "netops-daily-2026-09-02", "state": "SUCCESS",
 				"indices":              []string{"netops-flows-2026.09.02", "netops-syslog-2026.09.02"},
-				"start_time_in_millis": int64(1788000000000),
-				"end_time_in_millis":   int64(1788000180000),
+				"start_time_in_millis": int64(1788399000000),
+				"end_time_in_millis":   int64(1788399180000),
 				"duration_in_millis":   int64(180000),
 				"shards":               map[string]any{"total": 4, "successful": 4, "failed": 0},
 				"failures":             []any{},
@@ -86,8 +88,8 @@ func newOSStub() *osStub {
 			{
 				"snapshot": "netops-daily-2026-09-01", "state": "PARTIAL",
 				"indices":              []string{"netops-flows-2026.09.01"},
-				"start_time_in_millis": int64(1787913600000),
-				"end_time_in_millis":   int64(1787913700000),
+				"start_time_in_millis": int64(1788312600000),
+				"end_time_in_millis":   int64(1788312700000),
 				"duration_in_millis":   int64(100000),
 				"shards":               map[string]any{"total": 2, "successful": 1, "failed": 1},
 				"failures": []any{map[string]any{
@@ -223,7 +225,16 @@ func (st *osStub) server(t *testing.T) *httptest.Server {
 			}}})
 		// live doc counts
 		case r.Method == http.MethodGet && p == "/_cat/indices":
+			// What a secured cluster answers the api's role: an unscoped list
+			// names indices the role may not see, so all of it is refused.
+			http.Error(w, `{"error":"no permissions for [indices:monitor/settings/get]"}`, http.StatusForbidden)
+		case r.Method == http.MethodGet && p == "/_cat/indices/netops-*":
 			st.mu.Lock()
+			if st.failLiveList {
+				st.mu.Unlock()
+				http.Error(w, `{"error":"unavailable"}`, http.StatusServiceUnavailable)
+				return
+			}
 			rows := make([]map[string]string, 0, len(st.liveDocs))
 			for idx, n := range st.liveDocs {
 				rows = append(rows, map[string]string{"index": idx, "docs.count": strconv.FormatInt(n, 10)})
@@ -466,7 +477,7 @@ type stubDeviceConfigs struct {
 	on    bool
 }
 
-func (d stubDeviceConfigs) Facts() (DeviceConfigFacts, bool) { return d.facts, d.on }
+func (d stubDeviceConfigs) Facts(context.Context) (DeviceConfigFacts, bool) { return d.facts, d.on }
 
 func testWriteJSON(w http.ResponseWriter, status int, body any) {
 	w.Header().Set("Content-Type", "application/json")

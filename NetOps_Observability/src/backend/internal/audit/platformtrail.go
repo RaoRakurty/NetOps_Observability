@@ -138,7 +138,6 @@ var platformPathPrefixes = []string{
 	"/api/auth/",   // identity providers, LDAP/TACACS/OIDC/SSO config, token policy
 	"/api/system/", // stack config: backup posture, network, TLS, licence
 	"/api/notify/", // notification channels + their test sends
-	"/api/debug/",  // the pipeline debugger's platform-admin surfaces
 	"/api/cloud/ingest/",
 	"/api/automation/", // NetBox integration + sync
 	"/api/integrations/",

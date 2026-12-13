@@ -66,7 +66,7 @@ describe("injection rules", () => {
   });
 
   it("names no deployment environment variable anywhere", () => {
-    expect(JSON.stringify(rules)).not.toMatch(/CORS_ALLOWED_ORIGINS|\.env\b/);
+    expect(JSON.stringify(rules)).not.toMatch(/\.env\b/);
   });
 });
 

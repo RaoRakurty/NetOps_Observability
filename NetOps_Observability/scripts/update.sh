@@ -252,14 +252,18 @@ missing = [k for k in KNOBS if k not in existing]
 # setting moved, instead of believing it still routes platform alerts. Not
 # fatal and not edited away: removing lines from an operator's .env is theirs
 # to do.
+_ALERTS_MOVED = "configure it in Platform -> Platform alerts in the web console, then remove the line"
 RETIRED = {
-    "PLATFORM_ALERTS_NTFY_TOPIC":  "Platform -> Platform alerts in the web console",
-    "PLATFORM_ALERTS_NTFY_SERVER": "Platform -> Platform alerts in the web console",
-    "PLATFORM_ALERTS_NTFY_TOKEN":  "Platform -> Platform alerts in the web console",
+    "PLATFORM_ALERTS_NTFY_TOPIC":  _ALERTS_MOVED,
+    "PLATFORM_ALERTS_NTFY_SERVER": _ALERTS_MOVED,
+    "PLATFORM_ALERTS_NTFY_TOKEN":  _ALERTS_MOVED,
+    # The pipeline debugger was removed (2026-12-09); nothing reads its
+    # sidecar token any more.
+    "CORR_DEBUG_TOKEN": "the pipeline debugger it served was removed; remove the line",
 }
-for k, where in RETIRED.items():
+for k, advice in RETIRED.items():
     if existing.get(k, "").strip():
-        print(f"  NOTICE: {k} is set in .env but is no longer read — configure it in {where}, then remove the line.")
+        print(f"  NOTICE: {k} is set in .env but is no longer read — {advice}.")
 if not missing:
     print("  no new knobs to add: .env is already current.")
     sys.exit(0)
@@ -407,6 +411,24 @@ fi
 
 step "removing superseded image layers"
 docker image prune -f >/dev/null 2>&1 || warn "image prune failed (non-fatal)"
+
+# ---- 9: leftover pipeline-debugger sessions -----------------------------------
+# The pipeline debugger was removed (2026-12-09). The session directories it
+# wrote stay on disk: they may be the only record of an investigation, so they
+# are named with their size and the command that removes them — never deleted
+# here (removing operator data is the operator's call). A size that cannot be
+# read is reported with du's own error, not guessed.
+
+for leftover in "$ROOT/data/api/debug" "$ROOT/data/debug"; do
+    [[ -d "$leftover" ]] || continue
+    if size_out="$(du -sh "$leftover" 2>&1)"; then
+        size="${size_out%%[[:space:]]*}"
+    else
+        size="unknown (du: ${size_out})"
+    fi
+    echo "  NOTICE: $leftover holds old pipeline-debugger sessions (${size}); nothing reads them any more."
+    echo "          Keep anything you still need, then remove it with:  sudo rm -rf -- '$leftover'"
+done
 
 # ---- done -------------------------------------------------------------------
 

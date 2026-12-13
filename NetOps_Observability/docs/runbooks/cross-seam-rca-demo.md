@@ -39,7 +39,7 @@ observation to Vector (`PROBE_EVENT_SINK_URL`, http_server :8689) → topic
   `collectors/probe_events_test.go` ↔ `test_producers.py`.
 
 **Control-plane lane (`control_plane`)** — `handle_syslog` now extracts
-adjacency/link events before the legacy burst counter:
+adjacency/link events before the syslog burst detector (findings only):
 
 * `%BGP-5-ADJCHANGE` / `%OSPF-5-ADJCHG` → `bgp|ospf_adjacency_change`,
   entity = device, `entity_tokens` include the **peer IP** (both ends of a

@@ -170,11 +170,10 @@ const LEGACY: [string, string, string][] = [
   ["#/admin/health", "platform", "health"],
   ["#/admin/grafana", "platform", "grafana"],
   ["#/admin/opensearch", "platform", "opensearch"],
-  ["#/admin/graphql", "platform", "graphql"],
-  // The debugger GUI's agreed route id names its group as well as its leaf;
-  // the two-part router has no room for that, so it is aliased.
   ["#/platform/tools", "platform", "health"],
-  ["#/platform/tools/pipeline-debugger", "platform", "pipeline-debugger"],
+  // The removed pipeline debugger's two addresses land on Stack Health.
+  ["#/platform/pipeline-debugger", "platform", "health"],
+  ["#/platform/tools/pipeline-debugger", "platform", "health"],
   // Explain + Stack (dissolved 2026-07-10; Stack's four leaves moved on to
   // Platform on 2026-09-05, so a pre-2026-07 bookmark makes BOTH hops)
   ["#/explain", "admin", "access"],
@@ -183,7 +182,6 @@ const LEGACY: [string, string, string][] = [
   ["#/stack/health", "platform", "health"],
   ["#/stack/grafana", "platform", "grafana"],
   ["#/stack/opensearch", "platform", "opensearch"],
-  ["#/stack/graphql", "platform", "graphql"],
   // panels.tsx ghost drill routes (never real sections — they used to silently
   // land on Home; now they land where the panel meant to send the operator)
   ["#/explore/metrics", "explore", "metrics"],
@@ -228,6 +226,29 @@ describe("legacy-hash ratchet — every pre-redesign route resolves", () => {
   });
 });
 
+// The GraphQL Explorer was deleted with its endpoint (owner 2026-12-09). Its
+// old addresses get NO alias: a stale bookmark takes the router's ordinary
+// unknown-leaf path (the section's first page) and is not a valid landing.
+describe("removed leaf — GraphQL Explorer", () => {
+  it.each([
+    ["#/platform/graphql", "platform"],
+    ["#/admin/graphql", "admin"],
+    ["#/stack/graphql", "platform"],
+  ])("%s falls back to %s's first page", (hash, section) => {
+    const r = resolveRoute(hash, nav);
+    expect(r.section.id).toBe(section);
+    expect(r.leaf?.id).toBe(r.section.children?.[0]?.id);
+    expect(r.leaf?.id).not.toBe("graphql");
+    expect(landingResolves(hash, nav)).toBe(false);
+  });
+
+  it("no section carries a graphql leaf", () => {
+    for (const s of nav) {
+      expect((s.children ?? []).map((l) => l.id)).not.toContain("graphql");
+    }
+  });
+});
+
 describe("canonicalHash — suffix + query preservation", () => {
   it("preserves sub-item suffixes across the rename", () => {
     expect(canonicalHash("#/monitoring/appobs/investigations")).toBe("#/operations/cloud/investigations");
@@ -258,7 +279,8 @@ describe("canonicalHash — suffix + query preservation", () => {
     expect(canonicalHash("#/admin/auth?tab=oidc")).toBe("#/platform/auth?tab=oidc");
     expect(canonicalHash("#/stack/opensearch")).toBe("#/platform/opensearch");
     // The three-segment alias consumes all three segments — no stray tail.
-    expect(canonicalHash("#/platform/tools/pipeline-debugger")).toBe("#/platform/pipeline-debugger");
+    expect(canonicalHash("#/platform/tools/pipeline-debugger")).toBe("#/platform/health");
+    expect(canonicalHash("#/platform/pipeline-debugger")).toBe("#/platform/health");
   });
 
   it("leaves canonical routes and resource URLs alone", () => {
@@ -451,7 +473,7 @@ describe("new tree shape (owner tree, 2026-08)", () => {
     // The rest of the provider-level set left Administration entirely — the
     // Platform section carries the gate now, so a tenant admin sees no section.
     expect(tenantNav.find((s) => s.id === "platform")).toBeUndefined();
-    for (const moved of ["auth", "data-protection", "regions", "health", "grafana", "opensearch", "graphql"]) {
+    for (const moved of ["auth", "data-protection", "regions", "health", "grafana", "opensearch"]) {
       expect(ids("admin")).not.toContain(moved);
     }
     // Sessions is NO LONGER platform-stamped (2026-09-05): handleSessions is

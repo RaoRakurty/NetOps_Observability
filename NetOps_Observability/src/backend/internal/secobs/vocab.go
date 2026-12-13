@@ -60,6 +60,10 @@ var Vocabulary = []Family{
 	{Name: "netops_tls_identity_rejected_total", Type: "counter", Labels: nil, Help: "mTLS peers with a trusted chain but a disallowed identity.", Epic: "SEC-003", Status: StatusEmitted},
 	{Name: "netops_tls_peer_cert_expiry_seconds", Type: "gauge", Labels: []string{"endpoint"}, Help: "Seconds until the certificate SERVED by a mesh endpoint expires.", Epic: "SEC-019", Status: StatusEmitted},
 	{Name: "netops_tls_peer_probe_ok", Type: "gauge", Labels: []string{"endpoint"}, Help: "Whether the last served-certificate probe captured a certificate.", Epic: "SEC-019", Status: StatusEmitted},
+	// PQC PR A keeps the netops_tls_ family for the transport key-exchange
+	// posture (emitted by the root api writer, tls_server.go). Values of mode
+	// are a fixed enumeration: hybrid | deferred | invalid.
+	{Name: "netops_tls_pq_kex_hybrid", Type: "gauge", Labels: []string{"mode"}, Help: "Whether TLS 1.3 handshakes built by this process offer ML-KEM hybrid key exchange (1) or are classical-only (0).", Epic: "PQC-A", Status: StatusEmitted},
 
 	// Emitted by SEC-020.1 (this epic).
 	{Name: "netops_sec_declared_edges", Type: "gauge", Labels: []string{"tier"}, Help: "Transport-inventory edges by declared security_profile transport tier.", Epic: "SEC-020", Status: StatusEmitted},

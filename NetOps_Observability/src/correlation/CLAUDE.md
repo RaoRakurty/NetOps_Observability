@@ -103,14 +103,21 @@ kind and never read the verdict. The Go producer enforces the same rule at the b
 Stage [6] and [7] deltas: §4 and §5. (Its proof file was folded into
 `test_security_decouple_312.py` in 3.12.0, when the class itself was removed.)
 
-**SNMP allowlist.** `rcaMetricFamilies` names 18 metrics; everything else stays in
-VictoriaMetrics only (`collectors/metric_events.go`). The 18th, `device_bgp_peer_admin_status`
+**SNMP allowlist.** `rcaMetricFamilies` names 20 metrics; everything else stays in
+VictoriaMetrics only (`collectors/metric_events.go`). The 19th and 20th (significance PR 5b.1)
+are A4 CONTEXT, never scored (`producers.CONTEXT_METRICS`, §1 A4): `device_sysuptime`
+(SNMPv2-MIB sysUpTime, TimeTicks, family device_resource, unit timeticks) and
+`device_ospf_nbr_adjacency_required` (1 required / 2 not required, RFC 2328 §10.4, decided by the
+collector from OSPF-MIB ospfIfTable + ipAdEntNetMask in `collectors/ospf_adjacency.go`, absent
+when undecided; same (device, raw ospfNbrTable index) identity as `device_ospf_nbr_state`, sent
+ahead of it in a poll). No gnmic subscription produces either (the shaper admits them for parity).
+Rollout: engine before collector, collector rolled back first. The 18th, `device_bgp_peer_admin_status`
 (significance PR 5c-go, owner D8 2026-12-06), is BGP4-MIB `bgpPeerAdminStatus` stop(1)/start(2);
 gNMI maps OpenConfig neighbor `enabled` and SR Linux neighbor `admin-state` onto the same values
 (gnmic `canon-bgp-admin-state`). Same (device, peer) identity as `device_bgp_peer_state`, polled
-before it. Stage [1] registration only: `series_admission.SERIES_SEMANTICS` (bgp / state) and
-`producers.UNSCORED_METRICS` (the `device_if_speed` path: counted, never scored, feeds no CUSUM,
-A4 or tracker-495 memory). The admin memory that reads it is 5c's engine half.
+before it. `series_admission.SERIES_SEMANTICS` (bgp / state); since significance PR 5c it is A4
+CONTEXT (`producers.CONTEXT_METRICS`, routed after the gates; counted, never scored, feeds no CUSUM
+or tracker-495 memory) and its one reader is the admin memory `bgp_peer_admin.py` (§1 A4, PR 5c).
 
 **Vendor packs (tracker 387, 2026-11-09).** `telemetry-catalog/vendor-packs/*.yaml` is
 one file per vendor: body and envelope grammars, a severity map, rule rows and fixtures.
@@ -421,9 +428,10 @@ the window filters (e.g. M:8157-8161).
   `if_metric_anomaly` (traffic VOLUME), errors → `if_errors`, discards → `if_discards`,
   FCS → `if_crc`, oper/admin status → `if_state_anomaly`. `device_if_speed` is collected and
   counted (`corr_metrics_not_scored_total`, /healthz `ingest.metrics_not_scored`), never
-  scored (vManage flips loopback speed 10 ↔ 1000); so is `device_bgp_peer_admin_status`
-  (`producers.UNSCORED_METRICS`; `UNSCORED_INTERFACE_METRICS` is the same set under the name
-  main imports). Volume kinds (`producers.VOLUME_KINDS`:
+  scored (vManage flips loopback speed 10 ↔ 1000) (`producers.UNSCORED_METRICS`;
+  `UNSCORED_INTERFACE_METRICS` is the same set under the name main imports).
+  `producers.CONTEXT_METRICS` (sysUpTime, the OSPF adjacency role, PR 5b.1; bgpPeerAdminStatus,
+  PR 5c) are never scored either, but are read by A4 after the gates (§1). Volume kinds (`producers.VOLUME_KINDS`:
   `if_metric_anomaly`, `flow_volume_anomaly`) are capped at warn in `episode_signal`.
 - **Seasonal SHADOW (N-H6 step 4, flag `CORR_SEASONAL_SHADOW`, default OFF, 2026-11-19).**
   Owner ruling: "the correlation engine's truest intention shouldn't be diverted." A side
@@ -438,6 +446,14 @@ the window filters (e.g. M:8157-8161).
   replayed and 4 KiB-capped (an added key could truncate a clause key). No decision module
   imports it (test-guarded). Not in the engine hash and no constant moved: ENGINE_SEMVER does
   not move. Acting on it (step 5) needs a fresh owner ruling.
+- The other legacy lane, the syslog burst detector (`syslog_burst.py`, tail of
+  `handle_syslog` + `main.sweep_syslog_bursts`; kind `correlation`, component `syslog`),
+  writes findings only: no Signal, no window, no object. Since 2026-12-12 one episode per
+  (tenant, host): opens at max(30 points, 3 × the host's learned usual level) in 60 s,
+  closes after 10 min below half of that (the sweep closes a silent host too), one row an
+  hour between. A pack's `event_category=management_audit` line at info / notice scores 0;
+  `security_audit` (every refusal) always counts. ENGINE_SEMVER does not move. Proof:
+  `test_syslog_burst_episodes.py`.
 - Syslog, trap and controller records are point signals.
 - Cumulative counters (octets/errors/discards/fcs, BGP FSM transitions) become a
   per-second rate per (tenant, entity, metric, collection_path) BEFORE the detector
@@ -535,7 +551,7 @@ fed BEFORE the tracker-495 admission, so a never-established peer reaches A4 whi
 does not score it — C14; every other metric after the episode detector), the trap and the
 syslog handlers. **Live switch (PR 5a, D1):** a check emits only when its id is in code
 `proactive.PROMOTABLE` (each per-check PR 5b–5d adds one; since 5b it holds
-`proactive.ospf.nbr_state_not_full`) AND in env
+`proactive.ospf.nbr_state_not_full`, since 5c also `proactive.bgp.not_established`) AND in env
 `CORR_PROACTIVE_LIVE` (closed vocabulary; unknown / not-promotable ids are refused, logged at
 start-up, counted on `corr_proactive_live_refused{reason}`) AND `CORR_SIGNIFICANCE` is on —
 one gate, `ProactiveMonitor._event`. The live set is NOT in the config hash (run_window and
@@ -562,7 +578,8 @@ so `material_hash` does not move and the object keeps its id (continuation adopt
 onset ages out); without it the lone onset aged out and the object quiesced while the
 condition held (C16). A shadow check's repeat is neither emitted nor counted. Live repeats:
 `corr_proactive_reasserts_total{check_id}`. *D5 restart grace:* `ProactiveCheck.restart_grace_s`
-(only the OSPF polled check in 5b, 600 s, `CORR_PROACTIVE_RESTART_GRACE_S`) holds the ONSET
+(the OSPF polled check since 5b, the BGP polled check since 5c; 600 s,
+`CORR_PROACTIVE_RESTART_GRACE_S`) holds the ONSET
 until that long after the last `device_restart` seen for (tenant, tenant-canonical device):
 `main.buffer_signal` feeds `ProactiveMonitor.note_restart` (after the ts clamp, device resolved
 through the signal's own tenant resolver); `handle_metric` resolves the sample's device the same
@@ -571,7 +588,7 @@ way only for `proactive.GRACE_TRIGGERS`. Per monitor, LRU-bounded (`CORR_PROACTI
 `corr_proactive_restarts_held`, `..._restarts_evicted_total`, `corr_proactive_grace_held_total`.
 *Promotion:* `proactive.ospf.nbr_state_not_full` is PROMOTABLE (D7: the polled lane owns the
 kind; the syslog twin stays shadow) with `ok_values=(4.0,)` — 2-Way never opens or holds a run
-(C21, RFC 2328 §10.4). `ospf_adjacency_not_full` (+ `_clear`) is in `producers.EMITTED_KINDS`,
+(C21, RFC 2328 §10.4) unless its adjacency role says Full is required (PR 5b.1, below). `ospf_adjacency_not_full` (+ `_clear`) is in `producers.EMITTED_KINDS`,
 `confirmability.KIND_MODALITY` (device_telemetry) and `coverage.INTENTIONAL_BLIND` (the
 flag-off catalog has no reader; flag on it is fully_connected). It is deliberately NOT in
 `layers.py`: that table is flag-independent and a layer moves the direction vote of the
@@ -585,6 +602,107 @@ grace hold/release incl. the sweep, re-assert cadence / fresh sample / clear / a
 no re-version and one object through `engine_cycle`, the C16 contrast, fixture 3b through the
 monitor into `run_window`, the cap, both catalogs, §3a restarts and two tenants' series,
 objects and peaks).
+**PR 5b.1 (owner spec 2026-12-08, O1–O4; rules revision stays 4).** The OSPF polled check fires
+only when the state is not Full AND below Full ≥ 300 s AND the device up ≥ 600 s (timers
+concurrent). Two context series, routed in `handle_metric` AFTER the timestamp gate,
+`verified_tenant`, canonicalisation and the unit check (`producers.CONTEXT_METRICS`: counted
+`corr_metrics_not_scored_total`, no corr_signals row, counter rate, CUSUM or z-score), feed the
+monitor: *uptime* — `ProactiveMonitor.observe_uptime` (key: the same tenant-canonical device as
+`GRACE_TRIGGERS`) notes `ts − ticks/100` as a restart when below `MAX_RESTART_GRACE_S` (600 s), so
+a lost coldStart / warmStart trap or one sent before the engine started still holds the grace;
+the trap path is untouched, the latest instant wins; a value outside TimeTicks [0, 2^32), a bool or
+non-finite is refused (`corr_proactive_uptime_rejected_total`); `corr_proactive_restarts_noted_total
+{basis=signal|uptime}`. O3: an SNMP-agent restart holds ≤ 600 s; O4: the 497-day wrap reads as a
+reload (pinned). *Role* — `observe_role` keeps the latest (tenant, metric, entity) → (1|2, poll
+ts), LRU `CORR_PROACTIVE_MAX_ROLES` (100k), values ∉ {1, 2} refused; `ProactiveCheck.ok_unless_metric`
+(OSPF polled check only) makes a 2-Way `ok_values` sample bad where the role is a fresh
+(`CORR_PROACTIVE_ROLE_TTL_S` 900 s, poll clock) "required"; "not required", no role and stale
+leave it ok (O1: an older collector or a vendor with no OSPF-MIB is exactly 5b); a run fired on
+"required" is latched until Full or an explicit "not required"; EXSTART etc. ignore the role.
+Counted `corr_proactive_adjacency_role_total{outcome}` (required | not_required | unknown | stale |
+latched), roles held / evicted / rejected, /healthz `proactive.adjacency_*`. The collector decides
+"required" for p2p / p2mp, this router DR / BDR, the neighbour DR / BDR (on any local interface),
+and (O2) a DROther with no DR elected; unknown on a down / loopback / waiting interface, a failed or
+ambiguous join, a missing DR / BDR column. Vendors: Cisco, Juniper, Arista over OSPF-MIB
+(doc_claimed); SR OS (TIMETRA-OSPF-NG-MIB not polled), SONiC and gNMI-only devices have no OSPF
+neighbour series today, so no role. Only `REGISTRY_DIGEST` (the row note) and the flag-on config
+hash moved. Proof: `test_proactive_pr5b1.py`, `collectors/ospf_adjacency_test.go`.
+**PR 5c (owner decisions 4 / D5 / D8, 2026-12-06; rules revision 5).** `proactive.bgp.not_established`
+is PROMOTABLE: the one place a configured, enabled peer that NEVER came up becomes a case — the
+trap / syslog / controller lanes keep the owner rule "only an established session going down is a
+session failure" (unchanged). One case per peer, never one per flap: every FSM state below
+ESTABLISHED (Idle, Connect, Active, OpenSent, OpenConfirm) is bad, so a peer cycling Idle ↔ Active
+is ONE run (one onset, then the D4 re-asserts); only ESTABLISHED clears it. 600 s restart grace (D5,
+both bases). *Admin gate (D8):* `bgp_peer_admin.BgpPeerAdmin` keeps the latest polled
+`device_bgp_peer_admin_status` per (tenant, peer entity) — routed in `handle_metric` as A4 context
+(`producers.CONTEXT_METRICS`, after the timestamp gate, `verified_tenant`, canonicalisation and the
+unit check; no corr_signals row), latest by poll time, LRU `CORR_BGP_ADMIN_MEMORY_MAX` (65,536),
+values ∉ {1, 2} refused and the peer forgotten. The BGP state sample's A4 call passes
+`admin_stopped = stopped(tenant, entity, ts)`: true only for a stop(1) fresh within
+`CORR_BGP_ADMIN_TTL_S` (900 s, poll clock); `ProactiveCheck.admin_gated` (this check only) then reads
+the sample as healthy — no run opens, a fired run clears. No admin series, start(2), stale or
+unreadable → the check reads as before (fail-open). Counted `corr_bgp_peer_admin_reads_total
+{outcome=stopped|started|unknown|stale}`, `..._peers`, `..._rejected_total`, `..._evicted_total`,
+`corr_proactive_admin_held_total`; /healthz `proactive.admin_held`, `proactive.bgp_peer_admin`. The
+admin gate reaches A4 only: CUSUM and the tracker-495 admission read the state series as before.
+*Kind:* `bgp_session_not_established` (+ `_clear`) in `producers.EMITTED_KINDS`,
+`confirmability.KIND_MODALITY` (device_telemetry, D7: the polled lane owns it; the syslog twin
+`proactive.bgp.adjacency_down_persisting` stays shadow) and `coverage.INTENTIONAL_BLIND`
+PERMANENTLY: NO template in either catalog (owner decision 4 — a Problem and a configuration ticket,
+never an RCA document; `sig.ent.wan-edge.bgp-session-stuck` stays authored in
+`proactive.PROACTIVE_TEMPLATES`, uninstalled), so its objects headline undetermined with basis
+sustained_degradation. Not in `layers.py` (the 5b reason: off-parity window 01/a). `main._emit_proactive`
+stamps `attrs.never_established` on the check's onset / standing signals from
+`BGP_SESSION_ADMISSION.never_established` (read-only; not a clause key, not in the rank memo; PR 6's
+ticket wording). Only `SIGNIFICANCE_RULES_REV` (5), `REGISTRY_DIGEST` (the row's prerequisite and
+note) and the flag-on config hash moved; both catalogs (`cat-27e5adfadf2b`, flag-on
+`cat-aa39ee71f1b7`) and the flag-off hash `d92aacb66561` did not. Residual (C16): dwell state is
+per process, so an engine restart re-fires a standing peer as a new object (PR 6 keys the ticket on
+(tenant, entity, kind)). Proof: `test_proactive_promotion_pr5c.py` (fixture 1a through the monitor
+into run_window, Idle ↔ Active = one onset, grace, established-then-lost beside the hard fault, the
+admin gate at monitor and process level, fail-open, §3a), `test_bgp_admin_status_5c_go.py`.
+
+**Kafka intake supervisor (stage [1] plumbing; contract since incident 2026-12-09).**
+`main.consume()` is the only thing that feeds stage [1]. Its contract:
+- Every failure of a round (start, a handler run, commit, the fetch iterator, optional-lane
+  resolution) is logged, counted and retried with backoff (1 s → 60 s). Every broker await is
+  bounded (`CONSUMER_START_TIMEOUT_S` / `CONSUMER_STOP_TIMEOUT_S`); a hung `stop()` abandons the
+  consumer and a fresh one follows.
+- **Only a cancellation someone requested ends it.** A `CancelledError` with
+  `asyncio.current_task().cancelling() == 0` is a library's, not a shutdown (aiokafka 0.11.0
+  `Fetcher.close()` lets a fetch task's backoff-sleep cancel escape into `consumer.stop()`; fixed
+  upstream only in 0.16.0). It is a consumer failure: `_note_stray_cancel(site)` →
+  `corr_consumer_stray_cancel_total{site=start|commit|handle|round|stop|backoff}`, restart.
+  `handle` strays are never quarantined (not the payload's fault) and their offset is replayed.
+  The post-round stop + backoff sit in a try, so nothing else can leave the loop.
+- Every lifespan task (`consume`, `engine_loop`, `cloud_log_tailer`, `batch_flush_loop`,
+  `loop_lag_watchdog`, `health_snapshot_loop`, `diag_snapshot_loop`) has
+  `_lifespan_task_done`: ending by exception or cancel while `LIFESPAN_SHUTTING_DOWN` is false
+  logs CRITICAL, dumps every thread (faulthandler) and `os._exit(70)`, so the restart policy
+  restarts the engine (replay from the last commit; dedup absorbs it). A clean return is not
+  fatal (`engine_loop` / `cloud_log_tailer` return when switched off). The flag is set first in
+  the lifespan teardown.
+- `kill -USR1 <python pid>` dumps every thread's stack (faulthandler, works with the loop
+  wedged) and every asyncio task's await chain (`_dump_asyncio_tasks`, once the loop turns).
+- /healthz `consumer_down_s` and `corr_consumer_down_seconds`: seconds since the consumer last
+  stopped running (0 while running). /healthz stays 200 regardless (tracker 174, owner D2).
+- **Progress deadline (owner D1, 2026-12-12; `intake_deadline.py`).** A daemon THREAD
+  (`intake-deadline`, so a wedged loop is covered) judges `main.INTAKE`: progress = a record
+  handled (`end_record` after `_commit`), a fetch round (the max `last_poll_timestamp` over the
+  assignment CHANGED — empty polls count), or a supervision round begun (`note_progress` per
+  start() attempt). A record in hand (`begin_record`) anchors the clock however busy other
+  partitions are. Past `CORR_INTAKE_DEADLINE_S` (300; 0 disables) with a bootstrap server
+  accepting TCP: CRITICAL `event=intake_progress_deadline`, faulthandler + asyncio dump,
+  `os._exit(75)`. Broker refusing TCP -> `deferred_broker_unreachable`, never an exit; a failing
+  supervision round is bounded by `supervision_round_bound_s()` (195 s) < 300, so an outage's
+  restart loop never trips. Not armed for an idle replica (zero partitions after assignment).
+  `corr_intake_since_progress_seconds`, `corr_intake_deadline_state{state}`,
+  `corr_intake_deadline_deferred_total`, /healthz `intake`.
+- **aiokafka stays 0.11.0 (owner D5)**: the pin's reason is in `requirements.in`;
+  `test_aiokafka_pin_is_deliberate` fails a blind bump.
+No signal, attr, hash or constant moved: ENGINE_SEMVER does not move. Proof:
+`test_consumer_supervisor.py` (incl. a pin on the real aiokafka 0.11.0 `Fetcher.close` path),
+`test_intake_deadline.py` (fake clock + the real consume() and thread).
 
 **Partitioning.** Producers key by tenant (murmur2); every topic has the same partition
 count, so replica k owns partition k of every topic (scale-correlation.md:9-22).
@@ -844,7 +962,8 @@ M:1420). 149 templates, 103 enabled (3.12.0 removed the exposure and hardening-d
    dropped-step mask exactly. Proof: `test_significance_stage6.py`, adversarial 3, 19 and
    the D13 window (`10-partial-loss-latency/e`). Rules revision 3; 4 since PR 5b, which
    appends the flag-on-only `catalog.SIGNIFICANCE_TEMPLATES` (the capped OSPF adjacency-stuck
-   template of the promoted A4 check, §1).
+   template of the promoted A4 check, §1); 5 since PR 5c (the BGP polled check, which adds NO
+   template: owner decision 4).
 7. **Top < CONFIDENCE_FLOOR 0.3 → `undetermined`**, with `evidence_missing` from the 2
    nearest templates. No forced root cause, ever (SC:1050-1086).
 
@@ -991,7 +1110,7 @@ priority queue (evidence_plane.py).
 - Outside every hash: `layer_coverage`, `app_impact`, `attribution`. Path attribution
   never touches the verdict (E:2894, E:3539).
 
-**Significance columns (PR 4c, `CORR_SIGNIFICANCE` on; `SIGNIFICANCE_RULES_REV` 2, 3 since PR 4d, 4 since PR 5b).** The
+**Significance columns (PR 4c, `CORR_SIGNIFICANCE` on; `SIGNIFICANCE_RULES_REV` 2, 3 since PR 4d, 4 since PR 5b, 5 since PR 5c).** The
 seven Problem columns of PR 4a (`significance.SIGNIFICANCE_COLUMNS`: `significance_current`,
 `significance_peak`, `problem_basis`, `reclass_reason`, `problem_since`, `first_fault_at`,
 `first_impact_at`) are history, which a frozen snapshot does not hold, so they are folded in

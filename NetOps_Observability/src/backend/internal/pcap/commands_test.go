@@ -67,6 +67,46 @@ func TestCommandTableRefusesUnknownPlatform(t *testing.T) {
 	}
 }
 
+// TestCommandTableRefusesANamedPlatformWithoutCaptureCommands — the family
+// rules end in a bare-vendor fallback ("cisco" → IOS-XE). A device whose
+// platform text NAMES another platform of that vendor with no capture commands
+// (Cisco SD-WAN vEdge, IOS-XR, ASA) must be refused, not sent IOS-XE `monitor
+// capture` commands its CLI does not have; a device that names only the vendor,
+// or an IOS-XE box, still captures.
+func TestCommandTableRefusesANamedPlatformWithoutCaptureCommands(t *testing.T) {
+	table := NewProfileCommandTable()
+	for _, platform := range []string{
+		"cisco viptela vedge-cloud", "cisco vedge-cloud", "Cisco viptela 20.9",
+		"cisco ios-xr", "cisco asa 9.12", "cisco asav",
+	} {
+		if key, _, ok := table.Supports(platform); ok {
+			t.Errorf("%q reported as capturable via %q — it would be sent another platform's commands", platform, key)
+		}
+		if _, err := table.For(platform, testRequest("ge0/0", "")); !errors.Is(err, ErrNoPlatform) {
+			t.Errorf("For(%q) = %v, want ErrNoPlatform", platform, err)
+		}
+	}
+	for platform, want := range map[string]string{
+		"cisco": "cisco_iosxe", "cisco C8000V": "cisco_iosxe", "cisco catalyst 9300": "cisco_iosxe",
+		"Cisco IOS-XE 17.9": "cisco_iosxe", "cisco nx-os": "cisco_nxos",
+		"juniper junos": "juniper_junos", "arista eos": "arista_eos",
+	} {
+		if key, _, ok := table.Supports(platform); !ok || key != want {
+			t.Errorf("Supports(%q) = (%q, %v), want %q", platform, key, ok, want)
+		}
+	}
+	cat, ok := table.(PlatformCatalog)
+	if !ok {
+		t.Fatal("the shipped table does not describe its platforms")
+	}
+	if got := cat.DevicePlatformName("cisco", "cisco viptela vedge-cloud"); got != "Cisco SD-WAN vEdge (Viptela OS)" {
+		t.Errorf("vEdge named %q", got)
+	}
+	if got := cat.DevicePlatformName("acme-networks", "acme-networks SomeOS"); got != "" {
+		t.Errorf("a foreign vendor's substring named an unknown device %q", got)
+	}
+}
+
 // shellMeta are the bytes that mean something to a shell or a device CLI. Not
 // one of them may appear in ANY rendered command beyond the constants the
 // templates themselves contain.

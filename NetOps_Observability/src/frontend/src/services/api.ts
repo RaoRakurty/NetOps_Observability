@@ -1709,6 +1709,12 @@ export type BackupConfig = {
   retain_count?: number | null;
   updated_by?: string;
   updated_at?: string;
+  // A deliberate stop of the daily backup (2026-12-09). Only the REASON is
+  // sent on a PUT (with schedule_enabled false); who and when are stamped by
+  // the server from the token. Turning the schedule on clears all three.
+  schedule_disabled_reason?: string;
+  schedule_disabled_by?: string;
+  schedule_disabled_at?: string;
 };
 export type FullBackupRun = {
   status: string;
@@ -1810,6 +1816,8 @@ export type SnapshotView = {
   restorable_verified: boolean | null;
   restorable_verified_at?: string;
   restorable_detail: string;
+  /** "never" or a VerifyOutcome. could_not_run / not_comparable are NOT failures. */
+  restorable_outcome?: VerifyOutcome | "never";
 };
 
 /** GET /api/system/backup/snapshots/list */
@@ -1830,6 +1838,13 @@ export type OperationTarget = {
   rename_prefix?: string;
 };
 
+/**
+ * The restore test's outcome (contract.go VerifyOutcome*). Only "mismatch" is a
+ * failed restore test: could_not_run never reached a comparison, and
+ * not_comparable restored fine but had no fair live source to compare with.
+ */
+export type VerifyOutcome = "pass" | "mismatch" | "could_not_run" | "not_comparable";
+
 /** The restorability probe's evidence — counts, not a boolean claim. */
 export type VerifyResult = {
   snapshot: string;
@@ -1837,7 +1852,10 @@ export type VerifyResult = {
   temp_index: string;
   source_docs: number;
   restored_docs: number;
+  /** Kept for older servers; derived — true exactly when outcome is "pass". */
   match: boolean;
+  /** Absent only from a server older than 2026-12-09. */
+  outcome?: VerifyOutcome;
   temp_deleted: boolean;
   duration_seconds: number;
   detail?: string;
@@ -1938,6 +1956,30 @@ export type EngineCoverage = {
   rpo_objective_hours?: number | null;
   rpo_objective_detail?: string;
   detail?: string;
+  // ── state codes (2026-12-09): the server decides, the page owns the words ──
+  copy_state?: CopyState;
+  verify_state?: VerifyState;
+  verify_at?: string;
+  schedule_state?: ScheduleState;
+  schedule_off_by?: string;
+  schedule_off_at?: string;
+  schedule_off_reason?: string;
+  where?: WhereKept;
+  /** system_bundle only: each store's verdict inside the newest bundle. */
+  components?: CoverageComponent[];
+  /** device_configs only: devices with a capture, and those whose newest failed. */
+  devices?: number;
+  devices_failing?: number;
+};
+
+export type CopyState = "never" | "ok" | "partial" | "stale" | "failed" | "unknown" | "not_applicable";
+export type VerifyState = "never" | "pass" | "fail" | "could_not_run" | "not_comparable" | "not_applicable";
+export type ScheduleState = "on" | "off" | "off_by_choice" | "not_applied" | "apply_failed";
+export type WhereKept = "none" | "this_host" | "second_disk" | "off_host_pending" | "off_host" | "off_host_verified";
+export type ComponentState = "ok" | "partial" | "failed" | "skipped" | "unknown" | "never";
+export type CoverageComponent = {
+  id: "postgres" | "clickhouse" | "victoriametrics" | "secrets_tls" | string;
+  state: ComponentState;
 };
 
 /** A scheduled job that touches this host's data but is not owned by the product. */
@@ -3596,6 +3638,26 @@ export class ServiceBusyError extends Error {
   }
 }
 
+/**
+ * A 429 from our api: refused for rate or lockout reasons. Like
+ * ServiceBusyError the MESSAGE is byte-identical to every other throw from
+ * `request`; the extra half is the advertised Retry-After, UNCAPPED (null when
+ * absent or not delta-seconds) — the sign-in form uses it to say how long an
+ * account lockout lasts, which is not a spinner and must not be clamped.
+ */
+export class RateLimitedError extends Error {
+  constructor(message: string, public readonly retryAfterSeconds: number | null) {
+    super(message);
+    this.name = "RateLimitedError";
+  }
+}
+
+function rawRetryAfterSeconds(res: Response): number | null {
+  const raw = (res.headers.get("Retry-After") ?? "").trim();
+  if (!/^\d+$/.test(raw)) return null;
+  return Number(raw);
+}
+
 const RETRY_AFTER_FALLBACK_SECONDS = 3;
 // A server under pressure can advertise any delay it likes; a UI that honours it
 // literally can sit on a spinner for minutes. The cap is what keeps "retry once
@@ -3671,6 +3733,9 @@ async function failedResponse(res: Response): Promise<never> {
     // so a caller that does not care is unaffected.
     if (res.status === 503) {
       throw new ServiceBusyError(`${res.status} ${res.statusText}: ${text}`, retryAfterSecondsFrom(res));
+    }
+    if (res.status === 429) {
+      throw new RateLimitedError(`${res.status} ${res.statusText}: ${text}`, rawRetryAfterSeconds(res));
     }
     throw new Error(`${res.status} ${res.statusText}: ${text}`);
   }
@@ -4612,8 +4677,21 @@ export type PcapCapture = {
   error?: string;
 };
 
+/** Whether THIS device's platform has a capture command set — the server's
+ *  own answer (the same check a start makes), so the console offers a capture
+ *  only where one can run. Absent on an older server: treat as unknown. */
+export type PcapCapability = {
+  supported: boolean;
+  /** false = the platform cannot filter; a filtered request would be refused. */
+  filter_supported: boolean;
+  /** The platform's label ("Cisco IOS-XE"); "" / absent when unrecognised. */
+  platform?: string;
+  /** Every platform that can capture, by label. */
+  supported_platforms: string[];
+};
+
 /** Newest first. */
-export type PcapList = { items: PcapCapture[] };
+export type PcapList = { items: PcapCapture[]; capability?: PcapCapability };
 
 export type PcapStartRequest = {
   interface: string;
@@ -6018,11 +6096,16 @@ export type IgpLsdbBlock = {
  *  an empty list would claim the router belongs to no area. */
 export type IgpAreasBlock = { areas: string[] | null; note?: string };
 
-/** SPF-run counter, as collected (a monotonic counter, never a rate). */
+/** SPF runs. `runs` is the lifetime counter as collected; what an operator
+ *  reads is the RATE — `runs_in_window` (the counter's reset-aware increase over
+ *  the window) and `per_hour`. Both are null when the increase was not read. */
 export type IgpSpfBlock = {
   runs: number | null;
+  runs_in_window?: number | null;
+  per_hour?: number | null;
   scope_label?: string;
   by_scope?: IgpScopeCount[];
+  by_scope_in_window?: IgpScopeCount[];
   note?: string;
 };
 
@@ -6035,7 +6118,8 @@ export type IgpSpfBlock = {
  *  OSPF-MIB's ospfNbrTable has no timer column at all. */
 export type IgpTimerRow = {
   device: string;
-  /** IS-IS: the neighbour system-id. OSPF: the ospfIfTable row index. */
+  /** IS-IS: the neighbour system-id. OSPF: the ospfIfTable row index (the
+   *  server fills `ifname` from it where the interface bridge names it). */
   scope: string;
   ifname?: string;
   level?: string;
@@ -6063,6 +6147,13 @@ export type IgpEvent = {
   source: string; // syslog | trap
 };
 
+/** The live verdict, the correlation engine's own rule (src/correlation,
+ *  significance PR 5b / 5b.1): `two_way` is an OSPF 2-Way where Full is NOT
+ *  required (the DROther steady state — healthy); `forming` is below Full/Up
+ *  for less than the engine's dwell or inside a device's restart grace; `gone`
+ *  dropped out of the device's live neighbour table while the device reports. */
+export type IgpHealth = "up" | "two_way" | "forming" | "down" | "gone";
+
 /** One (device, neighbour) adjacency with its evidence. */
 export type IgpAdjacency = {
   device: string;
@@ -6088,6 +6179,25 @@ export type IgpAdjacency = {
   hold_seconds: number | null;
   /** The window's events for this adjacency, NEWEST FIRST. */
   timeline: IgpEvent[];
+  /** Live rows only. Absent for an event-only adjacency. */
+  health?: IgpHealth;
+  /** OSPF: must this adjacency reach Full? null = the collector could not
+   *  decide (and always null for IS-IS). */
+  full_required?: boolean | null;
+  /** When a not-up live row left Full/Up; `below_since_at_least` = longer
+   *  than this (the 7-day lookback's start). */
+  below_since?: string;
+  below_since_at_least?: boolean;
+  /** A gone row's last sample. */
+  last_seen?: string;
+  /** This row's device uptime (sysUpTime), null when not collected. */
+  device_uptime_seconds?: number | null;
+  /** The far end where the caller's own inventory settles it. */
+  peer_device?: string;
+  peer_name?: string;
+  peer_ifname?: string;
+  /** Shared by the two rows that are the two ends of one link. */
+  link_id?: string;
 };
 
 export type IgpAdjacenciesResponse = {
@@ -6120,6 +6230,10 @@ export type IgpDeviceSummary = {
   last_change?: string;
   adjacencies: number | null;
   down_adjacencies: number | null;
+  /** Below Full/Up but still inside the engine's dwell / restart grace. */
+  forming_adjacencies?: number | null;
+  /** SPF runs per hour over the window; null when not collected. */
+  spf_per_hour?: number | null;
   /** The depth, per device. Null unless that device's OWN series was
    *  collected — a fleet where one router streams an LSDB count and the rest
    *  do not must show the count on that row and "not collected" on the others. */
@@ -6164,6 +6278,8 @@ export type IgpHealthResponse = {
   neighbor_count: number | null;
   adjacencies_up: number | null;
   adjacencies_down: number | null;
+  adjacencies_forming?: number | null;
+  device_uptime_seconds?: number | null;
   adjacency_changes: number;
   flaps: number;
   last_change: string;
@@ -6180,6 +6296,70 @@ export type IgpHealthResponse = {
 /** Window token accepted by ?since= — the server bounds it to 1m..7d and
  *  REFUSES anything outside that (400), it does not silently clamp. */
 export type IgpWindow = string;
+
+// ---- BGP sessions (Protocol Monitoring PR 2, owner 2026-12-09) ------------
+// GET /api/protocols/bgp/sessions — the routers' OWN BGP sessions, one row per
+// (device, VRF, peer), worst first. Same honesty contract as the IGP routes: a
+// source nobody collects is null plus a note, never 0.
+
+/** bgpPeerState as collected (RFC 4273), never folded into "down". */
+export type BgpFsmState = "idle" | "connect" | "active" | "opensent" | "openconfirm" | "established" | "unknown";
+
+/** The correlation engine's verdict: `starting` is below Established inside
+ *  the engine's 300 s dwell or a device's 600 s restart grace; `admin_down` is
+ *  a peer the operator stopped (bgpPeerAdminStatus stop) — not a fault. */
+export type BgpSessionHealth = "established" | "starting" | "admin_down" | "down";
+
+export type BgpSessionEvent = { ts: string; signal_id: string; state: "up" | "down" | "unknown" };
+
+export type BgpSession = {
+  device: string;
+  device_id: string;
+  vrf?: string;
+  peer: string;
+  peer_device?: string;
+  peer_name?: string;
+  peer_ifname?: string;
+  peer_as: number | null;
+  state: BgpFsmState;
+  state_value: number;
+  /** bgpPeerAdminStatus; "" when not collected. */
+  admin: "start" | "stop" | "";
+  health: BgpSessionHealth;
+  /** When it last entered (established) or left Established — up to 7 days back. */
+  state_since?: string;
+  state_since_at_least?: boolean;
+  /** The last FSM change of any kind inside the window. */
+  last_change?: string;
+  /** Sampled state changes in the window. */
+  changes: number;
+  /** bgpPeerFsmEstablishedTransitions increase in the window; null = not collected. */
+  established_transitions: number | null;
+  /** null = not collected (gNMI only). Accepted prefixes are not collected anywhere. */
+  prefixes_received: number | null;
+  last_down?: string;
+  /** The device's own words from its NOTIFICATION line, up to 7 days back. */
+  last_reason?: string;
+  last_reason_code?: string;
+  last_reason_at?: string;
+  last_reason_source?: string;
+  device_uptime_seconds: number | null;
+  events: BgpSessionEvent[];
+};
+
+export type BgpSessionsResponse = {
+  protocol: "bgp";
+  device: string;
+  window_seconds: number;
+  since: string;
+  now: string;
+  sessions: BgpSession[];
+  counts: { total: number; established: number; down: number; starting: number; admin_down: number; changing: number };
+  coverage: { live_series: boolean; admin_status: boolean; remote_as: boolean; transitions: boolean; prefixes: boolean; events: boolean };
+  notes: string[];
+  limit: number;
+  truncated: boolean;
+};
 
 // ---- Interfaces grouped by routing instance (frontend-wave item 4) ---------
 // Wire shape of GET /api/devices/{id}/interfaces/by-vrf (backend
@@ -6291,21 +6471,6 @@ export interface PlatformFeatures {
 export interface PlatformAlertTiers {
   page: boolean;
   warning: boolean;
-}
-
-/** GET /api/platform/cors-origins — the cross-origin allowlist (tracker 439). */
-export interface CorsOriginsView {
-  /** The list in force. */
-  origins: string[];
-  /** saved = the platform admin's list; env = the install value; none = neither. */
-  source: "saved" | "env" | "none";
-  /** The install value (CORS_ALLOWED_ORIGINS), what "reset" returns to. */
-  env_origins: string[];
-  /** Install entries refused, each with the reason. */
-  env_dropped: string[];
-  updated_by?: string;
-  updated_at?: string;
-  max_origins: number;
 }
 
 /** One certificate as the Outbound network page shows it (internal/egress). */
@@ -7144,8 +7309,8 @@ export const api = {
       body: JSON.stringify({ channel }),
     }),
 
-  // Cross-origin access (tracker 439) — which app web addresses may call the
-  // API from a browser. Platform-owner only (requirePlatformAdmin).
+  // Outbound network (2026-12-03) — the proxy + TLS-inspection CAs every
+  // outbound client rides. Platform-owner only (requirePlatformAdmin).
   outboundNetwork: () => request<OutboundNetworkView>("/api/platform/outbound-network"),
   saveOutboundNetwork: (u: OutboundNetworkUpdate) =>
     request<OutboundNetworkView>("/api/platform/outbound-network", { method: "PUT", body: JSON.stringify(u) }),
@@ -7160,11 +7325,6 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ ...target, fingerprint, label }),
     }),
-  corsOrigins: () => request<CorsOriginsView>("/api/platform/cors-origins"),
-  saveCorsOrigins: (origins: string[]) =>
-    request<CorsOriginsView>("/api/platform/cors-origins", { method: "PUT", body: JSON.stringify({ origins }) }),
-  resetCorsOrigins: () =>
-    request<CorsOriginsView>("/api/platform/cors-origins", { method: "PUT", body: JSON.stringify({ reset: true }) }),
 
   // Token policy (access/refresh lifetimes) — admin-gated, clamped server-side.
   tokenPolicy: () => request<TokenPolicy>("/api/auth/token-policy"),
@@ -8702,13 +8862,6 @@ export const api = {
     }),
   revokeApiKey: (id: string) => request<void>(`/api/apikeys/${encodeURIComponent(id)}`, { method: "DELETE" }),
 
-  // GraphQL — single typed endpoint; powers the in-app explorer.
-  graphql: (query: string, variables?: Record<string, unknown>) =>
-    request<{ data?: Record<string, unknown>; errors?: unknown }>("/api/graphql", {
-      method: "POST",
-      body: JSON.stringify({ query, variables }),
-    }),
-
   // ----- SNMP credential profiles -----
   snmpOptions: () => request<SNMPOptions>("/api/snmp/options"),
   listSnmpCreds: () => request<SNMPCredential[]>("/api/snmp/credentials"),
@@ -9419,6 +9572,14 @@ export const api = {
     return request<IgpSummaryResponse>(
       `/api/protocols/${encodeURIComponent(proto)}/summary${qs ? `?${qs}` : ""}`,
     );
+  },
+  /** The routers' own BGP sessions, worst first. Omit `device` for the fleet. */
+  bgpSessions: (opts: { device?: string; since?: IgpWindow } = {}) => {
+    const p = new URLSearchParams();
+    if (opts.device) p.set("device", opts.device);
+    if (opts.since) p.set("since", opts.since);
+    const qs = p.toString();
+    return request<BgpSessionsResponse>(`/api/protocols/bgp/sessions${qs ? `?${qs}` : ""}`);
   },
   /** One device's IGP health. `device` is REQUIRED (400 without it). */
   igpHealth: (proto: IgpProto, device: string, opts: { since?: IgpWindow } = {}) => {

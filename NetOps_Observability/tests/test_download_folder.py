@@ -53,7 +53,6 @@ REQUIRED_FILES = {
     "install-correlix.sh": "THE entry point",
     "prepare-host.sh": "one-time host preparation",
     "correlix-setup": "the graphical installer",
-    "correlix-debug": "the pipeline debugger",
     "correlix-licence": "the offline licence verifier",
 }
 
@@ -114,7 +113,7 @@ def test_checksum_manifest_covers_everything_executable_or_installable(script):
     cmd = m.group(1)
     for needed in ("./*.tar.*", "./*.md", "./*.txt", "LICENSE", "NOTICE",
                    "MANIFEST", "install-correlix.sh", "prepare-host.sh",
-                   "correlix-setup", "correlix-debug", "correlix-licence",
+                   "correlix-setup", "correlix-licence",
                    "./source-offer/*"):
         assert needed in cmd, f"SHA256SUMS no longer covers {needed}"
     assert "find ./docs -type f" in script, (
@@ -309,10 +308,12 @@ def test_readme_txt_is_one_page_and_plain(bundle):
 
 def test_support_txt_names_only_tools_that_ship(bundle):
     text = read(os.path.join(bundle, "SUPPORT.txt"))
-    for tool in ("./install-correlix.sh support-bundle", "./correlix-debug",
-                 "./correlix-licence"):
+    for tool in ("./install-correlix.sh support-bundle", "./correlix-licence"):
         assert tool in text, f"SUPPORT.txt does not mention {tool}"
-    for binary in ("correlix-debug", "correlix-licence"):
+    # The pipeline debugger was removed (2026-12-09): SUPPORT.txt must not send
+    # a customer to a binary that no longer ships.
+    assert "correlix-debug" not in text, "SUPPORT.txt still names the removed correlix-debug"
+    for binary in ("correlix-licence",):
         assert os.access(os.path.join(bundle, binary), os.X_OK), (
             f"SUPPORT.txt tells the customer to run {binary}, which is not executable here")
 

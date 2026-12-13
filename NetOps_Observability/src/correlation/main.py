@@ -50,16 +50,18 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import csv
+import faulthandler
 import functools
 import gc
 import glob
 import hashlib
-import hmac
+import io
 import json
 import logging
 import math
 import os
 import re
+import signal
 import sys
 import threading
 import time
@@ -82,10 +84,13 @@ from pydantic import BaseModel
 
 import controller_events as controller_events_mod
 import diagnostics
+import intake_deadline
 import log_redact
 import signals
 from aggregation import AGG_EVICT_REASONS, AggPlane, DeltaClass
 from app_producers import app_identity_from_event
+from bgp_peer_admin import ADMIN_METRIC as BGP_ADMIN_METRIC
+from bgp_peer_admin import BgpPeerAdmin
 from bgp_session_admission import BGP_STATE_METRICS, BgpSessionAdmission
 from canon import (
     AXES as CANON_AXES,
@@ -193,6 +198,9 @@ from proactive import (
     GRACE_TRIGGERS as PROACTIVE_GRACE_TRIGGERS,
 )
 from proactive import (
+    UPTIME_METRIC as PROACTIVE_UPTIME_METRIC,
+)
+from proactive import (
     ProactiveEvent,
     ProactiveMonitor,
     proactive_signal,
@@ -209,6 +217,7 @@ from proactive import (
 )
 from producers import (
     BGP_NOT_A_SESSION_FAILURE,
+    CONTEXT_METRICS,
     UNSCORED_INTERFACE_METRICS,
     bgp_not_session_failure_total,
     bgp_transition_class,
@@ -287,6 +296,15 @@ from significance import (
 )
 from significance import SHADOW as SIGNIFICANCE_SHADOW
 from synthetic_normalize import synthetic_app_signal
+from syslog_burst import PHASES as BURST_PHASES
+from syslog_burst import REASON_EVICTED as BURST_EVICTED
+from syslog_burst import ROUTINE_CATEGORY, burst_weight
+from syslog_burst import Finding as BurstFinding
+from syslog_burst import HostState as BurstHostState
+from syslog_burst import close as burst_close
+from syslog_burst import observe as burst_observe
+from syslog_burst import spent as burst_spent
+from syslog_burst import tick as burst_tick
 from tls_ident import PeerIdentityMiddleware
 from trap_collapse import TransitionCollapser
 from verdicts import VerdictTier
@@ -965,6 +983,10 @@ RESOURCE_DWELL = ResourceDwell()
 # Tracker 495: the metric lane's BGP admission — a peer whose state series has never
 # shown ESTABLISHED is not scored (bgp_session_admission.py). Keyed (tenant, peer).
 BGP_SESSION_ADMISSION = BgpSessionAdmission()
+# Significance PR 5c (owner D8): the last polled bgpPeerAdminStatus per (tenant,
+# peer) — an operator-stopped peer is never a stuck session for the A4 BGP polled
+# check (bgp_peer_admin.py). Fail-open: no / stale / unreadable statement = as before.
+BGP_PEER_ADMIN = BgpPeerAdmin()
 # Tracker 388: the metric lane's admin cause — the last polled ifAdminStatus per
 # (tenant, interface) stamps link_cause=admin on that port's state episodes
 # (if_admin_cause.py; kill switch CORR_IF_ADMIN_CAUSE=0).
@@ -1167,8 +1189,8 @@ CORR_LOOP_YIELD_MS = float(os.environ.get("CORR_LOOP_YIELD_MS", "50"))
 #   * `verified_tenant` still refuses + deadletters a forged claim;
 #   * `clock_skew_signal` still runs (its trigger is the `clock_skew_s` field,
 #     not the message text, and it already short-circuits in ~0.3 us);
-#   * the severity-weighted BURST detector below still sees every line, so
-#     `syslog burst` findings are bit-for-bit what they were.
+#   * the syslog BURST detector below still sees every line: what it weighs is
+#     decided by `syslog_burst.burst_weight`, never by this filter.
 # A rejected line is therefore exactly as durable, as searchable and as
 # accounted-for as it is today -- it simply is not parsed twice to prove it
 # classifies as nothing.
@@ -8735,6 +8757,22 @@ def log_proactive_shadow_hits() -> int:
     return len(hits)
 
 
+#: The A4 check whose open signals carry `attrs.never_established` (PR 5c).
+_BGP_POLLED_CHECK = "proactive.bgp.not_established"
+
+
+def _proactive_annotations(ev: ProactiveEvent) -> dict | None:
+    """Significance PR 5c: the BGP polled check's onset and standing signals carry
+    `never_established` — whether the tracker-495 memory has state evidence for the
+    peer and never saw it ESTABLISHED in this process — for PR 6's ticket wording
+    ("never came up" vs "went down and stayed down"). Read-only on the memory; not
+    a clause key, not in the rank memo, not identity. A clear carries nothing."""
+    if ev.check_id != _BGP_POLLED_CHECK or ev.phase not in ("onset", "standing"):
+        return None
+    return {"never_established": BGP_SESSION_ADMISSION.never_established(
+        ev.tenant_id, ev.entity_id)}
+
+
 async def _emit_proactive(events: tuple[ProactiveEvent, ...]) -> None:
     """Persist + buffer the signals a LIVE proactive check produced.
 
@@ -8756,7 +8794,7 @@ async def _emit_proactive(events: tuple[ProactiveEvent, ...]) -> None:
         return
     for ev in events:
         try:
-            sig = proactive_signal(ev)
+            sig = proactive_signal(ev, _proactive_annotations(ev))
         except DeadLetter as exc:
             DEADLETTER_COUNT += 1
             keep_deadletter_payload("proactive", {"check_id": ev.check_id,
@@ -9204,8 +9242,8 @@ def natural_key_token(table: str, rows: list) -> str:
 # durability contract had left open: it is NOT an RCA-critical table, so nothing
 # raises CHInsertRejected and the consumer never quarantines the source event —
 # and it is NOT reconstructable either, because the state that produced the row
-# (the rolling z-score baseline sample, the syslog burst bucket, which `emit`
-# resets) is gone by the time the insert fails. Without a durable copy the row
+# (the rolling z-score baseline sample, the syslog burst episode) has moved on by
+# the time the insert fails. Without a durable copy the row
 # is simply gone, which is the accept-and-ignore defect (F-38) the rest of this
 # module exists to prevent.
 #
@@ -10474,6 +10512,14 @@ async def cloud_log_tailer() -> None:
 # the process looked healthy).
 CONSUMER_STOP_TIMEOUT_S = float(os.environ.get("CONSUMER_STOP_TIMEOUT_S", "30"))
 CONSUMER_START_TIMEOUT_S = float(os.environ.get("CONSUMER_START_TIMEOUT_S", "90"))
+# The supervisor's restart backoff: 1 s doubling to a 60 s cap. Named (not
+# literals inside consume()) because the D1 intake progress deadline depends on
+# the WORST supervision round staying under it — see
+# `supervision_round_bound_s()`: start + required-lane diagnosis + stop +
+# backoff must be shorter than CORR_INTAKE_DEADLINE_S, or a plain broker outage
+# would read as a wedged intake.
+CONSUMER_BACKOFF_INITIAL_S = 1.0
+CONSUMER_BACKOFF_MAX_S = 60.0
 # Tracker #126: manual-commit batching. Replay-after-crash is bounded to at
 # most N already-HANDLED messages (dedup tokens absorb the redelivery); an
 # unhandled offset is never committed.
@@ -10541,14 +10587,87 @@ CORR_REVOKE_BUDGET_S = float(os.environ.get("CORR_REVOKE_BUDGET_S", "5"))
 CORR_CONSUME_YIELD_EVERY_N = int(os.environ.get("CORR_CONSUME_YIELD_EVERY_N", "20"))
 
 
+# ── stray CancelledError: a library cancel is NOT a shutdown (incident 2026-12-09)
+#
+# aiokafka 0.11.0 `Fetcher.close()` cancels its pending fetch tasks and then
+# AWAITS each one (`x.cancel(); await x`). A fetch task that was sleeping out
+# its retry backoff inside `except KafkaError` lets that CancelledError escape
+# from the await — into `consumer.stop()`, i.e. into OUR task, which nobody
+# cancelled. Until this fix every supervisor handler re-raised CancelledError as
+# if it were shutdown, and the post-round `_stop_bounded` sat outside every try:
+# one broker hiccup ended `consume()` "cancelled" with no log line and nothing
+# awaiting it. The consumer group sat at 0 members for two hours while /healthz
+# stayed 200 by design (tracker 174). Upstream fixed it only in aiokafka 0.16.0.
+#
+# The test is `Task.cancelling()` (3.11+; the runtime is 3.12): a cancellation
+# somebody REQUESTED of this task keeps the count above zero until it is
+# uncancelled (asyncio.timeout / wait_for uncancel their own). A CancelledError
+# that arrives with the count at zero came from inside a library: it is a
+# consumer failure — logged, counted and retried like any other — never an exit.
+CONSUMER_STRAY_CANCEL_SITES: tuple[str, ...] = (
+    "start", "commit", "handle", "round", "stop", "backoff")
+CONSUMER_STRAY_CANCELS: dict[str, int] = dict.fromkeys(CONSUMER_STRAY_CANCEL_SITES, 0)
+
+
+class StrayCancelledError(Exception):
+    """A CancelledError this task never asked for, re-typed as an ordinary
+    failure so the supervisor's `except Exception` restart path owns it."""
+
+    def __init__(self, site: str) -> None:
+        super().__init__(f"stray CancelledError at consumer {site} (no shutdown requested)")
+        self.site = site
+
+
+def _cancel_requested() -> bool:
+    """True when the CURRENT task has a cancellation requested of it (a real
+    shutdown). Fail-safe to True where it cannot be known (no task, or an
+    interpreter without `Task.cancelling`), which keeps the pre-fix behaviour."""
+    task = asyncio.current_task()
+    if task is None:
+        return True
+    cancelling = getattr(task, "cancelling", None)
+    if cancelling is None:
+        return True
+    return bool(cancelling() > 0)
+
+
+def _note_stray_cancel(site: str, exc: BaseException | None = None) -> StrayCancelledError:
+    """Count one stray cancel at `site` and log it. `exc` is passed ONLY where
+    the cancel is absorbed in place (stop, backoff), so its traceback — the
+    library path that raised it — is kept; where it is re-raised as a
+    StrayCancelledError the restart line logs the chained traceback instead."""
+    CONSUMER_STRAY_CANCELS[site] = CONSUMER_STRAY_CANCELS.get(site, 0) + 1
+    log.error("stray CancelledError at consumer %s — nobody cancelled the "
+              "supervisor; treating it as a consumer failure, NOT a shutdown "
+              "(incident 2026-12-09, aiokafka Fetcher.close). stray_total=%d",
+              site, sum(CONSUMER_STRAY_CANCELS.values()), exc_info=exc)
+    return StrayCancelledError(site)
+
+
+async def _no_stray_cancel(aw: Awaitable[object], site: str) -> None:
+    """Await `aw`; a CancelledError nobody requested becomes a
+    StrayCancelledError (an ordinary Exception). A real cancel passes through."""
+    try:
+        await aw
+    except asyncio.CancelledError as exc:
+        if _cancel_requested():
+            raise
+        raise _note_stray_cancel(site) from exc
+
+
 async def _stop_bounded(consumer) -> None:
     """Stop a consumer without letting a hung broker wedge the supervisor.
     On timeout the old consumer is ABANDONED (its group member times out
-    broker-side); a fresh consumer replaces it. Never raises."""
+    broker-side); a fresh consumer replaces it. Raises ONLY a genuine
+    cancellation of the calling task: a stray CancelledError out of
+    `consumer.stop()` (aiokafka 0.11.0 Fetcher.close, incident 2026-12-09) is
+    counted, logged and abandoned exactly like a timeout."""
     try:
         await asyncio.wait_for(consumer.stop(), timeout=CONSUMER_STOP_TIMEOUT_S)
-    except asyncio.CancelledError:
-        raise
+    except asyncio.CancelledError as exc:
+        if _cancel_requested():
+            raise
+        _note_stray_cancel("stop", exc)
     except Exception:
         log.exception("consumer stop failed/timed out — abandoning old consumer")
 
@@ -10888,6 +11007,45 @@ CONSUMER_STARTS = 0                 # successful consumer.start() calls
 CONSUMER_START_FAILURES = 0         # start() raised (bad broker, missing REQUIRED topic)
 CONSUMER_RESTARTS = 0               # supervision rounds that ended in a failure
 CONSUMER_LAST_ERROR = ""            # "<ExcType>: <topic-or-detail>", never a payload
+# Monotonic instant the consumer last STOPPED running (or `consume()` began,
+# before its first successful start); None while running or never supervised.
+# Read through consumer_down_seconds() → /healthz `consumer_down_s` and the
+# `corr_consumer_down_seconds` gauge: "not running" is a boolean, "not running
+# for two hours" (incident 2026-12-09) is the fact an operator needs.
+CONSUMER_DOWN_SINCE: float | None = None
+
+
+def consumer_down_seconds(now: float | None = None) -> float:
+    """Seconds since the consumer last stopped running; 0 while it runs, and 0
+    for a process that never supervised one (unit tests, pre-lifespan)."""
+    since = CONSUMER_DOWN_SINCE
+    if CONSUMER_RUNNING or since is None:
+        return 0.0
+    return max(0.0, (time.monotonic() if now is None else now) - since)
+
+
+# ── intake PROGRESS DEADLINE (owner decision D1, 2026-12-12) ────────────────
+#
+# The supervisor above guarantees `consume()` never ENDS silently; this is the
+# deadline for the intake that does not end but stops MOVING (a handler await
+# that never returns, a fetcher that stopped fetching, a wedged loop). What
+# counts as progress, why it runs on a thread, and how a broker outage behaves
+# (never trips while the supervisor cycles start(); defers while no bootstrap
+# server accepts TCP) are in `intake_deadline.py`'s module docstring. Past the
+# deadline the process exits INTAKE_DEADLINE_EXIT_CODE (75) and the restart
+# policy restarts it; /healthz stays 200 regardless (tracker 174). 0 disables.
+CORR_INTAKE_DEADLINE_S = float(os.environ.get(
+    "CORR_INTAKE_DEADLINE_S", str(intake_deadline.DEFAULT_DEADLINE_S)))
+CORR_INTAKE_CHECK_S = float(os.environ.get(
+    "CORR_INTAKE_CHECK_S", str(intake_deadline.DEFAULT_CHECK_S)))
+CORR_INTAKE_PROBE_TIMEOUT_S = float(os.environ.get(
+    "CORR_INTAKE_PROBE_TIMEOUT_S", str(intake_deadline.DEFAULT_PROBE_TIMEOUT_S)))
+INTAKE_DEADLINE_EXIT_CODE = intake_deadline.EXIT_CODE
+# Written by `consume()` on the event loop, read by the deadline thread.
+INTAKE = intake_deadline.IntakeProgress()
+# Bound on waiting for the asyncio half of the exit forensics (the loop may be
+# the wedged thing; the thread half never needs it).
+INTAKE_TRIP_ASYNCIO_DUMP_WAIT_S = 5.0
 # What the LIVE consumer actually holds — REQUIRED_TOPICS plus whichever
 # optional lanes resolved. Distinct from TOPICS (what is DECLARED): the gap
 # between the two is the thing that has to be visible.
@@ -10981,6 +11139,11 @@ def _topic_failure_reason(exc: BaseException) -> str:
         return "unauthorized"
     if name == "UnknownTopicOrPartitionError":
         return "absent"
+    if isinstance(exc, StrayCancelledError):
+        # Not a broker answer at all: a library-internal CancelledError
+        # (incident 2026-12-09). Named so CONSUMER_LAST_ERROR does not send the
+        # operator to the broker for it.
+        return f"stray_cancel@{exc.site}"
     return "unreachable"
 
 
@@ -12933,10 +13096,24 @@ async def consume() -> None:
     The subscription is PARTITIONED (see REQUIRED_TOPICS / OPTIONAL_TOPICS):
     start() is asked only about the required lanes, so an absent or ungranted
     OPTIONAL evidence topic can no longer hold the whole engine in a restart
-    loop — the exact 2026-09-02 (and 2026-08-16) outage."""
+    loop — the exact 2026-09-02 (and 2026-08-16) outage.
+
+    ONLY A REQUESTED CANCELLATION ENDS IT (incident 2026-12-09). A
+    CancelledError raised while nobody cancelled this task (aiokafka 0.11.0
+    Fetcher.close re-raising its own fetch-task cancel into stop()) is a
+    consumer failure: counted on `corr_consumer_stray_cancel_total{site}`,
+    logged, and retried with backoff like any other (`_cancel_requested`)."""
     global CONSUMER_RUNNING, CONSUMER_STARTS, CONSUMER_RESTARTS, CONSUMER_LAST_ERROR
-    backoff = 1.0
+    global CONSUMER_DOWN_SINCE
+    if CONSUMER_DOWN_SINCE is None:
+        CONSUMER_DOWN_SINCE = time.monotonic()
+    backoff = CONSUMER_BACKOFF_INITIAL_S
     while True:
+        # D1 progress deadline: a supervision round beginning IS progress of
+        # the intake's supervisor — this is what keeps a broker outage's
+        # start() -> backoff restart loop from ever tripping the deadline
+        # (intake_deadline.py). Every step until the next one is bounded.
+        INTAKE.note_progress(time.monotonic())
         # REQUIRED lanes only: `consumer.start()` -> `_wait_topics()` is
         # all-or-nothing over the subscription, so this is what keeps one
         # optional lane from deciding whether the other twelve run.
@@ -12971,7 +13148,9 @@ async def consume() -> None:
             # rejection preserved the rows durably inside flush(), which counts
             # as handled — exactly the per-row discipline, at batch granularity.
             await SIGNAL_BATCH.flush()
-            await asyncio.wait_for(consumer.commit(), timeout=CONSUMER_STOP_TIMEOUT_S)
+            await _no_stray_cancel(
+                asyncio.wait_for(consumer.commit(), timeout=CONSUMER_STOP_TIMEOUT_S),
+                "commit")
             # Every flushed row's offset is now committed — the batcher's
             # replay guard has nothing left to absorb (P1 thrash fix).
             SIGNAL_BATCH.note_committed()
@@ -13022,8 +13201,13 @@ async def consume() -> None:
 
         try:
             try:
-                await asyncio.wait_for(consumer.start(),
-                                       timeout=CONSUMER_START_TIMEOUT_S)
+                # A stray CancelledError out of start() becomes a
+                # StrayCancelledError here, so it takes the named start-failure
+                # path below and the round retries (incident 2026-12-09).
+                await _no_stray_cancel(
+                    asyncio.wait_for(consumer.start(),
+                                     timeout=CONSUMER_START_TIMEOUT_S),
+                    "start")
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
@@ -13036,7 +13220,12 @@ async def consume() -> None:
                 raise
             CONSUMER_STARTS += 1
             CONSUMER_RUNNING = True
+            CONSUMER_DOWN_SINCE = None
             CONSUMER_LAST_ERROR = ""
+            # D1: from here on, this consumer's fetch rounds are the progress
+            # the deadline thread samples (an idle topic's empty polls count).
+            INTAKE.note_progress(time.monotonic())
+            INTAKE.set_consumer(consumer)
             # start() succeeded, so every REQUIRED lane resolved: retract any
             # standing refusal (tracker 309). Done HERE rather than in the
             # failure path so the gauge and the /healthz field can never outlive
@@ -13054,12 +13243,16 @@ async def consume() -> None:
                      len(subscribed) - len(REQUIRED_TOPICS),
                      dict(sorted(EVIDENCE_TOPICS_DROPPED.items())),
                      KAFKA_BOOTSTRAP, CORR_COMMIT_EVERY_N, CORR_COMMIT_EVERY_S)
-            backoff = 1.0
+            backoff = CONSUMER_BACKOFF_INITIAL_S
             consecutive_failures = 0
             async for msg in consumer:
                 # Per-EVENT isolation: one bad record must cost one record, not
                 # the whole ten-topic consumer (see quarantine_event above).
                 event = None
+                # D1: a record is in hand. Until end_record below, fetch rounds
+                # on OTHER partitions must not count as progress — one stuck
+                # handler is a wedged intake however idle the rest is.
+                INTAKE.begin_record(time.monotonic())
                 # tracker 165 phase 3: the idle backstop may only shed evidence
                 # when this process is level with the broker, so it needs to know
                 # what we have actually consumed. Deliberately OUTSIDE the payload
@@ -13079,8 +13272,13 @@ async def consume() -> None:
                     event = json.loads(msg.value.decode("utf-8")) if msg.value else None
                     await handle(msg.topic, event)
                     consecutive_failures = 0
-                except asyncio.CancelledError:
-                    raise
+                except asyncio.CancelledError as exc:
+                    if _cancel_requested():
+                        raise
+                    # Not a shutdown and not the payload's fault: never
+                    # quarantined. The round fails and restarts; this offset is
+                    # not in the handled ledger, so it is replayed.
+                    raise _note_stray_cancel("handle") from exc
                 except Exception as exc:
                     # `event` is still None when the DECODE itself failed —
                     # quarantine the RAW bytes then, so the poison payload that
@@ -13104,6 +13302,8 @@ async def consume() -> None:
                 handled_offsets[TopicPartition(msg.topic, msg.partition)] = msg.offset + 1
                 uncommitted += 1
                 await _commit()
+                # D1: handled AND (when due) committed — the intake moved.
+                INTAKE.end_record(time.monotonic())
                 # Cooperative poll cadence (P1 max-poll thrash): aiokafka's
                 # buffered fast path and an all-sync handler never yield, so
                 # under a backlog this task could monopolize the event loop
@@ -13118,10 +13318,17 @@ async def consume() -> None:
                     since_yield = 0
                     await asyncio.sleep(_consume_yield_delay())
         except asyncio.CancelledError:
-            with contextlib.suppress(Exception):
-                await _commit(force=True)  # clean shutdown: nothing replays
-            await _stop_bounded(consumer)
-            raise
+            if _cancel_requested():
+                with contextlib.suppress(Exception):
+                    await _commit(force=True)  # clean shutdown: nothing replays
+                await _stop_bounded(consumer)
+                raise
+            # Stray (incident 2026-12-09): from the iterator, the optional-lane
+            # resolution or a flush — anywhere not wrapped above. A failure.
+            stray = _note_stray_cancel("round")
+            CONSUMER_RESTARTS += 1
+            CONSUMER_LAST_ERROR = f"{type(stray).__name__}: {_topic_failure_reason(stray)}"
+            log.exception("consumer failed (stray cancel); restarting in %.0fs", backoff)
         except Exception as exc:
             CONSUMER_RESTARTS += 1
             CONSUMER_LAST_ERROR = f"{type(exc).__name__}: {_topic_failure_reason(exc)}"
@@ -13134,13 +13341,31 @@ async def consume() -> None:
             # successful start (that gap is what let three hours of restarts
             # render as "ok").
             CONSUMER_RUNNING = False
+            if CONSUMER_DOWN_SINCE is None:
+                CONSUMER_DOWN_SINCE = time.monotonic()
+            # D1: this consumer's fetch rounds no longer count, and a record
+            # that was in hand when the round failed is not "being handled".
+            INTAKE.set_consumer(None)
+            INTAKE.abandon_record()
             if reprobe_task is not None:
                 reprobe_task.cancel()
                 with contextlib.suppress(asyncio.CancelledError, Exception):
                     await reprobe_task
-        await _stop_bounded(consumer)
-        await asyncio.sleep(backoff)
-        backoff = min(backoff * 2, 60.0)
+        # Post-round teardown + backoff. Until 2026-12-09 this sat outside every
+        # try, so a stray CancelledError out of stop() (the incident) left the
+        # while-loop and ended the supervisor silently. Now nothing but a
+        # REQUESTED cancellation leaves the loop — including one the reprobe
+        # await above absorbed, which is honoured here rather than lost.
+        try:
+            await _stop_bounded(consumer)
+            if _cancel_requested():
+                raise asyncio.CancelledError
+            await asyncio.sleep(backoff)
+        except asyncio.CancelledError as exc:
+            if _cancel_requested():
+                raise
+            _note_stray_cancel("backoff", exc)
+        backoff = min(backoff * 2, CONSUMER_BACKOFF_MAX_S)
 
 
 async def handle(topic: str, event: dict | None) -> None:
@@ -13362,6 +13587,33 @@ async def handle_metric(ev: dict) -> None:
         METRICS_SERIES_UNIT_REJECTED += 1
         return
 
+    # Significance PR 5b.1: A4 CONTEXT (producers.CONTEXT_METRICS) — never scored
+    # (no counter rate, CUSUM, episode, corr_signals row or z-score), counted as not
+    # scored, and read by the proactive plane only HERE, after the timestamp gate,
+    # the tenant check and canonicalisation, so a refused tenant or a stale sample
+    # never reaches its memory and the role is keyed by the very (tenant, entity)
+    # the OSPF state watch is (canon on: the same rewrite).
+    #  * sysUpTime → the restart grace, keyed by the tenant-canonical device the
+    #    GRACE_TRIGGERS block below resolves (the key buffer_signal feeds);
+    #  * the OSPF adjacency role → whether 2-Way is a fault for this neighbour;
+    #  * bgpPeerAdminStatus (PR 5c, D8) → the admin memory, keyed by the very
+    #    (tenant, entity) the BGP state watch uses: an operator-stopped peer is
+    #    never "stuck".
+    if metric in CONTEXT_METRICS:
+        METRICS_NOT_SCORED += 1
+        if metric == PROACTIVE_UPTIME_METRIC:
+            _raw_dev = str(ev.get("device") or "")
+            PROACTIVE.observe_uptime(
+                tenant=tenant, ticks=value, ts=event_ts,
+                device=(cached_identity_resolver_for(canon_tenant(tenant)).canonical_device(_raw_dev)
+                        or _raw_dev))
+        elif metric == BGP_ADMIN_METRIC:
+            BGP_PEER_ADMIN.observe(tenant, entity_id, value, event_ts)
+        else:
+            PROACTIVE.observe_role(tenant=tenant, entity_id=entity_id, metric=metric,
+                                   value=value, ts=event_ts)
+        return
+
     # Significance PR 5a (C14): the A4 plane reads a BGP peer's FSM state BEFORE
     # the tracker-495 admission below. That admission keeps a never-established
     # peer away from CUSUM (an idle <-> active move is not a flap), and it used to
@@ -13381,10 +13633,12 @@ async def handle_metric(ev: dict) -> None:
         a4_device = (cached_identity_resolver_for(canon_tenant(tenant)).canonical_device(_raw_dev)
                      or _raw_dev)
     if metric in BGP_STATE_METRICS:
+        # PR 5c (D8): the device's own admin statement for this peer, if fresh.
         await _emit_proactive(PROACTIVE.observe_metric(
             tenant=tenant, entity_id=entity_id, metric=metric, value=value,
             ts=event_ts, observer_id=str(ev.get("device") or ""), tokens=tokens,
             peer=str(ev.get("peer") or ""), index=row_index, device=a4_device,
+            admin_stopped=BGP_PEER_ADMIN.stopped(tenant, entity_id, event_ts),
         ))
         proactive_fed = True
 
@@ -13495,34 +13749,153 @@ SEVERITY_WEIGHT = {
 # tenant A's log volume fire a burst finding stamped with tenant B (§3a
 # cross-tenant leak), and made burst output depend on which tenants share an
 # instance (scale P0 tenant-slice equivalence).
-SYSLOG_BUCKET: dict[tuple[str, str], list[tuple[float, int]]] = {}
-SYSLOG_WINDOW = 60.0   # seconds
-SYSLOG_THRESHOLD = 30  # cumulative weight
+# The value is the host's burst state (syslog_burst.HostState): its last minute in
+# 5 s bins, its learned usual level and its open episode. Insertion order is
+# least-recently-active first (the handler re-inserts a host on every line).
+SYSLOG_BUCKET: dict[tuple[str, str], BurstHostState] = {}
+SYSLOG_THRESHOLD = 30  # severity points in 60 s; the floor of the open level
 # Cap on distinct syslog hostnames tracked for burst detection. The key comes
 # from the device — it is attacker-controllable — so it needs a hard bound, not
-# just per-key pruning.
+# just per-key pruning. It bounds the usual level and the open episode too: they
+# live in the same value.
 SYSLOG_BUCKET_MAX = int(os.environ.get("CORR_MAX_SYSLOG_HOSTS", "50000"))
-_SYSLOG_SWEEP_LAST = 0.0
 SYSLOG_SWEEP_EVERY_S = 30.0
+# One sweep pass writes at most this many findings, then yields for a second, so
+# a site-wide storm ending cannot turn one pass into thousands of inserts.
+SYSLOG_SWEEP_MAX_EMITS = 100
+SYSLOG_SWEEP_YIELD_EVERY = 500
+SYSLOG_BURST_FINDINGS: dict[str, int] = dict.fromkeys(BURST_PHASES, 0)
+SYSLOG_BURST_OPEN = 0             # gauge: episodes open at the last sweep
+SYSLOG_BURST_EVICTED = 0          # hosts dropped at SYSLOG_BUCKET_MAX (monotonic)
+SYSLOG_BURST_EMIT_FAILURES = 0    # closing/hourly findings whose write raised (monotonic)
+SYSLOG_ROUTINE_NOT_WEIGHED = 0    # management-session lines scored 0 (monotonic)
+_SYSLOG_EVICT_LOG_LAST = 0.0
+_SYSLOG_JUDGE_FROM = 0.0          # when the lane last became readable (wall clock)
 
 
-def _sweep_syslog_buckets(now: float) -> None:
-    """Drop hosts whose window has emptied; hard-cap the key set as a backstop."""
-    global _SYSLOG_SWEEP_LAST
-    if (now - _SYSLOG_SWEEP_LAST) < SYSLOG_SWEEP_EVERY_S and len(SYSLOG_BUCKET) < SYSLOG_BUCKET_MAX:
-        return
-    _SYSLOG_SWEEP_LAST = now
-    cutoff = now - SYSLOG_WINDOW
-    for host in [h for h, b in SYSLOG_BUCKET.items() if not b or b[-1][0] < cutoff]:
-        SYSLOG_BUCKET.pop(host, None)
-    if len(SYSLOG_BUCKET) > SYSLOG_BUCKET_MAX:
-        # Still over: evict the least-recently-active hosts.
-        for host, _ in sorted(SYSLOG_BUCKET.items(),
-                              key=lambda kv: kv[1][-1][0] if kv[1] else 0.0,
-                              )[:len(SYSLOG_BUCKET) - SYSLOG_BUCKET_MAX]:
-            SYSLOG_BUCKET.pop(host, None)
-        log.warning("syslog burst tracker at cap (%d hosts) — evicting oldest; "
-                    "check for spoofed/rotating syslog hostnames", SYSLOG_BUCKET_MAX)
+async def _emit_burst(finding: BurstFinding, tenant: str, host: str, *,
+                      from_sweep: bool) -> None:
+    """Write one burst finding. FINDINGS ONLY: never a Signal, never the window."""
+    await emit(
+        kind="correlation",
+        severity=finding.severity,
+        device=host,
+        component="syslog",
+        summary=finding.summary,
+        description=finding.description,
+        score=finding.score,
+        labels=finding.labels,
+        tenant_id=tenant,
+        # The sweep runs beside the consumer, whose dedup coordinate is a module
+        # global: borrowing it would shift the per-message sequence of whatever
+        # record is in hand, and a redelivery would then duplicate that record's
+        # rows. An episode's own phase and time identify the row instead.
+        dedup_key=(f"syslog-burst:{finding.episode_id}:{finding.phase}:"
+                   f"{finding.labels['duration_s']}" if from_sweep else ""),
+    )
+    SYSLOG_BURST_FINDINGS[finding.phase] += 1
+
+
+async def _emit_burst_contained(finding: BurstFinding, tenant: str, host: str, *,
+                                from_sweep: bool) -> None:
+    """`_emit_burst` for a finding no record in hand is responsible for: a failed
+    write is counted and loud (§10; `ch_insert` already spooled the row) and must
+    not quarantine an unrelated record or end the sweep."""
+    global SYSLOG_BURST_EMIT_FAILURES
+    try:
+        await _emit_burst(finding, tenant, host, from_sweep=from_sweep)
+    except Exception:
+        SYSLOG_BURST_EMIT_FAILURES += 1
+        log.exception("syslog burst finding could not be written (phase=%s)", finding.phase)
+
+
+async def _evict_syslog_hosts() -> None:
+    """Enforce SYSLOG_BUCKET_MAX, least recently active first.
+
+    An open episode that is evicted is closed with a finding that says tracking
+    stopped, so no "burst" row is left without an end. It takes at least
+    SYSLOG_THRESHOLD points to open one, so a sender rotating spoofed hostnames
+    cannot turn evictions into a finding per line."""
+    global SYSLOG_BURST_EVICTED, _SYSLOG_EVICT_LOG_LAST
+    while len(SYSLOG_BUCKET) > SYSLOG_BUCKET_MAX:
+        key = next(iter(SYSLOG_BUCKET))
+        state = SYSLOG_BUCKET.pop(key)
+        SYSLOG_BURST_EVICTED += 1
+        now = time.time()
+        if now - _SYSLOG_EVICT_LOG_LAST >= SYSLOG_SWEEP_EVERY_S:
+            _SYSLOG_EVICT_LOG_LAST = now
+            log.warning("syslog burst tracker at cap (%d hosts) — evicting oldest "
+                        "(evicted_total=%d); check for spoofed/rotating syslog hostnames",
+                        SYSLOG_BUCKET_MAX, SYSLOG_BURST_EVICTED)
+        finding = burst_close(state, *key, now, BURST_EVICTED)
+        if finding is not None:
+            await _emit_burst_contained(finding, *key, from_sweep=False)
+
+
+def _syslog_lane_readable() -> bool:
+    """Is a host's silence the host's own? Not while the consumer is down or
+    measurably behind: then the lines exist and have not been read yet."""
+    return CONSUMER_RUNNING and (CONSUMER_LAG_TOTAL is None
+                                 or CONSUMER_LAG_TOTAL <= CORR_INGEST_PRIORITY_LAG)
+
+
+async def sweep_syslog_bursts(now: float) -> bool:
+    """One pass over every tracked host: learn its usual level, write the hourly
+    and closing findings, drop hosts that hold nothing. Returns True when the
+    pass stopped at SYSLOG_SWEEP_MAX_EMITS with hosts still to visit.
+
+    Runs beside the consumer and yields to it every SYSLOG_SWEEP_YIELD_EVERY
+    hosts and on every write, so it never holds the intake."""
+    global SYSLOG_BURST_OPEN
+    if ch is None:
+        return False
+    owned: dict[str, bool] = {}
+    emits = 0
+    for i, (key, state) in enumerate(list(SYSLOG_BUCKET.items()), start=1):
+        if i % SYSLOG_SWEEP_YIELD_EVERY == 0:
+            await asyncio.sleep(0)
+        if SYSLOG_BUCKET.get(key) is not state:
+            continue              # evicted while this pass was yielding
+        tenant, host = key
+        if tenant not in owned:
+            owned[tenant] = owns_tenant(tenant, topic=CORR_SYSLOG_TOPIC)
+        if not owned[tenant]:
+            # A rebalance moved this tenant: its lines now go to another replica,
+            # so silence here means nothing and that replica owns the episode.
+            SYSLOG_BUCKET.pop(key, None)
+            continue
+        finding = burst_tick(state, tenant, host, now, SYSLOG_THRESHOLD, _SYSLOG_JUDGE_FROM)
+        if burst_spent(state, now, SYSLOG_THRESHOLD):
+            SYSLOG_BUCKET.pop(key, None)
+        if finding is None:
+            continue
+        await _emit_burst_contained(finding, tenant, host, from_sweep=True)
+        emits += 1
+        if emits >= SYSLOG_SWEEP_MAX_EMITS:
+            return True
+    SYSLOG_BURST_OPEN = sum(1 for s in SYSLOG_BUCKET.values() if s.episode is not None)
+    return False
+
+
+async def syslog_burst_loop() -> None:
+    """Periodic half of the burst detector. Its own task, not a step of an existing
+    one: the engine cycle can be switched off, and a slow findings write must not
+    delay it or the batch flusher."""
+    global _SYSLOG_JUDGE_FROM
+    readable = False
+    more = False
+    while True:
+        await asyncio.sleep(1.0 if more else SYSLOG_SWEEP_EVERY_S)
+        more = False
+        try:
+            if not _syslog_lane_readable():
+                readable = False
+                continue
+            if not readable:
+                readable, _SYSLOG_JUDGE_FROM = True, time.time()
+            more = await sweep_syslog_bursts(time.time())
+        except Exception:
+            log.exception("syslog burst sweep failed (observable, §10; loop continues)")
 
 
 # Probe-authority classification config (Step 3). Registry-sourced fields on the
@@ -14276,7 +14649,7 @@ async def handle_syslog(ev: dict) -> None:
     # Control-plane extraction first (#67 build ⑦): adjacency / link-state
     # events become control_plane signals on the spine regardless of burst
     # behavior — one BGP-down is evidence even when nothing else is on fire.
-    global DEADLETTER_COUNT, SYSLOG_RECEIVED, SYSLOG_SIGNALS
+    global DEADLETTER_COUNT, SYSLOG_RECEIVED, SYSLOG_SIGNALS, SYSLOG_ROUTINE_NOT_WEIGHED
     # Intake is counted BEFORE any filtering: `syslog_received` must mean
     # "arrived from the bus", so a flat-line means the lane died, not that the
     # traffic happened to be unclassifiable.
@@ -14397,41 +14770,32 @@ async def handle_syslog(ev: dict) -> None:
                      float(skew_sig.value))
 
     host = str(ev.get("hostname") or "unknown")
-    sev  = str(ev.get("severity") or "info").lower()
-    weight = SEVERITY_WEIGHT.get(sev, 0)
+    weight = burst_weight(ev, SEVERITY_WEIGHT)
     if weight == 0:
+        if ev.get("event_category") == ROUTINE_CATEGORY:
+            SYSLOG_ROUTINE_NOT_WEIGHED += 1
         return
     now = time.time()
-    # Tenant-scoped bucket key: cp_tenant is the VERIFIED tenant from the top
-    # of this handler (a refused claim returned before reaching here), so two
-    # tenants sharing a hostname can never pool weight into one finding — and
-    # a finding's burst math is identical whether the tenant's slice runs
-    # alone or alongside every other tenant (scale P0 equivalence).
+    # Tenant-scoped key: cp_tenant is the VERIFIED tenant from the top of this
+    # handler (a refused claim returned before reaching here), so two tenants
+    # sharing a hostname can never pool weight into one finding — and a
+    # finding's burst math is identical whether the tenant's slice runs alone or
+    # alongside every other tenant (scale P0 equivalence).
     bkey = (cp_tenant, host)
-    bucket = SYSLOG_BUCKET.setdefault(bkey, [])
-    bucket.append((now, weight))
-    # Drop expired entries.
-    cutoff = now - SYSLOG_WINDOW
-    SYSLOG_BUCKET[bkey] = [(t, w) for t, w in bucket if t >= cutoff]
-    # The per-host LISTS were pruned but the KEY SET never was — and the key is
-    # the device-supplied, spoofable syslog hostname, so a single misbehaving or
-    # hostile sender could grow this map without limit. Sweep empty buckets, and
-    # hard-cap the key set as the backstop.
-    _sweep_syslog_buckets(now)
-    total = sum(w for _, w in SYSLOG_BUCKET[bkey])
-    if total >= SYSLOG_THRESHOLD:
-        await emit(
-            kind="correlation",
-            severity="warning",
-            device=host,
-            component="syslog",
-            summary=f"Syslog burst on {host}: weighted={total}",
-            description=f"≥{SYSLOG_THRESHOLD} severity-points within {int(SYSLOG_WINDOW)}s window.",
-            score=float(total),
-            labels={"host": host},
-            tenant_id=cp_tenant,
-        )
-        SYSLOG_BUCKET[bkey] = []   # reset so we don't spam
+    state = SYSLOG_BUCKET.pop(bkey, None) or BurstHostState(tracked_since=now)
+    SYSLOG_BUCKET[bkey] = state       # re-inserted: most recently active is last
+    finding = burst_observe(state, cp_tenant, host, now, weight, SYSLOG_THRESHOLD)
+    if len(SYSLOG_BUCKET) > SYSLOG_BUCKET_MAX:
+        await _evict_syslog_hosts()
+    if finding is None:
+        return
+    try:
+        await _emit_burst(finding, cp_tenant, host, from_sweep=False)
+    except Exception:
+        # The record is quarantined by the consumer; forget the episode so the
+        # host's next line opens it again instead of the burst going unreported.
+        state.episode = None
+        raise
 
 
 async def handle_flow(ev: dict) -> None:
@@ -14550,7 +14914,7 @@ async def _flush_flow_aggregator(now: datetime) -> None:
 FINDING_ID_NS = uuid.UUID("6b1a5a1e-1f6e-4c0a-9f3b-2f0d9c1a7e41")
 
 
-def finding_dedup_token(row: dict) -> str:
+def finding_dedup_token(row: dict, key: str = "") -> str:
     """The insert_deduplication_token for ONE netops.findings row.
 
     netops.findings has no natural key COLUMN — `id` was a fresh uuid4 per emit
@@ -14576,10 +14940,14 @@ def finding_dedup_token(row: dict) -> str:
     idempotent against, so a per-call nonce takes its place: the token is still
     computed ONCE per emit and reused by every retry of that insert (which is
     what makes the retry safe), and it can never collide with another finding.
+
+    `key` replaces the coordinate for a caller that runs BESIDE the consumer (the
+    syslog burst sweep). The coordinate is a module global, so reading it there
+    would both name the wrong message and advance that message's sequence.
     """
     body = json.dumps({k: v for k, v in row.items() if k != "id"},
                       sort_keys=True, default=str)
-    coord = _next_dedup_token("netops.findings") or f"local:{uuid.uuid4().hex}"
+    coord = key or _next_dedup_token("netops.findings") or f"local:{uuid.uuid4().hex}"
     return "finding:" + coord + ":" + hashlib.sha256(body.encode()).hexdigest()[:32]
 
 
@@ -14599,7 +14967,8 @@ async def emit(**kwargs) -> None:
         # registry lookup (#20: same tenant discriminator as flows/logs).
         "tenant_id":   kwargs.get("tenant_id") or tenant_for(device),
     }
-    token = finding_dedup_token(row)
+    key = kwargs.get("dedup_key")
+    token = finding_dedup_token(row, key) if key else finding_dedup_token(row)
     # The id is DERIVED from that token rather than a fresh uuid4. Server-side
     # dedup already drops the re-sent block, but a redelivered message used to
     # mint a DIFFERENT id for the same logical finding — so the two copies were
@@ -14703,360 +15072,6 @@ def _sidecar_response(path: str) -> tuple[int, str, bytes]:
     return 404, "application/json", b'{"detail":"sidecar serves /healthz and /metrics only"}'
 
 
-# DEBUG-ROUTES-BEGIN
-# ── Pipeline debugger: the correlation container's bounded debug endpoints ──
-#
-# docs/design/PIPELINE_DEBUGGER_2026-09-04.md §2/§4. TWO routes, both POST, both
-# on the loop-INDEPENDENT health sidecar:
-#
-#   POST /debug/kafka-peek  — stage 3 of a trace. Go has no Kafka client BY
-#       DESIGN (CLAUDE.md §6), so the API cannot look at the bus itself; this
-#       container already speaks aiokafka, so the peek lives here and the API
-#       proxies it with the service identity.
-#   POST /debug/loglevel    — raise THIS service to debug for a bounded window
-#       with an auto-revert armed HERE, so the level comes back down even if the
-#       caller is killed.
-#
-# DEFAULT-CLOSED (§3, zero trust). Both routes require a bearer token equal to
-# CORR_DEBUG_TOKEN, compared in constant time. With the variable unset — the
-# shipped default — they answer 503 and explain that they are not configured.
-# They are NEVER open: the sidecar port is unpublished, but "it is only on the
-# internal network" is exactly the implicit trust §3 forbids.
-#
-# BOUNDED IN EVERY DIMENSION (§9). The peek runs an EPHEMERAL consumer with no
-# group id (it can neither join the engine's group nor move its offsets), reads
-# for at most CORR_DEBUG_PEEK_MAX_S seconds, returns at most 20 records, and
-# truncates every payload excerpt. It seeks to a bounded lookback, never to the
-# beginning of a topic.
-
-CORR_DEBUG_TOKEN = os.environ.get("CORR_DEBUG_TOKEN", "")
-CORR_DEBUG_PEEK_MAX_S = float(os.environ.get("CORR_DEBUG_PEEK_MAX_S", "10"))
-CORR_DEBUG_MAX_RECORDS = 20
-CORR_DEBUG_MAX_EXCERPT = 4096
-CORR_DEBUG_MAX_LOOKBACK_S = 3600
-CORR_DEBUG_MAX_BODY = 8192
-CORR_DEBUG_MARKER_LEN = 26
-# Crockford base32, lower case — the shape internal/pipedebug mints and
-# validates. Kept as an explicit set so the two implementations can be diffed.
-CORR_DEBUG_MARKER_CHARS = frozenset("0123456789abcdefghjkmnpqrstvwxyz")
-_DEBUG_TOPIC_RE = re.compile(r"^[A-Za-z0-9._-]{1,200}$")
-# The flow probe's alternative needle, as a CLOSED grammar: 192.0.2.1 through
-# 192.0.2.254 in canonical form, and nothing else.
-#
-# A NetFlow record has no free-text field, so the marker cannot ride inside it
-# and the API sends the probe's RFC 5737 source address as a second needle
-# (internal/pipedebug/flow.go, ValidProbeSrc). A needle is a substring this
-# process scans the bus for, so it is re-validated HERE rather than trusted:
-# the API is a peer, not an authority (§3, zero trust). 254 values of
-# documentation address space cannot be steered into a content search.
-_DEBUG_PROBE_SRC_RE = re.compile(r"^192\.0\.2\.(?:[1-9]|[1-9][0-9]|1[0-9][0-9]|2[0-4][0-9]|25[0-4])$")
-
-DEBUG_LEVEL_REVERT_TIMER: threading.Timer | None = None
-DEBUG_PEEKS_TOTAL = 0
-DEBUG_PEEK_ERRORS = 0
-
-
-def _debug_configured() -> bool:
-    return bool(CORR_DEBUG_TOKEN)
-
-
-def _debug_authorized(auth_header: str | None) -> bool:
-    """Constant-time bearer check. An unconfigured token authorizes NOTHING —
-    the empty string is not a password.
-
-    THE COMPARISON IS ON BYTES, NOT STR. `hmac.compare_digest` refuses two
-    `str`s the moment either carries a non-ASCII character, and http.server
-    decodes headers as latin-1 — so any byte >= 0x80 after "Bearer " used to
-    raise TypeError out of this function, past the response writer, and the
-    caller got a bare connection close instead of the 401 this function decides
-    (review 3.9-14). It always FAILED CLOSED, but an unanswered request is not
-    the refusal the code is written to give.
-
-    Encoding latin-1 recovers the exact bytes the client sent; encoding the
-    configured token the way os.environ decoded it recovers the exact bytes the
-    operator set. A presented value that is not latin-1 encodable cannot have
-    come off the wire at all, so it cannot be the token: it compares against b""
-    rather than being special-cased into an early return.
-    """
-    if not CORR_DEBUG_TOKEN:
-        return False
-    value = (auth_header or "").strip()
-    prefix = "bearer "
-    if value[:len(prefix)].lower() != prefix:
-        return False
-    try:
-        presented = value[len(prefix):].encode("latin-1")
-    except UnicodeEncodeError:
-        presented = b""
-    return hmac.compare_digest(presented, CORR_DEBUG_TOKEN.encode("utf-8", "surrogateescape"))
-
-
-def _debug_body_length(header_value: str | None) -> int:
-    """The declared POST body length, or ValueError naming the problem.
-
-    `int(self.headers.get("Content-Length") or 0)` raised ValueError on any
-    non-numeric header, and that exception escaped past the response writer the
-    same way the bearer TypeError did: no status, just a closed connection
-    (review 3.9-14). A malformed header is a CLIENT error with an answer.
-
-    The size bound stays with the caller, because "that header is not a number"
-    (400) and "that body is too big" (413) are different answers.
-    """
-    raw = (header_value or "").strip() or "0"
-    try:
-        length = int(raw)
-    except ValueError:
-        raise ValueError("Content-Length is not a number") from None
-    if length < 0:
-        raise ValueError("Content-Length is negative")
-    return length
-
-
-def _valid_debug_marker(marker: str) -> bool:
-    return (len(marker) == CORR_DEBUG_MARKER_LEN
-            and all(c in CORR_DEBUG_MARKER_CHARS for c in marker))
-
-
-def _debug_peek_params(body: bytes) -> dict:
-    """Validate + CLAMP an untrusted peek request. Raises ValueError with an
-    operator-readable reason; never returns an unbounded value.
-
-    ValueError is the CONTRACT, not an accident: the sidecar handler catches
-    exactly it and answers 400 with the reason. A malformed request body is a
-    bad REQUEST, not a Python type error in our own code, and raising TypeError
-    here (what TRY004 suggests) would slip past that `except ValueError` and
-    surface to an operator as an unhandled 500 — the opposite of the honest,
-    named refusal this validator exists to give.
-    """
-    if len(body) > CORR_DEBUG_MAX_BODY:
-        raise ValueError("request body too large")
-    try:
-        req = json.loads(body or b"{}")
-    except Exception as exc:                       # noqa: BLE001 — untrusted input
-        raise ValueError(f"body is not JSON: {exc}") from None
-    if not isinstance(req, dict):
-        raise ValueError("body must be a JSON object")  # noqa: TRY004 — see the docstring: ValueError is the 400 channel
-
-    topic = str(req.get("topic", "")).strip()
-    if not _DEBUG_TOPIC_RE.match(topic):
-        raise ValueError("topic must match [A-Za-z0-9._-]{1,200}")
-    marker = str(req.get("marker", "")).strip().lower()
-    if not _valid_debug_marker(marker):
-        raise ValueError(f"marker must be {CORR_DEBUG_MARKER_LEN} Crockford base32 characters")
-
-    # probe_src is OPTIONAL and REFUSED when malformed — never ignored. An
-    # empty value is the ABSENCE of the second needle, not a blank one: an
-    # empty needle is a substring of every payload, so accepting "" as a needle
-    # would return the whole topic. Anything else outside the grammar is a
-    # caller trying to make this process scan the bus for its own string, and
-    # it gets a named 400 rather than a best-effort scan.
-    probe_src = str(req.get("probe_src", "")).strip()
-    if probe_src and not _DEBUG_PROBE_SRC_RE.match(probe_src):
-        raise ValueError("probe_src must be an RFC 5737 documentation address 192.0.2.1-192.0.2.254")
-
-    def _clamp(name: str, default: float, lo: float, hi: float) -> float:
-        raw = req.get(name, default)
-        try:
-            val = float(raw)
-        except (TypeError, ValueError):
-            raise ValueError(f"{name} must be a number") from None
-        return max(lo, min(hi, val))
-
-    return {
-        "topic": topic,
-        "marker": marker,
-        "probe_src": probe_src,
-        "max_seconds": _clamp("max_seconds", CORR_DEBUG_PEEK_MAX_S, 1.0, CORR_DEBUG_PEEK_MAX_S),
-        "max_records": int(_clamp("max_records", 5, 1, CORR_DEBUG_MAX_RECORDS)),
-        "lookback_seconds": int(_clamp("lookback_seconds", 900, 1, CORR_DEBUG_MAX_LOOKBACK_S)),
-    }
-
-
-def _debug_peek_needles(params: dict) -> list[bytes]:
-    """The byte needles a record may match, in the order they are tried.
-
-    The text marker is always one. For a kind whose record cannot carry text —
-    flow — the caller also supplies probe_src, and a record matching EITHER is
-    returned. The needle is deliberately LOOSE; the API re-verifies every
-    returned record against the probe's full flow fingerprint before it
-    believes one, so a loose bus scan cannot promote another trace's record.
-
-    An empty probe_src adds NO needle: b"" is in every payload.
-    """
-    needles = [("cx_debug=" + params["marker"]).encode()]
-    probe_src = params.get("probe_src") or ""
-    if probe_src:
-        needles.append(probe_src.encode())
-    return needles
-
-
-async def _debug_kafka_peek(params: dict) -> dict:
-    """Read-only, group-less, time-bounded scan of one topic for one marker.
-
-    NO group_id: the consumer never joins netops-correlation, never triggers a
-    rebalance and cannot commit an offset — a debug read must not be able to
-    perturb the engine it is debugging.
-    """
-    started = time.monotonic()
-    deadline = started + params["max_seconds"]
-    needles = _debug_peek_needles(params)
-    consumer = AIOKafkaConsumer(
-        bootstrap_servers=KAFKA_BOOTSTRAP,
-        enable_auto_commit=False,
-        auto_offset_reset="latest",
-        **KAFKA_SECURITY,
-    )
-    records: list[dict] = []
-    scanned = 0
-    truncated = False
-    await consumer.start()
-    try:
-        parts = consumer.partitions_for_topic(params["topic"])
-        if not parts:
-            return {"records": [], "scanned": 0,
-                    "elapsed_s": round(time.monotonic() - started, 3),
-                    "truncated": False,
-                    "detail": f"topic {params['topic']} has no partitions visible to this principal"}
-        tps = [TopicPartition(params["topic"], p) for p in sorted(parts)]
-        consumer.assign(tps)
-        # Seek by TIME, not to the beginning: a debug peek must never replay a
-        # retention window's worth of a production topic.
-        since_ms = int((time.time() - params["lookback_seconds"]) * 1000)
-        offsets = await consumer.offsets_for_times({tp: since_ms for tp in tps})
-        for tp in tps:
-            found = offsets.get(tp)
-            if found is None:
-                await consumer.seek_to_end(tp)
-            else:
-                consumer.seek(tp, found.offset)
-        while time.monotonic() < deadline and len(records) < params["max_records"]:
-            batch = await consumer.getmany(
-                timeout_ms=int(max(0.0, deadline - time.monotonic()) * 1000))
-            if not batch:
-                break
-            for msgs in batch.values():
-                for msg in msgs:
-                    scanned += 1
-                    payload = msg.value or b""
-                    if not any(n in payload for n in needles):
-                        continue
-                    excerpt = scrub_community_bytes(payload)[:CORR_DEBUG_MAX_EXCERPT]
-                    if len(payload) > CORR_DEBUG_MAX_EXCERPT:
-                        truncated = True
-                    records.append({
-                        "topic": msg.topic,
-                        "partition": msg.partition,
-                        "offset": msg.offset,
-                        "timestamp_ms": msg.timestamp,
-                        "excerpt": excerpt.decode("utf-8", "replace"),
-                    })
-                    if len(records) >= params["max_records"]:
-                        break
-                if len(records) >= params["max_records"]:
-                    break
-    finally:
-        await consumer.stop()
-    return {"records": records, "scanned": scanned,
-            "elapsed_s": round(time.monotonic() - started, 3),
-            "truncated": truncated}
-
-
-def _debug_level_params(body: bytes) -> dict:
-    """Validate an untrusted log-level request. Same ValueError contract as
-    _debug_peek_params above, for the same reason: the handler's
-    `except ValueError` is what turns a bad body into a 400 with a reason."""
-    if len(body) > CORR_DEBUG_MAX_BODY:
-        raise ValueError("request body too large")
-    try:
-        req = json.loads(body or b"{}")
-    except Exception as exc:                       # noqa: BLE001 — untrusted input
-        raise ValueError(f"body is not JSON: {exc}") from None
-    if not isinstance(req, dict):
-        raise ValueError("body must be a JSON object")  # noqa: TRY004 — see the docstring: ValueError is the 400 channel
-    level = str(req.get("level", "")).strip().lower()
-    if level not in ("debug", "info"):
-        raise ValueError("level must be debug or info")
-    try:
-        window = float(req.get("for_seconds", 300))
-    except (TypeError, ValueError):
-        raise ValueError("for_seconds must be a number") from None
-    # 30 minutes is the hard cap the design sets for ANY debug window.
-    window = max(1.0, min(1800.0, window))
-    return {"level": level, "for_seconds": window}
-
-
-def _debug_set_level(level: str, for_seconds: float) -> dict:
-    """Move the root logger and arm the auto-revert HERE.
-
-    The revert timer lives in this process on purpose: a caller that dies — the
-    CLI killed, the API restarted, the operator's laptop closed — must not be
-    able to leave this service at debug (design §5)."""
-    global DEBUG_LEVEL_REVERT_TIMER
-    previous = logging.getLevelName(logging.getLogger().level).lower()
-    if DEBUG_LEVEL_REVERT_TIMER is not None:
-        DEBUG_LEVEL_REVERT_TIMER.cancel()
-        DEBUG_LEVEL_REVERT_TIMER = None
-    logging.getLogger().setLevel(level.upper())
-    log.setLevel(level.upper())
-    revert_at = None
-    if level == "debug":
-
-        def _revert() -> None:
-            global DEBUG_LEVEL_REVERT_TIMER
-            logging.getLogger().setLevel(LOG_LEVEL)
-            log.setLevel(LOG_LEVEL)
-            DEBUG_LEVEL_REVERT_TIMER = None
-            log.warning("debug log level auto-reverted to %s after its window", LOG_LEVEL)
-
-        timer = threading.Timer(for_seconds, _revert)
-        timer.daemon = True
-        timer.start()
-        DEBUG_LEVEL_REVERT_TIMER = timer
-        revert_at = time.time() + for_seconds
-    return {"module": "correlation", "applied": True, "level": level,
-            "previous": previous, "revert_at_unix": revert_at,
-            "reason": "auto-reverts in this process even if the caller dies"}
-
-
-def _sidecar_debug_response(path: str, body: bytes, auth_header: str | None,
-                            peek_runner=None) -> tuple[int, str, bytes]:
-    """(status, content_type, body) for one POST — PURE except for the runner it
-    is handed, so every branch is testable with no broker and no server."""
-    global DEBUG_PEEKS_TOTAL, DEBUG_PEEK_ERRORS
-    if not _debug_configured():
-        return 503, "application/json", json.dumps({
-            "detail": "the correlation debug endpoints are not configured on this "
-                      "deployment: set CORR_DEBUG_TOKEN to enable them"}).encode()
-    if not _debug_authorized(auth_header):
-        return 401, "application/json", b'{"detail":"bearer token required"}'
-    if path == "/debug/kafka-peek":
-        try:
-            params = _debug_peek_params(body)
-        except ValueError as exc:
-            return 400, "application/json", json.dumps({"detail": str(exc)}).encode()
-        runner = peek_runner or (lambda p: asyncio.run(_debug_kafka_peek(p)))
-        DEBUG_PEEKS_TOTAL += 1
-        try:
-            result = runner(params)
-        except Exception as exc:                   # noqa: BLE001 — a broker fault
-            # must be REPORTED, never rendered as "the marker was not on the bus"
-            # (that inversion is the whole defect class this feature exists for).
-            DEBUG_PEEK_ERRORS += 1
-            log.warning("debug kafka peek failed (%s): %s", type(exc).__name__, exc)
-            return 502, "application/json", json.dumps({
-                "detail": f"kafka peek failed: {type(exc).__name__}: {exc}"}).encode()
-        return 200, "application/json", json.dumps(result).encode()
-    if path == "/debug/loglevel":
-        try:
-            params = _debug_level_params(body)
-        except ValueError as exc:
-            return 400, "application/json", json.dumps({"detail": str(exc)}).encode()
-        return 200, "application/json", json.dumps(
-            _debug_set_level(params["level"], params["for_seconds"])).encode()
-    return 404, "application/json", b'{"detail":"sidecar POST serves /debug/kafka-peek and /debug/loglevel only"}'
-
-
-# DEBUG-ROUTES-END
 
 
 def _start_health_sidecar() -> object | None:
@@ -15130,42 +15145,6 @@ def _start_health_sidecar() -> object | None:
                             type(exc).__name__, exc, HEALTH_SIDECAR_ERRORS)
                 self._answer_500(started)
 
-        # DEBUG-ROUTES-BEGIN
-        def do_POST(self):
-            # The pipeline debugger's two bounded, token-gated routes. Same
-            # never-kill-the-thread contract as do_GET: reachability of the
-            # health surface is the sidecar's reason to exist, and a debug
-            # request must not be able to take it down.
-            started = False
-            try:
-                try:
-                    length = _debug_body_length(self.headers.get("Content-Length"))
-                except ValueError as exc:
-                    status, ctype, body = 400, "application/json", json.dumps(
-                        {"detail": str(exc)}).encode()
-                    length = -1
-                if length < 0:
-                    pass                                   # already answered 400
-                elif length > CORR_DEBUG_MAX_BODY:
-                    status, ctype, body = 413, "application/json", b'{"detail":"request body too large"}'
-                else:
-                    raw = self.rfile.read(length) if length else b""
-                    status, ctype, body = _sidecar_debug_response(
-                        self.path.split("?")[0], raw, self.headers.get("Authorization"))
-                started = True
-                self.send_response(status)
-                self.send_header("Content-Type", ctype)
-                self.send_header("Content-Length", str(len(body)))
-                self.end_headers()
-                self.wfile.write(body)
-            except Exception as exc:  # noqa: BLE001 — see do_GET
-                global HEALTH_SIDECAR_ERRORS
-                HEALTH_SIDECAR_ERRORS += 1
-                log.warning("health sidecar POST failed (%s): %s — total=%d",
-                            type(exc).__name__, exc, HEALTH_SIDECAR_ERRORS)
-                self._answer_500(started)
-
-        # DEBUG-ROUTES-END
 
         def log_message(self, *_a):                        # probes are not access-log noise
             return
@@ -15193,9 +15172,219 @@ def _start_health_sidecar() -> object | None:
     return srv
 
 
+# ── lifespan-task death is fatal (incident 2026-12-09) ──────────────────────
+#
+# The intake supervisor ended "cancelled" and NOTHING noticed: the task had no
+# done-callback and nothing awaited it until shutdown, the event loop and the
+# health sidecar kept running, and /healthz stayed 200 by design (tracker 174).
+# A lifespan task is a load-bearing loop; one that ends while the process is not
+# shutting down leaves a zombie engine. So it is fatal, loudly: one CRITICAL
+# line naming the task and its exception, every thread's stack on stderr, then
+# `os._exit(LIFESPAN_TASK_EXIT_CODE)` so the container's restart policy brings a
+# whole engine back (a restart replays from the last committed offset; dedup
+# absorbs it). A task that RETURNS is not fatal: `engine_loop` and
+# `cloud_log_tailer` return at boot by design when they are switched off.
+LIFESPAN_TASK_EXIT_CODE = 70        # EX_SOFTWARE (sysexits.h)
+# Set at the top of the lifespan teardown, BEFORE any task is cancelled, so the
+# cancellations of a normal shutdown never trip the exit.
+LIFESPAN_SHUTTING_DOWN = False
+# Bounds for the SIGUSR1 asyncio dump (a forensic aid must not itself flood).
+SIGUSR1_MAX_TASKS = 500
+SIGUSR1_MAX_AWAIT_DEPTH = 32
+
+
+def _lifespan_task_done(task: asyncio.Task) -> None:
+    """Done-callback on every lifespan task (see the block comment above)."""
+    if LIFESPAN_SHUTTING_DOWN:
+        return
+    exc: BaseException | None
+    if task.cancelled():
+        exc, why = None, "cancelled"
+    else:
+        exc = task.exception()
+        if exc is None:
+            log.info("lifespan task %s returned (switched off or finished)", task.get_name())
+            return
+        why = f"{type(exc).__name__}: {exc}"
+    log.critical("lifespan task %s ENDED outside shutdown (%s) — dumping every "
+                 "thread's stack and exiting %d so the restart policy restarts "
+                 "the engine (incident 2026-12-09: a dead loop task with nothing "
+                 "awaiting it is a silent outage)",
+                 task.get_name(), why, LIFESPAN_TASK_EXIT_CODE, exc_info=exc)
+    try:
+        faulthandler.dump_traceback(all_threads=True)
+    except Exception as dump_exc:  # noqa: BLE001 — the exit must happen regardless
+        log.warning("faulthandler dump failed before exit: %s", type(dump_exc).__name__)
+    for stream in (sys.stdout, sys.stderr):
+        with contextlib.suppress(Exception):
+            stream.flush()
+    os._exit(LIFESPAN_TASK_EXIT_CODE)
+
+
+def _intake_deadline_trip(verdict: intake_deadline.Verdict,
+                          loop: asyncio.AbstractEventLoop | None = None) -> None:
+    """D1: the intake made no progress past its deadline while the broker
+    accepts connections. Runs on the deadline THREAD (the loop may be the wedged
+    thing). One structured CRITICAL line, every thread's stack (faulthandler,
+    from C), the asyncio await chains when the loop still turns (bounded wait),
+    then `os._exit(INTAKE_DEADLINE_EXIT_CODE)` — hard and bounded: no teardown,
+    no await, nothing that can hang on the wedge it is escaping."""
+    log.critical(
+        "event=intake_progress_deadline since_progress_s=%.0f deadline_s=%.0f "
+        "consumer_running=%s handling_record=%s assigned_partitions=%d "
+        "exit_code=%d — the Kafka intake made NO progress (no record handled, no "
+        "fetch round completed, no supervision round begun) for longer than its "
+        "deadline while a bootstrap server accepts connections. Dumping every "
+        "thread and asyncio task, then exiting so the restart policy restarts "
+        "the engine (replay from the last commit; dedup absorbs it). Owner "
+        "decision D1 2026-12-12; runbook docs/runbooks/engine-not-consuming.md",
+        verdict.since_progress_s, CORR_INTAKE_DEADLINE_S, CONSUMER_RUNNING,
+        INTAKE.handling_since is not None,
+        sum(len(v) for v in list(CONSUMER_ASSIGNMENT.values())),
+        INTAKE_DEADLINE_EXIT_CODE)
+    try:
+        faulthandler.dump_traceback(all_threads=True)
+    except Exception as dump_exc:  # noqa: BLE001 — the exit must happen regardless
+        log.warning("faulthandler dump failed before exit: %s", type(dump_exc).__name__)
+    if loop is not None:
+        dumped = threading.Event()
+
+        def _dump() -> None:
+            try:
+                _dump_asyncio_tasks()
+            finally:
+                dumped.set()
+        try:
+            loop.call_soon_threadsafe(_dump)
+        except RuntimeError:
+            dumped.set()   # loop already closed: nothing to dump
+        if not dumped.wait(INTAKE_TRIP_ASYNCIO_DUMP_WAIT_S):
+            log.critical("event=intake_progress_deadline asyncio_dump=skipped — the "
+                         "event loop did not turn within %.0fs (it is wedged; the "
+                         "thread stacks above show where)",
+                         INTAKE_TRIP_ASYNCIO_DUMP_WAIT_S)
+    for stream in (sys.stdout, sys.stderr):
+        with contextlib.suppress(Exception):
+            stream.flush()
+    os._exit(INTAKE_DEADLINE_EXIT_CODE)
+
+
+def _intake_idle_replica() -> bool:
+    """True when the last completed assignment gave this replica NOTHING (a
+    replica beyond BUS_PARTITIONS) — legitimately idle, never a stall. Read from
+    the deadline thread; a concurrent rebalance answers False (keep the clock)."""
+    try:
+        return consumer_state() == "idle"
+    except Exception:  # noqa: BLE001 — a foreign-thread read; unknown is "not idle"
+        return False
+
+
+def supervision_round_bound_s() -> float:
+    """The longest a FAILING supervision round can take between two
+    `INTAKE.note_progress` stamps: start() (bounded) + the required-lane
+    diagnosis probe (bounded) + stop() (bounded) + the capped backoff. The
+    deadline must exceed it, or a broker outage's restart loop would trip it."""
+    return (CONSUMER_START_TIMEOUT_S + CORR_TOPIC_PROBE_TIMEOUT_S
+            + CONSUMER_STOP_TIMEOUT_S + CONSUMER_BACKOFF_MAX_S)
+
+
+def build_intake_deadline_monitor(loop: asyncio.AbstractEventLoop | None
+                                  ) -> intake_deadline.DeadlineMonitor:
+    """The D1 deadline thread, wired to this module's state (see
+    intake_deadline.py). Separate from `lifespan` so tests build the same
+    object with a fake clock and a recording `on_trip`."""
+    return intake_deadline.DeadlineMonitor(
+        INTAKE,
+        deadline_s=CORR_INTAKE_DEADLINE_S,
+        check_s=CORR_INTAKE_CHECK_S,
+        sample_fetch=intake_deadline.sample_fetch_mark,
+        idle_check=_intake_idle_replica,
+        shutting_down=lambda: LIFESPAN_SHUTTING_DOWN,
+        probe_broker=lambda: intake_deadline.broker_reachable(
+            KAFKA_BOOTSTRAP, CORR_INTAKE_PROBE_TIMEOUT_S),
+        on_trip=lambda verdict: _intake_deadline_trip(verdict, loop),
+    )
+
+
+def _coro_await_chain(coro: object) -> list[str]:
+    """The await chain of a suspended coroutine, outermost first. Task.print_stack
+    shows only the outermost frame of a suspended coroutine; the line that is
+    actually blocked is at the END of the cr_await chain."""
+    lines: list[str] = []
+    cur: object | None = coro
+    while cur is not None and len(lines) < SIGUSR1_MAX_AWAIT_DEPTH:
+        frame = (getattr(cur, "cr_frame", None) or getattr(cur, "gi_frame", None)
+                 or getattr(cur, "ag_frame", None))
+        if frame is None:
+            lines.append(f"    awaiting {cur!r:.200}")
+            break
+        code = frame.f_code
+        lines.append(f'    File "{code.co_filename}", line {frame.f_lineno}, '
+                     f"in {getattr(code, 'co_qualname', code.co_name)}")
+        cur = (getattr(cur, "cr_await", None) or getattr(cur, "gi_yieldfrom", None)
+               or getattr(cur, "ag_await", None))
+    return lines
+
+
+def _dump_asyncio_tasks() -> None:
+    """SIGUSR1, the asyncio half: every task's name, state and await chain, in
+    ONE log record. Runs on the event loop, so it answers only once the loop
+    turns; the thread half (faulthandler) answers even when the loop is wedged."""
+    try:
+        tasks = sorted(asyncio.all_tasks(), key=lambda t: t.get_name())
+    except RuntimeError:
+        return
+    buf = io.StringIO()
+    for t in tasks[:SIGUSR1_MAX_TASKS]:
+        cancelling = getattr(t, "cancelling", lambda: -1)()
+        buf.write(f"--- task {t.get_name()} done={t.done()} cancelling={cancelling}\n")
+        buf.write("\n".join(_coro_await_chain(t.get_coro())) + "\n")
+    if len(tasks) > SIGUSR1_MAX_TASKS:
+        buf.write(f"--- {len(tasks) - SIGUSR1_MAX_TASKS} more tasks not shown\n")
+    log.warning("SIGUSR1 forensics: %d asyncio tasks (thread stacks are on stderr "
+                "from faulthandler)\n%s", len(tasks), buf.getvalue())
+
+
+def _install_sigusr1_forensics(loop: asyncio.AbstractEventLoop) -> bool:
+    """`kill -USR1 <engine pid>`: every thread's stack (faulthandler, from C, so
+    it answers with the loop wedged) AND every asyncio task's await chain. The
+    loop handler goes in FIRST and faulthandler chains to it: the reverse order
+    would let signal.signal() replace faulthandler's handler. Never fatal —
+    off the main thread (TestClient) only the thread half is installed, and
+    without chaining, since the previous action would be SIGUSR1's default
+    (terminate). Returns whether the asyncio half is installed."""
+    if not hasattr(signal, "SIGUSR1"):
+        return False
+    loop_half = True
+    try:
+        loop.add_signal_handler(signal.SIGUSR1, _dump_asyncio_tasks)
+    except (ValueError, RuntimeError, NotImplementedError) as exc:
+        loop_half = False
+        log.warning("SIGUSR1 asyncio task dump unavailable here (%s) — thread "
+                    "stacks only", type(exc).__name__)
+    try:
+        faulthandler.register(signal.SIGUSR1, all_threads=True, chain=loop_half)
+    except (ValueError, RuntimeError, OSError) as exc:
+        log.warning("SIGUSR1 thread-stack dump unavailable (%s)", type(exc).__name__)
+    log.info("forensics: kill -USR1 dumps thread stacks%s",
+             " + asyncio tasks" if loop_half else "")
+    return loop_half
+
+
+def _uninstall_sigusr1_forensics(loop: asyncio.AbstractEventLoop, loop_half: bool) -> None:
+    if not hasattr(signal, "SIGUSR1"):
+        return
+    with contextlib.suppress(Exception):
+        faulthandler.unregister(signal.SIGUSR1)
+    if loop_half:
+        with contextlib.suppress(Exception):
+            loop.remove_signal_handler(signal.SIGUSR1)
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    global ch
+    global ch, LIFESPAN_SHUTTING_DOWN
+    LIFESPAN_SHUTTING_DOWN = False
     # Boot gate: a configured-but-unwritable dead-letter dir refuses startup
     # (raising here aborts uvicorn's lifespan startup → non-zero exit → the
     # container restarts loudly instead of silently losing evidence).
@@ -15222,20 +15411,47 @@ async def lifespan(_app: FastAPI):
     # must sequence it LAST of the loop tasks — cancelling it is what runs
     # `consumer.stop()` and therefore what issues LeaveGroup, and the ownership
     # handoff flush has to land before that.
-    consume_task = asyncio.create_task(consume())
+    consume_task = asyncio.create_task(consume(), name="consume")
     tasks = [
         consume_task,
-        asyncio.create_task(engine_loop()),
-        asyncio.create_task(cloud_log_tailer()),  # #81 P3B file source (opt-in)
-        asyncio.create_task(batch_flush_loop()),  # ≤2s latency bound for batched writes
-        asyncio.create_task(loop_lag_watchdog()),  # P1: names the next blocker itself
-        asyncio.create_task(health_snapshot_loop()),  # tracker 174 sidecar feed
+        asyncio.create_task(engine_loop(), name="engine_loop"),
+        # #81 P3B file source (opt-in)
+        asyncio.create_task(cloud_log_tailer(), name="cloud_log_tailer"),
+        # ≤2s latency bound for batched writes
+        asyncio.create_task(batch_flush_loop(), name="batch_flush_loop"),
+        # P1: names the next blocker itself
+        asyncio.create_task(loop_lag_watchdog(), name="loop_lag_watchdog"),
+        # tracker 174 sidecar feed
+        asyncio.create_task(health_snapshot_loop(), name="health_snapshot_loop"),
+        # closes syslog burst episodes, also for a host that went silent
+        asyncio.create_task(syslog_burst_loop(), name="syslog_burst_loop"),
     ]
     if diagnostics.enabled():
-        tasks.append(asyncio.create_task(diag_snapshot_loop()))
+        tasks.append(asyncio.create_task(diag_snapshot_loop(), name="diag_snapshot_loop"))
+    # Incident 2026-12-09: a lifespan task that ends outside shutdown is fatal
+    # and loud (`_lifespan_task_done`), never a silent zombie engine.
+    for task in tasks:
+        task.add_done_callback(_lifespan_task_done)
+    loop = asyncio.get_running_loop()
+    sigusr1_loop_half = _install_sigusr1_forensics(loop)
+    # D1 (owner 2026-12-12): the intake progress deadline, on its own thread so
+    # it still acts when the loop is the wedged thing. Dormant at 0.
+    intake_monitor = build_intake_deadline_monitor(loop)
+    if 0 < CORR_INTAKE_DEADLINE_S <= supervision_round_bound_s():
+        log.warning("event=intake_deadline_misconfigured deadline_s=%.0f "
+                    "supervision_round_bound_s=%.0f — CORR_INTAKE_DEADLINE_S is not "
+                    "longer than one failing supervision round, so a broker outage "
+                    "can trip it; raise it or lower CONSUMER_*_TIMEOUT_S",
+                    CORR_INTAKE_DEADLINE_S, supervision_round_bound_s())
+    intake_monitor.start()
     try:
         yield
     finally:
+        # FIRST, before any cancel below: from here on a lifespan task ending
+        # is the shutdown, not a fault (`_lifespan_task_done`) — and the
+        # deadline judges `shutting_down` before anything else.
+        LIFESPAN_SHUTTING_DOWN = True
+        intake_monitor.stop()
         # Tracker 155: the ownership seed is not in `tasks` (it is created by a
         # rebalance callback, not here) but it must not outlive the loop either
         # — an un-awaited pending task at teardown is exactly the kind of
@@ -15314,6 +15530,8 @@ async def lifespan(_app: FastAPI):
         # first would strand exactly the rows the drain exists to save.
         with contextlib.suppress(Exception):
             await offload_stop()
+        # Last, so a teardown that hangs can still be dumped with SIGUSR1.
+        _uninstall_sigusr1_forensics(loop, sigusr1_loop_half)
         await ch.close()
 
 
@@ -15550,6 +15768,37 @@ def _metrics_text(health: dict | None = None) -> str:
         "# TYPE corr_metric_if_admin_cause_total counter",
         f'corr_metric_if_admin_cause_total{{metric="admin_status"}} {_iac["stamped_admin"]}',
         f'corr_metric_if_admin_cause_total{{metric="oper_status"}} {_iac["stamped_oper"]}',]
+    # Significance PR 5c (owner D8): the BGP peer admin memory (bgp_peer_admin.py).
+    # Bounded labels: bgp_peer_admin.READ_OUTCOMES.
+    _bpa = BGP_PEER_ADMIN.counts()
+    lines += [
+        "# HELP corr_bgp_peer_admin_peers BGP peers whose last polled bgpPeerAdminStatus is remembered.",
+        "# TYPE corr_bgp_peer_admin_peers gauge",
+        f"corr_bgp_peer_admin_peers {_bpa['tracked']}",
+        "# HELP corr_bgp_peer_admin_rejected_total bgpPeerAdminStatus samples that were not stop(1) / start(2).",
+        "# TYPE corr_bgp_peer_admin_rejected_total counter",
+        f"corr_bgp_peer_admin_rejected_total {_bpa['rejected']}",
+        "# HELP corr_bgp_peer_admin_evicted_total Remembered admin statuses dropped at the cardinality cap.",
+        "# TYPE corr_bgp_peer_admin_evicted_total counter",
+        f"corr_bgp_peer_admin_evicted_total {_bpa['evicted']}",
+        "# HELP corr_bgp_peer_admin_reads_total BGP state samples by the admin statement that qualified them.",
+        "# TYPE corr_bgp_peer_admin_reads_total counter",
+    ]
+    for _outcome, _n in sorted(BGP_PEER_ADMIN.reads.items()):
+        lines.append(f'corr_bgp_peer_admin_reads_total{{outcome="{_outcome}"}} {_n}')
+    lines += [
+        # Syslog burst episodes. The label set is the fixed phase list.
+        "# HELP corr_syslog_burst_open Syslog burst episodes open at the last sweep.",
+        "# TYPE corr_syslog_burst_open gauge",
+        f"corr_syslog_burst_open {SYSLOG_BURST_OPEN}",
+        "# HELP corr_syslog_burst_hosts Hosts the syslog burst detector tracks (bounded by CORR_MAX_SYSLOG_HOSTS).",
+        "# TYPE corr_syslog_burst_hosts gauge",
+        f"corr_syslog_burst_hosts {len(SYSLOG_BUCKET)}",
+        "# HELP corr_syslog_burst_findings_total Syslog burst findings written, by episode phase.",
+        "# TYPE corr_syslog_burst_findings_total counter",
+        *(f'corr_syslog_burst_findings_total{{phase="{_phase}"}} {_n}'
+          for _phase, _n in SYSLOG_BURST_FINDINGS.items()),
+    ]
     _proactive = proactive_stats()
     lines += [
         # A4 proactive checks. The SAME split as the parser's shadow series and
@@ -15586,6 +15835,39 @@ def _metrics_text(health: dict | None = None) -> str:
         "# HELP corr_proactive_grace_held_total Onset evaluations a restart grace held back.",
         "# TYPE corr_proactive_grace_held_total counter",
         f"corr_proactive_grace_held_total {PROACTIVE.grace_held}",
+        # Significance PR 5c (owner D8): BGP state samples the A4 plane read as
+        # healthy because the device reports the peer administratively stopped.
+        "# HELP corr_proactive_admin_held_total Polled samples an admin-gated A4 check read as healthy (peer administratively stopped).",
+        "# TYPE corr_proactive_admin_held_total counter",
+        f"corr_proactive_admin_held_total {PROACTIVE.admin_held}",
+        # Significance PR 5b.1: where restarts came from (a device_restart signal or
+        # a sysUpTime below the grace), sysUpTime samples refused, and the OSPF
+        # adjacency-role memory with how each 2-Way sample was judged. Bounded
+        # labels: proactive.RESTART_BASES and proactive.ROLE_OUTCOMES.
+        "# HELP corr_proactive_restarts_noted_total Restarts recorded for the restart grace, by source.",
+        "# TYPE corr_proactive_restarts_noted_total counter",
+    ]
+    for _basis, _n in sorted(PROACTIVE.restarts_noted.items()):
+        lines.append(f'corr_proactive_restarts_noted_total{{basis="{_basis}"}} {_n}')
+    lines += [
+        "# HELP corr_proactive_uptime_rejected_total sysUpTime samples refused as not a TimeTicks.",
+        "# TYPE corr_proactive_uptime_rejected_total counter",
+        f"corr_proactive_uptime_rejected_total {PROACTIVE.uptime_rejected}",
+        "# HELP corr_proactive_adjacency_role_total OSPF 2-Way samples judged against the adjacency role, by outcome.",
+        "# TYPE corr_proactive_adjacency_role_total counter",
+    ]
+    for _outcome, _n in sorted(PROACTIVE.role_outcomes.items()):
+        lines.append(f'corr_proactive_adjacency_role_total{{outcome="{_outcome}"}} {_n}')
+    lines += [
+        "# HELP corr_proactive_adjacency_roles_held Adjacency roles held (bounded by CORR_PROACTIVE_MAX_ROLES).",
+        "# TYPE corr_proactive_adjacency_roles_held gauge",
+        f"corr_proactive_adjacency_roles_held {PROACTIVE.roles_held()}",
+        "# HELP corr_proactive_adjacency_roles_evicted_total Adjacency roles dropped at the cardinality cap.",
+        "# TYPE corr_proactive_adjacency_roles_evicted_total counter",
+        f"corr_proactive_adjacency_roles_evicted_total {PROACTIVE.roles_evicted}",
+        "# HELP corr_proactive_adjacency_role_rejected_total Adjacency-role samples refused (not 1 or 2).",
+        "# TYPE corr_proactive_adjacency_role_rejected_total counter",
+        f"corr_proactive_adjacency_role_rejected_total {PROACTIVE.roles_rejected}",
     ]
     lines += [
         # The size of the "something is still wrong" set: watches currently
@@ -15741,6 +16023,34 @@ def _metrics_text(health: dict | None = None) -> str:
         "# HELP corr_consumer_restarts_total Supervision rounds that ended in a failure.",
         "# TYPE corr_consumer_restarts_total counter",
         f"corr_consumer_restarts_total {CONSUMER_RESTARTS}",
+        # Incident 2026-12-09: CancelledErrors nobody requested (aiokafka 0.11.0
+        # Fetcher.close), each now a counted consumer failure instead of a
+        # silent supervisor exit. Closed `site` label set.
+        "# HELP corr_consumer_stray_cancel_total Unrequested CancelledErrors the consumer supervisor treated as failures, by site.",
+        "# TYPE corr_consumer_stray_cancel_total counter",
+        *(f'corr_consumer_stray_cancel_total{{site="{site}"}} {CONSUMER_STRAY_CANCELS.get(site, 0)}'
+          for site in CONSUMER_STRAY_CANCEL_SITES),
+        "# HELP corr_consumer_down_seconds Seconds since the consumer last stopped running (0 while running).",
+        "# TYPE corr_consumer_down_seconds gauge",
+        f"corr_consumer_down_seconds {consumer_down_seconds():.1f}",
+        # D1 (owner 2026-12-12): seconds since the Kafka intake last made
+        # progress (a record handled, a fetch round completed, a supervision
+        # round begun), as the deadline thread last judged it. The process
+        # exits at corr_intake_deadline_seconds unless the broker refuses TCP
+        # (then the state is deferred_broker_unreachable and it stays up).
+        "# HELP corr_intake_since_progress_seconds Seconds since the Kafka intake last made progress (0 when the deadline is not armed).",
+        "# TYPE corr_intake_since_progress_seconds gauge",
+        f"corr_intake_since_progress_seconds {INTAKE.since_progress_s:.1f}",
+        "# HELP corr_intake_deadline_seconds The intake progress deadline (0 = disabled).",
+        "# TYPE corr_intake_deadline_seconds gauge",
+        f"corr_intake_deadline_seconds {CORR_INTAKE_DEADLINE_S:.0f}",
+        "# HELP corr_intake_deadline_state 1 for the deadline's current state.",
+        "# TYPE corr_intake_deadline_state gauge",
+        *(f'corr_intake_deadline_state{{state="{st}"}} {int(INTAKE.state == st)}'
+          for st in intake_deadline.STATES),
+        "# HELP corr_intake_deadline_deferred_total Deadline checks past the deadline that did NOT exit because no bootstrap server accepted TCP.",
+        "# TYPE corr_intake_deadline_deferred_total counter",
+        f"corr_intake_deadline_deferred_total {INTAKE.deferred_total}",
         "# HELP corr_health_degraded 1 when /healthz status is not ok (see health_reasons).",
         "# TYPE corr_health_degraded gauge",
         f"corr_health_degraded {int(h['status'] != 'ok')}",
@@ -16638,6 +16948,20 @@ def _health_payload() -> dict:
         # reading the body does not have to diff the consumer block to find out
         # which of them fired.
         "health_reasons": health_reasons,
+        # Seconds since the consumer last stopped running; 0 while it runs
+        # (incident 2026-12-09). The body still answers 200 whatever this says
+        # (tracker 174) — it is the number to alert and to read, not a probe.
+        "consumer_down_s": round(consumer_down_seconds(), 1),
+        # D1 (owner 2026-12-12): the intake progress deadline as the deadline
+        # thread last judged it. Informational like consumer_down_s — /healthz
+        # still answers 200 (tracker 174); the deadline acts by EXITING the
+        # process, never by failing the probe.
+        "intake": {
+            "since_progress_s": round(INTAKE.since_progress_s, 1),
+            "deadline_s": CORR_INTAKE_DEADLINE_S,
+            "state": INTAKE.state,
+            "deferred_total": INTAKE.deferred_total,
+        },
         # Scale P0: per-instance partition ownership (co-partitioned tenant
         # slices). PER-INSTANCE diagnostics by design — with --scale
         # correlation=N, Docker DNS round-robins correlation:8000, so this
@@ -16852,6 +17176,10 @@ def _health_payload() -> dict:
             "probes_received": PROBES_RECEIVED,
             "syslog_received": SYSLOG_RECEIVED,
             "syslog_signals": SYSLOG_SIGNALS,
+            # Syslog burst episodes (syslog_burst.py); per phase on /metrics.
+            "syslog_burst_evicted": SYSLOG_BURST_EVICTED,
+            "syslog_burst_emit_failures": SYSLOG_BURST_EMIT_FAILURES,
+            "syslog_routine_not_weighed": SYSLOG_ROUTINE_NOT_WEIGHED,
             "metrics_received": METRICS_RECEIVED,
             "metrics_accepted": METRICS_ACCEPTED,
             "metrics_dropped": METRICS_DROPPED,
@@ -17013,6 +17341,16 @@ def _health_payload() -> dict:
             "restarts_held": PROACTIVE.restarts_held(),
             "restarts_evicted": PROACTIVE.restarts_evicted,
             "grace_held": PROACTIVE.grace_held,
+            # Significance PR 5c (D8): the BGP admin gate and its memory.
+            "admin_held": PROACTIVE.admin_held,
+            "bgp_peer_admin": BGP_PEER_ADMIN.counts(),
+            # Significance PR 5b.1: sysUpTime and the OSPF adjacency role.
+            "restarts_noted": dict(PROACTIVE.restarts_noted),
+            "uptime_rejected": PROACTIVE.uptime_rejected,
+            "adjacency_roles_held": PROACTIVE.roles_held(),
+            "adjacency_roles_evicted": PROACTIVE.roles_evicted,
+            "adjacency_role_rejected": PROACTIVE.roles_rejected,
+            "adjacency_role_outcomes": dict(PROACTIVE.role_outcomes),
         },
         # A7: is the fidelity weighting rule in force, and what has it done?
         # `capped_objects` counts RCA objects whose verdict the rule held at

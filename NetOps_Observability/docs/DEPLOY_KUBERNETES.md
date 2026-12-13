@@ -107,7 +107,6 @@ out of your shell history.**
 | `INGEST_TOKEN` | api, vector-router | |
 | `INGEST_TOKEN_TRAPS`, `_PROBES`, `_METRICS`, `_BUS` | api, vector-aggregator, prober | Per-lane. The shared `INGEST_TOKEN` opens **no** lane. |
 | `VMALERT_WEBHOOK_TOKEN` | vmalert, api | The alert-delivery shared secret. vmalert reads it from a **file**, never a flag — a token on a command line is in every process listing. |
-| `CORR_DEBUG_TOKEN` | api, correlation | Unset ⇒ the debug routes answer 503 and a trace honestly reports the bus stage as "not observable". |
 | `CREDSCRUB_FP_KEY` | api, vector-aggregator | **Required.** The key the SNMP community fingerprints are made with (tracker 387 (a): a community is dropped from syslog before it is stored). URL-safe base64 only, at least 32 characters (`python3 -c 'import secrets; print(secrets.token_urlsafe(32))'`). Mounted into both as a file; a Secret without it fails the two pods at mount rather than storing communities. |
 | `GRAFANA_ADMIN_PASSWORD` | grafana | Only when `grafana.enabled`. |
 | `OS_API_PASSWORD`, `OS_ROUTER_PASSWORD`, `OS_CORRELATION_PASSWORD`, `OS_BOOTSTRAP_PASSWORD`, `OS_DASHBOARDS_PASSWORD`, `OS_AGGREGATOR_PASSWORD` | opensearch-security-init | Only when `bootstrap.opensearchSecurityInit.enabled`. |

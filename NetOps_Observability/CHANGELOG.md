@@ -53,13 +53,14 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 | 09-03 | On stacks already running TLS, the findings lane was unwritable | `bootstrap-opensearch.sh` is now TLS-aware and the sole owner of index templates — re-run it |
 | 09-08 | **A tenant-bound sign-in URL (`/t/{slug}`, `/org/{id}`) now refuses an account that does not belong to that realm** — platform and `global`-tenant accounts included | Platform staff sign in at the installation's own address through a provider no tenant owns, or at `/api/auth/sso/login?idp=<alias>`. A customer's tenant link no longer signs them in, and neither does an elevation door on one |
 | 10-04 | **Subnet discovery has no community of its own.** `community` is removed from `/api/discovery/config` (`community_set` gone from `GET`; a `PUT` with a non-empty `community` → `400`); the scan tries the platform-owned SNMP profiles instead, and `SNMP_COMMUNITY` no longer feeds discovery | Nothing on upgrade — a stored discovery community is migrated once into platform SNMP profile(s) named "Migrated discovery community" (log: `discovery community migrated to SNMP profile`). Scripts that `PUT` a `community` must drop it and create an SNMP profile instead. With no platform profile the sweep is refused, not probed with `public` |
+| 12-09 | **`/api/graphql` and the GraphQL Explorer page are removed** (owner decision) | Move any GraphQL client to the REST endpoints listed in `/api/openapi.json`, authenticated with an API key. `/api/graphql` now answers `404`; an old `#/platform/graphql` bookmark opens the Platform section's first page |
 
 ### Security
 
 - **SNMP communities are no longer stored.** The trap receiver published the v1/v2c community as
   `snmp_community`, so it reached the bus and `netops-snmptrap-*`. It is now compared on receipt and
   discarded; events carry `snmp_community_present: true` instead. Both Vector tiers delete the field
-  from older records, and log search, every export format and the pipeline debugger strip it from
+  from older records, and log search and every export format strip it from
   stored documents, which age out with log retention (14 days by default). Treat any community used
   by a device that sent v1/v2c traps to an earlier build as exposed.
 - **Full TLS/mTLS transport mesh**, enabled by a single question in the installer: ingress TLS,
@@ -95,8 +96,369 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 - Seeded lab devices, unasked network scanning, shipped sourcemaps and vendor names from the UI on
   first run.
 - The topbar theme toggle — appearance is chosen at login and changed from account settings.
+- **The GraphQL endpoint (`/api/graphql`) and its in-app GraphQL Explorer** (2026-12-09, owner
+  decision). Nothing in the product used them except the explorer itself; API users keep REST +
+  OpenAPI + API keys. The handler, its query parser, the explorer page, its Iris help topic and docs
+  page are deleted; a test pins the route at `404` and its absence from OpenAPI.
+- **The platform "Cross-origin access" setting** (2026-12-09, owner decision) — the page
+  (Platform → Configuration), `/api/platform/cors-origins`, `internal/corsallow`, the stored list
+  (`/data/cors_allowed_origins.json`, left inert on disk), the `CORS_ALLOWED_ORIGINS` install value
+  and the unread `enable_cors` config key. It is replaced by a FIXED policy (`internal/rumcors`) on
+  the two real-user ingest routes only: `/api/dem/events` and `/api/dem/business-events` answer a
+  browser on any site (Origin reflected, `Vary: Origin`, POST/OPTIONS, never
+  `Access-Control-Allow-Credentials`) because they are write-only and the ingest key is send-only.
+  Every other route now sends no CORS headers and no longer answers every `OPTIONS` with `204` —
+  an `OPTIONS` there is authenticated like any other method (`401` without a token);
+  WebSocket upgrades are same-origin only (a missing Origin, i.e. a non-browser client, still
+  works with a valid token). The real-user setup page loses its "allow your web address" note.
+- **The pipeline debugger** (2026-12-09, owner decision: it never proved a trace end to end) — the
+  Platform → Tools → Pipeline Debugger page, the `correlix-debug` CLI and its bundle binary, the
+  `/api/debug/*` routes, `internal/pipedebug` and `internal/parsetrace`, the trap receiver's parse
+  hook, the correlation sidecar's `/debug/kafka-peek` and `/debug/loglevel` routes (the sidecar
+  keeps `/healthz` and `/metrics`), the marked-record hooks in both Vector tiers (`cx_debug` /
+  RFC 5737 flow fingerprint, the `cx_parse_trace` stamp), the `cx_synthetic` log-search exclusion,
+  the watchdog's `DEBUG_LEVEL_STUCK` class and the `CORR_DEBUG_TOKEN` secret. Old bookmarks land
+  on Platform → Stack Health; the bundle's SUPPORT.txt points there and to the support bundle.
+  `update.sh` names a leftover `CORR_DEBUG_TOKEN` line and any old session directories
+  (`data/api/debug`, `data/debug`) with their size and the command that removes them; it deletes
+  nothing. The router's flow-decode and trap-community cases moved, unchanged, to
+  `vector-router/tests/flows-decode.yaml`.
 
 ---
+
+### 2026-12
+
+#### Device logins — one login set in the product for every SSH feature (owner 2026-12-07, 2026-12-13)
+- **Administration → Discovery → Device Logins.** Config backup and sync, protocol diagnostics, TAC
+  collect, the Iris state battery, packet capture, advisory show checks and the OS probe resolve their
+  SSH login there: the device owner tenant's login, then the platform default, then the feature's env
+  variables (support break-glass only), otherwise refused with the page to go to.
+- **No login prompt when a signed-in user starts a capture or a collection** (owner 2026-12-13): the
+  Correlix session identifies the person and the audit log records the act.
+- **Automatic backups run.** The first scheduled check is about 3 minutes after start, not a full
+  interval later; only devices that are due are backed up; a failed device is retried sooner.
+- Unreachable devices get a plain reason.
+
+#### Ingest — container logs come back by themselves after a slow boot (2026-12-12)
+- **Vector's `docker_logs` source asks Docker for the container list once, at start.** After a host
+  reboot on the lab that call timed out, the source ended, and no container log was collected until
+  the aggregator was restarted by hand. The container read `healthy` throughout.
+- **`cx-docker-watch.sh`** runs beside Vector in the compose `vector-aggregator`. A live source counts
+  every container it follows in `vector_containers_watched_total`, however quiet the container; a dead
+  one never exports it. None followed for 5 minutes: stop Vector gracefully, exit 75, let the restart
+  policy bring it back. At most 3 restarts an hour, counted on the data volume; no restart if the
+  count cannot be written.
+- Not enabled on Kubernetes, where a pod has no Docker socket and this source never works.
+
+#### Correlation — a syslog burst is one episode, not a finding every few seconds (2026-12-12)
+- **The defect.** The detector fired whenever a host's lines summed to 30 severity points in 60 s
+  and then emptied its window. An informational line scores 1, so any device logging more than one
+  line every two seconds wrote a warning finding for ever: on the lab four healthy vEdges wrote
+  about 41,000 a day, each one a ClickHouse insert awaited inside the syslog handler.
+- **Episodes** (`src/correlation/syslog_burst.py`). One finding when a burst opens, at most one an
+  hour while it lasts, one (severity `info`) when it ends, with the message count, the busiest
+  minute and the duration. It ends after 10 minutes below half the open level; a 30 s sweep in its
+  own task closes hosts that went silent, and judges nothing while the consumer is down or behind.
+- **Relative to the device.** The open level is `max(30, 3 × usual)`, where usual is that host's own
+  smoothed level. No usual level is known at first sight, so a real storm is still caught at 30.
+- **Routine management sessions score 0** at info and notice (`event_category=management_audit`,
+  stamped by the vendor packs). Refusals are `security_audit` and always count.
+- **Bounded.** A host holds at most 13 five-second bins whatever its line rate; `CORR_MAX_SYSLOG_HOSTS`
+  caps the usual levels and open episodes too, evicting the least recently active host, and an
+  evicted open episode is closed with a finding that says tracking stopped.
+- Kind, component, device and the `Syslog burst on <host>` prefix are unchanged; the episode facts
+  are new `labels`. New metrics `corr_syslog_burst_open`,
+  `corr_syslog_burst_hosts` and `corr_syslog_burst_findings_total{phase}`, plus
+  `syslog_burst_{evicted,emit_failures}` and
+  `syslog_routine_not_weighed` in `/healthz` and `corr_ingest_events`. Findings only: nothing enters the correlation window,
+  and ENGINE_SEMVER does not move.
+- Docs: [Syslog burst findings](docs-portal/docs/investigate/detected-findings.md), the December
+  release notes.
+
+#### Data Protection — the snapshot restore check can reach a verdict again (2026-12-12)
+- **On a secured cluster the nightly check restored the copy and then could not compare it.** It listed
+  every index on the cluster, which names the security plugin's own indices; the api's role may not see
+  those, so OpenSearch refused the whole list (403). The result was filed as "not comparable", which is
+  never retried, so `SNAPSHOT_NOT_RESTORABLE` stayed on for copies that restored correctly: on the lab,
+  none of the 59 checks recorded since 2026-10-04 could pass. The check now lists `netops-*` only. No
+  permission was widened.
+- **An index list that cannot be read is now "could not run"**, retried up to three times, with the
+  reason in the detail. "Not comparable" again means only that no index was a fair comparison.
+- The test clusters now refuse an unscoped index list the way a secured one does.
+
+#### Iris — two starter questions and "See what you can ask" (owner, 2026-12-12)
+- **The empty Iris panel offers exactly two questions** instead of two primary chips, two example
+  chips and four suggestions (some of which, e.g. Okta SSO setup, were not what an operator opens
+  Iris for): **What's going on right now?** (the grounded current-state + focus answer, key-free) and
+  **Which BGP sessions are down right now?** (the NL data arm). Without the `ai.nlquery` entitlement
+  the second is **Explain the top incident**, because the BGP question would otherwise get the
+  "didn't catch that" answer.
+- **"See what you can ask"** opens an in-panel catalogue of question TYPES — Problems & cases,
+  Devices & interfaces, Routing (BGP, OSPF), Traffic & flows, Changes & config, Correlix setup &
+  integrations — 2–5 examples each (`src/frontend/src/iris/questionCatalogue.ts`). Every phrasing was
+  checked against the route that answers it: `ai.Classify`, skill selection (`SelectSkill`) or the
+  deterministic NL compiler; data-arm questions are hidden from a caller without `ai.nlquery`, so the
+  catalogue never lists a question Iris cannot answer for them. A complete example is asked on click;
+  one with a `<device>` slot is put in the question box with the slot selected. Also reachable from the
+  panel's Help, whose hand-written capability list it replaces. Docked-by-default and slash commands
+  unchanged.
+- Docs: Ask Iris page gains "What you can ask" (same question types); December release notes; the
+  embedded Iris docs corpus re-synced.
+
+#### Sign-in — a failed sign-in reads as a message, not a server reply (owner, 2026-12-12)
+- **The login page used to print the api's raw envelope** (`{"error":"invalid username or password"}`)
+  in small red text. Every refusal the auth doors actually send is now classified
+  (`src/frontend/src/pages/loginFailure.ts`) into an inline alert with a glyph, a plain title and one
+  helpful line: wrong credentials, lockout (with the `Retry-After` turned into "about N minutes"),
+  failed-login pressure, disabled account / suspended organisation / account policy, wrong or expired
+  MFA code, LDAP/TACACS method not set up or directory down, server unreachable (fetch rejected, proxy
+  502/504), busy (503 after the one automatic retry) and server error.
+- **No enumeration:** a wrong password and an unknown username give the identical title, and BOTH fields
+  are marked `aria-invalid` — the UI never implies which part was wrong.
+- **Accessibility:** `role="alert"`/`aria-live="assertive"`, re-mounted per failure so a repeat is
+  announced; focus returns to the emptied password field (or MFA code); a live "Caps Lock is on" hint
+  from `KeyboardEvent.getModifierState`, folded into the refusal; text ≥ 14 px; a 220 ms entrance
+  dropped under `prefers-reduced-motion`; forced-colours fallback.
+- **Theme tokens only:** the alert is coloured from new `--login-alert-*` tokens (`color-mix` of the
+  scene's `--bad`/`--warn`/`--accent`) defined for both the dark and light login scenes.
+- `services/api.ts`: a 429 now throws `RateLimitedError` carrying the uncapped `Retry-After`; its message
+  is byte-identical to before, so every other caller is unaffected.
+- Docs: quickstart sign-in step (what each message means), troubleshooting sign-in problems, December
+  release notes.
+
+#### Packet capture — capture from the interface, a tab that matches its siblings, and only where it can run (owner, 2026-12-12)
+- **Per-interface entry point.** The device page's **Interfaces** tab now opens with an
+  **Interfaces** card: every interface by the name the device itself uses (IF-MIB `ifName`, keyed by
+  device id), its description and admin/oper state, and a **Capture packets** action per row that
+  opens the **Capture** tab with that interface chosen. The pre-fill is only a choice: the request
+  still passes the client grammar and the server's own checks.
+- **The Capture tab redesigned on the device card system** (the `.cc-panel` sections Neighbors and
+  By VRF use, same 1100 px grid): a numbered **New capture** form (1 interface · 2 filter ·
+  3 limits · 4 start) built from the shared form scaffold, a **Capture running** card with elapsed
+  time, packets and a progress bar, and a **Capture history** table (time, interface, filter,
+  packets/size, duration, status chip, Download .pcap / Delete). Theme tokens only; 14 px body;
+  no sideways scroll at 1440 px in either theme. A field's refusal now clears when it is edited.
+  Every bound is unchanged: 60 s / 10,000 packets, the filter grammar, bounded polling, escaped text,
+  permission gates.
+- **Capture is offered only where a platform has capture commands.** `GET /api/devices/{id}/pcap`
+  now carries `capability` (`supported`, `filter_supported`, `platform`, `supported_platforms`) —
+  the command table's own `Supports` answer, on the same tenant-resolved, read-gated route. A
+  platform without a capture command set gets a disabled action and "Packet capture is not
+  available for <platform> yet", naming the four that can (Arista EOS, Cisco IOS-XE, Cisco NX-OS,
+  Juniper Junos); a platform that cannot filter gets the filter step disabled with the reason.
+- **Fix: a vEdge, IOS-XR or ASA is no longer sent IOS-XE capture commands.** The capture-family
+  rules end in a bare-vendor fallback (`cisco` → IOS-XE). A device whose platform text names a
+  different same-vendor profile with no capture commands (Viptela vEdge, IOS-XR, ASA) is now refused
+  with `ErrNoPlatform` by both `Supports` and `For`; a device that reports only its vendor, or an
+  IOS-XE/Catalyst/ISR box, still captures. The registry's resolution golden is unchanged.
+- Docs: [Capture packets on a device](docs-portal/docs/security/packet-capture.md) (entry point,
+  numbered steps, what enables it, supported platforms), the API reference, and the December
+  release notes.
+
+#### Correlation — a BGP peer that never comes up can become a case (significance PR 5c, behind `CORR_SIGNIFICANCE`)
+- **The polled BGP check (`proactive.bgp.not_established`) is now promotable.** On a deployment with
+  `CORR_SIGNIFICANCE` on and the id listed in `CORR_PROACTIVE_LIVE`, a configured, enabled peer that
+  has stayed below Established for 5 minutes becomes ONE Problem, re-asserted every 5 minutes while it
+  holds and cleared when the session establishes. A peer cycling Idle ↔ Active is one case, never one
+  per flap. The trap, syslog and controller lanes keep the rule that only an established session going
+  down is a session failure. Off by default; nothing changes unless both settings are made.
+- **An operator's shutdown is not a stuck session (owner D8).** The engine now reads the
+  `bgpPeerAdminStatus` the collectors have sent since PR 5c-go: a peer the device reports
+  administratively stopped opens nothing, and a case already open clears. No admin status, or a stale
+  one, leaves the check as it was (fail-open). Tenant-keyed and bounded.
+- **A reload is given 10 minutes** (the restart grace the OSPF check already has) before a peer still
+  coming up counts as stuck.
+- **No root cause is claimed (owner decision 4):** these cases headline "undetermined" — a stuck peer is
+  a configuration ticket, not an RCA document. Each carries `never_established` for the ticket wording.
+- Engine version unchanged (3.13.0); the flag-off engine and both catalogs are byte-identical; with the
+  flag on the significance rules revision is 5.
+
+#### Protocol Monitoring — the BGP tab leads with your routers' own sessions (owner, 2026-12-09; PR 2 of 2)
+- **One full-width session table at the top of the BGP tab**, one row per (router, VRF, peer), worst
+  first: router, peer, peer AS, state, admin status, how long, last error, prefixes received,
+  changes in the window (and the last one), and the session's open case. It replaces the half-width
+  card that cut off Learned, Withdrawn and Last change. New read: `GET /api/protocols/bgp/sessions`
+  (same module, read path and §3a boundary as the OSPF/IS-IS routes).
+- **The state is the FSM state, by name.** Idle, Connect, Active, OpenSent, OpenConfirm and
+  Established are no longer folded into "Down". What the state means is the correlation engine's
+  rule (`bgp_session_not_established`): below Established is a fault only past the 300 s dwell and a
+  device's 600 s restart grace ("coming up" before that), and a peer an operator shut down
+  (BGP4-MIB `bgpPeerAdminStatus` = stop, owner D8) is "shut down — not a fault", never red.
+- **The reason is on the row**, not in a tooltip: the device's own NOTIFICATION line ("Hold time
+  expired (4/0)") from its syslog or trap, up to 7 days back; where the device stated none, the
+  usual causes of the state it is parked in. **How long** reads up to 7 days back ("down for 3d",
+  "up for 2h"); a flapping session shows its change count and how often it came up.
+- **Peers by name.** An iBGP peer on a loopback (or an eBGP peer on a link to one of your routers)
+  is named from your own routers' interface addresses or their polled address; the raw address
+  stays underneath. §3a: names come only from the caller's visible devices.
+- **Cases link per session** — the engine's `<device>:<peer>` case links to exactly that row; a
+  case on the router alone links only to the session whose own change event triggered it.
+  IPv6 peers (`edge-1:2001:db8::1`) now resolve too, on every protocol tab.
+- **Charts and layout.** The peer-state chart labels its axis "Idle … Established" on whole values;
+  the table wraps long VRFs, IPv6 peers and reasons so the tab never scrolls sideways at 1440 px.
+- **Not collected, said so.** Received prefixes exist only over gNMI (OpenConfig); accepted
+  (post-policy) prefixes are not collected on any lane, and the table says that once instead of
+  printing zeros. The BMP feed and your carriers stay in their own card (now "Who carries your
+  traffic"); the internet view below — RIPEstat, origin checks, paths, reserved addresses,
+  approved providers — is unchanged.
+
+#### Protocol Monitoring — OSPF and IS-IS pages read like the engine (owner, 2026-12-09; PR 1 of 2)
+- **An adjacency is down only where the correlation engine would call it down.** Each live row
+  carries the engine's own verdict (significance PR 5b / 5b.1): OSPF 2-Way is healthy unless the
+  collector's `device_ospf_nbr_adjacency_required` says Full is required, so two DROthers on a
+  broadcast segment are green, not red; a bad state inside the engine's 300 s dwell (or, for OSPF,
+  a device's 600 s restart grace) is *forming*, not down; a neighbour that dropped out of the live
+  table while its router still reports is *down* (gone). "Down N", the per-device roll-up and the
+  device health counts all use that rule, and Stability is scaled down by stuck adjacencies — a
+  router with a neighbour stuck in ExStart for a week no longer scores 100.
+- **Every row says how long.** "Below Full / Up since" reads up to 7 days back (beyond the page
+  window), so an adjacency stuck for days is never a blank; each row shows its router's uptime and
+  last reboot, and flags a reboot in the last day.
+- **Routers by name, both ends of a link in one row.** An OSPF neighbour address is named from the
+  caller's own interface addresses (IP-MIB), an IS-IS system-id from the LLDP/CDP link on the
+  adjacency's port; the raw id stays visible underneath. The two ends of a link are paired where
+  that evidence settles it (parallel links without port evidence stay unpaired, never guessed).
+  §3a: the name index holds only the caller's visible devices and the module re-checks each one.
+- **Cases link per neighbour.** The engine's adjacency entity (`<device>:<neighbour>`) links to
+  exactly that row; a case on the router alone links only to the neighbour whose own change event
+  triggered it or falls inside it.
+- **SPF runs are a rate** (runs per hour over the window, reset-aware); timestamps are human-readable;
+  OSPF timers show the interface name, not the `ospfIfTable` index; the state charts label whole
+  states by name ("Full", "2-Way") so the axis never repeats "3, 3, 2, 2"; long ids wrap, so no
+  sideways scroll at 1440 px; IS-IS Init and the OSPF stuck states hint at the usual causes. No
+  topology or graph view was added. The BGP tab is PR 2.
+
+#### Security — Go toolchain 1.26.11 → 1.26.12 (net/http advisories)
+- **The API, the mock NMS / ServiceNow images and the graphical installer now build on Go 1.26.12**,
+  which fixes three standard-library advisories govulncheck reported as reachable from our HTTP
+  clients and handlers (e.g. the egress transport and prober, NetBox discovery, the WebSocket
+  upgrade): **GO-2026-7049** / CVE-2026-97053 (`net/http`: an HTTPS-proxy HTTP/2 connection pooled
+  under the target's authority), **GO-2026-7051** / CVE-2026-97044 (`net/http`: excessive CPU in IDNA
+  processing) and **GO-2026-7052** / CVE-2026-97047 (`net/http/httputil`: excessive CPU in
+  `ReverseProxy` forwarding many trailers). Patch release; build-environment change only. The same
+  advisories also name `golang.org/x/net` < v0.64.0 (`idna`, `http2`); Correlix imports only its
+  `ipv4` and `icmp` packages, govulncheck reports no reachable x/net symbol, and the module stays at
+  v0.62.0. The `netops-api` compliance evaluation was re-run against the new build (PASS).
+
+#### Licensing — compliance records pruned to what ships (PQC clean-up)
+- **The source-offer pin table, the retained source archives and the licence reviews now describe
+  only what a Correlix image carries.** The nginx 1.27-era pins (`geoip`, `gettext` 0.22.5,
+  `libgcrypt`, `libgpg-error`, `libidn2`, `libunistring`), the Debian `hostname` / `libseccomp` /
+  `netbase` 6.5 / `base-files` 13.8 pins left from `netops-correlation`'s pre-Alpine base, 15
+  retained archives and 11 reviews (nginx 1.27.5 + four modules, `aom-libs`, `libjpeg-turbo`,
+  `libmd`, `xz-libs 5.6.3-r1`, both `Simple Launcher` spellings) are gone, checked against the
+  per-image manifests behind the committed inventory. The release bundle's `source-offer/` drops
+  from 35 artifacts to 25; the pins the `alpine:3.21` inherited-layer regression fixture still needs
+  stay and say so.
+- **`.python-rundeps` states its conclusion.** Its review now records `NONE` (no licence applies) —
+  it is a zero-file `apk --virtual` marker — and `verify-source-reviews.py` accepts `NONE` only
+  where the package's own apk record names no licence and installs no file. `verify-source-reviews.py`
+  now reports 19/19 passing, none needing a human; `.python-rundeps` was then signed on
+  the owner's instruction (2026-12-11), so all 19 reviews carry `owner_signoff: true`. The written offer names busybox's shipped r31 packaging.
+
+#### Front door — post-quantum hybrid key exchange (PQC PR B)
+- **The HTTPS front door now negotiates ML-KEM hybrid key exchange by default.** TLS 1.3 clients
+  that support it (current Chrome, Firefox, Edge, Safari, OpenSSL 3.5, Go 1.24+) get
+  `X25519MLKEM768` (or `SecP256r1MLKEM768` / `SecP384r1MLKEM1024`); every other client, TLS 1.2
+  included, negotiates X25519 / P-256 / P-384 exactly as before. Before this, a client offering only
+  `X25519MLKEM768` was refused with `handshake_failure`: nginx 1.27-alpine carried OpenSSL 3.3.
+- **`netops-nginx` and `netops-frontend` move to `nginx:1.30-alpine-slim` (OpenSSL 3.5).** Same nginx
+  build, without the dynamic-module packages no Correlix config loads: 21 apk packages instead of
+  75 in the edge image, and the compliance inventory for those images falls from 69 components to
+  22. Corresponding source re-pinned at the new build commits (distro-exact), which also discharges
+  five of `netops-correlation`'s recorded obligations; the `nginx 1.30.9-r1` licence review awaits
+  sign-off before a release.
+- **One opt-out, TAC only:** `TLS_PQ_KEX=deferred` in `.env` (the same variable the Go services read)
+  drops the hybrids at the next nginx start; any other value fails closed to hybrid and is logged.
+  Not a customer switch. The negotiated group is in every TLS access-log line (`kex=…`), and the
+  container logs its mode at start.
+- **`deploy-qualify.sh` Q12** handshakes the published 443: a hybrid-only client must get
+  `X25519MLKEM768` and classical / TLS 1.2 clients must still be served (hybrid leg ADVISORY while the
+  break-glass is set). `preflight-configs.sh` now validates the TLS front in both modes on the shipped
+  OpenSSL. `docs/runbooks/tls-mtls.md` §5a.
+
+#### Security — post-quantum hybrid key exchange on every Go TLS leg (PQC PR A)
+- **TLS 1.3 handshakes built through `tlsconfig` now offer ML-KEM hybrids** —
+  `X25519MLKEM768`, `SecP256r1MLKEM768` and `SecP384r1MLKEM1024` (the CNSA 2.0-aligned one) — ahead
+  of the classical `X25519`/P-256/P-384, which stay as the fallback (hybrid-preferred, not
+  hybrid-only). The explicit curve list had been switching off Go 1.26's default hybrids, so the API
+  listener, the API's store clients and LDAPS were classical-only. TLS 1.2 and non-PQ peers are
+  unaffected. FIPS 140-3 mode keeps all three hybrids (Go drops only `X25519`).
+- **Observable.** The api measures the groups its ClientHello really offers at startup and exports
+  `netops_tls_pq_kex_hybrid{mode}` (1 = hybrid offered); a classical-only box logs a WARN naming the
+  cause, including a `GODEBUG=tlsmlkem=0` that strips the hybrids beneath the policy.
+- **TAC-only break-glass `TLS_PQ_KEX=deferred`** for a peer that cannot take the hybrid ClientHello
+  (`docs/runbooks/tls-mtls.md` §5a). Not a customer setting; an unrecognised value is ignored with a
+  WARN and the hybrids stay on.
+
+#### Engine liveness follow-ups D1–D5 (owner decisions 2026-12-12, incident 2026-12-09)
+- **D1 — a 300 s intake progress deadline.** If the correlation engine's Kafka intake makes no
+  progress for `CORR_INTAKE_DEADLINE_S` (default 300; 0 disables) — no record handled, no fetch
+  round completed (an idle topic's successful empty polls count), no supervision round begun —
+  the engine logs `event=intake_progress_deadline`, dumps every thread and asyncio task and exits
+  **75**, so the restart policy restarts it. It runs on its own thread (a wedged event loop is
+  covered). A Kafka outage does not trip it: the supervisor's start/backoff loop is progress, and a
+  running consumer whose broker refuses TCP is deferred (`deferred_broker_unreachable`), not
+  exited. New series: `corr_intake_since_progress_seconds`, `corr_intake_deadline_seconds`,
+  `corr_intake_deadline_state{state}`, `corr_intake_deadline_deferred_total`; `/healthz` `intake`.
+- **D2 — `/healthz` stays 200 by design** (tracker 174); the deadline acts by exiting, not by the
+  probe. Documented in the liveness matrix.
+- **D3 — the external watchdog stays detect-only**: it never starts, restarts or stops a container;
+  now pinned by tests.
+- **D4 — reminders.** The watchdog re-pushes "NetOps STILL DOWN" every 30 min
+  (`WATCHDOG_REMIND_INTERVAL_S`) while a page-class problem stands, and pauses reminders while ntfy
+  refuses pushes (429 / failure: 5 min doubling to 2 h, or the server's `Retry-After`). The stack's
+  own delivery already repeats a still-firing page once per `VMALERT_WEBHOOK_COOLDOWN` (30 min);
+  that is now pinned by a test.
+- **D5 — aiokafka stays on 0.11.0** (the stray-cancel fix exists only in unreleased 0.16.0); the
+  pin carries its reason and a tripwire test fails any blind bump.
+- No evidence, RCA or ENGINE_SEMVER change. Runbooks: `docs/runbooks/engine-not-consuming.md`
+  §3.2.1–3.2.2, `docs/runbooks/engine-liveness-matrix.md`.
+
+#### Correlation engine — the Kafka intake can no longer die silently (incident 2026-12-09)
+- **A library's `CancelledError` is no longer taken for a shutdown.** aiokafka 0.11.0's
+  `Fetcher.close()` can raise a stray `CancelledError` into `consumer.stop()` after a connection
+  failure (fixed upstream only in 0.16.0). The engine's supervisor treated it as the shutdown and
+  ended: 2 h with 0 consumer-group members, no log line, `/healthz` 200. It now re-raises only a
+  cancellation that was requested of it (`Task.cancelling()`); anything else is a counted consumer
+  failure that restarts the round (`corr_consumer_stray_cancel_total{site}`).
+- **A loop task that ends while the engine is serving exits the process** (CRITICAL log naming
+  the task, every thread's stack on stderr, exit code 70) so Docker's restart policy restarts it.
+  A normal shutdown is unaffected.
+- **`kill -USR1 <engine pid>` dumps every thread and every asyncio task** for live forensics.
+- **`/healthz` `consumer_down_s` and `corr_consumer_down_seconds`**: how long the consumer has not
+  been running (0 while it runs). `/healthz` still always answers 200 (tracker 174).
+- No evidence, RCA or ENGINE_SEMVER change. Runbook: `docs/runbooks/engine-not-consuming.md` §3.2.1.
+
+#### Data Protection — every state is now true (owner, 2026-12-09)
+- **The restore test no longer fails good copies.** The OpenSearch probe compares only an index
+  dated BEFORE the snapshot day (today's daily index is still taking writes, so its live count
+  always "mismatched"); with nothing comparable the outcome is `not_comparable`, not a failure.
+  `VerifyResult.outcome` is `pass | mismatch | could_not_run | not_comparable` (`match` kept,
+  derived); a probe that could not run never counts as a failed restore test, and neither stamps
+  the failed-restore metric timestamp.
+- **Coverage rows carry closed state codes** the page words for itself: `copy_state`,
+  `verify_state`, `schedule_state`, `where`, plus per-store `components` on the bundle row
+  (ClickHouse tables shipped schema-only read **partial**) and fleet counts on device configs.
+- **"Off by choice"**: turning the daily backup off with a reason records who and when (from the
+  token); the rows read `off_by_choice` instead of five red rows for one decision.
+- **"On, but nothing runs it"**: the host appliers (stack watchdog, and the new
+  `scripts/backup-applier-tick.sh`) stamp `data/api/backup-applier.heartbeat.json`; no fresh
+  heartbeat reads `not_applied`. `install.py --backup-applier=yes|no` (also offered interactively,
+  default No) adds/removes the cron line; `install-correlix.sh uninstall` removes it. One applier
+  per host: whichever stamped the heartbeat in the last 3 minutes keeps the role.
+- **Device configurations carry their real capture date**, read from the version register (newest
+  success/failure, devices whose newest capture failed — tracker 247).
+- The hard-coded "outside jobs" list is gone (it was partly wrong); `external` stays an empty list.
+- **The page is rebuilt as a readable status page** (owner: "lots of drill failed and red text … it
+  looks so raw"): one headline (Protected / At risk / Not protected / Off by choice) with one
+  sentence and one button; three numbered setup steps while the appliance has never been backed
+  up; ONE three-row table (appliance backup with its stores as chips, log & event search copies,
+  device configurations) with last good copy · age against target · last test restore · where kept
+  · next step; fixed words and colours per state (red only for a real failure); restore points and
+  a grouped activity list behind disclosures; 14 px minimum. The measured bytes-on-disk section
+  moved to **Stack Health**; the tenant read-only banner (unreachable on a platform-only page) is
+  gone.
 
 ### 2026-10
 

@@ -51,8 +51,13 @@ NMS = os.path.join(PROJECT, "src", "backend", "nms")
 # cloud_vpn_tunnel_up now say the flag skips them, and probe_loss's D13 note names PR 4d.
 # PR 4d moved it (f1d9151b… -> 75c14975…: probe_loss's D13 note) and tracker 532 moved it
 # (rows security_alarm and security_login_failure added, controller_activity's evidence
-# text); both together, train 2026-12-06c: 5d92fee7….
-REGISTRY_DIGEST_PIN = "5838a873c78d1bd2057a5c32ea335b34c1ce445f8b3e942d21c6ce8bec4e38f9"
+# text); both together, train 2026-12-06c: 5d92fee7…. PR 5b moved it to 5838a873… (the
+# ospf_adjacency_not_full note). PR 5b.1 moved it (5838a873… -> 6c8cb84b…): the same note
+# now says 2-Way is bad where Full is required and the grace also reads sysUpTime.
+# PR 5c moved it (6c8cb84b… -> 7bb10ae2…): the bgp_session_not_established row's
+# prerequisite (bgpPeerAdminStatus is collected and gates the watch, D8) and note
+# (promotable on the polled lane, no template, owner decision 4).
+REGISTRY_DIGEST_PIN = "7bb10ae2b639b5e04645bce03de40b8c3abc4bfe4cd198faf37f2a4f0a7875a5"
 
 
 def _read(path: str) -> str:

@@ -70,7 +70,8 @@ A check emits only when ALL THREE hold (`is_live`):
 
 1. its id is in `PROMOTABLE`, a frozenset in this file that each per-check
    promotion PR extends by exactly one id — the code-review gate for "one at
-   a time". Empty in 5a; since 5b it holds the OSPF polled check.
+   a time". Empty in 5a; since 5b it holds the OSPF polled check, since 5c
+   the BGP polled check too.
 2. its id is in `CORR_PROACTIVE_LIVE` (comma/space separated check ids,
    default empty). A closed vocabulary: an unknown id or one not yet in
    `PROMOTABLE` stays shadow, is logged as an error at start-up and is counted
@@ -109,8 +110,43 @@ STANDING RE-ASSERT AND RESTART GRACE (significance PR 5b, owner D4 / D5)
   its dwell AND at least that long has passed since the last `device_restart`
   the engine saw for the device (`ProactiveMonitor.note_restart`, fed from
   `main.buffer_signal`, keyed (tenant, tenant-canonical device), LRU-bounded).
-  The grace gates the ONSET only; there is no engine-start grace. In 5b only the
-  OSPF polled check carries it (600 s); 5c's BGP check will.
+  The grace gates the ONSET only; there is no engine-start grace. The OSPF
+  polled check carries it since 5b (600 s), the BGP polled check since 5c.
+
+THE BGP POLLED CHECK (significance PR 5c, owner decisions 4 / D5 / D8)
+---------------------------------------------------------------------
+`proactive.bgp.not_established` is promotable since 5c: the one place a
+configured, enabled peer that has NEVER come up becomes a case (the trap,
+syslog and controller lanes keep the owner rule "only an established session
+going down is a session failure"). One case per peer, never one per flap: Idle,
+Connect, Active, OpenSent and OpenConfirm are all below ESTABLISHED, so a peer
+cycling Idle <-> Active holds ONE run — one onset, then the D4 re-asserts —
+and only ESTABLISHED ends it. It carries the 600 s restart grace (D5) and the
+admin gate (`ProactiveCheck.admin_gated`, D8): a peer the device reports
+administratively stopped (bgpPeerAdminStatus stop(1), `bgp_peer_admin.py`) opens
+no run. It gets NO signature (owner decision 4: a stuck peer is a Problem and a
+configuration ticket, never an RCA document), so its objects headline
+undetermined. Main stamps `attrs.never_established` (from the tracker-495
+memory) on its onset and standing signals for the ticket wording.
+
+UPTIME AND THE ADJACENCY ROLE (significance PR 5b.1, owner spec 2026-12-08)
+---------------------------------------------------------------------------
+The OSPF polled check fires only when the state is not Full AND has been below
+Full for the dwell (300 s) AND the device has been up for the grace (600 s) —
+the two timers run concurrently. Two context series, never scored, sharpen it:
+* `device_sysuptime` → `observe_uptime`: a device up for less than the longest
+  grace has just reloaded, so its boot instant is remembered as a restart
+  (basis "uptime") beside the `device_restart` signal path (basis "signal"),
+  which is untouched. A lost coldStart trap, or one sent before this process
+  started, no longer leaves a reloading box without its grace.
+* `device_ospf_nbr_adjacency_required` → `observe_role`: whether RFC 2328 §10.4
+  requires a FULL adjacency with this neighbour (a p2p / p2mp link, this router
+  or the neighbour is DR or BDR, or no DR elected — owner O2), decided by the
+  SNMP collector. `ProactiveCheck.ok_unless_metric` makes the check's 2-Way
+  `ok_values` bad exactly where the role is "required" (fresh within
+  ROLE_TTL_S). "not required", no role and a stale role leave 2-Way healthy
+  (owner O1); a run that fired on "required" is latched until Full or an
+  explicit "not required". EXSTART and the other states ignore the role.
 
 PROMOTION (per check, one at a time — see `PROMOTION` below)
 ------------------------------------------------------------
@@ -134,6 +170,7 @@ PROMOTION (per check, one at a time — see `PROMOTION` below)
 
 from __future__ import annotations
 
+import math
 import os
 import re
 from collections import OrderedDict, deque
@@ -191,6 +228,40 @@ DEFAULT_RESTART_GRACE_S = max(0.0, float(
 #: Bound on the (tenant, device) restart memory (§9). The device id comes off
 #: the wire, so the store is LRU-capped and evictions are counted.
 MAX_RESTARTS = max(1, int(os.environ.get("CORR_PROACTIVE_MAX_RESTARTS", "65536")))
+
+#: Significance PR 5b.1, part A: SNMPv2-MIB sysUpTime as the restart grace's
+#: second source. TimeTicks are hundredths of a second, an unsigned 32-bit
+#: counter: a value outside [0, 2^32) is not a TimeTicks and is refused. The
+#: counter wraps after ~497 days; a wrap reads as a reload and holds an onset
+#: for at most one grace (owner O4: accepted, pinned by a test).
+UPTIME_METRIC = "device_sysuptime"
+UPTIME_TICKS_PER_S = 100.0
+UPTIME_TICKS_LIMIT = 2 ** 32
+
+#: Significance PR 5b.1, part B: whether an OSPF neighbour needs a FULL
+#: adjacency (RFC 2328 §10.4), decided by the SNMP collector
+#: (collectors/ospf_adjacency.go): 1 required, 2 not required, absent = unknown.
+OSPF_ADJ_ROLE_METRIC = "device_ospf_nbr_adjacency_required"
+OSPF_ADJ_REQUIRED = 1.0
+OSPF_ADJ_NOT_REQUIRED = 2.0
+
+#: A role older (or newer) than this on the poll clock, relative to the state
+#: sample it qualifies, is STALE and reads as unknown. Fifteen polls at the 60 s
+#: default: a role walk that fails for a few polls keeps the last answer.
+ROLE_TTL_S = max(1.0, float(os.environ.get("CORR_PROACTIVE_ROLE_TTL_S", "900")))
+
+#: Bound on the (tenant, metric, entity) role memory (§9): the neighbour id
+#: comes off the wire. LRU-capped, evictions counted.
+MAX_ROLES = max(1, int(os.environ.get("CORR_PROACTIVE_MAX_ROLES", "100000")))
+
+#: How a 2-Way sample was judged against its role (the closed `outcome` label
+#: of corr_proactive_adjacency_role_total). `latched`: the role went unknown or
+#: stale during a run that had fired on "required", which therefore stands.
+ROLE_OUTCOMES: tuple[str, ...] = ("required", "not_required", "unknown", "stale", "latched")
+
+#: Where a remembered restart came from (the `basis` label of
+#: corr_proactive_restarts_noted_total).
+RESTART_BASES: tuple[str, ...] = ("signal", "uptime")
 
 #: Bound on distinct watches held in memory (§9: all queues bounded). A watch
 #: key contains a device id and a peer address, both of which come off the
@@ -258,12 +329,30 @@ class ProactiveCheck:
     #: nor hold a run. OSPF 2-Way is the case (C21): `< FULL` is permanently
     #: true between two DROthers, and RFC 2328 §10.4 makes that the steady state.
     ok_values: tuple[float, ...] = ()
+    #: Significance PR 5b.1: the context metric that can REVOKE `ok_values` for
+    #: one entity. While the monitor holds a fresh "required" (1) for the
+    #: watch's (tenant, entity), a value in `ok_values` is bad; "not required"
+    #: (2), no role or a stale one leave it ok (owner O1) — except that a run
+    #: which fired on "required" is latched until Full or an explicit "not
+    #: required". "" = `ok_values` are unconditional.
+    ok_unless_metric: str = ""
+    #: Significance PR 5c (owner D8): the check honours the device's own
+    #: administrative statement for the entity. While the caller reports the
+    #: entity administratively stopped (`observe_metric(admin_stopped=True)`,
+    #: main reads `bgp_peer_admin.BgpPeerAdmin`), a sample is NEVER bad: an
+    #: operator-stopped peer opens no run, holds none, and a fired run clears.
+    #: No admin statement = the check reads as before (fail-open).
+    admin_gated: bool = False
 
     def __post_init__(self) -> None:
         if self.bad_when not in ("below", "at_or_above", "negative"):
             raise ValueError(f"{self.check_id}: unknown bad_when {self.bad_when!r}")
         if self.restart_grace_s < 0:
             raise ValueError(f"{self.check_id}: negative restart_grace_s")
+        if self.ok_unless_metric and (not self.ok_values or self.lane != "metric"):
+            raise ValueError(f"{self.check_id}: ok_unless_metric needs ok_values on the metric lane")
+        if self.admin_gated and self.lane != "metric":
+            raise ValueError(f"{self.check_id}: admin_gated is a polled-lane property")
 
     def bad(self, value: float) -> bool:
         """Is this observation the condition the check watches for? Total by
@@ -313,6 +402,12 @@ CHECKS: tuple[ProactiveCheck, ...] = (
         severity=Severity.HIGH,
         bad_when="below",
         threshold=float(BGP_STATE_ESTABLISHED),
+        # D5 (significance PR 5c): a reload drops every session; give it time to
+        # come back before a peer still below ESTABLISHED is "stuck".
+        restart_grace_s=DEFAULT_RESTART_GRACE_S,
+        # D8 (PR 5c-go + 5c): a peer the device reports administratively stopped
+        # (bgpPeerAdminStatus stop(1)) is an operator's choice, never stuck.
+        admin_gated=True,
         operator_phrase=(
             "This BGP peer has stayed below ESTABLISHED for the whole window — "
             "it is not flapping, it is not coming up. Check whether the peer is "
@@ -378,8 +473,11 @@ CHECKS: tuple[ProactiveCheck, ...] = (
         severity=Severity.HIGH,
         bad_when="below",
         threshold=float(OSPF_NBR_STATE_FULL),
-        # C21: 2-Way is the DROther steady state, never "stuck" (RFC 2328 §10.4).
+        # C21: 2-Way is the DROther steady state, never "stuck" (RFC 2328 §10.4)
+        # — unless the collector says this neighbour needs Full (PR 5b.1: a p2p
+        # link, this router or the neighbour is DR/BDR, or no DR elected, O2).
         ok_values=(float(OSPF_NBR_STATE_TWO_WAY),),
+        ok_unless_metric=OSPF_ADJ_ROLE_METRIC,
         # D5: a reload drops every adjacency; give it time to re-form.
         restart_grace_s=DEFAULT_RESTART_GRACE_S,
         operator_phrase=(
@@ -482,7 +580,13 @@ REASSERTS: dict[str, int] = {c.check_id: 0 for c in CHECKS}
 #: registration, flag-on template and `SIGNIFICANCE_RULES_REV` move. Empty in
 #: 5a; 5b (rules rev 4) promotes the OSPF polled check — the lane that owns
 #: `ospf_adjacency_not_full` (D7), with 2-Way never bad and a restart grace.
-PROMOTABLE: frozenset[str] = frozenset({"proactive.ospf.nbr_state_not_full"})
+#: 5c (rules rev 5) promotes the BGP polled check — the lane that owns
+#: `bgp_session_not_established` (D7; the syslog twin stays shadow), with a
+#: restart grace and the admin-status gate, and NO template (owner decision 4).
+PROMOTABLE: frozenset[str] = frozenset({
+    "proactive.bgp.not_established",
+    "proactive.ospf.nbr_state_not_full",
+})
 
 #: The kinds a promotable check emits — exactly the A4 kinds registered with
 #: the producer contract (`producers.EMITTED_KINDS`, `confirmability`,
@@ -494,6 +598,14 @@ PROMOTABLE_KINDS: frozenset[str] = frozenset(CHECK_BY_ID[c].kind for c in PROMOT
 #: only for these, so the grace costs nothing on any other sample.
 GRACE_TRIGGERS: frozenset[str] = frozenset(
     c.trigger for c in CHECKS if c.lane == "metric" and c.restart_grace_s > 0)
+
+#: The longest restart grace any check carries (PR 5b.1): a sysUpTime below it
+#: is a reload worth remembering; at or above it nothing is noted, because no
+#: check's grace could still be running.
+MAX_RESTART_GRACE_S: float = max((c.restart_grace_s for c in CHECKS), default=0.0)
+
+#: The context metrics a check's `ok_unless_metric` names (PR 5b.1).
+ROLE_METRICS: frozenset[str] = frozenset(c.ok_unless_metric for c in CHECKS if c.ok_unless_metric)
 
 #: Condition 2 of 3: the operator's request, by check id.
 LIVE_ENV = "CORR_PROACTIVE_LIVE"
@@ -727,6 +839,10 @@ class _Watch:
     last_emit: datetime | None = None
     #: D5: the tenant-canonical device the restart grace is looked up under.
     device: str = ""
+    #: PR 5b.1: an `ok_values` sample of this run was judged bad because its
+    #: role said "required". A FIRED run so marked is latched: a role that goes
+    #: unknown or stale does not clear it (only Full or "not required" does).
+    role_required: bool = False
 
 
 class ProactiveMonitor:
@@ -740,7 +856,9 @@ class ProactiveMonitor:
 
     def __init__(self, *, max_watches: int = MAX_WATCHES,
                  stale_after_s: float = STALE_AFTER_S,
-                 max_restarts: int = MAX_RESTARTS) -> None:
+                 max_restarts: int = MAX_RESTARTS,
+                 max_roles: int = MAX_ROLES,
+                 role_ttl_s: float = ROLE_TTL_S) -> None:
         self._watches: OrderedDict[tuple[str, str, str], _Watch] = OrderedDict()
         self._max = max(1, int(max_watches))
         self._stale = timedelta(seconds=max(1.0, float(stale_after_s)))
@@ -752,6 +870,23 @@ class ProactiveMonitor:
         self.restarts_evicted = 0
         #: Onset evaluations a restart grace held back (counted per hold).
         self.grace_held = 0
+        #: PR 5b.1: restarts recorded, by where they came from (a
+        #: `device_restart` signal, or a sysUpTime below the grace), and
+        #: sysUpTime samples refused as not a TimeTicks.
+        self.restarts_noted: dict[str, int] = {b: 0 for b in RESTART_BASES}
+        self.uptime_rejected = 0
+        #: PR 5b.1: the latest role per (tenant, role metric, entity) with its
+        #: poll time. Per monitor, LRU-bounded, evictions counted (§9, §3a).
+        self._roles: OrderedDict[tuple[str, str, str], tuple[float, datetime]] = OrderedDict()
+        self._max_roles = max(1, int(max_roles))
+        self._role_ttl = timedelta(seconds=max(1.0, float(role_ttl_s)))
+        self.roles_evicted = 0
+        self.roles_rejected = 0
+        #: How each `ok_values` sample was judged against its role.
+        self.role_outcomes: dict[str, int] = {o: 0 for o in ROLE_OUTCOMES}
+        #: PR 5c (D8): samples of an `admin_gated` check read as healthy because
+        #: the caller reported the entity administratively stopped.
+        self.admin_held = 0
         #: C24: named shadow firings since the last drain, bounded. Per monitor
         #: (not module state), so two monitors never see each other's hits.
         self.shadow_fired: deque[ShadowHit] = deque(maxlen=SHADOW_FIRED_MAX)
@@ -777,15 +912,27 @@ class ProactiveMonitor:
         self._restarts.clear()
         self.restarts_evicted = 0
         self.grace_held = 0
+        self.restarts_noted = {b: 0 for b in RESTART_BASES}
+        self.uptime_rejected = 0
+        self._roles.clear()
+        self.roles_evicted = 0
+        self.roles_rejected = 0
+        self.role_outcomes = {o: 0 for o in ROLE_OUTCOMES}
+        self.admin_held = 0
 
     # -- restart memory (owner D5, significance PR 5b) ------------------------
-    def note_restart(self, *, tenant: str, device: str, ts: datetime) -> None:
+    def note_restart(self, *, tenant: str, device: str, ts: datetime,
+                     basis: str = "signal") -> None:
         """Remember a `device_restart` for (tenant, device). `device` is the
         tenant-canonical id (main resolves it through the tenant's own
         resolver, the same call the resource dwell uses). Keeps the LATEST
-        restart, so a redelivered or out-of-order older one changes nothing."""
+        restart, so a redelivered or out-of-order older one changes nothing.
+        `basis` (PR 5b.1): "signal" (the trap / syslog / controller
+        `device_restart`) or "uptime" (`observe_uptime`)."""
         if not device or ts.tzinfo is None:
             return
+        if basis in self.restarts_noted:
+            self.restarts_noted[basis] += 1
         key = (tenant, device)
         prev = self._restarts.get(key)
         if prev is not None:
@@ -804,6 +951,108 @@ class ProactiveMonitor:
     def restarts_held(self) -> int:
         """Distinct (tenant, device) restarts held (a gauge)."""
         return len(self._restarts)
+
+    # -- context inputs (significance PR 5b.1) --------------------------------
+    def observe_uptime(self, *, tenant: str, device: str, ticks: object,
+                       ts: datetime) -> bool:
+        """A `device_sysuptime` sample (SNMPv2-MIB sysUpTime, TimeTicks) for
+        (tenant, tenant-canonical device) — the key `note_restart` and the
+        polled watch's grace lookup share. A device up for less than the longest
+        restart grace has just reloaded: its boot instant (`ts` − uptime) is
+        remembered as a restart, so the grace holds even when the coldStart /
+        warmStart trap never arrived (lost, filtered, or sent before the engine
+        started). The trap path is untouched; the latest instant wins.
+
+        Returns True when a restart was noted. A value that is not a TimeTicks
+        (bool, non-numeric, not finite, outside [0, 2^32)) or a naive / missing
+        key is refused and counted, never guessed at. Owner O3: an SNMP agent
+        restart resets sysUpTime too and holds an onset for at most one grace."""
+        if (isinstance(ticks, bool) or not isinstance(ticks, (int, float))
+                or not math.isfinite(ticks) or ticks < 0 or ticks >= UPTIME_TICKS_LIMIT
+                or not device or ts.tzinfo is None):
+            self.uptime_rejected += 1
+            return False
+        uptime_s = float(ticks) / UPTIME_TICKS_PER_S
+        if MAX_RESTART_GRACE_S <= 0 or uptime_s >= MAX_RESTART_GRACE_S:
+            return False
+        self.note_restart(tenant=tenant, device=device,
+                          ts=ts - timedelta(seconds=uptime_s), basis="uptime")
+        return True
+
+    def observe_role(self, *, tenant: str, entity_id: str, metric: str,
+                     value: object, ts: datetime) -> bool:
+        """A role sample (`device_ospf_nbr_adjacency_required`: 1 required,
+        2 not required) for the watch entity it qualifies — the SAME
+        (tenant, entity) the state sample's watch is keyed by, because main
+        routes both through the same identity and canonicalisation. Keeps the
+        latest by poll time (an older sample changes nothing). Anything but
+        exactly 1 or 2, a metric no check names, or a naive time is refused and
+        counted. Returns True when stored."""
+        if (metric not in ROLE_METRICS or isinstance(value, bool)
+                or not isinstance(value, (int, float))
+                or value not in (OSPF_ADJ_REQUIRED, OSPF_ADJ_NOT_REQUIRED)
+                or not entity_id or ts.tzinfo is None):
+            self.roles_rejected += 1
+            return False
+        key = (tenant, metric, entity_id)
+        prev = self._roles.get(key)
+        if prev is not None:
+            self._roles.move_to_end(key)
+            if ts < prev[1]:
+                return False
+        self._roles[key] = (float(value), ts)
+        while len(self._roles) > self._max_roles:
+            self._roles.popitem(last=False)
+            self.roles_evicted += 1
+        return True
+
+    def roles_held(self) -> int:
+        """Distinct (tenant, metric, entity) roles held (a gauge)."""
+        return len(self._roles)
+
+    def role_of(self, tenant: str, metric: str, entity_id: str) -> tuple[float, datetime] | None:
+        """The latest role held for (tenant, metric, entity), or None."""
+        return self._roles.get((tenant, metric, entity_id))
+
+    def _role_outcome(self, check: ProactiveCheck, tenant: str, entity_id: str,
+                      ts: datetime) -> str:
+        r = self._roles.get((tenant, check.ok_unless_metric, entity_id))
+        if r is None:
+            return "unknown"
+        value, rts = r
+        if abs(ts - rts) > self._role_ttl:
+            return "stale"
+        return "required" if value == OSPF_ADJ_REQUIRED else "not_required"
+
+    def _bad(self, check: ProactiveCheck, tenant: str, entity_id: str,
+             value: float, ts: datetime, w: _Watch, admin_stopped: bool = False) -> bool:
+        """`check.bad(value)`, with `ok_unless_metric` applied (PR 5b.1): an
+        `ok_values` sample is bad only where its role says "required"; "not
+        required" and an unknown / stale role keep it ok (owner O1), except a
+        FIRED run already marked "required", which stays bad (latched) until
+        Full or an explicit "not required". States outside `ok_values` ignore
+        the role entirely (EXSTART is stuck whatever the segment).
+
+        PR 5c (D8): an `admin_gated` check's sample is never bad while the
+        caller reports the entity administratively stopped — first, before any
+        other reading: an operator's stop is not a stuck session."""
+        if admin_stopped and check.admin_gated:
+            self.admin_held += 1
+            return False
+        if not check.ok_unless_metric or value not in check.ok_values:
+            return check.bad(value)
+        outcome = self._role_outcome(check, tenant, entity_id, ts)
+        if outcome == "required":
+            w.role_required = True
+            bad = True
+        elif outcome == "not_required":
+            bad = False
+        elif w.fired and w.role_required:
+            outcome, bad = "latched", True
+        else:
+            bad = False
+        self.role_outcomes[outcome] += 1
+        return bad
 
     def _in_grace(self, check: ProactiveCheck, tenant: str, w: _Watch,
                   *at: datetime) -> bool:
@@ -833,9 +1082,15 @@ class ProactiveMonitor:
         self, *, tenant: str, entity_id: str, metric: str, value: float,
         ts: datetime, observer_id: str, tokens: tuple[str, ...] = (),
         peer: str = "", index: str = "", device: str = "",
+        admin_stopped: bool = False,
     ) -> tuple[ProactiveEvent, ...]:
         """A canonical metric sample. Returns the events the caller may act on
         — EMPTY for every shadow check, whose firing is counted and dropped.
+
+        `admin_stopped` (PR 5c, D8): the device reports this entity
+        administratively stopped (main: `bgp_peer_admin.BgpPeerAdmin.stopped`,
+        fresh, same tenant and entity). An `admin_gated` check reads the sample
+        as healthy; every other check ignores it. False = no statement (fail-open).
 
         `index` (tracker 522): the row of a multi-index series
         (`episodes.series_index`: a core, sensor or pool). Each row keeps its
@@ -852,9 +1107,11 @@ class ProactiveMonitor:
         if index:
             return self._advance(checks, tenant, f"{entity_id}[{index}]", value, ts,
                                  observer_id, tokens, peer, metric,
-                                 report_entity=entity_id, device=dev)
+                                 report_entity=entity_id, device=dev,
+                                 admin_stopped=admin_stopped)
         return self._advance(checks, tenant, entity_id, value, ts,
-                             observer_id, tokens, peer, metric, device=dev)
+                             observer_id, tokens, peer, metric, device=dev,
+                             admin_stopped=admin_stopped)
 
     def observe_signal(
         self, *, tenant: str, entity_id: str, kind: str, state: str,
@@ -962,6 +1219,7 @@ class ProactiveMonitor:
         value: float, ts: datetime, observer_id: str,
         tokens: tuple[str, ...], peer: str, metric: str,
         report_entity: str | None = None, device: str = "",
+        admin_stopped: bool = False,
     ) -> tuple[ProactiveEvent, ...]:
         out: list[ProactiveEvent] = []
         for check in checks:
@@ -989,7 +1247,7 @@ class ProactiveMonitor:
             w.peer = peer or w.peer
             w.entity_id = report_entity or entity_id
             w.device = device or w.device
-            if not check.bad(value):
+            if not self._bad(check, tenant, entity_id, value, ts, w, admin_stopped):
                 if w.fired:
                     ev = self._event("clear", check, key, w, 0.0, ts,
                                      report_entity=report_entity)
@@ -999,6 +1257,7 @@ class ProactiveMonitor:
                 w.fired = False
                 w.armed_at = None
                 w.last_emit = None
+                w.role_required = False
                 continue
             if w.since is None:
                 w.since = ts
@@ -1081,8 +1340,15 @@ class ProactiveMonitor:
         )
 
 
-def proactive_signal(ev: ProactiveEvent) -> Signal:
+def proactive_signal(ev: ProactiveEvent,
+                     extra_attrs: Mapping[str, object] | None = None) -> Signal:
     """ProactiveEvent → canonical Signal row.
+
+    `extra_attrs` (PR 5c): annotations the caller knows and this pure module
+    does not — main stamps `never_established` on the BGP polled check's open
+    signals from the tracker-495 memory. Never a clause key, never identity:
+    `native_id` and `signal_id` do not read attrs, and a key here cannot
+    overwrite one the check itself writes.
 
     Only ever reached for a LIVE check (`is_live`) — the monitor returns no
     event for a shadow one — but it ships now, and is tested now against a
@@ -1118,6 +1384,8 @@ def proactive_signal(ev: ProactiveEvent) -> Signal:
         attrs["peer"] = ev.peer
     if ev.clear_ts is not None:
         attrs["clear_ts"] = ev.clear_ts.isoformat()
+    for k, v in (extra_attrs or {}).items():
+        attrs.setdefault(k, v)
     if ev.phase in ("onset", "standing"):
         ts = ev.fired_ts or ev.onset_ts
     else:
@@ -1189,7 +1457,9 @@ def reset_counters() -> None:
 # belonging to the check being promoted into the FLAG-ON catalog only
 # (`catalog.apply_significance_catalog`), capped below CONFIRMED; no golden is
 # re-frozen. Some checks get none: the BGP template stays out by owner decision
-# 4 (a stuck peer is a configuration ticket, not an RCA headline).
+# 4 (a stuck peer is a configuration ticket, not an RCA headline) — the BGP
+# polled check is PROMOTABLE since PR 5c and `sig.ent.wan-edge.bgp-session-stuck`
+# below is deliberately still NOT installed in either catalog.
 #
 # Promoted so far: `sig.ent.access.ospf-adjacency-stuck` (significance PR 5b)
 # MOVED to `catalog.SIGNIFICANCE_TEMPLATES` — it lives there now, capped below
@@ -1323,9 +1593,14 @@ PROMOTION: Mapping[str, str] = {
         "Polled lane, numeric contract (bgpPeerState), no noise-pool overlap. "
         "Starved until significance PR 5a: the tracker-495 admission returned "
         "before A4 for a never-established peer, which is exactly the peer "
-        "this check exists for. Promote (5c) only after a week of named shadow "
-        "hits shows the known stuck peers and nothing else, and when the "
-        "restart grace and admin-status questions are decided by the owner.",
+        "this check exists for. PROMOTABLE since significance PR 5c, as the ONE "
+        "lane that owns bgp_session_not_established (D7; the syslog twin stays "
+        "shadow): a 600 s restart grace (D5) and the admin gate — a peer the "
+        "device reports administratively stopped opens nothing (D8, "
+        "bgpPeerAdminStatus since 5c-go). No template (owner decision 4): a "
+        "Problem headlined undetermined, a configuration ticket in PR 6. Live by "
+        "default only after the PR 5 plan's acceptance gates (shadow hits = the "
+        "known stuck peers, lab injection, 7 days live).",
     "proactive.bgp.adjacency_down_persisting":
         "Syslog-driven, so it depends on the sweep AND on receiving the "
         "recovery line. Promote only after the metric check above is live and "
@@ -1350,7 +1625,9 @@ PROMOTION: Mapping[str, str] = {
         "proactive.ospf.adjacency_not_full on a different entity "
         "(device:neighbour vs device), so the syslog twin stays shadow rather "
         "than count one stuck adjacency twice. 2-Way is a stable state between "
-        "DROthers and never counts as bad (ok_values, C21); a device restart "
+        "DROthers and counts as bad only where the collector says Full is "
+        "required (ok_values + ok_unless_metric, C21 / PR 5b.1); a device "
+        "restart — a device_restart signal or a sysUpTime below the grace — "
         "holds the onset for 600 s (D5). Live by default only after the PR 5 "
         "plan's acceptance gates (lab fault injection, 7 days live).",
     "proactive.isis.adjacency_not_up":

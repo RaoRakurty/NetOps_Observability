@@ -5,6 +5,7 @@ package pcap
 
 import (
 	"fmt"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -100,6 +101,9 @@ type PlatformCommands struct {
 	// a pcap-style filter. FALSE means a filtered request is REFUSED, not
 	// silently widened.
 	SupportsFilter bool
+	// DisplayName is the operator-facing platform label from the profile that
+	// owns the commands ("Cisco IOS-XE"); the key when the profile names none.
+	DisplayName string
 	// Render builds the command set. It is a closure rather than a raw template
 	// so the compilation of a profile's templates happens ONCE, at table
 	// construction, and rendering at capture time cannot fail on a template
@@ -121,6 +125,26 @@ type CommandTable interface {
 	Supports(platform string) (key string, supportsFilter bool, ok bool)
 }
 
+// PlatformCatalog is the OPTIONAL operator-facing description of a command
+// table: which platforms can capture at all, by their profile display names.
+// The console reads it (through the list response's `capability`) so the
+// per-interface "Capture packets" action is offered only where a capture
+// command set exists — never a button that can only fail — without the UI
+// hard-coding a vendor list that would drift from the profiles.
+type PlatformCatalog interface {
+	// DisplayName is the label of a supported capture-family key; "" if the key
+	// has no command set.
+	DisplayName(key string) string
+	// SupportedPlatforms lists the display names of every platform with a
+	// capture command set, sorted.
+	SupportedPlatforms() []string
+	// DevicePlatformName is the profile display name a device's free-form
+	// platform text resolves to ("Cisco SD-WAN vEdge (Viptela OS)"), or "" when
+	// no profile OF THE DEVICE'S OWN VENDOR recognises it. It names the platform
+	// in an "unavailable" reason; it never decides capability (Supports does).
+	DevicePlatformName(vendor, platform string) string
+}
+
 // ── the shipped, registry-backed table ──────────────────────────────────────
 
 // This package no longer carries a family table at all. The capture-family key
@@ -140,6 +164,10 @@ type profileTable struct {
 	// directory's rules, not by the shipped ones.
 	reg       *vendorprofile.Registry
 	platforms map[string]PlatformCommands
+	// capturing holds the profile ids that own a family WITH commands.
+	capturing map[string]bool
+	// vendorOf is family key → the vendor id of the profile that owns it.
+	vendorOf map[string]string
 }
 
 // NewProfileCommandTable returns the SHIPPED table: the capture families above,
@@ -171,7 +199,7 @@ func NewCommandTableFrom(reg *vendorprofile.Registry) (CommandTable, error) {
 		return nil, fmt.Errorf("pcap: a command table needs a vendor profile registry")
 	}
 	families := reg.PcapFamilies()
-	t := &profileTable{reg: reg, platforms: make(map[string]PlatformCommands, len(families))}
+	t := &profileTable{reg: reg, platforms: make(map[string]PlatformCommands, len(families)), capturing: map[string]bool{}, vendorOf: map[string]string{}}
 	for key, id := range families {
 		capture, err := reg.CaptureFor(id)
 		if err != nil || !capture.HasPcapCommands() {
@@ -187,7 +215,15 @@ func NewCommandTableFrom(reg *vendorprofile.Registry) (CommandTable, error) {
 		if err != nil {
 			return nil, err
 		}
+		pc.DisplayName = key
+		if prof, ok := reg.Lookup(id); ok {
+			if name := strings.TrimSpace(prof.DisplayName); name != "" {
+				pc.DisplayName = name
+			}
+			t.vendorOf[key] = prof.Vendor
+		}
 		t.platforms[key] = pc
+		t.capturing[id] = true
 	}
 	return t, nil
 }
@@ -234,26 +270,93 @@ func compilePlatform(key, id string, capture vendorprofile.Capture) (PlatformCom
 
 // Supports implements CommandTable.
 func (t *profileTable) Supports(platform string) (string, bool, bool) {
-	key, ok := t.reg.PcapFamilyForPlatform(platform)
+	pc, ok := t.resolve(platform)
 	if !ok {
 		return "", false, false
+	}
+	return pc.Key, pc.SupportsFilter, true
+}
+
+// resolve is the ONE platform → command-set answer Supports and For share, so
+// the capability the console is shown and the commands a capture runs cannot
+// disagree.
+func (t *profileTable) resolve(platform string) (PlatformCommands, bool) {
+	key, ok := t.reg.PcapFamilyForPlatform(platform)
+	if !ok {
+		return PlatformCommands{}, false
 	}
 	pc, ok := t.platforms[key]
 	if !ok {
 		// A family this package can NAME but whose profile establishes no
 		// capture commands. Refused, never guessed.
-		return "", false, false
+		return PlatformCommands{}, false
 	}
-	return key, pc.SupportsFilter, true
+	if t.namesAnotherPlatform(platform, key) {
+		return PlatformCommands{}, false
+	}
+	return pc, true
+}
+
+// namesAnotherPlatform reports whether the device's platform text NAMES a
+// specific platform profile that carries no capture commands of its own.
+//
+// The family rules end in a bare-vendor fallback ("cisco" → IOS-XE). That
+// fallback is right for a device that reports only its vendor, and wrong for one
+// whose platform text names a different platform of that vendor — Cisco SD-WAN
+// vEdge (Viptela OS), IOS-XR, ASA: those would be sent IOS-XE `monitor capture`
+// commands their CLI does not have (owner, 2026-12-12: capture differs from
+// device to device). The vendor's generic profile — the one its bare name
+// resolves to — keeps the fallback, so a "cisco C8000V" still captures.
+//
+// Only a profile of the SAME vendor as the family can contradict it: the
+// platform matcher is a substring table, and a foreign vendor's substring
+// ("someos" contains "eos") is not evidence about this device.
+func (t *profileTable) namesAnotherPlatform(platform, key string) bool {
+	prof, ok := t.reg.ProfileForPlatformText(platform)
+	if !ok || t.capturing[prof.ID] || prof.Vendor == "" || prof.Vendor != t.vendorOf[key] {
+		return false
+	}
+	if generic, ok := t.reg.ProfileForPlatformText(prof.Vendor); ok && generic.ID == prof.ID {
+		return false
+	}
+	return true
+}
+
+// DisplayName implements PlatformCatalog.
+func (t *profileTable) DisplayName(key string) string {
+	if pc, ok := t.platforms[key]; ok {
+		return pc.DisplayName
+	}
+	return ""
+}
+
+// SupportedPlatforms implements PlatformCatalog.
+func (t *profileTable) SupportedPlatforms() []string {
+	out := make([]string, 0, len(t.platforms))
+	for _, pc := range t.platforms {
+		out = append(out, pc.DisplayName)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// DevicePlatformName implements PlatformCatalog.
+func (t *profileTable) DevicePlatformName(vendor, platform string) string {
+	prof, ok := t.reg.ProfileForPlatformText(platform)
+	if !ok || prof.Vendor == "" {
+		return ""
+	}
+	// The substring matcher can land on a foreign vendor's profile; only a
+	// profile of the device's own vendor may name it.
+	if id, known := t.reg.InventoryVendorID(vendor); !known || id != prof.Vendor {
+		return ""
+	}
+	return strings.TrimSpace(prof.DisplayName)
 }
 
 // For implements CommandTable.
 func (t *profileTable) For(platform string, req CommandRequest) (CommandSet, error) {
-	key, ok := t.reg.PcapFamilyForPlatform(platform)
-	if !ok {
-		return CommandSet{}, ErrNoPlatform
-	}
-	pc, ok := t.platforms[key]
+	pc, ok := t.resolve(platform)
 	if !ok {
 		return CommandSet{}, ErrNoPlatform
 	}

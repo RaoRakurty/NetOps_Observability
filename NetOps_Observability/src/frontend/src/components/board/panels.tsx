@@ -186,8 +186,11 @@ export function useMetricRange(query: string, minutes: number, pointsPerWindow =
 }
 
 // ── MetricLine — timeseries ──────────────────────────────────────────────────
-export function MetricLine({ title, query, minutes, fmtY, height = 240, labelKeys, stepped = false, dataKind = "metrics" }: {
+export function MetricLine({ title, query, minutes, fmtY, height = 240, labelKeys, stepped = false, dataKind = "metrics", integerY = false }: {
   title: string; query: string; minutes: number; fmtY: (n: number) => string; height?: number; labelKeys?: string[]; stepped?: boolean; dataKind?: DataKind;
+  /** The series is a count or an enumerated state: ticks only on whole numbers,
+   *  so a 1..3 range never reads "3, 3, 2, 2, 1, 1" (fractional ticks rounded). */
+  integerY?: boolean;
 }) {
   const { series, err } = useMetricRange(query, minutes);
   const names = useDeviceNames();
@@ -209,7 +212,7 @@ export function MetricLine({ title, query, minutes, fmtY, height = 240, labelKey
             // clipped regardless of width, and the last x-tick isn't cut (#71 ⑧).
             grid: { left: 6, right: 16, top: series.length > 1 ? 30 : 12, bottom: 6, containLabel: true },
             xAxis: { type: "time", ...axisStyle, ...timeAxisTicks() },
-            yAxis: { type: "value", ...axisStyle, axisLabel: { ...(axisStyle as any).axisLabel, formatter: (v: number) => fmtY(v) } },
+            yAxis: { type: "value", ...axisStyle, ...(integerY ? { minInterval: 1 } : {}), axisLabel: { ...(axisStyle as any).axisLabel, formatter: (v: number) => fmtY(v) } },
             series: series.slice(0, 14).map((s, i) => {
               // single-series → colour by what the metric MEANS (consistent app-wide);
               // multi-series → the distinct categorical palette.

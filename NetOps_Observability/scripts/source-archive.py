@@ -7,11 +7,10 @@
 WHY THIS EXISTS
 ---------------
 `scripts/make-installer.sh write_source_offer()` mirrors every GPL/LGPL
-corresponding-source tarball into each release bundle. Twenty-six of those
-artifacts are RETAINED in git (`compliance/corresponding-sources/`); nine large
-ones — busybox, syslog-ng, gettext, libgcrypt, libgpg-error, libidn2,
-libunistring, musl and libseccomp's `.orig` — are FETCHED PER RELEASE from their
-pinned upstream URL. That is a checksum-verified acquisition, and it is not
+corresponding-source tarball into each release bundle. Twenty of those
+artifacts are RETAINED in git (`compliance/corresponding-sources/`); five large
+ones — busybox, syslog-ng, gettext and musl (two versions) — are FETCHED PER
+RELEASE from their pinned upstream URL. That is a checksum-verified acquisition, and it is not
 retention:
 
     An upstream URL is PROVENANCE. It is not a long-term compliance record.

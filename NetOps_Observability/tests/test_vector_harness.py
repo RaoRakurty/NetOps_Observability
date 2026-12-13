@@ -180,12 +180,12 @@ def test_the_race_is_retried_once_and_loudly(monkeypatch, tmp_path):
     monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
     r = FakeRunner((78, PIM_RACE), (0, PASS))
     with pytest.warns(vh.VectorHarnessRaceRetry, match=r"PIM is 103.*24695"):
-        run = vh.run_vector_test(CMD, label="router parse-trace", timeout=60, runner=r)
+        run = vh.run_vector_test(CMD, label="router flows-decode", timeout=60, runner=r)
     assert len(r.calls) == 2 and r.calls[0] == r.calls[1] == CMD
     assert run.retried and run.final.returncode == 0
     assert run.race_cases == ("flows: protocol PIM is 103",)
     text = summary.read_text(encoding="utf-8")
-    assert "router parse-trace" in text and "Tracker 350" in text
+    assert "router flows-decode" in text and "Tracker 350" in text
 
 
 def test_stderr_noise_never_hides_the_race_from_the_retry():
@@ -248,7 +248,7 @@ def test_the_retry_is_deleted_once_the_shipped_vector_has_the_fix():
 def test_the_suites_run_on_the_image_the_stack_ships():
     shipped = {vh.image_version(i) for i in _shipped_vector_images()}
     assert len(shipped) == 1, shipped
-    for path in ("test_pipeline_debug_vrl.py", "test_syslog_admission.py"):
+    for path in ("test_router_flows_decode.py", "test_syslog_admission.py"):
         src = (ROOT / "tests" / path).read_text(encoding="utf-8")
         m = re.search(r'VECTOR_IMAGE = "([^"]+)"', src)
         assert m and vh.image_version(m.group(1)) in shipped, path
@@ -265,5 +265,5 @@ def test_every_vector_test_invocation_goes_through_the_harness():
         if runs_vector and runs_test and "run_vector_test(" not in src:
             offenders.append(path.name)
     assert not offenders, offenders
-    for name in ("test_pipeline_debug_vrl.py", "test_syslog_admission.py"):
+    for name in ("test_router_flows_decode.py", "test_syslog_admission.py"):
         assert "run_vector_test(" in (ROOT / "tests" / name).read_text(encoding="utf-8"), name

@@ -29,6 +29,9 @@ func TestBuildMetricEvent_FilterAllowlist(t *testing.T) {
 		"device_bgp_peer_admin_status",
 		"device_ospf_nbr_state", "device_isis_adj_state",
 		"device_cpu_percent", "device_mem_percent", "device_temp_celsius",
+		// Significance PR 5b.1: engine CONTEXT (never scored), on the bus so the
+		// OSPF A4 check can learn uptime and whether Full is required.
+		"device_sysuptime", "device_ospf_nbr_adjacency_required",
 	}
 	for _, name := range forwarded {
 		if _, ok := buildMetricEvent(name, "leaf1", "arista", "1", "Ethernet1", "", 5, 1_700_000_000_000); !ok {
@@ -37,7 +40,7 @@ func TestBuildMetricEvent_FilterAllowlist(t *testing.T) {
 	}
 	dropped := []string{
 		"device_if_in_ucast_pkts", "device_if_out_mcast_pkts",
-		"device_if_in_bcast_pkts", "device_sysuptime",
+		"device_if_in_bcast_pkts", "device_if_last_change",
 		"device_disk_used_mb", "collector_up", "gnmi_anything",
 	}
 	for _, name := range dropped {

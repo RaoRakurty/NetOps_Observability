@@ -698,31 +698,6 @@ func TestBlankDiscardsCarryJustification(t *testing.T) {
 	}
 }
 
-// TestGraphQLDoesNotDispatchOnSubstrings guards F-72's correctness half at the
-// source level: the endpoint must PARSE the document. Substring dispatch cannot
-// tell a selection from a comment, an argument from a typo, or a field name from
-// a substring — which is how `{devices(limit:1,first:1){id}}` returned the whole
-// 512-device inventory and `{bogus}` returned 200.
-func TestGraphQLDoesNotDispatchOnSubstrings(t *testing.T) {
-	src, ok := goSources(t)["graphql.go"]
-	if !ok {
-		t.Fatal("graphql.go not found — update this guard")
-	}
-	if !strings.Contains(src, "gqlparse.Parse(req.Query)") {
-		t.Error("handleGraphQL must parse the document (gqlparse.Parse), not pattern-match it (F-72).")
-	}
-	// The security half: the same RBAC gate as the REST twin, which the old
-	// handler skipped entirely with `claims, _ := userFrom(r.Context())`.
-	if !strings.Contains(src, `s.requirePerm(w, r, "infrastructure", LevelRead)`) {
-		t.Error("handleGraphQL must enforce infrastructure:read — the SAME gate handleDevices " +
-			"enforces. Without it /api/graphql is a second, ungated door into the device " +
-			"inventory for any authenticated principal (audit F-72, authorization bypass).")
-	}
-	if strings.Contains(src, "claims, _ := userFrom(") {
-		t.Error("handleGraphQL is authenticating without authorizing again (F-72).")
-	}
-}
-
 // TestNoFixedNameTempFileWrites guards the tracker-229 class: an "atomic" write
 // that stages its data in a temp file named after the TARGET —
 // `tmp := path + ".tmp"` — and then renames it into place.

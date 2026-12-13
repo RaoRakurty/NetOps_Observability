@@ -3,7 +3,7 @@
 
 # storage-labels.yaml — `vector test` proof of what the router tier stamps for
 # storage and for operators (tracker 387). Hand-written; nothing here is
-# generated. Like parse-trace.yaml it declares NO transforms, so it runs against
+# generated. Like flows-decode.yaml it declares NO transforms, so it runs against
 # the shipped vector.yaml plus processors-default.yaml, and a config that drifted
 # cannot go green over a copy of itself.
 #
@@ -159,25 +159,6 @@ tests:
             source: |
               assert_eq!(.tenant_attribution, "producer_stamped")
               assert_eq!(.tenant_seg, "lab")
-
-  - name: "log lane: the debugger trace calls a platform device what it is"
-    inputs:
-      - insert_at: syslog_tagged
-        type: log
-        log_fields:
-          message: "cx_synthetic=true cx_debug=01j9x4m2q7v8b3n5k6r0t1y2z3 correlix pipeline debug probe"
-          tenant_id: ""
-          tenant_registry: "hit"
-          topic: "netops.syslog"
-    outputs:
-      - extract_from: syslog_tagged
-        conditions:
-          - type: vrl
-            source: |
-              t = string!(.cx_parse_trace)
-              assert!(contains(t, "tenant_attribution=platform_owned"), t)
-              assert!(contains(t, "attribution_reason=platform device:"), t)
-              assert!(!contains(t, "UNATTRIBUTED"), t)
 
   - name: "flows: an exporter the registry knows with no tenant is platform_owned"
     inputs:

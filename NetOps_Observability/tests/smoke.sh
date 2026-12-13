@@ -77,7 +77,6 @@ check saved        GET  /api/saved
 check reports_runs GET  /api/reports/runs
 check global_srch  GET  "/api/search/global?q=core"
 echo "-- API & ITSM --"
-check graphql      POST /api/graphql 200 '{"query":"{ devices { id } health }"}'
 check openapi      GET  /api/openapi.json
 check itsm_snow    GET  /api/itsm/servicenow
 check itsm_jira    GET  /api/itsm/jira

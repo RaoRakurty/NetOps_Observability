@@ -229,7 +229,43 @@ func (a *API) handleList(w http.ResponseWriter, r *http.Request, deviceID string
 	for _, c := range rows {
 		items = append(items, toItem(c))
 	}
-	a.m.deps.WriteJSON(w, http.StatusOK, map[string]any{"items": items})
+	a.m.deps.WriteJSON(w, http.StatusOK, map[string]any{"items": items, "capability": a.capabilityOf(dev)})
+}
+
+// captureCapability answers "can THIS device capture at all?" — read-only, on
+// the list route, so it is resolved and gated exactly like the device read it
+// rides on (a foreign device never reaches here: resolve answered 404). It is
+// what keeps the console from offering a Capture action that can only fail with
+// ErrNoPlatform.
+type captureCapability struct {
+	// Supported is the command table's own answer (Supports) — the same check
+	// Start makes, so the two cannot disagree.
+	Supported bool `json:"supported"`
+	// FilterSupported is false when the platform cannot express a filter; a
+	// filtered request is then refused, never silently widened.
+	FilterSupported bool `json:"filter_supported"`
+	// Platform names the device's platform for the operator: the capture
+	// family's label when supported, otherwise the profile the device's
+	// platform text resolves to ("" when no profile recognises it).
+	Platform string `json:"platform,omitempty"`
+	// SupportedPlatforms lists every platform that can capture, by label.
+	SupportedPlatforms []string `json:"supported_platforms"`
+}
+
+func (a *API) capabilityOf(dev Device) captureCapability {
+	key, filter, ok := a.m.deps.Commands.Supports(dev.Platform())
+	out := captureCapability{Supported: ok, FilterSupported: ok && filter, SupportedPlatforms: []string{}}
+	cat, hasCat := a.m.deps.Commands.(PlatformCatalog)
+	if !hasCat {
+		return out
+	}
+	out.SupportedPlatforms = cat.SupportedPlatforms()
+	if ok {
+		out.Platform = cat.DisplayName(key)
+	} else {
+		out.Platform = cat.DevicePlatformName(dev.Vendor, dev.Platform())
+	}
+	return out
 }
 
 // ── GET /api/devices/{id}/pcap/{capture_id} ─────────────────────────────────

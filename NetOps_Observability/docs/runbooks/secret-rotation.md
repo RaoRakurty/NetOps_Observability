@@ -371,7 +371,7 @@ each needs its own check of what the image supports.
 | `REDIS_PASSWORD` | redis (also on its argv as `--requirepass`), api, prober, netbox | Not yet moved. |
 | `DB_PASSWORD` | postgres (`POSTGRES_PASSWORD`), keycloak (`KC_DB_PASSWORD`) | Not yet moved. Removed from the api, which never read it. |
 | `NETBOX_DB_PASSWORD`, `NETBOX_SUPERUSER_PASSWORD`, `NETBOX_TOKEN`, `KEYCLOAK_ADMIN_PASSWORD` | netbox, netbox-postgres, keycloak, api | Optional profiles; not yet moved. |
-| `INGEST_TOKEN*`, `JWT_SECRET`, `ENCRYPTION_KEY`, `ADMIN_INITIAL_PASSWORD`, `CORR_DEBUG_TOKEN`, `VMALERT_WEBHOOK_TOKEN`, integration keys | api and others | Application secrets, not credentials to a platform store; not yet moved. |
+| `INGEST_TOKEN*`, `JWT_SECRET`, `ENCRYPTION_KEY`, `ADMIN_INITIAL_PASSWORD`, `VMALERT_WEBHOOK_TOKEN`, integration keys | api and others | Application secrets, not credentials to a platform store; not yet moved. |
 
 `tests/test_no_credential_in_url.py` holds this list in code: a credential that is
 not on it fails the build. Remove an entry when its value moves.

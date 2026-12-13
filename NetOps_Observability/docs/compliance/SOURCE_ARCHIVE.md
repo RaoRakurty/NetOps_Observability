@@ -28,11 +28,11 @@ That storage is **AWS S3 with Versioning and Object Lock**, in a
 
 ## 1. Why an upstream URL is not retention
 
-`scripts/make-installer.sh` mirrors 35 corresponding-source artifacts into every
-release bundle's `source-offer/`, each verified against a pinned sha256. Nine of
-them are **fetched per release from a pinned upstream URL** — busybox, syslog-ng,
-gettext, libgcrypt, libgpg-error, libidn2, libunistring, musl, and libseccomp's
-`.orig` tarball. That is a checksum-verified **acquisition**. It is not
+`scripts/make-installer.sh` mirrors 25 corresponding-source artifacts into every
+release bundle's `source-offer/` (35 before the 2026-12-10 prune to what ships),
+each verified against a pinned sha256. Five of them are **fetched per release
+from a pinned upstream URL** — busybox, syslog-ng, gettext and musl (1.2.6, and
+the regression fixture's 1.2.5). That is a checksum-verified **acquisition**. It is not
 retention, for three reasons that are already facts in this repository, not
 hypotheticals:
 

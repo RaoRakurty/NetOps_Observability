@@ -857,9 +857,9 @@ func (s *server) resolveSiteForScope(v tenantVisibility, slug string) (Site, sit
 // platform owner may see every tenant — so a surface that asks it looks correct,
 // tests green on ordinary tenant isolation, and silently serves the one class of
 // tenant that has asked not to be readable by platform staff. Four surfaces made
-// exactly that mistake before it was sealed here (tracker 297):
-// /api/graphql, /api/topology/view, /api/search/global and the scheduled
-// reports, which DELIVERED it. TestAlertTenancyRuleIsNotCalledOutsideTheChokepoint
+// exactly that mistake before it was sealed here (tracker 297): a query
+// endpoint since removed, /api/topology/view, /api/search/global and the
+// scheduled reports, which DELIVERED it. TestAlertTenancyRuleIsNotCalledOutsideTheChokepoint
 // fails the build on a new direct caller.
 //
 // The rule itself: the platform owner sees all. A scoped principal sees alerts

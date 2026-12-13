@@ -953,9 +953,9 @@ def test_bundle_ships_every_file_the_policy_says_it_must(policy):
 # customer's host, from the file alone — which is what `correlix-licence verify`
 # and `show` do, over the same internal/licence code the api verifies with.
 #
-# These mirror the correlix-debug ship contract in tests/test_pipeline_debug_ship.py
-# one for one, because the reasoning is the same and a second convention for a
-# third shipped binary is how one of them ends up unverified.
+# These follow the same ship contract as the bundle's other Go binary
+# (correlix-setup), because a second convention for a shipped binary is how one
+# of them ends up unverified.
 
 LICENCE_CMD_DIR = PROJ / "src" / "backend" / "cmd" / "correlix-licence"
 

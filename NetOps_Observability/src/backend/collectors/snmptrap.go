@@ -1822,13 +1822,6 @@ func (r *trapReceiver) forward(ctx context.Context, client *http.Client, ev *Tra
 	// Fill the NormalizedEvent envelope (#32) just before emit, with the
 	// receiver's per-peer transition memory.
 	deriveEnvelopeWith(ev, r.transitions, time.Now())
-	// Pipeline-debugger parser decision trace (parsehook.go). Deliberately HERE
-	// and not inside finalizeTrap: the decision path an operator needs includes
-	// the normalisation deriveEnvelope performs (event_type, category, family,
-	// parser_status), and finalizeTrap runs before any of it exists. No-op
-	// unless the record carries a cx_debug marker or an operator armed the
-	// filter — one strings.Index on the message otherwise.
-	traceTrapDecision(ev)
 	body, err := json.Marshal(ev)
 	if err != nil {
 		return

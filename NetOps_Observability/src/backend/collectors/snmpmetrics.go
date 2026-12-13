@@ -356,6 +356,12 @@ func (c *metricsCollector) pollDevice(ctx context.Context, tg Target) deviceOutc
 	ifTypesOK := false
 	// BGP4-MIB facts the BGP panels already read, kept for the WAN rule.
 	var bgp bgpSessionReading
+	// OSPF-MIB neighbour indexes + interface states the profile already walks,
+	// kept for the adjacency-required classification (significance PR 5b.1).
+	var ospf ospfAdjacencyReading
+	// Where the first device_ospf_nbr_state bus event sits: the role events are
+	// spliced in ahead of it, so the engine reads a poll's role before its state.
+	ospfStateEventAt := -1
 	// Memory pools reported as used/free bytes (Cisco CISCO-MEMORY-POOL and
 	// every other vendor in that shape) carry no percentage, and every
 	// consumer — the device popup, the health score, topology and the memory
@@ -395,8 +401,13 @@ func (c *metricsCollector) pollDevice(ctx context.Context, tg Target) deviceOutc
 					ifAliases, ifAliasesOK = ifAliasMapChecked(dctx, addr, creds)
 					ifTypes, ifTypesOK = ifTypeMapChecked(dctx, addr, creds)
 				}
-				if m.Name == "device_bgp_peer_remote_as" {
+				switch m.Name {
+				case "device_bgp_peer_remote_as":
 					bgp.noteRemoteAS(rows)
+				case "device_ospf_nbr_state":
+					ospf.noteNeighbors(rows)
+				case "device_ospf_if_state":
+					ospf.noteIfState(rows)
 				}
 				for idx, raw := range rows {
 					val, ok := m.scaled(valueInt(raw))
@@ -435,6 +446,9 @@ func (c *metricsCollector) pollDevice(ctx context.Context, tg Target) deviceOutc
 						lines = append(lines, fmt.Sprintf("%s{device=%q,vendor=%q,%s=%q} %d %d",
 							m.Name, tg.ID, vendor, idxLabel, lbl, val, now))
 						if ev, ok := buildMetricEvent(m.Name, tg.ID, vendor, idx, "", "", val, now); ok {
+							if m.Name == "device_ospf_nbr_state" && ospfStateEventAt < 0 {
+								ospfStateEventAt = len(events)
+							}
 							events = append(events, ev)
 						}
 					}
@@ -465,6 +479,15 @@ func (c *metricsCollector) pollDevice(ctx context.Context, tg Target) deviceOutc
 	out.bgp, out.bgpRead = bgp.sessions(func() (map[string]berVal, error) {
 		return snmpWalkColumn(dctx, addr, creds, bgpPeerLocalAddrOID)
 	})
+	// Whether each OSPF neighbour needs a FULL adjacency (RFC 2328 §10.4): the
+	// remaining ospfIfTable columns and ipAdEntNetMask, walked only on a device
+	// whose ospfNbrTable listed a neighbour (significance PR 5b.1).
+	if roleLines, roleEvents := ospfAdjacencySamples(tg.ID, vendor, ospf.roles(func(col []int) (map[string]berVal, error) {
+		return snmpWalkColumn(dctx, addr, creds, col)
+	}), now); len(roleLines) > 0 {
+		lines = append(lines, roleLines...)
+		events = spliceMetricEvents(events, ospfStateEventAt, roleEvents)
+	}
 	// Derived memory percentage per pool (used / (used + free)), only when the
 	// device did not report one and no richer transport owns the family here.
 	memOwned := (SNMPMetric{Name: "device_mem_percent", Owner: "gnmi"}).ownedElsewhere(tg)

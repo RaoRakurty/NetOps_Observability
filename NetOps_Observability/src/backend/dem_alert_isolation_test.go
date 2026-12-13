@@ -138,20 +138,7 @@ func TestDigitalExperienceAlertCrossOrgIsolation(t *testing.T) {
 	}
 	sees(t, "GET /api/alerts/episodes", body)
 
-	// ── 3. POST /api/graphql { alerts } ──────────────────────────────────────
-	gql := map[string]any{"query": "{ alerts { id rule summary } }"}
-	st, body = do(t, srv, "POST", "/api/graphql", b.token, gql)
-	if st != 200 {
-		t.Fatalf("B graphql: %d %s", st, body)
-	}
-	leak(t, "POST /api/graphql alerts", body)
-	st, body = do(t, srv, "POST", "/api/graphql", a.token, gql)
-	if st != 200 {
-		t.Fatalf("A graphql: %d %s", st, body)
-	}
-	sees(t, "POST /api/graphql alerts", body)
-
-	// ── 4. GET /api/search/global (search_global.go) ─────────────────────────
+	// ── 3. GET /api/search/global (search_global.go) ─────────────────────────
 	st, body = do(t, srv, "GET", "/api/search/global?q=shop.acme", b.token, nil)
 	if st != 200 {
 		t.Fatalf("B search: %d %s", st, body)
@@ -163,7 +150,7 @@ func TestDigitalExperienceAlertCrossOrgIsolation(t *testing.T) {
 	}
 	sees(t, "GET /api/search/global", body)
 
-	// ── 5. the WebSocket alert feed's per-client filter (tenancy.go) ─────────
+	// ── 4. the WebSocket alert feed's per-client filter (tenancy.go) ─────────
 	claimsB := jwtClaims{Sub: b.user, Role: "operator", Tenant: b.tenantID}
 	claimsA := jwtClaims{Sub: a.user, Role: "operator", Tenant: a.tenantID}
 	if s.alertVisibleTo(expA, claimsB) {
@@ -176,7 +163,7 @@ func TestDigitalExperienceAlertCrossOrgIsolation(t *testing.T) {
 		t.Errorf("PLATFORM LEAK on the WebSocket alert feed: a tenant would be broadcast the platform's stack alert")
 	}
 
-	// ── 6. the dashboard's Critical Threats tile (dashboard.go) ──────────────
+	// ── 5. the dashboard's Critical Threats tile (dashboard.go) ──────────────
 	// B's own critical alerts are its device alert only: A's experience alert
 	// and the platform's stack alert are not B's to count.
 	if got := criticalThreatTile(t, s.currentMetricTiles(claimsB)); got != "1" {
@@ -186,7 +173,7 @@ func TestDigitalExperienceAlertCrossOrgIsolation(t *testing.T) {
 		t.Errorf("dashboard Critical Threats for org-A is %q, want \"1\" (its own experience alert)", got)
 	}
 
-	// ── 7. the scheduled-report renderer (report_scheduler.go) ───────────────
+	// ── 6. the scheduled-report renderer (report_scheduler.go) ───────────────
 	rs := newReportScheduler(s, filepath.Join(t.TempDir(), "report_runs.json"))
 	for _, al := range rs.tenantAlerts(b.tenantID) {
 		if strings.Contains(al.Summary, demTarget) {
@@ -203,7 +190,7 @@ func TestDigitalExperienceAlertCrossOrgIsolation(t *testing.T) {
 		t.Errorf("a scheduled report for the OWNING tenant lost its own experience alert")
 	}
 
-	// ── 8. the topology view (topology_view.go) ──────────────────────────────
+	// ── 7. the topology view (topology_view.go) ──────────────────────────────
 	// Device-less alerts are dropped by toAlertFacts (they bind to no node), so
 	// nothing renders — but the scoped list must not carry it either.
 	st, body = do(t, srv, "GET", "/api/topology/view", b.token, nil)
