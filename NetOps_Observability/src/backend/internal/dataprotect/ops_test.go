@@ -28,6 +28,7 @@ package dataprotect
 // platform-global plumbing, not tenant data (CLAUDE.md §3a rule 3).
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -738,6 +739,37 @@ func TestProbeTickProbesTheNewestUnprobedSuccess(t *testing.T) {
 	if h.stub.hitCount() > before+6 { // the tick still reads the inventory
 		t.Error("an already-probed snapshot must not be probed again")
 	}
+}
+
+// TestARestartPublishesTheVerdictOnRecordAtOnce: the probe waits a random few
+// minutes after a start. The gauge read 0 for that long after every deploy, and
+// the watchdog paged "cannot be restored" for a snapshot already proven.
+func TestARestartPublishesTheVerdictOnRecordAtOnce(t *testing.T) {
+	h := newHarness(t, newOSStub())
+	var last time.Time
+	h.svc.ProbeTick(t.Context(), 24*time.Hour, &last)
+	_, proven, _ := h.svc.Metrics().Snapshot()
+
+	again := New(h.svc.deps)
+	if restorable, _, _ := again.Metrics().Snapshot(); restorable {
+		t.Fatal("a service that has read nothing must not claim a proof")
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() { defer close(done); again.StartRestorabilityProbe(ctx) }()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		restorable, at, _ := again.Metrics().Snapshot()
+		if restorable && at.Equal(proven) {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("5 s after a start: restorable=%v verified at %v, want the proof from %v", restorable, at, proven)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	cancel()
+	<-done
 }
 
 func TestProbeTickHonoursTheKillSwitch(t *testing.T) {

@@ -615,14 +615,17 @@ func bgpEventsSQL(devices []string, lookbackMS, windowMS int64) string {
 		`toString(source) AS source, JSONExtractString(attrs,'peer') AS peer, ` +
 		`if(peer != '' AND endsWith(entity_id, concat(':', peer)), ` +
 		`substring(entity_id, 1, length(entity_id) - length(peer) - 1), entity_id) AS device, ` +
-		`JSONExtractString(attrs,'state') AS state, JSONExtractString(attrs,'reason') AS reason, ` +
-		`JSONExtractString(attrs,'code') AS code`
-	const stated = "(reason != '' OR code != '')"
+		`JSONExtractString(attrs,'state') AS state, JSONExtractString(attrs,'reason') AS said_reason, ` +
+		`JSONExtractString(attrs,'code') AS said_code`
+	// The inner names must differ from the output names: ClickHouse resolves
+	// `argMaxIf(reason, …) AS reason` to itself and refuses the statement
+	// ("Cyclic aliases", code 174).
+	const stated = "(said_reason != '' OR said_code != '')"
 	return "SELECT device, peer," +
 		" maxIf(ts_ms, state = 'down') AS last_down_ms," +
 		" maxIf(ts_ms, " + stated + ") AS reason_ms," +
-		" argMaxIf(reason, ts_ms, " + stated + ") AS reason," +
-		" argMaxIf(code, ts_ms, " + stated + ") AS code," +
+		" argMaxIf(said_reason, ts_ms, " + stated + ") AS reason," +
+		" argMaxIf(said_code, ts_ms, " + stated + ") AS code," +
 		" argMaxIf(source, ts_ms, " + stated + ") AS reason_source," +
 		fmt.Sprintf(" arraySlice(arrayReverseSort(x -> x.1, groupArrayIf((ts_ms, signal_id, state), ts_ms >= %d)), 1, %d) AS recent", windowMS, maxBGPEventRefs*2) +
 		" FROM (" +

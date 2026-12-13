@@ -1068,6 +1068,10 @@ func (s *Service) recordProbeVerdict(res VerifyResult, runErr error) {
 // minute is how a repository gets a partially-written blob tree.
 func (s *Service) StartRestorabilityProbe(ctx context.Context) {
 	interval := s.deps.ProbeInterval
+	// The verdict already on record is published BEFORE the jitter. Waiting for
+	// the first tick left the gauge at 0 for up to five minutes after every
+	// restart, and the watchdog paged "cannot be restored" on every deploy.
+	s.publishStoredVerdict(ctx)
 	if delay := snapshotProbeJitter(); delay > 0 {
 		select {
 		case <-ctx.Done():
@@ -1099,28 +1103,7 @@ func (s *Service) ProbeTick(ctx context.Context, interval time.Duration, lastPro
 	// the cluster was down — two independent failures reported as one.
 	s.refreshDrillMetrics()
 
-	docs, err := s.fetchSnapshots(ctx)
-	if err != nil {
-		s.deps.Log.Warn("backup.probe", "snapshot inventory unreadable — restorability metrics keep their last known value",
-			map[string]any{"error": err.Error()})
-		return
-	}
-	newest, ok := newestSuccessSnapshot(docs)
-	if ok {
-		s.metrics.setLastSuccess(time.UnixMilli(newest.EndTimeMs).UTC())
-	} else {
-		s.metrics.setLastSuccess(time.Time{})
-	}
-	// Re-publish the stored verdict for the newest SUCCESS. A verdict for an
-	// OLDER snapshot is not evidence about this one: the metric must fall back
-	// to 0 (not proven) the moment a new, unprobed snapshot becomes the newest.
-	verdicts := s.verdicts.all()
-	prev, seen := verdicts[newest.Snapshot]
-	if ok && seen {
-		s.metrics.setVerdict(prev.proven(), prev.verdictAt())
-	} else {
-		s.metrics.setVerdict(false, time.Time{})
-	}
+	newest, prev, ok, seen := s.publishStoredVerdict(ctx)
 	if !s.deps.ProbeEnabled || !ok {
 		return
 	}
@@ -1145,6 +1128,35 @@ func (s *Service) ProbeTick(ctx context.Context, interval time.Duration, lastPro
 		return // the operation slot is held by an operator action — skipped, not queued
 	}
 	*lastProbe = s.now()
+}
+
+// publishStoredVerdict reads the inventory and publishes the verdict on record
+// for the newest SUCCESS snapshot. ok is false when there is none, or when the
+// inventory is unreadable — the metrics then keep their last known value.
+func (s *Service) publishStoredVerdict(ctx context.Context) (newest osSnapshotDoc, prev snapshotVerdict, ok, seen bool) {
+	docs, err := s.fetchSnapshots(ctx)
+	if err != nil {
+		s.deps.Log.Warn("backup.probe", "snapshot inventory unreadable — restorability metrics keep their last known value",
+			map[string]any{"error": err.Error()})
+		return osSnapshotDoc{}, snapshotVerdict{}, false, false
+	}
+	newest, ok = newestSuccessSnapshot(docs)
+	if ok {
+		s.metrics.setLastSuccess(time.UnixMilli(newest.EndTimeMs).UTC())
+	} else {
+		s.metrics.setLastSuccess(time.Time{})
+	}
+	// Re-publish the stored verdict for the newest SUCCESS. A verdict for an
+	// OLDER snapshot is not evidence about this one: the metric must fall back
+	// to 0 (not proven) the moment a new, unprobed snapshot becomes the newest.
+	verdicts := s.verdicts.all()
+	prev, seen = verdicts[newest.Snapshot]
+	if ok && seen {
+		s.metrics.setVerdict(prev.proven(), prev.verdictAt())
+	} else {
+		s.metrics.setVerdict(false, time.Time{})
+	}
+	return newest, prev, ok, seen
 }
 
 // runScheduledProbe runs ONE scheduled probe THROUGH the single operation slot,
