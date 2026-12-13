@@ -119,6 +119,9 @@ type PlatformCommands struct {
 	Text bool
 	// VPNCmd is CommandSet.VPNCmd for this platform; "" when it needs none.
 	VPNCmd string
+	// Interface gives the capture command's name for an interface; false when it
+	// has none.
+	Interface func(string) (string, bool)
 	// DisplayName is the operator-facing platform label from the profile that
 	// owns the commands ("Cisco IOS-XE"); the key when the profile names none.
 	DisplayName string
@@ -287,6 +290,7 @@ func compilePlatform(key, id string, capture vendorprofile.Capture) (PlatformCom
 		SupportsFilter: capture.PcapSupportsFilter,
 		Text:           capture.PcapOutput == vendorprofile.PcapOutputText,
 		VPNCmd:         capture.PcapVPNCmd,
+		Interface:      capture.PcapInterfaceName,
 		Render: func(r CommandRequest) CommandSet {
 			vals := templateValues(r)
 			set := CommandSet{
@@ -410,10 +414,21 @@ func (t *profileTable) For(platform string, req CommandRequest) (CommandSet, err
 	if err != nil {
 		return CommandSet{}, err
 	}
+	name, ok := pc.Interface(req.Interface)
+	if !ok {
+		return CommandSet{}, fmt.Errorf("%w: %s", ErrInterfaceUnsupported, req.Interface)
+	}
+	req.Interface = name
 	if pc.VPNCmd != "" && req.VPN == "" {
 		return CommandSet{VPNCmd: pc.VPNCmd}, nil
 	}
 	return pc.Render(req), nil
+}
+
+// validVPN accepts a Viptela VPN number.
+func validVPN(s string) bool {
+	n, err := strconv.ParseUint(s, 10, 16)
+	return err == nil && strconv.FormatUint(n, 10) == s
 }
 
 // prepareRequest is the defence-in-depth pass EVERY table runs before rendering.
@@ -422,12 +437,6 @@ func (t *profileTable) For(platform string, req CommandRequest) (CommandSet, err
 // directly must not be able to skip the grammar, and a table that trusted its
 // input would make the grammar advisory. It is shared by the shipped table and
 // by the parity fixture, so the two cannot drift on what "validated" means.
-// validVPN accepts a Viptela VPN number.
-func validVPN(s string) bool {
-	n, err := strconv.ParseUint(s, 10, 16)
-	return err == nil && strconv.FormatUint(n, 10) == s
-}
-
 func prepareRequest(req CommandRequest) (CommandRequest, error) {
 	if _, err := ValidateInterface(req.Interface); err != nil {
 		return CommandRequest{}, err

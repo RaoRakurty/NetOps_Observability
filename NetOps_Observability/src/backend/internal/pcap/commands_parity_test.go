@@ -270,6 +270,13 @@ func parityRequests(t *testing.T) []struct {
 	return out
 }
 
+// commandInterfaces is what the two platforms that rename interfaces call the
+// ones in parityRequests.
+var commandInterfaces = map[string]map[string]string{
+	"arista_eos": {"Ethernet1/1": "et1_1"},
+	"cisco_nxos": {"Ethernet1/1": "front-panel ethernet1/1"},
+}
+
 // TestRegistryTableRendersByteIdenticalCommandsToTheHandWrittenTable is the
 // whole justification for moving the commands into the registry: the device sees
 // exactly what it saw before.
@@ -290,7 +297,20 @@ func TestRegistryTableRendersByteIdenticalCommandsToTheHandWrittenTable(t *testi
 				tc.platform, gotKey, gotFilter, gotOK, wantKey, wantFilter, wantOK)
 		}
 		got, gotErr := registry.For(tc.platform, tc.req)
+		name := tc.req.Interface
+		if names, mapped := commandInterfaces[tc.platform]; mapped {
+			var known bool
+			if name, known = names[name]; !known {
+				if !errors.Is(gotErr, ErrInterfaceUnsupported) {
+					t.Fatalf("For(%q, iface=%q) = %v, want ErrInterfaceUnsupported", tc.platform, tc.req.Interface, gotErr)
+				}
+				continue
+			}
+		}
 		want, wantErr := golden.For(tc.platform, tc.req)
+		for i := range want.Start {
+			want.Start[i] = strings.Replace(want.Start[i], tc.req.Interface, name, 1)
+		}
 		if fmt.Sprint(gotErr) != fmt.Sprint(wantErr) {
 			t.Fatalf("For(%q, iface=%q, filter=%q): registry err = %v, golden err = %v",
 				tc.platform, tc.req.Interface, tc.req.Filter, gotErr, wantErr)

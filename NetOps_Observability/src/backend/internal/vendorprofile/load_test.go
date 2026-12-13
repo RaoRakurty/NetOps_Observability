@@ -416,6 +416,10 @@ func TestLoaderRejectsMalformedPcapCommandSets(t *testing.T) {
 			"pcap_start_cmd": []string{"capture {secs} {iface} {vpn}"}, "pcap_vpn_cmd": "show vpn {iface}"})},
 		{"a second command in the VPN command", complete(map[string]any{
 			"pcap_start_cmd": []string{"capture {secs} {iface} {vpn}"}, "pcap_vpn_cmd": "show vpn; reload"})},
+		{"an interface kind with a shell metacharacter", complete(map[string]any{
+			"pcap_interfaces": []map[string]string{{"name": "Ethernet", "command": "et;reload"}}})},
+		{"an interface kind with no name", complete(map[string]any{
+			"pcap_interfaces": []map[string]string{{"command": "et"}}})},
 		{"no time limit", complete(map[string]any{
 			"pcap_start_cmd": []string{"capture {iface}"}})},
 		{"no time limit on a command that waits", complete(map[string]any{

@@ -129,6 +129,12 @@
         "pcap_start_cmd": [
           "bash timeout {secs} tcpdump -i {iface} -c {count} -s 0 -U -w /mnt/flash/{file}.pcap[ '{filter}']"
         ],
+        "pcap_interfaces": [
+          { "name": "Ethernet", "command": "et", "slash": "_" },
+          { "name": "Management", "command": "ma", "slash": "_" },
+          { "name": "Vlan", "command": "vlan" },
+          { "name": "Port-Channel", "command": "po" }
+        ],
         "pcap_start_mode": "until_done",
         "pcap_cleanup_cmd": [
           "bash rm -f /mnt/flash/{file}.pcap"

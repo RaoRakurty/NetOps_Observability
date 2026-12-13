@@ -138,6 +138,9 @@ func TestRenderedCommandsNeverCarryUnescapedUserInput(t *testing.T) {
 			}
 			for _, iface := range ifaces {
 				set, err := table.For(platform, testRequest(iface, f))
+				if errors.Is(err, ErrInterfaceUnsupported) && iface != "Ethernet1/1" {
+					continue // this platform has no such interface
+				}
 				if err != nil {
 					t.Fatalf("For(%s, %q, %q) = %v", platform, iface, f, err)
 				}

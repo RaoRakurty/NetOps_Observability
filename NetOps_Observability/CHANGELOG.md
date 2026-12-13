@@ -135,6 +135,13 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 - New alert `DeviceLoginsUnreadable` after 10 minutes, and a new required deploy check, **Q13**.
   Before this, an API that could read no login at all passed every check.
 
+#### Packet capture uses the interface name each platform expects (2026-12-13)
+
+- Arista EOS `tcpdump` knows Linux names (`Ethernet28/1` is `et28_1`) and NX-OS `ethanalyzer` wants
+  `front-panel ethernet1/1` or `mgmt`; both got the name the device reports. A vendor profile can now declare
+  `pcap_interfaces`, and an interface it does not cover is a 400 before anything is sent to the device.
+- The capture guide says that EOS and NX-OS captures see only packets to and from the CPU.
+
 #### Packet capture on Cisco vEdge and Fortinet FortiOS (2026-12-13)
 
 - **FortiOS** captures with `diagnose sniffer packet … 3`; Correlix turns the printed frames into a `.pcap`

@@ -102,6 +102,9 @@ var (
 	// capture command bound. Guessing a capture command at a live router is the
 	// "invent an API" failure mode §7 forbids.
 	ErrNoPlatform = errors.New("no packet-capture command set is bound for this device's platform")
+	// ErrInterfaceUnsupported is returned when the platform's capture command has
+	// no name for the interface.
+	ErrInterfaceUnsupported = errors.New("this platform cannot capture on that interface")
 	// ErrFilterUnsupported is returned when a filter was requested but the
 	// device's platform cannot express one. The capture is REFUSED rather than
 	// run unfiltered: silently widening a capture the operator deliberately

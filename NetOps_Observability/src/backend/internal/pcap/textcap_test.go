@@ -167,6 +167,41 @@ func TestAPrintedCaptureThatDidNotFinishFails(t *testing.T) {
 	}
 }
 
+func TestInterfaceNamesOfTheCaptureCommand(t *testing.T) {
+	table := NewProfileCommandTable()
+	for platform, names := range map[string]map[string]string{
+		"arista_eos": {"Ethernet1": " et1 ", "ethernet28/1": " et28_1 ", "Ethernet3/2/1.100": " et3_2_1.100 ", "Management1": " ma1 ",
+			"Management1/1": " ma1_1 ", "Vlan10": " vlan10 ", "Port-Channel5": " po5 ", "Loopback0": "", "Ethernet": "", "Ethernet1-2": "", "et1": ""},
+		"cisco_nxos": {"Ethernet1/1": " front-panel ethernet1/1 ", "mgmt0": " mgmt ", "mgmt01": "", "Vlan10": "", "port-channel5": "", "loopback0": ""},
+		// No list: the name is used as the device reports it.
+		"juniper_junos": {"ge-0/0/0.100": " ge-0/0/0.100 "},
+	} {
+		for device, want := range names {
+			set, err := table.For(platform, testRequest(device, ""))
+			if want == "" {
+				if !errors.Is(err, ErrInterfaceUnsupported) {
+					t.Errorf("%s %s = %q, %v; want a refusal", platform, device, set.Start, err)
+				}
+				continue
+			}
+			if err != nil || !strings.Contains(set.Start[0], want) {
+				t.Errorf("%s %s = %q, %v; want %q", platform, device, set.Start, err, want)
+			}
+		}
+	}
+}
+
+func TestAnInterfaceThePlatformCannotCaptureIsRefusedAtTheStart(t *testing.T) {
+	fx := newFixture(t, nil)
+	w := fx.do(http.MethodPost, "/api/devices/acme-core/pcap", `{"interface":"Vlan10","duration_s":5}`)
+	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "cannot capture on that interface: Vlan10") {
+		t.Errorf("start = %d %s", w.Code, w.Body.String())
+	}
+	if ran := fx.gw.all(); len(ran) != 0 {
+		t.Errorf("the device was sent %q", ran)
+	}
+}
+
 // With one space before it, the ASCII column can look like one more hex group.
 func TestAnAmbiguousLastRowIsRefused(t *testing.T) {
 	if _, row, ok := parseDumpRow("0x0000 4142 4344 ABCD"); ok {

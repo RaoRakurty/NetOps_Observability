@@ -191,7 +191,7 @@ func (a *API) handleStart(w http.ResponseWriter, r *http.Request, deviceID strin
 	case errors.Is(err, ErrInFlight):
 		a.m.deps.WriteError(w, http.StatusConflict, err)
 		return
-	case errors.Is(err, ErrNoPlatform), errors.Is(err, ErrFilterUnsupported), errors.Is(err, ErrNoAddress):
+	case errors.Is(err, ErrNoPlatform), errors.Is(err, ErrInterfaceUnsupported), errors.Is(err, ErrFilterUnsupported), errors.Is(err, ErrNoAddress):
 		a.m.deps.WriteError(w, http.StatusBadRequest, err)
 		return
 	case errors.Is(err, ErrStore):

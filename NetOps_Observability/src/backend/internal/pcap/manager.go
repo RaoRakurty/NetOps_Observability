@@ -376,6 +376,10 @@ func (m *Manager) Start(ctx context.Context, p Principal, dev Device, req StartR
 	if err != nil {
 		return Capture{}, err
 	}
+	if _, err := m.deps.Commands.For(dev.Platform(), commandRequest(id, bounds)); errors.Is(err, ErrInterfaceUnsupported) {
+		m.deps.Metrics.RecordRun(OutcomeRefused)
+		return Capture{}, err
+	}
 	// In-process half. It is claimed AFTER the durable check and released by the
 	// capture body on every exit path.
 	if !m.claim(dev.ID, id) {
@@ -413,6 +417,14 @@ func (m *Manager) Start(ctx context.Context, p Principal, dev Device, req StartR
 	return rec, nil
 }
 
+func commandRequest(id string, b Bounds) CommandRequest {
+	return CommandRequest{
+		Interface: b.Interface, File: captureFileName(id),
+		DurationSec: b.DurationSec, MaxPackets: b.MaxPackets,
+		MaxBytes: b.MaxBytes, Filter: b.Filter, Name: captureName(id),
+	}
+}
+
 func (m *Manager) claim(deviceID, captureID string) bool {
 	m.flightMu.Lock()
 	defer m.flightMu.Unlock()
@@ -439,11 +451,7 @@ func (m *Manager) run(scope Principal, dev Device, rec Capture, bounds Bounds) {
 	// The whole body is bounded: the requested duration, the stop grace and a
 	// fetch window. A device that never answers cannot hold this goroutine (§9).
 	window := time.Duration(bounds.DurationSec) * time.Second
-	req := CommandRequest{
-		Interface: bounds.Interface, File: captureFileName(rec.ID),
-		DurationSec: bounds.DurationSec, MaxPackets: bounds.MaxPackets,
-		MaxBytes: bounds.MaxBytes, Filter: bounds.Filter, Name: captureName(rec.ID),
-	}
+	req := commandRequest(rec.ID, bounds)
 	set, err := m.deps.Commands.For(dev.Platform(), req)
 	total := window + StopGrace + 2*StopGrace
 	if set.RemotePath == "" { // the packets come as text

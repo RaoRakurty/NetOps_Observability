@@ -43,9 +43,9 @@ no sweep.
 
   | Platform | How the device captures |
   |---|---|
-  | Arista EOS | `tcpdump` from the EOS bash shell |
+  | Arista EOS | `tcpdump` from the EOS bash shell. Interfaces: Ethernet, Management, Vlan and Port-Channel. The capture sees only packets to and from the switch's CPU |
   | Cisco IOS-XE | Embedded Packet Capture (`monitor capture`). Correlix reads the packets from the capture buffer, so nothing is written to flash and no SCP server is needed on the device. The buffer text carries no packet times: every packet in the file has the time the capture started |
-  | Cisco NX-OS | `ethanalyzer`, with its own time limit |
+  | Cisco NX-OS | `ethanalyzer`, with its own time limit. Interfaces: `mgmt0` and routed Ethernet ports in the default VRF. The capture sees only packets to and from the supervisor |
   | Cisco SD-WAN vEdge (Viptela OS) | `tcpdump` in the VPN the interface is in, stopped with Ctrl-C when the time is up. **The result is a text file**: vEdge prints packet headers only and cannot export packets. Correlix reads the VPN from the device's configuration and does not keep that configuration |
   | Fortinet FortiOS | `diagnose sniffer packet`, stopped with Ctrl-C when the time is up. FortiOS prints every packet in full, and Correlix makes a `.pcap` file from it. Nothing is written on the device |
   | Juniper Junos | `monitor traffic … write-file`, the first 1514 bytes of each packet, stopped with Ctrl-C when the time is up |
@@ -141,7 +141,9 @@ When the device rejects the capture command, the reason on a **Failed** row
 quotes the device's own answer, for example `% Invalid input detected`.
 
 An empty history ("No capture has run on this device.") says nothing was
-captured, not that nothing was there.
+captured, not that nothing was there. On Arista EOS and Cisco NX-OS the same is
+true of a capture with 0 packets: traffic the hardware forwards does not reach
+the CPU, so it is not in the capture.
 
 ## The guardrails
 
@@ -167,6 +169,8 @@ meant to catch.
   is a bounded, privileged action on a production device — there is no
   unbounded capture)`.
 - Too many packets: `max_packets must be 10000 or less`.
+- An interface the platform cannot capture on, for example a Vlan on NX-OS:
+  `this platform cannot capture on that interface: Vlan10`.
 - A second capture on the same device: `409` with `a packet capture is already
   running for this device`.
 - A file that would exceed 25 MiB: the capture is marked failed with

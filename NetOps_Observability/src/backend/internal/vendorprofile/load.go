@@ -985,6 +985,11 @@ func validatePcapTemplate(where, field, tpl string) (used map[string]bool, group
 // path and a cleanup. A half-declared platform would leave a capture point
 // configured on a production interface, which is the one failure the packet-
 // capture design leads with.
+var (
+	pcapInterfaceName    = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9-]{1,31}$`)
+	pcapInterfaceCommand = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}( [a-z][a-z0-9-]{0,31})?$`)
+)
+
 func validatePcapCapture(where string, c Capture) error {
 	sets := []struct {
 		field string
@@ -1002,7 +1007,7 @@ func validatePcapCapture(where string, c Capture) error {
 		}{"pcap_dump_cmd", []string{c.PcapDumpCmd}})
 	}
 	declared := c.PcapRemotePath != "" || c.PcapDumpCmd != "" || c.PcapStartMode != "" || c.PcapSupportsFilter ||
-		c.PcapOutput != "" || c.PcapVPNCmd != ""
+		c.PcapOutput != "" || c.PcapVPNCmd != "" || len(c.PcapInterfaces) > 0
 	for _, s := range sets {
 		if len(s.cmds) > 0 {
 			declared = true
@@ -1041,6 +1046,11 @@ func validatePcapCapture(where string, c Capture) error {
 		// A pipe is fine here: the command is a constant, with nothing filled in.
 		if b := c.PcapVPNCmd[i]; b != '|' && !pcapLiteralByte(b) {
 			return fmt.Errorf("vendorprofile: %s: pcap_vpn_cmd may not carry %q", where, b)
+		}
+	}
+	for _, m := range c.PcapInterfaces {
+		if !pcapInterfaceName.MatchString(m.Name) || !pcapInterfaceCommand.MatchString(m.Command) || (m.Slash != "" && m.Slash != "_") {
+			return fmt.Errorf("vendorprofile: %s: pcap_interfaces entry %q → %q is not a pair of interface names", where, m.Name, m.Command)
 		}
 	}
 	switch c.PcapStartMode {

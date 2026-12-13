@@ -428,6 +428,10 @@
         "pcap_start_cmd": [
           "ethanalyzer local interface {iface}[ capture-filter \"{filter}\"] limit-captured-frames {count} autostop duration {secs} write bootflash:{file}.pcap"
         ],
+        "pcap_interfaces": [
+          { "name": "Ethernet", "command": "front-panel ethernet" },
+          { "name": "mgmt0", "command": "mgmt" }
+        ],
         "pcap_start_mode": "until_done",
         "pcap_cleanup_cmd": [
           "delete bootflash:{file}.pcap no-prompt"

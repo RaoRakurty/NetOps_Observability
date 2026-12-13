@@ -38,7 +38,10 @@
 // cycle and no hidden coupling.
 package vendorprofile
 
-import "strings"
+import (
+	"regexp"
+	"strings"
+)
 
 // SchemaVersion is the profile-document schema this loader understands. A
 // document declaring anything else is rejected (no silent forward/backward
@@ -243,6 +246,11 @@ type Capture struct {
 	// in. A constant: it takes no placeholder. Declared if and only if a start
 	// command carries {vpn}.
 	PcapVPNCmd string `json:"pcap_vpn_cmd,omitempty"`
+	// PcapInterfaces says what the capture command calls an interface, for a
+	// platform where that is not the name the device reports (Arista EOS reports
+	// Ethernet1 and its tcpdump knows et1). With a list, an interface no entry
+	// covers is refused; without one, every name is used as it is.
+	PcapInterfaces []PcapInterface `json:"pcap_interfaces,omitempty"`
 	// PcapStartMode says when the LAST start command returns; see the PcapStart*
 	// constants.
 	PcapStartMode string `json:"pcap_start_mode,omitempty"`
@@ -317,6 +325,48 @@ const (
 	// platform offers no time limit.
 	PcapStartUntilInterrupt = "until_interrupt"
 )
+
+// PcapInterface maps one kind of interface to its name in the capture command.
+type PcapInterface struct {
+	// Name is the device's name: a whole one that ends in a digit ("mgmt0"), or
+	// the part before the number ("Ethernet").
+	Name string `json:"name"`
+	// Command replaces Name; the number follows it unchanged.
+	Command string `json:"command"`
+	// Slash replaces each "/" of the number, when the command writes it another
+	// way (Ethernet28/1 is et28_1).
+	Slash string `json:"slash,omitempty"`
+}
+
+var pcapPortNumber = regexp.MustCompile(`^[0-9]{1,5}(/[0-9]{1,5}){0,3}(\.[0-9]{1,5})?$`)
+
+// PcapInterfaceName is the name the capture command uses for an interface. ok is
+// false when the platform cannot capture on it.
+func (c Capture) PcapInterfaceName(device string) (name string, ok bool) {
+	if len(c.PcapInterfaces) == 0 {
+		return device, true
+	}
+	for _, m := range c.PcapInterfaces {
+		if strings.EqualFold(device, m.Name) && m.whole() {
+			return m.Command, true
+		}
+		if len(device) <= len(m.Name) || m.whole() || !strings.EqualFold(device[:len(m.Name)], m.Name) {
+			continue
+		}
+		if number := device[len(m.Name):]; pcapPortNumber.MatchString(number) {
+			if m.Slash != "" {
+				number = strings.ReplaceAll(number, "/", m.Slash)
+			}
+			return m.Command + number, true
+		}
+	}
+	return "", false
+}
+
+func (m PcapInterface) whole() bool {
+	last := m.Name[len(m.Name)-1]
+	return last >= '0' && last <= '9'
+}
 
 // The values of Capture.PcapOutput.
 const (
