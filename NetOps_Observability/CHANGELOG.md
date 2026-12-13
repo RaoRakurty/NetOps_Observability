@@ -135,6 +135,31 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 - New alert `DeviceLoginsUnreadable` after 10 minutes, and a new required deploy check, **Q13**.
   Before this, an API that could read no login at all passed every check.
 
+#### Iris action settings keep an early click (2026-12-13)
+
+- A change made in the first moment after the settings appeared was undone when the form finished loading.
+
+#### Packet capture uses the interface name each platform expects (2026-12-13)
+
+- Arista EOS `tcpdump` knows Linux names (`Ethernet28/1` is `et28_1`) and NX-OS `ethanalyzer` wants
+  `front-panel ethernet1/1` or `mgmt`; both got the name the device reports. A vendor profile can now declare
+  `pcap_interfaces`, and an interface it does not cover is a 400 before anything is sent to the device.
+- The capture guide says that EOS and NX-OS captures see only packets to and from the CPU.
+
+#### Packet capture on Cisco vEdge and Fortinet FortiOS (2026-12-13)
+
+- **FortiOS** captures with `diagnose sniffer packet … 3`; Correlix turns the printed frames into a `.pcap`
+  file, with the packet times the device prints. A row it cannot read fails the capture.
+- **vEdge** captures with `tcpdump` in the interface's VPN, which Correlix reads from the device and does not
+  keep. The result is a text file (`.txt`): vEdge prints packet headers only. The form says so before the start.
+- Vendor profiles can declare `pcap_output` (`hex` or `text`) for a command that prints the packets itself, and
+  `pcap_vpn_cmd` for a platform that needs the interface's VPN. List and status answers carry `format`.
+- Neither command has run on a real device yet (tracker 546).
+
+#### A finished packet capture is shown as Done and can be downloaded (2026-12-13)
+- The server reports a finished capture as `stored`; the screen knew only `done` and showed it as
+  **Failed** without a download. A test now holds the screen to the server's own status words.
+
 #### Saved device logins can be read again (2026-12-13)
 - Since the device login moved into the product earlier in December, the API built its login store before it
   had the encryption key. No saved login could be read or changed, so backup, sync, diagnostics, capture

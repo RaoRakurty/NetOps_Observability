@@ -119,7 +119,13 @@ function ActionSettings({ view, onSaved }: { view: IrisActionsView; onSaved: () 
   const [err, setErr] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
-  useEffect(() => { setDraft(view.settings); }, [view.settings]);
+  // During render, not in an effect: an effect runs after the first paint and
+  // would undo a click made before it.
+  const [shown, setShown] = useState(view.settings);
+  if (shown !== view.settings) {
+    setShown(view.settings);
+    setDraft(view.settings);
+  }
 
   const turningOn = draft.enabled && !view.settings.enabled;
   const toggleKind = (k: IrisActionKind, on: boolean) =>

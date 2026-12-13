@@ -383,6 +383,8 @@ func TestLoaderRejectsMalformedPcapCommandSets(t *testing.T) {
 		"with a dump":          {"pcap_remote_path": "", "pcap_dump_cmd": "show capture {name}"},
 		"with no time limit":   {"pcap_start_cmd": []string{"capture {iface}"}, "pcap_start_mode": "until_interrupt"},
 		"that waits by itself": {"pcap_start_mode": "until_done"},
+		"that prints the packets": {"pcap_remote_path": "", "pcap_output": "text", "pcap_cleanup_cmd": []string{},
+			"pcap_start_mode": "until_interrupt", "pcap_start_cmd": []string{"capture vpn {vpn} {iface}"}, "pcap_vpn_cmd": "show vpn | nomore"},
 	} {
 		if _, err := loadDoc(t, withCapture(complete(good))); err != nil {
 			t.Fatalf("the set the cases below are made from, %s: %v", name, err)
@@ -400,6 +402,24 @@ func TestLoaderRejectsMalformedPcapCommandSets(t *testing.T) {
 		{"a dump command with a shell metacharacter", map[string]any{
 			"pcap_start_cmd": []string{"capture {secs} {iface}"}, "pcap_cleanup_cmd": []string{"delete x"},
 			"pcap_dump_cmd": "show capture {name}; reload"}},
+		{"a file and printed packets", complete(map[string]any{
+			"pcap_output": "hex", "pcap_start_mode": "until_done"})},
+		{"an unknown output", complete(map[string]any{
+			"pcap_remote_path": "", "pcap_output": "xml", "pcap_start_mode": "until_done"})},
+		{"printed packets from a command that returns at once", complete(map[string]any{
+			"pcap_remote_path": "", "pcap_output": "hex"})},
+		{"a VPN nothing reads", complete(map[string]any{
+			"pcap_start_cmd": []string{"capture {secs} {iface} {vpn}"}})},
+		{"a VPN nothing uses", complete(map[string]any{
+			"pcap_vpn_cmd": "show vpn"})},
+		{"a placeholder in the VPN command", complete(map[string]any{
+			"pcap_start_cmd": []string{"capture {secs} {iface} {vpn}"}, "pcap_vpn_cmd": "show vpn {iface}"})},
+		{"a second command in the VPN command", complete(map[string]any{
+			"pcap_start_cmd": []string{"capture {secs} {iface} {vpn}"}, "pcap_vpn_cmd": "show vpn; reload"})},
+		{"an interface kind with a shell metacharacter", complete(map[string]any{
+			"pcap_interfaces": []map[string]string{{"name": "Ethernet", "command": "et;reload"}}})},
+		{"an interface kind with no name", complete(map[string]any{
+			"pcap_interfaces": []map[string]string{{"command": "et"}}})},
 		{"no time limit", complete(map[string]any{
 			"pcap_start_cmd": []string{"capture {iface}"}})},
 		{"no time limit on a command that waits", complete(map[string]any{

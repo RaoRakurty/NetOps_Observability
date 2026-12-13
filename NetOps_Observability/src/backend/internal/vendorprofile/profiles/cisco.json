@@ -428,6 +428,10 @@
         "pcap_start_cmd": [
           "ethanalyzer local interface {iface}[ capture-filter \"{filter}\"] limit-captured-frames {count} autostop duration {secs} write bootflash:{file}.pcap"
         ],
+        "pcap_interfaces": [
+          { "name": "Ethernet", "command": "front-panel ethernet" },
+          { "name": "mgmt0", "command": "mgmt" }
+        ],
         "pcap_start_mode": "until_done",
         "pcap_cleanup_cmd": [
           "delete bootflash:{file}.pcap no-prompt"
@@ -624,7 +628,30 @@
         "platform_rank": 8
       },
       "capture": {
-        "show_version_cmd": "show version"
+        "show_version_cmd": "show version",
+        "pcap_vpn_cmd": "show running-config vpn | nomore",
+        "pcap_start_cmd": [
+          "tcpdump vpn {vpn} interface {iface} options \"-n -v -c {count}[ {filter}]\""
+        ],
+        "pcap_start_mode": "until_interrupt",
+        "pcap_output": "text",
+        "pcap_supports_filter": true,
+        "pcap_family": "cisco_vedge",
+        "pcap_platform_rules": [
+          {
+            "rank": 5,
+            "tokens": [
+              "viptela"
+            ],
+            "joined": [
+              "vedgecloud",
+              "vedge100",
+              "vedge1000",
+              "vedge2000",
+              "vedge5000"
+            ]
+          }
+        ]
       },
       "advisory": {
         "provider": "vendor-psirt",

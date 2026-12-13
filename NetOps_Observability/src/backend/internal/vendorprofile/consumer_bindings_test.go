@@ -470,12 +470,15 @@ func TestPcapFamiliesArePinned(t *testing.T) {
 		"cisco_nxos":    "cisco/nx-os",
 		"juniper_junos": "juniper/junos",
 		"arista_eos":    "arista/eos",
+
+		"cisco_vedge":      "cisco/viptela",
+		"fortinet_fortios": "fortinet/fortios",
 	}
 	reg := Default()
 	if got := reg.PcapFamilies(); !reflect.DeepEqual(got, want) {
 		t.Errorf("the capture-family table changed:\n got %v\nwant %v", got, want)
 	}
-	wantKeys := []string{"arista_eos", "cisco_iosxe", "cisco_nxos", "juniper_junos"}
+	wantKeys := []string{"arista_eos", "cisco_iosxe", "cisco_nxos", "cisco_vedge", "fortinet_fortios", "juniper_junos"}
 	if got := reg.PcapFamilyKeys(); !reflect.DeepEqual(got, wantKeys) {
 		t.Errorf("PcapFamilyKeys() = %v, want %v", got, wantKeys)
 	}
@@ -493,11 +496,14 @@ func TestPcapFamiliesArePinned(t *testing.T) {
 // (whose platform text also says "cisco") would be sent IOS-XE commands.
 func TestPcapPlatformRuleOrderIsPinned(t *testing.T) {
 	want := []pcapRule{
+		{rank: 5, family: "cisco_vedge", tokens: []string{"viptela"},
+			joined: []string{"vedgecloud", "vedge100", "vedge1000", "vedge2000", "vedge5000"}},
 		{rank: 10, family: "cisco_nxos", tokens: []string{"nexus"}, joined: []string{"nxos"}},
 		{rank: 20, family: "cisco_iosxe", tokens: []string{"catalyst", "isr", "asr"}, joined: []string{"iosxe"}},
 		{rank: 30, family: "juniper_junos", tokens: []string{"junos", "juniper"}},
 		{rank: 40, family: "arista_eos", tokens: []string{"eos", "arista"}},
 		{rank: 50, family: "cisco_iosxe", tokens: []string{"cisco"}},
+		{rank: 60, family: "fortinet_fortios", tokens: []string{"fortigate", "fortios"}},
 	}
 	if got := Default().pcapRules; !reflect.DeepEqual(got, want) {
 		t.Errorf("the capture-family resolution order changed:\n got %+v\nwant %+v", got, want)

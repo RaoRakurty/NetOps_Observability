@@ -78,6 +78,7 @@ import {
   STATUS_HELP,
   STATUS_LABEL,
   FILTER_UNSUPPORTED_MESSAGE,
+  TEXT_ONLY_MESSAGE,
   availabilityOf,
   canDownload,
   fmtBytes,
@@ -355,7 +356,7 @@ export default function DevicePcapPanel({ device, initialInterface = "" }: {
   const download = async (c: PcapCapture) => {
     setNotice(null);
     try {
-      await api.pcapDownload(device.id, c.capture_id);
+      await api.pcapDownload(device.id, c.capture_id, c.format);
       if (!alive.current) return;
       setNotice({
         tone: "good",
@@ -558,7 +559,10 @@ export default function DevicePcapPanel({ device, initialInterface = "" }: {
               </Step>
 
               <Step n={4} title="Start">
-                <p className="ddp-note" data-testid="pcap-summary">{summary}</p>
+                <p className="ddp-note" data-testid="pcap-summary">
+                  {summary}
+                  {capability?.format === "text" && <span data-testid="pcap-text-only"> {TEXT_ONLY_MESSAGE}</span>}
+                </p>
                 <div className="pcap-start-row">
                   <button
                     type="submit"
@@ -669,7 +673,7 @@ export default function DevicePcapPanel({ device, initialInterface = "" }: {
                               disabled={canWrite === false}
                               aria-label={`Download capture ${c.capture_id} (${fmtBytes(c.bytes)})`}
                             >
-                              Download .pcap
+                              {c.format === "text" ? "Download .txt" : "Download .pcap"}
                             </button>
                           ) : (
                             <span className="ddp-muted">

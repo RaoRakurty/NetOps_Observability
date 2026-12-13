@@ -27,8 +27,9 @@ import (
 var ErrNoPrompt = errors.New("the device CLI did not show its prompt")
 
 var (
-	ansiRe   = regexp.MustCompile(`\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b[()][0-9A-Za-z]|\x1b[=>]`)
-	promptRe = regexp.MustCompile(`^[A-Za-z0-9._:/@-]{1,64}[#>]$`)
+	ansiRe = regexp.MustCompile(`\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b[()][0-9A-Za-z]|\x1b[=>]`)
+	// "vEdge-51#", "router>", and FortiOS "FGT #", "FGT (root) #", "FGT $".
+	promptRe = regexp.MustCompile(`^[A-Za-z0-9._:/@-]{1,64}(?: \([A-Za-z0-9._-]{1,32}\))? ?[#>$]$`)
 )
 
 // cleanTerminal removes escape sequences, backspaces and carriage returns.
@@ -53,28 +54,34 @@ func lastLine(s string) string {
 // few bytes and the budget is the context's.
 const shellPoll = 40 * time.Millisecond
 
-// waitPrompt polls until cond holds on the cleaned output after `from`, the shell
-// ends, the buffer overflows, or ctx expires.
+// promptTail is enough of the output to hold its last line. A packet capture can
+// print megabytes, and cleaning all of it on every poll would cost more than the
+// capture.
+const promptTail = 4 << 10
+
+// waitPrompt polls until the output ends in a prompt and cond holds on the
+// cleaned output after `from`, the shell ends, the buffer overflows, or ctx
+// expires.
 func waitPrompt(ctx context.Context, out *CapBuffer, from int, ended <-chan struct{}, cond func(string) bool) (string, error) {
 	t := time.NewTicker(shellPoll)
 	defer t.Stop()
 	for {
-		buf, overflow := out.snapshot()
+		tail, overflow := out.tail(promptTail)
 		if overflow {
 			return "", ErrTooLarge
 		}
-		if from > len(buf) {
-			from = len(buf)
-		}
-		if s := cleanTerminal(buf[from:]); cond(s) {
-			return s, nil
+		if promptRe.MatchString(lastLine(cleanTerminal(tail))) {
+			buf, _ := out.snapshot()
+			if s := cleanTerminal(buf[min(from, len(buf)):]); cond(s) {
+				return s, nil
+			}
 		}
 		select {
 		case <-ctx.Done():
 			return "", fmt.Errorf("%w: %w", ErrNoPrompt, ctx.Err())
 		case <-ended:
-			buf, _ = out.snapshot()
-			if s := cleanTerminal(buf[from:]); cond(s) {
+			buf, _ := out.snapshot()
+			if s := cleanTerminal(buf[min(from, len(buf)):]); cond(s) {
 				return s, nil
 			}
 			return "", fmt.Errorf("%w: the shell closed first", ErrNoPrompt)

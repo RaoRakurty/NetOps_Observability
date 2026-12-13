@@ -257,6 +257,44 @@ func TestACommandWithoutAnEndIsStoppedWithCtrlC(t *testing.T) {
 	}
 }
 
+func TestPromptsOfTheCLIsWeType(t *testing.T) {
+	for line, want := range map[string]bool{
+		"vEdge-51#": true, "ro@edge1>": true, "FGT-1 #": true, "FGT-1 $": true, "FGT-1 (root) #": true,
+		"Welcome to Viptela CLI": false, "10:00:00 IP 1.1.1.1.22 >": false, "Password:": false, "": false, "#": false,
+		"two words here #": false,
+	} {
+		if got := promptRe.MatchString(line); got != want {
+			t.Errorf("prompt %q = %v, want %v", line, got, want)
+		}
+	}
+}
+
+// A capture prints far more than the tail that is looked at on every poll.
+func TestALongAnswerIsReturnedWhole(t *testing.T) {
+	out := &CapBuffer{Max: 4 << 20}
+	body := strings.Repeat("10:00:00 IP 1.1.1.1 > 2.2.2.2: ICMP\r\n", 40000)
+	if _, err := out.Write([]byte("FGT #")); err != nil {
+		t.Fatal(err)
+	}
+	got := make(chan string, 1)
+	go func() {
+		s, err := waitPrompt(testCtx(t), out, 5, make(chan struct{}), func(s string) bool { return lastLine(s) == "FGT #" })
+		if err != nil {
+			s = err.Error()
+		}
+		got <- s
+	}()
+	for _, part := range []string{" sniff\r\n", body[:len(body)/2], body[len(body)/2:], "FGT # "} {
+		if _, err := out.Write([]byte(part)); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(2 * shellPoll)
+	}
+	if s := <-got; strings.Count(s, "ICMP") != 40000 {
+		t.Errorf("%d bytes came back: %.80q", len(s), s)
+	}
+}
+
 func TestTheHostKeyDecision(t *testing.T) {
 	for name, tc := range map[string]struct {
 		keys HostKeyPolicy

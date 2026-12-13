@@ -157,6 +157,34 @@ var handWrittenPlatforms = map[string]PlatformCommands{
 			}
 		},
 	},
+	// Added 2026-12-13, after the move to the registry: the packets are what the
+	// command prints, so nothing is fetched and nothing is cleaned up.
+	"cisco_vedge": {
+		Key:            "cisco_vedge",
+		SupportsFilter: true,
+		Render: func(r CommandRequest) CommandSet {
+			options := fmt.Sprintf("-n -v -c %d", r.MaxPackets)
+			if r.Filter != "" {
+				options += " " + r.Filter
+			}
+			return CommandSet{
+				Start:     []string{fmt.Sprintf("tcpdump vpn %s interface %s options \"%s\"", r.VPN, r.Interface, options)},
+				StartMode: "until_interrupt",
+				Output:    "text",
+			}
+		},
+	},
+	"fortinet_fortios": {
+		Key:            "fortinet_fortios",
+		SupportsFilter: true,
+		Render: func(r CommandRequest) CommandSet {
+			return CommandSet{
+				Start:     []string{fmt.Sprintf("diagnose sniffer packet %s ' %s' 3 %d", r.Interface, r.Filter, r.MaxPackets)},
+				StartMode: "until_interrupt",
+				Output:    "hex",
+			}
+		},
+	},
 	// Arista EOS runs tcpdump under `bash`. This is the ONLY platform where the
 	// rendered command reaches a real shell, which is why the filter grammar is
 	// an allowlist rather than an escaping pass: the filter is single-quoted
@@ -233,13 +261,20 @@ func parityRequests(t *testing.T) []struct {
 						req      CommandRequest
 					}{platform, CommandRequest{
 						Interface: iface, File: captureFileName(testCaptureID), Name: captureName(testCaptureID),
-						DurationSec: b.secs, MaxPackets: b.count, MaxBytes: b.bytes, Filter: f,
+						DurationSec: b.secs, MaxPackets: b.count, MaxBytes: b.bytes, Filter: f, VPN: "512",
 					}})
 				}
 			}
 		}
 	}
 	return out
+}
+
+// commandInterfaces is what the two platforms that rename interfaces call the
+// ones in parityRequests.
+var commandInterfaces = map[string]map[string]string{
+	"arista_eos": {"Ethernet1/1": "et1_1"},
+	"cisco_nxos": {"Ethernet1/1": "front-panel ethernet1/1"},
 }
 
 // TestRegistryTableRendersByteIdenticalCommandsToTheHandWrittenTable is the
@@ -262,7 +297,20 @@ func TestRegistryTableRendersByteIdenticalCommandsToTheHandWrittenTable(t *testi
 				tc.platform, gotKey, gotFilter, gotOK, wantKey, wantFilter, wantOK)
 		}
 		got, gotErr := registry.For(tc.platform, tc.req)
+		name := tc.req.Interface
+		if names, mapped := commandInterfaces[tc.platform]; mapped {
+			var known bool
+			if name, known = names[name]; !known {
+				if !errors.Is(gotErr, ErrInterfaceUnsupported) {
+					t.Fatalf("For(%q, iface=%q) = %v, want ErrInterfaceUnsupported", tc.platform, tc.req.Interface, gotErr)
+				}
+				continue
+			}
+		}
 		want, wantErr := golden.For(tc.platform, tc.req)
+		for i := range want.Start {
+			want.Start[i] = strings.Replace(want.Start[i], tc.req.Interface, name, 1)
+		}
 		if fmt.Sprint(gotErr) != fmt.Sprint(wantErr) {
 			t.Fatalf("For(%q, iface=%q, filter=%q): registry err = %v, golden err = %v",
 				tc.platform, tc.req.Interface, tc.req.Filter, gotErr, wantErr)
@@ -435,6 +483,9 @@ func handWrittenResolvePlatform(platform string) (string, bool) {
 		"cisco_nxos":    "cisco/nx-os",
 		"juniper_junos": "juniper/junos",
 		"arista_eos":    "arista/eos",
+
+		"cisco_vedge":      "cisco/viptela",
+		"fortinet_fortios": "fortinet/fortios",
 	}
 	p := strings.ToLower(strings.TrimSpace(platform))
 	if p == "" {
@@ -445,6 +496,9 @@ func handWrittenResolvePlatform(platform string) (string, bool) {
 	}
 	tok, joined := handWrittenPlatformTokens(p)
 	switch {
+	case tok["viptela"] || strings.Contains(joined, "vedgecloud") || strings.Contains(joined, "vedge100") ||
+		strings.Contains(joined, "vedge2000") || strings.Contains(joined, "vedge5000"):
+		return "cisco_vedge", true
 	case tok["nxos"] || tok["nexus"] || strings.Contains(joined, "nxos"):
 		return "cisco_nxos", true
 	case tok["iosxe"] || tok["catalyst"] || tok["isr"] || tok["asr"] || strings.Contains(joined, "iosxe"):
@@ -455,6 +509,8 @@ func handWrittenResolvePlatform(platform string) (string, bool) {
 		return "arista_eos", true
 	case tok["cisco"]:
 		return "cisco_iosxe", true
+	case tok["fortigate"] || tok["fortios"]:
+		return "fortinet_fortios", true
 	}
 	return "", false
 }
@@ -475,7 +531,8 @@ func resolutionCorpus() []string {
 		"arista", "Arista EOS 4.30", "eos", "cEOS-lab", "arista dcs-7050",
 		"nokia sr os", "Nokia SR Linux", "huawei vrp", "Huawei VRP V800",
 		"acme-networks SomeOS", "SomeVendor MagicOS 1", "generic", "linux 5.15",
-		"f5 big-ip", "fortigate 100f", "palo alto pan-os", "mikrotik routeros",
+		"f5 big-ip", "fortigate 100f", "fortinet fortios 7.4", "fortinet fortiswitch", "cisco viptela snmp agent", "vedge-cloud",
+		"cisco vedge-C8000V", "cisco vedge-ISR-4331", "cisco vedge-CSR-1000v", "palo alto pan-os", "mikrotik routeros",
 		"paloalto", "checkpoint gaia", "ubiquiti unifi", "extreme exos",
 		"arista cisco-like eos", "cisco-compatible eos", "nexus + catalyst",
 		"ios-xe on a catalyst", "somejunosbox", "not-a-junos-box", "myeoshost",

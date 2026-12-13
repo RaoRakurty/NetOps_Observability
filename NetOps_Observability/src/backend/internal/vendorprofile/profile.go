@@ -38,7 +38,10 @@
 // cycle and no hidden coupling.
 package vendorprofile
 
-import "strings"
+import (
+	"regexp"
+	"strings"
+)
 
 // SchemaVersion is the profile-document schema this loader understands. A
 // document declaring anything else is rejected (no silent forward/backward
@@ -202,6 +205,8 @@ type Capture struct {
 	//	           (IOS-XE), also derived from the minted capture id
 	//	{mb}     — the byte ceiling expressed in whole megabytes, for the one
 	//	           platform whose buffer knob is denominated that way (IOS-XE)
+	//	{vpn}    — the number of the VPN the interface is in, read from the
+	//	           device with PcapVPNCmd (vEdge)
 	//
 	// A template may also carry OPTIONAL GROUPS in square brackets: the text
 	// inside `[` … `]` is emitted only when every placeholder inside it has a
@@ -226,13 +231,26 @@ type Capture struct {
 	// so a platform that declares a start with no cleanup is rejected at load.
 	PcapCleanupCmd []string `json:"pcap_cleanup_cmd,omitempty"`
 	// PcapRemotePath is the on-device file the start template writes, copied off
-	// with SCP. A platform declares this OR PcapDumpCmd: a start with neither has
-	// no result, and with both it is unclear which one is the capture.
+	// with SCP. A platform declares exactly one of this, PcapDumpCmd and
+	// PcapOutput: with none there is no result, and with two it is unclear which
+	// one is the capture.
 	PcapRemotePath string `json:"pcap_remote_path,omitempty"`
 	// PcapDumpCmd prints the captured packets as hex instead, for a platform
 	// whose file could only be copied off after a configuration change (IOS-XE
 	// needs `ip scp server enable`). Nothing is written to the device's flash.
 	PcapDumpCmd string `json:"pcap_dump_cmd,omitempty"`
+	// PcapOutput says that the start command itself prints the packets, and how;
+	// see the PcapOutput* constants. Nothing is left on the device.
+	PcapOutput string `json:"pcap_output,omitempty"`
+	// PcapVPNCmd prints the configuration that tells which VPN each interface is
+	// in. A constant: it takes no placeholder. Declared if and only if a start
+	// command carries {vpn}.
+	PcapVPNCmd string `json:"pcap_vpn_cmd,omitempty"`
+	// PcapInterfaces says what the capture command calls an interface, for a
+	// platform where that is not the name the device reports (Arista EOS reports
+	// Ethernet1 and its tcpdump knows et1). With a list, an interface no entry
+	// covers is refused; without one, every name is used as it is.
+	PcapInterfaces []PcapInterface `json:"pcap_interfaces,omitempty"`
 	// PcapStartMode says when the LAST start command returns; see the PcapStart*
 	// constants.
 	PcapStartMode string `json:"pcap_start_mode,omitempty"`
@@ -293,7 +311,7 @@ type PcapPlatformRule struct {
 // internal/pcap: the registry validates that a template uses nothing else, and
 // the renderer supplies exactly these names. Adding one is a deliberate act in
 // both packages.
-var CapturePcapPlaceholders = []string{"iface", "file", "count", "secs", "filter", "name", "mb"}
+var CapturePcapPlaceholders = []string{"iface", "file", "count", "secs", "filter", "name", "mb", "vpn"}
 
 // The values of Capture.PcapStartMode.
 const (
@@ -306,6 +324,57 @@ const (
 	// PcapStartUntilInterrupt: the command runs until Ctrl-C, because the
 	// platform offers no time limit.
 	PcapStartUntilInterrupt = "until_interrupt"
+)
+
+// PcapInterface maps one kind of interface to its name in the capture command.
+type PcapInterface struct {
+	// Name is the device's name: a whole one that ends in a digit ("mgmt0"), or
+	// the part before the number ("Ethernet").
+	Name string `json:"name"`
+	// Command replaces Name; the number follows it unchanged.
+	Command string `json:"command"`
+	// Slash replaces each "/" of the number, when the command writes it another
+	// way (Ethernet28/1 is et28_1).
+	Slash string `json:"slash,omitempty"`
+}
+
+var pcapPortNumber = regexp.MustCompile(`^[0-9]{1,5}(/[0-9]{1,5}){0,3}(\.[0-9]{1,5})?$`)
+
+// PcapInterfaceName is the name the capture command uses for an interface. ok is
+// false when the platform cannot capture on it.
+func (c Capture) PcapInterfaceName(device string) (name string, ok bool) {
+	if len(c.PcapInterfaces) == 0 {
+		return device, true
+	}
+	for _, m := range c.PcapInterfaces {
+		if strings.EqualFold(device, m.Name) && m.whole() {
+			return m.Command, true
+		}
+		if len(device) <= len(m.Name) || m.whole() || !strings.EqualFold(device[:len(m.Name)], m.Name) {
+			continue
+		}
+		if number := device[len(m.Name):]; pcapPortNumber.MatchString(number) {
+			if m.Slash != "" {
+				number = strings.ReplaceAll(number, "/", m.Slash)
+			}
+			return m.Command + number, true
+		}
+	}
+	return "", false
+}
+
+func (m PcapInterface) whole() bool {
+	last := m.Name[len(m.Name)-1]
+	return last >= '0' && last <= '9'
+}
+
+// The values of Capture.PcapOutput.
+const (
+	// PcapOutputHex: whole Ethernet frames as hex rows, which become a pcap file.
+	PcapOutputHex = "hex"
+	// PcapOutputText: decoded packet headers only. The result is a text file;
+	// there are no packet bytes to make a pcap of.
+	PcapOutputText = "text"
 )
 
 // HasPcapCommands reports whether this platform declares a packet-capture

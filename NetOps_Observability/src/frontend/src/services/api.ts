@@ -4699,8 +4699,12 @@ export type DeviceBaselineDiff = {
   lines: string[];
 };
 
-/** Lifecycle of one capture. "expired" = the retention window closed and the
- *  file is gone — an honest state, never rendered as a successful download. */
+/** The status words the server sends (internal/pcap/model.go). */
+export type PcapWireStatus = "running" | "stored" | "failed";
+
+/** Lifecycle of one capture as the screen shows it; pcapStatusOf maps the wire
+ *  word onto it. "expired" = the retention window closed and the file is gone —
+ *  an honest state, never rendered as a successful download. */
 export type PcapStatus = "running" | "done" | "failed" | "expired";
 
 export type PcapCapture = {
@@ -4710,14 +4714,18 @@ export type PcapCapture = {
   started_at: string;
   /** null while the capture is still running. */
   ended_at: string | null;
-  status: PcapStatus;
+  status: PcapWireStatus;
   packets: number;
   bytes: number;
   /** The BPF filter the capture ran with ("" = capture everything). */
   filter: string;
   /** Present on a failed capture — the reason the backend gave. */
   error?: string;
+  /** What the download is. "text" = the platform gives no packet bytes. */
+  format?: PcapFormat;
 };
+
+export type PcapFormat = "pcap" | "text";
 
 /** Whether THIS device's platform has a capture command set — the server's
  *  own answer (the same check a start makes), so the console offers a capture
@@ -4728,6 +4736,8 @@ export type PcapCapability = {
   filter_supported: boolean;
   /** The platform's label ("Cisco IOS-XE"); "" / absent when unrecognised. */
   platform?: string;
+  /** What a capture on this device gives. */
+  format?: PcapFormat;
   /** Every platform that can capture, by label. */
   supported_platforms: string[];
 };
@@ -4748,12 +4758,12 @@ export type PcapStartResult = {
   expires_at: string;
 };
 
-/** A safe, predictable download name: `<device>-<capture>.pcap`, with every
+/** A safe, predictable download name: `<device>-<capture>.pcap` (or `.txt`), with every
  *  character outside [A-Za-z0-9._-] collapsed to `_` so an id from the wire can
  *  never steer a path or a Content-Disposition. */
-export function pcapFileName(deviceId: string, captureId: string): string {
+export function pcapFileName(deviceId: string, captureId: string, format?: PcapFormat): string {
   const safe = (s: string) => String(s ?? "").replace(/[^A-Za-z0-9._-]+/g, "_").slice(0, 64) || "capture";
-  return `${safe(deviceId)}-${safe(captureId)}.pcap`;
+  return `${safe(deviceId)}-${safe(captureId)}.${format === "text" ? "txt" : "pcap"}`;
 }
 
 
@@ -9586,7 +9596,7 @@ export const api = {
    * A non-2xx becomes the same `"<status> <statusText>: <body>"` Error every
    * other call throws, so 403/404 classify identically.
    */
-  pcapDownload: async (deviceId: string, captureId: string): Promise<void> => {
+  pcapDownload: async (deviceId: string, captureId: string, format?: PcapFormat): Promise<void> => {
     const headers = authHeaders();
     const res = await fetch(
       `/api/devices/${encodeURIComponent(deviceId)}/pcap/${encodeURIComponent(captureId)}/download`,
@@ -9596,7 +9606,7 @@ export const api = {
       const text = await res.text().catch(() => "");
       throw new Error(`${res.status} ${res.statusText}: ${text}`);
     }
-    await downloadResponse(res, pcapFileName(deviceId, captureId));
+    await downloadResponse(res, pcapFileName(deviceId, captureId, format));
   },
 
   // ---------- OSPF / IS-IS monitoring (Project 4 D item 11) ---------------

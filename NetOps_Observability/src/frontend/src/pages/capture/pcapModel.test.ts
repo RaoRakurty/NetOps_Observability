@@ -17,6 +17,8 @@
 //  · 409/400/403/404 classify into the four product states, and the server's
 //    own `{error}` reason survives to the operator verbatim
 
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, it, expect } from "vitest";
 import {
   availabilityOf,
@@ -213,10 +215,19 @@ describe("the POST payload", () => {
 describe("status vocabulary — an unknown state is never a success", () => {
   it("coerces an unrecognised wire status to failed, not done", () => {
     expect(pcapStatusOf("running")).toBe("running");
-    expect(pcapStatusOf("done")).toBe("done");
-    expect(pcapStatusOf("expired")).toBe("expired");
+    expect(pcapStatusOf("stored")).toBe("done");
+    expect(pcapStatusOf("constructor")).toBe("failed");
     expect(pcapStatusOf("succeeded")).toBe("failed");
     expect(pcapStatusOf(undefined)).toBe("failed");
+  });
+
+  // Until 2026-12-13 the screen waited for "done", which the server never sends,
+  // and showed every finished capture as Failed. The fixtures said "done" too.
+  it("knows every status the server can send", () => {
+    const model = readFileSync(resolve(__dirname, "../../../../backend/internal/pcap/model.go"), "utf8");
+    const sent = Object.fromEntries([...model.matchAll(/^\tStatus(\w+)\s*= "(\w+)"/gm)].map((m) => [m[1], m[2]]));
+    expect(sent).toEqual({ Running: "running", Stored: "stored", Failed: "failed" });
+    expect(Object.values(sent).map(pcapStatusOf)).toEqual(["running", "done", "failed"]);
   });
 
   it("polls only a running capture", () => {
@@ -225,10 +236,9 @@ describe("status vocabulary — an unknown state is never a success", () => {
   });
 
   it("offers a download only for a finished capture that still holds bytes", () => {
-    expect(canDownload({ status: "done", bytes: 2048 })).toBe(true);
-    expect(canDownload({ status: "done", bytes: 0 })).toBe(false);
+    expect(canDownload({ status: "stored", bytes: 2048 })).toBe(true);
+    expect(canDownload({ status: "stored", bytes: 0 })).toBe(false);
     expect(canDownload({ status: "running", bytes: 2048 })).toBe(false);
-    expect(canDownload({ status: "expired", bytes: 2048 })).toBe(false);
   });
 
   it("tones the four states distinctly", () => {
@@ -288,7 +298,7 @@ describe("formatting", () => {
 });
 
 describe("capability helpers (2026-12-12)", () => {
-  const cap = { supported: false, filter_supported: false, platform: "Cisco SD-WAN vEdge (Viptela OS)", supported_platforms: ["Arista EOS", "Cisco IOS-XE", "Juniper Junos"] };
+  const cap = { supported: false, filter_supported: false, platform: "Cisco ASA", supported_platforms: ["Arista EOS", "Cisco IOS-XE", "Juniper Junos"] };
 
   it("availabilityOf follows the server's answer; no answer is not a refusal", () => {
     expect(availabilityOf(cap)).toBe("unsupported");
@@ -299,7 +309,7 @@ describe("capability helpers (2026-12-12)", () => {
 
   it("unsupportedMessage names the platform and what can capture today", () => {
     expect(unsupportedMessage(cap)).toBe(
-      "Packet capture is not available for Cisco SD-WAN vEdge (Viptela OS) yet. It is available today for Arista EOS, Cisco IOS-XE and Juniper Junos.",
+      "Packet capture is not available for Cisco ASA yet. It is available today for Arista EOS, Cisco IOS-XE and Juniper Junos.",
     );
     expect(unsupportedMessage({ ...cap, platform: "", supported_platforms: [] }, "nokia", "7750")).toBe(
       "Packet capture is not available for nokia 7750 yet.",

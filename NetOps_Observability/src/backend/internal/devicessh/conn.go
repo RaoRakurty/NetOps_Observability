@@ -431,6 +431,13 @@ func (b *CapBuffer) String() string {
 	return string(b.buf)
 }
 
+// tail is a copy of the last n bytes.
+func (b *CapBuffer) tail(n int) ([]byte, bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return append([]byte(nil), b.buf[max(0, len(b.buf)-n):]...), b.overflow
+}
+
 func (b *CapBuffer) snapshot() ([]byte, bool) {
 	b.mu.Lock()
 	defer b.mu.Unlock()

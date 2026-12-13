@@ -117,7 +117,8 @@ type Gateway interface {
 	// WITH the output.
 	Exec(ctx context.Context, dev Device, command string, maxBytes int64) (string, error)
 	// ExecFor runs a command that does not end by itself, and stops it with
-	// Ctrl-C after limit.
+	// Ctrl-C after limit. 0 is no limit: the command ends by itself, but the CLI
+	// answers only at a prompt.
 	ExecFor(ctx context.Context, dev Device, command string, limit time.Duration, maxBytes int64) (string, error)
 	// Fetch retrieves a file from the device, bounded by maxBytes. A file larger
 	// than the bound is ErrTooLarge — never a truncated pcap, which would look
@@ -375,6 +376,10 @@ func (m *Manager) Start(ctx context.Context, p Principal, dev Device, req StartR
 	if err != nil {
 		return Capture{}, err
 	}
+	if _, err := m.deps.Commands.For(dev.Platform(), commandRequest(id, bounds)); errors.Is(err, ErrInterfaceUnsupported) {
+		m.deps.Metrics.RecordRun(OutcomeRefused)
+		return Capture{}, err
+	}
 	// In-process half. It is claimed AFTER the durable check and released by the
 	// capture body on every exit path.
 	if !m.claim(dev.ID, id) {
@@ -412,6 +417,14 @@ func (m *Manager) Start(ctx context.Context, p Principal, dev Device, req StartR
 	return rec, nil
 }
 
+func commandRequest(id string, b Bounds) CommandRequest {
+	return CommandRequest{
+		Interface: b.Interface, File: captureFileName(id),
+		DurationSec: b.DurationSec, MaxPackets: b.MaxPackets,
+		MaxBytes: b.MaxBytes, Filter: b.Filter, Name: captureName(id),
+	}
+}
+
 func (m *Manager) claim(deviceID, captureID string) bool {
 	m.flightMu.Lock()
 	defer m.flightMu.Unlock()
@@ -438,13 +451,10 @@ func (m *Manager) run(scope Principal, dev Device, rec Capture, bounds Bounds) {
 	// The whole body is bounded: the requested duration, the stop grace and a
 	// fetch window. A device that never answers cannot hold this goroutine (§9).
 	window := time.Duration(bounds.DurationSec) * time.Second
-	set, err := m.deps.Commands.For(dev.Platform(), CommandRequest{
-		Interface: bounds.Interface, File: captureFileName(rec.ID),
-		DurationSec: bounds.DurationSec, MaxPackets: bounds.MaxPackets,
-		MaxBytes: bounds.MaxBytes, Filter: bounds.Filter, Name: captureName(rec.ID),
-	})
+	req := commandRequest(rec.ID, bounds)
+	set, err := m.deps.Commands.For(dev.Platform(), req)
 	total := window + StopGrace + 2*StopGrace
-	if set.Dump != "" {
+	if set.RemotePath == "" { // the packets come as text
 		total += DumpTime
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), total)
@@ -453,20 +463,29 @@ func (m *Manager) run(scope Principal, dev Device, rec Capture, bounds Bounds) {
 		m.fail(ctx, scope, rec, err)
 		return
 	}
-	rec.RemotePath = set.RemotePath
-
 	gw := m.deps.Gateway
 	if hg, ok := gw.(HoldingGateway); ok {
 		held := hg.Hold()
 		defer held.Close()
 		gw = held
 	}
+	if set.VPNCmd != "" {
+		if req.VPN, err = readVPN(ctx, gw, dev, set.VPNCmd, req.Interface); err == nil {
+			set, err = m.deps.Commands.For(dev.Platform(), req)
+		}
+		if err != nil {
+			m.fail(ctx, scope, rec, err)
+			return
+		}
+	}
+	rec.RemotePath = set.RemotePath
+
 	// Cleanup is unconditional and is the last thing the device is told — a
 	// capture point left configured on a production interface is the design's top
 	// operational risk.
 	defer m.cleanup(gw, dev, set)
 
-	said, err := start(ctx, gw, dev, set, window)
+	out, err := start(ctx, gw, dev, set, window)
 	if err != nil {
 		m.fail(ctx, scope, rec, fmt.Errorf("capture start failed: %w", err))
 		return
@@ -481,9 +500,9 @@ func (m *Manager) run(scope Principal, dev Device, rec Capture, bounds Bounds) {
 		}
 	}
 
-	raw, err := collect(ctx, gw, dev, set, rec.StartedAt, bounds.MaxBytes)
+	raw, packets, err := collect(ctx, gw, dev, set, out, rec.StartedAt, bounds.MaxBytes)
 	if err != nil {
-		if said != "" {
+		if said := lastLine(out); said != "" && set.Output == "" {
 			// Without this the operator sees "no such file" and not the reason.
 			err = fmt.Errorf("%w; the capture command answered: %s", err, said)
 		}
@@ -511,7 +530,7 @@ func (m *Manager) run(scope Principal, dev Device, rec Capture, bounds Bounds) {
 	rec.EndedAt = &ended
 	rec.Status = StatusStored
 	rec.Bytes = int64(len(raw))
-	rec.Packets = countPackets(raw)
+	rec.Packets = packets
 	rec.BlobRef = ref
 	// TERMINAL WRITE: its own context, never the capture's. See terminalCtx.
 	// The sealed blob is already on disk here, and the failure branch below
@@ -547,32 +566,48 @@ func (m *Manager) run(scope Principal, dev Device, rec Capture, bounds Bounds) {
 	m.prune(writeCtx, scope, dev.ID)
 }
 
+// readVPN asks the device which VPN an interface is in. The answer is part of
+// its configuration: it is searched and dropped, never stored or logged.
+func readVPN(ctx context.Context, gw Gateway, dev Device, cmd, iface string) (string, error) {
+	out, err := gw.ExecFor(ctx, dev, cmd, 0, MaxControlOutputBytes)
+	if err != nil {
+		return "", fmt.Errorf("the VPN of interface %s could not be read: %w", iface, err)
+	}
+	if line := refusal(out); line != "" {
+		return "", fmt.Errorf("the device refused %q: %s", cmd, line)
+	}
+	return findVPN(out, iface)
+}
+
 // start runs the start commands and returns when the capture window is over.
-// said is the last line the capture command printed.
-func start(ctx context.Context, gw Gateway, dev Device, set CommandSet, window time.Duration) (said string, err error) {
+// out is what the capture command printed.
+func start(ctx context.Context, gw Gateway, dev Device, set CommandSet, window time.Duration) (out string, err error) {
 	for i, cmd := range set.Start {
-		mode := vendorprofile.PcapStartReturns
+		mode, most, prints := vendorprofile.PcapStartReturns, MaxControlOutputBytes, false
 		if i == len(set.Start)-1 {
 			mode = set.StartMode
+			if prints = set.Output != ""; prints {
+				most = MaxDumpBytes
+			}
 		}
-		var out string
 		if mode == vendorprofile.PcapStartUntilInterrupt {
-			out, err = gw.ExecFor(ctx, dev, cmd, window, MaxControlOutputBytes)
+			out, err = gw.ExecFor(ctx, dev, cmd, window, most)
 		} else {
-			out, err = gw.Exec(ctx, dev, cmd, MaxControlOutputBytes)
+			out, err = gw.Exec(ctx, dev, cmd, most)
 		}
 		// A CLI refuses a command by printing a line; most then report success.
-		if line := refusal(out); line != "" {
+		// In printed packets such a line can be traffic, so collect looks there,
+		// and only when there is no capture.
+		if line := refusal(out); line != "" && !prints {
 			return "", fmt.Errorf("the device refused %q: %s", cmd, line)
 		}
-		said = lastLine(out)
 		if mode == vendorprofile.PcapStartUntilDone && errors.Is(err, ErrCommandStatus) {
 			// A capture ended by its time limit reports a failure too (`timeout`
 			// exits 124). Whether there is a capture is for the fetch to say.
 			err = nil
 		}
 		if err != nil {
-			if said != "" {
+			if said := lastLine(out); said != "" {
 				err = fmt.Errorf("%w; the device answered: %s", err, said)
 			}
 			return "", err
@@ -584,22 +619,38 @@ func start(ctx context.Context, gw Gateway, dev Device, set CommandSet, window t
 		case <-time.After(window):
 		}
 	}
-	return said, nil
+	return out, nil
 }
 
-// collect brings the packets back as a libpcap file.
-func collect(ctx context.Context, gw Gateway, dev Device, set CommandSet, at time.Time, maxBytes int64) ([]byte, error) {
-	if set.Dump == "" {
-		return gw.Fetch(ctx, dev, set.RemotePath, maxBytes)
+// collect brings the packets back: a libpcap file, or text where the platform
+// gives no packet bytes. out is what the capture command printed.
+func collect(ctx context.Context, gw Gateway, dev Device, set CommandSet, out string, at time.Time, maxBytes int64) (raw []byte, packets int, err error) {
+	switch {
+	case set.Output == vendorprofile.PcapOutputText:
+		raw, packets, err = textCapture(out, maxBytes)
+	case set.Output == vendorprofile.PcapOutputHex:
+		raw, err = hexDumpToPCAP(out, at, maxBytes)
+	case set.Dump == "":
+		raw, err = gw.Fetch(ctx, dev, set.RemotePath, maxBytes)
+	default:
+		if out, err = gw.Exec(ctx, dev, set.Dump, MaxDumpBytes); err != nil {
+			return nil, 0, err
+		}
+		if line := refusal(out); line != "" {
+			return nil, 0, fmt.Errorf("the device refused %q: %s", set.Dump, line)
+		}
+		raw, err = hexDumpToPCAP(out, at, maxBytes)
 	}
-	text, err := gw.Exec(ctx, dev, set.Dump, MaxDumpBytes)
 	if err != nil {
-		return nil, err
+		if line := refusal(out); line != "" && set.Output != "" {
+			err = fmt.Errorf("the device refused the capture command: %s", line)
+		}
+		return nil, 0, err
 	}
-	if line := refusal(text); line != "" {
-		return nil, fmt.Errorf("the device refused %q: %s", set.Dump, line)
+	if set.Output != vendorprofile.PcapOutputText {
+		packets = countPackets(raw)
 	}
-	return hexDumpToPCAP(text, at, maxBytes)
+	return raw, packets, nil
 }
 
 // terminalCtx is the context a capture's LAST metadata write runs under.

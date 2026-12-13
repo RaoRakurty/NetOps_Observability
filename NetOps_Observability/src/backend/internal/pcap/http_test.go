@@ -335,6 +335,8 @@ func TestPcapListReportsTheDeviceCapability(t *testing.T) {
 	fx := seededFixture(t)
 	fx.devices["acme-vedge"] = Device{ID: "acme-vedge", Name: "acme-vedge", Address: "10.1.0.40",
 		Vendor: "cisco", OS: "viptela", Model: "vedge-cloud", TenantID: "acme"}
+	fx.devices["acme-asa"] = Device{ID: "acme-asa", Name: "acme-asa", Address: "10.1.0.41",
+		Vendor: "cisco", OS: "asa", Model: "asav", TenantID: "acme"}
 	fx.as("acme", false)
 
 	type resp struct {
@@ -353,24 +355,27 @@ func TestPcapListReportsTheDeviceCapability(t *testing.T) {
 		return r.Capability
 	}
 
-	want := []string{"Arista EOS", "Cisco IOS-XE", "Cisco NX-OS", "Juniper Junos"}
+	want := []string{"Arista EOS", "Cisco IOS-XE", "Cisco NX-OS", "Cisco SD-WAN vEdge (Viptela OS)", "Fortinet FortiOS", "Juniper Junos"}
 	nx := read("acme-core")
-	if !nx.Supported || !nx.FilterSupported || nx.Platform != "Cisco NX-OS" {
+	if !nx.Supported || !nx.FilterSupported || nx.Platform != "Cisco NX-OS" || nx.Format != "pcap" {
 		t.Fatalf("NX-OS capability = %+v, want supported with a filter, labelled Cisco NX-OS", nx)
 	}
 	if strings.Join(nx.SupportedPlatforms, "|") != strings.Join(want, "|") {
 		t.Fatalf("supported platforms = %v, want %v (the profiles that carry capture commands)", nx.SupportedPlatforms, want)
 	}
 
-	ve := read("acme-vedge")
-	if ve.Supported || ve.FilterSupported {
-		t.Fatalf("vEdge capability = %+v: no profile carries a vEdge capture command set", ve)
+	if ve := read("acme-vedge"); !ve.Supported || ve.Format != "text" {
+		t.Fatalf("vEdge capability = %+v: it captures, as text", ve)
 	}
-	if !strings.Contains(ve.Platform, "vEdge") {
-		t.Fatalf("an unsupported device must be named by its profile, got %q", ve.Platform)
+	asa := read("acme-asa")
+	if asa.Supported || asa.FilterSupported {
+		t.Fatalf("ASA capability = %+v: no profile carries an ASA capture command set", asa)
+	}
+	if !strings.Contains(asa.Platform, "ASA") {
+		t.Fatalf("an unsupported device must be named by its profile, got %q", asa.Platform)
 	}
 	// And the capability is the SAME answer Start gives: a capture on it is refused.
-	w := fx.do(http.MethodPost, "/api/devices/acme-vedge/pcap", `{"interface":"ge0/0","duration_s":5,"max_packets":10}`)
+	w := fx.do(http.MethodPost, "/api/devices/acme-asa/pcap", `{"interface":"ge0/0","duration_s":5,"max_packets":10}`)
 	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), ErrNoPlatform.Error()) {
 		t.Fatalf("start on an unsupported platform = %d (%s), want the ErrNoPlatform 400", w.Code, w.Body.String())
 	}
