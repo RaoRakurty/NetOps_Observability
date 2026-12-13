@@ -613,7 +613,7 @@ func (s *server) bridgeSSH(sock *ws.Conn, claims jwtClaims, tenant string, cross
 		},
 	})
 	s.deviceLoginAnswered(who, dev.ID, used, source, err)
-	used = devicelogin.Login{} // the terminal may stay open for an hour
+	used.Wipe() // the terminal may stay open for an hour
 	if err != nil {
 		_ = sock.WriteJSON(map[string]any{"type": "error", "message": err.Error()}) // best-effort: error report to a client that may be gone
 		return

@@ -32,6 +32,9 @@ func (Login) String() string { return "[device login]" }
 // GoString is String for %#v.
 func (Login) GoString() string { return "[device login]" }
 
+// Wipe drops every reference this value has to the login.
+func (l *Login) Wipe() { *l = Login{} }
+
 func (l Login) complete() bool {
 	return strings.TrimSpace(l.Username) != "" && (l.Password != "" || l.PrivateKey != "")
 }
