@@ -47,6 +47,8 @@ type heldDevice struct {
 	lines []*line
 	// during runs inside a command, before it answers.
 	during func(cmd string)
+	// status, when set, answers instead.
+	status func(cmd string, ch ssh.Channel) uint32
 }
 
 func (d *heldDevice) commands() []string {
@@ -72,6 +74,9 @@ func newHeldDevice(t *testing.T, payload []byte) *heldDevice {
 		d.mu.Unlock()
 		if d.during != nil {
 			d.during(cmd)
+		}
+		if d.status != nil {
+			return d.status(cmd, ch)
 		}
 		if !strings.HasPrefix(cmd, "scp -f ") {
 			_, _ = io.WriteString(ch, "ok "+cmd)

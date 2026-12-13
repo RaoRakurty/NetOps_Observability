@@ -315,10 +315,9 @@
         ],
         "pcap_cleanup_cmd": [
           "monitor capture {name} stop",
-          "no monitor capture {name}",
-          "delete /force flash:{file}.pcap"
+          "no monitor capture {name}"
         ],
-        "pcap_remote_path": "flash:{file}.pcap",
+        "pcap_dump_cmd": "show monitor capture {name} buffer dump",
         "pcap_family": "cisco_iosxe",
         "pcap_platform_rules": [
           {
@@ -427,8 +426,9 @@
         ],
         "prompt_regex": "(?m)^[A-Za-z0-9._-]+[>#]\\s*$",
         "pcap_start_cmd": [
-          "ethanalyzer local interface {iface} limit-captured-frames {count} limit-frame-size 0[ capture-filter \"{filter}\"] write bootflash:{file}.pcap"
+          "ethanalyzer local interface {iface}[ capture-filter \"{filter}\"] limit-captured-frames {count} autostop duration {secs} write bootflash:{file}.pcap"
         ],
+        "pcap_start_mode": "until_done",
         "pcap_cleanup_cmd": [
           "delete bootflash:{file}.pcap no-prompt"
         ],

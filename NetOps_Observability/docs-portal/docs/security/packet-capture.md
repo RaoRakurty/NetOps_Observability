@@ -44,9 +44,9 @@ no sweep.
   | Platform | How the device captures |
   |---|---|
   | Arista EOS | `tcpdump` from the EOS bash shell |
-  | Cisco IOS-XE | Embedded Packet Capture (`monitor capture`) |
-  | Cisco NX-OS | `ethanalyzer` |
-  | Juniper Junos | `monitor traffic … write-file` |
+  | Cisco IOS-XE | Embedded Packet Capture (`monitor capture`). Correlix reads the packets from the capture buffer, so nothing is written to flash and no SCP server is needed on the device. The buffer text carries no packet times: every packet in the file has the time the capture started |
+  | Cisco NX-OS | `ethanalyzer`, with its own time limit |
+  | Juniper Junos | `monitor traffic … write-file`, the first 1514 bytes of each packet, stopped with Ctrl-C when the time is up |
 
   Every other platform — Cisco SD-WAN vEdge (Viptela OS), IOS-XR, classic
   ASA, Nokia, SONiC, Fortinet, Palo Alto, Huawei and the rest — has no capture
@@ -123,6 +123,9 @@ The API answers `202 Accepted` on start:
 
 The download is served as `application/vnd.tcpdump.pcap` with a filename built
 only from server-minted ids.
+
+When the device rejects the capture command, the reason on a **Failed** row
+quotes the device's own answer, for example `% Invalid input detected`.
 
 An empty history ("No capture has run on this device.") says nothing was
 captured, not that nothing was there.

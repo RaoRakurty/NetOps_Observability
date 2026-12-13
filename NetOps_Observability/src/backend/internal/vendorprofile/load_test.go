@@ -308,7 +308,7 @@ func withCapture(capture map[string]any) map[string]any {
 // well-formed declaration loads and survives the round trip intact.
 func TestLoaderAcceptsAWellFormedPcapCommandSet(t *testing.T) {
 	reg, err := loadDoc(t, withCapture(map[string]any{
-		"pcap_start_cmd":       []string{"capture {name} interface {iface} count {count}[ filter \"{filter}\"]"},
+		"pcap_start_cmd":       []string{"capture {name} interface {iface} count {count} for {secs}[ filter \"{filter}\"]"},
 		"pcap_stop_cmd":        []string{"capture {name} stop"},
 		"pcap_cleanup_cmd":     []string{"delete flash:{file}.pcap"},
 		"pcap_remote_path":     "flash:{file}.pcap",
@@ -335,7 +335,7 @@ func TestLoaderAcceptsAWellFormedPcapCommandSet(t *testing.T) {
 // data; a caller must not be able to reach back into the index through a slice.
 func TestPcapCaptureIsDeepCopiedOut(t *testing.T) {
 	reg, err := loadDoc(t, withCapture(map[string]any{
-		"pcap_start_cmd":   []string{"capture {name} interface {iface}"},
+		"pcap_start_cmd":   []string{"capture {name} interface {iface} for {secs}"},
 		"pcap_stop_cmd":    []string{"capture {name} stop"},
 		"pcap_cleanup_cmd": []string{"delete flash:{file}.pcap"},
 		"pcap_remote_path": "flash:{file}.pcap",
@@ -367,14 +367,26 @@ func TestPcapCaptureIsDeepCopiedOut(t *testing.T) {
 func TestLoaderRejectsMalformedPcapCommandSets(t *testing.T) {
 	complete := func(over map[string]any) map[string]any {
 		c := map[string]any{
-			"pcap_start_cmd":   []string{"capture {name} interface {iface}"},
+			"pcap_start_cmd":   []string{"capture {name} interface {iface} for {secs}"},
 			"pcap_cleanup_cmd": []string{"delete flash:{file}.pcap"},
 			"pcap_remote_path": "flash:{file}.pcap",
+			"pcap_family":      "acme_acmeos",
 		}
 		for k, v := range over {
 			c[k] = v
 		}
 		return c
+	}
+	// Without this every case below could pass for a reason of its own making.
+	for name, good := range map[string]map[string]any{
+		"as is":                nil,
+		"with a dump":          {"pcap_remote_path": "", "pcap_dump_cmd": "show capture {name}"},
+		"with no time limit":   {"pcap_start_cmd": []string{"capture {iface}"}, "pcap_start_mode": "until_interrupt"},
+		"that waits by itself": {"pcap_start_mode": "until_done"},
+	} {
+		if _, err := loadDoc(t, withCapture(complete(good))); err != nil {
+			t.Fatalf("the set the cases below are made from, %s: %v", name, err)
+		}
 	}
 	for _, tc := range []struct {
 		name    string
@@ -382,36 +394,47 @@ func TestLoaderRejectsMalformedPcapCommandSets(t *testing.T) {
 	}{
 		{"a stop command with no start", map[string]any{"pcap_stop_cmd": []string{"capture stop"}}},
 		{"a start with no remote path", map[string]any{
-			"pcap_start_cmd": []string{"capture {iface}"}, "pcap_cleanup_cmd": []string{"delete x"}}},
+			"pcap_start_cmd": []string{"capture {secs} {iface}"}, "pcap_cleanup_cmd": []string{"delete x"}}},
+		{"a file and a dump command", complete(map[string]any{
+			"pcap_dump_cmd": "show capture {name}"})},
+		{"a dump command with a shell metacharacter", map[string]any{
+			"pcap_start_cmd": []string{"capture {secs} {iface}"}, "pcap_cleanup_cmd": []string{"delete x"},
+			"pcap_dump_cmd": "show capture {name}; reload"}},
+		{"no time limit", complete(map[string]any{
+			"pcap_start_cmd": []string{"capture {iface}"}})},
+		{"no time limit on a command that waits", complete(map[string]any{
+			"pcap_start_cmd": []string{"capture {iface}"}, "pcap_start_mode": "until_done"})},
+		{"an unknown start mode", complete(map[string]any{
+			"pcap_start_mode": "sometimes"})},
 		{"a start with no cleanup", map[string]any{
-			"pcap_start_cmd": []string{"capture {iface}"}, "pcap_remote_path": "flash:{file}.pcap"}},
+			"pcap_start_cmd": []string{"capture {secs} {iface}"}, "pcap_remote_path": "flash:{file}.pcap"}},
 		{"an unknown placeholder", complete(map[string]any{
-			"pcap_start_cmd": []string{"capture {hostname}"}})},
+			"pcap_start_cmd": []string{"capture {secs} {hostname}"}})},
 		{"an unterminated placeholder", complete(map[string]any{
-			"pcap_start_cmd": []string{"capture {iface"}})},
+			"pcap_start_cmd": []string{"capture {secs} {iface"}})},
 		{"a stray closing brace", complete(map[string]any{
-			"pcap_start_cmd": []string{"capture iface}"}})},
+			"pcap_start_cmd": []string{"capture {secs} iface}"}})},
 		{"a shell metacharacter", complete(map[string]any{
-			"pcap_start_cmd": []string{"capture {iface}; reload"}})},
+			"pcap_start_cmd": []string{"capture {secs} {iface}; reload"}})},
 		{"a command substitution", complete(map[string]any{
-			"pcap_start_cmd": []string{"capture $(id)"}})},
+			"pcap_start_cmd": []string{"capture {secs} $(id)"}})},
 		{"a newline", complete(map[string]any{
-			"pcap_start_cmd": []string{"capture {iface}\nreload"}})},
+			"pcap_start_cmd": []string{"capture {secs} {iface}\nreload"}})},
 		{"an unclosed optional group", complete(map[string]any{
-			"pcap_start_cmd":       []string{"capture {iface}[ filter \"{filter}\""},
+			"pcap_start_cmd":       []string{"capture {secs} {iface}[ filter \"{filter}\""},
 			"pcap_supports_filter": true})},
 		{"a nested optional group", complete(map[string]any{
-			"pcap_start_cmd":       []string{"capture {iface}[ a[ b{filter}]]"},
+			"pcap_start_cmd":       []string{"capture {secs} {iface}[ a[ b{filter}]]"},
 			"pcap_supports_filter": true})},
 		{"a stray closing bracket", complete(map[string]any{
-			"pcap_start_cmd": []string{"capture {iface}]"}})},
+			"pcap_start_cmd": []string{"capture {secs} {iface}]"}})},
 		{"an optional group with no placeholder", complete(map[string]any{
-			"pcap_start_cmd": []string{"capture {iface}[ always]"}})},
+			"pcap_start_cmd": []string{"capture {secs} {iface}[ always]"}})},
 		{"an ungrouped filter", complete(map[string]any{
-			"pcap_start_cmd":       []string{"capture {iface} filter \"{filter}\""},
+			"pcap_start_cmd":       []string{"capture {secs} {iface} filter \"{filter}\""},
 			"pcap_supports_filter": true})},
 		{"a filter template with supports_filter false", complete(map[string]any{
-			"pcap_start_cmd": []string{"capture {iface}[ filter \"{filter}\"]"}})},
+			"pcap_start_cmd": []string{"capture {secs} {iface}[ filter \"{filter}\"]"}})},
 		{"supports_filter with no filter template", complete(map[string]any{
 			"pcap_supports_filter": true})},
 		{"a remote path with no {file}", complete(map[string]any{

@@ -113,6 +113,12 @@ func extractInteractive(s, command, prompt string) (string, error) {
 // RunPrompt types ONE command at the device's prompt and returns the text between
 // the command's echo and the returning prompt.
 func (c *Conn) RunPrompt(ctx context.Context, command string, maxBytes int64) (string, error) {
+	return c.RunPromptFor(ctx, command, 0, maxBytes)
+}
+
+// RunPromptFor is RunPrompt for a command that does not end by itself: after
+// limit it types Ctrl-C and waits for the prompt. 0 means no limit but ctx's.
+func (c *Conn) RunPromptFor(ctx context.Context, command string, limit time.Duration, maxBytes int64) (string, error) {
 	session, err := c.openSession(ctx)
 	if err != nil {
 		return "", err
@@ -148,6 +154,12 @@ func (c *Conn) RunPrompt(ctx context.Context, command string, maxBytes int64) (s
 	from := len(buf)
 	if _, err := io.WriteString(stdin, command+"\n"); err != nil {
 		return "", fmt.Errorf("ssh send: %w", err)
+	}
+	if limit > 0 {
+		interrupt := time.AfterFunc(limit, func() {
+			_, _ = io.WriteString(stdin, "\x03") // best-effort: a command that ignores it ends with ctx
+		})
+		defer interrupt.Stop()
 	}
 	got, err := waitPrompt(ctx, out, from, ended, func(s string) bool {
 		// Done when the command has echoed and the prompt is back on its own line.

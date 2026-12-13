@@ -128,6 +128,17 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### 2026-12
 
+#### Packet capture commands corrected (2026-12-13)
+- IOS-XE: the template fetched a file nothing had written. The packets are now read with
+  `show monitor capture NAME buffer dump` and converted to pcap (`internal/pcap/hexdump.go`, fuzzed). A dump
+  with a missing row is refused, never stored as a shorter capture.
+- NX-OS: `autostop duration` added; `limit-frame-size 0`, outside the documented range, removed.
+- Junos: stopped with Ctrl-C at the end of the window; `size 1514` added.
+- `pcap_start_mode` in a vendor profile says whether the start command waits for the capture. Correlix no
+  longer waits a second time, and an exit status caused by the time limit is not a failed capture.
+- New profile field `pcap_dump_cmd`; a profile whose capture has no time limit is refused at load.
+- A command the device rejects fails the capture with the device's own answer.
+
 #### Packet capture signs in once (2026-12-13)
 - All commands of one capture, its file copy and its cleanup share one SSH connection; each used to connect
   and sign in again. A connection the device dropped, or stopped answering on, is replaced. A command that

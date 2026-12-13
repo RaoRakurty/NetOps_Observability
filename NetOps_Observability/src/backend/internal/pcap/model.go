@@ -95,6 +95,9 @@ var (
 	// running. Two capture points on one interface is exactly the device impact
 	// the design's top risk is about.
 	ErrInFlight = errors.New("a packet capture is already running for this device")
+	// ErrCommandStatus marks a device command that ran to its end and reported a
+	// failure.
+	ErrCommandStatus = errors.New("the device reported a failure")
 	// ErrNoPlatform is the honest refusal for a device whose platform has no
 	// capture command bound. Guessing a capture command at a live router is the
 	// "invent an API" failure mode §7 forbids.

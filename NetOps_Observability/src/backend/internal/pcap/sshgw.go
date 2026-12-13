@@ -75,6 +75,13 @@ func (g *SSHGateway) Exec(ctx context.Context, dev Device, command string, maxBy
 	return h.Exec(ctx, dev, command, maxBytes)
 }
 
+// ExecFor implements Gateway on a connection of its own.
+func (g *SSHGateway) ExecFor(ctx context.Context, dev Device, command string, limit time.Duration, maxBytes int64) (string, error) {
+	h := g.Hold()
+	defer h.Close()
+	return h.ExecFor(ctx, dev, command, limit, maxBytes)
+}
+
 // Fetch implements Gateway on a connection of its own.
 func (g *SSHGateway) Fetch(ctx context.Context, dev Device, remotePath string, maxBytes int64) ([]byte, error) {
 	h := g.Hold()
@@ -115,13 +122,30 @@ func (h *heldConn) Close() {
 func (h *heldConn) Exec(ctx context.Context, dev Device, command string, maxBytes int64) (string, error) {
 	var out *devicessh.CapBuffer
 	err := h.do(ctx, dev, func(c *devicessh.Conn) error {
-		out = &devicessh.CapBuffer{Max: boundBytes(maxBytes, MaxControlOutputBytes)}
-		return c.Exec(ctx, command, out, devicessh.ExecOptions{})
+		out = &devicessh.CapBuffer{Max: boundBytes(maxBytes, MaxDumpBytes)}
+		// The error stream is where a device says why it refused.
+		return c.Exec(ctx, command, out, devicessh.ExecOptions{Stderr: out})
+	})
+	switch {
+	case errors.Is(err, devicessh.ErrStatus):
+		return out.String(), fmt.Errorf("%w: %w", ErrCommandStatus, err)
+	case err != nil:
+		return "", tooLarge(err)
+	}
+	return out.String(), nil
+}
+
+// ExecFor implements Gateway.
+func (h *heldConn) ExecFor(ctx context.Context, dev Device, command string, limit time.Duration, maxBytes int64) (string, error) {
+	var out string
+	err := h.do(ctx, dev, func(c *devicessh.Conn) (err error) {
+		out, err = c.RunPromptFor(ctx, command, limit, boundBytes(maxBytes, MaxControlOutputBytes))
+		return err
 	})
 	if err != nil {
 		return "", tooLarge(err)
 	}
-	return out.String(), nil
+	return out, nil
 }
 
 // Fetch implements Gateway using SCP source mode. The path arrives through a
