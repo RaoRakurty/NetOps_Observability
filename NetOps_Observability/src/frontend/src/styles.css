@@ -7545,8 +7545,10 @@ button.cc-kpi-btn.on::after { content: "Filtered"; display: block; margin-top: 5
 .pcap-notice.on { padding: 10px 14px; border: 1px solid var(--panel-border, var(--border)); border-radius: var(--r-3); background: var(--surface); }
 /* A 32-hex capture id: shown short, whole in the tooltip and to assistive tech. */
 .pcap-id { font-size: var(--fs-meta); margin-top: 2px; max-width: 16ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pcap-filter-cell { min-width: 180px; max-width: 260px; overflow-wrap: anywhere; }
+.pcap-filter-cell { min-width: 130px; max-width: 260px; overflow-wrap: anywhere; }
 .pcap-actions { display: inline-flex; gap: 6px; align-items: center; justify-content: flex-end; }
+.pcap-file svg { color: var(--accent); flex: none; }
+.pcap-file span { max-width: 21ch; overflow: hidden; text-overflow: ellipsis; line-height: 1.5; }
 .pcap-row-error { margin-top: 4px; max-width: 260px; }
 @media (prefers-reduced-motion: reduce) { .pcap-progress > span { transition: none; } }
 

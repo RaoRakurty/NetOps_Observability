@@ -42,6 +42,7 @@ import {
   pcapStatusOf,
   serverReason,
   statusTone,
+  pcapFileName,
   validateCapture,
   validateFilter,
 } from "./pcapModel";
@@ -329,5 +330,12 @@ describe("capability helpers (2026-12-12)", () => {
     expect(fmtElapsed("2026-09-01T12:00:00Z", null, Date.parse("2026-09-01T12:00:07Z"))).toBe("7 s");
     expect(fmtElapsed("garbage", null)).toBe("—");
     expect(fmtElapsed("2026-09-01T12:00:10Z", "2026-09-01T12:00:00Z")).toBe("—");
+  });
+});
+
+describe("the downloaded file's name", () => {
+  it("says device, interface and UTC start, and nothing a path could use", () => {
+    expect(pcapFileName("cEDGE-40", "GigabitEthernet0/0/1", "2026-12-13T14:53:31Z")).toBe("cEDGE-40-GigabitEthernet0_0_1-20261213-145331Z.pcap");
+    expect(pcapFileName("../../etc", "a\\b c", "not a date", "text")).toBe(".._.._etc-a_b_c.txt");
   });
 });
