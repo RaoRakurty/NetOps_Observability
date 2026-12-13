@@ -220,7 +220,7 @@ func connectOnce(ctx context.Context, p ConnParams, addr string, auth []ssh.Auth
 	}
 	c = &Conn{client: client, stop: stop, ended: make(chan struct{})}
 	go func() {
-		_ = client.Wait() // the reason is reported by whichever command it interrupts
+		_ = client.Wait() // best-effort: the reason is reported by whichever command it interrupts
 		close(c.ended)
 	}()
 	return c, false, nil
