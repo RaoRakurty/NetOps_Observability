@@ -128,6 +128,13 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### 2026-12
 
+#### Watchdog — "OpenSearch REJECTED documents" means logs were lost (2026-12-13)
+- The phone alarm fired every 20 minutes on a healthy cluster. `doc_status.4xx` also counts
+  OpenSearch's index manager deleting config documents that do not exist (10 a sweep, each a 404).
+- `scripts/stack-watchdog.sh` now confirms a rise with a Vector OpenSearch sink reporting documents it
+  dropped, for up to five minutes after the rise. If that cannot be read, the rise still alarms and
+  says it could not be checked. Proof: `tests/test_watchdog_doc_rejects.py`.
+
 #### Device logins — one login set in the product for every SSH feature (owner 2026-12-07, 2026-12-13)
 - **Administration → Discovery → Device Logins.** Config backup and sync, protocol diagnostics, TAC
   collect, the Iris state battery, packet capture, advisory show checks and the OS probe resolve their
