@@ -133,7 +133,7 @@ export default function BackupLogin() {
         <span>{summary.text}</span>
       </p>
       <ol style={{ margin: "0 0 12px", paddingLeft: 22, lineHeight: 1.6 }}>
-        <li>On your devices, create a read-only account that may run <span className="mono">show</span> commands such as <span className="mono">show running-config</span> (or the vendor's equivalent). Correlix only reads from devices; it never changes them.</li>
+        <li>On your devices, create a read-only account that may run <span className="mono">show</span> commands such as <span className="mono">show running-config</span> (or the vendor's equivalent). That is enough for everything except packet capture, which needs more rights on most platforms. Correlix never changes a device's configuration.</li>
         <li>Enter the account below. The password or key is sealed when saved and is never shown again.</li>
         <li>It is used for configuration backup and sync, diagnostics and TAC collection, and packet capture. To check it, click <strong>Back up now</strong> on a device (Infrastructure → Devices).</li>
       </ol>

@@ -29,11 +29,26 @@ no sweep.
   404 page not found
   ```
 
-- **A device login.** Captures sign in to the device with the read-only SSH
-  login saved under **Administration → Discovery → Device Logins**, the same one
+- **A device login that may capture.** Captures sign in to the device with the
+  SSH login saved under **Administration → Discovery → Device Logins**, the same one
   configuration backup and diagnostics use. You are not asked for a device login
   when you start a capture: you are already signed in to Correlix, and the
   [audit log](/administration/audit-log) records that you started it.
+  A login that may only run `show` commands is enough for backup and
+  diagnostics, but on most platforms **not for a capture**:
+
+  | Platform | What the capture needs |
+  |---|---|
+  | Cisco IOS-XE | Privileged EXEC. The login must land there by itself: Correlix does not send `enable` |
+  | Juniper Junos | The `trace` and `maintenance` permissions, for `monitor traffic` and `file delete` |
+  | Arista EOS | A role that may run `bash`. The built-in `network-operator` role may not |
+  | Fortinet FortiOS | An admin profile that may run `diagnose` commands (`system-diagnostics`, called `cli-diagnose` from 7.4.2) |
+  | Cisco NX-OS, Cisco vEdge | Cisco's capture pages do not name a role. Expect `network-admin` on NX-OS and `netadmin` on vEdge |
+
+  There is one saved login for all features, so a login that may capture also
+  gives backup and diagnostics those rights. If that is more than you want to
+  store, leave the login at `show` commands: everything except packet capture
+  works.
 - `SEAL_PROVIDER` must be configured. Correlix refuses to start the module
   rather than store packet captures in cleartext.
 - A role with `infrastructure:write` to start, download or delete a capture.

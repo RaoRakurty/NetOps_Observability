@@ -127,7 +127,7 @@ Reachability gets packets through. These get them answered.
 
 - **SNMP v2c** community or **SNMP v3** user with authentication and privacy, read-only. Managed in [SNMP profiles](/onboard-devices/snmp-profiles).
 - **gNMI**: an account the device authorises for telemetry subscriptions.
-- **SSH**: a read-only account, needed only for the device-SSH, configuration backup, packet capture, protocol diagnostics and verification features.
+- **SSH**: a read-only account, needed only for the device-SSH, configuration backup, protocol diagnostics and verification features. [Packet capture](/security/packet-capture#before-you-begin) needs more rights on most platforms.
 
 ## Browser requirements
 

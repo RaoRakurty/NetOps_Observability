@@ -109,6 +109,10 @@ PROTOCOL_DIAG_SSH_PORT=22         # optional, default 22
   that they exit non-zero, and capture/collect record the failure against those
   commands and continue. Raise the privilege deliberately or accept the gap —
   do not work around it by handing the platform an enable-capable account.
+  The one feature that needs more on most platforms is packet capture (IOS-XE
+  needs privileged EXEC, EOS needs `bash`). Storing such a login is the
+  customer's decision: it serves every feature. The table per platform is in
+  `docs-portal/docs/security/packet-capture.md`, "Before you begin".
 * **Sealing.** These values may be stored as vault ciphertext (`v1:…`) rather
   than plaintext; the api opens them under the platform DEK. Plaintext is
   accepted (encrypt-on-next-write compatibility) unless `VAULT_STRICT=true`.

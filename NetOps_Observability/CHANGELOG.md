@@ -142,6 +142,11 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 - New alert **DevicesRefuseSavedLogin**: more than half of the devices reject the login or present another SSH
   key for 15 minutes. Before, a password changed on the network showed only when a backup was missing.
 
+#### The rights a packet capture needs are documented (2026-12-13)
+
+- The device-login page and the guides said a read-only login is enough for packet capture. On most platforms it
+  is not; the capture guide lists what each one needs, with the vendors' documentation as the source.
+
 #### Iris action settings keep an early click (2026-12-13)
 
 - A change made in the first moment after the settings appeared was undone when the form finished loading.
