@@ -42,6 +42,24 @@ const ACTION_TEXT: Record<string, string> = {
   "pcap_capture_failed": "Packet capture failed",
   "pcap_capture_downloaded": "Packet capture downloaded",
   "pcap_capture_deleted": "Packet capture deleted",
+  "user.created": "User created",
+  "user.updated": "User changed",
+  "user.deleted": "User deleted",
+  "role.created": "Role created",
+  "role.updated": "Role changed",
+  "role.deleted": "Role deleted",
+  "security_settings.updated": "Sign-in and password rules changed",
+  "config_backup_login_set": "Device login saved",
+  "config_backup_login_cleared": "Device login removed",
+  "config_sync_settings_set": "Sync interval changed",
+  "feature_flag_set": "Feature switch changed",
+  "set_time_display": "Time display changed",
+  "set_overview_default": "Team Overview changed",
+  "set_verification_config": "Active verification changed",
+  "set_required_tags": "Required tags changed",
+  "set_rca_window": "RCA window changed",
+  "set_attribution_precedence": "Application attribution order changed",
+  "set_seam_owners": "Seam owners changed",
   "protocol_diagnostics.collect": "Diagnostics collected from a device",
 };
 
@@ -73,13 +91,34 @@ export function auditWhat(e: AuditEvent): string {
   const parts = [
     ACTION_TEXT[action] ?? action,
     REASON_TEXT[str("reason")] ?? str("reason"),
+    str("target_name") || str("target"),
     str("device") || str("device_id"),
     str("interface"),
     str("file") || str("report"),
     str("format"),
     LOGIN_TEXT[str("device_login")] ?? "",
   ];
-  return parts.filter(Boolean).join(" · ");
+  return [...parts, ...auditChanged(d)].filter(Boolean).join(" · ");
+}
+
+const asText = (v: unknown): string =>
+  typeof v === "string" ? v : typeof v === "boolean" ? (v ? "on" : "off") : typeof v === "number" ? String(v) : "";
+
+// What a change replaced: "role: read-only → operator". The server lists the
+// fields and has already hidden every secret's value.
+function auditChanged(d: Record<string, unknown>): string[] {
+  const line = (field: string, from: string, to: string) =>
+    `${field.replace(/[_.]+/g, " ")}: ${from ? `${from} → ${to || "(empty)"}` : to || "(empty)"}`;
+  if (Array.isArray(d.changes)) {
+    if (d.changes.length === 0) return ["nothing changed"];
+    return d.changes.flatMap((c: unknown) => {
+      if (typeof c !== "object" || c === null) return [];
+      const { field, old, new: now } = c as Record<string, unknown>;
+      return typeof field === "string" ? [line(field, asText(old), asText(now))] : [];
+    });
+  }
+  // Feature switches and the sync interval record one value each.
+  return asText(d.to) ? [line(asText(d.flag) || "value", asText(d.from), asText(d.to))] : [];
 }
 
 const muted: React.CSSProperties = { color: "var(--muted)" };
@@ -87,6 +126,7 @@ const muted: React.CSSProperties = { color: "var(--muted)" };
 export default function AuditLog() {
   const [events, setEvents] = useState<AuditEvent[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [showSystem, setShowSystem] = useState(false);
   const columns = useMemo<Column<AuditEvent>[]>(() => [
     { key: "time", header: "Time", width: 168, sortable: true,
       sortValue: (e) => new Date(e.time).getTime() || 0,
@@ -117,7 +157,7 @@ export default function AuditLog() {
     let alive = true;
     const tick = async () => {
       try {
-        const e = await api.audit(300);
+        const e = await api.audit(300, !showSystem);
         if (alive) {
           setEvents(e);
           setErr(null);
@@ -132,15 +172,17 @@ export default function AuditLog() {
       alive = false;
       clearInterval(id);
     };
-  }, []);
+  }, [showSystem]);
 
   if (err) return <div className="panel" style={{ padding: 20, color: "var(--muted)" }}>Could not load audit log: {err}</div>;
   if (!events) return <div style={{ padding: 20, color: "var(--muted)" }}>Loading…</div>;
-  if (events.length === 0) return <div style={{ padding: 20, color: "var(--muted)" }}>No audit events yet.</div>;
-
   return (
     <div className="page-stack"><PageHeader icon="list" title="Audit Log" />
-      <DataTable<AuditEvent>
+      <label style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 14 }}>
+        <input type="checkbox" checked={showSystem} onChange={(e) => setShowSystem(e.target.checked)} />
+        Show calls between Correlix's own services
+      </label>
+      {events.length === 0 ? <div style={{ padding: 20, color: "var(--muted)" }}>No audit events yet.</div> : <DataTable<AuditEvent>
         rows={events}
         columns={columns}
         rowKey={(e) => e.id}
@@ -148,7 +190,7 @@ export default function AuditLog() {
         ariaLabel="Audit log"
         rowAccent={(e) => (e.decision === "deny" ? "var(--crit)" : e.decision === "allow" ? undefined : "var(--warn)")}
         initialSort={{ key: "time", dir: "desc" }}
-      />
+      />}
     </div>
   );
 }

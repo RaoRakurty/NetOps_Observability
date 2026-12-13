@@ -95,6 +95,22 @@ type Query struct {
 	// reasoning as Path: "what did this elevation actually do" must be answered
 	// by the query, not by paging the whole trail and hoping.
 	BindingID string
+	// HideSystem leaves out accepted deliveries between Correlix's own services
+	// (IsSystemDelivery). They stay in the trail (owner 2026-10-18: audit logs
+	// are complete), but at ~31,000 a day against ~50 rows about people they
+	// fill every page. Applied in the query for the same reason as Path: over a
+	// capped page it would hide the people too.
+	HideSystem bool
+}
+
+// SystemPrefix is the machine-to-machine surface: shared-secret receivers that
+// no person or tenant client calls.
+const SystemPrefix = "/api/internal/"
+
+// IsSystemDelivery reports an ACCEPTED call between Correlix's own services. A
+// refused one is not: somebody knocked on a door meant for machines.
+func IsSystemDelivery(e Event) bool {
+	return e.Decision == "allow" && strings.HasPrefix(e.Path, SystemPrefix)
 }
 
 // MergeCeiling bounds the org-admin merge path (auditScopedList), which
@@ -347,6 +363,9 @@ func (s *FileStore) matching(tenant string, cross bool, q Query) []Event {
 			return
 		}
 		if q.BindingID != "" && e.BindingID != q.BindingID {
+			return
+		}
+		if q.HideSystem && IsSystemDelivery(e) {
 			return
 		}
 		if dedupe && seen[e.ID] {

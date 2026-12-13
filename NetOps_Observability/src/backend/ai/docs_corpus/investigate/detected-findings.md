@@ -59,8 +59,9 @@ lasts, and one when it ends.
 **When a burst starts.** Each message scores by severity: emergency 8, alert 7,
 critical 6, error 5, warning 3, notice 2, informational 1, debug 0. A burst
 starts when the last 60 seconds score at least 30 points and at least three
-times what that device usually scores. Correlix learns the usual level from the
-device's own log, so a device that always logs a lot is not a burst.
+times what that device usually reaches in its busiest minutes. Correlix learns
+that level from the device's own log, so a device that always logs a lot, or
+logs in regular spikes, is not a burst.
 
 **When a burst ends.** It ends after 10 minutes below half the level that starts
 one, also when the device goes completely silent. A shorter pause is the same
@@ -73,8 +74,8 @@ community always counts, so a storm of failed logins is still a burst.
 
 **After a restart of the correlation engine** the usual levels are learned
 again, and a burst that was open is not closed by a finding. A device that logs
-more than 30 points a minute all the time starts one burst, which closes two to
-three hours later with **this rate is now its usual level**. A burst that is
+more than 30 points a minute all the time starts one burst, which closes within
+about three hours, once Correlix has learned that this is normal for it. A burst that is
 really going on is reported once more.
 
 A syslog burst is a pointer to the device's log, not evidence. It never becomes

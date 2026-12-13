@@ -237,6 +237,7 @@ func (s *server) handleDisplaySettings(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		tenant, cross := principalTenant(claims)
+		before := s.displayPrefs.get(tenant).TimeDisplay
 		cfg, err := s.displayPrefs.setTimeDisplay(tenant, mode)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, errors.New("display preference was not saved"))
@@ -247,7 +248,8 @@ func (s *server) handleDisplaySettings(w http.ResponseWriter, r *http.Request) {
 				Actor: claims.Sub, Tenant: tenant, Cross: cross,
 				Method: r.Method, Path: r.URL.Path, Status: http.StatusOK, Decision: "allow",
 				Remote: auditClientIP(r),
-				Detail: map[string]any{"action": "set_time_display", "time_display": mode},
+				Detail: map[string]any{"action": "set_time_display", "time_display": mode,
+					"changes": auditChanges(map[string]any{"time_display": before}, map[string]any{"time_display": mode})},
 			})
 		}
 		writeJSON(w, http.StatusOK, cfg)
@@ -358,6 +360,7 @@ func (s *server) handleOverviewDefault(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusServiceUnavailable, errors.New("settings store unavailable"))
 			return
 		}
+		before := s.displayPrefs.get(tenant).OverviewDashboardID
 		if _, err := s.displayPrefs.setOverviewDashboard(tenant, id); err != nil {
 			writeError(w, http.StatusInternalServerError, errors.New("the team default was not saved"))
 			return
@@ -367,7 +370,8 @@ func (s *server) handleOverviewDefault(w http.ResponseWriter, r *http.Request) {
 				Actor: claims.Sub, Tenant: tenant, Cross: cross,
 				Method: r.Method, Path: r.URL.Path, Status: http.StatusOK, Decision: "allow",
 				Remote: auditClientIP(r),
-				Detail: map[string]any{"action": "set_overview_default", "dashboard_id": id},
+				Detail: map[string]any{"action": "set_overview_default", "dashboard_id": id,
+					"changes": auditChanges(map[string]any{"dashboard_id": before}, map[string]any{"dashboard_id": id})},
 			})
 		}
 		out := overviewDefaultView{TenantID: tenant, DashboardID: id}

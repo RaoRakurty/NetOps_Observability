@@ -233,6 +233,12 @@ func (a *SettingsAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		a.d.WriteError(w, http.StatusBadRequest, errors.New(`body must be {"cadence_minutes": 5 | 15 | 30 | 60}`))
 		return
 	}
+	before, err := a.d.Store.Get()
+	if err != nil {
+		a.d.LogError("sync settings could not be read", map[string]any{"error": err.Error()})
+		a.d.WriteError(w, http.StatusInternalServerError, errors.New("the setting was not saved"))
+		return
+	}
 	st, err := a.d.Store.Set(in.CadenceMinutes, p.Subject)
 	if errors.Is(err, ErrInvalidCadence) {
 		a.d.WriteError(w, http.StatusBadRequest, err)
@@ -245,7 +251,8 @@ func (a *SettingsAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if a.d.Audit != nil {
 		// Platform-global: audited against the global scope, not a tenant.
-		a.d.Audit(r, "", "config_sync_settings_set", map[string]any{"cadence_minutes": st.CadenceMinutes})
+		a.d.Audit(r, "", "config_sync_settings_set", map[string]any{
+			"cadence_minutes": st.CadenceMinutes, "from": before.CadenceMinutes, "to": st.CadenceMinutes})
 	}
 	a.d.WriteJSON(w, http.StatusOK, view(st, p.CanWrite))
 }

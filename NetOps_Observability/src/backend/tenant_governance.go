@@ -99,16 +99,19 @@ func (s *server) handleRcaWindowSettings(w http.ResponseWriter, r *http.Request)
 			}
 		}
 		tenant, cross := principalTenant(claims)
+		before, _ := s.governance.RcaWindowHours(tenant)
 		if err := s.governance.SetRcaWindowHours(tenant, hours); err != nil {
 			writeError(w, http.StatusInternalServerError, errors.New("rca window was not saved"))
 			return
 		}
+		after, _ := s.governance.RcaWindowHours(tenant)
 		if s.audit != nil {
 			s.audit.Record(AuditEvent{
 				Actor: claims.Sub, Tenant: tenant, Cross: cross,
 				Method: r.Method, Path: r.URL.Path, Status: http.StatusOK, Decision: "allow",
 				Remote: auditClientIP(r),
-				Detail: map[string]any{"action": "set_rca_window", "rca_window_hours": hours, "reset": body.Reset},
+				Detail: map[string]any{"action": "set_rca_window", "rca_window_hours": hours, "reset": body.Reset,
+					"changes": auditChanges(map[string]any{"rca_window_hours": before}, map[string]any{"rca_window_hours": after})},
 			})
 		}
 		writeState(tenant)
@@ -172,16 +175,19 @@ func (s *server) handleAttributionPrecedenceSettings(w http.ResponseWriter, r *h
 			}
 		}
 		tenant, cross := principalTenant(claims)
+		before, _ := s.governance.AttributionPrecedence(tenant)
 		if err := s.governance.SetAttributionPrecedence(tenant, order); err != nil {
 			writeError(w, http.StatusInternalServerError, errors.New("attribution precedence was not saved"))
 			return
 		}
+		after, _ := s.governance.AttributionPrecedence(tenant)
 		if s.audit != nil {
 			s.audit.Record(AuditEvent{
 				Actor: claims.Sub, Tenant: tenant, Cross: cross,
 				Method: r.Method, Path: r.URL.Path, Status: http.StatusOK, Decision: "allow",
 				Remote: auditClientIP(r),
-				Detail: map[string]any{"action": "set_attribution_precedence", "attribution_precedence": order, "reset": body.Reset || order == nil},
+				Detail: map[string]any{"action": "set_attribution_precedence", "attribution_precedence": order, "reset": body.Reset || order == nil,
+					"changes": auditChanges(map[string]any{"attribution_precedence": before}, map[string]any{"attribution_precedence": after})},
 			})
 		}
 		writeState(tenant)
@@ -239,10 +245,12 @@ func (s *server) handleSeamOwnersSettings(w http.ResponseWriter, r *http.Request
 			}
 		}
 		tenant, cross := principalTenant(claims)
+		before, _ := s.governance.SeamOwners(tenant)
 		if err := s.governance.SetSeamOwners(tenant, owners); err != nil {
 			writeError(w, http.StatusInternalServerError, errors.New("seam owners was not saved"))
 			return
 		}
+		after, _ := s.governance.SeamOwners(tenant)
 		if s.audit != nil {
 			classes := make([]string, 0, len(owners))
 			for k := range owners {
@@ -252,7 +260,8 @@ func (s *server) handleSeamOwnersSettings(w http.ResponseWriter, r *http.Request
 				Actor: claims.Sub, Tenant: tenant, Cross: cross,
 				Method: r.Method, Path: r.URL.Path, Status: http.StatusOK, Decision: "allow",
 				Remote: auditClientIP(r),
-				Detail: map[string]any{"action": "set_seam_owners", "classes": classes, "reset": body.Reset},
+				Detail: map[string]any{"action": "set_seam_owners", "classes": classes, "reset": body.Reset,
+					"changes": auditChanges(map[string]any{"seam_owners": before}, map[string]any{"seam_owners": after})},
 			})
 		}
 		writeState(tenant)
@@ -364,16 +373,19 @@ func (s *server) handleRequiredTagsSettings(w http.ResponseWriter, r *http.Reque
 			}
 		}
 		tenant, cross := principalTenant(claims)
+		before, _ := s.governance.RequiredTags(tenant)
 		if err := s.governance.SetRequiredTags(tenant, tags); err != nil {
 			writeError(w, http.StatusInternalServerError, errors.New("required tags was not saved"))
 			return
 		}
+		after, _ := s.governance.RequiredTags(tenant)
 		if s.audit != nil {
 			s.audit.Record(AuditEvent{
 				Actor: claims.Sub, Tenant: tenant, Cross: cross,
 				Method: r.Method, Path: r.URL.Path, Status: http.StatusOK, Decision: "allow",
 				Remote: auditClientIP(r),
-				Detail: map[string]any{"action": "set_required_tags", "required_tags": tags, "reset": body.Reset},
+				Detail: map[string]any{"action": "set_required_tags", "required_tags": tags, "reset": body.Reset,
+					"changes": auditChanges(map[string]any{"required_tags": before}, map[string]any{"required_tags": after})},
 			})
 		}
 		writeState(tenant)

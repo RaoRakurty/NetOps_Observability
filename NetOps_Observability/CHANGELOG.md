@@ -128,6 +128,13 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### 2026-12
 
+#### Watchdog — "OpenSearch REJECTED documents" means logs were lost (2026-12-13)
+- The phone alarm fired every 20 minutes on a healthy cluster. `doc_status.4xx` also counts
+  OpenSearch's index manager deleting config documents that do not exist (10 a sweep, each a 404).
+- `scripts/stack-watchdog.sh` now confirms a rise with a Vector OpenSearch sink reporting documents it
+  dropped, for up to five minutes after the rise. If that cannot be read, the rise still alarms and
+  says it could not be checked. Proof: `tests/test_watchdog_doc_rejects.py`.
+
 #### Audit log — it covers what a signed-in person does, and names them (owner, 2026-12-13)
 - **Documents.** The audit middleware records any successful `GET` answered with an attachment, so a
   new download is covered without instrumenting it (`DOWNLOAD`). RCA reports, report artifacts and
@@ -140,8 +147,15 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
   records page loads only, once a minute per person and tool.
 - **Packet capture.** A failed capture is recorded with who asked; start and diagnostics records say which
   saved device login was used.
+- **Old and new values.** Changes to users, roles, security settings, device logins, the sync interval
+  and the tenant settings carry `detail.changes` (`internal/audit/change.go`): one entry per field, bounded.
+  Call sites pass a view built for the trail, and a field named as a secret is never shown.
+- **The page shows people.** Accepted `/api/internal/` deliveries (the alert webhook, about 31,000 rows a
+  day on the lab) are left out of the Audit Log page by default and stay in the trail. `GET /api/audit`
+  takes `system=show|hide`, default complete. Migration 0088 adds the partial index.
 - **Names.** `/api/audit` adds `actor_name`, `account` and `account_name`, resolved inside the event's own
   tenant. The stored row keeps the permanent id.
+
 
 #### Device logins — one login set in the product for every SSH feature (owner 2026-12-07, 2026-12-13)
 - **Administration → Discovery → Device Logins.** Config backup and sync, protocol diagnostics, TAC
@@ -175,7 +189,9 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
   minute and the duration. It ends after 10 minutes below half the open level; a 30 s sweep in its
   own task closes hosts that went silent, and judges nothing while the consumer is down or behind.
 - **Relative to the device.** The open level is `max(30, 3 × usual)`, where usual is that host's own
-  smoothed level. No usual level is known at first sight, so a real storm is still caught at 30.
+  busiest minute of the last ten, smoothed. The first version used the mean, and on the lab the four
+  vEdges never settled: they log in spikes (mean 34 points a minute, peaks of 168), so a spike
+  crossed the close level every few minutes and the episode stayed open for ever (2026-12-13). No usual level is known at first sight, so a real storm is still caught at 30.
 - **Routine management sessions score 0** at info and notice (`event_category=management_audit`,
   stamped by the vendor packs). Refusals are `security_audit` and always count.
 - **Bounded.** A host holds at most 13 five-second bins whatever its line rate; `CORR_MAX_SYSLOG_HOSTS`

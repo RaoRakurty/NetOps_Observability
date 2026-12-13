@@ -82,6 +82,11 @@ func (s *PGStore) record(e Event) error {
 	})
 }
 
+// notSystemDelivery is IsSystemDelivery, negated, as SQL. It must stay the exact
+// predicate of audit_events_people_ts_idx (migration 0088): written any other
+// way Postgres cannot use that index and reads the whole table per page.
+const notSystemDelivery = `NOT (data->>'path' LIKE '/api/internal/%' AND data->>'decision' = 'allow')`
+
 // pgWhere builds the shared time-window fragment for List and Count so a
 // page and its reported total are always computed under identical filters.
 // Fragments are constant (no user input) — only the parameterized values vary.
@@ -108,6 +113,9 @@ func pgWhere(q Query) (string, []any) {
 		// the RLS tenant scope still applies on top of it.
 		args = append(args, q.BindingID)
 		conds = append(conds, fmt.Sprintf("data->>'binding_id' = $%d", len(args)))
+	}
+	if q.HideSystem {
+		conds = append(conds, notSystemDelivery)
 	}
 	if len(conds) == 0 {
 		return "", args

@@ -57,11 +57,13 @@ func (s *server) handleSecuritySettings(w http.ResponseWriter, r *http.Request) 
 			writeError(w, http.StatusBadRequest, err)
 			return
 		}
+		before := s.securitySettings.Get(scope)
 		out, err := s.securitySettings.Set(scope, in)
 		if err != nil {
 			writeError(w, http.StatusBadRequest, err)
 			return
 		}
+		noteChange(r, "security_settings.updated", scope, "", auditChanges(before, out))
 		logInfo("security", "security settings updated", map[string]any{"scope": scope, "by": claims.Sub})
 		writeJSON(w, http.StatusOK, out)
 	default:
