@@ -142,6 +142,11 @@ jobs:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           token: ${{ secrets.DOCKERHUB_TOKEN }}
 
+      # The runner's own proxy takes 127.0.0.2:443 while nginx is recreated
+      # (tracker 545), so this run publishes HTTPS on 127.0.0.1 only.
+      - name: publish HTTPS on 127.0.0.1
+        run: python3 NetOps_Observability/scripts/ci/https_on_loopback.py
+
       - name: free runner disk
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
@@ -299,6 +304,11 @@ jobs:
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           token: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      # The runner's own proxy takes 127.0.0.2:443 while nginx is recreated
+      # (tracker 545), so this run publishes HTTPS on 127.0.0.1 only.
+      - name: publish HTTPS on 127.0.0.1
+        run: python3 NetOps_Observability/scripts/ci/https_on_loopback.py
 
       - name: free runner disk
         run: |
@@ -478,6 +488,11 @@ jobs:
           shellcheck scripts/ci/assert-postgres-sso.sh
           python3 -m pytest -v tests/test_ci_stack_stability.py \
             tests/test_ci_chaos_install.py tests/test_ci_install_markers.py
+
+      # The runner's own proxy takes 127.0.0.2:443 while nginx is recreated
+      # (tracker 545), so this run publishes HTTPS on 127.0.0.1 only.
+      - name: publish HTTPS on 127.0.0.1
+        run: python3 NetOps_Observability/scripts/ci/https_on_loopback.py
 
       - name: free runner disk
         run: |
