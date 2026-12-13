@@ -4699,8 +4699,12 @@ export type DeviceBaselineDiff = {
   lines: string[];
 };
 
-/** Lifecycle of one capture. "expired" = the retention window closed and the
- *  file is gone — an honest state, never rendered as a successful download. */
+/** The status words the server sends (internal/pcap/model.go). */
+export type PcapWireStatus = "running" | "stored" | "failed";
+
+/** Lifecycle of one capture as the screen shows it; pcapStatusOf maps the wire
+ *  word onto it. "expired" = the retention window closed and the file is gone —
+ *  an honest state, never rendered as a successful download. */
 export type PcapStatus = "running" | "done" | "failed" | "expired";
 
 export type PcapCapture = {
@@ -4710,7 +4714,7 @@ export type PcapCapture = {
   started_at: string;
   /** null while the capture is still running. */
   ended_at: string | null;
-  status: PcapStatus;
+  status: PcapWireStatus;
   packets: number;
   bytes: number;
   /** The BPF filter the capture ran with ("" = capture everything). */

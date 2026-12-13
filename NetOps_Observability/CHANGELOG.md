@@ -135,6 +135,10 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 - New alert `DeviceLoginsUnreadable` after 10 minutes, and a new required deploy check, **Q13**.
   Before this, an API that could read no login at all passed every check.
 
+#### A finished packet capture is shown as Done and can be downloaded (2026-12-13)
+- The server reports a finished capture as `stored`; the screen knew only `done` and showed it as
+  **Failed** without a download. A test now holds the screen to the server's own status words.
+
 #### Saved device logins can be read again (2026-12-13)
 - Since the device login moved into the product earlier in December, the API built its login store before it
   had the encryption key. No saved login could be read or changed, so backup, sync, diagnostics, capture
