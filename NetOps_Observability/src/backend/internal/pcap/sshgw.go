@@ -89,7 +89,9 @@ type SSHGateway struct {
 // the commands of ONE capture on ONE device. Each used to sign in again, about
 // eight times per capture, and every sign-in is a line in the device's log and a
 // free VTY it has to have.
-func (g *SSHGateway) Hold(login Credential) HeldGateway { return &heldConn{g: g, login: login} }
+func (g *SSHGateway) Hold(login Credential, answered func(error)) HeldGateway {
+	return &heldConn{g: g, login: login, answered: answered}
+}
 
 // aliveAfter is how long a held connection may sit unused before it is checked,
 // and aliveWait how long the device has to answer.
@@ -101,6 +103,8 @@ const (
 type heldConn struct {
 	g     *SSHGateway
 	login Credential
+	// answered is told how the device answered the login; nil when nobody asks.
+	answered func(error)
 	// refused is set once the device rejected the login. It is not offered
 	// again, not even for the cleanup: repeats lock a TACACS account.
 	refused error
@@ -214,8 +218,13 @@ func (h *heldConn) open(ctx context.Context, dev Device) error {
 		end()
 		if devicessh.SignInResult(err) == devicessh.SignInRefused {
 			h.refused = ErrLoginRefused
-			return h.refused
+			err = h.refused
 		}
+	}
+	if h.answered != nil {
+		h.answered(err)
+	}
+	if err != nil {
 		return err
 	}
 	h.conn, h.end = conn, end

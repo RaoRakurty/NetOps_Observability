@@ -272,7 +272,7 @@ export default function TerminalWorkspace({ request, deps, onClose }: {
                   <button type="button" className="ct-icon ct-pane-x" aria-label={`Close pane ${p.device.name}`} title="Close pane" onClick={() => closePane(p.id)}><Icon name="close" size={12} /></button>
                 )}
                 {searching && t.id === tab?.id && p.id === t.active && <SearchBar session={p.session} onClose={() => setSearching(false)} />}
-                <TerminalPane session={p.session} device={p.device} active={t.id === tab?.id && p.id === t.active}
+                <TerminalPane session={p.session} device={p.device} deps={deps} active={t.id === tab?.id && p.id === t.active}
                   defaultUser={lastUser[p.device.id] ?? ""}
                   onUser={(u) => setLastUser((m) => ({ ...m, [p.device.id]: u }))}
                   onActivate={() => setTabs((ts) => ts.map((x) => (x.id === t.id ? { ...x, active: p.id } : x)))} />

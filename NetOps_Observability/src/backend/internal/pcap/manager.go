@@ -58,6 +58,8 @@ type Principal struct {
 	Tenant  string
 	Cross   bool
 	Subject string
+	// Session is the caller's browser session; empty for an API key.
+	Session string
 
 	// Deny short-circuits the whole subtree to NOTHING. It is set when the
 	// caller is the platform operator scoped INTO a tenant whose
@@ -130,16 +132,23 @@ type Gateway interface {
 // replaced, not even when the device refuses it: the device's own log would then
 // name somebody else.
 type SavedLogin interface {
-	// Name is the username a capture on dev would use. ok=false means ask.
-	Name(dev Device) (username string, ok bool)
+	// Name is the username a capture by p on dev would use, and whose login that
+	// is (LoginSaved or LoginSession). ok=false means ask.
+	Name(p Principal, dev Device) (username, source string, ok bool)
 	// Open returns the login. ok=false means ask.
-	Open(dev Device) (login Credential, ok bool, err error)
+	Open(p Principal, dev Device) (login Credential, source string, ok bool, err error)
+	// Keeps reports whether a login p types for dev is kept for the session.
+	Keeps(p Principal, dev Device) bool
+	// SignedIn reports the device's answer to a login, err nil when it was
+	// accepted. It is called once for each connection that was tried.
+	SignedIn(p Principal, dev Device, login Credential, source string, err error)
 }
 
 // Connector opens the one connection a whole capture runs on, with the login
 // the user typed for it.
 type Connector interface {
-	Hold(login Credential) HeldGateway
+	// answered, when not nil, is told how the device answered the login.
+	Hold(login Credential, answered func(err error)) HeldGateway
 }
 
 // HeldGateway is a Gateway for one capture on one device, used by one goroutine.
@@ -157,6 +166,8 @@ type StartRequest struct {
 	Filter      string
 	// Login is used for this capture only, and never recorded.
 	Login Credential
+	// LoginSource is whose login that is: LoginTyped, LoginSaved or LoginSession.
+	LoginSource string
 }
 
 // Deps are the module's injected collaborators (§5). Every field is REQUIRED
@@ -425,7 +436,11 @@ func (m *Manager) Start(ctx context.Context, p Principal, dev Device, req StartR
 	m.deps.Metrics.SetActive(1)
 
 	scope := Principal{Tenant: owner, Cross: false, Subject: p.Subject}
-	body := func() { m.run(scope, dev, rec, bounds, req.Login) }
+	var answered func(error)
+	if saved := m.deps.SavedLogin; saved != nil {
+		answered = func(err error) { saved.SignedIn(p, dev, req.Login, req.LoginSource, err) }
+	}
+	body := func() { m.run(scope, dev, rec, bounds, req.Login, answered) }
 	if m.deps.Run != nil {
 		m.deps.Run(body)
 	} else {
@@ -461,7 +476,7 @@ func (m *Manager) release(deviceID string) {
 // run is the capture body: start → wait the bound → stop → fetch → seal → store,
 // with cleanup on EVERY exit path. It never returns an error to a caller (there
 // is none by then); every failure is stored on the row and counted.
-func (m *Manager) run(scope Principal, dev Device, rec Capture, bounds Bounds, login Credential) {
+func (m *Manager) run(scope Principal, dev Device, rec Capture, bounds Bounds, login Credential, answered func(error)) {
 	defer m.release(dev.ID)
 	defer m.deps.Metrics.SetActive(-1)
 
@@ -480,7 +495,7 @@ func (m *Manager) run(scope Principal, dev Device, rec Capture, bounds Bounds, l
 		m.fail(ctx, scope, rec, err)
 		return
 	}
-	gw := m.deps.Gateway.Hold(login)
+	gw := m.deps.Gateway.Hold(login, answered)
 	defer gw.Close()
 	if set.VPNCmd != "" {
 		if req.VPN, err = readVPN(ctx, gw, dev, set.VPNCmd, req.Interface); err == nil {

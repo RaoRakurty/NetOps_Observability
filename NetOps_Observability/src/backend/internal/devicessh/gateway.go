@@ -36,6 +36,9 @@ type Info struct {
 	// WebSocket sessions) so log lines about one session can be correlated
 	// without ever writing the id itself.
 	SessionFP string
+	// LoginSource is "typed", or "session" for the login this user typed earlier
+	// in the same Correlix session.
+	LoginSource string
 }
 
 // Hooks receive the audit-relevant lifecycle events. Production binds them to
@@ -96,6 +99,8 @@ type OpenParams struct {
 	Output    io.Writer
 	OnHostKey func(fingerprint string, firstSeen bool)
 	SessionFP string
+	// LoginSource is recorded with the session; see Info.
+	LoginSource string
 }
 
 // Live is an admitted, open session. Serve must be called exactly once.
@@ -114,7 +119,7 @@ func (l *Live) Info() Info { return l.info }
 // authentication decision was made).
 func (g *Gateway) Open(ctx context.Context, p OpenParams) (*Live, error) {
 	defer p.Creds.Wipe()
-	info := Info{Owner: p.Owner, Cross: p.Cross, Address: p.Address, Transport: p.Transport, SessionFP: p.SessionFP}
+	info := Info{Owner: p.Owner, Cross: p.Cross, Address: p.Address, Transport: p.Transport, SessionFP: p.SessionFP, LoginSource: p.LoginSource}
 	g.mu.Lock()
 	shut := g.closed
 	g.mu.Unlock()

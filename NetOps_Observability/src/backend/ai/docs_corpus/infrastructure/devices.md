@@ -76,6 +76,8 @@ The device-login gateway is opt-in (`FEATURE_DEVICE_SSH`) and dormant by default
 3. Start the session. The credentials authenticate you to the device and are never stored by Correlix.
 4. On the first connection the device's host-key fingerprint is recorded. Later sessions verify against it and warn when it changes.
 
+A workspace administrator can let people type their device login [once per session](/security/packet-capture#ask-once-per-session) instead. The sign-in card then says **Signs in as** *you*. Select **Use another login** to change it.
+
 The console docks at the bottom of the page, so the device list stays usable:
 **Connect** on another device opens it in a new tab.
 

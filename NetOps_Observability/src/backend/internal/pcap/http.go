@@ -160,8 +160,9 @@ func (a *API) toItem(c Capture) captureItem {
 
 // The values of login_source in the audit record.
 const (
-	loginTyped = "typed"
-	loginSaved = "saved"
+	LoginTyped   = "typed"   // for this capture
+	LoginSaved   = "saved"   // an account of the workspace
+	LoginSession = "session" // typed earlier in the same Correlix session
 )
 
 // ── POST /api/devices/{id}/pcap ─────────────────────────────────────────────
@@ -200,9 +201,9 @@ func (a *API) handleStart(w http.ResponseWriter, r *http.Request, deviceID strin
 	}
 	login := Credential{Username: strings.TrimSpace(body.Login.Username), Password: body.Login.Password,
 		PrivateKey: body.Login.Key, Passphrase: body.Login.Passphrase}
-	source := loginTyped
+	source := LoginTyped
 	if saved := a.m.deps.SavedLogin; login == (Credential{}) && saved != nil {
-		acct, found, err := saved.Open(dev)
+		acct, from, found, err := saved.Open(p, dev)
 		if err != nil {
 			a.m.deps.LogError("the saved capture account could not be opened", map[string]any{
 				"device": dev.ID, "error": a.m.deps.Scrub(err.Error())})
@@ -210,13 +211,13 @@ func (a *API) handleStart(w http.ResponseWriter, r *http.Request, deviceID strin
 			return
 		}
 		if found {
-			login, source = acct, loginSaved
+			login, source = acct, from
 		}
 	}
 	rec, err := a.m.Start(r.Context(), p, dev, StartRequest{
 		Interface: body.Interface, DurationSec: body.DurationS,
 		MaxPackets: body.MaxPackets, Filter: body.Filter,
-		Login: login,
+		Login: login, LoginSource: source,
 	}, p.Subject)
 	switch {
 	case errors.Is(err, ErrInFlight):
@@ -281,7 +282,7 @@ func (a *API) handleList(w http.ResponseWriter, r *http.Request, deviceID string
 	for _, c := range rows {
 		items = append(items, a.toItem(c))
 	}
-	a.m.deps.WriteJSON(w, http.StatusOK, map[string]any{"items": items, "capability": a.capabilityOf(dev)})
+	a.m.deps.WriteJSON(w, http.StatusOK, map[string]any{"items": items, "capability": a.capabilityOf(p, dev)})
 }
 
 // captureCapability answers "can THIS device capture at all?" — read-only, on
@@ -305,17 +306,23 @@ type captureCapability struct {
 	// SavedLogin is the username of the account a capture uses when the user types
 	// none. Empty: the user's own login is needed.
 	SavedLogin string `json:"saved_login,omitempty"`
+	// LoginSource says whose login that is: "saved", an account of the workspace,
+	// or "session", the one this user typed earlier in this session.
+	LoginSource string `json:"login_source,omitempty"`
+	// LoginKept: a login typed now is kept in memory until the user signs out.
+	LoginKept bool `json:"login_kept,omitempty"`
 	// SupportedPlatforms lists every platform that can capture, by label.
 	SupportedPlatforms []string `json:"supported_platforms"`
 }
 
-func (a *API) capabilityOf(dev Device) captureCapability {
+func (a *API) capabilityOf(p Principal, dev Device) captureCapability {
 	key, filter, ok := a.m.deps.Commands.Supports(dev.Platform())
 	out := captureCapability{Supported: ok, FilterSupported: ok && filter, Format: a.formatOf(key), SupportedPlatforms: []string{}}
 	if saved := a.m.deps.SavedLogin; saved != nil && ok {
-		if name, has := saved.Name(dev); has {
-			out.SavedLogin = name
+		if name, source, has := saved.Name(p, dev); has {
+			out.SavedLogin, out.LoginSource = name, source
 		}
+		out.LoginKept = saved.Keeps(p, dev)
 	}
 	cat, hasCat := a.m.deps.Commands.(PlatformCatalog)
 	if !hasCat {

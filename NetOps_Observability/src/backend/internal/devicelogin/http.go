@@ -11,6 +11,9 @@ import (
 	"netops/backend/internal/audit"
 )
 
+// ErrNeedsHTTPS: a login is held only for browsers that use HTTPS.
+var ErrNeedsHTTPS = errors.New("asking once per session needs HTTPS: turn on TLS for Correlix first")
+
 // maxBody bounds the PUT body.
 const maxBody = 1 << 10
 
@@ -29,7 +32,11 @@ type APIDeps struct {
 	Store *Store
 	// Authz authorizes a read and resolves the caller. It writes the refusal
 	// itself and returns ok=false.
-	Authz      func(w http.ResponseWriter, r *http.Request) (Principal, bool)
+	Authz func(w http.ResponseWriter, r *http.Request) (Principal, bool)
+	// Encrypted reports whether the browser reached Correlix over HTTPS. Holding
+	// a login is refused without it: whoever reads the session token off the wire
+	// could otherwise sign in to devices with it.
+	Encrypted  func(r *http.Request) bool
 	Audit      func(r *http.Request, tenant, action string, detail map[string]any)
 	WriteJSON  func(w http.ResponseWriter, status int, body any)
 	WriteError func(w http.ResponseWriter, status int, err error)
@@ -41,7 +48,7 @@ type API struct{ d APIDeps }
 
 // NewAPI validates the deps.
 func NewAPI(d APIDeps) (*API, error) {
-	if d.Store == nil || d.Authz == nil || d.Audit == nil || d.WriteJSON == nil || d.WriteError == nil || d.LogError == nil {
+	if d.Store == nil || d.Authz == nil || d.Encrypted == nil || d.Audit == nil || d.WriteJSON == nil || d.WriteError == nil || d.LogError == nil {
 		return nil, errors.New("devicelogin: API deps incomplete")
 	}
 	return &API{d: d}, nil
@@ -94,6 +101,10 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		dec.DisallowUnknownFields()
 		if err := dec.Decode(&in); err != nil {
 			a.d.WriteError(w, http.StatusBadRequest, ErrInvalid)
+			return
+		}
+		if in.Mode == ModeSession && !a.d.Encrypted(r) {
+			a.d.WriteError(w, http.StatusBadRequest, ErrNeedsHTTPS)
 			return
 		}
 		var err error

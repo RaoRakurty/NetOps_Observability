@@ -102,6 +102,36 @@ describe("TerminalWorkspace — shortcuts", () => {
   });
 });
 
+describe("TerminalWorkspace — a login typed earlier in the session", () => {
+  const request = { device: dev("r1"), nonce: 1 };
+
+  it("connects with it without sending or asking for a password", async () => {
+    const connect = vi.spyOn(TerminalSession.prototype, "connect").mockResolvedValue();
+    const kept = { ...deps, keptLogin: vi.fn(async () => ({ once_per_session: true, username: "noc" })) };
+    render(<TerminalWorkspace request={request} deps={kept} onClose={vi.fn()} />);
+    expect((await screen.findByTestId("terminal-kept-login")).textContent).toContain("Signs in as noc");
+    expect(screen.queryByLabelText("Username")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Connect" }));
+    await vi.waitFor(() => expect(connect).toHaveBeenCalledTimes(1));
+    expect(connect.mock.calls[0][0]).toEqual({ username: "", password: "", key: "", passphrase: "", port: 22, useSession: true });
+  });
+
+  it("forgets it when the user wants another login, and says how long that one is kept", async () => {
+    const forgetLogin = vi.fn(async () => ({ once_per_session: true }));
+    render(<TerminalWorkspace request={request} onClose={vi.fn()}
+      deps={{ ...deps, keptLogin: async () => ({ once_per_session: true, username: "noc" }), forgetLogin }} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Use another login" }));
+    expect(forgetLogin).toHaveBeenCalledWith("r1");
+    expect(screen.getByLabelText("Username")).toBeTruthy();
+    expect(screen.getByText("Kept in memory until you sign out. Never stored.")).toBeTruthy();
+  });
+
+  it("asks when that cannot be looked up", async () => {
+    render(<TerminalWorkspace request={request} onClose={vi.fn()} deps={{ ...deps, keptLogin: async () => { throw new Error("503"); } }} />);
+    expect(await screen.findByLabelText("Username")).toBeTruthy();
+  });
+});
+
 describe("TerminalWorkspace — settings, snippets, storage", () => {
   it("a theme choice persists, and storage never holds a credential", () => {
     render(<TerminalWorkspace request={{ device: dev("r1"), nonce: 1 }} deps={deps} onClose={vi.fn()} />);

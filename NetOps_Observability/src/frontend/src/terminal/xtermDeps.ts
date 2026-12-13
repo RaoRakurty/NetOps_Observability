@@ -13,7 +13,7 @@ import { WebLinksAddon } from "@xterm/addon-web-links";
 import { WebglAddon } from "@xterm/addon-webgl";
 import "@xterm/xterm/css/xterm.css";
 import { authedFetch, getActiveScope } from "../services/api";
-import type { FlagStore, SessionDeps, TerminalLike } from "./session";
+import type { FlagStore, KeptLogin, SessionDeps, TerminalLike } from "./session";
 
 /** WebGL2 is what the WebGL renderer needs; without it the DOM renderer runs. */
 function hasWebGL2(): boolean {
@@ -25,9 +25,15 @@ function sessionFlags(): FlagStore | null {
   try { return window.sessionStorage; } catch { return null; }
 }
 
-export function xtermDeps(api: { deviceSSHTicket(id: string): Promise<{ ticket: string }> }): SessionDeps {
+export function xtermDeps(api: {
+  deviceSSHTicket(id: string): Promise<{ ticket: string }>;
+  deviceLogin(id: string): Promise<KeptLogin>;
+  forgetDeviceLogin(id: string): Promise<KeptLogin>;
+}): SessionDeps {
   return {
     getTicket: (id) => api.deviceSSHTicket(id),
+    keptLogin: (id) => api.deviceLogin(id),
+    forgetLogin: (id) => api.forgetDeviceLogin(id),
     openSocket: (url) => new WebSocket(url),
     // The HTTPS-streaming fallback for networks that drop WebSocket upgrades.
     // The acting scope is pinned at open so a scope switch elsewhere in the

@@ -9,7 +9,7 @@ sidebar_position: 20
 
 # REST API reference
 
-Correlix publishes 237 documented operations across 22 groups. The table below is generated from the route table the server itself serves, so it cannot drift from the running API.
+Correlix publishes 239 documented operations across 22 groups. The table below is generated from the route table the server itself serves, so it cannot drift from the running API.
 
 Fetch the machine-readable document from your own deployment:
 
@@ -88,8 +88,8 @@ A request without a credential is refused with `401` and the body `{"error":"mis
 | `DELETE` | `/api/config/capture-login` | Remove it (administration:admin; audited) |
 | `GET` | `/api/config/capture-login` | The workspace's separate account for packet captures: username, method, who set it; never a secret (infrastructure:read) |
 | `PUT` | `/api/config/capture-login` | Set it: &#123;username, password&#125; or &#123;username, private_key, passphrase?&#125;; secrets are sealed and never returned (administration:admin; audited) |
-| `GET` | `/api/config/device-signin` | How this workspace's people sign in to devices: mode ask or saved, and the account packet captures use when saved; workspace is false in the platform views, where it cannot be set (infrastructure:read) |
-| `PUT` | `/api/config/device-signin` | Set it for the caller's workspace: &#123;mode: ask\|saved, capture_account: capture\|device&#125;; with saved and no account saved, captures still ask (administration:admin; audited) |
+| `GET` | `/api/config/device-signin` | How this workspace's people sign in to devices: mode ask, session or saved, and the account packet captures use when saved; workspace is false in the platform views, where it cannot be set (infrastructure:read) |
+| `PUT` | `/api/config/device-signin` | Set it for the caller's workspace: &#123;mode: ask\|session\|saved, capture_account: capture\|device&#125;; session needs HTTPS; with saved and no account saved, captures still ask (administration:admin; audited) |
 | `GET` | `/api/config/drift` | Configuration drift across the caller's devices, paged and filterable by state (infrastructure:read) |
 | `GET` | `/api/config/sync-settings` | How often configuration sync checks every device (5, 15, 30 or 60 minutes) and whether the caller may change it (infrastructure:read) |
 | `PUT` | `/api/config/sync-settings` | Set the configuration sync cadence: &#123;cadence_minutes: 5\|15\|30\|60&#125; (platform owner only) |
@@ -124,6 +124,8 @@ A request without a credential is refused with `401` and the body `{"error":"mis
 
 | Method | Path | What it does |
 |---|---|---|
+| `DELETE` | `/api/devices/&#123;id&#125;/device-login` | Forget that login for this device's workspace (infrastructure:read; the caller's own session only) |
+| `GET` | `/api/devices/&#123;id&#125;/device-login` | Whether Connect and a capture on this device can use the login the caller typed earlier in this browser session, and its username; never a secret (infrastructure:read; 404 outside the caller's tenant) |
 | `POST` | `/api/devices/&#123;id&#125;/ssh-ticket` | Mint a one-time, ~30 s, single-use terminal ticket bound to the caller, tenant and device (step-up gated; 404 outside the caller's tenant) |
 | `DELETE` | `/api/devices/&#123;id&#125;/ssh/sessions` | Close the session (X-SSH-Session; 204). Unknown and other principals' sessions are the same 404 |
 | `POST` | `/api/devices/&#123;id&#125;/ssh/sessions` | Open an HTTPS-streaming terminal session: &#123;ticket, username, password \| key + passphrase, port, cols, rows, fallback&#125;. Consumes the same one-time ticket as the WebSocket; the SSH handshake runs in the call (201 &#123;session_id, server_version, host_fingerprint, host_first_seen, heartbeat_seconds, max_input_bytes&#125;; 401 bad/used ticket, 403 ticket for another device, 429 session cap, 502 the device refused — e.g. ssh handshake failed) |

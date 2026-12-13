@@ -134,6 +134,8 @@
 .ct-error { margin: 0; color: var(--bad, var(--ct-fg)); font-size: 13px; }
 .ct-connect-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 4px; }
 .ct-note { color: var(--ct-muted); font-size: 12.5px; }
+.ct-kept { margin: 0; flex: 1; align-self: center; font-size: 14px; line-height: 1.5; }
+.ct-link { border: 0; padding: 4px 0; background: none; color: var(--ct-accent); font: inherit; font-size: 13.5px; cursor: pointer; text-decoration: underline; }
 .ct-primary {
   height: 32px; padding: 0 16px; border-radius: 7px; border: 0; cursor: pointer; font: inherit; font-size: 13.5px; font-weight: 600;
   background: var(--ct-accent); color: var(--ct-bg); transition: filter .12s;

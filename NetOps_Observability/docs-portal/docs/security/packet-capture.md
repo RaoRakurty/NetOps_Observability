@@ -99,10 +99,33 @@ What changes:
   a login you typed for the saved one, not even when the device rejects it.
 - The account belongs to this workspace only. The platform default device login is
   never used for captures.
-- **Connect** always asks for your own login.
+- **Connect** never uses a saved account: it asks for your own login.
 
 Until an account is saved, captures keep asking. To go back, select **Ask each
 time**.
+
+## Ask once per session
+
+A workspace administrator can also let people type their own device login once
+until they sign out. Open **Administration → Discovery → Device Logins**, find
+**Device sign-in** and select **Ask once per session**. Correlix must be reached
+over HTTPS.
+
+- **Connect** and packet capture then share that login on every device of the
+  workspace. Each device's log still names the person.
+- Correlix keeps a login only after a device has accepted it. It is held in the
+  server's memory for that one browser session, and is never written to disk, a log
+  or a backup.
+- It is dropped when you sign out, when the session ends or reaches a time limit,
+  after 12 hours, when Correlix restarts, and when the administrator changes this
+  choice.
+- A device that rejects it asks you again. If two devices in a row reject it,
+  Correlix drops it, so an expired password does not lock your account.
+- Select **Use another login** on the sign-in card or the capture form to drop it
+  yourself.
+
+One-time passwords work for one sign-in only. If your devices ask for one, keep
+**Ask each time**.
 
 ## Steps
 

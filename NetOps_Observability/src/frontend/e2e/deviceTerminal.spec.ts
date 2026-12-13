@@ -303,3 +303,32 @@ test("WebSocket that never opens: the console falls back after the open timeout"
   await expect(ws.getByTestId("terminal-transport")).toHaveText("Secure stream");
   expect(gw.creates[0]).toMatchObject({ ticket: "tk-2", fallback: "ws_timeout" });
 });
+
+test("a login typed once is used again, and another one can be typed", async ({ page }) => {
+  const gw = await boot(page);
+  let kept: { once_per_session: boolean; username?: string } = { once_per_session: true, username: "noc" };
+  await page.route(/\/api\/devices\/[^/]+\/device-login$/, (route) => {
+    if (route.request().method() === "DELETE") kept = { once_per_session: true };
+    return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(kept) });
+  });
+  await page.goto("/#/infrastructure/devices");
+  const row = page.locator('[role="row"]').filter({ hasText: "cEDGE-40" });
+  await row.getByRole("button", { name: "Connect" }).click({ timeout: 30_000 });
+  const ws = page.getByTestId("terminal-workspace");
+  await expect(ws.getByTestId("terminal-kept-login")).toContainText("Signs in as noc", { timeout: 30_000 });
+  if (process.env.PW_SHOTS) await page.screenshot({ path: "e2e/_shots/terminal-kept-login.png" });
+  await ws.getByRole("button", { name: "Connect" }).click();
+  await expect(ws.getByTestId("terminal-status")).toContainText("Connected", { timeout: 15_000 });
+  expect(JSON.parse(gw.frames[0].text!)).toMatchObject({ use_session_login: true, username: "", password: "" });
+
+  // The device drops it: the card comes back instead of a blind retry.
+  gw.sockets[0].send(JSON.stringify({ type: "error", message: "the device refused this login" }));
+  await gw.sockets[0].close();
+  await ws.getByTestId("terminal-sign-in").click();
+  await ws.getByRole("button", { name: "Use another login" }).click();
+  await ws.getByLabel("Username").fill("noc2");
+  await ws.getByLabel("Password", { exact: true }).fill("other-pass");
+  await ws.getByRole("button", { name: "Connect" }).click();
+  await expect.poll(() => gw.frames.filter((f) => f.text?.includes("noc2")).length).toBe(1);
+  expect(JSON.parse(gw.frames.find((f) => f.text?.includes("noc2"))!.text!)).not.toHaveProperty("use_session_login");
+});

@@ -4642,7 +4642,7 @@ export type BackupLoginInput = {
 };
 
 /** How a workspace's people sign in to devices: GET/PUT /api/config/device-signin. */
-export type DeviceSignInMode = "ask" | "saved";
+export type DeviceSignInMode = "ask" | "session" | "saved";
 /** The saved account captures use: a separate one, or the workspace's device login. */
 export type CaptureAccount = "capture" | "device";
 export type DeviceSignInView = {
@@ -4653,6 +4653,13 @@ export type DeviceSignInView = {
   /** false in the platform views: there is no workspace to set it for. */
   workspace: boolean;
   can_edit: boolean;
+};
+
+/** GET/DELETE /api/devices/{id}/device-login: about the caller's own session. */
+export type DeviceLoginState = {
+  /** A login typed now is kept in memory until the user signs out. */
+  once_per_session: boolean;
+  username?: string;
 };
 
 export type ConfigDriftPage = {
@@ -4754,6 +4761,10 @@ export type PcapCapability = {
   format?: PcapFormat;
   /** The saved account a capture uses when the user types no login. */
   saved_login?: string;
+  /** Whose login that is: a saved account, or the one typed earlier this session. */
+  login_source?: "saved" | "session";
+  /** A login typed now is kept in memory until the user signs out. */
+  login_kept?: boolean;
   /** Every platform that can capture, by label. */
   supported_platforms: string[];
 };
@@ -7734,6 +7745,12 @@ export const api = {
   deviceSSHTicket: (id: string) =>
     request<{ ticket: string; expires_in_seconds: number }>(
       `/api/devices/${encodeURIComponent(id)}/ssh-ticket`, { method: "POST" }),
+
+  /** The login this user typed earlier in this session, if it can be used here. */
+  deviceLogin: (id: string) =>
+    request<DeviceLoginState>(`/api/devices/${encodeURIComponent(id)}/device-login`),
+  forgetDeviceLogin: (id: string) =>
+    request<DeviceLoginState>(`/api/devices/${encodeURIComponent(id)}/device-login`, { method: "DELETE" }),
 
   // Operator device→site binding (the internal SoT provider's editable intent):
   // assign a device to a DECLARED site by slug; coords resolve live from the site.

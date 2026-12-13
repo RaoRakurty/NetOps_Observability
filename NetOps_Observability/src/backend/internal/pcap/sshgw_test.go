@@ -195,13 +195,13 @@ type perCall struct {
 }
 
 func (g perCall) Exec(ctx context.Context, dev Device, cmd string, maxBytes int64) (string, error) {
-	h := g.Hold(g.login)
+	h := g.Hold(g.login, nil)
 	defer h.Close()
 	return h.Exec(ctx, dev, cmd, maxBytes)
 }
 
 func (g perCall) Fetch(ctx context.Context, dev Device, path string, maxBytes int64) ([]byte, error) {
-	h := g.Hold(g.login)
+	h := g.Hold(g.login, nil)
 	defer h.Close()
 	return h.Fetch(ctx, dev, path, maxBytes)
 }
