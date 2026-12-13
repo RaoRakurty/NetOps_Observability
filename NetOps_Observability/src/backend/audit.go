@@ -4,6 +4,7 @@
 package backend
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/sha1" // #nosec G505 -- RFC-4122 v5 name-based UUIDs (identity, not cryptography)
@@ -14,6 +15,7 @@ import (
 	"mime"
 	"net"
 	"net/http"
+	"netops/backend/internal/apikey"
 	"netops/backend/internal/audit"
 	"netops/backend/internal/changeledger"
 	"netops/backend/internal/platformdb"
@@ -176,8 +178,9 @@ func (s *server) withAudit(next http.Handler) http.Handler {
 		if r.URL.Path == "/api/logs/search" && rec.status < http.StatusBadRequest {
 			return
 		}
-		// Don't recurse on reads of the trail itself.
-		if r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/api/audit") {
+		// Don't recurse on reads of the trail itself. Taking a copy of it away is
+		// a download like any other, and is recorded.
+		if method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/api/audit") {
 			return
 		}
 		claims, _ := userFrom(r.Context())
@@ -203,6 +206,8 @@ func (s *server) withAudit(next http.Handler) http.Handler {
 			Cross:     cross,
 			BindingID: bindingID,
 			SessionID: claims.Sid,
+			Role:      claims.Role, // the role in force, an elevated one included
+			Client:    auditClient(r),
 			Method:    method,
 			// Masked: a DENIED request on a capability-link route still carries
 			// the token in its path, and this trail is persisted to Postgres and
@@ -238,6 +243,20 @@ func (s *server) auditToChangeLedger(r *http.Request, actor, tenant string, cros
 		Path: maskCapabilityTokenPath(r.URL.Path), Status: status, At: time.Now().UTC(),
 		Target: target, Site: site,
 	})
+}
+
+// auditClient is the browser or tool as it named itself: printable, and short.
+func auditClient(r *http.Request) string {
+	ua := strings.Map(func(c rune) rune {
+		if c < ' ' || c == 0x7f {
+			return -1
+		}
+		return c
+	}, strings.ToValidUTF8(r.UserAgent(), ""))
+	if runes := []rune(ua); len(runes) > 256 {
+		ua = string(runes[:256])
+	}
+	return ua
 }
 
 func auditClientIP(r *http.Request) string {
@@ -373,7 +392,8 @@ func (s *server) handleAudit(w http.ResponseWriter, r *http.Request) {
 	// clamped, and a malformed `before`/`since` was silently dropped — so a SIEM
 	// asking for a window it mistyped got the FULL newest page and read it as
 	// the window. Every parameter is now applied as written or refused by name.
-	if err := httppage.RejectUnknownQuery(r, "before", "since", "binding_id", "system"); err != nil {
+	if err := httppage.RejectUnknownQuery(r, "before", "since", "binding_id", "system",
+		"routine", "kind", "account", "result", "format"); err != nil {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
@@ -421,6 +441,14 @@ func (s *server) handleAudit(w http.ResponseWriter, r *http.Request) {
 		q.HideSystem = true
 	default:
 		writeError(w, http.StatusBadRequest, errors.New("system must be show or hide"))
+		return
+	}
+	if err := auditViewFilters(r, &q); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	if format := r.URL.Query().Get("format"); format != "" {
+		s.exportAudit(w, r, claims, q, format)
 		return
 	}
 	// The org-admin merge path must materialise Offset+Limit rows per
@@ -647,17 +675,146 @@ func uuidV5(name string) string {
 	return fmt.Sprintf("%x-%x-%x-%x-%x", u[0:4], u[4:6], u[6:8], u[8:10], u[10:16])
 }
 
+// auditViewFilters reads what the Audit Log page narrows by. Every filter only
+// narrows: the caller's tenant scope applies on top of all of them (§3a).
+func auditViewFilters(r *http.Request, q *auditQuery) error {
+	v := r.URL.Query()
+	switch v.Get("routine") {
+	case "", "show":
+	case "hide":
+		q.HideRoutine = true
+	default:
+		return errors.New("routine must be show or hide")
+	}
+	if k := v.Get("kind"); k != "" {
+		kinds, ok := audit.ParseKinds(k)
+		if !ok {
+			return errors.New("kind must be a comma-separated list of change, signin, access, read, system")
+		}
+		q.Kinds = kinds
+	}
+	if q.Account = strings.TrimSpace(v.Get("account")); len(q.Account) > 256 {
+		return errors.New("account is too long")
+	}
+	switch q.Result = v.Get("result"); q.Result {
+	case "", audit.ResultAccepted, audit.ResultRefused:
+	default:
+		return errors.New("result must be accepted or refused")
+	}
+	return nil
+}
+
+// exportAudit hands the filtered trail over as a file. It is complete up to
+// audit.MaxExport rows and says so when it is not: a short file that looks
+// whole is a wrong audit answer.
+func (s *server) exportAudit(w http.ResponseWriter, r *http.Request, claims jwtClaims, q auditQuery, format string) {
+	if format != "csv" && format != "json" {
+		writeError(w, http.StatusBadRequest, errors.New("format must be csv or json"))
+		return
+	}
+	limit := audit.MaxExport
+	if _, cross := principalTenant(claims); !cross && len(s.auditOrgTenants(claims, "")) > 0 {
+		limit = auditMergeCeiling
+	}
+	if q.Before.IsZero() {
+		q.Before = time.Now().UTC() // rows arriving meanwhile must not shift the pages
+	}
+	var events []AuditEvent
+	for q.Offset, q.Limit = 0, audit.MaxQueryLimit; len(events) < limit; q.Offset += q.Limit {
+		part, err := s.auditScopedList(claims, q)
+		if err != nil {
+			logError("audit", "export failed", map[string]any{"error": err.Error(), "user": claims.Sub})
+			writeError(w, http.StatusServiceUnavailable,
+				errors.New("audit trail is temporarily unreadable; this is NOT an empty trail — retry"))
+			return
+		}
+		events = append(events, part...)
+		if len(part) < q.Limit {
+			break
+		}
+	}
+	rows := s.auditNamed(claims, events)
+	total := s.auditScopedCount(claims, q)
+	var body bytes.Buffer
+	contentType := "application/json"
+	var err error
+	if format == "csv" {
+		contentType = "text/csv; charset=utf-8"
+		err = audit.WriteCSV(&body, auditCSVHeader(), auditCSVRows(rows))
+	} else {
+		err = json.NewEncoder(&body).Encode(map[string]any{"audit": rows, "returned": len(rows), "total": total,
+			"complete": total >= 0 && len(rows) >= total})
+	}
+	if err != nil {
+		logError("audit", "export not written", map[string]any{"error": err.Error(), "user": claims.Sub})
+		writeError(w, http.StatusInternalServerError, errors.New("the file could not be written"))
+		return
+	}
+	file := "audit-log-" + time.Now().UTC().Format("20060102-150405") + "." + format
+	audit.SetNote(r.Context(), audit.Note{Detail: map[string]any{"action": "audit.export", "file": file, "rows": len(rows)}})
+	w.Header().Set("Content-Type", contentType)
+	w.Header().Set("Content-Disposition", `attachment; filename="`+file+`"`)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("X-Total-Count", strconv.Itoa(total))
+	w.Header().Set("X-Page-Complete", strconv.FormatBool(total >= 0 && len(rows) >= total))
+	if _, err := w.Write(body.Bytes()); err != nil {
+		logWarn("audit", "export interrupted", map[string]any{"error": err.Error(), "user": claims.Sub})
+	}
+}
+
+func auditCSVHeader() []string {
+	return []string{"time_utc", "user", "username", "account_id", "role", "signed_in_with", "tenant", "tenant_id",
+		"kind", "action", "method", "path", "resource", "status", "result", "source_address", "client", "session_id", "event_id", "detail"}
+}
+
+func auditCSVRows(rows []auditRow) [][]string {
+	out := make([][]string, 0, len(rows))
+	for _, e := range rows {
+		id, name, username := e.Actor, e.ActorName, e.ActorUsername
+		if id == "" {
+			id, name, username = e.Account, e.AccountName, e.AccountUsername
+		}
+		detail := ""
+		if len(e.Detail) > 0 {
+			b, err := json.Marshal(e.Detail)
+			if err != nil {
+				b = []byte("(not readable)")
+			}
+			detail = string(b)
+		}
+		out = append(out, []string{e.Time.UTC().Format(time.RFC3339), name, username, id, e.Role, e.SignIn, e.TenantName, e.Tenant,
+			string(e.Kind), firstNonEmpty(asStr(e.Detail["action"]), asStr(e.Detail["event"])), e.Method, e.Path, e.Resource,
+			strconv.Itoa(e.Status), e.Decision, e.Remote, e.Client, e.SessionID, e.ID, detail})
+	}
+	return out
+}
+
 // auditRow is an audit event as the API serves it: the stored event plus the
-// names of the accounts it mentions. Newer local accounts and every SSO account
-// are recorded by an opaque principal id, which names nobody to a reader. The
-// stored row keeps only the id, which never changes; the name is resolved here.
+// names a reader knows. Newer local accounts and every SSO account are recorded
+// by an opaque principal id, tenants and devices by theirs. The stored row keeps
+// only the ids, which never change; the names are resolved here.
 type auditRow struct {
 	AuditEvent
-	ActorName string `json:"actor_name,omitempty"`
+	Kind          audit.Kind `json:"kind"`
+	ActorName     string     `json:"actor_name,omitempty"`
+	ActorUsername string     `json:"actor_username,omitempty"`
 	// Account is the person a record is about when that is not the actor: the
 	// account a refused sign-in was for, or who asked for a background capture.
-	Account     string `json:"account,omitempty"`
-	AccountName string `json:"account_name,omitempty"`
+	Account         string `json:"account,omitempty"`
+	AccountName     string `json:"account_name,omitempty"`
+	AccountUsername string `json:"account_username,omitempty"`
+	TenantName      string `json:"tenant_name"`
+	// Resource is what the action was done to, when the record says.
+	Resource string `json:"resource,omitempty"`
+	// RoleIsCurrent: the record predates stored roles, so role and sign_in are
+	// what the account has now and may not be what it had then.
+	RoleIsCurrent bool `json:"role_is_current,omitempty"`
+}
+
+// auditPerson is what the trail shows about one account.
+type auditPerson struct {
+	name, username string
+	audit.Identity
 }
 
 // auditNamed resolves names inside the event's own tenant only: an event never
@@ -665,36 +822,129 @@ type auditRow struct {
 // owner's cross view names everyone. The caller is an administrator already
 // (requireAdmin), which is the role the username gate lets see names.
 func (s *server) auditNamed(claims jwtClaims, events []AuditEvent) []auditRow {
-	_, cross := principalTenant(claims)
+	tenant, cross := principalTenant(claims)
 	type key struct{ id, tenant string }
-	seen := map[key]string{}
-	name := func(id, tenant string) string {
-		if id == "" || s.users == nil {
-			return ""
+	seen := map[key]auditPerson{}
+	person := func(id, owner string) auditPerson {
+		if id == "" {
+			return auditPerson{}
 		}
-		k := key{id, normTenant(tenant)}
-		if n, ok := seen[k]; ok {
-			return n
+		k := key{id, normTenant(owner)}
+		if p, ok := seen[k]; ok {
+			return p
 		}
-		n := ""
-		if u, ok := s.users.Get(id); ok && (cross || normTenant(u.TenantID) == k.tenant) {
-			n = accountDisplayName(u)
+		p := auditPerson{}
+		if keyID, isKey := strings.CutPrefix(id, "apikey:"); isKey {
+			if s.apiKeys != nil {
+				if ak, ok := s.apiKeys.Get(keyID); ok && (cross || normTenant(ak.TenantID) == k.tenant) {
+					p = auditPerson{name: ak.Label, username: ak.Prefix, Identity: apiKeyIdentity(ak.Scopes)}
+				}
+			}
+		} else if s.users != nil {
+			if u, ok := s.users.Get(id); ok && (cross || normTenant(u.TenantID) == k.tenant) {
+				p = auditPerson{name: accountDisplayName(u), username: accountUsername(u), Identity: userIdentity(u)}
+			}
 		}
-		seen[k] = n
+		seen[k] = p
+		return p
+	}
+	tenants := map[string]string{}
+	tenantName := func(id string) string {
+		id = normTenant(id)
+		if id == "" || id == TenantGlobal {
+			return "Provider"
+		}
+		n, ok := tenants[id]
+		if !ok {
+			n = id
+			if s.tenants != nil {
+				if t, found := s.tenants.Get(id); found && t.Name != "" {
+					n = t.Name
+				}
+			}
+			tenants[id] = n
+		}
 		return n
 	}
 	out := make([]auditRow, 0, len(events))
 	for _, e := range events {
-		row := auditRow{AuditEvent: e, ActorName: name(e.Actor, e.Tenant)}
-		for _, k := range []string{"account", "actor"} {
-			if id := asStr(e.Detail[k]); id != "" && id != e.Actor {
-				row.Account, row.AccountName = id, name(id, e.Tenant)
-				break
-			}
+		p := person(e.Actor, e.Tenant)
+		row := auditRow{AuditEvent: e, Kind: audit.KindOf(e), ActorName: p.name, ActorUsername: p.username,
+			TenantName: tenantName(e.Tenant), Resource: s.auditResource(e, tenant, cross)}
+		if id := audit.SubjectOf(e); id != "" && id != e.Actor {
+			about := person(id, e.Tenant)
+			row.Account, row.AccountName, row.AccountUsername = id, about.name, about.username
+			p = about
+		} else if id = asStr(e.Detail["account"]); id != "" && id != e.Actor {
+			about := person(id, e.Tenant)
+			row.Account, row.AccountName, row.AccountUsername = id, about.name, about.username
+		}
+		if row.Role == "" && row.SignIn == "" && p.Role != "" {
+			row.Role, row.SignIn, row.RoleIsCurrent = p.Role, p.SignIn, true
 		}
 		out = append(out, row)
 	}
 	return out
+}
+
+// auditResource names what an action was done to, from the record itself. A
+// device is named only to a reader who can see it.
+func (s *server) auditResource(e AuditEvent, tenant string, cross bool) string {
+	device := firstNonEmpty(asStr(e.Detail["device_id"]), asStr(e.Detail["device"]))
+	if rest, ok := strings.CutPrefix(e.Path, "/api/devices/"); ok && device == "" {
+		device, _, _ = strings.Cut(rest, "/")
+	}
+	if device != "" && s.discovery != nil {
+		if d, ok := s.discovery.Get(device); ok && canSeeDevice(d, tenant, cross) && d.Name != "" {
+			return d.Name
+		}
+	}
+	return firstNonEmpty(asStr(e.Detail["target_name"]), asStr(e.Detail["target"]), asStr(e.Detail["flag"]),
+		asStr(e.Detail["file"]), asStr(e.Detail["report"]), device)
+}
+
+// userIdentity is how the trail records an account: its role, and the one way
+// it can sign in. An account has exactly one source, so this is a fact about
+// the account and not a guess about the session.
+func userIdentity(u User) audit.Identity {
+	id := audit.Identity{Role: u.Role, SignIn: audit.SignInSSO}
+	switch {
+	case isLocalAccount(u.AuthSource):
+		id.SignIn = audit.SignInPassword
+	case strings.EqualFold(u.AuthSource, "ldap"):
+		id.SignIn = audit.SignInLDAP
+	case strings.EqualFold(u.AuthSource, "tacacs"):
+		id.SignIn = audit.SignInTACACS
+	}
+	return id
+}
+
+func apiKeyIdentity(scopes []string) audit.Identity {
+	return audit.Identity{Role: roleFromScopes(scopes), SignIn: audit.SignInAPIKey}
+}
+
+// stampAudit is audit.Stamped; main's own "audit" variable hides the package.
+func stampAudit(inner auditRepo, who audit.Identify) auditRepo { return audit.Stamped(inner, who) }
+
+// auditIdentify is the lookup behind audit.Stamped.
+func auditIdentify(users usersRepo, keys *apikey.Store) audit.Identify {
+	return func(id string) (audit.Identity, bool) {
+		if keyID, isKey := strings.CutPrefix(id, "apikey:"); isKey {
+			k, ok := keys.Get(keyID)
+			return apiKeyIdentity(k.Scopes), ok
+		}
+		u, ok := users.Get(id)
+		return userIdentity(u), ok
+	}
+}
+
+// accountUsername is what the person types to sign in: their username, or for a
+// federated account, whose username is its opaque id, their email address.
+func accountUsername(u User) string {
+	if u.Username != "" && u.Username != u.ID && !strings.HasPrefix(u.Username, "fed_") {
+		return u.Username
+	}
+	return strings.TrimSpace(u.Email)
 }
 
 // accountDisplayName is the name a person recognises, or "" when the account

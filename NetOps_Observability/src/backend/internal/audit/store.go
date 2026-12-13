@@ -101,6 +101,13 @@ type Query struct {
 	// fill every page. Applied in the query for the same reason as Path: over a
 	// capped page it would hide the people too.
 	HideSystem bool
+	// HideRoutine also leaves out accepted records that only repeat another
+	// (IsRoutine). Kinds, Account and Result narrow to kinds of activity, to one
+	// account, and to what was refused (view.go). All are applied in the query.
+	HideRoutine bool
+	Kinds       []Kind
+	Account     string
+	Result      string
 }
 
 // SystemPrefix is the machine-to-machine surface: shared-secret receivers that
@@ -144,6 +151,12 @@ type Event struct {
 	Status   int       `json:"status"`
 	Decision string    `json:"decision"` // allow | deny | error
 	Remote   string    `json:"remote,omitempty"`
+	// Role and SignIn are the actor's role and how they had signed in, as they
+	// were when the action ran (stamp.go). Absent on records before 2026-12-13.
+	Role   string `json:"role,omitempty"`
+	SignIn string `json:"sign_in,omitempty"`
+	// Client is the browser or tool that made the request, as it named itself.
+	Client string `json:"client,omitempty"`
 	// Detail carries action-specific context for sensitive operations (e.g. an
 	// export's query/size/execution_id) beyond the generic request envelope.
 	Detail map[string]any `json:"detail,omitempty"`
@@ -365,7 +378,7 @@ func (s *FileStore) matching(tenant string, cross bool, q Query) []Event {
 		if q.BindingID != "" && e.BindingID != q.BindingID {
 			return
 		}
-		if q.HideSystem && IsSystemDelivery(e) {
+		if (q.HideSystem && IsSystemDelivery(e)) || !q.keep(e) {
 			return
 		}
 		if dedupe && seen[e.ID] {

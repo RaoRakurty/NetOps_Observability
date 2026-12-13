@@ -534,6 +534,20 @@ export type SNSConfig = {
 
 // ---------- Audit trail (tenant-scoped) ----------
 
+export type AuditKind = "change" | "signin" | "access" | "read" | "system";
+
+/** What the Audit Log page asks for. Every field narrows on the server. */
+export type AuditQuery = {
+  kind?: string; // comma-separated AuditKind
+  account?: string;
+  result?: "" | "accepted" | "refused";
+  since?: string; // RFC 3339
+  before?: string;
+  routine?: "show" | "hide";
+};
+
+export type AuditPage = { audit: AuditEvent[]; total: number; returned: number; complete: boolean };
+
 export type AuditEvent = {
   id: string;
   time: string;
@@ -552,6 +566,20 @@ export type AuditEvent = {
   // refused sign-in was for, or who asked for a background capture.
   account?: string;
   account_name?: string;
+  // What the person types to sign in (an email address for an SSO account).
+  actor_username?: string;
+  account_username?: string;
+  // The role and the way of signing in, as they were when the action ran.
+  // role_is_current: an older record did not store them, so these are today's.
+  role?: string;
+  sign_in?: "password" | "sso" | "ldap" | "tacacs" | "api_key";
+  role_is_current?: boolean;
+  tenant_name?: string;
+  kind?: AuditKind;
+  resource?: string;
+  client?: string;
+  session_id?: string;
+  binding_id?: string;
   // Action-specific context for sensitive operations (an unseal's outcome,
   // stated reason, data type and ciphertext fingerprint). Never the value.
   detail?: Record<string, unknown>;
@@ -3867,6 +3895,13 @@ export type AuthUser = {
   default_landing?: string;
 };
 export type LoginResponse = { token: string; refresh_token?: string; expires_in?: number; user: AuthUser };
+
+// auditParams drops what is not set: a blank filter would be refused by name.
+function auditParams(q: AuditQuery): string {
+  const p = new URLSearchParams();
+  for (const [k, v] of Object.entries(q)) if (v) p.set(k, v);
+  return p.toString();
+}
 
 // downloadResponse turns a fetch Response body into a browser file download.
 async function downloadResponse(res: Response, filename: string): Promise<void> {
@@ -7356,8 +7391,16 @@ export const api = {
   stackHealth: () => request<StackHealth>("/api/stack/health"),
   // hideSystem leaves out accepted calls between Correlix's own services, which
   // are nearly every row of the trail. Filtered by the server, before the limit.
-  audit: (limit = 200, hideSystem = false) =>
-    request<AuditEvent[]>(`/api/audit?limit=${limit}${hideSystem ? "&system=hide" : ""}`),
+  audit: (q: AuditQuery, limit = 200, offset = 0) =>
+    request<AuditPage>(`/api/audit?${auditParams(q)}&limit=${limit}&offset=${offset}&envelope=1`),
+  /** Saves the filtered trail as a file. Resolves to false when the file could
+   *  not hold all of it. */
+  auditExport: async (q: AuditQuery, format: "csv" | "json"): Promise<boolean> => {
+    const res = await authedFetch(`/api/audit?${auditParams(q)}&format=${format}`);
+    if (!res.ok) return failedResponse(res);
+    await downloadResponse(res, reportFileNameFrom(res.headers.get("Content-Disposition")) ?? `audit-log.${format}`);
+    return res.headers.get("X-Page-Complete") !== "false";
+  },
 
   // Notification channels (UI-configurable; secrets write-only). _set booleans
   // tell the form whether a secret is stored without revealing it.

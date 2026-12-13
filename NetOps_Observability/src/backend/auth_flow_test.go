@@ -79,7 +79,7 @@ func newTestServerState(t *testing.T) (*httptest.Server, *server) {
 		users: us, roles: rs, tenants: ts, orgs: os, bindings: bs, apiKeys: ks, refresh: rf,
 		saved: sv, snmpCreds: sc, snmpProfiles: sp, discovery: discovery.NewDiscoveryAggregator(),
 		securitySettings: ss, loginThrottle: loginguard.NewThrottle(func(msg string, fields map[string]any) { logWarn("auth", msg, fields) }), sessions: sessStore,
-		audit: au, startedAt: time.Now().UTC(),
+		audit: stampAudit(au, auditIdentify(us, ks)), startedAt: time.Now().UTC(),
 		wireless:  wireless.NewMemStore(), // #128: always set, like the runtime wiring
 		wsTickets: wsticket.NewStore(),    // one-time WebSocket tickets (device SSH)
 	}
