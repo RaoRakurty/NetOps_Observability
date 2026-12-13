@@ -126,6 +126,7 @@ const muted: React.CSSProperties = { color: "var(--muted)" };
 export default function AuditLog() {
   const [events, setEvents] = useState<AuditEvent[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [showSystem, setShowSystem] = useState(false);
   const columns = useMemo<Column<AuditEvent>[]>(() => [
     { key: "time", header: "Time", width: 168, sortable: true,
       sortValue: (e) => new Date(e.time).getTime() || 0,
@@ -156,7 +157,7 @@ export default function AuditLog() {
     let alive = true;
     const tick = async () => {
       try {
-        const e = await api.audit(300);
+        const e = await api.audit(300, !showSystem);
         if (alive) {
           setEvents(e);
           setErr(null);
@@ -171,15 +172,17 @@ export default function AuditLog() {
       alive = false;
       clearInterval(id);
     };
-  }, []);
+  }, [showSystem]);
 
   if (err) return <div className="panel" style={{ padding: 20, color: "var(--muted)" }}>Could not load audit log: {err}</div>;
   if (!events) return <div style={{ padding: 20, color: "var(--muted)" }}>Loading…</div>;
-  if (events.length === 0) return <div style={{ padding: 20, color: "var(--muted)" }}>No audit events yet.</div>;
-
   return (
     <div className="page-stack"><PageHeader icon="list" title="Audit Log" />
-      <DataTable<AuditEvent>
+      <label style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 14 }}>
+        <input type="checkbox" checked={showSystem} onChange={(e) => setShowSystem(e.target.checked)} />
+        Show calls between Correlix's own services
+      </label>
+      {events.length === 0 ? <div style={{ padding: 20, color: "var(--muted)" }}>No audit events yet.</div> : <DataTable<AuditEvent>
         rows={events}
         columns={columns}
         rowKey={(e) => e.id}
@@ -187,7 +190,7 @@ export default function AuditLog() {
         ariaLabel="Audit log"
         rowAccent={(e) => (e.decision === "deny" ? "var(--crit)" : e.decision === "allow" ? undefined : "var(--warn)")}
         initialSort={{ key: "time", dir: "desc" }}
-      />
+      />}
     </div>
   );
 }

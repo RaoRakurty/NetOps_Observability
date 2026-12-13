@@ -88,6 +88,7 @@ Capture happens at one chokepoint in the request path, after authentication, so 
 - **Every document handed out.** A file download, an RCA report opened as a document, a scheduled report, and a report opened from an emailed link are recorded with method `DOWNLOAD`. An emailed link names no person, because whoever holds it can open it.
 - **Sign-ins, sign-outs and refused sign-ins.** A refused sign-in records the account it was for and the reason. A name that matches no account is recorded only as "no such account": the text itself is never stored, because people type passwords into the name box. Refused single sign-on is recorded as `LOGIN /login.sso`.
 - **Grafana, NetBox and the raw log console being opened**, with method `CONSOLE`, at most once a minute per person. What is done inside them is not in this log. NetBox runs under one shared administrator account, so its own change log cannot name the person either.
+- **Calls between Correlix's own services.** The alert service reports to the API every few seconds, and each call is recorded. The page leaves the accepted ones out, because they are nearly every row. Select **Show calls between Correlix's own services** to see them. A refused one is always shown. The API returns everything unless you add `system=hide`.
 - **Not page views.** A `GET` that only fills a page is not recorded. The volume would bury the events that matter.
 - **Not reads of the trail itself**, so the log does not record its own paging.
 

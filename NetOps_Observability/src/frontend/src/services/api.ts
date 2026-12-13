@@ -7354,7 +7354,10 @@ export const api = {
 
   health: () => request<Health>("/api/health"),
   stackHealth: () => request<StackHealth>("/api/stack/health"),
-  audit: (limit = 200) => request<AuditEvent[]>(`/api/audit?limit=${limit}`),
+  // hideSystem leaves out accepted calls between Correlix's own services, which
+  // are nearly every row of the trail. Filtered by the server, before the limit.
+  audit: (limit = 200, hideSystem = false) =>
+    request<AuditEvent[]>(`/api/audit?limit=${limit}${hideSystem ? "&system=hide" : ""}`),
 
   // Notification channels (UI-configurable; secrets write-only). _set booleans
   // tell the form whether a secret is stored without revealing it.

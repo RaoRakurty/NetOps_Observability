@@ -373,7 +373,7 @@ func (s *server) handleAudit(w http.ResponseWriter, r *http.Request) {
 	// clamped, and a malformed `before`/`since` was silently dropped — so a SIEM
 	// asking for a window it mistyped got the FULL newest page and read it as
 	// the window. Every parameter is now applied as written or refused by name.
-	if err := httppage.RejectUnknownQuery(r, "before", "since", "binding_id"); err != nil {
+	if err := httppage.RejectUnknownQuery(r, "before", "since", "binding_id", "system"); err != nil {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
@@ -412,6 +412,16 @@ func (s *server) handleAudit(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		q.BindingID = v
+	}
+	// system=hide leaves out accepted calls between Correlix's own services. The
+	// default is the complete trail: a SIEM must get everything without asking.
+	switch r.URL.Query().Get("system") {
+	case "", "show":
+	case "hide":
+		q.HideSystem = true
+	default:
+		writeError(w, http.StatusBadRequest, errors.New("system must be show or hide"))
+		return
 	}
 	// The org-admin merge path must materialise Offset+Limit rows per
 	// administered tenant. Past the ceiling, say so — a short page here would
@@ -525,7 +535,7 @@ func (b *auditSignalBridge) mirror(e AuditEvent) {
 // platform-global receivers that no person or tenant client calls (today the
 // vmalert Alertmanager-v2 webhook, alertwebhook.Path). A delivery there is
 // plumbing, not a change anyone made.
-const auditInternalPrefix = "/api/internal/"
+const auditInternalPrefix = audit.SystemPrefix
 
 // auditSignalWorthy: only successfully-allowed mutations are changes. The
 // synthetic methods some call sites use (e.g. "TRIAGE") count as mutating.

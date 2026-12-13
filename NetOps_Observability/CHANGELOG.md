@@ -143,6 +143,9 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 - **Old and new values.** Changes to users, roles, security settings, device logins, the sync interval
   and the tenant settings carry `detail.changes` (`internal/audit/change.go`): one entry per field, bounded.
   Call sites pass a view built for the trail, and a field named as a secret is never shown.
+- **The page shows people.** Accepted `/api/internal/` deliveries (the alert webhook, about 31,000 rows a
+  day on the lab) are left out of the Audit Log page by default and stay in the trail. `GET /api/audit`
+  takes `system=show|hide`, default complete. Migration 0088 adds the partial index.
 - **Names.** `/api/audit` adds `actor_name`, `account` and `account_name`, resolved inside the event's own
   tenant. The stored row keeps the permanent id.
 
