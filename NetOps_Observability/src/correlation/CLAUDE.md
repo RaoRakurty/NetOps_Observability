@@ -449,7 +449,9 @@ the window filters (e.g. M:8157-8161).
 - The other legacy lane, the syslog burst detector (`syslog_burst.py`, tail of
   `handle_syslog` + `main.sweep_syslog_bursts`; kind `correlation`, component `syslog`),
   writes findings only: no Signal, no window, no object. Since 2026-12-12 one episode per
-  (tenant, host): opens at max(30 points, 3 × the host's learned usual level) in 60 s,
+  (tenant, host): opens at max(30 points, 3 × the host's learned usual level) in 60 s
+  (usual = its smoothed BUSIEST minute of the last 10, not its mean: a spiky host never
+  settles against a mean),
   closes after 10 min below half of that (the sweep closes a silent host too), one row an
   hour between. A pack's `event_category=management_audit` line at info / notice scores 0;
   `security_audit` (every refusal) always counts. ENGINE_SEMVER does not move. Proof:

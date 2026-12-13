@@ -210,9 +210,38 @@ def test_a_warm_host_opens_only_well_above_its_usual_level(sim):
     asyncio.run(scenario())
     assert sim.phases() == ["open", "closed"]
     opened, closed = sim.found()
-    assert "usually scores about" in opened["description"]
+    assert "usually reaches about" in opened["description"]
     assert closed["labels"]["close_reason"] == sb.REASON_QUIET
     assert 300 <= int(closed["labels"]["duration_s"]) <= 420
+
+
+async def _spiky(sim, cycles: int) -> None:
+    """A vEdge as the lab recorded it on 2026-12-13: a poll every 5 minutes makes
+    it write 24 errors in 24 s, and 3 informational lines a minute in between."""
+    for _ in range(cycles):
+        await sim.stream(1, 24, "err")
+        await sim.stream(0.05, 276)
+
+
+def test_a_device_that_logs_in_spikes_settles_and_never_reopens(sim):
+    """Judged against its mean it crossed the close level at every poll, so the
+    episode never ended: an hourly row for ever on each of four devices."""
+    asyncio.run(_spiky(sim, 12 * 12))               # 12 hours
+    phases = sim.phases()
+    assert phases.count("open") == 1
+    assert phases[-1] == "closed"
+    assert phases.count("continuing") <= 3
+    assert len(main.SYSLOG_BUCKET[("t1", "r1")].peaks) <= sb.PEAK_S / sb.WINDOW_S + 1
+
+
+def test_a_real_storm_on_a_spiky_device_still_opens(sim):
+    async def scenario():
+        await _spiky(sim, 12 * 6)
+        settled = len(sim.found())
+        await sim.stream(2, 120, "crit")
+        assert sim.phases()[settled:] == ["open"]
+
+    asyncio.run(scenario())
 
 
 def test_the_open_burst_does_not_teach_itself_normal(sim):
