@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"netops/backend/ai"
+	"netops/backend/internal/audit"
 	"netops/backend/reports"
 
 	"netops/backend/internal/oslog"
@@ -472,6 +473,7 @@ func (s *server) handleExportView(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	audit.MarkRecorded(r.Context())
 	writeDownload(w, art, "logs-export")
 }
 

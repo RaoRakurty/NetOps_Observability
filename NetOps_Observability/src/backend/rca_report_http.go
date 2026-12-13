@@ -22,6 +22,7 @@ import (
 	"log/slog"
 	"mime/multipart"
 	"net/http"
+	"netops/backend/internal/audit"
 	"netops/backend/internal/rca"
 	"netops/backend/internal/ticketing"
 	"os"
@@ -247,6 +248,11 @@ func (s *server) serveRcaReport(w http.ResponseWriter, r *http.Request, id strin
 		}
 	}
 
+	if format == "html" || format == "pdf" {
+		audit.SetNote(r.Context(), audit.Note{Document: true, Detail: map[string]any{
+			"action": "rca_report.download", "correlation_id": id, "format": format,
+			"report": rep.DisplayID, "owner_tenant": rep.OwnerTenant()}})
+	}
 	switch format {
 	case "", "json":
 		writeJSON(w, http.StatusOK, rep)

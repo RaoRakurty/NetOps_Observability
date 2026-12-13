@@ -4910,6 +4910,7 @@ func (s *server) handleTransportPostureExport(w http.ResponseWriter, r *http.Req
 	}
 	if s.audit != nil {
 		tenant, cross := principalTenant(claims)
+		audit.MarkRecorded(r.Context())
 		s.audit.Record(AuditEvent{
 			Actor: claims.Sub, Tenant: tenant, Cross: cross,
 			Method: "EXPORT", Path: "/api/security/transport-posture/export",
@@ -7784,6 +7785,7 @@ func (a meteringAudit) Record(r *http.Request, ev metering.AuditRecord) {
 	if a.s == nil || a.s.audit == nil {
 		return
 	}
+	audit.MarkRecorded(r.Context())
 	a.s.audit.Record(AuditEvent{
 		Actor: ev.Actor, Method: r.Method, Path: r.URL.Path,
 		Status: ev.Status, Decision: ev.Decision, Remote: auditClientIP(r),
@@ -8972,6 +8974,7 @@ func (s *server) pcapAudit(r *http.Request, tenant, action string, detail map[st
 		detail = map[string]any{}
 	}
 	detail["action"] = action
+	audit.MarkRecorded(r.Context())
 	s.audit.Record(AuditEvent{
 		Actor: claims.Sub, Tenant: tenant, Cross: cross,
 		Method: r.Method, Path: r.URL.Path, Status: http.StatusOK, Decision: "allow",
@@ -8991,11 +8994,36 @@ func (s *server) pcapRuntimeAudit(tenant, deviceID, action string, detail map[st
 	}
 	detail["action"] = action
 	detail["device"] = deviceID
+	status := http.StatusOK
+	if action == pcap.ActionFailed {
+		status = http.StatusBadGateway // the device side failed; the trail must not read "allow"
+	}
 	s.audit.Record(AuditEvent{
 		Time: time.Now().UTC(), Actor: "system:packet-capture", Tenant: tenant,
 		Method: "WORKER", Path: "/api/devices/" + deviceID + "/pcap",
-		Status: http.StatusOK, Decision: "allow", Detail: detail,
+		Status: status, Decision: auditDecision(status), Detail: detail,
 	})
+}
+
+// deviceLoginSource says WHICH saved login a device's SSH session uses, never
+// the login itself: "tenant", "platform", "support" (the environment
+// break-glass) or "none".
+func (s *server) deviceLoginSource(owner string, breakGlass configstore.InstallLogin) string {
+	_, support, err := breakGlass()
+	support = support && err == nil
+	if s.configLogins != nil {
+		src, err := s.configLogins.EffectiveSource(owner, support)
+		switch {
+		case err != nil:
+			return "unknown"
+		case src != configstore.LoginFromInstall:
+			return string(src)
+		}
+	}
+	if support {
+		return "support"
+	}
+	return string(configstore.LoginNone)
 }
 
 // pcapGateway binds capture to the SAME SSH client and the SAME host-key TOFU
@@ -9080,6 +9108,7 @@ func (s *server) buildPacketCapture() error {
 		Authz:        s.pcapAuthz,
 		Audit:        s.pcapAudit,
 		AuditRuntime: s.pcapRuntimeAudit,
+		LoginSource:  func(d pcap.Device) string { return s.deviceLoginSource(d.TenantID, s.pcapBreakGlassLogin) },
 		WriteJSON:    writeJSON,
 		WriteError:   writeError,
 		LogWarn:      func(m string, f map[string]any) { logWarn("pcap", m, f) },

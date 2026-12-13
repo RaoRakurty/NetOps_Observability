@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"netops/backend/internal/audit"
 	"netops/backend/internal/caplink"
 	"netops/backend/reports"
 )
@@ -165,6 +166,10 @@ func (s *server) handleReportView(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, errors.New("artifact unavailable"))
 		return
 	}
+	// A link names no person: whoever holds it can open it. The record says so
+	// by having no actor, and belongs to the tenant the report is about.
+	audit.SetNote(r.Context(), audit.Note{Tenant: rec.TenantID, Document: true, Detail: map[string]any{
+		"action": "report_link.opened", "execution_id": execID, "format": ref.Format}})
 	w.Header().Set("Content-Type", art.ContentType)
 	if ref.Format != "html" {
 		w.Header().Set("Content-Disposition", "attachment; filename=\"report."+ref.Format+"\"")

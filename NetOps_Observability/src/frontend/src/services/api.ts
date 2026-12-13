@@ -545,6 +545,13 @@ export type AuditEvent = {
   status: number;
   decision: "allow" | "deny" | "error";
   remote?: string;
+  // The actor's name, when the API may show it. `actor` is the account's
+  // permanent id, which for newer and SSO accounts is not readable.
+  actor_name?: string;
+  // The person the record is about when that is not the actor: the account a
+  // refused sign-in was for, or who asked for a background capture.
+  account?: string;
+  account_name?: string;
   // Action-specific context for sensitive operations (an unseal's outcome,
   // stated reason, data type and ciphertext fingerprint). Never the value.
   detail?: Record<string, unknown>;
