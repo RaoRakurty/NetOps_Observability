@@ -187,6 +187,8 @@ jobs:
         if: failure()
         working-directory: NetOps_Observability/deployment/docker
         run: |
+          # Who holds a host port compose could not bind (tracker 545).
+          echo "=== host ports 443 and 8000 ==="; sudo ss -tanp '( sport = :443 or sport = :8000 )' || true
           echo "=== docker compose ps -a ==="; sudo docker compose ps -a || true
           echo "=== api log (the mint owner) ==="; sudo docker compose logs api --tail 120 || true
           echo "=== seal sidecar log ==="; sudo docker compose logs secrets-seal --tail 40 || true
@@ -346,6 +348,8 @@ jobs:
       - name: failure diagnostics (compose state + logs + modes)
         if: failure()
         run: |
+          # Who holds a host port compose could not bind (tracker 545).
+          echo "=== host ports 443 and 8000 ==="; sudo ss -tanp '( sport = :443 or sport = :8000 )' || true
           cd "/home/$CX_USER/NetOps_Observability/deployment/docker"
           echo "=== docker compose ps -a ==="; sudo docker compose ps -a || true
           echo "=== api log (the mint owner) ==="; sudo docker compose logs api --tail 120 || true
@@ -601,6 +605,8 @@ jobs:
         # one unreadable source (e.g. a container that no longer exists) from
         # hiding the rest. Nothing here decides pass or fail.
         run: |
+          # Who holds a host port compose could not bind (tracker 545).
+          echo "=== host ports 443 and 8000 ==="; sudo ss -tanp '( sport = :443 or sport = :8000 )' || true
           echo "=== docker compose ps -a ==="; sudo docker compose ps -a || true
           echo "=== restart counts / started at ==="
           docker ps -aq --filter label=com.docker.compose.project=netops \

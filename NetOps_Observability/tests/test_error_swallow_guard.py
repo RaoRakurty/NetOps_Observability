@@ -69,6 +69,16 @@ ESCALATION_CALLS = {"fail", "die", "abort", "refuse", "exit"}  # + attr .exit (s
 AllowKey = tuple[str, str, str] | tuple[str, int]
 
 ALLOWLIST: dict[AllowKey, str] = {
+    # 2026-12-13 — scripts/install.py, tracker 545 (who holds a busy host port):
+    ("install.py", "_port_holder", "fb70c9e3"):
+        "/proc/net/tcp unreadable: RETURNS \"unknown, ... could not be read: <error>\", "
+        "which the caller prints and then fails the install on, exactly as it would "
+        "for a port that stays taken. /proc/net/tcp6 alone is absent on a host "
+        "without IPv6, where nothing can listen on it",
+    ("install.py", "_port_holder", "f9686b08"):
+        "a process that ended between listing /proc and reading its command line "
+        "cannot be the one holding the port; the port table has already said that "
+        "somebody does, and that answer is returned whatever this loop finds",
     # 2026-11-23 — scripts/demo_fill.py, tracker 475 (signed path sets):
     ("demo_fill.py", "read_prober_key", "ef18a1b7"):
         "demo-data tool reading the prober-control key to sign its traceroute "
