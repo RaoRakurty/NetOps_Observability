@@ -343,7 +343,7 @@ ism: policy written.
 ism: retention policy applied — netops-* indices delete after 14d.
 ism: quarantine retention applied — netops-quarantine-* deletes after 30d.
 ism: snapshot repository ready.
-ism: snapshot policy netops-daily installed (daily 01:30 UTC, keep 14, enabled=true).
+ism: snapshot policy netops-daily installed (schedule '30 1 * * *' UTC, keep 14, enabled=true).
 ism: coverage check —
   ism: 9/9 netops indices managed
 """

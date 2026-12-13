@@ -30,15 +30,18 @@ Two drills, and they prove different things:
 Registered by `opensearch-init` at install: a filesystem snapshot repository
 (`netops-fs`) plus a Snapshot Management policy (`netops-daily`).
 
-- **Schedule:** daily, 01:30 UTC. **Retention:** `OPENSEARCH_SNAPSHOT_KEEP` (default 14).
+- **Schedule and retention:** daily at 01:30 UTC, newest 14 kept. Change both on
+  **Platform → Security → Data Protection → Settings → Search copies → Edit**.
+  A deploy or restart keeps what is saved there. `OPENSEARCH_SNAPSHOT_KEEP` is
+  only the number a new install starts with.
 - **Cost:** incremental + deduplicated. Measured: first snapshot ≈ index size
   (~145 MB on a 164 MB index); a second same-day snapshot added **+1 MB**. Each
   daily snapshot only stores that day's new segments, so the repo stays bounded
   at roughly `index_size + N days of deltas`.
 - **Daily vs weekly:** daily is the norm and correct here — because snapshots are
   incremental, weekly saves only a few days of tiny deltas at the cost of a worse
-  RPO (up to 7 days lost vs 1). If space is tight, lower `OPENSEARCH_SNAPSHOT_KEEP`,
-  don't reduce frequency.
+  RPO (up to 7 days lost vs 1). If space is tight, lower **Keep newest** on that
+  page, don't reduce frequency.
 - **Verify:**
   OpenSearch's 9200 is not published on the host, and a TLS install needs the
   admin client certificate. Query it from a throwaway container on the stack's

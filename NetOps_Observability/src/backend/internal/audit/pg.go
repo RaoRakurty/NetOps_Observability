@@ -117,6 +117,10 @@ func pgWhere(q Query) (string, []any) {
 	if q.HideSystem {
 		conds = append(conds, notSystemDelivery)
 	}
+	conds = q.where(conds, func(v any) string {
+		args = append(args, v)
+		return fmt.Sprintf("$%d", len(args))
+	})
 	if len(conds) == 0 {
 		return "", args
 	}

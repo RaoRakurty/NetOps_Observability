@@ -17,7 +17,8 @@ import (
 // TRANSITIONS. IOS-XE with every BGP family enabled sends SIX notifications for
 // one transition (RFC 4273 bgpBackwardTransition, cbgp*, cbgpPeer2*; recorded on
 // the lab: ~720/h for ~90 transitions/h), within about three seconds and with the
-// same sysUpTime to the tick. Each is stored (D2/D5: never drop evidence). Every
+// same sysUpTime to the tick. Each is stored (D2/D5: never drop evidence), except
+// the repeats of a session that never came up (trap_loop.go). Every
 // report of one transition carries the same transition_id, its position
 // (transition_seq), the running occurrence_count and first/last seen, and the
 // first is the representative. The final count is a read-time aggregate over
@@ -82,6 +83,8 @@ type peerMemory struct {
 	// What the peer's previous group reached, and when.
 	lastState string
 	lastSeen  time.Time
+	// The peer's run of attempts that never came up (trap_loop.go).
+	loop retryLoop
 }
 
 type lifecycleMemory struct {

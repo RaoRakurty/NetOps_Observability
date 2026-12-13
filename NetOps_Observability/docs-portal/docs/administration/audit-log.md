@@ -20,23 +20,32 @@ The audit log is the scoped, append-only trail of every change, every document h
 
 ### Read the trail in the console
 
-1. Open **Administration → Audit & security → Audit Log**.
+1. Open **Administration → Audit & security → Audit Log**. The page opens on the last seven days of changes, sign-ins and downloads.
 2. Read the columns:
 
    | Column | What it holds |
    | --- | --- |
    | **Time** | When the request completed. |
-   | **Actor** | The person's name, or `apikey:<id>` for a machine client. Hover to see the permanent account id. A refused sign-in reads **Not signed in (tried *account*)**, because nobody was signed in. A background step of a packet capture reads `system:packet-capture for` the person who asked. |
-   | **Tenant** | The actor's tenant, or `platform` when the actor was acting cross-tenant. |
-   | **Action** | The method and the API path, for example `POST /api/devices`. |
-   | **Details** | What happened in words, when the record knows more than its path: the file, the device and interface, why a sign-in was refused, which saved device login was used. |
-   | **Status** | The HTTP status the request returned. |
-   | **Decision** | `allow`, `deny` or `error`. |
-   | **From** | The source address. |
+   | **User** | The person's name, with the username or email address they sign in with below it. **Correlix** is background work, with the person who asked for it when there is one. An account that no longer exists reads **Deleted account** with its permanent ID. A refused sign-in shows the account it was for and **not signed in**. |
+   | **Role** | The person's role when they did it, including a temporary elevated one. |
+   | **Signed in with** | **Password**, **Single sign-on (SSO)**, **LDAP directory**, **TACACS+** or **API key**. |
+   | **Tenant** | The name of the tenant the person was working in. **Provider** is the platform itself. |
+   | **Event** | What happened, and below it why it was refused, the interface, or the old and new value. |
+   | **Resource** | The device, user, file or setting it was done to, when the record says. |
+   | **Result** | **Allowed**, **Refused**, **Not found**, **Failed**, or **Ended** for a session that ran out. |
 
-3. Select a column header to sort. Denied rows carry a red accent, and errors an amber one.
+3. Narrow the list with **Show**, **User**, **Result** and the period. These filters search the whole trail, not only the rows on screen. **Find in the events shown** searches the rows already loaded.
+4. Select a row for its details: the source address, the browser or tool, the session, each changed field before and after, and the full record. **Only this user** narrows the list to that person.
+5. Select **Load older** for more rows. The first page refreshes every 20 seconds.
 
-The view loads the newest 300 events and refreshes every 20 seconds.
+Records written before 13 December 2026 did not store the role or the sign-in method. The page shows what the account has now, and the details say so.
+
+### Download the trail
+
+1. Set the filters.
+2. Select **CSV** for a spreadsheet or **JSON** for another tool.
+
+The file holds the newest 10,000 events that match, or 5,000 for an organization administrator. The page says when there are more; choose a shorter period to get the rest. Text that a spreadsheet would run as a formula gets a leading apostrophe. Taking a copy is itself recorded, as **Audit log downloaded**.
 
 ### Query the trail from the API
 
@@ -67,7 +76,7 @@ curl -s -H "Authorization: Bearer $TOKEN" \
 }
 ```
 
-Four parameters are accepted, and any other query parameter is refused with `400` naming it.
+These parameters are accepted, and any other query parameter is refused with `400` naming it.
 
 | Parameter | Meaning |
 | --- | --- |
@@ -75,6 +84,15 @@ Four parameters are accepted, and any other query parameter is refused with `400
 | `offset` | Rows to skip. |
 | `before` | An RFC 3339 timestamp, exclusive upper bound. Pass the time of the last row you saw to walk older pages. |
 | `since` | An RFC 3339 timestamp, inclusive lower bound. |
+| `kind` | One or more of `change`, `signin`, `access`, `read` and `system`, separated by commas. |
+| `account` | A permanent account ID. Returns what that account did, and the sign-in attempts made for it. |
+| `result` | `accepted` or `refused`. |
+| `routine` | `hide` leaves out accepted records that only repeat another one. The default is `show`. |
+| `system` | `hide` leaves out accepted calls between Correlix's own services. The default is `show`. |
+| `binding_id` | One elevated access grant. |
+| `format` | `csv` or `json` returns the result as a file. |
+
+Each event also carries `role`, `sign_in`, `client`, `tenant_name`, `resource` and `kind`.
 
 Without `envelope=1` the body is a bare array and the same numbers arrive as headers: `X-Total-Count`, `X-Page-Limit`, `X-Page-Offset`, `X-Page-Max-Limit` and `X-Page-Complete`. A malformed `limit`, `before` or `since` is refused by name rather than silently replaced with a default, because a mistyped window that quietly returns the newest page is read as the window.
 
@@ -88,9 +106,9 @@ Capture happens at one chokepoint in the request path, after authentication, so 
 - **Every document handed out.** A file download, an RCA report opened as a document, a scheduled report, and a report opened from an emailed link are recorded with method `DOWNLOAD`. An emailed link names no person, because whoever holds it can open it.
 - **Sign-ins, sign-outs and refused sign-ins.** A refused sign-in records the account it was for and the reason. A name that matches no account is recorded only as "no such account": the text itself is never stored, because people type passwords into the name box. Refused single sign-on is recorded as `LOGIN /login.sso`.
 - **Grafana, NetBox and the raw log console being opened**, with method `CONSOLE`, at most once a minute per person. What is done inside them is not in this log. NetBox runs under one shared administrator account, so its own change log cannot name the person either.
-- **Calls between Correlix's own services.** The alert service reports to the API every few seconds, and each call is recorded. The page leaves the accepted ones out, because they are nearly every row. Select **Show calls between Correlix's own services** to see them. A refused one is always shown. The API returns everything unless you add `system=hide`.
+- **Calls between Correlix's own services.** The alert service reports to the API every few seconds, and each call is recorded. The page leaves the accepted ones out, because they are nearly every row, along with session renewals and the keystrokes of an open device terminal. Set **Show** to **Everything** to see them. A refused one is never treated as routine. The API returns everything unless you ask it not to.
 - **Not page views.** A `GET` that only fills a page is not recorded. The volume would bury the events that matter.
-- **Not reads of the trail itself**, so the log does not record its own paging.
+- **Not reads of the trail itself**, so the log does not record its own paging. Downloading it is recorded.
 
 `decision` is derived from the status: `401`, `403` and `404` are `deny`, any other status at or above 400 is `error`, and everything else is `allow`.
 
@@ -120,7 +138,7 @@ On the default `STORE_BACKEND=postgres` backend each event is its own row under 
 
 ## Result
 
-A change you just made appears within one refresh, with your username in **Actor** and the matching method and path in **Action**. A request you expected to be refused appears with decision **deny** and the status the caller received, which is how you confirm a permission change took effect without asking the person to try again.
+A change you just made appears within one refresh, with your name in **User** and what you did in **Event**. A request you expected to be refused appears with the result **Refused**, which is how you confirm a permission change took effect without asking the person to try again.
 
 ## Related
 

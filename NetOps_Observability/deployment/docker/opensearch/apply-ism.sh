@@ -793,6 +793,16 @@ if [ "${SNAP_KEEP:-14}" -gt 0 ]; then
   # `"enabled"` with the closing quote — never matches `"enabled_time"`.
   SM_ENABLED=$(printf '%s' "$SM_GET" |
         sed -n 's/.*"enabled"[[:space:]]*:[[:space:]]*\(true\|false\).*/\1/p' | head -1)
+  # What the Data Protection page saves lives in this same document: when the
+  # copy runs, how many are kept and for how long.
+  SM_CRON=$(printf '%s' "$SM_GET" |
+        sed -n 's/.*"creation"[[:space:]]*:[[:space:]]*{[^}]*"expression"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)
+  SM_COND=$(printf '%s' "$SM_GET" |
+        sed -n 's/.*"condition"[[:space:]]*:[[:space:]]*{\([^}]*\)}.*/\1/p' | head -1)
+  SM_COUNT=$(printf '%s' "$SM_COND" |
+        sed -n 's/.*"max_count"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p' | head -1)
+  SM_AGE=$(printf '%s' "$SM_COND" |
+        sed -n 's/.*"max_age"[[:space:]]*:[[:space:]]*"\([0-9][0-9]*[a-z]*\)".*/\1/p' | head -1)
   # Snapshot Management differs from ISM here: CREATE is POST, UPDATE is PUT with
   # seq_no/primary_term. ISM accepts PUT for both, so the sibling code above uses
   # PUT throughout — but SM rejects a seq_no-less PUT as "must be provided when
@@ -812,6 +822,11 @@ if [ "${SNAP_KEEP:-14}" -gt 0 ]; then
   # authoritative copy of the flag is the one IN OPENSEARCH (read above); the
   # api additionally records the human context of a deliberate stop in
   # data/api/system_backup.json (snapshot_schedule_disabled_at/_by/_reason).
+  #
+  # THE SAME RULE FOR THE SCHEDULE AND THE RETENTION (2026-12-13). This body
+  # used to state them from the environment, so "keep 3" saved on the page went
+  # back to 14 at the next `docker compose up`. An UPDATE now repeats what the
+  # policy holds; OPENSEARCH_SNAPSHOT_KEEP is the value a CREATE starts with.
   SM_SKIP=0
   if [ -n "${SM_SEQ:-}" ] && [ -n "${SM_TERM:-}" ]; then
     SM_METHOD=PUT
@@ -837,27 +852,40 @@ if [ "${SNAP_KEEP:-14}" -gt 0 ]; then
         echo "ism:       file has NOT been applied. Inspect: GET _plugins/_sm/policies/netops-daily" >&2
         ;;
     esac
+    if [ "$SM_SKIP" = 0 ] && { [ -z "${SM_CRON:-}" ] || [ -z "${SM_COUNT:-}${SM_AGE:-}" ]; }; then
+      SM_SKIP=1
+      echo "ism: ERROR snapshot policy netops-daily exists but its schedule or retention could not be read." >&2
+      echo "ism:       REFUSING to update it: writing the defaults could delete copies the operator" >&2
+      echo "ism:       chose to keep. The policy is left EXACTLY as it is and still runs." >&2
+      echo "ism:       Inspect: GET _plugins/_sm/policies/netops-daily" >&2
+    fi
   else
     # Absent (the GET 404s): this is a CREATE, and enabled=true is the product
     # default. This is the ONLY branch allowed to turn the schedule on.
     SM_METHOD=POST
     SM_URL="$OS/_plugins/_sm/policies/netops-daily"
     SM_ENABLED=true
+    SM_CRON='30 1 * * *'
+    SM_COUNT="$SNAP_KEEP"
+    SM_AGE=
   fi
+  SM_CONDITION=
+  [ -z "${SM_COUNT:-}" ] || SM_CONDITION="\"max_count\": ${SM_COUNT}"
+  [ -z "${SM_AGE:-}" ] || SM_CONDITION="${SM_CONDITION:+$SM_CONDITION, }\"max_age\": \"${SM_AGE}\""
   if [ "$SM_SKIP" = 1 ]; then
-    SM_RESP='(skipped: enabled flag unreadable — see the ERROR above)'
+    SM_RESP='(skipped: the live policy could not be read — see the ERROR above)'
   else
   SM_RESP=$(os_curl -s -X "$SM_METHOD" "$SM_URL" -H 'Content-Type: application/json' -d @- <<JSON
 {
   "description": "Daily snapshot of netops-* to the netops-fs repository (F-59).",
   "enabled": ${SM_ENABLED},
   "creation": {
-    "schedule": { "cron": { "expression": "30 1 * * *", "timezone": "UTC" } },
+    "schedule": { "cron": { "expression": "${SM_CRON}", "timezone": "UTC" } },
     "time_limit": "2h"
   },
   "deletion": {
     "schedule": { "cron": { "expression": "0 3 * * *", "timezone": "UTC" } },
-    "condition": { "max_count": ${SNAP_KEEP} }
+    "condition": { ${SM_CONDITION} }
   },
   "snapshot_config": {
     "repository": "netops-fs",
@@ -871,7 +899,7 @@ JSON
   fi
   case "$SM_RESP" in
     *'"netops-daily"'*)
-      echo "ism: snapshot policy netops-daily installed (daily 01:30 UTC, keep ${SNAP_KEEP}, enabled=${SM_ENABLED})." ;;
+      echo "ism: snapshot policy netops-daily installed (schedule '${SM_CRON}' UTC, keep ${SM_COUNT:-any number}${SM_AGE:+ for at most $SM_AGE}, enabled=${SM_ENABLED})." ;;
     '(skipped'*) : ;;   # already reported as an ERROR above; do not double-report
     *) echo "ism: WARNING snapshot policy NOT installed: $SM_RESP" >&2 ;;
   esac

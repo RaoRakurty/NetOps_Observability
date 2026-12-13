@@ -1424,6 +1424,8 @@ func newServer() *server {
 	// event feed's "what changed" includes operator/API actions. No-op without
 	// ClickHouse; the trail above stays the durable record either way.
 	audit = newAuditSignalBridge(audit)
+	// Every record names the role and the way the person had signed in.
+	audit = stampAudit(audit, auditIdentify(users, apiKeys))
 
 	// Tracker 534: the UI profile library's own persistence. SNMP_PROFILES_FILE
 	// is the collector's read-only overlay (collectors/profiles.go, a different
