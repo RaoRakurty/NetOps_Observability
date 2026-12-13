@@ -443,6 +443,7 @@ type server struct {
 	credFP                     *credfp.Publisher   // their keyed fingerprints for the aggregator's at-rest drop (tracker 387 (a)); nil when unconfigured
 	credOverrides              *credOverrideStore  // learned SNMP credential bindings (credential sentinel)
 	credSentinel               *credSentinel       // self-healing credential resolution loop
+	signIns                    *devicessh.SignIns  // how the last sign-in on each device ended
 	sshHosts                   *sshHostStore       // #20/device-ssh: TOFU host-key store for the SSH gateway
 	snmpProfiles               *snmpProfileStore
 	saved                      saved.Repo
@@ -1508,6 +1509,7 @@ func newServer() *server {
 
 	srv := &server{
 		vault:              vault, // first: the stores built below copy it
+		signIns:            devicessh.NewSignIns(nil),
 		egress:             egressMgr,
 		features:           features,
 		restart:            featureflags.NewRestartGate(5 * time.Minute),
@@ -5489,6 +5491,7 @@ func (s *server) handlePromMetrics(w http.ResponseWriter, r *http.Request) {
 		s.securityLane.Metrics().Write(w)
 	}
 	// SECURITY-LANE-END
+	s.signIns.WriteMetrics(w)
 	s.configLogins.WriteMetrics(w) // nil-safe: a store that was not built reads as down
 	// CONFIG-BACKUP-BEGIN
 	if s.configBackup != nil {
@@ -8449,6 +8452,7 @@ func (s *server) configGateway() *configstore.SSHGateway {
 			return s.deviceLogin(dev.TenantID, s.configInstallLogin)
 		},
 		HostKeys:    func(dev configstore.Device) devicessh.HostKeyPolicy { return s.sshHosts.policy(dev.TenantID) },
+		OnSignIn:    func(dev configstore.Device, err error) { s.signIns.Record(dev.TenantID, dev.ID, err) },
 		DialTimeout: sshDialTimeout(),
 		Port:        envInt(configstore.EnvSSHPort, 22),
 		OnHostKey: func(dev configstore.Device, fp string, first bool) {
@@ -9064,6 +9068,7 @@ func (s *server) pcapGateway() *pcap.SSHGateway {
 				PrivateKey: cred.PrivateKey, Passphrase: cred.Passphrase}, nil
 		},
 		HostKeys:    func(dev pcap.Device) devicessh.HostKeyPolicy { return s.sshHosts.policy(dev.TenantID) },
+		OnSignIn:    func(dev pcap.Device, err error) { s.signIns.Record(dev.TenantID, dev.ID, err) },
 		DialTimeout: sshDialTimeout(),
 		Port:        envInt(pcap.EnvSSHPort, 22),
 		OnHostKey: func(dev pcap.Device, fp string, first bool) {

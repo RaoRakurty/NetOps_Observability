@@ -253,6 +253,30 @@ them hides the cause.
      Postgres first.
 3. Proof that it is fixed: `scripts/deploy-qualify.sh` prints **PASS** for Q13.
 
+## 7. Devices refuse the saved login
+
+Alert **DevicesRefuseSavedLogin**: more than half of the devices Correlix signed
+in to over the last day refused it at the last try.
+
+1. Read `netops_device_signin_devices` on the api's `/metrics`, by `result`:
+   - `refused`: the device rejected the username, password or key. Usually the
+     password was changed on the network side (or on its TACACS+/RADIUS server).
+   - `host_key`: the device presented another SSH key than the one Correlix
+     saved at the first contact. After a replacement or a re-key, remove the
+     saved key on the device's **Overview** tab. If nobody changed the devices,
+     stop: something may be sitting between Correlix and them.
+   - `unreachable`: no connection. It does not raise this alert, and it says
+     nothing about the login.
+2. **Infrastructure → Config Drift** names the devices.
+3. For `refused`, save the new login under **Administration → Discovery →
+   Device Logins**.
+4. The alert clears when the devices have been asked again. Sync asks by itself;
+   **Back up now** on one device proves the login at once.
+
+The counts start empty when the api restarts and fill as devices are asked.
+`netops_device_signins_total` counts every sign-in, by the same results. The
+**Connect** terminal is in neither: its login is typed by the user.
+
 ---
 
 ## Related

@@ -33,6 +33,7 @@ import (
 )
 
 var (
+	errDial = errors.New("connect")
 	// ErrHostKeyMismatch: the device presented a key that differs from the pin.
 	ErrHostKeyMismatch = errors.New("host key mismatch")
 	// ErrHostKeyUnverified: the pins could not be read, so there is nothing to
@@ -148,6 +149,8 @@ type ConnParams struct {
 	Dialer      DialFunc
 	OnHostKey   func(fingerprint string, firstSeen bool)
 	Retry       Retry
+	// OnSignIn gets the outcome, once, however Connect ends. It decides nothing.
+	OnSignIn func(err error)
 }
 
 // Conn is one authenticated connection. Close it when done.
@@ -161,7 +164,10 @@ type Conn struct {
 // Connect dials, checks the host key and signs in. ctx governs the WHOLE life of
 // the connection: its deadline is pushed onto the socket and its end closes it,
 // so a device that stops answering can never hold the caller.
-func Connect(ctx context.Context, p ConnParams) (*Conn, error) {
+func Connect(ctx context.Context, p ConnParams) (c *Conn, err error) {
+	if p.OnSignIn != nil {
+		defer func() { p.OnSignIn(err) }()
+	}
 	defer p.Creds.Wipe()
 	if p.HostKeys == nil {
 		return nil, ErrNoHostKeyPolicy
@@ -198,7 +204,7 @@ func Connect(ctx context.Context, p ConnParams) (*Conn, error) {
 func connectOnce(ctx context.Context, p ConnParams, addr string, auth []ssh.AuthMethod, timeout time.Duration) (c *Conn, retryable bool, err error) {
 	conn, err := dialTCP(ctx, p.Dialer, addr, timeout)
 	if err != nil {
-		return nil, true, fmt.Errorf("connect: %w", err) // no login was offered
+		return nil, true, fmt.Errorf("%w: %w", errDial, err) // no login was offered
 	}
 	end, bounded := ctx.Deadline()
 	handshakeBy := end

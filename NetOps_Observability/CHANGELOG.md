@@ -135,6 +135,13 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 - New alert `DeviceLoginsUnreadable` after 10 minutes, and a new required deploy check, **Q13**.
   Before this, an API that could read no login at all passed every check.
 
+#### An alert when devices stop accepting the saved login (2026-12-13)
+
+- Every sign-in with a saved device login is counted by result (`netops_device_signins_total`), and each device
+  by its last answer (`netops_device_signin_devices`). No tenant or device name is in the metrics.
+- New alert **DevicesRefuseSavedLogin**: more than half of the devices reject the login or present another SSH
+  key for 15 minutes. Before, a password changed on the network showed only when a backup was missing.
+
 #### Iris action settings keep an early click (2026-12-13)
 
 - A change made in the first moment after the settings appeared was undone when the form finished loading.

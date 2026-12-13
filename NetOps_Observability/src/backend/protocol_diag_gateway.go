@@ -138,6 +138,7 @@ func (s *server) protocolDiagGateway() *protocoldiag.SSHGateway {
 			return s.protocolDiagCredential(dev.TenantID)
 		},
 		HostKeys:    func(dev protocoldiag.Device) devicessh.HostKeyPolicy { return s.sshHosts.policy(dev.TenantID) },
+		OnSignIn:    func(dev protocoldiag.Device, err error) { s.signIns.Record(dev.TenantID, dev.ID, err) },
 		DialTimeout: sshDialTimeout(),
 		Port:        envInt(protocoldiag.EnvSSHPort, 22),
 		OnHostKey: func(dev protocoldiag.Device, fp string, first bool) {

@@ -9,7 +9,7 @@ sidebar_position: 40
 
 # Built-in alert rules
 
-Correlix ships 202 alert rules and evaluates them continuously against the metric store. They are defined in `src/config/rules.yaml` (device and interface conditions) and `src/config/rules-scale-slo.yaml` (platform self-health). Edit either file and restart `vmalert` to change them.
+Correlix ships 203 alert rules and evaluates them continuously against the metric store. They are defined in `src/config/rules.yaml` (device and interface conditions) and `src/config/rules-scale-slo.yaml` (platform self-health). Edit either file and restart `vmalert` to change them.
 
 ## Delivery tiers
 
@@ -238,6 +238,7 @@ These are the conditions that wake somebody up. Each one means telemetry is bein
 | `IrisToolEvidenceDropped` | warning | ai | Iris tool &#123;&#123; $labels.tool &#125;&#125; is dropping more than 10% of its results |
 | `CredentialRotationIncomplete` | warning | platform | vmauth still accepts the PREVIOUS credential &#123;&#123; $labels.username &#125;&#125; more than an hour into a rotation |
 | `DeviceLoginsUnreadable` | warning | platform | Correlix cannot read the saved device logins, so it cannot sign in to devices |
+| `DevicesRefuseSavedLogin` | warning | platform | Most devices refuse the login Correlix has saved for them |
 | `ParseLaneStuckUnparsed` | warning | ingest | the &#123;&#123; $labels.lane &#125;&#125; lane has been almost entirely unparsed for over an hour (&#123;&#123; $value \| humanizePercentage &#125;&#125;) |
 | `ParseUnparsedShareRose` | warning | ingest | the unparsed share of the &#123;&#123; $labels.lane &#125;&#125; lane rose sharply against its previous 6 hours |
 | `EngineIgnoredHighSeverityLinesRose` | warning | ingest | far more lines that state a high severity are reaching nothing in the correlation engine than over the last 6 hours |
