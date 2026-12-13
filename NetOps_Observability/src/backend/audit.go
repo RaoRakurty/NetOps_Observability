@@ -17,6 +17,7 @@ import (
 	"netops/backend/internal/audit"
 	"netops/backend/internal/changeledger"
 	"netops/backend/internal/platformdb"
+	"netops/backend/internal/rbac"
 	"netops/backend/internal/tenantlocator"
 	"os"
 	"sort"
@@ -790,4 +791,47 @@ func auditedConsole(originalURI string) (path, action string, ok bool) {
 		return "/netbox", "netbox.opened", true
 	}
 	return "", "", false
+}
+
+// auditChanges describes a change for the trail: each field's old and new value,
+// secrets hidden. `before`/`after` are views built for the trail, nil for an
+// object that was created / deleted. A change that cannot be described is still
+// recorded, and says so.
+func auditChanges(before, after any, secrets ...audit.Change) []audit.Change {
+	out, err := audit.Changes(before, after)
+	if err != nil {
+		logWarn("audit", "a change could not be described", map[string]any{"error": err.Error()})
+		out = []audit.Change{{Field: "details", New: "could not be described"}}
+	}
+	return append(out, secrets...)
+}
+
+// noteChange puts what a request changed on its audit record.
+func noteChange(r *http.Request, action, target, name string, changes []audit.Change) {
+	audit.SetNote(r.Context(), audit.Note{Detail: map[string]any{
+		"action": action, "target": target, "target_name": name, "changes": changes}})
+}
+
+// auditUserView is the part of an account the trail may show.
+func auditUserView(u User) map[string]any {
+	return map[string]any{"username": u.Username, "role": u.Role, "email": u.Email,
+		"display_name": u.DisplayName, "tenant_id": u.TenantID, "status": u.Status}
+}
+
+// auditRoleView is the part of a role the trail shows, levels in words.
+func auditRoleView(r Role) map[string]any {
+	perms := make(map[string]any, len(r.Permissions))
+	for module, level := range r.Permissions {
+		perms[module] = rbac.LevelName(level)
+	}
+	return map[string]any{"name": r.Name, "description": r.Description, "permissions": perms}
+}
+
+// auditRoleChange records a saved role against what it replaced.
+func auditRoleChange(r *http.Request, before Role, existed bool, saved Role) {
+	if !existed {
+		noteChange(r, "role.created", saved.ID, saved.Name, auditChanges(nil, auditRoleView(saved)))
+		return
+	}
+	noteChange(r, "role.updated", saved.ID, saved.Name, auditChanges(auditRoleView(before), auditRoleView(saved)))
 }

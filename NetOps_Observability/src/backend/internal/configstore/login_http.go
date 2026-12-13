@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+
+	"netops/backend/internal/audit"
 )
 
 // login_http.go — GET / PUT / DELETE /api/config/backup-login.
@@ -111,6 +113,16 @@ func (a *LoginAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			"changing the backup login needs infrastructure write access (the platform default needs the platform administrator)"))
 		return
 	}
+	// For the record of a write: what it replaced. Never the secrets, which
+	// LoginInfo does not carry.
+	var before LoginInfo
+	if r.Method != http.MethodGet {
+		var err error
+		if before, err = a.d.Store.Info(p.Scope); err != nil {
+			a.writeStoreError(w, err)
+			return
+		}
+	}
 	switch r.Method {
 	case http.MethodPut:
 		var in LoginInput
@@ -128,6 +140,7 @@ func (a *LoginAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		a.audit(r, p.Scope, "config_backup_login_set", map[string]any{
 			"scope": Seg(p.Scope), "method": info.Method,
+			"changes": append(loginChanges(before, info), audit.Secret("secret")),
 		})
 	case http.MethodDelete:
 		removed, err := a.d.Store.Clear(p.Scope)
@@ -136,7 +149,8 @@ func (a *LoginAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if removed {
-			a.audit(r, p.Scope, "config_backup_login_cleared", map[string]any{"scope": Seg(p.Scope)})
+			a.audit(r, p.Scope, "config_backup_login_cleared", map[string]any{
+				"scope": Seg(p.Scope), "changes": loginChanges(before, LoginInfo{})})
 		}
 	}
 	v, err := a.view(p)
@@ -146,6 +160,18 @@ func (a *LoginAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.d.WriteJSON(w, http.StatusOK, v)
+}
+
+// loginChanges is what a write did to the part of a login anyone may see.
+func loginChanges(before, after LoginInfo) []audit.Change {
+	out := []audit.Change{}
+	if before.Username != after.Username {
+		out = append(out, audit.Change{Field: "username", Old: before.Username, New: after.Username})
+	}
+	if before.Method != after.Method {
+		out = append(out, audit.Change{Field: "method", Old: before.Method, New: after.Method})
+	}
+	return out
 }
 
 func (a *LoginAPI) writeStoreError(w http.ResponseWriter, err error) {

@@ -144,6 +144,7 @@ func (s *server) handleVerificationSettings(w http.ResponseWriter, r *http.Reque
 			return
 		}
 		tenant, cross := principalTenant(claims)
+		before := s.verifyCfg.PublicView(tenant, s.verifyFeatureOn())
 		cfg, err := s.verifyCfg.Set(tenant, patch)
 		if err != nil {
 			writeError(w, http.StatusBadRequest, err)
@@ -161,6 +162,7 @@ func (s *server) handleVerificationSettings(w http.ResponseWriter, r *http.Reque
 					"ssh_user":    cfg.SSHUser,
 					"ssh_secret":  patch.SSHPassword != "" || patch.SSHKey != "",
 					"cleared_ssh": patch.ClearSSH,
+					"changes":     auditChanges(before, s.verifyCfg.PublicView(tenant, s.verifyFeatureOn())),
 				},
 			})
 		}

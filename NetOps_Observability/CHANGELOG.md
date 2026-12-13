@@ -140,6 +140,9 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
   records page loads only, once a minute per person and tool.
 - **Packet capture.** A failed capture is recorded with who asked; start and diagnostics records say which
   saved device login was used.
+- **Old and new values.** Changes to users, roles, security settings, device logins, the sync interval
+  and the tenant settings carry `detail.changes` (`internal/audit/change.go`): one entry per field, bounded.
+  Call sites pass a view built for the trail, and a field named as a secret is never shown.
 - **Names.** `/api/audit` adds `actor_name`, `account` and `account_name`, resolved inside the event's own
   tenant. The stored row keeps the permanent id.
 

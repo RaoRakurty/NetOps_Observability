@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"net/http"
 	"netops/backend/internal/apikey"
+	"netops/backend/internal/audit"
 	// LICENCE-BEGIN
 	"netops/backend/internal/entitlement"
 	// LICENCE-END
@@ -204,6 +205,11 @@ func (s *server) handleUsers(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, err)
 			return
 		}
+		var secrets []audit.Change
+		if req.Password != "" {
+			secrets = append(secrets, audit.Secret("password"))
+		}
+		noteChange(r, "user.created", u.ID, accountDisplayName(u), auditChanges(nil, auditUserView(u), secrets...))
 		s.logBindingSync(u, "user-create") // keep the role_binding mirror in sync (PBAC Phase A)
 		logInfo("identity", "user created", map[string]any{"user": u.ID, "role": u.Role})
 		writeJSON(w, http.StatusCreated, toPublic(u))
@@ -289,11 +295,16 @@ func (s *server) handleUserByID(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, err)
 			return
 		}
+		// Noted before the password step: if that one is refused the profile part
+		// has still been saved, and the record must say so.
+		noteChange(r, "user.updated", u.ID, accountDisplayName(u), auditChanges(auditUserView(target), auditUserView(u)))
 		if req.Password != "" {
 			if err := s.users.ResetPassword(id, req.Password); err != nil {
 				writeError(w, http.StatusBadRequest, err)
 				return
 			}
+			noteChange(r, "user.updated", u.ID, accountDisplayName(u),
+				auditChanges(auditUserView(target), auditUserView(u), audit.Secret("password")))
 		}
 		s.logBindingSync(u, "user-update") // re-sync the role_binding mirror (PBAC Phase A)
 		writeJSON(w, http.StatusOK, toPublic(u))
@@ -302,6 +313,7 @@ func (s *server) handleUserByID(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, err)
 			return
 		}
+		noteChange(r, "user.deleted", id, accountDisplayName(target), auditChanges(auditUserView(target), nil))
 		s.removeUserBindings(id) // drop the deleted principal's bindings (PBAC Phase A)
 		w.WriteHeader(http.StatusNoContent)
 	default:
@@ -330,11 +342,13 @@ func (s *server) handleRoles(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, err)
 			return
 		}
+		before, existed := s.roles.Get(role.ID)
 		saved, err := s.roles.Upsert(role)
 		if err != nil {
 			writeError(w, http.StatusBadRequest, err)
 			return
 		}
+		auditRoleChange(r, before, existed, saved)
 		writeJSON(w, http.StatusCreated, saved)
 	default:
 		w.Header().Set("Allow", "GET, POST")
@@ -359,17 +373,21 @@ func (s *server) handleRoleByID(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		role.ID = id
+		before, existed := s.roles.Get(role.ID)
 		saved, err := s.roles.Upsert(role)
 		if err != nil {
 			writeError(w, http.StatusBadRequest, err)
 			return
 		}
+		auditRoleChange(r, before, existed, saved)
 		writeJSON(w, http.StatusOK, saved)
 	case http.MethodDelete:
+		before, _ := s.roles.Get(id)
 		if err := s.roles.Delete(id); err != nil {
 			writeError(w, http.StatusBadRequest, err)
 			return
 		}
+		noteChange(r, "role.deleted", id, before.Name, auditChanges(auditRoleView(before), nil))
 		w.WriteHeader(http.StatusNoContent)
 	default:
 		w.Header().Set("Allow", "PUT, DELETE")
