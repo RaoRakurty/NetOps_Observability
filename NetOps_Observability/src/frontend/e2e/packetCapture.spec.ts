@@ -27,10 +27,13 @@ const NOW = Date.now();
 const IOSXE = { id: "dev-1", name: "cEDGE-40", address: "10.70.245.40", vendor: "cisco", model: "C8000V", status: "up", type: "router", last_seen: new Date(NOW).toISOString() };
 const VEDGE = { id: "dev-2", name: "vEdge-41", address: "10.70.245.41", vendor: "cisco", model: "vedge-cloud", status: "up", type: "router", last_seen: new Date(NOW).toISOString() };
 
-const SUPPORTED = ["Arista EOS", "Cisco IOS-XE", "Cisco NX-OS", "Juniper Junos"];
+const ASA = { id: "dev-3", name: "asa-42", address: "10.70.245.42", vendor: "cisco", model: "asav", status: "up", type: "firewall", last_seen: new Date(NOW).toISOString() };
+
+const SUPPORTED = ["Arista EOS", "Cisco IOS-XE", "Cisco NX-OS", "Cisco SD-WAN vEdge (Viptela OS)", "Fortinet FortiOS", "Juniper Junos"];
 const CAPABILITY: Record<string, unknown> = {
-  "dev-1": { supported: true, filter_supported: true, platform: "Cisco IOS-XE", supported_platforms: SUPPORTED },
-  "dev-2": { supported: false, filter_supported: false, platform: "Cisco SD-WAN vEdge (Viptela OS)", supported_platforms: SUPPORTED },
+  "dev-1": { supported: true, filter_supported: true, format: "pcap", platform: "Cisco IOS-XE", supported_platforms: SUPPORTED },
+  "dev-2": { supported: true, filter_supported: true, format: "text", platform: "Cisco SD-WAN vEdge (Viptela OS)", supported_platforms: SUPPORTED },
+  "dev-3": { supported: false, filter_supported: false, format: "pcap", platform: "Cisco ASA", supported_platforms: SUPPORTED },
 };
 
 const OLD = {
@@ -66,7 +69,7 @@ async function boot(page: Page, theme = "indigo"): Promise<Backend> {
     if (p === "/api/auth/permissions") return json({ role: "operator", permissions: { infrastructure: 2 } });
     if (p === "/api/features") return json({});
     if (p === "/api/alerts") return json([]);
-    if (p === "/api/devices") return json([IOSXE, VEDGE]);
+    if (p === "/api/devices") return json([IOSXE, VEDGE, ASA]);
     if (p === "/api/metrics/query") {
       const q = url.searchParams.get("query") || "";
       const dev = /device="([^"]+)"/.exec(q)?.[1];
@@ -87,7 +90,7 @@ async function boot(page: Page, theme = "indigo"): Promise<Backend> {
       }
       if (!id) {
         const items = [finished ?? running, OLD].filter(Boolean);
-        return json({ items: dev === "dev-1" ? items : [], capability: CAPABILITY[dev] });
+        return json({ items: dev === "dev-1" ? items : dev === "dev-2" ? [{ ...OLD, format: "text" }] : [], capability: CAPABILITY[dev] });
       }
       if (dl) {
         be.downloads += 1;
@@ -172,21 +175,34 @@ test("Inventory → device → interface → capture → running → done → do
   if (SHOTS) await page.screenshot({ path: "e2e/_shots/pcap-after-done.png" });
 });
 
+test("a vEdge capture is a text file, and the form says so first", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await boot(page);
+  await openDevice(page, "vEdge-41");
+  await page.getByRole("tab", { name: "Capture" }).click();
+  await expect(page.getByTestId("pcap-text-only")).toContainText("text file (.txt)", { timeout: 30_000 });
+  const download = page.getByTestId("pcap-history").getByRole("button", { name: /Download capture/ });
+  await expect(download).toHaveText("Download .txt");
+  const [file] = await Promise.all([page.waitForEvent("download"), download.click()]);
+  expect(file.suggestedFilename()).toBe(`dev-2-${OLD.capture_id}.txt`);
+  if (SHOTS) await page.screenshot({ path: "e2e/_shots/pcap-text.png", fullPage: true });
+});
+
 test("a platform with no capture commands gets the reason, never a Start button", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   const be = await boot(page);
-  await openDevice(page, "vEdge-41");
+  await openDevice(page, "asa-42");
 
   await page.getByRole("tab", { name: "Interfaces" }).click();
   const list = page.getByTestId("device-interface-list");
   const action = list.getByRole("button", { name: "Capture packets on GigabitEthernet1" });
   await expect(action).toBeDisabled({ timeout: 30_000 });
   await expect(list.getByTestId("ifl-capture-reason")).toContainText(
-    "Packet capture is not available for Cisco SD-WAN vEdge (Viptela OS) yet. It is available today for Arista EOS, Cisco IOS-XE, Cisco NX-OS and Juniper Junos.",
+    "Packet capture is not available for Cisco ASA yet. It is available today for Arista EOS, Cisco IOS-XE, Cisco NX-OS, Cisco SD-WAN vEdge (Viptela OS), Fortinet FortiOS and Juniper Junos.",
   );
 
   await page.getByRole("tab", { name: "Capture" }).click();
-  await expect(page.getByTestId("pcap-unsupported")).toContainText("not available for Cisco SD-WAN vEdge (Viptela OS) yet");
+  await expect(page.getByTestId("pcap-unsupported")).toContainText("not available for Cisco ASA yet");
   await expect(page.getByRole("button", { name: /Start a packet capture/ })).toHaveCount(0);
   expect(be.starts).toHaveLength(0);
   if (SHOTS) await page.screenshot({ path: "e2e/_shots/pcap-after-unsupported.png" });

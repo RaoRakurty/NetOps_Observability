@@ -130,10 +130,28 @@ type captureItem struct {
 	Bytes     int64      `json:"bytes"`
 	Filter    string     `json:"filter,omitempty"`
 	Error     string     `json:"error,omitempty"`
+	// Format is what the download is: "pcap", or "text" from a platform that
+	// gives no packet bytes.
+	Format string `json:"format"`
 }
 
-func toItem(c Capture) captureItem {
+// The values of captureItem.Format.
+const (
+	formatPCAP = "pcap"
+	formatText = "text"
+)
+
+// formatOf follows the platform the capture was taken with, which is on its row.
+func (a *API) formatOf(platformKey string) string {
+	if cat, ok := a.m.deps.Commands.(PlatformCatalog); ok && cat.TextOnly(platformKey) {
+		return formatText
+	}
+	return formatPCAP
+}
+
+func (a *API) toItem(c Capture) captureItem {
 	return captureItem{
+		Format:    a.formatOf(c.Platform),
 		CaptureID: c.ID, Interface: c.Interface, StartedAt: c.StartedAt.UTC(),
 		EndedAt: c.EndedAt, ExpiresAt: c.ExpiresAt.UTC(), Status: c.Status,
 		Packets: c.Packets, Bytes: c.Bytes, Filter: c.Filter, Error: c.Error,
@@ -231,7 +249,7 @@ func (a *API) handleList(w http.ResponseWriter, r *http.Request, deviceID string
 	}
 	items := make([]captureItem, 0, len(rows))
 	for _, c := range rows {
-		items = append(items, toItem(c))
+		items = append(items, a.toItem(c))
 	}
 	a.m.deps.WriteJSON(w, http.StatusOK, map[string]any{"items": items, "capability": a.capabilityOf(dev)})
 }
@@ -252,13 +270,15 @@ type captureCapability struct {
 	// family's label when supported, otherwise the profile the device's
 	// platform text resolves to ("" when no profile recognises it).
 	Platform string `json:"platform,omitempty"`
+	// Format is what a capture on this device gives: see captureItem.Format.
+	Format string `json:"format"`
 	// SupportedPlatforms lists every platform that can capture, by label.
 	SupportedPlatforms []string `json:"supported_platforms"`
 }
 
 func (a *API) capabilityOf(dev Device) captureCapability {
 	key, filter, ok := a.m.deps.Commands.Supports(dev.Platform())
-	out := captureCapability{Supported: ok, FilterSupported: ok && filter, SupportedPlatforms: []string{}}
+	out := captureCapability{Supported: ok, FilterSupported: ok && filter, Format: a.formatOf(key), SupportedPlatforms: []string{}}
 	cat, hasCat := a.m.deps.Commands.(PlatformCatalog)
 	if !hasCat {
 		return out
@@ -283,7 +303,7 @@ func (a *API) handleStatus(w http.ResponseWriter, r *http.Request, deviceID, cap
 	if !ok {
 		return
 	}
-	a.m.deps.WriteJSON(w, http.StatusOK, toItem(c))
+	a.m.deps.WriteJSON(w, http.StatusOK, a.toItem(c))
 }
 
 // lookup validates the id shape and reads the row through the tenant-scoped
@@ -340,15 +360,19 @@ func (a *API) handleDownload(w http.ResponseWriter, r *http.Request, deviceID, c
 		"bytes": c.Bytes, "packets": c.Packets, "sensitive": true,
 	})
 	a.m.deps.Metrics.RecordDownload()
-	w.Header().Set("Content-Type", pcapContentType)
+	contentType, ext := pcapContentType, ".pcap"
+	if a.formatOf(c.Platform) == formatText {
+		contentType, ext = "text/plain; charset=utf-8", ".txt"
+	}
+	w.Header().Set("Content-Type", contentType)
 	w.Header().Set("Content-Length", strconv.Itoa(len(raw)))
 	// The file name is built from the SERVER's ids, never a caller string, so
 	// there is nothing to inject into the header.
-	w.Header().Set("Content-Disposition", `attachment; filename="`+Seg(dev.ID)+"-"+c.ID+`.pcap"`)
+	w.Header().Set("Content-Disposition", `attachment; filename="`+Seg(dev.ID)+"-"+c.ID+ext+`"`)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.WriteHeader(http.StatusOK)
-	// #nosec G705 -- these bytes are a binary capture file, not a document: the
-	// response is served as application/vnd.tcpdump.pcap with
+	// #nosec G705 -- these bytes are a capture file, not a document: the response
+	// is served as application/vnd.tcpdump.pcap or text/plain, with
 	// X-Content-Type-Options: nosniff and Content-Disposition: attachment, so no
 	// browser renders it as markup. Nothing here is reflected caller input —
 	// `raw` is the unsealed blob and the filename is built from server-minted

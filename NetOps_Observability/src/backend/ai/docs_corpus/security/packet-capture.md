@@ -46,16 +46,18 @@ no sweep.
   | Arista EOS | `tcpdump` from the EOS bash shell |
   | Cisco IOS-XE | Embedded Packet Capture (`monitor capture`). Correlix reads the packets from the capture buffer, so nothing is written to flash and no SCP server is needed on the device. The buffer text carries no packet times: every packet in the file has the time the capture started |
   | Cisco NX-OS | `ethanalyzer`, with its own time limit |
+  | Cisco SD-WAN vEdge (Viptela OS) | `tcpdump` in the VPN the interface is in, stopped with Ctrl-C when the time is up. **The result is a text file**: vEdge prints packet headers only and cannot export packets. Correlix reads the VPN from the device's configuration and does not keep that configuration |
+  | Fortinet FortiOS | `diagnose sniffer packet`, stopped with Ctrl-C when the time is up. FortiOS prints every packet in full, and Correlix makes a `.pcap` file from it. Nothing is written on the device |
   | Juniper Junos | `monitor traffic … write-file`, the first 1514 bytes of each packet, stopped with Ctrl-C when the time is up |
 
-  Every other platform — Cisco SD-WAN vEdge (Viptela OS), IOS-XR, classic
-  ASA, Nokia, SONiC, Fortinet, Palo Alto, Huawei and the rest — has no capture
+  Every other platform — IOS-XR, classic ASA, Nokia, SONiC, Palo Alto, Huawei
+  and the rest — has no capture
   command set yet. Correlix never guesses one: the **Capture packets** action
   is disabled on those devices and the Capture tab says
   "Packet capture is not available for *platform* yet", naming the platforms
   that can capture. A device that reports only its vendor (for example "cisco")
   is treated as that vendor's capture platform; a device whose platform text
-  names a different platform of the vendor (a vEdge, an IOS-XR router, an ASA)
+  names a different platform of the vendor (an IOS-XR router, an ASA)
   is refused rather than sent another platform's commands.
 
 ## Steps
@@ -90,13 +92,20 @@ seconds elapsed, the packets so far and a progress bar, and the form is paused
 2 seconds and stops checking as soon as it finishes.
 
 When the row in **Capture history** reaches **Done**, select
-**Download .pcap** and open the file in Wireshark.
+**Download .pcap** and open the file in Wireshark. For a vEdge the button is
+**Download .txt**: open the file in any text editor.
+
+:::tip
+On vEdge and FortiOS, a capture on the interface Correlix uses to reach the
+device also records Correlix's own SSH session. Use a filter such as
+`not port 22` to leave it out.
+:::
 
 ## Result
 
 The capture appears in the **Capture history** table — time, interface,
-filter, packets and size, duration, status, and **Download .pcap** /
-**Delete** — and moves through its states. The console polls until it reaches
+filter, packets and size, duration, status, and **Download .pcap** (or
+**.txt**) / **Delete** — and moves through its states. The console polls until it reaches
 a terminal state.
 
 | Status | What it means |
@@ -111,9 +120,13 @@ capture only where one can run:
 
 ```json
 {"items": […], "capability": {"supported": true, "filter_supported": true,
- "platform": "Cisco IOS-XE",
- "supported_platforms": ["Arista EOS", "Cisco IOS-XE", "Cisco NX-OS", "Juniper Junos"]}}
+ "platform": "Cisco IOS-XE", "format": "pcap",
+ "supported_platforms": ["Arista EOS", "Cisco IOS-XE", "Cisco NX-OS",
+  "Cisco SD-WAN vEdge (Viptela OS)", "Fortinet FortiOS", "Juniper Junos"]}}
 ```
+
+`format` is `pcap`, or `text` on a platform whose captures are text files. Each
+capture in the list carries it too.
 
 The API answers `202 Accepted` on start:
 
@@ -121,8 +134,8 @@ The API answers `202 Accepted` on start:
 {"capture_id": "…", "status": "running", "expires_at": "…"}
 ```
 
-The download is served as `application/vnd.tcpdump.pcap` with a filename built
-only from server-minted ids.
+The download is served as `application/vnd.tcpdump.pcap`, or as `text/plain`
+for a text capture, with a filename built only from server-minted ids.
 
 When the device rejects the capture command, the reason on a **Failed** row
 quotes the device's own answer, for example `% Invalid input detected`.
@@ -163,7 +176,8 @@ meant to catch.
 Teardown is unconditional. The cleanup command runs on every exit path,
 including a failed fetch and a failed seal, with its own fresh timeout, so a
 capture point is not left configured on a production interface. A profile that
-declares a capture start with no cleanup fails the build.
+declares a capture start with no cleanup fails the build, unless the command
+prints the packets and leaves nothing on the device (vEdge and FortiOS).
 
 ## The filter grammar
 

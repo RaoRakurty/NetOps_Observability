@@ -139,7 +139,7 @@ func (h *heldConn) Exec(ctx context.Context, dev Device, command string, maxByte
 func (h *heldConn) ExecFor(ctx context.Context, dev Device, command string, limit time.Duration, maxBytes int64) (string, error) {
 	var out string
 	err := h.do(ctx, dev, func(c *devicessh.Conn) (err error) {
-		out, err = c.RunPromptFor(ctx, command, limit, boundBytes(maxBytes, MaxControlOutputBytes))
+		out, err = c.RunPromptFor(ctx, command, limit, boundBytes(maxBytes, MaxDumpBytes))
 		return err
 	})
 	if err != nil {

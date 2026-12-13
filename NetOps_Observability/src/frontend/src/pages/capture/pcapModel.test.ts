@@ -298,7 +298,7 @@ describe("formatting", () => {
 });
 
 describe("capability helpers (2026-12-12)", () => {
-  const cap = { supported: false, filter_supported: false, platform: "Cisco SD-WAN vEdge (Viptela OS)", supported_platforms: ["Arista EOS", "Cisco IOS-XE", "Juniper Junos"] };
+  const cap = { supported: false, filter_supported: false, platform: "Cisco ASA", supported_platforms: ["Arista EOS", "Cisco IOS-XE", "Juniper Junos"] };
 
   it("availabilityOf follows the server's answer; no answer is not a refusal", () => {
     expect(availabilityOf(cap)).toBe("unsupported");
@@ -309,7 +309,7 @@ describe("capability helpers (2026-12-12)", () => {
 
   it("unsupportedMessage names the platform and what can capture today", () => {
     expect(unsupportedMessage(cap)).toBe(
-      "Packet capture is not available for Cisco SD-WAN vEdge (Viptela OS) yet. It is available today for Arista EOS, Cisco IOS-XE and Juniper Junos.",
+      "Packet capture is not available for Cisco ASA yet. It is available today for Arista EOS, Cisco IOS-XE and Juniper Junos.",
     );
     expect(unsupportedMessage({ ...cap, platform: "", supported_platforms: [] }, "nokia", "7750")).toBe(
       "Packet capture is not available for nokia 7750 yet.",

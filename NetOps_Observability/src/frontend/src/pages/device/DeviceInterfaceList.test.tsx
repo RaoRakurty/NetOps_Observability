@@ -73,12 +73,12 @@ describe("DeviceInterfaceList", () => {
 
   it("a platform without capture commands: disabled action + the reason, never a button that fails", async () => {
     interfaces();
-    pcapList.mockResolvedValue({ items: [], capability: { supported: false, filter_supported: false, platform: "Cisco SD-WAN vEdge (Viptela OS)", supported_platforms: SUPPORTED } });
+    pcapList.mockResolvedValue({ items: [], capability: { supported: false, filter_supported: false, platform: "Cisco ASA", supported_platforms: SUPPORTED } });
     const onCapture = vi.fn();
     render(<DeviceInterfaceList device={DEVICE} onCapture={onCapture} />);
     const reason = await screen.findByTestId("ifl-capture-reason");
     expect(reason.textContent).toBe(
-      "Packet capture is not available for Cisco SD-WAN vEdge (Viptela OS) yet. It is available today for Arista EOS, Cisco IOS-XE, Cisco NX-OS and Juniper Junos.",
+      "Packet capture is not available for Cisco ASA yet. It is available today for Arista EOS, Cisco IOS-XE, Cisco NX-OS and Juniper Junos.",
     );
     const btn = await screen.findByRole("button", { name: "Capture packets on GigabitEthernet1" }) as HTMLButtonElement;
     expect(btn.disabled).toBe(true);

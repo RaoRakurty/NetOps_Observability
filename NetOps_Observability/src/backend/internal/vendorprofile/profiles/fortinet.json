@@ -61,7 +61,23 @@
       },
       "capture": {
         "running_config_cmd": "show full-configuration",
-        "show_version_cmd": "get system status"
+        "show_version_cmd": "get system status",
+        "pcap_start_cmd": [
+          "diagnose sniffer packet {iface} ' [{filter}]' 3 {count}"
+        ],
+        "pcap_start_mode": "until_interrupt",
+        "pcap_output": "hex",
+        "pcap_supports_filter": true,
+        "pcap_family": "fortinet_fortios",
+        "pcap_platform_rules": [
+          {
+            "rank": 60,
+            "tokens": [
+              "fortigate",
+              "fortios"
+            ]
+          }
+        ]
       },
       "identity_probe": {
         "commands": [

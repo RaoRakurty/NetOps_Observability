@@ -1001,7 +1001,8 @@ func validatePcapCapture(where string, c Capture) error {
 			cmds  []string
 		}{"pcap_dump_cmd", []string{c.PcapDumpCmd}})
 	}
-	declared := c.PcapRemotePath != "" || c.PcapDumpCmd != "" || c.PcapStartMode != "" || c.PcapSupportsFilter
+	declared := c.PcapRemotePath != "" || c.PcapDumpCmd != "" || c.PcapStartMode != "" || c.PcapSupportsFilter ||
+		c.PcapOutput != "" || c.PcapVPNCmd != ""
 	for _, s := range sets {
 		if len(s.cmds) > 0 {
 			declared = true
@@ -1013,12 +1014,34 @@ func validatePcapCapture(where string, c Capture) error {
 	if len(c.PcapStartCmd) == 0 {
 		return fmt.Errorf("vendorprofile: %s: capture declares packet-capture fields but no pcap_start_cmd", where)
 	}
-	if (c.PcapRemotePath == "") == (c.PcapDumpCmd == "") {
-		return fmt.Errorf("vendorprofile: %s: pcap_start_cmd needs exactly one of pcap_remote_path and pcap_dump_cmd — the capture must be reachable, one way", where)
+	results := 0
+	for _, v := range []string{c.PcapRemotePath, c.PcapDumpCmd, c.PcapOutput} {
+		if v != "" {
+			results++
+		}
 	}
-	usesSecs := false
+	if results != 1 {
+		return fmt.Errorf("vendorprofile: %s: pcap_start_cmd needs exactly one of pcap_remote_path, pcap_dump_cmd and pcap_output — the capture must be reachable, one way", where)
+	}
+	if c.PcapOutput != "" && c.PcapOutput != PcapOutputHex && c.PcapOutput != PcapOutputText {
+		return fmt.Errorf("vendorprofile: %s: unknown pcap_output %q", where, c.PcapOutput)
+	}
+	if c.PcapOutput != "" && c.PcapStartMode == PcapStartReturns {
+		return fmt.Errorf("vendorprofile: %s: pcap_output needs a pcap_start_mode — a command that returns at once has printed no packets", where)
+	}
+	usesSecs, usesVPN := false, false
 	for _, tpl := range c.PcapStartCmd {
 		usesSecs = usesSecs || strings.Contains(tpl, "{secs}")
+		usesVPN = usesVPN || strings.Contains(tpl, "{vpn}")
+	}
+	if usesVPN != (c.PcapVPNCmd != "") {
+		return fmt.Errorf("vendorprofile: %s: {vpn} in pcap_start_cmd and pcap_vpn_cmd need each other", where)
+	}
+	for i := 0; i < len(c.PcapVPNCmd); i++ {
+		// A pipe is fine here: the command is a constant, with nothing filled in.
+		if b := c.PcapVPNCmd[i]; b != '|' && !pcapLiteralByte(b) {
+			return fmt.Errorf("vendorprofile: %s: pcap_vpn_cmd may not carry %q", where, b)
+		}
 	}
 	switch c.PcapStartMode {
 	case PcapStartUntilInterrupt:
@@ -1029,7 +1052,7 @@ func validatePcapCapture(where string, c Capture) error {
 	default:
 		return fmt.Errorf("vendorprofile: %s: unknown pcap_start_mode %q", where, c.PcapStartMode)
 	}
-	if len(c.PcapCleanupCmd) == 0 {
+	if len(c.PcapCleanupCmd) == 0 && c.PcapOutput == "" {
 		return fmt.Errorf("vendorprofile: %s: pcap_start_cmd set with no pcap_cleanup_cmd — a capture point could be left on a production interface", where)
 	}
 	usesFilter, ungroupedFilter := false, false

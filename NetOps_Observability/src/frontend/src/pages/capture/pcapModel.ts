@@ -395,6 +395,9 @@ export function unsupportedMessage(cap: PcapCapability | undefined | null, vendo
 export const FILTER_UNSUPPORTED_MESSAGE =
   "This platform cannot filter a capture, so it records everything on the interface. Leave the filter empty.";
 
+export const TEXT_ONLY_MESSAGE =
+  "This platform prints packet headers only, so the capture is a text file (.txt), not a .pcap for Wireshark.";
+
 export const CAPABILITY_UNKNOWN_MESSAGE =
   "Packet capture could not be checked for this device just now, so no capture is offered. Try again shortly.";
 

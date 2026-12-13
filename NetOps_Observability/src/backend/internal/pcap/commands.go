@@ -74,6 +74,8 @@ type CommandRequest struct {
 	Filter string
 	// Name is the capture-point name on platforms that need one (IOS-XE).
 	Name string
+	// VPN is the VPN the interface is in, for a platform that asks for it.
+	VPN string
 }
 
 // CommandSet is what the runtime executes, in order. Every slice is a list of
@@ -87,10 +89,16 @@ type CommandSet struct {
 	// StartMode says when the last Start command returns
 	// (vendorprofile.PcapStart*).
 	StartMode string
-	// RemotePath is the absolute on-device path of the resulting file; "" when
-	// the packets are read with Dump.
+	// VPNCmd is set INSTEAD of everything else when the platform needs the
+	// interface's VPN and the request has none: run it, find the VPN (findVPN),
+	// ask again.
+	VPNCmd string
+	// Output says the last Start command prints the packets itself, and how
+	// (vendorprofile.PcapOutput*); "" when they are read with one of the next two.
+	Output string
+	// RemotePath is the absolute on-device path of the resulting file.
 	RemotePath string
-	// Dump prints the captured packets as hex; "" when there is a file.
+	// Dump prints the captured packets as hex.
 	Dump string
 	// Cleanup removes the on-device capture point AND the file. It is run on
 	// every exit path, success or failure: leaving a capture point configured on
@@ -107,6 +115,10 @@ type PlatformCommands struct {
 	// a pcap-style filter. FALSE means a filtered request is REFUSED, not
 	// silently widened.
 	SupportsFilter bool
+	// Text: a capture is the text tcpdump printed, not a pcap file.
+	Text bool
+	// VPNCmd is CommandSet.VPNCmd for this platform; "" when it needs none.
+	VPNCmd string
 	// DisplayName is the operator-facing platform label from the profile that
 	// owns the commands ("Cisco IOS-XE"); the key when the profile names none.
 	DisplayName string
@@ -141,6 +153,8 @@ type PlatformCatalog interface {
 	// DisplayName is the label of a supported capture-family key; "" if the key
 	// has no command set.
 	DisplayName(key string) string
+	// TextOnly reports whether that platform's captures are text files.
+	TextOnly(key string) bool
 	// SupportedPlatforms lists the display names of every platform with a
 	// capture command set, sorted.
 	SupportedPlatforms() []string
@@ -251,24 +265,28 @@ func compilePlatform(key, id string, capture vendorprofile.Capture) (PlatformCom
 	if err != nil {
 		return PlatformCommands{}, err
 	}
-	if (capture.PcapRemotePath == "") == (capture.PcapDumpCmd == "") {
-		return PlatformCommands{}, fmt.Errorf("pcap: profile %s must declare either a capture file or a dump command", id)
+	// Exactly one of the three is set: the registry refuses anything else.
+	var resultTpl []tplPart
+	switch {
+	case capture.PcapRemotePath != "":
+		resultTpl, err = compileTemplate(id, "pcap_remote_path", capture.PcapRemotePath)
+	case capture.PcapDumpCmd != "":
+		resultTpl, err = compileTemplate(id, "pcap_dump_cmd", capture.PcapDumpCmd)
+	case capture.PcapOutput == "":
+		err = fmt.Errorf("pcap: profile %s declares no way to read a capture back", id)
 	}
-	result, field := capture.PcapRemotePath, "pcap_remote_path"
-	if result == "" {
-		result, field = capture.PcapDumpCmd, "pcap_dump_cmd"
-	}
-	resultTpl, err := compileTemplate(id, field, result)
 	if err != nil {
 		return PlatformCommands{}, err
 	}
-	if len(cleanup) == 0 {
+	if len(cleanup) == 0 && capture.PcapOutput == "" {
 		return PlatformCommands{}, fmt.Errorf("pcap: profile %s declares a capture start with no cleanup — "+
 			"a capture point could be left configured on a production interface", id)
 	}
 	return PlatformCommands{
 		Key:            key,
 		SupportsFilter: capture.PcapSupportsFilter,
+		Text:           capture.PcapOutput == vendorprofile.PcapOutputText,
+		VPNCmd:         capture.PcapVPNCmd,
 		Render: func(r CommandRequest) CommandSet {
 			vals := templateValues(r)
 			set := CommandSet{
@@ -277,9 +295,12 @@ func compilePlatform(key, id string, capture vendorprofile.Capture) (PlatformCom
 				Stop:      renderAll(stop, vals),
 				Cleanup:   renderAll(cleanup, vals),
 			}
-			if capture.PcapDumpCmd != "" {
+			switch {
+			case capture.PcapOutput != "":
+				set.Output = capture.PcapOutput
+			case capture.PcapDumpCmd != "":
 				set.Dump = renderParts(resultTpl, vals)
-			} else {
+			default:
 				set.RemotePath = renderParts(resultTpl, vals)
 			}
 			return set
@@ -341,6 +362,9 @@ func (t *profileTable) namesAnotherPlatform(platform, key string) bool {
 	return true
 }
 
+// TextOnly implements PlatformCatalog.
+func (t *profileTable) TextOnly(key string) bool { return t.platforms[key].Text }
+
 // DisplayName implements PlatformCatalog.
 func (t *profileTable) DisplayName(key string) string {
 	if pc, ok := t.platforms[key]; ok {
@@ -386,6 +410,9 @@ func (t *profileTable) For(platform string, req CommandRequest) (CommandSet, err
 	if err != nil {
 		return CommandSet{}, err
 	}
+	if pc.VPNCmd != "" && req.VPN == "" {
+		return CommandSet{VPNCmd: pc.VPNCmd}, nil
+	}
 	return pc.Render(req), nil
 }
 
@@ -395,6 +422,12 @@ func (t *profileTable) For(platform string, req CommandRequest) (CommandSet, err
 // directly must not be able to skip the grammar, and a table that trusted its
 // input would make the grammar advisory. It is shared by the shipped table and
 // by the parity fixture, so the two cannot drift on what "validated" means.
+// validVPN accepts a Viptela VPN number.
+func validVPN(s string) bool {
+	n, err := strconv.ParseUint(s, 10, 16)
+	return err == nil && strconv.FormatUint(n, 10) == s
+}
+
 func prepareRequest(req CommandRequest) (CommandRequest, error) {
 	if _, err := ValidateInterface(req.Interface); err != nil {
 		return CommandRequest{}, err
@@ -405,6 +438,9 @@ func prepareRequest(req CommandRequest) (CommandRequest, error) {
 			return CommandRequest{}, err
 		}
 		req.Filter = canon
+	}
+	if req.VPN != "" && !validVPN(req.VPN) {
+		return CommandRequest{}, fmt.Errorf("pcap: %q is not a VPN number", req.VPN)
 	}
 	if !ValidateCaptureID(strings.TrimPrefix(req.File, "correlix-")) {
 		return CommandRequest{}, fmt.Errorf("pcap: refusing to render a command for an unminted capture file name")
@@ -544,6 +580,7 @@ func templateValues(r CommandRequest) map[string]string {
 		"secs":   strconv.Itoa(r.DurationSec),
 		"filter": r.Filter,
 		"name":   r.Name,
+		"vpn":    r.VPN,
 		"mb":     strconv.Itoa(mibCeil(r.MaxBytes)),
 	}
 }

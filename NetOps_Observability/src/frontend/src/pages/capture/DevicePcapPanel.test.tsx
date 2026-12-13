@@ -277,9 +277,25 @@ describe("download", () => {
     render(<DevicePcapPanel device={DEVICE} />);
     await screen.findByText("cap-done");
     fireEvent.click(screen.getByRole("button", { name: /Download capture cap-done/ }));
-    await waitFor(() => expect(pcapDownload).toHaveBeenCalledWith("leaf1", "cap-done"));
+    await waitFor(() => expect(pcapDownload).toHaveBeenCalledWith("leaf1", "cap-done", undefined));
     expect(await screen.findByText(/Downloading 2\.0 KB of capture cap-done/)).toBeTruthy();
     expect(screen.getByText(/this browser blocked the download/)).toBeTruthy();
+  });
+
+  it("calls a text capture a .txt file, and says so before the start", async () => {
+    ok();
+    pcapList.mockResolvedValue({
+      items: [{ ...DONE, format: "text" }],
+      capability: { supported: true, filter_supported: true, format: "text", platform: "Cisco SD-WAN vEdge (Viptela OS)", supported_platforms: [] },
+    });
+    pcapDownload.mockResolvedValue(undefined);
+    render(<DevicePcapPanel device={DEVICE} />);
+    await screen.findByText("cap-done");
+    expect(screen.getByTestId("pcap-text-only").textContent).toMatch(/packet headers only.*\.txt/);
+    const button = screen.getByRole("button", { name: /Download capture cap-done/ });
+    expect(button.textContent).toBe("Download .txt");
+    fireEvent.click(button);
+    await waitFor(() => expect(pcapDownload).toHaveBeenCalledWith("leaf1", "cap-done", "text"));
   });
 
   it("notes a 403 on download inline", async () => {
@@ -482,14 +498,14 @@ describe("capability — only where a capture can run", () => {
   it("a platform with no capture commands gets the reason and no Start button", async () => {
     pcapList.mockResolvedValue({
       items: [DONE],
-      capability: { supported: false, filter_supported: false, platform: "Cisco SD-WAN vEdge (Viptela OS)", supported_platforms: ["Arista EOS", "Cisco IOS-XE", "Cisco NX-OS", "Juniper Junos"] },
+      capability: { supported: false, filter_supported: false, platform: "Cisco ASA", supported_platforms: ["Arista EOS", "Cisco IOS-XE", "Cisco NX-OS", "Juniper Junos"] },
     });
     permissions.mockResolvedValue({ role: "operator", permissions: { infrastructure: 2 } });
     portInterfaces.mockResolvedValue({ interfaces: [] });
     render(<DevicePcapPanel device={DEVICE} />);
     const msg = await screen.findByTestId("pcap-unsupported");
     expect(msg.textContent).toBe(
-      "Packet capture is not available for Cisco SD-WAN vEdge (Viptela OS) yet. " +
+      "Packet capture is not available for Cisco ASA yet. " +
       "It is available today for Arista EOS, Cisco IOS-XE, Cisco NX-OS and Juniper Junos.",
     );
     expect(screen.queryByRole("button", { name: /Start a packet capture/i })).toBeNull();

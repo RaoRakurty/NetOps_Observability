@@ -74,13 +74,12 @@ func TestCommandTableRefusesUnknownPlatform(t *testing.T) {
 // TestCommandTableRefusesANamedPlatformWithoutCaptureCommands — the family
 // rules end in a bare-vendor fallback ("cisco" → IOS-XE). A device whose
 // platform text NAMES another platform of that vendor with no capture commands
-// (Cisco SD-WAN vEdge, IOS-XR, ASA) must be refused, not sent IOS-XE `monitor
+// (IOS-XR, ASA) must be refused, not sent IOS-XE `monitor
 // capture` commands its CLI does not have; a device that names only the vendor,
 // or an IOS-XE box, still captures.
 func TestCommandTableRefusesANamedPlatformWithoutCaptureCommands(t *testing.T) {
 	table := NewProfileCommandTable()
 	for _, platform := range []string{
-		"cisco viptela vedge-cloud", "cisco vedge-cloud", "Cisco viptela 20.9",
 		"cisco ios-xr", "cisco asa 9.12", "cisco asav",
 	} {
 		if key, _, ok := table.Supports(platform); ok {
@@ -94,6 +93,10 @@ func TestCommandTableRefusesANamedPlatformWithoutCaptureCommands(t *testing.T) {
 		"cisco": "cisco_iosxe", "cisco C8000V": "cisco_iosxe", "cisco catalyst 9300": "cisco_iosxe",
 		"Cisco IOS-XE 17.9": "cisco_iosxe", "cisco nx-os": "cisco_nxos",
 		"juniper junos": "juniper_junos", "arista eos": "arista_eos",
+		"cisco viptela vedge-cloud": "cisco_vedge", "cisco vedge-cloud": "cisco_vedge", "Cisco viptela 20.9": "cisco_vedge",
+		// vManage names an IOS-XE SD-WAN edge "vedge-" too. It is not a vEdge.
+		"cisco vedge-C8000V": "cisco_iosxe", "cisco vedge-CSR-1000v": "cisco_iosxe",
+		"fortinet FortiGate-100F": "fortinet_fortios",
 	} {
 		if key, _, ok := table.Supports(platform); !ok || key != want {
 			t.Errorf("Supports(%q) = (%q, %v), want %q", platform, key, ok, want)
