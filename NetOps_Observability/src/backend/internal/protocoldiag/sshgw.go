@@ -32,16 +32,13 @@ package protocoldiag
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
 	"net"
-	"strconv"
 	"time"
 
-	"golang.org/x/crypto/ssh"
+	"netops/backend/internal/devicessh"
 )
 
 const (
@@ -134,6 +131,9 @@ type SSHGateway struct {
 	// fingerprint exists and DIFFERS — a possible MITM, and the command is
 	// refused. Required: a nil check is a fail-closed error, never a bypass.
 	HostKeyCheck func(addr, fingerprint string) (firstSeen, ok bool)
+	// HostKeysUnreadable reports a pin store that could not be read, so a refusal
+	// says that instead of accusing the device of a changed key. Optional.
+	HostKeysUnreadable func() error
 	// Dial opens the TCP connection. Optional: nil uses a bounded net.Dialer.
 	Dial func(ctx context.Context, network, addr string) (net.Conn, error)
 	// DialTimeout bounds the dial + handshake; <= 0 uses DefaultDialTimeout.
@@ -151,8 +151,11 @@ func (g *SSHGateway) Run(ctx context.Context, dev Device, command string, maxByt
 	if maxBytes <= 0 || maxBytes > MaxOutputBytes {
 		maxBytes = MaxOutputBytes
 	}
-	out := &capWriter{max: maxBytes}
-	if _, err := g.exec(ctx, dev, command, out); err != nil {
+	out := &devicessh.CapBuffer{Max: maxBytes}
+	if err := g.exec(ctx, dev, command, out); err != nil {
+		if errors.Is(err, devicessh.ErrTooLarge) {
+			return "", ErrTooLarge
+		}
 		return "", err
 	}
 	return out.String(), nil
@@ -174,31 +177,38 @@ func (g *SSHGateway) RunStream(ctx context.Context, dev Device, command string, 
 		maxBytes = MaxStreamOutputBytes
 	}
 	cw := &capStream{w: w, max: maxBytes}
-	n, err := g.exec(ctx, dev, command, cw)
+	err := g.exec(ctx, dev, command, cw)
 	if cw.overflow {
-		return n, ErrTooLarge
+		return cw.n, ErrTooLarge
 	}
-	return n, err
+	return cw.n, err
 }
 
-// exec opens one session, runs one already-validated command and copies its
-// stdout into sink. It is the single place the dial, the host-key custody, the
-// deadline watchdog and the session hygiene live, so the buffered and streamed
-// paths cannot drift apart on any of them.
-func (g *SSHGateway) exec(ctx context.Context, dev Device, command string, sink interface {
-	io.Writer
-	written() int64
-	overflowed() bool
-}) (int64, error) {
+// exec runs one already-validated command on its own connection. The buffered
+// and the streamed path both end here, so they cannot drift apart.
+func (g *SSHGateway) exec(ctx context.Context, dev Device, command string, sink io.Writer) error {
+	conn, err := g.connect(ctx, dev)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	// A non-zero exit is an honest per-command failure. The collector records it
+	// on that command and continues — it never invents output.
+	return conn.Exec(ctx, command, sink, devicessh.ExecOptions{})
+}
+
+// connect opens the shared device connection (internal/devicessh): the dial, the
+// host-key check and the sign-in are the same code the device terminal runs.
+func (g *SSHGateway) connect(ctx context.Context, dev Device) (*devicessh.Conn, error) {
 	if g.Credentials == nil {
-		return 0, errors.New("protocoldiag: no diagnostics credentials configured")
+		return nil, errors.New("protocoldiag: no diagnostics credentials configured")
 	}
 	if g.HostKeyCheck == nil {
 		// Fail CLOSED. An absent host-key policy is not "trust everything".
-		return 0, errors.New("protocoldiag: no host-key verification configured — refusing to connect")
+		return nil, errors.New("protocoldiag: no host-key verification configured — refusing to connect")
 	}
 	if dev.Address == "" {
-		return 0, ErrNoAddress
+		return nil, ErrNoAddress
 	}
 	timeout := g.DialTimeout
 	if timeout <= 0 {
@@ -208,170 +218,39 @@ func (g *SSHGateway) exec(ctx context.Context, dev Device, command string, sink 
 	if port <= 0 {
 		port = g.Port
 	}
-	if port <= 0 || port > 65535 {
-		port = 22
-	}
-	addr := net.JoinHostPort(dev.Address, strconv.Itoa(port))
-
 	cred, err := g.Credentials(ctx, dev)
 	if err != nil {
-		return 0, fmt.Errorf("diagnostics credentials unavailable: %w", err)
+		return nil, fmt.Errorf("diagnostics credentials unavailable: %w", err)
 	}
 	if cred.Username == "" || (cred.Password == "" && cred.PrivateKey == "") {
-		return 0, errors.New("protocoldiag: diagnostics credentials are incomplete")
+		return nil, errors.New("protocoldiag: diagnostics credentials are incomplete")
 	}
-	auth, err := sshAuthMethods(cred)
-	if err != nil {
-		return 0, err
+	var dial devicessh.DialFunc
+	if g.Dial != nil {
+		dial = g.Dial
 	}
-
-	cfg := &ssh.ClientConfig{
-		User: cred.Username,
-		Auth: auth,
-		HostKeyCallback: func(_ string, _ net.Addr, key ssh.PublicKey) error {
-			fp := Fingerprint(key)
-			first, ok := g.HostKeyCheck(dev.Address, fp)
-			if !ok {
-				return fmt.Errorf("host key mismatch for %s (possible MITM) — recorded fingerprint differs", dev.Address)
-			}
-			if g.OnHostKey != nil {
-				g.OnHostKey(dev, fp, first)
-			}
-			return nil
+	return devicessh.Connect(ctx, devicessh.ConnParams{
+		Address: dev.Address,
+		Creds: &devicessh.Credentials{
+			Username: cred.Username, Password: cred.Password,
+			PrivateKey: cred.PrivateKey, Passphrase: cred.Passphrase, Port: port,
 		},
-		Timeout: timeout,
-	}
-
-	dial := g.Dial
-	if dial == nil {
-		d := &net.Dialer{Timeout: timeout}
-		dial = d.DialContext
-	}
-	conn, err := dial(ctx, "tcp", addr)
-	if err != nil {
-		return 0, fmt.Errorf("connect: %w", err)
-	}
-	// A context deadline must be able to break a stuck handshake or read, so it
-	// is pushed onto the socket rather than only wrapping the call (§9).
-	if dl, ok := ctx.Deadline(); ok {
-		_ = conn.SetDeadline(dl) // best-effort: an unsupported deadline still leaves the ctx watchdog below
-	}
-	closed := make(chan struct{})
-	defer close(closed)
-	go func() {
-		select {
-		case <-ctx.Done():
-			_ = conn.Close() // unblocks any in-flight read/write
-		case <-closed:
-		}
-	}()
-
-	sshConn, chans, reqs, err := ssh.NewClientConn(conn, addr, cfg)
-	if err != nil {
-		_ = conn.Close() // best-effort: the handshake already failed
-		return 0, fmt.Errorf("ssh handshake: %w", err)
-	}
-	client := ssh.NewClient(sshConn, chans, reqs)
-	defer client.Close()
-
-	session, err := client.NewSession()
-	if err != nil {
-		return 0, fmt.Errorf("ssh session: %w", err)
-	}
-	defer session.Close()
-
-	// No PTY and no stdin: this session can be read from, never typed into.
-	session.Stdout = sink
-	session.Stderr = io.Discard // device chatter is not diagnostic output
-	if err := session.Run(command); err != nil {
-		if sink.overflowed() {
-			return sink.written(), ErrTooLarge
-		}
-		// A non-zero exit is an honest per-command failure. The collector records
-		// it on that command and continues — it never invents output.
-		return sink.written(), fmt.Errorf("command %q failed: %w", command, err)
-	}
-	if sink.overflowed() {
-		return sink.written(), ErrTooLarge
-	}
-	return sink.written(), nil
+		HostKeys:    devicessh.PinCheck{CheckFunc: g.HostKeyCheck, UnreadableFunc: g.HostKeysUnreadable},
+		DialTimeout: timeout,
+		Dialer:      dial,
+		OnHostKey: func(fp string, firstSeen bool) {
+			if g.OnHostKey != nil {
+				g.OnHostKey(dev, fp, firstSeen)
+			}
+		},
+	})
 }
-
-// sshAuthMethods builds the offered SSH auth methods. Password is ALSO offered
-// as keyboard-interactive because many network operating systems advertise only
-// that method — the same reasoning (and the same fix) as the operator gateway.
-func sshAuthMethods(cred Credential) ([]ssh.AuthMethod, error) {
-	var auth []ssh.AuthMethod
-	if cred.PrivateKey != "" {
-		signer, err := parseSSHKey(cred.PrivateKey, cred.Passphrase)
-		if err != nil {
-			return nil, fmt.Errorf("invalid diagnostics private key: %w", err)
-		}
-		auth = append(auth, ssh.PublicKeys(signer))
-	}
-	if cred.Password != "" {
-		pw := cred.Password
-		auth = append(auth, ssh.Password(pw))
-		auth = append(auth, ssh.KeyboardInteractive(
-			func(_, _ string, questions []string, _ []bool) ([]string, error) {
-				answers := make([]string, len(questions))
-				for i := range questions {
-					answers[i] = pw
-				}
-				return answers, nil
-			}))
-	}
-	if len(auth) == 0 {
-		return nil, errors.New("protocoldiag: no usable diagnostics credential")
-	}
-	return auth, nil
-}
-
-func parseSSHKey(pem, passphrase string) (ssh.Signer, error) {
-	if passphrase != "" {
-		return ssh.ParsePrivateKeyWithPassphrase([]byte(pem), []byte(passphrase))
-	}
-	return ssh.ParsePrivateKey([]byte(pem))
-}
-
-// Fingerprint renders a host key the way the operator gateway records it, so all
-// three paths compare the SAME string against the SAME pin.
-func Fingerprint(key ssh.PublicKey) string {
-	sum := sha256.Sum256(key.Marshal())
-	return "SHA256:" + base64.RawStdEncoding.EncodeToString(sum[:])
-}
-
-// capWriter is the byte cap (§9): it accepts up to max bytes and then refuses,
-// so an endlessly-streaming device cannot grow the process's heap.
-type capWriter struct {
-	max      int64
-	n        int64
-	buf      []byte
-	overflow bool
-}
-
-func (c *capWriter) Write(p []byte) (int, error) {
-	if c.overflow {
-		return 0, ErrTooLarge
-	}
-	if c.n+int64(len(p)) > c.max {
-		c.overflow = true
-		return 0, ErrTooLarge
-	}
-	c.buf = append(c.buf, p...)
-	c.n += int64(len(p))
-	return len(p), nil
-}
-
-func (c *capWriter) String() string   { return string(c.buf) }
-func (c *capWriter) written() int64   { return c.n }
-func (c *capWriter) overflowed() bool { return c.overflow }
 
 // capStream is the STREAMING byte cap: it passes bytes straight through to the
 // underlying writer and stops at max.
 //
-// It differs from capWriter in the one way that matters. capWriter refuses the
-// whole write that would cross the cap, because its caller is going to discard
+// It differs from devicessh.CapBuffer in the one way that matters. CapBuffer
+// refuses the whole write that would cross the cap, because its caller is going to discard
 // the buffer anyway. capStream writes the PREFIX that still fits and then stops:
 // its caller has a file on disk with minutes of a support bundle in it, and
 // throwing that away to return a rounder number would be worse for the TAC
@@ -411,9 +290,6 @@ func (c *capStream) Write(p []byte) (int, error) {
 	}
 	return len(p), nil
 }
-
-func (c *capStream) written() int64   { return c.n }
-func (c *capStream) overflowed() bool { return c.overflow }
 
 var (
 	_ Gateway          = (*SSHGateway)(nil)

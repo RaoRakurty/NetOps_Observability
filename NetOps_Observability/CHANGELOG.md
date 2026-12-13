@@ -128,6 +128,14 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### 2026-12
 
+#### Device SSH — one connection for backup, diagnostics and capture (2026-12-13)
+- `internal/devicessh` gained `Connect` with `Exec`, `RunPrompt` (vEdge) and `FetchSCP`. Config backup,
+  protocol diagnostics and packet capture had their own copies of the dial, login, host-key check and
+  watchdog; they are now thin callers, keeping their command tables and size rules. The terminal shares
+  the same host-key decision.
+- A device that keeps sending past the size cap is cut off there; the call used to wait for its deadline.
+- Unreadable host-key pins are reported as that in all of them, not as a changed device key.
+
 #### BGP session history — the read was refused every time (2026-12-13)
 - `bgpEventsSQL` aliased `argMaxIf(reason, …) AS reason`; ClickHouse refuses that (code 174, cyclic
   aliases), so the BGP page never had a stated reason or a case link since it shipped on 12-12 (nor the API `last_down`). The hermetic

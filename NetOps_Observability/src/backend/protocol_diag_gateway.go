@@ -136,9 +136,9 @@ func (s *server) protocolDiagGateway() *protocoldiag.SSHGateway {
 		Credentials: func(_ context.Context, dev protocoldiag.Device) (protocoldiag.Credential, error) {
 			return s.protocolDiagCredential(dev.TenantID)
 		},
-		HostKeyCheck: s.sshHosts.check,
-		DialTimeout:  sshDialTimeout(),
-		Port:         envInt(protocoldiag.EnvSSHPort, 22),
+		HostKeyCheck: s.sshHosts.check, HostKeysUnreadable: s.sshHosts.unreadable,
+		DialTimeout: sshDialTimeout(),
+		Port:        envInt(protocoldiag.EnvSSHPort, 22),
 		OnHostKey: func(dev protocoldiag.Device, fp string, first bool) {
 			if first {
 				logInfo("protocol-diag", "device host key pinned on first diagnostics collect", map[string]any{

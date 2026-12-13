@@ -8443,9 +8443,9 @@ func (s *server) configGateway() *configstore.SSHGateway {
 		Credentials: func(_ context.Context, dev configstore.Device) (configstore.Credential, error) {
 			return s.deviceLogin(dev.TenantID, s.configInstallLogin)
 		},
-		HostKeyCheck: s.sshHosts.check,
-		DialTimeout:  sshDialTimeout(),
-		Port:         envInt(configstore.EnvSSHPort, 22),
+		HostKeyCheck: s.sshHosts.check, HostKeysUnreadable: s.sshHosts.unreadable,
+		DialTimeout: sshDialTimeout(),
+		Port:        envInt(configstore.EnvSSHPort, 22),
 		OnHostKey: func(dev configstore.Device, fp string, first bool) {
 			if first {
 				logInfo("config.backup", "device host key pinned on first capture", map[string]any{
@@ -9053,9 +9053,9 @@ func (s *server) pcapGateway() *pcap.SSHGateway {
 			return pcap.Credential{Username: cred.Username, Password: cred.Password,
 				PrivateKey: cred.PrivateKey, Passphrase: cred.Passphrase}, nil
 		},
-		HostKeyCheck: s.sshHosts.check,
-		DialTimeout:  sshDialTimeout(),
-		Port:         envInt(pcap.EnvSSHPort, 22),
+		HostKeyCheck: s.sshHosts.check, HostKeysUnreadable: s.sshHosts.unreadable,
+		DialTimeout: sshDialTimeout(),
+		Port:        envInt(pcap.EnvSSHPort, 22),
 		OnHostKey: func(dev pcap.Device, fp string, first bool) {
 			if first {
 				logInfo("pcap", "device host key pinned on first capture", map[string]any{

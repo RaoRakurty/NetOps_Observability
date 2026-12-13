@@ -12,6 +12,8 @@ import (
 	"sync"
 	"time"
 	"unicode"
+
+	"netops/backend/internal/devicessh"
 )
 
 // login.go — the BACKUP LOGIN: the read-only SSH account configuration backup
@@ -264,7 +266,7 @@ func (in LoginInput) validate() error {
 		if len(in.PrivateKey) > maxLoginPrivateKey {
 			return ErrLoginKey
 		}
-		if _, err := parseKey(in.PrivateKey, in.Passphrase); err != nil {
+		if _, err := devicessh.ParsePrivateKey(in.PrivateKey, in.Passphrase); err != nil {
 			return ErrLoginKey
 		}
 	}

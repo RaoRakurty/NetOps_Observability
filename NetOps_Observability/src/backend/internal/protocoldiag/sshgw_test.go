@@ -33,6 +33,8 @@ import (
 	"time"
 
 	"golang.org/x/crypto/ssh"
+
+	"netops/backend/internal/devicessh"
 )
 
 // diagSSHServer answers ONE exec request with a fixed payload. It is the
@@ -80,7 +82,7 @@ func (s *diagSSHServer) addr() (host string, port int) {
 	return a.IP.String(), a.Port
 }
 
-func (s *diagSSHServer) fingerprint() string { return Fingerprint(s.signer.PublicKey()) }
+func (s *diagSSHServer) fingerprint() string { return devicessh.Fingerprint(s.signer.PublicKey()) }
 
 func (s *diagSSHServer) command() string {
 	s.mu.Lock()
@@ -467,11 +469,11 @@ func TestCapStream_StopsAtTheRealCeiling(t *testing.T) {
 	if sink.String() != "01234567" {
 		t.Errorf("wrote %q, want only the 8 bytes that still fit", sink.String())
 	}
-	if !cs.overflowed() {
+	if !cs.overflow {
 		t.Fatal("crossing MaxStreamOutputBytes must set overflow")
 	}
-	if cs.written() != MaxStreamOutputBytes {
-		t.Errorf("written() = %d, want exactly the ceiling %d", cs.written(), MaxStreamOutputBytes)
+	if cs.n != MaxStreamOutputBytes {
+		t.Errorf("written() = %d, want exactly the ceiling %d", cs.n, MaxStreamOutputBytes)
 	}
 
 	// Once over, further writes are swallowed (consumed, not forwarded) so the
@@ -484,8 +486,8 @@ func TestCapStream_StopsAtTheRealCeiling(t *testing.T) {
 	if sink.Len() != before {
 		t.Error("bytes were forwarded after the cap was hit")
 	}
-	if cs.written() != MaxStreamOutputBytes {
-		t.Errorf("written() moved past the ceiling to %d", cs.written())
+	if cs.n != MaxStreamOutputBytes {
+		t.Errorf("written() moved past the ceiling to %d", cs.n)
 	}
 }
 
@@ -496,8 +498,8 @@ func TestCapStream_PropagatesWriterFailure(t *testing.T) {
 	if _, err := cs.Write([]byte("hello")); err == nil {
 		t.Fatal("a writer failure must be reported")
 	}
-	if cs.written() != 0 {
-		t.Errorf("written() = %d after a failed write, want 0", cs.written())
+	if cs.n != 0 {
+		t.Errorf("written() = %d after a failed write, want 0", cs.n)
 	}
 }
 

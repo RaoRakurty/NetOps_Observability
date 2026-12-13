@@ -14,6 +14,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"netops/backend/internal/devicessh"
 )
 
 // reason_test.go — a failed capture reaches the operator as a sentence that
@@ -26,13 +28,14 @@ func TestFailureReasonClassifiesTheActionableFailures(t *testing.T) {
 		want string
 	}{
 		"no login":         {fmt.Errorf("capture credentials unavailable: %w", ErrNoCredential), reasonNoLogin},
+		"pins unreadable":  {fmt.Errorf("ssh handshake: host key for 10.0.0.1 %w: disk", devicessh.ErrHostKeyUnverified), reasonPinsUnreadable},
 		"host key":         {fmt.Errorf("ssh handshake: %w for 10.0.0.1", ErrHostKeyMismatch), reasonHostKey},
 		"no vendor":        {ErrNoVendor, reasonNoVendor},
 		"no address":       {ErrNoAddress, reasonNoAddress},
 		"too large":        {ErrTooLarge, reasonTooLarge},
 		"cli refused":      {fmt.Errorf("%w: %% Invalid input", ErrCLIRefused), reasonRefused},
 		"empty":            {ErrEmptyConfig, reasonEmpty},
-		"bad key":          {fmt.Errorf("%w: asn1", errInvalidKey), reasonBadKey},
+		"bad key":          {fmt.Errorf("%w: asn1", devicessh.ErrInvalidKey), reasonBadKey},
 		"auth":             {errors.New("ssh handshake: ssh: handshake failed: ssh: unable to authenticate, attempted methods [none password]"), reasonAuth},
 		"deadline":         {fmt.Errorf("capture aborted: %w", context.DeadlineExceeded), reasonUnreachable},
 		"net unreachable":  {fmt.Errorf("connect: %w", &net.OpError{Op: "dial", Err: os.NewSyscallError("connect", syscall.ENETUNREACH)}), reasonNoRoute},

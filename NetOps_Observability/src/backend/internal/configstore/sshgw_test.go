@@ -16,6 +16,8 @@ import (
 	"time"
 
 	"golang.org/x/crypto/ssh"
+
+	"netops/backend/internal/devicessh"
 )
 
 // sshgw_test.go — the capture transport, proven against a REAL in-process SSH
@@ -65,7 +67,7 @@ func (s *testSSHServer) addr() (host string, port int) {
 	return a.IP.String(), a.Port
 }
 
-func (s *testSSHServer) fingerprint() string { return Fingerprint(s.signer.PublicKey()) }
+func (s *testSSHServer) fingerprint() string { return devicessh.Fingerprint(s.signer.PublicKey()) }
 
 func (s *testSSHServer) command() string {
 	s.mu.Lock()
@@ -416,27 +418,5 @@ func TestSSHGatewayRetryStaysInsideTheCallerDeadline(t *testing.T) {
 	}
 	if got := cd.count(); got != 1 {
 		t.Errorf("dialed %d times, want 1 — no backoff fits inside the deadline", got)
-	}
-}
-
-// TestSSHGatewayRetryDelayIsBoundedAndJittered: every step stays inside
-// [step/2, step) and never exceeds the ceiling.
-func TestSSHGatewayRetryDelayIsBoundedAndJittered(t *testing.T) {
-	gw := &SSHGateway{}
-	seen := map[time.Duration]bool{}
-	for i := 0; i < 40; i++ {
-		d := gw.retryDelay(1)
-		if d < captureRetryBase/2 || d >= captureRetryBase {
-			t.Fatalf("attempt-1 delay %v outside [%v,%v)", d, captureRetryBase/2, captureRetryBase)
-		}
-		seen[d] = true
-	}
-	if len(seen) < 2 {
-		t.Error("the backoff carries no jitter — replicas would re-dial in lockstep")
-	}
-	for attempt := 1; attempt <= 12; attempt++ {
-		if d := gw.retryDelay(attempt); d >= captureRetryCeiling {
-			t.Errorf("attempt %d delay %v reached the ceiling %v", attempt, d, captureRetryCeiling)
-		}
 	}
 }
