@@ -995,7 +995,13 @@ func validatePcapCapture(where string, c Capture) error {
 		{"pcap_fetch_cmd", c.PcapFetchCmd},
 		{"pcap_cleanup_cmd", c.PcapCleanupCmd},
 	}
-	declared := c.PcapRemotePath != "" || c.PcapSupportsFilter
+	if c.PcapDumpCmd != "" {
+		sets = append(sets, struct {
+			field string
+			cmds  []string
+		}{"pcap_dump_cmd", []string{c.PcapDumpCmd}})
+	}
+	declared := c.PcapRemotePath != "" || c.PcapDumpCmd != "" || c.PcapStartMode != "" || c.PcapSupportsFilter
 	for _, s := range sets {
 		if len(s.cmds) > 0 {
 			declared = true
@@ -1007,8 +1013,21 @@ func validatePcapCapture(where string, c Capture) error {
 	if len(c.PcapStartCmd) == 0 {
 		return fmt.Errorf("vendorprofile: %s: capture declares packet-capture fields but no pcap_start_cmd", where)
 	}
-	if c.PcapRemotePath == "" {
-		return fmt.Errorf("vendorprofile: %s: pcap_start_cmd set with no pcap_remote_path — the captured file would be unreachable", where)
+	if (c.PcapRemotePath == "") == (c.PcapDumpCmd == "") {
+		return fmt.Errorf("vendorprofile: %s: pcap_start_cmd needs exactly one of pcap_remote_path and pcap_dump_cmd — the capture must be reachable, one way", where)
+	}
+	usesSecs := false
+	for _, tpl := range c.PcapStartCmd {
+		usesSecs = usesSecs || strings.Contains(tpl, "{secs}")
+	}
+	switch c.PcapStartMode {
+	case PcapStartUntilInterrupt:
+	case PcapStartReturns, PcapStartUntilDone:
+		if !usesSecs {
+			return fmt.Errorf("vendorprofile: %s: no pcap_start_cmd carries {secs} — on a quiet interface the capture would never end; use pcap_start_mode %q where the platform has no time limit", where, PcapStartUntilInterrupt)
+		}
+	default:
+		return fmt.Errorf("vendorprofile: %s: unknown pcap_start_mode %q", where, c.PcapStartMode)
 	}
 	if len(c.PcapCleanupCmd) == 0 {
 		return fmt.Errorf("vendorprofile: %s: pcap_start_cmd set with no pcap_cleanup_cmd — a capture point could be left on a production interface", where)
@@ -1028,15 +1047,17 @@ func validatePcapCapture(where string, c Capture) error {
 			}
 		}
 	}
-	pathUsed, _, err := validatePcapTemplate(where, "pcap_remote_path", c.PcapRemotePath)
-	if err != nil {
-		return err
-	}
-	if strings.ContainsAny(c.PcapRemotePath, "[]") {
-		return fmt.Errorf("vendorprofile: %s: pcap_remote_path may not carry an optional group — a file either has a path or it does not", where)
-	}
-	if !pathUsed["file"] {
-		return fmt.Errorf("vendorprofile: %s: pcap_remote_path must carry {file}, or two captures would collide on one path", where)
+	if c.PcapRemotePath != "" {
+		pathUsed, _, err := validatePcapTemplate(where, "pcap_remote_path", c.PcapRemotePath)
+		if err != nil {
+			return err
+		}
+		if strings.ContainsAny(c.PcapRemotePath, "[]") {
+			return fmt.Errorf("vendorprofile: %s: pcap_remote_path may not carry an optional group — a file either has a path or it does not", where)
+		}
+		if !pathUsed["file"] {
+			return fmt.Errorf("vendorprofile: %s: pcap_remote_path must carry {file}, or two captures would collide on one path", where)
+		}
 	}
 	if usesFilter && ungroupedFilter {
 		return fmt.Errorf("vendorprofile: %s: {filter} must sit inside an optional [ … ] group, or an unfiltered capture renders a dangling clause", where)

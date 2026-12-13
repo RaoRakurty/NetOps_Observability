@@ -95,7 +95,6 @@ var handWrittenPlatforms = map[string]PlatformCommands{
 		Key:            "cisco_iosxe",
 		SupportsFilter: false,
 		Render: func(r CommandRequest) CommandSet {
-			path := "flash:" + r.File + ".pcap"
 			return CommandSet{
 				Start: []string{
 					fmt.Sprintf("monitor capture %s interface %s both", r.Name, r.Interface),
@@ -104,12 +103,11 @@ var handWrittenPlatforms = map[string]PlatformCommands{
 					fmt.Sprintf("monitor capture %s limit packets %d duration %d", r.Name, r.MaxPackets, r.DurationSec),
 					fmt.Sprintf("monitor capture %s start", r.Name),
 				},
-				Stop:       []string{fmt.Sprintf("monitor capture %s stop", r.Name)},
-				RemotePath: path,
+				Stop: []string{fmt.Sprintf("monitor capture %s stop", r.Name)},
+				Dump: fmt.Sprintf("show monitor capture %s buffer dump", r.Name),
 				Cleanup: []string{
 					fmt.Sprintf("monitor capture %s stop", r.Name),
 					fmt.Sprintf("no monitor capture %s", r.Name),
-					fmt.Sprintf("delete /force %s", path),
 				},
 			}
 		},
@@ -121,18 +119,18 @@ var handWrittenPlatforms = map[string]PlatformCommands{
 		SupportsFilter: true,
 		Render: func(r CommandRequest) CommandSet {
 			path := "bootflash:" + r.File + ".pcap"
-			cmd := fmt.Sprintf("ethanalyzer local interface %s limit-captured-frames %d limit-frame-size 0",
-				r.Interface, r.MaxPackets)
+			cmd := fmt.Sprintf("ethanalyzer local interface %s", r.Interface)
 			if r.Filter != "" {
 				// The filter is already proven to contain no quote and no byte
 				// outside [a-z0-9./:-() ]. The quotes are belt-and-braces; the
 				// grammar is the actual defence.
 				cmd += fmt.Sprintf(" capture-filter %q", r.Filter)
 			}
-			cmd += " write " + path
+			cmd += fmt.Sprintf(" limit-captured-frames %d autostop duration %d write %s", r.MaxPackets, r.DurationSec, path)
 			return CommandSet{
 				Start:      []string{cmd},
-				Stop:       nil, // ethanalyzer is synchronous and self-bounding
+				StartMode:  "until_done",
+				Stop:       nil, // ethanalyzer is synchronous; autostop ends it
 				RemotePath: "/" + r.File + ".pcap",
 				Cleanup:    []string{fmt.Sprintf("delete %s no-prompt", path)},
 			}
@@ -145,14 +143,15 @@ var handWrittenPlatforms = map[string]PlatformCommands{
 		SupportsFilter: true,
 		Render: func(r CommandRequest) CommandSet {
 			path := "/var/tmp/" + r.File + ".pcap"
-			cmd := fmt.Sprintf("monitor traffic interface %s no-resolve brief count %d write-file %s",
+			cmd := fmt.Sprintf("monitor traffic interface %s no-resolve brief size 1514 count %d write-file %s",
 				r.Interface, r.MaxPackets, path)
 			if r.Filter != "" {
 				cmd += fmt.Sprintf(" matching %q", r.Filter)
 			}
 			return CommandSet{
 				Start:      []string{cmd},
-				Stop:       nil, // `count` bounds it; the runtime's deadline is the backstop
+				StartMode:  "until_interrupt",
+				Stop:       nil,
 				RemotePath: path,
 				Cleanup:    []string{"file delete " + path},
 			}
@@ -175,6 +174,7 @@ var handWrittenPlatforms = map[string]PlatformCommands{
 			}
 			return CommandSet{
 				Start:      []string{cmd},
+				StartMode:  "until_done",
 				Stop:       nil, // `timeout` + `-c` bound it on the device
 				RemotePath: path,
 				Cleanup:    []string{"bash rm -f " + path},
@@ -283,7 +283,7 @@ func TestRegistryTableRendersByteIdenticalCommandsToTheHandWrittenTable(t *testi
 }
 
 func showSet(s CommandSet) string {
-	return fmt.Sprintf("start=%q stop=%q path=%q cleanup=%q", s.Start, s.Stop, s.RemotePath, s.Cleanup)
+	return fmt.Sprintf("start=%q mode=%q stop=%q path=%q dump=%q cleanup=%q", s.Start, s.StartMode, s.Stop, s.RemotePath, s.Dump, s.Cleanup)
 }
 
 // TestProfileTableRefusesAPlatformTheProfilesDoNotEstablish — the honest-refusal
@@ -379,7 +379,7 @@ func emptyCaptureRegistry(t *testing.T) *vendorprofile.Registry {
 func fetchCmdRegistry(t *testing.T) *vendorprofile.Registry {
 	t.Helper()
 	return loadRegistry(t, "cisco", profileDoc("cisco", "ios_xe", map[string]any{
-		"pcap_start_cmd":   []string{"monitor capture {name} interface {iface} both"},
+		"pcap_start_cmd":   []string{"monitor capture {name} interface {iface} both limit duration {secs}"},
 		"pcap_fetch_cmd":   []string{"copy flash:{file}.pcap running"},
 		"pcap_cleanup_cmd": []string{"no monitor capture {name}"},
 		"pcap_remote_path": "flash:{file}.pcap",

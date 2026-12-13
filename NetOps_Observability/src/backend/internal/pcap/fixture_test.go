@@ -95,6 +95,9 @@ type fakeGateway struct {
 	payload  []byte
 	execErr  error
 	fetchErr error
+	// answer, when set, answers Exec and ExecFor.
+	answer func(command string) (string, error)
+	limits []time.Duration // what ExecFor was given
 	// fetchSize, when > 0, is reported instead of len(payload) so the size cap
 	// can be exercised without allocating 25 MiB.
 	oversize bool
@@ -107,7 +110,17 @@ func (f *fakeGateway) Exec(_ context.Context, _ Device, command string, _ int64)
 	if f.execErr != nil {
 		return "", f.execErr
 	}
+	if f.answer != nil {
+		return f.answer(command)
+	}
 	return "", nil
+}
+
+func (f *fakeGateway) ExecFor(ctx context.Context, dev Device, command string, limit time.Duration, maxBytes int64) (string, error) {
+	f.mu.Lock()
+	f.limits = append(f.limits, limit)
+	f.mu.Unlock()
+	return f.Exec(ctx, dev, command, maxBytes)
 }
 
 func (f *fakeGateway) Fetch(_ context.Context, _ Device, remotePath string, maxBytes int64) ([]byte, error) {

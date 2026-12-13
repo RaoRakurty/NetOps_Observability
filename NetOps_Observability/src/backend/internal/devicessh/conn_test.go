@@ -233,6 +233,30 @@ func TestOpeningACommandEndsWhenTheConnectionIsGone(t *testing.T) {
 	}
 }
 
+// `monitor traffic` on Junos has no time limit: Ctrl-C is how it ends.
+func TestACommandWithoutAnEndIsStoppedWithCtrlC(t *testing.T) {
+	srv, p := connDevice(t, nil)
+	srv.Banner = "ro@edge1> "
+	ctx := testCtx(t)
+	c, err := Connect(ctx, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	out, err := c.RunPromptFor(ctx, "run-until-interrupt", 200*time.Millisecond, 1000)
+	if err != nil || !strings.Contains(out, "12 packets") {
+		t.Fatalf("out = %q, err = %v", out, err)
+	}
+	if !strings.Contains(srv.Input(), "\x03") {
+		t.Error("no Ctrl-C was sent")
+	}
+	short, cancel := context.WithTimeout(ctx, 400*time.Millisecond)
+	defer cancel()
+	if _, err := c.RunPrompt(short, "run-until-interrupt", 1000); !errors.Is(err, ErrNoPrompt) {
+		t.Errorf("without a limit: %v, want it to run until the context ends", err)
+	}
+}
+
 func TestTheHostKeyDecision(t *testing.T) {
 	for name, tc := range map[string]struct {
 		keys HostKeyPolicy

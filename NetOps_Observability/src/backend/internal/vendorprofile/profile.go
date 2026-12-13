@@ -225,9 +225,17 @@ type Capture struct {
 	// a production interface is the packet-capture design's top operational risk,
 	// so a platform that declares a start with no cleanup is rejected at load.
 	PcapCleanupCmd []string `json:"pcap_cleanup_cmd,omitempty"`
-	// PcapRemotePath is the on-device file the start template writes. Required
-	// whenever PcapStartCmd is set — a start with no path is unusable.
+	// PcapRemotePath is the on-device file the start template writes, copied off
+	// with SCP. A platform declares this OR PcapDumpCmd: a start with neither has
+	// no result, and with both it is unclear which one is the capture.
 	PcapRemotePath string `json:"pcap_remote_path,omitempty"`
+	// PcapDumpCmd prints the captured packets as hex instead, for a platform
+	// whose file could only be copied off after a configuration change (IOS-XE
+	// needs `ip scp server enable`). Nothing is written to the device's flash.
+	PcapDumpCmd string `json:"pcap_dump_cmd,omitempty"`
+	// PcapStartMode says when the LAST start command returns; see the PcapStart*
+	// constants.
+	PcapStartMode string `json:"pcap_start_mode,omitempty"`
 	// PcapSupportsFilter reports whether this platform's capture command can
 	// express a pcap-style filter. FALSE means a filtered request is REFUSED,
 	// never silently widened (Cisco IOS-XE Embedded Packet Capture has no
@@ -286,6 +294,19 @@ type PcapPlatformRule struct {
 // the renderer supplies exactly these names. Adding one is a deliberate act in
 // both packages.
 var CapturePcapPlaceholders = []string{"iface", "file", "count", "secs", "filter", "name", "mb"}
+
+// The values of Capture.PcapStartMode.
+const (
+	// PcapStartReturns: the command returns at once and the device captures in
+	// the background.
+	PcapStartReturns = ""
+	// PcapStartUntilDone: the command returns when the capture is over, and the
+	// command itself carries the time limit.
+	PcapStartUntilDone = "until_done"
+	// PcapStartUntilInterrupt: the command runs until Ctrl-C, because the
+	// platform offers no time limit.
+	PcapStartUntilInterrupt = "until_interrupt"
+)
 
 // HasPcapCommands reports whether this platform declares a packet-capture
 // command set at all. False is the honest "not established here" — the caller

@@ -141,8 +141,9 @@
         ],
         "prompt_regex": "(?m)^[A-Za-z0-9._-]+@[A-Za-z0-9._-]+[>#]\\s*$",
         "pcap_start_cmd": [
-          "monitor traffic interface {iface} no-resolve brief count {count} write-file /var/tmp/{file}.pcap[ matching \"{filter}\"]"
+          "monitor traffic interface {iface} no-resolve brief size 1514 count {count} write-file /var/tmp/{file}.pcap[ matching \"{filter}\"]"
         ],
+        "pcap_start_mode": "until_interrupt",
         "pcap_cleanup_cmd": [
           "file delete /var/tmp/{file}.pcap"
         ],

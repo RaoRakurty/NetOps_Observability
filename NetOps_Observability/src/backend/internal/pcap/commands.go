@@ -84,8 +84,14 @@ type CommandSet struct {
 	// Stop ends the capture (idempotent — it may run after the device already
 	// stopped on its own bound).
 	Stop []string
-	// RemotePath is the absolute on-device path of the resulting file.
+	// StartMode says when the last Start command returns
+	// (vendorprofile.PcapStart*).
+	StartMode string
+	// RemotePath is the absolute on-device path of the resulting file; "" when
+	// the packets are read with Dump.
 	RemotePath string
+	// Dump prints the captured packets as hex; "" when there is a file.
+	Dump string
 	// Cleanup removes the on-device capture point AND the file. It is run on
 	// every exit path, success or failure: leaving a capture point configured on
 	// a production interface is the device-impact risk the design leads with.
@@ -245,7 +251,14 @@ func compilePlatform(key, id string, capture vendorprofile.Capture) (PlatformCom
 	if err != nil {
 		return PlatformCommands{}, err
 	}
-	path, err := compileTemplate(id, "pcap_remote_path", capture.PcapRemotePath)
+	if (capture.PcapRemotePath == "") == (capture.PcapDumpCmd == "") {
+		return PlatformCommands{}, fmt.Errorf("pcap: profile %s must declare either a capture file or a dump command", id)
+	}
+	result, field := capture.PcapRemotePath, "pcap_remote_path"
+	if result == "" {
+		result, field = capture.PcapDumpCmd, "pcap_dump_cmd"
+	}
+	resultTpl, err := compileTemplate(id, field, result)
 	if err != nil {
 		return PlatformCommands{}, err
 	}
@@ -258,12 +271,18 @@ func compilePlatform(key, id string, capture vendorprofile.Capture) (PlatformCom
 		SupportsFilter: capture.PcapSupportsFilter,
 		Render: func(r CommandRequest) CommandSet {
 			vals := templateValues(r)
-			return CommandSet{
-				Start:      renderAll(start, vals),
-				Stop:       renderAll(stop, vals),
-				RemotePath: renderParts(path, vals),
-				Cleanup:    renderAll(cleanup, vals),
+			set := CommandSet{
+				Start:     renderAll(start, vals),
+				StartMode: capture.PcapStartMode,
+				Stop:      renderAll(stop, vals),
+				Cleanup:   renderAll(cleanup, vals),
 			}
+			if capture.PcapDumpCmd != "" {
+				set.Dump = renderParts(resultTpl, vals)
+			} else {
+				set.RemotePath = renderParts(resultTpl, vals)
+			}
+			return set
 		},
 	}, nil
 }

@@ -48,8 +48,12 @@ func TestCommandTableRendersEverySupportedPlatform(t *testing.T) {
 		if !strings.Contains(strings.Join(set.Start, " "), tc.needle) {
 			t.Fatalf("%s start commands %v do not use %q", tc.platform, set.Start, tc.needle)
 		}
-		if set.RemotePath == "" {
-			t.Fatalf("%s declared no remote path", tc.platform)
+		if (set.RemotePath == "") == (set.Dump == "") {
+			t.Fatalf("%s must have a capture file or a dump command: %+v", tc.platform, set)
+		}
+		// On a quiet interface only a time limit ends a capture.
+		if !strings.Contains(strings.Join(set.Start, " "), " 30") && set.StartMode != "until_interrupt" {
+			t.Fatalf("%s has no time limit: %q", tc.platform, set.Start)
 		}
 		if len(set.Cleanup) == 0 {
 			t.Fatalf("%s declared NO cleanup — a capture point could be left on a production interface", tc.platform)

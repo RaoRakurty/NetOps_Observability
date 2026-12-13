@@ -16,6 +16,7 @@ import (
 	"crypto/rand"
 	"encoding/binary"
 	"errors"
+	"io"
 	"net"
 	"strconv"
 	"sync"
@@ -206,6 +207,7 @@ func (s *Server) shell(ch ssh.Channel) {
 		return
 	}
 	var line []byte
+	running := false // a command that only Ctrl-C ends
 	buf := make([]byte, 4096)
 	for {
 		n, err := ch.Read(buf)
@@ -219,7 +221,15 @@ func (s *Server) shell(ch ssh.Channel) {
 			return
 		}
 		for _, c := range buf[:n] {
-			if c != '\r' {
+			if c == '\x03' && running {
+				running = false
+				line = line[:0]
+				if _, err := io.WriteString(ch, "^C\r\n12 packets received by filter\r\n"+s.Banner); err != nil {
+					return
+				}
+				continue
+			}
+			if c != '\r' && c != '\n' {
 				line = append(line, c)
 				continue
 			}
@@ -227,6 +237,8 @@ func (s *Server) shell(ch ssh.Channel) {
 			case "exit":
 				_, _ = ch.SendRequest("exit-status", false, make([]byte, 4)) // best-effort: the shell is ending either way
 				return
+			case "run-until-interrupt":
+				running = true
 			case "flood":
 				chunk := bytes.Repeat([]byte("x"), 32<<10)
 				for left := s.FloodBytes; left > 0; left -= len(chunk) {

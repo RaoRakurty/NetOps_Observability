@@ -95,6 +95,11 @@ const (
 	MaxKeep = 200
 	// MaxControlOutputBytes bounds what a control-plane command may print back.
 	MaxControlOutputBytes int64 = 256 << 10
+	// MaxDumpBytes bounds a capture that is read as hex text, which takes about
+	// five characters per captured byte.
+	MaxDumpBytes int64 = 48 << 20
+	// DumpTime is the extra time a capture gets to print its packets as text.
+	DumpTime = 2 * time.Minute
 	// DefaultDialTimeout bounds dial + handshake.
 	DefaultDialTimeout = 10 * time.Second
 	// StopGrace is how long past the requested duration the runtime waits before

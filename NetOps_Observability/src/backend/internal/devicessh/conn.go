@@ -51,6 +51,8 @@ var (
 	// ErrNotRun marks a command the device never started, so running it again on
 	// another connection cannot run it twice.
 	ErrNotRun = errors.New("the command was not run")
+	// ErrStatus marks a command that ran to its end and reported a failure.
+	ErrStatus = errors.New("the command reported a failure")
 )
 
 // PinCheck is the trust-on-first-use check as a pair of functions, for callers
@@ -356,10 +358,20 @@ func (c *Conn) Exec(ctx context.Context, command string, out io.Writer, opt Exec
 		return refused
 	}
 	if err != nil {
-		return fmt.Errorf("command %q failed: %w", command, err)
+		shown := fmt.Errorf("command %q failed: %w", command, err)
+		var status *ssh.ExitError
+		if errors.As(err, &status) {
+			return endedBadly{shown}
+		}
+		return shown
 	}
 	return nil
 }
+
+// endedBadly keeps the text of an error and marks it ErrStatus.
+type endedBadly struct{ error }
+
+func (e endedBadly) Unwrap() []error { return []error{e.error, ErrStatus} }
 
 // cutOff passes writes through and ends the command on the first refusal.
 type cutOff struct {

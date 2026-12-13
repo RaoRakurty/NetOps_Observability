@@ -129,6 +129,7 @@
         "pcap_start_cmd": [
           "bash timeout {secs} tcpdump -i {iface} -c {count} -s 0 -U -w /mnt/flash/{file}.pcap[ '{filter}']"
         ],
+        "pcap_start_mode": "until_done",
         "pcap_cleanup_cmd": [
           "bash rm -f /mnt/flash/{file}.pcap"
         ],

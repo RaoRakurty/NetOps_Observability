@@ -27,7 +27,9 @@ Run:  python3 -m pytest tests/test_install_converge.py -v
 
 from __future__ import annotations
 
+import os
 import re
+import socket
 import sys
 import types
 from pathlib import Path
@@ -59,6 +61,11 @@ class FakeOps:
         self.states = {k: list(v) for k, v in (states or {}).items()}
         self.log_text = logs
         self.up_calls = 0
+        self.holders = [""]  # what port_holder answers, the last one for ever
+
+    def port_holder(self, port):
+        assert port == 443
+        return self.holders.pop(0) if len(self.holders) > 1 else self.holders[0]
 
     def up(self, build_flag):
         self.up_calls += 1
@@ -290,3 +297,81 @@ def test_early_keycloak_bootstrap_starts_postgres_then_creates(tmp_path, monkeyp
     install.bootstrap_keycloak_db(tmp_path, {"DB_USER": "netops", "KEYCLOAK_DB_NAME": "keycloak"},
                                   start_postgres=True)
     assert order == ["up:up -d postgres", "wait", "sql:SELECT", "sql:CREATE"]
+
+
+# ── a host port that was free at preflight and is busy at start ──────────────
+# The line is verbatim from CI run 49099165125 (2026-12-13).
+
+PORT_BUSY = ("Error response from daemon: failed to set up container networking: driver failed "
+             "programming external connectivity on endpoint netops-nginx-1 (011d7c8e): failed to "
+             "bind host port 0.0.0.0:443/tcp: address already in use\n")
+
+
+def test_a_port_that_is_released_again_does_not_fail_the_install(tmp_path, capsys):
+    ops = FakeOps(ups=[(1, PORT_BUSY), (0, "")])
+    ops.holders = ["Docker's proxy (process 7)", "Docker's proxy (process 7)", ""]
+    run_up(tmp_path, ops)
+    out = capsys.readouterr().out
+    assert ops.up_calls == 2
+    assert "443 is in use: Docker's proxy (process 7)" in out
+
+
+def test_a_port_someone_else_keeps_fails_and_names_them(tmp_path, capsys):
+    ops = FakeOps(ups=[(1, PORT_BUSY)])
+    ops.holders = ["a process of user id 33"]
+    with pytest.raises(SystemExit):
+        run_up(tmp_path, ops)
+    out = "".join(capsys.readouterr())
+    assert ops.up_calls == 1, "started again while the port was still taken"
+    assert "host port 443 is in use: a process of user id 33" in out
+
+
+def test_a_port_that_is_never_really_free_stops_after_three_retries(tmp_path, capsys):
+    ops = FakeOps(ups=[(1, PORT_BUSY)])
+    with pytest.raises(SystemExit):
+        run_up(tmp_path, ops)
+    assert ops.up_calls == 4
+    assert "already in use" in "".join(capsys.readouterr())
+
+
+def _proc(tmp_path, tcp, tcp6=None, cmdlines=None):
+    head = "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n"
+    (tmp_path / "net").mkdir()
+    (tmp_path / "net" / "tcp").write_text(head + tcp)
+    if tcp6 is not None:
+        (tmp_path / "net" / "tcp6").write_text(head + tcp6)
+    for pid, argv in (cmdlines or {}).items():
+        (tmp_path / str(pid)).mkdir()
+        (tmp_path / str(pid) / "cmdline").write_bytes("\0".join(argv).encode() + b"\0")
+    return tmp_path
+
+
+def _row(addr, state, uid=0):
+    return f"   0: {addr} 00000000:0000 {state} 00000000:00000000 00:00000000 00000000  {uid}        0 12345 1\n"
+
+
+def test_port_holder_reads_who_listens(tmp_path):
+    # 01BB = 443. An open connection (01) on it is not a listener.
+    (tmp_path / "a").mkdir()
+    free = _proc(tmp_path / "a", _row("0100007F:01BB", "01") + _row("00000000:0050", "0A"))
+    assert install._port_holder(443, free) == ""
+    (tmp_path / "b").mkdir()
+    other = _proc(tmp_path / "b", "", _row("00000000000000000000000000000000:01BB", "0A", 33))
+    assert "user id 33" in install._port_holder(443, other)
+    (tmp_path / "c").mkdir()
+    proxy = _proc(tmp_path / "c", _row("00000000:01BB", "0A"), cmdlines={
+        8: ["/usr/bin/docker-proxy", "-proto", "tcp", "-host-port", "4430", "-container-ip", "10.9.9.9"],
+        9: ["/usr/bin/docker-proxy", "-proto", "tcp", "-host-port", "443", "-container-ip", "172.18.0.9"]})
+    got = install._port_holder(443, proxy)
+    assert "process 9" in got and "172.18.0.9" in got
+
+
+def test_port_holder_sees_a_real_listener():
+    with socket.create_server(("127.0.0.1", 0)) as srv:
+        port = srv.getsockname()[1]
+        assert f"user id {os.getuid()}" in install._port_holder(port)
+    assert install._port_holder(port) == ""
+
+
+def test_port_holder_says_when_it_cannot_tell(tmp_path):
+    assert "could not be read" in install._port_holder(443, tmp_path)
