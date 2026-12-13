@@ -239,7 +239,7 @@ func (c *Conn) Close() {
 func (c *Conn) Alive(ctx context.Context) bool {
 	defer context.AfterFunc(ctx, c.Close)()
 	// Any reply will do: a device that does not know the request refuses it.
-	_, _, err := c.client.SendRequest("keepalive@openssh.com", true, nil)
+	_, _, err := c.client.SendRequest("keepalive@openssh.com", true, nil) // best-effort: only whether there was a reply matters, not which
 	if err != nil {
 		c.Close()
 	}
