@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"netops/backend/internal/audit"
 	"netops/backend/reports"
 
 	"netops/backend/internal/httppage"
@@ -137,6 +138,8 @@ func (s *server) handleReportExecutionByID(w http.ResponseWriter, r *http.Reques
 			writeError(w, http.StatusNotFound, errors.New("artifact unavailable"))
 			return
 		}
+		audit.SetNote(r.Context(), audit.Note{Document: true, Detail: map[string]any{
+			"action": "report.download", "execution_id": id, "format": ref.Format, "owner_tenant": rec.TenantID}})
 		ct := art.ContentType
 		if ct == "" {
 			ct = "application/octet-stream"

@@ -412,11 +412,16 @@ func TestTheDeviceFetchIsAuditedSeparatelyFromTheStart(t *testing.T) {
 		t.Fatalf("the fetch audit does not record how wide the capture was: %+v", runtime[0])
 	}
 
-	// A capture that FAILED never emits a fetch audit — no payload moved.
+	// A capture that FAILED never emits a fetch audit — no payload moved. It
+	// emits its own record, naming who asked (owner 2026-12-13).
+	var failed []map[string]any
 	fx2 := newFixture(t, func(d *Deps) {
-		d.AuditRuntime = func(_, _, action string, _ map[string]any) {
+		d.AuditRuntime = func(tenant, device, action string, detail map[string]any) {
 			if action == "pcap_capture_fetched" {
 				t.Errorf("a FAILED capture claimed payload had left the device")
+			}
+			if action == ActionFailed && tenant == "acme" && device == "acme-core" {
+				failed = append(failed, detail)
 			}
 		}
 	})
@@ -424,6 +429,9 @@ func TestTheDeviceFetchIsAuditedSeparatelyFromTheStart(t *testing.T) {
 	if _, err := fx2.mgr.Start(context.Background(), fx2.principal, fx2.devices["acme-core"],
 		StartRequest{Interface: "Ethernet1/1", DurationSec: 1}, "a@acme"); err != nil {
 		t.Fatal(err)
+	}
+	if len(failed) != 1 || failed[0]["actor"] != "a@acme" || failed[0]["interface"] != "Ethernet1/1" || failed[0]["reason"] == "" {
+		t.Fatalf("a failed capture must be recorded once, with who asked and why it failed: %+v", failed)
 	}
 }
 

@@ -135,6 +135,22 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
   dropped, for up to five minutes after the rise. If that cannot be read, the rise still alarms and
   says it could not be checked. Proof: `tests/test_watchdog_doc_rejects.py`.
 
+#### Audit log — it covers what a signed-in person does, and names them (owner, 2026-12-13)
+- **Documents.** The audit middleware records any successful `GET` answered with an attachment, so a
+  new download is covered without instrumenting it (`DOWNLOAD`). RCA reports, report artifacts and
+  emailed report links served inline say so through `audit.SetNote`; handlers with a fuller record of
+  their own call `audit.MarkRecorded`, which can never hide a change or a refusal.
+- **Sign-in.** A refused password, MFA, LDAP or TACACS+ sign-in carries the reason and the account, only
+  when the account exists; typed text is never stored. Refused SSO gets a record. Sign-out names the
+  person and is no longer marked `deny`.
+- **Grafana and NetBox.** nginx passes the page being opened to the gate (`X-Original-URI`), which
+  records page loads only, once a minute per person and tool.
+- **Packet capture.** A failed capture is recorded with who asked; start and diagnostics records say which
+  saved device login was used.
+- **Names.** `/api/audit` adds `actor_name`, `account` and `account_name`, resolved inside the event's own
+  tenant. The stored row keeps the permanent id.
+
+
 #### Device logins — one login set in the product for every SSH feature (owner 2026-12-07, 2026-12-13)
 - **Administration → Discovery → Device Logins.** Config backup and sync, protocol diagnostics, TAC
   collect, the Iris state battery, packet capture, advisory show checks and the OS probe resolve their

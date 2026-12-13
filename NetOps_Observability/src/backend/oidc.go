@@ -339,6 +339,7 @@ func (s *server) handleSSOCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.logBindingSync(user, "oidc") // PBAC Phase A: mirror the provisioned identity
+	noteSignIn(r, user, true, "")  // names the account if a gate below refuses it
 	if user.Status == "disabled" {
 		s.ssoFail(w, r, "account disabled")
 		return
@@ -452,6 +453,7 @@ func (s *server) completeElevationSSO(w http.ResponseWriter, r *http.Request, p 
 	// pointing at a locally-managed account, so this can only fire on a corrupt
 	// index — and it must still refuse. The local password and its MFA enrolment
 	// are what protect that record.
+	noteSignIn(r, user, true, "") // names the account if a gate below refuses it
 	if isLocalAccount(user.AuthSource) {
 		logWarn("auth", "elevation login refused — account is managed locally", map[string]any{"user": user.ID, "provider": pol.Provider})
 		s.ssoFail(w, r, "this account is managed locally; sign in with your local password")
@@ -525,6 +527,7 @@ func (s *server) completeElevationSSO(w http.ResponseWriter, r *http.Request, p 
 
 func (s *server) ssoFail(w http.ResponseWriter, r *http.Request, msg string) {
 	logInfo("auth", "sso login failed", map[string]any{"reason": msg})
+	s.auditSSORefusal(r, msg)
 	frag := url.Values{}
 	frag.Set("sso_error", msg)
 	http.Redirect(w, r, s.ssoPostLoginPath(r, s.oidcProvider())+"#"+frag.Encode(), http.StatusFound)

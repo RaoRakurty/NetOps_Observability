@@ -193,12 +193,14 @@ func (s *server) handleMFALogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u, ok := s.users.Get(claims.Sub)
+	noteSignIn(r, u, ok, "account_unavailable")
 	if !ok || u.Status == "disabled" || !u.MFAEnabled {
 		writeError(w, http.StatusUnauthorized, errors.New("account unavailable"))
 		return
 	}
 	secret, err := s.openMFA(u.ID, u.MFASecret)
 	if err != nil || !totp.Verify(secret, req.Code) {
+		noteSignIn(r, u, true, "wrong_code")
 		// Count the failure against the account's lockout policy. An UNCOUNTED
 		// failure is an unlimited guess (F-25), so a saturated throttle refuses the
 		// attempt instead. Same wording as the password path — never reveal whether
@@ -216,6 +218,7 @@ func (s *server) handleMFALogin(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnauthorized, errors.New("invalid authentication code"))
 		return
 	}
+	noteSignIn(r, u, true, "")
 	s.loginThrottle.Success(u.ID) // full sign-in succeeded — clear the counter
 	s.issueSession(w, r, u)
 }

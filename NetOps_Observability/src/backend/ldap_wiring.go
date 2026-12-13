@@ -95,6 +95,7 @@ func (s *server) handleLDAPLogin(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		// Generic message: don't leak whether the username exists.
 		logInfo("auth", "ldap login failed", map[string]any{"user": req.Username, "reason": err.Error()})
+		noteSignIn(r, User{}, false, "directory_refused")
 		writeError(w, http.StatusUnauthorized, errors.New("invalid username or password"))
 		return
 	}

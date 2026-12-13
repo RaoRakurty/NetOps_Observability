@@ -1,14 +1,14 @@
 ---
 title: Read the audit log
 sidebar_label: Audit log
-description: Find who changed what, who was refused, and prove that a permission change took effect.
+description: Find who changed what, who downloaded what, who was refused, and prove that a permission change took effect.
 page_type: task
 sidebar_position: 7
 ---
 
 # Read the audit log {#the-audit-log}
 
-The audit log is the scoped, append-only trail of every mutating request and every denial. It answers three questions: who changed this, who tried and was refused, and did the change I made actually take effect.
+The audit log is the scoped, append-only trail of every change, every document handed out and every denial. It answers four questions: who changed this, who took a copy of it, who tried and was refused, and did the change I made actually take effect.
 
 ## Before you begin
 
@@ -26,9 +26,10 @@ The audit log is the scoped, append-only trail of every mutating request and eve
    | Column | What it holds |
    | --- | --- |
    | **Time** | When the request completed. |
-   | **Actor** | The username, or `apikey:<id>` for a machine client. Blank for an unauthenticated request. |
+   | **Actor** | The person's name, or `apikey:<id>` for a machine client. Hover to see the permanent account id. A refused sign-in reads **Not signed in (tried *account*)**, because nobody was signed in. A background step of a packet capture reads `system:packet-capture for` the person who asked. |
    | **Tenant** | The actor's tenant, or `platform` when the actor was acting cross-tenant. |
    | **Action** | The method and the API path, for example `POST /api/devices`. |
+   | **Details** | What happened in words, when the record knows more than its path: the file, the device and interface, why a sign-in was refused, which saved device login was used. |
    | **Status** | The HTTP status the request returned. |
    | **Decision** | `allow`, `deny` or `error`. |
    | **From** | The source address. |
@@ -83,7 +84,10 @@ Capture happens at one chokepoint in the request path, after authentication, so 
 
 - **Every mutating request.** Anything that is not `GET`, `HEAD` or `OPTIONS`.
 - **Every denial**, including denied `GET` requests, because probing is what a denial trail is for.
-- **Not successful reads.** A `GET` that succeeds is not recorded. The volume would bury the events that matter.
+- **Every document handed out.** A file download, an RCA report opened as a document, a scheduled report, and a report opened from an emailed link are recorded with method `DOWNLOAD`. An emailed link names no person, because whoever holds it can open it.
+- **Sign-ins, sign-outs and refused sign-ins.** A refused sign-in records the account it was for and the reason. A name that matches no account is recorded only as "no such account": the text itself is never stored, because people type passwords into the name box. Refused single sign-on is recorded as `LOGIN /login.sso`.
+- **Grafana, NetBox and the raw log console being opened**, with method `CONSOLE`, at most once a minute per person. What is done inside them is not in this log. NetBox runs under one shared administrator account, so its own change log cannot name the person either.
+- **Not page views.** A `GET` that only fills a page is not recorded. The volume would bury the events that matter.
 - **Not reads of the trail itself**, so the log does not record its own paging.
 
 `decision` is derived from the status: `401`, `403` and `404` are `deny`, any other status at or above 400 is `error`, and everything else is `allow`.
@@ -95,7 +99,7 @@ A path that carries a capability token is masked before it is stored. A denied r
 Some reads are recorded even though they succeed, because the read itself is the sensitive act. Those events carry `detail.sensitive: true` and are written by the module rather than by the middleware:
 
 - Protocol diagnostics collection and export.
-- Packet capture start, fetch and download.
+- Packet capture start, fetch, download and delete, and a capture that failed. The start says which saved device login was used: the tenant's, the platform default or the support login. The login itself is never recorded.
 - Configuration backup fetch and diff, which also set `redacted: true`.
 
 The unseal path adds its own record with a fuller detail block. See [Review sensitive-data access](/administration/sensitive-data-access).

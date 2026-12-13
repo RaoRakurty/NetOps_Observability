@@ -11,11 +11,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"mime"
 	"net"
 	"net/http"
 	"netops/backend/internal/audit"
 	"netops/backend/internal/changeledger"
 	"netops/backend/internal/platformdb"
+	"netops/backend/internal/tenantlocator"
 	"os"
 	"sort"
 	"strconv"
@@ -114,9 +116,31 @@ func auditDecision(status int) string {
 	}
 }
 
-// withAudit records every mutating API request and every denial. Reads must run
-// AFTER withAuth so the principal is in context. GET reads that succeed are not
-// recorded (too noisy); GET denials are (probing).
+// auditAttachment returns the file name of a response sent as an attachment.
+func auditAttachment(h http.Header) (string, bool) {
+	disposition, params, err := mime.ParseMediaType(h.Get("Content-Disposition"))
+	if err != nil || disposition != "attachment" {
+		return "", false
+	}
+	return params["filename"], true
+}
+
+// auditedPath: the API, plus the per-tenant SSO doors, which live outside /api/.
+func auditedPath(p string) bool {
+	if strings.HasPrefix(p, "/api/") {
+		return true
+	}
+	_, _, _, _, ok := tenantlocator.ParseCallbackPath(p)
+	return ok
+}
+
+// withAudit records every mutating API request, every denial and every document
+// handed out (owner 2026-12-13: the trail covers what a signed-in person does).
+// Reads must run AFTER withAuth so the principal is in context. A GET that only
+// feeds a page is not recorded (too noisy); GET denials are (probing). A
+// download is recognised by its attachment header, so a new one is recorded
+// without anyone remembering to; a handler whose own record says more calls
+// audit.MarkRecorded, and one that serves a document inline sets Note.Document.
 func (s *server) withAudit(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
@@ -124,15 +148,25 @@ func (s *server) withAudit(next http.Handler) http.Handler {
 		// (changeledger.SetTarget); the change ledger records only mutations
 		// whose target is known.
 		slotCtx, slot := changeledger.WithTargetSlot(r.Context())
+		slotCtx, noteSlot := audit.WithNoteSlot(slotCtx)
 		next.ServeHTTP(rec, r.WithContext(slotCtx))
 
-		if s.audit == nil || !strings.HasPrefix(r.URL.Path, "/api/") {
+		if s.audit == nil || !auditedPath(r.URL.Path) {
 			return
 		}
+		note, recorded := noteSlot.Read()
 		mutating := r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodOptions
 		denied := auditDecision(rec.status) == "deny"
+		method, detail := r.Method, note.Detail
 		if !mutating && !denied {
-			return // successful reads are not worth recording
+			file, attached := auditAttachment(rec.Header())
+			if recorded || rec.status >= http.StatusMultipleChoices || (!attached && !note.Document) {
+				return // page data, or a download its handler already recorded
+			}
+			method = audit.MethodDownload
+			if detail == nil {
+				detail = map[string]any{"action": "download", "file": file}
+			}
 		}
 		// Log search is a read that happens to POST, and its handler writes the
 		// record that matters, with the query and the row count (auditLogSearch).
@@ -147,6 +181,9 @@ func (s *server) withAudit(next http.Handler) http.Handler {
 		}
 		claims, _ := userFrom(r.Context())
 		tenant, cross := principalTenant(claims)
+		if claims.Sub == "" && note.Tenant != "" {
+			tenant, cross = normTenant(note.Tenant), false
+		}
 		// The ELEVATED grant in force, if any (elevation providers, 2026-09-07).
 		// Recorded on every row so the trail answers "what did that JIT grant
 		// actually do" by filtering on one id, instead of correlating
@@ -165,7 +202,7 @@ func (s *server) withAudit(next http.Handler) http.Handler {
 			Cross:     cross,
 			BindingID: bindingID,
 			SessionID: claims.Sid,
-			Method:    r.Method,
+			Method:    method,
 			// Masked: a DENIED request on a capability-link route still carries
 			// the token in its path, and this trail is persisted to Postgres and
 			// readable by admins. A forged-or-expired token is exactly what an
@@ -175,6 +212,7 @@ func (s *server) withAudit(next http.Handler) http.Handler {
 			Status:   rec.status,
 			Decision: auditDecision(rec.status),
 			Remote:   auditClientIP(r),
+			Detail:   detail,
 		})
 		s.auditToChangeLedger(r, claims.Sub, tenant, cross, rec.status, slot)
 	})
@@ -401,7 +439,7 @@ func (s *server) handleAudit(w http.ResponseWriter, r *http.Request) {
 	}
 	total := s.auditScopedCount(claims, q)
 	httppage.LogTruncated("/api/audit", page, len(events), total)
-	httppage.Write(w, "audit", events, page, len(events), total)
+	httppage.Write(w, "audit", s.auditNamed(claims, events), page, len(events), total)
 }
 
 // ── audit → signal-spine bridge (item 121: audit as an event-feed source) ────
@@ -504,7 +542,7 @@ func auditSignalWorthy(e AuditEvent) bool {
 		return false
 	}
 	switch e.Method {
-	case http.MethodGet, http.MethodHead, http.MethodOptions, auditMethodLogRead, auditMethodConsole:
+	case http.MethodGet, http.MethodHead, http.MethodOptions, auditMethodLogRead, auditMethodConsole, audit.MethodDownload, audit.MethodLogin:
 		return false
 	}
 	return !strings.HasPrefix(e.Path, auditInternalPrefix)
@@ -596,4 +634,160 @@ func uuidV5(name string) string {
 	u[6] = (u[6] & 0x0f) | 0x50 // version 5
 	u[8] = (u[8] & 0x3f) | 0x80 // RFC 4122 variant
 	return fmt.Sprintf("%x-%x-%x-%x-%x", u[0:4], u[4:6], u[6:8], u[8:10], u[10:16])
+}
+
+// auditRow is an audit event as the API serves it: the stored event plus the
+// names of the accounts it mentions. Newer local accounts and every SSO account
+// are recorded by an opaque principal id, which names nobody to a reader. The
+// stored row keeps only the id, which never changes; the name is resolved here.
+type auditRow struct {
+	AuditEvent
+	ActorName string `json:"actor_name,omitempty"`
+	// Account is the person a record is about when that is not the actor: the
+	// account a refused sign-in was for, or who asked for a background capture.
+	Account     string `json:"account,omitempty"`
+	AccountName string `json:"account_name,omitempty"`
+}
+
+// auditNamed resolves names inside the event's own tenant only: an event never
+// teaches a reader the name of an account of another tenant (§3a). The platform
+// owner's cross view names everyone. The caller is an administrator already
+// (requireAdmin), which is the role the username gate lets see names.
+func (s *server) auditNamed(claims jwtClaims, events []AuditEvent) []auditRow {
+	_, cross := principalTenant(claims)
+	type key struct{ id, tenant string }
+	seen := map[key]string{}
+	name := func(id, tenant string) string {
+		if id == "" || s.users == nil {
+			return ""
+		}
+		k := key{id, normTenant(tenant)}
+		if n, ok := seen[k]; ok {
+			return n
+		}
+		n := ""
+		if u, ok := s.users.Get(id); ok && (cross || normTenant(u.TenantID) == k.tenant) {
+			n = accountDisplayName(u)
+		}
+		seen[k] = n
+		return n
+	}
+	out := make([]auditRow, 0, len(events))
+	for _, e := range events {
+		row := auditRow{AuditEvent: e, ActorName: name(e.Actor, e.Tenant)}
+		for _, k := range []string{"account", "actor"} {
+			if id := asStr(e.Detail[k]); id != "" && id != e.Actor {
+				row.Account, row.AccountName = id, name(id, e.Tenant)
+				break
+			}
+		}
+		out = append(out, row)
+	}
+	return out
+}
+
+// accountDisplayName is the name a person recognises, or "" when the account
+// has none. A federated account's username is its opaque id and is never shown.
+func accountDisplayName(u User) string {
+	if n := strings.TrimSpace(u.DisplayName); n != "" {
+		return n
+	}
+	if u.Username != "" && u.Username != u.ID {
+		return u.Username
+	}
+	return strings.TrimSpace(u.Email)
+}
+
+// noteSignIn tells the trail which ACCOUNT a sign-in attempt was for. Only an
+// account that exists is ever named: people type passwords into the name box,
+// so an unknown name is recorded as exactly that and its text is dropped.
+// The response is unchanged, so the trail (administrators only, in the
+// account's own tenant) is not an account-existence oracle.
+func noteSignIn(r *http.Request, u User, found bool, reason string) {
+	detail := map[string]any{"action": "login"}
+	if reason != "" {
+		detail["action"], detail["reason"] = "login.refused", reason
+	}
+	n := audit.Note{Detail: detail}
+	if found {
+		detail["account"] = u.ID
+		n.Tenant = u.TenantID
+		if n.Tenant == "" {
+			n.Tenant = TenantGlobal
+		}
+	}
+	audit.SetNote(r.Context(), n)
+}
+
+// ssoRefusalReason maps a refusal to one of a closed set of words. The message
+// itself can carry text the identity provider, or anyone who can open the
+// callback URL, chose; that text is never stored.
+func ssoRefusalReason(msg string) string {
+	for _, k := range []struct{ prefix, reason string }{
+		{"invalid SSO state", "invalid_state"},
+		{"missing authorization code", "missing_code"},
+		{"token exchange failed", "token_exchange_failed"},
+		{"id token", "id_token_rejected"},
+		{"multi-factor authentication is required", "mfa_required"},
+		{"account disabled", "account_disabled"},
+		{"this account is managed locally", "local_account"},
+	} {
+		if strings.HasPrefix(msg, k.prefix) {
+			return k.reason
+		}
+	}
+	return "refused"
+}
+
+// auditSSORefusal records a refused single sign-on. The browser is redirected,
+// not answered with a 401, so the middleware cannot tell it from a success.
+func (s *server) auditSSORefusal(r *http.Request, msg string) {
+	if s.audit == nil {
+		return
+	}
+	note := audit.NoteFrom(r.Context())
+	detail := map[string]any{"action": "login.refused", "source": "sso", "reason": ssoRefusalReason(msg)}
+	if id := asStr(note.Detail["account"]); id != "" {
+		detail["account"] = id
+	}
+	s.audit.Record(AuditEvent{
+		Tenant: normTenant(note.Tenant), Method: audit.MethodLogin, Path: "/login.sso",
+		Status: http.StatusUnauthorized, Decision: "deny", Remote: auditClientIP(r), Detail: detail,
+	})
+}
+
+// auditConsoleOpened records that the platform owner opened an embedded tool
+// that the Correlix API cannot see into. The gate runs for every file such a
+// page loads, so only a page load counts (Sec-Fetch-Dest, sent by every current
+// browser), at most once a minute per person and tool.
+func (s *server) auditConsoleOpened(r *http.Request, claims jwtClaims, path, action string) {
+	if s.audit == nil || s.exportLimiter == nil {
+		return
+	}
+	switch r.Header.Get("Sec-Fetch-Dest") {
+	case "", "document", "iframe":
+	default:
+		return
+	}
+	if !s.exportLimiter.AllowN("console:"+path+":"+claims.Sub, 1) {
+		return
+	}
+	s.audit.Record(AuditEvent{
+		Actor: claims.Sub, Tenant: TenantGlobal, Cross: true, SessionID: claims.Sid,
+		Method: auditMethodConsole, Path: path, Status: http.StatusOK, Decision: "allow",
+		Remote: auditClientIP(r), Detail: map[string]any{"action": action},
+	})
+}
+
+// auditedConsole names the embedded tool a gate check is for. nginx sets the
+// header from the request line of the page being opened; only these two values
+// mean anything, so nothing a caller sends is ever stored.
+func auditedConsole(originalURI string) (path, action string, ok bool) {
+	switch {
+	case strings.HasPrefix(originalURI, "/grafana/"):
+		return "/grafana", "grafana.opened", true
+	case strings.HasPrefix(originalURI, "/netbox/"):
+		return "/netbox", "netbox.opened", true
+	}
+	return "", "", false
 }

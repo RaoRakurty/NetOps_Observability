@@ -161,6 +161,9 @@ type Deps struct {
 	// "payload moved off this device at this instant" is exactly the audit
 	// question a capture has to be able to answer. Optional.
 	AuditRuntime func(tenant, deviceID, action string, detail map[string]any)
+	// LoginSource says which saved device login a capture signs in with (a label,
+	// never the login). Optional; the records omit it when nil.
+	LoginSource func(dev Device) string
 	// WriteJSON / WriteError are the platform's response writers. Required.
 	WriteJSON  func(w http.ResponseWriter, status int, body any)
 	WriteError func(w http.ResponseWriter, status int, err error)
@@ -534,6 +537,9 @@ func terminalCtx(ctx context.Context) (context.Context, context.CancelFunc) {
 	return context.WithTimeout(context.WithoutCancel(ctx), TerminalWriteTimeout)
 }
 
+// ActionFailed is the audit action of a capture that started and then failed.
+const ActionFailed = "pcap_capture_failed"
+
 // fail stamps the failure on the row. A failed capture is STORED, not discarded:
 // "we tried and could not" is what the operator needs to see (§10).
 func (m *Manager) fail(ctx context.Context, scope Principal, rec Capture, cause error) {
@@ -550,6 +556,11 @@ func (m *Manager) fail(ctx context.Context, scope Principal, rec Capture, cause 
 	}
 	m.deps.LogWarn("packet capture failed", map[string]any{
 		"device": rec.DeviceID, "capture": rec.ID, "error": rec.Error})
+	if m.deps.AuditRuntime != nil {
+		m.deps.AuditRuntime(NormTenant(rec.TenantID), rec.DeviceID, ActionFailed, map[string]any{
+			"capture": rec.ID, "interface": rec.Interface, "actor": rec.Actor, "reason": rec.Error,
+		})
+	}
 	m.deps.Metrics.RecordRun(OutcomeFailed)
 	// Prune here too. Retention otherwise only runs on the success path, so a
 	// device that never answers would grow its register by a row per attempt
