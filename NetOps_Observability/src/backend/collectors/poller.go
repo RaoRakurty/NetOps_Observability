@@ -332,11 +332,11 @@ func sshBannerProbe(ctx context.Context, addr string, _ Target) error {
 	}
 	defer c.Close()
 
-	if dl, ok := ctx.Deadline(); ok {
-		_ = c.SetReadDeadline(dl) // best-effort: a failed deadline set surfaces as a read/write error
-	} else {
-		_ = c.SetReadDeadline(time.Now().Add(3 * time.Second)) // best-effort: a failed deadline set surfaces as a read/write error
+	dl, ok := ctx.Deadline()
+	if !ok {
+		dl = time.Now().Add(3 * time.Second)
 	}
+	_ = c.SetDeadline(dl) // best-effort: a failed deadline set surfaces as a read/write error
 
 	// The identification string is CRLF-terminated and capped at 255 bytes
 	// (RFC 4253). Read a bounded chunk and look for the "SSH-" prefix; servers
@@ -348,10 +348,38 @@ func sshBannerProbe(ctx context.Context, addr string, _ Target) error {
 	}
 	for _, line := range strings.Split(string(buf[:n]), "\n") {
 		if strings.HasPrefix(strings.TrimSpace(line), "SSH-") {
+			sshLeave(c, dl)
 			return nil // a real SSH/NETCONF transport answered
 		}
 	}
 	return fmt.Errorf("no SSH identification banner from %s", addr)
+}
+
+// sshIdent is the client half of the identification exchange (RFC 4253 §4.2).
+const sshIdent = "SSH-2.0-Correlix_reachability_check\r\n"
+
+// sshLeave ends a banner probe the way a client that changed its mind does. A
+// client that hangs up without identifying itself is logged by the device as an
+// ERROR ("kex_exchange_identification: Connection closed by remote host"), one
+// per device per poll: 180 of one vEdge's 969 error lines in six hours, and
+// error lines are what a log burst is scored on.
+//
+// So the probe identifies itself, stops sending, and reads what the server has
+// to say before closing: closing over unread data sends a reset, which is logged
+// too. Best-effort: the probe already has its answer, so nothing here can fail it.
+func sshLeave(c net.Conn, deadline time.Time) {
+	if soon := time.Now().Add(time.Second); soon.Before(deadline) {
+		_ = c.SetDeadline(soon) // best-effort: the caller's deadline still bounds it
+	}
+	if _, err := c.Write([]byte(sshIdent)); err != nil {
+		return
+	}
+	if half, ok := c.(interface{ CloseWrite() error }); ok {
+		if err := half.CloseWrite(); err != nil {
+			return
+		}
+	}
+	_, _ = io.Copy(io.Discard, io.LimitReader(c, 64<<10)) // best-effort: drained only so the close is clean
 }
 
 // snmpProbe does a real SNMP GET of sysUpTime to prove reachability, using the
