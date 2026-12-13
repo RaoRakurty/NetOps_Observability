@@ -23,7 +23,11 @@ vEdges, one finding each every 7 s, about 41,000 a day). Three rules replace it:
    bursts.
 2. A BURST IS RELATIVE TO THE DEVICE (`open_level`). A window opens an episode
    at ``max(threshold, OPEN_RATIO × usual)``, where `usual` is that host's own
-   smoothed points per window. An unknown host has no usual level, so the plain
+   BUSIEST window of the last ``PEAK_S``, smoothed. Peaks are compared with
+   peaks: many devices log in spikes (a poll every few minutes), and measured
+   against a mean such a device crosses the close level every few minutes for
+   ever, so its episode never ends (the lab vEdges, 2026-12-13: mean 34 points a
+   minute, peaks of 168). An unknown host has no usual level, so the plain
    threshold applies and a real storm is caught from its first seconds.
 3. ONE EPISODE, WITH HYSTERESIS. It closes after ``QUIET_S`` below HALF the open
    level. In between, one "still going" row an hour.
@@ -52,6 +56,10 @@ BIN_S: Final = 5.0
 OPEN_RATIO: Final = 3.0
 CLOSE_FRACTION: Final = 0.5
 QUIET_S: Final = 600.0
+#: How far back the busiest window is looked for. Equal to QUIET_S on purpose: an
+#: episode closes when no window in QUIET_S reached the close level, so the level
+#: has to come from the busiest window of an equally long stretch.
+PEAK_S: Final = QUIET_S
 CONTINUE_EVERY_S: Final = 3600.0
 LEARN_TAU_S: Final = 3600.0
 LEARN_OPEN_TAU_S: Final = 7200.0
@@ -116,7 +124,8 @@ class HostState:
     tracked_since: float
     last_line: float = 0.0
     bins: list[_Bin] = field(default_factory=list)
-    usual: float = 0.0        # smoothed points per window
+    peaks: list[tuple[int, int]] = field(default_factory=list)  # (minute, busiest window)
+    usual: float = 0.0        # smoothed busiest window of the last PEAK_S
     learned_s: float = 0.0    # seconds of evidence behind `usual`
     learned_at: float = 0.0
     episode: Episode | None = None
@@ -148,14 +157,29 @@ def _window(st: HostState, now: float) -> tuple[int, int, int]:
     return points, lines, worst
 
 
+def _busiest(st: HostState, now: float, points: int) -> int:
+    """The busiest window of the last PEAK_S, counting `points` as the newest one.
+    One entry a minute, so at most ``PEAK_S / WINDOW_S + 1`` are held."""
+    minute = int(now // WINDOW_S)
+    oldest = minute - int(PEAK_S // WINDOW_S)
+    # The upper bound drops entries a backwards clock step left in the future.
+    st.peaks = [p for p in st.peaks if oldest <= p[0] <= minute]
+    if st.peaks and st.peaks[-1][0] == minute:
+        st.peaks[-1] = (minute, max(st.peaks[-1][1], points))
+    else:
+        st.peaks.append((minute, points))
+    return max(p[1] for p in st.peaks)
+
+
 def _learn(st: HostState, now: float, points: int) -> None:
-    """Move the usual level towards the current window, by elapsed time."""
+    """Move the usual level towards the busiest recent window, by elapsed time."""
     dt = min(max(now - st.learned_at, 0.0), LEARN_STEP_MAX_S)
     if dt < BIN_S and st.learned_at:
         return
     st.learned_at = now
     if now - st.tracked_since < WINDOW_S:
         return                # the window is still filling: it would read too low
+    busiest = _busiest(st, now, points)
     if st.episode is not None:
         alpha = 1.0 - math.exp(-dt / LEARN_OPEN_TAU_S)
     elif st.learned_s == 0:
@@ -167,7 +191,7 @@ def _learn(st: HostState, now: float, points: int) -> None:
     else:
         st.learned_s = min(st.learned_s + dt, LEARN_TAU_S)
         alpha = dt / st.learned_s
-    st.usual += alpha * (points - st.usual)
+    st.usual += alpha * (busiest - st.usual)
 
 
 def open_level(st: HostState, threshold: float) -> float:
@@ -302,7 +326,7 @@ _NOT_COUNTED: Final = ("Routine management sessions (SNMP, NETCONF and SSH login
 def _opened(st: HostState, ep: Episode, tenant: str, host: str, points: int, lines: int,
             level: float) -> Finding:
     labels = _labels(ep, tenant, host, PHASE_OPEN, ep.reported, lines)
-    usual = (f"This device usually scores about {round(st.usual):,}"
+    usual = (f"This device usually reaches about {round(st.usual):,} in its busiest minutes"
              if st.usual >= 1.0
              else "Correlix has not yet learned a usual level for this device")
     return Finding(

@@ -181,7 +181,9 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
   minute and the duration. It ends after 10 minutes below half the open level; a 30 s sweep in its
   own task closes hosts that went silent, and judges nothing while the consumer is down or behind.
 - **Relative to the device.** The open level is `max(30, 3 × usual)`, where usual is that host's own
-  smoothed level. No usual level is known at first sight, so a real storm is still caught at 30.
+  busiest minute of the last ten, smoothed. The first version used the mean, and on the lab the four
+  vEdges never settled: they log in spikes (mean 34 points a minute, peaks of 168), so a spike
+  crossed the close level every few minutes and the episode stayed open for ever (2026-12-13). No usual level is known at first sight, so a real storm is still caught at 30.
 - **Routine management sessions score 0** at info and notice (`event_category=management_audit`,
   stamped by the vendor packs). Refusals are `security_audit` and always count.
 - **Bounded.** A host holds at most 13 five-second bins whatever its line rate; `CORR_MAX_SYSLOG_HOSTS`
