@@ -1270,16 +1270,64 @@ if [ -n "$os_cid" ]; then
   # against the previous run so a standing historical total does not alarm
   # forever; a reset (OpenSearch restart) yields a negative delta and is
   # ignored.
+  #
+  # 2026-12-13: the counter is NECESSARY, not sufficient. doc_status.4xx also
+  # counts OpenSearch's own index housekeeping. Measured: every 20 minutes ISM
+  # deletes the config documents of 10 indices it does not manage; they do not
+  # exist, each delete is a 404, and this check pushed "permanent loss: 10
+  # documents" on a healthy cluster, every time. A rise is therefore confirmed with the same
+  # second signal as the in-stack rule OpenSearchDocumentsRejected: a Vector
+  # OpenSearch sink reporting documents it had to drop. The two are scraped at
+  # different moments, so a rise stays open for REJ_CONFIRM_S before it is put
+  # down to housekeeping. When the second signal cannot be read, the rise alarms
+  # on its own: a blind check must not read as a quiet one (§16.1).
   # ---------------------------------------------------------------------------
   REJ_STATE="${WATCHDOG_REJECTS:-$SCRIPT_DIR/.stack-watchdog.rejects}"
+  REJ_CONFIRM_S=300
+  # Vector creates the discard series at the FIRST discard, so on a healthy stack
+  # it does not exist. Hence `or 0 * count(sent)`: zero when the sinks are being
+  # scraped, empty (= cannot tell) when they are not. And hence increase_pure,
+  # which counts a new series from 0; increase() can read a first burst as 0.
+  # sum(increase_pure(vector_component_discarded_events_total{component_id=~"opensearch.*",intentional="false"}[10m])) or 0 * count(vector_component_sent_events_total{component_id=~"opensearch.*"})
+  rej_drop_q='sum%28increase_pure%28vector_component_discarded_events_total%7Bcomponent_id%3D~%22opensearch.%2A%22%2Cintentional%3D%22false%22%7D%5B10m%5D%29%29%20or%200%20%2A%20count%28vector_component_sent_events_total%7Bcomponent_id%3D~%22opensearch.%2A%22%7D%29'
   rej_now=$(os_fetch svc_aggregator "$OS_MON_PW" "/_nodes/stats/indices/indexing" |
     tr ',' '\n' | grep -oE '"4xx"[[:space:]]*:[[:space:]]*[0-9]+' | grep -oE '[0-9]+$' | head -1)
   if [ -n "${rej_now:-}" ]; then
-    rej_prev=$(cat "$REJ_STATE" 2>/dev/null || echo "")
-    if [ -n "$rej_prev" ] && [ "$rej_now" -gt "$rej_prev" ]; then
-      problems+=("OpenSearch REJECTED $(( rej_now - rej_prev )) documents since last check — permanent loss (mapping/field-limit; index_failed will read ~0, ignore it)")
+    # "<counter> <documents in the open rise> <epoch of its last increase>"; a
+    # file written by an older version holds the counter alone.
+    rej_prev=""; rej_open=0; rej_at=0
+    if [ -r "$REJ_STATE" ]; then
+      read -r rej_prev rej_open rej_at < "$REJ_STATE" || true
     fi
-    echo "$rej_now" > "$REJ_STATE" 2>/dev/null || true
+    case "$rej_prev" in *[!0-9]*) rej_prev="" ;; esac
+    case "${rej_open:-}" in ''|*[!0-9]*) rej_open=0 ;; esac
+    case "${rej_at:-}" in ''|*[!0-9]*) rej_at=0 ;; esac
+    rej_ts=$(date +%s)
+    [ $(( rej_ts - rej_at )) -gt "$REJ_CONFIRM_S" ] && rej_open=0
+    if [ -n "$rej_prev" ] && [ "$rej_now" -gt "$rej_prev" ]; then
+      rej_open=$(( rej_open + rej_now - rej_prev )); rej_at=$rej_ts
+    fi
+    if [ "$rej_open" -gt 0 ]; then
+      rej_drops=""
+      rej_vm=$(dkr ps -q --filter "label=com.docker.compose.project=$PROJECT" \
+        --filter "label=com.docker.compose.service=victoria" 2>/dev/null | head -1) || rej_vm=""
+      if [ -n "$rej_vm" ]; then
+        rej_body=$(dkr exec "$rej_vm" wget -qO- --timeout=5 \
+          "http://127.0.0.1:8428/api/v1/query?query=$rej_drop_q" 2>&1) || rej_body=""
+        case "$rej_body" in
+          *'"status":"success"'*)
+            rej_drops=$(printf '%s\n' "$rej_body" |
+              sed -n 's/.*"value":\[[^,]*,"\([0-9][0-9.e+]*\)".*/\1/p' | head -1) ;;
+        esac
+      fi
+      if [ -z "$rej_drops" ]; then
+        problems+=("OpenSearch REJECTED ${rej_open} documents — could not check whether logs were lost or it was OpenSearch housekeeping (VictoriaMetrics or Vector metrics unreadable)")
+      elif awk -v d="$rej_drops" 'BEGIN { exit !(d > 0) }'; then
+        problems+=("OpenSearch REJECTED ${rej_open} documents and the log pipeline dropped some for good — permanent loss (mapping/field-limit; index_failed will read ~0, ignore it)")
+      fi
+    fi
+    printf '%s %s %s\n' "$rej_now" "$rej_open" "$rej_at" > "$REJ_STATE" 2>/dev/null ||
+      logerr "watchdog: cannot write $REJ_STATE — the next run cannot tell new rejections from old ones"
   else
     os_blind="$os_blind doc-rejects"
   fi
