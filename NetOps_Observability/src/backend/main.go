@@ -5489,6 +5489,7 @@ func (s *server) handlePromMetrics(w http.ResponseWriter, r *http.Request) {
 		s.securityLane.Metrics().Write(w)
 	}
 	// SECURITY-LANE-END
+	s.configLogins.WriteMetrics(w) // nil-safe: a store that was not built reads as down
 	// CONFIG-BACKUP-BEGIN
 	if s.configBackup != nil {
 		s.configBackup.Metrics().Write(w)

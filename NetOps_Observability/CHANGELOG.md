@@ -128,6 +128,13 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### 2026-12
 
+#### An alarm when saved device logins cannot be read (2026-12-13)
+- New gauges `netops_device_login_store_up`, `netops_device_logins_saved` and
+  `netops_device_logins_unreadable`, worked out on each scrape by opening every saved login. Counts
+  only: no tenant, account or secret.
+- New alert `DeviceLoginsUnreadable` after 10 minutes, and a new required deploy check, **Q13**.
+  Before this, an API that could read no login at all passed every check.
+
 #### Saved device logins can be read again (2026-12-13)
 - Since the device login moved into the product earlier in December, the API built its login store before it
   had the encryption key. No saved login could be read or changed, so backup, sync, diagnostics, capture

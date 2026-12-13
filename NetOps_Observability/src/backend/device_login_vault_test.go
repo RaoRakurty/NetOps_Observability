@@ -4,9 +4,14 @@
 package backend
 
 import (
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
+
+	"netops/backend/alerts"
 )
 
 // device_login_vault_test.go — the device-login store needs the vault when it is
@@ -35,5 +40,26 @@ func TestNewServerHasItsVaultFromTheStart(t *testing.T) {
 	}
 	if strings.Contains(src, "srv.vault = ") {
 		t.Error("srv.vault is assigned after the server was made")
+	}
+}
+
+func TestPromMetricsReportsDeviceLogins(t *testing.T) {
+	_, s := newTestServerState(t)
+	s.alerts = alerts.NewEngine("", nil)
+	scrape := func() string {
+		rec := httptest.NewRecorder()
+		s.handlePromMetrics(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+		return rec.Body.String()
+	}
+	if body := scrape(); !strings.Contains(body, "netops_device_login_store_up 0\n") {
+		t.Error("a server without a login store must say so")
+	}
+	t.Setenv("CONFIG_BACKUP_LOGINS_FILE", filepath.Join(t.TempDir(), "device_logins.json"))
+	s.vault = newTestVault(t)
+	if err := s.buildDeviceLogins(); err != nil {
+		t.Fatal(err)
+	}
+	if body := scrape(); !strings.Contains(body, "netops_device_login_store_up 1\n") {
+		t.Error("a working login store must read as up")
 	}
 }

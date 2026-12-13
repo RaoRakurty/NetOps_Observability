@@ -206,6 +206,10 @@ WHAT IT DOES
           the same moment it says so: the path to the devices (gateway,
           route), not the pipeline, is the likely cause. No devices in the
           inventory (a fresh install) is an ADVISORY skip, not a failure
+      Q13 the api can read the SAVED DEVICE LOGINS: the login store is up and
+          every login in it can be decrypted, on a sample taken after the api
+          started. Counts only; no login is ever shown. On 2026-12-13 an api
+          that could read none of them passed every other check
     ADVISORY (reported, never fatal)
       Q8  alert-delivery heartbeat is fresh
       Q9  OpenSearch cluster status is present and green/yellow
@@ -2188,6 +2192,72 @@ else
     FAIL)  record FAIL REQUIRED "$Q11_LABEL" "$PROBE_DETAIL" ;;
     NODEV) record SKIP ADVISORY "$Q11_LABEL" "$PROBE_DETAIL" ;;
     *)     record SKIP REQUIRED "$Q11_LABEL" "${PROBE_DETAIL:-the check produced no verdict}" ;;
+  esac
+fi
+
+# --- Q13 (REQUIRED): can the api read the saved device logins? --------------
+# On 2026-12-13 an api build could open none of them. Backup, capture,
+# diagnostics and verification could not sign in to any device, and this gate
+# said QUALIFIED 15 of 15. The api opens every saved login on each scrape and
+# publishes counts only, so nothing here ever sees a login.
+#
+# The sample must be NEWER than the api's start: right after a deploy
+# VictoriaMetrics still answers with the previous api's value.
+
+# logins_judge: $1 api start epoch, $2 epoch of the newest sample, $3 store up,
+# $4 logins saved, $5 logins that cannot be opened. Prints "VERDICT<TAB>detail";
+# WAIT means no usable answer yet. Pure, so tests/test_deploy_qualify.py runs it.
+# shellcheck disable=SC2329  # reached through probe_q13, which poll_until invokes indirectly
+logins_judge() {
+  local started="$1" sampled="$2" up="$3" saved="$4" bad="$5"
+  if ! is_num "$started"; then
+    printf 'WAIT\tthe api start time could not be read'
+  elif ! is_num "$sampled" || ! num_gt "$sampled" "$started"; then
+    printf 'WAIT\tno netops_device_login_store_up sample since the api started'
+  elif ! is_num "$up"; then
+    printf 'WAIT\tnetops_device_login_store_up could not be read'
+  elif ! num_gt "$up" 0; then
+    printf 'FAIL\tthe device login store is DOWN: no feature can sign in to a device. See docs/runbooks/device-ssh-credentials.md section 6.'
+  elif ! is_num "$saved" || ! is_num "$bad"; then
+    printf 'WAIT\tthe store is up but its login counts could not be read'
+  elif num_gt "$bad" 0; then
+    printf 'FAIL\t%s of %s saved device login(s) cannot be decrypted, so Correlix cannot sign in with them. See docs/runbooks/device-ssh-credentials.md section 6.' "$bad" "$saved"
+  elif num_gt "$saved" 0; then
+    printf 'PASS\tall %s saved device login(s) can be opened' "$saved"
+  else
+    printf 'PASS\tthe login store works; no device login is saved yet'
+  fi
+}
+
+Q13_LABEL="Q13 saved device logins readable"
+Q13_VERDICT=''
+# shellcheck disable=SC2329  # invoked indirectly by poll_until "$@"
+probe_q13() {
+  local cid iso started='' sampled up saved bad out
+  # Every read below that fails leaves a non-number, which the judge reports as
+  # WAIT with the reason: an unread value is never taken for a good one.
+  cid="$(svc_cid api)"
+  if [ -n "$cid" ] && iso="$(dkr inspect -f '{{.State.StartedAt}}' "$cid" 2>&1)"; then
+    started="$(date -u -d "$iso" +%s 2>&1)" || started=''
+  fi
+  sampled="$(vm_scalar 'max(tlast_over_time(netops_device_login_store_up[10m]))' 2>&1)" || sampled=''
+  up="$(vm_scalar 'min(netops_device_login_store_up)' 2>&1)" || up=''
+  saved="$(vm_scalar 'max(netops_device_logins_saved)' 2>&1)" || saved=''
+  bad="$(vm_scalar 'max(netops_device_logins_unreadable)' 2>&1)" || bad=''
+  out="$(logins_judge "$started" "$sampled" "$up" "$saved" "$bad")"
+  Q13_VERDICT="${out%%$'\t'*}"
+  PROBE_DETAIL="${out#*$'\t'}"
+  [ "$Q13_VERDICT" != WAIT ]
+}
+
+if [ "$METRICS_OK" -eq 0 ]; then
+  record SKIP REQUIRED "$Q13_LABEL" "$VICTORIA_SKIP_REASON"
+else
+  poll_until "Q13" probe_q13 || true  # a WAIT verdict is recorded below, never swallowed
+  case "$Q13_VERDICT" in
+    PASS) record PASS REQUIRED "$Q13_LABEL" "$PROBE_DETAIL" ;;
+    FAIL) record FAIL REQUIRED "$Q13_LABEL" "$PROBE_DETAIL" ;;
+    *)    record SKIP REQUIRED "$Q13_LABEL" "${PROBE_DETAIL:-the check produced no verdict}" ;;
   esac
 fi
 

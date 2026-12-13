@@ -288,7 +288,7 @@ scripts/deploy-qualify.sh
 ```
 
 which re-runs the idempotent bootstraps and then checks that the engines and
-router lanes are consuming, the api serves, every router lane is writable and
-every monitored source is reporting (checks B1–B4, Q1–Q11). The upgrade landed
-when it prints `QUALIFIED`. Then sign back into the dashboard with your existing
+router lanes are consuming, the api serves, every router lane is writable,
+every monitored source is reporting and the saved device logins can be read
+(checks B1–B4, Q1–Q11 and Q13). The upgrade landed when it prints `QUALIFIED`. Then sign back into the dashboard with your existing
 admin credentials.
