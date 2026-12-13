@@ -309,6 +309,8 @@ type captureCapability struct {
 	// LoginSource says whose login that is: "saved", an account of the workspace,
 	// or "session", the one this user typed earlier in this session.
 	LoginSource string `json:"login_source,omitempty"`
+	// LoginKept: a login typed now is kept in memory until the user signs out.
+	LoginKept bool `json:"login_kept,omitempty"`
 	// SupportedPlatforms lists every platform that can capture, by label.
 	SupportedPlatforms []string `json:"supported_platforms"`
 }
@@ -320,6 +322,7 @@ func (a *API) capabilityOf(p Principal, dev Device) captureCapability {
 		if name, source, has := saved.Name(p, dev); has {
 			out.SavedLogin, out.LoginSource = name, source
 		}
+		out.LoginKept = saved.Keeps(p, dev)
 	}
 	cat, hasCat := a.m.deps.Commands.(PlatformCatalog)
 	if !hasCat {

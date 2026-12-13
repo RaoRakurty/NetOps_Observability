@@ -652,3 +652,15 @@ describe("a saved account for captures", () => {
     expect(pcapStart.mock.calls[1][1].login).toEqual(LOGIN);
   });
 });
+
+it("a login typed earlier in the session is named as the user's own", async () => {
+  permissions.mockResolvedValue({ role: "operator", permissions: { infrastructure: 2 } });
+  portInterfaces.mockResolvedValue({ interfaces: [], total: 0, limit: 500, offset: 0 });
+  pcapList.mockResolvedValue({
+    items: [], capability: { supported: true, filter_supported: true, supported_platforms: [], saved_login: "noc", login_source: "session", login_kept: true },
+  });
+  render(<DevicePcapPanel device={DEVICE} />);
+  expect((await screen.findByTestId("pcap-saved-login")).textContent).toContain("Signs in as noc, the login you typed earlier.");
+  fireEvent.click(screen.getByRole("button", { name: "Use another login" }));
+  expect(screen.getByText("Kept in memory until you sign out. Never stored.")).toBeTruthy();
+});

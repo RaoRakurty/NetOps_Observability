@@ -55,6 +55,21 @@ describe("DeviceSignIn", () => {
     expect((screen.getByLabelText("Password") as HTMLInputElement).value).toBe("");
   });
 
+  it("asks once per session without needing an account, and says why when it cannot", async () => {
+    m.deviceSignIn.mockResolvedValue(ASK);
+    m.setDeviceSignIn.mockRejectedValueOnce(new Error("400 Bad Request: asking once per session needs HTTPS: turn on TLS for Correlix first"))
+      .mockResolvedValueOnce({ ...ASK, mode: "session" });
+    render(<DeviceSignIn />);
+    await screen.findByText("Asks each time");
+    fireEvent.click(pick(/^Ask once per session/));
+    await waitFor(() => expect(screen.getByRole("status").textContent).toMatch(/needs HTTPS/));
+    expect(pick(/^Ask each time/).checked).toBe(true);
+    fireEvent.click(pick(/^Ask once per session/));
+    expect(await screen.findByText("Asks once")).toBeTruthy();
+    expect(m.setDeviceSignIn).toHaveBeenLastCalledWith("session", "capture");
+    expect(screen.queryByLabelText("Username")).toBeNull();
+  });
+
   it("keeps what was typed when the save is refused", async () => {
     m.deviceSignIn.mockResolvedValue(SAVED);
     m.setCaptureLogin.mockRejectedValue(new Error("400 Bad Request: username is required"));

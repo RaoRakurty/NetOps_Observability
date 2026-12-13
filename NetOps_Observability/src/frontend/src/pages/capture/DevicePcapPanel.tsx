@@ -68,6 +68,7 @@ import {
   FEATURE_OFF_HINT,
   FILTER_GRAMMAR_HINT,
   LOGIN_HINT,
+  LOGIN_KEPT_HINT,
   MAX_DURATION_S,
   MAX_FILTER_LEN,
   MAX_INTERFACE_LEN,
@@ -182,6 +183,7 @@ export default function DevicePcapPanel({ device, initialInterface = "" }: {
   // choose their own login.
   const [ownLogin, setOwnLogin] = useState(false);
   const savedLogin = capability?.saved_login ?? "";
+  const typedEarlier = capability?.login_source === "session";
   const useSaved = savedLogin !== "" && !ownLogin;
   useEffect(() => { setLogin(EMPTY_LOGIN); setOwnLogin(false); }, [device.id]);
 
@@ -586,11 +588,11 @@ export default function DevicePcapPanel({ device, initialInterface = "" }: {
                   <p className="ddp-note pcap-start-row" data-testid="pcap-saved-login">
                     <span>
                       {useSaved
-                        ? <>Signs in as <span className="mono">{savedLogin}</span>, the account saved for captures. The audit log names you.</>
+                        ? <>Signs in as <span className="mono">{savedLogin}</span>, {typedEarlier ? "the login you typed earlier." : "the account saved for captures. The audit log names you."}</>
                         : "Signs in as you."}
                     </span>
                     <button type="button" className="btn" disabled={blocked} onClick={() => setOwnLogin(useSaved)}>
-                      {useSaved ? "Use my own login" : "Use the saved account"}
+                      {!useSaved ? (typedEarlier ? "Use the earlier login" : "Use the saved account") : typedEarlier ? "Use another login" : "Use my own login"}
                     </button>
                   </p>
                 )}
@@ -655,7 +657,7 @@ export default function DevicePcapPanel({ device, initialInterface = "" }: {
                     {errors.secret && <span className="form-hint ddp-bad" id="pcap-key-err">{errors.secret}</span>}
                   </div>
                 )}
-                <span className="form-hint" id="pcap-login-hint">{LOGIN_HINT}</span>
+                <span className="form-hint" id="pcap-login-hint">{capability?.login_kept ? LOGIN_KEPT_HINT : LOGIN_HINT}</span>
                 </>)}
               </Step>
 

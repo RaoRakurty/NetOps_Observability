@@ -7,13 +7,14 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Icon from "../components/Icon";
-import type { Credentials, TerminalSession } from "./session";
+import type { Credentials, KeptLogin, SessionDeps, TerminalSession } from "./session";
 
 export interface PaneDevice { id: string; name: string; address: string }
 
 /** The sign-in card. Credentials go to the session's memory only. */
-function ConnectCard({ device, defaultUser, onConnect, busy, error }: {
-  device: PaneDevice; defaultUser: string; onConnect: (c: Credentials) => void; busy: boolean; error: string | null;
+function ConnectCard({ device, defaultUser, kept, onForget, onConnect, busy, error }: {
+  device: PaneDevice; defaultUser: string; kept: KeptLogin; onForget: () => void;
+  onConnect: (c: Credentials) => void; busy: boolean; error: string | null;
 }) {
   const [username, setUsername] = useState(defaultUser);
   const [password, setPassword] = useState("");
@@ -22,10 +23,12 @@ function ConnectCard({ device, defaultUser, onConnect, busy, error }: {
   const [port, setPort] = useState(22);
   const [useKey, setUseKey] = useState(false);
   const [showPw, setShowPw] = useState(false);
-  const canGo = !!username.trim() && (useKey ? !!key.trim() : !!password) && port >= 1 && port <= 65535;
+  const useSession = !!kept.username;
+  const canGo = (useSession || (!!username.trim() && (useKey ? !!key.trim() : !!password))) && port >= 1 && port <= 65535;
+  const nothing = { username: "", password: "", key: "", passphrase: "", port, useSession: true };
 
   return (
-    <form className="ct-connect" onSubmit={(e) => { e.preventDefault(); if (canGo && !busy) onConnect({ username, password: useKey ? "" : password, key: useKey ? key : "", passphrase: useKey ? passphrase : "", port }); }}>
+    <form className="ct-connect" onSubmit={(e) => { e.preventDefault(); if (canGo && !busy) onConnect(useSession ? nothing : { username, password: useKey ? "" : password, key: useKey ? key : "", passphrase: useKey ? passphrase : "", port }); }}>
       <div className="ct-connect-head">
         <span className="ct-connect-icon" aria-hidden><Icon name="code" size={18} /></span>
         <div>
@@ -33,6 +36,15 @@ function ConnectCard({ device, defaultUser, onConnect, busy, error }: {
           <div className="ct-connect-addr">{device.address || "No address"} · SSH</div>
         </div>
       </div>
+      {useSession ? (
+        <div className="ct-connect-row">
+          <p className="ct-kept" data-testid="terminal-kept-login">Signs in as <strong>{kept.username}</strong>, the login you typed earlier.</p>
+          <label className="ct-field ct-field-port">
+            <span>Port</span>
+            <input type="number" min={1} max={65535} value={port} onChange={(e) => setPort(Number(e.target.value) || 22)} />
+          </label>
+        </div>
+      ) : (<>
       <div className="ct-connect-row">
         <label className="ct-field">
           <span>Username</span>
@@ -69,17 +81,23 @@ function ConnectCard({ device, defaultUser, onConnect, busy, error }: {
           </span>
         </label>
       )}
+      </>)}
       {error && <p className="ct-error" role="alert">{error}</p>}
       <div className="ct-connect-foot">
-        <span className="ct-note">Sent once over the encrypted connection. Never stored.</span>
+        {useSession
+          ? <button type="button" className="ct-link" onClick={onForget}>Use another login</button>
+          : <span className="ct-note">{kept.once_per_session ? "Kept in memory until you sign out. Never stored." : "Sent once over the encrypted connection. Never stored."}</span>}
         <button type="submit" className="ct-primary" disabled={!canGo || busy}>{busy ? "Connecting…" : "Connect"}</button>
       </div>
     </form>
   );
 }
 
-export default function TerminalPane({ session, device, active, defaultUser, onActivate, onUser }: {
+const ASKS: KeptLogin = { once_per_session: false };
+
+export default function TerminalPane({ session, device, deps, active, defaultUser, onActivate, onUser }: {
   session: TerminalSession;
+  deps: Pick<SessionDeps, "keptLogin" | "forgetLogin">;
   device: PaneDevice;
   active: boolean;
   defaultUser: string;
@@ -89,6 +107,21 @@ export default function TerminalPane({ session, device, active, defaultUser, onA
   const host = useRef<HTMLDivElement | null>(null);
   const st = useSyncExternalStore(session.subscribe, session.getState);
   const [started, setStarted] = useState(false);
+  // null while it is being looked up. A failed lookup asks, as always.
+  const [kept, setKept] = useState<KeptLogin | null>(deps.keptLogin ? null : ASKS);
+  useEffect(() => {
+    if (started || !deps.keptLogin) return;
+    let live = true;
+    deps.keptLogin(device.id).then((k) => { if (live) setKept(k); }, () => { if (live) setKept(ASKS); });
+    return () => { live = false; };
+  }, [deps, device.id, started]);
+  const forget = () => {
+    setKept((k) => ({ once_per_session: !!k?.once_per_session }));
+    void deps.forgetLogin?.(device.id).catch(() => undefined); // typing a new one replaces it anyway
+  };
+  // A kept login that failed is not simply sent again: the device may have
+  // rejected it. The card says what can be used now.
+  const signInAgain = () => { setKept(deps.keptLogin ? null : ASKS); setStarted(false); };
 
   useEffect(() => {
     if (started && host.current) void session.mount(host.current);
@@ -99,10 +132,10 @@ export default function TerminalPane({ session, device, active, defaultUser, onA
 
   return (
     <div className={`ct-pane${active ? " active" : ""}`} onMouseDown={onActivate} data-testid="terminal-pane">
-      {showCard && !started ? (
+      {showCard && !started && kept ? (
         <div className="ct-pane-center">
-          <ConnectCard device={device} defaultUser={defaultUser} busy={false} error={null}
-            onConnect={(c) => { onUser(c.username.trim()); setStarted(true); setTimeout(() => { void session.connect(c); }, 0); }} />
+          <ConnectCard device={device} defaultUser={defaultUser} kept={kept} onForget={forget} busy={false} error={null}
+            onConnect={(c) => { if (!c.useSession) onUser(c.username.trim()); setStarted(true); setTimeout(() => { void session.connect(c); }, 0); }} />
         </div>
       ) : null}
       <div ref={host} className="ct-xterm" hidden={!started} aria-label={`Terminal for ${device.name}`} />
@@ -110,7 +143,9 @@ export default function TerminalPane({ session, device, active, defaultUser, onA
       {started && (st.phase === "closed" || st.phase === "error") && st.canReconnect && (
         <div className="ct-pane-banner" role="status">
           <span>{st.messageKind === "error" && st.message ? st.message : "The session ended."}</span>
-          <button type="button" className="ct-primary ct-small" onClick={() => { void session.reconnect(); }} data-testid="terminal-reconnect">Reconnect</button>
+          {st.usesSessionLogin
+            ? <button type="button" className="ct-primary ct-small" onClick={signInAgain} data-testid="terminal-sign-in">Connect again</button>
+            : <button type="button" className="ct-primary ct-small" onClick={() => { void session.reconnect(); }} data-testid="terminal-reconnect">Reconnect</button>}
         </div>
       )}
     </div>

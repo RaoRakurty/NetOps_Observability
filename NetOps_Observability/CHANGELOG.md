@@ -128,6 +128,15 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### 2026-12
 
+#### A device login typed once per session (owner, 2026-12-13)
+- Device sign-in has a third choice, `session`: a login a device accepted is held in the api's memory and shared by
+  Connect and packet capture until sign-out, a session time limit, 12 hours or a restart. Keyed by browser session,
+  person and the workspace that owns the device; refused without HTTPS; two rejections in a row drop it.
+- New `GET/DELETE /api/devices/{id}/device-login` (the caller's own session only). The terminal's connect request takes
+  `use_session_login`; the capture capability adds `login_source` and `login_kept`; terminal audit records add
+  `login_source`.
+- A terminal ticket is bound to the browser session that asked for it: it is refused once that session has ended.
+
 #### A saved account for packet captures (owner, 2026-12-13)
 - New workspace setting, **Device sign-in** on Device Logins (`GET/PUT /api/config/device-signin`): `ask` (the
   default, unchanged) or `saved`, with a separate account (`GET/PUT/DELETE /api/config/capture-login`) or the

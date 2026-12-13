@@ -447,6 +447,7 @@ func (s savedLogin) Name(Principal, Device) (string, string, bool) {
 func (s savedLogin) Open(Principal, Device) (Credential, string, bool, error) {
 	return s.login, LoginSaved, s.ok, s.err
 }
+func (s savedLogin) Keeps(Principal, Device) bool                          { return false }
 func (s savedLogin) SignedIn(Principal, Device, Credential, string, error) {}
 
 // The saved account is used only when the user typed nothing. A typed login, even

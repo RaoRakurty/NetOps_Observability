@@ -351,6 +351,11 @@ func (s *server) deviceLoginAlive(who devicelogin.Who) bool {
 	return err == nil && set.Mode == devicelogin.ModeSession
 }
 
+// deviceLoginKept reports whether a login typed now would be held.
+func (s *server) deviceLoginKept(who devicelogin.Who) bool {
+	return who.Session != "" && who.Tenant != "" && s.deviceLoginAlive(who)
+}
+
 // fillSessionLogin puts the held login into creds.
 func (s *server) fillSessionLogin(who devicelogin.Who, device string, creds *devicessh.Credentials) (source string, err error) {
 	if s.heldLogins == nil {
@@ -403,21 +408,17 @@ func (s *server) handleDeviceLogin(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	who, owner := s.deviceLoginWho(r, deviceTenant(dev)), normTenant(deviceTenant(dev))
+	who := s.deviceLoginWho(r, deviceTenant(dev))
 	out := struct {
 		// OncePerSession: a login typed now is held until the user signs out.
 		OncePerSession bool   `json:"once_per_session"`
 		Username       string `json:"username,omitempty"`
 	}{}
-	if s.heldLogins != nil && s.deviceSignIn != nil {
+	if s.heldLogins != nil {
 		if r.Method == http.MethodDelete {
 			s.heldLogins.Forget(who)
 		}
-		set, err := s.deviceSignIn.Get(owner)
-		if err != nil {
-			logError("device.login", "the device sign-in setting could not be read", map[string]any{"error": err.Error()})
-		}
-		out.OncePerSession = err == nil && set.Mode == devicelogin.ModeSession && who.Session != ""
+		out.OncePerSession = s.deviceLoginKept(who)
 		out.Username, _ = s.heldLogins.Username(who, dev.ID)
 	}
 	w.Header().Set("Cache-Control", "no-store")

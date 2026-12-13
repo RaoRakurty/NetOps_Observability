@@ -137,6 +137,8 @@ type SavedLogin interface {
 	Name(p Principal, dev Device) (username, source string, ok bool)
 	// Open returns the login. ok=false means ask.
 	Open(p Principal, dev Device) (login Credential, source string, ok bool, err error)
+	// Keeps reports whether a login p types for dev is kept for the session.
+	Keeps(p Principal, dev Device) bool
 	// SignedIn reports the device's answer to a login, err nil when it was
 	// accepted. It is called once for each connection that was tried.
 	SignedIn(p Principal, dev Device, login Credential, source string, err error)

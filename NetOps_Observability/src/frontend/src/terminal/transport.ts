@@ -58,6 +58,8 @@ export interface ConnectFrame {
   port: number;
   cols: number;
   rows: number;
+  /** Use the login typed earlier in this session instead of one in this frame. */
+  use_session_login?: boolean;
 }
 
 // ── WebSocket ────────────────────────────────────────────────────────────────

@@ -63,6 +63,8 @@ export interface Credentials {
   key: string;
   passphrase: string;
   port: number;
+  /** The login typed earlier in this session, which only the server has. */
+  useSession?: boolean;
 }
 
 export interface SessionState {
@@ -81,6 +83,8 @@ export interface SessionState {
   /** The operator closed it (vs a drop): no Reconnect prompt. */
   closedByUser: boolean;
   canReconnect: boolean;
+  /** This connection uses the login typed earlier in this session. */
+  usesSessionLogin: boolean;
   /** What carries the session: "websocket", "http" (HTTPS streaming), or null before one connected. */
   transport: TransportKind | null;
 }
@@ -113,7 +117,13 @@ export interface FlagStore {
   removeItem(k: string): void;
 }
 
+/** The login typed earlier in this session: whether one is kept, and whose. */
+export interface KeptLogin { once_per_session: boolean; username?: string }
+
 export interface SessionDeps {
+  /** Absent: the console always asks. */
+  keptLogin?(deviceId: string): Promise<KeptLogin>;
+  forgetLogin?(deviceId: string): Promise<KeptLogin>;
   getTicket(deviceId: string): Promise<{ ticket: string }>;
   openSocket(url: string): WebSocket;
   /** The HTTPS-streaming fallback. Absent: WebSocket only (no fallback). */
@@ -205,7 +215,7 @@ export class TerminalSession {
   private disposed = false;
   private state: SessionState = {
     phase: "idle", renderer: "dom", openedAt: null, closedAt: null, message: null, messageKind: null,
-    hostKey: null, serverVersion: null, cols: 80, rows: 24, closedByUser: false, canReconnect: false, transport: null,
+    hostKey: null, serverVersion: null, cols: 80, rows: 24, closedByUser: false, canReconnect: false, usesSessionLogin: false, transport: null,
   };
   /** Paste interception: the workspace asks the operator, then calls back. */
   onPasteRequest: ((text: string, accept: () => void) => void) | null = null;
@@ -306,6 +316,7 @@ export class TerminalSession {
   async connect(creds: Credentials): Promise<void> {
     if (this.disposed || this.state.phase === "connecting" || this.state.phase === "open") return;
     this.creds = { ...creds, username: creds.username.trim() };
+    this.set({ usesSessionLogin: !!creds.useSession });
     await this.open();
   }
 
@@ -336,6 +347,7 @@ export class TerminalSession {
       port: creds.port,
       cols: t?.cols ?? 80,
       rows: t?.rows ?? 24,
+      ...(creds.useSession ? { use_session_login: true } : {}),
     };
   }
 

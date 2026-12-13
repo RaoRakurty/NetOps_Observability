@@ -309,6 +309,7 @@ export const USERNAME_MESSAGE = "Enter your username on the device.";
 export const PASSWORD_MESSAGE = "Enter your password on the device.";
 export const KEY_MESSAGE = "Paste the private key for this device.";
 export const LOGIN_HINT = "Used for this capture only. Never stored.";
+export const LOGIN_KEPT_HINT = "Kept in memory until you sign out. Never stored.";
 
 /** The login as the server takes it: only the half that was chosen. */
 function loginOf(f: LoginForm): PcapLogin {

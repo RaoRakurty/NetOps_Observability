@@ -8691,6 +8691,11 @@ func (c savedCaptureLogin) who(p pcap.Principal, dev pcap.Device) devicelogin.Wh
 	return devicelogin.Who{Session: p.Session, User: p.Subject, Tenant: normTenant(dev.TenantID)}
 }
 
+// Keeps implements pcap.SavedLogin.
+func (c savedCaptureLogin) Keeps(p pcap.Principal, dev pcap.Device) bool {
+	return c.s.deviceLoginKept(c.who(p, dev))
+}
+
 // SignedIn implements pcap.SavedLogin.
 func (c savedCaptureLogin) SignedIn(p pcap.Principal, dev pcap.Device, l pcap.Credential, source string, err error) {
 	c.s.deviceLoginAnswered(c.who(p, dev), dev.ID, devicelogin.Login(l), source, err)
