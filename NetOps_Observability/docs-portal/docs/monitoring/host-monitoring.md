@@ -303,6 +303,29 @@ docker inspect -f '{{.RestartCount}} {{.State.ExitCode}}' \
   "$(docker ps -aqf label=com.docker.compose.service=correlation)"
 ```
 
+## When container logs stop after a reboot
+
+Correlix collects the logs of its own containers through Docker. If Docker is
+very slow to answer while the host is starting, the collector gives up on
+container logs and does not try again by itself. Everything else it carries,
+such as syslog, SNMP traps and metrics, keeps working.
+
+The `vector-aggregator` container checks for this. If it is following no
+container after about **5 minutes**, it logs `CONTAINER LOGS STOPPED`, exits
+with code 75, and Docker's restart policy starts it again. It restarts itself at
+most **3 times an hour**. If container logs are still missing after that, it logs
+`CONTAINER LOGS NOT COLLECTED` and stays up, so the other lanes are not
+interrupted. Check then that Docker answers on the host.
+
+```bash
+docker logs "$(docker ps -aqf label=com.docker.compose.service=vector-aggregator)" 2>&1 \
+  | grep cx-docker-watch
+```
+
+`container logs are being collected` is the healthy answer. Container logs
+written while collection was stopped are not collected afterwards; read them
+with `docker logs`.
+
 ## Related
 
 - [Monitoring and alerting](/monitoring/overview)

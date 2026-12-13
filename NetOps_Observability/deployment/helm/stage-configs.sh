@@ -67,6 +67,7 @@ MAP=(
     "src/config/gnmi_fidelity.yaml|config/gnmi_fidelity.yaml"
     "deployment/docker/vector/vector.yaml|vector/vector.yaml"
     "deployment/docker/vector/cx-enrichment-reload.sh|vector/cx-enrichment-reload.sh"
+    "deployment/docker/vector/cx-docker-watch.sh|vector/cx-docker-watch.sh"
     "deployment/docker/vector/cx-lane-watch.sh|vector/cx-lane-watch.sh"
     "deployment/docker/vector/cx-secret-exec.sh|vector/cx-secret-exec.sh"
     "deployment/docker/vector/generated/syslog-admission.vrl|vector/syslog-admission.vrl"

@@ -162,6 +162,10 @@ func (st *osStub) server(t *testing.T) *httptest.Server {
 			}}})
 		// live doc counts
 		case r.Method == http.MethodGet && p == "/_cat/indices":
+			// What a secured cluster answers the api's role: an unscoped list
+			// names indices the role may not see, so all of it is refused.
+			http.Error(w, `{"error":"no permissions for [indices:monitor/settings/get]"}`, http.StatusForbidden)
+		case r.Method == http.MethodGet && p == "/_cat/indices/netops-*":
 			st.mu.Lock()
 			rows := make([]map[string]string, 0, len(st.liveDocs))
 			for idx, n := range st.liveDocs {

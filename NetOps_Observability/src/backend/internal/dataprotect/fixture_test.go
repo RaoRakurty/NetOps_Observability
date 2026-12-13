@@ -49,6 +49,8 @@ type osStub struct {
 	// with. 404 is the real cluster's answer when the restore never created the
 	// index — the commonest path through the cleanup, not a leak.
 	deleteTempStatus int
+	// failLiveList makes the live index list answer 503.
+	failLiveList bool
 	// failRestore makes the _restore call fail.
 	failRestore bool
 	// blockRestore, when non-nil, holds the restore until it is closed (used to
@@ -223,7 +225,16 @@ func (st *osStub) server(t *testing.T) *httptest.Server {
 			}}})
 		// live doc counts
 		case r.Method == http.MethodGet && p == "/_cat/indices":
+			// What a secured cluster answers the api's role: an unscoped list
+			// names indices the role may not see, so all of it is refused.
+			http.Error(w, `{"error":"no permissions for [indices:monitor/settings/get]"}`, http.StatusForbidden)
+		case r.Method == http.MethodGet && p == "/_cat/indices/netops-*":
 			st.mu.Lock()
+			if st.failLiveList {
+				st.mu.Unlock()
+				http.Error(w, `{"error":"unavailable"}`, http.StatusServiceUnavailable)
+				return
+			}
 			rows := make([]map[string]string, 0, len(st.liveDocs))
 			for idx, n := range st.liveDocs {
 				rows = append(rows, map[string]string{"index": idx, "docs.count": strconv.FormatInt(n, 10)})

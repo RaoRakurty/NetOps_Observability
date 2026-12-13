@@ -128,6 +128,17 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### 2026-12
 
+#### Ingest — container logs come back by themselves after a slow boot (2026-12-12)
+- **Vector's `docker_logs` source asks Docker for the container list once, at start.** After a host
+  reboot on the lab that call timed out, the source ended, and no container log was collected until
+  the aggregator was restarted by hand. The container read `healthy` throughout.
+- **`cx-docker-watch.sh`** runs beside Vector in the compose `vector-aggregator`. A live source counts
+  every container it follows in `vector_containers_watched_total`, however quiet the container; a dead
+  one never exports it. None followed for 5 minutes: stop Vector gracefully, exit 75, let the restart
+  policy bring it back. At most 3 restarts an hour, counted on the data volume; no restart if the
+  count cannot be written.
+- Not enabled on Kubernetes, where a pod has no Docker socket and this source never works.
+
 #### Correlation — a syslog burst is one episode, not a finding every few seconds (2026-12-12)
 - **The defect.** The detector fired whenever a host's lines summed to 30 severity points in 60 s
   and then emptied its window. An informational line scores 1, so any device logging more than one
@@ -152,6 +163,17 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
   and ENGINE_SEMVER does not move.
 - Docs: [Syslog burst findings](docs-portal/docs/investigate/detected-findings.md), the December
   release notes.
+
+#### Data Protection — the snapshot restore check can reach a verdict again (2026-12-12)
+- **On a secured cluster the nightly check restored the copy and then could not compare it.** It listed
+  every index on the cluster, which names the security plugin's own indices; the api's role may not see
+  those, so OpenSearch refused the whole list (403). The result was filed as "not comparable", which is
+  never retried, so `SNAPSHOT_NOT_RESTORABLE` stayed on for copies that restored correctly: on the lab,
+  none of the 59 checks recorded since 2026-10-04 could pass. The check now lists `netops-*` only. No
+  permission was widened.
+- **An index list that cannot be read is now "could not run"**, retried up to three times, with the
+  reason in the detail. "Not comparable" again means only that no index was a fair comparison.
+- The test clusters now refuse an unscoped index list the way a secured one does.
 
 #### Iris — two starter questions and "See what you can ask" (owner, 2026-12-12)
 - **The empty Iris panel offers exactly two questions** instead of two primary chips, two example

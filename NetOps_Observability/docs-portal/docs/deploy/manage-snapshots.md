@@ -85,7 +85,7 @@ Read [Back up and restore](/deploy/back-up-and-restore) first for how the search
      http://localhost:8000/api/system/backup/snapshots/verify
    ```
 
-3. Poll the returned operation. The probe restores the smallest index that is a fair comparison — still live, and dated *before* the day the snapshot was taken, so it is no longer receiving writes — under a temporary name, compares the document count against the live source, and deletes the temporary copy. The count comparison is the assertion: a different count is a failed restore (`verify.outcome: mismatch`) even though every call returned `200`. When nothing in the snapshot is a fair comparison the outcome is `not_comparable`, and a probe that never got as far as comparing is `could_not_run`; neither is a failure, and the scheduled probe retries a `could_not_run` up to three times.
+3. Poll the returned operation. The probe restores the smallest index that is a fair comparison — still live, and dated *before* the day the snapshot was taken, so it is no longer receiving writes — under a temporary name, compares the document count against the live source, and deletes the temporary copy. The count comparison is the assertion: a different count is a failed restore (`verify.outcome: mismatch`) even though every call returned `200`. When nothing in the snapshot is a fair comparison the outcome is `not_comparable`, and a probe that never got as far as comparing (the restore did not run, or the list of live indices could not be read) is `could_not_run`; neither is a failure, and the scheduled probe retries a `could_not_run` up to three times.
 
 **To restore a snapshot:**
 

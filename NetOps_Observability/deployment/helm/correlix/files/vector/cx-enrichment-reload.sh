@@ -68,9 +68,19 @@ VECTOR_PID=$!
 # nothing in-process recovers it. Opt-in per tier — the router sets
 # CX_LANE_WATCH=1 (it owns every kafka source); the aggregator has none.
 WATCH_PID=""
+WATCH_NAME=""
 if [ "${CX_LANE_WATCH:-0}" = "1" ]; then
     /bin/sh "$HERE/cx-lane-watch.sh" --watch "$VECTOR_PID" &
     WATCH_PID=$!
+    WATCH_NAME="cx-lane-watch"
+# Container-log self-heal (2026-12-12 incident, see cx-docker-watch.sh): the
+# docker_logs source ends for good when docker is slow at boot. The aggregator
+# under compose sets CX_DOCKER_WATCH=1. One watcher a tier: no tier has both a
+# kafka and a docker_logs source.
+elif [ "${CX_DOCKER_WATCH:-0}" = "1" ]; then
+    /bin/sh "$HERE/cx-docker-watch.sh" --watch "$VECTOR_PID" &
+    WATCH_PID=$!
+    WATCH_NAME="cx-docker-watch"
 fi
 
 # We are PID 1 — forward lifecycle signals to vector. `|| true` is safe here
@@ -166,7 +176,7 @@ while kill -0 "$VECTOR_PID" 2>/dev/null; do
     wait "$VECTOR_PID"
     vector_status=$?
 done
-# Was this exit the lane watcher's doing? It exits 75 right after signalling
+# Was this exit the watcher's doing? It exits 75 right after signalling
 # vector, so by now it has normally finished; if it is still running (vector
 # died for another reason) stop it — its status is then 143, not 75.
 watch_status=""
@@ -181,6 +191,13 @@ if [ -n "$WATCH_PID" ]; then
 fi
 set -e
 
+if [ "$watch_status" = "75" ] && [ "$WATCH_NAME" = "cx-docker-watch" ]; then
+    echo "cx-enrichment-reload: vector stopped by cx-docker-watch — container" \
+         "logs were not being collected (see the CONTAINER LOGS STOPPED line" \
+         "above); exiting 75 so the container restarts and collection starts" \
+         "again (vector status was ${vector_status})" >&2
+    exit 75
+fi
 if [ "$watch_status" = "75" ]; then
     # §10: a self-heal restart must never look like a clean exit. 75
     # (EX_TEMPFAIL) is the container's exit code, the restart policy brings
@@ -192,8 +209,8 @@ if [ "$watch_status" = "75" ]; then
     exit 75
 fi
 if [ -n "$watch_status" ] && [ "$watch_status" != "143" ] && [ "$watch_status" != "0" ]; then
-    echo "cx-enrichment-reload: cx-lane-watch had exited with status" \
-         "${watch_status} (64 = invalid config) — lane self-heal was NOT" \
+    echo "cx-enrichment-reload: ${WATCH_NAME} had exited with status" \
+         "${watch_status} (64 = invalid config) — its self-heal was NOT" \
          "running" >&2
 fi
 
