@@ -78,3 +78,41 @@ test("the inventory says a login is needed and Device Logins sets it", async ({ 
   // Write-only: the password is not left in the field after the save.
   await expect(page.getByLabel("Password", { exact: true })).toHaveValue("");
 });
+
+// Device Logins → how people sign in to devices (owner, 2026-12-13): captures ask
+// until the workspace chose a saved account AND saved one.
+for (const theme of ["indigo", "light"]) {
+  test(`a workspace saves an account for packet capture (${theme})`, async ({ page }) => {
+    const sent: unknown[] = [];
+    await mockApi(page, []);
+    await page.addInitScript((t) => localStorage.setItem("netops.theme", t), theme);
+    let signin = { mode: "ask", capture_account: "capture", workspace: true, can_edit: true };
+    let login: Record<string, unknown> = { configured: false };
+    await page.route(/\/api\/config\/(device-signin|capture-login)$/, async (route) => {
+      const put = route.request().method() === "PUT";
+      const body = put ? (route.request().postDataJSON() as Record<string, string>) : {};
+      if (put) sent.push(body);
+      const isSignin = route.request().url().endsWith("device-signin");
+      if (put && isSignin) signin = { ...signin, ...body };
+      if (put && !isSignin) login = { configured: true, username: body.username, method: "password", updated_at: new Date().toISOString(), updated_by: "alice" };
+      await route.fulfill({
+        contentType: "application/json",
+        body: JSON.stringify(isSignin ? signin : { scope: "tenant", login, effective: login.configured ? "tenant" : "none", can_edit: true, where: "" }),
+      });
+    });
+    await page.goto("/#/admin/discovery/logins");
+    const card = page.getByTestId("device-signin");
+    await expect(card.getByText("Asks each time")).toBeVisible({ timeout: 60_000 });
+    await card.getByRole("radio", { name: /^Use a saved account/ }).click();
+    await expect(card.getByText(/No account is saved yet, so packet capture still asks/)).toBeVisible();
+    await card.getByLabel("Username").fill("capture-svc");
+    await card.getByLabel("Password", { exact: true }).fill("S3cret!");
+    await card.getByRole("button", { name: "Save login" }).click();
+    await expect(card.getByText("Packet capture signs in as capture-svc.")).toBeVisible();
+    expect(sent).toEqual([{ mode: "saved", capture_account: "capture" }, { username: "capture-svc", password: "S3cret!" }]);
+    if (process.env.PW_SHOTS) {
+      await card.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: `e2e/_shots/device-signin-${theme}.png`, fullPage: true });
+    }
+  });
+}

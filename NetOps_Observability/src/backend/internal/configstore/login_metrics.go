@@ -35,16 +35,22 @@ func (s *LoginStore) Readable() (saved, unreadable int, err error) {
 	return saved, unreadable, nil
 }
 
-// WriteMetrics emits the login gauges in Prometheus text format. A nil store is
-// one that could not be built, which is a fault and is reported as one. When
-// the store cannot be read the counts are left out: they are unknown, not zero.
-func (s *LoginStore) WriteMetrics(w io.Writer) {
-	up, saved, unreadable := 0, 0, 0
-	if s != nil {
-		var err error
-		if saved, unreadable, err = s.Readable(); err == nil {
-			up = 1
+// WriteLoginMetrics emits the gauges over all the login stores in Prometheus text
+// format. A nil store is one that could not be built, which is a fault and is
+// reported as one. When a store cannot be read the counts are left out: they are
+// unknown, not zero.
+func WriteLoginMetrics(w io.Writer, stores ...*LoginStore) {
+	up, saved, unreadable := 1, 0, 0
+	for _, s := range stores {
+		if s == nil {
+			up = 0
+			continue
 		}
+		n, bad, err := s.Readable()
+		if err != nil {
+			up = 0
+		}
+		saved, unreadable = saved+n, unreadable+bad
 	}
 	fmt.Fprint(w, "# HELP netops_device_login_store_up Whether the saved device logins can be looked up (1) or not (0).\n")
 	fmt.Fprint(w, "# TYPE netops_device_login_store_up gauge\n")

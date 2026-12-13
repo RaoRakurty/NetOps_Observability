@@ -40,6 +40,7 @@ import (
 	"netops/backend/enterprise/frameworks"
 	// ENTERPRISE-ASSEMBLY-END
 	"netops/backend/internal/apikey"
+	"netops/backend/internal/devicelogin"
 	"netops/backend/internal/devicessh"
 	// VMALERT-WEBHOOK-BEGIN
 	"netops/backend/internal/alertwebhook"
@@ -798,6 +799,12 @@ type server struct {
 	// /api/config/backup-login. Both nil while FEATURE_CONFIG_BACKUP is off.
 	configLogins   *configstore.LoginStore
 	configLoginAPI *configstore.LoginAPI
+	// How a workspace's people sign in to devices, and the separate account it
+	// may keep for packet captures (tracker 548).
+	captureLogins   *configstore.LoginStore
+	captureLoginAPI *configstore.LoginAPI
+	deviceSignIn    *devicelogin.Store
+	deviceSignInAPI *devicelogin.API
 	// configSync runs the read-only sync check (is the running config the
 	// golden one?) on its own cadence, independent of the backup schedule (owner
 	// 2026-12-02); configSyncSettingsAPI serves the cadence at
@@ -4300,6 +4307,8 @@ func (s *server) routes(mux *http.ServeMux) {
 	// switched on: it is a device credential, not a config-backup setting.
 	if s.configLoginAPI != nil {
 		mux.HandleFunc("/api/config/backup-login", s.configLoginAPI.ServeHTTP)
+		mux.HandleFunc("/api/config/capture-login", s.captureLoginAPI.ServeHTTP)
+		mux.HandleFunc("/api/config/device-signin", s.deviceSignInAPI.ServeHTTP)
 	}
 	// CONFIG-BACKUP-BEGIN
 	if s.configDrift != nil {
@@ -5492,7 +5501,7 @@ func (s *server) handlePromMetrics(w http.ResponseWriter, r *http.Request) {
 	}
 	// SECURITY-LANE-END
 	s.signIns.WriteMetrics(w)
-	s.configLogins.WriteMetrics(w) // nil-safe: a store that was not built reads as down
+	configstore.WriteLoginMetrics(w, s.configLogins, s.captureLogins) // nil-safe: a store that was not built reads as down
 	// CONFIG-BACKUP-BEGIN
 	if s.configBackup != nil {
 		s.configBackup.Metrics().Write(w)
@@ -8548,8 +8557,113 @@ func (s *server) buildDeviceLogins() error {
 	if err != nil {
 		return err
 	}
+	if err := s.buildDeviceSignIn(); err != nil {
+		return err
+	}
 	s.configLogins, s.configLoginAPI = logins, loginAPI
 	return nil
+}
+
+// buildDeviceSignIn constructs the workspace setting "how people sign in to
+// devices" and the separate account for packet captures. Both belong to ONE
+// workspace: there is no platform default, so no workspace captures through an
+// account another one saved (§3a). Changing either needs administration:admin,
+// because everyone who may start a capture can then do it through that account.
+func (s *server) buildDeviceSignIn() error {
+	now := func() time.Time { return time.Now().UTC() }
+	accounts, err := configstore.NewCaptureLoginStore(platformKV{},
+		envOr("CAPTURE_LOGINS_FILE", "/data/capture_logins.json"), configSealer{v: s.vault}, now)
+	if err != nil {
+		return err
+	}
+	settings, err := devicelogin.NewStore(platformKV{}, envOr("DEVICE_SIGNIN_FILE", "/data/device_signin.json"), now)
+	if err != nil {
+		return err
+	}
+	logErr := func(m string, f map[string]any) { logError("device.login", m, f) }
+	accountAPI, err := configstore.NewLoginAPI(configstore.LoginAPIDeps{
+		Store: accounts,
+		Authz: func(w http.ResponseWriter, r *http.Request) (configstore.LoginPrincipal, bool) {
+			p, ok := s.deviceSignInAuthz(w, r)
+			return configstore.LoginPrincipal{Scope: p.Tenant, Subject: p.Subject, CanWrite: p.CanWrite}, ok
+		},
+		AuditPrefix:  "capture_login",
+		WriteRefusal: "changing the account for packet captures needs the workspace administrator",
+		Audit:        s.configAudit, WriteJSON: writeJSON, WriteError: writeError, LogError: logErr,
+	})
+	if err != nil {
+		return err
+	}
+	settingsAPI, err := devicelogin.NewAPI(devicelogin.APIDeps{
+		Store: settings, Authz: s.deviceSignInAuthz, Audit: s.configAudit,
+		WriteJSON: writeJSON, WriteError: writeError, LogError: logErr,
+	})
+	if err != nil {
+		return err
+	}
+	s.captureLogins, s.captureLoginAPI = accounts, accountAPI
+	s.deviceSignIn, s.deviceSignInAPI = settings, settingsAPI
+	return nil
+}
+
+// deviceSignInAuthz: reading is infrastructure:read. The workspace comes from the
+// principal only, and is empty in the platform owner's cross-tenant views.
+func (s *server) deviceSignInAuthz(w http.ResponseWriter, r *http.Request) (devicelogin.Principal, bool) {
+	claims, ok := s.requirePerm(w, r, "infrastructure", LevelRead)
+	if !ok {
+		return devicelogin.Principal{}, false
+	}
+	tenant, cross := principalTenant(claims)
+	tenant = normTenant(tenant)
+	if cross || tenant == configstore.PlatformLoginScope {
+		tenant = ""
+	}
+	return devicelogin.Principal{Tenant: tenant, Subject: claims.Sub,
+		CanWrite: s.roles.Allows(claims.Role, "administration", LevelAdmin)}, true
+}
+
+// savedCaptureLogin is the account a workspace chose for its packet captures.
+// The workspace is the one that OWNS the device, and only its own account counts.
+type savedCaptureLogin struct{ s *server }
+
+func (c savedCaptureLogin) store(dev pcap.Device) (*configstore.LoginStore, error) {
+	if c.s.deviceSignIn == nil || normTenant(dev.TenantID) == "" {
+		return nil, nil
+	}
+	set, err := c.s.deviceSignIn.Get(dev.TenantID)
+	if err != nil || set.Mode != devicelogin.ModeSaved {
+		return nil, err
+	}
+	if set.CaptureAccount == devicelogin.AccountDevice {
+		return c.s.configLogins, nil
+	}
+	return c.s.captureLogins, nil
+}
+
+// Name implements pcap.SavedLogin.
+func (c savedCaptureLogin) Name(dev pcap.Device) (string, bool) {
+	store, err := c.store(dev)
+	if err == nil && store != nil {
+		var info configstore.LoginInfo
+		if info, err = store.Info(dev.TenantID); err == nil {
+			return info.Username, info.Configured
+		}
+	}
+	if err != nil {
+		logWarn("pcap", "the saved capture account could not be looked up", map[string]any{"device": dev.ID, "error": err.Error()})
+	}
+	return "", false
+}
+
+// Open implements pcap.SavedLogin.
+func (c savedCaptureLogin) Open(dev pcap.Device) (pcap.Credential, bool, error) {
+	store, err := c.store(dev)
+	if err != nil || store == nil {
+		return pcap.Credential{}, false, err
+	}
+	cred, ok, err := store.Own(dev.TenantID)
+	return pcap.Credential{Username: cred.Username, Password: cred.Password,
+		PrivateKey: cred.PrivateKey, Passphrase: cred.Passphrase}, ok, err
 }
 
 // deviceLogin resolves the device login for a device owned by `owner`: the
@@ -9049,7 +9163,7 @@ func (s *server) deviceLoginSource(owner string, breakGlass configstore.InstallL
 // custody the operator terminal and config capture use: HostKeys IS
 // device_ssh.go's pinned fingerprint store, so a device whose key changed is
 // refused identically on all three paths. It has no login: each capture brings
-// the one its user typed (owner, 2026-12-13: device logins are personal, TACACS).
+// the one its user typed, or the account the workspace chose (savedCaptureLogin).
 func (s *server) pcapGateway() *pcap.SSHGateway {
 	return &pcap.SSHGateway{
 		HostKeys:    func(dev pcap.Device) devicessh.HostKeyPolicy { return s.sshHosts.policy(dev.TenantID) },
@@ -9081,6 +9195,7 @@ func (s *server) buildPacketCapture() error {
 		Now:          func() time.Time { return time.Now().UTC() },
 		LookupDevice: s.pcapLookupDevice,
 		Gateway:      s.pcapGateway(),
+		SavedLogin:   savedCaptureLogin{s},
 		// The per-vendor capture commands live in the Vendor Profile registry
 		// (capture.pcap_start_cmd / pcap_stop_cmd / pcap_cleanup_cmd /
 		// pcap_remote_path / pcap_supports_filter), so onboarding a platform is

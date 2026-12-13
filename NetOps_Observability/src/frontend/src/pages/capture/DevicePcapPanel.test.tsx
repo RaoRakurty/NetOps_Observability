@@ -624,3 +624,31 @@ describe("the redesigned form", () => {
     expect((startBtn() as HTMLButtonElement).disabled).toBe(true);
   });
 });
+
+describe("a saved account for captures", () => {
+  it("starts without a login, and lets the user type their own instead", async () => {
+    permissions.mockResolvedValue({ role: "operator", permissions: { infrastructure: 2 } });
+    portInterfaces.mockResolvedValue({ interfaces: [], total: 0, limit: 500, offset: 0 });
+    pcapList.mockResolvedValue({
+      items: [], capability: { supported: true, filter_supported: true, format: "pcap", platform: "Cisco IOS-XE", supported_platforms: [], saved_login: "capture-svc" },
+    });
+    pcapStart.mockResolvedValue({ capture_id: "cap-1", status: "running", expires_at: "2026-12-13T12:00:00Z" });
+    render(<DevicePcapPanel device={DEVICE} />);
+    expect((await screen.findByTestId("pcap-saved-login")).textContent).toContain("Signs in as capture-svc");
+    expect(screen.queryByLabelText("Device password")).toBeNull();
+    fireEvent.change(screen.getByPlaceholderText("GigabitEthernet0/0/1"), { target: { value: "GigabitEthernet2" } });
+    fireEvent.click(startBtn());
+    await waitFor(() => expect(pcapStart).toHaveBeenCalledTimes(1));
+    expect(pcapStart.mock.calls[0][1]).not.toHaveProperty("login");
+
+    await waitFor(() => expect((screen.getByRole("button", { name: "Use my own login" }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByRole("button", { name: "Use my own login" }));
+    fireEvent.click(startBtn());
+    expect(await screen.findByText(PASSWORD_MESSAGE)).toBeTruthy(); // half a login is never swapped for the saved one
+    expect(pcapStart).toHaveBeenCalledTimes(1);
+    signIn();
+    fireEvent.click(startBtn());
+    await waitFor(() => expect(pcapStart).toHaveBeenCalledTimes(2));
+    expect(pcapStart.mock.calls[1][1].login).toEqual(LOGIN);
+  });
+});

@@ -128,6 +128,15 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### 2026-12
 
+#### A saved account for packet captures (owner, 2026-12-13)
+- New workspace setting, **Device sign-in** on Device Logins (`GET/PUT /api/config/device-signin`): `ask` (the
+  default, unchanged) or `saved`, with a separate account (`GET/PUT/DELETE /api/config/capture-login`) or the
+  workspace's own device login. Changing either needs `administration:admin`; both belong to one workspace, with no
+  platform default.
+- `POST /api/devices/{id}/pcap` may leave `login` out when an account is saved. A typed login is never replaced by it.
+  The capture list reports the account as `capability.saved_login`; the audit record adds `login_source`.
+- The saved-login gauges and the unreadable-login alarm cover the new account.
+
 #### A rejected device login is tried once and is not evidence (2026-12-13)
 - Active verification: only a device that does not answer is `unreachable` and corroborates a fault. A rejected
   login, a changed host key or a command the device refused is `skipped`; it used to reach the correlation engine

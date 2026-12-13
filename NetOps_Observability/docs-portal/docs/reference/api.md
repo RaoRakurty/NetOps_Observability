@@ -9,7 +9,7 @@ sidebar_position: 20
 
 # REST API reference
 
-Correlix publishes 232 documented operations across 22 groups. The table below is generated from the route table the server itself serves, so it cannot drift from the running API.
+Correlix publishes 237 documented operations across 22 groups. The table below is generated from the route table the server itself serves, so it cannot drift from the running API.
 
 Fetch the machine-readable document from your own deployment:
 
@@ -85,6 +85,11 @@ A request without a credential is refused with `401` and the body `{"error":"mis
 | `DELETE` | `/api/config/backup-login` | Remove the caller's scope's backup login (infrastructure:write; the platform default is platform-owner only) |
 | `GET` | `/api/config/backup-login` | The backup login (read-only SSH account) for the caller's scope — username, method, who set it, and which source a backup would use; never a secret (infrastructure:read) |
 | `PUT` | `/api/config/backup-login` | Set the caller's scope's backup login: &#123;username, password&#125; or &#123;username, private_key, passphrase?&#125;; secrets are sealed and never returned (infrastructure:write; the platform default is platform-owner only) |
+| `DELETE` | `/api/config/capture-login` | Remove it (administration:admin; audited) |
+| `GET` | `/api/config/capture-login` | The workspace's separate account for packet captures: username, method, who set it; never a secret (infrastructure:read) |
+| `PUT` | `/api/config/capture-login` | Set it: &#123;username, password&#125; or &#123;username, private_key, passphrase?&#125;; secrets are sealed and never returned (administration:admin; audited) |
+| `GET` | `/api/config/device-signin` | How this workspace's people sign in to devices: mode ask or saved, and the account packet captures use when saved; workspace is false in the platform views, where it cannot be set (infrastructure:read) |
+| `PUT` | `/api/config/device-signin` | Set it for the caller's workspace: &#123;mode: ask\|saved, capture_account: capture\|device&#125;; with saved and no account saved, captures still ask (administration:admin; audited) |
 | `GET` | `/api/config/drift` | Configuration drift across the caller's devices, paged and filterable by state (infrastructure:read) |
 | `GET` | `/api/config/sync-settings` | How often configuration sync checks every device (5, 15, 30 or 60 minutes) and whether the caller may change it (infrastructure:read) |
 | `PUT` | `/api/config/sync-settings` | Set the configuration sync cadence: &#123;cadence_minutes: 5\|15\|30\|60&#125; (platform owner only) |

@@ -284,7 +284,8 @@ export type LoginForm = { username: string; useKey: boolean; password: string; k
 export const EMPTY_LOGIN: LoginForm = { username: "", useKey: false, password: "", key: "", passphrase: "" };
 
 export type CaptureForm = {
-  login: LoginForm;
+  /** null: the account the workspace saved for captures. */
+  login: LoginForm | null;
   interface: string;
   duration_s: number | string;
   max_packets: number | string;
@@ -347,18 +348,20 @@ export function validateCapture(form: CaptureForm): CaptureCheck {
   const f = validateFilter(filter);
   if (!f.ok) errors.filter = f.reason;
 
-  if (form.login.username.trim() === "") errors.username = USERNAME_MESSAGE;
-  if (form.login.useKey && form.login.key.trim() === "") errors.secret = KEY_MESSAGE;
-  if (!form.login.useKey && form.login.password === "") errors.secret = PASSWORD_MESSAGE;
+  if (form.login) {
+    if (form.login.username.trim() === "") errors.username = USERNAME_MESSAGE;
+    if (form.login.useKey && form.login.key.trim() === "") errors.secret = KEY_MESSAGE;
+    if (!form.login.useKey && form.login.password === "") errors.secret = PASSWORD_MESSAGE;
+  }
 
   if (Object.keys(errors).length > 0) return { ok: false, errors };
 
   const request: PcapStartRequest = {
-    login: loginOf(form.login),
     interface: iface,
     duration_s: dur as number,
     max_packets: pkts as number,
   };
+  if (form.login) request.login = loginOf(form.login);
   if (filter !== "") request.filter = filter;
   return { ok: true, request };
 }
@@ -445,7 +448,7 @@ export const FEATURE_LABEL = "Packet capture"; // its switch on the Features pag
 export const FEATURE_OFF_MESSAGE = "Packet capture is off";
 export const FEATURE_OFF_HINT =
   "Turn it on to capture packets on a device interface on request and download the .pcap file. " +
-  "Each capture asks for your own login on the device.";
+  "A capture asks for your own login on the device, unless your administrator saved an account for it.";
 export const NO_PERMISSION_MESSAGE =
   "You do not have permission to do that — this action needs infrastructure write access.";
 export const RUNNING_MESSAGE =

@@ -178,7 +178,12 @@ export default function DevicePcapPanel({ device, initialInterface = "" }: {
     setLogin((prev) => ({ ...prev, ...part }));
     clearError(field);
   };
-  useEffect(() => setLogin(EMPTY_LOGIN), [device.id]);
+  // The workspace may have saved an account for captures; the user may still
+  // choose their own login.
+  const [ownLogin, setOwnLogin] = useState(false);
+  const savedLogin = capability?.saved_login ?? "";
+  const useSaved = savedLogin !== "" && !ownLogin;
+  useEffect(() => { setLogin(EMPTY_LOGIN); setOwnLogin(false); }, [device.id]);
 
   // Interface inventory. `null` = not looked up yet / unavailable, which is the
   // honest trigger for the free-text fallback — never an empty picker that
@@ -340,7 +345,7 @@ export default function DevicePcapPanel({ device, initialInterface = "" }: {
 
   const start = async () => {
     setNotice(null);
-    const check = validateCapture({ interface: iface, duration_s: duration, max_packets: packets, filter, login });
+    const check = validateCapture({ interface: iface, duration_s: duration, max_packets: packets, filter, login: useSaved ? null : login });
     if (!check.ok) {
       setErrors(check.errors);
       return;
@@ -576,7 +581,20 @@ export default function DevicePcapPanel({ device, initialInterface = "" }: {
                 </div>
               </Step>
 
-              <Step n={4} title="Your device login">
+              <Step n={4} title={useSaved ? "Device login" : "Your device login"}>
+                {savedLogin !== "" && (
+                  <p className="ddp-note pcap-start-row" data-testid="pcap-saved-login">
+                    <span>
+                      {useSaved
+                        ? <>Signs in as <span className="mono">{savedLogin}</span>, the account saved for captures. The audit log names you.</>
+                        : "Signs in as you."}
+                    </span>
+                    <button type="button" className="btn" disabled={blocked} onClick={() => setOwnLogin(useSaved)}>
+                      {useSaved ? "Use my own login" : "Use the saved account"}
+                    </button>
+                  </p>
+                )}
+                {!useSaved && (<>
                 <div className="seg-mini pcap-seg" role="radiogroup" aria-label="Sign in to the device with">
                   {[false, true].map((k) => (
                     <button key={String(k)} type="button" role="radio" aria-checked={login.useKey === k} disabled={blocked}
@@ -638,6 +656,7 @@ export default function DevicePcapPanel({ device, initialInterface = "" }: {
                   </div>
                 )}
                 <span className="form-hint" id="pcap-login-hint">{LOGIN_HINT}</span>
+                </>)}
               </Step>
 
               <Step n={5} title="Start">

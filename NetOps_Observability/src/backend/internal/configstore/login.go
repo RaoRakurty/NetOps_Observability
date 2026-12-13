@@ -64,10 +64,14 @@ const (
 )
 
 // Vault field ids for the sealed secrets (AAD-bound per field and per scope).
+// The prefix says which account a secret belongs to, so a sealed value copied
+// from one store into the other does not open.
 const (
-	loginFieldPassword   = "configstore.login.password"   // #nosec G101 -- vault field id, not a credential
-	loginFieldPrivateKey = "configstore.login.key"        // #nosec G101 -- vault field id, not a credential
-	loginFieldPassphrase = "configstore.login.passphrase" // #nosec G101 -- vault field id, not a credential
+	loginFieldsDevice    = "configstore.login."         // the device login
+	loginFieldsCapture   = "configstore.capture_login." // the account for packet captures
+	loginFieldPassword   = "password"                   // #nosec G101 -- vault field id, not a credential
+	loginFieldPrivateKey = "key"                        // #nosec G101 -- vault field id, not a credential
+	loginFieldPassphrase = "passphrase"                 // #nosec G101 -- vault field id, not a credential
 )
 
 // Login errors. Each is a 400 at the API except ErrSealingDormant (503).
@@ -142,6 +146,7 @@ type LoginStore struct {
 	key    string
 	sealer Sealer
 	now    func() time.Time
+	fields string // the vault field prefix
 }
 
 // NewLoginStore builds the store over its injected seams (§5).
@@ -156,7 +161,18 @@ func NewLoginStore(kv LoginKV, key string, sealer Sealer, now func() time.Time) 
 	case now == nil:
 		return nil, errors.New("configstore: login store needs a clock")
 	}
-	return &LoginStore{kv: kv, key: key, sealer: sealer, now: now}, nil
+	return &LoginStore{kv: kv, key: key, sealer: sealer, now: now, fields: loginFieldsDevice}, nil
+}
+
+// NewCaptureLoginStore is the same store for the separate account a workspace
+// may keep for packet captures, which needs more rights than reading does.
+func NewCaptureLoginStore(kv LoginKV, key string, sealer Sealer, now func() time.Time) (*LoginStore, error) {
+	s, err := NewLoginStore(kv, key, sealer, now)
+	if err != nil {
+		return nil, err
+	}
+	s.fields = loginFieldsCapture
+	return s, nil
 }
 
 func (s *LoginStore) read() (loginDoc, error) {
@@ -277,7 +293,7 @@ func (s *LoginStore) seal(scope, field, plaintext string) (string, error) {
 	if plaintext == "" {
 		return "", nil
 	}
-	sealed, err := s.sealer.Seal(scope, field, plaintext)
+	sealed, err := s.sealer.Seal(scope, s.fields+field, plaintext)
 	if err != nil {
 		return "", fmt.Errorf("configstore: device login could not be sealed: %w", err)
 	}
@@ -359,6 +375,10 @@ func (s *LoginStore) Clear(scope string) (bool, error) {
 	return true, nil
 }
 
+// Own opens the login saved for exactly this scope: no platform default and no
+// support login. ok=false when the scope has none.
+func (s *LoginStore) Own(scope string) (Credential, bool, error) { return s.credential(scope) }
+
 // credential opens one scope's login. ok=false when the scope has none.
 func (s *LoginStore) credential(scope string) (Credential, bool, error) {
 	sc := NormTenant(scope)
@@ -396,7 +416,7 @@ func (s *LoginStore) open(scope string, rec loginRecord) (Credential, error) {
 		if f.sealed == "" {
 			continue
 		}
-		plain, err := s.sealer.Open(scope, f.field, f.sealed)
+		plain, err := s.sealer.Open(scope, s.fields+f.field, f.sealed)
 		if err != nil {
 			return Credential{}, fmt.Errorf("configstore: device login could not be unsealed: %w", err)
 		}

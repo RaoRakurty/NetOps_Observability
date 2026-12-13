@@ -6,6 +6,7 @@ package pcap
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -431,5 +432,60 @@ func TestPcapListReportsTheDeviceCapability(t *testing.T) {
 	w = fx.do(http.MethodGet, "/api/devices/globex-core/pcap", "")
 	if w.Code != http.StatusNotFound || strings.Contains(w.Body.String(), "capability") {
 		t.Fatalf("foreign device capability = %d (%s), want the plain 404", w.Code, w.Body.String())
+	}
+}
+
+type savedLogin struct {
+	login Credential
+	ok    bool
+	err   error
+}
+
+func (s savedLogin) Name(Device) (string, bool)            { return s.login.Username, s.ok }
+func (s savedLogin) Open(Device) (Credential, bool, error) { return s.login, s.ok, s.err }
+
+// The saved account is used only when the user typed nothing. A typed login, even
+// half of one, is never replaced by it.
+func TestTheSavedAccountIsUsedOnlyWhenNothingWasTyped(t *testing.T) {
+	account := Credential{Username: "capture-svc", Password: "saved-secret-9"}
+	start := func(s SavedLogin, login string) (*fixture, *httptest.ResponseRecorder) {
+		fx := newFixture(t, func(d *Deps) { d.SavedLogin = s })
+		return fx, fx.do(http.MethodPost, "/api/devices/acme-core/pcap", `{"interface":"Ethernet1/1","duration_s":1`+login+`}`)
+	}
+	for name, tc := range map[string]struct {
+		login  string
+		want   Credential
+		source string
+	}{
+		"nothing typed": {"", account, "saved"},
+		"a typed login": {"," + loginJSON, testLogin, "typed"},
+	} {
+		fx, w := start(savedLogin{login: account, ok: true}, tc.login)
+		if w.Code != http.StatusAccepted || len(fx.gw.logins) != 1 || fx.gw.logins[0] != tc.want {
+			t.Fatalf("%s = %d %s", name, w.Code, w.Body.String())
+		}
+		rec := fx.auditsFor("pcap_capture_started")[0].Detail
+		if rec["device_login"] != tc.want.Username || rec["login_source"] != tc.source {
+			t.Errorf("%s: audit = %v", name, rec)
+		}
+		b, err := json.Marshal(rec)
+		if err != nil || strings.Contains(string(b)+w.Body.String(), "secret") {
+			t.Errorf("%s: a secret left the server (%v)", name, err)
+		}
+	}
+	if fx, w := start(savedLogin{login: account, ok: true}, `,"login":{"username":"jdoe"}`); w.Code != http.StatusBadRequest || len(fx.gw.logins) != 0 {
+		t.Errorf("half a login = %d: it must not be replaced by the saved account", w.Code)
+	}
+	if fx, w := start(savedLogin{}, ""); w.Code != http.StatusBadRequest || len(fx.gw.logins) != 0 {
+		t.Errorf("no account saved = %d, want the login asked for", w.Code)
+	}
+	fx, w := start(savedLogin{err: errors.New("unseal: vault detail")}, "")
+	if w.Code != http.StatusServiceUnavailable || len(fx.gw.logins) != 0 || strings.Contains(w.Body.String(), "vault detail") {
+		t.Errorf("an account that does not open = %d %s", w.Code, w.Body.String())
+	}
+
+	fx, _ = start(savedLogin{login: account, ok: true}, "")
+	if w := fx.do(http.MethodGet, "/api/devices/acme-core/pcap", ""); !strings.Contains(w.Body.String(), `"saved_login":"capture-svc"`) {
+		t.Errorf("the page is not told a login is saved: %s", w.Body.String())
 	}
 }

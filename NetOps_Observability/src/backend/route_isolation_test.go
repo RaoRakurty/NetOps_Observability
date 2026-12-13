@@ -1147,6 +1147,11 @@ var routeIsolationLedger = map[string]string{
 	// owner may change (§3a rule 3). Secrets are write-only and vault-sealed
 	// under the scope's DEK. Isolation proven by config_backup_login_isolation_test.go.
 	"/api/config/backup-login": "scoped",
+	// How a workspace's people sign in to devices, and its separate account for
+	// packet captures (tracker 548). Keyed by the caller's own workspace, from the
+	// principal; no platform default exists. device_signin_isolation_test.go.
+	"/api/config/capture-login": "scoped",
+	"/api/config/device-signin": "scoped",
 	// The configuration-sync cadence (owner 2026-12-02): ONE platform-wide
 	// number (5/15/30/60 min), no tenant data. Read with infrastructure:read so a
 	// device page can say "checked every 30 min"; written by the platform owner

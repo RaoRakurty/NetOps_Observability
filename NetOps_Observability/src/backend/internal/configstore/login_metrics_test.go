@@ -12,7 +12,7 @@ import (
 
 func loginMetrics(s *LoginStore) string {
 	var b bytes.Buffer
-	s.WriteMetrics(&b)
+	WriteLoginMetrics(&b, s)
 	return b.String()
 }
 

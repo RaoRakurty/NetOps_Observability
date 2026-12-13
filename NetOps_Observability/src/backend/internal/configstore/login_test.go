@@ -487,3 +487,39 @@ func TestLoginAPIBackendFailureIs500(t *testing.T) {
 		t.Fatalf("DELETE with a broken backend = %d", w.Code)
 	}
 }
+
+// The account for captures is its own: a sealed value copied from one store into
+// the other does not open, and neither store falls back to the platform login.
+func TestTheCaptureAccountIsSeparate(t *testing.T) {
+	// Longer than the text both field names share: the fake sealer is a keystream.
+	const long = canaryPassword + "-0123456789-0123456789"
+	kv := newMemKV()
+	device := newLoginStore(t, kv, true)
+	capture, err := NewCaptureLoginStore(kv, "/data/capture.json", &fakeSealer{active: true}, time.Now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, scope := range []string{PlatformLoginScope, "acme"} {
+		if _, err := device.Set(scope, LoginInput{Username: scope + "-ro", Password: long}, "ops"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, ok, err := device.Own("globex"); ok || err != nil {
+		t.Errorf("globex has no login of its own: ok=%v, %v", ok, err)
+	}
+	if c, ok, err := device.Own("acme"); !ok || err != nil || c.Username != "acme-ro" {
+		t.Errorf("acme = %q, %v, %v", c.Username, ok, err)
+	}
+	if err := kv.Save("/data/capture.json", []byte(kv.raw(loginKey))); err != nil {
+		t.Fatal(err)
+	}
+	if c, _, err := capture.Own("acme"); err == nil && c.Password == long {
+		t.Error("a device login opened as a capture account")
+	}
+	if _, err := capture.Set("acme", LoginInput{Username: "cap", Password: long}, "ops"); err != nil {
+		t.Fatal(err)
+	}
+	if c, ok, err := capture.Own("acme"); !ok || err != nil || c.Password != long {
+		t.Errorf("capture = %q, %v, %v", c.Username, ok, err)
+	}
+}
