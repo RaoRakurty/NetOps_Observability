@@ -31,7 +31,9 @@ the rule that recognised it, and its timestamp.
 **Investigate → Findings** is titled **Detected Findings**: observations that
 deviate from baseline and may contribute to incidents or RCA candidates. A
 finding is a deviation, not a verdict. It becomes evidence when correlation
-attaches it to a case.
+attaches it to a case. A [syslog burst](/investigate/detected-findings#syslog-burst-findings)
+is never attached: it points you to a device's log, and the log lines that state
+a fault reach the case on their own.
 
 ### Grouping
 

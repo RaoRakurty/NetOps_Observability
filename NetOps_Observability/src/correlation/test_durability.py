@@ -29,6 +29,7 @@ import pytest
 
 import main
 from episodes import EpisodeDetector
+from syslog_burst import WINDOW_S, HostState, observe
 
 
 def run(coro):
@@ -653,18 +654,21 @@ def test_legacy_series_map_is_bounded(monkeypatch):
 def test_syslog_bucket_key_set_is_swept(monkeypatch):
     """The key is the device-supplied (spoofable) syslog hostname — per-host
     lists were pruned, the key set never was."""
-    monkeypatch.setattr(main, "ch", None)
-    monkeypatch.setattr(main, "SYSLOG_SWEEP_EVERY_S", 0.0)
+    monkeypatch.setattr(main, "ch", object())   # the sweep is idle without a store
+    monkeypatch.setattr(main, "CORR_SIGNALS_ENABLED", False)
     # F-11: an identity the registry does not know quarantines before the
     # bucket logic runs. This test is about SWEEP hygiene, so the fixture host
     # is a KNOWN platform device (registry hit with the empty tenant).
     monkeypatch.setattr(main, "_tenant_map", {"real1": ""})
     monkeypatch.setattr(main, "_tenant_mtime", main.time.time() + 3600)
-    old = main.time.time() - 10 * main.SYSLOG_WINDOW
+    old = main.time.time() - 10 * WINDOW_S
     for i in range(100):
         # Scale P0: buckets are keyed (tenant, hostname) — see SYSLOG_BUCKET.
-        main.SYSLOG_BUCKET[("global", f"spoofed-{i}")] = [(old, 3)]
+        state = HostState(tracked_since=old)
+        assert observe(state, "global", f"spoofed-{i}", old, 3, main.SYSLOG_THRESHOLD) is None
+        main.SYSLOG_BUCKET[("global", f"spoofed-{i}")] = state
     run(main.handle_syslog({"hostname": "real1", "severity": "err", "message": "x"}))
+    run(main.sweep_syslog_bursts(main.time.time()))
     assert len(main.SYSLOG_BUCKET) == 1
     assert ("global", "real1") in main.SYSLOG_BUCKET
 

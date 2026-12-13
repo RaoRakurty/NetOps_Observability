@@ -128,6 +128,31 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### 2026-12
 
+#### Correlation — a syslog burst is one episode, not a finding every few seconds (2026-12-12)
+- **The defect.** The detector fired whenever a host's lines summed to 30 severity points in 60 s
+  and then emptied its window. An informational line scores 1, so any device logging more than one
+  line every two seconds wrote a warning finding for ever: on the lab four healthy vEdges wrote
+  about 41,000 a day, each one a ClickHouse insert awaited inside the syslog handler.
+- **Episodes** (`src/correlation/syslog_burst.py`). One finding when a burst opens, at most one an
+  hour while it lasts, one (severity `info`) when it ends, with the message count, the busiest
+  minute and the duration. It ends after 10 minutes below half the open level; a 30 s sweep in its
+  own task closes hosts that went silent, and judges nothing while the consumer is down or behind.
+- **Relative to the device.** The open level is `max(30, 3 × usual)`, where usual is that host's own
+  smoothed level. No usual level is known at first sight, so a real storm is still caught at 30.
+- **Routine management sessions score 0** at info and notice (`event_category=management_audit`,
+  stamped by the vendor packs). Refusals are `security_audit` and always count.
+- **Bounded.** A host holds at most 13 five-second bins whatever its line rate; `CORR_MAX_SYSLOG_HOSTS`
+  caps the usual levels and open episodes too, evicting the least recently active host, and an
+  evicted open episode is closed with a finding that says tracking stopped.
+- Kind, component, device and the `Syslog burst on <host>` prefix are unchanged; the episode facts
+  are new `labels`. New metrics `corr_syslog_burst_open`,
+  `corr_syslog_burst_hosts` and `corr_syslog_burst_findings_total{phase}`, plus
+  `syslog_burst_{evicted,emit_failures}` and
+  `syslog_routine_not_weighed` in `/healthz` and `corr_ingest_events`. Findings only: nothing enters the correlation window,
+  and ENGINE_SEMVER does not move.
+- Docs: [Syslog burst findings](docs-portal/docs/investigate/detected-findings.md), the December
+  release notes.
+
 #### Iris — two starter questions and "See what you can ask" (owner, 2026-12-12)
 - **The empty Iris panel offers exactly two questions** instead of two primary chips, two example
   chips and four suggestions (some of which, e.g. Okta SSO setup, were not what an operator opens

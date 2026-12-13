@@ -351,7 +351,11 @@ on tenant, and every correlation-bearing in-memory structure is
 tenant-keyed. One true cross-tenant coupling was found and FIXED with this
 change: the syslog burst tracker (`SYSLOG_BUCKET`) was keyed by hostname
 alone and is now keyed `(tenant, hostname)`, with the burst finding stamped
-with the verified tenant (`test_scale_copartition.py` pins it).
+with the verified tenant (`test_scale_copartition.py` pins it). Since
+2026-12-12 the same key holds the host's learned usual level and its open burst
+episode (`syslog_burst.HostState`). That state is process memory: when a
+rebalance moves a tenant, the old owner drops it without a finding and the new
+owner starts cold, so a burst in progress is reported open once more.
 
 Two honest caveats remain, both **capacity semantics**, not correctness:
 
