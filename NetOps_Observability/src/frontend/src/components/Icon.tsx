@@ -59,13 +59,22 @@ type Props = {
 };
 
 const PATHS: Record<string, JSX.Element> = {
-  // A packet capture file: a page with a trace on it. Correlix's own glyph — the
-  // Wireshark "fin" is a registered trademark and is not used here.
-  packets: (
+  // A text file.
+  file: (
     <>
       <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z" />
       <path d="M14 3v6h6" />
-      <path d="M7 15h2l1.5-3 2.5 6 1.5-3H17" />
+      <path d="M8 13h8M8 17h5" />
+    </>
+  ),
+  // A packet capture: a lens on a packet trace. Correlix's own mark (owner,
+  // 2026-12-13); the Wireshark fin is a registered trademark and is not used.
+  packets: (
+    <>
+      <circle cx="10" cy="10" r="8" fill="currentColor" fillOpacity={0.16} />
+      <path d="M5 10.6h2.2l1.7-4 2.5 7 1.5-3H15" />
+      <path d="M13.2 4.9a5.9 5.9 0 0 1 2.2 2.4" strokeWidth={1.2} opacity={0.55} />
+      <path d="M17.4 17.4l4 4" strokeWidth={3.2} />
     </>
   ),
   // Automation — a workflow: two nodes wired through a junction.

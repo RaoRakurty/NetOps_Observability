@@ -158,9 +158,10 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 - A change made in the first moment after the settings appeared was undone when the form finished loading.
 
-#### A capture's button says Open in Wireshark (owner, 2026-12-13)
-- The finished capture shows **Open in Wireshark** with a capture-file icon; the guide explains how to have the
-  computer open it directly. The icon is ours: the Wireshark fin is a registered trademark.
+#### A finished capture is shown as a file to download (owner, 2026-12-13)
+- The history row shows `GigabitEthernet2.pcap` with our own icon, a lens on a packet trace; selecting it downloads
+  `<device>-<interface>-<UTC start>.pcap` instead of a name made of two ids. The guide explains how to have the
+  computer open it in Wireshark directly. The icon is ours: the Wireshark fin is a registered trademark.
 
 #### The deployment check raises two false alarms less (2026-12-13)
 - **Q3** failed on any three rising lag samples, even a second's worth of events. It now fails only when the lag
