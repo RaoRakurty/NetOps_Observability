@@ -559,8 +559,10 @@ export default function DevicePcapPanel({ device, initialInterface = "" }: {
               </Step>
 
               <Step n={4} title="Start">
-                <p className="ddp-note" data-testid="pcap-summary">{summary}</p>
-                {capability?.format === "text" && <p className="ddp-note" data-testid="pcap-text-only">{TEXT_ONLY_MESSAGE}</p>}
+                <p className="ddp-note" data-testid="pcap-summary">
+                  {summary}
+                  {capability?.format === "text" && <span data-testid="pcap-text-only"> {TEXT_ONLY_MESSAGE}</span>}
+                </p>
                 <div className="pcap-start-row">
                   <button
                     type="submit"
