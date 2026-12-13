@@ -163,8 +163,8 @@ func diagGatewayFor(srv *diagSSHServer, check func(string, string) (bool, bool))
 		Credentials: func(context.Context, Device) (Credential, error) {
 			return Credential{Username: "diag-ro", Password: srv.password}, nil
 		},
-		HostKeyCheck: check,
-		DialTimeout:  5 * time.Second,
+		HostKeys:    pins(check),
+		DialTimeout: 5 * time.Second,
 	}
 }
 
@@ -259,7 +259,7 @@ func TestSSHGateway_RefusesHostKeyMismatch(t *testing.T) {
 	}
 }
 
-// TestSSHGateway_FailsClosedWithoutHostKeyPolicy: a nil HostKeyCheck is a
+// TestSSHGateway_FailsClosedWithoutHostKeyPolicy: a nil HostKeys is a
 // REFUSAL, not a bypass — and the refusal happens before anything is dialed.
 func TestSSHGateway_FailsClosedWithoutHostKeyPolicy(t *testing.T) {
 	srv := newDiagSSHServer(t, "pw", diagShowOutput)
@@ -368,8 +368,8 @@ func TestSSHGateway_RunStreamDefaultsToTheCeiling(t *testing.T) {
 // TestSSHGateway_RunStreamNeedsAWriter.
 func TestSSHGateway_RunStreamNeedsAWriter(t *testing.T) {
 	gw := &SSHGateway{
-		Credentials:  func(context.Context, Device) (Credential, error) { return Credential{}, nil },
-		HostKeyCheck: func(string, string) (bool, bool) { return true, true },
+		Credentials: func(context.Context, Device) (Credential, error) { return Credential{}, nil },
+		HostKeys:    pins(func(string, string) (bool, bool) { return true, true }),
 	}
 	if _, err := gw.RunStream(context.Background(), Device{ID: "d1", Address: "192.0.2.1"}, "show version", 1024, nil); err == nil {
 		t.Fatal("RunStream must refuse a nil writer")
@@ -426,7 +426,7 @@ func TestSSHGateway_RefusesDeviceWithoutAddress(t *testing.T) {
 		Credentials: func(context.Context, Device) (Credential, error) {
 			return Credential{Username: "u", Password: "p"}, nil
 		},
-		HostKeyCheck: func(string, string) (bool, bool) { return true, true },
+		HostKeys: pins(func(string, string) (bool, bool) { return true, true }),
 	}
 	if _, err := gw.Run(context.Background(), Device{ID: "d1"}, "show version", 1024); !errors.Is(err, ErrNoAddress) {
 		t.Fatalf("err = %v, want ErrNoAddress", err)
@@ -506,3 +506,11 @@ func TestCapStream_PropagatesWriterFailure(t *testing.T) {
 type failingWriter struct{}
 
 func (failingWriter) Write([]byte) (int, error) { return 0, io.ErrClosedPipe }
+
+// pins gives every device the same host-key check; nil means no policy at all.
+func pins(check func(addr, fingerprint string) (bool, bool)) func(Device) devicessh.HostKeyPolicy {
+	if check == nil {
+		return nil
+	}
+	return func(Device) devicessh.HostKeyPolicy { return devicessh.PinCheck{CheckFunc: check} }
+}

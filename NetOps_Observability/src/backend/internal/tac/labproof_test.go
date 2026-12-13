@@ -30,6 +30,7 @@ import (
 	"testing"
 	"time"
 
+	"netops/backend/internal/devicessh"
 	"netops/backend/internal/protocoldiag"
 )
 
@@ -95,9 +96,9 @@ func labGateway(cred labCredential) *protocoldiag.SSHGateway {
 				Username: cred.user, Password: cred.password, PrivateKey: cred.privateKey,
 			}, nil
 		},
-		HostKeyCheck: tofu.check,
-		DialTimeout:  10 * time.Second,
-		Port:         22,
+		HostKeys:    func(protocoldiag.Device) devicessh.HostKeyPolicy { return devicessh.PinCheck{CheckFunc: tofu.check} },
+		DialTimeout: 10 * time.Second,
+		Port:        22,
 	}
 }
 

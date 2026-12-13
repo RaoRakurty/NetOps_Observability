@@ -141,8 +141,8 @@ func confdGateway() *SSHGateway {
 		Credentials: func(context.Context, Device) (Credential, error) {
 			return Credential{Username: "admin", Password: "x"}, nil
 		},
-		HostKeyCheck: func(string, string) (bool, bool) { return true, true },
-		DialTimeout:  5 * time.Second,
+		HostKeys:    pins(func(string, string) (bool, bool) { return true, true }),
+		DialTimeout: 5 * time.Second,
 	}
 }
 

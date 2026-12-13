@@ -48,9 +48,10 @@ type Hooks interface {
 
 // Gateway is the shared core. Construct with NewGateway.
 type Gateway struct {
-	Limiter  *Limiter
-	Metrics  *Metrics
-	HostKeys HostKeyPolicy
+	Limiter *Limiter
+	Metrics *Metrics
+	// HostKeys returns the pins of the tenant that owns the device.
+	HostKeys func(deviceTenant string) HostKeyPolicy
 	Hooks    Hooks
 	// Bounds returns the current session bounds.
 	Bounds func() Bounds
@@ -72,7 +73,7 @@ type Gateway struct {
 
 // NewGateway wires a gateway. httpCfg configures the HTTPS streaming
 // transport (zero values take the documented defaults).
-func NewGateway(lim *Limiter, hostKeys HostKeyPolicy, hooks Hooks, bounds func() Bounds, enabled func() bool, httpCfg HTTPConfig) *Gateway {
+func NewGateway(lim *Limiter, hostKeys func(deviceTenant string) HostKeyPolicy, hooks Hooks, bounds func() Bounds, enabled func() bool, httpCfg HTTPConfig) *Gateway {
 	g := &Gateway{
 		Limiter: lim, Metrics: &Metrics{}, HostKeys: hostKeys, Hooks: hooks,
 		Bounds: bounds, Enabled: enabled, live: map[*Session]struct{}{},
@@ -83,10 +84,13 @@ func NewGateway(lim *Limiter, hostKeys HostKeyPolicy, hooks Hooks, bounds func()
 
 // OpenParams is one session start.
 type OpenParams struct {
-	Owner     Owner
-	Cross     bool
-	Address   string
-	Transport string
+	Owner Owner
+	Cross bool
+	// DeviceTenant owns the device (inventory row) and selects its host-key pins.
+	// It differs from Owner.Tenant when the platform owner opens the session.
+	DeviceTenant string
+	Address      string
+	Transport    string
 	// Creds is consumed (wiped) whatever the outcome.
 	Creds     *Credentials
 	Output    io.Writer
@@ -124,7 +128,7 @@ func (g *Gateway) Open(ctx context.Context, p OpenParams) (*Live, error) {
 	}
 	b := g.Bounds()
 	sess, err := Dial(ctx, DialParams{
-		Address: p.Address, Creds: p.Creds, HostKeys: g.HostKeys, DialTimeout: b.DialTimeout,
+		Address: p.Address, Creds: p.Creds, HostKeys: g.HostKeys(p.DeviceTenant), DialTimeout: b.DialTimeout,
 		Dialer: g.Dialer, OnHostKey: p.OnHostKey, Output: p.Output,
 	})
 	if err != nil {

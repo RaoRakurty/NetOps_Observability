@@ -66,7 +66,8 @@ const (
 	reasonAuth    = "The device rejected the backup login (wrong username, password or key). " +
 		"Check the login under " + LoginPlaceHint + "."
 	reasonHostKey = "The device's SSH host key has changed since Correlix first connected, so the backup " +
-		"was refused (possible man-in-the-middle). If the device was replaced or re-keyed, reset its pinned key."
+		"was refused (possible man-in-the-middle). If the device was replaced or re-keyed, " +
+		"remove its saved SSH key on the device's Overview tab."
 	reasonPinsUnreadable = "Correlix could not read its saved device keys, so it cannot verify any device " +
 		"and the backup was refused. Check the Correlix data volume."
 	reasonNoVendor = "Correlix has no read-only backup command for this device's platform " +

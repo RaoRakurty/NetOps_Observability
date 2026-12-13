@@ -14,7 +14,7 @@ package backend
 // device. It mirrors configGateway()/pcapGateway() exactly:
 //
 //   - the SAME vendored ssh client (CLAUDE.md §6 allowlist), never a second one;
-//   - the SAME host-key TOFU custody — HostKeyCheck IS device_ssh.go's pinned
+//   - the SAME host-key TOFU custody — HostKeys IS device_ssh.go's pinned
 //     fingerprint store, so a device whose key changed is refused identically on
 //     the operator terminal, config capture, packet capture and here;
 //   - the SAME sealed-at-rest credential handling (vault.Decrypt, §8): the
@@ -35,6 +35,7 @@ import (
 	"os"
 
 	"netops/backend/internal/configstore"
+	"netops/backend/internal/devicessh"
 	"netops/backend/internal/protocoldiag"
 	"netops/backend/models"
 )
@@ -127,7 +128,7 @@ func (s *server) protocolDiagBreakGlass() (configstore.Credential, bool, error) 
 	return s.configInstallLogin()
 }
 
-// protocolDiagGateway builds the live SSH command source. HostKeyCheck is the
+// protocolDiagGateway builds the live SSH command source. HostKeys is the
 // server's pinned fingerprint store — a nil store would be a fail-CLOSED error
 // inside the gateway (it refuses to connect without a host-key policy), never a
 // bypass, so this never hands out an unverified connection.
@@ -136,7 +137,7 @@ func (s *server) protocolDiagGateway() *protocoldiag.SSHGateway {
 		Credentials: func(_ context.Context, dev protocoldiag.Device) (protocoldiag.Credential, error) {
 			return s.protocolDiagCredential(dev.TenantID)
 		},
-		HostKeyCheck: s.sshHosts.check, HostKeysUnreadable: s.sshHosts.unreadable,
+		HostKeys:    func(dev protocoldiag.Device) devicessh.HostKeyPolicy { return s.sshHosts.policy(dev.TenantID) },
 		DialTimeout: sshDialTimeout(),
 		Port:        envInt(protocoldiag.EnvSSHPort, 22),
 		OnHostKey: func(dev protocoldiag.Device, fp string, first bool) {

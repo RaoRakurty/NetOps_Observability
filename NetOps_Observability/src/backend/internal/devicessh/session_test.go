@@ -27,6 +27,10 @@ type memPins struct {
 	unreadable error
 }
 
+func anyTenant(p HostKeyPolicy) func(string) HostKeyPolicy {
+	return func(string) HostKeyPolicy { return p }
+}
+
 func newPins() *memPins { return &memPins{pins: map[string]string{}} }
 
 func (p *memPins) Unreadable() error { return p.unreadable }
@@ -321,7 +325,7 @@ func TestLimiterCapsPerUserAndInTotal(t *testing.T) {
 }
 
 func testGateway(hooks Hooks, enabled *atomic.Bool) *Gateway {
-	g := NewGateway(NewLimiter(func() int { return 4 }, func() int { return 8 }), newPins(), hooks,
+	g := NewGateway(NewLimiter(func() int { return 4 }, func() int { return 8 }), anyTenant(newPins()), hooks,
 		func() Bounds { return Bounds{DialTimeout: 5 * time.Second, Idle: time.Minute, Max: time.Minute} },
 		func() bool { return enabled == nil || enabled.Load() }, HTTPConfig{})
 	g.GuardEvery = 20 * time.Millisecond
@@ -389,7 +393,7 @@ func TestGatewayOpenServeAuditsAndCounts(t *testing.T) {
 
 func TestGatewayCapsAreSharedAcrossTransports(t *testing.T) {
 	dev := startDevice(t)
-	g := NewGateway(NewLimiter(func() int { return 1 }, func() int { return 8 }), newPins(), &recHooks{},
+	g := NewGateway(NewLimiter(func() int { return 1 }, func() int { return 8 }), anyTenant(newPins()), &recHooks{},
 		func() Bounds { return Bounds{DialTimeout: 5 * time.Second, Idle: time.Minute, Max: time.Minute} },
 		func() bool { return true }, HTTPConfig{})
 	owner := Owner{Tenant: "acme", User: "op", DeviceID: "dev-1"}

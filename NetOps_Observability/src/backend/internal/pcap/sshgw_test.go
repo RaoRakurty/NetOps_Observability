@@ -193,8 +193,8 @@ func pcapGatewayFor(srv *pcapTestSSHServer, check func(addr, fp string) (bool, b
 		Credentials: func(context.Context, Device) (Credential, error) {
 			return Credential{Username: "capture-ro", Password: srv.password}, nil
 		},
-		HostKeyCheck: check,
-		DialTimeout:  5 * time.Second,
+		HostKeys:    pins(check),
+		DialTimeout: 5 * time.Second,
 	}
 }
 
@@ -330,7 +330,7 @@ func TestPcapSSHGatewayFailsClosedWithoutAHostKeyPolicy(t *testing.T) {
 
 	out, err := gw.Exec(context.Background(), dev, "monitor capture CORRELIX start", MaxControlOutputBytes)
 	if err == nil {
-		t.Fatal("a nil HostKeyCheck was treated as a BYPASS: Exec connected with no host-key policy at all")
+		t.Fatal("a nil HostKeys was treated as a BYPASS: Exec connected with no host-key policy at all")
 	}
 	if out != "" {
 		t.Fatalf("a refused Exec returned %q", out)
@@ -340,7 +340,7 @@ func TestPcapSSHGatewayFailsClosedWithoutAHostKeyPolicy(t *testing.T) {
 	}
 	data, err := gw.Fetch(context.Background(), dev, testRemotePath, MaxBytes)
 	if err == nil {
-		t.Fatal("a nil HostKeyCheck was treated as a BYPASS: Fetch pulled a capture with no host-key policy")
+		t.Fatal("a nil HostKeys was treated as a BYPASS: Fetch pulled a capture with no host-key policy")
 	}
 	if data != nil {
 		t.Fatalf("a refused Fetch returned %d bytes", len(data))
@@ -406,7 +406,7 @@ func TestPcapSSHGatewayRefusesIncompleteCredentialsAndDevices(t *testing.T) {
 		t.Error("a bad password was accepted")
 	}
 
-	nocred := &SSHGateway{HostKeyCheck: func(string, string) (bool, bool) { return false, true }}
+	nocred := &SSHGateway{HostKeys: pins(func(string, string) (bool, bool) { return false, true })}
 	if _, err := nocred.Exec(context.Background(), dev, "show capture", MaxControlOutputBytes); err == nil {
 		t.Error("a gateway with no Credentials function connected anyway")
 	}
@@ -429,4 +429,12 @@ func TestPcapSSHGatewayRespectsContextCancellation(t *testing.T) {
 	if _, err := gw.Fetch(ctx, pcapDeviceFor(srv), testRemotePath, MaxBytes); err == nil {
 		t.Fatal("a cancelled context must abort the fetch")
 	}
+}
+
+// pins gives every device the same host-key check; nil means no policy at all.
+func pins(check func(addr, fingerprint string) (bool, bool)) func(Device) devicessh.HostKeyPolicy {
+	if check == nil {
+		return nil
+	}
+	return func(Device) devicessh.HostKeyPolicy { return devicessh.PinCheck{CheckFunc: check} }
 }

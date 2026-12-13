@@ -7725,6 +7725,12 @@ export const api = {
   clearDeviceSite: (id: string) =>
     request<{ ok: boolean }>(`/api/devices/${encodeURIComponent(id)}/site`, { method: "DELETE" }),
 
+  // The SSH key saved for a device (fingerprint only; "" = none saved).
+  deviceSshKey: (id: string) =>
+    request<{ fingerprint: string }>(`/api/devices/${encodeURIComponent(id)}/ssh-host-key`),
+  forgetDeviceSshKey: (id: string) =>
+    request<{ fingerprint: string }>(`/api/devices/${encodeURIComponent(id)}/ssh-host-key`, { method: "DELETE" }),
+
   // One device's interfaces grouped by routing instance, in the DEVICE's own
   // dialect (frontend-wave item 4, backend internal/ifgroup). `window` is the
   // rate window for utilisation and error rates (1m..24h; the server refuses

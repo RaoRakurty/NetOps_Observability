@@ -128,6 +128,14 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### 2026-12
 
+#### Device SSH — saved host keys belong to a tenant (2026-12-13)
+- Host-key pins are keyed by (tenant that owns the device, address) instead of address alone. Two tenants
+  at one private address no longer share a pin (§3a). Pins written before this still bind every tenant until
+  that tenant connects with the matching key or removes it, so an upgrade never re-arms trust on first use.
+- `GET/DELETE /api/devices/{id}/ssh-host-key`: read the saved fingerprint (infrastructure read) or remove it
+  (infrastructure write, step-up where configured, audited as `ssh_host_key_forgotten` with the old key).
+  On the device page: Overview → Saved SSH key.
+
 #### Device SSH — one connection for backup, diagnostics and capture (2026-12-13)
 - `internal/devicessh` gained `Connect` with `Exec`, `RunPrompt` (vEdge) and `FetchSCP`. Config backup,
   protocol diagnostics and packet capture had their own copies of the dial, login, host-key check and

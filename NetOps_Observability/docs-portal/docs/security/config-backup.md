@@ -98,7 +98,8 @@ deliberate constraint rather than an implementation detail:
 
 - **Host-key pinning on first use.** The first capture from a device records
   its host-key fingerprint. Every later capture compares against the recorded
-  one and fails the connection on a mismatch. With no host-key verifier
+  one and fails the connection on a mismatch. If the device was replaced, see
+  [Replace a device's saved SSH key](../infrastructure/devices.md#replace-a-saved-ssh-key). With no host-key verifier
   configured the module refuses to connect at all; it never ignores host keys.
 - **No PTY and no stdin.** The session is a single non-interactive `exec` of
   one command. It cannot be typed into.

@@ -18,7 +18,7 @@ import (
 // This is NOT a second SSH implementation. It is the SAME vendored, audited
 // client the operator terminal and the config-capture path use
 // (golang.org/x/crypto/ssh, CLAUDE.md §6 allowlist), configured with the SAME
-// host-key custody: HostKeyCheck is INJECTED and production binds it to
+// host-key custody: HostKeys is INJECTED and production binds it to
 // device_ssh.go's trust-on-first-use pinned fingerprint store, so a device whose
 // key changed is refused here for exactly the same reason and with exactly the
 // same evidence as it would be refused in the terminal. There is no
@@ -52,14 +52,11 @@ type Credential struct {
 type SSHGateway struct {
 	// Credentials yields the capture identity for a device. Required.
 	Credentials func(ctx context.Context, dev Device) (Credential, error)
-	// HostKeyCheck implements trust-on-first-use against the PLATFORM's pinned
-	// fingerprint store. It returns (firstSeen, ok); ok=false means a recorded
-	// fingerprint exists and DIFFERS — a possible MITM, and the capture is
-	// refused. Required: a nil check is a fail-closed error, never a bypass.
-	HostKeyCheck func(addr, fingerprint string) (firstSeen, ok bool)
-	// HostKeysUnreadable reports a pin store that could not be read, so a refusal
-	// says that instead of accusing the device of a changed key. Optional.
-	HostKeysUnreadable func() error
+	// HostKeys returns the trust-on-first-use pins a device is checked against:
+	// those of the tenant that owns it. A key that differs from the pin is a
+	// possible MITM and the capture is refused. Required: no policy is a
+	// fail-closed error, never a bypass.
+	HostKeys func(dev Device) devicessh.HostKeyPolicy
 	// Dial opens the TCP connection. Optional: nil uses a bounded net.Dialer.
 	Dial func(ctx context.Context, network, addr string) (net.Conn, error)
 	// DialTimeout bounds the dial + handshake; <= 0 uses DefaultDialTimeout.
@@ -117,7 +114,7 @@ func (g *SSHGateway) connect(ctx context.Context, dev Device) (*devicessh.Conn, 
 	if g.Credentials == nil {
 		return nil, errors.New("pcap: no capture credentials configured")
 	}
-	if g.HostKeyCheck == nil {
+	if g.HostKeys == nil {
 		// Fail CLOSED. An absent host-key policy is not "trust everything".
 		return nil, errors.New("pcap: no host-key verification configured — refusing to connect")
 	}
@@ -149,7 +146,7 @@ func (g *SSHGateway) connect(ctx context.Context, dev Device) (*devicessh.Conn, 
 			Username: cred.Username, Password: cred.Password,
 			PrivateKey: cred.PrivateKey, Passphrase: cred.Passphrase, Port: port,
 		},
-		HostKeys:    devicessh.PinCheck{CheckFunc: g.HostKeyCheck, UnreadableFunc: g.HostKeysUnreadable},
+		HostKeys:    g.HostKeys(dev),
 		DialTimeout: timeout,
 		Dialer:      dial,
 		OnHostKey: func(fp string, firstSeen bool) {

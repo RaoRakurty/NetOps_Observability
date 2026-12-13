@@ -115,7 +115,7 @@ func (s *server) verifySSHRun(ctx context.Context, dev models.Device, cred verif
 			// the device.
 			return fmt.Errorf("host key for %s cannot be verified: %w", dev.Address, uerr)
 		}
-		if _, okHost := s.sshHosts.check(hostOnly(dev.Address), fp); !okHost {
+		if _, okHost := s.sshHosts.check(deviceTenant(dev), hostOnly(dev.Address), fp); !okHost {
 			return fmt.Errorf("host key mismatch for %s (possible MITM) — recorded fingerprint differs", dev.Address)
 		}
 		return nil

@@ -122,7 +122,7 @@ func splitAddr(t *testing.T, addr string) (string, int) {
 func TestCheckCredentials(t *testing.T) {
 	ok := func(string, string) (bool, bool) { return true, true }
 	dev := Device{ID: "d1", Address: "10.0.0.1"}
-	gw := &SSHGateway{HostKeyCheck: ok, Credentials: func(context.Context, Device) (Credential, error) {
+	gw := &SSHGateway{HostKeys: pins(ok), Credentials: func(context.Context, Device) (Credential, error) {
 		return Credential{Username: "u", Password: "p"}, nil
 	}}
 	if err := gw.CheckCredentials(context.Background(), dev); err != nil {
@@ -143,7 +143,7 @@ func TestCheckCredentials(t *testing.T) {
 	if err := gw.CheckCredentials(context.Background(), dev); !errors.Is(err, ErrNoCredential) {
 		t.Errorf("nil resolver: %v", err)
 	}
-	gw.HostKeyCheck = nil
+	gw.HostKeys = nil
 	if err := gw.CheckCredentials(context.Background(), dev); err == nil {
 		t.Error("no host-key policy must refuse")
 	}

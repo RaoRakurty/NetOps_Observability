@@ -23,6 +23,7 @@ vi.mock("../DeviceNeighbors", () => ({ default: () => null }));
 vi.mock("../config/DeviceConfigPanel", () => ({ default: () => null }));
 vi.mock("../capture/DevicePcapPanel", () => ({ default: () => null }));
 vi.mock("./VrfInterfaces", () => ({ default: () => null }));
+vi.mock("./DeviceSshKey", () => ({ default: () => null }));
 // The page's "Ask Iris about this device" entry (#250) reads the caller's AI
 // entitlements from /api/features. Unmocked, that was a REAL request: the test
 // finished with it in flight and happy-dom's teardown aborted it, which vitest
