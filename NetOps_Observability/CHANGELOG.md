@@ -128,6 +128,14 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### 2026-12
 
+#### Active verification uses the device login (2026-12-13)
+- Verification signs in with the login of the device's owner (Administration → Discovery → Device Logins).
+  A login saved for verification earlier still wins until it is removed, so an upgrade does not change the
+  account. `PUT /api/settings/verification` refuses the old `ssh_*` fields with 400; `clear_ssh` stays.
+  The settings answer gains `device_login`.
+- It runs on the shared SSH connection. Output cut short because the whole run ended is now marked
+  truncated and no longer counted as evidence; before, only a per-command timeout was.
+
 #### Device SSH — saved host keys belong to a tenant (2026-12-13)
 - Host-key pins are keyed by (tenant that owns the device, address) instead of address alone. Two tenants
   at one private address no longer share a pin (§3a). Pins written before this still bind every tenant until

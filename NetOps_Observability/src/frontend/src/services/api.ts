@@ -6980,7 +6980,8 @@ export type FlowServiceRow = {
 
 /** Active-verification settings for the caller's tenant
  *  (GET/PUT /api/settings/verification). No secret is ever returned:
- *  `ssh_configured` is the only statement made about stored credentials. */
+ *  `ssh_configured` is a sign-in saved here before 2026-12-13 and still in use;
+ *  `device_login` says whether a device login resolves for the tenant. */
 export type VerificationSettings = {
   tenant_id: string;
   enabled: boolean;
@@ -6988,18 +6989,13 @@ export type VerificationSettings = {
   ssh_configured: boolean;
   ssh_user: string;
   ssh_port: number;
+  device_login?: boolean;
   config_unavailable?: boolean;
   config_error?: string;
 };
-/** Write-only credential patch. Absent fields are left untouched; `clear_ssh`
- *  removes the stored credential entirely. */
+/** Absent fields are left untouched; `clear_ssh` removes an older sign-in. */
 export type VerificationSettingsPatch = {
   enabled?: boolean;
-  ssh_user?: string;
-  ssh_password?: string;
-  ssh_private_key?: string;
-  ssh_passphrase?: string;
-  ssh_port?: number;
   clear_ssh?: boolean;
 };
 

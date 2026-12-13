@@ -27,8 +27,8 @@ func TestBoundedBufRecordsOverflow(t *testing.T) {
 		t.Error("the cap dropped bytes and did not record it — a truncated listing " +
 			"parses as a complete one and becomes false refuting evidence")
 	}
-	if got := b.Len(); got != 16 {
-		t.Errorf("buffer grew past its cap: %d", got)
+	if got, _ := b.read(); len(got) != 16 {
+		t.Errorf("buffer grew past its cap: %d", len(got))
 	}
 	// Writes after the cap is full must keep reporting overflow, not reset it.
 	if _, err := b.Write([]byte("more")); err != nil {

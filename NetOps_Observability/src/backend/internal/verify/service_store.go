@@ -15,7 +15,6 @@ import (
 	"fmt"
 	"os"
 	"sort"
-	"strings"
 	"sync"
 	"time"
 
@@ -36,7 +35,8 @@ const (
 type TenantConfig struct {
 	TenantID string `json:"tenant_id"`
 	Enabled  bool   `json:"enabled,omitempty"`
-	SSHUser  string `json:"ssh_user,omitempty"`
+	// SSH* are a login saved before 2026-12-13, when verification had its own.
+	SSHUser string `json:"ssh_user,omitempty"`
 	// Secret material — vault-sealed at rest, write-only via the API, never in
 	// audit detail or logs.
 	SSHPassword   string `json:"ssh_password,omitempty"`
@@ -129,13 +129,6 @@ func (s *ConfigStore) saveLocked() error {
 	return nil
 }
 
-func (s *ConfigStore) seal(tenant, field, v string) (string, error) {
-	if s.vault == nil || v == "" {
-		return v, nil
-	}
-	return s.vault.Encrypt(tenant, field, v)
-}
-
 func (s *ConfigStore) open(tenant, field, v string) string {
 	if s.vault == nil || v == "" {
 		return v
@@ -177,16 +170,11 @@ func (s *ConfigStore) EnabledTenants() []string {
 	return out
 }
 
-// SettingsPatch is the PUT body. Secret fields are write-only: empty
-// keeps the stored value; ClearSSH wipes the credential entirely.
+// SettingsPatch is the PUT body. A verification login can only be removed: the
+// battery signs in with the tenant's device login.
 type SettingsPatch struct {
-	Enabled       *bool   `json:"enabled,omitempty"`
-	SSHUser       *string `json:"ssh_user,omitempty"`
-	SSHPassword   string  `json:"ssh_password,omitempty"`
-	SSHKey        string  `json:"ssh_private_key,omitempty"`
-	SSHPassphrase string  `json:"ssh_passphrase,omitempty"`
-	SSHPort       *int    `json:"ssh_port,omitempty"`
-	ClearSSH      bool    `json:"clear_ssh,omitempty"`
+	Enabled  *bool `json:"enabled,omitempty"`
+	ClearSSH bool  `json:"clear_ssh,omitempty"`
 }
 
 // set applies a patch for the PRINCIPAL's tenant (callers pass the
@@ -202,31 +190,6 @@ func (s *ConfigStore) Set(tenant string, p SettingsPatch) (TenantConfig, error) 
 	if p.ClearSSH {
 		c.SSHUser, c.SSHPassword, c.SSHKey, c.SSHPassphrase, c.SSHPort = "", "", "", "", 0
 	}
-	if p.SSHUser != nil {
-		c.SSHUser = strings.TrimSpace(*p.SSHUser)
-	}
-	if p.SSHPort != nil {
-		if *p.SSHPort < 0 || *p.SSHPort > 65535 {
-			return c, errors.New("ssh_port out of range")
-		}
-		c.SSHPort = *p.SSHPort
-	}
-	var err error
-	if p.SSHPassword != "" {
-		if c.SSHPassword, err = s.seal(tenant, verifyFieldPassword, p.SSHPassword); err != nil {
-			return c, err
-		}
-	}
-	if p.SSHKey != "" {
-		if c.SSHKey, err = s.seal(tenant, verifyFieldKey, p.SSHKey); err != nil {
-			return c, err
-		}
-	}
-	if p.SSHPassphrase != "" {
-		if c.SSHPassphrase, err = s.seal(tenant, verifyFieldPassphrase, p.SSHPassphrase); err != nil {
-			return c, err
-		}
-	}
 	prev, had := s.cfgs[tenant]
 	s.cfgs[tenant] = c
 	if err := s.saveLocked(); err != nil {
@@ -240,8 +203,9 @@ func (s *ConfigStore) Set(tenant string, p SettingsPatch) (TenantConfig, error) 
 	return c, nil
 }
 
-// sshCredFor unseals the tenant's verification SSH credential; nil when the
-// tenant has not configured one (ssh checks are then skipped honestly).
+// SSHCredFor unseals the login a tenant saved for verification before the device
+// login existed. It keeps being used until the tenant removes it, so an upgrade
+// never changes the account verification signs in with. Nil for everyone else.
 func (s *ConfigStore) SSHCredFor(tenant string) *SSHCred {
 	c := s.Get(tenant)
 	if c.SSHUser == "" {

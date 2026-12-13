@@ -21,6 +21,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"netops/backend/internal/configstore"
 	"netops/backend/internal/verify"
 )
 
@@ -118,6 +119,14 @@ func (s *server) handleCorrelationVerify(w http.ResponseWriter, r *http.Request,
 	}
 }
 
+// verifySettingsView is the settings projection plus whether a device login
+// resolves for the tenant — the login verification signs in with.
+func (s *server) verifySettingsView(tenant string) map[string]any {
+	v := s.verifyCfg.PublicView(tenant, s.verifyFeatureOn())
+	v["device_login"] = s.verifyDeviceLogin(tenant) != nil
+	return v
+}
+
 // handleVerificationSettings serves GET/PUT /api/settings/verification.
 func (s *server) handleVerificationSettings(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
@@ -128,23 +137,37 @@ func (s *server) handleVerificationSettings(w http.ResponseWriter, r *http.Reque
 			return
 		}
 		tenant, _ := principalTenant(claims)
-		writeJSON(w, http.StatusOK, s.verifyCfg.PublicView(tenant, s.verifyFeatureOn()))
+		writeJSON(w, http.StatusOK, s.verifySettingsView(tenant))
 
 	case http.MethodPut:
-		// Tenant-scoped opt-in + credential → scope-aware admin gate (§3a rule
+		// Tenant-scoped opt-in → scope-aware admin gate (§3a rule
 		// 3): a tenant admin configures its OWN tenant, never another's by id.
 		claims, ok := s.requireAdmin(w, r)
 		if !ok {
 			return
 		}
-		var patch verifySettingsPatch
+		var body struct {
+			verifySettingsPatch
+			// The login fields this API took before 2026-12-13. Ignoring them would
+			// answer 200 to a caller whose login was not saved.
+			User       json.RawMessage `json:"ssh_user"`
+			Password   json.RawMessage `json:"ssh_password"`
+			Key        json.RawMessage `json:"ssh_private_key"`
+			Passphrase json.RawMessage `json:"ssh_passphrase"`
+			Port       json.RawMessage `json:"ssh_port"`
+		}
 		r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
-		if err := json.NewDecoder(r.Body).Decode(&patch); err != nil {
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			writeError(w, http.StatusBadRequest, fmt.Errorf("invalid body: %w", err))
 			return
 		}
+		if body.User != nil || body.Password != nil || body.Key != nil || body.Passphrase != nil || body.Port != nil {
+			writeError(w, http.StatusBadRequest, errors.New("verification uses the device login. Set it under "+configstore.LoginPlaceHint))
+			return
+		}
+		patch := body.verifySettingsPatch
 		tenant, cross := principalTenant(claims)
-		before := s.verifyCfg.PublicView(tenant, s.verifyFeatureOn())
+		before := s.verifySettingsView(tenant)
 		cfg, err := s.verifyCfg.Set(tenant, patch)
 		if err != nil {
 			writeError(w, http.StatusBadRequest, err)
@@ -159,14 +182,12 @@ func (s *server) handleVerificationSettings(w http.ResponseWriter, r *http.Reque
 					// No secret material — booleans about what changed only.
 					"action":      "set_verification_config",
 					"enabled":     cfg.Enabled,
-					"ssh_user":    cfg.SSHUser,
-					"ssh_secret":  patch.SSHPassword != "" || patch.SSHKey != "",
 					"cleared_ssh": patch.ClearSSH,
-					"changes":     auditChanges(before, s.verifyCfg.PublicView(tenant, s.verifyFeatureOn())),
+					"changes":     auditChanges(before, s.verifySettingsView(tenant)),
 				},
 			})
 		}
-		writeJSON(w, http.StatusOK, s.verifyCfg.PublicView(tenant, s.verifyFeatureOn()))
+		writeJSON(w, http.StatusOK, s.verifySettingsView(tenant))
 
 	default:
 		writeError(w, http.StatusMethodNotAllowed, errors.New("GET or PUT"))

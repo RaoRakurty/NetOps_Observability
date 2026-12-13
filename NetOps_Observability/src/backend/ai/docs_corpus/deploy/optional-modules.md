@@ -65,7 +65,7 @@ The module's routes stop answering `404` and start answering. A dormant module a
 
 ## Four behaviours to expect
 
-**One device login, set in the product.** Configuration backup and sync, protocol diagnostics, TAC collection and packet capture all log in with the read-only SSH login set under **Administration → Discovery → Device Logins**: the device's own workspace login first, then the platform default. With none set, each feature says so and names that page. The `CONFIG_BACKUP_SSH_*`, `PROTOCOL_DIAG_SSH_*` and `PCAP_SSH_*` variables are a support (TAC) break-glass only; the login set in the product always wins over them.
+**One device login, set in the product.** Configuration backup and sync, protocol diagnostics, TAC collection, packet capture and active verification all log in with the read-only SSH login set under **Administration → Discovery → Device Logins**: the device's own workspace login first, then the platform default. With none set, each feature says so and names that page. The `CONFIG_BACKUP_SSH_*`, `PROTOCOL_DIAG_SSH_*` and `PCAP_SSH_*` variables are a support (TAC) break-glass only; the login set in the product always wins over them.
 
 **A dormant vault refuses construction.** `FEATURE_SEALED_FIELDS=true` with no key custody stops the API at boot with the reason, instead of accepting seal rules that would not encrypt. The check runs at start, not at the first sealed event hours later in the ingest path where nobody is watching.
 

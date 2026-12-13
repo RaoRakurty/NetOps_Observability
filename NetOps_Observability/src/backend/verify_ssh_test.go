@@ -20,6 +20,7 @@ import (
 	"golang.org/x/crypto/ssh"
 	"net"
 	"netops/backend/collectors"
+	"netops/backend/internal/devicessh/sshtest"
 	"netops/backend/internal/verify"
 	"netops/backend/models"
 )
@@ -155,6 +156,38 @@ func TestVerifySSHRunAgainstFakeServer(t *testing.T) {
 	})
 	if out2["ssh_routing"].Err == nil || !strings.Contains(out2["ssh_routing"].Err.Error(), "host key mismatch") {
 		t.Fatalf("changed host key must be refused, got %+v", out2["ssh_routing"])
+	}
+}
+
+// A listing the device did not finish is marked as a prefix, never as complete;
+// and the device's error stream is part of what it said.
+func TestVerifySSHRunMarksAnUnfinishedListing(t *testing.T) {
+	t.Setenv("VERIFY_CHECK_TIMEOUT_SEC", "1")
+	release := make(chan struct{})
+	defer close(release)
+	dev, err := sshtest.Start("pw")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = dev.Close() })
+	dev.Exec = func(cmd string, ch ssh.Channel) uint32 {
+		if cmd == "show ip interface brief" {
+			_, _ = ch.Write([]byte("Gi0/0 up up\n"))
+			<-release
+			return 0
+		}
+		_, _ = ch.Stderr().Write([]byte("% BGP not active"))
+		return 1
+	}
+	s := &server{sshHosts: newSSHHostStore(filepath.Join(t.TempDir(), "hosts.json"))}
+	out := s.verifySSHRun(t.Context(), models.Device{ID: "d", Address: dev.Host, Vendor: "cisco"},
+		verify.SSHCred{User: "verify", Password: "pw", Port: dev.Port},
+		map[string]string{"ssh_interfaces": "show ip interface brief", "ssh_routing": "show ip bgp summary"})
+	if got := out["ssh_interfaces"]; !got.Truncated || !strings.Contains(got.Output, "Gi0/0") {
+		t.Errorf("unfinished listing = %+v, want it marked", got)
+	}
+	if got := out["ssh_routing"]; got.Truncated || got.Err != nil || got.Output != "% BGP not active" {
+		t.Errorf("a command the device refused = %+v, want its complete answer", got)
 	}
 }
 

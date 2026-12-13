@@ -15,11 +15,13 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"netops/backend/internal/configstore"
 	"netops/backend/internal/ratelimit"
 	"netops/backend/models"
 
@@ -75,6 +77,12 @@ func setupVerifyServer(t *testing.T) (*httptest.Server, *server, map[string]*ver
 	srv, s := newTestServerState(t)
 	dir := t.TempDir()
 	s.verifyCfg = verify.NewConfigStore(filepath.Join(dir, "verify_config.json"), nil)
+	t.Setenv("CONFIG_BACKUP_LOGINS_FILE", filepath.Join(dir, "device_logins.json"))
+	t.Setenv(configstore.EnvSSHUser, "")
+	s.vault = newTestVault(t)
+	if err := s.buildDeviceLogins(); err != nil {
+		t.Fatal(err)
+	}
 	s.verifyRuns = verify.NewRunStore(filepath.Join(dir, "verify_runs.json"))
 	s.verifyLimiter = ratelimit.New()
 
@@ -209,51 +217,101 @@ func TestVerifyTenantFlagRespectedAndFeatureGate(t *testing.T) {
 
 func TestVerifySettingsTenantScopedAndSecretsWriteOnly(t *testing.T) {
 	t.Setenv("FEATURE_ACTIVE_VERIFICATION", "true")
-	srv, s, fix := setupVerifyServer(t)
+	srv, _, fix := setupVerifyServer(t)
 
 	// operator (non-admin) cannot write settings
 	if st, _ := do(t, srv, "PUT", "/api/settings/verification", fix["A"].token,
 		map[string]any{"enabled": true}); st != 403 {
 		t.Fatalf("operator PUT settings: want 403, got %d", st)
 	}
-	// tenant A admin opts in + stores an SSH credential
-	st, b := do(t, srv, "PUT", "/api/settings/verification", fix["A"].admin, map[string]any{
-		"enabled": true, "ssh_user": "verify", "ssh_password": "s3cret-material",
-	})
-	if st != 200 {
-		t.Fatalf("admin PUT settings: %d %s", st, b)
+	type settings struct {
+		Enabled       bool   `json:"enabled"`
+		SSHConfigured bool   `json:"ssh_configured"`
+		SSHUser       string `json:"ssh_user"`
+		DeviceLogin   bool   `json:"device_login"`
 	}
-	if strings.Contains(string(b), "s3cret-material") {
-		t.Fatalf("settings response leaked secret material: %s", b)
+	call := func(method, token string, in map[string]any, want int) settings {
+		t.Helper()
+		st, b := do(t, srv, method, "/api/settings/verification", token, in)
+		if st != want {
+			t.Fatalf("%s settings: %d %s, want %d", method, st, b, want)
+		}
+		if strings.Contains(string(b), "s3cret") {
+			t.Fatalf("the settings answer carries a secret: %s", b)
+		}
+		var v settings
+		if st == 200 {
+			if err := json.Unmarshal(b, &v); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return v
 	}
-	var view struct {
-		Enabled       bool `json:"enabled"`
-		SSHConfigured bool `json:"ssh_configured"`
+	a, b := fix["A"], fix["B"]
+	if v := call("PUT", a.admin, map[string]any{"enabled": true}, 200); !v.Enabled || v.DeviceLogin {
+		t.Fatalf("A after opting in with no device login: %+v", v)
 	}
-	if err := json.Unmarshal(b, &view); err != nil || !view.Enabled || !view.SSHConfigured {
-		t.Fatalf("bad settings view: %s", b)
+	// A login is set in ONE place. Accepting it here and dropping it would tell
+	// the caller it was saved.
+	for _, field := range []string{"ssh_user", "ssh_password", "ssh_private_key", "ssh_passphrase", "ssh_port"} {
+		call("PUT", a.admin, map[string]any{field: "s3cret-x"}, 400)
 	}
-	// GET never returns secrets either
-	if st, b = do(t, srv, "GET", "/api/settings/verification", fix["A"].admin, nil); st != 200 ||
-		strings.Contains(string(b), "s3cret") {
-		t.Fatalf("GET settings: %d %s", st, b)
+	if v := call("GET", b.admin, nil, 200); v.Enabled {
+		t.Fatal("tenant B inherited A's opt-in")
 	}
-	// tenant B sees ITS OWN (unconfigured) view — A's opt-in is invisible
-	if st, b = do(t, srv, "GET", "/api/settings/verification", fix["B"].admin, nil); st != 200 {
-		t.Fatalf("B GET settings: %d %s", st, b)
+}
+
+// Verification signs in with the device login of the device's owner, never with
+// another tenant's; a login saved here before that keeps working until removed.
+func TestVerifyUsesTheOwnersDeviceLogin(t *testing.T) {
+	srv, s, fix := setupVerifyServer(t)
+	a, b := fix["A"], fix["B"]
+	login := func(f *verifyFixture, dev string) string {
+		t.Helper()
+		targets := s.resolveVerifyTargets(f.tenantID, []string{dev})
+		if len(targets) != 1 {
+			t.Fatalf("%s: %d targets", dev, len(targets))
+		}
+		if targets[0].SSH == nil {
+			return ""
+		}
+		return targets[0].SSH.User + ":" + targets[0].SSH.Password
 	}
-	var viewB struct {
-		Enabled bool `json:"enabled"`
+	if got := login(a, "dev-A"); got != "" {
+		t.Fatalf("a login appeared from nowhere: %q", got)
 	}
-	if err := json.Unmarshal(b, &viewB); err != nil || viewB.Enabled {
-		t.Fatalf("tenant B must not inherit A's flag: %s", b)
+	if _, err := s.configLogins.Set(a.tenantID, configstore.LoginInput{Username: "ro-a", Password: "pa"}, "t"); err != nil {
+		t.Fatal(err)
 	}
-	// stored credential unseals for A's tenant only
-	if cred := s.verifyCfg.SSHCredFor(fix["A"].tenantID); cred == nil || cred.Password != "s3cret-material" {
-		t.Fatal("stored credential must unseal for its own tenant")
+	if got := login(a, "dev-A"); got != "ro-a:pa" {
+		t.Errorf("A signs in as %q, want its device login", got)
 	}
-	if cred := s.verifyCfg.SSHCredFor(fix["B"].tenantID); cred != nil {
-		t.Fatal("tenant B must have no credential")
+	if got := login(b, "dev-B"); got != "" {
+		t.Errorf("TENANT LEAK: B signs in as %q", got)
+	}
+	if got := s.resolveVerifyTargets(b.tenantID, []string{"dev-A"}); len(got) != 0 {
+		t.Errorf("B's run targets A's device: %+v", got)
+	}
+
+	// A login saved for verification before the device login existed.
+	path := filepath.Join(t.TempDir(), "verify_config.json")
+	older := fmt.Sprintf(`{%q:{"enabled":true,"ssh_user":"old-ro","ssh_password":"po","ssh_port":2222}}`, a.tenantID)
+	if err := os.WriteFile(path, []byte(older), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s.verifyCfg = verify.NewConfigStore(path, nil)
+	if got := login(a, "dev-A"); got != "old-ro:po" {
+		t.Errorf("the account changed on upgrade: %q", got)
+	}
+	st, body := do(t, srv, "PUT", "/api/settings/verification", a.admin, map[string]any{"clear_ssh": true})
+	if st != 200 || strings.Contains(string(body), `"ssh_configured":true`) || !strings.Contains(string(body), `"device_login":true`) {
+		t.Fatalf("removing the old login: %d %s", st, body)
+	}
+	if got := login(a, "dev-A"); got != "ro-a:pa" {
+		t.Errorf("after removal A signs in as %q, want the device login", got)
+	}
+	if !s.verifyCfg.Get(a.tenantID).Enabled {
+		t.Error("removing the login also switched verification off")
 	}
 }
 

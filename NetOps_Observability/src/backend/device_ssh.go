@@ -58,8 +58,6 @@ import (
 	"netops/backend/internal/ws"
 	"netops/backend/internal/wsticket"
 	"netops/backend/models"
-
-	"golang.org/x/crypto/ssh"
 )
 
 // ---- tunables (env-overridable; all fail safe to sane bounds) ---------------
@@ -933,12 +931,6 @@ func (s *server) sshSessionClose(w http.ResponseWriter, r *http.Request, id stri
 }
 
 // ---- compatibility shims for callers outside this file -----------------------
-
-func sshFingerprint(key ssh.PublicKey) string { return devicessh.Fingerprint(key) }
-
-func parsePrivateKey(pem, passphrase string) (ssh.Signer, error) {
-	return devicessh.ParsePrivateKey(pem, passphrase)
-}
 
 func clampDim(v, def int) int { return devicessh.ClampDim(v, def) }
 
