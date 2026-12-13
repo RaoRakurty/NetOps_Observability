@@ -578,7 +578,7 @@ jobs:
         # tables and runs the boot converge over a pre-PR-4 shape.
         run: |
           set -euo pipefail
-          go test -tags=integration -count=1 -p 1 -timeout 15m -v ./internal/flowquery/ ./internal/servicecat/ ./internal/chschema/ | tee "$RUNNER_TEMP/ch-integration.log"
+          go test -tags=integration -count=1 -p 1 -timeout 15m -v ./internal/flowquery/ ./internal/servicecat/ ./internal/chschema/ ./internal/igpmon/ | tee "$RUNNER_TEMP/ch-integration.log"
           if grep -q -- '--- SKIP' "$RUNNER_TEMP/ch-integration.log"; then
             echo "an integration test skipped: CH_TEST_URL did not reach it" >&2
             exit 1
