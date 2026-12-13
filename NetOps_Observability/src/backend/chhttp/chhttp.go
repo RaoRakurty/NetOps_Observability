@@ -389,13 +389,14 @@ func (c *Client) Exec(ctx context.Context, req Request) ([]byte, error) {
 		// The request was fully sent and the server began answering; the answer
 		// was lost mid-flight. We CANNOT know whether the insert applied, and
 		// saying "failed" here is how a retry duplicates committed rows.
+		recordOutcome(req.SQL, OutcomeUnknown, "response_lost")
 		return nil, &Error{Op: req.Op, Status: resp.StatusCode, QueryID: queryID,
 			Message: "read response: " + readErr.Error(), Outcome: OutcomeUnknown,
 			Classification: "response_lost", Retryable: true, wrapped: readErr}
 	}
 
 	if resp.StatusCode != http.StatusOK {
-		return nil, classify(req.Op, resp.StatusCode, body, hdrCode, queryID)
+		return nil, classify(req, resp.StatusCode, body, hdrCode, queryID)
 	}
 
 	// A 200 can still be a failure, two different ways.
@@ -406,19 +407,19 @@ func (c *Client) Exec(ctx context.Context, req Request) ([]byte, error) {
 	//     wait_end_of_query=0 case. Without this check a 15 MB body whose tail
 	//     is a DB::Exception is returned to the caller as a successful read.
 	if hdrCode != 0 || bodyCarriesException(body) {
-		return nil, classify(req.Op, resp.StatusCode, body, hdrCode, queryID)
+		return nil, classify(req, resp.StatusCode, body, hdrCode, queryID)
 	}
 
 	// A 200 whose body hit the cap is a TRUNCATED answer. Returning it would let
 	// a partial result read as a complete one — the exact shape of F-67.
 	if int64(len(body)) >= maxBytes {
-		recordOutcome(OutcomeUnknown, "response_truncated")
+		recordOutcome(req.SQL, OutcomeUnknown, "response_truncated")
 		return nil, &Error{Op: req.Op, Status: resp.StatusCode, QueryID: queryID,
 			Message:        fmt.Sprintf("response exceeded %d bytes — narrow the query", maxBytes),
 			Outcome:        OutcomeUnknown, // the statement may well have applied in full
 			Classification: "response_truncated"}
 	}
-	recordOutcome(OutcomeCommitted, "")
+	recordOutcome(req.SQL, OutcomeCommitted, "")
 	return body, nil
 }
 
@@ -455,7 +456,7 @@ func (c *Client) ExecStream(ctx context.Context, req Request) (io.ReadCloser, er
 	if resp.StatusCode != http.StatusOK {
 		defer func() { _ = resp.Body.Close() }() // best-effort: nothing actionable on close failure
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 8<<10))
-		return nil, classify(req.Op, resp.StatusCode, body, headerExceptionCode(resp), resp.Header.Get("X-ClickHouse-Query-Id"))
+		return nil, classify(req, resp.StatusCode, body, headerExceptionCode(resp), resp.Header.Get("X-ClickHouse-Query-Id"))
 	}
 	return resp.Body, nil
 }
@@ -545,7 +546,7 @@ func (c *Client) do(ctx context.Context, req Request) (*http.Response, error) {
 	}
 	resp, err := cl.Do(httpReq)
 	if err != nil {
-		return nil, classifyTransport(req.Op, err)
+		return nil, classifyTransport(req, err)
 	}
 	return resp, nil
 }
@@ -560,7 +561,7 @@ func (c *Client) do(ctx context.Context, req Request) (*http.Response, error) {
 //
 // Outcome here is always Rejected: the server answered, and its answer was no.
 // Unknown is produced only by the transport paths, where the answer was lost.
-func classify(op string, status int, body []byte, hdrCode int, queryID string) *Error {
+func classify(req Request, status int, body []byte, hdrCode int, queryID string) *Error {
 	msg := strings.Join(strings.Fields(string(body)), " ")
 	// Bound the message BEFORE it reaches a log. A ClickHouse exception body can
 	// quote the offending row, which for this platform is customer telemetry.
@@ -572,7 +573,7 @@ func classify(op string, status int, body []byte, hdrCode int, queryID string) *
 		code = parseCode(msg)
 	}
 	e := &Error{
-		Op: op, Status: status, Code: code, Message: msg,
+		Op: req.Op, Status: status, Code: code, Message: msg,
 		QueryID: queryID, Outcome: OutcomeRejected,
 		Classification: classificationFor[code],
 	}
@@ -607,7 +608,7 @@ func classify(op string, status int, body []byte, hdrCode int, queryID string) *
 	if e.Classification == "" {
 		e.Classification = "clickhouse_error"
 	}
-	recordOutcome(e.Outcome, e.Classification)
+	recordOutcome(req.SQL, e.Outcome, e.Classification)
 	return e
 }
 
@@ -624,8 +625,8 @@ func classify(op string, status int, body []byte, hdrCode int, queryID string) *
 //
 // Erring toward Unknown is the safe direction: Unknown forbids both silent loss
 // and a blind non-idempotent retry, whereas a wrong Rejected causes duplicates.
-func classifyTransport(op string, err error) *Error {
-	e := &Error{Op: op, Message: err.Error(), Retryable: true, wrapped: err}
+func classifyTransport(req Request, err error) *Error {
+	e := &Error{Op: req.Op, Message: err.Error(), Retryable: true, wrapped: err}
 
 	switch {
 	case errors.Is(err, syscall.ECONNREFUSED):
@@ -644,7 +645,7 @@ func classifyTransport(op string, err error) *Error {
 		// been delivered in full.
 		e.Outcome, e.Classification = OutcomeUnknown, "response_lost"
 	}
-	recordOutcome(e.Outcome, e.Classification)
+	recordOutcome(req.SQL, e.Outcome, e.Classification)
 	return e
 }
 
@@ -664,14 +665,51 @@ var (
 	mCommitted atomic.Int64
 	mRejected  atomic.Int64
 	mUnknown   atomic.Int64
+	mReadFail  atomic.Int64
 	mByClass   sync.Map // classification string -> *atomic.Int64
 )
 
-func recordOutcome(o Outcome, classification string) {
-	switch o {
-	case OutcomeCommitted:
+// isRead reports whether a statement only reads. The commit-state counters are
+// what the "storage is refusing writes" page watches, so a refused SELECT must
+// never reach them: it lost no row (2026-12-13, a page for two failed reads).
+// Anything not recognised counts as a write, the side that still alerts.
+func isRead(sql string) bool {
+	s := strings.TrimSpace(sql)
+	for strings.HasPrefix(s, "--") || strings.HasPrefix(s, "/*") {
+		end, skip := "\n", 1
+		if s[0] == '/' {
+			end, skip = "*/", 2
+		}
+		i := strings.Index(s, end)
+		if i < 0 {
+			return false
+		}
+		s = strings.TrimSpace(s[i+skip:])
+	}
+	s = strings.TrimLeft(s, "( \t\r\n")
+	i := strings.IndexFunc(s, func(r rune) bool { return (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') })
+	if i < 0 {
+		i = len(s)
+	}
+	switch strings.ToUpper(s[:i]) {
+	case "SELECT", "SHOW", "DESCRIBE", "DESC", "EXISTS", "EXPLAIN":
+		return true
+	case "WITH":
+		// WITH … INSERT INTO … SELECT is a write.
+		return !strings.Contains(strings.ToUpper(s), "INSERT")
+	}
+	return false
+}
+
+func recordOutcome(sql string, o Outcome, classification string) {
+	switch read := isRead(sql); {
+	case read && o != OutcomeCommitted:
+		mReadFail.Add(1)
+	case read:
+		// A read that worked is the normal case and has no commit state.
+	case o == OutcomeCommitted:
 		mCommitted.Add(1)
-	case OutcomeRejected:
+	case o == OutcomeRejected:
 		mRejected.Add(1)
 	default:
 		mUnknown.Add(1)
@@ -688,16 +726,19 @@ type MetricsSnapshot struct {
 	Committed int64
 	Rejected  int64
 	Unknown   int64
-	ByClass   map[string]int64
+	// ReadFailures counts SELECTs that returned no answer. ByClass covers both.
+	ReadFailures int64
+	ByClass      map[string]int64
 }
 
 // Snapshot returns the current counters for exposition.
 func Snapshot() MetricsSnapshot {
 	m := MetricsSnapshot{
-		Committed: mCommitted.Load(),
-		Rejected:  mRejected.Load(),
-		Unknown:   mUnknown.Load(),
-		ByClass:   map[string]int64{},
+		Committed:    mCommitted.Load(),
+		Rejected:     mRejected.Load(),
+		Unknown:      mUnknown.Load(),
+		ReadFailures: mReadFail.Load(),
+		ByClass:      map[string]int64{},
 	}
 	mByClass.Range(func(k, v any) bool {
 		m.ByClass[k.(string)] = v.(*atomic.Int64).Load()

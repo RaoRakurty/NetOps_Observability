@@ -5392,6 +5392,9 @@ func (s *server) handlePromMetrics(w http.ResponseWriter, r *http.Request) {
 	fmt.Fprintf(w, "netops_clickhouse_write_outcomes_total{outcome=\"committed\"} %d\n", chm.Committed)
 	fmt.Fprintf(w, "netops_clickhouse_write_outcomes_total{outcome=\"rejected\"} %d\n", chm.Rejected)
 	fmt.Fprintf(w, "netops_clickhouse_write_outcomes_total{outcome=\"unknown\"} %d\n", chm.Unknown)
+	fmt.Fprintf(w, "# HELP netops_clickhouse_read_failures_total ClickHouse reads that returned no answer.\n")
+	fmt.Fprintf(w, "# TYPE netops_clickhouse_read_failures_total counter\n")
+	fmt.Fprintf(w, "netops_clickhouse_read_failures_total %d\n", chm.ReadFailures)
 	if len(chm.ByClass) > 0 {
 		fmt.Fprintf(w, "# HELP netops_clickhouse_failures_total ClickHouse failures by classification.\n")
 		fmt.Fprintf(w, "# TYPE netops_clickhouse_failures_total counter\n")

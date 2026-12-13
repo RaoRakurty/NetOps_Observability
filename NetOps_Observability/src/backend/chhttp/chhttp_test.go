@@ -384,7 +384,7 @@ func TestMetricsRecordOutcomes(t *testing.T) {
 		_, _ = w.Write([]byte("1\n"))
 	})
 	defer done1()
-	if _, err := okSrv.Exec(context.Background(), Request{SQL: "SELECT 1", Op: "probe", Scope: "__all__"}); err != nil {
+	if _, err := okSrv.Exec(context.Background(), Request{SQL: "INSERT INTO netops.x VALUES (1)", Op: "ins", Scope: "__all__"}); err != nil {
 		t.Fatalf("unexpected: %v", err)
 	}
 
@@ -404,6 +404,42 @@ func TestMetricsRecordOutcomes(t *testing.T) {
 	}
 	if after.ByClass["too_many_parts"] <= before.ByClass["too_many_parts"] {
 		t.Errorf("too_many_parts class counter did not advance")
+	}
+}
+
+// TestAFailedReadIsNotARejectedWrite: the "storage is refusing writes" page
+// watches the rejected counter, and a refused SELECT lost no row.
+func TestAFailedReadIsNotARejectedWrite(t *testing.T) {
+	c, done := testClient(t, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+		_, _ = w.Write([]byte("Code: 174. DB::Exception: Cyclic aliases"))
+	})
+	defer done()
+	before := Snapshot()
+	if _, err := c.Exec(context.Background(), Request{SQL: "SELECT 1", Op: "read", Scope: "__all__"}); err == nil {
+		t.Fatal("the refused read returned no error")
+	}
+	after := Snapshot()
+	if after.Rejected != before.Rejected || after.Committed != before.Committed || after.Unknown != before.Unknown {
+		t.Errorf("a read moved the write counters: %+v → %+v", before, after)
+	}
+	if after.ReadFailures != before.ReadFailures+1 {
+		t.Errorf("read failures %d → %d, want +1", before.ReadFailures, after.ReadFailures)
+	}
+}
+
+func TestIsRead(t *testing.T) {
+	for sql, want := range map[string]bool{
+		"SELECT 1": true, "\n  select 1": true, "(SELECT 1) UNION ALL (SELECT 2)": true,
+		"-- why\nSELECT 1": true, "/* why */ SELECT 1": true, "WITH a AS (SELECT 1) SELECT * FROM a": true,
+		"SHOW TABLES": true, "EXPLAIN SELECT 1": true, "EXISTS TABLE t": true,
+		"INSERT INTO t SELECT 1": false, "WITH a AS (SELECT 1) INSERT INTO t SELECT * FROM a": false,
+		"/* SELECT */ INSERT INTO t VALUES (1)": false, "ALTER TABLE t DELETE WHERE 1": false,
+		"OPTIMIZE TABLE t": false, "CREATE TABLE t (a Int8)": false, "": false, "-- only a comment": false,
+	} {
+		if got := isRead(sql); got != want {
+			t.Errorf("isRead(%q) = %v, want %v", sql, got, want)
+		}
 	}
 }
 
