@@ -107,14 +107,14 @@ func (s *SignIns) WriteMetrics(w io.Writer) {
 		totals[r] = n
 	}
 	s.mu.Unlock()
-	fmt.Fprint(w, "# HELP netops_device_signins_total Sign-ins to devices with a saved login, by result.\n")
-	fmt.Fprint(w, "# TYPE netops_device_signins_total counter\n")
+	fmt.Fprint(w, "# HELP netops_device_sign_ins_total Sign-ins to devices with a saved login, by result.\n")
+	fmt.Fprint(w, "# TYPE netops_device_sign_ins_total counter\n")
 	for _, r := range signInResults {
-		fmt.Fprintf(w, "netops_device_signins_total{result=%q} %d\n", r, totals[r])
+		fmt.Fprintf(w, "netops_device_sign_ins_total{result=%q} %d\n", r, totals[r])
 	}
-	fmt.Fprint(w, "# HELP netops_device_signin_devices Devices by the result of their last sign-in with a saved login, over the last 26 hours.\n")
-	fmt.Fprint(w, "# TYPE netops_device_signin_devices gauge\n")
+	fmt.Fprint(w, "# HELP netops_device_sign_in_devices Devices by the result of their last sign-in with a saved login, over the last 26 hours.\n")
+	fmt.Fprint(w, "# TYPE netops_device_sign_in_devices gauge\n")
 	for _, r := range signInResults {
-		fmt.Fprintf(w, "netops_device_signin_devices{result=%q} %d\n", r, devices[r])
+		fmt.Fprintf(w, "netops_device_sign_in_devices{result=%q} %d\n", r, devices[r])
 	}
 }

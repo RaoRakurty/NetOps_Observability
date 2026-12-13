@@ -57,8 +57,8 @@ func TestTheLastAnswerOfADeviceCounts(t *testing.T) {
 	}
 	out := read()
 	for _, want := range []string{
-		`netops_device_signins_total{result="refused"} 6`, `netops_device_signins_total{result="other"} 0`,
-		`netops_device_signin_devices{result="refused"} 1`, `netops_device_signin_devices{result="ok"} 2`,
+		`netops_device_sign_ins_total{result="refused"} 6`, `netops_device_sign_ins_total{result="other"} 0`,
+		`netops_device_sign_in_devices{result="refused"} 1`, `netops_device_sign_in_devices{result="ok"} 2`,
 	} {
 		if !strings.Contains(out, want+"\n") {
 			t.Errorf("missing %s in\n%s", want, out)
@@ -68,7 +68,7 @@ func TestTheLastAnswerOfADeviceCounts(t *testing.T) {
 		t.Error("the metrics name a tenant or a device")
 	}
 	now = now.Add(signInKeep + time.Minute)
-	if out := read(); !strings.Contains(out, `netops_device_signin_devices{result="refused"} 0`) || len(s.last) != 0 {
+	if out := read(); !strings.Contains(out, `netops_device_sign_in_devices{result="refused"} 0`) || len(s.last) != 0 {
 		t.Errorf("an old answer still counts:\n%s", out)
 	}
 	var none *SignIns

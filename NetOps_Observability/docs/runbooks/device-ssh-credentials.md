@@ -258,7 +258,7 @@ them hides the cause.
 Alert **DevicesRefuseSavedLogin**: more than half of the devices Correlix signed
 in to over the last day refused it at the last try.
 
-1. Read `netops_device_signin_devices` on the api's `/metrics`, by `result`:
+1. Read `netops_device_sign_in_devices` on the api's `/metrics`, by `result`:
    - `refused`: the device rejected the username, password or key. Usually the
      password was changed on the network side (or on its TACACS+/RADIUS server).
    - `host_key`: the device presented another SSH key than the one Correlix
@@ -274,7 +274,7 @@ in to over the last day refused it at the last try.
    **Back up now** on one device proves the login at once.
 
 The counts start empty when the api restarts and fill as devices are asked.
-`netops_device_signins_total` counts every sign-in, by the same results. The
+`netops_device_sign_ins_total` counts every sign-in, by the same results. The
 **Connect** terminal is in neither: its login is typed by the user.
 
 ---

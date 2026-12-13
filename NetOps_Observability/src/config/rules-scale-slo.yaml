@@ -1549,8 +1549,8 @@ groups:
       # minutes cannot raise it; a minority shows on the Config Drift page.
       - alert: DevicesRefuseSavedLogin
         expr: >-
-          sum(netops_device_signin_devices{result=~"refused|host_key"})
-          / sum(netops_device_signin_devices{result=~"ok|refused|host_key"}) > 0.5
+          sum(netops_device_sign_in_devices{result=~"refused|host_key"})
+          / sum(netops_device_sign_in_devices{result=~"ok|refused|host_key"}) > 0.5
         for: 15m
         labels: { severity: warning, layer: platform, tier: warning }
         annotations:
@@ -1558,7 +1558,7 @@ groups:
           description: >-
             More than half of the devices Correlix signed in to over the
             last day refused it at the last try: either the login was
-            rejected (netops_device_signin_devices, result refused) or the
+            rejected (netops_device_sign_in_devices, result refused) or the
             device presented another SSH key than before (result host_key).
             Configuration backup and sync, diagnostics, packet capture and
             verification do not work on those devices. Usually a password

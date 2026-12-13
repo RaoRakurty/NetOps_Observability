@@ -28,7 +28,7 @@ func TestEverySavedLoginSignInIsRecorded(t *testing.T) {
 	s.protocolDiagGateway().OnSignIn(protocoldiag.Device{ID: "c", TenantID: "acme"}, nil)
 	w := httptest.NewRecorder()
 	s.handlePromMetrics(w, httptest.NewRequest("GET", "/metrics", nil))
-	for _, want := range []string{`netops_device_signin_devices{result="refused"} 2`, `netops_device_signin_devices{result="ok"} 1`} {
+	for _, want := range []string{`netops_device_sign_in_devices{result="refused"} 2`, `netops_device_sign_in_devices{result="ok"} 1`} {
 		if !strings.Contains(w.Body.String(), want+"\n") {
 			t.Errorf("/metrics lacks %s", want)
 		}

@@ -107,13 +107,13 @@ tests:
   # 6) The password was changed on the network: most devices refuse.
   - interval: 1m
     input_series:
-      - series: 'netops_device_signin_devices{job="netops-api",result="ok"}'
+      - series: 'netops_device_sign_in_devices{job="netops-api",result="ok"}'
         values: "3x30"
-      - series: 'netops_device_signin_devices{job="netops-api",result="refused"}'
+      - series: 'netops_device_sign_in_devices{job="netops-api",result="refused"}'
         values: "4x30"
-      - series: 'netops_device_signin_devices{job="netops-api",result="host_key"}'
+      - series: 'netops_device_sign_in_devices{job="netops-api",result="host_key"}'
         values: "1x30"
-      - series: 'netops_device_signin_devices{job="netops-api",result="unreachable"}'
+      - series: 'netops_device_sign_in_devices{job="netops-api",result="unreachable"}'
         values: "0x30"
     alert_rule_test:
       - eval_time: 10m
@@ -128,19 +128,19 @@ tests:
               tier: warning
             exp_annotations:
               summary: "Most devices refuse the login Correlix has saved for them"
-              description: "More than half of the devices Correlix signed in to over the last day refused it at the last try: either the login was rejected (netops_device_signin_devices, result refused) or the device presented another SSH key than before (result host_key). Configuration backup and sync, diagnostics, packet capture and verification do not work on those devices. Usually a password was changed on the network side. Devices that did not answer at all are not counted here."
+              description: "More than half of the devices Correlix signed in to over the last day refused it at the last try: either the login was rejected (netops_device_sign_in_devices, result refused) or the device presented another SSH key than before (result host_key). Configuration backup and sync, diagnostics, packet capture and verification do not work on those devices. Usually a password was changed on the network side. Devices that did not answer at all are not counted here."
               runbook: "docs/runbooks/device-ssh-credentials.md#7-devices-refuse-the-saved-login"
 
   # 7) A minority refuses; the Config Drift page names those devices.
   - interval: 1m
     input_series:
-      - series: 'netops_device_signin_devices{job="netops-api",result="ok"}'
+      - series: 'netops_device_sign_in_devices{job="netops-api",result="ok"}'
         values: "5x30"
-      - series: 'netops_device_signin_devices{job="netops-api",result="refused"}'
+      - series: 'netops_device_sign_in_devices{job="netops-api",result="refused"}'
         values: "3x30"
-      - series: 'netops_device_signin_devices{job="netops-api",result="host_key"}'
+      - series: 'netops_device_sign_in_devices{job="netops-api",result="host_key"}'
         values: "0x30"
-      - series: 'netops_device_signin_devices{job="netops-api",result="unreachable"}'
+      - series: 'netops_device_sign_in_devices{job="netops-api",result="unreachable"}'
         values: "0x30"
     alert_rule_test:
       - eval_time: 10m
@@ -153,13 +153,13 @@ tests:
   # 8) The network is down: nothing is known of the login.
   - interval: 1m
     input_series:
-      - series: 'netops_device_signin_devices{job="netops-api",result="ok"}'
+      - series: 'netops_device_sign_in_devices{job="netops-api",result="ok"}'
         values: "1x30"
-      - series: 'netops_device_signin_devices{job="netops-api",result="refused"}'
+      - series: 'netops_device_sign_in_devices{job="netops-api",result="refused"}'
         values: "0x30"
-      - series: 'netops_device_signin_devices{job="netops-api",result="host_key"}'
+      - series: 'netops_device_sign_in_devices{job="netops-api",result="host_key"}'
         values: "0x30"
-      - series: 'netops_device_signin_devices{job="netops-api",result="unreachable"}'
+      - series: 'netops_device_sign_in_devices{job="netops-api",result="unreachable"}'
         values: "7x30"
     alert_rule_test:
       - eval_time: 10m
@@ -172,13 +172,13 @@ tests:
   # 9) Right after a start nobody has signed in yet: 0 / 0.
   - interval: 1m
     input_series:
-      - series: 'netops_device_signin_devices{job="netops-api",result="ok"}'
+      - series: 'netops_device_sign_in_devices{job="netops-api",result="ok"}'
         values: "0x30"
-      - series: 'netops_device_signin_devices{job="netops-api",result="refused"}'
+      - series: 'netops_device_sign_in_devices{job="netops-api",result="refused"}'
         values: "0x30"
-      - series: 'netops_device_signin_devices{job="netops-api",result="host_key"}'
+      - series: 'netops_device_sign_in_devices{job="netops-api",result="host_key"}'
         values: "0x30"
-      - series: 'netops_device_signin_devices{job="netops-api",result="unreachable"}'
+      - series: 'netops_device_sign_in_devices{job="netops-api",result="unreachable"}'
         values: "0x30"
     alert_rule_test:
       - eval_time: 10m
@@ -191,13 +191,13 @@ tests:
   # 10) A fault that clears within the hold time stays silent.
   - interval: 1m
     input_series:
-      - series: 'netops_device_signin_devices{job="netops-api",result="ok"}'
+      - series: 'netops_device_sign_in_devices{job="netops-api",result="ok"}'
         values: "0x8 8x22"
-      - series: 'netops_device_signin_devices{job="netops-api",result="refused"}'
+      - series: 'netops_device_sign_in_devices{job="netops-api",result="refused"}'
         values: "8x8 0x22"
-      - series: 'netops_device_signin_devices{job="netops-api",result="host_key"}'
+      - series: 'netops_device_sign_in_devices{job="netops-api",result="host_key"}'
         values: "0x30"
-      - series: 'netops_device_signin_devices{job="netops-api",result="unreachable"}'
+      - series: 'netops_device_sign_in_devices{job="netops-api",result="unreachable"}'
         values: "0x30"
     alert_rule_test:
       - eval_time: 10m
