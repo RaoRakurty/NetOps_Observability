@@ -37,6 +37,7 @@ import DataSources from "../DataSources";
 import TelemetryCoverage from "../telemetry/TelemetryCoverage";
 import WanSettings from "../WanSettings";
 import BackupLogin from "../config/BackupLogin";
+import DeviceSignIn from "../config/DeviceSignIn";
 
 export type DiscoverySection = { id: string; title: string; summary: string; platformOnly?: boolean };
 
@@ -64,7 +65,7 @@ export function sectionFromHash(hash: string, platformAdmin: boolean): string {
 function render(id: string) {
   switch (id) {
     case "snmp": return <SnmpProfileManager />;
-    case "logins": return <BackupLogin />;
+    case "logins": return <><BackupLogin /><DeviceSignIn /></>;
     case "scan": return <SubnetDiscovery />;
     case "sensors": return <Collectors />;
     case "coverage": return <DataSources />;

@@ -45,6 +45,10 @@ type LoginAPIDeps struct {
 	// InstallConfigured reports whether the install-time default login exists.
 	// Optional (nil = none).
 	InstallConfigured func() bool
+	// AuditPrefix names the account in the audit actions <prefix>_set and
+	// <prefix>_cleared, and WriteRefusal says who may change it. Empty values are
+	// those of the device login.
+	AuditPrefix, WriteRefusal string
 	// Audit records a write. Optional but expected.
 	Audit      func(r *http.Request, tenant, action string, detail map[string]any)
 	WriteJSON  func(w http.ResponseWriter, status int, body any)
@@ -59,6 +63,12 @@ type LoginAPI struct{ d LoginAPIDeps }
 func NewLoginAPI(d LoginAPIDeps) (*LoginAPI, error) {
 	if d.Store == nil || d.Authz == nil || d.WriteJSON == nil || d.WriteError == nil || d.LogError == nil {
 		return nil, errors.New("configstore: login API deps incomplete")
+	}
+	if d.AuditPrefix == "" {
+		d.AuditPrefix = "config_backup_login"
+	}
+	if d.WriteRefusal == "" {
+		d.WriteRefusal = "changing the backup login needs infrastructure write access (the platform default needs the platform administrator)"
 	}
 	return &LoginAPI{d: d}, nil
 }
@@ -109,8 +119,7 @@ func (a *LoginAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.Method != http.MethodGet && !p.CanWrite {
-		a.d.WriteError(w, http.StatusForbidden, errors.New(
-			"changing the backup login needs infrastructure write access (the platform default needs the platform administrator)"))
+		a.d.WriteError(w, http.StatusForbidden, errors.New(a.d.WriteRefusal))
 		return
 	}
 	// For the record of a write: what it replaced. Never the secrets, which
@@ -138,7 +147,7 @@ func (a *LoginAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			a.writeStoreError(w, err)
 			return
 		}
-		a.audit(r, p.Scope, "config_backup_login_set", map[string]any{
+		a.audit(r, p.Scope, a.d.AuditPrefix+"_set", map[string]any{
 			"scope": Seg(p.Scope), "method": info.Method,
 			"changes": append(loginChanges(before, info), audit.Secret("secret")),
 		})
@@ -149,7 +158,7 @@ func (a *LoginAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if removed {
-			a.audit(r, p.Scope, "config_backup_login_cleared", map[string]any{
+			a.audit(r, p.Scope, a.d.AuditPrefix+"_cleared", map[string]any{
 				"scope": Seg(p.Scope), "changes": loginChanges(before, LoginInfo{})})
 		}
 	}

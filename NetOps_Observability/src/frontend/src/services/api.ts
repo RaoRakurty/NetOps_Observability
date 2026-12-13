@@ -4641,6 +4641,20 @@ export type BackupLoginInput = {
   passphrase?: string;
 };
 
+/** How a workspace's people sign in to devices: GET/PUT /api/config/device-signin. */
+export type DeviceSignInMode = "ask" | "saved";
+/** The saved account captures use: a separate one, or the workspace's device login. */
+export type CaptureAccount = "capture" | "device";
+export type DeviceSignInView = {
+  mode: DeviceSignInMode;
+  capture_account: CaptureAccount;
+  updated_at?: string;
+  updated_by?: string;
+  /** false in the platform views: there is no workspace to set it for. */
+  workspace: boolean;
+  can_edit: boolean;
+};
+
 export type ConfigDriftPage = {
   items: ConfigDriftRow[];
   next_cursor: string | null;
@@ -4738,6 +4752,8 @@ export type PcapCapability = {
   platform?: string;
   /** What a capture on this device gives. */
   format?: PcapFormat;
+  /** The saved account a capture uses when the user types no login. */
+  saved_login?: string;
   /** Every platform that can capture, by label. */
   supported_platforms: string[];
 };
@@ -4749,7 +4765,8 @@ export type PcapList = { items: PcapCapture[]; capability?: PcapCapability };
 export type PcapLogin = { username: string; password?: string; key?: string; passphrase?: string };
 
 export type PcapStartRequest = {
-  login: PcapLogin;
+  /** Left out: the workspace's saved account is used. */
+  login?: PcapLogin;
   interface: string;
   duration_s: number;
   max_packets: number;
@@ -9190,6 +9207,17 @@ export const api = {
   configSetBackupLogin: (body: BackupLoginInput) =>
     request<BackupLoginView>("/api/config/backup-login", { method: "PUT", body: JSON.stringify(body) }),
   configClearBackupLogin: () => request<BackupLoginView>("/api/config/backup-login", { method: "DELETE" }),
+  /** How this workspace's people sign in to devices. */
+  deviceSignIn: () => request<DeviceSignInView>("/api/config/device-signin"),
+  setDeviceSignIn: (mode: DeviceSignInMode, account: CaptureAccount) =>
+    request<DeviceSignInView>("/api/config/device-signin", {
+      method: "PUT", body: JSON.stringify({ mode, capture_account: account }),
+    }),
+  /** The workspace's separate account for packet captures. */
+  captureLogin: () => request<BackupLoginView>("/api/config/capture-login"),
+  setCaptureLogin: (body: BackupLoginInput) =>
+    request<BackupLoginView>("/api/config/capture-login", { method: "PUT", body: JSON.stringify(body) }),
+  clearCaptureLogin: () => request<BackupLoginView>("/api/config/capture-login", { method: "DELETE" }),
   /** Fleet drift list — server-scoped to the caller's tenant (§3a). */
   configDriftList: (q: ConfigDriftQuery = {}) => {
     const qs = configDriftParams(q);

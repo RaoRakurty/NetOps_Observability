@@ -104,7 +104,9 @@ var (
 	ErrNoPlatform = errors.New("no packet-capture command set is bound for this device's platform")
 	// ErrLoginRequired: a capture signs in as the person who starts it.
 	ErrLoginRequired = errors.New("your device login is needed for a packet capture")
-	// ErrLoginRefused: the device rejected the login that was typed.
+	// ErrSavedLogin: the workspace's saved capture account could not be opened.
+	ErrSavedLogin = errors.New("the saved account for captures could not be opened; use your own device login")
+	// ErrLoginRefused: the device rejected the login.
 	ErrLoginRefused = errors.New("the device rejected the login (wrong username, password or key)")
 	// ErrInterfaceUnsupported is returned when the platform's capture command has
 	// no name for the interface.

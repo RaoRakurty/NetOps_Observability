@@ -7547,6 +7547,11 @@ button.cc-kpi-btn.on::after { content: "Filtered"; display: block; margin-top: 5
 .pcap-id { font-size: var(--fs-meta); margin-top: 2px; max-width: 16ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pcap-filter-cell { min-width: 130px; max-width: 260px; overflow-wrap: anywhere; }
 .pcap-actions { display: inline-flex; gap: 6px; align-items: center; justify-content: flex-end; }
+.signin-choices { display: grid; gap: 10px; max-width: 720px; }
+.signin-choice { display: flex; gap: 10px; align-items: flex-start; }
+.signin-choice input { margin-top: 4px; }
+.signin-choice .mini-meta { display: block; margin-top: 2px; }
+.signin-account { margin: 14px 0 0 24px; display: grid; gap: 14px; }
 .pcap-file svg { color: var(--accent); flex: none; }
 .pcap-file span { max-width: 21ch; overflow: hidden; text-overflow: ellipsis; line-height: 1.5; }
 .pcap-row-error { margin-top: 4px; max-width: 260px; }

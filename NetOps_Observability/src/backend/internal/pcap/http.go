@@ -158,6 +158,12 @@ func (a *API) toItem(c Capture) captureItem {
 	}
 }
 
+// The values of login_source in the audit record.
+const (
+	loginTyped = "typed"
+	loginSaved = "saved"
+)
+
 // ── POST /api/devices/{id}/pcap ─────────────────────────────────────────────
 
 type startBody struct {
@@ -166,7 +172,8 @@ type startBody struct {
 	MaxPackets int    `json:"max_packets"`
 	Filter     string `json:"filter"`
 	// Login is the user's own login on the device. It has the shape the device
-	// terminal uses, and like there it is never echoed, logged or stored.
+	// terminal uses, and like there it is never echoed, logged or stored. Left
+	// out, the workspace's saved capture account is used if it has one.
 	Login struct {
 		Username   string `json:"username"`
 		Password   string `json:"password"`
@@ -191,11 +198,25 @@ func (a *API) handleStart(w http.ResponseWriter, r *http.Request, deviceID strin
 		a.m.deps.WriteError(w, http.StatusBadRequest, errors.New("invalid capture request body"))
 		return
 	}
+	login := Credential{Username: strings.TrimSpace(body.Login.Username), Password: body.Login.Password,
+		PrivateKey: body.Login.Key, Passphrase: body.Login.Passphrase}
+	source := loginTyped
+	if saved := a.m.deps.SavedLogin; login == (Credential{}) && saved != nil {
+		acct, found, err := saved.Open(dev)
+		if err != nil {
+			a.m.deps.LogError("the saved capture account could not be opened", map[string]any{
+				"device": dev.ID, "error": a.m.deps.Scrub(err.Error())})
+			a.m.deps.WriteError(w, http.StatusServiceUnavailable, ErrSavedLogin)
+			return
+		}
+		if found {
+			login, source = acct, loginSaved
+		}
+	}
 	rec, err := a.m.Start(r.Context(), p, dev, StartRequest{
 		Interface: body.Interface, DurationSec: body.DurationS,
 		MaxPackets: body.MaxPackets, Filter: body.Filter,
-		Login: Credential{Username: strings.TrimSpace(body.Login.Username), Password: body.Login.Password,
-			PrivateKey: body.Login.Key, Passphrase: body.Login.Passphrase},
+		Login: login,
 	}, p.Subject)
 	switch {
 	case errors.Is(err, ErrInFlight):
@@ -224,8 +245,8 @@ func (a *API) handleStart(w http.ResponseWriter, r *http.Request, deviceID strin
 		"device": dev.ID, "capture": rec.ID, "interface": rec.Interface,
 		"filter": rec.Filter, "duration_s": rec.DurationSec, "max_packets": rec.MaxPackets,
 		"sensitive": true,
-		// Who the device saw. The password is in no record.
-		"device_login": strings.TrimSpace(body.Login.Username),
+		// Who the device saw, and whose login that is. The password is in no record.
+		"device_login": login.Username, "login_source": source,
 	}
 	a.audit(r, p.Tenant, "pcap_capture_started", started)
 	a.m.deps.WriteJSON(w, http.StatusAccepted, map[string]any{
@@ -281,6 +302,9 @@ type captureCapability struct {
 	Platform string `json:"platform,omitempty"`
 	// Format is what a capture on this device gives: see captureItem.Format.
 	Format string `json:"format"`
+	// SavedLogin is the username of the account a capture uses when the user types
+	// none. Empty: the user's own login is needed.
+	SavedLogin string `json:"saved_login,omitempty"`
 	// SupportedPlatforms lists every platform that can capture, by label.
 	SupportedPlatforms []string `json:"supported_platforms"`
 }
@@ -288,6 +312,11 @@ type captureCapability struct {
 func (a *API) capabilityOf(dev Device) captureCapability {
 	key, filter, ok := a.m.deps.Commands.Supports(dev.Platform())
 	out := captureCapability{Supported: ok, FilterSupported: ok && filter, Format: a.formatOf(key), SupportedPlatforms: []string{}}
+	if saved := a.m.deps.SavedLogin; saved != nil && ok {
+		if name, has := saved.Name(dev); has {
+			out.SavedLogin = name
+		}
+	}
 	cat, hasCat := a.m.deps.Commands.(PlatformCatalog)
 	if !hasCat {
 		return out

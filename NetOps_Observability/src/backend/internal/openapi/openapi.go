@@ -156,6 +156,11 @@ var apiRoutes = []apiRoute{
 	{"GET", "/api/config/backup-login", "Config Backup", "The backup login (read-only SSH account) for the caller's scope — username, method, who set it, and which source a backup would use; never a secret (infrastructure:read)"},
 	{"PUT", "/api/config/backup-login", "Config Backup", "Set the caller's scope's backup login: {username, password} or {username, private_key, passphrase?}; secrets are sealed and never returned (infrastructure:write; the platform default is platform-owner only)"},
 	{"DELETE", "/api/config/backup-login", "Config Backup", "Remove the caller's scope's backup login (infrastructure:write; the platform default is platform-owner only)"},
+	{"GET", "/api/config/device-signin", "Config Backup", "How this workspace's people sign in to devices: mode ask or saved, and the account packet captures use when saved; workspace is false in the platform views, where it cannot be set (infrastructure:read)"},
+	{"PUT", "/api/config/device-signin", "Config Backup", "Set it for the caller's workspace: {mode: ask|saved, capture_account: capture|device}; with saved and no account saved, captures still ask (administration:admin; audited)"},
+	{"GET", "/api/config/capture-login", "Config Backup", "The workspace's separate account for packet captures: username, method, who set it; never a secret (infrastructure:read)"},
+	{"PUT", "/api/config/capture-login", "Config Backup", "Set it: {username, password} or {username, private_key, passphrase?}; secrets are sealed and never returned (administration:admin; audited)"},
+	{"DELETE", "/api/config/capture-login", "Config Backup", "Remove it (administration:admin; audited)"},
 	// Packet Capture (internal/pcap). Registered ONLY when
 	// FEATURE_PACKET_CAPTURE=true, so a flag-off deployment 404s every one of
 	// them and the feature is not enumerable. A PCAP is customer PAYLOAD: every

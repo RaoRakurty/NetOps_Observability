@@ -3,8 +3,9 @@
 
 // BackupLogin — the DEVICE LOGIN: the read-only SSH account every feature that
 // reads a device logs in with — configuration backup and sync, diagnostics and
-// TAC collection (Administration → Discovery → Device Logins). Connect and packet
-// capture never use it: they ask each user for their own login.
+// TAC collection (Administration → Discovery → Device Logins). Connect never uses
+// it: it asks each user for their own login. Packet capture does too, unless the
+// workspace chose a saved account (DeviceSignIn).
 // Owner rule 2026-12-07: a customer never puts a login in .env; this card is
 // the only place it is set.
 //
@@ -25,10 +26,9 @@ import { useCallback, useEffect, useState } from "react";
 import { api, type BackupLoginInput, type BackupLoginView } from "../../services/api";
 import { fmtDateTime } from "../../lib/time";
 import { operatorError } from "../../lib/errors";
-import { OutlinedButton, StatusChip } from "../../components/kit";
+import { StatusChip } from "../../components/kit";
 import { BACKUP_LOGIN_HREF } from "./configModel";
-
-type Method = "password" | "key";
+import { DeviceAccountForm } from "./DeviceAccountForm";
 
 /** The one-line answer to "can backups log in here, and as what?". */
 export function loginSummary(v: BackupLoginView): { ok: boolean; text: string } {
@@ -58,23 +58,12 @@ export function loginSummary(v: BackupLoginView): { ok: boolean; text: string } 
 export default function BackupLogin() {
   const [view, setView] = useState<BackupLoginView | null>(null);
   const [loadErr, setLoadErr] = useState<string | null>(null);
-  const [username, setUsername] = useState("");
-  const [method, setMethod] = useState<Method>("password");
-  const [password, setPassword] = useState("");
-  const [key, setKey] = useState("");
-  const [passphrase, setPassphrase] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ bad: boolean; text: string } | null>(null);
 
-  const apply = (v: BackupLoginView) => {
-    setView(v);
-    setUsername(v.login.username ?? "");
-    setMethod(v.login.method === "key" || v.login.method === "key+password" ? "key" : "password");
-  };
-
   const load = useCallback(async () => {
     try {
-      apply(await api.configBackupLogin());
+      setView(await api.configBackupLogin());
       setLoadErr(null);
     } catch (e) {
       setLoadErr(operatorError(e, "The device login could not be loaded."));
@@ -83,23 +72,16 @@ export default function BackupLogin() {
 
   useEffect(() => { void load(); }, [load]);
 
-  const clearSecrets = () => { setPassword(""); setKey(""); setPassphrase(""); };
-
-  const save = async () => {
+  const save = async (body: BackupLoginInput): Promise<boolean> => {
     setBusy(true);
     setNotice(null);
-    const body: BackupLoginInput = { username: username.trim() };
-    if (method === "password" && password) body.password = password;
-    if (method === "key" && key) {
-      body.private_key = key;
-      if (passphrase) body.passphrase = passphrase;
-    }
     try {
-      apply(await api.configSetBackupLogin(body));
-      clearSecrets();
+      setView(await api.configSetBackupLogin(body));
       setNotice({ bad: false, text: "Saved. Back up a device now to check the login works." });
+      return true;
     } catch (e) {
       setNotice({ bad: true, text: operatorError(e, "The login was not saved.") });
+      return false;
     } finally {
       setBusy(false);
     }
@@ -109,8 +91,7 @@ export default function BackupLogin() {
     setBusy(true);
     setNotice(null);
     try {
-      apply(await api.configClearBackupLogin());
-      clearSecrets();
+      setView(await api.configClearBackupLogin());
       setNotice({ bad: false, text: "Login removed." });
     } catch (e) {
       setNotice({ bad: true, text: operatorError(e, "The login was not removed.") });
@@ -123,9 +104,6 @@ export default function BackupLogin() {
   if (!view) return <p className="empty" role="status">Loading the device login…</p>;
 
   const summary = loginSummary(view);
-  const configured = view.login.configured;
-  const secretMissing = method === "password" ? !password : !key;
-  const canSave = !busy && username.trim() !== "" && (configured || !secretMissing);
 
   return (
     <section aria-label="Device login" style={{ fontSize: 14 }}>
@@ -136,7 +114,7 @@ export default function BackupLogin() {
       <ol style={{ margin: "0 0 12px", paddingLeft: 22, lineHeight: 1.6 }}>
         <li>On your devices, create a read-only account that may run <span className="mono">show</span> commands such as <span className="mono">show running-config</span> (or the vendor's equivalent). Correlix never changes a device's configuration.</li>
         <li>Enter the account below. The password or key is sealed when saved and is never shown again.</li>
-        <li>It is used for configuration backup and sync, diagnostics and TAC collection. <strong>Connect</strong> and packet capture ask each user for their own login instead. To check it, click <strong>Back up now</strong> on a device (Infrastructure → Devices).</li>
+        <li>It is used for configuration backup and sync, diagnostics and TAC collection. Choose below how people sign in for packet capture. To check it, click <strong>Back up now</strong> on a device (Infrastructure → Devices).</li>
       </ol>
 
       {!view.can_edit ? (
@@ -146,52 +124,7 @@ export default function BackupLogin() {
             : "Changing the login needs infrastructure write access."}
         </p>
       ) : (
-        <form onSubmit={(e) => { e.preventDefault(); if (canSave) void save(); }} autoComplete="off">
-          <div className="form-grid" style={{ maxWidth: 720 }}>
-            <div className="form-field">
-              <label className="form-label" htmlFor="bl-user">Username</label>
-              <input id="bl-user" className="form-input" value={username} maxLength={64} autoComplete="off"
-                onChange={(e) => setUsername(e.target.value)} placeholder="e.g. backup-ro" />
-            </div>
-            <div className="form-field">
-              <span className="form-label" id="bl-method">Sign in with</span>
-              <span role="radiogroup" aria-labelledby="bl-method" style={{ display: "flex", gap: 16, alignItems: "center", minHeight: 34 }}>
-                <label><input type="radio" name="bl-method" checked={method === "password"} onChange={() => setMethod("password")} /> Use a password</label>
-                <label><input type="radio" name="bl-method" checked={method === "key"} onChange={() => setMethod("key")} /> Use an SSH key</label>
-              </span>
-            </div>
-            {method === "password" ? (
-              <div className="form-field">
-                <label className="form-label" htmlFor="bl-pw">Password</label>
-                <input id="bl-pw" type="password" className="form-input" value={password} maxLength={256}
-                  autoComplete="new-password" onChange={(e) => setPassword(e.target.value)}
-                  placeholder={configured ? "Leave blank to keep the saved one" : ""} />
-              </div>
-            ) : (
-              <>
-                <div className="form-field wide">
-                  <label className="form-label" htmlFor="bl-key">Private key (OpenSSH or PEM)</label>
-                  <textarea id="bl-key" className="form-input mono" rows={5} value={key} spellCheck={false}
-                    autoComplete="off" onChange={(e) => setKey(e.target.value)}
-                    placeholder={configured ? "Leave blank to keep the saved one" : "-----BEGIN OPENSSH PRIVATE KEY-----"} />
-                </div>
-                <div className="form-field">
-                  <label className="form-label" htmlFor="bl-pass">Key passphrase (if any)</label>
-                  <input id="bl-pass" type="password" className="form-input" value={passphrase} maxLength={256}
-                    autoComplete="new-password" onChange={(e) => setPassphrase(e.target.value)} />
-                </div>
-              </>
-            )}
-          </div>
-          <div className="cfg-toolbar">
-            <button type="submit" className="btn accent" disabled={!canSave}>
-              {busy ? "Saving…" : "Save login"}
-            </button>
-            {configured && (
-              <OutlinedButton onClick={() => { void remove(); }} disabled={busy}>Remove login</OutlinedButton>
-            )}
-          </div>
-        </form>
+        <DeviceAccountForm idPrefix="bl" login={view.login} busy={busy} onSave={save} onRemove={remove} />
       )}
       <p className={`mini-meta cfg-note${notice?.bad ? " cfg-bad" : ""}`} role="status" aria-live="polite">
         {notice?.text ?? ""}

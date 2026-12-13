@@ -126,6 +126,16 @@ type Gateway interface {
 	Fetch(ctx context.Context, dev Device, remotePath string, maxBytes int64) ([]byte, error)
 }
 
+// SavedLogin is asked only when the user typed no login. A typed one is never
+// replaced, not even when the device refuses it: the device's own log would then
+// name somebody else.
+type SavedLogin interface {
+	// Name is the username a capture on dev would use. ok=false means ask.
+	Name(dev Device) (username string, ok bool)
+	// Open returns the login. ok=false means ask.
+	Open(dev Device) (login Credential, ok bool, err error)
+}
+
 // Connector opens the one connection a whole capture runs on, with the login
 // the user typed for it.
 type Connector interface {
@@ -159,6 +169,9 @@ type Deps struct {
 	// tenant; ok=false means "no such device", which the handler renders as 404
 	// for a foreign id too. Required.
 	LookupDevice func(deviceID string) (Device, bool)
+	// SavedLogin is the account a workspace chose for its captures. Optional: nil
+	// means every capture asks for the user's own login.
+	SavedLogin SavedLogin
 	// Gateway runs the capture commands. Required.
 	Gateway Connector
 	// Commands is the per-vendor command table. Required.

@@ -27,14 +27,15 @@ non-zero. The credential is never printed.
 
 **One device login, set in the product** (owner rule 2026-12-07: a customer
 never puts a login in `.env`). Every feature that reads a device over SSH uses it,
-except the two that act for one person: the **Connect** terminal and **packet
-capture** ask the user for their own device login each time (owner, 2026-12-13:
+except the two that act for one person: the **Connect** terminal and, unless the
+workspace saved an account for it, **packet capture** ask the user for their own device login each time (owner, 2026-12-13:
 production devices authenticate people through TACACS+). That login is held in
 memory for the session or the capture and is never stored.
 
 | Identity | Who uses it | Where it is configured | Scope |
 |---|---|---|---|
 | **Device login** | configuration backup + sync, protocol-diagnostics collect, TAC collect, the Iris state battery, active verification, advisory show checks, the OS-version probe | **UI**: Administration → Discovery → Device Logins (`GET/PUT/DELETE /api/config/backup-login`) | per tenant, plus a platform default set by the platform owner; sealed under the scope's DEK |
+| **Account for packet captures** (optional) | packet capture, and only when the workspace chose **Use a saved account** under Device sign-in and the user typed no login | **UI**: the same page, Device sign-in (`/api/config/device-signin`, `/api/config/capture-login`) | one workspace; no platform default, no break-glass; sealed under the tenant DEK. Only `administration:admin` sets it |
 | Older verification sign-in | active verification, for a tenant that saved one before 2026-12-13 and has not removed it; it wins over the device login | no longer settable; removed under Settings → Active verification (`PUT /api/settings/verification` with `clear_ssh`) | per tenant, sealed under the tenant DEK |
 | `CONFIG_BACKUP_SSH_*`, `PROTOCOL_DIAG_SSH_*` | **support (TAC) break-glass only** — used only when no device login resolves | `deployment/docker/.env` | platform-global |
 

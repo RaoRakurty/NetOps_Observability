@@ -197,6 +197,25 @@ test("a vEdge capture is a text file, and the form says so first", async ({ page
   if (SHOTS) await page.screenshot({ path: "e2e/_shots/pcap-text.png", fullPage: true });
 });
 
+test("with a saved account the form asks for no login, and the user may still use their own", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const be = await boot(page);
+  CAPABILITY["dev-1"] = { ...(CAPABILITY["dev-1"] as object), saved_login: "capture-svc" };
+  try {
+    await openDevice(page, "cEDGE-40");
+    await page.getByRole("tab", { name: "Capture" }).click();
+    await expect(page.getByTestId("pcap-saved-login")).toContainText("Signs in as capture-svc");
+    await expect(page.getByLabel("Device password")).toHaveCount(0);
+    if (SHOTS) await page.screenshot({ path: "e2e/_shots/pcap-saved-login.png" });
+    await page.locator("#pcap-iface").selectOption("GigabitEthernet2");
+    await page.getByRole("button", { name: /Start a packet capture/ }).click();
+    await expect.poll(() => be.starts.length).toBe(1);
+    expect(be.starts[0]).not.toHaveProperty("login");
+  } finally {
+    delete (CAPABILITY["dev-1"] as Record<string, unknown>).saved_login;
+  }
+});
+
 test("a platform with no capture commands gets the reason, never a Start button", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   const be = await boot(page);

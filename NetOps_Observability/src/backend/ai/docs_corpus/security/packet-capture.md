@@ -29,12 +29,13 @@ no sweep.
   404 page not found
   ```
 
-- **Your own login on the device, with the right to capture.** Correlix asks for
-  it each time you start a capture and signs in to the device as you, so the
+- **A login on the device, with the right to capture.** By default it is your
+  own: Correlix asks for it each time you start a capture and signs in to the device as you, so the
   device and its TACACS+ or RADIUS server record your name. The login is used for
   that one capture and is never stored or logged. The
   [audit log](/administration/audit-log) records your Correlix user and the device
-  username. The login saved under **Device Logins** is not used for captures.
+  username. Your administrator can
+  [save an account for captures](#save-an-account-for-captures) instead.
 
   A login that may only run `show` commands is **not enough** on most platforms:
 
@@ -77,6 +78,32 @@ no sweep.
   names a different platform of the vendor (an IOS-XR router, an ASA)
   is refused rather than sent another platform's commands.
 
+
+## Save an account for captures
+
+Where people have no personal login on the devices, a workspace administrator can
+save one account that captures use.
+
+1. Create an account on your devices with the rights in the table above.
+2. Open **Administration → Discovery → Device Logins** and find **Device sign-in**.
+3. Select **Use a saved account for packet capture**.
+4. Keep **A separate account** and save its username with a password or an SSH key.
+   Use **The device login above** only if your backup account may capture too.
+
+What changes:
+
+- Everyone with `infrastructure:write` in this workspace can capture without a
+  device login. The device's log names the saved account. The Correlix audit log
+  still names the person, and records `login_source` as `saved` or `typed`.
+- Anyone can still select **Use my own login** for a capture. Correlix never swaps
+  a login you typed for the saved one, not even when the device rejects it.
+- The account belongs to this workspace only. The platform default device login is
+  never used for captures.
+- **Connect** always asks for your own login.
+
+Until an account is saved, captures keep asking. To go back, select **Ask each
+time**.
+
 ## Steps
 
 Start from the device's interface, so the capture lands on the right port.
@@ -101,7 +128,8 @@ The **New capture** card then walks through five numbered steps:
 3. **Limits** — **Duration** (1 to 60 seconds) and **Max packets**
    (1 to 10,000). Whichever is reached first stops the capture.
 4. **Your device login** — your username on the device, with your password or a
-   private key. It is asked every time.
+   private key. It is asked every time. If the form signs in with a saved account
+   instead, select **Use my own login** to use yours.
 5. **Start** — a one-line summary of what will be captured, then
    **Start capture**.
 
