@@ -392,3 +392,41 @@ func (s *RoleStore) Allows(roleID, module string, need int) bool {
 	}
 	return r.Permissions[module] >= need
 }
+
+// Strength orders roles by how much they grant, for choosing between several
+// grants of one principal. Super-admin is above everything; an unknown role, which
+// grants nothing, is below everything.
+func (s *RoleStore) Strength(roleID string) int {
+	if IsSuperAdminRole(roleID) {
+		return len(Modules)*LevelAdmin + 1
+	}
+	r, ok := s.Get(roleID)
+	if !ok {
+		return -1
+	}
+	n := 0
+	for _, m := range Modules {
+		n += r.Permissions[m]
+	}
+	return n
+}
+
+// Covers reports whether role grants at least what other grants, on every module.
+func (s *RoleStore) Covers(role, other string) bool {
+	if IsSuperAdminRole(role) {
+		return true
+	}
+	if IsSuperAdminRole(other) {
+		return false
+	}
+	o, ok := s.Get(other)
+	if !ok {
+		return true // an unknown role grants nothing
+	}
+	for _, m := range Modules {
+		if !s.Allows(role, m, o.Permissions[m]) {
+			return false
+		}
+	}
+	return true
+}
