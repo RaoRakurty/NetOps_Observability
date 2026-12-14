@@ -180,12 +180,8 @@ func Connect(ctx context.Context, p ConnParams) (c *Conn, err error) {
 	if p.Address == "" {
 		return nil, ErrNoAddress
 	}
-	if p.Creds == nil || p.Creds.Username == "" || (p.Creds.Password == "" && p.Creds.PrivateKey == "") {
+	if p.Creds == nil || p.Creds.Username == "" || !p.Creds.hasSecret() {
 		return nil, ErrIncompleteLogin
-	}
-	auth, err := authMethods(p.Creds)
-	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrInvalidKey, err)
 	}
 	timeout := p.DialTimeout
 	if timeout <= 0 {
@@ -196,7 +192,7 @@ func Connect(ctx context.Context, p ConnParams) (c *Conn, err error) {
 		if cerr := ctx.Err(); cerr != nil {
 			return nil, fmt.Errorf("aborted: %w", cerr)
 		}
-		c, retryable, err := connectOnce(ctx, p, addr, auth, timeout)
+		c, retryable, err := connectOnce(ctx, p, addr, timeout)
 		if err == nil {
 			return c, nil
 		}
@@ -206,30 +202,45 @@ func Connect(ctx context.Context, p ConnParams) (c *Conn, err error) {
 	}
 }
 
-func connectOnce(ctx context.Context, p ConnParams, addr string, auth []ssh.AuthMethod, timeout time.Duration) (c *Conn, retryable bool, err error) {
+func connectOnce(ctx context.Context, p ConnParams, addr string, timeout time.Duration) (c *Conn, retryable bool, err error) {
+	login := &offer{ctx: ctx, ask: p.Creds.Ask}
+	auth, err := login.methods(p.Creds)
+	if err != nil {
+		return nil, false, fmt.Errorf("%w: %w", ErrInvalidKey, err)
+	}
 	conn, err := dialTCP(ctx, p.Dialer, addr, timeout)
 	if err != nil {
 		return nil, true, fmt.Errorf("%w: %w", errDial, err) // no login was offered
 	}
 	end, bounded := ctx.Deadline()
 	handshakeBy := end
-	if !bounded {
-		handshakeBy = time.Now().Add(timeout)
+	// A released password makes the person's other sign-ins wait, so a job's long
+	// deadline must not let one silent device hold it.
+	if soon := time.Now().Add(timeout); !bounded || (p.Creds.Ask != nil && soon.Before(end)) {
+		handshakeBy = soon
 	}
-	_ = conn.SetDeadline(handshakeBy)                           // best-effort: the watchdog below still applies
+	_ = conn.SetDeadline(handshakeBy) // best-effort: the watchdog below still applies
+	hctx, cancel := context.WithDeadline(ctx, handshakeBy)
+	defer cancel()
+	login.ctx = hctx
 	stop := context.AfterFunc(ctx, func() { _ = conn.Close() }) // best-effort: closing is what unblocks a stuck read
 	var keySeen atomic.Bool                                     // the callback runs on the ssh library's own goroutine
-	check := hostKeyCallback(p.Address, p.HostKeys, p.Creds.OnlyKey, p.OnHostKey)
+	check := hostKeyCallback(p.Address, p.HostKeys, func(fp string, first bool) {
+		login.keyShown(fp)
+		if p.OnHostKey != nil {
+			p.OnHostKey(fp, first)
+		}
+	})
 	client, err := clientOver(conn, addr, p.Creds.Username, auth, timeout, func(h string, a net.Addr, k ssh.PublicKey) error {
 		keySeen.Store(true)
 		return check(h, a, k)
 	})
-	if err != nil {
+	if err = login.ended(err); err != nil {
 		stop()
 		return nil, !keySeen.Load(), fmt.Errorf("ssh handshake: %w", err)
 	}
-	if !bounded {
-		_ = conn.SetDeadline(time.Time{}) // best-effort: a deadline that stays only ends the connection early
+	if handshakeBy != end {
+		_ = conn.SetDeadline(end) // best-effort: a deadline that stays only ends the connection early; zero means none
 	}
 	c = &Conn{client: client, stop: stop, ended: make(chan struct{})}
 	go func() {
@@ -465,14 +476,11 @@ func dialTCP(ctx context.Context, dial DialFunc, addr string, timeout time.Durat
 }
 
 // hostKeyCallback is the ONE host-key decision in the product.
-func hostKeyCallback(address string, keys HostKeyPolicy, only string, onKey func(fingerprint string, firstSeen bool)) ssh.HostKeyCallback {
+func hostKeyCallback(address string, keys HostKeyPolicy, onKey func(fingerprint string, firstSeen bool)) ssh.HostKeyCallback {
 	return func(_ string, _ net.Addr, key ssh.PublicKey) error {
 		fp := Fingerprint(key)
 		if err := keys.Unreadable(); err != nil {
 			return fmt.Errorf("host key for %s %w: %w", address, ErrHostKeyUnverified, err)
-		}
-		if only != "" && fp != only { // before Check, which would save a first key
-			return fmt.Errorf("%w: %w (%s)", ErrHostKeyMismatch, ErrKeyNotConfirmed, address)
 		}
 		first, ok := keys.Check(address, fp)
 		if !ok {

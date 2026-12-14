@@ -170,9 +170,16 @@ type SSHCred struct {
 	Port       int
 	// SignIn wraps the sign-in with a login a person typed for this run, which is
 	// tried on one device at a time until one accepts it. Nil: the saved login.
-	SignIn  func(ctx context.Context, device string, connect func() error) error
-	OnlyKey string // see devicessh.Credentials
+	SignIn func(ctx context.Context, device string, connect func() error) error
+	// Ask: see devicessh.Credentials.
+	Ask func(ctx context.Context, fingerprint string) (password string, answered func(error), err error)
 }
+
+// String keeps the login out of anything that prints a value holding one.
+func (SSHCred) String() string { return "[device login]" }
+
+// GoString is String for %#v.
+func (SSHCred) GoString() string { return "[device login]" }
 
 // Target is one implicated device plus whatever management channels are
 // actually configured for it. Nil channel ⇒ those checks are skipped honestly.

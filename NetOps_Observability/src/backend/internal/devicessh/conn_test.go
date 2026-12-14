@@ -453,64 +453,120 @@ func TestExtractInteractiveRefusesPartialOutput(t *testing.T) {
 	}
 }
 
-// A directory password goes to the confirmed key only, and once per connection.
-func TestALoginBoundToOneKey(t *testing.T) {
-	connect := func(only, pw string) (*sshtest.Server, int, error) {
+// ask is a release that records what it was told.
+type ask struct {
+	pw    string
+	err   error
+	keys  []string
+	ended []error
+}
+
+func (a *ask) release(_ context.Context, fingerprint string) (string, func(error), error) {
+	a.keys = append(a.keys, fingerprint)
+	return a.pw, func(err error) { a.ended = append(a.ended, err) }, a.err
+}
+
+// A released password is asked for once per connection, with the key the device
+// proved, and the release hears how the sign-in ended.
+func TestAPasswordIsReleasedToTheDeviceThatAsks(t *testing.T) {
+	connect := func(a *ask) (*sshtest.Server, error) {
 		srv, p := connDevice(t, nil)
-		saved := 0
-		p.HostKeys = PinCheck{CheckFunc: func(string, string) (bool, bool) { saved++; return true, true }}
-		if p.Creds.Password, p.Creds.OnlyKey = pw, only; only == "its own" {
-			p.Creds.OnlyKey = Fingerprint(srv.HostKey())
-		}
+		p.Creds.Password, p.Creds.Ask = "", a.release
 		c, err := Connect(testCtx(t), p)
 		if err == nil {
 			c.Close()
 		}
-		return srv, saved, err
+		if len(a.keys) != 1 || a.keys[0] != Fingerprint(srv.HostKey()) {
+			t.Errorf("asked with %q, want once with the device's own key", a.keys)
+		}
+		return srv, err
 	}
-	if srv, _, err := connect("its own", "pw"); err != nil || srv.Offered() != 1 {
-		t.Errorf("the confirmed key: %v, %d passwords offered", err, srv.Offered())
+	good := &ask{pw: "pw"}
+	if srv, err := connect(good); err != nil || srv.Offered() != 1 || len(good.ended) != 1 || good.ended[0] != nil {
+		t.Errorf("accepted: %v, %d offered, release told %v", err, srv.Offered(), good.ended)
 	}
-	srv, saved, err := connect("SHA256:another", "pw")
-	if !errors.Is(err, ErrKeyNotConfirmed) || SignInResult(err) == SignInRefused {
-		t.Errorf("another key = %v", err)
+	wrong := &ask{pw: "wrong"}
+	if srv, err := connect(wrong); SignInResult(err) != SignInRefused || srv.Offered() != 1 || len(wrong.ended) != 1 || !LoginRefused(wrong.ended[0]) {
+		t.Errorf("rejected: %v, %d offered, release told %v", err, srv.Offered(), wrong.ended)
 	}
-	if srv.Offered() != 0 || saved != 0 {
-		t.Errorf("another key got %d passwords and was saved %d times", srv.Offered(), saved)
-	}
-	if srv, _, err := connect("its own", "wrong"); SignInResult(err) != SignInRefused || srv.Offered() != 1 {
-		t.Errorf("a rejected password: %v, offered %d times, want once", err, srv.Offered())
-	}
-	if srv, _, err := connect("", "wrong"); SignInResult(err) != SignInRefused || srv.Offered() < 2 {
-		t.Errorf("a device login: %v, offered %d times, want both ways tried", err, srv.Offered())
+	withheld := &ask{err: ErrKeyNotConfirmed}
+	srv, err := connect(withheld)
+	if srv.Offered() != 0 || len(withheld.ended) != 0 || !errors.Is(err, ErrKeyNotConfirmed) || LoginRefused(err) || !LoginUnusable(err) {
+		t.Errorf("withheld: %v, %d offered", err, srv.Offered())
 	}
 }
 
-// The same holds for a device that asks by keyboard-interactive only, and the
-// terminal uses the same rule.
-func TestOneAnswerHoweverTheDeviceAsks(t *testing.T) {
-	methods, err := authMethods(&Credentials{Username: "u", Password: "pw", OnlyKey: "SHA256:a"})
-	if err != nil || len(methods) != 2 {
-		t.Fatalf("%d methods, %v", len(methods), err)
+// Some devices end the connection on a wrong password instead of saying so.
+// The account's failure count goes up all the same.
+func TestADeviceThatHangsUpOnAPasswordCountsAsARefusal(t *testing.T) {
+	for name, set := range map[string]func(*Credentials){
+		"released": func(c *Credentials) { c.Password, c.Ask = "", (&ask{pw: "wrong"}).release },
+		"carried":  func(c *Credentials) { c.Password = "wrong" },
+	} {
+		srv, p := connDevice(t, nil)
+		srv.HangUp = true
+		set(p.Creds)
+		_, err := Connect(testCtx(t), p)
+		if !LoginRefused(err) || srv.Offered() != 1 {
+			t.Errorf("%s: %v after %d passwords, want a refusal after 1", name, err, srv.Offered())
+		}
+		dev := startDevice(t)
+		dev.HangUp = true
+		c := creds(dev, "")
+		set(c)
+		_, err = Dial(testCtx(t), DialParams{Address: dev.Host, Creds: c, HostKeys: PinCheck{CheckFunc: func(string, string) (bool, bool) { return true, true }}, Output: io.Discard})
+		if !LoginRefused(err) || dev.Offered() != 1 {
+			t.Errorf("%s, terminal: %v after %d passwords, want a refusal after 1", name, err, dev.Offered())
+		}
 	}
-	ask, ok := methods[1].(ssh.KeyboardInteractiveChallenge)
-	if !ok {
-		t.Fatalf("second method is %T", methods[1])
+	// What never got as far as the password says nothing about it.
+	_, p := connDevice(t, nil)
+	p.HostKeys = PinCheck{CheckFunc: func(string, string) (bool, bool) { return false, false }}
+	if _, err := Connect(testCtx(t), p); err == nil || LoginRefused(err) {
+		t.Errorf("a changed key counts as a refused login: %v", err)
 	}
-	if ans, err := ask("", "", nil, nil); err != nil || len(ans) != 0 {
+}
+
+// Waiting for a release ends with the handshake, and that is no verdict on the login.
+func TestAReleaseThatTakesTooLong(t *testing.T) {
+	srv, p := connDevice(t, nil)
+	p.DialTimeout = 200 * time.Millisecond
+	p.Creds.Password = ""
+	slow := func(ctx context.Context, _ string) (string, func(error), error) {
+		<-ctx.Done()
+		return "", nil, ctx.Err()
+	}
+	p.Creds.Ask = slow
+	for name, ctx := range map[string]context.Context{"no deadline": context.Background(), "a long job": testCtx(t)} {
+		began := time.Now()
+		_, err := Connect(ctx, p)
+		if err == nil || LoginUnusable(err) || srv.Offered() != 0 || time.Since(began) > 2*time.Second {
+			t.Errorf("%s: a slow release: %v after %s, %d offered", name, err, time.Since(began), srv.Offered())
+		}
+		p.Creds = &Credentials{Username: "u", Port: srv.Port, Ask: slow}
+	}
+}
+
+// A device that asks by keyboard-interactive gets one answer too, and none to a
+// question that is not for the password.
+func TestOneReleaseHoweverTheDeviceAsks(t *testing.T) {
+	a := &ask{pw: "pw"}
+	o := &offer{ctx: testCtx(t), ask: a.release}
+	one := func(q string, echo bool) ([]string, error) {
+		return o.releaseToPrompt("", "", []string{q}, []bool{echo})
+	}
+	if ans, err := o.releaseToPrompt("", "", nil, nil); err != nil || len(ans) != 0 {
 		t.Errorf("a round without a question = %v %v", ans, err)
 	}
-	if ans, err := ask("", "", []string{"Password: "}, []bool{false}); err != nil || len(ans) != 1 || ans[0] != "pw" {
+	for q, echo := range map[string]bool{"Token: ": true, "New password: ": false} {
+		if _, err := one(q, echo); !errors.Is(err, ErrUnexpectedPrompt) || len(a.keys) != 0 {
+			t.Errorf("%q = %v, released %d times", q, err, len(a.keys))
+		}
+	}
+	if ans, err := one("Password: ", false); err != nil || len(ans) != 1 || ans[0] != "pw" {
 		t.Errorf("first question = %v %v", ans, err)
 	}
-	if _, err := ask("", "", []string{"Password: "}, []bool{false}); !errors.Is(err, ErrUnexpectedPrompt) {
+	if _, err := one("Password: ", false); !errors.Is(err, ErrUnexpectedPrompt) || len(a.keys) != 1 {
 		t.Errorf("second question = %v", err)
-	}
-	dev := startDevice(t)
-	c := creds(dev, "good-pass")
-	c.OnlyKey = "SHA256:another"
-	_, err = Dial(testCtx(t), DialParams{Address: dev.Host, Creds: c, HostKeys: PinCheck{CheckFunc: func(string, string) (bool, bool) { return true, true }}, Output: io.Discard})
-	if err == nil || dev.Offered() != 0 {
-		t.Errorf("terminal to another key = %v, %d passwords offered", err, dev.Offered())
 	}
 }

@@ -145,6 +145,13 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 - It is used only when the person's stored account and the device belong to the same workspace and the device shows the
   exact fingerprint an administrator confirmed. The check happens during the SSH handshake, before any password is
   sent, and the password is offered once for each connection, whichever way the device asks.
+- No job carries the password. A capture, a collection or a verification asks for it at each sign-in, and the server
+  checks the session, the account, the setting and the confirmed key again before it answers.
+- Until a device accepted it within the last minute, one sign-in at a time is tried per person, over all their browser
+  sessions; two rejections in a row drop it. For every login, a device that ends the connection after it was given the
+  password now counts as a rejection, so a job stops there instead of repeating it.
+- The WebSocket terminal location in nginx now passes `X-Forwarded-Proto` like the others, so plain HTTP is recognised
+  there too.
 - It is held in memory for that browser session, apart from a typed device login, and goes with the session, a change of
   the setting, or a move of the account. `login_source` is `correlix` in the audit record.
 - `GET /api/devices/{id}/device-login` adds `correlix` and `reason`; the 409 `DEVICE_LOGIN_REQUIRED` says why the sign-in

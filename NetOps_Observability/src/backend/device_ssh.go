@@ -420,22 +420,46 @@ func (s *server) confirmedKey(tenant, device string) string {
 	return fp
 }
 
-// heldLogin returns the held login for a device. The Correlix sign-in comes bound
-// to the confirmed fingerprint: a device that shows another one never gets it.
+// heldLogin returns the held login for a device. The Correlix sign-in comes
+// without its password: askSignIn releases that to the device itself.
 func (s *server) heldLogin(who devicelogin.Who, device string) (l devicelogin.Login, ok bool) {
+	if who.Kind == devicelogin.KindCorrelix {
+		name, ok := s.heldLoginName(who, device)
+		if !ok {
+			return l, false
+		}
+		return devicelogin.Login{Username: name, Ask: s.askSignIn(who, device)}, true
+	}
 	if s.heldLogins == nil {
 		return l, false
 	}
-	key := ""
-	if who.Kind == devicelogin.KindCorrelix {
-		if key = s.confirmedKey(who.Tenant, device); key == "" {
-			return l, false
+	return s.heldLogins.Use(who, device)
+}
+
+// askSignIn releases a person's Correlix password to one device at the moment it
+// asks, if everything still holds THEN: the session, the account, the workspace's
+// choice, and a key an administrator confirmed that is the one the device has just
+// shown. A job may run for most of an hour, and a sign-out must end it.
+func (s *server) askSignIn(who devicelogin.Who, device string) devicessh.AskFunc {
+	return func(ctx context.Context, fingerprint string) (string, func(error), error) {
+		pw, done, err := s.heldLogins.Release(ctx, who, device)
+		if err != nil {
+			return "", nil, err
 		}
+		if fingerprint == "" || s.confirmedKey(who.Tenant, device) != fingerprint {
+			done()
+			return "", nil, devicessh.ErrKeyNotConfirmed
+		}
+		return pw, func(err error) {
+			defer done()
+			switch {
+			case err == nil:
+				s.heldLogins.Accepted(who)
+			case devicessh.LoginRefused(err):
+				s.heldLogins.Refused(who, device)
+			}
+		}, nil
 	}
-	if l, ok = s.heldLogins.Use(who, device); ok {
-		l.OnlyKey = key
-	}
-	return l, ok
 }
 
 // heldLoginName is heldLogin for a screen: the username only.
@@ -503,24 +527,25 @@ func (s *server) fillSessionLogin(who devicelogin.Who, device string, creds *dev
 	if !ok {
 		return "", s.whyAsked(who, device)
 	}
-	creds.Username, creds.Password, creds.PrivateKey, creds.Passphrase, creds.OnlyKey = l.Username, l.Password, l.PrivateKey, l.Passphrase, l.OnlyKey
+	creds.Username, creds.Password, creds.PrivateKey, creds.Passphrase, creds.Ask = l.Username, l.Password, l.PrivateKey, l.Passphrase, l.Ask
 	return heldSource(who), nil
 }
 
 // deviceLoginAnswered learns from how a device answered a login: one it accepted
 // is held, where the workspace asks once per session; a held one it rejected is
 // not offered to that device again. Any other failure says nothing about a login.
+// A Correlix sign-in has been accounted for already, by askSignIn.
 func (s *server) deviceLoginAnswered(who devicelogin.Who, device string, l devicelogin.Login, source string, err error) {
 	if s.heldLogins == nil {
 		return
 	}
-	held := source == pcap.LoginSession || source == pcap.LoginCorrelix
+	held := source == pcap.LoginSession
 	switch {
 	case err == nil && source == pcap.LoginTyped && who.Kind == devicelogin.KindTyped:
 		s.heldLogins.Hold(who, l)
 	case err == nil && held:
 		s.heldLogins.Accepted(who)
-	case held && (errors.Is(err, pcap.ErrLoginRefused) || devicessh.SignInResult(err) == devicessh.SignInRefused):
+	case held && (errors.Is(err, pcap.ErrLoginRefused) || devicessh.LoginRefused(err)):
 		s.heldLogins.Refused(who, device)
 	}
 }
@@ -559,7 +584,7 @@ func (s *server) jobLogin(w http.ResponseWriter, r *http.Request, owner, device 
 	lease = &devicelogin.Lease{
 		Login: login, Source: source,
 		Answered: func(device string, err error) { s.deviceLoginAnswered(who, device, login, source, err) },
-		Refused:  func(err error) bool { return devicessh.SignInResult(err) == devicessh.SignInRefused },
+		Refused:  devicessh.LoginRefused,
 	}
 	if source != pcap.LoginTyped {
 		lease.For = func(device string) (devicelogin.Login, bool) { return s.heldLogin(who, device) }
@@ -582,7 +607,7 @@ func (s *server) diagLogin(w http.ResponseWriter, r *http.Request, tenant, devic
 	}
 	l := lease.Login
 	ctx = protocoldiag.WithLogin(r.Context(), protocoldiag.Device{ID: dev.ID, TenantID: tenant},
-		protocoldiag.Credential{Username: l.Username, Password: l.Password, PrivateKey: l.PrivateKey, Passphrase: l.Passphrase, OnlyKey: l.OnlyKey},
+		protocoldiag.Credential{Username: l.Username, Password: l.Password, PrivateKey: l.PrivateKey, Passphrase: l.Passphrase, Ask: l.Ask},
 		func(err error) { lease.Answer(dev.ID, err) })
 	return ctx, map[string]any{"device_login": l.Username, "login_source": lease.Source}, true
 }

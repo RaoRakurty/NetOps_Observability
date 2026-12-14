@@ -46,7 +46,7 @@ type Credential struct {
 	Password   string
 	PrivateKey string
 	Passphrase string
-	OnlyKey    string // see devicessh.Credentials
+	Ask        devicessh.AskFunc // see devicessh.Credentials
 }
 
 // String keeps the login out of anything that prints a value holding one.
@@ -54,6 +54,10 @@ func (Credential) String() string { return "[device login]" }
 
 // GoString is String for %#v.
 func (Credential) GoString() string { return "[device login]" }
+
+func (c Credential) empty() bool {
+	return c.Username == "" && c.Password == "" && c.PrivateKey == "" && c.Passphrase == "" && c.Ask == nil
+}
 
 // check refuses a login that is not complete, before anything is dialled.
 func (c Credential) check() error {
@@ -65,7 +69,7 @@ func (c Credential) check() error {
 
 func (c Credential) forDevice(port int) *devicessh.Credentials {
 	return &devicessh.Credentials{Username: c.Username, Password: c.Password,
-		PrivateKey: c.PrivateKey, Passphrase: c.Passphrase, Port: port, OnlyKey: c.OnlyKey}
+		PrivateKey: c.PrivateKey, Passphrase: c.Passphrase, Port: port, Ask: c.Ask}
 }
 
 // SSHGateway is the production Gateway.
@@ -106,8 +110,8 @@ type heldConn struct {
 	login Credential
 	// answered is told how the device answered the login; nil when nobody asks.
 	answered func(error)
-	// refused is set once the device rejected the login. It is not offered
-	// again, not even for the cleanup: repeats lock a TACACS account.
+	// refused is set once the device rejected the login, or may no longer have
+	// it. It is not offered again, not even for the cleanup: repeats lock a TACACS account.
 	refused error
 	conn    *devicessh.Conn
 	end     context.CancelFunc
@@ -217,9 +221,12 @@ func (h *heldConn) open(ctx context.Context, dev Device) error {
 	}
 	if err != nil {
 		end()
-		if devicessh.SignInResult(err) == devicessh.SignInRefused {
+		switch {
+		case devicessh.LoginRefused(err):
 			h.refused = ErrLoginRefused
 			err = h.refused
+		case devicessh.LoginUnusable(err):
+			h.refused = err
 		}
 	}
 	if h.answered != nil {

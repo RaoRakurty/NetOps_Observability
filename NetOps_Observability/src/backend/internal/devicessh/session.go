@@ -129,56 +129,6 @@ func ParsePrivateKey(pem, passphrase string) (ssh.Signer, error) {
 	return ssh.ParsePrivateKey([]byte(pem))
 }
 
-// authMethods builds the SSH auth methods from the credentials.
-func authMethods(c *Credentials) ([]ssh.AuthMethod, error) {
-	var auth []ssh.AuthMethod
-	if c.PrivateKey != "" {
-		signer, err := ParsePrivateKey(c.PrivateKey, c.Passphrase)
-		if err != nil {
-			return nil, err
-		}
-		auth = append(auth, ssh.PublicKeys(signer))
-	}
-	if c.Password != "" {
-		pw := c.Password
-		// Offer BOTH password and keyboard-interactive with the same secret. The
-		// ssh client only attempts a configured method if its name is in the
-		// server's advertised list, and many network devices (Arista EOS, Cisco,
-		// Juniper, …) accept ONLY keyboard-interactive — offering password alone
-		// leaves "none" the only attempted method ("no supported methods remain").
-		if c.OnlyKey != "" {
-			return append(auth, once(pw)...), nil
-		}
-		auth = append(auth, ssh.Password(pw), ssh.KeyboardInteractive(answerPrompts(pw, maxPromptAnswers)))
-	}
-	return auth, nil
-}
-
-// once offers a password a single time, whichever way the device asks first: a
-// second offer of a directory password would count as a second failed sign-in.
-func once(pw string) []ssh.AuthMethod {
-	given := false
-	answer := answerPrompts(pw, 1)
-	return []ssh.AuthMethod{
-		ssh.PasswordCallback(func() (string, error) {
-			if given {
-				return "", ErrUnexpectedPrompt
-			}
-			given = true
-			return pw, nil
-		}),
-		ssh.KeyboardInteractive(func(name, instruction string, questions []string, echos []bool) ([]string, error) {
-			if len(questions) > 0 {
-				if given {
-					return nil, ErrUnexpectedPrompt
-				}
-				given = true
-			}
-			return answer(name, instruction, questions, echos)
-		}),
-	}
-}
-
 // maxPromptAnswers bounds how often one sign-in gives the password. A device may
 // rightly ask more than once: it can check a central server, then itself.
 const maxPromptAnswers = 3
@@ -213,31 +163,33 @@ func Dial(ctx context.Context, p DialParams) (*Session, error) {
 	if p.HostKeys == nil || p.Output == nil {
 		return nil, errors.New("devicessh: host-key policy and output sink are required")
 	}
-	auth, err := authMethods(creds)
+	timeout := p.DialTimeout
+	if timeout <= 0 {
+		timeout = 10 * time.Second
+	}
+	dctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	login := &offer{ctx: dctx, ask: creds.Ask}
+	auth, err := login.methods(creds)
 	if err != nil {
 		return nil, &DialError{Stage: StageCredentials, Err: err}
 	}
 	cols, rows := ClampDim(creds.Cols, 80), ClampDim(creds.Rows, 24)
 	addr := net.JoinHostPort(p.Address, strconv.Itoa(creds.port()))
-	timeout := p.DialTimeout
-	if timeout <= 0 {
-		timeout = 10 * time.Second
-	}
 
 	s := &Session{
 		closing:   make(chan struct{}),
 		shellDone: make(chan struct{}),
 		done:      make(chan struct{}),
 	}
-	check := hostKeyCallback(p.Address, p.HostKeys, creds.OnlyKey, func(fp string, first bool) {
+	check := hostKeyCallback(p.Address, p.HostKeys, func(fp string, first bool) {
 		s.hostFP, s.firstSeen = fp, first
+		login.keyShown(fp)
 		if p.OnHostKey != nil {
 			p.OnHostKey(fp, first)
 		}
 	})
 
-	dctx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
 	conn, err := dialTCP(dctx, p.Dialer, addr, timeout)
 	if err != nil {
 		return nil, &DialError{Stage: StageConnect, Err: err}
@@ -249,7 +201,7 @@ func Dial(ctx context.Context, p DialParams) (*Session, error) {
 		return nil, &DialError{Stage: StageConnect, Err: derr}
 	}
 	client, err := clientOver(conn, addr, creds.Username, auth, timeout, check)
-	if err != nil {
+	if err = login.ended(err); err != nil {
 		return nil, &DialError{Stage: StageHandshake, Err: err}
 	}
 	if derr := conn.SetDeadline(time.Time{}); derr != nil {

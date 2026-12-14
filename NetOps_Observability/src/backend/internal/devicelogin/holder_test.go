@@ -4,6 +4,8 @@
 package devicelogin
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -184,5 +186,111 @@ func TestTheKindsAreKeptApart(t *testing.T) {
 	h.EndSession("s1")
 	if n := h.Len(); n != 0 {
 		t.Errorf("%d held after the session ended", n)
+	}
+}
+
+var correlixAnna = Who{Session: "s1", User: "anna", Tenant: "t_a", Kind: KindCorrelix}
+
+// A password changed in the directory is refused by every device. However many
+// are opened at once, from however many browsers, only two may get to say so.
+func TestAnUnprovenPasswordIsTriedOneDeviceAtATime(t *testing.T) {
+	h, _ := newHolder(t)
+	second := correlixAnna
+	second.Session = "s2"
+	for _, who := range []Who{correlixAnna, second} {
+		if !h.Hold(who, secret) {
+			t.Fatal("not held")
+		}
+	}
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	given, now, most := 0, 0, 0
+	for i := range 16 {
+		wg.Go(func() {
+			who, device := correlixAnna, fmt.Sprintf("sw%d", i)
+			if i%2 == 1 {
+				who = second
+			}
+			_, done, err := h.Release(t.Context(), who, device)
+			if err != nil {
+				return
+			}
+			mu.Lock()
+			given, now = given+1, now+1
+			most = max(most, now)
+			mu.Unlock()
+			time.Sleep(2 * time.Millisecond)
+			mu.Lock()
+			now--
+			mu.Unlock()
+			h.Refused(who, device)
+			done()
+		})
+	}
+	wg.Wait()
+	if given != refusals || most != 1 || h.Len() != 0 {
+		t.Errorf("%d devices got it, %d at once, %d still held; want %d, 1, 0", given, most, h.Len(), refusals)
+	}
+	if len(h.turns) != 0 {
+		t.Errorf("%d turns left behind", len(h.turns))
+	}
+}
+
+func TestAProvenPasswordDoesNotWait(t *testing.T) {
+	h, w := newHolder(t)
+	h.Hold(correlixAnna, secret)
+	_, first, err := h.Release(t.Context(), correlixAnna, "sw1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	busy := func(device string) error {
+		ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
+		defer cancel()
+		_, done, err := h.Release(ctx, correlixAnna, device)
+		if err == nil {
+			done()
+		}
+		return err
+	}
+	if err := busy("sw2"); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("a second device while the first is unproven = %v", err)
+	}
+	h.Accepted(correlixAnna)
+	if err := busy("sw2"); err != nil {
+		t.Errorf("a proven password waits: %v", err)
+	}
+	// One refusal, or a minute, and it is unproven again.
+	h.Refused(correlixAnna, "sw3")
+	if err := busy("sw2"); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("after a refusal = %v", err)
+	}
+	h.Accepted(correlixAnna)
+	w.at = w.at.Add(proven)
+	if err := busy("sw2"); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("a minute later = %v", err)
+	}
+	first()
+	first() // calling it again must not free somebody else's turn
+	if err := busy("sw2"); err != nil {
+		t.Errorf("after the first is done = %v", err)
+	}
+}
+
+// A newer password, from a sign-in after the change, is not the one refused.
+func TestARefusalDropsOnlyThatPassword(t *testing.T) {
+	h, _ := newHolder(t)
+	newer := correlixAnna
+	newer.Session = "s2"
+	h.Hold(correlixAnna, secret)
+	h.Hold(newer, Login{Username: "anna", Password: "changed"})
+	h.Refused(correlixAnna, "sw1")
+	h.Refused(correlixAnna, "sw2")
+	if _, _, err := h.Release(t.Context(), correlixAnna, "sw3"); !errors.Is(err, ErrGone) {
+		t.Errorf("the old password = %v", err)
+	}
+	if pw, done, err := h.Release(t.Context(), newer, "sw1"); err != nil || pw != "changed" {
+		t.Errorf("the new password = %v", err)
+	} else {
+		done()
 	}
 }

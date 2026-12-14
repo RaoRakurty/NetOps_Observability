@@ -235,7 +235,7 @@ func lendVerifyLogin(targets []verify.Target, cc verify.CaseContext, ask verifyL
 			continue
 		}
 		t.SSH = &verify.SSHCred{User: login.Username, Password: login.Password, PrivateKey: login.PrivateKey,
-			Passphrase: login.Passphrase, OnlyKey: login.OnlyKey, Port: envInt(configstore.EnvSSHPort, 22), SignIn: lease.Try}
+			Passphrase: login.Passphrase, Ask: login.Ask, Port: envInt(configstore.EnvSSHPort, 22), SignIn: lease.Try}
 	}
 	if lease == nil {
 		return nil, nil

@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -349,7 +350,7 @@ func TestACaptureUsesTheLoginOfTheUserAndKeepsNoneOfIt(t *testing.T) {
 	if w.Code != http.StatusAccepted {
 		t.Fatalf("start = %d %s", w.Code, w.Body.String())
 	}
-	if want := (Credential{Username: "jdoe", PrivateKey: "typed-key-2", Passphrase: "typed-secret-3"}); len(fx.gw.logins) != 1 || fx.gw.logins[0] != want {
+	if want := (Credential{Username: "jdoe", PrivateKey: "typed-key-2", Passphrase: "typed-secret-3"}); len(fx.gw.logins) != 1 || !reflect.DeepEqual(fx.gw.logins[0], want) {
 		t.Error("the device was not offered the login that was typed")
 	}
 	started := fx.auditsFor("pcap_capture_started")
@@ -467,7 +468,7 @@ func TestTheSavedAccountIsUsedOnlyWhenNothingWasTyped(t *testing.T) {
 		"a typed login": {"," + loginJSON, testLogin, "typed"},
 	} {
 		fx, w := start(savedLogin{login: account, ok: true}, tc.login)
-		if w.Code != http.StatusAccepted || len(fx.gw.logins) != 1 || fx.gw.logins[0] != tc.want {
+		if w.Code != http.StatusAccepted || len(fx.gw.logins) != 1 || !reflect.DeepEqual(fx.gw.logins[0], tc.want) {
 			t.Fatalf("%s = %d %s", name, w.Code, w.Body.String())
 		}
 		rec := fx.auditsFor("pcap_capture_started")[0].Detail

@@ -162,10 +162,26 @@ their own workspace. It is off by default.
   never written to disk, a log or a backup. It is dropped when the person signs
   out, when the session ends, after 12 hours, when Correlix restarts, and when the
   administrator changes this choice.
+- No job keeps a copy. A capture, a collection or a verification that is still
+  running asks for the password again each time it signs in, so it cannot sign in
+  any more after the person signs out. A connection that is already open finishes
+  its work.
 - It is used only on devices of the workspace the person's own account belongs to.
   Somebody who can open several workspaces is asked on the devices of the others.
-- A device gets it once for each connection. If the device rejects it, the person is
-  asked. If two devices in a row reject it, it is dropped until the next sign-in.
+- A device gets it once for each connection. If the device rejects it, or ends the
+  connection on it, the person is asked.
+- Until a device has accepted it within the last minute, devices are tried one at a
+  time, also across several browsers. If two in a row reject it, it is dropped until
+  the next sign-in. So a password that was changed in the directory does not lock
+  the account.
+
+:::warning Who you trust with this
+An administrator of the workspace decides which devices are confirmed. An
+administrator who adds a machine of their own as a device and confirms it can
+receive the password of anybody who connects to it. Switch this on only where you
+would trust every workspace administrator with that. The audit log records each
+confirmation as `ssh_host_key_confirmed` and each change of this setting.
+:::
 
 **Who is still asked**
 

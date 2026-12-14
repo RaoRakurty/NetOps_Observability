@@ -35,6 +35,9 @@ type Server struct {
 	Banner string
 	// FloodBytes is how much "flood\r" writes.
 	FloodBytes int
+	// HangUp ends the connection on a wrong password instead of refusing it, as
+	// some devices do. Set it before the first connection.
+	HangUp bool
 	// Exec answers a non-interactive command; nil refuses the exec request. Set
 	// it before the first connection.
 	Exec func(command string, ch ssh.Channel) (exit uint32)
@@ -132,6 +135,9 @@ func (s *Server) handle(conn net.Conn) {
 		s.mu.Unlock()
 		if pw == s.Password {
 			return &ssh.Permissions{}, nil
+		}
+		if s.HangUp {
+			_ = conn.Close() // best-effort: closing is the answer
 		}
 		return nil, errors.New("denied")
 	}

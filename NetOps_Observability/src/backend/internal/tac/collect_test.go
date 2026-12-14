@@ -6,11 +6,13 @@ package tac
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"netops/backend/internal/devicessh"
 	"netops/backend/internal/protocoldiag"
 )
 
@@ -374,5 +376,10 @@ func TestCollectStopsWhenTheLoginIsRefused(t *testing.T) {
 	}
 	if !strings.Contains(capt.Stopped, "rejected the login") {
 		t.Errorf("stopped = %q", capt.Stopped)
+	}
+	// A login that was withdrawn meanwhile ends it too, with its own reason.
+	f.fail[p.Steps[0].Command] = fmt.Errorf("ssh handshake: %w", devicessh.ErrNotReleased)
+	if capt, err = testCollector(t, f).Collect(context.Background(), p, nil, nil); err != nil || len(capt.Commands) != 1 || !strings.Contains(capt.Stopped, "signed out") {
+		t.Errorf("withdrawn: %v, stopped = %q", err, capt.Stopped)
 	}
 }

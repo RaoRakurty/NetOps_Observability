@@ -79,7 +79,7 @@ func (s *server) verifySSHRun(ctx context.Context, dev models.Device, cred verif
 		conn, err = devicessh.Connect(ctx, devicessh.ConnParams{
 			Address: addr,
 			Creds: &devicessh.Credentials{Username: cred.User, Password: cred.Password,
-				PrivateKey: cred.PrivateKey, Passphrase: cred.Passphrase, Port: port, OnlyKey: cred.OnlyKey},
+				PrivateKey: cred.PrivateKey, Passphrase: cred.Passphrase, Port: port, Ask: cred.Ask},
 			HostKeys:    s.sshHosts.policy(deviceTenant(dev)),
 			DialTimeout: sshDialTimeout(),
 		})

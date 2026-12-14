@@ -107,7 +107,7 @@ var (
 	// ErrSavedLogin: the workspace's saved capture account could not be opened.
 	ErrSavedLogin = errors.New("the saved account for captures could not be opened; use your own device login")
 	// ErrLoginRefused: the device rejected the login.
-	ErrLoginRefused = errors.New("the device rejected the login (wrong username, password or key)")
+	ErrLoginRefused = errors.New("the device did not accept the login (wrong username, password or key)")
 	// ErrInterfaceUnsupported is returned when the platform's capture command has
 	// no name for the interface.
 	ErrInterfaceUnsupported = errors.New("this platform cannot capture on that interface")

@@ -12,6 +12,7 @@ import (
 	"errors"
 	"net/http"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -249,7 +250,7 @@ func TestCapturesShareTheHeldLogin(t *testing.T) {
 		t.Fatal("a login no device accepted is held")
 	}
 	c.SignedIn(p, dev, typed, pcap.LoginTyped, nil)
-	if got, source, ok, err := c.Open(p, dev); err != nil || !ok || got != typed || source != pcap.LoginSession {
+	if got, source, ok, err := c.Open(p, dev); err != nil || !ok || !reflect.DeepEqual(got, typed) || source != pcap.LoginSession {
 		t.Fatalf("Open = %v %q %v %v", got.Username, source, ok, err)
 	}
 	if _, _, ok := c.Name(pcap.Principal{Tenant: "acme", Subject: claims.Sub}, dev); ok {

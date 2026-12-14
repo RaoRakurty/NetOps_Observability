@@ -124,11 +124,19 @@ type Credentials struct {
 	Port       int    `json:"port,omitempty"`
 	Cols       int    `json:"cols,omitempty"`
 	Rows       int    `json:"rows,omitempty"`
-	// OnlyKey is the one host-key fingerprint this login may be sent to: set for a
-	// person's directory password, which no unconfirmed device may ever receive.
-	// Such a login is also given once per connection. Never read from a request.
-	OnlyKey string `json:"-"`
+	// Ask, when set, replaces Password: the password is fetched when the device
+	// asks, and given once. It is how a person's directory password travels, so no
+	// job ever holds a copy of it. Never read from a request.
+	Ask AskFunc `json:"-"`
 }
+
+// String keeps the login out of anything that prints a value holding one.
+func (Credentials) String() string { return "[device login]" }
+
+// GoString is String for %#v.
+func (Credentials) GoString() string { return "[device login]" }
+
+func (c *Credentials) hasSecret() bool { return c.Password != "" || c.PrivateKey != "" || c.Ask != nil }
 
 // ErrNoUsername / ErrNoSecret / ErrCredentialTooLarge are the validation
 // refusals. Their text is what the operator sees.
@@ -146,7 +154,7 @@ func (c *Credentials) Validate() error {
 	if c.Username == "" {
 		return ErrNoUsername
 	}
-	if c.Password == "" && c.PrivateKey == "" {
+	if !c.hasSecret() {
 		return ErrNoSecret
 	}
 	if len(c.Username) > maxUsernameLen || len(c.Password) > maxPasswordLen ||
@@ -170,6 +178,7 @@ func (c *Credentials) Wipe() {
 	c.Password = ""
 	c.PrivateKey = ""
 	c.Passphrase = ""
+	c.Ask = nil
 }
 
 // port returns the SSH port, defaulting an absent or impossible value to 22.

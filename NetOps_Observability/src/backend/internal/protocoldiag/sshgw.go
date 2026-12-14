@@ -94,14 +94,22 @@ type Credential struct {
 	Password   string
 	PrivateKey string
 	Passphrase string
-	OnlyKey    string // see devicessh.Credentials
+	Ask        devicessh.AskFunc // see devicessh.Credentials
 }
 
-// LoginRefused reports that the device rejected the login. Every command signs in
-// again, so a caller must stop here: repeating a wrong password locks accounts.
-func LoginRefused(err error) bool {
-	return devicessh.SignInResult(err) == devicessh.SignInRefused
-}
+// String keeps the login out of anything that prints a value holding one.
+func (Credential) String() string { return "[device login]" }
+
+// GoString is String for %#v.
+func (Credential) GoString() string { return "[device login]" }
+
+// LoginRefused reports that the device did not accept the login, or may no longer
+// be given it. Every command signs in again, so a caller must stop here: repeating
+// a wrong password locks accounts.
+func LoginRefused(err error) bool { return devicessh.LoginUnusable(err) }
+
+// LoginWithheld tells the second of those from the first.
+func LoginWithheld(err error) bool { return errors.Is(err, devicessh.ErrNotReleased) }
 
 // Gateway runs ONE already-validated read-only command on one device. Injecting
 // it is what lets the whole collect path be tested with no network, and what
@@ -235,7 +243,7 @@ func (g *SSHGateway) connect(ctx context.Context, dev Device) (*devicessh.Conn, 
 			return nil, fmt.Errorf("diagnostics credentials unavailable: %w", err)
 		}
 	}
-	if cred.Username == "" || (cred.Password == "" && cred.PrivateKey == "") {
+	if cred.Username == "" || (cred.Password == "" && cred.PrivateKey == "" && cred.Ask == nil) {
 		return nil, errors.New("protocoldiag: diagnostics credentials are incomplete")
 	}
 	var dial devicessh.DialFunc
@@ -246,7 +254,7 @@ func (g *SSHGateway) connect(ctx context.Context, dev Device) (*devicessh.Conn, 
 		Address: dev.Address,
 		Creds: &devicessh.Credentials{
 			Username: cred.Username, Password: cred.Password,
-			PrivateKey: cred.PrivateKey, Passphrase: cred.Passphrase, Port: port, OnlyKey: cred.OnlyKey,
+			PrivateKey: cred.PrivateKey, Passphrase: cred.Passphrase, Port: port, Ask: cred.Ask,
 		},
 		HostKeys:    g.HostKeys(dev),
 		DialTimeout: timeout,

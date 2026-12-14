@@ -204,7 +204,7 @@ func (a *API) handleStart(w http.ResponseWriter, r *http.Request, deviceID strin
 	login := Credential{Username: strings.TrimSpace(body.Login.Username), Password: body.Login.Password,
 		PrivateKey: body.Login.Key, Passphrase: body.Login.Passphrase}
 	source := LoginTyped
-	if saved := a.m.deps.SavedLogin; login == (Credential{}) && saved != nil {
+	if saved := a.m.deps.SavedLogin; login.empty() && saved != nil {
 		acct, from, found, err := saved.Open(p, dev)
 		if err != nil {
 			a.m.deps.LogError("the saved capture account could not be opened", map[string]any{

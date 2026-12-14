@@ -14,7 +14,9 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -102,8 +104,11 @@ func TestTheCorrelixSignInOpensAConfirmedDevice(t *testing.T) {
 	p := pcap.Principal{Tenant: "acme", Subject: claims.Sub, Session: claims.Sid}
 	dev := pcap.Device{ID: "dev-ssh", Address: f.dev.Host, TenantID: "acme"}
 	cred, source, ok, err := savedCaptureLogin{f.s}.Open(p, dev)
-	if err != nil || !ok || source != pcap.LoginCorrelix || cred.Username != "anna" || cred.OnlyKey != f.realKey() {
-		t.Errorf("capture = %q %q bound to %q, %v %v", cred.Username, source, cred.OnlyKey, ok, err)
+	if err != nil || !ok || source != pcap.LoginCorrelix || cred.Username != "anna" || cred.Password != "" || cred.Ask == nil {
+		t.Fatalf("capture = %q %q, carries the password: %v, %v %v", cred.Username, source, cred.Password != "", ok, err)
+	}
+	if pw, _, err := cred.Ask(t.Context(), "SHA256:another"); pw != "" || !errors.Is(err, devicessh.ErrKeyNotConfirmed) {
+		t.Errorf("PASSWORD LEAK: released to another key (%v)", err)
 	}
 
 	correlix := 0
@@ -249,4 +254,99 @@ func TestUnreadableConfirmationsStopTheCorrelixSignIn(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.wantAsked(t, "unreadable confirmations", anna, "dev-ssh", "fingerprint")
+}
+
+// read signs in to the fake device the way a job does, with what the job holds.
+func (f *correlixFix) read(t *testing.T, l devicelogin.Login) error {
+	t.Helper()
+	c, err := devicessh.Connect(t.Context(), devicessh.ConnParams{Address: f.dev.Host,
+		Creds:    &devicessh.Credentials{Username: l.Username, Password: l.Password, Ask: l.Ask, Port: f.dev.Port},
+		HostKeys: f.s.sshHosts.policy("acme"), DialTimeout: 5 * time.Second})
+	if err == nil {
+		c.Close()
+	}
+	return err
+}
+
+// A TAC collection signs in for every command and may run for most of an hour. It
+// must not outlive what allowed it.
+func TestARunningJobLosesTheCorrelixSignIn(t *testing.T) {
+	for name, end := range map[string]func(*testing.T, *correlixFix, loginResponse){
+		"sign-out": func(t *testing.T, f *correlixFix, anna loginResponse) {
+			if st, b := do(t, f.srv, "POST", "/api/auth/logout", anna.Token, map[string]any{"refresh_token": anna.RefreshToken}); st >= 300 {
+				t.Fatalf("logout = %d %s", st, b)
+			}
+		},
+		"the account is disabled": func(t *testing.T, f *correlixFix, anna loginResponse) {
+			admin := login(t, f.srv, "admin", "Passw0rd!2345").Token
+			if st, b := do(t, f.srv, "PUT", "/api/users/"+anna.User.ID, admin, map[string]any{"status": "disabled"}); st != 200 {
+				t.Fatalf("disable = %d %s", st, b)
+			}
+		},
+		"the workspace changes its choice": func(t *testing.T, f *correlixFix, _ loginResponse) { f.mode(t, "acme", devicelogin.ModeAsk) },
+		"the confirmation is withdrawn": func(t *testing.T, f *correlixFix, _ loginResponse) {
+			if err := f.s.deviceKeys.Drop("acme", f.dev.Host); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newCorrelixFix(t)
+			f.confirm(t, "acme", f.realKey())
+			anna := f.signIn(t, "anna", sshTestPassword, "https")
+			claims := sessionClaims(t, anna.Token)
+			job, ok := f.s.heldLogin(f.s.heldFor(claims.Sid, claims.Sub, "acme"), "dev-ssh")
+			if !ok || job.Password != "" {
+				t.Fatalf("held %v, the job carries the password: %v", ok, job.Password != "")
+			}
+			if err := f.read(t, job); err != nil {
+				t.Fatalf("first command = %v", err)
+			}
+			end(t, f, anna)
+			before := f.dev.Offered()
+			if err := f.read(t, job); !devicessh.LoginUnusable(err) || devicessh.LoginRefused(err) {
+				t.Errorf("next command = %v, want the job stopped", err)
+			}
+			if n := f.dev.Offered() - before; n != 0 {
+				t.Errorf("PASSWORD LEAK: the device was given %d more passwords", n)
+			}
+		})
+	}
+}
+
+// A changed directory password, many devices opened at once, and devices that
+// hang up instead of refusing: the account sees two failures, not ten.
+func TestAChangedPasswordDoesNotLockTheAccount(t *testing.T) {
+	f := newCorrelixFix(t)
+	f.dev.HangUp = true
+	f.confirm(t, "acme", f.realKey())
+	claims := sessionClaims(t, f.signIn(t, "anna", "the-old-one", "https").Token)
+	who := f.s.heldFor(claims.Sid, claims.Sub, "acme")
+	var jobs []devicelogin.Login
+	for i := range 10 {
+		id := "dev-" + strconv.Itoa(i)
+		if err := f.s.discovery.Upsert(models.Device{ID: id, Name: id, Address: f.dev.Host, TenantID: "acme", Source: "manual"}); err != nil {
+			t.Fatal(err)
+		}
+		l, ok := f.s.heldLogin(who, id)
+		if !ok {
+			t.Fatalf("%s: not offered", id)
+		}
+		jobs = append(jobs, l)
+	}
+	var wg sync.WaitGroup
+	for _, l := range jobs {
+		wg.Go(func() {
+			if err := f.read(t, l); err == nil {
+				t.Error("a wrong password was accepted")
+			}
+		})
+	}
+	wg.Wait()
+	if n := f.dev.Offered(); n != 2 {
+		t.Errorf("%d wrong passwords reached the devices, want 2", n)
+	}
+	if n := f.s.heldLogins.Len(); n != 0 {
+		t.Errorf("%d passwords still held", n)
+	}
 }
