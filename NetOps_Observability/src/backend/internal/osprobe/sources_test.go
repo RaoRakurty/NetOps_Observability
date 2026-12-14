@@ -439,7 +439,7 @@ func TestGNMIRungReportsUnconfiguredWithNoClient(t *testing.T) {
 // which is exactly why it leads.
 func TestSNMPRungReturnsTheSysDescrVerbatim(t *testing.T) {
 	const descr = "SRLinux-v26.3.2-426-g2b38957bbca 7220 IXR-D3L Copyright (c) 2000-2026 Nokia."
-	src := NewSNMPSource(func(context.Context, string) (string, string) { return "nokia", descr })
+	src := NewSNMPSource(func(context.Context, Target) (string, string) { return "nokia", descr })
 	got, err := src.Probe(context.Background(), Target{Address: "172.40.40.11"})
 	if err != nil {
 		t.Fatalf("probe: %v", err)
@@ -449,9 +449,25 @@ func TestSNMPRungReturnsTheSysDescrVerbatim(t *testing.T) {
 	}
 }
 
+// TestSNMPRungHandsTheReaderTheWholeRow — the reader resolves the device's own
+// SNMP credential from the row (device id for the sentinel override, tenant,
+// credential_ref), so the rung must pass the Target through untouched rather
+// than reducing it to an address.
+func TestSNMPRungHandsTheReaderTheWholeRow(t *testing.T) {
+	want := Target{DeviceID: "r1", Name: "r1", Address: "192.0.2.1", TenantID: "acme", CredentialRef: "acme-ro"}
+	var got Target
+	src := NewSNMPSource(func(_ context.Context, tg Target) (string, string) { got = tg; return "", "" })
+	if _, err := src.Probe(context.Background(), want); err != nil {
+		t.Fatal(err)
+	}
+	if got != want {
+		t.Errorf("reader got %+v, want %+v", got, want)
+	}
+}
+
 // TestSNMPRungIsUnavailableWithoutAnAddressOrAReader.
 func TestSNMPRungIsUnavailableWithoutAnAddressOrAReader(t *testing.T) {
-	src := NewSNMPSource(func(context.Context, string) (string, string) { return "", "" })
+	src := NewSNMPSource(func(context.Context, Target) (string, string) { return "", "" })
 	if _, err := src.Probe(context.Background(), Target{}); !errors.Is(err, ErrNotConfigured) {
 		t.Errorf("no address: err = %v, want ErrNotConfigured", err)
 	}
@@ -464,7 +480,7 @@ func TestSNMPRungIsUnavailableWithoutAnAddressOrAReader(t *testing.T) {
 // device with no agent look identical at this layer, and both mean "no version",
 // never an invented one. This is the lab's actual SNMP state.
 func TestSNMPRungTreatsAnUnreachableDeviceAsNoVersion(t *testing.T) {
-	src := NewSNMPSource(func(context.Context, string) (string, string) { return "", "" })
+	src := NewSNMPSource(func(context.Context, Target) (string, string) { return "", "" })
 	got, err := src.Probe(context.Background(), Target{Address: "172.40.40.11"})
 	if err != nil || got != "" {
 		t.Errorf("got (%q, %v), want an empty non-error answer", got, err)
