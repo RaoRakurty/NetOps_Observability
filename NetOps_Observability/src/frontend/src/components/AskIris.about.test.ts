@@ -7,7 +7,7 @@
 
 import { describe, it, expect, afterEach } from "vitest";
 import { askIrisAbout, IRIS_ASK_EVENT, type IrisAskDetail } from "./AskIris";
-import { incidentQuestion } from "../tabs/Incidents";
+import { incidentQuestion } from "../tabs/IncidentPanel";
 
 function capture(fn: () => void): IrisAskDetail[] {
   const seen: IrisAskDetail[] = [];

@@ -7,7 +7,7 @@
 // could not be bookmarked, linked from a ticket, or set as a landing page.
 //
 // The view REUSES the Command Center's building blocks (FilterBar, queueColumns,
-// ExpandPanel — exported from ./CommandCenter) and the same unit-tested triage
+// exported from ./CommandCenter, and ProblemPanel) and the same unit-tested triage
 // model (./commandCenter.model), so the two surfaces can never disagree about
 // what "needs action" means. The Command Center keeps its embedded copy with
 // KPI-driven filtering; this page is the queue alone, full-height.
@@ -22,7 +22,8 @@ import {
   NO_TICKET_LINKS, indexTicketLinks, QUEUE_PAGE, truncationNote,
 } from "./commandCenter.model";
 import { Segmented } from "../components/ui";
-import { FilterBar, queueColumns, ExpandPanel } from "./CommandCenter";
+import { FilterBar, queueColumns } from "./CommandCenter";
+import ProblemPanel from "./ProblemPanel";
 import AskIris from "../components/AskIris";
 import { PageHeader } from "../components/kit";
 
@@ -64,11 +65,9 @@ export default function ActionQueue() {
   const allCount = useMemo(() => problemsForTab(corr, "all").length, [corr]);
   const visible = useMemo(() => filterItems(items, filters), [items, filters]);
   const labels = useDeviceLabels();
-  const columns = useMemo(() => queueColumns(open, labels), [open, labels]);
-  const queueHeight = useMemo(
-    () => Math.min(720, visible.length * 34 + 40 + (open ? 300 : 0)),
-    [visible.length, open],
-  );
+  const columns = useMemo(() => queueColumns(labels), [labels]);
+  const queueHeight = Math.min(720, visible.length * 34 + 40);
+  const selected = useMemo(() => items.find((it) => it.corr.correlation_id === open), [items, open]);
 
   return (
     <div className="dm-board cc-board">
@@ -122,13 +121,13 @@ export default function ActionQueue() {
               height={queueHeight}
               ariaLabel="Problems — correlated cases that need action"
               rowAccent={(it) => (it.sev === "crit" ? "var(--crit)" : it.sev === "major" ? "var(--warn)" : undefined)}
-              onRowClick={(it) => setOpen((cur) => (cur === it.corr.correlation_id ? null : it.corr.correlation_id))}
-              expandedKey={open}
-              renderExpanded={(it) => <ExpandPanel it={it} />}
+              onRowClick={(it) => setOpen(it.corr.correlation_id)}
+              rowClassName={(it) => (open === it.corr.correlation_id ? "dtv-selected" : "")}
             />
           </div>
         )}
       </div>
+      {selected && <ProblemPanel key={selected.corr.correlation_id} it={selected} onClose={() => setOpen(null)} />}
     </div>
   );
 }

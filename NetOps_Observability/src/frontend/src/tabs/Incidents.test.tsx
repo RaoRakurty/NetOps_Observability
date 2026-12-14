@@ -69,7 +69,9 @@ describe("Operations → Incidents", () => {
   });
 
   it("a title minted with the internal device id reads with the device's name, in the row and the panel", async () => {
-    listIncidentsPage.mockResolvedValue({ incidents: [{ ...A, title: "edge-dfw-1a2b if9 inbound traffic anomaly (z>3)" }, B], total: 2, offset: 0, complete: true });
+    const minted = { ...A, title: "edge-dfw-1a2b if9 inbound traffic anomaly (z>3)" };
+    listIncidentsPage.mockResolvedValue({ incidents: [minted, B], total: 2, offset: 0, complete: true });
+    getIncidentTimeline.mockResolvedValue({ incident: minted, timeline: [] });
     render(<Incidents />);
     const g = await grid();
     expect(await within(g).findByText("edge-dfw if9 inbound traffic anomaly (z>3)")).toBeTruthy();
@@ -102,7 +104,37 @@ describe("Operations → Incidents", () => {
     await within(g).findByText("edge-dfw");
     fireEvent.click(within(g).getByText("WAN loss at DFW"));
     const where = await screen.findByTestId("incident-panel-where");
-    await waitFor(() => expect(where.textContent).toMatch(/edge-dfw · Dallas DC/));
+    await waitFor(() => expect(where.textContent).toMatch(/edge-dfw.*Dallas DC/));
+  });
+
+  it("the timeline is plain words with people's names, newest first", async () => {
+    getIncidentTimeline.mockResolvedValue({
+      incident: A, people: { "u-7": "Ann Lee" },
+      timeline: [
+        { kind: "lifecycle", id: "1", at: "2026-11-22T08:00:00Z", event_type: "created", actor: "alert-engine", payload: { source_type: "alert" } },
+        { kind: "lifecycle", id: "2", at: "2026-11-22T08:05:00Z", event_type: "status_change", actor: "u-7", payload: { from: "open", to: "investigating", note: "on it" } },
+        { kind: "sync", id: "3", at: "2026-11-22T08:06:00Z", provider: "servicenow", direction: "outbound", type: "update", external_id: "INC7", status: "failed", reason: "timeout", correlation_id: "trace-1" },
+      ],
+    });
+    render(<Incidents />);
+    fireEvent.click(within(await grid()).getByText("WAN loss at DFW"));
+    const tl = await screen.findByTestId("record-timeline");
+    const items = (await within(tl).findAllByRole("listitem")).map((li) => li.textContent ?? "");
+    expect(items[0]).toMatch(/To ticket.*INC7.*timeout/);
+    expect(items[1]).toMatch(/Investigating.*on it.*Ann Lee/);
+    expect(items[2]).toMatch(/Opened.*Alert rule.*Correlix/);
+    expect(tl.textContent).not.toMatch(/u-7|status_change/);
+  });
+
+  it("an empty timeline says so, and a failed read is not an endless wait", async () => {
+    render(<Incidents />);
+    fireEvent.click(within(await grid()).getByText("WAN loss at DFW"));
+    expect(await within(await screen.findByTestId("record-timeline")).findByText("Nothing recorded yet.")).toBeTruthy();
+    cleanup();
+    getIncidentTimeline.mockRejectedValue(new Error("502"));
+    render(<Incidents />);
+    fireEvent.click(within(await grid()).getByText("WAN loss at DFW"));
+    expect(await within(await screen.findByTestId("record-timeline")).findByRole("alert")).toBeTruthy();
   });
 
   it("a page that is not the whole set says so and pages", async () => {

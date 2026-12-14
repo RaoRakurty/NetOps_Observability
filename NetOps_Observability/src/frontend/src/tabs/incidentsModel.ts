@@ -136,3 +136,16 @@ export function pageNote(offset: number, returned: number, total: number): strin
 
 export const activeIncidentFilterCount = (f: IncidentFilters): number =>
   [f.q?.trim(), f.status, f.severity, f.unassigned].filter(Boolean).length;
+
+// Channels a notification can go out on, as an operator names them.
+const CHANNEL_LABEL: Record<string, string> = {
+  slack: "Slack", pagerduty: "PagerDuty", email: "Email", sns: "SNS",
+  twilio: "SMS", teams: "Teams", ntfy: "Push", servicenow: "SN", jira: "Jira",
+};
+export const channelLabel = (c: string) =>
+  CHANNEL_LABEL[c] ?? (c ? c.charAt(0).toUpperCase() + c.slice(1) : c);
+
+// What opened an incident.
+export const SOURCE_LABEL: Record<string, string> = {
+  alert: "Alert rule", log: "Log event", anomaly: "Anomaly", manual: "A person", experience: "Digital Experience",
+};
