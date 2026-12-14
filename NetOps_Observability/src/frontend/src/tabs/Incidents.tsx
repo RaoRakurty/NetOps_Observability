@@ -3,23 +3,22 @@
 
 import { fmtDateTime } from "../lib/time";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { api, Incident, TimelineEntry } from "../services/api";
+import { api, Incident } from "../services/api";
 import { severityColor, severityRank } from "../theme/severity";
 import { StatusChip, severityStatus } from "../components/kit";
 import DataTable, { Column } from "../components/DataTable";
 import Icon from "../components/Icon";
 import { friendlyIncidentId } from "../components/rca/labels";
 import { NocHeader, NocKpis, NocKpi, LiveChip } from "../components/noc";
-import AskIris, { askIrisAbout } from "../components/AskIris";
-import { useAIEntitlements } from "../lib/aiEntitlements";
+import AskIris from "../components/AskIris";
 import TacCaseChip from "../components/tac/TacCaseChip";
 import { caseLinkFromIncident } from "../pages/troubleshoot/tacModel";
-import SidePanel from "../components/event/SidePanel";
+import IncidentPanel from "./IncidentPanel";
 import { useIsPhone } from "../lib/useIsPhone";
 import { useDevicePlaces } from "../lib/deviceNames";
 import {
   INCIDENT_SOURCE_TABS, INCIDENT_STATUS_TILES, type IncidentSourceTab, type IncidentFilters,
-  inSourceTab, filterIncidents, statusCounts, countsNote, pageNote, statusText, ownerText, isActiveIncident,
+  SOURCE_LABEL, channelLabel, inSourceTab, filterIncidents, statusCounts, countsNote, pageNote, statusText, ownerText, isActiveIncident,
   activeIncidentFilterCount, incidentWhere, incidentTitle, whereText, type IncidentWhere,
 } from "./incidentsModel";
 
@@ -35,8 +34,6 @@ import {
 // rows, an owner column, a true total with paging, and a side panel per row.
 
 const SEVERITIES = ["critical", "high", "medium", "low", "info"];
-
-type Action = "ack" | "resolve" | "investigate" | "close" | "reopen" | "note" | "assign";
 
 const fmt = (s?: string) => (s ? fmtDateTime(s) : "—");
 
@@ -56,12 +53,6 @@ function WhereCell({ w }: { w: IncidentWhere }) {
 // "Notified via" chips (#103 UX-1) — same visual language as the RCA Candidates
 // column: the ITSM ticket (when one was filed) plus every RECORDED notification
 // delivery. Nothing recorded → honest "—".
-const CHANNEL_LABEL: Record<string, string> = {
-  slack: "Slack", pagerduty: "PagerDuty", email: "Email", sns: "SNS",
-  twilio: "SMS", teams: "Teams", ntfy: "Push", servicenow: "SN", jira: "Jira",
-};
-const channelLabel = (c: string) =>
-  CHANNEL_LABEL[c] ?? (c ? c.charAt(0).toUpperCase() + c.slice(1) : c);
 const ITSM_SHORT: Record<string, string> = { servicenow: "SN", jira: "Jira" };
 function notifyPill(text: string, tone: string, filled = false): React.ReactNode {
   return <span style={{
@@ -322,269 +313,8 @@ export default function Incidents() {
         </div>
       </div>
       {selected && (
-        <SidePanel
-          narrow
-          title={incidentTitle(selected, places)}
-          subtitle={`${friendlyIncidentId(selected.id)} · ${selected.severity} · ${statusText(selected.status)}`}
-          onClose={() => setSel(null)}
-          testId="incident-panel"
-          overlayTestId="incident-panel-overlay"
-        >
-          <IncidentDetailBody incident={selected} onChanged={load} onAsked={() => setSel(null)} inPanel />
-        </SidePanel>
+        <IncidentPanel key={selected.id} incident={selected} onChanged={load} onClose={() => setSel(null)} />
       )}
     </div>
   );
-}
-
-const SOURCE_LABEL: Record<string, string> = {
-  alert: "Alert rule", log: "Log event", anomaly: "Anomaly", manual: "A person", experience: "Digital Experience",
-};
-
-// IncidentDetailBody — a self-contained detail pane: it owns the timeline fetch,
-// note entry, and lifecycle actions, refetching by incident id, so it renders
-// correctly inside the dockable Inspector (a captured node) OR as an inline card.
-// `onChanged` lets the parent refresh its list after a lifecycle action.
-/** The question "Ask Iris about this incident" sends: the incident's own title
- *  (trimmed, one line) and what the operator wants next. */
-export function incidentQuestion(inc: Pick<Incident, "title" | "severity">): string {
-  const title = (inc.title || "").replace(/\s+/g, " ").trim().slice(0, 160) || "this incident";
-  return `Explain the ${(inc.severity || "").trim() || "open"} incident "${title}": what is happening, who is affected and what should I check next?`;
-}
-
-export function IncidentDetailBody({ incident, onChanged, onAsked, inPanel = false }: {
-  incident: Incident;
-  onChanged?: () => void;
-  /** Called after "Ask Iris" — the side panel closes so Iris is not behind its scrim. */
-  onAsked?: () => void;
-  /** In the side panel the panel header already names the incident. */
-  inPanel?: boolean;
-}) {
-  const [inc, setInc] = useState<Incident>(incident);
-  const [timeline, setTimeline] = useState<TimelineEntry[]>([]);
-  const [note, setNote] = useState("");
-  const [owner, setOwner] = useState(incident.owner ?? "");
-  const [acting, setActing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const reload = async () => {
-    try {
-      const d = await api.getIncidentTimeline(incident.id);
-      setInc(d.incident);
-      setTimeline(d.timeline);
-    } catch (e) {
-      setError((e as Error).message);
-    }
-  };
-
-  useEffect(() => {
-    setInc(incident);
-    setTimeline([]);
-    setNote("");
-    setOwner(incident.owner ?? "");
-    reload();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [incident.id]);
-
-  const act = async (action: Action, body?: { note?: string; owner?: string }) => {
-    setActing(true);
-    setError(null);
-    try {
-      await api.incidentAction(incident.id, action, body || {});
-      setNote("");
-      await reload();
-      onChanged?.();
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setActing(false);
-    }
-  };
-
-  const open = inc.status !== "resolved" && inc.status !== "closed";
-  const ent = useAIEntitlements();
-  const places = useDevicePlaces();
-  const where = incidentWhere(inc, places);
-  const title = incidentTitle(inc, places);
-
-  return (
-    <>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", flexWrap: "wrap", gap: 8 }}>
-        {!inPanel && (
-          <h2 style={{ margin: 0 }}>
-            <StatusChip kind={severityStatus(inc.severity)} label={inc.severity} /> {title}
-          </h2>
-        )}
-        {/* N-E4 entry point: an incident row carries no RCA case id, so the
-            question names the incident by its own title; the server reads it
-            as text and answers from the caller's own data. */}
-        {ent.has("ai.chat") && (
-          <button type="button" className="chip-btn" data-testid="ask-iris-incident"
-            onClick={() => { askIrisAbout(incidentQuestion({ ...inc, title })); onAsked?.(); }}>
-            Ask Iris about this incident
-          </button>
-        )}
-        <span style={{ color: "var(--muted)", fontSize: 14 }}>
-          <span style={{ fontFamily: "var(--font-mono)" }} title={inc.id}>{friendlyIncidentId(inc.id)}</span>
-          {" · "}{statusText(inc.status)} · {inc.occurrences}× · opened {fmt(inc.first_seen_at)} · owner {ownerText(inc)}
-        </span>
-      </div>
-      <p style={{ fontSize: 14, margin: "6px 0 0" }} data-testid="incident-panel-where">
-        <span style={{ color: "var(--muted)" }}>Where: </span>
-        {where.device
-          ? <><strong>{where.device}</strong>{where.site && <> · {where.site}</>}</>
-          : <span style={{ color: "var(--muted)" }}>no device named</span>}
-      </p>
-      {inc.description && <p style={{ color: "var(--muted)", fontSize: 14 }}>{inc.description}</p>}
-      {inc.external_ticket_id && (
-        <p style={{ fontSize: 14, margin: "2px 0 0" }}>
-          {inc.external_url ? (
-            <a href={inc.external_url} target="_blank" rel="noreferrer">
-              {inc.external_system}: {inc.external_ticket_id}
-            </a>
-          ) : (
-            <span>{inc.external_system}: {inc.external_ticket_id}</span>
-          )}
-        </p>
-      )}
-      {error && (
-        <p style={{ color: "var(--bad)", fontSize: 14 }}>
-          <strong>Error:</strong> {error}
-        </p>
-      )}
-
-      {/* Lifecycle actions */}
-      <div style={{ display: "flex", gap: 6, flexWrap: "wrap", margin: "8px 0" }}>
-        {open && (
-          <>
-            <button type="button" className="chip" disabled={acting} onClick={() => act("ack")}>
-              Acknowledge
-            </button>
-            <button type="button" className="chip" disabled={acting} onClick={() => act("investigate")}>
-              Investigate
-            </button>
-            <button type="button" className="chip chip-active" disabled={acting} onClick={() => act("resolve")}>
-              Resolve
-            </button>
-          </>
-        )}
-        {inc.status === "resolved" && (
-          <>
-            <button type="button" className="chip" disabled={acting} onClick={() => act("close")}>
-              Close
-            </button>
-            <button type="button" className="chip" disabled={acting} onClick={() => act("reopen")}>
-              Reopen
-            </button>
-          </>
-        )}
-      </div>
-      <div style={{ display: "flex", gap: 6, marginBottom: 10, flexWrap: "wrap", alignItems: "center" }}>
-        <input
-          className="form-input"
-          style={{ width: 200 }}
-          aria-label="Owner"
-          placeholder="Username"
-          maxLength={64}
-          value={owner}
-          onChange={(e) => setOwner(e.target.value)}
-        />
-        <button type="button" disabled={acting || !owner.trim() || owner.trim() === (inc.owner ?? "")}
-          onClick={() => act("assign", { owner: owner.trim() })}>
-          Assign
-        </button>
-      </div>
-      <div style={{ display: "flex", gap: 6, marginBottom: 10 }}>
-        <input
-          aria-label="New note"
-          value={note}
-          onChange={(e) => setNote(e.target.value)}
-          placeholder="Add a note to the timeline…"
-          style={{ flex: 1 }}
-        />
-        <button type="button" disabled={acting || !note.trim()} onClick={() => act("note", { note })}>
-          Add note
-        </button>
-      </div>
-
-      {/* Timeline — lifecycle events and ITSM sync events, merged chronologically */}
-      <h3 style={{ fontSize: 16, fontWeight: 600, letterSpacing: 0.2 }}>Timeline</h3>
-      <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-        {timeline.map((ev) => (
-          <div
-            key={ev.id}
-            style={{
-              display: "flex",
-              gap: 10,
-              fontSize: 14,
-              alignItems: "baseline",
-              borderLeft: `3px solid ${ev.kind === "sync" ? "var(--accent)" : "transparent"}`,
-              paddingLeft: 8,
-            }}
-          >
-            <span style={{ fontFamily: "var(--font-mono)", color: "var(--muted)", minWidth: 150 }}>
-              {fmt(ev.at)}
-            </span>
-            {ev.kind === "sync" ? (
-              <>
-                <span className="badge" title={`${ev.direction ?? ""} sync via ${ev.provider ?? ""}`}>
-                  {ev.direction === "inbound" ? "↓" : ev.direction === "outbound" ? "↑" : ""} {ev.provider}
-                </span>
-                <span style={{ color: "var(--muted)" }}>{ev.status}</span>
-                <span>{renderSync(ev)}</span>
-                {ev.correlation_id && (
-                  <span
-                    style={{ marginLeft: "auto", fontFamily: "var(--font-mono)", color: "var(--muted)", opacity: 0.7 }}
-                    title="Correlation id — grep this across logs to trace the sync end-to-end"
-                  >
-                    {ev.correlation_id}
-                  </span>
-                )}
-              </>
-            ) : (
-              <>
-                <span className="badge">{ev.event_type}</span>
-                <span style={{ color: "var(--muted)" }}>{ev.actor}</span>
-                <span>{renderPayload(ev)}</span>
-              </>
-            )}
-          </div>
-        ))}
-        {timeline.length === 0 && <span style={{ fontSize: 14, color: "var(--muted)" }}>Loading timeline…</span>}
-      </div>
-    </>
-  );
-}
-
-function renderPayload(ev: TimelineEntry): string {
-  const p = ev.payload || {};
-  switch (ev.event_type) {
-    case "status_change":
-      return `${p.from} → ${p.to}${p.note ? ` — ${p.note}` : ""}`;
-    case "note":
-      return String(p.note ?? "");
-    case "assignment":
-      return `owner → ${p.owner}`;
-    case "sync":
-      return `${p.system ?? ""} ${p.external_ticket_id ?? ""} (${p.sync_status ?? ""})`.trim();
-    case "notified":
-      return `notification delivered via ${channelLabel(String(p.channel ?? ""))}`;
-    case "dedup":
-      return "recurrence folded in";
-    case "created":
-      return String(p.source_type ? `from ${p.source_type}` : "created");
-    default:
-      return "";
-  }
-}
-
-// renderSync describes an ITSM sync event: the ticket it touched and, when the
-// event was dropped/failed, why (the reconciler verdict — e.g. stale, terminal).
-function renderSync(ev: TimelineEntry): string {
-  const ticket = ev.external_id ? `${ev.provider ?? ""} ${ev.external_id}`.trim() : "";
-  const base = [ev.type, ticket].filter(Boolean).join(" · ");
-  if (ev.status === "dropped" || ev.status === "failed" || ev.status === "dead") {
-    return `${base}${ev.reason ? ` — ${ev.reason}` : ""}`.trim();
-  }
-  return base;
 }

@@ -26,13 +26,13 @@ or a link to it you can bookmark or put in a ticket.
 2. Narrow it with the filters: **RCA**, **Severity**, **Fault domain**,
    **Evidence** and **Owner**. The bar shows how many rows match out of the
    total.
-3. Select a row to expand it. The expansion shows:
-   - **Impacted entities**, or **Blast radius not mapped yet.**
-   - **Evidence**: what is present and what is missing, or **All evidence
-     present.**
+3. Select a row. The problem opens in a side panel, laid out like a log event:
    - **Next action**: the recommended next step.
-4. Act from the expanded row: **Open RCA**, **View topology**, or **Assign
-   owner** when the owner is missing.
+   - **Impacted entities**, or **Blast radius not mapped yet.**
+   - **Timing**, and **Assessment** with the domain, owner and ticket.
+   - **Evidence**: what links the observations, and what is missing.
+4. Act from the buttons at the top: **Open RCA**, **View topology**, or **Open
+   ticket** when a ticket is needed.
 
 ## What you see
 
