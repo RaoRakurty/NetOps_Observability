@@ -20,8 +20,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"netops/backend/internal/configstore"
+	"netops/backend/internal/devicelogin"
 	"netops/backend/internal/verify"
 )
 
@@ -97,9 +99,22 @@ func (s *server) handleCorrelationVerify(w http.ResponseWriter, r *http.Request,
 		if caseTenant == "" {
 			caseTenant = tenant
 		}
+		var body devicelogin.Request
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&body); err != nil && !errors.Is(err, io.EOF) {
+			writeError(w, http.StatusBadRequest, fmt.Errorf("bad body: %w", err))
+			return
+		}
+		ask := func(owner, device string) (*devicelogin.Lease, error) {
+			lease, ok := s.jobLogin(w, r, owner, device, configstore.ErrNoCredential, body)
+			if !ok {
+				return nil, errVerifyAnswered
+			}
+			return lease, nil
+		}
 		why := fmt.Sprintf("manual verify (case verdict %s)", row.Verdict)
-		rec, err := s.startVerificationRun(caseTenant, id, "manual", claims.Sub, why, row.Devices, row.caseContext())
+		rec, err := s.startVerificationRun(caseTenant, id, "manual", claims.Sub, why, row.Devices, row.caseContext(), ask)
 		switch {
+		case errors.Is(err, errVerifyAnswered):
 		case errors.Is(err, verify.ErrDisabled):
 			writeError(w, http.StatusForbidden, errors.New("active verification is not enabled for this tenant — opt in under Settings"))
 		case errors.Is(err, errVerifyRunning):

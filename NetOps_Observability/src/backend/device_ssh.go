@@ -53,10 +53,12 @@ import (
 	"time"
 
 	"netops/backend/internal/changeledger"
+	"netops/backend/internal/configstore"
 	"netops/backend/internal/devicelogin"
 	"netops/backend/internal/devicessh"
 	"netops/backend/internal/pcap"
 	"netops/backend/internal/platformdb"
+	"netops/backend/internal/protocoldiag"
 	"netops/backend/internal/ws"
 	"netops/backend/internal/wsticket"
 	"netops/backend/models"
@@ -384,6 +386,71 @@ func (s *server) deviceLoginAnswered(who devicelogin.Who, device string, l devic
 	case source == pcap.LoginSession && (errors.Is(err, pcap.ErrLoginRefused) || devicessh.SignInResult(err) == devicessh.SignInRefused):
 		s.heldLogins.Refused(who, device)
 	}
+}
+
+// jobLogin settles how a job a person starts signs in to their workspace's
+// devices (owner, 2026-12-14): with the saved login, silently; without one, with
+// the login the person typed now or earlier in this session; else it answers 409
+// so the page asks. ok is false when it has answered. A nil lease means the saved
+// login, or, when the person chose to go on without, none.
+//
+// saved is the outcome of looking the saved login up. One that is there but
+// cannot be read is not "no login": the job reports that itself.
+func (s *server) jobLogin(w http.ResponseWriter, r *http.Request, owner, device string, saved error, req devicelogin.Request) (lease *devicelogin.Lease, ok bool) {
+	if !errors.Is(saved, configstore.ErrNoCredential) {
+		return nil, true
+	}
+	login, typed, err := req.Typed()
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return nil, false
+	}
+	who, source := s.deviceLoginWho(r, owner), pcap.LoginTyped
+	if !typed {
+		if req.WithoutLogin {
+			return nil, true
+		}
+		held := false
+		if s.heldLogins != nil {
+			login, held = s.heldLogins.Use(who, device)
+		}
+		if !held {
+			w.Header().Set("Cache-Control", "no-store")
+			writeJSON(w, http.StatusConflict, map[string]any{"error": errLoginNeeded.Error(), "code": codeLoginNeeded,
+				"login_kept": s.deviceLoginKept(who)})
+			return nil, false
+		}
+		source = pcap.LoginSession
+	}
+	lease = &devicelogin.Lease{
+		Login: login, Source: source,
+		Answered: func(device string, err error) { s.deviceLoginAnswered(who, device, login, source, err) },
+		Refused:  func(err error) bool { return devicessh.SignInResult(err) == devicessh.SignInRefused },
+	}
+	if source == pcap.LoginSession {
+		lease.Offered = func(device string) bool { _, ok := s.heldLogins.Username(who, device); return ok }
+	}
+	return lease, true
+}
+
+// diagLogin is jobLogin for one device read through the diagnostics gateway
+// (protocol diagnostics and TAC collection). The returned context carries the
+// login; audit says whose it is.
+func (s *server) diagLogin(w http.ResponseWriter, r *http.Request, tenant, deviceID string, req devicelogin.Request) (ctx context.Context, audit map[string]any, ok bool) {
+	dev, found := s.discovery.Get(deviceID)
+	if !found {
+		return r.Context(), nil, true // the collection says so itself
+	}
+	_, saved := s.deviceLogin(tenant, s.protocolDiagBreakGlass)
+	lease, ok := s.jobLogin(w, r, deviceTenant(dev), dev.ID, saved, req)
+	if !ok || lease == nil {
+		return r.Context(), nil, ok
+	}
+	l := lease.Login
+	ctx = protocoldiag.WithLogin(r.Context(), protocoldiag.Device{ID: dev.ID, TenantID: tenant},
+		protocoldiag.Credential{Username: l.Username, Password: l.Password, PrivateKey: l.PrivateKey, Passphrase: l.Passphrase},
+		func(err error) { lease.Answer(dev.ID, err) })
+	return ctx, map[string]any{"device_login": l.Username, "login_source": lease.Source}, true
 }
 
 const deviceLoginSuffix = "/device-login"

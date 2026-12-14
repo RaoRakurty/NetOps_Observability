@@ -171,7 +171,7 @@ func TestBundleKeepsItsEvidenceWhileACollectionRestarts(t *testing.T) {
 	}()
 
 	<-bar.entered
-	if _, err := s.StartCollect("t1", "inc-1", nil); err != nil {
+	if _, err := s.StartCollect(context.Background(), "t1", "inc-1", nil); err != nil {
 		t.Fatalf("start collect: %v", err)
 	}
 	close(bar.resume)

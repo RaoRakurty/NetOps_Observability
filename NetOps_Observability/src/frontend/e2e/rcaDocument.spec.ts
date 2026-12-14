@@ -91,10 +91,10 @@ const REPORT = {
 // The case renders through the dev-only RCA preview harness (rca-preview.html),
 // which mounts the real CorrelationDetail → RcaWorkspace against a fetch mock;
 // the spec injects P-424934 as the harness's case.
-async function openCase(page: Page) {
+async function openCase(page: Page, routes: Record<string, unknown> = {}) {
   await page.addInitScript((fx) => { (window as unknown as { __RCA_PREVIEW__: unknown }).__RCA_PREVIEW__ = fx; },
-    { object: OBJ, timeline: TIMELINE, report: REPORT });
-  await page.route(/^https?:\/\/[^/]+\/api\//, (route: Route) => route.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
+    { object: OBJ, timeline: TIMELINE, report: REPORT, routes });
+  await page.route(/^https?:\/\/[^/]+\/api\/(?!correlations\/[^/]+\/verify$)/, (route: Route) => route.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
   await page.goto("/rca-preview.html");
   await expect(page.locator(".rw-doc-title").first()).toBeVisible({ timeout: 60_000 });
 }
@@ -473,4 +473,29 @@ test("P-7EE84E: at phone width the topology scrolls inside its own frame and nev
   expect(frame.scrolls).toBe(true);                      // …and scrolls sideways inside it
   expect(frame.svgW).toBeGreaterThanOrEqual(759);        // drawn at its full 760 units — text not shrunk
   await shotOf(ego, "p7ee84e-ego-phone");
+});
+
+test("Verify now asks for the device login when none is saved, and sends it once", async ({ page }) => {
+  const sent: Record<string, unknown>[] = [];
+  await page.route(/\/api\/correlations\/[^/]+\/verify$/, (route) => {
+    const json = (status: number, body: unknown) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+    if (route.request().method() === "GET") return json(200, { enabled: true, run: null });
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    sent.push(body);
+    return body.login
+      ? json(202, { run_id: "r1", status: "running", devices: ["cEDGE-81"] })
+      : json(409, { code: "DEVICE_LOGIN_REQUIRED", error: "enter your login for this device", login_kept: false });
+  });
+  await openCase(page, { "/api/auth/permissions": { permissions: { infrastructure: 2 } } });
+  await page.getByRole("button", { name: "Verify now" }).click();
+  const dialog = page.getByRole("dialog", { name: "Device login" });
+  await expect(dialog).toBeVisible();
+  if (process.env.PW_SHOTS) await page.screenshot({ path: "e2e/_shots/device-login-prompt.png" });
+  await dialog.getByLabel("Device username").fill("noc");
+  await dialog.getByLabel("Device password").fill("pw-1");
+  await dialog.getByRole("button", { name: "Sign in" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText(/Verification started/)).toBeVisible();
+  expect(sent).toEqual([{}, { login: { username: "noc", password: "pw-1" } }]);
+  expect(await page.content()).not.toContain("pw-1");
 });

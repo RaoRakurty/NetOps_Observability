@@ -331,12 +331,11 @@ func (s *Service) Escalate(ctx context.Context, tenant, incident string, dev Dev
 	// one the escalation is still real — the plan, the route and the paste path
 	// are all there — and the panel says so in the server's own words.
 	if s.collector != nil {
-		if _, cerr := s.StartCollect(tenant, incident, nil); cerr != nil && !errors.Is(cerr, ErrCollectBusy) {
+		if _, cerr := s.StartCollect(ctx, tenant, incident, nil); cerr != nil && !errors.Is(cerr, ErrCollectBusy) {
 			return s.Get(tenant, incident), route, cerr
 		}
 	}
 	_ = plan
-	_ = ctx
 	return s.Get(tenant, incident), route, nil
 }
 

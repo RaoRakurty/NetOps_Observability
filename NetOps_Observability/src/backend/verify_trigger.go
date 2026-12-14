@@ -98,7 +98,7 @@ FORMAT JSONEachRow`
 				WindowStart:   parseCHTime(row["window_start"]),
 			}
 			rec, err := s.startVerificationRun(tenant, cid, "auto", "system:verify",
-				"suspected-tier case — probing for an independent second source", devices, cc)
+				"suspected-tier case — probing for an independent second source", devices, cc, nil)
 			switch {
 			case err == nil:
 				launched++

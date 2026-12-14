@@ -44,7 +44,7 @@ func TestServiceCollectWithoutARunnerIs503Shaped(t *testing.T) {
 	if s.CanCollect() {
 		t.Fatal("a service with no collector must not claim it can collect")
 	}
-	if _, err := s.StartCollect("t1", "inc-1", nil); !errors.Is(err, ErrNoRunner) {
+	if _, err := s.StartCollect(context.Background(), "t1", "inc-1", nil); !errors.Is(err, ErrNoRunner) {
 		t.Fatalf("expected ErrNoRunner, got %v", err)
 	}
 }
@@ -53,7 +53,7 @@ func TestServiceCollectWithoutARunnerIs503Shaped(t *testing.T) {
 func TestServiceCollectNeedsAPlan(t *testing.T) {
 	f := newFake()
 	s := testService(t, WithCollector(testCollector(t, f)))
-	if _, err := s.StartCollect("t1", "inc-1", nil); err == nil {
+	if _, err := s.StartCollect(context.Background(), "t1", "inc-1", nil); err == nil {
 		t.Fatal("a collection started with no approved plan")
 	}
 }
@@ -70,7 +70,7 @@ func TestServiceCollectRunsAndRecords(t *testing.T) {
 	if _, err := s.Plan("t1", "inc-1", "ospf-adjacency", iosxeDevice(), PlanOptions{}); err != nil {
 		t.Fatalf("plan: %v", err)
 	}
-	job, err := s.StartCollect("t1", "inc-1", nil)
+	job, err := s.StartCollect(context.Background(), "t1", "inc-1", nil)
 	if err != nil {
 		t.Fatalf("start: %v", err)
 	}
@@ -105,7 +105,7 @@ func TestStartCollectReturnsASnapshot(t *testing.T) {
 	if _, err := s.Plan("t1", "inc-1", "ospf-adjacency", iosxeDevice(), PlanOptions{}); err != nil {
 		t.Fatalf("plan: %v", err)
 	}
-	job, err := s.StartCollect("t1", "inc-1", nil)
+	job, err := s.StartCollect(context.Background(), "t1", "inc-1", nil)
 	if err != nil {
 		t.Fatalf("start: %v", err)
 	}
@@ -133,7 +133,7 @@ func TestServiceRefusesASecondCollection(t *testing.T) {
 	}
 	s := testService(t, WithCollector(testCollector(t, f)))
 	_, _ = s.Plan("t1", "inc-1", "ospf-adjacency", iosxeDevice(), PlanOptions{})
-	if _, err := s.StartCollect("t1", "inc-1", nil); err != nil {
+	if _, err := s.StartCollect(context.Background(), "t1", "inc-1", nil); err != nil {
 		t.Fatalf("start: %v", err)
 	}
 	deadline := time.After(2 * time.Second)
@@ -144,7 +144,7 @@ func TestServiceRefusesASecondCollection(t *testing.T) {
 		case <-time.After(time.Millisecond):
 		}
 	}
-	if _, err := s.StartCollect("t1", "inc-1", nil); !errors.Is(err, ErrCollectBusy) {
+	if _, err := s.StartCollect(context.Background(), "t1", "inc-1", nil); !errors.Is(err, ErrCollectBusy) {
 		t.Fatalf("a second collection was allowed: %v", err)
 	}
 	close(f.blockCh)

@@ -86,6 +86,13 @@ are constants in `src/backend/internal/configstore/`.
 
 ### 2.2 Protocol diagnostics / TAC collect
 
+**No login saved (owner, 2026-12-14).** With a saved login these never ask. With
+none, the api answers 409 `DEVICE_LOGIN_REQUIRED` to the person who started the
+collection, the TAC escalation or **Verify now**, and the page asks for their own
+login. It serves that one job (or the session, in **Ask once per session**) and is
+not counted in `netops_device_sign_ins_total`. Automatic verification and Iris
+never ask.
+
 ```
 FEATURE_PROTOCOL_DIAG_COLLECT=true
 PROTOCOL_DIAG_SSH_USER=<least-privilege read-only account>
@@ -96,10 +103,13 @@ PROTOCOL_DIAG_SSH_PORT=22         # optional, default 22
 **Precedence, exactly as `protocolDiagCredential()` implements it**
 (`src/backend/protocol_diag_gateway.go`):
 
-1. the dedicated identity (`PROTOCOL_DIAG_SSH_USER` **+** `_PASSWORD` or `_KEY`);
-2. only when **none** of those three is set, the `CONFIG_BACKUP_SSH_*` capture
-   account;
-3. a **partially** set dedicated identity — a user with no secret, or a secret
+1. the **device login** saved in the product for the device's workspace, else the
+   platform default;
+2. support break-glass: the dedicated identity (`PROTOCOL_DIAG_SSH_USER` **+**
+   `_PASSWORD` or `_KEY`);
+3. support break-glass: only when **none** of those three is set, the
+   `CONFIG_BACKUP_SSH_*` account;
+4. a **partially** set dedicated identity — a user with no secret, or a secret
    with no user — is a hard error. Falling back there would silently
    authenticate as a *different* account than the operator named.
 

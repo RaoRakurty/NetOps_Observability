@@ -15,6 +15,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type VerificationStatus } from "../../services/api";
+import { useDeviceLogin } from "../DeviceLoginPrompt";
 
 const POLL_MS = 5000;
 
@@ -27,6 +28,7 @@ function isNotFound(e: unknown): boolean {
 export function useVerification(correlationId: string) {
   const [status, setStatus] = useState<VerificationStatus | null>(null);
   const [available, setAvailable] = useState(false);
+  const { withLogin, prompt } = useDeviceLogin("Verify without it");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   // A failed READ (not a 404). Distinct from `message`, which reports the outcome
@@ -66,7 +68,8 @@ export function useVerification(correlationId: string) {
   const trigger = useCallback(async () => {
     setBusy(true); setMessage("");
     try {
-      await api.verificationRun(correlationId);
+      const started = await withLogin((login) => api.verificationRun(correlationId, login));
+      if (!started) return; // the person closed the prompt
       setMessage("Verification started — interrogating the implicated devices…");
       window.setTimeout(load, 1200);
     } catch (e: unknown) {
@@ -74,7 +77,7 @@ export function useVerification(correlationId: string) {
     } finally {
       setBusy(false);
     }
-  }, [correlationId, load]);
+  }, [correlationId, load, withLogin]);
 
-  return { status, available, busy, message, error, trigger, reload: load };
+  return { status, available, busy, message, error, trigger, prompt, reload: load };
 }
