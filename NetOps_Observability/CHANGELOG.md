@@ -140,6 +140,16 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### 2026-12
 
+#### RCA: every fault needs its own recovery (RCA v3 R1, 2026-12-14)
+
+- The report took the latest recovery on any of the incident's entities as the recovery of all of them. A recovery now
+  closes only the fault it answers: the same entity, the same state (link, BGP, OSPF, IS-IS, tunnel, or the metric
+  episode itself), seen after that fault. Equal timestamps prove no order, so they claim nothing.
+- New recovery state `partial` (report JSON `states.recovery`, `recovery_component`, `recovery_service`), with a basis
+  that counts the recovered faults and names the open ones. A consistency check refuses "recovered" with `partial`.
+- The recorded case P-3E0400 used to say anomalies continued "on the same component" after a recovery. They were other
+  ports; its reviewed document now says 3 of 6 faults recovered.
+
 #### A login kept for the session goes to confirmed devices only (owner, 2026-12-14)
 
 - "Ask once per session" used to send the kept login to any device of the workspace. It now goes only to a device

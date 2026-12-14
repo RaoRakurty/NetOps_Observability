@@ -71,7 +71,7 @@
   
   <span class="pill blue">Artifact class: Operational incident assessment</span>
   <span class="pill red">Incident: Active</span>
-  <span class="pill gray">Recovery: Failed validation</span>
+  <span class="pill gray">Recovery: Partial</span>
   <span class="pill amber">Fault domain: Suspected</span>
   <span class="pill blue">Root cause: Under investigation</span>
   <span class="pill amber">Possibly because of local link fault</span>
@@ -97,7 +97,7 @@
     <span class="k">Possible owner(s)</span><span class="v">NetOps</span>
   </div>
   <h2>Management summary</h2>
-  <div class="mgmt">At 2026-11-12 04:50:50 UTC, automated telemetry detected a condition of “interface metric anomaly” affecting cedge-60-07ae8615. A recovery was observed on the affected component at 2026-11-12 04:54:36 UTC, but anomalies on the same component continued through 2026-11-12 04:54:41 UTC, so it is not recovered. The condition is ongoing (6m 24s elapsed). Customer impact could not be assessed — impact telemetry coverage was unavailable or insufficient for this window. The cause remains unconfirmed because independent evidence classes did not corroborate the observations. Decision: Hold — The evidence does not meet the ticket-open policy. Auto-ticketing holds until the policy threshold is met. Escalation follows the policy thresholds stated in the decision section.</div>
+  <div class="mgmt">At 2026-11-12 04:50:50 UTC, automated telemetry detected a condition of “interface metric anomaly” affecting cedge-60-07ae8615. 3 of 6 component faults recovered. No recovery was seen for cedge-60-07ae8615:Gi4, cedge-60-07ae8615:Tu1, cedge-60-07ae8615. The condition is ongoing (6m 24s elapsed). Customer impact could not be assessed — impact telemetry coverage was unavailable or insufficient for this window. The cause remains unconfirmed because independent evidence classes did not corroborate the observations. Decision: Hold — The evidence does not meet the ticket-open policy. Auto-ticketing holds until the policy threshold is met. Escalation follows the policy thresholds stated in the decision section.</div>
 </section>
 
 
@@ -153,7 +153,7 @@
   </tr><tr>
     <td><b>Component recovery</b></td>
     <td>2026-11-12 04:54:36 UTC</td>
-    <td>Component status recovery observed.</td>
+    <td>Some of the failed components recovered. 3 of 6 component faults recovered. No recovery was seen for cedge-60-07ae8615:Gi4, cedge-60-07ae8615:Tu1, cedge-60-07ae8615.</td>
   </tr><tr>
     <td><b>Residual degradation</b></td>
     <td>2026-11-12 04:54:36 UTC → 2026-11-12 04:54:41 UTC</td>
@@ -272,8 +272,8 @@
   <h2>NOC quick read</h2>
   <div class="kv">
     <span class="k">Incident</span><span class="v">active</span>
-    <span class="k">Recovery</span><span class="v">failed validation</span>
-    <span class="k">Component recovery</span><span class="v">failed validation at 2026-11-12 04:54:36 UTC</span>
+    <span class="k">Recovery</span><span class="v">partial</span>
+    <span class="k">Component recovery</span><span class="v">partial</span>
     <span class="k">Analysis</span><span class="v">suspected</span>
     <span class="k">Impact</span><span class="v">not observable</span>
     <span class="k">Synthetic impact</span><span class="v">not observable</span>
@@ -569,9 +569,9 @@
 <section>
   <h2>Recovery</h2>
   <div class="kv">
-    <span class="k">Recovery</span><span class="v">Failed validation</span>
-    <span class="k">Why</span><span class="v" style="font-weight:400">A component recovery was observed at 2026-11-12 04:54:36 UTC, but component-scope anomalies continued through 2026-11-12 04:54:41 UTC.</span>
-    <span class="k">Component recovery</span><span class="v">Failed validation · 2026-11-12 04:54:36 UTC</span>
+    <span class="k">Recovery</span><span class="v">Partial</span>
+    <span class="k">Why</span><span class="v" style="font-weight:400">3 of 6 component faults recovered. No recovery was seen for cedge-60-07ae8615:Gi4, cedge-60-07ae8615:Tu1, cedge-60-07ae8615.</span>
+    <span class="k">Component recovery</span><span class="v">Partial</span>
     <span class="k">Service recovery</span><span class="v">Not applicable</span>
     <span class="k">Monitoring</span><span class="v">Not started</span>
   </div>
@@ -624,7 +624,7 @@
     <td>derived from the observed evidence timeline (recovery reconciliation)</td>
   </tr><tr>
     <td style="font-family:ui-monospace,monospace">2026-11-12 04:54:36 UTC</td>
-    <td>Phase begins: component recovery — Component status recovery observed.</td>
+    <td>Phase begins: component recovery — Some of the failed components recovered. 3 of 6 component faults recovered. No recovery was seen for cedge-60-07ae8615:Gi4, cedge-60-07ae8615:Tu1, cedge-60-07ae8615.</td>
     <td>derived from the observed evidence timeline (recovery reconciliation)</td>
   </tr><tr>
     <td style="font-family:ui-monospace,monospace">2026-11-12 04:54:36 UTC</td>

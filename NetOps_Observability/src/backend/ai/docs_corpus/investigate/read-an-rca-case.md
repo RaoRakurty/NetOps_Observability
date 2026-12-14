@@ -75,6 +75,12 @@ state can never be mistaken for an analysis state:
   reads `Recovered` only when the RCA report saw recovery evidence. A case that
   closed because its observations stopped reads `No longer observed`: recovery
   is not confirmed. A closed case whose report has not loaded reads `Closed`.
+  Each fault needs its own recovery. One port coming back does not recover the
+  case while another port is still down, and an error counter clearing does not
+  bring back a link that is down. Until every fault is seen to recover, the
+  report reads **Recovery: Partial** and names the devices and ports still open.
+  When a fault and a recovery carry the same time, their order is not known and
+  no recovery is claimed.
 - **Analysis**, the engine tier: Confirmed, Suspected, Inconclusive or Detected.
 
 The evidence lanes follow the same rule. The routing lane reads **Routing /

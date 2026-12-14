@@ -26,7 +26,7 @@ import CostContext from "./CostContext";
 
 export type VerifyKind =
   | "verified_clear"     // incident-level recovery gate passed
-  | "component_only"     // component recovered; end-to-end not confirmed
+  | "component_only"     // part of it recovered; the rest, or end-to-end, not confirmed
   | "signal_present"     // recovery validation failed — anomalies continued
   | "inferred"           // recovery inferred, not confirmed by evidence
   | "not_observable"     // no recovery evidence captured
@@ -67,6 +67,7 @@ export function deriveVerify(rep: RcaReportJson | null): VerifyState {
         monitoringUntil: parseReportTime(times.monitoring_until),
         monitoring: st.monitoring,
       };
+    case "partial": // some of the faults recovered, the rest were not seen to
     case "component_only":
       return { kind: "component_only", basis, engineClosed };
     case "failed_validation":

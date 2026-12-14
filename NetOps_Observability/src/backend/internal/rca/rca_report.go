@@ -289,7 +289,7 @@ type ReportStates struct {
 	Lifecycle string `json:"lifecycle"`
 	// Recovery is asserted ONLY from observed recovery evidence, reconciled
 	// across scopes (P1.1): component recovery never recovers the service.
-	Recovery      string `json:"recovery"`       // explicitly_confirmed | component_only | failed_validation | inferred | not_observed
+	Recovery      string `json:"recovery"`       // explicitly_confirmed | component_only | partial | failed_validation | inferred | not_observed
 	RecoveryBasis string `json:"recovery_basis"` // human sentence: what (if anything) proved recovery
 	// Per-scope recovery assessments (RecoveryReconciler output).
 	RecoveryComponent RecoveryScopeState `json:"recovery_component"`
@@ -1208,6 +1208,14 @@ func BuildReport(in ReportInput) Report {
 	ra := ReconcileRecovery(dated, recoveries)
 	recovered := ra.At // zero unless the incident-level gate passed
 	recoveryState, recoveryBasis := "not_observed", "No recovery evidence was captured."
+	orderUnknown := ra.Component.State == "not_observed" && !ra.componentAt.IsZero() ||
+		ra.Service.State == "not_observed" && !ra.serviceAt.IsZero()
+	if orderUnknown {
+		recoveryBasis = ra.Component.Basis
+		if !ra.serviceAt.IsZero() {
+			recoveryBasis = ra.Service.Basis
+		}
+	}
 	switch {
 	case ra.Confirmed:
 		recoveryState = "explicitly_confirmed"
@@ -1216,11 +1224,17 @@ func BuildReport(in ReportInput) Report {
 	case ra.Service.State == "failed_validation":
 		recoveryState = "failed_validation"
 		recoveryBasis = ra.Service.Basis
+	case ra.Service.State == "partial":
+		recoveryState = "partial"
+		recoveryBasis = ra.Service.Basis
 	case ra.Component.State == "explicitly_confirmed":
 		recoveryState = "component_only"
 		recoveryBasis = ra.Component.Basis + " End-to-end service recovery is not confirmed."
 	case ra.Component.State == "failed_validation":
 		recoveryState = "failed_validation"
+		recoveryBasis = ra.Component.Basis
+	case ra.Component.State == "partial":
+		recoveryState = "partial"
 		recoveryBasis = ra.Component.Basis
 	}
 	incident := "active"
@@ -1242,6 +1256,10 @@ func BuildReport(in ReportInput) Report {
 		// specific basis; pure silence is stated as inference.
 		if recoveryState == "not_observed" {
 			recoveryState = "inferred"
+			if orderUnknown {
+				recoveryBasis = "Inferred from quiescence: the anomalous observations stopped and the window closed. " + recoveryBasis
+				break
+			}
 			recoveryBasis = "Inferred from quiescence: the anomalous observations stopped and the window closed; no explicit recovery evidence was captured."
 		}
 	case ra.Confirmed:
