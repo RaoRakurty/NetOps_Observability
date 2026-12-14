@@ -140,6 +140,18 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### 2026-12
 
+#### A shorter License page that says what really stops (owner, 2026-12-14)
+
+- **Administration → Workspace → License** is three blocks (summary, limits, what is included) and three dialogs
+  (install, details, usage report). Choosing a file no longer installs it; the dialog first shows what the file says and
+  warns when it has expired, ends sooner than the current one or names another customer.
+- Wrong before: removing a license said "nothing stops collecting", while devices past the Community limit do stop being
+  monitored; SIEM export and SCIM were ticked as included though neither exists; "Copy command" copied a sentence; a
+  server fault read as a refused license. The server's post-grace texts now say that devices past the limit are not
+  collected from.
+- API: each entry of `features[]` in `GET /api/system/licence` has `available`, false for a capability this release does
+  not have. Nothing else changed in the API or in what the license enforces.
+
 #### A login kept for the session goes to confirmed devices only (owner, 2026-12-14)
 
 - "Ask once per session" used to send the kept login to any device of the workspace. It now goes only to a device

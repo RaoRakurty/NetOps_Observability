@@ -1206,7 +1206,8 @@ func TestLicenceRouteLifecycle(t *testing.T) {
 		// window, what stops after it, and — the part an operator reads first —
 		// what does NOT happen to their data.
 		if s, _ := v["expiry_semantics"].(string); !strings.Contains(s, "grace period") ||
-			!strings.Contains(s, "visible and exportable") || !strings.Contains(s, "nothing is disabled or deleted") {
+			!strings.Contains(s, "visible and exportable") || !strings.Contains(s, "nothing is deleted") ||
+			!strings.Contains(s, "not collected from") {
 			t.Fatalf("the page must state the expiry, grace and overage policy: %q", s)
 		}
 	})
