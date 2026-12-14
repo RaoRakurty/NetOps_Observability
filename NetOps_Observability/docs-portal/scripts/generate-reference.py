@@ -226,7 +226,7 @@ FLAG_NOTES = {
     "FEATURE_TEAMS_NOTIFICATIONS": "Post to Microsoft Teams.",
     "FEATURE_TRACEROUTE": "Run path discovery (traceroute) in the prober (Features page: Path discovery).",
     "FEATURE_TWILIO_NOTIFICATIONS": "Send SMS through Twilio.",
-    "FEATURE_UNIFI": "Collect from a UniFi controller.",
+    "FEATURE_UNIFI": "Offer the UniFi controller connector in NMS Integrations.",
     "FEATURE_WAN_ECHO": "Measure WAN circuits with echo probes.",
 }
 
