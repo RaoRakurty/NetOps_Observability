@@ -55,6 +55,23 @@ describe("DeviceSignIn", () => {
     expect((screen.getByLabelText("Password") as HTMLInputElement).value).toBe("");
   });
 
+  it("offers the Correlix sign-in only where people sign in with a directory", async () => {
+    m.deviceSignIn.mockResolvedValue(ASK);
+    const { unmount } = render(<DeviceSignIn />);
+    await screen.findByText("Asks each time");
+    expect(pick(/^Use the Correlix sign-in/).disabled).toBe(true);
+    unmount();
+
+    m.deviceSignIn.mockResolvedValue({ ...ASK, directory: true });
+    m.setDeviceSignIn.mockResolvedValue({ ...ASK, directory: true, mode: "correlix" });
+    render(<DeviceSignIn />);
+    await screen.findByText("Asks each time");
+    fireEvent.click(pick(/^Use the Correlix sign-in/));
+    expect(await screen.findByText("Correlix sign-in")).toBeTruthy();
+    expect(m.setDeviceSignIn).toHaveBeenCalledWith("correlix", "capture");
+    expect(captureSummary({ ...ASK, mode: "correlix" }, null, null)).toEqual({ ok: false, text: expect.stringMatching(/so people are asked/) });
+  });
+
   it("asks once per session without needing an account, and says why when it cannot", async () => {
     m.deviceSignIn.mockResolvedValue(ASK);
     m.setDeviceSignIn.mockRejectedValueOnce(new Error("400 Bad Request: asking once per session needs HTTPS: turn on TLS for Correlix first"))

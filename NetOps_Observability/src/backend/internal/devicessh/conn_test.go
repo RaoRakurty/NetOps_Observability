@@ -452,3 +452,65 @@ func TestExtractInteractiveRefusesPartialOutput(t *testing.T) {
 		t.Fatalf("cleanTerminal = %q", got)
 	}
 }
+
+// A directory password goes to the confirmed key only, and once per connection.
+func TestALoginBoundToOneKey(t *testing.T) {
+	connect := func(only, pw string) (*sshtest.Server, int, error) {
+		srv, p := connDevice(t, nil)
+		saved := 0
+		p.HostKeys = PinCheck{CheckFunc: func(string, string) (bool, bool) { saved++; return true, true }}
+		if p.Creds.Password, p.Creds.OnlyKey = pw, only; only == "its own" {
+			p.Creds.OnlyKey = Fingerprint(srv.HostKey())
+		}
+		c, err := Connect(testCtx(t), p)
+		if err == nil {
+			c.Close()
+		}
+		return srv, saved, err
+	}
+	if srv, _, err := connect("its own", "pw"); err != nil || srv.Offered() != 1 {
+		t.Errorf("the confirmed key: %v, %d passwords offered", err, srv.Offered())
+	}
+	srv, saved, err := connect("SHA256:another", "pw")
+	if !errors.Is(err, ErrKeyNotConfirmed) || SignInResult(err) == SignInRefused {
+		t.Errorf("another key = %v", err)
+	}
+	if srv.Offered() != 0 || saved != 0 {
+		t.Errorf("another key got %d passwords and was saved %d times", srv.Offered(), saved)
+	}
+	if srv, _, err := connect("its own", "wrong"); SignInResult(err) != SignInRefused || srv.Offered() != 1 {
+		t.Errorf("a rejected password: %v, offered %d times, want once", err, srv.Offered())
+	}
+	if srv, _, err := connect("", "wrong"); SignInResult(err) != SignInRefused || srv.Offered() < 2 {
+		t.Errorf("a device login: %v, offered %d times, want both ways tried", err, srv.Offered())
+	}
+}
+
+// The same holds for a device that asks by keyboard-interactive only, and the
+// terminal uses the same rule.
+func TestOneAnswerHoweverTheDeviceAsks(t *testing.T) {
+	methods, err := authMethods(&Credentials{Username: "u", Password: "pw", OnlyKey: "SHA256:a"})
+	if err != nil || len(methods) != 2 {
+		t.Fatalf("%d methods, %v", len(methods), err)
+	}
+	ask, ok := methods[1].(ssh.KeyboardInteractiveChallenge)
+	if !ok {
+		t.Fatalf("second method is %T", methods[1])
+	}
+	if ans, err := ask("", "", nil, nil); err != nil || len(ans) != 0 {
+		t.Errorf("a round without a question = %v %v", ans, err)
+	}
+	if ans, err := ask("", "", []string{"Password: "}, []bool{false}); err != nil || len(ans) != 1 || ans[0] != "pw" {
+		t.Errorf("first question = %v %v", ans, err)
+	}
+	if _, err := ask("", "", []string{"Password: "}, []bool{false}); !errors.Is(err, ErrUnexpectedPrompt) {
+		t.Errorf("second question = %v", err)
+	}
+	dev := startDevice(t)
+	c := creds(dev, "good-pass")
+	c.OnlyKey = "SHA256:another"
+	_, err = Dial(testCtx(t), DialParams{Address: dev.Host, Creds: c, HostKeys: PinCheck{CheckFunc: func(string, string) (bool, bool) { return true, true }}, Output: io.Discard})
+	if err == nil || dev.Offered() != 0 {
+		t.Errorf("terminal to another key = %v, %d passwords offered", err, dev.Offered())
+	}
+}

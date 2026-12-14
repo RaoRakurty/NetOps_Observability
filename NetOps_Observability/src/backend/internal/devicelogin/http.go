@@ -12,7 +12,10 @@ import (
 )
 
 // ErrNeedsHTTPS: a login is held only for browsers that use HTTPS.
-var ErrNeedsHTTPS = errors.New("asking once per session needs HTTPS: turn on TLS for Correlix first")
+var ErrNeedsHTTPS = errors.New("this needs HTTPS: turn on TLS for Correlix first")
+
+// ErrNoDirectory: only a directory password can be valid on a device too.
+var ErrNoDirectory = errors.New("people must sign in to Correlix with Active Directory, LDAP or TACACS+ for this; none is set up")
 
 // maxBody bounds the PUT body.
 const maxBody = 1 << 10
@@ -36,7 +39,12 @@ type APIDeps struct {
 	// Encrypted reports whether the browser reached Correlix over HTTPS. Holding
 	// a login is refused without it: whoever reads the session token off the wire
 	// could otherwise sign in to devices with it.
-	Encrypted  func(r *http.Request) bool
+	Encrypted func(r *http.Request) bool
+	// Directory reports whether people can sign in with LDAP or TACACS+.
+	Directory func() bool
+	// Elevated is the step-up that sending people's Correlix passwords to devices
+	// needs. It writes the refusal itself.
+	Elevated   func(w http.ResponseWriter, r *http.Request) bool
 	Audit      func(r *http.Request, tenant, action string, detail map[string]any)
 	WriteJSON  func(w http.ResponseWriter, status int, body any)
 	WriteError func(w http.ResponseWriter, status int, err error)
@@ -48,7 +56,7 @@ type API struct{ d APIDeps }
 
 // NewAPI validates the deps.
 func NewAPI(d APIDeps) (*API, error) {
-	if d.Store == nil || d.Authz == nil || d.Encrypted == nil || d.Audit == nil || d.WriteJSON == nil || d.WriteError == nil || d.LogError == nil {
+	if d.Store == nil || d.Authz == nil || d.Encrypted == nil || d.Directory == nil || d.Elevated == nil || d.Audit == nil || d.WriteJSON == nil || d.WriteError == nil || d.LogError == nil {
 		return nil, errors.New("devicelogin: API deps incomplete")
 	}
 	return &API{d: d}, nil
@@ -59,6 +67,9 @@ type view struct {
 	// Workspace is false where there is no workspace to set this for.
 	Workspace bool `json:"workspace"`
 	CanEdit   bool `json:"can_edit"`
+	// Directory is false where nobody signs in with LDAP or TACACS+, so the
+	// Correlix sign-in cannot be chosen.
+	Directory bool `json:"directory"`
 }
 
 // ServeHTTP implements the route.
@@ -103,9 +114,18 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			a.d.WriteError(w, http.StatusBadRequest, ErrInvalid)
 			return
 		}
-		if in.Mode == ModeSession && !a.d.Encrypted(r) {
+		if (in.Mode == ModeSession || in.Mode == ModeCorrelix) && !a.d.Encrypted(r) {
 			a.d.WriteError(w, http.StatusBadRequest, ErrNeedsHTTPS)
 			return
+		}
+		if in.Mode == ModeCorrelix {
+			if !a.d.Directory() {
+				a.d.WriteError(w, http.StatusBadRequest, ErrNoDirectory)
+				return
+			}
+			if !a.d.Elevated(w, r) {
+				return
+			}
 		}
 		var err error
 		set, err = a.d.Store.Set(p.Tenant, in.Mode, in.CaptureAccount, p.Subject)
@@ -126,7 +146,7 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		a.d.Audit(r, p.Tenant, "device_signin_set", map[string]any{"changes": changes})
 	}
-	a.d.WriteJSON(w, http.StatusOK, view{Settings: set, Workspace: workspace, CanEdit: workspace && p.CanWrite})
+	a.d.WriteJSON(w, http.StatusOK, view{Settings: set, Workspace: workspace, CanEdit: workspace && p.CanWrite, Directory: a.d.Directory()})
 }
 
 // fail logs the cause and answers without it (§8).

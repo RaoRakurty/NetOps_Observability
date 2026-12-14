@@ -99,7 +99,7 @@ func TestMigrationCensusReachesMetrics(t *testing.T) {
 	rec := httptest.NewRecorder()
 	r := httptest.NewRequest(http.MethodPost, "/api/auth/ldap/login", nil)
 	s.completeFederatedLogin(rec, r, ldapAssertion(migrationDoorLDAP,
-		&ldapIdentity{DN: "cn=clash,ou=people,dc=example,dc=com"}, "clash", RoleReadOnly))
+		&ldapIdentity{DN: "cn=clash,ou=people,dc=example,dc=com"}, "clash", RoleReadOnly), loginRequest{})
 	if rec.Code != http.StatusOK {
 		t.Fatalf("provision the holder: %d (%s)", rec.Code, rec.Body.String())
 	}
@@ -152,7 +152,7 @@ func TestMigrationCensusReachesMetrics(t *testing.T) {
 	// anyone asking.
 	rec = httptest.NewRecorder()
 	s.completeFederatedLogin(rec, httptest.NewRequest(http.MethodPost, "/api/auth/sso/callback", nil),
-		oidcLegacyAssertion("kc-sub-oidc-1", "oidc-1"))
+		oidcLegacyAssertion("kc-sub-oidc-1", "oidc-1"), loginRequest{})
 	if rec.Code != http.StatusOK {
 		t.Fatalf("the legacy oidc sign-in: %d (%s)", rec.Code, rec.Body.String())
 	}
@@ -230,7 +230,7 @@ func TestIdentityStateFilters(t *testing.T) {
 	rec := httptest.NewRecorder()
 	r := httptest.NewRequest(http.MethodPost, "/api/auth/ldap/login", nil)
 	s.completeFederatedLogin(rec, r, ldapAssertion(migrationDoorLDAP,
-		&ldapIdentity{DN: "cn=taken"}, "taken", RoleReadOnly))
+		&ldapIdentity{DN: "cn=taken"}, "taken", RoleReadOnly), loginRequest{})
 	if rec.Code != http.StatusOK {
 		t.Fatalf("holder: %d", rec.Code)
 	}

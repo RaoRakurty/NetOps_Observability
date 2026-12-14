@@ -94,6 +94,7 @@ type Credential struct {
 	Password   string
 	PrivateKey string
 	Passphrase string
+	OnlyKey    string // see devicessh.Credentials
 }
 
 // LoginRefused reports that the device rejected the login. Every command signs in
@@ -245,7 +246,7 @@ func (g *SSHGateway) connect(ctx context.Context, dev Device) (*devicessh.Conn, 
 		Address: dev.Address,
 		Creds: &devicessh.Credentials{
 			Username: cred.Username, Password: cred.Password,
-			PrivateKey: cred.PrivateKey, Passphrase: cred.Passphrase, Port: port,
+			PrivateKey: cred.PrivateKey, Passphrase: cred.Passphrase, Port: port, OnlyKey: cred.OnlyKey,
 		},
 		HostKeys:    g.HostKeys(dev),
 		DialTimeout: timeout,

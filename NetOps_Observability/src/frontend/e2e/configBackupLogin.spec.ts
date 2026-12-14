@@ -151,4 +151,24 @@ for (const theme of ["indigo", "light"]) {
     await expect(card.getByText("2 to confirm")).toBeVisible();
     expect(sent).toEqual([{ devices: [{ id: "d2", fingerprint: fp("b") }] }]);
   });
+
+  test(`a workspace uses the Correlix sign-in on its devices (${theme})`, async ({ page }) => {
+    await mockApi(page, []);
+    await page.addInitScript((t) => localStorage.setItem("netops.theme", t), theme);
+    let signin = { mode: "ask", capture_account: "capture", workspace: true, can_edit: true, directory: true };
+    await page.route(/\/api\/config\/(device-signin|capture-login)$/, async (route) => {
+      if (route.request().method() === "PUT") signin = { ...signin, ...(route.request().postDataJSON() as object) };
+      const isSignin = route.request().url().endsWith("device-signin");
+      await route.fulfill({ contentType: "application/json",
+        body: JSON.stringify(isSignin ? signin : { scope: "tenant", login: { configured: false }, effective: "none", can_edit: true, where: "" }) });
+    });
+    await page.goto("/#/admin/discovery/logins");
+    const card = page.getByTestId("device-signin");
+    await card.getByRole("radio", { name: /^Use the Correlix sign-in/ }).click({ timeout: 60_000 });
+    await expect(card.getByText("People sign in to their devices with the password of their Correlix sign-in.")).toBeVisible();
+    if (process.env.PW_SHOTS) {
+      await card.scrollIntoViewIfNeeded();
+      await card.screenshot({ path: `e2e/_shots/correlix-signin-${theme}.png` });
+    }
+  });
 }

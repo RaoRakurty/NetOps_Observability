@@ -54,7 +54,7 @@ func (s *server) handleTACACSLogin(w http.ResponseWriter, r *http.Request) {
 	// that accepted it is in the key: the same `admin` accepted by two different
 	// TACACS+ servers is two principals, not one. H1: refuses outright when the
 	// tuple would reach a LOCALLY-managed account.
-	s.completeFederatedLogin(w, r, tacacsAssertion(t, req.Username))
+	s.completeFederatedLogin(w, r, tacacsAssertion(t, req.Username), req)
 }
 
 // tacacsAssertion is the TACACS+ door. The login name is the only subject that

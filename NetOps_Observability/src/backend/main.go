@@ -809,7 +809,8 @@ type server struct {
 	// deviceKeys: which saved SSH keys a workspace's administrator confirmed.
 	deviceKeys    *devicekeys.Store
 	deviceKeysAPI *devicekeys.API
-	// heldLogins keeps a login typed once per session, in memory only.
+	// heldLogins keeps a login typed once per session, or the password of a
+	// Correlix sign-in where the workspace uses it on its devices. Memory only.
 	heldLogins *devicelogin.Holder
 	// configSync runs the read-only sync check (is the running config the
 	// golden one?) on its own cadence, independent of the backup schedule (owner
@@ -8623,6 +8624,11 @@ func (s *server) buildDeviceSignIn() error {
 	}
 	settingsAPI, err := devicelogin.NewAPI(devicelogin.APIDeps{
 		Store: settings, Authz: s.deviceSignInAuthz, Encrypted: browserEncrypted, Audit: s.configAudit,
+		Directory: s.directorySignIn,
+		Elevated: func(w http.ResponseWriter, r *http.Request) bool {
+			_, ok := s.requireElevated(w, r)
+			return ok
+		},
 		WriteJSON: writeJSON, WriteError: writeError, LogError: logErr,
 	})
 	if err != nil {
@@ -8700,9 +8706,9 @@ func (c savedCaptureLogin) store(dev pcap.Device) (*configstore.LoginStore, erro
 
 // Name implements pcap.SavedLogin.
 func (c savedCaptureLogin) Name(p pcap.Principal, dev pcap.Device) (string, string, bool) {
-	if c.s.heldLogins != nil {
-		if name, ok := c.s.heldLogins.Username(c.who(p, dev), dev.ID); ok {
-			return name, pcap.LoginSession, true
+	if who := c.who(p, dev); c.s.heldLogins != nil {
+		if name, ok := c.s.heldLoginName(who, dev.ID); ok {
+			return name, heldSource(who), true
 		}
 	}
 	store, err := c.store(dev)
@@ -8719,7 +8725,7 @@ func (c savedCaptureLogin) Name(p pcap.Principal, dev pcap.Device) (string, stri
 }
 
 func (c savedCaptureLogin) who(p pcap.Principal, dev pcap.Device) devicelogin.Who {
-	return devicelogin.Who{Session: p.Session, User: p.Subject, Tenant: normTenant(dev.TenantID)}
+	return c.s.heldFor(p.Session, p.Subject, dev.TenantID)
 }
 
 // Keeps implements pcap.SavedLogin.
@@ -8734,10 +8740,9 @@ func (c savedCaptureLogin) SignedIn(p pcap.Principal, dev pcap.Device, l pcap.Cr
 
 // Open implements pcap.SavedLogin.
 func (c savedCaptureLogin) Open(p pcap.Principal, dev pcap.Device) (pcap.Credential, string, bool, error) {
-	if c.s.heldLogins != nil {
-		if l, ok := c.s.heldLogins.Use(c.who(p, dev), dev.ID); ok {
-			return pcap.Credential(l), pcap.LoginSession, true, nil
-		}
+	who := c.who(p, dev)
+	if l, ok := c.s.heldLogin(who, dev.ID); ok {
+		return pcap.Credential(l), heldSource(who), true, nil
 	}
 	store, err := c.store(dev)
 	if err != nil || store == nil {

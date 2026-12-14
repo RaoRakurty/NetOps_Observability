@@ -242,7 +242,7 @@ func TestAVerificationSkipsADeviceThatRejectedTheHeldLogin(t *testing.T) {
 	}
 	f.s.heldLogins.Refused(who, "dev-b")
 	lease := &devicelogin.Lease{Login: devicelogin.Login{Username: "noc", Password: "x"}, Source: "session",
-		Offered: func(device string) bool { _, ok := f.s.heldLogins.Username(who, device); return ok }}
+		For: func(device string) (devicelogin.Login, bool) { return f.s.heldLogin(who, device) }}
 	targets := []verify.Target{
 		{Device: models.Device{ID: "dev-a", Vendor: "cisco", TenantID: "acme"}},
 		{Device: models.Device{ID: "dev-b", Vendor: "cisco", TenantID: "acme"}},

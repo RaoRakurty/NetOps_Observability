@@ -4647,7 +4647,7 @@ export type BackupLoginInput = {
 };
 
 /** How a workspace's people sign in to devices: GET/PUT /api/config/device-signin. */
-export type DeviceSignInMode = "ask" | "session" | "saved";
+export type DeviceSignInMode = "ask" | "session" | "correlix" | "saved";
 /** The saved account captures use: a separate one, or the workspace's device login. */
 export type CaptureAccount = "capture" | "device";
 /** Where a device's saved SSH key stands: none saved, not confirmed, confirmed once but changed since, confirmed. */
@@ -4669,6 +4669,8 @@ export type DeviceSignInView = {
   /** false in the platform views: there is no workspace to set it for. */
   workspace: boolean;
   can_edit: boolean;
+  /** Somebody can sign in to Correlix with LDAP or TACACS+; the Correlix sign-in needs it. */
+  directory?: boolean;
 };
 
 /** GET/DELETE /api/devices/{id}/device-login: about the caller's own session. */
@@ -4676,6 +4678,10 @@ export type DeviceLoginState = {
   /** A login typed now is kept in memory until the user signs out. */
   once_per_session: boolean;
   username?: string;
+  /** `username` is the person's Correlix sign-in, not a login they typed. */
+  correlix?: boolean;
+  /** Why their Correlix sign-in is not used on this device. */
+  reason?: string;
 };
 
 export type ConfigDriftPage = {
@@ -4777,8 +4783,8 @@ export type PcapCapability = {
   format?: PcapFormat;
   /** The saved account a capture uses when the user types no login. */
   saved_login?: string;
-  /** Whose login that is: a saved account, or the one typed earlier this session. */
-  login_source?: "saved" | "session";
+  /** Whose login that is: a saved account, the one typed earlier this session, or the Correlix sign-in. */
+  login_source?: "saved" | "session" | "correlix";
   /** A login typed now is kept in memory until the user signs out. */
   login_kept?: boolean;
   /** Every platform that can capture, by label. */

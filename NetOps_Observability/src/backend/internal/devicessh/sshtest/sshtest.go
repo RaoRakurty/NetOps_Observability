@@ -47,6 +47,7 @@ type Server struct {
 	cols, rows uint32
 	resizes    int
 	sessions   int
+	offered    int
 }
 
 // Start listens on a random loopback port. Close it when done.
@@ -106,6 +107,13 @@ func (s *Server) Sessions() int {
 	return s.sessions
 }
 
+// Offered is how many passwords the device was given, right or wrong.
+func (s *Server) Offered() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.offered
+}
+
 func (s *Server) accept() {
 	for {
 		c, err := s.ln.Accept()
@@ -119,6 +127,9 @@ func (s *Server) accept() {
 func (s *Server) handle(conn net.Conn) {
 	defer conn.Close()
 	check := func(pw string) (*ssh.Permissions, error) {
+		s.mu.Lock()
+		s.offered++
+		s.mu.Unlock()
 		if pw == s.Password {
 			return &ssh.Permissions{}, nil
 		}

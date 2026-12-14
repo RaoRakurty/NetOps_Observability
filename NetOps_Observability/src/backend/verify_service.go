@@ -230,11 +230,12 @@ func lendVerifyLogin(targets []verify.Target, cc verify.CaseContext, ask verifyL
 				return nil, err
 			}
 		}
-		if own != owner || !lease.May(t.Device.ID) {
+		login, ok := lease.LoginFor(t.Device.ID)
+		if own != owner || !ok {
 			continue
 		}
-		t.SSH = &verify.SSHCred{User: lease.Login.Username, Password: lease.Login.Password, PrivateKey: lease.Login.PrivateKey,
-			Passphrase: lease.Login.Passphrase, Port: envInt(configstore.EnvSSHPort, 22), SignIn: lease.Try}
+		t.SSH = &verify.SSHCred{User: login.Username, Password: login.Password, PrivateKey: login.PrivateKey,
+			Passphrase: login.Passphrase, OnlyKey: login.OnlyKey, Port: envInt(configstore.EnvSSHPort, 22), SignIn: lease.Try}
 	}
 	if lease == nil {
 		return nil, nil

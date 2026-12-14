@@ -188,7 +188,7 @@ func TestCompleteFederatedLoginRefusesLocalAccount(t *testing.T) {
 	// handle must not reach the local account.
 	local := ldapAssertion(ldapConfig{Host: "dir.example.com", DefaultTenant: TenantGlobal},
 		nil, "admin", RoleSuperAdmin)
-	s.completeFederatedLogin(rec, r, local)
+	s.completeFederatedLogin(rec, r, local, loginRequest{})
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("an LDAP subject that merely looks like a local login handle: status %d (%s), want 200 in its OWN account", rec.Code, rec.Body.String())
@@ -204,7 +204,7 @@ func TestCompleteFederatedLoginRefusesLocalAccount(t *testing.T) {
 	// LOCAL namespace itself is refused 403 rather than resolved.
 	rec3 := httptest.NewRecorder()
 	s.completeFederatedLogin(rec3, r, users.Assertion{Identity: users.Identity{
-		Issuer: users.LocalIssuer, Subject: "admin", Protocol: users.ProtocolLDAP}})
+		Issuer: users.LocalIssuer, Subject: "admin", Protocol: users.ProtocolLDAP}}, loginRequest{})
 	if rec3.Code != http.StatusForbidden {
 		t.Fatalf("an assertion naming the local namespace: status %d (%s), want 403", rec3.Code, rec3.Body.String())
 	}
@@ -213,7 +213,7 @@ func TestCompleteFederatedLoginRefusesLocalAccount(t *testing.T) {
 	s.completeFederatedLogin(rec2, r, ldapAssertion(
 		ldapConfig{Host: "dir.example.com", DefaultTenant: TenantGlobal},
 		&ldapIdentity{DN: "cn=ldap-only-user,dc=example,dc=com", DisplayName: "LDAP User"},
-		"ldap-only-user", RoleReadOnly))
+		"ldap-only-user", RoleReadOnly), loginRequest{})
 	if rec2.Code != http.StatusOK {
 		t.Fatalf("fresh federated login: status %d (%s), want 200", rec2.Code, rec2.Body.String())
 	}

@@ -17,6 +17,11 @@ import { DeviceAccountForm } from "./DeviceAccountForm";
 /** Which account a capture uses now, and whether that is what was chosen. */
 export function captureSummary(v: DeviceSignInView, capture: BackupLoginView | null, device: BackupLoginView | null): { ok: boolean; text: string } {
   if (v.mode === "session") return { ok: true, text: "Connect and packet capture ask once, until the person signs out." };
+  if (v.mode === "correlix") {
+    return v.directory
+      ? { ok: true, text: "People sign in to their devices with the password of their Correlix sign-in." }
+      : { ok: false, text: "Nobody can sign in to Correlix with AD, LDAP or TACACS+ now, so people are asked." };
+  }
   if (v.mode !== "saved") return { ok: true, text: "Packet capture asks for the person's own device login." };
   const from = v.capture_account === "device" ? device : capture;
   if (from?.scope === "tenant" && from.login.configured) {
@@ -29,6 +34,8 @@ export function captureSummary(v: DeviceSignInView, capture: BackupLoginView | n
       : "No account is saved yet, so packet capture still asks.",
   };
 }
+
+const CHIP: Partial<Record<DeviceSignInMode, string>> = { session: "Asks once", correlix: "Correlix sign-in" };
 
 function Choice({ name, checked, disabled, onPick, title, children }: {
   name: string; checked: boolean; disabled: boolean; onPick: () => void; title: string; children?: string;
@@ -101,7 +108,7 @@ export default function DeviceSignIn() {
     <section aria-labelledby="signin-h" style={{ fontSize: 14 }} data-testid="device-signin">
       {heading}
       <p style={{ display: "flex", alignItems: "center", gap: 10, margin: "4px 0 10px" }}>
-        <StatusChip kind={summary.ok ? "ok" : "warn"} label={saved ? (summary.ok ? "Saved account" : "Account needed") : view.mode === "session" ? "Asks once" : "Asks each time"} />
+        <StatusChip kind={summary.ok ? "ok" : "warn"} label={saved ? (summary.ok ? "Saved account" : "Account needed") : CHIP[view.mode] ?? "Asks each time"} />
         <span>{summary.text}</span>
       </p>
       <div role="radiogroup" aria-labelledby="signin-h" className="signin-choices">
@@ -110,6 +117,11 @@ export default function DeviceSignIn() {
         </Choice>
         <Choice name="signin-mode" checked={view.mode === "session"} disabled={locked} onPick={() => choose("session", view.capture_account)} title="Ask once per session">
           Correlix keeps the login in memory until the person signs out, for this workspace's devices only. It is never stored. Needs HTTPS.
+        </Choice>
+        <Choice name="signin-mode" checked={view.mode === "correlix"} disabled={locked || !view.directory} onPick={() => choose("correlix", view.capture_account)} title="Use the Correlix sign-in">
+          {view.directory
+            ? "People who sign in to Correlix with AD, LDAP or TACACS+ use that password on this workspace's devices, once the device's fingerprint below is confirmed. Anyone else is asked. Needs HTTPS."
+            : "Needs people to sign in to Correlix with AD, LDAP or TACACS+."}
         </Choice>
         <Choice name="signin-mode" checked={saved} disabled={locked} onPick={() => choose("saved", view.capture_account)} title="Use a saved account for packet capture">
           Everyone with infrastructure write access can capture without a device login. The device's log names the account; the audit log names the person. Connect still asks.

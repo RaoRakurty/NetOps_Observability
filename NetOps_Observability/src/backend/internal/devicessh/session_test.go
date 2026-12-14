@@ -453,12 +453,12 @@ func TestThePasswordIsGivenToPasswordPromptsOnly(t *testing.T) {
 		"a new password":       {"Enter new password: ", false, false},
 		"the same one again":   {"Retype password: ", false, false},
 	} {
-		ans, err := answerPrompts("pw")("", "", []string{tc.prompt}, []bool{tc.echo})
+		ans, err := answerPrompts("pw", maxPromptAnswers)("", "", []string{tc.prompt}, []bool{tc.echo})
 		if tc.ok != (err == nil && len(ans) == 1 && ans[0] == "pw") || (!tc.ok && !errors.Is(err, ErrUnexpectedPrompt)) {
 			t.Errorf("%s: %q, %v", name, ans, err)
 		}
 	}
-	ask := answerPrompts("pw")
+	ask := answerPrompts("pw", maxPromptAnswers)
 	for i := range maxPromptAnswers + 1 {
 		if _, err := ask("", "", []string{"Password: "}, []bool{false}); (err == nil) != (i < maxPromptAnswers) {
 			t.Errorf("answer %d: %v", i+1, err)

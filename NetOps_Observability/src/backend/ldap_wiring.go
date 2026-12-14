@@ -107,7 +107,7 @@ func (s *server) handleLDAPLogin(w http.ResponseWriter, r *http.Request) {
 	// hand out the same login names, and a login name is never an identity on its
 	// own. H1: refuses outright when the tuple would reach a LOCALLY-managed
 	// account.
-	s.completeFederatedLogin(w, r, ldapAssertion(cfg, id, req.Username, role))
+	s.completeFederatedLogin(w, r, ldapAssertion(cfg, id, req.Username, role), req)
 }
 
 // ldapDirectoryIssuer is the issuer namespace of the configured directory:

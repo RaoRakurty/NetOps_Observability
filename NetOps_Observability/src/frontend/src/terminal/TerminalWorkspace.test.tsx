@@ -126,6 +126,23 @@ describe("TerminalWorkspace — a login typed earlier in the session", () => {
     expect(screen.getByText("Kept in memory until you sign out. Never stored.")).toBeTruthy();
   });
 
+  it("uses the Correlix sign-in, and another login once without giving it up", async () => {
+    const forgetLogin = vi.fn(async () => ({ once_per_session: false }));
+    render(<TerminalWorkspace request={request} onClose={vi.fn()}
+      deps={{ ...deps, keptLogin: async () => ({ once_per_session: false, username: "anna", correlix: true }), forgetLogin }} />);
+    expect((await screen.findByTestId("terminal-kept-login")).textContent).toContain("Signs in as anna, your Correlix sign-in.");
+    fireEvent.click(screen.getByRole("button", { name: "Use another login" }));
+    expect(screen.getByLabelText("Username")).toBeTruthy();
+    expect(forgetLogin).not.toHaveBeenCalled();
+  });
+
+  it("says why the Correlix sign-in is not used", async () => {
+    render(<TerminalWorkspace request={request} onClose={vi.fn()}
+      deps={{ ...deps, keptLogin: async () => ({ once_per_session: false, reason: "an administrator has not confirmed this device's fingerprint" }) }} />);
+    expect(await screen.findByText("An administrator has not confirmed this device's fingerprint.")).toBeTruthy();
+    expect(screen.getByLabelText("Username")).toBeTruthy();
+  });
+
   it("asks when that cannot be looked up", async () => {
     render(<TerminalWorkspace request={request} onClose={vi.fn()} deps={{ ...deps, keptLogin: async () => { throw new Error("503"); } }} />);
     expect(await screen.findByLabelText("Username")).toBeTruthy();

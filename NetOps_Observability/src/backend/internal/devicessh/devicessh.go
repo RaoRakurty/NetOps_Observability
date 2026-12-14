@@ -124,6 +124,10 @@ type Credentials struct {
 	Port       int    `json:"port,omitempty"`
 	Cols       int    `json:"cols,omitempty"`
 	Rows       int    `json:"rows,omitempty"`
+	// OnlyKey is the one host-key fingerprint this login may be sent to: set for a
+	// person's directory password, which no unconfirmed device may ever receive.
+	// Such a login is also given once per connection. Never read from a request.
+	OnlyKey string `json:"-"`
 }
 
 // ErrNoUsername / ErrNoSecret / ErrCredentialTooLarge are the validation

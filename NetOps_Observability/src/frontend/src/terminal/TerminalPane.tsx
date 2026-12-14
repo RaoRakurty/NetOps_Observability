@@ -12,6 +12,8 @@ import type { Credentials, KeptLogin, SessionDeps, TerminalSession } from "./ses
 export interface PaneDevice { id: string; name: string; address: string }
 
 /** The sign-in card. Credentials go to the session's memory only. */
+const sentence = (s: string) => `${s.charAt(0).toUpperCase()}${s.slice(1)}.`;
+
 function ConnectCard({ device, defaultUser, kept, onForget, onConnect, busy, error }: {
   device: PaneDevice; defaultUser: string; kept: KeptLogin; onForget: () => void;
   onConnect: (c: Credentials) => void; busy: boolean; error: string | null;
@@ -38,13 +40,14 @@ function ConnectCard({ device, defaultUser, kept, onForget, onConnect, busy, err
       </div>
       {useSession ? (
         <div className="ct-connect-row">
-          <p className="ct-kept" data-testid="terminal-kept-login">Signs in as <strong>{kept.username}</strong>, the login you typed earlier.</p>
+          <p className="ct-kept" data-testid="terminal-kept-login">Signs in as <strong>{kept.username}</strong>, {kept.correlix ? "your Correlix sign-in." : "the login you typed earlier."}</p>
           <label className="ct-field ct-field-port">
             <span>Port</span>
             <input type="number" min={1} max={65535} value={port} onChange={(e) => setPort(Number(e.target.value) || 22)} />
           </label>
         </div>
       ) : (<>
+      {kept.reason && <p className="ct-kept" role="note">{sentence(kept.reason)}</p>}
       <div className="ct-connect-row">
         <label className="ct-field">
           <span>Username</span>
@@ -117,6 +120,7 @@ export default function TerminalPane({ session, device, deps, active, defaultUse
   }, [deps, device.id, started]);
   const forget = () => {
     setKept((k) => ({ once_per_session: !!k?.once_per_session }));
+    if (kept?.correlix) return; // it stays the choice for the next connection
     void deps.forgetLogin?.(device.id).catch(() => undefined); // typing a new one replaces it anyway
   };
   // A kept login that failed is not simply sent again: the device may have

@@ -60,6 +60,7 @@ import (
 	"netops/backend/internal/pcap"
 	"netops/backend/internal/platformdb"
 	"netops/backend/internal/protocoldiag"
+	"netops/backend/internal/users"
 	"netops/backend/internal/ws"
 	"netops/backend/internal/wsticket"
 	"netops/backend/models"
@@ -358,8 +359,109 @@ func (s *server) deviceLoginWho(r *http.Request, owner string) devicelogin.Who {
 	if !ok || !browserEncrypted(r) {
 		return devicelogin.Who{}
 	}
-	return devicelogin.Who{Session: claims.Sid, User: claims.Sub, Tenant: normTenant(owner)}
+	return s.heldFor(claims.Sid, claims.Sub, owner)
 }
+
+// heldFor names the one login a session may use on a workspace's devices: the
+// one the person typed or, where that workspace chose so, their Correlix sign-in.
+func (s *server) heldFor(session, user, owner string) devicelogin.Who {
+	who := devicelogin.Who{Session: session, User: user, Tenant: normTenant(owner)}
+	if s.deviceSignIn == nil || who.Tenant == "" {
+		return who
+	}
+	if set, err := s.deviceSignIn.Get(who.Tenant); err == nil && set.Mode == devicelogin.ModeCorrelix {
+		who.Kind = devicelogin.KindCorrelix
+	}
+	return who // an unreadable setting is logged, and refused, by deviceLoginAlive
+}
+
+// heldSource is login_source in the audit record for a held login.
+func heldSource(who devicelogin.Who) string {
+	if who.Kind == devicelogin.KindCorrelix {
+		return pcap.LoginCorrelix
+	}
+	return pcap.LoginSession
+}
+
+// directorySignIn reports whether people can sign in to Correlix with a password
+// that devices may know too. A one-time code or a local password never is one.
+func (s *server) directorySignIn() bool {
+	return (s.ldap != nil && s.ldap.effective().Enabled) || (s.tacacs != nil && s.tacacs.effective().client().Enabled())
+}
+
+// holdSignIn keeps the password a directory has just accepted, where the person's
+// OWN workspace uses the Correlix sign-in on its devices. Their workspace comes
+// from the stored account, so somebody who can open several workspaces is asked
+// on the devices of the others.
+func (s *server) holdSignIn(r *http.Request, user User, session string, typed loginRequest) {
+	if s.heldLogins == nil || !browserEncrypted(r) {
+		return
+	}
+	who := devicelogin.Who{Session: session, User: user.ID, Tenant: normTenant(user.TenantID), Kind: devicelogin.KindCorrelix}
+	s.heldLogins.Hold(who, devicelogin.Login{Username: typed.Username, Password: typed.Password})
+}
+
+// confirmedKey is the fingerprint an administrator confirmed for a workspace's
+// device, if it is still the saved one; "" otherwise.
+func (s *server) confirmedKey(tenant, device string) string {
+	dev, found := s.discovery.Get(device)
+	if !found || tenant == "" || deviceTenant(dev) != tenant || s.deviceKeys == nil || s.sshHosts == nil || s.sshHosts.unreadable() != nil {
+		return ""
+	}
+	confirmed, err := s.deviceKeys.All(tenant)
+	if err != nil {
+		logError("device.login", "the confirmed device keys could not be read; the Correlix sign-in is not used", map[string]any{"error": err.Error()})
+		return ""
+	}
+	fp := s.sshHosts.pinned(tenant, dev.Address)
+	if devicekeys.State(fp, confirmed[dev.Address]) != devicekeys.StateConfirmed {
+		return ""
+	}
+	return fp
+}
+
+// heldLogin returns the held login for a device. The Correlix sign-in comes bound
+// to the confirmed fingerprint: a device that shows another one never gets it.
+func (s *server) heldLogin(who devicelogin.Who, device string) (l devicelogin.Login, ok bool) {
+	if s.heldLogins == nil {
+		return l, false
+	}
+	key := ""
+	if who.Kind == devicelogin.KindCorrelix {
+		if key = s.confirmedKey(who.Tenant, device); key == "" {
+			return l, false
+		}
+	}
+	if l, ok = s.heldLogins.Use(who, device); ok {
+		l.OnlyKey = key
+	}
+	return l, ok
+}
+
+// heldLoginName is heldLogin for a screen: the username only.
+func (s *server) heldLoginName(who devicelogin.Who, device string) (string, bool) {
+	if s.heldLogins == nil || (who.Kind == devicelogin.KindCorrelix && s.confirmedKey(who.Tenant, device) == "") {
+		return "", false
+	}
+	return s.heldLogins.Username(who, device)
+}
+
+// whyAsked is what the person is told when they have to type a device login.
+func (s *server) whyAsked(who devicelogin.Who, device string) error {
+	switch {
+	case who.Kind != devicelogin.KindCorrelix:
+		return errLoginNeeded
+	case s.confirmedKey(who.Tenant, device) == "":
+		return errKeyUnconfirmed
+	}
+	return errSignInUnusable
+}
+
+// The reasons a Correlix sign-in is not used on a device.
+var (
+	errKeyUnconfirmed = errors.New("an administrator has not confirmed this device's fingerprint, so your Correlix sign-in is not used; enter your login for this device")
+	errSignInUnusable = errors.New("your Correlix sign-in cannot be used on this device; enter your login for it")
+)
 
 // deviceLoginAlive is asked on every use: the session is open and within its time
 // limits, the account is enabled, and the workspace still asks once per session.
@@ -371,32 +473,38 @@ func (s *server) deviceLoginAlive(who devicelogin.Who) bool {
 	if !ok || sess.UserID != who.User || !sess.Open(time.Now()) {
 		return false
 	}
-	if u, ok := s.users.Get(who.User); !ok || u.Status == "disabled" {
+	u, ok := s.users.Get(who.User)
+	if !ok || u.Status == "disabled" {
 		return false
+	}
+	want := devicelogin.ModeSession
+	if who.Kind == devicelogin.KindCorrelix {
+		want = devicelogin.ModeCorrelix
+		// Their own workspace only, and still the directory's account.
+		if normTenant(u.TenantID) != who.Tenant || (u.AuthSource != users.ProtocolLDAP && u.AuthSource != users.ProtocolTACACS) {
+			return false
+		}
 	}
 	set, err := s.deviceSignIn.Get(who.Tenant)
 	if err != nil {
 		logError("device.login", "the device sign-in setting could not be read; held logins are dropped", map[string]any{"error": err.Error()})
 	}
-	return err == nil && set.Mode == devicelogin.ModeSession
+	return err == nil && set.Mode == want
 }
 
 // deviceLoginKept reports whether a login typed now would be held.
 func (s *server) deviceLoginKept(who devicelogin.Who) bool {
-	return who.Session != "" && who.Tenant != "" && s.deviceLoginAlive(who)
+	return who.Kind == devicelogin.KindTyped && who.Session != "" && who.Tenant != "" && s.deviceLoginAlive(who)
 }
 
 // fillSessionLogin puts the held login into creds.
 func (s *server) fillSessionLogin(who devicelogin.Who, device string, creds *devicessh.Credentials) (source string, err error) {
-	if s.heldLogins == nil {
-		return "", errLoginNeeded
-	}
-	l, ok := s.heldLogins.Use(who, device)
+	l, ok := s.heldLogin(who, device)
 	if !ok {
-		return "", errLoginNeeded
+		return "", s.whyAsked(who, device)
 	}
-	creds.Username, creds.Password, creds.PrivateKey, creds.Passphrase = l.Username, l.Password, l.PrivateKey, l.Passphrase
-	return pcap.LoginSession, nil
+	creds.Username, creds.Password, creds.PrivateKey, creds.Passphrase, creds.OnlyKey = l.Username, l.Password, l.PrivateKey, l.Passphrase, l.OnlyKey
+	return heldSource(who), nil
 }
 
 // deviceLoginAnswered learns from how a device answered a login: one it accepted
@@ -406,12 +514,13 @@ func (s *server) deviceLoginAnswered(who devicelogin.Who, device string, l devic
 	if s.heldLogins == nil {
 		return
 	}
+	held := source == pcap.LoginSession || source == pcap.LoginCorrelix
 	switch {
-	case err == nil && source == pcap.LoginTyped:
+	case err == nil && source == pcap.LoginTyped && who.Kind == devicelogin.KindTyped:
 		s.heldLogins.Hold(who, l)
-	case err == nil && source == pcap.LoginSession:
+	case err == nil && held:
 		s.heldLogins.Accepted(who)
-	case source == pcap.LoginSession && (errors.Is(err, pcap.ErrLoginRefused) || devicessh.SignInResult(err) == devicessh.SignInRefused):
+	case held && (errors.Is(err, pcap.ErrLoginRefused) || devicessh.SignInResult(err) == devicessh.SignInRefused):
 		s.heldLogins.Refused(who, device)
 	}
 }
@@ -439,24 +548,21 @@ func (s *server) jobLogin(w http.ResponseWriter, r *http.Request, owner, device 
 			return nil, true
 		}
 		held := false
-		if s.heldLogins != nil {
-			login, held = s.heldLogins.Use(who, device)
-		}
-		if !held {
+		if login, held = s.heldLogin(who, device); !held {
 			w.Header().Set("Cache-Control", "no-store")
-			writeJSON(w, http.StatusConflict, map[string]any{"error": errLoginNeeded.Error(), "code": codeLoginNeeded,
+			writeJSON(w, http.StatusConflict, map[string]any{"error": s.whyAsked(who, device).Error(), "code": codeLoginNeeded,
 				"login_kept": s.deviceLoginKept(who)})
 			return nil, false
 		}
-		source = pcap.LoginSession
+		source = heldSource(who)
 	}
 	lease = &devicelogin.Lease{
 		Login: login, Source: source,
 		Answered: func(device string, err error) { s.deviceLoginAnswered(who, device, login, source, err) },
 		Refused:  func(err error) bool { return devicessh.SignInResult(err) == devicessh.SignInRefused },
 	}
-	if source == pcap.LoginSession {
-		lease.Offered = func(device string) bool { _, ok := s.heldLogins.Username(who, device); return ok }
+	if source != pcap.LoginTyped {
+		lease.For = func(device string) (devicelogin.Login, bool) { return s.heldLogin(who, device) }
 	}
 	return lease, true
 }
@@ -476,7 +582,7 @@ func (s *server) diagLogin(w http.ResponseWriter, r *http.Request, tenant, devic
 	}
 	l := lease.Login
 	ctx = protocoldiag.WithLogin(r.Context(), protocoldiag.Device{ID: dev.ID, TenantID: tenant},
-		protocoldiag.Credential{Username: l.Username, Password: l.Password, PrivateKey: l.PrivateKey, Passphrase: l.Passphrase},
+		protocoldiag.Credential{Username: l.Username, Password: l.Password, PrivateKey: l.PrivateKey, Passphrase: l.Passphrase, OnlyKey: l.OnlyKey},
 		func(err error) { lease.Answer(dev.ID, err) })
 	return ctx, map[string]any{"device_login": l.Username, "login_source": lease.Source}, true
 }
@@ -485,7 +591,7 @@ const deviceLoginSuffix = "/device-login"
 
 // handleDeviceLogin serves /api/devices/{id}/device-login: GET says whether
 // Connect and a capture on this device can use the login this user typed earlier
-// in this session; DELETE forgets it. It answers about the caller's own session
+// in this session, or their Correlix sign-in; DELETE forgets a typed one. It answers about the caller's own session
 // only, and never with a secret.
 func (s *server) handleDeviceLogin(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet && r.Method != http.MethodDelete {
@@ -508,13 +614,25 @@ func (s *server) handleDeviceLogin(w http.ResponseWriter, r *http.Request) {
 		// OncePerSession: a login typed now is held until the user signs out.
 		OncePerSession bool   `json:"once_per_session"`
 		Username       string `json:"username,omitempty"`
+		// Correlix: Username is the Correlix sign-in of this person. Reason says why
+		// it is not used here, where the workspace chose it.
+		Correlix bool   `json:"correlix,omitempty"`
+		Reason   string `json:"reason,omitempty"`
 	}{}
 	if s.heldLogins != nil {
-		if r.Method == http.MethodDelete {
+		// The Correlix sign-in stays: it was not typed for a device, and typing
+		// another login for one connection must not switch it off until the next
+		// sign-in to Correlix.
+		if r.Method == http.MethodDelete && who.Kind == devicelogin.KindTyped {
 			s.heldLogins.Forget(who)
 		}
 		out.OncePerSession = s.deviceLoginKept(who)
-		out.Username, _ = s.heldLogins.Username(who, dev.ID)
+		out.Username, ok = s.heldLoginName(who, dev.ID)
+		if who.Kind == devicelogin.KindCorrelix {
+			if out.Correlix = ok; !ok {
+				out.Reason = s.whyAsked(who, dev.ID).Error()
+			}
+		}
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, out)

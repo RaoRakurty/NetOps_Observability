@@ -146,9 +146,37 @@ func authMethods(c *Credentials) ([]ssh.AuthMethod, error) {
 		// server's advertised list, and many network devices (Arista EOS, Cisco,
 		// Juniper, …) accept ONLY keyboard-interactive — offering password alone
 		// leaves "none" the only attempted method ("no supported methods remain").
-		auth = append(auth, ssh.Password(pw), ssh.KeyboardInteractive(answerPrompts(pw)))
+		if c.OnlyKey != "" {
+			return append(auth, once(pw)...), nil
+		}
+		auth = append(auth, ssh.Password(pw), ssh.KeyboardInteractive(answerPrompts(pw, maxPromptAnswers)))
 	}
 	return auth, nil
+}
+
+// once offers a password a single time, whichever way the device asks first: a
+// second offer of a directory password would count as a second failed sign-in.
+func once(pw string) []ssh.AuthMethod {
+	given := false
+	answer := answerPrompts(pw, 1)
+	return []ssh.AuthMethod{
+		ssh.PasswordCallback(func() (string, error) {
+			if given {
+				return "", ErrUnexpectedPrompt
+			}
+			given = true
+			return pw, nil
+		}),
+		ssh.KeyboardInteractive(func(name, instruction string, questions []string, echos []bool) ([]string, error) {
+			if len(questions) > 0 {
+				if given {
+					return nil, ErrUnexpectedPrompt
+				}
+				given = true
+			}
+			return answer(name, instruction, questions, echos)
+		}),
+	}
 }
 
 // maxPromptAnswers bounds how often one sign-in gives the password. A device may
@@ -158,7 +186,7 @@ const maxPromptAnswers = 3
 // answerPrompts gives the password to a password prompt and to nothing else. A
 // prompt whose answer the device shows on screen, or that asks for a NEW
 // password, ends the sign-in instead.
-func answerPrompts(pw string) ssh.KeyboardInteractiveChallenge {
+func answerPrompts(pw string, limit int) ssh.KeyboardInteractiveChallenge {
 	given := 0
 	return func(_, _ string, questions []string, echos []bool) ([]string, error) {
 		answers := make([]string, len(questions))
@@ -166,7 +194,7 @@ func answerPrompts(pw string) ssh.KeyboardInteractiveChallenge {
 			q = strings.ToLower(q)
 			shown := echos[i] && !strings.Contains(q, "password")
 			change := strings.Contains(q, "new ") || strings.Contains(q, "retype")
-			if shown || change || given >= maxPromptAnswers {
+			if shown || change || given >= limit {
 				return nil, ErrUnexpectedPrompt
 			}
 			given++
@@ -201,7 +229,7 @@ func Dial(ctx context.Context, p DialParams) (*Session, error) {
 		shellDone: make(chan struct{}),
 		done:      make(chan struct{}),
 	}
-	check := hostKeyCallback(p.Address, p.HostKeys, func(fp string, first bool) {
+	check := hostKeyCallback(p.Address, p.HostKeys, creds.OnlyKey, func(fp string, first bool) {
 		s.hostFP, s.firstSeen = fp, first
 		if p.OnHostKey != nil {
 			p.OnHostKey(fp, first)

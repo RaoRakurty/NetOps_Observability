@@ -41,6 +41,9 @@ var (
 	ErrHostKeyUnverified = errors.New("cannot be verified")
 	// ErrNoHostKeyPolicy: an absent policy is not "trust everything".
 	ErrNoHostKeyPolicy = errors.New("no host-key verification configured — refusing to connect")
+	// ErrKeyNotConfirmed: the login may go to one confirmed key only, and the
+	// device showed another. Nothing was sent.
+	ErrKeyNotConfirmed = errors.New("the device did not show the fingerprint an administrator confirmed, so the password was not sent")
 	// ErrNoAddress: nothing to dial.
 	ErrNoAddress = errors.New("device has no address")
 	// ErrIncompleteLogin: no username, or neither a password nor a key.
@@ -216,7 +219,7 @@ func connectOnce(ctx context.Context, p ConnParams, addr string, auth []ssh.Auth
 	_ = conn.SetDeadline(handshakeBy)                           // best-effort: the watchdog below still applies
 	stop := context.AfterFunc(ctx, func() { _ = conn.Close() }) // best-effort: closing is what unblocks a stuck read
 	var keySeen atomic.Bool                                     // the callback runs on the ssh library's own goroutine
-	check := hostKeyCallback(p.Address, p.HostKeys, p.OnHostKey)
+	check := hostKeyCallback(p.Address, p.HostKeys, p.Creds.OnlyKey, p.OnHostKey)
 	client, err := clientOver(conn, addr, p.Creds.Username, auth, timeout, func(h string, a net.Addr, k ssh.PublicKey) error {
 		keySeen.Store(true)
 		return check(h, a, k)
@@ -462,11 +465,14 @@ func dialTCP(ctx context.Context, dial DialFunc, addr string, timeout time.Durat
 }
 
 // hostKeyCallback is the ONE host-key decision in the product.
-func hostKeyCallback(address string, keys HostKeyPolicy, onKey func(fingerprint string, firstSeen bool)) ssh.HostKeyCallback {
+func hostKeyCallback(address string, keys HostKeyPolicy, only string, onKey func(fingerprint string, firstSeen bool)) ssh.HostKeyCallback {
 	return func(_ string, _ net.Addr, key ssh.PublicKey) error {
 		fp := Fingerprint(key)
 		if err := keys.Unreadable(); err != nil {
 			return fmt.Errorf("host key for %s %w: %w", address, ErrHostKeyUnverified, err)
+		}
+		if only != "" && fp != only { // before Check, which would save a first key
+			return fmt.Errorf("%w: %w (%s)", ErrHostKeyMismatch, ErrKeyNotConfirmed, address)
 		}
 		first, ok := keys.Check(address, fp)
 		if !ok {

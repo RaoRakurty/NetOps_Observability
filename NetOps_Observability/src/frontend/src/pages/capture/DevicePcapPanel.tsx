@@ -184,6 +184,7 @@ export default function DevicePcapPanel({ device, initialInterface = "" }: {
   const [ownLogin, setOwnLogin] = useState(false);
   const savedLogin = capability?.saved_login ?? "";
   const typedEarlier = capability?.login_source === "session";
+  const correlix = capability?.login_source === "correlix";
   const useSaved = savedLogin !== "" && !ownLogin;
   useEffect(() => { setLogin(EMPTY_LOGIN); setOwnLogin(false); }, [device.id]);
 
@@ -588,11 +589,11 @@ export default function DevicePcapPanel({ device, initialInterface = "" }: {
                   <p className="ddp-note pcap-start-row" data-testid="pcap-saved-login">
                     <span>
                       {useSaved
-                        ? <>Signs in as <span className="mono">{savedLogin}</span>, {typedEarlier ? "the login you typed earlier." : "the account saved for captures. The audit log names you."}</>
+                        ? <>Signs in as <span className="mono">{savedLogin}</span>, {typedEarlier ? "the login you typed earlier." : correlix ? "your Correlix sign-in." : "the account saved for captures. The audit log names you."}</>
                         : "Signs in as you."}
                     </span>
                     <button type="button" className="btn" disabled={blocked} onClick={() => setOwnLogin(useSaved)}>
-                      {!useSaved ? (typedEarlier ? "Use the earlier login" : "Use the saved account") : typedEarlier ? "Use another login" : "Use my own login"}
+                      {!useSaved ? (typedEarlier ? "Use the earlier login" : correlix ? "Use my Correlix sign-in" : "Use the saved account") : typedEarlier || correlix ? "Use another login" : "Use my own login"}
                     </button>
                   </p>
                 )}

@@ -50,8 +50,9 @@ type Lease struct {
 	Source string
 	// Answered gets each device's answer (nil: signed in). Optional.
 	Answered func(device string, err error)
-	// Offered is false for a device that already rejected this login. Optional.
-	Offered func(device string) bool
+	// For returns the login for one device of the job, and false where it may not
+	// be used: the device rejected it before, or is not a confirmed one. Optional.
+	For func(device string) (Login, bool)
 	// Refused tells a rejected login from any other failure.
 	Refused func(error) bool
 
@@ -62,8 +63,13 @@ type Lease struct {
 	bad  bool
 }
 
-// May reports whether this login may be tried on a device.
-func (l *Lease) May(device string) bool { return l.Offered == nil || l.Offered(device) }
+// LoginFor returns the login to try on a device; false means none.
+func (l *Lease) LoginFor(device string) (Login, bool) {
+	if l.For == nil {
+		return l.Login, true
+	}
+	return l.For(device)
+}
 
 // Answer passes one device's answer on.
 func (l *Lease) Answer(device string, err error) {

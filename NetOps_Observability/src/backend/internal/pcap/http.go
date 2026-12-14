@@ -163,6 +163,8 @@ const (
 	LoginTyped   = "typed"   // for this capture
 	LoginSaved   = "saved"   // an account of the workspace
 	LoginSession = "session" // typed earlier in the same Correlix session
+	// LoginCorrelix: the directory password of this person's Correlix sign-in.
+	LoginCorrelix = "correlix"
 )
 
 // ── POST /api/devices/{id}/pcap ─────────────────────────────────────────────

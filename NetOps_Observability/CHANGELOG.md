@@ -136,6 +136,21 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 - The login belongs to that one job and device. In `session` mode it is held like the one Connect and captures use.
 - A verification run tries a typed login on one device at a time until one accepts it, and stops at the first rejection.
 
+#### The Correlix sign-in can be used on devices (owner, 2026-12-14)
+
+- New value `correlix` for `PUT /api/config/device-signin`, per workspace and off by default. The password a person
+  signed in to Correlix with (LDAP or TACACS+ only) then serves Connect, packet capture and, where no device login is
+  saved, diagnostics, TAC collection and manual verification. Choosing it needs `administration:admin`, HTTPS, a
+  directory, and the elevation step where that is set up.
+- It is used only when the person's stored account and the device belong to the same workspace and the device shows the
+  exact fingerprint an administrator confirmed. The check happens during the SSH handshake, before any password is
+  sent, and the password is offered once for each connection, whichever way the device asks.
+- It is held in memory for that browser session, apart from a typed device login, and goes with the session, a change of
+  the setting, or a move of the account. `login_source` is `correlix` in the audit record.
+- `GET /api/devices/{id}/device-login` adds `correlix` and `reason`; the 409 `DEVICE_LOGIN_REQUIRED` says why the sign-in
+  was not used.
+- No device has been tried yet: AAA behaviour per vendor is unproven (tracker 548).
+
 #### An administrator confirms device fingerprints (owner, 2026-12-14)
 
 - `GET` and `POST /api/config/device-keys` list the SSH keys saved for a workspace's own devices and record which

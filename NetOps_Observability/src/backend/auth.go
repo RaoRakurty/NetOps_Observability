@@ -708,6 +708,12 @@ func (s *server) refuseLoginUnderPressure(w http.ResponseWriter, r *http.Request
 }
 
 func (s *server) issueSession(w http.ResponseWriter, r *http.Request, user User) {
+	s.issueSessionThen(w, r, user, func(string) {})
+}
+
+// issueSessionThen is issueSession that tells opened the new session's id before
+// the browser hears about it.
+func (s *server) issueSessionThen(w http.ResponseWriter, r *http.Request, user User, opened func(sid string)) {
 	if err := s.enforceConcurrentLoginDeny(r, user); err != nil {
 		if s.refuseLoginUnderPressure(w, r, user, "concurrent_session_revoke", err) {
 			return
@@ -717,7 +723,7 @@ func (s *server) issueSession(w http.ResponseWriter, r *http.Request, user User)
 		return
 	}
 	ttl := accessTokenTTL()
-	tok, refresh, err := s.mintSession(r, user)
+	tok, refresh, sid, err := s.mintSessionWithID(r, user)
 	if err != nil {
 		if s.refuseLoginUnderPressure(w, r, user, "session_mint", err) {
 			return
@@ -729,6 +735,7 @@ func (s *server) issueSession(w http.ResponseWriter, r *http.Request, user User)
 		writeError(w, http.StatusInternalServerError, errors.New("sign-in could not be completed"))
 		return
 	}
+	opened(sid)
 	s.users.TouchLogin(user.ID)
 	setOSDCookie(w, r, tok, ttl) // /search gate cookie (enforced for platform owner only)
 	logInfo("auth", "login ok", map[string]any{"user": user.ID, "role": user.Role})
@@ -760,7 +767,10 @@ func (s *server) issueSession(w http.ResponseWriter, r *http.Request, user User)
 // the IdP's verdict against a local record would bypass the local password AND
 // its MFA enrollment. 403: the IdP credentials were right; this account just
 // isn't federated — sign in locally instead.
-func (s *server) completeFederatedLogin(w http.ResponseWriter, r *http.Request, a users.Assertion) {
+//
+// typed is what the directory accepted; see holdSignIn for the one use it has
+// after the sign-in.
+func (s *server) completeFederatedLogin(w http.ResponseWriter, r *http.Request, a users.Assertion, typed loginRequest) {
 	source := a.Protocol
 	user, err := s.users.ResolveFederatedUnbound(a)
 	if err != nil {
@@ -785,7 +795,8 @@ func (s *server) completeFederatedLogin(w http.ResponseWriter, r *http.Request, 
 		return
 	}
 	logInfo("auth", "login ok", map[string]any{"user": user.ID, "role": user.Role, "src": source})
-	s.issueSession(w, r, user) // server-side session + tokens (same as password login)
+	// Server-side session + tokens, same as password login.
+	s.issueSessionThen(w, r, user, func(sid string) { s.holdSignIn(r, user, sid, typed) })
 }
 
 // handleRefresh trades a valid (rotating) refresh token for a fresh access

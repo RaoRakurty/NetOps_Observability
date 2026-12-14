@@ -46,6 +46,7 @@ type Credential struct {
 	Password   string
 	PrivateKey string
 	Passphrase string
+	OnlyKey    string // see devicessh.Credentials
 }
 
 // String keeps the login out of anything that prints a value holding one.
@@ -64,7 +65,7 @@ func (c Credential) check() error {
 
 func (c Credential) forDevice(port int) *devicessh.Credentials {
 	return &devicessh.Credentials{Username: c.Username, Password: c.Password,
-		PrivateKey: c.PrivateKey, Passphrase: c.Passphrase, Port: port}
+		PrivateKey: c.PrivateKey, Passphrase: c.Passphrase, Port: port, OnlyKey: c.OnlyKey}
 }
 
 // SSHGateway is the production Gateway.

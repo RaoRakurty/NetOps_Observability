@@ -24,6 +24,7 @@ type Login struct {
 	Password   string
 	PrivateKey string
 	Passphrase string
+	OnlyKey    string // the one SSH fingerprint it may be sent to; "" for a device login
 }
 
 // String keeps the login out of anything that prints a value holding one.
@@ -46,7 +47,18 @@ type Who struct {
 	Session string
 	User    string
 	Tenant  string // the workspace that OWNS the device
+	Kind    Kind
 }
+
+// Kind keeps a person's Correlix password apart from a device login they typed:
+// each is used only while the workspace's choice is the one it was held under.
+type Kind string
+
+// The kinds.
+const (
+	KindTyped    Kind = ""
+	KindCorrelix Kind = "correlix" // the password of their Correlix sign-in
+)
 
 func (w Who) key() (Who, bool) {
 	w.Tenant = workspaceKey(w.Tenant)

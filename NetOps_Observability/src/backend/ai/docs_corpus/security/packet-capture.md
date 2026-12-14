@@ -129,6 +129,54 @@ over HTTPS.
 One-time passwords work for one sign-in only. If your devices ask for one, keep
 **Ask each time**.
 
+## Use the Correlix sign-in on devices {#use-the-correlix-sign-in}
+
+If people sign in to Correlix with the same directory your devices use, they need
+not type a device login at all. A workspace administrator switches this on for
+their own workspace. It is off by default.
+
+**Before you start**
+
+- People sign in to Correlix with
+  [Active Directory, LDAP or TACACS+](/administration/authentication), over HTTPS.
+- Your devices accept the same username and password, through TACACS+, RADIUS or
+  LDAP.
+- An administrator has [confirmed each device's
+  fingerprint](../infrastructure/devices.md#confirm-device-fingerprints). Correlix
+  never sends somebody's password to a device that is not confirmed.
+
+**Switch it on**
+
+1. Open **Administration → Discovery → Device Logins** and find **Device sign-in**.
+2. Select **Use the Correlix sign-in**.
+3. Ask people to sign out and in again: Correlix keeps the password only from the
+   next sign-in.
+
+**What happens then**
+
+- **Connect** and packet capture sign in as the person. Each device's log names
+  them, and the audit log records `login_source` as `correlix`.
+- Diagnostics, TAC collection and **Verify now** use it too, but only when the
+  workspace has no saved device login.
+- The password is held in the server's memory for that one browser session, and is
+  never written to disk, a log or a backup. It is dropped when the person signs
+  out, when the session ends, after 12 hours, when Correlix restarts, and when the
+  administrator changes this choice.
+- It is used only on devices of the workspace the person's own account belongs to.
+  Somebody who can open several workspaces is asked on the devices of the others.
+- A device gets it once for each connection. If the device rejects it, the person is
+  asked. If two devices in a row reject it, it is dropped until the next sign-in.
+
+**Who is still asked**
+
+| Case | Why |
+|---|---|
+| Sign-in with single sign-on (SAML or OpenID Connect) | Correlix never sees the password. |
+| A local Correlix account | Devices do not know that password. |
+| A device whose fingerprint is not confirmed, or has changed | It may not be the right device. |
+| Devices that ask for a one-time code | The code is different each time. |
+| An API key | It is not a person. |
+
 ## Steps
 
 Start from the device's interface, so the capture lands on the right port.

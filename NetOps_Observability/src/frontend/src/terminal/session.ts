@@ -118,7 +118,7 @@ export interface FlagStore {
 }
 
 /** The login typed earlier in this session: whether one is kept, and whose. */
-export interface KeptLogin { once_per_session: boolean; username?: string }
+export interface KeptLogin { once_per_session: boolean; username?: string; correlix?: boolean; reason?: string }
 
 export interface SessionDeps {
   /** Absent: the console always asks. */

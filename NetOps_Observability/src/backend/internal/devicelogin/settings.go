@@ -29,6 +29,10 @@ const (
 	ModeAsk     Mode = "ask"     // each person's own login, each time
 	ModeSession Mode = "session" // each person's own login, once per Correlix session (Holder)
 	ModeSaved   Mode = "saved"   // a saved account, where the workspace allows it
+	// ModeCorrelix: the AD, LDAP or TACACS+ password the person signed in to
+	// Correlix with, on their own workspace's devices whose SSH fingerprint an
+	// administrator confirmed. Anybody it cannot serve is asked.
+	ModeCorrelix Mode = "correlix"
 )
 
 // Account names the saved account a packet capture uses in ModeSaved.
@@ -41,7 +45,7 @@ const (
 )
 
 // ErrInvalid: a value outside the closed sets.
-var ErrInvalid = errors.New(`mode must be "ask", "session" or "saved", and capture_account "capture" or "device"`)
+var ErrInvalid = errors.New(`mode must be "ask", "session", "correlix" or "saved", and capture_account "capture" or "device"`)
 
 // Settings is one workspace's choice.
 type Settings struct {
@@ -52,7 +56,7 @@ type Settings struct {
 }
 
 func (s Settings) valid() bool {
-	return (s.Mode == ModeAsk || s.Mode == ModeSession || s.Mode == ModeSaved) &&
+	return (s.Mode == ModeAsk || s.Mode == ModeSession || s.Mode == ModeCorrelix || s.Mode == ModeSaved) &&
 		(s.CaptureAccount == AccountCapture || s.CaptureAccount == AccountDevice)
 }
 

@@ -165,3 +165,24 @@ func TestTheHolderIsSafeUnderConcurrentUse(t *testing.T) {
 	}
 	wg.Wait()
 }
+
+// A Correlix password and a login typed for devices are never each other.
+func TestTheKindsAreKeptApart(t *testing.T) {
+	h, _ := newHolder(t)
+	correlix := anna
+	correlix.Kind = KindCorrelix
+	if !h.Hold(correlix, Login{Username: "anna", Password: "directory"}) {
+		t.Fatal("not held")
+	}
+	if _, ok := h.Use(anna, "sw1"); ok {
+		t.Error("the Correlix password was used as a typed login")
+	}
+	h.Hold(anna, secret)
+	if l, _ := h.Use(correlix, "sw1"); l.Password != "directory" {
+		t.Error("a typed login replaced the Correlix password")
+	}
+	h.EndSession("s1")
+	if n := h.Len(); n != 0 {
+		t.Errorf("%d held after the session ended", n)
+	}
+}

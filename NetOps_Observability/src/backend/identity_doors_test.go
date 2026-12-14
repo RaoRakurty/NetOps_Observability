@@ -226,7 +226,7 @@ func TestLegacyLazyBindIsAuditedAndCounted(t *testing.T) {
 	// The OIDC door signs that person in for the first time since the migration.
 	rec := httptest.NewRecorder()
 	r := httptest.NewRequest(http.MethodPost, "/api/auth/sso/callback", nil)
-	s.completeFederatedLogin(rec, r, oidcLegacyAssertion("kc-sub-0001", "legacy-oidc"))
+	s.completeFederatedLogin(rec, r, oidcLegacyAssertion("kc-sub-0001", "legacy-oidc"), loginRequest{})
 	if rec.Code != http.StatusOK {
 		t.Fatalf("the legacy account's own door was refused: %d (%s)", rec.Code, rec.Body.String())
 	}
@@ -281,7 +281,7 @@ func TestLegacyLazyBindIsAuditedAndCounted(t *testing.T) {
 	// account, and nothing is bound again — the refusal is COUNTED instead.
 	refusedBefore := s.identityLegacyBindRefused.Load()
 	rec2 := httptest.NewRecorder()
-	s.completeFederatedLogin(rec2, r, oidcLegacyAssertion("kc-sub-impostor", "legacy-oidc"))
+	s.completeFederatedLogin(rec2, r, oidcLegacyAssertion("kc-sub-impostor", "legacy-oidc"), loginRequest{})
 	if rec2.Code != http.StatusOK {
 		t.Fatalf("the second subject: %d (%s)", rec2.Code, rec2.Body.String())
 	}
@@ -321,14 +321,14 @@ func TestLazyBindRefusesTheDeterministicallyMigratedDoors(t *testing.T) {
 	s.completeFederatedLogin(rec, r, ldapAssertion(
 		ldapConfig{Host: "dir.example.com", DefaultTenant: TenantGlobal},
 		&ldapIdentity{DN: "cn=legacy-dir,ou=people,dc=example,dc=com"},
-		"legacy-dir", RoleReadOnly))
+		"legacy-dir", RoleReadOnly), loginRequest{})
 	if rec.Code != http.StatusOK {
 		t.Fatalf("ldap sign-in: %d (%s)", rec.Code, rec.Body.String())
 	}
 	rec = httptest.NewRecorder()
 	s.completeFederatedLogin(rec, r, tacacsAssertion(tacacsConfig{
 		Enabled: true, Host: "tac1.example.com", DefaultTenant: TenantGlobal, DefaultRole: RoleReadOnly,
-	}.client(), "legacy-tac"))
+	}.client(), "legacy-tac"), loginRequest{})
 	if rec.Code != http.StatusOK {
 		t.Fatalf("tacacs sign-in: %d (%s)", rec.Code, rec.Body.String())
 	}

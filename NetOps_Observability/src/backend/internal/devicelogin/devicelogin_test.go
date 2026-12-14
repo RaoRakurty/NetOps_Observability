@@ -81,7 +81,15 @@ func TestTheAPI(t *testing.T) {
 	var p Principal
 	var audits []map[string]any
 	kv := &memKV{}
+	directory, elevated := false, false
 	api, err := NewAPI(APIDeps{
+		Directory: func() bool { return directory },
+		Elevated: func(w http.ResponseWriter, _ *http.Request) bool {
+			if !elevated {
+				w.WriteHeader(http.StatusForbidden)
+			}
+			return elevated
+		},
 		Store:     newStore(t, kv),
 		Authz:     func(http.ResponseWriter, *http.Request) (Principal, bool) { return p, true },
 		Encrypted: func(r *http.Request) bool { return r.Header.Get("X-Forwarded-Proto") == "https" },
@@ -141,6 +149,27 @@ func TestTheAPI(t *testing.T) {
 	w := httptest.NewRecorder()
 	if api.ServeHTTP(w, r); w.Code != 200 || !strings.Contains(w.Body.String(), `"mode":"session"`) {
 		t.Errorf("once per session = %d %s", w.Code, w.Body.String())
+	}
+	correlix := func(proto string) (int, string) {
+		r := httptest.NewRequest(http.MethodPut, "/api/config/device-signin", strings.NewReader(`{"mode":"correlix","capture_account":"capture"}`))
+		r.Header.Set("X-Forwarded-Proto", proto)
+		w := httptest.NewRecorder()
+		api.ServeHTTP(w, r)
+		return w.Code, w.Body.String()
+	}
+	if code, body := correlix("https"); code != http.StatusBadRequest || !strings.Contains(body, "TACACS+") {
+		t.Errorf("the Correlix sign-in without a directory = %d %s", code, body)
+	}
+	directory = true
+	if code, _ := correlix("http"); code != http.StatusBadRequest {
+		t.Errorf("the Correlix sign-in without HTTPS = %d", code)
+	}
+	if code, _ := correlix("https"); code != http.StatusForbidden {
+		t.Errorf("the Correlix sign-in without the step-up = %d", code)
+	}
+	elevated = true
+	if code, body := correlix("https"); code != 200 || !strings.Contains(body, `"mode":"correlix"`) || !strings.Contains(body, `"directory":true`) {
+		t.Errorf("the Correlix sign-in = %d %s", code, body)
 	}
 	if code, _ := do(http.MethodDelete, ""); code != http.StatusMethodNotAllowed {
 		t.Errorf("DELETE = %d", code)

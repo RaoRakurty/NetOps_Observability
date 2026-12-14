@@ -170,7 +170,8 @@ type SSHCred struct {
 	Port       int
 	// SignIn wraps the sign-in with a login a person typed for this run, which is
 	// tried on one device at a time until one accepts it. Nil: the saved login.
-	SignIn func(ctx context.Context, device string, connect func() error) error
+	SignIn  func(ctx context.Context, device string, connect func() error) error
+	OnlyKey string // see devicessh.Credentials
 }
 
 // Target is one implicated device plus whatever management channels are

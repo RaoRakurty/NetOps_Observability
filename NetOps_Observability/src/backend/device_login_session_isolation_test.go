@@ -29,6 +29,7 @@ func newOnceFix(t *testing.T) *onceFix {
 	t.Setenv("CONFIG_BACKUP_LOGINS_FILE", filepath.Join(dir, "device_logins.json"))
 	t.Setenv("CAPTURE_LOGINS_FILE", filepath.Join(dir, "capture_logins.json"))
 	t.Setenv("DEVICE_SIGNIN_FILE", filepath.Join(dir, "signin.json"))
+	t.Setenv("DEVICE_KEYS_FILE", filepath.Join(dir, "confirmed.json"))
 	f := &onceFix{newSSHDevFix(t)}
 	f.s.vault = newTestVault(t)
 	if err := f.s.buildDeviceLogins(); err != nil {

@@ -133,7 +133,7 @@ type Gateway interface {
 // name somebody else.
 type SavedLogin interface {
 	// Name is the username a capture by p on dev would use, and whose login that
-	// is (LoginSaved or LoginSession). ok=false means ask.
+	// is (one of the Login constants). ok=false means ask.
 	Name(p Principal, dev Device) (username, source string, ok bool)
 	// Open returns the login. ok=false means ask.
 	Open(p Principal, dev Device) (login Credential, source string, ok bool, err error)
@@ -166,7 +166,7 @@ type StartRequest struct {
 	Filter      string
 	// Login is used for this capture only, and never recorded.
 	Login Credential
-	// LoginSource is whose login that is: LoginTyped, LoginSaved or LoginSession.
+	// LoginSource is whose login that is: one of the Login constants.
 	LoginSource string
 }
 
