@@ -25,7 +25,9 @@ package rca
 // signal slice — no I/O, no re-decision of the engine's facts.
 
 import (
+	"encoding/json"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 )
@@ -123,12 +125,14 @@ type rcaFault struct {
 	kind    string
 	family  string
 	episode bool // a metric episode, which reports its own clear
+	series  string
 	label   string
 	scope   string
 	first   time.Time
 	last    time.Time
-	// recoveredAt is the latest recovery that answers this fault and was seen
-	// after it began; zero = none.
+	// recoveredAt is the FIRST recovery that answers this fault and was seen after
+	// its last anomaly. When there is none, the latest one seen while it still
+	// failed. Zero = none at all.
 	recoveredAt time.Time
 }
 
@@ -142,7 +146,7 @@ func (f rcaFault) answeredBy(rec map[string]any) bool {
 		return rcaStateFamily(kind) == f.family
 	}
 	if f.episode {
-		return strings.TrimSuffix(kind, "_clear") == f.kind
+		return strings.TrimSuffix(kind, "_clear") == f.kind && rcaEpisodeSeries(rec) == f.series
 	}
 	// The fault's kind has no recovery of its own to wait for, so a recovery on the
 	// same entity speaks for it (tracker 443).
@@ -152,6 +156,30 @@ func (f rcaFault) answeredBy(rec map[string]any) bool {
 // recovered: the last thing known about this fault is that it ended. With equal
 // times the order is not known, so nothing is claimed.
 func (f rcaFault) recovered() bool { return f.recoveredAt.After(f.last) }
+
+func (f rcaFault) betterRecovery(t time.Time) bool {
+	if f.recoveredAt.IsZero() {
+		return true
+	}
+	if f.recovered() {
+		return t.After(f.last) && t.Before(f.recoveredAt)
+	}
+	return t.After(f.recoveredAt)
+}
+
+// rcaEpisodeSeries names the one counter a metric episode is about: errors in and
+// errors out of a port open and clear on their own, and so does each CPU core.
+func rcaEpisodeSeries(sig map[string]any) string {
+	var attrs struct {
+		Index any `json:"series_index"`
+	}
+	if raw := asString(sig["attrs"]); raw != "" {
+		if json.Unmarshal([]byte(raw), &attrs) != nil {
+			attrs.Index = nil // unreadable attrs name no series; the metric still does
+		}
+	}
+	return asString(sig["metric_name"]) + "\x00" + asString(attrs.Index)
+}
 
 func rcaRecoveryTime(sig map[string]any) (time.Time, bool) {
 	if ct, ok := parseChTS(fmt.Sprintf("%v", sig["clear_ts"])); ok {
@@ -172,17 +200,21 @@ func rcaFaults(anomalous []map[string]any) []*rcaFault {
 		entity, _ := rcaRecoveryEntityKey(sig)
 		family := rcaStateFamily(kind)
 		key := entity + "\x00" + family
+		episode, series := asString(sig["phase"]) == "onset", ""
 		if family == "" {
 			key += "\x00" + kind
+			if episode {
+				series = rcaEpisodeSeries(sig)
+				key += "\x00" + series
+			}
 		}
 		f := byKey[key]
 		if f == nil {
-			f = &rcaFault{entity: entity, kind: kind, family: family, scope: rcaEvidenceScope(sig),
+			f = &rcaFault{entity: entity, kind: kind, family: family, episode: episode, series: series, scope: rcaEvidenceScope(sig),
 				label: strings.TrimSpace(asString(sig["entity_id"]))}
 			byKey[key] = f
 			out = append(out, f)
 		}
-		f.episode = f.episode || asString(sig["phase"]) == "onset"
 		if t, ok := parseChTS(fmt.Sprintf("%v", sig["ts"])); ok {
 			if f.first.IsZero() || t.Before(f.first) {
 				f.first = t
@@ -208,7 +240,7 @@ func rcaMatchRecoveries(faults []*rcaFault, recoveries []map[string]any) []map[s
 				continue
 			}
 			hit = true
-			if dated && t.After(f.recoveredAt) {
+			if dated && f.betterRecovery(t) {
 				f.recoveredAt = t
 			}
 		}
@@ -456,4 +488,91 @@ func rcaRecoveryEntityKey(sig map[string]any) (string, bool) {
 // does not name reads "not observed", never "recovered".
 func RecoveryEvidenceForIncident(anomalous, recoveries []map[string]any) []map[string]any {
 	return rcaMatchRecoveries(rcaFaults(anomalous), recoveries)
+}
+
+// ---- recoveries after the case window ------------------------------------------
+
+// The case window ends at the last FAULT observation, and the archived slice is cut
+// there. The usual recovery comes after it, so a report that read only the slice
+// could not see the port come back.
+const (
+	// RecoverySearchHorizon bounds how long after the window a recovery is looked for.
+	RecoverySearchHorizon = 24 * time.Hour
+	laterRecoveryEntities = 200
+	laterRecoveryRows     = 1000
+)
+
+// LaterRecoveryQuery returns the ClickHouse read for recoveries of this case's own
+// faulted entities after its window. Nothing later than the build clock is read, so a
+// document rebuilt at an earlier revision's time sees what that revision saw.
+// ok=false when there is nothing to look for. The caller runs it under the CALLER's
+// tenant scope (row policies); the owner's tenant is also in the statement.
+func LaterRecoveryQuery(meta map[string]any, signals []map[string]any, now time.Time) (sql string, ok bool) {
+	end, okEnd := parseChTS(asString(meta["window_end"]))
+	if !okEnd || !now.After(end) {
+		return "", false
+	}
+	var anomalous []map[string]any
+	for _, sig := range signals {
+		if attached, _ := sig["attached"].(bool); attached && !strings.HasSuffix(asString(sig["kind"]), "_clear") {
+			anomalous = append(anomalous, sig)
+		}
+	}
+	seen := map[string]bool{}
+	var ids []string
+	for _, f := range rcaFaults(rcaDatedAnomalies(anomalous)) {
+		if f.label != "" && !seen[f.label] {
+			seen[f.label] = true
+			ids = append(ids, f.label)
+		}
+	}
+	if len(ids) == 0 {
+		return "", false
+	}
+	sort.Strings(ids)
+	if len(ids) > laterRecoveryEntities {
+		ids = ids[:laterRecoveryEntities]
+	}
+	for i, id := range ids {
+		ids[i] = chQuote(id)
+	}
+	until := end.Add(RecoverySearchHorizon)
+	if now.Before(until) {
+		until = now
+	}
+	at := func(t time.Time) string {
+		return "toDateTime64(" + chQuote(t.UTC().Format("2006-01-02 15:04:05.000")) + ", 3, 'UTC')"
+	}
+	return `
+SELECT kind, modality_class, entity_type, entity_id, severity, metric_name, attrs,
+       formatDateTime(s.ts, '%Y-%m-%d %H:%i:%S', 'UTC') AS seen_at
+  FROM netops.corr_signals AS s
+ WHERE tenant_id = ` + chQuote(asString(meta["tenant_id"])) + `
+   AND s.ts > ` + at(end) + ` AND s.ts <= ` + at(until) + `
+   AND ingest_ts <= ` + at(now) + `
+   AND entity_id IN (` + strings.Join(ids, ", ") + `)
+   AND (endsWith(kind, '_clear') OR (endsWith(kind, '_status') AND severity = 'info'))
+ ORDER BY s.ts ASC, signal_id ASC
+ LIMIT ` + fmt.Sprint(laterRecoveryRows) + `
+ FORMAT JSON`, true
+}
+
+// LaterRecoveries turns the rows of LaterRecoveryQuery into recovery observations.
+// The rows are input like any other: only a recovery kind with a readable time stays.
+func LaterRecoveries(rows []map[string]any) []map[string]any {
+	var out []map[string]any
+	for _, row := range rows {
+		if _, ok := parseChTS(asString(row["seen_at"])); !ok {
+			continue
+		}
+		if !strings.HasSuffix(asString(row["kind"]), "_clear") && !rcaIsRecoveryStateSignal(row) {
+			continue
+		}
+		sig := map[string]any{"ts": row["seen_at"]}
+		for _, k := range []string{"kind", "modality_class", "entity_type", "entity_id", "severity", "metric_name", "attrs"} {
+			sig[k] = row[k]
+		}
+		out = append(out, sig)
+	}
+	return out
 }

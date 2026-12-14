@@ -147,6 +147,8 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
   episode itself), seen after that fault. Equal timestamps prove no order, so they claim nothing.
 - New recovery state `partial` (report JSON `states.recovery`, `recovery_component`, `recovery_service`), with a basis
   that counts the recovered faults and names the open ones. A consistency check refuses "recovered" with `partial`.
+- The report now reads recoveries up to 24 h after the case window (`LaterRecoveryQuery`, the caller's tenant scope). The
+  window ends at the last fault observation, so the usual recovery was never seen. A failed read is said in the basis.
 - The recorded case P-3E0400 used to say anomalies continued "on the same component" after a recovery. They were other
   ports; its reviewed document now says 3 of 6 faults recovered.
 

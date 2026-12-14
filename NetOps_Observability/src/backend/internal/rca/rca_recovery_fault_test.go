@@ -10,6 +10,7 @@ package rca
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 const (
@@ -115,5 +116,100 @@ func TestFaultLabelsAreBounded(t *testing.T) {
 	}
 	if got := rcaFaultLabels(faults); got != "a, b, c and 3 more" {
 		t.Fatalf("labels = %q", got)
+	}
+}
+
+// ---- recoveries after the case window ------------------------------------------
+
+func laterMeta() map[string]any {
+	m := testMeta("closed", "suspected", "undetermined", nil)
+	m["tenant_id"] = "acme"
+	m["window_start"], m["window_end"] = "2026-07-12 18:00:00", "2026-07-12 18:10:00"
+	return m
+}
+
+func TestLaterRecoveryQueryIsBoundedAndTenantScoped(t *testing.T) {
+	down := recDown("link_state_change", "r1:Gi1' OR 1=1 --", "18:00:00")
+	loose := recDown("link_state_change", "r9:Gi9", "18:00:00")
+	loose["attached"] = false
+	now := time.Date(2026, 7, 12, 19, 0, 0, 0, time.UTC)
+	sql, ok := LaterRecoveryQuery(laterMeta(), []map[string]any{down, loose}, now)
+	if !ok {
+		t.Fatal("a faulted entity must be looked up")
+	}
+	for _, must := range []string{
+		"tenant_id = 'acme'", `entity_id IN ('r1:Gi1\' OR 1=1 --')`,
+		"s.ts > toDateTime64('2026-07-12 18:10:00.000'", "s.ts <= toDateTime64('2026-07-12 19:00:00.000'",
+		"ingest_ts <= toDateTime64('2026-07-12 19:00:00.000'", "LIMIT 1000",
+	} {
+		if !strings.Contains(sql, must) {
+			t.Errorf("query lacks %q:\n%s", must, sql)
+		}
+	}
+	if strings.Contains(sql, "r9:Gi9") {
+		t.Error("an entity the case does not hold was looked up")
+	}
+	late, _ := LaterRecoveryQuery(laterMeta(), []map[string]any{down}, now.AddDate(0, 1, 0))
+	if !strings.Contains(late, "s.ts <= toDateTime64('2026-07-13 18:10:00.000'") {
+		t.Errorf("the search must stop a day after the window:\n%s", late)
+	}
+	if _, ok := LaterRecoveryQuery(laterMeta(), nil, now); ok {
+		t.Error("a case with no fault has nothing to look for")
+	}
+	if _, ok := LaterRecoveryQuery(laterMeta(), []map[string]any{down}, time.Date(2026, 7, 12, 18, 10, 0, 0, time.UTC)); ok {
+		t.Error("nothing is after a window that ends now")
+	}
+}
+
+func laterRow(kind, entity, at, attrs string) map[string]any {
+	return map[string]any{"kind": kind, "modality_class": "control_plane", "entity_type": "interface", "entity_id": entity,
+		"severity": "info", "metric_name": "", "attrs": attrs, "seen_at": "2026-07-12 " + at}
+}
+
+func TestRecoveryAfterTheWindowIsReported(t *testing.T) {
+	build := func(rows []map[string]any, unread bool) Report {
+		return BuildReport(ReportInput{ID: "aaaaaaaa-0000-0000-0000-000000000001", Meta: laterMeta(),
+			Signals:         []map[string]any{recDown("link_state_change", recA, "18:00:00"), recDown("link_state_change", recA, "18:10:00")},
+			LaterRecoveries: LaterRecoveries(rows), LaterRecoveriesUnread: unread,
+			Now: time.Date(2026, 7, 12, 23, 0, 0, 0, time.UTC)})
+	}
+	rep := build([]map[string]any{
+		laterRow("link_state_change_clear", recA, "18:20:00", "{}"),
+		laterRow("link_state_change_clear", recA, "20:20:00", "{}"), // a later episode's
+	}, false)
+	if rep.States.Incident != "recovered" || rep.Times.RecoveredAt != "2026-07-12 18:20:00 UTC" {
+		t.Fatalf("incident=%s recovered_at=%q, want the first recovery after the fault", rep.States.Incident, rep.Times.RecoveredAt)
+	}
+	// Rows are input: another port, a fault kind, a state that is not up, no time.
+	for name, row := range map[string]map[string]any{
+		"another port": laterRow("link_state_change_clear", recB, "18:20:00", "{}"),
+		"a fault":      laterRow("link_state_change", recA, "18:20:00", "{}"),
+		"still down":   laterRow("interface_status", recA, "18:20:00", `{"state":"down"}`),
+		"no time":      {"kind": "link_state_change_clear", "entity_type": "interface", "entity_id": recA},
+	} {
+		if rep := build([]map[string]any{row}, false); rep.States.Incident == "recovered" {
+			t.Errorf("%s recovered the incident", name)
+		}
+	}
+	rep = build(nil, true)
+	if rep.States.Incident == "recovered" || !strings.Contains(rep.States.RecoveryBasis, "could not be read") ||
+		strings.Contains(rep.States.RecoveryBasis, "no explicit recovery evidence was captured") {
+		t.Fatalf("a failed read must be said, not read as silence: %q", rep.States.RecoveryBasis)
+	}
+}
+
+// Errors in and errors out of one port are two counters with two lives.
+func TestEachCounterSeriesNeedsItsOwnClear(t *testing.T) {
+	ep := func(sig map[string]any, metric string) map[string]any {
+		sig["metric_name"] = metric
+		return sig
+	}
+	sigs := []map[string]any{
+		ep(recEpisode("if_errors", recA, "18:00:00"), "ifInErrors"), ep(recEpisode("if_errors", recA, "18:00:10"), "ifOutErrors"),
+		ep(recClear("if_errors", recA, "18:05:00"), "ifInErrors"),
+	}
+	rep := buildTestReport(t, testMeta("closed", "suspected", "undetermined", nil), sigs)
+	if rep.States.Recovery != "partial" {
+		t.Fatalf("recovery = %s (%s), want partial", rep.States.Recovery, rep.States.RecoveryBasis)
 	}
 }

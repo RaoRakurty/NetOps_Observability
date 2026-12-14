@@ -80,7 +80,8 @@ state can never be mistaken for an analysis state:
   bring back a link that is down. Until every fault is seen to recover, the
   report reads **Recovery: Partial** and names the devices and ports still open.
   When a fault and a recovery carry the same time, their order is not known and
-  no recovery is claimed.
+  no recovery is claimed. The report looks for recoveries up to 24 hours after
+  the last fault observation. If they cannot be read, it says so.
 - **Analysis**, the engine tier: Confirmed, Suspected, Inconclusive or Detected.
 
 The evidence lanes follow the same rule. The routing lane reads **Routing /

@@ -986,9 +986,14 @@ type ReportInput struct {
 	ID      string
 	Meta    map[string]any
 	Signals []map[string]any // AFTER mergeTimelineEvidence (attached/link_status stamped)
-	Edges   []map[string]any
-	Ticket  map[string]any // ticketStatusView output ("state": …)
-	Policy  ticketing.IncidentPolicy
+	// LaterRecoveries: recoveries of this case's own entities seen after its window
+	// (LaterRecoveryQuery). LaterRecoveriesUnread: that read failed, so the report
+	// must not present its silence as "no recovery".
+	LaterRecoveries       []map[string]any
+	LaterRecoveriesUnread bool
+	Edges                 []map[string]any
+	Ticket                map[string]any // ticketStatusView output ("state": …)
+	Policy                ticketing.IncidentPolicy
 	// PolicyConfigured: false → Policy is the platform default, and the report
 	// says so instead of implying tenant intent.
 	PolicyConfigured bool
@@ -1003,6 +1008,8 @@ type ReportInput struct {
 	// corresponding detection milestones stay honestly absent.
 	Lifecycle timeintel.Lifecycle
 }
+
+const laterRecoveriesUnreadNote = "Recoveries after the case window could not be read."
 
 func BuildReport(in ReportInput) Report {
 	meta := in.Meta
@@ -1204,6 +1211,7 @@ func BuildReport(in ReportInput) Report {
 	// entities is this incident's — the slice carries every clear in the
 	// object's time bounds tenant-wide, so another port's link-up is in it.
 	dated := rcaDatedAnomalies(anomalous)
+	clears = append(clears, in.LaterRecoveries...)
 	recoveries := RecoveryEvidenceForIncident(dated, clears)
 	ra := ReconcileRecovery(dated, recoveries)
 	recovered := ra.At // zero unless the incident-level gate passed
@@ -1237,6 +1245,9 @@ func BuildReport(in ReportInput) Report {
 		recoveryState = "partial"
 		recoveryBasis = ra.Component.Basis
 	}
+	if in.LaterRecoveriesUnread && !ra.Confirmed {
+		recoveryBasis += " " + laterRecoveriesUnreadNote
+	}
 	incident := "active"
 	mergedLifecycle, isMerged := MergeIncidentState(state)
 	switch {
@@ -1261,6 +1272,9 @@ func BuildReport(in ReportInput) Report {
 				break
 			}
 			recoveryBasis = "Inferred from quiescence: the anomalous observations stopped and the window closed; no explicit recovery evidence was captured."
+			if in.LaterRecoveriesUnread {
+				recoveryBasis = "Inferred from quiescence: the anomalous observations stopped and the window closed. " + laterRecoveriesUnreadNote
+			}
 		}
 	case ra.Confirmed:
 		incident = "recovering"
