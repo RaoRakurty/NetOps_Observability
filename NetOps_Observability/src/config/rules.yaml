@@ -720,7 +720,7 @@ groups:
     interval: 60s
     rules:
       - alert: TLSServedCertExpiringSoon
-        expr: netops_tls_peer_cert_expiry_seconds < 86400
+        expr: netops_tls_peer_cert_expiry_seconds{endpoint!="dashboard:443"} < 86400
         for: 30m
         labels:
           severity: warning
@@ -728,12 +728,31 @@ groups:
           summary: "{{ $labels.endpoint }} is SERVING a TLS certificate that expires in under 24h — the loading service needs a reload/restart to pick up the re-minted SVID"
 
       - alert: TLSServedCertExpiryCritical
-        expr: netops_tls_peer_cert_expiry_seconds < 21600
+        expr: netops_tls_peer_cert_expiry_seconds{endpoint!="dashboard:443"} < 21600
         for: 5m
         labels:
           severity: critical
         annotations:
           summary: "{{ $labels.endpoint }} serves a certificate expiring in under 6h — clients of this endpoint WILL start failing; reload/restart it now"
+
+      # The certificate browsers see. Nothing renews it automatically: it is the
+      # one the customer supplied, or the installer's 365-day self-signed one, so
+      # it needs weeks of notice. Thresholds match tlsprobe.dashboardNotice.
+      - alert: DashboardCertExpiringSoon
+        expr: netops_tls_peer_cert_expiry_seconds{endpoint="dashboard:443"} < 1814400 and netops_tls_peer_cert_expiry_seconds{endpoint="dashboard:443"} >= 259200
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: "The dashboard's HTTPS certificate expires in {{ $value | humanizeDuration }}. Replace it before then, or browsers will refuse the page."
+
+      - alert: DashboardCertExpiryCritical
+        expr: netops_tls_peer_cert_expiry_seconds{endpoint="dashboard:443"} < 259200
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "The dashboard's HTTPS certificate expires in under 3 days, or already has. Replace it now; browsers refuse an expired certificate."
 
       # Tracker 351: the certificate a service PRESENTS as a client is invisible
       # to every served-cert probe above. vmalert held its start-loaded client
@@ -812,17 +831,6 @@ groups:
           severity: critical
         annotations:
           summary: "the boot security validator counts {{ $value }} fatal finding(s) in the RUNNING configuration — production would refuse this boot; fix the control or consciously accept it before it ships"
-
-      # HLD §11 standing risk: declared plaintext degenerating into a rubber
-      # stamp. 90 days without a review (the inventory's accepted date) makes
-      # the exception loud again. 7776000s = 90d.
-      - alert: SecurityExceptionStale
-        expr: netops_sec_exception_age_seconds > 7776000
-        for: 6h
-        labels:
-          severity: warning
-        annotations:
-          summary: "declared plaintext exception {{ $labels.edge }} was accepted over 90 days ago and never revisited — re-review it and bump its accepted date in the transport inventory (or retire the exception)"
 
       # A trickle of handshake errors is normal noise (scanners, restarts); a
       # sustained rate means a peer with broken/expired material is retrying in

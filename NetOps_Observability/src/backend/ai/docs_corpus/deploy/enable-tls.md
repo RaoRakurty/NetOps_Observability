@@ -69,7 +69,7 @@ The installer prints the new addresses:
   Health:    https://localhost/admin/health
 ```
 
-The plaintext port stays published alongside 443 during the migration window, so an existing integration does not break the moment TLS goes on. Close it deliberately once every client has moved.
+The plaintext port 8000 now answers only on the Correlix host itself. Point every integration at 443.
 
 Three things changed in `deployment/docker/.env`, all by line surgery, so your other edits survive:
 

@@ -920,12 +920,12 @@
       "question": "Is the traffic between Correlix services encrypted with TLS?",
       "expect": {
         "slugs": [
-          "security/transport-security",
+          "administration/stack-health",
           "deploy/enable-tls"
         ]
       },
-      "nav": "admin/transport",
-      "notes": "nav-leaf coverage (N-G1): Administration \u2192 Access & Audit \u2192 Transport Security"
+      "nav": "platform/health",
+      "notes": "Encryption and certificates card on Stack Health (Transport Security page retired 2026-12-14)"
     },
     {
       "id": "docs-071",

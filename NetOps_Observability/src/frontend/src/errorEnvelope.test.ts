@@ -123,7 +123,6 @@ const DEBT: ReadonlyMap<string, number> = new Map([
   ["tabs/SnmpConfigGenerator.tsx", 1],
   ["tabs/SnmpCredentials.tsx", 3],
   ["tabs/SourceOfTruth.tsx", 3],
-  ["tabs/TransportSecurity.tsx", 2],
   ["tabs/Tunnels.tsx", 1],
 ]);
 

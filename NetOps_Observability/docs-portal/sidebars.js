@@ -235,7 +235,6 @@ const sidebars = {
         'security/config-drift',
         'security/notifications',
         'security/packet-capture',
-        'security/transport-security',
         'security/architecture',
       ],
     },

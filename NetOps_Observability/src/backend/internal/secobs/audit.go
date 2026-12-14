@@ -22,9 +22,6 @@ const SecEventKey = "sec_event"
 // The security audit-event vocabulary. Reserved entries are named here by the
 // epic that will emit them — same single-vocabulary rule as the metrics table.
 const (
-	// SecEventPostureExport — a transport-posture report was generated for
-	// download (SEC-021.1; emitted).
-	SecEventPostureExport = "transport_posture_export"
 	// SecEventConfigChange — a security-relevant configuration surface was
 	// mutated (gates, TLS knobs, trust bundles). Emitted by the epics that own
 	// those surfaces as they land their write paths.
@@ -45,7 +42,6 @@ const (
 // SecEventTypes is the closed set, for tests and for the audit view's filter
 // enumeration.
 var SecEventTypes = []string{
-	SecEventPostureExport,
 	SecEventConfigChange,
 	SecEventExceptionReview,
 	SecEventCredentialRotation,

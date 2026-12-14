@@ -4447,6 +4447,24 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
    category list — it spans the row's three columns rather than faking a dot. */
 .sh-row.sh-empty { display: block; color: var(--muted); font-size: var(--fs-meta); }
 
+/* Encryption and certificates (Stack Health). One row per certificate: name,
+   state, date; stacked on a phone. */
+.enc h3 { margin: var(--sp-4) 0 0; font-size: 15px; font-weight: 600; }
+.enc-line { margin: var(--sp-3) 0 0; font-size: 14px; line-height: 1.5; }
+.enc-line a { color: var(--accent); }
+.enc-muted { color: var(--muted); }
+.enc .mono, .enc .kit-status { font-size: 14px; }
+.enc-list, .enc-checks { list-style: none; margin: var(--sp-3) 0 0; padding: 0; }
+.enc-list .kit-status { justify-self: start; }
+.enc-list li { display: grid; grid-template-columns: minmax(0, 1fr) 160px 190px; align-items: center;
+  gap: 12px; padding: 8px 0; font-size: 14px; }
+.enc-checks li { display: flex; flex-direction: column; gap: 2px; padding: 8px 0; font-size: 14px; }
+.enc-list li + li, .enc-checks li + li { border-top: 1px solid var(--panel-border); }
+@media (max-width: 720px) {
+  .enc-list li { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; }
+  .enc-day { grid-column: 1 / -1; color: var(--muted); }
+}
+
 /* ===== Vendor icons (Topology editor + monogram tile) ===================== */
 .vendor-mono {
   display: inline-flex; align-items: center; justify-content: center;
