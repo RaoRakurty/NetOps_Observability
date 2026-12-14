@@ -172,8 +172,11 @@ their own workspace. It is off by default.
   connection on it, the person is asked.
 - Until a device has accepted it within the last minute, devices are tried one at a
   time, also across several browsers. If two in a row reject it, it is dropped until
-  the next sign-in. So a password that was changed in the directory does not lock
-  the account.
+  the next sign-in, and after four in all. So a password that was changed in the
+  directory does not lock the account.
+- Keep no local account on a device with somebody's directory name and password.
+  That device still accepts the old password after a change, and Correlix then takes
+  it as proof that the password is right.
 
 :::warning Who you trust with this
 An administrator of the workspace decides which devices are confirmed. An

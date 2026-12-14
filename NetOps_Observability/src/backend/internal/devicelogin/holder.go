@@ -18,6 +18,9 @@ const (
 	maxHold  = 12 * time.Hour
 	maxHeld  = 2000
 	refusals = 2 // devices in a row that rejected it before it is dropped
+	// maxRefusals is how many may reject it in all. A device can accept an old
+	// password by itself, from a local account, and that resets the row.
+	maxRefusals = 4
 	// proven is how long after a device accepted a Correlix sign-in several
 	// devices may be given it at the same time.
 	proven = time.Minute
@@ -79,6 +82,7 @@ type held struct {
 	refused  map[string]bool // devices that rejected it
 	took     map[string]bool // devices that accepted it
 	inARow   int
+	total    int
 	accepted time.Time // the last time a device took it, if none refused it since
 }
 
@@ -188,30 +192,33 @@ var ErrGone = errors.New("your Correlix sign-in can no longer be used on this de
 // they open at once, and lock their account. Call done when the sign-in is over,
 // after Accepted or Refused.
 func (h *Holder) Release(ctx context.Context, who Who, device string) (password string, done func(), err error) {
-	done = func() {}
-	fresh := false
-	if !h.with(who, device, func(e *held) { fresh = h.now().Sub(e.accepted) < proven }) {
-		return "", nil, ErrGone
-	}
-	if !fresh {
-		if done, err = h.takeTurn(ctx, who.User); err != nil {
+	var turn func()
+	for {
+		fresh := false
+		// Read again after the wait: the sign-in before this one may have ended the
+		// password's use, or proved it, and then nobody else has to wait.
+		if !h.with(who, device, func(e *held) {
+			password = string(e.secret[0])
+			fresh = h.now().Sub(e.accepted) < proven
+		}) {
+			if turn != nil {
+				turn()
+			}
+			return "", nil, ErrGone
+		}
+		switch {
+		case fresh && turn != nil:
+			turn()
+			return password, func() {}, nil
+		case fresh:
+			return password, func() {}, nil
+		case turn != nil:
+			return password, turn, nil
+		}
+		if turn, err = h.takeTurn(ctx, who.User); err != nil {
 			return "", nil, err
 		}
 	}
-	// Read only now: the sign-in before this one may have ended its use, or proved
-	// it, and then nobody else has to wait.
-	if !h.with(who, device, func(e *held) {
-		password = string(e.secret[0])
-		fresh = h.now().Sub(e.accepted) < proven
-	}) {
-		done()
-		return "", nil, ErrGone
-	}
-	if fresh {
-		done()
-		done = func() {}
-	}
-	return password, done, nil
 }
 
 func (h *Holder) takeTurn(ctx context.Context, user string) (done func(), err error) {
@@ -285,7 +292,11 @@ func (h *Holder) Refused(who Who, device string, said bool) {
 			continue
 		}
 		e.refused[device], e.accepted = said || !e.took[device], time.Time{}
-		if e.inARow++; e.inARow >= refusals {
+		if !said {
+			delete(e.took, device) // one more try, not one after every drop
+		}
+		e.total++
+		if e.inARow++; e.inARow >= refusals || e.total >= maxRefusals {
 			h.dropLocked(w)
 		}
 	}

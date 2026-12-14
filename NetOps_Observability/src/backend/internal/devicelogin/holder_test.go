@@ -344,3 +344,40 @@ func TestAnAcceptanceLetsTheOthersGo(t *testing.T) {
 	first()
 	all.Wait()
 }
+
+// One device accepts the old password by itself, from a local account. That must
+// not buy another that only hangs up an endless supply of wrong tries.
+func TestADeviceThatAcceptsTheOldPasswordDoesNotHideTheOthers(t *testing.T) {
+	h, w := newHolder(t)
+	h.Hold(correlixAnna, secret)
+	h.Accepted(correlixAnna, "sw1")
+	given := 0
+	for range 10 {
+		w.at = w.at.Add(proven)
+		if _, done, err := h.Release(t.Context(), correlixAnna, "sw1"); err == nil {
+			given++
+			h.Refused(correlixAnna, "sw1", false)
+			done()
+		}
+		h.Accepted(correlixAnna, "local")
+	}
+	if given != 2 {
+		t.Errorf("sw1 got it %d times, want 2", given)
+	}
+	// And over many devices, the directory sees a bounded number of failures.
+	h.Hold(correlixAnna, secret)
+	given = 0
+	for i := range 10 {
+		w.at = w.at.Add(proven)
+		device := fmt.Sprintf("other%d", i)
+		if _, done, err := h.Release(t.Context(), correlixAnna, device); err == nil {
+			given++
+			h.Refused(correlixAnna, device, true)
+			done()
+		}
+		h.Accepted(correlixAnna, "local")
+	}
+	if given != maxRefusals || h.Len() != 0 {
+		t.Errorf("%d devices got it and %d are held, want %d and 0", given, h.Len(), maxRefusals)
+	}
+}
