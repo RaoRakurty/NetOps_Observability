@@ -143,6 +143,37 @@ you know why the key changed. Removing a key needs write access to
 infrastructure, and the audit log records who did it and which key it was. Each
 workspace has its own saved keys, even where two use the same addresses.
 
+#### Confirm device fingerprints {#confirm-device-fingerprints}
+
+A saved key proves that a device did not change. It does not prove that the first
+key came from the right device. A workspace administrator can settle that by
+comparing each fingerprint with the device's own:
+
+1. From a machine whose path to the devices you trust, list their fingerprints:
+
+   ```bash
+   ssh-keyscan 10.0.0.1 10.0.0.2 2>/dev/null | ssh-keygen -lf -
+   ```
+
+   You can also read a fingerprint on the device's own console.
+2. Open **Administration → Discovery → Device Logins** and find **Device
+   fingerprints**.
+3. Open **Compare with a list** and paste the output. Correlix selects the devices
+   that match and names those that differ. Find out why before you confirm one
+   that differs.
+4. Select **Confirm selected**.
+
+| Status | Meaning |
+|---|---|
+| **Not seen yet** | Correlix has not connected to the device over SSH. |
+| **Not confirmed** | A key is saved, and nobody has compared it yet. |
+| **Changed** | Another key was confirmed for this address. Compare the new one. |
+| **Confirmed** | An administrator compared this exact key. Point at the status to see who and when. |
+
+Nothing is blocked while a fingerprint is not confirmed. Removing a saved key
+removes its confirmation, and the audit log records each one. Confirming needs
+`administration:admin` in that workspace.
+
 ### Step 6 - Assign a device to a site {#assign-a-device-to-a-site}
 
 Site placement is declared intent. It drives the map and the per-site health rollup.

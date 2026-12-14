@@ -136,6 +136,16 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 - The login belongs to that one job and device. In `session` mode it is held like the one Connect and captures use.
 - A verification run tries a typed login on one device at a time until one accepts it, and stops at the first rejection.
 
+#### An administrator confirms device fingerprints (owner, 2026-12-14)
+
+- `GET` and `POST /api/config/device-keys` list the SSH keys saved for a workspace's own devices and record which
+  fingerprints its administrator compared (`internal/devicekeys`, `/data/device_keys_confirmed.json`). Confirming needs
+  `administration:admin` and the elevation step where it is set up, repeats the fingerprints that were on screen (409 and
+  nothing recorded if one differs), and writes one `ssh_host_key_confirmed` audit row for each device.
+- A confirmation names one exact key at one address in one workspace. Removing a saved key removes it.
+- The **Device fingerprints** card on Device Logins selects the devices that match a pasted `ssh-keygen -l` list and
+  names those that differ. No connection needs a confirmation yet: it is for the Correlix sign-in (tracker 548).
+
 #### A device login typed once per session (owner, 2026-12-13)
 - Device sign-in has a third choice, `session`: a login a device accepted is held in the api's memory and shared by
   Connect and packet capture until sign-out, a session time limit, 12 hours or a restart. Keyed by browser session,

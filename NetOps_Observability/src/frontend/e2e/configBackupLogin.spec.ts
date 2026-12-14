@@ -115,4 +115,40 @@ for (const theme of ["indigo", "light"]) {
       await page.screenshot({ path: `e2e/_shots/device-signin-${theme}.png`, fullPage: true });
     }
   });
+
+  test(`device fingerprints: a pasted list selects what matches (${theme})`, async ({ page }) => {
+    const fp = (c: string) => `SHA256:${c.repeat(43)}`;
+    const sent: unknown[] = [];
+    await mockApi(page, []);
+    await page.addInitScript((t) => localStorage.setItem("netops.theme", t), theme);
+    const row = (id: string, name: string, address: string, fingerprint: string, state: string) => ({ id, name, address, fingerprint, state });
+    let devices = [
+      row("d1", "dc-border-leaf-1", "10.20.0.11", fp("a"), "changed"), row("d2", "branch-edge-4", "10.20.0.12", fp("b"), "unconfirmed"),
+      row("d3", "core-2", "10.20.0.13", fp("c"), "unconfirmed"), row("d4", "new-switch", "10.20.0.14", "", "none"),
+      { ...row("d5", "wan-edge-1", "10.20.0.15", fp("e"), "confirmed"), confirmed_by: "alice", confirmed_at: new Date().toISOString() },
+    ];
+    await page.route(/\/api\/config\/device-keys/, async (route) => {
+      if (route.request().method() === "POST") {
+        const body = route.request().postDataJSON() as { devices: { id: string }[] };
+        sent.push(body);
+        devices = devices.map((d) => (body.devices.some((c) => c.id === d.id) ? { ...d, state: "confirmed" } : d));
+      }
+      const counts: Record<string, number> = {};
+      for (const d of devices) counts[d.state] = (counts[d.state] ?? 0) + 1;
+      await route.fulfill({ contentType: "application/json", body: JSON.stringify({ workspace: true, can_edit: true, counts, matching: devices.length, devices }) });
+    });
+    await page.goto("/#/admin/discovery/logins");
+    const card = page.getByTestId("device-keys");
+    await expect(card.getByText("3 to confirm")).toBeVisible({ timeout: 60_000 });
+    await card.getByText("Compare with a list").click();
+    await card.getByLabel("Your list of fingerprints").fill(`256 ${fp("b")} 10.20.0.12 (ED25519)\n256 ${fp("z")} 10.20.0.13 (ED25519)`);
+    await expect(card.getByText(/Different from your list: core-2/)).toBeVisible();
+    if (process.env.PW_SHOTS) {
+      await card.scrollIntoViewIfNeeded();
+      await card.screenshot({ path: `e2e/_shots/device-keys-${theme}.png` });
+    }
+    await card.getByRole("button", { name: "Confirm 1 selected" }).click();
+    await expect(card.getByText("2 to confirm")).toBeVisible();
+    expect(sent).toEqual([{ devices: [{ id: "d2", fingerprint: fp("b") }] }]);
+  });
 }

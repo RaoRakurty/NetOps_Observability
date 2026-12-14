@@ -7552,6 +7552,10 @@ button.cc-kpi-btn.on::after { content: "Filtered"; display: block; margin-top: 5
 .signin-choice input { margin-top: 4px; }
 .signin-choice .mini-meta { display: block; margin-top: 2px; }
 .signin-account { margin: 14px 0 0 24px; display: grid; gap: 14px; }
+.devkeys-tools { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 10px 0; }
+.devkeys-tools input { width: 260px; }
+.devkeys-paste textarea { margin-top: 8px; width: 100%; max-width: 720px; min-height: 90px; }
+.devkeys-scroll { max-height: 420px; overflow: auto; }
 .pcap-file svg { color: var(--accent); flex: none; }
 .pcap-file span { max-width: 21ch; overflow: hidden; text-overflow: ellipsis; line-height: 1.5; }
 .pcap-row-error { margin-top: 4px; max-width: 260px; }

@@ -54,6 +54,7 @@ import (
 
 	"netops/backend/internal/changeledger"
 	"netops/backend/internal/configstore"
+	"netops/backend/internal/devicekeys"
 	"netops/backend/internal/devicelogin"
 	"netops/backend/internal/devicessh"
 	"netops/backend/internal/pcap"
@@ -284,6 +285,15 @@ func (s *server) handleDeviceSSHHostKey(w http.ResponseWriter, r *http.Request) 
 	if _, ok := s.requireElevated(w, r); !ok {
 		return
 	}
+	// The confirmation goes first: if the key then cannot be removed, the device is
+	// merely unconfirmed, never confirmed without an administrator looking again.
+	if s.deviceKeys != nil {
+		if err := s.deviceKeys.Drop(deviceTenant(dev), dev.Address); err != nil {
+			logError("device-ssh", "a device key's confirmation was not removed", map[string]any{"device": dev.ID, "error": err.Error()})
+			writeError(w, http.StatusInternalServerError, errors.New("the saved device key was not removed"))
+			return
+		}
+	}
 	was, err := s.sshHosts.forget(deviceTenant(dev), dev.Address)
 	if err != nil {
 		logError("device-ssh", "saved device key not forgotten", map[string]any{"device": dev.ID, "error": err.Error()})
@@ -295,6 +305,24 @@ func (s *server) handleDeviceSSHHostKey(w http.ResponseWriter, r *http.Request) 
 		"device": dev.ID, "address": dev.Address, "fingerprint": was,
 	})
 	writeJSON(w, http.StatusOK, map[string]any{"fingerprint": ""})
+}
+
+// savedDeviceKeys lists one workspace's own devices with the key saved for each
+// address (§3a: exactly that workspace's, whoever asks).
+func (s *server) savedDeviceKeys(tenant string) ([]devicekeys.Device, error) {
+	if s.sshHosts == nil {
+		return nil, errors.New("no SSH host-key pin store is configured")
+	}
+	if err := s.sshHosts.unreadable(); err != nil {
+		return nil, err
+	}
+	var out []devicekeys.Device
+	for _, d := range s.discovery.Devices() {
+		if owner := deviceTenant(d); owner != "" && owner == normTenant(tenant) && d.Address != "" {
+			out = append(out, devicekeys.Device{ID: d.ID, Name: d.Name, Address: d.Address, Fingerprint: s.sshHosts.pinned(owner, d.Address)})
+		}
+	}
+	return out, nil
 }
 
 const sshHostKeySuffix = "/ssh-host-key"
