@@ -170,7 +170,10 @@ comparing each fingerprint with the device's own:
 | **Changed** | Another key was confirmed for this address. Compare the new one. |
 | **Confirmed** | An administrator compared this exact key. Point at the status to see who and when. |
 
-Nothing is blocked while a fingerprint is not confirmed. Removing a saved key
+No connection is blocked while a fingerprint is not confirmed. But a login that
+[Correlix keeps for your session](/security/packet-capture#ask-once-per-session)
+goes to confirmed devices only, so a device that is not confirmed always asks.
+Removing a saved key
 removes its confirmation, and the audit log records each one. Confirming needs
 `administration:admin` in that workspace.
 

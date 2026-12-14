@@ -478,7 +478,7 @@ func (c *BatteryCollector) collectOne(ctx context.Context, dev Device, area Area
 		st.Note = "the device did not answer within its collection deadline"
 	case refused != nil:
 		st.Status = DeviceStatusFailed
-		st.Note = "the device rejected the login"
+		st.Note = "the device did not accept the login"
 	default:
 		st.Status = DeviceStatusFailed
 		st.Note = "no command produced output"

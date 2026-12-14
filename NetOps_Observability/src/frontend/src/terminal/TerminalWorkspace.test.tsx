@@ -123,7 +123,7 @@ describe("TerminalWorkspace — a login typed earlier in the session", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Use another login" }));
     expect(forgetLogin).toHaveBeenCalledWith("r1");
     expect(screen.getByLabelText("Username")).toBeTruthy();
-    expect(screen.getByText("Kept in memory until you sign out. Never stored.")).toBeTruthy();
+    expect(screen.getByText("Kept in memory until you sign out, for confirmed devices only. Never stored.")).toBeTruthy();
   });
 
   it("asks when that cannot be looked up", async () => {

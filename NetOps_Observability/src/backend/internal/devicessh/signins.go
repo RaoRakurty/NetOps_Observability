@@ -10,6 +10,7 @@ import (
 	"io"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -51,6 +52,33 @@ func SignInResult(err error) string {
 		return SignInRefused
 	}
 	return SignInOther
+}
+
+// ErrNotAccepted marks a sign-in that failed after the device was given the
+// password, whatever the device said. Some end the connection without a word on a
+// wrong password, and that counts against the account all the same.
+var ErrNotAccepted = errors.New("the device did not accept the login")
+
+// LoginRefused reports that the device was given the login and did not accept it:
+// trying again can lock the account. It is wider than SignInResult, which names
+// only what the device said.
+func LoginRefused(err error) bool {
+	return err != nil && (SignInResult(err) == SignInRefused || errors.Is(err, ErrNotAccepted))
+}
+
+// marked keeps the text of an error and adds a mark to it.
+type marked struct{ error, mark error }
+
+func (e marked) Error() string   { return e.error.Error() }
+func (e marked) Unwrap() []error { return []error{e.error, e.mark} }
+
+// judged marks a failed sign-in whose password the device was given. A person who
+// gave up learned nothing about their login.
+func judged(ctx context.Context, given *atomic.Bool, err error) error {
+	if err == nil || !given.Load() || errors.Is(ctx.Err(), context.Canceled) {
+		return err
+	}
+	return marked{err, ErrNotAccepted}
 }
 
 type signInKey struct{ tenant, device string }

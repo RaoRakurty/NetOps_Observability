@@ -9,6 +9,7 @@ package pcap
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -41,6 +42,7 @@ func (l *line) Write(p []byte) (int, error) {
 // connections.
 type heldDevice struct {
 	gw    *SSHGateway
+	srv   *sshtest.Server
 	dev   Device
 	mu    sync.Mutex
 	ran   []string
@@ -69,7 +71,7 @@ func newHeldDevice(t *testing.T, payload []byte) *heldDevice {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = srv.Close() })
-	d := &heldDevice{dev: Device{ID: "acme-core", Name: "acme-core", Address: srv.Host, Port: srv.Port,
+	d := &heldDevice{srv: srv, dev: Device{ID: "acme-core", Name: "acme-core", Address: srv.Host, Port: srv.Port,
 		Vendor: "cisco", OS: "NX-OS", TenantID: "acme"}}
 	srv.Exec = func(cmd string, ch ssh.Channel) uint32 {
 		d.mu.Lock()
@@ -261,5 +263,39 @@ func TestARefusedLoginIsOfferedOnce(t *testing.T) {
 	}
 	if d.dials() != 1 || len(d.commands()) != 0 {
 		t.Errorf("%d sign-ins and %q, want one sign-in and no command", d.dials(), d.commands())
+	}
+}
+
+// A device that took the login for this capture and then drops one sign-in gets
+// another try: the cleanup has to reach it. A second drop ends it.
+func TestOneDroppedSignInDoesNotStopTheCleanup(t *testing.T) {
+	d := newHeldDevice(t, nil)
+	d.srv.HangUp = true // on a wrong password: no answer, only the end of the connection
+	h, ok := d.gw.Hold(heldLogin, nil).(*heldConn)
+	if !ok {
+		t.Fatal("not a held connection")
+	}
+	defer h.Close()
+	run := func(password, cmd string) error {
+		h.Close()
+		h.login.Password = password
+		_, err := h.Exec(t.Context(), d.dev, cmd, 100)
+		return err
+	}
+	if err := run("pw", "start"); err != nil {
+		t.Fatal(err)
+	}
+	if err := run("wrong", "stop"); err == nil {
+		t.Fatal("the dropped sign-in reported success")
+	}
+	if err := run("pw", "cleanup"); err != nil || !slices.Contains(d.commands(), "cleanup") {
+		t.Errorf("cleanup after one drop: %v", err)
+	}
+	if err := run("wrong", "again"); !errors.Is(err, ErrLoginRefused) {
+		t.Errorf("second drop = %v", err)
+	}
+	dials := d.dials()
+	if err := run("pw", "more"); !errors.Is(err, ErrLoginRefused) || d.dials() != dials {
+		t.Errorf("after two drops = %v, over %d more connections", err, d.dials()-dials)
 	}
 }

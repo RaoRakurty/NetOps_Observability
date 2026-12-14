@@ -8633,7 +8633,7 @@ func (s *server) buildDeviceSignIn() error {
 	}
 	s.captureLogins, s.captureLoginAPI = accounts, accountAPI
 	s.deviceSignIn, s.deviceSignInAPI = settings, settingsAPI
-	if s.heldLogins, err = devicelogin.NewHolder(now, s.deviceLoginAlive); err != nil {
+	if s.heldLogins, err = devicelogin.NewHolder(now, s.deviceLoginAlive, s.keyConfirmed); err != nil {
 		return err
 	}
 	return nil

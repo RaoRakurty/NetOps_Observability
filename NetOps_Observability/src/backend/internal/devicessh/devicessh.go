@@ -126,6 +126,12 @@ type Credentials struct {
 	Rows       int    `json:"rows,omitempty"`
 }
 
+// String keeps the login out of anything that prints a value holding one.
+func (Credentials) String() string { return "[device login]" }
+
+// GoString is String for %#v.
+func (Credentials) GoString() string { return "[device login]" }
+
 // ErrNoUsername / ErrNoSecret / ErrCredentialTooLarge are the validation
 // refusals. Their text is what the operator sees.
 var (

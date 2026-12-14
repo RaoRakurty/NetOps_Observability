@@ -5,8 +5,7 @@
 // (owner, 2026-12-14). Correlix saves the first key a device shows and refuses a
 // different one later; that proves the device did not change, not that the first
 // one was the right device. A confirmation is a person's statement that it was,
-// and it is what a person's own Correlix password will need before it is sent
-// there.
+// and a login kept for the session goes to confirmed devices only.
 //
 // A confirmation names one exact fingerprint at one address in one workspace. It
 // never follows a device to a new key.

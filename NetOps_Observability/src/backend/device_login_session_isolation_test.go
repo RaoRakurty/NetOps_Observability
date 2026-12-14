@@ -10,12 +10,16 @@ package backend
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"golang.org/x/crypto/ssh"
+
 	"netops/backend/internal/devicelogin"
+	"netops/backend/internal/devicessh"
 	"netops/backend/internal/pcap"
 	"netops/backend/internal/token"
 	"netops/backend/models"
@@ -29,13 +33,28 @@ func newOnceFix(t *testing.T) *onceFix {
 	t.Setenv("CONFIG_BACKUP_LOGINS_FILE", filepath.Join(dir, "device_logins.json"))
 	t.Setenv("CAPTURE_LOGINS_FILE", filepath.Join(dir, "capture_logins.json"))
 	t.Setenv("DEVICE_SIGNIN_FILE", filepath.Join(dir, "signin.json"))
+	t.Setenv("DEVICE_KEYS_FILE", filepath.Join(dir, "confirmed.json"))
 	f := &onceFix{newSSHDevFix(t)}
 	f.s.vault = newTestVault(t)
 	if err := f.s.buildDeviceLogins(); err != nil {
 		t.Fatal(err)
 	}
 	f.mode(t, "acme", devicelogin.ModeSession)
+	f.confirm(t, "acme", f.dev.Host)
 	return f
+}
+
+// confirm saves the fake device's key at an address and has an administrator
+// confirm it.
+func (f *onceFix) confirm(t *testing.T, tenant, addr string) {
+	t.Helper()
+	fp := ssh.FingerprintSHA256(f.dev.HostKey())
+	if _, ok := f.s.sshHosts.check(tenant, addr, fp); !ok {
+		t.Fatal("another key is saved for this address")
+	}
+	if err := f.s.deviceKeys.Confirm(tenant, "adm", map[string]string{addr: fp}); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func (f *onceFix) mode(t *testing.T, tenant string, m devicelogin.Mode) {
@@ -93,6 +112,7 @@ func TestALoginTypedOnceServesOnlyThatPersonsSession(t *testing.T) {
 	}
 	f.s.discovery.Upsert(models.Device{ID: "dev-glx", Name: "dev-glx", Address: f.dev.Host, TenantID: "globex", Source: "manual"})
 	f.mode(t, "globex", devicelogin.ModeSession)
+	f.confirm(t, "globex", f.dev.Host)
 
 	if st, raw := f.open(t, f.opToken, "dev-ssh", "https", ""); st != http.StatusConflict || !strings.Contains(raw, codeLoginNeeded) {
 		t.Fatalf("nothing typed yet = %d %s, want the login asked for", st, raw)
@@ -257,5 +277,47 @@ func TestCapturesShareTheHeldLogin(t *testing.T) {
 	c.SignedIn(p, dev, typed, pcap.LoginSession, pcap.ErrLoginRefused)
 	if _, _, ok := c.Name(p, dev); ok {
 		t.Error("the device that rejected it is offered it again")
+	}
+	// A device that ends the connection on the password has rejected it too.
+	c.SignedIn(p, dev, typed, pcap.LoginTyped, nil)
+	c.SignedIn(p, dev, typed, pcap.LoginSession, fmt.Errorf("ssh handshake: EOF: %w", devicessh.ErrNotAccepted))
+	if _, _, ok := c.Name(p, dev); ok {
+		t.Error("the device that hung up on it is offered it again")
+	}
+}
+
+// A kept login goes to a device by itself only once an administrator of that
+// workspace confirmed the key the device shows now.
+func TestAKeptLoginWaitsForAConfirmedDevice(t *testing.T) {
+	f := newOnceFix(t)
+	if st, raw := f.open(t, f.opToken, "dev-ssh", "https", sshTestPassword); st != http.StatusCreated {
+		t.Fatalf("typed login = %d %s", st, raw)
+	}
+	asked := func(when string) {
+		t.Helper()
+		st, raw := f.open(t, f.opToken, "dev-ssh", "https", "")
+		if st != http.StatusConflict || !strings.Contains(raw, codeLoginNeeded) || !strings.Contains(raw, "has not confirmed") {
+			t.Errorf("%s = %d %s, want the login asked for and the reason", when, st, raw)
+		}
+		if _, raw := f.call(t, "GET", "/api/devices/dev-ssh/device-login", f.opToken, "https", nil); strings.Contains(raw, "noc") {
+			t.Errorf("%s: the screen still offers the kept login: %s", when, raw)
+		}
+	}
+	if err := f.s.deviceKeys.Drop("acme", f.dev.Host); err != nil {
+		t.Fatal(err)
+	}
+	asked("not confirmed")
+	f.confirm(t, "globex", f.dev.Host) // the same address, another workspace's word
+	asked("confirmed by another workspace only")
+	if err := f.s.deviceKeys.Confirm("acme", "adm", map[string]string{f.dev.Host: "SHA256:older"}); err != nil {
+		t.Fatal(err)
+	}
+	asked("confirmed with another key")
+	if st, raw := f.open(t, f.opToken, "dev-ssh", "https", sshTestPassword); st != http.StatusCreated {
+		t.Errorf("a typed login on an unconfirmed device = %d %s, want it to work", st, raw)
+	}
+	f.confirm(t, "acme", f.dev.Host)
+	if st, raw := f.open(t, f.opToken, "dev-ssh", "https", ""); st != http.StatusCreated {
+		t.Errorf("confirmed = %d %s", st, raw)
 	}
 }

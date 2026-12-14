@@ -240,6 +240,12 @@ func TestAVerificationSkipsADeviceThatRejectedTheHeldLogin(t *testing.T) {
 	if !f.s.heldLogins.Hold(who, devicelogin.Login{Username: "noc", Password: "x"}) {
 		t.Fatal("not held")
 	}
+	for id, addr := range map[string]string{"dev-a": "198.51.100.1", "dev-b": "198.51.100.2", "dev-c": "198.51.100.3"} {
+		f.s.discovery.Upsert(models.Device{ID: id, Name: id, Address: addr, Vendor: "cisco", TenantID: "acme", Source: "manual"})
+		if id != "dev-c" {
+			f.confirm(t, "acme", addr)
+		}
+	}
 	f.s.heldLogins.Refused(who, "dev-b")
 	lease := &devicelogin.Lease{Login: devicelogin.Login{Username: "noc", Password: "x"}, Source: "session",
 		Offered: func(device string) bool { _, ok := f.s.heldLogins.Username(who, device); return ok }}
@@ -247,12 +253,16 @@ func TestAVerificationSkipsADeviceThatRejectedTheHeldLogin(t *testing.T) {
 		{Device: models.Device{ID: "dev-a", Vendor: "cisco", TenantID: "acme"}},
 		{Device: models.Device{ID: "dev-b", Vendor: "cisco", TenantID: "acme"}},
 		{Device: models.Device{ID: "dev-g", Vendor: "cisco", TenantID: "globex"}},
+		{Device: models.Device{ID: "dev-c", Vendor: "cisco", TenantID: "acme"}},
 	}
 	if _, err := lendVerifyLogin(targets, verify.CaseContext{}, func(string, string) (*devicelogin.Lease, error) { return lease, nil }); err != nil {
 		t.Fatal(err)
 	}
 	if targets[0].SSH == nil || targets[1].SSH != nil {
 		t.Errorf("dev-a gets the login: %v, dev-b (rejected it): %v", targets[0].SSH != nil, targets[1].SSH != nil)
+	}
+	if targets[3].SSH != nil {
+		t.Error("the kept login was lent to a device nobody confirmed")
 	}
 	if targets[2].SSH != nil {
 		t.Error("TENANT LEAK: the login was lent to another workspace's device")

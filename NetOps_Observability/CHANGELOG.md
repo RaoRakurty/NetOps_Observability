@@ -140,6 +140,25 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### 2026-12
 
+#### A login kept for the session goes to confirmed devices only (owner, 2026-12-14)
+
+- "Ask once per session" used to send the kept login to any device of the workspace. It now goes only to a device
+  whose current SSH key an administrator of that workspace confirmed; any other device asks each time and says why.
+  This covers Connect, packet capture, diagnostics, TAC collection and manual verification.
+- **Action:** a workspace that asks once per session should confirm its devices under **Administration → Discovery →
+  Device Logins → Device fingerprints**. A typed login and the saved login work as before.
+
+#### A device that hangs up on a password has refused it (2026-12-14)
+
+- Some devices end the connection on a wrong password instead of answering. That now counts as a
+  refusal: diagnostics, TAC collection and verification stop after it, and a login kept for the
+  session is not offered to that device again. They used to go on and could lock the account. A
+  capture still signs in once more after such a drop, so that its cleanup reaches the device.
+- A login kept for the session is dropped after four refusals in all, not only after two in a row.
+- A device login never shows when a value holding it is printed.
+- nginx passes `X-Forwarded-Proto` to the device terminal, as it does to its streaming fallback.
+- "Use my Correlix sign-in on devices" was built and is not shipped (owner decision).
+
 #### Duplicate readings no longer raise the "events are being rejected" alert (2026-12-14)
 
 - `CorrEventsDroppedRising` leaves out `series_cross_source_dropped`: the second copy of a reading
@@ -162,7 +181,7 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
   nothing recorded if one differs), and writes one `ssh_host_key_confirmed` audit row for each device.
 - A confirmation names one exact key at one address in one workspace. Removing a saved key removes it.
 - The **Device fingerprints** card on Device Logins selects the devices that match a pasted `ssh-keygen -l` list and
-  names those that differ. No connection needs a confirmation yet: it is for the Correlix sign-in (tracker 548).
+  names those that differ. No connection needs a confirmation; a login kept for the session does (below).
 
 #### A device login typed once per session (owner, 2026-12-13)
 - Device sign-in has a third choice, `session`: a login a device accepted is held in the api's memory and shared by

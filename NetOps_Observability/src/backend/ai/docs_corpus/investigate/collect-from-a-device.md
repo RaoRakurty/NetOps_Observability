@@ -51,7 +51,7 @@ diagnostics, to collecting for TAC and to **Verify now** on a case.
 
 - The login is used for that one action and is never stored. If your workspace
   chose [Ask once per session](/security/packet-capture#ask-once-per-session), it
-  is kept in memory until you sign out.
+  is kept in memory until you sign out, for devices whose fingerprint is confirmed.
 - The device's log names the person. The audit log records `login_source` as
   `typed` or `session`.
 - **Go on without it** escalates a case without signing in to the device, for

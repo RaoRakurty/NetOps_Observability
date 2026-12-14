@@ -15,6 +15,8 @@ type world struct {
 	at   time.Time
 	dead map[string]bool
 	mu   sync.Mutex
+	// strange: devices no administrator confirmed.
+	strange map[string]bool
 }
 
 func (w *world) now() time.Time { return w.at }
@@ -27,7 +29,7 @@ func (w *world) alive(who Who) bool {
 func newHolder(t *testing.T) (*Holder, *world) {
 	t.Helper()
 	w := &world{at: time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC), dead: map[string]bool{}}
-	h, err := NewHolder(w.now, w.alive)
+	h, err := NewHolder(w.now, w.alive, func(tenant, device string) bool { return tenant != "" && !w.strange[device] })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -164,4 +166,51 @@ func TestTheHolderIsSafeUnderConcurrentUse(t *testing.T) {
 		}()
 	}
 	wg.Wait()
+}
+
+// One device accepts the old password by itself, from a local account. That must
+// not buy the others an endless supply of wrong tries.
+func TestADeviceThatAcceptsTheOldPasswordDoesNotHideTheOthers(t *testing.T) {
+	h, err := NewHolder(time.Now, func(Who) bool { return true }, func(string, string) bool { return true })
+	if err != nil {
+		t.Fatal(err)
+	}
+	who := Who{Session: "s", User: "u", Tenant: "t"}
+	h.Hold(who, secret)
+	given := 0
+	for i := range 10 {
+		device := fmt.Sprint("sw", i)
+		if _, ok := h.Use(who, device); ok {
+			given++
+			h.Refused(who, device)
+		}
+		h.Accepted(who)
+	}
+	if given != maxRefusals || h.Len() != 0 {
+		t.Errorf("%d devices got it and %d are held, want %d and 0", given, h.Len(), maxRefusals)
+	}
+}
+
+// A login is typed for a device the person chose. Another one gets it by itself
+// only when an administrator confirmed that it is the right device.
+func TestAKeptLoginGoesToConfirmedDevicesOnly(t *testing.T) {
+	h, w := newHolder(t)
+	w.strange = map[string]bool{"new": true}
+	h.Hold(anna, secret)
+	if _, ok := h.Use(anna, "new"); ok {
+		t.Error("an unconfirmed device was given the login")
+	}
+	if name, ok := h.Username(anna, "new"); ok {
+		t.Errorf("the screen offers %q on an unconfirmed device", name)
+	}
+	if _, ok := h.Use(anna, "sw1"); !ok {
+		t.Error("the unconfirmed device cost the login everywhere")
+	}
+	w.strange = nil // confirmed meanwhile
+	if _, ok := h.Use(anna, "new"); !ok {
+		t.Error("a device confirmed since is still refused")
+	}
+	if _, err := NewHolder(w.now, w.alive, nil); err == nil {
+		t.Error("a holder without the device check was built")
+	}
 }

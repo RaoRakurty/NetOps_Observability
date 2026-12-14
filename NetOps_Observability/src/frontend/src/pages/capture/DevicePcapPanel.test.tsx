@@ -662,5 +662,5 @@ it("a login typed earlier in the session is named as the user's own", async () =
   render(<DevicePcapPanel device={DEVICE} />);
   expect((await screen.findByTestId("pcap-saved-login")).textContent).toContain("Signs in as noc, the login you typed earlier.");
   fireEvent.click(screen.getByRole("button", { name: "Use another login" }));
-  expect(screen.getByText("Kept in memory until you sign out. Never stored.")).toBeTruthy();
+  expect(screen.getByText("Kept in memory until you sign out, for confirmed devices only. Never stored.")).toBeTruthy();
 });

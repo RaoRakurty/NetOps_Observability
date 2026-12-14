@@ -20,6 +20,7 @@ import (
 	"net"
 	"strconv"
 	"sync"
+	"time"
 
 	"golang.org/x/crypto/ssh"
 )
@@ -35,6 +36,11 @@ type Server struct {
 	Banner string
 	// FloodBytes is how much "flood\r" writes.
 	FloodBytes int
+	// HangUp ends the connection on a wrong password instead of refusing it, as
+	// some devices do. Set it before the first connection.
+	HangUp bool
+	// Checking is how long it takes to check a password. Set it likewise.
+	Checking time.Duration
 	// Exec answers a non-interactive command; nil refuses the exec request. Set
 	// it before the first connection.
 	Exec func(command string, ch ssh.Channel) (exit uint32)
@@ -47,6 +53,7 @@ type Server struct {
 	cols, rows uint32
 	resizes    int
 	sessions   int
+	offered    int
 }
 
 // Start listens on a random loopback port. Close it when done.
@@ -106,6 +113,13 @@ func (s *Server) Sessions() int {
 	return s.sessions
 }
 
+// Offered is how many passwords the device was given, right or wrong.
+func (s *Server) Offered() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.offered
+}
+
 func (s *Server) accept() {
 	for {
 		c, err := s.ln.Accept()
@@ -119,8 +133,15 @@ func (s *Server) accept() {
 func (s *Server) handle(conn net.Conn) {
 	defer conn.Close()
 	check := func(pw string) (*ssh.Permissions, error) {
+		s.mu.Lock()
+		s.offered++
+		s.mu.Unlock()
+		time.Sleep(s.Checking)
 		if pw == s.Password {
 			return &ssh.Permissions{}, nil
+		}
+		if s.HangUp {
+			_ = conn.Close() // best-effort: closing is the answer
 		}
 		return nil, errors.New("denied")
 	}

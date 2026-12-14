@@ -16,7 +16,7 @@ import { DeviceAccountForm } from "./DeviceAccountForm";
 
 /** Which account a capture uses now, and whether that is what was chosen. */
 export function captureSummary(v: DeviceSignInView, capture: BackupLoginView | null, device: BackupLoginView | null): { ok: boolean; text: string } {
-  if (v.mode === "session") return { ok: true, text: "Connect and packet capture ask once, until the person signs out." };
+  if (v.mode === "session") return { ok: true, text: "Connect and packet capture ask once, until the person signs out. A device whose fingerprint is not confirmed always asks." };
   if (v.mode !== "saved") return { ok: true, text: "Packet capture asks for the person's own device login." };
   const from = v.capture_account === "device" ? device : capture;
   if (from?.scope === "tenant" && from.login.configured) {
@@ -109,7 +109,7 @@ export default function DeviceSignIn() {
           Connect and packet capture ask for the person's own device login. The device's log names that person.
         </Choice>
         <Choice name="signin-mode" checked={view.mode === "session"} disabled={locked} onPick={() => choose("session", view.capture_account)} title="Ask once per session">
-          Correlix keeps the login in memory until the person signs out, for this workspace's devices only. It is never stored. Needs HTTPS.
+          Correlix keeps the login in memory until the person signs out, and uses it only on this workspace's devices whose fingerprint an administrator confirmed. It is never stored. Needs HTTPS.
         </Choice>
         <Choice name="signin-mode" checked={saved} disabled={locked} onPick={() => choose("saved", view.capture_account)} title="Use a saved account for packet capture">
           Everyone with infrastructure write access can capture without a device login. The device's log names the account; the audit log names the person. Connect still asks.

@@ -180,10 +180,6 @@ func Connect(ctx context.Context, p ConnParams) (c *Conn, err error) {
 	if p.Creds == nil || p.Creds.Username == "" || (p.Creds.Password == "" && p.Creds.PrivateKey == "") {
 		return nil, ErrIncompleteLogin
 	}
-	auth, err := authMethods(p.Creds)
-	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrInvalidKey, err)
-	}
 	timeout := p.DialTimeout
 	if timeout <= 0 {
 		timeout = 10 * time.Second
@@ -193,7 +189,7 @@ func Connect(ctx context.Context, p ConnParams) (c *Conn, err error) {
 		if cerr := ctx.Err(); cerr != nil {
 			return nil, fmt.Errorf("aborted: %w", cerr)
 		}
-		c, retryable, err := connectOnce(ctx, p, addr, auth, timeout)
+		c, retryable, err := connectOnce(ctx, p, addr, timeout)
 		if err == nil {
 			return c, nil
 		}
@@ -203,7 +199,12 @@ func Connect(ctx context.Context, p ConnParams) (c *Conn, err error) {
 	}
 }
 
-func connectOnce(ctx context.Context, p ConnParams, addr string, auth []ssh.AuthMethod, timeout time.Duration) (c *Conn, retryable bool, err error) {
+func connectOnce(ctx context.Context, p ConnParams, addr string, timeout time.Duration) (c *Conn, retryable bool, err error) {
+	var given atomic.Bool
+	auth, err := authMethods(p.Creds, &given)
+	if err != nil {
+		return nil, false, fmt.Errorf("%w: %w", ErrInvalidKey, err)
+	}
 	conn, err := dialTCP(ctx, p.Dialer, addr, timeout)
 	if err != nil {
 		return nil, true, fmt.Errorf("%w: %w", errDial, err) // no login was offered
@@ -221,7 +222,7 @@ func connectOnce(ctx context.Context, p ConnParams, addr string, auth []ssh.Auth
 		keySeen.Store(true)
 		return check(h, a, k)
 	})
-	if err != nil {
+	if err = judged(ctx, &given, err); err != nil {
 		stop()
 		return nil, !keySeen.Load(), fmt.Errorf("ssh handshake: %w", err)
 	}

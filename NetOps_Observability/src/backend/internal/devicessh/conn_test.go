@@ -9,6 +9,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"strings"
@@ -450,5 +451,54 @@ func TestExtractInteractiveRefusesPartialOutput(t *testing.T) {
 	}
 	if got := cleanTerminal([]byte("a\x1b[?7hb\r\nc\x1b[0m")); got != "ab\nc" {
 		t.Fatalf("cleanTerminal = %q", got)
+	}
+}
+
+// A device that ends the connection on a wrong password, without a word, has
+// refused it: the account counts that try all the same.
+func TestADeviceThatHangsUpOnAPasswordCountsAsARefusal(t *testing.T) {
+	srv, p := connDevice(t, nil)
+	srv.HangUp = true
+	p.Creds.Password = "wrong"
+	if _, err := Connect(testCtx(t), p); !LoginRefused(err) || SignInResult(err) != SignInOther || srv.Offered() != 1 {
+		t.Errorf("a command: %v after %d passwords, want a refusal after 1", err, srv.Offered())
+	}
+	dev := startDevice(t)
+	dev.HangUp = true
+	_, err := Dial(testCtx(t), DialParams{Address: dev.Host, Creds: creds(dev, "wrong"), HostKeys: p.HostKeys, Output: io.Discard})
+	if !LoginRefused(err) || dev.Offered() != 1 {
+		t.Errorf("the terminal: %v after %d passwords, want a refusal after 1", err, dev.Offered())
+	}
+	// What never got as far as the password says nothing about it.
+	srv, p = connDevice(t, nil)
+	p.HostKeys = PinCheck{CheckFunc: func(string, string) (bool, bool) { return false, false }}
+	if _, err := Connect(testCtx(t), p); err == nil || LoginRefused(err) || srv.Offered() != 0 {
+		t.Errorf("another key: %v after %d passwords", err, srv.Offered())
+	}
+	// Nor does a person who gave up while the device was still checking it.
+	srv, p = connDevice(t, nil)
+	srv.Checking = 300 * time.Millisecond
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	go func() {
+		for srv.Offered() == 0 && t.Context().Err() == nil {
+			time.Sleep(time.Millisecond)
+		}
+		cancel()
+	}()
+	if _, err := Connect(ctx, p); err == nil || LoginRefused(err) {
+		t.Errorf("given up: %v", err)
+	}
+}
+
+// A login must not show in a log line or an error, whichever way it is printed.
+func TestALoginIsNotPrinted(t *testing.T) {
+	c := Credentials{Username: "ops", Password: "s3cret", PrivateKey: "k3y", Passphrase: "phr4se"}
+	for _, v := range []any{c, &c, struct{ Login Credentials }{c}} {
+		for _, f := range []string{"%v", "%+v", "%#v", "%s"} {
+			if got := fmt.Sprintf(f, v); strings.Contains(got, "s3cret") || strings.Contains(got, "k3y") || strings.Contains(got, "phr4se") {
+				t.Errorf("%s prints %s", f, got)
+			}
+		}
 	}
 }

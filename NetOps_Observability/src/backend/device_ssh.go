@@ -334,6 +334,9 @@ const codeLoginNeeded = "DEVICE_LOGIN_REQUIRED"
 
 var errLoginNeeded = errors.New("enter your login for this device")
 
+// errKeyUnconfirmed: a login kept for the session goes to confirmed devices only.
+var errKeyUnconfirmed = errors.New("an administrator has not confirmed this device's fingerprint, so it always asks; enter your login for this device")
+
 // sessionLoginChoice is the connect request's way to use the login typed earlier
 // in this session instead of sending one.
 type sessionLoginChoice struct {
@@ -386,6 +389,29 @@ func (s *server) deviceLoginKept(who devicelogin.Who) bool {
 	return who.Session != "" && who.Tenant != "" && s.deviceLoginAlive(who)
 }
 
+// keyConfirmed reports whether an administrator confirmed the key now saved for a
+// workspace's own device. What cannot be read is not confirmed.
+func (s *server) keyConfirmed(tenant, device string) bool {
+	dev, found := s.discovery.Get(device)
+	if !found || tenant == "" || deviceTenant(dev) != tenant || s.deviceKeys == nil || s.sshHosts == nil || s.sshHosts.unreadable() != nil {
+		return false
+	}
+	confirmed, err := s.deviceKeys.All(tenant)
+	if err != nil {
+		logError("device.login", "the confirmed device keys could not be read; kept logins are not used", map[string]any{"error": err.Error()})
+		return false
+	}
+	return devicekeys.State(s.sshHosts.pinned(tenant, dev.Address), confirmed[dev.Address]) == devicekeys.StateConfirmed
+}
+
+// whyAsked is what the person is told when they have to type a device login.
+func (s *server) whyAsked(who devicelogin.Who, device string) error {
+	if s.deviceLoginKept(who) && !s.keyConfirmed(who.Tenant, device) {
+		return errKeyUnconfirmed
+	}
+	return errLoginNeeded
+}
+
 // fillSessionLogin puts the held login into creds.
 func (s *server) fillSessionLogin(who devicelogin.Who, device string, creds *devicessh.Credentials) (source string, err error) {
 	if s.heldLogins == nil {
@@ -393,7 +419,7 @@ func (s *server) fillSessionLogin(who devicelogin.Who, device string, creds *dev
 	}
 	l, ok := s.heldLogins.Use(who, device)
 	if !ok {
-		return "", errLoginNeeded
+		return "", s.whyAsked(who, device)
 	}
 	creds.Username, creds.Password, creds.PrivateKey, creds.Passphrase = l.Username, l.Password, l.PrivateKey, l.Passphrase
 	return pcap.LoginSession, nil
@@ -411,7 +437,7 @@ func (s *server) deviceLoginAnswered(who devicelogin.Who, device string, l devic
 		s.heldLogins.Hold(who, l)
 	case err == nil && source == pcap.LoginSession:
 		s.heldLogins.Accepted(who)
-	case source == pcap.LoginSession && (errors.Is(err, pcap.ErrLoginRefused) || devicessh.SignInResult(err) == devicessh.SignInRefused):
+	case source == pcap.LoginSession && (errors.Is(err, pcap.ErrLoginRefused) || devicessh.LoginRefused(err)):
 		s.heldLogins.Refused(who, device)
 	}
 }
@@ -444,7 +470,7 @@ func (s *server) jobLogin(w http.ResponseWriter, r *http.Request, owner, device 
 		}
 		if !held {
 			w.Header().Set("Cache-Control", "no-store")
-			writeJSON(w, http.StatusConflict, map[string]any{"error": errLoginNeeded.Error(), "code": codeLoginNeeded,
+			writeJSON(w, http.StatusConflict, map[string]any{"error": s.whyAsked(who, device).Error(), "code": codeLoginNeeded,
 				"login_kept": s.deviceLoginKept(who)})
 			return nil, false
 		}
@@ -453,7 +479,7 @@ func (s *server) jobLogin(w http.ResponseWriter, r *http.Request, owner, device 
 	lease = &devicelogin.Lease{
 		Login: login, Source: source,
 		Answered: func(device string, err error) { s.deviceLoginAnswered(who, device, login, source, err) },
-		Refused:  func(err error) bool { return devicessh.SignInResult(err) == devicessh.SignInRefused },
+		Refused:  devicessh.LoginRefused,
 	}
 	if source == pcap.LoginSession {
 		lease.Offered = func(device string) bool { _, ok := s.heldLogins.Username(who, device); return ok }

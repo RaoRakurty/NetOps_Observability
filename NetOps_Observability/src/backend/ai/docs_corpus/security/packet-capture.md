@@ -111,10 +111,14 @@ until they sign out. Open **Administration → Discovery → Device Logins**, fi
 **Device sign-in** and select **Ask once per session**. Correlix must be reached
 over HTTPS.
 
-- **Connect** and packet capture then share that login on every device of the
-  workspace. Each device's log still names the person.
+- **Connect** and packet capture then share that login on the confirmed devices
+  of the workspace. Each device's log still names the person.
 - Diagnostics, TAC collection and **Verify now** use it too, but only when the
   workspace has no saved [device login](/investigate/collect-from-a-device).
+- The login is used only on devices whose
+  [fingerprint an administrator confirmed](../infrastructure/devices.md#confirm-device-fingerprints).
+  Any other device asks you each time, so a machine that only pretends to be a
+  device is never sent your login by itself. Confirm the devices first.
 - Correlix keeps a login only after a device has accepted it. It is held in the
   server's memory for that one browser session, and is never written to disk, a log
   or a backup.
@@ -122,7 +126,8 @@ over HTTPS.
   after 12 hours, when Correlix restarts, and when the administrator changes this
   choice.
 - A device that rejects it asks you again. If two devices in a row reject it,
-  Correlix drops it, so an expired password does not lock your account.
+  or four in all, Correlix drops it, so an expired password does not lock your
+  account. A device that ends the connection on the password has rejected it.
 - Select **Use another login** on the sign-in card or the capture form to drop it
   yourself.
 
