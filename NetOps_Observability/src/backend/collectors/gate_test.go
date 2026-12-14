@@ -120,9 +120,8 @@ func TestGatedCollectorStartsAndStopsWithItsSwitch(t *testing.T) {
 
 	sw.set(false, "stale")
 	waitFor(t, "the collector to stop", func() bool { return inner.live.Load() == 0 })
-	if st := g.Status(); st.Enabled {
-		t.Fatalf("status after switching off = %+v", st)
-	}
+	// The collector ends a moment before Run records it, so the status follows.
+	waitFor(t, "the off status", func() bool { return !g.Status().Enabled })
 
 	cancel()
 	if err := <-done; !errors.Is(err, context.Canceled) {
