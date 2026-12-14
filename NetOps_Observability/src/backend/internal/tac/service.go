@@ -30,6 +30,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"netops/backend/internal/protocoldiag"
 )
 
 const (
@@ -458,7 +460,9 @@ func (s *Service) Plan(tenant, incident, classID string, dev Device, opt PlanOpt
 // The background context is DELIBERATELY not the request's: an operator's page
 // navigation must not kill a collection that is mid-command on a router. The job
 // is instead bounded by its own deadline and cancellable through Cancel.
-func (s *Service) StartCollect(tenant, incident string, supplied []SuppliedOutput) (*Job, error) {
+//
+// Only a login the operator gave for this collection is carried over from from.
+func (s *Service) StartCollect(from context.Context, tenant, incident string, supplied []SuppliedOutput) (*Job, error) {
 	if s.collector == nil {
 		return nil, ErrNoRunner
 	}
@@ -496,7 +500,7 @@ func (s *Service) StartCollect(tenant, incident string, supplied []SuppliedOutpu
 	st.Proposal = nil
 	st.UpdatedAt = job.StartedAt
 	key := tenant + "\x00" + incident
-	ctx, cancel := context.WithTimeout(context.Background(), collectionDeadline(plan))
+	ctx, cancel := context.WithTimeout(protocoldiag.CarryLogin(context.Background(), from), collectionDeadline(plan))
 	s.cancel[key] = cancel
 	// The caller gets a SNAPSHOT, taken under the lock. The live job is the
 	// collection goroutine's to mutate (Progress, Done, Status — always under

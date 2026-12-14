@@ -88,7 +88,7 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
   const p = new URL(url, location.href).pathname;
   const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { "Content-Type": "application/json" } });
-  if (!p.startsWith("/api/")) return realFetch(input as any, init);
+  if (!p.startsWith("/api/") || p.endsWith("/verify")) return realFetch(input as any, init); // /verify: the spec's page.route answers
   // An e2e spec may inject its own case (window.__RCA_PREVIEW__ via
   // addInitScript) — e2e/rcaDocument.spec.ts renders P-424934 this way.
   const fx = (window as unknown as { __RCA_PREVIEW__?: { object: unknown; timeline: unknown; report: unknown; routes?: Record<string, unknown> } }).__RCA_PREVIEW__;

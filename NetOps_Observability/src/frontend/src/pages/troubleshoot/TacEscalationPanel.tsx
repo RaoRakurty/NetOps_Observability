@@ -71,6 +71,7 @@ import {
   type TacStep,
   type TacTarget,
 } from "../../services/api";
+import { useDeviceLogin } from "../../components/DeviceLoginPrompt";
 import TacCaseChip from "../../components/tac/TacCaseChip";
 import TacOutputRow from "./TacOutputRow";
 import {
@@ -261,6 +262,7 @@ export default function TacEscalationPanel({ incidentId, autoStart = false, onCa
    *  the chip without re-reading it. */
   onCaseOpened?: (link: TacCaseLink) => void;
 }) {
+  const { withLogin, prompt: loginPrompt } = useDeviceLogin("Go on without it");
   const [info, setInfo] = useState<TacStateResponse | null>(null);
   const [infoErr, setInfoErr] = useState("");
   const [devices, setDevices] = useState<Device[]>([]);
@@ -498,11 +500,11 @@ export default function TacEscalationPanel({ incidentId, autoStart = false, onCa
     const dev = (deviceId || info?.devices?.[0] || "").trim();
     try {
       if (dev) {
-        const r = await api.tacEscalate(
+        const r = await withLogin((login) => api.tacEscalate(
           incidentId,
-          buildEscalateRequest(dev, classId, includeOptional, target),
-        );
-        if (!alive.current) return;
+          { ...buildEscalateRequest(dev, classId, includeOptional, target), ...login },
+        ));
+        if (!r || !alive.current) return; // no r: the person closed the login prompt
         setRoute(r.route);
         setRouteNote(r.capture_note ?? "");
         if (!deviceId) setDeviceId(dev);
@@ -736,8 +738,8 @@ export default function TacEscalationPanel({ incidentId, autoStart = false, onCa
         body.steps = selected.commands.map((c) => ({ command: c.command }));
         if (selected.source === "template") body.template_id = selected.id;
       }
-      await api.tacCollect(incidentId, body);
-      if (alive.current) await readState();
+      const started = await withLogin((login) => api.tacCollect(incidentId, { ...body, ...login }));
+      if (started && alive.current) await readState();
     } catch (e) {
       if (alive.current) setCollectErr(collectErrorMessage(e, info?.collect_note ?? ""));
     } finally {
@@ -753,10 +755,11 @@ export default function TacEscalationPanel({ incidentId, autoStart = false, onCa
     if (!step || !text) return;
     setCollectErr(""); setCollectBusy(true);
     try {
-      await api.tacCollect(incidentId, {
+      const filed = await withLogin((login) => api.tacCollect(incidentId, {
         outputs: [{ intent: step.intent, command: step.command ?? "", output: text.slice(0, MAX_PASTE_CHARS) }],
-      });
-      if (alive.current) { setPasteText(""); await readState(); }
+        ...login,
+      }));
+      if (filed && alive.current) { setPasteText(""); await readState(); }
     } catch (e) {
       if (alive.current) setCollectErr(collectErrorMessage(e, info?.collect_note ?? ""));
     } finally {
@@ -878,6 +881,7 @@ export default function TacEscalationPanel({ incidentId, autoStart = false, onCa
 
   return (
     <section className="tac-panel card" aria-label="Escalate to TAC">
+      {loginPrompt}
       <div className="tac-head">
         <h2 className="tac-h">Escalate to TAC</h2>
         <span className="mini-meta tac-ver">Issue catalog {info.catalog_version}</span>

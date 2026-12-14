@@ -226,7 +226,7 @@ func TestProtocolDiagCollect_NoRunnerConfigured(t *testing.T) {
 	// Platform owner can see a global device; leave the collector nil.
 	s.discovery.Upsert(pdTestDevice("dev-x", "", "Cisco IOS-XE"))
 
-	body := map[string]any{"device_id": "dev-x", "issue_id": "ospf-neighbor-stuck"}
+	body := map[string]any{"device_id": "dev-x", "issue_id": "ospf-neighbor-stuck", "without_login": true}
 	if st, b := do(t, srv, "POST", "/api/troubleshoot/protocol-diagnostics/collect", admin, body); st != 503 {
 		t.Fatalf("collect with no runner: %d %s, want 503", st, b)
 	}
@@ -243,7 +243,7 @@ func TestProtocolDiagCollect_HappyPathMockRunner(t *testing.T) {
 		"ospf-neighbor": "10.0.0.2 1 EXSTART/DR 00:00:35 10.0.0.2 Gi0/0",
 	})
 
-	body := map[string]any{"device_id": "dev-x", "issue_id": "ospf-neighbor-stuck"}
+	body := map[string]any{"device_id": "dev-x", "issue_id": "ospf-neighbor-stuck", "without_login": true}
 	st, b := do(t, srv, "POST", "/api/troubleshoot/protocol-diagnostics/collect", admin, body)
 	if st != 200 {
 		t.Fatalf("collect: %d %s", st, b)
@@ -381,7 +381,7 @@ func TestProtocolDiagCollect_RedactsCapturedOutput(t *testing.T) {
 		"bgp-neighbor": pdSecretCapture,
 	})
 
-	body := map[string]any{"device_id": "dev-x", "issue_id": "bgp-session-down"}
+	body := map[string]any{"device_id": "dev-x", "issue_id": "bgp-session-down", "without_login": true}
 	st, b := do(t, srv, "POST", "/api/troubleshoot/protocol-diagnostics/collect", admin, body)
 	if st != 200 {
 		t.Fatalf("collect: %d %s", st, b)

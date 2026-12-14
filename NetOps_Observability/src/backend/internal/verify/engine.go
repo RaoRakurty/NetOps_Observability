@@ -168,6 +168,9 @@ type SSHCred struct {
 	PrivateKey string
 	Passphrase string
 	Port       int
+	// SignIn wraps the sign-in with a login a person typed for this run, which is
+	// tried on one device at a time until one accepts it. Nil: the saved login.
+	SignIn func(ctx context.Context, device string, connect func() error) error
 }
 
 // Target is one implicated device plus whatever management channels are
@@ -327,6 +330,17 @@ func GroupSpecsIn(battery []verifyCheckSpec, method string) []verifyCheckSpec {
 		}
 	}
 	return out
+}
+
+// SignsIn reports whether a run for cc would sign in to a device of vendor: some
+// SSH check it earns has a read-only command there.
+func SignsIn(cc CaseContext, vendor string) bool {
+	for _, s := range GroupSpecsIn(ActiveBattery(cc), "ssh") {
+		if _, ok := CommandFor(vendor, s.ID); ok {
+			return true
+		}
+	}
+	return false
 }
 
 func baseResult(t Target, spec verifyCheckSpec) CheckResult {

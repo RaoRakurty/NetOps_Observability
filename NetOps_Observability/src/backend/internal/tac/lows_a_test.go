@@ -130,7 +130,7 @@ func TestStartingACollectionDropsThePreparedCase(t *testing.T) {
 	s.states["t1"]["inc-1"].Proposal = &Proposal{IncidentID: "inc-1", Ready: true}
 	s.mu.Unlock()
 
-	if _, err := s.StartCollect("t1", "inc-1", nil); err != nil {
+	if _, err := s.StartCollect(context.Background(), "t1", "inc-1", nil); err != nil {
 		t.Fatalf("start: %v", err)
 	}
 	if st := s.Get("t1", "inc-1"); st.Proposal != nil {

@@ -45,8 +45,26 @@ backup uses: the device's own workspace login first, then the
 platform default. The secret is sealed at rest, resolved per session, and never
 reaches a log, a response or an audit record.
 
-With no login set, **Collect** answers "No device login is set" and names that
-page.
+With a saved login, nobody is asked for anything. With none, Correlix asks the
+person who starts the work for their own login on the device. This applies to
+diagnostics, to collecting for TAC and to **Verify now** on a case.
+
+- The login is used for that one action and is never stored. If your workspace
+  chose [Ask once per session](/security/packet-capture#ask-once-per-session), it
+  is kept in memory until you sign out.
+- The device's log names the person. The audit log records `login_source` as
+  `typed` or `session`.
+- **Go on without it** escalates a case without signing in to the device, for
+  example when the device is down. You can still paste outputs. **Verify without
+  it** runs only the checks that need no login.
+- A verification that covers several devices tries the login on one device first
+  and stops at the first rejection, so a mistyped password does not lock your
+  account.
+- Each command signs in again, so a one-time password does not work here. Save a
+  device login instead.
+
+Scheduled and automatic work never asks. Without a saved login it is skipped. An
+Iris answer does not ask either: it says that no device login is set.
 
 ### Step 4 - Capture
 

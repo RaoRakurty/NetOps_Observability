@@ -146,7 +146,8 @@ type SSHGateway struct {
 	// OnHostKey is an optional observability hook (first-seen pins are worth a
 	// log line). It never decides anything.
 	OnHostKey func(dev Device, fingerprint string, firstSeen bool)
-	// OnSignIn gets the outcome of every sign-in (nil when it worked). Optional.
+	// OnSignIn gets the outcome of every sign-in with the saved account (nil when
+	// it worked). Optional.
 	OnSignIn func(dev Device, err error)
 }
 
@@ -205,7 +206,8 @@ func (g *SSHGateway) exec(ctx context.Context, dev Device, command string, sink 
 // connect opens the shared device connection (internal/devicessh): the dial, the
 // host-key check and the sign-in are the same code the device terminal runs.
 func (g *SSHGateway) connect(ctx context.Context, dev Device) (*devicessh.Conn, error) {
-	if g.Credentials == nil {
+	own := loginFor(ctx, dev)
+	if own == nil && g.Credentials == nil {
 		return nil, errors.New("protocoldiag: no diagnostics credentials configured")
 	}
 	if g.HostKeys == nil {
@@ -223,9 +225,14 @@ func (g *SSHGateway) connect(ctx context.Context, dev Device) (*devicessh.Conn, 
 	if port <= 0 {
 		port = g.Port
 	}
-	cred, err := g.Credentials(ctx, dev)
-	if err != nil {
-		return nil, fmt.Errorf("diagnostics credentials unavailable: %w", err)
+	var cred Credential
+	if own != nil {
+		cred = own.cred
+	} else {
+		var err error
+		if cred, err = g.Credentials(ctx, dev); err != nil {
+			return nil, fmt.Errorf("diagnostics credentials unavailable: %w", err)
+		}
 	}
 	if cred.Username == "" || (cred.Password == "" && cred.PrivateKey == "") {
 		return nil, errors.New("protocoldiag: diagnostics credentials are incomplete")
@@ -249,7 +256,12 @@ func (g *SSHGateway) connect(ctx context.Context, dev Device) (*devicessh.Conn, 
 			}
 		},
 		OnSignIn: func(err error) {
-			if g.OnSignIn != nil {
+			switch {
+			case own != nil: // a person's login says nothing about the saved account
+				if own.answered != nil {
+					own.answered(err)
+				}
+			case g.OnSignIn != nil:
 				g.OnSignIn(dev, err)
 			}
 		},

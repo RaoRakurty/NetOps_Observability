@@ -63,6 +63,7 @@ import (
 	"netops/backend/internal/audit"
 	"netops/backend/internal/chschema"
 	"netops/backend/internal/deviceident"
+	"netops/backend/internal/devicelogin"
 	"netops/backend/internal/httppage"
 	"netops/backend/internal/incident"
 	"netops/backend/internal/osprobe"
@@ -499,6 +500,7 @@ type pdCollectRequest struct {
 		Prefix    string `json:"prefix"`
 		VRF       string `json:"vrf"`
 	} `json:"target"`
+	devicelogin.Request // used only when no login is saved for the device
 }
 
 // handleProtocolDiagCollect runs an issue's read-only command bundle against one
@@ -521,7 +523,7 @@ func (s *server) handleProtocolDiagCollect(w http.ResponseWriter, r *http.Reques
 	tenant, cross := principalTenant(claims)
 
 	var req pdCollectRequest
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<10))
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, fmt.Errorf("bad body: %w", err))
@@ -559,7 +561,11 @@ func (s *server) handleProtocolDiagCollect(w http.ResponseWriter, r *http.Reques
 		VRF:       clampString(req.Target.VRF, pdMaxTargetField),
 	}
 
-	col, err := s.pdRunCollection(r.Context(), dev, issueID, tgt)
+	ctx, who, ok := s.diagLogin(w, r, deviceTenant(dev), dev.ID, req.Request)
+	if !ok {
+		return
+	}
+	col, err := s.pdRunCollection(ctx, dev, issueID, tgt)
 	if err != nil {
 		// A read-only-guard or unknown-issue failure is a bad request; a context
 		// cancellation/timeout is a client/timeout condition.
@@ -585,10 +591,14 @@ func (s *server) handleProtocolDiagCollect(w http.ResponseWriter, r *http.Reques
 	// §8: a live capture reveals a device's operational state and is the moment
 	// secrets could have been read off it — audited with the `sensitive` tag, the
 	// same treatment the stored-configuration read gets.
-	s.pdAudit(r, claims, deviceTenant(dev), "protocol_diagnostics.collect", map[string]any{
+	detail := map[string]any{
 		"device_id": deviceID, "issue_id": issueID, "commands": len(col.Commands),
 		"device_login": s.deviceLoginSource(deviceTenant(dev), s.protocolDiagBreakGlass),
-	})
+	}
+	for k, v := range who {
+		detail[k] = v
+	}
+	s.pdAudit(r, claims, deviceTenant(dev), "protocol_diagnostics.collect", detail)
 
 	// §8 REDACT AT CAPTURE: the on-screen output is the redacted copy (pdRunCollection
 	// redacts before it returns). The raw Collection never leaves that helper — an
@@ -1785,6 +1795,7 @@ func (s *server) buildTACEscalateAPI(svc *tac.Service) error {
 		ResolveDevice: func(w http.ResponseWriter, r *http.Request, subj tac.Subject, id string) (tac.Device, bool) {
 			return s.tacResolveDevice(w, r, s.tacSubjectIncident(r, subj), id)
 		},
+		DeviceLogin: s.diagLogin,
 		Evidence: func(r *http.Request, subj tac.Subject) (tac.Evidence, []string, []string) {
 			claims, _ := userFrom(r.Context())
 			return s.tacEvidence(r, claims, s.tacSubjectIncident(r, subj))

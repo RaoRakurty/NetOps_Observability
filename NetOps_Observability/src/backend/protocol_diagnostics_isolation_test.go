@@ -66,7 +66,7 @@ func TestProtocolDiagCollectCrossOrgIsolation(t *testing.T) {
 	collect := func(token, deviceID string) int {
 		t.Helper()
 		st, _ := do(t, srv, "POST", "/api/troubleshoot/protocol-diagnostics/collect", token,
-			map[string]any{"device_id": deviceID, "issue_id": "ospf-neighbor-stuck"})
+			map[string]any{"device_id": deviceID, "issue_id": "ospf-neighbor-stuck", "without_login": true})
 		return st
 	}
 
@@ -88,7 +88,7 @@ func TestProtocolDiagCollectCrossOrgIsolation(t *testing.T) {
 
 	// ── X-Acting-Tenant override into another org is ignored for a non-owner ─────
 	{
-		bts, _ := json.Marshal(map[string]any{"device_id": "pd-dev-b", "issue_id": "ospf-neighbor-stuck"})
+		bts, _ := json.Marshal(map[string]any{"device_id": "pd-dev-b", "issue_id": "ospf-neighbor-stuck", "without_login": true})
 		req, err := http.NewRequest("POST", srv.URL+"/api/troubleshoot/protocol-diagnostics/collect", bytes.NewReader(bts))
 		if err != nil {
 			t.Fatal(err)

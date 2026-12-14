@@ -48,7 +48,7 @@ export default function RcaVerifyPanel({ correlationId, suspected }: {
   correlationId: string;
   suspected?: boolean; // case sits at the suspected tier → verification is the closer
 }) {
-  const { status, available, busy, message, error, trigger } = useVerification(correlationId);
+  const { status, available, busy, message, error, trigger, prompt } = useVerification(correlationId);
   const [canWrite, setCanWrite] = useState(false);
 
   useEffect(() => {
@@ -91,6 +91,7 @@ export default function RcaVerifyPanel({ correlationId, suspected }: {
   return (
     <div className="rw-verify" style={{ display: "grid", gap: 8 }}>
       <h3 className="rw-section-title">Active verification</h3>
+      {prompt}
       <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
         {/* Live region (4.1.3): announces run start/finish after "Verify now". */}
         <span style={{ flex: 1, minWidth: 220 }} role="status" aria-live="polite">{summary}</span>

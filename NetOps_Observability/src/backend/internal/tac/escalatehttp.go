@@ -28,6 +28,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"netops/backend/internal/devicelogin"
 )
 
 // escalateMaxBody bounds every request this surface accepts (§3/§9).
@@ -62,6 +64,11 @@ type EscalateAPIDeps struct {
 	// ResolveDevice resolves the subject device through the principal-scoped
 	// inventory, having written the response when ok is false.
 	ResolveDevice func(w http.ResponseWriter, r *http.Request, subj Subject, deviceID string) (Device, bool)
+	// DeviceLogin settles how the collection signs in: ctx carries the operator's
+	// own login when the device has no saved one, and audit says whose it is. It
+	// has written the response (the operator is asked) when ok is false. Nil: only
+	// saved logins are used.
+	DeviceLogin func(w http.ResponseWriter, r *http.Request, tenant, deviceID string, req devicelogin.Request) (ctx context.Context, audit map[string]any, ok bool)
 	// Evidence assembles the CLOSED classification input from stores the caller
 	// can already read, and reports which answered and which did not.
 	Evidence func(r *http.Request, subj Subject) (Evidence, []string, []string)
@@ -149,7 +156,8 @@ type escalateBody struct {
 	Title           string   `json:"title"`
 	IncludeOptional bool     `json:"include_optional"`
 	Consent         []string `json:"consent"`
-	Target          struct {
+	devicelogin.Request
+	Target struct {
 		Interface string `json:"interface"`
 		Peer      string `json:"peer"`
 		Prefix    string `json:"prefix"`
@@ -208,14 +216,20 @@ func (a *EscalateAPI) HandleEscalate(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	svc := a.deps.Service
+	// Asked before anything is classified or planned, so the answer is simply the
+	// same request again.
+	ctx, who, ok := a.deviceLogin(w, r, subj.Tenant, dev.ID, body.Request)
+	if !ok {
+		return
+	}
 	ev, sources, missing := a.deps.Evidence(r, subj)
 	settings := a.deps.Settings(r, subj, dev.Vendor, dev.Serial)
-	svc := a.deps.Service
 	infos := svc.Connectors(r.Context(), subj.Tenant)
 	req := body.request()
 	req.Topology = a.deps.Topology(r, dev.ID)
 
-	st, route, err := svc.Escalate(r.Context(), subj.Tenant, subj.IncidentID, dev, ev, req, settings, infos)
+	st, route, err := svc.Escalate(ctx, subj.Tenant, subj.IncidentID, dev, ev, req, settings, infos)
 	switch {
 	case errors.Is(err, ErrUnknownClass):
 		a.deps.WriteError(w, http.StatusBadRequest, err)
@@ -234,10 +248,10 @@ func (a *EscalateAPI) HandleEscalate(w http.ResponseWriter, r *http.Request) {
 		captureNote = "Your team's preferred capture for this platform (" + id +
 			") is configured; it is applied when you review the capture list."
 	}
-	a.deps.Audit(r, subj.Tenant, "tac.escalate", map[string]any{
+	a.deps.Audit(r, subj.Tenant, "tac.escalate", withLogin(map[string]any{
 		"incident_id": subj.IncidentID, "device_id": dev.ID, "connector": route.ConnectorID,
 		"route_reason": string(route.Reason), "class_id": req.ClassID,
-	})
+	}, who))
 	a.deps.WriteJSON(w, http.StatusAccepted, map[string]any{
 		"incident_id": subj.IncidentID, "route": route, "state": st.View(),
 		"can_collect": svc.CanCollect(), "collect_note": CollectNote(svc.CanCollect()),
@@ -699,6 +713,23 @@ type collectBody struct {
 	// accepted: name, source and version are resolved server-side, so a client
 	// cannot forge the provenance a bundle records.
 	TemplateID string `json:"template_id"`
+	devicelogin.Request
+}
+
+// deviceLogin asks the platform how this collection signs in. Nothing is asked
+// when nothing can be collected, or before there is a plan naming a device.
+func (a *EscalateAPI) deviceLogin(w http.ResponseWriter, r *http.Request, tenant, deviceID string, req devicelogin.Request) (context.Context, map[string]any, bool) {
+	if a.deps.DeviceLogin == nil || !a.deps.Service.CanCollect() || deviceID == "" {
+		return r.Context(), nil, true
+	}
+	return a.deps.DeviceLogin(w, r, tenant, deviceID, req)
+}
+
+func withLogin(detail, who map[string]any) map[string]any {
+	for k, v := range who {
+		detail[k] = v
+	}
+	return detail
 }
 
 // Bounds on the paste fallback (§3/§9).
@@ -741,6 +772,12 @@ func (a *EscalateAPI) HandleCollect(w http.ResponseWriter, r *http.Request) {
 			fmt.Errorf("at most %d pasted outputs per request", maxSuppliedOutputs))
 		return
 	}
+	ctx, who := r.Context(), map[string]any(nil)
+	if st := svc.Get(subj.Tenant, subj.IncidentID); st != nil && st.Plan != nil {
+		if ctx, who, ok = a.deviceLogin(w, r, st.Plan.TenantID, st.Plan.DeviceID, body.Request); !ok {
+			return
+		}
+	}
 	if len(body.Steps) > 0 && !a.applyReview(w, r, subj, body) {
 		return
 	}
@@ -752,7 +789,7 @@ func (a *EscalateAPI) HandleCollect(w http.ResponseWriter, r *http.Request) {
 			Output:  clip(o.Output, maxSuppliedBytes),
 		})
 	}
-	job, err := svc.StartCollect(subj.Tenant, subj.IncidentID, supplied)
+	job, err := svc.StartCollect(ctx, subj.Tenant, subj.IncidentID, supplied)
 	switch {
 	case errors.Is(err, ErrNoRunner):
 		a.deps.WriteError(w, http.StatusServiceUnavailable, errors.New(CollectNote(false)))
@@ -764,10 +801,10 @@ func (a *EscalateAPI) HandleCollect(w http.ResponseWriter, r *http.Request) {
 		a.deps.WriteError(w, http.StatusBadRequest, err)
 		return
 	}
-	a.deps.Audit(r, subj.Tenant, "tac.collect", map[string]any{
+	a.deps.Audit(r, subj.Tenant, "tac.collect", withLogin(map[string]any{
 		"incident_id": subj.IncidentID, "job_id": job.ID,
 		"commands": job.Total, "pasted": len(supplied),
-	})
+	}, who))
 	a.deps.WriteJSON(w, http.StatusAccepted, map[string]any{
 		"job": job, "state": svc.Get(subj.Tenant, subj.IncidentID).View(),
 	})

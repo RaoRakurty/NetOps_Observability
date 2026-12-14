@@ -4,6 +4,7 @@
 // Minimal typed API client. Paths are relative — nginx (or Vite dev
 // proxy) routes /api and /admin to the Go backend.
 
+import { parseDeviceLoginNeeded } from "./deviceLogin";
 import { printHtmlDocument } from "../lib/printHtml";
 
 // Port Intelligence workbench row (#94) — flattened port+transceiver+health.
@@ -3763,6 +3764,10 @@ async function failedResponse(res: Response): Promise<never> {
         throw new Error(refusal.error);
       }
     }
+    if (res.status === 409) {
+      const needed = parseDeviceLoginNeeded(text);
+      if (needed) throw needed;
+    }
     // BUSY, not broken (tracker 322). Typed so a caller that can retry does not
     // have to re-parse the envelope to find the delay; the message is unchanged,
     // so a caller that does not care is unaffected.
@@ -4775,6 +4780,13 @@ export type PcapList = { items: PcapCapture[]; capability?: PcapCapability };
 /** The user's own login on the device: used for one capture, never stored. */
 export type PcapLogin = { username: string; password?: string; key?: string; passphrase?: string };
 
+/** Sent with an action that signs in to a device, when the server asked. */
+export type DeviceLoginAnswer = {
+  login?: PcapLogin;
+  /** Go on without signing in: what needs a login is reported as not done. */
+  without_login?: boolean;
+};
+
 export type PcapStartRequest = {
   /** Left out: the workspace's saved account is used. */
   login?: PcapLogin;
@@ -5747,7 +5759,7 @@ export type TacPlanResponse = { plan: TacPlan; can_collect: boolean; collect_not
 
 /** POST /api/incidents/{id}/tac/collect — 202 with the job, or 503 carrying the
  *  server's collect_note when no read-only runner is wired. */
-export type TacCollectRequest = {
+export type TacCollectRequest = DeviceLoginAnswer & {
   outputs?: { intent: string; command: string; output: string }[];
   cancel?: boolean;
   /** The operator's REVIEWED command list. The server re-validates every line;
@@ -5841,7 +5853,7 @@ export type TacProposal = {
 };
 
 /** POST /api/incidents/{id}/tac/escalate and …/prepare share this body. */
-export type TacEscalateRequest = {
+export type TacEscalateRequest = DeviceLoginAnswer & {
   device_id: string;
   class_id?: string;
   connector_id?: string;
@@ -8216,9 +8228,9 @@ export const api = {
   // "Verify now". 404 = feature dormant or case not visible to this tenant.
   verificationStatus: (id: string) =>
     request<VerificationStatus>(`/api/correlations/${encodeURIComponent(id)}/verify`),
-  verificationRun: (id: string) =>
+  verificationRun: (id: string, login: DeviceLoginAnswer = {}) =>
     request<{ run_id: string; status: string; devices: string[] }>(
-      `/api/correlations/${encodeURIComponent(id)}/verify`, { method: "POST", body: "{}" }),
+      `/api/correlations/${encodeURIComponent(id)}/verify`, { method: "POST", body: JSON.stringify(login) }),
   // Incident-policy CRUD + pure simulator (#78). Per-tenant: the backend scopes
   // by the caller and stamps the owner from the token.
   // ticketing_running: is the ticketing worker on at all (platform-wide yes/no).
