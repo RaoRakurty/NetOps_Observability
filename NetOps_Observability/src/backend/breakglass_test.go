@@ -106,3 +106,77 @@ func TestBreakGlassHTTP(t *testing.T) {
 		t.Errorf("end break-glass: got %d, want 204", st)
 	}
 }
+
+// Break-glass is a platform owner's. It survives a restart, and ends at once when
+// its holder is demoted or moved.
+func TestBreakGlassEndsWithThePlatformOwner(t *testing.T) {
+	srv, s := newTestServerState(t)
+	seed := seedOrgTenants(t, s)
+	admin := login(t, srv, "admin", "Passw0rd!2345").Token
+	op, err := s.users.CreateFull(User{Username: "op", Role: RoleSuperAdmin, TenantID: TenantGlobal}, "Passw0rd!2345")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.backfillBindings()
+	open := func() {
+		t.Helper()
+		tok := login(t, srv, "op", "Passw0rd!2345").Token
+		if st, b := do(t, srv, "POST", "/api/breakglass", tok, map[string]any{"tenant_id": seed.globex, "reason": "outage"}); st != 201 {
+			t.Fatalf("break-glass = %d %s", st, b)
+		}
+	}
+	open()
+	s.backfillBindings() // a restart
+	if !s.hasBreakGlass(op.ID, seed.globex) {
+		t.Fatal("a restart ended the session of a platform owner")
+	}
+	for name, change := range map[string]map[string]any{
+		"demoted": {"role": RoleReadOnly},
+		"moved":   {"role": RoleSuperAdmin, "tenant_id": seed.acmeProd},
+	} {
+		if st, b := do(t, srv, "PUT", "/api/users/"+op.ID, admin, change); st != 200 {
+			t.Fatalf("%s: %d %s", name, st, b)
+		}
+		if s.hasBreakGlass(op.ID, seed.globex) {
+			t.Errorf("%s: break-glass outlived the platform owner", name)
+		}
+		if role, ok := s.roleIn(op.ID, seed.globex); ok && isSuperAdminRole(role) {
+			t.Errorf("%s: still %q in the other tenant", name, role)
+		}
+		if st, b := do(t, srv, "PUT", "/api/users/"+op.ID, admin, map[string]any{"role": RoleSuperAdmin, "tenant_id": TenantGlobal}); st != 200 {
+			t.Fatalf("restore: %d %s", st, b)
+		}
+		open()
+	}
+}
+
+// A grant equal to the account's own role would outlive a change of that role.
+func TestAGrantCannotReplaceTheAccountsOwnRole(t *testing.T) {
+	srv, s := newTestServerState(t)
+	seed := seedOrgTenants(t, s)
+	admin := login(t, srv, "admin", "Passw0rd!2345").Token
+	u, err := s.users.CreateFull(User{Username: "anna", Role: RoleOperator, TenantID: seed.globex}, "Passw0rd!2345")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.backfillBindings()
+	grant := func(role string) int {
+		st, _ := do(t, srv, "POST", "/api/bindings", admin, map[string]any{
+			"principal_id": u.ID, "role_id": role, "scope_id": scopeTenant(seed.globex)})
+		return st
+	}
+	if st := grant(RoleOperator); st != 201 {
+		t.Errorf("the account's own role = %d, want 201", st)
+	}
+	if st := grant(RoleAuditor); st != 201 {
+		t.Errorf("another role = %d, want 201", st)
+	}
+	if st, b := do(t, srv, "PUT", "/api/users/"+u.ID, admin, map[string]any{"role": RoleReadOnly}); st != 200 {
+		t.Fatalf("demote: %d %s", st, b)
+	}
+	for _, b := range s.bindings.ListByPrincipal(u.ID) {
+		if b.RoleID == RoleOperator {
+			t.Errorf("the old role is still bound: %+v", b)
+		}
+	}
+}

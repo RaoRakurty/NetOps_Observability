@@ -75,8 +75,13 @@ func (s *server) syncUserBinding(u User) error {
 	// an elevation, which does not outlive a sign-in or a restart. A grant that
 	// somebody made is theirs to revoke: this runs at every start and every
 	// directory sign-in, and used to delete those too.
+	//
+	// Break-glass is the exception among those: a platform owner opens it for
+	// themselves, so it ends when they are one no longer.
+	owner := isPlatformOwner(jwtClaims{Role: u.Role, Tenant: u.TenantID})
 	for _, b := range s.bindings.ListByPrincipal(pid) {
-		if b.ID != want && (b.GrantedBy == mirrorGrantor || b.IsElevation()) {
+		stale := b.GrantedBy == mirrorGrantor || b.IsElevation() || (b.IsBreakGlass() && !owner)
+		if b.ID != want && stale {
 			if err := s.bindings.Remove(b.ID); err != nil {
 				return fmt.Errorf("remove stale binding %s: %w", b.ID, err)
 			}
