@@ -232,42 +232,36 @@ describe("Started column — the incident's real start time (owner gap #3)", () 
   });
 });
 
-describe("Row expansion survives the DataTable migration (hard constraint)", () => {
-  it("expands a detail panel on row click and collapses it again", async () => {
+describe("A row opens the problem panel", () => {
+  it("shows the next action, what it touches and its evidence, and closes on Esc", async () => {
     render(<CommandCenter />);
     await screen.findByRole("grid", { name: /^Problems/ });
-
-    expect(screen.queryByText("Next action")).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
 
     fireEvent.click(screen.getByText("Routing adjacency change"));
-
-    // The detail row renders the real ExpandPanel content for that correlation.
-    expect(await screen.findByText("Next action")).toBeTruthy();
-    expect(screen.getByText("Impacted entities")).toBeTruthy();
+    const panel = await screen.findByTestId("problem-panel");
+    for (const card of ["Next action", "Impacted entities", "Evidence"]) expect(within(panel).getByRole("region", { name: card })).toBeTruthy();
+    expect(within(panel).getByRole("link", { name: "Open RCA" }).getAttribute("href")).toContain("aaaaaa11-0000-0000-0000-000000000001");
     await waitFor(() => expect(rcaPathView).toHaveBeenCalledWith("aaaaaa11-0000-0000-0000-000000000001"));
 
-    // Clicking the same row again collapses it.
-    fireEvent.click(screen.getByText("Routing adjacency change"));
-    expect(screen.queryByText("Next action")).toBeNull();
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByTestId("problem-panel")).toBeNull());
   });
 
-  it("marks the expanded row with aria-expanded for assistive tech", async () => {
-    const { container } = render(<CommandCenter />);
+  it("says so when the evidence cannot be read", async () => {
+    rcaPathView.mockRejectedValueOnce(new Error("502"));
+    render(<CommandCenter />);
     await screen.findByRole("grid", { name: /^Problems/ });
-
-    const rowsEls = () => [...container.querySelectorAll(".dtv-row")];
-    expect(rowsEls().every((r) => r.getAttribute("aria-expanded") === "false")).toBe(true);
-
     fireEvent.click(screen.getByText("Routing adjacency change"));
-    expect(rowsEls().filter((r) => r.getAttribute("aria-expanded") === "true")).toHaveLength(1);
+    expect(await within(await screen.findByTestId("problem-evidence")).findByRole("alert")).toBeTruthy();
   });
 
-  it("a deep-link inside a row does not toggle the row (stopPropagation holds)", async () => {
+  it("a deep-link inside a row does not open the panel (stopPropagation holds)", async () => {
     render(<CommandCenter />);
     await screen.findByRole("grid", { name: /^Problems/ });
 
     fireEvent.click(screen.getByText("P-AAAAAA")); // the Problem ID → RCA deep link
-    expect(screen.queryByText("Next action")).toBeNull();
+    expect(screen.queryByTestId("problem-panel")).toBeNull();
   });
 });
 

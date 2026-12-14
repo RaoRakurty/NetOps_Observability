@@ -373,6 +373,8 @@ export type ProcessorVersion = {
 };
 
 export type AlertEpisodeList = {
+  /** Account id → name, for the people this reader may see. */
+  people?: Record<string, string>;
   episodes: AlertEpisode[];
   total: number;
   truncated: boolean;
@@ -7561,15 +7563,15 @@ export const api = {
   alertEpisodes: (status: "open" | "active" | "cleared" | "closed" | "all" = "open") =>
     request<AlertEpisodeList>(`/api/alerts/episodes?status=${encodeURIComponent(status)}`),
   episodeAck: (id: string, acknowledged: boolean) =>
-    request<AlertEpisode>(`/api/alerts/episodes/${encodeURIComponent(id)}/ack`, { method: "POST", body: JSON.stringify({ acknowledged }) }),
+    request<AlertEpisode & { people?: Record<string, string> }>(`/api/alerts/episodes/${encodeURIComponent(id)}/ack`, { method: "POST", body: JSON.stringify({ acknowledged }) }),
   episodeAssign: (id: string, assignee: string) =>
-    request<AlertEpisode>(`/api/alerts/episodes/${encodeURIComponent(id)}/assign`, { method: "POST", body: JSON.stringify({ assignee }) }),
+    request<AlertEpisode & { people?: Record<string, string> }>(`/api/alerts/episodes/${encodeURIComponent(id)}/assign`, { method: "POST", body: JSON.stringify({ assignee }) }),
   episodeMute: (id: string, muted: boolean) =>
-    request<AlertEpisode>(`/api/alerts/episodes/${encodeURIComponent(id)}/mute`, { method: "POST", body: JSON.stringify({ muted }) }),
+    request<AlertEpisode & { people?: Record<string, string> }>(`/api/alerts/episodes/${encodeURIComponent(id)}/mute`, { method: "POST", body: JSON.stringify({ muted }) }),
   episodeSnooze: (id: string, until: string) =>
-    request<AlertEpisode>(`/api/alerts/episodes/${encodeURIComponent(id)}/snooze`, { method: "POST", body: JSON.stringify({ until }) }),
+    request<AlertEpisode & { people?: Record<string, string> }>(`/api/alerts/episodes/${encodeURIComponent(id)}/snooze`, { method: "POST", body: JSON.stringify({ until }) }),
   episodeNote: (id: string, text: string) =>
-    request<AlertEpisode>(`/api/alerts/episodes/${encodeURIComponent(id)}/notes`, { method: "POST", body: JSON.stringify({ text }) }),
+    request<AlertEpisode & { people?: Record<string, string> }>(`/api/alerts/episodes/${encodeURIComponent(id)}/notes`, { method: "POST", body: JSON.stringify({ text }) }),
   // Maintenance windows (item 121): declared planned-work periods. A covering
   // window pauses alert NOTIFICATIONS only (same honesty rule as mute/snooze)
   // and stamps reliability rollups as planned maintenance.
@@ -8758,7 +8760,7 @@ export const api = {
   getIncident: (id: string) =>
     request<{ incident: Incident; events: IncidentEvent[] }>(`/api/incidents/${encodeURIComponent(id)}`),
   getIncidentTimeline: (id: string) =>
-    request<{ incident: Incident; timeline: TimelineEntry[] }>(`/api/incidents/${encodeURIComponent(id)}/timeline`),
+    request<{ incident: Incident; timeline: TimelineEntry[]; people?: Record<string, string> }>(`/api/incidents/${encodeURIComponent(id)}/timeline`),
   incidentAction: (id: string, action: "ack" | "resolve" | "investigate" | "close" | "reopen" | "note" | "assign" | "promote", body: { note?: string; owner?: string } = {}) =>
     request<Incident>(`/api/incidents/${encodeURIComponent(id)}/${action}`, {
       method: "POST",

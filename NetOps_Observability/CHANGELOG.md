@@ -152,6 +152,15 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 - The recorded case P-3E0400 used to say anomalies continued "on the same component" after a recovery. They were other
   ports; its reviewed document now says 3 of 6 faults recovered.
 
+#### Alerts, incidents and problems open in the Logs detail panel (owner, 2026-12-14)
+
+- One shared panel (`components/event/RecordDetail.tsx`) for the three lists: header, actions, Overview and Technical
+  Details tabs, cards, timeline. Problems rows open it instead of expanding in place.
+- Timelines, notes and "muted by" show people's names. The API resolves them only for callers who may see usernames,
+  and only for people of their own tenant.
+- **Fix:** `high`, `medium` and `low` severities were coloured as Info in the shared severity scale. They are now
+  Error, Warning and Notice.
+
 #### A login kept for the session goes to confirmed devices only (owner, 2026-12-14)
 
 - "Ask once per session" used to send the kept login to any device of the workspace. It now goes only to a device

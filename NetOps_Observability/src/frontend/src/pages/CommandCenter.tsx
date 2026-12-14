@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Correlix
 
-import { useCallback, useEffect, useMemo, useState, type MouseEvent } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, CorrObject } from "../services/api";
 import { signatureNocTitle, entityLabel, friendlyProblemId } from "../components/rca/labels";
 import DataTable, { type Column } from "../components/DataTable";
@@ -18,6 +18,7 @@ import {
   type TicketLinks, NO_TICKET_LINKS, indexTicketLinks, QUEUE_PAGE, truncationNote,
 } from "./commandCenter.model";
 import { useDeviceLabels, type DeviceNames } from "../lib/deviceNames";
+import ProblemPanel, { rcaHref } from "./ProblemPanel";
 
 // Action Queue filter bar — narrows the queue over data already in memory (no
 // refetch). Facets map 1:1 to the columns an operator triages by.
@@ -125,7 +126,7 @@ export const impactLabel = (a: ActionItem["affected"], labels: DeviceNames | nul
 // from real counts, and free text A–Z.
 const blastRadius = (a: ActionItem["affected"]): number => affectedDeviceKeys(a).length;
 
-export function queueColumns(openKey: string | null, labels: DeviceNames | null = null): Column<ActionItem>[] {
+export function queueColumns(labels: DeviceNames | null = null): Column<ActionItem>[] {
   return [
     {
       key: "sev", header: "Sev", width: 62,
@@ -147,7 +148,6 @@ export function queueColumns(openKey: string | null, labels: DeviceNames | null 
       text: (it) => signatureNocTitle(it.corr.top_hypothesis),
       render: (it) => (
         <span className="cc-title">
-          <span className="cc-caret">{openKey === it.corr.correlation_id ? "▾" : "▸"}</span>
           {signatureNocTitle(it.corr.top_hypothesis)}
           <span className="cc-occ-inline">×{it.corr.signal_count}</span>
         </span>
@@ -214,142 +214,12 @@ export function queueColumns(openKey: string | null, labels: DeviceNames | null 
   ];
 }
 
-// Deep-links — the Action Queue is a launch pad, so every affordance jumps to the
-// exact place that resolves it (never a bare list/section).
-const rcaHref = (corrId: string) => `#/investigate/rca?id=${encodeURIComponent(corrId)}`;
 // shortProblemId renders a correlation UUID as a friendly, stable NOC handle
 // (P-5564D1) — the SAME scheme the backend AI cites (problemDisplayID in Go) so
 // an operator sees one consistent id across the queue, the RCA inspector and
 // Iris AI. Display-only: the full UUID stays in the hover title + the RCA
 // deep link, which is what the routes/API key on.
 const shortProblemId = (corrId: string): string => friendlyProblemId(corrId);
-// Topology Canvas (Investigate → Topology). The old link carried a ?focus=
-// param the canvas never read — a dead promise. The canvas's search input owns
-// its own state (TopologySearch has no seed-from-URL prop), so pre-focusing
-// from a link isn't cheap; the honest link is the plain canvas, and per-entity
-// drill-down goes through deviceStatusHref below instead.
-const topoHref = () => "#/investigate/topology";
-// Impacted entity → its OWN status (not a generic topology view). Deep-links to
-// the device inventory pre-filtered to the entity, where its live health
-// (up/degraded/down) shows and one click opens its full detail. End-to-end:
-// the action's impacted entity wires straight to that entity's state.
-const deviceStatusHref = (entity: string) =>
-  `#/infrastructure/devices?q=${encodeURIComponent(entity)}`;
-
-// CreateTicketButton enqueues a ServiceNow incident for this correlation (#78),
-// permission-gated (infrastructure:write). Without write it deep-links to the RCA
-// detail where the ticket card explains status. The action is enqueued, not
-// synchronous — the outbox worker opens it shortly.
-function CreateTicketButton({ corrId, label = "Create ticket", cls = "cc-btn cc-btn-warn" }: { corrId: string; label?: string; cls?: string }) {
-  const [canWrite, setCanWrite] = useState<boolean | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState("");
-  useEffect(() => {
-    let live = true;
-    api.permissions()
-      .then((p) => { if (live) setCanWrite((p.permissions?.infrastructure ?? 0) >= 2); })
-      .catch(() => { if (live) setCanWrite(false); });
-    return () => { live = false; };
-  }, []);
-  const create = async (e: MouseEvent) => {
-    e.stopPropagation();
-    setBusy(true); setMsg("");
-    try {
-      await api.correlationTicketCreate(corrId);
-      setMsg("Ticket creation queued ✓ — the worker will open it shortly.");
-    } catch (err) {
-      setMsg(`Could not queue: ${String((err as Error)?.message ?? err)}`);
-    } finally { setBusy(false); }
-  };
-  if (canWrite === false) {
-    return <a className={cls} href={rcaHref(corrId)} onClick={(e) => e.stopPropagation()}>Open ticket…</a>;
-  }
-  return (
-    <span className="cc-ticket-cta">
-      <button className={cls} type="button" disabled={busy || canWrite === null} onClick={create}>
-        {busy ? "Queuing…" : label}
-      </button>
-      {msg && <span className="cc-ticket-msg">{msg}</span>}
-    </span>
-  );
-}
-
-export function ExpandPanel({ it }: { it: ActionItem }) {
-  const c = it.corr;
-  const devs = affectedDeviceKeys(it.affected);
-  const labels = useDeviceLabels();
-  const devLabel = (d: string) => labels?.get(d) ?? entityLabel(d);
-  // Evidence brief (UI-4): lazily pull the same RCA path view the detail renders and
-  // surface WHAT correlated — the lead human reason — not just a signal count.
-  const [ev, setEv] = useState<{ reason: string; domains: string[] } | null>(null);
-  useEffect(() => {
-    let live = true;
-    api.rcaPathView(c.correlation_id)
-      .then((v) => {
-        if (!live) return;
-        const edges = v.path?.edges ?? [];
-        const reason = (v.summary && v.summary.trim()) || (v.title && v.title.trim()) || "";
-        const domains = [...new Set(edges.map((e) => e.label).filter((l): l is string => !!l && !!l.trim()))].slice(0, 4);
-        setEv({ reason, domains });
-      })
-      .catch(() => { if (live) setEv({ reason: "", domains: [] }); });
-    return () => { live = false; };
-  }, [c.correlation_id]);
-  const ticketCTA = it.ticket === "Ticket needed" || /ticket|escalat/i.test(it.nextAction);
-  return (
-    <div className="cc-expand">
-      <div className="cc-expand-grid">
-        <div>
-          <h5 className="cc-eh">Impacted entities</h5>
-          {devs.length ? <div className="cc-chips">{devs.slice(0, 12).map((d) => (
-            <a key={d} className="cc-pill cc-mono cc-pill-link" href={deviceStatusHref(d)}
-              title={`Open ${devLabel(d)} status`} onClick={(e) => e.stopPropagation()}>{devLabel(d)}</a>
-          ))}</div>
-            : <p className="cc-dim">Blast radius not mapped yet.</p>}
-        </div>
-        <div>
-          <h5 className="cc-eh">Evidence<AskIris topic="queue.evidence" label="Evidence" /></h5>
-          {/* The whole evidence brief drills into the RCA Inspector's full evidence
-              ledger — count, reason and each signal domain are clickable. */}
-          <a className="cc-evlink" href={rcaHref(c.correlation_id)} onClick={(e) => e.stopPropagation()}
-            title="Open the full evidence ledger for this correlation">
-            {c.signal_count} correlated signal{c.signal_count > 1 ? "s" : ""} across {c.node_count} node{c.node_count > 1 ? "s" : ""} →
-          </a>
-          {ev === null
-            ? <p className="cc-dim">Reading evidence…</p>
-            : ev.reason
-              ? <p className="cc-evtext">{ev.reason}</p>
-              : null}
-          {ev && ev.domains.length > 0 && (
-            <div className="cc-chips">{ev.domains.map((dom) => (
-              <a key={dom} className="cc-pill cc-pill-link" href={rcaHref(c.correlation_id)}
-                title={`See the ${dom} evidence`} onClick={(e) => e.stopPropagation()}>{dom}</a>
-            ))}</div>
-          )}
-          {it.missing.length > 0
-            ? <div className="cc-chips">{it.missing.map((m) => <span key={m} className="cc-pill cc-miss">missing: {m}</span>)}</div>
-            : <p className="cc-ok">All evidence present.</p>}
-        </div>
-        <div>
-          <h5 className="cc-eh">Next action<AskIris topic="queue.next-action" label="Next action" /></h5>
-          <div className="cc-recd">{it.nextAction}</div>
-          <p className="cc-dim" style={{ marginTop: 6 }}>
-            {it.rca === "Suspected" || it.rca === "Blocked" ? "Hold — impact not confirmed."
-              : it.rca === "Confirmed" ? "Confirmed. Ticket and escalate."
-                : "Still gathering evidence."}
-          </p>
-          {ticketCTA && <div style={{ marginTop: 8 }}><CreateTicketButton corrId={c.correlation_id} label="Open ticket" cls="cc-btn cc-btn-warn" /></div>}
-        </div>
-      </div>
-      <div className="cc-actions">
-        <a className="cc-btn cc-btn-primary" href={rcaHref(c.correlation_id)}>Open RCA</a>
-        <a className="cc-btn" href={topoHref()}>View topology</a>
-        {it.owner === "Missing" && <a className="cc-btn" href={rcaHref(c.correlation_id)}>Assign owner</a>}
-        {it.ticket === "Ticket needed" && <CreateTicketButton corrId={c.correlation_id} />}
-      </div>
-    </div>
-  );
-}
 
 // ── KPI card ────────────────────────────────────────────────────────────────────
 // The tile carries the number, the name and nothing else. The sentence that used
@@ -413,15 +283,12 @@ export default function CommandCenter() {
   const visible = useMemo(() => filterItems(items, filters), [items, filters]);
   // A KPI sets its filter on the queue (and toggles off if already active), so its
   // count and the rows shown always come from the SAME data — they can't disagree.
-  // Columns depend on `open` only for the row's expand caret.
   const labels = useDeviceLabels();
-  const columns = useMemo(() => queueColumns(open, labels), [open, labels]);
+  const columns = useMemo(() => queueColumns(labels), [labels]);
   // Size the queue viewport to its rows (capped) so a short queue has no dead
-  // space and a long one windows; expanding a row makes room for its detail.
-  const queueHeight = useMemo(
-    () => Math.min(640, visible.length * 34 + 40 + (open ? 300 : 0)),
-    [visible.length, open],
-  );
+  // space and a long one windows.
+  const queueHeight = Math.min(640, visible.length * 34 + 40);
+  const selected = useMemo(() => items.find((it) => it.corr.correlation_id === open), [items, open]);
   const kpiActive = (f: CcFilters) => JSON.stringify(filters) === JSON.stringify(f);
   const applyKpi = (f: CcFilters) => setFilters((cur) => JSON.stringify(cur) === JSON.stringify(f) ? {} : f);
 
@@ -500,9 +367,8 @@ export default function CommandCenter() {
               height={queueHeight}
               ariaLabel="Problems — correlated cases that need action"
               rowAccent={(it) => (it.sev === "crit" ? "var(--crit)" : it.sev === "major" ? "var(--warn)" : undefined)}
-              onRowClick={(it) => setOpen((cur) => (cur === it.corr.correlation_id ? null : it.corr.correlation_id))}
-              expandedKey={open}
-              renderExpanded={(it) => <ExpandPanel it={it} />}
+              onRowClick={(it) => setOpen(it.corr.correlation_id)}
+              rowClassName={(it) => (open === it.corr.correlation_id ? "dtv-selected" : "")}
             />
           </div>
         )}
@@ -518,6 +384,7 @@ export default function CommandCenter() {
           <CcKpi n={syncFailed} label="Sync failed" topic="ticket.sync-failed" tone={syncFailed ? "var(--crit)" : undefined} href="#/admin/integrations" />
         </div>
       </div>
+      {selected && <ProblemPanel key={selected.corr.correlation_id} it={selected} onClose={() => setOpen(null)} />}
     </div>
   );
 }

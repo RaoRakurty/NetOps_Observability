@@ -5748,22 +5748,15 @@ button.cc-kpi-btn.on::after { content: "Filtered"; display: block; margin-top: 5
   background: var(--accent-soft); border: 1px solid transparent; transition: border-color .12s, background .12s;
 }
 .cc-pid-link:hover { border-color: var(--accent); background: var(--surface); }
-.cc-caret { color: var(--fg-subtle); margin-right: 7px; font-size: 12.5px; }
 .cc-occ-inline { font-family: var(--font-mono); font-size: 12.5px; color: var(--fg-subtle); margin-left: 8px; }
 .cc-next { font-size: 12.5px; font-weight: 500; color: var(--accent); white-space: nowrap; }
 /* row expansion */
 /* The detail panel is hosted by DataTable's .dtv-expand-row (surface + border
    come from there); the queue supplies only its inner padding. */
-.cc-expand { padding: 14px 16px; }
-.cc-expand-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
-@media (max-width: 900px) { .cc-expand-grid { grid-template-columns: 1fr; } }
-.cc-eh { font-family: var(--font-display); font-size: 12.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--fg-subtle); margin: 0 0 8px; }
 .cc-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .cc-pill { font-size: 12.5px; padding: 2px 8px; border-radius: 6px; background: var(--surface-2); border: 1px solid var(--border); color: var(--fg-muted); }
 .cc-pill.cc-miss { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 40%, transparent); background: color-mix(in srgb, var(--warn) 9%, transparent); }
 .cc-ok { color: var(--ok); font-size: 12.5px; }
-.cc-recd { padding: 8px 11px; border-radius: 8px; background: var(--accent-soft); border: 1px solid var(--accent-soft-2, var(--border)); border-left: 3px solid var(--accent); font-size: 12.5px; font-weight: 500; color: var(--fg); }
-.cc-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
 .cc-btn { font-size: 12.5px; font-weight: 500; padding: 6px 12px; border-radius: 7px; border: 1px solid var(--border); background: var(--surface-2); color: var(--fg-muted); cursor: pointer; text-decoration: none; }
 .cc-btn:hover { border-color: var(--accent); color: var(--accent); }
 .cc-btn-primary { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
@@ -5782,14 +5775,6 @@ button.cc-kpi-btn.on::after { content: "Filtered"; display: block; margin-top: 5
 .cc-pill-link { cursor: pointer; text-decoration: none; transition: border-color .12s, color .12s; }
 .cc-pill-link:hover { border-color: var(--accent); color: var(--accent); }
 /* Inline ticket-create CTA in the Action Queue (UI-5/UI-6). */
-.cc-ticket-cta { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.cc-ticket-msg { font-size: 12.5px; color: var(--fg-muted); }
-/* Evidence brief — the lead human reason (UI-4). */
-.cc-evtext { font-size: 12.5px; color: var(--fg); margin: 4px 0 6px; line-height: 1.45; }
-/* Evidence brief drill-in link (count → full evidence ledger). */
-.cc-evlink { display: inline-block; font-size: 12.5px; font-weight: 500; color: var(--accent);
-  text-decoration: none; margin: 0 0 4px; transition: opacity .12s; }
-.cc-evlink:hover { opacity: 0.8; text-decoration: underline; }
 
 /* Reports — self-guided launcher box (clickable card → guided wizard). #19 */
 .report-launch { display: flex; align-items: center; gap: 16px; width: 100%; text-align: left; cursor: pointer;
