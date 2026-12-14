@@ -86,7 +86,7 @@ function Prompt({ asked }: { asked: Asked }) {
           <label className="form-label" htmlFor="dlp-secret">{useKey ? "Passphrase (optional)" : "Device password"}</label>
           <input id="dlp-secret" type="password" className="form-input" maxLength={256} autoComplete="off" aria-describedby="dlp-hint"
             value={useKey ? passphrase : password} onChange={(e) => (useKey ? setPassphrase : setPassword)(e.target.value)} />
-          <span className="form-hint" id="dlp-hint">{asked.kept ? "Kept in memory until you sign out. Never stored." : "Used for this action only. Never stored."}</span>
+          <span className="form-hint" id="dlp-hint">{asked.kept ? "Kept in memory for confirmed devices until you sign out. Never stored." : "Used for this action only. Never stored."}</span>
         </div>
         <div className="cfg-toolbar">
           <button type="submit" className="btn accent" disabled={!ready}>Sign in</button>

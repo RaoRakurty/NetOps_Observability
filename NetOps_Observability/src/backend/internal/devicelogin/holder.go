@@ -16,6 +16,9 @@ const (
 	maxHold  = 12 * time.Hour
 	maxHeld  = 2000
 	refusals = 2 // devices in a row that rejected it before it is dropped
+	// maxRefusals is how many may reject it in all. A device can accept an old
+	// password by itself, from a local account, and that resets the row.
+	maxRefusals = 4
 )
 
 // Login is a person's own login on their devices.
@@ -59,6 +62,7 @@ type held struct {
 	since    time.Time
 	refused  map[string]bool // devices that rejected it
 	inARow   int
+	total    int
 }
 
 // wipe zeroes the bytes this package owns. Copies the caller or the runtime made
@@ -75,17 +79,22 @@ type Holder struct {
 	mu    sync.Mutex
 	now   func() time.Time
 	alive func(Who) bool
-	m     map[Who]*held
+	// confirmed reports whether an administrator confirmed that device's key.
+	confirmed func(tenant, device string) bool
+	m         map[Who]*held
 }
 
 // NewHolder builds an empty holder. alive answers whether that session may still
 // use a held login: signed in, within its time limits, the account and the
-// workspace's choice unchanged. It is asked on every use, without the lock held.
-func NewHolder(now func() time.Time, alive func(Who) bool) (*Holder, error) {
-	if now == nil || alive == nil {
-		return nil, errors.New("devicelogin: the holder needs a clock and a liveness check")
+// workspace's choice unchanged. confirmed answers whether an administrator
+// confirmed that the device is the right one: anybody's machine can say yes to a
+// password, and a login typed for one device must not go there by itself. Both are
+// asked on every use, without the lock held.
+func NewHolder(now func() time.Time, alive func(Who) bool, confirmed func(tenant, device string) bool) (*Holder, error) {
+	if now == nil || alive == nil || confirmed == nil {
+		return nil, errors.New("devicelogin: the holder needs a clock, a liveness check and a device check")
 	}
-	return &Holder{now: now, alive: alive, m: map[Who]*held{}}, nil
+	return &Holder{now: now, alive: alive, confirmed: confirmed, m: map[Who]*held{}}, nil
 }
 
 // Hold keeps a login a device has just ACCEPTED. It reports whether it is held.
@@ -118,6 +127,7 @@ func (h *Holder) with(who Who, device string, use func(*held)) bool {
 		return false
 	}
 	live := h.alive(who)
+	confirmed := live && h.confirmed(who.Tenant, device)
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	e := h.m[who]
@@ -128,7 +138,7 @@ func (h *Holder) with(who Who, device string, use func(*held)) bool {
 		h.dropLocked(who)
 		return false
 	}
-	if e.refused[device] {
+	if !confirmed || e.refused[device] {
 		return false // asked for on this device; still good elsewhere
 	}
 	use(e)
@@ -171,7 +181,8 @@ func (h *Holder) Refused(who Who, device string) {
 		return
 	}
 	e.refused[device] = true
-	if e.inARow++; e.inARow >= refusals {
+	e.total++
+	if e.inARow++; e.inARow >= refusals || e.total >= maxRefusals {
 		h.dropLocked(who)
 	}
 }

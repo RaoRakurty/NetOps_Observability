@@ -173,6 +173,12 @@ type SSHCred struct {
 	SignIn func(ctx context.Context, device string, connect func() error) error
 }
 
+// String keeps the login out of anything that prints a value holding one.
+func (SSHCred) String() string { return "[device login]" }
+
+// GoString is String for %#v.
+func (SSHCred) GoString() string { return "[device login]" }
+
 // Target is one implicated device plus whatever management channels are
 // actually configured for it. Nil channel ⇒ those checks are skipped honestly.
 type Target struct {

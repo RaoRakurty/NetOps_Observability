@@ -6,11 +6,13 @@ package tac
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"netops/backend/internal/devicessh"
 	"netops/backend/internal/protocoldiag"
 )
 
@@ -359,20 +361,26 @@ func TestCollectProgressEvents(t *testing.T) {
 	}
 }
 
-// Every command signs in again: a refused login must be offered once.
+// Every command signs in again: a refused login must be offered once, and so must
+// one that a device answered by ending the connection.
 func TestCollectStopsWhenTheLoginIsRefused(t *testing.T) {
-	p := testPlan(t)
-	f := newFake()
-	p.Steps[0].Teardown = "terminal default length"
-	f.fail[p.Steps[0].Command] = errors.New("ssh handshake: ssh: unable to authenticate, attempted methods [none password]")
-	capt, err := testCollector(t, f).Collect(context.Background(), p, nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if n := len(f.commands()); n != 1 || len(capt.Commands) != 1 || capt.Commands[0].Err == "" {
-		t.Errorf("%d sign-ins, %d recorded", n, len(capt.Commands))
-	}
-	if !strings.Contains(capt.Stopped, "rejected the login") {
-		t.Errorf("stopped = %q", capt.Stopped)
+	for name, answer := range map[string]error{
+		"a refusal": errors.New("ssh handshake: ssh: unable to authenticate, attempted methods [none password]"),
+		"a hang-up": fmt.Errorf("ssh handshake: EOF: %w", devicessh.ErrNotAccepted),
+	} {
+		p := testPlan(t)
+		f := newFake()
+		p.Steps[0].Teardown = "terminal default length"
+		f.fail[p.Steps[0].Command] = answer
+		capt, err := testCollector(t, f).Collect(context.Background(), p, nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n := len(f.commands()); n != 1 || len(capt.Commands) != 1 || capt.Commands[0].Err == "" {
+			t.Errorf("%s: %d sign-ins, %d recorded", name, n, len(capt.Commands))
+		}
+		if !strings.Contains(capt.Stopped, "did not accept the login") {
+			t.Errorf("%s: stopped = %q", name, capt.Stopped)
+		}
 	}
 }

@@ -96,10 +96,16 @@ type Credential struct {
 	Passphrase string
 }
 
-// LoginRefused reports that the device rejected the login. Every command signs in
+// String keeps the login out of anything that prints a value holding one.
+func (Credential) String() string { return "[device login]" }
+
+// GoString is String for %#v.
+func (Credential) GoString() string { return "[device login]" }
+
+// LoginRefused reports that the device did not accept the login. Every command signs in
 // again, so a caller must stop here: repeating a wrong password locks accounts.
 func LoginRefused(err error) bool {
-	return devicessh.SignInResult(err) == devicessh.SignInRefused
+	return devicessh.LoginRefused(err)
 }
 
 // Gateway runs ONE already-validated read-only command on one device. Injecting

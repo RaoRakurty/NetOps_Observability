@@ -212,7 +212,7 @@ func TestARefusedLoginIsOfferedOnce(t *testing.T) {
 	if err != nil || calls != 1 {
 		t.Fatalf("RunBattery: %d sign-ins, %v", calls, err)
 	}
-	if d := run.Devices[0]; d.Status != DeviceStatusFailed || d.Note != "the device rejected the login" || len(d.Commands) == 0 {
+	if d := run.Devices[0]; d.Status != DeviceStatusFailed || d.Note != "the device did not accept the login" || len(d.Commands) == 0 {
 		t.Errorf("state = %+v", d)
 	}
 }

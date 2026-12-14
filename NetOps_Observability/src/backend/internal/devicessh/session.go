@@ -129,8 +129,9 @@ func ParsePrivateKey(pem, passphrase string) (ssh.Signer, error) {
 	return ssh.ParsePrivateKey([]byte(pem))
 }
 
-// authMethods builds the SSH auth methods from the credentials.
-func authMethods(c *Credentials) ([]ssh.AuthMethod, error) {
+// authMethods builds the SSH auth methods from the credentials. given is set once
+// the password goes to the device.
+func authMethods(c *Credentials, given *atomic.Bool) ([]ssh.AuthMethod, error) {
 	var auth []ssh.AuthMethod
 	if c.PrivateKey != "" {
 		signer, err := ParsePrivateKey(c.PrivateKey, c.Passphrase)
@@ -146,7 +147,17 @@ func authMethods(c *Credentials) ([]ssh.AuthMethod, error) {
 		// server's advertised list, and many network devices (Arista EOS, Cisco,
 		// Juniper, …) accept ONLY keyboard-interactive — offering password alone
 		// leaves "none" the only attempted method ("no supported methods remain").
-		auth = append(auth, ssh.Password(pw), ssh.KeyboardInteractive(answerPrompts(pw)))
+		answer := answerPrompts(pw)
+		auth = append(auth, ssh.PasswordCallback(func() (string, error) {
+			given.Store(true)
+			return pw, nil
+		}), ssh.KeyboardInteractive(func(name, instruction string, questions []string, echos []bool) ([]string, error) {
+			answers, err := answer(name, instruction, questions, echos)
+			if err == nil && len(answers) > 0 {
+				given.Store(true)
+			}
+			return answers, err
+		}))
 	}
 	return auth, nil
 }
@@ -185,7 +196,8 @@ func Dial(ctx context.Context, p DialParams) (*Session, error) {
 	if p.HostKeys == nil || p.Output == nil {
 		return nil, errors.New("devicessh: host-key policy and output sink are required")
 	}
-	auth, err := authMethods(creds)
+	var given atomic.Bool
+	auth, err := authMethods(creds, &given)
 	if err != nil {
 		return nil, &DialError{Stage: StageCredentials, Err: err}
 	}
@@ -221,7 +233,7 @@ func Dial(ctx context.Context, p DialParams) (*Session, error) {
 		return nil, &DialError{Stage: StageConnect, Err: derr}
 	}
 	client, err := clientOver(conn, addr, creds.Username, auth, timeout, check)
-	if err != nil {
+	if err = judged(ctx, &given, err); err != nil {
 		return nil, &DialError{Stage: StageHandshake, Err: err}
 	}
 	if derr := conn.SetDeadline(time.Time{}); derr != nil {
