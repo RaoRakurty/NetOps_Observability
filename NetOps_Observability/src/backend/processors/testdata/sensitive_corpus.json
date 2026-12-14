@@ -1,0 +1,4701 @@
+[
+ {
+  "id": "A1",
+  "title": "SSN in a message",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "us_ssn",
+    "enabled": true,
+    "replacement": "[SSN]"
+   }
+  ],
+  "event": {
+   "message": "user ssn=123-45-6789 ok"
+  },
+  "expect": {
+   "fields": {
+    "message": "user ssn=[SSN] ok"
+   }
+  }
+ },
+ {
+  "id": "A2",
+  "title": "SSN with spaces after a label",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "us_ssn",
+    "enabled": true,
+    "replacement": "[SSN]"
+   }
+  ],
+  "event": {
+   "message": "ssn 123 45 6789"
+  },
+  "expect": {
+   "fields": {
+    "message": "ssn [SSN]"
+   }
+  }
+ },
+ {
+  "id": "A2b",
+  "title": "SSN without separators after a label",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "us_ssn",
+    "enabled": true,
+    "replacement": "[SSN]"
+   }
+  ],
+  "event": {
+   "message": "ssn=123456789"
+  },
+  "expect": {
+   "fields": {
+    "message": "ssn=[SSN]"
+   }
+  }
+ },
+ {
+  "id": "A2c",
+  "title": "SSN label written in full",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "us_ssn",
+    "enabled": true,
+    "replacement": "[SSN]"
+   }
+  ],
+  "event": {
+   "message": "Social Security Number: 123456789."
+  },
+  "expect": {
+   "fields": {
+    "message": "Social Security Number: [SSN]."
+   }
+  }
+ },
+ {
+  "id": "A3",
+  "title": "Numbers that cannot be an SSN",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "us_ssn",
+    "enabled": true,
+    "replacement": "[SSN]"
+   }
+  ],
+  "event": {
+   "message": "id 000-12-3456, 666-12-3456, 900-12-3456, 123-00-6789"
+  },
+  "expect": {
+   "fields": {
+    "message": "id 000-12-3456, 666-12-3456, 900-12-3456, 123-00-6789"
+   }
+  }
+ },
+ {
+  "id": "A4",
+  "title": "Email address",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "email",
+    "enabled": true,
+    "replacement": "[EMAIL]"
+   }
+  ],
+  "event": {
+   "message": "mail jsmith@example.org"
+  },
+  "expect": {
+   "fields": {
+    "message": "mail [EMAIL]"
+   }
+  }
+ },
+ {
+  "id": "A6",
+  "title": "Phone numbers in common formats",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "phone_e164",
+    "enabled": true,
+    "replacement": "[PHONE]"
+   }
+  ],
+  "event": {
+   "message": "(415) 555-0132, 415-555-0132, +44 20 7946 0958"
+  },
+  "expect": {
+   "fields": {
+    "message": "[PHONE], [PHONE], [PHONE]"
+   }
+  }
+ },
+ {
+  "id": "A6b",
+  "title": "Phone number after a label",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "phone_e164",
+    "enabled": true,
+    "replacement": "[PHONE]"
+   }
+  ],
+  "event": {
+   "message": "phone: 4155550132 ext 4"
+  },
+  "expect": {
+   "fields": {
+    "message": "phone: [PHONE] ext 4"
+   }
+  }
+ },
+ {
+  "id": "A7",
+  "title": "Passport number",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "passport",
+    "enabled": true,
+    "replacement": "[PASSPORT]"
+   }
+  ],
+  "event": {
+   "message": "passport no: A12345678"
+  },
+  "expect": {
+   "fields": {
+    "message": "passport no: [PASSPORT]"
+   }
+  }
+ },
+ {
+  "id": "A7b",
+  "title": "Date of birth",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "date_of_birth",
+    "enabled": true,
+    "replacement": "[DOB]"
+   }
+  ],
+  "event": {
+   "message": "DOB 01/02/1980, date of birth: 1980-01-02, born 2 January 1980"
+  },
+  "expect": {
+   "fields": {
+    "message": "DOB [DOB], date of birth: [DOB], born [DOB]"
+   }
+  }
+ },
+ {
+  "id": "A7c",
+  "title": "Driver's license",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "drivers_license",
+    "enabled": true,
+    "replacement": "[LICENSE]"
+   }
+  ],
+  "event": {
+   "message": "driver license: D1234567 valid"
+  },
+  "expect": {
+   "fields": {
+    "message": "driver license: [LICENSE] valid"
+   }
+  }
+ },
+ {
+  "id": "A8",
+  "title": "Personal fields by name",
+  "lane": "applogs",
+  "rules": [
+   {
+    "type": "redact_keys",
+    "keys": [
+     "ssn",
+     "social_security",
+     "social_security_number",
+     "tax_id",
+     "dob",
+     "date_of_birth",
+     "birth_date",
+     "passport",
+     "passport_number",
+     "driver_license",
+     "drivers_license",
+     "driver_license_number",
+     "bank_account",
+     "bank_account_number",
+     "account_number",
+     "routing_number",
+     "iban",
+     "card_number",
+     "credit_card",
+     "credit_card_number",
+     "cvv",
+     "cvc",
+     "mrn",
+     "medical_record_number",
+     "patient_id",
+     "patient_name",
+     "diagnosis",
+     "diagnosis_code",
+     "npi",
+     "medicare_id",
+     "insurance_id",
+     "health_plan_id",
+     "first_name",
+     "last_name",
+     "middle_name",
+     "full_name",
+     "given_name",
+     "family_name",
+     "surname",
+     "maiden_name",
+     "home_address",
+     "street_address",
+     "mailing_address",
+     "email_address",
+     "phone_number",
+     "mobile_number"
+    ],
+    "replacement": "[REDACTED]",
+    "enabled": true
+   }
+  ],
+  "event": {
+   "user": {
+    "ssn": 123456789,
+    "dateOfBirth": "1980-01-02",
+    "city": "Austin"
+   },
+   "account-number": "000123456789"
+  },
+  "expect": {
+   "fields": {
+    "user.ssn": "[REDACTED]",
+    "user.dateOfBirth": "[REDACTED]",
+    "user.city": "Austin",
+    "account-number": "[REDACTED]"
+   }
+  }
+ },
+ {
+  "id": "A9b",
+  "title": "Names and addresses in a signup record",
+  "lane": "applogs",
+  "rules": [
+   {
+    "type": "redact_keys",
+    "keys": [
+     "ssn",
+     "social_security",
+     "social_security_number",
+     "tax_id",
+     "dob",
+     "date_of_birth",
+     "birth_date",
+     "passport",
+     "passport_number",
+     "driver_license",
+     "drivers_license",
+     "driver_license_number",
+     "bank_account",
+     "bank_account_number",
+     "account_number",
+     "routing_number",
+     "iban",
+     "card_number",
+     "credit_card",
+     "credit_card_number",
+     "cvv",
+     "cvc",
+     "mrn",
+     "medical_record_number",
+     "patient_id",
+     "patient_name",
+     "diagnosis",
+     "diagnosis_code",
+     "npi",
+     "medicare_id",
+     "insurance_id",
+     "health_plan_id",
+     "first_name",
+     "last_name",
+     "middle_name",
+     "full_name",
+     "given_name",
+     "family_name",
+     "surname",
+     "maiden_name",
+     "home_address",
+     "street_address",
+     "mailing_address",
+     "email_address",
+     "phone_number",
+     "mobile_number"
+    ],
+    "replacement": "[REDACTED]",
+    "enabled": true
+   }
+  ],
+  "event": {
+   "message": "signup",
+   "user": {
+    "first_name": "Maria",
+    "lastName": "Lopez",
+    "home_address": "12 Elm St",
+    "phone_number": "4155550132",
+    "plan": "gold"
+   },
+   "hostname": "web-1",
+   "interface_name": "Gi0/1",
+   "user_name": "svc-backup"
+  },
+  "expect": {
+   "gone": [
+    "Maria",
+    "Lopez",
+    "12 Elm St",
+    "4155550132"
+   ],
+   "keep": [
+    "gold",
+    "web-1",
+    "Gi0/1",
+    "svc-backup"
+   ]
+  }
+ },
+ {
+  "id": "B1",
+  "title": "Card number",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "credit_card",
+    "enabled": true,
+    "replacement": "[CARD]"
+   }
+  ],
+  "event": {
+   "message": "card 4111 1111 1111 1111 ok 5555555555554444"
+  },
+  "expect": {
+   "fields": {
+    "message": "card [CARD] ok [CARD]"
+   }
+  }
+ },
+ {
+  "id": "B2",
+  "title": "American Express card",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "credit_card",
+    "enabled": true,
+    "replacement": "[CARD]"
+   }
+  ],
+  "event": {
+   "message": "card 3782 822463 10005"
+  },
+  "expect": {
+   "fields": {
+    "message": "card [CARD]"
+   }
+  }
+ },
+ {
+  "id": "B3",
+  "title": "16 digits with a wrong check digit",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "credit_card",
+    "enabled": true,
+    "replacement": "[CARD]"
+   }
+  ],
+  "event": {
+   "message": "ref 4111111111111112"
+  },
+  "expect": {
+   "fields": {
+    "message": "ref 4111111111111112"
+   }
+  }
+ },
+ {
+  "id": "B1b",
+  "title": "Card followed by its security code",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "credit_card",
+    "enabled": true,
+    "replacement": "[CARD]"
+   }
+  ],
+  "event": {
+   "message": "pan=4111111111111111 123"
+  },
+  "expect": {
+   "fields": {
+    "message": "pan=[CARD] 123"
+   }
+  }
+ },
+ {
+  "id": "B1c",
+  "title": "Card attached to a word",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "credit_card",
+    "enabled": true,
+    "replacement": "[CARD]"
+   }
+  ],
+  "event": {
+   "message": "card_4111111111111111"
+  },
+  "expect": {
+   "fields": {
+    "message": "card_[CARD]"
+   }
+  }
+ },
+ {
+  "id": "B4",
+  "title": "IBAN",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "iban",
+    "enabled": true,
+    "replacement": "[IBAN]"
+   }
+  ],
+  "event": {
+   "message": "to GB82WEST12345698765432 now"
+  },
+  "expect": {
+   "fields": {
+    "message": "to [IBAN] now"
+   }
+  }
+ },
+ {
+  "id": "B5",
+  "title": "IBAN in groups of four",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "iban",
+    "enabled": true,
+    "replacement": "[IBAN]"
+   }
+  ],
+  "event": {
+   "message": "to GB82 WEST 1234 5698 7654 32 PAID"
+  },
+  "expect": {
+   "fields": {
+    "message": "to [IBAN] PAID"
+   }
+  }
+ },
+ {
+  "id": "B6",
+  "title": "Text shaped like an IBAN",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "iban",
+    "enabled": true,
+    "replacement": "[IBAN]"
+   }
+  ],
+  "event": {
+   "message": "GB83WEST12345698765432 AB12CDEFGHIJKLMNO"
+  },
+  "expect": {
+   "fields": {
+    "message": "GB83WEST12345698765432 AB12CDEFGHIJKLMNO"
+   }
+  }
+ },
+ {
+  "id": "B7",
+  "title": "US bank account and routing numbers",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "us_bank_account",
+    "enabled": true,
+    "replacement": "[BANK]"
+   }
+  ],
+  "event": {
+   "message": "routing number 123456780 acct 000123456789"
+  },
+  "expect": {
+   "fields": {
+    "message": "routing number [BANK] acct [BANK]"
+   }
+  }
+ },
+ {
+  "id": "B7b",
+  "title": "Account number label",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "us_bank_account",
+    "enabled": true,
+    "replacement": "[BANK]"
+   }
+  ],
+  "event": {
+   "message": "Account Number: 1234-5678-90; ABA: 021000021"
+  },
+  "expect": {
+   "fields": {
+    "message": "Account Number: [BANK]; ABA: [BANK]"
+   }
+  }
+ },
+ {
+  "id": "C1",
+  "title": "Medical record number",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "medical_record",
+    "enabled": true,
+    "replacement": "[MEDICAL_ID]"
+   }
+  ],
+  "event": {
+   "message": "MRN: 00123456 admitted"
+  },
+  "expect": {
+   "fields": {
+    "message": "MRN: [MEDICAL_ID] admitted"
+   }
+  }
+ },
+ {
+  "id": "C2",
+  "title": "Provider identifier",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "medical_record",
+    "enabled": true,
+    "replacement": "[MEDICAL_ID]"
+   }
+  ],
+  "event": {
+   "message": "NPI 1234567893"
+  },
+  "expect": {
+   "fields": {
+    "message": "NPI [MEDICAL_ID]"
+   }
+  }
+ },
+ {
+  "id": "C2b",
+  "title": "Patient and member IDs",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "medical_record",
+    "enabled": true,
+    "replacement": "[MEDICAL_ID]"
+   }
+  ],
+  "event": {
+   "message": "patient id=P1234567 member id: ABC123456789"
+  },
+  "expect": {
+   "fields": {
+    "message": "patient id=[MEDICAL_ID] member id: [MEDICAL_ID]"
+   }
+  }
+ },
+ {
+  "id": "C3",
+  "title": "Medicare ID",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "medicare_id",
+    "enabled": true,
+    "replacement": "[MEDICARE_ID]"
+   }
+  ],
+  "event": {
+   "message": "MBI 1EG4-TE5-MK73"
+  },
+  "expect": {
+   "fields": {
+    "message": "MBI [MEDICARE_ID]"
+   }
+  }
+ },
+ {
+  "id": "C4",
+  "title": "Diagnosis code",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "diagnosis_code",
+    "enabled": true,
+    "replacement": "[DIAGNOSIS]"
+   }
+  ],
+  "event": {
+   "message": "diagnosis code: E11.9; ICD-10 J45.909"
+  },
+  "expect": {
+   "fields": {
+    "message": "diagnosis code: [DIAGNOSIS]; ICD-10 [DIAGNOSIS]"
+   }
+  }
+ },
+ {
+  "id": "C5",
+  "title": "Health record as nested fields",
+  "lane": "applogs",
+  "rules": [
+   {
+    "type": "redact_keys",
+    "keys": [
+     "name",
+     "dob",
+     "mrn"
+    ],
+    "replacement": "[REDACTED]",
+    "enabled": true
+   }
+  ],
+  "event": {
+   "patient": {
+    "name": "Test Patient",
+    "dob": "1980-01-02",
+    "mrn": "00123456"
+   }
+  },
+  "expect": {
+   "gone": [
+    "Test Patient",
+    "1980-01-02",
+    "00123456"
+   ]
+  }
+ },
+ {
+  "id": "C6",
+  "title": "Patient name",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "patient_name",
+    "enabled": true,
+    "replacement": "[PATIENT]"
+   }
+  ],
+  "event": {
+   "message": "patient: Jane Q. Example, room 4"
+  },
+  "expect": {
+   "fields": {
+    "message": "patient: [PATIENT], room 4"
+   }
+  }
+ },
+ {
+  "id": "D1",
+  "title": "Password field",
+  "lane": "applogs",
+  "rules": [
+   {
+    "type": "redact_keys",
+    "keys": [
+     "password",
+     "passwd",
+     "pwd",
+     "passphrase",
+     "secret",
+     "secret_key",
+     "api_key",
+     "access_key",
+     "secret_access_key",
+     "x_api_key",
+     "access_token",
+     "refresh_token",
+     "id_token",
+     "session_token",
+     "auth_token",
+     "token",
+     "authorization",
+     "auth",
+     "credentials",
+     "private_key",
+     "client_secret",
+     "pre_shared_key",
+     "psk",
+     "snmp_community"
+    ],
+    "replacement": "[REDACTED]",
+    "enabled": true
+   }
+  ],
+  "event": {
+   "password": "hunter2"
+  },
+  "expect": {
+   "fields": {
+    "password": "[REDACTED]"
+   }
+  }
+ },
+ {
+  "id": "D2",
+  "title": "Password field in other spellings, nested",
+  "lane": "applogs",
+  "rules": [
+   {
+    "type": "redact_keys",
+    "keys": [
+     "password",
+     "passwd",
+     "pwd",
+     "passphrase",
+     "secret",
+     "secret_key",
+     "api_key",
+     "access_key",
+     "secret_access_key",
+     "x_api_key",
+     "access_token",
+     "refresh_token",
+     "id_token",
+     "session_token",
+     "auth_token",
+     "token",
+     "authorization",
+     "auth",
+     "credentials",
+     "private_key",
+     "client_secret",
+     "pre_shared_key",
+     "psk",
+     "snmp_community"
+    ],
+    "replacement": "[REDACTED]",
+    "enabled": true
+   }
+  ],
+  "event": {
+   "Password": "x1x1",
+   "headersIn": {
+    "Authorization": "Basic dGVzdA=="
+   },
+   "a": [
+    {
+     "apiKey": "k9k9"
+    }
+   ]
+  },
+  "expect": {
+   "gone": [
+    "x1x1",
+    "dGVzdA==",
+    "k9k9"
+   ]
+  }
+ },
+ {
+  "id": "D3",
+  "title": "SNMP community in a configuration line",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "snmp_community",
+    "enabled": true,
+    "replacement": "[REDACTED]"
+   }
+  ],
+  "event": {
+   "message": "snmp-server community S3cr3tRO ro"
+  },
+  "expect": {
+   "fields": {
+    "message": "snmp-server community [REDACTED] ro"
+   }
+  }
+ },
+ {
+  "id": "D3b",
+  "title": "SNMP community in a trap",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "snmp_community",
+    "enabled": true,
+    "replacement": "[REDACTED]"
+   }
+  ],
+  "event": {
+   "message": "trap community=public from leaf1"
+  },
+  "expect": {
+   "fields": {
+    "message": "trap community=[REDACTED] from leaf1"
+   }
+  }
+ },
+ {
+  "id": "D4",
+  "title": "Device configuration secrets",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "device_secret",
+    "enabled": true,
+    "replacement": "[REDACTED]"
+   }
+  ],
+  "event": {
+   "message": "enable secret 5 $1$test$abcdefgh | username admin privilege 15 password 7 0822455D0A16 | neighbor 10.0.0.1 password Bgp-Pass1 | tacacs-server key 7 094F471A1A0A | ip ospf message-digest-key 1 md5 OspfKey9"
+  },
+  "expect": {
+   "gone": [
+    "$1$test$abcdefgh",
+    "0822455D0A16",
+    "Bgp-Pass1",
+    "094F471A1A0A",
+    "OspfKey9"
+   ],
+   "keep": [
+    "username admin privilege 15",
+    "neighbor 10.0.0.1"
+   ]
+  }
+ },
+ {
+  "id": "D4b",
+  "title": "SNMPv3 user keys",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "device_secret",
+    "enabled": true,
+    "replacement": "[REDACTED]"
+   }
+  ],
+  "event": {
+   "message": "snmp-server user nms grp v3 auth sha AuthPass99 priv aes 128 PrivPass99"
+  },
+  "expect": {
+   "gone": [
+    "AuthPass99",
+    "PrivPass99"
+   ],
+   "keep": [
+    "snmp-server user nms grp v3"
+   ]
+  }
+ },
+ {
+  "id": "D5",
+  "title": "Quoted password with spaces",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "secret_in_text",
+    "enabled": true,
+    "replacement": "[REDACTED]"
+   }
+  ],
+  "event": {
+   "message": "login password=\"correct horse battery\" ok"
+  },
+  "expect": {
+   "gone": [
+    "correct",
+    "horse",
+    "battery"
+   ],
+   "keep": [
+    "login password=",
+    " ok"
+   ]
+  }
+ },
+ {
+  "id": "D5b",
+  "title": "Password inside JSON text",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "secret_in_text",
+    "enabled": true,
+    "replacement": "[REDACTED]"
+   }
+  ],
+  "event": {
+   "message": "{\"user\":\"bob\",\"password\":\"p,w;d 1\"}"
+  },
+  "expect": {
+   "gone": [
+    "p,w;d 1"
+   ],
+   "keep": [
+    "bob"
+   ]
+  }
+ },
+ {
+  "id": "D6",
+  "title": "Tokens and keys in text",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "secret_in_text",
+    "enabled": true,
+    "replacement": "[REDACTED]"
+   }
+  ],
+  "event": {
+   "message": "api_key: abc123def access_token=zz99zz99 secret_access_key = wJalrXUtnFEMI"
+  },
+  "expect": {
+   "gone": [
+    "abc123def",
+    "zz99zz99",
+    "wJalrXUtnFEMI"
+   ]
+  }
+ },
+ {
+  "id": "D7",
+  "title": "Whole private key",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "private_key",
+    "enabled": true,
+    "replacement": "[PRIVATE_KEY]"
+   }
+  ],
+  "event": {
+   "message": "key -----BEGIN RSA PRIVATE KEY-----\nMIIBTESTONLY\nabcd==\n-----END RSA PRIVATE KEY----- end"
+  },
+  "expect": {
+   "fields": {
+    "message": "key [PRIVATE_KEY] end"
+   }
+  }
+ },
+ {
+  "id": "D8",
+  "title": "Passwords in URLs",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "basic_auth_url",
+    "enabled": true,
+    "replacement": "$1://[REDACTED]@"
+   }
+  ],
+  "event": {
+   "message": "postgres://app:pw1@db/x https://app:pw2@h/x redis://:pw3@c"
+  },
+  "expect": {
+   "fields": {
+    "message": "postgres://[REDACTED]@db/x https://[REDACTED]@h/x redis://[REDACTED]@c"
+   }
+  }
+ },
+ {
+  "id": "D9",
+  "title": "JSON web token",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "jwt",
+    "enabled": true,
+    "replacement": "[JWT]"
+   }
+  ],
+  "event": {
+   "message": "t eyJhbGciOiJIUzI1.eyJzdWIiOiIxMjM0.c2lnbmF0dXJlMTIz"
+  },
+  "expect": {
+   "fields": {
+    "message": "t [JWT]"
+   }
+  }
+ },
+ {
+  "id": "D9b",
+  "title": "Bearer and basic authorization",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "bearer_token",
+    "enabled": true,
+    "replacement": "[TOKEN]"
+   }
+  ],
+  "event": {
+   "message": "Authorization: Bearer abc123def456ghi; Authorization: Basic dXNlcjpwYXNz"
+  },
+  "expect": {
+   "fields": {
+    "message": "Authorization: [TOKEN]; Authorization: Basic [TOKEN]"
+   }
+  }
+ },
+ {
+  "id": "D9c",
+  "title": "Cloud and service tokens",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "aws_access_key",
+    "enabled": true,
+    "replacement": "[AWS_KEY]"
+   }
+  ],
+  "event": {
+   "message": "AKIAIOSFODNN7EXAMPLE"
+  },
+  "expect": {
+   "fields": {
+    "message": "[AWS_KEY]"
+   }
+  }
+ },
+ {
+  "id": "D9d",
+  "title": "Service token",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "service_token",
+    "enabled": true,
+    "replacement": "[TOKEN]"
+   }
+  ],
+  "event": {
+   "message": "push with ghp_a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+  },
+  "expect": {
+   "fields": {
+    "message": "push with [TOKEN]"
+   }
+  }
+ },
+ {
+  "id": "E1",
+  "title": "Timestamps and counters",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "us_ssn",
+    "enabled": true,
+    "replacement": "[SSN]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "phone_e164",
+    "enabled": true,
+    "replacement": "[PHONE]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "date_of_birth",
+    "enabled": true,
+    "replacement": "[DOB]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "passport",
+    "enabled": true,
+    "replacement": "[PASSPORT]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "drivers_license",
+    "enabled": true,
+    "replacement": "[LICENSE]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "credit_card",
+    "enabled": true,
+    "replacement": "[CARD]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "iban",
+    "enabled": true,
+    "replacement": "[IBAN]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "us_bank_account",
+    "enabled": true,
+    "replacement": "[BANK]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "medical_record",
+    "enabled": true,
+    "replacement": "[MEDICAL_ID]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "medicare_id",
+    "enabled": true,
+    "replacement": "[MEDICARE_ID]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "diagnosis_code",
+    "enabled": true,
+    "replacement": "[DIAGNOSIS]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "patient_name",
+    "enabled": true,
+    "replacement": "[PATIENT]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "secret_in_text",
+    "enabled": true,
+    "replacement": "[REDACTED]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "device_secret",
+    "enabled": true,
+    "replacement": "[REDACTED]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "snmp_community",
+    "enabled": true,
+    "replacement": "[REDACTED]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "private_key",
+    "enabled": true,
+    "replacement": "[PRIVATE_KEY]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "jwt",
+    "enabled": true,
+    "replacement": "[JWT]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "bearer_token",
+    "enabled": true,
+    "replacement": "[TOKEN]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "aws_access_key",
+    "enabled": true,
+    "replacement": "[AWS_KEY]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "service_token",
+    "enabled": true,
+    "replacement": "[TOKEN]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "basic_auth_url",
+    "enabled": true,
+    "replacement": "$1://[REDACTED]@"
+   },
+   {
+    "type": "redact_keys",
+    "keys": [
+     "password",
+     "passwd",
+     "pwd",
+     "passphrase",
+     "secret",
+     "secret_key",
+     "api_key",
+     "access_key",
+     "secret_access_key",
+     "x_api_key",
+     "access_token",
+     "refresh_token",
+     "id_token",
+     "session_token",
+     "auth_token",
+     "token",
+     "authorization",
+     "auth",
+     "credentials",
+     "private_key",
+     "client_secret",
+     "pre_shared_key",
+     "psk",
+     "snmp_community"
+    ],
+    "replacement": "[REDACTED]",
+    "enabled": true
+   },
+   {
+    "type": "redact_keys",
+    "keys": [
+     "ssn",
+     "social_security",
+     "social_security_number",
+     "tax_id",
+     "dob",
+     "date_of_birth",
+     "birth_date",
+     "passport",
+     "passport_number",
+     "driver_license",
+     "drivers_license",
+     "driver_license_number",
+     "bank_account",
+     "bank_account_number",
+     "account_number",
+     "routing_number",
+     "iban",
+     "card_number",
+     "credit_card",
+     "credit_card_number",
+     "cvv",
+     "cvc",
+     "mrn",
+     "medical_record_number",
+     "patient_id",
+     "patient_name",
+     "diagnosis",
+     "diagnosis_code",
+     "npi",
+     "medicare_id",
+     "insurance_id",
+     "health_plan_id",
+     "first_name",
+     "last_name",
+     "middle_name",
+     "full_name",
+     "given_name",
+     "family_name",
+     "surname",
+     "maiden_name",
+     "home_address",
+     "street_address",
+     "mailing_address",
+     "email_address",
+     "phone_number",
+     "mobile_number"
+    ],
+    "replacement": "[REDACTED]",
+    "enabled": true
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "ipv6",
+    "enabled": true,
+    "replacement": "[IPV6]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "mac",
+    "enabled": true,
+    "replacement": "[MAC]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "ipv4",
+    "enabled": true,
+    "replacement": "[IP]"
+   }
+  ],
+  "event": {
+   "message": "ts=1765731600123 octets 1234567890123456 uptime 14072613"
+  },
+  "expect": {
+   "unchanged": true
+  }
+ },
+ {
+  "id": "E2",
+  "title": "A clock time and a MAC are not IPv6",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "ipv6",
+    "enabled": true,
+    "replacement": "[IPV6]"
+   }
+  ],
+  "event": {
+   "message": "at 12:34:56 link AA:C1:AB:E2:57:01 up"
+  },
+  "expect": {
+   "fields": {
+    "message": "at 12:34:56 link AA:C1:AB:E2:57:01 up"
+   }
+  }
+ },
+ {
+  "id": "E3",
+  "title": "Compressed IPv6",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "ipv6",
+    "enabled": true,
+    "replacement": "[IPV6]"
+   }
+  ],
+  "event": {
+   "message": "peer 2001:db8::1 down, fe80::, 2001:db8:0:0:0:0:0:1"
+  },
+  "expect": {
+   "fields": {
+    "message": "peer [IPV6] down, [IPV6], [IPV6]"
+   }
+  }
+ },
+ {
+  "id": "E4",
+  "title": "A number out of range is not an IPv4",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "ipv4",
+    "enabled": true,
+    "replacement": "[IP]"
+   }
+  ],
+  "event": {
+   "message": "build 15.2.4.1999 addr 10.0.0.1"
+  },
+  "expect": {
+   "fields": {
+    "message": "build 15.2.4.1999 addr [IP]"
+   }
+  }
+ },
+ {
+  "id": "E5",
+  "title": "Device identity survives an IP sweep",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "ipv4",
+    "enabled": true,
+    "replacement": "[IP]"
+   }
+  ],
+  "event": {
+   "host": "10.0.0.1",
+   "source_ip": "10.0.0.1",
+   "hostname": "leaf1",
+   "message": "from 10.0.0.1"
+  },
+  "expect": {
+   "fields": {
+    "host": "10.0.0.1",
+    "source_ip": "10.0.0.1",
+    "hostname": "leaf1",
+    "message": "from [IP]"
+   }
+  }
+ },
+ {
+  "id": "E6",
+  "title": "BGP neighbor change",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "us_ssn",
+    "enabled": true,
+    "replacement": "[SSN]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "phone_e164",
+    "enabled": true,
+    "replacement": "[PHONE]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "date_of_birth",
+    "enabled": true,
+    "replacement": "[DOB]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "passport",
+    "enabled": true,
+    "replacement": "[PASSPORT]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "drivers_license",
+    "enabled": true,
+    "replacement": "[LICENSE]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "credit_card",
+    "enabled": true,
+    "replacement": "[CARD]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "iban",
+    "enabled": true,
+    "replacement": "[IBAN]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "us_bank_account",
+    "enabled": true,
+    "replacement": "[BANK]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "medical_record",
+    "enabled": true,
+    "replacement": "[MEDICAL_ID]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "medicare_id",
+    "enabled": true,
+    "replacement": "[MEDICARE_ID]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "diagnosis_code",
+    "enabled": true,
+    "replacement": "[DIAGNOSIS]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "patient_name",
+    "enabled": true,
+    "replacement": "[PATIENT]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "secret_in_text",
+    "enabled": true,
+    "replacement": "[REDACTED]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "device_secret",
+    "enabled": true,
+    "replacement": "[REDACTED]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "snmp_community",
+    "enabled": true,
+    "replacement": "[REDACTED]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "private_key",
+    "enabled": true,
+    "replacement": "[PRIVATE_KEY]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "jwt",
+    "enabled": true,
+    "replacement": "[JWT]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "bearer_token",
+    "enabled": true,
+    "replacement": "[TOKEN]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "aws_access_key",
+    "enabled": true,
+    "replacement": "[AWS_KEY]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "service_token",
+    "enabled": true,
+    "replacement": "[TOKEN]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "basic_auth_url",
+    "enabled": true,
+    "replacement": "$1://[REDACTED]@"
+   },
+   {
+    "type": "redact_keys",
+    "keys": [
+     "password",
+     "passwd",
+     "pwd",
+     "passphrase",
+     "secret",
+     "secret_key",
+     "api_key",
+     "access_key",
+     "secret_access_key",
+     "x_api_key",
+     "access_token",
+     "refresh_token",
+     "id_token",
+     "session_token",
+     "auth_token",
+     "token",
+     "authorization",
+     "auth",
+     "credentials",
+     "private_key",
+     "client_secret",
+     "pre_shared_key",
+     "psk",
+     "snmp_community"
+    ],
+    "replacement": "[REDACTED]",
+    "enabled": true
+   },
+   {
+    "type": "redact_keys",
+    "keys": [
+     "ssn",
+     "social_security",
+     "social_security_number",
+     "tax_id",
+     "dob",
+     "date_of_birth",
+     "birth_date",
+     "passport",
+     "passport_number",
+     "driver_license",
+     "drivers_license",
+     "driver_license_number",
+     "bank_account",
+     "bank_account_number",
+     "account_number",
+     "routing_number",
+     "iban",
+     "card_number",
+     "credit_card",
+     "credit_card_number",
+     "cvv",
+     "cvc",
+     "mrn",
+     "medical_record_number",
+     "patient_id",
+     "patient_name",
+     "diagnosis",
+     "diagnosis_code",
+     "npi",
+     "medicare_id",
+     "insurance_id",
+     "health_plan_id",
+     "first_name",
+     "last_name",
+     "middle_name",
+     "full_name",
+     "given_name",
+     "family_name",
+     "surname",
+     "maiden_name",
+     "home_address",
+     "street_address",
+     "mailing_address",
+     "email_address",
+     "phone_number",
+     "mobile_number"
+    ],
+    "replacement": "[REDACTED]",
+    "enabled": true
+   }
+  ],
+  "event": {
+   "message": "%BGP-5-ADJCHANGE: neighbor 10.1.1.1 Down BGP Notification sent AS 65001"
+  },
+  "expect": {
+   "unchanged": true
+  }
+ },
+ {
+  "id": "E6b",
+  "title": "Interfaces, serial numbers and descriptions",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "us_ssn",
+    "enabled": true,
+    "replacement": "[SSN]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "phone_e164",
+    "enabled": true,
+    "replacement": "[PHONE]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "date_of_birth",
+    "enabled": true,
+    "replacement": "[DOB]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "passport",
+    "enabled": true,
+    "replacement": "[PASSPORT]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "drivers_license",
+    "enabled": true,
+    "replacement": "[LICENSE]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "credit_card",
+    "enabled": true,
+    "replacement": "[CARD]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "iban",
+    "enabled": true,
+    "replacement": "[IBAN]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "us_bank_account",
+    "enabled": true,
+    "replacement": "[BANK]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "medical_record",
+    "enabled": true,
+    "replacement": "[MEDICAL_ID]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "medicare_id",
+    "enabled": true,
+    "replacement": "[MEDICARE_ID]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "diagnosis_code",
+    "enabled": true,
+    "replacement": "[DIAGNOSIS]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "patient_name",
+    "enabled": true,
+    "replacement": "[PATIENT]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "secret_in_text",
+    "enabled": true,
+    "replacement": "[REDACTED]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "device_secret",
+    "enabled": true,
+    "replacement": "[REDACTED]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "snmp_community",
+    "enabled": true,
+    "replacement": "[REDACTED]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "private_key",
+    "enabled": true,
+    "replacement": "[PRIVATE_KEY]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "jwt",
+    "enabled": true,
+    "replacement": "[JWT]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "bearer_token",
+    "enabled": true,
+    "replacement": "[TOKEN]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "aws_access_key",
+    "enabled": true,
+    "replacement": "[AWS_KEY]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "service_token",
+    "enabled": true,
+    "replacement": "[TOKEN]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "basic_auth_url",
+    "enabled": true,
+    "replacement": "$1://[REDACTED]@"
+   },
+   {
+    "type": "redact_keys",
+    "keys": [
+     "password",
+     "passwd",
+     "pwd",
+     "passphrase",
+     "secret",
+     "secret_key",
+     "api_key",
+     "access_key",
+     "secret_access_key",
+     "x_api_key",
+     "access_token",
+     "refresh_token",
+     "id_token",
+     "session_token",
+     "auth_token",
+     "token",
+     "authorization",
+     "auth",
+     "credentials",
+     "private_key",
+     "client_secret",
+     "pre_shared_key",
+     "psk",
+     "snmp_community"
+    ],
+    "replacement": "[REDACTED]",
+    "enabled": true
+   },
+   {
+    "type": "redact_keys",
+    "keys": [
+     "ssn",
+     "social_security",
+     "social_security_number",
+     "tax_id",
+     "dob",
+     "date_of_birth",
+     "birth_date",
+     "passport",
+     "passport_number",
+     "driver_license",
+     "drivers_license",
+     "driver_license_number",
+     "bank_account",
+     "bank_account_number",
+     "account_number",
+     "routing_number",
+     "iban",
+     "card_number",
+     "credit_card",
+     "credit_card_number",
+     "cvv",
+     "cvc",
+     "mrn",
+     "medical_record_number",
+     "patient_id",
+     "patient_name",
+     "diagnosis",
+     "diagnosis_code",
+     "npi",
+     "medicare_id",
+     "insurance_id",
+     "health_plan_id",
+     "first_name",
+     "last_name",
+     "middle_name",
+     "full_name",
+     "given_name",
+     "family_name",
+     "surname",
+     "maiden_name",
+     "home_address",
+     "street_address",
+     "mailing_address",
+     "email_address",
+     "phone_number",
+     "mobile_number"
+    ],
+    "replacement": "[REDACTED]",
+    "enabled": true
+   }
+  ],
+  "event": {
+   "message": "%LINK-3-UPDOWN: Interface GigabitEthernet0/0/1, changed state to down",
+   "serial": "FOC1234X0AB",
+   "descr": "cust-4411 backup ckt 20-1234567",
+   "hostname": "core-sw01"
+  },
+  "expect": {
+   "unchanged": true
+  }
+ },
+ {
+  "id": "E6c",
+  "title": "BGP communities",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "us_ssn",
+    "enabled": true,
+    "replacement": "[SSN]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "phone_e164",
+    "enabled": true,
+    "replacement": "[PHONE]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "date_of_birth",
+    "enabled": true,
+    "replacement": "[DOB]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "passport",
+    "enabled": true,
+    "replacement": "[PASSPORT]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "drivers_license",
+    "enabled": true,
+    "replacement": "[LICENSE]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "credit_card",
+    "enabled": true,
+    "replacement": "[CARD]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "iban",
+    "enabled": true,
+    "replacement": "[IBAN]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "us_bank_account",
+    "enabled": true,
+    "replacement": "[BANK]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "medical_record",
+    "enabled": true,
+    "replacement": "[MEDICAL_ID]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "medicare_id",
+    "enabled": true,
+    "replacement": "[MEDICARE_ID]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "diagnosis_code",
+    "enabled": true,
+    "replacement": "[DIAGNOSIS]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "patient_name",
+    "enabled": true,
+    "replacement": "[PATIENT]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "secret_in_text",
+    "enabled": true,
+    "replacement": "[REDACTED]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "device_secret",
+    "enabled": true,
+    "replacement": "[REDACTED]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "snmp_community",
+    "enabled": true,
+    "replacement": "[REDACTED]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "private_key",
+    "enabled": true,
+    "replacement": "[PRIVATE_KEY]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "jwt",
+    "enabled": true,
+    "replacement": "[JWT]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "bearer_token",
+    "enabled": true,
+    "replacement": "[TOKEN]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "aws_access_key",
+    "enabled": true,
+    "replacement": "[AWS_KEY]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "service_token",
+    "enabled": true,
+    "replacement": "[TOKEN]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "basic_auth_url",
+    "enabled": true,
+    "replacement": "$1://[REDACTED]@"
+   },
+   {
+    "type": "redact_keys",
+    "keys": [
+     "password",
+     "passwd",
+     "pwd",
+     "passphrase",
+     "secret",
+     "secret_key",
+     "api_key",
+     "access_key",
+     "secret_access_key",
+     "x_api_key",
+     "access_token",
+     "refresh_token",
+     "id_token",
+     "session_token",
+     "auth_token",
+     "token",
+     "authorization",
+     "auth",
+     "credentials",
+     "private_key",
+     "client_secret",
+     "pre_shared_key",
+     "psk",
+     "snmp_community"
+    ],
+    "replacement": "[REDACTED]",
+    "enabled": true
+   },
+   {
+    "type": "redact_keys",
+    "keys": [
+     "ssn",
+     "social_security",
+     "social_security_number",
+     "tax_id",
+     "dob",
+     "date_of_birth",
+     "birth_date",
+     "passport",
+     "passport_number",
+     "driver_license",
+     "drivers_license",
+     "driver_license_number",
+     "bank_account",
+     "bank_account_number",
+     "account_number",
+     "routing_number",
+     "iban",
+     "card_number",
+     "credit_card",
+     "credit_card_number",
+     "cvv",
+     "cvc",
+     "mrn",
+     "medical_record_number",
+     "patient_id",
+     "patient_name",
+     "diagnosis",
+     "diagnosis_code",
+     "npi",
+     "medicare_id",
+     "insurance_id",
+     "health_plan_id",
+     "first_name",
+     "last_name",
+     "middle_name",
+     "full_name",
+     "given_name",
+     "family_name",
+     "surname",
+     "maiden_name",
+     "home_address",
+     "street_address",
+     "mailing_address",
+     "email_address",
+     "phone_number",
+     "mobile_number"
+    ],
+    "replacement": "[REDACTED]",
+    "enabled": true
+   }
+  ],
+  "event": {
+   "message": "community: 65000:100 community = 65000:200 path 65001 65002"
+  },
+  "expect": {
+   "unchanged": true
+  }
+ },
+ {
+  "id": "E6d",
+  "title": "OSPF, HSRP and stack lines",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "us_ssn",
+    "enabled": true,
+    "replacement": "[SSN]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "phone_e164",
+    "enabled": true,
+    "replacement": "[PHONE]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "date_of_birth",
+    "enabled": true,
+    "replacement": "[DOB]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "passport",
+    "enabled": true,
+    "replacement": "[PASSPORT]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "drivers_license",
+    "enabled": true,
+    "replacement": "[LICENSE]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "credit_card",
+    "enabled": true,
+    "replacement": "[CARD]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "iban",
+    "enabled": true,
+    "replacement": "[IBAN]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "us_bank_account",
+    "enabled": true,
+    "replacement": "[BANK]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "medical_record",
+    "enabled": true,
+    "replacement": "[MEDICAL_ID]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "medicare_id",
+    "enabled": true,
+    "replacement": "[MEDICARE_ID]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "diagnosis_code",
+    "enabled": true,
+    "replacement": "[DIAGNOSIS]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "patient_name",
+    "enabled": true,
+    "replacement": "[PATIENT]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "secret_in_text",
+    "enabled": true,
+    "replacement": "[REDACTED]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "device_secret",
+    "enabled": true,
+    "replacement": "[REDACTED]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "snmp_community",
+    "enabled": true,
+    "replacement": "[REDACTED]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "private_key",
+    "enabled": true,
+    "replacement": "[PRIVATE_KEY]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "jwt",
+    "enabled": true,
+    "replacement": "[JWT]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "bearer_token",
+    "enabled": true,
+    "replacement": "[TOKEN]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "aws_access_key",
+    "enabled": true,
+    "replacement": "[AWS_KEY]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "service_token",
+    "enabled": true,
+    "replacement": "[TOKEN]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "basic_auth_url",
+    "enabled": true,
+    "replacement": "$1://[REDACTED]@"
+   },
+   {
+    "type": "redact_keys",
+    "keys": [
+     "password",
+     "passwd",
+     "pwd",
+     "passphrase",
+     "secret",
+     "secret_key",
+     "api_key",
+     "access_key",
+     "secret_access_key",
+     "x_api_key",
+     "access_token",
+     "refresh_token",
+     "id_token",
+     "session_token",
+     "auth_token",
+     "token",
+     "authorization",
+     "auth",
+     "credentials",
+     "private_key",
+     "client_secret",
+     "pre_shared_key",
+     "psk",
+     "snmp_community"
+    ],
+    "replacement": "[REDACTED]",
+    "enabled": true
+   },
+   {
+    "type": "redact_keys",
+    "keys": [
+     "ssn",
+     "social_security",
+     "social_security_number",
+     "tax_id",
+     "dob",
+     "date_of_birth",
+     "birth_date",
+     "passport",
+     "passport_number",
+     "driver_license",
+     "drivers_license",
+     "driver_license_number",
+     "bank_account",
+     "bank_account_number",
+     "account_number",
+     "routing_number",
+     "iban",
+     "card_number",
+     "credit_card",
+     "credit_card_number",
+     "cvv",
+     "cvc",
+     "mrn",
+     "medical_record_number",
+     "patient_id",
+     "patient_name",
+     "diagnosis",
+     "diagnosis_code",
+     "npi",
+     "medicare_id",
+     "insurance_id",
+     "health_plan_id",
+     "first_name",
+     "last_name",
+     "middle_name",
+     "full_name",
+     "given_name",
+     "family_name",
+     "surname",
+     "maiden_name",
+     "home_address",
+     "street_address",
+     "mailing_address",
+     "email_address",
+     "phone_number",
+     "mobile_number"
+    ],
+    "replacement": "[REDACTED]",
+    "enabled": true
+   }
+  ],
+  "event": {
+   "message": "%OSPF-5-ADJCHG: Process 1, Nbr 192.0.2.1 on Vlan100 from FULL to DOWN; %HSRP-5-STATECHANGE: Vlan10 Grp 10 state Active; member 2 removed"
+  },
+  "expect": {
+   "unchanged": true
+  }
+ },
+ {
+  "id": "E6e",
+  "title": "Juniper and Arista lines",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "us_ssn",
+    "enabled": true,
+    "replacement": "[SSN]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "phone_e164",
+    "enabled": true,
+    "replacement": "[PHONE]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "date_of_birth",
+    "enabled": true,
+    "replacement": "[DOB]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "passport",
+    "enabled": true,
+    "replacement": "[PASSPORT]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "drivers_license",
+    "enabled": true,
+    "replacement": "[LICENSE]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "credit_card",
+    "enabled": true,
+    "replacement": "[CARD]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "iban",
+    "enabled": true,
+    "replacement": "[IBAN]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "us_bank_account",
+    "enabled": true,
+    "replacement": "[BANK]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "medical_record",
+    "enabled": true,
+    "replacement": "[MEDICAL_ID]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "medicare_id",
+    "enabled": true,
+    "replacement": "[MEDICARE_ID]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "diagnosis_code",
+    "enabled": true,
+    "replacement": "[DIAGNOSIS]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "patient_name",
+    "enabled": true,
+    "replacement": "[PATIENT]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "secret_in_text",
+    "enabled": true,
+    "replacement": "[REDACTED]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "device_secret",
+    "enabled": true,
+    "replacement": "[REDACTED]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "snmp_community",
+    "enabled": true,
+    "replacement": "[REDACTED]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "private_key",
+    "enabled": true,
+    "replacement": "[PRIVATE_KEY]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "jwt",
+    "enabled": true,
+    "replacement": "[JWT]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "bearer_token",
+    "enabled": true,
+    "replacement": "[TOKEN]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "aws_access_key",
+    "enabled": true,
+    "replacement": "[AWS_KEY]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "service_token",
+    "enabled": true,
+    "replacement": "[TOKEN]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "basic_auth_url",
+    "enabled": true,
+    "replacement": "$1://[REDACTED]@"
+   },
+   {
+    "type": "redact_keys",
+    "keys": [
+     "password",
+     "passwd",
+     "pwd",
+     "passphrase",
+     "secret",
+     "secret_key",
+     "api_key",
+     "access_key",
+     "secret_access_key",
+     "x_api_key",
+     "access_token",
+     "refresh_token",
+     "id_token",
+     "session_token",
+     "auth_token",
+     "token",
+     "authorization",
+     "auth",
+     "credentials",
+     "private_key",
+     "client_secret",
+     "pre_shared_key",
+     "psk",
+     "snmp_community"
+    ],
+    "replacement": "[REDACTED]",
+    "enabled": true
+   },
+   {
+    "type": "redact_keys",
+    "keys": [
+     "ssn",
+     "social_security",
+     "social_security_number",
+     "tax_id",
+     "dob",
+     "date_of_birth",
+     "birth_date",
+     "passport",
+     "passport_number",
+     "driver_license",
+     "drivers_license",
+     "driver_license_number",
+     "bank_account",
+     "bank_account_number",
+     "account_number",
+     "routing_number",
+     "iban",
+     "card_number",
+     "credit_card",
+     "credit_card_number",
+     "cvv",
+     "cvc",
+     "mrn",
+     "medical_record_number",
+     "patient_id",
+     "patient_name",
+     "diagnosis",
+     "diagnosis_code",
+     "npi",
+     "medicare_id",
+     "insurance_id",
+     "health_plan_id",
+     "first_name",
+     "last_name",
+     "middle_name",
+     "full_name",
+     "given_name",
+     "family_name",
+     "surname",
+     "maiden_name",
+     "home_address",
+     "street_address",
+     "mailing_address",
+     "email_address",
+     "phone_number",
+     "mobile_number"
+    ],
+    "replacement": "[REDACTED]",
+    "enabled": true
+   }
+  ],
+  "event": {
+   "message": "rpd[1234]: RPD_BGP_NEIGHBOR_STATE_CHANGED: BGP peer 192.0.2.9 (External AS 65010) changed state from Established to Idle; Ebra: %LINEPROTO-5-UPDOWN: Line protocol on Interface Ethernet1"
+  },
+  "expect": {
+   "unchanged": true
+  }
+ },
+ {
+  "id": "E6f",
+  "title": "Login and user lines stay readable",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "us_ssn",
+    "enabled": true,
+    "replacement": "[SSN]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "phone_e164",
+    "enabled": true,
+    "replacement": "[PHONE]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "date_of_birth",
+    "enabled": true,
+    "replacement": "[DOB]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "passport",
+    "enabled": true,
+    "replacement": "[PASSPORT]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "drivers_license",
+    "enabled": true,
+    "replacement": "[LICENSE]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "credit_card",
+    "enabled": true,
+    "replacement": "[CARD]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "iban",
+    "enabled": true,
+    "replacement": "[IBAN]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "us_bank_account",
+    "enabled": true,
+    "replacement": "[BANK]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "medical_record",
+    "enabled": true,
+    "replacement": "[MEDICAL_ID]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "medicare_id",
+    "enabled": true,
+    "replacement": "[MEDICARE_ID]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "diagnosis_code",
+    "enabled": true,
+    "replacement": "[DIAGNOSIS]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "patient_name",
+    "enabled": true,
+    "replacement": "[PATIENT]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "secret_in_text",
+    "enabled": true,
+    "replacement": "[REDACTED]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "device_secret",
+    "enabled": true,
+    "replacement": "[REDACTED]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "snmp_community",
+    "enabled": true,
+    "replacement": "[REDACTED]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "private_key",
+    "enabled": true,
+    "replacement": "[PRIVATE_KEY]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "jwt",
+    "enabled": true,
+    "replacement": "[JWT]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "bearer_token",
+    "enabled": true,
+    "replacement": "[TOKEN]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "aws_access_key",
+    "enabled": true,
+    "replacement": "[AWS_KEY]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "service_token",
+    "enabled": true,
+    "replacement": "[TOKEN]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "basic_auth_url",
+    "enabled": true,
+    "replacement": "$1://[REDACTED]@"
+   },
+   {
+    "type": "redact_keys",
+    "keys": [
+     "password",
+     "passwd",
+     "pwd",
+     "passphrase",
+     "secret",
+     "secret_key",
+     "api_key",
+     "access_key",
+     "secret_access_key",
+     "x_api_key",
+     "access_token",
+     "refresh_token",
+     "id_token",
+     "session_token",
+     "auth_token",
+     "token",
+     "authorization",
+     "auth",
+     "credentials",
+     "private_key",
+     "client_secret",
+     "pre_shared_key",
+     "psk",
+     "snmp_community"
+    ],
+    "replacement": "[REDACTED]",
+    "enabled": true
+   },
+   {
+    "type": "redact_keys",
+    "keys": [
+     "ssn",
+     "social_security",
+     "social_security_number",
+     "tax_id",
+     "dob",
+     "date_of_birth",
+     "birth_date",
+     "passport",
+     "passport_number",
+     "driver_license",
+     "drivers_license",
+     "driver_license_number",
+     "bank_account",
+     "bank_account_number",
+     "account_number",
+     "routing_number",
+     "iban",
+     "card_number",
+     "credit_card",
+     "credit_card_number",
+     "cvv",
+     "cvc",
+     "mrn",
+     "medical_record_number",
+     "patient_id",
+     "patient_name",
+     "diagnosis",
+     "diagnosis_code",
+     "npi",
+     "medicare_id",
+     "insurance_id",
+     "health_plan_id",
+     "first_name",
+     "last_name",
+     "middle_name",
+     "full_name",
+     "given_name",
+     "family_name",
+     "surname",
+     "maiden_name",
+     "home_address",
+     "street_address",
+     "mailing_address",
+     "email_address",
+     "phone_number",
+     "mobile_number"
+    ],
+    "replacement": "[REDACTED]",
+    "enabled": true
+   }
+  ],
+  "event": {
+   "message": "%SEC_LOGIN-5-LOGIN_SUCCESS: Login Success [user: admin] [Source: 192.0.2.5] [localport: 22]; password changed for user ops"
+  },
+  "expect": {
+   "unchanged": true
+  }
+ },
+ {
+  "id": "E6g",
+  "title": "OID, version and MAC table",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "us_ssn",
+    "enabled": true,
+    "replacement": "[SSN]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "phone_e164",
+    "enabled": true,
+    "replacement": "[PHONE]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "date_of_birth",
+    "enabled": true,
+    "replacement": "[DOB]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "passport",
+    "enabled": true,
+    "replacement": "[PASSPORT]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "drivers_license",
+    "enabled": true,
+    "replacement": "[LICENSE]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "credit_card",
+    "enabled": true,
+    "replacement": "[CARD]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "iban",
+    "enabled": true,
+    "replacement": "[IBAN]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "us_bank_account",
+    "enabled": true,
+    "replacement": "[BANK]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "medical_record",
+    "enabled": true,
+    "replacement": "[MEDICAL_ID]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "medicare_id",
+    "enabled": true,
+    "replacement": "[MEDICARE_ID]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "diagnosis_code",
+    "enabled": true,
+    "replacement": "[DIAGNOSIS]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "patient_name",
+    "enabled": true,
+    "replacement": "[PATIENT]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "secret_in_text",
+    "enabled": true,
+    "replacement": "[REDACTED]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "device_secret",
+    "enabled": true,
+    "replacement": "[REDACTED]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "snmp_community",
+    "enabled": true,
+    "replacement": "[REDACTED]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "private_key",
+    "enabled": true,
+    "replacement": "[PRIVATE_KEY]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "jwt",
+    "enabled": true,
+    "replacement": "[JWT]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "bearer_token",
+    "enabled": true,
+    "replacement": "[TOKEN]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "aws_access_key",
+    "enabled": true,
+    "replacement": "[AWS_KEY]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "service_token",
+    "enabled": true,
+    "replacement": "[TOKEN]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "basic_auth_url",
+    "enabled": true,
+    "replacement": "$1://[REDACTED]@"
+   },
+   {
+    "type": "redact_keys",
+    "keys": [
+     "password",
+     "passwd",
+     "pwd",
+     "passphrase",
+     "secret",
+     "secret_key",
+     "api_key",
+     "access_key",
+     "secret_access_key",
+     "x_api_key",
+     "access_token",
+     "refresh_token",
+     "id_token",
+     "session_token",
+     "auth_token",
+     "token",
+     "authorization",
+     "auth",
+     "credentials",
+     "private_key",
+     "client_secret",
+     "pre_shared_key",
+     "psk",
+     "snmp_community"
+    ],
+    "replacement": "[REDACTED]",
+    "enabled": true
+   },
+   {
+    "type": "redact_keys",
+    "keys": [
+     "ssn",
+     "social_security",
+     "social_security_number",
+     "tax_id",
+     "dob",
+     "date_of_birth",
+     "birth_date",
+     "passport",
+     "passport_number",
+     "driver_license",
+     "drivers_license",
+     "driver_license_number",
+     "bank_account",
+     "bank_account_number",
+     "account_number",
+     "routing_number",
+     "iban",
+     "card_number",
+     "credit_card",
+     "credit_card_number",
+     "cvv",
+     "cvc",
+     "mrn",
+     "medical_record_number",
+     "patient_id",
+     "patient_name",
+     "diagnosis",
+     "diagnosis_code",
+     "npi",
+     "medicare_id",
+     "insurance_id",
+     "health_plan_id",
+     "first_name",
+     "last_name",
+     "middle_name",
+     "full_name",
+     "given_name",
+     "family_name",
+     "surname",
+     "maiden_name",
+     "home_address",
+     "street_address",
+     "mailing_address",
+     "email_address",
+     "phone_number",
+     "mobile_number"
+    ],
+    "replacement": "[REDACTED]",
+    "enabled": true
+   }
+  ],
+  "event": {
+   "message": "sysObjectID 1.3.6.1.4.1.9.1.2494 version 17.3.2 dynamic aabb.ccdd.eeff Gi1/0/1"
+  },
+  "expect": {
+   "unchanged": true
+  }
+ },
+ {
+  "id": "F1a",
+  "title": "Replace a field",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "redact_field",
+    "field": "card",
+    "enabled": true
+   }
+  ],
+  "event": {
+   "card": "4111111111111111"
+  },
+  "expect": {
+   "fields": {
+    "card": "***"
+   }
+  }
+ },
+ {
+  "id": "F1b",
+  "title": "Mask all but the last four",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "mask",
+    "field": "card",
+    "enabled": true,
+    "keep_last": 4
+   }
+  ],
+  "event": {
+   "card": "4111111111111111"
+  },
+  "expect": {
+   "fields": {
+    "card": "************1111"
+   }
+  }
+ },
+ {
+  "id": "F1c",
+  "title": "Remove a field",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "drop_field",
+    "field": "card",
+    "enabled": true
+   }
+  ],
+  "event": {
+   "card": "4111111111111111",
+   "x": "1"
+  },
+  "expect": {
+   "absent": [
+    "card"
+   ]
+  }
+ },
+ {
+  "id": "F1d",
+  "title": "Set a field",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "set_field",
+    "field": "env",
+    "enabled": true,
+    "value": "prod"
+   }
+  ],
+  "event": {
+   "env": "a"
+  },
+  "expect": {
+   "fields": {
+    "env": "prod"
+   }
+  }
+ },
+ {
+  "id": "F1e",
+  "title": "Hash a field",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "hash",
+    "field": "user",
+    "enabled": true
+   }
+  ],
+  "event": {
+   "user": "alice"
+  },
+  "expect": {
+   "fields": {
+    "user": "2bd806c97f0e00af"
+   }
+  }
+ },
+ {
+  "id": "F2",
+  "title": "Mask that keeps nothing",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "mask",
+    "field": "cred",
+    "enabled": true,
+    "keep_last": 0
+   }
+  ],
+  "event": {
+   "cred": "sk_9f8e7d6c"
+  },
+  "expect": {
+   "fields": {
+    "cred": "***********"
+   }
+  }
+ },
+ {
+  "id": "F3",
+  "title": "Pattern aimed at an object",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "redact_pattern",
+    "field": "fields",
+    "pattern_kind": "builtin",
+    "pattern": "us_ssn",
+    "enabled": true,
+    "replacement": "[SSN]"
+   }
+  ],
+  "event": {
+   "fields": {
+    "mac": "aa",
+    "note": "123-45-6789"
+   }
+  },
+  "expect": {
+   "fields": {
+    "fields.mac": "aa",
+    "fields.note": "[SSN]"
+   }
+  }
+ },
+ {
+  "id": "F3b",
+  "title": "Hash and mask an object",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "hash",
+    "field": "a",
+    "enabled": true
+   },
+   {
+    "type": "mask",
+    "field": "b",
+    "enabled": true,
+    "keep_last": 0
+   }
+  ],
+  "event": {
+   "a": {
+    "k": "v"
+   },
+   "b": {
+    "k": "secretvalue"
+   }
+  },
+  "expect": {
+   "gone": [
+    "secretvalue",
+    "\"v\""
+   ]
+  }
+ },
+ {
+  "id": "F5",
+  "title": "Card stored as a number",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "credit_card",
+    "enabled": true,
+    "replacement": "[CARD]"
+   }
+  ],
+  "event": {
+   "card": 4111111111111111,
+   "bytes": 1234567890123456
+  },
+  "expect": {
+   "fields": {
+    "card": "[CARD]",
+    "bytes": 1234567890123456
+   }
+  }
+ },
+ {
+  "id": "F5b",
+  "title": "Tag finds without changing",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "tag",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "credit_card",
+    "replacement": "PCI",
+    "enabled": true
+   }
+  ],
+  "event": {
+   "message": "pan 4111111111111111",
+   "n": [
+    {
+     "m": "x"
+    }
+   ]
+  },
+  "expect": {
+   "fields": {
+    "message": "pan 4111111111111111"
+   },
+   "keep": [
+    "cx_sensitive",
+    "PCI"
+   ]
+  }
+ },
+ {
+  "id": "F5c",
+  "title": "Tag stays silent when nothing matches",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "tag",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "credit_card",
+    "replacement": "PCI",
+    "enabled": true
+   }
+  ],
+  "event": {
+   "message": "octets 1234567890123456"
+  },
+  "expect": {
+   "unchanged": true
+  }
+ },
+ {
+  "id": "F6a",
+  "title": "Drop when severity equals matches",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "drop_event",
+    "enabled": true,
+    "match": {
+     "field": "severity",
+     "op": "equals",
+     "value": "critical"
+    }
+   }
+  ],
+  "event": {
+   "severity": "critical"
+  },
+  "expect": {
+   "dropped": true
+  }
+ },
+ {
+  "id": "F6ax",
+  "title": "Keep when severity equals does not match",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "drop_event",
+    "enabled": true,
+    "match": {
+     "field": "severity",
+     "op": "equals",
+     "value": "critical"
+    }
+   }
+  ],
+  "event": {
+   "severity": "info"
+  },
+  "expect": {
+   "unchanged": true
+  }
+ },
+ {
+  "id": "F6b",
+  "title": "Drop when severity attribute matches",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "drop_event",
+    "enabled": true,
+    "match": {
+     "field": "severity",
+     "op": "attribute",
+     "value": "critical"
+    }
+   }
+  ],
+  "event": {
+   "severity": "critical"
+  },
+  "expect": {
+   "dropped": true
+  }
+ },
+ {
+  "id": "F6bx",
+  "title": "Keep when severity attribute does not match",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "drop_event",
+    "enabled": true,
+    "match": {
+     "field": "severity",
+     "op": "attribute",
+     "value": "critical"
+    }
+   }
+  ],
+  "event": {
+   "severity": "info"
+  },
+  "expect": {
+   "unchanged": true
+  }
+ },
+ {
+  "id": "F6c",
+  "title": "Drop when severity contains matches",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "drop_event",
+    "enabled": true,
+    "match": {
+     "field": "severity",
+     "op": "contains",
+     "value": "crit"
+    }
+   }
+  ],
+  "event": {
+   "severity": "critical"
+  },
+  "expect": {
+   "dropped": true
+  }
+ },
+ {
+  "id": "F6cx",
+  "title": "Keep when severity contains does not match",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "drop_event",
+    "enabled": true,
+    "match": {
+     "field": "severity",
+     "op": "contains",
+     "value": "crit"
+    }
+   }
+  ],
+  "event": {
+   "severity": "info"
+  },
+  "expect": {
+   "unchanged": true
+  }
+ },
+ {
+  "id": "F6d",
+  "title": "Drop when severity prefix matches",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "drop_event",
+    "enabled": true,
+    "match": {
+     "field": "severity",
+     "op": "prefix",
+     "value": "cri"
+    }
+   }
+  ],
+  "event": {
+   "severity": "critical"
+  },
+  "expect": {
+   "dropped": true
+  }
+ },
+ {
+  "id": "F6dx",
+  "title": "Keep when severity prefix does not match",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "drop_event",
+    "enabled": true,
+    "match": {
+     "field": "severity",
+     "op": "prefix",
+     "value": "cri"
+    }
+   }
+  ],
+  "event": {
+   "severity": "info"
+  },
+  "expect": {
+   "unchanged": true
+  }
+ },
+ {
+  "id": "F6e",
+  "title": "Drop when severity regex matches",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "drop_event",
+    "enabled": true,
+    "match": {
+     "field": "severity",
+     "op": "regex",
+     "value": "^crit.*l$"
+    }
+   }
+  ],
+  "event": {
+   "severity": "critical"
+  },
+  "expect": {
+   "dropped": true
+  }
+ },
+ {
+  "id": "F6ex",
+  "title": "Keep when severity regex does not match",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "drop_event",
+    "enabled": true,
+    "match": {
+     "field": "severity",
+     "op": "regex",
+     "value": "^crit.*l$"
+    }
+   }
+  ],
+  "event": {
+   "severity": "info"
+  },
+  "expect": {
+   "unchanged": true
+  }
+ },
+ {
+  "id": "G1a",
+  "title": "SSN on the applogs lane",
+  "lane": "applogs",
+  "rules": [
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "us_ssn",
+    "enabled": true,
+    "replacement": "[SSN]"
+   }
+  ],
+  "event": {
+   "message": "ssn 123-45-6789"
+  },
+  "expect": {
+   "fields": {
+    "message": "ssn [SSN]"
+   }
+  }
+ },
+ {
+  "id": "G1b",
+  "title": "SSN on the syslog lane",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "us_ssn",
+    "enabled": true,
+    "replacement": "[SSN]"
+   }
+  ],
+  "event": {
+   "message": "ssn 123-45-6789"
+  },
+  "expect": {
+   "fields": {
+    "message": "ssn [SSN]"
+   }
+  }
+ },
+ {
+  "id": "G1c",
+  "title": "SSN on the snmptrap lane",
+  "lane": "snmptrap",
+  "rules": [
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "us_ssn",
+    "enabled": true,
+    "replacement": "[SSN]"
+   }
+  ],
+  "event": {
+   "message": "ssn 123-45-6789"
+  },
+  "expect": {
+   "fields": {
+    "message": "ssn [SSN]"
+   }
+  }
+ },
+ {
+  "id": "G1d",
+  "title": "SSN on the cloudlogs lane",
+  "lane": "cloudlogs",
+  "rules": [
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "us_ssn",
+    "enabled": true,
+    "replacement": "[SSN]"
+   }
+  ],
+  "event": {
+   "message": "ssn 123-45-6789"
+  },
+  "expect": {
+   "fields": {
+    "message": "ssn [SSN]"
+   }
+  }
+ },
+ {
+  "id": "G1e",
+  "title": "SSN on the security lane",
+  "lane": "security",
+  "rules": [
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "us_ssn",
+    "enabled": true,
+    "replacement": "[SSN]"
+   }
+  ],
+  "event": {
+   "message": "ssn 123-45-6789"
+  },
+  "expect": {
+   "fields": {
+    "message": "ssn [SSN]"
+   }
+  }
+ },
+ {
+  "id": "G1f",
+  "title": "SSN on the flows lane",
+  "lane": "flows",
+  "rules": [
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "us_ssn",
+    "enabled": true,
+    "replacement": "[SSN]"
+   }
+  ],
+  "event": {
+   "message": "ssn 123-45-6789"
+  },
+  "expect": {
+   "fields": {
+    "message": "ssn [SSN]"
+   }
+  }
+ },
+ {
+  "id": "G3",
+  "title": "Flow counters and addresses",
+  "lane": "flows",
+  "rules": [
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "credit_card",
+    "enabled": true,
+    "replacement": "[CARD]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "phone_e164",
+    "enabled": true,
+    "replacement": "[PHONE]"
+   },
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "us_ssn",
+    "enabled": true,
+    "replacement": "[SSN]"
+   }
+  ],
+  "event": {
+   "src_addr": "192.0.2.10",
+   "dst_addr": "198.51.100.7",
+   "bytes": 1234567890123,
+   "packets": 4155550132,
+   "src_port": 443
+  },
+  "expect": {
+   "unchanged": true
+  }
+ },
+ {
+  "id": "G4",
+  "title": "Lists and lists of objects",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "us_ssn",
+    "enabled": true,
+    "replacement": "[SSN]"
+   }
+  ],
+  "event": {
+   "notes": [
+    "ssn 123-45-6789"
+   ],
+   "a": {
+    "l": [
+     {
+      "s": "123-45-6789"
+     }
+    ]
+   }
+  },
+  "expect": {
+   "gone": [
+    "123-45-6789"
+   ],
+   "keep": [
+    "[SSN]"
+   ]
+  }
+ },
+ {
+  "id": "G5",
+  "title": "Several values and a very long line",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "us_ssn",
+    "enabled": true,
+    "replacement": "[SSN]"
+   }
+  ],
+  "event": {
+   "message": "a 123-45-6789 b 078-05-1120 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx 219-09-9999"
+  },
+  "expect": {
+   "gone": [
+    "123-45-6789",
+    "078-05-1120",
+    "219-09-9999"
+   ]
+  }
+ },
+ {
+  "id": "G6",
+  "title": "SSN right after non-English text",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "us_ssn",
+    "enabled": true,
+    "replacement": "[SSN]"
+   }
+  ],
+  "event": {
+   "message": "番号123-45-6789 né123-45-6789"
+  },
+  "expect": {
+   "fields": {
+    "message": "番号[SSN] né[SSN]"
+   }
+  }
+ },
+ {
+  "id": "G7",
+  "title": "Mask with non-English text",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "mask",
+    "field": "id",
+    "enabled": true,
+    "keep_last": 4
+   }
+  ],
+  "event": {
+   "id": "患者番号123-45-6789"
+  },
+  "expect": {
+   "fields": {
+    "id": "***********6789"
+   }
+  }
+ },
+ {
+  "id": "G9",
+  "title": "Hyphenated header name",
+  "lane": "applogs",
+  "rules": [
+   {
+    "type": "redact_keys",
+    "keys": [
+     "x-api-key"
+    ],
+    "replacement": "[REDACTED]",
+    "enabled": true
+   }
+  ],
+  "event": {
+   "x-api-key": "test123",
+   "h": {
+    "X-Api-Key": "test456"
+   }
+  },
+  "expect": {
+   "gone": [
+    "test123",
+    "test456"
+   ]
+  }
+ },
+ {
+  "id": "G10",
+  "title": "A list and an object under a secret name",
+  "lane": "applogs",
+  "rules": [
+   {
+    "type": "redact_keys",
+    "keys": [
+     "password",
+     "passwd",
+     "pwd",
+     "passphrase",
+     "secret",
+     "secret_key",
+     "api_key",
+     "access_key",
+     "secret_access_key",
+     "x_api_key",
+     "access_token",
+     "refresh_token",
+     "id_token",
+     "session_token",
+     "auth_token",
+     "token",
+     "authorization",
+     "auth",
+     "credentials",
+     "private_key",
+     "client_secret",
+     "pre_shared_key",
+     "psk",
+     "snmp_community"
+    ],
+    "replacement": "[REDACTED]",
+    "enabled": true
+   }
+  ],
+  "event": {
+   "credentials": {
+    "u": "bob}",
+    "p": [
+     "s3c"
+    ]
+   },
+   "token": [
+    "t1t1",
+    "t2t2"
+   ],
+   "ok": 1
+  },
+  "expect": {
+   "gone": [
+    "bob}",
+    "s3c",
+    "t1t1",
+    "t2t2"
+   ],
+   "fields": {
+    "ok": 1
+   }
+  }
+ },
+ {
+  "id": "G11",
+  "title": "Field names that are words in the rule language",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "redact_field",
+    "field": "if",
+    "enabled": true
+   },
+   {
+    "type": "redact_field",
+    "field": "null.true",
+    "enabled": true
+   }
+  ],
+  "event": {
+   "if": "123-45-6789",
+   "null": {
+    "true": "123-45-6789"
+   }
+  },
+  "expect": {
+   "gone": [
+    "123-45-6789"
+   ]
+  }
+ },
+ {
+  "id": "H1",
+  "title": "Order: set, then hash",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "set_field",
+    "field": "user",
+    "enabled": true,
+    "value": "bob",
+    "order": 1
+   },
+   {
+    "type": "hash",
+    "field": "user",
+    "enabled": true,
+    "order": 2
+   }
+  ],
+  "event": {
+   "user": "alice"
+  },
+  "expect": {
+   "fields": {
+    "user": "81b637d8fcd2c6da"
+   }
+  }
+ },
+ {
+  "id": "H1b",
+  "title": "Order: hash, then set",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "set_field",
+    "field": "user",
+    "enabled": true,
+    "value": "bob",
+    "order": 2
+   },
+   {
+    "type": "hash",
+    "field": "user",
+    "enabled": true,
+    "order": 1
+   }
+  ],
+  "event": {
+   "user": "alice"
+  },
+  "expect": {
+   "fields": {
+    "user": "bob"
+   }
+  }
+ },
+ {
+  "id": "H5a",
+  "title": "Pattern with a literal brace",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "redact_pattern",
+    "field": "message",
+    "pattern_kind": "regex",
+    "pattern": "foo{bar}",
+    "replacement": "[X]",
+    "enabled": true
+   }
+  ],
+  "event": {
+   "message": "foo{bar} baz"
+  },
+  "expect": {
+   "fields": {
+    "message": "[X] baz"
+   }
+  }
+ },
+ {
+  "id": "H5b",
+  "title": "Pattern with a quoted section",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "redact_pattern",
+    "field": "message",
+    "pattern_kind": "regex",
+    "pattern": "\\Qa.b\\E",
+    "replacement": "[X]",
+    "enabled": true
+   }
+  ],
+  "event": {
+   "message": "a.b axb"
+  },
+  "expect": {
+   "fields": {
+    "message": "[X] axb"
+   }
+  }
+ },
+ {
+  "id": "H5c",
+  "title": "Pattern with a bare bracket in a class",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "redact_pattern",
+    "field": "message",
+    "pattern_kind": "regex",
+    "pattern": "[[]x",
+    "replacement": "[X]",
+    "enabled": true
+   }
+  ],
+  "event": {
+   "message": "v [x ]x"
+  },
+  "expect": {
+   "fields": {
+    "message": "v [X] ]x"
+   }
+  }
+ },
+ {
+  "id": "H5d",
+  "title": "Pattern with a quote, a dollar and ampersands",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "redact_pattern",
+    "field": "message",
+    "pattern_kind": "regex",
+    "pattern": "'s \\$5|[a&&b]{4}",
+    "replacement": "[X]",
+    "enabled": true
+   }
+  ],
+  "event": {
+   "message": "it's $5 a&&b"
+  },
+  "expect": {
+   "fields": {
+    "message": "it[X] [X]"
+   }
+  }
+ },
+ {
+  "id": "H5e",
+  "title": "Literal pattern with special characters",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "redact_pattern",
+    "field": "message",
+    "pattern_kind": "literal",
+    "pattern": "(1+1)=$2 'q'",
+    "replacement": "[X]",
+    "enabled": true
+   }
+  ],
+  "event": {
+   "message": "cost (1+1)=$2 'q' ok"
+  },
+  "expect": {
+   "fields": {
+    "message": "cost [X] ok"
+   }
+  }
+ },
+ {
+  "id": "H5f",
+  "title": "Word and digit classes are ASCII",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "redact_pattern",
+    "field": "message",
+    "pattern_kind": "regex",
+    "pattern": "\\b\\w\\d+\\b",
+    "replacement": "[X]",
+    "enabled": true
+   }
+  ],
+  "event": {
+   "message": "id é42 x42"
+  },
+  "expect": {
+   "fields": {
+    "message": "id é[X] [X]"
+   }
+  }
+ },
+ {
+  "id": "I1",
+  "title": "Another tenant's record is never touched",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "us_ssn",
+    "enabled": true,
+    "replacement": "[SSN]"
+   }
+  ],
+  "event": {
+   "tenant_id": "someone-else",
+   "message": "ssn 123-45-6789"
+  },
+  "expect": {
+   "unchanged": true
+  }
+ },
+ {
+  "id": "K1",
+  "title": "The raw copy of the message is cleaned too",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "redact_pattern",
+    "field": "message",
+    "pattern_kind": "builtin",
+    "pattern": "secret_in_text",
+    "enabled": true,
+    "replacement": "[REDACTED]"
+   }
+  ],
+  "event": {
+   "message": "login password=hunter2",
+   "message_original": "<134>1 host app - login password=hunter2",
+   "title": "login password=hunter2"
+  },
+  "expect": {
+   "gone": [
+    "hunter2"
+   ]
+  }
+ },
+ {
+  "id": "K1b",
+  "title": "Removing a message removes its raw copy",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "redact_field",
+    "field": "message",
+    "enabled": true
+   }
+  ],
+  "event": {
+   "message": "hunter2",
+   "message_original": "<134>hunter2",
+   "hostname": "leaf1"
+  },
+  "expect": {
+   "gone": [
+    "hunter2"
+   ],
+   "fields": {
+    "hostname": "leaf1"
+   }
+  }
+ },
+ {
+  "id": "E4b",
+  "title": "An SNMP object name is not an IPv4",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "ipv4",
+    "enabled": true,
+    "replacement": "[IP]"
+   }
+  ],
+  "event": {
+   "message": "trap 1.3.6.1.4.1.30065.3.2.0.2 from 192.0.2.7"
+  },
+  "expect": {
+   "fields": {
+    "message": "trap 1.3.6.1.4.1.30065.3.2.0.2 from [IP]"
+   }
+  }
+ },
+ {
+  "id": "E4c",
+  "title": "An IPv4 with a port, or ending a sentence",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "ipv4",
+    "enabled": true,
+    "replacement": "[IP]"
+   }
+  ],
+  "event": {
+   "message": "10.0.0.1.443 > 10.0.0.2:80, peer 10.0.0.3."
+  },
+  "expect": {
+   "fields": {
+    "message": "[IP] > [IP]:80, peer [IP]."
+   }
+  }
+ },
+ {
+  "id": "G3b",
+  "title": "A byte counter that looks like a card stays a number",
+  "lane": "flows",
+  "rules": [
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "credit_card",
+    "enabled": true,
+    "replacement": "[CARD]"
+   }
+  ],
+  "event": {
+   "src_addr": "192.0.2.10",
+   "bytes": 4111111111111111
+  },
+  "expect": {
+   "unchanged": true
+  }
+ }
+]

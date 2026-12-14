@@ -130,7 +130,7 @@ func SimulateChain(rules []Rule, lane, tenant string, event map[string]any) SimR
 				continue
 			}
 		}
-		if !spec.Apply(out, r) {
+		if !applyWithCopies(spec, out, r) {
 			continue
 		}
 		applied = append(applied, Applied{

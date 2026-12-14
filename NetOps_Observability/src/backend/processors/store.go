@@ -39,7 +39,8 @@ type Store interface {
 	List(ctx context.Context, tenant string, cross bool) ([]Rule, error)
 	Get(ctx context.Context, tenant string, cross bool, id string) (Rule, bool, error)
 	Create(ctx context.Context, tenant string, cross bool, r Rule) (Rule, error)
-	Update(ctx context.Context, tenant string, cross bool, id string, r Rule) (Rule, bool, error)
+	// Update records actor, the person making this change, in the history.
+	Update(ctx context.Context, tenant string, cross bool, id string, r Rule, actor string) (Rule, bool, error)
 	Delete(ctx context.Context, tenant string, cross bool, id string) (bool, error)
 	// AllEnabled returns every tenant's enabled rules — the config writer's
 	// read (platform-side worker; never exposed through a tenant-scoped API).
@@ -47,6 +48,24 @@ type Store interface {
 	// History + rollback (versions.go). Part of the Store contract so every
 	// backend keeps an audit trail — an optional history is no history.
 	VersionStore
+	// SealContexts lists every binding this tenant has ever sealed under,
+	// including those of deleted and since-edited processors, so deleting a rule
+	// never makes stored values unreadable.
+	SealContexts(ctx context.Context, tenant string) ([]SealContext, error)
+}
+
+// SealContext is what a sealed value is bound to, beside its tenant.
+type SealContext struct {
+	ProcessorID string
+	Field       string
+	DataType    string
+}
+
+// maxSealContexts bounds the reveal search (§9).
+const maxSealContexts = 1000
+
+func sealContextOf(r Rule) SealContext {
+	return SealContext{ProcessorID: r.ID, Field: r.Field, DataType: r.DataTypeOrField()}
 }
 
 func normTenant(t string) string { return strings.ToLower(strings.TrimSpace(t)) }
@@ -181,7 +200,7 @@ func (s *FileStore) Create(_ context.Context, tenant string, cross bool, r Rule)
 	return r, s.flushLocked()
 }
 
-func (s *FileStore) Update(_ context.Context, tenant string, cross bool, id string, in Rule) (Rule, bool, error) {
+func (s *FileStore) Update(_ context.Context, tenant string, cross bool, id string, in Rule, actor string) (Rule, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	t := normTenant(tenant)
@@ -198,7 +217,7 @@ func (s *FileStore) Update(_ context.Context, tenant string, cross bool, id stri
 		in.UpdatedAt = time.Now().UTC()
 		in.Version = cur.Version + 1
 		byID[id] = in
-		s.appendVersionLocked(in, in.CreatedBy, "updated")
+		s.appendVersionLocked(in, actor, "updated")
 		return in, true, s.flushLocked()
 	}
 	return Rule{}, false, nil
@@ -232,6 +251,30 @@ func (s *FileStore) AllEnabled(_ context.Context) ([]Rule, error) {
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	return out, nil
+}
+
+func (s *FileStore) SealContexts(_ context.Context, tenant string) ([]SealContext, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	t := normTenant(tenant)
+	seen := map[SealContext]bool{}
+	out := []SealContext{}
+	add := func(r Rule) {
+		if r.Type != TypeSeal || normTenant(r.TenantID) != t || len(out) >= maxSealContexts {
+			return
+		}
+		if c := sealContextOf(r); !seen[c] {
+			seen[c] = true
+			out = append(out, c)
+		}
+	}
+	for _, r := range s.rows[t] {
+		add(r)
+	}
+	for i := len(s.versions) - 1; i >= 0; i-- { // newest first
+		add(s.versions[i].Config)
+	}
 	return out, nil
 }
 
@@ -362,7 +405,7 @@ func (p *pgStore) Create(ctx context.Context, tenant string, cross bool, r Rule)
 	return r, nil
 }
 
-func (p *pgStore) Update(ctx context.Context, tenant string, cross bool, id string, in Rule) (Rule, bool, error) {
+func (p *pgStore) Update(ctx context.Context, tenant string, cross bool, id string, in Rule, actor string) (Rule, bool, error) {
 	var out Rule
 	found := false
 	err := p.db.WithTenant(ctx, tenant, cross, func(tx pgx.Tx) error {
@@ -400,7 +443,7 @@ func (p *pgStore) Update(ctx context.Context, tenant string, cross bool, id stri
 			return err
 		}
 		if ct.RowsAffected() > 0 {
-			if err := insertVersionTx(ctx, tx, in, in.CreatedBy, "updated"); err != nil {
+			if err := insertVersionTx(ctx, tx, in, actor, "updated"); err != nil {
 				return err
 			}
 			out, found = in, true
@@ -421,6 +464,34 @@ func (p *pgStore) Delete(ctx context.Context, tenant string, cross bool, id stri
 		return nil
 	})
 	return affected, err
+}
+
+func (p *pgStore) SealContexts(ctx context.Context, tenant string) ([]SealContext, error) {
+	out := []SealContext{}
+	// cross=false always: a reveal resolves bindings for ONE tenant.
+	err := p.db.WithTenant(ctx, tenant, false, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `SELECT processor_id, field, data_type FROM (
+		        SELECT processor_id, config->>'field' AS field,
+		               COALESCE(NULLIF(config->>'data_type', ''), config->>'field') AS data_type,
+		               max(created_at) AS last
+		        FROM processor_versions
+		        WHERE tenant_id = $1 AND config->>'type' = 'seal'
+		        GROUP BY 1, 2, 3) c
+		    ORDER BY last DESC LIMIT `+strconv.Itoa(maxSealContexts), normTenant(tenant))
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var c SealContext
+			if err := rows.Scan(&c.ProcessorID, &c.Field, &c.DataType); err != nil {
+				return err
+			}
+			out = append(out, c)
+		}
+		return rows.Err()
+	})
+	return out, err
 }
 
 var _ Store = (*FileStore)(nil)

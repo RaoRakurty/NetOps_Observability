@@ -74,6 +74,31 @@ func TestProcessorRulesRLSIsolation(t *testing.T) {
 		}
 	}
 
+	// So must every lane (0032's CHECK refused `security`).
+	for _, lane := range processors.LaneOrder {
+		r := processors.Processor{TenantID: "acme", Lane: lane, Type: processors.TypeDropField, Field: "x", Enabled: true}
+		if err := r.Validate(); err != nil {
+			t.Fatal(err)
+		}
+		saved, err := st.Create(ctx, "acme", false, r)
+		if err != nil {
+			t.Fatalf("lane %s must persist on the Postgres backend: %v", lane, err)
+		}
+		if _, err := st.Delete(ctx, "acme", false, saved.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// The seal rule above is deleted; what it sealed is still stored, so its
+	// binding must still be found, by its own tenant only.
+	if got, err := st.SealContexts(ctx, "acme"); err != nil || len(got) != 1 ||
+		got[0].Field != "probe_field" || got[0].DataType != "card" || got[0].ProcessorID == "" {
+		t.Fatalf("seal history of a deleted rule: %+v (%v)", got, err)
+	}
+	if got, err := st.SealContexts(ctx, "globex"); err != nil || len(got) != 0 {
+		t.Fatalf("RLS LEAK: globex read acme's seal history: %+v (%v)", got, err)
+	}
+
 	mk := func(tenant string) processors.Rule {
 		r := processors.Rule{TenantID: tenant, Lane: "syslog", Type: processors.TypeDropField, Field: "secret", Enabled: true}
 		if err := r.Validate(); err != nil {
@@ -95,7 +120,7 @@ func TestProcessorRulesRLSIsolation(t *testing.T) {
 	if _, found, _ := st.Get(ctx, "acme", false, rb.ID); found {
 		t.Fatal("RLS LEAK: acme read globex's rule")
 	}
-	if _, found, _ := st.Update(ctx, "acme", false, rb.ID, rb); found {
+	if _, found, _ := st.Update(ctx, "acme", false, rb.ID, rb, "editor"); found {
 		t.Fatal("RLS LEAK: acme updated globex's rule")
 	}
 	if found, _ := st.Delete(ctx, "acme", false, rb.ID); found {

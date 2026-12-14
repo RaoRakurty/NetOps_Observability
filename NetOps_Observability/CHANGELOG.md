@@ -57,6 +57,24 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### Security
 
+- **Sensitive data handling works in the pipeline, not only in the preview** (2026-12-14). A corpus of
+  106 events (personal, financial, health, secrets, look-alikes, every lane and action) now runs
+  through both the preview and the shipped Vector image and must give the same answer. Probes of the
+  old code showed why: `snmp_community` and `secret_in_text` did nothing in the
+  pipeline; values in lists, numbers, capitalised or deeply nested keys, American Express cards and the
+  body of a private key were stored; a mask next to multibyte text could store the value; a pattern
+  only Go accepts made Vector refuse the file that holds every tenant's rules. Patterns are now
+  rewritten from their syntax tree into one form both engines read alike, checks (Luhn, mod-97, SSN
+  area, IPv4) run at the edge, and a rule on `message` covers its raw copy. 11 detectors added (health,
+  bank, identity documents, device configuration secrets). Whole-event sweeps load about six times
+  faster and skip records that cannot match.
+- **Data handling rules: save, reveal and audit defects** (2026-12-14). A tenant administrator could not
+  save a `seal` rule; no one could save a `security` lane rule on Postgres (migration 0089); `keep_last:
+  0` became 4; history named the rule's creator as the editor of every version. A reveal's audit record
+  repeated the request's own claim of what was read, and each reveal was listed twice, once with no
+  reason; it now records what was decrypted, once, with address and session. Values stay readable after
+  their rule is edited or deleted. New alert `DataRulesNotApplied`.
+
 - **Granted roles survive a restart** (2026-12-14). The sync that mirrors an account's own role ran at
   every start, directory sign-in and account change, and deleted every other binding of that person,
   denies included. It now replaces only its own mirror and drops elevations. **Check after upgrading:**

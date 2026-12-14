@@ -1876,6 +1876,26 @@ groups:
         annotations:
           summary: "Vector {{ $labels.component_id }} error_type={{ $labels.error_type }} ({{ $value }} in 15m)"
 
+      - alert: DataRulesNotApplied
+        # The router refused a regenerated configuration and kept the previous
+        # one. It holds every tenant's processors in one file, so from here on no
+        # saved rule takes effect, for anyone, while the console lists it as
+        # enabled: a value a customer asked to hide is being stored. The counter
+        # exists only after the first refusal, which increase() reads as zero, so
+        # this compares against an hour ago instead.
+        expr: |
+          (
+            sum by (instance) (vector_component_errors_total{error_code="reload"})
+            - (
+                sum by (instance) (vector_component_errors_total{error_code="reload"} offset 1h)
+                or sum by (instance) (vector_component_errors_total{error_code="reload"}) * 0
+              )
+          ) > 0
+        labels: { severity: critical, layer: ingest }
+        annotations:
+          summary: "{{ $labels.instance }} refused its new configuration: saved processors are not being applied"
+          description: "The previous rules keep running. Find the refused component in the router's log (docker logs, 'Failed to completely load new configuration'), then fix or disable the processor it names on Administration, Data handling, Processors. The router loads the next good configuration by itself."
+
       - alert: OpenSearchFloodStageBlock
         # ####################################################################
         # #209 (storm-s10, run 09012025x578, 2026-09-01). Flood stage is not a
