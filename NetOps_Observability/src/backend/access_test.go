@@ -220,3 +220,82 @@ func TestBindingsAPINoEscalation(t *testing.T) {
 		t.Errorf("alice /me accessible=%v all=%v, want a bounded set", me.AccessibleTenants, me.AllTenants)
 	}
 }
+
+// An administrator of one tenant, invited to only READ another, is a reader
+// there: the role comes from the grant in the tenant, never from home.
+func TestRoleDoesNotTravelToAnotherTenant(t *testing.T) {
+	srv, s := newTestServerState(t)
+	seed := seedOrgTenants(t, s)
+	boss, err := s.users.CreateFull(User{Username: "boss", Role: RoleSuperAdmin, TenantID: seed.acmeProd}, "Passw0rd!2345")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.backfillBindings()
+	if _, err := s.bindings.Add(RoleBinding{PrincipalID: boss.ID, RoleID: RoleReadOnly, ScopeID: scopeTenant(seed.globex), Effect: EffectAllow}); err != nil {
+		t.Fatal(err)
+	}
+	tok := login(t, srv, "boss", "Passw0rd!2345").Token
+	role := func(tenant string) string {
+		st, b := do(t, srv, "GET", "/api/auth/permissions?as_tenant="+tenant, tok, nil)
+		var out struct {
+			Role string `json:"role"`
+		}
+		if err := json.Unmarshal(b, &out); err != nil || st != 200 {
+			t.Fatalf("permissions in %s: %d %s", tenant, st, b)
+		}
+		return out.Role
+	}
+	if r := role(seed.acmeProd); r != RoleSuperAdmin {
+		t.Errorf("role at home = %q", r)
+	}
+	if r := role(seed.globex); r != RoleReadOnly {
+		t.Errorf("role in the other tenant = %q, want the one granted there", r)
+	}
+	// A tenant with no grant is not entered at all.
+	if r := role(seed.acmeDev); r != RoleSuperAdmin {
+		t.Errorf("an unreachable tenant must leave the caller at home, got %q", r)
+	}
+	if st, b := do(t, srv, "POST", "/api/sites?as_tenant="+seed.globex, tok, map[string]any{"name": "x", "lat": 1, "lng": 1}); st != 403 {
+		t.Errorf("a reader created a site in the other tenant: %d %s", st, b)
+	}
+	// The security settings name their tenant in the address, so the caller can
+	// stay at home, where it IS an administrator.
+	for _, scope := range []string{seed.globex, "globex"} {
+		if st, b := do(t, srv, "PUT", "/api/security-settings?scope="+scope, tok, map[string]any{}); st != 403 {
+			t.Errorf("a reader changed the other tenant's security settings: %d %s", st, b)
+		}
+	}
+	if st, b := do(t, srv, "GET", "/api/security-settings?scope="+seed.acmeProd, tok, nil); st != 200 {
+		t.Errorf("its own security settings: %d %s", st, b)
+	}
+}
+
+// A switch can only narrow: never a platform owner, and never an API key past
+// its own scopes.
+func TestTenantSwitchNeverWidens(t *testing.T) {
+	s := newPBACTestServer(t)
+	seed := seedOrgTenants(t, s)
+	grant := func(principal, role, tenant string) {
+		t.Helper()
+		if _, err := s.bindings.Add(RoleBinding{PrincipalID: principal, RoleID: role, ScopeID: scopeTenant(tenant), Effect: EffectAllow}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	act := func(c jwtClaims, tenant string) jwtClaims {
+		return s.withActingTenant(httptest.NewRequest("GET", "/x?as_tenant="+tenant, nil), c)
+	}
+	grant("boss", RoleSuperAdmin, TenantGlobal)
+	if got := act(jwtClaims{Sub: "boss", Role: RoleSuperAdmin, Tenant: seed.acmeProd}, TenantGlobal); isPlatformOwner(got) {
+		t.Errorf("a tenant switch made a platform owner: %+v", got)
+	}
+	key := jwtClaims{Sub: "apikey:k1", Role: RoleReadOnly, Tenant: seed.acmeProd}
+	grant(key.Sub, RoleSuperAdmin, seed.globex)
+	if got := act(key, seed.globex); got.Tenant != seed.globex || got.Role != RoleReadOnly {
+		t.Errorf("a read key must stay a read key: %+v", got)
+	}
+	key = jwtClaims{Sub: "apikey:k2", Role: RoleOperator, Tenant: seed.acmeProd}
+	grant(key.Sub, RoleReadOnly, seed.globex)
+	if got := act(key, seed.globex); got.Tenant != seed.acmeProd {
+		t.Errorf("a key with more than the grant allows must stay home: %+v", got)
+	}
+}

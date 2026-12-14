@@ -185,3 +185,50 @@ func TestOrgAdminOrgsCanonicalizedSorted(t *testing.T) {
 		t.Fatalf("org admin set wrong: %v", got)
 	}
 }
+
+// A principal acts in a tenant with the role granted THERE.
+func TestRoleIn(t *testing.T) {
+	roles, err := NewRoleStore(t.TempDir() + "/roles.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// org:o1 owns t1 and t2.
+	covers := func(ancestor, descendant string) bool {
+		return ancestor == descendant || ancestor == ScopePlatform ||
+			(ancestor == "org:o1" && (descendant == "tenant:t1" || descendant == "tenant:t2"))
+	}
+	past := accNow.Add(-time.Minute)
+	home := RoleBinding{RoleID: RoleSuperAdmin, ScopeID: "tenant:t1", Effect: EffectAllow}
+	guest := RoleBinding{RoleID: RoleReadOnly, ScopeID: "tenant:t2", Effect: EffectAllow}
+	for name, tc := range map[string]struct {
+		grants []RoleBinding
+		role   string
+		ok     bool
+	}{
+		"the role held at home does not travel": {[]RoleBinding{home, guest}, RoleReadOnly, true},
+		"no grant there":                        {[]RoleBinding{home}, "", false},
+		"the strongest of several": {[]RoleBinding{guest,
+			{RoleID: RoleOperator, ScopeID: "tenant:t2", Effect: EffectAllow}}, RoleOperator, true},
+		"an organization administrator": {[]RoleBinding{guest,
+			{RoleID: RoleOrgAdmin, ScopeID: "org:o1", Effect: EffectAllow}}, RoleOrgAdmin, true},
+		"another role at the organization counts for nothing": {[]RoleBinding{guest,
+			{RoleID: RoleOperator, ScopeID: "org:o1", Effect: EffectAllow}}, RoleReadOnly, true},
+		"an expired grant": {[]RoleBinding{guest,
+			{RoleID: RoleOperator, ScopeID: "tenant:t2", Effect: EffectAllow, ExpiresAt: &past}}, RoleReadOnly, true},
+		"an elevation made elsewhere": {[]RoleBinding{guest,
+			{RoleID: RoleSuperAdmin, ScopeID: ScopePlatform, Effect: EffectAllow,
+				Condition: map[string]any{ConditionElevation: true}}}, RoleReadOnly, true},
+		"a deny wins": {[]RoleBinding{guest,
+			{RoleID: RoleReadOnly, ScopeID: "org:o1", Effect: EffectDeny}}, "", false},
+	} {
+		if role, ok := RoleIn(tc.grants, accNow, "t2", covers, roles.Strength); role != tc.role || ok != tc.ok {
+			t.Errorf("%s: RoleIn = %q %v, want %q %v", name, role, ok, tc.role, tc.ok)
+		}
+	}
+	if _, ok := RoleIn([]RoleBinding{guest}, accNow, "t2", nil, roles.Strength); ok {
+		t.Error("no containment walk must confer nothing")
+	}
+	if !roles.Covers(RoleOperator, RoleReadOnly) || roles.Covers(RoleReadOnly, RoleOperator) || roles.Covers(RoleOrgAdmin, RoleSuperAdmin) {
+		t.Error("Covers must compare module by module")
+	}
+}
