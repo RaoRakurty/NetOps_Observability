@@ -1789,13 +1789,12 @@ TWILIO_FROM_NUMBER=
 # comma-separated E.164 numbers
 TWILIO_TO_NUMBERS=
 
-# SMS via AWS SNS (cheaper than Twilio; SMS only, no voice). The topic ARN,
-# phone numbers and region are set in the UI (Administration -> Incident
-# response -> Notifications -> Amazon SNS); the SNS_* / AWS_REGION slots here
-# are a support/troubleshooting seed only.
+# SMS via AWS SNS (cheaper than Twilio; SMS only, no voice). The AWS access
+# keys, topic ARN, phone numbers and region are set in the UI (Administration
+# -> Incident response -> Notifications -> Amazon SNS), where the keys are
+# sealed and never shown again. The slots here are a support/troubleshooting
+# seed only.
 FEATURE_SNS_NOTIFICATIONS=false
-AWS_ACCESS_KEY_ID=
-AWS_SECRET_ACCESS_KEY=
 # e.g. us-east-1
 AWS_REGION=
 # comma-separated E.164 numbers, OR set SNS_TOPIC_ARN

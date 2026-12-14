@@ -9615,7 +9615,7 @@ func (s *server) buildAlertContacts() {
 	s.tenantContacts = notify.NewTenantContactSenders(notify.TenantContactProviders{
 		SMTP:    func() (notify.SMTPConfig, bool) { return s.notifyCfg.smtpProvider() },
 		Twilio:  func() (notify.TwilioConfig, bool) { return s.notifyCfg.twilioProvider() },
-		SNS:     func() (notify.SNSConfig, string, string, bool) { return s.notifyCfg.snsProvider() },
+		SNS:     func() (notify.SNSConfig, notify.AWSCredentials, bool) { return s.notifyCfg.snsProvider() },
 		BaseURL: envOr("RCA_BASE_URL", ""),
 	})
 	var store alertcontacts.Store

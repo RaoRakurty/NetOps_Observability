@@ -38,10 +38,11 @@ func TestBuildTeamsAndSNSChannelNames(t *testing.T) {
 	if n := BuildTeamsChannel(TeamsConfig{WebhookURL: "https://x.example/y", MinSeverity: "warning"}).Name(); n != "teams" {
 		t.Errorf("teams channel name = %q", n)
 	}
-	if n := BuildSNSChannel(SNSConfig{TopicARN: "arn:aws:sns:us-east-1:123456789012:t", MinSeverity: "critical"}, "ak", "sk").Name(); n != "sns" {
+	cred := AWSCredentials{AccessKeyID: "ak", SecretAccessKey: "sk"}
+	if n := BuildSNSChannel(SNSConfig{TopicARN: "arn:aws:sns:us-east-1:123456789012:t", MinSeverity: "critical"}, cred).Name(); n != "sns" {
 		t.Errorf("sns channel name = %q", n)
 	}
-	if n := BuildSNSChannel(SNSConfig{Region: "us-east-1", PhoneNumbers: "+14155550123", MinSeverity: "critical", Scope: "platform"}, "ak", "sk").Name(); n != "sns" {
+	if n := BuildSNSChannel(SNSConfig{Region: "us-east-1", PhoneNumbers: "+14155550123", MinSeverity: "critical", Scope: "platform"}, cred).Name(); n != "sns" {
 		t.Errorf("platform-scoped sns channel name = %q", n)
 	}
 }
@@ -297,5 +298,82 @@ func TestDispatcherFanOutIncludesTeamsAndSNS(t *testing.T) {
 	}
 	if snsHits.Load() != 1 {
 		t.Fatalf("sns received a warning despite a critical floor (hits=%d)", snsHits.Load())
+	}
+}
+
+// ---- SNS credential input (owner rule 2026-12-07: keys are set in the UI) ---
+
+// TestValidateSNSCredentialInput pins the credential half of the SNS PUT: all
+// blank keeps the stored pair; otherwise the pair travels together, a session
+// token never travels alone, and nothing that could split an HTTP header is
+// accepted. Fixtures are built at run time so no key-shaped literal is
+// committed (gitleaks scans history).
+func TestValidateSNSCredentialInput(t *testing.T) {
+	ak := strings.Repeat("K", 20)
+	sk := strings.Repeat("s", 40)
+	tok := strings.Repeat("t", 300)
+	ok := []struct{ name, ak, sk, tok string }{
+		{"all blank keeps the stored pair", "", "", ""},
+		{"long-term pair", ak, sk, ""},
+		{"temporary pair with token", ak, sk, tok},
+		{"surrounding whitespace is trimmed", " " + ak + " ", sk + "\n", ""},
+	}
+	for _, c := range ok {
+		if err := ValidateSNSCredentialInput(c.ak, c.sk, c.tok); err != nil {
+			t.Errorf("%s: unexpected error %v", c.name, err)
+		}
+	}
+	bad := []struct{ name, ak, sk, tok string }{
+		{"access key without secret", ak, "", ""},
+		{"secret without access key", "", sk, ""},
+		{"session token alone", "", "", tok},
+		{"lower-case access key", strings.ToLower(ak), sk, ""},
+		{"short access key", "K12345", sk, ""},
+		{"short secret", ak, "short", ""},
+		{"secret with an embedded space", ak, strings.Repeat("s", 20) + " " + strings.Repeat("s", 20), ""},
+		{"secret with CRLF", ak, strings.Repeat("s", 20) + "\r\nX-Evil: 1", ""},
+		{"token with CRLF", ak, sk, "abc\r\nX-Evil: 1"},
+		{"oversized token", ak, sk, strings.Repeat("t", 8193)},
+	}
+	for _, c := range bad {
+		err := ValidateSNSCredentialInput(c.ak, c.sk, c.tok)
+		if err == nil {
+			t.Errorf("%s: accepted, want a refusal", c.name)
+			continue
+		}
+		// §8: the refusal names the field, never the value.
+		for _, v := range []string{c.ak, c.sk, c.tok} {
+			if len(v) >= 8 && strings.Contains(err.Error(), v) {
+				t.Errorf("%s: error echoes a credential value: %v", c.name, err)
+			}
+		}
+	}
+}
+
+// TestBuildSNSChannelCarriesTheSessionToken: the builder threads a temporary
+// credential's session token through to the signer.
+func TestBuildSNSChannelCarriesTheSessionToken(t *testing.T) {
+	var gotTok atomic.Value
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotTok.Store(r.Header.Get("X-Amz-Security-Token"))
+		w.WriteHeader(http.StatusOK)
+	}))
+	t.Cleanup(srv.Close)
+	tok := strings.Repeat("t", 32)
+	ch := BuildSNSChannel(SNSConfig{Region: "us-east-1", PhoneNumbers: "+14155550123", MinSeverity: "critical"},
+		AWSCredentials{AccessKeyID: "ASIAEXAMPLE", SecretAccessKey: "SECRETEXAMPLEKEY", SessionToken: tok})
+	inner, ok := ch.(interface{ Unguarded() Channel })
+	if !ok {
+		t.Fatal("the SNS channel is no longer severity-gated")
+	}
+	sn, ok := inner.Unguarded().(*SNS)
+	if !ok {
+		t.Fatalf("unguarded SNS channel is %T", inner.Unguarded())
+	}
+	if err := sn.WithEndpoint(srv.URL + "/").Send(models.Alert{Rule: "A", Severity: "critical"}); err != nil {
+		t.Fatalf("Send: %v", err)
+	}
+	if got, _ := gotTok.Load().(string); got != tok {
+		t.Fatalf("X-Amz-Security-Token = %q, want the configured token", got)
 	}
 }

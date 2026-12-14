@@ -8,7 +8,7 @@
 import { describe, it, expect } from "vitest";
 import {
   validateWebhookUrl, validateAwsRegion, validateSnsTopicArn, snsRegionFromArn,
-  splitList, validateE164, teamsErrors, snsErrors, hasErrors,
+  splitList, validateE164, teamsErrors, snsErrors, snsCredentialErrors, hasErrors,
 } from "./notifyValidation";
 
 const ARN = "arn:aws:sns:us-east-1:123456789012:netops-alerts";
@@ -101,5 +101,42 @@ describe("snsErrors", () => {
   it("reports the first non-E.164 phone number and an illegal scope", () => {
     expect(snsErrors({ ...base, phone_numbers: "+14155550123, 555" }).phone_numbers).toMatch(/E.164/);
     expect(snsErrors({ ...base, scope: "everyone" }).scope).toMatch(/"all" or "platform"/);
+  });
+});
+
+// Mirrors notify.ValidateSNSCredentialInput. Fixtures are built at run time so
+// no key-shaped literal is committed (gitleaks scans history).
+describe("snsCredentialErrors", () => {
+  const ak = "K".repeat(20);
+  const sk = "s".repeat(40);
+  const keys = (o: Partial<{ accessKeyId: string; secretAccessKey: string; sessionToken: string }> = {}) =>
+    ({ accessKeyId: "", secretAccessKey: "", sessionToken: "", ...o });
+  it("treats all-blank as keep-the-stored-keys", () => {
+    expect(snsCredentialErrors(keys())).toEqual({});
+  });
+  it("accepts a long-term pair and a temporary pair with a token", () => {
+    expect(snsCredentialErrors(keys({ accessKeyId: ak, secretAccessKey: sk }))).toEqual({});
+    expect(snsCredentialErrors(keys({ accessKeyId: ` ${ak} `, secretAccessKey: sk, sessionToken: "t".repeat(300) }))).toEqual({});
+  });
+  it("requires the pair together, and never a token alone", () => {
+    expect(snsCredentialErrors(keys({ accessKeyId: ak })).secret_access_key).toMatch(/saved together/);
+    expect(snsCredentialErrors(keys({ secretAccessKey: sk })).access_key_id).toMatch(/saved together/);
+    const lone = snsCredentialErrors(keys({ sessionToken: "t".repeat(40) }));
+    expect(lone.access_key_id).toBeTruthy();
+    expect(lone.secret_access_key).toBeTruthy();
+  });
+  it("refuses a malformed key ID, a short or spaced secret, and a token with a line break", () => {
+    expect(snsCredentialErrors(keys({ accessKeyId: ak.toLowerCase(), secretAccessKey: sk })).access_key_id).toMatch(/upper-case/);
+    expect(snsCredentialErrors(keys({ accessKeyId: ak, secretAccessKey: "short" })).secret_access_key).toMatch(/16 to 256/);
+    expect(snsCredentialErrors(keys({ accessKeyId: ak, secretAccessKey: "s".repeat(20) + " " + "s".repeat(20) })).secret_access_key).toMatch(/no spaces/);
+    expect(snsCredentialErrors(keys({ accessKeyId: ak, secretAccessKey: sk, sessionToken: "abc\r\nX-Evil: 1" })).session_token).toMatch(/no spaces/);
+  });
+  it("never echoes a typed value in a message", () => {
+    const secret = "s".repeat(10) + " " + "S".repeat(10);
+    const msgs = Object.values(snsCredentialErrors(keys({ accessKeyId: ak.toLowerCase(), secretAccessKey: secret })));
+    for (const m of msgs) {
+      expect(m).not.toContain(ak.toLowerCase());
+      expect(m).not.toContain(secret);
+    }
   });
 });
