@@ -478,6 +478,48 @@ func (s *notifyConfigStore) publicSMTPView() notify.PublicSMTP {
 	}
 }
 
+// smtpConfigured / twilioConfigured / snsConfigured are the presence booleans
+// GET /api/credentials reports. Each reads the store the admin UI writes
+// (Administration → Notifications), so a channel configured there reports true.
+// SMTP and Twilio also count their legacy env registration in main.go — that
+// path still registers a live channel, so reporting it false would be untrue —
+// but only when the feature switch that actually registers it is on. nil-safe.
+func (s *notifyConfigStore) smtpConfigured() bool {
+	envWired := os.Getenv("FEATURE_EMAIL_NOTIFICATIONS") == "true" && os.Getenv("SMTP_HOST") != ""
+	if s == nil {
+		return envWired
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return strings.TrimSpace(s.cfg.SMTP.Host) != "" || envWired
+}
+
+func (s *notifyConfigStore) twilioConfigured() bool {
+	envWired := os.Getenv("FEATURE_TWILIO_NOTIFICATIONS") == "true" && os.Getenv("TWILIO_ACCOUNT_SID") != ""
+	if s == nil {
+		return envWired
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	c := s.cfg.Twilio
+	return (strings.TrimSpace(c.AccountSID) != "" && c.AuthToken != "") || envWired
+}
+
+// snsConfigured is true when SNS has a destination in the stored config (a
+// topic ARN or phone numbers, set in the UI) AND the AWS credential pair the
+// sender needs is present. The region lives in the stored config, so the old
+// AWS_REGION env test no longer decides it.
+func (s *notifyConfigStore) snsConfigured() bool {
+	if s == nil {
+		return false
+	}
+	_, _, credsOK := snsCredentials()
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	c := s.cfg.SNS
+	return credsOK && (strings.TrimSpace(c.TopicARN) != "" || strings.TrimSpace(c.PhoneNumbers) != "")
+}
+
 // handleChannelConfig is the generic GET/PUT admin surface every notification
 // channel shares (#147 T4 — the decomposition plan's anticipated generic
 // handler). GET returns the channel's redacted public view; PUT decodes the

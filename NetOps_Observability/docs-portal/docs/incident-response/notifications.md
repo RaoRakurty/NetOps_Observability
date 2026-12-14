@@ -118,38 +118,28 @@ Two channels carry a scope setting on top of the severity gate.
 | PagerDuty | `platform` | Only platform self-health alerts page. `all` restores the legacy raw-alert paging. |
 | Amazon SNS | `all` | Every alert the severity gate passes. |
 
-## Environment variables seed the configuration once
+## Set channels in the console, never in `.env`
 
-A deployment that configures a channel through the environment has that wiring
-migrated into the stored configuration on first run, and then never again. The
-latch is persisted with the configuration, so an operator who disables Teams in
-the console is not overruled at the next boot by a `TEAMS_WEBHOOK_URL` still
-sitting in `.env`.
+Every channel above, with its webhook URL, routing key, password, token, topic
+or phone numbers, is set on **Administration → Incident response →
+Notifications**. Never put a channel's credential in the installation's `.env`
+file. The console stores each secret encrypted and never shows it again.
 
-**The stored configuration is authoritative.** The environment is a bootstrap.
-
-| Channel | Feature flag | Other variables |
-|---|---|---|
-| Email | `FEATURE_EMAIL_NOTIFICATIONS` | `SMTP_HOST`, `SMTP_FROM`, `SMTP_USER`, `SMTP_PASS`, `SMTP_TO`, `SMTP_TLS_ON_CONNECT` |
-| Twilio SMS | `FEATURE_TWILIO_NOTIFICATIONS` | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER`, `TWILIO_TO_NUMBERS` |
-| Slack | `FEATURE_SLACK_NOTIFICATIONS` | `SLACK_WEBHOOK_URL` |
-| PagerDuty | `FEATURE_PAGERDUTY_NOTIFICATIONS` | `PAGERDUTY_KEY`, `PLATFORM_ENV`, `PLATFORM_REGION` |
-| Microsoft Teams | `FEATURE_TEAMS_NOTIFICATIONS` | `TEAMS_WEBHOOK_URL` |
-| Amazon SNS | `FEATURE_SNS_NOTIFICATIONS` | `SNS_TOPIC_ARN`, `SNS_PHONE_NUMBERS`, `AWS_REGION` |
-| ntfy | `FEATURE_NTFY_NOTIFICATIONS` | `NTFY_ALERT_TOPIC`, `NTFY_ALERT_SERVER`, `NTFY_ALERT_TOKEN` |
-
-The Teams and Amazon SNS environment paths are deprecated and log a warning when
-used. The ntfy environment path is not deprecated: it is the appliance install
-path.
+**The stored configuration is authoritative.** If an older installation had a
+Slack, PagerDuty, Teams, Amazon SNS or ntfy channel set in `.env`, Correlix
+copied it into the console once, and never again. That copy is latched, so an
+operator who turns a channel off in the console is not overruled at the next
+start by an old value still sitting in `.env`.
 
 :::caution
 The ntfy topic used for product alerting must not be the external watchdog's
 topic. A `PUT` that sets it to the value of `WATCHDOG_NTFY_TOPIC` is refused with
 `400` and
 `this topic is reserved for the stack watchdog — use a dedicated topic for platform alerts (watchdog independence)`.
-At boot, an `NTFY_ALERT_TOPIC` equal to the watchdog topic refuses to enable ntfy
-and logs an error every boot until the deployment gives product alerting its own
-topic. The watchdog must stay able to report the stack's own death.
+An ntfy topic carried over from an older installation's `.env` that equals the
+watchdog topic is not enabled, and an error is logged at every start until
+product alerting gets its own topic in the console. The watchdog must stay able
+to report the stack's own death.
 
 The same applies to the platform alert topic set on **Platform → Platform alerts**:
 a `PUT` that sets the product ntfy topic to it is refused with `400` and
