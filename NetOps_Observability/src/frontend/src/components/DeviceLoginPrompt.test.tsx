@@ -50,7 +50,7 @@ describe("useDeviceLogin", () => {
     const start = asksOnce(true);
     go(start);
     fireEvent.change(await screen.findByLabelText("Device password"), { target: { value: "pw" } });
-    expect(screen.getByText("Kept in memory until you sign out, for confirmed devices only. Never stored.")).toBeTruthy();
+    expect(screen.getByText("Kept in memory for confirmed devices until you sign out. Never stored.")).toBeTruthy();
     fireEvent.click(screen.getByRole("radio", { name: "Private key" }));
     fireEvent.change(screen.getByLabelText("Device username"), { target: { value: "noc" } });
     fireEvent.change(screen.getByLabelText("Private key", { selector: "textarea" }), { target: { value: "KEY" } });

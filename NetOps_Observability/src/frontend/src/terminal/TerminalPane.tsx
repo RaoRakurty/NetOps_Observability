@@ -86,7 +86,7 @@ function ConnectCard({ device, defaultUser, kept, onForget, onConnect, busy, err
       <div className="ct-connect-foot">
         {useSession
           ? <button type="button" className="ct-link" onClick={onForget}>Use another login</button>
-          : <span className="ct-note">{kept.once_per_session ? "Kept in memory until you sign out, for confirmed devices only. Never stored." : "Sent once over the encrypted connection. Never stored."}</span>}
+          : <span className="ct-note">{kept.once_per_session ? "Kept in memory for confirmed devices until you sign out. Never stored." : "Sent once over the encrypted connection. Never stored."}</span>}
         <button type="submit" className="ct-primary" disabled={!canGo || busy}>{busy ? "Connecting…" : "Connect"}</button>
       </div>
     </form>
