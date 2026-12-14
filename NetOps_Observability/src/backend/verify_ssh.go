@@ -74,14 +74,24 @@ func (s *server) verifySSHRun(ctx context.Context, dev models.Device, cred verif
 	if port <= 0 || port > 65535 {
 		port = 22
 	}
-	conn, err := devicessh.Connect(ctx, devicessh.ConnParams{
-		Address: addr,
-		Creds: &devicessh.Credentials{Username: cred.User, Password: cred.Password,
-			PrivateKey: cred.PrivateKey, Passphrase: cred.Passphrase, Port: port},
-		HostKeys:    s.sshHosts.policy(deviceTenant(dev)),
-		DialTimeout: sshDialTimeout(),
-		OnSignIn:    func(err error) { s.signIns.Record(deviceTenant(dev), dev.ID, err) },
-	})
+	var conn *devicessh.Conn
+	connect := func() (err error) {
+		conn, err = devicessh.Connect(ctx, devicessh.ConnParams{
+			Address: addr,
+			Creds: &devicessh.Credentials{Username: cred.User, Password: cred.Password,
+				PrivateKey: cred.PrivateKey, Passphrase: cred.Passphrase, Port: port},
+			HostKeys:    s.sshHosts.policy(deviceTenant(dev)),
+			DialTimeout: sshDialTimeout(),
+		})
+		return err
+	}
+	var err error
+	if cred.SignIn != nil {
+		err = cred.SignIn(ctx, dev.ID, connect)
+	} else {
+		err = connect()
+		s.signIns.Record(deviceTenant(dev), dev.ID, err)
+	}
 	if err != nil {
 		for _, id := range ids {
 			out[id] = verify.SSHOut{Err: err, Unreachable: devicessh.SignInResult(err) == devicessh.SignInUnreachable}

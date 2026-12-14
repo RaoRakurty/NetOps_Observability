@@ -113,6 +113,8 @@ over HTTPS.
 
 - **Connect** and packet capture then share that login on every device of the
   workspace. Each device's log still names the person.
+- Diagnostics, TAC collection and **Verify now** use it too, but only when the
+  workspace has no saved [device login](/investigate/collect-from-a-device).
 - Correlix keeps a login only after a device has accepted it. It is held in the
   server's memory for that one browser session, and is never written to disk, a log
   or a backup.

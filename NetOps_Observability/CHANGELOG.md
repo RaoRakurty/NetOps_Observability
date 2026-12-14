@@ -134,6 +134,14 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### 2026-12
 
+#### Diagnostics, TAC collection and manual verification ask for a login when none is saved (owner, 2026-12-14)
+- A saved device login is used without asking, as before. With none, `POST …/protocol-diagnostics/collect`,
+  `…/tac/escalate`, `…/tac/collect` and `…/correlations/{id}/verify` answer 409 `DEVICE_LOGIN_REQUIRED`. Send the same
+  request again with `login: {username, password | key, passphrase?}`, or with `without_login: true` to go on without
+  signing in. **API clients that relied on a run starting with no login must send `without_login`.**
+- The login belongs to that one job and device. In `session` mode it is held like the one Connect and captures use.
+- A verification run tries a typed login on one device at a time until one accepts it, and stops at the first rejection.
+
 #### A device login typed once per session (owner, 2026-12-13)
 - Device sign-in has a third choice, `session`: a login a device accepted is held in the api's memory and shared by
   Connect and packet capture until sign-out, a session time limit, 12 hours or a restart. Keyed by browser session,

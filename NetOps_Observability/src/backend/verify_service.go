@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"netops/backend/internal/chschema"
 	"netops/backend/internal/configstore"
+	"netops/backend/internal/devicelogin"
 	"netops/backend/internal/snmpcred"
 	"netops/backend/internal/verify"
 	"strings"
@@ -198,12 +199,53 @@ func (s *server) resolveVerifyTargets(tenant string, names []string) []verify.Ta
 // ---- run orchestration ------------------------------------------------------
 
 var errVerifyRunning = errors.New("a verification run is already in progress for this case")
+
+// errVerifyAnswered: the person was asked for a login; the response is written.
+var errVerifyAnswered = errors.New("the request was answered")
 var errVerifyNoTargets = errors.New("no verifiable devices resolved from the case's affected set")
+
+// verifyLoginFor returns the login of the person who started a run, for a device
+// of owner that has no saved one; nil when they go on without.
+type verifyLoginFor func(owner, device string) (*devicelogin.Lease, error)
+
+// lendVerifyLogin gives that login to every target that would otherwise skip its
+// SSH checks. One login serves the run, so it goes to the devices of ONE
+// workspace: the first one's. ask is nil for an automatic run, which has nobody
+// to ask.
+func lendVerifyLogin(targets []verify.Target, cc verify.CaseContext, ask verifyLoginFor) (who map[string]any, err error) {
+	if ask == nil {
+		return nil, nil
+	}
+	var lease *devicelogin.Lease
+	owner := ""
+	for i := range targets {
+		t := &targets[i]
+		if t.SSH != nil || !verify.SignsIn(cc, t.Device.Vendor) {
+			continue
+		}
+		own := normTenant(deviceTenant(t.Device))
+		if owner == "" {
+			owner = own
+			if lease, err = ask(own, t.Device.ID); err != nil || lease == nil {
+				return nil, err
+			}
+		}
+		if own != owner || !lease.May(t.Device.ID) {
+			continue
+		}
+		t.SSH = &verify.SSHCred{User: lease.Login.Username, Password: lease.Login.Password, PrivateKey: lease.Login.PrivateKey,
+			Passphrase: lease.Login.Passphrase, Port: envInt(configstore.EnvSSHPort, 22), SignIn: lease.Try}
+	}
+	if lease == nil {
+		return nil, nil
+	}
+	return map[string]any{"device_login": lease.Login.Username, "login_source": lease.Source}, nil
+}
 
 // startVerificationRun validates, records and launches one bounded run for the
 // case. Async: returns the RUNNING record immediately; the engine's run budget
 // bounds the background work. Every run is audited with who/what/why.
-func (s *server) startVerificationRun(tenant, caseID, trigger, actor, why string, devices []string, cc verify.CaseContext) (verifyRunRecord, error) {
+func (s *server) startVerificationRun(tenant, caseID, trigger, actor, why string, devices []string, cc verify.CaseContext, ask verifyLoginFor) (verifyRunRecord, error) {
 	if !s.verifyEnabledFor(tenant) {
 		return verifyRunRecord{}, verify.ErrDisabled
 	}
@@ -217,6 +259,10 @@ func (s *server) startVerificationRun(tenant, caseID, trigger, actor, why string
 	}
 	// The battery this case earns: core checks + seam/fault-fired modules.
 	battery := verify.ActiveBattery(cc)
+	who, err := lendVerifyLogin(targets, cc, ask)
+	if err != nil {
+		return verifyRunRecord{}, err
+	}
 	devIDs := make([]string, 0, len(targets))
 	cmds := map[string]any{}
 	for _, t := range targets {
@@ -241,7 +287,7 @@ func (s *server) startVerificationRun(tenant, caseID, trigger, actor, why string
 		Modules:       verify.ModulesFor(cc),
 	}
 	s.verifyRuns.Put(rec)
-	s.auditVerifyRun(rec, "start", why, cmds)
+	s.auditVerifyRun(rec, "start", why, cmds, who)
 
 	run := rec // own copy — the caller returns the RUNNING record
 	// Panic-guarded: this drives SSH sessions and parses device output, and it
@@ -261,7 +307,7 @@ func (s *server) startVerificationRun(tenant, caseID, trigger, actor, why string
 		// landed yet — surfaced as a test-temp-dir teardown race (CI -race
 		// leg, 2026-08-13: the audit append hit the dir mid-removal).
 		s.emitVerificationResults(run)
-		s.auditVerifyRun(run, "complete", why, nil)
+		s.auditVerifyRun(run, "complete", why, nil, nil)
 		logInfo("verify", "verification run completed", map[string]any{
 			"tenant": tenant, "correlation_id": caseID, "run_id": run.RunID,
 			"trigger": trigger, "devices": len(targets), "results": len(results),
@@ -274,7 +320,7 @@ func (s *server) startVerificationRun(tenant, caseID, trigger, actor, why string
 // auditVerifyRun records who/what/why for every run start and completion.
 // Detail carries the exact allowlisted commands scheduled — and never any
 // credential material.
-func (s *server) auditVerifyRun(rec verifyRunRecord, phase, why string, cmds map[string]any) {
+func (s *server) auditVerifyRun(rec verifyRunRecord, phase, why string, cmds, who map[string]any) {
 	if s.audit == nil {
 		return
 	}
@@ -289,6 +335,9 @@ func (s *server) auditVerifyRun(rec verifyRunRecord, phase, why string, cmds map
 	}
 	if len(cmds) > 0 {
 		detail["commands"] = cmds
+	}
+	for k, v := range who {
+		detail[k] = v
 	}
 	if phase == "complete" {
 		counts := map[string]int{}

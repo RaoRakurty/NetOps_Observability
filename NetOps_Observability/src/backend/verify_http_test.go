@@ -167,7 +167,7 @@ func TestVerifyCrossTenantIsolation(t *testing.T) {
 	}
 
 	// A can trigger its own case
-	st, b := do(t, srv, "POST", "/api/correlations/"+caseA+"/verify", fix["A"].token, nil)
+	st, b := do(t, srv, "POST", "/api/correlations/"+caseA+"/verify", fix["A"].token, map[string]any{"without_login": true})
 	if st != 202 {
 		t.Fatalf("own-tenant POST verify: want 202, got %d %s", st, b)
 	}
@@ -328,10 +328,10 @@ func TestVerifyManualRateLimited(t *testing.T) {
 	if _, err := s.verifyCfg.Set(fix["A"].tenantID, verifySettingsPatch{Enabled: boolPtr(true)}); err != nil {
 		t.Fatal(err)
 	}
-	if st, b := do(t, srv, "POST", "/api/correlations/"+caseA+"/verify", fix["A"].token, nil); st != 202 {
+	if st, b := do(t, srv, "POST", "/api/correlations/"+caseA+"/verify", fix["A"].token, map[string]any{"without_login": true}); st != 202 {
 		t.Fatalf("first verify: want 202, got %d %s", st, b)
 	}
-	if st, _ := do(t, srv, "POST", "/api/correlations/"+caseA+"/verify", fix["A"].token, nil); st != 429 {
+	if st, _ := do(t, srv, "POST", "/api/correlations/"+caseA+"/verify", fix["A"].token, map[string]any{"without_login": true}); st != 429 {
 		t.Fatalf("second verify inside the window: want 429, got %d", st)
 	}
 	waitVerifyDone(t, s, fix["A"].tenantID, caseA)

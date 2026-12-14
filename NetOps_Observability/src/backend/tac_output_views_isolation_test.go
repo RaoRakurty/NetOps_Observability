@@ -256,7 +256,7 @@ func TestTACOutputReadAppliesOnlyTheEscalationTenantsViews(t *testing.T) {
 		map[string]any{"device_id": "ov-dev-a", "class_id": "ospf-adjacency"}); st != 200 {
 		t.Fatalf("plan: %d %s", st, body)
 	}
-	if st, body := call("POST", "/api/incidents/ovinc-a/tac/collect", a.token, map[string]any{}); st != http.StatusAccepted {
+	if st, body := call("POST", "/api/incidents/ovinc-a/tac/collect", a.token, map[string]any{"without_login": true}); st != http.StatusAccepted {
 		t.Fatalf("collect: %d %s", st, body)
 	}
 	deadline := time.Now().Add(30 * time.Second)
