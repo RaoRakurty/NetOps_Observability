@@ -1296,7 +1296,7 @@ export type RcaRecoveryScope = { state: string; at?: string; basis: string };
 export type RcaReportStatesLite = {
   incident?: string;   // active | recovering | recovered | no_longer_observed | closed | merged | superseded
   lifecycle?: string;
-  recovery?: string;   // explicitly_confirmed | component_only | failed_validation | inferred | not_observed
+  recovery?: string;   // explicitly_confirmed | component_only | partial | failed_validation | inferred | not_observed
   recovery_basis?: string;
   recovery_component?: RcaRecoveryScope;
   recovery_service?: RcaRecoveryScope;
