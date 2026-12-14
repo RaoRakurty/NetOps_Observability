@@ -82,6 +82,8 @@ export function auditResult(e: AuditEvent): { kind: StatusKind; label: string } 
 }
 
 const ACTION_TEXT: Record<string, string> = {
+  licence_install: "License install",
+  licence_remove: "License removal",
   "login.refused": "Sign-in refused",
   "login": "Sign-in",
   "SESSION_CREATED": "Signed in",

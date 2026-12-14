@@ -7970,55 +7970,41 @@ button.cc-kpi-btn.on::after { content: "Filtered"; display: block; margin-top: 5
   .dp-status tbody th { grid-column: 1 / -1; }
 }
 
-/* ── Licence (pages/Licence.tsx + components/licence/UpgradeCard.tsx) ────────
-   The platform's commercial surface: what this deployment is licensed to run,
-   where it stands against every ceiling, the capabilities each tier carries,
-   and the install/verify controls. Three conventions carry the meaning:
+/* ── License (pages/Licence.tsx + components/licence/* ── Licence (pages/Licence.tsx, components/licence/*) ──
+   Three blocks split by dividers, and dialogs for the rest. Text is never under
+   14 px. A bar is drawn only for a counted value against a finite limit; its
+   colour is the one severity ramp below and the number beside it says the same. */
+.lic-page { display: flex; flex-direction: column; font-size: 14px; }
+.lic-page .mono, .lic-dlg .mono, .lic-page .btn, .lic-page .btn.sm, .lic-page .kit-obtn, .lic-page .kit-status, .lic-dlg .btn, .lic-dlg .btn.sm { font-size: 14px; }
+.lic-sec { padding: var(--sp-4) 0; border-top: 1px solid var(--panel-border); min-width: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
+.lic-done + .lic-sec { border-top: 0; padding-top: 0; }
+.lic-sec h2 { margin: 0; font-size: 16px; font-weight: 600; display: flex; align-items: center; gap: 6px; }
+.lic-edition { display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap; }
+.lic-edition h2 { font-size: 20px; }
+.lic-line { margin: 0; font-size: 14px; line-height: 1.5; color: var(--fg); overflow-wrap: anywhere; }
+.lic-quiet { color: var(--muted); font-size: 14px; }
+.lic-block { display: block; }
+.lic-done { margin: 0; color: var(--good); }
+.lic-done:not(:empty) { padding-bottom: var(--sp-3); }
+.lic-more { display: flex; gap: var(--sp-2); flex-wrap: wrap; padding-bottom: var(--sp-4); }
+.lic-link { border: 0; background: none; padding: 0; font: inherit; color: var(--accent); cursor: pointer; text-decoration: underline; }
+.lic-link:focus-visible { outline: 2px solid var(--accent-ring); outline-offset: 2px; }
+/* the server's own words, unchanged */
+.lic-verbatim { white-space: pre-wrap; overflow-wrap: anywhere; font-weight: 500; }
+.lic-failure { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-1); padding: var(--sp-3); font-size: 14px; border-left: 3px solid var(--crit); background: var(--surface); overflow-wrap: anywhere; }
 
-   1. ABSENCE IS STYLED AS ABSENCE, NOT AS FAILURE. `.lic-absent` is muted and
-      italic — never red. A ceiling nobody counts is silence, not a fault, and
-      colouring the two alike trains an operator to ignore both.
-   2. A BAR IS DRAWN ONLY WHERE A PERCENTAGE IS REAL. `.lic-bar` keeps its track
-      on every row so the list never jumps, and `.lic-bar-fill` exists only for
-      a counted value against a finite limit. An unlimited or uncounted row has
-      a track and no fill — visibly not a full bar and visibly not an empty one.
-   3. NO LAYOUT SHIFT. The headline's fact grid and each usage row reserve their
-      box before the read lands, so a slow page does not move a control out from
-      under the cursor.
+/* label and value */
+.lic-dl { margin: 0; display: grid; gap: var(--sp-2); }
+.lic-dl > div { display: grid; grid-template-columns: minmax(130px, 220px) minmax(0, 1fr); gap: var(--sp-3); }
+.lic-dl dt { color: var(--muted); }
+.lic-dl dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 
-   Tokens only (theme-safe in light and dark); density matches the dense admin
-   surfaces, and the tone ramp is the same one the Data Protection console uses
-   so "warn" means one thing across the platform pages. */
-.lic-page { display: flex; flex-direction: column; gap: var(--sp-3, 12px); font-size: 12.5px; }
-
-/* section frame */
-.lic-sec {
-  background: var(--panel); border: 1px solid var(--panel-border);
-  border-radius: var(--r-4, 12px); padding: 10px 12px; min-width: 0;
-}
-.lic-sec-hd {
-  display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap;
-  border-bottom: 1px solid var(--panel-border); padding-bottom: 6px; margin-bottom: 8px;
-}
-.lic-sec-hd h2 {
-  margin: 0; font-size: 12.5px; font-weight: 600; letter-spacing: 0.04em;
-  text-transform: uppercase; color: var(--fg);
-}
-.lic-sec-note { font-size: 12.5px; color: var(--muted); }
-.lic-sp { flex: 1 1 auto; }
-.lic-sec-bd { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-
-/* tone ramp — one place, so a pill, a banner and a bar agree on what warn means.
-   `.lic-near` is the middle step of the 80 / 90 / 100 % usage ramp (owner
-   decision, 2026-09-05): it is NOT a new colour, it is the existing warn token
-   pulled toward crit, so the ramp stays inside the platform's three severity
-   tokens and a themed build recolours all four together. */
+/* the 80 / 90 / 100 % ramp, from the platform's own severity tokens */
 .lic-good  { --lic-tone: var(--ok); }
 .lic-warn  { --lic-tone: var(--warn); }
 .lic-near  { --lic-tone: color-mix(in srgb, var(--warn) 45%, var(--crit)); }
 .lic-bad   { --lic-tone: var(--crit); }
 .lic-muted { --lic-tone: var(--fg-subtle); }
-
 .lic-pill {
   display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12.5px;
   font-weight: 500; color: var(--lic-tone, var(--fg-subtle));
@@ -8026,153 +8012,48 @@ button.cc-kpi-btn.on::after { content: "Filtered"; display: block; margin-top: 5
   background: color-mix(in srgb, var(--lic-tone, var(--fg-subtle)) 12%, transparent);
   white-space: nowrap;
 }
-.lic-sub { font-size: 12.5px; color: var(--muted); line-height: 1.5; }
-/* `.lic-line` is a STATED FACT — a date, a key id, a limit, a locator. It is
-   not an explanatory note (tracker 270, sweep 3), so the word budget does not
-   count it and nothing that teaches may be written into one. */
-.lic-line { font-size: 12.5px; color: var(--muted); line-height: 1.5; }
-.lic-block { display: block; }
-/* absence, not failure */
-.lic-absent { font-size: 12.5px; color: var(--fg-subtle); font-style: italic; }
-.lic-loading { color: var(--muted); padding: 10px 2px; }
-.lic-msg { margin: 0; font-size: 12.5px; color: var(--lic-tone, var(--fg)); }
-.lic-more {
-  border: 0; background: transparent; color: var(--accent); font-size: 12.5px;
-  cursor: pointer; padding: 4px 2px; align-self: flex-start;
-}
-.lic-more:hover { text-decoration: underline; }
-.lic-more:focus-visible { outline: 2px solid var(--accent-ring); outline-offset: 2px; }
 
-/* 1 — the licence headline */
-.lic-hero {
-  display: flex; flex-direction: column; gap: 10px;
-  border: 1px solid color-mix(in srgb, var(--lic-tone, var(--border)) 40%, var(--panel-border));
-  border-left: 4px solid var(--lic-tone, var(--border));
-  border-radius: var(--r-2, 8px); padding: 10px 12px; background: var(--surface);
-}
-.lic-hero-head { display: flex; align-items: center; gap: 10px; color: var(--lic-tone, var(--fg)); }
-.lic-hero-verdict { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.lic-hero-state { font-size: 18px; font-weight: 600; color: var(--lic-tone, var(--fg)); }
-.lic-hero-reason { font-size: 12.5px; color: var(--fg); }
+.lic-limits, .lic-included, .lic-names, .lic-keys, .lic-plain { margin: 0; padding: 0; list-style: none; }
+.lic-limits { display: grid; gap: var(--sp-3); }
+.lic-limit { display: grid; grid-template-columns: minmax(130px, 220px) minmax(80px, 320px) minmax(0, 1fr); align-items: center; gap: var(--sp-1) var(--sp-3); }
+.lic-limit-num { grid-column: 3; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.lic-limit-more { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); }
+details.lic-limit-more { display: block; }
+.lic-limit-more summary { cursor: pointer; color: var(--accent); }
+.lic-limit-more strong { font-weight: 600; }
+.lic-names { padding: var(--sp-2) 0 0; max-height: 220px; overflow: auto; }
+.lic-bar { height: 8px; border-radius: 999px; overflow: hidden; background: color-mix(in srgb, var(--fg-subtle) 18%, transparent); }
+.lic-bar-fill { display: block; height: 100%; border-radius: 999px; background: var(--lic-tone, var(--fg-subtle)); }
 
-.lic-facts {
-  display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-  gap: 8px; margin: 0;
-}
-.lic-fact {
-  border: 1px solid var(--panel-border); border-radius: var(--r-1, 6px);
-  padding: 6px 9px; min-height: 52px;   /* reserved: no shift when the value lands */
-  display: flex; flex-direction: column; gap: 3px; min-width: 0;
-}
-.lic-fact dt { font-size: 12.5px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
-.lic-fact dd { margin: 0; font-size: 12.5px; overflow-wrap: anywhere; }
+.lic-included li { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); padding: 6px 0; max-width: 640px; }
+.lic-included li + li { border-top: 1px solid color-mix(in srgb, var(--panel-border) 60%, transparent); }
+.lic-included li[data-included="false"] > span:first-child { color: var(--muted); }
 
-/* honest states — what is true, and what to do about it */
-.lic-honest {
-  display: flex; flex-direction: column; gap: 4px;
-  border: 1px solid color-mix(in srgb, var(--lic-tone, var(--border)) 35%, var(--panel-border));
-  border-left: 3px solid var(--lic-tone, var(--border));
-  border-radius: var(--r-1, 6px); padding: 8px 10px; background: var(--surface);
-  font-size: 12.5px; line-height: 1.5;
-}
-.lic-honest strong { color: var(--lic-tone, var(--fg)); font-weight: 600; }
-/* the server's own refusal, unchanged — set apart so it reads as a quotation */
-.lic-verbatim {
-  white-space: pre-wrap; word-break: break-word; font-size: 12.5px;
-  border-left: 2px solid color-mix(in srgb, var(--crit) 45%, transparent);
-  padding: 2px 0 2px 8px; color: var(--fg);
-}
+/* dialogs */
+.lic-dlg { display: flex; flex-direction: column; gap: var(--sp-3); font-size: 14px; }
+.lic-dlg h3 { margin: 0 0 var(--sp-1); font-size: 15px; font-weight: 600; }
+.lic-dlg section { display: flex; flex-direction: column; gap: var(--sp-2); border-top: 1px solid var(--panel-border); padding-top: var(--sp-3); }
+.lic-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.lic-field > span:first-child { font-weight: 500; }
+.lic-input { width: 100%; padding: 8px 10px; font: inherit; font-size: 14px; color: var(--fg); background: var(--surface); border: 1px solid var(--panel-border); border-radius: var(--r-1, 6px); }
+textarea.lic-input { resize: vertical; line-height: 1.45; font-family: var(--font-mono); }
+.lic-input:focus-visible { outline: 2px solid var(--accent-ring); outline-offset: 1px; }
+.lic-warnline { display: block; color: var(--warn); font-weight: 600; }
+.lic-actions { display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-2); flex-wrap: wrap; }
+.lic-left { justify-content: flex-start; }
+.lic-foot { justify-content: space-between; border-top: 1px solid var(--panel-border); padding-top: var(--sp-3); }
+.lic-cmd { margin: 0; padding: 8px 10px; white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--font-mono); font-size: 14px; line-height: 1.45; color: var(--fg); background: var(--bg); border: 1px solid var(--panel-border); border-radius: var(--r-1, 6px); }
+.lic-keys li { display: flex; align-items: center; gap: var(--sp-2) var(--sp-3); flex-wrap: wrap; padding: 4px 0; }
+.lic-plain li { padding: 2px 0; }
+.lic-tbl { width: 100%; border-collapse: collapse; }
+.lic-dlg .lic-tbl th, .lic-dlg .lic-tbl td { font-size: 14px; text-transform: none; letter-spacing: 0; background: none; padding: 6px 8px 6px 0; text-align: left; vertical-align: top; border-bottom: 1px solid var(--panel-border); }
+select.lic-input { appearance: auto; }
+.lic-limit-more a, .lic-foot a { color: var(--accent); }
+.lic-tbl thead th { color: var(--muted); font-weight: 500; }
 
-/* over-ceiling list — listed, never pruned */
-.lic-over {
-  display: flex; flex-direction: column; gap: 6px;
-  border: 1px solid color-mix(in srgb, var(--crit) 35%, var(--panel-border));
-  border-left: 3px solid var(--crit); border-radius: var(--r-1, 6px);
-  padding: 8px 10px; background: var(--surface); font-size: 12.5px; line-height: 1.5;
-}
-.lic-over > strong { color: var(--crit); font-weight: 600; }
-.lic-over-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
-.lic-over-list > li { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
-
-/* 2 — current usage */
-.lic-usage { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-.lic-usage-row {
-  border: 1px solid var(--panel-border); border-radius: var(--r-1, 6px);
-  padding: 7px 10px; display: flex; flex-direction: column; gap: 5px; min-width: 0;
-}
-.lic-usage-hd { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.lic-usage-name { font-size: 12.5px; font-weight: 500; color: var(--fg); }
-.lic-usage-num { font-size: 12.5px; font-variant-numeric: tabular-nums; }
-.lic-usage-ft { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-/* A qualifier on a MEASURED usage number (e.g. devices the ceiling is holding
-   back). Sits under the bar's footer, quieter than the limit line it follows. */
-.lic-usage-note { margin: 6px 0 0; line-height: 1.45; }
-/* the track is always present; only a real percentage gets a fill */
-.lic-bar {
-  height: 6px; border-radius: 999px; background: color-mix(in srgb, var(--fg-subtle) 18%, transparent);
-  overflow: hidden;
-}
-.lic-bar-fill {
-  display: block; height: 100%; border-radius: 999px;
-  background: var(--lic-tone, var(--fg-subtle));
-}
-
-/* 3 — features */
-.lic-tblwrap { overflow-x: auto; }
-.lic-tbl { width: 100%; border-collapse: collapse; font-size: 12.5px; }
-.lic-tbl th, .lic-tbl td {
-  padding: 5px 8px; text-align: left; vertical-align: top;
-  border-bottom: 1px solid var(--panel-border);
-}
-.lic-tbl thead th {
-  font-size: 12.5px; text-transform: uppercase; letter-spacing: 0.04em;
-  color: var(--muted); font-weight: 500;
-}
-.lic-tbl tbody th { font-weight: 600; color: var(--fg); }
-
-/* 4 — install */
-.lic-install { display: flex; flex-direction: column; gap: 10px; }
-.lic-field { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; min-width: 0; }
-.lic-field > span:first-child { font-weight: 500; color: var(--muted); }
-.lic-input, .lic-textarea {
-  background: var(--surface); border: 1px solid var(--panel-border); border-radius: var(--r-1, 6px);
-  color: var(--fg); font: inherit; font-size: 12.5px; padding: 6px 9px; width: 100%;
-}
-.lic-textarea { min-height: 96px; resize: vertical; line-height: 1.45; }
-.lic-input:focus-visible, .lic-textarea:focus-visible { outline: 2px solid var(--accent-ring); outline-offset: 1px; }
-.lic-file { font-size: 12.5px; color: var(--fg); }
-.lic-actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
-
-/* 2b — recorded usage (metering, tracker 258) */
-.lic-subhead {
-  margin: 14px 0 6px; font-size: 12.5px; font-weight: 600; color: var(--fg);
-  text-transform: uppercase; letter-spacing: 0.04em;
-}
-.lic-subhead:first-child { margin-top: 0; }
-.lic-meter-name { display: block; }
-.lic-meter-doc { display: block; font-weight: 400; margin-top: 2px; max-width: 46ch; }
-.lic-spark { display: block; width: 160px; height: 28px; color: var(--accent, currentColor); opacity: 0.85; }
-.lic-usage-actions { align-items: center; justify-content: flex-start; }
-.lic-usage-actions .lic-input { width: auto; min-width: 140px; }
-
-/* 5 — verification */
-.lic-cmdwrap { display: flex; align-items: flex-start; gap: 8px; flex-wrap: wrap; }
-.lic-cmd {
-  flex: 1 1 320px; margin: 0; padding: 8px 10px; white-space: pre-wrap; word-break: break-word;
-  border: 1px solid var(--panel-border); border-radius: var(--r-1, 6px);
-  background: var(--bg); color: var(--fg); font-size: 12.5px; line-height: 1.45;
-  font-family: var(--font-mono);
-}
-.lic-keys { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-.lic-keys > li {
-  border: 1px solid var(--panel-border); border-radius: var(--r-1, 6px);
-  padding: 7px 10px; display: flex; flex-direction: column; gap: 4px; min-width: 0;
-}
-.lic-key-hd { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.lic-key-id { font-size: 12.5px; font-weight: 500; }
-.lic-key-b64 {
-  font-family: var(--font-mono);
-  font-size: 12.5px; color: var(--muted); word-break: break-all;
+@media (max-width: 700px) {
+  .lic-dl > div, .lic-limit { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .lic-limit-num, .lic-limit-more { grid-column: 1; }
 }
 
 /* the shared 402 card — information, never an error */
@@ -8524,24 +8405,6 @@ button.iris-chip-v { cursor: pointer; text-decoration: underline dotted; text-un
 .rca-dests li { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--panel-border); border-radius: 8px; }
 .rca-dest-name { font-weight: 500; }
 
-/* License page (owner 2026-10-18: modern, less verbose; NOC-admin standard:
-   ≥ 14 px). Sentence-case section heads, 14 px body and notes, folding
-   secondary sections, and one compact table for limits nothing enforces. */
-.lic-page { font-size: 14px; gap: var(--sp-3); }
-.lic-sec { padding: var(--sp-3); }
-.lic-sec-hd h2 { font-size: 16px; letter-spacing: 0; text-transform: none; }
-.lic-sec-note { font-size: 14px; }
-.lic-sec-fold > details > summary { cursor: pointer; list-style: none; border-bottom: 0; padding-bottom: 0; margin-bottom: 0; }
-.lic-sec-fold > details > summary::-webkit-details-marker { display: none; }
-.lic-sec-fold > details > summary::before { content: "▸"; color: var(--fg-muted); width: 1em; }
-.lic-sec-fold > details[open] > summary { border-bottom: 1px solid var(--panel-border); padding-bottom: 6px; margin-bottom: 8px; }
-.lic-sec-fold > details[open] > summary::before { content: "▾"; }
-.lic-carried { border: 1px dashed var(--panel-border); border-radius: 8px; padding: var(--sp-2) var(--sp-3); }
-.lic-carried-head { display: flex; align-items: baseline; gap: var(--sp-2); flex-wrap: wrap; margin: 0 0 var(--sp-2); }
-.lic-carried-table { width: 100%; border-collapse: collapse; }
-.lic-carried-table th { text-align: left; font-weight: 500; color: var(--muted); padding: 4px 8px 4px 0; border-bottom: 1px solid var(--panel-border); }
-.lic-carried-table td { padding: 6px 8px 6px 0; border-bottom: 1px solid color-mix(in srgb, var(--panel-border) 60%, transparent); }
-
 /* ── Phone width: page body (design-system pass C1, 2026-10-19) ──────────────
    The baseline crawl (docs/ui/FRONTEND_UI_AUDIT.md) found EVERY route scrolling
    sideways at 390px. The top bar's half is the "Narrow header" block above
@@ -8567,15 +8430,6 @@ button.iris-chip-v { cursor: pointer; text-decoration: underline dotted; text-un
      instead of widening the page (security/overview, 2026-10-19). */
   .main table { display: block; max-width: 100%; overflow-x: auto; position: relative; }
 }
-/* License — feature chips and Details sub-heads (owner 2026-10-18). */
-.lic-feat { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--sp-2); }
-.lic-feat-chip { display: inline-flex; align-items: baseline; gap: 6px; padding: 6px 10px; border-radius: 999px; border: 1px solid var(--panel-border); }
-.lic-feat-chip.lic-good { border-color: color-mix(in srgb, var(--good) 45%, var(--panel-border)); background: color-mix(in srgb, var(--good) 8%, transparent); }
-.lic-feat-name { font-weight: 500; }
-.lic-feat-state { color: var(--muted); font-size: 13px; }
-.lic-sub { margin: var(--sp-3) 0 0; font-size: 15px; font-weight: 600; }
-.lic-sub-actions { display: flex; align-items: center; gap: var(--sp-2); }
-
 /* Device page — a controller's view of the device (pages/device/ControllerOverview.tsx). */
 .ddp-ctl { margin-top: var(--sp-3); }
 .ddp-ctl-head { display: flex; align-items: baseline; gap: var(--sp-2); flex-wrap: wrap; margin-bottom: var(--sp-2); }

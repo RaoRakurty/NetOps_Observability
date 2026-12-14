@@ -216,6 +216,9 @@ type FeatureView struct {
 	// AddOn marks a feature sold as a separate licence line below IncludedIn
 	// (the AI add-on), so the page can say "add-on" rather than "upgrade".
 	AddOn bool `json:"add_on"`
+	// Available is false for a capability this release does not have, whatever
+	// the licence lists: a tick beside it would say it works.
+	Available bool `json:"available"`
 }
 
 // KeyView is a trusted public key as the page displays it (and offers for
@@ -323,7 +326,8 @@ const ExpirySemanticsNote = "A paid license carries a grace period after its exp
 	"and during grace nothing changes at all. " +
 	"After grace, creating and configuring paid capability is refused: no new monitored devices beyond the Community allowance, " +
 	"no new tenants or organizations, no new configuration of licensed features. " +
-	"Everything already here stays visible and exportable, everything over a ceiling is listed, and nothing is disabled or deleted. " +
+	"Everything already here stays visible and exportable, everything over a ceiling is listed, and nothing is deleted. " +
+	"Devices past the Community allowance stay in the inventory but are not collected from until a renewal is installed. " +
 	"On Team and Enterprise the monitored-device allowance is a SOFT limit: going over it is allowed and recorded for true-up, never blocked mid-incident. " +
 	"No license state can affect tenant isolation, data separation, permissions or sign-in — those are not licensed capabilities."
 
@@ -596,6 +600,7 @@ func (a *API) compose(st State, usage Usage, notes map[string]string, record boo
 			Entitled:   st.Has(f),
 			IncludedIn: entitlement.FeatureTier(f),
 			AddOn:      entitlement.AddOn(f),
+			Available:  entitlement.Available(f),
 		})
 	}
 
