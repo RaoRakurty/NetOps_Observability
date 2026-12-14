@@ -28,12 +28,18 @@ type TeamsShape = { enabled: boolean; webhook_set: boolean; min_severity: string
 type SnsShape = {
   enabled: boolean; topic_arn: string; region: string; phone_numbers: string;
   min_severity: string; scope: string; credentials_set: boolean;
+  access_key_set: boolean; secret_key_set: boolean; session_token_set: boolean;
+  credentials_source: "saved" | "fallback" | "none"; sealing_available: boolean;
 };
 
 const teamsCfg = (o: Partial<TeamsShape> = {}): TeamsShape =>
   ({ enabled: true, webhook_set: true, min_severity: "warning", ...o });
 const snsCfg = (o: Partial<SnsShape> = {}): SnsShape =>
-  ({ enabled: true, topic_arn: ARN, region: "us-east-1", phone_numbers: "", min_severity: "critical", scope: "all", credentials_set: true, ...o });
+  ({
+    enabled: true, topic_arn: ARN, region: "us-east-1", phone_numbers: "", min_severity: "critical", scope: "all",
+    credentials_set: true, access_key_set: true, secret_key_set: true, session_token_set: false,
+    credentials_source: "saved", sealing_available: true, ...o,
+  });
 
 /** Stub every config load the page fires so only the channel under test varies. */
 function stubApi(teams: TeamsShape, sns: SnsShape) {
@@ -145,30 +151,112 @@ describe("Teams channel card", () => {
 });
 
 describe("SNS channel card", () => {
-  it("reports environment credentials read-only — no credential field exists", async () => {
+  // Key fixtures are built at run time: no key-shaped literal is committed.
+  const AK = "K".repeat(20);
+  const SK = "s".repeat(40);
+  const keyField = (name: RegExp) => screen.getByLabelText(name, { selector: "input" }) as HTMLInputElement;
+
+  it("shows write-only key fields, masked when stored, with numbered how-to steps", async () => {
     const dlg = await openCard(SNS_TILE);
-    expect(await screen.findByText("Credentials detected")).toBeTruthy();
-    // The CLAIM is unchanged — the credentials are not ours to hold. The
-    // sentence that explained where they do come from moved to
-    // ai/skills/explain/notify.sns-credentials.md, so the (i) is asserted with it.
-    expect(screen.getByText(/AWS credentials come from the environment/)).toBeTruthy();
+    expect(await screen.findByText("Keys saved")).toBeTruthy();
+    // Three write-only inputs, all password-typed and EMPTY — the API never
+    // returns a value to put in them.
+    const pw = dlg.querySelectorAll('input[type="password"]');
+    expect(pw.length).toBe(3);
+    pw.forEach((el) => expect((el as HTMLInputElement).value).toBe(""));
+    expect(screen.getByText(/Access key ID \(stored\)/)).toBeTruthy();
+    expect(screen.getByText(/Secret access key \(stored\)/)).toBeTruthy();
+    expect(screen.queryByText(/Session token \(optional\) \(stored\)/)).toBeNull();
+    expect(screen.getAllByPlaceholderText(MASK).length).toBe(2);
+    // Plain-language numbered steps (NOC standard) and the Iris (i).
+    const steps = screen.getByRole("list", { name: "How to add AWS access keys" });
+    expect(steps.tagName).toBe("OL");
+    expect(steps.querySelectorAll("li").length).toBe(3);
     expect(screen.getByRole("button", { name: /Ask Iris about AWS credentials/ })).toBeTruthy();
-    expect(dlg.querySelectorAll('input[type="password"]').length).toBe(0);
+    expect(screen.getByRole("button", { name: "Remove saved keys" })).toBeTruthy();
+    // The environment is never presented as the way to set the keys.
+    expect(dlg.textContent ?? "").not.toMatch(/AWS_ACCESS_KEY_ID|AWS_SECRET_ACCESS_KEY|\.env|environment/);
     expect((screen.getByPlaceholderText(/arn:aws:sns/) as HTMLInputElement).value).toBe(ARN);
   });
 
-  it("warns when the deployment has no AWS credentials", async () => {
-    await openCard(SNS_TILE, teamsCfg(), snsCfg({ credentials_set: false }));
-    expect(await screen.findByText("Credentials not set")).toBeTruthy();
+  it("warns when no keys are set anywhere, with empty unmasked fields", async () => {
+    await openCard(SNS_TILE, teamsCfg(), snsCfg({ credentials_set: false, access_key_set: false, secret_key_set: false, credentials_source: "none" }));
+    expect(await screen.findByText("Keys not set")).toBeTruthy();
+    expect(screen.queryByPlaceholderText(MASK)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Remove saved keys" })).toBeNull();
   });
 
-  it("PUTs the whole config and never echoes credentials_set back", async () => {
+  it("says when a support fallback is supplying keys, without naming it", async () => {
+    const dlg = await openCard(SNS_TILE, teamsCfg(), snsCfg({ access_key_set: false, secret_key_set: false, credentials_source: "fallback" }));
+    const chip = await screen.findByText("Support fallback in use");
+    expect(chip.closest("[title]")?.getAttribute("title")).toMatch(/Save keys here so they are managed in Correlix/);
+    expect(dlg.textContent ?? "").not.toMatch(/AWS_ACCESS_KEY_ID|environment/);
+  });
+
+  it("explains that keys cannot be saved while sealing is off", async () => {
+    await openCard(SNS_TILE, teamsCfg(), snsCfg({ sealing_available: false, access_key_set: false, secret_key_set: false, credentials_source: "none" }));
+    const note = await screen.findByText(/Secret sealing is off/);
+    expect(note.getAttribute("role")).toBe("note");
+    expect(note.textContent).toMatch(/keys cannot be saved/);
+  });
+
+  it("omits every key field from the PUT when nothing was typed (leave blank to keep)", async () => {
     await openCard(SNS_TILE);
     fireEvent.click(await screen.findByRole("button", { name: "Save" }));
     await waitFor(() => expect(api.notifySNSUpdate).toHaveBeenCalled());
     const body = vi.mocked(api.notifySNSUpdate).mock.calls[0][0];
     expect(body).toEqual({ enabled: true, topic_arn: ARN, region: "us-east-1", phone_numbers: "", min_severity: "critical", scope: "all" });
-    expect("credentials_set" in body).toBe(false);
+    for (const k of ["access_key_id", "secret_access_key", "session_token", "clear_credentials", "credentials_set", "access_key_set", "credentials_source"]) {
+      expect(k in body).toBe(false);
+    }
+  });
+
+  it("sends a typed key pair (trimmed), then clears the fields", async () => {
+    await openCard(SNS_TILE);
+    fireEvent.change(keyField(/^Access key ID/), { target: { value: ` ${AK} ` } });
+    fireEvent.change(keyField(/^Secret access key/), { target: { value: SK } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(api.notifySNSUpdate).toHaveBeenCalled());
+    const body = vi.mocked(api.notifySNSUpdate).mock.calls[0][0];
+    expect(body.access_key_id).toBe(AK);
+    expect(body.secret_access_key).toBe(SK);
+    expect("session_token" in body).toBe(false);
+    await waitFor(() => expect(keyField(/^Access key ID/).value).toBe(""));
+    expect(keyField(/^Secret access key/).value).toBe("");
+  });
+
+  it("sends a session token only with its key pair", async () => {
+    await openCard(SNS_TILE);
+    const tok = "t".repeat(120);
+    fireEvent.change(keyField(/^Access key ID/), { target: { value: AK } });
+    fireEvent.change(keyField(/^Secret access key/), { target: { value: SK } });
+    fireEvent.change(keyField(/^Session token/), { target: { value: tok } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(api.notifySNSUpdate).toHaveBeenCalled());
+    expect(vi.mocked(api.notifySNSUpdate).mock.calls[0][0].session_token).toBe(tok);
+  });
+
+  it("refuses half a key pair inline and never PUTs it", async () => {
+    await openCard(SNS_TILE);
+    fireEvent.change(keyField(/^Access key ID/), { target: { value: AK } });
+    expect((await screen.findByRole("alert")).textContent).toMatch(/saved together/);
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await screen.findByText("Fix the highlighted fields first.");
+    expect(api.notifySNSUpdate).not.toHaveBeenCalled();
+  });
+
+  it("removes the saved keys only after confirmation", async () => {
+    await openCard(SNS_TILE);
+    const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+    fireEvent.click(await screen.findByRole("button", { name: "Remove saved keys" }));
+    expect(api.notifySNSUpdate).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Remove saved keys" }));
+    await waitFor(() => expect(api.notifySNSUpdate).toHaveBeenCalled());
+    const body = vi.mocked(api.notifySNSUpdate).mock.calls[0][0];
+    expect(body.clear_credentials).toBe(true);
+    expect("access_key_id" in body).toBe(false);
+    expect(confirm).toHaveBeenCalledTimes(2);
+    expect(await screen.findByText("Saved keys removed.")).toBeTruthy();
   });
 
   it("rejects a malformed topic ARN inline and never PUTs it", async () => {
@@ -196,9 +284,9 @@ describe("SNS channel card", () => {
     await openCard(SNS_TILE);
     fireEvent.click(await screen.findByRole("button", { name: "Send test" }));
     expect(await screen.findByText(/Test sent/)).toBeTruthy();
-    vi.mocked(api.notifySNSTest).mockRejectedValueOnce(new Error("AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY must be set in the deployment environment"));
+    vi.mocked(api.notifySNSTest).mockRejectedValueOnce(new Error("enter and save the AWS access key ID and secret access key first"));
     fireEvent.click(screen.getByRole("button", { name: "Send test" }));
-    expect(await screen.findByText(/Test not sent\. AWS_ACCESS_KEY_ID/)).toBeTruthy();
+    expect(await screen.findByText(/Test not sent\. Enter and save the AWS access key ID/)).toBeTruthy();
   });
 });
 

@@ -34,9 +34,12 @@ const (
 	fieldSlackWebhookURL = "notify.slack.webhook_url"
 	fieldTeamsWebhookURL = "notify.teams.webhook_url"
 	fieldPagerDutyKey    = "notify.pagerduty.routing_key"
-	fieldOIDCSecret      = "oidc.client_secret"    // #nosec G101 -- vault.Vault AAD field-id (a config key name), not a credential value
-	fieldSSOIdPSecret    = "sso_idp.client_secret" // #nosec G101 -- vault.Vault AAD field-id (a config key name), not a credential value
-	fieldLDAPBindPass    = "ldap.bind_password"    // #nosec G101 -- vault.Vault AAD field-id (a config key name), not a credential value
+	fieldSNSAccessKeyID  = "notify.sns.access_key_id"     // #nosec G101 -- vault.Vault AAD field-id (a config key name), not a credential value
+	fieldSNSSecretKey    = "notify.sns.secret_access_key" // #nosec G101 -- vault.Vault AAD field-id (a config key name), not a credential value
+	fieldSNSSessionToken = "notify.sns.session_token"     // #nosec G101 -- vault.Vault AAD field-id (a config key name), not a credential value
+	fieldOIDCSecret      = "oidc.client_secret"           // #nosec G101 -- vault.Vault AAD field-id (a config key name), not a credential value
+	fieldSSOIdPSecret    = "sso_idp.client_secret"        // #nosec G101 -- vault.Vault AAD field-id (a config key name), not a credential value
+	fieldLDAPBindPass    = "ldap.bind_password"           // #nosec G101 -- vault.Vault AAD field-id (a config key name), not a credential value
 	fieldTACACSSecret    = "tacacs.secret"
 	fieldNetboxToken     = "netbox.token"        // #nosec G101 -- vault.Vault AAD field-id (a config key name), not a credential value
 	fieldDiscoveryComm   = "discovery.community" // #nosec G101 -- vault.Vault AAD field-id (a config key name), not a credential value
@@ -71,10 +74,12 @@ func openFn(v *vault.Vault) secretXform {
 
 // mapNotify transforms the notify config's reversible secret fields (platform DEK).
 //
-// G10 added Teams. SNS has no entry ON PURPOSE: its AWS keys are never written
-// to the config file at all (they stay in the process environment), so there is
-// no at-rest secret of its own to seal. The topic ARN / phone numbers it does
-// store are destinations, not credentials.
+// G10 added Teams. SNS joined on 2026-12-08 (owner rule 2026-12-07: a customer
+// never puts a key in .env): its AWS access key ID, secret access key and
+// session token are now set in the UI and sealed here. All three are sealed —
+// the access key ID is not secret on its own, but it names the IAM principal and
+// is half of the pair, so it gets the same custody. The topic ARN / phone
+// numbers are destinations, not credentials.
 func mapNotify(c notify.ChannelConfig, f secretXform) (notify.ChannelConfig, error) {
 	var e error
 	if c.SMTP.Pass, e = f("", fieldSMTPPass, c.SMTP.Pass); e != nil {
@@ -93,6 +98,15 @@ func mapNotify(c notify.ChannelConfig, f secretXform) (notify.ChannelConfig, err
 		return c, e
 	}
 	if c.PagerDuty.RoutingKey, e = f("", fieldPagerDutyKey, c.PagerDuty.RoutingKey); e != nil {
+		return c, e
+	}
+	if c.SNS.AccessKeyID, e = f("", fieldSNSAccessKeyID, c.SNS.AccessKeyID); e != nil {
+		return c, e
+	}
+	if c.SNS.SecretAccessKey, e = f("", fieldSNSSecretKey, c.SNS.SecretAccessKey); e != nil {
+		return c, e
+	}
+	if c.SNS.SessionToken, e = f("", fieldSNSSessionToken, c.SNS.SessionToken); e != nil {
 		return c, e
 	}
 	return c, nil

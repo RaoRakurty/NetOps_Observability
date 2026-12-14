@@ -26,21 +26,20 @@ import (
 // Go stdlib. That keeps the scaffold dependency-free; switch to the
 // official aws-sdk-go-v2 if you want STS, IMDS, profile loading, etc.
 //
-// The DESTINATION (region / phone numbers / topic ARN) is admin-managed config
-// (notify_config.go, SNSConfig). The CREDENTIAL is not: the access key and
-// secret key come from the process environment
-//
-//	AWS_ACCESS_KEY_ID
-//	AWS_SECRET_ACCESS_KEY
-//
-// and are handed to NewSNS by the builder. They are never persisted in the
-// channel config, never returned by the admin API, and never logged (§8).
+// The DESTINATION (region / phone numbers / topic ARN) and the CREDENTIAL (access
+// key ID, secret access key, optional session token) are both admin-managed
+// (notify_config.go, SNSConfig): the credential is write-only and sealed at
+// rest, and the caller resolves it before handing it to NewSNS. This type
+// never logs it and never puts it in an error (§8).
 type SNS struct {
 	accessKey string
 	secretKey string
-	region    string
-	numbers   []string
-	topicARN  string
+	// sessionToken is set only for temporary (STS) credentials; it is sent as
+	// X-Amz-Security-Token and covered by the signature.
+	sessionToken string
+	region       string
+	numbers      []string
+	topicARN     string
 	// endpoint is the SNS base URL. Defaulted from the region in NewSNS and
 	// overridable ONLY through WithEndpoint, which tests use to point at a
 	// local fake. Kept as a field rather than a package var so there is no
@@ -81,6 +80,14 @@ func snsEndpointFor(region string) string {
 func (s *SNS) WithEndpoint(u string) *SNS {
 	cp := *s
 	cp.endpoint = u
+	return &cp
+}
+
+// WithSessionToken returns a copy that signs with a temporary credential's
+// session token. Empty leaves the sender on a long-term key pair.
+func (s *SNS) WithSessionToken(tok string) *SNS {
+	cp := *s
+	cp.sessionToken = strings.TrimSpace(tok)
 	return &cp
 }
 
@@ -130,7 +137,7 @@ func (s *SNS) publish(message, destKey, destVal string) error {
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded; charset=utf-8")
 
-	if err := signSigV4(req, []byte(bodyStr), s.accessKey, s.secretKey, s.region, "sns", time.Now().UTC()); err != nil {
+	if err := signSigV4(req, []byte(bodyStr), s.accessKey, s.secretKey, s.sessionToken, s.region, "sns", time.Now().UTC()); err != nil {
 		return err
 	}
 
@@ -144,14 +151,30 @@ func (s *SNS) publish(message, destKey, destVal string) error {
 		// bounded prefix. A hostile or broken endpoint must not be able to grow
 		// an error message without limit.
 		b, _ := io.ReadAll(io.LimitReader(resp.Body, errBodyMaxBytes)) // best-effort: diagnostic snippet; a read error just leaves it empty
-		return fmt.Errorf("sns %d: %s", resp.StatusCode, string(b))
+		return fmt.Errorf("sns %d: %s", resp.StatusCode, s.redact(string(b)))
 	}
 	return nil
 }
 
+// redact removes the credential from provider text before it becomes an error.
+// AWS's SignatureDoesNotMatch body can echo the canonical request, which carries
+// every signed header — including X-Amz-Security-Token — and the error reaches
+// logs and the admin's test-send result. §8: no credential in any response/log.
+func (s *SNS) redact(msg string) string {
+	for _, v := range []string{s.sessionToken, s.secretKey, s.accessKey} {
+		if v != "" {
+			msg = strings.ReplaceAll(msg, v, "[redacted]")
+		}
+	}
+	return msg
+}
+
 // ---- AWS SigV4 -------------------------------------------------------------
 
-func signSigV4(req *http.Request, body []byte, accessKey, secretKey, region, service string, t time.Time) error {
+// signSigV4 signs req in place. sessionToken is optional: when set (temporary
+// STS credentials) it is sent as X-Amz-Security-Token and included in the
+// signed headers, as AWS requires for a temporary key pair.
+func signSigV4(req *http.Request, body []byte, accessKey, secretKey, sessionToken, region, service string, t time.Time) error {
 	amzDate := t.Format("20060102T150405Z")
 	shortDate := t.Format("20060102")
 
@@ -170,6 +193,10 @@ func signSigV4(req *http.Request, body []byte, accessKey, secretKey, region, ser
 		{"host", strings.TrimSpace(req.Host)},
 		{"x-amz-content-sha256", payloadHash},
 		{"x-amz-date", amzDate},
+	}
+	if sessionToken != "" {
+		req.Header.Set("X-Amz-Security-Token", sessionToken)
+		headers = append(headers, hpair{"x-amz-security-token", sessionToken})
 	}
 	sort.Slice(headers, func(i, j int) bool { return headers[i].k < headers[j].k })
 

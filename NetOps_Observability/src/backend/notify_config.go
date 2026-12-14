@@ -61,6 +61,13 @@ import (
 // api reseeds from env on the next start.
 var errNotifyConfigUnreadable = errors.New("the stored notification config could not be read at start-up, so saves are refused until it is repaired or removed")
 
+// errNotifySealingDormant refuses to store a NEW credential while the platform
+// vault is dormant (no SEAL_PROVIDER): a dormant vault passes values through,
+// so the key would land on disk in the clear. Applies to the credentials added
+// under the 2026-12-07 owner rule (SNS AWS keys); the older channel secrets keep
+// their existing behaviour. Clearing a stored credential is always allowed.
+var errNotifySealingDormant = errors.New("secret sealing is off on this platform, so the AWS keys cannot be stored safely; turn sealing on by enabling TLS (the installer's default), then save the keys again")
+
 type notifyConfigStore struct {
 	mu   sync.RWMutex
 	path string
@@ -268,9 +275,11 @@ func (s *notifyConfigStore) migrateTeamsFromEnv() bool {
 }
 
 // migrateSNSFromEnv seeds SNS from SNS_TOPIC_ARN / SNS_PHONE_NUMBERS /
-// AWS_REGION / FEATURE_SNS_NOTIFICATIONS. The AWS KEYS ARE NOT MIGRATED — they
-// stay in the environment by design (notify.SNSConfig), so nothing secret is
-// copied into the config file.
+// AWS_REGION / FEATURE_SNS_NOTIFICATIONS. The AWS KEYS ARE NOT MIGRATED: keys
+// are entered in the UI, where they are sealed, and a boot-time copy from env
+// would store them without the operator's act (and in the clear while sealing
+// is dormant). An env key pair keeps working as the hidden break-glass
+// fallback (snsCredentialsFor) until a pair is saved in the UI.
 func (s *notifyConfigStore) migrateSNSFromEnv() bool {
 	if s.cfg.IsEnvSeeded("sns") {
 		return false
@@ -303,9 +312,12 @@ func (s *notifyConfigStore) migrateSNSFromEnv() bool {
 		logError("notify.config", "SNS env wiring is not a usable configuration — SNS not migrated", errf(err))
 		return false
 	}
+	// A key pair already saved in the UI (with no destination yet) is the
+	// operator's, not the env's: carry it across untouched.
+	in.AccessKeyID, in.SecretAccessKey, in.SessionToken = s.cfg.SNS.AccessKeyID, s.cfg.SNS.SecretAccessKey, s.cfg.SNS.SessionToken
 	s.cfg.SNS = in
 	s.cfg.MarkEnvSeeded("sns")
-	logWarn("notify.config", "migrated Amazon SNS from the deprecated SNS_*/FEATURE_SNS_NOTIFICATIONS env wiring into managed notification channels — the destination is now managed in Settings → Notification channels (AWS credentials stay in the environment)", map[string]any{
+	logWarn("notify.config", "migrated Amazon SNS from the deprecated SNS_*/FEATURE_SNS_NOTIFICATIONS env wiring into managed notification channels — manage the destination and the AWS access keys in Platform → Notifications → Amazon SNS", map[string]any{
 		"channel": "sns", "enabled": in.Enabled, "region": in.Region,
 		"min_severity": in.MinSeverity, "scope": in.Scope,
 	})
@@ -403,23 +415,53 @@ func (s *notifyConfigStore) apply() {
 	} else {
 		s.srv.notifier.Remove("teams")
 	}
-	// SNS (G10). Credentials come from the TRUSTED process environment, never
-	// from the stored config: without them there is no channel to register.
-	if ak, sk := os.Getenv("AWS_ACCESS_KEY_ID"), os.Getenv("AWS_SECRET_ACCESS_KEY"); s.cfg.SNS.Enabled &&
-		ak != "" && sk != "" && (s.cfg.SNS.TopicARN != "" || s.cfg.SNS.PhoneNumbers != "") {
-		s.srv.notifier.Replace(notify.BuildSNSChannel(s.cfg.SNS, ak, sk))
+	// SNS (G10). The key pair saved in the UI signs; the env pair only when none
+	// is saved (snsCredentialsFor). Without either there is no channel.
+	if cred, _ := snsCredentialsFor(s.cfg.SNS); s.cfg.SNS.Enabled && cred.Usable() &&
+		(s.cfg.SNS.TopicARN != "" || s.cfg.SNS.PhoneNumbers != "") {
+		s.srv.notifier.Replace(notify.BuildSNSChannel(s.cfg.SNS, cred))
 	} else {
 		s.srv.notifier.Remove("sns")
 	}
 }
 
-// snsCredentials reads the AWS credential pair from the process environment —
-// the ONE place the SNS credential is sourced. Returns false when either half
-// is missing, so callers refuse rather than sign with a partial credential.
-func snsCredentials() (accessKey, secretKey string, ok bool) {
-	accessKey = strings.TrimSpace(os.Getenv("AWS_ACCESS_KEY_ID"))
-	secretKey = strings.TrimSpace(os.Getenv("AWS_SECRET_ACCESS_KEY"))
-	return accessKey, secretKey, accessKey != "" && secretKey != ""
+// SNS credential sources, as the API reports them (never the value).
+const (
+	snsCredSourceSaved    = "saved"    // entered in Platform → Notifications, sealed at rest
+	snsCredSourceFallback = "fallback" // hidden support break-glass (process environment)
+	snsCredSourceNone     = "none"
+)
+
+// snsCredentialsFor resolves the credential the SNS sender signs with — the ONE
+// place it is sourced:
+//
+//  1. the key pair saved in the product (c.AccessKeyID / c.SecretAccessKey /
+//     c.SessionToken, sealed at rest) — the customer path;
+//  2. only when NO pair is saved: AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY /
+//     AWS_SESSION_TOKEN from the process environment, a hidden TAC
+//     break-glass. It is never documented or offered to customers (owner
+//     rule 2026-12-07). The cloud-connector broker identity (cloudconn) reads
+//     the same names on its own; nothing here changes what it sees.
+//
+// A partial pair from either source is not usable: the caller refuses rather
+// than sign with a blank half, and a partial saved pair does NOT fall through
+// to env (it cannot exist — the PUT replaces the pair as a unit).
+func snsCredentialsFor(c notify.SNSConfig) (notify.AWSCredentials, string) {
+	if saved := c.StoredCredentials(); saved.AccessKeyID != "" || saved.SecretAccessKey != "" {
+		if saved.Usable() {
+			return saved, snsCredSourceSaved
+		}
+		return notify.AWSCredentials{}, snsCredSourceNone
+	}
+	env := notify.AWSCredentials{
+		AccessKeyID:     strings.TrimSpace(os.Getenv("AWS_ACCESS_KEY_ID")),
+		SecretAccessKey: strings.TrimSpace(os.Getenv("AWS_SECRET_ACCESS_KEY")),
+		SessionToken:    strings.TrimSpace(os.Getenv("AWS_SESSION_TOKEN")),
+	}
+	if env.Usable() {
+		return env, snsCredSourceFallback
+	}
+	return notify.AWSCredentials{}, snsCredSourceNone
 }
 
 // smtpProvider / twilioProvider / snsProvider hand the platform owner's
@@ -444,14 +486,29 @@ func (s *notifyConfigStore) twilioProvider() (notify.TwilioConfig, bool) {
 	return s.cfg.Twilio, true
 }
 
-func (s *notifyConfigStore) snsProvider() (notify.SNSConfig, string, string, bool) {
+func (s *notifyConfigStore) snsProvider() (notify.SNSConfig, notify.AWSCredentials, bool) {
 	if s == nil {
-		return notify.SNSConfig{}, "", "", false
+		return notify.SNSConfig{}, notify.AWSCredentials{}, false
 	}
-	ak, sk, ok := snsCredentials()
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return s.cfg.SNS, ak, sk, ok
+	cred, _ := snsCredentialsFor(s.cfg.SNS)
+	return s.cfg.SNS, cred, cred.Usable()
+}
+
+// snsReady is the integration-posture answer for GET /api/credentials: a usable
+// AWS key pair and a region to send to. It replaced a check that read only the
+// environment, so a pair saved in the UI now counts. A boolean, never a value.
+func (s *notifyConfigStore) snsReady() bool {
+	if s == nil {
+		return false
+	}
+	c, cred, ok := s.snsProvider()
+	region := strings.TrimSpace(c.Region)
+	if region == "" {
+		region = notify.SNSRegionFromARN(c.TopicARN)
+	}
+	return ok && cred.Usable() && region != ""
 }
 
 func (s *notifyConfigStore) emailSenderTo(recipients []string) (*notify.Email, bool) {
@@ -511,7 +568,14 @@ func handleChannelConfig[T any](s *server, w http.ResponseWriter, r *http.Reques
 		}
 		if preValidate != nil {
 			if err := preValidate(in); err != nil {
-				writeError(w, http.StatusBadRequest, err)
+				status := http.StatusBadRequest
+				if errors.Is(err, errNotifySealingDormant) {
+					// Not the caller's input: the platform cannot hold a
+					// secret safely right now (same 503 the device-login
+					// store answers with).
+					status = http.StatusServiceUnavailable
+				}
+				writeError(w, status, err)
 				return
 			}
 		}
@@ -906,33 +970,80 @@ type publicSNS struct {
 	PhoneNumbers string `json:"phone_numbers"`
 	MinSeverity  string `json:"min_severity"`
 	Scope        string `json:"scope"`
-	// CredentialsSet reports whether the deployment's AWS credential pair is
-	// present in the environment. It is the ONLY thing the API ever says about
-	// the credential — the keys are not stored here and are never returned.
-	CredentialsSet bool `json:"credentials_set"`
+	// The credential, as booleans only — never a value, on GET, on PUT, or in
+	// any error. *_set describe the key pair SAVED in the product.
+	AccessKeySet    bool `json:"access_key_set"`
+	SecretKeySet    bool `json:"secret_key_set"`
+	SessionTokenSet bool `json:"session_token_set"`
+	// CredentialsSet is whether the sender has a usable key pair from ANY source
+	// (saved, or the hidden support fallback); CredentialsSource says which:
+	// "saved" | "fallback" | "none".
+	CredentialsSet    bool   `json:"credentials_set"`
+	CredentialsSource string `json:"credentials_source"`
+	// SealingAvailable tells the form whether keys can be saved at all: with the
+	// vault dormant a credential PUT is refused (errNotifySealingDormant).
+	SealingAvailable bool `json:"sealing_available"`
 }
 
 func (s *notifyConfigStore) publicSNS() publicSNS {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	c := s.cfg.SNS
-	_, _, credsOK := snsCredentials()
+	cred, source := snsCredentialsFor(c)
 	return publicSNS{
 		Enabled: c.Enabled, TopicARN: c.TopicARN, Region: c.Region,
 		PhoneNumbers: c.PhoneNumbers, MinSeverity: c.MinSeverity,
-		Scope: notify.NormalizeSNSScope(c.Scope), CredentialsSet: credsOK,
+		Scope:        notify.NormalizeSNSScope(c.Scope),
+		AccessKeySet: c.AccessKeyID != "", SecretKeySet: c.SecretAccessKey != "", SessionTokenSet: c.SessionToken != "",
+		CredentialsSet: cred.Usable(), CredentialsSource: source,
+		SealingAvailable: s.vault().Sealed(),
 	}
+}
+
+// snsConfigInput is the SNS PUT body: the channel config (whose credential
+// fields are write-only) plus ClearCredentials, an explicit request to delete
+// the saved key pair. ClearCredentials is an ACTION, never stored.
+type snsConfigInput struct {
+	notify.SNSConfig
+	ClearCredentials bool `json:"clear_credentials,omitempty"`
 }
 
 func (s *server) handleSNSConfig(w http.ResponseWriter, r *http.Request) {
 	handleChannelConfig(s, w, r,
 		func() any { return s.notifyCfg.publicSNS() },
-		func(in notify.SNSConfig) string { return in.MinSeverity },
-		notify.ValidateSNSConfig,
-		func(in notify.SNSConfig, cur notify.ChannelConfig) notify.SNSConfig {
-			// SNS carries no write-only secret of its own (the AWS keys live in
-			// the environment), so there is nothing to preserve here — only
-			// defaults to fill in.
+		func(in snsConfigInput) string { return in.MinSeverity },
+		func(in snsConfigInput) error {
+			if err := notify.ValidateSNSConfig(in.SNSConfig); err != nil {
+				return err
+			}
+			if in.ClearCredentials && in.HasCredentialInput() {
+				return errors.New("either enter new AWS keys or remove the saved ones, not both")
+			}
+			if err := notify.ValidateSNSCredentialInput(in.AccessKeyID, in.SecretAccessKey, in.SessionToken); err != nil {
+				return err
+			}
+			// A new key must never reach disk in the clear: a dormant vault
+			// passes values through, so refuse rather than store plaintext.
+			// (Clearing is always allowed — removing a key is safe.)
+			if in.HasCredentialInput() && !s.vault.Sealed() {
+				return errNotifySealingDormant
+			}
+			return nil
+		},
+		func(in snsConfigInput, cur notify.ChannelConfig) snsConfigInput {
+			switch {
+			case in.ClearCredentials:
+				in.AccessKeyID, in.SecretAccessKey, in.SessionToken = "", "", ""
+			case !in.HasCredentialInput():
+				// Write-only preservation: an omitted credential keeps the stored one.
+				in.AccessKeyID, in.SecretAccessKey, in.SessionToken = cur.SNS.AccessKeyID, cur.SNS.SecretAccessKey, cur.SNS.SessionToken
+			default:
+				// A new pair (validated as a unit); the session token belongs to it,
+				// so an omitted token here means "this pair has none".
+				in.AccessKeyID = strings.TrimSpace(in.AccessKeyID)
+				in.SecretAccessKey = strings.TrimSpace(in.SecretAccessKey)
+				in.SessionToken = strings.TrimSpace(in.SessionToken)
+			}
 			if in.Region == "" {
 				in.Region = notify.SNSRegionFromARN(in.TopicARN)
 			}
@@ -942,7 +1053,22 @@ func (s *server) handleSNSConfig(w http.ResponseWriter, r *http.Request) {
 			in.Scope = notify.NormalizeSNSScope(in.Scope)
 			return in
 		},
-		func(cfg *notify.ChannelConfig, in notify.SNSConfig) { cfg.SNS = in })
+		func(cfg *notify.ChannelConfig, in snsConfigInput) {
+			changed := cfg.SNS.AccessKeyID != in.AccessKeyID || cfg.SNS.SecretAccessKey != in.SecretAccessKey ||
+				cfg.SNS.SessionToken != in.SessionToken
+			cfg.SNS = in.SNSConfig
+			if changed {
+				// §10: a credential change is observable — WHAT happened, never
+				// the value. (The audit trail records the PUT by path + status.)
+				action := "saved"
+				if in.AccessKeyID == "" {
+					action = "removed"
+				}
+				logInfo("notify.config", "Amazon SNS AWS access keys "+action, map[string]any{
+					"channel": "sns", "action": action, "session_token_set": in.SessionToken != "",
+				})
+			}
+		})
 }
 
 func (s *server) handleSNSTest(w http.ResponseWriter, r *http.Request) {
@@ -956,9 +1082,9 @@ func (s *server) handleSNSTest(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, errors.New("configure a topic ARN or phone numbers first"))
 		return
 	}
-	ak, sk, ok := snsCredentials()
-	if !ok {
-		writeError(w, http.StatusBadRequest, errors.New("AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY must be set in the deployment environment"))
+	cred, _ := snsCredentialsFor(c)
+	if !cred.Usable() {
+		writeError(w, http.StatusBadRequest, errors.New("enter and save the AWS access key ID and secret access key first"))
 		return
 	}
 	// The test send is explicit, so it bypasses the severity gate — but NOT the
@@ -968,7 +1094,7 @@ func (s *server) handleSNSTest(w http.ResponseWriter, r *http.Request) {
 	ch := notify.BuildSNSChannel(notify.SNSConfig{
 		TopicARN: c.TopicARN, Region: c.Region, PhoneNumbers: c.PhoneNumbers,
 		MinSeverity: c.MinSeverity, Scope: "all",
-	}, ak, sk).(interface{ Unguarded() notify.Channel }).Unguarded()
+	}, cred).(interface{ Unguarded() notify.Channel }).Unguarded()
 	if err := ch.Send(testAlert()); err != nil {
 		writeError(w, http.StatusBadGateway, egressAnnotated(err))
 		return
