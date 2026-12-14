@@ -9,7 +9,7 @@ sidebar_position: 40
 
 # Built-in alert rules
 
-Correlix ships 203 alert rules and evaluates them continuously against the metric store. They are defined in `src/config/rules.yaml` (device and interface conditions) and `src/config/rules-scale-slo.yaml` (platform self-health). Edit either file and restart `vmalert` to change them.
+Correlix ships 204 alert rules and evaluates them continuously against the metric store. They are defined in `src/config/rules.yaml` (device and interface conditions) and `src/config/rules-scale-slo.yaml` (platform self-health). Edit either file and restart `vmalert` to change them.
 
 ## Delivery tiers
 
@@ -166,6 +166,7 @@ These are the conditions that wake somebody up. Each one means telemetry is bein
 | `OpenSearchRejectionRatioHigh` | critical | storage | OpenSearch is rejecting &#123;&#123; $value \| humanizePercentage &#125;&#125; of all documents (&gt;0.1%) |
 | `VectorEventsDiscarded` | critical | ingest | Vector discarded &#123;&#123; $value &#125;&#125; events UNINTENTIONALLY at &#123;&#123; $labels.component_id &#125;&#125; (&#123;&#123; $labels.instance &#125;&#125;) |
 | `VectorComponentErrors` | warning | ingest | Vector &#123;&#123; $labels.component_id &#125;&#125; error_type=&#123;&#123; $labels.error_type &#125;&#125; (&#123;&#123; $value &#125;&#125; in 15m) |
+| `DataRulesNotApplied` | critical | ingest | &#123;&#123; $labels.instance &#125;&#125; refused its new configuration: saved processors are not being applied |
 | `OpenSearchFloodStageBlock` | critical | storage | OpenSearch is at FLOOD STAGE — every index is read-only-allow-delete and every bulk write is being refused |
 | `VectorSinkBufferFilling` | critical | ingest | Vector sink &#123;&#123; $labels.component_id &#125;&#125; has been over 80% buffered for 10m — its store is not accepting writes |
 | `VectorOpenSearchRetryStorm` | critical | ingest | Vector sink &#123;&#123; $labels.component_id &#125;&#125; has been issuing bulk requests for 10m and delivering NOTHING — it is stuck retrying |

@@ -178,6 +178,11 @@ func (s *server) withAudit(next http.Handler) http.Handler {
 		if r.URL.Path == "/api/logs/search" && rec.status < http.StatusBadRequest {
 			return
 		}
+		// A reveal's own record names the value and the reason; a second row
+		// without them reads as a reveal nobody justified.
+		if r.URL.Path == unsealRoutePath && recorded {
+			return
+		}
 		// Don't recurse on reads of the trail itself. Taking a copy of it away is
 		// a download like any other, and is recorded.
 		if method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/api/audit") {

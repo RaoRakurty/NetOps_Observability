@@ -276,6 +276,7 @@ const sidebars = {
         'administration/system-settings',
         'administration/processors',
         'administration/sensitive-data-access',
+        'administration/sensitive-data-test-results',
         'administration/telemetry-coverage',
         'administration/network-context',
         'administration/iris-runbooks',
