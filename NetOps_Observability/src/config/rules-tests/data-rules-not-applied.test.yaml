@@ -3,7 +3,7 @@
 #
 # DataRulesNotApplied: the router refused a configuration and runs the old one.
 rule_files:
-  - ../rules.yaml
+  - /etc/prometheus/rules.yaml
 evaluation_interval: 1m
 tests:
   # First refusal ever: the series does not exist before it.
