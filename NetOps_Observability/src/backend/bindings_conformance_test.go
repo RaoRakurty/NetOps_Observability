@@ -5,6 +5,7 @@ package backend
 
 import (
 	"netops/backend/internal/users"
+	"reflect"
 	"testing"
 	"time"
 )
@@ -165,5 +166,44 @@ func TestBindingExpiry(t *testing.T) {
 	live := RoleBinding{NotBefore: &past, ExpiresAt: &future}
 	if !live.Active(now) {
 		t.Error("in-window binding should be active")
+	}
+}
+
+// A grant somebody made survives a restart, a directory sign-in and a change of
+// the person's own role. It is revoked through the API, or it expires.
+func TestAGrantSurvivesTheMirrorSync(t *testing.T) {
+	s := newPBACTestServer(t)
+	seed := seedOrgTenants(t, s)
+	u, err := s.users.CreateFull(User{Username: "sre", Role: RoleOperator, TenantID: seed.acmeProd}, "Passw0rd!2345")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.backfillBindings()
+	for _, b := range []RoleBinding{
+		{PrincipalID: u.ID, RoleID: RoleReadOnly, ScopeID: scopeTenant(seed.globex), GrantedBy: "admin"},
+		{PrincipalID: u.ID, RoleID: RoleOperator, ScopeID: scopeTenant(seed.acmeDev), Effect: EffectDeny, GrantedBy: "admin"},
+		{PrincipalID: u.ID, RoleID: RoleSuperAdmin, ScopeID: scopeTenant(seed.acmeProd), GrantedBy: "elev",
+			Condition: map[string]any{ConditionElevation: true}},
+	} {
+		if _, err := s.bindings.Add(b); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s.backfillBindings() // a restart
+	u.Role = RoleAuditor
+	if err := s.syncUserBinding(u); err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, b := range s.bindings.ListByPrincipal(u.ID) {
+		got[b.ScopeID+" "+b.Effect] = b.RoleID
+	}
+	want := map[string]string{
+		scopeTenant(seed.acmeProd) + " allow": RoleAuditor, // the mirror, with the new role only
+		scopeTenant(seed.globex) + " allow":   RoleReadOnly,
+		scopeTenant(seed.acmeDev) + " deny":   RoleOperator,
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("bindings = %v, want %v", got, want)
 	}
 }
