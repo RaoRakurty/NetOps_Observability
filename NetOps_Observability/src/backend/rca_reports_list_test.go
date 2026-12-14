@@ -141,6 +141,17 @@ func libFakeCH(t *testing.T, prefilter map[string][]string, objs map[string]libF
 				n = repeat[0]
 			}
 			rows([]map[string]any{{"repeat_count": fmt.Sprint(n)}})
+		case strings.Contains(sql, "FROM netops.corr_signals AS s"):
+			// Recoveries after the window: the app and the peer of acme's cases, answered
+			// for acme's scope only (the row policies would return nothing to another).
+			if scope != "acme" || !strings.Contains(sql, "tenant_id = 'acme'") {
+				empty()
+				return
+			}
+			rows([]map[string]any{
+				{"kind": "app_error_rate_high_clear", "modality_class": "passive_flow", "entity_type": "app", "entity_id": "portal", "severity": "info", "seen_at": "2026-07-12 18:35:00"},
+				{"kind": "bgp_adjacency_change_clear", "modality_class": "control_plane", "entity_type": "device", "entity_id": "wan-r2", "severity": "info", "seen_at": "2026-07-12 18:34:00"},
+			})
 		case strings.Contains(sql, "FROM netops.corr_current"):
 			var out []map[string]any
 			for _, id := range prefilter[scope] {
@@ -387,5 +398,31 @@ func TestRcaLibraryRepeatOffenderPromotes(t *testing.T) {
 	s.handleRcaReportsLibrary(w, req(http.MethodGet, "/api/correlations/rca-reports", "", acme()))
 	if reports, _, _ := libResponse(t, w); len(reports) != 0 {
 		t.Fatalf("2 of 3 must not promote: %+v", reports)
+	}
+}
+
+// The report reads the recovery that comes after the case window, at the caller's own
+// tenant scope: acme's case recovers, globex's identical case must not borrow it (§3a).
+func TestRcaReportReadsRecoveryAfterTheWindowPerTenant(t *testing.T) {
+	scopes := libFakeCH(t, nil, libObjs())
+	s := promoServer(t)
+	read := func(id string, c jwtClaims) rca.Report {
+		t.Helper()
+		rep, status, err := s.buildRcaReportForIDAt(req(http.MethodGet, "/api/correlations/"+id+"/rca-report", "", c), c, id, 0, s.reportNow())
+		if err != nil || status != http.StatusOK {
+			t.Fatalf("%s: status %d err %v", id, status, err)
+		}
+		return rep
+	}
+	if rep := read(libAutoID, acme()); rep.Times.RecoveredAt != "2026-07-12 18:35:00 UTC" {
+		t.Fatalf("recovered_at = %q (%s: %s)", rep.Times.RecoveredAt, rep.States.Recovery, rep.States.RecoveryBasis)
+	}
+	if rep := read(libGlobexOwnID, globex()); rep.Times.RecoveredAt != "" {
+		t.Fatalf("another tenant's recovery was used: %q", rep.Times.RecoveredAt)
+	}
+	for _, sc := range *scopes {
+		if sc != "acme" && sc != "globex" {
+			t.Errorf("a read ran at scope %q", sc)
+		}
 	}
 }

@@ -1065,6 +1065,8 @@ func buildDecision(analysis, incident, recoveryState, impact, monitoring string,
 			d.Reason = "The condition has recovered. The case is held in a monitoring window; it reopens on recurrence and closes clean otherwise."
 		case "not_applicable":
 			d.Reason = "This case was merged into another; lifecycle and monitoring continue on the surviving case."
+		case "partial":
+			d.Reason = "The condition is no longer observed, but only some of its faults were seen to recover. The case reopens on recurrence."
 		case "component_only", "failed_validation":
 			d.Reason = "The condition is no longer observed, but recovery is not confirmed end-to-end — recovery evidence did not cover every participating scope. The case reopens on recurrence."
 		default: // inferred | not_observed — no recovery evidence: never claim recovery
@@ -1549,7 +1551,20 @@ func buildManagementSummary(problemNoun string, scope rcaReportScope, times rcaR
 	addP(fmt.Sprintf("At %s, %s detected a condition of “%s” affecting %s.", when, src, orDefault(problemNoun, "telemetry anomaly"), subject))
 	// still happening / duration. Component vs service recovery are stated
 	// SEPARATELY (P1.2): a conflicting timeline is explained, never averaged.
+	partial := ""
+	if !times.RecoveredCaptured {
+		if ra.Service.State == "partial" {
+			partial = ra.Service.Basis
+		} else if ra.Component.State == "partial" && ra.Service.State != "failed_validation" {
+			partial = ra.Component.Basis
+		}
+	}
 	switch {
+	case partial != "":
+		addP(partial)
+		if incident == "active" && times.DurationBasis == "elapsed_still_active" && times.DurationMS > 0 {
+			addP(fmt.Sprintf("The condition is ongoing (%s elapsed).", FmtDur(time.Duration(times.DurationMS)*time.Millisecond)))
+		}
 	case ra.ResidualAfterComponent && times.ComponentRecoveredAt != "" && !times.RecoveredCaptured && ra.servicePresent:
 		addP(fmt.Sprintf("A component recovered at %s, but end-to-end service checks continued failing through %s — the incident entered residual degradation rather than full recovery, and service recovery is not confirmed.",
 			times.ComponentRecoveredAt, orDefault(times.LastAnomalous, "the end of the window")))
