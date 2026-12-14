@@ -374,7 +374,7 @@ func TestCollectStopsWhenTheLoginIsRefused(t *testing.T) {
 	if n := len(f.commands()); n != 1 || len(capt.Commands) != 1 || capt.Commands[0].Err == "" {
 		t.Errorf("%d sign-ins, %d recorded", n, len(capt.Commands))
 	}
-	if !strings.Contains(capt.Stopped, "rejected the login") {
+	if !strings.Contains(capt.Stopped, "did not accept the login") {
 		t.Errorf("stopped = %q", capt.Stopped)
 	}
 	// A login that was withdrawn meanwhile ends it too, with its own reason.

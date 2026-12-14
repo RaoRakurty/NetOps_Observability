@@ -446,17 +446,23 @@ func (s *server) askSignIn(who devicelogin.Who, device string) devicessh.AskFunc
 		if err != nil {
 			return "", nil, err
 		}
+		released := false
+		defer func() {
+			if !released {
+				done()
+			}
+		}()
 		if fingerprint == "" || s.confirmedKey(who.Tenant, device) != fingerprint {
-			done()
 			return "", nil, devicessh.ErrKeyNotConfirmed
 		}
+		released = true
 		return pw, func(err error) {
 			defer done()
 			switch {
 			case err == nil:
-				s.heldLogins.Accepted(who)
+				s.heldLogins.Accepted(who, device)
 			case devicessh.LoginRefused(err):
-				s.heldLogins.Refused(who, device)
+				s.heldLogins.Refused(who, device, devicessh.SignInResult(err) == devicessh.SignInRefused)
 			}
 		}, nil
 	}
@@ -544,9 +550,10 @@ func (s *server) deviceLoginAnswered(who devicelogin.Who, device string, l devic
 	case err == nil && source == pcap.LoginTyped && who.Kind == devicelogin.KindTyped:
 		s.heldLogins.Hold(who, l)
 	case err == nil && held:
-		s.heldLogins.Accepted(who)
+		s.heldLogins.Accepted(who, device)
 	case held && (errors.Is(err, pcap.ErrLoginRefused) || devicessh.LoginRefused(err)):
-		s.heldLogins.Refused(who, device)
+		said := errors.Is(err, pcap.ErrLoginRefused) || devicessh.SignInResult(err) == devicessh.SignInRefused
+		s.heldLogins.Refused(who, device, said)
 	}
 }
 

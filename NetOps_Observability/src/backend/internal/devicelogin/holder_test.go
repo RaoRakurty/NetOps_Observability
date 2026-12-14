@@ -93,7 +93,7 @@ func TestALoginIsDroppedAndZeroed(t *testing.T) {
 		"the session ended":  func(h *Holder, w *world) { w.dead["s1"] = true; h.Use(anna, "sw1") },
 		"the sweep":          func(h *Holder, w *world) { w.dead["s1"] = true; h.Sweep() },
 		"twelve hours":       func(h *Holder, w *world) { w.at = w.at.Add(maxHold + time.Second); h.Username(anna, "sw1") },
-		"two devices refuse": func(h *Holder, _ *world) { h.Refused(anna, "sw1"); h.Refused(anna, "sw2") },
+		"two devices refuse": func(h *Holder, _ *world) { h.Refused(anna, "sw1", true); h.Refused(anna, "sw2", true) },
 		"a newer login":      func(h *Holder, _ *world) { h.Hold(anna, Login{Username: "anna", Password: "new"}) },
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -114,16 +114,16 @@ func TestALoginIsDroppedAndZeroed(t *testing.T) {
 func TestARefusalStopsThatDeviceOnly(t *testing.T) {
 	h, _ := newHolder(t)
 	h.Hold(anna, secret)
-	h.Refused(anna, "sw1")
-	h.Refused(anna, "sw1") // the same device again is not a second device
+	h.Refused(anna, "sw1", true)
+	h.Refused(anna, "sw1", true) // the same device again is not a second device
 	if _, ok := h.Use(anna, "sw1"); ok {
 		t.Error("the login was offered again to the device that rejected it")
 	}
 	if _, ok := h.Use(anna, "sw2"); !ok {
 		t.Fatal("one device's refusal dropped the login everywhere")
 	}
-	h.Accepted(anna)
-	h.Refused(anna, "sw3")
+	h.Accepted(anna, "sw0")
+	h.Refused(anna, "sw3", true)
 	if _, ok := h.Use(anna, "sw2"); !ok {
 		t.Error("two refusals with an accepted login between them dropped it")
 	}
@@ -158,8 +158,8 @@ func TestTheHolderIsSafeUnderConcurrentUse(t *testing.T) {
 				if l, ok := h.Use(who, "sw"); ok && l.Password != "typed-secret" {
 					t.Error("a half-wiped login was handed out")
 				}
-				h.Refused(who, fmt.Sprint(i))
-				h.Accepted(who)
+				h.Refused(who, fmt.Sprint(i), i%2 == 0)
+				h.Accepted(who, "sw0")
 				h.EndSession(who.Session)
 				h.Sweep()
 			}
@@ -223,7 +223,7 @@ func TestAnUnprovenPasswordIsTriedOneDeviceAtATime(t *testing.T) {
 			mu.Lock()
 			now--
 			mu.Unlock()
-			h.Refused(who, device)
+			h.Refused(who, device, true)
 			done()
 		})
 	}
@@ -255,16 +255,16 @@ func TestAProvenPasswordDoesNotWait(t *testing.T) {
 	if err := busy("sw2"); !errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("a second device while the first is unproven = %v", err)
 	}
-	h.Accepted(correlixAnna)
+	h.Accepted(correlixAnna, "sw0")
 	if err := busy("sw2"); err != nil {
 		t.Errorf("a proven password waits: %v", err)
 	}
 	// One refusal, or a minute, and it is unproven again.
-	h.Refused(correlixAnna, "sw3")
+	h.Refused(correlixAnna, "sw3", true)
 	if err := busy("sw2"); !errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("after a refusal = %v", err)
 	}
-	h.Accepted(correlixAnna)
+	h.Accepted(correlixAnna, "sw0")
 	w.at = w.at.Add(proven)
 	if err := busy("sw2"); !errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("a minute later = %v", err)
@@ -283,8 +283,8 @@ func TestARefusalDropsOnlyThatPassword(t *testing.T) {
 	newer.Session = "s2"
 	h.Hold(correlixAnna, secret)
 	h.Hold(newer, Login{Username: "anna", Password: "changed"})
-	h.Refused(correlixAnna, "sw1")
-	h.Refused(correlixAnna, "sw2")
+	h.Refused(correlixAnna, "sw1", true)
+	h.Refused(correlixAnna, "sw2", true)
 	if _, _, err := h.Release(t.Context(), correlixAnna, "sw3"); !errors.Is(err, ErrGone) {
 		t.Errorf("the old password = %v", err)
 	}
@@ -293,4 +293,54 @@ func TestARefusalDropsOnlyThatPassword(t *testing.T) {
 	} else {
 		done()
 	}
+}
+
+// A device that took the password and later only dropped a connection is tried
+// again, but still counts toward the two in a row.
+func TestADroppedConnectionOnAKnownDevice(t *testing.T) {
+	h, _ := newHolder(t)
+	h.Hold(correlixAnna, secret)
+	h.Accepted(correlixAnna, "sw1")
+	h.Refused(correlixAnna, "sw1", false)
+	if _, ok := h.Username(correlixAnna, "sw1"); !ok {
+		t.Error("the device that knows the password is not tried again")
+	}
+	h.Refused(correlixAnna, "sw1", false)
+	if h.Len() != 0 {
+		t.Error("two in a row must drop it")
+	}
+	h.Hold(correlixAnna, secret)
+	h.Accepted(correlixAnna, "sw1")
+	h.Refused(correlixAnna, "sw1", true)
+	h.Refused(correlixAnna, "sw2", false)
+	if h.Len() != 0 {
+		t.Error("a refusal and a drop in a row must drop it")
+	}
+}
+
+// Those waiting go ahead together once a device has accepted the password.
+func TestAnAcceptanceLetsTheOthersGo(t *testing.T) {
+	h, _ := newHolder(t)
+	h.Hold(correlixAnna, secret)
+	_, first, err := h.Release(t.Context(), correlixAnna, "sw1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out, all sync.WaitGroup
+	out.Add(2)
+	for _, device := range []string{"sw2", "sw3"} {
+		all.Go(func() {
+			_, done, err := h.Release(t.Context(), correlixAnna, device)
+			out.Done()
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			out.Wait() // both have it at the same time, or this never ends
+			done()
+		})
+	}
+	h.Accepted(correlixAnna, "sw1")
+	first()
+	all.Wait()
 }

@@ -52,6 +52,9 @@ func (e marked) Unwrap() []error { return []error{e.error, e.mark} }
 type offer struct {
 	ctx context.Context
 	ask AskFunc
+	// onRelease runs when a released password is about to be given: the wait for
+	// it must not count against the time the device has to check it.
+	onRelease func()
 
 	mu       sync.Mutex // the key is checked on the ssh library's own goroutine
 	key      string     // the fingerprint the device proved
@@ -125,6 +128,9 @@ func (o *offer) release() (string, error) {
 		return "", err
 	}
 	o.given, o.answered = true, answered
+	if o.onRelease != nil {
+		o.onRelease()
+	}
 	return pw, nil
 }
 
@@ -153,7 +159,9 @@ func (o *offer) ended(err error) error {
 		if o.ctx.Err() == nil { // else it only took too long
 			err = marked{err, ErrNotReleased}
 		}
-	case o.given && !errors.Is(o.ctx.Err(), context.Canceled): // a person who gave up learned nothing
+	// A person who gave up learned nothing about a login they typed. A directory
+	// password counts all the same: the device is still checking it.
+	case o.given && (o.ask != nil || !errors.Is(o.ctx.Err(), context.Canceled)):
 		err = marked{err, ErrNotAccepted}
 	}
 	if o.answered != nil {

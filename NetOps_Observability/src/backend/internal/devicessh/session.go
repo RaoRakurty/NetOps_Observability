@@ -200,6 +200,9 @@ func Dial(ctx context.Context, p DialParams) (*Session, error) {
 		_ = conn.Close() // best-effort: the deadline failure is what we report
 		return nil, &DialError{Stage: StageConnect, Err: derr}
 	}
+	login.onRelease = func() {
+		_ = conn.SetDeadline(time.Now().Add(timeout)) // best-effort: the earlier deadline stays, which is only stricter
+	}
 	client, err := clientOver(conn, addr, creds.Username, auth, timeout, check)
 	if err = login.ended(err); err != nil {
 		return nil, &DialError{Stage: StageHandshake, Err: err}

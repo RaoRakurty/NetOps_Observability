@@ -523,7 +523,7 @@ func (c *Collector) Collect(ctx context.Context, p *Plan, supplied []SuppliedOut
 		emit(progress, Progress{Index: i, Total: total, Intent: st.Intent, Command: st.Command,
 			Phase: ph, Bytes: cc.Bytes, Err: cc.Err})
 		if refused {
-			capt.Stopped = "the device rejected the login, so the remaining commands were not tried: repeating a refused login can lock the account"
+			capt.Stopped = "the device did not accept the login, so the remaining commands were not tried: repeating a refused login can lock the account"
 			if protocoldiag.LoginWithheld(err) {
 				capt.Stopped = "the login may no longer be used, for example because its owner signed out, so the remaining commands were not tried"
 			}

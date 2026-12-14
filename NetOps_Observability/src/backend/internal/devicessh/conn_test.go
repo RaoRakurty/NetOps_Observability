@@ -570,3 +570,55 @@ func TestOneReleaseHoweverTheDeviceAsks(t *testing.T) {
 		t.Errorf("second question = %v", err)
 	}
 }
+
+// checking starts a sign-in with a released password and returns once the device has
+// been given it. The device takes hold to check it.
+func checking(t *testing.T, ctx context.Context, hold time.Duration, a *ask, change func(*ConnParams)) (*sshtest.Server, <-chan error) {
+	t.Helper()
+	srv, p := connDevice(t, nil)
+	srv.Checking = hold
+	p.Creds.Password, p.Creds.Ask = "", a.release
+	if change != nil {
+		change(&p)
+	}
+	over := make(chan error, 1)
+	go func() {
+		c, err := Connect(ctx, p)
+		if err == nil {
+			c.Close()
+		}
+		over <- err
+	}()
+	return srv, over
+}
+
+// Somebody who reloads the page while a slow device checks a wrong password has
+// used up one of the account's tries.
+func TestGivingUpWhileTheDeviceChecksCounts(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	a := &ask{pw: "wrong"}
+	srv, over := checking(t, ctx, time.Second, a, nil)
+	for srv.Offered() == 0 {
+		time.Sleep(time.Millisecond)
+	}
+	cancel()
+	if err := <-over; !LoginRefused(err) || len(a.ended) != 1 || !LoginRefused(a.ended[0]) {
+		t.Errorf("gave up = %v, release told %v; want it counted", err, a.ended)
+	}
+}
+
+// The wait for a release does not use up the device's time to check a password.
+func TestALateReleaseLeavesTheDeviceItsTime(t *testing.T) {
+	a := &ask{pw: "pw"}
+	_, over := checking(t, testCtx(t), 600*time.Millisecond, a, func(p *ConnParams) {
+		p.DialTimeout = time.Second
+		p.Creds.Ask = func(ctx context.Context, fp string) (string, func(error), error) {
+			time.Sleep(700 * time.Millisecond)
+			return a.release(ctx, fp)
+		}
+	})
+	if err := <-over; err != nil {
+		t.Errorf("a right password, released late = %v", err)
+	}
+}

@@ -240,7 +240,7 @@ func TestAVerificationSkipsADeviceThatRejectedTheHeldLogin(t *testing.T) {
 	if !f.s.heldLogins.Hold(who, devicelogin.Login{Username: "noc", Password: "x"}) {
 		t.Fatal("not held")
 	}
-	f.s.heldLogins.Refused(who, "dev-b")
+	f.s.heldLogins.Refused(who, "dev-b", true)
 	lease := &devicelogin.Lease{Login: devicelogin.Login{Username: "noc", Password: "x"}, Source: "session",
 		For: func(device string) (devicelogin.Login, bool) { return f.s.heldLogin(who, device) }}
 	targets := []verify.Target{

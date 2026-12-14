@@ -113,9 +113,12 @@ type heldConn struct {
 	// refused is set once the device rejected the login, or may no longer have
 	// it. It is not offered again, not even for the cleanup: repeats lock a TACACS account.
 	refused error
-	conn    *devicessh.Conn
-	end     context.CancelFunc
-	used    time.Time
+	// took: the device accepted the login for this capture. dropped: it then ended
+	// a later sign-in without a word, once.
+	took, dropped bool
+	conn          *devicessh.Conn
+	end           context.CancelFunc
+	used          time.Time
 }
 
 // Close implements HeldGateway.
@@ -222,6 +225,10 @@ func (h *heldConn) open(ctx context.Context, dev Device) error {
 	if err != nil {
 		end()
 		switch {
+		case devicessh.LoginRefused(err) && h.took && !h.dropped && devicessh.SignInResult(err) != devicessh.SignInRefused:
+			// Not a verdict on a login it took minutes ago. One more try, because
+			// the cleanup has to reach the device.
+			h.dropped = true
 		case devicessh.LoginRefused(err):
 			h.refused = ErrLoginRefused
 			err = h.refused
@@ -235,7 +242,7 @@ func (h *heldConn) open(ctx context.Context, dev Device) error {
 	if err != nil {
 		return err
 	}
-	h.conn, h.end = conn, end
+	h.conn, h.end, h.took = conn, end, true
 	return nil
 }
 

@@ -106,6 +106,7 @@ A person who was given access to more than one tenant can switch between them. I
 - An administrator of one tenant who has read-only access to another can only read in the second one.
 - With several grants that cover the same tenant, the strongest one applies. A deny always wins.
 - Elevated access counts only in the tenant it was given in.
+- **Connect** to a device needs the operator or administrator role in that tenant. An organization administrator grant does not include it.
 - An API key never gets more than its own scopes allow. If its scopes allow more than the grant in the other tenant, the key stays in its own tenant.
 
 ## Suspend a tenant {#suspend-a-tenant}

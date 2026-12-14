@@ -223,6 +223,13 @@ func connectOnce(ctx context.Context, p ConnParams, addr string, timeout time.Du
 	hctx, cancel := context.WithDeadline(ctx, handshakeBy)
 	defer cancel()
 	login.ctx = hctx
+	login.onRelease = func() {
+		handshakeBy = time.Now().Add(timeout)
+		if bounded && end.Before(handshakeBy) {
+			handshakeBy = end
+		}
+		_ = conn.SetDeadline(handshakeBy) // best-effort: the earlier deadline stays, which is only stricter
+	}
 	stop := context.AfterFunc(ctx, func() { _ = conn.Close() }) // best-effort: closing is what unblocks a stuck read
 	var keySeen atomic.Bool                                     // the callback runs on the ssh library's own goroutine
 	check := hostKeyCallback(p.Address, p.HostKeys, func(fp string, first bool) {

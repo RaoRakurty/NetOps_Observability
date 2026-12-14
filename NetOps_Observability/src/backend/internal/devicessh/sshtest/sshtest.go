@@ -20,6 +20,7 @@ import (
 	"net"
 	"strconv"
 	"sync"
+	"time"
 
 	"golang.org/x/crypto/ssh"
 )
@@ -38,6 +39,8 @@ type Server struct {
 	// HangUp ends the connection on a wrong password instead of refusing it, as
 	// some devices do. Set it before the first connection.
 	HangUp bool
+	// Checking is how long it takes to check a password. Set it likewise.
+	Checking time.Duration
 	// Exec answers a non-interactive command; nil refuses the exec request. Set
 	// it before the first connection.
 	Exec func(command string, ch ssh.Channel) (exit uint32)
@@ -133,6 +136,7 @@ func (s *Server) handle(conn net.Conn) {
 		s.mu.Lock()
 		s.offered++
 		s.mu.Unlock()
+		time.Sleep(s.Checking)
 		if pw == s.Password {
 			return &ssh.Permissions{}, nil
 		}

@@ -77,6 +77,7 @@ type held struct {
 	secret   [3][]byte // password, private key, passphrase; zeroed on drop
 	since    time.Time
 	refused  map[string]bool // devices that rejected it
+	took     map[string]bool // devices that accepted it
 	inARow   int
 	accepted time.Time // the last time a device took it, if none refused it since
 }
@@ -133,7 +134,7 @@ func (h *Holder) Hold(who Who, l Login) bool {
 	h.m[who] = &held{
 		username: strings.TrimSpace(l.Username),
 		secret:   [3][]byte{[]byte(l.Password), []byte(l.PrivateKey), []byte(l.Passphrase)},
-		since:    h.now(), refused: map[string]bool{},
+		since:    h.now(), refused: map[string]bool{}, took: map[string]bool{},
 	}
 	return true
 }
@@ -197,10 +198,18 @@ func (h *Holder) Release(ctx context.Context, who Who, device string) (password 
 			return "", nil, err
 		}
 	}
-	// Read only now: the sign-in before this one may have ended its use.
-	if !h.with(who, device, func(e *held) { password = string(e.secret[0]) }) {
+	// Read only now: the sign-in before this one may have ended its use, or proved
+	// it, and then nobody else has to wait.
+	if !h.with(who, device, func(e *held) {
+		password = string(e.secret[0])
+		fresh = h.now().Sub(e.accepted) < proven
+	}) {
 		done()
 		return "", nil, ErrGone
+	}
+	if fresh {
+		done()
+		done = func() {}
 	}
 	return password, done, nil
 }
@@ -250,19 +259,23 @@ func (h *Holder) sameLocked(who Who) []Who {
 }
 
 // Accepted records that a device took the held login.
-func (h *Holder) Accepted(who Who) {
+func (h *Holder) Accepted(who Who, device string) {
 	who, _ = who.key()
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	for _, w := range h.sameLocked(who) {
-		h.m[w].inARow, h.m[w].accepted = 0, h.now()
+		e := h.m[w]
+		e.inARow, e.accepted, e.took[device] = 0, h.now(), true
 	}
 }
 
-// Refused records that a device rejected the held login. That device asks from
-// now on; a second device in a row drops the login everywhere, so a changed
+// Refused records that a device did not accept the held login. That device asks
+// from now on; a second time in a row drops the login everywhere, so a changed
 // password cannot lock the person's account across the network.
-func (h *Holder) Refused(who Who, device string) {
+//
+// said is false when the device only ended the connection. One that took the login
+// before may then be tried again: a capture has to clean up after itself.
+func (h *Holder) Refused(who Who, device string, said bool) {
 	who, _ = who.key()
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -271,7 +284,7 @@ func (h *Holder) Refused(who Who, device string) {
 		if e.refused[device] {
 			continue
 		}
-		e.refused[device], e.accepted = true, time.Time{}
+		e.refused[device], e.accepted = said || !e.took[device], time.Time{}
 		if e.inARow++; e.inARow >= refusals {
 			h.dropLocked(w)
 		}
