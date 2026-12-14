@@ -57,6 +57,12 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### Security
 
+- **A role no longer travels between tenants** (2026-12-14). Switching into another tenant kept the
+  role held at home, so an administrator of one tenant with a read-only grant in another could change
+  things there; `PUT /api/security-settings?scope=` had the same fault without a switch. The role now
+  comes from the strongest grant covering the tenant (`rbac.RoleIn`), a switch can never make a
+  platform owner, and an API key never exceeds its scopes. **Check after upgrading:** a person who
+  relied on it needs the right role granted in the other tenant.
 - **SNMP communities are no longer stored.** The trap receiver published the v1/v2c community as
   `snmp_community`, so it reached the bus and `netops-snmptrap-*`. It is now compared on receipt and
   discarded; events carry `snmp_community_present: true` instead. Both Vector tiers delete the field

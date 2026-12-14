@@ -30,7 +30,11 @@ func newPBACTestServer(t *testing.T) *server {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &server{users: us, tenants: ts, orgs: os, bindings: bs}
+	rs, err := newRoleStore(dir + "/roles.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &server{users: us, tenants: ts, orgs: os, bindings: bs, roles: rs}
 }
 
 // TestBindingConformance is the Phase-A safety proof: for every user, the

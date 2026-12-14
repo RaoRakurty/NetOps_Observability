@@ -99,6 +99,15 @@ curl -s -H "Authorization: Bearer $TOKEN" \
 
 A tenant created before the lifecycle field existed carries no `status`. A blank status is read as `active`.
 
+## Which role applies in another tenant {#role-in-another-tenant}
+
+A person who was given access to more than one tenant can switch between them. In each tenant they have the role that was granted there:
+
+- An administrator of one tenant who has read-only access to another can only read in the second one.
+- With several grants that cover the same tenant, the strongest one applies. A deny always wins.
+- Elevated access counts only in the tenant it was given in.
+- An API key never gets more than its own scopes allow. If its scopes allow more than the grant in the other tenant, the key stays in its own tenant.
+
 ## Suspend a tenant {#suspend-a-tenant}
 
 Suspension is the reversible "pause this customer" switch. It takes effect on the next request, not at the next sign-in.
