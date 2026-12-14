@@ -91,36 +91,6 @@ func regexEscape(s string) string {
 	return b.String()
 }
 
-// vrlRegex renders a pattern as a VRL raw-regex literal. Patterns containing a
-// single quote are rejected at validation (validateRegex) precisely so this
-// function has no unsafe fallback: a quoted-string fallback either failed to
-// compile (matchers) or silently degraded to literal matching (replace).
-// Literal patterns are regex-escaped before they reach here, and the escaper
-// does not introduce quotes, so the guard is a belt-and-braces no-op.
-func vrlRegex(pattern string) (expr string, raw bool) {
-	if strings.ContainsRune(pattern, '\'') {
-		// Unreachable via the API; compile to nothing rather than emit VRL that
-		// would take the whole lane's config down.
-		return "", false
-	}
-	return "r'" + escapeEnv(pattern) + "'", true
-}
-
-// resolvePattern returns the RE2 source for a processor's pattern field.
-func resolvePattern(r Rule) string {
-	switch r.PatternKind {
-	case PatternBuiltin:
-		if mr, ok := ManagedRuleByID(r.Pattern); ok {
-			return mr.Pattern
-		}
-		return ""
-	case PatternLiteral:
-		return regexEscape(r.Pattern)
-	default: // PatternRegex
-		return r.Pattern
-	}
-}
-
 // ruleVRL renders one processor: tenant guard + optional match guard + action,
 // plus the execution-metrics stamp. Action and matcher compilation come from
 // the REGISTRIES (registry.go) — the same definitions the simulator evaluates,
@@ -130,7 +100,7 @@ func ruleVRL(r Rule) string {
 	if !ok {
 		return ""
 	}
-	action := spec.CompileVRL(r)
+	action := compileWithCopies(spec, r)
 	if action == "" {
 		// "" = not expressible at the edge (unknown managed rule today; a
 		// service-side detector tomorrow). Compile to nothing rather than
@@ -161,7 +131,9 @@ func ruleVRL(r Rule) string {
 		action = strings.TrimRight(action, " \n")
 		sep = "\n"
 	}
-	return "if " + strings.Join(guards, " && ") + " { " + action + sep + stamp + " }"
+	// _hit is the action's own verdict: a rule that looked and found nothing did
+	// not fire, and counting it as fired would make every detector read as busy.
+	return "if " + strings.Join(guards, " && ") + " { _hit = true; " + action + sep + "if _hit { " + stamp + "; " + docVar + " = \"\" } }"
 }
 
 // orderRules sorts a lane's processors into the deterministic execution order.
@@ -250,6 +222,9 @@ func GenerateRouterConfig(rules []Rule) (string, error) {
 		// Explicit no-op keeps the program non-empty (an empty VRL program is a
 		// compile error) and costs nothing.
 		fmt.Fprintf(&b, "      del(.__cx_noop__)\n")
+		if len(rs) > 0 {
+			fmt.Fprintf(&b, "      %s\n", laneHeadVRL)
+		}
 		for _, r := range rs {
 			if line := ruleVRL(r); line != "" {
 				// An action may compile to multi-line VRL (seal does); every

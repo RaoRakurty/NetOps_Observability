@@ -35,7 +35,7 @@ Sealed Fields is reversible masking. A `seal` processor encrypts a value at the 
    | Column | What it holds |
    | --- | --- |
    | **When** | The time of the attempt. |
-   | **Who** | The operator who asked. |
+   | **Who** | The name of the person who asked. |
    | **Outcome** | **Revealed**, **Failed integrity**, **Key retired**, or **Refused — other tenant**. |
    | **What** | The data type and the field, as context, never the value. |
    | **Stated reason** | The reason the operator gave, or "none given". |
@@ -51,11 +51,13 @@ The filter is applied on the server, on the recorded route, and not by filtering
 1. Call `POST /api/pipeline/processors/seal/rotate` as a principal holding `sensitive_data:admin` and scoped to one tenant.
 2. Read the response. It states that new values seal under the new version once the router reloads its configuration, and that values sealed under earlier versions remain readable.
 
+Editing or deleting a `seal` processor does not lock its data: a value opens under the rule that sealed it for as long as that rule's history is kept, the newest 50 versions.
+
 Rotation advances the version and orphans nothing. Values already written are not re-encrypted, and each one names the version that sealed it, so it keeps opening. That is the only model that works at log scale, where sealed values sit in immutable search and analytics data across the whole retention window. Retiring a key version takes effect immediately rather than at the next restart, because historical key versions are derived on demand and never cached.
 
 ## What the trail records, and what it never records
 
-Each attempt records the outcome, the tenant that owns the value, the data type, the field, the processor, the operator's stated reason, the operator's own tenant and whether they were acting cross-tenant, the key version, and a fingerprint of the ciphertext token.
+Each attempt records the outcome, the tenant that owns the value, the data type, the field and the processor that really sealed it (not what the request claimed), the operator's stated reason, the operator's own tenant and whether they were acting cross-tenant, the key version, and a fingerprint of the ciphertext token.
 
 **It never records the plaintext, and nothing derived from it.** An audit trail that leaked what it audits would concentrate every revealed secret in one administrator-readable place. This page therefore cannot display a revealed value, and no filter or export will produce one, because the server never wrote one down.
 

@@ -109,7 +109,7 @@ func TestManagedRulesAgainstRealLogs(t *testing.T) {
 		{"snmp_community", "syslog", realSyslog, "", "community=public", "[REDACTED]"},
 		// The trap's MAC is in fields.mac — only a whole-event sweep finds it.
 		{"mac", "snmptrap", realTrap, "", "AA:C1:AB:E2:57:01", "[MAC]"},
-		{"ipv4", "snmptrap", realTrap, "", "172.40.40.21", "[IP]"},
+		{"ipv4", "snmptrap", strings.Replace(realTrap, "sysUpTime", "from 192.0.2.77 sysUpTime", 1), "", "192.0.2.77", "[IP]"},
 		{"credit_card", "applogs", realApplog, "", "4111 1111 1111 1111", "[CARD]"},
 		{"us_ssn", "applogs", realApplog, "", "123-45-6789", "[SSN]"},
 		{"bearer_token", "applogs", realApplog, "", "sk-live-9f8e7d6c5b4a3f2e1d", "[TOKEN]"},
@@ -148,6 +148,7 @@ func TestSweepPreservesPipelineFields(t *testing.T) {
 	ev := mustEvent(t, realTrap)
 	ev["tenant_seg"] = "10.0.0.1"
 	ev["log_index_base"] = "syslog"
+	ev["message"] = "aristaBridgeExtMacMove 1.3.6.1.4.1.30065.3.2.0.2 from 192.0.2.77"
 	p, _ := CloneManagedRule("ipv4", "snmptrap", "")
 	p.TenantID, p.Enabled = "acme", true
 	if err := p.Validate(); err != nil {
@@ -163,9 +164,13 @@ func TestSweepPreservesPipelineFields(t *testing.T) {
 	if res.Event["log_index_base"] != "syslog" {
 		t.Fatalf("index routing must survive a sweep: %v", res.Event["log_index_base"])
 	}
-	// …while the payload IS redacted.
-	if strings.Contains(str(t, res.Event, "host"), "172.40.40.21") {
-		t.Fatal("the sweep must still redact the payload")
+	// So does the device the event belongs to: correlation joins on it.
+	if res.Event["host"] != "172.40.40.21" {
+		t.Fatalf("device identity must survive a sweep: %v", res.Event["host"])
+	}
+	// …while the payload IS redacted, and the trap's object name is not an address.
+	if got := str(t, res.Event, "message"); got != "aristaBridgeExtMacMove 1.3.6.1.4.1.30065.3.2.0.2 from [IP]" {
+		t.Fatalf("the sweep must redact the payload and nothing else: %q", got)
 	}
 }
 
@@ -186,7 +191,7 @@ func TestEveryActionOnRealLogs(t *testing.T) {
 		}
 	})
 	t.Run("mask", func(t *testing.T) {
-		res := run(t, Processor{Type: TypeMask, Field: "password", KeepLast: 2}, "applogs", realApplog)
+		res := run(t, Processor{Type: TypeMask, Field: "password", KeepLast: keep(2)}, "applogs", realApplog)
 		got := str(t, res.Event, "password")
 		if got != "*****r2" && !strings.HasSuffix(got, "r2") {
 			t.Fatalf("mask must keep the last 2: %q", got)

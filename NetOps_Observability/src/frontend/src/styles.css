@@ -6999,7 +6999,8 @@ button.cc-kpi-btn.on::after { content: "Filtered"; display: block; margin-top: 5
 .pp-pick:hover { border-color: var(--accent); }
 .pp-pick.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
 .pp-pick-sub { color: var(--muted); font-size: 12.5px; }
-.pp-version, .pp-managed {
+.pp-pick:disabled { opacity: .55; cursor: not-allowed; border-color: var(--border); }
+.pp-version {
   display: flex; align-items: center; gap: 9px; padding: 7px 10px;
   border: 1px solid var(--border); border-radius: 8px; background: var(--surface); font-size: 12.5px;
 }
@@ -7008,11 +7009,21 @@ button.cc-kpi-btn.on::after { content: "Filtered"; display: block; margin-top: 5
   color: var(--muted); font-weight: 600;
 }
 .pp-version-meta { color: var(--muted); font-size: 12.5px; }
-.pp-version-sum, .pp-managed-desc {
+.pp-version-sum {
   color: var(--fg-muted); font-family: var(--font-mono); font-size: 12.5px;
   margin-left: auto; margin-right: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.pp-managed-desc { font-family: inherit; }
+.pp-check { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; cursor: pointer; }
+.pp-lanes, .pp-detector-group { border: 1px solid var(--border); border-radius: 9px; padding: 8px 12px; margin: 0; min-width: 0; }
+.pp-lanes { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-bottom: 10px; }
+.pp-detectors { display: grid; gap: 10px; max-height: 52vh; overflow-y: auto; }
+.pp-detector { display: grid; grid-template-columns: auto minmax(150px, 200px) minmax(0, 1fr) auto; padding: 4px 0; }
+.pp-managed-desc { color: var(--fg-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pp-detector code { font-size: 14px; }
+@media (max-width: 720px) {
+  .pp-detector { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .pp-detector .pp-managed-desc { display: none; }
+}
 
 /* ══ Demo Showcase (marketing board) ═══════════════════════════════════════
    Dense, dark, kinetic. Self-contained dark surface regardless of app theme —

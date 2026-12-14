@@ -54,6 +54,11 @@ func cloneConfig(r Rule) Rule {
 		m := *r.Match
 		out.Match = &m
 	}
+	if r.KeepLast != nil {
+		k := *r.KeepLast
+		out.KeepLast = &k
+	}
+	out.Keys = append([]string(nil), r.Keys...)
 	return out
 }
 

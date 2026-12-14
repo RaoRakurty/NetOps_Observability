@@ -299,7 +299,7 @@ export type MaintenanceWindow = MaintenanceWindowInput & {
 
 // Pipeline Processors — structured processors compiled to the ingest runtime.
 // Never free-form VRL; custom regex is accepted but server-validated (RE2).
-export type ProcessorLane = "applogs" | "syslog" | "snmptrap" | "cloudlogs" | "flows";
+export type ProcessorLane = "applogs" | "syslog" | "snmptrap" | "cloudlogs" | "security" | "flows";
 export type ProcessorRuleType =
   | "redact_field" | "redact_pattern" | "redact_keys" | "mask" | "hash" | "tag"
   | "drop_field" | "set_field" | "drop_event" | "seal";
@@ -330,6 +330,8 @@ export type ProcessorRule = ProcessorRuleInput & {
   version: number;
   source?: "custom" | "managed";
   managed_rule_id?: string;
+  /** Why a saved rule is not running; absent when it is. */
+  problem?: string;
   created_by?: string;
   created_at: string;
   updated_at: string;
@@ -369,7 +371,7 @@ export type ProcessorPreview = {
 };
 export type ProcessorVersion = {
   processor_id: string; version: number; config: ProcessorRule;
-  changed_by?: string; change_kind: string; created_at: string;
+  changed_by?: string; changed_by_name?: string; change_kind: string; created_at: string;
 };
 
 export type AlertEpisodeList = {
