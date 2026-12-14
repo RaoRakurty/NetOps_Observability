@@ -422,7 +422,7 @@ describe("UI word budget — a screen states facts, it does not teach", () => {
     "tabs/Iris.tsx",
     "tabs/SnmpCredentials.tsx",
     "tabs/SourceOfTruth.tsx",
-    "tabs/TransportSecurity.tsx",
+    "components/health/EncryptionCard.tsx",
     "tabs/Tunnels.tsx",
     "pages/CloudLogs.tsx",
     "pages/DemoShowcase.tsx",

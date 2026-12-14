@@ -102,6 +102,11 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### Removed
 
+- **The Transport Security page** (2026-12-14, owner decision) — `/api/security/transport-posture`, its export and the page. 31 of
+  its 58 rows read TLS on a plaintext install because they came from a file in the image. What was measured is now a card on
+  Stack Health; `#/admin/transport` redirects there. Tenant administrators lose the page (six rows, the same for every tenant).
+- **The `SecurityExceptionStale` alert** (2026-12-14) — it fired on every install 90 days after we last reviewed our own
+  transport inventory, and no customer could clear it. The metric stays.
 - **Redpanda, Redis and Prometheus** — removed entirely for licensing (#97) and replaced by Apache
   Kafka 4.1 (KRaft), Valkey 8 and VictoriaMetrics self-scraping. They will not be reintroduced.
 - The legacy raw-incident → ITSM lane (flag-gated and deprecated) and its phantom state.
@@ -139,6 +144,15 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 ---
 
 ### 2026-12
+
+#### Encryption and certificates on Stack Health (owner, 2026-12-14)
+
+- New card on **Platform → Tools → Stack Health** (`encryption` in `GET /api/stack/health`, platform administrators only): one row per
+  certificate Correlix's services serve, problems first. "No answer" (service down) and "No certificate" (service answers without
+  one) are separate; the old page called both "No certificate presented". Encryption off is said outright.
+- The dashboard's own certificate is now probed (`dashboard:443`) and alerted on at 21 days (`DashboardCertExpiringSoon`) and 3 days
+  (`DashboardCertExpiryCritical`). Nothing warned about it before, and the installer's self-signed one lasts 365 days. The two
+  internal expiry alerts exclude it, because their advice (reload the service) is wrong for it.
 
 #### A login kept for the session goes to confirmed devices only (owner, 2026-12-14)
 

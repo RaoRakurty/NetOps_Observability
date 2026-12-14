@@ -38,21 +38,49 @@ tests:
         alertname: SecurityPostureFatalFindings
         exp_alerts: []
 
-  # 2) A 90+ day-old declared exception goes loud after 6h of being stale.
-  #    8000000s ≈ 92.6d, held for 400 minutes (> the 6h for-clause).
+  # 2) The dashboard's own certificate: weeks of notice, and not the internal
+  #    "reload the service" alert, which names the wrong fix.
   - interval: 1m
     input_series:
-      - series: 'netops_sec_exception_age_seconds{edge="device-goflow2"}'
-        values: "8000000+60x400"
+      - series: 'netops_tls_peer_cert_expiry_seconds{endpoint="dashboard:443"}'
+        values: "864000x120"
+      - series: 'netops_tls_peer_cert_expiry_seconds{endpoint="postgres:5432"}'
+        values: "300000x120"
     alert_rule_test:
-      - eval_time: 6h35m
-        alertname: SecurityExceptionStale
+      - eval_time: 90m
+        alertname: DashboardCertExpiringSoon
         exp_alerts:
           - exp_labels:
               severity: warning
-              edge: device-goflow2
+              endpoint: "dashboard:443"
             exp_annotations:
-              summary: "declared plaintext exception device-goflow2 was accepted over 90 days ago and never revisited — re-review it and bump its accepted date in the transport inventory (or retire the exception)"
+              summary: "The dashboard's HTTPS certificate expires in 10d 0h 0m 0s. Replace it before then, or browsers will refuse the page."
+      - eval_time: 90m
+        alertname: DashboardCertExpiryCritical
+        exp_alerts: []
+      - eval_time: 90m
+        alertname: TLSServedCertExpiringSoon
+        exp_alerts: []
+  # Already expired: the critical alert alone.
+  - interval: 1m
+    input_series:
+      - series: 'netops_tls_peer_cert_expiry_seconds{endpoint="dashboard:443"}'
+        values: "-3600x120"
+    alert_rule_test:
+      - eval_time: 90m
+        alertname: DashboardCertExpiryCritical
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              endpoint: "dashboard:443"
+            exp_annotations:
+              summary: "The dashboard's HTTPS certificate expires in under 3 days, or already has. Replace it now; browsers refuse an expired certificate."
+      - eval_time: 90m
+        alertname: DashboardCertExpiringSoon
+        exp_alerts: []
+      - eval_time: 90m
+        alertname: TLSServedCertExpiryCritical
+        exp_alerts: []
 
   # 3) Sustained handshake-error rate (0.1/s = 6/min) fires after 30m; a
   #    one-off blip (single step of +3) does not.

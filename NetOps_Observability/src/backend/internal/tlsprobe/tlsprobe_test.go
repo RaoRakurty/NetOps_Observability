@@ -351,3 +351,92 @@ func TestNewAppliesOptions(t *testing.T) {
 		t.Fatalf("default prober must present no client certificate (err=%v)", err)
 	}
 }
+
+// Each state names a different problem, so none may be reported as another.
+func TestClassify(t *testing.T) {
+	now := time.Date(2026, 12, 14, 0, 0, 0, 0, time.UTC)
+	in := func(d time.Duration) peerProbeResult {
+		return peerProbeResult{ok: true, reached: true, notAfter: now.Add(d)}
+	}
+	const day = 24 * time.Hour
+	for _, tc := range []struct {
+		name      string
+		r         peerProbeResult
+		dashboard bool
+		want      State
+	}{
+		{"healthy internal", in(4 * day), false, StateValid},
+		{"internal under a day", in(23 * time.Hour), false, StateExpiring},
+		{"four days is short notice for a hand-renewed certificate", in(4 * day), true, StateExpiring},
+		{"dashboard with months left", in(90 * day), true, StateValid},
+		{"expired", in(-time.Second), false, StateExpired},
+		{"expires this instant", in(0), true, StateExpired},
+		{"answers without a certificate", peerProbeResult{reached: true}, false, StateNoCertificate},
+		{"does not answer", peerProbeResult{}, false, StateUnreachable},
+	} {
+		if got := classify(tc.r, tc.dashboard, now); got != tc.want {
+			t.Errorf("%s: %s, want %s", tc.name, got, tc.want)
+		}
+	}
+}
+
+// A closed port and a port that speaks no TLS are told apart on real sockets.
+func TestStatusTellsDownFromPlaintext(t *testing.T) {
+	plain, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = plain.Close() }()
+	go func() {
+		for {
+			c, err := plain.Accept()
+			if err != nil {
+				return
+			}
+			_, _ = c.Write([]byte("HTTP/1.1 400 Bad Request\r\n\r\n"))
+			_ = c.Close()
+		}
+	}()
+	gone, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	closed := gone.Addr().String()
+	_ = gone.Close()
+
+	p, err := New("plain="+plain.Addr().String()+",down="+closed, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range p.Status(time.Now()) {
+		if r.State != StateNotChecked || r.CheckedAt != nil || r.Label != r.Name {
+			t.Errorf("before a sweep: %+v", r)
+		}
+	}
+	p.sweep(context.Background())
+	got := p.Status(time.Now())
+	if got[0].State != StateNoCertificate || got[1].State != StateUnreachable {
+		t.Fatalf("states = %s, %s", got[0].State, got[1].State)
+	}
+	for _, r := range got {
+		if r.NotAfter != nil || r.CheckedAt == nil {
+			t.Errorf("no expiry was seen, but the check did run: %+v", r)
+		}
+	}
+}
+
+func TestDashboardIsWatchedByDefault(t *testing.T) {
+	p, err := New("", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range p.Status(time.Now()) {
+		if r.Label == "" || r.Label == r.Name {
+			t.Errorf("%s needs a name people use", r.Name)
+		}
+		if r.Dashboard && r.Name == DashboardEndpoint {
+			return
+		}
+	}
+	t.Fatal("the dashboard certificate is not watched")
+}

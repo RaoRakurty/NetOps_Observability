@@ -146,7 +146,7 @@ const LEGACY: [string, string, string][] = [
   ["#/admin/access", "admin", "access"],
   ["#/admin/sessions", "admin", "sessions"],
   ["#/admin/audit", "admin", "audit"],
-  ["#/admin/transport", "admin", "transport"],
+  ["#/admin/transport", "platform", "health"],
   ["#/admin/integrations", "admin", "integrations"],
   // Ticket Delivery is step 4 of RCA Tickets (2026-10-18).
   ["#/admin/ticket-delivery", "admin", "ticketing"],
