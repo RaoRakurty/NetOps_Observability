@@ -61,7 +61,8 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
   every start, directory sign-in and account change, and deleted every other binding of that person,
   denies included. It now replaces only its own mirror and drops elevations. **Check after upgrading:**
   grants lost earlier have to be made again; changing somebody's own role or tenant no longer removes
-  grants made elsewhere, so revoke those separately.
+  grants made elsewhere, so revoke those separately. Break-glass access does end when its holder is
+  no longer a platform owner, and a grant equal to the account's own role changes nothing: that role is set on the account.
 - **A role no longer travels between tenants** (2026-12-14). Switching into another tenant kept the
   role held at home, so an administrator of one tenant with a read-only grant in another could change
   things there; `PUT /api/security-settings?scope=` had the same fault without a switch. The role now

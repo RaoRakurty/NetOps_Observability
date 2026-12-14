@@ -125,6 +125,16 @@ func (s *server) handleBindings(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusForbidden, errors.New(why))
 			return
 		}
+		// The role an account holds at home is a binding too. A grant equal to it
+		// would take its place, and then outlive a change of the account's role, so
+		// the one that is there is the answer.
+		same := rbac.BindingID(req.PrincipalID, req.RoleID, req.ScopeID, firstNonEmpty(req.Effect, EffectAllow))
+		for _, b := range s.bindings.ListByPrincipal(req.PrincipalID) {
+			if b.ID == same && b.GrantedBy == mirrorGrantor {
+				writeJSON(w, http.StatusCreated, b)
+				return
+			}
+		}
 		b, err := s.bindings.Add(RoleBinding{
 			PrincipalID: req.PrincipalID, PrincipalType: req.PrincipalType, RoleID: req.RoleID, ScopeID: req.ScopeID,
 			Effect: req.Effect, ExpiresAt: req.ExpiresAt, Condition: req.Condition,
