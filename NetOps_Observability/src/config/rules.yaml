@@ -1681,7 +1681,11 @@ groups:
           summary: "Correlation dead-letters rising ({{ $value }} in 15m) — malformed events are being parked; check correlation logs"
 
       - alert: CorrEventsDroppedRising
-        expr: sum by (counter) (increase(corr_ingest_events{counter=~".*_dropped"}[15m])) > 10
+        # series_cross_source_dropped is left out: it counts the second copy of a
+        # reading that two collection paths both delivered, which the engine skips on
+        # purpose. Nothing is lost, and it kept this alert lit on the lab for days
+        # (2026-12-14). It stays visible as corr_series_cross_source_dropped_total.
+        expr: sum by (counter) (increase(corr_ingest_events{counter=~".*_dropped",counter!="series_cross_source_dropped"}[15m])) > 10
         for: 5m
         labels: { severity: warning, layer: correlation }
         annotations:

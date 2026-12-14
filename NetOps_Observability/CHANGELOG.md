@@ -140,6 +140,12 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### 2026-12
 
+#### Duplicate readings no longer raise the "events are being rejected" alert (2026-12-14)
+
+- `CorrEventsDroppedRising` leaves out `series_cross_source_dropped`: the second copy of a reading
+  that two collection paths both delivered, skipped on purpose. Every other drop counter still
+  raises it. The count stays visible as `corr_series_cross_source_dropped_total`.
+
 #### Diagnostics, TAC collection and manual verification ask for a login when none is saved (owner, 2026-12-14)
 - A saved device login is used without asking, as before. With none, `POST …/protocol-diagnostics/collect`,
   `…/tac/escalate`, `…/tac/collect` and `…/correlations/{id}/verify` answer 409 `DEVICE_LOGIN_REQUIRED`. Send the same
