@@ -25,7 +25,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tests"))
-from test_sensitive_data_edge import DATA, _image, corpus, problems  # noqa: E402
+from test_sensitive_data_edge import DATA, _image, corpus, problems
 
 RESULTS = DATA / "sensitive_corpus.results.json"
 PAGE = ROOT / "docs-portal" / "docs" / "administration" / "sensitive-data-test-results.md"
