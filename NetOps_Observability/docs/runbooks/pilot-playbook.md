@@ -55,9 +55,12 @@ Scaffold-grade defaults are documented, not hidden. Agree in writing:
   platform-owned SNMP Profiles, it has no community of its own).
 - The OpenSearch security plugin is disabled in the appliance profile; the stack
   is single-host and expected to sit behind the partner's own perimeter.
-- Copilot / Iris AI is **off** unless `FEATURE_COPILOT=true` and
-  `COPILOT_API_KEY` are set. If the partner will not send prompt context to an
-  external provider, leave it off; every RCA surface works without it.
+- Iris answers from evidence only (no external calls) until a model is
+  connected: the Iris AI add-on, a key pasted in **Administration → Iris → AI
+  models → Connect** (never in `.env`), and the **Iris AI models** switch under
+  Platform → Configuration → Features. If the partner will not send prompt
+  context to an external provider, connect no model; every RCA surface works
+  without it.
 - Secrets are generated per install (`scripts/install.py`); rotation is
   `python3 scripts/install.py --reset-env`.
 
