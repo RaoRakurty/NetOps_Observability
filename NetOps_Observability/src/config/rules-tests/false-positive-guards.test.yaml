@@ -246,11 +246,26 @@ tests:
         alertname: CorrEventsDroppedRising
         exp_alerts: []
 
+  # Silent: the same reading arriving by two collection paths, at the rate seen on
+  # the lab on 2026-12-14 (3,112 in 15 minutes, every other drop counter at zero).
+  - interval: 1m
+    input_series:
+      - series: 'corr_ingest_events{counter="series_cross_source_dropped",job="correlation"}'
+        values: "0+207x60"
+      - series: 'corr_ingest_events{counter="metrics_dropped",job="correlation"}'
+        values: "0x60"
+    alert_rule_test:
+      - eval_time: 45m
+        alertname: CorrEventsDroppedRising
+        exp_alerts: []
+
   # Fires: traps genuinely rejected (tenant refused / dead-lettered).
   - interval: 1m
     input_series:
       - series: 'corr_ingest_events{counter="traps_dropped",job="correlation"}'
         values: "0+2x60"
+      - series: 'corr_ingest_events{counter="series_cross_source_dropped",job="correlation"}'
+        values: "0+207x60"
     alert_rule_test:
       - eval_time: 45m
         alertname: CorrEventsDroppedRising
