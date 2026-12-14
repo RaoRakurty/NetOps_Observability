@@ -9,10 +9,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"net/http/cookiejar"
 	"os"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -33,8 +35,14 @@ import (
 // they are not CI-covered. The RISK — parsing the controller JSON into
 // normalized series — is pure and unit-tested (normalizeUniFiDevices).
 
-// UniFiConfig is the connector configuration (env-driven, like the other
-// collectors; the password is a secret reference resolved by the caller).
+// BREAK-GLASS ONLY (owner rule 2026-12-07): a UniFi controller is configured in
+// the product UI — Infrastructure → NMS Integrations, the per-tenant `unifi`
+// connector (nms/unifi.go), credentials sealed and write-only. This env-driven
+// path survives only as a hidden troubleshooting fallback: it stands down
+// whenever a UI-configured UniFi integration exists (SetUniFiOverride), and it
+// is never presented to customers as the way to connect a controller.
+
+// UniFiConfig is the break-glass connector configuration read from the env.
 type UniFiConfig struct {
 	BaseURL  string // https://unifi.example.com:8443  or a UniFi OS console URL
 	Site     string // controller site id (default "default")
@@ -203,6 +211,10 @@ func CollectUniFi(ctx context.Context) {
 	if !ok {
 		return
 	}
+	collectUniFiWith(ctx, cfg)
+}
+
+func collectUniFiWith(ctx context.Context, cfg UniFiConfig) {
 	c, err := newUniFiClient(cfg)
 	if err != nil {
 		return
@@ -226,6 +238,12 @@ func CollectUniFi(ctx context.Context) {
 type unifiCollector struct {
 	interval time.Duration
 	status   Status
+	// uiConfigured reports whether a UniFi controller is configured in the
+	// product UI. When it answers true the env break-glass stands down: the
+	// UI-set value always wins. Nil = no UI path wired (prober, tests).
+	mu           sync.Mutex
+	uiConfigured func(ctx context.Context) bool
+	usingEnv     bool // last cycle polled with the env break-glass (log on change only)
 }
 
 // NewUniFi builds the UniFi controller collector (discovery-kind; the Collectors
@@ -240,13 +258,58 @@ func (u *unifiCollector) Status() Status { return u.status }
 func (u *unifiCollector) Run(ctx context.Context) error {
 	t := time.NewTicker(u.interval)
 	defer t.Stop()
-	CollectUniFi(ctx)
+	u.cycle(ctx)
 	for {
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-t.C:
-			CollectUniFi(ctx)
+			u.cycle(ctx)
 		}
+	}
+}
+
+// setUIConfigured installs the UI-precedence check. Safe at any time.
+func (u *unifiCollector) setUIConfigured(fn func(ctx context.Context) bool) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.uiConfigured = fn
+}
+
+// cycle polls with the env break-glass unless the UI owns the controller.
+func (u *unifiCollector) cycle(ctx context.Context) {
+	cfg, ok := unifiConfigFromEnv()
+	if ok && u.uiOwns(ctx) {
+		ok = false
+	}
+	u.mu.Lock()
+	changed := ok != u.usingEnv
+	u.usingEnv = ok
+	u.mu.Unlock()
+	if changed && ok {
+		log.Printf("collector unifi: polling with the environment break-glass configuration (no UniFi integration is configured in the UI)")
+	} else if changed {
+		log.Printf("collector unifi: environment break-glass inactive (a UniFi integration is configured in the UI, or none in the environment)")
+	}
+	if ok {
+		collectUniFiWith(ctx, cfg)
+	}
+}
+
+func (u *unifiCollector) uiOwns(ctx context.Context) bool {
+	u.mu.Lock()
+	fn := u.uiConfigured
+	u.mu.Unlock()
+	return fn != nil && fn(ctx)
+}
+
+// SetUniFiOverride installs the "a UniFi controller is configured in the UI"
+// check: while it answers true the env break-glass collector stands down, so
+// the UI-set configuration always wins. Safe at any time.
+func (p *Pool) SetUniFiOverride(fn func(ctx context.Context) bool) {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	if u, ok := p.collectors["unifi"].(*unifiCollector); ok {
+		u.setUIConfigured(fn)
 	}
 }

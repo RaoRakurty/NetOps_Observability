@@ -41,6 +41,30 @@ func newNMSRuntime(store nms.ConfigStore) *nmsRuntime {
 	return rt
 }
 
+// nmsUniFiConfigured answers the env UniFi collector's "does the UI own the
+// controller?" (collectors.Pool.SetUniFiOverride): true while any tenant — or
+// the platform — has a UniFi integration, enabled or paused. A paused one
+// still owns it: pausing must not silently hand polling to the hidden env
+// break-glass. A store that cannot answer reads false, so the break-glass
+// keeps working when the UI path is the thing that is broken; that is logged.
+func nmsUniFiConfigured(store nms.ConfigStore) func(ctx context.Context) bool {
+	return func(ctx context.Context) bool {
+		ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+		list, err := store.List(ctx, "", true) // platform scope: a presence check, nothing is returned
+		if err != nil {
+			logWarn("nms", "unifi integration lookup failed; the environment break-glass may poll", errf(err))
+			return false
+		}
+		for _, ic := range list {
+			if ic.Vendor == "unifi" {
+				return true
+			}
+		}
+		return false
+	}
+}
+
 // nmsProduceEvents publishes controller events to netops.controller_events,
 // keyed by tenant for per-tenant ordering.
 func nmsProduceEvents(ctx context.Context, tenant string, events []nms.ControllerEvent) (int64, error) {

@@ -139,7 +139,7 @@ func TestDeviceNamesMemoIsBounded(t *testing.T) {
 func TestEveryConnectorDeclaresItsDeviceKeyKind(t *testing.T) {
 	want := map[string]KeyKind{
 		"meraki": KeySerial, "catalyst_center": KeyNone, "catalyst_9800": KeyNone, "vmanage": KeySystemIP,
-		"ndfc": KeySerial, "prime": KeyIP, "versa_director": KeyName, "versa_concerto": KeyName, "generic": KeyNone,
+		"ndfc": KeySerial, "prime": KeyIP, "versa_director": KeyName, "versa_concerto": KeyName, "generic": KeyNone, "unifi": KeyNone,
 	}
 	specs := Specs()
 	if len(specs) != len(want) {
