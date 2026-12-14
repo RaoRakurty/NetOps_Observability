@@ -106,6 +106,8 @@ A person who was given access to more than one tenant can switch between them. I
 - An administrator of one tenant who has read-only access to another can only read in the second one.
 - With several grants that cover the same tenant, the strongest one applies. A deny always wins.
 - Elevated access counts only in the tenant it was given in.
+- Access that was granted stays until somebody revokes it, it expires, or the account is deleted. Changing a person's own role or tenant, or removing them from a directory group, does not end access granted in other tenants. Revoke that separately.
+- Emergency (break-glass) access ends as soon as its holder is no longer a platform administrator.
 - An API key never gets more than its own scopes allow. If its scopes allow more than the grant in the other tenant, the key stays in its own tenant.
 
 ## Suspend a tenant {#suspend-a-tenant}
