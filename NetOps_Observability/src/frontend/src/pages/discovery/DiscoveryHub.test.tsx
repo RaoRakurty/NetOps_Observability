@@ -36,6 +36,7 @@ vi.mock("../telemetry/TelemetryCoverage", () => ({ default: marker("telemetry") 
 vi.mock("../WanSettings", () => ({ default: marker("wan") }));
 vi.mock("../config/BackupLogin", () => ({ default: marker("logins") }));
 vi.mock("../config/DeviceSignIn", () => ({ default: () => null }));
+vi.mock("../config/DeviceKeys", () => ({ default: () => null }));
 vi.mock("../../components/AskIris", () => ({ default: () => null }));
 
 import DiscoveryHub, { sectionFromHash, visibleSections } from "./DiscoveryHub";

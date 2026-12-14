@@ -44,9 +44,13 @@ func (s *server) handleSecuritySettings(w http.ResponseWriter, r *http.Request) 
 			writeError(w, http.StatusForbidden, errors.New("platform administrator required"))
 			return
 		}
-	} else if !isPlatformOwner(claims) && !s.reachesTenant(claims.Sub, scope) {
-		writeError(w, http.StatusForbidden, errors.New("not your scope"))
-		return
+	} else if !isPlatformOwner(claims) {
+		// requireAdmin answered for the tenant the caller acts in; scope may name
+		// another, where the caller may only be a reader.
+		if role, ok := s.roleIn(claims.Sub, scope); !ok || !s.roles.Allows(role, "administration", LevelAdmin) {
+			writeError(w, http.StatusForbidden, errors.New("not your scope"))
+			return
+		}
 	}
 	switch r.Method {
 	case http.MethodGet:

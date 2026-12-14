@@ -1152,6 +1152,9 @@ var routeIsolationLedger = map[string]string{
 	// principal; no platform default exists. device_signin_isolation_test.go.
 	"/api/config/capture-login": "scoped",
 	"/api/config/device-signin": "scoped",
+	// Confirmed SSH fingerprints: one workspace's own devices, taken from the
+	// principal. device_keys_isolation_test.go.
+	"/api/config/device-keys": "scoped",
 	// The configuration-sync cadence (owner 2026-12-02): ONE platform-wide
 	// number (5/15/30/60 min), no tenant data. Read with infrastructure:read so a
 	// device page can say "checked every 30 min"; written by the platform owner

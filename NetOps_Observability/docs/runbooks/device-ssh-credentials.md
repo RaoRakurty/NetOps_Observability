@@ -284,7 +284,9 @@ in to over the last day refused it at the last try.
    - `host_key`: the device presented another SSH key than the one Correlix
      saved at the first contact. After a replacement or a re-key, remove the
      saved key on the device's **Overview** tab. If nobody changed the devices,
-     stop: something may be sitting between Correlix and them.
+     stop: something may be sitting between Correlix and them. **Device
+     fingerprints** on Device Logins compares the saved keys with a list you
+     took yourself.
    - `unreachable`: no connection. It does not raise this alert, and it says
      nothing about the login.
 2. **Infrastructure → Config Drift** names the devices.

@@ -9,7 +9,7 @@ sidebar_position: 20
 
 # REST API reference
 
-Correlix publishes 241 documented operations across 22 groups. The table below is generated from the route table the server itself serves, so it cannot drift from the running API.
+Correlix publishes 243 documented operations across 22 groups. The table below is generated from the route table the server itself serves, so it cannot drift from the running API.
 
 Fetch the machine-readable document from your own deployment:
 
@@ -88,6 +88,8 @@ A request without a credential is refused with `401` and the body `{"error":"mis
 | `DELETE` | `/api/config/capture-login` | Remove it (administration:admin; audited) |
 | `GET` | `/api/config/capture-login` | The workspace's separate account for packet captures: username, method, who set it; never a secret (infrastructure:read) |
 | `PUT` | `/api/config/capture-login` | Set it: &#123;username, password&#125; or &#123;username, private_key, passphrase?&#125;; secrets are sealed and never returned (administration:admin; audited) |
+| `GET` | `/api/config/device-keys` | The SSH key saved for each of this workspace's devices and whether an administrator confirmed it: state none, unconfirmed, changed or confirmed; filter with q and state; at most 500 rows, those needing attention first (infrastructure:read) |
+| `POST` | `/api/config/device-keys` | Confirm fingerprints: &#123;devices: [&#123;id, fingerprint&#125;]&#125;, up to 1000, repeating what the administrator compared; 409 and nothing confirmed if a saved key differs (administration:admin, elevation where it is set up; audited for each device) |
 | `GET` | `/api/config/device-signin` | How this workspace's people sign in to devices: mode ask, session or saved, and the account packet captures use when saved; workspace is false in the platform views, where it cannot be set (infrastructure:read) |
 | `PUT` | `/api/config/device-signin` | Set it for the caller's workspace: &#123;mode: ask\|session\|saved, capture_account: capture\|device&#125;; session needs HTTPS; with saved and no account saved, captures still ask (administration:admin; audited) |
 | `GET` | `/api/config/drift` | Configuration drift across the caller's devices, paged and filterable by state (infrastructure:read) |

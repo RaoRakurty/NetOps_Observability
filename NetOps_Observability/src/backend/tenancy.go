@@ -120,7 +120,8 @@ const actingAll = "all"
 //     tenants"; selecting narrows to that tenant, and selecting Provider narrows
 //     to the platform's own rows ("" and "global" are one owner — internal/owner);
 //   - PBAC Phase B: a NON-owner principal may select any tenant it REACHES via its
-//     bindings (reachesTenant) — the multi-tenant/MSP/SRE switcher. A single-tenant
+//     bindings — the multi-tenant/MSP/SRE switcher — and acts there with the role
+//     granted THERE, not the one it has at home (roleIn). A single-tenant
 //     user only reaches its own tenant, so this is behaviour-preserving for them.
 //     "global" is resolved like any other tenant: honoured only if reached.
 //
@@ -153,10 +154,30 @@ func (s *server) withActingTenant(r *http.Request, c jwtClaims) jwtClaims {
 	// as a hard invariant — resolves to the target. The reach check is against the
 	// opaque tenant id, never the slug. A single-tenant user only reaches its own
 	// tenant, so this is a no-op for them.
-	if s.reachesTenant(c.Sub, t.ID) {
-		c.Tenant = t.ID
+	//
+	// The ROLE moves with the tenant. Keeping the home role made an administrator
+	// of one tenant, invited to only READ another, an administrator there too.
+	if home, ok := s.tenants.Resolve(c.Tenant); ok && home.ID == t.ID {
+		return c // already there: the token's own role stands
 	}
-	return c
+	role, ok := s.roleIn(c.Sub, t.ID)
+	if !ok {
+		return c
+	}
+	if strings.HasPrefix(c.Sub, "apikey:") {
+		// A key's role is what its scopes allow. A grant can take it to another
+		// tenant, never past its scopes.
+		if !s.roles.Covers(role, c.Role) {
+			return c
+		}
+		role = c.Role
+	}
+	eff := c
+	eff.Tenant, eff.Role = t.ID, role
+	if isPlatformOwner(eff) {
+		return c // narrowing only: a tenant switch never makes a platform owner
+	}
+	return eff
 }
 
 // orgOf returns the org a tenant belongs to, treating blank as the Global org

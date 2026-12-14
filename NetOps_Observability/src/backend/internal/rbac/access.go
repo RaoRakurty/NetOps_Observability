@@ -13,9 +13,8 @@ package rbac
 // many bindings and switch its active scope among them.
 //
 // Scope of the algorithms is deliberately contained: bindings answer WHERE
-// (which tenants are reachable / switchable); the role permission grid (roles.go
-// can()) still answers WHAT (read/write/admin level). Per-binding role
-// granularity is Phase D.
+// (which tenants are reachable / switchable) and AS WHAT (RoleIn); the role
+// permission grid (roles.go can()) answers what that role may do.
 //
 // The functions here are PURE over a principal's binding slice: live org/tenant
 // resolution is injected through Directory, and the containment-tree walk
@@ -73,6 +72,35 @@ func ReachesTenant(bindings []RoleBinding, now time.Time, tenantID string, ances
 		allow = true
 	}
 	return allow
+}
+
+// RoleIn returns the role a principal holds in one tenant: that of its strongest
+// active grant covering the tenant. Reaching a tenant and being allowed to change
+// it are different questions, so a caller that moves a principal into a tenant
+// must take the role from here and never carry the one held at home. ok is false
+// when the principal does not reach the tenant.
+//
+// An elevation grant does not count: it is spendable only in the tenant it was
+// made in, and is applied there per request. strength orders roles.
+func RoleIn(bindings []RoleBinding, now time.Time, tenantID string, ancestorOrSelf func(ancestor, descendant string) bool, strength func(roleID string) int) (role string, ok bool) {
+	if strength == nil || !ReachesTenant(bindings, now, tenantID, ancestorOrSelf) {
+		return "", false
+	}
+	target := ScopeTenant(tenantID)
+	best := 0
+	for _, b := range bindings {
+		if b.Effect == EffectDeny || b.IsElevation() || !b.Active(now) || !ancestorOrSelf(b.ScopeID, target) {
+			continue
+		}
+		if st, _ := ParseScope(b.ScopeID); st == ScopeTypeOrg && !IsOrgManagerRole(b.RoleID) {
+			continue
+		}
+		// Equal strength is settled by name, so the answer never depends on order.
+		if n := strength(b.RoleID); !ok || n > best || (n == best && b.RoleID < role) {
+			role, best, ok = b.RoleID, n, true
+		}
+	}
+	return role, ok
 }
 
 // AccessibleTenants returns the tenant ids a principal's bindings may act in

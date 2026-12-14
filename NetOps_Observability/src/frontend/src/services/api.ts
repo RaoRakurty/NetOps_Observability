@@ -4650,6 +4650,17 @@ export type BackupLoginInput = {
 export type DeviceSignInMode = "ask" | "session" | "saved";
 /** The saved account captures use: a separate one, or the workspace's device login. */
 export type CaptureAccount = "capture" | "device";
+/** Where a device's saved SSH key stands: none saved, not confirmed, confirmed once but changed since, confirmed. */
+export type DeviceKeyState = "none" | "unconfirmed" | "changed" | "confirmed";
+export type DeviceKeyRow = {
+  id: string; name: string; address: string; fingerprint: string; state: DeviceKeyState;
+  confirmed_by?: string; confirmed_at?: string;
+};
+export type DeviceKeysView = {
+  workspace: boolean; can_edit: boolean; counts: Partial<Record<DeviceKeyState, number>>;
+  /** How many devices fit the filter; `devices` holds at most the first 500. */
+  matching: number; devices: DeviceKeyRow[];
+};
 export type DeviceSignInView = {
   mode: DeviceSignInMode;
   capture_account: CaptureAccount;
@@ -9242,6 +9253,10 @@ export const api = {
     request<DeviceSignInView>("/api/config/device-signin", {
       method: "PUT", body: JSON.stringify({ mode, capture_account: account }),
     }),
+  /** The SSH keys saved for this workspace's devices, and which ones an administrator confirmed. */
+  deviceKeys: (q = "") => request<DeviceKeysView>(`/api/config/device-keys${q ? `?q=${encodeURIComponent(q)}` : ""}`),
+  confirmDeviceKeys: (devices: { id: string; fingerprint: string }[]) =>
+    request<DeviceKeysView>("/api/config/device-keys", { method: "POST", body: JSON.stringify({ devices }) }),
   /** The workspace's separate account for packet captures. */
   captureLogin: () => request<BackupLoginView>("/api/config/capture-login"),
   setCaptureLogin: (body: BackupLoginInput) =>

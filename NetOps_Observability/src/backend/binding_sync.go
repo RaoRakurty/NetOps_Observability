@@ -45,9 +45,13 @@ func userBindingScope(u User) string {
 	return scopeTenant(t)
 }
 
+// mirrorGrantor marks the one binding that mirrors an account's own role+tenant.
+const mirrorGrantor = "system:sync"
+
 // syncUserBinding makes the binding store reflect the user's current role+tenant:
-// it drops any stale bindings for the principal and writes the single mirror
-// binding. Idempotent (deterministic binding id), safe to call repeatedly.
+// it drops the principal's stale mirror and writes the current one, and leaves
+// grants that were made by a person alone. Idempotent (deterministic binding id),
+// safe to call repeatedly.
 // Returns an error rather than swallowing one. Found by the widened
 // TestNoVoidPersistFuncs: both store writes below discarded their error, so a
 // failed re-sync left the binding mirror describing the user's OLD role or
@@ -67,10 +71,12 @@ func (s *server) syncUserBinding(u User) error {
 	// two tenants' `admin` ONE principal in the authorization mirror.
 	pid := strings.ToLower(strings.TrimSpace(u.ID))
 	want := rbac.BindingID(pid, u.Role, userBindingScope(u), EffectAllow)
-	// Remove any binding for this principal that isn't the desired mirror (so a
-	// role/tenant change re-syncs cleanly). Phase A holds exactly one per user.
+	// Remove an earlier mirror, so a role or tenant change re-syncs cleanly, and
+	// an elevation, which does not outlive a sign-in or a restart. A grant that
+	// somebody made is theirs to revoke: this runs at every start and every
+	// directory sign-in, and used to delete those too.
 	for _, b := range s.bindings.ListByPrincipal(pid) {
-		if b.ID != want {
+		if b.ID != want && (b.GrantedBy == mirrorGrantor || b.IsElevation()) {
 			if err := s.bindings.Remove(b.ID); err != nil {
 				return fmt.Errorf("remove stale binding %s: %w", b.ID, err)
 			}
@@ -81,7 +87,7 @@ func (s *server) syncUserBinding(u User) error {
 		RoleID:      u.Role,
 		ScopeID:     userBindingScope(u), // ScopeType derived by Add (tenant or platform)
 		Effect:      EffectAllow,
-		GrantedBy:   "system:sync",
+		GrantedBy:   mirrorGrantor,
 		Reason:      "mirror of legacy user role+tenant",
 	}); err != nil {
 		return fmt.Errorf("add binding for %s: %w", pid, err)

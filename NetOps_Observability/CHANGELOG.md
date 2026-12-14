@@ -57,6 +57,17 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### Security
 
+- **Granted roles survive a restart** (2026-12-14). The sync that mirrors an account's own role ran at
+  every start, directory sign-in and account change, and deleted every other binding of that person,
+  denies included. It now replaces only its own mirror and drops elevations. **Check after upgrading:**
+  grants lost earlier have to be made again; changing somebody's own role or tenant no longer removes
+  grants made elsewhere, so revoke those separately.
+- **A role no longer travels between tenants** (2026-12-14). Switching into another tenant kept the
+  role held at home, so an administrator of one tenant with a read-only grant in another could change
+  things there; `PUT /api/security-settings?scope=` had the same fault without a switch. The role now
+  comes from the strongest grant covering the tenant (`rbac.RoleIn`), a switch can never make a
+  platform owner, and an API key never exceeds its scopes. **Check after upgrading:** a person who
+  relied on it needs the right role granted in the other tenant.
 - **SNMP communities are no longer stored.** The trap receiver published the v1/v2c community as
   `snmp_community`, so it reached the bus and `netops-snmptrap-*`. It is now compared on receipt and
   discarded; events carry `snmp_community_present: true` instead. Both Vector tiers delete the field
@@ -135,6 +146,16 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
   signing in. **API clients that relied on a run starting with no login must send `without_login`.**
 - The login belongs to that one job and device. In `session` mode it is held like the one Connect and captures use.
 - A verification run tries a typed login on one device at a time until one accepts it, and stops at the first rejection.
+
+#### An administrator confirms device fingerprints (owner, 2026-12-14)
+
+- `GET` and `POST /api/config/device-keys` list the SSH keys saved for a workspace's own devices and record which
+  fingerprints its administrator compared (`internal/devicekeys`, `/data/device_keys_confirmed.json`). Confirming needs
+  `administration:admin` and the elevation step where it is set up, repeats the fingerprints that were on screen (409 and
+  nothing recorded if one differs), and writes one `ssh_host_key_confirmed` audit row for each device.
+- A confirmation names one exact key at one address in one workspace. Removing a saved key removes it.
+- The **Device fingerprints** card on Device Logins selects the devices that match a pasted `ssh-keygen -l` list and
+  names those that differ. No connection needs a confirmation yet: it is for the Correlix sign-in (tracker 548).
 
 #### A device login typed once per session (owner, 2026-12-13)
 - Device sign-in has a third choice, `session`: a login a device accepted is held in the api's memory and shared by

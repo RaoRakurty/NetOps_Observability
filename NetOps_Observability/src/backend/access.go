@@ -58,6 +58,15 @@ func (s *server) reachesTenant(principalID, tenantID string) bool {
 	return rbac.ReachesTenant(s.bindings.ListByPrincipal(principalID), time.Now().UTC(), tenantID, s.scopeAncestorOrSelf)
 }
 
+// roleIn returns the role a principal holds in one tenant (rbac.RoleIn); ok is
+// false when it holds none there.
+func (s *server) roleIn(principalID, tenantID string) (role string, ok bool) {
+	if s.bindings == nil || s.roles == nil {
+		return "", false
+	}
+	return rbac.RoleIn(s.bindings.ListByPrincipal(principalID), time.Now().UTC(), tenantID, s.scopeAncestorOrSelf, s.roles.Strength)
+}
+
 // accessibleTenants returns the tenant ids a principal may act in (sorted,
 // Global-first), and all=true when it reaches every tenant (platform owner).
 func (s *server) accessibleTenants(principalID string) (tenants []string, all bool) {

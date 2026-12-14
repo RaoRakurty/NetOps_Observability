@@ -40,6 +40,7 @@ import (
 	"netops/backend/enterprise/frameworks"
 	// ENTERPRISE-ASSEMBLY-END
 	"netops/backend/internal/apikey"
+	"netops/backend/internal/devicekeys"
 	"netops/backend/internal/devicelogin"
 	"netops/backend/internal/devicessh"
 	// VMALERT-WEBHOOK-BEGIN
@@ -805,6 +806,9 @@ type server struct {
 	captureLoginAPI *configstore.LoginAPI
 	deviceSignIn    *devicelogin.Store
 	deviceSignInAPI *devicelogin.API
+	// deviceKeys: which saved SSH keys a workspace's administrator confirmed.
+	deviceKeys    *devicekeys.Store
+	deviceKeysAPI *devicekeys.API
 	// heldLogins keeps a login typed once per session, in memory only.
 	heldLogins *devicelogin.Holder
 	// configSync runs the read-only sync check (is the running config the
@@ -4327,6 +4331,7 @@ func (s *server) routes(mux *http.ServeMux) {
 		mux.HandleFunc("/api/config/backup-login", s.configLoginAPI.ServeHTTP)
 		mux.HandleFunc("/api/config/capture-login", s.captureLoginAPI.ServeHTTP)
 		mux.HandleFunc("/api/config/device-signin", s.deviceSignInAPI.ServeHTTP)
+		mux.HandleFunc("/api/config/device-keys", s.deviceKeysAPI.ServeHTTP)
 	}
 	// CONFIG-BACKUP-BEGIN
 	if s.configDrift != nil {
@@ -8623,12 +8628,38 @@ func (s *server) buildDeviceSignIn() error {
 	if err != nil {
 		return err
 	}
+	if err := s.buildDeviceKeys(now, logErr); err != nil {
+		return err
+	}
 	s.captureLogins, s.captureLoginAPI = accounts, accountAPI
 	s.deviceSignIn, s.deviceSignInAPI = settings, settingsAPI
 	if s.heldLogins, err = devicelogin.NewHolder(now, s.deviceLoginAlive); err != nil {
 		return err
 	}
 	return nil
+}
+
+// buildDeviceKeys constructs the fingerprints a workspace's administrator
+// confirmed. Connections never need one today: it is recorded for the Correlix
+// sign-in, which must not send a person's password to an unconfirmed device.
+func (s *server) buildDeviceKeys(now func() time.Time, logErr func(string, map[string]any)) (err error) {
+	if s.deviceKeys, err = devicekeys.NewStore(platformKV{}, envOr("DEVICE_KEYS_FILE", "/data/device_keys_confirmed.json"), now); err != nil {
+		return err
+	}
+	s.deviceKeysAPI, err = devicekeys.NewAPI(devicekeys.APIDeps{
+		Store: s.deviceKeys,
+		Authz: func(w http.ResponseWriter, r *http.Request) (devicekeys.Principal, bool) {
+			p, ok := s.deviceSignInAuthz(w, r)
+			return devicekeys.Principal{Tenant: p.Tenant, Subject: p.Subject, CanWrite: p.CanWrite}, ok
+		},
+		Elevated: func(w http.ResponseWriter, r *http.Request) bool {
+			_, ok := s.requireElevated(w, r)
+			return ok
+		},
+		Devices: s.savedDeviceKeys,
+		Audit:   s.configAudit, WriteJSON: writeJSON, WriteError: writeError, LogError: logErr,
+	})
+	return err
 }
 
 // deviceSignInAuthz: reading is infrastructure:read. The workspace comes from the
