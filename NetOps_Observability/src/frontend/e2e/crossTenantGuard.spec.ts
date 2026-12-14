@@ -88,11 +88,11 @@ test("tenant A sees ONLY tenant A's incident — never tenant B's", async ({ pag
   await bootAs(page, "t_acme");
 
   await expect(queueRows(page)).toHaveCount(1);
-  await queueRows(page).first().click(); // expand → blast radius + evidence
+  await queueRows(page).first().click(); // opens the problem panel
 
-  // A's own device is shown in the expanded blast radius…
-  // Scoped to the expanded blast radius: the row's Impact cell names it too.
-  await expect(page.locator(".cc-expand").getByText("acme-edge-1")).toBeVisible();
+  // A's own device is shown in the problem panel…
+  // Scoped to the panel: the row's Impact cell names it too.
+  await expect(page.getByTestId("problem-panel").getByText("acme-edge-1").first()).toBeVisible();
   // …and NOTHING belonging to tenant B is anywhere on the page.
   const body = await page.locator("body").innerText();
   expect(body).not.toContain("globex-core-7");
@@ -105,8 +105,8 @@ test("tenant B sees ONLY tenant B's incident — symmetric isolation", async ({ 
   await expect(queueRows(page)).toHaveCount(1);
   await queueRows(page).first().click();
 
-  // Scoped to the expanded blast radius: the row's Impact cell names it too.
-  await expect(page.locator(".cc-expand").getByText("globex-core-7")).toBeVisible();
+  // Scoped to the panel: the row's Impact cell names it too.
+  await expect(page.getByTestId("problem-panel").getByText("globex-core-7").first()).toBeVisible();
   const body = await page.locator("body").innerText();
   expect(body).not.toContain("acme-edge-1");
   expect(body).not.toContain("corr-acme-1");
