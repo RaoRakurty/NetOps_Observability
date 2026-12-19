@@ -36,9 +36,9 @@ Sealed Fields is reversible masking. A `seal` processor encrypts a value at the 
    | --- | --- |
    | **When** | The time of the attempt. |
    | **Who** | The name of the person who asked. |
-   | **Outcome** | **Revealed**, **Failed integrity**, **Key retired**, or **Refused — other tenant**. |
+   | **Outcome** | **Revealed**, **Failed integrity**, **Key retired**, **Refused — other tenant**, or **Refused — no reason given**. |
    | **What** | The data type and the field, as context, never the value. |
-   | **Stated reason** | The reason the operator gave, or "none given". |
+   | **Stated reason** | The reason the operator gave. Every reveal needs one. Reveals made before reasons were required show "Not recorded". |
    | **Value** | A short fingerprint of the ciphertext token, so repeated reveals of the same value correlate. |
    | **Key** | The key version that sealed the value. |
 
@@ -68,6 +68,7 @@ The record is written before the plaintext is returned. If the trail cannot dura
 | Outcome | Status | Meaning |
 | --- | --- | --- |
 | Revealed | `200` | The value was returned to the caller, and the reveal is recorded. |
+| Refused, no reason given | `400` | The request had no reason, or one over 512 characters. It is refused before any key material is touched. Line breaks in a reason are recorded as spaces. |
 | Refused, other tenant | `404` | The token belongs to another tenant. It is refused before any key material is touched, and as a `404` rather than a `403`, because confirming that another tenant's token exists is itself a disclosure. |
 | Key retired | `410` | The key version that sealed this value is gone. Nobody can open it, now or later. |
 | Failed integrity | `400` | The token is tampered, malformed, or belongs to a context this tenant does not have. |

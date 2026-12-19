@@ -163,6 +163,15 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### 2026-12
 
+#### Every reveal needs a reason (owner decision 14, 2026-12-14)
+
+- `POST /api/pipeline/processors/unseal` refuses a missing, blank or over-512-character `reason` with `400` before any
+  key is used, and records the attempt (`refused_no_reason`; the row names the value's tenant only when it is the
+  caller's own). Line breaks and tabs are recorded as spaces; nothing is cut.
+- `POST /api/quarantine/reattribute` takes the same required `reason` (moving events discloses them to a tenant),
+  checked before the identity is resolved, and records it in the restore audit row.
+- Sensitive Data Access shows "Refused — no reason given", and "Not recorded" for reveals made before the rule.
+
 #### RCA: every fault needs its own recovery (RCA v3 R1, 2026-12-14)
 
 - The report took the latest recovery on any of the incident's entities as the recovery of all of them. A recovery now

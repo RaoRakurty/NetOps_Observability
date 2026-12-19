@@ -7628,8 +7628,8 @@ export const api = {
   processorClone: (body: { managed_rule_id: string; lane: string; field: string; order?: number }) =>
     request<ProcessorRule>("/api/pipeline/processors/clone", { method: "POST", body: JSON.stringify(body) }),
   // Reveal one sealed value. Requires sensitive_data:admin; every call is
-  // audited server-side, including the refusals — `reason` is what the audit
-  // trail shows a compliance reviewer, so the UI always asks for it.
+  // audited server-side, including the refusals. `reason` is REQUIRED (1–512
+  // characters; owner decision 14): without one the server answers 400.
   processorUnseal: (body: { value: string; reason: string; processor_id?: string; field?: string; data_type?: string }) =>
     request<{ value: string; field?: string; data_type?: string; processor_id?: string; key_version?: number }>(
       "/api/pipeline/processors/unseal", { method: "POST", body: JSON.stringify(body) }),
