@@ -169,6 +169,7 @@ func (s *server) startProcessorsConfigWriter(ctx context.Context) {
 	}
 	go func() {
 		wctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+		s.seedProcessorDefaults(wctx)
 		if err := s.writeProcessorsConfig(wctx); err != nil {
 			log.Printf("processors: initial write: %v", err)
 		}
@@ -178,6 +179,9 @@ func (s *server) startProcessorsConfigWriter(ctx context.Context) {
 		write := func(why string) {
 			wctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 			defer cancel()
+			if why == "periodic" {
+				s.seedProcessorDefaults(wctx) // a workspace created since the last pass
+			}
 			if err := s.writeProcessorsConfig(wctx); err != nil {
 				log.Printf("processors: %s write: %v", why, err)
 			}
@@ -233,6 +237,49 @@ func (s *server) workspaceHider(ctx context.Context, tenant string) (func(string
 		out, _ := m.String(v) // the bool only says whether anything matched
 		return out
 	}, nil
+}
+
+// seedProcessorDefaults gives every workspace that has not had them the secret and
+// credential detectors (owner decision 13): new installs, new tenants and
+// existing installs alike. Each workspace once per processors.DefaultsRev, so a
+// rule an administrator deleted stays deleted. Runs before each periodic write,
+// so a tenant created since the last pass is covered within a minute — before
+// any of its devices can be onboarded. Failures are logged and retried next pass.
+func (s *server) seedProcessorDefaults(ctx context.Context) {
+	if s.processors == nil || s.tenants == nil {
+		return
+	}
+	m, err := processors.NewDefaultsMarker(platformdb.Load, platformdb.Save, "processor_defaults.json")
+	if err != nil {
+		logWarn("processors", "default detectors not seeded", map[string]any{"error": err.Error()})
+		return
+	}
+	s.seedProcessorDefaultsWith(ctx, m)
+}
+
+// seedProcessorDefaultsWith is seedProcessorDefaults over a given marker.
+func (s *server) seedProcessorDefaultsWith(ctx context.Context, m *processors.DefaultsMarker) {
+	ids := []string{TenantGlobal}
+	for _, t := range s.tenants.List() {
+		ids = append(ids, t.ID)
+	}
+	done, err := m.SeedAll(ctx, s.processors, ids, TenantGlobal, time.Now())
+	if err != nil {
+		logWarn("processors", "default detectors not seeded for every workspace — retried next pass", map[string]any{"error": err.Error()})
+	}
+	for tenant, rep := range done {
+		detail := map[string]any{"action": "processor_defaults_seed", "revision": processors.DefaultsRev,
+			"added": rep.Added, "already_present": rep.Present}
+		if len(rep.Capped) > 0 {
+			detail["left_out_rule_cap"] = rep.Capped
+		}
+		if s.audit != nil {
+			s.audit.Record(AuditEvent{Time: time.Now().UTC(), Actor: processors.DefaultsActor, Tenant: tenant,
+				Method: "SEED", Path: "/api/pipeline/processors", Status: http.StatusOK, Decision: "allow", Detail: detail})
+		}
+		logInfo("processors", "default secret detectors added", map[string]any{"tenant": scrubLogValue(tenant), "added": rep.Added,
+			"present": rep.Present, "left_out": len(rep.Capped)})
+	}
 }
 
 // decodeProcessorRule reads and validates an operator payload; `enabled`

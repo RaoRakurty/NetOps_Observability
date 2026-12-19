@@ -179,6 +179,20 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
   rules read under both "" and "global". Tests: masker unit, changeapi, root isolation (ledger, Iris rows, egress,
   cross caller, fail closed), mutation-checked.
 
+#### Secret and credential detectors on by default (owner decision 13, 2026-12-19)
+
+- `processors.SeedDefaults` / `DefaultsMarker.SeedAll`: every workspace (platform `global` + each tenant) gets the 10
+  secret/auth detectors as enabled rules on syslog, snmptrap, cloudlogs and security (+ applogs for the platform),
+  once per `processors.DefaultsRev` (marker `processor_defaults.json` in the platform kv). Existing installs included.
+  A detector already run on a lane in any state counts as present; deleted rules are never resurrected; an unreadable
+  marker seeds nothing; the 200-rule cap is respected and reported.
+- Runs before the processors config writer's first and periodic writes (a new tenant within a minute); one audit row
+  per workspace (`SEED`, actor `system:defaults`).
+- Guards measured first (`lab-state/evidence-2026-12-19-detector-guards.md`): ≈22 µs/event on the shipped Vector
+  (worst case); 30 of 37,596 own app-log lines changed, all Kafka config-dump password keys.
+- Tests: processors seeding (once, present/disabled, deletion, unreadable marker, cap, retry, isolation, compiles and
+  hides), root wiring with audit rows and a later tenant, PG RLS seeding.
+
 #### Provider-view data handling rules apply (owner decision 13, Q2, 2026-12-19)
 
 - A platform rule (stamped `global` from the Provider view) now matches events with tenant `""` or `global`
