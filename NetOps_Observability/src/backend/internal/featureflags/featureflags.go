@@ -86,6 +86,14 @@ type Spec struct {
 	// The check is injected (SetRequirements) so this package never imports
 	// the licence code; until it is injected a Requires flag reads off.
 	Requires string
+	// Fixed features are always on (owner D1, 2026-12-09: the Features page is
+	// going; what is not a licence or a consent simply runs). Load writes
+	// "true" to the environment whatever was saved or installed, Set refuses
+	// them, and the page does not list them. A saved value is KEPT, not
+	// deleted, so rolling back one release restores what the operator chose;
+	// a saved or installed "off" that is now ignored is reported once through
+	// ReportOverrides. Must not be risky, console-only or licence-bound.
+	Fixed bool
 }
 
 // Requirement answers whether a named licence capability is in force, with
@@ -155,6 +163,8 @@ var (
 	// ErrStoreUnread refuses a Seed while the saved settings could not be read:
 	// writing then would overwrite whatever the operator saved.
 	ErrStoreUnread = errors.New("featureflags: the saved feature settings were not readable at start")
+	// ErrFixed refuses a change to a feature that is always on.
+	ErrFixed = errors.New("featureflags: this feature is always on")
 )
 
 // Registry is the set of switchable flags and their state.
@@ -187,6 +197,9 @@ func New(specs []Spec, env Env, store Store) *Registry {
 		}
 		if s.ConsoleOnly && (s.Apply != ApplyLive || s.Semantics != TrueOnly) {
 			panic("featureflags: a console-only flag must be Live and TrueOnly: " + s.Env)
+		}
+		if s.Fixed && (s.Risky || s.ConsoleOnly || s.Requires != "") {
+			panic("featureflags: an always-on feature cannot be risky, console-only or licence-bound: " + s.Env)
 		}
 		if s.Requires != "" && !s.ConsoleOnly {
 			// A requirement is enforced by Enabled; an environment-read flag has
@@ -284,6 +297,18 @@ func (r *Registry) Load() error {
 			}
 			continue
 		}
+		if s.Fixed {
+			// Always on: neither the saved value nor the install value has a
+			// say. The saved record is kept for a rollback.
+			if rec, ok := saved[s.Env]; ok {
+				r.saved[s.Env] = rec
+			}
+			if serr := r.env.Set(s.Env, "true"); serr != nil && err == nil {
+				err = fmt.Errorf("featureflags: apply %s: %w", s.Env, serr)
+			}
+			r.boot[s.Env] = true
+			continue
+		}
 		if rec, ok := saved[s.Env]; ok {
 			r.saved[s.Env] = rec
 			if serr := r.env.Set(s.Env, render(rec.Value)); serr != nil && err == nil {
@@ -310,6 +335,8 @@ func (r *Registry) LoadError() error {
 func (r *Registry) stateLocked(s Spec) State {
 	var running bool
 	switch {
+	case s.Fixed:
+		running = true
 	case s.ConsoleOnly:
 		running = r.saved[s.Env].Value // no record reads off
 	case s.Apply == ApplyRestart:
@@ -322,7 +349,7 @@ func (r *Registry) stateLocked(s Spec) State {
 	if st.InstallValue != nil {
 		st.Source = SourceInstall
 	}
-	if rec, ok := r.saved[s.Env]; ok {
+	if rec, ok := r.saved[s.Env]; ok && !s.Fixed {
 		st.Source, st.UpdatedBy, st.UpdatedAt, st.Desired = SourceConsole, rec.UpdatedBy, rec.UpdatedAt, rec.Value
 	}
 	st.RestartPending = s.Apply == ApplyRestart && st.Desired != st.Running
@@ -378,6 +405,9 @@ func (r *Registry) Set(env string, value bool, ack, by string, now time.Time) (b
 	}
 	s := r.specs[i]
 	before = r.stateLocked(s)
+	if s.Fixed {
+		return before, before, ErrFixed
+	}
 	if value && !before.Available {
 		return before, before, ErrNotLicensed
 	}
@@ -434,6 +464,9 @@ func (r *Registry) Seed(env string, value bool, by string, now time.Time) (seede
 		return false, nil
 	}
 	s := r.specs[i]
+	if s.Fixed {
+		return false, ErrFixed
+	}
 	if value {
 		if met, _ := r.requirementLocked(s); !met {
 			value = false // record the decision as off rather than leave it to re-run

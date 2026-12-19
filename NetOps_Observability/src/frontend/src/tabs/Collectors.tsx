@@ -13,22 +13,19 @@ const COLLECTOR_LABELS: Record<string, string> = {
   snmpv3: "SNMP v3",
   snmpmetrics: "SNMP metrics",
   gnmi: "gNMI",
-  netconf: "NETCONF",
   snmptrap: "SNMP traps",
   tunnels: "Tunnels",
 };
 
 // Which platform switch turns each collector on (internal/featureflags/specs.go;
-// every one applies after a restart and none is licence-gated). The two SNMP
-// transports share one switch.
+// applies after a restart, not licence-gated).
 export const COLLECTOR_SWITCH: Record<string, string> = {
-  snmpv2c: "ENABLE_SNMP_COLLECTION",
-  snmpv3: "ENABLE_SNMP_COLLECTION",
-  snmpmetrics: "ENABLE_SNMP_METRICS",
-  gnmi: "ENABLE_GNMI_COLLECTION",
-  netconf: "ENABLE_NETCONF_COLLECTION",
   snmptrap: "FEATURE_SNMP_TRAPS",
 };
+
+// Collectors that are no longer switches (owner D1, 2026-12-09): they always
+// run, and are idle until there is a device to poll.
+export const ALWAYS_ON = new Set(["snmpv2c", "snmpv3", "snmpmetrics", "gnmi", "tunnels"]);
 
 /** What a switch is doing now: the RUNNING value, or what it becomes after the restart. */
 export function switchState(f: PlatformFeature): string {
@@ -100,6 +97,8 @@ export default function Collectors() {
       ? "s-warn"
       : "s-good";
 
+  const collectorSwitchCell = (name: string) =>
+    ALWAYS_ON.has(name) ? <td><span className="badge">Always on</span></td> : switchCell(COLLECTOR_SWITCH[name]);
   const switchCell = (env: string | undefined) => {
     const f = env ? featureByEnv.get(env) : undefined;
     if (!f) return <td>—</td>;
@@ -225,7 +224,7 @@ export default function Collectors() {
                 <td>
                   {c.last_tick ? fmtDateTime(c.last_tick) : "—"}
                 </td>
-                {features && switchCell(COLLECTOR_SWITCH[c.name])}
+                {features && collectorSwitchCell(c.name)}
               </tr>
             ))}
             {offOnly.map((env) => (

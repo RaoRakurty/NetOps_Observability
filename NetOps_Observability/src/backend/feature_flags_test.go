@@ -171,7 +171,7 @@ type featureFixture struct {
 func newFeatureFixture(t *testing.T) *featureFixture {
 	t.Helper()
 	ts, s := newTestServerState(t)
-	env := &memEnv{m: map[string]string{"ENABLE_SNMP_COLLECTION": "true"}}
+	env := &memEnv{m: map[string]string{"ENABLE_LLDP_DISCOVERY": "true"}}
 	s.features = featureflags.New(featureflags.PlatformSpecs(), env, &memStore{})
 	if err := s.features.Load(); err != nil {
 		t.Fatal(err)
@@ -245,7 +245,7 @@ func TestFeaturesAreOwnerOnly(t *testing.T) {
 
 func TestFeatureChangesLiveRestartAckAndAudit(t *testing.T) {
 	f := newFeatureFixture(t)
-	if r := f.row("ENABLE_SNMP_COLLECTION"); r["running"] != true || r["source"] != "install" {
+	if r := f.row("ENABLE_LLDP_DISCOVERY"); r["running"] != true || r["source"] != "install" {
 		t.Fatalf("install value: %v", r)
 	}
 	// Live: in force immediately.
@@ -256,10 +256,10 @@ func TestFeatureChangesLiveRestartAckAndAudit(t *testing.T) {
 		t.Fatal("live flag not applied")
 	}
 	// Restart: desired, not running, and the page says so.
-	if st, b := f.call("PUT", "/api/platform/features", f.admin, map[string]any{"env": "ENABLE_SNMP_COLLECTION", "value": false}); st != 200 {
+	if st, b := f.call("PUT", "/api/platform/features", f.admin, map[string]any{"env": "ENABLE_LLDP_DISCOVERY", "value": false}); st != 200 {
 		t.Fatalf("restart PUT = %d %s", st, b)
 	}
-	if r := f.row("ENABLE_SNMP_COLLECTION"); r["running"] != true || r["desired"] != false || r["restart_pending"] != true || r["source"] != "console" {
+	if r := f.row("ENABLE_LLDP_DISCOVERY"); r["running"] != true || r["desired"] != false || r["restart_pending"] != true || r["source"] != "console" {
 		t.Fatalf("restart-class change: %v", r)
 	}
 	// Risky: refused without the acknowledgement, accepted with it.
@@ -295,7 +295,7 @@ func TestFeatureChangesLiveRestartAckAndAudit(t *testing.T) {
 			}
 		}
 	}
-	for _, flag := range []string{"FEATURE_PORT_DOM", "ENABLE_SNMP_COLLECTION", "FEATURE_DEVICE_SSH"} {
+	for _, flag := range []string{"FEATURE_PORT_DOM", "ENABLE_LLDP_DISCOVERY", "FEATURE_DEVICE_SSH"} {
 		if found[flag] != 1 {
 			t.Errorf("audit rows for %s = %d, want 1 (%v)", flag, found[flag], found)
 		}
@@ -324,5 +324,72 @@ func TestPlatformRestartIsSupervisedAndRateLimited(t *testing.T) {
 	}
 	if st, _ := f.call("POST", "/api/platform/restart", f.admin, nil); st != 429 {
 		t.Errorf("second restart within five minutes = %d, want 429", st)
+	}
+}
+
+// Features page removal step 1 (owner D1, 2026-12-09): an always-on feature is
+// on whatever was saved or installed, is not on the page, cannot be switched,
+// and an "off" that no longer applies is reported once — a log line and one
+// audit row — and never again.
+func TestAlwaysOnFeaturesRunAndAreReportedOnce(t *testing.T) {
+	ts, s := newTestServerState(t)
+	saved := &memStore{}
+	saved.b = []byte(`{"ENABLE_SNMP_COLLECTION":{"value":false,"updated_by":"ops","updated_at":"2026-11-01T00:00:00Z"}}`)
+	env := &memEnv{m: map[string]string{"FEATURE_PROCESSORS": "false", "ENABLE_LLDP_DISCOVERY": "false"}}
+	s.features = featureflags.New(featureflags.PlatformSpecs(), env, saved)
+	if err := s.features.Load(); err != nil {
+		t.Fatal(err)
+	}
+	s.restart = featureflags.NewRestartGate(5 * time.Minute)
+	admin := login(t, ts, "admin", "Passw0rd!2345").Token
+
+	for _, flag := range []string{"ENABLE_SNMP_COLLECTION", "FEATURE_PROCESSORS", "ENABLE_VRF_COLLECTION"} {
+		if v, _ := env.Lookup(flag); v != "true" {
+			t.Errorf("%s = %q in the environment, want true", flag, v)
+		}
+		if st, b := do(t, ts, "PUT", "/api/platform/features", admin, map[string]any{"env": flag, "value": false}); st != 409 {
+			t.Errorf("PUT %s off = %d %s, want 409", flag, st, b)
+		}
+	}
+	// A switch that is still a switch keeps its install value.
+	if v, _ := env.Lookup("ENABLE_LLDP_DISCOVERY"); v != "false" {
+		t.Errorf("LLDP = %q, want the install value false", v)
+	}
+	st, b := do(t, ts, "GET", "/api/platform/features", admin, nil)
+	if st != 200 {
+		t.Fatalf("GET = %d %s", st, b)
+	}
+	for _, gone := range []string{"ENABLE_SNMP_COLLECTION", "FEATURE_PROCESSORS", "ENABLE_NETCONF_COLLECTION"} {
+		if strings.Contains(string(b), `"`+gone+`"`) {
+			t.Errorf("%s is still listed on the page", gone)
+		}
+	}
+	if !strings.Contains(string(b), `"ENABLE_LLDP_DISCOVERY"`) {
+		t.Error("a real switch disappeared from the page")
+	}
+
+	notified := &memStore{}
+	s.reportAlwaysOn(notified)
+	s.reportAlwaysOn(notified) // a second start says nothing new
+	evs, err := s.audit.List("", true, auditQuery{Limit: 200})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]int{}
+	for _, e := range evs {
+		if e.Detail["action"] == "feature_always_on" {
+			got[fmt.Sprint(e.Detail["flag"])]++
+			if e.Detail["to"] != true {
+				t.Errorf("audit row: %v", e.Detail)
+			}
+		}
+	}
+	want := map[string]int{"ENABLE_SNMP_COLLECTION": 1, "FEATURE_PROCESSORS": 1}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("always-on audit rows = %v, want %v", got, want)
+	}
+	// The operator's saved record is kept, so a rollback restores it.
+	if !strings.Contains(string(saved.b), `"ENABLE_SNMP_COLLECTION"`) {
+		t.Error("the saved record was deleted")
 	}
 }

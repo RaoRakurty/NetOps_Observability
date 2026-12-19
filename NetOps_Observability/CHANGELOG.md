@@ -186,6 +186,21 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
   engineer would. The RCA verdict and the reported severity are not inputs. A fact nobody could establish is named and can
   raise a case to P2 at most. Rules in `docs/design/incident-priority.md`. Not shown or sent anywhere yet.
 
+#### Collection features always run (Features page removal, step 1; owner D1/D3, 2026-12-09)
+
+- `featureflags.Spec.Fixed`: always on. Load writes `true` whatever was saved or installed; Set and Seed refuse
+  (`ErrFixed`, PUT 409); the page no longer lists them. A saved record is kept so a one-release rollback restores it.
+  An ignored "off" is logged and audited once (`feature_always_on`, `overrides.go`, notice key
+  `feature_flags_always_on_notified.json`).
+- Always on: SNMP polling, SNMP metrics, gNMI, vendor detection (safe since #522), tunnels, SD-WAN overlay, VRFs,
+  NMS integrations, pipeline processors, active verification. Not yet: LLDP, CDP, optics, traps (wait for the rig
+  run), path graph (feeds the engine's edge gate and needs `PATH_GRAPH_TENANT`), BMP (read by another container),
+  run diagnostic commands (logs in to devices; moves with the device-login consents).
+- NETCONF polling removed (D3): it only read an SSH banner on port 830. Collector, switch, compose and Helm values,
+  `config.yaml` entry and the banner probe are gone; the `collector!="netconf"` exclusions in the rules stay for the
+  series that age out.
+- Sensors shows "Always on" for the polling collectors; only SNMP traps keeps a switch there.
+
 #### RCA: every fault needs its own recovery (RCA v3 R1, 2026-12-14)
 
 - The report took the latest recovery on any of the incident's entities as the recovery of all of them. A recovery now

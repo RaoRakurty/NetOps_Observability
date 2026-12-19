@@ -112,11 +112,10 @@ The collectors and the flags that enable them:
 
 | Collector | Flag | Default |
 |---|---|---|
-| `snmpv2c`, `snmpv3` | `ENABLE_SNMP_COLLECTION` | on |
-| `snmpmetrics` | `ENABLE_SNMP_METRICS` | on |
-| `tunnels` | `ENABLE_TUNNEL_DISCOVERY` | on |
-| `gnmi` | `ENABLE_GNMI_COLLECTION` | off |
-| `netconf` | `ENABLE_NETCONF_COLLECTION` | off |
+| `snmpv2c`, `snmpv3` | — | always on |
+| `snmpmetrics` | — | always on |
+| `tunnels` | — | always on |
+| `gnmi` | — | always on; idle until a device is labelled for gNMI |
 | `lldp` | `ENABLE_LLDP_DISCOVERY` | off |
 | `cdp` | `ENABLE_CDP_DISCOVERY` | off |
 | `bgpls` | `ENABLE_BGPLS_DISCOVERY` | off |

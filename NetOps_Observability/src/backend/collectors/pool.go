@@ -58,7 +58,6 @@ func NewPool(targets TargetFunc) *Pool {
 	p.register(NewSNMPv2c(targets))
 	p.register(NewSNMPv3(targets))
 	p.register(NewGNMI(targets))
-	p.register(NewNETCONF(targets))
 	p.register(NewTunnels(targets))
 	p.register(NewSDWANOverlay(targets))
 	p.register(NewVRFInstances(targets))

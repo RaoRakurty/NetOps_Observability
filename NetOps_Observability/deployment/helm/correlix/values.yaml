@@ -232,16 +232,12 @@ env:
   ENABLE_SNMP_DISCOVERY: "false"
   # Scaffold value in compose. Narrow before pointing at a real network.
   SNMP_CIDR_RANGES: "10.0.0.0/8"
-  ENABLE_SNMP_COLLECTION: "false"
-  ENABLE_SNMP_METRICS: "false"
-  ENABLE_GNMI_COLLECTION: "false"
+  # SNMP polling and metrics, gNMI, tunnels, SD-WAN overlay, VRFs and vendor
+  # detection always run (idle until there is a device); the api ignores any
+  # value for them, so none is set here.
   # Tracker 526: honour a device's `gnmi_tls: skip-verify|insecure` label in the
   # gnmic target list (DEV-001: refused on a production security profile).
   GNMI_ALLOW_INSECURE: "false"
-  ENABLE_NETCONF_COLLECTION: "false"
-  ENABLE_TUNNEL_DISCOVERY: "false"
-  ENABLE_SDWAN_OVERLAY: "true"
-  ENABLE_VRF_COLLECTION: "true"
   # The api Deployment restarts an exited pod, so the Features page may offer
   # "restart to apply" (tracker 348). States a fact; not an operator knob.
   CORRELIX_SUPERVISED: "true"

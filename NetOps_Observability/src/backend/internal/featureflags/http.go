@@ -128,6 +128,9 @@ func (a *API) payload() map[string]any {
 	rows := make([]Row, 0, len(states))
 	pending := false
 	for _, st := range states {
+		if st.Fixed {
+			continue // always on: not a switch any more
+		}
 		rows = append(rows, ToRow(st))
 		pending = pending || st.RestartPending
 	}
@@ -183,6 +186,10 @@ func (a *API) put(w http.ResponseWriter, r *http.Request, caller Caller) {
 	before, known := a.reg.Get(body.Env)
 	if !known {
 		a.d.WriteErr(w, http.StatusBadRequest, ErrUnknownFlag)
+		return
+	}
+	if before.Fixed {
+		a.d.WriteErr(w, http.StatusConflict, errors.New(before.Label+" is always on and cannot be switched"))
 		return
 	}
 	if *body.Value && !before.Available {

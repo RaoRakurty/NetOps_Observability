@@ -17,7 +17,7 @@ const apiMock = vi.hoisted(() => ({
 }));
 vi.mock("../services/api", () => ({ api: apiMock }));
 
-import Collectors, { COLLECTOR_SWITCH, switchState } from "./Collectors";
+import Collectors, { ALWAYS_ON, COLLECTOR_SWITCH, switchState } from "./Collectors";
 
 const feat = (o: Partial<PlatformFeature>): PlatformFeature => ({
   env: "X", label: "X", group: "Collection", help: "", apply: "restart", risky: false,
@@ -28,24 +28,27 @@ const coll = (o: Partial<CollectorStatus>): CollectorStatus =>
 const features = (fs: PlatformFeature[], o: Partial<PlatformFeatures> = {}): PlatformFeatures =>
   ({ features: fs, restart_pending: false, can_restart: true, store_load_error: "", ...o });
 
-const SNMP = feat({ env: "ENABLE_SNMP_COLLECTION", label: "SNMP polling", running: true, desired: true });
-const GNMI = feat({ env: "ENABLE_GNMI_COLLECTION", label: "gNMI streaming telemetry" });
 const TRAPS = feat({ env: "FEATURE_SNMP_TRAPS", label: "SNMP traps" });
 
 beforeEach(() => {
   for (const f of Object.values(apiMock)) f.mockReset();
   apiMock.collectors.mockResolvedValue([coll({ name: "snmpv2c" }), coll({ name: "gnmi", enabled: false, healthy: false, targets: 0 })]);
-  apiMock.platformFeatures.mockResolvedValue(features([SNMP, GNMI, TRAPS]));
+  apiMock.platformFeatures.mockResolvedValue(features([TRAPS]));
   apiMock.setPlatformFeature.mockResolvedValue({});
 });
 afterEach(() => cleanup());
 
 describe("Sensors switches", () => {
-  it("maps every collector to the switch that turns it on (SNMP transports share one)", () => {
-    expect(COLLECTOR_SWITCH).toMatchObject({
-      snmpv2c: "ENABLE_SNMP_COLLECTION", snmpv3: "ENABLE_SNMP_COLLECTION", snmpmetrics: "ENABLE_SNMP_METRICS",
-      gnmi: "ENABLE_GNMI_COLLECTION", netconf: "ENABLE_NETCONF_COLLECTION", snmptrap: "FEATURE_SNMP_TRAPS",
-    });
+  it("polling collectors are always on; traps still have a switch; NETCONF is gone", async () => {
+    expect(COLLECTOR_SWITCH).toEqual({ snmptrap: "FEATURE_SNMP_TRAPS" });
+    expect([...ALWAYS_ON].sort()).toEqual(["gnmi", "snmpmetrics", "snmpv2c", "snmpv3", "tunnels"]);
+    render(<Collectors />);
+    const row = (await screen.findByText("SNMP v2c")).closest("tr") as HTMLTableRowElement;
+    expect(row.cells[row.cells.length - 1].textContent).toBe("Always on");
+    const gnmi = screen.getByText("gNMI").closest("tr") as HTMLTableRowElement;
+    expect(gnmi.cells[gnmi.cells.length - 1].textContent).toBe("Always on");
+    expect(screen.queryByRole("button", { name: /gNMI|SNMP polling/ })).toBeNull();
+    expect(screen.queryByText("NETCONF")).toBeNull();
   });
 
   it("states what is running, and what a pending change becomes after the restart", () => {
@@ -57,8 +60,8 @@ describe("Sensors switches", () => {
 
   it("Turn on sends the switch, unacknowledged (none of these is a risky switch)", async () => {
     render(<Collectors />);
-    fireEvent.click(await screen.findByRole("button", { name: "Turn on gNMI streaming telemetry" }));
-    await waitFor(() => expect(apiMock.setPlatformFeature).toHaveBeenCalledWith("ENABLE_GNMI_COLLECTION", true, undefined));
+    fireEvent.click(await screen.findByRole("button", { name: "Turn on SNMP traps" }));
+    await waitFor(() => expect(apiMock.setPlatformFeature).toHaveBeenCalledWith("FEATURE_SNMP_TRAPS", true, undefined));
     expect(apiMock.platformFeatures).toHaveBeenCalledTimes(2); // re-read after the save
   });
 
@@ -69,24 +72,22 @@ describe("Sensors switches", () => {
   });
 
   it("a running switch with no collector row of its own is never shown as off", async () => {
-    apiMock.platformFeatures.mockResolvedValue(features([SNMP, GNMI, TRAPS, feat({ env: "ENABLE_SNMP_METRICS", label: "SNMP metrics", running: true, desired: true })]));
+    apiMock.platformFeatures.mockResolvedValue(features([{ ...TRAPS, running: true, desired: true }]));
     render(<Collectors />);
     const enabledCell = (id: string) => (screen.getByTestId(id) as HTMLTableRowElement).cells[1].textContent;
-    await screen.findByTestId("sensor-off-ENABLE_SNMP_METRICS");
-    expect(enabledCell("sensor-off-ENABLE_SNMP_METRICS")).toBe("no separate status");
-    expect(enabledCell("sensor-off-FEATURE_SNMP_TRAPS")).toBe("off");
+    await screen.findByTestId("sensor-off-FEATURE_SNMP_TRAPS");
+    expect(enabledCell("sensor-off-FEATURE_SNMP_TRAPS")).toBe("no separate status");
   });
 
   it("with NO collector registered (everything off) the switches are still there to turn one on", async () => {
     apiMock.collectors.mockResolvedValue([]);
     render(<Collectors />);
-    expect(await screen.findByRole("button", { name: "Turn on gNMI streaming telemetry" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Turn on SNMP traps" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Turn on SNMP traps" })).toBeTruthy();
     expect(screen.queryByText("No collectors registered.")).toBeNull();
   });
 
   it("offers the restart when a change is waiting for one", async () => {
-    apiMock.platformFeatures.mockResolvedValue(features([SNMP, { ...GNMI, desired: true, restart_pending: true }], { restart_pending: true }));
+    apiMock.platformFeatures.mockResolvedValue(features([{ ...TRAPS, desired: true, restart_pending: true }], { restart_pending: true }));
     apiMock.restartPlatform.mockResolvedValue({ status: "restarting" });
     render(<Collectors />);
     expect(await screen.findByTestId("sensor-restart-banner")).toBeTruthy();
@@ -98,7 +99,7 @@ describe("Sensors switches", () => {
   it("a refused change shows the server's own reason", async () => {
     apiMock.setPlatformFeature.mockRejectedValue(new Error('403 Forbidden: {"error":"step-up required: sign in again with your second factor"}'));
     render(<Collectors />);
-    fireEvent.click(await screen.findByRole("button", { name: "Turn on gNMI streaming telemetry" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Turn on SNMP traps" }));
     expect(await screen.findByRole("alert")).toBeTruthy();
     expect(screen.getByRole("alert").textContent).toMatch(/step-up required: sign in again/i);
   });

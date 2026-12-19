@@ -1873,7 +1873,6 @@ services:
       # in the gnmic target list only when this is true (the DEV-001 rule,
       # internal/secprofile: fatal on a production security profile).
       GNMI_ALLOW_INSECURE: ${GNMI_ALLOW_INSECURE:-false}
-      ENABLE_NETCONF_COLLECTION: ${ENABLE_NETCONF_COLLECTION:-false}
       # Background loop that fills in the vendor of inventory devices whose
       # sysObjectID was never resolved (extra SNMP walks). Opt-in.
       ENABLE_VENDOR_DETECTION: ${ENABLE_VENDOR_DETECTION:-false}
