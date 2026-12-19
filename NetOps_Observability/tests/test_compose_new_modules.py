@@ -648,7 +648,8 @@ def test_sns_aws_keys_are_not_offered_in_env():
     for var in ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"):
         assert f"\n{var}=" not in install, f"{var} must not be in the .env template"
         assert var not in knobs, f"{var} must not be reconciled into an upgraded .env"
-    assert "Platform ->\n# Notifications -> Amazon SNS" in install
+    # The path the docs give (incident-response/notifications.md).
+    assert "Incident response -> Notifications -> Amazon SNS" in install.replace("\n# ", " ")
 
 
 def test_bgp_feature_flags_are_fully_plumbed_to_the_api():
