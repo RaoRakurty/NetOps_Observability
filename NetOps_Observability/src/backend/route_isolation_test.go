@@ -469,7 +469,7 @@ var routeIsolationLedger = map[string]string{
 	"/api/alerts/episodes/":            "scoped", // POST {id}/(ack|assign|mute|snooze|notes), alerts:write + tenant match
 	"/api/alerts/maintenance-windows":  "scoped", // planned-work windows (item 121), alerts:read/write + tenant filter
 	"/api/alerts/maintenance-windows/": "scoped", // GET|PUT|DELETE {id}, cross-tenant id → 404
-	"/api/pipeline/processors":         "scoped", // per-tenant processor rules (item 121), administration:admin + tenant filter
+	"/api/pipeline/processors":         "scoped", // per-tenant processor rules (item 121), sensitive_data:write + tenant filter
 	"/api/pipeline/processors/":        "scoped", // GET|PUT|DELETE {id} · POST preview, cross-tenant id → 404
 	"/api/compliance":                  "scoped",
 	// ── Security (CTEM), Project 3 P3-API ──
