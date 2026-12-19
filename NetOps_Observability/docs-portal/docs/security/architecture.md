@@ -101,11 +101,10 @@ Certificate lifecycle needs no manual work and no calendar entries.
 A platform administrator reads the live posture at
 `GET /admin/security/posture`. The report separates what is **configured** from
 what is **observed** on the wire, and anything the platform cannot verify at
-runtime is reported **unverified**, never assumed green. The Transport Security
-page renders that report directly; the console never computes "secure" on its
-own.
+runtime is reported **unverified**, never assumed green.
 
-See [Review transport security posture](/security/transport-security).
+In the console, the same checks and the certificate each service presents are on
+[Stack Health](/administration/stack-health#encryption-and-certificates).
 
 ## Sensitive fields and unattributable telemetry
 
@@ -229,7 +228,7 @@ encryption.
 
 ## Related
 
-- [Review transport security posture](/security/transport-security)
+- [Check the health of the Correlix stack](/administration/stack-health)
 - [Enable TLS and mTLS](/deploy/enable-tls)
 - [Review sensitive-data access](/administration/sensitive-data-access)
 - [Tenants and organizations](/administration/tenants-orgs)

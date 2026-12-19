@@ -129,6 +129,11 @@ type Target struct {
 	// same row, so the tenant travels with the work rather than being
 	// re-derived anywhere downstream (§3a).
 	TenantID string
+	// CredentialRef is the row's SNMP profile REFERENCE (a profile id or name,
+	// never a secret), taken from the same row snapshot as TenantID so the SNMP
+	// rung resolves the device's credential the way the poller does — the
+	// reference and the tenant it is checked against always describe one row.
+	CredentialRef string
 }
 
 // Reading is one rung's answer: the software version, already rendered into the

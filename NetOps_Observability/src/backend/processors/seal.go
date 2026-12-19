@@ -77,7 +77,7 @@ func (sealAction) Validate(r Rule) error {
 	if currentSealEngine() == nil {
 		return fmt.Errorf("sealing is not configured on this deployment")
 	}
-	if r.KeepLast < 0 || r.KeepLast > 64 {
+	if k := r.KeepLastOrDefault(); k < 0 || k > 64 {
 		return fmt.Errorf("keep_last must be 0..64")
 	}
 	// A whole-event sweep cannot be sealed: FieldAll rewrites every string it

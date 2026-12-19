@@ -8,7 +8,7 @@ sidebar_position: 10
 
 # Create a pipeline processor
 
-A processor shapes telemetry on its way in. It runs at the edge, before the event reaches storage, so a value a processor removes is never written anywhere. Use one to keep a secret out of an index, to cut a noisy field, or to detect sensitive data without changing anything while you decide what to do about it.
+A processor shapes telemetry on its way in. It runs at the edge, before the event reaches storage, so a value a processor removes never reaches the log, trap, flow or finding you search later. Use one to keep a secret out of an index, to cut a noisy field, or to detect sensitive data without changing anything while you decide what to do about it.
 
 ## Before you begin
 
@@ -21,9 +21,9 @@ A processor shapes telemetry on its way in. It runs at the edge, before the even
 
 | Field | What it holds |
 | --- | --- |
-| `lane` | Which stream the rule runs on: `applogs`, `syslog`, `snmptrap`, `cloudlogs`, `security` or `flows`. |
+| `lane` | Which stream the rule runs on: `applogs`, `syslog`, `snmptrap`, `cloudlogs`, `security` or `flows`. `applogs` is Correlix's own application log, so only a platform administrator is offered it. |
 | `type` | The action to take. |
-| `field` | The dotted path the action targets, or `*` for every string in the event. |
+| `field` | The dotted path the action targets, or `*` for every string in the event, at any depth and inside lists. |
 | `pattern`, `pattern_kind` | The pattern for pattern actions. `pattern_kind` is `builtin`, `literal` or `regex`. |
 | `replacement` | The token written in place of a match. Defaults to `***`. |
 | `keys` | The key names a key-scoped redaction targets. |
@@ -39,7 +39,7 @@ Ten actions are registered. The catalog at `GET /api/pipeline/processors/catalog
 | `redact_field` | Redact field | Replaces the field's value with the replacement token. |
 | `redact_pattern` | Redact pattern | Replaces every match of the pattern inside the field. |
 | `redact_keys` | Redact by field name | Replaces values by key name rather than by content. |
-| `mask` | Mask | Masks the value, keeping the trailing characters you ask for. |
+| `mask` | Mask | Masks the value, keeping the trailing characters you ask for: four unless you say otherwise, none when you enter `0`. |
 | `drop_field` | Remove field | Removes the field entirely. |
 | `set_field` | Set field | Writes a fixed value. |
 | `hash` | Hash | Replaces the value with a stable digest. |
@@ -51,7 +51,7 @@ Five matchers are registered: `equals`, `contains`, `prefix`, `regex` and `attri
 
 **A drop must be guarded.** A `drop_event` rule without a `match` condition is refused, because an unguarded drop would discard the whole lane.
 
-**Custom patterns are accepted and validated.** A pattern is at most 256 characters, printable, and holds at most 9 capture groups. A single quote is refused outright. Both the preview engine and the edge engine are RE2-family, which evaluate in linear time, so catastrophic backtracking is structurally impossible and a hand-written pattern cannot stall the pipeline.
+**Custom patterns are accepted and validated.** A pattern is at most 256 characters, printable, and holds at most 9 capture groups. Both engines evaluate in linear time, so a hand-written pattern cannot stall the pipeline. Correlix rewrites each pattern into one form both engines read the same way: `\w`, `\d`, `\s` and `\b` mean ASCII letters, digits, spaces and word edges. Look-ahead, `\B` and very large repetitions are refused when you save.
 
 A tenant holds at most 200 processors. Replacement tokens are at most 64 characters, printable, and on one line.
 
@@ -77,7 +77,11 @@ A tenant holds at most 200 processors. Replacement tokens are at most 64 charact
 
 Every matcher and every action defines its validation and both of its evaluators in one place, the processor registry. The compiler that generates the edge configuration and the simulator behind the preview both dispatch through the same registry entries, so what the preview showed and what the pipeline does cannot drift apart.
 
-One nuance is worth knowing. Key-scoped redaction recurses to any depth in the preview, while at the edge it reaches the top level plus one level inside `fields`, `body`, `headers`, `attributes`, `labels` and `params`. Those are the shapes real telemetry nests payload under. A key buried deeper than that is redacted in the preview and not at the edge.
+That is tested, not assumed: more than 100 events carrying personal, financial, health and secret data run through the preview and through the same ingest engine the product ships, and both must give the same answer.
+
+A rule on `message` also covers the copies of the message in the same record: the frame as it was received, the title and the summary.
+
+A rule that cannot run shows **Not running** in the list instead of **Enabled**, with the reason.
 
 ### Roll a rule back
 
@@ -90,28 +94,48 @@ A rollback does not rewind the chain. It writes the old configuration forward as
 
 The generation step is fail-safe in two places. If the edge configuration cannot be generated, the API returns before writing anything and the last known-good configuration stays live. If a generated configuration fails to load, the edge keeps its previous topology rather than dropping the lane.
 
+### Hide a kind of data everywhere
+
+1. Select **Add detectors**.
+2. Tick where to look, for example **Device logs** and **SNMP traps**.
+3. Tick a whole category, such as **Personal** or **Health**, or single detectors.
+4. Select **Add**. Each detector becomes a processor you own. One that is already there is skipped.
+
 ## The sensitive-data scanner
 
-Sixteen curated detectors ship with the product. They are read-only: you enable one, or clone it into a processor you own, and you cannot edit the shipped pattern. Each carries its own version, which bumps when its pattern changes.
+See [Sensitive data test results](/administration/sensitive-data-test-results) for what each detector hides, on real events.
+
+27 curated detectors ship with the product. They are read-only: you adopt one into a processor you own, and you cannot edit the shipped pattern. Each carries its own version, which bumps when its pattern changes. A processor that uses a shipped detector always runs its current version.
 
 | Id | Category | Detects |
 | --- | --- | --- |
-| `aws_access_key` | secret | AWS access key ids |
-| `basic_auth_url` | auth | A user and password embedded in a URL |
-| `bearer_token` | auth | Authorization bearer tokens |
-| `credit_card` | financial | 13 to 16 digit card numbers, Luhn-checked |
-| `email` | pii | Email addresses |
-| `iban` | financial | International bank account numbers, mod-97 checked |
-| `ipv4` | pii | Dotted-quad addresses |
-| `ipv6` | pii | IPv6 addresses |
-| `jwt` | secret | JSON web tokens |
-| `mac` | pii | MAC addresses |
-| `password_field` | secret | A secret held as the value of a named key |
-| `phone_e164` | pii | Phone numbers in E.164 shape |
-| `private_key` | secret | Private key blocks |
-| `secret_in_text` | secret | A secret assignment in free text |
-| `snmp_community` | secret | SNMP community strings |
-| `us_ssn` | pii | US social security numbers, area-checked |
+| `aws_access_key` | secret | AWS access key ids (AKIA/ASIA/AIDA/AROA prefixes). |
+| `basic_auth_url` | auth | user:password embedded in a URL (`https://user:pass@host`, `postgres://user:pass@db`). |
+| `bearer_token` | auth | Authorization headers: bearer, basic and token credentials. |
+| `credit_card` | financial | Payment card numbers from the major networks, grouped or not, checked with the Luhn digit. |
+| `date_of_birth` | pii | A date after a label such as DOB or date of birth. |
+| `device_secret` | secret | Passwords and keys in device configuration lines (enable secret, username password, TACACS and RADIUS keys, OSPF and BGP keys, SNMPv3 users). |
+| `diagnosis_code` | health | ICD-10 codes after a label such as ICD-10, diagnosis or Dx. |
+| `drivers_license` | pii | A license number after a label such as driver license. |
+| `email` | pii | Email addresses. |
+| `iban` | financial | International bank account numbers, grouped or not, checked with mod-97. |
+| `ipv4` | pii | IPv4 addresses, with or without a trailing port. SNMP object names and version numbers are left alone. |
+| `ipv6` | pii | Full and compressed IPv6 addresses. |
+| `jwt` | secret | JSON Web Tokens. |
+| `mac` | pii | MAC addresses, with colons, hyphens or Cisco dots. |
+| `medical_record` | health | Patient, record, provider and plan numbers after a label such as MRN, patient ID, NPI or member ID. |
+| `medicare_id` | health | US Medicare beneficiary identifiers (11 characters, with or without hyphens). |
+| `passport` | pii | A passport number after the word passport. |
+| `password_field` | secret | Fields named like a secret (password, api_key, token, authorization), whatever they hold. |
+| `patient_name` | health | A capitalized name after patient: or patient name. |
+| `personal_fields` | pii | Fields named like personal, health or bank data (first_name, ssn, date_of_birth, account_number, mrn), whatever they hold. |
+| `phone_e164` | pii | Phone numbers with a country code, or North American numbers written with separators. |
+| `private_key` | secret | PEM private keys, header and key material (RSA, EC, OPENSSH, PGP, PKCS#8). |
+| `secret_in_text` | secret | Secrets written in a message, such as password=hunter2 or api_key: abc123. |
+| `service_token` | secret | Tokens that name their issuer: GitHub, GitLab, Slack, Google, Stripe. |
+| `snmp_community` | secret | SNMP community strings in trap payloads and device configuration lines. |
+| `us_bank_account` | financial | Account and routing numbers after a label such as account number, acct or routing number. |
+| `us_ssn` | pii | US Social Security and taxpayer numbers: NNN-NN-NNNN anywhere, or nine digits after a label such as SSN. |
 
 Three of the actions matter most when rolling detection out.
 
@@ -121,13 +145,25 @@ Three of the actions matter most when rolling detection out.
 
 ### Why `password_field` is key-scoped
 
-A real application log carries the secret as the value of a named field, as in `"password": "hunter2"`. The value on its own matches no secret pattern, so a content detector sees nothing. `password_field` therefore matches on the key name instead, case-insensitively, over this set: `password`, `passwd`, `pwd`, `secret`, `api_key`, `apikey`, `access_token`, `refresh_token`, `token`, `authorization`, `auth`, `credentials`, `private_key`, `client_secret`. Its free-text companion is `secret_in_text`, which catches the assignment shape in a message body.
+A real application log carries the secret as the value of a named field, as in `"password": "hunter2"`. The value on its own matches no secret pattern, so a content detector sees nothing. `password_field` therefore matches on the key name instead, case-insensitively, at any depth and in any spelling (`api_key`, `apiKey` and `API-KEY` are one name). `personal_fields` does the same for names such as `first_name`, `home_address`, `ssn`, `date_of_birth`, `account_number` and `mrn`. Its free-text companion is `secret_in_text`, which catches the assignment shape in a message body.
 
 ### The `*` field
 
 Setting `field` to `*` sweeps every string in the event, recursively. It is accepted only for `redact_pattern` and `tag`, and a `seal` refuses it outright.
 
-The sweep preserves the pipeline's own fields, which are never rewritten and can never be targeted by any processor: `tenant_id`, `tenant_seg`, `tenant_attribution`, `log_index_base`, `ts`, `ts_source`, `ts_invalid`, `timestamp` and `topic`. Rewriting one of those could re-route another tenant's documents or corrupt the time axis. The protection applies to those names at the top level of the event.
+The sweep preserves the pipeline's own fields, which are never rewritten and can never be targeted by any processor: `tenant_id`, `tenant_seg`, `tenant_attribution`, `tenant_registry`, `log_index_base`, `ts`, `ts_source`, `ts_invalid`, `timestamp`, `topic` and every `cx_` field. Rewriting one of those could re-route another tenant's documents or corrupt the time axis. The protection applies to those names at the top level of the event.
+
+It also leaves the fields that say which device an event came from, such as `host`, `hostname`, `device_id` and `source_ip`. An IP address detector that rewrote them would cut the event loose from its device. To hide one of them, name it in a rule of its own.
+
+### Flow records
+
+Ports, counters and interface numbers are stored as numbers, so a rule cannot put text in them. Use **Remove field** for those. Addresses can be redacted, masked or hashed.
+
+## What processors do not cover
+
+- **The correlation engine** reads events before processors run. A signal it keeps can hold up to 240 characters of the original message.
+- **Records Correlix could not read** are kept as received in the dead-letter index, which only platform administrators can open.
+- **Data already stored** is not changed. A rule acts on what arrives after you save it.
 
 ## Result
 

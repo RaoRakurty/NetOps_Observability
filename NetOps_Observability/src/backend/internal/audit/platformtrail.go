@@ -146,7 +146,6 @@ var platformPathPrefixes = []string{
 	"/api/ai/tenants",  // per-tenant AI enablement, set platform-side
 	"/api/discovery/config",
 	"/api/discovery/refresh",
-	"/api/security/transport-posture/",
 	"/api/reports/channels",
 	"/api/exports/policy",
 	"/api/breakglass",

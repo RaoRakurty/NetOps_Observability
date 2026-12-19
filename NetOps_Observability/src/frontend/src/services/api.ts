@@ -299,7 +299,7 @@ export type MaintenanceWindow = MaintenanceWindowInput & {
 
 // Pipeline Processors — structured processors compiled to the ingest runtime.
 // Never free-form VRL; custom regex is accepted but server-validated (RE2).
-export type ProcessorLane = "applogs" | "syslog" | "snmptrap" | "cloudlogs" | "flows";
+export type ProcessorLane = "applogs" | "syslog" | "snmptrap" | "cloudlogs" | "security" | "flows";
 export type ProcessorRuleType =
   | "redact_field" | "redact_pattern" | "redact_keys" | "mask" | "hash" | "tag"
   | "drop_field" | "set_field" | "drop_event" | "seal";
@@ -330,6 +330,8 @@ export type ProcessorRule = ProcessorRuleInput & {
   version: number;
   source?: "custom" | "managed";
   managed_rule_id?: string;
+  /** Why a saved rule is not running; absent when it is. */
+  problem?: string;
   created_by?: string;
   created_at: string;
   updated_at: string;
@@ -369,10 +371,12 @@ export type ProcessorPreview = {
 };
 export type ProcessorVersion = {
   processor_id: string; version: number; config: ProcessorRule;
-  changed_by?: string; change_kind: string; created_at: string;
+  changed_by?: string; changed_by_name?: string; change_kind: string; created_at: string;
 };
 
 export type AlertEpisodeList = {
+  /** Account id → name, for the people this reader may see. */
+  people?: Record<string, string>;
   episodes: AlertEpisode[];
   total: number;
   truncated: boolean;
@@ -439,6 +443,26 @@ export type StackHealth = {
   down: number;
   components: StackComponent[];
   subsystems: Record<string, unknown>;
+  encryption?: EncryptionHealth;
+};
+
+/** One certificate the server checks, as served on the wire. */
+export type CertificateState =
+  | "valid" | "expiring" | "expired" | "no_certificate" | "unreachable" | "not_checked";
+export type CertificateStatus = {
+  name: string;
+  label: string;
+  dashboard?: boolean;
+  state: CertificateState;
+  not_after?: string;
+  checked_at?: string;
+};
+export type SecurityCheck = { rule: string; control: string; severity: string };
+export type EncryptionHealth = {
+  enabled: boolean;
+  endpoints: CertificateStatus[];
+  /** Absent when the checks could not be read: never an empty, passing list. */
+  findings?: SecurityCheck[];
 };
 
 // ---------- SNMP profiles (vendor OID/metric library) ----------
@@ -519,10 +543,10 @@ export type TeamsConfig = {
   min_severity: string;
 };
 
-// Amazon SNS — SMS to E.164 numbers and/or publish to a topic ARN. There is no
-// write-only secret here on purpose: the AWS access/secret key pair lives in
-// the deployment environment and is never stored or returned by the API. The
-// only thing the surface ever says about it is `credentials_set`.
+// Amazon SNS — SMS to E.164 numbers and/or publish to a topic ARN. The AWS keys
+// are entered here (owner rule 2026-12-07: never in .env): write-only on PUT,
+// sealed at rest, and read back only as the *_set booleans. A PUT that omits
+// all three keeps the stored keys; clear_credentials removes them.
 export type SNSConfig = {
   enabled: boolean;
   topic_arn: string;
@@ -530,7 +554,16 @@ export type SNSConfig = {
   phone_numbers: string; // comma-separated E.164 list
   min_severity: string;
   scope: string; // "all" | "platform"
-  credentials_set?: boolean; // read-only on GET — env credential presence
+  access_key_id?: string; // write-only on PUT
+  secret_access_key?: string; // write-only on PUT
+  session_token?: string; // write-only on PUT (temporary keys only)
+  clear_credentials?: boolean; // PUT action: remove the saved keys
+  access_key_set?: boolean; // read-only on GET
+  secret_key_set?: boolean; // read-only on GET
+  session_token_set?: boolean; // read-only on GET
+  credentials_set?: boolean; // read-only on GET — a usable key pair exists
+  credentials_source?: "saved" | "fallback" | "none"; // read-only on GET
+  sealing_available?: boolean; // read-only on GET — false = keys cannot be saved
 };
 
 // ---------- Audit trail (tenant-scoped) ----------
@@ -1287,7 +1320,7 @@ export type RcaRecoveryScope = { state: string; at?: string; basis: string };
 export type RcaReportStatesLite = {
   incident?: string;   // active | recovering | recovered | no_longer_observed | closed | merged | superseded
   lifecycle?: string;
-  recovery?: string;   // explicitly_confirmed | component_only | failed_validation | inferred | not_observed
+  recovery?: string;   // explicitly_confirmed | component_only | partial | failed_validation | inferred | not_observed
   recovery_basis?: string;
   recovery_component?: RcaRecoveryScope;
   recovery_service?: RcaRecoveryScope;
@@ -7552,15 +7585,15 @@ export const api = {
   alertEpisodes: (status: "open" | "active" | "cleared" | "closed" | "all" = "open") =>
     request<AlertEpisodeList>(`/api/alerts/episodes?status=${encodeURIComponent(status)}`),
   episodeAck: (id: string, acknowledged: boolean) =>
-    request<AlertEpisode>(`/api/alerts/episodes/${encodeURIComponent(id)}/ack`, { method: "POST", body: JSON.stringify({ acknowledged }) }),
+    request<AlertEpisode & { people?: Record<string, string> }>(`/api/alerts/episodes/${encodeURIComponent(id)}/ack`, { method: "POST", body: JSON.stringify({ acknowledged }) }),
   episodeAssign: (id: string, assignee: string) =>
-    request<AlertEpisode>(`/api/alerts/episodes/${encodeURIComponent(id)}/assign`, { method: "POST", body: JSON.stringify({ assignee }) }),
+    request<AlertEpisode & { people?: Record<string, string> }>(`/api/alerts/episodes/${encodeURIComponent(id)}/assign`, { method: "POST", body: JSON.stringify({ assignee }) }),
   episodeMute: (id: string, muted: boolean) =>
-    request<AlertEpisode>(`/api/alerts/episodes/${encodeURIComponent(id)}/mute`, { method: "POST", body: JSON.stringify({ muted }) }),
+    request<AlertEpisode & { people?: Record<string, string> }>(`/api/alerts/episodes/${encodeURIComponent(id)}/mute`, { method: "POST", body: JSON.stringify({ muted }) }),
   episodeSnooze: (id: string, until: string) =>
-    request<AlertEpisode>(`/api/alerts/episodes/${encodeURIComponent(id)}/snooze`, { method: "POST", body: JSON.stringify({ until }) }),
+    request<AlertEpisode & { people?: Record<string, string> }>(`/api/alerts/episodes/${encodeURIComponent(id)}/snooze`, { method: "POST", body: JSON.stringify({ until }) }),
   episodeNote: (id: string, text: string) =>
-    request<AlertEpisode>(`/api/alerts/episodes/${encodeURIComponent(id)}/notes`, { method: "POST", body: JSON.stringify({ text }) }),
+    request<AlertEpisode & { people?: Record<string, string> }>(`/api/alerts/episodes/${encodeURIComponent(id)}/notes`, { method: "POST", body: JSON.stringify({ text }) }),
   // Maintenance windows (item 121): declared planned-work periods. A covering
   // window pauses alert NOTIFICATIONS only (same honesty rule as mute/snooze)
   // and stamps reliability rollups as planned maintenance.
@@ -8749,7 +8782,7 @@ export const api = {
   getIncident: (id: string) =>
     request<{ incident: Incident; events: IncidentEvent[] }>(`/api/incidents/${encodeURIComponent(id)}`),
   getIncidentTimeline: (id: string) =>
-    request<{ incident: Incident; timeline: TimelineEntry[] }>(`/api/incidents/${encodeURIComponent(id)}/timeline`),
+    request<{ incident: Incident; timeline: TimelineEntry[]; people?: Record<string, string> }>(`/api/incidents/${encodeURIComponent(id)}/timeline`),
   incidentAction: (id: string, action: "ack" | "resolve" | "investigate" | "close" | "reopen" | "note" | "assign" | "promote", body: { note?: string; owner?: string } = {}) =>
     request<Incident>(`/api/incidents/${encodeURIComponent(id)}/${action}`, {
       method: "POST",
@@ -8841,20 +8874,6 @@ export const api = {
   saveSecuritySettings: (scope: string, s: SecuritySettings) =>
     request<SecuritySettings>(`/api/security-settings?scope=${encodeURIComponent(scope)}`, { method: "PUT", body: JSON.stringify(s) }),
 
-  // ---------- Transport Security posture (SEC-021.1, read-only) ------------
-  // Platform owner → the full path inventory + validator findings; tenant
-  // admin → its device lanes only. 403 below administration:admin; 503 when
-  // the inventory is unavailable (the caller renders the error message).
-  transportPosture: () => request<TransportPosture>("/api/security/transport-posture"),
-  // Platform-admin-only HTML posture report, returned as a Blob the caller
-  // turns into a browser download (same hand-built-headers blob idiom as
-  // downloadRcaReport: bearer token + acting-tenant scope).
-  exportTransportPosture: async (): Promise<Blob> => {
-    const headers = authHeaders();
-    const res = await fetch("/api/security/transport-posture/export?format=html", { headers });
-    if (!res.ok) throw new Error(`Export failed: ${res.status} ${await res.text().catch(() => "")}`);
-    return res.blob();
-  },
 
   // ---------- Security CTEM (P3-T8) ---------------------------------------
   // Every call below is tenant-scoped SERVER-side from the bearer token (§3a);
@@ -11076,63 +11095,6 @@ export type AdminSession = {
   issued_ip?: string; user_agent_hash?: string; status: string;
   idle_timeout_sec: number; absolute_timeout_sec: number;
 };
-// ----- Transport Security posture (SEC-021.1, read-only) -----
-// Live probe observations for one transport path. `probe_ok` with a
-// `cert_not_after` means a certificate was presented and parsed.
-export interface PostureObserved {
-  probe_ok: boolean;
-  cert_not_after?: string;
-  last_checked?: string;
-}
-// A declared, owner-accepted deviation from the target tier.
-export interface PostureException { owner: string; accepted: string; reason: string }
-// One transport path (edge) in the posture inventory.
-export interface PostureRow {
-  edge: string;
-  source: string;
-  destination: string;
-  channel: string;
-  protocol: string;
-  port?: number;
-  trust_domain: string;
-  owning_epic: string;
-  current_tier: string;
-  declared_tier: string;
-  target_tier: string;
-  identity?: string;
-  observed?: PostureObserved | null;
-  drift?: string;
-  exception?: PostureException | null;
-  exception_age_days?: number;
-}
-export interface TransportValidatorFinding {
-  rule: string;
-  control: string;
-  component: string;
-  source: string;
-  observed: string;
-  required: string;
-  remedy: string;
-  severity: string;
-}
-export interface TransportValidator {
-  profile: string;
-  findings: TransportValidatorFinding[];
-  fatal: number;
-  warn: number;
-  info: number;
-}
-// scope:"platform" carries rows + validator; scope:"tenant" carries
-// device_lanes + device_count (the tenant never sees platform-internal paths).
-export interface TransportPosture {
-  scope: "platform" | "tenant";
-  generated: string;
-  rows?: PostureRow[];
-  validator?: TransportValidator;
-  device_lanes?: PostureRow[];
-  device_count?: number;
-}
-
 export type GrantReason = { role_id: string; scope_id: string; effect: string; granted_by?: string; reason?: string; break_glass?: boolean; expires_at?: string };
 export type TenantReach = { tenant_id: string; tenant_name: string; org_id: string; org_name: string; granted_by: GrantReason[] };
 export type AccessExplanation = { principal: string; all_tenants: boolean; org_admin_of: string[] | null; bindings: RoleBinding[] | null; reaches: TenantReach[] | null };
@@ -12883,6 +12845,8 @@ export type LicenceFeature = {
   included_in: LicenceTier;
   /** Sold as an add-on line below included_in (the Iris AI add-on). */
   add_on?: boolean;
+  /** false = this release does not have the capability, whatever the license says. */
+  available?: boolean;
 };
 
 /** One ceiling the current usage exceeds. Listed, never hidden, never pruned. */

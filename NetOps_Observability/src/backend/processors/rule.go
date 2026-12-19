@@ -35,6 +35,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -151,19 +152,87 @@ const FieldAll = "*"
 var protectedFields = map[string]bool{
 	"tenant_id": true, "tenant_seg": true, "tenant_attribution": true,
 	"log_index_base": true, "ts": true, "ts_source": true, "ts_invalid": true,
-	"timestamp": true, "topic": true,
+	"timestamp": true, "topic": true, "tenant_registry": true,
+}
+
+// ownedField reports whether a processor may never TARGET a field: the pipeline
+// stamps it and routes on it. Everything the router itself writes is cx_*
+// (quarantine, document identity, the drop marker).
+func ownedField(f string) bool {
+	f = strings.ToLower(f)
+	return protectedFields[f] || strings.HasPrefix(f, "cx_")
+}
+
+// identityFields say WHICH device or record an event belongs to. A whole-event
+// sweep leaves them alone: an IP detector that rewrote them would cut every
+// later event loose from its device, and from every correlation with it. A rule
+// that names one of them explicitly still applies.
+var identityFields = []string{
+	"host", "hostname", "device", "device_id", "device_name", "source_ip",
+	"source_address", "sampler_address", "event_id", "event_type", "trap_oid",
+	"native_id", "uid", "scan_id", "resource_id",
+}
+
+const laneFlows = "flows"
+
+// flowNumbers are the flow record's typed columns (clickhouse/init.sql). Text in
+// one of them makes ClickHouse refuse the insert, and an insert is a batch: one
+// rule hiding a port would lose other flows with it.
+var flowNumbers = map[string]bool{
+	"src_port": true, "dst_port": true, "proto": true, "bytes": true, "packets": true,
+	"in_if": true, "out_if": true, "src_as": true, "dst_as": true, "sampling_rate": true,
+	"vlan_id": true, "tcp_flags": true, "odid": true, "time_received_ns": true,
+	"flow_start": true, "flow_end": true,
+}
+
+// validateFlowTarget refuses a rule that would write text into a typed column.
+// Removing the field is fine: the column takes its default.
+func validateFlowTarget(r Rule) error {
+	if r.Lane != laneFlows || r.Type == TypeDropField || r.Type == TypeTag || r.Type == TypeDropEvent {
+		return nil
+	}
+	if r.Type == TypeSetField {
+		if _, err := strconv.ParseUint(r.Value, 10, 64); err == nil {
+			return nil
+		}
+	}
+	for _, f := range append([]string{r.Field}, r.Keys...) {
+		if flowNumbers[strings.ToLower(f)] {
+			return fmt.Errorf("%q holds a number in flow records, so it cannot hold text; use Remove field", f)
+		}
+	}
+	return nil
+}
+
+// sweepKeeps is every top-level field a whole-event sweep restores.
+func sweepKeeps(f string) bool {
+	f = strings.ToLower(f)
+	if ownedField(f) {
+		return true
+	}
+	for _, k := range identityFields {
+		if f == k {
+			return true
+		}
+	}
+	return false
 }
 
 // protectedFieldOrder is protectedFields in a STABLE order — the compiler emits
 // save/restore statements from it, and generated config must be deterministic.
 var protectedFieldOrder = []string{
 	"tenant_id", "tenant_seg", "tenant_attribution", "log_index_base",
-	"ts", "ts_source", "ts_invalid", "timestamp", "topic",
+	"ts", "ts_source", "ts_invalid", "timestamp", "topic", "tenant_registry",
+	"cx_event_id", "cx_finding_id", "cx_quarantine", "cx_restored_from",
 }
 
 // fieldPattern bounds a dot-path: identifier segments only — no quotes, no
 // spaces, no indexing syntax. What matches here embeds verbatim as a VRL path.
 var fieldPattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,63}(\.[A-Za-z_][A-Za-z0-9_]{0,63}){0,3}$`)
+
+// keyNamePattern bounds a redact_keys entry. A name may carry a hyphen
+// (x-api-key is how HTTP headers are spelled); a dot-path may not.
+var keyNamePattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_-]{0,63}(\.[A-Za-z_][A-Za-z0-9_-]{0,63}){0,3}$`)
 
 // Match is the optional per-processor guard: apply only when the event matches.
 type Match struct {
@@ -198,9 +267,9 @@ type Processor struct {
 	// `"password": "hunter2"` — the value alone is just "hunter2" and matches
 	// nothing. Key-scoped redaction is the only thing that catches it.
 	Keys []string `json:"keys,omitempty"`
-	// KeepLast is mask's tail length: 4 → "************1111". 0 → 4 (the
-	// PCI-style default operators expect).
-	KeepLast int `json:"keep_last,omitempty"`
+	// KeepLast is mask's tail length: 4 → "************1111". Absent → 4 (the
+	// PCI-style default operators expect); an explicit 0 keeps nothing.
+	KeepLast *int `json:"keep_last,omitempty"`
 	// DataType is the SEMANTIC kind of the value ("card", "email", "ssn"). It is
 	// part of what a sealed token is cryptographically bound to, so changing it
 	// on an existing processor makes previously sealed values unreadable — which
@@ -268,8 +337,8 @@ func (r Processor) DataTypeOrField() string {
 
 // KeepLastOrDefault is mask's retained tail length.
 func (r Processor) KeepLastOrDefault() int {
-	if r.KeepLast > 0 {
-		return r.KeepLast
+	if r.KeepLast != nil {
+		return *r.KeepLast
 	}
 	return 4
 }
@@ -306,7 +375,8 @@ func validField(name, f string) error {
 // hand-rolled complexity heuristic. Lookaround/backreferences are rejected by
 // the RE2 compiler itself, which is exactly what we want: patterns that would
 // behave differently in the two engines are refused here rather than silently
-// disabling a customer's redaction at the edge.
+// disabling a customer's redaction at the edge. edgePattern settles the
+// spellings the two engines disagree about.
 func validateRegex(name, pattern string) error {
 	if strings.TrimSpace(pattern) == "" {
 		return fmt.Errorf("%s must not be empty", name)
@@ -317,24 +387,15 @@ func validateRegex(name, pattern string) error {
 	if !printable(pattern) {
 		return fmt.Errorf("%s must be a single line of printable characters", name)
 	}
-	// A single quote is REFUSED, not worked around. VRL's raw-regex literal
-	// r'…' cannot escape one, and the old fallback to a double-quoted literal
-	// had two unacceptable outcomes: for a matcher, VRL's `match()` demands a
-	// regex type, so the generated program failed to compile and Vector
-	// rejected the WHOLE processors.yaml — one tenant's pattern freezing every
-	// tenant's processors; for a replace, VRL treats a string pattern as
-	// LITERAL text, so the preview would show a regex redaction the edge never
-	// performs — a redaction that "previewed green" while leaking data. A clear
-	// 400 beats either. (Quotes are vanishingly rare in RE2 patterns.)
-	if strings.ContainsRune(pattern, '\'') {
-		return fmt.Errorf("%s must not contain a single quote (the ingest runtime cannot carry one safely)", name)
-	}
 	re, err := regexp.Compile(pattern)
 	if err != nil {
 		return fmt.Errorf("%s is not a valid pattern: %w", name, err)
 	}
 	if n := re.NumSubexp(); n > MaxCaptureGroups {
 		return fmt.Errorf("%s uses %d capture groups (max %d)", name, n, MaxCaptureGroups)
+	}
+	if _, err := edgePattern(pattern); err != nil {
+		return fmt.Errorf("%s cannot run in the pipeline: %w", name, err)
 	}
 	return nil
 }
@@ -370,10 +431,13 @@ func (r *Processor) Validate() error {
 			if k == "" {
 				continue
 			}
-			if err := validField("keys", k); err != nil {
-				return err
+			if !keyNamePattern.MatchString(k) {
+				return errors.New("keys must be field names (letters, digits, _ and -) or dot-paths of them")
 			}
-			if protectedFields[strings.ToLower(k)] {
+			if strings.Contains(k, ".") && strings.Contains(k, "-") {
+				return fmt.Errorf("key %q: a dot-path cannot contain a hyphen; use the last name on its own", k)
+			}
+			if ownedField(k) {
 				return fmt.Errorf("key %q is pipeline-owned and cannot be redacted", k)
 			}
 			clean = append(clean, k)
@@ -418,10 +482,14 @@ func (r *Processor) Validate() error {
 			if err := validField("field", r.Field); err != nil {
 				return err
 			}
-			if protectedFields[strings.ToLower(r.Field)] {
+			if ownedField(r.Field) {
 				return fmt.Errorf("field %q is pipeline-owned (tenancy/time attribution) and cannot be targeted", r.Field)
 			}
 		}
+	}
+
+	if err := validateFlowTarget(*r); err != nil {
+		return err
 	}
 
 	// Type-specific validation is the ACTION's own (registry.go) — one

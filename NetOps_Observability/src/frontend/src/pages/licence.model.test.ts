@@ -15,7 +15,7 @@
 //      will not accept; the exact reason is the whole value of the message.
 
 import { describe, it, expect } from "vitest";
-import type { LicenceCeiling, LicenceFeature, LicenceOverage, LicenceState } from "../services/api";
+import type { LicenceCeiling, LicenceFeature, LicenceOverage, LicenceState, LicenceView } from "../services/api";
 import {
   DEFAULT_USAGE_PERIOD,
   EXPIRY_SOON_DAYS,
@@ -23,39 +23,35 @@ import {
   NOT_MEASURED_FALLBACK,
   UNLIMITED,
   USAGE_PERIODS,
-  fmtMeter,
-  meterMeasured,
-  meterSeries,
-  meterUnitText,
-  monitoringLine,
-  periodFor,
-  periodLabel,
-  snapshotAge,
-  usageRows,
-  bandLabel,
   bandTone,
-  ceilingConsequence,
-  ceilingTone,
   checkDocument,
   confirmMatches,
-  expiryVerdict,
-  featureStatus,
+  expiryText,
   fmtLimit,
+  fmtMeter,
   headline,
+  includedRows,
+  installedText,
   keyFileBody,
   keyFileName,
   keyRoleLabel,
-  liftedByText,
+  licenceStatus,
+  limitPhrase,
   measured,
+  meterMeasured,
   notMeasuredText,
   overageSummary,
+  periodFor,
+  previewDocument,
+  raisedBy,
   refusalReason,
-  overageSince,
+  snapshotAge,
   sortedCeilings,
-  stateChip,
   tierLabel,
   usageBand,
   usageBar,
+  usageRows,
+  verifyCommand,
 } from "./licence.model";
 
 // ── fixtures (the wire shapes from internal/licence/api.go) ─────────────────
@@ -97,7 +93,7 @@ describe("measured — the only door a nullable count comes through", () => {
   });
 
   it("renders absence as a sentence naming the reason", () => {
-    expect(notMeasuredText("nobody counts skills yet")).toBe("not measured — nobody counts skills yet");
+    expect(notMeasuredText("nobody counts skills yet")).toBe("Not measured: nobody counts skills yet");
   });
 });
 
@@ -149,41 +145,7 @@ describe("usageBar — a fill only where a percentage is a real number", () => {
   });
 });
 
-describe("ceilingTone", () => {
-  it("a limit nothing gates on is muted, even when it is exceeded", () => {
-    expect(ceilingTone(ceiling({ enforced: false, current: 40, limit: 7, over: false }))).toBe("muted");
-  });
 
-  it("over an enforced ceiling is the only red", () => {
-    expect(ceilingTone(ceiling({ over: true }))).toBe("bad");
-  });
-
-  it("close to an enforced ceiling warns before it bites", () => {
-    // The ramp got a middle step on 2026-09-05 (80 / 90 / 100 %): 24 of 25 is
-    // 96 %, which is the `near` band rather than a flat `warn`.
-    expect(ceilingTone(ceiling({ current: 21, limit: 25 }))).toBe("warn"); // 84 %
-    expect(ceilingTone(ceiling({ current: 24, limit: 25 }))).toBe("near"); // 96 %
-    expect(ceilingTone(ceiling({ current: 12, limit: 25 }))).toBe("good");
-  });
-
-  it("an uncounted ceiling is never green — there is nothing to be green about", () => {
-    // It is muted, not green: green is a claim that the platform looked and was
-    // satisfied, and nobody looked.
-    expect(ceilingTone(ceiling({ current: null }))).toBe("muted");
-  });
-});
-
-describe("liftedByText", () => {
-  it("names the tier that covers it", () => {
-    expect(liftedByText("team")).toBe("Included in Team");
-    expect(liftedByText("enterprise")).toBe("Included in Enterprise");
-  });
-
-  it("says nothing when no tier lifts it, rather than naming one that would not help", () => {
-    expect(liftedByText(undefined)).toBeNull();
-    expect(liftedByText("")).toBeNull();
-  });
-});
 
 // ── tiers and features ──────────────────────────────────────────────────────
 
@@ -200,113 +162,12 @@ describe("tierLabel", () => {
   });
 });
 
-describe("featureStatus", () => {
-  const f = (over: Partial<LicenceFeature> = {}): LicenceFeature => ({
-    name: "saml", label: "SAML single sign-on", entitled: false, included_in: "enterprise", ...over,
-  });
-
-  it("an entitled capability reads as included", () => {
-    expect(featureStatus(f({ entitled: true }))).toEqual({ tone: "good", text: "Included" });
-  });
-
-  it("one this license lacks names the tier that has it, not a refusal", () => {
-    expect(featureStatus(f())).toEqual({ tone: "muted", text: "Included in Enterprise" });
-  });
-
-  it("an add-on says it can be bought on its own, as well as the tier that includes it", () => {
-    expect(featureStatus(f({ name: "iris_model", add_on: true }))).toEqual({ tone: "muted", text: "Add-on, or included in Enterprise" });
-    expect(featureStatus(f({ name: "iris_model", add_on: true, entitled: true }))).toEqual({ tone: "good", text: "Included" });
-  });
-
-  it("with no tier stated it says so instead of implying one", () => {
-    expect(featureStatus(f({ included_in: "" as LicenceFeature["included_in"] })))
-      .toEqual({ tone: "muted", text: "Not included" });
-  });
-});
 
 // ── the headline ────────────────────────────────────────────────────────────
 
-describe("headline — the worst true statement wins, and it names the condition", () => {
-  it("Community is a plain fact, not a warning", () => {
-    const h = headline(state());
-    expect(h.state).toBe("community");
-    expect(h.tone).toBe("muted");
-    expect(h.reason).toContain("free tier");
-  });
-
-  it("an installed license names the customer", () => {
-    const h = headline(state({ source: "file", tier: "team", licensed_tier: "team", customer: "Acme Networks" }));
-    expect(h).toMatchObject({ state: "licensed", label: "Team license", tone: "good" });
-    expect(h.reason).toContain("Acme Networks");
-  });
-
-  it("a REFUSED license outranks everything else on the page", () => {
-    const h = headline(state({
-      source: "community", degraded: true, in_grace: true,
-      load_error: "signature does not verify against any trusted key",
-    }));
-    expect(h.state).toBe("refused");
-    expect(h.reason).toBe("signature does not verify against any trusted key");
-  });
-
-  it("degraded says which ceilings are actually in force", () => {
-    const h = headline(state({ source: "file", degraded: true, reason: "expired 40 days ago, past a 30-day grace period" }));
-    expect(h).toMatchObject({ state: "degraded", label: "Past grace — running at Community ceilings", tone: "bad" });
-    expect(h.reason).toBe("expired 40 days ago, past a 30-day grace period");
-  });
-
-  it("grace warns without pretending the license has stopped working", () => {
-    const h = headline(state({ source: "file", in_grace: true, reason: "expired 2 days ago" }));
-    expect(h).toMatchObject({ state: "grace", tone: "warn" });
-  });
-
-  it("a degraded state with no server reason still explains itself", () => {
-    expect(headline(state({ source: "file", degraded: true })).reason).toContain("grace period");
-  });
-});
 
 // ── expiry ──────────────────────────────────────────────────────────────────
 
-describe("expiryVerdict — the server's own arithmetic, never the browser's clock", () => {
-  it("no expiry is not a gap: Community ceilings do not lapse", () => {
-    expect(expiryVerdict({ state: state(), days_to_expiry: null }))
-      .toEqual({ state: "none", text: "No expiry — Community ceilings do not lapse" });
-  });
-
-  it("comfortably in date reads as good", () => {
-    const v = expiryVerdict({
-      state: state({ source: "file", expires_at: "2027-01-01T00:00:00Z" }),
-      days_to_expiry: 200,
-    });
-    expect(v).toMatchObject({ state: "active", tone: "good", text: "expires in 200 days" });
-  });
-
-  it("inside the warning window says so before it matters", () => {
-    const v = expiryVerdict({
-      state: state({ source: "file", expires_at: "2026-09-20T00:00:00Z" }),
-      days_to_expiry: EXPIRY_SOON_DAYS,
-    });
-    expect(v).toMatchObject({ state: "soon", tone: "warn" });
-  });
-
-  it("grace names the issuer's window rather than implying it is fine", () => {
-    const v = expiryVerdict({
-      state: state({ source: "file", expires_at: "2026-09-01T00:00:00Z", in_grace: true, grace_days: 30 }),
-      days_to_expiry: -3,
-    });
-    expect(v).toMatchObject({ state: "grace", tone: "warn" });
-    expect(v.state !== "none" && v.text).toBe("expired 3 days ago — inside a 30-day grace period");
-  });
-
-  it("past grace is stated as past grace", () => {
-    const v = expiryVerdict({
-      state: state({ source: "file", expires_at: "2026-07-01T00:00:00Z", degraded: true }),
-      days_to_expiry: -65,
-    });
-    expect(v).toMatchObject({ state: "expired", tone: "bad" });
-    expect(v.state !== "none" && v.text).toContain("past its grace period");
-  });
-});
 
 // ── overages ────────────────────────────────────────────────────────────────
 
@@ -364,14 +225,12 @@ describe("checkDocument — the only two things a browser may judge", () => {
   });
 
   it("refuses an empty document without pretending to verify it", () => {
-    expect(checkDocument("   ")).toEqual({ ok: false, reason: "There is no license document to install." });
+    expect(checkDocument("   ")).toEqual({ ok: false, reason: "Choose a file or paste its text." });
   });
 
-  it("refuses one over the route's bound, and says both numbers", () => {
-    const r = checkDocument("x".repeat(MAX_DOCUMENT_BYTES + 1));
-    expect(r.ok).toBe(false);
-    expect(!r.ok && r.reason).toContain(String(MAX_DOCUMENT_BYTES + 1));
-    expect(!r.ok && r.reason).toContain(String(MAX_DOCUMENT_BYTES));
+  it("refuses one over the route's bound", () => {
+    expect(checkDocument("x".repeat(MAX_DOCUMENT_BYTES))).toMatchObject({ ok: true });
+    expect(checkDocument("x".repeat(MAX_DOCUMENT_BYTES + 1))).toEqual({ ok: false, reason: "File is too large. The limit is 64 KB." });
   });
 
   it("does NOT judge the signature, the tier or the dates — that is the platform's", () => {
@@ -466,99 +325,12 @@ describe("usageBand — five bands, because 100 % and past 100 % are different s
     expect(bandTone("full")).toBe("bad");
     expect(bandTone("over")).toBe("bad");
     expect(bandTone("unrated")).toBe("muted");
-    // ceilingTone is the same decision, with the un-enforced short-circuit.
-    expect(ceilingTone(ceiling({ current: 200, limit: 250 }))).toBe("warn");
-    expect(ceilingTone(ceiling({ current: 240, limit: 250 }))).toBe("near");
-    expect(ceilingTone(ceiling({ enforced: false, current: 240, limit: 250 }))).toBe("muted");
-  });
-
-  it("says nothing below 80 % and names the band above it", () => {
-    expect(bandLabel("ok")).toBeNull();
-    expect(bandLabel("unrated")).toBeNull();
-    expect(bandLabel("approaching")).toBe("80% of the allowance");
-    expect(bandLabel("near")).toBe("90% of the allowance");
-    expect(bandLabel("over")).toBe("over the allowance");
   });
 });
 
-describe("ceilingConsequence — soft and hard are not the same statement", () => {
-  it("promises a soft ceiling will not block, and says the overage is recorded", () => {
-    const t = ceilingConsequence(ceiling({ soft: true }));
-    expect(t).toContain("does not block");
-    expect(t).toContain("true-up");
-    expect(t).toContain("nothing is deleted");
-  });
-
-  it("says a hard ceiling refuses the next one, without threatening what exists", () => {
-    const t = ceilingConsequence(ceiling({ soft: false }));
-    expect(t).toContain("hard limit");
-    expect(t).toContain("refused");
-    expect(t).toContain("Nothing already here is disabled or deleted");
-    expect(t).not.toContain("true-up");
-  });
-});
 
 // ── the state chip ──────────────────────────────────────────────────────────
 
-describe("stateChip — valid / trial / in grace N days / past grace", () => {
-  const view = (st: Partial<LicenceState>, days: number | null = null, graceLeft: number | null = null) => ({
-    state: state(st),
-    days_to_expiry: days,
-    grace_days_left: graceLeft,
-  });
-
-  it("calls Community what it is — the free tier, not a fault", () => {
-    const c = stateChip(view({}));
-    expect(c.phase).toBe("community");
-    expect(c.label).toBe("Community");
-    expect(c.tone).toBe("muted");
-    expect(c.detail).toContain("not a fault");
-  });
-
-  it("counts down a valid license and warns only inside the runway", () => {
-    expect(stateChip(view({ source: "file", tier: "team" }, 200)).label).toBe("Valid · expires in 200 days");
-    expect(stateChip(view({ source: "file", tier: "team" }, 200)).tone).toBe("good");
-    expect(stateChip(view({ source: "file", tier: "team" }, 9)).tone).toBe("warn");
-    expect(stateChip(view({ source: "file", tier: "team" }, 1)).label).toBe("Valid · expires in 1 day");
-  });
-
-  it("names an evaluation license and says how long is left", () => {
-    const c = stateChip(view({ source: "file", tier: "team", trial: true }, 12));
-    expect(c.label).toBe("Evaluation license · 12 days left");
-    expect(c.tone).toBe("good");
-    expect(stateChip(view({ source: "file", tier: "team", trial: true }, 3)).tone).toBe("warn");
-  });
-
-  it("shows the grace runway from the SERVER's count, never its own arithmetic", () => {
-    const c = stateChip(view({ source: "file", tier: "team", phase: "in_grace", in_grace: true }, -4, 26));
-    expect(c.label).toBe("In grace · 26 days left");
-    expect(c.tone).toBe("warn");
-    expect(c.detail).toContain("nothing has changed yet");
-  });
-
-  it("does NOT invent a count the server did not send", () => {
-    // "0 days left" meaning "we do not know" is the worst lie this page could
-    // tell, so an absent count renders no count at all.
-    const c = stateChip(view({ source: "file", tier: "team", phase: "in_grace", in_grace: true }, -4, null));
-    expect(c.label).toBe("In grace");
-    expect(c.label).not.toContain("0");
-  });
-
-  it("states past-grace as what stops AND what does not", () => {
-    const c = stateChip(view({ source: "file", tier: "team", phase: "post_grace", degraded: true }, -60, null));
-    expect(c.label).toBe("Past grace");
-    expect(c.tone).toBe("bad");
-    expect(c.detail).toContain("refused");
-    expect(c.detail).toContain("visible and exportable");
-    expect(c.detail).toContain("nothing has been disabled or deleted");
-  });
-
-  it("falls back to the booleans when an older server sends no phase", () => {
-    const noPhase = { ...state({ source: "file", tier: "team", in_grace: true }) } as LicenceState;
-    delete (noPhase as Partial<LicenceState>).phase;
-    expect(stateChip({ state: noPhase, days_to_expiry: -2, grace_days_left: 5 }).phase).toBe("in_grace");
-  });
-});
 
 // ── overage wording ─────────────────────────────────────────────────────────
 
@@ -587,26 +359,6 @@ describe("overageSummary — a soft overage is a billing fact, not a fault", () 
   });
 });
 
-describe("overageSince — states the start, and stops", () => {
-  it("reports how long an episode has run", () => {
-    const now = new Date("2026-09-11T00:00:00Z");
-    expect(overageSince({ since: "2026-09-01T00:00:00Z" }, now)).toBe("Recorded since 2026-09-01 — 10 days.");
-    expect(overageSince({ since: "2026-09-09T12:00:00Z" }, now)).toBe("Recorded since 2026-09-09 — 1 day.");
-    expect(overageSince({ since: "2026-09-11T00:00:00Z" }, now)).toBe("Recorded since today (2026-09-11).");
-  });
-
-  it("invents no deadline, countdown or consequence — those are order-form terms", () => {
-    const t = overageSince({ since: "2026-09-01T00:00:00Z" }, new Date("2026-10-01T00:00:00Z")) ?? "";
-    for (const banned of ["remaining", "deadline", "expires", "must", "will be"]) {
-      expect(t.toLowerCase()).not.toContain(banned);
-    }
-  });
-
-  it("is null when the platform is not keeping a register", () => {
-    expect(overageSince({})).toBeNull();
-    expect(overageSince({ since: "not a date" })).toBeNull();
-  });
-});
 
 // ── usage metering (tracker 258) ────────────────────────────────────────────
 //
@@ -632,11 +384,6 @@ describe("usage periods", () => {
 
   it("falls back to the 30-day span for an unknown id, rather than an empty period", () => {
     expect(periodFor("whenever", new Date("2026-09-05T00:00:00Z"))).toEqual({ from: "2026-08-07", to: "2026-09-05" });
-  });
-
-  it("labels a single-day period as one day", () => {
-    expect(periodLabel({ from: "2026-09-05", to: "2026-09-05" })).toBe("2026-09-05");
-    expect(periodLabel({ from: "2026-09-01", to: "2026-09-05" })).toBe("2026-09-01 to 2026-09-05");
   });
 
   it("opens on the same period the platform defaults to", () => {
@@ -678,99 +425,9 @@ describe("meter formatting", () => {
     expect(fmtMeter(1234.6, "records")).toBe((1235).toLocaleString());
     expect(fmtMeter(0.3125, "ratio")).toBe("0.31");
   });
-
-  it("writes the unit out, and says nothing for a bare ratio", () => {
-    expect(meterUnitText("monitored_devices")).toBe("monitored devices");
-    expect(meterUnitText("ratio")).toBe("");
-    expect(meterUnitText("something-new")).toBe("");
-  });
 });
 
-describe("the daily series behind the trend", () => {
-  const view = {
-    scope: "platform" as const, from: "2026-09-01", to: "2026-09-03",
-    meter_definitions: [],
-    days: [
-      {
-        day: "2026-09-01", tenant_id: "", samples: 24, updated_at: "",
-        meters: { devices: { meter: "devices", value: 5, unit: "monitored_devices", source: "configuration" as const, samples: 24 } },
-      },
-      // 2026-09-02 was NOT recorded — the recorder was down.
-      {
-        day: "2026-09-02", tenant_id: "", samples: 0, updated_at: "",
-        meters: { devices: { meter: "devices", value: null, unit: "monitored_devices", source: "not_measured" as const, samples: 0, reason: "the recorder did not run" } },
-      },
-      {
-        day: "2026-09-03", tenant_id: "", samples: 24, updated_at: "",
-        meters: { devices: { meter: "devices", value: 9, unit: "monitored_devices", source: "configuration" as const, samples: 24 } },
-      },
-    ],
-    totals: { from: "2026-09-01", to: "2026-09-03", days: 3 },
-    licence: { tier: "team", device_ceiling: 250 },
-    last_snapshot: null, snapshot_note: "", notes: [], report_hint: "",
-  };
 
-  it("leaves a day the recorder missed as null, never as a zero", () => {
-    expect(meterSeries(view, "devices")).toEqual([
-      { day: "2026-09-01", value: 5 },
-      { day: "2026-09-02", value: null },
-      { day: "2026-09-03", value: 9 },
-    ]);
-  });
-
-  it("is empty for a meter nobody recorded", () => {
-    expect(meterSeries(view, "no_such_meter")).toEqual([
-      { day: "2026-09-01", value: null },
-      { day: "2026-09-02", value: null },
-      { day: "2026-09-03", value: null },
-    ]);
-  });
-
-  it("is empty with nothing to read", () => {
-    expect(meterSeries(null, "devices")).toEqual([]);
-  });
-});
-
-describe("the monitoring line", () => {
-  const base = {
-    scope: "platform" as const, from: "2026-09-01", to: "2026-09-05",
-    meter_definitions: [{
-      name: "monitored_devices_peak", label: "Monitored devices (peak)",
-      unit: "monitored_devices", kind: "entitlement" as const,
-      aggregation: "peak" as const, scope: "any" as const, doc: "",
-    }],
-    days: [],
-    totals: {
-      from: "2026-09-01", to: "2026-09-05", days: 5,
-      meters: [{ meter: "monitored_devices_peak", value: 12, unit: "monitored_devices", source: "configuration" as const, samples: 5 }],
-    },
-    licence: { tier: "community", device_ceiling: 25 },
-    last_snapshot: null, snapshot_note: "", notes: [], report_hint: "",
-  };
-
-  it("reads the way the tiering plan words it", () => {
-    expect(monitoringLine(base)).toBe(
-      "Monitoring: 12 / 25 Community monitored devices. Every device with an address counts, including devices found by discovery.",
-    );
-  });
-
-  it("says there is no limit rather than printing the -1 sentinel", () => {
-    const line = monitoringLine({ ...base, licence: { tier: "enterprise", device_ceiling: UNLIMITED } });
-    expect(line).toContain("no limit");
-    expect(line).not.toContain("-1");
-  });
-
-  it("says nothing at all when the count was not measured", () => {
-    expect(monitoringLine({
-      ...base,
-      totals: {
-        ...base.totals,
-        meters: [{ meter: "monitored_devices_peak", value: null, unit: "monitored_devices", source: "not_measured" as const, samples: 0, reason: "the registry is unavailable" }],
-      },
-    })).toBeNull();
-    expect(monitoringLine(null)).toBeNull();
-  });
-});
 
 describe("how current the numbers are", () => {
   const at = (iso: string | null) => ({
@@ -836,5 +493,177 @@ describe("joining the totals to the meter definitions", () => {
     expect(usageRows(view, "entitlement").map((r) => r.name)).toEqual(["a"]);
     expect(usageRows(view, "diagnostic").map((r) => r.name)).toEqual(["b"]);
     expect(usageRows(null)).toEqual([]);
+  });
+});
+
+// ── the one verdict ─────────────────────────────────────────────────────────
+
+const TEAM = {
+  source: "file" as const, tier: "team" as const, licensed_tier: "team" as const, customer: "Acme Networks",
+  expires_at: "2027-01-01T00:00:00Z", grace_days: 30, grace_ends_at: "2027-01-31T00:00:00Z",
+};
+
+describe("licenceStatus: one verdict per state, worst first", () => {
+  const status = (st: Partial<LicenceState>, days: number | null = null, scope: LicenceView["scope"] = "platform") =>
+    licenceStatus({ scope, state: state(st), days_to_expiry: days });
+
+  it("no license is the free edition, not a fault", () => {
+    expect(status({})).toEqual({
+      edition: "Community", chip: { kind: "neutral", label: "Free edition" },
+      sentence: "No license installed. Community limits apply.",
+    });
+  });
+
+  it("a license in force says nothing beyond its name", () => {
+    expect(status(TEAM, 119)).toEqual({ edition: "Team", chip: { kind: "ok", label: "Active" }, sentence: null });
+    expect(status({ ...TEAM, trial: true }, 20).edition).toBe("Team trial");
+  });
+
+  it("warns at 30 days, a trial at 7, and names who to contact", () => {
+    expect(status(TEAM, EXPIRY_SOON_DAYS + 1).chip.label).toBe("Active");
+    expect(status(TEAM, EXPIRY_SOON_DAYS)).toMatchObject({ chip: { kind: "warn", label: "Expiring soon" }, sentence: "Renew before Jan 01, 2027. Contact Correlix." });
+    expect(status({ ...TEAM, support: { contact: "help@example.com" } }, 3).sentence).toContain("Contact help@example.com.");
+    expect(status({ ...TEAM, trial: true }, 8).chip.label).toBe("Active");
+    expect(status({ ...TEAM, trial: true }, 7).chip.label).toBe("Expiring soon");
+    // A tenant's contact is their platform administrator, not Correlix.
+    expect(status(TEAM, 3, "tenant").sentence).toBe("Renew before Jan 01, 2027.");
+  });
+
+  it("grace keeps everything working until a date; after it, Community limits apply", () => {
+    expect(status({ ...TEAM, phase: "in_grace", in_grace: true }, -5)).toMatchObject({
+      chip: { kind: "warn", label: "Grace period" },
+      sentence: "Expired Jan 01, 2027. Everything keeps working until Jan 31, 2027.",
+    });
+    expect(status({ ...TEAM, tier: "community", phase: "post_grace", degraded: true }, -45)).toMatchObject({
+      edition: "Team", chip: { kind: "bad", label: "Expired" },
+      sentence: "Expired Jan 01, 2027. Community limits apply. Your data is kept.",
+    });
+  });
+
+  it("a refused file outranks everything and keeps the server's words", () => {
+    const st = status({ ...TEAM, load_error: "signature does not verify against key k1", phase: "post_grace" }, 10);
+    expect(st).toEqual({
+      edition: "Community", chip: { kind: "bad", label: "License refused" },
+      sentence: "Community limits apply.", reason: "signature does not verify against key k1",
+    });
+  });
+
+  it("counts days only where the server did", () => {
+    const text = (days: number | null, st: Partial<LicenceState> = TEAM) => expiryText({ state: state(st), days_to_expiry: days });
+    expect(text(119)).toBe("Jan 01, 2027 · 119 days left");
+    expect(text(1)).toBe("Jan 01, 2027 · 1 day left");
+    expect(text(0)).toBe("Jan 01, 2027 · today");
+    expect(text(null)).toBe("Jan 01, 2027");
+    expect(text(-5, { ...TEAM, phase: "in_grace" })).toBe("Jan 01, 2027");
+    expect(text(null, {})).toBeNull();
+  });
+});
+
+// ── limits ──────────────────────────────────────────────────────────────────
+
+describe("limitPhrase: hard and soft limits never share a sentence", () => {
+  const say = (row: Partial<LicenceCeiling>, over: LicenceOverage[] = [], scope: LicenceView["scope"] = "platform") =>
+    limitPhrase(ceiling(row), { scope, overages: over });
+
+  it("is silent below 80% and never rounds up to 100%", () => {
+    expect(say({ limit: 250, current: 199 })).toBeNull();
+    expect(say({ limit: 250, current: 200 })?.text).toBe("80% used");
+    expect(say({ limit: 250, current: 249 })?.text).toBe("99% used");
+  });
+
+  it("a hard device limit stops monitoring new devices, and says how many", () => {
+    expect(say({ limit: 25, current: 25 })?.text).toBe("Limit reached · new devices will not be monitored");
+    expect(say({ limit: 25, current: 26, over: true })).toEqual({ text: "1 device not monitored", devicesLink: true });
+    expect(say({ limit: 25, current: 37, over: true })).toEqual({ text: "12 devices not monitored", devicesLink: true });
+  });
+
+  it("a soft one keeps monitoring, and states the start without a deadline", () => {
+    const since: LicenceOverage = { ceiling: "devices", label: "devices", current: 262, limit: 250, over: 12, message: "", since: "2026-09-01T00:00:00Z" };
+    expect(say({ soft: true, limit: 250, current: 250 })?.text).toBe("Limit reached · new devices are still monitored");
+    expect(say({ soft: true, limit: 250, current: 262, over: true }, [since])).toEqual({ text: "12 over since Sep 01, 2026 · all still monitored" });
+    expect(say({ soft: true, limit: 250, current: 262, over: true })?.text).toBe("12 over · all still monitored");
+  });
+
+  it("prefixes past the limit are refused, not unmonitored", () => {
+    const p = { name: "watched_prefixes", label: "watched prefixes", limit: 5 };
+    expect(say({ ...p, current: 5 })?.text).toBe("Limit reached · no new prefixes");
+    expect(say({ ...p, current: 7, over: true })?.text).toBe("2 over · no new prefixes");
+  });
+
+  it("a tenant is never told how many of its devices are past a shared limit", () => {
+    expect(say({ limit: 25, current: 37, over: true }, [], "tenant")).toEqual({ text: "Limit reached", devicesLink: true });
+  });
+
+  it("says nothing about a limit nobody counted or nothing enforces", () => {
+    expect(say({ current: null })).toBeNull();
+    expect(say({ enforced: false, current: 99 })).toBeNull();
+    expect(say({ limit: UNLIMITED, current: 99 })).toBeNull();
+  });
+
+  it("names the edition that raises it only at or over the limit", () => {
+    expect(raisedBy(ceiling({ limit: 25, current: 24, lifted_by: "team" }))).toBeNull();
+    expect(raisedBy(ceiling({ limit: 25, current: 25, lifted_by: "team" }))).toBe("Team raises this");
+    expect(raisedBy(ceiling({ limit: 25, current: 25 }))).toBeNull();
+  });
+});
+
+// ── included ────────────────────────────────────────────────────────────────
+
+describe("includedRows", () => {
+  const f = (name: string, over: Partial<LicenceFeature> = {}): LicenceFeature =>
+    ({ name, label: name, entitled: false, included_in: "enterprise", ...over });
+
+  it("lists what you have first and says how to get the rest", () => {
+    const rows = includedRows({ state: state(), features: [f("saml"), f("iris", { add_on: true }), f("findings", { entitled: true })] });
+    expect(rows.map((r) => [r.label, r.text])).toEqual([
+      ["Findings", "Included"], ["Saml", "With Enterprise"], ["Iris", "Add-on, or with Enterprise"],
+    ]);
+  });
+
+  it("never ticks a capability this release does not have, even when the license lists it", () => {
+    const [row] = includedRows({ state: state(), features: [f("scim", { entitled: true, available: false })] });
+    expect(row).toMatchObject({ kind: "neutral", text: "Not available yet" });
+  });
+
+  it("past grace, what was bought is view only", () => {
+    const st = state({ phase: "post_grace", lapsed_features: ["findings"] });
+    expect(includedRows({ state: st, features: [f("findings"), f("saml")] }).map((r) => r.text)).toEqual(["View only", "With Enterprise"]);
+  });
+});
+
+// ── before and after an install ─────────────────────────────────────────────
+
+describe("previewDocument: shows and warns, never judges", () => {
+  const now = new Date("2026-12-14T00:00:00Z");
+  const current = (st: Partial<LicenceState> = {}) => ({ scope: "platform", state: state(st) }) as LicenceView;
+  const doc = (over: Record<string, unknown> = {}) =>
+    JSON.stringify({ tier: "enterprise", customer: "Acme Networks", expires_at: "2028-01-01T00:00:00Z", ...over });
+
+  it("says what the text says about itself, as not verified", () => {
+    expect(previewDocument(doc(), current(), now)).toEqual({
+      text: "Not verified yet: Enterprise · Acme Networks · expires Jan 01, 2028", warnings: [],
+    });
+  });
+
+  it("warns about an expired, an earlier and another customer's license", () => {
+    expect(previewDocument(doc({ expires_at: "2026-01-01T00:00:00Z" }), current(TEAM), now)?.warnings).toEqual(["This license has already expired."]);
+    expect(previewDocument(doc({ expires_at: "2026-12-31T00:00:00Z" }), current(TEAM), now)?.warnings).toEqual(["Expires before your current license (Jan 01, 2027)."]);
+    expect(previewDocument(doc({ customer: "Globex" }), current(TEAM), now)?.warnings).toEqual(["Issued to a different customer."]);
+  });
+
+  it("says nothing about text it cannot read", () => {
+    for (const t of ["", "not json", "[]", "null", "{}", '{"tier":7,"customer":{}}']) expect(previewDocument(t, current(), now), t).toBeNull();
+  });
+});
+
+describe("after an install", () => {
+  it("does not call an expired license a success", () => {
+    const v = (st: Partial<LicenceState>) => ({ state: state(st) }) as LicenceView;
+    expect(installedText(v(TEAM))).toBe("License installed: Team, expires Jan 01, 2027.");
+    expect(installedText(v({ ...TEAM, phase: "post_grace" }))).toBe("Installed, but this license has expired. Community limits apply.");
+  });
+
+  it("gives a verify command that runs: the flag before the file", () => {
+    expect(verifyCommand({ base64: "AAAA" })).toBe("correlix-licence verify --pubkey AAAA license.json");
   });
 });

@@ -5,7 +5,7 @@ import AskIris from "../AskIris";
 import { PageHeader } from "../kit";
 
 // AdminPageHeader — the one Administration page header (was three copies:
-// tabs/admin.tsx, tabs/TransportSecurity.tsx, pages/telemetry/TelemetryCoverage.tsx).
+// tabs/admin.tsx, pages/telemetry/TelemetryCoverage.tsx).
 // `sub` is one SHORT line at most; the sentence that teaches what the screen is
 // for lives in ai/skills/explain/<topic>.md behind the (i) beside the title
 // (tracker 270).

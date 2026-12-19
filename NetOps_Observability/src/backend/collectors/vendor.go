@@ -74,6 +74,16 @@ func DetectVendor(ctx context.Context, addr, community string) (vendor, sysDescr
 	return detectVendor(ctx, addr, v2c(community))
 }
 
+// DetectVendorTarget is DetectVendor with the target's full credential — the
+// v1/v2c community OR v3 USM the pollers speak to it with (Target.creds), so a
+// device whose SNMP profile is v3, or whose community is not the deployment
+// default, is read with its own credential. A target with no profile falls
+// back exactly as the poller does (SNMP_COMMUNITY, then "public", v2c). Only
+// t.Address and the credential fields are read.
+func DetectVendorTarget(ctx context.Context, t Target) (vendor, sysDescr string) {
+	return detectVendor(ctx, t.Address, t.creds())
+}
+
 func detectVendor(ctx context.Context, addr string, creds snmpCreds) (vendor, sysDescr string) {
 	addr = withPort(addr, 161)
 	if v, err := snmpGet(ctx, addr, creds, sysObjectIDOID); err == nil && v.tag == 0x06 {

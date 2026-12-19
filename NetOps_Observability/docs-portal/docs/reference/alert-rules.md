@@ -9,7 +9,7 @@ sidebar_position: 40
 
 # Built-in alert rules
 
-Correlix ships 203 alert rules and evaluates them continuously against the metric store. They are defined in `src/config/rules.yaml` (device and interface conditions) and `src/config/rules-scale-slo.yaml` (platform self-health). Edit either file and restart `vmalert` to change them.
+Correlix ships 205 alert rules and evaluates them continuously against the metric store. They are defined in `src/config/rules.yaml` (device and interface conditions) and `src/config/rules-scale-slo.yaml` (platform self-health). Edit either file and restart `vmalert` to change them.
 
 ## Delivery tiers
 
@@ -111,13 +111,14 @@ These are the conditions that wake somebody up. Each one means telemetry is bein
 | `TunnelLatencyAnomaly` | info |  | Tunnel &#123;&#123; $labels.tunnel &#125;&#125; latency anomaly (z&gt;3) |
 | `TLSServedCertExpiringSoon` | warning |  | &#123;&#123; $labels.endpoint &#125;&#125; is SERVING a TLS certificate that expires in under 24h — the loading service needs a reload/restart to pick up the re-minted SVID |
 | `TLSServedCertExpiryCritical` | critical |  | &#123;&#123; $labels.endpoint &#125;&#125; serves a certificate expiring in under 6h — clients of this endpoint WILL start failing; reload/restart it now |
+| `DashboardCertExpiringSoon` | warning |  | The dashboard's HTTPS certificate expires in &#123;&#123; $value \| humanizeDuration &#125;&#125;. Replace it before then, or browsers will refuse the page. |
+| `DashboardCertExpiryCritical` | critical |  | The dashboard's HTTPS certificate expires in under 3 days, or already has. Replace it now; browsers refuse an expired certificate. |
 | `TLSClientCertExpiringSoon` | warning |  | &#123;&#123; $labels.identity &#125;&#125; is presenting a client certificate that expires in under 48h — it loaded its SVID at start and has not picked up the re-mint; run scripts/rotate-tls-services.sh or restart that service |
 | `TLSClientCertExpiryCritical` | critical |  | &#123;&#123; $labels.identity &#125;&#125; presents a client certificate expiring in under 12h — its mTLS calls into the api (alert delivery, if this is vmalert) WILL fail; restart it now |
 | `TLSPeerProbeFailed` | warning |  | served-certificate probe of &#123;&#123; $labels.endpoint &#125;&#125; has captured nothing for 20m — endpoint down, not serving TLS, or unreachable; its expiry is UNWATCHED while this fires |
 | `TLSApiCertExpiringSoon` | warning |  | the api's own served certificate expires in under 24h — the in-process reloader should have rotated it; investigate the reissue loop |
 | `TLSReissueLoopSuspect` | warning |  | the api's own cert shows under 72h left, below the TTL/2=84h floor the re-issue loop maintains — the mint loop is dead or wedged; every service's SVID stops refreshing from here (check api logs for 'SVID re-issue') |
 | `SecurityPostureFatalFindings` | critical |  | the boot security validator counts &#123;&#123; $value &#125;&#125; fatal finding(s) in the RUNNING configuration — production would refuse this boot; fix the control or consciously accept it before it ships |
-| `SecurityExceptionStale` | warning |  | declared plaintext exception &#123;&#123; $labels.edge &#125;&#125; was accepted over 90 days ago and never revisited — re-review it and bump its accepted date in the transport inventory (or retire the exception) |
 | `TLSHandshakeErrorsSustained` | warning |  | the api listener is failing TLS handshakes at &#123;&#123; $value \| printf \"%.2f\" &#125;&#125;/s sustained — some peer is presenting broken or expired material in a retry loop (the 2026-08-05 nginx-expired-SVID signature) |
 | `TLSIdentityRejected` | critical |  | the api rejected &#123;&#123; $value \| printf \"%.0f\" &#125;&#125; mTLS peer(s) in 30m whose chain was TRUSTED but whose identity is not allowed — a valid mesh credential is knocking from the wrong workload; investigate before widening any allowlist |
 | `LicenceExpiringSoon` | warning |  | the installed Correlix licence expires in &#123;&#123; $value &#125;&#125; day(s) — renew it before then; on expiry the commercial ceilings fall back to Community, nothing is deleted and nothing is hidden, and isolation, permissions and sign-in are unaffected |
@@ -166,6 +167,7 @@ These are the conditions that wake somebody up. Each one means telemetry is bein
 | `OpenSearchRejectionRatioHigh` | critical | storage | OpenSearch is rejecting &#123;&#123; $value \| humanizePercentage &#125;&#125; of all documents (&gt;0.1%) |
 | `VectorEventsDiscarded` | critical | ingest | Vector discarded &#123;&#123; $value &#125;&#125; events UNINTENTIONALLY at &#123;&#123; $labels.component_id &#125;&#125; (&#123;&#123; $labels.instance &#125;&#125;) |
 | `VectorComponentErrors` | warning | ingest | Vector &#123;&#123; $labels.component_id &#125;&#125; error_type=&#123;&#123; $labels.error_type &#125;&#125; (&#123;&#123; $value &#125;&#125; in 15m) |
+| `DataRulesNotApplied` | critical | ingest | &#123;&#123; $labels.instance &#125;&#125; refused its new configuration: saved processors are not being applied |
 | `OpenSearchFloodStageBlock` | critical | storage | OpenSearch is at FLOOD STAGE — every index is read-only-allow-delete and every bulk write is being refused |
 | `VectorSinkBufferFilling` | critical | ingest | Vector sink &#123;&#123; $labels.component_id &#125;&#125; has been over 80% buffered for 10m — its store is not accepting writes |
 | `VectorOpenSearchRetryStorm` | critical | ingest | Vector sink &#123;&#123; $labels.component_id &#125;&#125; has been issuing bulk requests for 10m and delivering NOTHING — it is stuck retrying |

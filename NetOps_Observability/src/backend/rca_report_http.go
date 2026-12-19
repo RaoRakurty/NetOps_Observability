@@ -128,8 +128,21 @@ func (s *server) buildRcaReport(r *http.Request, claims jwtClaims, id string, ve
 	if !s.manualLifecycle(r, claims, id, lc) {
 		lc = nil
 	}
+	// The slice ends at the last fault observation; the recovery usually comes after.
+	// Read under the CALLER's tenant scope. A failed read is said in the report.
+	var later []map[string]any
+	laterUnread := false
+	if q, ok := rca.LaterRecoveryQuery(meta, sigRows, now); ok {
+		rows, rerr := s.chRows(r, q)
+		if rerr != nil {
+			laterUnread = true
+			slog.Warn("rca report: recoveries after the case window unavailable", "correlation_id", id, "error", rerr)
+		}
+		later = rca.LaterRecoveries(rows)
+	}
 	rep := rca.BuildReport(rca.ReportInput{
 		ID: id, Meta: meta, Signals: sigRows, Edges: edgeRows,
+		LaterRecoveries: later, LaterRecoveriesUnread: laterUnread,
 		Ticket: ticket, Policy: pol, PolicyConfigured: configured,
 		Path:                pathBlock,
 		Now:                 now,

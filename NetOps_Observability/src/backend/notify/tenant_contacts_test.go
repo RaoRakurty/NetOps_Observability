@@ -392,8 +392,9 @@ func TestTenantSMSViaSNSWhenNoTwilio(t *testing.T) {
 	f, srv := newFakeSNS(t)
 	s := NewTenantContactSenders(TenantContactProviders{
 		Twilio: func() (TwilioConfig, bool) { return TwilioConfig{}, false },
-		SNS: func() (SNSConfig, string, string, bool) {
-			return SNSConfig{Enabled: true, Region: "us-east-1", TopicARN: "arn:aws:sns:us-east-1:123456789012:platform"}, "AKIDEXAMPLE", "SECRETEXAMPLEKEY", true
+		SNS: func() (SNSConfig, AWSCredentials, bool) {
+			return SNSConfig{Enabled: true, Region: "us-east-1", TopicARN: "arn:aws:sns:us-east-1:123456789012:platform"},
+				AWSCredentials{AccessKeyID: "AKIDEXAMPLE", SecretAccessKey: "SECRETEXAMPLEKEY"}, true
 		},
 		SNSEndpoint: srv.URL + "/",
 	})

@@ -65,7 +65,8 @@ func SetNote(ctx context.Context, n Note) {
 
 // MarkRecorded says the handler wrote its own, fuller record of this download,
 // so the middleware does not add a plainer second one. It silences nothing
-// else: a change or a refusal is always recorded by the middleware.
+// else: a change or a refusal is always recorded by the middleware, except a
+// reveal of sealed data, whose own record carries the value and the reason.
 func MarkRecorded(ctx context.Context) {
 	if s, ok := ctx.Value(noteKey{}).(*NoteSlot); ok {
 		s.mu.Lock()

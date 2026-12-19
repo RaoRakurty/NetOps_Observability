@@ -84,7 +84,6 @@ calling the route directly still returns `403`.
 | **Administration → Audit & security → Access Explorer** | Per-tenant | All administrators |
 | **Administration → People & access → Sessions** | Per-tenant | All administrators; you see your own tenant's sessions |
 | **Administration → Audit & security → Audit Log** | Per-tenant | All administrators |
-| **Administration → Audit & security → Transport Security** | Per-tenant | All administrators; the export is platform-only |
 | **Administration → People & access → API Access** | Mixed | All administrators, token policy is platform-only |
 | **Administration → Workspace → Settings** | Mixed | All administrators, DNS and NTP are platform-only |
 | **Administration → Workspace → License** | Mixed | All administrators read it, in their own scope; install and remove are platform-only |

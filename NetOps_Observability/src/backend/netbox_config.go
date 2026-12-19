@@ -135,6 +135,18 @@ func (s *netboxConfigStore) effective() netboxConfig {
 	return netboxConfig{}
 }
 
+// tokenSet reports whether the EFFECTIVE NetBox connection carries an API
+// token — the UI-stored one (Automation → Source of Truth), the bundled
+// instance's seeded token, or the legacy env pair — without returning it.
+// nil-safe. GET /api/credentials uses it, so a NetBox configured in the UI
+// reports true.
+func (s *netboxConfigStore) tokenSet() bool {
+	if s == nil {
+		return false
+	}
+	return s.effective().Token != ""
+}
+
 func (s *netboxConfigStore) set(in netboxConfig) (netboxConfig, error) {
 	in.URL = strings.TrimRight(strings.TrimSpace(in.URL), "/")
 	in.Managed = false                           // never persisted; derived in effective()

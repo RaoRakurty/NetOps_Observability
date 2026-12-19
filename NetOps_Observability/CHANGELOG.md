@@ -57,6 +57,24 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### Security
 
+- **Sensitive data handling works in the pipeline, not only in the preview** (2026-12-14). A corpus of
+  106 events (personal, financial, health, secrets, look-alikes, every lane and action) now runs
+  through both the preview and the shipped Vector image and must give the same answer. Probes of the
+  old code showed why: `snmp_community` and `secret_in_text` did nothing in the
+  pipeline; values in lists, numbers, capitalised or deeply nested keys, American Express cards and the
+  body of a private key were stored; a mask next to multibyte text could store the value; a pattern
+  only Go accepts made Vector refuse the file that holds every tenant's rules. Patterns are now
+  rewritten from their syntax tree into one form both engines read alike, checks (Luhn, mod-97, SSN
+  area, IPv4) run at the edge, and a rule on `message` covers its raw copy. 11 detectors added (health,
+  bank, identity documents, device configuration secrets). Whole-event sweeps load about six times
+  faster and skip records that cannot match.
+- **Data handling rules: save, reveal and audit defects** (2026-12-14). A tenant administrator could not
+  save a `seal` rule; no one could save a `security` lane rule on Postgres (migration 0089); `keep_last:
+  0` became 4; history named the rule's creator as the editor of every version. A reveal's audit record
+  repeated the request's own claim of what was read, and each reveal was listed twice, once with no
+  reason; it now records what was decrypted, once, with address and session. Values stay readable after
+  their rule is edited or deleted. New alert `DataRulesNotApplied`.
+
 - **Granted roles survive a restart** (2026-12-14). The sync that mirrors an account's own role ran at
   every start, directory sign-in and account change, and deleted every other binding of that person,
   denies included. It now replaces only its own mirror and drops elevations. **Check after upgrading:**
@@ -102,6 +120,11 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### Removed
 
+- **The Transport Security page** (2026-12-14, owner decision) — `/api/security/transport-posture`, its export and the page. 31 of
+  its 58 rows read TLS on a plaintext install because they came from a file in the image. What was measured is now a card on
+  Stack Health; `#/admin/transport` redirects there. Tenant administrators lose the page (six rows, the same for every tenant).
+- **The `SecurityExceptionStale` alert** (2026-12-14) — it fired on every install 90 days after we last reviewed our own
+  transport inventory, and no customer could clear it. The metric stays.
 - **Redpanda, Redis and Prometheus** — removed entirely for licensing (#97) and replaced by Apache
   Kafka 4.1 (KRaft), Valkey 8 and VictoriaMetrics self-scraping. They will not be reintroduced.
 - The legacy raw-incident → ITSM lane (flag-gated and deprecated) and its phantom state.
@@ -145,6 +168,48 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 - `internal/casepriority` decides P1–P4 (or "not assessed") from how much service is lost and how widely, as a network
   engineer would. The RCA verdict and the reported severity are not inputs. A fact nobody could establish is named and can
   raise a case to P2 at most. Rules in `docs/design/incident-priority.md`. Not shown or sent anywhere yet.
+
+#### RCA: every fault needs its own recovery (RCA v3 R1, 2026-12-14)
+
+- The report took the latest recovery on any of the incident's entities as the recovery of all of them. A recovery now
+  closes only the fault it answers: the same entity, the same state (link, BGP, OSPF, IS-IS, tunnel, or the metric
+  episode itself), seen after that fault. Equal timestamps prove no order, so they claim nothing.
+- New recovery state `partial` (report JSON `states.recovery`, `recovery_component`, `recovery_service`), with a basis
+  that counts the recovered faults and names the open ones. A consistency check refuses "recovered" with `partial`.
+- The report now reads recoveries up to 24 h after the case window (`LaterRecoveryQuery`, the caller's tenant scope). The
+  window ends at the last fault observation, so the usual recovery was never seen. A failed read is said in the basis.
+- The recorded case P-3E0400 used to say anomalies continued "on the same component" after a recovery. They were other
+  ports; its reviewed document now says 3 of 6 faults recovered.
+
+#### Alerts, incidents and problems open in the Logs detail panel (owner, 2026-12-14)
+
+- One shared panel (`components/event/RecordDetail.tsx`) for the three lists: header, actions, Overview and Technical
+  Details tabs, cards, timeline. Problems rows open it instead of expanding in place.
+- Timelines, notes and "muted by" show people's names. The API resolves them only for callers who may see usernames,
+  and only for people of their own tenant.
+- **Fix:** `high`, `medium` and `low` severities were coloured as Info in the shared severity scale. They are now
+  Error, Warning and Notice.
+
+#### A shorter License page that says what really stops (owner, 2026-12-14)
+
+- **Administration → Workspace → License** is three blocks (summary, limits, what is included) and three dialogs
+  (install, details, usage report). Choosing a file no longer installs it; the dialog first shows what the file says and
+  warns when it has expired, ends sooner than the current one or names another customer.
+- Wrong before: removing a license said "nothing stops collecting", while devices past the Community limit do stop being
+  monitored; SIEM export and SCIM were ticked as included though neither exists; "Copy command" copied a sentence; a
+  server fault read as a refused license. The server's post-grace texts now say that devices past the limit are not
+  collected from.
+- API: each entry of `features[]` in `GET /api/system/licence` has `available`, false for a capability this release does
+  not have. Nothing else changed in the API or in what the license enforces.
+
+#### Encryption and certificates on Stack Health (owner, 2026-12-14)
+
+- New card on **Platform → Tools → Stack Health** (`encryption` in `GET /api/stack/health`, platform administrators only): one row per
+  certificate Correlix's services serve, problems first. "No answer" (service down) and "No certificate" (service answers without
+  one) are separate; the old page called both "No certificate presented". Encryption off is said outright.
+- The dashboard's own certificate is now probed (`dashboard:443`) and alerted on at 21 days (`DashboardCertExpiringSoon`) and 3 days
+  (`DashboardCertExpiryCritical`). Nothing warned about it before, and the installer's self-signed one lasts 365 days. The two
+  internal expiry alerts exclude it, because their advice (reload the service) is wrong for it.
 
 #### A login kept for the session goes to confirmed devices only (owner, 2026-12-14)
 

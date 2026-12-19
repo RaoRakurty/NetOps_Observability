@@ -224,7 +224,8 @@ func evaluate(doc Document, now time.Time) State {
 		grace = "it carries no grace period"
 	}
 	st.Reason = fmt.Sprintf("%s expired on %s and %s; the Community ceilings are the ones in force. "+
-		"Existing data stays visible and exportable and everything over a ceiling is listed — nothing has been disabled or deleted. "+
+		"Existing data stays visible and exportable and everything over a ceiling is listed — nothing has been deleted. "+
+		"Devices past the Community allowance stay in the inventory but are not collected from. "+
 		"Creating or configuring paid capability is refused until a renewed license is installed",
 		kind, expired, grace)
 	return st

@@ -389,7 +389,11 @@ func (s *server) handleIncidentByID(w http.ResponseWriter, r *http.Request) {
 		if timeline == nil {
 			timeline = []integration.TimelineEntry{}
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"incident": inc, "timeline": timeline})
+		actors := make([]string, 0, len(timeline))
+		for _, e := range timeline {
+			actors = append(actors, e.Actor)
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"incident": inc, "timeline": timeline, "people": s.actorNames(r, claims, actors)})
 		return
 	}
 

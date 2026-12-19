@@ -356,7 +356,7 @@ which stops parsing at the first non-flag argument, so
 `verify acme-networks.json --pubkey …` is refused with
 `verify: exactly one licence file is required`.
 
-The same key is on the Licence page under **Verification** (with a copy button
+The same key is on the License page under **License details → Verify offline** (with a copy button
 and the `verify_hint` line the API returns), so the value can be read from the
 running product rather than taken from an email.
 
@@ -761,6 +761,6 @@ Two shapes that are **not** errors:
 | Platform-admin route `GET\|PUT\|DELETE /api/system/licence` | `src/backend/internal/licence/api.go`, wired at `main.go` (`licenceDeps`, `licenceGate`, `licenceUsage`) |
 | Signing (never imported by the api) | `src/backend/internal/licence/signer/signer.go` |
 | CLI | `src/backend/cmd/correlix-licence/main.go` |
-| Admin page | `src/frontend/src/pages/Licence.tsx`, `licence.model.ts` |
+| Admin page | `src/frontend/src/pages/Licence.tsx`, `licence.model.ts`, `src/frontend/src/components/licence/` |
 | Alert rules and their tests | `src/config/rules.yaml` (group `licence`), `src/config/rules-tests/licence.test.yaml` |
 | Operator-facing page | `docs-portal/docs/administration/licence.md` |

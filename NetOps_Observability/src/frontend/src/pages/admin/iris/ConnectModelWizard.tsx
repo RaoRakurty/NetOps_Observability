@@ -79,6 +79,9 @@ export default function ConnectModelWizard({ scope, start, aiModels, assistantOn
   const [anyway, setAnyway] = useState(false);
   const [usePlatform, setUsePlatform] = useState(!start.no_platform_key);
 
+  // A key in use that was not saved here (a support break-glass key). It never
+  // locks the field: a key saved in this dialog wins over it (owner rule
+  // 2026-12-07), so a blank field just leaves that key in use.
   const envKey = scope === "platform" && start.key_source === "env";
   // A blank key keeps the saved one — but only for the provider it belongs to.
   const keepsKey = connected && fields.provider === storedProvider;
@@ -171,9 +174,9 @@ export default function ConnectModelWizard({ scope, start, aiModels, assistantOn
                           Create it in the provider&apos;s console (Google AI Studio, Anthropic Console or the OpenAI dashboard). It is encrypted at rest and never shown again.
                         </InfoTip>
                       </span>
-                      <input type="password" autoComplete="off" aria-label="API key" value={key} disabled={envKey}
+                      <input type="password" autoComplete="off" aria-label="API key" value={key}
                         onChange={(e) => { setKey(e.target.value); setResult(null); }}
-                        placeholder={envKey ? "Set by your installer" : keepsKey ? "Saved — leave blank to keep" : connected ? "Paste this provider's key" : "Paste the API key"} />
+                        placeholder={envKey ? "A key is in use — paste one to replace it" : keepsKey ? "Saved — leave blank to keep" : connected ? "Paste this provider's key" : "Paste the API key"} />
                     </label>
                   </div>
                 ),
@@ -218,7 +221,7 @@ export default function ConnectModelWizard({ scope, start, aiModels, assistantOn
                   <div className="ia-modal">
                     <dl className="ia-kv">
                       <dt>Provider</dt><dd>{VENDOR[fields.provider] ?? fields.provider} · {providerLabel(fields.provider)}</dd>
-                      <dt>Key</dt><dd>{envKey ? "Set by your installer" : key.trim() ? "New key" : "Saved key"}</dd>
+                      <dt>Key</dt><dd>{key.trim() ? "New key" : envKey ? "Key already in use" : "Saved key"}</dd>
                       <dt>Models</dt>
                       <dd className="ia-mono">{[fields.model, fields.model_fast, fields.model_strong].map((m) => m.trim() || "recommended").join(" · ")}</dd>
                     </dl>

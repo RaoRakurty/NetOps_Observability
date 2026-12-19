@@ -107,15 +107,16 @@ test("operator sees only actionable customer-network incidents", async ({ page }
   await expect(rows.getByText("ISP / Carrier", { exact: true })).toBeVisible();
 });
 
-test("expanding an incident reveals its evidence ledger", async ({ page }) => {
+test("a row opens the problem panel with its evidence", async ({ page }) => {
   await bootCommandCenter(page);
 
   await queueRows(page).first().click();
-  // The expand panel shows the evidence summary + recommended next action
-  // (scope to the panel's section headings, not the table column header).
-  await expect(page.locator(".cc-eh", { hasText: "Evidence" })).toBeVisible();
-  await expect(page.getByText(/correlated signal/)).toBeVisible();
-  await expect(page.locator(".cc-eh", { hasText: "Next action" })).toBeVisible();
+  const panel = page.getByTestId("problem-panel");
+  await expect(panel.getByRole("region", { name: "Evidence" })).toBeVisible();
+  await expect(panel.getByText(/correlated observation/)).toBeVisible();
+  await expect(panel.getByRole("region", { name: "Next action" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(panel).toHaveCount(0);
 });
 
 test("the filter bar narrows the queue without a refetch", async ({ page }) => {

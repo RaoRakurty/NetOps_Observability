@@ -190,7 +190,6 @@ import (
 	"netops/backend/internal/vault"
 	"netops/backend/internal/verify"
 	"netops/backend/internal/vuln"
-	"netops/backend/internal/workloadid"
 	"netops/backend/internal/wsticket"
 	"netops/backend/pathgraph"
 	"netops/backend/policy"
@@ -1148,6 +1147,12 @@ func newServer() *server {
 		}
 		return out
 	})
+	// The vendor-detection pass dials each device with the SAME credential the
+	// pool polls it with (the device's SNMP profile, tenant-checked, v2c or v3),
+	// not a deployment-wide SNMP_COMMUNITY — resolved per device on every pass.
+	d.SetSNMPTargetResolver(func(dev models.Device) collectors.Target {
+		return snmpcred.TargetFor(dev, snmpCredsRef, credOverridesRef)
+	})
 	// ENABLE_SNMP_COLLECTION drives both SNMP version collectors; the v2c/v3
 	// split is by per-device credential profile, not a separate toggle.
 	snmpOn := os.Getenv("ENABLE_SNMP_COLLECTION") == "true"
@@ -1183,7 +1188,8 @@ func newServer() *server {
 	pool.Enable("bgp_vrf_peers", os.Getenv("ENABLE_VRF_COLLECTION") == "true")
 	pool.Enable("snmpmetrics", os.Getenv("ENABLE_SNMP_METRICS") == "true")
 	// Ubiquiti UniFi controller connector (device health via the controller API,
-	// not device SNMP). Opt-in; needs UNIFI_URL + creds.
+	// not device SNMP). The controller is configured per tenant in NMS
+	// Integrations; the collector here is only the hidden env break-glass.
 	pool.Enable("unifi", os.Getenv("FEATURE_UNIFI") == "true")
 	// LLDP neighbour discovery (real Layer-1 topology links via SNMP LLDP-MIB) —
 	// opt-in; without it the Device Topology keeps the labelled tier-inference
@@ -1786,7 +1792,7 @@ func newServer() *server {
 	if rep, repErr := evaluateSecurityPosture(); repErr == nil {
 		inv, invErr := secobs.LoadInventory(transportInventoryPath())
 		if invErr != nil {
-			logError("security", "transport inventory unavailable — declared-edge metrics and the transport-posture view degrade to probe-only", errf(invErr))
+			logError("security", "transport inventory unavailable — declared-edge metrics are off", errf(invErr))
 		}
 		srv.transportInv = inv
 		srv.secMetrics = secobs.NewMetrics(inv, rep.Fatal, rep.Warn, rep.Info, nil)
@@ -1977,6 +1983,14 @@ func newServer() *server {
 			// plaintext in a map that dies with the process.
 			srv.nms = newNMSRuntime(nms.NewNonDurableStore())
 		}
+		// The UniFi connector type follows its Features-page switch: off, it is
+		// not offered and not polled. On, a UI-configured UniFi integration
+		// always wins over the hidden env break-glass collector (owner rule
+		// 2026-12-07: no customer login lives in .env).
+		if os.Getenv("FEATURE_UNIFI") != "true" {
+			srv.nms.Registry().Remove("unifi")
+		}
+		pool.SetUniFiOverride(nmsUniFiConfigured(srv.nms.Store()))
 		srv.nms.SetWirelessStore(srv.wireless) // #128: wireless-inventory sink
 		// Cloud-hosted controllers are reached through the Outbound network
 		// proxy and its inspection CAs; private addresses go direct.
@@ -4607,10 +4621,6 @@ func (s *server) routes(mux *http.ServeMux) {
 	// Platform-stack self-monitoring (platform-owner only).
 	mux.HandleFunc("/api/stack/health", s.handleStackHealth)
 	mux.HandleFunc("/api/audit", s.handleAudit)
-	// SEC-021.1: read-only transport posture (tenant-scoped; platform rows
-	// require the platform identity) + the exportable posture report.
-	mux.HandleFunc("/api/security/transport-posture", s.handleTransportPosture)
-	mux.HandleFunc("/api/security/transport-posture/export", s.handleTransportPostureExport)
 	// Authenticated detailed health (SR-009) — backs the in-app indicator;
 	// fleet/collector detail is platform-owner-gated inside the handler.
 	mux.HandleFunc("/api/health", s.handleHealthDetail)
@@ -4801,167 +4811,34 @@ func (s *server) handleSecurityPosture(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, rep)
 }
 
-// probeObservations maps the SEC-019.1 prober snapshot into the posture
-// package's injected shape. nil when the mesh is on the plaintext baseline.
-func (s *server) probeObservations() map[string]secobs.ProbeObservation {
-	if s.tlsPeerProber == nil {
-		return nil
+// encryptionHealth is the "Encryption and certificates" part of Stack Health:
+// whether Correlix's own services encrypt their traffic, what certificate each
+// one serves right now, and the security checks that did not pass at start.
+// Callers must already have passed requireCrossTenant; the list names internal
+// services.
+func (s *server) encryptionHealth(now time.Time) map[string]any {
+	out := map[string]any{"enabled": s.tlsPeerProber != nil, "endpoints": []tlsprobe.EndpointStatus{}}
+	if s.tlsPeerProber != nil {
+		out["endpoints"] = s.tlsPeerProber.Status(now)
 	}
-	res := s.tlsPeerProber.Results()
-	out := make(map[string]secobs.ProbeObservation, len(res))
-	for name, r := range res {
-		out[name] = secobs.ProbeObservation{OK: r.OK, NotAfter: r.NotAfter, CheckedAt: r.CheckedAt}
-	}
-	return out
-}
-
-// transportPostureRows builds the posture table and stamps each destination's
-// SPIFFE identity from the workload registry (the trust domain is config, so
-// the stamping lives here, not in the pure package).
-func (s *server) transportPostureRows() []secobs.PostureRow {
-	rows := secobs.BuildPosture(s.transportInv, s.probeObservations(), nil)
-	td := envOr("TLS_TRUST_DOMAIN", "netops")
-	registered := make(map[string]bool, len(workloadid.Registry))
-	for _, e := range workloadid.Registry {
-		registered[e.Service] = true
-	}
-	for i := range rows {
-		if registered[rows[i].Destination] {
-			rows[i].Identity = "spiffe://" + td + "/ns/default/sa/" + rows[i].Destination
-		}
-	}
-	return rows
-}
-
-// handleTransportPosture (GET /api/security/transport-posture) — SEC-021.1
-// read-only posture view. Two scopes, default-closed:
-//   - platform owner: every hop (declared vs observed vs drift) + the boot
-//     validator report. Platform-global operational intelligence, so the gate
-//     is the platform identity, not tenant-scoped administration:admin
-//     (CLAUDE.md §3a.3 — a tenant admin holds administration:admin too).
-//   - tenant admin: ONLY the device trust-domain lanes their fleet rides, plus
-//     their own device count. No workload/operator/public hops, no validator
-//     internals — those enumerate platform attack surface.
-func (s *server) handleTransportPosture(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		writeError(w, http.StatusMethodNotAllowed, errors.New("GET only"))
-		return
-	}
-	claims, ok := s.requireAdmin(w, r)
-	if !ok {
-		return
-	}
-	if s.transportInv == nil {
-		// Inventory failed to load at boot (already logged). An empty table
-		// pretending to be posture is worse than a loud 503.
-		writeError(w, http.StatusServiceUnavailable, errors.New("transport inventory unavailable on this deployment"))
-		return
-	}
-	rows := s.transportPostureRows()
-	if isPlatformOwner(claims) {
-		rep, err := evaluateSecurityPosture()
-		if err != nil {
-			writeError(w, http.StatusInternalServerError, err)
-			return
-		}
-		writeJSON(w, http.StatusOK, map[string]any{
-			"scope":     "platform",
-			"generated": time.Now().UTC(),
-			"rows":      rows,
-			"validator": rep,
-		})
-		return
-	}
-	// Tenant view. visibleDevices applies the caller's tenant scope (and
-	// ignores as_tenant for non-owners via claims), so the count is the
-	// caller's fleet, never another tenant's.
-	devices := visibleDevices(s.discovery.Devices(), claims)
-	writeJSON(w, http.StatusOK, map[string]any{
-		"scope":        "tenant",
-		"generated":    time.Now().UTC(),
-		"device_lanes": secobs.DeviceLaneRows(rows),
-		"device_count": len(devices),
-	})
-}
-
-// handleTransportPostureExport (GET /api/security/transport-posture/export)
-// renders the customer-facing posture report (SEC-021.1): every Correlix-owned
-// path with its declared/observed transport and peer identity, then a clearly
-// separated section for device lanes that are NOT authenticated, with the
-// declared reason. Platform-admin only — the full table enumerates internal
-// attack surface. Reuses the report renderers (html/xlsx; pdf arrives with the
-// report pipeline's sidecar when configured).
-func (s *server) handleTransportPostureExport(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		writeError(w, http.StatusMethodNotAllowed, errors.New("GET only"))
-		return
-	}
-	claims, ok := s.requirePlatformAdmin(w, r)
-	if !ok {
-		return
-	}
-	if s.transportInv == nil {
-		writeError(w, http.StatusServiceUnavailable, errors.New("transport inventory unavailable on this deployment"))
-		return
-	}
-	format := r.URL.Query().Get("format")
-	if format == "" {
-		format = "html"
-	}
-	rend := previewRenderer(format)
-	if rend == nil {
-		writeError(w, http.StatusBadRequest, errors.New("unknown export format"))
-		return
-	}
-	rows := s.transportPostureRows()
-	var owned, deviceLanes []secobs.PostureRow
-	for _, row := range rows {
-		if row.TrustDomain == "device" {
-			deviceLanes = append(deviceLanes, row)
-		} else {
-			owned = append(owned, row)
-		}
-	}
-	ownedHeader, ownedCells := secobs.PostureTable(owned, nil)
-	devHeader, devCells := secobs.PostureTable(deviceLanes, nil)
-	now := time.Now().UTC()
-	vm := reports.ViewModel{
-		ReportID:    "transport-posture",
-		ReportName:  "Transport Security Posture",
-		Kind:        "security-posture",
-		TenantID:    TenantGlobal,
-		GeneratedAt: now,
-		Description: "Declared vs observed transport for every platform path (SEC-021.1). Observation source: the served-certificate probe; 'not probed' means exactly that, never 'assumed secure'.",
-		Summary:     fmt.Sprintf("%d paths declared; %d device lanes carry declared exceptions or protocol-native security", len(owned), len(deviceLanes)),
-		Sections: []reports.Section{
-			{Title: "Correlix-owned paths", Header: ownedHeader, Rows: ownedCells},
-			{Title: "Device lanes (NOT cryptographically authenticated unless protocol-native)", Header: devHeader, Rows: devCells,
-				Note: "Device-facing lanes carry the transport the device protocol supports. A lane listed with a declared exception is plaintext by explicit, owner-accepted decision — the reason and age are in the table. No claim of cryptographic authenticity is made for any device lane (HLD §6.6)."},
-		},
-	}
-	art, err := rend.Render(r.Context(), vm)
+	rep, err := evaluateSecurityPosture()
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err)
-		return
+		// No "findings" key: the page says the checks could not be read rather
+		// than showing an empty, reassuring list.
+		logWarn("security", "security checks could not be evaluated for stack health", errf(err))
+		return out
 	}
-	if s.audit != nil {
-		tenant, cross := principalTenant(claims)
-		audit.MarkRecorded(r.Context())
-		s.audit.Record(AuditEvent{
-			Actor: claims.Sub, Tenant: tenant, Cross: cross,
-			Method: "EXPORT", Path: "/api/security/transport-posture/export",
-			Status: http.StatusOK, Decision: "allow", Remote: auditClientIP(r),
-			Detail: map[string]any{
-				secobs.SecEventKey: secobs.SecEventPostureExport,
-				"format":           format, "edges": len(rows),
-			},
-		})
+	findings := make([]secprofile.Finding, 0, len(rep.Findings))
+	for _, f := range rep.Findings {
+		// Declared exceptions (Info) are choices, not problems. Where backups are
+		// kept is answered on Data Protection, not here.
+		if f.Severity == secprofile.Info || f.Component == "backup" {
+			continue
+		}
+		findings = append(findings, f)
 	}
-	w.Header().Set("Content-Type", art.ContentType)
-	if format != "html" {
-		w.Header().Set("Content-Disposition", `attachment; filename="transport-posture.`+format+`"`)
-	}
-	_, _ = w.Write(art.Bytes) // best-effort: status committed; a failed write means the client is gone
+	out["findings"] = findings
+	return out
 }
 
 func (s *server) handleVersion(w http.ResponseWriter, _ *http.Request) {
@@ -5353,14 +5230,18 @@ func (s *server) handleCredentials(w http.ResponseWriter, r *http.Request) {
 	if _, ok := s.requirePlatformAdmin(w, r); !ok {
 		return
 	}
-	// Scaffold: credentials live in env / external vault. Never echo secrets back.
+	// Presence booleans only — never echo a secret back. Each integration is
+	// read from the store the admin UI writes (the sealed notify / NetBox
+	// config), so a channel configured in the product UI reports true; legacy
+	// env wiring counts only where the code still runs it as a break-glass
+	// path (owner rule 2026-12-07: customers never put a login in .env).
 	writeJSON(w, http.StatusOK, map[string]any{
-		"netbox":     os.Getenv("NETBOX_TOKEN") != "",
+		"netbox":     s.netboxCfg.tokenSet(),
 		"slack":      s.notifyCfg.publicSlack().WebhookSet,
 		"pagerduty":  s.notifyCfg.publicPagerDuty().RoutingSet,
-		"smtp":       os.Getenv("SMTP_HOST") != "",
-		"twilio":     os.Getenv("TWILIO_ACCOUNT_SID") != "",
-		"aws_sns":    os.Getenv("AWS_ACCESS_KEY_ID") != "" && os.Getenv("AWS_REGION") != "",
+		"smtp":       s.notifyCfg.smtpConfigured(),
+		"twilio":     s.notifyCfg.twilioConfigured(),
+		"aws_sns":    s.notifyCfg.snsConfigured(),
 		"opensearch": os.Getenv("OPENSEARCH_URL") != "",
 		"clickhouse": os.Getenv("CLICKHOUSE_URL") != "",
 		// Feature availability only — the assistant UI renders whenever the feature
@@ -9596,7 +9477,7 @@ func (s *server) buildAlertContacts() {
 	s.tenantContacts = notify.NewTenantContactSenders(notify.TenantContactProviders{
 		SMTP:    func() (notify.SMTPConfig, bool) { return s.notifyCfg.smtpProvider() },
 		Twilio:  func() (notify.TwilioConfig, bool) { return s.notifyCfg.twilioProvider() },
-		SNS:     func() (notify.SNSConfig, string, string, bool) { return s.notifyCfg.snsProvider() },
+		SNS:     func() (notify.SNSConfig, notify.AWSCredentials, bool) { return s.notifyCfg.snsProvider() },
 		BaseURL: envOr("RCA_BASE_URL", ""),
 	})
 	var store alertcontacts.Store
