@@ -160,6 +160,15 @@ It also leaves the fields that say which device an event came from, such as `hos
 
 Ports, counters and interface numbers are stored as numbers, so a rule cannot put text in them. Use **Remove field** for those. Addresses can be redacted, masked or hashed.
 
+## Where the rules also apply
+
+Some text reaches you without passing the ingest router. Your workspace's **pattern rules** (shipped detectors, your own expressions and exact text) are applied to it as well, with the same replacement:
+
+- **The change ledger:** who made a change, its summary and its before and after values, on the Changes page, through the API and in Iris's answers about changes.
+- **Iris's model calls:** everything Iris sends to a language model: your question, the evidence and the tool results. A platform administrator's calls apply every workspace's rules.
+
+Only your workspace's own rules apply to your data. Another workspace's rule never hides or reveals anything in yours. If the rules cannot be read, the change ledger answers "try again" and Iris sends nothing to the model. Field rules (`password_field`, drop and mask on a named field) apply only in the pipeline: a sentence has no fields.
+
 ## What processors do not cover
 
 - **The correlation engine** reads events before processors run, so it can see a value a rule hides. It does not keep the message: a signal it stores holds what it picked out of the line (device, interface, peer, state), never the line's text. Signals stored before the December 2026 release still hold up to 256 characters of the line until they age out (30 days; 90 in the replay archive), but the API drops that text before it answers, so no screen, export or ticket shows it.

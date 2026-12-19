@@ -41,6 +41,7 @@ import (
 	"net/url"
 	"netops/backend/internal/audit"
 	"netops/backend/internal/httppage"
+	"netops/backend/internal/owner"
 	"netops/backend/internal/platformdb"
 	"netops/backend/internal/quarantine"
 	"netops/backend/internal/rbac"
@@ -192,6 +193,46 @@ func (s *server) startProcessorsConfigWriter(ctx context.Context) {
 			}
 		}
 	}()
+}
+
+// workspaceMasker is ONE workspace's hiding rules as a processors.Masker, for
+// text that never passed the ingest router (owner decision 12, 2026-12-19: a
+// change author, a model prompt). §3a: the workspace is named by the caller,
+// who passes the owner of the data — never the reader's own rules applied to
+// another workspace's text, and never another workspace's rules applied to the
+// reader's (an exact-text rule carries the very value it hides, so a mask from
+// a foreign rule would confirm that value to the reader). The platform's rules
+// live under "" and "global" alike (owner.IsPlatform), so both are read.
+func (s *server) workspaceMasker(ctx context.Context, tenant string) (*processors.Masker, error) {
+	if s == nil || s.processors == nil || strings.TrimSpace(tenant) == "" {
+		return nil, nil
+	}
+	keys := []string{tenant}
+	if owner.IsPlatform(tenant) {
+		keys = []string{"", owner.Platform}
+	}
+	var rules []processors.Rule
+	for _, k := range keys {
+		rs, err := s.processors.List(ctx, k, false)
+		if err != nil {
+			return nil, fmt.Errorf("hiding rules of %q: %w", k, err)
+		}
+		rules = append(rules, rs...)
+	}
+	return processors.NewMasker(rules), nil
+}
+
+// workspaceHider is workspaceMasker as a string function; nil when the
+// workspace hides nothing.
+func (s *server) workspaceHider(ctx context.Context, tenant string) (func(string) string, error) {
+	m, err := s.workspaceMasker(ctx, tenant)
+	if err != nil || m.Empty() {
+		return nil, err
+	}
+	return func(v string) string {
+		out, _ := m.String(v) // the bool only says whether anything matched
+		return out
+	}, nil
 }
 
 // decodeProcessorRule reads and validates an operator payload; `enabled`

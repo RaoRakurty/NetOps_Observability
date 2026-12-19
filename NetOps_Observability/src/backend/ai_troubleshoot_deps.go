@@ -4354,6 +4354,17 @@ func (h *nlqScope) Changes(ctx context.Context, q plan.ChangeQuery) ([]plan.Chan
 	if q.Limit > 0 && len(out) > q.Limit {
 		out, truncated = out[:q.Limit], true
 	}
+	// The ledger owner's hiding rules, as on /api/changes (decision 12): Iris
+	// shows these rows to the caller, and a model never needs the hidden text.
+	hide, err := h.s.workspaceHider(ctx, tenant)
+	if err != nil {
+		return nil, false, err
+	}
+	if hide != nil {
+		for i := range out {
+			out[i].Actor, out[i].Summary = hide(out[i].Actor), hide(out[i].Summary)
+		}
+	}
 	return out, truncated, nil
 }
 
@@ -4668,8 +4679,17 @@ func (s *server) changeAPI() changeapi.Deps {
 				return changeapi.Caller{}, false
 			}
 			_, cross := principalTenant(claims)
-			return changeapi.Caller{Tenant: s.changeLedgerReadTenant(claims), Cross: cross,
-				HideUsernames: !s.canSeeUsernames(claims)}, true
+			caller := changeapi.Caller{Tenant: s.changeLedgerReadTenant(claims), Cross: cross,
+				HideUsernames: !s.canSeeUsernames(claims)}
+			hide, err := s.workspaceHider(r.Context(), caller.Tenant)
+			if err != nil {
+				// Fail closed: without the owner's rules nothing is shown.
+				logWarn("changes", "hiding rules could not be read", map[string]any{"error": err.Error()})
+				writeError(w, http.StatusServiceUnavailable, errors.New("the workspace's hiding rules could not be read; try again"))
+				return changeapi.Caller{}, false
+			}
+			caller.Hide = hide
+			return caller, true
 		},
 		Incident: func(ctx context.Context, r *http.Request, id string) (changeapi.IncidentScope, error) {
 			claims, _ := userFrom(r.Context()) // Authorize already required a principal
