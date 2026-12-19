@@ -47,6 +47,16 @@ describe("Sensitive Data Access", () => {
     expect(screen.getByText("9f2a")).toBeTruthy(); // a ciphertext fingerprint, not a value
   });
 
+  it("names a refusal for want of a reason, and old rows that predate the rule", async () => {
+    sealAccessAudit.mockResolvedValue([
+      { ...row, id: "a2", actor: "bob", decision: "deny", detail: { outcome: "refused_no_reason", data_type: "card" } },
+      { ...row, id: "a3", actor: "carol", detail: { ...row.detail, reason: "" } },
+    ]);
+    render(<SensitiveDataAccess />);
+    expect(await screen.findByText("Refused — no reason given")).toBeTruthy();
+    expect(screen.getAllByText("Not recorded (before reasons were required)").length).toBe(2);
+  });
+
   it("a failed load is an error, NEVER an empty access trail", async () => {
     sealAccessAudit.mockRejectedValue(new Error("boom"));
     render(<SensitiveDataAccess />);

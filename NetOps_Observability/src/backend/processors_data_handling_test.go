@@ -167,7 +167,7 @@ func TestRevealSurvivesRuleChangesAndAuditsTheRealValue(t *testing.T) {
 	// Another tenant's admin learns nothing, including that the value exists.
 	otherID := createTenantFor(t, ts, admin, "globex")
 	other := createUserFor(t, ts, admin, "globex-admin", "admin", otherID)
-	if st, b := do(t, ts, "POST", unsealPath, other, map[string]any{"value": sealed}); st != http.StatusNotFound {
+	if st, b := do(t, ts, "POST", unsealPath, other, map[string]any{"value": sealed, "reason": "support case 1"}); st != http.StatusNotFound {
 		t.Fatalf("cross-tenant reveal: %d %s", st, b)
 	}
 	if got, err := s.processors.SealContexts(context.Background(), otherID); err != nil || len(got) != 0 {

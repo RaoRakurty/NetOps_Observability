@@ -164,9 +164,13 @@ either restored or deleted.
    ```bash
    curl -s -X POST -H "Authorization: Bearer $TOKEN" \
      -H "Content-Type: application/json" \
-     -d '{"identity_sha": "<64-hex sha from the listing>"}' \
+     -d '{"identity_sha": "<64-hex sha from the listing>", "reason": "<why: e.g. ticket number>"}' \
      "https://<host>/api/quarantine/reattribute" | jq .
    ```
+
+   `reason` is required (1–512 characters) and is recorded in the audit
+   trail: moving the events discloses them to the tenant. Without it the call
+   is refused with `400` before anything is searched.
 
    The api resolves the hash against the **live inventory only** — you never
    supply a tenant. Refusals are `409`s that name the fix:

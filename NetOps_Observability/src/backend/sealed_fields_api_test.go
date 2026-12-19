@@ -18,6 +18,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -116,7 +117,7 @@ func TestUnsealRequiresSensitiveDataAdmin(t *testing.T) {
 	operator := createUserFor(t, ts, admin, "seal-op", "operator", tenantID)
 	tok := sealFor(t, s, p, tenantID, "p-1", "card", "4111111111111111")
 
-	st, body := do(t, ts, "POST", unsealPath, operator, map[string]any{"value": tok})
+	st, body := do(t, ts, "POST", unsealPath, operator, map[string]any{"value": tok, "reason": "support case 1"})
 	if st != http.StatusForbidden {
 		t.Fatalf("an operator must not reveal sealed data: %d %s", st, body)
 	}
@@ -243,7 +244,7 @@ func TestUnsealRejectsTamperedValue(t *testing.T) {
 	} else {
 		parts[4] = "A" + parts[4][1:]
 	}
-	st, body := do(t, ts, "POST", unsealPath, admin, map[string]any{"value": strings.Join(parts, ":")})
+	st, body := do(t, ts, "POST", unsealPath, admin, map[string]any{"value": strings.Join(parts, ":"), "reason": "support case 1"})
 	if st != http.StatusBadRequest {
 		t.Fatalf("tampered token: want 400, got %d %s", st, body)
 	}
@@ -259,7 +260,7 @@ func TestUnsealRejectsNonTokens(t *testing.T) {
 	ts, _, _ := sealTestServer(t)
 	admin := login(t, ts, "admin", "Passw0rd!2345").Token
 	for _, bad := range []string{"", "not a token", "<enc:>", "<enc:v9:x:1:a:b:c>"} {
-		st, _ := do(t, ts, "POST", unsealPath, admin, map[string]any{"value": bad})
+		st, _ := do(t, ts, "POST", unsealPath, admin, map[string]any{"value": bad, "reason": "support case 1"})
 		if st == http.StatusOK {
 			t.Errorf("%q was accepted as a sealed value", bad)
 		}
@@ -271,7 +272,7 @@ func TestUnsealUnavailableWhenDisabled(t *testing.T) {
 	ts, s, _ := sealTestServer(t)
 	s.sealProvider = nil
 	admin := login(t, ts, "admin", "Passw0rd!2345").Token
-	st, _ := do(t, ts, "POST", unsealPath, admin, map[string]any{"value": "<enc:v1:x:1:a:b:c>"})
+	st, _ := do(t, ts, "POST", unsealPath, admin, map[string]any{"value": "<enc:v1:x:1:a:b:c>", "reason": "support case 1"})
 	if st != http.StatusNotImplemented {
 		t.Fatalf("want 501 when sealing is off, got %d", st)
 	}
@@ -291,13 +292,13 @@ func TestUnsealCrossOrgIsolation(t *testing.T) {
 	tokB := sealFor(t, s, p, tenantB, "p-b", "card", "5500000000000004")
 
 	// A's admin reveals A's own value.
-	if st, body := do(t, ts, "POST", unsealPath, adminA, map[string]any{"value": tokA}); st != http.StatusOK {
+	if st, body := do(t, ts, "POST", unsealPath, adminA, map[string]any{"value": tokA, "reason": "support case 1"}); st != http.StatusOK {
 		t.Fatalf("tenant admin must reveal their OWN value: %d %s", st, body)
 	}
 
 	// A's admin must NOT reveal B's — and gets 404, not 403: confirming the
 	// value exists is itself a disclosure.
-	st, body := do(t, ts, "POST", unsealPath, adminA, map[string]any{"value": tokB})
+	st, body := do(t, ts, "POST", unsealPath, adminA, map[string]any{"value": tokB, "reason": "support case 1"})
 	if st != http.StatusNotFound {
 		t.Fatalf("cross-tenant reveal must 404 (existence hidden), got %d %s", st, body)
 	}
@@ -307,7 +308,7 @@ func TestUnsealCrossOrgIsolation(t *testing.T) {
 
 	// Naming another tenant's processor as a hint must not help either.
 	st, body = do(t, ts, "POST", unsealPath, adminA, map[string]any{
-		"value": tokB, "processor_id": "p-b", "field": "card", "data_type": "card",
+		"value": tokB, "processor_id": "p-b", "field": "card", "data_type": "card", "reason": "support case 1",
 	})
 	if st != http.StatusNotFound {
 		t.Fatalf("hinting another tenant's processor must still 404, got %d %s", st, body)
@@ -514,5 +515,87 @@ func TestSealingEdgeCallerDualAcceptWindow(t *testing.T) {
 	req.SetBasicAuth("netops-ingest", "tok")
 	if !s.sealingEdgeCaller(req) {
 		t.Fatal("the dual-accept window must honour the token while explicitly open")
+	}
+}
+
+// Owner decision 14 (2026-12-14): every reveal needs a reason. A missing,
+// blank or overlong one is refused before any key is used, and the refusal is
+// itself in the trail; a good one is recorded exactly, one line.
+func TestUnsealRequiresAReason(t *testing.T) {
+	ts, s, p := sealTestServer(t)
+	admin := login(t, ts, "admin", "Passw0rd!2345").Token
+	tok := sealFor(t, s, p, TenantGlobal, "p-1", "card", "4111111111111111")
+
+	for name, body := range map[string]map[string]any{
+		"missing":    {"value": tok},
+		"empty":      {"value": tok, "reason": ""},
+		"blank":      {"value": tok, "reason": "  \t\r\n  "},
+		"too long":   {"value": tok, "reason": strings.Repeat("x", maxReasonLen+1)},
+		"wrong type": {"value": tok, "reason": 7},
+	} {
+		st, out := do(t, ts, "POST", unsealPath, admin, body)
+		if st != http.StatusBadRequest {
+			t.Errorf("%s: %d %s, want 400", name, st, out)
+		}
+		if strings.Contains(string(out), "4111111111111111") {
+			t.Fatalf("%s: the value leaked in a refusal", name)
+		}
+	}
+	if s.sealMetrics.granted.Load() != 0 {
+		t.Fatal("a reveal without a reason was granted")
+	}
+
+	exact := strings.Repeat("y", maxReasonLen)
+	if st, out := do(t, ts, "POST", unsealPath, admin, map[string]any{"value": tok, "reason": exact}); st != http.StatusOK {
+		t.Fatalf("a %d-character reason: %d %s", maxReasonLen, st, out)
+	}
+	if st, out := do(t, ts, "POST", unsealPath, admin, map[string]any{"value": tok, "reason": " PCI dispute\r\n#4471\t(chargeback) "}); st != http.StatusOK {
+		t.Fatalf("a multi-line reason: %d %s", st, out)
+	}
+
+	events, err := s.audit.List(TenantGlobal, true, auditQuery{Limit: 100})
+	if err != nil {
+		t.Fatal(err)
+	}
+	refused, granted := 0, map[string]bool{}
+	for _, e := range events {
+		if e.Path != unsealPath || e.Detail == nil {
+			continue
+		}
+		switch e.Detail["outcome"] {
+		case "refused_no_reason":
+			refused++
+			if e.Decision != "deny" {
+				t.Errorf("a refusal recorded as %q", e.Decision)
+			}
+		case "granted":
+			granted[fmt.Sprint(e.Detail["reason"])] = true
+		}
+	}
+	// "wrong type" fails to decode and never reaches the reason check.
+	if refused != 4 {
+		t.Errorf("refused_no_reason rows = %d, want 4", refused)
+	}
+	for _, want := range []string{exact, "PCI dispute  #4471 (chargeback)"} {
+		if !granted[want] {
+			t.Errorf("no granted row with reason %q (have %v)", want, granted)
+		}
+	}
+}
+
+func TestRequireReason(t *testing.T) {
+	for in, want := range map[string]string{
+		"ok":              "ok",
+		"  a\nb  ":        "a b",
+		"a\r\nb\tc\vd\fe": "a  b c d e",
+	} {
+		if got, err := requireReason(in); err != nil || got != want {
+			t.Errorf("requireReason(%q) = %q, %v; want %q", in, got, err, want)
+		}
+	}
+	for _, in := range []string{"", " ", "\n\t", strings.Repeat("é", maxReasonLen/2+1)} {
+		if _, err := requireReason(in); err == nil {
+			t.Errorf("requireReason(%q...) accepted", in[:min(len(in), 8)])
+		}
 	}
 }
