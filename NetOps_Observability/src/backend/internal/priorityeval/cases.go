@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"io"
 	"strings"
-	"sync"
 	"time"
 
 	"netops/backend/internal/casepriority"
@@ -42,6 +41,12 @@ type CaseReads struct {
 	// Roles classifies the tenant's devices, keyed by lowercased name, id and
 	// management address. Nil, or an error, leaves every role question open.
 	Roles func(ctx context.Context, tenant string) (map[string]DeviceRole, error)
+	// WAN lists the tenant's CONFIRMED WAN interfaces with their oper state. Nil,
+	// or an error, leaves the WAN questions open.
+	WAN func(ctx context.Context, tenant string) ([]WANPort, error)
+	// CanonIface spells an interface name one way ("Gi1" = "GigabitEthernet1").
+	// Nil compares names case-insensitively only.
+	CanonIface func(string) string
 }
 
 // DeviceRole is one device's classified role (topology.ClassifyDeviceRole).
@@ -50,23 +55,13 @@ type DeviceRole struct {
 	Confidence string // strong | medium | weak
 }
 
-// roleTTL bounds how long one tenant's role index is reused: about one tick.
-const roleTTL = 55 * time.Second
-
-type roleEntry struct {
-	at    time.Time
-	roles map[string]DeviceRole
-}
-
 // Cases lists open correlation cases and reads their faults.
 type Cases struct {
 	reads CaseReads
 	limit int
 	now   func() time.Time
-	mu    sync.Mutex
-	roles map[string]roleEntry
-	// roleFailures counts role-index reads that failed (their questions stay open).
-	roleFailures uint64
+	roles *tenantCache[map[string]DeviceRole]
+	wan   *tenantCache[[]WANPort]
 }
 
 // NewCases returns the case source; limit caps one listing (default 2000).
@@ -77,7 +72,10 @@ func NewCases(r CaseReads, limit int) (*Cases, error) {
 	if limit <= 0 {
 		limit = 2000
 	}
-	return &Cases{reads: r, limit: limit, now: time.Now, roles: map[string]roleEntry{}}, nil
+	c := &Cases{reads: r, limit: limit, now: time.Now}
+	c.roles = newTenantCache(func() time.Time { return c.now() }, r.Roles)
+	c.wan = newTenantCache(func() time.Time { return c.now() }, r.WAN)
+	return c, nil
 }
 
 // Open lists the open cases.
@@ -110,41 +108,28 @@ func (c *Cases) Faults(ctx context.Context, s Subject) ([]casepriority.Fault, er
 	if c.reads.Planned != nil {
 		planned = c.reads.Planned(ctx)
 	}
-	return caseFaults(s.Tenant, rca.FaultStates(signals, later), planned, c.rolesFor(ctx, s.Tenant)), nil
-}
-
-// rolesFor returns the tenant's role index, read at most once per roleTTL. A
-// failed read is remembered for the same time, so one tick does not retry it per
-// case; the questions it would answer stay open.
-func (c *Cases) rolesFor(ctx context.Context, tenant string) map[string]DeviceRole {
-	if c.reads.Roles == nil {
-		return nil
+	facts := caseFacts{
+		roles: c.roles.get(ctx, s.Tenant),
+		wan:   c.wan.get(ctx, s.Tenant),
+		canon: c.reads.CanonIface,
 	}
-	c.mu.Lock()
-	e, ok := c.roles[tenant]
-	c.mu.Unlock()
-	if ok && c.now().Sub(e.at) < roleTTL {
-		return e.roles
-	}
-	roles, err := c.reads.Roles(ctx, tenant)
-	c.mu.Lock()
-	if err != nil {
-		roles = nil
-		c.roleFailures++
-	}
-	c.roles[tenant] = roleEntry{at: c.now(), roles: roles}
-	c.mu.Unlock()
-	return roles
+	return caseFaults(s.Tenant, rca.FaultStates(signals, later), planned, facts), nil
 }
 
 // caseFaults turns the report's faults into the rules' faults. Only what the
 // evidence establishes is set: a fault is operator-shut only when every one of
 // its observations says the port was shut by an operator, and planned only when
 // a window covers every observation's device.
-func caseFaults(tenant string, states []rca.FaultState, planned func(string, string, time.Time) bool, roles map[string]DeviceRole) []casepriority.Fault {
+func caseFaults(tenant string, states []rca.FaultState, planned func(string, string, time.Time) bool, facts caseFacts) []casepriority.Fault {
 	out := make([]casepriority.Fault, 0, len(states))
 	for _, st := range states {
-		role, answers := roleFacts(st.Signals, roles)
+		role, answers := roleFacts(st.Signals, facts.roles)
+		for q, v := range wanFacts(st.Kind, st.Signals, facts.wan, facts.canon) {
+			if answers == nil {
+				answers = casepriority.Answers{}
+			}
+			answers[q] = v
+		}
 		out = append(out, casepriority.Fault{
 			Role:         role,
 			Answers:      answers,
@@ -277,11 +262,9 @@ func contains(list []string, v string) bool {
 
 // WriteMetrics emits the case source's own counters.
 func (c *Cases) WriteMetrics(w io.Writer) error {
-	c.mu.Lock()
-	n := c.roleFailures
-	c.mu.Unlock()
 	_, err := fmt.Fprintf(w, "# HELP netops_case_priority_eval_fact_read_failures_total Fact reads for case priority that failed; their questions stay open.\n"+
 		"# TYPE netops_case_priority_eval_fact_read_failures_total counter\n"+
-		"netops_case_priority_eval_fact_read_failures_total{source=\"roles\"} %d\n", n)
+		"netops_case_priority_eval_fact_read_failures_total{source=\"roles\"} %d\n"+
+		"netops_case_priority_eval_fact_read_failures_total{source=\"wan\"} %d\n", c.roles.failed(), c.wan.failed())
 	return err
 }

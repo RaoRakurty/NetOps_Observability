@@ -186,6 +186,9 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 - Device role answers "hub, core or data center", "distribution switch" and "connects the site to the WAN" where the
   role settles them (strong/medium classification of the fault's one device, the case owner's devices only); a WAN
   edge's hub question stays open. Failed reads: `netops_case_priority_eval_fact_read_failures_total{source="roles"}`.
+- A link-down on a confirmed WAN interface answers "is this a WAN link" and "is another path up" (another confirmed WAN
+  interface at the site or on the device reading up; "none" only when the whole known site reads down). Unconfirmed
+  or unlisted ports, and failed reads (`source="wan"`), leave both open.
 
 #### Every reveal needs a reason (owner decision 14, 2026-12-14)
 

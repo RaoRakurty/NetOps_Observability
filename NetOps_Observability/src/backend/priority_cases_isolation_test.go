@@ -178,4 +178,13 @@ func TestPriorityRolesAreTheOwnersDevicesOnly(t *testing.T) {
 	if c := priorityFactClaims(""); c.Role != RoleReadOnly || isPlatformOwner(c) {
 		t.Errorf("the fact principal is not a read-only tenant principal: %+v", c)
 	}
+	// The WAN read's metric scope is the tenant's own: the same filter an acme
+	// user gets, never the cross-tenant (unfiltered) one.
+	got, user := f.s.metricsScopeFiltersFor(priorityFactClaims(f.acme)), f.s.metricsScopeFiltersFor(f.acmeUser())
+	if len(got) == 0 || strings.Join(got, ",") != strings.Join(user, ",") {
+		t.Errorf("acme's fact metric scope %v, want acme's own %v", got, user)
+	}
+	if strings.Contains(strings.Join(got, ","), f.globex) {
+		t.Errorf("acme's fact metric scope names globex: %v", got)
+	}
 }

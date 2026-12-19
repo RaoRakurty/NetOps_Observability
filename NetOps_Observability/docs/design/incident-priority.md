@@ -147,9 +147,19 @@ shows or sends them yet.
 
   A failed read leaves every role question open and is counted in
   `netops_case_priority_eval_fact_read_failures_total{source="roles"}`.
-- **Not read yet:** the other path, a second device doing the same job, a
-  second witness, how many sites … Each stays an open question, so the reason
-  names what is not known.
+- **WAN link and the other path** (link-down faults on one interface, read once a
+  minute per tenant from the WAN page's confirmed interfaces and
+  `device_if_oper_status`, in the tenant's own metric scope). A confirmed WAN
+  interface is a WAN link; a possible or unlisted one leaves both questions open,
+  and an interface listed only because it faces a WAN router is not a WAN link.
+  Another path is **up** when another confirmed WAN interface at the same site or
+  on the same device reads up. It is **none** only when the site is known, has
+  other WAN interfaces, and every one reads down — that is the "last WAN link"
+  case, so it needs the whole site. Either read failing leaves both open
+  (`fact_read_failures_total{source="wan"}`).
+- **Not read yet:** whether a port is an uplink, a second device doing the same
+  job, a second witness, how many sites … Each stays an open question, so the
+  reason names what is not known.
   Alert-born incidents (`DeviceUnreachable`, `SiteCollectionLost`) are not
   listed yet.
 - `casepriority.RulesRev` is written with every level; a change to the rules

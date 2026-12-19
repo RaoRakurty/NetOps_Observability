@@ -1473,8 +1473,54 @@ func (s *server) priorityCaseReads() priorityeval.CaseReads {
 		Planned: func(ctx context.Context) func(string, string, time.Time) bool {
 			return s.timeIntelMaintenanceLookup(ctx)
 		},
-		Roles: s.priorityRoles,
+		Roles:      s.priorityRoles,
+		WAN:        s.priorityWAN,
+		CanonIface: canonIface,
 	}
+}
+
+// priorityWAN lists the tenant's confirmed WAN interfaces with their oper state,
+// read as the tenant's fact principal. An interface listed only because it faces
+// a WAN device (ConnectedToWAN) is not itself a WAN link and is left out. Either
+// read failing fails the whole list: a partial list could make "no other path"
+// look true.
+func (s *server) priorityWAN(ctx context.Context, tenant string) ([]priorityeval.WANPort, error) {
+	if s.discovery == nil || s.wanPolicy == nil {
+		return nil, nil // no inventory: nothing is a known WAN link
+	}
+	claims := priorityFactClaims(tenant)
+	proj, err := s.wanProjectAll(ctx, s.deviceVisibilityFor(claims))
+	if err != nil {
+		return nil, err
+	}
+	if len(proj.Endpoints) == 0 {
+		return nil, nil
+	}
+	samples, err := s.vmInstantScoped(ctx, `device_if_oper_status`, s.metricsScopeFiltersFor(claims))
+	if err != nil {
+		return nil, err
+	}
+	oper := make(map[string]float64, len(samples))
+	for _, sm := range samples {
+		if dev, ifn := sm.Labels["device"], sm.Labels["ifName"]; dev != "" && ifn != "" {
+			oper[wanSeriesKey(dev, ifn)] = sm.Value
+		}
+	}
+	out := make([]priorityeval.WANPort, 0, len(proj.Endpoints))
+	for _, e := range proj.Endpoints {
+		if e.ConnectedToWAN {
+			continue
+		}
+		p := priorityeval.WANPort{Device: e.Device, DeviceID: e.DeviceID, Interface: canonIface(e.Interface), Site: e.Site}
+		for _, dev := range []string{e.DeviceID, e.Device} {
+			if v, ok := oper[wanSeriesKey(dev, e.Interface)]; ok && dev != "" {
+				p.HasOper, p.OperUp = true, v == 1
+				break
+			}
+		}
+		out = append(out, p)
+	}
+	return out, nil
 }
 
 // priorityFactClaims is the principal the priority evaluator reads a tenant's
