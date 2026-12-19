@@ -6,7 +6,7 @@
 // write-only (sent on save, never returned). Backed by /api/snmp/credentials.
 
 import { useEffect, useState } from "react";
-import { api, SNMPCredential, SNMPOptions } from "../services/api";
+import { api, Device, SNMPCredential, SNMPOptions } from "../services/api";
 import AskIris from "../components/AskIris";
 
 const BLANK: SNMPCredential = {
@@ -20,6 +20,9 @@ export default function SnmpCredentials() {
   const [opts, setOpts] = useState<SNMPOptions | null>(null);
   const [form, setForm] = useState<SNMPCredential | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  // The profile waiting for a yes, and the devices bound to it; null = not yet
+  // known (the device list could not be read).
+  const [pending, setPending] = useState<{ cred: SNMPCredential; users: number | null } | null>(null);
 
   const reload = () => api.listSnmpCreds().then(setCreds).catch((e) => setErr((e as Error).message));
   useEffect(() => {
@@ -38,9 +41,21 @@ export default function SnmpCredentials() {
       reload();
     } catch (e) { setErr((e as Error).message); }
   };
+  // Deleting is one click from losing a device's polling, so it asks first and
+  // says how many devices name this profile.
+  const askRemove = async (c: SNMPCredential) => {
+    setErr(null);
+    setPending({ cred: c, users: null });
+    try {
+      const n = boundDevices(await api.devices(), c);
+      setPending((p) => (p && p.cred.id === c.id ? { ...p, users: n } : p));
+    } catch {
+      // The count stays unknown and the question says so.
+    }
+  };
   const remove = async (c: SNMPCredential) => {
     setErr(null);
-    try { await api.deleteSnmpCred(c.id!); reload(); } catch (e) { setErr((e as Error).message); }
+    try { await api.deleteSnmpCred(c.id!); setPending(null); reload(); } catch (e) { setErr((e as Error).message); }
   };
 
   const set = (patch: Partial<SNMPCredential>) => setForm((f) => (f ? { ...f, ...patch } : f));
@@ -85,10 +100,19 @@ export default function SnmpCredentials() {
                 </td>
                 <td>
                   <button className="dash-btn" onClick={() => edit(c)}>Edit</button>{" "}
-                  <button className="dash-btn" onClick={() => remove(c)}>Delete</button>
+                  <button className="dash-btn" onClick={() => askRemove(c)}>Delete</button>
                 </td>
               </tr>
             ))}
+            {pending && (
+              <tr className="snmp-confirm">
+                <td colSpan={8} role="alert">
+                  <strong>Delete {pending.cred.name}?</strong> {usedByText(pending.users)}{" "}
+                  <button className="dash-btn danger" onClick={() => remove(pending.cred)}>Delete</button>{" "}
+                  <button className="dash-btn" onClick={() => setPending(null)}>Keep it</button>
+                </td>
+              </tr>
+            )}
             {creds.length === 0 && (
               <tr>
                 <td colSpan={8} className="panel-empty">
@@ -164,4 +188,23 @@ export default function SnmpCredentials() {
       )}
     </>
   );
+}
+
+/** Devices whose credential_ref names this profile, by id or by name (the
+ *  server resolves both, names case-insensitively). */
+export function boundDevices(devices: Device[], c: SNMPCredential): number {
+  const id = (c.id ?? "").trim();
+  const name = c.name.trim().toLowerCase();
+  return devices.filter((d) => {
+    const ref = (d.credential_ref ?? "").trim();
+    return ref !== "" && (ref === id || ref.toLowerCase() === name);
+  }).length;
+}
+
+/** What deleting does to the devices that use the profile. */
+export function usedByText(n: number | null): string {
+  const after = "After it is deleted they are polled only if another login answers them.";
+  if (n === null) return `Some devices may use this login. ${after}`;
+  if (n === 0) return "No device names this login.";
+  return `${n} ${n === 1 ? "device uses" : "devices use"} this login. ${after}`;
 }

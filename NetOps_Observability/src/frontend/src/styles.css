@@ -2957,6 +2957,8 @@ code, kbd, pre, .mono, td.mono {
   background: var(--accent-grad); border-color: transparent; color: #fff; font-weight: 500;
   box-shadow: 0 1px 2px rgba(17,24,39,0.10), 0 2px 8px var(--accent-soft);
 }
+.dash-btn.danger { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 45%, transparent); }
+.snmp-confirm td { font-size: 14px; line-height: 1.6; background: color-mix(in srgb, var(--bad) 6%, transparent); }
 .dash-btn.accent:hover { transform: translateY(-1px); box-shadow: 0 4px 16px var(--accent-ring); }
 
 /* 12-column responsive grid of panels. */

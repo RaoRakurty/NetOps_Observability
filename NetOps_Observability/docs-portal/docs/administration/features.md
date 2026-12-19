@@ -108,6 +108,14 @@ Correlix service from the host instead.
 
 ## What is not on this page
 
+- Features that always run: SNMP polling and metrics, gNMI streaming
+  telemetry, vendor detection, tunnels, SD-WAN overlay, VRFs, NMS
+  integrations, pipeline processors and active verification. Each is idle
+  until there is something to do (a device, a connection, a workspace that
+  opts in). If one was turned off on this page before, Correlix records once
+  in the audit trail that it is on again; the old choice is kept only so a
+  rollback restores it.
+- NETCONF polling was removed: it only checked that port 830 answered.
 - Settings that have their own page — notification channels, ITSM connections,
   SNMP discovery ranges — are changed there.
 - Security controls such as encryption and TLS are set at install. A switch on

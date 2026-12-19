@@ -473,7 +473,6 @@ rules:
     extract:
       facility: {re: [[msg, ' ([A-Z][A-Z0-9_]{0,31})-(?:MINOR|WARNING)-', 1, '']]}
       mnem: {re: [[msg, '-(?:MINOR|WARNING)-([A-Za-z]\w{0,63}-\d{1,6})\s\[', 1, '']]}
-      text: {var: msg, slice: 256}
     emit:
       metric: device_alarm
       modality: control_plane
@@ -485,7 +484,6 @@ rules:
         facility: {var: facility}
         mnemonic: {var: mnem}
         tag: {var: tag}
-        text: {var: text}
 
 wanted:
   - symptom: BFD session down/up (IP BFD)

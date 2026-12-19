@@ -269,7 +269,6 @@ rules:
       facility: {re: [[msg, '^%([A-Z][A-Z0-9_]{0,31}-[A-Z][A-Z0-9_]{0,31})-[34]-', 1, '']]}
       mnem: {re: [[msg, '-[34]-([A-Z][A-Z0-9_]{0,63}) : ', 1, '']]}
       ifname: {re: [[msg, '[Ii]nterface\s+([A-Za-z][\w/.\-]*)', 1, '']]}
-      text: {var: msg, slice: 256}
     emit:
       metric: device_alarm
       modality: control_plane
@@ -286,7 +285,6 @@ rules:
         mnemonic: {var: mnem}
         interface: {var: ifname}
         tag: {var: tag}
-        text: {var: text}
 
 wanted:
   - symptom: IOS XR BFD session down/up

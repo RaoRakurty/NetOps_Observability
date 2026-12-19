@@ -120,6 +120,10 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### Removed
 
+- **The SNMP metric library** (Discovery → SNMP Profiles → Profiles, `/api/snmp/profiles`, 2026-12-14). It saved to its own
+  file, which no poller read, so a metric added there was never collected; its list also showed printer and UPS profiles the
+  poller does not have. Files it saved stay on disk untouched. What is polled is unchanged (`collectors/profiles.go` plus the
+  `SNMP_PROFILES_FILE` overlay).
 - **The Transport Security page** (2026-12-14, owner decision) — `/api/security/transport-posture`, its export and the page. 31 of
   its 58 rows read TLS on a plaintext install because they came from a file in the image. What was measured is now a card on
   Stack Health; `#/admin/transport` redirects there. Tenant administrators lose the page (six rows, the same for every tenant).
@@ -172,6 +176,44 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
   checked before the identity is resolved, and records it in the restore audit row.
 - Sensitive Data Access shows "Refused — no reason given", and "Not recorded" for reveals made before the rule.
 
+#### Incident priority is kept per case, and a person's choice is safe from the evaluator (RCA v3 R4/R10, tracker 551)
+
+- Migration `0090_case_priority.sql`: `case_priorities`, `priority_changes`, `priority_rules`, all `tenant_iso`
+  FORCE RLS, with a rollback. Store in `internal/prioritystore` (Postgres + file/memory).
+- The evaluator writes only the automatic columns; a person's level needs the revision it read (stale → refused).
+  History keeps both, with the class, role and width each change was made in.
+- Nothing writes to it yet: the shadow evaluator is the next PR.
+
+#### Incident priority: the rule core (RCA v3, 2026-12-14)
+
+- `internal/casepriority` decides P1–P4 (or "not assessed") from how much service is lost and how widely, as a network
+  engineer would. The RCA verdict and the reported severity are not inputs. A fact nobody could establish is named and can
+  raise a case to P2 at most. Rules in `docs/design/incident-priority.md`. Not shown or sent anywhere yet.
+
+#### Collection features always run (Features page removal, step 1; owner D1/D3, 2026-12-09)
+
+- `featureflags.Spec.Fixed`: always on. Load writes `true` whatever was saved or installed; Set and Seed refuse
+  (`ErrFixed`, PUT 409); the page no longer lists them. A saved record is kept so a one-release rollback restores it.
+  An ignored "off" is logged and audited once (`feature_always_on`, `overrides.go`, notice key
+  `feature_flags_always_on_notified.json`).
+- Always on: SNMP polling, SNMP metrics, gNMI, vendor detection (safe since #522), tunnels, SD-WAN overlay, VRFs,
+  NMS integrations, pipeline processors, active verification. Not yet: LLDP, CDP, optics, traps (wait for the rig
+  run), path graph (feeds the engine's edge gate and needs `PATH_GRAPH_TENANT`), BMP (read by another container),
+  run diagnostic commands (logs in to devices; moves with the device-login consents).
+- NETCONF polling removed (D3): it only read an SSH banner on port 830. Collector, switch, compose and Helm values,
+  `config.yaml` entry and the banner probe are gone; the `collector!="netconf"` exclusions in the rules stay for the
+  series that age out.
+- Sensors shows "Always on" for the polling collectors; only SNMP traps keeps a switch there.
+
+#### Data sources clean-up, step 1 (owner, 2026-12-14)
+
+- Deleting an SNMP profile asks first and says how many devices name it. It was one click.
+- A tenant administrator no longer sees **Generate Config** (now **Set up a device**), which the server always refused them.
+- `POST /api/discovery/refresh` ("Scan now") is platform-administrator only, as its card says; it accepted any tenant caller
+  with infrastructure write, who could start the platform's scan.
+- Docs no longer describe the removed monitoring switch or the old 5/15-minute device states.
+
+- **Correlation engine keeps no log text (decision 12, tracker 549).** The generic device-alarm net, its three vendor-pack twins and the twelve port-lane rows no longer copy the line into `attrs.text` / `attrs.message`; controller signals drop `message`. `parser_rev` 2026-12-19-no-free-text-attrs. Guard: `test_no_signal_attr_carries_the_lines_free_text`. Rows stored before it lose both keys at every API read of a signal slice (`internal/signaltext`, in `loadCorrSliceAtScope` and the events feed; `TestStoredLogTextNeverLeavesThroughTheSignalReads`).
 #### RCA: every fault needs its own recovery (RCA v3 R1, 2026-12-14)
 
 - The report took the latest recovery on any of the incident's entities as the recovery of all of them. A recovery now
