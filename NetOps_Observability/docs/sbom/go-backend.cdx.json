@@ -1,10 +1,10 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:ea2f4c26-6d67-50e9-9172-03e30fda6758",
+  "serialNumber": "urn:uuid:898d3856-a5c8-5fe3-a10a-767e849b9894",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-10T03:23:26+00:00",
+    "timestamp": "2026-12-19T09:15:24+00:00",
     "tools": {
       "components": [
         {
@@ -16,9 +16,9 @@
     },
     "component": {
       "type": "application",
-      "bom-ref": "correlix@2026.12.10-g41df8625#go-backend",
+      "bom-ref": "correlix@2026.12.19-gfed5e3bd#go-backend",
       "name": "correlix",
-      "version": "2026.12.10-g41df8625",
+      "version": "2026.12.19-gfed5e3bd",
       "description": "Correlix \u2014 go-backend dependency inventory"
     },
     "properties": [
@@ -141,10 +141,10 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:golang/golang.org/x/crypto@v0.58.0",
+      "bom-ref": "pkg:golang/golang.org/x/crypto@v0.60.0",
       "name": "golang.org/x/crypto",
-      "version": "v0.58.0",
-      "purl": "pkg:golang/golang.org/x/crypto@v0.58.0",
+      "version": "v0.60.0",
+      "purl": "pkg:golang/golang.org/x/crypto@v0.60.0",
       "scope": "required",
       "properties": [
         {
@@ -163,10 +163,10 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:golang/golang.org/x/net@v0.62.0",
+      "bom-ref": "pkg:golang/golang.org/x/net@v0.64.0",
       "name": "golang.org/x/net",
-      "version": "v0.62.0",
-      "purl": "pkg:golang/golang.org/x/net@v0.62.0",
+      "version": "v0.64.0",
+      "purl": "pkg:golang/golang.org/x/net@v0.64.0",
       "scope": "required",
       "properties": [
         {
@@ -185,10 +185,10 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:golang/golang.org/x/sync@v0.24.0",
+      "bom-ref": "pkg:golang/golang.org/x/sync@v0.25.0",
       "name": "golang.org/x/sync",
-      "version": "v0.24.0",
-      "purl": "pkg:golang/golang.org/x/sync@v0.24.0",
+      "version": "v0.25.0",
+      "purl": "pkg:golang/golang.org/x/sync@v0.25.0",
       "scope": "required",
       "properties": [
         {
@@ -207,10 +207,10 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:golang/golang.org/x/sys@v0.49.0",
+      "bom-ref": "pkg:golang/golang.org/x/sys@v0.50.0",
       "name": "golang.org/x/sys",
-      "version": "v0.49.0",
-      "purl": "pkg:golang/golang.org/x/sys@v0.49.0",
+      "version": "v0.50.0",
+      "purl": "pkg:golang/golang.org/x/sys@v0.50.0",
       "scope": "required",
       "properties": [
         {
@@ -229,10 +229,10 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:golang/golang.org/x/text@v0.43.0",
+      "bom-ref": "pkg:golang/golang.org/x/text@v0.44.0",
       "name": "golang.org/x/text",
-      "version": "v0.43.0",
-      "purl": "pkg:golang/golang.org/x/text@v0.43.0",
+      "version": "v0.44.0",
+      "purl": "pkg:golang/golang.org/x/text@v0.44.0",
       "scope": "required",
       "properties": [
         {
