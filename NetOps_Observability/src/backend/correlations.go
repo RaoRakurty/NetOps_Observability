@@ -33,6 +33,7 @@ import (
 	"netops/backend/internal/httppage"
 	"netops/backend/internal/incidentfp"
 	"netops/backend/internal/metricval"
+	"netops/backend/internal/owner"
 	"netops/backend/internal/platformdb"
 	"netops/backend/internal/priorityeval"
 	"netops/backend/internal/rca"
@@ -1472,7 +1473,25 @@ func (s *server) priorityCaseReads() priorityeval.CaseReads {
 		Planned: func(ctx context.Context) func(string, string, time.Time) bool {
 			return s.timeIntelMaintenanceLookup(ctx)
 		},
+		Roles: s.priorityRoles,
 	}
+}
+
+// priorityFactClaims is the principal the priority evaluator reads a tenant's
+// facts as: read-only, bound to exactly that tenant ("" is the platform's), never
+// cross-tenant and never the platform owner.
+func priorityFactClaims(tenant string) jwtClaims {
+	return jwtClaims{Sub: "system:case-priority", Role: RoleReadOnly, Tenant: owner.Of(tenant)}
+}
+
+// priorityRoles classifies the tenant's own devices for the role questions.
+func (s *server) priorityRoles(ctx context.Context, tenant string) (map[string]priorityeval.DeviceRole, error) {
+	idx := s.deviceRoleIndex(ctx, priorityFactClaims(tenant))
+	out := make(map[string]priorityeval.DeviceRole, len(idx))
+	for k, r := range idx {
+		out[strings.ToLower(k)] = priorityeval.DeviceRole{Role: r.Role, Confidence: r.Confidence}
+	}
+	return out, nil
 }
 
 // priorityOpenCases lists the open, unmerged cases. There is no time window: an

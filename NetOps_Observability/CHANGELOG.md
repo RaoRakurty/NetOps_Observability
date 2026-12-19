@@ -183,6 +183,9 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
   own later recovery. Operator shut only when every observation says `link_cause=admin`; planned only under a
   maintenance window for every observation's device. The rule questions are not read yet and stay open.
 - `casepriority.RulesRev` (`2026-12-19.1`) is written with every level; a test pins `rules.go` to it.
+- Device role answers "hub, core or data center", "distribution switch" and "connects the site to the WAN" where the
+  role settles them (strong/medium classification of the fault's one device, the case owner's devices only); a WAN
+  edge's hub question stays open. Failed reads: `netops_case_priority_eval_fact_read_failures_total{source="roles"}`.
 
 #### Every reveal needs a reason (owner decision 14, 2026-12-14)
 

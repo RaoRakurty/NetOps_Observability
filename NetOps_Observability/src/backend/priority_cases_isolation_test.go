@@ -18,6 +18,7 @@ import (
 	"testing"
 
 	"netops/backend/internal/priorityeval"
+	"netops/backend/topology"
 )
 
 const (
@@ -140,5 +141,41 @@ func TestPriorityCaseReadRefusesAnotherTenantsCase(t *testing.T) {
 	// The platform scope sees acme's case, but the case is not the platform's.
 	if _, _, err := s.priorityCaseSlice(ctx, "", prioCaseA); err == nil || !strings.Contains(err.Error(), "another tenant") {
 		t.Fatalf("a tenant's case was taken as the platform's: %v", err)
+	}
+}
+
+// The role questions are answered from the case owner's own devices only: the same
+// fixture the role-index restriction test uses (acme, globex and a platform device).
+func TestPriorityRolesAreTheOwnersDevicesOnly(t *testing.T) {
+	f := newRestrictedMapFixture(t)
+	ctx := t.Context()
+	has := func(m map[string]priorityeval.DeviceRole, k string) bool { _, ok := m[k]; return ok }
+
+	acme, err := f.s.priorityRoles(ctx, f.acme)
+	if err != nil || acme["acme-core"].Role != topology.DevRoleCoreRouter {
+		t.Fatalf("acme's own core router not classified: %v %v", acme, err)
+	}
+	for _, k := range []string{"globex-core", "stack-jump"} {
+		if has(acme, k) {
+			t.Errorf("acme's priority facts include %q", k)
+		}
+	}
+	platform, err := f.s.priorityRoles(ctx, "")
+	if err != nil || platform["stack-jump"].Role != topology.DevRoleWANEdge {
+		t.Fatalf("the platform's own device not classified: %v %v", platform, err)
+	}
+	for _, k := range []string{"acme-core", "globex-core"} {
+		if has(platform, k) {
+			t.Errorf("a platform case's facts include tenant device %q", k)
+		}
+	}
+	// The operator-visibility restriction is about what an operator may read; the
+	// tenant's own case is still assessed from its own devices.
+	f.restrictAcme()
+	if again, _ := f.s.priorityRoles(ctx, f.acme); again["acme-core"].Role != topology.DevRoleCoreRouter {
+		t.Errorf("a restricted tenant's own case lost its facts: %v", again)
+	}
+	if c := priorityFactClaims(""); c.Role != RoleReadOnly || isPlatformOwner(c) {
+		t.Errorf("the fact principal is not a read-only tenant principal: %+v", c)
 	}
 }

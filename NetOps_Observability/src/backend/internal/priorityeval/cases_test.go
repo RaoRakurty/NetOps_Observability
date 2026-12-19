@@ -6,6 +6,7 @@ package priorityeval
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -194,5 +195,125 @@ func TestTheCaseSourceDrivesTheEvaluator(t *testing.T) {
 	// A link down with nothing else known: the rules name what is open rather than guess.
 	if got := level(t, st.Store, "acme", caseID); got == cp.NotAssessed {
 		t.Fatal("no level written")
+	}
+}
+
+func roleSig(device string) map[string]any {
+	s := linkSig(device+":Gi1", "2026-12-19 12:00:00", true, "")
+	return s
+}
+
+func TestRoleFactsAnswerOnlyWhatTheRoleSettles(t *testing.T) {
+	for _, tc := range []struct {
+		role, conf string
+		want       cp.Answers
+	}{
+		{"core_router", "strong", cp.Answers{cp.CoreOrHub: true, cp.DistributionDevice: false}},
+		{"dc_wan_edge", "medium", cp.Answers{cp.CoreOrHub: true, cp.DistributionDevice: false, cp.WANEdgeDevice: true}},
+		// A WAN edge may be a hub's: whether it is one stays open.
+		{"wan_edge", "strong", cp.Answers{cp.DistributionDevice: false, cp.WANEdgeDevice: true}},
+		{"access_switch", "strong", cp.Answers{cp.CoreOrHub: false, cp.DistributionDevice: false, cp.WANEdgeDevice: false}},
+		{"distribution_switch", "strong", cp.Answers{cp.CoreOrHub: false, cp.DistributionDevice: true, cp.WANEdgeDevice: false}},
+		{"firewall", "strong", cp.Answers{cp.DistributionDevice: false}},
+		{"core_router", "weak", nil},
+	} {
+		_, got := roleFacts([]map[string]any{roleSig("R1")}, map[string]DeviceRole{"r1": {tc.role, tc.conf}})
+		if len(got) != len(tc.want) {
+			t.Errorf("%s/%s: %v, want %v", tc.role, tc.conf, got, tc.want)
+			continue
+		}
+		for q, v := range tc.want {
+			if a, ok := got[q]; !ok || a != v {
+				t.Errorf("%s/%s: %s = %v (set %v), want %v", tc.role, tc.conf, q, a, ok, v)
+			}
+		}
+	}
+}
+
+func TestRoleFactsNeedOneKnownDevice(t *testing.T) {
+	roles := map[string]DeviceRole{"r1": {"core_router", "strong"}, "r2": {"core_router", "strong"}}
+	if _, a := roleFacts([]map[string]any{roleSig("r9")}, roles); a != nil {
+		t.Errorf("an unindexed device was answered: %v", a)
+	}
+	if _, a := roleFacts([]map[string]any{roleSig("r1"), roleSig("r2")}, roles); a != nil {
+		t.Errorf("a fault over two devices was answered: %v", a)
+	}
+	link := linkSig("", "2026-12-19 12:00:00", true, "")
+	link["entity_type"], link["entity_id"] = "link", "r1:Gi1<->r2:Gi1"
+	if _, a := roleFacts([]map[string]any{link}, roles); a != nil {
+		t.Errorf("a fault naming no device was answered: %v", a)
+	}
+}
+
+func TestRolesAreReadOncePerTenantAndAFailureLeavesQuestionsOpen(t *testing.T) {
+	f := &caseFixture{slices: map[string][]map[string]any{caseID: {roleSig("r1")}}}
+	reads, fail := map[string]int{}, true
+	r := f.reads()
+	r.Roles = func(_ context.Context, tenant string) (map[string]DeviceRole, error) {
+		reads[tenant]++
+		if fail {
+			return nil, errors.New("inventory unavailable")
+		}
+		return map[string]DeviceRole{"r1": {"access_switch", "strong"}}, nil
+	}
+	c, _ := NewCases(r, 0)
+	clk := newClock()
+	c.now = clk.now
+	got, err := c.Faults(context.Background(), caseSubject("acme", caseID))
+	if err != nil || len(got[0].Answers) != 0 {
+		t.Fatalf("a failed role read answered questions: %+v %v", got, err)
+	}
+	fail = false
+	got, _ = c.Faults(context.Background(), caseSubject("acme", caseID))
+	if reads["acme"] != 1 || len(got[0].Answers) != 0 {
+		t.Fatalf("the failure was retried inside the same tick: reads=%d answers=%v", reads["acme"], got[0].Answers)
+	}
+	clk.advance(time.Minute)
+	got, _ = c.Faults(context.Background(), caseSubject("acme", caseID))
+	if reads["acme"] != 2 || got[0].Answers[cp.CoreOrHub] != false || got[0].Role != "access_switch" {
+		t.Fatalf("roles not re-read after the TTL: reads=%d %+v", reads["acme"], got[0])
+	}
+	if _, ok := got[0].Answers[cp.CoreOrHub]; !ok {
+		t.Fatal("core_or_hub not answered for an access switch")
+	}
+	if _, err := c.Faults(context.Background(), caseSubject("beta", caseID)); err != nil {
+		t.Fatal(err)
+	}
+	if reads["beta"] != 1 {
+		t.Fatal("one tenant's roles were reused for another")
+	}
+	var b strings.Builder
+	if err := c.WriteMetrics(&b); err != nil || !strings.Contains(b.String(), `source="roles"} 1`) {
+		t.Fatalf("role read failure not counted: %s %v", b.String(), err)
+	}
+}
+
+func TestTheDeviceRoleMovesTheLevel(t *testing.T) {
+	down := map[string]any{"kind": "controller_device_unreachable", "modality_class": "control_plane", "entity_type": "device",
+		"entity_id": "r1", "severity": "crit", "ts": "2026-12-19 12:00:00", "attached": true}
+	level := func(role string) cp.Result {
+		f := &caseFixture{slices: map[string][]map[string]any{caseID: {down}}}
+		r := f.reads()
+		r.Roles = func(context.Context, string) (map[string]DeviceRole, error) {
+			return map[string]DeviceRole{"r1": {role, "strong"}}, nil
+		}
+		c, _ := NewCases(r, 0)
+		faults, err := c.Faults(context.Background(), caseSubject("acme", caseID))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return cp.Assess(faults)
+	}
+	// A core router down could be P1 (it is when no second device does its job);
+	// an access switch down is settled at P2. Without the role both are open.
+	core, access, unknown := level("core_router"), level("access_switch"), level("unknown_role")
+	if core.CouldBe != cp.P1 {
+		t.Errorf("core router down: could be %v, want P1 (%s)", core.CouldBe, core.Reason)
+	}
+	if access.Level != cp.P2 || len(access.Unknowns) != 0 {
+		t.Errorf("access switch down: %v with %d open questions, want a settled P2 (%s)", access.Level, len(access.Unknowns), access.Reason)
+	}
+	if len(unknown.Unknowns) <= len(core.Unknowns) {
+		t.Errorf("an unclassified device has no more open questions (%d) than a known core router (%d)", len(unknown.Unknowns), len(core.Unknowns))
 	}
 }

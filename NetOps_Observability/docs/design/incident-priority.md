@@ -132,9 +132,24 @@ shows or sends them yet.
   `link_cause=admin`. **Planned** only when a maintenance window covers the
   device of every observation at its time (device-scoped and tenant-wide windows;
   the same match the time-intelligence stamp uses).
-- **Not read yet:** the facts each rule asks (core or hub, the other path, a
-  second witness …). Every one of them stays an open question, so a case is
-  ranked by what it is and how wide, and the reason names what is not known.
+- **Device role** (read once a minute per tenant, as a read-only principal bound
+  to the case's tenant, from the same classifier the RCA spine uses). Asked only
+  when every observation of the fault names one device classified with strong or
+  medium confidence:
+
+  | Role | hub, core or data center | distribution switch | connects the site to the WAN |
+  |---|---|---|---|
+  | core router, data-center spine / leaf / WAN edge | yes | no | yes for a data-center WAN edge, else open (spine and leaf: no) |
+  | WAN edge | open (a hub's edge looks like a branch's) | no | yes |
+  | distribution switch | no | yes | no |
+  | access switch | no | no | no |
+  | firewall, load balancer, cloud edge, carrier hop | open | no | open |
+
+  A failed read leaves every role question open and is counted in
+  `netops_case_priority_eval_fact_read_failures_total{source="roles"}`.
+- **Not read yet:** the other path, a second device doing the same job, a
+  second witness, how many sites … Each stays an open question, so the reason
+  names what is not known.
   Alert-born incidents (`DeviceUnreachable`, `SiteCollectionLost`) are not
   listed yet.
 - `casepriority.RulesRev` is written with every level; a change to the rules
