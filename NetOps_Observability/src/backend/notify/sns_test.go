@@ -25,6 +25,7 @@ type fakeSNS struct {
 	forms  []url.Values
 	hashes []string
 	dates  []string
+	tokens []string // X-Amz-Security-Token per request ("" when absent)
 	status int
 }
 
@@ -39,6 +40,7 @@ func newFakeSNS(t *testing.T) (*fakeSNS, *httptest.Server) {
 		f.forms = append(f.forms, form)
 		f.hashes = append(f.hashes, r.Header.Get("X-Amz-Content-Sha256"))
 		f.dates = append(f.dates, r.Header.Get("X-Amz-Date"))
+		f.tokens = append(f.tokens, r.Header.Get("X-Amz-Security-Token"))
 		st := f.status
 		f.mu.Unlock()
 		if st >= 300 {
@@ -94,6 +96,65 @@ func TestSNSPublishSignsAndShapesRequest(t *testing.T) {
 		// form.Encode() re-sorts identically to url.Values.Encode on the client,
 		// so this is a fair comparison.
 		t.Errorf("X-Amz-Content-Sha256 = %s does not match sha256(body) = %s", f.hashes[0], hex.EncodeToString(want[:]))
+	}
+}
+
+// sessionAuthRe is authRe for a temporary credential: the session token header
+// must be one of the SIGNED headers, or AWS rejects the request.
+var sessionAuthRe = regexp.MustCompile(`^AWS4-HMAC-SHA256 Credential=ASIAEXAMPLE/[0-9]{8}/us-east-1/sns/aws4_request, SignedHeaders=content-type;host;x-amz-content-sha256;x-amz-date;x-amz-security-token, Signature=[0-9a-f]{64}$`)
+
+// TestSNSSessionTokenIsSentAndSigned: a temporary (STS) key pair only works if
+// X-Amz-Security-Token is sent AND covered by the signature. A long-term pair
+// must not grow the header at all (the plain authRe above pins that).
+func TestSNSSessionTokenIsSentAndSigned(t *testing.T) {
+	f, srv := newFakeSNS(t)
+	tok := strings.Repeat("t", 64) // built at run time: no token-shaped literal
+	s := NewSNS("ASIAEXAMPLE", "SECRETEXAMPLEKEY", "us-east-1", "+14155550123", "").
+		WithSessionToken("  " + tok + "  ").WithEndpoint(srv.URL + "/")
+	if err := s.Send(models.Alert{Rule: "A", Severity: "critical", Summary: "one"}); err != nil {
+		t.Fatalf("Send: %v", err)
+	}
+	if len(f.auths) != 1 || !sessionAuthRe.MatchString(f.auths[0]) {
+		t.Fatalf("Authorization does not sign the session token:\n%v", f.auths)
+	}
+	if f.tokens[0] != tok {
+		t.Fatalf("X-Amz-Security-Token = %q, want the trimmed token", f.tokens[0])
+	}
+
+	// Without a token: no header, and the plain signed-header set.
+	f2, srv2 := newFakeSNS(t)
+	if err := NewSNS("AKIDEXAMPLE", "SECRETEXAMPLEKEY", "us-east-1", "+14155550123", "").WithSessionToken("").
+		WithEndpoint(srv2.URL + "/").Send(models.Alert{Rule: "A", Severity: "critical"}); err != nil {
+		t.Fatalf("Send: %v", err)
+	}
+	if f2.tokens[0] != "" || !authRe.MatchString(f2.auths[0]) {
+		t.Fatalf("a long-term pair must not send a session token: token=%q auth=%s", f2.tokens[0], f2.auths[0])
+	}
+}
+
+// TestSNSErrorNeverCarriesTheCredential: AWS's SignatureDoesNotMatch body can
+// echo the canonical request (every signed header, the session token included).
+// That error reaches logs and the admin's test-send result, so the credential
+// is scrubbed from it.
+func TestSNSErrorNeverCarriesTheCredential(t *testing.T) {
+	tok := strings.Repeat("t", 48)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "<CanonicalRequest>x-amz-security-token:"+r.Header.Get("X-Amz-Security-Token")+
+			" ASIAEXAMPLE SECRETEXAMPLEKEY</CanonicalRequest>", http.StatusForbidden)
+	}))
+	t.Cleanup(srv.Close)
+	err := NewSNS("ASIAEXAMPLE", "SECRETEXAMPLEKEY", "us-east-1", "+14155550123", "").
+		WithSessionToken(tok).WithEndpoint(srv.URL + "/").Send(models.Alert{Rule: "A", Severity: "critical"})
+	if err == nil {
+		t.Fatal("a 403 must be an error")
+	}
+	for _, v := range []string{tok, "ASIAEXAMPLE", "SECRETEXAMPLEKEY"} {
+		if strings.Contains(err.Error(), v) {
+			t.Fatalf("SNS error carries a credential (%.6s…): %v", v, err)
+		}
+	}
+	if !strings.Contains(err.Error(), "sns 403") || !strings.Contains(err.Error(), "[redacted]") {
+		t.Fatalf("the diagnostic itself must survive redaction: %v", err)
 	}
 }
 

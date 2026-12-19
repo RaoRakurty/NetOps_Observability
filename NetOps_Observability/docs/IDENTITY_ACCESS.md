@@ -184,32 +184,33 @@ verify RS256 against a JWKS URL (stdlib `crypto/rsa` + `encoding/json`, see
 
 ### As-built: bringing SSO up
 
-Keycloak ships as an **opt-in** compose service (it isn't in the default stack):
+Keycloak is **default-on**: `sso` is in the installer's default
+`COMPOSE_PROFILES` (`DEFAULT_PROFILES` in `scripts/install.py`; it can be
+dropped for footprint-constrained installs). `install.py` creates Keycloak's
+database and starts the service, so there is no manual `createdb` or
+`compose --profile sso up`.
 
-```bash
-# 1. Create Keycloak's database in the bundled Postgres (one-time):
-docker compose exec postgres createdb -U "$DB_USER" keycloak
+Everything a customer sets — including every secret — is set in the product UI
+at **Platform → Security → Authentication** (platform administrator only;
+`requirePlatformAdmin` on every route):
 
-# 2. Start the broker:
-docker compose --profile sso up -d keycloak     # serves under /auth
+1. **Single Sign-On** tile → **Connection**: issuer, client ID, **client
+   secret** (write-only, sealed at rest), redirect URL, extra IdP buttons
+   (`providers`), and the admin/operator role mapping and default role.
+2. **Single Sign-On** tile → **Identity Providers**: upstream SAML/OIDC
+   providers brokered through Keycloak (the IdP client secret is write-only).
+3. **LDAP / Active Directory** tile: bind DN and **bind password** (write-only).
+4. **TACACS+** tile: server and **shared secret** (write-only).
 
-# 3. In Keycloak: create a realm (e.g. `netops`), an OIDC *confidential* client
-#    with redirect URI http://<host>:8000/api/auth/sso/callback, and (optionally)
-#    add SAML/LDAP identity providers + a role/group mapper.
+The login page then renders the live providers; a Keycloak realm role in the
+admin/operator role lists maps a federated user onto a NetOps built-in role at
+first login.
 
-# 4. Point the API at it via .env, then `docker compose up -d api`:
-OIDC_ENABLED=true
-OIDC_ISSUER=http://<host>:8000/auth/realms/netops
-OIDC_CLIENT_ID=netops
-OIDC_CLIENT_SECRET=<from Keycloak>
-OIDC_REDIRECT_URL=http://<host>:8000/api/auth/sso/callback
-# Optional extra IdP buttons (id:Label:kind), e.g. a SAML and an LDAP provider:
-OIDC_PROVIDERS=corp-saml:Corp SSO:saml,corp-ad:Active Directory:ldap
-```
-
-The login page and **Administration → Authentication** then render the live
-providers; a Keycloak realm role in `OIDC_ADMIN_ROLES`/`OIDC_OPERATOR_ROLES`
-maps a federated user onto a NetOps built-in role at first login.
+A customer never puts `OIDC_CLIENT_SECRET`, `LDAP_BIND_PASSWORD` or
+`TACACS_SECRET` in `.env` (owner rule 2026-12-07). Those env vars (and the
+other `OIDC_*` values) remain only as a support/TAC first-boot seed /
+break-glass fallback; a configuration saved in the UI is persisted and **wins**
+over them (see `docs/runbooks/okta-sso-setup.md` §2b).
 
 ---
 

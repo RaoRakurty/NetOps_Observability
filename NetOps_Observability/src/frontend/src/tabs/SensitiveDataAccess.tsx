@@ -144,7 +144,7 @@ export default function SensitiveDataAccess() {
     },
     {
       key: "actor", header: "Who",
-      render: (r) => r.actor || "—",
+      render: (r) => r.actor_name || r.actor || "—",
     },
     {
       key: "outcome", header: "Outcome",

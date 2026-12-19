@@ -151,7 +151,6 @@ var navPageDocs = map[string]navPage{
 	"admin/access":                {Label: "Administration → Audit & security → Access Explorer", Docs: []pageDoc{wholePage("administration/access-explorer")}},
 	"admin/sessions":              {Label: "Administration → People & access → Sessions", Docs: []pageDoc{wholePage("administration/sessions")}},
 	"admin/audit":                 {Label: "Administration → Audit & security → Audit Log", Docs: []pageDoc{wholePage("administration/audit-log")}},
-	"admin/transport":             {Label: "Administration → Audit & security → Transport Security", Docs: []pageDoc{wholePage("security/transport-security")}},
 	"admin/api":                   {Label: "Administration → People & access → API Access", Docs: []pageDoc{wholePage("administration/api-access"), wholePage("reference/api")}},
 	"admin/settings":              {Label: "Administration → Workspace → Settings", Docs: []pageDoc{wholePage("administration/system-settings")}},
 	"admin/licence":               {Label: "Administration → Workspace → License", Docs: []pageDoc{wholePage("administration/licence"), wholePage("reference/licensing")}},

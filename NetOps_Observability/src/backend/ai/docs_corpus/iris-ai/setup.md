@@ -62,8 +62,10 @@ provider, where the key came from and when it was last tested. Select
    for production network data.
 2. **Key** — paste the API key. It is encrypted at rest and never shown again.
    When a key is already saved for this provider, leave the field blank to keep
-   it. A key set by the installer (`COPILOT_API_KEY` or a per-provider variable)
-   is never asked for.
+   it. This dialog is the only place a model key belongs; never put one in the
+   installation's `.env` file. A key saved here always wins. A key that support
+   set on the server while troubleshooting is only a fallback, used when no key
+   is saved here; the row shows where the key in use came from.
 3. **Test** — select **Test all three models**. Iris calls the **Default
    model**, the model for **Quick answers** and the model for **Deep
    investigations**, and shows each one's result and time. **Advanced: model
@@ -148,11 +150,12 @@ ambiguous.
 | `FEATURE_COPILOT` | Legacy form of `FEATURE_AI`, honoured when `FEATURE_AI` is unset. It no longer gates model chat. | `true` in compose |
 | `FEATURE_AI_TOOLS` | No longer a switch. Read once on upgrade to keep an install that ran AI investigations running them; then **Platform → Configuration → Features → AI investigations** decides. | `false` |
 | `COPILOT_PROVIDER` / `COPILOT_MODEL` | Provider and model when nothing is stored in the console. | `gemini` / the provider's recommended model |
-| `COPILOT_API_KEY` | Key for the configured provider. | unset |
-| `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY` | Per-provider keys; each one with a key joins the fallback chain. | unset |
 | `COPILOT_PROVIDER_CHAIN` | Fallback order for provider-backed answers. | `openai,gemini,anthropic` |
 | `COPILOT_RATE_PER_MIN` | Requests per minute per principal. | `20` |
 | `AI_TOOLS_MAX_CALLS` | Platform default for lookups per question. | `4` |
+
+Model API keys are not in this table on purpose: connect a model in Step 2
+(**Administration → Iris → AI models → Connect**), never in `.env`.
 
 :::tip Behind a proxy or TLS inspection?
 If **Test connection** fails with *TLS inspection detected* or a proxy error, Correlix probably cannot reach the model provider through your network. Set your

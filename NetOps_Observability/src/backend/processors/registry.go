@@ -150,37 +150,63 @@ func ActionCatalog() []PluginInfo {
 	return out
 }
 
-// sweepStrings rewrites every string value in the event (recursively) except
-// the pipeline-owned fields — the Go twin of the map_values sweep the compiler
-// emits, so the preview and the pipeline agree.
-func sweepStrings(ev map[string]any, re *regexp.Regexp, repl string) bool {
+// sweepEvent rewrites every value in the event except the pipeline-owned
+// fields, which sit at the top level.
+func sweepEvent(ev map[string]any, str, num func(string) (string, bool)) bool {
 	changed := false
-	var walk func(m map[string]any, top bool)
-	walk = func(m map[string]any, top bool) {
-		for k, v := range m {
-			if top && protectedFields[strings.ToLower(k)] {
-				continue
-			}
-			switch t := v.(type) {
-			case string:
-				if next := re.ReplaceAllString(t, repl); next != t {
-					m[k] = next
-					changed = true
-				}
-			case map[string]any:
-				walk(t, false)
-			}
+	for k, v := range ev {
+		if sweepKeeps(k) {
+			continue
+		}
+		if next, hit := sweepValue(v, str, num); hit {
+			ev[k] = next
+			changed = true
 		}
 	}
-	walk(ev, true)
 	return changed
 }
 
-// nestedContainers are the object fields real telemetry nests payload under.
-// A key-scoped redaction reaches one level into each of them, which covers the
-// shapes this platform actually indexes (a trap's `fields.mac`, an HTTP log's
-// `headers.authorization`) without needing unbounded recursion in VRL.
-var nestedContainers = []string{"fields", "body", "headers", "attributes", "labels", "params"}
+// vrlKeepFields is the compiled twin of ownedField / sweepKeeps: statements
+// that set aside every top-level field a rewrite must not touch. One filter, not
+// a save and restore per field: Vector's compiler re-types the whole event at
+// each assignment, which made a detector take ten times longer to load.
+func vrlKeepFields(withIdentity bool) string {
+	names := append([]string(nil), protectedFieldOrder...)
+	if withIdentity {
+		names = append(names, identityFields...)
+	}
+	return "_keep = filter(.) -> |_k, _x| { match(_k, r'(?i)^(?:cx_[a-z0-9_]+|" + strings.Join(names, "|") + ")$$') }"
+}
+
+// docVar holds the event as JSON text, "" when it has to be built again. A lane
+// shares one copy between its rules, and a rule that changes the event clears it.
+const docVar = "_doc"
+
+const vrlBuildDoc = `if _doc == "" { _doc = encode_json(.) }`
+
+// vrlWhen wraps a whole-event sweep in the detector's cheap pre-check, so an
+// event that cannot hold a match costs one regex instead of a full walk.
+func vrlWhen(hint, stmt string) string {
+	if hint == "" {
+		return stmt
+	}
+	rex, ok := vrlRegex(hint)
+	if !ok {
+		return stmt
+	}
+	return vrlBuildDoc + "; if match(_doc, " + rex + ") { " + stmt + " }"
+}
+
+// hintFor is the rule's pre-check, "" when every event must be walked: an
+// operator's own pattern has none, because it may match text that JSON escapes.
+func hintFor(r Rule) string {
+	if r.PatternKind == PatternBuiltin {
+		if mr, ok := ManagedRuleByID(r.Pattern); ok {
+			return mr.hint
+		}
+	}
+	return ""
+}
 
 // redactKeysAction redacts a field by its NAME rather than its content. This
 // exists because a value pattern is blind to keys: an application log carries
@@ -195,40 +221,82 @@ func (redactKeysAction) TargetsField() bool  { return false }
 func (redactKeysAction) UsesPattern() bool   { return false }
 func (redactKeysAction) Validate(Rule) error { return nil }
 func (redactKeysAction) CompileVRL(r Rule) string {
-	repl := vrlString(r.ReplacementOrDefault())
+	names, paths := splitKeys(r.Keys)
+	repl := r.ReplacementOrDefault()
 	var b strings.Builder
-	for _, k := range r.Keys {
-		paths := []string{"." + k}
-		for _, c := range nestedContainers {
-			paths = append(paths, "."+c+"."+k)
+	b.WriteString("_hit = false; ")
+	for _, k := range paths {
+		p := vrlPath(k)
+		fmt.Fprintf(&b, "if exists(%s) { %s = %s; _hit = true }; ", p, p, vrlString(repl))
+	}
+	if len(names) > 0 {
+		// VRL cannot walk keys recursively, so the names are matched in the
+		// event's own JSON text, where every level looks the same. The match is
+		// a whole value replaced by a string, so the text stays valid JSON.
+		key := `(?i)"(?P<k>` + keyPattern(names) + `)"\s*:\s*`
+		probe, ok1 := vrlRegex(key)
+		full, ok2 := vrlRegex(key + jsonValuePattern())
+		if !ok1 || !ok2 {
+			return ""
 		}
-		for _, p := range paths {
-			fmt.Fprintf(&b, "if exists(%s) { %s = %s }; ", p, p, repl)
-		}
+		tmpl := vrlString(`"${k}":` + strings.ReplaceAll(encodePlain(repl), "$", "$$"))
+		fmt.Fprintf(&b, "%s; if match(_doc, %s) { %s; _j, _je = parse_json(replace(_doc, %s, %s)); "+
+			"if _je == null && is_object(_j) { _o = .; . = object(_j) ?? {}; . = merge(., _keep); if . != _o { _hit = true } } }",
+			vrlBuildDoc, probe, vrlKeepFields(false), full, tmpl)
+		b.WriteString("; ")
 	}
 	return strings.TrimSuffix(b.String(), "; ")
 }
-func (redactKeysAction) Apply(ev map[string]any, r Rule) bool {
-	want := make(map[string]bool, len(r.Keys))
-	for _, k := range r.Keys {
-		want[strings.ToLower(k)] = true
+
+// splitKeys separates plain names, which match at any depth, from dotted paths,
+// which name one place.
+func splitKeys(keys []string) (names, paths []string) {
+	for _, k := range keys {
+		if strings.Contains(k, ".") {
+			paths = append(paths, k)
+		} else {
+			names = append(names, k)
+		}
 	}
+	return names, paths
+}
+
+func (redactKeysAction) Apply(ev map[string]any, r Rule) bool {
+	names, paths := splitKeys(r.Keys)
 	repl := r.ReplacementOrDefault()
 	changed := false
-	var walk func(m map[string]any, top bool)
-	walk = func(m map[string]any, top bool) {
-		for k, v := range m {
-			if top && protectedFields[strings.ToLower(k)] {
-				continue
+	for _, k := range paths {
+		if p, leaf, ok := parentOf(ev, k); ok {
+			if _, had := p[leaf]; had {
+				p[leaf] = repl
+				changed = true
 			}
-			if want[strings.ToLower(k)] {
-				if _, isObj := v.(map[string]any); !isObj {
-					m[k] = repl
+		}
+	}
+	if len(names) == 0 {
+		return changed
+	}
+	re := compiled(`(?i)^(?:` + keyPattern(names) + `)$`)
+	if re == nil {
+		return changed
+	}
+	var walk func(v any, top bool)
+	walk = func(v any, top bool) {
+		switch t := v.(type) {
+		case map[string]any:
+			for k, sub := range t {
+				if top && ownedField(k) {
+					continue
+				}
+				if re.MatchString(k) && sub != nil && toStr(sub) != repl {
+					t[k] = repl
 					changed = true
 					continue
 				}
+				walk(sub, false)
 			}
-			if sub, ok := v.(map[string]any); ok {
+		case []any:
+			for _, sub := range t {
 				walk(sub, false)
 			}
 		}
@@ -253,7 +321,8 @@ func (hashAction) CompileVRL(r Rule) string {
 	t := vrlPath(r.Field)
 	// Truncated to 16 hex chars: enough to keep collisions negligible for
 	// correlation, short enough to stay readable in a log line.
-	return fmt.Sprintf("if exists(%s) { %s = slice!(sha2(to_string(%s) ?? \"\", variant: \"SHA-256\"), 0, 16) }", t, t, t)
+	return fmt.Sprintf("if exists(%s) { _s = if is_object(%s) || is_array(%s) { encode_json(%s) } else { to_string(%s) ?? \"\" }; "+
+		"%s = slice!(sha2(_s, variant: \"SHA-256\"), 0, 16) } else { _hit = false }", t, t, t, t, t, t)
 }
 func (hashAction) Apply(ev map[string]any, r Rule) bool {
 	v, ok := getPath(ev, r.Field)
@@ -264,7 +333,7 @@ func (hashAction) Apply(ev map[string]any, r Rule) bool {
 	if !ok {
 		return false
 	}
-	sum := sha256.Sum256([]byte(toStr(v)))
+	sum := sha256.Sum256([]byte(toText(v)))
 	p[leaf] = hex.EncodeToString(sum[:])[:16]
 	return true
 }
@@ -284,36 +353,31 @@ func (tagAction) Validate(r Rule) error {
 	return redactPatternAction{}.Validate(r)
 }
 func (tagAction) CompileVRL(r Rule) string {
-	pat := resolvePattern(r)
-	if pat == "" {
+	// A tag finds exactly what a redaction would replace: the same sweep runs on
+	// a copy, and only its verdict is kept.
+	body := vrlSweepBody(variantsFor(r), "\u2022")
+	if body == "" {
 		return ""
 	}
-	rex, _ := vrlRegex(pat)
-	if rex == "" {
-		return ""
-	}
-	tag := r.ReplacementOrDefault()
+	stamp := fmt.Sprintf("if _hit { .%s = push(array(.%s) ?? [], %s) }", TagField, TagField, vrlString(r.ReplacementOrDefault()))
 	if r.Field == FieldAll {
-		// Whole-event detection: encode the event and test the pattern against
-		// the encoded form. Cheap, and it cannot mutate anything by construction.
-		return fmt.Sprintf("if match(encode_json(.), %s) { .%s = push(array(.%s) ?? [], %s) }",
-			rex, TagField, TagField, vrlString(tag))
+		names := strings.Join(append(append([]string{TagField}, protectedFieldOrder...), identityFields...), "|")
+		return "_hit = false; " + vrlWhen(hintFor(r),
+			"_e = filter(.) -> |_k, _x| { !match(_k, r'(?i)^(?:cx_[a-z0-9_]+|"+names+")$$') }; "+
+				"_e = map_values(_e, recursive: true) -> |_v| { "+body+" }") + "; " + stamp
 	}
-	t := vrlPath(r.Field)
-	return fmt.Sprintf("if exists(%s) && match(to_string(%s) ?? \"\", %s) { .%s = push(array(.%s) ?? [], %s) }",
-		t, t, rex, TagField, TagField, vrlString(tag))
+	return fmt.Sprintf("_hit = false; _e = {\"v\": %s}; _e = map_values(_e, recursive: true) -> |_v| { %s }; %s", vrlPath(r.Field), body, stamp)
 }
 func (tagAction) Apply(ev map[string]any, r Rule) bool {
-	re := compiled(resolvePattern(r))
-	if re == nil {
-		return false
-	}
+	vs := variantsFor(r)
+	str, num := sweepFns(vs, "\u2022")
+	copied := deepCopy(ev)
 	hit := false
 	if r.Field == FieldAll {
-		hit = anyString(ev, func(s string) bool { return re.MatchString(s) })
-	} else {
-		v, ok := getPath(ev, r.Field)
-		hit = ok && re.MatchString(toStr(v))
+		delete(copied, TagField)
+		hit = sweepEvent(copied, str, num)
+	} else if v, ok := getPath(copied, r.Field); ok {
+		_, hit = sweepValue(v, str, num)
 	}
 	if !hit {
 		return false
@@ -323,21 +387,14 @@ func (tagAction) Apply(ev map[string]any, r Rule) bool {
 	return true
 }
 
-// anyString reports whether any string value in the event satisfies fn.
-func anyString(ev map[string]any, fn func(string) bool) bool {
-	for _, v := range ev {
-		switch t := v.(type) {
-		case string:
-			if fn(t) {
-				return true
-			}
-		case map[string]any:
-			if anyString(t, fn) {
-				return true
-			}
-		}
+// sweepFns builds the string and integer rewriters for a detector.
+func sweepFns(vs []Variant, repl string) (str, num func(string) (string, bool)) {
+	str = func(s string) (string, bool) { return redact(vs, s, repl) }
+	if wantsNumbers(vs) {
+		nums := numberVariants(vs)
+		num = func(s string) (string, bool) { return redact(nums, s, repl) }
 	}
-	return false
+	return str, num
 }
 
 // ── the tenant guard ────────────────────────────────────────────────────────
@@ -349,11 +406,14 @@ func anyString(ev map[string]any, fn func(string) bool) bool {
 // (review B4).
 
 // tenantGuardVRL is the compiled form: the event's own tenant must equal the
-// processor's server-stamped owner.
+// processor's server-stamped owner. laneHeadVRL reads it once per event; no rule
+// can change it, because tenant_id is a pipeline-owned field.
 func tenantGuardVRL(tenantID string) string {
-	return fmt.Sprintf("(downcase(to_string(.tenant_id) ?? \"\") == %s)",
-		vrlString(normTenant(tenantID)))
+	return "_tenant == " + vrlString(normTenant(tenantID))
 }
+
+// laneHeadVRL sets the variables a lane's rules share.
+const laneHeadVRL = `_tenant = downcase(to_string(.tenant_id) ?? ""); ` + docVar + ` = ""`
 
 // tenantGuardEval is the SAME predicate in Go. `scope` is the caller's tenant:
 // a simulation must not apply a processor the caller could not see.
@@ -451,8 +511,8 @@ func (regexMatcher) Validate(m Match) error {
 	return validateRegex("match.value", m.Value)
 }
 func (regexMatcher) CompileVRL(m Match) string {
-	rex, _ := vrlRegex(m.Value)
-	if rex == "" {
+	rex, ok := vrlRegex(m.Value)
+	if !ok {
 		return "" // not expressible at the edge; never emit uncompilable VRL
 	}
 	return fmt.Sprintf("match(to_string(%s) ?? \"\", %s)", vrlPath(m.Field), rex)
@@ -501,7 +561,7 @@ func (redactFieldAction) Validate(Rule) error {
 }
 func (redactFieldAction) CompileVRL(r Rule) string {
 	t := vrlPath(r.Field)
-	return fmt.Sprintf("if exists(%s) { %s = %s }", t, t, vrlString(r.ReplacementOrDefault()))
+	return fmt.Sprintf("if exists(%s) { %s = %s } else { _hit = false }", t, t, vrlString(r.ReplacementOrDefault()))
 }
 func (redactFieldAction) Apply(ev map[string]any, r Rule) bool {
 	if _, ok := getPath(ev, r.Field); !ok {
@@ -540,57 +600,36 @@ func (redactPatternAction) Validate(r Rule) error {
 	return nil
 }
 func (redactPatternAction) CompileVRL(r Rule) string {
-	pat := resolvePattern(r)
-	if pat == "" {
+	body := vrlSweepBody(variantsFor(r), replacementFor(r))
+	if body == "" {
 		return ""
 	}
-	rex, _ := vrlRegex(pat)
-	if rex == "" {
-		return ""
-	}
-	repl := vrlString(r.ReplacementOrDefault())
 	if r.Field == FieldAll {
-		// Whole-event sweep: rewrite every string value, then put the
-		// pipeline-owned fields back exactly as they were. map_values cannot
-		// see keys, so save/restore is the only way to keep a content rule from
-		// touching tenancy, time or index routing.
-		var save, restore strings.Builder
-		for i, f := range protectedFieldOrder {
-			fmt.Fprintf(&save, "_p%d = .%s; ", i, f)
-			fmt.Fprintf(&restore, "; .%s = _p%d", f, i)
-		}
-		return fmt.Sprintf(
-			"%s. = map_values(., recursive: true) -> |_v| { if is_string(_v) { replace(to_string(_v) ?? \"\", %s, %s) } else { _v } }%s",
-			save.String(), rex, repl, restore.String())
+		return "_hit = false; " + vrlWhen(hintFor(r), vrlKeepFields(true)+
+			"; . = map_values(., recursive: true) -> |_v| { "+body+" }; if _hit { . = merge(., _keep) }")
 	}
+	// One field, whatever it holds: wrapping it lets the same sweep reach a
+	// string, a number, a list or an object.
 	t := vrlPath(r.Field)
-	return fmt.Sprintf("if exists(%s) { %s = replace(to_string(%s) ?? \"\", %s, %s) }",
-		t, t, t, rex, repl)
+	return fmt.Sprintf("_hit = false; if exists(%s) { _e = {\"v\": %s}; _e = map_values(_e, recursive: true) -> |_v| { %s }; if _hit { %s = _e.v } }",
+		t, t, body, t)
 }
 func (redactPatternAction) Apply(ev map[string]any, r Rule) bool {
-	pat := resolvePattern(r)
-	re := compiled(pat)
-	if re == nil {
-		return false
-	}
+	str, num := sweepFns(variantsFor(r), replacementFor(r))
 	if r.Field == FieldAll {
-		return sweepStrings(ev, re, r.ReplacementOrDefault())
+		return sweepEvent(ev, str, num)
 	}
 	v, ok := getPath(ev, r.Field)
 	if !ok {
 		return false
 	}
-	s := toStr(v)
-	next := re.ReplaceAllString(s, r.ReplacementOrDefault())
 	p, leaf, ok := parentOf(ev, r.Field)
 	if !ok {
 		return false
 	}
+	next, hit := sweepValue(v, str, num)
 	p[leaf] = next
-	// "fired" means the field was rewritten — a pattern that matched nothing is
-	// reported honestly as not applied (the preview must not claim a redaction
-	// that did not happen).
-	return next != s
+	return hit
 }
 
 type maskAction struct{}
@@ -600,7 +639,7 @@ func (maskAction) Label() string      { return TypeLabel[TypeMask] }
 func (maskAction) UsesPattern() bool  { return false }
 func (maskAction) TargetsField() bool { return true }
 func (maskAction) Validate(r Rule) error {
-	if r.KeepLast < 0 || r.KeepLast > 64 {
+	if k := r.KeepLastOrDefault(); k < 0 || k > 64 {
 		return fmt.Errorf("keep_last must be 0..64")
 	}
 	return nil
@@ -618,9 +657,7 @@ const MaskHeadCap = 64
 
 // maskedValue is THE mask semantics, shared by the simulator and (mirrored in
 // VRL) the compiler, so preview and pipeline agree character for character.
-// Operates on RUNES, not bytes: VRL's strlen/slice! are character-oriented, so
-// a byte-based mask would preview differently than it ships for any multibyte
-// value — and could split a UTF-8 rune into invalid output (review B10).
+// Operates on RUNES, not bytes, so a multibyte value is never split.
 func maskedValue(s string, keep int) string {
 	r := []rune(s)
 	n := len(r)
@@ -642,12 +679,15 @@ func (maskAction) CompileVRL(r Rule) string {
 	g := vrlString(maskGlyphs)
 	// _h is the mask-head length, clamped to MaskHeadCap so slice! can never
 	// index past the constant (an aborting VRL statement would drop the event).
+	// The tail is taken by pattern, not by slice!: VRL's strlen counts characters
+	// but slice! counts BYTES, so on any multibyte text a slice starts too early
+	// and stores characters the mask claims to hide.
 	return fmt.Sprintf(
-		"if exists(%s) { _v = to_string(%s) ?? \"\"; _n = strlen(_v); "+
+		"if exists(%s) { _v = if is_object(%s) || is_array(%s) { encode_json(%s) } else { to_string(%s) ?? \"\" }; _n = strlen(_v); "+
 			"_h = if _n > %d { _n - %d } else { _n }; if _h > %d { _h = %d }; "+
-			"_t = if _n > %d { slice!(_v, _n - %d) } else { \"\" }; "+
-			"%s = slice!(%s, 0, _h) + _t }",
-		t, t, keep, keep, MaskHeadCap, MaskHeadCap, keep, keep, t, g)
+			"_t = if _n > %d { replace(_v, r'(?s)^.*(.{%d})\\z', \"$$1\") } else { \"\" }; "+
+			"%s = slice!(%s, 0, _h) + _t } else { _hit = false }",
+		t, t, t, t, t, keep, keep, MaskHeadCap, MaskHeadCap, keep, keep, t, g)
 }
 func (maskAction) Apply(ev map[string]any, r Rule) bool {
 	v, ok := getPath(ev, r.Field)
@@ -658,7 +698,7 @@ func (maskAction) Apply(ev map[string]any, r Rule) bool {
 	if !ok {
 		return false
 	}
-	p[leaf] = maskedValue(toStr(v), r.KeepLastOrDefault())
+	p[leaf] = maskedValue(toText(v), r.KeepLastOrDefault())
 	return true
 }
 
@@ -670,7 +710,7 @@ func (dropFieldAction) UsesPattern() bool   { return false }
 func (dropFieldAction) TargetsField() bool  { return true }
 func (dropFieldAction) Validate(Rule) error { return nil }
 func (dropFieldAction) CompileVRL(r Rule) string {
-	return fmt.Sprintf("del(%s)", vrlPath(r.Field))
+	return fmt.Sprintf("_hit = exists(%s); del(%s)", vrlPath(r.Field), vrlPath(r.Field))
 }
 func (dropFieldAction) Apply(ev map[string]any, r Rule) bool {
 	p, leaf, ok := parentOf(ev, r.Field)

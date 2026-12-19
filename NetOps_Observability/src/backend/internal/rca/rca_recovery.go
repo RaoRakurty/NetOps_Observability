@@ -25,7 +25,9 @@ package rca
 // signal slice — no I/O, no re-decision of the engine's facts.
 
 import (
+	"encoding/json"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 )
@@ -54,8 +56,8 @@ func rcaEvidenceScope(sig map[string]any) string {
 
 // RecoveryScopeState is one scope's recovery assessment.
 type RecoveryScopeState struct {
-	// State: not_applicable | not_observed | inferred | explicitly_confirmed |
-	// failed_validation | not_observable
+	// State: not_applicable | not_observed | inferred | partial |
+	// explicitly_confirmed | failed_validation | not_observable
 	State string `json:"state"`
 	At    string `json:"at,omitempty"`
 	Basis string `json:"basis"`
@@ -85,18 +87,251 @@ type RecoveryAssessment struct {
 	recoveryCount        int
 }
 
+// ---- which recovery answers which fault ------------------------------------------
+
+// rcaStateFamily maps the kinds that report one state of one thing to a common
+// name: the same link seen by a trap, a syslog line and a polled counter is one
+// state. A fault in a family is answered only by a recovery in that family. A port
+// that is down counts no errors, so its error counter "clearing" is not the port
+// coming back.
+func rcaStateFamily(kind string) string {
+	switch base := strings.TrimSuffix(kind, "_clear"); base {
+	case "link_state_change", "if_state_anomaly", "interface_status":
+		return "link"
+	case "bgp_adjacency_change", "bgp_state_anomaly", "bgp_session_not_established":
+		return "bgp"
+	case "ospf_adjacency_change", "ospf_adjacency_not_full":
+		return "ospf"
+	case "isis_adjacency_change":
+		return "isis"
+	case "routing_adjacency_change", "vtep_state_change",
+		"wireless_ap_down", "wireless_radio_down",
+		"controller_bfd_down", "controller_control_connection_loss":
+		return base
+	default:
+		return ""
+	}
+}
+
+// rcaIsChangeKind: a change is an event, not a condition. Nothing "recovers" from
+// it, so it never needs (and never blocks) a recovery of its own.
+func rcaIsChangeKind(kind string) bool {
+	return rcaCloudChangeKinds[kind] || kind == "device_config_change" || kind == "controller_policy_change"
+}
+
+// rcaFault is one fault of the incident: one entity, one state (or one kind).
+type rcaFault struct {
+	entity  string // rcaRecoveryEntityKey; "" when the evidence names nothing
+	kind    string
+	family  string
+	episode bool // a metric episode, which reports its own clear
+	series  string
+	label   string
+	scope   string
+	first   time.Time
+	last    time.Time
+	// recoveredAt is the FIRST recovery that answers this fault and was seen after
+	// its last anomaly. When there is none, the latest one seen while it still
+	// failed. Zero = none at all.
+	recoveredAt time.Time
+}
+
+func (f rcaFault) answeredBy(rec map[string]any) bool {
+	key, ok := rcaRecoveryEntityKey(rec)
+	if !ok || key != f.entity {
+		return false
+	}
+	kind := asString(rec["kind"])
+	if f.family != "" {
+		return rcaStateFamily(kind) == f.family
+	}
+	if f.episode {
+		return strings.TrimSuffix(kind, "_clear") == f.kind && rcaEpisodeSeries(rec) == f.series
+	}
+	// The fault's kind has no recovery of its own to wait for, so a recovery on the
+	// same entity speaks for it (tracker 443).
+	return true
+}
+
+// recovered: the last thing known about this fault is that it ended. With equal
+// times the order is not known, so nothing is claimed.
+func (f rcaFault) recovered() bool { return f.recoveredAt.After(f.last) }
+
+func (f rcaFault) betterRecovery(t time.Time) bool {
+	if f.recoveredAt.IsZero() {
+		return true
+	}
+	if f.recovered() {
+		return t.After(f.last) && t.Before(f.recoveredAt)
+	}
+	return t.After(f.recoveredAt)
+}
+
+// rcaEpisodeSeries names the one counter a metric episode is about: errors in and
+// errors out of a port open and clear on their own, and so does each CPU core.
+func rcaEpisodeSeries(sig map[string]any) string {
+	var attrs struct {
+		Index any `json:"series_index"`
+	}
+	if raw := asString(sig["attrs"]); raw != "" {
+		if json.Unmarshal([]byte(raw), &attrs) != nil {
+			attrs.Index = nil // unreadable attrs name no series; the metric still does
+		}
+	}
+	return asString(sig["metric_name"]) + "\x00" + asString(attrs.Index)
+}
+
+func rcaRecoveryTime(sig map[string]any) (time.Time, bool) {
+	if ct, ok := parseChTS(fmt.Sprintf("%v", sig["clear_ts"])); ok {
+		return ct, true
+	}
+	return parseChTS(fmt.Sprintf("%v", sig["ts"]))
+}
+
+// rcaFaults groups the incident's dated anomalies into faults, in order of onset.
+func rcaFaults(anomalous []map[string]any) []*rcaFault {
+	byKey := map[string]*rcaFault{}
+	var out []*rcaFault
+	for _, sig := range anomalous {
+		kind := asString(sig["kind"])
+		if rcaIsChangeKind(kind) {
+			continue
+		}
+		entity, _ := rcaRecoveryEntityKey(sig)
+		family := rcaStateFamily(kind)
+		key := entity + "\x00" + family
+		episode, series := asString(sig["phase"]) == "onset", ""
+		if family == "" {
+			key += "\x00" + kind
+			if episode {
+				series = rcaEpisodeSeries(sig)
+				key += "\x00" + series
+			}
+		}
+		f := byKey[key]
+		if f == nil {
+			f = &rcaFault{entity: entity, kind: kind, family: family, episode: episode, series: series, scope: rcaEvidenceScope(sig),
+				label: strings.TrimSpace(asString(sig["entity_id"]))}
+			byKey[key] = f
+			out = append(out, f)
+		}
+		if t, ok := parseChTS(fmt.Sprintf("%v", sig["ts"])); ok {
+			if f.first.IsZero() || t.Before(f.first) {
+				f.first = t
+			}
+			if t.After(f.last) {
+				f.last = t
+			}
+		}
+	}
+	return out
+}
+
+// rcaMatchRecoveries binds each recovery to the faults it answers and returns the
+// recoveries that answered at least one. A clear from before the fault began is an
+// earlier episode's and is dropped.
+func rcaMatchRecoveries(faults []*rcaFault, recoveries []map[string]any) []map[string]any {
+	var used []map[string]any
+	for _, rec := range recoveries {
+		t, dated := rcaRecoveryTime(rec)
+		hit := false
+		for _, f := range faults {
+			if !f.answeredBy(rec) || (dated && !f.first.IsZero() && t.Before(f.first)) {
+				continue
+			}
+			hit = true
+			if dated && f.betterRecovery(t) {
+				f.recoveredAt = t
+			}
+		}
+		if hit {
+			used = append(used, rec)
+		}
+	}
+	return used
+}
+
+// rcaScopeRecovery is the state of one scope from the faults in it.
+func rcaScopeRecovery(faults []*rcaFault, scope string) (st RecoveryScopeState, at time.Time) {
+	noun, none := scope, "No component recovery evidence was captured."
+	if scope == "service" {
+		none = "No service-level recovery evidence was captured."
+	}
+	var all, back, refailed, tied, open []*rcaFault
+	var lastFail time.Time
+	for _, f := range faults {
+		if f.scope != scope {
+			continue
+		}
+		all = append(all, f)
+		if f.last.After(lastFail) {
+			lastFail = f.last
+		}
+		if f.recoveredAt.After(at) {
+			at = f.recoveredAt
+		}
+		switch {
+		case f.recovered():
+			back = append(back, f)
+		case f.recoveredAt.IsZero():
+			open = append(open, f)
+		case f.recoveredAt.Equal(f.last):
+			tied = append(tied, f)
+		default:
+			refailed = append(refailed, f)
+		}
+	}
+	switch {
+	case len(all) == 0:
+		return RecoveryScopeState{State: "not_observed", Basis: none}, at
+	case len(back) == len(all):
+		return RecoveryScopeState{State: "explicitly_confirmed", At: FmtUTC(at)}, at
+	case len(refailed) > 0:
+		return RecoveryScopeState{State: "failed_validation", At: FmtUTC(at),
+			Basis: fmt.Sprintf("A %s recovery was observed at %s, but %s anomalies continued through %s.",
+				noun, FmtUTC(at), noun, FmtUTC(lastFail))}, at
+	case len(back) > 0:
+		return RecoveryScopeState{State: "partial",
+			Basis: fmt.Sprintf("%d of %s recovered. No recovery was seen for %s.",
+				len(back), CountNoun(len(all), noun+" fault"), rcaFaultLabels(append(open, tied...)))}, at
+	case len(tied) > 0:
+		return RecoveryScopeState{State: "not_observed",
+			Basis: fmt.Sprintf("A fault and a recovery on %s carry the same time, so their order is not known.",
+				rcaFaultLabels(tied))}, at
+	default:
+		return RecoveryScopeState{State: "not_observed", Basis: none}, at
+	}
+}
+
+// rcaFaultLabels names up to three faulted entities, then counts the rest.
+func rcaFaultLabels(faults []*rcaFault) string {
+	const limit = 3
+	seen := map[string]bool{}
+	var names []string
+	for _, f := range faults {
+		name := f.label
+		if name == "" {
+			name = "an unnamed entity"
+		}
+		if !seen[name] {
+			seen[name] = true
+			names = append(names, name)
+		}
+	}
+	if len(names) > limit {
+		return strings.Join(names[:limit], ", ") + fmt.Sprintf(" and %d more", len(names)-limit)
+	}
+	return strings.Join(names, ", ")
+}
+
 // ReconcileRecovery derives the multi-scope recovery assessment.
 //   - anomalous: attached anomalous signals (the incident's qualifying symptoms)
-//   - recoveries: observed recovery evidence (clears + post-onset up-states),
-//     each already filtered to AFTER the first anomaly by the caller.
+//   - recoveries: observed recovery evidence (clears + post-onset up-states).
+//
+// Each fault needs its OWN recovery: one port coming back says nothing about the
+// other port, and an error counter clearing says nothing about a link that is down.
 func ReconcileRecovery(anomalous, recoveries []map[string]any) RecoveryAssessment {
 	var ra RecoveryAssessment
-	ts := func(sig map[string]any) (time.Time, bool) {
-		if ct, ok := parseChTS(fmt.Sprintf("%v", sig["clear_ts"])); ok {
-			return ct, true
-		}
-		return parseChTS(fmt.Sprintf("%v", sig["ts"]))
-	}
 	for _, sig := range anomalous {
 		t, ok := parseChTS(fmt.Sprintf("%v", sig["ts"]))
 		if !ok {
@@ -117,59 +352,29 @@ func ReconcileRecovery(anomalous, recoveries []map[string]any) RecoveryAssessmen
 			}
 		}
 	}
-	for _, sig := range recoveries {
-		t, ok := ts(sig)
-		if !ok {
-			continue
-		}
-		ra.recoveryCount++
-		if rcaEvidenceScope(sig) == "service" {
-			if t.After(ra.serviceAt) {
-				ra.serviceAt = t
-			}
-		} else {
-			if t.After(ra.componentAt) {
-				ra.componentAt = t
-			}
-		}
-	}
+	faults := rcaFaults(anomalous)
+	ra.recoveryCount = len(rcaMatchRecoveries(faults, recoveries))
 
-	// component scope
+	ra.Component, ra.componentAt = rcaScopeRecovery(faults, "component")
 	switch {
 	case !ra.componentPresent:
 		ra.Component = RecoveryScopeState{State: "not_applicable",
 			Basis: "No component-scope evidence participated in this incident."}
-	case ra.componentAt.IsZero():
-		ra.Component = RecoveryScopeState{State: "not_observed",
-			Basis: "No component recovery evidence was captured."}
-	case !ra.lastComponentAnomaly.After(ra.componentAt):
-		ra.Component = RecoveryScopeState{State: "explicitly_confirmed", At: FmtUTC(ra.componentAt),
-			Basis: fmt.Sprintf("Component status recovery observed at %s.", FmtUTC(ra.componentAt))}
-	default:
-		ra.Component = RecoveryScopeState{State: "failed_validation", At: FmtUTC(ra.componentAt),
-			Basis: fmt.Sprintf("A component recovery was observed at %s, but component-scope anomalies continued through %s.",
-				FmtUTC(ra.componentAt), FmtUTC(ra.lastComponentAnomaly))}
+	case ra.Component.State == "explicitly_confirmed":
+		ra.Component.Basis = fmt.Sprintf("Component status recovery observed at %s.", FmtUTC(ra.componentAt))
 	}
 
-	// service scope
+	ra.Service, ra.serviceAt = rcaScopeRecovery(faults, "service")
 	switch {
 	case !ra.servicePresent:
 		ra.Service = RecoveryScopeState{State: "not_applicable",
 			Basis: "No service-scope (end-to-end) evidence participated in this incident."}
-	case !ra.serviceAt.IsZero() && !ra.lastServiceAnomaly.After(ra.serviceAt):
-		ra.Service = RecoveryScopeState{State: "explicitly_confirmed", At: FmtUTC(ra.serviceAt),
-			Basis: fmt.Sprintf("Service-level recovery evidence observed at %s, after the last failing check.", FmtUTC(ra.serviceAt))}
-	case !ra.serviceAt.IsZero():
-		ra.Service = RecoveryScopeState{State: "failed_validation", At: FmtUTC(ra.serviceAt),
-			Basis: fmt.Sprintf("Service-scope checks continued failing through %s after the recovery evidence at %s.",
-				FmtUTC(ra.lastServiceAnomaly), FmtUTC(ra.serviceAt))}
-	case !ra.componentAt.IsZero() && ra.lastServiceAnomaly.After(ra.componentAt):
+	case ra.Service.State == "explicitly_confirmed":
+		ra.Service.Basis = fmt.Sprintf("Service-level recovery evidence observed at %s, after the last failing check.", FmtUTC(ra.serviceAt))
+	case ra.serviceAt.IsZero() && !ra.componentAt.IsZero() && ra.lastServiceAnomaly.After(ra.componentAt):
 		ra.Service = RecoveryScopeState{State: "failed_validation",
 			Basis: fmt.Sprintf("Component status recovered at %s, but end-to-end checks continued failing through %s. Service recovery is not confirmed.",
 				FmtUTC(ra.componentAt), FmtUTC(ra.lastServiceAnomaly))}
-	default:
-		ra.Service = RecoveryScopeState{State: "not_observed",
-			Basis: "No service-level recovery evidence was captured."}
 	}
 
 	// residual degradation: any qualifying anomaly after the component recovery.
@@ -223,9 +428,12 @@ func BuildIncidentPhases(firstObs time.Time, ra RecoveryAssessment, monitoringUn
 		})
 	}
 	if !ra.componentAt.IsZero() {
+		summary := "Component status recovery observed."
+		if ra.Component.State == "partial" {
+			summary = "Some of the failed components recovered. " + ra.Component.Basis
+		}
 		phases = append(phases, IncidentPhase{
-			Type: "component_recovery", StartAt: FmtUTC(ra.componentAt),
-			Summary: "Component status recovery observed.",
+			Type: "component_recovery", StartAt: FmtUTC(ra.componentAt), Summary: summary,
 		})
 	}
 	if ra.ResidualAfterComponent {
@@ -271,27 +479,100 @@ func rcaRecoveryEntityKey(sig map[string]any) (string, bool) {
 	return asString(sig["entity_type"]) + "\x00" + id, true
 }
 
-// RecoveryEvidenceForIncident keeps only the recoveries about one of the
-// incident's own anomalous entities. The archive slice carries every loose
-// clear inside the object's time bounds tenant-wide (engine stage [8]
-// `_archive_slice`: clears are not nodes, so the slice is replay-exact without
-// an entity test), and a different port's link-up must never read as this
-// incident's recovery. The kind is deliberately not compared: any recovery on
-// the faulted entity (its link-up, its counter episode clearing) speaks for it.
-// Fail-closed: an entity the incident's own evidence does not name is not its
-// recovery, so an unrecognised spelling reads "not observed", never "recovered".
+// RecoveryEvidenceForIncident keeps only the recoveries that answer one of the
+// incident's own faults: the same entity, the same state, not from before it began.
+// The archive slice carries every loose clear inside the object's time bounds
+// tenant-wide (engine stage [8] `_archive_slice`: clears are not nodes, so the slice
+// is replay-exact without an entity test), and a different port's link-up must never
+// read as this incident's recovery. Fail-closed: anything the incident's own evidence
+// does not name reads "not observed", never "recovered".
 func RecoveryEvidenceForIncident(anomalous, recoveries []map[string]any) []map[string]any {
-	own := make(map[string]bool, len(anomalous))
-	for _, sig := range anomalous {
-		if k, ok := rcaRecoveryEntityKey(sig); ok {
-			own[k] = true
+	return rcaMatchRecoveries(rcaFaults(anomalous), recoveries)
+}
+
+// ---- recoveries after the case window ------------------------------------------
+
+// The case window ends at the last FAULT observation, and the archived slice is cut
+// there. The usual recovery comes after it, so a report that read only the slice
+// could not see the port come back.
+const (
+	// RecoverySearchHorizon bounds how long after the window a recovery is looked for.
+	RecoverySearchHorizon = 24 * time.Hour
+	laterRecoveryEntities = 200
+	laterRecoveryRows     = 1000
+)
+
+// LaterRecoveryQuery returns the ClickHouse read for recoveries of this case's own
+// faulted entities after its window. Nothing later than the build clock is read, so a
+// document rebuilt at an earlier revision's time sees what that revision saw.
+// ok=false when there is nothing to look for. The caller runs it under the CALLER's
+// tenant scope (row policies); the owner's tenant is also in the statement.
+func LaterRecoveryQuery(meta map[string]any, signals []map[string]any, now time.Time) (sql string, ok bool) {
+	end, okEnd := parseChTS(asString(meta["window_end"]))
+	if !okEnd || !now.After(end) {
+		return "", false
+	}
+	var anomalous []map[string]any
+	for _, sig := range signals {
+		if attached, _ := sig["attached"].(bool); attached && !strings.HasSuffix(asString(sig["kind"]), "_clear") {
+			anomalous = append(anomalous, sig)
 		}
 	}
-	var out []map[string]any
-	for _, sig := range recoveries {
-		if k, ok := rcaRecoveryEntityKey(sig); ok && own[k] {
-			out = append(out, sig)
+	seen := map[string]bool{}
+	var ids []string
+	for _, f := range rcaFaults(rcaDatedAnomalies(anomalous)) {
+		if f.label != "" && !seen[f.label] {
+			seen[f.label] = true
+			ids = append(ids, f.label)
 		}
+	}
+	if len(ids) == 0 {
+		return "", false
+	}
+	sort.Strings(ids)
+	if len(ids) > laterRecoveryEntities {
+		ids = ids[:laterRecoveryEntities]
+	}
+	for i, id := range ids {
+		ids[i] = chQuote(id)
+	}
+	until := end.Add(RecoverySearchHorizon)
+	if now.Before(until) {
+		until = now
+	}
+	at := func(t time.Time) string {
+		return "toDateTime64(" + chQuote(t.UTC().Format("2006-01-02 15:04:05.000")) + ", 3, 'UTC')"
+	}
+	return `
+SELECT kind, modality_class, entity_type, entity_id, severity, metric_name, attrs,
+       formatDateTime(s.ts, '%Y-%m-%d %H:%i:%S', 'UTC') AS seen_at
+  FROM netops.corr_signals AS s
+ WHERE tenant_id = ` + chQuote(asString(meta["tenant_id"])) + `
+   AND s.ts > ` + at(end) + ` AND s.ts <= ` + at(until) + `
+   AND ingest_ts <= ` + at(now) + `
+   AND entity_id IN (` + strings.Join(ids, ", ") + `)
+   AND (endsWith(kind, '_clear') OR (endsWith(kind, '_status') AND severity = 'info'))
+ ORDER BY s.ts ASC, signal_id ASC
+ LIMIT ` + fmt.Sprint(laterRecoveryRows) + `
+ FORMAT JSON`, true
+}
+
+// LaterRecoveries turns the rows of LaterRecoveryQuery into recovery observations.
+// The rows are input like any other: only a recovery kind with a readable time stays.
+func LaterRecoveries(rows []map[string]any) []map[string]any {
+	var out []map[string]any
+	for _, row := range rows {
+		if _, ok := parseChTS(asString(row["seen_at"])); !ok {
+			continue
+		}
+		if !strings.HasSuffix(asString(row["kind"]), "_clear") && !rcaIsRecoveryStateSignal(row) {
+			continue
+		}
+		sig := map[string]any{"ts": row["seen_at"]}
+		for _, k := range []string{"kind", "modality_class", "entity_type", "entity_id", "severity", "metric_name", "attrs"} {
+			sig[k] = row[k]
+		}
+		out = append(out, sig)
 	}
 	return out
 }

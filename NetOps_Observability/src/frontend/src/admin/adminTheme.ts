@@ -50,7 +50,6 @@ export const ADMIN_LEAF_THEME: Record<string, keyof typeof ADMIN_THEMES> = {
   sessions: "people",
   access: "audit",
   audit: "audit",
-  transport: "audit",
   settings: "workspace",
   licence: "workspace",
 };

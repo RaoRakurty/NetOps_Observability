@@ -34,6 +34,7 @@ const VENDOR_META: Record<string, VendorMeta> = {
   versa_director: { tagline: "Versa SASE / SD-WAN appliance services", domain: "SD-WAN / SASE" },
   versa_concerto: { tagline: "Versa multi-tenant orchestration layer", domain: "SD-WAN / SASE" },
   prime: { tagline: "Legacy campus NMS — alarms & inventory", domain: "Campus (legacy)" },
+  unifi: { tagline: "UniFi device health — state, clients, CPU and memory", domain: "Campus / Branch" },
   generic: { tagline: "Any controller with REST or webhooks — normalized ingest", domain: "Universal" },
 };
 
@@ -75,6 +76,11 @@ const CRED_FIELDS: Record<string, CredField[]> = {
     { key: "client_secret", label: "OAuth client secret", secret: true },
     { key: "username", label: "Username (Basic fallback)" },
     { key: "password", label: "Password", secret: true },
+  ],
+  unifi: [
+    { key: "username", label: "Username", hint: "a local controller account with a read-only (View Only) role — not a UI.com cloud login with 2FA" },
+    { key: "password", label: "Password", secret: true },
+    { key: "site", label: "Site ID", hint: "blank = default. The short id in the controller URL (/manage/site/<id>), not the site name." },
   ],
   generic: [
     { key: "token", label: "Bearer token", secret: true, hint: "or use username/password below" },

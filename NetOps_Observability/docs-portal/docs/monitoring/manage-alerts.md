@@ -61,16 +61,18 @@ The close window defaults to 15 minutes and the flap detector to 6 flips in 15
 minutes. Both are set at deployment time with `ALERT_EPISODE_CLOSE_WINDOW`,
 `ALERT_EPISODE_FLAP_FLIPS` and `ALERT_EPISODE_FLAP_WINDOW`.
 
-### Step 3: open the triage panel
+### Step 3: open the alert
 
-1. Select the row. The panel lists **Resource**, **First seen**, **Last seen**,
-   **Occurrences**, **Acknowledged** and **Assigned to**.
+1. Select the row. The alert opens in a side panel, laid out like a log event.
+   The **Overview** tab shows **What happened**, **Device**, **Timing**,
+   **Handling**, **Triage** and the **Timeline**. The **Technical Details** tab
+   holds the ids.
 
 ### Step 4: take the episode
 
 1. Select **Acknowledge** to record that a human has seen it. The control becomes
    **Undo acknowledge**.
-2. Enter a username in the **Assignee** field and select **Assign**. Usernames
+2. Under **Triage**, enter a username and select **Assign**. Usernames
    accept letters, digits, and `. _ @ + -`, up to 64 characters. With the field
    empty, the control reads **Clear assignee**.
 
@@ -78,8 +80,8 @@ minutes. Both are set at deployment time with `ALERT_EPISODE_CLOSE_WINDOW`,
 
 1. Select **Mute notifications** to stop delivery for this episode alone. The
    control becomes **Resume notifications**.
-2. To pause for a fixed period instead, choose a duration from **Snooze duration**
-   and select **Snooze**. The presets are **30 minutes**, **2 hours**, **8 hours**
+2. To pause for a fixed period instead, choose a duration under **Triage** and
+   select **Snooze**. The presets are **30 minutes**, **2 hours**, **8 hours**
    and **24 hours**. **2 hours** is preselected. While snoozed, **Clear snooze**
    ends it early.
 
@@ -90,7 +92,7 @@ pause a whole scope for planned work instead of one episode, use a
 
 ### Step 6: leave a record
 
-1. Type into **New note** and select **Add note**. Notes are capped at 2,000
+1. Under **Triage**, type a note and select **Add note**. Notes are capped at 2,000
    characters, 50 per episode, and each one records who wrote it and when.
 2. Where the episode names a device, select **View logs** to open the log drawer
    filtered to that host over the last 60 minutes.

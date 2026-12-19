@@ -197,7 +197,10 @@ func (s *server) startProcessorsConfigWriter(ctx context.Context) {
 // decodeProcessorRule reads and validates an operator payload; `enabled`
 // defaults to TRUE when omitted (a rule that silently did nothing would be
 // the worst failure mode — same contract as maintenance windows).
-func decodeProcessorRule(w http.ResponseWriter, r *http.Request) (processors.Processor, bool) {
+//
+// owner is the tenant the rule will belong to, stamped BEFORE validation: a
+// seal rule is only valid for an owner, and the body's own claim is never it.
+func decodeProcessorRule(w http.ResponseWriter, r *http.Request, owner func(claimed string) string) (processors.Processor, bool) {
 	// ONE decode: the embedded Processor carries every field, and the pointer
 	// Enabled distinguishes "omitted" (default true — a processor that silently
 	// did nothing would be the worst default) from an explicit false.
@@ -211,6 +214,7 @@ func decodeProcessorRule(w http.ResponseWriter, r *http.Request) (processors.Pro
 	}
 	in := body.Processor
 	in.Enabled = body.Enabled == nil || *body.Enabled
+	in.TenantID = owner(in.TenantID)
 	if err := in.Validate(); err != nil {
 		writeError(w, http.StatusBadRequest, err)
 		return processors.Processor{}, false
@@ -235,14 +239,20 @@ func (s *server) handleProcessors(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusInternalServerError, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"rules": out, "count": len(out)})
+		rows := make([]processorRow, len(out))
+		for i, p := range out {
+			rows[i] = processorRow{Processor: p, Problem: p.Problem()}
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"rules": rows, "count": len(rows)})
 	case http.MethodPost:
-		in, ok := decodeProcessorRule(w, r)
+		in, ok := decodeProcessorRule(w, r, func(claimed string) string {
+			if cross {
+				return claimed
+			}
+			return tenant // §3a.2: owner from the token, never the body
+		})
 		if !ok {
 			return
-		}
-		if !cross {
-			in.TenantID = tenant // §3a.2: owner from the token, never the body
 		}
 		in.CreatedBy = claims.Sub
 		out, err := s.processors.Create(r.Context(), tenant, cross, in)
@@ -254,12 +264,62 @@ func (s *server) handleProcessors(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusInternalServerError, err)
 			return
 		}
+		noteProcessorChange(r, "processor.created", nil, &out)
 		s.regenProcessorsAsync()
 		writeJSON(w, http.StatusCreated, out)
 	default:
 		w.Header().Set("Allow", "GET, POST")
 		writeError(w, http.StatusMethodNotAllowed, errors.New("GET or POST"))
 	}
+}
+
+// processorRow is a rule as the list serves it. Problem says why a saved rule is
+// not running; a rule that hides nothing must not read as enabled and fine.
+type processorRow struct {
+	processors.Processor
+	Problem string `json:"problem,omitempty"`
+}
+
+// lanesFor is the lanes a caller's rules can act on. Application logs are
+// Correlix's own and never carry a customer tenant, so a tenant's rule there
+// would preview correctly and never run.
+func lanesFor(cross bool) []string {
+	out := make([]string, 0, len(processors.LaneOrder))
+	for _, l := range processors.LaneOrder {
+		if cross || l != "applogs" {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+// noteProcessorChange puts what a rule was and became on the audit record:
+// switching a redaction off is as much a disclosure decision as a reveal is.
+func noteProcessorChange(r *http.Request, action string, before, after *processors.Processor) {
+	view := func(p *processors.Processor) any {
+		if p == nil {
+			return nil
+		}
+		v := map[string]any{"name": p.Name, "lane": p.Lane, "action": p.Type, "field": p.Field,
+			"enabled": p.Enabled, "order": p.Order, "replacement": p.Replacement, "pattern": p.Pattern,
+			"keys": strings.Join(p.Keys, ", ")}
+		if p.PatternKind == processors.PatternLiteral {
+			v["pattern"] = "exact text, " + audit.HiddenValue // it may be the very value to hide
+		}
+		if p.Type == processors.TypeMask || p.Type == processors.TypeSeal {
+			v["keep_last"] = p.KeepLastOrDefault()
+		}
+		if p.Match != nil {
+			v["condition"] = p.Match.Field + " " + p.Match.Op + " " + p.Match.Value
+		}
+		return v
+	}
+	named := after
+	if named == nil {
+		named = before
+	}
+	noteChange(r, action, named.ID, firstNonEmpty(named.Name, processors.TypeLabel[named.Type]),
+		auditChanges(view(before), view(after)))
 }
 
 // processorPreviewRequest is the dry-run body: a sample event, the lane, and
@@ -406,14 +466,16 @@ func (s *server) handleProcessorCatalog(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusMethodNotAllowed, errors.New("GET only"))
 		return
 	}
-	if _, ok := s.requireAdmin(w, r); !ok {
+	claims, ok := s.requireAdmin(w, r)
+	if !ok {
 		return
 	}
+	_, cross := principalTenant(claims)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"actions":       processors.ActionCatalog(),
 		"matchers":      processors.MatcherCatalog(),
 		"managed_rules": processors.ManagedRules(),
-		"lanes":         processors.LaneOrder,
+		"lanes":         lanesFor(cross),
 		// Sealing is the one action that can be REGISTERED but unavailable (it
 		// needs key custody). The wizard reads this to disable the option with a
 		// reason, instead of offering a choice that fails on save.
@@ -468,6 +530,7 @@ func (s *server) handleProcessorClone(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}
+	noteProcessorChange(r, "processor.created", nil, &out)
 	s.regenProcessorsAsync()
 	writeJSON(w, http.StatusCreated, out)
 }
@@ -494,13 +557,18 @@ func (s *server) handleProcessorVersions(w http.ResponseWriter, r *http.Request,
 			http.NotFound(w, r)
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"versions": vs, "count": len(vs)})
+		writeJSON(w, http.StatusOK, map[string]any{"versions": s.namedVersions(claims, vs), "count": len(vs)})
 		return
 	}
 	if r.Method == http.MethodPost && strings.HasPrefix(tail, "versions/") {
 		n, err := strconv.Atoi(strings.TrimPrefix(tail, "versions/"))
 		if err != nil || n < 1 {
 			writeError(w, http.StatusBadRequest, errors.New("version must be a positive integer"))
+			return
+		}
+		cur, _, err := s.processors.Get(r.Context(), tenant, cross, id)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, err)
 			return
 		}
 		out, found, err := s.processors.Rollback(r.Context(), tenant, cross, id, n, claims.Sub)
@@ -512,12 +580,33 @@ func (s *server) handleProcessorVersions(w http.ResponseWriter, r *http.Request,
 			http.NotFound(w, r)
 			return
 		}
+		noteProcessorChange(r, "processor.restored", &cur, &out)
 		s.regenProcessorsAsync()
 		writeJSON(w, http.StatusOK, out)
 		return
 	}
 	w.Header().Set("Allow", "GET, POST")
 	writeError(w, http.StatusMethodNotAllowed, errors.New("GET versions or POST versions/{n}"))
+}
+
+// processorVersionRow is a history entry with the name a reader knows beside the
+// account id that is stored.
+type processorVersionRow struct {
+	processors.Version
+	ChangedByName string `json:"changed_by_name,omitempty"`
+}
+
+// namedVersions resolves names with the audit trail's own tenant-bounded lookup.
+func (s *server) namedVersions(claims jwtClaims, vs []processors.Version) []processorVersionRow {
+	events := make([]AuditEvent, len(vs))
+	for i, v := range vs {
+		events[i] = AuditEvent{Actor: v.ChangedBy, Tenant: v.Config.TenantID}
+	}
+	out := make([]processorVersionRow, len(vs))
+	for i, row := range s.auditNamed(claims, events) {
+		out[i] = processorVersionRow{Version: vs[i], ChangedByName: row.ActorName}
+	}
+	return out
 }
 
 // handleProcessorCRUD — GET | PUT | DELETE …/{id}.
@@ -545,11 +634,7 @@ func (s *server) handleProcessorCRUD(w http.ResponseWriter, r *http.Request, res
 		}
 		writeJSON(w, http.StatusOK, rule)
 	case http.MethodPut:
-		in, ok := decodeProcessorRule(w, r)
-		if !ok {
-			return
-		}
-		out, found, err := s.processors.Update(r.Context(), tenant, cross, rest, in)
+		cur, found, err := s.processors.Get(r.Context(), tenant, cross, rest)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, err)
 			return
@@ -558,9 +643,29 @@ func (s *server) handleProcessorCRUD(w http.ResponseWriter, r *http.Request, res
 			http.NotFound(w, r)
 			return
 		}
+		// An edit never moves a rule: it is validated as its stored owner's.
+		in, ok := decodeProcessorRule(w, r, func(string) string { return cur.TenantID })
+		if !ok {
+			return
+		}
+		out, found, err := s.processors.Update(r.Context(), tenant, cross, rest, in, claims.Sub)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, err)
+			return
+		}
+		if !found {
+			http.NotFound(w, r)
+			return
+		}
+		noteProcessorChange(r, "processor.updated", &cur, &out)
 		s.regenProcessorsAsync()
 		writeJSON(w, http.StatusOK, out)
 	case http.MethodDelete:
+		cur, _, err := s.processors.Get(r.Context(), tenant, cross, rest)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, err)
+			return
+		}
 		found, err := s.processors.Delete(r.Context(), tenant, cross, rest)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, err)
@@ -570,6 +675,7 @@ func (s *server) handleProcessorCRUD(w http.ResponseWriter, r *http.Request, res
 			http.NotFound(w, r)
 			return
 		}
+		noteProcessorChange(r, "processor.deleted", &cur, nil)
 		s.regenProcessorsAsync()
 		writeJSON(w, http.StatusOK, map[string]any{"deleted": rest})
 	default:
@@ -675,7 +781,7 @@ func (s *server) handleProcessorUnseal(w http.ResponseWriter, r *http.Request) {
 	}
 	if !cross && !strings.EqualFold(owner, tenant) {
 		s.sealMetrics.notFound.Add(1)
-		s.auditUnseal(claims, req, owner, 0, "denied_cross_tenant")
+		s.auditUnseal(r, claims, req, owner, 0, "denied_cross_tenant")
 		writeError(w, http.StatusNotFound, errors.New("no such sealed value"))
 		return
 	}
@@ -685,24 +791,27 @@ func (s *server) handleProcessorUnseal(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case errors.Is(err, sealing.ErrKeyUnavailable):
 			s.sealMetrics.keyGone.Add(1)
-			s.auditUnseal(claims, req, owner, 0, "key_unavailable")
+			s.auditUnseal(r, claims, req, owner, 0, "key_unavailable")
 			// 410: the value is genuinely gone, not merely refused. An operator
 			// needs to tell "I may not" from "nobody can, ever again".
 			writeError(w, http.StatusGone, errors.New("the key that sealed this value is no longer available"))
 		default:
 			s.sealMetrics.notFound.Add(1)
-			s.auditUnseal(claims, req, owner, 0, "unreadable")
+			s.auditUnseal(r, claims, req, owner, 0, "unreadable")
 			writeError(w, http.StatusBadRequest, errors.New("this value could not be verified — it may have been altered, or it was sealed by a processor that no longer exists"))
 		}
 		return
 	}
 
 	version, _ := sealing.KeyVersionOf(req.Value)
+	// The trail names what was actually revealed, not the caller's hints, which
+	// are optional and unverified.
+	req.ProcessorID, req.Field, req.DataType = ctx.ProcessorID, ctx.Field, ctx.DataType
 	// Audit-BEFORE-commit (M19): the grant is recorded durably FIRST; if the
 	// trail refuses the record, the plaintext is withheld with a 5xx. A reveal
 	// the trail never witnessed must not happen — this is the one compliance
 	// surface whose whole value is "no unrecorded disclosure".
-	if err := s.auditUnsealStrict(claims, req, owner, version, "granted"); err != nil {
+	if err := s.auditUnsealStrict(r, claims, req, owner, version, "granted"); err != nil {
 		logError("sealing", "reveal refused: audit trail could not record the grant", map[string]any{"error": err.Error()})
 		writeError(w, http.StatusServiceUnavailable, errors.New("the audit trail could not record this reveal — nothing was disclosed; retry once the trail is healthy"))
 		return
@@ -732,11 +841,18 @@ func (s *server) unsealWithKnownContexts(r *http.Request, tenant string, req uns
 			DataType: req.DataType,
 		})
 	}
-	for _, p := range s.sealProcessorsFor(r.Context(), tenant) {
-		candidates = append(candidates, sealing.Context{
-			Tenant: tenant, ProcessorID: p.ID, Field: p.Field,
-			DataType: p.DataTypeOrField(),
-		})
+	if s.processors != nil {
+		// Every binding the tenant ever sealed under, not only the live rules: a
+		// processor may have been edited or deleted since.
+		known, err := s.processors.SealContexts(r.Context(), tenant)
+		if err != nil {
+			return "", sealing.Context{}, fmt.Errorf("read seal history: %w", err)
+		}
+		for _, c := range known {
+			candidates = append(candidates, sealing.Context{
+				Tenant: tenant, ProcessorID: c.ProcessorID, Field: c.Field, DataType: c.DataType,
+			})
+		}
 	}
 	if len(candidates) == 0 {
 		return "", sealing.Context{}, sealing.ErrWrongContext
@@ -756,39 +872,17 @@ func (s *server) unsealWithKnownContexts(r *http.Request, tenant string, req uns
 	return "", sealing.Context{}, lastErr
 }
 
-// sealProcessorsFor lists this tenant's seal processors, including disabled
-// ones: a rule can be turned off long after it sealed values that still need
-// revealing.
-func (s *server) sealProcessorsFor(ctx context.Context, tenant string) []processors.Processor {
-	if s.processors == nil {
-		return nil
-	}
-	// cross=false: the reveal path resolves contexts for ONE tenant only. A
-	// cross-tenant listing here would let a platform owner's search silently
-	// pull another tenant's processor definitions into the candidate set.
-	all, err := s.processors.List(ctx, tenant, false)
-	if err != nil {
-		return nil
-	}
-	out := make([]processors.Processor, 0, len(all))
-	for _, p := range all {
-		if p.Type == processors.TypeSeal {
-			out = append(out, p)
-		}
-	}
-	return out
-}
-
 // auditUnseal records the attempt best-effort (denial paths: the caller got
 // nothing, so a lost record is a gap, not an unwitnessed disclosure). The
 // plaintext, and anything derived from it, is deliberately absent — an audit
 // trail that leaks what it audits is worse than none, because it concentrates
 // every revealed secret in one admin-readable place.
-func (s *server) auditUnseal(claims jwtClaims, req unsealRequest, owner string, version int, outcome string) {
+func (s *server) auditUnseal(r *http.Request, claims jwtClaims, req unsealRequest, owner string, version int, outcome string) {
 	if s.audit == nil {
 		return
 	}
-	s.audit.Record(s.unsealAuditEvent(claims, req, owner, version, outcome))
+	audit.MarkRecorded(r.Context())
+	s.audit.Record(s.unsealAuditEvent(r, claims, req, owner, version, outcome))
 }
 
 // auditUnsealStrict is the audit-BEFORE-commit variant for the GRANTED path
@@ -796,14 +890,18 @@ func (s *server) auditUnseal(claims jwtClaims, req unsealRequest, owner string, 
 // plaintext, so "who read what and why" must be durably recorded before the
 // plaintext leaves the process. A failed (or absent) trail returns an error and
 // the caller withholds the plaintext — never the other way around.
-func (s *server) auditUnsealStrict(claims jwtClaims, req unsealRequest, owner string, version int, outcome string) error {
+func (s *server) auditUnsealStrict(r *http.Request, claims jwtClaims, req unsealRequest, owner string, version int, outcome string) error {
 	if s.audit == nil {
 		return errors.New("audit trail is not configured")
 	}
-	return s.audit.RecordStrict(s.unsealAuditEvent(claims, req, owner, version, outcome))
+	if err := s.audit.RecordStrict(s.unsealAuditEvent(r, claims, req, owner, version, outcome)); err != nil {
+		return err
+	}
+	audit.MarkRecorded(r.Context())
+	return nil
 }
 
-func (s *server) unsealAuditEvent(claims jwtClaims, req unsealRequest, owner string, version int, outcome string) AuditEvent {
+func (s *server) unsealAuditEvent(r *http.Request, claims jwtClaims, req unsealRequest, owner string, version int, outcome string) AuditEvent {
 	tenant, cross := principalTenant(claims)
 	detail := map[string]any{
 		"outcome":       outcome,
@@ -822,15 +920,24 @@ func (s *server) unsealAuditEvent(claims jwtClaims, req unsealRequest, owner str
 	if outcome != "granted" {
 		status, decision = http.StatusForbidden, "deny"
 	}
+	bindingID := "" // the elevated grant the reveal was made under, if any
+	if b, held := s.activeElevation(r, claims.Sub, claims.Tenant); held {
+		bindingID = b.ID
+	}
 	return AuditEvent{
-		Actor:    claims.Sub,
-		Tenant:   tenant,
-		Cross:    cross,
-		Method:   http.MethodPost,
-		Path:     unsealRoutePath,
-		Status:   status,
-		Decision: decision,
-		Detail:   detail,
+		Actor:     claims.Sub,
+		Tenant:    tenant,
+		Cross:     cross,
+		BindingID: bindingID,
+		SessionID: claims.Sid,
+		Role:      claims.Role,
+		Client:    auditClient(r),
+		Remote:    auditClientIP(r),
+		Method:    http.MethodPost,
+		Path:      unsealRoutePath,
+		Status:    status,
+		Decision:  decision,
+		Detail:    detail,
 	}
 }
 
@@ -917,7 +1024,7 @@ func (s *server) handleSealAccessAudit(w http.ResponseWriter, r *http.Request) {
 	total := s.auditScopedCount(claims, q)
 	// Same pagination contract as every other listing surface (headers carry the
 	// TRUE total, pinned by internal/httppage/contract_test.go).
-	httppage.Write(w, "events", events, page, len(events), total)
+	httppage.Write(w, "events", s.auditNamed(claims, events), page, len(events), total)
 }
 
 // handleSealRotate — POST /api/pipeline/processors/seal/rotate

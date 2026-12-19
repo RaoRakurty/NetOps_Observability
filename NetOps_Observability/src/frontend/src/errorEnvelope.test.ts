@@ -114,7 +114,7 @@ const DEBT: ReadonlyMap<string, number> = new Map([
   ["pages/troubleshoot/InvestigationPage.tsx", 1],
   ["tabs/AccessExplorer.tsx", 1],
   ["tabs/AdminSsoIdp.tsx", 4],
-  ["tabs/Incidents.tsx", 3],
+  ["tabs/Incidents.tsx", 1],
   ["tabs/Logs.tsx", 5],
   ["tabs/MetricsExplorer.tsx", 1],
   ["tabs/Rules.tsx", 1],
@@ -123,12 +123,11 @@ const DEBT: ReadonlyMap<string, number> = new Map([
   ["tabs/SnmpConfigGenerator.tsx", 1],
   ["tabs/SnmpCredentials.tsx", 3],
   ["tabs/SourceOfTruth.tsx", 3],
-  ["tabs/TransportSecurity.tsx", 2],
   ["tabs/Tunnels.tsx", 1],
 ]);
 
 /** The headline number, so a reviewer sees the size of the class at a glance. */
-const DEBT_TOTAL = 87;
+const DEBT_TOTAL = 83;
 
 const HOW_TO_FIX =
   "Convert it: `setErr(operatorError(e, \"<what we were trying to do>.\"))` from lib/errors.ts. " +
