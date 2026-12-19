@@ -133,7 +133,7 @@ func TestQuarantineRoutesArePlatformOnly(t *testing.T) {
 	if st, body := do(t, ts, "GET", quarListPath, tenantAdmin, nil); st != http.StatusForbidden {
 		t.Fatalf("tenant admin listed the quarantine: %d %s", st, body)
 	}
-	if st, body := do(t, ts, "POST", quarReattrPath, tenantAdmin, map[string]any{"identity_sha": f11Sha("x")}); st != http.StatusForbidden {
+	if st, body := do(t, ts, "POST", quarReattrPath, tenantAdmin, map[string]any{"identity_sha": f11Sha("x"), "reason": "device moved to acme"}); st != http.StatusForbidden {
 		t.Fatalf("tenant admin reached reattribute: %d %s", st, body)
 	}
 	if n := len(osRec.searches) + len(osRec.deletes); n != 0 {
@@ -168,7 +168,7 @@ func TestQuarantineReattributeRequiresSensitiveDataAdmin(t *testing.T) {
 	}
 	lite := login(t, ts, "quar-lite", "Passw0rd!2345").Token
 
-	st, body := do(t, ts, "POST", quarReattrPath, lite, map[string]any{"identity_sha": f11Sha("x")})
+	st, body := do(t, ts, "POST", quarReattrPath, lite, map[string]any{"identity_sha": f11Sha("x"), "reason": "device moved to acme"})
 	if st != http.StatusForbidden {
 		t.Fatalf("want 403 without sensitive_data:admin, got %d %s", st, body)
 	}
@@ -186,7 +186,7 @@ func TestQuarantineUnavailableWhenSealingOff(t *testing.T) {
 	if st, _ := do(t, ts, "GET", quarListPath, admin, nil); st != http.StatusNotImplemented {
 		t.Fatalf("list: want 501 when sealing is off, got %d", st)
 	}
-	if st, _ := do(t, ts, "POST", quarReattrPath, admin, map[string]any{"identity_sha": f11Sha("x")}); st != http.StatusNotImplemented {
+	if st, _ := do(t, ts, "POST", quarReattrPath, admin, map[string]any{"identity_sha": f11Sha("x"), "reason": "device moved to acme"}); st != http.StatusNotImplemented {
 		t.Fatalf("reattribute: want 501 when sealing is off, got %d", st)
 	}
 }
@@ -294,7 +294,7 @@ func TestQuarantineReattributeHappyPathAndReplay(t *testing.T) {
 	osRec := newQuarFakeOS(t, firstReply, emptyQuarSearchReply())
 	bus := newQuarBusRecorder(t)
 
-	st, body := do(t, ts, "POST", quarReattrPath, admin, map[string]any{"identity_sha": sha})
+	st, body := do(t, ts, "POST", quarReattrPath, admin, map[string]any{"identity_sha": sha, "reason": "device moved to acme"})
 	if st != http.StatusOK {
 		t.Fatalf("reattribute: %d %s", st, body)
 	}
@@ -379,6 +379,9 @@ func TestQuarantineReattributeHappyPathAndReplay(t *testing.T) {
 		if fmt.Sprint(e.Detail["restored"]) != "2" || fmt.Sprint(e.Detail["failed"]) != "0" {
 			t.Errorf("audit counts wrong: %v", e.Detail)
 		}
+		if e.Detail["reason"] != "device moved to acme" {
+			t.Errorf("the re-attribution audit lacks the reason: %v", e.Detail)
+		}
 		if e.Detail["tenant"] != "acme" || e.Detail["identity_sha"] != sha {
 			t.Errorf("audit detail wrong: %v", e.Detail)
 		}
@@ -393,7 +396,7 @@ func TestQuarantineReattributeHappyPathAndReplay(t *testing.T) {
 
 	// Replay safety: the same call again finds nothing (the docs are gone) and
 	// succeeds with zero work — it must not error and must not re-produce.
-	st, body = do(t, ts, "POST", quarReattrPath, admin, map[string]any{"identity_sha": sha})
+	st, body = do(t, ts, "POST", quarReattrPath, admin, map[string]any{"identity_sha": sha, "reason": "device moved to acme"})
 	if st != http.StatusOK {
 		t.Fatalf("second call: %d %s", st, body)
 	}
@@ -424,7 +427,7 @@ func TestQuarantineReattributeUnknownOrBadIdentity(t *testing.T) {
 	s.discovery.Upsert(models.Device{ID: "amb-b", Name: "10.7.7.7", Address: "10.8.8.8", TenantID: "globex"})
 
 	// Unknown identity: 409, and OpenSearch is never consulted.
-	st, body := do(t, ts, "POST", quarReattrPath, admin, map[string]any{"identity_sha": f11Sha("never-seen")})
+	st, body := do(t, ts, "POST", quarReattrPath, admin, map[string]any{"identity_sha": f11Sha("never-seen"), "reason": "device moved to acme"})
 	if st != http.StatusConflict {
 		t.Fatalf("unknown identity: want 409, got %d %s", st, body)
 	}
@@ -433,16 +436,27 @@ func TestQuarantineReattributeUnknownOrBadIdentity(t *testing.T) {
 	}
 
 	// Ambiguous identity (two tenants): 409.
-	if st, body := do(t, ts, "POST", quarReattrPath, admin, map[string]any{"identity_sha": f11Sha("10.7.7.7")}); st != http.StatusConflict {
+	if st, body := do(t, ts, "POST", quarReattrPath, admin, map[string]any{"identity_sha": f11Sha("10.7.7.7"), "reason": "device moved to acme"}); st != http.StatusConflict {
 		t.Fatalf("ambiguous identity: want 409, got %d %s", st, body)
 	}
 
 	// Malformed sha: 400, refused by name.
-	if st, _ := do(t, ts, "POST", quarReattrPath, admin, map[string]any{"identity_sha": "not-hex"}); st != http.StatusBadRequest {
+	if st, _ := do(t, ts, "POST", quarReattrPath, admin, map[string]any{"identity_sha": "not-hex", "reason": "device moved to acme"}); st != http.StatusBadRequest {
 		t.Fatalf("malformed sha: want 400, got %d", st)
 	}
 	if st, _ := do(t, ts, "POST", quarReattrPath, admin, map[string]any{}); st != http.StatusBadRequest {
 		t.Fatalf("missing sha: want 400, got %d", st)
+	}
+	// No reason: 400 before the identity is even resolved (an unknown identity
+	// would otherwise be a 409), so nothing is searched or moved.
+	for _, reason := range []any{nil, "", " \n "} {
+		body := map[string]any{"identity_sha": f11Sha("never-seen")}
+		if reason != nil {
+			body["reason"] = reason
+		}
+		if st, out := do(t, ts, "POST", quarReattrPath, admin, body); st != http.StatusBadRequest || !strings.Contains(string(out), "reason is required") {
+			t.Errorf("reason %v: %d %s, want 400 naming the reason", reason, st, out)
+		}
 	}
 
 	if n := len(osRec.searches) + len(osRec.deletes); n != 0 {
@@ -505,7 +519,7 @@ func TestQuarantineReattributeFlowsReplayGuard(t *testing.T) {
 	}
 	reattr := func(t *testing.T, ts *httptest.Server, admin, sha string) map[string]any {
 		t.Helper()
-		st, body := do(t, ts, "POST", quarReattrPath, admin, map[string]any{"identity_sha": sha})
+		st, body := do(t, ts, "POST", quarReattrPath, admin, map[string]any{"identity_sha": sha, "reason": "device moved to acme"})
 		if st != http.StatusOK {
 			t.Fatalf("reattribute: %d %s", st, body)
 		}

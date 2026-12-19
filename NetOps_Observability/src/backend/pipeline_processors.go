@@ -718,9 +718,10 @@ type unsealRequest struct {
 	ProcessorID string `json:"processor_id,omitempty"`
 	Field       string `json:"field,omitempty"`
 	DataType    string `json:"data_type,omitempty"`
-	// Reason is the operator's justification. Recorded in the audit trail; this
-	// is a compliance surface, and "who revealed a card number and why" is the
-	// question it has to answer.
+	// Reason is the operator's justification, REQUIRED (owner decision 14,
+	// 2026-12-14): "who revealed a card number and why" is the question this
+	// compliance surface has to answer, and an empty "why" does not answer it.
+	// Recorded exactly as written (after line breaks become spaces).
 	Reason string `json:"reason,omitempty"`
 }
 
@@ -768,6 +769,22 @@ func (s *server) handleProcessorUnseal(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, errors.New("value is not a sealed token"))
 		return
 	}
+	// The reason is checked BEFORE any key material is touched, and a refusal
+	// is itself recorded: an attempt without a reason is part of the trail.
+	reason, rerr := requireReason(req.Reason)
+	if rerr != nil {
+		// The row names whose value it was only when that is the caller's own
+		// (or the caller is cross-tenant): another tenant's id is not written
+		// into this tenant's trail (§3a).
+		owner, _ := sealing.TenantOf(req.Value)
+		if actor, cross := principalTenant(claims); !cross && !strings.EqualFold(owner, actor) {
+			owner = ""
+		}
+		s.auditUnseal(r, claims, req, owner, 0, "refused_no_reason")
+		writeError(w, http.StatusBadRequest, rerr)
+		return
+	}
+	req.Reason = reason
 
 	tenant, cross := principalTenant(claims)
 	// The token names its own tenant. Refuse a cross-tenant reveal BEFORE
@@ -944,6 +961,34 @@ func (s *server) unsealAuditEvent(r *http.Request, claims jwtClaims, req unsealR
 // maxReasonLen bounds the operator's justification so a caller cannot use the
 // audit trail as unbounded storage.
 const maxReasonLen = 512
+
+// errReasonRequired and errReasonTooLong are the two ways a justification is
+// refused. Too long is refused rather than cut, so the trail holds exactly
+// what the person wrote.
+var (
+	errReasonRequired = errors.New("reason is required: say why you need to see this value")
+	errReasonTooLong  = fmt.Errorf("reason is too long: keep it under %d characters", maxReasonLen)
+)
+
+// requireReason normalizes a justification (tabs and line breaks become
+// spaces, so one reason is one audit line) and requires 1..maxReasonLen bytes
+// of it.
+func requireReason(s string) (string, error) {
+	s = strings.TrimSpace(strings.Map(func(r rune) rune {
+		switch r {
+		case '\r', '\n', '\t', '\v', '\f':
+			return ' '
+		}
+		return r
+	}, s))
+	switch {
+	case s == "":
+		return "", errReasonRequired
+	case len(s) > maxReasonLen:
+		return "", errReasonTooLong
+	}
+	return s, nil
+}
 
 func truncateReason(s string) string {
 	s = strings.TrimSpace(s)
@@ -1299,6 +1344,9 @@ func (s *server) handleQuarantineReattribute(w http.ResponseWriter, r *http.Requ
 
 	var req struct {
 		IdentitySha string `json:"identity_sha"`
+		// Reason is required, as for a reveal: moving quarantined events into a
+		// tenant discloses them to that tenant (owner decision 14).
+		Reason string `json:"reason"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxUnsealBody)).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, errors.New("invalid JSON body"))
@@ -1307,6 +1355,11 @@ func (s *server) handleQuarantineReattribute(w http.ResponseWriter, r *http.Requ
 	sha := strings.ToLower(strings.TrimSpace(req.IdentitySha))
 	if !isHex64(sha) {
 		writeError(w, http.StatusBadRequest, errors.New("identity_sha must be a 64-character sha256 hex digest"))
+		return
+	}
+	reason, rerr := requireReason(req.Reason)
+	if rerr != nil {
+		writeError(w, http.StatusBadRequest, rerr)
 		return
 	}
 
@@ -1443,7 +1496,7 @@ func (s *server) handleQuarantineReattribute(w http.ResponseWriter, r *http.Requ
 	if s.quarMetrics != nil {
 		s.quarMetrics.RecordRestore(res.Restored, res.Failed)
 	}
-	s.auditQuarantineRestore(claims, sha, tenant, res)
+	s.auditQuarantineRestore(claims, sha, tenant, reason, res)
 
 	writeJSON(w, http.StatusOK, map[string]any{
 		"matched_identity_count": matched,
@@ -1465,7 +1518,7 @@ func (s *server) handleQuarantineReattribute(w http.ResponseWriter, r *http.Requ
 // also records the request coarsely) with the SecEventQuarantineRestore
 // vocabulary type. Identifiers and counts only — never payload contents, and
 // no token reference at all (auditUnseal's redaction rule).
-func (s *server) auditQuarantineRestore(claims jwtClaims, sha, tenant string, res quarantine.RestoreResult) {
+func (s *server) auditQuarantineRestore(claims jwtClaims, sha, tenant, reason string, res quarantine.RestoreResult) {
 	if s.audit == nil {
 		return
 	}
@@ -1482,6 +1535,7 @@ func (s *server) auditQuarantineRestore(claims jwtClaims, sha, tenant string, re
 			secobs.SecEventKey:     secobs.SecEventQuarantineRestore,
 			"identity_sha":         sha, // a hash of a device identity — not PII, not payload
 			"tenant":               tenant,
+			"reason":               reason,
 			"restored":             res.Restored,
 			"failed":               res.Failed,
 			"deleted":              res.Deleted,
