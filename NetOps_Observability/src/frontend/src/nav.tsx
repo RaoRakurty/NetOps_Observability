@@ -514,7 +514,7 @@ export const NAV: NavSection[] = [
       // Data handling — how a record is reshaped on the way in, and who was
       // allowed to look at what it hid. Owner IA (2026-09-05): Processors and
       // Sensitive Data Access are ONE group; both are tenant-scoped on the
-      // server (requireAdmin + tenant filter · sensitive_data:admin).
+      // server (sensitive_data:write + tenant filter · sensitive_data:admin).
       { id: "processors", label: "Processors", icon: "automation", group: "Data handling", render: () => <ProcessorsAdmin /> },
       { id: "sensitive-data-access", label: "Sensitive Data Access", icon: "eye-off", group: "Data handling", render: () => <SensitiveDataAccess /> },
       // Identity & Access — consolidates Users · Roles · Security Settings.

@@ -222,12 +222,23 @@ func decodeProcessorRule(w http.ResponseWriter, r *http.Request, owner func(clai
 	return in, true
 }
 
+// requireRuleEditor gates every data-handling rule route — list, read,
+// preview, catalog, clone, history, create, change, delete — on
+// sensitive_data:write (owner decision 14, 2026-12-14), not administration:
+// a rule's pattern can hold the very text it hides, and an administrator of
+// something else should not edit what is hidden. Reads are gated at write too,
+// because sensitive_data:read is held by operator, read-only, auditor and API
+// client roles. Reveal stays at sensitive_data:admin.
+func (s *server) requireRuleEditor(w http.ResponseWriter, r *http.Request) (jwtClaims, bool) {
+	return s.requirePerm(w, r, rbac.ModuleSensitiveData, rbac.LevelWrite)
+}
+
 func (s *server) handleProcessors(w http.ResponseWriter, r *http.Request) {
 	if s.processors == nil {
 		writeError(w, http.StatusNotImplemented, errors.New("processor store unavailable"))
 		return
 	}
-	claims, ok := s.requireAdmin(w, r)
+	claims, ok := s.requireRuleEditor(w, r)
 	if !ok {
 		return
 	}
@@ -377,7 +388,7 @@ func (s *server) handleProcessorPreview(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusMethodNotAllowed, errors.New("POST only"))
 		return
 	}
-	claims, ok := s.requireAdmin(w, r)
+	claims, ok := s.requireRuleEditor(w, r)
 	if !ok {
 		return
 	}
@@ -466,7 +477,7 @@ func (s *server) handleProcessorCatalog(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusMethodNotAllowed, errors.New("GET only"))
 		return
 	}
-	claims, ok := s.requireAdmin(w, r)
+	claims, ok := s.requireRuleEditor(w, r)
 	if !ok {
 		return
 	}
@@ -492,7 +503,7 @@ func (s *server) handleProcessorClone(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusMethodNotAllowed, errors.New("POST only"))
 		return
 	}
-	claims, ok := s.requireAdmin(w, r)
+	claims, ok := s.requireRuleEditor(w, r)
 	if !ok {
 		return
 	}
@@ -542,7 +553,7 @@ func (s *server) handleProcessorVersions(w http.ResponseWriter, r *http.Request,
 		writeError(w, http.StatusBadRequest, errors.New("invalid processor id"))
 		return
 	}
-	claims, ok := s.requireAdmin(w, r)
+	claims, ok := s.requireRuleEditor(w, r)
 	if !ok {
 		return
 	}
@@ -616,7 +627,7 @@ func (s *server) handleProcessorCRUD(w http.ResponseWriter, r *http.Request, res
 		writeError(w, http.StatusBadRequest, errors.New("invalid rule id"))
 		return
 	}
-	claims, ok := s.requireAdmin(w, r)
+	claims, ok := s.requireRuleEditor(w, r)
 	if !ok {
 		return
 	}

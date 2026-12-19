@@ -1362,6 +1362,9 @@ func newServer() *server {
 	if err != nil {
 		log.Fatalf("role store: %v", err)
 	}
+	for _, id := range roles.UpgradedRoles() {
+		logInfo("rbac", "role keeps editing data-handling rules under the new sensitive-data permission", map[string]any{"role": id, "granted": "sensitive_data:write"})
+	}
 	tenants, err := newTenantStore(envOr("TENANTS_FILE", "/data/tenants.json"))
 	if err != nil {
 		log.Fatalf("tenant store: %v", err)

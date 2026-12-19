@@ -30,7 +30,8 @@ import (
 // something else. On the monotonic ladder:
 //
 //	read  → see that a field is sealed, and its masked display form
-//	write → create and edit `seal` processors
+//	write → create, edit and delete the data-handling rules (every processor:
+//	        hiding, sealing, dropping), and preview them (owner decision 14)
 //	admin → REVEAL plaintext through the audited unseal endpoint
 const ModuleSensitiveData = "sensitive_data"
 
@@ -223,6 +224,9 @@ type RoleStore struct {
 	mu    sync.RWMutex
 	path  string
 	roles map[string]Role
+	// upgraded names the saved roles NewRoleStore gave sensitive_data:write
+	// on this start (see upgradeSensitiveData), for the caller to log.
+	upgraded []string
 }
 
 // NewRoleStore opens (or creates) the store and (re)seeds the built-in roles so
@@ -242,12 +246,57 @@ func NewRoleStore(path string) (*RoleStore, error) {
 			changed = true
 		}
 	}
+	if s.upgradeSensitiveData() {
+		changed = true
+	}
 	if changed {
 		if err := s.flushLocked(); err != nil {
 			return nil, err
 		}
 	}
 	return s, nil
+}
+
+// upgradeSensitiveData keeps who may edit data-handling rules unchanged when
+// those rules move from administration:admin to sensitive_data:write (owner
+// decision 14, 2026-12-14). A saved role that has NO sensitive_data entry —
+// every role saved before the module existed, which NewRoleStore never
+// rewrites — and holds administration:admin gets sensitive_data:write: exactly
+// the rule editing it had, and NOT reveal (admin), which it never had.
+//
+// A role that has any sensitive_data entry, including an explicit none, is a
+// decision someone made and is left alone. Idempotent: a second start finds
+// the entry and changes nothing.
+func (s *RoleStore) upgradeSensitiveData() bool {
+	changed := false
+	ids := make([]string, 0, len(s.roles))
+	for id := range s.roles {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	for _, id := range ids {
+		r := s.roles[id]
+		if _, has := r.Permissions[ModuleSensitiveData]; has || r.Permissions["administration"] < LevelAdmin {
+			continue
+		}
+		perms := make(map[string]int, len(r.Permissions)+1)
+		for k, v := range r.Permissions {
+			perms[k] = v
+		}
+		perms[ModuleSensitiveData] = LevelWrite
+		r.Permissions = perms
+		s.roles[id] = r
+		s.upgraded = append(s.upgraded, id)
+		changed = true
+	}
+	return changed
+}
+
+// UpgradedRoles lists the roles this start gave sensitive_data:write.
+func (s *RoleStore) UpgradedRoles() []string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return append([]string(nil), s.upgraded...)
 }
 
 func (s *RoleStore) load() error {

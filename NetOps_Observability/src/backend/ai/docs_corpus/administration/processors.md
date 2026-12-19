@@ -12,7 +12,7 @@ A processor shapes telemetry on its way in. It runs at the edge, before the even
 
 ## Before you begin
 
-- **Permission:** `administration:admin`. Processors are per-tenant data. The list, the preview and every write are filtered to your tenant, another tenant's processor id answers `404`, and the owning tenant is stamped from your token rather than from the request body.
+- **Permission:** `sensitive_data:write`, shown as **Sensitive data: write** on the role grid. Administering anything else does not give it, and read-level roles do not see rules, because a rule can contain the text it hides. Org Admin and Super Admin hold it. Processors are per-tenant data. The list, the preview and every write are filtered to your tenant, another tenant's processor id answers `404`, and the owning tenant is stamped from your token rather than from the request body.
 - **Flag:** `FEATURE_PROCESSORS`, default `true`. It is reported by `GET /api/features`. The routes are served whether or not it is set, because the rules persist regardless; the flag does not disable the API.
 - Console path: **Administration → Data handling → Processors**. The panel is titled **Pipeline processors**.
 - Have a real event to preview against. A preview with an invented event proves nothing.
