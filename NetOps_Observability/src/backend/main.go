@@ -1173,7 +1173,6 @@ func newServer() *server {
 	// published target is actually streaming.
 	gnmiTargets := &gnmitargets.Published{}
 	pool.SetGNMIExpectedTargets(gnmiTargets.IDs)
-	pool.Enable("netconf", os.Getenv("ENABLE_NETCONF_COLLECTION") == "true")
 	pool.Enable("tunnels", os.Getenv("ENABLE_TUNNEL_DISCOVERY") == "true")
 	// SD-WAN overlay facts over SNMP (tracker 349): probes each device for the
 	// Viptela / Cisco SD-WAN BFD + TLOC tables with its stored credential and
@@ -2219,6 +2218,7 @@ func newServer() *server {
 	// the licence, and an install that was already using a model keeps it on
 	// across this upgrade — once. Requirements first, so the seed sees them.
 	srv.wireAISwitches(time.Now())
+	srv.reportAlwaysOn(featureflags.KVStore{Key: "/data/feature_flags_always_on_notified.json", LoadFn: platformdb.Load, SaveFn: platformdb.Save})
 	// Tenant runbooks (N-F2) need the platform's models for their harness
 	// fingerprint, so the store is built once the configuration is loaded.
 	srv.tenantRunbooks = srv.newTenantRunbookStore()
@@ -2272,6 +2272,24 @@ func (s *server) wireAISwitches(now time.Time) {
 		logInfo("features", "AI switch seeded on upgrade", map[string]any{"flag": sd.flag, "desired": st.Desired, "running": st.Running})
 		s.audit.Record(AuditEvent{Actor: "system", Cross: true, Method: "SEED", Path: "/api/platform/features", Status: http.StatusOK, Decision: "allow",
 			Detail: map[string]any{"action": "feature_flag_seed", "flag": sd.flag, "to": st.Desired, "reason": by}})
+	}
+}
+
+// reportAlwaysOn tells the operator, once, about each "off" that no longer
+// applies because the feature is now always on (owner D1, 2026-12-09): one log
+// line and one audit row per feature, never repeated on later starts.
+func (s *server) reportAlwaysOn(notified featureflags.Store) {
+	err := s.features.ReportOverrides(notified, func(o featureflags.Override) {
+		reason := "this feature is now always on; the saved off is kept only for a rollback"
+		if o.From == featureflags.SourceInstall {
+			reason = "this feature is now always on; the install setting is ignored"
+		}
+		logInfo("features", "a feature that was off is now always on", map[string]any{"flag": o.Env, "label": o.Label, "was_off_by": string(o.From), "saved_by": o.By})
+		s.audit.Record(AuditEvent{Actor: "system", Cross: true, Method: "UPGRADE", Path: "/api/platform/features", Status: http.StatusOK, Decision: "allow",
+			Detail: map[string]any{"action": "feature_always_on", "flag": o.Env, "from": false, "to": true, "was_off_by": string(o.From), "reason": reason}})
+	})
+	if err != nil {
+		logError("features", "always-on notices could not be recorded — they may repeat on the next start", errf(err))
 	}
 }
 
@@ -2652,7 +2670,6 @@ func collectorEnabledFor(pool *collectors.Pool) func(method string) bool {
 	byMethod := map[string][]string{
 		devmon.MethodSNMP: {"snmpv2c", "snmpv3", "snmpmetrics"},
 		devmon.MethodGNMI: {"gnmi"},
-		"netconf":         {"netconf"},
 	}
 	return func(method string) bool {
 		if pool == nil {
