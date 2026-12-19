@@ -172,6 +172,14 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
   checked before the identity is resolved, and records it in the restore audit row.
 - Sensitive Data Access shows "Refused — no reason given", and "Not recorded" for reveals made before the rule.
 
+#### Incident priority is kept per case, and a person's choice is safe from the evaluator (RCA v3 R4/R10, tracker 551)
+
+- Migration `0090_case_priority.sql`: `case_priorities`, `priority_changes`, `priority_rules`, all `tenant_iso`
+  FORCE RLS, with a rollback. Store in `internal/prioritystore` (Postgres + file/memory).
+- The evaluator writes only the automatic columns; a person's level needs the revision it read (stale → refused).
+  History keeps both, with the class, role and width each change was made in.
+- Nothing writes to it yet: the shadow evaluator is the next PR.
+
 #### Incident priority: the rule core (RCA v3, 2026-12-14)
 
 - `internal/casepriority` decides P1–P4 (or "not assessed") from how much service is lost and how widely, as a network
