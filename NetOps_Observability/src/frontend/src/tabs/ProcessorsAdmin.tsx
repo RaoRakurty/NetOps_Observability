@@ -661,6 +661,9 @@ function DetectorPicker({ catalog, existing, onClose, onDone }: {
 
 // ── page ────────────────────────────────────────────────────────────────────
 
+export const NO_RULE_PERMISSION =
+  "You need permission to change data handling rules. A platform administrator can grant Sensitive data: write in Roles.";
+
 export default function ProcessorsAdmin() {
   const [items, setItems] = useState<ProcessorRule[] | null>(null);
   const [catalog, setCatalog] = useState<ProcessorCatalog | null>(null);
@@ -677,7 +680,10 @@ export default function ProcessorsAdmin() {
       setCatalog(cat);
       setLoadErr(null);
     } catch (e) {
-      setLoadErr(operatorError(e, "The change could not be completed."));
+      // 403: the rules need sensitive_data:write (owner decision 14), not
+      // administration — say which permission, not just "no access".
+      const forbidden = e instanceof Error && /^403\b/.test(e.message);
+      setLoadErr(forbidden ? NO_RULE_PERMISSION : operatorError(e, "The change could not be completed."));
     }
   }, []);
   useEffect(() => { void load(); }, [load, nonce]);

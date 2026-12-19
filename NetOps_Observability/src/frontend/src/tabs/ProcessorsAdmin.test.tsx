@@ -4,7 +4,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, type ProcessorCatalog, type ProcessorRule } from "../services/api";
-import ProcessorsAdmin from "./ProcessorsAdmin";
+import ProcessorsAdmin, { NO_RULE_PERMISSION } from "./ProcessorsAdmin";
 
 const catalog: ProcessorCatalog = {
   actions: [
@@ -31,6 +31,12 @@ describe("data handling rules", () => {
     vi.spyOn(api, "processorCatalog").mockResolvedValue(catalog);
   });
   afterEach(() => { vi.restoreAllMocks(); });
+
+  it("names the permission the rules need when the caller lacks it", async () => {
+    vi.spyOn(api, "processorRules").mockRejectedValue(new Error('403 Forbidden: {"error":"forbidden"}'));
+    render(<ProcessorsAdmin />);
+    expect(await screen.findByText(NO_RULE_PERMISSION)).toBeTruthy();
+  });
 
   it("keeps 'show nothing' when a rule is edited", async () => {
     const list = vi.spyOn(api, "processorRules").mockResolvedValue({ rules: [rule({})], count: 1 });

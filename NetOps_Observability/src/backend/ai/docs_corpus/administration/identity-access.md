@@ -118,7 +118,7 @@ The eight modules and what each one gates:
 | `topology` | The topology canvas and the geomap. |
 | `reports` | Report definitions and executions. |
 | `administration` | Everything under Administration: users, roles, tenants, API keys, processors, the audit trail. |
-| `sensitive_data` | Sealed fields. `read` sees that a field is sealed and its masked form, `write` creates and edits `seal` processors, `admin` reveals plaintext through the audited unseal route. |
+| `sensitive_data` | Sealed fields. `read` sees that a field is sealed and its masked form, `write` creates, edits and deletes every data-handling rule (hiding, sealing, dropping) and previews them, `admin` reveals plaintext through the audited unseal route. |
 
 `sensitive_data` is deliberately its own module rather than a level of `administration`. Revealing a card number is a different capability from configuring the platform, and an infrastructure or alerting administrator must not acquire it by being an administrator of something else.
 

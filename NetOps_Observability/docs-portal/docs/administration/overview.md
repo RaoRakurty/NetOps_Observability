@@ -78,7 +78,7 @@ calling the route directly still returns `403`.
 | **Administration → Discovery → Sensors** | Platform-global | Platform administrator only |
 | **Administration → Discovery → Network Scan** | Platform-global | Platform administrator only |
 | **Administration → Discovery → Telemetry Coverage** | Both halves on one page | All administrators, parser statistics are platform-only |
-| **Administration → Data handling → Processors** | Per-tenant | All administrators |
+| **Administration → Data handling → Processors** | Per-tenant | Holders of `sensitive_data:write` (Org Admin and Super Admin by default) |
 | **Administration → Data handling → Sensitive Data Access** | Per-tenant | Holders of `sensitive_data:admin` |
 | **Administration → People & access → Identity & Access** | Per-tenant | All administrators, scoped to what they own |
 | **Administration → Audit & security → Access Explorer** | Per-tenant | All administrators |

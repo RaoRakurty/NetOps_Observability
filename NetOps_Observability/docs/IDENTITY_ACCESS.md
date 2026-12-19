@@ -258,7 +258,7 @@ monotonic ladder:
 | Level | Means |
 |---|---|
 | `read`  | see that a field is sealed, and its masked display form |
-| `write` | create and edit `seal` processors |
+| `write` | create, edit, delete and preview every data-handling rule (Processors: hiding, sealing, dropping). Since 2026-12-19, not `administration:admin`. A saved role with `administration:admin` and no `sensitive_data` entry is given `write` (never `admin`) once at start, so nobody loses the page |
 | `admin` | reveal plaintext through the audited unseal endpoint |
 
 **It also gates quarantine re-attribution — dual-gated with the platform

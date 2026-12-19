@@ -175,6 +175,16 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 - Corpus cases I2–I4 run through the shipped Vector image and the preview; I2 fails on the old guard.
   Release note: saved Provider-view rules start applying after the update.
 
+#### Data-handling rules have their own permission (owner decision 14, 2026-12-14)
+
+- Every Processors route (list, read, preview, catalog, clone, history, create, change, delete) needs
+  `sensitive_data:write` instead of `administration:admin` (`requireRuleEditor`). Read-level roles are refused too:
+  a rule can contain the text it hides. Reveal stays at `sensitive_data:admin`.
+- Upgrade without lock-out: at start, a saved role with `administration:admin` and no `sensitive_data` entry gets
+  `sensitive_data:write` (never admin), logged per role. An explicit choice, including none, is left alone.
+- Processors names the missing permission on a 403; the role grid labels the column "Sensitive data" with what each
+  level allows.
+
 #### Every reveal needs a reason (owner decision 14, 2026-12-14)
 
 - `POST /api/pipeline/processors/unseal` refuses a missing, blank or over-512-character `reason` with `400` before any
