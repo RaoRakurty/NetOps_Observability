@@ -163,7 +163,7 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### 2026-12
 
-- **Correlation engine keeps no log text (decision 12, tracker 549).** The generic device-alarm net, its three vendor-pack twins and the twelve port-lane rows no longer copy the line into `attrs.text` / `attrs.message`; controller signals drop `message`. `parser_rev` 2026-12-19-no-free-text-attrs. Guard: `test_no_signal_attr_carries_the_lines_free_text`.
+- **Correlation engine keeps no log text (decision 12, tracker 549).** The generic device-alarm net, its three vendor-pack twins and the twelve port-lane rows no longer copy the line into `attrs.text` / `attrs.message`; controller signals drop `message`. `parser_rev` 2026-12-19-no-free-text-attrs. Guard: `test_no_signal_attr_carries_the_lines_free_text`. Rows stored before it lose both keys at every API read of a signal slice (`internal/signaltext`, in `loadCorrSliceAtScope` and the events feed; `TestStoredLogTextNeverLeavesThroughTheSignalReads`).
 #### RCA: every fault needs its own recovery (RCA v3 R1, 2026-12-14)
 
 - The report took the latest recovery on any of the incident's entities as the recovery of all of them. A recovery now
