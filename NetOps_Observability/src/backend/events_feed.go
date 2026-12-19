@@ -32,6 +32,7 @@ import (
 
 	"netops/backend/appid"
 	"netops/backend/internal/chschema"
+	"netops/backend/internal/signaltext"
 )
 
 // Allowlists for the enum columns — shape-validate, never quote-escape (SR-011).
@@ -288,9 +289,11 @@ SELECT toString(s.signal_id) AS signal_id,
 	}
 	order, _ := s.governance.AttributionPrecedence(tenant)
 
+	// Decision 12: no text of the log line leaves (internal/signaltext); a row
+	// stored before the engine stopped copying it loses attrs.text / .message.
+	signaltext.StripRows(rows)
 	// Every signal row leaves through the caller's community mask
-	// (internal/credscrub, maskSignalRows): a generic device_alarm keeps the
-	// first 256 characters of its syslog line in attrs.text.
+	// (internal/credscrub, maskSignalRows): a structured attr can still name one.
 	if s.credScrub != nil {
 		maskSignalRows(s.credScrub.For(tenant, cross), rows)
 	}

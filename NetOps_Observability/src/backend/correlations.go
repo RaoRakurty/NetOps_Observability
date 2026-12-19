@@ -36,6 +36,7 @@ import (
 	"netops/backend/internal/platformdb"
 	"netops/backend/internal/rca"
 	"netops/backend/internal/rcaresolution"
+	"netops/backend/internal/signaltext"
 	"netops/backend/rcafeedback"
 	"netops/backend/timeintel"
 )
@@ -635,9 +636,9 @@ func (s *server) serveCorrelationTimeline(w http.ResponseWriter, r *http.Request
 // off the meta row this query refused to return.
 //
 // The signal rows leave through the CALLER's community mask (internal/credscrub):
-// the generic device_alarm net keeps the first 256 characters of a syslog line
-// in attrs.text, and a ConfD session line sent at warning or worse would put
-// the SNMP community it names as its user there. Every principal reader of a
+// a structured attr picked out of a line (a ConfD session's user) can name an
+// SNMP community. The line's own text never leaves: loadCorrSliceAtScope drops
+// attrs.text / attrs.message (internal/signaltext, decision 12). Every principal reader of a
 // slice goes through here: the correlation detail and timeline, the RCA report,
 // the similar-incidents recall and Iris's case timeline.
 func (s *server) loadCorrSlice(ctx context.Context, claims jwtClaims, id string, version int) (map[string]any, []map[string]any, []map[string]any, []map[string]any, int, error) {
@@ -780,6 +781,10 @@ SELECT toString(a.signal_id)  AS signal_id,
 	if err != nil {
 		return nil, nil, nil, nil, http.StatusBadGateway, err
 	}
+	// Decision 12: a row stored before the engine stopped copying the log line
+	// (attrs.text / attrs.message) loses it here, for every reader of the slice,
+	// the cross-tenant sweeper and ticket builder included.
+	signaltext.StripRows(sigRows)
 	// De-shadowed aliases (see the SELECT): expose them under their wire names.
 	// Conditional so stores that already return `ts` directly stay untouched.
 	for _, row := range sigRows {

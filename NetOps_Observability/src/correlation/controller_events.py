@@ -375,7 +375,9 @@ def controller_event_to_signal(ev: dict, ingest_ts: datetime) -> Signal | None:
             "source_system": cap_label(source_system, where="controller", field_name="source_system"),
             "vendor": cap_label(ev.get("vendor") or "", where="controller", field_name="vendor"),
             "product": cap_label(ev.get("product") or "", where="controller", field_name="product"),
-            "message": cap_text(ev.get("message") or "", where="controller", field_name="message"),
+            # Decision 12 (owner 2026-12-19): the vendor's free-text message is not
+            # kept on the signal. It can carry what the tenant's hiding rules hide,
+            # and no stage reads it; the event itself stays in log search.
             "evidence_role": cap_label(ev.get("evidence_role") or "supporting",
                                        where="controller", field_name="evidence_role"),
             "authority": "vendor_controller",
