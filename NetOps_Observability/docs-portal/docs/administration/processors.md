@@ -106,6 +106,16 @@ The generation step is fail-safe in two places. If the edge configuration cannot
 
 See [Sensitive data test results](/administration/sensitive-data-test-results) for what each detector hides, on real events.
 
+### On by default: passwords, keys and tokens
+
+Every workspace starts with the ten **secret** and **auth** detectors below switched on, as ordinary rules you can see, switch off or delete: `password_field`, `secret_in_text`, `device_secret`, `snmp_community`, `private_key`, `aws_access_key`, `service_token`, `jwt`, `bearer_token` and `basic_auth_url`. They run on syslog, SNMP traps, cloud logs and security events; the platform's own workspace also runs them on Correlix's application log. Flow records carry no free text and get none.
+
+- **Who gets them:** new installs, every tenant created later, and existing installs on their first start after the December 2026 update. Each workspace is given them once, so a rule you delete or switch off is never put back. The audit log records it as `SEED` by `system:defaults`, with how many rules were added.
+- **Personal, health and card detectors stay off** until you add them: what a network team may read is your call.
+- **Cost:** about 22 µs per event on the ingest router, measured on the shipped engine with every rule matching. At 1,000 events a second that is about 2 % of one core.
+- **What you will see:** a secret in a log line is stored as its replacement token, for example `password=[REDACTED]`. On Correlix's own application log, Kafka's start-up settings show `ssl.keystore.password = [REDACTED]` where Kafka printed `null` or `[hidden]`.
+- A workspace that already holds 200 rules gets the ones that fit; the audit row names those left out.
+
 27 curated detectors ship with the product. They are read-only: you adopt one into a processor you own, and you cannot edit the shipped pattern. Each carries its own version, which bumps when its pattern changes. A processor that uses a shipped detector always runs its current version.
 
 | Id | Category | Detects |
