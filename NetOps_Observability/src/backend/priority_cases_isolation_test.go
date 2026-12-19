@@ -1,0 +1,144 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Correlix
+
+package backend
+
+// priority_cases_isolation_test.go — §3a for the case-priority reads (tracker 551
+// step 3). The evaluator lists cases across tenants, but every case is read in its
+// owner's own scope, and a row from another tenant is never taken as the case's.
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+
+	"netops/backend/internal/priorityeval"
+)
+
+const (
+	prioCaseA = "0b5c2a4e-6d0f-4c35-9b1a-2f7d8e9a1c01"
+	prioCaseB = "1c6d3b5f-7e10-4d46-8c2b-3f8e9fab2d02"
+	prioCaseP = "2d7e4c60-8f21-4e57-9d3c-4a9fa0bc3e03"
+)
+
+type prioCHCall struct{ scope, sql string }
+
+// prioFakeCH stores one case per tenant ("" is the platform's) with one link-down
+// signal on the same device name, and answers each read as the row policy would:
+// tenant_id = tenant_scope, or every row at __all__.
+func prioFakeCH(t *testing.T) *[]prioCHCall {
+	t.Helper()
+	owners := map[string]string{prioCaseA: "acme", prioCaseB: "beta", prioCaseP: ""}
+	var mu sync.Mutex
+	calls := &[]prioCHCall{}
+	visible := func(scope, tenant string) bool { return scope == "__all__" || scope == tenant }
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		q, scope := string(b), r.URL.Query().Get("tenant_scope")
+		mu.Lock()
+		*calls = append(*calls, prioCHCall{scope, q})
+		mu.Unlock()
+		var data []map[string]any
+		for id, tenant := range owners {
+			if !visible(scope, tenant) || (!strings.Contains(q, "corr_current") && !strings.Contains(q, id) &&
+				!strings.Contains(q, "FROM netops.corr_signals AS s")) {
+				continue
+			}
+			switch {
+			case strings.Contains(q, "FROM netops.corr_current"):
+				data = append(data, map[string]any{"correlation_id": id, "tenant_id": tenant, "version": "3", "created_at": "2026-12-19 12:00:00"})
+			case strings.Contains(q, "FROM netops.corr_objects"):
+				data = append(data, map[string]any{"version": 3, "tenant_id": tenant, "state": "open", "merged_into": "",
+					"window_start": "2026-12-19T12:00:00Z", "window_end": "2026-12-19T12:05:00Z", "trigger_signal": "s-" + id})
+			case strings.Contains(q, "max(archived_version)"):
+				data = append(data, map[string]any{"av": 1})
+			case strings.Contains(q, "FROM netops.corr_signals_archive AS a"):
+				data = append(data, map[string]any{"signal_id": "s-" + id, "ts_iso": "2026-12-19 12:00:00", "kind": "link_state_change",
+					"modality_class": "control_plane", "entity_type": "interface", "entity_id": "core1:Gi1", "severity": "high",
+					"attrs": `{"link_cause":"oper","tenant":"` + tenant + `"}`})
+			case strings.Contains(q, "FROM netops.corr_signals AS s") && strings.Contains(q, "tenant_id = '"+tenant+"'"):
+				// Each tenant's core1:Gi1 came back at a different time; only the
+				// platform's came back at all.
+				if tenant == "" {
+					data = append(data, map[string]any{"kind": "link_state_change_clear", "modality_class": "control_plane",
+						"entity_type": "interface", "entity_id": "core1:Gi1", "severity": "info", "attrs": "{}", "seen_at": "2026-12-19 12:30:00"})
+				}
+			}
+		}
+		out, _ := json.Marshal(map[string]any{"meta": []any{}, "data": data, "rows": len(data)})
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write(out)
+	}))
+	t.Cleanup(srv.Close)
+	t.Setenv("CLICKHOUSE_URL", srv.URL)
+	t.Setenv("CLICKHOUSE_PASSWORD", "")
+	return calls
+}
+
+func TestPriorityCasesAreListedAcrossTenantsAndReadInTheOwnersScope(t *testing.T) {
+	calls := prioFakeCH(t)
+	s := &server{}
+	cases, err := priorityeval.NewCases(s.priorityCaseReads(), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	subs, truncated, err := cases.Open(ctx)
+	if err != nil || truncated || len(subs) != 3 {
+		t.Fatalf("listed %+v truncated=%v err=%v", subs, truncated, err)
+	}
+	for _, c := range *calls {
+		if strings.Contains(c.sql, "corr_current") {
+			for _, must := range []string{"state = 'open'", "merged_into IS NULL", "chaos_fixture = ''", "debug_excluded = 0"} {
+				if !strings.Contains(c.sql, must) {
+					t.Errorf("listing lacks %q", must)
+				}
+			}
+			if strings.Contains(c.sql, "window_start") {
+				t.Error("listing has a time window: a long outage would drop out while still open")
+			}
+		}
+	}
+	for _, sub := range subs {
+		*calls = (*calls)[:0]
+		faults, err := cases.Faults(ctx, sub)
+		if err != nil || len(faults) != 1 {
+			t.Fatalf("%s/%s: faults %+v err=%v", sub.Tenant, sub.Ref.ID, faults, err)
+		}
+		want := sub.Tenant
+		if want == "" {
+			want = "__all__" // the platform's rows are visible only to the cross scope
+		}
+		for _, c := range *calls {
+			if c.scope != want {
+				t.Errorf("%q case read at scope %q", sub.Tenant, c.scope)
+			}
+			if strings.Contains(c.sql, "FROM netops.corr_signals AS s") && !strings.Contains(c.sql, "tenant_id = '"+sub.Tenant+"'") {
+				t.Errorf("%q later-recovery read does not name its owner: %s", sub.Tenant, c.sql)
+			}
+		}
+		// Same device name in every tenant; only the platform's recovered.
+		if faults[0].Recovered != (sub.Tenant == "") {
+			t.Errorf("%q case recovered=%v: another tenant's recovery was taken", sub.Tenant, faults[0].Recovered)
+		}
+	}
+}
+
+func TestPriorityCaseReadRefusesAnotherTenantsCase(t *testing.T) {
+	prioFakeCH(t)
+	s := &server{}
+	ctx := context.Background()
+	// acme's case named as beta's: beta's scope cannot see it.
+	if _, _, err := s.priorityCaseSlice(ctx, "beta", prioCaseA); err == nil {
+		t.Fatal("beta's scope read acme's case")
+	}
+	// The platform scope sees acme's case, but the case is not the platform's.
+	if _, _, err := s.priorityCaseSlice(ctx, "", prioCaseA); err == nil || !strings.Contains(err.Error(), "another tenant") {
+		t.Fatalf("a tenant's case was taken as the platform's: %v", err)
+	}
+}

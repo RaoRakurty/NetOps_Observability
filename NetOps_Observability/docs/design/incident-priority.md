@@ -110,11 +110,41 @@ records.
 - Each tick is bounded: 500 subjects, 100 per tenant, 45 seconds. What is left
   over is counted in `netops_case_priority_eval_skipped_total{reason}`.
 
+### Open cases (wired)
+
+The api runs it every minute over open correlation cases (worker `case-priority`;
+not built when ClickHouse is not configured). The rows go to Postgres
+(`case_priority`, RLS) or the platform kv file `case_priority.json`, and nothing
+shows or sends them yet.
+
+- **Which cases.** `corr_current`: open, not merged, not a chaos fixture, not
+  debug-excluded. There is no time window — an outage open for a day is still
+  open. At most 2000 are listed; beyond that `list_truncated` is counted.
+- **Read as the owner.** The listing names cases across tenants. Each case is
+  then read in its own tenant's ClickHouse scope; a platform case (no tenant) is
+  read by id at the cross scope, because only that scope can see its rows. A case
+  whose stored tenant differs from the listing is refused, and so skipped.
+- **Faults and recovery** come from the same grouping the RCA report uses
+  (`rca.FaultStates`): one fault per entity and state, recovered only when a
+  recovery for that fault was seen after its last anomaly, including recoveries
+  read after the case window. A failed recovery read skips the case.
+- **Operator shut** only when every observation of the fault says
+  `link_cause=admin`. **Planned** only when a maintenance window covers the
+  device of every observation at its time (device-scoped and tenant-wide windows;
+  the same match the time-intelligence stamp uses).
+- **Not read yet:** the facts each rule asks (core or hub, the other path, a
+  second witness …). Every one of them stays an open question, so a case is
+  ranked by what it is and how wide, and the reason names what is not known.
+  Alert-born incidents (`DeviceUnreachable`, `SiteCollectionLost`) are not
+  listed yet.
+- `casepriority.RulesRev` is written with every level; a change to the rules
+  must bump it (a test pins `rules.go` to the revision).
+
 ## Still to build
 
-The core decides, the store keeps and the evaluator runs; nothing feeds it,
-shows or sends a priority yet. In order: wire the evaluator in shadow (open cases and
-alert-born incidents, the facts each rule asks), show it on every surface from one stored row,
+The core decides, the store keeps and the evaluator runs over open cases;
+nothing shows or sends a priority yet. In order: the facts each rule asks and
+alert-born incidents, show it on every surface from one stored row,
 administrator correction with history and audit, ticket priority for rules that
 choose it, "always for" rules, then suggestions learned from corrections.
 `lab-state/rca-v3-priority-design-2026-12-14.md` (owner workspace) has the full

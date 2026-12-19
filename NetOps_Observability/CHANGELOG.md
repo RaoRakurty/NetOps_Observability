@@ -174,6 +174,16 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
   automatic columns are written, and only on a change or every 15 minutes; caps of 500 subjects, 100 per tenant and
   45 s per tick are counted (`netops_case_priority_eval_*`). Not wired yet: nothing runs it.
 
+#### Incident priority: the evaluator runs over open cases (tracker 551 step 3, part 2)
+
+- The api's `case-priority` worker sets each open case's automatic priority every minute, in shadow (nothing shows or
+  sends it yet). Cases come from `corr_current` (open, unmerged, no fixtures, no time window); each is read in its own
+  tenant's scope, a platform case by id at the cross scope, and a case naming another tenant is refused.
+- Faults and recovery use the RCA report's grouping (`rca.FaultStates`, new): a fault counts as recovered only on its
+  own later recovery. Operator shut only when every observation says `link_cause=admin`; planned only under a
+  maintenance window for every observation's device. The rule questions are not read yet and stay open.
+- `casepriority.RulesRev` (`2026-12-19.1`) is written with every level; a test pins `rules.go` to it.
+
 #### Every reveal needs a reason (owner decision 14, 2026-12-14)
 
 - `POST /api/pipeline/processors/unseal` refuses a missing, blank or over-512-character `reason` with `400` before any

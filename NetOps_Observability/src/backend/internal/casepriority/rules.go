@@ -61,6 +61,11 @@ var titles = map[Class]string{
 	DeviceLoad: "high load on a device", DeviceRestarted: "the device restarted and answers again",
 }
 
+// RulesRev names this revision of the rules. It is written with every automatic
+// level, so a level can always be traced to the rules that set it. Bump it with
+// any change to this file; rules_rev_test.go pins the file to the revision.
+const RulesRev = "2026-12-19.1"
+
 // always returns the same outcome whatever the facts.
 func always(o outcome) rule { return func(func(Question) bool) outcome { return o } }
 

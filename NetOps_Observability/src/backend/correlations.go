@@ -34,6 +34,7 @@ import (
 	"netops/backend/internal/incidentfp"
 	"netops/backend/internal/metricval"
 	"netops/backend/internal/platformdb"
+	"netops/backend/internal/priorityeval"
 	"netops/backend/internal/rca"
 	"netops/backend/internal/rcaresolution"
 	"netops/backend/internal/signaltext"
@@ -1455,4 +1456,83 @@ func (s *server) aiSimilarIncidents(claims jwtClaims) func(context.Context, ai.P
 		}
 		return out, nil
 	}
+}
+
+// ---- incident priority: the case reads (tracker 551 step 3) ---------------------
+
+// priorityCaseReads are the reads the priority evaluator makes about open cases.
+// The listing names cases across tenants (like the ticketing sweeper); each case is
+// then read in its OWN tenant's scope. A platform-owned case (tenant_id "") is only
+// visible to the cross scope, so it is read there by id — the slice is keyed by the
+// case, and the later-recovery read names the owner's tenant in its own statement.
+func (s *server) priorityCaseReads() priorityeval.CaseReads {
+	return priorityeval.CaseReads{
+		OpenCases: s.priorityOpenCases,
+		Slice:     s.priorityCaseSlice,
+		Planned: func(ctx context.Context) func(string, string, time.Time) bool {
+			return s.timeIntelMaintenanceLookup(ctx)
+		},
+	}
+}
+
+// priorityOpenCases lists the open, unmerged cases. There is no time window: an
+// outage open for a day is still open. Chaos fixtures and debug-excluded cases are
+// left out, as everywhere else a case reaches people.
+func (s *server) priorityOpenCases(ctx context.Context, limit int) ([]priorityeval.OpenCase, error) {
+	sql := `
+SELECT toString(correlation_id) AS correlation_id,
+       tenant_id                AS tenant_id,
+       toString(version)        AS version,
+       toString(created_at)     AS created_at
+  FROM netops.corr_current FINAL
+ WHERE state = 'open'
+   AND merged_into IS NULL
+   AND chaos_fixture = ''
+   AND debug_excluded = 0
+ ORDER BY tenant_id ASC, correlation_id ASC
+ LIMIT ` + intToString(limit+1) + `
+ FORMAT JSON`
+	rows, err := s.chRowsScope(ctx, "__all__", sql)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]priorityeval.OpenCase, 0, len(rows))
+	for _, row := range rows {
+		id := asString(row["correlation_id"])
+		if !isUUIDToken(id) {
+			continue
+		}
+		out = append(out, priorityeval.OpenCase{
+			Tenant:  strings.ToLower(strings.TrimSpace(asString(row["tenant_id"]))),
+			ID:      id,
+			Version: asString(row["version"]) + "@" + asString(row["created_at"]),
+		})
+	}
+	return out, nil
+}
+
+// priorityCaseSlice reads one case's signals and the recoveries seen after its
+// window, in the case's own tenant. A meta row naming another tenant is refused.
+func (s *server) priorityCaseSlice(ctx context.Context, tenant, id string) ([]map[string]any, []map[string]any, error) {
+	scope := tenant
+	if tenant == "" {
+		scope = "__all__"
+	}
+	meta, sigRows, evRows, edgeRows, _, err := s.loadCorrSliceAtScope(ctx, scope, "", id, 0)
+	if err != nil {
+		return nil, nil, err
+	}
+	if got := strings.ToLower(strings.TrimSpace(asString(meta["tenant_id"]))); got != tenant {
+		return nil, nil, fmt.Errorf("case %s belongs to another tenant", id)
+	}
+	rca.MergeTimelineEvidence(sigRows, evRows, edgeRows, fmt.Sprintf("%v", meta["trigger_signal"]))
+	var later []map[string]any
+	if q, ok := rca.LaterRecoveryQuery(meta, sigRows, time.Now().UTC()); ok {
+		rows, err := s.chRowsScope(ctx, scope, q)
+		if err != nil {
+			return nil, nil, err // recovery unknown: the facts are unknown
+		}
+		later = rca.LaterRecoveries(rows)
+	}
+	return sigRows, later, nil
 }

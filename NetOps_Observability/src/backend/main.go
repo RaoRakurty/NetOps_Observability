@@ -131,6 +131,7 @@ import (
 	// PACKET-CAPTURE-BEGIN
 	"netops/backend/internal/pcap"
 	// PACKET-CAPTURE-END
+	"netops/backend/internal/casepriority"
 	"netops/backend/internal/featureflags"
 	"netops/backend/internal/irisaction"
 	"netops/backend/internal/iriscache"
@@ -145,6 +146,8 @@ import (
 	"netops/backend/internal/owner"
 	"netops/backend/internal/platformalert"
 	"netops/backend/internal/platformdb"
+	"netops/backend/internal/priorityeval"
+	"netops/backend/internal/prioritystore"
 	"netops/backend/internal/probercontrol"
 	"netops/backend/internal/protocoldiag"
 	"netops/backend/internal/quarantine"
@@ -724,6 +727,9 @@ type server struct {
 	// SiteCollectionLost can name a site whose every polled device went quiet,
 	// and answers that alert's owner (tracker 368, internal/sitecollect).
 	siteCollect *sitecollect.Publisher
+	// priorityEval sets each open case's automatic priority every minute
+	// (tracker 551 step 3, internal/priorityeval). Nil when it could not be built.
+	priorityEval *priorityeval.Evaluator
 	// devIdentityMetrics: netops_tenant_registry_* — the controller-derived
 	// registry rows of tracker 371 and the export ticks held back.
 	devIdentityMetrics *devidentity.Metrics
@@ -2045,6 +2051,9 @@ func newServer() *server {
 	// Tracker 368: the device→site membership SiteCollectionLost joins, and the
 	// snapshot that alert's owner is checked against.
 	srv.siteCollect = sitecollect.New(srv.siteMemberships, nil)
+	// Tracker 551 step 3: the automatic case priority. The rows it writes are not
+	// shown or sent anywhere yet.
+	srv.priorityEval = srv.newPriorityEvaluator()
 	// Alert summaries name a device by its hostname, never its internal id.
 	engine.DeviceNames = srv.alertDeviceNames
 	if st, err := alerts.NewNotifyStateStore(envOr("ALERT_NOTIFY_STATE_FILE", "/data/alert_notify_state.json")); err != nil {
@@ -2470,6 +2479,39 @@ func newAPIServer(addr string, handler http.Handler) *http.Server {
 		IdleTimeout:    durationOr("HTTP_IDLE_TIMEOUT", 120*time.Second),
 		MaxHeaderBytes: 1 << 20, // 1 MiB header cap (SR-012); default is also 1 MiB, set explicitly.
 	}
+}
+
+// newPriorityStore picks the incident-priority backend: RLS-scoped pg under
+// STORE_BACKEND=postgres, else the platform kv.
+func newPriorityStore() (prioritystore.Store, error) {
+	if ps, ok := platformdb.ActivePG(); ok {
+		return prioritystore.NewPGStore(ps.DB()), nil
+	}
+	return prioritystore.NewKVStore(prioritystore.KV{Load: platformdb.Load, Save: platformdb.Save, Key: "case_priority.json"})
+}
+
+// newPriorityEvaluator builds the case-priority evaluator over the open cases.
+// ClickHouse not configured, or a store that cannot be built: nil, logged.
+func (s *server) newPriorityEvaluator() *priorityeval.Evaluator {
+	if envOr("CLICKHOUSE_URL", "") == "" {
+		return nil
+	}
+	st, err := newPriorityStore()
+	if err != nil {
+		logWarn("priority", "case priority store not built — no automatic priority", map[string]any{"error": err.Error()})
+		return nil
+	}
+	cases, err := priorityeval.NewCases(s.priorityCaseReads(), 0)
+	if err != nil {
+		logWarn("priority", "case priority source not built — no automatic priority", map[string]any{"error": err.Error()})
+		return nil
+	}
+	ev, err := priorityeval.New(cases, cases, st, priorityeval.Config{RulesRev: casepriority.RulesRev})
+	if err != nil {
+		logWarn("priority", "case priority evaluator not built — no automatic priority", map[string]any{"error": err.Error()})
+		return nil
+	}
+	return ev
 }
 
 // newTicketingStore picks the backend: an RLS-scoped pg repository under
@@ -3175,6 +3217,9 @@ func Run() {
 	// corr_current projection drift repair (#101): detect + re-seed hot-read rows
 	// whose dual-write was lost. No-op when ClickHouse is not configured.
 	workers.start("corr-current-reconcile", func() { srv.corrCurrentReconcileLoop(ctx) })
+	if srv.priorityEval != nil {
+		workers.start("case-priority", func() { srv.priorityEval.Run(ctx, time.Minute) })
+	}
 	workers.start("site-collection-membership", func() {
 		srv.siteCollect.Run(ctx, time.Minute, func(err error) {
 			logWarn("sitecollect", "device-site membership not refreshed — SiteCollectionLost reads the previous snapshot", map[string]any{"error": err.Error()})
@@ -5355,6 +5400,11 @@ func (s *server) handlePromMetrics(w http.ResponseWriter, r *http.Request) {
 	}
 	// Tracker 368: device → site membership for SiteCollectionLost (rules.yaml).
 	s.siteCollect.WriteMetrics(w)
+	if s.priorityEval != nil {
+		if err := s.priorityEval.WriteMetrics(w); err != nil {
+			logWarn("priority", "case priority metrics not written", map[string]any{"error": err.Error()})
+		}
+	}
 	if s.nms != nil {
 		// Connector health (nms/health.go): on THIS scrape, never the
 		// /api/v1/import push, so an api death makes the series go stale
