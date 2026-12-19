@@ -862,29 +862,23 @@ var routeIsolationLedger = map[string]string{
 	"/api/cloud/providers": "globalRef",
 
 	// ── identity/admin, scoped to caller's tenant/org by the handler ──
-	"/api/audit": "adminScoped",
-	// SEC-021.1 posture: tenant admins get ONLY device lanes + own fleet count
-	// (scoped by principal); the full table + validator require the platform
-	// identity. Isolation test: transport_posture_isolation_test.go.
-	"/api/security/transport-posture": "adminScoped",
-	// The export enumerates every internal hop — platform identity only.
-	"/api/security/transport-posture/export": "platform",
-	"/api/users":                             "adminScoped",
-	"/api/users/":                            "adminScoped",
-	"/api/users/mfa-reset":                   "adminScoped",
-	"/api/tenants":                           "adminScoped",
-	"/api/tenants/":                          "adminScoped",
-	"/api/orgs":                              "adminScoped",
-	"/api/orgs/":                             "adminScoped",
-	"/api/bindings":                          "adminScoped",
-	"/api/bindings/":                         "adminScoped",
-	"/api/access/explain":                    "adminScoped",
-	"/api/security-settings":                 "adminScoped",
-	"/api/policy/catalog":                    "adminScoped",
-	"/api/policy/document":                   "adminScoped",
-	"/api/policy/documents":                  "adminScoped",
-	"/api/policy/effective":                  "adminScoped",
-	"/api/policy/validate":                   "adminScoped",
+	"/api/audit":             "adminScoped",
+	"/api/users":             "adminScoped",
+	"/api/users/":            "adminScoped",
+	"/api/users/mfa-reset":   "adminScoped",
+	"/api/tenants":           "adminScoped",
+	"/api/tenants/":          "adminScoped",
+	"/api/orgs":              "adminScoped",
+	"/api/orgs/":             "adminScoped",
+	"/api/bindings":          "adminScoped",
+	"/api/bindings/":         "adminScoped",
+	"/api/access/explain":    "adminScoped",
+	"/api/security-settings": "adminScoped",
+	"/api/policy/catalog":    "adminScoped",
+	"/api/policy/document":   "adminScoped",
+	"/api/policy/documents":  "adminScoped",
+	"/api/policy/effective":  "adminScoped",
+	"/api/policy/validate":   "adminScoped",
 
 	// ── platform-GLOBAL plumbing, platform-owner only ──
 	// AI entitlement per tenant is platform PACKAGING (which tenants get the

@@ -47,11 +47,12 @@ func liveSealing(t *testing.T) (*vault.Vault, sealing.CryptoProvider) {
 // A rule sealed through the live engine must be readable through the live
 // unseal path — the property the whole feature rests on.
 func TestSealedFieldsWiringRoundTrips(t *testing.T) {
+	keepLast := 4
 	_, provider := liveSealing(t)
 
 	r := processors.Rule{
 		ID: "p-1", TenantID: "acme", Lane: "applogs", Type: processors.TypeSeal,
-		Enabled: true, Field: "card", DataType: "card", KeepLast: 4, Order: 10,
+		Enabled: true, Field: "card", DataType: "card", KeepLast: &keepLast, Order: 10,
 	}
 	if err := r.Validate(); err != nil {
 		t.Fatalf("a seal rule must validate once the engine is installed: %v", err)

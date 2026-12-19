@@ -307,7 +307,8 @@ func (s *server) providerCandidates(claims jwtClaims) []providerCandidate {
 //   - a strict tenant (no_platform_key) with no key of its own gets NOTHING —
 //     fail closed to key-free mode rather than leak onto the platform key;
 //   - otherwise (and always for cross-tenant principals) the platform chain
-//     applies: per-provider env keys, then the UI-stored platform key.
+//     applies: the key saved in the UI, else — only when none is saved — the
+//     env break-glass keys (platformProviderKeys, owner rule 2026-12-07).
 //
 // The TIER only ever chooses which of one configuration's model names is used.
 // It cannot change the provider, cannot change the key, cannot add a provider
@@ -336,17 +337,10 @@ func (s *server) providerCandidatesForTier(claims jwtClaims, tier ai.ModelTier) 
 	if s.copilotCfg == nil {
 		return nil // no platform configuration wired: nothing to call
 	}
-	storedKey := s.copilotCfg.APIKey()
 	cfg := s.copilotCfg.Get()
 	var out []providerCandidate
-	for _, name := range copilotProviderChain() {
-		key := providerKey(name)
-		if key == "" && storedKey != "" && name == cfg.Provider {
-			key = storedKey
-		}
-		if key == "" {
-			continue
-		}
+	for _, pk := range platformProviderKeys(cfg, s.copilotCfg.APIKey()) {
+		name, key := pk.name, pk.key
 		// A per-tier (or single) model override applies only to the provider it
 		// was configured FOR: a model name is provider-specific, and riding the
 		// anthropic model into the openai fallback produces exactly the baffling

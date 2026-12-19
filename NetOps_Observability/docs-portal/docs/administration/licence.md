@@ -10,14 +10,14 @@ sidebar_position: 13
 
 A Correlix licence is one signed JSON file. Correlix verifies it offline, against a public key built into the product, so installing a licence needs no connection to Correlix and no activation server. A deployment with no licence file runs at the Community ceilings, which is a supported state rather than a fault.
 
-**Administration → Workspace → License** shows the licence in force and where you stand against every ceiling. A platform administrator also gets the controls that install or remove one.
+**Administration → Workspace → License** answers three questions: which licence is in force and until when, how much room is left, and what the licence includes. A platform administrator can also install, replace or remove the licence there.
 
 ## Before you begin
 
 - **Permission:** any administrator to read, platform administrator to install or remove. `GET /api/system/licence` calls `requireAdmin` and answers each caller in its own scope. A platform administrator receives the full licence. A tenant or organization administrator receives a projection of it: the tier, the entitled features, the same ceilings measured against that tenant's own usage, the expiry and grace state, and who manages the licence. The projection carries no customer name, no licence id, no support terms and no signing keys. `PUT` and `DELETE` call `requirePlatformAdmin`, so a tenant administrator reads the page and does not see the install controls. There is one licence file per installation and it covers every tenant on it.
 - Have the licence file Correlix issued you. It is a `.json` file of about one kilobyte.
 - To place the file by hand instead of uploading it, have shell access to the deployment host and write access to the api data volume.
-- To verify the file before installing it, have the `correlix-licence` command. Build it from the Correlix source tree with `go build -o correlix-licence ./src/backend/cmd/correlix-licence`. The installer bundle does not carry it.
+- To verify the file before installing it, have the `correlix-licence` command. The installer bundle carries it.
 
 ## Steps
 
@@ -38,14 +38,17 @@ for the full entitlement list.
 
 A trial is the same mechanism: a Team or Enterprise file with a short expiry date — 30 days from issue, 7 days of grace, marked as an evaluation licence so the page can say so. No card, and it works offline like any other licence.
 
-### Install the licence on the Licence page {#install-on-the-page}
+### Install the licence on the License page {#install-on-the-page}
 
 1. Open **Administration → Workspace → License**.
-2. Go to **Install a licence**.
-3. Select the file under **Licence file**, or paste the document into **Or paste the licence document**.
-4. Select **Install licence**.
+2. Select **Install license**. If a licence is already installed, the button reads **Replace license**.
+3. Choose the file, or paste its text. Nothing is installed yet. The dialog shows the edition, the customer and the expiry date the text names, marked **Not verified yet**.
+4. Read any warning: the licence has already expired, it expires before your current one, or it was issued to a different customer. A warning does not stop you.
+5. Select **Install license**.
 
-Correlix verifies the signature before it writes anything. A file it refuses never reaches the disk, so a bad upload cannot displace the licence already in force, and the tier you have keeps working. A refusal is shown in the platform's own words, unchanged, under **The platform refused that licence.**
+Keep a copy of the old file before you replace it. Correlix does not keep one.
+
+Correlix verifies the signature on this server before it writes anything, so no internet connection is needed and a refused file cannot displace the licence in force. A refusal reads **License refused. Nothing changed.** with the server's own reason. An expired licence with a valid signature is accepted, and the page then says that Community limits apply.
 
 Both outcomes are recorded in the audit log: an accepted install records the licence id, the customer, the tier, the expiry and the signing key id, and a refusal records the reason.
 
@@ -57,13 +60,13 @@ The licence lives at one path, and writing the file there has the same effect as
 install -m 0600 acme-networks.json data/api/licence.json
 ```
 
-Inside the api container that path is `/data/api/licence.json`. The page shows the path in force at the bottom of **Install a licence**, and `LICENCE_FILE` overrides it.
+Inside the api container that path is `/data/api/licence.json`. The install dialog shows the path in force, and `LICENCE_FILE` overrides it.
 
 Correlix re-reads the file within five seconds of a change, so a licence placed by hand takes effect without a restart. The boot log records the licence in force on every start.
 
-### Read the ceilings and the usage bars
+### Read the limits
 
-**Current usage** lists the seven ceilings the licence file carries. Read each row on three facts: the limit, whether anything enforces it, and whether Correlix measured the current value.
+**Limits** shows each limit the product enforces, with the number in use. The other limits in the file are counted on one line and listed under **License details**.
 
 | Ceiling | Community limit | Enforced |
 | --- | --- | --- |
@@ -75,11 +78,32 @@ Correlix re-reads the file within five seconds of a change, so a licence placed 
 | `skills` | 0 | No |
 | `provider_tokens_per_day` | 0 | No |
 
-**Carried, not enforced** is on a row whose limit nothing in the product gates on. The limit is in the licence file so that an issued file is complete and stays valid as the product grows, and the page labels it rather than drawing a bar that looks like a live gate. A row marked this way never refuses anything today.
+What a row says:
 
-**Not measured** is different from zero, and the page never collapses the two. A ceiling Correlix counted shows the count, including a genuine `0`. A ceiling Correlix did not count shows `not measured` and the reason, such as `not counted by this build` or `the BGP watchlist is not available`. Limits the license carries but nothing enforces today sit together in one table, under one note. Zero devices in use is a measurement. A blank is silence, and it is written as silence.
+| Text | Meaning |
+| --- | --- |
+| `118 of 250` | In use, and the limit. The bar changes colour at 80 %, 90 % and 100 % |
+| `84% used` | At or above 80 % |
+| **Limit reached · new devices will not be monitored** | A hard limit: Community, or after the grace period |
+| **12 devices not monitored** | Past a hard limit. **View devices** lists them |
+| **Limit reached · new devices are still monitored** | A soft limit: Team and Enterprise |
+| **12 over since … · all still monitored** | Past a soft limit. The devices can be listed on the row |
+| `118 in use · no limit` | The licence sets no limit, so there is no bar |
+| **Not measured: …** | Correlix did not count it, and says why. This is not a zero |
 
-An unlimited ceiling, written `-1` in the file, has no percentage. A bar drawn against no limit would be an invented number, so the row shows the count in use and the word unlimited.
+A limit that is not enforced is in the file so an issued licence stays complete. Nothing is blocked by it.
+
+### Read what your licence includes
+
+**What your license includes** lists the paid capabilities.
+
+| Text | Meaning |
+| --- | --- |
+| **Included** | The licence grants it |
+| **With Team**, **With Enterprise** | The lowest edition that has it |
+| **Add-on, or with Enterprise** | Can be bought on its own |
+| **View only** | The licence is past its grace period. What you already have stays readable |
+| **Not available yet** | This release does not have it, whatever the licence lists. Today: SCIM provisioning and findings export to SIEM |
 
 ### What the device ceiling counts
 
@@ -97,14 +121,10 @@ Consequences, each deliberate:
 When there are more devices than a **hard** limit allows (Community, or any licence past its grace period), Correlix collects from the **first N devices by the time it first saw them**. The rest stay in the inventory, marked **Over licence limit** with the reason, and are not polled. Nothing is refused and nothing is dropped:
 
 - the Devices page shows a banner — *12 devices are not monitored: license limit of 25 reached* — counting only the devices the reader's tenant owns;
-- the Licence page's usage bar counts every device (it reads 37 of 25), and the note beside it says how many are not collected from;
+- the License page reads 37 of 25 and **12 devices not monitored**, with a link to them;
 - `GET /api/devices/{id}/monitoring` says, per device, whether it is monitored, over the limit or without an address, and whether a collector for its telemetry is actually running.
 
 Deleting a monitored device, or installing a larger licence, starts collection on the next devices in line automatically. The first-seen order is stored, so a restart does not reshuffle it. A device that leaves the inventory and comes back joins the back of the line.
-
-### Read the over-ceiling list
-
-When usage exceeds an enforced ceiling, the row turns red and the ceiling appears in the over-ceiling list with the number that is over and the tier that covers it. Everything in that list is still present: Correlix deletes nothing and hides nothing. For devices, the ones past a hard limit are not collected from, as described above.
 
 A refusal at a ceiling (watched prefixes, tenants, licensed features — never a device) returns HTTP `402` and names the ceiling, the current value, the limit and the tier that raises it, so the console shows an upgrade card instead of an error. A `403` still means the caller lacks permission. The two answers stay distinct.
 
@@ -131,7 +151,7 @@ VERIFIED  acme-networks.json
     security_findings        security findings
 ```
 
-To verify without trusting the copy of the command you were given, pass the published public key. The **Verification** section of the Licence page shows the same key with a copy button, so a platform administrator can read it from the running deployment:
+To verify without trusting the copy of the command you were given, pass the published public key. **License details → Verify offline** shows the same key inside a ready command, with **Copy command** and **Download public key**:
 
 ```bash
 correlix-licence verify --pubkey <published public key> acme-networks.json
@@ -154,15 +174,26 @@ To read a file that will not verify, use `correlix-licence show`. It prints the 
 
 ### Remove a licence
 
-1. Go to **Install a licence** and select **Remove licence…**.
-2. Type the licence id shown in the confirmation box.
-3. Select **Remove licence**.
+1. Open **License details** and select **Remove license…**.
+2. Type the licence id shown in the dialog.
+3. Select **Remove license**.
 
-The deployment returns to the Community ceilings. No data is deleted and no collection stops. Anything over a Community ceiling stays where it is and is listed as over-ceiling.
+Community limits apply right away. Devices past the Community limit stop being monitored; they stay in the inventory, marked over the licence limit. No data is deleted.
 
 ## What you see
 
-The top of the page names the customer, the tier in force, the licence id, the expiry date, the grace period and the support entitlement, with a state chip beside the headline reading **Community**, **Valid · expires in N days**, **Evaluation licence · N days left**, **In grace · N days left** or **Past grace**. **Current usage** shows a bar for each measured, enforced ceiling and the honest label for every other row; a bar colours at 80 %, again at 90 %, and again once it is at or past the allowance, and a soft allowance is labelled *soft — recorded, not blocked* so nobody reads a full bar as a device that stopped. **Features** lists the seven commercial capabilities, whether this licence grants each one, and the lowest tier that includes it.
+The top of the page shows the edition, one state, who the licence was issued to, the expiry date with the days left, and the support level and contact. A sentence appears only when something needs attention.
+
+| State | When |
+| --- | --- |
+| **Free edition** | No licence is installed. Community limits apply |
+| **Active** | The licence is in force |
+| **Expiring soon** | 30 days or fewer left, or 7 for a trial |
+| **Grace period** | Expired, and everything keeps working until the date shown |
+| **Expired** | Past the grace period. Community limits apply and your data is kept |
+| **License refused** | The installed file cannot be used. The reason is shown unedited |
+
+A tenant administrator sees the same page read-only: the edition, the state, the expiry date, the limits with that tenant's own use beside them, and what is included. The customer name, support terms, licence id and keys are not sent to a tenant.
 
 Two gauges carry the same state into monitoring. `netops_licence_days_to_expiry` counts whole days and reports the sentinel `36500` when no licence is installed, so a deployment with nothing to expire cannot trip an expiry alert. `netops_licence_state{tier,degraded,in_grace}` reports `1` on the combination in force and `0` on the others, on every scrape.
 
@@ -172,26 +203,26 @@ Four more series carry usage: `netops_licence_ceiling{ceiling,unit}` (the limit;
 
 ## Usage
 
-The **Usage** section answers a different question from **Current usage** above it. That one says where you stand against your ceilings right now; this one says what the installation actually consumed over a period, and gives you a document you can check without trusting this page.
+**Usage report** shows what the installation used over a period, for a renewal. It is read only when you open it.
 
 Usage is recorded as its own data, kept apart from the licence on purpose: the licence says what you are allowed to do, and usage says what you used. Nothing in the product gates on a usage number — no device, query or permission depends on it — so a metering problem can lose you precision in a report and can never refuse anything.
 
-**Monitored devices are counted from the inventory**, never from recent traffic: a device collected from counts whether or not it answered in the last hour. A device that stopped responding during an incident still counts. The section leads with that line — *Monitoring: N / 25 Community monitored devices. Every device with an address counts, including devices found by discovery.*
+**Monitored devices are counted from the inventory**, never from recent traffic: a device collected from counts whether or not it answered in the last hour. A device that stopped responding during an incident still counts.
 
 Samples are taken hourly and rolled up by UTC day, so today's row grows through the day and the last hour may not be in it yet. The page says when the numbers were last recorded rather than implying they are live. Thirteen months of daily rows are kept.
 
-Meters are shown in two groups, and the split is the point:
+There are two kinds of meter. The dialog shows the first kind; the signed file carries both:
 
 - **Entitlement meters** are the numbers a renewal or a true-up conversation uses: unique and peak monitored devices, watched prefixes, tenant and organisation counts, and the retention windows you have configured.
 - **Diagnostic meters** are recorded because they are useful, not because anything is charged for them — metric samples and series, log and flow records accepted after your processors ran, experience checks, AI tokens, and the ratio of what left the pipeline to what entered it. **Telemetry you run yourself is not metered for money.** Correlix does not pay for your disks, network or compute.
 
-A meter this installation has no counter for reads **not measured — \<reason\>**, never a zero. A zero means we counted and found none; a blank means nobody counted, and the two are different facts.
+A meter this installation has no counter for reads **Not measured: \<reason\>**, never a zero. A zero means we counted and found none; a blank means nobody counted, and the two are different facts.
 
 A platform administrator also sees a **by tenant** breakdown, with the installation's own line named as such. That line counts every monitored device on the installation, including any that belong to no tenant, so the tenant lines below it can add up to less. A tenant administrator sees their own tenant only: no other tenant's numbers, no installation totals, no customer name and no licence id.
 
 ### Download a signed usage report
 
-Pick a period and select **Download signed usage report**. The file is JSON and carries:
+Pick a period and select **Download signed report**. The file is JSON and carries:
 
 - the **daily rows**, not just the totals, so the arithmetic can be redone by hand;
 - the **meter definitions**, so the document explains its own columns years later;
@@ -213,13 +244,13 @@ Four series carry the recorder's own health: `netops_metering_snapshot_timestamp
 
 ## What happens at expiry
 
-Correlix settled this on 5 September 2026, and the page states it on every visit.
+**License details → After expiry** states this in the product.
 
 | State | When | What changes |
 | --- | --- | --- |
 | Valid | Before the expiry date | Nothing |
 | In grace | After expiry, inside the grace period the licence file names | **Nothing at all.** The licensed tier, ceilings and capabilities are still in force. The page shows how many days are left and the `LicenceInGrace` alert warns |
-| Past grace | After the grace period ends | Creating and configuring paid capability is refused. Everything already here stays visible and exportable, everything over a ceiling is listed, and nothing is disabled or deleted. The licensed tier is remembered, so the page reports that a Team licence expired rather than pretending the deployment was always Community |
+| Past grace | After the grace period ends | Creating and configuring paid capability is refused. Everything already here stays visible and exportable, and nothing is deleted. Devices past the Community limit stop being monitored. The licensed tier is remembered, so the page reports that a Team licence expired rather than pretending the deployment was always Community |
 
 Licences are issued with **30 days of grace**; an evaluation licence is issued with **7**. The number is written into the file itself rather than assumed by the product, so a licence you were issued before this policy existed keeps exactly the terms it was issued with — a file that carries no `grace_days` value has no grace and moves straight from valid to past grace on its expiry date.
 
@@ -245,7 +276,7 @@ On a paid tier, when you are over a (soft) allowance the page lists the devices 
 
 ## Evaluation licences
 
-A trial is an ordinary signed licence with a short life: 30 days from issue, Team or Enterprise, 7 days of grace, no card and no phone-home. The page shows **Evaluation licence · N days left**. A trial grants exactly what its tier, ceilings and capabilities say — nothing about it is a reduced version of the product — and Community keeps working alongside it.
+A trial is an ordinary signed licence with a short life: 30 days from issue, Team or Enterprise, 7 days of grace, no card and no phone-home. The page shows the edition as **Team trial** or **Enterprise trial**, with the days left. A trial grants exactly what its tier, ceilings and capabilities say — nothing about it is a reduced version of the product — and Community keeps working alongside it.
 
 ## Going over the monitored-device allowance
 

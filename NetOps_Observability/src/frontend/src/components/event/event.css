@@ -50,14 +50,16 @@
 .evd-panel:focus { outline: none; }
 .evd-panel:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 @keyframes evd-slide { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
-/* SidePanel with its own header (Active Alerts, Incidents). */
-.evd-panel.sp-narrow { width: min(620px, 92vw); min-width: 0; }
-.sp-body { display: flex; flex-direction: column; gap: 14px; min-width: 0; font-size: 14px; }
-.sp-head { display: flex; align-items: flex-start; gap: 12px; }
-.sp-titles { flex: 1; min-width: 0; }
-.sp-title { font-size: 18px; font-weight: 600; margin: 0; overflow-wrap: anywhere; }
-.sp-sub { color: var(--fg-muted); font-size: 14px; margin-top: 2px; }
-.sp-close { font-size: 16px; line-height: 1; padding: 6px 8px; }
+/* A record's own parts (RecordDetail.tsx): triage forms, links, operator text. */
+.rec-forms { display: flex; flex-direction: column; gap: 10px; }
+.rec-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0; }
+.rec-form > input { flex: 0 1 420px; min-width: 0; font-size: 14px; }
+.rec-form > select { font-size: 14px; }
+.rec-what { margin: 0; }
+.rec-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.rec-links { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.rec-links a, .rec-link a { color: var(--accent); overflow-wrap: anywhere; }
+.rec-link { margin: 8px 0 0; }
 @media (max-width: 900px) {
   .evd-panel { width: 100vw; min-width: 0; padding: 14px 16px 24px; border-left: 0; }
 }
@@ -74,7 +76,7 @@
 .evd-mode-page .evd-head-tile { width: 64px; height: 64px; }
 .evd-head-main { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
 .evd-head-line { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; min-width: 0; }
-.evd-sev-pill {
+.evd-sev-pill { text-transform: capitalize;
   display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 8px;
   background: var(--tone-solid); color: var(--tone-on); font-weight: 700; font-size: 16px; line-height: 1.3; white-space: nowrap;
 }
@@ -147,6 +149,8 @@
 .evd-grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: stretch; }
 .evd-grid3:empty { display: none; }
 @container (max-width: 860px) { .evd-grid3 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* two columns, three cards: the last one takes the row rather than leaving a hole */
+@container (max-width: 860px) { .evd-grid3 > :last-child:nth-child(odd) { grid-column: 1 / -1; } }
 @container (max-width: 600px) { .evd-grid3 { grid-template-columns: minmax(0, 1fr); } }
 
 /* key/value rows: one grid per list, so every value in a card starts at the same x */

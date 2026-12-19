@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Correlix
+#
+# DataRulesNotApplied: the router refused a configuration and runs the old one.
+rule_files:
+  - /etc/prometheus/rules.yaml
+evaluation_interval: 1m
+tests:
+  # First refusal ever: the series does not exist before it.
+  - interval: 1m
+    input_series:
+      - series: 'vector_component_errors_total{instance="vector-router:9598",error_code="reload",error_type="configuration_failed",stage="processing"}'
+        values: '_x9 1x90'
+      - series: 'vector_component_errors_total{instance="vector-router:9598",error_code="failed_parsing",error_type="parser_failed",stage="processing"}'
+        values: '0+5x100'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: DataRulesNotApplied
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: DataRulesNotApplied
+        exp_alerts:
+          - exp_labels: { severity: critical, layer: ingest, instance: "vector-router:9598" }
+            exp_annotations:
+              summary: "vector-router:9598 refused its new configuration: saved processors are not being applied"
+              description: "The previous rules keep running. Find the refused component in the router's log (docker logs, 'Failed to completely load new configuration'), then fix or disable the processor it names on Administration, Data handling, Processors. The router loads the next good configuration by itself."
+      - eval_time: 80m
+        alertname: DataRulesNotApplied
+        exp_alerts: []

@@ -4,11 +4,12 @@
 against incoming telemetry **before it is stored**, plus a free Sensitive Data
 Scanner built on the same engine.
 
-- UI: **Administration ▸ Data Collection ▸ Pipeline Processors**
+- UI: **Administration ▸ Data handling ▸ Processors**
 - API: `/api/pipeline/processors` (`administration:admin`, tenant-scoped)
 - Code: `src/backend/processors/` (domain) · `src/backend/pipeline_processors.go`
   (HTTP + config writer) · `src/frontend/src/tabs/ProcessorsAdmin.tsx` (UI)
-- Migrations: 0032 (table) · 0033 (framework) · 0034 (type CHECK removal)
+- Migrations: 0032 (table) · 0033 (framework) · 0034 (type CHECK removal) ·
+  0089 (lane CHECK removal)
 
 ---
 
@@ -56,13 +57,13 @@ and `TestEveryRegisteredPluginCompilesAndEvaluates` pin that.
 | Field | Meaning |
 |---|---|
 | `name` | operator-facing label ("Redact customer emails") |
-| `lane` | `applogs` · `syslog` · `snmptrap` · `cloudlogs` · `flows` |
+| `lane` | `applogs` (platform owner only) · `syslog` · `snmptrap` · `cloudlogs` · `security` · `flows` |
 | `type` | the action (§4) |
 | `field` | target dot-path (`message`, `user.email`), or `*` = every string |
 | `keys` | field NAMES to redact (key-scoped actions) |
 | `pattern` / `pattern_kind` | `builtin` (managed rule id) · `literal` · `regex` |
 | `replacement` | token written by redact/mask/tag (default `***`) |
-| `keep_last` | mask tail length (default 4) |
+| `keep_last` | mask tail length (absent = 4, 0 = show nothing) |
 | `match` | optional guard (§5) |
 | `order` | execution priority, ascending |
 | `enabled` · `version` · `source` | lifecycle; `source` = `custom` \| `managed` |
@@ -117,29 +118,40 @@ work. Omitting the match applies the processor to every event in the lane.
 
 ## 6. Sensitive Data Scanner — the managed rules
 
-16 curated detectors ship free. They are **read-only and versioned**; a tenant
+27 curated detectors ship free. They are **read-only and versioned**; a tenant
 clones one to get an editable processor of their own. Cloning produces an
 ordinary processor that runs through the same engine — there is no second
 execution path.
 
 | Rule | Category | Catches | Scope |
 |---|---|---|---|
-| `email` | pii | `jsmith@corp.com` | content |
-| `ipv4` | pii | `10.70.245.12` | content |
-| `ipv6` | pii | `2001:db8::1` | content |
-| `mac` | pii | `AA:C1:AB:E2:57:01` | content |
-| `us_ssn` | pii | `123-45-6789` | content |
-| `phone_e164` | pii | `+1 415 555 0132` | content |
-| `credit_card` | financial | `4111 1111 1111 1111` | content (Luhn pending) |
-| `iban` | financial | `DE89370400440532013000` | content (mod-97 pending) |
-| `jwt` | secret | `eyJhbGci….eyJzdWI….sig` | content |
-| `aws_access_key` | secret | `AKIAIOSFODNN7EXAMPLE` | content |
-| `private_key` | secret | `-----BEGIN RSA PRIVATE KEY-----` | content |
-| `snmp_community` | secret | `community=public` | content |
-| `secret_in_text` | secret | `password=hunter2` in a message | content |
-| `password_field` | secret | fields **named** `password`, `api_key`, `token`, … | **key** |
-| `bearer_token` | auth | `Bearer sk-live-9f8e…` | content |
-| `basic_auth_url` | auth | `https://user:pass@host` | content |
+| `aws_access_key` | secret | AWS access key ids (AKIA/ASIA/AIDA/AROA prefixes). | content |
+| `basic_auth_url` | auth | user:password embedded in a URL (https://user:pass@host, postgres://user:pass@db). | content |
+| `bearer_token` | auth | Authorization headers: bearer, basic and token credentials. | content |
+| `credit_card` | financial | Payment card numbers from the major networks, grouped or not, checked with the Luhn digit. | content |
+| `date_of_birth` | pii | A date after a label such as DOB or date of birth. | content |
+| `device_secret` | secret | Passwords and keys in device configuration lines (enable secret, username password, TACACS and RADIUS keys, OSPF and BGP keys, SNMPv3 users). | content |
+| `diagnosis_code` | health | ICD-10 codes after a label such as ICD-10, diagnosis or Dx. | content |
+| `drivers_license` | pii | A license number after a label such as driver license. | content |
+| `email` | pii | Email addresses. | content |
+| `iban` | financial | International bank account numbers, grouped or not, checked with mod-97. | content |
+| `ipv4` | pii | IPv4 addresses, with or without a trailing port. SNMP object names and version numbers are left alone. | content |
+| `ipv6` | pii | Full and compressed IPv6 addresses. | content |
+| `jwt` | secret | JSON Web Tokens. | content |
+| `mac` | pii | MAC addresses, with colons, hyphens or Cisco dots. | content |
+| `medical_record` | health | Patient, record, provider and plan numbers after a label such as MRN, patient ID, NPI or member ID. | content |
+| `medicare_id` | health | US Medicare beneficiary identifiers (11 characters, with or without hyphens). | content |
+| `passport` | pii | A passport number after the word passport. | content |
+| `password_field` | secret | Fields named like a secret (password, api_key, token, authorization), whatever they hold. | **key** |
+| `patient_name` | health | A capitalized name after patient: or patient name. | content |
+| `personal_fields` | pii | Fields named like personal, health or bank data (ssn, date_of_birth, account_number, mrn), whatever they hold. | **key** |
+| `phone_e164` | pii | Phone numbers with a country code, or North American numbers written with separators. | content |
+| `private_key` | secret | PEM private keys, header and key material (RSA, EC, OPENSSH, PGP, PKCS#8). | content |
+| `secret_in_text` | secret | Secrets written in a message, such as password=hunter2 or api_key: abc123. | content |
+| `service_token` | secret | Tokens that name their issuer: GitHub, GitLab, Slack, Google, Stripe. | content |
+| `snmp_community` | secret | SNMP community strings in trap payloads and device configuration lines. | content |
+| `us_bank_account` | financial | Account and routing numbers after a label such as account number, acct or routing number. | content |
+| `us_ssn` | pii | US Social Security and taxpayer numbers: NNN-NN-NNNN anywhere, or nine digits after a label such as SSN. | content |
 
 ### Content scope vs key scope — the distinction that makes them work
 
@@ -159,9 +171,32 @@ nested `fields.mac` and the address in `host` — **never** in `message`. A
 detector pointed only at `message` finds nothing.
 
 The sweep **preserves pipeline-owned fields** (`tenant_id`, `tenant_seg`,
-`tenant_attribution`, `log_index_base`, `ts`, `ts_source`, `ts_invalid`,
-`timestamp`, `topic`) by saving and restoring them around the sweep, so a
-content rule can never rewrite tenancy, time or index routing.
+`tenant_attribution`, `tenant_registry`, `log_index_base`, `ts`, `ts_source`,
+`ts_invalid`, `timestamp`, `topic`, every `cx_*`) and the **device identity
+fields** (`identityFields` in `rule.go`: `host`, `hostname`, `device_id`,
+`source_ip`, …). An IP detector that rewrote `source_ip` would cut the event loose
+from its device and from every correlation with it. A rule that names such a field
+explicitly still applies.
+
+### How a detector decides (`detect.go`)
+
+A detector is one or more **variants**: a pattern, plus an optional **check** a
+candidate must pass (Luhn, mod-97, SSN area, IPv4 range, not-a-BGP-community).
+Two named groups carry meaning: `(?P<p>…)` is context that is kept ("SSN: "),
+`(?P<v>…)` is the value the check reads. Each check exists twice, in Go and in VRL,
+and the corpus (§11) runs both.
+
+### What a sweep costs
+
+A whole-event walk is the expensive part (about 80 µs). Each shipped detector
+therefore carries a **hint**: a cheap pattern matched first against the event's JSON
+text, built once per event and shared by the lane's rules. Only a record that could
+match is walked. `TestHintsNeverHideAMatch` proves the hint passes whenever the
+detector would find something, JSON escaping included. Measured on the 4-core lab
+host with `timberio/vector:0.40.0-alpine`: all 23 rules of case E6 over ordinary
+syslog cost about 0.1 ms per event, and a rule adds about 25 ms to a config load (it
+was 160 ms; the old per-field save and restore made VRL re-type the event each time).
+An operator's own `*` pattern has no hint and always walks: name a field for it.
 
 ## 7. Worked examples
 
@@ -188,8 +223,10 @@ after   message: "%SYS-6-…: admin [EMAIL] from 10.70.245.12"
 before  {"password": "hunter2", "headers": {"authorization": "Bearer x"}}
 after   {"password": "[REDACTED]", "headers": {"authorization": "[REDACTED]"}}
 ```
-Reaches one level into `fields`, `body`, `headers`, `attributes`, `labels`,
-`params` — the containers real telemetry nests payload under.
+Reaches any depth and any list, in any spelling (`api_key` = `apiKey` = `API-KEY`).
+VRL cannot walk keys recursively, so the names are matched in the event's JSON text,
+where every level looks the same. A secret whose value is an object nested more than
+three levels deep is the one shape it leaves alone.
 
 **C. Mask a card, keep the last four**
 
@@ -262,20 +299,37 @@ would be **dropped**. Nothing is stored and the pipeline is untouched.
 - **No free-form VRL.** Rules are structured. User input reaches the generated
   config only as an escaped string literal or a validated RE2 pattern.
 - **Custom regex is allowed** because both engines are RE2-family — linear time,
-  no backtracking — so catastrophic backtracking is structurally impossible. The
-  bar is compile-correctness, length (256) and capture-group count (9).
+  no backtracking. They do not accept the same spellings, though, and one refused
+  pattern makes Vector refuse the whole file, which holds **every** tenant's rules.
+  So the edge never sees the operator's spelling: `edgepattern.go` parses it and
+  writes it back from the syntax tree, pins `\b` to ASCII, refuses `\B`, and bounds
+  the compiled size. Length (256) and capture groups (9) are capped as before.
+- **A refused reload is an alert** (`DataRulesNotApplied`), and a stored rule that
+  no longer compiles is skipped alone and listed as **Not running**.
+- **Flow records have typed columns.** Text in a number makes ClickHouse refuse the
+  whole insert batch, so a rule that would do it is refused (`validateFlowTarget`).
 - **Protected fields** cannot be targeted, and sweeps restore them.
 - **Findings never carry the raw secret** (the detector interface returns a
   redacted sample).
 
 ## 11. Verification
 
-`processors/reallogs_test.go` is the acceptance suite. Its fixtures are **actual
-documents** captured from the running stack (`netops-syslog-*`,
-`netops-applogs-*`, `netops-snmptrap-*`) seeded with sensitive values. It asserts
-every managed rule removes its target and writes its token, every action behaves
-on a real document, every matcher fires and misses correctly, and a full ordered
-chain leaks nothing.
+**The corpus** (`processors/testdata/sensitive_corpus.json`) is the acceptance bar:
+one case per promise, each with the event that arrives, the rules a customer saved,
+and what may be stored. It covers personal, financial, health and secret data,
+look-alikes that must stay readable, every lane, every action, and the patterns the
+two engines used to read differently. It is read twice:
+
+- `edgecorpus_test.go` checks the **preview**, and renders every case's rules into
+  `sensitive_corpus.vector.yaml` (`UPDATE_EDGE_CORPUS=1 go test ./processors` after
+  a change);
+- `tests/test_sensitive_data_edge.py` runs that file in the **Vector image the
+  product ships** and checks what comes out of the stage the storage sinks read.
+
+Add the case first when a value is missed: a detector change without one is not done.
+
+`processors/reallogs_test.go` holds **actual documents** captured from the running
+stack, seeded with sensitive values.
 
 The generated config is additionally **boot-validated against the real Vector
 binary** (`scripts/preflight-configs.sh`, and by hand for every action). That
@@ -294,14 +348,13 @@ check has caught four production bugs unit tests could not:
 
 - **Correlation signals are not shaped.** Processors run in the router, the
   terminal writer for stored data. The correlation engine consumes the Kafka
-  topics *upstream*, so `corr_signals` derived from raw telemetry are unshaped.
-- **Checksum validation is declared, not implemented.** `credit_card` (Luhn) and
-  `iban` (mod-97) carry a `checksum` marker and report < 1.0 confidence through
-  the detector interface; the validator itself is future work. Regex-shape
-  matching is the current behavior, chosen deliberately: for a redactor a false
-  positive costs one masked string, a false negative leaks a card number.
-- **Key-scoped redaction reaches one level** into the known containers, not
-  arbitrary depth (VRL cannot express unbounded key recursion).
+  topics *upstream*, so a signal derived from raw telemetry can keep up to 240
+  characters of the message (tracker 549).
+- **Dead letters are not shaped.** A record the parsers could not read is indexed
+  as received, in the operator-only `netops-deadletter-*` (tracker 549).
+- **A hash is not secrecy for a short value.** It is unsalted so that it joins
+  across time; anyone who can enumerate the candidates (a phone number, an SSN) can
+  reverse it. The console says so next to the action.
 - **Metrics-only and probe lanes** never traverse a storage hook, so they are
   out of scope by construction.
 

@@ -226,6 +226,7 @@ func (s *server) handleStackHealth(w http.ResponseWriter, r *http.Request) {
 		"components":    results,
 		"subsystems":    subsystems,
 		"state_backend": state,
+		"encryption":    s.encryptionHealth(time.Now().UTC()),
 	}
 	// Appliance self-health guard state (disk watermark + search-store read-only
 	// blocks + last heal action) — a heal is an event the operator must SEE.

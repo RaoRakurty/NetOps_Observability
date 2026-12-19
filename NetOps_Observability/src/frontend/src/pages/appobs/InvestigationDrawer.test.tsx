@@ -66,6 +66,7 @@ describe("deriveVerify (pure)", () => {
     expect(deriveVerify({ states: { recovery: "not_observed" } }).kind).toBe("not_observable");
     expect(deriveVerify({ states: { recovery: "failed_validation" } }).kind).toBe("signal_present");
     expect(deriveVerify({ states: { recovery: "component_only" } }).kind).toBe("component_only");
+    expect(deriveVerify({ states: { recovery: "partial" } }).kind).toBe("component_only");
     expect(deriveVerify({ states: { recovery: "inferred" } }).kind).toBe("inferred");
     expect(deriveVerify(verifiedReport as any).kind).toBe("verified_clear");
   });

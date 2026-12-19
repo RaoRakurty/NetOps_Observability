@@ -2,15 +2,14 @@
 // Copyright 2026 Correlix
 
 // SidePanel — the right-hand detail panel the Logs redesign introduced, made
-// generic so Active Alerts and Incidents open their rows the same way (owner,
-// 2026-11-22). A modal dialog: focus moves into it, Tab stays inside it, Esc
+// generic so Active Alerts, Incidents and Problems open their rows the same way
+// (owner, 2026-11-22 and 2026-12-14). A modal dialog: focus moves into it, Tab stays inside it, Esc
 // closes it and focus returns to what opened it. Under 900px it is full screen
 // (the .evd-* styles).
 //
-// With `title`, the panel draws its own header (title, optional subtitle, a
-// close button); without it the children bring their own (EventDetailView).
+// The children bring their own header and close button (DetailHeader).
 
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import "./event.css";
 
@@ -19,26 +18,18 @@ const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), selec
 export default function SidePanel({
   onClose,
   children,
-  title,
-  subtitle,
   labelledBy,
   testId = "side-panel",
   overlayTestId = "side-panel-overlay",
-  narrow = false,
 }: {
   onClose: () => void;
   children: ReactNode;
-  title?: string;
-  subtitle?: string;
-  /** The id of the heading inside `children` that names the dialog (no `title`). */
-  labelledBy?: string;
+  /** The id of the heading inside `children` that names the dialog. */
+  labelledBy: string;
   testId?: string;
   overlayTestId?: string;
-  /** A record panel (an alert, an incident) rather than the wide event view. */
-  narrow?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  const ownTitleId = useId();
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
 
@@ -91,25 +82,14 @@ export default function SidePanel({
       <div className="evd-scrim" onClick={() => closeRef.current()} aria-hidden="true" />
       <div
         ref={ref}
-        className={narrow ? "evd-panel sp-narrow" : "evd-panel"}
+        className="evd-panel"
         role="dialog"
         aria-modal="true"
-        aria-labelledby={title ? ownTitleId : labelledBy}
+        aria-labelledby={labelledBy}
         tabIndex={-1}
         data-testid={testId}
       >
-        {title ? (
-          <div className="sp-body">
-            <div className="sp-head">
-              <div className="sp-titles">
-                <h2 id={ownTitleId} className="sp-title">{title}</h2>
-                {subtitle && <div className="sp-sub">{subtitle}</div>}
-              </div>
-              <button type="button" className="btn-ghost sp-close" aria-label="Close" onClick={() => closeRef.current()}>✕</button>
-            </div>
-            {children}
-          </div>
-        ) : children}
+        {children}
       </div>
     </div>,
     document.body,

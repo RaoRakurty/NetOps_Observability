@@ -542,3 +542,21 @@ func TestTheAIAddOnIsIncludedOnlyInEnterprise(t *testing.T) {
 		}
 	}
 }
+
+// A capability with no code behind it is named, never offered as working: the
+// licence page ticks only what Available reports.
+func TestUnbuiltFeaturesAreNotAvailable(t *testing.T) {
+	want := map[entitlement.Feature]bool{entitlement.FeatureSIEMExport: false, entitlement.FeatureSCIM: false}
+	for _, f := range entitlement.Features() {
+		expect, listed := want[f]
+		if !listed {
+			expect = true
+		}
+		if entitlement.Available(f) != expect {
+			t.Errorf("Available(%s) = %v, want %v", f, entitlement.Available(f), expect)
+		}
+	}
+	if entitlement.Available("no_such_feature") {
+		t.Error("a name outside the vocabulary must not be available")
+	}
+}

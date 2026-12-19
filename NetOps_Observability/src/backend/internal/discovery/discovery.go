@@ -76,8 +76,19 @@ type DiscoveryAggregator struct {
 	// INJECTED rather than called through the package (§2: no hidden coupling,
 	// §5: external dependencies behind a seam). Nil means the real one, so no
 	// caller has to wire it; a test supplies its own and the enrichment path
-	// becomes testable without an SNMP agent.
-	detectVendor func(ctx context.Context, addr, community string) (vendor, sysDescr string)
+	// becomes testable without an SNMP agent. It takes the device's full poll
+	// TARGET, credential included, so the read speaks v2c or v3 with the
+	// device's own SNMP profile exactly as the pollers do.
+	detectVendor func(ctx context.Context, t collectors.Target) (vendor, sysDescr string)
+	// snmpTarget resolves a device's SNMP poll target — its credential from the
+	// SNMP profiles (credential_ref or the sentinel's learned override, both
+	// tenant-checked) — INJECTED so this package never reaches into the
+	// credential store (§2, §5). main wires the very resolver the poller pool
+	// uses (snmpcred.TargetFor), so the vendor read can never disagree with the
+	// poller about which credential a device answers. Nil = no store wired: a
+	// target with no credential, which falls back exactly as the poller does
+	// (SNMP_COMMUNITY, then "public").
+	snmpTarget func(dev models.Device) collectors.Target
 	// osProbeAt is when each device was last PROBED (whatever the outcome),
 	// keyed by device id — the cool-down that stops an unanswerable fleet from
 	// turning the two-minute enrichment tick into a permanent dial storm. It
@@ -180,11 +191,7 @@ func (a *DiscoveryAggregator) RestoreForTest() {
 // signal (LibreNMS/Observium all lead with it). Devices whose source
 // already supplies a vendor (Netbox, static YAML) are left untouched.
 func (a *DiscoveryAggregator) vendorLoop(ctx context.Context) {
-	community := os.Getenv("SNMP_COMMUNITY")
-	if community == "" {
-		community = "public"
-	}
-	a.enrichVendors(ctx, community)
+	a.enrichVendors(ctx)
 	t := time.NewTicker(2 * time.Minute)
 	defer t.Stop()
 	for {
@@ -192,15 +199,40 @@ func (a *DiscoveryAggregator) vendorLoop(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-t.C:
-			a.enrichVendors(ctx, community)
+			a.enrichVendors(ctx)
 		}
 	}
 }
 
-func (a *DiscoveryAggregator) enrichVendors(ctx context.Context, community string) {
+// SetSNMPTargetResolver injects the per-device SNMP target resolver the vendor
+// detection pass dials with (see the snmpTarget field). It is consulted per
+// device on every pass, so a profile an operator binds or edits in the UI is
+// followed without a restart.
+func (a *DiscoveryAggregator) SetSNMPTargetResolver(resolve func(dev models.Device) collectors.Target) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.snmpTarget = resolve
+}
+
+// vendorTargetFor builds the target the vendor read dials for dev. The address
+// is always the inventory row's own, whatever the resolver returns.
+func vendorTargetFor(resolve func(dev models.Device) collectors.Target, dev models.Device) collectors.Target {
+	if resolve == nil {
+		return collectors.Target{ID: dev.ID, Name: dev.Name, Address: dev.Address, TenantID: dev.TenantID}
+	}
+	t := resolve(dev)
+	t.Address = dev.Address
+	return t
+}
+
+func (a *DiscoveryAggregator) enrichVendors(ctx context.Context) {
 	// Snapshot the devices still needing detection (don't hold the lock during
-	// the SNMP round-trips).
-	type todo struct{ id, addr string }
+	// the SNMP round-trips). The whole row is kept: its id, tenant and
+	// credential_ref are what the SNMP credential resolves from.
+	type todo struct {
+		id  string
+		dev models.Device
+	}
 	a.mu.RLock()
 	var pending []todo
 	for id, d := range a.cache {
@@ -210,17 +242,18 @@ func (a *DiscoveryAggregator) enrichVendors(ctx context.Context, community strin
 		if _, done := a.detected[id]; done {
 			continue
 		}
-		pending = append(pending, todo{id, d.Address})
+		pending = append(pending, todo{id, d})
 	}
 	detect := a.detectVendor
+	resolve := a.snmpTarget
 	a.mu.RUnlock()
 	if detect == nil {
-		detect = collectors.DetectVendor
+		detect = collectors.DetectVendorTarget
 	}
 
 	for _, p := range pending {
 		dctx, cancel := context.WithTimeout(ctx, 4*time.Second)
-		vendor, descr := detect(dctx, p.addr, community)
+		vendor, descr := detect(dctx, vendorTargetFor(resolve, p.dev))
 		cancel()
 		if vendor == "" {
 			continue // leave it for a later cycle (negative result not cached)

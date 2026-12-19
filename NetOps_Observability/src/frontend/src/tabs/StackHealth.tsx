@@ -17,6 +17,7 @@ import {
   type FlowSourceRow,
 } from "./stackCollection";
 import { PageHeader } from "../components/kit";
+import EncryptionCard from "../components/health/EncryptionCard";
 import StorageFootprint from "../components/StorageFootprint";
 // Stack Health — the platform's OWN infrastructure monitoring: the data
 // backends, event bus, state stores and visualization that make up the stack
@@ -131,6 +132,8 @@ export function readStackHealth(raw: unknown): StackHealthData | null {
     down: num(r.down),
     components,
     subsystems: r.subsystems && typeof r.subsystems === "object" ? (r.subsystems as Record<string, unknown>) : {},
+    // Checked by the card itself (encryption.model readEncryption).
+    encryption: r.encryption as StackHealthData["encryption"],
   };
 }
 
@@ -389,6 +392,7 @@ export default function StackHealth() {
         )}
       </div>
 
+      {data && <EncryptionCard raw={data.encryption} now={Date.now()} />}
       <CollectionSection />
       {/* Bytes on disk, measured — moved here from Data Protection (2026-12-09,
           owner decision D2): capacity, not recovery. */}

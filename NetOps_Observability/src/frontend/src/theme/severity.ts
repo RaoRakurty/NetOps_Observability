@@ -25,6 +25,8 @@ const WORDS: Record<string, SeverityKey> = {
   ok: "ok", up: "ok", success: "ok", resolved: "ok", healthy: "ok",
   // Alarm vocabularies (X.733 / NETCONF notification severities) and lifecycle words.
   major: "error", minor: "warning", indeterminate: "info",
+  // Incident and finding vocabularies.
+  high: "error", medium: "warning", low: "notice",
   clear: "ok", cleared: "ok", recovered: "ok", normal: "ok",
 };
 

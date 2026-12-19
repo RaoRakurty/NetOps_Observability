@@ -85,13 +85,21 @@ type TeamsConfig struct {
 // SNSConfig is the Amazon SNS channel (SMS to E.164 numbers and/or publish to a
 // topic ARN).
 //
-// CREDENTIALS ARE NOT PART OF THIS STRUCT, deliberately (CLAUDE.md §8): the AWS
-// access key / secret key stay in the process environment (AWS_ACCESS_KEY_ID /
-// AWS_SECRET_ACCESS_KEY, or whatever the deployment's secret injector puts
-// there) and are passed to BuildSNSChannel by the caller — exactly the way
-// BuildPagerDutyChannel takes the trusted deployment identity. Nothing here is
-// ever persisted to the config file, so the admin surface can only reference
-// the credential ("credentials_set: true"), never read, write or leak it.
+// CREDENTIALS (owner rule 2026-12-07: a customer never puts a key in .env).
+// The AWS access key ID, secret access key and optional session token are
+// entered in the product (Platform → Notifications → Amazon SNS). They are
+// plaintext in this struct IN MEMORY ONLY:
+//
+//   - at rest they are sealed with the platform vault (mapNotify, field-ids
+//     notify.sns.*), and the admin PUT REFUSES to store them while sealing is
+//     dormant, so they never reach disk in the clear;
+//   - they are write-only: the API reports access_key_set / secret_key_set /
+//     session_token_set booleans and never a value (publicSNS);
+//   - the process environment (AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY /
+//     AWS_SESSION_TOKEN) is consulted ONLY when no key pair has been saved — a
+//     hidden support break-glass, never the documented path. Those env names
+//     are shared with the cloud-connector broker identity (cloudconn), which
+//     reads them itself and is untouched by anything here.
 type SNSConfig struct {
 	Enabled  bool   `json:"enabled"`
 	TopicARN string `json:"topic_arn"`
@@ -111,6 +119,40 @@ type SNSConfig struct {
 	// "platform". The env MIGRATION also seeds "all" so an existing
 	// FEATURE_SNS_NOTIFICATIONS deployment keeps the behavior it has today.
 	Scope string `json:"scope,omitempty"`
+
+	// AccessKeyID / SecretAccessKey / SessionToken are the saved AWS
+	// credential: write-only, sealed at rest (see the type comment). A PUT that
+	// omits all three keeps the stored ones; a key pair is always replaced as a
+	// pair (ValidateSNSCredentialInput).
+	AccessKeyID     string `json:"access_key_id,omitempty"`     // write-only
+	SecretAccessKey string `json:"secret_access_key,omitempty"` // write-only
+	SessionToken    string `json:"session_token,omitempty"`     // write-only (temporary credentials only)
+}
+
+// AWSCredentials is the credential the SNS sender signs with. It has no JSON
+// tags on purpose: it is never serialized, and no API returns it.
+type AWSCredentials struct {
+	AccessKeyID     string
+	SecretAccessKey string
+	SessionToken    string
+}
+
+// Usable reports whether both halves of the key pair are present. A partial
+// credential is never usable: signing with a blank half only produces a request
+// AWS rejects, after the alert is already lost.
+func (c AWSCredentials) Usable() bool {
+	return c.AccessKeyID != "" && c.SecretAccessKey != ""
+}
+
+// StoredCredentials returns the key pair saved in the product (possibly empty).
+func (c SNSConfig) StoredCredentials() AWSCredentials {
+	return AWSCredentials{AccessKeyID: c.AccessKeyID, SecretAccessKey: c.SecretAccessKey, SessionToken: c.SessionToken}
+}
+
+// HasCredentialInput reports whether a PUT body carries any credential field.
+func (c SNSConfig) HasCredentialInput() bool {
+	return strings.TrimSpace(c.AccessKeyID) != "" || strings.TrimSpace(c.SecretAccessKey) != "" ||
+		strings.TrimSpace(c.SessionToken) != ""
 }
 
 type ChannelConfig struct {
@@ -255,14 +297,17 @@ func BuildTeamsChannel(c TeamsConfig) Channel {
 }
 
 // BuildSNSChannel constructs the severity-gated (and optionally platform-scoped)
-// SNS channel. accessKey/secretKey come from the TRUSTED process environment,
-// never from the stored config — see SNSConfig's doc comment.
-func BuildSNSChannel(c SNSConfig, accessKey, secretKey string) Channel {
+// SNS channel. cred is resolved by the caller — the key pair saved in the
+// product first, the hidden environment break-glass only when none is saved
+// (see SNSConfig's doc comment).
+func BuildSNSChannel(c SNSConfig, cred AWSCredentials) Channel {
 	region := strings.TrimSpace(c.Region)
 	if region == "" {
 		region = SNSRegionFromARN(c.TopicARN)
 	}
-	ch := NewSeverityGate(NewSNS(accessKey, secretKey, region, c.PhoneNumbers, c.TopicARN), c.MinSeverity)
+	sn := NewSNS(cred.AccessKeyID, cred.SecretAccessKey, region, c.PhoneNumbers, c.TopicARN).
+		WithSessionToken(cred.SessionToken)
+	ch := NewSeverityGate(sn, c.MinSeverity)
 	if NormalizeSNSScope(c.Scope) == "platform" {
 		return NewPlatformScopeFilter(ch)
 	}
@@ -409,6 +454,58 @@ func ValidateSNSConfig(c SNSConfig) error {
 	case "", "all", "platform":
 	default:
 		return errors.New("scope must be \"all\" or \"platform\"")
+	}
+	return nil
+}
+
+// awsAccessKeyIDRe is the AWS access key ID grammar: upper-case letters and
+// digits (AKIA… long-term, ASIA… temporary). Strict because the value is
+// interpolated into the SigV4 Authorization header.
+var awsAccessKeyIDRe = regexp.MustCompile(`^[A-Z0-9]{16,128}$`)
+
+// Bounds for the opaque halves of the credential. A secret access key is 40
+// characters today and a session token a few hundred bytes to ~2 KB. The caps
+// are generous on purpose: they bound the stored blob (§9), they do not guess
+// AWS's next format.
+const (
+	awsSecretKeyMinLen    = 16
+	awsSecretKeyMaxLen    = 256
+	awsSessionTokenMaxLen = 8192
+)
+
+// awsHeaderSafe reports whether v is visible ASCII with no space. The session
+// token is sent verbatim in an HTTP header, so CR/LF or any control character
+// would be a header-injection vector; the secret is held to the same bar.
+func awsHeaderSafe(v string) bool {
+	for i := 0; i < len(v); i++ {
+		if v[i] < 0x21 || v[i] > 0x7e {
+			return false
+		}
+	}
+	return true
+}
+
+// ValidateSNSCredentialInput checks the credential half of an SNS PUT. All three
+// empty means "keep what is stored" and is valid. Otherwise the access key ID
+// and the secret access key must BOTH be present: a pair is replaced as a pair,
+// and a session token belongs to one specific temporary pair, so it is never
+// accepted on its own. No error message echoes a value.
+func ValidateSNSCredentialInput(accessKeyID, secretAccessKey, sessionToken string) error {
+	ak, sk, tok := strings.TrimSpace(accessKeyID), strings.TrimSpace(secretAccessKey), strings.TrimSpace(sessionToken)
+	if ak == "" && sk == "" && tok == "" {
+		return nil
+	}
+	if ak == "" || sk == "" {
+		return errors.New("enter both the AWS access key ID and the secret access key — they are replaced together")
+	}
+	if !awsAccessKeyIDRe.MatchString(ak) {
+		return errors.New("the AWS access key ID must be 16 to 128 upper-case letters and digits (it starts with AKIA or ASIA)")
+	}
+	if len(sk) < awsSecretKeyMinLen || len(sk) > awsSecretKeyMaxLen || !awsHeaderSafe(sk) {
+		return fmt.Errorf("the AWS secret access key must be %d to %d visible characters with no spaces", awsSecretKeyMinLen, awsSecretKeyMaxLen)
+	}
+	if tok != "" && (len(tok) > awsSessionTokenMaxLen || !awsHeaderSafe(tok)) {
+		return fmt.Errorf("the AWS session token must be at most %d visible characters with no spaces", awsSessionTokenMaxLen)
 	}
 	return nil
 }

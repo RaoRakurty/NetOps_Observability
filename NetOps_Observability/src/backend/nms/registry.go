@@ -46,8 +46,19 @@ func NewRegistry() *Registry {
 	reg("prime", PrimeAuth{}, primePoller(), nil, PrimeTransformer{})
 	reg("versa_director", VersaAuth{}, versaPoller(), nil, VersaDirectorTransformer{})
 	reg("versa_concerto", VersaAuth{}, versaPoller(), nil, VersaConcertoTransformer{})
+	// unifi: device-level health from a UniFi Network controller — the
+	// per-tenant successor of the env-driven collectors/unifi.go.
+	reg("unifi", UniFiAuth{}, unifiPoller(), nil, UniFiTransformer{})
 	reg("generic", GenericAuth{}, genericPoller(), GenericWebhook{}, GenericTransformer{})
 	return r
+}
+
+// Remove withdraws a vendor's connector (a connector type whose feature switch
+// is off). Call it before the runtime runs: the registry is not locked. A
+// stored integration of a removed vendor is then listed but never polled — its
+// poll records "unknown vendor" — and the catalog no longer offers it.
+func (r *Registry) Remove(vendor string) {
+	delete(r.connectors, vendor)
 }
 
 // Get returns the connector for a vendor.

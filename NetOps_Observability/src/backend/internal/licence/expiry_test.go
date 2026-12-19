@@ -212,7 +212,7 @@ func TestPostGraceFallsBackButKeepsReads(t *testing.T) {
 	}
 	// The reason is what an operator reads at 2am: it must say what did NOT
 	// happen, not only what did.
-	for _, want := range []string{"expired", "visible and exportable", "nothing has been disabled or deleted"} {
+	for _, want := range []string{"expired", "visible and exportable", "nothing has been deleted", "not collected from"} {
 		if !strings.Contains(st.Reason, want) {
 			t.Fatalf("the reason must contain %q: %q", want, st.Reason)
 		}

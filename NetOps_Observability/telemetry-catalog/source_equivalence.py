@@ -78,6 +78,7 @@ CONNECTOR_FILES: dict[str, tuple[str, ...]] = {
     "versa_director": ("versa.go", "canonical_alarm_kinds.go"),
     "versa_concerto": ("versa.go", "canonical_alarm_kinds.go"),
     "catalyst_9800": ("catalyst9800.go",),
+    "unifi": ("unifi.go",),
     "generic": ("generic.go",),
 }
 _MAP_VALUE_KIND = re.compile(r':\s*"((?:controller|wireless|device)_[a-z_]+)"')

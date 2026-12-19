@@ -28,12 +28,21 @@ func TestConfigSecretsRoundTrip(t *testing.T) {
 	notif.Ntfy.Token = "ntfy-tok"
 	notif.Slack.WebhookURL = "https://hooks.slack.com/services/SECRET"
 	notif.PagerDuty.RoutingKey = "pd-routing"
+	notif.SNS.AccessKeyID = "sns-access-key-id"
+	notif.SNS.SecretAccessKey = "sns-secret-access-key"
+	notif.SNS.SessionToken = "sns-session-token"
 	sealed, err := mapNotify(notif, sealFn(v))
 	if err != nil {
 		t.Fatalf("seal notify: %v", err)
 	}
 	if sealed.SMTP.Pass == notif.SMTP.Pass || !strings.HasPrefix(sealed.Slack.WebhookURL, vault.VersionPrefix) {
 		t.Fatalf("notify secrets not encrypted: %+v", sealed)
+	}
+	for name, v := range map[string]string{"sns access key id": sealed.SNS.AccessKeyID,
+		"sns secret": sealed.SNS.SecretAccessKey, "sns session token": sealed.SNS.SessionToken} {
+		if !strings.HasPrefix(v, vault.VersionPrefix) {
+			t.Fatalf("%s not sealed", name)
+		}
 	}
 	opened, err := mapNotify(sealed, openFn(v))
 	if err != nil || opened != notif {

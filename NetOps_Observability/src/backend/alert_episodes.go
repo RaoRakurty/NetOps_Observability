@@ -283,7 +283,15 @@ func (s *server) handleAlertEpisodes(w http.ResponseWriter, r *http.Request) {
 		q.Limit = n
 	}
 	eps, total, truncated := s.alertEpisodes.List(s.episodeScope(claims), q)
+	var actors []string
+	for i := range eps {
+		actors = append(actors, eps[i].AcknowledgedBy, eps[i].AssignedBy, eps[i].MutedBy, eps[i].SnoozedBy)
+		for _, n := range eps[i].Notes {
+			actors = append(actors, n.By)
+		}
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
+		"people":               s.actorNames(r, claims, actors),
 		"episodes":             eps,
 		"total":                total,
 		"truncated":            truncated,
@@ -291,6 +299,28 @@ func (s *server) handleAlertEpisodes(w http.ResponseWriter, r *http.Request) {
 		"flap_flips":           s.alertEpisodes.FlapFlips(),
 		"flap_window_seconds":  int(s.alertEpisodes.FlapWindow().Seconds()),
 	})
+}
+
+// actorNames maps the account ids a record carries ("who did it") to the names
+// this caller may read, so a page never has to print an opaque id. It applies
+// the two rules the security notifications already do: the username gate (a
+// role without it learns only its own name) and the caller's own tenant scope
+// (secNotifyActorName). An id that is missing here reads as "a team member".
+func (s *server) actorNames(r *http.Request, claims jwtClaims, ids []string) map[string]string {
+	names := map[string]string{}
+	all := s.canSeeUsernames(claims)
+	for _, id := range ids {
+		if id == "" || (!all && id != claims.Sub) {
+			continue
+		}
+		if _, done := names[id]; done {
+			continue
+		}
+		if n := s.secNotifyActorName(r, id); n != "" {
+			names[id] = n
+		}
+	}
+	return names
 }
 
 // assigneePattern bounds an assignee handle: local usernames or email-shaped
@@ -453,7 +483,10 @@ func (s *server) handleAlertEpisodeAction(w http.ResponseWriter, r *http.Request
 		return
 	}
 	s.recordEpisodeTriage(r, claims, ep, detail)
-	writeJSON(w, http.StatusOK, ep)
+	writeJSON(w, http.StatusOK, struct {
+		AlertEpisode
+		People map[string]string `json:"people"`
+	}{ep, s.actorNames(r, claims, []string{actor})})
 }
 
 // recordEpisodeTriage writes the triage action into the immutable audit trail

@@ -71,7 +71,7 @@ func sealRule(t *testing.T, mutate func(*Rule)) Rule {
 	t.Helper()
 	r := Rule{
 		ID: "p-seal", Name: "Seal card numbers", TenantID: "acme", Lane: "applogs",
-		Type: TypeSeal, Enabled: true, Field: "card", DataType: "card", KeepLast: 4, Order: 10,
+		Type: TypeSeal, Enabled: true, Field: "card", DataType: "card", KeepLast: keep(4), Order: 10,
 	}
 	if mutate != nil {
 		mutate(&r)
