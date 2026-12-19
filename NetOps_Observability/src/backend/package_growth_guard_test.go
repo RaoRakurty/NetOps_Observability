@@ -464,7 +464,9 @@ import (
 //	                  writes; the guarded wireless remediation framework is gone).
 //	2026-12-09: 207 → 206 — the query-language endpoint's handler file deleted
 //	                  (owner: API users keep REST + OpenAPI + API keys).
-const rootPackageCeiling = 206
+//	2026-12-19: 206 → 204 — snmp_profiles.go and snmp_profiles_seed.go deleted
+//	                  (the SNMP metric library saved to a file the poller never read).
+const rootPackageCeiling = 204
 
 func TestFlatPackageMainDoesNotGrow(t *testing.T) {
 	entries, err := os.ReadDir(".")
