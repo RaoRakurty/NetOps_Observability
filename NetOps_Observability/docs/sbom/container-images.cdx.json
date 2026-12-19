@@ -4,7 +4,7 @@
   "serialNumber": "urn:uuid:042eb984-016b-5a81-9eee-44de1f2a52cc",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-10T03:23:26+00:00",
+    "timestamp": "2026-12-19T09:15:24+00:00",
     "tools": {
       "components": [
         {
@@ -16,9 +16,9 @@
     },
     "component": {
       "type": "application",
-      "bom-ref": "correlix@2026.12.10-g41df8625#container-images",
+      "bom-ref": "correlix@2026.12.19-gfed5e3bd#container-images",
       "name": "correlix",
-      "version": "2026.12.10-g41df8625",
+      "version": "2026.12.19-gfed5e3bd",
       "description": "Correlix \u2014 container-images dependency inventory"
     },
     "properties": [
