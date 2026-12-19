@@ -1,0 +1,102 @@
+# Incident priority (RCA v3, R4 and R10)
+
+Owner decision 2026-12-14: Correlix decides how urgent a network problem is, the
+way a network engineer would, and an administrator can correct it. This page is
+the rule set as built. The code is `src/backend/internal/casepriority`; its tests
+pin every row below.
+
+## The scale
+
+| Level | Meaning | ServiceNow impact/urgency |
+|---|---|---|
+| P1 | Service is lost for a site or wider. Work it now. | 1/1 |
+| P2 | Part of a site is lost, or a hub, core or data center lost its protection. | 2/1 |
+| P3 | Degraded, or an ordinary site lost its protection. Fix today. | 2/2 |
+| P4 | Minor, recovered or planned. | 3/2 |
+| Not assessed | No rule covers the event. Never a silent P4. | – |
+
+Priority is service state by width:
+
+| | Wide (hub, DC, core, 3+ sites) | Site | Part of a site |
+|---|---|---|---|
+| Lost | P1 | P1 | P2 |
+| Unprotected (last path left) | P2 | P3 | P3 |
+| Degraded | P2 | P3 | P4 |
+| Recovered | P4 | P4 | P4 |
+
+Some classes set their own level where the matrix would mislead: losing every
+controller connection is P2 (the edge forwards on its last routes until they
+expire), and losing them at three or more sites is P1.
+
+## What is not an input
+
+- **The RCA verdict.** A site that is cut off is P1 whether its cause is
+  confirmed, suspected or unknown. The reason line never mentions the cause.
+- **The severity a device reported.** Down events usually arrive as `high`.
+- **A link-state graph.** An adjacency rule knows the device's role and whether
+  the same box still has another neighbor, nothing more.
+
+## Unknown facts
+
+Each rule asks plain questions (is this a WAN link, is another path carrying the
+traffic, is this a hub or core device). The caller answers what it can establish;
+an unanswered question is unknown, never "no". The rule is run for every answer
+to the open questions:
+
+- If the open questions cannot change the result, they are not shown.
+- Otherwise the more urgent result is used, capped at **P2**, and each question is
+  named: "branch-12 Gi0/0: a link is down. Not known: whether another path is
+  carrying the traffic. If none is, this is P1."
+
+So an unknown can never create a P1 and never hides a fault in P4. A fault that
+only a hypothesis infers (no device, controller or probe stated it) is capped at
+P2 the same way.
+
+## Several faults
+
+The case takes its most urgent fault. Between equal levels the broader class
+wins (site, device, link, tunnel, controller, BGP, routing neighbor, …), then the
+name, so the same faults always give the same headline.
+
+- **Recovered** faults are set aside. All recovered: P4.
+- **Shut down by an operator** (`link_cause=admin`): set aside. Only those: P4.
+  Anything that broke because of it sets the priority.
+- **Planned work:** only when a maintenance window covers every open fault, P4
+  "Planned work. Without the maintenance window this would be P1." One fault
+  outside the window and the window changes nothing.
+
+## Coverage
+
+Every signal kind the correlation engine knows (`src/correlation/significance.py`)
+is classified, or listed as context that never sets a priority. `device_alarm`
+and `controller_alarm` are unclassified on purpose: the engine itself does not
+know what they mean. Every network alert rule in `src/config/rules.yaml` is
+classified too. Both are tests, so a new kind or rule without a class fails the
+build.
+
+## Where it is kept
+
+`internal/prioritystore`, migration `0090_case_priority.sql` (rollback in
+`migrations/rollback/`). One row per case or alert-born incident in
+`case_priorities`, with two groups of columns and two writers:
+
+- the evaluator writes only `auto_*` (its `UPDATE` names nothing else), so a
+  later evaluation cannot change what a person set;
+- a person's level (`set_*`) carries who, when and a short reason, and every
+  write names the revision it read: a stale one is refused, so two
+  administrators never overwrite each other silently.
+
+`priority_changes` is the append-only history of both, with the learning cell
+(class, role, width, what Correlix said). `priority_rules` holds "always" rules
+and suggestions from PR 8 on. All three are `tenant_iso` FORCE RLS; the file
+and memory backends keep one blob keyed by tenant. Proven by
+`internal/prioritystore/pg_integration_test.go` against a real Postgres.
+
+## Still to build
+
+The core decides and the store keeps; nothing writes, shows or sends a
+priority yet. In order: 60-second evaluator in shadow, show it on every surface from one stored row,
+administrator correction with history and audit, ticket priority for rules that
+choose it, "always for" rules, then suggestions learned from corrections.
+`lab-state/rca-v3-priority-design-2026-12-14.md` (owner workspace) has the full
+plan and the traps in the ticketing code.

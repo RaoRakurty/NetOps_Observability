@@ -298,7 +298,8 @@ def test_controller_hints_blob_is_bounded_in_keys_and_values():
     assert len(hints) <= 17, "hint KEY COUNT must be bounded (+1 truncation marker)"
     assert hints["_hints_truncated"] == 500 - 16
     assert all(len(v) <= MAX_LABEL_CHARS for v in hints.values() if isinstance(v, str))
-    assert len(s.attrs["message"]) == MAX_TEXT_CHARS
+    # Decision 12 (2026-12-19): the vendor's free-text message is not kept at all.
+    assert "message" not in s.attrs
     # And the whole row still fits the attrs bound, without dead-lettering.
     assert len(s.to_ch_row()["attrs"].encode()) <= ATTRS_MAX_BYTES
 
@@ -311,7 +312,7 @@ def test_controller_event_with_normal_hints_is_unchanged():
         "correlation_hints": {"bfd_session": "10.0.0.1", "color": "mpls"},
     }, T0)
     assert s.attrs["correlation_hints"] == {"bfd_session": "10.0.0.1", "color": "mpls"}
-    assert s.attrs["message"] == "BFD session to 10.0.0.1 went down"
+    assert "message" not in s.attrs, "decision 12: no free text of the event rides the signal"
 
 
 # ── app-identity wire adapter ────────────────────────────────────────────────

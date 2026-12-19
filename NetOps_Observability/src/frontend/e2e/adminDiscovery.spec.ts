@@ -13,7 +13,7 @@ type Feature = { env: string; label: string; group: string; help: string; apply:
 function newServer() {
   const features: Feature[] = [
     { env: "ENABLE_SNMP_COLLECTION", label: "SNMP polling", group: "Collection", help: "", apply: "restart", risky: false, running: true, desired: true, restart_pending: false, source: "install", install_value: null },
-    { env: "ENABLE_GNMI_COLLECTION", label: "gNMI streaming telemetry", group: "Collection", help: "", apply: "restart", risky: false, running: false, desired: false, restart_pending: false, source: "default", install_value: null },
+    { env: "FEATURE_SNMP_TRAPS", label: "SNMP traps", group: "Collection", help: "", apply: "restart", risky: false, running: false, desired: false, restart_pending: false, source: "default", install_value: null },
   ];
   return { features, featureReads: 0, collectorReads: 0, restarts: 0 };
 }
@@ -60,12 +60,15 @@ async function boot(page: Page, platform: boolean, srv: ReturnType<typeof newSer
   });
 }
 
-test("platform administrator turns gNMI on from Sensors and restarts to apply it", async ({ page }) => {
+test("platform administrator turns SNMP traps on from Sensors and restarts to apply it", async ({ page }) => {
   const srv = newServer();
   await boot(page, true, srv);
   await page.goto("/#/admin/discovery/sensors");
   await expect(page.getByRole("button", { name: /4\. Sensors/ })).toHaveAttribute("aria-expanded", "true");
-  await page.getByRole("button", { name: "Turn on gNMI streaming telemetry" }).click();
+  // SNMP polling is no longer a switch (owner D1, 2026-12-09): it always runs.
+  await expect(page.getByText("Always on")).toBeVisible();
+  await expect(page.getByRole("button", { name: /Turn (on|off) SNMP polling/ })).toHaveCount(0);
+  await page.getByRole("button", { name: "Turn on SNMP traps" }).click();
   await expect(page.getByText("On after restart")).toBeVisible();
   await page.getByTestId("sensor-restart-banner").getByRole("button", { name: "Restart now" }).click();
   await expect.poll(() => srv.restarts).toBe(1);

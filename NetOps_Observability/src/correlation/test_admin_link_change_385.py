@@ -543,10 +543,12 @@ def test_the_parser_is_untouched():
     narrows; no link row moved.
     Re-pinned for trackers 525 / 532 d (2026-12-06): FHRP (trap.fhrp.hsrp, the NX-OS
     HSRP wording, the VRRP VRID) and the Viptela BFD deliberate-down rows; no link
-    row moved."""
-    assert parser_rules.PARSER_REV == "2026-12-06-fhrp-evidence-viptela-bfd-admin"
+    row moved.
+    Re-pinned for decision 12 (2026-12-19): the device-alarm and port-lane rows stop
+    copying the line into attrs.text / attrs.message; attrs only, no link row moved."""
+    assert parser_rules.PARSER_REV == "2026-12-19-no-free-text-attrs"
     assert parser_rules.BAKED_RULES_HASH == (
-        "18c23ca33acab25120caa0b34e04471b01489d206abfe85ad1f50875d91958b3")
+        "d9e611a524806ac150ed27060d8f456a2afb7020608736ec86f7f6e5e2c87db1")
     assert parser_rules.RULES_HASH == parser_rules.BAKED_RULES_HASH
     assert len(parser_rules.RULES) == PINNED_RULE_COUNT
     link_rules = [r for r in parser_rules.RULES if r.kind == "link_state_change" and r.emit]

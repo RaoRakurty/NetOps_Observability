@@ -38,6 +38,17 @@ package featureflags
 // console-only (no .env line can set them), risky (acknowledgement) and Live.
 // Evidence-only Iris needs neither.
 
+// ALWAYS ON (owner D1, 2026-12-09; Features page removal step 1, 2026-12-15):
+// rows marked Fixed are no longer switches. They cost nothing until there is
+// something to do (a device, a label, a connection, a tenant's own opt-in) and
+// none of them logs in to a device or sends data out ("Run diagnostic
+// commands" logs in, so it moves with the device-login consents). A saved or
+// installed "off" is ignored and
+// reported once (overrides.go). LLDP, CDP, optics and traps wait for the rig
+// run (D8 and the 4-core load question); ticketing, device sessions, outbound
+// data and the licensed features stay switches until each moves to its own
+// page. NETCONF polling was removed (D3): it only read an SSH banner.
+
 // PlatformSpecs is the switchable set. Apply class and semantics follow how
 // each flag is ACTUALLY read (verified 2026-10-11): per request/poll → Live;
 // read once at start (pool.Enable, a worker, a bound port, routes registered
@@ -56,20 +67,19 @@ func PlatformSpecs() []Spec {
 	)
 	live, restart := ApplyLive, ApplyRestart
 	return []Spec{
-		{Env: "ENABLE_SNMP_COLLECTION", Label: "SNMP polling", Group: collect, Apply: restart, Help: "Poll devices over SNMP v2c and v3."},
-		{Env: "ENABLE_SNMP_METRICS", Label: "SNMP metrics", Group: collect, Apply: restart, Help: "Collect interface, CPU, memory and routing metrics over SNMP."},
-		{Env: "ENABLE_GNMI_COLLECTION", Label: "gNMI streaming telemetry", Group: collect, Apply: restart, Help: "Subscribe to gNMI telemetry on devices that support it."},
-		{Env: "ENABLE_NETCONF_COLLECTION", Label: "NETCONF polling", Group: collect, Apply: restart, Help: "Read device state over NETCONF."},
+		{Env: "ENABLE_SNMP_COLLECTION", Fixed: true, Label: "SNMP polling", Group: collect, Apply: restart, Help: "Poll devices over SNMP v2c and v3."},
+		{Env: "ENABLE_SNMP_METRICS", Fixed: true, Label: "SNMP metrics", Group: collect, Apply: restart, Help: "Collect interface, CPU, memory and routing metrics over SNMP."},
+		{Env: "ENABLE_GNMI_COLLECTION", Fixed: true, Label: "gNMI streaming telemetry", Group: collect, Apply: restart, Help: "Subscribe to gNMI telemetry on devices that support it."},
 		{Env: "FEATURE_SNMP_TRAPS", Label: "SNMP traps", Group: collect, Apply: restart, Help: "Receive SNMP traps from devices."},
 		{Env: "FEATURE_PORT_DOM", Label: "Optics readings (DOM)", Group: collect, Apply: live, Help: "Read optical power, temperature and voltage per port."},
 		{Env: "FEATURE_UNIFI", Label: "UniFi controller", Group: collect, Apply: restart, Risky: true, Help: "Connect Ubiquiti UniFi controllers in NMS Integrations to read device health."},
 
-		{Env: "ENABLE_VENDOR_DETECTION", Label: "Vendor detection", Group: discover, Apply: restart, Help: "Identify vendor and OS from each device's system ID."},
+		{Env: "ENABLE_VENDOR_DETECTION", Fixed: true, Label: "Vendor detection", Group: discover, Apply: restart, Help: "Identify vendor and OS from each device's system ID."},
 		{Env: "ENABLE_LLDP_DISCOVERY", Label: "LLDP neighbors", Group: discover, Apply: restart, Help: "Learn neighbors from LLDP."},
 		{Env: "ENABLE_CDP_DISCOVERY", Label: "CDP neighbors", Group: discover, Apply: restart, Help: "Learn neighbors from CDP."},
-		{Env: "ENABLE_TUNNEL_DISCOVERY", Label: "Tunnels", Group: discover, Apply: restart, Help: "Discover IPsec, GRE and SD-WAN tunnels."},
-		{Env: "ENABLE_SDWAN_OVERLAY", Label: "SD-WAN overlay", Group: discover, Apply: restart, Help: "Read SD-WAN tunnels and transports from SD-WAN edges."},
-		{Env: "ENABLE_VRF_COLLECTION", Label: "VRFs and routing instances", Group: discover, Apply: restart, Help: "Read routing instances, their interfaces and the BGP sessions inside them."},
+		{Env: "ENABLE_TUNNEL_DISCOVERY", Fixed: true, Label: "Tunnels", Group: discover, Apply: restart, Help: "Discover IPsec, GRE and SD-WAN tunnels."},
+		{Env: "ENABLE_SDWAN_OVERLAY", Fixed: true, Label: "SD-WAN overlay", Group: discover, Apply: restart, Help: "Read SD-WAN tunnels and transports from SD-WAN edges."},
+		{Env: "ENABLE_VRF_COLLECTION", Fixed: true, Label: "VRFs and routing instances", Group: discover, Apply: restart, Help: "Read routing instances, their interfaces and the BGP sessions inside them."},
 		{Env: "ENABLE_BGPLS_DISCOVERY", Label: "BGP-LS topology", Group: discover, Apply: restart, Help: "Learn topology from BGP-LS."},
 
 		{Env: "FEATURE_BGP_ALERTS", Label: "BGP alerts", Group: routing, Apply: restart, Help: "Watch prefixes and alert on hijacks and leaks."},
@@ -112,11 +122,11 @@ func PlatformSpecs() []Spec {
 		{Env: "FEATURE_PROTOCOL_DIAG_COLLECT", Label: "Run diagnostic commands", Group: access, Apply: live, Risky: true, Help: "Run read-only show commands on devices for troubleshooting."},
 		{Env: "FEATURE_PACKET_CAPTURE", Label: "Packet capture", Group: access, Apply: restart, Risky: true, Help: "Capture packets on request."},
 
-		{Env: "FEATURE_NMS_INTEGRATIONS", Label: "NMS integrations", Group: integrate, Apply: restart, Semantics: OnUnlessFalse, Help: "Connect other network management systems."},
+		{Env: "FEATURE_NMS_INTEGRATIONS", Fixed: true, Label: "NMS integrations", Group: integrate, Apply: restart, Semantics: OnUnlessFalse, Help: "Connect other network management systems."},
 		{Env: "FEATURE_ITSM_INBOUND", Label: "Ticket updates from ITSM", Group: integrate, Apply: live, Risky: true, Help: "Accept ticket updates sent by your ITSM tool."},
 		{Env: "FEATURE_ITSM_RECONCILE", Label: "Ticket reconciliation", Group: integrate, Apply: restart, Help: "Keep tickets and incidents in step."},
 		{Env: "FEATURE_RCA_TICKETING", Label: "Tickets from root causes", Group: integrate, Apply: restart, Help: "Open tickets from confirmed root causes."},
-		{Env: "FEATURE_PROCESSORS", Label: "Pipeline processors", Group: integrate, Apply: live, Help: "Show the per-tenant log processor editor."},
+		{Env: "FEATURE_PROCESSORS", Fixed: true, Label: "Pipeline processors", Group: integrate, Apply: live, Help: "Show the per-tenant log processor editor."},
 
 		// Owner 2026-12-02/03: pull every vendor's PUBLIC PSIRT feed (no
 		// credentials), on by default, one switch to turn it off. Read by the
@@ -131,7 +141,7 @@ func PlatformSpecs() []Spec {
 		{Env: "FEATURE_ADVISORY_SHOW_CHECKS", Label: "Advisory show-command checks", Group: analytics, Apply: live, Risky: true, Semantics: OnUnlessFalse,
 			Help: "When a vendor advisory's condition cannot be read from a device's backed-up configuration, run one of a few fixed read-only show commands on the device (with the configuration backup login) to check whether the vulnerable feature is on. Never changes a device. Needs Configuration backup on."},
 		{Env: "FEATURE_SECURITY_LANE", Label: "Security findings", Group: analytics, Apply: restart, Help: "Check every device for vendor security advisories and hardening gaps, and keep the results as security findings. Findings are kept apart from incident analysis: they never become evidence for a root cause."},
-		{Env: "FEATURE_ACTIVE_VERIFICATION", Label: "Active verification", Group: analytics, Apply: restart, Help: "Test a suspected cause with safe, read-only checks."},
+		{Env: "FEATURE_ACTIVE_VERIFICATION", Fixed: true, Label: "Active verification", Group: analytics, Apply: restart, Help: "Test a suspected cause with safe, read-only checks."},
 		{Env: "FEATURE_SVC_FLOW_ROLLUP", Label: "Service traffic totals", Group: analytics, Apply: restart, Help: "Roll flow traffic up per service every minute."},
 
 		{Env: "IRIS_AI_MODELS", Label: "Iris AI models", Group: iris, Apply: live, Risky: true, ConsoleOnly: true, Requires: "iris_model",

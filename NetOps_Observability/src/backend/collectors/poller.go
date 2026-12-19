@@ -24,7 +24,7 @@ import (
 // live device inventory each interval, probes each target with a protocol-
 // specific check, records real status (reachable count, latency, last error),
 // and emits collector telemetry to VictoriaMetrics. The per-protocol files
-// (snmp/gnmi/netconf) just supply a name, interval, default port, and probe.
+// (snmp/gnmi) just supply a name, interval, default port, and probe.
 //
 // Kept strictly stdlib: SNMP does a genuine v2c GET over UDP; gNMI/NETCONF do
 // a TCP reachability probe of their port (full gNMI gRPC subscription and
@@ -310,76 +310,6 @@ func withPort(addr string, def int) string {
 		return addr
 	}
 	return net.JoinHostPort(addr, strconv.Itoa(def))
-}
-
-// sshBannerProbe dials the NETCONF-over-SSH port and reads the server's SSH
-// identification string. Per RFC 4253 §4.2 an SSH server sends "SSH-2.0-<impl>"
-// (or "SSH-1.99-…") in cleartext immediately on connect, before any key exchange
-// or authentication — so we can confirm a real NETCONF/SSH transport is
-// answering without credentials. This is a materially stronger signal than a
-// bare TCP connect (which a firewall or half-open port would also satisfy) and
-// is exactly how credential-less monitors (Nagios/Zabbix) verify NETCONF/830.
-//
-// A genuine *active NETCONF session count* would need the authenticated
-// RFC 6022 ietf-netconf-monitoring /netconf-state/sessions <get> — that requires
-// a full SSH client (golang.org/x/crypto/ssh), which is outside the backend's
-// stdlib-only budget; the banner probe is the faithful stdlib-only layer.
-func sshBannerProbe(ctx context.Context, addr string, _ Target) error {
-	var d net.Dialer
-	c, err := d.DialContext(ctx, "tcp", addr)
-	if err != nil {
-		return err
-	}
-	defer c.Close()
-
-	dl, ok := ctx.Deadline()
-	if !ok {
-		dl = time.Now().Add(3 * time.Second)
-	}
-	_ = c.SetDeadline(dl) // best-effort: a failed deadline set surfaces as a read/write error
-
-	// The identification string is CRLF-terminated and capped at 255 bytes
-	// (RFC 4253). Read a bounded chunk and look for the "SSH-" prefix; servers
-	// may emit banner/comment lines first, so scan the lines we got.
-	buf := make([]byte, 512)
-	n, err := c.Read(buf)
-	if n == 0 && err != nil {
-		return err
-	}
-	for _, line := range strings.Split(string(buf[:n]), "\n") {
-		if strings.HasPrefix(strings.TrimSpace(line), "SSH-") {
-			sshLeave(c, dl)
-			return nil // a real SSH/NETCONF transport answered
-		}
-	}
-	return fmt.Errorf("no SSH identification banner from %s", addr)
-}
-
-// sshIdent is the client half of the identification exchange (RFC 4253 §4.2).
-const sshIdent = "SSH-2.0-Correlix_reachability_check\r\n"
-
-// sshLeave ends a banner probe the way a client that changed its mind does. A
-// client that hangs up without identifying itself is logged by the device as an
-// ERROR ("kex_exchange_identification: Connection closed by remote host"), one
-// per device per poll: 180 of one vEdge's 969 error lines in six hours, and
-// error lines are what a log burst is scored on.
-//
-// So the probe identifies itself, stops sending, and reads what the server has
-// to say before closing: closing over unread data sends a reset, which is logged
-// too. Best-effort: the probe already has its answer, so nothing here can fail it.
-func sshLeave(c net.Conn, deadline time.Time) {
-	if soon := time.Now().Add(time.Second); soon.Before(deadline) {
-		_ = c.SetDeadline(soon) // best-effort: the caller's deadline still bounds it
-	}
-	if _, err := c.Write([]byte(sshIdent)); err != nil {
-		return
-	}
-	if half, ok := c.(interface{ CloseWrite() error }); ok {
-		if err := half.CloseWrite(); err != nil {
-			return
-		}
-	}
-	_, _ = io.Copy(io.Discard, io.LimitReader(c, 64<<10)) // best-effort: drained only so the close is clean
 }
 
 // snmpProbe does a real SNMP GET of sysUpTime to prove reachability, using the

@@ -304,7 +304,17 @@ version: 1
 # vars, see the trap-lane cost gate), and `trap.sdwan.bfd` refuses that teardown itself.
 # No other line moves.
 #
-parser_rev: 2026-12-06-fhrp-evidence-viptela-bfd-admin
+# 2026-12-19-no-free-text-attrs (decision 12, owner 2026-12-19: no screen, API or
+# export shows what a tenant's hiding rules hide). The generic device-alarm net and its
+# three vendor-pack twins no longer copy the first 256 characters of the line into
+# `attrs.text`, and the twelve port-lane rows no longer copy 240 into `attrs.message`.
+# The engine reads the line before the router's hiding rules run, so those copies
+# carried passwords, keys and addresses into corr_signals and out through the events
+# feed and the incident detail. No stage reads either attr; the line itself stays in
+# log search, where the hiding rules ran. Attrs only: which rule a line matches, its
+# kind, severity, entity and native_id are unchanged, so no line reclassifies.
+#
+parser_rev: 2026-12-19-no-free-text-attrs
 
 # ══ SCHEMA: a `rules:` row ═══════════════════════════════════════════════════
 #
@@ -1490,7 +1500,6 @@ rules:
           - {when: {contains: [tag, '-']}, value: '{tag_mnem}'}
           - {when: {always: true}, value: '{ev_etype}'}
       sev_num: {severity_num: true}
-      text: {var: msg, slice: 256}
     emit:
       kind: device_alarm
       metric: device_alarm
@@ -1520,7 +1529,8 @@ rules:
         severity: {var: sev_num}
         interface: {var: ifname}
         tag: {var: tag}
-        text: {var: text}
+        # Decision 12 (owner 2026-12-19): no free text of the line rides the signal.
+        # The line is read from log search, where the tenant's hiding rules ran.
 
   # ── syslog port intelligence (#94 P3b) ─────────────────────────────────────
   # Transceiver / optics / DOM / FEC syslog → the sig.ent.spdc evidence kinds.
@@ -1554,7 +1564,6 @@ rules:
           # `%SFF8472-5-THRESHOLD_VIOLATION: Te1/0/1: Rx power low alarm; ...`
           # yield `Te1/0/1:`, an interface id no link signal of that port shares.
           - {re: [[msg, '\b((?:Ethernet|Eth|Et|Gi|Te|Fo|Hu|xe-|ge-|et-)[\w/-]*\w(?:[.:]\w+)*)', 1, '']]}
-      message: {var: msg, slice: 240}
     emit: &port_emit
       # `kind` is omitted: bake_rules fills it from the row (these twelve rules
       # differ ONLY in id / pattern / severity / kind, so the emit shape is one
@@ -1571,7 +1580,6 @@ rules:
       attrs:
         interface: {var: port}
         port_event: {var: kind}
-        message: {var: message}
 
   - rule_id: syslog.port.dom_rx_power_low
     lane: port
