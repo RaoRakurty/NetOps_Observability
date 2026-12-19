@@ -1499,10 +1499,10 @@ func (s *server) priorityRoles(ctx context.Context, tenant string) (map[string]p
 // left out, as everywhere else a case reaches people.
 func (s *server) priorityOpenCases(ctx context.Context, limit int) ([]priorityeval.OpenCase, error) {
 	sql := `
-SELECT toString(correlation_id) AS correlation_id,
+SELECT toString(correlation_id) AS case_id,
        tenant_id                AS tenant_id,
-       toString(version)        AS version,
-       toString(created_at)     AS created_at
+       toString(version)        AS case_version,
+       ` + chschema.ISO("created_at") + ` AS case_written
   FROM netops.corr_current FINAL
  WHERE state = 'open'
    AND merged_into IS NULL
@@ -1517,14 +1517,14 @@ SELECT toString(correlation_id) AS correlation_id,
 	}
 	out := make([]priorityeval.OpenCase, 0, len(rows))
 	for _, row := range rows {
-		id := asString(row["correlation_id"])
+		id := asString(row["case_id"])
 		if !isUUIDToken(id) {
 			continue
 		}
 		out = append(out, priorityeval.OpenCase{
 			Tenant:  strings.ToLower(strings.TrimSpace(asString(row["tenant_id"]))),
 			ID:      id,
-			Version: asString(row["version"]) + "@" + asString(row["created_at"]),
+			Version: asString(row["case_version"]) + "@" + asString(row["case_written"]),
 		})
 	}
 	return out, nil

@@ -52,7 +52,7 @@ func prioFakeCH(t *testing.T) *[]prioCHCall {
 			}
 			switch {
 			case strings.Contains(q, "FROM netops.corr_current"):
-				data = append(data, map[string]any{"correlation_id": id, "tenant_id": tenant, "version": "3", "created_at": "2026-12-19 12:00:00"})
+				data = append(data, map[string]any{"case_id": id, "tenant_id": tenant, "case_version": "3", "case_written": "2026-12-19T12:00:00.000Z"})
 			case strings.Contains(q, "FROM netops.corr_objects"):
 				data = append(data, map[string]any{"version": 3, "tenant_id": tenant, "state": "open", "merged_into": "",
 					"window_start": "2026-12-19T12:00:00Z", "window_end": "2026-12-19T12:05:00Z", "trigger_signal": "s-" + id})
