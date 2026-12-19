@@ -1,10 +1,10 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:a8a7b1b7-c33b-5b53-b397-30c3a04dc125",
+  "serialNumber": "urn:uuid:19288297-9a53-5020-943b-430bf8eb39a9",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-10T03:23:26+00:00",
+    "timestamp": "2026-12-19T09:15:24+00:00",
     "tools": {
       "components": [
         {
@@ -16,9 +16,9 @@
     },
     "component": {
       "type": "application",
-      "bom-ref": "correlix@2026.12.10-g41df8625#npm-frontend",
+      "bom-ref": "correlix@2026.12.19-gfed5e3bd#npm-frontend",
       "name": "correlix",
-      "version": "2026.12.10-g41df8625",
+      "version": "2026.12.19-gfed5e3bd",
       "description": "Correlix \u2014 npm-frontend dependency inventory"
     },
     "properties": [
@@ -5543,10 +5543,10 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/semver@6.3.1",
+      "bom-ref": "pkg:npm/semver@6.3.2",
       "name": "semver",
-      "version": "6.3.1",
-      "purl": "pkg:npm/semver@6.3.1",
+      "version": "6.3.2",
+      "purl": "pkg:npm/semver@6.3.2",
       "scope": "optional",
       "properties": [
         {
@@ -5568,7 +5568,7 @@
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "051ed5bc30951cefaadb10445ac9314ba0c9135a919dbec3c7352ba206fbd425a849f89c07162c88019df8a9749a6abf329ac6f7202b464cab4314cee978cccc"
+          "content": "198ac2003c29bbac95e4e02f721910dbb679c3033158010c83934d5a3c8787fe436e8145a9b75bbd8348bd9a2e429c57c9e30fa133a1d2f74f60a95fd19b3075"
         }
       ]
     },
@@ -5983,10 +5983,10 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/vite@6.4.5",
+      "bom-ref": "pkg:npm/vite@6.4.6",
       "name": "vite",
-      "version": "6.4.5",
-      "purl": "pkg:npm/vite@6.4.5",
+      "version": "6.4.6",
+      "purl": "pkg:npm/vite@6.4.6",
       "scope": "optional",
       "properties": [
         {
@@ -6008,7 +6008,7 @@
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "e1e9f08c57e2e08c2d121d30fa33f3a4b54e15088f1e69b33f17075d03b212eaf8ee8eaed23139ef70e61a98c0fbb8ab5e830b611643e596855049de4b769b3e"
+          "content": "46db2b680c041baf2274e03a8943a82293a57122913a77fcd79688abda874d2ac33692e806b05ad76b2ec9f70477caa7d31c0e5502356219b519b9938c5eb4d0"
         }
       ]
     },
