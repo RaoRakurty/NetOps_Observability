@@ -33,7 +33,9 @@ import (
 	"netops/backend/internal/httppage"
 	"netops/backend/internal/incidentfp"
 	"netops/backend/internal/metricval"
+	"netops/backend/internal/owner"
 	"netops/backend/internal/platformdb"
+	"netops/backend/internal/priorityeval"
 	"netops/backend/internal/rca"
 	"netops/backend/internal/rcaresolution"
 	"netops/backend/internal/signaltext"
@@ -1455,4 +1457,147 @@ func (s *server) aiSimilarIncidents(claims jwtClaims) func(context.Context, ai.P
 		}
 		return out, nil
 	}
+}
+
+// ---- incident priority: the case reads (tracker 551 step 3) ---------------------
+
+// priorityCaseReads are the reads the priority evaluator makes about open cases.
+// The listing names cases across tenants (like the ticketing sweeper); each case is
+// then read in its OWN tenant's scope. A platform-owned case (tenant_id "") is only
+// visible to the cross scope, so it is read there by id — the slice is keyed by the
+// case, and the later-recovery read names the owner's tenant in its own statement.
+func (s *server) priorityCaseReads() priorityeval.CaseReads {
+	return priorityeval.CaseReads{
+		OpenCases: s.priorityOpenCases,
+		Slice:     s.priorityCaseSlice,
+		Planned: func(ctx context.Context) func(string, string, time.Time) bool {
+			return s.timeIntelMaintenanceLookup(ctx)
+		},
+		Roles:      s.priorityRoles,
+		WAN:        s.priorityWAN,
+		CanonIface: canonIface,
+	}
+}
+
+// priorityWAN lists the tenant's confirmed WAN interfaces with their oper state,
+// read as the tenant's fact principal. An interface listed only because it faces
+// a WAN device (ConnectedToWAN) is not itself a WAN link and is left out. Either
+// read failing fails the whole list: a partial list could make "no other path"
+// look true.
+func (s *server) priorityWAN(ctx context.Context, tenant string) ([]priorityeval.WANPort, error) {
+	if s.discovery == nil || s.wanPolicy == nil {
+		return nil, nil // no inventory: nothing is a known WAN link
+	}
+	claims := priorityFactClaims(tenant)
+	proj, err := s.wanProjectAll(ctx, s.deviceVisibilityFor(claims))
+	if err != nil {
+		return nil, err
+	}
+	if len(proj.Endpoints) == 0 {
+		return nil, nil
+	}
+	samples, err := s.vmInstantScoped(ctx, `device_if_oper_status`, s.metricsScopeFiltersFor(claims))
+	if err != nil {
+		return nil, err
+	}
+	oper := make(map[string]float64, len(samples))
+	for _, sm := range samples {
+		if dev, ifn := sm.Labels["device"], sm.Labels["ifName"]; dev != "" && ifn != "" {
+			oper[wanSeriesKey(dev, ifn)] = sm.Value
+		}
+	}
+	out := make([]priorityeval.WANPort, 0, len(proj.Endpoints))
+	for _, e := range proj.Endpoints {
+		if e.ConnectedToWAN {
+			continue
+		}
+		p := priorityeval.WANPort{Device: e.Device, DeviceID: e.DeviceID, Interface: canonIface(e.Interface), Site: e.Site}
+		for _, dev := range []string{e.DeviceID, e.Device} {
+			if v, ok := oper[wanSeriesKey(dev, e.Interface)]; ok && dev != "" {
+				p.HasOper, p.OperUp = true, v == 1
+				break
+			}
+		}
+		out = append(out, p)
+	}
+	return out, nil
+}
+
+// priorityFactClaims is the principal the priority evaluator reads a tenant's
+// facts as: read-only, bound to exactly that tenant ("" is the platform's), never
+// cross-tenant and never the platform owner.
+func priorityFactClaims(tenant string) jwtClaims {
+	return jwtClaims{Sub: "system:case-priority", Role: RoleReadOnly, Tenant: owner.Of(tenant)}
+}
+
+// priorityRoles classifies the tenant's own devices for the role questions.
+func (s *server) priorityRoles(ctx context.Context, tenant string) (map[string]priorityeval.DeviceRole, error) {
+	idx := s.deviceRoleIndex(ctx, priorityFactClaims(tenant))
+	out := make(map[string]priorityeval.DeviceRole, len(idx))
+	for k, r := range idx {
+		out[strings.ToLower(k)] = priorityeval.DeviceRole{Role: r.Role, Confidence: r.Confidence}
+	}
+	return out, nil
+}
+
+// priorityOpenCases lists the open, unmerged cases. There is no time window: an
+// outage open for a day is still open. Chaos fixtures and debug-excluded cases are
+// left out, as everywhere else a case reaches people.
+func (s *server) priorityOpenCases(ctx context.Context, limit int) ([]priorityeval.OpenCase, error) {
+	sql := `
+SELECT toString(correlation_id) AS case_id,
+       tenant_id                AS tenant_id,
+       toString(version)        AS case_version,
+       ` + chschema.ISO("created_at") + ` AS case_written
+  FROM netops.corr_current FINAL
+ WHERE state = 'open'
+   AND merged_into IS NULL
+   AND chaos_fixture = ''
+   AND debug_excluded = 0
+ ORDER BY tenant_id ASC, correlation_id ASC
+ LIMIT ` + intToString(limit+1) + `
+ FORMAT JSON`
+	rows, err := s.chRowsScope(ctx, "__all__", sql)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]priorityeval.OpenCase, 0, len(rows))
+	for _, row := range rows {
+		id := asString(row["case_id"])
+		if !isUUIDToken(id) {
+			continue
+		}
+		out = append(out, priorityeval.OpenCase{
+			Tenant:  strings.ToLower(strings.TrimSpace(asString(row["tenant_id"]))),
+			ID:      id,
+			Version: asString(row["case_version"]) + "@" + asString(row["case_written"]),
+		})
+	}
+	return out, nil
+}
+
+// priorityCaseSlice reads one case's signals and the recoveries seen after its
+// window, in the case's own tenant. A meta row naming another tenant is refused.
+func (s *server) priorityCaseSlice(ctx context.Context, tenant, id string) ([]map[string]any, []map[string]any, error) {
+	scope := tenant
+	if tenant == "" {
+		scope = "__all__"
+	}
+	meta, sigRows, evRows, edgeRows, _, err := s.loadCorrSliceAtScope(ctx, scope, "", id, 0)
+	if err != nil {
+		return nil, nil, err
+	}
+	if got := strings.ToLower(strings.TrimSpace(asString(meta["tenant_id"]))); got != tenant {
+		return nil, nil, fmt.Errorf("case %s belongs to another tenant", id)
+	}
+	rca.MergeTimelineEvidence(sigRows, evRows, edgeRows, fmt.Sprintf("%v", meta["trigger_signal"]))
+	var later []map[string]any
+	if q, ok := rca.LaterRecoveryQuery(meta, sigRows, time.Now().UTC()); ok {
+		rows, err := s.chRowsScope(ctx, scope, q)
+		if err != nil {
+			return nil, nil, err // recovery unknown: the facts are unknown
+		}
+		later = rca.LaterRecoveries(rows)
+	}
+	return sigRows, later, nil
 }
