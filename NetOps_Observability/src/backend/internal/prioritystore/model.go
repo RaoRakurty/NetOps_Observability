@@ -123,7 +123,7 @@ func (a Auto) validate() error {
 	}
 	b, err := json.Marshal(a.Result)
 	if err != nil {
-		return fmt.Errorf("%w: result: %v", ErrInvalid, err)
+		return fmt.Errorf("%w: result: %w", ErrInvalid, err)
 	}
 	if len(b) > MaxInputs {
 		return fmt.Errorf("%w: result is %d bytes", ErrInvalid, len(b))
