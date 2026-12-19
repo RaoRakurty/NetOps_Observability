@@ -42,7 +42,12 @@ func Strip(raw string) (string, bool) {
 		return raw, false
 	}
 	var obj map[string]json.RawMessage
-	if err := json.Unmarshal([]byte(raw), &obj); err != nil || obj == nil {
+	if err := json.Unmarshal([]byte(raw), &obj); err != nil {
+		// Not a JSON object that names a key: it cannot be cleaned, so withhold it.
+		return "{}", true
+	}
+	if obj == nil {
+		// JSON null with a key name elsewhere in the text: nothing to keep.
 		return "{}", true
 	}
 	changed := false
