@@ -167,6 +167,14 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### 2026-12
 
+#### Provider-view data handling rules apply (owner decision 13, Q2, 2026-12-19)
+
+- A platform rule (stamped `global` from the Provider view) now matches events with tenant `""` or `global`
+  (`processors.tenantGuardVRL` / `tenantGuardEval`, through `internal/owner`); before, it matched only `global`, which
+  platform devices never send, so saved platform rules hid nothing. Tenant rules are unchanged.
+- Corpus cases I2–I4 run through the shipped Vector image and the preview; I2 fails on the old guard.
+  Release note: saved Provider-view rules start applying after the update.
+
 #### Data-handling rules have their own permission (owner decision 14, 2026-12-14)
 
 - Every Processors route (list, read, preview, catalog, clone, history, create, change, delete) needs
