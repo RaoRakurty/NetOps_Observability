@@ -26,6 +26,8 @@ import (
 	"sort"
 	"strings"
 	"sync"
+
+	"netops/backend/internal/owner"
 )
 
 // MatcherSpec is one matcher plugin (regex / field / contains / attribute / …).
@@ -408,7 +410,15 @@ func sweepFns(vs []Variant, repl string) (str, num func(string) (string, bool)) 
 // tenantGuardVRL is the compiled form: the event's own tenant must equal the
 // processor's server-stamped owner. laneHeadVRL reads it once per event; no rule
 // can change it, because tenant_id is a pipeline-owned field.
+//
+// The platform has two spellings (internal/owner): its devices' events carry ""
+// and a rule saved from the Provider view is stamped "global". A platform rule
+// therefore matches both, and only those; before 2026-12-19 it matched neither
+// spelling of the other, so a saved platform rule never hid anything.
 func tenantGuardVRL(tenantID string) string {
+	if owner.IsPlatform(tenantID) {
+		return `(_tenant == "" || _tenant == ` + vrlString(owner.Platform) + `)`
+	}
 	return "_tenant == " + vrlString(normTenant(tenantID))
 }
 
@@ -419,8 +429,8 @@ const laneHeadVRL = `_tenant = downcase(to_string(.tenant_id) ?? ""); ` + docVar
 // a simulation must not apply a processor the caller could not see.
 func tenantGuardEval(ev map[string]any, tenantID, scope string) bool {
 	v, _ := getPath(ev, "tenant_id")
-	evTenant := strings.ToLower(toStr(v))
-	return evTenant == normTenant(tenantID) && evTenant == normTenant(scope)
+	evTenant := owner.Of(toStr(v))
+	return evTenant == owner.Of(tenantID) && evTenant == owner.Of(scope)
 }
 
 // ── shared helpers ──────────────────────────────────────────────────────────

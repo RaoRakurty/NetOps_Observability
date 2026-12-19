@@ -1,7 +1,7 @@
 ---
 title: Sensitive data test results
 sidebar_label: Sensitive data test results
-description: What the sensitive-data detectors hide, shown on 106 test events sent through the real log pipeline.
+description: What the sensitive-data detectors hide, shown on 109 test events sent through the real log pipeline.
 page_type: reference
 sidebar_position: 12
 ---
@@ -16,8 +16,8 @@ the product, and a change that fails one is not released.
 
 | | |
 | --- | --- |
-| **Result** | 106 of 106 tests passed |
-| **Date of this run** | 2026-12-14 |
+| **Result** | 109 of 109 tests passed |
+| **Date of this run** | 2026-12-19 |
 | **Pipeline** | `timberio/vector:0.40.0-alpine@sha256:7a81fdd62e056321055a9e4bdec4073d752ecf68f4c192e676b85001721523c2` |
 
 **Sent** is the event that arrived. **Stored** is what a search can find
@@ -171,6 +171,9 @@ afterwards. Long events are shortened on this page.
 | Test | Sent | Stored | Result |
 | --- | --- | --- | --- |
 | Another tenant's record is never touched | `ssn 123-45-6789` | `ssn 123-45-6789` | Passed |
+| A rule saved in the Provider view hides a platform device's line | `user ssn=123-45-6789 ok` | `user ssn=[SSN] ok` | Passed |
+| A Provider-view rule also hides a line stamped with the platform's other spelling | `user ssn=123-45-6789 ok` | `user ssn=[SSN] ok` | Passed |
+| A Provider-view rule never touches a tenant's line | `user ssn=123-45-6789 ok` | `user ssn=123-45-6789 ok` | Passed |
 
 ## Raw copies
 

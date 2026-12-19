@@ -1,7 +1,7 @@
 {
- "date": "2026-12-14",
+ "date": "2026-12-19",
  "pipeline": "timberio/vector:0.40.0-alpine@sha256:7a81fdd62e056321055a9e4bdec4073d752ecf68f4c192e676b85001721523c2",
- "digest": "4a49166926965fb94538898423f80aa71d32acf9e51af8307308c3b0449b07f4",
+ "digest": "8ec3b530341dd620c0865e5b1401854eedda24330d51f8dc71bd80626c835c17",
  "cases": [
   {
    "id": "A1",
@@ -1205,6 +1205,36 @@
    "stored": {
     "bytes": 4111111111111111,
     "src_addr": "192.0.2.10"
+   }
+  },
+  {
+   "id": "I2",
+   "title": "A rule saved in the Provider view hides a platform device's line",
+   "sent": {
+    "message": "user ssn=123-45-6789 ok"
+   },
+   "stored": {
+    "message": "user ssn=[SSN] ok"
+   }
+  },
+  {
+   "id": "I3",
+   "title": "A Provider-view rule also hides a line stamped with the platform's other spelling",
+   "sent": {
+    "message": "user ssn=123-45-6789 ok"
+   },
+   "stored": {
+    "message": "user ssn=[SSN] ok"
+   }
+  },
+  {
+   "id": "I4",
+   "title": "A Provider-view rule never touches a tenant's line",
+   "sent": {
+    "message": "user ssn=123-45-6789 ok"
+   },
+   "stored": {
+    "message": "user ssn=123-45-6789 ok"
    }
   }
  ]

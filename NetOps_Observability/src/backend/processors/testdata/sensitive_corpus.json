@@ -4697,5 +4697,68 @@
   "expect": {
    "unchanged": true
   }
+ },
+ {
+  "id": "I2",
+  "title": "A rule saved in the Provider view hides a platform device's line",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "us_ssn",
+    "enabled": true,
+    "replacement": "[SSN]",
+    "tenant_id": "global"
+   }
+  ],
+  "event": {
+   "tenant_id": "",
+   "message": "user ssn=123-45-6789 ok"
+  },
+  "expect": {
+   "fields": {
+    "message": "user ssn=[SSN] ok"
+   }
+  }
+ },
+ {
+  "id": "I3",
+  "title": "A Provider-view rule also hides a line stamped with the platform's other spelling",
+  "lane": "syslog",
+  "rules": [
+   {
+    "type": "redact_pattern",
+    "field": "*",
+    "pattern_kind": "builtin",
+    "pattern": "us_ssn",
+    "enabled": true,
+    "replacement": "[SSN]",
+    "tenant_id": "global"
+   }
+  ],
+  "event": {
+   "tenant_id": "global",
+   "message": "user ssn=123-45-6789 ok"
+  },
+  "expect": {
+   "fields": {
+    "message": "user ssn=[SSN] ok"
+   }
+  }
+ },
+ {
+  "id": "I4",
+  "title": "A Provider-view rule never touches a tenant's line",
+  "lane": "syslog",
+  "rules": [],
+  "event": {
+   "tenant_id": "i4",
+   "message": "user ssn=123-45-6789 ok"
+  },
+  "expect": {
+   "unchanged": true
+  }
  }
 ]
