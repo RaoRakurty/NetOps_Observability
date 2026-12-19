@@ -44,6 +44,13 @@ function ErrLine({ msg }: { msg: string | null }) {
   return <p role="alert" style={{ color: "var(--bad)", fontSize: "var(--fs-meta)", margin: "0 0 var(--sp-2)" }}>{msg}</p>;
 }
 
+// Role grid column names for modules whose id is not a word, and what each
+// level means where that is not obvious (internal/rbac/roles.go).
+const MODULE_LABEL: Record<string, string> = { sensitive_data: "Sensitive data" };
+const MODULE_HELP: Record<string, string> = {
+  sensitive_data: "Read: see that a value is hidden. Write: change data handling rules. Admin: reveal hidden values, with a reason.",
+};
+
 // useReload gives a [data, error, reload, setError] tuple over an async loader.
 // Curated, safe landing targets an admin can pick for the default page. Shared by
 // the per-tenant override (Tenants table) and the platform default (Settings).
@@ -482,7 +489,7 @@ export function RolesAdmin({ scopeTenant, variant = "all" }: { scopeTenant?: str
         ) : (
         <table className="ds-table">
           <thead>
-            <tr><th>Role</th>{modules.map((m) => <th key={m} style={{ textTransform: "capitalize" }}>{m}</th>)}<th></th></tr>
+            <tr><th>Role</th>{modules.map((m) => <th key={m} style={{ textTransform: "capitalize" }} title={MODULE_HELP[m]}>{MODULE_LABEL[m] ?? m}</th>)}<th></th></tr>
           </thead>
           <tbody>
             {roles.map((r) => (
