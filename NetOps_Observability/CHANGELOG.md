@@ -140,6 +140,12 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### 2026-12
 
+#### Incident priority: the rule core (RCA v3, 2026-12-14)
+
+- `internal/casepriority` decides P1–P4 (or "not assessed") from how much service is lost and how widely, as a network
+  engineer would. The RCA verdict and the reported severity are not inputs. A fact nobody could establish is named and can
+  raise a case to P2 at most. Rules in `docs/design/incident-priority.md`. Not shown or sent anywhere yet.
+
 #### A login kept for the session goes to confirmed devices only (owner, 2026-12-14)
 
 - "Ask once per session" used to send the kept login to any device of the workspace. It now goes only to a device
