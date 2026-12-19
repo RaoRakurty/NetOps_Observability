@@ -74,10 +74,28 @@ know what they mean. Every network alert rule in `src/config/rules.yaml` is
 classified too. Both are tests, so a new kind or rule without a class fails the
 build.
 
+## Where it is kept
+
+`internal/prioritystore`, migration `0090_case_priority.sql` (rollback in
+`migrations/rollback/`). One row per case or alert-born incident in
+`case_priorities`, with two groups of columns and two writers:
+
+- the evaluator writes only `auto_*` (its `UPDATE` names nothing else), so a
+  later evaluation cannot change what a person set;
+- a person's level (`set_*`) carries who, when and a short reason, and every
+  write names the revision it read: a stale one is refused, so two
+  administrators never overwrite each other silently.
+
+`priority_changes` is the append-only history of both, with the learning cell
+(class, role, width, what Correlix said). `priority_rules` holds "always" rules
+and suggestions from PR 8 on. All three are `tenant_iso` FORCE RLS; the file
+and memory backends keep one blob keyed by tenant. Proven by
+`internal/prioritystore/pg_integration_test.go` against a real Postgres.
+
 ## Still to build
 
-The core decides; nothing shows or sends its answer yet. In order: store and
-60-second evaluator in shadow, show it on every surface from one stored row,
+The core decides and the store keeps; nothing writes, shows or sends a
+priority yet. In order: 60-second evaluator in shadow, show it on every surface from one stored row,
 administrator correction with history and audit, ticket priority for rules that
 choose it, "always for" rules, then suggestions learned from corrections.
 `lab-state/rca-v3-priority-design-2026-12-14.md` (owner workspace) has the full
