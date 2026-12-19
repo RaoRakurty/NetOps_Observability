@@ -111,11 +111,16 @@ Two notes on the newest entries (G10), which were env-only until now:
 - **Teams** mirrors Slack exactly — same chat class, same `warning` floor, same
   whole-URL-is-the-secret handling. It carries no scope knob because scope
   exists for the paging classes whose global credential wakes a human.
-- **SNS** stores only a destination (topic ARN / E.164 numbers / region). Its
-  AWS credential is deliberately NOT part of the config: `AWS_ACCESS_KEY_ID` /
-  `AWS_SECRET_ACCESS_KEY` stay in the deployment environment and are handed to
-  the signer at build time, so nothing secret is ever written to the config
-  file or returned by the API (`credentials_set: true` is all it will say). Its
+- **SNS** stores a destination (topic ARN / E.164 numbers / region) and, since
+  2026-12-08 (owner rule 2026-12-07: no customer credential in `.env`), its AWS
+  access key ID / secret access key / optional session token, entered in the
+  console. They are sealed with the platform vault (`notify.sns.*` field-ids),
+  write-only (the API returns `access_key_set` / `secret_key_set` /
+  `session_token_set` booleans only), and refused with `503` while sealing is
+  dormant. The process environment (`AWS_ACCESS_KEY_ID` /
+  `AWS_SECRET_ACCESS_KEY` / `AWS_SESSION_TOKEN`) is read only when no pair is
+  saved — a hidden support break-glass, never documented to customers; the
+  cloud-connector broker reads the same names independently. Its
   `scope` defaults to `all` rather than PagerDuty's `platform`, because unlike
   PagerDuty there is no per-tenant SNS adapter in the RCA lane for customer
   alerts to route to instead; operators paging humans should set `platform`.

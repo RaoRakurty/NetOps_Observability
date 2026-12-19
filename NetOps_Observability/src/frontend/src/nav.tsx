@@ -57,7 +57,6 @@ export const ROUTE_CHUNKS: Record<string, () => Promise<unknown>> = {
   SourceOfTruth: () => import("./tabs/SourceOfTruth"),
   StackHealth: () => import("./tabs/StackHealth"),
   AuditLog: () => import("./tabs/AuditLog"),
-  TransportSecurity: () => import("./tabs/TransportSecurity"),
   AccessExplorer: () => import("./tabs/AccessExplorer"),
   VulnerabilityManagement: () => import("./pages/VulnerabilityManagement"),
   // Security CTEM section (P3-T8) — one chunk per route, lazily fetched.
@@ -131,7 +130,6 @@ const Licence = lazy(ROUTE_CHUNKS["Licence"] as () => Promise<{ default: React.C
 const SourceOfTruth = lazy(ROUTE_CHUNKS["SourceOfTruth"] as () => Promise<{ default: React.ComponentType<any> }>);
 const StackHealth = lazy(ROUTE_CHUNKS["StackHealth"] as () => Promise<{ default: React.ComponentType<any> }>);
 const AuditLog = lazy(ROUTE_CHUNKS["AuditLog"] as () => Promise<{ default: React.ComponentType<any> }>);
-const TransportSecurity = lazy(ROUTE_CHUNKS["TransportSecurity"] as () => Promise<{ default: React.ComponentType<any> }>);
 const AccessExplorer = lazy(ROUTE_CHUNKS["AccessExplorer"] as () => Promise<{ default: React.ComponentType<any> }>);
 // tabs/admin exports its 9 views by name; lazy() needs a default, so each
 // wrapper re-shapes the named export. They all share the one admin chunk.
@@ -556,21 +554,16 @@ export const NAV: NavSection[] = [
       // only its own tenant's sessions; 2026-09-05 IA: not platform-stamped,
       // because the data already is scoped). People & access since 2026-10-18.
       { id: "sessions", label: "Sessions", icon: "laptop", group: "People & access", render: () => <SessionsAdmin /> },
-      // Audit & security — who can reach what, what was done, and how the
-      // transport carrying it is secured. Every route behind this group is
+      // Audit & security — who can reach what, and what was done. Every route behind this group is
       // requireAdmin + tenant-filtered on the server, so the whole group is
       // tenant-level and none of it is platform-stamped:
       //   access    → access_explain.go handleAccessExplain, requireAdmin
       //   audit     → audit.go handleAudit, requireAdmin
-      //   transport → main.go /api/security/transport-posture, requireAdmin
-      //               (only the EXPORT is requirePlatformAdmin; the page hides
-      //               that control for a tenant admin rather than 403ing it)
       // Authentication providers moved OUT of this group to Platform → Security
       // in the same change: OIDC/LDAP/TACACS/token-policy are all
       // requirePlatformAdmin, i.e. provider-level plumbing.
       { id: "access", label: "Access Explorer", icon: "directory", group: "Audit & security", render: () => <AccessExplorer /> },
       { id: "audit", label: "Audit Log", icon: "list", group: "Audit & security", render: () => <AuditLog /> },
-      { id: "transport", label: "Transport Security", icon: "lock", group: "Audit & security", render: () => <TransportSecurity /> },
       { id: "settings", label: "Settings", icon: "settings", group: "Workspace", render: () => <Settings /> },
       // Licence — what this installation is licensed to run and where this
       // tenant stands against every ceiling. TENANT-LEVEL since the 2026-09-05
@@ -862,6 +855,8 @@ const LEGACY_ROUTE_ALIAS: Record<string, string> = {
   "admin/auth": "platform/auth",
   "admin/data-protection": "platform/data-protection",
   "admin/health": "platform/health",
+  // Transport Security became a card on Stack Health (owner, 2026-12-14).
+  "admin/transport": "platform/health",
   "admin/grafana": "platform/grafana",
   "admin/opensearch": "platform/opensearch",
   "admin/regions": "platform/regions",

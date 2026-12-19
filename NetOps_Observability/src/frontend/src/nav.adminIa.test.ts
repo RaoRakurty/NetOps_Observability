@@ -46,7 +46,6 @@ const GATES: Record<string, { scope: "platform" | "tenant"; gate: string }> = {
   access: { scope: "tenant", gate: "access_explain.go handleAccessExplain → requireAdmin" },
   sessions: { scope: "tenant", gate: "session_handlers.go handleSessions → requireAdmin + sameTenant() filter" },
   audit: { scope: "tenant", gate: "audit.go handleAudit → requireAdmin" },
-  transport: { scope: "tenant", gate: "/api/security/transport-posture → requireAdmin (export alone is requirePlatformAdmin)" },
   processors: { scope: "tenant", gate: "pipeline_processors.go handleProcessors → requireAdmin + principalTenant" },
   "sensitive-data-access": { scope: "tenant", gate: "pipeline_processors.go unseal routes → requirePerm(sensitive_data, admin)" },
   identity: { scope: "tenant", gate: "identity_handlers.go → requireAdmin (role/tenant/org writes alone escalate to requirePlatformAdmin)" },
@@ -240,7 +239,7 @@ describe("Administration groups (owner IA, 2026-09-05)", () => {
 
   it("People & access and Audit & security are tenant-level throughout", () => {
     expect(groupIds(admin, "People & access")).toEqual(["identity", "api", "sessions"]);
-    expect(groupIds(admin, "Audit & security")).toEqual(["access", "audit", "transport"]);
+    expect(groupIds(admin, "Audit & security")).toEqual(["access", "audit"]);
     for (const id of [...groupIds(admin, "People & access"), ...groupIds(admin, "Audit & security")]) {
       expect(GATES[id].scope).toBe("tenant");
     }
@@ -270,6 +269,7 @@ describe("redirects — no saved link is orphaned by the move", () => {
     ["#/admin/data-protection", "data-protection"],
     ["#/admin/regions", "regions"],
     ["#/admin/health", "health"],
+    ["#/admin/transport", "health"],
     ["#/admin/grafana", "grafana"],
     ["#/admin/opensearch", "opensearch"],
   ];
@@ -298,7 +298,7 @@ describe("redirects — no saved link is orphaned by the move", () => {
   });
 
   it("keeps the tenant-level leaves exactly where they were", () => {
-    for (const id of ["access", "sessions", "audit", "transport", "processors", "sensitive-data-access", "identity", "api", "settings"]) {
+    for (const id of ["access", "sessions", "audit", "processors", "sensitive-data-access", "identity", "api", "settings"]) {
       expect(resolveRoute(`#/admin/${id}`, providerNav)).toMatchObject({
         section: { id: "admin" },
         leaf: { id },

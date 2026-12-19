@@ -20,20 +20,19 @@ Two rules hold for all of them:
 |---|---|---|
 | `ENABLE_BGPLS_DISCOVERY` | `false` | Learn topology from BGP-LS. |
 | `ENABLE_CDP_DISCOVERY` | `false` | Learn neighbours from CDP. |
-| `ENABLE_GNMI_COLLECTION` | `false` | Subscribe to gNMI streaming telemetry. |
+| `ENABLE_GNMI_COLLECTION` | `always on` | Subscribe to gNMI streaming telemetry. Always on: Correlix ignores any value set for it. |
 | `ENABLE_LLDP_DISCOVERY` | `false` | Learn neighbours from LLDP. |
-| `ENABLE_NETCONF_COLLECTION` | `false` | Poll device state over NETCONF. |
 | `ENABLE_REPORT_SCHEDULER` | `true` | Run scheduled reports. |
-| `ENABLE_SDWAN_OVERLAY` | `true` | Read SD-WAN tunnels and transports from Cisco SD-WAN edges over SNMP. |
+| `ENABLE_SDWAN_OVERLAY` | `always on` | Read SD-WAN tunnels and transports from Cisco SD-WAN edges over SNMP. Always on: Correlix ignores any value set for it. |
 | `ENABLE_SEAM_BOOTSTRAP` | `true` | Seed the seam catalogue on first start. |
-| `ENABLE_SNMP_COLLECTION` | `true` | Poll devices over SNMP v2c and v3. |
+| `ENABLE_SNMP_COLLECTION` | `always on` | Poll devices over SNMP v2c and v3. Always on: Correlix ignores any value set for it. |
 | `ENABLE_SNMP_DISCOVERY` | `true` | Sweep subnets for SNMP-speaking devices. |
-| `ENABLE_SNMP_METRICS` | `true` | Collect the SNMP metric families. |
-| `ENABLE_TUNNEL_DISCOVERY` | `true` | Discover IPsec, GRE and SD-WAN tunnels. |
-| `ENABLE_VENDOR_DETECTION` | `false` | Identify vendor and OS from sysObjectID. |
-| `ENABLE_VRF_COLLECTION` | `true` | Read routing instances (VRF, VPN, routing-instance, VPRN) and their interfaces over SNMP. |
+| `ENABLE_SNMP_METRICS` | `always on` | Collect the SNMP metric families. Always on: Correlix ignores any value set for it. |
+| `ENABLE_TUNNEL_DISCOVERY` | `always on` | Discover IPsec, GRE and SD-WAN tunnels. Always on: Correlix ignores any value set for it. |
+| `ENABLE_VENDOR_DETECTION` | `always on` | Identify vendor and OS from sysObjectID. Always on: Correlix ignores any value set for it. |
+| `ENABLE_VRF_COLLECTION` | `always on` | Read routing instances (VRF, VPN, routing-instance, VPRN) and their interfaces over SNMP. Always on: Correlix ignores any value set for it. |
 | `FEATURE_ACTIVE_PROBE` | `false` | Send STAMP active-measurement probes from the prober (Features page: Active path probes). |
-| `FEATURE_ACTIVE_VERIFICATION` | `false` | Verify a recovery before closing a case. |
+| `FEATURE_ACTIVE_VERIFICATION` | `always on` | Verify a recovery before closing a case. Always on: Correlix ignores any value set for it. |
 | `FEATURE_ADVISORY_SHOW_CHECKS` | `not set` |  |
 | `FEATURE_ADVISORY_SYNC` | `not set` | On unless set to `false`. Download vendors' public security advisories (PSIRT CSAF feeds, CVE records, CISA KEV) every 4 hours and match them to device software versions (Features page: Vendor advisory sync). |
 | `FEATURE_AI` | `(empty)` | Turns Iris off entirely when false. Model answers are the Iris AI add-on plus Platform → Configuration → Features. |
@@ -54,14 +53,14 @@ Two rules hold for all of them:
 | `FEATURE_ITSM_RECONCILE` | `false` | Reconcile ticket state that drifted. |
 | `FEATURE_JIRA_NOTIFICATIONS` | `false` | File Jira issues. |
 | `FEATURE_LEGACY_ALERT_ITSM` | `false` | Keep the pre-policy alert-to-ticket path. |
-| `FEATURE_NMS_INTEGRATIONS` | `true` | Import inventory from a vendor NMS. |
+| `FEATURE_NMS_INTEGRATIONS` | `always on` | Import inventory from a vendor NMS. Always on: Correlix ignores any value set for it. |
 | `FEATURE_NTFY_NOTIFICATIONS` | `(empty)` | Push notifications through ntfy. |
 | `FEATURE_PACKET_CAPTURE` | `false` | Run bounded on-device packet captures. |
 | `FEATURE_PAGERDUTY_NOTIFICATIONS` | `false` | Page through PagerDuty. |
 | `FEATURE_PATH_BASELINES` | `false` | Baseline path latency and loss. |
 | `FEATURE_PATH_GRAPH` | `false` | Resolve hop-by-hop path graphs. |
 | `FEATURE_PORT_DOM` | `false` | Read optical transceiver diagnostics. |
-| `FEATURE_PROCESSORS` | `true` | Expose the ingest processor admin surface. |
+| `FEATURE_PROCESSORS` | `always on` | Expose the ingest processor admin surface. Always on: Correlix ignores any value set for it. |
 | `FEATURE_PROTOCOL_DIAG_COLLECT` | `false` | Run a diagnostic command bundle against a live device over SSH. |
 | `FEATURE_RCA_TICKETING` | `false` | Open a ticket automatically from an RCA case. |
 | `FEATURE_SEALED_FIELDS` | `not set` | Seal reversible secrets at rest under the tenant key. |
@@ -77,7 +76,7 @@ Two rules hold for all of them:
 | `FEATURE_TEAMS_NOTIFICATIONS` | `false` | Post to Microsoft Teams. |
 | `FEATURE_TRACEROUTE` | `false` | Run path discovery (traceroute) in the prober (Features page: Path discovery). |
 | `FEATURE_TWILIO_NOTIFICATIONS` | `false` | Send SMS through Twilio. |
-| `FEATURE_UNIFI` | `false` | Collect from a UniFi controller. |
+| `FEATURE_UNIFI` | `false` | Offer the UniFi controller connector in NMS Integrations. |
 | `FEATURE_WAN_ECHO` | `false` | Measure WAN circuits with echo probes. |
 
 ## Related

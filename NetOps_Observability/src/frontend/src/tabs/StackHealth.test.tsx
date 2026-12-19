@@ -210,3 +210,76 @@ describe("the Storage section", () => {
     expect(await within(sec).findByText(/Read it again/)).toBeInTheDocument();
   });
 });
+
+// The card that replaced the Transport Security page (owner decision 2026-12-14).
+describe("Encryption and certificates", () => {
+  const checked = new Date(Date.now() - 3 * 60_000).toISOString();
+  const withEncryption = (encryption: unknown) =>
+    mocks.stackHealth.mockResolvedValue({ overall: "healthy", up: 0, degraded: 0, down: 0, components: [], encryption });
+  const card = async () => {
+    render(<StackHealth />);
+    return within(await screen.findByRole("region", { name: "Encryption and certificates" }));
+  };
+
+  it("lists problems first and never says the same word for two different problems", async () => {
+    withEncryption({
+      enabled: true, findings: [],
+      endpoints: [
+        { name: "a", label: "Search", state: "valid", not_after: "2027-01-03T00:00:00Z", checked_at: checked },
+        { name: "b", label: "Database", state: "unreachable", checked_at: checked },
+        { name: "c", label: "Event bus", state: "no_certificate", checked_at: checked },
+        { name: "d", label: "Dashboard (HTTPS)", state: "expired", not_after: "2026-12-01T00:00:00Z", checked_at: checked },
+      ],
+    });
+    const c = await card();
+    expect(c.getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+      "Dashboard (HTTPS)ExpiredExpired Dec 1, 2026",
+      "Event busNo certificateExpiry unknown",
+      "DatabaseNo answerExpiry unknown",
+      "SearchValidExpires Jan 3, 2027",
+    ]);
+    expect(c.getByText("Checked 3 minutes ago.")).toBeInTheDocument();
+    expect(c.queryByText("Needs attention")).toBeNull();
+  });
+
+  it("says plainly when encryption is off, with one fix instead of a dozen rows", async () => {
+    withEncryption({
+      enabled: false, endpoints: [],
+      findings: [
+        { rule: "TLS-001", control: "API serves TLS", severity: "fatal" },
+        { rule: "STORE-001", control: "search store reached over TLS", severity: "fatal" },
+        { rule: "SEC-004", control: "session signing key is configured", severity: "fatal" },
+      ],
+    });
+    const c = await card();
+    expect(c.getByText(/not encrypted/)).toHaveTextContent("Off Traffic between Correlix services is not encrypted.");
+    expect(c.getByRole("link", { name: "Turn on encryption" })).toHaveAttribute("href", "/docs/deploy/enable-tls");
+    expect(c.getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+      "Sign-in sessions use a development key.Run the installer again. It creates the missing setting. SEC-004",
+    ]);
+    expect(c.queryByText("Valid")).toBeNull();
+  });
+
+  it("keeps the server's words for a check it does not know", async () => {
+    withEncryption({ enabled: true, endpoints: [], findings: [{ rule: "NEW-9", control: "a new control", severity: "warn" }] });
+    const c = await card();
+    expect(c.getByText("Check failed: a new control.")).toBeInTheDocument();
+    expect(c.getByText("The first check has not finished.")).toBeInTheDocument();
+  });
+
+  it.each([["missing", undefined], ["a list", []], ["no endpoints", { enabled: true }]])(
+    "an unreadable answer (%s) is never shown as fine", async (_n, encryption) => {
+      withEncryption(encryption);
+      const c = await card();
+      expect(c.getByText(/could not be read/)).toBeInTheDocument();
+      expect(c.queryByText("Valid")).toBeNull();
+    },
+  );
+
+  it("an unknown state is not checked, and missing checks are said to be missing", async () => {
+    withEncryption({ enabled: true, endpoints: [{ name: "x", label: "X", state: "brand-new" }] });
+    const c = await card();
+    expect(c.getByText("Not checked yet")).toBeInTheDocument();
+    expect(c.getByText("The security checks could not be read.")).toBeInTheDocument();
+  });
+});

@@ -1,7 +1,7 @@
 ---
 title: Add an SNMP credential
 sidebar_label: Add an SNMP credential
-description: Store a v1/v2c community or an SNMPv3 USM user in the SNMP Profile Manager, and bind it to the devices it should poll.
+description: Store a v1/v2c community or an SNMPv3 USM user in Correlix, and bind it to the devices it should poll.
 page_type: task
 sidebar_position: 3
 ---
@@ -47,6 +47,12 @@ appears, and a device with no working credential produces no metrics at all.
 10. For `authPriv`, choose a **Privacy protocol** and enter the **Privacy key**.
 11. Enter a **Context** only if the device requires an SNMPv3 context name.
 12. Select **Save profile**.
+
+## Delete a profile
+
+Select **Delete** on the profile's row. Correlix asks first and says how many
+devices name the profile. After it is deleted, those devices are polled only if
+another profile answers them.
 
 ## Result
 
@@ -101,8 +107,11 @@ sweep. Platform-owned profiles are also the only credentials the sweep tries —
 discovery has no community of its own.
 
 A device with no `credential_ref` and no adopted override (see below) falls back
-to the deployment-wide `SNMP_COMMUNITY`, which defaults to `public`. That is
-the poller's last resort only; it is never used by discovery.
+to the community `public`. That is the poller's last resort only; it is never
+used by discovery. Do not rely on it, and never set a community in the
+installation's `.env` file: store every community and SNMPv3 secret here, in
+**Administration → Discovery → SNMP Profiles → Credentials**, and bind the
+device to it.
 
 Which collector polls a device follows from the resolved credential. A v1 or
 v2c profile puts the device on the `snmpv2c` collector; a v3 profile puts it on
@@ -120,7 +129,7 @@ polling is running on a profile other than the one bound. When the bound profile
 answers again the override is cleared.
 
 The adopted profile drives polling for a device with no `credential_ref` too: such
-a device polls with the adopted profile instead of `SNMP_COMMUNITY`. The
+a device polls with the adopted profile instead of the `public` fallback. The
 verification runner's SNMP target follows the same rule.
 
 The sentinel selects among credentials you have already stored. It never guesses
@@ -134,7 +143,7 @@ one, and it never crosses a tenant boundary.
 | A v3 poll fails with a decryption error | The device is configured for a privacy protocol Correlix does not speak | Reconfigure the device for AES-128 or DES |
 | Reachable from a shell but not from Correlix | An SNMP ACL on the device excludes the Correlix address | Permit the Correlix address in the device SNMP configuration |
 | Timeouts on WAN-attached devices | The 2000 ms default is too tight | Raise **Timeout (ms)** and **Retries** |
-| A vendor metric is missing | The OID is not in that platform's profile | Add it in the **Profiles** pane, or supply `SNMP_PROFILES_FILE` |
+| A vendor metric is missing | The OID is not in that platform's profile | Ask support. The collector's profiles are listed in [Supported devices](/onboard-devices/supported-devices) |
 
 ## Related
 

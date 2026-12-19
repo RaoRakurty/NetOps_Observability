@@ -9,12 +9,12 @@
 
 import { KeyboardEvent, ReactNode, useId, useMemo, useRef, useState } from "react";
 import {
-  AuditData, BgpData, DASH, EventView, FlowData, GenericData, InterfaceData, PrimaryVisual, Provenance, SyslogFaultData,
+  AuditData, BgpData, DASH, EvIconName, EventChip, EventView, FlowData, GenericData, InterfaceData, PrimaryVisual, Provenance, SyslogFaultData,
   TimelineEntry, Tone, TunnelData, UtilizationData, ViewRow, fmtPercent, fmtPercentShort, fmtUtc,
 } from "../../lib/eventModel";
 import { fieldsOf } from "../../lib/logEvent";
 import { LogJson } from "../../lib/logfmt";
-import { SEVERITY_TONES } from "../../theme/severity";
+import { SEVERITY_TONES, type SeverityKey } from "../../theme/severity";
 import EvIcon from "./EvIcon";
 import { RelatedState, TrendState, copyText, mergedTimeline } from "./useEventData";
 
@@ -146,8 +146,13 @@ export function Card({ icon, title, children, className, aside, testId, iconTone
 
 // ── header ───────────────────────────────────────────────────────────────────
 
-export function EventHeader({ view, actions, close, titleId }: { view: EventView; actions?: ReactNode; close?: ReactNode; titleId: string }) {
-  const tone = view.severity.tone;
+export type HeaderChip = Omit<EventChip, "key"> & { key: string };
+
+/** The header every detail panel shares: severity tile and word, title, chips, actions. */
+export function DetailHeader({ tone, severity, title, note, chips, chipsLabel, actions, close, titleId, testId }: {
+  tone: SeverityKey | null | undefined; severity?: string | null; title: string; note?: string | null; chips: HeaderChip[]; chipsLabel: string;
+  actions?: ReactNode; close?: ReactNode; titleId: string; testId: string;
+}) {
   const icon = tone ? SEVERITY_TONES[tone].icon : "info";
   return (
     <header className="evd-head">
@@ -157,24 +162,20 @@ export function EventHeader({ view, actions, close, titleId }: { view: EventView
           {/* The severity is said once: the tile beside the headline carries its glyph,
               the pill its word. The pill drew the same glyph again, so an Info event
               read "Info Info" (owner, 2026-11-30). */}
-          {view.severity.label && (
-            <span className="evd-sev-pill" data-testid="event-severity">
-              {view.severity.label}
-            </span>
-          )}
-          <h2 className="evd-title" id={titleId} data-testid="event-title">{view.title}</h2>
+          {severity && <span className="evd-sev-pill" data-testid={`${testId}-severity`}>{severity}</span>}
+          <h2 className="evd-title" id={titleId} data-testid={`${testId}-title`}>{title}</h2>
         </div>
         {/* The device's raw line is shown once, in the Original Frame tab, not
             under the headline (owner 2026-11-11). */}
-        {view.routineReason && (
-          <p className="evd-routine" data-testid="event-routine-reason">
+        {note && (
+          <p className="evd-routine" data-testid={`${testId}-routine-reason`}>
             <EvIcon name="info" size={16} className="evd-routine-ico" />
-            {view.routineReason}
+            {note}
           </p>
         )}
         <div className="evd-head-row">
-          <ul className="evd-chips" aria-label="Event classification">
-            {view.chips.map((c) => (
+          <ul className="evd-chips" aria-label={chipsLabel}>
+            {chips.map((c) => (
               <li key={`${c.key}:${c.label}`} className={`evd-chip evd-chip-${c.key}${c.tone && c.tone !== "neutral" ? ` evd-chip-toned ${toneClass(c.tone === "accent" ? null : c.tone)}` : ""}`}>
                 <EvIcon name={c.icon} size={14} />
                 {c.label}
@@ -189,44 +190,63 @@ export function EventHeader({ view, actions, close, titleId }: { view: EventView
   );
 }
 
+export function EventHeader({ view, actions, close, titleId }: { view: EventView; actions?: ReactNode; close?: ReactNode; titleId: string }) {
+  return (
+    <DetailHeader
+      tone={view.severity.tone} severity={view.severity.label} title={view.title} note={view.routineReason} chips={view.chips}
+      chipsLabel="Event classification" actions={actions} close={close} titleId={titleId} testId="event"
+    />
+  );
+}
+
 // ── tabs ─────────────────────────────────────────────────────────────────────
 
-export function EventTabs({ tab, onTab, uid }: { tab: EventTab; onTab: (t: EventTab) => void; uid: string }) {
+/** A keyboard-operable tab strip (arrows, Home, End). The panel is `${uid}-panel`. */
+export function DetailTabs<T extends string>({ tabs, tab, onTab, uid, label }: {
+  tabs: readonly { id: T; icon: EvIconName }[]; tab: T; onTab: (t: T) => void; uid: string; label: string;
+}) {
   const onKey = (e: KeyboardEvent<HTMLButtonElement>) => {
-    const i = EVENT_TABS.indexOf(tab);
-    const next =
-      e.key === "ArrowRight" ? EVENT_TABS[(i + 1) % EVENT_TABS.length]
-      : e.key === "ArrowLeft" ? EVENT_TABS[(i + EVENT_TABS.length - 1) % EVENT_TABS.length]
-      : e.key === "Home" ? EVENT_TABS[0]
-      : e.key === "End" ? EVENT_TABS[EVENT_TABS.length - 1]
-      : null;
-    if (!next) return;
+    const i = tabs.findIndex((t) => t.id === tab);
+    const n = tabs.length;
+    const at = e.key === "ArrowRight" ? (i + 1) % n
+      : e.key === "ArrowLeft" ? (i + n - 1) % n
+      : e.key === "Home" ? 0
+      : e.key === "End" ? n - 1
+      : -1;
+    if (at < 0) return;
+    const next = tabs[at].id;
     e.preventDefault();
     onTab(next);
     e.currentTarget.parentElement?.querySelector<HTMLButtonElement>(`[data-tab="${next}"]`)?.focus();
   };
   return (
-    <div className="evd-tabs" role="tablist" aria-label="Event details">
-      {EVENT_TABS.map((t) => (
+    <div className="evd-tabs" role="tablist" aria-label={label}>
+      {tabs.map((t) => (
         <button
-          key={t}
+          key={t.id}
           type="button"
           role="tab"
-          data-tab={t}
-          id={`${uid}-tab-${t.replace(/\s/g, "")}`}
+          data-tab={t.id}
+          id={`${uid}-tab-${t.id.replace(/\s/g, "")}`}
           className="evd-tab"
-          aria-selected={tab === t}
+          aria-selected={tab === t.id}
           aria-controls={`${uid}-panel`}
-          tabIndex={tab === t ? 0 : -1}
-          onClick={() => onTab(t)}
+          tabIndex={tab === t.id ? 0 : -1}
+          onClick={() => onTab(t.id)}
           onKeyDown={onKey}
         >
-          <EvIcon name={TAB_ICON[t]} size={16} />
-          {t}
+          <EvIcon name={t.icon} size={16} />
+          {t.id}
         </button>
       ))}
     </div>
   );
+}
+
+const EVENT_TAB_DEFS = EVENT_TABS.map((id) => ({ id, icon: TAB_ICON[id] }));
+
+export function EventTabs({ tab, onTab, uid }: { tab: EventTab; onTab: (t: EventTab) => void; uid: string }) {
+  return <DetailTabs tabs={EVENT_TAB_DEFS} tab={tab} onTab={onTab} uid={uid} label="Event details" />;
 }
 
 // ── primary visuals ──────────────────────────────────────────────────────────

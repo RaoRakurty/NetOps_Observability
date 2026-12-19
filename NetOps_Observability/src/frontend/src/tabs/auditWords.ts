@@ -82,6 +82,8 @@ export function auditResult(e: AuditEvent): { kind: StatusKind; label: string } 
 }
 
 const ACTION_TEXT: Record<string, string> = {
+  licence_install: "License install",
+  licence_remove: "License removal",
   "login.refused": "Sign-in refused",
   "login": "Sign-in",
   "SESSION_CREATED": "Signed in",
@@ -128,6 +130,10 @@ const ACTION_TEXT: Record<string, string> = {
   "device_signin_set": "Device sign-in changed",
   "ssh_host_key_forgotten": "Saved device SSH key removed",
   "config_sync_settings_set": "Sync interval changed",
+  "processor.created": "Data handling rule created",
+  "processor.updated": "Data handling rule changed",
+  "processor.restored": "Data handling rule restored",
+  "processor.deleted": "Data handling rule deleted",
   "feature_flag_set": "Feature switch changed",
   "set_time_display": "Time display changed",
   "set_overview_default": "Team Overview changed",

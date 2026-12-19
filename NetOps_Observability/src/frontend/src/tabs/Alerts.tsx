@@ -11,7 +11,8 @@ import { NocHeader, NocKpis, NocKpi, LiveChip } from "../components/noc";
 import { StatusChip, severityStatus } from "../components/kit";
 import AskIris from "../components/AskIris";
 import EvIcon from "../components/event/EvIcon";
-import SidePanel from "../components/event/SidePanel";
+import type { People } from "../components/event/RecordDetail";
+import AlertPanel from "./AlertPanel";
 import Logs from "./Logs";
 import { operatorError } from "../lib/errors";
 import { useDeviceNames } from "../lib/deviceNames";
@@ -19,7 +20,6 @@ import { useIsPhone } from "../lib/useIsPhone";
 import {
   ALERT_TABS, type AlertsTab, type AlertFilters, type AlertView,
   isSuppressed, statusLabel, statusKind, toAlertView, alertTiles, filterAlerts, facetValues, activeAlertFilterCount,
-  alertSummary,
 } from "./alertsModel";
 
 // Operations → Active Alerts, grouped by EPISODE: repeated firings of the same
@@ -33,14 +33,13 @@ import {
 // search box with quick filters over the loaded rows, two-line rows with the
 // device by NAME, and a side panel for one episode.
 
-const mono: React.CSSProperties = { fontFamily: "var(--font-mono, monospace)", fontSize: 14 };
-
 // Labeled, mode-aware time rendering (lib/time is the single time authority —
 // never a bare toLocaleString, which shows an unlabeled ambiguous clock).
 const fmt = (iso?: string) => (iso ? fmtDateTime(iso) : "—");
 
 export default function Alerts() {
   const [items, setItems] = useState<AlertEpisode[]>([]);
+  const [people, setPeople] = useState<People>({});
   const [total, setTotal] = useState(0);
   const [truncated, setTruncated] = useState(false);
   // null = the raw-alert read did not return a list: the firing count is unknown,
@@ -63,6 +62,7 @@ export default function Alerts() {
     try {
       const [ep, raw] = await Promise.all([api.alertEpisodes(tab), api.alerts()]);
       setItems(ep.episodes ?? []);
+      setPeople(ep.people ?? {});
       setTotal(ep.total ?? (ep.episodes ?? []).length);
       setTruncated(!!ep.truncated);
       setRawFiring(Array.isArray(raw) ? raw.length : null);
@@ -306,216 +306,21 @@ export default function Alerts() {
         </div>
       </div>
       {selected && selectedView && (
-        <SidePanel
-          narrow
+        <AlertPanel
+          key={selected.id}
+          episode={selected}
+          people={people}
+          deviceName={selectedView.device}
           title={selectedView.title}
-          subtitle={`${statusLabel(selected.status)} · ${selected.state}`}
+          onUpdated={onUpdated}
           onClose={() => setSel(null)}
-          testId="alert-panel"
-          overlayTestId="alert-panel-overlay"
-        >
-          <EpisodeDetailBody
-            episode={selected}
-            deviceName={selectedView.device}
-            onUpdated={onUpdated}
-            onViewLogs={
-              selected.resource && ws.enabled
-                ? () => ws.openDrawer(<Logs initialQuery={`host:"${selected.resource}"`} initialSignal="syslog" rangeMinutes={60} />, { title: `Logs · ${selectedView.device}` })
-                : undefined
-            }
-          />
-        </SidePanel>
-      )}
-    </div>
-  );
-}
-
-// Snooze presets, customer-facing.
-const SNOOZE_OPTIONS = [
-  { label: "30 minutes", minutes: 30 },
-  { label: "2 hours", minutes: 120 },
-  { label: "8 hours", minutes: 480 },
-  { label: "24 hours", minutes: 1440 },
-];
-
-// EpisodeDetailBody — one episode's context + triage actions, rendered in the
-// Inspector or inline. Keeps its own copy of the episode so triage responses
-// update immediately even when detached into the Inspector; `onUpdated`
-// reflects every change back into the table.
-export function EpisodeDetailBody({
-  episode,
-  onUpdated,
-  onViewLogs,
-  deviceName,
-}: {
-  episode: AlertEpisode;
-  onUpdated?: (ep: AlertEpisode) => void;
-  onViewLogs?: () => void;
-  /** The device's inventory name. The internal id is never shown (owner, 2026-11-23). */
-  deviceName?: string;
-}) {
-  const [ep, setEp] = useState<AlertEpisode>(episode);
-  const [assignee, setAssignee] = useState(episode.assigned_to ?? "");
-  const [snoozeMin, setSnoozeMin] = useState(SNOOZE_OPTIONS[1].minutes);
-  const [note, setNote] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState("");
-  useEffect(() => {
-    setEp(episode);
-    setAssignee(episode.assigned_to ?? "");
-  }, [episode]);
-
-  const run = async (fn: () => Promise<AlertEpisode>) => {
-    setBusy(true);
-    setErr("");
-    try {
-      const next = await fn();
-      setEp(next);
-      onUpdated?.(next);
-      return true;
-    } catch (e) {
-      setErr(operatorError(e, "The action could not be completed."));
-      return false;
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const row = (k: string, v: React.ReactNode) => (
-    <div style={{ display: "flex", gap: 8, fontSize: 14, padding: "2px 0" }}>
-      <span style={{ color: "var(--muted)", minWidth: 96 }}>{k}</span>
-      <span>{v}</span>
-    </div>
-  );
-
-  const acked = !!ep.acknowledged_by;
-  const snoozed = !!ep.snoozed_until && Date.parse(ep.snoozed_until) > Date.now();
-
-  return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-      <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
-        <StatusChip kind={severityStatus(ep.state)} label={ep.state} />
-        <span style={{ fontWeight: 500 }}>{ep.signal}</span>
-        <StatusChip kind={statusKind(ep.status)} label={statusLabel(ep.status)} />
-        {ep.flapping && <StatusChip kind="warning" label="Flapping" title={`Rapid state changes detected (${ep.flip_count ?? 0} flips)`} />}
-      </div>
-      {ep.summary && <div style={{ fontSize: 14 }}>{alertSummary(ep, deviceName || ep.resource || "")}</div>}
-      {isSuppressed(ep) && (
-        <div style={{ fontSize: 14, color: "var(--muted)" }}>
-          Notifications paused
-          {ep.muted ? ` by ${ep.muted_by || "an operator"}` : ` until ${fmt(ep.snoozed_until)}`}.
-          <AskIris topic="alerts.notifications-paused" label="paused notifications" />
-        </div>
-      )}
-      <div>
-        {row("Device", ep.resource ? <span>{deviceName || ep.resource}</span> : <span>Platform</span>)}
-        {row("First seen", <span style={mono}>{fmt(ep.first_seen)}</span>)}
-        {row("Last seen", <span style={mono}>{fmt(ep.last_seen)}</span>)}
-        {row("Occurrences", <span style={mono}>{ep.count}</span>)}
-        {acked && row("Acknowledged", <span style={mono}>{ep.acknowledged_by} · {fmt(ep.acknowledged_at)}</span>)}
-        {ep.assigned_to && row("Assigned to", <span style={mono}>{ep.assigned_to}</span>)}
-      </div>
-
-      {/* Triage actions */}
-      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-        <button className="btn" disabled={busy} onClick={() => run(() => api.episodeAck(ep.id, !acked))}>
-          {acked ? "Undo acknowledge" : "Acknowledge"}
-        </button>
-        <button
-          className="btn"
-          disabled={busy}
-          title="Pauses notifications for this episode only — it stays visible in the queue"
-          onClick={() => run(() => api.episodeMute(ep.id, !ep.muted))}
-        >
-          {ep.muted ? "Resume notifications" : "Mute notifications"}
-        </button>
-        {onViewLogs && ep.resource && (
-          <button className="btn" onClick={onViewLogs}>View logs</button>
-        )}
-      </div>
-      <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-        <input
-          className="form-input"
-          style={{ width: 160 }}
-          placeholder="Username"
-          aria-label="Assignee"
-          value={assignee}
-          maxLength={64}
-          onChange={(e) => setAssignee(e.target.value)}
+          onViewLogs={
+            selected.resource && ws.enabled
+              ? () => ws.openDrawer(<Logs initialQuery={`host:"${selected.resource}"`} initialSignal="syslog" rangeMinutes={60} />, { title: `Logs · ${selectedView.device}` })
+              : undefined
+          }
         />
-        <button
-          className="btn"
-          disabled={busy || assignee.trim() === (ep.assigned_to ?? "")}
-          onClick={() => run(() => api.episodeAssign(ep.id, assignee.trim()))}
-        >
-          {assignee.trim() || !ep.assigned_to ? "Assign" : "Clear assignee"}
-        </button>
-        <select
-          className="app-select"
-          aria-label="Snooze duration"
-          value={snoozeMin}
-          onChange={(e) => setSnoozeMin(Number(e.target.value))}
-        >
-          {SNOOZE_OPTIONS.map((o) => (
-            <option key={o.minutes} value={o.minutes}>{o.label}</option>
-          ))}
-        </select>
-        <button
-          className="btn"
-          disabled={busy}
-          title="Pauses notifications until the time passes — the episode stays visible"
-          onClick={() => run(() => api.episodeSnooze(ep.id, new Date(Date.now() + snoozeMin * 60_000).toISOString()))}
-        >
-          Snooze
-        </button>
-        {snoozed && (
-          <button className="btn" disabled={busy} onClick={() => run(() => api.episodeSnooze(ep.id, ""))}>
-            Clear snooze
-          </button>
-        )}
-      </div>
-      {err && <div style={{ fontSize: 14, color: "var(--crit)" }}>{err}</div>}
-
-      {/* Notes */}
-      <div>
-        <div style={{ fontSize: 14, color: "var(--muted)", letterSpacing: 0.2, marginBottom: 4 }}>
-          Notes
-        </div>
-        {(ep.notes ?? []).length === 0 ? (
-          <div style={{ fontSize: 14, color: "var(--muted)" }}>No notes yet.</div>
-        ) : (
-          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-            {(ep.notes ?? []).map((n, i) => (
-              <div key={i} style={{ fontSize: 14, borderLeft: "2px solid var(--border)", paddingLeft: 8 }}>
-                <div style={{ color: "var(--muted)" }}>
-                  <span style={mono}>{n.by}</span> · {fmt(n.at)}
-                </div>
-                <div style={{ whiteSpace: "pre-wrap" }}>{n.text}</div>
-              </div>
-            ))}
-          </div>
-        )}
-        <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
-          <input
-            className="form-input"
-            style={{ flex: 1 }}
-            placeholder="Add a note for the next engineer…"
-            aria-label="New note"
-            value={note}
-            maxLength={2000}
-            onChange={(e) => setNote(e.target.value)}
-          />
-          <button
-            className="btn"
-            disabled={busy || !note.trim()}
-            onClick={async () => {
-              if (await run(() => api.episodeNote(ep.id, note.trim()))) setNote("");
-            }}
-          >
-            Add note
-          </button>
-        </div>
-      </div>
+      )}
     </div>
   );
 }

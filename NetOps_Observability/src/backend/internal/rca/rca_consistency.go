@@ -106,6 +106,10 @@ func validateRcaReport(rep *Report, now time.Time) rcaReportQuality {
 		errf("component_recovery_presented_as_incident_recovery", "states.recovery",
 			"component-level recovery must never recover the whole incident")
 	}
+	if st.Incident == "recovered" && st.Recovery == "partial" {
+		errf("partial_recovery_presented_as_incident_recovery", "states.recovery",
+			"some faults have no recovery evidence, so the incident is not recovered")
+	}
 	if closedLike && st.Monitoring == "active" {
 		errf("closed_while_monitoring_active", "states.monitoring",
 			"a closed incident cannot still be inside its monitoring window")

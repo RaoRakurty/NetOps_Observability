@@ -764,7 +764,12 @@ RULES_HASH_SIGNIFICANCE_PR1 = "e0e4481f9bf272930c37827064eeafd1aac7f79feb754ef77
 #: two HSRP wordings on `syslog.fhrp.state_change`, and the Viptela BFD deliberate-down
 #: rows (`trap.sdwan.bfd.admin_down`, the pack's `syslog.sdwan.bfd.admin_down`).
 RULES_HASH_FHRP_525 = "18c23ca33acab25120caa0b34e04471b01489d206abfe85ad1f50875d91958b3"
-RULES_HASH_A3 = RULES_HASH_FHRP_525
+#:
+#: Decision 12 (owner 2026-12-19): the generic device-alarm net, its three vendor-pack
+#: twins and the twelve port-lane rows stop copying the line into `attrs.text` /
+#: `attrs.message`. Attrs only: no line changes rule, kind, severity or entity.
+RULES_HASH_NO_FREE_TEXT_549 = "d9e611a524806ac150ed27060d8f456a2afb7020608736ec86f7f6e5e2c87db1"
+RULES_HASH_A3 = RULES_HASH_NO_FREE_TEXT_549
 
 
 def _guard_patterns(node) -> list[str]:
@@ -1153,8 +1158,11 @@ def _strip(expected: dict | None) -> dict | None:
     if expected is None or "attrs" not in expected:
         return expected
     out = dict(expected)
+    # Decision 12 (owner 2026-12-19): attrs.text / attrs.message, recorded before
+    # it, are no longer emitted. Every other recorded field must still match, and
+    # the replay below refuses a signal that carries either key.
     out["attrs"] = {k: v for k, v in expected["attrs"].items()
-                    if k not in PROVENANCE_KEYS}
+                    if k not in PROVENANCE_KEYS and k not in ("text", "message")}
     return out
 
 
@@ -1195,7 +1203,9 @@ def test_the_whole_fixture_corpus_replays_byte_identically(golden):
             except DeadLetter as exc:
                 got = {"error": type(exc).__name__}
             want = _strip(entry["out"][name])
-            if got != want:
+            if isinstance(got, dict) and {"text", "message"} & set(got.get("attrs", {})):
+                mismatches.append((name, "free text on the signal (decision 12)", want, got))
+            elif got != want:
                 mismatches.append((name, ev.get("message") or ev.get("trap_oid"),
                                    want, got))
     assert not mismatches, (

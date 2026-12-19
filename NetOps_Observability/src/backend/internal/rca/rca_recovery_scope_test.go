@@ -119,8 +119,10 @@ func TestRecoveryEvidenceForIncidentUnit(t *testing.T) {
 		{"entity_type": "interface", "entity_id": "r1:Gi1", "kind": "if_errors_anomaly_clear"}, // own port, other kind
 	}
 	got := RecoveryEvidenceForIncident(anomalous, recoveries)
-	if len(got) != 3 {
-		t.Fatalf("got %d recoveries, want 3 (own port, own path, own port other kind): %v", len(got), got)
+	// The own port's error counter clearing is NOT its link coming back: a port that
+	// is down counts no errors (RCA v3 R1; tracker 443 used to accept it).
+	if len(got) != 2 {
+		t.Fatalf("got %d recoveries, want 2 (own port's link, own path): %v", len(got), got)
 	}
 	for _, sig := range got {
 		if sig["entity_id"] == "r1:Gi2" || sig["entity_type"] == "device" || sig["entity_id"] == "" || sig["entity_id"] == nil {

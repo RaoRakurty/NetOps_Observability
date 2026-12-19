@@ -42,6 +42,7 @@ const OUTCOME_TONE: Record<string, "ok" | "warn" | "bad"> = {
   unreadable: "warn",
   key_unavailable: "warn",
   denied_cross_tenant: "bad",
+  refused_no_reason: "bad",
 };
 
 const OUTCOME_LABEL: Record<string, string> = {
@@ -49,6 +50,7 @@ const OUTCOME_LABEL: Record<string, string> = {
   unreadable: "Failed integrity",
   key_unavailable: "Key retired",
   denied_cross_tenant: "Refused — other tenant",
+  refused_no_reason: "Refused — no reason given",
 };
 
 // Rotating the sealing key is a one-way, tenant-wide act: everything sealed from
@@ -144,7 +146,7 @@ export default function SensitiveDataAccess() {
     },
     {
       key: "actor", header: "Who",
-      render: (r) => r.actor || "—",
+      render: (r) => r.actor_name || r.actor || "—",
     },
     {
       key: "outcome", header: "Outcome",
@@ -162,7 +164,7 @@ export default function SensitiveDataAccess() {
     },
     {
       key: "reason", header: "Stated reason",
-      render: (r) => r.detail?.reason || <span className="ccw-muted">— none given —</span>,
+      render: (r) => r.detail?.reason || <span className="ccw-muted">Not recorded (before reasons were required)</span>,
     },
     {
       key: "value", header: "Value",

@@ -102,9 +102,9 @@ describe("Explain/Stack → Administration → Platform moves", () => {
       section: { id: "admin" }, leaf: { id: "licence" },
     });
     expect(ids).toContain("licence");
-    // Access Explorer, Sessions, Audit Log and Transport Security are
+    // Access Explorer, Sessions and Audit Log are
     // per-tenant (requireAdmin + tenant filter on the server) — still reachable.
-    for (const kept of ["access", "sessions", "audit", "transport"]) {
+    for (const kept of ["access", "sessions", "audit"]) {
       expect(ids).toContain(kept);
     }
   });

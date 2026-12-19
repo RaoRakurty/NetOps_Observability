@@ -289,7 +289,7 @@ type ReportStates struct {
 	Lifecycle string `json:"lifecycle"`
 	// Recovery is asserted ONLY from observed recovery evidence, reconciled
 	// across scopes (P1.1): component recovery never recovers the service.
-	Recovery      string `json:"recovery"`       // explicitly_confirmed | component_only | failed_validation | inferred | not_observed
+	Recovery      string `json:"recovery"`       // explicitly_confirmed | component_only | partial | failed_validation | inferred | not_observed
 	RecoveryBasis string `json:"recovery_basis"` // human sentence: what (if anything) proved recovery
 	// Per-scope recovery assessments (RecoveryReconciler output).
 	RecoveryComponent RecoveryScopeState `json:"recovery_component"`
@@ -986,9 +986,14 @@ type ReportInput struct {
 	ID      string
 	Meta    map[string]any
 	Signals []map[string]any // AFTER mergeTimelineEvidence (attached/link_status stamped)
-	Edges   []map[string]any
-	Ticket  map[string]any // ticketStatusView output ("state": …)
-	Policy  ticketing.IncidentPolicy
+	// LaterRecoveries: recoveries of this case's own entities seen after its window
+	// (LaterRecoveryQuery). LaterRecoveriesUnread: that read failed, so the report
+	// must not present its silence as "no recovery".
+	LaterRecoveries       []map[string]any
+	LaterRecoveriesUnread bool
+	Edges                 []map[string]any
+	Ticket                map[string]any // ticketStatusView output ("state": …)
+	Policy                ticketing.IncidentPolicy
 	// PolicyConfigured: false → Policy is the platform default, and the report
 	// says so instead of implying tenant intent.
 	PolicyConfigured bool
@@ -1003,6 +1008,8 @@ type ReportInput struct {
 	// corresponding detection milestones stay honestly absent.
 	Lifecycle timeintel.Lifecycle
 }
+
+const laterRecoveriesUnreadNote = "Recoveries after the case window could not be read."
 
 func BuildReport(in ReportInput) Report {
 	meta := in.Meta
@@ -1204,10 +1211,19 @@ func BuildReport(in ReportInput) Report {
 	// entities is this incident's — the slice carries every clear in the
 	// object's time bounds tenant-wide, so another port's link-up is in it.
 	dated := rcaDatedAnomalies(anomalous)
+	clears = append(clears, in.LaterRecoveries...)
 	recoveries := RecoveryEvidenceForIncident(dated, clears)
 	ra := ReconcileRecovery(dated, recoveries)
 	recovered := ra.At // zero unless the incident-level gate passed
 	recoveryState, recoveryBasis := "not_observed", "No recovery evidence was captured."
+	orderUnknown := ra.Component.State == "not_observed" && !ra.componentAt.IsZero() ||
+		ra.Service.State == "not_observed" && !ra.serviceAt.IsZero()
+	if orderUnknown {
+		recoveryBasis = ra.Component.Basis
+		if !ra.serviceAt.IsZero() {
+			recoveryBasis = ra.Service.Basis
+		}
+	}
 	switch {
 	case ra.Confirmed:
 		recoveryState = "explicitly_confirmed"
@@ -1216,12 +1232,21 @@ func BuildReport(in ReportInput) Report {
 	case ra.Service.State == "failed_validation":
 		recoveryState = "failed_validation"
 		recoveryBasis = ra.Service.Basis
+	case ra.Service.State == "partial":
+		recoveryState = "partial"
+		recoveryBasis = ra.Service.Basis
 	case ra.Component.State == "explicitly_confirmed":
 		recoveryState = "component_only"
 		recoveryBasis = ra.Component.Basis + " End-to-end service recovery is not confirmed."
 	case ra.Component.State == "failed_validation":
 		recoveryState = "failed_validation"
 		recoveryBasis = ra.Component.Basis
+	case ra.Component.State == "partial":
+		recoveryState = "partial"
+		recoveryBasis = ra.Component.Basis
+	}
+	if in.LaterRecoveriesUnread && !ra.Confirmed {
+		recoveryBasis += " " + laterRecoveriesUnreadNote
 	}
 	incident := "active"
 	mergedLifecycle, isMerged := MergeIncidentState(state)
@@ -1242,7 +1267,14 @@ func BuildReport(in ReportInput) Report {
 		// specific basis; pure silence is stated as inference.
 		if recoveryState == "not_observed" {
 			recoveryState = "inferred"
+			if orderUnknown {
+				recoveryBasis = "Inferred from quiescence: the anomalous observations stopped and the window closed. " + recoveryBasis
+				break
+			}
 			recoveryBasis = "Inferred from quiescence: the anomalous observations stopped and the window closed; no explicit recovery evidence was captured."
+			if in.LaterRecoveriesUnread {
+				recoveryBasis = "Inferred from quiescence: the anomalous observations stopped and the window closed. " + laterRecoveriesUnreadNote
+			}
 		}
 	case ra.Confirmed:
 		incident = "recovering"

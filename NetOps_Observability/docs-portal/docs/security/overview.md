@@ -41,7 +41,7 @@ What that means in practice:
 | [Back up a device configuration](/security/config-backup) | Capture, versioning, redaction and the golden baseline |
 | [Review configuration drift](/security/config-drift) | Fleet configuration state and what each state means |
 | [Capture packets on a device](/security/packet-capture) | Bounded on-device capture, its guardrails and its audit trail |
-| [Review transport security posture](/security/transport-security) | Declared against observed transport on every internal path |
+| [Check encryption and certificates](/administration/stack-health#encryption-and-certificates) | Whether traffic between Correlix services is encrypted, and when each certificate expires |
 
 ## Tenant isolation
 

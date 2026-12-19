@@ -7,6 +7,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -51,7 +52,7 @@ func TestValidateRejectsUnsafeShapes(t *testing.T) {
 		{"regex over the length cap", Rule{Lane: "syslog", Type: TypeRedactPattern, Field: "message", PatternKind: PatternRegex, Pattern: strings.Repeat("a", MaxPatternLen+1)}},
 		{"too many capture groups", Rule{Lane: "syslog", Type: TypeRedactPattern, Field: "message", PatternKind: PatternRegex, Pattern: strings.Repeat("(a)", MaxCaptureGroups+1)}},
 		{"drop_event without a guard", Rule{Lane: "syslog", Type: TypeDropEvent}},
-		{"mask keep_last out of range", Rule{Lane: "syslog", Type: TypeMask, Field: "card", KeepLast: 999}},
+		{"mask keep_last out of range", Rule{Lane: "syslog", Type: TypeMask, Field: "card", KeepLast: keep(999)}},
 		{"pattern on a non-pattern type", Rule{Lane: "syslog", Type: TypeDropField, Field: "x", PatternKind: PatternRegex, Pattern: ".*"}},
 	}
 	for _, c := range bad {
@@ -115,7 +116,7 @@ func TestGenerateShapeAndOrdering(t *testing.T) {
 		validRule(t, Rule{ID: "a", TenantID: "acme", Lane: "syslog", Type: TypeRedactPattern, Enabled: true,
 			Field: "message", PatternKind: PatternBuiltin, Pattern: "email", Order: 10, CreatedAt: base}),
 		validRule(t, Rule{ID: "b", TenantID: "acme", Lane: "syslog", Type: TypeMask, Enabled: true,
-			Field: "card", KeepLast: 4, Order: 20, CreatedAt: base}),
+			Field: "card", KeepLast: keep(4), Order: 20, CreatedAt: base}),
 		{ID: "off", TenantID: "acme", Lane: "syslog", Type: TypeDropField, Field: "x", Enabled: false},
 	}
 	out := mustGenerate(t, rules)
@@ -130,7 +131,7 @@ func TestGenerateShapeAndOrdering(t *testing.T) {
 	if !(iA > 0 && iA < iB && iB < iC) {
 		t.Fatalf("processors must compile in Order sequence (a<b<c): %d %d %d\n%s", iA, iB, iC, out)
 	}
-	if !strings.Contains(out, `downcase(to_string(.tenant_id) ?? "") == "acme"`) {
+	if !strings.Contains(out, `_tenant = downcase(to_string(.tenant_id) ?? "")`) || !strings.Contains(out, `if _tenant == "acme"`) {
 		t.Fatalf("tenant guard missing:\n%s", out)
 	}
 	if strings.Contains(out, "del(.x)") {
@@ -214,7 +215,7 @@ func TestSimulateRunsTheOrderedChain(t *testing.T) {
 		validRule(t, Rule{ID: "r2", TenantID: "acme", Lane: "syslog", Type: TypeDropField,
 			Enabled: true, Field: "password", Order: 20, CreatedAt: base}),
 		validRule(t, Rule{ID: "r3", TenantID: "acme", Lane: "syslog", Type: TypeMask,
-			Enabled: true, Field: "card", KeepLast: 4, Order: 30, CreatedAt: base}),
+			Enabled: true, Field: "card", KeepLast: keep(4), Order: 30, CreatedAt: base}),
 		validRule(t, Rule{ID: "r4", TenantID: "acme", Lane: "syslog", Type: TypeRedactField,
 			Enabled: true, Field: "user", Replacement: "[USER]", Order: 40, CreatedAt: base,
 			Match: &Match{Field: "vendor", Op: MatchEquals, Value: "fortinet"}}),
@@ -321,10 +322,13 @@ func TestSensitiveDataDetectorExtensionPoint(t *testing.T) {
 	if strings.Contains(found[0].Sample, "jsmith@mercy.org") {
 		t.Fatalf("a finding must not carry the raw secret: %+v", found[0])
 	}
-	// A checksum-bearing rule reports a CANDIDATE, not a certainty.
+	// The check digit runs here too: a card is certain, a look-alike is no finding.
 	cc := ManagedRuleDetector{RuleID: "credit_card"}.Detect(map[string]any{"m": "4111 1111 1111 1111"})
-	if len(cc) != 1 || cc[0].Confidence >= 1 {
-		t.Fatalf("checksum-pending finding must be < 1.0 confidence: %+v", cc)
+	if len(cc) != 1 || cc[0].Confidence != 1 {
+		t.Fatalf("a number with a valid check digit is a certain finding: %+v", cc)
+	}
+	if cc = (ManagedRuleDetector{RuleID: "credit_card"}).Detect(map[string]any{"m": "4111 1111 1111 1112"}); len(cc) != 0 {
+		t.Fatalf("a wrong check digit is not a card: %+v", cc)
 	}
 }
 
@@ -350,7 +354,7 @@ func TestFileStoreTenantIsolation(t *testing.T) {
 	if _, found, _ := s.Get(ctx, "acme", false, rb.ID); found {
 		t.Fatal("TENANT LEAK: acme read globex's processor")
 	}
-	if _, found, _ := s.Update(ctx, "acme", false, rb.ID, rb); found {
+	if _, found, _ := s.Update(ctx, "acme", false, rb.ID, rb, "editor"); found {
 		t.Fatal("TENANT LEAK: acme updated globex's processor")
 	}
 	if found, _ := s.Delete(ctx, "acme", false, rb.ID); found {
@@ -388,7 +392,7 @@ func TestDefaultConfigMatchesGenerator(t *testing.T) {
 // would preview differently than it ships — and could emit an invalid rune.
 func TestMaskIsRuneSafe(t *testing.T) {
 	r := validRule(t, Rule{ID: "m", TenantID: "acme", Lane: "syslog", Type: TypeMask,
-		Enabled: true, Field: "who", KeepLast: 2})
+		Enabled: true, Field: "who", KeepLast: keep(2)})
 	res := SimulateChain([]Rule{r}, "syslog", "acme",
 		map[string]any{"tenant_id": "acme", "who": "café-naïve"})
 	got, _ := res.Event["who"].(string)
@@ -411,12 +415,12 @@ func TestGeneratedLiteralsEscapeDollar(t *testing.T) {
 		Replacement: "$1[GONE]",
 	})
 	out := mustGenerate(t, []Rule{r})
-	for _, bad := range []string{"[a-z]+$'", `"$1[GONE]"`} {
+	for _, bad := range []string{"[a-z]+$)'", `"$1[GONE]"`} {
 		if strings.Contains(out, bad) {
 			t.Fatalf("unescaped $ reached the config (%q) — Vector would refuse to start:\n%s", bad, out)
 		}
 	}
-	if !strings.Contains(out, "[a-z]+$$'") || !strings.Contains(out, `$$1[GONE]`) {
+	if !strings.Contains(out, "[a-z]+$$)'") || !strings.Contains(out, `$$1[GONE]`) {
 		t.Fatalf("both the pattern and the replacement must escape $ as $$:\n%s", out)
 	}
 }
@@ -438,10 +442,14 @@ func TestFieldAllCompilesAsASweep(t *testing.T) {
 	if !strings.Contains(out, "map_values(., recursive: true)") {
 		t.Fatalf("FieldAll must compile to a recursive sweep:\n%s", out)
 	}
-	// The sweep must save AND restore every pipeline-owned field.
-	for _, f := range protectedFieldOrder {
-		if !strings.Contains(out, "= ."+f+";") && !strings.Contains(out, "."+f+" = _p") {
-			t.Fatalf("sweep must preserve pipeline-owned field %q:\n%s", f, out)
+	// The sweep must set aside AND restore every pipeline-owned field.
+	keep := regexp.MustCompile(`_keep = filter\(\.\) -> \|_k, _x\| \{ match\(_k, r'\(\?i\)\^\(\?:([^)]*)\)`).FindStringSubmatch(out)
+	if keep == nil || !strings.Contains(out, ". = merge(., _keep)") {
+		t.Fatalf("a sweep must restore what it may not touch:\n%s", out)
+	}
+	for _, f := range append(append([]string(nil), protectedFieldOrder...), identityFields...) {
+		if !strings.Contains("|"+keep[1]+"|", "|"+f+"|") {
+			t.Fatalf("sweep must preserve field %q:\n%s", f, out)
 		}
 	}
 }

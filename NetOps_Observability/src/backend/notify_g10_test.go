@@ -141,9 +141,9 @@ func TestNotifyTeamsRejectsAPlaintextWebhook(t *testing.T) {
 	}
 }
 
-// TestNotifySNSConfigRoundTripKeepsCredentialsOutOfTheConfig: the AWS keys are
-// deployment environment, never config. The API may say whether they are
-// present; it must never carry a value.
+// TestNotifySNSConfigRoundTripKeepsCredentialsOutOfTheConfig: with no keys
+// saved in the UI, the hidden env fallback is reported as a boolean source and
+// is NEVER copied into the stored config or carried in a response.
 func TestNotifySNSConfigRoundTripKeepsCredentialsOutOfTheConfig(t *testing.T) {
 	t.Setenv("AWS_ACCESS_KEY_ID", "AKIDEXAMPLE")
 	t.Setenv("AWS_SECRET_ACCESS_KEY", "AWS-SECRET-VALUE")
@@ -166,8 +166,8 @@ func TestNotifySNSConfigRoundTripKeepsCredentialsOutOfTheConfig(t *testing.T) {
 	if err := json.Unmarshal(b, &view); err != nil {
 		t.Fatal(err)
 	}
-	if view["credentials_set"] != true {
-		t.Errorf("credentials_set should report the env credential is present: %s", b)
+	if view["credentials_set"] != true || view["credentials_source"] != "fallback" || view["access_key_set"] != false {
+		t.Errorf("an env-only pair is the fallback source, with nothing saved: %s", b)
 	}
 	if view["min_severity"] != "critical" {
 		t.Errorf("sns default floor should be critical: %s", b)
@@ -180,8 +180,9 @@ func TestNotifySNSConfigRoundTripKeepsCredentialsOutOfTheConfig(t *testing.T) {
 		t.Errorf("region should be derived from the topic ARN: %s", b)
 	}
 
-	// The stored config must not contain a credential field at all — check the
-	// serialized form, which is what lands on disk.
+	// The env pair must never be copied into the stored config — check the
+	// serialized form, which is what lands on disk (the credential fields are
+	// omitempty, so an unsaved pair leaves no key at all).
 	raw, err := json.Marshal(s.notifyCfg.cfg.SNS)
 	if err != nil {
 		t.Fatal(err)
@@ -240,8 +241,11 @@ func TestNotifyG10TestHooksRequireConfiguration(t *testing.T) {
 		"topic_arn": "arn:aws:sns:us-east-1:123456789012:t"}); st != 200 {
 		t.Fatalf("PUT sns: %d %s", st, b)
 	}
-	if st, b := do(t, srv, "POST", "/api/notify/sns/test", tok, nil); st != 400 || !strings.Contains(string(b), "AWS_ACCESS_KEY_ID") {
-		t.Errorf("sns test with no credential = %d %s, want 400 naming the env var", st, b)
+	// The refusal points at the UI fields, never at an environment variable
+	// (owner rule 2026-12-07: env is not the customer path).
+	if st, b := do(t, srv, "POST", "/api/notify/sns/test", tok, nil); st != 400 ||
+		!strings.Contains(string(b), "access key ID") || strings.Contains(string(b), "AWS_ACCESS_KEY_ID") {
+		t.Errorf("sns test with no credential = %d %s, want 400 asking for the keys in the UI", st, b)
 	}
 }
 
@@ -461,22 +465,29 @@ func TestNotifyG10ChannelsArePlatformOwnerOnly(t *testing.T) {
 	}
 }
 
-// TestSNSCredentialsComeOnlyFromTheEnvironment pins the credential source: the
-// config store has no field for it, so the ONLY way a key reaches the signer is
-// snsCredentials() reading the process environment.
-func TestSNSCredentialsComeOnlyFromTheEnvironment(t *testing.T) {
+// TestSNSEnvFallbackOnlyWhenNothingIsSaved pins the hidden break-glass: with no
+// pair saved, snsCredentialsFor reads the process environment (trimmed); a
+// half-present env credential fails closed; and a saved pair is never mixed
+// with env halves.
+func TestSNSEnvFallbackOnlyWhenNothingIsSaved(t *testing.T) {
 	t.Setenv("AWS_ACCESS_KEY_ID", "  AKIDEXAMPLE  ")
 	t.Setenv("AWS_SECRET_ACCESS_KEY", "sk")
-	ak, sk, ok := snsCredentials()
-	if !ok || ak != "AKIDEXAMPLE" || sk != "sk" {
-		t.Fatalf("snsCredentials() = %q,%q,%v", ak, sk, ok)
+	t.Setenv("AWS_SESSION_TOKEN", "")
+	cred, src := snsCredentialsFor(notify.SNSConfig{})
+	if src != snsCredSourceFallback || cred.AccessKeyID != "AKIDEXAMPLE" || cred.SecretAccessKey != "sk" {
+		t.Fatalf("snsCredentialsFor(empty) = %q,%q via %q", cred.AccessKeyID, cred.SecretAccessKey, src)
 	}
 	// A half-present credential must fail closed rather than sign with a blank.
 	t.Setenv("AWS_SECRET_ACCESS_KEY", "")
-	if _, _, ok := snsCredentials(); ok {
+	if cred, src := snsCredentialsFor(notify.SNSConfig{}); cred.Usable() || src != snsCredSourceNone {
 		t.Fatal("a partial AWS credential must not be reported as usable")
 	}
 	if os.Getenv("AWS_SECRET_ACCESS_KEY") != "" {
 		t.Fatal("test env not applied")
+	}
+	// A (corrupt) half-saved pair never borrows the env's other half.
+	t.Setenv("AWS_SECRET_ACCESS_KEY", "env-half")
+	if cred, src := snsCredentialsFor(notify.SNSConfig{AccessKeyID: "SAVEDHALF"}); cred.Usable() || src != snsCredSourceNone {
+		t.Fatalf("a half-saved pair must not fall through to env: %q", src)
 	}
 }

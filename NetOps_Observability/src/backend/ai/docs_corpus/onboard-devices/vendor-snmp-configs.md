@@ -22,7 +22,8 @@ template; every other vendor gets a real credential and generic guidance.
 
 ## Generate a block
 
-**Administration → Discovery → SNMP Profiles → Generate Config**. Choose
+**Administration → Discovery → SNMP Profiles → Set up a device** (platform
+administrators only). Choose
 a **Vendor** and a **Version**, then select **Generate**. For Fortinet with
 `v2c` the form also asks for **Mgmt subnet** and **Mask**, which fill the host
 restriction in that template.

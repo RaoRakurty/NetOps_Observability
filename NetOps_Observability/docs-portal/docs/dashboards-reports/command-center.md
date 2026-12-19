@@ -30,7 +30,7 @@ rather than messages to read.
    that set. Select the same tile again to clear the filter.
 4. Narrow the queue further with the filter bar: **RCA**, **Severity**,
    **Fault domain**, **Evidence**, **Owner** and **Needs action**.
-5. Select a row to expand it, then act from the expanded row.
+5. Select a row to open the problem in a side panel, then act from its buttons.
 6. Before you hand over, read the **Ticketing gap** panel at the foot of the
    page.
 
@@ -91,10 +91,10 @@ The **Next** column is the recommended next step:
 | **Confirm impact · hold ticket** | Suspected. |
 | **Review correlation** | Anything else. |
 
-The expanded row shows the impacted entities, each linking to that device's
-status, an evidence brief with what is missing, and the next action. Its
-buttons are **Open RCA**, **View topology**, **Assign owner** when the owner is
-missing, and **Create ticket** when a ticket is needed. A ticket request is
+The side panel shows the next action, the impacted entities, each linking to
+that device's status, the timing, and the evidence with what is missing. Its
+buttons are **Open RCA**, **View topology**, and **Open ticket** when a ticket
+is needed. A ticket request is
 queued: the ticket appears in your ITSM shortly after.
 
 ### The Ticketing gap panel

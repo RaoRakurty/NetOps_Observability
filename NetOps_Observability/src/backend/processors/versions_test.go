@@ -37,7 +37,7 @@ func TestVersionHistoryIsAppendOnly(t *testing.T) {
 
 	edit := created
 	edit.Field = "secret_v2"
-	updated, found, err := s.Update(ctx, "acme", false, created.ID, edit)
+	updated, found, err := s.Update(ctx, "acme", false, created.ID, edit, "bob")
 	if err != nil || !found {
 		t.Fatalf("update: %v found=%v", err, found)
 	}
@@ -114,7 +114,7 @@ func TestVersionRetentionIsBounded(t *testing.T) {
 	for i := 1; i <= MaxVersionsPerProcessor+10; i++ {
 		edit := r
 		edit.Description = "edit"
-		if _, found, err := s.Update(ctx, "acme", false, r.ID, edit); err != nil || !found {
+		if _, found, err := s.Update(ctx, "acme", false, r.ID, edit, "bob"); err != nil || !found {
 			t.Fatalf("edit %d: %v found=%v", i, err, found)
 		}
 	}

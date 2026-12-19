@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { fmtDateTime } from "../lib/time";
 import {
-  api, ManagedRule, ProcessorCatalog, ProcessorLane, ProcessorMatch, ProcessorMatchOp,
+  api, ProcessorCatalog, ProcessorLane, ProcessorMatch, ProcessorMatchOp,
   ProcessorPreview, ProcessorRule, ProcessorRuleInput, ProcessorRuleType, ProcessorVersion,
 } from "../services/api";
 import DataTable, { Column } from "../components/DataTable";
@@ -45,11 +45,19 @@ type FormState = {
 };
 
 const EMPTY_FORM: FormState = {
-  name: "", lane: "syslog", type: "redact_pattern", field: "message",
+  name: "", lane: "syslog", type: "redact_pattern", field: "*",
   pattern_kind: "builtin", pattern: "email", replacement: "", keep_last: "4", keys: "", data_type: "", value: "",
   useMatch: false, match: { field: "", op: "equals", value: "" },
   description: "", order: "10", enabled: true,
 };
+
+// 0 keeps nothing; only an empty box falls back to the usual four.
+const keepLast = (s: string): number => {
+  const n = Number(s);
+  return s.trim() === "" || !Number.isFinite(n) ? 4 : Math.min(64, Math.max(0, Math.trunc(n)));
+};
+
+const scans = (t: ProcessorRuleType) => t === "redact_pattern" || t === "tag";
 
 function toInput(f: FormState): ProcessorRuleInput {
   const out: ProcessorRuleInput = {
@@ -64,9 +72,9 @@ function toInput(f: FormState): ProcessorRuleInput {
     out.pattern_kind = f.pattern_kind;
     out.pattern = f.pattern.trim();
   }
-  if (f.type === "mask") out.keep_last = Number(f.keep_last) || 4;
+  if (f.type === "mask") out.keep_last = keepLast(f.keep_last);
   if (f.type === "seal") {
-    out.keep_last = Number(f.keep_last) || 4;
+    out.keep_last = keepLast(f.keep_last);
     // The semantic type is bound INTO the token, so changing it later makes
     // already-sealed values unreadable. Default to the field name rather than
     // sending empty, which would make two processors' tokens interchangeable.
@@ -145,6 +153,11 @@ const SAMPLES: Record<ProcessorLane, string> = {
   "provider": "aws",
   "region": "us-east-1"
 }`,
+  security: `{
+  "title": "Plaintext SNMP community",
+  "detail": "snmp-server community public ro",
+  "severity": "high"
+}`,
   flows: `{
   "src_addr": "10.1.2.3",
   "dst_addr": "52.94.236.248",
@@ -152,12 +165,6 @@ const SAMPLES: Record<ProcessorLane, string> = {
   "proto": 6,
   "bytes": 84213
 }`,
-};
-
-/** The field a managed rule most usefully targets on each lane. */
-const DEFAULT_FIELD: Record<ProcessorLane, string> = {
-  syslog: "message", applogs: "message", snmptrap: "message",
-  cloudlogs: "message", flows: "src_addr",
 };
 
 // ── the 4-step create wizard ────────────────────────────────────────────────
@@ -238,7 +245,14 @@ function Wizard({ catalog, initial, editingId, onDone, onCancel }: {
               {catalog.actions.map((a) => (
                 <button key={a.type} type="button"
                   className={`pp-pick${f.type === a.type ? " on" : ""}`}
-                  onClick={() => set("type", a.type as ProcessorRuleType)}>
+                  disabled={a.type === "seal" && catalog.seal_available === false}
+                  title={a.type === "seal" && catalog.seal_available === false ? "Sealing is not set up here" : undefined}
+                  onClick={() => setF((p) => {
+                    const type = a.type as ProcessorRuleType;
+                    // A detector scans everything; every other action needs one field.
+                    const field = scans(type) ? p.field || "*" : p.field === "*" ? "" : p.field;
+                    return { ...p, type, field };
+                  })}>
                   <strong>{a.label}</strong>
                   <span className="pp-pick-sub">{a.targets_field === false ? "whole event" : "one field"}</span>
                 </button>
@@ -314,8 +328,7 @@ function Wizard({ catalog, initial, editingId, onDone, onCancel }: {
                 <input className="ccw-input" value={f.field} onChange={(e) => set("field", e.target.value)}
                   placeholder="message · user.email · request.headers.authorization" />
                 <span className="ccw-hint">
-                  JSON dot-path (user.email), or <code>*</code> to scan every field — which is what a
-                  detector normally wants, since sensitive values rarely sit in <code>message</code>.
+                  {scans(f.type) ? <><code>*</code> scans every field.</> : "For example user.email."}
                 </span>
               </label>
             )}
@@ -325,8 +338,7 @@ function Wizard({ catalog, initial, editingId, onDone, onCancel }: {
                 <input className="ccw-input" value={f.keys} onChange={(e) => set("keys", e.target.value)}
                   placeholder="password, api_key, authorization" />
                 <span className="ccw-hint">
-                  Matches by field NAME, wherever it sits (including one level inside fields/body/headers).
-                  A value pattern cannot see keys — this is what catches {'"password": "hunter2"'}.
+                  Any spelling, at any depth: api_key also covers apiKey.
                 </span>
               </label>
             )}
@@ -371,8 +383,12 @@ function Wizard({ catalog, initial, editingId, onDone, onCancel }: {
                 <input className="ccw-input" value={f.replacement} onChange={(e) => set("replacement", e.target.value)}
                   placeholder={f.type === "tag" ? "PCI" : "[EMAIL] · defaults to ***"} maxLength={64} />
                 {f.type === "tag" && <span className="ccw-hint">Detect only — the value is NOT modified.</span>}
-                {f.type === "hash" && <span className="ccw-hint">Stable digest: unreadable, still joinable.</span>}
               </label>
+            )}
+            {f.type === "hash" && (
+              <p className="ccw-hint">
+                The same value always gives the same code. Short numbers can be guessed back, so mask those instead.
+              </p>
             )}
             {f.type === "mask" && (
               <label className="ccw-field">
@@ -540,7 +556,7 @@ function HistoryModal({ rule, onClose, onRolledBack }: {
             <strong>v{v.version}</strong>
             <span className="pp-version-kind">{v.change_kind}</span>
             <span className="pp-version-meta">
-              {fmt(v.created_at)}{v.changed_by ? ` · ${v.changed_by}` : ""}
+              {fmt(v.created_at)}{v.changed_by ? ` · ${v.changed_by_name || v.changed_by}` : ""}
             </span>
             <span className="pp-version-sum">{summarize(v.config)}</span>
             {v.version !== rule.version && (
@@ -548,6 +564,96 @@ function HistoryModal({ rule, onClose, onRolledBack }: {
             )}
           </div>
         ))}
+      </div>
+    </Modal>
+  );
+}
+
+// ── adopting shipped detectors, several at a time ───────────────────────────
+
+const CATEGORY: [string, string][] = [
+  ["pii", "Personal"], ["health", "Health"], ["financial", "Financial"], ["secret", "Secrets"], ["auth", "Sign-in"],
+];
+
+const LANE_LABEL: Record<ProcessorLane, string> = {
+  applogs: "Application logs", syslog: "Device logs", snmptrap: "SNMP traps",
+  cloudlogs: "Cloud logs", security: "Security findings", flows: "Traffic flows",
+};
+
+function DetectorPicker({ catalog, existing, onClose, onDone }: {
+  catalog: ProcessorCatalog; existing: ProcessorRule[]; onClose: () => void; onDone: () => void;
+}) {
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [lanes, setLanes] = useState<Set<ProcessorLane>>(new Set(["syslog"]));
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const flip = <T,>(set: Set<T>, v: T, on: boolean): Set<T> => {
+    const next = new Set(set);
+    if (on) next.add(v); else next.delete(v);
+    return next;
+  };
+  const has = (id: string, lane: ProcessorLane) => existing.some((r) => r.managed_rule_id === id && r.lane === lane);
+  const todo = catalog.managed_rules.filter((m) => picked.has(m.id))
+    .flatMap((m) => catalog.lanes.filter((l) => lanes.has(l) && !has(m.id, l)).map((lane) => ({ m, lane })));
+
+  const add = async () => {
+    setBusy(true);
+    setErr(null);
+    try {
+      for (const { m, lane } of todo) {
+        await api.processorClone({ managed_rule_id: m.id, lane, field: m.keys?.length ? "" : "*" });
+      }
+      onDone();
+    } catch (e) {
+      setErr(operatorError(e, "Some detectors could not be added."));
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal title="Add detectors" wide onClose={onClose}>
+      <fieldset className="pp-lanes">
+        <legend className="ccw-label">Where to look</legend>
+        {catalog.lanes.map((l) => (
+          <label key={l} className="pp-check">
+            <input type="checkbox" checked={lanes.has(l)} onChange={(e) => setLanes(flip(lanes, l, e.target.checked))} />
+            {LANE_LABEL[l] ?? l}
+          </label>
+        ))}
+      </fieldset>
+      <div className="pp-detectors">
+        {CATEGORY.map(([id, label]) => {
+          const rules = catalog.managed_rules.filter((m) => m.category === id);
+          if (rules.length === 0) return null;
+          const all = rules.every((m) => picked.has(m.id));
+          return (
+            <fieldset key={id} className="pp-detector-group">
+              <legend>
+                <label className="pp-check">
+                  <input type="checkbox" checked={all} aria-label={`All ${label}`}
+                    onChange={(e) => setPicked(rules.reduce((acc, m) => flip(acc, m.id, e.target.checked), picked))} />
+                  <strong>{label}</strong>
+                </label>
+              </legend>
+              {rules.map((m) => (
+                <label key={m.id} className="pp-check pp-detector">
+                  <input type="checkbox" checked={picked.has(m.id)}
+                    onChange={(e) => setPicked(flip(picked, m.id, e.target.checked))} />
+                  <span>{m.name.replace(/ Detector$/, "")}</span>
+                  <span className="pp-managed-desc" title={m.description}>{m.description}</span>
+                  <code>{m.replacement}</code>
+                </label>
+              ))}
+            </fieldset>
+          );
+        })}
+      </div>
+      {err && <div role="alert" style={{ color: "var(--bad)", marginTop: 8 }}>{err}</div>}
+      <div style={{ display: "flex", gap: 8, marginTop: 12, justifyContent: "flex-end" }}>
+        <button className="btn" onClick={onClose} disabled={busy}>Cancel</button>
+        <button className="btn btn-primary" onClick={() => void add()} disabled={busy || todo.length === 0}>
+          {busy ? "Adding…" : todo.length ? `Add ${todo.length}` : "Add"}
+        </button>
       </div>
     </Modal>
   );
@@ -562,8 +668,6 @@ export default function ProcessorsAdmin() {
   const [wizard, setWizard] = useState<{ initial: FormState; editingId?: string } | null>(null);
   const [history, setHistory] = useState<ProcessorRule | null>(null);
   const [showCatalog, setShowCatalog] = useState(false);
-  const [cloneLane, setCloneLane] = useState<ProcessorLane>("syslog");
-  const [cloneField, setCloneField] = useState("message");
   const [nonce, setNonce] = useState(0);
 
   const load = useCallback(async () => {
@@ -598,35 +702,27 @@ export default function ProcessorsAdmin() {
       setLoadErr(operatorError(e, "The change could not be completed."));
     }
   };
-  const clone = async (m: ManagedRule, lane: ProcessorLane, field: string) => {
-    try {
-      await api.processorClone({ managed_rule_id: m.id, lane, field });
-      setShowCatalog(false);
-      refresh();
-    } catch (e) {
-      setLoadErr(operatorError(e, "The change could not be completed."));
-    }
-  };
-
   const columns = useMemo<Column<ProcessorRule>[]>(() => [
     { key: "order", header: "#", width: 56, sortable: true, sortValue: (r) => r.order,
       text: (r) => String(r.order), render: (r) => <span style={{ color: "var(--muted)" }}>{r.order}</span> },
-    { key: "name", header: "Processor", width: "34%", sortable: true, text: (r) => r.name || summarize(r),
+    { key: "name", header: "Processor", width: "28%", sortable: true, text: (r) => r.name || summarize(r),
       render: (r) => (
         <span className="pp-name" title={r.description || summarize(r)}>
           <strong>{r.name || summarize(r)}</strong>
           <span className="pp-name-sum">{summarize(r)}</span>
         </span>
       ) },
-    { key: "lane", header: "Lane", width: 82, sortable: true, text: (r) => r.lane,
-      render: (r) => <span className="badge">{r.lane}</span> },
-    { key: "source", header: "Source", width: 92, sortable: true, text: (r) => r.source ?? "custom",
+    { key: "lane", header: "Where", width: 132, sortable: true, text: (r) => LANE_LABEL[r.lane] ?? r.lane,
+      render: (r) => LANE_LABEL[r.lane] ?? r.lane },
+    { key: "source", header: "Source", width: 116, sortable: true, text: (r) => r.source ?? "custom",
       render: (r) => r.source === "managed"
         ? <Chip label="Managed" tone="var(--accent)" title={`Adopted from the managed rule "${r.managed_rule_id}"`} />
         : <Chip label="Custom" tone="var(--fg-subtle)" /> },
-    { key: "status", header: "Status", width: 96, sortable: true, text: (r) => (r.enabled ? "enabled" : "disabled"),
-      render: (r) => (r.enabled ? <Chip label="Enabled" tone="var(--ok)" /> : <Chip label="Disabled" tone="var(--fg-subtle)" />) },
-    { key: "updated", header: "Last updated", width: 128, sortable: true,
+    { key: "status", header: "Status", width: 132, sortable: true, text: (r) => (!r.enabled ? "disabled" : r.problem ? "not running" : "enabled"),
+      render: (r) => !r.enabled ? <Chip label="Disabled" tone="var(--fg-subtle)" />
+        : r.problem ? <Chip label="Not running" tone="var(--bad)" title={r.problem} />
+          : <Chip label="Enabled" tone="var(--ok)" /> },
+    { key: "updated", header: "Updated", width: 190, sortable: true,
       sortValue: (r) => Date.parse(r.updated_at) || 0,
       render: (r) => <span title={`version ${r.version}`}>{fmt(r.updated_at)} · v{r.version}</span> },
     // 4 buttons never fit 240px — Delete was clipped off the right edge. The
@@ -652,7 +748,7 @@ export default function ProcessorsAdmin() {
           <h3 className="cc-panel-t">Pipeline processors</h3>
           <span className="cc-panel-meta" style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
             {loadErr ? "unavailable" : `${items?.length ?? 0} processor${(items?.length ?? 0) === 1 ? "" : "s"}`}
-            <button className="btn btn-sm" onClick={() => setShowCatalog(true)} disabled={!catalog}>Managed rules</button>
+            <button className="btn btn-sm" onClick={() => setShowCatalog(true)} disabled={!catalog}>Add detectors</button>
             <button className="btn btn-sm btn-primary" onClick={() => setWizard({ initial: EMPTY_FORM })} disabled={!catalog}>
               + New processor
             </button>
@@ -660,10 +756,8 @@ export default function ProcessorsAdmin() {
         </div>
         <div style={{ padding: "11px 13px" }}>
           <div className="ccw-hint" style={{ marginBottom: 8 }}>
-            Processors run <strong>in order</strong> against your tenant's events before storage — redact sensitive
-            values, mask numbers, remove fields, or drop noise. Changes apply to the live pipeline within about a
-            minute, with no restart. They shape stored logs and flows; correlation signals derived on the bus are
-            not shaped in this version.
+            Rules run in order before anything is stored, and take effect in about a minute. Correlation reads
+            events before they run.
           </div>
           {loadErr && (
             <div className="empty" role="alert" style={{ color: "var(--bad)" }}>
@@ -680,6 +774,7 @@ export default function ProcessorsAdmin() {
               columns={columns}
               rowKey={(r) => r.id}
               height="52vh"
+              rowHeight={46}
               ariaLabel="Pipeline processors"
               initialSort={{ key: "order", dir: "asc" }}
             />
@@ -701,43 +796,9 @@ export default function ProcessorsAdmin() {
           onRolledBack={() => { setHistory(null); refresh(); }} />
       )}
       {showCatalog && catalog && (
-        <Modal title="Managed rules" wide onClose={() => setShowCatalog(false)}>
-          <div className="ccw-hint" style={{ marginBottom: 10 }}>
-            Curated, versioned detectors maintained by the platform. They are read-only — clone one to get an
-            editable processor of your own.
-          </div>
-          <div style={{ display: "flex", gap: 10, alignItems: "flex-end", marginBottom: 10 }}>
-            <label className="ccw-field" style={{ minWidth: 150 }}>
-              <span className="ccw-label">Clone into lane</span>
-              <select className="app-select" value={cloneLane}
-                onChange={(e) => {
-                  const l = e.target.value as ProcessorLane;
-                  setCloneLane(l);
-                  setCloneField(DEFAULT_FIELD[l] ?? "message");
-                }}>
-                {catalog.lanes.map((l) => <option key={l} value={l}>{l}</option>)}
-              </select>
-            </label>
-            <label className="ccw-field" style={{ minWidth: 200 }}>
-              <span className="ccw-label">Target field</span>
-              <input className="ccw-input" value={cloneField} onChange={(e) => setCloneField(e.target.value)}
-                placeholder="message" />
-            </label>
-          </div>
-          <div style={{ display: "flex", flexDirection: "column", gap: 6, maxHeight: "55vh", overflowY: "auto" }}>
-            {catalog.managed_rules.map((m) => (
-              <div key={m.id} className="pp-managed">
-                <strong>{m.name}</strong>
-                <Chip label={m.category} tone="var(--accent)" />
-                <span className="pp-managed-desc">{m.description}</span>
-                <span className="pp-version-meta">v{m.version} → {m.replacement}</span>
-                <button className="btn btn-sm" onClick={() => void clone(m, cloneLane, cloneField.trim() || DEFAULT_FIELD[cloneLane] || "message")}>
-                  Clone here
-                </button>
-              </div>
-            ))}
-          </div>
-        </Modal>
+        <DetectorPicker catalog={catalog} existing={items ?? []}
+          onClose={() => setShowCatalog(false)}
+          onDone={() => { setShowCatalog(false); refresh(); }} />
       )}
     </div>
   );

@@ -587,13 +587,13 @@ func TestRequestProviderCallsMaskWithTheCallersSet(t *testing.T) {
 	check("egressCtx")
 }
 
-// ---- signal attrs: the generic device_alarm keeps the line's text ----------
+// ---- signal attrs: a structured attr can name a community; the line never leaves
 
 // signalFakeCH answers the correlation-slice and event-feed reads with one
-// generic device_alarm signal whose attrs.text holds line.
-func signalFakeCH(t *testing.T, line string) {
+// signal whose attrs are attrs.
+func signalFakeCH(t *testing.T, attrsMap map[string]any) {
 	t.Helper()
-	attrs, err := json.Marshal(map[string]any{"facility": "confd", "severity": 4, "text": line})
+	attrs, err := json.Marshal(attrsMap)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -650,14 +650,14 @@ func TestMaskSignalRowsReadsAttrsAsJSON(t *testing.T) {
 	}
 }
 
-// A ConfD session line sent at warning or worse reaches the generic
-// device_alarm net, which keeps its text in attrs. Every reader of a signal's
-// attrs masks the caller's own set (and serves another tenant's as text).
-func TestSignalAttrsTextIsMaskedForTheCallersTenant(t *testing.T) {
+// A ConfD session names the SNMP community it carried as its user, and a
+// structured attr picked out of such a line can hold it. Every reader of a
+// signal's attrs masks the caller's own set (and serves another tenant's as text).
+func TestSignalAttrsAreMaskedForTheCallersTenant(t *testing.T) {
 	s := corrTestServer(t)
 	acmeV, globexV, globalV := tenantMaskFixture(t, s)
 	line := "audit user: " + acmeV + "/49119 assigned to groups: basic " + globexV + " " + globalV
-	signalFakeCH(t, line)
+	signalFakeCH(t, map[string]any{"facility": "confd", "severity": 4, "user": line})
 	const id = "0f8d5d6e-aaaa-4bbb-8ccc-ddddeeeeffff"
 
 	check := func(where, body string) {
@@ -669,7 +669,7 @@ func TestSignalAttrsTextIsMaskedForTheCallersTenant(t *testing.T) {
 			t.Errorf("%s masked another tenant's value for acme (cross-tenant oracle):\n%s", where, body)
 		}
 		if !strings.Contains(body, "assigned to groups") {
-			t.Errorf("%s lost the signal text entirely:\n%s", where, body)
+			t.Errorf("%s lost the structured attr entirely:\n%s", where, body)
 		}
 	}
 
@@ -702,4 +702,66 @@ func TestSignalAttrsTextIsMaskedForTheCallersTenant(t *testing.T) {
 		t.Fatalf("events feed: %d %s", w.Code, w.Body.String())
 	}
 	check("the events feed", w.Body.String())
+}
+
+// Decision 12 (owner 2026-12-19): no screen or API response shows what a hiding
+// rule hides. A signal stored before the engine stopped copying the log line
+// still holds it in attrs.text / attrs.message; no read of a signal slice may
+// return it, whoever asks, and every structured attr stays.
+func TestStoredLogTextNeverLeavesThroughTheSignalReads(t *testing.T) {
+	const secret = "password=Hunter2! card 4111111111111111 mail ops@example.com"
+	for _, key := range []string{"text", "message"} {
+		t.Run(key, func(t *testing.T) {
+			s := corrTestServer(t)
+			signalFakeCH(t, map[string]any{"facility": "AAA", "mnemonic": "BADAUTH", "severity": 3,
+				"port_event": "dom_rx_power_low", key: "%AAA-3-BADAUTH: " + secret})
+			const id = "0f8d5d6e-aaaa-4bbb-8ccc-ddddeeeeffff"
+			check := func(where, body string) {
+				t.Helper()
+				for _, leak := range []string{"Hunter2", "4111111111111111", "ops@example.com", "BADAUTH: "} {
+					if strings.Contains(body, leak) {
+						t.Errorf("%s served %q from attrs.%s:\n%s", where, leak, key, body)
+					}
+				}
+				if !strings.Contains(body, "dom_rx_power_low") || !strings.Contains(body, "BADAUTH") {
+					t.Errorf("%s lost a structured attr:\n%s", where, body)
+				}
+			}
+			for _, who := range []struct {
+				name   string
+				claims jwtClaims
+			}{{"tenant", acme()}, {"cross-tenant", superA()}} {
+				_, sigRows, _, _, _, err := s.loadCorrSlice(context.Background(), who.claims, id, 0)
+				if err != nil {
+					t.Fatal(err)
+				}
+				b, err := json.Marshal(sigRows)
+				if err != nil {
+					t.Fatal(err)
+				}
+				check(who.name+" loadCorrSlice", string(b))
+			}
+			// The two callers with no principal (ticketing sweeper, ticket payload).
+			_, sigRows, _, _, _, err := s.loadCorrSliceAtScope(context.Background(), "*", "", id, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			b, _ := json.Marshal(sigRows)
+			check("loadCorrSliceAtScope", string(b))
+
+			w := httptest.NewRecorder()
+			s.handleCorrelationByID(w, req(http.MethodGet, "/api/correlations/"+id+"/timeline", "", acme()))
+			if w.Code != http.StatusOK {
+				t.Fatalf("timeline: %d %s", w.Code, w.Body.String())
+			}
+			check("the correlation timeline", w.Body.String())
+
+			w = httptest.NewRecorder()
+			s.handleEventsFeed(w, req(http.MethodGet, "/api/events/feed?from=24h&limit=50", "", acme()))
+			if w.Code != http.StatusOK {
+				t.Fatalf("events feed: %d %s", w.Code, w.Body.String())
+			}
+			check("the events feed", w.Body.String())
+		})
+	}
 }

@@ -182,7 +182,7 @@ var routeIsolationLedger = map[string]string{
 	// isolation proven by TestBGPWatchlistTenantIsolationPG. The resource proxy
 	// returns PUBLIC internet routing facts (RIPEstat/RDAP) identical for every
 	// tenant — global reference, gated by requirePerm(infrastructure), no tenant
-	// data crosses it (same shape as /api/cloud/providers, /api/snmp/profiles).
+	// data crosses it (same shape as /api/cloud/providers).
 	"/api/bgp/watchlist": "scoped",
 	"/api/bgp/resource":  "globalRef",
 	// BMP receiver (internal/bmp) — the live BGP feed half of item 10. All
@@ -862,29 +862,23 @@ var routeIsolationLedger = map[string]string{
 	"/api/cloud/providers": "globalRef",
 
 	// ── identity/admin, scoped to caller's tenant/org by the handler ──
-	"/api/audit": "adminScoped",
-	// SEC-021.1 posture: tenant admins get ONLY device lanes + own fleet count
-	// (scoped by principal); the full table + validator require the platform
-	// identity. Isolation test: transport_posture_isolation_test.go.
-	"/api/security/transport-posture": "adminScoped",
-	// The export enumerates every internal hop — platform identity only.
-	"/api/security/transport-posture/export": "platform",
-	"/api/users":                             "adminScoped",
-	"/api/users/":                            "adminScoped",
-	"/api/users/mfa-reset":                   "adminScoped",
-	"/api/tenants":                           "adminScoped",
-	"/api/tenants/":                          "adminScoped",
-	"/api/orgs":                              "adminScoped",
-	"/api/orgs/":                             "adminScoped",
-	"/api/bindings":                          "adminScoped",
-	"/api/bindings/":                         "adminScoped",
-	"/api/access/explain":                    "adminScoped",
-	"/api/security-settings":                 "adminScoped",
-	"/api/policy/catalog":                    "adminScoped",
-	"/api/policy/document":                   "adminScoped",
-	"/api/policy/documents":                  "adminScoped",
-	"/api/policy/effective":                  "adminScoped",
-	"/api/policy/validate":                   "adminScoped",
+	"/api/audit":             "adminScoped",
+	"/api/users":             "adminScoped",
+	"/api/users/":            "adminScoped",
+	"/api/users/mfa-reset":   "adminScoped",
+	"/api/tenants":           "adminScoped",
+	"/api/tenants/":          "adminScoped",
+	"/api/orgs":              "adminScoped",
+	"/api/orgs/":             "adminScoped",
+	"/api/bindings":          "adminScoped",
+	"/api/bindings/":         "adminScoped",
+	"/api/access/explain":    "adminScoped",
+	"/api/security-settings": "adminScoped",
+	"/api/policy/catalog":    "adminScoped",
+	"/api/policy/document":   "adminScoped",
+	"/api/policy/documents":  "adminScoped",
+	"/api/policy/effective":  "adminScoped",
+	"/api/policy/validate":   "adminScoped",
 
 	// ── platform-GLOBAL plumbing, platform-owner only ──
 	// AI entitlement per tenant is platform PACKAGING (which tenants get the
@@ -1048,11 +1042,9 @@ var routeIsolationLedger = map[string]string{
 	"/api/quarantine/reattribute": "platform",
 
 	// ── platform-wide reference data (admin-readable, owner-mutated) ──
-	"/api/roles":          "globalRef",
-	"/api/roles/":         "globalRef",
-	"/api/snmp/profiles":  "globalRef",
-	"/api/snmp/profiles/": "globalRef",
-	"/api/regions":        "globalRef",
+	"/api/roles":   "globalRef",
+	"/api/roles/":  "globalRef",
+	"/api/regions": "globalRef",
 
 	// ── stack-wide infrastructure monitoring (intentionally global) ──
 	"/api/collectors":   "infra",

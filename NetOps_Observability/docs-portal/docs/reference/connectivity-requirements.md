@@ -48,11 +48,10 @@ Syslog ingest is unauthenticated at the transport. There is no ACL and no creden
 
 | Port | Protocol | Owner | Purpose | Gate and default |
 | --- | --- | --- | --- | --- |
-| 161 | UDP | api collectors | SNMP polling, metrics, discovery, LLDP, CDP, tunnel discovery, verification | `ENABLE_SNMP_COLLECTION` and `ENABLE_SNMP_METRICS`, both on. Per-device port override available. |
+| 161 | UDP | api collectors | SNMP polling, metrics, discovery, LLDP, CDP, tunnel discovery, verification | Always on. Per-device port override available. |
 | ICMP echo | ICMP | api and prober | Reachability, WAN echo, traceroute, ICMP synthetics | Requires `CAP_NET_RAW`. Allow echo request out and echo reply plus time-exceeded and destination-unreachable back. |
-| 830 | TCP | api collector | NETCONF | `ENABLE_NETCONF_COLLECTION`, off. When on, it probes every device. |
-| 57400 | TCP | gnmic sidecar | gNMI streaming telemetry, TLS. The shipped Nokia SR Linux target. | `ENABLE_GNMI_COLLECTION`, off. The port is set on the device. |
-| 6030 | TCP | gnmic sidecar | gNMI streaming telemetry, plaintext. The shipped Arista target. | `ENABLE_GNMI_COLLECTION`, off. |
+| 57400 | TCP | gnmic sidecar | gNMI streaming telemetry, TLS. The shipped Nokia SR Linux target. | Only for devices labelled for gNMI. The port is set on the device. |
+| 6030 | TCP | gnmic sidecar | gNMI streaming telemetry, plaintext. The shipped Arista target. | Only for devices labelled for gNMI. |
 | 22 | TCP | api SSH gateway | Interactive device SSH from the console | `FEATURE_DEVICE_SSH`, off. |
 | 22 | TCP | api | Configuration backup | `FEATURE_CONFIG_BACKUP`, off. Port from `CONFIG_BACKUP_SSH_PORT`, default 22. |
 | 22 | TCP | api | Packet capture | `FEATURE_PACKET_CAPTURE`, off. Port from `PCAP_SSH_PORT`, default 22. |
@@ -61,7 +60,7 @@ Syslog ingest is unauthenticated at the transport. There is no ACL and no creden
 | 179 | TCP | api collector | BGP-LS session to a route reflector | `ENABLE_BGPLS_DISCOVERY`, off. Peers from `BGPLS_PEERS`. |
 | 862 | UDP | prober | STAMP and TWAMP-Light probes | `FEATURE_ACTIVE_PROBE`, off. Per-target port from `STAMP_TARGETS`. |
 | 443 | TCP | prober | Traceroute TCP-SYN method, WAN echo TCP fallback, TCP synthetics | `TRACEROUTE_TCP_PORT`, `WAN_ECHO_TCP_PORT` and the synthetics target list, all default 443. |
-| Vendor-set | TCP | api | UniFi controller API over HTTPS | `FEATURE_UNIFI`, off. The URL is `UNIFI_URL`. |
+| Vendor-set | TCP | api | UniFi controller API over HTTPS | `FEATURE_UNIFI`, off, plus a UniFi integration in **Infrastructure → NMS Integrations**. The port is the one in that integration's base URL. |
 
 ## Outbound, to the internet
 

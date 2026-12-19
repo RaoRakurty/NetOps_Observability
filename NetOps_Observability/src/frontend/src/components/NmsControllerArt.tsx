@@ -154,6 +154,13 @@ export const NMS_CONTROLLER_REGISTRY: Record<string, Omit<NmsControllerPresentat
     scene: "alarms",
     capability: "Alarms and inventory from a legacy campus NMS.",
   },
+  unifi: {
+    displayName: "UniFi Network",
+    category: "Wireless controller",
+    icon: "wireless",
+    scene: "wireless",
+    capability: "Device health — state, clients, CPU and memory.",
+  },
 };
 
 /**

@@ -355,6 +355,16 @@ var includedFeatures = map[Tier][]Feature{
 	TierEnterprise: {FeatureIrisModel},
 }
 
+// unbuiltFeatures are names a licence may carry that this release has no code for.
+// They stay in the vocabulary so an issued file keeps verifying, and the licence
+// page says "not available yet" instead of ticking them. Remove a name here in the
+// change that ships it.
+var unbuiltFeatures = map[Feature]bool{FeatureSIEMExport: true, FeatureSCIM: true}
+
+// Available reports whether this release has the capability at all, whatever the
+// licence grants.
+func Available(f Feature) bool { return ValidFeature(f) && !unbuiltFeatures[f] }
+
 // AddOn reports whether f is sold as an add-on line below its tier.
 func AddOn(f Feature) bool { return addOnFeatures[f] }
 
