@@ -286,3 +286,48 @@ def test_every_registered_pattern_src_is_screenable(rows):
             assert pattern_screen(r["pattern_src"]), (
                 f"{r['rule_id']}: pattern_src is unscreenable, which silently "
                 "disables the ingest pre-filter")
+
+
+# Decision 12 (owner 2026-12-19): no screen, API response or export may show what a
+# tenant's hiding rules hide. The engine reads a line BEFORE the router's hiding
+# rules run, so a signal attr copied from the line's free text carries a password,
+# key or address into corr_signals, and from there out through the events feed and
+# the incident detail. An attr may hold what a pattern picked out of the line (an
+# interface, a peer, a state), never the line itself or a slice of it.
+_FREE_TEXT_VARS = frozenset({"msg", "msg_u", "message", "pctoken", "ctoken", "ctoken_msg_u"})
+
+
+def _free_text_names(row):
+    names = set(_FREE_TEXT_VARS)
+    for name, spec in (row.get("extract") or {}).items():
+        if isinstance(spec, dict) and spec.get("var") in names:
+            names.add(name)
+    return names
+
+
+def _free_text_attrs(rows):
+    leaks = []
+    for r in rows:
+        free = _free_text_names(r)
+        for key, spec in ((r.get("emit") or {}).get("attrs") or {}).items():
+            if key in ("text", "message") or (isinstance(spec, dict) and spec.get("var") in free):
+                leaks.append(f"{r['rule_id']}: attrs.{key}")
+    return leaks
+
+
+def test_no_signal_attr_carries_the_lines_free_text(rows):
+    leaks = _free_text_attrs(rows)
+    assert not leaks, "free text of the line rides the signal: " + ", ".join(leaks)
+
+
+@pytest.mark.parametrize("extract,attr", [
+    ({"snippet": {"var": "msg", "slice": 64}}, {"detail": {"var": "snippet"}}),
+    ({}, {"detail": {"var": "msg"}}),
+    ({}, {"text": {"var": "tag"}}),
+])
+def test_the_free_text_guard_is_not_vacuous(rows, extract, attr):
+    """A row that copies the line (or a slice of it) back onto the signal is caught."""
+    row = copy.deepcopy(next(r for r in rows if r["rule_id"] == "syslog.generic.device_alarm"))
+    row.setdefault("extract", {}).update(extract)
+    row["emit"]["attrs"].update(attr)
+    assert _free_text_attrs([row]) == [f"syslog.generic.device_alarm: attrs.{next(iter(attr))}"]

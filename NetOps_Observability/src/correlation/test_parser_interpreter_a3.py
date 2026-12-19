@@ -357,6 +357,18 @@ def _tracker380(want: dict | None) -> dict | None:
     return want
 
 
+#: Decision 12 (owner 2026-12-19): no free text of the line rides a signal. The
+#: frozen branch code still copies it into attrs.text / attrs.message; the
+#: interpreter does not. The ONLY other transform the parity proof allows.
+FREE_TEXT_ATTRS = ("text", "message")
+
+
+def _decision12(want: dict | None) -> dict | None:
+    if not want or "attrs" not in want:
+        return want
+    return {**want, "attrs": {k: v for k, v in want["attrs"].items() if k not in FREE_TEXT_ATTRS}}
+
+
 def test_the_interpreter_and_the_branch_code_agree_on_the_whole_corpus(golden):
     """THE PROOF. Not "the interpreter matches a recorded snapshot" — both sides
     are RUN, on the same events, and every emitted field is compared, provenance
@@ -369,8 +381,10 @@ def test_the_interpreter_and_the_branch_code_agree_on_the_whole_corpus(golden):
             continue
         ev = entry["ev"]
         for name, new_fn, old_fn in LANE_FNS[entry["lane"]]:
-            got, want = _call(new_fn, ev), _tracker380(_call(old_fn, ev))
-            if got != want:
+            got, want = _call(new_fn, ev), _decision12(_tracker380(_call(old_fn, ev)))
+            if got and any(k in got.get("attrs", {}) for k in FREE_TEXT_ATTRS):
+                mismatches.append((name, "free text on the signal (decision 12)", want, got))
+            elif got != want:
                 mismatches.append((name, ev.get("message") or ev.get("trap_oid"),
                                    want, got))
     assert not mismatches, (
