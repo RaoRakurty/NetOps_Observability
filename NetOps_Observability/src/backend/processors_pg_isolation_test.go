@@ -171,3 +171,53 @@ func TestProcessorRulesRLSIsolation(t *testing.T) {
 		t.Fatal("RLS LEAK: acme read globex's processor history")
 	}
 }
+
+// The default detectors seed through Postgres under RLS: each workspace's rows
+// are its own (the platform's included), and a second pass adds nothing.
+func TestProcessorDefaultsSeedUnderRLS(t *testing.T) {
+	adminDSN := os.Getenv("DATABASE_URL_TEST")
+	if adminDSN == "" {
+		t.Skip("DATABASE_URL_TEST not set")
+	}
+	ctx := context.Background()
+	ps, err := platformdb.NewPGStore(ctx, provisionAppRole(ctx, t, adminDSN))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ps.DB().Close()
+	st := processors.NewPGStore(ps.DB())
+	n := len(processors.DefaultDetectorIDs())
+	for _, tc := range []struct {
+		tenant   string
+		platform bool
+		want     int
+	}{{"seed-acme", false, 4 * n}, {TenantGlobal, true, 5 * n}} {
+		before, err := st.List(ctx, tc.tenant, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rep, err := processors.SeedDefaults(ctx, st, tc.tenant, tc.platform)
+		if err != nil {
+			t.Fatalf("%s: %v", tc.tenant, err)
+		}
+		if rep.Added+rep.Present != tc.want {
+			t.Fatalf("%s: %+v, want %d defaults in all", tc.tenant, rep, tc.want)
+		}
+		after, err := st.List(ctx, tc.tenant, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(after)-len(before) != rep.Added {
+			t.Fatalf("%s: %d rows appeared, report says %d", tc.tenant, len(after)-len(before), rep.Added)
+		}
+		for _, r := range after {
+			if r.TenantID != tc.tenant {
+				t.Fatalf("RLS LEAK: %s listed %s's rule %s", tc.tenant, r.TenantID, r.ID)
+			}
+		}
+		again, err := processors.SeedDefaults(ctx, st, tc.tenant, tc.platform)
+		if err != nil || again.Added != 0 {
+			t.Fatalf("%s: second pass %+v %v", tc.tenant, again, err)
+		}
+	}
+}
