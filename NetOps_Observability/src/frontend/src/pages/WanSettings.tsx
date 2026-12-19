@@ -63,7 +63,7 @@ function PolicySection({ panel, onRetry, canEdit, onSaved }: {
     setMsg(null);
     try {
       await api.setWanPolicy(policyPatch(form));
-      setMsg({ tone: "good", text: "Measurement policy saved. The paths and endpoints above were derived again from it." });
+      setMsg({ tone: "good", text: "Measurement policy saved." });
       onSaved();
     } catch (e: unknown) {
       setMsg({ tone: "bad", text: operatorError(e, "The measurement policy was not accepted.") });
@@ -80,7 +80,6 @@ function PolicySection({ panel, onRetry, canEdit, onSaved }: {
       <PanelState panel={panel} what="the measurement policy" onRetry={onRetry}>
         {form && (
           <div className="dp-form">
-            <p className="wan-line">Saving re-derives everything above.</p>
 
             <label className="dp-field">
               <span>WAN device name pattern</span>

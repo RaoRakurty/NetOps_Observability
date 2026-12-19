@@ -162,7 +162,7 @@ Ports, counters and interface numbers are stored as numbers, so a rule cannot pu
 
 ## What processors do not cover
 
-- **The correlation engine** reads events before processors run. A signal it keeps can hold up to 240 characters of the original message.
+- **The correlation engine** reads events before processors run, so it can see a value a rule hides. It does not keep the message: a signal it stores holds what it picked out of the line (device, interface, peer, state), never the line's text. Signals stored before the December 2026 release still hold up to 256 characters of the line until they age out (30 days; 90 in the replay archive), but the API drops that text before it answers, so no screen, export or ticket shows it.
 - **Records Correlix could not read** are kept as received in the dead-letter index, which only platform administrators can open.
 - **Data already stored** is not changed. A rule acts on what arrives after you save it.
 

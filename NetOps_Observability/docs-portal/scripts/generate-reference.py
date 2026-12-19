@@ -231,6 +231,12 @@ FLAG_NOTES = {
 }
 
 
+def always_on_flags() -> set[str]:
+    """Spec rows marked Fixed: always on, whatever any file says."""
+    src = (BACKEND / "internal" / "featureflags" / "specs.go").read_text(encoding="utf-8")
+    return set(re.findall(r'\{Env: "([A-Z0-9_]+)", Fixed: true,', src))
+
+
 def gen_flags(flags, defaults) -> str:
     out = ["---", "title: Feature flags",
            "description: Every FEATURE_ and ENABLE_ switch Correlix reads, with "
@@ -257,9 +263,13 @@ def gen_flags(flags, defaults) -> str:
            "some gate a collector or a worker while their read routes stay "
            "registered and answer honestly that the capability is off.", "",
            "| Flag | Default | What it turns on |", "|---|---|---|"]
+    fixed = always_on_flags()
     for f in flags:
         d = defaults.get(f, "not set")
         note = FLAG_NOTES.get(f, "")
+        if f in fixed:
+            d = "always on"
+            note = (note + " " if note else "") + "Always on: Correlix ignores any value set for it."
         out.append(f"| `{f}` | `{d}` | {note} |")
     out += ["",
             "## Related", "",

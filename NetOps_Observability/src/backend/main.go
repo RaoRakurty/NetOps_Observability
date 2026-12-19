@@ -446,7 +446,6 @@ type server struct {
 	credSentinel               *credSentinel       // self-healing credential resolution loop
 	signIns                    *devicessh.SignIns  // how the last sign-in on each device ended
 	sshHosts                   *sshHostStore       // #20/device-ssh: TOFU host-key store for the SSH gateway
-	snmpProfiles               *snmpProfileStore
 	saved                      saved.Repo
 	audit                      auditRepo
 	notifyCfg                  *notifyConfigStore
@@ -1173,7 +1172,6 @@ func newServer() *server {
 	// published target is actually streaming.
 	gnmiTargets := &gnmitargets.Published{}
 	pool.SetGNMIExpectedTargets(gnmiTargets.IDs)
-	pool.Enable("netconf", os.Getenv("ENABLE_NETCONF_COLLECTION") == "true")
 	pool.Enable("tunnels", os.Getenv("ENABLE_TUNNEL_DISCOVERY") == "true")
 	// SD-WAN overlay facts over SNMP (tracker 349): probes each device for the
 	// Viptela / Cisco SD-WAN BFD + TLOC tables with its stored credential and
@@ -1447,16 +1445,6 @@ func newServer() *server {
 	// Every record names the role and the way the person had signed in.
 	audit = stampAudit(audit, auditIdentify(users, apiKeys))
 
-	// Tracker 534: the UI profile library's own persistence. SNMP_PROFILES_FILE
-	// is the collector's read-only overlay (collectors/profiles.go, a different
-	// format); this store used to read AND rewrite that same variable, so an
-	// operator who set it for the overlay had it overwritten in the library's
-	// format on the next api start. One variable, one reader.
-	snmpProfiles, err := newSNMPProfileStore(envOr("SNMP_PROFILE_LIBRARY_FILE", "/data/snmp_profiles.json"))
-	if err != nil {
-		log.Fatalf("snmp profile store: %v", err)
-	}
-
 	deviceLocations, err := newDeviceLocationStore(envOr("DEVICE_LOCATIONS_FILE", "/data/device_locations.json"))
 	if err != nil {
 		log.Fatalf("device locations store: %v", err)
@@ -1572,7 +1560,6 @@ func newServer() *server {
 		credSentinel: newCredSentinel(credOverrides, snmpCreds, monitoredOnly(d.Devices)),
 		// MONITORING-END
 		sshHosts:        newSSHHostStore(envOr("SSH_KNOWN_HOSTS_FILE", "/data/ssh_known_hosts.json")),
-		snmpProfiles:    snmpProfiles,
 		saved:           saved,
 		audit:           audit,
 		contactPoints:   contactPoints,
@@ -2219,6 +2206,7 @@ func newServer() *server {
 	// the licence, and an install that was already using a model keeps it on
 	// across this upgrade — once. Requirements first, so the seed sees them.
 	srv.wireAISwitches(time.Now())
+	srv.reportAlwaysOn(featureflags.KVStore{Key: "/data/feature_flags_always_on_notified.json", LoadFn: platformdb.Load, SaveFn: platformdb.Save})
 	// Tenant runbooks (N-F2) need the platform's models for their harness
 	// fingerprint, so the store is built once the configuration is loaded.
 	srv.tenantRunbooks = srv.newTenantRunbookStore()
@@ -2272,6 +2260,24 @@ func (s *server) wireAISwitches(now time.Time) {
 		logInfo("features", "AI switch seeded on upgrade", map[string]any{"flag": sd.flag, "desired": st.Desired, "running": st.Running})
 		s.audit.Record(AuditEvent{Actor: "system", Cross: true, Method: "SEED", Path: "/api/platform/features", Status: http.StatusOK, Decision: "allow",
 			Detail: map[string]any{"action": "feature_flag_seed", "flag": sd.flag, "to": st.Desired, "reason": by}})
+	}
+}
+
+// reportAlwaysOn tells the operator, once, about each "off" that no longer
+// applies because the feature is now always on (owner D1, 2026-12-09): one log
+// line and one audit row per feature, never repeated on later starts.
+func (s *server) reportAlwaysOn(notified featureflags.Store) {
+	err := s.features.ReportOverrides(notified, func(o featureflags.Override) {
+		reason := "this feature is now always on; the saved off is kept only for a rollback"
+		if o.From == featureflags.SourceInstall {
+			reason = "this feature is now always on; the install setting is ignored"
+		}
+		logInfo("features", "a feature that was off is now always on", map[string]any{"flag": o.Env, "label": o.Label, "was_off_by": string(o.From), "saved_by": o.By})
+		s.audit.Record(AuditEvent{Actor: "system", Cross: true, Method: "UPGRADE", Path: "/api/platform/features", Status: http.StatusOK, Decision: "allow",
+			Detail: map[string]any{"action": "feature_always_on", "flag": o.Env, "from": false, "to": true, "was_off_by": string(o.From), "reason": reason}})
+	})
+	if err != nil {
+		logError("features", "always-on notices could not be recorded — they may repeat on the next start", errf(err))
 	}
 }
 
@@ -2652,7 +2658,6 @@ func collectorEnabledFor(pool *collectors.Pool) func(method string) bool {
 	byMethod := map[string][]string{
 		devmon.MethodSNMP: {"snmpv2c", "snmpv3", "snmpmetrics"},
 		devmon.MethodGNMI: {"gnmi"},
-		"netconf":         {"netconf"},
 	}
 	return func(method string) bool {
 		if pool == nil {
@@ -3913,8 +3918,6 @@ func (s *server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/snmp/options", s.handleSNMPOptions)
 	mux.HandleFunc("/api/snmp/credentials", s.handleSNMPCreds)
 	mux.HandleFunc("/api/snmp/credentials/", s.handleSNMPCredByID)
-	mux.HandleFunc("/api/snmp/profiles", s.handleSNMPProfiles)
-	mux.HandleFunc("/api/snmp/profiles/", s.handleSNMPProfileByID)
 	mux.HandleFunc("/api/devices", s.handleDevices)
 	// BGP Operations (item 10): tenant watchlist + remote-API data spine.
 	mux.HandleFunc("/api/bgp/watchlist", s.handleBGPWatchlist)
@@ -5254,9 +5257,11 @@ func (s *server) handleCredentials(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) handleDiscoveryRefresh(w http.ResponseWriter, r *http.Request) {
-	// SR-003: triggering a discovery scan (against the configured CIDR/Netbox) is
-	// an infrastructure write; previously it had no authz at all.
-	if _, ok := s.requirePerm(w, r, "infrastructure", LevelWrite); !ok {
+	// SR-003: triggering a discovery scan had no authz at all. It runs the
+	// platform's own scan of the platform's ranges, so it is the platform
+	// administrator's action (CLAUDE.md §3a.3), as the Network Scan card says;
+	// a tenant's own scans run on their own schedule.
+	if _, ok := s.requirePlatformAdmin(w, r); !ok {
 		return
 	}
 	s.discovery.RefreshNow()

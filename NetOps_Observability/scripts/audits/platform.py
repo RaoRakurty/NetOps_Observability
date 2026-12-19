@@ -65,7 +65,6 @@ class Audit:
         self.get("Devices", "/api/devices")
         self.get("Collectors", "/api/collectors")
         self.get("SNMP credentials", "/api/snmp/credentials")
-        self.get("SNMP profiles", "/api/snmp/profiles")
         self.get("SNMP options", "/api/snmp/options")
 
         r.section("Alerts & incidents")

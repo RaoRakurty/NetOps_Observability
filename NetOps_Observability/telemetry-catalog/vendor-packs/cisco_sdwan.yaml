@@ -917,7 +917,6 @@ rules:
     extract: &below_extract
       facility: {re: [[msg, '-([A-Za-z]\w{0,31})-[34]-[A-Z]{4}-\d{1,12}:', 1, '']]}
       mnem: {re: [[msg, '-[34]-([A-Z]{4}-\d{1,12}):', 1, '']]}
-      text: {var: msg, slice: 256}
     emit: &below_emit
       metric: device_alarm
       modality: control_plane
@@ -929,7 +928,6 @@ rules:
         facility: {var: facility}
         mnemonic: {var: mnem}
         tag: {var: tag}
-        text: {var: text}
 
   # SOURCE NOT READ, as for the `cisco_sdwan` grammar above: this row rests on that one
   # quoted example.

@@ -23,26 +23,19 @@ one layer explains every layer above it.
 
 ## Steps
 
-### Step 1 — The device is in the inventory AND monitoring is on
+### Step 1 — The device is in the inventory and answers its collectors
 
-1. Go to **Infrastructure → Devices**.
-2. Find the device and read the **Monitoring** column. **Not monitored** means
-   Correlix is not collecting from it and never will until monitoring is
-   switched on — no collector will reach it, and no status dot below can be
-   read as evidence of anything. The cell's tooltip says why: a device found by
-   the subnet sweep that nobody enabled, one an operator turned off, or one the
-   licence ceiling is holding back.
-3. Read its status dot.
+1. Go to **Infrastructure → Devices**. Every device in the inventory is
+   monitored, up to the license limit.
+2. Find the device and read its status. It comes from the collectors' own polls
+   over the last 3 minutes, not from when the device was last listed.
 
 | State | Condition |
 |---|---|
-| **Up** | Heartbeat within 5 minutes and no active alert on the device |
-| **Degraded** | Heartbeat older than 5 minutes, or an active alert on the device |
-| **Down** | No heartbeat for more than 15 minutes |
-
-**Up** is a claim about two things: heartbeat freshness and the alert list. When
-the alert query fails, the page says so, and **Up** then means only that the
-heartbeat is fresh.
+| **Up** | Every collector polling it got an answer, and no alert is active on it |
+| **Degraded** | Some collectors answered and some did not, or it answers with an active alert |
+| **Down** | No collector polling it got an answer |
+| **Not polled recently** | No collector polled it in the last 3 minutes, or the polls could not be read. This is not **Down** |
 
 ### Step 2 — The collector that should reach it is running and reaching it
 
@@ -112,11 +105,10 @@ The collectors and the flags that enable them:
 
 | Collector | Flag | Default |
 |---|---|---|
-| `snmpv2c`, `snmpv3` | `ENABLE_SNMP_COLLECTION` | on |
-| `snmpmetrics` | `ENABLE_SNMP_METRICS` | on |
-| `tunnels` | `ENABLE_TUNNEL_DISCOVERY` | on |
-| `gnmi` | `ENABLE_GNMI_COLLECTION` | off |
-| `netconf` | `ENABLE_NETCONF_COLLECTION` | off |
+| `snmpv2c`, `snmpv3` | — | always on |
+| `snmpmetrics` | — | always on |
+| `tunnels` | — | always on |
+| `gnmi` | — | always on; idle until a device is labelled for gNMI |
 | `lldp` | `ENABLE_LLDP_DISCOVERY` | off |
 | `cdp` | `ENABLE_CDP_DISCOVERY` | off |
 | `bgpls` | `ENABLE_BGPLS_DISCOVERY` | off |

@@ -54,8 +54,6 @@ collectors:
     timeout: 5s
   gnmi:
     enabled: ${ENABLE_GNMI_COLLECTION}
-  netconf:
-    enabled: ${ENABLE_NETCONF_COLLECTION}
 
 alerts:
   enabled: true

@@ -1750,9 +1750,8 @@ OPENSEARCH_SNAPSHOT_KEEP=14
 # Enable + scope it in the UI (Administration -> Discovery) or here.
 ENABLE_SNMP_DISCOVERY=false
 SNMP_CIDR_RANGES=
-ENABLE_SNMP_COLLECTION=true
-ENABLE_GNMI_COLLECTION=false
-ENABLE_NETCONF_COLLECTION=false
+# SNMP polling, gNMI, tunnels, SD-WAN, VRFs and vendor detection always run
+# (they are idle until there is a device); nothing to set here.
 
 # ---- Notification channels: SUPPORT / TROUBLESHOOTING ONLY ---------------
 # Set every channel and its credential in the product UI at
