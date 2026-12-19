@@ -446,7 +446,6 @@ type server struct {
 	credSentinel               *credSentinel       // self-healing credential resolution loop
 	signIns                    *devicessh.SignIns  // how the last sign-in on each device ended
 	sshHosts                   *sshHostStore       // #20/device-ssh: TOFU host-key store for the SSH gateway
-	snmpProfiles               *snmpProfileStore
 	saved                      saved.Repo
 	audit                      auditRepo
 	notifyCfg                  *notifyConfigStore
@@ -1446,16 +1445,6 @@ func newServer() *server {
 	// Every record names the role and the way the person had signed in.
 	audit = stampAudit(audit, auditIdentify(users, apiKeys))
 
-	// Tracker 534: the UI profile library's own persistence. SNMP_PROFILES_FILE
-	// is the collector's read-only overlay (collectors/profiles.go, a different
-	// format); this store used to read AND rewrite that same variable, so an
-	// operator who set it for the overlay had it overwritten in the library's
-	// format on the next api start. One variable, one reader.
-	snmpProfiles, err := newSNMPProfileStore(envOr("SNMP_PROFILE_LIBRARY_FILE", "/data/snmp_profiles.json"))
-	if err != nil {
-		log.Fatalf("snmp profile store: %v", err)
-	}
-
 	deviceLocations, err := newDeviceLocationStore(envOr("DEVICE_LOCATIONS_FILE", "/data/device_locations.json"))
 	if err != nil {
 		log.Fatalf("device locations store: %v", err)
@@ -1571,7 +1560,6 @@ func newServer() *server {
 		credSentinel: newCredSentinel(credOverrides, snmpCreds, monitoredOnly(d.Devices)),
 		// MONITORING-END
 		sshHosts:        newSSHHostStore(envOr("SSH_KNOWN_HOSTS_FILE", "/data/ssh_known_hosts.json")),
-		snmpProfiles:    snmpProfiles,
 		saved:           saved,
 		audit:           audit,
 		contactPoints:   contactPoints,
@@ -3930,8 +3918,6 @@ func (s *server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/snmp/options", s.handleSNMPOptions)
 	mux.HandleFunc("/api/snmp/credentials", s.handleSNMPCreds)
 	mux.HandleFunc("/api/snmp/credentials/", s.handleSNMPCredByID)
-	mux.HandleFunc("/api/snmp/profiles", s.handleSNMPProfiles)
-	mux.HandleFunc("/api/snmp/profiles/", s.handleSNMPProfileByID)
 	mux.HandleFunc("/api/devices", s.handleDevices)
 	// BGP Operations (item 10): tenant watchlist + remote-API data spine.
 	mux.HandleFunc("/api/bgp/watchlist", s.handleBGPWatchlist)
@@ -5271,9 +5257,11 @@ func (s *server) handleCredentials(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) handleDiscoveryRefresh(w http.ResponseWriter, r *http.Request) {
-	// SR-003: triggering a discovery scan (against the configured CIDR/Netbox) is
-	// an infrastructure write; previously it had no authz at all.
-	if _, ok := s.requirePerm(w, r, "infrastructure", LevelWrite); !ok {
+	// SR-003: triggering a discovery scan had no authz at all. It runs the
+	// platform's own scan of the platform's ranges, so it is the platform
+	// administrator's action (CLAUDE.md §3a.3), as the Network Scan card says;
+	// a tenant's own scans run on their own schedule.
+	if _, ok := s.requirePlatformAdmin(w, r); !ok {
 		return
 	}
 	s.discovery.RefreshNow()

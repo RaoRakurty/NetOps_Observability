@@ -79,9 +79,7 @@ class Audit:
         else:
             r.warn("Could not create a v3 credential to test key masking", f"got {st}: {v3}")
 
-        r.section("SNMP profiles & options")
-        st, prof = self.api.call("GET", "/api/snmp/profiles")
-        r.expect("List SNMP profiles", st == 200 and isinstance(prof, list), bad_detail=f"got {st}")
+        r.section("SNMP options")
         st, opt = self.api.call("GET", "/api/snmp/options")
         r.expect("SNMP options catalog", st == 200, bad_detail=f"got {st}")
 

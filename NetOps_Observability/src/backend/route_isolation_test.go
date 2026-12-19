@@ -182,7 +182,7 @@ var routeIsolationLedger = map[string]string{
 	// isolation proven by TestBGPWatchlistTenantIsolationPG. The resource proxy
 	// returns PUBLIC internet routing facts (RIPEstat/RDAP) identical for every
 	// tenant — global reference, gated by requirePerm(infrastructure), no tenant
-	// data crosses it (same shape as /api/cloud/providers, /api/snmp/profiles).
+	// data crosses it (same shape as /api/cloud/providers).
 	"/api/bgp/watchlist": "scoped",
 	"/api/bgp/resource":  "globalRef",
 	// BMP receiver (internal/bmp) — the live BGP feed half of item 10. All
@@ -1042,11 +1042,9 @@ var routeIsolationLedger = map[string]string{
 	"/api/quarantine/reattribute": "platform",
 
 	// ── platform-wide reference data (admin-readable, owner-mutated) ──
-	"/api/roles":          "globalRef",
-	"/api/roles/":         "globalRef",
-	"/api/snmp/profiles":  "globalRef",
-	"/api/snmp/profiles/": "globalRef",
-	"/api/regions":        "globalRef",
+	"/api/roles":   "globalRef",
+	"/api/roles/":  "globalRef",
+	"/api/regions": "globalRef",
 
 	// ── stack-wide infrastructure monitoring (intentionally global) ──
 	"/api/collectors":   "infra",

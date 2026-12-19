@@ -120,7 +120,7 @@ func TestSNMPProfilesFileHasOneReader(t *testing.T) {
 			t.Fatal(err)
 		}
 		if re.Match(b) {
-			t.Errorf("%s reads SNMP_PROFILES_FILE: only collectors/profiles.go may (the library uses SNMP_PROFILE_LIBRARY_FILE)", f)
+			t.Errorf("%s reads SNMP_PROFILES_FILE: only collectors/profiles.go may", f)
 		}
 	}
 }

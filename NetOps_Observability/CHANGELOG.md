@@ -120,6 +120,10 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### Removed
 
+- **The SNMP metric library** (Discovery → SNMP Profiles → Profiles, `/api/snmp/profiles`, 2026-12-14). It saved to its own
+  file, which no poller read, so a metric added there was never collected; its list also showed printer and UPS profiles the
+  poller does not have. Files it saved stay on disk untouched. What is polled is unchanged (`collectors/profiles.go` plus the
+  `SNMP_PROFILES_FILE` overlay).
 - **The Transport Security page** (2026-12-14, owner decision) — `/api/security/transport-posture`, its export and the page. 31 of
   its 58 rows read TLS on a plaintext install because they came from a file in the image. What was measured is now a card on
   Stack Health; `#/admin/transport` redirects there. Tenant administrators lose the page (six rows, the same for every tenant).
@@ -200,6 +204,14 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
   `config.yaml` entry and the banner probe are gone; the `collector!="netconf"` exclusions in the rules stay for the
   series that age out.
 - Sensors shows "Always on" for the polling collectors; only SNMP traps keeps a switch there.
+
+#### Data sources clean-up, step 1 (owner, 2026-12-14)
+
+- Deleting an SNMP profile asks first and says how many devices name it. It was one click.
+- A tenant administrator no longer sees **Generate Config** (now **Set up a device**), which the server always refused them.
+- `POST /api/discovery/refresh` ("Scan now") is platform-administrator only, as its card says; it accepted any tenant caller
+  with infrastructure write, who could start the platform's scan.
+- Docs no longer describe the removed monitoring switch or the old 5/15-minute device states.
 
 #### RCA: every fault needs its own recovery (RCA v3 R1, 2026-12-14)
 

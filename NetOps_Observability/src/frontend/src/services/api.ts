@@ -467,25 +467,6 @@ export type EncryptionHealth = {
 
 // ---------- SNMP profiles (vendor OID/metric library) ----------
 
-export type SnmpMetric = {
-  name: string;
-  oid: string;
-  type: string;
-  unit?: string;
-  mib?: string;
-  category?: string;
-  description?: string;
-};
-export type SnmpProfile = {
-  id: string;
-  vendor: string;
-  description?: string;
-  category: string;
-  sysobjectid_prefix?: string;
-  builtin: boolean;
-  metrics: SnmpMetric[];
-};
-
 // ---------- Notification channels ----------
 
 export type SmtpConfig = {
@@ -7542,16 +7523,6 @@ export const api = {
     request<SecNotifyEpisode>(`/api/security/notifications/episodes/${encodeURIComponent(id)}/ack`, {
       method: "POST", body: JSON.stringify({ note }),
     }),
-  snmpProfiles: () => request<SnmpProfile[]>("/api/snmp/profiles"),
-  addSnmpProfileMetrics: (id: string, metrics: SnmpMetric[]) =>
-    request<SnmpProfile>(`/api/snmp/profiles/${encodeURIComponent(id)}/metrics`, {
-      method: "POST",
-      body: JSON.stringify(metrics),
-    }),
-  upsertSnmpProfile: (p: Partial<SnmpProfile>) =>
-    request<SnmpProfile>("/api/snmp/profiles", { method: "POST", body: JSON.stringify(p) }),
-  deleteSnmpProfile: (id: string) =>
-    request<void>(`/api/snmp/profiles/${encodeURIComponent(id)}`, { method: "DELETE" }),
   devices: () => request<Device[]>("/api/devices"),
 
   // Port Intelligence (#94) — the interfaces/ports/optics workbench.

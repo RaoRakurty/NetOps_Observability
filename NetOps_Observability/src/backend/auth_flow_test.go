@@ -69,15 +69,13 @@ func newTestServerState(t *testing.T) (*httptest.Server, *server) {
 	must(err)
 	au, err := newAuditStore(dir + "/audit.json")
 	must(err)
-	sp, err := newSNMPProfileStore(dir + "/snmp_profiles.json")
-	must(err)
 	ss, err := newSecuritySettingsStore(dir + "/security_settings.json")
 	must(err)
 	sessStore, err := session.NewStore(dir+"/sessions.json", platformKV{}, func(string, string, map[string]any) {})
 	must(err)
 	s := &server{
 		users: us, roles: rs, tenants: ts, orgs: os, bindings: bs, apiKeys: ks, refresh: rf,
-		saved: sv, snmpCreds: sc, snmpProfiles: sp, discovery: discovery.NewDiscoveryAggregator(),
+		saved: sv, snmpCreds: sc, discovery: discovery.NewDiscoveryAggregator(),
 		securitySettings: ss, loginThrottle: loginguard.NewThrottle(func(msg string, fields map[string]any) { logWarn("auth", msg, fields) }), sessions: sessStore,
 		audit: stampAudit(au, auditIdentify(us, ks)), startedAt: time.Now().UTC(),
 		wireless:  wireless.NewMemStore(), // #128: always set, like the runtime wiring
