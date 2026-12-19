@@ -172,6 +172,12 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
   checked before the identity is resolved, and records it in the restore audit row.
 - Sensitive Data Access shows "Refused — no reason given", and "Not recorded" for reveals made before the rule.
 
+#### Incident priority: the rule core (RCA v3, 2026-12-14)
+
+- `internal/casepriority` decides P1–P4 (or "not assessed") from how much service is lost and how widely, as a network
+  engineer would. The RCA verdict and the reported severity are not inputs. A fact nobody could establish is named and can
+  raise a case to P2 at most. Rules in `docs/design/incident-priority.md`. Not shown or sent anywhere yet.
+
 #### RCA: every fault needs its own recovery (RCA v3 R1, 2026-12-14)
 
 - The report took the latest recovery on any of the incident's entities as the recovery of all of them. A recovery now
