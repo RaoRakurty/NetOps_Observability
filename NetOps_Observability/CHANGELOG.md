@@ -140,6 +140,13 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### 2026-12
 
+#### Incident priority: the evaluator (RCA v3 R4, tracker 551 step 3, part 1)
+
+- `internal/priorityeval` runs the rules over whatever a lister names, with facts a gatherer reads in the subject's own
+  tenant. A failed read is never written; a level rises at once and falls only after 10 minutes lower; only the
+  automatic columns are written, and only on a change or every 15 minutes; caps of 500 subjects, 100 per tenant and
+  45 s per tick are counted (`netops_case_priority_eval_*`). Not wired yet: nothing runs it.
+
 #### Incident priority is kept per case, and a person's choice is safe from the evaluator (RCA v3 R4/R10, tracker 551)
 
 - Migration `0090_case_priority.sql`: `case_priorities`, `priority_changes`, `priority_rules`, all `tenant_iso`

@@ -92,10 +92,29 @@ and suggestions from PR 8 on. All three are `tenant_iso` FORCE RLS; the file
 and memory backends keep one blob keyed by tenant. Proven by
 `internal/prioritystore/pg_integration_test.go` against a real Postgres.
 
+## How it is evaluated
+
+`internal/priorityeval` runs the rules on a timer. The caller supplies a
+lister (the open cases and incidents) and a gatherer (one subject's faults,
+read with the owning tenant's claims); the package orders, bounds, damps and
+records.
+
+- A subject whose facts could not be read is skipped, never written: a failed
+  read cannot make a case quieter.
+- A level rises at once and falls only after every assessment in the last 10
+  minutes was lower, so one quiet poll in an outage changes nothing. "Not
+  assessed" never hides a level seen in that window.
+- Only the automatic columns are written, and only when the level or the
+  reasoning changed or the row is 15 minutes old. On start it reads back what
+  is stored, so a restart neither rewrites every row nor forgets a recent level.
+- Each tick is bounded: 500 subjects, 100 per tenant, 45 seconds. What is left
+  over is counted in `netops_case_priority_eval_skipped_total{reason}`.
+
 ## Still to build
 
-The core decides and the store keeps; nothing writes, shows or sends a
-priority yet. In order: 60-second evaluator in shadow, show it on every surface from one stored row,
+The core decides, the store keeps and the evaluator runs; nothing feeds it,
+shows or sends a priority yet. In order: wire the evaluator in shadow (open cases and
+alert-born incidents, the facts each rule asks), show it on every surface from one stored row,
 administrator correction with history and audit, ticket priority for rules that
 choose it, "always for" rules, then suggestions learned from corrections.
 `lab-state/rca-v3-priority-design-2026-12-14.md` (owner workspace) has the full
