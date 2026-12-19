@@ -167,6 +167,15 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### 2026-12
 
+#### Case priority: session facts (tracker 551, step 3c, shadow)
+
+- `priorityeval.sessionFacts`: other path up for BGP (another established peer the fault does not name; none when no
+  peer is established), SD-WAN BFD tunnels (`controller_bfd_down` only; several down at 2+), controller connections
+  (OMP peers). Read per tenant over 15 min in the owner's metric scope (`prioritySessions`); a failed read leaves all
+  open (`fact_read_failures_total{source="sessions"}`). Unknown never becomes "no".
+- Tests: unit (peer named/unnamed, own session back, other device, two devices, IPsec, tunnel entity, counts, level
+  moves), root scope + partial-read refusal (mutation-checked).
+
 #### Incident priority: the evaluator (RCA v3 R4, tracker 551 step 3, part 1)
 
 - `internal/priorityeval` runs the rules over whatever a lister names, with facts a gatherer reads in the subject's own

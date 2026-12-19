@@ -157,6 +157,23 @@ shows or sends them yet.
   other WAN interfaces, and every one reads down — that is the "last WAN link"
   case, so it needs the whole site. Either read failing leaves both open
   (`fact_read_failures_total{source="wan"}`).
+- **Sessions on the same device** (read once a minute per tenant over the last
+  15 minutes, in the tenant's own metric scope; asked only when every
+  observation of the fault names one device):
+  - **BGP session down:** another path is **up** when a peer the fault does not
+    name is established (`device_bgp_peer_state` = 6, any VRF); **none** when no
+    peer of the device is established. A fault that names no peer answers only
+    "none".
+  - **SD-WAN tunnel down** (`controller_bfd_down` only; an IPsec or cloud VPN
+    tunnel is not a BFD session): another path is up when the device has BFD
+    sessions up (`device_sdwan_bfd_peers`), none when all read down; **several
+    down** when two or more are down, not when only one is.
+  - **Controller connection lost:** another is up when an OMP peer is up
+    (`device_omp_peers`), none when all read down.
+
+  A tunnel observation names its device only through `origin_device`; without it
+  the questions stay open. Any of the three reads failing leaves them all open
+  (`fact_read_failures_total{source="sessions"}`).
 - **Not read yet:** whether a port is an uplink, a second device doing the same
   job, a second witness, how many sites … Each stays an open question, so the
   reason names what is not known.

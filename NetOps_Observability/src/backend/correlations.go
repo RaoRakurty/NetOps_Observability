@@ -1475,6 +1475,7 @@ func (s *server) priorityCaseReads() priorityeval.CaseReads {
 		},
 		Roles:      s.priorityRoles,
 		WAN:        s.priorityWAN,
+		Sessions:   s.prioritySessions,
 		CanonIface: canonIface,
 	}
 }
@@ -1484,6 +1485,75 @@ func (s *server) priorityCaseReads() priorityeval.CaseReads {
 // a WAN device (ConnectedToWAN) is not itself a WAN link and is left out. Either
 // read failing fails the whole list: a partial list could make "no other path"
 // look true.
+// prioritySessionQueries are the session reads, each over the last 15 minutes:
+// every BGP session (any VRF; a peer seen in two keeps its best state), and the
+// SD-WAN BFD and OMP peer counts by state.
+const (
+	priorityBGPQuery     = `max by (device, peer) (last_over_time(device_bgp_peer_state[15m]))`
+	priorityTunnelsQuery = `max by (device, state) (last_over_time(device_sdwan_bfd_peers[15m]))`
+	priorityOMPQuery     = `max by (device, state) (last_over_time(device_omp_peers[15m]))`
+)
+
+// prioritySessions reads one tenant's device sessions in that tenant's metric
+// scope (§3a: the owner's filter, never the platform's). Any read failing fails
+// the whole read: a missing BGP row could make "every session is down" look true.
+func (s *server) prioritySessions(ctx context.Context, tenant string) (map[string]priorityeval.Sessions, error) {
+	if s.discovery == nil {
+		return nil, nil // no inventory: no device scope, so nothing is read
+	}
+	filters := s.metricsScopeFiltersFor(priorityFactClaims(tenant))
+	var res [3][]vmSample
+	for i, q := range [3]string{priorityBGPQuery, priorityTunnelsQuery, priorityOMPQuery} {
+		samples, err := s.vmInstantScoped(ctx, q, filters)
+		if err != nil {
+			return nil, err
+		}
+		res[i] = samples
+	}
+	out := map[string]priorityeval.Sessions{}
+	at := func(dev string) (string, priorityeval.Sessions) {
+		k := strings.ToLower(strings.TrimSpace(dev))
+		return k, out[k]
+	}
+	for _, sm := range res[0] {
+		dev, peer := sm.Labels["device"], strings.ToLower(strings.TrimSpace(sm.Labels["peer"]))
+		if dev == "" || peer == "" {
+			continue
+		}
+		k, cur := at(dev)
+		if cur.BGP == nil {
+			cur.BGP = map[string]int{}
+		}
+		cur.BGP[peer] = int(sm.Value)
+		out[k] = cur
+	}
+	for i, sm := range append(append([]vmSample{}, res[1]...), res[2]...) {
+		dev, state := sm.Labels["device"], sm.Labels["state"]
+		if dev == "" || (state != "up" && state != "not_up") {
+			continue
+		}
+		k, cur := at(dev)
+		n := int(sm.Value)
+		if i < len(res[1]) {
+			cur.HasTunnels = true
+			if state == "up" {
+				cur.TunnelsUp = n
+			} else {
+				cur.TunnelsDown = n
+			}
+		} else {
+			cur.HasControllers = true
+			if state == "up" {
+				cur.ControllersUp = n
+			} else {
+				cur.ControllersDown = n
+			}
+		}
+		out[k] = cur
+	}
+	return out, nil
+}
+
 func (s *server) priorityWAN(ctx context.Context, tenant string) ([]priorityeval.WANPort, error) {
 	if s.discovery == nil || s.wanPolicy == nil {
 		return nil, nil // no inventory: nothing is a known WAN link

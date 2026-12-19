@@ -188,3 +188,60 @@ func TestPriorityRolesAreTheOwnersDevicesOnly(t *testing.T) {
 		t.Errorf("acme's fact metric scope names globex: %v", got)
 	}
 }
+
+// The session facts are read with the owner's metric filter, and a failed read
+// fails the whole read (no partial "every session is down").
+func TestPrioritySessionsAreReadInTheOwnersMetricScope(t *testing.T) {
+	f := newRestrictedMapFixture(t)
+	var mu sync.Mutex
+	var seen [][]string
+	fail := false
+	vm := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm() // best-effort: the query string is what is asserted
+		mu.Lock()
+		seen = append(seen, r.Form["extra_filters[]"])
+		bad := fail
+		mu.Unlock()
+		q := r.Form.Get("query")
+		if bad && strings.Contains(q, "device_omp_peers") {
+			w.WriteHeader(http.StatusBadGateway)
+			return
+		}
+		res := `[]`
+		switch {
+		case strings.Contains(q, "device_bgp_peer_state"):
+			res = `[{"metric":{"device":"ACME-CORE","peer":"10.0.0.1"},"value":[0,"1"]},{"metric":{"device":"acme-core","peer":"10.0.0.2"},"value":[0,"6"]}]`
+		case strings.Contains(q, "device_sdwan_bfd_peers"):
+			res = `[{"metric":{"device":"acme-edge","state":"up"},"value":[0,"2"]},{"metric":{"device":"acme-edge","state":"not_up"},"value":[0,"1"]}]`
+		case strings.Contains(q, "device_omp_peers"):
+			res = `[{"metric":{"device":"acme-edge","state":"up"},"value":[0,"0"]},{"metric":{"device":"acme-edge","state":"not_up"},"value":[0,"2"]}]`
+		}
+		_, _ = io.WriteString(w, `{"status":"success","data":{"resultType":"vector","result":`+res+`}}`) // best-effort: test writer
+	}))
+	defer vm.Close()
+	t.Setenv("VICTORIA_URL", vm.URL)
+
+	got, err := f.s.prioritySessions(t.Context(), f.acme)
+	if err != nil {
+		t.Fatal(err)
+	}
+	core, edge := got["acme-core"], got["acme-edge"]
+	if core.BGP["10.0.0.1"] != 1 || core.BGP["10.0.0.2"] != 6 {
+		t.Errorf("BGP sessions not keyed by the lowercased device: %+v", got)
+	}
+	if !edge.HasTunnels || edge.TunnelsUp != 2 || edge.TunnelsDown != 1 || !edge.HasControllers || edge.ControllersUp != 0 || edge.ControllersDown != 2 {
+		t.Errorf("tunnel and controller counts: %+v", edge)
+	}
+	want := strings.Join(f.s.metricsScopeFiltersFor(f.acmeUser()), ",")
+	mu.Lock()
+	for _, fl := range seen {
+		if strings.Join(fl, ",") != want || want == "" {
+			t.Errorf("a session read used filter %v, want acme's own %q", fl, want)
+		}
+	}
+	fail = true
+	mu.Unlock()
+	if m, err := f.s.prioritySessions(t.Context(), f.acme); err == nil || m != nil {
+		t.Errorf("a failed read returned a partial result: %v %v", m, err)
+	}
+}
