@@ -114,9 +114,8 @@ The source states why in each case.
 HP, Linux and Net-SNMP are recognized as vendors but have no SNMP metric pack
 at all. Those devices get the generic profile only.
 
-To add an OID for a platform, extend a profile from
-**Administration → Discovery → SNMP Profiles → Profiles**, or supply a
-JSON overlay at `SNMP_PROFILES_FILE`. The shipped overlay is empty. A file
+To add an OID for a platform, ask support: the collector reads the built-in
+profiles and a JSON overlay at `SNMP_PROFILES_FILE`, which support maintains. The shipped overlay is empty. A file
 profile whose name matches a built-in is merged into it, row by row:
 
 - A row with a built-in metric's name replaces that row in place.

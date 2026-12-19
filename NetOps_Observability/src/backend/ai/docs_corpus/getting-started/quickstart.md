@@ -81,8 +81,8 @@ rather than the fleet is covered in
 [SNMP profiles and credentials](/onboard-devices/snmp-profiles).
 
 :::tip
-The **Profiles** pane is the vendor OID and metric library. Built-in profiles
-cover the common vendors, so a first onboarding needs only a credential.
+Built-in profiles cover the common vendors, so a first onboarding needs only a
+credential.
 :::
 
 ### Step 3 — Add the device
