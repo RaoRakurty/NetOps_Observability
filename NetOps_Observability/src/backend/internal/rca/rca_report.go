@@ -1064,7 +1064,10 @@ func BuildReport(in ReportInput) Report {
 
 	// ---- classify the slice ----------------------------------------------------
 	var (
-		anomalous, clears        []map[string]any
+		// rs is the slice's recovery split (rca_case_recovery.go): anomalies,
+		// recovery evidence and the first/last observation. CaseRecoveryOf
+		// runs the same split, so the time view reads this report's recovery.
+		rs                       recoverySplit
 		observers                = map[string]bool{}
 		anomObservers            = map[string]bool{}
 		laneTotal, laneAnomalous = map[string]int{}, map[string]int{}
@@ -1075,7 +1078,6 @@ func BuildReport(in ReportInput) Report {
 		// laneSeriesBy: the same observations split per (entity, metric) — the
 		// only honest base for a cadence (RCA v2 §3.6).
 		laneSeriesBy            = map[string]map[string][]time.Time{}
-		firstObs, lastObs       time.Time
 		firstRealUserTS         time.Time
 		peakSevRank             int
 		peakSev                 = "unknown"
@@ -1088,7 +1090,6 @@ func BuildReport(in ReportInput) Report {
 		impactRealUserIndicator int
 		realUserLanesPresent    bool
 		changes                 []rcaCloudChange
-		stateUps                []rcaStateUp
 	)
 	sevRank := map[string]int{"info": 1, "warn": 2, "high": 3, "crit": 4}
 	for _, sig := range in.Signals {
@@ -1111,19 +1112,9 @@ func BuildReport(in ReportInput) Report {
 			laneSeriesBy[lane][sk] = append(laneSeriesBy[lane][sk], ts)
 		}
 		laneTotal[lane]++
-		// Semantic recovery evidence (§17): status lanes signal recovery as
-		// state=up/established events, not *_clear kinds. Buffer them — only
-		// an up observed AFTER the first anomaly is recovery (a healthy
-		// assertion from before the fault proves nothing about it).
-		if rcaIsRecoveryStateSignal(sig) {
-			if tsOK {
-				stateUps = append(stateUps, rcaStateUp{sig: sig, ts: ts})
-			}
-			continue
-		}
-		if strings.HasSuffix(kind, "_clear") {
-			// observed recovery evidence; the RecoveryReconciler reads clear_ts/ts
-			clears = append(clears, sig)
+		// Recovery evidence (a state-up or a clear) is not an anomaly; the
+		// split keeps it, and the anomalies with their first/last time.
+		if rs.add(sig) {
 			continue
 		}
 		if o := fmt.Sprintf("%v", sig["observer_id"]); o != "" && o != "<nil>" {
@@ -1132,25 +1123,12 @@ func BuildReport(in ReportInput) Report {
 		if !attached {
 			continue
 		}
-		anomalous = append(anomalous, sig)
 		laneAnomalous[lane]++
 		// Corroboration for incident severity counts MEASUREMENT observers only:
 		// a security rule is evidence about the device, never a second witness
 		// of the fault (owner D3, 2026-11-11).
 		if o := fmt.Sprintf("%v", sig["observer_id"]); o != "" && o != "<nil>" && lane != "security" {
 			anomObservers[o] = true
-		}
-		// A standing security finding (posture / exposure) is re-sent with a
-		// fresh timestamp on every scan: it has no onset, so it never dates the
-		// incident (first observed, duration) unless it carries its own
-		// first-seen time (owner review 2026-11-11, gap 5).
-		if tsOK && !(rcaIsStandingFindingKind(kind) && rcaFindingFirstSeen(sig) == "") {
-			if firstObs.IsZero() || ts.Before(firstObs) {
-				firstObs = ts
-			}
-			if ts.After(lastObs) {
-				lastObs = ts
-			}
 		}
 		sev := strings.ToLower(fmt.Sprintf("%v", sig["severity"]))
 		sevCounts[sev]++
@@ -1183,6 +1161,7 @@ func BuildReport(in ReportInput) Report {
 			changes = append(changes, decodeCloudChange(sig, true))
 		}
 	}
+	anomalous, firstObs, lastObs := rs.anomalous, rs.firstObs, rs.lastObs
 	// unattached cloud changes in the window still matter (§8) — temporal context
 	for _, sig := range in.Signals {
 		kind := fmt.Sprintf("%v", sig["kind"])
@@ -1224,107 +1203,10 @@ func BuildReport(in ReportInput) Report {
 	// Recovery is an ASSESSMENT, not a synonym for "the window closed": an
 	// object that quiesced because its signals aged out has merely stopped
 	// being observed (§17 — "no additional data" is not "successful recovery").
-	// Merge buffered semantic up-events: only those after the first anomaly
-	// are recovery evidence for THIS fault.
-	for _, su := range stateUps {
-		if !firstObs.IsZero() && su.ts.After(firstObs) {
-			clears = append(clears, su.sig)
-		}
-	}
-	// RecoveryReconciler (P1.1): component recovery vs service recovery are
-	// reconciled per scope; incident-level recovery exists only when the last
-	// recovery evidence is at/after the last qualifying anomaly in every
-	// participating scope. A tunnel-up while probes keep failing is component
-	// recovery + residual degradation, never incident recovery.
-	// An undated standing finding has no lifecycle — it never opens, holds or
-	// closes a recovery scope (owner review 2026-11-11, gap 5).
-	// Tracker 443: only a recovery about one of those dated anomalies' own
-	// entities is this incident's — the slice carries every clear in the
-	// object's time bounds tenant-wide, so another port's link-up is in it.
-	dated := rcaDatedAnomalies(anomalous)
-	clears = append(clears, in.LaterRecoveries...)
-	recoveries := RecoveryEvidenceForIncident(dated, clears)
-	ra := ReconcileRecovery(dated, recoveries)
-	recovered := ra.At // zero unless the incident-level gate passed
-	recoveryState, recoveryBasis := "not_observed", "No recovery evidence was captured."
-	orderUnknown := ra.Component.State == "not_observed" && !ra.componentAt.IsZero() ||
-		ra.Service.State == "not_observed" && !ra.serviceAt.IsZero() ||
-		ra.Traffic.State == "not_observed" && !ra.trafficAt.IsZero()
-	if orderUnknown {
-		recoveryBasis = ra.Component.Basis
-		if ra.Traffic.State == "not_observed" && !ra.trafficAt.IsZero() {
-			recoveryBasis = ra.Traffic.Basis
-		}
-		if !ra.serviceAt.IsZero() {
-			recoveryBasis = ra.Service.Basis
-		}
-	}
-	switch {
-	case ra.Confirmed:
-		recoveryState = "explicitly_confirmed"
-		recoveryBasis = fmt.Sprintf("%s; last recovery evidence observed %s, at/after the final qualifying anomaly in every participating scope.",
-			CountNoun(len(recoveries), "recovery observation"), FmtUTC(ra.At))
-		if !ra.ServiceVerified() {
-			recoveryBasis += " " + ra.serviceNotVerified()
-		}
-	case ra.Service.State == "failed_validation":
-		recoveryState = "failed_validation"
-		recoveryBasis = ra.Service.Basis
-	case ra.Service.State == "partial":
-		recoveryState = "partial"
-		recoveryBasis = ra.Service.Basis
-	case ra.Traffic.State == "failed_validation":
-		recoveryState = "failed_validation"
-		recoveryBasis = ra.Traffic.Basis
-	case ra.Traffic.State == "partial":
-		recoveryState = "partial"
-		recoveryBasis = ra.Traffic.Basis
-	case ra.Component.State == "explicitly_confirmed":
-		recoveryState = "component_only"
-		recoveryBasis = ra.Component.Basis + " End-to-end service recovery is not confirmed."
-	case ra.Component.State == "failed_validation":
-		recoveryState = "failed_validation"
-		recoveryBasis = ra.Component.Basis
-	case ra.Component.State == "partial":
-		recoveryState = "partial"
-		recoveryBasis = ra.Component.Basis
-	}
-	if in.LaterRecoveriesUnread && !ra.Confirmed {
-		recoveryBasis += " " + laterRecoveriesUnreadNote
-	}
-	incident := "active"
-	mergedLifecycle, isMerged := MergeIncidentState(state)
-	switch {
-	case isMerged:
-		// A merged/superseded source is a TOMBSTONE, never "closed": lifecycle,
-		// monitoring, ticketing and restoration transfer to the surviving
-		// incident. Recovery is NOT overridden to "not applicable" — the
-		// reconciled service-recovery state at merge time is a fact the survivor
-		// inherits and the report must state (P1 merged-incident lifecycle).
-		incident = mergedLifecycle
-	case state == "closed" && ra.Confirmed:
-		incident = "recovered"
-	case state == "closed":
-		incident = "no_longer_observed"
-		// Ending only by time is an INFERENCE, stated as one — never "recovered".
-		// Partial (component-only / failed-validation) recovery keeps its more
-		// specific basis; pure silence is stated as inference.
-		if recoveryState == "not_observed" {
-			recoveryState = "inferred"
-			if orderUnknown {
-				recoveryBasis = "Inferred from quiescence: the anomalous observations stopped and the window closed. " + recoveryBasis
-				break
-			}
-			recoveryBasis = "Inferred from quiescence: the anomalous observations stopped and the window closed; no explicit recovery evidence was captured."
-			if in.LaterRecoveriesUnread {
-				recoveryBasis = "Inferred from quiescence: the anomalous observations stopped and the window closed. " + laterRecoveriesUnreadNote
-			}
-		}
-	case ra.Confirmed:
-		incident = "recovering"
-		// Recovery evidence exists but anomalies continued after it, or a scope's
-		// validation failed → the incident is STILL FAILING; it stays active.
-	}
+	rec := reconcileCaseRecovery(rs, in.LaterRecoveries, in.LaterRecoveriesUnread, state)
+	dated, clears, recoveries, ra := rec.dated, rec.clears, rec.recoveries, rec.ra
+	recovered, recoveryState, recoveryBasis := rec.recovered, rec.recoveryState, rec.recoveryBasis
+	incident, isMerged := rec.incident, rec.isMerged
 
 	analysis := "observed"
 	label := ""
@@ -1646,44 +1528,7 @@ func BuildReport(in ReportInput) Report {
 	}
 
 	// ---- times -------------------------------------------------------------------
-	times := rcaReportTimes{
-		WindowStart:   fmt.Sprintf("%v", meta["window_start"]),
-		WindowEnd:     fmt.Sprintf("%v", meta["window_end"]),
-		DurationBasis: "unknown",
-	}
-	if !firstObs.IsZero() {
-		times.FirstObserved = FmtUTC(firstObs)
-	}
-	if !lastObs.IsZero() {
-		times.LastAnomalous = FmtUTC(lastObs)
-	}
-	if !recovered.IsZero() && (incident == "recovered" || incident == "recovering" || incident == "closed") {
-		times.RecoveredAt = FmtUTC(recovered)
-		times.RecoveredCaptured = true
-		times.ServiceVerified = ra.ServiceVerified()
-	}
-	// Component recovery time is reported SEPARATELY (P1.1) — it bounds the
-	// component outage, never the incident.
-	times.ComponentRecoveredAt = ra.Component.At
-	switch {
-	case times.RecoveredCaptured && !firstObs.IsZero():
-		times.DurationMS = recovered.Sub(firstObs).Milliseconds()
-		times.DurationBasis = "to_recovery"
-	case incident == "active" && !firstObs.IsZero():
-		times.DurationMS = in.Now.Sub(firstObs).Milliseconds()
-		times.DurationBasis = "elapsed_still_active"
-	case !firstObs.IsZero() && !lastObs.IsZero():
-		times.DurationMS = lastObs.Sub(firstObs).Milliseconds()
-		times.DurationBasis = "to_last_observation"
-	}
-	if !firstObs.IsZero() && firstObs.Equal(lastObs) && !times.RecoveredCaptured &&
-		incident != "active" && incident != "recovering" {
-		// §9: a closed window holding ONE failed observation bounds nothing —
-		// never fabricate a zero duration. (An open incident keeps its honest
-		// elapsed-since-first-observation figure.)
-		times.DurationBasis = "single_observation"
-		times.DurationMS = 0
-	}
+	times := caseTimes(meta, rs, rec, in.Now)
 	monitorWindow := MonitoringWindow(in.Policy)
 	// Monitoring is judged at report-generation time (§17) and from evidence
 	// (RCA v3 R2b): a window that ended is "completed, no recurrence" only when
