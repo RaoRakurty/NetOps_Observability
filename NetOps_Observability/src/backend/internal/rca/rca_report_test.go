@@ -76,7 +76,7 @@ func TestRcaReportConfirmedIsFaultConfirmedNotRCA(t *testing.T) {
 	sigs := []map[string]any{
 		testSig("bgp_adjacency_change", "control_plane", "wan-r2", "device", "wan-r2", "crit", "2026-07-12 18:12:00", true, nil),
 		testSig("probe_loss", "active_probe", "prober", "path", "prober->10.0.0.1", "crit", "2026-07-12 18:12:30", true,
-			map[string]any{"probe_scope": "customer_path", "metric_name": "loss_pct", "value": 100.0}),
+			map[string]any{"probe_scope": "customer_path"}),
 	}
 	rep := buildTestReport(t, meta, sigs)
 	if rep.ReportType != "Incident Analysis — Fault Confirmed" {
@@ -438,7 +438,7 @@ func TestRcaReportImpactAxes(t *testing.T) {
 		testSig("ipsec_tunnel_status", "control_plane", "ipsec:gw", "seam", "sm-1", "crit", "2026-07-12 18:12:00", true,
 			map[string]any{"attrs": `{"state":"down"}`}),
 		testSig("probe_loss", "active_probe", "prober", "path", "p->10.60.10.10", "crit", "2026-07-12 18:12:30", true,
-			map[string]any{"probe_scope": "customer_path", "metric_name": "loss_pct", "value": 100.0}),
+			map[string]any{"probe_scope": "customer_path"}),
 	}
 	rep := buildTestReport(t, meta, syntheticOnly)
 	// synthetic-only impact never claims customer impact confirmation (P1.5)

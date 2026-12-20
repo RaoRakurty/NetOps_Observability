@@ -60,10 +60,7 @@ var rcaImpactMeasureOrder = []struct{ key, label string }{
 	{"user_minutes", "User-minutes lost"},
 	{"site_minutes", "Site-minutes lost"},
 	{"transaction_failures", "Transaction failures (real users)"},
-	{"synthetic_checks_failed", "Failed synthetic check results"},
-	{"synthetic_http_errors", "Synthetic HTTP errors"},
-	{"synthetic_loss_peak", "Synthetic peak packet loss"},
-	{"synthetic_latency_vs_baseline", "Synthetic response time vs baseline"},
+	{"synthetic_failure_rate", "Synthetic failure rate"},
 	{"flow_volume_change", "Flow-volume change"},
 	{"voice_impairment", "Voice impairment"},
 	{"slo_error_budget", "SLO / error-budget consumption"},
@@ -109,39 +106,27 @@ func buildImpactProvenance(in rcaImpactInput) rcaImpactProvenance {
 		}
 	}
 
-	// -- synthetic axis (RCA v3 R5) --------------------------------------------
-	// The case holds the check ANOMALIES the platform emitted, not every run, so
-	// no failure rate exists: each measure is a count or a measured value, and a
-	// value the checks did not report is not measured.
-	syn := func(v float64, unit, basis string) rcaImpactMeasure {
-		return rcaImpactMeasure{
-			Status: impactMeasured, Value: fptr(v), Unit: unit,
-			Scope:      "the configured synthetic checks that took part in this case",
-			Source:     "active-probe observers (customer-path checks)",
-			Coverage:   "the configured check targets and vantages only — a check result proves what that transaction did from that vantage, nothing more",
-			Confidence: "High",
-			Basis:      basis,
-		}
-	}
-	if p := in.Probe; p != nil {
-		if p.Failed > 0 || p.Degraded > 0 {
-			byKey["synthetic_checks_failed"] = syn(float64(p.Failed), "failed check results", rcaProbeCountBasis(p))
-		}
-		if p.HTTPErrors > 0 {
-			byKey["synthetic_http_errors"] = syn(float64(p.HTTPErrors), "HTTP error results",
-				fmt.Sprintf("Check results with an HTTP 4xx or 5xx status: %d.", p.HTTPErrors))
-		}
-		if p.PeakLossPct != nil {
-			byKey["synthetic_loss_peak"] = syn(*p.PeakLossPct, "%",
-				fmt.Sprintf("Peak packet loss the checks measured: %s%%.", trimFloat(*p.PeakLossPct)))
-		}
-		if p.PeakRttMs != nil && p.BaselineRttMs != nil {
-			byKey["synthetic_latency_vs_baseline"] = syn(*p.PeakRttMs, "ms",
-				fmt.Sprintf("Peak response time %s ms against a baseline of %s ms.", trimFloat(*p.PeakRttMs), trimFloat(*p.BaselineRttMs)))
+	// -- synthetic axis --------------------------------------------------------
+	if in.Probe != nil && in.Probe.Observations > 0 {
+		rate := 100 * float64(in.Probe.Failed) / float64(in.Probe.Observations)
+		byKey["synthetic_failure_rate"] = rcaImpactMeasure{
+			Status: impactMeasured, Value: fptr(rate), Unit: "%",
+			Scope:       "the configured synthetic checks that took part in this case",
+			Denominator: fmt.Sprintf("%d synthetic check observations in the window", in.Probe.Observations),
+			Source:      "active-probe observers (customer-path checks)",
+			Coverage:    "the configured check targets and vantages only — a synthetic failure proves the configured transaction failed from that vantage, nothing more",
+			Confidence:  "High",
+			Basis:       fmt.Sprintf("%d of %d synthetic check observations failed (directly measured).", in.Probe.Failed, in.Probe.Observations),
 		}
 	} else if in.SyntheticFailures > 0 {
-		byKey["synthetic_checks_failed"] = syn(float64(in.SyntheticFailures), "failed check results",
-			fmt.Sprintf("Failed outright: %s. Counted, never a rate.", countOf(in.SyntheticFailures, "customer-path check result")))
+		byKey["synthetic_failure_rate"] = rcaImpactMeasure{
+			Status: impactMeasured, Value: fptr(float64(in.SyntheticFailures)), Unit: "failed synthetic observations",
+			Scope:      "the configured synthetic checks that took part in this case",
+			Source:     "active-probe observers (customer-path checks)",
+			Coverage:   "failure observations only — the total observation denominator was not captured, so no rate is computed",
+			Confidence: "High",
+			Basis:      fmt.Sprintf("%d customer-path synthetic failure observation(s); denominator not captured — reported as a count, never converted to a rate.", in.SyntheticFailures),
+		}
 	}
 
 	// -- real-traffic indicator ------------------------------------------------

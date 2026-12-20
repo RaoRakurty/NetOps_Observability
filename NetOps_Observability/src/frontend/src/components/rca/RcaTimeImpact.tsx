@@ -37,12 +37,6 @@ const WF_ZONE: Phase[] = [
   { key: "ticket_closed", event: "ticket_closed", label: "Ticket closed", pending: "Awaiting ticket closure", workflow: true },
 ];
 
-// An INFERRED recovery is the case going quiet (the engine closed its window
-// with no further symptoms), not a measured service recovery (RCA v3 R2c): it is
-// shown under its own name and never as "Service recovery completed".
-const QUIET_LABEL = "No longer observed";
-const QUIET_TIP = "The case went quiet here — no further symptoms were seen. Service recovery was not measured.";
-
 const BOTTLENECK_PHASE: Partial<Record<Bottleneck, PhaseKey>> = {
   root_isolation: "root_isolated", owner_assignment: "owner_assigned", evidence_bundle: "evidence_bundle_ready",
   ticket_creation: "ticket_created", acknowledgement: "acknowledged",
@@ -137,12 +131,9 @@ export default function RcaTimeImpact({ correlationId }: { correlationId: string
     if (isoMs == null) return "RCA is correlating evidence toward root-domain isolation.";
     const isoStr = fmtElapsed(isoMs);
     const recMs = elapsedTo("recovered"), closeMs = elapsedTo("closed");
-    const recQuiet = at.get("recovered")?.timestamp_source === "inferred";
     if (recMs != null || closeMs != null) {
       const parts = [`RCA isolated the root domain in ${isoStr}.`];
-      if (recMs != null) parts.push(recQuiet
-        ? `No longer observed after ${fmtElapsed(recMs)}; recovery not measured.`
-        : `Service recovery completed in ${fmtElapsed(recMs)}.`);
+      if (recMs != null) parts.push(`Service recovery completed in ${fmtElapsed(recMs)}.`);
       if (closeMs != null) parts.push(`Ticket closed in ${fmtElapsed(closeMs)}.`);
       return parts.join(" ");
     }
@@ -153,13 +144,12 @@ export default function RcaTimeImpact({ correlationId }: { correlationId: string
     const ev = at.get(p.event);
     const isCurrent = currentPhase === p.key;
     const elapsed = ev && !Number.isNaN(impactMs) ? Date.parse(ev.at) - impactMs : null;
-    const quiet = p.event === "recovered" && ev?.timestamp_source === "inferred";
     const status: PhaseStatus = ev ? (ev.timestamp_source === "inferred" ? "inferred" : "observed")
       : p.workflow && !d!.workflow_connected ? "not_measured" : isCurrent ? "current" : "pending";
     return (
       <div className={`ti-row${p.star ? " ti-row-star" : ""}${status === "current" ? " ti-row-current" : ""}${status === "not_measured" ? " ti-row-nm" : ""}`}>
         <span className="ti-row-label">
-          {p.star && <span className="ti-star" aria-hidden="true">★</span>}{quiet ? QUIET_LABEL : p.label}
+          {p.star && <span className="ti-star" aria-hidden="true">★</span>}{p.label}
           {p.star && ev && <span className="ti-row-ctx">{[
             d!.seam_type && `Seam: ${seamLabel(d!.seam_type)}`,
             d!.owner_label && `Owner: ${d!.owner_label}`,
@@ -173,7 +163,7 @@ export default function RcaTimeImpact({ correlationId }: { correlationId: string
         </span>
         {ev ? (
           <span className="ti-row-val">{elapsed != null ? fmtElapsed(elapsed) : "—"}
-            {ev.timestamp_source === "inferred" && <span className="ti-src ti-src-inferred" title={quiet ? QUIET_TIP : "Derived (e.g. impact onset from the first observable signal)."}>{quiet ? "Not measured" : "Inferred"}</span>}</span>
+            {ev.timestamp_source === "inferred" && <span className="ti-src ti-src-inferred" title="Derived (e.g. impact onset from the first observable signal).">Inferred</span>}</span>
         ) : status === "not_measured" ? (
           <span className="ti-row-val ti-row-na"><span className="ti-src-muted" title="ITSM / recovery workflow evidence not connected.">Not measured</span></span>
         ) : (
@@ -225,18 +215,16 @@ export default function RcaTimeImpact({ correlationId }: { correlationId: string
       <div className="ti-timeline" aria-label="Incident lifecycle">
         {TIMELINE.map((st) => {
           const row = at.get(st.key);
-          const stQuiet = st.key === "recovered" && row?.timestamp_source === "inferred";
-          const label = stQuiet ? QUIET_LABEL : st.label, tip = stQuiet ? QUIET_TIP : st.tip;
           const reached = !!row || (st.key === "impact" && !!impact);
           const wfStage = ["ticket_created", "acknowledged", "mitigated", "recovered", "closed"].includes(st.key);
           const notMeasured = !reached && wfStage && !d.workflow_connected;
           const cls = reached ? "on" : notMeasured ? "nm" : "";
           return (
             <div key={st.key} className={`ti-stage ${cls}${st.hero ? " ti-stage-hero" : ""}`}
-              title={`${label} — ${tip}${row ? ` · ${fmtDateTime(row.at)}${row.timestamp_source !== "observed" ? ` (${row.timestamp_source})` : ""}` : notMeasured ? " · not measured (workflow not connected)" : reached ? "" : " · not reached"}`}>
+              title={`${st.label} — ${st.tip}${row ? ` · ${fmtDateTime(row.at)}${row.timestamp_source !== "observed" ? ` (${row.timestamp_source})` : ""}` : notMeasured ? " · not measured (workflow not connected)" : reached ? "" : " · not reached"}`}>
               <span className="ti-dot" aria-hidden="true" />
               <span className="ti-stage-label">
-                {label}
+                {st.label}
                 {/* State is color-coded on the dot (1.4.1) and detailed only in
                     the title tooltip (1.4.13) — mirror it as SR-readable text. */}
                 <span className="sr-only">

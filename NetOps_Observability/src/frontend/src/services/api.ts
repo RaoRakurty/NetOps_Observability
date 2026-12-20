@@ -1305,7 +1305,6 @@ export type RcaReportStatesLite = {
   recovery_basis?: string;
   recovery_component?: RcaRecoveryScope;
   recovery_service?: RcaRecoveryScope;
-  recovery_traffic?: RcaRecoveryScope; // real-traffic volume: an indicator, never service verification (RCA v3 R2d)
   monitoring?: string; // not_started | active | completed_no_recurrence | recurred | not_verified
   monitoring_basis?: string; // what the monitoring state rests on (RCA v3 R2b)
   [k: string]: unknown;
@@ -1520,9 +1519,6 @@ export type ReliabilityRollup = {
   top_time_loss_phase: string;
   repeat_incident_rate: number;
   mtbf_ms: number;
-  // Closed cases whose recovery is not in the recovery stats: they only went
-  // quiet (inferred end), so no recovery was measured (RCA v3 R2c).
-  inferred_recovery_excluded?: number;
 };
 export type OwnerDomainStat = {
   domain: string; incident_count: number; mtti_p90_ms: number;

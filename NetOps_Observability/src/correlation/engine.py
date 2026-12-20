@@ -469,22 +469,6 @@ def seams_hash(seams: tuple[SeamView, ...]) -> str:
 # ── episode nodes ─────────────────────────────────────────────────────────────
 
 
-# RCA v3 E5: the kinds whose `device`-typed entity id is a ROUTING SESSION,
-# '{device}:{peer}' (BGP4-MIB for Cisco/Juniper/Arista/SONiC, Nokia, vManage,
-# controller events and the polled state lanes all use that shape). The blast
-# radius lists the session under `sessions` and the router under `devices`.
-SESSION_KINDS: frozenset[str] = frozenset({
-    "bgp_adjacency_change", "bgp_state_anomaly", "bgp_session_not_established",
-    "igp_state_anomaly", "ospf_adjacency_change", "isis_adjacency_change",
-    "routing_adjacency_change", "ospf_adjacency_not_full",
-})
-
-
-def _is_session_node(n: Node) -> bool:
-    return (n.entity_type is EntityType.DEVICE and n.kind in SESSION_KINDS
-            and ":" in n.entity_id and "->" not in n.entity_id)
-
-
 @dataclass(frozen=True)
 class Node:
     """One graph node: the signals of one (entity, kind) within the window."""
@@ -2782,9 +2766,6 @@ class ObjectSnapshot:
             "devices": [], "interfaces": [], "sites": [], "paths": [],
             "segments": [], "services": [], "prefixes": [],
             "apps": [], "cloud_resources": [],
-            # RCA v3 E5 (additive): routing sessions and the wireless estate.
-            "routing_sessions": [], "access_points": [], "wireless_controllers": [],
-            "radios": [], "wlans": [], "bssids": [],
         }
         bucket = {
             EntityType.DEVICE: "devices", EntityType.INTERFACE: "interfaces",
@@ -2793,37 +2774,17 @@ class ObjectSnapshot:
             EntityType.PREFIX: "prefixes",
             # cloud plane (#81 P3G) — app + cloud resource blast-radius buckets.
             EntityType.APP: "apps", EntityType.CLOUD_RESOURCE: "cloud_resources",
-            # RCA v3 E5: the wireless estate. Clients and client sessions are left
-            # out on purpose — a MAC address or user name is personal data (§8), and
-            # the blast radius is shown, ticketed and exported.
-            EntityType.ACCESS_POINT: "access_points",
-            EntityType.WIRELESS_CONTROLLER: "wireless_controllers",
-            EntityType.RADIO: "radios", EntityType.WLAN: "wlans", EntityType.BSSID: "bssids",
         }
-
-        def add(key: str, eid: str) -> None:
-            col = out[key]
-            if eid not in col:
-                col.append(eid)
-
         for n in self.nodes:
-            # A routing session ('r1:10.0.0.2', typed `device` by its producers) is
-            # not a device: it goes to `routing_sessions`, and the router it was seen on to
-            # `devices` (RCA v3 E5). Projection only — node keys, and so every hash,
-            # are unchanged.
-            if _is_session_node(n):
-                add("routing_sessions", n.entity_id)
-                dev = n.device_part()
-                if dev:
-                    add("devices", dev)
-                continue
             # Defensive: an unmapped entity_type must never crash the whole engine
             # cycle (one object would block persistence for EVERY tenant). Skip it
             # from the blast radius rather than KeyError — additive types stay safe.
             key = bucket.get(n.entity_type)
             if key is None:
                 continue
-            add(key, n.entity_id)
+            col = out[key]
+            if n.entity_id not in col:
+                col.append(n.entity_id)
         # #81 P5: name the applications this object affects from the fused identities
         # matched to it (the apps may not appear as graph nodes — a network fault
         # rarely is — so the blast radius would otherwise miss them).

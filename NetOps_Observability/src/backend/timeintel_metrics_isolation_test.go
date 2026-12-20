@@ -298,24 +298,19 @@ func TestInferredRecoveryCrossOrgIsolation(t *testing.T) {
 
 	// ── rollups: B's recovery must never appear in A's window ─────────────────
 	now := time.Now().UTC()
-	closedSnap := func(tenant, corr string, recoveryMs int64, end timeintel.TimestampSource) timeintel.MetricRow {
+	closedSnap := func(tenant, corr string, recoveryMs int64) timeintel.MetricRow {
 		return timeintel.MetricRow{
 			TenantID: tenant, CorrelationID: corr, CalcVersion: timeIntelCalcVersion,
 			OccurredAt: now.Add(-time.Hour), CalculatedAt: now, State: "closed", Owner: "isp",
 			Group: map[string]string{"device": "wan-r2"},
 			Metrics: []timeintel.TimeMetric{{
-				Name: timeintel.MetricTTRRecovery, Complete: true, EndEvent: timeintel.EvRecovered,
-				DurationMs: recoveryMs, IsInferred: end == timeintel.SrcInferred, EndSource: end,
+				Name: timeintel.MetricTTRRecovery, Complete: true,
+				DurationMs: recoveryMs, IsInferred: true,
 			}},
 		}
 	}
-	// Only tenant B has recovered incidents: one measured (an operator-entered
-	// recovery), one that only went quiet (inferred — never in the stats, but
-	// counted as left out, in B's rollup only: RCA v3 R2c).
-	if err := store.Upsert(context.Background(), closedSnap(b.tenantID, "corr-b-closed", 480_000, timeintel.SrcUserEntered)); err != nil {
-		t.Fatal(err)
-	}
-	if err := store.Upsert(context.Background(), closedSnap(b.tenantID, "corr-b-quiet", 999_000, timeintel.SrcInferred)); err != nil {
+	// Only tenant B has a recovered incident.
+	if err := store.Upsert(context.Background(), closedSnap(b.tenantID, "corr-b-closed", 480_000)); err != nil {
 		t.Fatal(err)
 	}
 	if err := store.Upsert(context.Background(), timeintel.MetricRow{
@@ -326,7 +321,7 @@ func TestInferredRecoveryCrossOrgIsolation(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	rollupOf := func(token string) (map[string]map[string]any, int) {
+	rollupMetrics := func(token string) map[string]map[string]any {
 		t.Helper()
 		st, body := do(t, srv, "GET", "/api/reliability/rollups?since=2592000", token, nil)
 		if st != http.StatusOK {
@@ -334,32 +329,19 @@ func TestInferredRecoveryCrossOrgIsolation(t *testing.T) {
 		}
 		var out struct {
 			Rollup struct {
-				Metrics  map[string]map[string]any `json:"metrics"`
-				Excluded int                       `json:"inferred_recovery_excluded"`
+				Metrics map[string]map[string]any `json:"metrics"`
 			} `json:"rollup"`
 		}
 		if err := json.Unmarshal(body, &out); err != nil {
 			t.Fatalf("decode rollups: %v (%s)", err, body)
 		}
-		return out.Rollup.Metrics, out.Rollup.Excluded
+		return out.Rollup.Metrics
 	}
-	aMetrics, aExcluded := rollupOf(a.token)
-	if _, leaked := aMetrics["ttr_recovery"]; leaked {
+	if _, leaked := rollupMetrics(a.token)["ttr_recovery"]; leaked {
 		t.Fatal("TENANT LEAK: org-A's rollup carries a recovery it has no recovered incident for")
 	}
-	if aExcluded != 0 {
-		t.Fatalf("TENANT LEAK: org-A's rollup counts %d of org-B's quiet cases", aExcluded)
-	}
-	bMetrics, bExcluded := rollupOf(b.token)
-	recStat, ok := bMetrics["ttr_recovery"]
-	if !ok {
-		t.Fatal("org-B owns the only measured recovery and must see its ttr_recovery stats")
-	}
-	if n, _ := recStat["incident_count"].(float64); n != 1 {
-		t.Fatalf("org-B's recovery stats must count only the measured recovery, got %v", recStat)
-	}
-	if bExcluded != 1 {
-		t.Fatalf("org-B's quiet case must be counted as left out, got %d", bExcluded)
+	if _, ok := rollupMetrics(b.token)["ttr_recovery"]; !ok {
+		t.Fatal("org-B owns the only recovered incident and must see its ttr_recovery stats")
 	}
 }
 

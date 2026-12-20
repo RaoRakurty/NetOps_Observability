@@ -337,22 +337,7 @@
     <td>—</td>
     <td>No identity or transaction mapping exists for this case; this value is not measured. It is never derived from synthetic failures, flow deltas or network events.</td>
   </tr><tr>
-    <td><b>Failed synthetic check results</b></td>
-    <td><b>Not measured</b></td>
-    <td>—</td>
-    <td>Not measured — no evidence source for this measure took part in the case.</td>
-  </tr><tr>
-    <td><b>Synthetic HTTP errors</b></td>
-    <td><b>Not measured</b></td>
-    <td>—</td>
-    <td>Not measured — no evidence source for this measure took part in the case.</td>
-  </tr><tr>
-    <td><b>Synthetic peak packet loss</b></td>
-    <td><b>Not measured</b></td>
-    <td>—</td>
-    <td>Not measured — no evidence source for this measure took part in the case.</td>
-  </tr><tr>
-    <td><b>Synthetic response time vs baseline</b></td>
+    <td><b>Synthetic failure rate</b></td>
     <td><b>Not measured</b></td>
     <td>—</td>
     <td>Not measured — no evidence source for this measure took part in the case.</td>
