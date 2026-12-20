@@ -64,7 +64,8 @@ export function auditResult(a: TicketAuditRow): { kind: StatusKind; label: strin
     case "ok": return { kind: "ok", label: "Done" };
     case "noop_duplicate": return { kind: "neutral", label: "Already sent, skipped" };
     case "noop_stale_after_resolve": return { kind: "neutral", label: "Ticket already resolved, skipped" };
-    case "noop_stale_after_close": return { kind: "neutral", label: "Root cause already cleared, skipped" };
+    case "noop_stale_after_close": return { kind: "neutral", label: "Root cause already closed, skipped" };
+    case "refused_recovery_not_verified": return { kind: "neutral", label: "Not resolved: recovery not verified" };
     case "dead_letter": return { kind: "bad", label: "Gave up" };
     case "error": return { kind: "bad", label: "Refused" };
     default: return { kind: "neutral", label: a.result || "Not stated" };
@@ -74,8 +75,9 @@ export function auditResult(a: TicketAuditRow): { kind: StatusKind; label: strin
 const LINK_STATE: Record<string, { kind: StatusKind; label: string }> = {
   open: { kind: "info", label: "Open" },
   updated: { kind: "info", label: "Open" },
-  // The close note went out; the ticket stays open until a person closes it.
-  cleared: { kind: "ok", label: "Cause cleared" },
+  // The "no longer observed" note went out; recovery was NOT verified (owner
+  // policy 1) and the ticket stays open until a person closes it.
+  cleared: { kind: "neutral", label: "No longer observed" },
   resolved: { kind: "ok", label: "Resolved" },
   closed: { kind: "ok", label: "Closed" },
   pending: { kind: "neutral", label: "Being opened" },

@@ -113,6 +113,12 @@ func (sw *ticketSweeper) newCloser(settle time.Duration) *ticketing.CloseSweeper
 			return readCorrObjectStates(ctx, srv.chRowsScope, ids)
 		}
 		cfg.Counters = &srv.tktClose
+		// Policy 1: a page resolves only on validated recovery, read from the
+		// case's own report in its owner's scope with that tenant's PagerDuty
+		// policy (its monitoring window).
+		cfg.Recovery = func(ctx context.Context, tenant, id string, now time.Time) (ticketing.RecoveryVerdict, error) {
+			return srv.caseRecoveryVerdict(ctx, tenant, id, sw.resolvePolicy(ctx, tenant, "pagerduty"), now)
+		}
 		cfg.HasConn = func(tenant, system string) bool {
 			if srv.itsmCfg == nil {
 				return false

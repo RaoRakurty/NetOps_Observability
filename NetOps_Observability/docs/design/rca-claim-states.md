@@ -1,0 +1,85 @@
+# RCA claim states (governance policies 2 and 4)
+
+Owner governance decisions, 2026-12-20: fault confirmation, localization,
+mechanism and root cause are different claims, and a confirmed fault whose
+cause is unknown reads exactly **"Confirmed fault — cause not determined."**
+Every surface's wording must come from one canonical model. This page is that
+model. Code: `src/backend/internal/rca/rca_claims.go`. Tests:
+`rca_claims_test.go`.
+
+## Why
+
+The engine's CONFIRMED tier means two independent witnesses saw the same
+**fault** (`src/correlation/CLAUDE.md` §5, the `verdicts.py` gate). It says
+nothing about **why** the fault happened. Before this model, the owner's D4
+phrase mapping turned that tier into "Confirmed cause", so every confirmed case
+read as a confirmed cause, often next to "Root cause: under investigation".
+The reviewed reports P-D96E4C and P-3335CF showed up to three different
+answers to one question.
+
+## The claims
+
+`Report.Claims` (`json:"claims"`, version `claims/1`). Every claim has `state`,
+`basis` (the sentence it rests on), an optional `subject` (what it is about, in
+NOC words) and `evidence` (observer ids, engine clause ids or object names).
+
+| Claim | States | Rule |
+|---|---|---|
+| `fault` | `observed` · `suspected` · `confirmed` | `confirmed` only when the headline verdict tier is confirmed AND the leading hypothesis recorded an independent pair of two different observers. A confirmed tier with no pair (an older or malformed record — the engine never emits one) is downgraded to `suspected`. `suspected` for a suspected tier or a `likely` label. A ranking where every explanation was ruled out reaches no verdict (`observed`). |
+| `localization` | `not_localized` · `suspected` · `localized` | `localized` only for a confirmed fault whose evidence converges on one object (`FaultLocalization.Localized`) and whose leader is not a symptom classification. `suspected` when there is a fault verdict and a named possible cause but no single object. |
+| `mechanism` | `not_determined` · `possible` · `likely` · `confirmed` | `possible` when a live causal hypothesis exists (its catalog problem text is the `subject`). Never higher today. |
+| `root_cause` | `not_determined` · `possible` · `likely` · `confirmed` | `possible` when a live causal hypothesis exists (not ruled out, not a symptom classification, not a nearest competitor); its title is the `subject`. `confirmed` only when the report identified both the causal mechanism and the originating object. Never `likely` today. |
+| `observation` | `still_observed` · `no_longer_observed` | Open case → still observed; closed or merged → no longer observed. Not being observed is never recovery. |
+| `recovery` | `not_observed` · `partial` · `recovered` | From the recovery reconciler: `recovered` = recovery evidence at or after the last fault observation in every participating scope; component-only, partial or failed validation → `partial`; silence → `not_observed`. |
+| `service` | `not_applicable` · `not_verified` · `restored` · `failed_validation` | `restored` only when an end-to-end check took part and recovered. Any recovery without one → `not_verified`. No recovery → `not_applicable`. |
+| `case` | `open` · `closed` · `merged` | The stored object state. |
+
+**Corroboration never raises the cause.** More witnesses of the same fault
+move `fault` only. `mechanism` and `root_cause` rise above `possible` only from
+causal evidence of their own — engine E8 mechanism / cause clauses, whose
+witnesses must be disjoint from the fault's confirming pair, related to the
+fault locus (E1) and ordered in time (E9). Until E8 ships, "Confirmed cause"
+and "Likely cause" are unreachable. That is the honest answer, not a gap in
+the model.
+
+## The headline
+
+Generated from the claims only (`claims.headline`: `key`, `phrase`, `cause`,
+`secondary`):
+
+| Condition | key | phrase | secondary |
+|---|---|---|---|
+| root cause confirmed | `confirmed_cause` | Confirmed cause | — |
+| root cause likely | `likely_cause` | Likely cause | — |
+| fault confirmed | `confirmed_fault` | Confirmed fault — cause not determined. | "Possibly because of X (unconfirmed)" when a possible cause exists |
+| fault suspected, possible cause named | `possible_cause` | Possibly because of X | — |
+| otherwise | `not_determined` | Cause not determined | — |
+
+The cause is named by what the hypothesis proposes (its title). The catalog's
+problem prose is the possible **mechanism** and often narrates impact
+("every application … lost its private path"), so it never names the cause.
+
+## One rule for the list and the report
+
+`ClaimsFromMeta(meta)` derives the verdict claims (fault, mechanism, root
+cause, case, observation, headline) from the object row alone, failing closed,
+so the correlation list can use it without signals. `BuildReport` applies the
+same `verdictClaims` rule and completes localization, recovery and service from
+its evidence. `TestReportClaimsAgreeWithTheRow` holds them together.
+
+## Rollout
+
+- **C1 (this change):** the model and `Report.Claims`, beside the existing
+  `States`. No wording changes.
+- **C2:** every server wording (summary, at-a-glance, NOC document, HTML/PDF
+  pills, decision reason, How to read) reads the claims; `States.Analysis /
+  Mechanism / RootCauseState` become projections of them; new consistency
+  rules (`headline_not_from_claims`, `cause_phrase_without_cause_claim`,
+  `localized_wording_without_localization`, `independent_wording_without_pair`,
+  `confirmed_verdict_without_recorded_coverage`, `closed_worded_as_recovered`).
+  The owner-reviewed snapshots change and go to the owner as one batch.
+- **C3:** the RCA page reads `claims.headline`; the page's own
+  confirmed-by-stream-count rule is deleted.
+- **C4:** the correlation list API, dashboard labels and Iris read the claims.
+- **C5:** ticket text from the claims.
+- **C6:** engine E8 cause/mechanism clauses (shadow).

@@ -151,7 +151,7 @@ func (s *server) buildRcaReport(r *http.Request, claims jwtClaims, id string, ve
 		}
 	}
 	rep := rca.BuildReport(rca.ReportInput{
-		ID: id, Meta: meta, Signals: sigRows, Edges: edgeRows,
+		ID: id, Meta: meta, Signals: sigRows, Edges: edgeRows, Evidence: evRows,
 		LaterRecoveries: later, LaterRecoveriesUnread: laterUnread, Monitoring: monitoring,
 		Ticket: ticket, Policy: pol, PolicyConfigured: configured,
 		Path:                pathBlock,
@@ -756,9 +756,16 @@ const rcaMonitoringReadTimeout = 20 * time.Second
 //
 // A read that fails or is refused is carried as unread, never as health.
 func (s *server) rcaMonitoringEvidence(r *http.Request, claims jwtClaims, meta map[string]any, plan rca.MonitoringPlan) *rca.MonitoringEvidence {
+	return s.rcaMonitoringEvidenceAt(r.Context(), claims, meta, plan, func(q string) ([]map[string]any, error) { return s.chRows(r, q) })
+}
+
+// rcaMonitoringEvidenceAt is rcaMonitoringEvidence over a context and a
+// ClickHouse reader already bound to the caller's scope: the request's for the
+// report, the case owner's for the ticket resolution gate.
+func (s *server) rcaMonitoringEvidenceAt(ctx context.Context, claims jwtClaims, meta map[string]any, plan rca.MonitoringPlan, chRead func(sql string) ([]map[string]any, error)) *rca.MonitoringEvidence {
 	ev := &rca.MonitoringEvidence{Start: plan.Start, Until: plan.Until, Devices: plan.Devices, Unmapped: plan.Unmapped}
 	if q, ok := plan.RecurrenceQuery(); ok {
-		rows, err := s.chRows(r, q)
+		rows, err := chRead(q)
 		if err != nil {
 			ev.RecurrenceUnread = true
 			slog.Warn("rca report: recurrence read unavailable", "error", err)
@@ -818,9 +825,9 @@ func (s *server) rcaMonitoringEvidence(r *http.Request, claims jwtClaims, meta m
 	// The DeviceUnreachable rule's 3-minute look-back (rules.yaml): a device is
 	// answering at a point when a collector reached it in the 3 minutes before.
 	q := `max by (device) (last_over_time(collector_target_up{collector!="netconf",device=~"^(` + strings.Join(quoted, "|") + `)$"}[3m]))`
-	ctx, cancel := context.WithTimeout(r.Context(), rcaMonitoringReadTimeout)
+	vctx, cancel := context.WithTimeout(ctx, rcaMonitoringReadTimeout)
 	defer cancel()
-	pts, labels, err := s.vmRange(ctx, q, plan.Start.Unix(), plan.Until.Unix(), int64(step/time.Second), s.metricsScopeFiltersFor(claims))
+	pts, labels, err := s.vmRange(vctx, q, plan.Start.Unix(), plan.Until.Unix(), int64(step/time.Second), s.metricsScopeFiltersFor(claims))
 	if err != nil {
 		ev.CoverageUnread = true
 		slog.Warn("rca report: device telemetry for the monitoring window unavailable", "error", err)
@@ -838,6 +845,68 @@ func (s *server) rcaMonitoringEvidence(r *http.Request, claims jwtClaims, meta m
 		}
 	}
 	return ev
+}
+
+// caseRecoveryVerdict is the ticket resolution gate's read (governance policy 1):
+// the case's report, built from the same slice, later recoveries and
+// monitoring evidence as the RCA page, in the case OWNER's tenant scope as a
+// read-only principal bound to that tenant. Only the recovery and monitoring
+// states are used, so the page resolves exactly when the report says
+// "recovered" and "completed, no recurrence". A meta row naming another tenant,
+// or any failed read the report would carry as unknown, is an error: the gate
+// holds.
+func (s *server) caseRecoveryVerdict(ctx context.Context, tenant, id string, pol ticketing.IncidentPolicy, now time.Time) (ticketing.RecoveryVerdict, error) {
+	tenant = strings.ToLower(strings.TrimSpace(tenant))
+	scope := tenant
+	if tenant == "" {
+		scope = "__all__"
+	}
+	meta, sigRows, evRows, edgeRows, _, err := s.loadCorrSliceAtScope(ctx, scope, "", id, 0)
+	if err != nil {
+		return ticketing.RecoveryVerdict{}, err
+	}
+	if got := strings.ToLower(strings.TrimSpace(asString(meta["tenant_id"]))); got != tenant {
+		return ticketing.RecoveryVerdict{}, fmt.Errorf("case %s belongs to another tenant", id)
+	}
+	rca.MergeTimelineEvidence(sigRows, evRows, edgeRows, asString(meta["trigger_signal"]))
+	var later []map[string]any
+	if q, ok := rca.LaterRecoveryQuery(meta, sigRows, now); ok {
+		rows, err := s.chRowsScope(ctx, scope, q, "worker:ticketing-resolution-gate")
+		if err != nil {
+			return ticketing.RecoveryVerdict{}, err // recovery unknown: hold
+		}
+		later = rca.LaterRecoveries(rows)
+	}
+	var monitoring *rca.MonitoringEvidence
+	if plan, ok := rca.PlanMonitoring(meta, sigRows, later, rca.MonitoringWindow(pol), now); ok {
+		monitoring = s.rcaMonitoringEvidenceAt(ctx, priorityFactClaims(tenant), meta, plan, func(q string) ([]map[string]any, error) {
+			return s.chRowsScope(ctx, scope, q, "worker:ticketing-resolution-gate")
+		})
+	}
+	rep := rca.BuildReport(rca.ReportInput{
+		ID: id, Meta: meta, Signals: sigRows, Edges: edgeRows,
+		LaterRecoveries: later, Monitoring: monitoring,
+		Policy: pol, PolicyConfigured: true, Now: now,
+	})
+	return recoveryVerdictOf(rep), nil
+}
+
+// recoveryVerdictOf reads the gate's facts off a built report. A stamp that
+// does not parse is left zero, which the gate refuses.
+func recoveryVerdictOf(rep rca.Report) ticketing.RecoveryVerdict {
+	v := ticketing.RecoveryVerdict{
+		Read:            true,
+		Recovered:       rep.States.Incident == "recovered",
+		ServiceVerified: rep.Times.ServiceVerified,
+		Monitoring:      rep.States.Monitoring,
+	}
+	if t, err := rca.ParseFmtUTC(rep.Times.RecoveredAt); err == nil {
+		v.RecoveredAt = t
+	}
+	if t, err := rca.ParseFmtUTC(rep.Times.MonitoringUntil); err == nil {
+		v.MonitoringUntil = t
+	}
+	return v
 }
 
 // rcaOwnedDeviceID resolves the name a case's signals use for a device to the

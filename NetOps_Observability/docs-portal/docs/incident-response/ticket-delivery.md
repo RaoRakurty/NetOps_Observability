@@ -78,10 +78,13 @@ cause with no deliveries and a destination that says **Opens tickets** means no
 rule matched it: use **Test a rule** to see why.
 
 When a root cause has stayed closed through its quiet window, ServiceNow and
-Jira tickets get one closing note, Slack and Teams one **Cleared** follow-up,
-and a PagerDuty page is resolved. Correlix never closes a ServiceNow or Jira
+Jira tickets get one **no longer observed** note, Slack and Teams one **No
+longer observed** follow-up, and a PagerDuty page is left open: a quiet root
+cause is not a recovered one, so Correlix does not resolve the page. It
+resolves the page only once recovery was validated: the report says
+**Recovered** and the monitoring window ended with no recurrence. Correlix never closes a ServiceNow or Jira
 ticket: a person does, with a resolution code. **Tickets filed** shows such a
-ticket as **Cause cleared**. See
+ticket as **No longer observed**. See
 [when a root cause closes](/incident-response/rca-ticketing#when-a-root-cause-closes).
 
 ## Vendor case routing

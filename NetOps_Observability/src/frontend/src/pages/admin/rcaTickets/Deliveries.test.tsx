@@ -182,6 +182,8 @@ describe("Deliveries — details, tickets filed, history", () => {
   it("audit results read in plain words", () => {
     expect(auditResult({ result: "noop_duplicate", error: "" } as never).label).toBe("Already sent, skipped");
     expect(auditResult({ result: "ok", error: "" } as never)).toMatchObject({ kind: "ok", label: "Done" });
+    // Policy 1: a refused silence-resolve reads as a hold, never as a failure or a success.
+    expect(auditResult({ result: "refused_recovery_not_verified", error: "" } as never)).toMatchObject({ kind: "neutral", label: "Not resolved: recovery not verified" });
     expect(auditResult({ result: "", error: "boom" } as never)).toMatchObject({ kind: "bad", label: "Refused" });
   });
 });
@@ -221,14 +223,14 @@ describe("Deliveries — the close actions", () => {
     const table = await screen.findByRole("table", { name: "Ticket history" });
     expect(within(table).getByText("Add close note")).toBeTruthy();
     expect(within(table).getByText("Resolve page")).toBeTruthy();
-    expect(within(table).getByText("Root cause already cleared, skipped")).toBeTruthy();
+    expect(within(table).getByText("Root cause already closed, skipped")).toBeTruthy();
   });
 
-  it("a ticket whose cause cleared reads so, and is still a filed ticket", async () => {
+  it("a ticket whose case closed reads \"no longer observed\", and is still a filed ticket", async () => {
     ticketLinks.mockResolvedValue({ links: [{ corr_object_id: A, system: "servicenow", state: "cleared", ticket_number: "INC7", url: "https://sn.example/7" }], complete: true });
     render(<Deliveries />);
     fireEvent.click(await screen.findByTestId("deliveries-tab-tickets"));
     const table = await screen.findByRole("table", { name: "Tickets filed" });
-    expect(within(table).getByText("Cause cleared")).toBeTruthy();
+    expect(within(table).getByText("No longer observed")).toBeTruthy();
   });
 });

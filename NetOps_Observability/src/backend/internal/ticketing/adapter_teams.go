@@ -91,8 +91,8 @@ func (a *TeamsAdapter) ResolveIncident(ctx context.Context, cfg SystemConfig, re
 	})
 }
 
-// PostCleared posts the one "cleared" card when the root cause closes
-// (close.go). A webhook cannot thread or edit a card, so it is a follow-up
+// PostCleared posts the one "no longer observed" card when the object closes
+// (close.go) — never "cleared": a quiet object is not a recovered one. A webhook cannot thread or edit a card, so it is a follow-up
 // that names the original problem and links the evidence — never a new alert.
 func (a *TeamsAdapter) PostCleared(ctx context.Context, cfg SystemConfig, ref Ref, n CloseNote) error {
 	handle := teamsRefHandle(ref)
@@ -100,10 +100,10 @@ func (a *TeamsAdapter) PostCleared(ctx context.Context, cfg SystemConfig, ref Re
 		handle = "problem " + n.ProblemID
 	}
 	return a.post(ctx, cfg, notify.TeamsMessage{
-		Title:   "Cleared — " + handle,
+		Title:   "No longer observed — " + handle,
 		Text:    Truncate(n.Text()+".", 800),
 		LinkURL: n.EvidenceURL,
-		Accent:  "good",
+		Accent:  "warning",
 		Footer:  "Correlix RCA",
 	})
 }

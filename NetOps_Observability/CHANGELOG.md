@@ -174,6 +174,57 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
   topology.InferOverlay's peer vote already resolves each device's own site
   (conflicts → unknown). Verified against the lab edges' configured site-ids.
 
+- feat(ticketing): resolution gate (governance policy 1, P1-2). A PagerDuty page
+  resolves only when the case's own report says `recovered` and monitoring
+  `completed_no_recurrence` (`internal/ticketing/resolution_gate.go`,
+  `caseRecoveryVerdict` in the owner's scope). Bounded reads; distinct
+  idempotency key; metric `netops_ticketing_resolve_recovery_validated_total`.
+
+- **fix(ticketing): a closed object never resolves a page; the close note says
+  "no longer observed", never "cleared" (owner governance policy 1).**
+  `CloseActionFor("pagerduty")` is now `""`; `DecideCloseAction` returns
+  `CloseReasonRecoveryNotVerified` (counted:
+  `netops_ticketing_close_recovery_not_verified_total`). `CloseNote.Text` and the
+  Slack/Teams follow-ups say the case closed because its evidence went quiet and
+  recovery was not verified (Teams accent warning, not good). The worker delivers
+  a `resolve` only with payload `resolution_basis` = `recovery_validated` |
+  `operator`; anything else, including resolves queued before the upgrade, is
+  audited `refused_recovery_not_verified` and never retried. Tests:
+  close_silence_policy_test.go (quiesce and cap eviction never resolve; six basis
+  cases) + close_test.go updates; 12 mutants killed. Tracker O11 rewritten.
+
+- fix(ticketing): no automatic P1 while customer impact is unknown (governance
+  policy 3). `ticketImpactUrgency` escalates urgency only; impact rises only from
+  the policy's explicit mapping. New `Payload.PriorityBasis` (SNOW description,
+  PD custom_details; excluded from `PayloadHash`); ServiceNow updates never send
+  `impact`. "customer-facing" wording on the affected-entity gate renamed.
+
+- feat(rca): RCA v3 E6 PR 2 — the RCA report reads the per-hypothesis evidence rows. Each
+  hypothesis gains `evidence` {`supporting`, `contradicting`, `rules_out`: [{signal_id, kind,
+  entity, ts, clause, weight, of}], `outside_window`}, resolved only against the case's own
+  scoped signals; absent when the engine wrote none (never "none found"). The corr_evidence read
+  now carries the owner clause (`tenant_id = '<owner>'`) beside the caller's row policy, and Go
+  drops any row stamped with another tenant. Hypothesis rows stay out of the timeline fold, so its
+  counts do not move. §3a: `rca_hypothesis_evidence_isolation_test.go`. 7 mutants killed.
+
+- feat(rca): canonical claim model (governance policies 2 and 4, C1). The RCA
+  report JSON gains `claims` (version `claims/1`): fault, localization,
+  mechanism, root cause, observation, recovery, service and case, each with
+  its basis and evidence, and a headline generated from them ("Confirmed fault
+  — cause not determined." for a confirmed fault with no causal evidence).
+  Additive; no wording changes yet. Design: `docs/design/rca-claim-states.md`.
+
+- **fix(rca): traffic volume is a recovery indicator, never service verification
+  (RCA v3 R2d).** `rcaEvidenceScope` gives `passive_flow` its own `traffic` scope
+  (was `service`) and puts self/lab/debug probes (`isDebugProbe`) in `component`.
+  `RecoveryAssessment.Traffic` / `states.recovery_traffic` takes part in the
+  incident gate but not in `ServiceVerified()`; a traffic fault is answered only
+  by traffic evidence; an end-to-end check covers a component's missing clear
+  only up to the check's own recovery. Residual wording, the P1 action, the NOC
+  "Traffic (indicator)" row and the HTML row speak of traffic, never of checks.
+  Snapshots: the two phase-1 JSON snapshots gain `recovery_traffic`
+  (`not_applicable`); no reviewed wording changed.
+
 - feat(correlation): RCA v3 E6 PR 1 — per-hypothesis evidence rows in `corr_evidence`
   (`subject_kind=hypothesis`, roles supports / contradicts / discriminates; no migration), behind
   the default-OFF output switch `CORR_HYPOTHESIS_EVIDENCE`. New `scoring.explain_template` (same
