@@ -603,7 +603,7 @@ describe("buildCaseEvents — chronological event timeline (owner P1 2026-07-19)
   });
   const obj = corrObject({ created_at: "2026-06-16 19:25:40" } as never);
   const events = buildCaseEvents(tl, obj, {
-    times: { recovered_at: "2026-06-16 19:31:02" },
+    times: { recovered_at: "2026-06-16 19:31:02", service_verified: true },
     promotion: { manual: { promoted_by: "rao", promoted_at: "2026-06-16 19:30:00" } },
     verification: {
       run_id: "r1", correlation_id: tl.correlation_id, trigger: "manual", actor: "rao",
@@ -638,6 +638,20 @@ describe("buildCaseEvents — chronological event timeline (owner P1 2026-07-19)
     expect(labels.some((l) => l.startsWith("Verification battery run — devices healthy — refuting"))).toBe(true);
     expect(labels).toContain("Service recovery confirmed");
     expect(labels.some((l) => /cleared on wan-r2/.test(l))).toBe(true);
+  });
+
+  it("a recovery with no end-to-end check never reads as service recovery", () => {
+    const noService = buildCaseEvents(tl, obj, { times: { recovered_at: "2026-06-16 19:31:02" } });
+    const labels = noService.map((e) => e.label);
+    expect(labels).toContain("Recovery confirmed — service not verified");
+    expect(labels).not.toContain("Service recovery confirmed");
+    const ev = noService.find((e) => e.label === "Recovery confirmed — service not verified");
+    expect(ev?.detail).toBe("no end-to-end check covered this incident");
+  });
+
+  it("caseExtrasFromReport carries service_verified only when the report says true", () => {
+    expect(caseExtrasFromReport({ times: { recovered_at: "x", service_verified: true } } as never).times?.service_verified).toBe(true);
+    expect(caseExtrasFromReport({ times: { recovered_at: "x" } } as never).times?.service_verified).toBe(false);
   });
 
   it("never invents timestamps — no extras ⇒ only signal + case events", () => {
