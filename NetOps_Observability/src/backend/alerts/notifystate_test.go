@@ -120,6 +120,7 @@ func TestRestartDoesNotRenotifyAStillFiringAlert(t *testing.T) {
 		t.Fatalf("restored %d records across the restart, want 1", restored)
 	}
 	r2.e.AddRule(rule)
+	validatedRecoveryOn(t, r2.e, []string{rule.Name}, "collector", "snmpv2c")
 	r2.e.evaluateAll()
 	// THE ASSERTION: no second page, and no spurious resolve either — the
 	// restored `for` clock must not drop the alert out of the active set.
@@ -131,7 +132,9 @@ func TestRestartDoesNotRenotifyAStillFiringAlert(t *testing.T) {
 	// ── it clears: the resolve still goes out, exactly once ─────────────────
 	firing = false
 	r2.clock.advance(time.Minute)
-	r2.e.evaluateAll()
+	r2.e.evaluateAll() // held while recovery confirms
+	r2.quiet(t, 0, 0)
+	r2.e.evaluateAll() // validated
 	r2.waitFor(t, "the resolve after the restart", func() bool { return len(r2.ch.resolved) == 1 })
 	r2.e.evaluateAll()
 	r2.quiet(t, 0, 1)
@@ -181,6 +184,8 @@ func TestAlertThatClearedWhileDownResolvesOnceAfterRestart(t *testing.T) {
 		t.Fatalf("restored %d, want 1", restored)
 	}
 	r2.e.AddRule(rule)
+	validatedRecovery(t, r2.e, []string{rule.Name}, "spine1")
+	r2.e.evaluateAll()
 	r2.e.evaluateAll()
 	r2.waitFor(t, "the resolve", func() bool { return len(r2.ch.resolved) == 1 })
 	r2.quiet(t, 0, 1)

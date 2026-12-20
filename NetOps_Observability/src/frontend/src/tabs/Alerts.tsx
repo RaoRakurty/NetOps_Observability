@@ -45,6 +45,8 @@ export default function Alerts() {
   // null = the raw-alert read did not return a list: the firing count is unknown,
   // so the header chip leaves it out instead of printing "undefined" or a false 0.
   const [rawFiring, setRawFiring] = useState<number | null>(0);
+  // Open alerts no longer observed whose recovery is not verified (held).
+  const [rawUnverified, setRawUnverified] = useState(0);
   const [tab, setTab] = useState<AlertsTab>("active");
   const [filters, setFilters] = useState<AlertFilters>({});
   const [sel, setSel] = useState<string | null>(null);
@@ -65,7 +67,8 @@ export default function Alerts() {
       setPeople(ep.people ?? {});
       setTotal(ep.total ?? (ep.episodes ?? []).length);
       setTruncated(!!ep.truncated);
-      setRawFiring(Array.isArray(raw) ? raw.length : null);
+      setRawFiring(Array.isArray(raw) ? raw.filter((a) => a.state !== "unverified").length : null);
+      setRawUnverified(Array.isArray(raw) ? raw.filter((a) => a.state === "unverified").length : 0);
       setLoadErr(null);
     } catch (e) {
       setLoadErr(operatorError(e, "Alerts could not be loaded."));
@@ -193,8 +196,12 @@ export default function Alerts() {
             ) : (
               <StatusChip
                 kind={active.length ? "warning" : "ok"}
-                label={rawFiring === null ? `Episodes ${active.length}` : `Firing ${rawFiring} · Episodes ${active.length}`}
-                title="Currently-firing alerts, folded into episodes"
+                label={
+                  rawFiring === null
+                    ? `Episodes ${active.length}`
+                    : `Firing ${rawFiring}${rawUnverified > 0 ? ` · Not verified ${rawUnverified}` : ""} · Episodes ${active.length}`
+                }
+                title="Currently-firing alerts, folded into episodes. Not verified: alerts no longer observed whose recovery is not verified; they stay open and send nothing."
               />
             )}
             {!loadErr && <LiveChip detail="rule evaluation" />}

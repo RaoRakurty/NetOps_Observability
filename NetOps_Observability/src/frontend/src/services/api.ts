@@ -229,7 +229,20 @@ export type Alert = {
   labels?: Record<string, string>;
   fired_at: string;
   resolved_at?: string | null;
+  /** "unverified": no longer observed, recovery not verified, so the alert
+   * stays open and nothing is sent (governance policy 1). Absent = firing. */
+  state?: "firing" | "unverified";
+  unobserved_since?: string | null;
+  recovery_reason?: string;
 };
+
+/** The words shown for a held alert. */
+export function alertUnverifiedText(a: Pick<Alert, "state" | "unobserved_since">, fmt: (iso: string) => string): string | null {
+  if (a.state !== "unverified") return null;
+  return a.unobserved_since
+    ? `No longer observed since ${fmt(a.unobserved_since)} — recovery not verified`
+    : "No longer observed — recovery not verified";
+}
 
 export type Rule = {
   name: string;
@@ -1012,8 +1025,12 @@ export type TicketAuditEntry = {
   new_status?: string;
   result: string;
   error?: string;
+  basis?: string;  // recovery_validated | operator (a resolve only)
+  reason?: string; // the operator's own reason (operator resolve only)
   at: string;
 };
+// What the operator checked before resolving (governance policy 1, P1-3).
+export type TicketResolveVerification = "service_restored" | "component_recovered" | "not_verified";
 export type CorrelationTickets = {
   status: TicketStatus;
   pagerduty?: TicketStatus | null;   // legacy key (older backends)
@@ -8244,6 +8261,12 @@ export const api = {
   correlationTicketSync: (id: string) =>
     request<{ enqueued: string; corr_object_id: string; system: string }>(
       `/api/correlations/${encodeURIComponent(id)}/ticket/sync`, { method: "POST", body: "{}" }),
+  // A person resolves a live ticket or page, on the record: the server takes
+  // the person and the time from the sign-in, never from this body.
+  ticketLinkResolve: (body: { corr_object_id: string; external_system: string; reason: string; verification: TicketResolveVerification }) =>
+    request<{ queued: boolean; already_queued: boolean }>("/api/tickets/links/resolve", {
+      method: "POST", body: JSON.stringify(body),
+    }),
   // RCA operator verdict feedback (Project 2 P7). The list is newest-first as
   // the server orders it; the create appends (never overwrites) and returns 201
   // with the stored record. Summary is the windowed false-positive rate for the

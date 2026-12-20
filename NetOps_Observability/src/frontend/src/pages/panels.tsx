@@ -11,7 +11,7 @@
 import { fmtDateTime } from "../lib/time";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import ReactECharts from "../components/EChart";
-import { api, Alert, PromRangeResponse, PromInstantResponse, CollectorStatus, Device, Finding, Tunnel } from "../services/api";
+import { api, Alert, alertUnverifiedText, PromRangeResponse, PromInstantResponse, CollectorStatus, Device, Finding, Tunnel } from "../services/api";
 import { chartBase, axisStyle, timeAxisTicks, areaGradient, paletteColor, hexToRgba } from "../theme/charts";
 import { cssVar } from "../theme/tokens";
 import { severityClass, SEVERITY_COLOR, severityKey, SeverityKey } from "../theme/severity";
@@ -536,6 +536,7 @@ function ActiveAlerts() {
               {a.device_id ? ` · ${a.device_id}` : ""}
               {a.fired_at ? ` · ${fmtDateTime(a.fired_at)}` : ""}
             </div>
+            {alertUnverifiedText(a, fmtDateTime) && <div className="mini-meta">{alertUnverifiedText(a, fmtDateTime)}</div>}
           </div>
         </div>
       ))}

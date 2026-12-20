@@ -45,6 +45,7 @@ import (
 	"netops/backend/internal/devicelogin"
 	"netops/backend/internal/devicessh"
 	// VMALERT-WEBHOOK-BEGIN
+	"netops/backend/internal/alertrecovery"
 	"netops/backend/internal/alertwebhook"
 	// VMALERT-WEBHOOK-END
 	"netops/backend/internal/applog"
@@ -2062,6 +2063,21 @@ func newServer() *server {
 	srv.priorityEval, srv.priorityMetrics = srv.newPriorityEvaluator()
 	// Alert summaries name a device by its hostname, never its internal id.
 	engine.DeviceNames = srv.alertDeviceNames
+	// Governance policy 1 (2026-12-20): an open alert resolves only after
+	// its recovery is validated (alerts/recovery.go). The catalogue says how
+	// per rule; a missing or invalid file leaves every rule manual.
+	recoveryFile := envOr("ALERT_RECOVERY_FILE", filepath.Join(filepath.Dir(envOr("RULES_FILE", "/config/rules.yaml")), "alert-recovery.json"))
+	recoveryCat, recoveryErr := alertrecovery.LoadFile(recoveryFile)
+	engine.SetRecoveryCatalogue(recoveryCat, recoveryErr)
+	if recoveryErr == nil {
+		logInfo("alerts", "alert recovery catalogue loaded", map[string]any{"file": recoveryFile, "rules": len(recoveryCat.Rules())})
+	}
+	// A deleted device's open alerts end as no_longer_monitored, on positive
+	// knowledge only (seen in inventory, then gone).
+	engine.DeviceRemoved = alerts.NewDeviceGoneTracker(func(id string) bool {
+		_, ok := srv.discovery.Get(id)
+		return ok
+	}).Removed
 	if st, err := alerts.NewNotifyStateStore(envOr("ALERT_NOTIFY_STATE_FILE", "/data/alert_notify_state.json")); err != nil {
 		// NOT fatal: the worst case is the pre-existing behaviour (one
 		// duplicate notification per still-firing alert). Loud, though — a
@@ -4333,6 +4349,7 @@ func (s *server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/tickets/outbox", s.handleTicketsOutbox)
 	mux.HandleFunc("/api/tickets/audit", s.handleTicketsAudit)
 	mux.HandleFunc("/api/tickets/links", s.handleTicketsLinks)
+	mux.HandleFunc("/api/tickets/links/resolve", s.handleTicketsLinkResolve)
 	mux.HandleFunc("/api/flows/flags", s.handleFlowsFlags)
 	mux.HandleFunc("/api/flows/coverage", s.handleFlowsCoverage)
 	mux.HandleFunc("/api/flows/geo", s.handleFlowsGeo)
@@ -5357,6 +5374,9 @@ func (s *server) handlePromMetrics(w http.ResponseWriter, r *http.Request) {
 	fmt.Fprintf(w, "# HELP netops_alerts_active Currently active alerts.\n")
 	fmt.Fprintf(w, "# TYPE netops_alerts_active gauge\n")
 	fmt.Fprintf(w, "netops_alerts_active %d\n", len(s.alerts.Active()))
+	if err := s.alerts.WriteRecoveryMetrics(w); err != nil {
+		logWarn("metrics", "alert recovery metrics not written", map[string]any{"error": err.Error()})
+	}
 
 	// Tracker 367 layer 1: legacy URL-userinfo credentials still in use, and
 	// whether each file-backed backend credential holds a value.

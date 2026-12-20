@@ -182,6 +182,11 @@ What each kind of contact receives:
 | Daily digest and flapping notes | Yes | No |
 | Resolved, for an alert the contact received | Yes | Yes |
 
+**Resolved** is sent only when recovery is proven: the subject is reported
+again in its healthy state. An alert whose data stops stays open, and nothing is
+sent for it. See
+[When an alert ends](/monitoring/manage-alerts#when-an-alert-ends).
+
 Critical alerts also go to your Slack, Teams and PagerDuty lanes; warnings and
 the digest also go to Slack and Teams, never PagerDuty.
 

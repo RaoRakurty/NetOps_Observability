@@ -17,13 +17,25 @@
 
 import { fmtDateTime } from "../../lib/time";
 import { useCallback, useEffect, useState } from "react";
-import { api, type CorrelationTickets, type TicketStatus } from "../../services/api";
+import { api, type CorrelationTickets, type TicketStatus, type TicketResolveVerification } from "../../services/api";
 import { ticketStateLabel, ticketStateTone, ticketActionLabel } from "./labels";
 
 // A ticket is "live" (sync, not create) when it is open or updated.
 const isLive = (state?: string) => state === "open" || state === "updated";
 
 const SYSTEM_LABEL: Record<string, string> = { servicenow: "ServiceNow", pagerduty: "PagerDuty", slack: "Slack", jira: "Jira" };
+
+// Destinations a person can resolve from here (governance policy 1, P1-3).
+const RESOLVABLE = new Set(["servicenow", "pagerduty", "jira"]);
+const MAX_REASON = 500;
+const VERIFICATIONS: Array<{ value: TicketResolveVerification; label: string }> = [
+  { value: "service_restored", label: "I checked that the service works end to end" },
+  { value: "component_recovered", label: "The failed component is back; I did not check the service" },
+  { value: "not_verified", label: "I did not check recovery" },
+];
+
+// Who did it, for the history: a person reads by name, the system by nothing.
+const actorName = (actor?: string) => (actor && actor.startsWith("user:") ? actor.slice(5) : "");
 
 function fmtWhen(iso?: string | null): string {
   if (!iso) return "—";
@@ -38,6 +50,10 @@ export default function RcaTicketCard({ correlationId }: { correlationId: string
   const [canWrite, setCanWrite] = useState(false);
   const [busy, setBusy] = useState(false);
   const [queued, setQueued] = useState("");
+  // The open resolve form: which destination, the reason and what was checked.
+  const [resolving, setResolving] = useState<string>("");
+  const [reason, setReason] = useState("");
+  const [verification, setVerification] = useState<TicketResolveVerification | "">("");
 
   const load = useCallback(() => {
     if (!correlationId) return;
@@ -66,6 +82,27 @@ export default function RcaTicketCard({ correlationId }: { correlationId: string
       setTimeout(load, 2500);
     } catch (e: any) {
       setQueued(`Could not queue the action: ${String(e?.message ?? e)}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const openResolve = (system: string) => {
+    setResolving(system); setReason(""); setVerification(""); setQueued("");
+  };
+  const submitResolve = async () => {
+    if (!resolving || !reason.trim() || !verification) return;
+    setBusy(true);
+    try {
+      const r = await api.ticketLinkResolve({
+        corr_object_id: correlationId, external_system: resolving, reason: reason.trim(), verification,
+      });
+      setQueued(r.already_queued ? "A resolve is already queued for this ticket."
+        : `Resolve queued for ${SYSTEM_LABEL[resolving] ?? resolving}, recorded under your name.`);
+      setResolving("");
+      setTimeout(load, 2500);
+    } catch (e: any) {
+      setQueued(`Could not resolve: ${String(e?.message ?? e)}`);
     } finally {
       setBusy(false);
     }
@@ -106,8 +143,45 @@ export default function RcaTicketCard({ correlationId }: { correlationId: string
               )}
               {d.system && <span className="fact-line" style={{ margin: 0 }}>in {SYSTEM_LABEL[d.system] ?? d.system}</span>}
               <span className="fact-line" style={{ margin: 0, marginLeft: "auto" }} title="last synced">{fmtWhen(d.last_synced_at)}</span>
+              {canWrite && isLive(d.state) && RESOLVABLE.has(d.system ?? "servicenow") && resolving !== (d.system ?? "servicenow") && (
+                <button className="rw-btn" disabled={busy} onClick={() => openResolve(d.system ?? "servicenow")}
+                  aria-label={`Resolve in ${SYSTEM_LABEL[d.system ?? "servicenow"] ?? d.system}`}>
+                  Resolve…
+                </button>
+              )}
             </div>
           ))}
+          {resolving && (
+            <form className="rw-panel" style={{ display: "grid", gap: 10, marginTop: 4 }}
+              aria-label={`Resolve in ${SYSTEM_LABEL[resolving] ?? resolving}`}
+              onSubmit={(e) => { e.preventDefault(); void submitResolve(); }}>
+              <label style={{ display: "grid", gap: 4 }}>
+                <span className="rw-key">1. Why are you resolving it?</span>
+                <textarea value={reason} maxLength={MAX_REASON} rows={3} required
+                  onChange={(e) => setReason(e.target.value)} aria-label="Reason" />
+                <span className="fact-line" style={{ margin: 0 }}>{reason.length} / {MAX_REASON}</span>
+              </label>
+              <fieldset style={{ border: 0, padding: 0, margin: 0, display: "grid", gap: 4 }}>
+                <legend className="rw-key">2. What did you check?</legend>
+                {VERIFICATIONS.map((v) => (
+                  <label key={v.value} style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                    <input type="radio" name="verification" value={v.value}
+                      checked={verification === v.value} onChange={() => setVerification(v.value)} />
+                    {v.label}
+                  </label>
+                ))}
+              </fieldset>
+              <div className="fact-line" style={{ margin: 0 }}>
+                The ticket records your name, the time and your reason. Correlix does not treat this as a measured recovery.
+              </div>
+              <div style={{ display: "flex", gap: 8 }}>
+                <button type="submit" className="rw-btn primary" disabled={busy || !reason.trim() || !verification}>
+                  {busy ? "Queuing…" : "3. Resolve"}
+                </button>
+                <button type="button" className="rw-btn" disabled={busy} onClick={() => setResolving("")}>Cancel</button>
+              </div>
+            </form>
+          )}
         </div>
       )}
 
@@ -140,6 +214,8 @@ export default function RcaTicketCard({ correlationId }: { correlationId: string
                 <span style={{ color: a.result === "ok" ? "var(--rw-green)" : a.result === "dead_letter" ? "var(--rw-red)" : "var(--rw-muted)" }}>
                   {a.result === "ok" ? "ok" : a.result}
                 </span>
+                {actorName(a.actor) && <span>by {actorName(a.actor)}</span>}
+                {a.reason && <span>— {a.reason}</span>}
                 {a.error && <span style={{ color: "var(--rw-red)" }}>{a.error}</span>}
               </div>
             ))}

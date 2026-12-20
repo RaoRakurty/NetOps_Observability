@@ -134,7 +134,13 @@ kept in the address, so a refresh or a shared link reopens it.
 - **Seam Owners**: the real party that owns each seam for your tenant, so RCA
   ownership names that party instead of the generic class.
 - **Cloud monitors**: threshold and anomaly monitors on one cloud metric. See
-  [Create a monitor](/monitoring/create-a-monitor).
+  [Create a monitor](/monitoring/create-a-monitor). A monitor that fired
+  resolves its notification only when a new reading is back on the healthy
+  side of its threshold. If the metric stops arriving, the resource leaves the
+  inventory or the metric store does not answer, the alert stays open and the
+  monitor reads `… the alert stays open: no longer observed, recovery not
+  verified`. Nothing is sent while it waits, and the monitor does not fire
+  again when the data returns still over the threshold.
 - **Recent Governance Changes**: who changed which setting above, and when.
 
 :::tip Behind a proxy or TLS inspection?

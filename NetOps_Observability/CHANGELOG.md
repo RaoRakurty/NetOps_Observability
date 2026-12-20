@@ -167,6 +167,64 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### 2026-12
 
+- fix(bgpwatch): a down peer that vanished from the report stays held
+  (governance policy 1, P1-5 PR 7). Its state was dropped, so a later
+  measured "up" had nothing to resolve and the page stayed open forever. The
+  open set is bounded at 5,000 per tenant (oldest evicted, counted and
+  logged); new counters `peer_down_unreported_total`, `held_peers_evicted_total`.
+
+- fix(cloud): an open cloud-monitor alert resolves only on a measured
+  recovery (governance policy 1, P1-5 PR 1). firing → no_data / error /
+  resource gone used to dispatch a resolve; it now HOLDS (nothing sent, alert
+  open, `unobserved_since` recorded, reason says recovery not verified). The
+  monitor record gains `alert_open`, written with the verdict in one store
+  write (`SetOutcome`); a legacy record in `firing` is treated as open.
+
+- feat(ticketing): operator resolve (governance policy 1, P1-3).
+  `POST /api/tickets/links/resolve` (infrastructure:write; own tenant only,
+  another tenant's link is a 404) queues one resolve with basis `operator`,
+  the person from the token, a required reason (≤ 500 chars) and what they
+  checked (`service_restored` | `component_recovered` | `not_verified`). The
+  request and the delivery are audited under the person's name. Migration
+  0091 adds `basis` and `reason` to `ticket_audit_log` (rollback included).
+  The worker now refuses an `operator` resolve that names no person or reason.
+
+- fix(alerts): an open alert resolves only on a validated recovery
+  (governance policy 1, P1-5 PRs 3+4). The engine resolved every alert whose
+  series left the result: data stopping, and the tracker-368 site fold, closed
+  PagerDuty incidents. Now alerts/recovery.go asks alertrecovery.Decide.
+  - A held alert stays active as `state: unverified` (unobserved_since,
+    recovery_reason). It sends nothing, keeps its notified record and
+    episode, and a re-fire does not page.
+  - It resolves after two consecutive validated probes.
+  - A deleted rule, or a device seen in inventory and then deleted, ends it
+    as no_longer_monitored.
+  - `src/config/alert-recovery.json` covers all 205 shipped rules (177
+    recovery, 25 presence on pushed series, 3 manual); the coverage test
+    gates it, plus the Helm copy.
+  - New metrics: netops_alert_unverified, _unverified_oldest_seconds,
+    _resolutions_total, _resolve_withheld_total, _recovery_probe_total,
+    _recovery_catalogue_loaded/_rules.
+  - UI: a "Not verified" count, and "No longer observed since … — recovery
+    not verified".
+
+- feat(alertrecovery): the shared decision for when an open threshold alert
+  may resolve (governance policy 1, P1-5 PR 2; no behaviour change yet).
+  `Decide` returns keep, hold, resolve or close, always with a reason:
+  absence, a failed or skipped probe, an evaluation error and a manual rule
+  all hold, and only two consecutive validated clear ticks resolve. The
+  per-rule catalogue (presence / recovery / manual; a rule with no entry is
+  manual) is loaded fail-closed. Design: `docs/design/alert-recovery.md`.
+
+- feat(timeintel): the seven MTTR provenance classes and the one mapping
+  that assigns them (governance policy 5, P5-1; nothing reads them yet).
+  telemetry_verified / externally_measured / operator_confirmed feed three
+  separate MTTRs; administrative, inferred, estimated and unknown feed none. A
+  ticket resolution, case closure, last anomaly or quiet-window end is never a
+  restoration; imports keep their class only with a verifiable origin.
+  Frontend mirror checked against the same fixture. Design:
+  `docs/design/mttr-provenance.md`.
+
 - fix(topology): controller-sourced SD-WAN facts stamped a BFD session's REMOTE
   site-id on the reporting device (internal/ctloverlay), so on a hub-and-spoke
   overlay every spoke grouped under the hub's site and the hub under a spoke's.

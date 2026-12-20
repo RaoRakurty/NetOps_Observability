@@ -251,3 +251,21 @@ describe("Active Alerts in the Logs pattern (owner, 2026-11-22)", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 });
+
+describe("Held alerts (governance policy 1)", () => {
+  it("counts alerts no longer observed apart from firing ones", async () => {
+    alerts.mockResolvedValue([
+      { id: "a1", state: "firing" },
+      { id: "a2", state: "unverified", unobserved_since: "2026-12-20T10:00:00Z" },
+      { id: "a3", state: "unverified" },
+      { id: "a4" },
+    ]);
+    render(<Alerts />);
+    expect(await screen.findByText("Firing 2 · Not verified 2 · Episodes 1")).toBeTruthy();
+  });
+
+  it("says nothing about holds when there are none", async () => {
+    render(<Alerts />);
+    expect(await screen.findByText("Firing 3 · Episodes 1")).toBeTruthy();
+  });
+});
