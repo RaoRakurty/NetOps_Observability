@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"netops/backend/internal/audit"
 	"netops/backend/processors"
@@ -94,4 +95,37 @@ func TestEveryWorkspaceIsSeededOnceWithAnAuditRow(t *testing.T) {
 			t.Errorf("%s has %d seed audit rows, want 1 (all: %v)", tenant, seeded[tenant], seeded)
 		}
 	}
+}
+
+// Seeding runs under its own budget, not the config write's 15 s (lab,
+// 2026-12-19: a shared budget cut the first pass short and failed the write).
+func TestSeedingHasItsOwnTimeBudget(t *testing.T) {
+	dir := t.TempDir()
+	ts, err := newTenantStore(filepath.Join(dir, "tenants.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := &deadlineStore{Store: processors.NewFileStore(filepath.Join(dir, "p.json"))}
+	s := &server{tenants: ts, processors: rec}
+	marker, err := processors.NewDefaultsMarker(func(string) ([]byte, error) { return nil, fs.ErrNotExist },
+		func(string, []byte) error { return nil }, "k")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.seedProcessorDefaultsWith(context.Background(), marker)
+	if rec.left < time.Minute {
+		t.Fatalf("seeding saw %v of budget, want its own %v", rec.left, processorsSeedBudget)
+	}
+}
+
+type deadlineStore struct {
+	processors.Store
+	left time.Duration
+}
+
+func (d *deadlineStore) List(ctx context.Context, tenant string, cross bool) ([]processors.Rule, error) {
+	if dl, ok := ctx.Deadline(); ok {
+		d.left = time.Until(dl)
+	}
+	return d.Store.List(ctx, tenant, cross)
 }

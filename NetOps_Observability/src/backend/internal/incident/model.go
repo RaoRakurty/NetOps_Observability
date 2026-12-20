@@ -220,7 +220,17 @@ type Query struct {
 	Before   time.Time
 	Limit    int
 	Offset   int
+	// SourceType keeps incidents of one source ("alert", "manual", …).
+	SourceType string
+	// SourceIDs keeps incidents whose source id is one of these (an alert's
+	// rule name); at most MaxSourceIDs.
+	SourceIDs []string
+	// Active keeps incidents that are neither resolved nor closed.
+	Active bool
 }
+
+// MaxSourceIDs bounds Query.SourceIDs.
+const MaxSourceIDs = 20
 
 // Repo is the Incident store seam (mirrors auditRepo/savedRepo). Reads
 // are RLS tenant-scoped; system writes (Ingest, MarkSync) run at platform scope
