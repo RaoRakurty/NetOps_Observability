@@ -49,6 +49,11 @@ A case is promoted automatically when all four hold:
 - user or application impact is confirmed;
 - it lasted at least 2 minutes.
 
+A suspected case is also promoted when it repeats: the same cause hit the same
+device at least 3 times in the 7 days up to the end of the case, this case
+included. Only the case's own organization's cases are counted, also when a
+platform operator opens it.
+
 A person can also promote a case. On **Investigate → RCA**, **⤓ Export PDF** on
 a case that is not promoted explains which rule is unmet and offers to promote
 it. That manual promotion needs `infrastructure:write`, is recorded under your

@@ -191,6 +191,11 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
   a recovered case inside its window was marked draft (engine closes at 15 min,
   window runs 30). Owner-reviewed snapshots gain only `service_verified: false`.
 
+- fix(rca): the repeat-offender count (owner D3) reads only the case owner's
+  history — `RecurrenceQuery(tenant)` adds `tenant_id = <the object's own>`; a
+  platform operator's cross scope had summed every tenant's identical cause on
+  a same-named device (§3a). Test: `TestRcaRepeatOffenderCountIsTheOwnersForAPlatformOperator`.
+
 #### Default-detector seeding runs under its own time budget
 
 - Found on the lab deploy of #597: the first seeding pass shared the processors config write's 15 s context, ran out

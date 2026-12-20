@@ -174,9 +174,11 @@ func (s *server) buildRcaReport(r *http.Request, claims jwtClaims, id string, ve
 	}
 	// Owner D3 (2026-11-11) repeat-offender trigger: how often the same headline
 	// cause hit the same primary device in the 7 days up to this case's end.
-	// Read under the CALLER's tenant scope (row policies). A failed read leaves
-	// the count unknown — the trigger then cannot fire — and is logged (§10).
-	if q, ok := rep.RecurrenceQuery(); ok {
+	// Read under the CALLER's tenant scope (row policies) and counted in the
+	// case owner's history only, so a platform operator's count is the same as
+	// the owner's. A failed read leaves the count unknown — the trigger then
+	// cannot fire — and is logged (§10).
+	if q, ok := rep.RecurrenceQuery(asString(meta["tenant_id"])); ok {
 		rows, rerr := s.chRows(r, q)
 		switch {
 		case rerr != nil:

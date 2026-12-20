@@ -135,10 +135,15 @@ func libFakeCH(t *testing.T, prefilter map[string][]string, objs map[string]libF
 		switch {
 		case strings.Contains(sql, "AS repeat_count"):
 			// owner D3 repeat-offender count — answered only for a real tenant
-			// scope (the row policies would return nothing to "__none__").
+			// scope (the row policies would return nothing to "__none__"). acme
+			// and globex EACH hold `repeat` such cases: a tenant scope sees its
+			// own, a cross scope sees both unless the query names one tenant.
 			n := 0
 			if len(repeat) > 0 && scope != "" && scope != "__none__" {
 				n = repeat[0]
+				if scope == "__all__" && !strings.Contains(sql, "tenant_id = '") {
+					n = 2 * repeat[0]
+				}
 			}
 			rows([]map[string]any{{"repeat_count": fmt.Sprint(n)}})
 		case strings.Contains(sql, "FROM netops.corr_signals AS s"):
@@ -398,6 +403,34 @@ func TestRcaLibraryRepeatOffenderPromotes(t *testing.T) {
 	s.handleRcaReportsLibrary(w, req(http.MethodGet, "/api/correlations/rca-reports", "", acme()))
 	if reports, _, _ := libResponse(t, w); len(reports) != 0 {
 		t.Fatalf("2 of 3 must not promote: %+v", reports)
+	}
+}
+
+// A platform operator opening acme's case gets acme's repeat count, not the sum of
+// every tenant's: globex's identical history on a device of the same name must
+// neither inflate the count nor make acme's case a repeat offender (§3a).
+func TestRcaRepeatOffenderCountIsTheOwnersForAPlatformOperator(t *testing.T) {
+	m := libSuspectedMeta("acme", "11111111-1111-1111-1111-111111111111")
+	m["affected"] = `{"devices":["wan-r2"]}`
+	objs := map[string]libFakeObj{libSuspectID: {owner: "acme", meta: m, sigs: libImpactSigs("11111111-1111-1111-1111-111111111111")}}
+	libFakeCH(t, nil, objs, rca.RepeatOffenderMin-1)
+	s := promoServer(t)
+	read := func(c jwtClaims) rca.Report {
+		t.Helper()
+		rep, status, err := s.buildRcaReportForIDAt(req(http.MethodGet, "/api/correlations/"+libSuspectID+"/rca-report", "", c), c, libSuspectID, 0, s.reportNow())
+		if err != nil || status != http.StatusOK {
+			t.Fatalf("status %d err %v", status, err)
+		}
+		return rep
+	}
+	own, cross := read(acme()), read(platformOwner())
+	for who, rep := range map[string]rca.Report{"owner": own, "platform operator": cross} {
+		if !rep.Recurrence.Known || rep.Recurrence.Count7d != rca.RepeatOffenderMin-1 {
+			t.Errorf("%s: recurrence = %+v, want acme's %d", who, rep.Recurrence, rca.RepeatOffenderMin-1)
+		}
+		if rep.Promotion.Trigger == "repeat_offender" {
+			t.Errorf("%s: another tenant's history made acme's case a repeat offender", who)
+		}
 	}
 }
 
