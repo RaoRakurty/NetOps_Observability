@@ -442,18 +442,18 @@ func TestConfirmingPairFromSlice(t *testing.T) {
 func TestRecurrenceQueryIsScopedAndEscaped(t *testing.T) {
 	rep := promoBase()
 	rep.Eligibility.PrimaryDevice = `edge-1' OR 1=1 --`
-	q, ok := rep.RecurrenceQuery()
+	q, ok := rep.RecurrenceQuery(`acme' OR '1'='1`)
 	if !ok {
 		t.Fatal("expected a query")
 	}
-	for _, must := range []string{"FROM netops.corr_current FINAL", "AS repeat_count", `'edge-1\' OR 1=1 --'`,
+	for _, must := range []string{"FROM netops.corr_current FINAL", `WHERE tenant_id = 'acme\' OR \'1\'=\'1'`, "AS repeat_count", `'edge-1\' OR 1=1 --'`,
 		"'sig.ent.access.local-link-fault'", "INTERVAL 604800 SECOND", "toDateTime64('2026-11-11 00:08:00'"} {
 		if !strings.Contains(q, must) {
 			t.Errorf("query missing %q:\n%s", must, q)
 		}
 	}
 	rep.Eligibility.HeadlineID = ""
-	if _, ok := rep.RecurrenceQuery(); ok {
+	if _, ok := rep.RecurrenceQuery("acme"); ok {
 		t.Fatal("no causal headline → nothing to count")
 	}
 }
