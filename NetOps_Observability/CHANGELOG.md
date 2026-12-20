@@ -179,6 +179,11 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
   Tests: RollupDurations table (8 cases), sources stamped, legacy rule, live-scan and
   snapshot builders, §3a per-tenant excluded count; vitest for both cards; mutation-checked.
 
+- fix(rca): the repeat-offender count (owner D3) reads only the case owner's
+  history — `RecurrenceQuery(tenant)` adds `tenant_id = <the object's own>`; a
+  platform operator's cross scope had summed every tenant's identical cause on
+  a same-named device (§3a). Test: `TestRcaRepeatOffenderCountIsTheOwnersForAPlatformOperator`.
+
 #### Default-detector seeding runs under its own time budget
 
 - Found on the lab deploy of #597: the first seeding pass shared the processors config write's 15 s context, ran out

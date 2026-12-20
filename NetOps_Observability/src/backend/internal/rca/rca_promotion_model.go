@@ -195,7 +195,13 @@ func chQuote(v string) string {
 // so a document rebuilt later counts the same history). ok=false when there is
 // nothing to count (no causal headline, no primary device, no window end).
 // The caller runs it under the CALLER's chTenantScope (row policies).
-func (r *Report) RecurrenceQuery() (sql string, ok bool) {
+//
+// tenant is the case's own stored tenant_id (the object row's value, as the
+// later-recovery read uses it). The count is the OWNER's history only: a
+// platform operator reads every tenant's rows, so without this clause another
+// tenant's identical cause on a device of the same name would inflate the
+// count and could make this case a repeat offender (§3a).
+func (r *Report) RecurrenceQuery(tenant string) (sql string, ok bool) {
 	el := r.Eligibility
 	end, okEnd := parseChTS(r.Times.WindowEnd)
 	if el.HeadlineID == "" || el.PrimaryDevice == "" || !okEnd {
@@ -205,7 +211,8 @@ func (r *Report) RecurrenceQuery() (sql string, ok bool) {
 	return `
 SELECT count() AS repeat_count
   FROM netops.corr_current FINAL
- WHERE top_hypothesis = ` + chQuote(el.HeadlineID) + `
+ WHERE tenant_id = ` + chQuote(tenant) + `
+   AND top_hypothesis = ` + chQuote(el.HeadlineID) + `
    AND JSONExtractString(affected, 'devices', 1) = ` + chQuote(el.PrimaryDevice) + `
    AND state != 'merged'
    AND window_end <= toDateTime64(` + endLit + `, 3, 'UTC')
