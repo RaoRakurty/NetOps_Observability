@@ -93,7 +93,7 @@ var ErrCatalogue = errors.New("alert recovery catalogue invalid")
 func Load(r io.Reader) (*Catalogue, error) {
 	raw, err := io.ReadAll(io.LimitReader(r, MaxCatalogueSize+1))
 	if err != nil {
-		return nil, fmt.Errorf("%w: read: %v", ErrCatalogue, err)
+		return nil, fmt.Errorf("%w: read: %w", ErrCatalogue, err)
 	}
 	if len(raw) > MaxCatalogueSize {
 		return nil, fmt.Errorf("%w: larger than %d bytes", ErrCatalogue, MaxCatalogueSize)
@@ -102,7 +102,7 @@ func Load(r io.Reader) (*Catalogue, error) {
 	dec.DisallowUnknownFields()
 	var f catalogueFile
 	if err := dec.Decode(&f); err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrCatalogue, err)
+		return nil, fmt.Errorf("%w: %w", ErrCatalogue, err)
 	}
 	if dec.More() {
 		return nil, fmt.Errorf("%w: trailing data after the catalogue", ErrCatalogue)
@@ -117,7 +117,7 @@ func Load(r io.Reader) (*Catalogue, error) {
 	for i, e := range f.Rules {
 		v, err := validate(e)
 		if err != nil {
-			return nil, fmt.Errorf("%w: entry %d (%q): %v", ErrCatalogue, i, e.Rule, err)
+			return nil, fmt.Errorf("%w: entry %d (%q): %w", ErrCatalogue, i, e.Rule, err)
 		}
 		if _, dup := c.entries[v.Rule]; dup {
 			return nil, fmt.Errorf("%w: rule %q declared twice", ErrCatalogue, v.Rule)
