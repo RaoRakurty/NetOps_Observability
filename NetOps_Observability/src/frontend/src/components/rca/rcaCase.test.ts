@@ -2,7 +2,7 @@
 // Copyright 2026 Correlix
 
 import { describe, it, expect } from "vitest";
-import { buildRcaCase, buildCaseEvents, caseExtrasFromReport, EXAMPLE_CASE, flowsLaneHref, deviceLabel, type CaseEventExtras } from "./rcaCase";
+import { buildRcaCase, buildCaseEvents, caseExtrasFromReport, monitoringWatch, EXAMPLE_CASE, flowsLaneHref, deviceLabel, type CaseEventExtras } from "./rcaCase";
 import { flowsHref, parseDeepLink } from "../../lib/flowsLink";
 import { signal, timeline, corrObject } from "../../test/factories";
 
@@ -647,6 +647,15 @@ describe("buildCaseEvents — chronological event timeline (owner P1 2026-07-19)
     expect(labels).not.toContain("Service recovery confirmed");
     const ev = noService.find((e) => e.label === "Recovery confirmed — service not verified");
     expect(ev?.detail).toBe("no end-to-end check covered this incident");
+  });
+
+  it("the watch list says the real window and, once it ended, what monitoring found", () => {
+    expect(monitoringWatch(undefined)[0]).toContain("30 minutes by default");
+    expect(monitoringWatch({ times: { monitoring_until: "2026-07-12 18:45:00 UTC" } })[0]).toBe("Monitoring window: until 2026-07-12 18:45:00 UTC.");
+    const ended = caseExtrasFromReport({ times: { monitoring_until: "x" }, states: { monitoring: "not_verified", monitoring_basis: "not verified: no telemetry from r1" } } as never);
+    expect(monitoringWatch(ended)).toEqual(["not verified: no telemetry from r1"]);
+    const active = caseExtrasFromReport({ times: { monitoring_until: "x" }, states: { monitoring: "active", monitoring_basis: "Monitoring for recurrence until x." } } as never);
+    expect(monitoringWatch(active)[0]).toBe("Monitoring window: until x.");
   });
 
   it("caseExtrasFromReport carries service_verified only when the report says true", () => {

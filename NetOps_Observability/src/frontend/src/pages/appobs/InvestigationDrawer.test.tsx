@@ -98,6 +98,27 @@ describe("verification-gated close", () => {
     await screen.findByText("noc-op");
   });
 
+  it("an ended window shows what monitoring found — complete only with no recurrence", async () => {
+    const ended = (monitoring: string, basis?: string) => ({
+      ...verifiedReport, states: { ...verifiedReport.states, monitoring, ...(basis ? { monitoring_basis: basis } : {}) },
+    });
+    mock.rcaReportJson.mockResolvedValueOnce(ended("completed_no_recurrence"));
+    render(<InvestigationVerification id="c1" />);
+    await screen.findByText("Post-recovery stability window complete — no recurrence.");
+    cleanup();
+
+    mock.rcaReportJson.mockResolvedValueOnce(ended("not_verified", "The monitoring window ended at X, but it is not verified: no telemetry from r1 after Y."));
+    render(<InvestigationVerification id="c1" />);
+    expect((await screen.findByTestId("inv-monitoring-basis")).textContent).toContain("not verified: no telemetry from r1");
+    expect(screen.queryByText(/stability window complete/)).toBeNull();
+    cleanup();
+
+    mock.rcaReportJson.mockResolvedValueOnce(ended("recurred", "Link up/down on r1:Gi1 recurred at Z, 5m 00s after it recovered."));
+    render(<InvestigationVerification id="c1" />);
+    expect((await screen.findByTestId("inv-monitoring-basis")).textContent).toContain("recurred");
+    expect(screen.queryByText(/stability window complete/)).toBeNull();
+  });
+
   it("no recovery data: says 'not yet observable' and gates close behind a labeled override", async () => {
     mock.rcaReportJson.mockResolvedValue({ states: { recovery: "not_observed" }, times: {} });
     render(<InvestigationVerification id="c1" />);

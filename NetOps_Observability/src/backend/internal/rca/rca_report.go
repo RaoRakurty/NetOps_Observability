@@ -322,8 +322,10 @@ type ReportStates struct {
 	// circular "peak of the attached evidence" (P1 severity basis).
 	SeverityIncidentBasis string `json:"severity_incident_basis"`
 	// Monitoring is evaluated against report-generation time — never described
-	// as running past its own end.
-	Monitoring string `json:"monitoring"` // not_started | active | completed
+	// as running past its own end — and an ended window from evidence (R2b).
+	Monitoring string `json:"monitoring"` // not_started | active | completed_no_recurrence | recurred | not_verified
+	// MonitoringBasis says what the monitoring state rests on.
+	MonitoringBasis string `json:"monitoring_basis,omitempty"`
 	// Confidence carries its basis so "Medium" is never a bare adjective.
 	Confidence      string `json:"confidence"` // High | Medium | Low
 	ConfidenceBasis string `json:"confidence_basis"`
@@ -1001,9 +1003,12 @@ type ReportInput struct {
 	// must not present its silence as "no recovery".
 	LaterRecoveries       []map[string]any
 	LaterRecoveriesUnread bool
-	Edges                 []map[string]any
-	Ticket                map[string]any // ticketStatusView output ("state": …)
-	Policy                ticketing.IncidentPolicy
+	// Monitoring: what the monitoring check read (PlanMonitoring); nil = not
+	// read, which leaves an ended window "not verified" (RCA v3 R2b).
+	Monitoring *MonitoringEvidence
+	Edges      []map[string]any
+	Ticket     map[string]any // ticketStatusView output ("state": …)
+	Policy     ticketing.IncidentPolicy
 	// PolicyConfigured: false → Policy is the platform default, and the report
 	// says so instead of implying tenant intent.
 	PolicyConfigured bool
@@ -1649,22 +1654,16 @@ func BuildReport(in ReportInput) Report {
 		times.DurationBasis = "single_observation"
 		times.DurationMS = 0
 	}
-	monitorWindow := time.Duration(in.Policy.SuppressFlappingSeconds) * time.Second
-	if monitorWindow <= 0 {
-		monitorWindow = 30 * time.Minute
-	}
-	// Monitoring state is evaluated against report-generation time (§17): a
-	// window that ended before this report was generated is COMPLETED, never
-	// described as still running.
-	monitoring := "not_started"
+	monitorWindow := MonitoringWindow(in.Policy)
+	// Monitoring is judged at report-generation time (§17) and from evidence
+	// (RCA v3 R2b): a window that ended is "completed, no recurrence" only when
+	// the devices kept answering and no recovered fault came back; otherwise it
+	// is "recurred" or "not verified", with the reason.
+	monitoring, monitoringBasis := MonitoringNotStarted, ""
 	if times.RecoveredCaptured {
 		until := recovered.Add(monitorWindow)
 		times.MonitoringUntil = FmtUTC(until)
-		if in.Now.Before(until) {
-			monitoring = "active"
-		} else {
-			monitoring = "completed_no_recurrence"
-		}
+		monitoring, monitoringBasis = assessMonitoring(in.Monitoring, recovered, until, in.Now, dated, recoveries)
 	}
 
 	// ---- signal summary ------------------------------------------------------------
@@ -1875,7 +1874,7 @@ func BuildReport(in ReportInput) Report {
 			ImpactSynthetic: impactSyn, ImpactRealUser: impactRU,
 			Ticket:   ticketState,
 			Severity: peakSev, SeverityIncident: sevIncident, SeverityReasonCodes: sevCodes,
-			SeverityBasis: sevBasis, SeverityIncidentBasis: sevIncidentBasis, Monitoring: monitoring,
+			SeverityBasis: sevBasis, SeverityIncidentBasis: sevIncidentBasis, Monitoring: monitoring, MonitoringBasis: monitoringBasis,
 			Confidence: confidence, ConfidenceBasis: basis,
 		},
 		AtAGlance:         buildAtAGlance(loc, scope, hyps, ownership, root, analysis),
