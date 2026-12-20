@@ -141,7 +141,7 @@ func (s *server) buildRcaReport(r *http.Request, claims jwtClaims, id string, ve
 		later = rca.LaterRecoveries(rows)
 	}
 	rep := rca.BuildReport(rca.ReportInput{
-		ID: id, Meta: meta, Signals: sigRows, Edges: edgeRows,
+		ID: id, Meta: meta, Signals: sigRows, Edges: edgeRows, Evidence: evRows,
 		LaterRecoveries: later, LaterRecoveriesUnread: laterUnread,
 		Ticket: ticket, Policy: pol, PolicyConfigured: configured,
 		Path:                pathBlock,
