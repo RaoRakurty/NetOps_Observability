@@ -78,6 +78,38 @@ It then calls `rca.CaseRecoveryOf`, the computation `BuildReport` itself uses
 - ti-1 rows stay readable. Their inferred `ttr_recovery` was already excluded,
   so no re-backfill is needed.
 
+## Stored recoveries (P5-3)
+
+The fleet rollups read the persisted snapshots, and the backfill cannot read
+every case's evidence on each pass. So each finished case's reconciled
+recovery is stored once (`incident_recovery`, migration 0092, FORCE RLS;
+`timeintel/recovery_store.go`, mem + PG). Plan:
+`lab-state/plan-2026-12-20-p5-3.md`.
+
+- **PR 1, store and fold (built).**
+  - Per page, the fold reads the stored rows by (tenant, case).
+  - It uses a row only if it was computed for this exact persist
+    (`case_written` = the corr object's `created_at`). That row's
+    `RecoveryFacts` feed `DeriveLifecycle`, so `ttr_service` lands in the
+    snapshot through the one derivation path.
+  - Every other case is queued as `pending`. A merged or superseded case is
+    stored as `merged` straight away.
+  - A newer persist resets the row to pending. A save for an older persist is
+    refused.
+  - If the store cannot answer, the page fails and the cursor stays where it
+    was. A snapshot is never rewritten without the recovery it had.
+  - The snapshot gains `window_end` and `recovery_reason` (written from PR 3).
+- **PR 2, the reconcile phase.** It works the pending list once a case is
+  final, which is `rca.RecoverySearchHorizon` after its window end. It applies
+  the expiry rules: the object is gone, the archive is gone, or recoveries after
+  the window are past their 30-day TTL. Read failures retry with backoff, and
+  the phase exports metrics and an alert.
+- **PR 3, coverage.** `recovery_coverage` (eligible, measured, excluded by
+  reason) on rollups, trends and owner domains, plus the scorecard.
+
+`recon_version` (`rr-1`) works like `calculation_version`: a new reconciliation
+algorithm re-reconciles whatever evidence is still readable.
+
 ## Tests
 
 - `timeintel/provenance_test.go`: positive, negative, contradictory and
@@ -90,6 +122,6 @@ It then calls `rca.CaseRecoveryOf`, the computation `BuildReport` itself uses
 
 - The classes are computed on read, not stored; `timestamp_source` stays as it
   is.
-- The backfill and the fleet rollups carry no `ttr_service` yet: they do not
-  read each case's evidence. P5-3 stores each case's reconciled recovery.
+- The fleet rollups carry `ttr_service` only for cases with a stored
+  reconciled recovery. Until P5-3 PR 2 reconciles them, none have one.
 - Operator MTTR and external MTTR are not yet reported apart (P5-4).

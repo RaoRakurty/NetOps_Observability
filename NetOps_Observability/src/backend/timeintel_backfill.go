@@ -53,6 +53,14 @@ func newIncidentTimeMetricsStore() incidentTimeMetricsStore {
 	return timeintel.NewMemMetricsStore()
 }
 
+// newIncidentRecoveryStore selects the reconciled-recovery store the same way.
+func newIncidentRecoveryStore() timeintel.RecoveryStore {
+	if ps, ok := platformdb.ActivePG(); ok {
+		return timeintel.NewPGRecoveryStore(ps.DB())
+	}
+	return timeintel.NewMemRecoveryStore()
+}
+
 // ── the backfill worker ───────────────────────────────────────────────────────
 
 const (
@@ -481,6 +489,7 @@ SELECT toString(c.tenant_id)      AS tenant_id,
        c.evidence_missing         AS evidence_missing,
        c.affected                 AS affected,
        c.state                    AS state,
+       c.version                  AS version,
        c.owner                    AS owner,
        c.seam_type                AS seam_type
   FROM netops.corr_current AS c FINAL
@@ -1007,6 +1016,17 @@ func (s *server) timeIntelMaintenanceLookup(ctx context.Context) func(tenant, de
 func (s *server) foldTimeIntelPage(ctx context.Context, rows []map[string]any,
 	coveredAt func(tenant, device string, at time.Time) bool, now time.Time) (int, error) {
 	written := 0
+	// Governance policy 5 (P5-3): each case's stored reconciled recovery, read
+	// once per page. A row computed for this very persist (case_written =
+	// created_at) feeds the lifecycle; any other case is recorded as pending
+	// for the reconcile phase. A store that cannot answer fails the page (the
+	// cursor is not advanced), so a snapshot never silently loses the service
+	// restoration it already had.
+	stored, err := s.storedRecoveries(ctx, rows)
+	if err != nil {
+		return 0, err
+	}
+	var pending []timeintel.PendingRecovery
 	for _, o := range rows {
 		corrID := strings.TrimSpace(asString(o["correlation_id"]))
 		if corrID == "" {
@@ -1036,6 +1056,18 @@ func (s *server) foldTimeIntelPage(ctx context.Context, rows []map[string]any,
 		// window for its tenant? Site/rule are unknown at corr-object granularity,
 		// so only tenant-wide and device-scoped windows can match (conservative —
 		// a sites- or rules-scoped window never over-stamps).
+		if s.incidentRecovery != nil {
+			key := timeintel.RecoveryKey{TenantID: timeintel.NormTenant(asString(o["tenant_id"])), CorrelationID: corrID}
+			if rec, ok := stored[key]; ok && rec.Current(facts.CreatedAt) {
+				facts.Recovery = rec.Facts()
+			} else if !facts.CreatedAt.IsZero() {
+				pending = append(pending, timeintel.PendingRecovery{
+					TenantID: key.TenantID, CorrelationID: corrID,
+					CaseVersion: int64(asFloat(o["version"])), CaseWritten: facts.CreatedAt,
+					CaseState: asString(o["state"]), WindowEnd: facts.WindowEnd,
+				})
+			}
+		}
 		maint := coveredAt(asString(o["tenant_id"]), group["device"], facts.WindowStart)
 		row := timeintel.DeriveMetricRow(
 			asString(o["tenant_id"]), corrID, timeIntelCalcVersion,
@@ -1045,7 +1077,28 @@ func (s *server) foldTimeIntelPage(ctx context.Context, rows []map[string]any,
 		}
 		written++
 	}
+	if len(pending) > 0 {
+		if _, err := s.incidentRecovery.MarkPending(ctx, pending, timeintel.ReconVersion); err != nil {
+			return written, err
+		}
+	}
 	return written, nil
+}
+
+// storedRecoveries reads the page's stored recoveries. The backfill is a
+// platform worker (cross-tenant read), and each key carries its own tenant
+// from the corr object, so the answer is matched per (tenant, case).
+func (s *server) storedRecoveries(ctx context.Context, rows []map[string]any) (map[timeintel.RecoveryKey]timeintel.StoredRecovery, error) {
+	if s.incidentRecovery == nil || len(rows) == 0 {
+		return nil, nil
+	}
+	keys := make([]timeintel.RecoveryKey, 0, len(rows))
+	for _, o := range rows {
+		if id := strings.TrimSpace(asString(o["correlation_id"])); id != "" {
+			keys = append(keys, timeintel.RecoveryKey{TenantID: timeintel.NormTenant(asString(o["tenant_id"])), CorrelationID: id})
+		}
+	}
+	return s.incidentRecovery.GetMany(ctx, "", true, keys, timeintel.ReconVersion)
 }
 
 // startIncidentTimeMetricsBackfill runs the backfill on a ticker. Started only when

@@ -377,7 +377,7 @@ func (f *synthCH) fetch(sql string) []map[string]any {
 			"window_start": ts, "created_at": ts, "window_end": we,
 			"verdict_tier": "confirmed", "top_confidence": 0.9,
 			"top_hypothesis": "link_down", "evidence_missing": "[]",
-			"affected": "{}", "state": o.chState(), "owner": "isp",
+			"affected": "{}", "state": o.chState(), "owner": "isp", "version": float64(o.version),
 			// A plain LowCardinality column since 197, not a JSON extraction.
 			"seam_type": o.seamType,
 		})
@@ -1210,11 +1210,12 @@ func TestTimeIntelBackfillFetchSelectsOnlyWhatTheFoldNeeds(t *testing.T) {
 	}}
 	sql := timeIntelBackfillFetchSQL(keys)
 
-	// 1. Every value foldTimeIntelPage reads out of a fetch row — all twelve.
+	// 1. Every value foldTimeIntelPage reads out of a fetch row (version: the
+	//    P5-3 recovery worklist records which persist it saw).
 	for _, want := range []string{
 		"tenant_id", "correlation_id", "window_start", "window_end", "created_at",
 		"verdict_tier", "top_confidence", "top_hypothesis", "evidence_missing",
-		"affected", "state", "owner", "seam_type",
+		"affected", "state", "owner", "seam_type", "version",
 	} {
 		if !strings.Contains(sql, " AS "+want) {
 			t.Errorf("fetch does not project %q, which foldTimeIntelPage reads", want)

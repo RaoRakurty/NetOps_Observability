@@ -672,6 +672,7 @@ type server struct {
 	topology            topology.GraphStore               // persistent topology graph #77 (in-memory or pg)
 	incidentTimeline    timeintel.TimelineStore           // RCA Time Intelligence manual lifecycle events #84 (in-memory or pg)
 	incidentTimeMetrics incidentTimeMetricsStore          // RCA Time Intelligence backfilled phase-metric snapshots #84 (in-memory or pg)
+	incidentRecovery    timeintel.RecoveryStore           // each finished case's reconciled recovery (governance policy 5, P5-3; in-memory or pg)
 	incidentFP          incidentfp.Store                  // similar-incident fingerprints (tracker 337 N-F4; pg or in-memory)
 	rcaResolutions      rcaresolution.Store               // how operators recorded a case was fixed (N-F4 residue; migration 0071 / file fallback)
 	deviceBaselines     devbaseline.Store                 // before/after change baselines per device (Iris change assistance; migration 0079 / file fallback)
@@ -1759,6 +1760,7 @@ func newServer() *server {
 	srv.topology = newTopologyStore()                       // persistent topology graph (#77); reconciler starts in main()
 	srv.incidentTimeline = newIncidentTimelineStore()       // RCA Time Intelligence manual lifecycle events (#84)
 	srv.incidentTimeMetrics = newIncidentTimeMetricsStore() // RCA Time Intelligence backfilled snapshots (#84); ticker starts in main()
+	srv.incidentRecovery = newIncidentRecoveryStore()       // reconciled recoveries the backfill folds in (P5-3)
 	srv.incidentFP = newIncidentFingerprintStore()          // similar-incident fingerprints (N-F4), written through on demand
 	srv.rcaResolutions = newRcaResolutionStore()            // recorded fixes, read by similar-incident recall (N-F4 residue)
 	srv.deviceBaselines = newDeviceBaselineStore()          // before/after change baselines (Iris change assistance)
