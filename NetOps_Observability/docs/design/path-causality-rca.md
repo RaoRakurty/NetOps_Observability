@@ -134,7 +134,10 @@ supporting, and inventory/logs/setup are one click away, not co-resident.
    CIDRs, ASN, device role, tunnel telemetry; default-closed; tested per pattern.
 3. **Path discovery** (§2.1–2.3) — assemble typed causal paths from live telemetry.
 4. **On-path RCA attribution** (§2.4) — break-detection + verdict lift, honest when
-   the path is unknown.
+   the path is unknown. The lift is bounded by the OBJECT's caps (non-live data, no
+   authoritative edge: `path_attribution.cap_to_object_caps`, RCA v3 E2): those are
+   facts about every piece of the object's evidence, so a lab replay never shows a
+   confirmed path on a suspected object. The span cap and the lift itself are unchanged.
 5. **Render** the path + broken-link + in-context logs in the Cloud Service View.
 
 Honesty rules inherited: never invent a path edge or a segment type; unknown stays

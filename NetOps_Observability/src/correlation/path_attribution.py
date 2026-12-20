@@ -49,7 +49,7 @@ correlation service holds.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from path_assembly import AssembledPath
 from segment_classifier import Confidence, DeviceRole, SegmentType
@@ -246,6 +246,10 @@ class Attribution:
     capped: bool
     cap_reason: str
     on_path_device_count: int
+    # RCA v3 E2: the OBJECT-wide caps (non-live data, no authoritative edge) that
+    # bound this attribution too. Empty ⇒ none applied and the persisted blob is
+    # byte-identical to before (the key is written only when set).
+    object_cap: str = ""
 
     @property
     def confidence_lifted(self) -> bool:
@@ -271,6 +275,7 @@ class Attribution:
             "capped": self.capped, "cap_reason": self.cap_reason,
             "on_path_device_count": self.on_path_device_count,
             "headline": self.headline(),
+            **({"object_cap": self.object_cap} if self.object_cap else {}),
         }
 
 
@@ -475,6 +480,23 @@ def _span_cap_reason(path: AssembledPath, up_to_segment_index: int) -> str:
             return (f"path segment {seg.index} is an ECMP/ambiguous diamond on the SRC→cause "
                     f"span — the traffic's actual branch is not asserted")
     return ""
+
+
+def cap_to_object_caps(attr: Attribution, reasons: tuple[str, ...]) -> Attribution:
+    """Apply the OBJECT's caps to its attribution (RCA v3 E2). The object-wide caps
+    (engine._cap_verdict: non-live data, no authoritative edge) are facts about every
+    piece of evidence in the object, the on-path witness included — the attribution's
+    own gate never saw them, so a lab replay could print a confirmed attribution on an
+    object capped to suspected. Downgrade-only: a CONFIRMED attribution becomes
+    SUSPECTED with the reasons; anything else is returned unchanged. The designed
+    on-path lift (an independent cross-modality pair the object's template did not
+    pool) is untouched when no object cap applies. Pure."""
+    if not reasons or attr.verdict.tier is not VerdictTier.CONFIRMED:
+        return attr
+    why = "; ".join(reasons)
+    return replace(
+        attr, verdict=_cap_to_suspected(attr.verdict, why), capped=True,
+        cap_reason="; ".join(r for r in (attr.cap_reason, why) if r), object_cap=why)
 
 
 def _cap_to_suspected(verdict: Verdict, reason: str) -> Verdict:
