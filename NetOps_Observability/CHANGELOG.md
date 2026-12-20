@@ -167,6 +167,15 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### 2026-12
 
+- feat(ticketing): operator resolve (governance policy 1, P1-3).
+  `POST /api/tickets/links/resolve` (infrastructure:write; own tenant only,
+  another tenant's link is a 404) queues one resolve with basis `operator`,
+  the person from the token, a required reason (≤ 500 chars) and what they
+  checked (`service_restored` | `component_recovered` | `not_verified`). The
+  request and the delivery are audited under the person's name. Migration
+  0091 adds `basis` and `reason` to `ticket_audit_log` (rollback included).
+  The worker now refuses an `operator` resolve that names no person or reason.
+
 - feat(ticketing): resolution gate (governance policy 1, P1-2). A PagerDuty page
   resolves only when the case's own report says `recovered` and monitoring
   `completed_no_recurrence` (`internal/ticketing/resolution_gate.go`,

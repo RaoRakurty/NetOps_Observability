@@ -689,3 +689,86 @@ func (s *server) auditTicketing(r *http.Request, claims jwtClaims, method, path 
 		Remote: auditClientIP(r), Detail: detail,
 	})
 }
+
+// handleTicketsLinkResolve: POST /api/tickets/links/resolve — a person resolves
+// a ticket or page Correlix opened (governance policy 1, P1-3). Correlix never
+// resolves on silence; a person may, and the trail records who, when, why and
+// what they checked. infrastructure:write; the link must belong to the caller's
+// tenant (another tenant's link is a 404, never a refusal that confirms it
+// exists). The person and the time come from the token and the clock, never
+// the body.
+func (s *server) handleTicketsLinkResolve(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeError(w, http.StatusMethodNotAllowed, errors.New("POST only"))
+		return
+	}
+	claims, ok := s.requirePerm(w, r, "infrastructure", LevelWrite)
+	if !ok {
+		return
+	}
+	if s.ticketing == nil {
+		writeError(w, http.StatusServiceUnavailable, errors.New("ticketing is not enabled"))
+		return
+	}
+	tenant, cross := principalTenant(claims)
+	r.Body = http.MaxBytesReader(w, r.Body, 8<<10)
+	var body struct {
+		CorrObjectID   string `json:"corr_object_id"`
+		ExternalSystem string `json:"external_system"`
+		Reason         string `json:"reason"`
+		Verification   string `json:"verification"`
+	}
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, errors.New("invalid body"))
+		return
+	}
+	corrID := strings.TrimSpace(body.CorrObjectID)
+	if !isUUIDToken(corrID) {
+		writeError(w, http.StatusBadRequest, errors.New("invalid corr_object_id"))
+		return
+	}
+	system := strings.ToLower(strings.TrimSpace(body.ExternalSystem))
+	switch system {
+	case "servicenow", "pagerduty", "jira":
+	default:
+		writeError(w, http.StatusBadRequest, errors.New("external_system must be servicenow, pagerduty or jira"))
+		return
+	}
+	l, found, err := s.ticketing.GetLink(r.Context(), tenant, cross, corrID, system)
+	if err != nil {
+		writeError(w, http.StatusBadGateway, err)
+		return
+	}
+	if !found {
+		writeError(w, http.StatusNotFound, errors.New("no such ticket"))
+		return
+	}
+	enqueued, err := ticketing.EnqueueOperatorResolve(r.Context(), s.ticketing, l, ticketing.OperatorResolve{
+		Actor: "user:" + claims.Sub, Reason: body.Reason, Verification: body.Verification, At: time.Now().UTC(),
+	})
+	switch {
+	case errors.Is(err, ticketing.ErrResolveReasonRequired), errors.Is(err, ticketing.ErrResolveVerification):
+		writeError(w, http.StatusBadRequest, err)
+		return
+	case errors.Is(err, ticketing.ErrResolveActor):
+		writeError(w, http.StatusForbidden, err)
+		return
+	case errors.Is(err, ticketing.ErrResolveNotLive):
+		writeError(w, http.StatusConflict, err)
+		return
+	case err != nil && !enqueued:
+		writeError(w, http.StatusBadGateway, err)
+		return
+	case err != nil:
+		// Queued, but the request row was not written: the resolve still goes
+		// out (and its delivery is audited); the gap is reported, not hidden.
+		logError("ticketing", "operator resolve queued without its request audit row",
+			map[string]any{"tenant": l.TenantID, "corr_object_id": corrID, "system": system, "error": err.Error()})
+	}
+	logInfo("ticketing", "operator resolve requested", map[string]any{
+		"tenant": l.TenantID, "corr_object_id": corrID, "system": system, "actor": claims.Sub, "queued": enqueued,
+	})
+	writeJSON(w, http.StatusAccepted, map[string]any{"queued": enqueued, "already_queued": !enqueued})
+}

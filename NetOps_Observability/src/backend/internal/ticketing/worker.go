@@ -411,13 +411,16 @@ func (w *Worker) markLinkStatus(ctx context.Context, it OutboxItem, status strin
 }
 
 func (w *Worker) audit(ctx context.Context, it OutboxItem, action, result, oldStatus, newStatus string) {
+	actor, basis, reason := resolveProvenance(it)
 	w.storeErr("AppendAudit", it, w.store.AppendAudit(ctx, AuditEntry{
 		TenantID:       it.TenantID,
 		ID:             randHexID(),
 		CorrObjectID:   it.CorrObjectID,
 		ExternalSystem: it.ExternalSystem,
 		Action:         action,
-		Actor:          "system",
+		Actor:          actor,
+		Basis:          basis,
+		Reason:         reason,
 		OldStatus:      oldStatus,
 		NewStatus:      newStatus,
 		PayloadHash:    PayloadHashRaw(it.Payload),
@@ -629,8 +632,13 @@ const (
 // resolution basis. Default-closed: a missing or unknown basis is refused.
 func resolveAuthorized(it OutboxItem) bool {
 	switch it.Payload[ResolutionBasisKey] {
-	case ResolutionBasisRecoveryValidated, ResolutionBasisOperator:
+	case ResolutionBasisRecoveryValidated:
 		return true
+	case ResolutionBasisOperator:
+		// A person's resolve must name the person and their reason (P1-3); an
+		// outbox row claiming "operator" without them is refused like silence.
+		_, basis, _ := resolveProvenance(it)
+		return basis == ResolutionBasisOperator
 	}
 	return false
 }
