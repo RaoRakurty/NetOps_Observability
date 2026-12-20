@@ -104,23 +104,25 @@ test("the old Ticket Delivery address lands on Deliveries", async ({ page }) => 
 // Owner O11: when a root cause has stayed closed through its quiesce window,
 // ServiceNow / Jira / Slack / Teams get one close note and a PagerDuty page is
 // resolved. Deliveries, Tickets filed and History say so in plain words.
-test("a closed root cause's close note and page resolve read plainly", async ({ page }) => {
+// Policy 1 (2026-12-20): a quiet root cause never resolves a page. A resolve
+// queued before the upgrade is refused by the worker and reads as such.
+test("a closed root cause's close note and refused page resolve read plainly", async ({ page }) => {
   const corr = "22222222-2222-4222-8222-222222222222";
   const at = new Date().toISOString();
   await boot(page, {
     pagerduty: true, policies: [], running: true,
     outbox: [
       { id: "ob-note", corr_object_id: corr, external_system: "servicenow", action: "close_note", status: "sent", retry_count: 0, max_retries: 8, last_error: "", created_at: at, updated_at: at,
-        payload: { note: "Root cause cleared at 2026-12-01 10:00 UTC; Correlix evidence: https://correlix.example/app/correlations/" + corr } },
+        payload: { note: "No longer observed: Correlix closed this case at 2026-12-01 10:00 UTC because its evidence went quiet. Recovery was not verified, so this is not a resolution; Correlix evidence: https://correlix.example/app/correlations/" + corr } },
       { id: "ob-res", corr_object_id: corr, external_system: "pagerduty", action: "resolve", status: "sent", retry_count: 0, max_retries: 8, last_error: "", created_at: at, updated_at: at },
     ],
     links: [
       { corr_object_id: corr, system: "servicenow", state: "cleared", ticket_number: "INC0042", url: "https://sn.example/42" },
-      { corr_object_id: corr, system: "pagerduty", state: "resolved", ticket_number: "PD-1" },
+      { corr_object_id: corr, system: "pagerduty", state: "open", ticket_number: "PD-1" },
     ],
     audit: [
       { id: "a1", corr_object_id: corr, external_system: "servicenow", action: "close_note", actor: "system", result: "ok", error: "", at },
-      { id: "a2", corr_object_id: corr, external_system: "pagerduty", action: "resolve", actor: "system", result: "ok", error: "", at },
+      { id: "a2", corr_object_id: corr, external_system: "pagerduty", action: "resolve", actor: "system", result: "refused_recovery_not_verified", error: "", at },
     ],
   });
   await page.goto("/#/admin/ticketing");
@@ -128,16 +130,17 @@ test("a closed root cause's close note and page resolve read plainly", async ({ 
   await expect(deliveries.getByTestId("delivery-ob-note")).toContainText("Add close note", { timeout: 30_000 });
   await expect(deliveries.getByTestId("delivery-ob-res")).toContainText("Resolve page");
   await deliveries.getByTestId("delivery-details-ob-note").click();
-  await expect(deliveries).toContainText("Root cause cleared at 2026-12-01 10:00 UTC");
+  await expect(deliveries).toContainText("Correlix closed this case at 2026-12-01 10:00 UTC");
 
   await page.getByTestId("deliveries-tab-tickets").click();
   const filed = page.getByRole("table", { name: "Tickets filed" });
-  await expect(filed).toContainText("Cause cleared");
-  await expect(filed).toContainText("Resolved");
+  await expect(filed).toContainText("No longer observed");
+  await expect(filed).not.toContainText("Resolved");
 
   await page.getByTestId("deliveries-tab-history").click();
   const history = page.getByRole("table", { name: "Ticket history" });
   await expect(history).toContainText("Add close note");
   await expect(history).toContainText("Resolve page");
+  await expect(history).toContainText("Not resolved: recovery not verified");
   await expect(history).toContainText("Correlix");
 });
