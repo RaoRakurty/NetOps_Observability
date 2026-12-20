@@ -178,6 +178,16 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
   Snapshots: the two phase-1 JSON snapshots gain `recovery_traffic`
   (`not_applicable`); no reviewed wording changed.
 
+- feat(correlation): RCA v3 E6 PR 1 — per-hypothesis evidence rows in `corr_evidence`
+  (`subject_kind=hypothesis`, roles supports / contradicts / discriminates; no migration), behind
+  the default-OFF output switch `CORR_HYPOTHESIS_EVIDENCE`. New `scoring.explain_template` (same
+  predicates as `score_template`; parity pinned over the 294-snapshot corpus) and
+  `hypothesis_evidence.py` (≤ 8 ids per clause and role, true count in the note, never the nil
+  UUID, unresolved and catalog-mismatch counted). Metrics `corr_hypothesis_evidence_rows_total`,
+  `…_unresolved_total{role}`, `…_catalog_mismatch_total`, `…_build_errors_total`. No hash, semver
+  or decision moves. `test_hypothesis_evidence_e6.py`: 17 tests, 11 mutants killed. Go reader
+  and UI follow (PR 2, PR 3).
+
 - fix(rca): RCA v3 R2b — monitoring judged from evidence. `internal/rca/rca_monitoring.go`:
   `PlanMonitoring` (same recovery split as the report and `FaultStates`, now shared:
   `caseRecoveryEvidence`), `MonitoringPlan.RecurrenceQuery` (owner `tenant_id`,
