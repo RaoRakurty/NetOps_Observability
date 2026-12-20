@@ -233,7 +233,6 @@ func buildSignalSummary(all, anomalous, clears []map[string]any, observers map[s
 	// probe detail — measured values only; absent means unknown, never zero (§6/§20)
 	var (
 		probeObs, probeFailed      int
-		probeDegraded, probeHTTP   int
 		vantages                   = map[string]bool{}
 		stages                     = map[string]bool{}
 		peakLoss, baseRtt, peakRtt *float64
@@ -248,26 +247,11 @@ func buildSignalSummary(all, anomalous, clears []map[string]any, observers map[s
 			continue
 		}
 		probeObs++
-		// Which rows count is unchanged: the case's own check results, plus a
-		// failure-shaped one in the window. What each one SAYS is the R5 change:
-		// failed, degraded, or neither — never "failed" for a latency anomaly.
-		// The rows are check ANOMALIES, not every run, so no rate exists.
 		attached, _ := sig["attached"].(bool)
 		failedKind := strings.Contains(kind, "loss") || strings.Contains(kind, "fail") ||
 			strings.Contains(kind, "timeout") || strings.Contains(kind, "5xx")
-		class := rcaProbeInfo
 		if attached || failedKind {
-			class = rcaProbeOutcome(kind, fmt.Sprintf("%v", sig["metric_name"]), asFloat(sig["value"]))
-		}
-		if class != rcaProbeInfo {
-			if class == rcaProbeFailed {
-				probeFailed++
-			} else {
-				probeDegraded++
-			}
-			if rcaProbeHTTPError(kind) {
-				probeHTTP++
-			}
+			probeFailed++
 			vantages[fmt.Sprintf("%v", sig["observer_id"])] = true
 			if st := rcaFailureStage(kind); st != "" {
 				stages[st] = true
@@ -303,7 +287,7 @@ func buildSignalSummary(all, anomalous, clears []map[string]any, observers map[s
 	}
 	if probeObs > 0 {
 		p := &rcaProbeSummary{
-			Observations: probeObs, Failed: probeFailed, Degraded: probeDegraded, HTTPErrors: probeHTTP,
+			Observations: probeObs, Failed: probeFailed,
 			PeakLossPct: peakLoss, BaselineRttMs: baseRtt, PeakRttMs: peakRtt,
 		}
 		for v := range vantages {
@@ -1041,11 +1025,10 @@ func buildEvidenceSummary(anomalous []map[string]any, laneAnomalous map[string]i
 // customer impact is confirmed. Escalation triggers on measured impact, or on a
 // confirmed fault whose recorded confirming pair is not refuted (measuredPair:
 // no security rule or controller statement in the pair).
-// serviceNotVerified: "" when the recovery includes an end-to-end check that
-// itself recovered (RecoveryAssessment.ServiceVerified); otherwise the sentence
-// saying why it is not verified — "has recovered" is then said of the faults,
-// never of the service.
-func buildDecision(analysis, incident, recoveryState, impact, monitoring string, generatedAt string, pol ticketing.IncidentPolicy, configured bool, monitorWindow time.Duration, measuredPair bool, serviceNotVerified string) rcaDecision {
+// serviceVerified: the recovery includes an end-to-end check that itself
+// recovered (RecoveryAssessment.ServiceVerified); without it "has recovered"
+// is said of the faults, never of the service.
+func buildDecision(analysis, incident, recoveryState, impact, monitoring string, generatedAt string, pol ticketing.IncidentPolicy, configured bool, monitorWindow time.Duration, measuredPair, serviceVerified bool) rcaDecision {
 	polName := pol.Name
 	if !configured {
 		polName = pol.Name + " (platform default — no tenant policy configured)"
@@ -1083,8 +1066,8 @@ func buildDecision(analysis, incident, recoveryState, impact, monitoring string,
 		switch recoveryState {
 		case "explicitly_confirmed":
 			d.Reason = "The condition has recovered. The case is held in a monitoring window; it reopens on recurrence and closes clean otherwise."
-			if serviceNotVerified != "" {
-				d.Reason = "Every failed component has recovered. " + serviceNotVerified + " The case is held in a monitoring window; it reopens on recurrence and closes clean otherwise."
+			if !serviceVerified {
+				d.Reason = "Every failed component has recovered. " + serviceNotVerifiedNote + " The case is held in a monitoring window; it reopens on recurrence and closes clean otherwise."
 			}
 		case "not_applicable":
 			d.Reason = "This case was merged into another; lifecycle and monitoring continue on the surviving case."
@@ -1138,11 +1121,8 @@ func rcaSeverityIncidentBasis(sevIncident string, validation bool, impactSyn, im
 		return "Validation scenario — production severity not applicable; simulated severity reflects the injected condition only."
 	}
 	var parts []string
-	switch impactSyn {
-	case "confirmed":
-		parts = append(parts, "synthetic check failures")
-	case "degraded":
-		parts = append(parts, "synthetic check degradation")
+	if impactSyn == "confirmed" {
+		parts = append(parts, "complete synthetic path loss")
 	}
 	switch impactRU {
 	case "confirmed":
@@ -1576,7 +1556,7 @@ func buildManagementSummary(problemNoun string, scope rcaReportScope, times rcaR
 		when = times.WindowStart + " UTC"
 	}
 	src := "automated telemetry"
-	if sig.Probe != nil && (sig.Probe.Failed > 0 || sig.Probe.Degraded > 0) {
+	if sig.Probe != nil && sig.Probe.Failed > 0 {
 		src = CountNoun(len(sig.Probe.AffectedVantages), "automated check")
 		if len(sig.Probe.AffectedVantages) == 0 {
 			src = "automated checks"
@@ -1596,12 +1576,6 @@ func buildManagementSummary(problemNoun string, scope rcaReportScope, times rcaR
 	switch {
 	case partial != "":
 		addP(partial)
-		if incident == "active" && times.DurationBasis == "elapsed_still_active" && times.DurationMS > 0 {
-			addP(fmt.Sprintf("The condition is ongoing (%s elapsed).", FmtDur(time.Duration(times.DurationMS)*time.Millisecond)))
-		}
-	case ra.ResidualAfterComponent && times.ComponentRecoveredAt != "" && !times.RecoveredCaptured && ra.residualScope() == "traffic":
-		addP(fmt.Sprintf("A component recovered at %s, but traffic stayed away from its pre-incident level through %s — the incident entered residual degradation rather than full recovery, and recovery is not confirmed.",
-			times.ComponentRecoveredAt, orDefault(times.LastAnomalous, "the end of the window")))
 		if incident == "active" && times.DurationBasis == "elapsed_still_active" && times.DurationMS > 0 {
 			addP(fmt.Sprintf("The condition is ongoing (%s elapsed).", FmtDur(time.Duration(times.DurationMS)*time.Millisecond)))
 		}
@@ -1738,18 +1712,7 @@ func buildNocQuickRead(incident, recovery, analysis, impact, impactSyn, impactRU
 			v += " at " + ra.Service.At
 		}
 		kv = append(kv, rcaKV{K: "Service recovery", V: v})
-	}
-	if ra.Traffic.State != "not_applicable" {
-		v := strings.ReplaceAll(ra.Traffic.State, "_", " ")
-		if ra.Traffic.State == "explicitly_confirmed" {
-			v = "back to its pre-incident level"
-		}
-		if ra.Traffic.At != "" {
-			v += " at " + ra.Traffic.At
-		}
-		kv = append(kv, rcaKV{K: "Traffic", V: v + " (indicator)"})
-	}
-	if ra.Service.State == "not_applicable" && ra.Confirmed {
+	} else if ra.Confirmed {
 		// The faults recovered and no end-to-end check took part: the NOC
 		// must not read silence about the service as restoration (RCA v3 R2).
 		kv = append(kv, rcaKV{K: "Service recovery", V: "not verified (no end-to-end check)"})
@@ -1817,7 +1780,7 @@ func buildNocQuickRead(incident, recovery, analysis, impact, impactSyn, impactRU
 		kv = append(kv, rcaKV{K: "Regions", V: strings.Join(scope.Regions, ", ")})
 	}
 	if sig.Probe != nil {
-		kv = append(kv, rcaKV{K: "Check results", V: rcaProbeResultsText(sig.Probe)})
+		kv = append(kv, rcaKV{K: "Checks failing", V: fmt.Sprintf("%d of %d observations", sig.Probe.Failed, sig.Probe.Observations)})
 		if len(sig.Probe.AffectedVantages) > 0 {
 			// "Reporting sources", not "vantages": this is the raw observer list
 			// (may include collectors like `api`); the evidence-accounting block
@@ -1884,20 +1847,4 @@ func firstN(s []string, n int) []string {
 		return s
 	}
 	return s[:n]
-}
-
-// rcaProbeResultsText says what the case's check results were — failed and
-// degraded counted apart, never a rate (the rows are anomalies, not every run).
-func rcaProbeResultsText(p *rcaProbeSummary) string {
-	var parts []string
-	if p.Failed > 0 {
-		parts = append(parts, countOf(p.Failed, "failed result"))
-	}
-	if p.Degraded > 0 {
-		parts = append(parts, countOf(p.Degraded, "degraded result"))
-	}
-	if len(parts) == 0 {
-		return "none failed or degraded"
-	}
-	return strings.Join(parts, " · ")
 }

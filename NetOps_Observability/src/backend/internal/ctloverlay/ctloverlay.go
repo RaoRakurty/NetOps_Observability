@@ -126,6 +126,7 @@ func projectTenantSessions(tenant string, recs []nms.StateRecord, res KeyResolve
 		local, remote string
 	}
 	cp := map[colorKey]*collectors.OverlayColorPairs{}
+	peerSite := map[peerKey]string{} // what this device's rows say the peer's site is
 	for _, r := range recs {
 		local, peer, ok := TunnelEnds(r.TunnelID, r.PeerID)
 		if !ok {
@@ -146,8 +147,21 @@ func projectTenantSessions(tenant string, recs []nms.StateRecord, res KeyResolve
 		if r.LastSeen.After(f.DetailAt) {
 			f.DetailAt, f.WalkedAt = r.LastSeen, r.LastSeen
 		}
-		if f.SiteID == "" {
-			f.SiteID = r.SiteID
+		// A session row's site-id is the FAR end's (vManage BFD sessions, like
+		// `show bfd sessions`, list the remote system-ip and the remote
+		// site-id). It is evidence about the peer, never the reporting device's
+		// own site: until 2026-12-20 it was stamped on the reporter, so on a
+		// hub-and-spoke lab every spoke read the hub's site 100 and the hub its
+		// first spoke's. The device's own site comes from its peers' rows
+		// (topology.InferOverlay 2b, which leaves conflicting reports unknown)
+		// or from the controller's inventory record.
+		if site := strings.TrimSpace(r.SiteID); site != "" {
+			pk := peerKey{dev, peer}
+			if prev, seen := peerSite[pk]; !seen {
+				peerSite[pk] = site
+			} else if prev != site {
+				peerSite[pk] = "" // the rows disagree: claim nothing
+			}
 		}
 		f.SessionsRead++
 		out[dev] = f
@@ -200,7 +214,7 @@ func projectTenantSessions(tenant string, recs []nms.StateRecord, res KeyResolve
 		i, ok := peerAt[k.peerKey]
 		if !ok {
 			i = len(f.Peers)
-			f.Peers = append(f.Peers, collectors.OverlayPeer{SystemIP: k.peerSys})
+			f.Peers = append(f.Peers, collectors.OverlayPeer{SystemIP: k.peerSys, SiteID: peerSite[k.peerKey]})
 			peerAt[k.peerKey] = i
 		}
 		f.Peers[i].ColorPairs = append(f.Peers[i].ColorPairs, *cp[k])

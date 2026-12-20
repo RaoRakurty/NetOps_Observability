@@ -174,6 +174,53 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
   monitor record gains `alert_open`, written with the verdict in one store
   write (`SetOutcome`); a legacy record in `firing` is treated as open.
 
+- fix(topology): controller-sourced SD-WAN facts stamped a BFD session's REMOTE
+  site-id on the reporting device (internal/ctloverlay), so on a hub-and-spoke
+  overlay every spoke grouped under the hub's site and the hub under a spoke's.
+  The row's site-id now goes on the peer entry (OverlayPeer.SiteID), where
+  topology.InferOverlay's peer vote already resolves each device's own site
+  (conflicts → unknown). Verified against the lab edges' configured site-ids.
+
+- feat(ticketing): resolution gate (governance policy 1, P1-2). A PagerDuty page
+  resolves only when the case's own report says `recovered` and monitoring
+  `completed_no_recurrence` (`internal/ticketing/resolution_gate.go`,
+  `caseRecoveryVerdict` in the owner's scope). Bounded reads; distinct
+  idempotency key; metric `netops_ticketing_resolve_recovery_validated_total`.
+
+- **fix(ticketing): a closed object never resolves a page; the close note says
+  "no longer observed", never "cleared" (owner governance policy 1).**
+  `CloseActionFor("pagerduty")` is now `""`; `DecideCloseAction` returns
+  `CloseReasonRecoveryNotVerified` (counted:
+  `netops_ticketing_close_recovery_not_verified_total`). `CloseNote.Text` and the
+  Slack/Teams follow-ups say the case closed because its evidence went quiet and
+  recovery was not verified (Teams accent warning, not good). The worker delivers
+  a `resolve` only with payload `resolution_basis` = `recovery_validated` |
+  `operator`; anything else, including resolves queued before the upgrade, is
+  audited `refused_recovery_not_verified` and never retried. Tests:
+  close_silence_policy_test.go (quiesce and cap eviction never resolve; six basis
+  cases) + close_test.go updates; 12 mutants killed. Tracker O11 rewritten.
+
+- fix(ticketing): no automatic P1 while customer impact is unknown (governance
+  policy 3). `ticketImpactUrgency` escalates urgency only; impact rises only from
+  the policy's explicit mapping. New `Payload.PriorityBasis` (SNOW description,
+  PD custom_details; excluded from `PayloadHash`); ServiceNow updates never send
+  `impact`. "customer-facing" wording on the affected-entity gate renamed.
+
+- feat(rca): RCA v3 E6 PR 2 — the RCA report reads the per-hypothesis evidence rows. Each
+  hypothesis gains `evidence` {`supporting`, `contradicting`, `rules_out`: [{signal_id, kind,
+  entity, ts, clause, weight, of}], `outside_window`}, resolved only against the case's own
+  scoped signals; absent when the engine wrote none (never "none found"). The corr_evidence read
+  now carries the owner clause (`tenant_id = '<owner>'`) beside the caller's row policy, and Go
+  drops any row stamped with another tenant. Hypothesis rows stay out of the timeline fold, so its
+  counts do not move. §3a: `rca_hypothesis_evidence_isolation_test.go`. 7 mutants killed.
+
+- feat(rca): canonical claim model (governance policies 2 and 4, C1). The RCA
+  report JSON gains `claims` (version `claims/1`): fault, localization,
+  mechanism, root cause, observation, recovery, service and case, each with
+  its basis and evidence, and a headline generated from them ("Confirmed fault
+  — cause not determined." for a confirmed fault with no causal evidence).
+  Additive; no wording changes yet. Design: `docs/design/rca-claim-states.md`.
+
 - **fix(rca): traffic volume is a recovery indicator, never service verification
   (RCA v3 R2d).** `rcaEvidenceScope` gives `passive_flow` its own `traffic` scope
   (was `service`) and puts self/lab/debug probes (`isDebugProbe`) in `component`.
@@ -211,18 +258,6 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
   same-named device; own-only, 404, `as_tenant`, platform principal),
   InvestigationDrawer + rcaCase vitest.
 
-- fix(timeintel): RCA v3 R2c — MTTR counts only measured recovery. `TimeMetric` gains
-  `start_source`/`end_source`; one pure rule, `timeintel.RollupDurations`, used by BOTH
-  rollup builders (snapshot `SummariesFromSnapshots` and the live cold-start scan): no TTD,
-  and no duration whose END was inferred or synthetic (legacy rows without a source drop
-  their recovery, which was always the inferred window-end proxy). Inferred START (first
-  signal) still counts. `ReliabilityRollup.inferred_recovery_excluded` counts the left-out
-  cases. Read-side only: no calc-version bump, no backfill. Bottleneck copy → "No longer
-  observed (case closed; recovery not measured)". UI: Time Impact "No longer observed after
-  X; recovery not measured"; Scorecard "N cases only went quiet — not counted".
-  Tests: RollupDurations table (8 cases), sources stamped, legacy rule, live-scan and
-  snapshot builders, §3a per-tenant excluded count; vitest for both cards; mutation-checked.
-
 - fix(correlation): RCA v3 E2 — on-path attribution obeys the object's caps. The attribution's
   own gate never saw `engine._cap_verdict`'s object-wide caps, so `data_class=lab` gave a
   confirmed attribution on a suspected object. `path_attribution.cap_to_object_caps`
@@ -234,38 +269,6 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
   Tests: `test_path_attribution_object_caps.py` (lab symptom/fault/both, live lift + no new key,
   object unchanged with vs without the cap, downgrade-only), `rca_path_attribution_cap_test.go`;
   mutation-checked.
-
-- fix(correlation): RCA v3 E5 — roles in the blast radius. `ObjectSnapshot.affected()`: a
-  `device`-typed node of a routing-session kind (`engine.SESSION_KINDS`, id '{device}:{peer}',
-  IPv6 peers included) → `routing_sessions` + its router → `devices`; wireless buckets
-  `access_points` / `wireless_controllers` / `radios` / `wlans` / `bssids` (clients and client
-  sessions never listed, §8). Projection only: node keys, content/material hashes and
-  hypotheses are unchanged (asserted), no ENGINE_SEMVER bump (the significance soak is
-  untouched). Ownership seed maps `routing_sessions` → DEVICE. Readers are bucket-specific; the
-  router now counts in device blast radius, ticket scope, topology anchors and Iris device
-  filters. Tests: `test_affected_roles_e5.py` (all eight session kinds × IPv4/IPv6, router
-  once, non-session device and interface unchanged, wireless buckets, clients never, no hash
-  moves, seed map); mutation-checked.
-
-- fix(rca): RCA v3 R6 — no unmeasured "healthy" on the fault path. `path_view.go` `buildPath`:
-  the edge to the probe destination is `edgeStateInto(state)` (degraded) when no locus is
-  grounded (the whole probed path, measured bad; the `src->dst` annotation never reached the
-  `src~dst` edge, so it was drawn up/green) and `unknown` after a locus (never tested on its
-  own); the vantage node's role is `vantage` (neutral) instead of `observed` (green ok).
-  Tests: `path_view_untested_test.go` (both shapes + a no-healthy/no-observed sweep; mutants
-  killed), `rcaPathToView.test.ts` (vantage not ok, unknown edge never up). Docs: topology canvas.
-
-- fix(rca): RCA v3 R5 — check results say what they measured. New `rcaProbeOutcome(kind, metric,
-  value)` (`internal/rca/rca_probe_outcome.go`) classifies each active-check result failed /
-  degraded / info (loss fails only at 100 %; an unknown kind is info, never a failure); the same
-  table is `probeOutcome` in `rcaDocument.ts`, pinned by matching tests on both sides. The probe
-  summary gains `degraded` and `http_errors`; `impact_synthetic` gains `degraded` (overall impact
-  still `detected`); the `synthetic_failure_rate` measure is replaced by `synthetic_checks_failed`
-  (a count) plus `synthetic_http_errors`, `synthetic_loss_peak`, `synthetic_latency_vs_baseline`.
-  Severity basis, semantics, NOC affected axes, key facts ("Check results"), the HTML report and
-  the next actions (degraded → compare with baseline) follow. Which probe rows count is unchanged.
-  Owner-reviewed snapshots regenerated (P-3335CF: 2 failed + 1 degraded, its `probe_loss` carries
-  no value; P-D96E4C: degraded). Every mutant killed (12 Go, 3 vitest).
 
 - fix(rca): RCA v3 R2a — service restoration only on service evidence.
   `RecoveryAssessment.ServiceVerified()` (incident recovered AND service-scope

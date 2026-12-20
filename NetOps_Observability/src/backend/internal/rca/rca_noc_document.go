@@ -976,25 +976,12 @@ func buildAffectedAxes(rep *Report) []rcaAffectedAxis {
 		out = append(out, rcaAffectedAxis{"Real users", "not measured", "No real-user telemetry covered this case. Not measured is not the same as not affected."})
 	}
 	switch rep.States.ImpactSynthetic {
-	case "confirmed", "degraded":
+	case "confirmed":
 		det := "Configured synthetic checks failed."
-		if rep.States.ImpactSynthetic == "degraded" {
-			det = "Configured synthetic checks measured more latency or some loss than usual; none failed outright."
-		}
-		if p := rep.Signals.Probe; p != nil && (p.Failed > 0 || p.Degraded > 0) {
-			det += " Results: " + rcaProbeResultsText(p) + "."
-		}
-		var detail []string
 		for _, m := range rep.ImpactProvenance.Measures {
-			switch m.Measure {
-			case "synthetic_http_errors", "synthetic_loss_peak", "synthetic_latency_vs_baseline":
-				if m.Status != impactNotMeasured && m.Basis != "" {
-					detail = append(detail, m.Basis)
-				}
+			if m.Measure == "synthetic_failure_rate" && m.Basis != "" {
+				det = m.Basis
 			}
-		}
-		if len(detail) > 0 {
-			det += " " + strings.Join(detail, " ")
 		}
 		out = append(out, rcaAffectedAxis{"Synthetic checks", "measured", det})
 	case "none_detected":

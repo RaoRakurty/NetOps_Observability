@@ -77,26 +77,7 @@ complete, with the uncertainty carried by its source and confidence rather than
 by a nonsensical number.
 
 Each metric also carries the minimum confidence of its two constituent stamps,
-and is flagged inferred when either end was inferred. It also records the source
-of each end separately.
-
-### What the scorecard counts
-
-A phase time enters the scorecard only when its **end** was measured. A start
-taken from the first signal is still counted, because it is an observed time,
-labelled "from first signal".
-
-An end that was only inferred is never counted. The case window closing is the
-main example: it is when the faults stopped being seen, and the real recovery
-came some unknown time later, or the telemetry simply stopped. Counting it would
-make the median recovery time the time a case stayed open.
-
-So the **Median recovery time** card counts only measured recoveries: a linked
-ticket, an operator-entered recovery or another observed recovery signal. When a
-window has none, the card reads **Not measured** and says how many cases only
-went quiet. On a case's Time Impact card the same stamp reads **No longer
-observed after …; recovery not measured**, never "Service recovery completed".
-The trend chart and the per-owner-domain recovery p90 follow the same rule.
+and is flagged inferred when either end was inferred.
 
 ### The current bottleneck
 

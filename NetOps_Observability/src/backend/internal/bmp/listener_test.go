@@ -490,9 +490,10 @@ func TestListenerRecordsAPeerClose(t *testing.T) {
 	if reason := f.sessions()[0].CloseReason; !strings.Contains(reason, "peer closed") {
 		t.Fatalf("close reason = %q", reason)
 	}
-	if !f.logs.contains("BMP session down") {
-		t.Fatal("no session-down log line")
-	}
+	// serve() records the close in the store BEFORE it logs, so the state can
+	// be seen a moment before the line exists: wait for the line, never sample
+	// it once (it failed ~1 run in 5 on a loaded host, 2026-12-20).
+	f.waitFor("the session-down log line", func() bool { return f.logs.contains("BMP session down") })
 }
 
 func TestListenerStopsOnContextCancellation(t *testing.T) {

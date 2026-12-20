@@ -176,11 +176,10 @@ func TestDeriveMetricRowClosedObjectCarriesRecovery(t *testing.T) {
 	}
 }
 
-// TestRollupNeverCountsAnInferredRecovery: closed objects whose recovery was
-// only the case window closing (the backfill derives no other recovery) put
-// NOTHING into the recovery stats — the scorecard reads "Not measured" — and the
-// rollup says how many were left out (RCA v3 R2c). The other phases still count.
-func TestRollupNeverCountsAnInferredRecovery(t *testing.T) {
+// TestRollupSurfacesInferredRecoveryPercentiles closes the loop the NOC scorecard
+// reads: many closed objects → a ttr_recovery MetricStat with real p50/p90, which
+// is exactly what flips the scorecard's `coverage.recovery` chip to "connected".
+func TestRollupSurfacesInferredRecoveryPercentiles(t *testing.T) {
 	now := time.Date(2026, 6, 24, 12, 30, 0, 0, time.UTC)
 	var incs []IncidentSummary
 	for i := 1; i <= 4; i++ {
@@ -190,26 +189,20 @@ func TestRollupNeverCountsAnInferredRecovery(t *testing.T) {
 		facts.WindowEnd = facts.WindowStart.Add(time.Duration(i) * time.Minute)
 		row := DeriveMetricRow("acme", "c"+strconv.Itoa(i), "ti-1", facts,
 			map[string]string{"device": "wan-r2"}, "DIA", "closed", false, now)
-		for _, m := range row.Metrics {
-			if m.Name == MetricTTRRecovery && (!m.Complete || m.EndSource != SrcInferred) {
-				t.Fatalf("the snapshot must still record the inferred recovery, with its source: %+v", m)
-			}
-		}
 		incs = append(incs, SummariesFromSnapshots([]MetricRow{row}, Filters{}, false)...)
 	}
 	ro := Rollup(incs)
-	if st, ok := ro.Metrics[MetricTTRRecovery]; ok {
-		t.Fatalf("an inferred recovery must never reach the recovery stats: %+v", st)
+	st, ok := ro.Metrics[MetricTTRRecovery]
+	if !ok {
+		t.Fatal("rollup must carry ttr_recovery stats once objects close — this is the scorecard's coverage.recovery gate")
 	}
-	if ro.InferredRecoveryExcluded != 4 {
-		t.Fatalf("inferred_recovery_excluded = %d, want 4", ro.InferredRecoveryExcluded)
+	if st.Count != 4 {
+		t.Fatalf("ttr_recovery incident_count = %d, want 4", st.Count)
 	}
-	if _, ok := ro.Metrics[MetricTTC]; !ok {
-		t.Fatal("phases with a measured end must still count")
+	if st.P50ms != int64(2*time.Minute/time.Millisecond) || st.P90ms != int64(4*time.Minute/time.Millisecond) {
+		t.Fatalf("ttr_recovery percentiles wrong: p50=%d p90=%d", st.P50ms, st.P90ms)
 	}
-	for _, d := range RollupByDomain(incs) {
-		if d.RecoveryP90ms != 0 {
-			t.Fatalf("the per-domain recovery p90 must not use an inferred recovery: %+v", d)
-		}
+	if ro.TopTimeLossPhase == DriverWorkflow {
+		t.Fatal("top time-loss phase must no longer be workflow_not_connected once recovery is derivable")
 	}
 }

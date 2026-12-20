@@ -198,10 +198,19 @@ SELECT toString(o.correlation_id) AS correlation_id,
 
 		lc := timeintel.DeriveLifecycle(facts, timeintel.ITSMTimeFacts{})
 		metrics := timeintel.ComputeTimeMetrics(lc, timeIntelCalcVersion, time.Now().UTC())
-		// The same rule as the snapshot path (timeintel.RollupDurations): no TTD
-		// (no per-object ingest query here; detection latency is shown per
-		// incident) and no recovery whose end was only the case going quiet.
-		durs, inferredRecovery := timeintel.RollupDurations(metrics)
+		durs := map[timeintel.MetricName]int64{}
+		for _, m := range metrics {
+			// TTD is excluded from rollups: the batch path doesn't run the per-object
+			// min(ingest_ts) query (N+1), so facts.FirstIngest is unknown here and
+			// DeriveLifecycle stamps no `detected` — ttd is already INCOMPLETE (it used
+			// to fall back to the onset and report a misleading complete 0). Detection
+			// latency is shown per-incident (Time Impact card), where the ingest query
+			// runs. The name check is kept as belt-and-braces: it states the exclusion
+			// rather than relying on another package's incompleteness to imply it.
+			if m.Complete && m.Name != timeintel.MetricTTD {
+				durs[m.Name] = m.DurationMs
+			}
+		}
 		driver, _ := timeintel.DeriveTimeLossDriver(lc, timeintel.DriverContext{EvidenceMissing: facts.EvidenceMissing, Owner: owner})
 
 		maint := false
@@ -212,17 +221,16 @@ SELECT toString(o.correlation_id) AS correlation_id,
 			}
 		}
 		out = append(out, timeintel.IncidentSummary{
-			CorrelationID:            asString(o["correlation_id"]),
-			Durations:                durs,
-			InferredRecoveryExcluded: inferredRecovery,
-			TimeLossDriver:           driver,
-			Group:                    group,
-			OccurredAt:               facts.WindowStart,
-			State:                    asString(o["state"]),
-			IsChild:                  strings.EqualFold(asString(o["state"]), "merged"),
-			Maintenance:              maint,
-			OwnerDomain:              ownerDomain,
-			Internal:                 internal,
+			CorrelationID:  asString(o["correlation_id"]),
+			Durations:      durs,
+			TimeLossDriver: driver,
+			Group:          group,
+			OccurredAt:     facts.WindowStart,
+			State:          asString(o["state"]),
+			IsChild:        strings.EqualFold(asString(o["state"]), "merged"),
+			Maintenance:    maint,
+			OwnerDomain:    ownerDomain,
+			Internal:       internal,
 		})
 	}
 	return out, nil

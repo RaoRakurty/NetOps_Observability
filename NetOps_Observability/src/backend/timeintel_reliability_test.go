@@ -229,9 +229,8 @@ func liveScanFakeCH(t *testing.T, rows []map[string]any) *[]string {
 
 // TestLiveScanMapsWindowEndToRecovery: the cold-start fallback derives lifecycles
 // itself (it does not read snapshots), so it needs the same window_end → recovery
-// mapping the backfill got — and the same rule for it (RCA v3 R2c): that
-// recovery is inferred (the case went quiet), so it is left out of the recovery
-// stats and reported as excluded, exactly as on the snapshot path.
+// mapping the backfill got. Without the extra column a fresh install would show
+// "recovery not connected" until the first backfill pass landed.
 func TestLiveScanMapsWindowEndToRecovery(t *testing.T) {
 	base := time.Now().UTC().Add(-2 * time.Hour).Truncate(time.Millisecond)
 	iso := func(tm time.Time) string { return tm.Format("2006-01-02T15:04:05.000") + "Z" }
@@ -265,17 +264,11 @@ func TestLiveScanMapsWindowEndToRecovery(t *testing.T) {
 	for _, in := range incs {
 		byID[in.CorrelationID] = in
 	}
-	if d, ok := byID["c-closed"].Durations[timeintel.MetricTTRRecovery]; ok {
-		t.Fatalf("a closed object's inferred recovery must not be a duration in the live path, got %d", d)
+	if d, ok := byID["c-closed"].Durations[timeintel.MetricTTRRecovery]; !ok || d != int64(5*time.Minute/time.Millisecond) {
+		t.Fatalf("closed object must carry a 5m ttr_recovery in the live path, got %d (present=%v)", d, ok)
 	}
-	if !byID["c-closed"].InferredRecoveryExcluded {
-		t.Fatal("the live path must report the closed object's inferred recovery as excluded")
-	}
-	if _, ok := byID["c-closed"].Durations[timeintel.MetricTTC]; !ok {
-		t.Fatal("a measured phase (correlation) must still count in the live path")
-	}
-	if _, ok := byID["c-open"].Durations[timeintel.MetricTTRRecovery]; ok || byID["c-open"].InferredRecoveryExcluded {
-		t.Fatal("an OPEN object has no recovery at all — neither a duration nor an exclusion")
+	if _, ok := byID["c-open"].Durations[timeintel.MetricTTRRecovery]; ok {
+		t.Fatal("an OPEN object must contribute no recovery duration, even with a window_end")
 	}
 	if byID["c-closed"].TimeLossDriver == timeintel.DriverWorkflow {
 		t.Errorf("a recovered incident must not vote workflow_not_connected: %q", byID["c-closed"].TimeLossDriver)

@@ -85,7 +85,7 @@ an endpoint is missing (never a fabricated zero):
 | MTTE | `tte` | `evidence_ready − first_signal` | evidence policy satisfied OR evidence_missing explicit |
 | MTTA | `tta` | `acknowledged − ticket_created` | NOT impact→ack |
 | MTTM | `ttm` | `mitigated − detected` | impact reduced, not necessarily fully repaired |
-| MTTR-Recovery | `ttr_recovery` | `recovered − impact_started` | user impact gone. **Rollups count it only when the `recovered` end was measured** (`end_source` not `inferred`/`synthetic`; a legacy row without a source is dropped): `timeintel.RollupDurations`, RCA v3 R2c. An inferred start (first signal) is allowed. |
+| MTTR-Recovery | `ttr_recovery` | `recovered − impact_started` | user impact gone |
 | MTTR-Resolution | `ttr_resolution` | `closed − impact_started` | ticket closed, root cause documented |
 
 Reliability rollups (over many incidents, **percentiles not just averages** — averages

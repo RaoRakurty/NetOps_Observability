@@ -68,7 +68,6 @@ func ComputeTimeMetrics(lc Lifecycle, version string, now time.Time) []TimeMetri
 			m.BlockedBy = "missing " + string(d.end)
 			s := start.At
 			m.StartedAt = &s
-			m.StartSource = start.Source
 			out = append(out, m)
 			continue
 		}
@@ -86,7 +85,6 @@ func ComputeTimeMetrics(lc Lifecycle, version string, now time.Time) []TimeMetri
 		}
 		m.DurationMs = dur.Milliseconds()
 		m.IsInferred = start.Source == SrcInferred || end.Source == SrcInferred
-		m.StartSource, m.EndSource = start.Source, end.Source
 		m.Confidence = min(start.Confidence, end.Confidence)
 		out = append(out, m)
 	}
@@ -209,7 +207,7 @@ func DeriveCurrentBottleneck(lc Lifecycle, ctx DriverContext) (TimeLossDriver, s
 // an operator must never read a proxy as a measurement.
 func recoveredPrefix(rec EventStamp) string {
 	if rec.Source == SrcInferred {
-		return "No longer observed (case closed; recovery not measured)"
+		return "Recovered (engine: no further symptoms; window closed)"
 	}
 	return "Service recovered"
 }

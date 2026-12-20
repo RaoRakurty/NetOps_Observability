@@ -88,7 +88,12 @@ type Report struct {
 	// it never introduces a claim those sections don't already make.
 	AtAGlance AtAGlance `json:"at_a_glance"`
 
-	States ReportStates   `json:"states"`
+	States ReportStates `json:"states"`
+	// Claims: the canonical claim model (rca_claims.go, governance policies 2
+	// and 4) — fault, localization, mechanism, cause, observation, recovery,
+	// service and case, each with its basis, and the headline generated from
+	// them. C1 carries them beside States; C2 moves the wording onto them.
+	Claims Claims         `json:"claims"`
 	Times  rcaReportTimes `json:"times"`
 	Scope  rcaReportScope `json:"scope"`
 	// IssueContext: the resolved interpretation context (IssueContextResolver)
@@ -294,10 +299,7 @@ type ReportStates struct {
 	// Per-scope recovery assessments (RecoveryReconciler output).
 	RecoveryComponent RecoveryScopeState `json:"recovery_component"`
 	RecoveryService   RecoveryScopeState `json:"recovery_service"`
-	// RecoveryTraffic: real-traffic volume (an indicator, never service
-	// verification — RCA v3 R2d); state not_applicable when no flow took part.
-	RecoveryTraffic RecoveryScopeState `json:"recovery_traffic"`
-	Analysis        string             `json:"analysis"` // retained for API compat: observed | suspected | probable | confirmed | inconclusive
+	Analysis          string             `json:"analysis"` // retained for API compat: observed | suspected | probable | confirmed | inconclusive
 	// Dimensional analysis states (owner feedback: no single umbrella flag).
 	Symptom        string `json:"symptom"`          // observed | confirmed
 	FaultDomain    string `json:"fault_domain"`     // not_localized | suspected | probable | confirmed
@@ -306,7 +308,7 @@ type ReportStates struct {
 	Impact         string `json:"impact"`           // confirmed | detected | none_detected | not_observable | unknown
 	// §5 impact axes: a failed synthetic proves the SYNTHETIC transaction failed;
 	// real-user impact needs real-traffic evidence (flow collapse, LB/app errors).
-	ImpactSynthetic string `json:"impact_synthetic"` // confirmed (a check failed) | degraded | none_detected | not_observable
+	ImpactSynthetic string `json:"impact_synthetic"` // confirmed | none_detected | not_observable
 	// Real-user impact is observability-aware (P1.5): a flow-volume change is an
 	// INDICATOR, never confirmation; "none_detected" requires sufficient coverage.
 	ImpactRealUser string `json:"impact_real_user"` // confirmed | detected | indicator_detected | none_detected | not_observable
@@ -467,10 +469,8 @@ type rcaSignalSummary struct {
 }
 
 type rcaProbeSummary struct {
-	Observations     int      `json:"observations"` // the case's attached check results (anomalies, not every run)
-	Failed           int      `json:"failed"`       // results that failed outright (rcaProbeOutcome)
-	Degraded         int      `json:"degraded"`     // results that answered worse than usual
-	HTTPErrors       int      `json:"http_errors,omitempty"`
+	Observations     int      `json:"observations"`
+	Failed           int      `json:"failed"`
 	AffectedVantages []string `json:"affected_vantages,omitempty"`
 	FailureStages    []string `json:"failure_stages,omitempty"`
 	PeakLossPct      *float64 `json:"peak_loss_pct,omitempty"`
@@ -569,6 +569,9 @@ type rcaHypothesis struct {
 	Missing          []string `json:"missing,omitempty"`
 	ConfirmWhen      []string `json:"confirm_when,omitempty"`
 	Owner            string   `json:"owner,omitempty"`
+	// Evidence (RCA v3 E6): the signals behind Supporting / Contradicting, by id.
+	// Absent when the engine recorded none for this version — never "none".
+	Evidence *rcaHypothesisEvidence `json:"evidence,omitempty"`
 }
 
 // FaultLocalization (P1.3/P1.4): where the evidence converges — a seam,
@@ -997,6 +1000,9 @@ type ReportInput struct {
 	ID      string
 	Meta    map[string]any
 	Signals []map[string]any // AFTER mergeTimelineEvidence (attached/link_status stamped)
+	// Evidence: the version's corr_evidence rows as read (caller scope, owner
+	// clause). Only subject_kind=hypothesis rows are used, per hypothesis (E6).
+	Evidence []map[string]any
 	// LaterRecoveries: recoveries of this case's own entities seen after its window
 	// (LaterRecoveryQuery). LaterRecoveriesUnread: that read failed, so the report
 	// must not present its silence as "no recovery".
@@ -1071,8 +1077,7 @@ func BuildReport(in ReportInput) Report {
 		peakSevKind             string
 		sevCounts               = map[string]int{}
 		impactAnomalies         int
-		impactSynthetic         int // customer-path check results that FAILED
-		impactSynDegraded       int // … that were degraded (latency, partial loss)
+		impactSynthetic         int
 		impactRealUser          int
 		impactRealUserIndicator int
 		realUserLanesPresent    bool
@@ -1161,12 +1166,7 @@ func BuildReport(in ReportInput) Report {
 			impactRealUserIndicator++
 		case rcaIsSyntheticImpactKind(kind, probeScope):
 			impactAnomalies++
-			switch rcaProbeOutcome(kind, fmt.Sprintf("%v", sig["metric_name"]), asFloat(sig["value"])) {
-			case rcaProbeFailed:
-				impactSynthetic++
-			case rcaProbeDegraded:
-				impactSynDegraded++
-			}
+			impactSynthetic++
 		}
 		if rcaCloudChangeKinds[kind] {
 			changes = append(changes, decodeCloudChange(sig, true))
@@ -1237,13 +1237,9 @@ func BuildReport(in ReportInput) Report {
 	recovered := ra.At // zero unless the incident-level gate passed
 	recoveryState, recoveryBasis := "not_observed", "No recovery evidence was captured."
 	orderUnknown := ra.Component.State == "not_observed" && !ra.componentAt.IsZero() ||
-		ra.Service.State == "not_observed" && !ra.serviceAt.IsZero() ||
-		ra.Traffic.State == "not_observed" && !ra.trafficAt.IsZero()
+		ra.Service.State == "not_observed" && !ra.serviceAt.IsZero()
 	if orderUnknown {
 		recoveryBasis = ra.Component.Basis
-		if ra.Traffic.State == "not_observed" && !ra.trafficAt.IsZero() {
-			recoveryBasis = ra.Traffic.Basis
-		}
 		if !ra.serviceAt.IsZero() {
 			recoveryBasis = ra.Service.Basis
 		}
@@ -1254,7 +1250,7 @@ func BuildReport(in ReportInput) Report {
 		recoveryBasis = fmt.Sprintf("%s; last recovery evidence observed %s, at/after the final qualifying anomaly in every participating scope.",
 			CountNoun(len(recoveries), "recovery observation"), FmtUTC(ra.At))
 		if !ra.ServiceVerified() {
-			recoveryBasis += " " + ra.serviceNotVerified()
+			recoveryBasis += " " + serviceNotVerifiedNote
 		}
 	case ra.Service.State == "failed_validation":
 		recoveryState = "failed_validation"
@@ -1262,12 +1258,6 @@ func BuildReport(in ReportInput) Report {
 	case ra.Service.State == "partial":
 		recoveryState = "partial"
 		recoveryBasis = ra.Service.Basis
-	case ra.Traffic.State == "failed_validation":
-		recoveryState = "failed_validation"
-		recoveryBasis = ra.Traffic.Basis
-	case ra.Traffic.State == "partial":
-		recoveryState = "partial"
-		recoveryBasis = ra.Traffic.Basis
 	case ra.Component.State == "explicitly_confirmed":
 		recoveryState = "component_only"
 		recoveryBasis = ra.Component.Basis + " End-to-end service recovery is not confirmed."
@@ -1358,10 +1348,6 @@ func BuildReport(in ReportInput) Report {
 	switch {
 	case impactSynthetic > 0:
 		impactSyn = "confirmed"
-	case impactSynDegraded > 0:
-		// Measured, but the checks answered: latency or partial loss is a
-		// degradation, never "the configured checks failed" (RCA v3 R5).
-		impactSyn = "degraded"
 	case laneTotal["active_probe"] > 0 && laneAnomalous["active_probe"] == 0 &&
 		coverageImpactEligible(coverage, "active_probe"):
 		impactSyn = "none_detected"
@@ -1399,7 +1385,7 @@ func BuildReport(in ReportInput) Report {
 	switch {
 	case impactRU == "confirmed":
 		impact = "confirmed"
-	case impactSyn == "confirmed" || impactSyn == "degraded" || impactRU == "detected":
+	case impactSyn == "confirmed" || impactRU == "detected":
 		impact = "detected"
 	case impactRU == "indicator_detected":
 		impact = "indicator_detected"
@@ -1712,6 +1698,7 @@ func BuildReport(in ReportInput) Report {
 
 	// ---- hypotheses --------------------------------------------------------------------
 	hyps := buildHypothesesView(hb, kindCounts, kindObservers)
+	attachHypothesisEvidence(hyps, in.Evidence, in.Signals, fmt.Sprintf("%v", in.Meta["tenant_id"]))
 
 	// ---- fault localization vs root cause (P1.3/P1.4, audit D2) -------------------
 	// The seam/locus the evidence converges on is the FAULT LOCALIZATION DOMAIN.
@@ -1823,10 +1810,17 @@ func BuildReport(in ReportInput) Report {
 	case analysis == "confirmed" || analysis == "suspected" || analysis == "probable":
 		rootState = "under_investigation"
 	}
+	// The canonical claims: the same verdict rule ClaimsFromMeta applies to
+	// the object row, completed with this report's evidence.
+	claims := verdictClaims(hb, verdict)
+	claims.Case = caseClaim(state)
+	claims.Observation = observationClaim(claims.Case.State)
+	claims = finishClaims(claims, claimInputs{loc: loc, rootIdentified: rootState == "confirmed",
+		topIsSymptom: topIsSymptom, ra: ra, recoveryState: recoveryState})
 	ownership := buildOwnership(analysis, loc.Localized, ictx.ServiceClassification, hb, sigSummary, kindCounts)
 
 	// ---- decision (policy-driven) ---------------------------------------------------------------
-	decision := buildDecision(analysis, incident, recoveryState, impact, monitoring, FmtUTC(in.Now), in.Policy, in.PolicyConfigured, monitorWindow, !pair.Refutes(), serviceNotVerifiedText(ra))
+	decision := buildDecision(analysis, incident, recoveryState, impact, monitoring, FmtUTC(in.Now), in.Policy, in.PolicyConfigured, monitorWindow, !pair.Refutes(), ra.ServiceVerified())
 	decision.TicketRecommended = ticketRecommended
 	decision.TicketRecommendReason = ticketRecReason
 	if isMerged {
@@ -1865,7 +1859,7 @@ func BuildReport(in ReportInput) Report {
 		Analysis: analysis, Incident: incident, Hyp: hb, Signals: sigSummary,
 		Decision: decision, Ownership: ownership, Ctx: ictx,
 		LaneAnomalous: laneAnomalous, KindCounts: kindCounts,
-		Residual: ra.ResidualAfterComponent, ServiceScope: ra.servicePresent, ResidualScope: ra.residualScope(), Validation: validation,
+		Residual: ra.ResidualAfterComponent, ServiceScope: ra.servicePresent, Validation: validation,
 		Merge: merge,
 	})
 
@@ -1873,6 +1867,7 @@ func BuildReport(in ReportInput) Report {
 	noc := buildNocQuickRead(incident, recoveryState, analysis, impact, impactSyn, impactRU, ticketState, monitoring, times, scope, sigSummary, coverage, ownership, actions, ra, merge)
 
 	rep := Report{
+		Claims:        claims,
 		ReportID:      "rr-" + strings.ReplaceAll(in.ID, "-", "")[:12] + fmt.Sprintf("-v%d", version),
 		CorrelationID: in.ID,
 		DisplayID:     noclabel.ProblemDisplayID(in.ID),
@@ -1885,7 +1880,7 @@ func BuildReport(in ReportInput) Report {
 		Merge:         merge,
 		States: ReportStates{
 			Incident: incident, Lifecycle: incident, Recovery: recoveryState, RecoveryBasis: recoveryBasis,
-			RecoveryComponent: ra.Component, RecoveryService: ra.Service, RecoveryTraffic: ra.Traffic,
+			RecoveryComponent: ra.Component, RecoveryService: ra.Service,
 			Analysis: analysis,
 			Symptom:  symptom, FaultDomain: faultDomain, Mechanism: mechanism, RootCauseState: rootState,
 			Impact:          impact,
