@@ -191,3 +191,62 @@ func TestIncidentStormDedup(t *testing.T) {
 		t.Errorf("active incidents for dedup key = %d, want 1", active)
 	}
 }
+
+// The priority evaluator's listing filter on real Postgres: active, alert-born
+// incidents of the named rules only (source_id = ANY of a text array), across
+// tenants at the cross scope, never another tenant's at a tenant scope.
+func TestIncidentSourceFilterOnPostgres(t *testing.T) {
+	adminDSN := os.Getenv("DATABASE_URL_TEST")
+	if adminDSN == "" {
+		t.Skip("set DATABASE_URL_TEST to run the Postgres incident test")
+	}
+	ctx := context.Background()
+	ps, err := platformdb.NewPGStore(ctx, provisionAppRole(ctx, t, adminDSN))
+	if err != nil {
+		t.Fatalf("newPgStore: %v", err)
+	}
+	defer ps.DB().Close()
+	store := incident.NewPGStore(ps.DB())
+	mk := func(tenant, srcType, rule, key string) Incident {
+		t.Helper()
+		inc, _, err := store.Ingest(ctx, IncidentInput{TenantID: tenant, Title: rule, Severity: "high",
+			SourceType: srcType, SourceID: rule, DedupKey: "prio-filter:" + key, Actor: "test", DeviceID: "dev-" + key})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return inc
+	}
+	a := mk("prio-a", "alert", "DeviceUnreachable", "a1")
+	b := mk("prio-b", "alert", "SiteCollectionLost", "b1")
+	mk("prio-a", "alert", "HighCPU", "a2")
+	mk("prio-a", "manual", "DeviceUnreachable", "a3")
+	done := mk("prio-a", "alert", "DeviceUnreachable", "a4")
+	if _, err := store.Transition(ctx, "prio-a", false, done.ID, incident.StatusResolved, "test", ""); err != nil {
+		t.Fatal(err)
+	}
+	q := IncidentQuery{SourceType: "alert", SourceIDs: []string{"DeviceUnreachable", "SiteCollectionLost"}, Active: true, Limit: 500}
+	ids := func(tenant string, cross bool) map[string]bool {
+		t.Helper()
+		rows, err := store.List(ctx, tenant, cross, q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := map[string]bool{}
+		for _, r := range rows {
+			if len(r.DedupKey) > 12 && r.DedupKey[:12] == "prio-filter:" {
+				out[r.ID] = true
+			}
+		}
+		return out
+	}
+	all := ids("", true)
+	if len(all) != 2 || !all[a.ID] || !all[b.ID] {
+		t.Fatalf("cross listing %v, want exactly the two active alert incidents of the named rules", all)
+	}
+	if own := ids("prio-a", false); len(own) != 1 || !own[a.ID] {
+		t.Fatalf("RLS: tenant prio-a listed %v", own)
+	}
+	if n, err := store.Count(ctx, "", true, q); err != nil || n < 2 {
+		t.Fatalf("count under the same filter: %d %v", n, err)
+	}
+}

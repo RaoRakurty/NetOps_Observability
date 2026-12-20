@@ -15,6 +15,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"log"
 	"net"
@@ -729,8 +730,9 @@ type server struct {
 	siteCollect *sitecollect.Publisher
 	// priorityEval sets each open case's automatic priority every minute
 	// (tracker 551 step 3, internal/priorityeval). Nil when it could not be built.
-	priorityEval  *priorityeval.Evaluator
-	priorityCases *priorityeval.Cases // its case source (fact-read counters)
+	priorityEval *priorityeval.Evaluator
+	// priorityMetrics are its sources' counters (fact reads, listings).
+	priorityMetrics []func(io.Writer) error
 	// devIdentityMetrics: netops_tenant_registry_* — the controller-derived
 	// registry rows of tracker 371 and the export ticks held back.
 	devIdentityMetrics *devidentity.Metrics
@@ -2057,7 +2059,7 @@ func newServer() *server {
 	srv.siteCollect = sitecollect.New(srv.siteMemberships, nil)
 	// Tracker 551 step 3: the automatic case priority. The rows it writes are not
 	// shown or sent anywhere yet.
-	srv.priorityEval, srv.priorityCases = srv.newPriorityEvaluator()
+	srv.priorityEval, srv.priorityMetrics = srv.newPriorityEvaluator()
 	// Alert summaries name a device by its hostname, never its internal id.
 	engine.DeviceNames = srv.alertDeviceNames
 	if st, err := alerts.NewNotifyStateStore(envOr("ALERT_NOTIFY_STATE_FILE", "/data/alert_notify_state.json")); err != nil {
@@ -2494,9 +2496,10 @@ func newPriorityStore() (prioritystore.Store, error) {
 	return prioritystore.NewKVStore(prioritystore.KV{Load: platformdb.Load, Save: platformdb.Save, Key: "case_priority.json"})
 }
 
-// newPriorityEvaluator builds the case-priority evaluator over the open cases.
-// ClickHouse not configured, or a store that cannot be built: nil, logged.
-func (s *server) newPriorityEvaluator() (*priorityeval.Evaluator, *priorityeval.Cases) {
+// newPriorityEvaluator builds the case-priority evaluator over the open cases
+// and, on the Postgres backend, the active alert-born incidents. ClickHouse not
+// configured, or a store that cannot be built: nil, logged.
+func (s *server) newPriorityEvaluator() (*priorityeval.Evaluator, []func(io.Writer) error) {
 	if envOr("CLICKHOUSE_URL", "") == "" {
 		return nil, nil
 	}
@@ -2510,12 +2513,29 @@ func (s *server) newPriorityEvaluator() (*priorityeval.Evaluator, *priorityeval.
 		logWarn("priority", "case priority source not built — no automatic priority", map[string]any{"error": err.Error()})
 		return nil, nil
 	}
-	ev, err := priorityeval.New(cases, cases, st, priorityeval.Config{RulesRev: casepriority.RulesRev})
+	byKind := map[string]priorityeval.Source{prioritystore.KindCase: cases}
+	metrics := []func(io.Writer) error{cases.WriteMetrics}
+	if s.incidents != nil {
+		incs, err := priorityeval.NewIncidents(s.priorityIncidentReads(), 0)
+		if err != nil {
+			logWarn("priority", "incident priority source not built — cases only", map[string]any{"error": err.Error()})
+		} else {
+			byKind[prioritystore.KindIncident] = incs
+			metrics = append(metrics, incs.WriteMetrics)
+		}
+	}
+	src, err := priorityeval.NewSources(byKind)
+	if err != nil {
+		logWarn("priority", "case priority sources not built — no automatic priority", map[string]any{"error": err.Error()})
+		return nil, nil
+	}
+	metrics = append(metrics, src.WriteMetrics)
+	ev, err := priorityeval.New(src, src, st, priorityeval.Config{RulesRev: casepriority.RulesRev})
 	if err != nil {
 		logWarn("priority", "case priority evaluator not built — no automatic priority", map[string]any{"error": err.Error()})
 		return nil, nil
 	}
-	return ev, cases
+	return ev, metrics
 }
 
 // newTicketingStore picks the backend: an RLS-scoped pg repository under
@@ -5408,8 +5428,10 @@ func (s *server) handlePromMetrics(w http.ResponseWriter, r *http.Request) {
 		if err := s.priorityEval.WriteMetrics(w); err != nil {
 			logWarn("priority", "case priority metrics not written", map[string]any{"error": err.Error()})
 		}
-		if err := s.priorityCases.WriteMetrics(w); err != nil {
-			logWarn("priority", "case priority fact metrics not written", map[string]any{"error": err.Error()})
+		for _, write := range s.priorityMetrics {
+			if err := write(w); err != nil {
+				logWarn("priority", "case priority source metrics not written", map[string]any{"error": err.Error()})
+			}
 		}
 	}
 	if s.nms != nil {
