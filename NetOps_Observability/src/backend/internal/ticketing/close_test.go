@@ -228,7 +228,8 @@ func TestDecideCloseAction(t *testing.T) {
 		{"resolved by a person", func() Link { l := live; l.Status = "resolved"; return l }(), closedAt("t_a", closeT0), settled, "", CloseReasonNotLive},
 		{"never filed (pending)", func() Link { l := live; l.Status = "pending"; return l }(), closedAt("t_a", closeT0), settled, "", CloseReasonNotLive},
 		{"no ticket id", func() Link { l := live; l.SysID = ""; return l }(), closedAt("t_a", closeT0), settled, "", CloseReasonNotLive},
-		{"pagerduty → resolve", func() Link { l := live; l.ExternalSystem = "pagerduty"; return l }(), closedAt("t_a", closeT0), settled, ActionResolve, CloseReasonClosed},
+		{"pagerduty → nothing: a quiet object is not a recovered one", func() Link { l := live; l.ExternalSystem = "pagerduty"; return l }(), closedAt("t_a", closeT0), settled, "", CloseReasonRecoveryNotVerified},
+		{"pagerduty settling → still settling", func() Link { l := live; l.ExternalSystem = "pagerduty"; return l }(), closedAt("t_a", closeT0), settled.Add(-time.Second), "", CloseReasonSettling},
 		{"global link, platform row", Link{TenantID: "global", CorrObjectID: corrA, ExternalSystem: "jira", SysID: "1", Status: "updated"}, closedAt("", closeT0), settled, ActionCloseNote, CloseReasonClosed},
 	}
 	for _, c := range cases {
@@ -238,7 +239,7 @@ func TestDecideCloseAction(t *testing.T) {
 		}
 	}
 	for sys, want := range map[string]string{"servicenow": ActionCloseNote, "jira": ActionCloseNote, "slack": ActionCloseNote,
-		"teams": ActionCloseNote, "pagerduty": ActionResolve, "": ActionCloseNote} {
+		"teams": ActionCloseNote, "pagerduty": "", "": ActionCloseNote} {
 		if got := CloseActionFor(sys); got != want {
 			t.Errorf("CloseActionFor(%q) = %q, want %q", sys, got, want)
 		}
@@ -246,11 +247,17 @@ func TestDecideCloseAction(t *testing.T) {
 }
 
 func TestCloseNoteText(t *testing.T) {
-	n := CloseNote{ClearedAt: closeT0, EvidenceURL: "https://c.example/app/correlations/x"}
-	if got := n.Text(); got != "Root cause cleared at 2026-12-01 10:00 UTC; Correlix evidence: https://c.example/app/correlations/x" {
+	n := CloseNote{ClosedAt: closeT0, EvidenceURL: "https://c.example/app/correlations/x"}
+	if got := n.Text(); got != "No longer observed: Correlix closed this case at 2026-12-01 10:00 UTC because its evidence went quiet. Recovery was not verified, so this is not a resolution; Correlix evidence: https://c.example/app/correlations/x" {
 		t.Fatalf("note = %q", got)
 	}
-	if got := (CloseNote{}).Text(); !strings.HasPrefix(got, "Root cause cleared at an unrecorded time") || strings.Contains(got, "evidence") {
+	// Policy 1: the note never claims the fault cleared or recovered.
+	for _, bad := range []string{"cleared", "Cleared", "recovered", "resolved", "restored"} {
+		if strings.Contains(n.Text(), bad) {
+			t.Errorf("note claims recovery (%q): %q", bad, n.Text())
+		}
+	}
+	if got := (CloseNote{}).Text(); !strings.HasPrefix(got, "No longer observed: Correlix closed this case at an unrecorded time") || strings.Contains(got, "evidence:") {
 		t.Fatalf("empty note = %q", got)
 	}
 }
@@ -283,7 +290,7 @@ func TestCloseLifecycleServiceNowNotesOnceAndNeverResolves(t *testing.T) {
 		t.Fatalf("servicenow calls: notes=%d resolves=%d updates=%d creates=%d, want exactly one note",
 			len(sn.notes), sn.resolves, sn.updates, sn.creates)
 	}
-	want := "Root cause cleared at 2026-12-01 10:00 UTC; Correlix evidence: https://correlix.example/app/correlations/" + corrA
+	want := "No longer observed: Correlix closed this case at 2026-12-01 10:00 UTC because its evidence went quiet. Recovery was not verified, so this is not a resolution; Correlix evidence: https://correlix.example/app/correlations/" + corrA
 	if sn.notes[0] != want {
 		t.Fatalf("note = %q\nwant  %q", sn.notes[0], want)
 	}
@@ -317,8 +324,8 @@ func TestCloseLifecycleEveryDestination(t *testing.T) {
 	}
 	r.states.set(corrA, closedAt("t_a", closeT0))
 	now := closeT0.Add(DefaultCloseSettle)
-	if n := r.sweep(now); n != len(TicketSystems) {
-		t.Fatalf("enqueued %d, want one per destination (%d)", n, len(TicketSystems))
+	if n := r.sweep(now); n != len(TicketSystems)-1 {
+		t.Fatalf("enqueued %d, want one per note-carrying destination (%d)", n, len(TicketSystems)-1)
 	}
 	r.drain(now)
 	for _, sys := range []string{"servicenow", "jira", "slack", "teams"} {
@@ -330,12 +337,17 @@ func TestCloseLifecycleEveryDestination(t *testing.T) {
 			t.Errorf("%s link = %q, want cleared", sys, st)
 		}
 	}
+	// Policy 1 (2026-12-20): a quiet object never resolves a page. The page
+	// stays open and the link stays live; the hold is counted.
 	pd := r.adapters["pagerduty"]
-	if pd.resolves != 1 || len(pd.notes) != 0 {
-		t.Fatalf("pagerduty: resolves=%d notes=%d, want exactly one resolve", pd.resolves, len(pd.notes))
+	if pd.resolves != 0 || len(pd.notes) != 0 {
+		t.Fatalf("pagerduty: resolves=%d notes=%d, want nothing", pd.resolves, len(pd.notes))
 	}
-	if st := r.linkStatus("t_a", corrA, "pagerduty"); st != "resolved" {
-		t.Fatalf("pagerduty link = %q, want resolved", st)
+	if st := r.linkStatus("t_a", corrA, "pagerduty"); st != "open" {
+		t.Fatalf("pagerduty link = %q, want still open", st)
+	}
+	if r.counters.RecoveryNotVerified.Load() == 0 {
+		t.Fatal("the held page was not counted")
 	}
 	if n := r.sweep(now.Add(time.Hour)); n != 0 {
 		t.Fatalf("a later sweep enqueued %d", n)
@@ -362,8 +374,8 @@ func TestCloseFlapSendsNothing(t *testing.T) {
 	if n := r.sweep(reclosed.Add(DefaultCloseSettle - time.Second)); n != 0 {
 		t.Fatalf("re-close inside its own window enqueued %d", n)
 	}
-	if n := r.sweep(reclosed.Add(DefaultCloseSettle)); n != 2 {
-		t.Fatalf("re-close settled: enqueued %d, want 2", n)
+	if n := r.sweep(reclosed.Add(DefaultCloseSettle)); n != 1 {
+		t.Fatalf("re-close settled: enqueued %d, want 1 (the note; the page is never resolved)", n)
 	}
 }
 
@@ -530,7 +542,7 @@ func TestCloseNoteReplayIsANoop(t *testing.T) {
 		r := newCloseRig(t)
 		r.link("t_a", corrA, "servicenow", status)
 		l, _, _ := r.store.GetLink(context.Background(), "t_a", false, corrA, "servicenow")
-		if _, err := EnqueueClose(context.Background(), r.store, l, ActionCloseNote, CloseNote{ClearedAt: closeT0}); err != nil {
+		if _, err := EnqueueClose(context.Background(), r.store, l, ActionCloseNote, CloseNote{ClosedAt: closeT0}); err != nil {
 			t.Fatal(err)
 		}
 		r.drain(closeT0)
@@ -715,7 +727,7 @@ func TestCloseChatDestinationsPostOneClearedFollowUp(t *testing.T) {
 		if err := st.PutLink(ctx, l); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := EnqueueClose(ctx, st, l, ActionCloseNote, CloseNote{ClearedAt: closeT0, EvidenceURL: evid, ProblemID: "P-AAAAAA"}); err != nil {
+		if _, err := EnqueueClose(ctx, st, l, ActionCloseNote, CloseNote{ClosedAt: closeT0, EvidenceURL: evid, ProblemID: "P-AAAAAA"}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -731,7 +743,7 @@ func TestCloseChatDestinationsPostOneClearedFollowUp(t *testing.T) {
 		t.Fatalf("slack posts = %d, want exactly one follow-up", len(sb))
 	}
 	text := asString(sb[0]["text"])
-	for _, want := range []string{"Cleared", "P-AAAAAA", "Root cause cleared at 2026-12-01 10:00 UTC", evid} {
+	for _, want := range []string{"No longer observed", "P-AAAAAA", "Correlix closed this case at 2026-12-01 10:00 UTC", "Recovery was not verified", evid} {
 		if !strings.Contains(text, want) {
 			t.Errorf("slack follow-up %q lacks %q", text, want)
 		}
@@ -745,9 +757,21 @@ func TestCloseChatDestinationsPostOneClearedFollowUp(t *testing.T) {
 	if len(tb) != 1 {
 		t.Fatalf("teams posts = %d, want exactly one follow-up", len(tb))
 	}
-	for _, want := range []string{"Cleared", "P-AAAAAA", "Root cause cleared at 2026-12-01 10:00 UTC", evid} {
+	for _, want := range []string{"No longer observed", "P-AAAAAA", "Correlix closed this case at 2026-12-01 10:00 UTC", "Recovery was not verified", evid} {
 		if !strings.Contains(tb[0], want) {
 			t.Errorf("teams card lacks %q: %s", want, tb[0])
+		}
+	}
+	// The title is not painted green: green reads as "recovered" (policy 1).
+	if !strings.Contains(tb[0], `"color":"warning"`) {
+		t.Errorf("teams follow-up must use the warning accent: %s", tb[0])
+	}
+	// Policy 1: neither post may say the problem cleared, resolved or recovered.
+	for name, body := range map[string]string{"slack": text, "teams": tb[0]} {
+		for _, bad := range []string{"Cleared", "cleared", "Resolved", "recovered", ":white_check_mark:"} {
+			if strings.Contains(body, bad) {
+				t.Errorf("%s follow-up claims recovery (%q): %s", name, bad, body)
+			}
 		}
 	}
 	for _, sys := range []string{"slack", "teams"} {
@@ -761,7 +785,7 @@ func TestCloseChatDestinationsPostOneClearedFollowUp(t *testing.T) {
 	if err := st.PutLink(ctx, l); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := EnqueueClose(ctx, st, l, ActionCloseNote, CloseNote{ClearedAt: closeT0}); err != nil {
+	if _, err := EnqueueClose(ctx, st, l, ActionCloseNote, CloseNote{ClosedAt: closeT0}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := w.Tick(ctx, time.Now().UTC()); err != nil {

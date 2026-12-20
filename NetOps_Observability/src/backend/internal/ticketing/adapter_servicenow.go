@@ -181,6 +181,11 @@ func (a *ServiceNowAdapter) UpdateIncident(ctx context.Context, cfg SystemConfig
 		return fmt.Errorf("servicenow: update requires sys_id")
 	}
 	body := snowIncidentFields(cfg, p)
+	// Business impact is set once, at creation; after that it belongs to the
+	// people working the ticket (governance policy 3). An update never sends it,
+	// so Correlix neither overwrites a person's priority nor silently re-ranks a
+	// ticket. Urgency is technical and still follows the evidence.
+	delete(body, "impact")
 	body["work_notes"] = snowWorkNote("RCA verdict updated", p)
 	_, _, err := a.do(ctx, cfg, http.MethodPatch,
 		"/api/now/table/incident/"+url.PathEscape(ref.SysID)+"?sysparm_input_display_value=true", body)
@@ -438,6 +443,9 @@ func snowDescription(p Payload) string {
 	fmt.Fprintf(&b, "Correlix Problem: %s\n\n", noclabel.ProblemDisplayID(p.CorrObjectID))
 	fmt.Fprintf(&b, "%s\n\n", p.Summary)
 	fmt.Fprintf(&b, "Verdict: %s (confidence %.0f%%)\n", p.Verdict, p.Confidence*100)
+	if p.PriorityBasis != "" {
+		fmt.Fprintf(&b, "Priority basis: %s\n", p.PriorityBasis)
+	}
 	if p.AffectedScope != "" {
 		fmt.Fprintf(&b, "Affected: %s\n", p.AffectedScope)
 	}

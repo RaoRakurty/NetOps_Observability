@@ -88,7 +88,12 @@ type Report struct {
 	// it never introduces a claim those sections don't already make.
 	AtAGlance AtAGlance `json:"at_a_glance"`
 
-	States ReportStates   `json:"states"`
+	States ReportStates `json:"states"`
+	// Claims: the canonical claim model (rca_claims.go, governance policies 2
+	// and 4) — fault, localization, mechanism, cause, observation, recovery,
+	// service and case, each with its basis, and the headline generated from
+	// them. C1 carries them beside States; C2 moves the wording onto them.
+	Claims Claims         `json:"claims"`
 	Times  rcaReportTimes `json:"times"`
 	Scope  rcaReportScope `json:"scope"`
 	// IssueContext: the resolved interpretation context (IssueContextResolver)
@@ -564,6 +569,9 @@ type rcaHypothesis struct {
 	Missing          []string `json:"missing,omitempty"`
 	ConfirmWhen      []string `json:"confirm_when,omitempty"`
 	Owner            string   `json:"owner,omitempty"`
+	// Evidence (RCA v3 E6): the signals behind Supporting / Contradicting, by id.
+	// Absent when the engine recorded none for this version — never "none".
+	Evidence *rcaHypothesisEvidence `json:"evidence,omitempty"`
 }
 
 // FaultLocalization (P1.3/P1.4): where the evidence converges — a seam,
@@ -992,6 +1000,9 @@ type ReportInput struct {
 	ID      string
 	Meta    map[string]any
 	Signals []map[string]any // AFTER mergeTimelineEvidence (attached/link_status stamped)
+	// Evidence: the version's corr_evidence rows as read (caller scope, owner
+	// clause). Only subject_kind=hypothesis rows are used, per hypothesis (E6).
+	Evidence []map[string]any
 	// LaterRecoveries: recoveries of this case's own entities seen after its window
 	// (LaterRecoveryQuery). LaterRecoveriesUnread: that read failed, so the report
 	// must not present its silence as "no recovery".
@@ -1687,6 +1698,7 @@ func BuildReport(in ReportInput) Report {
 
 	// ---- hypotheses --------------------------------------------------------------------
 	hyps := buildHypothesesView(hb, kindCounts, kindObservers)
+	attachHypothesisEvidence(hyps, in.Evidence, in.Signals, fmt.Sprintf("%v", in.Meta["tenant_id"]))
 
 	// ---- fault localization vs root cause (P1.3/P1.4, audit D2) -------------------
 	// The seam/locus the evidence converges on is the FAULT LOCALIZATION DOMAIN.
@@ -1798,6 +1810,13 @@ func BuildReport(in ReportInput) Report {
 	case analysis == "confirmed" || analysis == "suspected" || analysis == "probable":
 		rootState = "under_investigation"
 	}
+	// The canonical claims: the same verdict rule ClaimsFromMeta applies to
+	// the object row, completed with this report's evidence.
+	claims := verdictClaims(hb, verdict)
+	claims.Case = caseClaim(state)
+	claims.Observation = observationClaim(claims.Case.State)
+	claims = finishClaims(claims, claimInputs{loc: loc, rootIdentified: rootState == "confirmed",
+		topIsSymptom: topIsSymptom, ra: ra, recoveryState: recoveryState})
 	ownership := buildOwnership(analysis, loc.Localized, ictx.ServiceClassification, hb, sigSummary, kindCounts)
 
 	// ---- decision (policy-driven) ---------------------------------------------------------------
@@ -1848,6 +1867,7 @@ func BuildReport(in ReportInput) Report {
 	noc := buildNocQuickRead(incident, recoveryState, analysis, impact, impactSyn, impactRU, ticketState, monitoring, times, scope, sigSummary, coverage, ownership, actions, ra, merge)
 
 	rep := Report{
+		Claims:        claims,
 		ReportID:      "rr-" + strings.ReplaceAll(in.ID, "-", "")[:12] + fmt.Sprintf("-v%d", version),
 		CorrelationID: in.ID,
 		DisplayID:     noclabel.ProblemDisplayID(in.ID),
