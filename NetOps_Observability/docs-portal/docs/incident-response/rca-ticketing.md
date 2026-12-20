@@ -95,8 +95,8 @@ object yet.**
 
 With one or more, each destination row carries a state pill, the ticket number
 as a deep link, the destination system, and the last sync time. Link status
-values are `pending`, `open`, `updated`, `cleared` (the close note went out;
-the ticket is still open for a person to close), `resolved`, `closed` and
+values are `pending`, `open`, `updated`, `cleared` (the "no longer observed" note went
+out; the ticket is still open for a person to close), `resolved`, `closed` and
 `failed`.
 
 Actions require `infrastructure:write`:
@@ -134,14 +134,22 @@ The correlation engine closes a root cause after its evidence has been quiet
 for 15 minutes; a cause that comes back inside that time keeps the same root
 cause open. Correlix then waits another 15 minutes (`RCA_TICKETING_CLOSE_SETTLE`,
 default `15m`) and checks that the root cause is still closed before it does
-anything. Then each filed ticket gets exactly one close action:
+anything.
+
+A root cause that went quiet has **not** recovered. Silence, a telemetry gap
+or the end of the correlation window says only that Correlix stopped seeing
+the problem, so Correlix never treats a closed root cause as resolved:
 
 | Destination | What Correlix does | Who closes the ticket |
 |---|---|---|
-| ServiceNow | Adds one work note: `Root cause cleared at <time>; Correlix evidence: <link>`. | A person, with a resolution code. |
+| ServiceNow | Adds one work note: `No longer observed: Correlix closed this case at <time> because its evidence went quiet. Recovery was not verified, so this is not a resolution; Correlix evidence: <link>`. | A person, with a resolution code. |
 | Jira | Adds the same text as one comment. It never moves the issue to Done. | A person. |
-| PagerDuty | Sends `resolve` on the same routing key and deduplication key. | Correlix. |
-| Slack, Microsoft Teams | Posts one **Cleared** follow-up that names the original problem by its Problem ID and links the evidence. A webhook cannot reply in a thread, so it is a follow-up, not a new alert. | Not applicable. |
+| PagerDuty | Nothing. The page stays open: a quiet root cause never resolves a page. | The on-call engineer, in PagerDuty. |
+| Slack, Microsoft Teams | Posts one **No longer observed** follow-up that names the original problem by its Problem ID, says recovery was not verified and links the evidence. A webhook cannot reply in a thread, so it is a follow-up, not a new alert. | Not applicable. |
+
+Correlix resolves a page itself only when recovery was validated (a later
+release adds that check), and any resolve that does not carry such a basis
+is refused and recorded under **Deliveries**.
 
 The rules behind it:
 

@@ -174,6 +174,30 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
   topology.InferOverlay's peer vote already resolves each device's own site
   (conflicts → unknown). Verified against the lab edges' configured site-ids.
 
+- **fix(ticketing): a closed object never resolves a page; the close note says
+  "no longer observed", never "cleared" (owner governance policy 1).**
+  `CloseActionFor("pagerduty")` is now `""`; `DecideCloseAction` returns
+  `CloseReasonRecoveryNotVerified` (counted:
+  `netops_ticketing_close_recovery_not_verified_total`). `CloseNote.Text` and the
+  Slack/Teams follow-ups say the case closed because its evidence went quiet and
+  recovery was not verified (Teams accent warning, not good). The worker delivers
+  a `resolve` only with payload `resolution_basis` = `recovery_validated` |
+  `operator`; anything else, including resolves queued before the upgrade, is
+  audited `refused_recovery_not_verified` and never retried. Tests:
+  close_silence_policy_test.go (quiesce and cap eviction never resolve; six basis
+  cases) + close_test.go updates; 12 mutants killed. Tracker O11 rewritten.
+
+- **fix(rca): traffic volume is a recovery indicator, never service verification
+  (RCA v3 R2d).** `rcaEvidenceScope` gives `passive_flow` its own `traffic` scope
+  (was `service`) and puts self/lab/debug probes (`isDebugProbe`) in `component`.
+  `RecoveryAssessment.Traffic` / `states.recovery_traffic` takes part in the
+  incident gate but not in `ServiceVerified()`; a traffic fault is answered only
+  by traffic evidence; an end-to-end check covers a component's missing clear
+  only up to the check's own recovery. Residual wording, the P1 action, the NOC
+  "Traffic (indicator)" row and the HTML row speak of traffic, never of checks.
+  Snapshots: the two phase-1 JSON snapshots gain `recovery_traffic`
+  (`not_applicable`); no reviewed wording changed.
+
 - feat(correlation): RCA v3 E6 PR 1 — per-hypothesis evidence rows in `corr_evidence`
   (`subject_kind=hypothesis`, roles supports / contradicts / discriminates; no migration), behind
   the default-OFF output switch `CORR_HYPOTHESIS_EVIDENCE`. New `scoring.explain_template` (same

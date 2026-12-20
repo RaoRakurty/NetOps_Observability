@@ -3,17 +3,22 @@
 
 package ticketing
 
-// close.go — what happens to a filed ticket when its root cause closes
-// (owner decision O11, 2026-12-01: "notify everywhere, auto-resolve only
-// pages").
+// close.go — what happens to a filed ticket when its correlation object closes.
 //
-//   - ServiceNow, Jira: ONE final work note / comment ("Root cause cleared at
-//     <time>; Correlix evidence: <link>"). The ticket is never resolved or
-//     closed by Correlix: a person closes it with a resolution code.
-//   - PagerDuty: a `resolve` for the page (same dedup key as the trigger).
-//   - Slack, Microsoft Teams: one "cleared" follow-up naming the original
-//     problem. Incoming webhooks cannot thread or edit, so it is a follow-up
-//     message that carries the Problem ID of the original, never a new alert.
+// An object closes when its evidence goes QUIET (the 900 s quiesce window) or
+// when the engine's object cap evicts it. Neither is recovery (owner governance
+// policy 1, 2026-12-20, superseding the page half of O11): silence, telemetry
+// gaps and window expiry are never read as the fault having cleared.
+//
+//   - ServiceNow, Jira: ONE work note / comment saying the case is no longer
+//     observed and that recovery was NOT verified. The ticket is never
+//     resolved or closed by Correlix: a person closes it with a resolution code.
+//   - PagerDuty: NOTHING. A closed object never resolves a page; the page stays
+//     open until recovery is validated or a person resolves it. (The Events API
+//     carries no notes, so there is no honest message to send instead.)
+//   - Slack, Microsoft Teams: one "no longer observed" follow-up naming the
+//     original problem. Incoming webhooks cannot thread or edit, so it is a
+//     follow-up that carries the Problem ID of the original, never a new alert.
 //
 // WHEN. The engine closes an object after it went unseen for its quiesce
 // window (CORR_QUIESCE_S, 900 s): a cause that flaps inside that window keeps
@@ -56,8 +61,9 @@ const (
 )
 
 // LinkStatusCleared is the link state after the close note was delivered: the
-// root cause cleared and Correlix said so; the ticket itself stays open at the
-// destination until a person closes it.
+// object closed and Correlix said so — "no longer observed", never "recovered".
+// The stored token keeps its historical name; the ticket itself stays open at
+// the destination until a person closes it.
 const LinkStatusCleared = "cleared"
 
 // DefaultCloseSettle is how long an object must stay closed before its close
@@ -98,13 +104,17 @@ const (
 	CloseReasonNoCloseTime    = "close_time_unknown"
 	CloseReasonSettling       = "settling"
 	CloseReasonClosed         = "closed_and_settled"
+	// CloseReasonRecoveryNotVerified: closed and settled, but the destination
+	// would RESOLVE — and a quiet object is not a recovered one (policy 1).
+	CloseReasonRecoveryNotVerified = "closed_recovery_not_verified"
 )
 
-// CloseActionFor maps a destination to its close action: PagerDuty pages are
-// resolved, every other destination gets the one cleared note.
+// CloseActionFor maps a destination to its close action: every destination
+// that can carry a note gets the one "no longer observed" note; PagerDuty gets
+// nothing ("") — a closed object never resolves a page (policy 1).
 func CloseActionFor(system string) string {
 	if orDefaultStr(system, "servicenow") == "pagerduty" {
-		return ActionResolve
+		return ""
 	}
 	return ActionCloseNote
 }
@@ -144,23 +154,33 @@ func DecideCloseAction(l Link, st ObjectState, now time.Time, settle time.Durati
 	if now.Sub(st.ChangedAt) < settle {
 		return none(CloseReasonSettling)
 	}
-	return CloseDecision{Action: CloseActionFor(l.ExternalSystem), Reason: CloseReasonClosed}
+	action := CloseActionFor(l.ExternalSystem)
+	if action == "" {
+		return none(CloseReasonRecoveryNotVerified)
+	}
+	return CloseDecision{Action: action, Reason: CloseReasonClosed}
 }
 
 // CloseNote is what a close action says.
 type CloseNote struct {
-	ClearedAt   time.Time
+	// ClosedAt is when the object closed — when its evidence had gone quiet,
+	// not when anything recovered. (Outbox payload key "cleared_at", kept for
+	// rows already queued.)
+	ClosedAt    time.Time
 	EvidenceURL string
 	ProblemID   string // P-XXXXXX, so a follow-up names the original
 }
 
-// Text is the note: "Root cause cleared at <time>; Correlix evidence: <link>".
+// Text is the note: "No longer observed: Correlix closed this case at <time>
+// because its evidence went quiet. Recovery was not verified; ... evidence".
+// It never says "cleared" or "recovered": silence is not recovery (policy 1).
 func (n CloseNote) Text() string {
 	at := "an unrecorded time"
-	if !n.ClearedAt.IsZero() {
-		at = n.ClearedAt.UTC().Format("2006-01-02 15:04 UTC")
+	if !n.ClosedAt.IsZero() {
+		at = n.ClosedAt.UTC().Format("2006-01-02 15:04 UTC")
 	}
-	s := "Root cause cleared at " + at
+	s := "No longer observed: Correlix closed this case at " + at +
+		" because its evidence went quiet. Recovery was not verified, so this is not a resolution"
 	if u := strings.TrimSpace(n.EvidenceURL); u != "" {
 		s += "; Correlix evidence: " + u
 	}
@@ -171,8 +191,8 @@ func (n CloseNote) Text() string {
 // with closeNoteFrom).
 func (n CloseNote) payload(corrID string) map[string]any {
 	m := map[string]any{"corr_object_id": corrID, "note": n.Text(), "rca_url": n.EvidenceURL, "problem_id": n.ProblemID}
-	if !n.ClearedAt.IsZero() {
-		m["cleared_at"] = n.ClearedAt.UTC().Format(time.RFC3339)
+	if !n.ClosedAt.IsZero() {
+		m["cleared_at"] = n.ClosedAt.UTC().Format(time.RFC3339)
 	}
 	return m
 }
@@ -182,7 +202,7 @@ func closeNoteFrom(it OutboxItem) CloseNote {
 	n := CloseNote{}
 	if s, ok := it.Payload["cleared_at"].(string); ok {
 		if t, err := time.Parse(time.RFC3339, s); err == nil {
-			n.ClearedAt = t
+			n.ClosedAt = t
 		}
 	}
 	if s, ok := it.Payload["rca_url"].(string); ok {
@@ -238,6 +258,10 @@ type CloseCounters struct {
 	AlreadyTried   atomic.Int64 // closed + settled, but a close was already attempted (dead letter stays visible)
 	TenantMismatch atomic.Int64 // INVARIANT: an object row owned by another tenant than its link
 	Failures       atomic.Int64 // sweep passes or enqueues that failed
+	// RecoveryNotVerified: closed + settled links whose destination would have
+	// RESOLVED (PagerDuty) and so got nothing — counted per sweep, so it is a
+	// rate of held pages, not a number of them (policy 1).
+	RecoveryNotVerified atomic.Int64
 }
 
 // CloseSweeper drives close actions: a bounded page of live links per tick,
@@ -327,6 +351,8 @@ func (cs *CloseSweeper) Tick(ctx context.Context, now time.Time) (int, error) {
 		st := states[l.CorrObjectID]
 		dec := DecideCloseAction(l, st, now, cs.settle)
 		switch dec.Reason {
+		case CloseReasonRecoveryNotVerified:
+			cs.m.RecoveryNotVerified.Add(1)
 		case CloseReasonTenantMismatch:
 			cs.m.TenantMismatch.Add(1)
 			cs.warnf("INVARIANT VIOLATION: ticket link and correlation object owned by different tenants — close refused",
@@ -346,7 +372,7 @@ func (cs *CloseSweeper) Tick(ctx context.Context, now time.Time) (int, error) {
 			cs.m.AlreadyTried.Add(1)
 			continue
 		}
-		note := CloseNote{ClearedAt: st.ChangedAt, ProblemID: noclabel.ProblemDisplayID(l.CorrObjectID)}
+		note := CloseNote{ClosedAt: st.ChangedAt, ProblemID: noclabel.ProblemDisplayID(l.CorrObjectID)}
 		if cs.evidURL != nil {
 			note.EvidenceURL = cs.evidURL(l.CorrObjectID)
 		}

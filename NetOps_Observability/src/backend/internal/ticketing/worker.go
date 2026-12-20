@@ -235,6 +235,13 @@ func (w *Worker) dispatch(ctx context.Context, adapter Adapter, cfg SystemConfig
 		w.audit(ctx, it, "add_work_note", "ok", "", "")
 		return nil
 	case "resolve":
+		if !resolveAuthorized(it) {
+			// Policy 1 (2026-12-20): nothing resolves a page because an object
+			// went quiet. Every system "resolve" queued before this rule (the
+			// old close sweep) is refused here, audited, and never retried.
+			w.audit(ctx, it, "resolve", "refused_recovery_not_verified", link.Status, link.Status)
+			return nil
+		}
 		if linkFound && link.Status == "resolved" {
 			// Repeated RESOLVE: downstream is already closed — no-op.
 			w.audit(ctx, it, "resolve", "noop_duplicate", "resolved", "resolved")
@@ -255,8 +262,8 @@ func (w *Worker) dispatch(ctx context.Context, adapter Adapter, cfg SystemConfig
 	}
 }
 
-// doCloseNote delivers the one "root cause cleared" note (close.go): a work
-// note / comment on an ITSM ticket, a cleared follow-up on a chat destination.
+// doCloseNote delivers the one "no longer observed" note (close.go): a work
+// note / comment on an ITSM ticket, a follow-up on a chat destination.
 // It never changes the ticket's state at the destination. A link that is no
 // longer open (already cleared, or resolved/closed by a person) is an audited
 // no-op — the note is sent at most once per ticket.
@@ -604,4 +611,26 @@ func (w *Worker) retryAfter(ctx context.Context, it OutboxItem, now time.Time, a
 	it.Status = "retrying"
 	it.NextRetryAt = now.Add(after)
 	w.storeErr("FinishOutbox", it, w.store.FinishOutbox(ctx, it))
+}
+
+// ResolutionBasisKey is the outbox payload key a resolve must carry to be
+// delivered: what established that the incident may be resolved. Nothing that
+// only observed silence may set it (owner governance policy 1, 2026-12-20).
+const ResolutionBasisKey = "resolution_basis"
+
+// Resolution bases the worker accepts. Validated recovery is set by the
+// resolution gate; operator is an authorised, reasoned, audited manual resolve.
+const (
+	ResolutionBasisRecoveryValidated = "recovery_validated"
+	ResolutionBasisOperator          = "operator"
+)
+
+// resolveAuthorized reports whether a resolve outbox item carries an accepted
+// resolution basis. Default-closed: a missing or unknown basis is refused.
+func resolveAuthorized(it OutboxItem) bool {
+	switch it.Payload[ResolutionBasisKey] {
+	case ResolutionBasisRecoveryValidated, ResolutionBasisOperator:
+		return true
+	}
+	return false
 }
