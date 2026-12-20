@@ -140,7 +140,7 @@ func buildTicketPayload(view rcaPathView, facts ticketing.CorrFacts, policy tick
 		RCAURL:            rcaDeepLink(rcaBaseURL, view.CorrObjectID),
 		AssignmentGroup:   policy.AssignmentGroup,
 	}
-	p.Impact, p.Urgency = ticketImpactUrgency(policy, view.Verdict, facts.PeakSeverity)
+	p.Impact, p.Urgency, p.PriorityBasis = ticketImpactUrgency(policy, view.Verdict, facts.PeakSeverity)
 	p.EvidenceUsed = evidenceUsedLines(view.EvidenceSummary)
 	if p.Title == "" {
 		// Defensive: never ship a blank short description.
@@ -160,30 +160,43 @@ func buildTicketPayload(view rcaPathView, facts ticketing.CorrFacts, policy tick
 // ── helpers (pure) ───────────────────────────────────────────────────────────
 
 // ticketImpactUrgency derives the ServiceNow impact/urgency from the RCA
-// verdict + peak severity. The policy's per-verdict mapping wins when set
-// (the customer decides, including demoting); an unset (0) slot falls back to
-// the built-in escalation, which uses the policy defaults as the BASELINE and
-// only ever makes a ticket MORE severe (numerically lower). ServiceNow computes
-// Priority from its Impact×Urgency matrix, so with the 2/2 defaults:
+// verdict + peak severity, and says why (owner governance policy 3,
+// 2026-12-20: technical severity is not business priority).
 //
-//	confirmed + critical → 1/1 → P1 Critical
+// URGENCY is technical: a confirmed fault is urgent (the engine already did the
+// triage a human would do), so the automatic escalation raises it — urgent
+// technical alerts are never suppressed because impact is unknown.
+//
+// IMPACT is business: it rises only from measured customer impact or from this
+// policy's explicit per-verdict mapping (the customer decides). Correlix does
+// not measure customer impact at ticket time, so with no mapping the impact
+// stays at the policy default and an automatic P1 is never produced. ServiceNow
+// computes Priority from Impact×Urgency, so with the 2/2 defaults:
+//
+//	confirmed + critical → 2/1 → P2 High   (was 1/1 → P1 before policy 3)
 //	confirmed (other)    → 2/1 → P2 High
 //	suspected            → policy defaults (2/2 → P3 Moderate)
 //
-// A confirmed root cause filing at the same P3 as a tentative suspicion was the
-// 2026-07-11 operator complaint — the verdict was never consulted.
-func ticketImpactUrgency(p ticketing.IncidentPolicy, verdict, peakSeverity string) (int, int) {
+// The policy's explicit mapping still wins per slot, including demoting.
+func ticketImpactUrgency(p ticketing.IncidentPolicy, verdict, peakSeverity string) (int, int, string) {
+	const unmeasured = " Customer impact was not measured, so impact stays at this policy's default: Correlix never raises a ticket to P1 on its own."
 	if verdict != "confirmed" {
-		return p.DefaultImpact, p.DefaultUrgency
+		return p.DefaultImpact, p.DefaultUrgency, "Suspected fault: this policy's default impact and urgency."
 	}
+	impactSlot, urgencySlot, what := p.ImpactConfirmed, p.UrgencyConfirmed, "confirmed"
 	if peakSeverity == "crit" {
-		return orInt(p.ImpactConfirmedCritical, moreSevere(p.DefaultImpact, 1)),
-			orInt(p.UrgencyConfirmedCritical, moreSevere(p.DefaultUrgency, 1))
+		impactSlot, urgencySlot, what = p.ImpactConfirmedCritical, p.UrgencyConfirmedCritical, "confirmed and critical"
 	}
-	// A confirmed root cause is always urgent — the RCA engine has already done
-	// the triage a human would do before raising urgency.
-	return orInt(p.ImpactConfirmed, p.DefaultImpact),
-		orInt(p.UrgencyConfirmed, moreSevere(p.DefaultUrgency, 1))
+	impact := orInt(impactSlot, p.DefaultImpact)
+	urgency := orInt(urgencySlot, moreSevere(p.DefaultUrgency, 1))
+	basis := "Urgency high: the fault is " + what + "."
+	if urgencySlot > 0 {
+		basis = "Urgency from this policy's " + what + " mapping."
+	}
+	if impactSlot > 0 {
+		return impact, urgency, basis + " Impact from this policy's " + what + " mapping."
+	}
+	return impact, urgency, basis + unmeasured
 }
 
 // orInt returns v when set (>0), else the fallback.

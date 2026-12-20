@@ -581,7 +581,11 @@ func outboxNote(it OutboxItem) string {
 	return "Correlix RCA update"
 }
 
+// PayloadHash is the change-detection hash of a payload. PriorityBasis is
+// explanatory text derived from fields already hashed, so it is left out: the
+// field's arrival must not update every open ticket once.
 func PayloadHash(p Payload) string {
+	p.PriorityBasis = ""
 	b, _ := json.Marshal(p) // discard: marshalling an in-memory value cannot fail
 	sum := sha256.Sum256(b)
 	return hex.EncodeToString(sum[:])[:16]

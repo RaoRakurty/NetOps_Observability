@@ -193,6 +193,12 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
   close_silence_policy_test.go (quiesce and cap eviction never resolve; six basis
   cases) + close_test.go updates; 12 mutants killed. Tracker O11 rewritten.
 
+- fix(ticketing): no automatic P1 while customer impact is unknown (governance
+  policy 3). `ticketImpactUrgency` escalates urgency only; impact rises only from
+  the policy's explicit mapping. New `Payload.PriorityBasis` (SNOW description,
+  PD custom_details; excluded from `PayloadHash`); ServiceNow updates never send
+  `impact`. "customer-facing" wording on the affected-entity gate renamed.
+
 - **fix(rca): traffic volume is a recovery indicator, never service verification
   (RCA v3 R2d).** `rcaEvidenceScope` gives `passive_flow` its own `traffic` scope
   (was `service`) and puts self/lab/debug probes (`isDebugProbe`) in `component`.
