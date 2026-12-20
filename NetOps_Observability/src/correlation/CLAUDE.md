@@ -1095,6 +1095,19 @@ physical-degradation, spine-leaf-path-degradation, dx-optics-degrade, capwap-ins
 **Planes.** Decision plane (`corr_objects` + `corr_current`) first, then the Evidence
 plane (`corr_edges`, `corr_evidence`, `corr_signals_archive` slice) through a bounded
 priority queue (evidence_plane.py).
+- `corr_evidence` rows today: one per edge (`subject_kind=edge`) and one per fused app
+  identity (`app`). RCA v3 E6 (2026-12-20) adds `hypothesis` rows behind the OUTPUT switch
+  `CORR_HYPOTHESIS_EVIDENCE` (default OFF; not an EngineConfig field, so no hash or semver
+  moves): per hypothesis, the signal ids behind each satisfied clause (`supports`; a
+  `context` clause is labelled "context — not a witness"), each discriminator hit and
+  healthy verification (`contradicts`), and the discriminator hit again on the
+  `else_prefer` competitor (`discriminates`). Built at persist by
+  `hypothesis_evidence.py` re-running `scoring.explain_template` (same predicates as
+  `score_template`, parity pinned over the corpus) on the stored signals; ≤ 8 ids per
+  (hypothesis, clause, role), true count in the note; an unresolvable clause writes no row
+  and counts `corr_hypothesis_evidence_unresolved_total{role}`; never the nil UUID. Ids
+  never enter `HypothesisScore` (the rank memo would carry another window's). One insert,
+  token `…:hyp_evidence:0`, after the edge/app stream, which is unchanged.
 - `corr_current` = ReplacingMergeTree(created_at) (init.sql:497).
 - `corr_signals` TTL 30 d (init.sql:351); the others are profile-driven (default 90 d,
   `corr_retention.go`).
