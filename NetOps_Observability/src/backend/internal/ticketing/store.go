@@ -853,10 +853,11 @@ func (s *PGStore) AppendAudit(ctx context.Context, e AuditEntry) error {
 	return s.db.WithTenant(ctx, e.TenantID, false, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `
 INSERT INTO ticket_audit_log (tenant_id, id, corr_object_id, external_system, action, actor,
-    old_status, new_status, payload_hash, result, error)
-VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+    old_status, new_status, payload_hash, result, error, basis, reason)
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
 			normTenant(e.TenantID), e.ID, e.CorrObjectID, orDefault(e.ExternalSystem, "servicenow"),
-			e.Action, orDefault(e.Actor, "system"), e.OldStatus, e.NewStatus, e.PayloadHash, e.Result, e.Error)
+			e.Action, orDefault(e.Actor, "system"), e.OldStatus, e.NewStatus, e.PayloadHash, e.Result, e.Error,
+			auditBasis(e.Basis), boundReason(e.Reason))
 		return err
 	})
 }
@@ -991,12 +992,12 @@ func scanOutbox(rows pgx.Rows) (OutboxItem, error) {
 }
 
 const auditCols = `tenant_id, id, corr_object_id, external_system, action, actor, old_status, new_status,
-    payload_hash, result, error, at`
+    payload_hash, result, error, basis, reason, at`
 
 func scanAudit(rows pgx.Rows) (AuditEntry, error) {
 	var e AuditEntry
 	if err := rows.Scan(&e.TenantID, &e.ID, &e.CorrObjectID, &e.ExternalSystem, &e.Action, &e.Actor,
-		&e.OldStatus, &e.NewStatus, &e.PayloadHash, &e.Result, &e.Error, &e.At); err != nil {
+		&e.OldStatus, &e.NewStatus, &e.PayloadHash, &e.Result, &e.Error, &e.Basis, &e.Reason, &e.At); err != nil {
 		return e, err
 	}
 	return e, nil

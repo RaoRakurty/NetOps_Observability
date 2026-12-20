@@ -33,6 +33,7 @@ type closeAdapter struct {
 	name     string
 	notes    []string
 	resolves int
+	resolved []string // the note each resolve carried
 	updates  int
 	creates  int
 	noteErr  error
@@ -62,10 +63,11 @@ func (a *closeAdapter) AddWorkNote(_ context.Context, _ SystemConfig, _ Ref, not
 	a.notes = append(a.notes, note)
 	return nil
 }
-func (a *closeAdapter) ResolveIncident(context.Context, SystemConfig, Ref, string) error {
+func (a *closeAdapter) ResolveIncident(_ context.Context, _ SystemConfig, _ Ref, note string) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.resolves++
+	a.resolved = append(a.resolved, note)
 	return nil
 }
 func (a *closeAdapter) LookupByCorrelationID(context.Context, SystemConfig, string) (Ref, bool, error) {

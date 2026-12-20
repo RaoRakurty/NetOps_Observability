@@ -180,6 +180,15 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
   monitor record gains `alert_open`, written with the verdict in one store
   write (`SetOutcome`); a legacy record in `firing` is treated as open.
 
+- feat(ticketing): operator resolve (governance policy 1, P1-3).
+  `POST /api/tickets/links/resolve` (infrastructure:write; own tenant only,
+  another tenant's link is a 404) queues one resolve with basis `operator`,
+  the person from the token, a required reason (≤ 500 chars) and what they
+  checked (`service_restored` | `component_recovered` | `not_verified`). The
+  request and the delivery are audited under the person's name. Migration
+  0091 adds `basis` and `reason` to `ticket_audit_log` (rollback included).
+  The worker now refuses an `operator` resolve that names no person or reason.
+
 - fix(topology): controller-sourced SD-WAN facts stamped a BFD session's REMOTE
   site-id on the reporting device (internal/ctloverlay), so on a hub-and-spoke
   overlay every spoke grouped under the hub's site and the hub under a spoke's.
