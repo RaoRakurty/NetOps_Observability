@@ -17,20 +17,23 @@ import (
 
 // IncidentSummary is one incident's reliability-relevant facts.
 type IncidentSummary struct {
-	CorrelationID  string
-	Durations      map[MetricName]int64 // COMPLETE phase durations only (ms)
-	TimeLossDriver TimeLossDriver
-	Group          map[string]string // grouping keys: root_entity, seam_id, device, interface, app_path, provider, signature
-	Severity       string
-	OccurredAt     time.Time   // incident onset (window_start) — MTBF/MTTF spacing anchor
-	RecoveredAt    time.Time   // zero if not recovered
-	ClosedAt       time.Time   // zero if not closed
-	State          string      // open | closed | merged
-	IsChild        bool        // suppressed/merged duplicate → excluded from MTBF (spec test 9)
-	Maintenance    bool        // planned maintenance → separated from unplanned (spec test 10)
-	NonRepairable  bool        // asset is non-repairable → MTTF, not MTBF (spec test 11)
-	OwnerDomain    OwnerDomain // ISP/LAN/SD-WAN/Cloud/App/Internal Platform/Unknown
-	Internal       bool        // platform self-monitoring (excluded from customer-impacting default)
+	CorrelationID string
+	Durations     map[MetricName]int64 // COMPLETE phase durations only (ms)
+	// InferredRecoveryExcluded: the incident's recovery time was dropped because
+	// its end was inferred (the case only went quiet) — see RollupDurations.
+	InferredRecoveryExcluded bool
+	TimeLossDriver           TimeLossDriver
+	Group                    map[string]string // grouping keys: root_entity, seam_id, device, interface, app_path, provider, signature
+	Severity                 string
+	OccurredAt               time.Time   // incident onset (window_start) — MTBF/MTTF spacing anchor
+	RecoveredAt              time.Time   // zero if not recovered
+	ClosedAt                 time.Time   // zero if not closed
+	State                    string      // open | closed | merged
+	IsChild                  bool        // suppressed/merged duplicate → excluded from MTBF (spec test 9)
+	Maintenance              bool        // planned maintenance → separated from unplanned (spec test 10)
+	NonRepairable            bool        // asset is non-repairable → MTTF, not MTBF (spec test 11)
+	OwnerDomain              OwnerDomain // ISP/LAN/SD-WAN/Cloud/App/Internal Platform/Unknown
+	Internal                 bool        // platform self-monitoring (excluded from customer-impacting default)
 }
 
 // MetricStat is the percentile summary for one phase across many incidents.
@@ -49,6 +52,9 @@ type ReliabilityRollup struct {
 	TopTimeLossPhase   TimeLossDriver            `json:"top_time_loss_phase"`
 	RepeatIncidentRate float64                   `json:"repeat_incident_rate"` // fraction of incidents on a group that recurs (>1×)
 	MTBFms             int64                     `json:"mtbf_ms"`              // overall mean time between repairable incidents (0 = N/A)
+	// InferredRecoveryExcluded counts incidents whose recovery time is not in
+	// the recovery stats because the case only went quiet (RCA v3 R2c).
+	InferredRecoveryExcluded int `json:"inferred_recovery_excluded"`
 }
 
 // nearestRankPercentile returns the value at percentile p (0..100) using the
@@ -100,6 +106,9 @@ func Rollup(incidents []IncidentSummary) ReliabilityRollup {
 	for _, in := range incidents {
 		for name, dur := range in.Durations {
 			perMetric[name] = append(perMetric[name], dur)
+		}
+		if in.InferredRecoveryExcluded {
+			r.InferredRecoveryExcluded++
 		}
 		if in.TimeLossDriver != "" && in.TimeLossDriver != DriverUnknown {
 			driverVotes[in.TimeLossDriver]++
@@ -283,4 +292,42 @@ func MTTF(incidents []IncidentSummary) (mttfMs int64, count int) {
 		count++
 	}
 	return 0, count
+}
+
+// RollupDurations is the one rule both rollup builders use for which phase
+// durations an incident contributes (RCA v3 R2c):
+//   - only COMPLETE metrics;
+//   - never TTD (the batch paths derive no detection stamp);
+//   - never a duration whose END was not measured. The engine stamps
+//     "recovered" at the case window's end when a case only went quiet: that is
+//     when the faults stopped being SEEN, not when service came back, and its
+//     error has no bound. Counting it made MTTR the time a case was open.
+//
+// An inferred START is kept: the stand-in is the first signal, an observed time
+// labelled "from first signal". A row computed before EndSource existed carries
+// no source; its recovery end was always the inferred proxy, so it is dropped
+// (fail-closed). excluded reports that a recovery duration was dropped.
+func RollupDurations(metrics []TimeMetric) (durs map[MetricName]int64, excluded bool) {
+	durs = map[MetricName]int64{}
+	for _, m := range metrics {
+		if !m.Complete || m.Name == MetricTTD {
+			continue
+		}
+		if !measuredEnd(m) {
+			excluded = excluded || m.Name == MetricTTRRecovery
+			continue
+		}
+		durs[m.Name] = m.DurationMs
+	}
+	return durs, excluded
+}
+
+func measuredEnd(m TimeMetric) bool {
+	switch m.EndSource {
+	case "":
+		return m.Name != MetricTTRRecovery && m.EndEvent != EvRecovered
+	case SrcInferred, SrcSynthetic:
+		return false
+	}
+	return true
 }

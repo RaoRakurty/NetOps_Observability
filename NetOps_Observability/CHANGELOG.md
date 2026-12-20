@@ -167,6 +167,18 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### 2026-12
 
+- fix(timeintel): RCA v3 R2c — MTTR counts only measured recovery. `TimeMetric` gains
+  `start_source`/`end_source`; one pure rule, `timeintel.RollupDurations`, used by BOTH
+  rollup builders (snapshot `SummariesFromSnapshots` and the live cold-start scan): no TTD,
+  and no duration whose END was inferred or synthetic (legacy rows without a source drop
+  their recovery, which was always the inferred window-end proxy). Inferred START (first
+  signal) still counts. `ReliabilityRollup.inferred_recovery_excluded` counts the left-out
+  cases. Read-side only: no calc-version bump, no backfill. Bottleneck copy → "No longer
+  observed (case closed; recovery not measured)". UI: Time Impact "No longer observed after
+  X; recovery not measured"; Scorecard "N cases only went quiet — not counted".
+  Tests: RollupDurations table (8 cases), sources stamped, legacy rule, live-scan and
+  snapshot builders, §3a per-tenant excluded count; vitest for both cards; mutation-checked.
+
 #### Default-detector seeding runs under its own time budget
 
 - Found on the lab deploy of #597: the first seeding pass shared the processors config write's 15 s context, ran out
