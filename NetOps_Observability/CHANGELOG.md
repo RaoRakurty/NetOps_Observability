@@ -219,6 +219,14 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
   once, non-session device and interface unchanged, wireless buckets, clients never, no hash
   moves, seed map); mutation-checked.
 
+- fix(rca): RCA v3 R6 — no unmeasured "healthy" on the fault path. `path_view.go` `buildPath`:
+  the edge to the probe destination is `edgeStateInto(state)` (degraded) when no locus is
+  grounded (the whole probed path, measured bad; the `src->dst` annotation never reached the
+  `src~dst` edge, so it was drawn up/green) and `unknown` after a locus (never tested on its
+  own); the vantage node's role is `vantage` (neutral) instead of `observed` (green ok).
+  Tests: `path_view_untested_test.go` (both shapes + a no-healthy/no-observed sweep; mutants
+  killed), `rcaPathToView.test.ts` (vantage not ok, unknown edge never up). Docs: topology canvas.
+
 - fix(rca): RCA v3 R2a — service restoration only on service evidence.
   `RecoveryAssessment.ServiceVerified()` (incident recovered AND service-scope
   evidence took part); `times.service_verified`; without it the recovery basis,
