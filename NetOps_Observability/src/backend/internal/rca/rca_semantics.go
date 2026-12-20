@@ -433,10 +433,16 @@ func buildDetectionMilestones(in rcaSemanticsInput) ([]rcaDetectionMilestone, []
 	// (observed evidence over recollection) — it is the stricter gate.
 	if in.Times.RecoveredCaptured {
 		if ts, ok := parseChTS(strings.TrimSuffix(in.Times.RecoveredAt, " UTC")); ok {
-			byKey[msServiceRestoration] = rcaDetectionMilestone{
+			m := rcaDetectionMilestone{
 				Key: msServiceRestoration, Label: rcaMilestoneLabels[msServiceRestoration], TS: FmtUTC(ts),
 				SourceLineage: "recovery reconciler: observed recovery evidence at/after the final qualifying anomaly in every participating scope",
 			}
+			if !in.Times.ServiceVerified {
+				// The faults recovered; nothing checked the service (RCA v3 R2).
+				m.Label = "Recovery observed (service not verified)"
+				m.SourceLineage = "recovery reconciler: every failed component recovered after its last anomaly; no end-to-end check covered this incident"
+			}
+			byKey[msServiceRestoration] = m
 		}
 	}
 	if in.Monitoring == "completed_no_recurrence" && in.Times.MonitoringUntil != "" {

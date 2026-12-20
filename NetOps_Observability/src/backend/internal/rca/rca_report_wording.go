@@ -1025,7 +1025,10 @@ func buildEvidenceSummary(anomalous []map[string]any, laneAnomalous map[string]i
 // customer impact is confirmed. Escalation triggers on measured impact, or on a
 // confirmed fault whose recorded confirming pair is not refuted (measuredPair:
 // no security rule or controller statement in the pair).
-func buildDecision(analysis, incident, recoveryState, impact, monitoring string, generatedAt string, pol ticketing.IncidentPolicy, configured bool, monitorWindow time.Duration, measuredPair bool) rcaDecision {
+// serviceVerified: the recovery includes an end-to-end check that itself
+// recovered (RecoveryAssessment.ServiceVerified); without it "has recovered"
+// is said of the faults, never of the service.
+func buildDecision(analysis, incident, recoveryState, impact, monitoring string, generatedAt string, pol ticketing.IncidentPolicy, configured bool, monitorWindow time.Duration, measuredPair, serviceVerified bool) rcaDecision {
 	polName := pol.Name
 	if !configured {
 		polName = pol.Name + " (platform default — no tenant policy configured)"
@@ -1063,6 +1066,9 @@ func buildDecision(analysis, incident, recoveryState, impact, monitoring string,
 		switch recoveryState {
 		case "explicitly_confirmed":
 			d.Reason = "The condition has recovered. The case is held in a monitoring window; it reopens on recurrence and closes clean otherwise."
+			if !serviceVerified {
+				d.Reason = "Every failed component has recovered. " + serviceNotVerifiedNote + " The case is held in a monitoring window; it reopens on recurrence and closes clean otherwise."
+			}
 		case "not_applicable":
 			d.Reason = "This case was merged into another; lifecycle and monitoring continue on the surviving case."
 		case "partial":
@@ -1694,6 +1700,10 @@ func buildNocQuickRead(incident, recovery, analysis, impact, impactSyn, impactRU
 			v += " at " + ra.Service.At
 		}
 		kv = append(kv, rcaKV{K: "Service recovery", V: v})
+	} else if ra.Confirmed {
+		// The faults recovered and no end-to-end check took part: the NOC
+		// must not read silence about the service as restoration (RCA v3 R2).
+		kv = append(kv, rcaKV{K: "Service recovery", V: "not verified (no end-to-end check)"})
 	}
 	ticketV := strings.ReplaceAll(ticket, "_", " ")
 	if merge != nil {

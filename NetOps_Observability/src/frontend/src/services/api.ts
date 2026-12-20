@@ -1311,6 +1311,7 @@ export type RcaReportStatesLite = {
 export type RcaReportTimesLite = {
   first_observed?: string; last_anomalous?: string;
   recovered_at?: string; recovered_captured?: boolean;
+  service_verified?: boolean;
   component_recovered_at?: string; monitoring_until?: string;
   [k: string]: unknown;
 };

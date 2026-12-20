@@ -268,6 +268,7 @@
     "first_observed": "2026-07-12 18:12:00 UTC",
     "last_anomalous": "2026-07-12 18:16:00 UTC",
     "recovered_captured": false,
+    "service_verified": false,
     "duration_ms": 6480000,
     "duration_basis": "elapsed_still_active",
     "window_start": "2026-07-12 18:10:00",

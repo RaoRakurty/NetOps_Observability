@@ -110,7 +110,10 @@ func validateRcaReport(rep *Report, now time.Time) rcaReportQuality {
 		errf("partial_recovery_presented_as_incident_recovery", "states.recovery",
 			"some faults have no recovery evidence, so the incident is not recovered")
 	}
-	if closedLike && st.Monitoring == "active" {
+	// A RECOVERED case is legitimately inside its monitoring window: the engine
+	// closes a quiet case after 15 minutes, the window runs 30 minutes from the
+	// recovery. Only a closed incident cannot still be monitoring (RCA v3 R2).
+	if st.Incident == "closed" && st.Monitoring == "active" {
 		errf("closed_while_monitoring_active", "states.monitoring",
 			"a closed incident cannot still be inside its monitoring window")
 	}
