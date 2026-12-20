@@ -321,6 +321,82 @@ def conditional_steps(template: Template, evidence: tuple[Signal, ...]) -> tuple
                  if i not in gated or _satisfying(gated[i], evidence))
 
 
+@dataclass(frozen=True)
+class ClauseEvidence:
+    """RCA v3 E6: WHICH signals made one clause of one template count — the ids
+    behind `HypothesisScore.satisfied` / `.contradictions`, which keep only kinds
+    and tags. `role` is the corr_evidence role; `subject` the template the row
+    belongs to (a discriminator's hits also `discriminates` on its else_prefer
+    competitor); `weight` says how the clause counted (required · optional ·
+    context — not a witness · discriminator · verification); `tag` is the same
+    string scoring wrote (`clause.kind` for supports, the contradiction tag for
+    contradicts), so the two can be checked against each other."""
+
+    subject: str
+    role: str
+    tag: str
+    weight: str
+    signals: tuple[Signal, ...]
+    detail: str = ""
+
+
+def explain_template(template: Template, evidence: tuple[Signal, ...]) -> tuple[ClauseEvidence, ...]:
+    """The signals behind one template's score, by the SAME predicates
+    `score_template` uses (`_satisfying`, the attested-structure check, the
+    same-entity verification rule). Pure and outside the score: nothing here
+    feeds coverage, confidence, the gate or any hash. Parity with
+    `score_template` is pinned over the corpus by test_hypothesis_evidence_e6."""
+    out: list[ClauseEvidence] = []
+    tid = template.id
+    required = [c for c in template.requires if not c.optional]
+    for clause in required:
+        hits = _satisfying(clause, evidence)
+        if hits:
+            out.append(ClauseEvidence(tid, "supports", clause.kind, "required", hits, _clause_tag(clause)))
+    context_only = CONFIG_CHANGE_KIND_SET if config_change_family_enabled() else frozenset()
+    for clause in template.requires:
+        if not clause.optional:
+            continue
+        hits = _satisfying(clause, evidence)
+        if hits:
+            ctx = clause.context or bool(context_only and clause.kinds() <= context_only)
+            out.append(ClauseEvidence(tid, "supports", clause.kind,
+                                      "context — not a witness" if ctx else "optional",
+                                      hits, _clause_tag(clause)))
+    attested: frozenset[str] | None = None
+    for disc in template.discriminators:
+        hits = _satisfying(disc.absent, evidence)
+        if not hits:
+            continue
+        tag = _clause_tag(disc.absent)
+        if disc.attested is not None:
+            if attested is None:
+                attested = evidence_structure(evidence, evidence_kinds(evidence))
+            if disc.attested not in attested:
+                continue
+            tag = f"{tag}@{disc.attested}"
+        out.append(ClauseEvidence(tid, "contradicts", tag, "discriminator", hits,
+                                  f"prefer {disc.else_prefer}"))
+        out.append(ClauseEvidence(disc.else_prefer, "discriminates", tag, "discriminator", hits,
+                                  f"rules out {tid}"))
+    for ver in sorted((s for s in evidence if s.kind == VERIFICATION_HEALTHY_KIND),
+                      key=lambda s: str(s.signal_id)):
+        refutes = _attr_kinds(ver, "refutes_kinds")
+        if not refutes:
+            continue
+        for clause in required:
+            hit_kinds = clause.kinds() & refutes
+            if not hit_kinds:
+                continue
+            hits = _satisfying(clause, evidence)
+            if hits and any(_same_entity(h, ver) for h in hits):
+                for k in sorted(hit_kinds):
+                    tag = f"{VERIFICATION_HEALTHY_KIND}:{k}"
+                    out.append(ClauseEvidence(tid, "contradicts", tag, "verification", (ver,),
+                                              "a healthy check on the same entity"))
+    return tuple(out)
+
+
 def score_template(
     template: Template,
     evidence: tuple[Signal, ...],

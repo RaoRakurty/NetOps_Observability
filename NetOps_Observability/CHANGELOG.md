@@ -173,6 +173,27 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
   PD custom_details; excluded from `PayloadHash`); ServiceNow updates never send
   `impact`. "customer-facing" wording on the affected-entity gate renamed.
 
+- **fix(rca): traffic volume is a recovery indicator, never service verification
+  (RCA v3 R2d).** `rcaEvidenceScope` gives `passive_flow` its own `traffic` scope
+  (was `service`) and puts self/lab/debug probes (`isDebugProbe`) in `component`.
+  `RecoveryAssessment.Traffic` / `states.recovery_traffic` takes part in the
+  incident gate but not in `ServiceVerified()`; a traffic fault is answered only
+  by traffic evidence; an end-to-end check covers a component's missing clear
+  only up to the check's own recovery. Residual wording, the P1 action, the NOC
+  "Traffic (indicator)" row and the HTML row speak of traffic, never of checks.
+  Snapshots: the two phase-1 JSON snapshots gain `recovery_traffic`
+  (`not_applicable`); no reviewed wording changed.
+
+- feat(correlation): RCA v3 E6 PR 1 — per-hypothesis evidence rows in `corr_evidence`
+  (`subject_kind=hypothesis`, roles supports / contradicts / discriminates; no migration), behind
+  the default-OFF output switch `CORR_HYPOTHESIS_EVIDENCE`. New `scoring.explain_template` (same
+  predicates as `score_template`; parity pinned over the 294-snapshot corpus) and
+  `hypothesis_evidence.py` (≤ 8 ids per clause and role, true count in the note, never the nil
+  UUID, unresolved and catalog-mismatch counted). Metrics `corr_hypothesis_evidence_rows_total`,
+  `…_unresolved_total{role}`, `…_catalog_mismatch_total`, `…_build_errors_total`. No hash, semver
+  or decision moves. `test_hypothesis_evidence_e6.py`: 17 tests, 11 mutants killed. Go reader
+  and UI follow (PR 2, PR 3).
+
 - fix(rca): RCA v3 R2b — monitoring judged from evidence. `internal/rca/rca_monitoring.go`:
   `PlanMonitoring` (same recovery split as the report and `FaultStates`, now shared:
   `caseRecoveryEvidence`), `MonitoringPlan.RecurrenceQuery` (owner `tenant_id`,
