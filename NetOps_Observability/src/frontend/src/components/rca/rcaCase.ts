@@ -214,7 +214,9 @@ export interface CaseEvent {
 // Optional slices of the canonical RCA report JSON + the latest verification run
 // — used ONLY to add honestly-recorded milestones to the event timeline.
 export interface CaseEventExtras {
-  times?: { recovered_at?: string; component_recovered_at?: string };
+  // service_verified: the recovery included an end-to-end check that itself
+  // recovered (RCA v3 R2) — only then is it "service" recovery.
+  times?: { recovered_at?: string; component_recovered_at?: string; service_verified?: boolean };
   // The server report's impact axes (impact_real_user / impact_synthetic) —
   // when present, "Who is affected" reads them instead of re-deriving.
   impact?: ImpactAxesFromReport;
@@ -292,7 +294,10 @@ export function caseExtrasFromReport(r: RcaReportJson | null | undefined): CaseE
   if (!r || typeof r !== "object") return {};
   const str = (v: unknown): string | undefined => (typeof v === "string" && v.trim() ? v : undefined);
   const out: CaseEventExtras = {
-    times: { recovered_at: str(r.times?.recovered_at), component_recovered_at: str(r.times?.component_recovered_at) },
+    times: {
+      recovered_at: str(r.times?.recovered_at), component_recovered_at: str(r.times?.component_recovered_at),
+      service_verified: r.times?.service_verified === true,
+    },
     impact: { real_user: str(r.states?.impact_real_user), synthetic: str(r.states?.impact_synthetic) },
   };
   if (r.promotion?.manual) out.promotion = { manual: r.promotion.manual };
@@ -436,7 +441,11 @@ export function buildCaseEvents(timeline: CorrTimeline, obj: CorrObject, extras?
   if (times.component_recovered_at && times.component_recovered_at !== times.recovered_at) {
     push(times.component_recovered_at, "Component recovery seen", "green");
   }
-  if (times.recovered_at) push(times.recovered_at, "Service recovery confirmed", "green");
+  // A component clear is not a service check: say "service" only when one recovered.
+  if (times.recovered_at) {
+    push(times.recovered_at, times.service_verified ? "Service recovery confirmed" : "Recovery confirmed — service not verified", "green",
+      times.service_verified ? undefined : "no end-to-end check covered this incident");
+  }
 
   return out.sort((a, b) => (t(a.ts) ?? 0) - (t(b.ts) ?? 0));
 }

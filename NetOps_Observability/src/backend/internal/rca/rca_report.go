@@ -337,6 +337,10 @@ type rcaReportTimes struct {
 	// participating scope. A component-up time never lands here (P1.1).
 	RecoveredAt       string `json:"recovered_at,omitempty"`
 	RecoveredCaptured bool   `json:"recovered_captured"`
+	// ServiceVerified: the recovery above includes an end-to-end check that was
+	// itself seen to recover. False with RecoveredCaptured = every failed
+	// component recovered, the service was not checked (RCA v3 R2).
+	ServiceVerified bool `json:"service_verified"`
 	// ComponentRecoveredAt: the last observed component-status recovery. It is
 	// reported separately and never presented as incident recovery.
 	ComponentRecoveredAt string `json:"component_recovered_at,omitempty"`
@@ -1229,6 +1233,9 @@ func BuildReport(in ReportInput) Report {
 		recoveryState = "explicitly_confirmed"
 		recoveryBasis = fmt.Sprintf("%s; last recovery evidence observed %s, at/after the final qualifying anomaly in every participating scope.",
 			CountNoun(len(recoveries), "recovery observation"), FmtUTC(ra.At))
+		if !ra.ServiceVerified() {
+			recoveryBasis += " " + serviceNotVerifiedNote
+		}
 	case ra.Service.State == "failed_validation":
 		recoveryState = "failed_validation"
 		recoveryBasis = ra.Service.Basis
@@ -1612,6 +1619,7 @@ func BuildReport(in ReportInput) Report {
 	if !recovered.IsZero() && (incident == "recovered" || incident == "recovering" || incident == "closed") {
 		times.RecoveredAt = FmtUTC(recovered)
 		times.RecoveredCaptured = true
+		times.ServiceVerified = ra.ServiceVerified()
 	}
 	// Component recovery time is reported SEPARATELY (P1.1) — it bounds the
 	// component outage, never the incident.
@@ -1794,7 +1802,7 @@ func BuildReport(in ReportInput) Report {
 	ownership := buildOwnership(analysis, loc.Localized, ictx.ServiceClassification, hb, sigSummary, kindCounts)
 
 	// ---- decision (policy-driven) ---------------------------------------------------------------
-	decision := buildDecision(analysis, incident, recoveryState, impact, monitoring, FmtUTC(in.Now), in.Policy, in.PolicyConfigured, monitorWindow, !pair.Refutes())
+	decision := buildDecision(analysis, incident, recoveryState, impact, monitoring, FmtUTC(in.Now), in.Policy, in.PolicyConfigured, monitorWindow, !pair.Refutes(), ra.ServiceVerified())
 	decision.TicketRecommended = ticketRecommended
 	decision.TicketRecommendReason = ticketRecReason
 	if isMerged {
