@@ -37,8 +37,14 @@ type Metrics struct {
 	// resolved, so this counter is the only place their number is visible
 	// (review 2026-09-08).
 	PeerStateUnmeasured atomic.Int64
-	BogonSightings      atomic.Int64
-	BogonFeedErrors     atomic.Int64
+	// PeerDownUnreported counts, per pass, open peer-down alerts whose peer
+	// was not in the report: held open, never resolved by absence (policy 1).
+	PeerDownUnreported atomic.Int64
+	// HeldPeersEvicted counts open peer-down holds dropped by the per-tenant
+	// bound; those pages will not resolve on their own.
+	HeldPeersEvicted atomic.Int64
+	BogonSightings   atomic.Int64
+	BogonFeedErrors  atomic.Int64
 	// BaselinesRecorded counts first-seen origin baselines written. It is the
 	// counter that says the detection in tracker 281 is actually arming: a
 	// watchlist with prefixes and a flat zero here means every prefix is still
@@ -72,6 +78,8 @@ func (m *Metrics) Snapshot() map[string]int64 {
 		"alerts_suppressed_total":         m.AlertsSuppressed.Load(),
 		"measurement_lost_total":          m.MeasurementLost.Load(),
 		"peer_state_unmeasured_total":     m.PeerStateUnmeasured.Load(),
+		"peer_down_unreported_total":      m.PeerDownUnreported.Load(),
+		"held_peers_evicted_total":        m.HeldPeersEvicted.Load(),
 		"bogon_sightings_total":           m.BogonSightings.Load(),
 		"bogon_feed_errors_total":         m.BogonFeedErrors.Load(),
 		"origin_baselines_recorded_total": m.BaselinesRecorded.Load(),

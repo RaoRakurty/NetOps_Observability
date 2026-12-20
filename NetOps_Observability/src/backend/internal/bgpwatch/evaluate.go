@@ -787,15 +787,57 @@ func (e *Evaluator) checkPeers(ctx context.Context, st *tenantState, tenant stri
 		}
 	}
 	// A peer that VANISHED from the report is not a recovery — we stopped being
-	// told about it. Drop the state without claiming it came back.
+	// told about it — and it is not forgotten either (governance policy 1,
+	// 2026-12-20). Until then its state was dropped here, so when the peer was
+	// reported again and measured "up" nothing was open to resolve and the
+	// page stayed open forever. It stays held, bounded per tenant.
 	e.mu.Lock()
+	unreported := 0
 	for k := range st.peerDown {
 		if !seen[k] {
-			delete(st.peerDown, k)
+			unreported++
 		}
 	}
+	evicted := evictOldestHeld(st.peerDown, maxHeldPeerDowns)
 	e.mu.Unlock()
+	for i := 0; i < unreported; i++ {
+		e.bump(st, "peer_down_unreported_total", &e.metrics.PeerDownUnreported)
+	}
+	if evicted > 0 {
+		for i := 0; i < evicted; i++ {
+			e.bump(st, "held_peers_evicted_total", &e.metrics.HeldPeersEvicted)
+		}
+		e.deps.LogWarn("BGP peer-down holds over the per-tenant bound — the oldest were dropped and will not resolve on their own",
+			map[string]any{"tenant": tenant, "evicted": evicted, "bound": maxHeldPeerDowns})
+	}
 	return out
+}
+
+// maxHeldPeerDowns bounds the open peer-down set per tenant (§9: bounded
+// state). Far above any real count of simultaneously down peers.
+const maxHeldPeerDowns = 5000
+
+// evictOldestHeld drops the oldest entries until m is within bound and says
+// how many it dropped. Deterministic: ties break by key.
+func evictOldestHeld(m map[string]time.Time, bound int) int {
+	over := len(m) - bound
+	if over <= 0 {
+		return 0
+	}
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Slice(keys, func(i, j int) bool {
+		if !m[keys[i]].Equal(m[keys[j]]) {
+			return m[keys[i]].Before(m[keys[j]])
+		}
+		return keys[i] < keys[j]
+	})
+	for _, k := range keys[:over] {
+		delete(m, k)
+	}
+	return over
 }
 
 // noticePeerMeasurementLost tells the operator that a HELD peer-down alert

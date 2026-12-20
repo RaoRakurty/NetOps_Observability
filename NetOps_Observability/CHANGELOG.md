@@ -167,6 +167,12 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### 2026-12
 
+- fix(bgpwatch): a down peer that vanished from the report stays held
+  (governance policy 1, P1-5 PR 7). Its state was dropped, so a later
+  measured "up" had nothing to resolve and the page stayed open forever. The
+  open set is bounded at 5,000 per tenant (oldest evicted, counted and
+  logged); new counters `peer_down_unreported_total`, `held_peers_evicted_total`.
+
 - **fix(rca): traffic volume is a recovery indicator, never service verification
   (RCA v3 R2d).** `rcaEvidenceScope` gives `passive_flow` its own `traffic` scope
   (was `service`) and puts self/lab/debug probes (`isDebugProbe`) in `component`.

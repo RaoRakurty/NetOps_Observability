@@ -240,7 +240,10 @@ destination that deduplicates closes the same incident it opened. Correlix
 alerts on transitions and emits a resolution when a class clears. A separate
 rule, `bgp_peer_down`, fires from BMP and device peer state. A peer that
 disappears from the report is not treated as a recovery, because nothing
-measured it coming back.
+measured it coming back. Its alert stays open, and it resolves when the peer
+is reported again and measured up. If it comes back still down, it does not
+page again. Each pass that holds an open peer the report no longer lists adds
+to `peer_down_unreported_total` in the BGP alerting status.
 
 Each verdict is also published as an evidence event on the `netops.bgp` topic,
 where correlation can ground it against the rest of the incident.
