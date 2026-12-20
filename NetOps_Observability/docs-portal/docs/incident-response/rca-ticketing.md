@@ -171,8 +171,15 @@ and recorded under **Deliveries**.
 ### Resolve a ticket yourself
 
 A person with **infrastructure** write access may resolve any open ticket or
-page Correlix filed, at any time, without waiting for validated recovery. The
-reason is required, and you say what you checked:
+page Correlix filed, at any time, without waiting for validated recovery.
+
+1. Open the incident and find its **External ticket** card.
+2. Select **Resolve…** beside the ServiceNow incident, PagerDuty page or Jira
+   issue.
+3. Write why you are resolving it, choose what you checked, and select
+   **Resolve**.
+
+The reason is required, and what you checked is stated on the ticket:
 
 | What you checked | `verification` | The note on the ticket |
 |---|---|---|
