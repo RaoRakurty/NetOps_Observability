@@ -111,7 +111,7 @@
   </tr><tr>
     <td><b>Synthetic checks</b></td>
     <td><span class="pill blue">Measured</span></td>
-    <td>Configured synthetic checks failed. Results: 2 failed results · 1 degraded result.</td>
+    <td>3 of 3 synthetic check observations failed (directly measured).</td>
   </tr><tr>
     <td><b>Real traffic (flow records)</b></td>
     <td><span class="pill gray">Not measured</span></td>
@@ -268,7 +268,7 @@
     <span class="k">Last anomalous</span><span class="v">2026-07-12 18:16:00 UTC</span>
     <span class="k">Duration</span><span class="v">1h 48m (elapsed, still active)</span>
     <span class="k">Affected targets</span><span class="v">crm-portal</span>
-    <span class="k">Check results</span><span class="v">2 failed results · 1 degraded result</span>
+    <span class="k">Checks failing</span><span class="v">3 of 3 observations</span>
     <span class="k">Reporting sources</span><span class="v">prober-fra</span>
     <span class="k">Failure stages</span><span class="v">HTTP</span>
     <span class="k">Failure symptoms</span><span class="v">Packet loss</span>
@@ -279,7 +279,7 @@
     <span class="k">Next action</span><span class="v">[P1] Inspect the most recent failed check transaction</span>
     
   </div>
-  <div class="note">Confidence basis: evidence rests on One evidence class from one observer. Incident severity: WARN — synthetic check failures; single uncorroborated evidence stream (severity capped). (evidence-peak severity: peak of the attached evidence, carried by synthetic http failure (3 high of 3 anomalous observations))</div>
+  <div class="note">Confidence basis: evidence rests on One evidence class from one observer. Incident severity: WARN — complete synthetic path loss; single uncorroborated evidence stream (severity capped). (evidence-peak severity: peak of the attached evidence, carried by synthetic http failure (3 high of 3 anomalous observations))</div>
 </section>
 
 <section>
@@ -327,25 +327,10 @@
     <td>—</td>
     <td>No identity or transaction mapping exists for this case; this value is not measured. It is never derived from synthetic failures, flow deltas or network events.</td>
   </tr><tr>
-    <td><b>Failed synthetic check results</b><div class="note">the configured synthetic checks that took part in this case</div></td>
-    <td><b>2 failed check results</b></td>
+    <td><b>Synthetic failure rate</b><div class="note">the configured synthetic checks that took part in this case</div></td>
+    <td><b>100%</b><div class="note">of 3 synthetic check observations in the window</div></td>
     <td>Measured<div class="note">confidence: High</div></td>
-    <td>active-probe observers (customer-path checks)<div class="note">coverage: the configured check targets and vantages only — a check result proves what that transaction did from that vantage, nothing more</div><div class="note">Failed outright (timeout, connection, TLS, DNS or HTTP error): 2 check results. Measured more latency or some loss than usual: 1 check result. Counted, never a rate: only check anomalies are recorded, not every run.</div></td>
-  </tr><tr>
-    <td><b>Synthetic HTTP errors</b></td>
-    <td><b>Not measured</b></td>
-    <td>—</td>
-    <td>Not measured — no evidence source for this measure took part in the case.</td>
-  </tr><tr>
-    <td><b>Synthetic peak packet loss</b></td>
-    <td><b>Not measured</b></td>
-    <td>—</td>
-    <td>Not measured — no evidence source for this measure took part in the case.</td>
-  </tr><tr>
-    <td><b>Synthetic response time vs baseline</b></td>
-    <td><b>Not measured</b></td>
-    <td>—</td>
-    <td>Not measured — no evidence source for this measure took part in the case.</td>
+    <td>active-probe observers (customer-path checks)<div class="note">coverage: the configured check targets and vantages only — a synthetic failure proves the configured transaction failed from that vantage, nothing more</div><div class="note">3 of 3 synthetic check observations failed (directly measured).</div></td>
   </tr><tr>
     <td><b>Flow-volume change</b></td>
     <td><b>Not measured</b></td>
@@ -392,7 +377,7 @@
   
   <div class="kv" style="margin-top:6px">
     
-    <span class="k">Check results</span><span class="v">2 failed results · 1 degraded result</span>
+    <span class="k">Check observations</span><span class="v">3 failed of 3</span>
     <span class="k">Reporting sources</span><span class="v">prober-fra</span>
     
     <span class="k">Failure stages / symptoms</span><span class="v">HTTP, Packet loss</span>

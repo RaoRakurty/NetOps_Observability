@@ -46,22 +46,29 @@ func SummariesFromSnapshots(rows []MetricRow, f Filters, includeInternal bool) [
 		if f.Signature != "" && group["signature"] != f.Signature {
 			continue
 		}
-		// The snapshot (backfill) path derives no `detected` stamp (no per-object
-		// ingest query), and its recovery end is the inferred window close:
-		// RollupDurations drops both, with the reason.
-		durs, inferredRecovery := RollupDurations(row.Metrics)
+		durs := map[MetricName]int64{}
+		for _, m := range row.Metrics {
+			// TTD is excluded from rollups: the snapshot (backfill) path does not run
+			// the per-object min(ingest_ts) query (N+1), so it derives no `detected`
+			// stamp at all and ttd is already INCOMPLETE (DeriveLifecycle no longer
+			// falls back to the onset, which used to make it a misleading complete 0).
+			// The name check is kept as belt-and-braces: it states the exclusion
+			// instead of relying on another package's incompleteness to imply it.
+			if m.Complete && m.Name != MetricTTD {
+				durs[m.Name] = m.DurationMs
+			}
+		}
 		out = append(out, IncidentSummary{
-			CorrelationID:            row.CorrelationID,
-			Durations:                durs,
-			InferredRecoveryExcluded: inferredRecovery,
-			TimeLossDriver:           TimeLossDriver(row.Bottleneck),
-			Group:                    group,
-			OccurredAt:               row.OccurredAt,
-			State:                    row.State,
-			IsChild:                  strings.EqualFold(row.State, "merged"),
-			Maintenance:              row.Maintenance,
-			OwnerDomain:              OwnerDomain(row.OwnerDomain),
-			Internal:                 row.Internal,
+			CorrelationID:  row.CorrelationID,
+			Durations:      durs,
+			TimeLossDriver: TimeLossDriver(row.Bottleneck),
+			Group:          group,
+			OccurredAt:     row.OccurredAt,
+			State:          row.State,
+			IsChild:        strings.EqualFold(row.State, "merged"),
+			Maintenance:    row.Maintenance,
+			OwnerDomain:    OwnerDomain(row.OwnerDomain),
+			Internal:       row.Internal,
 		})
 	}
 	return out

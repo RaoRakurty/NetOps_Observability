@@ -54,7 +54,7 @@ With **Group** set to **Site**, every device lands in a site by one rule, applie
 
 1. **Placed by an operator.** The site a device is assigned to under **Infrastructure → Devices**, by a placement file, or by adopting a discovered site. This always wins.
 2. **The device's `site` label.** A `site` (or `location`) label discovery stamped on the device.
-3. **Discovered.** The site id the network reports for the device: its own SD-WAN answer first, then its controller's record for it (for example vManage), then what its SD-WAN peers report about it.
+3. **Discovered.** The site id the network reports for the device: its own SD-WAN answer first, then its controller's record for it (for example vManage), then what its SD-WAN peers report about it. A tunnel session row names the site of the device at the far end, so it only ever counts as evidence about that far device. When peers disagree about a device, its site stays unknown rather than picking one.
 
 A discovered site is a grouping only. Nothing is written to your sites, and the group says so: its chip reads **Discovered site** and its name carries where the id came from, for example `Site 50 · from vManage`. Where the controller names its sites, that name is used instead of the number. Devices group by tenant, by the system that numbered the site and by the id, so the same site id in two tenants is two sites. The controllers' own site (often 250) groups like any branch.
 
@@ -72,12 +72,7 @@ When an operator placed a device at one site and the device reports a different 
 
 1. Switch the mode to **Investigate**. It lands on the most actionable open incident and renders that incident's fault path.
 2. Use the **Incident** picker to switch to another incident, each labelled with its verdict tier and top hypothesis, or choose **Live projection** for the plain topology.
-3. Read the verdict banner and the docked path-analysis panel. On the fault path,
-   red and orange mark what the evidence measured as down or degraded. A stretch
-   no check measured on its own is grey, never green, and the probe's vantage
-   point is neutral: running a check does not make that end of the path healthy.
-   When a probe measured the whole path bad but no location is grounded, the
-   whole path reads degraded.
+3. Read the verdict banner and the docked path-analysis panel.
 4. Select any node on the fault path to refocus and open its drawer.
 
 With no open correlations the picker reads **No active incidents** and Investigate shows the live topology. The cases themselves live under [Incidents](/incidents/overview).

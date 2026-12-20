@@ -54,7 +54,6 @@ vi.mock("../services/api", () => ({
 }));
 
 import ReliabilityScorecard from "./ReliabilityScorecard";
-import { api } from "../services/api";
 
 // Inside the page's default 30-day window, whatever day the suite runs.
 const daysAgo = (n: number) => new Date(Date.now() - n * 86400_000).toISOString();
@@ -121,15 +120,6 @@ describe("NOC Recovery Scorecard", () => {
     expect(screen.getByText("Recovery evidence not connected")).toBeTruthy(); // recovery subtext
     expect(screen.getByText("Not available")).toBeTruthy();             // closure card value
     expect(screen.getByText("ITSM workflow required")).toBeTruthy();    // closure subtext
-  });
-
-  it("Not measured when only inferred recoveries: says how many cases only went quiet", async () => {
-    const base = await (api.reliabilityRollups as unknown as () => Promise<{ rollup: object }>)();
-    vi.mocked(api.reliabilityRollups).mockResolvedValueOnce({ ...base, rollup: { ...base.rollup, inferred_recovery_excluded: 37 } } as never);
-    render(<ReliabilityScorecard />);
-    expect(await screen.findByText("37 cases only went quiet — not counted")).toBeTruthy();
-    expect(screen.getByText("Not measured")).toBeTruthy();
-    expect(screen.queryByText("Recovery evidence not connected")).toBeNull();
   });
 
   it("never shows 0 ms for a no-sample percentile (Cloud MTTI p90 → No valid sample)", async () => {

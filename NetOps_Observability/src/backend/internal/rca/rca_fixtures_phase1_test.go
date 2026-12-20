@@ -128,11 +128,9 @@ func TestFixtureP3335CFStaysOperationalAssessmentWhileActive(t *testing.T) {
 
 	// Impact provenance: synthetic measured, real-user "not measured" (never
 	// derived from the synthetic failures).
-	syn := provMeasure(t, rep.ImpactProvenance, "synthetic_checks_failed")
-	// Two HTTP failures failed; the probe_loss carries no measured value, so
-	// it cannot be claimed as total loss — it is degraded (RCA v3 R5).
-	if syn.Status != impactMeasured || syn.Value == nil || *syn.Value != 2 || !strings.Contains(syn.Basis, "some loss than usual: 1 check result.") {
-		t.Fatalf("synthetic measure = %+v, want 2 failed results + 1 degraded", syn)
+	syn := provMeasure(t, rep.ImpactProvenance, "synthetic_failure_rate")
+	if syn.Status != impactMeasured || syn.Value == nil || *syn.Value != 100 {
+		t.Fatalf("synthetic measure = %+v, want measured 100%% (3 of 3 failed)", syn)
 	}
 	for _, key := range []string{"active_users", "sessions", "transactions", "user_minutes", "transaction_failures"} {
 		m := provMeasure(t, rep.ImpactProvenance, key)

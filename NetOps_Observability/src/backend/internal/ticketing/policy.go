@@ -35,7 +35,7 @@ func EvalDecision(facts CorrFacts, policy IncidentPolicy, link *Link, now time.T
 		return hold("undetermined — no grounded cause yet")
 	}
 
-	// Internal/debug-only monitoring never opens a customer-facing ticket (#76).
+	// Internal/debug-only monitoring never opens a ticket (#76).
 	if facts.Internal && !policy.AllowInternalMonitoring {
 		return hold("internal monitoring only — not customer-impacting")
 	}
@@ -105,6 +105,6 @@ func EvalDecision(facts CorrFacts, policy IncidentPolicy, link *Link, now time.T
 	verdict := facts.Verdict
 	return Decision{
 		Create: true,
-		Reason: fmt.Sprintf("customer-facing %s fault — opening %s incident", verdict, strings.ToLower(system)),
+		Reason: fmt.Sprintf("%s fault with a named affected entity — opening %s incident", verdict, strings.ToLower(system)),
 	}
 }

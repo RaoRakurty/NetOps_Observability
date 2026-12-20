@@ -1305,7 +1305,6 @@ export type RcaReportStatesLite = {
   recovery_basis?: string;
   recovery_component?: RcaRecoveryScope;
   recovery_service?: RcaRecoveryScope;
-  recovery_traffic?: RcaRecoveryScope; // real-traffic volume: an indicator, never service verification (RCA v3 R2d)
   monitoring?: string; // not_started | active | completed_no_recurrence | recurred | not_verified
   monitoring_basis?: string; // what the monitoring state rests on (RCA v3 R2b)
   [k: string]: unknown;
@@ -1316,6 +1315,22 @@ export type RcaReportTimesLite = {
   service_verified?: boolean;
   component_recovered_at?: string; monitoring_until?: string;
   [k: string]: unknown;
+};
+// The canonical claim model (rca_claims.go, governance policies 2 and 4). C1
+// carries it; the page reads it from C3. Each claim has its own vocabulary —
+// see docs/design/rca-claim-states.md.
+export type RcaClaim = { state: string; basis: string; subject?: string; evidence?: string[] };
+export type RcaClaims = {
+  version: string; // "claims/1"
+  fault: RcaClaim;        // observed | suspected | confirmed
+  localization: RcaClaim; // not_localized | suspected | localized
+  mechanism: RcaClaim;    // not_determined | possible | likely | confirmed
+  root_cause: RcaClaim;   // not_determined | possible | likely | confirmed
+  observation: RcaClaim;  // still_observed | no_longer_observed
+  recovery: RcaClaim;     // not_observed | partial | recovered
+  service: RcaClaim;      // not_applicable | not_verified | restored | failed_validation
+  case: RcaClaim;         // open | closed | merged
+  headline: { key: string; phrase: string; cause?: string; secondary?: string };
 };
 export type RcaPromotionStatus = {
   promoted: boolean;
@@ -1337,6 +1352,7 @@ export class RcaNotPromotedError extends Error {
 export type RcaReportJson = {
   path_attribution?: RcaPathAttribution | null;
   states?: RcaReportStatesLite;
+  claims?: RcaClaims;
   times?: RcaReportTimesLite;
   promotion?: RcaPromotionStatus;
   // The report's title (RCA v2 §3.1 title rule) and its evidence-gated action
@@ -1520,9 +1536,6 @@ export type ReliabilityRollup = {
   top_time_loss_phase: string;
   repeat_incident_rate: number;
   mtbf_ms: number;
-  // Closed cases whose recovery is not in the recovery stats: they only went
-  // quiet (inferred end), so no recovery was measured (RCA v3 R2c).
-  inferred_recovery_excluded?: number;
 };
 export type OwnerDomainStat = {
   domain: string; incident_count: number; mtti_p90_ms: number;
