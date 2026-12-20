@@ -1305,6 +1305,7 @@ export type RcaReportStatesLite = {
   recovery_basis?: string;
   recovery_component?: RcaRecoveryScope;
   recovery_service?: RcaRecoveryScope;
+  recovery_traffic?: RcaRecoveryScope; // real-traffic volume: an indicator, never service verification (RCA v3 R2d)
   monitoring?: string; // not_started | active | completed_no_recurrence | recurred | not_verified
   monitoring_basis?: string; // what the monitoring state rests on (RCA v3 R2b)
   [k: string]: unknown;

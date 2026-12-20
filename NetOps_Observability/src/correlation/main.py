@@ -173,6 +173,7 @@ from evidence_plane import (
 )
 from flow_app_attribution import AppIdentityIndex, resolve_flow_app
 from flow_direction import flow_direction_sample, netflow_direction_source
+from hypothesis_evidence import HypEvidenceStats, hypothesis_evidence_rows
 from if_admin_cause import InterfaceAdminCause, if_admin_cause_enabled
 from lb_normalize import normalize_lb_event
 from path_assembly import (
@@ -1596,6 +1597,11 @@ CLOUD_DEPENDENCY_FILE = os.environ.get(
 # backend. Until it lands the typed rows are computed and embedded in the snapshot
 # (hypotheses.grounding_context.path_graph) but not written to their own table.
 CORR_EDGES_V2 = os.environ.get("CORR_EDGES_V2", "false").lower() == "true"
+# RCA v3 E6: per-hypothesis evidence rows (which signal ids support, contradict
+# or discriminate each hypothesis) in corr_evidence. An OUTPUT switch — not an
+# EngineConfig field, so it is in no hash and moves no semver. Default OFF until
+# the Go reader ships and the row volume is measured on the lab.
+CORR_HYPOTHESIS_EVIDENCE = os.environ.get("CORR_HYPOTHESIS_EVIDENCE", "false").lower() == "true"
 CORR_PATH_EDGES_TABLE = os.environ.get("CORR_PATH_EDGES_TABLE", "netops.corr_path_edges")
 # C7.1 EntityResolver inputs (IP→device, interface IP→ifName, (device,ifIndex)→ifName)
 # exported by the Go API. The keystone the directed-topology direction sources
@@ -5805,6 +5811,11 @@ ARCHIVE_SLICES_DAMPED = 0    # re-persists whose slice membership was unchanged
 # be silent: a later unchanged-membership version damped against a slice that
 # does not exist.
 ARCHIVE_SLICE_REVERTS = 0
+# RCA v3 E6 counters (hypothesis evidence rows).
+HYP_EVIDENCE_ROWS = 0
+HYP_EVIDENCE_UNRESOLVED: dict[str, int] = {"supports": 0, "contradicts": 0}
+HYP_EVIDENCE_CATALOG_MISMATCH = 0
+HYP_EVIDENCE_BUILD_ERRORS = 0
 # Tracker 156 v2 observability: rows per archived slice. Settles the open
 # 8.5k-vs-38k measurement question from the redesign doc §1, and is the
 # write-amplification regression signal — component-sized slices must track
@@ -6717,6 +6728,35 @@ async def _write_evidence(item: EvidenceItem, loop_yield=_noop_yield,
             stage_record("persist.evidence", time.perf_counter() - _t0)
 
 
+async def _emit_hypothesis_evidence(snap: ObjectSnapshot, version: int, tok: str, emit) -> None:
+    """RCA v3 E6: one bounded insert of the object's hypothesis evidence rows
+    (hypothesis_evidence.CAP ids per clause and role), after — and independent
+    of — the edge/app evidence stream, whose rows and tokens are unchanged.
+    A BUILD failure is logged and counted and never fails the object's other
+    evidence; an insert rejection propagates exactly as the evidence stream's."""
+    global HYP_EVIDENCE_ROWS, HYP_EVIDENCE_CATALOG_MISMATCH, HYP_EVIDENCE_BUILD_ERRORS
+    stats = HypEvidenceStats()
+    try:
+        if _snap_elements(snap) >= CORR_OFFLOAD_MIN_ELEMENTS:
+            rows = await _offload(hypothesis_evidence_rows, snap, CATALOG, version, stats)
+        else:
+            rows = hypothesis_evidence_rows(snap, CATALOG, version, stats)
+    except Exception:  # optional stream: counted + logged, never fatal
+        HYP_EVIDENCE_BUILD_ERRORS += 1
+        log.exception("hypothesis evidence build failed corr=%s version=%d",
+                      snap.correlation_id, version)
+        return
+    HYP_EVIDENCE_CATALOG_MISMATCH += stats.catalog_mismatch
+    for role, n in stats.unresolved.items():
+        HYP_EVIDENCE_UNRESOLVED[role] = HYP_EVIDENCE_UNRESOLVED.get(role, 0) + n
+    if not rows:
+        return
+    await emit("netops.corr_evidence", rows, f"{tok}:hyp_evidence:0",
+               {"corr_id": snap.correlation_id, "version": version,
+                "tenant": snap.tenant_id, "row_count": len(rows)})
+    HYP_EVIDENCE_ROWS += len(rows)
+
+
 async def _write_evidence_inner(item: EvidenceItem, loop_yield, emit) -> bool:
     snap, version, tok = item.snap, item.version, item.tok
     # P0 boundedness pass: the edge/evidence child rows scale with the storm's
@@ -6740,6 +6780,8 @@ async def _write_evidence_inner(item: EvidenceItem, loop_yield, emit) -> bool:
     await _emit_child_rows("netops.corr_evidence", snap, snap.evidence_row_page,
                            snap.evidence_row_count(), version, f"{tok}:evidence",
                            loop_yield, emit)
+    if CORR_HYPOTHESIS_EVIDENCE:
+        await _emit_hypothesis_evidence(snap, version, tok, emit)
     slice_sigs = item.slice_sigs
     if not slice_sigs:
         return True
@@ -16202,6 +16244,17 @@ def _metrics_text(health: dict | None = None) -> str:
         # broken silently; the paired WARNING names the object and the reason.
         "# TYPE corr_archive_slice_reverts_total counter",
         f"corr_archive_slice_reverts_total {ARCHIVE_SLICE_REVERTS}",
+        # RCA v3 E6: hypothesis evidence rows written, and what could not be
+        # resolved to a signal id (a clause/tag on the object with no id behind it).
+        "# TYPE corr_hypothesis_evidence_rows_total counter",
+        f"corr_hypothesis_evidence_rows_total {HYP_EVIDENCE_ROWS}",
+        "# TYPE corr_hypothesis_evidence_unresolved_total counter",
+        *(f'corr_hypothesis_evidence_unresolved_total{{role="{r}"}} {n}'
+          for r, n in sorted(HYP_EVIDENCE_UNRESOLVED.items())),
+        "# TYPE corr_hypothesis_evidence_catalog_mismatch_total counter",
+        f"corr_hypothesis_evidence_catalog_mismatch_total {HYP_EVIDENCE_CATALOG_MISMATCH}",
+        "# TYPE corr_hypothesis_evidence_build_errors_total counter",
+        f"corr_hypothesis_evidence_build_errors_total {HYP_EVIDENCE_BUILD_ERRORS}",
         "# TYPE corr_ingest_priority_deferrals_total counter",
         f"corr_ingest_priority_deferrals_total {INGEST_PRIORITY_DEFERRALS}",
         "# TYPE corr_ingest_priority_active gauge",

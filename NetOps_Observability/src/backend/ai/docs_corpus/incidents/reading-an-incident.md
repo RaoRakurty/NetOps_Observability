@@ -49,12 +49,28 @@ recovered and still not have a confirmed cause, and the header says both.
 "Recovered" means every fault in the case was seen to recover on its own
 equipment: the port came back, the session re-established. It does not by itself
 mean the service works. Correlix says **service** recovery only when an
-end-to-end check that took part in the case (a probe, a synthetic test, an
-application check or traffic-flow records) was itself seen to recover. Otherwise the report reads
+end-to-end check that took part in the case was itself seen to recover: a probe
+or synthetic test on the customer's path, or an application or load-balancer
+check. Otherwise the report reads
 **Recovery confirmed — service not verified**, the milestone reads **Recovery
 observed (service not verified)**, and the NOC summary's **Service recovery** row
 reads **not verified (no end-to-end check)**. To have service recovery checked,
 run a probe or synthetic test across the path the case affects.
+
+Two kinds of evidence take part in recovery but never verify the service:
+
+- **Traffic volume.** When flow records showed traffic leaving its usual level,
+  the case recovers only once the traffic is back at its pre-incident level,
+  and the report says so (a **Traffic** row marked *indicator*). Traffic coming
+  back is not the service working: the volume can be normal while requests
+  fail, and the interface may carry other services. If the traffic stays away
+  after the equipment recovered — for example because it moved to a backup
+  path — the case stays in residual degradation and the report says the
+  traffic did not return, never that "end-to-end checks" kept failing. A link
+  coming back on the same interface does not count as the traffic returning.
+- **Probes that do not test the customer's path.** A device's self-probe, a lab
+  probe or a probe marked for debugging speaks only for its own target; its
+  recovery counts as that component's recovery.
 
 After a recovery, Correlix watches the case for a **monitoring window** (the
 incident policy's flap-suppression time, 30 minutes by default). When the window
