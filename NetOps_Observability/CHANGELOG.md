@@ -167,6 +167,17 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### 2026-12
 
+- **fix(rca): traffic volume is a recovery indicator, never service verification
+  (RCA v3 R2d).** `rcaEvidenceScope` gives `passive_flow` its own `traffic` scope
+  (was `service`) and puts self/lab/debug probes (`isDebugProbe`) in `component`.
+  `RecoveryAssessment.Traffic` / `states.recovery_traffic` takes part in the
+  incident gate but not in `ServiceVerified()`; a traffic fault is answered only
+  by traffic evidence; an end-to-end check covers a component's missing clear
+  only up to the check's own recovery. Residual wording, the P1 action, the NOC
+  "Traffic (indicator)" row and the HTML row speak of traffic, never of checks.
+  Snapshots: the two phase-1 JSON snapshots gain `recovery_traffic`
+  (`not_applicable`); no reviewed wording changed.
+
 - fix(rca): RCA v3 R2b — monitoring judged from evidence. `internal/rca/rca_monitoring.go`:
   `PlanMonitoring` (same recovery split as the report and `FaultStates`, now shared:
   `caseRecoveryEvidence`), `MonitoringPlan.RecurrenceQuery` (owner `tenant_id`,

@@ -294,7 +294,10 @@ type ReportStates struct {
 	// Per-scope recovery assessments (RecoveryReconciler output).
 	RecoveryComponent RecoveryScopeState `json:"recovery_component"`
 	RecoveryService   RecoveryScopeState `json:"recovery_service"`
-	Analysis          string             `json:"analysis"` // retained for API compat: observed | suspected | probable | confirmed | inconclusive
+	// RecoveryTraffic: real-traffic volume (an indicator, never service
+	// verification — RCA v3 R2d); state not_applicable when no flow took part.
+	RecoveryTraffic RecoveryScopeState `json:"recovery_traffic"`
+	Analysis        string             `json:"analysis"` // retained for API compat: observed | suspected | probable | confirmed | inconclusive
 	// Dimensional analysis states (owner feedback: no single umbrella flag).
 	Symptom        string `json:"symptom"`          // observed | confirmed
 	FaultDomain    string `json:"fault_domain"`     // not_localized | suspected | probable | confirmed
@@ -1226,9 +1229,13 @@ func BuildReport(in ReportInput) Report {
 	recovered := ra.At // zero unless the incident-level gate passed
 	recoveryState, recoveryBasis := "not_observed", "No recovery evidence was captured."
 	orderUnknown := ra.Component.State == "not_observed" && !ra.componentAt.IsZero() ||
-		ra.Service.State == "not_observed" && !ra.serviceAt.IsZero()
+		ra.Service.State == "not_observed" && !ra.serviceAt.IsZero() ||
+		ra.Traffic.State == "not_observed" && !ra.trafficAt.IsZero()
 	if orderUnknown {
 		recoveryBasis = ra.Component.Basis
+		if ra.Traffic.State == "not_observed" && !ra.trafficAt.IsZero() {
+			recoveryBasis = ra.Traffic.Basis
+		}
 		if !ra.serviceAt.IsZero() {
 			recoveryBasis = ra.Service.Basis
 		}
@@ -1239,7 +1246,7 @@ func BuildReport(in ReportInput) Report {
 		recoveryBasis = fmt.Sprintf("%s; last recovery evidence observed %s, at/after the final qualifying anomaly in every participating scope.",
 			CountNoun(len(recoveries), "recovery observation"), FmtUTC(ra.At))
 		if !ra.ServiceVerified() {
-			recoveryBasis += " " + serviceNotVerifiedNote
+			recoveryBasis += " " + ra.serviceNotVerified()
 		}
 	case ra.Service.State == "failed_validation":
 		recoveryState = "failed_validation"
@@ -1247,6 +1254,12 @@ func BuildReport(in ReportInput) Report {
 	case ra.Service.State == "partial":
 		recoveryState = "partial"
 		recoveryBasis = ra.Service.Basis
+	case ra.Traffic.State == "failed_validation":
+		recoveryState = "failed_validation"
+		recoveryBasis = ra.Traffic.Basis
+	case ra.Traffic.State == "partial":
+		recoveryState = "partial"
+		recoveryBasis = ra.Traffic.Basis
 	case ra.Component.State == "explicitly_confirmed":
 		recoveryState = "component_only"
 		recoveryBasis = ra.Component.Basis + " End-to-end service recovery is not confirmed."
@@ -1801,7 +1814,7 @@ func BuildReport(in ReportInput) Report {
 	ownership := buildOwnership(analysis, loc.Localized, ictx.ServiceClassification, hb, sigSummary, kindCounts)
 
 	// ---- decision (policy-driven) ---------------------------------------------------------------
-	decision := buildDecision(analysis, incident, recoveryState, impact, monitoring, FmtUTC(in.Now), in.Policy, in.PolicyConfigured, monitorWindow, !pair.Refutes(), ra.ServiceVerified())
+	decision := buildDecision(analysis, incident, recoveryState, impact, monitoring, FmtUTC(in.Now), in.Policy, in.PolicyConfigured, monitorWindow, !pair.Refutes(), serviceNotVerifiedText(ra))
 	decision.TicketRecommended = ticketRecommended
 	decision.TicketRecommendReason = ticketRecReason
 	if isMerged {
@@ -1840,7 +1853,7 @@ func BuildReport(in ReportInput) Report {
 		Analysis: analysis, Incident: incident, Hyp: hb, Signals: sigSummary,
 		Decision: decision, Ownership: ownership, Ctx: ictx,
 		LaneAnomalous: laneAnomalous, KindCounts: kindCounts,
-		Residual: ra.ResidualAfterComponent, ServiceScope: ra.servicePresent, Validation: validation,
+		Residual: ra.ResidualAfterComponent, ServiceScope: ra.servicePresent, ResidualScope: ra.residualScope(), Validation: validation,
 		Merge: merge,
 	})
 
@@ -1860,7 +1873,7 @@ func BuildReport(in ReportInput) Report {
 		Merge:         merge,
 		States: ReportStates{
 			Incident: incident, Lifecycle: incident, Recovery: recoveryState, RecoveryBasis: recoveryBasis,
-			RecoveryComponent: ra.Component, RecoveryService: ra.Service,
+			RecoveryComponent: ra.Component, RecoveryService: ra.Service, RecoveryTraffic: ra.Traffic,
 			Analysis: analysis,
 			Symptom:  symptom, FaultDomain: faultDomain, Mechanism: mechanism, RootCauseState: rootState,
 			Impact:          impact,

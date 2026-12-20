@@ -243,6 +243,10 @@
       "state": "not_observed",
       "basis": "No service-level recovery evidence was captured."
     },
+    "recovery_traffic": {
+      "state": "not_applicable",
+      "basis": "No real-traffic evidence participated in this incident."
+    },
     "analysis": "confirmed",
     "symptom": "confirmed",
     "fault_domain": "confirmed",
