@@ -1123,7 +1123,10 @@ priority queue (evidence_plane.py).
   out, so the readers keep honouring it. Pinned by test_owner_decisions_d1_d3.py.
 - Persisted copies are capped at 1 MiB; content_hash is unaffected (E:1771).
 - Outside every hash: `layer_coverage`, `app_impact`, `attribution`. Path attribution
-  never touches the verdict (E:2894, E:3539).
+  never touches the verdict (E:2894, E:3539), and the object's caps (non-live data, no
+  authoritative edge) bound it: `cap_to_object_caps` downgrades a confirmed attribution
+  with the reason (`object_cap`, written only when applied). The on-path lift on live
+  data is unchanged (RCA v3 E2).
 
 **Significance columns (PR 4c, `CORR_SIGNIFICANCE` on; `SIGNIFICANCE_RULES_REV` 2, 3 since PR 4d, 4 since PR 5b, 5 since PR 5c).** The
 seven Problem columns of PR 4a (`significance.SIGNIFICANCE_COLUMNS`: `significance_current`,
