@@ -54,7 +54,7 @@ With **Group** set to **Site**, every device lands in a site by one rule, applie
 
 1. **Placed by an operator.** The site a device is assigned to under **Infrastructure → Devices**, by a placement file, or by adopting a discovered site. This always wins.
 2. **The device's `site` label.** A `site` (or `location`) label discovery stamped on the device.
-3. **Discovered.** The site id the network reports for the device: its own SD-WAN answer first, then its controller's record for it (for example vManage), then what its SD-WAN peers report about it.
+3. **Discovered.** The site id the network reports for the device: its own SD-WAN answer first, then its controller's record for it (for example vManage), then what its SD-WAN peers report about it. A tunnel session row names the site of the device at the far end, so it only ever counts as evidence about that far device. When peers disagree about a device, its site stays unknown rather than picking one.
 
 A discovered site is a grouping only. Nothing is written to your sites, and the group says so: its chip reads **Discovered site** and its name carries where the id came from, for example `Site 50 · from vManage`. Where the controller names its sites, that name is used instead of the number. Devices group by tenant, by the system that numbered the site and by the id, so the same site id in two tenants is two sites. The controllers' own site (often 250) groups like any branch.
 

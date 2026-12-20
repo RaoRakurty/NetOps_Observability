@@ -167,6 +167,13 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### 2026-12
 
+- fix(topology): controller-sourced SD-WAN facts stamped a BFD session's REMOTE
+  site-id on the reporting device (internal/ctloverlay), so on a hub-and-spoke
+  overlay every spoke grouped under the hub's site and the hub under a spoke's.
+  The row's site-id now goes on the peer entry (OverlayPeer.SiteID), where
+  topology.InferOverlay's peer vote already resolves each device's own site
+  (conflicts → unknown). Verified against the lab edges' configured site-ids.
+
 - feat(correlation): RCA v3 E6 PR 1 — per-hypothesis evidence rows in `corr_evidence`
   (`subject_kind=hypothesis`, roles supports / contradicts / discriminates; no migration), behind
   the default-OFF output switch `CORR_HYPOTHESIS_EVIDENCE`. New `scoring.explain_template` (same
