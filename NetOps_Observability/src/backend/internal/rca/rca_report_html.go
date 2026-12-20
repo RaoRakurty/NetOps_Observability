@@ -838,7 +838,7 @@ const rcaReportTmplSrc = `<!doctype html><html><head><meta charset="utf-8">
     <span class="k">Why</span><span class="v" style="font-weight:400">{{.States.RecoveryBasis}}</span>
     <span class="k">Component recovery</span><span class="v">{{title (humanState .States.RecoveryComponent.State)}}{{if .States.RecoveryComponent.At}} · {{.States.RecoveryComponent.At}}{{end}}</span>
     <span class="k">Service recovery</span><span class="v">{{title (humanState .States.RecoveryService.State)}}{{if .States.RecoveryService.At}} · {{.States.RecoveryService.At}}{{end}}</span>
-    <span class="k">Monitoring</span><span class="v">{{title (humanState .States.Monitoring)}}{{if .Times.MonitoringUntil}} · until {{.Times.MonitoringUntil}}{{end}}</span>
+    <span class="k">Monitoring</span><span class="v">{{title (humanState .States.Monitoring)}}{{if .Times.MonitoringUntil}} · until {{.Times.MonitoringUntil}}{{end}}{{if .States.MonitoringBasis}}<br>{{.States.MonitoringBasis}}{{end}}</span>
   </div>
 </section>
 

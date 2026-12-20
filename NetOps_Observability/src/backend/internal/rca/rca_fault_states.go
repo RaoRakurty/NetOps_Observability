@@ -4,8 +4,6 @@
 package rca
 
 import (
-	"fmt"
-	"strings"
 	"time"
 )
 
@@ -33,36 +31,9 @@ type FaultState struct {
 // recoveries read after the case window (LaterRecoveries). signals must already
 // carry the timeline merge (MergeTimelineEvidence: "attached").
 func FaultStates(signals, later []map[string]any) []FaultState {
-	var anomalous, clears, ups []map[string]any
-	for _, sig := range signals {
-		kind := fmt.Sprintf("%v", sig["kind"])
-		switch {
-		case rcaIsRecoveryStateSignal(sig):
-			ups = append(ups, sig)
-		case strings.HasSuffix(kind, "_clear"):
-			clears = append(clears, sig)
-		default:
-			if attached, _ := sig["attached"].(bool); attached {
-				anomalous = append(anomalous, sig)
-			}
-		}
-	}
-	dated := rcaDatedAnomalies(anomalous)
-	var firstObs time.Time
-	for _, sig := range dated {
-		if t, ok := parseChTS(fmt.Sprintf("%v", sig["ts"])); ok && (firstObs.IsZero() || t.Before(firstObs)) {
-			firstObs = t
-		}
-	}
-	// A healthy assertion from before the fault proves nothing about it.
-	for _, sig := range ups {
-		if t, ok := parseChTS(fmt.Sprintf("%v", sig["ts"])); ok && !firstObs.IsZero() && t.After(firstObs) {
-			clears = append(clears, sig)
-		}
-	}
-	clears = append(clears, later...)
+	dated, recoveries := caseRecoveryEvidence(signals, later)
 	faults := rcaFaults(dated)
-	rcaMatchRecoveries(faults, RecoveryEvidenceForIncident(dated, clears))
+	rcaMatchRecoveries(faults, recoveries)
 
 	members := map[*rcaFault][]map[string]any{}
 	for _, sig := range dated {

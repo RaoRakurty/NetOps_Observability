@@ -37,7 +37,8 @@ export interface VerifyState {
   basis: string;          // the engine's own sentence for WHY (never invented)
   clearSince?: Date;      // verified_clear only: when the signal went clear
   monitoringUntil?: Date; // stability window end, when the engine set one
-  monitoring?: string;    // not_started | active | completed
+  monitoring?: string;    // not_started | active | completed_no_recurrence | recurred | not_verified
+  monitoringBasis?: string; // the engine's sentence for the monitoring state
   engineClosed: boolean;  // the engine itself already closed the object
 }
 
@@ -66,6 +67,7 @@ export function deriveVerify(rep: RcaReportJson | null): VerifyState {
         clearSince: parseReportTime(times.recovered_at),
         monitoringUntil: parseReportTime(times.monitoring_until),
         monitoring: st.monitoring,
+        monitoringBasis: st.monitoring_basis || undefined,
       };
     case "partial": // some of the faults recovered, the rest were not seen to
     case "component_only":
@@ -181,8 +183,11 @@ export function InvestigationVerification({ id }: { id: string }) {
       {v.kind === "verified_clear" && v.monitoring === "active" && v.monitoringUntil && v.clearSince && (
         <StabilityProgress from={v.clearSince} until={v.monitoringUntil} now={now} />
       )}
-      {v.kind === "verified_clear" && v.monitoring === "completed" && (
-        <div className="inv-verify-basis">Post-recovery stability window complete.</div>
+      {v.kind === "verified_clear" && v.monitoring === "completed_no_recurrence" && (
+        <div className="inv-verify-basis">Post-recovery stability window complete — no recurrence.</div>
+      )}
+      {v.kind === "verified_clear" && (v.monitoring === "recurred" || v.monitoring === "not_verified") && v.monitoringBasis && (
+        <div className="inv-verify-basis" data-testid="inv-monitoring-basis">{v.monitoringBasis}</div>
       )}
 
       {/* close state / action */}
