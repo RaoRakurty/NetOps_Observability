@@ -1,0 +1,96 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Correlix
+
+package timeintel
+
+import (
+	"testing"
+	"time"
+)
+
+func lcAt(base time.Time) Lifecycle {
+	return Lifecycle{
+		EvImpactStarted:        {At: base, Source: SrcObserved, Confidence: 1},
+		EvFirstSignal:          {At: base, Source: SrcObserved, Confidence: 1},
+		EvCorrelationCompleted: {At: base.Add(time.Minute), Source: SrcObserved, Confidence: 1},
+	}
+}
+
+// TestEndSourceStamped: each complete metric says how both of its ends were
+// obtained, so a rollup can tell an inferred start from an inferred end.
+func TestEndSourceStamped(t *testing.T) {
+	base := time.Date(2026, 12, 20, 4, 0, 0, 0, time.UTC)
+	lc := lcAt(base)
+	delete(lc, EvImpactStarted) // first signal stands in, flagged inferred
+	lc[EvRecovered] = EventStamp{At: base.Add(9 * time.Minute), Source: SrcUserEntered, Confidence: 1}
+	for _, m := range ComputeTimeMetrics(lc, "ti-1", base) {
+		if m.Name != MetricTTRRecovery {
+			continue
+		}
+		if !m.Complete || m.StartSource != SrcInferred || m.EndSource != SrcUserEntered || !m.IsInferred {
+			t.Fatalf("ttr_recovery sources wrong: %+v", m)
+		}
+		return
+	}
+	t.Fatal("no ttr_recovery metric")
+}
+
+// TestRollupDurationsKeepsOnlyMeasuredEnds is the R2c rule: an inferred or
+// synthetic END is never a duration; an inferred START is; a legacy row with no
+// source drops only its recovery (always the inferred proxy); TTD never counts.
+func TestRollupDurationsKeepsOnlyMeasuredEnds(t *testing.T) {
+	rec := func(start, end TimestampSource) TimeMetric {
+		return TimeMetric{Name: MetricTTRRecovery, Complete: true, DurationMs: 600000,
+			StartEvent: EvImpactStarted, EndEvent: EvRecovered, StartSource: start, EndSource: end}
+	}
+	ttc := TimeMetric{Name: MetricTTC, Complete: true, DurationMs: 60000, EndEvent: EvCorrelationCompleted}
+	ttd := TimeMetric{Name: MetricTTD, Complete: true, DurationMs: 1000, EndEvent: EvDetected, EndSource: SrcObserved}
+	cases := []struct {
+		name     string
+		in       []TimeMetric
+		wantRec  bool
+		excluded bool
+	}{
+		{"inferred end is dropped", []TimeMetric{rec(SrcObserved, SrcInferred)}, false, true},
+		{"synthetic end is dropped", []TimeMetric{rec(SrcObserved, SrcSynthetic)}, false, true},
+		{"observed end counts", []TimeMetric{rec(SrcObserved, SrcObserved)}, true, false},
+		{"inferred start with a measured end counts", []TimeMetric{rec(SrcInferred, SrcUserEntered)}, true, false},
+		{"itsm end counts", []TimeMetric{rec(SrcObserved, SrcITSM)}, true, false},
+		{"imported end counts", []TimeMetric{rec(SrcObserved, SrcImported)}, true, false},
+		{"legacy row: recovery without a source is dropped", []TimeMetric{rec("", "")}, false, true},
+		{"legacy row: recovery with no end event recorded is dropped", []TimeMetric{{Name: MetricTTRRecovery, Complete: true, DurationMs: 1}}, false, true},
+		{"incomplete recovery is neither counted nor excluded", []TimeMetric{{Name: MetricTTRRecovery, EndEvent: EvRecovered}}, false, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			durs, excluded := RollupDurations(append(c.in, ttc, ttd))
+			if _, ok := durs[MetricTTRRecovery]; ok != c.wantRec {
+				t.Fatalf("recovery counted = %v, want %v", ok, c.wantRec)
+			}
+			if excluded != c.excluded {
+				t.Fatalf("excluded = %v, want %v", excluded, c.excluded)
+			}
+			if durs[MetricTTC] != 60000 {
+				t.Fatal("a legacy metric with a non-recovery end must still count")
+			}
+			if _, ok := durs[MetricTTD]; ok {
+				t.Fatal("TTD never enters a rollup")
+			}
+		})
+	}
+}
+
+// TestNoMeasuredRecoveryOmitsMetric: the recovery stat exists only when at
+// least one incident has a measured recovery, and counts only those.
+func TestNoMeasuredRecoveryOmitsMetric(t *testing.T) {
+	measured := IncidentSummary{CorrelationID: "a", Durations: map[MetricName]int64{MetricTTRRecovery: 120000}}
+	quiet := IncidentSummary{CorrelationID: "b", Durations: map[MetricName]int64{}, InferredRecoveryExcluded: true}
+	r := Rollup([]IncidentSummary{quiet})
+	if _, ok := r.Metrics[MetricTTRRecovery]; ok || r.InferredRecoveryExcluded != 1 {
+		t.Fatalf("only-quiet window: %+v", r)
+	}
+	r = Rollup([]IncidentSummary{measured, quiet})
+	if st := r.Metrics[MetricTTRRecovery]; st.Count != 1 || st.P50ms != 120000 || r.InferredRecoveryExcluded != 1 {
+		t.Fatalf("mixed window: %+v excluded=%d", st, r.InferredRecoveryExcluded)
+	}
+}

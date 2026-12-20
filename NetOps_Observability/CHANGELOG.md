@@ -183,6 +183,18 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
   same-named device; own-only, 404, `as_tenant`, platform principal),
   InvestigationDrawer + rcaCase vitest.
 
+- fix(timeintel): RCA v3 R2c — MTTR counts only measured recovery. `TimeMetric` gains
+  `start_source`/`end_source`; one pure rule, `timeintel.RollupDurations`, used by BOTH
+  rollup builders (snapshot `SummariesFromSnapshots` and the live cold-start scan): no TTD,
+  and no duration whose END was inferred or synthetic (legacy rows without a source drop
+  their recovery, which was always the inferred window-end proxy). Inferred START (first
+  signal) still counts. `ReliabilityRollup.inferred_recovery_excluded` counts the left-out
+  cases. Read-side only: no calc-version bump, no backfill. Bottleneck copy → "No longer
+  observed (case closed; recovery not measured)". UI: Time Impact "No longer observed after
+  X; recovery not measured"; Scorecard "N cases only went quiet — not counted".
+  Tests: RollupDurations table (8 cases), sources stamped, legacy rule, live-scan and
+  snapshot builders, §3a per-tenant excluded count; vitest for both cards; mutation-checked.
+
 - fix(correlation): RCA v3 E2 — on-path attribution obeys the object's caps. The attribution's
   own gate never saw `engine._cap_verdict`'s object-wide caps, so `data_class=lab` gave a
   confirmed attribution on a suspected object. `path_attribution.cap_to_object_caps`
