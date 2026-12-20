@@ -121,17 +121,34 @@
         "basis": "No identity or transaction mapping exists for this case; this value is not measured. It is never derived from synthetic failures, flow deltas or network events."
       },
       {
-        "measure": "synthetic_failure_rate",
-        "label": "Synthetic failure rate",
+        "measure": "synthetic_checks_failed",
+        "label": "Failed synthetic check results",
         "status": "measured",
-        "value": 100,
-        "unit": "%",
+        "value": 2,
+        "unit": "failed check results",
         "scope": "the configured synthetic checks that took part in this case",
-        "denominator": "3 synthetic check observations in the window",
         "source": "active-probe observers (customer-path checks)",
-        "coverage": "the configured check targets and vantages only — a synthetic failure proves the configured transaction failed from that vantage, nothing more",
+        "coverage": "the configured check targets and vantages only — a check result proves what that transaction did from that vantage, nothing more",
         "confidence": "High",
-        "basis": "3 of 3 synthetic check observations failed (directly measured)."
+        "basis": "Failed outright (timeout, connection, TLS, DNS or HTTP error): 2 check results. Measured more latency or some loss than usual: 1 check result. Counted, never a rate: only check anomalies are recorded, not every run."
+      },
+      {
+        "measure": "synthetic_http_errors",
+        "label": "Synthetic HTTP errors",
+        "status": "not_measured",
+        "basis": "Not measured — no evidence source for this measure took part in the case."
+      },
+      {
+        "measure": "synthetic_loss_peak",
+        "label": "Synthetic peak packet loss",
+        "status": "not_measured",
+        "basis": "Not measured — no evidence source for this measure took part in the case."
+      },
+      {
+        "measure": "synthetic_latency_vs_baseline",
+        "label": "Synthetic response time vs baseline",
+        "status": "not_measured",
+        "basis": "Not measured — no evidence source for this measure took part in the case."
       },
       {
         "measure": "flow_volume_change",
@@ -259,7 +276,7 @@
       "capped_pending_validation"
     ],
     "severity_basis": "peak of the attached evidence, carried by synthetic http failure (3 high of 3 anomalous observations)",
-    "severity_incident_basis": "WARN — complete synthetic path loss; single uncorroborated evidence stream (severity capped).",
+    "severity_incident_basis": "WARN — synthetic check failures; single uncorroborated evidence stream (severity capped).",
     "monitoring": "not_started",
     "confidence": "Low",
     "confidence_basis": "evidence rests on One evidence class from one observer"
@@ -356,8 +373,8 @@
         "v": "crm-portal"
       },
       {
-        "k": "Checks failing",
-        "v": "3 of 3 observations"
+        "k": "Check results",
+        "v": "2 failed results · 1 degraded result"
       },
       {
         "k": "Reporting sources",
@@ -408,7 +425,8 @@
     "peak_severity": "high",
     "probe": {
       "observations": 3,
-      "failed": 3,
+      "failed": 2,
+      "degraded": 1,
       "affected_vantages": [
         "prober-fra"
       ],
@@ -856,7 +874,7 @@
       {
         "axis": "Synthetic checks",
         "state": "measured",
-        "detail": "3 of 3 synthetic check observations failed (directly measured)."
+        "detail": "Configured synthetic checks failed. Results: 2 failed results · 1 degraded result."
       },
       {
         "axis": "Real traffic (flow records)",

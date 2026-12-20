@@ -46,14 +46,19 @@ func TestImpactProvenanceListsFullVocabulary(t *testing.T) {
 
 func TestImpactProvenanceSyntheticMeasuredNeverUsers(t *testing.T) {
 	p := buildImpactProvenance(rcaImpactInput{
-		Probe:             &rcaProbeSummary{Observations: 40, Failed: 10},
+		Probe:             &rcaProbeSummary{Observations: 40, Failed: 10, Degraded: 5},
 		SyntheticFailures: 10,
 	})
-	syn := provMeasure(t, p, "synthetic_failure_rate")
-	if syn.Status != impactMeasured || syn.Value == nil || *syn.Value != 25 {
-		t.Fatalf("synthetic rate = %+v, want measured 25%%", syn)
+	// RCA v3 R5: a count of failed results, never a rate — the rows are check
+	// anomalies, not every run, so no denominator exists.
+	syn := provMeasure(t, p, "synthetic_checks_failed")
+	if syn.Status != impactMeasured || syn.Value == nil || *syn.Value != 10 || syn.Unit != "failed check results" {
+		t.Fatalf("synthetic failures = %+v, want a measured count of 10", syn)
 	}
-	if syn.Denominator == "" || syn.Source == "" || syn.Coverage == "" || syn.Confidence == "" {
+	if syn.Denominator != "" || !strings.Contains(syn.Basis, "never a rate") || !strings.Contains(syn.Basis, "more latency or some loss than usual: 5 check results") {
+		t.Fatalf("synthetic measure must be a count with failed and degraded apart: %+v", syn)
+	}
+	if syn.Source == "" || syn.Coverage == "" || syn.Confidence == "" {
 		t.Fatalf("synthetic measure missing provenance: %+v", syn)
 	}
 	// Synthetic evidence NEVER yields user counts.
@@ -119,7 +124,7 @@ func TestReportImpactProvenanceWiring(t *testing.T) {
 			map[string]any{"probe_scope": "customer_path"}),
 	}
 	rep := buildTestReport(t, meta, sigs)
-	syn := provMeasure(t, rep.ImpactProvenance, "synthetic_failure_rate")
+	syn := provMeasure(t, rep.ImpactProvenance, "synthetic_checks_failed")
 	if syn.Status != impactMeasured {
 		t.Fatalf("synthetic axis = %+v", syn)
 	}

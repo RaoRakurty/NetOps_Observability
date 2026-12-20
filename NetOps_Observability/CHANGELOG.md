@@ -167,6 +167,18 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### 2026-12
 
+- fix(rca): RCA v3 R5 — check results say what they measured. New `rcaProbeOutcome(kind, metric,
+  value)` (`internal/rca/rca_probe_outcome.go`) classifies each active-check result failed /
+  degraded / info (loss fails only at 100 %; an unknown kind is info, never a failure); the same
+  table is `probeOutcome` in `rcaDocument.ts`, pinned by matching tests on both sides. The probe
+  summary gains `degraded` and `http_errors`; `impact_synthetic` gains `degraded` (overall impact
+  still `detected`); the `synthetic_failure_rate` measure is replaced by `synthetic_checks_failed`
+  (a count) plus `synthetic_http_errors`, `synthetic_loss_peak`, `synthetic_latency_vs_baseline`.
+  Severity basis, semantics, NOC affected axes, key facts ("Check results"), the HTML report and
+  the next actions (degraded → compare with baseline) follow. Which probe rows count is unchanged.
+  Owner-reviewed snapshots regenerated (P-3335CF: 2 failed + 1 degraded, its `probe_loss` carries
+  no value; P-D96E4C: degraded). Every mutant killed (12 Go, 3 vitest).
+
 - fix(rca): RCA v3 R2a — service restoration only on service evidence.
   `RecoveryAssessment.ServiceVerified()` (incident recovered AND service-scope
   evidence took part); `times.service_verified`; without it the recovery basis,

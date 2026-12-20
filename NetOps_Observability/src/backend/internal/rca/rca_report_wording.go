@@ -233,6 +233,7 @@ func buildSignalSummary(all, anomalous, clears []map[string]any, observers map[s
 	// probe detail — measured values only; absent means unknown, never zero (§6/§20)
 	var (
 		probeObs, probeFailed      int
+		probeDegraded, probeHTTP   int
 		vantages                   = map[string]bool{}
 		stages                     = map[string]bool{}
 		peakLoss, baseRtt, peakRtt *float64
@@ -247,11 +248,26 @@ func buildSignalSummary(all, anomalous, clears []map[string]any, observers map[s
 			continue
 		}
 		probeObs++
+		// Which rows count is unchanged: the case's own check results, plus a
+		// failure-shaped one in the window. What each one SAYS is the R5 change:
+		// failed, degraded, or neither — never "failed" for a latency anomaly.
+		// The rows are check ANOMALIES, not every run, so no rate exists.
 		attached, _ := sig["attached"].(bool)
 		failedKind := strings.Contains(kind, "loss") || strings.Contains(kind, "fail") ||
 			strings.Contains(kind, "timeout") || strings.Contains(kind, "5xx")
+		class := rcaProbeInfo
 		if attached || failedKind {
-			probeFailed++
+			class = rcaProbeOutcome(kind, fmt.Sprintf("%v", sig["metric_name"]), asFloat(sig["value"]))
+		}
+		if class != rcaProbeInfo {
+			if class == rcaProbeFailed {
+				probeFailed++
+			} else {
+				probeDegraded++
+			}
+			if rcaProbeHTTPError(kind) {
+				probeHTTP++
+			}
 			vantages[fmt.Sprintf("%v", sig["observer_id"])] = true
 			if st := rcaFailureStage(kind); st != "" {
 				stages[st] = true
@@ -287,7 +303,7 @@ func buildSignalSummary(all, anomalous, clears []map[string]any, observers map[s
 	}
 	if probeObs > 0 {
 		p := &rcaProbeSummary{
-			Observations: probeObs, Failed: probeFailed,
+			Observations: probeObs, Failed: probeFailed, Degraded: probeDegraded, HTTPErrors: probeHTTP,
 			PeakLossPct: peakLoss, BaselineRttMs: baseRtt, PeakRttMs: peakRtt,
 		}
 		for v := range vantages {
@@ -1113,8 +1129,11 @@ func rcaSeverityIncidentBasis(sevIncident string, validation bool, impactSyn, im
 		return "Validation scenario — production severity not applicable; simulated severity reflects the injected condition only."
 	}
 	var parts []string
-	if impactSyn == "confirmed" {
-		parts = append(parts, "complete synthetic path loss")
+	switch impactSyn {
+	case "confirmed":
+		parts = append(parts, "synthetic check failures")
+	case "degraded":
+		parts = append(parts, "synthetic check degradation")
 	}
 	switch impactRU {
 	case "confirmed":
@@ -1548,7 +1567,7 @@ func buildManagementSummary(problemNoun string, scope rcaReportScope, times rcaR
 		when = times.WindowStart + " UTC"
 	}
 	src := "automated telemetry"
-	if sig.Probe != nil && sig.Probe.Failed > 0 {
+	if sig.Probe != nil && (sig.Probe.Failed > 0 || sig.Probe.Degraded > 0) {
 		src = CountNoun(len(sig.Probe.AffectedVantages), "automated check")
 		if len(sig.Probe.AffectedVantages) == 0 {
 			src = "automated checks"
@@ -1763,7 +1782,7 @@ func buildNocQuickRead(incident, recovery, analysis, impact, impactSyn, impactRU
 		kv = append(kv, rcaKV{K: "Regions", V: strings.Join(scope.Regions, ", ")})
 	}
 	if sig.Probe != nil {
-		kv = append(kv, rcaKV{K: "Checks failing", V: fmt.Sprintf("%d of %d observations", sig.Probe.Failed, sig.Probe.Observations)})
+		kv = append(kv, rcaKV{K: "Check results", V: rcaProbeResultsText(sig.Probe)})
 		if len(sig.Probe.AffectedVantages) > 0 {
 			// "Reporting sources", not "vantages": this is the raw observer list
 			// (may include collectors like `api`); the evidence-accounting block
@@ -1830,4 +1849,20 @@ func firstN(s []string, n int) []string {
 		return s
 	}
 	return s[:n]
+}
+
+// rcaProbeResultsText says what the case's check results were — failed and
+// degraded counted apart, never a rate (the rows are anomalies, not every run).
+func rcaProbeResultsText(p *rcaProbeSummary) string {
+	var parts []string
+	if p.Failed > 0 {
+		parts = append(parts, countOf(p.Failed, "failed result"))
+	}
+	if p.Degraded > 0 {
+		parts = append(parts, countOf(p.Degraded, "degraded result"))
+	}
+	if len(parts) == 0 {
+		return "none failed or degraded"
+	}
+	return strings.Join(parts, " · ")
 }
