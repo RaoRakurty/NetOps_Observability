@@ -26,6 +26,7 @@ import (
 	"netops/backend/internal/rca"
 	"netops/backend/internal/ticketing"
 	"os"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -140,9 +141,18 @@ func (s *server) buildRcaReport(r *http.Request, claims jwtClaims, id string, ve
 		}
 		later = rca.LaterRecoveries(rows)
 	}
+	// RCA v3 R2b: an ended monitoring window is judged from the devices' own
+	// telemetry and a recurrence read, in the case owner's scope. The library
+	// list (withTopology=false) reads nothing: it never shows monitoring.
+	var monitoring *rca.MonitoringEvidence
+	if withTopology {
+		if plan, ok := rca.PlanMonitoring(meta, sigRows, later, rca.MonitoringWindow(pol), now); ok {
+			monitoring = s.rcaMonitoringEvidence(r, claims, meta, plan)
+		}
+	}
 	rep := rca.BuildReport(rca.ReportInput{
 		ID: id, Meta: meta, Signals: sigRows, Edges: edgeRows,
-		LaterRecoveries: later, LaterRecoveriesUnread: laterUnread,
+		LaterRecoveries: later, LaterRecoveriesUnread: laterUnread, Monitoring: monitoring,
 		Ticket: ticket, Policy: pol, PolicyConfigured: configured,
 		Path:                pathBlock,
 		Now:                 now,
@@ -729,4 +739,131 @@ func rcaTopoUnixMilli(ms int64) time.Time {
 func htmlEscape(s string) string {
 	r := strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&quot;")
 	return r.Replace(s)
+}
+
+// rcaMonitoringReadTimeout bounds the monitoring check's two reads.
+const rcaMonitoringReadTimeout = 20 * time.Second
+
+// rcaMonitoringEvidence reads what the monitoring check needs (RCA v3 R2b):
+//   - the owner's signals after the case, for a recovered fault coming back
+//     (the owner's tenant is in the statement; the caller's row policies apply);
+//   - whether each faulted device answered its collectors for the whole window
+//     (collector_target_up, which carries the inventory id and no tenant label),
+//     in the CALLER's metric scope, for devices resolved to exactly one device
+//     the case OWNER holds — another owner's same-named device is never read.
+//
+// A read that fails or is refused is carried as unread, never as health.
+func (s *server) rcaMonitoringEvidence(r *http.Request, claims jwtClaims, meta map[string]any, plan rca.MonitoringPlan) *rca.MonitoringEvidence {
+	ev := &rca.MonitoringEvidence{Start: plan.Start, Until: plan.Until, Devices: plan.Devices, Unmapped: plan.Unmapped}
+	if q, ok := plan.RecurrenceQuery(); ok {
+		rows, err := s.chRows(r, q)
+		if err != nil {
+			ev.RecurrenceUnread = true
+			slog.Warn("rca report: recurrence read unavailable", "error", err)
+		} else {
+			ev.Recurrences = rows
+		}
+	}
+	if len(plan.Devices) == 0 {
+		return ev
+	}
+	stored := asString(meta["tenant_id"])
+	owner := canonicalCorrTenant(stored)
+	tenant, cross := principalTenant(claims)
+	exclude, deny := s.operatorTelemetryRestriction(claims, tenant, cross)
+	vis := pathVisibility{deny: deny, exclude: exclude}
+	if vis.deny || vis.hides(owner) || vis.hides(stored) || (!cross && canonicalCorrTenant(tenant) != owner) {
+		ev.CoverageUnread = true
+		return ev
+	}
+	var ownerDevs []models.Device
+	for _, d := range s.visibleDevicesFor(claims) {
+		if canonicalCorrTenant(deviceTenant(d)) == owner {
+			ownerDevs = append(ownerDevs, d)
+		}
+	}
+	// Inventory ids are unique in the registry, so an id resolved among the
+	// owner's devices alone is never another owner's device.
+	nameOf := map[string]string{} // inventory id → the name the case used
+	for _, name := range plan.Devices {
+		id, ok := rcaOwnedDeviceID(ownerDevs, name)
+		if !ok {
+			ev.Unresolved = append(ev.Unresolved, name)
+			continue
+		}
+		nameOf[id] = name
+	}
+	ids := make([]string, 0, len(nameOf))
+	for id := range nameOf {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	if len(ids) > rca.MonitoringMaxDevices {
+		ev.Capped = len(ids) - rca.MonitoringMaxDevices
+		ids = ids[:rca.MonitoringMaxDevices]
+	}
+	if len(ids) == 0 {
+		return ev
+	}
+	step := time.Minute
+	if w := plan.Until.Sub(plan.Start) / 300; w > step {
+		step = w.Truncate(time.Second)
+	}
+	quoted := make([]string, len(ids))
+	for i, id := range ids {
+		quoted[i] = regexp.QuoteMeta(id)
+	}
+	// The DeviceUnreachable rule's 3-minute look-back (rules.yaml): a device is
+	// answering at a point when a collector reached it in the 3 minutes before.
+	q := `max by (device) (last_over_time(collector_target_up{collector!="netconf",device=~"^(` + strings.Join(quoted, "|") + `)$"}[3m]))`
+	ctx, cancel := context.WithTimeout(r.Context(), rcaMonitoringReadTimeout)
+	defer cancel()
+	pts, labels, err := s.vmRange(ctx, q, plan.Start.Unix(), plan.Until.Unix(), int64(step/time.Second), s.metricsScopeFiltersFor(claims))
+	if err != nil {
+		ev.CoverageUnread = true
+		slog.Warn("rca report: device telemetry for the monitoring window unavailable", "error", err)
+		return ev
+	}
+	ev.Step = step
+	ev.Coverage = map[string][]rca.CoveragePoint{}
+	for key, series := range pts {
+		name, ok := nameOf[labels[key]["device"]]
+		if !ok {
+			continue // not a device this check asked about
+		}
+		for _, p := range series {
+			ev.Coverage[name] = append(ev.Coverage[name], rca.CoveragePoint{At: time.Unix(int64(p[0]), 0).UTC(), Up: p[1] >= 1})
+		}
+	}
+	return ev
+}
+
+// rcaOwnedDeviceID resolves the name a case's signals use for a device to the
+// inventory id of exactly one of the owner's devices: the id itself, else a
+// name, else an address that only one of them carries. Zero or several → not
+// resolved (a guess would read another device's telemetry).
+func rcaOwnedDeviceID(devs []models.Device, name string) (string, bool) {
+	for _, d := range devs {
+		if d.ID == name {
+			return d.ID, true
+		}
+	}
+	for _, pick := range []func(models.Device) string{
+		func(d models.Device) string { return d.Name },
+		func(d models.Device) string { return d.Address },
+	} {
+		id, n := "", 0
+		for _, d := range devs {
+			if v := pick(d); v != "" && strings.EqualFold(v, name) {
+				id, n = d.ID, n+1
+			}
+		}
+		if n == 1 {
+			return id, true
+		}
+		if n > 1 {
+			return "", false
+		}
+	}
+	return "", false
 }

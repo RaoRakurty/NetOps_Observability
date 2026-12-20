@@ -1305,7 +1305,8 @@ export type RcaReportStatesLite = {
   recovery_basis?: string;
   recovery_component?: RcaRecoveryScope;
   recovery_service?: RcaRecoveryScope;
-  monitoring?: string; // not_started | active | completed
+  monitoring?: string; // not_started | active | completed_no_recurrence | recurred | not_verified
+  monitoring_basis?: string; // what the monitoring state rests on (RCA v3 R2b)
   [k: string]: unknown;
 };
 export type RcaReportTimesLite = {
