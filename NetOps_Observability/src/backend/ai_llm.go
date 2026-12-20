@@ -12,6 +12,7 @@ import (
 	"netops/backend/ai"
 	"netops/backend/internal/aidecision"
 	"netops/backend/internal/aiprovider"
+	"netops/backend/processors"
 )
 
 // ai_llm.go — adapts the existing provider-agnostic proxy (copilot.go's chain:
@@ -148,13 +149,56 @@ func (l aiLLM) CompleteTierWithUsage(ctx context.Context, tier ai.ModelTier, sys
 // the string is one. Every request path that reaches ai.ProviderDo goes through
 // here: aiLLM (the grounded engine, Iris NL), the copilot's plain chat and its
 // agent loop.
+//
+// It then applies the hiding rules of the workspaces whose data the caller can
+// read (owner decision 12, 2026-12-19: nothing a workspace hides leaves for a
+// model): the caller's own workspace, every workspace's for a cross-tenant
+// caller. Rules that cannot be read fail closed — the body sent is "{}", the
+// provider refuses it, and nothing is disclosed.
 func (s *server) egressCtx(ctx context.Context, claims jwtClaims) context.Context {
-	if s == nil || s.credScrub == nil {
+	if s == nil {
 		return ctx
 	}
-	cs := s.credScrub
 	tenant, cross := principalTenant(claims)
-	return ai.WithEgressScrub(ctx, func(body []byte) []byte { return cs.For(tenant, cross).MaskJSON(body) })
+	var community func([]byte) []byte
+	if cs := s.credScrub; cs != nil {
+		community = func(body []byte) []byte { return cs.For(tenant, cross).MaskJSON(body) }
+	}
+	hide, herr := s.egressMasker(ctx, tenant, cross)
+	if community == nil && herr == nil && hide.Empty() {
+		return ctx
+	}
+	return ai.WithEgressScrub(ctx, func(body []byte) []byte {
+		if community != nil {
+			body = community(body)
+		}
+		if herr != nil {
+			logWarn("ai", "model call refused: hiding rules could not be read", map[string]any{"error": herr.Error()})
+			return []byte("{}")
+		}
+		out, err := hide.JSON(body)
+		if err != nil {
+			logWarn("ai", "model call refused: body could not be masked", map[string]any{"error": err.Error()})
+			return []byte("{}")
+		}
+		return out
+	})
+}
+
+// egressMasker is the hiding rules a model call made for this caller applies:
+// its own workspace's, or every workspace's for a cross-tenant caller.
+func (s *server) egressMasker(ctx context.Context, tenant string, cross bool) (*processors.Masker, error) {
+	if s.processors == nil {
+		return nil, nil
+	}
+	if cross {
+		rules, err := s.processors.AllEnabled(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return processors.NewMasker(rules), nil
+	}
+	return s.workspaceMasker(ctx, tenant)
 }
 
 // errAIBudgetExhausted is the refusal once a tenant's daily token budget is spent.

@@ -75,6 +75,12 @@ type Caller struct {
 	// summary and before/after with accounts masked, and cannot filter by actor
 	// (a filter would answer "did X change anything?").
 	HideUsernames bool
+	// Hide applies the LEDGER OWNER's hiding rules (the Processors page) to
+	// the text a change carries: its author, summary and before/after. Owner
+	// decision 12 (2026-12-19): no screen shows what a workspace hides, and an
+	// author taken from a device log never passed the ingest router. nil
+	// hides nothing (the workspace has no pattern rules).
+	Hide func(string) string
 }
 
 // HiddenActor is what a caller behind the username gate reads for a person.
@@ -158,6 +164,9 @@ type View struct {
 
 // present applies the caller's username gate to one view.
 func (d Deps) present(v View, caller Caller) View {
+	if h := caller.Hide; h != nil {
+		v.Actor, v.Summary, v.Before, v.After = h(v.Actor), h(v.Summary), h(v.Before), h(v.After)
+	}
 	if !caller.HideUsernames {
 		return v
 	}

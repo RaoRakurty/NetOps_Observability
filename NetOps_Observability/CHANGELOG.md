@@ -173,6 +173,18 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
   half way and failed the first write; the periodic pass a minute later finished correctly (global 50, each tenant 40,
   130 rules written). Seeding now has its own 2-minute budget (`processorsSeedBudget`) and the write a fresh 15 s.
 
+#### Hiding rules on the change ledger and Iris egress (decision 12 revised, PR 4)
+
+- `processors.Masker`: a workspace's enabled pattern rules (redact_pattern) applied to any text or JSON value through
+  the pipeline's own Go sweep; field rules excluded. Bad JSON is an error, never passed through.
+- `/api/changes` (list, by id, diff values) and Iris's change rows apply the LEDGER OWNER's rules to actor, summary,
+  before/after (`changeapi.Caller.Hide`); unreadable rules → 503.
+- Every model call (`egressCtx`): community scrub, then the caller's workspace rules (every workspace's for a
+  cross-tenant caller); unreadable rules or a body that cannot be masked → the provider gets `{}`.
+- §3a: only the data owner's rules apply (an exact-text rule of another workspace would confirm its value); platform
+  rules read under both "" and "global". Tests: masker unit, changeapi, root isolation (ledger, Iris rows, egress,
+  cross caller, fail closed), mutation-checked.
+
 #### Incident priority: the evaluator (RCA v3 R4, tracker 551 step 3, part 1)
 
 - `internal/priorityeval` runs the rules over whatever a lister names, with facts a gatherer reads in the subject's own
