@@ -167,6 +167,12 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### 2026-12
 
+- fix(ticketing): no automatic P1 while customer impact is unknown (governance
+  policy 3). `ticketImpactUrgency` escalates urgency only; impact rises only from
+  the policy's explicit mapping. New `Payload.PriorityBasis` (SNOW description,
+  PD custom_details; excluded from `PayloadHash`); ServiceNow updates never send
+  `impact`. "customer-facing" wording on the affected-entity gate renamed.
+
 - fix(rca): RCA v3 R2b — monitoring judged from evidence. `internal/rca/rca_monitoring.go`:
   `PlanMonitoring` (same recovery split as the report and `FaultStates`, now shared:
   `caseRecoveryEvidence`), `MonitoringPlan.RecurrenceQuery` (owner `tenant_id`,

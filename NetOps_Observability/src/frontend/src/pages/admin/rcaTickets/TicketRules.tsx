@@ -48,7 +48,9 @@ const destName = (id: string) => DESTINATIONS.find((d) => d.id === (id || "servi
 export function ruleSummary(p: IncidentPolicy): string {
   const parts: string[] = [];
   parts.push(p.min_verdict === "confirmed" ? "Confirmed causes" : p.suspected_requires_critical ? "Confirmed, or suspected and critical" : "Confirmed or suspected");
-  if (p.require_customer_facing) parts.push("customer-facing only");
+  // Governance policy 3: a named affected entity is not proof of customer
+  // impact, so the rule never calls it "customer-facing".
+  if (p.require_customer_facing) parts.push("affected entity named");
   if (p.allow_probe_only) parts.push("probe-only allowed");
   if (p.allow_internal_monitoring) parts.push("internal allowed");
   if (p.require_persistence_seconds > 0) parts.push(`after ${duration(p.require_persistence_seconds)}`);
@@ -147,7 +149,7 @@ export function RuleWizard({ initial, onClose, onSaved }: { initial: IncidentPol
                     <Toggle label="Suspected causes only when critical" hint="A suspected cause below critical waits until it is confirmed."
                       checked={p.suspected_requires_critical} onChange={(v) => set("suspected_requires_critical", v)} />
                   )}
-                  <Toggle label="Customer-facing faults only" hint="Skips faults with no affected device, path or application."
+                  <Toggle label="Only faults that name an affected entity" hint="Skips faults with no affected device, path or application. This does not measure customer impact."
                     checked={p.require_customer_facing} onChange={(v) => set("require_customer_facing", v)} />
                   <Toggle label="Allow faults seen only by a probe" hint="Off: a probe alone is not enough evidence."
                     checked={p.allow_probe_only} onChange={(v) => set("allow_probe_only", v)} />
@@ -366,7 +368,7 @@ export default function TicketRules({ onLoaded, onChanged }: { onLoaded?: (r: Ru
               <ConnectorGlyph connector="servicenow" size={18} className="rct-row-glyph" />
               <div className="rct-row-main">
                 <span className="rct-row-title">Built-in rule</span>
-                <span className="rct-row-detail">ServiceNow · Confirmed, or suspected and critical · customer-facing only</span>
+                <span className="rct-row-detail">ServiceNow · Confirmed, or suspected and critical · affected entity named</span>
               </div>
               <StatusChip kind="ok" label="In use" title="Applies because no ServiceNow rule exists. Add a ServiceNow rule to replace it, or add one and turn it off to stop ServiceNow tickets." />
             </li>

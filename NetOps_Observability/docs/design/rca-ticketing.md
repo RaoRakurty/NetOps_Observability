@@ -121,7 +121,8 @@ Redpanda → correlation service → corr_objects/signals/edges/evidence
 
 ## Incident policy (MVP)
 
-Create when **customer-facing** AND (verdict=confirmed) OR (verdict=suspected AND
+Create when **a named affected entity** (`HasAffectedEntity`; the JSON field
+keeps its historical name `require_customer_facing`) AND (verdict=confirmed) OR (verdict=suspected AND
 severity=critical) OR (critical health contributor persists > threshold) OR
 (affected service/site/path is business-critical).
 
@@ -190,10 +191,13 @@ GET `/api/tickets/outbox`, GET `/api/tickets/audit`. Add `ticket_status` to
   boundary) and `merge_depth`. Checked after the ownership guard, so the
   redirect never leaks a foreign object. Sweeper skips merged objects entirely.
 - **ServiceNow field mapping:** `category=network` always; impact/urgency start
-  at the policy's `default_impact/urgency` and escalate by verdict+severity
-  (confirmed+critical → 1/1 = P1; confirmed → urgency 1 = P2; suspected keeps
-  defaults = P3 with the 2/2 defaults). Escalation never demotes a stricter
-  configured default; ServiceNow derives Priority from its Impact×Urgency matrix.
+  at the policy's `default_impact/urgency`; only URGENCY escalates by verdict
+  (confirmed → urgency 1). IMPACT is business priority and never rises
+  automatically while customer impact is unmeasured (governance policy 3,
+  2026-12-20): confirmed+critical → 2/1 = P2 with the 2/2 defaults, never an
+  automatic P1. Explicit per-verdict slots win (the customer's own mapping).
+  `Payload.PriorityBasis` records why (SNOW description, PD custom_details);
+  excluded from `PayloadHash`. An UPDATE never sends `impact`.
 - **Idempotency:** outbox key `system:create:tenant:corr_id` (no hash — one
   create per object ever) / `system:update:tenant:corr_id:payload_hash`;
   `UNIQUE(idempotency_key)` + `ON CONFLICT DO NOTHING` collapse manual/sweeper

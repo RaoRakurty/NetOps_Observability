@@ -16,7 +16,7 @@ package ticketing
 import "time"
 
 // IncidentPolicy decides ticket-worthiness for one (tenant, external system).
-// The MVP predicate (see EvalTicketDecision): customer-facing AND
+// The MVP predicate (see EvalTicketDecision): a named affected entity AND
 // (verdict ≥ min_verdict) AND (a suspected verdict additionally needs critical
 // severity when suspected_requires_critical). Internal/debug-only and
 // probe-only objects are excluded unless explicitly allowed.
@@ -52,7 +52,7 @@ type IncidentPolicy struct {
 }
 
 // DefaultIncidentPolicy is the MVP policy used when a tenant has configured none:
-// customer-facing confirmed faults (and suspected-critical) open a ServiceNow
+// confirmed faults that name an affected entity (and suspected-critical) open a ServiceNow
 // incident; everything internal/probe-only/undetermined is held.
 func DefaultIncidentPolicy(tenant string) IncidentPolicy {
 	return IncidentPolicy{
@@ -158,7 +158,11 @@ type Payload struct {
 	RCAURL            string   `json:"rca_url"`
 	Impact            int      `json:"impact"`
 	Urgency           int      `json:"urgency"`
-	AssignmentGroup   string   `json:"assignment_group,omitempty"`
+	// PriorityBasis says why the impact and urgency are what they are
+	// (governance policy 3): technical urgency vs business impact, and whether
+	// customer impact was measured. Excluded from PayloadHash.
+	PriorityBasis   string `json:"priority_basis,omitempty"`
+	AssignmentGroup string `json:"assignment_group,omitempty"`
 }
 
 // WithOperatorText returns a copy of p whose human-readable fields — the words

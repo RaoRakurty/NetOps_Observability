@@ -165,6 +165,11 @@ func (a *PagerDutyAdapter) send(ctx context.Context, cfg SystemConfig, action, d
 			"suspected_owner":    p.Owner,
 			"affected_scope":     p.AffectedScope,
 		}
+		if p.PriorityBasis != "" {
+			// Severity stays technical (never suppressed); the basis says whether
+			// customer impact was measured (governance policy 3).
+			details["priority_basis"] = p.PriorityBasis
+		}
 		body["payload"] = map[string]any{
 			"summary":        summary,
 			"source":         "correlix",

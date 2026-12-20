@@ -55,10 +55,13 @@ No connection → nothing enqueues: the sweeper **skips unconnected tenants**
    other reference fields are sent by **display name**
    (`sysparm_input_display_value=true` — no sys_id hunting).
 4. **Priority mapping** (per-policy slots): leave a slot at `0` for the
-   automatic escalation ladder — confirmed+critical → **P1** (impact 1 /
-   urgency 1), confirmed → **P2** (urgency 1) — or set explicit
-   impact/urgency values, which always win, including deliberate demotion.
-   The escalation never demotes stricter configured defaults.
+   automatic behaviour — a confirmed fault (critical or not) raises **urgency**
+   to 1; **impact** stays at the policy default because customer impact is not
+   measured at ticket time, so no automatic P1 (governance policy 3,
+   2026-12-20). Set explicit impact/urgency values, which always win,
+   including deliberate demotion or a P1 for confirmed-critical faults. The
+   description carries a "Priority basis" line; an update never re-sends
+   impact (people own it after creation).
 5. **Save**, then **Test** (simulator): dry-runs the policy against a real
    correlation and returns the decision AND `runtime_state`
    (`active | shadowed | held | opted_out`) naming the exact policy the live
