@@ -25,6 +25,8 @@ func TestParseHypEvidenceNote(t *testing.T) {
 		{"clause=bgp_session_down discriminator n=1 shown=1 — prefer sig.x.y", "bgp_session_down", "discriminator", 1},
 		{"grounded topo:shared:a w=0.9", "", "", 0},
 		{"clause=broken", "", "", 0},
+		{"clause=if_errors required n=x shown=1", "if_errors", "required", 0},
+		{"clause=if_errors required n=-3 shown=1", "if_errors", "required", 0},
 	}
 	for _, c := range cases {
 		cl, w, of := parseHypEvidenceNote(c.note)

@@ -62,8 +62,12 @@ func parseHypEvidenceNote(note string) (clause, weight string, of int) {
 	if j := strings.IndexByte(tail, ' '); j >= 0 {
 		tail = tail[:j]
 	}
-	of, _ = strconv.Atoi(tail)
-	return clause, weight, of
+	n, err := strconv.Atoi(tail)
+	if err != nil || n < 0 {
+		// An unreadable count is unknown, never a number: `of` stays 0 (omitted).
+		return clause, weight, 0
+	}
+	return clause, weight, n
 }
 
 // hypothesisEvidenceBySubject resolves the hypothesis rows against the case's
