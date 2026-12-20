@@ -323,7 +323,7 @@ func TestPhase2ImpactRenderingHonest(t *testing.T) {
 	doc := string(html)
 	for _, want := range []string{
 		"Quantified impact — every value with provenance",
-		"Active users affected", "Synthetic failure rate",
+		"Active users affected", "Failed synthetic check results",
 		"never converted into affected-user counts",
 	} {
 		if !strings.Contains(doc, want) {

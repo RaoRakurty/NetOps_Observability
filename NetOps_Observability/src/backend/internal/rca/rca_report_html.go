@@ -98,6 +98,9 @@ var rcaReportTmpl = template.Must(template.New("rca-report").Funcs(template.Func
 	},
 	// Phase 2 (postmortem layout) helpers.
 	"msLabel": func(key string) string { return rcaMilestoneLabels[key] },
+	// RCA v3 R5: failed and degraded apart, never "N failed of M" (the rows
+	// are check anomalies, not every run).
+	"probeResults": rcaProbeResultsText,
 	"impactVal": func(m rcaImpactMeasure) string {
 		if m.Status == impactNotMeasured || m.Value == nil {
 			return "Not measured"
@@ -709,7 +712,7 @@ const rcaReportTmplSrc = `<!doctype html><html><head><meta charset="utf-8">
   {{end}}
   <div class="kv" style="margin-top:6px">
     {{with .Signals.Probe}}
-    <span class="k">Check observations</span><span class="v">{{.Failed}} failed of {{.Observations}}</span>
+    <span class="k">Check results</span><span class="v">{{probeResults .}}</span>
     {{if .AffectedVantages}}<span class="k">Reporting sources</span><span class="v">{{range $i, $s := .AffectedVantages}}{{if $i}}, {{end}}{{$s}}{{end}}</span>{{end}}
     {{with .LastTransaction}}
     <span class="k">Last failed check</span><span class="v">{{if .Method}}{{.Method}} {{end}}{{.Target}}{{if .StatusCode}} → HTTP {{.StatusCode}}{{end}}{{if .FailClass}} ({{.FailClass}}){{end}} · {{.At}}</span>
@@ -838,6 +841,7 @@ const rcaReportTmplSrc = `<!doctype html><html><head><meta charset="utf-8">
     <span class="k">Why</span><span class="v" style="font-weight:400">{{.States.RecoveryBasis}}</span>
     <span class="k">Component recovery</span><span class="v">{{title (humanState .States.RecoveryComponent.State)}}{{if .States.RecoveryComponent.At}} · {{.States.RecoveryComponent.At}}{{end}}</span>
     <span class="k">Service recovery</span><span class="v">{{title (humanState .States.RecoveryService.State)}}{{if .States.RecoveryService.At}} · {{.States.RecoveryService.At}}{{end}}</span>
+    {{- if ne .States.RecoveryTraffic.State "not_applicable"}}{{if .States.RecoveryTraffic.State}}<span class="k">Traffic (indicator)</span><span class="v">{{title (humanState .States.RecoveryTraffic.State)}}{{if .States.RecoveryTraffic.At}} · {{.States.RecoveryTraffic.At}}{{end}}<br>{{.States.RecoveryTraffic.Basis}}</span>{{end}}{{end}}
     <span class="k">Monitoring</span><span class="v">{{title (humanState .States.Monitoring)}}{{if .Times.MonitoringUntil}} · until {{.Times.MonitoringUntil}}{{end}}{{if .States.MonitoringBasis}}<br>{{.States.MonitoringBasis}}{{end}}</span>
   </div>
 </section>
