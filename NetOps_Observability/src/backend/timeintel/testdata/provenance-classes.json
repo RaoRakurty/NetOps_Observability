@@ -1,0 +1,12 @@
+{
+  "_comment": "Contract between timeintel/provenance.go and src/frontend/src/lib/provenance.ts (governance policy 5). Order is most trusted first.",
+  "classes": [
+    {"class": "telemetry_verified", "family": "telemetry"},
+    {"class": "externally_measured", "family": "external"},
+    {"class": "operator_confirmed", "family": "operator"},
+    {"class": "administrative", "family": ""},
+    {"class": "inferred", "family": ""},
+    {"class": "estimated", "family": ""},
+    {"class": "unknown", "family": ""}
+  ]
+}
