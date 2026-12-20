@@ -480,7 +480,7 @@ SESSION_KINDS: frozenset[str] = frozenset({
 })
 
 
-def _is_session_node(n: "Node") -> bool:
+def _is_session_node(n: Node) -> bool:
     return (n.entity_type is EntityType.DEVICE and n.kind in SESSION_KINDS
             and ":" in n.entity_id and "->" not in n.entity_id)
 
