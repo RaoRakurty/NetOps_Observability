@@ -71,6 +71,11 @@ same fault cannot produce a second ticket while the first is open.
   **Operations → Active Alerts**.
 - **A path that cannot be placed is reported as unplaced.** The causal topology
   says the fault has not been located rather than drawing a guess.
+- **The causal path never escapes the case's limits.** On-path evidence, such as
+  a load balancer's own errors on the affected path, can confirm the path's named
+  cause when it adds an independent kind of evidence. But a case limited to
+  `suspected` because its evidence is lab or replay data, or because nothing
+  observed holds it together, limits the path the same way, and the path says why.
 - **An unattributed seam is named as unattributed.** The case reads
   *Not yet narrowed* rather than assigning a party the evidence does not
   support.
