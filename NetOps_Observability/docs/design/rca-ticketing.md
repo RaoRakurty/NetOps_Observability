@@ -238,14 +238,36 @@ quiesce OR on cap eviction; neither proves anything recovered.
 |---|---|---|
 | ServiceNow | ONE work note (`close_note`): "No longer observed: Correlix closed this case at <time> because its evidence went quiet. Recovery was not verified, so this is not a resolution; Correlix evidence: <link>" | unchanged — a person resolves it with a resolution code |
 | Jira | ONE comment (`close_note`), same text | unchanged — never transitioned to Done |
-| PagerDuty | nothing (`CloseReasonRecoveryNotVerified`, counted) | stays open |
+| PagerDuty | the resolution gate (below): `resolve` with `resolution_basis=recovery_validated` only on validated recovery; otherwise nothing (`netops_ticketing_close_recovery_not_verified_total`) | resolved only on validated recovery |
 | Slack, Teams | ONE "No longer observed" follow-up (`close_note`, `ClearedPoster`, warning accent) naming the Problem ID + evidence link; never a new alert | n/a |
 
 **Resolve gate (worker).** A `resolve` outbox item is delivered only when its
-payload carries `resolution_basis` = `recovery_validated` (the resolution gate,
-next PR) or `operator` (an authorised manual resolve). Anything else — including
+payload carries `resolution_basis` = `recovery_validated` (the resolution gate)
+or `operator` (an authorised manual resolve, P1-3). Anything else — including
 every system resolve queued by the pre-policy close sweep — is audited
 `refused_recovery_not_verified` and never retried. Default-closed.
+
+**Resolution gate** (`internal/ticketing/resolution_gate.go`, policy 1). For a
+PagerDuty link whose object is closed and settled, `CloseSweeper` calls the
+injected `RecoveryReader`; the root package's `caseRecoveryVerdict` builds the
+case's `rca.Report` from the same slice, later recoveries and monitoring
+evidence as the RCA page, in the OWNER's tenant scope (read-only principal
+bound to that tenant; a meta row naming another tenant is an error). Pure
+`DecideResolve` resolves only when `States.Incident == "recovered"` (observed
+recovery in every participating scope) AND `States.Monitoring ==
+"completed_no_recurrence"` AND the monitoring end is after the recovery. Any
+failed read, `active`, `not_started`, `recurred`, `not_verified` or
+contradictory facts → hold with a stable reason. Service verification is not
+required (`ServiceVerified=false` is stated in the resolve note); a case that
+had end-to-end evidence cannot reach "recovered" until it recovered too.
+Bounds: ≤ 25 verdict reads per tick, one page re-read at most every 5 min, the
+recheck map reset past 10 000 entries. Idempotency key
+`…:resolve_validated:…` (distinct from the pre-policy close key, which a
+refused silence resolve holds). Metric
+`netops_ticketing_resolve_recovery_validated_total`. The monitoring window is
+the tenant's PagerDuty policy's (`rca.MonitoringWindow`); the RCA page uses the
+first enabled policy, so the two agree when the PagerDuty rule's flap
+suppression matches.
 
 Mechanics (`internal/ticketing/close.go`, driven from `ticketing_sweeper.go`):
 

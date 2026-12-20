@@ -258,10 +258,12 @@ type CloseCounters struct {
 	AlreadyTried   atomic.Int64 // closed + settled, but a close was already attempted (dead letter stays visible)
 	TenantMismatch atomic.Int64 // INVARIANT: an object row owned by another tenant than its link
 	Failures       atomic.Int64 // sweep passes or enqueues that failed
-	// RecoveryNotVerified: closed + settled links whose destination would have
-	// RESOLVED (PagerDuty) and so got nothing — counted per sweep, so it is a
-	// rate of held pages, not a number of them (policy 1).
+	// RecoveryNotVerified: closed + settled pages the resolution gate held
+	// (recovery or monitoring not validated) — counted per gate read, so it is
+	// a rate of held pages, not a number of them (policy 1).
 	RecoveryNotVerified atomic.Int64
+	// ResolveValidated: resolves enqueued because recovery was validated.
+	ResolveValidated atomic.Int64
 }
 
 // CloseSweeper drives close actions: a bounded page of live links per tick,
@@ -277,6 +279,11 @@ type CloseSweeper struct {
 	hasConn func(tenant, system string) bool
 	warnf   func(msg string, fields map[string]any)
 	m       *CloseCounters
+
+	// The resolution gate (resolution_gate.go). recovery nil = pages never
+	// resolve on their own. gateNext bounds how often one held page is re-read.
+	recovery RecoveryReader
+	gateNext map[string]time.Time
 }
 
 // CloseSweeperConfig wires a CloseSweeper. EvidenceURL builds the RCA deep
@@ -291,7 +298,19 @@ type CloseSweeperConfig struct {
 	HasConn     func(tenant, system string) bool
 	Warnf       func(msg string, fields map[string]any)
 	Counters    *CloseCounters
+	// Recovery reads a closed page's recovery verdict (nil = never resolve).
+	Recovery RecoveryReader
 }
+
+// Resolution gate bounds: at most gateReadsPerTick verdict reads per tick, one
+// held page re-read at most every gateRecheck (a verdict needs the monitoring
+// window to end, so nothing is lost by waiting), and the recheck map is reset
+// past gateMapCap entries so it can never grow without bound.
+const (
+	gateReadsPerTick = 25
+	gateRecheck      = 5 * time.Minute
+	gateMapCap       = 10000
+)
 
 // closeSweepPage bounds one tick's links (and so its state read).
 const closeSweepPage = 500
@@ -302,7 +321,8 @@ const closeStateChunk = 200
 // NewCloseSweeper builds a sweeper; zero values take the defaults.
 func NewCloseSweeper(c CloseSweeperConfig) *CloseSweeper {
 	cs := &CloseSweeper{store: c.Store, read: c.Read, settle: c.Settle, page: c.Page,
-		evidURL: c.EvidenceURL, hasConn: c.HasConn, warnf: c.Warnf, m: c.Counters}
+		evidURL: c.EvidenceURL, hasConn: c.HasConn, warnf: c.Warnf, m: c.Counters,
+		recovery: c.Recovery, gateNext: map[string]time.Time{}}
 	if cs.page <= 0 || cs.page > MaxPage {
 		cs.page = closeSweepPage
 	}
@@ -340,7 +360,7 @@ func (cs *CloseSweeper) Tick(ctx context.Context, now time.Time) (int, error) {
 		cs.m.Failures.Add(1)
 		return 0, fmt.Errorf("read object states: %w", err)
 	}
-	n := 0
+	n, gateReads := 0, 0
 	for _, l := range links {
 		if err := ctx.Err(); err != nil {
 			return n, err
@@ -352,7 +372,13 @@ func (cs *CloseSweeper) Tick(ctx context.Context, now time.Time) (int, error) {
 		dec := DecideCloseAction(l, st, now, cs.settle)
 		switch dec.Reason {
 		case CloseReasonRecoveryNotVerified:
-			cs.m.RecoveryNotVerified.Add(1)
+			if gateReads < gateReadsPerTick && cs.gateDue(l, now) {
+				gateReads++
+				if cs.gate(ctx, l, now) {
+					n++
+				}
+			}
+			continue
 		case CloseReasonTenantMismatch:
 			cs.m.TenantMismatch.Add(1)
 			cs.warnf("INVARIANT VIOLATION: ticket link and correlation object owned by different tenants — close refused",
@@ -389,6 +415,70 @@ func (cs *CloseSweeper) Tick(ctx context.Context, now time.Time) (int, error) {
 		}
 	}
 	return n, nil
+}
+
+// gateKey identifies one page for the recheck bound.
+func gateKey(l Link) string {
+	return normTenant(l.TenantID) + "|" + orDefaultStr(l.ExternalSystem, "servicenow") + "|" + l.CorrObjectID + "|" + l.SysID
+}
+
+// gateDue reports whether a held page may be re-read now.
+func (cs *CloseSweeper) gateDue(l Link, now time.Time) bool {
+	next, ok := cs.gateNext[gateKey(l)]
+	return !ok || !now.Before(next)
+}
+
+// gate reads one closed, settled page's recovery verdict and enqueues a
+// validated resolve, or holds it with a counted reason. True = enqueued.
+func (cs *CloseSweeper) gate(ctx context.Context, l Link, now time.Time) bool {
+	if len(cs.gateNext) >= gateMapCap {
+		cs.gateNext = map[string]time.Time{}
+	}
+	cs.gateNext[gateKey(l)] = now.Add(gateRecheck)
+	if cs.recovery == nil {
+		cs.m.RecoveryNotVerified.Add(1)
+		return false
+	}
+	v, err := cs.recovery(ctx, l.TenantID, l.CorrObjectID, now)
+	if err != nil {
+		cs.m.Failures.Add(1)
+		cs.warnf("resolution gate: recovery read failed; page held", map[string]any{
+			"corr_object_id": l.CorrObjectID, "system": l.ExternalSystem, "error": err.Error()})
+		v = RecoveryVerdict{}
+	}
+	dec := DecideResolve(l, v)
+	if dec.Action != ActionResolve {
+		cs.m.RecoveryNotVerified.Add(1)
+		return false
+	}
+	tried, err := cs.alreadyTried(ctx, l)
+	if err != nil {
+		cs.m.Failures.Add(1)
+		cs.warnf("resolution gate audit read failed", map[string]any{
+			"corr_object_id": l.CorrObjectID, "system": l.ExternalSystem, "error": err.Error()})
+		return false
+	}
+	if tried {
+		cs.m.AlreadyTried.Add(1)
+		return false
+	}
+	evid := ""
+	if cs.evidURL != nil {
+		evid = cs.evidURL(l.CorrObjectID)
+	}
+	ok, err := EnqueueValidatedResolve(ctx, cs.store, l, v, evid)
+	if err != nil {
+		cs.m.Failures.Add(1)
+		cs.warnf("resolution gate enqueue failed", map[string]any{
+			"corr_object_id": l.CorrObjectID, "system": l.ExternalSystem, "error": err.Error()})
+		return false
+	}
+	if !ok {
+		return false
+	}
+	cs.m.ResolveValidated.Add(1)
+	cs.m.Enqueued.Add(1)
+	return true
 }
 
 // readStates reads every distinct object of the page in bounded chunks.

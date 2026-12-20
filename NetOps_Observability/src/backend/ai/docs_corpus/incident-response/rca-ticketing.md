@@ -144,12 +144,29 @@ the problem, so Correlix never treats a closed root cause as resolved:
 |---|---|---|
 | ServiceNow | Adds one work note: `No longer observed: Correlix closed this case at <time> because its evidence went quiet. Recovery was not verified, so this is not a resolution; Correlix evidence: <link>`. | A person, with a resolution code. |
 | Jira | Adds the same text as one comment. It never moves the issue to Done. | A person. |
-| PagerDuty | Nothing. The page stays open: a quiet root cause never resolves a page. | The on-call engineer, in PagerDuty. |
+| PagerDuty | Nothing, unless recovery was validated (below). A quiet root cause never resolves a page. | Correlix, once recovery is validated; otherwise the on-call engineer, in PagerDuty. |
 | Slack, Microsoft Teams | Posts one **No longer observed** follow-up that names the original problem by its Problem ID, says recovery was not verified and links the evidence. A webhook cannot reply in a thread, so it is a follow-up, not a new alert. | Not applicable. |
 
-Correlix resolves a page itself only when recovery was validated (a later
-release adds that check), and any resolve that does not carry such a basis
-is refused and recorded under **Deliveries**.
+Correlix resolves a page itself only when recovery was **validated**, which
+means all of these hold for the root cause the page was filed for:
+
+1. It is closed and has stayed closed for 15 minutes.
+2. Its RCA report says **Recovered**: recovery evidence (an interface back
+   up, a session re-established, a probe passing again) was observed at or
+   after the last fault observation, for every kind of evidence the case had.
+   "No longer observed" is not enough.
+3. Its monitoring window ended with **completed, no recurrence**: every
+   faulted device kept answering its collectors for the whole window, and the
+   fault did not come back.
+
+The check reads the same report you see on the RCA page, so a page resolves
+exactly when that report says **Recovered** and **completed, no recurrence**.
+If any of these cannot be read, the page stays open. The resolve is recorded
+under **Deliveries** with the recovery time and the end of the monitoring
+window. When no end-to-end check (a probe, synthetic test or application
+check) covered the incident, the resolve says that service restoration was
+not verified. Any resolve that does not carry a validated basis is refused
+and recorded under **Deliveries**.
 
 The rules behind it:
 

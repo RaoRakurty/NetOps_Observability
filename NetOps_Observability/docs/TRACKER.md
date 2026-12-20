@@ -75,8 +75,8 @@ ignores them.
   unregistered until decided).
 
 - **O11 · decided** (2026-12-01 notify everywhere; page resolve removed by owner
-  governance policy 1, 2026-12-20). Remaining engineering: the resolution gate
-  (resolve only on validated recovery), an audited manual resolve, and holding
+  governance policy 1, 2026-12-20; the resolution gate — resolve only on
+  validated recovery — shipped). Remaining engineering: an audited manual resolve, and holding
   threshold-alert page resolves while a series is absent —
   `lab-state/plan-2026-12-20-rca-governance.md` P1-2…P1-5.
 - **O12 · Iris names — one approval rule.** A name typed on Administration →
