@@ -36,7 +36,7 @@ from directed_topology import Oracle, RecordingOracle
 from directed_topology import Verdict as _Verdict
 from layers import CausalLayer, layer_of, osi_label
 from path_assembly import AssembledPath
-from path_attribution import Attribution, object_attribution
+from path_attribution import Attribution, cap_to_object_caps, object_attribution
 from path_graph import (
     CONTRACT_VERSION,
     RANK,
@@ -4352,7 +4352,10 @@ def run_window(
         comp_dc = worst_data_class(
             [n.data_class() for n in comp]
             + [e.grounding.data_class for e in comp_edges])
+        # The same object-wide caps bound the on-path attribution (RCA v3 E2).
+        object_caps: list[str] = []
         if not is_live(comp_dc):
+            object_caps.append(f"data_class={comp_dc}: non-live evidence")
             ranking = _cap_verdict(
                 ranking,
                 f"data_class={comp_dc}: non-live evidence can support but never "
@@ -4366,6 +4369,7 @@ def run_window(
             worst = min((e.grounding.rank for e in comp_edges), default=7)
             cls = ("inferred (control-plane) relationships" if worst == 6
                    else "candidate (shared-token / name-similarity) relationships")
+            object_caps.append(f"no authoritative edge: only {cls}")
             ranking = _cap_verdict(
                 ranking,
                 f"no authoritative edge: this object is held together only by {cls} — "
@@ -4406,6 +4410,10 @@ def run_window(
         # on-path cause) ⇒ the object is byte-for-byte pre-P2.
         attr_result = object_attribution(tenant, comp_sigs, disc) if disc else None
         attribution, attribution_path = attr_result if attr_result is not None else (None, None)
+        if attribution is not None:
+            # Downgrade-only and outside every hash: the chosen path and the object's
+            # verdict never move (path attribution never touches the verdict).
+            attribution = cap_to_object_caps(attribution, tuple(object_caps))
         # §1 dedup: under a declared storm, store one representative per grounding
         # identity (edges/ranking above were computed from the FULL comp, so the
         # verdict never moves — only the stored instance list, hence content_hash /
