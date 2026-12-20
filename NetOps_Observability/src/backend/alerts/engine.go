@@ -123,6 +123,13 @@ type Engine struct {
 	// machine fields (dedup, tenant, links). nil, an id it does not know or an
 	// empty name renders the id exactly as before.
 	DeviceNames func() map[string]string
+	// DeviceRemoved, when set, answers whether a device was DELETED from
+	// inventory. An open alert whose device is gone ends as
+	// no_longer_monitored (not recovered) instead of being held forever for
+	// a device nothing will report again. It must answer true only on
+	// positive knowledge (DeviceGoneTracker): a true here ends the alert.
+	// nil = no device is ever removed.
+	DeviceRemoved func(deviceID string) bool
 	// notifyState is the DURABLE half of `dispatched`. Without it a restart
 	// forgot every notification ever sent and re-paged every still-firing alert
 	// on the next tick — observed live 2026-09-03 across two deploys in an
@@ -168,6 +175,12 @@ type Engine struct {
 	// production) and the clock. Never nil — NewEngine sets the real ones.
 	evalFn func(Rule) ([]Sample, error)
 	now    func() time.Time
+
+	// Recovery validation (governance policy 1; recovery.go). probeFn runs a
+	// catalogue probe; the real one is Evaluate, so a probe gets the same
+	// bounded, validated instant query as a rule.
+	rec     recoveryState
+	probeFn func(Rule) ([]Sample, error)
 }
 
 // unhealthyTickThreshold is how many CONSECUTIVE degraded ticks flip the engine
@@ -205,6 +218,7 @@ func NewEngine(rulesFile string, n *notify.Dispatcher) *Engine {
 		ruleEvalFailures: make(map[string]uint64),
 		lastEvalErrLog:   make(map[string]time.Time),
 		evalFn:           Evaluate,
+		probeFn:          Evaluate,
 		now:              time.Now,
 	}
 }
@@ -311,7 +325,8 @@ func (e *Engine) AddRule(r Rule) {
 
 // RemoveRule deletes every rule with the given name (names are expected to be
 // unique) and reports whether anything was removed. Alerts the rule had active
-// resolve naturally on the next evaluation tick.
+// end on the next evaluation tick with reason no_longer_monitored: deleting
+// the rule is an operator's decision, and the alert is not claimed recovered.
 func (e *Engine) RemoveRule(name string) bool {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -458,7 +473,7 @@ func (e *Engine) evaluateAll() {
 			continue
 		}
 		if len(samples) == 0 {
-			continue // genuinely evaluated and not firing — resolve normally
+			continue // evaluated, not matching: applyRecovery decides its open alerts
 		}
 		for _, s := range samples {
 			labels := mergeLabels(r.Labels, s.Labels)
@@ -490,9 +505,15 @@ func (e *Engine) evaluateAll() {
 				Labels:   labels,
 				DeviceID: s.Labels["device"],
 				FiredAt:  firedAt,
+				State:    stateFiring,
 			}
 		}
 	}
+
+	// An open alert that is no longer in the result is NOT resolved here:
+	// absence is not recovery (governance policy 1). applyRecovery holds it
+	// in next as unverified unless its recovery is validated.
+	e.applyRecovery(rules, prev, next, nextPending, now)
 
 	// Swap in the freshly-computed active set (this also resolves alerts whose
 	// series stopped firing), then dispatch only the newly-firing ones.
@@ -567,10 +588,12 @@ func (e *Engine) evaluateAll() {
 			}
 		}
 	}
-	// Resolution leg: an alert that WAS active and no longer fires has cleared —
-	// tell resolution-capable channels (PagerDuty closes the incident it opened
-	// under the same dedup key), but only when the fire notification actually went
-	// out. Resolution is tick-grained like everything else.
+	// Resolution leg: an alert that WAS active and is not in next has a
+	// VALIDATED recovery, or its rule was deleted (applyRecovery kept every
+	// other one). Tell resolution-capable channels (PagerDuty closes the
+	// incident it opened under the same dedup key), but only when the fire
+	// notification actually went out. Resolution is tick-grained like
+	// everything else.
 	for id, a := range prev {
 		if _, still := next[id]; still {
 			continue
@@ -766,6 +789,10 @@ func (e *Engine) Health() map[string]any {
 		"degraded_ticks":       e.degradedTicks,
 		"last_eval_error":      e.lastEvalError,
 		"rules_load_error":     e.rulesLoadError,
+		// Recovery validation: a catalogue that did not load leaves every
+		// rule manual, so nothing resolves automatically.
+		"recovery_catalogue_loaded": e.rec.loaded,
+		"recovery_catalogue_error":  e.rec.loadError,
 	}
 }
 

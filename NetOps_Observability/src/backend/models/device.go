@@ -206,4 +206,13 @@ type Alert struct {
 	Labels      map[string]string `json:"labels,omitempty"`
 	FiredAt     time.Time         `json:"fired_at"`
 	ResolvedAt  *time.Time        `json:"resolved_at,omitempty"`
+	// State is "firing" or "unverified": the condition no longer matches but
+	// recovery is not validated, so the alert stays open (governance policy
+	// 1, 2026-12-20; internal/alertrecovery). Empty reads as firing.
+	State string `json:"state,omitempty"`
+	// UnobservedSince is when an unverified alert was first held.
+	UnobservedSince *time.Time `json:"unobserved_since,omitempty"`
+	// RecoveryReason says why an unverified alert is held (an
+	// alertrecovery reason token).
+	RecoveryReason string `json:"recovery_reason,omitempty"`
 }

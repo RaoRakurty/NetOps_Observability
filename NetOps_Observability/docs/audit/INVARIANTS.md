@@ -1401,3 +1401,19 @@ unattributed by design until tracker 372.
 | A hybrid-only client negotiates `X25519MLKEM768` (and each of the other two hybrids), classical-only and TLS 1.2 clients are served; under `deferred` the hybrid-only clients are refused and the rest unchanged; the access log names the negotiated group | ✅ (image, standalone) | **MANUAL, 2026-12-10** — the built `netops-nginx` run standalone with a throwaway certificate, OpenSSL 3.5.4 client; matrix in the PQC PR B description |
 | A deployed TLS stack passes that matrix (qualify Q12: REQUIRED by default, the hybrid leg ADVISORY under `deferred`) | ❌ **not run on the lab** | `scripts/deploy-qualify.sh` Q12 proven against labelled standalone containers only (PASS, ADVISORY, and FAIL against the old 1.27 image); owed on the first deploy |
 
+
+## 55. An open engine alert is never resolved because its data stopped — PROVEN in unit tests, not yet observed on the lab (governance policy 1, 2026-12-20)
+
+**`alerts/engine.go` + `alerts/recovery.go` + `internal/alertrecovery`. An alert that leaves its rule's result is held as `unverified` (open, nothing sent) unless its catalogue entry proves recovery on two consecutive ticks; a deleted rule or a deleted device ends it as `no_longer_monitored`, never as recovered.**
+
+| Invariant | Status | Proof |
+|---|---|---|
+| Absence, a failed or skipped probe, a manual rule, a missing catalogue and an evaluation failure all hold; only two consecutive validated clear ticks resolve | ✅ | `internal/alertrecovery/decide_test.go` (decision table and sequence), `alerts/recovery_test.go` (engine end to end); mutants killed |
+| A sibling series (another interface or device) never proves an alert recovered: a probe series must match the subject's full identity | ✅ | `TestPresenceValidatesOnlyTheSameSubject`, `TestMatches` |
+| A held alert that matches again is the same alert, firing: no new page, no transition | ✅ | `TestHeldAlertRefiresWithoutANewPage` |
+| A storm of vanishing alerts costs one probe per rule per tick and sends nothing; the per-tick probe budget rotates, so no rule is starved | ✅ | `TestStormOfVanishingAlertsCostsOneProbe`, `TestProbeBudgetDoesNotStarveLaterRules` |
+| A restart never resolves a held alert; a device is "deleted" only if it was seen in inventory and is gone | ✅ | `TestRestartWithHeldAlertHoldsAgain`, `TestDeviceGoneTrackerNeedsPositiveKnowledge` |
+| Every rule in `rules.yaml` and `rules-scale-slo.yaml` has a catalogue entry (one, no extra); presence only on pushed series; severity joins match their rule; the Helm copy is identical | ✅ | **GATE** — `alerts/recovery_catalogue_test.go` |
+| Every probe is valid PromQL and evaluates on the store | ✅ (offline + lab, once) | promtool, vmalert `-dryRun` and the lab VictoriaMetrics, 2026-12-20: 202 probes, 0 errors. Not a CI gate. |
+| On the lab: a device going dark leaves its alerts held (`netops_alert_unverified{path="engine"}` > 0), and its recovery resolves them | ❌ **not observed** | needs a deploy with the catalogue |
+| The vmalert receiver path (platform self-health) holds the same way | ❌ **not built** | TRACKER 553 |

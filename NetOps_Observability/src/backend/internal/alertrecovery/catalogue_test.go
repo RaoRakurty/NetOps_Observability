@@ -5,6 +5,7 @@ package alertrecovery
 
 import (
 	"errors"
+	"os"
 	"strconv"
 	"strings"
 	"testing"
@@ -211,5 +212,20 @@ func TestProbeQueryDefaultWindow(t *testing.T) {
 	e := Entry{Rule: "A", Mode: ModePresence, Selector: "x", Match: []string{"device"}}
 	if q := e.ProbeQuery(); q != "present_over_time(x[180s])" {
 		t.Fatalf("got %s", q)
+	}
+}
+
+func TestLoadFile(t *testing.T) {
+	dir := t.TempDir()
+	good := dir + "/alert-recovery.json"
+	if err := os.WriteFile(good, []byte(goodCatalogue), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c, err := LoadFile(good)
+	if err != nil || len(c.Rules()) != 4 {
+		t.Fatalf("load: %v %v", c, err)
+	}
+	if c, err := LoadFile(dir + "/missing.json"); err == nil || c != nil || !errors.Is(err, ErrCatalogue) || !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("a missing file is an error that says so: %v %v", c, err)
 	}
 }

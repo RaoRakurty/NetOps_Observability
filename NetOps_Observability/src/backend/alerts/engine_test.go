@@ -5,6 +5,7 @@ package alerts
 
 import (
 	"encoding/json"
+	"netops/backend/internal/alertrecovery"
 	"sync"
 	"testing"
 	"time"
@@ -39,6 +40,7 @@ func TestForGatingHoldsUntilDurationElapses(t *testing.T) {
 		return []Sample{{Labels: map[string]string{"device": "leaf1"}, Value: 99}}, nil
 	})
 	e.AddRule(Rule{Name: "HighCPU", Expr: "x > 90", For: 60 * time.Second, Severity: "warning"})
+	validatedRecovery(t, e, []string{"HighCPU"}, "leaf1")
 
 	e.evaluateAll() // t=0: condition starts holding → pending, not active
 	if n := len(e.Active()); n != 0 {
@@ -62,9 +64,13 @@ func TestForGatingHoldsUntilDurationElapses(t *testing.T) {
 	}
 
 	firing = false
-	e.evaluateAll() // condition cleared → resolves
+	e.evaluateAll() // cleared, recovery seen once → held while it confirms
+	if a := e.Active(); len(a) != 1 || a[0].State != stateUnverified || a[0].RecoveryReason != alertrecovery.ReasonConfirming {
+		t.Fatalf("one clear tick must hold, confirming: %+v", a)
+	}
+	e.evaluateAll() // recovery validated on the second tick → resolves
 	if n := len(e.Active()); n != 0 {
-		t.Fatalf("alert did not resolve after condition cleared (got %d)", n)
+		t.Fatalf("alert did not resolve after a validated recovery (got %d)", n)
 	}
 }
 
@@ -209,6 +215,7 @@ func TestEngineDispatchesResolutions(t *testing.T) {
 	}
 	e.now = clock.now
 	e.AddRule(Rule{Name: "LinkDown", Expr: "x > 0", Severity: "critical"})
+	validatedRecovery(t, e, []string{"LinkDown"}, "leaf1")
 
 	waitFor := func(want func() bool) {
 		t.Helper()
@@ -230,7 +237,8 @@ func TestEngineDispatchesResolutions(t *testing.T) {
 	clock.advance(30 * time.Second)
 
 	firing = false
-	e.evaluateAll() // cleared → resolve dispatched with the same id
+	e.evaluateAll() // cleared → held one tick while recovery confirms
+	e.evaluateAll() // validated → resolve dispatched with the same id
 	waitFor(func() bool { return len(ch.resolved) == 1 })
 	ch.mu.Lock()
 	defer ch.mu.Unlock()
@@ -250,6 +258,7 @@ func TestOnTransitionFiresOnFireAndResolve(t *testing.T) {
 		return []Sample{{Labels: map[string]string{"device": "leaf1"}, Value: 99}}, nil
 	})
 	e.AddRule(Rule{Name: "LinkDown", Expr: "x > 0", Severity: "critical"})
+	validatedRecovery(t, e, []string{"LinkDown"}, "leaf1")
 
 	var mu sync.Mutex
 	type transition struct {
@@ -266,7 +275,8 @@ func TestOnTransitionFiresOnFireAndResolve(t *testing.T) {
 	e.evaluateAll() // fires → one firing transition
 	e.evaluateAll() // steady → no transition
 	firing = false
-	e.evaluateAll() // resolves → one clearing transition
+	e.evaluateAll() // held while recovery confirms → no transition
+	e.evaluateAll() // validated → one clearing transition
 
 	mu.Lock()
 	defer mu.Unlock()
@@ -334,6 +344,7 @@ func TestUnsuppressedFireStillResolves(t *testing.T) {
 	}
 	e.AddRule(Rule{Name: "LinkDown", Expr: "x > 0", Severity: "critical"})
 	e.SuppressNotify = func(models.Alert) bool { return false }
+	validatedRecovery(t, e, []string{"LinkDown"}, "leaf1")
 
 	waitFor := func(want func() bool) {
 		t.Helper()
@@ -351,6 +362,7 @@ func TestUnsuppressedFireStillResolves(t *testing.T) {
 	e.evaluateAll()
 	waitFor(func() bool { return len(ch.sent) == 1 })
 	firing = false
+	e.evaluateAll()
 	e.evaluateAll()
 	waitFor(func() bool { return len(ch.resolved) == 1 })
 }

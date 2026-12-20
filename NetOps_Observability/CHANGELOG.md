@@ -189,6 +189,25 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
   0091 adds `basis` and `reason` to `ticket_audit_log` (rollback included).
   The worker now refuses an `operator` resolve that names no person or reason.
 
+- fix(alerts): an open alert resolves only on a validated recovery
+  (governance policy 1, P1-5 PRs 3+4). The engine resolved every alert whose
+  series left the result: data stopping, and the tracker-368 site fold, closed
+  PagerDuty incidents. Now alerts/recovery.go asks alertrecovery.Decide.
+  - A held alert stays active as `state: unverified` (unobserved_since,
+    recovery_reason). It sends nothing, keeps its notified record and
+    episode, and a re-fire does not page.
+  - It resolves after two consecutive validated probes.
+  - A deleted rule, or a device seen in inventory and then deleted, ends it
+    as no_longer_monitored.
+  - `src/config/alert-recovery.json` covers all 205 shipped rules (177
+    recovery, 25 presence on pushed series, 3 manual); the coverage test
+    gates it, plus the Helm copy.
+  - New metrics: netops_alert_unverified, _unverified_oldest_seconds,
+    _resolutions_total, _resolve_withheld_total, _recovery_probe_total,
+    _recovery_catalogue_loaded/_rules.
+  - UI: a "Not verified" count, and "No longer observed since … — recovery
+    not verified".
+
 - feat(alertrecovery): the shared decision for when an open threshold alert
   may resolve (governance policy 1, P1-5 PR 2; no behaviour change yet).
   `Decide` returns keep, hold, resolve or close, always with a reason:
