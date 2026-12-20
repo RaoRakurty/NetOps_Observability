@@ -167,6 +167,15 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### 2026-12
 
+- feat(timeintel): the seven MTTR provenance classes and the one mapping
+  that assigns them (governance policy 5, P5-1; nothing reads them yet).
+  telemetry_verified / externally_measured / operator_confirmed feed three
+  separate MTTRs; administrative, inferred, estimated and unknown feed none. A
+  ticket resolution, case closure, last anomaly or quiet-window end is never a
+  restoration; imports keep their class only with a verifiable origin.
+  Frontend mirror checked against the same fixture. Design:
+  `docs/design/mttr-provenance.md`.
+
 - fix(topology): controller-sourced SD-WAN facts stamped a BFD session's REMOTE
   site-id on the reporting device (internal/ctloverlay), so on a hub-and-spoke
   overlay every spoke grouped under the hub's site and the hub under a spoke's.
