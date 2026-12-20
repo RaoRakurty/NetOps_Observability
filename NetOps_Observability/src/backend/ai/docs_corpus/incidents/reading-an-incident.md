@@ -56,6 +56,26 @@ observed (service not verified)**, and the NOC summary's **Service recovery** ro
 reads **not verified (no end-to-end check)**. To have service recovery checked,
 run a probe or synthetic test across the path the case affects.
 
+After a recovery, Correlix watches the case for a **monitoring window** (the
+incident policy's flap-suppression time, 30 minutes by default). When the window
+ends, Correlix checks two things before it says the case stayed clear:
+
+1. Every faulted device kept answering its collectors for the whole window.
+2. None of the recovered faults came back after its own recovery.
+
+The **Monitoring** row then reads one of:
+
+| Monitoring | What it means |
+|---|---|
+| **Active** | The window is still running, or ended less than 5 minutes ago and late evidence is still arriving. |
+| **Completed, no recurrence** | Both checks passed. Only this state lets the case close clean. |
+| **Recurred** | A recovered fault came back inside the window. The row names it and when. |
+| **Not verified** | Correlix could not establish one of the two, and says which: for example *no telemetry from core-rtr-1 after 10:01*, *core-rtr-1 stopped answering its collectors at 10:12*, or *no device telemetry covers* a probe path. |
+
+A device the case names by hostname is checked only when exactly one device of
+your organization carries that name; otherwise the row says so rather than
+guessing.
+
 Below the pills, the line **Detected at** carries the window start in UTC, and
 **RCA ID** carries the case identity.
 

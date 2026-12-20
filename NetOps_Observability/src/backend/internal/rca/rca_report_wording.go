@@ -1078,6 +1078,14 @@ func buildDecision(analysis, incident, recoveryState, impact, monitoring string,
 		default: // inferred | not_observed — no recovery evidence: never claim recovery
 			d.Reason = "The condition is no longer observed; no recovery evidence was captured. The case reopens on recurrence."
 		}
+		switch monitoring {
+		case MonitoringRecurred:
+			// A recurrence was read after the recovery: the case does not close
+			// clean, whatever the recovery said (RCA v3 R2b).
+			d.Reason += " The condition recurred inside the monitoring window, so it does not close clean."
+		case MonitoringNotVerified:
+			d.Reason += " The monitoring window has ended, but whether the condition stayed clear is not verified."
+		}
 	case analysis == "probable" || (analysis == "suspected" && impact == "detected"):
 		d.Decision = "Investigate"
 		d.Reason = "Evidence is aligned but not independently confirmed. Validate the missing evidence before opening a customer incident."
@@ -1655,8 +1663,12 @@ func buildManagementSummary(problemNoun string, scope rcaReportScope, times rcaR
 	switch {
 	case monitoring == "active":
 		add(3, fmt.Sprintf("Monitoring is active until %s, with automatic escalation if the condition recurs or customer-impact evidence appears.", times.MonitoringUntil))
-	case monitoring == "completed":
-		add(3, "The post-recovery monitoring window has completed without recurrence.")
+	case monitoring == MonitoringCompleted:
+		add(3, "The post-recovery monitoring window has completed without recurrence, with the affected devices answering throughout.")
+	case monitoring == MonitoringRecurred:
+		add(3, "The condition recurred inside the post-recovery monitoring window.")
+	case monitoring == MonitoringNotVerified:
+		add(3, "The post-recovery monitoring window has ended; whether the condition stayed clear is not verified.")
 	case incident == "recovered" || incident == "recovering":
 		add(3, fmt.Sprintf("A %s monitoring window follows recovery, with automatic escalation if the condition recurs or customer-impact evidence appears.", FmtDur(monitorWindow)))
 	default:
@@ -1745,8 +1757,13 @@ func buildNocQuickRead(incident, recovery, analysis, impact, impactSyn, impactRU
 	}
 	if times.MonitoringUntil != "" {
 		label := times.MonitoringUntil
-		if monitoring == "completed" {
+		switch monitoring {
+		case MonitoringCompleted:
 			label += " (completed, no recurrence)"
+		case MonitoringRecurred:
+			label += " (recurred)"
+		case MonitoringNotVerified:
+			label += " (ended, not verified)"
 		}
 		kv = append(kv, rcaKV{K: "Monitoring until", V: label})
 	}

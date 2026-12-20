@@ -254,7 +254,7 @@ func TestRcaReportRecoveryNotCaptured(t *testing.T) {
 
 // 7b. A closed window WITH clear evidence is genuinely recovered, and the
 // monitoring state is evaluated against report-generation time.
-func TestRcaReportRecoveredWithEvidenceAndMonitoringCompleted(t *testing.T) {
+func TestRcaReportRecoveredWithEvidenceAndUncheckedMonitoring(t *testing.T) {
 	meta := testMeta("closed", "suspected", "undetermined", nil)
 	sigs := []map[string]any{
 		testSig("probe_loss", "active_probe", "prober", "path", "p->x", "high", "2026-07-12 18:12:00", true, nil),
@@ -264,8 +264,13 @@ func TestRcaReportRecoveredWithEvidenceAndMonitoringCompleted(t *testing.T) {
 	if rep.States.Incident != "recovered" || rep.States.Recovery != "explicitly_confirmed" {
 		t.Fatalf("want recovered/explicitly_confirmed, got %s/%s", rep.States.Incident, rep.States.Recovery)
 	}
-	if rep.States.Monitoring != "completed_no_recurrence" {
-		t.Fatalf("monitoring = %q — a window that ended before generation must read completed", rep.States.Monitoring)
+	// RCA v3 R2b: an ended window is never "completed, no recurrence" on the clock
+	// alone — with nothing read it is not verified, and says why.
+	if rep.States.Monitoring != MonitoringNotVerified || !strings.Contains(rep.States.MonitoringBasis, monitoringNotCheckedBy) {
+		t.Fatalf("monitoring = %q (%s) — an unchecked ended window must read not verified", rep.States.Monitoring, rep.States.MonitoringBasis)
+	}
+	if rep.Decision.AutoCloseEligible {
+		t.Fatal("an unverified window must not make the case auto-close eligible")
 	}
 }
 

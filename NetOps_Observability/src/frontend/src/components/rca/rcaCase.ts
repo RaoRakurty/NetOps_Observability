@@ -216,7 +216,9 @@ export interface CaseEvent {
 export interface CaseEventExtras {
   // service_verified: the recovery included an end-to-end check that itself
   // recovered (RCA v3 R2) — only then is it "service" recovery.
-  times?: { recovered_at?: string; component_recovered_at?: string; service_verified?: boolean };
+  times?: { recovered_at?: string; component_recovered_at?: string; service_verified?: boolean; monitoring_until?: string };
+  // The report's monitoring state and its basis (RCA v3 R2b).
+  monitoring?: { state?: string; basis?: string };
   // The server report's impact axes (impact_real_user / impact_synthetic) —
   // when present, "Who is affected" reads them instead of re-deriving.
   impact?: ImpactAxesFromReport;
@@ -297,7 +299,9 @@ export function caseExtrasFromReport(r: RcaReportJson | null | undefined): CaseE
     times: {
       recovered_at: str(r.times?.recovered_at), component_recovered_at: str(r.times?.component_recovered_at),
       service_verified: r.times?.service_verified === true,
+      monitoring_until: str(r.times?.monitoring_until),
     },
+    monitoring: { state: str(r.states?.monitoring), basis: str(r.states?.monitoring_basis) },
     impact: { real_user: str(r.states?.impact_real_user), synthetic: str(r.states?.impact_synthetic) },
   };
   if (r.promotion?.manual) out.promotion = { manual: r.promotion.manual };
@@ -1418,8 +1422,7 @@ export function buildRcaCase(timeline: CorrTimeline, obj: CorrObject, _seams: Re
     affected: affectedAxes,
     ownerSection,
     watch: [
-      "Monitoring window: 30 minutes after recovery.",
-      "Reopens if the same condition recurs inside that window.",
+      ...monitoringWatch(extras),
     ],
     measuredBreak: confirmed,
     title, subtitle,
@@ -1506,4 +1509,19 @@ export function buildRcaCase(timeline: CorrTimeline, obj: CorrObject, _seams: Re
       model: { correlation_id: obj.correlation_id, verdict_tier: timeline.verdict_tier, top_hypothesis: timeline.top_hypothesis, signal_count: obj.signal_count },
     },
   };
+}
+
+// monitoringWatch says what the post-recovery window is and, once it ended, what
+// the monitoring check found (RCA v3 R2b) — never a fixed length the policy may
+// not use.
+export function monitoringWatch(extras?: CaseEventExtras): string[] {
+  const until = extras?.times?.monitoring_until;
+  const m = extras?.monitoring;
+  const ended = m?.state === "completed_no_recurrence" || m?.state === "recurred" || m?.state === "not_verified";
+  if (ended && m?.basis) return [m.basis];
+  if (until) return [`Monitoring window: until ${until}.`, "Reopens if the same condition recurs inside that window."];
+  return [
+    "Monitoring window: from recovery, for the incident policy's flap-suppression time (30 minutes by default).",
+    "Reopens if the same condition recurs inside that window.",
+  ];
 }

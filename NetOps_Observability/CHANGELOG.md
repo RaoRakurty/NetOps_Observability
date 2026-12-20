@@ -177,6 +177,22 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
   or decision moves. `test_hypothesis_evidence_e6.py`: 17 tests, 11 mutants killed. Go reader
   and UI follow (PR 2, PR 3).
 
+- fix(rca): RCA v3 R2b — monitoring judged from evidence. `internal/rca/rca_monitoring.go`:
+  `PlanMonitoring` (same recovery split as the report and `FaultStates`, now shared:
+  `caseRecoveryEvidence`), `MonitoringPlan.RecurrenceQuery` (owner `tenant_id`,
+  `ingest_ts ≤ now`, `(min(window_end, T), T+W]`, non-clear, ≤ 500 rows; never feeds
+  the faults), `assessMonitoring` → `active` (until T+W+5 min) | `completed_no_recurrence`
+  (every faulted device's `collector_target_up` up at every step AND no recovered fault
+  back after its own recovery) | `recurred` | `not_verified` (+ `states.monitoring_basis`).
+  The server reads them before `BuildReport` (`rcaMonitoringEvidence`: devices resolved
+  to exactly one of the OWNER's devices, `vmRange` in the caller's metric scope; the
+  library list reads nothing). Summary/NOC/decision/HTML/drawer/case view say the new
+  outcomes; the `"completed"` comparisons (a value never set) are fixed.
+  Tests: `rca_monitoring_test.go` (17-case table, plan/report parity, SQL, faults
+  unchanged; mutation-checked), §3a `rca_monitoring_isolation_test.go` (two orgs,
+  same-named device; own-only, 404, `as_tenant`, platform principal),
+  InvestigationDrawer + rcaCase vitest.
+
 - fix(correlation): RCA v3 E2 — on-path attribution obeys the object's caps. The attribution's
   own gate never saw `engine._cap_verdict`'s object-wide caps, so `data_class=lab` gave a
   confirmed attribution on a suspected object. `path_attribution.cap_to_object_caps`
