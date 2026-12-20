@@ -1520,6 +1520,9 @@ export type ReliabilityRollup = {
   top_time_loss_phase: string;
   repeat_incident_rate: number;
   mtbf_ms: number;
+  // Closed cases whose recovery is not in the recovery stats: they only went
+  // quiet (inferred end), so no recovery was measured (RCA v3 R2c).
+  inferred_recovery_excluded?: number;
 };
 export type OwnerDomainStat = {
   domain: string; incident_count: number; mtti_p90_ms: number;
