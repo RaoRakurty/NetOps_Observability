@@ -174,6 +174,12 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
   topology.InferOverlay's peer vote already resolves each device's own site
   (conflicts → unknown). Verified against the lab edges' configured site-ids.
 
+- feat(ticketing): resolution gate (governance policy 1, P1-2). A PagerDuty page
+  resolves only when the case's own report says `recovered` and monitoring
+  `completed_no_recurrence` (`internal/ticketing/resolution_gate.go`,
+  `caseRecoveryVerdict` in the owner's scope). Bounded reads; distinct
+  idempotency key; metric `netops_ticketing_resolve_recovery_validated_total`.
+
 - **fix(ticketing): a closed object never resolves a page; the close note says
   "no longer observed", never "cleared" (owner governance policy 1).**
   `CloseActionFor("pagerduty")` is now `""`; `DecideCloseAction` returns
