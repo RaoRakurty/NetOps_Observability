@@ -167,6 +167,10 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### 2026-12
 
+- fix(rca): the repeat-offender count (owner D3) reads only the case owner's
+  history — `RecurrenceQuery(tenant)` adds `tenant_id = <the object's own>`; a
+  platform operator's cross scope had summed every tenant's identical cause on
+  a same-named device (§3a). Test: `TestRcaRepeatOffenderCountIsTheOwnersForAPlatformOperator`.
 #### Hiding rules on the change ledger and Iris egress (decision 12 revised, PR 4)
 
 - `processors.Masker`: a workspace's enabled pattern rules (redact_pattern) applied to any text or JSON value through
