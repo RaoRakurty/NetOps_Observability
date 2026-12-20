@@ -11630,6 +11630,11 @@ _SEED_BUCKET_TYPE: dict[str, EntityType] = {
     "prefixes": EntityType.PREFIX,
     "apps": EntityType.APP,
     "cloud_resources": EntityType.CLOUD_RESOURCE,
+    # RCA v3 E5: a routing session is a `device`-typed node; rebuilt exactly. The
+    # router E5 also lists under `devices` only adds a seed entity (a superset,
+    # which can only lower the match — the documented safe direction). The wireless
+    # buckets are deliberately NOT mapped: those objects were never seeded.
+    "routing_sessions": EntityType.DEVICE,
 }
 # A placeholder asserts NO verdict. `undetermined` is a first-class result in
 # this engine, and it is the only honest one for an object whose reasoning this
