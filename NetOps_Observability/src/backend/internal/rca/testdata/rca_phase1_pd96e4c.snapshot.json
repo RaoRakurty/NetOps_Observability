@@ -263,6 +263,54 @@
     "confidence": "High",
     "confidence_basis": "independent confirmation across 1 evidence classes and 1 observers"
   },
+  "claims": {
+    "version": "claims/1",
+    "fault": {
+      "state": "suspected",
+      "basis": "The case is marked confirmed, but no independent confirming pair was recorded with it, so the fault is treated as suspected."
+    },
+    "localization": {
+      "state": "suspected",
+      "basis": "The evidence points to a fault domain but does not converge on a single object."
+    },
+    "mechanism": {
+      "state": "possible",
+      "basis": "A possible mechanism follows from that explanation; it is not established by evidence of its own.",
+      "subject": "The IPsec tunnel's IKE/DPD keepalives failed, so every application behind the tunnel lost its private path",
+      "evidence": [
+        "ipsec_tunnel_status"
+      ]
+    },
+    "root_cause": {
+      "state": "possible",
+      "basis": "The best live explanation is IPsec tunnel down — cloud private path. It is unconfirmed: no evidence of the cause itself was collected.",
+      "subject": "IPsec tunnel down — cloud private path",
+      "evidence": [
+        "ipsec_tunnel_status"
+      ]
+    },
+    "observation": {
+      "state": "still_observed",
+      "basis": "The fault is still being observed."
+    },
+    "recovery": {
+      "state": "not_observed",
+      "basis": "No recovery evidence was observed."
+    },
+    "service": {
+      "state": "not_applicable",
+      "basis": "No recovery was observed, so there is no service restoration to verify."
+    },
+    "case": {
+      "state": "open",
+      "basis": "The case is open."
+    },
+    "headline": {
+      "key": "possible_cause",
+      "phrase": "Possibly because of IPsec tunnel down — cloud private path",
+      "cause": "IPsec tunnel down — cloud private path"
+    }
+  },
   "times": {
     "first_observed": "2026-07-12 18:00:00 UTC",
     "last_anomalous": "2026-07-12 18:01:00 UTC",

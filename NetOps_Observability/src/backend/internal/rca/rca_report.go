@@ -88,7 +88,12 @@ type Report struct {
 	// it never introduces a claim those sections don't already make.
 	AtAGlance AtAGlance `json:"at_a_glance"`
 
-	States ReportStates   `json:"states"`
+	States ReportStates `json:"states"`
+	// Claims: the canonical claim model (rca_claims.go, governance policies 2
+	// and 4) — fault, localization, mechanism, cause, observation, recovery,
+	// service and case, each with its basis, and the headline generated from
+	// them. C1 carries them beside States; C2 moves the wording onto them.
+	Claims Claims         `json:"claims"`
 	Times  rcaReportTimes `json:"times"`
 	Scope  rcaReportScope `json:"scope"`
 	// IssueContext: the resolved interpretation context (IssueContextResolver)
@@ -1805,6 +1810,13 @@ func BuildReport(in ReportInput) Report {
 	case analysis == "confirmed" || analysis == "suspected" || analysis == "probable":
 		rootState = "under_investigation"
 	}
+	// The canonical claims: the same verdict rule ClaimsFromMeta applies to
+	// the object row, completed with this report's evidence.
+	claims := verdictClaims(hb, verdict)
+	claims.Case = caseClaim(state)
+	claims.Observation = observationClaim(claims.Case.State)
+	claims = finishClaims(claims, claimInputs{loc: loc, rootIdentified: rootState == "confirmed",
+		topIsSymptom: topIsSymptom, ra: ra, recoveryState: recoveryState})
 	ownership := buildOwnership(analysis, loc.Localized, ictx.ServiceClassification, hb, sigSummary, kindCounts)
 
 	// ---- decision (policy-driven) ---------------------------------------------------------------
@@ -1855,6 +1867,7 @@ func BuildReport(in ReportInput) Report {
 	noc := buildNocQuickRead(incident, recoveryState, analysis, impact, impactSyn, impactRU, ticketState, monitoring, times, scope, sigSummary, coverage, ownership, actions, ra, merge)
 
 	rep := Report{
+		Claims:        claims,
 		ReportID:      "rr-" + strings.ReplaceAll(in.ID, "-", "")[:12] + fmt.Sprintf("-v%d", version),
 		CorrelationID: in.ID,
 		DisplayID:     noclabel.ProblemDisplayID(in.ID),
