@@ -199,6 +199,14 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
   PD custom_details; excluded from `PayloadHash`); ServiceNow updates never send
   `impact`. "customer-facing" wording on the affected-entity gate renamed.
 
+- feat(rca): RCA v3 E6 PR 2 — the RCA report reads the per-hypothesis evidence rows. Each
+  hypothesis gains `evidence` {`supporting`, `contradicting`, `rules_out`: [{signal_id, kind,
+  entity, ts, clause, weight, of}], `outside_window`}, resolved only against the case's own
+  scoped signals; absent when the engine wrote none (never "none found"). The corr_evidence read
+  now carries the owner clause (`tenant_id = '<owner>'`) beside the caller's row policy, and Go
+  drops any row stamped with another tenant. Hypothesis rows stay out of the timeline fold, so its
+  counts do not move. §3a: `rca_hypothesis_evidence_isolation_test.go`. 7 mutants killed.
+
 - **fix(rca): traffic volume is a recovery indicator, never service verification
   (RCA v3 R2d).** `rcaEvidenceScope` gives `passive_flow` its own `traffic` scope
   (was `service`) and puts self/lab/debug probes (`isDebugProbe`) in `component`.

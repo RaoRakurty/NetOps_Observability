@@ -564,6 +564,9 @@ type rcaHypothesis struct {
 	Missing          []string `json:"missing,omitempty"`
 	ConfirmWhen      []string `json:"confirm_when,omitempty"`
 	Owner            string   `json:"owner,omitempty"`
+	// Evidence (RCA v3 E6): the signals behind Supporting / Contradicting, by id.
+	// Absent when the engine recorded none for this version — never "none".
+	Evidence *rcaHypothesisEvidence `json:"evidence,omitempty"`
 }
 
 // FaultLocalization (P1.3/P1.4): where the evidence converges — a seam,
@@ -992,6 +995,9 @@ type ReportInput struct {
 	ID      string
 	Meta    map[string]any
 	Signals []map[string]any // AFTER mergeTimelineEvidence (attached/link_status stamped)
+	// Evidence: the version's corr_evidence rows as read (caller scope, owner
+	// clause). Only subject_kind=hypothesis rows are used, per hypothesis (E6).
+	Evidence []map[string]any
 	// LaterRecoveries: recoveries of this case's own entities seen after its window
 	// (LaterRecoveryQuery). LaterRecoveriesUnread: that read failed, so the report
 	// must not present its silence as "no recovery".
@@ -1687,6 +1693,7 @@ func BuildReport(in ReportInput) Report {
 
 	// ---- hypotheses --------------------------------------------------------------------
 	hyps := buildHypothesesView(hb, kindCounts, kindObservers)
+	attachHypothesisEvidence(hyps, in.Evidence, in.Signals, fmt.Sprintf("%v", in.Meta["tenant_id"]))
 
 	// ---- fault localization vs root cause (P1.3/P1.4, audit D2) -------------------
 	// The seam/locus the evidence converges on is the FAULT LOCALIZATION DOMAIN.
