@@ -337,14 +337,26 @@ func planActions(in rcaActionInput) []rcaAction {
 	}
 
 	// (c) probe forensics when the evidence is active-check-shaped
-	if in.Signals.Probe != nil && in.Signals.Probe.Failed > 0 {
-		add(rcaAction{
-			Action:              "Inspect the most recent failed check transaction",
-			Owner:               "NOC",
-			OperationalPriority: map[bool]string{true: "P1", false: "P2"}[stillFailing],
-			Purpose:             "discrimination",
-			ExpectedResult:      "DNS result, resolved IP, TCP status, TLS status, HTTP status, response time, and the failure stage",
-		})
+	// A failed check has a transaction to inspect; a degraded one (latency,
+	// partial loss — RCA v3 R5) is compared against its baseline instead.
+	if p := in.Signals.Probe; p != nil && (p.Failed > 0 || p.Degraded > 0) {
+		if p.Failed == 0 {
+			add(rcaAction{
+				Action:              "Compare the degraded check results with their baseline and other vantages",
+				Owner:               "NOC",
+				OperationalPriority: "P2",
+				Purpose:             "discrimination",
+				ExpectedResult:      "loss and response time per vantage against the check's baseline, and the stage (DNS, TCP, TLS, HTTP) where the time is spent",
+			})
+		} else {
+			add(rcaAction{
+				Action:              "Inspect the most recent failed check transaction",
+				Owner:               "NOC",
+				OperationalPriority: map[bool]string{true: "P1", false: "P2"}[stillFailing],
+				Purpose:             "discrimination",
+				ExpectedResult:      "DNS result, resolved IP, TCP status, TLS status, HTTP status, response time, and the failure stage",
+			})
+		}
 		if in.Signals.Probe.IndependenceNote != "" && !strings.Contains(in.Signals.Probe.IndependenceNote, "established by the verdict gate") {
 			add(rcaAction{
 				Action:              "Validate vantage independence for the reporting checks",

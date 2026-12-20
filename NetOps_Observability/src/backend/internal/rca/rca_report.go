@@ -306,7 +306,7 @@ type ReportStates struct {
 	Impact         string `json:"impact"`           // confirmed | detected | none_detected | not_observable | unknown
 	// §5 impact axes: a failed synthetic proves the SYNTHETIC transaction failed;
 	// real-user impact needs real-traffic evidence (flow collapse, LB/app errors).
-	ImpactSynthetic string `json:"impact_synthetic"` // confirmed | none_detected | not_observable
+	ImpactSynthetic string `json:"impact_synthetic"` // confirmed (a check failed) | degraded | none_detected | not_observable
 	// Real-user impact is observability-aware (P1.5): a flow-volume change is an
 	// INDICATOR, never confirmation; "none_detected" requires sufficient coverage.
 	ImpactRealUser string `json:"impact_real_user"` // confirmed | detected | indicator_detected | none_detected | not_observable
@@ -467,8 +467,10 @@ type rcaSignalSummary struct {
 }
 
 type rcaProbeSummary struct {
-	Observations     int      `json:"observations"`
-	Failed           int      `json:"failed"`
+	Observations     int      `json:"observations"` // the case's attached check results (anomalies, not every run)
+	Failed           int      `json:"failed"`       // results that failed outright (rcaProbeOutcome)
+	Degraded         int      `json:"degraded"`     // results that answered worse than usual
+	HTTPErrors       int      `json:"http_errors,omitempty"`
 	AffectedVantages []string `json:"affected_vantages,omitempty"`
 	FailureStages    []string `json:"failure_stages,omitempty"`
 	PeakLossPct      *float64 `json:"peak_loss_pct,omitempty"`
@@ -1069,7 +1071,8 @@ func BuildReport(in ReportInput) Report {
 		peakSevKind             string
 		sevCounts               = map[string]int{}
 		impactAnomalies         int
-		impactSynthetic         int
+		impactSynthetic         int // customer-path check results that FAILED
+		impactSynDegraded       int // … that were degraded (latency, partial loss)
 		impactRealUser          int
 		impactRealUserIndicator int
 		realUserLanesPresent    bool
@@ -1158,7 +1161,12 @@ func BuildReport(in ReportInput) Report {
 			impactRealUserIndicator++
 		case rcaIsSyntheticImpactKind(kind, probeScope):
 			impactAnomalies++
-			impactSynthetic++
+			switch rcaProbeOutcome(kind, fmt.Sprintf("%v", sig["metric_name"]), asFloat(sig["value"])) {
+			case rcaProbeFailed:
+				impactSynthetic++
+			case rcaProbeDegraded:
+				impactSynDegraded++
+			}
 		}
 		if rcaCloudChangeKinds[kind] {
 			changes = append(changes, decodeCloudChange(sig, true))
@@ -1350,6 +1358,10 @@ func BuildReport(in ReportInput) Report {
 	switch {
 	case impactSynthetic > 0:
 		impactSyn = "confirmed"
+	case impactSynDegraded > 0:
+		// Measured, but the checks answered: latency or partial loss is a
+		// degradation, never "the configured checks failed" (RCA v3 R5).
+		impactSyn = "degraded"
 	case laneTotal["active_probe"] > 0 && laneAnomalous["active_probe"] == 0 &&
 		coverageImpactEligible(coverage, "active_probe"):
 		impactSyn = "none_detected"
@@ -1387,7 +1399,7 @@ func BuildReport(in ReportInput) Report {
 	switch {
 	case impactRU == "confirmed":
 		impact = "confirmed"
-	case impactSyn == "confirmed" || impactRU == "detected":
+	case impactSyn == "confirmed" || impactSyn == "degraded" || impactRU == "detected":
 		impact = "detected"
 	case impactRU == "indicator_detected":
 		impact = "indicator_detected"
