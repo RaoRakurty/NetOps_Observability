@@ -167,6 +167,17 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### 2026-12
 
+- feat(timeintel): an incident's outage time comes only from the RCA's own
+  reconciled recovery (governance policy 5, P5-2). The time view reads the case
+  as the report does and calls `rca.CaseRecoveryOf`. New stamps:
+  `first_observed`, `service_restored` (verified end to end only),
+  `component_recovered`, and `last_observed`. A closed case without a
+  restoration gets `last_observed` and is no longer read as recovered. New
+  metrics: `ttr_service` and `ttr_component`. Every metric and lifecycle row
+  names its provenance class. The response carries a `recovery` block.
+  Calculation version `ti-2`; ti-1 rows stay readable with no re-backfill.
+  The Time Impact card says when only components recovered.
+
 - refactor(rca): a case's recovery is computed in one place,
   `internal/rca/rca_case_recovery.go` (governance policy 5, P5-2 PR 1).
   BuildReport's slice split, recovery reconciliation and time fields moved

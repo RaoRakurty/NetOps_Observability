@@ -49,7 +49,7 @@ func SummariesFromSnapshots(rows []MetricRow, f Filters, includeInternal bool) [
 		// The snapshot (backfill) path derives no `detected` stamp (no per-object
 		// ingest query), and its recovery end is the inferred window close:
 		// RollupDurations drops both, with the reason.
-		durs, inferredRecovery := RollupDurations(row.Metrics)
+		durs, inferredRecovery := RollupDurations(row.Metrics, row.State)
 		out = append(out, IncidentSummary{
 			CorrelationID:            row.CorrelationID,
 			Durations:                durs,

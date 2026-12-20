@@ -3,8 +3,9 @@
 **Owner policy:** governance policy 5, 2026-12-20.
 **Status:** the classes and the one mapping are built (P5-1:
 `src/backend/timeintel/provenance.go`, mirror
-`src/frontend/src/lib/provenance.ts`). Nothing reads them yet. P5-2 to P5-5
-stamp them per incident, carry them into rollups and show coverage.
+`src/frontend/src/lib/provenance.ts`). The per-incident time view stamps and
+reports them (P5-2, calculation version `ti-2`). P5-3 to P5-5 store
+recoveries, carry them into rollups and show coverage.
 
 ## The seven classes
 
@@ -50,6 +51,33 @@ one.
   reference to their origin come with them. Otherwise they are `unknown`.
 - **Synthetic** times are `estimated`.
 
+## Per-incident stamps (P5-2)
+
+`GET /api/correlations/{id}/time-metrics` reads the case as the RCA report
+does: the same slice, the same evidence stamps, the same later-recovery read.
+It then calls `rca.CaseRecoveryOf`, the computation `BuildReport` itself uses
+(`internal/rca/rca_case_recovery.go`).
+
+`DeriveLifecycle` maps the result (`CorrTimeFacts.Recovery`):
+
+| Event | From | Kind | Class |
+|---|---|---|---|
+| `first_observed` | first qualifying anomaly | `onset_qualified` | `telemetry_verified` |
+| `service_restored` | incident recovery, only when `ServiceVerified` | `recovery_reconciled` | `telemetry_verified` |
+| `component_recovered` | component recovery, only when the component state is `explicitly_confirmed` | `recovery_reconciled` | `telemetry_verified` |
+| `last_observed` | window end of a closed case with no `service_restored` | `quiet_window_end` | `inferred` |
+| `recovered` (ITSM) | ServiceNow's restoration field | `restoration_field` | `operator_confirmed` |
+
+- Merged and superseded cases get none of them.
+- A recovery before the onset, or one with no onset, is not stamped.
+- `ttr_service` = `first_observed` → `service_restored`; `ttr_component` =
+  `first_observed` → `component_recovered`.
+- Each metric carries `start_class` and `end_class`.
+- `RollupDurations(metrics, state)` counts a closed case as excluded when it
+  has neither a measured `ttr_recovery` nor a `ttr_service`.
+- ti-1 rows stay readable. Their inferred `ttr_recovery` was already excluded,
+  so no re-backfill is needed.
+
 ## Tests
 
 - `timeintel/provenance_test.go`: positive, negative, contradictory and
@@ -60,6 +88,8 @@ one.
 
 ## Limits
 
-- The classes are not stored yet; the existing `timestamp_source` stays as it
+- The classes are computed on read, not stored; `timestamp_source` stays as it
   is.
-- The fleet MTTR card still reads the old figures until P5-2 and P5-3 land.
+- The backfill and the fleet rollups carry no `ttr_service` yet: they do not
+  read each case's evidence. P5-3 stores each case's reconciled recovery.
+- Operator MTTR and external MTTR are not yet reported apart (P5-4).

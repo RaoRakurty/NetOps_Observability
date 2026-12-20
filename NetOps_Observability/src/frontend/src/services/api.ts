@@ -1488,7 +1488,7 @@ export type CorrReplay = {
 
 // RCA Time Intelligence (Incident Time Decomposition). Mirrors timeintel_api.go.
 export type TimeMetric = {
-  metric_name: "ttd" | "ttc" | "tti" | "tte" | "tta" | "ttm" | "ttr_recovery" | "ttr_resolution";
+  metric_name: "ttd" | "ttc" | "tti" | "tte" | "tta" | "ttm" | "ttr_recovery" | "ttr_resolution" | "ttr_service" | "ttr_component";
   complete: boolean;
   started_at?: string;
   ended_at?: string;
@@ -1499,6 +1499,9 @@ export type TimeMetric = {
   is_inferred: boolean;
   blocked_by?: string;
   missing_event?: string;
+  /** Provenance classes of the two ends (governance policy 5; lib/provenance.ts). */
+  start_class?: string;
+  end_class?: string;
   calculation_version: string;
 };
 export type TimeIntelLifecycleRow = {
@@ -1506,6 +1509,22 @@ export type TimeIntelLifecycleRow = {
   at: string;
   timestamp_source: "observed" | "inferred" | "user_entered" | "itsm" | "synthetic" | "imported";
   confidence: number;
+  provenance_class?: string;
+};
+/** The case's reconciled recovery, as the RCA report states it (timeintel_api.go). */
+export type TimeIntelRecovery = {
+  reconciled: boolean;
+  unavailable?: string;
+  later_recoveries_unread?: boolean;
+  incident?: string;
+  state?: string;
+  basis?: string;
+  service_verified: boolean;
+  first_observed?: string;
+  recovered_at?: string;
+  component_recovered_at?: string;
+  component_state?: string;
+  service_state?: string;
 };
 export type Bottleneck =
   | "resolved" | "detection" | "correlation" | "root_isolation" | "owner_assignment"
@@ -1527,6 +1546,8 @@ export type TimeIntel = {
   bottleneck_message: string;
   workflow_connected: boolean;
   calculation_version: string;
+  /** Absent on servers older than ti-2. */
+  recovery?: TimeIntelRecovery;
 };
 
 // Reliability rollups (Operational Recovery Scorecard).

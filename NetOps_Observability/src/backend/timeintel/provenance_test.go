@@ -39,6 +39,15 @@ func TestClassOf(t *testing.T) {
 		// Contradictory: a claimed kind that does not fit the event.
 		{"onset kind on a recovery", EvRecovered, SrcObserved, MeasurementRef{Kind: KindOnsetQualified}, ProvInferred},
 		{"recovery kind on an onset", EvImpactStarted, SrcObserved, MeasurementRef{Kind: KindRecoveryReconciled}, ProvInferred},
+		// P5-2 telemetry boundaries.
+		{"first observed, qualified", EvFirstObserved, SrcObserved, MeasurementRef{Kind: KindOnsetQualified}, ProvTelemetryVerified},
+		{"first observed, unqualified", EvFirstObserved, SrcObserved, MeasurementRef{}, ProvInferred},
+		{"service restored, reconciled", EvServiceRestored, SrcObserved, MeasurementRef{Kind: KindRecoveryReconciled}, ProvTelemetryVerified},
+		{"component recovered, reconciled", EvComponentRecovered, SrcObserved, MeasurementRef{Kind: KindRecoveryReconciled}, ProvTelemetryVerified},
+		{"service restored, onset kind", EvServiceRestored, SrcObserved, MeasurementRef{Kind: KindOnsetQualified}, ProvInferred},
+		{"component recovered, quiet window", EvComponentRecovered, SrcObserved, MeasurementRef{Kind: KindQuietWindowEnd}, ProvInferred},
+		{"last observed, quiet window", EvLastObserved, SrcInferred, MeasurementRef{Kind: KindQuietWindowEnd}, ProvInferred},
+		{"last observed claimed observed", EvLastObserved, SrcObserved, MeasurementRef{Kind: KindRecoveryReconciled}, ProvInferred},
 		{"observed mitigation is not proof", EvMitigated, SrcObserved, MeasurementRef{Kind: KindRecoveryReconciled}, ProvInferred},
 		{"last anomaly beats an actor", EvRecovered, SrcUserEntered, MeasurementRef{Kind: KindLastAnomaly, Actor: "user:lee"}, ProvInferred},
 		{"quiet window end beats an actor", EvRecovered, SrcUserEntered, MeasurementRef{Kind: KindQuietWindowEnd, Actor: "user:lee"}, ProvInferred},

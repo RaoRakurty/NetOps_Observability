@@ -241,7 +241,7 @@ func (s *server) manualLifecycle(r *http.Request, claims jwtClaims, id string, l
 		return false // answered: no manual events for this object
 	}
 	for _, e := range events {
-		lc[e.EventType] = timeintel.EventStamp{At: e.EventTime, Source: e.Source, Confidence: e.Confidence}
+		lc[e.EventType] = timeintel.EventStamp{At: e.EventTime, Source: e.Source, Confidence: e.Confidence, Actor: e.CreatedBy}
 	}
 	return true
 }

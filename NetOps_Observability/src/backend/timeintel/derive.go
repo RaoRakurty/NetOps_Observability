@@ -24,32 +24,25 @@ import (
 // time once evidence_missing is empty. impact_started is left ABSENT — the true onset
 // is unobservable, so the calculator infers it from first_signal and flags it.
 //
-// Mapping (v2 addition — engine-inferred RECOVERY). recovered = the ITSM recovery
-// timestamp whenever a workflow is linked (source=itsm, confidence 1, unchanged).
-// When it is NOT — the common case, since most deployments link no ITSM workflow —
-// a CLOSED correlation object stands in for it:
+// Mapping (v3, governance policy 5, 2026-12-20 — RECOVERY). Correlix stamps an
+// outage boundary ONLY from the case's reconciled recovery (Recovery, filled from
+// rca.CaseRecoveryOf — the same computation the RCA report states):
 //
-//	state=closed + window_end ≠ 0 → recovered = window_end, source=INFERRED,
-//	                                confidence = min(top_confidence, 0.7)
-//	state=merged                  → NO recovery, ever. The object was folded into
-//	                                another one, which carries the real lifecycle;
-//	                                a merged child recovers only in its parent.
-//	state=open                    → nothing (the incident is still live).
+//	first_observed      = the first qualifying anomaly        (onset_qualified)
+//	service_restored    = the incident-level recovery, only
+//	                      when it is verified end to end      (recovery_reconciled)
+//	component_recovered = the confirmed component recovery    (recovery_reconciled)
 //
-// Why this is INFERRED and not observed, stated exactly: window_end is the last
-// WRITTEN EVIDENCE time of the object's window (the engine's own words — see
-// corr_current's window_end note in the correlation engine), and the engine closes
-// a window after CORR_QUIESCE_S of silence. So "closed at window_end" means "the
-// engine saw no further symptoms and closed the window" — a PROXY for service
-// recovery, not a measurement of it. True recovery lies at or after window_end,
-// so this is also the EARLIEST defensible estimate; the 0.7 confidence cap and the
-// inferred source are what stop the UI reading a proxy as ground truth. A stamp
-// that would precede first_signal (a corrupt/skewed row) is clamped to the onset,
-// the same guard `detected` carries.
+// A CLOSED object with no measured recovery gets last_observed = window_end,
+// source=inferred: the engine saw no further symptoms and closed the window. That
+// is a fact about observation and NEVER a restoration (policy 5), so no metric
+// ends on it. (v2 stamped it as `recovered`; that is gone.) A merged object gets
+// nothing: it recovers only in its survivor. `recovered` itself is now only the
+// operator's and ITSM's time (ServiceNow's restoration field), a separate family.
 
-// inferredRecoveryMaxConfidence caps an ENGINE-inferred recovery stamp. A window
-// close is evidence of silence, never of a verified service restore, so however
-// confident the verdict was, the recovery timing it implies is not.
+// inferredRecoveryMaxConfidence caps the last_observed stamp. A window close is
+// evidence of silence, never of a restore, so however confident the verdict was,
+// the timing it implies is not.
 const inferredRecoveryMaxConfidence = 0.7
 
 // CorrTimeFacts are the engine-side facts pulled from a correlation object.
@@ -70,6 +63,29 @@ type CorrTimeFacts struct {
 	// WindowEnd is the object's last WRITTEN evidence time — the last observed
 	// symptom, NOT the instant the engine closed the window. Zero if unknown.
 	WindowEnd time.Time
+	// Recovery is the case's reconciled recovery. nil = not reconciled (the
+	// bulk path, or a read that failed): no telemetry boundary is stamped.
+	Recovery *RecoveryFacts
+}
+
+// RecoveryFacts are a case's reconciled recovery, as rca.CaseRecoveryOf states
+// it. timeintel cannot import internal/rca (rca imports timeintel), so the
+// caller copies the fields.
+type RecoveryFacts struct {
+	// FirstObserved is the first qualifying anomaly. Zero = no dated onset.
+	FirstObserved time.Time
+	// RecoveredAt is the incident-level recovery; zero unless confirmed.
+	RecoveredAt time.Time
+	// ServiceVerified: the recovery includes an end-to-end check seen to
+	// recover. Only then is it a service restoration.
+	ServiceVerified bool
+	// ComponentRecoveredAt is the component recovery, stamped only with
+	// ComponentConfirmed.
+	ComponentRecoveredAt time.Time
+	ComponentConfirmed   bool
+	// Incident, State and Basis are the report's lifecycle, recovery
+	// assessment and its sentence, carried to the response.
+	Incident, State, Basis string
 }
 
 // ITSMTimeFacts are the human/ticket-side facts (ServiceNow/Jira/PagerDuty/Slack).
@@ -111,6 +127,12 @@ func DeriveLifecycle(c CorrTimeFacts, t ITSMTimeFacts) Lifecycle {
 			return
 		}
 		lc[ev] = EventStamp{At: at.UTC(), Source: src, Confidence: cf}
+	}
+	putKind := func(ev EventType, at time.Time, src TimestampSource, cf float64, kind MeasurementKind) {
+		if at.IsZero() {
+			return
+		}
+		lc[ev] = EventStamp{At: at.UTC(), Source: src, Confidence: cf, Kind: kind}
 	}
 
 	if !c.WindowStart.IsZero() {
@@ -161,23 +183,46 @@ func DeriveLifecycle(c CorrTimeFacts, t ITSMTimeFacts) Lifecycle {
 	put(EvAcknowledged, t.Acknowledged, SrcITSM, 1)
 	put(EvMitigationStarted, t.MitigationStarted, SrcITSM, 1)
 	put(EvMitigated, t.Mitigated, SrcITSM, 1)
-	put(EvRecovered, t.Recovered, SrcITSM, 1)
+	// ServiceNow's u_correlix_recovered_at: an operator's restoration time.
+	putKind(EvRecovered, t.Recovered, SrcITSM, 1, KindRestorationField)
 	put(EvResolved, t.Resolved, SrcITSM, 1)
 	put(EvClosed, t.Closed, SrcITSM, 1)
 
-	// ENGINE-INFERRED RECOVERY (v2 mapping in the header). ITSM wins outright: this
-	// runs only when no workflow recovery is linked, so a linked ticket can never be
-	// overwritten by a proxy. Everything else about the lifecycle is unchanged.
-	if t.Recovered.IsZero() && engineClosed(c.State) && !c.WindowEnd.IsZero() {
-		rec := c.WindowEnd
-		if !c.WindowStart.IsZero() && rec.Before(c.WindowStart) {
-			// Clock skew / corrupt row: recovery can never precede the onset. Clamp
-			// rather than drop, exactly as `detected` does above.
-			rec = c.WindowStart
+	// TELEMETRY OUTAGE BOUNDARIES (v3 mapping in the header). Only from the
+	// reconciled recovery; a recovery that precedes the onset is a corrupt row
+	// and is not stamped (a negative outage is not a measurement).
+	if r := c.Recovery; r != nil && !engineMerged(c.State) {
+		putKind(EvFirstObserved, r.FirstObserved, SrcObserved, 1, KindOnsetQualified)
+		valid := func(at time.Time) bool {
+			return !at.IsZero() && !r.FirstObserved.IsZero() && !at.Before(r.FirstObserved)
 		}
-		put(EvRecovered, rec, SrcInferred, min(conf, inferredRecoveryMaxConfidence))
+		if r.ServiceVerified && valid(r.RecoveredAt) {
+			putKind(EvServiceRestored, r.RecoveredAt, SrcObserved, 1, KindRecoveryReconciled)
+		}
+		if r.ComponentConfirmed && valid(r.ComponentRecoveredAt) {
+			putKind(EvComponentRecovered, r.ComponentRecoveredAt, SrcObserved, 1, KindRecoveryReconciled)
+		}
+	}
+	// A closed case without a measured service restoration: the last
+	// observation, stated as such. Never a recovery.
+	if _, restored := lc[EvServiceRestored]; !restored && engineClosed(c.State) && !c.WindowEnd.IsZero() {
+		end := c.WindowEnd
+		if !c.WindowStart.IsZero() && end.Before(c.WindowStart) {
+			end = c.WindowStart // clock skew: clamp, as `detected` does
+		}
+		putKind(EvLastObserved, end, SrcInferred, min(conf, inferredRecoveryMaxConfidence), KindQuietWindowEnd)
 	}
 	return lc
+}
+
+// engineMerged reports a merged (or superseded) object: it recovers only in its
+// survivor, so it carries no outage boundary of its own.
+func engineMerged(state string) bool {
+	switch strings.ToLower(strings.TrimSpace(state)) {
+	case "merged", "superseded":
+		return true
+	}
+	return false
 }
 
 // engineClosed reports whether the correlation object's state is the ONE state that

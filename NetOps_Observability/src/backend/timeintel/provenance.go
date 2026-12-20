@@ -132,6 +132,7 @@ var engineMeasuredEvents = map[EventType]bool{
 // only with qualifying evidence of the right scope.
 var outageBoundaryEvents = map[EventType]bool{
 	EvImpactStarted: true, EvRecovered: true,
+	EvFirstObserved: true, EvServiceRestored: true, EvComponentRecovered: true,
 }
 
 // Paperwork events: whoever stamps them, they are administrative.
@@ -158,8 +159,8 @@ func ClassOf(ev EventType, src TimestampSource, ref MeasurementRef) ProvenanceCl
 			return ProvTelemetryVerified
 		}
 		if outageBoundaryEvents[ev] {
-			if (ev == EvImpactStarted && ref.Kind == KindOnsetQualified) ||
-				(ev == EvRecovered && ref.Kind == KindRecoveryReconciled) {
+			if ((ev == EvImpactStarted || ev == EvFirstObserved) && ref.Kind == KindOnsetQualified) ||
+				((ev == EvRecovered || ev == EvServiceRestored || ev == EvComponentRecovered) && ref.Kind == KindRecoveryReconciled) {
 				return ProvTelemetryVerified
 			}
 			return ProvInferred

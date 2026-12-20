@@ -31,6 +31,8 @@ var metricDefs = []metricDef{
 	{MetricTTM, EvDetected, EvMitigated, false},
 	{MetricTTRRecovery, EvImpactStarted, EvRecovered, true},
 	{MetricTTRResolution, EvImpactStarted, EvClosed, true},
+	{MetricTTRService, EvFirstObserved, EvServiceRestored, false},
+	{MetricTTRComponent, EvFirstObserved, EvComponentRecovered, false},
 }
 
 // ComputeTimeMetrics decomposes one incident's lifecycle into phase metrics. It is
@@ -69,6 +71,7 @@ func ComputeTimeMetrics(lc Lifecycle, version string, now time.Time) []TimeMetri
 			s := start.At
 			m.StartedAt = &s
 			m.StartSource = start.Source
+			m.StartClass = classOfStamp(d.start, start)
 			out = append(out, m)
 			continue
 		}
@@ -87,10 +90,16 @@ func ComputeTimeMetrics(lc Lifecycle, version string, now time.Time) []TimeMetri
 		m.DurationMs = dur.Milliseconds()
 		m.IsInferred = start.Source == SrcInferred || end.Source == SrcInferred
 		m.StartSource, m.EndSource = start.Source, end.Source
+		m.StartClass, m.EndClass = classOfStamp(d.start, start), classOfStamp(d.end, end)
 		m.Confidence = min(start.Confidence, end.Confidence)
 		out = append(out, m)
 	}
 	return out
+}
+
+// classOfStamp is a stamp's provenance class (provenance.go ClassOf).
+func classOfStamp(ev EventType, st EventStamp) ProvenanceClass {
+	return ClassOf(ev, st.Source, MeasurementRef{Kind: st.Kind, Actor: st.Actor})
 }
 
 // DriverContext carries the RCA facts the bottleneck walk needs beyond raw stamps:
@@ -160,6 +169,17 @@ func DeriveCurrentBottleneck(lc Lifecycle, ctx DriverContext) (TimeLossDriver, s
 	// Evidence is ready. Everything past here is ITSM/workflow — if no workflow is
 	// connected, say so honestly rather than invent a ticket phase that can't move.
 	rec, recovered := lc[EvRecovered]
+	if !recovered {
+		// No operator or ITSM recovery: say what the telemetry says. A verified
+		// service restoration reads "Service recovered"; a closed case with no
+		// measured recovery reads "No longer observed", never recovered
+		// (recoveredPrefix keys off the inferred source).
+		if st, ok := lc[EvServiceRestored]; ok {
+			rec, recovered = st, true
+		} else if st, ok := lc[EvLastObserved]; ok {
+			rec, recovered = st, true
+		}
+	}
 	if !has(EvTicketCreated) {
 		if !ctx.WorkflowConnected {
 			if recovered {
@@ -182,13 +202,13 @@ func DeriveCurrentBottleneck(lc Lifecycle, ctx DriverContext) (TimeLossDriver, s
 		}
 		return DriverAcknowledgement, "Ticket created; waiting for owner acknowledgement."
 	}
-	if !has(EvMitigated) && !has(EvRecovered) {
+	if !has(EvMitigated) && !recovered {
 		if provider {
 			return DriverProviderRepair, who + "-owned seam isolated; the provider repair clock is now the limiting phase."
 		}
 		return DriverMitigation, "Acknowledged; mitigation in progress."
 	}
-	if !has(EvRecovered) {
+	if !recovered {
 		if !ctx.WorkflowConnected {
 			return DriverWorkflow, "Mitigation recorded; a service recovery signal is required to confirm recovery."
 		}

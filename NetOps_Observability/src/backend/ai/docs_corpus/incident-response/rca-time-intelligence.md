@@ -39,36 +39,47 @@ clamped to the onset.
 
 ### Recovery
 
-Recovery used to come from ticket facts alone. A deployment that linked no ticket
-read "not measured" forever, which is accurate and useless.
+A case's recovery has three separate families of times, and they never mix
+(governance policy 5, 2026-12-20).
 
-Recovery now resolves in this order:
+**The telemetry family is what Correlix measured.** It comes from the same
+reconciled recovery the RCA report shows, computed once for both
+(`rca.CaseRecoveryOf`). The report and the time view therefore cannot disagree.
 
-1. **A linked ticket wins outright.** Its recovery timestamp is used, with source
-   `itsm` and confidence 1. A proxy can never overwrite a ticket fact.
-2. **Otherwise, a closed case with a window end yields a stamp.** Recovery is set
-   to the window end, with source `INFERRED` and confidence capped at **0.7**.
-3. **A merged case yields no recovery, ever.** It was folded into another case,
-   which carries the real lifecycle. A merged child recovers only in its parent.
-4. **An open case yields nothing.** The incident is still live.
+| Stamp | When Correlix sets it |
+|---|---|
+| `first_observed` | The first qualifying anomaly: the telemetry onset. |
+| `service_restored` | The incident recovered, and an end-to-end check that failed was seen to recover. |
+| `component_recovered` | The failed components were seen to recover. This bounds the component outage, never the service's. |
+| `last_observed` | A closed case with no service restoration: the last time a symptom was seen. Source `inferred`, confidence capped at 0.7. |
 
-The window end is the last written evidence time of the case, and the engine
-closes a window after a quiet period. "Closed at the window end" therefore means
-the engine saw no further symptoms. That is a proxy for service recovery, not a
-measurement of it.
+`last_observed` is a fact about observation, not a recovery. No metric ends on
+it, and the Time Impact card reads **No longer observed after …; recovery not
+measured**. A merged case carries no recovery: it recovers only in the case it
+was merged into. An open case carries nothing yet. A recovery time earlier than
+the onset is a damaged row, and no stamp is written for it.
 
-The stamp is still the earliest defensible estimate, because true recovery lies
-at or after the window end. The inferred source and the 0.7 cap are what stop the
-console reading a proxy as ground truth. A stamp that would precede the onset is
-clamped to the onset.
+**The operator family is the `recovered` time.** An operator enters it, or
+ServiceNow's restoration field supplies it. Correlix never sets it.
 
-Where the case reports no confidence at all, confidence floors at 0.5, so a
-grounded verdict never claims certainty it did not have.
+**Closing a case or resolving a ticket is never a recovery**, whoever records it.
+
+When the case's evidence cannot be read, the time view writes no telemetry
+stamp and says so in its `recovery` block (`reconciled: false`). If only the
+read of later recoveries failed, `later_recoveries_unread` is set.
 
 ### The phase metrics
 
-Eight metrics are computed from the stamps: time to detect, to correlate, to
-isolate, to evidence, to acknowledge, to mitigate, to recover, and to resolve.
+Ten metrics are computed from the stamps: time to detect, to correlate, to
+isolate, to evidence, to acknowledge, to mitigate, to recover (the operator's
+`recovered`), to resolve, and the telemetry pair:
+
+- **`ttr_service`** runs from `first_observed` to `service_restored`. It is the
+  telemetry MTTR.
+- **`ttr_component`** runs from `first_observed` to `component_recovered`.
+
+Each metric gives the provenance class of both ends (`start_class`,
+`end_class`; see [MTTR provenance](#mttr-provenance)).
 
 A metric with a missing start or end is reported **incomplete**, naming the event
 that is missing. It is never reported as a duration of zero. Where clock skew
@@ -94,9 +105,21 @@ make the median recovery time the time a case stayed open.
 So the **Median recovery time** card counts only measured recoveries: a linked
 ticket, an operator-entered recovery or another observed recovery signal. When a
 window has none, the card reads **Not measured** and says how many cases only
-went quiet. On a case's Time Impact card the same stamp reads **No longer
+went quiet: closed cases with neither a measured recovery nor a service
+restoration.
+
+The fleet rollups do not yet carry `ttr_service`: the backfill does not read
+each case's evidence. Stored recoveries come next (P5-3). On a case's Time Impact card the same stamp reads **No longer
 observed after …; recovery not measured**, never "Service recovery completed".
 The trend chart and the per-owner-domain recovery p90 follow the same rule.
+
+### MTTR provenance
+
+Every lifecycle time carries a provenance class (`provenance_class`):
+`telemetry_verified`, `externally_measured`, `operator_confirmed`,
+`administrative`, `inferred`, `estimated` or `unknown`. Only the first three
+feed an MTTR, each its own. A time without the evidence for a higher class gets
+the lower one.
 
 ### The current bottleneck
 

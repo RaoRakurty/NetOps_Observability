@@ -161,9 +161,10 @@ SELECT toString(o.correlation_id) AS correlation_id,
 			Owner:           owner,
 			EvidenceMissing: evidenceMissingFromBlob(asString(o["evidence_missing"])),
 			Confidence:      asFloat(o["top_confidence"]),
-			// Engine lifecycle → engine-inferred recovery when no ITSM workflow is
-			// linked (DeriveLifecycle's v2 mapping). state was already selected; only
-			// window_end is new, and corr_current is the NARROW projection.
+			// Engine lifecycle: a closed case gets last_observed (never a
+			// recovery; DeriveLifecycle's v3 mapping). The bulk path carries no
+			// reconciled recovery (Recovery nil), so it stamps no telemetry
+			// outage boundary.
 			State:     asString(o["state"]),
 			WindowEnd: parseCHTime(o["window_end"]),
 		}
@@ -201,7 +202,7 @@ SELECT toString(o.correlation_id) AS correlation_id,
 		// The same rule as the snapshot path (timeintel.RollupDurations): no TTD
 		// (no per-object ingest query here; detection latency is shown per
 		// incident) and no recovery whose end was only the case going quiet.
-		durs, inferredRecovery := timeintel.RollupDurations(metrics)
+		durs, inferredRecovery := timeintel.RollupDurations(metrics, facts.State)
 		driver, _ := timeintel.DeriveTimeLossDriver(lc, timeintel.DriverContext{EvidenceMissing: facts.EvidenceMissing, Owner: owner})
 
 		maint := false

@@ -1401,3 +1401,16 @@ unattributed by design until tracker 372.
 | A hybrid-only client negotiates `X25519MLKEM768` (and each of the other two hybrids), classical-only and TLS 1.2 clients are served; under `deferred` the hybrid-only clients are refused and the rest unchanged; the access log names the negotiated group | ✅ (image, standalone) | **MANUAL, 2026-12-10** — the built `netops-nginx` run standalone with a throwaway certificate, OpenSSL 3.5.4 client; matrix in the PQC PR B description |
 | A deployed TLS stack passes that matrix (qualify Q12: REQUIRED by default, the hybrid leg ADVISORY under `deferred`) | ❌ **not run on the lab** | `scripts/deploy-qualify.sh` Q12 proven against labelled standalone containers only (PASS, ADVISORY, and FAIL against the old 1.27 image); owed on the first deploy |
 
+
+## 56. A case's outage time comes only from reconciled evidence; a closed window is never a recovery — BUILT, not observed on the lab (governance policy 5, P5-2, 2026-12-20)
+
+| Invariant | Status | Proof |
+|---|---|---|
+| The time view's recovery is the RCA report's: one computation (`rca.CaseRecoveryOf`, which `BuildReport` itself calls) over the same slice, evidence stamps and later-recovery read | ✅ | **TEST** — `internal/rca/rca_case_recovery_test.go`: 13 fields equal on named positive, negative, contradictory and missing-evidence cases, P-3335CF, P-D96E4C and 1500 seeded random cases; golden snapshots byte-identical. `timeintel_case_recovery_test.go`: report and time view agree through the real router |
+| `service_restored` only for a verified end-to-end recovery; `component_recovered` only for a confirmed component recovery; neither before the onset or without one; none on a merged case | ✅ | **TEST** — `timeintel/derive_test.go` (v3 cases); 16 mutants killed |
+| A closed case without a restoration gets `last_observed` (inferred, capped 0.7), and no metric ends on it; Correlix never sets the operator's `recovered` | ✅ | **TEST** — `timeintel/derive_test.go`, `metrics_store_test.go`, `timeintel_backfill_test.go` |
+| Each metric names the provenance class of both ends; the lifecycle rows carry theirs | ✅ | **TEST** — `derive_test.go`, `timeintel_case_recovery_test.go` |
+| The rollup counts a closed case with neither a measured recovery nor a restoration as excluded, never as a duration | ✅ | **TEST** — `timeintel/rollup_durations_test.go` |
+| The time view reads only the caller's tenant: cross-tenant id 404 identical to an unknown id, `as_tenant` ignored | ✅ | **TEST** — `timeintel_case_recovery_test.go`, `timeintel_metrics_isolation_test.go` |
+| Fleet rollups carry `ttr_service` | ❌ **not built** | P5-3 (stored reconciled recoveries) |
+| Observed on the lab | ❌ | after deploy |

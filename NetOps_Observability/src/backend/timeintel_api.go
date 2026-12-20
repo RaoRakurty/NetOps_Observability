@@ -6,6 +6,8 @@ package backend
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
+	"log/slog"
 	"net/http"
 	"netops/backend/internal/ticketing"
 	"sort"
@@ -13,6 +15,7 @@ import (
 	"time"
 
 	"netops/backend/internal/chschema"
+	"netops/backend/internal/rca"
 	"netops/backend/timeintel"
 )
 
@@ -23,7 +26,12 @@ import (
 // tenant-scoped via chRows (chTenantScope) — a correlation the caller can't see
 // returns 404, so there is no cross-tenant metric leak.
 
-const timeIntelCalcVersion = "ti-1"
+// timeIntelCalcVersion: ti-2 (governance policy 5, 2026-12-20) adds the
+// telemetry MTTR family (ttr_service, ttr_component) and stops reading a closed
+// window as a recovery (last_observed). ti-1 rows stay readable: ListWindow
+// prefers ti-2 per incident and falls back, and their inferred recovery is
+// excluded by RollupDurations either way, so no re-backfill is needed.
+const timeIntelCalcVersion = "ti-2"
 
 // parseCHTime parses a ClickHouse DateTime64 string ("2026-06-24 12:00:00.000",
 // UTC). Returns the zero time on anything unparseable/empty (→ absent event).
@@ -115,6 +123,83 @@ type timeIntelLifecycleRow struct {
 	At         time.Time                 `json:"at"`
 	Source     timeintel.TimestampSource `json:"timestamp_source"`
 	Confidence float64                   `json:"confidence"`
+	// Class is the stamp's provenance class (governance policy 5).
+	Class timeintel.ProvenanceClass `json:"provenance_class"`
+}
+
+// timeIntelRecovery is the case's reconciled recovery as the RCA report states
+// it (rca.CaseRecoveryOf over the same slice and later-recovery read), so the
+// time view and the report can never disagree about when service came back.
+type timeIntelRecovery struct {
+	// Reconciled is false when the case's evidence could not be read: no
+	// telemetry outage boundary is stamped, and Unavailable says why.
+	Reconciled  bool   `json:"reconciled"`
+	Unavailable string `json:"unavailable,omitempty"`
+	// LaterUnread: the read of recoveries after the case window failed, so a
+	// recovery may exist that this view does not show.
+	LaterUnread          bool       `json:"later_recoveries_unread,omitempty"`
+	Incident             string     `json:"incident,omitempty"`
+	State                string     `json:"state,omitempty"`
+	Basis                string     `json:"basis,omitempty"`
+	ServiceVerified      bool       `json:"service_verified"`
+	FirstObserved        *time.Time `json:"first_observed,omitempty"`
+	RecoveredAt          *time.Time `json:"recovered_at,omitempty"`
+	ComponentRecoveredAt *time.Time `json:"component_recovered_at,omitempty"`
+	ComponentState       string     `json:"component_state,omitempty"`
+	ServiceState         string     `json:"service_state,omitempty"`
+}
+
+func timePtr(t time.Time) *time.Time {
+	if t.IsZero() {
+		return nil
+	}
+	u := t.UTC()
+	return &u
+}
+
+// caseRecoveryFor reads the case exactly as the RCA report does — the slice
+// under the caller's scope, the evidence stamps, the later-recovery read — and
+// returns its reconciled recovery. A slice that cannot be read returns nil
+// facts and the reason; the view then stamps no outage boundary rather than
+// guess one.
+func (s *server) caseRecoveryFor(r *http.Request, claims jwtClaims, id string) (*timeintel.RecoveryFacts, timeIntelRecovery) {
+	meta, sigRows, evRows, edgeRows, _, err := s.loadCorrSlice(r.Context(), claims, id, 0)
+	if err != nil {
+		slog.Warn("time view: case evidence unavailable; no telemetry recovery stamped", "correlation_id", id, "error", err)
+		return nil, timeIntelRecovery{Unavailable: "the case evidence could not be read"}
+	}
+	// Stamps attached/link_status onto sigRows in place; the merged result is
+	// the timeline's and is not needed here.
+	_ = rca.MergeTimelineEvidence(sigRows, evRows, edgeRows, fmt.Sprintf("%v", meta["trigger_signal"]))
+	now := s.reportNow()
+	var later []map[string]any
+	laterUnread := false
+	if q, ok := rca.LaterRecoveryQuery(meta, sigRows, now); ok {
+		rows, rerr := s.chRows(r, q)
+		if rerr != nil {
+			laterUnread = true
+			slog.Warn("time view: recoveries after the case window unavailable", "correlation_id", id, "error", rerr)
+		}
+		later = rca.LaterRecoveries(rows)
+	}
+	cr := rca.CaseRecoveryOf(meta, sigRows, later, laterUnread, now)
+	facts := &timeintel.RecoveryFacts{
+		FirstObserved:        cr.FirstObserved,
+		RecoveredAt:          cr.RecoveredAt,
+		ServiceVerified:      cr.ServiceVerified,
+		ComponentRecoveredAt: cr.ComponentRecoveredAt,
+		ComponentConfirmed:   cr.ComponentState == "explicitly_confirmed",
+		Incident:             cr.Incident, State: cr.Recovery, Basis: cr.RecoveryBasis,
+	}
+	return facts, timeIntelRecovery{
+		Reconciled: true, LaterUnread: laterUnread,
+		Incident: cr.Incident, State: cr.Recovery, Basis: cr.RecoveryBasis,
+		ServiceVerified:      cr.ServiceVerified,
+		FirstObserved:        timePtr(cr.FirstObserved),
+		RecoveredAt:          timePtr(cr.RecoveredAt),
+		ComponentRecoveredAt: timePtr(cr.ComponentRecoveredAt),
+		ComponentState:       cr.ComponentState, ServiceState: cr.ServiceState,
+	}
 }
 
 type timeIntelResponse struct {
@@ -134,6 +219,8 @@ type timeIntelResponse struct {
 	BottleneckMessage  string                   `json:"bottleneck_message"`
 	WorkflowConnected  bool                     `json:"workflow_connected"`
 	CalculationVersion string                   `json:"calculation_version"`
+	// Recovery is the case's reconciled recovery (governance policy 5).
+	Recovery timeIntelRecovery `json:"recovery"`
 }
 
 // confidenceLabel maps a verdict tier to operator-facing evidence-strength copy.
@@ -184,12 +271,18 @@ SELECT ` + chschema.ISO("window_start") + ` AS window_start,
 		Owner:           owner,
 		EvidenceMissing: evidenceMissingFromBlob(asString(o["evidence_missing"])),
 		Confidence:      asFloat(o["top_confidence"]),
-		// Engine lifecycle: a CLOSED object's last-evidence time stands in for a
-		// service recovery signal when no ITSM workflow is linked (source=inferred,
-		// capped confidence — DeriveLifecycle's v2 mapping). Two narrow columns on a
-		// single-row read; the wide hypotheses blob was already being fetched here.
+		// Engine lifecycle (DeriveLifecycle's v3 mapping): outage boundaries
+		// only from the reconciled recovery below; a closed case without one
+		// gets last_observed = window_end, never a recovery.
 		State:     asString(o["state"]),
 		WindowEnd: parseCHTime(o["window_end"]),
+	}
+	claims, hasClaims := userFrom(r.Context())
+	var recovery timeIntelRecovery
+	if hasClaims {
+		facts.Recovery, recovery = s.caseRecoveryFor(r, claims, id)
+	} else {
+		recovery = timeIntelRecovery{Unavailable: "no caller identity"}
 	}
 	ownerDomain, _ := timeintel.ClassifyOwnerDomain(owner, group)
 
@@ -204,7 +297,7 @@ SELECT ` + chschema.ISO("window_start") + ` AS window_start,
 	lc := timeintel.DeriveLifecycle(facts, itsm)
 	// Overlay the caller's stored MANUAL events (operator-supplied recovery/closure/
 	// ack timestamps) — tenant-scoped, user-entered wins. Unblocks the human phases.
-	if claims, ok := userFrom(r.Context()); ok {
+	if hasClaims {
 		s.manualLifecycle(r, claims, id, lc)
 	}
 	now := time.Now().UTC()
@@ -218,7 +311,8 @@ SELECT ` + chschema.ISO("window_start") + ` AS window_start,
 	// Lifecycle → sorted rows (chronological) for the UI timeline.
 	lcRows := make([]timeIntelLifecycleRow, 0, len(lc))
 	for ev, st := range lc {
-		lcRows = append(lcRows, timeIntelLifecycleRow{EventType: ev, At: st.At, Source: st.Source, Confidence: st.Confidence})
+		lcRows = append(lcRows, timeIntelLifecycleRow{EventType: ev, At: st.At, Source: st.Source, Confidence: st.Confidence,
+			Class: timeintel.ClassOf(ev, st.Source, timeintel.MeasurementRef{Kind: st.Kind, Actor: st.Actor})})
 	}
 	sort.Slice(lcRows, func(i, j int) bool {
 		if lcRows[i].At.Equal(lcRows[j].At) {
@@ -243,6 +337,7 @@ SELECT ` + chschema.ISO("window_start") + ` AS window_start,
 		BottleneckMessage:  message,
 		WorkflowConnected:  workflowConnected,
 		CalculationVersion: timeIntelCalcVersion,
+		Recovery:           recovery,
 	})
 }
 

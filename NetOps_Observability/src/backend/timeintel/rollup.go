@@ -306,8 +306,11 @@ func MTTF(incidents []IncidentSummary) (mttfMs int64, count int) {
 // An inferred START is kept: the stand-in is the first signal, an observed time
 // labelled "from first signal". A row computed before EndSource existed carries
 // no source; its recovery end was always the inferred proxy, so it is dropped
-// (fail-closed). excluded reports that a recovery duration was dropped.
-func RollupDurations(metrics []TimeMetric) (durs map[MetricName]int64, excluded bool) {
+// (fail-closed). excluded reports that the incident has no recovery duration
+// in the stats for that reason: an inferred recovery dropped, or (ti-2 rows,
+// governance policy 5) a CLOSED case with neither a measured recovery nor a
+// telemetry restoration — its close is never counted as a restoration.
+func RollupDurations(metrics []TimeMetric, state string) (durs map[MetricName]int64, excluded bool) {
 	durs = map[MetricName]int64{}
 	for _, m := range metrics {
 		if !m.Complete || m.Name == MetricTTD {
@@ -318,6 +321,11 @@ func RollupDurations(metrics []TimeMetric) (durs map[MetricName]int64, excluded 
 			continue
 		}
 		durs[m.Name] = m.DurationMs
+	}
+	if !excluded && engineClosed(state) {
+		_, rec := durs[MetricTTRRecovery]
+		_, svc := durs[MetricTTRService]
+		excluded = !rec && !svc
 	}
 	return durs, excluded
 }

@@ -109,3 +109,40 @@ describe("RcaTimeImpact — measurement-gap model", () => {
     expect(await screen.findByText(/Connect ITSM or enable Correlix operator workflow/)).toBeTruthy();
   });
 });
+
+// Governance policy 5 (ti-2): the engine stamps outage boundaries only from the
+// reconciled recovery — service_restored, component_recovered — and a closed
+// case without one reads last_observed, never "recovered".
+describe("RcaTimeImpact — telemetry recovery (ti-2)", () => {
+  it("a verified service restoration says 'Service recovery completed'", async () => {
+    mockApi({ ...gapFixture, calculation_version: "ti-2", lifecycle: [...gapFixture.lifecycle,
+      { event_type: "first_observed", at: t(0), timestamp_source: "observed", confidence: 1, provenance_class: "telemetry_verified" },
+      { event_type: "service_restored", at: t(1200), timestamp_source: "observed", confidence: 1, provenance_class: "telemetry_verified" }] });
+    const { default: Card } = await import("./RcaTimeImpact");
+    render(<Card correlationId="abc" />);
+    expect(await screen.findByText(/Service recovery completed in 20m\./)).toBeTruthy();
+    expect(screen.queryByText(/No longer observed/)).toBeNull();
+  });
+
+  it("a closed case without a restoration reads 'No longer observed', and says the components came back", async () => {
+    mockApi({ ...gapFixture, calculation_version: "ti-2", lifecycle: [...gapFixture.lifecycle,
+      { event_type: "component_recovered", at: t(1100), timestamp_source: "observed", confidence: 1, provenance_class: "telemetry_verified" },
+      { event_type: "last_observed", at: t(1500), timestamp_source: "inferred", confidence: 0.7, provenance_class: "inferred" }] });
+    const { default: Card } = await import("./RcaTimeImpact");
+    render(<Card correlationId="abc" />);
+    expect(await screen.findByText(/No longer observed after 25m; recovery not measured\./)).toBeTruthy();
+    expect(screen.getByText(/Failed components recovered after 18m 20s; the service was not verified end to end\./)).toBeTruthy();
+    expect(screen.queryByText(/Service recovery completed/)).toBeNull();
+    expect(screen.queryByText("Service recovered")).toBeNull();
+  });
+
+  it("an operator recovery wins over the telemetry stamps", async () => {
+    mockApi({ ...gapFixture, calculation_version: "ti-2", lifecycle: [...gapFixture.lifecycle,
+      { event_type: "last_observed", at: t(1500), timestamp_source: "inferred", confidence: 0.7 },
+      { event_type: "recovered", at: t(1800), timestamp_source: "user_entered", confidence: 1, provenance_class: "operator_confirmed" }] });
+    const { default: Card } = await import("./RcaTimeImpact");
+    render(<Card correlationId="abc" />);
+    expect(await screen.findByText(/Service recovery completed in 30m\./)).toBeTruthy();
+    expect(screen.queryByText(/No longer observed/)).toBeNull();
+  });
+});
