@@ -182,6 +182,19 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
   unchanged; mutation-checked), §3a `rca_monitoring_isolation_test.go` (two orgs,
   same-named device; own-only, 404, `as_tenant`, platform principal),
   InvestigationDrawer + rcaCase vitest.
+
+- fix(correlation): RCA v3 E2 — on-path attribution obeys the object's caps. The attribution's
+  own gate never saw `engine._cap_verdict`'s object-wide caps, so `data_class=lab` gave a
+  confirmed attribution on a suspected object. `path_attribution.cap_to_object_caps`
+  (downgrade-only, `object_cap` key only when applied → uncapped blobs byte-identical) runs
+  after the caps in `run_window`; the chosen path, ranking, hashes and row are unchanged; the
+  live on-path lift is kept. No flag, no ENGINE_SEMVER bump (attribution is outside every hash;
+  a bump would re-version open objects and disturb the significance soak). Go: the report applies
+  the same caps to rows written before (`capToObjectCaps` from the object's evidence_missing).
+  Tests: `test_path_attribution_object_caps.py` (lab symptom/fault/both, live lift + no new key,
+  object unchanged with vs without the cap, downgrade-only), `rca_path_attribution_cap_test.go`;
+  mutation-checked.
+
 - fix(rca): RCA v3 R2a — service restoration only on service evidence.
   `RecoveryAssessment.ServiceVerified()` (incident recovered AND service-scope
   evidence took part); `times.service_verified`; without it the recovery basis,

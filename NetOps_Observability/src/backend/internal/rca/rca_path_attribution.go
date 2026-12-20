@@ -14,7 +14,10 @@ package rca
 // invented attribution. A capped verdict keeps its cap_reason so a partial/opaque
 // span reads as suspected, never confirmed.
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"strings"
+)
 
 // PathAttribution is the render contract (the P3 slice reads this): the named
 // upstream-most on-path cause, its verdict lift over the symptom-only baseline, the
@@ -136,7 +139,7 @@ func DecodePathAttribution(meta map[string]any) *PathAttribution {
 	if raw.Attributed == nil {
 		return nil
 	}
-	return &PathAttribution{
+	pa := &PathAttribution{
 		Src: raw.Src, Dst: raw.Dst, Headline: raw.Headline,
 		Attributed: raw.Attributed, ExplainedAway: raw.ExplainedAway,
 		Discounted: raw.Discounted, VerdictTier: raw.Verdict.Tier,
@@ -144,4 +147,47 @@ func DecodePathAttribution(meta map[string]any) *PathAttribution {
 		Capped: raw.Capped, CapReason: raw.CapReason,
 		OnPathDeviceCount: raw.OnPathDeviceCount, Path: raw.Path,
 	}
+	capToObjectCaps(pa, decodeEvidenceMissing(meta))
+	return pa
+}
+
+// objectCapPrefixes are the engine's OBJECT-wide caps (engine._cap_verdict:
+// non-live data, no authoritative edge), as it writes them into the object's
+// evidence_missing.
+var objectCapPrefixes = []string{"data_class=", "no authoritative edge:"}
+
+// capToObjectCaps applies the object's caps to a confirmed attribution (RCA v3
+// E2). The engine does this itself since E2; a row written before it may still
+// carry a confirmed attribution on an object capped to suspected, and the
+// object's evidence_missing says why. Downgrade-only and idempotent; the designed
+// on-path lift on live data (no object cap) is untouched.
+func capToObjectCaps(pa *PathAttribution, evidenceMissing []string) {
+	if pa == nil || pa.VerdictTier != "confirmed" {
+		return
+	}
+	var why []string
+	for _, em := range evidenceMissing {
+		for _, p := range objectCapPrefixes {
+			if strings.HasPrefix(em, p) {
+				why = append(why, em)
+				break
+			}
+		}
+	}
+	if len(why) == 0 {
+		return
+	}
+	pa.VerdictTier = "suspected"
+	pa.Capped = true
+	// As the engine's property: lifted only while the tier still ranks above the
+	// symptom-only baseline.
+	pa.ConfidenceLifted = pa.BaselineTier == "undetermined"
+	pa.CapReason = strings.Join(append(nonEmpty(pa.CapReason), why...), "; ")
+}
+
+func nonEmpty(s string) []string {
+	if s == "" {
+		return nil
+	}
+	return []string{s}
 }
