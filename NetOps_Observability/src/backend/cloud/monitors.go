@@ -70,6 +70,12 @@ type Monitor struct {
 	LastValue  *float64 `json:"last_value,omitempty"`
 	LastReason string   `json:"last_reason,omitempty"`
 	LastEvalAt string   `json:"last_eval_at,omitempty"`
+	// AlertOpen: a firing notification went out and no MEASURED recovery has
+	// resolved it yet (governance policy 1, 2026-12-20: silence, a missing
+	// metric or an unanswered store is never recovery). UnobservedSince is set
+	// while an open alert has no reading to judge it by.
+	AlertOpen       bool   `json:"alert_open,omitempty"`
+	UnobservedSince string `json:"unobserved_since,omitempty"`
 }
 
 // MonitorStore is a file-backed per-tenant map (tenant_governance.go
@@ -266,6 +272,39 @@ func (s *MonitorStore) SetStatus(tenant, id, state, reason string, value *float6
 			list[i].LastReason = reason
 			list[i].LastValue = value
 			list[i].LastEvalAt = at.UTC().Format(time.RFC3339)
+			s.monitors[tenant] = list
+			if err := s.saveLocked(); err != nil {
+				s.restoreLocked(tenant, prev)
+				return err
+			}
+			return nil
+		}
+	}
+	return nil
+}
+
+// MonitorOutcome is one evaluation's full record (evaluator-only).
+type MonitorOutcome struct {
+	State, Reason   string
+	Value           *float64
+	At              time.Time
+	AlertOpen       bool
+	UnobservedSince string
+}
+
+// SetOutcome records an evaluation and the open-alert state in one write, so
+// a restart can never see a resolved verdict with its page still open (or the
+// reverse).
+func (s *MonitorStore) SetOutcome(tenant, id string, o MonitorOutcome) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	prev := s.snapshotLocked(tenant)
+	list := s.monitors[tenant]
+	for i := range list {
+		if list[i].ID == id {
+			list[i].LastState, list[i].LastReason, list[i].LastValue = o.State, o.Reason, o.Value
+			list[i].LastEvalAt = o.At.UTC().Format(time.RFC3339)
+			list[i].AlertOpen, list[i].UnobservedSince = o.AlertOpen, o.UnobservedSince
 			s.monitors[tenant] = list
 			if err := s.saveLocked(); err != nil {
 				s.restoreLocked(tenant, prev)

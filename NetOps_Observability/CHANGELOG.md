@@ -173,6 +173,13 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
   open set is bounded at 5,000 per tenant (oldest evicted, counted and
   logged); new counters `peer_down_unreported_total`, `held_peers_evicted_total`.
 
+- fix(cloud): an open cloud-monitor alert resolves only on a measured
+  recovery (governance policy 1, P1-5 PR 1). firing → no_data / error /
+  resource gone used to dispatch a resolve; it now HOLDS (nothing sent, alert
+  open, `unobserved_since` recorded, reason says recovery not verified). The
+  monitor record gains `alert_open`, written with the verdict in one store
+  write (`SetOutcome`); a legacy record in `firing` is treated as open.
+
 - fix(topology): controller-sourced SD-WAN facts stamped a BFD session's REMOTE
   site-id on the reporting device (internal/ctloverlay), so on a hub-and-spoke
   overlay every spoke grouped under the hub's site and the hub under a spoke's.
