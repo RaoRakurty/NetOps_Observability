@@ -78,7 +78,11 @@ func TestSessionSiteIDsMissingOrContradictory(t *testing.T) {
 	dev := map[string]string{a: "A", b: "B", c: "C"}
 	recs := []nms.StateRecord{
 		sited(a, b, "7"),
-		func() nms.StateRecord { r := bfdRec(a, "biz-internet", b, "biz-internet", "up", time.Minute); r.SiteID = "8"; return r }(),
+		func() nms.StateRecord {
+			r := bfdRec(a, "biz-internet", b, "biz-internet", "up", time.Minute)
+			r.SiteID = "8"
+			return r
+		}(),
 		sited(a, c, " "),
 	}
 	st := fakeSessions{ints: []nms.Integration{{ID: "nmsi-1", Tenant: "t_w"}}, recs: map[string][]nms.StateRecord{"t_w": recs}}
