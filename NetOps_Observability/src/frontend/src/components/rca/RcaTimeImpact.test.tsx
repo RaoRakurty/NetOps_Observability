@@ -39,6 +39,27 @@ function mockApi(fixture: TimeIntel) {
 afterEach(() => { cleanup(); vi.resetModules(); });
 
 describe("RcaTimeImpact — measurement-gap model", () => {
+  it("an inferred recovery never says 'Service recovery completed'", async () => {
+    mockApi({ ...gapFixture, lifecycle: [...gapFixture.lifecycle,
+      { event_type: "recovered", at: t(1500), timestamp_source: "inferred", confidence: 0.7 }] });
+    const { default: Card } = await import("./RcaTimeImpact");
+    render(<Card correlationId="abc" />);
+    expect(await screen.findByText(/No longer observed after .*; recovery not measured\./)).toBeTruthy();
+    expect(screen.queryByText(/Service recovery completed/)).toBeNull();
+    expect(screen.queryByText("Service recovered")).toBeNull();
+    // both the workflow row and the timeline stage name it
+    expect(screen.getAllByText("No longer observed").length).toBe(2);
+  });
+
+  it("a measured recovery still says 'Service recovery completed'", async () => {
+    mockApi({ ...gapFixture, lifecycle: [...gapFixture.lifecycle,
+      { event_type: "recovered", at: t(1500), timestamp_source: "user_entered", confidence: 1 }] });
+    const { default: Card } = await import("./RcaTimeImpact");
+    render(<Card correlationId="abc" />);
+    expect(await screen.findByText(/Service recovery completed in /)).toBeTruthy();
+    expect(screen.getByText("Service recovered")).toBeTruthy();
+  });
+
   it("calls workflow-not-connected a MEASUREMENT GAP, not a bottleneck", async () => {
     mockApi(gapFixture);
     const { default: Card } = await import("./RcaTimeImpact");

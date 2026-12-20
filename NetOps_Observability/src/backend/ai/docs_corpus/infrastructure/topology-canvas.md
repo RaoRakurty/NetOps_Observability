@@ -72,7 +72,12 @@ When an operator placed a device at one site and the device reports a different 
 
 1. Switch the mode to **Investigate**. It lands on the most actionable open incident and renders that incident's fault path.
 2. Use the **Incident** picker to switch to another incident, each labelled with its verdict tier and top hypothesis, or choose **Live projection** for the plain topology.
-3. Read the verdict banner and the docked path-analysis panel.
+3. Read the verdict banner and the docked path-analysis panel. On the fault path,
+   red and orange mark what the evidence measured as down or degraded. A stretch
+   no check measured on its own is grey, never green, and the probe's vantage
+   point is neutral: running a check does not make that end of the path healthy.
+   When a probe measured the whole path bad but no location is grounded, the
+   whole path reads degraded.
 4. Select any node on the fault path to refocus and open its drawer.
 
 With no open correlations the picker reads **No active incidents** and Investigate shows the live topology. The cases themselves live under [Incidents](/incidents/overview).
