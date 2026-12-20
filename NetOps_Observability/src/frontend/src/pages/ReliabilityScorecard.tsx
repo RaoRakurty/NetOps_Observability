@@ -25,6 +25,7 @@ import {
 import { buildTimeMetricsSeries, METRIC_TTD, METRIC_TTR_RECOVERY } from "./timeMetricsSeries";
 
 import { PageHeader } from "../components/kit";
+import { coverageLine } from "./recoveryCoverage";
 const WINDOWS = [{ value: "604800", label: "7d" }, { value: "2592000", label: "30d" }, { value: "7776000", label: "90d" }];
 const OWNERS = ["", "isp", "cloud_provider", "saas", "app_team", "netops"];
 const OWNER_LABEL: Record<string, string> = { "": "all owners", isp: "ISP", cloud_provider: "Cloud", saas: "SaaS", app_team: "App", netops: "LAN / Network" };
@@ -273,6 +274,10 @@ export default function ReliabilityScorecard() {
             <Card label="Median root-domain isolation time" sub="MTTI p50" tone="hero" value={fmtDur(m("tti")?.p50_ms)} unavailable={has("tti") ? undefined : "Insufficient evidence"} unavailableSub="Not enough isolated incidents" topic="rsc.mtti" />
             <Card label="P90 root-domain isolation time" sub="MTTI p90" tone="hero" value={fmtDur(m("tti")?.p90_ms)} unavailable={has("tti") ? undefined : "Insufficient evidence"} unavailableSub="Not enough isolated incidents" topic="rsc.mtti-p90" />
             <Card label="Median correlation time" sub="MTTC p50" value={fmtDur(m("ttc")?.p50_ms)} unavailable={has("ttc") ? undefined : "Insufficient evidence"} topic="rsc.mttc" />
+            <Card label="Median service restoration time" sub={coverageLine(r.recovery_coverage)} tone="hero"
+              value={fmtDur(m("ttr_service")?.p50_ms)}
+              unavailable={(r.recovery_coverage?.measured ?? 0) > 0 && has("ttr_service") ? undefined : "No verified restoration"}
+              unavailableSub={coverageLine(r.recovery_coverage)} topic="rsc.service-restoration" />
             <Card label="Median recovery time" sub="Recovery p50" value={fmtDur(m("ttr_recovery")?.p50_ms)} unavailable={recoveryMissing ? "Not measured" : undefined} unavailableSub={recoveryMissingWhy} topic="rsc.recovery-time" />
             <Card label="Median ticket closure time" sub="Resolution p50" value={fmtDur(m("ttr_resolution")?.p50_ms)} unavailable={ticketingMissing ? "Not available" : undefined} unavailableSub="ITSM workflow required" topic="rsc.closure-time" />
             <Card label="Repeat failure interval" sub="MTBF" value={fmtDur(r.mtbf_ms)} unavailable={r.mtbf_ms > 0 ? undefined : "No repeats yet"} topic="rsc.mtbf" />
@@ -284,13 +289,14 @@ export default function ReliabilityScorecard() {
           <div className="rsc-panel">
             <h2 className="rsc-panel-title">Owner domains</h2>
             <table className="rsc-table">
-              <thead><tr><th>Owner domain</th><th className="num">Incidents</th><th className="num">MTTI p90</th><th className="num">Recovery p90</th><th className="num">Repeat</th><th>Top time-loss driver</th></tr></thead>
+              <thead><tr><th>Owner domain</th><th className="num">Incidents</th><th className="num">MTTI p90</th><th className="num">Service restoration p90</th><th className="num">Recovery p90</th><th className="num">Repeat</th><th>Top time-loss driver</th></tr></thead>
               <tbody>
                 {(data!.by_owner_domain ?? []).map((b: OwnerDomainStat) => (
                   <tr key={b.domain} className={owner && OWNER_LABEL[owner] !== b.domain ? "rsc-row-dim" : ""}>
                     <td><span className={`rsc-dom rsc-dom-${DOMAIN_TONE[b.domain] ?? "unknown"}`}>{b.domain}</span></td>
                     <td className="num"><b>{b.incident_count}</b></td>
                     <td className="num mono">{b.mtti_p90_ms > 0 ? fmtDur(b.mtti_p90_ms) : <span className="rsc-na-sm">No valid sample</span>}</td>
+                    <td className="num mono" title={coverageLine(b.recovery_coverage)}>{(b.service_recovery_p90_ms ?? 0) > 0 ? fmtDur(b.service_recovery_p90_ms) : <span className="rsc-na-sm">Not verified</span>}</td>
                     <td className="num mono">{b.recovery_p90_ms > 0 ? fmtDur(b.recovery_p90_ms) : <span className="rsc-na-sm">No recovery signal</span>}</td>
                     <td className="num">{Math.round(b.repeat_incident_rate * 100)}%</td>
                     <td>{delayLabel(b.top_delay_driver)}</td>

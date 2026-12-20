@@ -117,6 +117,31 @@ pending and adds no service time. A case whose evidence expired before it could
 be read (the evidence after a window is kept 30 days) is stored as
 `evidence_expired` and never measured. Operators: see
 `docs/runbooks/recovery-reconcile.md` in the repository.
+
+**Median service restoration time** is the scorecard card for this figure. The
+line under it says on how many incidents it was measured and gives the two
+largest reasons the others were not, for example *4 of 37 incidents measured ·
+20 still open · 9 awaiting reconcile*. Every incident has exactly one reason:
+
+| Reason | Meaning |
+|---|---|
+| still open | The case is open. |
+| merged into another incident | It recovers in the case it joined. |
+| too recent to reconcile | Its window ended less than a day ago. |
+| awaiting reconcile | Final, and queued to be read. |
+| evidence expired | Its evidence expired before it could be read. |
+| no measurable onset | No qualifying anomaly to measure from. |
+| recovery before onset | A damaged row; never measured. |
+| recovery failed validation | A recovery was seen, then failed validation. |
+| service not checked end to end | Recovered, but no end-to-end check saw the service come back. |
+| only components seen recovering | Links or devices came back; the service was not checked. |
+| partly recovered | Some scopes recovered, not all. |
+| only went quiet | The symptoms stopped being seen; nothing recovered. |
+
+The owner-domain table shows **Service restoration p90** beside the operator
+**Recovery p90**, and the two are never mixed. The API carries the same counts
+as `recovery_coverage` on the rollup, on each owner domain and on each trend
+bucket.
 On a case's Time Impact card the same stamp reads **No longer
 observed after …; recovery not measured**, never "Service recovery completed".
 The trend chart and the per-owner-domain recovery p90 follow the same rule.

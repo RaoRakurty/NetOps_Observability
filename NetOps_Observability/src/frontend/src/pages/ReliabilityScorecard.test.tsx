@@ -132,6 +132,38 @@ describe("NOC Recovery Scorecard", () => {
     expect(screen.queryByText("Recovery evidence not connected")).toBeNull();
   });
 
+  it("service restoration: the median with the incidents it was measured on", async () => {
+    const base = await (api.reliabilityRollups as unknown as () => Promise<{ rollup: { metrics: object }; by_owner_domain: object[] }>)();
+    vi.mocked(api.reliabilityRollups).mockResolvedValueOnce({
+      ...base,
+      rollup: {
+        ...base.rollup,
+        metrics: { ...base.rollup.metrics, ttr_service: { incident_count: 4, p50_ms: 720000, p90_ms: 1500000, p95_ms: 1500000, mean_ms: 800000 } },
+        recovery_coverage: { eligible: 37, measured: 4, component_measured: 6, excluded: { open: 20, not_reconciled: 9, evidence_expired: 4 } },
+      },
+      by_owner_domain: [{ domain: "LAN", incident_count: 37, mtti_p90_ms: 1813000, recovery_p90_ms: 0, service_recovery_p90_ms: 1500000,
+        repeat_incident_rate: 0.5, top_delay_driver: "evidence_bundle",
+        recovery_coverage: { eligible: 37, measured: 4, component_measured: 6, excluded: { open: 20, not_reconciled: 9, evidence_expired: 4 } } }],
+    } as never);
+    render(<ReliabilityScorecard />);
+    expect(await screen.findByText("Median service restoration time")).toBeTruthy();
+    expect(screen.getByText("4 of 37 incidents measured · 20 still open · 9 awaiting reconcile")).toBeTruthy();
+    expect(screen.getByText("Service restoration p90")).toBeTruthy();
+    expect(screen.queryByText("No verified restoration")).toBeNull();
+  });
+
+  it("service restoration: none verified reads so, with the reasons — never a zero", async () => {
+    const base = await (api.reliabilityRollups as unknown as () => Promise<{ rollup: object }>)();
+    vi.mocked(api.reliabilityRollups).mockResolvedValueOnce({
+      ...base,
+      rollup: { ...base.rollup, recovery_coverage: { eligible: 3, measured: 0, component_measured: 1, excluded: { no_recovery_evidence: 2, component_only: 1 } } },
+    } as never);
+    render(<ReliabilityScorecard />);
+    expect(await screen.findByText("No verified restoration")).toBeTruthy();
+    expect(screen.getByText("0 of 3 incidents measured · 2 only went quiet · 1 only components seen recovering")).toBeTruthy();
+    expect(screen.getAllByText("Not verified").length).toBeGreaterThan(0); // owner-domain cells
+  });
+
   it("never shows 0 ms for a no-sample percentile (Cloud MTTI p90 → No valid sample)", async () => {
     render(<ReliabilityScorecard />);
     await screen.findByText("Owner domains");

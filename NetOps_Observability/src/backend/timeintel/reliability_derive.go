@@ -54,6 +54,8 @@ func SummariesFromSnapshots(rows []MetricRow, f Filters, includeInternal bool) [
 			CorrelationID:            row.CorrelationID,
 			Durations:                durs,
 			InferredRecoveryExcluded: inferredRecovery,
+			RecoveryReason:           ReasonForSnapshot(row),
+			ComponentMeasured:        componentMeasured(row.Metrics),
 			TimeLossDriver:           TimeLossDriver(row.Bottleneck),
 			Group:                    group,
 			OccurredAt:               row.OccurredAt,
