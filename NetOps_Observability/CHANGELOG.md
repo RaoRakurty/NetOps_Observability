@@ -167,6 +167,13 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### 2026-12
 
+- feat(rca): canonical claim model (governance policies 2 and 4, C1). The RCA
+  report JSON gains `claims` (version `claims/1`): fault, localization,
+  mechanism, root cause, observation, recovery, service and case, each with
+  its basis and evidence, and a headline generated from them ("Confirmed fault
+  — cause not determined." for a confirmed fault with no causal evidence).
+  Additive; no wording changes yet. Design: `docs/design/rca-claim-states.md`.
+
 - **fix(rca): traffic volume is a recovery indicator, never service verification
   (RCA v3 R2d).** `rcaEvidenceScope` gives `passive_flow` its own `traffic` scope
   (was `service`) and puts self/lab/debug probes (`isDebugProbe`) in `component`.

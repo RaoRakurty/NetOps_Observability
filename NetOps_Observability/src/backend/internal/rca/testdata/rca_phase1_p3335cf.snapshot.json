@@ -268,6 +268,48 @@
     "confidence": "Low",
     "confidence_basis": "evidence rests on One evidence class from one observer"
   },
+  "claims": {
+    "version": "claims/1",
+    "fault": {
+      "state": "suspected",
+      "basis": "The evidence points to a fault but has not been confirmed by two independent sources.",
+      "evidence": [
+        "prober"
+      ]
+    },
+    "localization": {
+      "state": "not_localized",
+      "basis": "The fault is not localized."
+    },
+    "mechanism": {
+      "state": "not_determined",
+      "basis": "No failure mechanism is supported by evidence."
+    },
+    "root_cause": {
+      "state": "not_determined",
+      "basis": "No cause hypothesis has supporting evidence."
+    },
+    "observation": {
+      "state": "still_observed",
+      "basis": "The fault is still being observed."
+    },
+    "recovery": {
+      "state": "not_observed",
+      "basis": "No recovery evidence was observed."
+    },
+    "service": {
+      "state": "not_applicable",
+      "basis": "No recovery was observed, so there is no service restoration to verify."
+    },
+    "case": {
+      "state": "open",
+      "basis": "The case is open."
+    },
+    "headline": {
+      "key": "not_determined",
+      "phrase": "Cause not determined"
+    }
+  },
   "times": {
     "first_observed": "2026-07-12 18:12:00 UTC",
     "last_anomalous": "2026-07-12 18:16:00 UTC",
