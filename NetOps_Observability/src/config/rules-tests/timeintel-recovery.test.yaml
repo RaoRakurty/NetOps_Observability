@@ -1,0 +1,81 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Correlix
+
+# promtool unit tests for the recovery reconcile alerts (governance policy 5,
+# P5-3). Each rule must FIRE on its condition and stay SILENT on the all-clear:
+#   * a final case waiting under 7 days is the queue working, never an alert;
+#   * a few retried reads are the backoff working; more than 5 in 3 h is not;
+#   * any tenant mismatch fires.
+rule_files:
+  - /etc/prometheus/rules.yaml
+
+evaluation_interval: 1m
+
+tests:
+  # 1) Oldest final pending case at 8 days for over an hour: fires.
+  - interval: 1m
+    input_series:
+      - series: 'netops_timeintel_recovery_oldest_final_pending_seconds'
+        values: "691200x120"
+    alert_rule_test:
+      - eval_time: 90m
+        alertname: TimeIntelRecoveryBacklog
+        exp_alerts:
+          - exp_labels: { severity: warning, layer: correlation }
+            exp_annotations:
+              summary: "Recovery reconcile backlog: the oldest final case has waited 8d 0h 0m 0s — fleet MTTR is missing cases, and at 29 days they expire unmeasured; check 'recovery reconcile' in the api log"
+
+  # 2) Six days, and an empty queue (0): silent.
+  - interval: 1m
+    input_series:
+      - series: 'netops_timeintel_recovery_oldest_final_pending_seconds'
+        values: "518400x60 0x60"
+    alert_rule_test:
+      - eval_time: 50m
+        alertname: TimeIntelRecoveryBacklog
+        exp_alerts: []
+      - eval_time: 110m
+        alertname: TimeIntelRecoveryBacklog
+        exp_alerts: []
+
+  # 3) Failures: 7 in 3 h fires; 3 in 3 h is silent.
+  - interval: 1m
+    input_series:
+      - series: 'netops_timeintel_recovery_failures_total'
+        values: "0x30 1x30 3x30 5x30 7x60"
+    alert_rule_test:
+      - eval_time: 170m
+        alertname: TimeIntelRecoveryReconcileFailing
+        exp_alerts:
+          - exp_labels: { severity: warning, layer: correlation }
+            exp_annotations:
+              summary: "Recovery reconcile: 7 failed read(s) or save(s) in 3 h — cases stay pending; check 'recovery reconcile' in the api log and ClickHouse / Postgres health"
+  - interval: 1m
+    input_series:
+      - series: 'netops_timeintel_recovery_failures_total'
+        values: "0x60 1x60 3x80"
+    alert_rule_test:
+      - eval_time: 190m
+        alertname: TimeIntelRecoveryReconcileFailing
+        exp_alerts: []
+
+  # 4) Tenant mismatch: one fires; none stays silent.
+  - interval: 1m
+    input_series:
+      - series: 'netops_timeintel_recovery_tenant_mismatch_total'
+        values: "0x30 1x30"
+    alert_rule_test:
+      - eval_time: 45m
+        alertname: TimeIntelRecoveryTenantMismatch
+        exp_alerts:
+          - exp_labels: { severity: warning, layer: correlation }
+            exp_annotations:
+              summary: "Recovery reconcile refused 1 case(s) whose evidence names another tenant — nothing was saved; investigate the tenant stamping of those cases"
+  - interval: 1m
+    input_series:
+      - series: 'netops_timeintel_recovery_tenant_mismatch_total'
+        values: "0x60"
+    alert_rule_test:
+      - eval_time: 45m
+        alertname: TimeIntelRecoveryTenantMismatch
+        exp_alerts: []

@@ -167,6 +167,18 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### 2026-12
 
+- feat(timeintel): recovery reconcile phase (governance policy 5, P5-3 PR 2).
+  Each queued case is answered once it is final (a day after its window),
+  from its own evidence at its own tenant's scope, via `rca.CaseRecoveryOf`,
+  and re-folded, so fleet rollups now carry `ttr_service`. Expired evidence is
+  stored as `evidence_expired` (`later_horizon_passed`, `object_gone`,
+  `archive_gone`) and never read as "no recovery". A failed read stays pending
+  with capped, jittered backoff. A tenant mismatch is refused. New metrics are
+  `netops_timeintel_recovery_*`, with three warnings (`TimeIntelRecoveryBacklog`,
+  `…ReconcileFailing`, `…TenantMismatch`) and the runbook
+  `docs/runbooks/recovery-reconcile.md`. `chschema.CorrSignalsTTLDays` names
+  the 30-day TTL, and a test pins it to init.sql.
+
 - feat(timeintel): stored reconciled recoveries, part 1 (governance policy 5,
   P5-3 PR 1). Migration 0092 adds `incident_recovery` (FORCE RLS) and two
   snapshot columns, `window_end` and `recovery_reason`.

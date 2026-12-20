@@ -99,11 +99,25 @@ recovery is stored once (`incident_recovery`, migration 0092, FORCE RLS;
   - If the store cannot answer, the page fails and the cursor stays where it
     was. A snapshot is never rewritten without the recovery it had.
   - The snapshot gains `window_end` and `recovery_reason` (written from PR 3).
-- **PR 2, the reconcile phase.** It works the pending list once a case is
-  final, which is `rca.RecoverySearchHorizon` after its window end. It applies
-  the expiry rules: the object is gone, the archive is gone, or recoveries after
-  the window are past their 30-day TTL. Read failures retry with backoff, and
-  the phase exports metrics and an alert.
+- **PR 2, the reconcile phase (built).** `reconcileIncidentRecoveries`
+  (`timeintel_backfill.go`) runs at the start of each backfill tick under the
+  pass lock. The pure policy is `timeintel/reconcile.go`.
+  - A case is final at window end + `rca.RecoverySearchHorizon` + 1 h.
+  - It is checked against the later-evidence horizon *before* any read:
+    window end + `chschema.CorrSignalsTTLDays` − 1 d, with the TTL pinned to
+    init.sql by a test.
+  - Each case is read at its own tenant's scope, pinned to the queued version.
+  - 404 → `object_gone`; an empty slice → `archive_gone`.
+  - Any read failure → pending, with backoff 15 min·2^(n−1), capped at 12 h,
+    ±20 %.
+  - A tenant mismatch → refused and counted.
+  - Then `rca.CaseRecoveryOf`. The save is conditional, so an answer for an
+    older persist is discarded. The answered cases are then re-folded.
+  - Bounded: 1000 cases, 5 min, 100 ms pacing, a stop after 5 consecutive
+    failures.
+  - Metrics `netops_timeintel_recovery_*`, three warnings
+    (`TimeIntelRecovery*`, promtool-tested) and the runbook
+    `docs/runbooks/recovery-reconcile.md`.
 - **PR 3, coverage.** `recovery_coverage` (eligible, measured, excluded by
   reason) on rollups, trends and owner domains, plus the scorecard.
 
@@ -123,5 +137,7 @@ algorithm re-reconciles whatever evidence is still readable.
 - The classes are computed on read, not stored; `timestamp_source` stays as it
   is.
 - The fleet rollups carry `ttr_service` only for cases with a stored
-  reconciled recovery. Until P5-3 PR 2 reconciles them, none have one.
+  reconciled recovery: about a day after the window, once the case is final.
+- Reconciliation coverage (eligible, measured, excluded by reason) is not
+  reported yet (P5-3 PR 3).
 - Operator MTTR and external MTTR are not yet reported apart (P5-4).
