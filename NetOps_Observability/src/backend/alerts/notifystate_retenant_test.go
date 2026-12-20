@@ -68,6 +68,7 @@ func TestResolveClearsTheRecordTheFireWroteEvenAfterTheDeviceMoves(t *testing.T)
 			// answers differently once the device has moved or gone.
 			r1.e.TenantOf = func(models.Alert) string { return tenant }
 			r1.e.AddRule(retenantRule)
+			validatedRecovery(t, r1.e, []string{"DeviceUnreachable"}, "leaf1")
 
 			r1.e.evaluateAll() // fires (no `for` on this rule)
 			r1.waitFor(t, "the fire notification", func() bool { return len(r1.ch.sent) == 1 })
@@ -79,7 +80,8 @@ func TestResolveClearsTheRecordTheFireWroteEvenAfterTheDeviceMoves(t *testing.T)
 			tenant = tc.after
 			firing = false
 			r1.clock.advance(time.Minute)
-			r1.e.evaluateAll() // resolves
+			r1.e.evaluateAll() // held while recovery confirms
+			r1.e.evaluateAll() // validated → resolves
 			r1.waitFor(t, "the resolve notification", func() bool { return len(r1.ch.resolved) == 1 })
 
 			if got := r1.store.List("acme"); len(got) != 0 {
@@ -103,6 +105,7 @@ func TestResolveClearsTheRecordTheFireWroteEvenAfterTheDeviceMoves(t *testing.T)
 			}
 			r2.e.TenantOf = func(models.Alert) string { return tenant }
 			r2.e.AddRule(retenantRule)
+			validatedRecovery(t, r2.e, []string{"DeviceUnreachable"}, "leaf1")
 			r2.e.evaluateAll()
 			r2.quiet(t, 0, 0)
 		})
@@ -120,6 +123,7 @@ func TestResolveStillClearsTheOrdinaryCase(t *testing.T) {
 	defer r.d.Close()
 	r.e.TenantOf = func(models.Alert) string { return "acme" }
 	r.e.AddRule(retenantRule)
+	validatedRecovery(t, r.e, []string{"DeviceUnreachable"}, "leaf1")
 
 	r.e.evaluateAll()
 	r.waitFor(t, "the fire notification", func() bool { return len(r.ch.sent) == 1 })
@@ -131,6 +135,7 @@ func TestResolveStillClearsTheOrdinaryCase(t *testing.T) {
 	}
 	firing = false
 	r.clock.advance(time.Minute)
+	r.e.evaluateAll()
 	r.e.evaluateAll()
 	r.waitFor(t, "the resolve notification", func() bool { return len(r.ch.resolved) == 1 })
 	if got := r.store.List("acme"); len(got) != 0 {
@@ -151,6 +156,7 @@ func TestARestoredRecordIsClearedUnderItsOwnTenant(t *testing.T) {
 	r1, _ := newNotifyRig(t, path, t0, eval)
 	r1.e.TenantOf = func(models.Alert) string { return "acme" }
 	r1.e.AddRule(retenantRule)
+	validatedRecovery(t, r1.e, []string{"DeviceUnreachable"}, "leaf1")
 	r1.e.evaluateAll()
 	r1.waitFor(t, "the fire notification", func() bool { return len(r1.ch.sent) == 1 })
 	r1.d.Close()
@@ -163,7 +169,9 @@ func TestARestoredRecordIsClearedUnderItsOwnTenant(t *testing.T) {
 	}
 	r2.e.TenantOf = func(models.Alert) string { return "globex" }
 	r2.e.AddRule(retenantRule)
+	validatedRecovery(t, r2.e, []string{"DeviceUnreachable"}, "leaf1")
 	firing = false
+	r2.e.evaluateAll()
 	r2.e.evaluateAll()
 	r2.waitFor(t, "the resolve notification", func() bool { return len(r2.ch.resolved) == 1 })
 	if got := r2.store.List("acme"); len(got) != 0 {

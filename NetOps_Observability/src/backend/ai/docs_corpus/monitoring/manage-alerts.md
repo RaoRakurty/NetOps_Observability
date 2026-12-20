@@ -57,6 +57,41 @@ Status carries the lifecycle state and any chips that apply to the row.
 | **Ack ·** *user* | Acknowledged, and by whom. |
 | **→** *assignee* | Assigned, and to whom. |
 
+### When an alert ends
+
+An alert ends only when its recovery is **proven**, not when its data stops.
+
+- A rule that stops matching has two possible causes:
+  - the condition cleared;
+  - the device, interface or collector stopped reporting.
+- Correlix checks which one happened, using the way of proving recovery
+  declared for that rule (see [How recovery is proven](#how-recovery-is-proven)).
+- Until recovery is proven, the alert stays open and its episode stays
+  **Active**. Nothing is sent while it waits. The alert reads
+  `No longer observed since <time> — recovery not verified`, and the page
+  header counts it under **Not verified**.
+- The alert ends, and its PagerDuty incident resolves, once the subject is
+  reported again in its healthy state on two evaluations in a row (about one
+  minute).
+- If the condition returns first, the same alert continues. You are not paged
+  again.
+- Deleting the rule, or deleting the device from inventory, ends the alert as
+  no longer monitored. That is not recorded as a recovery.
+
+#### How recovery is proven
+
+Each rule has an entry in `src/config/alert-recovery.json`:
+
+| Mode | How recovery is proven |
+|---|---|
+| `presence` | The subject is still reported, and the rule no longer matches it. |
+| `recovery` | A query returns the subject in its healthy state, such as a BGP peer that is Established again. |
+| `manual` | Nothing can prove it. An operator resolves the alert. |
+
+- A rule with no entry is `manual`.
+- If the file is missing or invalid, every rule is `manual`, and
+  `netops_alert_recovery_catalogue_loaded` reads `0`.
+
 The close window defaults to 15 minutes and the flap detector to 6 flips in 15
 minutes. Both are set at deployment time with `ALERT_EPISODE_CLOSE_WINDOW`,
 `ALERT_EPISODE_FLAP_FLIPS` and `ALERT_EPISODE_FLAP_WINDOW`.

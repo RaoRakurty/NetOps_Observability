@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"regexp"
 	"sort"
 	"strings"
@@ -125,6 +126,21 @@ func Load(r io.Reader) (*Catalogue, error) {
 		c.entries[v.Rule] = v
 	}
 	return c, nil
+}
+
+// LoadFile loads the catalogue at path. A missing or unreadable file is an
+// error: the caller leaves every rule manual (fail closed).
+func LoadFile(path string) (c *Catalogue, err error) {
+	f, err := os.Open(path) // #nosec G304 -- operator-configured config path
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrCatalogue, err)
+	}
+	defer func() {
+		if cerr := f.Close(); cerr != nil && err == nil {
+			c, err = nil, fmt.Errorf("%w: close: %w", ErrCatalogue, cerr)
+		}
+	}()
+	return Load(f)
 }
 
 func validate(e Entry) (Entry, error) {

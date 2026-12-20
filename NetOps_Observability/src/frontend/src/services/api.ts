@@ -229,7 +229,20 @@ export type Alert = {
   labels?: Record<string, string>;
   fired_at: string;
   resolved_at?: string | null;
+  /** "unverified": no longer observed, recovery not verified, so the alert
+   * stays open and nothing is sent (governance policy 1). Absent = firing. */
+  state?: "firing" | "unverified";
+  unobserved_since?: string | null;
+  recovery_reason?: string;
 };
+
+/** The words shown for a held alert. */
+export function alertUnverifiedText(a: Pick<Alert, "state" | "unobserved_since">, fmt: (iso: string) => string): string | null {
+  if (a.state !== "unverified") return null;
+  return a.unobserved_since
+    ? `No longer observed since ${fmt(a.unobserved_since)} — recovery not verified`
+    : "No longer observed — recovery not verified";
+}
 
 export type Rule = {
   name: string;
