@@ -49,8 +49,8 @@ recovered and still not have a confirmed cause, and the header says both.
 "Recovered" means every fault in the case was seen to recover on its own
 equipment: the port came back, the session re-established. It does not by itself
 mean the service works. Correlix says **service** recovery only when an
-end-to-end check that took part in the case (a probe, a synthetic test or an
-application check) was itself seen to recover. Otherwise the report reads
+end-to-end check that took part in the case (a probe, a synthetic test, an
+application check or traffic-flow records) was itself seen to recover. Otherwise the report reads
 **Recovery confirmed — service not verified**, the milestone reads **Recovery
 observed (service not verified)**, and the NOC summary's **Service recovery** row
 reads **not verified (no end-to-end check)**. To have service recovery checked,

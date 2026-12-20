@@ -102,7 +102,7 @@ func (ra RecoveryAssessment) ServiceVerified() bool {
 
 // serviceNotVerifiedNote is the sentence every surface uses when the faults
 // recovered but no end-to-end check covered the incident.
-const serviceNotVerifiedNote = "No end-to-end check (probe, synthetic test or application check) covered this incident, so service restoration was not verified."
+const serviceNotVerifiedNote = "No end-to-end evidence (probe, synthetic test, application check or traffic flows) covered this incident, so service restoration was not verified."
 
 // ---- which recovery answers which fault ------------------------------------------
 
