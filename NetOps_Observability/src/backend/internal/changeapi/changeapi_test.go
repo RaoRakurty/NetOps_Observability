@@ -336,3 +336,32 @@ func TestUsernameGateHidesWhoForAGatedCaller(t *testing.T) {
 		t.Errorf("without a masker the account leaked: %s", body)
 	}
 }
+
+// Owner decision 12 (2026-12-19): the ledger owner's hiding rules apply to the
+// author, summary and before/after on every read, for every role — the
+// username gate is a second, separate mask.
+func TestTheOwnersHidingRulesApplyToEveryRead(t *testing.T) {
+	f := newFixture(t)
+	auth := f.deps.Authorize
+	f.deps.Authorize = func(w http.ResponseWriter, r *http.Request) (Caller, bool) {
+		c, ok := auth(w, r)
+		if c.Tenant == "acme" {
+			c.Hide = func(s string) string { return strings.ReplaceAll(s, "jo@acme.example", "[EMAIL]") }
+		}
+		return c, ok
+	}
+	if _, err := f.deps.Store.RecordChange(context.Background(), change("acme", "chg-e1", "edge-1", "dfw", now.Add(-5*time.Minute), func(c *experience.ChangeEvent) {
+		c.ActorType, c.Actor, c.Summary, c.Before, c.After = experience.ChangeActorUser, "jo@acme.example", "edge-1 changed by jo@acme.example", "contact jo@acme.example", "contact noc"
+	})); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"/api/changes?window=1h", "/api/changes/chg-e1", "/api/changes/chg-e1/diff"} {
+		r := httptest.NewRequest(http.MethodGet, path, nil)
+		r.Header.Set("X-Test-Tenant", "acme")
+		w := httptest.NewRecorder()
+		f.deps.Handler(w, r)
+		if w.Code != 200 || strings.Contains(w.Body.String(), "jo@acme.example") || !strings.Contains(w.Body.String(), "[EMAIL]") {
+			t.Errorf("%s: %d %s", path, w.Code, w.Body.String())
+		}
+	}
+}
