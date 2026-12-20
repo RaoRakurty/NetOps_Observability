@@ -189,6 +189,14 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
   0091 adds `basis` and `reason` to `ticket_audit_log` (rollback included).
   The worker now refuses an `operator` resolve that names no person or reason.
 
+- feat(alertrecovery): the shared decision for when an open threshold alert
+  may resolve (governance policy 1, P1-5 PR 2; no behaviour change yet).
+  `Decide` returns keep, hold, resolve or close, always with a reason:
+  absence, a failed or skipped probe, an evaluation error and a manual rule
+  all hold, and only two consecutive validated clear ticks resolve. The
+  per-rule catalogue (presence / recovery / manual; a rule with no entry is
+  manual) is loaded fail-closed. Design: `docs/design/alert-recovery.md`.
+
 - fix(topology): controller-sourced SD-WAN facts stamped a BFD session's REMOTE
   site-id on the reporting device (internal/ctloverlay), so on a hub-and-spoke
   overlay every spoke grouped under the hub's site and the hub under a spoke's.
