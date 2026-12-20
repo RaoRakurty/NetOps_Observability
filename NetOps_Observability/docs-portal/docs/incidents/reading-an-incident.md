@@ -97,6 +97,16 @@ The right-hand column answers "what is affected" without you scrolling.
 **Affected** is never `0 devices`. Unknown is not zero, and the panel refuses to
 say "no impact" when no impact telemetry existed.
 
+Synthetic checks report what each result measured. A check that timed out,
+could not connect, or returned a DNS, TLS or HTTP error **failed**. A check that
+measured more latency or some loss than usual is **degraded**, and the case says
+"none failed outright". Loss counts as a failure only when it is total. The
+report counts failed and degraded results apart (**Check results**) and never
+shows a failure rate: the platform records check anomalies, not every run, so
+there is no total to divide by. Peak loss, response time against its baseline
+and HTTP errors appear as measured values when the checks reported them, and as
+**Not measured** when they did not.
+
 The **Observations** row is the count of raw rows collected. Repetition shows
 persistence, not additional evidence, which is why the evidence row above it
 counts symptoms and independent sources instead.

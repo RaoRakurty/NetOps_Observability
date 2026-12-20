@@ -330,6 +330,10 @@ func buildRcaSemantics(in rcaSemanticsInput) rcaSemantics {
 		sem.Impact = rcaSemanticClaim{Determined: true,
 			Statement:     "Synthetic-transaction impact confirmed: the configured checks failed from their vantages. Real-user impact is a separate axis (" + strings.ReplaceAll(in.ImpactRU, "_", " ") + ") and is never derived from synthetic failures.",
 			SourceLineage: "customer-path synthetic check failures (impact provenance block)"}
+	case in.ImpactSyn == "degraded":
+		sem.Impact = rcaSemanticClaim{Determined: true,
+			Statement:     "Synthetic-transaction degradation measured: the configured checks measured more latency or some loss than usual; none failed outright. Real-user impact is a separate axis (" + strings.ReplaceAll(in.ImpactRU, "_", " ") + ") and is never derived from synthetic results.",
+			SourceLineage: "customer-path synthetic check results (impact provenance block)"}
 	default:
 		sem.Impact = rcaSemanticClaim{Determined: false,
 			Statement: "Not determined — impact axes: synthetic " + strings.ReplaceAll(in.ImpactSyn, "_", " ") +
