@@ -857,7 +857,11 @@ type server struct {
 	// /metrics always carries netops_alert_webhook_enabled: "nothing was
 	// delivered because nothing fired" and "nothing was delivered because the
 	// receiver was never wired" must be distinguishable.
-	vmalertWebhook        http.HandlerFunc
+	vmalertWebhook http.HandlerFunc
+	// vmalertReceiver runs the webhook's recovery loop (governance policy 1:
+	// a resolve is held until its recovery is validated). nil with the
+	// webhook.
+	vmalertReceiver       *alertwebhook.Receiver
 	vmalertWebhookMetrics *alertwebhook.Metrics
 	// platformAlerts is the platform self-health route's configuration
 	// (internal/platformalert, owner decision 2026-11-11: GUI, not env) and
@@ -2162,7 +2166,17 @@ func newServer() *server {
 			"endpoint": alertwebhook.AlertsPath,
 		})
 	} else {
-		h, err := alertwebhook.Handler(alertwebhook.Deps{
+		// The same catalogue as the in-API engine. A file that failed to
+		// load leaves the policy nil: every vmalert resolve then holds.
+		var recoveryPolicy alertwebhook.RecoveryPolicy
+		if recoveryErr == nil {
+			recoveryPolicy = recoveryCat
+		}
+		rx, err := alertwebhook.New(alertwebhook.Deps{
+			Recovery: alertwebhook.RecoveryDeps{
+				Policy: recoveryPolicy,
+				Probe:  vmalertRecoveryProbe,
+			},
 			Dispatcher: srv.notifier,
 			// The destinations an administrator set on Platform → Platform
 			// alerts, resolved per push. Each target carries its own bucket:
@@ -2189,7 +2203,8 @@ func newServer() *server {
 		if err != nil {
 			logError("alertwebhook", "vmalert webhook receiver could not be built — NO vmalert alert will be delivered", errf(err))
 		} else {
-			srv.vmalertWebhook = h
+			srv.vmalertWebhook = rx.Handler()
+			srv.vmalertReceiver = rx
 		}
 	}
 	// VMALERT-WEBHOOK-END
@@ -3185,6 +3200,11 @@ func Run() {
 	// method can join the drain without main having to reach into it.
 	// Subsystems NOT in the group are listed by cancelOnlyWorkers().
 	workers := srv.workers
+	if srv.vmalertReceiver != nil {
+		// Governance policy 1: vmalert resolves are delivered only once this
+		// loop has validated their recovery. Without it they stay held.
+		workers.start("vmalert-recovery", func() { srv.vmalertReceiver.RunRecovery(ctx) })
+	}
 	// OS-VERSION SOURCE LADDER — wired here, before the discovery loops start,
 	// so the first enrichment tick already has its rungs (see vulns_http.go).
 	srv.buildOSVersionLadder()
@@ -6077,6 +6097,22 @@ func isPublicPath(p string) bool {
 // app log (§10). The receiver NEVER passes a credential in these fields.
 func alertWebhookLog(level, msg string, fields map[string]any) {
 	applog.Log(level, "alertwebhook", msg, fields)
+}
+
+// vmalertRecoveryProbe runs one recovery probe for the vmalert receiver's
+// gate through the alert engine's evaluator: the same store, client and
+// 8-second timeout the in-API engine probes with, so both paths validate a
+// recovery against the same evidence. It returns only label sets.
+func vmalertRecoveryProbe(_ context.Context, query string) ([]map[string]string, error) {
+	samples, err := alerts.Evaluate(alerts.Rule{Name: "vmalert recovery probe", Expr: query})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]map[string]string, 0, len(samples))
+	for _, smp := range samples {
+		out = append(out, smp.Labels)
+	}
+	return out, nil
 }
 
 // buildPlatformAlertRoute wires the PLATFORM self-health route's settings

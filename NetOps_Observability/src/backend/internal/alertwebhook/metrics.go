@@ -13,6 +13,7 @@ package alertwebhook
 import (
 	"fmt"
 	"io"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -66,6 +67,73 @@ type Metrics struct {
 	// value of the last take. atomic because Write runs on the /metrics
 	// goroutine while the receiver's own path takes tokens.
 	budget atomic.Pointer[notify.PushBudget]
+
+	// Recovery gate (recovery.go, governance policy 1). The labelled
+	// counters are keyed by CLOSED sets (probeOutcomes, resolutionReasons,
+	// withheldReasons; anything else is "other").
+	held        atomic.Int64 // resolves held now
+	heldOldest  atomic.Int64 // seconds the oldest of them has been held
+	heldEvicted atomic.Int64 // holds dropped at the bound: the page stays open
+	heldRefired atomic.Int64 // held alerts that fired again (no new page)
+	recMu       sync.Mutex
+	resolutions map[string]int64
+	withheld    map[string]int64
+	probes      map[string]int64
+}
+
+func (m *Metrics) bump(set *map[string]int64, key string) {
+	if m == nil {
+		return
+	}
+	m.recMu.Lock()
+	defer m.recMu.Unlock()
+	if *set == nil {
+		*set = map[string]int64{}
+	}
+	(*set)[key]++
+}
+
+func (m *Metrics) recordResolution(reason string) {
+	if m != nil {
+		m.bump(&m.resolutions, knownReason(resolutionReasons, reason))
+	}
+}
+
+func (m *Metrics) recordWithheld(reason string) {
+	if m != nil {
+		m.bump(&m.withheld, knownReason(withheldReasons, reason))
+	}
+}
+
+func (m *Metrics) recordProbe(outcome string) {
+	if m != nil {
+		m.bump(&m.probes, knownReason(probeOutcomes, outcome))
+	}
+}
+
+func (m *Metrics) setHeld(n, oldestSeconds int64) {
+	if m == nil {
+		return
+	}
+	m.held.Store(n)
+	m.heldOldest.Store(oldestSeconds)
+}
+
+// Recovery returns the gate's counters (tests and /health).
+func (m *Metrics) Recovery() (held int64, resolutions, withheld, probes map[string]int64) {
+	if m == nil {
+		return 0, nil, nil, nil
+	}
+	m.recMu.Lock()
+	defer m.recMu.Unlock()
+	cp := func(in map[string]int64) map[string]int64 {
+		out := make(map[string]int64, len(in))
+		for k, v := range in {
+			out[k] = v
+		}
+		return out
+	}
+	return m.held.Load(), cp(m.resolutions), cp(m.withheld), cp(m.probes)
 }
 
 // NewMetrics builds the counter set. It is constructed even when the receiver
@@ -252,5 +320,28 @@ func (m *Metrics) Write(w io.Writer) {
 	// push SERVER, not of this route's topic (notify/pushbudget.go). The
 	// per-server view, including the product channel's own draw, is
 	// netops_notify_push_budget_remaining{server}.
+	m.writeRecovery(w, c, g)
 	g("netops_alert_webhook_push_budget_remaining", "Outbound push tokens left this hour for the host-monitoring route's push server, SHARED with the product notification channel (-1 = no budget configured; PLATFORM_ALERTS_PUSH_BUDGET).", int64(m.budget.Load().Remaining()))
+}
+
+// writeRecovery emits the recovery gate's families. Every series of the
+// closed sets is present from the first scrape, so "0 resolutions" is a value
+// and not a gap. The names carry the webhook prefix: the in-API engine owns
+// netops_alert_resolutions_total and friends (alerts/recovery.go), and one
+// family must have one writer.
+func (m *Metrics) writeRecovery(w io.Writer, c, g func(name, help string, v int64)) {
+	_, res, held, probes := m.Recovery()
+	g("netops_alert_webhook_resolves_held", "vmalert resolves held because their recovery is not validated yet (governance policy 1). Their pages stay open.", m.held.Load())
+	g("netops_alert_webhook_resolves_held_oldest_seconds", "Seconds the oldest held vmalert resolve has been held (0 = none held).", m.heldOldest.Load())
+	c("netops_alert_webhook_held_evicted_total", "Held vmalert resolves dropped at the held-set bound. Their pages stay open and need an operator.", m.heldEvicted.Load())
+	c("netops_alert_webhook_held_refired_total", "Held vmalert alerts that fired again before recovery was validated (nobody was paged again).", m.heldRefired.Load())
+	labelled := func(name, help, label string, set []string, vals map[string]int64) {
+		fmt.Fprintf(w, "# HELP %s %s\n# TYPE %s counter\n", name, help, name)
+		for _, k := range append(append([]string{}, set...), "other") {
+			fmt.Fprintf(w, "%s{%s=%q} %d\n", name, label, k, vals[k])
+		}
+	}
+	labelled("netops_alert_webhook_resolutions_total", "vmalert resolves delivered after a validated recovery, by reason.", "reason", resolutionReasons, res)
+	labelled("netops_alert_webhook_resolve_withheld_total", "vmalert resolves held, counted when a hold starts or its reason changes, by reason.", "reason", withheldReasons, held)
+	labelled("netops_alert_webhook_recovery_probe_total", "vmalert recovery probes, by outcome.", "outcome", probeOutcomes, probes)
 }

@@ -131,7 +131,7 @@ Platform self-health alerts arrive on the channels you chose, classified by tier
 | Tier | What it is | Priority | How it is sent |
 |---|---|---|---|
 | `page` | One of the eleven `tier: page` rules. | High | Pushed immediately, and retried. Sent again every 30 minutes while it keeps firing. |
-| `resolved` | The resolution of any alert. | Low | Pushed immediately when it resolves a page. |
+| `resolved` | The resolution of any alert, once its recovery is proven. | Low | Pushed when the recovery is proven (about a minute after the rule clears), if it resolves a page. |
 | warning | Every other firing alert. | Default | Folded into the periodic digest. |
 
 The lock-screen title leads with the tier and the rule name, because the first
@@ -147,8 +147,30 @@ A page that is still firing is sent again once every 30 minutes until it
 resolves. The rule evaluator re-sends a firing alert on every evaluation, and
 the receiver lets the same alert through once per cool-down
 (`VMALERT_WEBHOOK_COOLDOWN`, install default `30m`). A longer cool-down means
-fewer reminders. The resolution is still pushed at once when the condition
-clears.
+fewer reminders.
+
+### When an alert ends
+
+A rule that stops matching is not proof of recovery: it also stops matching
+when its data stops, for example when the component that reports the metric
+is itself down. So Correlix does not send the all-clear when the rule clears.
+It first checks, twice, about 30 seconds apart, that the component is reported
+again in a healthy state. Only then is the all-clear pushed and the paging
+incident closed.
+
+- Until then the page stays open, and nothing is sent.
+- If the condition comes back in the meantime, it is the same alert. You are
+  not paged again.
+- How each rule's recovery is proven is in `src/config/alert-recovery.json`.
+  A rule listed as `manual` (`AlertingHeartbeat`, `DataRulesNotApplied`,
+  `LogIngestRateDegraded`) never closes on its own. Resolve it in your paging
+  system once you have checked it.
+- After a restart of the api, alerts whose recovery was still being checked
+  stay open. Resolve them in your paging system.
+
+`netops_alert_webhook_resolves_held` counts the alerts waiting for proof, and
+`netops_alert_webhook_resolves_held_oldest_seconds` gives how long the oldest
+has waited.
 
 The external watchdog sends its own reminders over its own topic (see below).
 The two do not depend on each other, so you are still reminded when the stack

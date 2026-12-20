@@ -187,6 +187,7 @@ func newHostRigWith(t *testing.T, cooldown time.Duration, push *fakePusher, tune
 		Sleep:      naps.sleep,
 		Metrics:    m,
 		Log:        spy.log,
+		Recovery:   validatingRecovery(),
 	}
 	if push != nil {
 		deps.HostRoute = push
@@ -194,11 +195,11 @@ func newHostRigWith(t *testing.T, cooldown time.Duration, push *fakePusher, tune
 	if tune != nil {
 		tune(&deps)
 	}
-	h, err := Handler(deps)
+	rx, err := New(deps)
 	if err != nil {
 		t.Fatalf("Handler: %v", err)
 	}
-	return &hostRig{rig: &rig{h: h, disp: d, clock: c, mx: m}, push: push, logs: spy, naps: naps}
+	return &hostRig{rig: &rig{h: rx.Handler(), rx: rx, validate: true, disp: d, clock: c, mx: m}, push: push, logs: spy, naps: naps}
 }
 
 func alertJSON(name, severity, layer, tier, status, summary string) string {

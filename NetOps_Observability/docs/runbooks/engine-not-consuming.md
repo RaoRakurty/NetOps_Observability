@@ -109,6 +109,14 @@ nowhere on purpose is counted in `netops_alert_webhook_host_unrouted_total`
 instead). The configuration's own health is `netops_platform_alert_*`
 (`store_readable`, `store_ever_read`, `page_routed`, `sms_budget_remaining`).
 
+A resolution is not pushed when vmalert reports it. It is held until the
+recovery catalogue (`src/config/alert-recovery.json`) proves the component
+recovered on two checks about 30 s apart (governance policy 1). A dead
+exporter therefore keeps its page open instead of sending an all-clear. Held
+resolutions: `netops_alert_webhook_resolves_held`; the reason each is held:
+`netops_alert_webhook_resolve_withheld_total{reason}`. After an api restart the
+holds are gone and those pages stay open: resolve them in the paging system.
+
 SMS cap: at most `max_per_hour` text messages an hour across all recipients
 (default 10, one message per recipient, set on the page), half of it reserved
 for pages. Past the cap the SMS is refused locally
