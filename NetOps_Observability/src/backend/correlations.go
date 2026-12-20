@@ -802,10 +802,14 @@ SELECT toString(a.signal_id)  AS signal_id,
 
 	// 3) Evidence rows for this version (signal → role/subject); joined in Go so
 	//    every signal carries an authoritative attached flag + its role(s).
+	//    Scoped by the caller (row policy) AND by the object's owning tenant
+	//    (defence in depth, RCA v3 E6): the meta read above already proved the
+	//    caller may see this object, so its rows are exactly the owner's.
 	evSQL := `
-SELECT toString(signal_id) AS signal_id, subject_kind, subject_id, role, note
+SELECT toString(signal_id) AS signal_id, tenant_id, subject_kind, subject_id, role, note
   FROM netops.corr_evidence
  WHERE correlation_id = '` + id + `' AND toString(version) = '` + ver + `'
+   AND tenant_id = ` + chStringLiteral(fmt.Sprintf("%v", meta["tenant_id"])) + `
  FORMAT JSON`
 	evRows, err := s.chRowsScope(ctx, scope, evSQL)
 	if err != nil {

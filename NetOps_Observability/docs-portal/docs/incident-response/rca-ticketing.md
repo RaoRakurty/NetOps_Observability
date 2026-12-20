@@ -70,9 +70,19 @@ list as **Built-in rule**. Its settings:
 Use the simulator before enabling a policy. It answers the create-or-hold
 question with the same code the worker runs, without filing anything.
 
-Priority escalates automatically unless you pin values. A confirmed critical case
-maps to impact 1 and urgency 1, a confirmed case to urgency 1, and a suspected
-case uses the defaults. An explicit value wins outright.
+Correlix keeps two things apart: **urgency** (how serious the fault is
+technically) and **impact** (how much it affects the business). Urgency rises
+automatically: a confirmed case, critical or not, gets urgency 1. Impact does
+not: Correlix does not measure customer impact when it files a ticket, so it
+leaves impact at your default and **never files a P1 on its own**. A confirmed
+critical case therefore files at impact 2, urgency 1 (P2 High with the
+defaults). If your business wants such cases at P1, set the confirmed-critical
+impact on the rule; an explicit value wins outright. Every ticket's description
+carries a **Priority basis** line saying which of these applied.
+
+After a ticket is created, Correlix never changes its impact again: business
+impact belongs to the people working the ticket. Urgency still follows the
+evidence when the verdict changes.
 
 ### Step 3: watch the outbox
 

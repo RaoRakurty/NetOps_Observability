@@ -150,14 +150,17 @@ func TestBuildTicketPayload_DefensiveTitleWhenBlank(t *testing.T) {
 // TestTicketSeverityMapping pins the verdict/severity → ServiceNow impact/urgency
 // escalation (operator report 2026-07-11: a CONFIRMED critical fault filed at the
 // same P3 Moderate as everything else because only the policy defaults were sent).
-// Policy defaults are the baseline; escalation only ever raises severity.
+// Policy defaults are the baseline; escalation only ever raises URGENCY (policy 3).
 func TestTicketSeverityMapping(t *testing.T) {
 	pol := ticketing.DefaultIncidentPolicy("t_a") // impact 2 / urgency 2
 	cases := []struct {
 		name, verdict, sev      string
 		wantImpact, wantUrgency int
 	}{
-		{"confirmed critical → P1", "confirmed", "crit", 1, 1},
+		// Governance policy 3 (2026-12-20): urgency is technical and still rises;
+		// impact is business and never rises without measured impact or the
+		// customer's own mapping — so no automatic P1.
+		{"confirmed critical → P2 (urgency high, impact not measured)", "confirmed", "crit", 2, 1},
 		{"confirmed non-critical → P2", "confirmed", "high", 2, 1},
 		{"suspected keeps policy defaults", "suspected", "crit", 2, 2},
 		{"undetermined keeps policy defaults", "undetermined", "warn", 2, 2},
@@ -188,15 +191,15 @@ func TestTicketSeverityMapping_CustomerOverrides(t *testing.T) {
 	pol.ImpactConfirmedCritical, pol.UrgencyConfirmedCritical = 2, 2 // customer demotes P1→P3
 	pol.ImpactConfirmed = 3                                          // partial: urgency stays automatic (1)
 
-	i, u := ticketImpactUrgency(pol, "confirmed", "crit")
+	i, u, _ := ticketImpactUrgency(pol, "confirmed", "crit")
 	if i != 2 || u != 2 {
 		t.Fatalf("customer-demoted confirmed+crit = %d/%d, want 2/2", i, u)
 	}
-	i, u = ticketImpactUrgency(pol, "confirmed", "high")
+	i, u, _ = ticketImpactUrgency(pol, "confirmed", "high")
 	if i != 3 || u != 1 {
 		t.Fatalf("confirmed with partial override = %d/%d, want 3/1 (explicit impact, automatic urgency)", i, u)
 	}
-	i, u = ticketImpactUrgency(pol, "suspected", "crit")
+	i, u, _ = ticketImpactUrgency(pol, "suspected", "crit")
 	if i != 2 || u != 2 {
 		t.Fatalf("suspected always uses policy defaults = %d/%d, want 2/2", i, u)
 	}

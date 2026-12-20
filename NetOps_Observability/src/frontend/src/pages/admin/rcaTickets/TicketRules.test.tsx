@@ -161,7 +161,7 @@ describe("TicketRules — the test pop-up", () => {
 
 describe("TicketRules — pure helpers", () => {
   it("summarises a rule in plain words", () => {
-    expect(ruleSummary(pol({ min_verdict: "confirmed", require_customer_facing: true }))).toBe("Confirmed causes · customer-facing only");
+    expect(ruleSummary(pol({ min_verdict: "confirmed", require_customer_facing: true }))).toBe("Confirmed causes · affected entity named");
     expect(ruleSummary(pol({ min_verdict: "suspected", suspected_requires_critical: true, require_customer_facing: false, require_persistence_seconds: 300 })))
       .toBe("Confirmed, or suspected and critical · after 5 min");
   });

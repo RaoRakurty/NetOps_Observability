@@ -90,6 +90,11 @@ func MergeTimelineEvidence(sigRows, evRows, edgeRows []map[string]any, trigger s
 	evBySignal := map[string][]map[string]any{}
 	byRole := map[string]int{}
 	for _, e := range evRows {
+		// Hypothesis rows (RCA v3 E6) say which signal backs which hypothesis —
+		// report data, not timeline linkage: the timeline's counts stay as they were.
+		if isHypothesisEvidence(e) {
+			continue
+		}
 		sid := fmt.Sprintf("%v", e["signal_id"])
 		evBySignal[sid] = append(evBySignal[sid], e)
 		byRole[fmt.Sprintf("%v", e["role"])]++
