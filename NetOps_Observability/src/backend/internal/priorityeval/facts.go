@@ -65,9 +65,10 @@ func (c *tenantCache[T]) failed() uint64 {
 
 // caseFacts are the tenant facts one case's faults are answered from.
 type caseFacts struct {
-	roles map[string]DeviceRole
-	wan   []WANPort
-	canon func(string) string
+	roles    map[string]DeviceRole
+	wan      []WANPort
+	sessions map[string]Sessions
+	canon    func(string) string
 }
 
 // WANPort is one confirmed WAN interface (wan.Classify "confirmed"; a possible

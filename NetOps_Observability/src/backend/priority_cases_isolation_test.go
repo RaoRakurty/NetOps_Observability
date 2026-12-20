@@ -10,6 +10,7 @@ package backend
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -186,5 +187,124 @@ func TestPriorityRolesAreTheOwnersDevicesOnly(t *testing.T) {
 	}
 	if strings.Contains(strings.Join(got, ","), f.globex) {
 		t.Errorf("acme's fact metric scope names globex: %v", got)
+	}
+}
+
+// The session facts are read with the owner's metric filter, and a failed read
+// fails the whole read (no partial "every session is down").
+func TestPrioritySessionsAreReadInTheOwnersMetricScope(t *testing.T) {
+	f := newRestrictedMapFixture(t)
+	var mu sync.Mutex
+	var seen [][]string
+	fail := false
+	vm := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm() // best-effort: the query string is what is asserted
+		mu.Lock()
+		seen = append(seen, r.Form["extra_filters[]"])
+		bad := fail
+		mu.Unlock()
+		q := r.Form.Get("query")
+		if bad && strings.Contains(q, "device_omp_peers") {
+			w.WriteHeader(http.StatusBadGateway)
+			return
+		}
+		res := `[]`
+		switch {
+		case strings.Contains(q, "device_bgp_peer_state"):
+			res = `[{"metric":{"device":"ACME-CORE","peer":"10.0.0.1"},"value":[0,"1"]},{"metric":{"device":"acme-core","peer":"10.0.0.2"},"value":[0,"6"]}]`
+		case strings.Contains(q, "device_sdwan_bfd_peers"):
+			res = `[{"metric":{"device":"acme-edge","state":"up"},"value":[0,"2"]},{"metric":{"device":"acme-edge","state":"not_up"},"value":[0,"1"]}]`
+		case strings.Contains(q, "device_omp_peers"):
+			res = `[{"metric":{"device":"acme-edge","state":"up"},"value":[0,"0"]},{"metric":{"device":"acme-edge","state":"not_up"},"value":[0,"2"]}]`
+		}
+		_, _ = io.WriteString(w, `{"status":"success","data":{"resultType":"vector","result":`+res+`}}`) // best-effort: test writer
+	}))
+	defer vm.Close()
+	t.Setenv("VICTORIA_URL", vm.URL)
+
+	got, err := f.s.prioritySessions(t.Context(), f.acme)
+	if err != nil {
+		t.Fatal(err)
+	}
+	core, edge := got["acme-core"], got["acme-edge"]
+	if core.BGP["10.0.0.1"] != 1 || core.BGP["10.0.0.2"] != 6 {
+		t.Errorf("BGP sessions not keyed by the lowercased device: %+v", got)
+	}
+	if !edge.HasTunnels || edge.TunnelsUp != 2 || edge.TunnelsDown != 1 || !edge.HasControllers || edge.ControllersUp != 0 || edge.ControllersDown != 2 {
+		t.Errorf("tunnel and controller counts: %+v", edge)
+	}
+	want := strings.Join(f.s.metricsScopeFiltersFor(f.acmeUser()), ",")
+	mu.Lock()
+	for _, fl := range seen {
+		if strings.Join(fl, ",") != want || want == "" {
+			t.Errorf("a session read used filter %v, want acme's own %q", fl, want)
+		}
+	}
+	fail = true
+	mu.Unlock()
+	if m, err := f.s.prioritySessions(t.Context(), f.acme); err == nil || m != nil {
+		t.Errorf("a failed read returned a partial result: %v %v", m, err)
+	}
+}
+
+// pagedIncidents records the listing queries and serves pages of n rows.
+type pagedIncidents struct {
+	fakeIncidents
+	n       int
+	queries []IncidentQuery
+	tenants []string
+}
+
+func (p *pagedIncidents) List(_ context.Context, tenant string, cross bool, q IncidentQuery) ([]Incident, error) {
+	p.queries = append(p.queries, q)
+	p.tenants = append(p.tenants, fmt.Sprintf("%s/%v", tenant, cross))
+	var out []Incident
+	for i := q.Offset; i < p.n && len(out) < q.Limit; i++ {
+		out = append(out, Incident{ID: fmt.Sprintf("inc-%04d", i), TenantID: "t" + fmt.Sprint(i%2), SourceType: "alert", SourceID: "DeviceUnreachable", DeviceID: "dev"})
+	}
+	return out, nil
+}
+
+// Alert-born incidents: the listing pages past the store's 500-row page, asks
+// only for active alert incidents of the assessed rules, and stops at the cap;
+// "answering now" is read in the incident tenant's own metric scope.
+func TestPriorityIncidentsListingAndAnsweringScope(t *testing.T) {
+	f := newRestrictedMapFixture(t)
+	p := &pagedIncidents{n: 5000}
+	f.s.incidents = p
+	rows, err := f.s.priorityActiveIncidents(t.Context(), priorityeval.AlertRules(), 1000)
+	if err != nil || len(rows) != 1500 || len(p.queries) != 3 {
+		t.Fatalf("listed %d rows in %d pages (%v), want three pages, stopping once past the cap of 1000", len(rows), len(p.queries), err)
+	}
+	for i, q := range p.queries {
+		if q.SourceType != "alert" || !q.Active || strings.Join(q.SourceIDs, ",") != "DeviceUnreachable,SiteCollectionLost" ||
+			q.Limit != 500 || q.Offset != i*500 || p.tenants[i] != "/true" {
+			t.Errorf("page %d: %+v as %s", i, q, p.tenants[i])
+		}
+	}
+	p.queries, p.n = nil, 20
+	if rows, _ := f.s.priorityActiveIncidents(t.Context(), priorityeval.AlertRules(), 1000); len(rows) != 20 || len(p.queries) != 1 {
+		t.Errorf("a short listing took %d pages for %d rows", len(p.queries), len(rows))
+	}
+
+	var seen [][]string
+	vm := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm() // best-effort: the query string is what is asserted
+		seen = append(seen, r.Form["extra_filters[]"])
+		if !strings.Contains(r.Form.Get("query"), `collector_target_up{collector!="netconf"}`) {
+			t.Errorf("answering query %q", r.Form.Get("query"))
+		}
+		_, _ = io.WriteString(w, `{"status":"success","data":{"resultType":"vector","result":[`+ // best-effort: test writer
+			`{"metric":{"device":"ACME-CORE"},"value":[0,"1"]},{"metric":{"device":"acme-edge"},"value":[0,"0"]}]}}`)
+	}))
+	defer vm.Close()
+	t.Setenv("VICTORIA_URL", vm.URL)
+	ans, err := f.s.priorityAnswering(t.Context(), f.acme)
+	if err != nil || !ans["acme-core"] || ans["acme-edge"] {
+		t.Fatalf("answering %v %v", ans, err)
+	}
+	want := strings.Join(f.s.metricsScopeFiltersFor(f.acmeUser()), ",")
+	if len(seen) != 1 || want == "" || strings.Join(seen[0], ",") != want {
+		t.Errorf("answering read with filter %v, want acme's own %q", seen, want)
 	}
 }

@@ -168,8 +168,8 @@ func (s *server) startProcessorsConfigWriter(ctx context.Context) {
 		}
 	}
 	go func() {
+		s.seedProcessorDefaults(ctx) // its own budget: never the write's
 		wctx, cancel := context.WithTimeout(ctx, 15*time.Second)
-		s.seedProcessorDefaults(wctx)
 		if err := s.writeProcessorsConfig(wctx); err != nil {
 			log.Printf("processors: initial write: %v", err)
 		}
@@ -177,11 +177,11 @@ func (s *server) startProcessorsConfigWriter(ctx context.Context) {
 		t := time.NewTicker(interval)
 		defer t.Stop()
 		write := func(why string) {
+			if why == "periodic" {
+				s.seedProcessorDefaults(ctx) // a workspace created since the last pass
+			}
 			wctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 			defer cancel()
-			if why == "periodic" {
-				s.seedProcessorDefaults(wctx) // a workspace created since the last pass
-			}
 			if err := s.writeProcessorsConfig(wctx); err != nil {
 				log.Printf("processors: %s write: %v", why, err)
 			}
@@ -257,8 +257,18 @@ func (s *server) seedProcessorDefaults(ctx context.Context) {
 	s.seedProcessorDefaultsWith(ctx, m)
 }
 
-// seedProcessorDefaultsWith is seedProcessorDefaults over a given marker.
-func (s *server) seedProcessorDefaultsWith(ctx context.Context, m *processors.DefaultsMarker) {
+// processorsSeedBudget bounds one seeding pass. A first pass creates up to 50
+// rules per workspace, each with its version row; on the lab (2026-12-19) that
+// took longer than the config write's 15 s, and sharing that budget made the
+// first pass stop halfway AND the first config write fail. The next pass
+// finished the job, but the router waited a minute for its config.
+const processorsSeedBudget = 2 * time.Minute
+
+// seedProcessorDefaultsWith is seedProcessorDefaults over a given marker, under
+// its own time budget.
+func (s *server) seedProcessorDefaultsWith(parent context.Context, m *processors.DefaultsMarker) {
+	ctx, cancel := context.WithTimeout(parent, processorsSeedBudget)
+	defer cancel()
 	ids := []string{TenantGlobal}
 	for _, t := range s.tenants.List() {
 		ids = append(ids, t.ID)
