@@ -167,6 +167,13 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### 2026-12
 
+- fix(cloud): an open cloud-monitor alert resolves only on a measured
+  recovery (governance policy 1, P1-5 PR 1). firing → no_data / error /
+  resource gone used to dispatch a resolve; it now HOLDS (nothing sent, alert
+  open, `unobserved_since` recorded, reason says recovery not verified). The
+  monitor record gains `alert_open`, written with the verdict in one store
+  write (`SetOutcome`); a legacy record in `firing` is treated as open.
+
 - **fix(rca): traffic volume is a recovery indicator, never service verification
   (RCA v3 R2d).** `rcaEvidenceScope` gives `passive_flow` its own `traffic` scope
   (was `service`) and puts self/lab/debug probes (`isDebugProbe`) in `component`.

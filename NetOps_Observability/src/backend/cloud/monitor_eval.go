@@ -264,29 +264,59 @@ func (e *MonitorEvaluator) applyAnomaly(tenant string, m Monitor, last, avg, sd 
 		fmt.Sprintf("%s within %.0fσ of its %s average across %d resource(s)", m.Metric, monitorAnomalySigma, monitorBaselineWindow, compared), &v)
 }
 
-// transition records the outcome and dispatches notifications ONLY on a state
-// edge (ok/…→firing fires; firing→ok/no_data resolves), never on repeats.
+// transition records the outcome and dispatches notifications only on an edge
+// of the OPEN alert, never on repeats (governance policy 1, 2026-12-20):
+//
+//   - firing with no open alert      → fire, the alert is open;
+//   - a measured ok with an open alert → resolve: the reading proves recovery;
+//   - no_data / error with an open alert → HOLD. Nothing is sent and the alert
+//     stays open: the metric going quiet, the resource leaving the inventory
+//     or the store not answering says nothing about recovery.
+//
+// Until 2026-12-20 firing → no_data resolved the page.
 func (e *MonitorEvaluator) transition(tenant string, m Monitor, state, reason string, value *float64) {
-	prev := m.LastState
-	if err := e.store.SetStatus(tenant, m.ID, state, reason, value, e.deps.Now()); err != nil {
-		// The verdict was computed and is now unrecorded — the operator must be
-		// able to see that, or the monitor silently stops reporting.
-		applog.Error("monitors", "persist monitor state failed", map[string]any{"monitor": m.ID, "err": err.Error()})
-	}
+	now := e.deps.Now()
+	// A record written before AlertOpen existed: firing means a page is open.
+	open := m.AlertOpen || m.LastState == MonitorStateFiring
+	unobserved := ""
 	alert := models.Alert{
 		ID: "cloud-monitor-" + m.ID, Rule: m.Name, Severity: "warning",
 		Summary:     fmt.Sprintf("Cloud monitor %q: %s", m.Name, reason),
 		Description: reason,
 		Labels:      map[string]string{"tenant_id": tenant, "metric": m.Metric, "mode": m.Mode, "source": "cloud_monitor"},
-		FiredAt:     e.deps.Now(),
+		FiredAt:     now,
 	}
-	if state == MonitorStateFiring && prev != MonitorStateFiring {
+	var fire, resolve bool
+	switch {
+	case state == MonitorStateFiring:
+		fire = !open
+		open = true
+	case state == MonitorStateOK:
+		resolve = open
+		open = false
+	case open:
+		// Held: keep when it was first unobserved, and say so in the reason.
+		unobserved = m.UnobservedSince
+		if unobserved == "" {
+			unobserved = now.UTC().Format(time.RFC3339)
+			applog.Info("monitors", "open cloud-monitor alert held: no reading to judge it by, recovery not verified",
+				map[string]any{"monitor": m.ID, "tenant": tenant, "state": state})
+		}
+		reason += " — the alert stays open: no longer observed, recovery not verified"
+	}
+	if err := e.store.SetOutcome(tenant, m.ID, MonitorOutcome{State: state, Reason: reason, Value: value, At: now,
+		AlertOpen: open, UnobservedSince: unobserved}); err != nil {
+		// The verdict was computed and is now unrecorded — the operator must be
+		// able to see that, or the monitor silently stops reporting.
+		applog.Error("monitors", "persist monitor state failed", map[string]any{"monitor": m.ID, "err": err.Error()})
+	}
+	if fire {
 		e.deps.Fire(alert)
 		if e.deps.TenantFire != nil {
 			e.deps.TenantFire(tenant, alert)
 		}
 	}
-	if prev == MonitorStateFiring && state != MonitorStateFiring {
+	if resolve {
 		e.deps.Resolve(alert)
 		if e.deps.TenantResolve != nil {
 			e.deps.TenantResolve(tenant, alert)
