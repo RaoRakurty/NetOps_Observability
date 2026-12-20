@@ -92,10 +92,84 @@ and suggestions from PR 8 on. All three are `tenant_iso` FORCE RLS; the file
 and memory backends keep one blob keyed by tenant. Proven by
 `internal/prioritystore/pg_integration_test.go` against a real Postgres.
 
+## How it is evaluated
+
+`internal/priorityeval` runs the rules on a timer. The caller supplies a
+lister (the open cases and incidents) and a gatherer (one subject's faults,
+read with the owning tenant's claims); the package orders, bounds, damps and
+records.
+
+- A subject whose facts could not be read is skipped, never written: a failed
+  read cannot make a case quieter.
+- A level rises at once and falls only after every assessment in the last 10
+  minutes was lower, so one quiet poll in an outage changes nothing. "Not
+  assessed" never hides a level seen in that window.
+- Only the automatic columns are written, and only when the level or the
+  reasoning changed or the row is 15 minutes old. On start it reads back what
+  is stored, so a restart neither rewrites every row nor forgets a recent level.
+- Each tick is bounded: 500 subjects, 100 per tenant, 45 seconds. What is left
+  over is counted in `netops_case_priority_eval_skipped_total{reason}`.
+
+### Open cases (wired)
+
+The api runs it every minute over open correlation cases (worker `case-priority`;
+not built when ClickHouse is not configured). The rows go to Postgres
+(`case_priority`, RLS) or the platform kv file `case_priority.json`, and nothing
+shows or sends them yet.
+
+- **Which cases.** `corr_current`: open, not merged, not a chaos fixture, not
+  debug-excluded. There is no time window — an outage open for a day is still
+  open. At most 2000 are listed; beyond that `list_truncated` is counted.
+- **Read as the owner.** The listing names cases across tenants. Each case is
+  then read in its own tenant's ClickHouse scope; a platform case (no tenant) is
+  read by id at the cross scope, because only that scope can see its rows. A case
+  whose stored tenant differs from the listing is refused, and so skipped.
+- **Faults and recovery** come from the same grouping the RCA report uses
+  (`rca.FaultStates`): one fault per entity and state, recovered only when a
+  recovery for that fault was seen after its last anomaly, including recoveries
+  read after the case window. A failed recovery read skips the case.
+- **Operator shut** only when every observation of the fault says
+  `link_cause=admin`. **Planned** only when a maintenance window covers the
+  device of every observation at its time (device-scoped and tenant-wide windows;
+  the same match the time-intelligence stamp uses).
+- **Device role** (read once a minute per tenant, as a read-only principal bound
+  to the case's tenant, from the same classifier the RCA spine uses). Asked only
+  when every observation of the fault names one device classified with strong or
+  medium confidence:
+
+  | Role | hub, core or data center | distribution switch | connects the site to the WAN |
+  |---|---|---|---|
+  | core router, data-center spine / leaf / WAN edge | yes | no | yes for a data-center WAN edge, else open (spine and leaf: no) |
+  | WAN edge | open (a hub's edge looks like a branch's) | no | yes |
+  | distribution switch | no | yes | no |
+  | access switch | no | no | no |
+  | firewall, load balancer, cloud edge, carrier hop | open | no | open |
+
+  A failed read leaves every role question open and is counted in
+  `netops_case_priority_eval_fact_read_failures_total{source="roles"}`.
+- **WAN link and the other path** (link-down faults on one interface, read once a
+  minute per tenant from the WAN page's confirmed interfaces and
+  `device_if_oper_status`, in the tenant's own metric scope). A confirmed WAN
+  interface is a WAN link; a possible or unlisted one leaves both questions open,
+  and an interface listed only because it faces a WAN router is not a WAN link.
+  Another path is **up** when another confirmed WAN interface at the same site or
+  on the same device reads up. It is **none** only when the site is known, has
+  other WAN interfaces, and every one reads down — that is the "last WAN link"
+  case, so it needs the whole site. Either read failing leaves both open
+  (`fact_read_failures_total{source="wan"}`).
+- **Not read yet:** whether a port is an uplink, a second device doing the same
+  job, a second witness, how many sites … Each stays an open question, so the
+  reason names what is not known.
+  Alert-born incidents (`DeviceUnreachable`, `SiteCollectionLost`) are not
+  listed yet.
+- `casepriority.RulesRev` is written with every level; a change to the rules
+  must bump it (a test pins `rules.go` to the revision).
+
 ## Still to build
 
-The core decides and the store keeps; nothing writes, shows or sends a
-priority yet. In order: 60-second evaluator in shadow, show it on every surface from one stored row,
+The core decides, the store keeps and the evaluator runs over open cases;
+nothing shows or sends a priority yet. In order: the facts each rule asks and
+alert-born incidents, show it on every surface from one stored row,
 administrator correction with history and audit, ticket priority for rules that
 choose it, "always for" rules, then suggestions learned from corrections.
 `lab-state/rca-v3-priority-design-2026-12-14.md` (owner workspace) has the full

@@ -173,6 +173,29 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
   half way and failed the first write; the periodic pass a minute later finished correctly (global 50, each tenant 40,
   130 rules written). Seeding now has its own 2-minute budget (`processorsSeedBudget`) and the write a fresh 15 s.
 
+#### Incident priority: the evaluator (RCA v3 R4, tracker 551 step 3, part 1)
+
+- `internal/priorityeval` runs the rules over whatever a lister names, with facts a gatherer reads in the subject's own
+  tenant. A failed read is never written; a level rises at once and falls only after 10 minutes lower; only the
+  automatic columns are written, and only on a change or every 15 minutes; caps of 500 subjects, 100 per tenant and
+  45 s per tick are counted (`netops_case_priority_eval_*`). Not wired yet: nothing runs it.
+
+#### Incident priority: the evaluator runs over open cases (tracker 551 step 3, part 2)
+
+- The api's `case-priority` worker sets each open case's automatic priority every minute, in shadow (nothing shows or
+  sends it yet). Cases come from `corr_current` (open, unmerged, no fixtures, no time window); each is read in its own
+  tenant's scope, a platform case by id at the cross scope, and a case naming another tenant is refused.
+- Faults and recovery use the RCA report's grouping (`rca.FaultStates`, new): a fault counts as recovered only on its
+  own later recovery. Operator shut only when every observation says `link_cause=admin`; planned only under a
+  maintenance window for every observation's device. The rule questions are not read yet and stay open.
+- `casepriority.RulesRev` (`2026-12-19.1`) is written with every level; a test pins `rules.go` to it.
+- Device role answers "hub, core or data center", "distribution switch" and "connects the site to the WAN" where the
+  role settles them (strong/medium classification of the fault's one device, the case owner's devices only); a WAN
+  edge's hub question stays open. Failed reads: `netops_case_priority_eval_fact_read_failures_total{source="roles"}`.
+- A link-down on a confirmed WAN interface answers "is this a WAN link" and "is another path up" (another confirmed WAN
+  interface at the site or on the device reading up; "none" only when the whole known site reads down). Unconfirmed
+  or unlisted ports, and failed reads (`source="wan"`), leave both open.
+
 #### Secret and credential detectors on by default (owner decision 13, 2026-12-19)
 
 - `processors.SeedDefaults` / `DefaultsMarker.SeedAll`: every workspace (platform `global` + each tenant) gets the 10
