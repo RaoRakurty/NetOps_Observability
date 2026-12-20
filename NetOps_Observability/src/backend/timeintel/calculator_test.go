@@ -254,7 +254,7 @@ func TestBottleneckInferredRecoveryNoWorkflowIsClosureNotWorkflow(t *testing.T) 
 	if strings.Contains(msg, "recovery signal is required") || strings.Contains(msg, "ticket, recovery and closure require") {
 		t.Fatalf("message still claims recovery evidence is missing after the engine supplied it: %q", msg)
 	}
-	if !strings.Contains(msg, "engine: no further symptoms") {
+	if !strings.Contains(msg, "recovery not measured") {
 		t.Fatalf("an INFERRED recovery must name its source in the copy: %q", msg)
 	}
 	if !strings.Contains(msg, "closure") {
@@ -272,7 +272,7 @@ func TestBottleneckInferredRecoveryWithTicketIsClosure(t *testing.T) {
 	if d != DriverClosure {
 		t.Fatalf("engine-recovered, acked, not closed → %s, want closure", d)
 	}
-	if !strings.Contains(msg, "engine: no further symptoms") {
+	if !strings.Contains(msg, "recovery not measured") {
 		t.Fatalf("inferred recovery must be named as inferred: %q", msg)
 	}
 }

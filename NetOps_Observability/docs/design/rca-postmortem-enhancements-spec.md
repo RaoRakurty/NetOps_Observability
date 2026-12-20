@@ -40,9 +40,14 @@ Every impact value retains: value · unit · scope+denominator · source ·
 coverage · confidence · measured/estimated/inferred status.
 
 Supported measures: affected applications, sites, active users, sessions,
-transactions, user-minutes, site-minutes, transaction failures, synthetic
-failure rate, flow-volume change, voice impairment, SLO/error-budget
-consumption.
+transactions, user-minutes, site-minutes, transaction failures, failed
+synthetic check results (a count; RCA v3 R5 replaced the "synthetic failure
+rate" because the rows are check anomalies, not every run, so it had no
+denominator), synthetic HTTP errors, synthetic peak loss, synthetic response
+time vs baseline, flow-volume change, voice impairment, SLO/error-budget
+consumption. A check result is failed, degraded (latency or partial loss) or
+neither; the synthetic impact axis is `confirmed` only for a failure and
+`degraded` otherwise.
 
 Never convert synthetic failures / flow changes / network events into affected
 user counts without valid identity or transaction mapping. Missing = "not

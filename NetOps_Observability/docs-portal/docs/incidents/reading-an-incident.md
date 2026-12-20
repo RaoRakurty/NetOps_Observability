@@ -105,13 +105,23 @@ The right-hand column answers "what is affected" without you scrolling.
 | **Evidence state** | On an unconfirmed case, what the evidence currently amounts to. |
 | **Evidence localizes to** | The device or adjacency the evidence points at, even when the cause is not confirmed. |
 | **Owner** or **Possible owner** | The party that owns the seam. Unconfirmed cases append `unconfirmed`, and a case with no attribution reads `Not yet narrowed — NOC triage`. |
-| **Affected** | The blast radius, or **Not yet determined**. |
+| **Affected** | The blast radius, or **Not yet determined**. A routing session (a BGP or IGP neighbour) is listed as a session, and the router it was seen on as the affected device. Access points, wireless controllers, radios, WLANs and BSSIDs are listed; wireless clients never are, because a client's MAC address or user name is personal data. |
 | **Evidence** | Distinct symptoms, independent sources and duration. |
 | **Suggested ticket** | `Open P2`, or `Hold — policy threshold not met`. |
 | **Observations** | The raw observation total, de-emphasised on purpose. |
 
 **Affected** is never `0 devices`. Unknown is not zero, and the panel refuses to
 say "no impact" when no impact telemetry existed.
+
+Synthetic checks report what each result measured. A check that timed out,
+could not connect, or returned a DNS, TLS or HTTP error **failed**. A check that
+measured more latency or some loss than usual is **degraded**, and the case says
+"none failed outright". Loss counts as a failure only when it is total. The
+report counts failed and degraded results apart (**Check results**) and never
+shows a failure rate: the platform records check anomalies, not every run, so
+there is no total to divide by. Peak loss, response time against its baseline
+and HTTP errors appear as measured values when the checks reported them, and as
+**Not measured** when they did not.
 
 The **Observations** row is the count of raw rows collected. Repetition shows
 persistence, not additional evidence, which is why the evidence row above it

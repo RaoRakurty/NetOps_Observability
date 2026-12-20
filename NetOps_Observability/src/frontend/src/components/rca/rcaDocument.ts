@@ -329,6 +329,24 @@ export interface AffectedAxis { axis: string; state: AxisState; detail: string }
 /** The server report's impact axes, when the workspace has them. */
 export interface ImpactAxesFromReport { real_user?: string; synthetic?: string }
 
+export type ProbeOutcome = "failed" | "degraded" | "info";
+
+/** What one active-check result says — the same table as the server's
+ *  rcaProbeOutcome (RCA v3 R5). A timeout or error FAILED; more latency or
+ *  partial loss is DEGRADED; loss fails only when it is total (100 %); a
+ *  certificate nearing expiry or an unknown kind is neither. */
+export function probeOutcome(kind: string, metric?: string, value?: number): ProbeOutcome {
+  const k = (kind ?? "").toLowerCase();
+  const m = (metric ?? "").toLowerCase();
+  const any = (s: string, subs: string[]) => subs.some((x) => s.includes(x));
+  if (k.includes("loss") || m.includes("loss")) return (value ?? 0) >= 100 ? "failed" : "degraded";
+  if (any(k, ["fail", "timeout", "5xx", "4xx", "expired", "unreachable", "refused"])) return "failed";
+  if (any(k, ["rtt", "latency", "jitter", "pdv", "owd", "departure", "experience"]) || any(m, ["rtt", "latency", "jitter"])) return "degraded";
+  return "info";
+}
+
+const countOf = (n: number, noun: string): string => `${n} ${noun}${n === 1 ? "" : "s"}`;
+
 const REAL_USER_KINDS = new Set(["lb_5xx", "lb_target_unhealthy", "app_error_rate_high", "app_latency_high", "lb_4xx_high"]);
 
 /** Section 2 — who is affected, each axis measured / indicated / not measured.
@@ -339,7 +357,9 @@ export function buildAffectedAxes(
 ): AffectedAxis[] {
   const att = signals.filter((s) => s.attached && !s.kind.endsWith("_clear"));
   const realUser = att.filter((s) => REAL_USER_KINDS.has(s.kind) || (s.kind === "cloud_health" && s.entity_type === "app")).length;
-  const synthetic = att.filter((s) => (s.kind.startsWith("synthetic_") || s.kind.startsWith("probe_")) && ((s as { probe_scope?: string }).probe_scope ?? "") === "customer_path").length;
+  const synSigs = att.filter((s) => (s.kind.startsWith("synthetic_") || s.kind.startsWith("probe_")) && ((s as { probe_scope?: string }).probe_scope ?? "") === "customer_path");
+  const synFailed = synSigs.filter((s) => probeOutcome(s.kind, s.metric_name, s.value) === "failed").length;
+  const synDegraded = synSigs.filter((s) => probeOutcome(s.kind, s.metric_name, s.value) === "degraded").length;
   const flow = att.filter((s) => s.modality_class === "passive_flow").length;
   const out: AffectedAxis[] = [];
   const ru = fromReport?.real_user;
@@ -348,7 +368,8 @@ export function buildAffectedAxes(
   else if (ru === "detected" || ru === "indicator_detected" || (!ru && realUser > 0)) out.push({ axis: "Real users", state: "indicated", detail: "Real-user errors or traffic changes appeared, but no independent measurement confirms users were affected." });
   else out.push({ axis: "Real users", state: "not measured", detail: "No real-user telemetry covered this case. Not measured is not the same as not affected." });
   const syn = fromReport?.synthetic;
-  if (syn === "confirmed" || (!syn && synthetic > 0)) out.push({ axis: "Synthetic checks", state: "measured", detail: `Configured checks failed${synthetic ? ` (${synthetic === 1 ? "one failed observation" : `${synthetic} failed observations`})` : ""}.` });
+  if (syn === "confirmed" || (!syn && synFailed > 0)) out.push({ axis: "Synthetic checks", state: "measured", detail: `Configured checks failed${synFailed ? ` (${countOf(synFailed, "failed result")})` : ""}.` });
+  else if (syn === "degraded" || (!syn && synDegraded > 0)) out.push({ axis: "Synthetic checks", state: "measured", detail: `Configured checks measured more latency or some loss than usual; none failed outright${synDegraded ? ` (${countOf(synDegraded, "degraded result")})` : ""}.` });
   else if (syn === "none_detected") out.push({ axis: "Synthetic checks", state: "measured", detail: "Synthetic checks ran through the window and none failed." });
   else out.push({ axis: "Synthetic checks", state: "not measured", detail: "No synthetic check covered this case." });
   out.push(flow > 0

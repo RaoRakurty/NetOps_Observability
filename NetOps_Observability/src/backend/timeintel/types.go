@@ -90,19 +90,25 @@ type Lifecycle map[EventType]EventStamp
 // TimeMetric is one computed phase. An INCOMPLETE metric (Complete=false) names the
 // MissingEvent and carries no duration — never a fabricated zero.
 type TimeMetric struct {
-	Name               MetricName `json:"metric_name"`
-	Complete           bool       `json:"complete"`
-	StartedAt          *time.Time `json:"started_at,omitempty"`
-	EndedAt            *time.Time `json:"ended_at,omitempty"`
-	DurationMs         int64      `json:"duration_ms"` // meaningful only when Complete
-	StartEvent         EventType  `json:"start_event_type"`
-	EndEvent           EventType  `json:"end_event_type"`
-	Confidence         float64    `json:"confidence"`
-	IsInferred         bool       `json:"is_inferred"`
-	BlockedBy          string     `json:"blocked_by,omitempty"`    // why incomplete (human hint)
-	MissingEvent       string     `json:"missing_event,omitempty"` // the absent lifecycle event
-	CalculatedAt       time.Time  `json:"calculated_at"`
-	CalculationVersion string     `json:"calculation_version"`
+	Name       MetricName `json:"metric_name"`
+	Complete   bool       `json:"complete"`
+	StartedAt  *time.Time `json:"started_at,omitempty"`
+	EndedAt    *time.Time `json:"ended_at,omitempty"`
+	DurationMs int64      `json:"duration_ms"` // meaningful only when Complete
+	StartEvent EventType  `json:"start_event_type"`
+	EndEvent   EventType  `json:"end_event_type"`
+	Confidence float64    `json:"confidence"`
+	IsInferred bool       `json:"is_inferred"`
+	// StartSource / EndSource say how each end was obtained (RCA v3 R2c):
+	// IsInferred cannot tell an inferred start (the first signal standing in for
+	// impact — an observed time) from an inferred END (the case window closing —
+	// not a measured recovery). Empty on rows computed before they existed.
+	StartSource        TimestampSource `json:"start_source,omitempty"`
+	EndSource          TimestampSource `json:"end_source,omitempty"`
+	BlockedBy          string          `json:"blocked_by,omitempty"`    // why incomplete (human hint)
+	MissingEvent       string          `json:"missing_event,omitempty"` // the absent lifecycle event
+	CalculatedAt       time.Time       `json:"calculated_at"`
+	CalculationVersion string          `json:"calculation_version"`
 }
 
 // TimeLossDriver is the incident's CURRENT BOTTLENECK — the earliest incomplete
