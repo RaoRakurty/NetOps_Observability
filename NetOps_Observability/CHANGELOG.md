@@ -167,6 +167,12 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### 2026-12
 
+#### Default-detector seeding runs under its own time budget
+
+- Found on the lab deploy of #597: the first seeding pass shared the processors config write's 15 s context, ran out
+  half way and failed the first write; the periodic pass a minute later finished correctly (global 50, each tenant 40,
+  130 rules written). Seeding now has its own 2-minute budget (`processorsSeedBudget`) and the write a fresh 15 s.
+
 #### Case priority: session facts (tracker 551, step 3c, shadow)
 
 - `priorityeval.sessionFacts`: other path up for BGP (another established peer the fault does not name; none when no
