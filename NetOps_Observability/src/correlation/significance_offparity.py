@@ -38,6 +38,8 @@ Two jobs, kept in one module on purpose:
    to 3.12.0 and the flag off, by a script that asserted every snapshot's
    correlation id, content hash and material hash unchanged — so the identity
    proof for the hashed state still holds against the pre-change engine.
+   The E5 bucket rename `sessions` → `routing_sessions` (the report already uses
+   "sessions" for user sessions) refreshed 11 row digests the same way.
 """
 from __future__ import annotations
 

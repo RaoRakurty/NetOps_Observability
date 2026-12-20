@@ -43,7 +43,7 @@ def _affected_union(snaps):
 @pytest.mark.parametrize("eid,router", [("r1:10.0.0.2", "r1"), ("r1:2001:db8::1", "r1")])
 def test_a_session_is_a_session_and_its_router_is_the_device(kind, eid, router):
     aff = _affected_union(_objects([lane_signal(kind, eid, offset_s=0, now=T0)]))
-    assert aff.get("sessions") == {eid}
+    assert aff.get("routing_sessions") == {eid}
     assert aff.get("devices") == {router}, "the router must be named, never the session id"
 
 
@@ -60,13 +60,13 @@ def test_a_device_kind_outside_the_session_set_is_unchanged():
     """Only the named session kinds are split: another device-typed id with a
     colon (a component) keeps today's projection."""
     aff = _affected_union(_objects([lane_signal("cpu_high", "r1:cpu0", offset_s=0, now=T0)]))
-    assert aff.get("devices") == {"r1:cpu0"} and "sessions" not in aff
+    assert aff.get("devices") == {"r1:cpu0"} and "routing_sessions" not in aff
 
 
 def test_an_interface_is_unchanged():
     aff = _affected_union(_objects([lane_signal(
         "link_state_change", "r1:Gi0/1", offset_s=0, now=T0, entity_type=EntityType.INTERFACE)]))
-    assert aff.get("interfaces") == {"r1:Gi0/1"} and "sessions" not in aff
+    assert aff.get("interfaces") == {"r1:Gi0/1"} and "routing_sessions" not in aff
 
 
 @pytest.mark.parametrize("etype,bucket,eid", [
@@ -106,14 +106,14 @@ def test_the_projection_moves_no_hash(monkeypatch):
         assert a.material_hash() == b.material_hash()
         assert [n.key for n in a.nodes] == [n.key for n in b.nodes]
         assert a.hypotheses_blob() == b.hypotheses_blob()
-    assert any("sessions" in a for a in new_aff)
-    assert not any("sessions" in s.affected() for s in old)
+    assert any("routing_sessions" in a for a in new_aff)
+    assert not any("routing_sessions" in s.affected() for s in old)
 
 
 def test_a_seed_rebuilds_the_session_node_exactly():
     """Ownership-seed reconstruction maps `sessions` back to a device node with the
     same id; the router added under `devices` is a superset entity only."""
-    assert main._SEED_BUCKET_TYPE["sessions"] is EntityType.DEVICE
+    assert main._SEED_BUCKET_TYPE["routing_sessions"] is EntityType.DEVICE
     for b in ("access_points", "wireless_controllers", "radios", "wlans", "bssids"):
         assert b not in main._SEED_BUCKET_TYPE, "wireless objects are never seeded"
 
@@ -122,4 +122,4 @@ def test_a_session_kind_on_a_bare_router_id_stays_a_device():
     """A routing kind reported against the router itself (no peer in the id) is
     the device, not a session."""
     aff = _affected_union(_objects([lane_signal("bgp_state_anomaly", "r1", offset_s=0, now=T0)]))
-    assert aff.get("devices") == {"r1"} and "sessions" not in aff
+    assert aff.get("devices") == {"r1"} and "routing_sessions" not in aff

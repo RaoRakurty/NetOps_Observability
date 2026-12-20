@@ -209,11 +209,11 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 - fix(correlation): RCA v3 E5 — roles in the blast radius. `ObjectSnapshot.affected()`: a
   `device`-typed node of a routing-session kind (`engine.SESSION_KINDS`, id '{device}:{peer}',
-  IPv6 peers included) → `sessions` + its router → `devices`; wireless buckets
+  IPv6 peers included) → `routing_sessions` + its router → `devices`; wireless buckets
   `access_points` / `wireless_controllers` / `radios` / `wlans` / `bssids` (clients and client
   sessions never listed, §8). Projection only: node keys, content/material hashes and
   hypotheses are unchanged (asserted), no ENGINE_SEMVER bump (the significance soak is
-  untouched). Ownership seed maps `sessions` → DEVICE. Readers are bucket-specific; the
+  untouched). Ownership seed maps `routing_sessions` → DEVICE. Readers are bucket-specific; the
   router now counts in device blast radius, ticket scope, topology anchors and Iris device
   filters. Tests: `test_affected_roles_e5.py` (all eight session kinds × IPv4/IPv6, router
   once, non-session device and interface unchanged, wireless buckets, clients never, no hash

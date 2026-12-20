@@ -2783,7 +2783,7 @@ class ObjectSnapshot:
             "segments": [], "services": [], "prefixes": [],
             "apps": [], "cloud_resources": [],
             # RCA v3 E5 (additive): routing sessions and the wireless estate.
-            "sessions": [], "access_points": [], "wireless_controllers": [],
+            "routing_sessions": [], "access_points": [], "wireless_controllers": [],
             "radios": [], "wlans": [], "bssids": [],
         }
         bucket = {
@@ -2808,11 +2808,11 @@ class ObjectSnapshot:
 
         for n in self.nodes:
             # A routing session ('r1:10.0.0.2', typed `device` by its producers) is
-            # not a device: it goes to `sessions`, and the router it was seen on to
+            # not a device: it goes to `routing_sessions`, and the router it was seen on to
             # `devices` (RCA v3 E5). Projection only — node keys, and so every hash,
             # are unchanged.
             if _is_session_node(n):
-                add("sessions", n.entity_id)
+                add("routing_sessions", n.entity_id)
                 dev = n.device_part()
                 if dev:
                     add("devices", dev)

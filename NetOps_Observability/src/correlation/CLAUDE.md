@@ -1111,10 +1111,10 @@ priority queue (evidence_plane.py).
 - Persisted copies are capped at 1 MiB; content_hash is unaffected (E:1771).
 - `affected` (blast radius) buckets by entity type; outside every hash. RCA v3 E5:
   a `device`-typed node whose kind is in `engine.SESSION_KINDS` and whose id is
-  '{device}:{peer}' goes to `sessions`, its `device_part()` to `devices`; wireless
+  '{device}:{peer}' goes to `routing_sessions`, its `device_part()` to `devices`; wireless
   buckets `access_points`, `wireless_controllers`, `radios`, `wlans`, `bssids`;
   wireless clients and client sessions are never listed (§8). Projection only: node
-  keys and hashes do not move. Seed reconstruction maps `sessions` → DEVICE; the
+  keys and hashes do not move. Seed reconstruction maps `routing_sessions` → DEVICE; the
   wireless buckets are not seeded.
 - Outside every hash: `layer_coverage`, `app_impact`, `attribution`. Path attribution
   never touches the verdict (E:2894, E:3539), and the object's caps (non-live data, no

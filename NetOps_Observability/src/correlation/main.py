@@ -11592,7 +11592,7 @@ _SEED_BUCKET_TYPE: dict[str, EntityType] = {
     # router E5 also lists under `devices` only adds a seed entity (a superset,
     # which can only lower the match — the documented safe direction). The wireless
     # buckets are deliberately NOT mapped: those objects were never seeded.
-    "sessions": EntityType.DEVICE,
+    "routing_sessions": EntityType.DEVICE,
 }
 # A placeholder asserts NO verdict. `undetermined` is a first-class result in
 # this engine, and it is the only honest one for an object whose reasoning this
