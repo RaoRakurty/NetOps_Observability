@@ -1416,4 +1416,4 @@ unattributed by design until tracker 372.
 | Every rule in `rules.yaml` and `rules-scale-slo.yaml` has a catalogue entry (one, no extra); presence only on pushed series; severity joins match their rule; the Helm copy is identical | ✅ | **GATE** — `alerts/recovery_catalogue_test.go` |
 | Every probe is valid PromQL and evaluates on the store | ✅ (offline + lab, once) | promtool, vmalert `-dryRun` and the lab VictoriaMetrics, 2026-12-20: 202 probes, 0 errors. Not a CI gate. |
 | On the lab: a device going dark leaves its alerts held (`netops_alert_unverified{path="engine"}` > 0), and its recovery resolves them | ❌ **not observed** | needs a deploy with the catalogue |
-| The vmalert receiver path (platform self-health) holds the same way | ❌ **not built** | TRACKER 553 |
+| The vmalert receiver path (platform self-health) holds the same way | ❌ **not built** | TRACKER 554 |
