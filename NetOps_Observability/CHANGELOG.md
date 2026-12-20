@@ -167,6 +167,14 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### 2026-12
 
+- fix(rca): RCA v3 R2a — service restoration only on service evidence.
+  `RecoveryAssessment.ServiceVerified()` (incident recovered AND service-scope
+  evidence took part); `times.service_verified`; without it the recovery basis,
+  decision reason, phase (`recovery`, not `service_recovery`), the restoration
+  milestone label, the NOC row and the UI timeline say "service not verified".
+  The `closed_while_monitoring_active` gate now applies to closed incidents only:
+  a recovered case inside its window was marked draft (engine closes at 15 min,
+  window runs 30). Owner-reviewed snapshots gain only `service_verified: false`.
 #### Hiding rules on the change ledger and Iris egress (decision 12 revised, PR 4)
 
 - `processors.Masker`: a workspace's enabled pattern rules (redact_pattern) applied to any text or JSON value through

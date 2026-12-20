@@ -87,6 +87,23 @@ type RecoveryAssessment struct {
 	recoveryCount        int
 }
 
+// ServiceVerified: the incident recovered AND an end-to-end check (probe,
+// synthetic test, application or flow evidence) took part and was itself seen
+// to recover. A component clear says the component is back; it does not say the
+// service works, so with no service-scope evidence in the incident the service is
+// NOT verified — it is never "restored" by default (RCA v3 R2).
+//
+// Confirmed with service evidence present already requires the service scope
+// itself to have recovered (the incident gate's serviceOK), so the incident
+// recovering is the service check's recovery.
+func (ra RecoveryAssessment) ServiceVerified() bool {
+	return ra.Confirmed && ra.servicePresent
+}
+
+// serviceNotVerifiedNote is the sentence every surface uses when the faults
+// recovered but no end-to-end check covered the incident.
+const serviceNotVerifiedNote = "No end-to-end check (probe, synthetic test or application check) covered this incident, so service restoration was not verified."
+
 // ---- which recovery answers which fault ------------------------------------------
 
 // rcaStateFamily maps the kinds that report one state of one thing to a common
@@ -399,7 +416,7 @@ func ReconcileRecovery(anomalous, recoveries []map[string]any) RecoveryAssessmen
 // ---- incident phases (P1.2) ----------------------------------------------------
 
 type IncidentPhase struct {
-	Type    string `json:"type"` // detection | degradation | component_recovery | residual_degradation | service_recovery | monitoring
+	Type    string `json:"type"` // detection | degradation | component_recovery | residual_degradation | recovery | service_recovery | monitoring
 	StartAt string `json:"start_at,omitempty"`
 	EndAt   string `json:"end_at,omitempty"`
 	Summary string `json:"summary"`
@@ -451,10 +468,15 @@ func BuildIncidentPhases(firstObs time.Time, ra RecoveryAssessment, monitoringUn
 		})
 	}
 	if ra.Confirmed {
-		phases = append(phases, IncidentPhase{
+		recovery := IncidentPhase{
 			Type: "service_recovery", StartAt: FmtUTC(ra.At),
 			Summary: "Recovery evidence observed after the last qualifying anomaly in every participating scope.",
-		})
+		}
+		if !ra.ServiceVerified() {
+			recovery.Type = "recovery"
+			recovery.Summary = "Every failed component was seen to recover after its last anomaly. " + serviceNotVerifiedNote
+		}
+		phases = append(phases, recovery)
 		if monitoringUntil != "" {
 			phases = append(phases, IncidentPhase{
 				Type: "monitoring", StartAt: FmtUTC(ra.At), EndAt: monitoringUntil,
