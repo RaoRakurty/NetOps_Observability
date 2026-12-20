@@ -49,8 +49,8 @@
     ],
     "impact": {
       "determined": true,
-      "statement": "Synthetic-transaction impact confirmed: the configured checks failed from their vantages. Real-user impact is a separate axis (not observable) and is never derived from synthetic failures.",
-      "source_lineage": "customer-path synthetic check failures (impact provenance block)"
+      "statement": "Synthetic-transaction degradation measured: the configured checks measured more latency or some loss than usual; none failed outright. Real-user impact is a separate axis (not observable) and is never derived from synthetic results.",
+      "source_lineage": "customer-path synthetic check results (impact provenance block)"
     },
     "detection_milestones": [
       {
@@ -123,17 +123,34 @@
         "basis": "No identity or transaction mapping exists for this case; this value is not measured. It is never derived from synthetic failures, flow deltas or network events."
       },
       {
-        "measure": "synthetic_failure_rate",
-        "label": "Synthetic failure rate",
+        "measure": "synthetic_checks_failed",
+        "label": "Failed synthetic check results",
         "status": "measured",
-        "value": 100,
-        "unit": "%",
+        "value": 0,
+        "unit": "failed check results",
         "scope": "the configured synthetic checks that took part in this case",
-        "denominator": "1 synthetic check observations in the window",
         "source": "active-probe observers (customer-path checks)",
-        "coverage": "the configured check targets and vantages only — a synthetic failure proves the configured transaction failed from that vantage, nothing more",
+        "coverage": "the configured check targets and vantages only — a check result proves what that transaction did from that vantage, nothing more",
         "confidence": "High",
-        "basis": "1 of 1 synthetic check observations failed (directly measured). Validation scenario: the value describes the injected/validation condition, never production impact."
+        "basis": "Measured more latency or some loss than usual: 1 check result. Counted, never a rate: only check anomalies are recorded, not every run. Validation scenario: the value describes the injected/validation condition, never production impact."
+      },
+      {
+        "measure": "synthetic_http_errors",
+        "label": "Synthetic HTTP errors",
+        "status": "not_measured",
+        "basis": "Not measured — no evidence source for this measure took part in the case."
+      },
+      {
+        "measure": "synthetic_loss_peak",
+        "label": "Synthetic peak packet loss",
+        "status": "not_measured",
+        "basis": "Not measured — no evidence source for this measure took part in the case."
+      },
+      {
+        "measure": "synthetic_latency_vs_baseline",
+        "label": "Synthetic response time vs baseline",
+        "status": "not_measured",
+        "basis": "Not measured — no evidence source for this measure took part in the case."
       },
       {
         "measure": "flow_volume_change",
@@ -243,13 +260,17 @@
       "state": "not_observed",
       "basis": "No service-level recovery evidence was captured."
     },
+    "recovery_traffic": {
+      "state": "not_applicable",
+      "basis": "No real-traffic evidence participated in this incident."
+    },
     "analysis": "confirmed",
     "symptom": "confirmed",
     "fault_domain": "confirmed",
     "mechanism": "under_investigation",
     "root_cause_state": "under_investigation",
     "impact": "detected",
-    "impact_synthetic": "confirmed",
+    "impact_synthetic": "degraded",
     "impact_real_user": "not_observable",
     "ticket": "held",
     "severity": "crit",
@@ -380,7 +401,7 @@
       },
       {
         "k": "Synthetic impact",
-        "v": "confirmed"
+        "v": "degraded"
       },
       {
         "k": "Real-user impact",
@@ -407,8 +428,8 @@
         "v": "lab-svc"
       },
       {
-        "k": "Checks failing",
-        "v": "1 of 1 observations"
+        "k": "Check results",
+        "v": "1 degraded result"
       },
       {
         "k": "Reporting sources",
@@ -451,7 +472,8 @@
     "peak_severity": "crit",
     "probe": {
       "observations": 1,
-      "failed": 1,
+      "failed": 0,
+      "degraded": 1,
       "affected_vantages": [
         "prober-lab"
       ],
@@ -838,11 +860,11 @@
     },
     {
       "priority": 2,
-      "action": "Inspect the most recent failed check transaction",
+      "action": "Compare the degraded check results with their baseline and other vantages",
       "owner": "NOC",
-      "operational_priority": "P1",
+      "operational_priority": "P2",
       "purpose": "discrimination",
-      "expected_result": "DNS result, resolved IP, TCP status, TLS status, HTTP status, response time, and the failure stage"
+      "expected_result": "loss and response time per vantage against the check's baseline, and the stage (DNS, TCP, TLS, HTTP) where the time is spent"
     },
     {
       "priority": 3,
@@ -905,7 +927,7 @@
       {
         "axis": "Synthetic checks",
         "state": "measured",
-        "detail": "1 of 1 synthetic check observations failed (directly measured). Validation scenario: the value describes the injected/validation condition, never production impact."
+        "detail": "Configured synthetic checks measured more latency or some loss than usual; none failed outright. Results: 1 degraded result."
       },
       {
         "axis": "Real traffic (flow records)",
@@ -956,7 +978,7 @@
     },
     "do_now": [
       "Check the tunnel's IKE_SA on the VPN gateway (owner: NOC)",
-      "Inspect the most recent failed check transaction (owner: NOC)",
+      "Compare the degraded check results with their baseline and other vantages (owner: NOC)",
       "Compare real traffic, load-balancer target health and application errors during the incident window (owner: NOC)",
       "Run the same check from an independent vantage (only prober-lab has reported this) (owner: NOC)"
     ],

@@ -777,7 +777,7 @@ export function ticketStateTone(s?: string): "green" | "orange" | "red" | "blue"
 }
 // Ticket audit action → operator wording.
 export const TICKET_ACTION_LABEL: Record<string, string> = {
-  create: "Created", update: "Updated", add_work_note: "Work note", close_note: "Close note added", resolve: "Resolved", reopen: "Reopened",
+  create: "Created", update: "Updated", add_work_note: "Work note", close_note: "Close note added", resolve: "Resolved", reopen: "Reopened", resolve_requested: "Resolve requested",
 };
 export function ticketActionLabel(a?: string): string {
   return a ? (TICKET_ACTION_LABEL[a] ?? a) : "—";

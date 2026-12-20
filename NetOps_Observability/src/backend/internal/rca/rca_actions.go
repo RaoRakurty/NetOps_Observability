@@ -207,7 +207,10 @@ type rcaActionInput struct {
 	// ServiceScope: service-scope (end-to-end) evidence took part in the
 	// incident. Without it no action may speak of end-to-end checks (§3.8).
 	ServiceScope bool
-	Validation   bool
+	// ResidualScope: what kept failing after the component recovered —
+	// "service", "traffic" or "component" (RecoveryAssessment.residualScope).
+	ResidualScope string
+	Validation    bool
 	// Merge: set on a merged/superseded source case. A merged source must NOT
 	// continue issuing restoration actions — they belong to the surviving
 	// incident (P1 merge ownership of side effects).
@@ -334,14 +337,26 @@ func planActions(in rcaActionInput) []rcaAction {
 	}
 
 	// (c) probe forensics when the evidence is active-check-shaped
-	if in.Signals.Probe != nil && in.Signals.Probe.Failed > 0 {
-		add(rcaAction{
-			Action:              "Inspect the most recent failed check transaction",
-			Owner:               "NOC",
-			OperationalPriority: map[bool]string{true: "P1", false: "P2"}[stillFailing],
-			Purpose:             "discrimination",
-			ExpectedResult:      "DNS result, resolved IP, TCP status, TLS status, HTTP status, response time, and the failure stage",
-		})
+	// A failed check has a transaction to inspect; a degraded one (latency,
+	// partial loss — RCA v3 R5) is compared against its baseline instead.
+	if p := in.Signals.Probe; p != nil && (p.Failed > 0 || p.Degraded > 0) {
+		if p.Failed == 0 {
+			add(rcaAction{
+				Action:              "Compare the degraded check results with their baseline and other vantages",
+				Owner:               "NOC",
+				OperationalPriority: "P2",
+				Purpose:             "discrimination",
+				ExpectedResult:      "loss and response time per vantage against the check's baseline, and the stage (DNS, TCP, TLS, HTTP) where the time is spent",
+			})
+		} else {
+			add(rcaAction{
+				Action:              "Inspect the most recent failed check transaction",
+				Owner:               "NOC",
+				OperationalPriority: map[bool]string{true: "P1", false: "P2"}[stillFailing],
+				Purpose:             "discrimination",
+				ExpectedResult:      "DNS result, resolved IP, TCP status, TLS status, HTTP status, response time, and the failure stage",
+			})
+		}
 		if in.Signals.Probe.IndependenceNote != "" && !strings.Contains(in.Signals.Probe.IndependenceNote, "established by the verdict gate") {
 			add(rcaAction{
 				Action:              "Validate vantage independence for the reporting checks",
@@ -361,7 +376,17 @@ func planActions(in rcaActionInput) []rcaAction {
 
 	// (d) residual-degradation gate: while end-to-end checks still fail after a
 	// component recovery, closing/monitoring is blocked by a P1 validation task.
-	if in.Residual && stillFailing && !in.ServiceScope {
+	if in.Residual && stillFailing && !in.ServiceScope && in.ResidualScope == "traffic" {
+		// RCA v3 R2d: real traffic stayed away from its baseline — an indicator,
+		// so the task is to measure the service, not to "validate the checks".
+		add(rcaAction{
+			Action:              "Find out why traffic did not return to its pre-incident level — a component recovered, but traffic on the affected path stayed away from its baseline",
+			Owner:               in.Ownership.TriageOwner,
+			OperationalPriority: "P1", Purpose: "restoration",
+			ExpectedResult: "traffic back at its pre-incident level on the affected path, a passing end-to-end check, or the reroute/remaining fault identified",
+			EscalateWhen:   "traffic stays away from its baseline after the component recovery",
+		})
+	} else if in.Residual && stillFailing && !in.ServiceScope {
 		// RCA v2 §3.8: no service-scope evidence took part — the residual is on
 		// the component; never ask to "validate end-to-end service recovery".
 		add(rcaAction{

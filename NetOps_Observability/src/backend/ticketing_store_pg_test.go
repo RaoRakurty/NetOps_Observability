@@ -9,6 +9,7 @@ import (
 	"netops/backend/internal/platformdb"
 	"netops/backend/internal/ticketing"
 	"os"
+	"strings"
 	"testing"
 	"time"
 )
@@ -90,6 +91,38 @@ func TestPgTicketingStore_OutboxClaim(t *testing.T) {
 	}
 	if a, _, _ := st.ListAudit(ctx, "acme", false, "obj-a", ticketing.MaxPage, 0); len(a) != 1 {
 		t.Fatalf("ListAudit = %d, want 1", len(a))
+	}
+	// Migration 0091: an operator resolve keeps its basis and reason; a basis
+	// outside the closed set is stored as "" and an over-long reason bounded,
+	// so the columns' CHECKs can never reject a trail row.
+	for _, e := range []ticketing.AuditEntry{
+		{TenantID: "acme", ID: "au-op", CorrObjectID: "obj-op", ExternalSystem: "pagerduty", Action: "resolve_requested",
+			Actor: "user:ana", Result: "queued", Basis: "operator", Reason: "ISP confirmed the repair"},
+		{TenantID: "acme", ID: "au-bad", CorrObjectID: "obj-op", ExternalSystem: "pagerduty", Action: "resolve",
+			Result: "ok", Basis: "quiesced", Reason: strings.Repeat("r", 900)},
+	} {
+		if err := st.AppendAudit(ctx, e); err != nil {
+			t.Fatalf("AppendAudit %s: %v", e.ID, err)
+		}
+	}
+	op, _, err := st.ListAudit(ctx, "acme", false, "obj-op", ticketing.MaxPage, 0)
+	if err != nil || len(op) != 2 {
+		t.Fatalf("ListAudit obj-op = %d, %v", len(op), err)
+	}
+	for _, e := range op {
+		switch e.ID {
+		case "au-op":
+			if e.Actor != "user:ana" || e.Basis != "operator" || e.Reason != "ISP confirmed the repair" {
+				t.Fatalf("operator row lost its provenance: %+v", e)
+			}
+		case "au-bad":
+			if e.Basis != "" || len(e.Reason) != ticketing.MaxResolveReason {
+				t.Fatalf("basis %q / reason %d chars: the store must close the vocabulary and bound the text", e.Basis, len(e.Reason))
+			}
+		}
+	}
+	if other, _, _ := st.ListAudit(ctx, "other", false, "obj-op", ticketing.MaxPage, 0); len(other) != 0 {
+		t.Fatalf("another tenant read %d of acme's resolve rows", len(other))
 	}
 	now := time.Now().UTC()
 	if err := st.PutLink(ctx, ticketing.Link{TenantID: "acme", CorrObjectID: "obj-a", ExternalSystem: "servicenow", Status: "open", TicketNumber: "INC1", SysID: "s1", LastSyncedAt: &now}); err != nil {

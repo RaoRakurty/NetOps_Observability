@@ -30,7 +30,7 @@ type PathNode struct {
 	Type   string `json:"type"`             // observer | device | interface | peer | endpoint | cloud | boundary
 	Kind   string `json:"kind"`             // shape hint: vantage|router|switch|firewall|gateway|cloud|target
 	Label  string `json:"label"`            // raw label — Operator View genericizes it client-side
-	Role   string `json:"role,omitempty"`   // observed | destination | fault | affected | peer | boundary
+	Role   string `json:"role,omitempty"`   // vantage | destination | fault | affected | peer | boundary
 	Status string `json:"status,omitempty"` // overlay state for the node, if any
 }
 
@@ -422,7 +422,9 @@ func buildPath(attached []map[string]any, locus, src, dst, state string, interna
 
 	prev := ""
 	if src != "" {
-		addNode(PathNode{ID: src, Type: "observer", Kind: "vantage", Label: src, Role: "observed"})
+		// The probe's own vantage: it ran the check, which says nothing about the
+		// network's health there — neutral, never a green "observed" (RCA v3 R6).
+		addNode(PathNode{ID: src, Type: "observer", Kind: "vantage", Label: src, Role: "vantage"})
 		prev = src
 	}
 	if locus != "" {
@@ -443,7 +445,15 @@ func buildPath(attached []map[string]any, locus, src, dst, state string, interna
 	} else if dst != "" && dst != locus {
 		addNode(PathNode{ID: dst, Type: "endpoint", Kind: "target", Label: dst, Role: "destination"})
 		if prev != "" {
-			addEdge(PathEdge{ID: prev + "~" + dst, Source: prev, Target: dst, Type: "path_segment", State: "healthy"})
+			// Never "healthy" without a measurement (RCA v3 R6). With no grounded
+			// locus this is the whole probed path, which the check measured bad
+			// (location uncertain); after a locus, the stretch to the destination
+			// was not tested on its own — unknown.
+			st := "unknown"
+			if locus == "" {
+				st = edgeStateInto(state)
+			}
+			addEdge(PathEdge{ID: prev + "~" + dst, Source: prev, Target: dst, Type: "path_segment", State: st})
 		}
 		prev = dst
 	}

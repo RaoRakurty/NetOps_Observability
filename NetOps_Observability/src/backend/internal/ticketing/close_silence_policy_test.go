@@ -64,18 +64,26 @@ func TestWorkerRefusesAResolveWithoutAcceptedBasis(t *testing.T) {
 		name      string
 		basis     any
 		delivered bool
+		extra     map[string]any
 	}{
-		{"queued by the old close sweep (no basis)", nil, false},
-		{"a basis that only names silence", "quiesced", false},
-		{"a basis of the wrong type", true, false},
-		{"empty basis", "", false},
-		{"validated recovery", ResolutionBasisRecoveryValidated, true},
-		{"an operator's resolve", ResolutionBasisOperator, true},
+		{"queued by the old close sweep (no basis)", nil, false, nil},
+		{"a basis that only names silence", "quiesced", false, nil},
+		{"a basis of the wrong type", true, false, nil},
+		{"empty basis", "", false, nil},
+		{"validated recovery", ResolutionBasisRecoveryValidated, true, nil},
+		{"an operator's resolve", ResolutionBasisOperator, true, map[string]any{"actor": "user:ana", "reason": "ISP confirmed the repair"}},
+		{"an operator basis with no person", ResolutionBasisOperator, false, map[string]any{"reason": "x"}},
+		{"an operator basis with no reason", ResolutionBasisOperator, false, map[string]any{"actor": "user:ana", "reason": "  "}},
+		{"an operator basis naming the system", ResolutionBasisOperator, false, map[string]any{"actor": "system", "reason": "x"}},
 	}
 	for _, c := range cases {
 		r := newCloseRig(t)
 		r.link("t_a", corrA, "pagerduty", "open")
-		if _, err := r.store.EnqueueOutbox(context.Background(), pageResolveItem(c.basis)); err != nil {
+		it := pageResolveItem(c.basis)
+		for k, v := range c.extra {
+			it.Payload[k] = v
+		}
+		if _, err := r.store.EnqueueOutbox(context.Background(), it); err != nil {
 			t.Fatal(err)
 		}
 		r.drain(closeT0)

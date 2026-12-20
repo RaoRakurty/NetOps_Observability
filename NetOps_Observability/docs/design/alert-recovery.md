@@ -3,7 +3,7 @@
 **Status:** the decision core (`src/backend/internal/alertrecovery`), the
 catalogue for all 205 shipped rules (`src/config/alert-recovery.json`) and the
 alert-engine hold (`alerts/recovery.go`) and the vmalert receiver gate
-(`internal/alertwebhook/recovery.go`) are built (TRACKER 553).
+(`internal/alertwebhook/recovery.go`) are built (TRACKER 554).
 **Owner policy:** governance policy 1, 2026-12-20. Silence, telemetry gaps and
 missing data are not recovery. An alert resolves only after recovery is
 validated.

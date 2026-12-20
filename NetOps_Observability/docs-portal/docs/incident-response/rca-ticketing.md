@@ -178,6 +178,38 @@ check) covered the incident, the resolve says that service restoration was
 not verified. Any resolve that does not carry a validated basis is refused
 and recorded under **Deliveries**.
 
+### Resolve a ticket yourself
+
+A person with **infrastructure** write access may resolve any open ticket or
+page Correlix filed, at any time, without waiting for validated recovery.
+
+1. Open the incident and find its **External ticket** card.
+2. Select **Resolve…** beside the ServiceNow incident, PagerDuty page or Jira
+   issue.
+3. Write why you are resolving it, choose what you checked, and select
+   **Resolve**.
+
+The reason is required, and what you checked is stated on the ticket:
+
+| What you checked | `verification` | The note on the ticket |
+|---|---|---|
+| The service works end to end | `service_restored` | The operator reports that service is restored. |
+| The failed component is back, service not checked | `component_recovered` | The operator reports that the component recovered; service restoration was not verified. |
+| Nothing | `not_verified` | Recovery was not verified. |
+
+The request is `POST /api/tickets/links/resolve` with `corr_object_id`,
+`external_system` (`servicenow`, `pagerduty` or `jira`), `reason` (up to 500
+characters) and `verification`. Correlix takes your name and the time from
+your sign-in, never from the request. The ticket note reads
+`Resolved by <you> at <time>. Reason: <reason>. <what you checked> Correlix
+did not measure this recovery.`
+
+**Deliveries** records the request and the delivery under your name, with the
+basis **operator** and your reason. Asking twice queues one resolve. A ticket
+that is already resolved, or belongs to another tenant, cannot be resolved
+from your account. Your statement is kept as yours: it never becomes a
+Correlix recovery time.
+
 The rules behind it:
 
 - Only a ticket that was actually filed gets a close action. A destination

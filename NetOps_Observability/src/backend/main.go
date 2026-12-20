@@ -4369,6 +4369,7 @@ func (s *server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/tickets/outbox", s.handleTicketsOutbox)
 	mux.HandleFunc("/api/tickets/audit", s.handleTicketsAudit)
 	mux.HandleFunc("/api/tickets/links", s.handleTicketsLinks)
+	mux.HandleFunc("/api/tickets/links/resolve", s.handleTicketsLinkResolve)
 	mux.HandleFunc("/api/flows/flags", s.handleFlowsFlags)
 	mux.HandleFunc("/api/flows/coverage", s.handleFlowsCoverage)
 	mux.HandleFunc("/api/flows/geo", s.handleFlowsGeo)

@@ -690,9 +690,10 @@ var routeIsolationLedger = map[string]string{
 	"/api/tickets/outbox":     "scoped",
 	// #103 UX-1 notified-via read: per-tenant ticket links (requirePerm +
 	// principalTenant; store-level scope). Cross-org test: ticketing_links_test.go.
-	"/api/tickets/links": "scoped",
-	"/api/integrations":  "scoped",
-	"/api/integrations/": "scoped",
+	"/api/tickets/links":         "scoped",
+	"/api/tickets/links/resolve": "scoped",
+	"/api/integrations":          "scoped",
+	"/api/integrations/":         "scoped",
 	// NMS vendor-controller integrations (#95): per-tenant config/health/state,
 	// tenant stamped from the principal, cross-tenant id → 404. Cross-org
 	// isolation test: nms_isolation_test.go (TestNMSCrossOrgIsolation).

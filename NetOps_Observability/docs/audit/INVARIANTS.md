@@ -1417,4 +1417,4 @@ unattributed by design until tracker 372.
 | Every probe is valid PromQL and evaluates on the store | ✅ (offline + lab, once) | promtool, vmalert `-dryRun` and the lab VictoriaMetrics, 2026-12-20: 202 probes, 0 errors. Not a CI gate. |
 | vmalert path: a resolved notification is never delivered as it arrives; it is delivered only after two consecutive validated probes, with the trigger's identity; silence, a sibling, a failed probe, a manual rule or no catalogue hold; a re-fire of a held alert pages nobody; the held set is bounded and eviction never resolves; tenant and customer refusals come before the hold | ✅ | `internal/alertwebhook/recovery_test.go`; every existing delivery test now goes through the gate (`validatingRecovery`) |
 | On the lab: a device going dark leaves its alerts held (`netops_alert_unverified{path="engine"}` > 0), and its recovery resolves them | ❌ **not observed** | needs a deploy with the catalogue |
-| The vmalert receiver path (platform self-health) holds the same way | ❌ **not built** | TRACKER 553 |
+| The vmalert receiver path (platform self-health) holds the same way | ❌ **not built** | TRACKER 554 |

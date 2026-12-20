@@ -121,18 +121,23 @@ type OutboxItem struct {
 
 // AuditEntry records one action for the compliance trail.
 type AuditEntry struct {
-	TenantID       string    `json:"tenant_id"`
-	ID             string    `json:"id"`
-	CorrObjectID   string    `json:"corr_object_id"`
-	ExternalSystem string    `json:"external_system"`
-	Action         string    `json:"action"`
-	Actor          string    `json:"actor"` // system | user:<id>
-	OldStatus      string    `json:"old_status"`
-	NewStatus      string    `json:"new_status"`
-	PayloadHash    string    `json:"payload_hash"`
-	Result         string    `json:"result"`
-	Error          string    `json:"error"`
-	At             time.Time `json:"at"`
+	TenantID       string `json:"tenant_id"`
+	ID             string `json:"id"`
+	CorrObjectID   string `json:"corr_object_id"`
+	ExternalSystem string `json:"external_system"`
+	Action         string `json:"action"`
+	Actor          string `json:"actor"` // system | user:<id>
+	OldStatus      string `json:"old_status"`
+	NewStatus      string `json:"new_status"`
+	PayloadHash    string `json:"payload_hash"`
+	Result         string `json:"result"`
+	Error          string `json:"error"`
+	// Basis is why a resolve was allowed (recovery_validated | operator), ""
+	// for every other action. Reason is the operator's own reason for an
+	// operator resolve (governance policy 1, migration 0091).
+	Basis  string    `json:"basis,omitempty"`
+	Reason string    `json:"reason,omitempty"`
+	At     time.Time `json:"at"`
 }
 
 // ── payload + decision (assembled/decided by the pure functions) ─────────────

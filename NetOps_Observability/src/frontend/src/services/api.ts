@@ -1025,8 +1025,12 @@ export type TicketAuditEntry = {
   new_status?: string;
   result: string;
   error?: string;
+  basis?: string;  // recovery_validated | operator (a resolve only)
+  reason?: string; // the operator's own reason (operator resolve only)
   at: string;
 };
+// What the operator checked before resolving (governance policy 1, P1-3).
+export type TicketResolveVerification = "service_restored" | "component_recovered" | "not_verified";
 export type CorrelationTickets = {
   status: TicketStatus;
   pagerduty?: TicketStatus | null;   // legacy key (older backends)
@@ -1318,6 +1322,7 @@ export type RcaReportStatesLite = {
   recovery_basis?: string;
   recovery_component?: RcaRecoveryScope;
   recovery_service?: RcaRecoveryScope;
+  recovery_traffic?: RcaRecoveryScope; // real-traffic volume: an indicator, never service verification (RCA v3 R2d)
   monitoring?: string; // not_started | active | completed_no_recurrence | recurred | not_verified
   monitoring_basis?: string; // what the monitoring state rests on (RCA v3 R2b)
   [k: string]: unknown;
@@ -1549,6 +1554,9 @@ export type ReliabilityRollup = {
   top_time_loss_phase: string;
   repeat_incident_rate: number;
   mtbf_ms: number;
+  // Closed cases whose recovery is not in the recovery stats: they only went
+  // quiet (inferred end), so no recovery was measured (RCA v3 R2c).
+  inferred_recovery_excluded?: number;
 };
 export type OwnerDomainStat = {
   domain: string; incident_count: number; mtti_p90_ms: number;
@@ -8253,6 +8261,12 @@ export const api = {
   correlationTicketSync: (id: string) =>
     request<{ enqueued: string; corr_object_id: string; system: string }>(
       `/api/correlations/${encodeURIComponent(id)}/ticket/sync`, { method: "POST", body: "{}" }),
+  // A person resolves a live ticket or page, on the record: the server takes
+  // the person and the time from the sign-in, never from this body.
+  ticketLinkResolve: (body: { corr_object_id: string; external_system: string; reason: string; verification: TicketResolveVerification }) =>
+    request<{ queued: boolean; already_queued: boolean }>("/api/tickets/links/resolve", {
+      method: "POST", body: JSON.stringify(body),
+    }),
   // RCA operator verdict feedback (Project 2 P7). The list is newest-first as
   // the server orders it; the create appends (never overwrites) and returns 201
   // with the stored record. Summary is the windowed false-positive rate for the
