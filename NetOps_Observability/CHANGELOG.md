@@ -171,6 +171,27 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
   history — `RecurrenceQuery(tenant)` adds `tenant_id = <the object's own>`; a
   platform operator's cross scope had summed every tenant's identical cause on
   a same-named device (§3a). Test: `TestRcaRepeatOffenderCountIsTheOwnersForAPlatformOperator`.
+
+#### Default-detector seeding runs under its own time budget
+
+- Found on the lab deploy of #597: the first seeding pass shared the processors config write's 15 s context, ran out
+  half way and failed the first write; the periodic pass a minute later finished correctly (global 50, each tenant 40,
+  130 rules written). Seeding now has its own 2-minute budget (`processorsSeedBudget`) and the write a fresh 15 s.
+
+#### Case priority: session facts (tracker 551, step 3c, shadow)
+
+- `priorityeval.sessionFacts`: other path up for BGP (another established peer the fault does not name; none when no
+  peer is established), SD-WAN BFD tunnels (`controller_bfd_down` only; several down at 2+), controller connections
+  (OMP peers). Read per tenant over 15 min in the owner's metric scope (`prioritySessions`); a failed read leaves all
+  open (`fact_read_failures_total{source="sessions"}`). Unknown never becomes "no".
+- Tests: unit (peer named/unnamed, own session back, other device, two devices, IPsec, tunnel entity, counts, level
+  moves), root scope + partial-read refusal (mutation-checked).
+- Alert-born incidents: `priorityeval.Incidents` assesses active `DeviceUnreachable` / `SiteCollectionLost`
+  incidents (incident.Query gains SourceType, SourceIDs, Active; paged past ClampLimit's 500). Device role facts;
+  recovered only when `collector_target_up` reads the device answering now. `priorityeval.Sources` combines cases and
+  incidents; one failing listing no longer stops the other (`source_failures_total`). roleFacts no longer needs a
+  timestamp. Tests: unit, root listing/scope, Postgres filter (ANY of text[], RLS).
+
 #### Hiding rules on the change ledger and Iris egress (decision 12 revised, PR 4)
 
 - `processors.Masker`: a workspace's enabled pattern rules (redact_pattern) applied to any text or JSON value through

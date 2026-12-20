@@ -44,6 +44,10 @@ type CaseReads struct {
 	// WAN lists the tenant's CONFIRMED WAN interfaces with their oper state. Nil,
 	// or an error, leaves the WAN questions open.
 	WAN func(ctx context.Context, tenant string) ([]WANPort, error)
+	// Sessions reads each device's BGP, SD-WAN tunnel and controller sessions,
+	// keyed by the lowercased device label the metrics carry. Nil, or an error,
+	// leaves the session questions open.
+	Sessions func(ctx context.Context, tenant string) (map[string]Sessions, error)
 	// CanonIface spells an interface name one way ("Gi1" = "GigabitEthernet1").
 	// Nil compares names case-insensitively only.
 	CanonIface func(string) string
@@ -62,6 +66,7 @@ type Cases struct {
 	now   func() time.Time
 	roles *tenantCache[map[string]DeviceRole]
 	wan   *tenantCache[[]WANPort]
+	sess  *tenantCache[map[string]Sessions]
 }
 
 // NewCases returns the case source; limit caps one listing (default 2000).
@@ -75,6 +80,7 @@ func NewCases(r CaseReads, limit int) (*Cases, error) {
 	c := &Cases{reads: r, limit: limit, now: time.Now}
 	c.roles = newTenantCache(func() time.Time { return c.now() }, r.Roles)
 	c.wan = newTenantCache(func() time.Time { return c.now() }, r.WAN)
+	c.sess = newTenantCache(func() time.Time { return c.now() }, r.Sessions)
 	return c, nil
 }
 
@@ -109,9 +115,10 @@ func (c *Cases) Faults(ctx context.Context, s Subject) ([]casepriority.Fault, er
 		planned = c.reads.Planned(ctx)
 	}
 	facts := caseFacts{
-		roles: c.roles.get(ctx, s.Tenant),
-		wan:   c.wan.get(ctx, s.Tenant),
-		canon: c.reads.CanonIface,
+		roles:    c.roles.get(ctx, s.Tenant),
+		wan:      c.wan.get(ctx, s.Tenant),
+		sessions: c.sess.get(ctx, s.Tenant),
+		canon:    c.reads.CanonIface,
 	}
 	return caseFaults(s.Tenant, rca.FaultStates(signals, later), planned, facts), nil
 }
@@ -124,11 +131,16 @@ func caseFaults(tenant string, states []rca.FaultState, planned func(string, str
 	out := make([]casepriority.Fault, 0, len(states))
 	for _, st := range states {
 		role, answers := roleFacts(st.Signals, facts.roles)
-		for q, v := range wanFacts(st.Kind, st.Signals, facts.wan, facts.canon) {
-			if answers == nil {
-				answers = casepriority.Answers{}
+		for _, more := range []casepriority.Answers{
+			wanFacts(st.Kind, st.Signals, facts.wan, facts.canon),
+			sessionFacts(st.Kind, st.Signals, facts.sessions),
+		} {
+			for q, v := range more {
+				if answers == nil {
+					answers = casepriority.Answers{}
+				}
+				answers[q] = v
 			}
-			answers[q] = v
 		}
 		out = append(out, casepriority.Fault{
 			Role:         role,
@@ -184,21 +196,26 @@ func attr(sig map[string]any, key string) string {
 // itself for a device, the part before the port for an interface
 // ("<device>:<port>"). Anything else names no device.
 func deviceAndTime(sig map[string]any) (string, time.Time, bool) {
-	id := strings.TrimSpace(fmt.Sprintf("%v", sig["entity_id"]))
-	dev := ""
-	switch fmt.Sprintf("%v", sig["entity_type"]) {
-	case "device":
-		dev = id
-	case "interface":
-		if i := strings.Index(id, ":"); i > 0 {
-			dev = id[:i]
-		}
-	}
+	dev := deviceOf(sig)
 	if dev == "" {
 		return "", time.Time{}, false
 	}
 	at, ok := parseTS(fmt.Sprintf("%v", sig["ts"]))
 	return dev, at, ok
+}
+
+// deviceOf is deviceAndTime's device alone: a role does not depend on when.
+func deviceOf(sig map[string]any) string {
+	id := strings.TrimSpace(fmt.Sprintf("%v", sig["entity_id"]))
+	switch fmt.Sprintf("%v", sig["entity_type"]) {
+	case "device":
+		return id
+	case "interface":
+		if i := strings.Index(id, ":"); i > 0 {
+			return id[:i]
+		}
+	}
+	return ""
 }
 
 func parseTS(s string) (time.Time, bool) {
@@ -220,8 +237,8 @@ func roleFacts(sigs []map[string]any, roles map[string]DeviceRole) (string, case
 	}
 	device := ""
 	for _, sig := range sigs {
-		d, _, ok := deviceAndTime(sig)
-		if !ok || (device != "" && !strings.EqualFold(d, device)) {
+		d := deviceOf(sig)
+		if d == "" || (device != "" && !strings.EqualFold(d, device)) {
 			return "", nil
 		}
 		device = d
@@ -265,6 +282,7 @@ func (c *Cases) WriteMetrics(w io.Writer) error {
 	_, err := fmt.Fprintf(w, "# HELP netops_case_priority_eval_fact_read_failures_total Fact reads for case priority that failed; their questions stay open.\n"+
 		"# TYPE netops_case_priority_eval_fact_read_failures_total counter\n"+
 		"netops_case_priority_eval_fact_read_failures_total{source=\"roles\"} %d\n"+
-		"netops_case_priority_eval_fact_read_failures_total{source=\"wan\"} %d\n", c.roles.failed(), c.wan.failed())
+		"netops_case_priority_eval_fact_read_failures_total{source=\"wan\"} %d\n"+
+		"netops_case_priority_eval_fact_read_failures_total{source=\"sessions\"} %d\n", c.roles.failed(), c.wan.failed(), c.sess.failed())
 	return err
 }
