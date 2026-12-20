@@ -231,6 +231,20 @@ func filterSQL(q Query) (string, []any, error) {
 		args = append(args, q.Before)
 		conds = append(conds, fmt.Sprintf("last_seen_at < $%d", len(args)))
 	}
+	if q.SourceType != "" {
+		args = append(args, q.SourceType)
+		conds = append(conds, fmt.Sprintf("source_type = $%d", len(args)))
+	}
+	if len(q.SourceIDs) > 0 {
+		if len(q.SourceIDs) > MaxSourceIDs {
+			return "", nil, fmt.Errorf("at most %d incident source ids", MaxSourceIDs)
+		}
+		args = append(args, q.SourceIDs)
+		conds = append(conds, fmt.Sprintf("source_id = ANY($%d)", len(args)))
+	}
+	if q.Active {
+		conds = append(conds, fmt.Sprintf("status NOT IN ('%s', '%s')", StatusResolved, StatusClosed))
+	}
 	if len(conds) == 0 {
 		return "", args, nil
 	}
