@@ -177,8 +177,16 @@ shows or sends them yet.
 - **Not read yet:** whether a port is an uplink, a second device doing the same
   job, a second witness, how many sites … Each stays an open question, so the
   reason names what is not known.
-  Alert-born incidents (`DeviceUnreachable`, `SiteCollectionLost`) are not
-  listed yet.
+- **Alert-born incidents** (Postgres backend only, where incidents live): every
+  active incident that `DeviceUnreachable` or `SiteCollectionLost` opened is
+  assessed too (incidents are listed across tenants in pages of 500, at most 500
+  per tick; facts are read in the incident's own tenant scope). A device
+  incident gets its device's role facts and is **recovered** only when a polling
+  collector reads the device answering now (`collector_target_up`, netconf
+  excluded) — an alert that stopped firing is not evidence. A site incident has
+  no facts yet: whether a second source sees the site, or the collector still
+  reaches other sites, stays open. If the case or the incident listing fails,
+  the other is still assessed (`netops_case_priority_eval_source_failures_total`).
 - `casepriority.RulesRev` is written with every level; a change to the rules
   must bump it (a test pins `rules.go` to the revision).
 

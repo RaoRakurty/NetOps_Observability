@@ -93,3 +93,25 @@ func TestSourceTypeVocabularyIsClosedAndExcludesCorrelation(t *testing.T) {
 		}
 	}
 }
+
+// The priority evaluator's listing: active alert-born incidents of named rules.
+func TestIncidentSourceAndActiveFilters(t *testing.T) {
+	where, args, err := filterSQL(Query{SourceType: "alert", SourceIDs: []string{"DeviceUnreachable", "SiteCollectionLost"}, Active: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"source_type = $1", "source_id = ANY($2)", "status NOT IN ('resolved', 'closed')"} {
+		if !strings.Contains(where, want) {
+			t.Errorf("WHERE %q lacks %q", where, want)
+		}
+	}
+	if len(args) != 2 || fmt.Sprint(args[0]) != "alert" {
+		t.Fatalf("args %v", args)
+	}
+	if _, _, err := filterSQL(Query{SourceIDs: make([]string, MaxSourceIDs+1)}); err == nil {
+		t.Error("an unbounded source id list was accepted")
+	}
+	if where, _, _ := filterSQL(Query{}); where != "" {
+		t.Errorf("no filter built %q", where)
+	}
+}

@@ -196,21 +196,26 @@ func attr(sig map[string]any, key string) string {
 // itself for a device, the part before the port for an interface
 // ("<device>:<port>"). Anything else names no device.
 func deviceAndTime(sig map[string]any) (string, time.Time, bool) {
-	id := strings.TrimSpace(fmt.Sprintf("%v", sig["entity_id"]))
-	dev := ""
-	switch fmt.Sprintf("%v", sig["entity_type"]) {
-	case "device":
-		dev = id
-	case "interface":
-		if i := strings.Index(id, ":"); i > 0 {
-			dev = id[:i]
-		}
-	}
+	dev := deviceOf(sig)
 	if dev == "" {
 		return "", time.Time{}, false
 	}
 	at, ok := parseTS(fmt.Sprintf("%v", sig["ts"]))
 	return dev, at, ok
+}
+
+// deviceOf is deviceAndTime's device alone: a role does not depend on when.
+func deviceOf(sig map[string]any) string {
+	id := strings.TrimSpace(fmt.Sprintf("%v", sig["entity_id"]))
+	switch fmt.Sprintf("%v", sig["entity_type"]) {
+	case "device":
+		return id
+	case "interface":
+		if i := strings.Index(id, ":"); i > 0 {
+			return id[:i]
+		}
+	}
+	return ""
 }
 
 func parseTS(s string) (time.Time, bool) {
@@ -232,8 +237,8 @@ func roleFacts(sigs []map[string]any, roles map[string]DeviceRole) (string, case
 	}
 	device := ""
 	for _, sig := range sigs {
-		d, _, ok := deviceAndTime(sig)
-		if !ok || (device != "" && !strings.EqualFold(d, device)) {
+		d := deviceOf(sig)
+		if d == "" || (device != "" && !strings.EqualFold(d, device)) {
 			return "", nil
 		}
 		device = d

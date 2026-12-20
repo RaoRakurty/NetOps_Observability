@@ -175,6 +175,11 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
   open (`fact_read_failures_total{source="sessions"}`). Unknown never becomes "no".
 - Tests: unit (peer named/unnamed, own session back, other device, two devices, IPsec, tunnel entity, counts, level
   moves), root scope + partial-read refusal (mutation-checked).
+- Alert-born incidents: `priorityeval.Incidents` assesses active `DeviceUnreachable` / `SiteCollectionLost`
+  incidents (incident.Query gains SourceType, SourceIDs, Active; paged past ClampLimit's 500). Device role facts;
+  recovered only when `collector_target_up` reads the device answering now. `priorityeval.Sources` combines cases and
+  incidents; one failing listing no longer stops the other (`source_failures_total`). roleFacts no longer needs a
+  timestamp. Tests: unit, root listing/scope, Postgres filter (ANY of text[], RLS).
 
 #### Incident priority: the evaluator (RCA v3 R4, tracker 551 step 3, part 1)
 

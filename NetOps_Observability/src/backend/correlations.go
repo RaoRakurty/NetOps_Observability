@@ -1485,6 +1485,64 @@ func (s *server) priorityCaseReads() priorityeval.CaseReads {
 // a WAN device (ConnectedToWAN) is not itself a WAN link and is left out. Either
 // read failing fails the whole list: a partial list could make "no other path"
 // look true.
+// priorityIncidentReads are the platform reads behind alert-born incident
+// priority. The listing names incidents across tenants (cross scope, like the
+// case listing); every fact is then read in the incident's own tenant scope.
+func (s *server) priorityIncidentReads() priorityeval.IncidentReads {
+	return priorityeval.IncidentReads{
+		Active:    s.priorityActiveIncidents,
+		Answering: s.priorityAnswering,
+		Roles:     s.priorityRoles,
+	}
+}
+
+// priorityActiveIncidents pages through the active incidents the named alert
+// rules opened (incident.ClampLimit caps a page at 500), up to limit+1.
+func (s *server) priorityActiveIncidents(ctx context.Context, rules []string, limit int) ([]priorityeval.AlertIncident, error) {
+	if s.incidents == nil {
+		return nil, nil
+	}
+	const page = 500
+	var out []priorityeval.AlertIncident
+	for offset := 0; len(out) <= limit; offset += page {
+		rows, err := s.incidents.List(ctx, "", true, IncidentQuery{SourceType: "alert", SourceIDs: rules, Active: true, Limit: page, Offset: offset})
+		if err != nil {
+			return nil, err
+		}
+		for _, r := range rows {
+			out = append(out, priorityeval.AlertIncident{Tenant: r.TenantID, ID: r.ID, Rule: r.SourceID,
+				Device: r.DeviceID, Title: r.Title, Updated: r.UpdatedAt})
+		}
+		if len(rows) < page {
+			break
+		}
+	}
+	return out, nil
+}
+
+// priorityAnsweringQuery: does each device answer a polling collector now
+// (netconf is a capability probe, not reachability — as DeviceUnreachable).
+const priorityAnsweringQuery = `max by (device) (last_over_time(collector_target_up{collector!="netconf"}[2m]))`
+
+// priorityAnswering reads which of the tenant's devices answer now, in the
+// tenant's own metric scope.
+func (s *server) priorityAnswering(ctx context.Context, tenant string) (map[string]bool, error) {
+	if s.discovery == nil {
+		return nil, nil
+	}
+	samples, err := s.vmInstantScoped(ctx, priorityAnsweringQuery, s.metricsScopeFiltersFor(priorityFactClaims(tenant)))
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]bool{}
+	for _, sm := range samples {
+		if dev := strings.ToLower(strings.TrimSpace(sm.Labels["device"])); dev != "" {
+			out[dev] = sm.Value == 1
+		}
+	}
+	return out, nil
+}
+
 // prioritySessionQueries are the session reads, each over the last 15 minutes:
 // every BGP session (any VRF; a peer seen in two keeps its best state), and the
 // SD-WAN BFD and OMP peer counts by state.
