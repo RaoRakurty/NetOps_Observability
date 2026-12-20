@@ -179,6 +179,15 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
   object unchanged with vs without the cap, downgrade-only), `rca_path_attribution_cap_test.go`;
   mutation-checked.
 
+- fix(rca): RCA v3 R2a — service restoration only on service evidence.
+  `RecoveryAssessment.ServiceVerified()` (incident recovered AND service-scope
+  evidence took part); `times.service_verified`; without it the recovery basis,
+  decision reason, phase (`recovery`, not `service_recovery`), the restoration
+  milestone label, the NOC row and the UI timeline say "service not verified".
+  The `closed_while_monitoring_active` gate now applies to closed incidents only:
+  a recovered case inside its window was marked draft (engine closes at 15 min,
+  window runs 30). Owner-reviewed snapshots gain only `service_verified: false`.
+
 - fix(rca): the repeat-offender count (owner D3) reads only the case owner's
   history — `RecurrenceQuery(tenant)` adds `tenant_id = <the object's own>`; a
   platform operator's cross scope had summed every tenant's identical cause on
