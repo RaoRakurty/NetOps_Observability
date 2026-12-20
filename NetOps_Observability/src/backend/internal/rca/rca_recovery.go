@@ -12,8 +12,12 @@ package rca
 //                     established, device healthy). Proves THAT resource
 //                     recovered, nothing above it.
 //   service scope   — end-to-end evidence (customer-path probes/synthetics,
-//                     real-traffic and app/LB health). Proves the service
-//                     experience recovered.
+//                     app/LB health). Proves the service experience recovered.
+//   traffic scope   — real-traffic volume (passive flow). Its return to the
+//                     pre-incident level is an INDICATOR (P1.5): it must recover
+//                     for the incident to recover, but it never verifies the
+//                     service — volume is not success, and the interface may
+//                     carry other services (RCA v3 R2d).
 //
 // A lower-level recovery must never recover a higher scope: an IPsec tunnel
 // coming up at 17:44 while end-to-end checks fail until 17:51 is component
@@ -36,10 +40,17 @@ import (
 
 // rcaEvidenceScope classifies one signal into the recovery scope it can speak
 // for. Generic: driven by modality/kind families, never by signature or case.
+//
+// A debug, self or lab probe (isDebugProbe) does not test the customer's path,
+// so it speaks for its own target only: component scope. Real-traffic volume is
+// the traffic scope — an indicator, never an end-to-end check (RCA v3 R2d).
 func rcaEvidenceScope(sig map[string]any) string {
 	kind := fmt.Sprintf("%v", sig["kind"])
 	lane := fmt.Sprintf("%v", sig["modality_class"])
 	if lane == "active_probe" || strings.HasPrefix(kind, "synthetic_") || strings.HasPrefix(kind, "probe_") {
+		if isDebugProbe(sig) {
+			return "component"
+		}
 		return "service"
 	}
 	switch kind {
@@ -47,7 +58,7 @@ func rcaEvidenceScope(sig map[string]any) string {
 		return "service"
 	}
 	if lane == "passive_flow" {
-		return "service" // real-traffic behaviour is a service-level observation
+		return "traffic"
 	}
 	return "component"
 }
@@ -67,6 +78,10 @@ type RecoveryScopeState struct {
 type RecoveryAssessment struct {
 	Component RecoveryScopeState `json:"component"`
 	Service   RecoveryScopeState `json:"service"`
+	// Traffic: real-traffic volume back at its pre-incident level — an
+	// indicator that takes part in the incident gate but never verifies the
+	// service (RCA v3 R2d).
+	Traffic RecoveryScopeState `json:"traffic"`
 
 	// Confirmed: the whole incident's recovery gate passed — recovery evidence
 	// exists at/after the last qualifying anomaly in EVERY participating scope.
@@ -82,14 +97,18 @@ type RecoveryAssessment struct {
 	lastAnomaly          time.Time
 	lastComponentAnomaly time.Time
 	lastServiceAnomaly   time.Time
+	lastTrafficAnomaly   time.Time
+	trafficAt            time.Time
 	componentPresent     bool
 	servicePresent       bool
+	trafficPresent       bool
+	trafficLabels        string
 	recoveryCount        int
 }
 
-// ServiceVerified: the incident recovered AND an end-to-end check (probe,
-// synthetic test, application or flow evidence) took part and was itself seen
-// to recover. A component clear says the component is back; it does not say the
+// ServiceVerified: the incident recovered AND an end-to-end check (customer-path
+// probe, synthetic test or application check) took part and was itself seen to
+// recover. Traffic volume returning is an indicator and never verifies it (R2d). A component clear says the component is back; it does not say the
 // service works, so with no service-scope evidence in the incident the service is
 // NOT verified — it is never "restored" by default (RCA v3 R2).
 //
@@ -102,7 +121,38 @@ func (ra RecoveryAssessment) ServiceVerified() bool {
 
 // serviceNotVerifiedNote is the sentence every surface uses when the faults
 // recovered but no end-to-end check covered the incident.
-const serviceNotVerifiedNote = "No end-to-end evidence (probe, synthetic test, application check or traffic flows) covered this incident, so service restoration was not verified."
+const serviceNotVerifiedNote = "No end-to-end evidence (probe, synthetic test or application check) covered this incident, so service restoration was not verified."
+
+// serviceNotVerified is serviceNotVerifiedNote, preceded — when real traffic took
+// part and came back — by what the traffic showed and what it does not prove.
+func (ra RecoveryAssessment) serviceNotVerified() string {
+	if ra.Traffic.State != "explicitly_confirmed" {
+		return serviceNotVerifiedNote
+	}
+	return fmt.Sprintf("Traffic on %s returned to its pre-incident level at %s; traffic volume is an indicator, not an end-to-end check. %s",
+		orDefault(ra.trafficLabels, "the affected interfaces"), FmtUTC(ra.trafficAt), serviceNotVerifiedNote)
+}
+
+// serviceNotVerifiedText is "" when the service was verified, else the sentence.
+func serviceNotVerifiedText(ra RecoveryAssessment) string {
+	if ra.ServiceVerified() {
+		return ""
+	}
+	return ra.serviceNotVerified()
+}
+
+// residualScope names what kept failing after the component recovered: the
+// service checks, the traffic, or the component itself (§3.8 — never speak of
+// end-to-end checks that did not take part).
+func (ra RecoveryAssessment) residualScope() string {
+	switch {
+	case ra.servicePresent:
+		return "service"
+	case ra.trafficPresent && ra.lastTrafficAnomaly.After(ra.componentAt):
+		return "traffic"
+	}
+	return "component"
+}
 
 // ---- which recovery answers which fault ------------------------------------------
 
@@ -159,6 +209,11 @@ func (f rcaFault) answeredBy(rec map[string]any) bool {
 		return false
 	}
 	kind := asString(rec["kind"])
+	// Only traffic says traffic came back: a link clear on the same interface is
+	// the link's recovery, not the volume's return (RCA v3 R2d).
+	if f.scope == "traffic" && rcaEvidenceScope(rec) != "traffic" {
+		return false
+	}
 	if f.family != "" {
 		return rcaStateFamily(kind) == f.family
 	}
@@ -271,8 +326,11 @@ func rcaMatchRecoveries(faults []*rcaFault, recoveries []map[string]any) []map[s
 // rcaScopeRecovery is the state of one scope from the faults in it.
 func rcaScopeRecovery(faults []*rcaFault, scope string) (st RecoveryScopeState, at time.Time) {
 	noun, none := scope, "No component recovery evidence was captured."
-	if scope == "service" {
+	switch scope {
+	case "service":
 		none = "No service-level recovery evidence was captured."
+	case "traffic":
+		none = "Traffic volume was not seen to return to its pre-incident level."
 	}
 	var all, back, refailed, tied, open []*rcaFault
 	var lastFail time.Time
@@ -357,12 +415,18 @@ func ReconcileRecovery(anomalous, recoveries []map[string]any) RecoveryAssessmen
 		if t.After(ra.lastAnomaly) {
 			ra.lastAnomaly = t
 		}
-		if rcaEvidenceScope(sig) == "service" {
+		switch rcaEvidenceScope(sig) {
+		case "service":
 			ra.servicePresent = true
 			if t.After(ra.lastServiceAnomaly) {
 				ra.lastServiceAnomaly = t
 			}
-		} else {
+		case "traffic":
+			ra.trafficPresent = true
+			if t.After(ra.lastTrafficAnomaly) {
+				ra.lastTrafficAnomaly = t
+			}
+		default:
 			ra.componentPresent = true
 			if t.After(ra.lastComponentAnomaly) {
 				ra.lastComponentAnomaly = t
@@ -394,6 +458,26 @@ func ReconcileRecovery(anomalous, recoveries []map[string]any) RecoveryAssessmen
 				FmtUTC(ra.componentAt), FmtUTC(ra.lastServiceAnomaly))}
 	}
 
+	ra.Traffic, ra.trafficAt = rcaScopeRecovery(faults, "traffic")
+	switch {
+	case !ra.trafficPresent:
+		ra.Traffic = RecoveryScopeState{State: "not_applicable",
+			Basis: "No real-traffic evidence participated in this incident."}
+	case ra.Traffic.State == "explicitly_confirmed":
+		ra.Traffic.Basis = fmt.Sprintf("Traffic volume returned to its pre-incident level at %s. This is an indicator, not an end-to-end check.", FmtUTC(ra.trafficAt))
+	case ra.trafficAt.IsZero() && !ra.componentAt.IsZero() && ra.lastTrafficAnomaly.After(ra.componentAt):
+		ra.Traffic = RecoveryScopeState{State: "failed_validation",
+			Basis: fmt.Sprintf("Component status recovered at %s, but traffic stayed away from its pre-incident level through %s. Recovery is not confirmed.",
+				FmtUTC(ra.componentAt), FmtUTC(ra.lastTrafficAnomaly))}
+	}
+	var trafficFaults []*rcaFault
+	for _, f := range faults {
+		if f.scope == "traffic" {
+			trafficFaults = append(trafficFaults, f)
+		}
+	}
+	ra.trafficLabels = rcaFaultLabels(trafficFaults)
+
 	// residual degradation: any qualifying anomaly after the component recovery.
 	ra.ResidualAfterComponent = !ra.componentAt.IsZero() && ra.lastAnomaly.After(ra.componentAt)
 
@@ -403,10 +487,16 @@ func ReconcileRecovery(anomalous, recoveries []map[string]any) RecoveryAssessmen
 	if ra.serviceAt.After(last) {
 		last = ra.serviceAt
 	}
+	if ra.trafficAt.After(last) {
+		last = ra.trafficAt
+	}
 	serviceOK := !ra.servicePresent || ra.Service.State == "explicitly_confirmed"
+	// Traffic must come back for the incident to recover, but it never stands
+	// in for a component's own recovery the way an end-to-end check does.
+	trafficOK := !ra.trafficPresent || ra.Traffic.State == "explicitly_confirmed"
 	componentOK := !ra.componentPresent || ra.Component.State == "explicitly_confirmed" ||
-		(ra.servicePresent && ra.Service.State == "explicitly_confirmed" && !ra.lastComponentAnomaly.After(last))
-	if !last.IsZero() && !ra.lastAnomaly.After(last) && serviceOK && componentOK {
+		(ra.servicePresent && ra.Service.State == "explicitly_confirmed" && !ra.lastComponentAnomaly.After(ra.serviceAt))
+	if !last.IsZero() && !ra.lastAnomaly.After(last) && serviceOK && trafficOK && componentOK {
 		ra.Confirmed = true
 		ra.At = last
 	}
@@ -456,7 +546,11 @@ func BuildIncidentPhases(firstObs time.Time, ra RecoveryAssessment, monitoringUn
 	if ra.ResidualAfterComponent {
 		summary := fmt.Sprintf("Component status recovered at %s, but end-to-end evidence continued failing through %s — the incident entered residual degradation rather than full recovery.",
 			FmtUTC(ra.componentAt), FmtUTC(ra.lastAnomaly))
-		if !ra.servicePresent {
+		switch ra.residualScope() {
+		case "traffic":
+			summary = fmt.Sprintf("Component status recovered at %s, but traffic stayed away from its pre-incident level through %s — the incident entered residual degradation rather than full recovery.",
+				FmtUTC(ra.componentAt), FmtUTC(ra.lastAnomaly))
+		case "component":
 			// RCA v2 §3.8: with no service-scope (end-to-end) evidence in the
 			// incident, the residual is about the component — never "end-to-end".
 			summary = fmt.Sprintf("A recovery was observed on the component at %s, but anomalies on the same component continued through %s — it did not stay recovered.",
@@ -474,7 +568,7 @@ func BuildIncidentPhases(firstObs time.Time, ra RecoveryAssessment, monitoringUn
 		}
 		if !ra.ServiceVerified() {
 			recovery.Type = "recovery"
-			recovery.Summary = "Every failed component was seen to recover after its last anomaly. " + serviceNotVerifiedNote
+			recovery.Summary = "Every failed component was seen to recover after its last anomaly. " + ra.serviceNotVerified()
 		}
 		phases = append(phases, recovery)
 		if monitoringUntil != "" {

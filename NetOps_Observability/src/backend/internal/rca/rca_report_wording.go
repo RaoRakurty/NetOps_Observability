@@ -1025,10 +1025,11 @@ func buildEvidenceSummary(anomalous []map[string]any, laneAnomalous map[string]i
 // customer impact is confirmed. Escalation triggers on measured impact, or on a
 // confirmed fault whose recorded confirming pair is not refuted (measuredPair:
 // no security rule or controller statement in the pair).
-// serviceVerified: the recovery includes an end-to-end check that itself
-// recovered (RecoveryAssessment.ServiceVerified); without it "has recovered"
-// is said of the faults, never of the service.
-func buildDecision(analysis, incident, recoveryState, impact, monitoring string, generatedAt string, pol ticketing.IncidentPolicy, configured bool, monitorWindow time.Duration, measuredPair, serviceVerified bool) rcaDecision {
+// serviceNotVerified: "" when the recovery includes an end-to-end check that
+// itself recovered (RecoveryAssessment.ServiceVerified); otherwise the sentence
+// saying why it is not verified — "has recovered" is then said of the faults,
+// never of the service.
+func buildDecision(analysis, incident, recoveryState, impact, monitoring string, generatedAt string, pol ticketing.IncidentPolicy, configured bool, monitorWindow time.Duration, measuredPair bool, serviceNotVerified string) rcaDecision {
 	polName := pol.Name
 	if !configured {
 		polName = pol.Name + " (platform default — no tenant policy configured)"
@@ -1066,8 +1067,8 @@ func buildDecision(analysis, incident, recoveryState, impact, monitoring string,
 		switch recoveryState {
 		case "explicitly_confirmed":
 			d.Reason = "The condition has recovered. The case is held in a monitoring window; it reopens on recurrence and closes clean otherwise."
-			if !serviceVerified {
-				d.Reason = "Every failed component has recovered. " + serviceNotVerifiedNote + " The case is held in a monitoring window; it reopens on recurrence and closes clean otherwise."
+			if serviceNotVerified != "" {
+				d.Reason = "Every failed component has recovered. " + serviceNotVerified + " The case is held in a monitoring window; it reopens on recurrence and closes clean otherwise."
 			}
 		case "not_applicable":
 			d.Reason = "This case was merged into another; lifecycle and monitoring continue on the surviving case."
@@ -1579,6 +1580,12 @@ func buildManagementSummary(problemNoun string, scope rcaReportScope, times rcaR
 		if incident == "active" && times.DurationBasis == "elapsed_still_active" && times.DurationMS > 0 {
 			addP(fmt.Sprintf("The condition is ongoing (%s elapsed).", FmtDur(time.Duration(times.DurationMS)*time.Millisecond)))
 		}
+	case ra.ResidualAfterComponent && times.ComponentRecoveredAt != "" && !times.RecoveredCaptured && ra.residualScope() == "traffic":
+		addP(fmt.Sprintf("A component recovered at %s, but traffic stayed away from its pre-incident level through %s — the incident entered residual degradation rather than full recovery, and recovery is not confirmed.",
+			times.ComponentRecoveredAt, orDefault(times.LastAnomalous, "the end of the window")))
+		if incident == "active" && times.DurationBasis == "elapsed_still_active" && times.DurationMS > 0 {
+			addP(fmt.Sprintf("The condition is ongoing (%s elapsed).", FmtDur(time.Duration(times.DurationMS)*time.Millisecond)))
+		}
 	case ra.ResidualAfterComponent && times.ComponentRecoveredAt != "" && !times.RecoveredCaptured && ra.servicePresent:
 		addP(fmt.Sprintf("A component recovered at %s, but end-to-end service checks continued failing through %s — the incident entered residual degradation rather than full recovery, and service recovery is not confirmed.",
 			times.ComponentRecoveredAt, orDefault(times.LastAnomalous, "the end of the window")))
@@ -1712,7 +1719,18 @@ func buildNocQuickRead(incident, recovery, analysis, impact, impactSyn, impactRU
 			v += " at " + ra.Service.At
 		}
 		kv = append(kv, rcaKV{K: "Service recovery", V: v})
-	} else if ra.Confirmed {
+	}
+	if ra.Traffic.State != "not_applicable" {
+		v := strings.ReplaceAll(ra.Traffic.State, "_", " ")
+		if ra.Traffic.State == "explicitly_confirmed" {
+			v = "back to its pre-incident level"
+		}
+		if ra.Traffic.At != "" {
+			v += " at " + ra.Traffic.At
+		}
+		kv = append(kv, rcaKV{K: "Traffic", V: v + " (indicator)"})
+	}
+	if ra.Service.State == "not_applicable" && ra.Confirmed {
 		// The faults recovered and no end-to-end check took part: the NOC
 		// must not read silence about the service as restoration (RCA v3 R2).
 		kv = append(kv, rcaKV{K: "Service recovery", V: "not verified (no end-to-end check)"})
