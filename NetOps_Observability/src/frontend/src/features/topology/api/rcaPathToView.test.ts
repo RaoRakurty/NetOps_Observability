@@ -75,6 +75,27 @@ describe("rcaPathToView", () => {
     expect(src.health).toBe("ok");
   });
 
+  it("the probe vantage is neutral, never a green observed hop (RCA v3 R6)", () => {
+    const rpv = baseView();
+    rpv.path.nodes[0] = { id: "n-src", type: "observer", kind: "vantage", label: "vantage-x", role: "vantage" };
+    const src = rcaPathToView(rpv).nodes.find((n) => n.id === "n-src")!;
+    expect(src.health).not.toBe("ok");
+    expect(src.rca_status).toBeUndefined();
+  });
+
+  it("an untested (unknown) edge is never drawn up/observed; a measured-bad whole path is degraded", () => {
+    const rpv = baseView();
+    rpv.path.edges = [
+      { id: "a~b", source: "n-rtr", target: "n-dst", type: "path_segment", state: "unknown" },
+      { id: "s~d", source: "n-src", target: "n-dst", type: "path_segment", state: "degraded" },
+    ];
+    const v = rcaPathToView(rpv);
+    const untested = v.edges.find((e) => e.id === "a~b")!;
+    expect(untested.status).toBe("unknown");
+    expect(untested.rca_status).not.toBe("observed");
+    expect(v.edges.find((e) => e.id === "s~d")!.status).toBe("degraded");
+  });
+
   it("does NOT fabricate a verdict marker for a fault/affected role without a status", () => {
     const rpv = baseView();
     rpv.path.nodes[1] = { id: "n-rtr", type: "device", kind: "router", label: "Edge", role: "fault" }; // no status
