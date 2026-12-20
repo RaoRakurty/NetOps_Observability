@@ -226,17 +226,26 @@ link stored, ticket_status in API, UI card).
 
 Make targets: `test-ticketing-unit · -integration · -e2e · test-servicenow-mock`.
 
-## When a root cause closes (owner decision O11, 2026-12-01)
+## When a root cause closes (O11 2026-12-01, amended by governance policy 1, 2026-12-20)
 
-Owner, verbatim: "approved all of them" — **notify everywhere, auto-resolve only
-pages.** This replaces the MVP non-goal "no auto-close by default".
+O11 (2026-12-01): notify everywhere, auto-resolve only pages. **Policy 1
+(owner, 2026-12-20) removes the page resolve:** never auto-resolve a PagerDuty
+incident because anomalous events stopped — silence, telemetry gaps, event
+expiry and correlation-window expiry are not recovery. An object closes on
+quiesce OR on cap eviction; neither proves anything recovered.
 
 | Destination | Close action (outbox `action`) | Ticket state at the destination |
 |---|---|---|
-| ServiceNow | ONE work note (`close_note`): "Root cause cleared at <time>; Correlix evidence: <link>" | unchanged — a person resolves it with a resolution code |
+| ServiceNow | ONE work note (`close_note`): "No longer observed: Correlix closed this case at <time> because its evidence went quiet. Recovery was not verified, so this is not a resolution; Correlix evidence: <link>" | unchanged — a person resolves it with a resolution code |
 | Jira | ONE comment (`close_note`), same text | unchanged — never transitioned to Done |
-| PagerDuty | `resolve`, same dedup key as the trigger | resolved |
-| Slack, Teams | ONE "Cleared" follow-up (`close_note`, `ClearedPoster`) naming the Problem ID + evidence link; incoming webhooks cannot thread, so it is a follow-up, never a new alert | n/a |
+| PagerDuty | nothing (`CloseReasonRecoveryNotVerified`, counted) | stays open |
+| Slack, Teams | ONE "No longer observed" follow-up (`close_note`, `ClearedPoster`, warning accent) naming the Problem ID + evidence link; never a new alert | n/a |
+
+**Resolve gate (worker).** A `resolve` outbox item is delivered only when its
+payload carries `resolution_basis` = `recovery_validated` (the resolution gate,
+next PR) or `operator` (an authorised manual resolve). Anything else — including
+every system resolve queued by the pre-policy close sweep — is audited
+`refused_recovery_not_verified` and never retried. Default-closed.
 
 Mechanics (`internal/ticketing/close.go`, driven from `ticketing_sweeper.go`):
 
@@ -258,7 +267,7 @@ Mechanics (`internal/ticketing/close.go`, driven from `ticketing_sweeper.go`):
 - **No resolve → re-create cycle.** `DecideSweepAction` never creates or updates
   for a `closed`/`merged` object; the worker no-ops a stale create/update on a
   `cleared` link. Proven by `TestCloseNoteNeverStartsAResolveRecreateCycle`.
-- Metrics: `netops_ticketing_close_{actions_enqueued,already_tried,tenant_mismatch,failures}_total`.
+- Metrics: `netops_ticketing_close_{actions_enqueued,already_tried,recovery_not_verified,tenant_mismatch,failures}_total`.
 
 ## Non-goals (MVP)
 

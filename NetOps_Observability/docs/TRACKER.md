@@ -74,14 +74,11 @@ ignores them.
   Sensitive or Restricted. Blocks the client-history Iris tools (deliberately
   unregistered until decided).
 
-- **O11 · RCA tickets — should Correlix resolve or note a ticket when its root
-  cause closes?** Today it never does: only create/update are ever enqueued
-  (`internal/ticketing/worker.go` EnqueueCreate/EnqueueUpdate; the sweeper),
-  and `docs/design/rca-ticketing.md` lists auto-close as a non-goal. The page,
-  Iris and the docs now say so plainly (2026-11-30, #455). Options: (a) keep
-  as is — the operator resolves in the ITSM; (b) add a final work note on
-  close; (c) resolve on close (PagerDuty resolve already exists in the adapter).
-  Engineering for (b)/(c) is row 498.
+- **O11 · decided** (2026-12-01 notify everywhere; page resolve removed by owner
+  governance policy 1, 2026-12-20). Remaining engineering: the resolution gate
+  (resolve only on validated recovery), an audited manual resolve, and holding
+  threshold-alert page resolves while a series is absent —
+  `lab-state/plan-2026-12-20-rca-governance.md` P1-2…P1-5.
 - **O12 · Iris names — one approval rule.** A name typed on Administration →
   Iris → Knowledge saves at once with `infrastructure:write`
   (`ai_handlers.go` ~1118/1159), while a name proposed by the learning loop

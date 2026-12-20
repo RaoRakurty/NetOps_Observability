@@ -754,7 +754,7 @@ export const TICKET_STATE_LABEL: Record<string, string> = {
   pending: "Creation queued",
   open: "Open",
   updated: "Updated",
-  cleared: "Cause cleared",
+  cleared: "No longer observed", // the close note went out; recovery not verified (policy 1)
   resolved: "Resolved",
   closed: "Closed",
   failed: "Failed",

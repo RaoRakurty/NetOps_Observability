@@ -167,6 +167,19 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### 2026-12
 
+- **fix(ticketing): a closed object never resolves a page; the close note says
+  "no longer observed", never "cleared" (owner governance policy 1).**
+  `CloseActionFor("pagerduty")` is now `""`; `DecideCloseAction` returns
+  `CloseReasonRecoveryNotVerified` (counted:
+  `netops_ticketing_close_recovery_not_verified_total`). `CloseNote.Text` and the
+  Slack/Teams follow-ups say the case closed because its evidence went quiet and
+  recovery was not verified (Teams accent warning, not good). The worker delivers
+  a `resolve` only with payload `resolution_basis` = `recovery_validated` |
+  `operator`; anything else, including resolves queued before the upgrade, is
+  audited `refused_recovery_not_verified` and never retried. Tests:
+  close_silence_policy_test.go (quiesce and cap eviction never resolve; six basis
+  cases) + close_test.go updates; 12 mutants killed. Tracker O11 rewritten.
+
 - fix(rca): RCA v3 R2b — monitoring judged from evidence. `internal/rca/rca_monitoring.go`:
   `PlanMonitoring` (same recovery split as the report and `FaultStates`, now shared:
   `caseRecoveryEvidence`), `MonitoringPlan.RecurrenceQuery` (owner `tenant_id`,
