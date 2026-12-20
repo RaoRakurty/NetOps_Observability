@@ -111,7 +111,7 @@
   </tr><tr>
     <td><b>Synthetic checks</b></td>
     <td><span class="pill blue">Measured</span></td>
-    <td>1 of 1 synthetic check observations failed (directly measured). Validation scenario: the value describes the injected/validation condition, never production impact.</td>
+    <td>Configured synthetic checks measured more latency or some loss than usual; none failed outright. Results: 1 degraded result.</td>
   </tr><tr>
     <td><b>Real traffic (flow records)</b></td>
     <td><span class="pill gray">Not measured</span></td>
@@ -231,7 +231,7 @@
   <h2>What to do now</h2>
   <ol class="actions">
   <li><span class="pill red">P1</span> <b>Check the tunnel&#39;s IKE_SA on the VPN gateway</b> — owner: NOC<div class="note">Expected output: IKE/child-SA state, last DPD result, and rekey timestamps from the gateway</div></li>
-  <li><span class="pill red">P1</span> <b>Inspect the most recent failed check transaction</b> — owner: NOC<div class="note">Expected output: DNS result, resolved IP, TCP status, TLS status, HTTP status, response time, and the failure stage</div></li>
+  <li><span class="pill blue">P2</span> <b>Compare the degraded check results with their baseline and other vantages</b> — owner: NOC<div class="note">Expected output: loss and response time per vantage against the check&#39;s baseline, and the stage (DNS, TCP, TLS, HTTP) where the time is spent</div></li>
   <li><span class="pill blue">P2</span> <b>Compare real traffic, load-balancer target health and application errors during the incident window</b> — owner: NOC<div class="note">Expected output: request volume, completion rate, load-balancer target health, application error rate</div><div class="note">Escalate when: real-user impact, flow loss, or application errors corroborate the checks</div></li>
   <li><span class="pill blue">P2</span> <b>Run the same check from an independent vantage (only prober-lab has reported this)</b> — owner: NOC<div class="note">Expected output: the same target&#39;s result from a second vantage — fails there too (target side) or only here (local side)</div></li>
   
@@ -258,14 +258,14 @@
     <span class="k">Service recovery</span><span class="v">not observed</span>
     <span class="k">Analysis</span><span class="v">confirmed</span>
     <span class="k">Impact</span><span class="v">detected</span>
-    <span class="k">Synthetic impact</span><span class="v">confirmed</span>
+    <span class="k">Synthetic impact</span><span class="v">degraded</span>
     <span class="k">Real-user impact</span><span class="v">not observable</span>
     <span class="k">Ticket</span><span class="v">held</span>
     <span class="k">First observed</span><span class="v">2026-07-12 18:00:00 UTC</span>
     <span class="k">Last anomalous</span><span class="v">2026-07-12 18:01:00 UTC</span>
     <span class="k">Duration</span><span class="v">2h 00m (elapsed, still active)</span>
     <span class="k">Affected targets</span><span class="v">lab-svc</span>
-    <span class="k">Checks failing</span><span class="v">1 of 1 observations</span>
+    <span class="k">Check results</span><span class="v">1 degraded result</span>
     <span class="k">Reporting sources</span><span class="v">prober-lab</span>
     <span class="k">Failure symptoms</span><span class="v">Packet loss</span>
     <span class="k">Peak severity</span><span class="v">crit</span>
@@ -280,7 +280,7 @@
 
 <section>
   <h2>Quantified impact — every value with provenance</h2>
-  <p style="margin:4px 0 8px;font-weight:600">Synthetic-transaction impact confirmed: the configured checks failed from their vantages. Real-user impact is a separate axis (not observable) and is never derived from synthetic failures.</p>
+  <p style="margin:4px 0 8px;font-weight:600">Synthetic-transaction degradation measured: the configured checks measured more latency or some loss than usual; none failed outright. Real-user impact is a separate axis (not observable) and is never derived from synthetic results.</p>
   <table><thead><tr><th style="width:21%">Measure</th><th style="width:17%">Value</th><th style="width:13%">Basis</th><th>Source</th></tr></thead><tbody>
   <tr>
     <td><b>Affected applications</b></td>
@@ -323,10 +323,25 @@
     <td>—</td>
     <td>No identity or transaction mapping exists for this case; this value is not measured. It is never derived from synthetic failures, flow deltas or network events.</td>
   </tr><tr>
-    <td><b>Synthetic failure rate</b><div class="note">the configured synthetic checks that took part in this case</div></td>
-    <td><b>100%</b><div class="note">of 1 synthetic check observations in the window</div></td>
+    <td><b>Failed synthetic check results</b><div class="note">the configured synthetic checks that took part in this case</div></td>
+    <td><b>0 failed check results</b></td>
     <td>Measured<div class="note">confidence: High</div></td>
-    <td>active-probe observers (customer-path checks)<div class="note">coverage: the configured check targets and vantages only — a synthetic failure proves the configured transaction failed from that vantage, nothing more</div><div class="note">1 of 1 synthetic check observations failed (directly measured). Validation scenario: the value describes the injected/validation condition, never production impact.</div></td>
+    <td>active-probe observers (customer-path checks)<div class="note">coverage: the configured check targets and vantages only — a check result proves what that transaction did from that vantage, nothing more</div><div class="note">Measured more latency or some loss than usual: 1 check result. Counted, never a rate: only check anomalies are recorded, not every run. Validation scenario: the value describes the injected/validation condition, never production impact.</div></td>
+  </tr><tr>
+    <td><b>Synthetic HTTP errors</b></td>
+    <td><b>Not measured</b></td>
+    <td>—</td>
+    <td>Not measured — no evidence source for this measure took part in the case.</td>
+  </tr><tr>
+    <td><b>Synthetic peak packet loss</b></td>
+    <td><b>Not measured</b></td>
+    <td>—</td>
+    <td>Not measured — no evidence source for this measure took part in the case.</td>
+  </tr><tr>
+    <td><b>Synthetic response time vs baseline</b></td>
+    <td><b>Not measured</b></td>
+    <td>—</td>
+    <td>Not measured — no evidence source for this measure took part in the case.</td>
   </tr><tr>
     <td><b>Flow-volume change</b></td>
     <td><b>Not measured</b></td>
@@ -373,7 +388,7 @@
   
   <div class="kv" style="margin-top:6px">
     
-    <span class="k">Check observations</span><span class="v">1 failed of 1</span>
+    <span class="k">Check results</span><span class="v">1 degraded result</span>
     <span class="k">Reporting sources</span><span class="v">prober-lab</span>
     
     <span class="k">Failure stages / symptoms</span><span class="v">Packet loss</span>
