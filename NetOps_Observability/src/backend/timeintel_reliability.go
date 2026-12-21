@@ -203,6 +203,7 @@ SELECT toString(o.correlation_id) AS correlation_id,
 		// (no per-object ingest query here; detection latency is shown per
 		// incident) and no recovery whose end was only the case going quiet.
 		durs, inferredRecovery := timeintel.RollupDurations(metrics, facts.State)
+		family, unverified := timeintel.RecoveryFamilyOf(metrics)
 		driver, _ := timeintel.DeriveTimeLossDriver(lc, timeintel.DriverContext{EvidenceMissing: facts.EvidenceMissing, Owner: owner})
 
 		maint := false
@@ -220,15 +221,17 @@ SELECT toString(o.correlation_id) AS correlation_id,
 			// here is never claimed as measured or explained beyond that.
 			RecoveryReason: timeintel.ClassifyRecovery(facts.State, nil,
 				timeIntelReconcilePolicy().IsFinal(facts.WindowEnd, time.Now().UTC()), metrics),
-			ComponentMeasured: timeintel.ComponentMeasured(metrics),
-			TimeLossDriver:    driver,
-			Group:             group,
-			OccurredAt:        facts.WindowStart,
-			State:             asString(o["state"]),
-			IsChild:           strings.EqualFold(asString(o["state"]), "merged"),
-			Maintenance:       maint,
-			OwnerDomain:       ownerDomain,
-			Internal:          internal,
+			ComponentMeasured:  timeintel.ComponentMeasured(metrics),
+			RecoveryFamily:     family,
+			RecoveryUnverified: unverified,
+			TimeLossDriver:     driver,
+			Group:              group,
+			OccurredAt:         facts.WindowStart,
+			State:              asString(o["state"]),
+			IsChild:            strings.EqualFold(asString(o["state"]), "merged"),
+			Maintenance:        maint,
+			OwnerDomain:        ownerDomain,
+			Internal:           internal,
 		})
 	}
 	return out, nil

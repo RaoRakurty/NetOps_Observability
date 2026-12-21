@@ -26,18 +26,23 @@ type IncidentSummary struct {
 	// (coverage.go); ComponentMeasured: a component recovery time exists.
 	RecoveryReason    RecoveryReason
 	ComponentMeasured bool
-	TimeLossDriver    TimeLossDriver
-	Group             map[string]string // grouping keys: root_entity, seam_id, device, interface, app_path, provider, signature
-	Severity          string
-	OccurredAt        time.Time   // incident onset (window_start) — MTBF/MTTF spacing anchor
-	RecoveredAt       time.Time   // zero if not recovered
-	ClosedAt          time.Time   // zero if not closed
-	State             string      // open | closed | merged
-	IsChild           bool        // suppressed/merged duplicate → excluded from MTBF (spec test 9)
-	Maintenance       bool        // planned maintenance → separated from unplanned (spec test 10)
-	NonRepairable     bool        // asset is non-repairable → MTTF, not MTBF (spec test 11)
-	OwnerDomain       OwnerDomain // ISP/LAN/SD-WAN/Cloud/App/Internal Platform/Unknown
-	Internal          bool        // platform self-monitoring (excluded from customer-impacting default)
+	// RecoveryFamily: the family of the ttr_recovery duration (operator |
+	// external); RecoveryUnverified: a recovery time was dropped because its
+	// provenance is not a measurement (no actor, unverifiable import).
+	RecoveryFamily     string
+	RecoveryUnverified bool
+	TimeLossDriver     TimeLossDriver
+	Group              map[string]string // grouping keys: root_entity, seam_id, device, interface, app_path, provider, signature
+	Severity           string
+	OccurredAt         time.Time   // incident onset (window_start) — MTBF/MTTF spacing anchor
+	RecoveredAt        time.Time   // zero if not recovered
+	ClosedAt           time.Time   // zero if not closed
+	State              string      // open | closed | merged
+	IsChild            bool        // suppressed/merged duplicate → excluded from MTBF (spec test 9)
+	Maintenance        bool        // planned maintenance → separated from unplanned (spec test 10)
+	NonRepairable      bool        // asset is non-repairable → MTTF, not MTBF (spec test 11)
+	OwnerDomain        OwnerDomain // ISP/LAN/SD-WAN/Cloud/App/Internal Platform/Unknown
+	Internal           bool        // platform self-monitoring (excluded from customer-impacting default)
 }
 
 // MetricStat is the percentile summary for one phase across many incidents.
@@ -62,6 +67,13 @@ type ReliabilityRollup struct {
 	// RecoveryCoverage: how many cases the service restoration figure was
 	// measured on, and why the rest were not (governance policy 5).
 	RecoveryCoverage RecoveryCoverage `json:"recovery_coverage"`
+	// RecoveryByFamily keeps the three MTTRs apart (governance policy 5):
+	// telemetry = ttr_service; operator and external = ttr_recovery by the
+	// class of its end. Metrics["ttr_recovery"] is the operator family only.
+	RecoveryByFamily map[string]MetricStat `json:"recovery_by_family"`
+	// RecoveryUnverifiedExcluded counts recovery times left out because their
+	// provenance is not a measurement.
+	RecoveryUnverifiedExcluded int `json:"recovery_unverified_excluded"`
 }
 
 // nearestRankPercentile returns the value at percentile p (0..100) using the
@@ -109,10 +121,23 @@ func Rollup(incidents []IncidentSummary) ReliabilityRollup {
 
 	// Percentile stats per metric (only incidents that completed that phase).
 	perMetric := map[MetricName][]int64{}
+	perFamily := map[string][]int64{}
 	driverVotes := map[TimeLossDriver]int{}
 	for _, in := range incidents {
 		for name, dur := range in.Durations {
+			switch {
+			case name == MetricTTRService:
+				perFamily[FamilyTelemetry] = append(perFamily[FamilyTelemetry], dur)
+			case name == MetricTTRRecovery && in.RecoveryFamily == FamilyExternal:
+				perFamily[FamilyExternal] = append(perFamily[FamilyExternal], dur)
+				continue // never mixed into the operator figure
+			case name == MetricTTRRecovery:
+				perFamily[FamilyOperator] = append(perFamily[FamilyOperator], dur)
+			}
 			perMetric[name] = append(perMetric[name], dur)
+		}
+		if in.RecoveryUnverified {
+			r.RecoveryUnverifiedExcluded++
 		}
 		if in.InferredRecoveryExcluded {
 			r.InferredRecoveryExcluded++
@@ -125,6 +150,10 @@ func Rollup(incidents []IncidentSummary) ReliabilityRollup {
 		if xs := perMetric[name]; len(xs) > 0 {
 			r.Metrics[name] = statOf(xs)
 		}
+	}
+	r.RecoveryByFamily = map[string]MetricStat{}
+	for fam, xs := range perFamily {
+		r.RecoveryByFamily[fam] = statOf(xs)
 	}
 
 	// Top time-loss phase (most common driver across the window).
@@ -328,6 +357,9 @@ func RollupDurations(metrics []TimeMetric, state string) (durs map[MetricName]in
 			excluded = excluded || m.Name == MetricTTRRecovery
 			continue
 		}
+		if !mttrFamilyOK(m) {
+			continue // RecoveryOf reports it as unverified provenance
+		}
 		durs[m.Name] = m.DurationMs
 	}
 	if !excluded && engineClosed(state) {
@@ -336,6 +368,48 @@ func RollupDurations(metrics []TimeMetric, state string) (durs map[MetricName]in
 		excluded = !rec && !svc
 	}
 	return durs, excluded
+}
+
+// recoveryMetrics are the MTTR durations: each feeds exactly one family
+// (governance policy 5), and only from a measured end.
+var recoveryMetrics = map[MetricName]string{
+	MetricTTRService:   FamilyTelemetry,
+	MetricTTRComponent: FamilyTelemetry,
+	MetricTTRRecovery:  "", // operator or external, by its end's class
+}
+
+// mttrFamilyOK: a recovery duration counts only when its end's provenance
+// class is a measurement, and of the family the metric stands for. Every
+// other phase passes. A missing class fails closed (ti-2 always stamps one).
+func mttrFamilyOK(m TimeMetric) bool {
+	want, isRecovery := recoveryMetrics[m.Name]
+	if !isRecovery {
+		return true
+	}
+	fam := m.EndClass.Family()
+	if fam == "" {
+		return false
+	}
+	if want != "" {
+		return fam == want
+	}
+	return fam == FamilyOperator || fam == FamilyExternal
+}
+
+// RecoveryFamilyOf is the MTTR family of an incident's ttr_recovery end
+// ("" when it has none, or none that is a measurement), and whether a
+// complete recovery time was dropped for unverifiable provenance.
+func RecoveryFamilyOf(metrics []TimeMetric) (family string, unverified bool) {
+	for _, m := range metrics {
+		if m.Name != MetricTTRRecovery || !m.Complete || !measuredEnd(m) {
+			continue
+		}
+		if mttrFamilyOK(m) {
+			return m.EndClass.Family(), false
+		}
+		return "", true
+	}
+	return "", false
 }
 
 func measuredEnd(m TimeMetric) bool {

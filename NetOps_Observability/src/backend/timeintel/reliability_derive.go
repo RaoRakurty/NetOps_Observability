@@ -50,12 +50,15 @@ func SummariesFromSnapshots(rows []MetricRow, f Filters, includeInternal bool) [
 		// ingest query), and its recovery end is the inferred window close:
 		// RollupDurations drops both, with the reason.
 		durs, inferredRecovery := RollupDurations(row.Metrics, row.State)
+		family, unverified := RecoveryFamilyOf(row.Metrics)
 		out = append(out, IncidentSummary{
 			CorrelationID:            row.CorrelationID,
 			Durations:                durs,
 			InferredRecoveryExcluded: inferredRecovery,
 			RecoveryReason:           ReasonForSnapshot(row),
 			ComponentMeasured:        componentMeasured(row.Metrics),
+			RecoveryFamily:           family,
+			RecoveryUnverified:       unverified,
 			TimeLossDriver:           TimeLossDriver(row.Bottleneck),
 			Group:                    group,
 			OccurredAt:               row.OccurredAt,

@@ -11,7 +11,7 @@
 import { describe, it, expect } from "vitest";
 import {
   buildTimeMetricsSeries, dedupeSnapshots, medianMs, missingEventPhrase,
-  METRIC_TTD, METRIC_TTR_RECOVERY, PHASE_SERIES_LABEL,
+  METRIC_TTD, METRIC_TTR_RECOVERY, PHASE_SERIES_LABEL, countsAsMeasured, UNVERIFIED_RECOVERY,
 } from "./timeMetricsSeries";
 import type { IncidentTimeMetricRow, IncidentTimeMetric } from "../services/api";
 
@@ -26,6 +26,9 @@ function done(metric: string, ms: number): IncidentTimeMetric {
     started_at: "2026-06-24T00:00:00Z", ended_at: "2026-06-24T00:01:00Z",
     start_event_type: "impact_started", end_event_type: metric === METRIC_TTD ? "detected" : "recovered",
     confidence: 1, is_inferred: false,
+    // The class ti-2 stamps on a measured end of this phase's family.
+    end_class: metric === "ttr_service" || metric === "ttr_component" ? "telemetry_verified"
+      : metric === METRIC_TTR_RECOVERY ? "operator_confirmed" : "telemetry_verified",
     calculated_at: "2026-06-24T01:00:00Z", calculation_version: "v1",
   };
 }
@@ -120,7 +123,7 @@ describe("buildTimeMetricsSeries", () => {
     expect(mttr.points[1]).toBeNull();
     expect(mttr.complete[1]).toBe(0);
     expect(mttr.incomplete[1]).toBe(3);
-    expect(mttr.reasons[1]).toEqual({ event: "recovered", count: 2, text: "waiting on a service-recovery signal" });
+    expect(mttr.reasons[1]).toEqual({ event: "recovered", count: 2, text: "waiting on an operator or ITSM recovery time" });
     expect(mttr.topReason?.event).toBe("recovered");
     expect(r.incompleteIncidents).toBe(3);
     expect(r.blockers[0]).toMatchObject({ event: "recovered", count: 2 });
@@ -246,12 +249,39 @@ describe("buildTimeMetricsSeries", () => {
 
 describe("missingEventPhrase", () => {
   it("speaks the lifecycle events in the operator's words", () => {
-    expect(missingEventPhrase("recovered")).toBe("a service-recovery signal");
+    expect(missingEventPhrase("recovered")).toBe("an operator or ITSM recovery time");
     expect(missingEventPhrase("closed")).toBe("ticket closure");
     expect(missingEventPhrase("root_domain_identified")).toBe("root / seam isolation");
   });
   it("never prints a raw underscore key or an empty phrase", () => {
     expect(missingEventPhrase("some_future_event")).toBe("some future event");
     expect(missingEventPhrase("")).toBe("a lifecycle event that was never recorded");
+  });
+});
+
+describe("MTTR families (governance policy 5)", () => {
+  const at = "2026-06-24T00:00:00Z";
+  const m = (metric: string, ms: number, end_class: string): IncidentTimeMetric => ({ ...done(metric, ms), end_class });
+  it("charts a recovery only from an end of its own measured family", () => {
+    expect(countsAsMeasured(m("ttr_service", 1, "telemetry_verified"))).toBe(true);
+    expect(countsAsMeasured(m("ttr_service", 1, "operator_confirmed"))).toBe(false);
+    expect(countsAsMeasured(m("ttr_service", 1, "inferred"))).toBe(false);
+    expect(countsAsMeasured(m("ttr_recovery", 1, "operator_confirmed"))).toBe(true);
+    expect(countsAsMeasured(m("ttr_recovery", 1, "externally_measured"))).toBe(true);
+    expect(countsAsMeasured(m("ttr_recovery", 1, "telemetry_verified"))).toBe(false);
+    expect(countsAsMeasured(m("ttr_recovery", 1, "unknown"))).toBe(false);
+    expect(countsAsMeasured({ ...done("ttr_recovery", 1), end_class: undefined })).toBe(false);
+    expect(countsAsMeasured({ ...done("ttc", 1), end_class: undefined })).toBe(true); // not a recovery metric
+  });
+  it("an unverifiable recovery is a stated gap, never a point", () => {
+    const res = buildTimeMetricsSeries(opts([
+      row({ correlation_id: "a", occurred_at: at, metrics: [m("ttr_recovery", 600000, "unknown")] }),
+      row({ correlation_id: "b", occurred_at: at, metrics: [m("ttr_recovery", 120000, "operator_confirmed")] }),
+    ], { metrics: [METRIC_TTR_RECOVERY] }));
+    const s = res.series[0];
+    expect(s.points.filter((p) => p !== null)).toEqual([120000]);
+    expect(s.incompleteTotal).toBe(1);
+    expect(s.topReason?.event).toBe(UNVERIFIED_RECOVERY);
+    expect(s.topReason?.text).toBe("waiting on a recovery time from a verifiable source");
   });
 });

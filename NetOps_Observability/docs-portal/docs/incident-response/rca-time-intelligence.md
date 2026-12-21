@@ -102,11 +102,13 @@ main example: it is when the faults stopped being seen, and the real recovery
 came some unknown time later, or the telemetry simply stopped. Counting it would
 make the median recovery time the time a case stayed open.
 
-So the **Median recovery time** card counts only measured recoveries: a linked
-ticket, an operator-entered recovery or another observed recovery signal. When a
-window has none, the card reads **Not measured** and says how many cases only
-went quiet: closed cases with neither a measured recovery nor a service
-restoration.
+So the **Median operator-reported recovery time** card counts only recoveries an
+operator confirmed: entered with their name on the case, or recorded in the
+ITSM restoration field. A recovery time with no named operator or verifiable
+source is left out and counted. When a window has none, the card reads **Not
+measured** and says how many cases only went quiet (closed cases with neither a
+measured recovery nor a service restoration), or how many recovery times had no
+verifiable source.
 
 The fleet rollups carry `ttr_service` for a case once its recovery has been
 **reconciled and stored**. A closed case is queued as soon as the backfill sees
@@ -153,6 +155,19 @@ Every lifecycle time carries a provenance class (`provenance_class`):
 `administrative`, `inferred`, `estimated` or `unknown`. Only the first three
 feed an MTTR, each its own. A time without the evidence for a higher class gets
 the lower one.
+
+The rollup reports the three MTTRs apart, as `recovery_by_family`:
+
+| Family | Figure | Comes from |
+|---|---|---|
+| `telemetry` | Median service restoration time | `ttr_service`, measured by Correlix |
+| `operator` | Median operator-reported recovery time | `ttr_recovery` ending in an `operator_confirmed` time |
+| `external` | (API only) | `ttr_recovery` ending in an `externally_measured` time |
+
+`metrics.ttr_recovery` is the operator family alone. The trend chart draws
+service restoration and operator-reported recovery as separate lines, and a
+recovery time without a verifiable source is a stated gap ("waiting on a
+recovery time from a verifiable source"), never a point.
 
 ### The current bottleneck
 

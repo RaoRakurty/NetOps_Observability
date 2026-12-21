@@ -22,7 +22,7 @@ import {
   fmtDur, delayLabel, recommendedAction, offenderDisplay, DOMAIN_TONE,
   deriveCoverage, recoveryReadiness, COVERAGE_LABEL, COVERAGE_TONE, type CoverageState,
 } from "./reliabilityMeta";
-import { buildTimeMetricsSeries, METRIC_TTD, METRIC_TTR_RECOVERY } from "./timeMetricsSeries";
+import { buildTimeMetricsSeries, METRIC_TTD, METRIC_TTR_RECOVERY, METRIC_TTR_SERVICE } from "./timeMetricsSeries";
 
 import { PageHeader } from "../components/kit";
 import { coverageLine } from "./recoveryCoverage";
@@ -41,7 +41,7 @@ function bucketFor(sinceSeconds: number): number {
 // default is 500 and anything outside 1..cap is refused, so the ask is explicit.
 const TIME_METRIC_LIMIT = 500;
 // MTTD and MTTR, in the metric names timeintel persists.
-const TREND_PHASES = [METRIC_TTD, METRIC_TTR_RECOVERY] as const;
+const TREND_PHASES = [METRIC_TTD, METRIC_TTR_SERVICE, METRIC_TTR_RECOVERY] as const;
 
 const plural = (n: number, word: string): string => `${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`;
 
@@ -161,9 +161,14 @@ export default function ReliabilityScorecard() {
   // Why recovery is "Not measured": cases that only went quiet are never a
   // recovery time (RCA v3 R2c) — say how many, so the gap is not read as "none".
   const quietCases = r?.inferred_recovery_excluded ?? 0;
+  // Governance policy 5: a recovery time whose source is not verifiable (no
+  // operator named, an import without provenance) is never an MTTR either.
+  const unverified = r?.recovery_unverified_excluded ?? 0;
   const recoveryMissingWhy = quietCases > 0
     ? `${quietCases.toLocaleString()} ${quietCases === 1 ? "case" : "cases"} only went quiet — not counted`
-    : "Recovery evidence not connected";
+    : unverified > 0
+      ? `${unverified.toLocaleString()} recovery ${unverified === 1 ? "time" : "times"} without a verifiable source — not counted`
+      : "Recovery evidence not connected";
   const ticketingMissing = coverage.ticketing !== "connected";
 
   // Lifecycle time breakdown (p50/p90 by phase). Detect is per-incident only; the fleet
@@ -278,7 +283,7 @@ export default function ReliabilityScorecard() {
               value={fmtDur(m("ttr_service")?.p50_ms)}
               unavailable={(r.recovery_coverage?.measured ?? 0) > 0 && has("ttr_service") ? undefined : "No verified restoration"}
               unavailableSub={coverageLine(r.recovery_coverage)} topic="rsc.service-restoration" />
-            <Card label="Median recovery time" sub="Recovery p50" value={fmtDur(m("ttr_recovery")?.p50_ms)} unavailable={recoveryMissing ? "Not measured" : undefined} unavailableSub={recoveryMissingWhy} topic="rsc.recovery-time" />
+            <Card label="Median operator-reported recovery time" sub="Operator-confirmed recovery p50" value={fmtDur(m("ttr_recovery")?.p50_ms)} unavailable={recoveryMissing ? "Not measured" : undefined} unavailableSub={recoveryMissingWhy} topic="rsc.recovery-time" />
             <Card label="Median ticket closure time" sub="Resolution p50" value={fmtDur(m("ttr_resolution")?.p50_ms)} unavailable={ticketingMissing ? "Not available" : undefined} unavailableSub="ITSM workflow required" topic="rsc.closure-time" />
             <Card label="Repeat failure interval" sub="MTBF" value={fmtDur(r.mtbf_ms)} unavailable={r.mtbf_ms > 0 ? undefined : "No repeats yet"} topic="rsc.mtbf" />
             <Card label="Repeat-affected incidents" sub="Repeat rate" tone={r.repeat_incident_rate > 0.3 ? "amber" : "hero"} value={`${Math.round(r.repeat_incident_rate * 100)}%`} topic="rsc.repeat-rate" />
