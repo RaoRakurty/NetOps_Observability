@@ -71,8 +71,20 @@ its evidence. `TestReportClaimsAgreeWithTheRow` holds them together.
 
 - **C1 (this change):** the model and `Report.Claims`, beside the existing
   `States`. No wording changes.
-- **C2:** every server wording (summary, at-a-glance, NOC document, HTML/PDF
-  pills, decision reason, How to read) reads the claims; `States.Analysis /
+- **C2-1 (2026-12-21):** the report's sentences come from the claims.
+  - The NOC document's cause phrase and its level are `Claims.Headline`
+    (`documentLevel`). A confirmed fault has its own level, `confirmed_fault`,
+    shown blue; its possible cause gets its own "(unconfirmed)" line.
+  - The summary, at-a-glance, evidence verdict reason, confidence, root
+    statement, why-wording, quick-read and severity basis read
+    `wordingAnalysis`. A confirmed tier without a recorded pair is worded as
+    suspected, and the quick-read says why.
+  - "Localized" is worded only from the Localization claim.
+  - Decisions stay on the tier and the fault localization: escalation, ticket
+    recommendation, ownership, report type, fault domain and mechanism state.
+  - `ReportPolicyVersion` is `rca-policy-2026.12.21-claims`, so every report
+    re-renders with a new hash.
+- **C2-2 (next):** States.Analysis / Mechanism / RootCauseState become projections of the claims; `States.Analysis /
   Mechanism / RootCauseState` become projections of them; new consistency
   rules (`headline_not_from_claims`, `cause_phrase_without_cause_claim`,
   `localized_wording_without_localization`, `independent_wording_without_pair`,

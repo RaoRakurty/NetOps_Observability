@@ -309,6 +309,35 @@ func headlineFor(c Claims) Headline {
 	return Headline{Key: HeadlineNotDetermined, Phrase: "Cause not determined"}
 }
 
+// wordingAnalysis is the analysis a report may WORD (C2): the engine's tier,
+// except that a confirmed tier the Fault claim does not uphold (no recorded
+// independent pair) is worded as suspected. The tier itself is kept as the
+// engine's record (States.Analysis) and still drives policy.
+func wordingAnalysis(analysis string, c Claims) string {
+	if analysis == "confirmed" && c.Fault.State != FaultConfirmed {
+		return "suspected"
+	}
+	return analysis
+}
+
+// documentLevel maps the headline to the NOC document's cause level (the CSS
+// class and the rule for appending the cause): a confirmed or likely CAUSE is
+// "confirmed"/"likely"; a confirmed FAULT is its own level; a possible cause is
+// "suspected"; otherwise "undetermined".
+func documentLevel(h Headline) string {
+	switch h.Key {
+	case HeadlineConfirmedCause:
+		return "confirmed"
+	case HeadlineLikelyCause:
+		return "likely"
+	case HeadlineConfirmedFault:
+		return "confirmed_fault"
+	case HeadlinePossibleCause:
+		return "suspected"
+	}
+	return "undetermined"
+}
+
 // distinctNonEmpty returns the trimmed, non-empty, first-seen-unique values.
 func distinctNonEmpty(xs []string) []string {
 	seen := map[string]bool{}

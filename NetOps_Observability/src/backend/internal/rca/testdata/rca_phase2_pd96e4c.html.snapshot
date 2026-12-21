@@ -50,6 +50,8 @@
   .phrase.confirmed { border-color:#bfeccf; background:#f2fbf6; color:#0f7a3d; }
   .phrase.likely, .phrase.suspected { border-color:#ffd3a9; background:#fff7ed; color:#9a3412; }
   .phrase.undetermined { color:#334155; }
+  .phrase.confirmed_fault { border-color:#bfdbfe; background:#eff6ff; color:#1d4ed8; }
+  .secondary { color:#9a3412; font-weight:600; margin:0 0 8px; }
   .caution { color:#9a3412; font-weight:600; }
   .stat { font-size:12.5px; font-weight:700; color:#475569; text-transform:uppercase; letter-spacing:.5px; }
    
@@ -74,7 +76,7 @@
   <span class="pill gray">Recovery: Not observed</span>
   <span class="pill green">Fault domain: Confirmed</span>
   <span class="pill blue">Root cause: Under investigation</span>
-  <span class="pill green">Confirmed cause</span>
+  <span class="pill amber">Possibly because of IPsec tunnel down — cloud private path</span>
   <span class="pill red">Impact: Detected</span>
   <span class="pill amber">Ticket: Held</span>
   <span class="pill gray">Severity: NOT APPLICABLE</span>
@@ -93,11 +95,11 @@
   <h2>Incident at a glance</h2>
   <div class="kv">
     <span class="k">Where it happened</span><span class="v">The evidence does not concentrate on a single object; not localised.</span>
-    <span class="k">Cause</span><span class="v">Confirmed cause: IPsec tunnel down — cloud private path</span>
+    <span class="k">Cause</span><span class="v">Possibly because of IPsec tunnel down — cloud private path</span>
     <span class="k">Possible owner(s)</span><span class="v">NetOps</span>
   </div>
   <h2>Management summary</h2>
-  <div class="mgmt">At 2026-07-12 18:00:00 UTC, One automated check detected a condition of “ipsec tunnel down — cloud private path” affecting lab-svc. The condition is ongoing (2h 00m elapsed). Synthetic path impact is confirmed; actual real-user impact was not confirmed because relevant real-traffic telemetry was insufficient. The fault condition is confirmed and the affected domain has been localized; the underlying root cause remains under investigation. Decision: Open incident — The fault is confirmed by independent evidence; impact is detected (failed checks or real-user errors) but not confirmed for real users. Restoration workflow should begin. Escalation follows the policy thresholds stated in the decision section.</div>
+  <div class="mgmt">At 2026-07-12 18:00:00 UTC, One automated check detected a condition of “ipsec tunnel down — cloud private path” affecting lab-svc. The condition is ongoing (2h 00m elapsed). Synthetic path impact is confirmed; actual real-user impact was not confirmed because relevant real-traffic telemetry was insufficient. The cause remains unconfirmed because independent evidence classes did not corroborate the observations. Decision: Open incident — The case is marked confirmed, but no independent confirming pair was recorded with it; impact is detected (failed checks or real-user errors) but not confirmed for real users. Restoration workflow should begin. Escalation follows the policy thresholds stated in the decision section.</div>
 </section>
 
 
@@ -159,8 +161,9 @@
 
 <div class="pmh">4 · Cause and how sure we are</div>
 <section>
-  <div class="phrase confirmed">Confirmed cause: IPsec tunnel down — cloud private path</div>
-  <p>The fault condition is confirmed. The underlying root cause remains under investigation.</p>
+  <div class="phrase suspected">Possibly because of IPsec tunnel down — cloud private path</div>
+  
+  <p>Root cause has not been identified — possibly because of the IPsec tunnel&#39;s IKE/DPD keepalives failed, so every application behind the tunnel lost its private path (unconfirmed best hypothesis).</p>
   
   
   <div class="kv">
@@ -170,6 +173,9 @@
   </div>
   
   
+  
+  <h2>What would confirm it</h2>
+  <ol class="actions"><li>Obtain an independent observation of the same fault from a second evidence class (routing/link state, traffic flow, device health, or an active check from an independent vantage).</li></ol>
   
   
 </section>
@@ -182,7 +188,7 @@
   
   
   <p><b>What the evidence shows:</b> Anomalies in routing &amp; link events, active checks align in the same time window and scope. The packet loss is not evidence for the leading explanation (IPsec tunnel down — cloud private path), which needs IPsec/IKE tunnel state.</p>
-  <p><b>Independent sources:</b> Confirmed by independent evidence.</p>
+  <p><b>Independent sources:</b> Suspected — sources agree, but no independent pair confirms the fault yet.</p>
   
   <div class="note">No causal sequence is proposed for this case — the engine has not matched a propagation pattern, and none is invented.</div>
   
@@ -238,7 +244,7 @@
   </ol>
   <h2>Decision</h2>
   <div class="decision red">
-    <b>Open incident</b> — The fault is confirmed by independent evidence; impact is detected (failed checks or real-user errors) but not confirmed for real users. Restoration workflow should begin.
+    <b>Open incident</b> — The case is marked confirmed, but no independent confirming pair was recorded with it; impact is detected (failed checks or real-user errors) but not confirmed for real users. Restoration workflow should begin.
   </div>
   <h2>Watch for recurrence</h2>
   <ul class="actions"><li>Monitoring window: 30m 00s after recovery.</li><li>Reopens when the same condition recurs within 30m 00s (flap suppression).</li>
@@ -256,7 +262,7 @@
     <span class="k">Recovery</span><span class="v">not observed</span>
     <span class="k">Component recovery</span><span class="v">not observed</span>
     <span class="k">Service recovery</span><span class="v">not observed</span>
-    <span class="k">Analysis</span><span class="v">confirmed</span>
+    <span class="k">Analysis</span><span class="v">suspected (marked confirmed, but no independent confirming pair was recorded)</span>
     <span class="k">Impact</span><span class="v">detected</span>
     <span class="k">Synthetic impact</span><span class="v">degraded</span>
     <span class="k">Real-user impact</span><span class="v">not observable</span>
@@ -275,7 +281,7 @@
     <span class="k">Next action</span><span class="v">[P1] Check the tunnel&#39;s IKE_SA on the VPN gateway</span>
     
   </div>
-  <div class="note">Confidence basis: independent confirmation across 1 evidence classes and 1 observers. Incident severity: Validation scenario — production severity not applicable; simulated severity reflects the injected condition only. (evidence-peak severity: peak of the attached evidence, carried by ipsec tunnel status (2 crit of 2 anomalous observations); validation scenario — production severity not applicable)</div>
+  <div class="note">Confidence basis: evidence rests on one evidence class from one observer. Incident severity: Validation scenario — production severity not applicable; simulated severity reflects the injected condition only. (evidence-peak severity: peak of the attached evidence, carried by ipsec tunnel status (2 crit of 2 anomalous observations); validation scenario — production severity not applicable)</div>
 </section>
 
 <section>
@@ -617,7 +623,7 @@
 
 <section class="howto">
   <div class="pmh">How to read this RCA</div>
-  <ol class="actions"><li>Read sections 1 and 2 first: is this mine, and who is hurting?</li><li>Take section 4&#39;s phrase literally. &#34;Confirmed cause&#34; means two independent sources measured the same fault. &#34;Possibly because of X&#34; means work the &#34;What would confirm it&#34; list before escalating.</li><li>Section 5 names the sources. Several observations that all came through one controller count as one witness.</li><li>On the path, red is a measured break and dotted is inferred.</li><li>Section 7 is background and may be unrelated: do not file it as the cause.</li><li>Section 9 says who to call.</li></ol>
+  <ol class="actions"><li>Read sections 1 and 2 first: is this mine, and who is hurting?</li><li>Take section 4&#39;s phrase literally. &#34;Confirmed fault — cause not determined.&#34; means two independent sources measured the same fault; why it happened is not yet known. &#34;Possibly because of X&#34; is an unconfirmed explanation: work the &#34;What would confirm it&#34; list before escalating.</li><li>Section 5 names the sources. Several observations that all came through one controller count as one witness.</li><li>On the path, red is a measured break and dotted is inferred.</li><li>Section 7 is background and may be unrelated: do not file it as the cause.</li><li>Section 9 says who to call.</li></ol>
 </section>
 
 

@@ -1439,3 +1439,16 @@ unattributed by design until tracker 372.
 | The telemetry, operator and external MTTRs never mix; a recovery time without a measured class feeds none and is counted; the trend applies the same rule | ✅ | **TEST** — `TestMTTRFamiliesNeverMix`, `TestRollupDurationsKeepsOnlyMeasuredEnds`, vitest "MTTR families"; 7 mutants killed |
 | Later evidence past its retention is never read as "no recovery": the read is declined (never queried); the report says so, the time view shows the stored answer for its own tenant and version or says expired, and the gate holds | ✅ | **TEST** — `rca_later_expiry_test.go`, `TestTimeViewShowsTheStoredRecoveryOnceEvidenceExpired` (§3a: another tenant's or another version's stored answer is never shown), `TestResolutionGateReadsTheOwnersReport` step 5; 11 of 12 mutants killed (the survivor, an unscoped store read, is equivalent: its key's tenant comes from the case already read in the caller's scope) |
 | Observed on the lab | ❌ | after deploy |
+
+## 57. A confirmed fault is never worded as a confirmed cause — BUILT in the report, not yet on the RCA page, Iris or tickets (governance policies 2+4, C1 + C2-1, 2026-12-21)
+
+**`internal/rca/rca_claims.go`.** The report's headline is the claim model's (`Claims.Headline`). Its sentences read `wordingAnalysis`, which takes the engine's tier, except that a confirmed tier the Fault claim does not uphold (no recorded independent pair) is worded as suspected. `States.Analysis` stays the engine's record.
+
+| Invariant | Status | Proof |
+|---|---|---|
+| The NOC document's cause phrase is `Claims.Headline.Phrase`. A confirmed fault with its pair reads exactly "Confirmed fault — cause not determined.", with any possible cause on its own "(unconfirmed)" line. "Confirmed cause" and "Likely cause" appear in neither the JSON nor the HTML unless the RootCause claim is confirmed or likely | ✅ | **TEST** — `TestNocDocumentHeadlineFromClaims` (all five headlines), `TestDocumentLevelForEveryHeadline` |
+| A confirmed tier without a recorded pair (P-D96E4C) says nothing of independence, localization or high confidence, and the quick-read says why its analysis differs from the tier | ✅ | **TEST** — `TestNocDocumentHeadlineFromClaims` (contradictory case); snapshot `rca_phase2_pd96e4c.html.snapshot` |
+| "Localized" is worded only when the Localization claim is localized (never for a symptom-led case) | ✅ | **TEST** — `TestSymptomLocalizationIsNotWordedAsLocalized`; 11 of 11 mutants killed |
+| The RCA page, Iris and ticket text read the claims | ❌ | C3–C5 (`docs/design/rca-claim-states.md`) |
+| The report gate rejects wording the claims do not support | ❌ | C2-2 |
+

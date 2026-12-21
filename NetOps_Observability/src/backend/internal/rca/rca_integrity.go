@@ -17,7 +17,7 @@ import (
 
 // ReportPolicyVersion names the honesty/derivation policy that produced the
 // report — bump when promotion criteria or state-derivation rules change.
-const ReportPolicyVersion = "rca-policy-2026.11.11-noc"
+const ReportPolicyVersion = "rca-policy-2026.12.21-claims"
 
 // ReportIntegrity is the immutability block a generated document embeds.
 type ReportIntegrity struct {
