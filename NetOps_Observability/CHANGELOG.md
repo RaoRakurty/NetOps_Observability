@@ -242,6 +242,16 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
   Frontend mirror checked against the same fixture. Design:
   `docs/design/mttr-provenance.md`.
 
+- refactor(rca): a case's recovery is computed in one place,
+  `internal/rca/rca_case_recovery.go` (governance policy 5, P5-2 PR 1).
+  BuildReport's slice split, recovery reconciliation and time fields moved
+  there unchanged; the golden snapshots are byte-identical.
+  `rca.CaseRecoveryOf(meta, signals, later, laterUnread, now)` returns
+  exactly what the report states: onset, recovery, service verification,
+  component recovery, incident, recovery basis and duration. It is the time
+  view's source in the next PR. A parity test on 1500 random cases and the
+  P-3335CF / P-D96E4C fixtures holds it to the report.
+
 - fix(topology): controller-sourced SD-WAN facts stamped a BFD session's REMOTE
   site-id on the reporting device (internal/ctloverlay), so on a hub-and-spoke
   overlay every spoke grouped under the hub's site and the hub under a spoke's.
