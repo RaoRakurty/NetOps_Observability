@@ -1607,6 +1607,40 @@ groups:
         annotations:
           summary: "corr_current reconciler: {{ $value }} failed step(s) in 3 h — drift is not being repaired; check corr-current-reconcile in the api log and ClickHouse health"
 
+      - alert: TimeIntelRecoveryBacklog
+        # Governance policy 5 (P5-3): fleet MTTR counts a case only once its
+        # recovery is reconciled from its own evidence. The evidence after a
+        # case's window lives 30 days (corr_signals TTL); a case still pending
+        # 7 days after it became final is a reconcile phase that is not keeping
+        # up, and at 29 days the case is lost to MTTR as evidence_expired.
+        # Runbook: docs/runbooks/recovery-reconcile.md.
+        expr: netops_timeintel_recovery_oldest_final_pending_seconds > 7 * 86400
+        for: 1h
+        labels: { severity: warning, layer: correlation }
+        annotations:
+          summary: "Recovery reconcile backlog: the oldest final case has waited {{ $value | humanizeDuration }} — fleet MTTR is missing cases, and at 29 days they expire unmeasured; check 'recovery reconcile' in the api log"
+
+      - alert: TimeIntelRecoveryReconcileFailing
+        # Reads or saves in the reconcile phase failing. A case whose read
+        # fails stays pending and is retried with backoff, so a few failures
+        # are the design working; more than 5 in 3 h means the phase is not
+        # making progress (ClickHouse or the platform store is unwell).
+        expr: increase(netops_timeintel_recovery_failures_total[3h]) > 5
+        for: 0m
+        labels: { severity: warning, layer: correlation }
+        annotations:
+          summary: "Recovery reconcile: {{ $value }} failed read(s) or save(s) in 3 h — cases stay pending; check 'recovery reconcile' in the api log and ClickHouse / Postgres health"
+
+      - alert: TimeIntelRecoveryTenantMismatch
+        # A queued case whose evidence names another tenant. Nothing is saved,
+        # but it must never happen: the queue and the evidence disagree about
+        # who owns a case (CLAUDE.md §3a). Investigate, do not silence.
+        expr: increase(netops_timeintel_recovery_tenant_mismatch_total[1h]) > 0
+        for: 0m
+        labels: { severity: warning, layer: correlation }
+        annotations:
+          summary: "Recovery reconcile refused {{ $value }} case(s) whose evidence names another tenant — nothing was saved; investigate the tenant stamping of those cases"
+
       - alert: CorrTenantWriteAmpOverBudget
         # #101 tenant storm budget, RE-DERIVED for P3 change A (46934f3f).
         #

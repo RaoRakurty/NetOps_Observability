@@ -1430,5 +1430,8 @@ unattributed by design until tracker 372.
 | The time view reads only the caller's tenant: cross-tenant id 404 identical to an unknown id, `as_tenant` ignored | ✅ | **TEST** — `timeintel_case_recovery_test.go`, `timeintel_metrics_isolation_test.go` |
 | A stored recovery feeds a snapshot only for the exact persist it was computed for; any other case is queued, a merged one stored as merged; a store failure fails the page | ✅ | **TEST** — `timeintel_recovery_fold_test.go`; `timeintel/recovery_store_test.go`; 15 mutants killed |
 | `incident_recovery` is FORCE-RLS; a scoped read or write never crosses tenants; the join key is (tenant, case) | ✅ | **TEST** — `timeintel/recovery_store_pg_test.go` (pgintegration, NOBYPASSRLS role), `TestTimeIntelFoldNeverBorrowsAnotherTenantsRecovery` |
-| Fleet rollups carry `ttr_service` | ❌ **not built** | P5-3 PR 2 (reconcile phase) and PR 3 (coverage) |
+| The reconcile phase answers a case only from its own evidence, at its own tenant's scope, once final: never past the later-evidence horizon (unread), never from a failed read (pending + capped jittered backoff), never across tenants (refused, counted), never for an older persist (conditional save) | ✅ | **TEST** — `timeintel_recovery_reconcile_test.go`, `timeintel/reconcile_test.go`, `TestIncidentRecoveryRetryAndExpiryPG` (pgintegration); 21 mutants killed (the one survivor was dead code, removed) |
+| The corr_signals TTL the phase reasons with is the one the schema and init.sql apply | ✅ | **TEST** — `TestCorrSignalsTTLMatchesInitSQL` |
+| Reconcile backlog, failures and tenant mismatches alert | ✅ | **TEST** — `rules-tests/timeintel-recovery.test.yaml` (promtool) |
+| Fleet rollups carry `ttr_service` | 🟡 **built, not lab-observed** | stored by PR 2; coverage reporting is P5-3 PR 3 |
 | Observed on the lab | ❌ | after deploy |

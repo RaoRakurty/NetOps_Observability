@@ -272,3 +272,45 @@ func TestIncidentRecoveryRollbackPG(t *testing.T) {
 		t.Fatalf("after down: %d tables, %d columns, %d migration rows; want 0, 0, 0", tables, cols, rows)
 	}
 }
+
+// The reconcile phase's two non-answer rows in SQL: a retry stays pending
+// (no reconciled_at, CHECK holds) and is not due before its backoff; an expiry
+// is final and carries its reason.
+func TestIncidentRecoveryRetryAndExpiryPG(t *testing.T) {
+	_, db := recPGFixture(t)
+	s := NewPGRecoveryStore(db)
+	ctx := context.Background()
+	now := time.Now().UTC().Truncate(time.Millisecond)
+	we := now.Add(-48 * time.Hour)
+	if _, err := s.MarkPending(ctx, []PendingRecovery{
+		{TenantID: "acme", CorrelationID: recA, CaseVersion: 1, CaseWritten: we, CaseState: "closed", WindowEnd: we},
+		{TenantID: "acme", CorrelationID: recB, CaseVersion: 1, CaseWritten: we, CaseState: "closed", WindowEnd: we.Add(time.Minute)},
+	}, ReconVersion); err != nil {
+		t.Fatal(err)
+	}
+	p := DefaultReconcilePolicy(24*time.Hour, 30*24*time.Hour)
+	at := now.Add(time.Minute)
+	due, err := s.DuePending(ctx, p.FinalBefore(at), at, ReconVersion, 10)
+	if err != nil || len(due) != 2 {
+		t.Fatalf("due %d %v", len(due), err)
+	}
+	if ok, err := s.Save(ctx, WithRetry(due[0], p, "clickhouse: timeout", at, 0.5)); err != nil || !ok {
+		t.Fatalf("retry save %v %v", ok, err)
+	}
+	if ok, err := s.Save(ctx, WithExpired(due[1], ExpiredArchiveGone, at)); err != nil || !ok {
+		t.Fatalf("expiry save %v %v", ok, err)
+	}
+	if due, _ := s.DuePending(ctx, p.FinalBefore(at), at.Add(5*time.Minute), ReconVersion, 10); len(due) != 0 {
+		t.Fatalf("backed off / expired rows came due: %+v", due)
+	}
+	if due, _ := s.DuePending(ctx, p.FinalBefore(at), at.Add(16*time.Minute), ReconVersion, 10); len(due) != 1 || due[0].Attempts != 1 || due[0].LastError != "clickhouse: timeout" {
+		t.Fatalf("the retry did not come due after its backoff: %+v", due)
+	}
+	got, _ := s.GetMany(ctx, "acme", false, []RecoveryKey{{TenantID: "acme", CorrelationID: recB}}, ReconVersion)
+	if r := got[RecoveryKey{TenantID: "acme", CorrelationID: recB}]; r.Outcome != OutcomeEvidenceExpired || r.ExpiredReason != ExpiredArchiveGone || r.Facts() != nil {
+		t.Fatalf("expired row %+v", r)
+	}
+	if st, err := s.PendingStats(ctx, p.FinalBefore(at), ReconVersion); err != nil || st.Pending != 1 {
+		t.Fatalf("stats %+v %v", st, err)
+	}
+}

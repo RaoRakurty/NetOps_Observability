@@ -108,8 +108,16 @@ window has none, the card reads **Not measured** and says how many cases only
 went quiet: closed cases with neither a measured recovery nor a service
 restoration.
 
-The fleet rollups do not yet carry `ttr_service`: the backfill does not read
-each case's evidence. Stored recoveries come next (P5-3). On a case's Time Impact card the same stamp reads **No longer
+The fleet rollups carry `ttr_service` for a case once its recovery has been
+**reconciled and stored**. A closed case is queued as soon as the backfill sees
+it. One day after its window ends (the recovery search horizon, plus an hour
+for late ingest), Correlix reads the case's own evidence once, as the RCA report
+does, stores the answer and refreshes the snapshot. Until then the case is
+pending and adds no service time. A case whose evidence expired before it could
+be read (the evidence after a window is kept 30 days) is stored as
+`evidence_expired` and never measured. Operators: see
+`docs/runbooks/recovery-reconcile.md` in the repository.
+On a case's Time Impact card the same stamp reads **No longer
 observed after …; recovery not measured**, never "Service recovery completed".
 The trend chart and the per-owner-domain recovery p90 follow the same rule.
 
@@ -172,6 +180,9 @@ number computed the same way.
   rollups, so one event is counted once.
 - **A stamp is never invented to fill a gap.** Where nothing was recorded, the
   phase stays incomplete and says which event it is waiting for.
+- **Fleet service times lag a day.** A case's service restoration reaches the
+  rollups once it is final and reconciled, about a day after its window ends.
+  Its own Time Impact card shows it straight away.
 - **The trend reads the most recent snapshots.** The read is bounded, and where a
   tenant's incident volume exceeds that bound the panel says the chart covers the
   most recent snapshots rather than narrowing the window without saying so.
