@@ -1428,5 +1428,7 @@ unattributed by design until tracker 372.
 | Each metric names the provenance class of both ends; the lifecycle rows carry theirs | ✅ | **TEST** — `derive_test.go`, `timeintel_case_recovery_test.go` |
 | The rollup counts a closed case with neither a measured recovery nor a restoration as excluded, never as a duration | ✅ | **TEST** — `timeintel/rollup_durations_test.go` |
 | The time view reads only the caller's tenant: cross-tenant id 404 identical to an unknown id, `as_tenant` ignored | ✅ | **TEST** — `timeintel_case_recovery_test.go`, `timeintel_metrics_isolation_test.go` |
-| Fleet rollups carry `ttr_service` | ❌ **not built** | P5-3 (stored reconciled recoveries) |
+| A stored recovery feeds a snapshot only for the exact persist it was computed for; any other case is queued, a merged one stored as merged; a store failure fails the page | ✅ | **TEST** — `timeintel_recovery_fold_test.go`; `timeintel/recovery_store_test.go`; 15 mutants killed |
+| `incident_recovery` is FORCE-RLS; a scoped read or write never crosses tenants; the join key is (tenant, case) | ✅ | **TEST** — `timeintel/recovery_store_pg_test.go` (pgintegration, NOBYPASSRLS role), `TestTimeIntelFoldNeverBorrowsAnotherTenantsRecovery` |
+| Fleet rollups carry `ttr_service` | ❌ **not built** | P5-3 PR 2 (reconcile phase) and PR 3 (coverage) |
 | Observed on the lab | ❌ | after deploy |

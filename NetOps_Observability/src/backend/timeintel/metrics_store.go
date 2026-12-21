@@ -54,6 +54,14 @@ type MetricRow struct {
 	// maintenance window — MTBF/chronic-offender math separates it from
 	// unplanned downtime (IncidentSummary.Maintenance, spec test 10).
 	Maintenance bool `json:"maintenance"`
+	// WindowEnd (migration 0092) is the case's last written evidence time: the
+	// case is final, and its recovery can be reconciled, only
+	// rca.RecoverySearchHorizon after it. Zero when unknown.
+	WindowEnd time.Time `json:"window_end,omitempty"`
+	// RecoveryReason (migration 0092) says why the snapshot has, or lacks, a
+	// telemetry service restoration (RecoveryReasonOf). Empty = the case's
+	// recovery has not been reconciled.
+	RecoveryReason string `json:"recovery_reason,omitempty"`
 }
 
 type MetricsStore interface {
@@ -106,6 +114,7 @@ func DeriveMetricRow(tenant, corrID, version string, facts CorrTimeFacts, group 
 		Internal:      internal,
 		Group:         group,
 		Maintenance:   maintenance,
+		WindowEnd:     facts.WindowEnd,
 	}
 }
 
@@ -350,18 +359,21 @@ func (s *PGMetricsStore) Upsert(ctx context.Context, row MetricRow) error {
 		_, err := tx.Exec(ctx, `
 INSERT INTO incident_time_metrics
   (tenant_id, correlation_id, calculation_version, occurred_at, owner_domain,
-   current_bottleneck, seam_type, metrics, calculated_at, owner, state, internal, group_keys, maintenance)
-VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
+   current_bottleneck, seam_type, metrics, calculated_at, owner, state, internal, group_keys, maintenance,
+   window_end, recovery_reason)
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
 ON CONFLICT (tenant_id, correlation_id, calculation_version)
 DO UPDATE SET occurred_at = EXCLUDED.occurred_at, owner_domain = EXCLUDED.owner_domain,
               current_bottleneck = EXCLUDED.current_bottleneck, seam_type = EXCLUDED.seam_type,
               metrics = EXCLUDED.metrics, calculated_at = EXCLUDED.calculated_at,
               owner = EXCLUDED.owner, state = EXCLUDED.state,
               internal = EXCLUDED.internal, group_keys = EXCLUDED.group_keys,
-              maintenance = EXCLUDED.maintenance`,
+              maintenance = EXCLUDED.maintenance,
+              window_end = EXCLUDED.window_end, recovery_reason = EXCLUDED.recovery_reason`,
 			normTenant(row.TenantID), row.CorrelationID, row.CalcVersion, nullableTime(row.OccurredAt),
 			row.OwnerDomain, row.Bottleneck, row.SeamType, string(metricsJSON), calc,
-			row.Owner, row.State, row.Internal, string(groupJSON), row.Maintenance)
+			row.Owner, row.State, row.Internal, string(groupJSON), row.Maintenance,
+			nullableTime(row.WindowEnd), row.RecoveryReason)
 		return err
 	})
 }
@@ -376,7 +388,8 @@ func (s *PGMetricsStore) List(ctx context.Context, tenant string, cross bool, li
 	err := s.db.WithTenant(ctx, tenant, cross, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `
 SELECT tenant_id, correlation_id, calculation_version, occurred_at, owner_domain,
-       current_bottleneck, seam_type, metrics, calculated_at, owner, state, internal, group_keys, maintenance
+       current_bottleneck, seam_type, metrics, calculated_at, owner, state, internal, group_keys, maintenance,
+       window_end, recovery_reason
   FROM incident_time_metrics
  ORDER BY occurred_at DESC NULLS LAST
  LIMIT `+strconv.Itoa(limit))
@@ -410,7 +423,8 @@ func (s *PGMetricsStore) ListWindow(ctx context.Context, tenant string, cross bo
 SELECT * FROM (
     SELECT DISTINCT ON (tenant_id, correlation_id)
            tenant_id, correlation_id, calculation_version, occurred_at, owner_domain,
-           current_bottleneck, seam_type, metrics, calculated_at, owner, state, internal, group_keys, maintenance
+           current_bottleneck, seam_type, metrics, calculated_at, owner, state, internal, group_keys, maintenance,
+           window_end, recovery_reason
       FROM incident_time_metrics
      WHERE occurred_at >= $1
      ORDER BY tenant_id, correlation_id, (calculation_version = $2) DESC, calculated_at DESC
@@ -428,20 +442,24 @@ SELECT * FROM (
 	return out, err
 }
 
-// scanMetricRows scans the shared 14-column snapshot row shape.
+// scanMetricRows scans the shared 16-column snapshot row shape.
 func scanMetricRows(rows pgx.Rows) ([]MetricRow, error) {
 	out := []MetricRow{}
 	for rows.Next() {
 		var row MetricRow
-		var occurred *time.Time
+		var occurred, windowEnd *time.Time
 		var metricsRaw, groupRaw []byte
 		if err := rows.Scan(&row.TenantID, &row.CorrelationID, &row.CalcVersion, &occurred,
 			&row.OwnerDomain, &row.Bottleneck, &row.SeamType, &metricsRaw, &row.CalculatedAt,
-			&row.Owner, &row.State, &row.Internal, &groupRaw, &row.Maintenance); err != nil {
+			&row.Owner, &row.State, &row.Internal, &groupRaw, &row.Maintenance,
+			&windowEnd, &row.RecoveryReason); err != nil {
 			return out, err
 		}
 		if occurred != nil {
 			row.OccurredAt = *occurred
+		}
+		if windowEnd != nil {
+			row.WindowEnd = *windowEnd
 		}
 		if len(metricsRaw) > 0 {
 			if err := json.Unmarshal(metricsRaw, &row.Metrics); err != nil {

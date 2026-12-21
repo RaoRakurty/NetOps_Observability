@@ -242,6 +242,15 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
   Frontend mirror checked against the same fixture. Design:
   `docs/design/mttr-provenance.md`.
 
+- feat(timeintel): stored reconciled recoveries, part 1 (governance policy 5,
+  P5-3 PR 1). Migration 0092 adds `incident_recovery` (FORCE RLS) and two
+  snapshot columns, `window_end` and `recovery_reason`.
+  `timeintel/recovery_store.go` has mem and PG backends. The backfill fold now
+  reads each case's stored recovery, but only one computed for the same
+  persist, and queues every other case. Nothing is reconciled yet (PR 2), so
+  no figure changes. Rollback:
+  `migrations/rollback/0092_incident_recovery.down.sql`.
+
 - feat(timeintel): an incident's outage time comes only from the RCA's own
   reconciled recovery (governance policy 5, P5-2). The time view reads the case
   as the report does and calls `rca.CaseRecoveryOf`. New stamps:
