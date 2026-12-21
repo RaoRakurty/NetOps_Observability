@@ -4,6 +4,7 @@
 package timeintel
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
@@ -107,14 +108,28 @@ func TestDeriveLifecycle_DetectionNeverBeforeOnset(t *testing.T) {
 	}
 }
 
-// ── engine-inferred recovery (v2 mapping) ────────────────────────────────────
+// ── telemetry outage boundaries (v3 mapping, governance policy 5) ───────────
 //
-// No ITSM workflow is linked in most deployments, so ttr_recovery used to be
-// permanently INCOMPLETE and the driver permanently "workflow_not_connected" —
-// even though the engine already records the incident's own close. These pin the
-// exact mapping, including the three states that must yield NOTHING.
+// Correlix stamps an outage boundary only from the case's reconciled recovery.
+// A closed window is the last observation, never a restoration.
 
-func TestDeriveLifecycle_ClosedObjectInfersRecovery(t *testing.T) {
+func reconciled(first time.Time, rec time.Time, verified bool, comp time.Time) *RecoveryFacts {
+	return &RecoveryFacts{
+		FirstObserved: first, RecoveredAt: rec, ServiceVerified: verified,
+		ComponentRecoveredAt: comp, ComponentConfirmed: !comp.IsZero(),
+	}
+}
+
+func metricOf(lc Lifecycle, name MetricName) TimeMetric {
+	for _, m := range ComputeTimeMetrics(lc, "v", tBase()) {
+		if m.Name == name {
+			return m
+		}
+	}
+	return TimeMetric{}
+}
+
+func TestDeriveLifecycle_ClosedObjectIsLastObservedNeverRecovered(t *testing.T) {
 	b := tBase()
 	end := b.Add(9 * time.Minute)
 	lc := DeriveLifecycle(CorrTimeFacts{
@@ -122,102 +137,169 @@ func TestDeriveLifecycle_ClosedObjectInfersRecovery(t *testing.T) {
 		VerdictTier: "confirmed", Owner: "isp", Confidence: 0.9,
 		State: "closed", WindowEnd: end,
 	}, ITSMTimeFacts{})
-
-	rec, ok := lc[EvRecovered]
-	if !ok {
-		t.Fatal("a CLOSED object with a window_end must yield an inferred recovery stamp")
-	}
-	if !rec.At.Equal(end) {
-		t.Fatalf("recovery must land on window_end (last observed symptom); got %v want %v", rec.At, end)
-	}
-	if rec.Source != SrcInferred {
-		t.Fatalf("engine recovery must be source=inferred, never observed/itsm; got %s", rec.Source)
-	}
-	if rec.Confidence != inferredRecoveryMaxConfidence {
-		t.Fatalf("a 0.9-confidence verdict must still cap the recovery stamp at %v; got %v",
-			inferredRecoveryMaxConfidence, rec.Confidence)
-	}
-	// The whole point: ttr_recovery is now COMPLETE and flagged inferred.
-	var ttr TimeMetric
-	for _, m := range ComputeTimeMetrics(lc, "v1", b) {
-		if m.Name == MetricTTRRecovery {
-			ttr = m
+	for _, ev := range []EventType{EvRecovered, EvServiceRestored, EvComponentRecovered} {
+		if _, ok := lc[ev]; ok {
+			t.Fatalf("a closed window stamped %s: a closure is never a restoration", ev)
 		}
 	}
-	if !ttr.Complete || ttr.DurationMs != int64(9*time.Minute/time.Millisecond) {
-		t.Fatalf("ttr_recovery must be complete at 9m: %+v", ttr)
+	lo, ok := lc[EvLastObserved]
+	if !ok || !lo.At.Equal(end) || lo.Source != SrcInferred || lo.Kind != KindQuietWindowEnd {
+		t.Fatalf("last_observed = %+v, want window_end, inferred, quiet_window_end", lo)
 	}
-	if !ttr.IsInferred {
-		t.Fatal("ttr_recovery built on an engine proxy MUST be flagged is_inferred")
+	if lo.Confidence != inferredRecoveryMaxConfidence {
+		t.Fatalf("last_observed confidence %v, want the %v cap", lo.Confidence, inferredRecoveryMaxConfidence)
 	}
-	if ttr.Confidence > inferredRecoveryMaxConfidence {
-		t.Fatalf("ttr_recovery confidence must propagate the capped stamp; got %v", ttr.Confidence)
+	if got := ClassOf(EvLastObserved, lo.Source, MeasurementRef{Kind: lo.Kind}); got != ProvInferred {
+		t.Fatalf("last_observed class %s, want inferred", got)
+	}
+	for _, name := range []MetricName{MetricTTRRecovery, MetricTTRService, MetricTTRComponent} {
+		if m := metricOf(lc, name); m.Complete {
+			t.Fatalf("%s completed on a closed window: %+v", name, m)
+		}
+	}
+	// The bottleneck copy still says what happened, without claiming recovery.
+	d, msg := DeriveCurrentBottleneck(lc, DriverContext{Owner: "isp"})
+	if d != DriverClosure || !strings.HasPrefix(msg, "No longer observed") {
+		t.Fatalf("driver %s %q", d, msg)
 	}
 }
 
-func TestDeriveLifecycle_ITSMRecoveryBeatsEngineInference(t *testing.T) {
+func TestDeriveLifecycle_ServiceRestoredEndsTheTelemetryMTTR(t *testing.T) {
+	b := tBase()
+	first, rec := b.Add(-time.Minute), b.Add(14*time.Minute)
+	lc := DeriveLifecycle(CorrTimeFacts{
+		WindowStart: b, CreatedAt: b.Add(30 * time.Second), Confidence: 0.9,
+		State: "closed", WindowEnd: b.Add(9 * time.Minute),
+		Recovery: reconciled(first, rec, true, b.Add(12*time.Minute)),
+	}, ITSMTimeFacts{})
+	if _, ok := lc[EvLastObserved]; ok {
+		t.Fatal("a restored case also stamped last_observed")
+	}
+	svc := metricOf(lc, MetricTTRService)
+	if !svc.Complete || svc.DurationMs != (15*time.Minute).Milliseconds() ||
+		svc.StartClass != ProvTelemetryVerified || svc.EndClass != ProvTelemetryVerified || svc.IsInferred {
+		t.Fatalf("ttr_service = %+v, want 15m, telemetry_verified at both ends", svc)
+	}
+	comp := metricOf(lc, MetricTTRComponent)
+	if !comp.Complete || comp.DurationMs != (13*time.Minute).Milliseconds() || comp.EndClass != ProvTelemetryVerified {
+		t.Fatalf("ttr_component = %+v, want 13m", comp)
+	}
+	if m := metricOf(lc, MetricTTRRecovery); m.Complete {
+		t.Fatalf("the operator family completed from telemetry: %+v", m)
+	}
+	d, msg := DeriveCurrentBottleneck(lc, DriverContext{EvidenceMissing: false, Owner: "isp"})
+	if d == DriverWorkflow || strings.Contains(msg, "No longer observed") {
+		t.Fatalf("driver %s %q for a restored service", d, msg)
+	}
+}
+
+func TestDeriveLifecycle_ComponentRecoveryIsNotServiceRestoration(t *testing.T) {
+	b := tBase()
+	lc := DeriveLifecycle(CorrTimeFacts{
+		WindowStart: b, CreatedAt: b.Add(30 * time.Second),
+		State: "closed", WindowEnd: b.Add(9 * time.Minute),
+		Recovery: reconciled(b, b.Add(8*time.Minute), false, b.Add(8*time.Minute)),
+	}, ITSMTimeFacts{})
+	if _, ok := lc[EvServiceRestored]; ok {
+		t.Fatal("an unverified recovery stamped service_restored")
+	}
+	if m := metricOf(lc, MetricTTRComponent); !m.Complete {
+		t.Fatalf("ttr_component = %+v", m)
+	}
+	if m := metricOf(lc, MetricTTRService); m.Complete || m.MissingEvent != string(EvServiceRestored) {
+		t.Fatalf("ttr_service = %+v, want incomplete on service_restored", m)
+	}
+	if _, ok := lc[EvLastObserved]; !ok {
+		t.Fatal("a closed case without a service restoration must state its last observation")
+	}
+}
+
+func TestDeriveLifecycle_MissingAndContradictoryRecovery(t *testing.T) {
+	b := tBase()
+	cases := map[string]*RecoveryFacts{
+		"no onset":                 reconciled(time.Time{}, b.Add(5*time.Minute), true, b.Add(5*time.Minute)),
+		"recovery before onset":    reconciled(b, b.Add(-time.Minute), true, b.Add(-time.Minute)),
+		"verified but no time":     reconciled(b, time.Time{}, true, time.Time{}),
+		"component not confirmed":  {FirstObserved: b, ComponentRecoveredAt: b.Add(time.Minute)},
+		"not reconciled (nil)":     nil,
+		"empty reconciled":         {},
+		"onset only, still active": reconciled(b, time.Time{}, false, time.Time{}),
+	}
+	for name, r := range cases {
+		lc := DeriveLifecycle(CorrTimeFacts{
+			WindowStart: b, CreatedAt: b.Add(30 * time.Second), State: "open", Recovery: r,
+		}, ITSMTimeFacts{})
+		for _, ev := range []EventType{EvServiceRestored, EvComponentRecovered, EvRecovered, EvLastObserved} {
+			if _, ok := lc[ev]; ok {
+				t.Errorf("%s: stamped %s", name, ev)
+			}
+		}
+	}
+}
+
+func TestDeriveLifecycle_MergedNeverCarriesABoundary(t *testing.T) {
+	b := tBase()
+	for _, state := range []string{"merged", "superseded", "MERGED"} {
+		lc := DeriveLifecycle(CorrTimeFacts{
+			WindowStart: b, CreatedAt: b.Add(30 * time.Second), Confidence: 0.9,
+			State: state, WindowEnd: b.Add(9 * time.Minute),
+			Recovery: reconciled(b, b.Add(5*time.Minute), true, b.Add(5*time.Minute)),
+		}, ITSMTimeFacts{})
+		for _, ev := range []EventType{EvFirstObserved, EvServiceRestored, EvComponentRecovered, EvLastObserved, EvRecovered} {
+			if _, ok := lc[ev]; ok {
+				t.Fatalf("state %q stamped %s: a merged case recovers only in its survivor", state, ev)
+			}
+		}
+	}
+	for _, state := range []string{"open", "", "unknown"} {
+		lc := DeriveLifecycle(CorrTimeFacts{
+			WindowStart: b, CreatedAt: b.Add(30 * time.Second), State: state, WindowEnd: b.Add(9 * time.Minute),
+		}, ITSMTimeFacts{})
+		if _, ok := lc[EvLastObserved]; ok {
+			t.Fatalf("state %q stamped last_observed: only a closed case stops being observed", state)
+		}
+	}
+}
+
+func TestDeriveLifecycle_ITSMRecoveryStaysTheOperatorFamily(t *testing.T) {
 	b := tBase()
 	itsmAt := b.Add(20 * time.Minute)
 	lc := DeriveLifecycle(CorrTimeFacts{
 		WindowStart: b, CreatedAt: b.Add(30 * time.Second), Confidence: 0.9,
 		State: "closed", WindowEnd: b.Add(9 * time.Minute),
 	}, ITSMTimeFacts{Recovered: itsmAt})
-
 	rec := lc[EvRecovered]
-	if rec.Source != SrcITSM || !rec.At.Equal(itsmAt) {
-		t.Fatalf("a linked ITSM recovery must WIN over the engine proxy; got %+v", rec)
+	if rec.Source != SrcITSM || !rec.At.Equal(itsmAt) || rec.Confidence != 1 || rec.Kind != KindRestorationField {
+		t.Fatalf("ITSM recovery = %+v", rec)
 	}
-	if rec.Confidence != 1 {
-		t.Fatalf("an ITSM recovery keeps confidence 1, got %v", rec.Confidence)
+	if got := ClassOf(EvRecovered, rec.Source, MeasurementRef{Kind: rec.Kind}); got != ProvOperatorConfirmed {
+		t.Fatalf("an ITSM restoration field is %s, want operator_confirmed", got)
 	}
-}
-
-func TestDeriveLifecycle_MergedAndOpenNeverRecover(t *testing.T) {
-	b := tBase()
-	for _, state := range []string{"merged", "open", "", "unknown"} {
-		lc := DeriveLifecycle(CorrTimeFacts{
-			WindowStart: b, CreatedAt: b.Add(30 * time.Second), Confidence: 0.9,
-			State: state, WindowEnd: b.Add(9 * time.Minute),
-		}, ITSMTimeFacts{})
-		if _, ok := lc[EvRecovered]; ok {
-			t.Fatalf("state %q must NOT yield recovery (merged folds into its parent; open is still live)", state)
-		}
+	if _, ok := lc[EvServiceRestored]; ok {
+		t.Fatal("an ITSM time stamped the telemetry family")
 	}
 }
 
-func TestDeriveLifecycle_ClosedWithoutWindowEndStaysIncomplete(t *testing.T) {
+func TestDeriveLifecycle_LastObservedClampsAndFloors(t *testing.T) {
 	b := tBase()
-	lc := DeriveLifecycle(CorrTimeFacts{
-		WindowStart: b, CreatedAt: b.Add(30 * time.Second), Confidence: 0.9,
-		State: "CLOSED", // case-insensitive, but no timestamp to stand on
-	}, ITSMTimeFacts{})
-	if _, ok := lc[EvRecovered]; ok {
-		t.Fatal("a closed object with a zero window_end must yield NO recovery — never a bogus zero time")
-	}
-}
-
-func TestDeriveLifecycle_InferredRecoveryNeverPrecedesOnset(t *testing.T) {
-	b := tBase()
-	// Corrupt/skewed row: window_end before window_start. Clamp to the onset, the
-	// same guard `detected` carries — never a "recovered before it started" timeline.
 	lc := DeriveLifecycle(CorrTimeFacts{
 		WindowStart: b, CreatedAt: b.Add(30 * time.Second), Confidence: 0.9,
 		State: "closed", WindowEnd: b.Add(-5 * time.Second),
 	}, ITSMTimeFacts{})
-	if got := lc[EvRecovered].At; !got.Equal(b) {
-		t.Fatalf("recovery must clamp to the onset under skew; got %v want %v", got, b)
+	if got := lc[EvLastObserved].At; !got.Equal(b) {
+		t.Fatalf("last_observed must clamp to the onset under skew; got %v want %v", got, b)
 	}
-}
-
-func TestDeriveLifecycle_InferredRecoveryConfidenceFloors(t *testing.T) {
-	b := tBase()
-	// An object reporting no confidence floors at 0.5, which is BELOW the cap —
-	// min() must keep the floor, not raise it to the cap.
-	lc := DeriveLifecycle(CorrTimeFacts{
+	lc = DeriveLifecycle(CorrTimeFacts{
 		WindowStart: b, CreatedAt: b.Add(30 * time.Second),
 		State: "closed", WindowEnd: b.Add(time.Minute),
 	}, ITSMTimeFacts{})
-	if got := lc[EvRecovered].Confidence; got != 0.5 {
-		t.Fatalf("a confidence-less object must keep the 0.5 floor, not the 0.7 cap; got %v", got)
+	if got := lc[EvLastObserved].Confidence; got != 0.5 {
+		t.Fatalf("a confidence-less object keeps the 0.5 floor, not the 0.7 cap; got %v", got)
+	}
+	lc = DeriveLifecycle(CorrTimeFacts{
+		WindowStart: b, CreatedAt: b.Add(30 * time.Second), Confidence: 0.9, State: "CLOSED",
+	}, ITSMTimeFacts{})
+	if _, ok := lc[EvLastObserved]; ok {
+		t.Fatal("a closed object with no window_end stamped last_observed at a zero time")
 	}
 }

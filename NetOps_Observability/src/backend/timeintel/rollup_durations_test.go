@@ -63,7 +63,7 @@ func TestRollupDurationsKeepsOnlyMeasuredEnds(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			durs, excluded := RollupDurations(append(c.in, ttc, ttd))
+			durs, excluded := RollupDurations(append(c.in, ttc, ttd), "open")
 			if _, ok := durs[MetricTTRRecovery]; ok != c.wantRec {
 				t.Fatalf("recovery counted = %v, want %v", ok, c.wantRec)
 			}
@@ -77,6 +77,37 @@ func TestRollupDurationsKeepsOnlyMeasuredEnds(t *testing.T) {
 				t.Fatal("TTD never enters a rollup")
 			}
 		})
+	}
+}
+
+// TestRollupDurationsClosedCaseWithoutRecoveryIsExcluded: governance policy 5
+// — a closed case counts in the exclusions unless a measured recovery or a
+// telemetry restoration is in its durations; open and merged cases never are.
+func TestRollupDurationsClosedCaseWithoutRecoveryIsExcluded(t *testing.T) {
+	svc := TimeMetric{Name: MetricTTRService, Complete: true, DurationMs: 5, EndEvent: EvServiceRestored, EndSource: SrcObserved}
+	opRec := TimeMetric{Name: MetricTTRRecovery, Complete: true, DurationMs: 5, EndEvent: EvRecovered, EndSource: SrcUserEntered}
+	comp := TimeMetric{Name: MetricTTRComponent, Complete: true, DurationMs: 5, EndEvent: EvComponentRecovered, EndSource: SrcObserved}
+	cases := []struct {
+		name  string
+		state string
+		in    []TimeMetric
+		want  bool
+	}{
+		{"closed, nothing measured", "closed", nil, true},
+		{"CLOSED, case-insensitive", " CLOSED ", nil, true},
+		{"closed, component only", "closed", []TimeMetric{comp}, true},
+		{"closed, service restored", "closed", []TimeMetric{svc}, false},
+		{"closed, operator recovery", "closed", []TimeMetric{opRec}, false},
+		{"open, nothing measured", "open", nil, false},
+		{"merged, nothing measured", "merged", nil, false},
+	}
+	for _, c := range cases {
+		if _, got := RollupDurations(c.in, c.state); got != c.want {
+			t.Errorf("%s: excluded = %v, want %v", c.name, got, c.want)
+		}
+	}
+	if durs, _ := RollupDurations([]TimeMetric{svc, comp}, "closed"); durs[MetricTTRService] != 5 || durs[MetricTTRComponent] != 5 {
+		t.Fatalf("measured telemetry durations must count: %v", durs)
 	}
 }
 

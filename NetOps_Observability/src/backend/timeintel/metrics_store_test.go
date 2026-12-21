@@ -126,52 +126,46 @@ func TestMemIncidentTimeMetricsIsolation(t *testing.T) {
 	}
 }
 
-// TestDeriveMetricRowClosedObjectCarriesRecovery is the snapshot half of the v2
-// mapping: the row the backfill persists (and the rollups read) must carry a
-// COMPLETE ttr_recovery for a closed object, so /api/reliability/rollups can
-// report recovery p50/p90 with no ITSM workflow linked at all.
-func TestDeriveMetricRowClosedObjectCarriesRecovery(t *testing.T) {
+// TestDeriveMetricRowClosedObjectIsNotARecovery is the snapshot half of the
+// v3 mapping (governance policy 5): the row the backfill persists for a closed
+// case without a reconciled recovery carries NO complete recovery metric, and
+// the driver still says what happened rather than "workflow not connected".
+func TestDeriveMetricRowClosedObjectIsNotARecovery(t *testing.T) {
 	now := time.Date(2026, 6, 24, 12, 30, 0, 0, time.UTC)
 	facts := backfillFacts()
 	facts.WindowEnd = facts.WindowStart.Add(6 * time.Minute)
 	group := map[string]string{"provider": "isp", "device": "wan-r2"}
 
-	row := DeriveMetricRow("acme", "corr-closed", "ti-1", facts, group, "DIA", "CLOSED", false, now)
+	row := DeriveMetricRow("acme", "corr-closed", "ti-2", facts, group, "DIA", "CLOSED", false, now)
 	if row.State != "closed" {
 		t.Fatalf("state must be normalized onto the row: %q", row.State)
 	}
-	var ttr TimeMetric
 	for _, m := range row.Metrics {
-		if m.Name == MetricTTRRecovery {
-			ttr = m
+		if (m.Name == MetricTTRRecovery || m.Name == MetricTTRService || m.Name == MetricTTRComponent) && m.Complete {
+			t.Fatalf("a closed window completed %s: %+v", m.Name, m)
 		}
-	}
-	if !ttr.Complete {
-		t.Fatalf("a closed object's snapshot must carry a complete ttr_recovery: %+v", ttr)
-	}
-	if ttr.DurationMs != int64(6*time.Minute/time.Millisecond) {
-		t.Fatalf("ttr_recovery = %d ms, want 360000 (window_start → window_end)", ttr.DurationMs)
-	}
-	if !ttr.IsInferred {
-		t.Fatal("an engine-proxied recovery must stay flagged is_inferred in the snapshot")
 	}
 	if row.Bottleneck == string(DriverWorkflow) {
-		t.Fatalf("a recovered incident must not persist the workflow_not_connected driver: %q", row.Bottleneck)
+		t.Fatalf("a closed case must not persist the workflow_not_connected driver: %q", row.Bottleneck)
 	}
 
-	// The caller cannot desync the two: `state` is the single source, so an OPEN
-	// object derived from the same facts still yields no recovery.
-	open := DeriveMetricRow("acme", "corr-open", "ti-1", facts, group, "DIA", "open", false, now)
-	for _, m := range open.Metrics {
-		if m.Name == MetricTTRRecovery && m.Complete {
-			t.Fatal("an OPEN object must never persist a complete ttr_recovery")
+	// With a reconciled, verified recovery the snapshot carries ttr_service.
+	facts.Recovery = &RecoveryFacts{FirstObserved: facts.WindowStart, RecoveredAt: facts.WindowStart.Add(4 * time.Minute), ServiceVerified: true}
+	row = DeriveMetricRow("acme", "corr-restored", "ti-2", facts, group, "DIA", "closed", false, now)
+	var svc TimeMetric
+	for _, m := range row.Metrics {
+		if m.Name == MetricTTRService {
+			svc = m
 		}
 	}
-	// …and a MERGED one never recovers either (it folds into its parent).
-	merged := DeriveMetricRow("acme", "corr-merged", "ti-1", facts, group, "DIA", "merged", false, now)
+	if !svc.Complete || svc.DurationMs != (4*time.Minute).Milliseconds() || svc.EndClass != ProvTelemetryVerified {
+		t.Fatalf("ttr_service = %+v", svc)
+	}
+	// `state` is the single source: the same facts on a MERGED case stamp nothing.
+	merged := DeriveMetricRow("acme", "corr-merged", "ti-2", facts, group, "DIA", "merged", false, now)
 	for _, m := range merged.Metrics {
-		if m.Name == MetricTTRRecovery && m.Complete {
-			t.Fatal("a MERGED object must never persist a complete ttr_recovery")
+		if m.Complete && (m.Name == MetricTTRService || m.Name == MetricTTRComponent) {
+			t.Fatalf("a MERGED case persisted %s", m.Name)
 		}
 	}
 }
@@ -188,21 +182,28 @@ func TestRollupNeverCountsAnInferredRecovery(t *testing.T) {
 		facts.WindowStart = facts.WindowStart.Add(time.Duration(i) * time.Hour)
 		facts.CreatedAt = facts.WindowStart.Add(90 * time.Second)
 		facts.WindowEnd = facts.WindowStart.Add(time.Duration(i) * time.Minute)
-		row := DeriveMetricRow("acme", "c"+strconv.Itoa(i), "ti-1", facts,
+		row := DeriveMetricRow("acme", "c"+strconv.Itoa(i), "ti-2", facts,
 			map[string]string{"device": "wan-r2"}, "DIA", "closed", false, now)
-		for _, m := range row.Metrics {
-			if m.Name == MetricTTRRecovery && (!m.Complete || m.EndSource != SrcInferred) {
-				t.Fatalf("the snapshot must still record the inferred recovery, with its source: %+v", m)
-			}
-		}
 		incs = append(incs, SummariesFromSnapshots([]MetricRow{row}, Filters{}, false)...)
 	}
+	// A ti-1 row persisted before policy 5 carries the old inferred recovery:
+	// it is excluded the same way.
+	old := backfillFacts()
+	oldEnd := old.WindowStart.Add(3 * time.Minute)
+	incs = append(incs, SummariesFromSnapshots([]MetricRow{{
+		TenantID: "acme", CorrelationID: "old", CalcVersion: "ti-1", OccurredAt: old.WindowStart, State: "closed",
+		Metrics: []TimeMetric{{Name: MetricTTRRecovery, Complete: true, StartedAt: &old.WindowStart, EndedAt: &oldEnd,
+			DurationMs: 180000, StartEvent: EvImpactStarted, EndEvent: EvRecovered, EndSource: SrcInferred}},
+	}}, Filters{}, false)...)
 	ro := Rollup(incs)
 	if st, ok := ro.Metrics[MetricTTRRecovery]; ok {
 		t.Fatalf("an inferred recovery must never reach the recovery stats: %+v", st)
 	}
-	if ro.InferredRecoveryExcluded != 4 {
-		t.Fatalf("inferred_recovery_excluded = %d, want 4", ro.InferredRecoveryExcluded)
+	if ro.InferredRecoveryExcluded != 5 {
+		t.Fatalf("inferred_recovery_excluded = %d, want 5 (4 closed windows + 1 old inferred row)", ro.InferredRecoveryExcluded)
+	}
+	if _, ok := ro.Metrics[MetricTTRService]; ok {
+		t.Fatal("a closed window reached the telemetry MTTR")
 	}
 	if _, ok := ro.Metrics[MetricTTC]; !ok {
 		t.Fatal("phases with a measured end must still count")
