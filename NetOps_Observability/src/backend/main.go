@@ -673,6 +673,7 @@ type server struct {
 	topology            topology.GraphStore               // persistent topology graph #77 (in-memory or pg)
 	incidentTimeline    timeintel.TimelineStore           // RCA Time Intelligence manual lifecycle events #84 (in-memory or pg)
 	incidentTimeMetrics incidentTimeMetricsStore          // RCA Time Intelligence backfilled phase-metric snapshots #84 (in-memory or pg)
+	incidentRecovery    timeintel.RecoveryStore           // each finished case's reconciled recovery (governance policy 5, P5-3; in-memory or pg)
 	incidentFP          incidentfp.Store                  // similar-incident fingerprints (tracker 337 N-F4; pg or in-memory)
 	rcaResolutions      rcaresolution.Store               // how operators recorded a case was fixed (N-F4 residue; migration 0071 / file fallback)
 	deviceBaselines     devbaseline.Store                 // before/after change baselines per device (Iris change assistance; migration 0079 / file fallback)
@@ -951,6 +952,18 @@ type server struct {
 	// region — progress over completeness, loudly).
 	timeIntelRescanFailures atomic.Int64
 	timeIntelRescanSkips    atomic.Int64
+	// timeIntelRecovery* (governance policy 5, P5-3): the reconcile phase's
+	// outcomes, read failures, cases refused for naming another tenant, and
+	// the worklist gauges (pending cases; age of the oldest FINAL pending
+	// case's window end — it must drain long before the evidence expires).
+	timeIntelRecoveryReconciled  atomic.Int64
+	timeIntelRecoveryExpired     atomic.Int64
+	timeIntelRecoveryRetried     atomic.Int64
+	timeIntelRecoverySuperseded  atomic.Int64
+	timeIntelRecoveryFailures    atomic.Int64
+	timeIntelRecoveryMismatch    atomic.Int64
+	timeIntelRecoveryPending     atomic.Int64
+	timeIntelRecoveryOldestFinal atomic.Int64 // seconds; 0 = none
 	// timeIntelPassMu serializes backfill passes (ultra #6): the ticker pass and
 	// the POST /time-metrics manual pass must never interleave. TryLock, never
 	// Lock — a pass that finds another in flight yields instead of queueing.
@@ -1764,6 +1777,7 @@ func newServer() *server {
 	srv.topology = newTopologyStore()                       // persistent topology graph (#77); reconciler starts in main()
 	srv.incidentTimeline = newIncidentTimelineStore()       // RCA Time Intelligence manual lifecycle events (#84)
 	srv.incidentTimeMetrics = newIncidentTimeMetricsStore() // RCA Time Intelligence backfilled snapshots (#84); ticker starts in main()
+	srv.incidentRecovery = newIncidentRecoveryStore()       // reconciled recoveries the backfill folds in (P5-3)
 	srv.incidentFP = newIncidentFingerprintStore()          // similar-incident fingerprints (N-F4), written through on demand
 	srv.rcaResolutions = newRcaResolutionStore()            // recorded fixes, read by similar-incident recall (N-F4 residue)
 	srv.deviceBaselines = newDeviceBaselineStore()          // before/after change baselines (Iris change assistance)
@@ -5697,6 +5711,28 @@ func (s *server) handlePromMetrics(w http.ResponseWriter, r *http.Request) {
 	fmt.Fprintf(w, "# HELP netops_timeintel_rescan_skips_total Bounded forward moves of the re-scan floor past a ClickHouse-refused region behind the watermark.\n")
 	fmt.Fprintf(w, "# TYPE netops_timeintel_rescan_skips_total counter\n")
 	fmt.Fprintf(w, "netops_timeintel_rescan_skips_total %d\n", s.timeIntelRescanSkips.Load())
+	// Recovery reconcile phase (governance policy 5, P5-3).
+	fmt.Fprintf(w, "# HELP netops_timeintel_recovery_reconciled_total Cases the reconcile phase finished, by outcome (reconciled, evidence_expired), retried after a read failure (retry) or discarded because the case was persisted again (superseded).\n")
+	fmt.Fprintf(w, "# TYPE netops_timeintel_recovery_reconciled_total counter\n")
+	for _, o := range []struct {
+		label string
+		n     int64
+	}{{"reconciled", s.timeIntelRecoveryReconciled.Load()}, {"evidence_expired", s.timeIntelRecoveryExpired.Load()},
+		{"retry", s.timeIntelRecoveryRetried.Load()}, {"superseded", s.timeIntelRecoverySuperseded.Load()}} {
+		fmt.Fprintf(w, "netops_timeintel_recovery_reconciled_total{outcome=%q} %d\n", o.label, o.n)
+	}
+	fmt.Fprintf(w, "# HELP netops_timeintel_recovery_failures_total Reconcile-phase reads or writes that failed (ClickHouse or the store).\n")
+	fmt.Fprintf(w, "# TYPE netops_timeintel_recovery_failures_total counter\n")
+	fmt.Fprintf(w, "netops_timeintel_recovery_failures_total %d\n", s.timeIntelRecoveryFailures.Load())
+	fmt.Fprintf(w, "# HELP netops_timeintel_recovery_tenant_mismatch_total Queued cases whose evidence named a different tenant; refused, nothing saved.\n")
+	fmt.Fprintf(w, "# TYPE netops_timeintel_recovery_tenant_mismatch_total counter\n")
+	fmt.Fprintf(w, "netops_timeintel_recovery_tenant_mismatch_total %d\n", s.timeIntelRecoveryMismatch.Load())
+	fmt.Fprintf(w, "# HELP netops_timeintel_recovery_pending Cases waiting for their recovery to be reconciled.\n")
+	fmt.Fprintf(w, "# TYPE netops_timeintel_recovery_pending gauge\n")
+	fmt.Fprintf(w, "netops_timeintel_recovery_pending %d\n", s.timeIntelRecoveryPending.Load())
+	fmt.Fprintf(w, "# HELP netops_timeintel_recovery_oldest_final_pending_seconds Age of the oldest final, still-pending case's window end (0 = none). The evidence after a window expires after 30 days.\n")
+	fmt.Fprintf(w, "# TYPE netops_timeintel_recovery_oldest_final_pending_seconds gauge\n")
+	fmt.Fprintf(w, "netops_timeintel_recovery_oldest_final_pending_seconds %d\n", s.timeIntelRecoveryOldestFinal.Load())
 	// F-25: the brute-force throttle's pressure was entirely invisible — it went
 	// fail-open at its cap with no log and no metric, so "lockout: enabled" in
 	// Security Settings could be a lie for months. Saturation > 0 means sign-ins

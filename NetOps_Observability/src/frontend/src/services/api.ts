@@ -1505,7 +1505,7 @@ export type CorrReplay = {
 
 // RCA Time Intelligence (Incident Time Decomposition). Mirrors timeintel_api.go.
 export type TimeMetric = {
-  metric_name: "ttd" | "ttc" | "tti" | "tte" | "tta" | "ttm" | "ttr_recovery" | "ttr_resolution";
+  metric_name: "ttd" | "ttc" | "tti" | "tte" | "tta" | "ttm" | "ttr_recovery" | "ttr_resolution" | "ttr_service" | "ttr_component";
   complete: boolean;
   started_at?: string;
   ended_at?: string;
@@ -1516,6 +1516,9 @@ export type TimeMetric = {
   is_inferred: boolean;
   blocked_by?: string;
   missing_event?: string;
+  /** Provenance classes of the two ends (governance policy 5; lib/provenance.ts). */
+  start_class?: string;
+  end_class?: string;
   calculation_version: string;
 };
 export type TimeIntelLifecycleRow = {
@@ -1523,6 +1526,28 @@ export type TimeIntelLifecycleRow = {
   at: string;
   timestamp_source: "observed" | "inferred" | "user_entered" | "itsm" | "synthetic" | "imported";
   confidence: number;
+  provenance_class?: string;
+};
+/** The case's reconciled recovery, as the RCA report states it (timeintel_api.go). */
+export type TimeIntelRecovery = {
+  reconciled: boolean;
+  unavailable?: string;
+  later_recoveries_unread?: boolean;
+  /** The evidence after the window is past its retention and was not read
+   *  (TRACKER 555); with from_stored_reconcile the answer is the one
+   *  reconciled while it was kept, on reconciled_at. */
+  later_evidence_expired?: boolean;
+  from_stored_reconcile?: boolean;
+  reconciled_at?: string;
+  incident?: string;
+  state?: string;
+  basis?: string;
+  service_verified: boolean;
+  first_observed?: string;
+  recovered_at?: string;
+  component_recovered_at?: string;
+  component_state?: string;
+  service_state?: string;
 };
 export type Bottleneck =
   | "resolved" | "detection" | "correlation" | "root_isolation" | "owner_assignment"
@@ -1544,10 +1569,15 @@ export type TimeIntel = {
   bottleneck_message: string;
   workflow_connected: boolean;
   calculation_version: string;
+  /** Absent on servers older than ti-2. */
+  recovery?: TimeIntelRecovery;
 };
 
 // Reliability rollups (Operational Recovery Scorecard).
 export type MetricStat = { incident_count: number; p50_ms: number; p90_ms: number; p95_ms: number; mean_ms: number };
+// Recovery coverage (governance policy 5): on how many incidents the service
+// restoration time was measured, and why the rest were not.
+export type RecoveryCoverage = { eligible: number; measured: number; component_measured: number; excluded: Record<string, number> };
 export type ReliabilityRollup = {
   incident_count: number;
   metrics: Record<string, MetricStat>;
@@ -1557,10 +1587,16 @@ export type ReliabilityRollup = {
   // Closed cases whose recovery is not in the recovery stats: they only went
   // quiet (inferred end), so no recovery was measured (RCA v3 R2c).
   inferred_recovery_excluded?: number;
+  recovery_coverage?: RecoveryCoverage;
+  // The three MTTRs kept apart (governance policy 5): telemetry (service
+  // restoration), operator, external. metrics.ttr_recovery is operator only.
+  recovery_by_family?: Record<string, MetricStat>;
+  recovery_unverified_excluded?: number;
 };
 export type OwnerDomainStat = {
   domain: string; incident_count: number; mtti_p90_ms: number;
   recovery_p90_ms: number; repeat_incident_rate: number; top_delay_driver: string;
+  service_recovery_p90_ms?: number; recovery_coverage?: RecoveryCoverage;
 };
 export type ReliabilityRollupResp = {
   window_seconds: number; rollup: ReliabilityRollup; by_owner_domain: OwnerDomainStat[];
@@ -1572,6 +1608,7 @@ export type ReliabilityRollupResp = {
 export type ReliabilityTrendBucket = {
   bucket_start: string; incident_count: number;
   metrics: Record<string, MetricStat>; repeat_incident_rate: number; mtbf_ms: number;
+  recovery_coverage?: RecoveryCoverage;
 };
 export type ReliabilityTrendsResp = { window_seconds: number; bucket_seconds: number; buckets: ReliabilityTrendBucket[] };
 export type ChronicOffender = { group_key: string; incident_count: number; mtbf_ms: number; last_seen: string; owner_domain: string };
@@ -6871,6 +6908,13 @@ export type IncidentTimeMetric = {
   is_inferred: boolean;
   blocked_by?: string;
   missing_event?: string;
+  /** End sources and provenance classes (governance policy 5): a recovery
+   *  duration is charted only when its end class is a measurement of its
+   *  family (timeMetricsSeries.countsAsMeasured). */
+  start_source?: string;
+  end_source?: string;
+  start_class?: string;
+  end_class?: string;
   calculated_at: string;
   calculation_version: string;
 };

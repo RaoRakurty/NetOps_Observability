@@ -377,7 +377,7 @@ func (f *synthCH) fetch(sql string) []map[string]any {
 			"window_start": ts, "created_at": ts, "window_end": we,
 			"verdict_tier": "confirmed", "top_confidence": 0.9,
 			"top_hypothesis": "link_down", "evidence_missing": "[]",
-			"affected": "{}", "state": o.chState(), "owner": "isp",
+			"affected": "{}", "state": o.chState(), "owner": "isp", "version": float64(o.version),
 			// A plain LowCardinality column since 197, not a JSON extraction.
 			"seam_type": o.seamType,
 		})
@@ -1210,11 +1210,12 @@ func TestTimeIntelBackfillFetchSelectsOnlyWhatTheFoldNeeds(t *testing.T) {
 	}}
 	sql := timeIntelBackfillFetchSQL(keys)
 
-	// 1. Every value foldTimeIntelPage reads out of a fetch row — all twelve.
+	// 1. Every value foldTimeIntelPage reads out of a fetch row (version: the
+	//    P5-3 recovery worklist records which persist it saw).
 	for _, want := range []string{
 		"tenant_id", "correlation_id", "window_start", "window_end", "created_at",
 		"verdict_tier", "top_confidence", "top_hypothesis", "evidence_missing",
-		"affected", "state", "owner", "seam_type",
+		"affected", "state", "owner", "seam_type", "version",
 	} {
 		if !strings.Contains(sql, " AS "+want) {
 			t.Errorf("fetch does not project %q, which foldTimeIntelPage reads", want)
@@ -1588,11 +1589,13 @@ func ttrRecoveryOf(t *testing.T, row incidentTimeMetricRow) timeintel.TimeMetric
 	return timeintel.TimeMetric{}
 }
 
-// TestTimeIntelBackfillFoldsWindowEndIntoRecovery proves the NEW column survives
-// the whole wide-read → fold → snapshot path: a closed object's window_end lands
-// as an INFERRED recovery stamp and a complete ttr_recovery, while an open object
-// derived by the same pass stays honestly incomplete.
-func TestTimeIntelBackfillFoldsWindowEndIntoRecovery(t *testing.T) {
+// TestTimeIntelBackfillFoldsWindowEndIntoLastObserved proves the window_end
+// column survives the whole wide-read → fold → snapshot path. Under ti-2
+// (governance policy 5) a closed object's window_end lands as last_observed —
+// never a recovery, so no recovery metric completes — and the snapshot's
+// bottleneck says so ("closure", No longer observed), where a closed object
+// with no window_end would read workflow_not_connected.
+func TestTimeIntelBackfillFoldsWindowEndIntoLastObserved(t *testing.T) {
 	useTimeIntelKV(t)
 	base := time.Now().UTC().Add(-2 * time.Hour).Truncate(time.Millisecond)
 	newSynthCH(t, []synthCorr{
@@ -1621,15 +1624,19 @@ func TestTimeIntelBackfillFoldsWindowEndIntoRecovery(t *testing.T) {
 	if closed.State != "closed" {
 		t.Fatalf("state did not reach the snapshot: %q", closed.State)
 	}
-	ttr := ttrRecoveryOf(t, closed)
-	if !ttr.Complete || ttr.DurationMs != int64(7*time.Minute/time.Millisecond) {
-		t.Fatalf("window_end did not reach the fold — ttr_recovery = %+v", ttr)
+	if ttr := ttrRecoveryOf(t, closed); ttr.Complete {
+		t.Fatalf("a closed window completed ttr_recovery: %+v", ttr)
 	}
-	if !ttr.IsInferred {
-		t.Error("a backfilled engine recovery must stay flagged is_inferred")
+	for _, mt := range closed.Metrics {
+		if (mt.Name == timeintel.MetricTTRService || mt.Name == timeintel.MetricTTRComponent) && mt.Complete {
+			t.Fatalf("the backfill has no reconciled recovery, yet %s completed: %+v", mt.Name, mt)
+		}
 	}
-	if closed.Bottleneck == string(timeintel.DriverWorkflow) {
-		t.Errorf("a recovered snapshot must not carry workflow_not_connected: %q", closed.Bottleneck)
+	if closed.Bottleneck != string(timeintel.DriverClosure) {
+		t.Fatalf("window_end did not reach the fold as last_observed: bottleneck %q", closed.Bottleneck)
+	}
+	if closed.CalcVersion != "ti-2" {
+		t.Errorf("calc version %q", closed.CalcVersion)
 	}
 
 	open, ok := byID["22222222-2222-4222-8222-222222222222"]
@@ -1639,10 +1646,13 @@ func TestTimeIntelBackfillFoldsWindowEndIntoRecovery(t *testing.T) {
 	if o := ttrRecoveryOf(t, open); o.Complete {
 		t.Errorf("an OPEN object must keep ttr_recovery incomplete: %+v", o)
 	}
+	if open.Bottleneck == string(timeintel.DriverClosure) {
+		t.Errorf("an OPEN object read as no longer observed: %q", open.Bottleneck)
+	}
 }
 
 // TestTimeIntelBackfillRederivesAnObjectThatCloses is the question the cursor
-// design raises: an object first folded while OPEN carries no recovery, so it must
+// design raises: an object first folded while OPEN carries no end, so it must
 // be RE-derived once it closes — a state change that brings no new signals with it.
 //
 // It is: the engine's close path persists a NEW object version, and corr_current's
@@ -1668,8 +1678,8 @@ func TestTimeIntelBackfillRederivesAnObjectThatCloses(t *testing.T) {
 	if len(rows) != 1 {
 		t.Fatalf("pass 1 wrote %d snapshots, want 1", len(rows))
 	}
-	if ttr := ttrRecoveryOf(t, rows[0]); ttr.Complete {
-		t.Fatalf("an open object must not have recovered yet: %+v", ttr)
+	if ttr := ttrRecoveryOf(t, rows[0]); ttr.Complete || rows[0].Bottleneck == string(timeintel.DriverClosure) {
+		t.Fatalf("an open object must not have ended yet: %+v (%s)", ttr, rows[0].Bottleneck)
 	}
 
 	// The engine closes it: version 2, state closed, a LATER created_at (the
@@ -1694,8 +1704,12 @@ func TestTimeIntelBackfillRederivesAnObjectThatCloses(t *testing.T) {
 	if rows[0].State != "closed" {
 		t.Fatalf("the close did not re-derive: state = %q", rows[0].State)
 	}
-	ttr := ttrRecoveryOf(t, rows[0])
-	if !ttr.Complete || ttr.DurationMs != int64(4*time.Minute/time.Millisecond) {
-		t.Fatalf("the re-derived snapshot must carry the recovery: %+v", ttr)
+	// The close re-derived: the snapshot states the last observation (ti-2),
+	// and still claims no recovery.
+	if rows[0].Bottleneck != string(timeintel.DriverClosure) {
+		t.Fatalf("the re-derived snapshot must carry last_observed: bottleneck %q", rows[0].Bottleneck)
+	}
+	if ttr := ttrRecoveryOf(t, rows[0]); ttr.Complete {
+		t.Fatalf("a closed window completed ttr_recovery: %+v", ttr)
 	}
 }

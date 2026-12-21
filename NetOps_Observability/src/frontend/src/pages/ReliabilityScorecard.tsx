@@ -22,9 +22,10 @@ import {
   fmtDur, delayLabel, recommendedAction, offenderDisplay, DOMAIN_TONE,
   deriveCoverage, recoveryReadiness, COVERAGE_LABEL, COVERAGE_TONE, type CoverageState,
 } from "./reliabilityMeta";
-import { buildTimeMetricsSeries, METRIC_TTD, METRIC_TTR_RECOVERY } from "./timeMetricsSeries";
+import { buildTimeMetricsSeries, METRIC_TTD, METRIC_TTR_RECOVERY, METRIC_TTR_SERVICE } from "./timeMetricsSeries";
 
 import { PageHeader } from "../components/kit";
+import { coverageLine } from "./recoveryCoverage";
 const WINDOWS = [{ value: "604800", label: "7d" }, { value: "2592000", label: "30d" }, { value: "7776000", label: "90d" }];
 const OWNERS = ["", "isp", "cloud_provider", "saas", "app_team", "netops"];
 const OWNER_LABEL: Record<string, string> = { "": "all owners", isp: "ISP", cloud_provider: "Cloud", saas: "SaaS", app_team: "App", netops: "LAN / Network" };
@@ -40,7 +41,7 @@ function bucketFor(sinceSeconds: number): number {
 // default is 500 and anything outside 1..cap is refused, so the ask is explicit.
 const TIME_METRIC_LIMIT = 500;
 // MTTD and MTTR, in the metric names timeintel persists.
-const TREND_PHASES = [METRIC_TTD, METRIC_TTR_RECOVERY] as const;
+const TREND_PHASES = [METRIC_TTD, METRIC_TTR_SERVICE, METRIC_TTR_RECOVERY] as const;
 
 const plural = (n: number, word: string): string => `${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`;
 
@@ -160,9 +161,14 @@ export default function ReliabilityScorecard() {
   // Why recovery is "Not measured": cases that only went quiet are never a
   // recovery time (RCA v3 R2c) — say how many, so the gap is not read as "none".
   const quietCases = r?.inferred_recovery_excluded ?? 0;
+  // Governance policy 5: a recovery time whose source is not verifiable (no
+  // operator named, an import without provenance) is never an MTTR either.
+  const unverified = r?.recovery_unverified_excluded ?? 0;
   const recoveryMissingWhy = quietCases > 0
     ? `${quietCases.toLocaleString()} ${quietCases === 1 ? "case" : "cases"} only went quiet — not counted`
-    : "Recovery evidence not connected";
+    : unverified > 0
+      ? `${unverified.toLocaleString()} recovery ${unverified === 1 ? "time" : "times"} without a verifiable source — not counted`
+      : "Recovery evidence not connected";
   const ticketingMissing = coverage.ticketing !== "connected";
 
   // Lifecycle time breakdown (p50/p90 by phase). Detect is per-incident only; the fleet
@@ -273,7 +279,11 @@ export default function ReliabilityScorecard() {
             <Card label="Median root-domain isolation time" sub="MTTI p50" tone="hero" value={fmtDur(m("tti")?.p50_ms)} unavailable={has("tti") ? undefined : "Insufficient evidence"} unavailableSub="Not enough isolated incidents" topic="rsc.mtti" />
             <Card label="P90 root-domain isolation time" sub="MTTI p90" tone="hero" value={fmtDur(m("tti")?.p90_ms)} unavailable={has("tti") ? undefined : "Insufficient evidence"} unavailableSub="Not enough isolated incidents" topic="rsc.mtti-p90" />
             <Card label="Median correlation time" sub="MTTC p50" value={fmtDur(m("ttc")?.p50_ms)} unavailable={has("ttc") ? undefined : "Insufficient evidence"} topic="rsc.mttc" />
-            <Card label="Median recovery time" sub="Recovery p50" value={fmtDur(m("ttr_recovery")?.p50_ms)} unavailable={recoveryMissing ? "Not measured" : undefined} unavailableSub={recoveryMissingWhy} topic="rsc.recovery-time" />
+            <Card label="Median service restoration time" sub={coverageLine(r.recovery_coverage)} tone="hero"
+              value={fmtDur(m("ttr_service")?.p50_ms)}
+              unavailable={(r.recovery_coverage?.measured ?? 0) > 0 && has("ttr_service") ? undefined : "No verified restoration"}
+              unavailableSub={coverageLine(r.recovery_coverage)} topic="rsc.service-restoration" />
+            <Card label="Median operator-reported recovery time" sub="Operator-confirmed recovery p50" value={fmtDur(m("ttr_recovery")?.p50_ms)} unavailable={recoveryMissing ? "Not measured" : undefined} unavailableSub={recoveryMissingWhy} topic="rsc.recovery-time" />
             <Card label="Median ticket closure time" sub="Resolution p50" value={fmtDur(m("ttr_resolution")?.p50_ms)} unavailable={ticketingMissing ? "Not available" : undefined} unavailableSub="ITSM workflow required" topic="rsc.closure-time" />
             <Card label="Repeat failure interval" sub="MTBF" value={fmtDur(r.mtbf_ms)} unavailable={r.mtbf_ms > 0 ? undefined : "No repeats yet"} topic="rsc.mtbf" />
             <Card label="Repeat-affected incidents" sub="Repeat rate" tone={r.repeat_incident_rate > 0.3 ? "amber" : "hero"} value={`${Math.round(r.repeat_incident_rate * 100)}%`} topic="rsc.repeat-rate" />
@@ -284,13 +294,14 @@ export default function ReliabilityScorecard() {
           <div className="rsc-panel">
             <h2 className="rsc-panel-title">Owner domains</h2>
             <table className="rsc-table">
-              <thead><tr><th>Owner domain</th><th className="num">Incidents</th><th className="num">MTTI p90</th><th className="num">Recovery p90</th><th className="num">Repeat</th><th>Top time-loss driver</th></tr></thead>
+              <thead><tr><th>Owner domain</th><th className="num">Incidents</th><th className="num">MTTI p90</th><th className="num">Service restoration p90</th><th className="num">Recovery p90</th><th className="num">Repeat</th><th>Top time-loss driver</th></tr></thead>
               <tbody>
                 {(data!.by_owner_domain ?? []).map((b: OwnerDomainStat) => (
                   <tr key={b.domain} className={owner && OWNER_LABEL[owner] !== b.domain ? "rsc-row-dim" : ""}>
                     <td><span className={`rsc-dom rsc-dom-${DOMAIN_TONE[b.domain] ?? "unknown"}`}>{b.domain}</span></td>
                     <td className="num"><b>{b.incident_count}</b></td>
                     <td className="num mono">{b.mtti_p90_ms > 0 ? fmtDur(b.mtti_p90_ms) : <span className="rsc-na-sm">No valid sample</span>}</td>
+                    <td className="num mono" title={coverageLine(b.recovery_coverage)}>{(b.service_recovery_p90_ms ?? 0) > 0 ? fmtDur(b.service_recovery_p90_ms) : <span className="rsc-na-sm">Not verified</span>}</td>
                     <td className="num mono">{b.recovery_p90_ms > 0 ? fmtDur(b.recovery_p90_ms) : <span className="rsc-na-sm">No recovery signal</span>}</td>
                     <td className="num">{Math.round(b.repeat_incident_rate * 100)}%</td>
                     <td>{delayLabel(b.top_delay_driver)}</td>

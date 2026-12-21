@@ -242,6 +242,91 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
   Frontend mirror checked against the same fixture. Design:
   `docs/design/mttr-provenance.md`.
 
+- fix(rca): expired later evidence is never read as "no recovery" (TRACKER
+  555). The read of recoveries after a case's window searches
+  `netops.corr_signals` (kept 30 days); past that edge it came back empty and
+  the report and time view said "no recovery evidence". `rca.ReadLaterRecoveries`
+  is now the one way to make that read. It declines without querying from
+  `window_end + 30 d − 1 d` (judged at the read clock), and the reconcile phase
+  uses the same margin. The report states that the evidence is no longer kept.
+  The time view shows the answer reconciled while it was kept
+  (`from_stored_reconcile`, `reconciled_at`; caller's tenant, same case version),
+  or reports `later_evidence_expired`. The resolution gate and priority facts
+  hold.
+
+- feat(reliability): the three MTTRs kept apart (governance policy 5, P5-4).
+  A recovery duration counts only when its end is a measurement of its own
+  family: service and component times must be `telemetry_verified`, and
+  `ttr_recovery` must be `operator_confirmed` or `externally_measured`. A
+  manual entry without an actor, or an import without provenance, feeds no
+  MTTR and is counted in `recovery_unverified_excluded`. The rollup adds
+  `recovery_by_family` (telemetry / operator / external), and
+  `metrics.ttr_recovery` is now the operator family alone. The scorecard card
+  becomes "Median operator-reported recovery time", and the trend draws
+  service restoration as its own line with the same rule.
+
+- feat(reliability): recovery coverage (governance policy 5, P5-3 PR 3).
+  Every case gets exactly one reason its service restoration was or was not
+  measured (`timeintel/coverage.go`; `measured` or 12 exclusions), stored with
+  its snapshot. `recovery_coverage` (eligible, measured, component_measured,
+  excluded by reason) is on the reliability rollup, each owner domain (with
+  `service_recovery_p90_ms`) and each trend bucket. The scorecard adds a
+  "Median service restoration time" card that says on how many incidents it
+  was measured and why the rest were not, a "Service restoration p90" column,
+  and the explain topic `rsc.service-restoration`. TRACKER 555 records the
+  live view's >30-day later-recovery gap.
+
+- feat(timeintel): recovery reconcile phase (governance policy 5, P5-3 PR 2).
+  Each queued case is answered once it is final (a day after its window),
+  from its own evidence at its own tenant's scope, via `rca.CaseRecoveryOf`,
+  and re-folded, so fleet rollups now carry `ttr_service`. Expired evidence is
+  stored as `evidence_expired` (`later_horizon_passed`, `object_gone`,
+  `archive_gone`) and never read as "no recovery". A failed read stays pending
+  with capped, jittered backoff. A tenant mismatch is refused. New metrics are
+  `netops_timeintel_recovery_*`, with three warnings (`TimeIntelRecoveryBacklog`,
+  `…ReconcileFailing`, `…TenantMismatch`) and the runbook
+  `docs/runbooks/recovery-reconcile.md`. `chschema.CorrSignalsTTLDays` names
+  the 30-day TTL, and a test pins it to init.sql.
+
+- feat(timeintel): stored reconciled recoveries, part 1 (governance policy 5,
+  P5-3 PR 1). Migration 0092 adds `incident_recovery` (FORCE RLS) and two
+  snapshot columns, `window_end` and `recovery_reason`.
+  `timeintel/recovery_store.go` has mem and PG backends. The backfill fold now
+  reads each case's stored recovery, but only one computed for the same
+  persist, and queues every other case. Nothing is reconciled yet (PR 2), so
+  no figure changes. Rollback:
+  `migrations/rollback/0092_incident_recovery.down.sql`.
+
+- feat(timeintel): an incident's outage time comes only from the RCA's own
+  reconciled recovery (governance policy 5, P5-2). The time view reads the case
+  as the report does and calls `rca.CaseRecoveryOf`. New stamps:
+  `first_observed`, `service_restored` (verified end to end only),
+  `component_recovered`, and `last_observed`. A closed case without a
+  restoration gets `last_observed` and is no longer read as recovered. New
+  metrics: `ttr_service` and `ttr_component`. Every metric and lifecycle row
+  names its provenance class. The response carries a `recovery` block.
+  Calculation version `ti-2`; ti-1 rows stay readable with no re-backfill.
+  The Time Impact card says when only components recovered.
+
+- refactor(rca): a case's recovery is computed in one place,
+  `internal/rca/rca_case_recovery.go` (governance policy 5, P5-2 PR 1).
+  BuildReport's slice split, recovery reconciliation and time fields moved
+  there unchanged; the golden snapshots are byte-identical.
+  `rca.CaseRecoveryOf(meta, signals, later, laterUnread, now)` returns
+  exactly what the report states: onset, recovery, service verification,
+  component recovery, incident, recovery basis and duration. It is the time
+  view's source in the next PR. A parity test on 1500 random cases and the
+  P-3335CF / P-D96E4C fixtures holds it to the report.
+
+- feat(timeintel): the seven MTTR provenance classes and the one mapping
+  that assigns them (governance policy 5, P5-1; nothing reads them yet).
+  telemetry_verified / externally_measured / operator_confirmed feed three
+  separate MTTRs; administrative, inferred, estimated and unknown feed none. A
+  ticket resolution, case closure, last anomaly or quiet-window end is never a
+  restoration; imports keep their class only with a verifiable origin.
+  Frontend mirror checked against the same fixture. Design:
+  `docs/design/mttr-provenance.md`.
+
 - fix(topology): controller-sourced SD-WAN facts stamped a BFD session's REMOTE
   site-id on the reporting device (internal/ctloverlay), so on a hub-and-spoke
   overlay every spoke grouped under the hub's site and the hub under a spoke's.

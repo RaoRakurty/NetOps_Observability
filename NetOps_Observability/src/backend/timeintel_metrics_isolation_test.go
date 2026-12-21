@@ -135,10 +135,10 @@ func TestReliabilityTimeMetricsCrossOrgIsolation(t *testing.T) {
 
 // ── §3a: engine-inferred recovery must not cross a tenant boundary ───────────
 //
-// The v2 lifecycle mapping lets a CLOSED correlation object stand in for an ITSM
-// recovery signal (timeintel/derive.go). That adds a new way for one tenant's
-// object to influence another's numbers, so it needs its own isolation proof:
-// tenant B's closed object must never contribute a recovery stamp to tenant A's
+// The lifecycle mapping reads a CLOSED correlation object's window end (v3:
+// last_observed, never a recovery; timeintel/derive.go). That is a way for one
+// tenant's object to influence another's numbers, so it needs its own isolation
+// proof: tenant B's closed object must never contribute anything to tenant A's
 // /api/reliability/rollups, and asking for B's id on /time-metrics must 404 —
 // indistinguishable from an id that does not exist (no existence oracle).
 
@@ -259,29 +259,34 @@ func TestInferredRecoveryCrossOrgIsolation(t *testing.T) {
 	if st != http.StatusOK {
 		t.Fatalf("own-tenant time-metrics must succeed, got %d", st)
 	}
-	var rec *timeIntelLifecycleRow
+	// v3 mapping (governance policy 5): B's closed object states its last
+	// observation, never a recovery.
+	var last *timeIntelLifecycleRow
 	for i := range own.Lifecycle {
-		if own.Lifecycle[i].EventType == timeintel.EvRecovered {
-			rec = &own.Lifecycle[i]
+		switch own.Lifecycle[i].EventType {
+		case timeintel.EvLastObserved:
+			last = &own.Lifecycle[i]
+		case timeintel.EvRecovered, timeintel.EvServiceRestored:
+			t.Fatalf("a closed window stamped a recovery: %+v", own.Lifecycle[i])
 		}
 	}
-	if rec == nil {
-		t.Fatal("tenant B's CLOSED object must expose an engine-inferred recovery")
+	if last == nil {
+		t.Fatal("tenant B's CLOSED object must state its last observation")
 	}
-	if rec.Source != timeintel.SrcInferred || !rec.At.Equal(base.Add(8*time.Minute)) {
-		t.Fatalf("recovery stamp wrong: %+v", *rec)
+	if last.Source != timeintel.SrcInferred || !last.At.Equal(base.Add(8*time.Minute)) || last.Class != timeintel.ProvInferred {
+		t.Fatalf("last_observed stamp wrong: %+v", *last)
 	}
 	if own.CurrentBottleneck == timeintel.DriverWorkflow {
-		t.Errorf("a recovered object must not report workflow_not_connected: %q", own.BottleneckMessage)
+		t.Errorf("a closed object must not report workflow_not_connected: %q", own.BottleneckMessage)
 	}
 
-	// A's OWN object is open → no recovery. The proxy is per-object, not global.
+	// A's OWN object is open → no last observation. Per object, not global.
 	if st, mine := recoveryOf(a.token, idA); st != http.StatusOK {
 		t.Fatalf("own-tenant open object must still serve, got %d", st)
 	} else {
 		for _, row := range mine.Lifecycle {
-			if row.EventType == timeintel.EvRecovered {
-				t.Fatalf("an OPEN object must expose no recovery: %+v", row)
+			if row.EventType == timeintel.EvLastObserved || row.EventType == timeintel.EvRecovered {
+				t.Fatalf("an OPEN object must expose no end: %+v", row)
 			}
 		}
 	}
@@ -306,6 +311,10 @@ func TestInferredRecoveryCrossOrgIsolation(t *testing.T) {
 			Metrics: []timeintel.TimeMetric{{
 				Name: timeintel.MetricTTRRecovery, Complete: true, EndEvent: timeintel.EvRecovered,
 				DurationMs: recoveryMs, IsInferred: end == timeintel.SrcInferred, EndSource: end,
+				// The class ti-2 stamps: an operator-entered recovery with its
+				// actor is operator_confirmed; a quiet end is inferred.
+				EndClass: map[timeintel.TimestampSource]timeintel.ProvenanceClass{
+					timeintel.SrcUserEntered: timeintel.ProvOperatorConfirmed, timeintel.SrcInferred: timeintel.ProvInferred}[end],
 			}},
 		}
 	}

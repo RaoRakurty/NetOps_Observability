@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math/rand/v2"
 	"net/http"
 	"netops/backend/internal/platformdb"
 	"strings"
@@ -14,6 +15,7 @@ import (
 
 	"netops/backend/chhttp"
 	"netops/backend/internal/chschema"
+	"netops/backend/internal/rca"
 	"netops/backend/maintenance"
 	"netops/backend/timeintel"
 )
@@ -51,6 +53,14 @@ func newIncidentTimeMetricsStore() incidentTimeMetricsStore {
 		return timeintel.NewPGMetricsStore(ps.DB())
 	}
 	return timeintel.NewMemMetricsStore()
+}
+
+// newIncidentRecoveryStore selects the reconciled-recovery store the same way.
+func newIncidentRecoveryStore() timeintel.RecoveryStore {
+	if ps, ok := platformdb.ActivePG(); ok {
+		return timeintel.NewPGRecoveryStore(ps.DB())
+	}
+	return timeintel.NewMemRecoveryStore()
 }
 
 // ── the backfill worker ───────────────────────────────────────────────────────
@@ -481,6 +491,7 @@ SELECT toString(c.tenant_id)      AS tenant_id,
        c.evidence_missing         AS evidence_missing,
        c.affected                 AS affected,
        c.state                    AS state,
+       c.version                  AS version,
        c.owner                    AS owner,
        c.seam_type                AS seam_type
   FROM netops.corr_current AS c FINAL
@@ -1007,6 +1018,17 @@ func (s *server) timeIntelMaintenanceLookup(ctx context.Context) func(tenant, de
 func (s *server) foldTimeIntelPage(ctx context.Context, rows []map[string]any,
 	coveredAt func(tenant, device string, at time.Time) bool, now time.Time) (int, error) {
 	written := 0
+	// Governance policy 5 (P5-3): each case's stored reconciled recovery, read
+	// once per page. A row computed for this very persist (case_written =
+	// created_at) feeds the lifecycle; any other case is recorded as pending
+	// for the reconcile phase. A store that cannot answer fails the page (the
+	// cursor is not advanced), so a snapshot never silently loses the service
+	// restoration it already had.
+	stored, err := s.storedRecoveries(ctx, rows)
+	if err != nil {
+		return 0, err
+	}
+	var pending []timeintel.PendingRecovery
 	for _, o := range rows {
 		corrID := strings.TrimSpace(asString(o["correlation_id"]))
 		if corrID == "" {
@@ -1036,16 +1058,56 @@ func (s *server) foldTimeIntelPage(ctx context.Context, rows []map[string]any,
 		// window for its tenant? Site/rule are unknown at corr-object granularity,
 		// so only tenant-wide and device-scoped windows can match (conservative —
 		// a sites- or rules-scoped window never over-stamps).
+		var current *timeintel.StoredRecovery
+		if s.incidentRecovery != nil {
+			key := timeintel.RecoveryKey{TenantID: timeintel.NormTenant(asString(o["tenant_id"])), CorrelationID: corrID}
+			if rec, ok := stored[key]; ok && rec.Current(facts.CreatedAt) {
+				facts.Recovery = rec.Facts()
+				current = &rec
+			} else if !facts.CreatedAt.IsZero() {
+				pending = append(pending, timeintel.PendingRecovery{
+					TenantID: key.TenantID, CorrelationID: corrID,
+					CaseVersion: int64(asFloat(o["version"])), CaseWritten: facts.CreatedAt,
+					CaseState: asString(o["state"]), WindowEnd: facts.WindowEnd,
+				})
+			}
+		}
 		maint := coveredAt(asString(o["tenant_id"]), group["device"], facts.WindowStart)
 		row := timeintel.DeriveMetricRow(
 			asString(o["tenant_id"]), corrID, timeIntelCalcVersion,
 			facts, group, asString(o["seam_type"]), asString(o["state"]), maint, now)
+		// Coverage (P5-3 PR 3): the one reason this case's service restoration
+		// was, or was not, measured — stored with the snapshot so every rollup
+		// counts it without re-reading the recovery store.
+		row.RecoveryReason = string(timeintel.ClassifyRecovery(row.State, current,
+			timeIntelReconcilePolicy().IsFinal(facts.WindowEnd, now), row.Metrics))
 		if err := s.incidentTimeMetrics.Upsert(ctx, row); err != nil {
 			return written, err
 		}
 		written++
 	}
+	if len(pending) > 0 {
+		if _, err := s.incidentRecovery.MarkPending(ctx, pending, timeintel.ReconVersion); err != nil {
+			return written, err
+		}
+	}
 	return written, nil
+}
+
+// storedRecoveries reads the page's stored recoveries. The backfill is a
+// platform worker (cross-tenant read), and each key carries its own tenant
+// from the corr object, so the answer is matched per (tenant, case).
+func (s *server) storedRecoveries(ctx context.Context, rows []map[string]any) (map[timeintel.RecoveryKey]timeintel.StoredRecovery, error) {
+	if s.incidentRecovery == nil || len(rows) == 0 {
+		return nil, nil
+	}
+	keys := make([]timeintel.RecoveryKey, 0, len(rows))
+	for _, o := range rows {
+		if id := strings.TrimSpace(asString(o["correlation_id"])); id != "" {
+			keys = append(keys, timeintel.RecoveryKey{TenantID: timeintel.NormTenant(asString(o["tenant_id"])), CorrelationID: id})
+		}
+	}
+	return s.incidentRecovery.GetMany(ctx, "", true, keys, timeintel.ReconVersion)
 }
 
 // startIncidentTimeMetricsBackfill runs the backfill on a ticker. Started only when
@@ -1067,6 +1129,11 @@ func (s *server) startIncidentTimeMetricsBackfill(ctx context.Context) {
 			case <-ctx.Done():
 				return
 			case <-t.C:
+				// The recovery reconcile phase first: its cases were queued by
+				// earlier passes and are final only a day after their window,
+				// so the order within a tick changes nothing, and a failing
+				// backfill pass (the `continue`s below) never starves it.
+				s.recoveryReconcileTick(ctx)
 				cctx, cancel := context.WithTimeout(ctx, timeIntelBackfillPassTimeout)
 				res, err := s.backfillIncidentTimeMetrics(cctx, timeIntelBackfillLookback)
 				cancel()
@@ -1185,4 +1252,278 @@ func (s *server) handleReliabilityTimeMetrics(w http.ResponseWriter, r *http.Req
 		w.Header().Set("Allow", "GET, POST")
 		writeError(w, http.StatusMethodNotAllowed, errors.New("GET or POST"))
 	}
+}
+
+// ── Recovery reconcile phase (governance policy 5, P5-3 PR 2) ────────────────
+//
+// The fold queues every finished case whose recovery is not stored yet. This
+// phase works that queue once a case is final (rca.RecoverySearchHorizon after
+// its window, plus ingest slack): it reads the case's own evidence, exactly
+// what the RCA report reads, runs rca.CaseRecoveryOf, stores the answer, and
+// re-folds the case so its snapshot carries ttr_service at once.
+//
+// It never guesses:
+//   - the evidence after a window lives in corr_signals (30 d TTL): past
+//     LaterHorizonPassed the case is stored as evidence_expired, unread;
+//   - an object that no longer reads is object_gone; an empty slice is
+//     archive_gone;
+//   - a failed read is never an answer: the case stays pending and is retried
+//     with capped, jittered backoff;
+//   - a case whose evidence names another tenant is refused and counted.
+//
+// TENANT SCOPE (§3a): a platform worker like the backfill. Each read runs at
+// the queued row's OWN tenant scope, the answer is saved under that tenant,
+// and a tenant mismatch saves nothing.
+
+// recoverySlice is one case's evidence for reconciling: the meta row, its
+// merged slice, the recoveries read after its window. status is the slice
+// read's HTTP status on failure (404 = the object no longer reads).
+type recoverySlice struct {
+	meta    map[string]any
+	signals []map[string]any
+	later   []map[string]any
+}
+
+// recoverySliceReader reads a queued case's evidence at its tenant's scope.
+// The production reader is (*server).readRecoverySlice; tests inject one.
+type recoverySliceReader func(ctx context.Context, tenant, id string, version int64, now time.Time) (recoverySlice, int, error)
+
+// readRecoverySlice is the RCA report's read (loadCorrSlice → merge → later
+// recoveries) at an explicit tenant scope, pinned to the queued version.
+func (s *server) readRecoverySlice(ctx context.Context, tenant, id string, version int64, now time.Time) (recoverySlice, int, error) {
+	scope := tenant
+	if scope == "" {
+		scope = "__all__"
+	}
+	meta, sigRows, evRows, edgeRows, status, err := s.loadCorrSliceAtScope(ctx, scope, "", id, int(version))
+	if err != nil {
+		return recoverySlice{}, status, err
+	}
+	// Stamps attached/link_status onto sigRows in place.
+	_ = rca.MergeTimelineEvidence(sigRows, evRows, edgeRows, fmt.Sprintf("%v", meta["trigger_signal"]))
+	out := recoverySlice{meta: meta, signals: sigRows}
+	if len(sigRows) == 0 {
+		return out, 0, nil
+	}
+	later, _, err := rca.ReadLaterRecoveries(meta, sigRows, now, now,
+		func(q string) ([]map[string]any, error) { return s.chRowsScope(ctx, scope, q) })
+	if err != nil {
+		// Expired cannot reach here (the phase checks the horizon first);
+		// either way the case stays pending rather than answered.
+		return recoverySlice{}, 0, fmt.Errorf("later recoveries: %w", err)
+	}
+	out.later = later
+	return out, 0, nil
+}
+
+// timeIntelReconcileResult is one phase's tally.
+type timeIntelReconcileResult struct {
+	Due, Reconciled, Expired, Retried, Superseded, Mismatch, Refolded int
+	Stopped                                                           string // why the phase ended early ("" = worked the batch)
+}
+
+// reconcileIncidentRecoveries runs one reconcile phase. now and draw are
+// injected for tests (draw: a uniform [0,1) for the retry jitter).
+func (s *server) reconcileIncidentRecoveries(ctx context.Context, p timeintel.ReconcilePolicy, read recoverySliceReader,
+	now func() time.Time, draw func() float64) (timeIntelReconcileResult, error) {
+	var res timeIntelReconcileResult
+	if s.incidentRecovery == nil || s.incidentTimeMetrics == nil {
+		return res, nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, p.Deadline)
+	defer cancel()
+	start := now()
+	due, err := s.incidentRecovery.DuePending(ctx, p.FinalBefore(start), start, timeintel.ReconVersion, p.Budget)
+	if err != nil {
+		s.timeIntelRecoveryFailures.Add(1)
+		return res, fmt.Errorf("recovery worklist: %w", err)
+	}
+	res.Due = len(due)
+	var refold []timeIntelBackfillKey
+	failures := 0
+	for i, row := range due {
+		if ctx.Err() != nil {
+			res.Stopped = "deadline"
+			break
+		}
+		if failures >= p.MaxConsecutiveFailures {
+			res.Stopped = "consecutive read failures"
+			break
+		}
+		if i > 0 && p.Pace > 0 {
+			select {
+			case <-ctx.Done():
+			case <-time.After(p.Pace):
+			}
+			if ctx.Err() != nil {
+				res.Stopped = "deadline"
+				break
+			}
+		}
+		t := now()
+		next, outcome, readFailed, mismatch := s.reconcileOne(ctx, p, read, row, t, draw)
+		if mismatch {
+			res.Mismatch++
+		}
+		if readFailed {
+			failures++
+		} else {
+			failures = 0
+		}
+		ok, serr := s.incidentRecovery.Save(ctx, next)
+		switch {
+		case serr != nil:
+			s.timeIntelRecoveryFailures.Add(1)
+			failures++
+			logWarn("timeintel", "recovery reconcile: save failed; the case stays pending", map[string]any{
+				"correlation_id": row.CorrelationID, "err": serr.Error()})
+			continue
+		case !ok:
+			// The case was persisted again since it was queued: this answer is
+			// for an older persist. The fold has queued (or will queue) the new one.
+			res.Superseded++
+			s.timeIntelRecoverySuperseded.Add(1)
+			continue
+		}
+		switch outcome {
+		case timeintel.OutcomeReconciled:
+			res.Reconciled++
+			s.timeIntelRecoveryReconciled.Add(1)
+		case timeintel.OutcomeEvidenceExpired:
+			res.Expired++
+			s.timeIntelRecoveryExpired.Add(1)
+		default:
+			res.Retried++
+			s.timeIntelRecoveryRetried.Add(1)
+			continue
+		}
+		refold = append(refold, timeIntelBackfillKey{TenantID: row.TenantID, CorrelationID: row.CorrelationID,
+			Version: int(row.CaseVersion), CreatedAt: row.CaseWritten})
+	}
+	if ctx.Err() == nil && len(refold) > 0 {
+		n, err := s.refoldReconciled(ctx, refold, now())
+		res.Refolded = n
+		if err != nil {
+			// The answers are stored; the next backfill re-scan folds them.
+			s.timeIntelRecoveryFailures.Add(1)
+			logWarn("timeintel", "recovery reconcile: re-fold failed; the next pass folds the stored answers", map[string]any{"err": err.Error()})
+		}
+	}
+	return res, nil
+}
+
+// reconcileOne decides one queued case. It returns the row to save, its
+// outcome, and whether a read failed (for the consecutive-failure stop).
+func (s *server) reconcileOne(ctx context.Context, p timeintel.ReconcilePolicy, read recoverySliceReader,
+	row timeintel.StoredRecovery, now time.Time, draw func() float64) (next timeintel.StoredRecovery, outcome timeintel.RecoveryOutcome, readFailed, mismatch bool) {
+	// Checked before reading: past this edge an empty later read is not "no recovery".
+	if p.LaterHorizonPassed(row.WindowEnd, now) {
+		return timeintel.WithExpired(row, timeintel.ExpiredLaterHorizonPassed, now), timeintel.OutcomeEvidenceExpired, false, false
+	}
+	sl, status, err := read(ctx, row.TenantID, row.CorrelationID, row.CaseVersion, now)
+	if err != nil {
+		if status == http.StatusNotFound {
+			return timeintel.WithExpired(row, timeintel.ExpiredObjectGone, now), timeintel.OutcomeEvidenceExpired, false, false
+		}
+		s.timeIntelRecoveryFailures.Add(1)
+		return timeintel.WithRetry(row, p, err.Error(), now, draw()), timeintel.OutcomePending, true, false
+	}
+	if got := timeintel.NormTenant(asString(sl.meta["tenant_id"])); got != row.TenantID {
+		s.timeIntelRecoveryMismatch.Add(1)
+		logWarn("timeintel", "recovery reconcile: the case's evidence names another tenant; refused", map[string]any{
+			"correlation_id": row.CorrelationID})
+		return timeintel.WithRetry(row, p, "tenant mismatch", now, draw()), timeintel.OutcomePending, false, true
+	}
+	if len(sl.signals) == 0 {
+		return timeintel.WithExpired(row, timeintel.ExpiredArchiveGone, now), timeintel.OutcomeEvidenceExpired, false, false
+	}
+	cr := rca.CaseRecoveryOf(sl.meta, sl.signals, sl.later, false, now)
+	ans := timeintel.CaseRecoveryAnswer{
+		FirstObserved: cr.FirstObserved, LastAnomalous: cr.LastAnomalous, RecoveredAt: cr.RecoveredAt,
+		ComponentRecoveredAt: cr.ComponentRecoveredAt, ServiceVerified: cr.ServiceVerified,
+		ComponentState: cr.ComponentState, ServiceState: cr.ServiceState,
+		Incident: cr.Incident, Recovery: cr.Recovery, RecoveryBasis: cr.RecoveryBasis,
+	}
+	return timeintel.WithReconciled(row, ans, int64(asFloat(sl.meta["version"])), now), timeintel.OutcomeReconciled, false, false
+}
+
+// refoldReconciled folds the cases just answered, so their snapshots carry the
+// stored recovery now rather than at the next re-scan.
+func (s *server) refoldReconciled(ctx context.Context, keys []timeIntelBackfillKey, now time.Time) (int, error) {
+	written := 0
+	for i := 0; i < len(keys); i += timeIntelBackfillPageRows {
+		end := min(i+timeIntelBackfillPageRows, len(keys))
+		rows, err := s.timeIntelFetchPage(ctx, keys[i:end])
+		if err != nil {
+			return written, err
+		}
+		covered := s.timeIntelMaintenanceLookup(ctx)
+		n, err := s.foldTimeIntelPage(ctx, rows, covered, now)
+		written += n
+		if err != nil {
+			return written, err
+		}
+	}
+	return written, nil
+}
+
+// refreshRecoveryGauges updates the worklist gauges.
+func (s *server) refreshRecoveryGauges(ctx context.Context, p timeintel.ReconcilePolicy, now time.Time) error {
+	if s.incidentRecovery == nil {
+		return nil
+	}
+	st, err := s.incidentRecovery.PendingStats(ctx, p.FinalBefore(now), timeintel.ReconVersion)
+	if err != nil {
+		return err
+	}
+	s.timeIntelRecoveryPending.Store(int64(st.Pending))
+	age := int64(0)
+	if !st.OldestFinalWindowEnd.IsZero() {
+		age = int64(now.Sub(st.OldestFinalWindowEnd) / time.Second)
+	}
+	s.timeIntelRecoveryOldestFinal.Store(age)
+	return nil
+}
+
+// recoveryReconcileTick runs one reconcile phase from the backfill ticker. It
+// shares the pass lock: a backfill pass (ticker or the platform-admin POST,
+// including a ?reset) and a reconcile never interleave their folds.
+func (s *server) recoveryReconcileTick(ctx context.Context) {
+	if s.incidentRecovery == nil {
+		return
+	}
+	if !s.timeIntelPassMu.TryLock() {
+		return // a pass is running; the next tick reconciles
+	}
+	defer s.timeIntelPassMu.Unlock()
+	p := timeIntelReconcilePolicy()
+	res, err := s.reconcileIncidentRecoveries(ctx, p, s.readRecoverySlice, func() time.Time { return time.Now().UTC() },
+		rand.Float64) // #nosec G404 -- retry jitter, not a security context
+	fields := map[string]any{"due": res.Due, "reconciled": res.Reconciled, "expired": res.Expired, "retried": res.Retried,
+		"superseded": res.Superseded, "tenant_mismatch": res.Mismatch, "refolded": res.Refolded, "stopped": res.Stopped}
+	switch {
+	case err != nil:
+		fields["err"] = err.Error()
+		logWarn("timeintel", "recovery reconcile phase failed; the queue is kept and retried next tick", fields)
+	case res.Stopped != "":
+		logWarn("timeintel", "recovery reconcile phase stopped early", fields)
+	case res.Due > 0:
+		logInfo("timeintel", "recovery reconcile phase complete", fields)
+	}
+	gctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	if gerr := s.refreshRecoveryGauges(gctx, p, time.Now().UTC()); gerr != nil {
+		s.timeIntelRecoveryFailures.Add(1)
+		logWarn("timeintel", "recovery worklist gauges not refreshed", map[string]any{"err": gerr.Error()})
+	}
+}
+
+// timeIntelReconcilePolicy is the production reconcile policy: the RCA
+// report's recovery search horizon and the hot signal spine's TTL.
+func timeIntelReconcilePolicy() timeintel.ReconcilePolicy {
+	p := timeintel.DefaultReconcilePolicy(rca.RecoverySearchHorizon, time.Duration(chschema.CorrSignalsTTLDays)*24*time.Hour)
+	// One retention edge for every reader of the later evidence (TRACKER 555):
+	// the phase gives up where the live read starts saying "expired".
+	p.LaterMargin = rca.LaterEvidenceMargin
+	return p
 }

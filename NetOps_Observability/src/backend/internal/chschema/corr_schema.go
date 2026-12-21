@@ -43,6 +43,13 @@ package chschema
 
 import "strconv"
 
+// CorrSignalsTTLDays is the hot signal spine's retention (netops.corr_signals).
+// Readers that look for evidence after a case's window (rca.LaterRecoveryQuery)
+// read this table, so past this horizon an empty answer means "expired", not
+// "nothing happened" (governance policy 5, P5-3). The deployment's init.sql
+// carries the same number; TestCorrSignalsTTLMatchesInitSQL pins the two.
+const CorrSignalsTTLDays = 30
+
 // Fixed retention horizons for the two corr_* tables whose TTL is written into
 // their CREATE TABLE rather than resolved from the retention profile
 // (corr_retention.go). They are CONSTANTS, not literals inside the DDL string,
@@ -102,7 +109,7 @@ func CorrSchemaDDL() []string {
 ENGINE = MergeTree
 PARTITION BY (tenant_id, toYYYYMMDD(ts))
 ORDER BY (tenant_id, ts, source, entity_type, entity_id)
-TTL toDateTime(ts) + INTERVAL 30 DAY
+TTL toDateTime(ts) + INTERVAL ` + strconv.Itoa(CorrSignalsTTLDays) + ` DAY
 SETTINGS index_granularity = 8192`,
 
 		// Replay input archive: the FULL window slice of every persisted object

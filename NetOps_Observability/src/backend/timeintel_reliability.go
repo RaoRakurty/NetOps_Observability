@@ -161,9 +161,10 @@ SELECT toString(o.correlation_id) AS correlation_id,
 			Owner:           owner,
 			EvidenceMissing: evidenceMissingFromBlob(asString(o["evidence_missing"])),
 			Confidence:      asFloat(o["top_confidence"]),
-			// Engine lifecycle → engine-inferred recovery when no ITSM workflow is
-			// linked (DeriveLifecycle's v2 mapping). state was already selected; only
-			// window_end is new, and corr_current is the NARROW projection.
+			// Engine lifecycle: a closed case gets last_observed (never a
+			// recovery; DeriveLifecycle's v3 mapping). The bulk path carries no
+			// reconciled recovery (Recovery nil), so it stamps no telemetry
+			// outage boundary.
 			State:     asString(o["state"]),
 			WindowEnd: parseCHTime(o["window_end"]),
 		}
@@ -201,7 +202,8 @@ SELECT toString(o.correlation_id) AS correlation_id,
 		// The same rule as the snapshot path (timeintel.RollupDurations): no TTD
 		// (no per-object ingest query here; detection latency is shown per
 		// incident) and no recovery whose end was only the case going quiet.
-		durs, inferredRecovery := timeintel.RollupDurations(metrics)
+		durs, inferredRecovery := timeintel.RollupDurations(metrics, facts.State)
+		family, unverified := timeintel.RecoveryFamilyOf(metrics)
 		driver, _ := timeintel.DeriveTimeLossDriver(lc, timeintel.DriverContext{EvidenceMissing: facts.EvidenceMissing, Owner: owner})
 
 		maint := false
@@ -215,14 +217,21 @@ SELECT toString(o.correlation_id) AS correlation_id,
 			CorrelationID:            asString(o["correlation_id"]),
 			Durations:                durs,
 			InferredRecoveryExcluded: inferredRecovery,
-			TimeLossDriver:           driver,
-			Group:                    group,
-			OccurredAt:               facts.WindowStart,
-			State:                    asString(o["state"]),
-			IsChild:                  strings.EqualFold(asString(o["state"]), "merged"),
-			Maintenance:              maint,
-			OwnerDomain:              ownerDomain,
-			Internal:                 internal,
+			// The cold-start live scan reads no stored recovery: a closed case
+			// here is never claimed as measured or explained beyond that.
+			RecoveryReason: timeintel.ClassifyRecovery(facts.State, nil,
+				timeIntelReconcilePolicy().IsFinal(facts.WindowEnd, time.Now().UTC()), metrics),
+			ComponentMeasured:  timeintel.ComponentMeasured(metrics),
+			RecoveryFamily:     family,
+			RecoveryUnverified: unverified,
+			TimeLossDriver:     driver,
+			Group:              group,
+			OccurredAt:         facts.WindowStart,
+			State:              asString(o["state"]),
+			IsChild:            strings.EqualFold(asString(o["state"]), "merged"),
+			Maintenance:        maint,
+			OwnerDomain:        ownerDomain,
+			Internal:           internal,
 		})
 	}
 	return out, nil
@@ -311,6 +320,9 @@ func (s *server) handleReliabilityTrends(w http.ResponseWriter, r *http.Request)
 		Metrics       map[timeintel.MetricName]timeintel.MetricStat `json:"metrics"`
 		RepeatRate    float64                                       `json:"repeat_incident_rate"`
 		MTBFms        int64                                         `json:"mtbf_ms"`
+		// Coverage per bucket, so a gap in the service line reads as "not
+		// measured on any of N", never as "no incidents".
+		RecoveryCoverage timeintel.RecoveryCoverage `json:"recovery_coverage"`
 	}
 	rows := make([]bucketRow, 0, len(keys))
 	for _, k := range keys {
@@ -318,6 +330,7 @@ func (s *server) handleReliabilityTrends(w http.ResponseWriter, r *http.Request)
 		rows = append(rows, bucketRow{
 			BucketStart: time.Unix(k, 0).UTC(), IncidentCount: ro.IncidentCount,
 			Metrics: ro.Metrics, RepeatRate: ro.RepeatIncidentRate, MTBFms: ro.MTBFms,
+			RecoveryCoverage: ro.RecoveryCoverage,
 		})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{

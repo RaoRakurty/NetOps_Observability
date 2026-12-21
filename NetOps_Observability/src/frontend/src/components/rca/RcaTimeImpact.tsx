@@ -119,6 +119,14 @@ export default function RcaTimeImpact({ correlationId }: { correlationId: string
   if (!d) return <div className="ti-card ti-empty" role="status">Loading time impact…</div>;
 
   const at = new Map<string, TimeIntelLifecycleRow>(d.lifecycle.map((l) => [l.event_type, l]));
+  // The recovery stage (governance policy 5): an operator or ITSM recovery wins;
+  // otherwise the telemetry says it — a verified service restoration, or, for a
+  // closed case with none, the last observation (inferred, never "recovered").
+  if (!at.has("recovered")) {
+    const tele = at.get("service_restored") ?? at.get("last_observed");
+    if (tele) at.set("recovered", tele);
+  }
+  const component = at.get("service_restored") ? undefined : at.get("component_recovered");
   const impact = at.get("impact_started") ?? at.get("first_signal");
   const impactInferred = !at.get("impact_started");
   const impactMs = impact ? Date.parse(impact.at) : NaN;
@@ -143,6 +151,7 @@ export default function RcaTimeImpact({ correlationId }: { correlationId: string
       if (recMs != null) parts.push(recQuiet
         ? `No longer observed after ${fmtElapsed(recMs)}; recovery not measured.`
         : `Service recovery completed in ${fmtElapsed(recMs)}.`);
+      if (component && recQuiet) parts.push(`Failed components recovered after ${fmtElapsed(Date.parse(component.at) - impactMs)}; the service was not verified end to end.`);
       if (closeMs != null) parts.push(`Ticket closed in ${fmtElapsed(closeMs)}.`);
       return parts.join(" ");
     }

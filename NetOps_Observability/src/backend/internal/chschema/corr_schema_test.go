@@ -6,6 +6,7 @@ package chschema
 import (
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -409,5 +410,31 @@ func TestCorrSignalSourceEnumMatchesEvidenceClasses(t *testing.T) {
 		if _, ok := have[m[1]]; !ok {
 			t.Errorf("signals.py Source has %q but the ClickHouse `source` enum does not — that lane cannot persist a signal", m[1])
 		}
+	}
+}
+
+// TestCorrSignalsTTLMatchesInitSQL: the code's TTL constant, the schema this
+// package applies and the deployment's init.sql name the same retention, so a
+// reader deciding "the evidence has expired" never uses a stale number.
+func TestCorrSignalsTTLMatchesInitSQL(t *testing.T) {
+	want := "TTL toDateTime(ts) + INTERVAL " + strconv.Itoa(CorrSignalsTTLDays) + " DAY"
+	if hot := corrStmt(t, "corr_signals"); !strings.Contains(hot, want) {
+		t.Fatalf("corr_signals DDL lacks %q", want)
+	}
+	raw, err := os.ReadFile("../../../../deployment/docker/clickhouse/init.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sql := string(raw)
+	i := strings.Index(sql, "CREATE TABLE IF NOT EXISTS netops.corr_signals\n")
+	if i < 0 {
+		i = strings.Index(sql, "netops.corr_signals\n")
+	}
+	if i < 0 {
+		t.Fatal("init.sql: corr_signals table not found")
+	}
+	end := strings.Index(sql[i:], ";")
+	if end < 0 || !strings.Contains(sql[i:i+end], "INTERVAL "+strconv.Itoa(CorrSignalsTTLDays)+" DAY") {
+		t.Fatalf("init.sql corr_signals TTL differs from CorrSignalsTTLDays=%d", CorrSignalsTTLDays)
 	}
 }

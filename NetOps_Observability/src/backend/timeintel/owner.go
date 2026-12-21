@@ -93,12 +93,16 @@ func OwnerLabel(owner string) string { return ownerLabel(owner) }
 
 // DomainStat is one owner domain's reliability summary for the Owner Domain Breakdown.
 type DomainStat struct {
-	Domain        OwnerDomain    `json:"domain"`
-	IncidentCount int            `json:"incident_count"`
-	MTTIp90ms     int64          `json:"mtti_p90_ms"`
-	RecoveryP90ms int64          `json:"recovery_p90_ms"` // 0 = no recovery evidence
-	RepeatRate    float64        `json:"repeat_incident_rate"`
-	TopDelay      TimeLossDriver `json:"top_delay_driver"`
+	Domain        OwnerDomain `json:"domain"`
+	IncidentCount int         `json:"incident_count"`
+	MTTIp90ms     int64       `json:"mtti_p90_ms"`
+	RecoveryP90ms int64       `json:"recovery_p90_ms"` // 0 = no recovery evidence
+	// ServiceRecoveryP90ms: p90 of telemetry-verified service restorations
+	// (ttr_service); 0 = none measured. RecoveryCoverage says on how many.
+	ServiceRecoveryP90ms int64            `json:"service_recovery_p90_ms"`
+	RecoveryCoverage     RecoveryCoverage `json:"recovery_coverage"`
+	RepeatRate           float64          `json:"repeat_incident_rate"`
+	TopDelay             TimeLossDriver   `json:"top_delay_driver"`
 }
 
 // RollupByDomain produces one DomainStat per owner domain present. Domains with no
@@ -106,9 +110,9 @@ type DomainStat struct {
 // phase (Recovery stays 0 until recovery evidence exists — honest, not fabricated).
 func RollupByDomain(incidents []IncidentSummary) []DomainStat {
 	type acc struct {
-		tti, rec []int64
-		drivers  map[TimeLossDriver]int
-		members  []IncidentSummary
+		tti, rec, svc []int64
+		drivers       map[TimeLossDriver]int
+		members       []IncidentSummary
 	}
 	byDomain := map[OwnerDomain]*acc{}
 	for _, in := range incidents {
@@ -126,6 +130,9 @@ func RollupByDomain(incidents []IncidentSummary) []DomainStat {
 		}
 		if v, ok := in.Durations[MetricTTRRecovery]; ok {
 			a.rec = append(a.rec, v)
+		}
+		if v, ok := in.Durations[MetricTTRService]; ok {
+			a.svc = append(a.svc, v)
 		}
 		if in.TimeLossDriver != "" && in.TimeLossDriver != DriverUnknown {
 			a.drivers[in.TimeLossDriver]++
@@ -148,12 +155,14 @@ func RollupByDomain(incidents []IncidentSummary) []DomainStat {
 			}
 		}
 		out = append(out, DomainStat{
-			Domain:        d,
-			IncidentCount: len(a.members),
-			MTTIp90ms:     statOf(a.tti).P90ms,
-			RecoveryP90ms: statOf(a.rec).P90ms,
-			RepeatRate:    rate,
-			TopDelay:      best,
+			Domain:               d,
+			IncidentCount:        len(a.members),
+			MTTIp90ms:            statOf(a.tti).P90ms,
+			RecoveryP90ms:        statOf(a.rec).P90ms,
+			ServiceRecoveryP90ms: statOf(a.svc).P90ms,
+			RecoveryCoverage:     CoverageOf(a.members),
+			RepeatRate:           rate,
+			TopDelay:             best,
 		})
 	}
 	return out
