@@ -68,7 +68,6 @@ var isolationCoverageBaseline = map[string]string{
 	"/api/notify/contact-points/":             "store/RLS-scoped; dedicated HTTP isolation test is backlog",
 	"/api/regions/topology":                   "store/RLS-scoped; dedicated HTTP isolation test is backlog",
 	"/api/reliability/chronic-offenders":      "store/RLS-scoped; dedicated HTTP isolation test is backlog",
-	"/api/reliability/trends":                 "store/RLS-scoped; dedicated HTTP isolation test is backlog",
 	"/api/seams":                              "store/RLS-scoped; dedicated HTTP isolation test is backlog",
 	"/api/seams/":                             "store/RLS-scoped; dedicated HTTP isolation test is backlog",
 	"/api/seams/groups":                       "store/RLS-scoped; dedicated HTTP isolation test is backlog",
