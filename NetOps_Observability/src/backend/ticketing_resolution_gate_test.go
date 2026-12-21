@@ -18,6 +18,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -71,9 +72,13 @@ func TestResolutionGateReadsTheOwnersReport(t *testing.T) {
 	monFakeCH(t, map[string]string{monCorrA: aTen, monCorrB: bTen}, calls)
 	// A proxy in front of the fake that can fail the later-recovery read.
 	var failLater atomic.Bool
+	var laterReads atomic.Int32
 	backend := os.Getenv("CLICKHOUSE_URL")
 	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body)
+		if strings.Contains(string(b), "OR (endsWith(kind, '_status')") {
+			laterReads.Add(1)
+		}
 		if failLater.Load() && strings.Contains(string(b), "OR (endsWith(kind, '_status')") {
 			http.Error(w, "unavailable", http.StatusServiceUnavailable)
 			return
@@ -177,6 +182,24 @@ func TestResolutionGateReadsTheOwnersReport(t *testing.T) {
 		t.Fatal("a failed later-recovery read still produced a verdict")
 	}
 	failLater.Store(false)
+	// 5) expired evidence (TRACKER 555): past netops.corr_signals' retention the
+	// later read is declined, never run and never read as "no recovery". The
+	// gate holds; the page keeps what the case's own slice proves.
+	aged := fixed.AddDate(0, 0, 40)
+	laterReads.Store(0)
+	if _, err := s.caseRecoveryVerdict(ctx, aTen, monCorrA, pol, aged); !errors.Is(err, rca.ErrLaterEvidenceExpired) {
+		t.Fatalf("an expired later read gave err=%v, want ErrLaterEvidenceExpired (hold)", err)
+	}
+	s.rcaClock = func() time.Time { return aged }
+	st, body = do(t, srv, "GET", "/api/correlations/"+monCorrA+"/rca-report", aTok, nil)
+	page.States.Incident = ""
+	if st != http.StatusOK || json.Unmarshal(body, &page) != nil || page.States.Incident != "recovered" {
+		t.Fatalf("aged page: %d incident=%q %s", st, page.States.Incident, body)
+	}
+	if n := laterReads.Load(); n != 0 {
+		t.Fatalf("expired evidence was still queried %d times", n)
+	}
+	s.rcaClock = func() time.Time { return fixed }
 	// B's own case under B's scope reads B's device only.
 	calls.reset()
 	vb, err := s.caseRecoveryVerdict(ctx, bTen, monCorrB, ticketing.DefaultIncidentPolicy(bTen), fixed)

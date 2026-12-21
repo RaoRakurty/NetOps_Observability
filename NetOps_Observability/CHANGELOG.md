@@ -242,6 +242,18 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
   Frontend mirror checked against the same fixture. Design:
   `docs/design/mttr-provenance.md`.
 
+- fix(rca): expired later evidence is never read as "no recovery" (TRACKER
+  555). The read of recoveries after a case's window searches
+  `netops.corr_signals` (kept 30 days); past that edge it came back empty and
+  the report and time view said "no recovery evidence". `rca.ReadLaterRecoveries`
+  is now the one way to make that read. It declines without querying from
+  `window_end + 30 d − 1 d` (judged at the read clock), and the reconcile phase
+  uses the same margin. The report states that the evidence is no longer kept.
+  The time view shows the answer reconciled while it was kept
+  (`from_stored_reconcile`, `reconciled_at`; caller's tenant, same case version),
+  or reports `later_evidence_expired`. The resolution gate and priority facts
+  hold.
+
 - feat(reliability): the three MTTRs kept apart (governance policy 5, P5-4).
   A recovery duration counts only when its end is a measurement of its own
   family: service and component times must be `telemetry_verified`, and

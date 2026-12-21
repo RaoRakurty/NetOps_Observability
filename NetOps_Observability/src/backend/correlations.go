@@ -1723,13 +1723,11 @@ func (s *server) priorityCaseSlice(ctx context.Context, tenant, id string) ([]ma
 		return nil, nil, fmt.Errorf("case %s belongs to another tenant", id)
 	}
 	rca.MergeTimelineEvidence(sigRows, evRows, edgeRows, fmt.Sprintf("%v", meta["trigger_signal"]))
-	var later []map[string]any
-	if q, ok := rca.LaterRecoveryQuery(meta, sigRows, time.Now().UTC()); ok {
-		rows, err := s.chRowsScope(ctx, scope, q)
-		if err != nil {
-			return nil, nil, err // recovery unknown: the facts are unknown
-		}
-		later = rca.LaterRecoveries(rows)
+	now := time.Now().UTC()
+	later, _, err := rca.ReadLaterRecoveries(meta, sigRows, now, now,
+		func(q string) ([]map[string]any, error) { return s.chRowsScope(ctx, scope, q) })
+	if err != nil {
+		return nil, nil, err // recovery unknown (unread or expired): the facts are unknown
 	}
 	return sigRows, later, nil
 }

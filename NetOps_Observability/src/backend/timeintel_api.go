@@ -4,6 +4,7 @@
 package backend
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -137,7 +138,13 @@ type timeIntelRecovery struct {
 	Unavailable string `json:"unavailable,omitempty"`
 	// LaterUnread: the read of recoveries after the case window failed, so a
 	// recovery may exist that this view does not show.
-	LaterUnread          bool       `json:"later_recoveries_unread,omitempty"`
+	LaterUnread bool `json:"later_recoveries_unread,omitempty"`
+	// LaterExpired: the evidence after the case window is past its retention
+	// (TRACKER 555), so it was not read. FromStore: the answer shown is the
+	// one reconciled while that evidence was kept (P5-3), dated ReconciledAt.
+	LaterExpired         bool       `json:"later_evidence_expired,omitempty"`
+	FromStore            bool       `json:"from_stored_reconcile,omitempty"`
+	ReconciledAt         *time.Time `json:"reconciled_at,omitempty"`
 	Incident             string     `json:"incident,omitempty"`
 	State                string     `json:"state,omitempty"`
 	Basis                string     `json:"basis,omitempty"`
@@ -172,17 +179,28 @@ func (s *server) caseRecoveryFor(r *http.Request, claims jwtClaims, id string) (
 	// the timeline's and is not needed here.
 	_ = rca.MergeTimelineEvidence(sigRows, evRows, edgeRows, fmt.Sprintf("%v", meta["trigger_signal"]))
 	now := s.reportNow()
-	var later []map[string]any
-	laterUnread := false
-	if q, ok := rca.LaterRecoveryQuery(meta, sigRows, now); ok {
-		rows, rerr := s.chRows(r, q)
-		if rerr != nil {
-			laterUnread = true
-			slog.Warn("time view: recoveries after the case window unavailable", "correlation_id", id, "error", rerr)
-		}
-		later = rca.LaterRecoveries(rows)
+	later, laterRead, rerr := rca.ReadLaterRecoveries(meta, sigRows, now, now,
+		func(q string) ([]map[string]any, error) { return s.chRows(r, q) })
+	if rerr != nil && !laterRead.Expired {
+		slog.Warn("time view: recoveries after the case window unavailable", "correlation_id", id, "error", rerr)
 	}
-	cr := rca.CaseRecoveryOf(meta, sigRows, later, laterUnread, now)
+	laterUnread := laterRead.Unread
+	if laterRead.Expired {
+		// The live read can no longer see the recovery; the answer reconciled
+		// while the evidence was kept can (TRACKER 555).
+		if rec, ok := s.storedRecoveryFor(r.Context(), claims, meta, id); ok {
+			return rec.Facts(), timeIntelRecovery{
+				Reconciled: true, LaterExpired: true, FromStore: true, ReconciledAt: timePtr(rec.ReconciledAt),
+				Incident: rec.IncidentState, State: rec.RecoveryState, Basis: rec.RecoveryBasis,
+				ServiceVerified:      rec.ServiceVerified,
+				FirstObserved:        timePtr(rec.FirstObserved),
+				RecoveredAt:          timePtr(rec.RecoveredAt),
+				ComponentRecoveredAt: timePtr(rec.ComponentRecoveredAt),
+				ComponentState:       rec.ComponentState, ServiceState: rec.ServiceState,
+			}
+		}
+	}
+	cr := rca.CaseRecoveryOfRead(meta, sigRows, later, laterRead, now)
 	facts := &timeintel.RecoveryFacts{
 		FirstObserved:        cr.FirstObserved,
 		RecoveredAt:          cr.RecoveredAt,
@@ -192,7 +210,7 @@ func (s *server) caseRecoveryFor(r *http.Request, claims jwtClaims, id string) (
 		Incident:             cr.Incident, State: cr.Recovery, Basis: cr.RecoveryBasis,
 	}
 	return facts, timeIntelRecovery{
-		Reconciled: true, LaterUnread: laterUnread,
+		Reconciled: true, LaterUnread: laterUnread, LaterExpired: laterRead.Expired,
 		Incident: cr.Incident, State: cr.Recovery, Basis: cr.RecoveryBasis,
 		ServiceVerified:      cr.ServiceVerified,
 		FirstObserved:        timePtr(cr.FirstObserved),
@@ -200,6 +218,28 @@ func (s *server) caseRecoveryFor(r *http.Request, claims jwtClaims, id string) (
 		ComponentRecoveredAt: timePtr(cr.ComponentRecoveredAt),
 		ComponentState:       cr.ComponentState, ServiceState: cr.ServiceState,
 	}
+}
+
+// storedRecoveryFor returns this case's reconciled recovery from the store,
+// read in the CALLER's scope (default-closed; §3a), and only when it was
+// computed for the version being shown. A pending, expired or other
+// version's row is not an answer.
+func (s *server) storedRecoveryFor(ctx context.Context, claims jwtClaims, meta map[string]any, id string) (timeintel.StoredRecovery, bool) {
+	if s.incidentRecovery == nil {
+		return timeintel.StoredRecovery{}, false
+	}
+	tenant, cross := principalTenant(claims)
+	key := timeintel.RecoveryKey{TenantID: timeintel.NormTenant(asString(meta["tenant_id"])), CorrelationID: id}
+	got, err := s.incidentRecovery.GetMany(ctx, tenant, cross, []timeintel.RecoveryKey{key}, timeintel.ReconVersion)
+	if err != nil {
+		slog.Warn("time view: stored recovery unavailable", "correlation_id", id, "error", err)
+		return timeintel.StoredRecovery{}, false
+	}
+	rec, ok := got[key]
+	if !ok || rec.Outcome != timeintel.OutcomeReconciled || rec.CaseVersion != int64(asFloat(meta["version"])) {
+		return timeintel.StoredRecovery{}, false
+	}
+	return rec, true
 }
 
 type timeIntelResponse struct {

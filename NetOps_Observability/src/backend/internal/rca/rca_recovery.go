@@ -30,10 +30,13 @@ package rca
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
 	"time"
+
+	"netops/backend/internal/chschema"
 )
 
 // ---- scope classification ------------------------------------------------------
@@ -671,6 +674,64 @@ SELECT kind, modality_class, entity_type, entity_id, severity, metric_name, attr
  ORDER BY s.ts ASC, signal_id ASC
  LIMIT ` + fmt.Sprint(laterRecoveryRows) + `
  FORMAT JSON`, true
+}
+
+// LaterEvidenceMargin keeps the later read clear of the retention edge, where
+// parts are being dropped and an empty answer would be wrong. The recovery
+// reconcile phase uses the same margin (timeintel.DefaultReconcilePolicy).
+const LaterEvidenceMargin = 24 * time.Hour
+
+// LaterRecoveriesExpired reports that the evidence after the case window may
+// already be gone at the read clock: the later read searches
+// netops.corr_signals, kept chschema.CorrSignalsTTLDays. Past the edge an
+// empty answer is "expired", never "nothing recovered" (TRACKER 555).
+func LaterRecoveriesExpired(meta map[string]any, readAt time.Time) bool {
+	end, ok := parseChTS(asString(meta["window_end"]))
+	if !ok {
+		return false
+	}
+	ttl := time.Duration(chschema.CorrSignalsTTLDays) * 24 * time.Hour
+	return !readAt.Before(end.Add(ttl - LaterEvidenceMargin))
+}
+
+// LaterRead is how the read of recoveries after the window went.
+type LaterRead struct {
+	Unread  bool // the read failed
+	Expired bool // the read was declined: that evidence is past its retention
+}
+
+func (r LaterRead) note() string {
+	if r.Expired {
+		return laterRecoveriesExpiredNote
+	}
+	return laterRecoveriesUnreadNote
+}
+
+// ErrLaterEvidenceExpired: a caller that must not act without the later
+// read (a resolution gate, a priority fact) gets this instead of an empty
+// answer.
+var ErrLaterEvidenceExpired = errors.New("recoveries after the case window are past their retention")
+
+// ReadLaterRecoveries is the one way to read the recoveries after a case's
+// window. now is the document clock (what the read may see); readAt the clock
+// the evidence is read at, which decides expiry. read runs the statement in
+// the caller's scope. An expired read is declined without querying, so a
+// surface can never present expired evidence as "no recovery". A failed read
+// returns its error with Unread set.
+func ReadLaterRecoveries(meta map[string]any, signals []map[string]any, now, readAt time.Time,
+	read func(sql string) ([]map[string]any, error)) ([]map[string]any, LaterRead, error) {
+	q, ok := LaterRecoveryQuery(meta, signals, now)
+	if !ok {
+		return nil, LaterRead{}, nil
+	}
+	if LaterRecoveriesExpired(meta, readAt) {
+		return nil, LaterRead{Expired: true}, ErrLaterEvidenceExpired
+	}
+	rows, err := read(q)
+	if err != nil {
+		return nil, LaterRead{Unread: true}, err
+	}
+	return LaterRecoveries(rows), LaterRead{}, nil
 }
 
 // LaterRecoveries turns the rows of LaterRecoveryQuery into recovery observations.

@@ -19,6 +19,7 @@ import (
 	"netops/backend/internal/rca"
 	"strings"
 	"testing"
+	"time"
 )
 
 // ---- prefilter shape (pure) -------------------------------------------------
@@ -439,6 +440,9 @@ func TestRcaRepeatOffenderCountIsTheOwnersForAPlatformOperator(t *testing.T) {
 func TestRcaReportReadsRecoveryAfterTheWindowPerTenant(t *testing.T) {
 	scopes := libFakeCH(t, nil, libObjs())
 	s := promoServer(t)
+	// A day after the fixtures' July windows: inside netops.corr_signals'
+	// retention, where the later read is still made (TRACKER 555).
+	s.rcaClock = func() time.Time { return time.Date(2026, 7, 13, 12, 0, 0, 0, time.UTC) }
 	read := func(id string, c jwtClaims) rca.Report {
 		t.Helper()
 		rep, status, err := s.buildRcaReportForIDAt(req(http.MethodGet, "/api/correlations/"+id+"/rca-report", "", c), c, id, 0, s.reportNow())
