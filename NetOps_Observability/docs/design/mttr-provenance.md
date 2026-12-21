@@ -154,6 +154,26 @@ dropped for unverifiable provenance. `Rollup` then reports:
 The scorecard trend applies the same rule (`timeMetricsSeries.countsAsMeasured`)
 and draws service restoration as its own line.
 
+## Expired later evidence (TRACKER 555)
+
+The read of recoveries after a case's window searches `netops.corr_signals`,
+which is kept `chschema.CorrSignalsTTLDays` (30) days. Past that edge an empty
+answer means the evidence is gone, not that nothing recovered.
+`rca.ReadLaterRecoveries` is now the only way to make that read:
+- It declines without querying from `window_end + TTL − LaterEvidenceMargin`
+  (1 d), judged at the read clock. Its answer is `LaterRead{Expired}` and the
+  error `ErrLaterEvidenceExpired`.
+- The reconcile phase gives up at the same edge, because
+  `timeIntelReconcilePolicy` takes `rca.LaterEvidenceMargin`.
+
+What each reader does past the edge:
+
+| Reader | Past the edge |
+|---|---|
+| RCA report | Recovery basis says the later evidence is no longer kept. What the case's own slice proves still stands. |
+| Time view | Shows the answer reconciled while the evidence was kept (`from_stored_reconcile`, `reconciled_at`), read in the caller's scope for the version shown. With no such answer it reports `later_evidence_expired`. |
+| Resolution gate, priority facts | Hold or fail (the error): they never act on it. |
+
 ## Tests
 
 - `timeintel/provenance_test.go`: positive, negative, contradictory and
@@ -168,6 +188,7 @@ and draws service restoration as its own line.
   is.
 - The fleet rollups carry `ttr_service` only for cases with a stored
   reconciled recovery: about a day after the window, once the case is final.
-- The live time view and the RCA report still read a case older than 30 days
-  as having no later recovery (TRACKER 555).
-- Operator MTTR and external MTTR are not yet reported apart (P5-4).
+- Past the later-evidence edge the RCA report says the evidence expired. It does
+  not yet show the stored reconciled answer the time view shows (TRACKER 555).
+- A ticket still open past the edge is held by the resolution gate until an
+  operator resolves it (audited).

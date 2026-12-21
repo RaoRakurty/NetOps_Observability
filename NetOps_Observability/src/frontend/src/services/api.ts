@@ -1516,6 +1516,12 @@ export type TimeIntelRecovery = {
   reconciled: boolean;
   unavailable?: string;
   later_recoveries_unread?: boolean;
+  /** The evidence after the window is past its retention and was not read
+   *  (TRACKER 555); with from_stored_reconcile the answer is the one
+   *  reconciled while it was kept, on reconciled_at. */
+  later_evidence_expired?: boolean;
+  from_stored_reconcile?: boolean;
+  reconciled_at?: string;
   incident?: string;
   state?: string;
   basis?: string;

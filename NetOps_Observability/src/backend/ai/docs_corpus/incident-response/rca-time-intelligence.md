@@ -120,6 +120,12 @@ be read (the evidence after a window is kept 30 days) is stored as
 `evidence_expired` and never measured. Operators: see
 `docs/runbooks/recovery-reconcile.md` in the repository.
 
+Once a case is older than that, its later evidence is no longer read at all.
+The RCA report then says the recoveries after the window are no longer kept,
+rather than "no recovery". The case's time view shows the recovery that was
+reconciled and stored while the evidence was kept, with the date it was
+reconciled, or says the evidence expired if none was stored.
+
 **Median service restoration time** is the scorecard card for this figure. The
 line under it says on how many incidents it was measured and gives the two
 largest reasons the others were not, for example *4 of 37 incidents measured ·

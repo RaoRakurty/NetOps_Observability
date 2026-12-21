@@ -76,7 +76,9 @@ type caseRecovery struct {
 
 // reconcileCaseRecovery assesses the case's recovery from its split, the
 // recoveries read after its window, and its engine state.
-func reconcileCaseRecovery(rs recoverySplit, later []map[string]any, laterUnread bool, state string) caseRecovery {
+func reconcileCaseRecovery(rs recoverySplit, later []map[string]any, read LaterRead, state string) caseRecovery {
+	laterUnread := read.Unread || read.Expired
+	unreadNote := read.note()
 	clears := append([]map[string]any(nil), rs.clears...)
 	// ---- states -------------------------------------------------------------------
 	// Recovery is an ASSESSMENT, not a synonym for "the window closed": an
@@ -148,7 +150,7 @@ func reconcileCaseRecovery(rs recoverySplit, later []map[string]any, laterUnread
 		recoveryBasis = ra.Component.Basis
 	}
 	if laterUnread && !ra.Confirmed {
-		recoveryBasis += " " + laterRecoveriesUnreadNote
+		recoveryBasis += " " + unreadNote
 	}
 	incident := "active"
 	mergedLifecycle, isMerged := MergeIncidentState(state)
@@ -175,7 +177,7 @@ func reconcileCaseRecovery(rs recoverySplit, later []map[string]any, laterUnread
 			}
 			recoveryBasis = "Inferred from quiescence: the anomalous observations stopped and the window closed; no explicit recovery evidence was captured."
 			if laterUnread {
-				recoveryBasis = "Inferred from quiescence: the anomalous observations stopped and the window closed. " + laterRecoveriesUnreadNote
+				recoveryBasis = "Inferred from quiescence: the anomalous observations stopped and the window closed. " + unreadNote
 			}
 		}
 	case ra.Confirmed:
@@ -271,12 +273,19 @@ type CaseRecovery struct {
 // MergeTimelineEvidence), the recoveries read after its window, and whether
 // that read failed.
 func CaseRecoveryOf(meta map[string]any, signals, later []map[string]any, laterUnread bool, now time.Time) CaseRecovery {
+	return CaseRecoveryOfRead(meta, signals, later, LaterRead{Unread: laterUnread}, now)
+}
+
+// CaseRecoveryOfRead is CaseRecoveryOf with the full outcome of the later
+// read (ReadLaterRecoveries): failed, or declined because that evidence has
+// expired. Either way the absence of a later recovery is not evidence.
+func CaseRecoveryOfRead(meta map[string]any, signals, later []map[string]any, read LaterRead, now time.Time) CaseRecovery {
 	var rs recoverySplit
 	for _, sig := range signals {
 		rs.add(sig)
 	}
 	state := strings.ToLower(fmt.Sprintf("%v", meta["state"]))
-	rec := reconcileCaseRecovery(rs, later, laterUnread, state)
+	rec := reconcileCaseRecovery(rs, later, read, state)
 	times := caseTimes(meta, rs, rec, now)
 	out := CaseRecovery{
 		FirstObserved:   rs.firstObs,

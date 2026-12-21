@@ -1305,13 +1305,14 @@ func (s *server) readRecoverySlice(ctx context.Context, tenant, id string, versi
 	if len(sigRows) == 0 {
 		return out, 0, nil
 	}
-	if q, ok := rca.LaterRecoveryQuery(meta, sigRows, now); ok {
-		rows, err := s.chRowsScope(ctx, scope, q)
-		if err != nil {
-			return recoverySlice{}, 0, fmt.Errorf("later recoveries: %w", err)
-		}
-		out.later = rca.LaterRecoveries(rows)
+	later, _, err := rca.ReadLaterRecoveries(meta, sigRows, now, now,
+		func(q string) ([]map[string]any, error) { return s.chRowsScope(ctx, scope, q) })
+	if err != nil {
+		// Expired cannot reach here (the phase checks the horizon first);
+		// either way the case stays pending rather than answered.
+		return recoverySlice{}, 0, fmt.Errorf("later recoveries: %w", err)
 	}
+	out.later = later
 	return out, 0, nil
 }
 
@@ -1520,5 +1521,9 @@ func (s *server) recoveryReconcileTick(ctx context.Context) {
 // timeIntelReconcilePolicy is the production reconcile policy: the RCA
 // report's recovery search horizon and the hot signal spine's TTL.
 func timeIntelReconcilePolicy() timeintel.ReconcilePolicy {
-	return timeintel.DefaultReconcilePolicy(rca.RecoverySearchHorizon, time.Duration(chschema.CorrSignalsTTLDays)*24*time.Hour)
+	p := timeintel.DefaultReconcilePolicy(rca.RecoverySearchHorizon, time.Duration(chschema.CorrSignalsTTLDays)*24*time.Hour)
+	// One retention edge for every reader of the later evidence (TRACKER 555):
+	// the phase gives up where the live read starts saying "expired".
+	p.LaterMargin = rca.LaterEvidenceMargin
+	return p
 }

@@ -1013,6 +1013,10 @@ type ReportInput struct {
 	// must not present its silence as "no recovery".
 	LaterRecoveries       []map[string]any
 	LaterRecoveriesUnread bool
+	// LaterRecoveriesExpired: the read was declined because the evidence after
+	// the window is past its retention (ReadLaterRecoveries). The report says
+	// so, and the absence of a recovery is not taken as evidence.
+	LaterRecoveriesExpired bool
 	// Monitoring: what the monitoring check read (PlanMonitoring); nil = not
 	// read, which leaves an ended window "not verified" (RCA v3 R2b).
 	Monitoring *MonitoringEvidence
@@ -1034,7 +1038,10 @@ type ReportInput struct {
 	Lifecycle timeintel.Lifecycle
 }
 
-const laterRecoveriesUnreadNote = "Recoveries after the case window could not be read."
+const (
+	laterRecoveriesUnreadNote  = "Recoveries after the case window could not be read."
+	laterRecoveriesExpiredNote = "Recoveries after the case window are no longer kept (the signals are older than their retention), so whether it recovered later is not known."
+)
 
 func BuildReport(in ReportInput) Report {
 	meta := in.Meta
@@ -1203,7 +1210,7 @@ func BuildReport(in ReportInput) Report {
 	// Recovery is an ASSESSMENT, not a synonym for "the window closed": an
 	// object that quiesced because its signals aged out has merely stopped
 	// being observed (§17 — "no additional data" is not "successful recovery").
-	rec := reconcileCaseRecovery(rs, in.LaterRecoveries, in.LaterRecoveriesUnread, state)
+	rec := reconcileCaseRecovery(rs, in.LaterRecoveries, LaterRead{Unread: in.LaterRecoveriesUnread, Expired: in.LaterRecoveriesExpired}, state)
 	dated, clears, recoveries, ra := rec.dated, rec.clears, rec.recoveries, rec.ra
 	recovered, recoveryState, recoveryBasis := rec.recovered, rec.recoveryState, rec.recoveryBasis
 	incident, isMerged := rec.incident, rec.isMerged

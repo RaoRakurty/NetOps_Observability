@@ -130,17 +130,15 @@ func (s *server) buildRcaReport(r *http.Request, claims jwtClaims, id string, ve
 		lc = nil
 	}
 	// The slice ends at the last fault observation; the recovery usually comes after.
-	// Read under the CALLER's tenant scope. A failed read is said in the report.
-	var later []map[string]any
-	laterUnread := false
-	if q, ok := rca.LaterRecoveryQuery(meta, sigRows, now); ok {
-		rows, rerr := s.chRows(r, q)
-		if rerr != nil {
-			laterUnread = true
-			slog.Warn("rca report: recoveries after the case window unavailable", "correlation_id", id, "error", rerr)
-		}
-		later = rca.LaterRecoveries(rows)
+	// Read under the CALLER's tenant scope. A failed read is said in the report,
+	// and so is evidence past its retention (TRACKER 555): expiry is judged at
+	// the read clock, not the document's, because the rows are read today.
+	later, laterRead, rerr := rca.ReadLaterRecoveries(meta, sigRows, now, s.reportNow(),
+		func(q string) ([]map[string]any, error) { return s.chRows(r, q) })
+	if rerr != nil && !laterRead.Expired {
+		slog.Warn("rca report: recoveries after the case window unavailable", "correlation_id", id, "error", rerr)
 	}
+	laterUnread := laterRead.Unread
 	// RCA v3 R2b: an ended monitoring window is judged from the devices' own
 	// telemetry and a recurrence read, in the case owner's scope. The library
 	// list (withTopology=false) reads nothing: it never shows monitoring.
@@ -152,7 +150,7 @@ func (s *server) buildRcaReport(r *http.Request, claims jwtClaims, id string, ve
 	}
 	rep := rca.BuildReport(rca.ReportInput{
 		ID: id, Meta: meta, Signals: sigRows, Edges: edgeRows, Evidence: evRows,
-		LaterRecoveries: later, LaterRecoveriesUnread: laterUnread, Monitoring: monitoring,
+		LaterRecoveries: later, LaterRecoveriesUnread: laterUnread, LaterRecoveriesExpired: laterRead.Expired, Monitoring: monitoring,
 		Ticket: ticket, Policy: pol, PolicyConfigured: configured,
 		Path:                pathBlock,
 		Now:                 now,
@@ -869,13 +867,11 @@ func (s *server) caseRecoveryVerdict(ctx context.Context, tenant, id string, pol
 		return ticketing.RecoveryVerdict{}, fmt.Errorf("case %s belongs to another tenant", id)
 	}
 	rca.MergeTimelineEvidence(sigRows, evRows, edgeRows, asString(meta["trigger_signal"]))
-	var later []map[string]any
-	if q, ok := rca.LaterRecoveryQuery(meta, sigRows, now); ok {
-		rows, err := s.chRowsScope(ctx, scope, q, "worker:ticketing-resolution-gate")
-		if err != nil {
-			return ticketing.RecoveryVerdict{}, err // recovery unknown: hold
-		}
-		later = rca.LaterRecoveries(rows)
+	later, _, err := rca.ReadLaterRecoveries(meta, sigRows, now, now, func(q string) ([]map[string]any, error) {
+		return s.chRowsScope(ctx, scope, q, "worker:ticketing-resolution-gate")
+	})
+	if err != nil {
+		return ticketing.RecoveryVerdict{}, err // recovery unknown (unread or expired): hold
 	}
 	var monitoring *rca.MonitoringEvidence
 	if plan, ok := rca.PlanMonitoring(meta, sigRows, later, rca.MonitoringWindow(pol), now); ok {
