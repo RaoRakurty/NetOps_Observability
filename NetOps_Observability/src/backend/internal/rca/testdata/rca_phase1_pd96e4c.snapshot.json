@@ -893,6 +893,13 @@
   },
   "quality": {
     "quality_gate_passed": true,
+    "p2_warnings": [
+      {
+        "code": "confirmed_verdict_without_recorded_coverage",
+        "field": "states.analysis",
+        "detail": "the tier is confirmed, but the verdict recorded a pair of 0, 1 modalities and 1 observers (needs 2, 2 and 2)"
+      }
+    ],
     "model_version": "rca-consistency/1",
     "evaluated_at": "2026-07-12 20:00:00 UTC"
   },

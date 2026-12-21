@@ -1440,7 +1440,7 @@ unattributed by design until tracker 372.
 | Later evidence past its retention is never read as "no recovery": the read is declined (never queried); the report says so, the time view shows the stored answer for its own tenant and version or says expired, and the gate holds | ✅ | **TEST** — `rca_later_expiry_test.go`, `TestTimeViewShowsTheStoredRecoveryOnceEvidenceExpired` (§3a: another tenant's or another version's stored answer is never shown), `TestResolutionGateReadsTheOwnersReport` step 5; 11 of 12 mutants killed (the survivor, an unscoped store read, is equivalent: its key's tenant comes from the case already read in the caller's scope) |
 | Observed on the lab | ❌ | after deploy |
 
-## 57. A confirmed fault is never worded as a confirmed cause — BUILT in the report, not yet on the RCA page, Iris or tickets (governance policies 2+4, C1 + C2-1, 2026-12-21)
+## 57. A confirmed fault is never worded as a confirmed cause — BUILT in the report and its gate, not yet on the RCA page, Iris or tickets (governance policies 2+4, C1 + C2, 2026-12-21)
 
 **`internal/rca/rca_claims.go`.** The report's headline is the claim model's (`Claims.Headline`). Its sentences read `wordingAnalysis`, which takes the engine's tier, except that a confirmed tier the Fault claim does not uphold (no recorded independent pair) is worded as suspected. `States.Analysis` stays the engine's record.
 
@@ -1450,5 +1450,7 @@ unattributed by design until tracker 372.
 | A confirmed tier without a recorded pair (P-D96E4C) says nothing of independence, localization or high confidence, and the quick-read says why its analysis differs from the tier | ✅ | **TEST** — `TestNocDocumentHeadlineFromClaims` (contradictory case); snapshot `rca_phase2_pd96e4c.html.snapshot` |
 | "Localized" is worded only when the Localization claim is localized (never for a symptom-led case) | ✅ | **TEST** — `TestSymptomLocalizationIsNotWordedAsLocalized`; 11 of 11 mutants killed |
 | The RCA page, Iris and ticket text read the claims | ❌ | C3–C5 (`docs/design/rca-claim-states.md`) |
-| The report gate rejects wording the claims do not support | ❌ | C2-2 |
+| The report gate holds at draft any report whose narrative says more than the claims: headline not the claims' own, cause, localization or independence wording above its claim, or a closed case worded as recovered. Hedged or negated sentences, impact sentences and partial recovery counts are exempt. The gate only downgrades | ✅ | **TEST** — `TestClaimGateRules` (fires, quiet, hedged, for each rule), `TestClaimGateOnlyDowngrades`; the existing fixture corpus and the property test over 20 extra seeds (8,000 random reports) raise none; 13 of 13 mutants killed |
+| A confirmed tier recorded without its pair, 2 modalities and 2 observers is flagged on the record (P2 warning) | ✅ | **TEST** — `TestConfirmedTierWithoutCoverageIsWarned` (P-D96E4C carries it) |
+| The four older gate codes each have a test that names them | ✅ | **TEST** — `TestOlderGateCodesFire` |
 

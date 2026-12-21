@@ -138,6 +138,9 @@ type Report struct {
 	// Quality: the StateConsistencyValidator's record for this document. Errors
 	// downgrade the report type — a contradictory document never ships as final.
 	Quality rcaReportQuality `json:"quality"`
+	// verdictCoverage: what the headline verdict recorded with its tier, for
+	// the claim gate (rca_claims_gate.go). Not serialized.
+	verdictCoverage rcaVerdictCoverage
 	// Merge: present ONLY when this is a merged/superseded source case. It carries
 	// the surviving incident id, the transferred side-effect responsibilities and
 	// the authoritative-state record (P1 merged-incident lifecycle).
@@ -1848,6 +1851,11 @@ func BuildReport(in ReportInput) Report {
 
 	// ---- the NOC document (owner D1/D3/D4, 2026-11-11) --------------------------
 	rep.ConfirmingPair = pair
+	if len(hb.Ranking.Hypotheses) > 0 {
+		v := hb.Ranking.Hypotheses[0].Verdict
+		rep.verdictCoverage = rcaVerdictCoverage{Modalities: len(distinctNonEmpty(v.ModalityCoverage)),
+			Observers: len(distinctNonEmpty(v.ObserverCoverage)), Pair: len(distinctNonEmpty(v.IndependentPair))}
+	}
 	rep.Background = buildBackground(ctxStories, in.Signals, changes)
 	headline := firstLiveCauseHypothesis(hyps)
 	rep.Eligibility = rcaDocEligibility{
