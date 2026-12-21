@@ -37,6 +37,11 @@ row.
 - `netops_timeintel_recovery_failures_total`: failed reads or saves.
 - `netops_timeintel_recovery_tenant_mismatch_total`: refused cases.
 
+The three alerts on these metrics resolve only on proof
+(`src/config/alert-recovery.json`): the backlog back under 7 days, at most 5
+failures in 3 h, or no refused case in 1 h, each on a fresh scrape. A
+scrape that stops holds the alert open; it never resolves it.
+
 ## First response
 
 1. Search the api log for `recovery reconcile`. A `stopped early` line names
