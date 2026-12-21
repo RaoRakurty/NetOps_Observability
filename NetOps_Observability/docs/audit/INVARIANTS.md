@@ -1433,5 +1433,7 @@ unattributed by design until tracker 372.
 | The reconcile phase answers a case only from its own evidence, at its own tenant's scope, once final: never past the later-evidence horizon (unread), never from a failed read (pending + capped jittered backoff), never across tenants (refused, counted), never for an older persist (conditional save) | ✅ | **TEST** — `timeintel_recovery_reconcile_test.go`, `timeintel/reconcile_test.go`, `TestIncidentRecoveryRetryAndExpiryPG` (pgintegration); 21 mutants killed (the one survivor was dead code, removed) |
 | The corr_signals TTL the phase reasons with is the one the schema and init.sql apply | ✅ | **TEST** — `TestCorrSignalsTTLMatchesInitSQL` |
 | Reconcile backlog, failures and tenant mismatches alert | ✅ | **TEST** — `rules-tests/timeintel-recovery.test.yaml` (promtool) |
-| Fleet rollups carry `ttr_service` | 🟡 **built, not lab-observed** | stored by PR 2; coverage reporting is P5-3 PR 3 |
+| Fleet rollups carry `ttr_service` | 🟡 **built, not lab-observed** | stored by PR 2; coverage by PR 3 |
+| Every case in a rollup has exactly one recovery reason; measured + Σ excluded == eligible on the rollup, each owner domain and each trend bucket; a "measured" claim without a verified `ttr_service` reads as not reconciled | ✅ | **TEST** — `timeintel/coverage_test.go` (every reason produced, 200-trial property), `TestTimeIntelFoldStoresTheRecoveryReason`; 17 mutants killed |
+| Coverage counts only the caller's own cases (rollups, domains, trends; `as_tenant` ignored) | ✅ | **TEST** — `TestRecoveryCoverageCrossOrgIsolation` |
 | Observed on the lab | ❌ | after deploy |

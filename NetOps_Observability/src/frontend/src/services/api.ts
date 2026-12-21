@@ -1569,6 +1569,9 @@ export type TimeIntel = {
 
 // Reliability rollups (Operational Recovery Scorecard).
 export type MetricStat = { incident_count: number; p50_ms: number; p90_ms: number; p95_ms: number; mean_ms: number };
+// Recovery coverage (governance policy 5): on how many incidents the service
+// restoration time was measured, and why the rest were not.
+export type RecoveryCoverage = { eligible: number; measured: number; component_measured: number; excluded: Record<string, number> };
 export type ReliabilityRollup = {
   incident_count: number;
   metrics: Record<string, MetricStat>;
@@ -1578,10 +1581,12 @@ export type ReliabilityRollup = {
   // Closed cases whose recovery is not in the recovery stats: they only went
   // quiet (inferred end), so no recovery was measured (RCA v3 R2c).
   inferred_recovery_excluded?: number;
+  recovery_coverage?: RecoveryCoverage;
 };
 export type OwnerDomainStat = {
   domain: string; incident_count: number; mtti_p90_ms: number;
   recovery_p90_ms: number; repeat_incident_rate: number; top_delay_driver: string;
+  service_recovery_p90_ms?: number; recovery_coverage?: RecoveryCoverage;
 };
 export type ReliabilityRollupResp = {
   window_seconds: number; rollup: ReliabilityRollup; by_owner_domain: OwnerDomainStat[];
@@ -1593,6 +1598,7 @@ export type ReliabilityRollupResp = {
 export type ReliabilityTrendBucket = {
   bucket_start: string; incident_count: number;
   metrics: Record<string, MetricStat>; repeat_incident_rate: number; mtbf_ms: number;
+  recovery_coverage?: RecoveryCoverage;
 };
 export type ReliabilityTrendsResp = { window_seconds: number; bucket_seconds: number; buckets: ReliabilityTrendBucket[] };
 export type ChronicOffender = { group_key: string; incident_count: number; mtbf_ms: number; last_seen: string; owner_domain: string };

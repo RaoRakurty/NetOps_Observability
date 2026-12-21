@@ -242,6 +242,17 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
   Frontend mirror checked against the same fixture. Design:
   `docs/design/mttr-provenance.md`.
 
+- feat(reliability): recovery coverage (governance policy 5, P5-3 PR 3).
+  Every case gets exactly one reason its service restoration was or was not
+  measured (`timeintel/coverage.go`; `measured` or 12 exclusions), stored with
+  its snapshot. `recovery_coverage` (eligible, measured, component_measured,
+  excluded by reason) is on the reliability rollup, each owner domain (with
+  `service_recovery_p90_ms`) and each trend bucket. The scorecard adds a
+  "Median service restoration time" card that says on how many incidents it
+  was measured and why the rest were not, a "Service restoration p90" column,
+  and the explain topic `rsc.service-restoration`. TRACKER 555 records the
+  live view's >30-day later-recovery gap.
+
 - feat(timeintel): recovery reconcile phase (governance policy 5, P5-3 PR 2).
   Each queued case is answered once it is final (a day after its window),
   from its own evidence at its own tenant's scope, via `rca.CaseRecoveryOf`,

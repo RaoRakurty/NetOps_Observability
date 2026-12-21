@@ -118,8 +118,20 @@ recovery is stored once (`incident_recovery`, migration 0092, FORCE RLS;
   - Metrics `netops_timeintel_recovery_*`, three warnings
     (`TimeIntelRecovery*`, promtool-tested) and the runbook
     `docs/runbooks/recovery-reconcile.md`.
-- **PR 3, coverage.** `recovery_coverage` (eligible, measured, excluded by
-  reason) on rollups, trends and owner domains, plus the scorecard.
+- **PR 3, coverage (built).** `timeintel/coverage.go` defines
+  `ClassifyRecovery`, which gives every case exactly one `RecoveryReason`
+  (`measured` or one of 12 exclusions; the first rule that applies wins). The
+  fold stores it in the snapshot's `recovery_reason`. `ReasonForSnapshot`
+  fails closed: a legacy row, or one claiming `measured` without a verified
+  `ttr_service`, reads as measured only if the metric proves it.
+  - `RecoveryCoverage{eligible, measured, component_measured, excluded}`
+    sits on `ReliabilityRollup`, on each `DomainStat` (with
+    `service_recovery_p90_ms`) and on each trend bucket. measured + Σ excluded
+    == eligible holds, and a 200-trial property test checks it.
+  - The cold-start live scan reads no stored recovery, so a closed case there
+    is `not_final` or `not_reconciled`, never measured.
+  - Scorecard: the "Median service restoration time" card and a "Service
+    restoration p90" column; explain topic `rsc.service-restoration`.
 
 `recon_version` (`rr-1`) works like `calculation_version`: a new reconciliation
 algorithm re-reconciles whatever evidence is still readable.
@@ -138,6 +150,6 @@ algorithm re-reconciles whatever evidence is still readable.
   is.
 - The fleet rollups carry `ttr_service` only for cases with a stored
   reconciled recovery: about a day after the window, once the case is final.
-- Reconciliation coverage (eligible, measured, excluded by reason) is not
-  reported yet (P5-3 PR 3).
+- The live time view and the RCA report still read a case older than 30 days
+  as having no later recovery (TRACKER 555).
 - Operator MTTR and external MTTR are not yet reported apart (P5-4).

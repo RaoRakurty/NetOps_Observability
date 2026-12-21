@@ -1058,10 +1058,12 @@ func (s *server) foldTimeIntelPage(ctx context.Context, rows []map[string]any,
 		// window for its tenant? Site/rule are unknown at corr-object granularity,
 		// so only tenant-wide and device-scoped windows can match (conservative —
 		// a sites- or rules-scoped window never over-stamps).
+		var current *timeintel.StoredRecovery
 		if s.incidentRecovery != nil {
 			key := timeintel.RecoveryKey{TenantID: timeintel.NormTenant(asString(o["tenant_id"])), CorrelationID: corrID}
 			if rec, ok := stored[key]; ok && rec.Current(facts.CreatedAt) {
 				facts.Recovery = rec.Facts()
+				current = &rec
 			} else if !facts.CreatedAt.IsZero() {
 				pending = append(pending, timeintel.PendingRecovery{
 					TenantID: key.TenantID, CorrelationID: corrID,
@@ -1074,6 +1076,11 @@ func (s *server) foldTimeIntelPage(ctx context.Context, rows []map[string]any,
 		row := timeintel.DeriveMetricRow(
 			asString(o["tenant_id"]), corrID, timeIntelCalcVersion,
 			facts, group, asString(o["seam_type"]), asString(o["state"]), maint, now)
+		// Coverage (P5-3 PR 3): the one reason this case's service restoration
+		// was, or was not, measured — stored with the snapshot so every rollup
+		// counts it without re-reading the recovery store.
+		row.RecoveryReason = string(timeintel.ClassifyRecovery(row.State, current,
+			timeIntelReconcilePolicy().IsFinal(facts.WindowEnd, now), row.Metrics))
 		if err := s.incidentTimeMetrics.Upsert(ctx, row); err != nil {
 			return written, err
 		}
@@ -1488,7 +1495,7 @@ func (s *server) recoveryReconcileTick(ctx context.Context) {
 		return // a pass is running; the next tick reconciles
 	}
 	defer s.timeIntelPassMu.Unlock()
-	p := timeintel.DefaultReconcilePolicy(rca.RecoverySearchHorizon, time.Duration(chschema.CorrSignalsTTLDays)*24*time.Hour)
+	p := timeIntelReconcilePolicy()
 	res, err := s.reconcileIncidentRecoveries(ctx, p, s.readRecoverySlice, func() time.Time { return time.Now().UTC() },
 		rand.Float64) // #nosec G404 -- retry jitter, not a security context
 	fields := map[string]any{"due": res.Due, "reconciled": res.Reconciled, "expired": res.Expired, "retried": res.Retried,
@@ -1508,4 +1515,10 @@ func (s *server) recoveryReconcileTick(ctx context.Context) {
 		s.timeIntelRecoveryFailures.Add(1)
 		logWarn("timeintel", "recovery worklist gauges not refreshed", map[string]any{"err": gerr.Error()})
 	}
+}
+
+// timeIntelReconcilePolicy is the production reconcile policy: the RCA
+// report's recovery search horizon and the hot signal spine's TTL.
+func timeIntelReconcilePolicy() timeintel.ReconcilePolicy {
+	return timeintel.DefaultReconcilePolicy(rca.RecoverySearchHorizon, time.Duration(chschema.CorrSignalsTTLDays)*24*time.Hour)
 }

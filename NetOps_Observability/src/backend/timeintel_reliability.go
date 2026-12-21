@@ -216,14 +216,19 @@ SELECT toString(o.correlation_id) AS correlation_id,
 			CorrelationID:            asString(o["correlation_id"]),
 			Durations:                durs,
 			InferredRecoveryExcluded: inferredRecovery,
-			TimeLossDriver:           driver,
-			Group:                    group,
-			OccurredAt:               facts.WindowStart,
-			State:                    asString(o["state"]),
-			IsChild:                  strings.EqualFold(asString(o["state"]), "merged"),
-			Maintenance:              maint,
-			OwnerDomain:              ownerDomain,
-			Internal:                 internal,
+			// The cold-start live scan reads no stored recovery: a closed case
+			// here is never claimed as measured or explained beyond that.
+			RecoveryReason: timeintel.ClassifyRecovery(facts.State, nil,
+				timeIntelReconcilePolicy().IsFinal(facts.WindowEnd, time.Now().UTC()), metrics),
+			ComponentMeasured: timeintel.ComponentMeasured(metrics),
+			TimeLossDriver:    driver,
+			Group:             group,
+			OccurredAt:        facts.WindowStart,
+			State:             asString(o["state"]),
+			IsChild:           strings.EqualFold(asString(o["state"]), "merged"),
+			Maintenance:       maint,
+			OwnerDomain:       ownerDomain,
+			Internal:          internal,
 		})
 	}
 	return out, nil
@@ -312,6 +317,9 @@ func (s *server) handleReliabilityTrends(w http.ResponseWriter, r *http.Request)
 		Metrics       map[timeintel.MetricName]timeintel.MetricStat `json:"metrics"`
 		RepeatRate    float64                                       `json:"repeat_incident_rate"`
 		MTBFms        int64                                         `json:"mtbf_ms"`
+		// Coverage per bucket, so a gap in the service line reads as "not
+		// measured on any of N", never as "no incidents".
+		RecoveryCoverage timeintel.RecoveryCoverage `json:"recovery_coverage"`
 	}
 	rows := make([]bucketRow, 0, len(keys))
 	for _, k := range keys {
@@ -319,6 +327,7 @@ func (s *server) handleReliabilityTrends(w http.ResponseWriter, r *http.Request)
 		rows = append(rows, bucketRow{
 			BucketStart: time.Unix(k, 0).UTC(), IncidentCount: ro.IncidentCount,
 			Metrics: ro.Metrics, RepeatRate: ro.RepeatIncidentRate, MTBFms: ro.MTBFms,
+			RecoveryCoverage: ro.RecoveryCoverage,
 		})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
