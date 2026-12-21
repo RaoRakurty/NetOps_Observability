@@ -2,8 +2,8 @@
 
 **Status:** the decision core (`src/backend/internal/alertrecovery`), the
 catalogue for all 205 shipped rules (`src/config/alert-recovery.json`) and the
-alert-engine hold (`alerts/recovery.go`) are built. The vmalert receiver is not
-wired yet (TRACKER 554).
+alert-engine hold (`alerts/recovery.go`) and the vmalert receiver gate
+(`internal/alertwebhook/recovery.go`) are built (TRACKER 554).
 **Owner policy:** governance policy 1, 2026-12-20. Silence, telemetry gaps and
 missing data are not recovery. An alert resolves only after recovery is
 validated.
@@ -130,7 +130,7 @@ It is a separate file, so no rule, promtool test or receiver payload changes.
 | BGP watch | Resolves only on a measured up; vanished down peers are kept (#619). |
 | Ticket close | Resolution gate (P1-2) and operator resolve (P1-3). |
 | Alert engine | Built: hold, probe (32 rules per tick, rotating), `models.Alert.State`, `DeviceRemoved` on positive knowledge only, metrics. |
-| vmalert receiver | **Open:** vmalert cannot tell a vanished series from a cleared one, so the gate sits in the receiver. `AlertingHeartbeat` is never probed. |
+| vmalert receiver | Built. vmalert cannot tell a vanished series from a cleared one, so the gate sits in the receiver: a resolved notification is held, and `RunRecovery` (every 30 s, 32 probes per tick, rotating) delivers it after two validated ticks. A re-fire of a held alert pages nobody. Holds live in memory (at most 5000; a restart or an eviction leaves the page OPEN). `AlertingHeartbeat` never resolves, so it is never probed. |
 | Operator resolve on alert episodes | **Open:** "Resolved by `<user>` — recovery not verified", audited. |
 
 ## The shipped catalogue
@@ -176,11 +176,25 @@ Rule defects found while building the catalogue (to fix separately):
 
 ## Metrics
 
-- `netops_alert_unverified{path}`
+Alert engine (`alerts/recovery.go`):
+
+- `netops_alert_unverified{path="engine"}`
 - `netops_alert_unverified_oldest_seconds`
 - `netops_alert_resolutions_total{path,reason}`
 - `netops_alert_resolve_withheld_total{path,reason}`
 - `netops_alert_recovery_probe_total{outcome}`
+- `netops_alert_recovery_catalogue_loaded`, `_rules`
+
+vmalert receiver (`internal/alertwebhook/recovery.go`). These carry the
+webhook prefix because one metric family has one writer on `/metrics`:
+
+- `netops_alert_webhook_resolves_held`
+- `netops_alert_webhook_resolves_held_oldest_seconds`
+- `netops_alert_webhook_resolutions_total{reason}`
+- `netops_alert_webhook_resolve_withheld_total{reason}`
+- `netops_alert_webhook_recovery_probe_total{outcome}`
+- `netops_alert_webhook_held_evicted_total`
+- `netops_alert_webhook_held_refired_total`
 
 ## Limits
 

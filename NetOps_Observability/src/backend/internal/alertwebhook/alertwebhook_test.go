@@ -5,6 +5,7 @@ package alertwebhook
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -16,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"netops/backend/internal/alertrecovery"
 	"netops/backend/models"
 )
 
@@ -75,10 +77,15 @@ type logLine struct {
 }
 
 type rig struct {
-	h     http.HandlerFunc
-	disp  *fakeDispatcher
-	clock *testClock
-	mx    *Metrics
+	h http.HandlerFunc
+	// rx is the receiver; when validate is set, post() runs the recovery
+	// gate's two ticks against a probe that proves every recovery, so a test
+	// about DELIVERY sees the resolve the gate lets through.
+	rx       *Receiver
+	validate bool
+	disp     *fakeDispatcher
+	clock    *testClock
+	mx       *Metrics
 
 	logMu sync.Mutex
 	logs  []logLine
@@ -99,12 +106,13 @@ func newRig(t *testing.T, cooldown time.Duration) *rig {
 	c := &testClock{t: time.Date(2026, 9, 2, 12, 0, 0, 0, time.UTC)}
 	m := NewMetrics()
 	r := &rig{disp: d, clock: c, mx: m}
-	h, err := Handler(Deps{
+	rx, err := New(Deps{
 		Dispatcher: d,
 		Token:      testToken,
 		Cooldown:   cooldown,
 		Now:        c.now,
 		Metrics:    m,
+		Recovery:   validatingRecovery(),
 		Log: func(level, msg string, fields map[string]any) {
 			r.logMu.Lock()
 			defer r.logMu.Unlock()
@@ -114,7 +122,7 @@ func newRig(t *testing.T, cooldown time.Duration) *rig {
 	if err != nil {
 		t.Fatalf("Handler: %v", err)
 	}
-	r.h = h
+	r.h, r.rx, r.validate = rx.Handler(), rx, true
 	return r
 }
 
@@ -126,8 +134,32 @@ func (r *rig) post(t *testing.T, body string, auth func(*http.Request)) *httptes
 	}
 	w := httptest.NewRecorder()
 	r.h(w, req)
+	if r.validate && r.rx != nil {
+		for i := 0; i < 2; i++ {
+			r.rx.r.recheck(context.Background())
+		}
+	}
 	return w
 }
+
+// validatingRecovery is a recovery gate whose probe proves every recovery:
+// each rule's probe query is its own name, and the probe answers with a
+// series carrying that alertname. Delivery tests use it; the gate's own
+// tests (recovery_test.go) use probes that do not.
+func validatingRecovery() RecoveryDeps {
+	return RecoveryDeps{
+		Policy: policyFunc(func(rule string) alertrecovery.Entry {
+			return alertrecovery.Entry{Rule: rule, Mode: alertrecovery.ModeRecovery, Expr: rule, Match: []string{"alertname"}}
+		}),
+		Probe: func(_ context.Context, q string) ([]map[string]string, error) {
+			return []map[string]string{{"alertname": q}}, nil
+		},
+	}
+}
+
+type policyFunc func(rule string) alertrecovery.Entry
+
+func (f policyFunc) For(rule string) alertrecovery.Entry { return f(rule) }
 
 func bearer(req *http.Request)      { req.Header.Set("Authorization", "Bearer "+testToken) }
 func basicAuth(req *http.Request)   { req.SetBasicAuth("vmalert", testToken) }

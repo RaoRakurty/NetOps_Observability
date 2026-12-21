@@ -240,6 +240,10 @@ type Deps struct {
 	Metrics *Metrics
 	// Log is the structured logger. nil discards.
 	Log LogFunc
+	// Recovery gates every resolve on a validated recovery (governance
+	// policy 1, recovery.go). The zero value holds every resolve forever:
+	// a receiver that cannot validate a recovery never claims one.
+	Recovery RecoveryDeps
 }
 
 // ErrNoDispatcher / ErrNoToken are the two refusals Handler can make. Both are
@@ -307,13 +311,32 @@ type receiver struct {
 	// router resolves the host route's destinations per push: Deps.HostRouter,
 	// or a staticRouter over Deps.HostRoute, or nil (no route wired at all).
 	router HostRouter
+
+	// gate holds resolves until their recovery is validated (recovery.go).
+	gate recoveryGate
 }
+
+// Receiver is a built receiver: its HTTP handler and its recovery loop.
+type Receiver struct{ r *receiver }
+
+// Handler is the receiver's HTTP handler.
+func (x *Receiver) Handler() http.HandlerFunc { return x.r.serve }
 
 // Handler builds the Alertmanager-v2 receiver. It returns an error rather than
 // a degraded handler when a dependency is missing, so a misconfigured stack
 // fails at boot with a named cause instead of accepting alerts and dropping
 // them (the exact failure mode this package exists to end).
 func Handler(d Deps) (http.HandlerFunc, error) {
+	x, err := New(d)
+	if err != nil {
+		return nil, err
+	}
+	return x.Handler(), nil
+}
+
+// New builds the receiver. Without RunRecovery running, held resolves are
+// never delivered (they stay open, the safe side); main starts it.
+func New(d Deps) (*Receiver, error) {
 	if d.Dispatcher == nil {
 		return nil, ErrNoDispatcher
 	}
@@ -325,6 +348,7 @@ func Handler(d Deps) (http.HandlerFunc, error) {
 		cooldown: d.Cooldown,
 		now:      d.Now,
 		seen:     make(map[string]time.Time),
+		gate:     recoveryGate{held: make(map[string]*heldResolve)},
 	}
 	if r.cooldown <= 0 {
 		r.cooldown = DefaultCooldown
@@ -373,7 +397,7 @@ func Handler(d Deps) (http.HandlerFunc, error) {
 	}
 	d.Metrics.setEnabled(true)
 	r.refreshRouteGauges()
-	return r.serve, nil
+	return &Receiver{r: r}, nil
 }
 
 // refreshRouteGauges re-reads the router into the two route gauges. Called at
@@ -479,7 +503,7 @@ func (r *receiver) serve(w http.ResponseWriter, req *http.Request) {
 	// the cut told the sender every alert had landed, which is the one thing a
 	// delivery receiver must never say (§10).
 	received := len(alerts) + cut
-	var dispatched, suppressed, dropped, droppedCustomer, heartbeats, redelivered int
+	var dispatched, suppressed, dropped, droppedCustomer, heartbeats, redelivered, held int
 	for _, a := range alerts {
 		switch res := r.handleAlert(a); res {
 		case resultDispatched:
@@ -494,6 +518,8 @@ func (r *receiver) serve(w http.ResponseWriter, req *http.Request) {
 			heartbeats++
 		case resultRedelivered:
 			redelivered++
+		case resultHeld:
+			held++
 		}
 	}
 	r.deps.Metrics.add(&r.deps.Metrics.alertsReceived, int64(received))
@@ -521,6 +547,8 @@ func (r *receiver) serve(w http.ResponseWriter, req *http.Request) {
 		"dropped":          dropped,
 		"dropped_customer": droppedCustomer,
 		"heartbeat":        heartbeats,
+		// Resolves parked until their recovery is validated (recovery.go).
+		"held": held,
 		// Always present, 0 in the normal case: an absent field would read as
 		// "nothing was cut" on a receiver that had not learned to say so.
 		"truncated": cut,
@@ -606,6 +634,9 @@ const (
 	// the host route's previous push reached no channel, so the host route
 	// alone was tried again (tracker 314).
 	resultRedelivered
+	// resultHeld: a resolved alert was parked until its recovery is
+	// validated (recovery.go); nothing was sent.
+	resultHeld
 )
 
 func (r *receiver) handleAlert(a wireAlert) result {
@@ -721,7 +752,44 @@ func (r *receiver) handleAlert(a wireAlert) result {
 		name = "vmalert"
 	}
 	status := r.statusOf(a)
-	fp := fingerprint(name, labels, status)
+	alert := models.Alert{
+		// IDENTITY, not occurrence: the status is deliberately NOT in the id a
+		// destination sees. models.Alert.ID is the dedup key a destination with
+		// resolution semantics keys on (notify/pagerduty.go dedupFor), so a
+		// resolve must carry the SAME id as the trigger it closes — otherwise
+		// DispatchResolve opens a second incident instead of closing the first.
+		// The cool-down key in deliver still includes the status, which is
+		// what keeps a resolution from being suppressed by its own trigger.
+		ID:          fingerprint(name, labels, ""),
+		Rule:        name,
+		Severity:    severityOf(labels["severity"]),
+		Summary:     summaryOf(a.Annotations, name),
+		Description: descriptionOf(a.Annotations),
+		Labels:      labels,
+		FiredAt:     r.parseTime(a.StartsAt),
+	}
+	if status == statusResolved {
+		// Governance policy 1: a resolved notification is a claim (the rule
+		// stopped matching, which also happens when its data stops). It is
+		// held until the recovery loop validates it (recovery.go).
+		at := r.parseTime(a.EndsAt)
+		alert.ResolvedAt = &at
+		r.hold(alert, a.Labels)
+		return resultHeld
+	}
+	if r.refire(alert.ID) {
+		// Held, and firing again: the alert never ended for the operator,
+		// so nobody is paged again.
+		r.deps.Metrics.inc(&r.deps.Metrics.heldRefired)
+		return resultSuppressed
+	}
+	return r.deliver(alert, labels, status)
+}
+
+// deliver sends one alert through the cool-down and both legs. A validated
+// resolve from the recovery loop comes through here too.
+func (r *receiver) deliver(alert models.Alert, labels map[string]string, status string) result {
+	fp := fingerprint(alert.Rule, labels, status)
 
 	// Dedup applies to both legs. firing and resolved hash differently by
 	// construction (status is in the fingerprint), so a resolution is never
@@ -742,26 +810,6 @@ func (r *receiver) handleAlert(a wireAlert) result {
 		return resultSuppressed
 	}
 
-	alert := models.Alert{
-		// IDENTITY, not occurrence: the status is deliberately NOT in the id a
-		// destination sees. models.Alert.ID is the dedup key a destination with
-		// resolution semantics keys on (notify/pagerduty.go dedupFor), so a
-		// resolve must carry the SAME id as the trigger it closes — otherwise
-		// DispatchResolve opens a second incident instead of closing the first.
-		// The cool-down key `fp` above still includes the status, which is what
-		// keeps a resolution from being suppressed by its own trigger.
-		ID:          fingerprint(name, labels, ""),
-		Rule:        name,
-		Severity:    severityOf(labels["severity"]),
-		Summary:     summaryOf(a.Annotations, name),
-		Description: descriptionOf(a.Annotations),
-		Labels:      labels,
-		FiredAt:     r.parseTime(a.StartsAt),
-	}
-	if status == statusResolved {
-		at := r.parseTime(a.EndsAt)
-		alert.ResolvedAt = &at
-	}
 	if productOK {
 		if status == statusResolved {
 			r.deps.Dispatcher.DispatchResolve(alert)

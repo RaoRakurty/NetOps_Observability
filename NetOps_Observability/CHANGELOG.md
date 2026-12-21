@@ -167,6 +167,23 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### 2026-12
 
+- fix(alertwebhook): a vmalert resolve is delivered only on a validated
+  recovery (governance policy 1, P1-5 PR 6). vmalert reports "resolved" as
+  soon as a rule stops matching, which also happens when its series stop.
+  - The receiver now holds every resolved notification (in memory, bounded
+    at 5000).
+  - `RunRecovery` probes each held alert with the shared catalogue every 30 s
+    (32 probes per tick, rotating) and delivers it after two consecutive
+    validated ticks. The resolve carries the trigger's identity and
+    vmalert's endsAt.
+  - A re-fire of a held alert clears the hold and pages nobody.
+  - No catalogue, a manual rule or a failed probe hold. A restart or an
+    eviction leaves the page open.
+  - Metrics: `netops_alert_webhook_resolves_held`, `_oldest_seconds`,
+    `_resolutions_total{reason}`, `_resolve_withheld_total{reason}`,
+    `_recovery_probe_total{outcome}`, `_held_evicted_total`,
+    `_held_refired_total`.
+
 - fix(bgpwatch): a down peer that vanished from the report stays held
   (governance policy 1, P1-5 PR 7). Its state was dropped, so a later
   measured "up" had nothing to resolve and the page stayed open forever. The
