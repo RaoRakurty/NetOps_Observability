@@ -63,6 +63,7 @@ function phase(name: string, ms: number): IncidentTimeMetric {
   return {
     metric_name: name, complete: true, duration_ms: ms,
     start_event_type: "impact_started", end_event_type: name === "ttd" ? "detected" : "recovered",
+    end_class: name === "ttr_recovery" ? "operator_confirmed" : "telemetry_verified",
     confidence: 1, is_inferred: false, calculated_at: daysAgo(1), calculation_version: "v1",
   };
 }
@@ -164,6 +165,14 @@ describe("NOC Recovery Scorecard", () => {
     expect(screen.getAllByText("Not verified").length).toBeGreaterThan(0); // owner-domain cells
   });
 
+  it("recovery times without a verifiable source are left out and counted", async () => {
+    const base = await (api.reliabilityRollups as unknown as () => Promise<{ rollup: object }>)();
+    vi.mocked(api.reliabilityRollups).mockResolvedValueOnce({ ...base, rollup: { ...base.rollup, recovery_unverified_excluded: 3 } } as never);
+    render(<ReliabilityScorecard />);
+    expect(await screen.findByText("3 recovery times without a verifiable source — not counted")).toBeTruthy();
+    expect(screen.queryByText("Recovery evidence not connected")).toBeNull();
+  });
+
   it("never shows 0 ms for a no-sample percentile (Cloud MTTI p90 → No valid sample)", async () => {
     render(<ReliabilityScorecard />);
     await screen.findByText("Owner domains");
@@ -195,7 +204,8 @@ describe("NOC Recovery Scorecard", () => {
       "Median root-domain isolation time",
       "P90 root-domain isolation time",
       "Median correlation time",
-      "Median recovery time",
+      "Median service restoration time",
+      "Median operator-reported recovery time",
       "Median ticket closure time",
       "Repeat failure interval",
       "Repeat-affected incidents",
@@ -260,7 +270,7 @@ describe("NOC Recovery Scorecard — detection and repair trend", () => {
     const series = screen.getAllByTestId("chart").map((el) => el.getAttribute("data-series") ?? "");
     const trend = series.find((s) => s.includes("MTTD"));
     expect(trend).toBeTruthy();
-    expect(trend).toContain("MTTR — Recover");
+    expect(trend).toContain("MTTR — operator-reported recovery");
     // 30s and 10s in one bucket → the nearest-rank median, 10s; unmeasured
     // buckets are null (a gap), never 0.
     expect(trend).toMatch(/MTTD — Detect=\[[^\]]*10[,\]]/);
@@ -275,7 +285,7 @@ describe("NOC Recovery Scorecard — detection and repair trend", () => {
     ] });
     render(<ReliabilityScorecard />);
     expect(await screen.findByText(/Not measured in this window/)).toBeTruthy();
-    expect(screen.getByText(/waiting on a service-recovery signal/)).toBeTruthy();
+    expect(screen.getByText(/waiting on an operator or ITSM recovery time/)).toBeTruthy();
     expect(screen.getByText(/none of the 3 incidents/)).toBeTruthy();
     expect(screen.queryByText(/0s/)).toBeNull();
     expect(screen.queryByText("0 ms")).toBeNull();
@@ -288,7 +298,7 @@ describe("NOC Recovery Scorecard — detection and repair trend", () => {
     ] });
     render(<ReliabilityScorecard />);
     expect(await screen.findByText(/2 of 2 incidents in this window have an incomplete lifecycle/)).toBeTruthy();
-    expect(screen.getByText(/2 phases waiting on a service-recovery signal/)).toBeTruthy();
+    expect(screen.getByText(/2 phases waiting on an operator or ITSM recovery time/)).toBeTruthy();
   });
 
   it("counts a recalculated incident once (a calculation-version bump is not a second incident)", async () => {

@@ -1565,6 +1565,10 @@ export type ReliabilityRollup = {
   // quiet (inferred end), so no recovery was measured (RCA v3 R2c).
   inferred_recovery_excluded?: number;
   recovery_coverage?: RecoveryCoverage;
+  // The three MTTRs kept apart (governance policy 5): telemetry (service
+  // restoration), operator, external. metrics.ttr_recovery is operator only.
+  recovery_by_family?: Record<string, MetricStat>;
+  recovery_unverified_excluded?: number;
 };
 export type OwnerDomainStat = {
   domain: string; incident_count: number; mtti_p90_ms: number;
@@ -6881,6 +6885,13 @@ export type IncidentTimeMetric = {
   is_inferred: boolean;
   blocked_by?: string;
   missing_event?: string;
+  /** End sources and provenance classes (governance policy 5): a recovery
+   *  duration is charted only when its end class is a measurement of its
+   *  family (timeMetricsSeries.countsAsMeasured). */
+  start_source?: string;
+  end_source?: string;
+  start_class?: string;
+  end_class?: string;
   calculated_at: string;
   calculation_version: string;
 };

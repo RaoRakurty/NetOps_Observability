@@ -167,6 +167,17 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### 2026-12
 
+- feat(reliability): the three MTTRs kept apart (governance policy 5, P5-4).
+  A recovery duration counts only when its end is a measurement of its own
+  family: service and component times must be `telemetry_verified`, and
+  `ttr_recovery` must be `operator_confirmed` or `externally_measured`. A
+  manual entry without an actor, or an import without provenance, feeds no
+  MTTR and is counted in `recovery_unverified_excluded`. The rollup adds
+  `recovery_by_family` (telemetry / operator / external), and
+  `metrics.ttr_recovery` is now the operator family alone. The scorecard card
+  becomes "Median operator-reported recovery time", and the trend draws
+  service restoration as its own line with the same rule.
+
 - feat(reliability): recovery coverage (governance policy 5, P5-3 PR 3).
   Every case gets exactly one reason its service restoration was or was not
   measured (`timeintel/coverage.go`; `measured` or 12 exclusions), stored with

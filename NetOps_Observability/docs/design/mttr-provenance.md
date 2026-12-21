@@ -136,6 +136,24 @@ recovery is stored once (`incident_recovery`, migration 0092, FORCE RLS;
 `recon_version` (`rr-1`) works like `calculation_version`: a new reconciliation
 algorithm re-reconciles whatever evidence is still readable.
 
+## The three MTTRs (P5-4)
+
+`RollupDurations` (`timeintel/rollup.go`) keeps a recovery duration only when
+its end's class is a measurement of the right family (`mttrFamilyOK`):
+- `ttr_service` and `ttr_component` need `telemetry_verified`;
+- `ttr_recovery` needs `operator_confirmed` or `externally_measured`;
+- a missing class fails closed. This is safe because rollups read only ti-2
+  rows, and ti-2 always stamps one.
+
+`RecoveryFamilyOf` gives each incident's `ttr_recovery` family, and flags one
+dropped for unverifiable provenance. `Rollup` then reports:
+- `recovery_by_family` with three separate stats;
+- `metrics.ttr_recovery` = the operator family only;
+- `recovery_unverified_excluded`.
+
+The scorecard trend applies the same rule (`timeMetricsSeries.countsAsMeasured`)
+and draws service restoration as its own line.
+
 ## Tests
 
 - `timeintel/provenance_test.go`: positive, negative, contradictory and

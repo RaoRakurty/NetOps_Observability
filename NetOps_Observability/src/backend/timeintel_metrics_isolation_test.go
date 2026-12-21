@@ -311,6 +311,10 @@ func TestInferredRecoveryCrossOrgIsolation(t *testing.T) {
 			Metrics: []timeintel.TimeMetric{{
 				Name: timeintel.MetricTTRRecovery, Complete: true, EndEvent: timeintel.EvRecovered,
 				DurationMs: recoveryMs, IsInferred: end == timeintel.SrcInferred, EndSource: end,
+				// The class ti-2 stamps: an operator-entered recovery with its
+				// actor is operator_confirmed; a quiet end is inferred.
+				EndClass: map[timeintel.TimestampSource]timeintel.ProvenanceClass{
+					timeintel.SrcUserEntered: timeintel.ProvOperatorConfirmed, timeintel.SrcInferred: timeintel.ProvInferred}[end],
 			}},
 		}
 	}

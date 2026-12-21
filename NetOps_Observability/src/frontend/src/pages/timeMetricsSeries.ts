@@ -26,6 +26,7 @@
 // this chart agrees with the "p50" cards and the MTTI trend on the same page.
 
 import type { IncidentTimeMetricRow, IncidentTimeMetric } from "../services/api";
+import { provenanceOf, type MttrFamily } from "../lib/provenance";
 
 /** Phase metric names as persisted by timeintel (types.go `MetricName`). */
 export const METRIC_TTD = "ttd";
@@ -36,6 +37,28 @@ export const METRIC_TTA = "tta";
 export const METRIC_TTM = "ttm";
 export const METRIC_TTR_RECOVERY = "ttr_recovery";
 export const METRIC_TTR_RESOLUTION = "ttr_resolution";
+export const METRIC_TTR_SERVICE = "ttr_service";
+export const METRIC_TTR_COMPONENT = "ttr_component";
+
+/**
+ * Governance policy 5: each recovery duration feeds exactly one MTTR family,
+ * and only from an end whose provenance class is a measurement. The same rule
+ * as the backend's RollupDurations (timeintel/rollup.go mttrFamilyOK).
+ */
+const RECOVERY_FAMILY: Record<string, readonly MttrFamily[]> = {
+  [METRIC_TTR_SERVICE]: ["telemetry"],
+  [METRIC_TTR_COMPONENT]: ["telemetry"],
+  [METRIC_TTR_RECOVERY]: ["operator", "external"],
+};
+/** The reason key a complete-but-unverifiable recovery time is shown under. */
+export const UNVERIFIED_RECOVERY = "unverifiable_recovery_source";
+
+/** Whether a complete metric may be charted as a measurement. */
+export function countsAsMeasured(m: IncidentTimeMetric): boolean {
+  const fams = RECOVERY_FAMILY[m.metric_name];
+  if (!fams) return true;
+  return fams.includes(provenanceOf(m.end_class).family);
+}
 
 /**
  * Series names, in the vocabulary already on this page: the Lifecycle Time
@@ -49,7 +72,9 @@ export const PHASE_SERIES_LABEL: Record<string, string> = {
   [METRIC_TTE]: "Evidence",
   [METRIC_TTA]: "Acknowledge",
   [METRIC_TTM]: "Mitigate",
-  [METRIC_TTR_RECOVERY]: "MTTR — Recover",
+  [METRIC_TTR_RECOVERY]: "MTTR — operator-reported recovery",
+  [METRIC_TTR_SERVICE]: "MTTR — service restoration",
+  [METRIC_TTR_COMPONENT]: "Component recovery",
   [METRIC_TTR_RESOLUTION]: "Resolution — Close",
 };
 
@@ -73,7 +98,11 @@ const LIFECYCLE_EVENT_PHRASE: Record<string, string> = {
   acknowledged: "acknowledgement",
   mitigation_started: "mitigation to start",
   mitigated: "a mitigation record",
-  recovered: "a service-recovery signal",
+  recovered: "an operator or ITSM recovery time",
+  first_observed: "a qualifying onset",
+  service_restored: "a verified service restoration",
+  component_recovered: "a component recovery",
+  [UNVERIFIED_RECOVERY]: "a recovery time from a verifiable source",
   resolved: "a resolution record",
   closed: "ticket closure",
   postmortem_completed: "the postmortem",
@@ -269,7 +298,7 @@ export function buildTimeMetricsSeries(opts: TimeMetricsSeriesOptions): TimeMetr
     for (const m of row.metrics ?? []) {
       const name = m?.metric_name;
       if (!name || !wanted.has(name)) continue;
-      if (m.complete === true) {
+      if (m.complete === true && countsAsMeasured(m)) {
         // A "complete" phase with an unusable duration is neither a measurement
         // nor a stated gap — it is a broken row, and inventing either would lie.
         if (Number.isFinite(m.duration_ms) && m.duration_ms >= 0) durations.get(name)![idx].push(m.duration_ms);
@@ -277,7 +306,7 @@ export function buildTimeMetricsSeries(opts: TimeMetricsSeriesOptions): TimeMetr
       }
       rowIncomplete = true;
       incompleteCounts.get(name)![idx]++;
-      const event = blockingEvent(m);
+      const event = m.complete === true ? UNVERIFIED_RECOVERY : blockingEvent(m);
       const perBucket = bucketReasons.get(name)![idx];
       perBucket.set(event, (perBucket.get(event) ?? 0) + 1);
       const perWindow = windowReasons.get(name)!;

@@ -1420,4 +1420,5 @@ unattributed by design until tracker 372.
 | Fleet rollups carry `ttr_service` | 🟡 **built, not lab-observed** | stored by PR 2; coverage by PR 3 |
 | Every case in a rollup has exactly one recovery reason; measured + Σ excluded == eligible on the rollup, each owner domain and each trend bucket; a "measured" claim without a verified `ttr_service` reads as not reconciled | ✅ | **TEST** — `timeintel/coverage_test.go` (every reason produced, 200-trial property), `TestTimeIntelFoldStoresTheRecoveryReason`; 17 mutants killed |
 | Coverage counts only the caller's own cases (rollups, domains, trends; `as_tenant` ignored) | ✅ | **TEST** — `TestRecoveryCoverageCrossOrgIsolation` |
+| The telemetry, operator and external MTTRs never mix; a recovery time without a measured class feeds none and is counted; the trend applies the same rule | ✅ | **TEST** — `TestMTTRFamiliesNeverMix`, `TestRollupDurationsKeepsOnlyMeasuredEnds`, vitest "MTTR families"; 7 mutants killed |
 | Observed on the lab | ❌ | after deploy |
