@@ -274,6 +274,9 @@ A request without a credential is refused with `401` and the body `{"error":"mis
 
 | Method | Path | What it does |
 |---|---|---|
+| `GET` | `/api/correlations` | The caller's tenant's RCA cases, newest first (infrastructure:read; `state`, `tier`, `fault` = observed \| suspected \| confirmed, `since`, `limit`, `cursor`). Each case carries `fault`, the Fault claim it may state: confirmed only when the engine recorded a confirmed fault for a confirmed tier |
+| `GET` | `/api/correlations/summary` | True window counts for the caller's tenant: total, by tier (`confirmed` …), `confirmed_fault` (confirmed faults), open, closed, merged |
+| `GET` | `/api/correlations/stats` | Open-case counts by tier plus `open_confirmed_fault` and `confirmed_fault_7d_pct` (confirmed faults, not confirmed tiers) |
 | `GET` | `/api/correlations/feedback/summary` | Windowed verdict counts + false-positive RCA rate for the caller's tenant |
 | `GET` | `/api/correlations/&#123;id&#125;/feedback` | List the operator verdicts on an RCA case, newest first (caller's tenant only) |
 | `POST` | `/api/correlations/&#123;id&#125;/feedback` | Record an operator verdict on an RCA case (correct \| wrong \| partial, with the wrong part) |

@@ -984,6 +984,10 @@ export type CorrObject = {
   top_hypothesis: string;
   top_confidence: number;
   verdict_tier: string;
+  // RCA claims C4-3: the Fault claim this case may STATE (fail-closed, from the
+  // engine's recorded claim and the tier). Word a list row from this, never
+  // from verdict_tier: a confirmed tier is not always a confirmed fault.
+  fault?: FaultClaim;
   hypotheses?: string;        // ranking + embedded grounding context (JSON)
   evidence_missing: string;   // JSON array of named shortfalls
   affected: string;           // JSON {devices, paths, interfaces, ...}
@@ -1433,8 +1437,13 @@ export type FeedItem = {
 // `total` is the TRUE window count (real COUNT over the same filters; -1 =
 // unknown); next_cursor is set only when a full page was returned.
 export type EventsFeedResp = { items: FeedItem[]; next_cursor: string; total?: number; facets: Record<string, Record<string, number>> };
+export type FaultClaim = 'observed' | 'suspected' | 'confirmed';
+// open_confirmed / confirmed_7d_pct count confirmed TIERS (the engine's record);
+// open_confirmed_fault / confirmed_fault_7d_pct count confirmed FAULTS, which is
+// what a "Confirmed faults" label may show (RCA claims C4-3).
 export type CorrStats = {
   open: number; open_confirmed: number; open_suspected: number; open_undetermined: number;
+  open_confirmed_fault?: number; confirmed_fault_7d_pct?: number;
   actionable_pct: number; confirmed_7d_pct: number; total_window: number; signatures_matched: number; window_days: number;
 };
 // True tenant-scoped window counts for the Correlations page (never the capped
@@ -1443,6 +1452,7 @@ export type CorrSummary = {
   // total/tier/closed EXCLUDE state='merged' engine tombstones (#111); merged
   // is the separately disclosed duplicate count (don't-hide).
   total: number; confirmed: number; suspected: number; undetermined: number;
+  confirmed_fault?: number; // confirmed FAULTS beside the confirmed-tier count (C4-3)
   open: number; closed: number; merged: number; window_seconds: number;
 };
 // #80 — recurring undetermined gap-shapes (which signature to write/strengthen next).
