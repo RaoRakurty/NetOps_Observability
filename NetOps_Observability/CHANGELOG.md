@@ -167,6 +167,13 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### 2026-12
 
+- fix(deps): docs portal: parse5 7.3.0 → 8.1.1 (CVE-2026-133245, denial of
+  service via a malformed Unicode surrogate; Trivy HIGH, blocking). There is no
+  7.x fix, so an npm override lifts parse5 (and parse5-htmlparser2-tree-adapter
+  to 8.0.2, which must match it) past cheerio's and hast-util-raw's ^7 range.
+  The docs portal builds, and npm audit reports no high or critical finding.
+  Build-time only; nothing ships in the product image.
+
 - fix(alertwebhook): a vmalert resolve is delivered only on a validated
   recovery (governance policy 1, P1-5 PR 6). vmalert reports "resolved" as
   soon as a rule stops matching, which also happens when its series stop.
