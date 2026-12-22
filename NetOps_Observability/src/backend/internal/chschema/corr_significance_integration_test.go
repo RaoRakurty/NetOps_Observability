@@ -110,7 +110,8 @@ func prePR4Create(t *testing.T, table string) string {
 	var keep []string
 	for _, line := range strings.Split(stmt, "\n") {
 		drop := false
-		for _, c := range corrSignificanceColumns {
+		// A pre-PR-4 install is also pre-C4: the claim columns came later.
+		for _, c := range append(append([]struct{ name, typ string }{}, corrSignificanceColumns...), corrClaimColumns...) {
 			if strings.HasPrefix(strings.TrimSpace(line), c.name+" ") {
 				drop = true
 			}
@@ -120,7 +121,7 @@ func prePR4Create(t *testing.T, table string) string {
 		}
 	}
 	out := regexp.MustCompile(`,\s*\n\)`).ReplaceAllString(strings.Join(keep, "\n"), "\n)")
-	if strings.Contains(out, "significance_") || strings.Contains(out, "problem_since") {
+	if strings.Contains(out, "significance_") || strings.Contains(out, "problem_since") || strings.Contains(out, "fault_claim") {
 		t.Fatalf("pre-PR-4 %s still names a significance column:\n%s", table, out)
 	}
 	return out

@@ -1,0 +1,588 @@
+{
+ "_comment": "RCA claims C4 parity fixture: the Fault claim of one case, from its verdict tier and its hypotheses blob. Read by internal/rca (ClaimsFromMeta) and src/correlation (claims.fault_claim); both must agree on every case. hypotheses_raw is sent verbatim (a malformed blob); hypotheses is JSON-encoded first; neither key = no blob.",
+ "version": "claims/1",
+ "cases": [
+  {
+   "name": "confirmed tier with an independent pair",
+   "verdict_tier": "confirmed",
+   "want": "confirmed",
+   "hypotheses": {
+    "ranking": {
+     "hypotheses": [
+      {
+       "id": "h1",
+       "title": "Hypothesis h1",
+       "confidence": 0.8,
+       "confidence_label": "",
+       "contradicted": false,
+       "satisfied": [
+        "clause.a"
+       ],
+       "verdict": {
+        "verdict_tier": "confirmed",
+        "independent_pair": [
+         "snmp:edge-1",
+         "probe:vantage-2"
+        ]
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "tier spelled in capitals with a pair",
+   "verdict_tier": "CONFIRMED",
+   "want": "confirmed",
+   "hypotheses": {
+    "ranking": {
+     "hypotheses": [
+      {
+       "id": "h1",
+       "title": "Hypothesis h1",
+       "confidence": 0.8,
+       "confidence_label": "",
+       "contradicted": false,
+       "satisfied": [
+        "clause.a"
+       ],
+       "verdict": {
+        "verdict_tier": "confirmed",
+        "independent_pair": [
+         "snmp:edge-1",
+         "probe:vantage-2"
+        ]
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "pair names the same observer twice",
+   "verdict_tier": "confirmed",
+   "want": "suspected",
+   "hypotheses": {
+    "ranking": {
+     "hypotheses": [
+      {
+       "id": "h1",
+       "title": "Hypothesis h1",
+       "confidence": 0.8,
+       "confidence_label": "",
+       "contradicted": false,
+       "satisfied": [
+        "clause.a"
+       ],
+       "verdict": {
+        "verdict_tier": "confirmed",
+        "independent_pair": [
+         "snmp:edge-1",
+         "snmp:edge-1"
+        ]
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "pair with an empty member",
+   "verdict_tier": "confirmed",
+   "want": "suspected",
+   "hypotheses": {
+    "ranking": {
+     "hypotheses": [
+      {
+       "id": "h1",
+       "title": "Hypothesis h1",
+       "confidence": 0.8,
+       "confidence_label": "",
+       "contradicted": false,
+       "satisfied": [
+        "clause.a"
+       ],
+       "verdict": {
+        "verdict_tier": "confirmed",
+        "independent_pair": [
+         "snmp:edge-1",
+         ""
+        ]
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "confirmed tier carried by the seed floor, no pair",
+   "verdict_tier": "confirmed",
+   "want": "suspected",
+   "hypotheses": {
+    "ranking": {
+     "hypotheses": [
+      {
+       "id": "h1",
+       "title": "Hypothesis h1",
+       "confidence": 0.8,
+       "confidence_label": "",
+       "contradicted": false,
+       "satisfied": [
+        "clause.a"
+       ],
+       "verdict": {
+        "verdict_tier": "suspected"
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "suspected tier",
+   "verdict_tier": "suspected",
+   "want": "suspected",
+   "hypotheses": {
+    "ranking": {
+     "hypotheses": [
+      {
+       "id": "h1",
+       "title": "Hypothesis h1",
+       "confidence": 0.8,
+       "confidence_label": "",
+       "contradicted": false,
+       "satisfied": [
+        "clause.a"
+       ],
+       "verdict": {
+        "verdict_tier": "suspected"
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "undetermined tier, likely label",
+   "verdict_tier": "undetermined",
+   "want": "suspected",
+   "hypotheses": {
+    "ranking": {
+     "hypotheses": [
+      {
+       "id": "h1",
+       "title": "Hypothesis h1",
+       "confidence": 0.8,
+       "confidence_label": "likely",
+       "contradicted": false,
+       "satisfied": [
+        "clause.a"
+       ],
+       "verdict": {
+        "verdict_tier": ""
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "undetermined tier, possible label",
+   "verdict_tier": "undetermined",
+   "want": "observed",
+   "hypotheses": {
+    "ranking": {
+     "hypotheses": [
+      {
+       "id": "h1",
+       "title": "Hypothesis h1",
+       "confidence": 0.8,
+       "confidence_label": "possible",
+       "contradicted": false,
+       "satisfied": [
+        "clause.a"
+       ],
+       "verdict": {
+        "verdict_tier": ""
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "empty ranking under a confirmed tier",
+   "verdict_tier": "confirmed",
+   "want": "observed",
+   "hypotheses": {
+    "ranking": {
+     "hypotheses": []
+    }
+   }
+  },
+  {
+   "name": "missing blob under a suspected tier",
+   "verdict_tier": "suspected",
+   "want": "observed"
+  },
+  {
+   "name": "contradicted top, no live alternative",
+   "verdict_tier": "suspected",
+   "want": "observed",
+   "hypotheses": {
+    "ranking": {
+     "hypotheses": [
+      {
+       "id": "h1",
+       "title": "Hypothesis h1",
+       "confidence": 0.8,
+       "confidence_label": "",
+       "contradicted": true,
+       "satisfied": [
+        "clause.a"
+       ],
+       "verdict": {
+        "verdict_tier": "suspected"
+       }
+      },
+      {
+       "id": "h2",
+       "title": "Hypothesis h2",
+       "confidence": 0,
+       "confidence_label": "",
+       "contradicted": true,
+       "satisfied": [],
+       "verdict": {
+        "verdict_tier": ""
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "contradicted top, a live alternative",
+   "verdict_tier": "suspected",
+   "want": "suspected",
+   "hypotheses": {
+    "ranking": {
+     "hypotheses": [
+      {
+       "id": "h1",
+       "title": "Hypothesis h1",
+       "confidence": 0.8,
+       "confidence_label": "",
+       "contradicted": true,
+       "satisfied": [
+        "clause.a"
+       ],
+       "verdict": {
+        "verdict_tier": "suspected"
+       }
+      },
+      {
+       "id": "h2",
+       "title": "Hypothesis h2",
+       "confidence": 0.4,
+       "confidence_label": "",
+       "contradicted": false,
+       "satisfied": [
+        "clause.a"
+       ],
+       "verdict": {
+        "verdict_tier": "suspected"
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "contradicted top carrying a pair, a live alternative",
+   "verdict_tier": "confirmed",
+   "want": "confirmed",
+   "hypotheses": {
+    "ranking": {
+     "hypotheses": [
+      {
+       "id": "h1",
+       "title": "Hypothesis h1",
+       "confidence": 0.8,
+       "confidence_label": "",
+       "contradicted": true,
+       "satisfied": [
+        "clause.a"
+       ],
+       "verdict": {
+        "verdict_tier": "confirmed",
+        "independent_pair": [
+         "snmp:edge-1",
+         "probe:vantage-2"
+        ]
+       }
+      },
+      {
+       "id": "h2",
+       "title": "Hypothesis h2",
+       "confidence": 0.4,
+       "confidence_label": "",
+       "contradicted": false,
+       "satisfied": [
+        "clause.a"
+       ],
+       "verdict": {
+        "verdict_tier": "suspected"
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "flagged context story on top, suspected causal leader",
+   "verdict_tier": "confirmed",
+   "want": "suspected",
+   "hypotheses": {
+    "ranking": {
+     "hypotheses": [
+      {
+       "id": "ctx.posture",
+       "title": "Hypothesis ctx.posture",
+       "confidence": 0.8,
+       "confidence_label": "",
+       "contradicted": false,
+       "satisfied": [
+        "clause.a"
+       ],
+       "verdict": {
+        "verdict_tier": "confirmed",
+        "independent_pair": [
+         "snmp:edge-1",
+         "probe:vantage-2"
+        ]
+       },
+       "context_story": true
+      },
+      {
+       "id": "h2",
+       "title": "Hypothesis h2",
+       "confidence": 0.8,
+       "confidence_label": "",
+       "contradicted": false,
+       "satisfied": [
+        "clause.a"
+       ],
+       "verdict": {
+        "verdict_tier": "suspected"
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "fallback-id context story on top, confirmed causal leader with a pair",
+   "verdict_tier": "confirmed",
+   "want": "confirmed",
+   "hypotheses": {
+    "ranking": {
+     "hypotheses": [
+      {
+       "id": "sig.ent.security.exposure-story",
+       "title": "Hypothesis sig.ent.security.exposure-story",
+       "confidence": 0.8,
+       "confidence_label": "",
+       "contradicted": false,
+       "satisfied": [
+        "clause.a"
+       ],
+       "verdict": {
+        "verdict_tier": "confirmed",
+        "independent_pair": [
+         "snmp:edge-1",
+         "probe:vantage-2"
+        ]
+       }
+      },
+      {
+       "id": "h2",
+       "title": "Hypothesis h2",
+       "confidence": 0.8,
+       "confidence_label": "",
+       "contradicted": false,
+       "satisfied": [
+        "clause.a"
+       ],
+       "verdict": {
+        "verdict_tier": "confirmed",
+        "independent_pair": [
+         "snmp:edge-1",
+         "probe:vantage-2"
+        ]
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "causal leader's tier is capped at the object tier",
+   "verdict_tier": "suspected",
+   "want": "suspected",
+   "hypotheses": {
+    "ranking": {
+     "hypotheses": [
+      {
+       "id": "ctx.posture",
+       "title": "Hypothesis ctx.posture",
+       "confidence": 0.8,
+       "confidence_label": "",
+       "contradicted": false,
+       "satisfied": [
+        "clause.a"
+       ],
+       "verdict": {
+        "verdict_tier": "suspected"
+       },
+       "context_story": true
+      },
+      {
+       "id": "h2",
+       "title": "Hypothesis h2",
+       "confidence": 0.8,
+       "confidence_label": "",
+       "contradicted": false,
+       "satisfied": [
+        "clause.a"
+       ],
+       "verdict": {
+        "verdict_tier": "confirmed",
+        "independent_pair": [
+         "snmp:edge-1",
+         "probe:vantage-2"
+        ]
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "only a context story",
+   "verdict_tier": "confirmed",
+   "want": "observed",
+   "hypotheses": {
+    "ranking": {
+     "hypotheses": [
+      {
+       "id": "ctx.posture",
+       "title": "Hypothesis ctx.posture",
+       "confidence": 0.8,
+       "confidence_label": "",
+       "contradicted": false,
+       "satisfied": [
+        "clause.a"
+       ],
+       "verdict": {
+        "verdict_tier": "confirmed",
+        "independent_pair": [
+         "snmp:edge-1",
+         "probe:vantage-2"
+        ]
+       },
+       "context_story": true
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "causal leader with an unknown tier but evidence",
+   "verdict_tier": "confirmed",
+   "want": "suspected",
+   "hypotheses": {
+    "ranking": {
+     "hypotheses": [
+      {
+       "id": "ctx.posture",
+       "title": "Hypothesis ctx.posture",
+       "confidence": 0.8,
+       "confidence_label": "",
+       "contradicted": false,
+       "satisfied": [
+        "clause.a"
+       ],
+       "verdict": {
+        "verdict_tier": "confirmed",
+        "independent_pair": [
+         "snmp:edge-1",
+         "probe:vantage-2"
+        ]
+       },
+       "context_story": true
+      },
+      {
+       "id": "h2",
+       "title": "Hypothesis h2",
+       "confidence": 0.3,
+       "confidence_label": "",
+       "contradicted": false,
+       "satisfied": [
+        "clause.a"
+       ],
+       "verdict": {
+        "verdict_tier": "weird"
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "causal leader with an unknown tier and no evidence",
+   "verdict_tier": "confirmed",
+   "want": "observed",
+   "hypotheses": {
+    "ranking": {
+     "hypotheses": [
+      {
+       "id": "ctx.posture",
+       "title": "Hypothesis ctx.posture",
+       "confidence": 0.8,
+       "confidence_label": "",
+       "contradicted": false,
+       "satisfied": [
+        "clause.a"
+       ],
+       "verdict": {
+        "verdict_tier": "confirmed",
+        "independent_pair": [
+         "snmp:edge-1",
+         "probe:vantage-2"
+        ]
+       },
+       "context_story": true
+      },
+      {
+       "id": "h2",
+       "title": "Hypothesis h2",
+       "confidence": 0,
+       "confidence_label": "",
+       "contradicted": false,
+       "satisfied": [],
+       "verdict": {
+        "verdict_tier": ""
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "malformed blob under a confirmed tier",
+   "verdict_tier": "confirmed",
+   "hypotheses_raw": "{\"ranking\": {\"hypotheses\": [",
+   "want": "observed"
+  }
+ ]
+}

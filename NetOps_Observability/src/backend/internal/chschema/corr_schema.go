@@ -233,6 +233,7 @@ SETTINGS index_granularity = 8192`,
     problem_since        Nullable(DateTime64(3)),
     first_fault_at       Nullable(DateTime64(3)),
     first_impact_at      Nullable(DateTime64(3)),
+    fault_claim          LowCardinality(String) DEFAULT '',
     merged_into      Nullable(UUID),
     created_at       DateTime64(3) DEFAULT now64(3)
 )
@@ -276,6 +277,16 @@ ORDER BY (tenant_id, correlation_id, version)`,
 		`ALTER TABLE netops.corr_objects ADD COLUMN IF NOT EXISTS problem_since Nullable(DateTime64(3)) AFTER reclass_reason`,
 		`ALTER TABLE netops.corr_objects ADD COLUMN IF NOT EXISTS first_fault_at Nullable(DateTime64(3)) AFTER problem_since`,
 		`ALTER TABLE netops.corr_objects ADD COLUMN IF NOT EXISTS first_impact_at Nullable(DateTime64(3)) AFTER first_fault_at`,
+
+		// RCA claims C4 (owner governance policies 2 + 4): the case's Fault claim
+		// ('' | observed | suspected | confirmed) as the claim model computes it
+		// from this version's own hypotheses (rca.ClaimsFromMeta, engine
+		// claims.fault_claim; one parity fixture binds the two). The list reads it
+		// so a confirmed TIER without a recorded independent pair (the seed
+		// verdict floor) never reads as a confirmed FAULT. '' = not recorded (a row
+		// written before C4 or by an older engine) and reads fail-closed
+		// (rca.FaultFromProjection). Narrow, NOT in content_hash.
+		`ALTER TABLE netops.corr_objects ADD COLUMN IF NOT EXISTS fault_claim LowCardinality(String) DEFAULT '' AFTER first_impact_at`,
 
 		// P2 structural fix (docs/scale/P2_STEP5_2P5K_VERDICT_2026-08-29 §3):
 		// `hypotheses` is 46.01 of corr_objects' 48.9 GiB uncompressed (94 %), so
@@ -347,7 +358,8 @@ LIMIT 1 BY tenant_id, correlation_id`,
     reclass_reason       LowCardinality(String) DEFAULT '',
     problem_since        Nullable(DateTime64(3)),
     first_fault_at       Nullable(DateTime64(3)),
-    first_impact_at      Nullable(DateTime64(3))
+    first_impact_at      Nullable(DateTime64(3)),
+    fault_claim          LowCardinality(String) DEFAULT ''
 )
 ENGINE = ReplacingMergeTree(created_at)
 PARTITION BY (tenant_id)
@@ -397,6 +409,9 @@ ORDER BY (tenant_id, correlation_id)`,
 		`ALTER TABLE netops.corr_current ADD COLUMN IF NOT EXISTS problem_since Nullable(DateTime64(3)) AFTER reclass_reason`,
 		`ALTER TABLE netops.corr_current ADD COLUMN IF NOT EXISTS first_fault_at Nullable(DateTime64(3)) AFTER problem_since`,
 		`ALTER TABLE netops.corr_current ADD COLUMN IF NOT EXISTS first_impact_at Nullable(DateTime64(3)) AFTER first_fault_at`,
+		// RCA claims C4: the Fault claim projected like the columns above; the
+		// reconciler copies it from history verbatim.
+		`ALTER TABLE netops.corr_current ADD COLUMN IF NOT EXISTS fault_claim LowCardinality(String) DEFAULT '' AFTER first_impact_at`,
 
 		// One-time backfill from history (idempotent: the NOT IN makes a re-run a
 		// no-op). Sanctioned #100 shape: the FOLD picks narrow keys only; the wide
