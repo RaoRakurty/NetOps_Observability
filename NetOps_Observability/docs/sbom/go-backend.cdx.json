@@ -4,7 +4,7 @@
   "serialNumber": "urn:uuid:898d3856-a5c8-5fe3-a10a-767e849b9894",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-19T09:15:24+00:00",
+    "timestamp": "2026-12-22T05:35:03+00:00",
     "tools": {
       "components": [
         {
@@ -16,9 +16,9 @@
     },
     "component": {
       "type": "application",
-      "bom-ref": "correlix@2026.12.19-gfed5e3bd#go-backend",
+      "bom-ref": "correlix@2026.12.22-g073097f6#go-backend",
       "name": "correlix",
-      "version": "2026.12.19-gfed5e3bd",
+      "version": "2026.12.22-g073097f6",
       "description": "Correlix \u2014 go-backend dependency inventory"
     },
     "properties": [

@@ -1,10 +1,10 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:62b32c29-23a5-5f51-9928-98c96f8bf872",
+  "serialNumber": "urn:uuid:92769625-2c69-5f60-9734-77cf47e7d032",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-19T09:15:24+00:00",
+    "timestamp": "2026-12-22T05:35:03+00:00",
     "tools": {
       "components": [
         {
@@ -16,9 +16,9 @@
     },
     "component": {
       "type": "application",
-      "bom-ref": "correlix@2026.12.19-gfed5e3bd#correlix",
+      "bom-ref": "correlix@2026.12.22-g073097f6#correlix",
       "name": "correlix",
-      "version": "2026.12.19-gfed5e3bd",
+      "version": "2026.12.22-g073097f6",
       "description": "Correlix \u2014 correlix dependency inventory"
     },
     "properties": [
@@ -19733,6 +19733,37 @@
     },
     {
       "type": "library",
+      "bom-ref": "pkg:npm/domelementtype@3.0.0",
+      "name": "domelementtype",
+      "version": "3.0.0",
+      "purl": "pkg:npm/domelementtype@3.0.0",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "correlix:class",
+          "value": "npm-docs-portal"
+        },
+        {
+          "name": "correlix:dev",
+          "value": "false"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-2-Clause"
+          }
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "ba609089dde329b0e6563c7c8c6696eee532926e031147b2576d613f134ca369d5f79e438544e1c2ac8e203b6b79ea4fdf5865f385fb1b953d65fb16bc80773e"
+        }
+      ]
+    },
+    {
+      "type": "library",
       "bom-ref": "pkg:npm/domhandler@4.3.1",
       "name": "domhandler",
       "version": "4.3.1",
@@ -19783,6 +19814,37 @@
         {
           "alg": "SHA-512",
           "content": "720c25bffd621508859d4f7a5d78113a1f314de7adb272620ec4dced36022c577dfbf58d908a8f4f188cffca5277c548ae15c64dfd4dcb5ab586ab95a83241e7"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/domhandler@6.0.1",
+      "name": "domhandler",
+      "version": "6.0.1",
+      "purl": "pkg:npm/domhandler@6.0.1",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "correlix:class",
+          "value": "npm-docs-portal"
+        },
+        {
+          "name": "correlix:dev",
+          "value": "false"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-2-Clause"
+          }
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "818cefb4cef666dc503b44f4e3c91de875926db18234e5307277d0d3572a209e17d8860a1451d9e662afad01137055f1b1139b66e94368a9b2fff47b4cfb6c06"
         }
       ]
     },
@@ -20355,10 +20417,34 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/entities@6.0.1",
+      "bom-ref": "pkg:npm/entities@7.0.1",
       "name": "entities",
-      "version": "6.0.1",
-      "purl": "pkg:npm/entities@6.0.1",
+      "version": "7.0.1",
+      "purl": "pkg:npm/entities@7.0.1",
+      "scope": "optional",
+      "properties": [
+        {
+          "name": "correlix:class",
+          "value": "npm-frontend"
+        },
+        {
+          "name": "correlix:dev",
+          "value": "true"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "4d6ae02ce1544131fdf78614ca5d724f8bb26af6399cd0799ae7dff91b566aa3550802b8d3c6f96679db34050458b4c2a6e9bdc3a6ab4fbd22d57750e1478e3c"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/entities@9.0.0",
+      "name": "entities",
+      "version": "9.0.0",
+      "purl": "pkg:npm/entities@9.0.0",
       "scope": "required",
       "properties": [
         {
@@ -20380,31 +20466,7 @@
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "68df7b357585e805814da85f54e22b07f352864ce2e47ec5f6bd6cf660f77038f82a8e5fdaa86156860c89b5c5ec694bbde6ff0f68a859acbc97123ded57a7de"
-        }
-      ]
-    },
-    {
-      "type": "library",
-      "bom-ref": "pkg:npm/entities@7.0.1",
-      "name": "entities",
-      "version": "7.0.1",
-      "purl": "pkg:npm/entities@7.0.1",
-      "scope": "optional",
-      "properties": [
-        {
-          "name": "correlix:class",
-          "value": "npm-frontend"
-        },
-        {
-          "name": "correlix:dev",
-          "value": "true"
-        }
-      ],
-      "hashes": [
-        {
-          "alg": "SHA-512",
-          "content": "4d6ae02ce1544131fdf78614ca5d724f8bb26af6399cd0799ae7dff91b566aa3550802b8d3c6f96679db34050458b4c2a6e9bdc3a6ab4fbd22d57750e1478e3c"
+          "content": "a0914d0c98379133f0003d5c367dbe5a652ae30168a34f67a5cdd875fd43ec40f8b264625abb0a9da2f1ca4ad35a0c8611cbac73cecfe5dc650257a897d92992"
         }
       ]
     },
@@ -29905,10 +29967,10 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/parse5-htmlparser2-tree-adapter@7.1.0",
+      "bom-ref": "pkg:npm/parse5-htmlparser2-tree-adapter@8.0.2",
       "name": "parse5-htmlparser2-tree-adapter",
-      "version": "7.1.0",
-      "purl": "pkg:npm/parse5-htmlparser2-tree-adapter@7.1.0",
+      "version": "8.0.2",
+      "purl": "pkg:npm/parse5-htmlparser2-tree-adapter@8.0.2",
       "scope": "required",
       "properties": [
         {
@@ -29930,16 +29992,16 @@
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "aeec39c722acea5ae9a3dc7dac266a6599c8527b480a34007745ac9a9dfde9497d94dfe1fa27e0555d71d606478bc7ae7a3eb04dfa6a5fc8fe045431174352fe"
+          "content": "c88ef5c9414b6a3182d1f7e31942ae880411d25a86e2b1a1235854c1d50e023d52743511e347b4d2d949543f6484b3329ee851ebc2cf188536690b3bb13214e4"
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/parse5@7.3.0",
+      "bom-ref": "pkg:npm/parse5@8.1.1",
       "name": "parse5",
-      "version": "7.3.0",
-      "purl": "pkg:npm/parse5@7.3.0",
+      "version": "8.1.1",
+      "purl": "pkg:npm/parse5@8.1.1",
       "scope": "required",
       "properties": [
         {
@@ -29961,7 +30023,7 @@
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "2089ef53b7da6e5df8aa68bd818f17395c61632332b87db150da5bdaaf3f63eef9e762a57a3911beabc3d7d9cca145bfb901866ea36903a4ee7eee452f905983"
+          "content": "11c47fe960dc53b6f6377bd04b12802c293d9571ad50c4315e2a34d3c38430113491abeeffb24b7c111e14fce2e379cca950d26c49f74022be04c09cf733bfff"
         }
       ]
     },
