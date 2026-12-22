@@ -48,6 +48,28 @@ CONFIG" after every parser change that only regenerated fixtures (2026-11-21).
 A mount whose source IS a tests directory is still hashed: it was mounted on
 purpose.
 
+A service may narrow what counts (the `com.correlix.config-reads` label)
+---------------------------------------------------------------------------
+Hashing a whole mounted directory is right for a service that reads every file
+in it (vmalert globs the rules, the api reads several). It is wrong for one that
+reads a single file from a shared directory: victoria mounts all of src/config
+but reads only vmscrape.yml, so every rules change marked it "STILL RUNNING THE
+OLD CONFIG" (TRACKER 556, 2026-12-22), and recreating it only opens a gap in
+the metrics. Such a service declares, beside the flag that names the file:
+
+    labels:
+      com.correlix.config-reads: "/etc/victoria/config/vmscrape.yml"
+
+a comma-separated list of the absolute CONTAINER paths it reads from its config
+mounts. Then only those files are fingerprinted. The declaration fails loud, never
+narrow-and-silent: a listed path outside every config mount (a flag moved, the
+label did not), a path that climbs out of its mount, and a config mount with no
+listed path under it (a mount added later, not declared) are all fatal input
+errors, so a stale label can never hide a real config change. A label is a
+compose-definition change, so the deploy that introduces it recreates the
+service once. (Compose drops `x-` extension keys from `config --format json`,
+which is why this is a label.)
+
 Directories are hashed recursively in a fixed order: every entry contributes its
 path relative to the install root, its type, and its content (files) or link text
 (symlinks are recorded, never followed). Paths are root-relative so the same tree
@@ -73,6 +95,7 @@ import datetime
 import hashlib
 import json
 import os
+import posixpath
 import stat
 import sys
 import tempfile
@@ -142,6 +165,9 @@ def _entry(h: _Hasher, kind: str, rel: str) -> None:
 #: Subdirectory names skipped inside a mounted config directory: fixtures for
 #: the tests, never read by a running service (module docstring).
 FIXTURE_DIRS = frozenset({"tests"})
+
+#: The service label that narrows fingerprinting to the files it names.
+READS_LABEL = "com.correlix.config-reads"
 
 
 def hash_source(source: Path, base: Path, tree: str, h: _Hasher) -> None:
@@ -221,11 +247,80 @@ def fingerprints(config: dict, root: Path) -> dict[str, str]:
                 mounts.append((str(m.get("target", "")), m["source"], sel))
         if not mounts:
             continue
+        reads = declared_reads(name, spec)
         h = hashlib.sha256()
-        for target, source, (base, tree) in sorted(mounts, key=lambda t: (t[0], t[1])):
-            h.update(f"\0mount\0{target}\0".encode())
-            hash_source(Path(source), base, tree, h)
+        if reads is None:
+            for target, source, (base, tree) in sorted(mounts, key=lambda t: (t[0], t[1])):
+                h.update(f"\0mount\0{target}\0".encode())
+                hash_source(Path(source), base, tree, h)
+        else:
+            for target, source, base, tree, rel in narrowed_sources(name, mounts, reads):
+                h.update(f"\0read\0{target}\0{rel}\0".encode())
+                hash_source(Path(source) / rel, base, tree, h)
         out[name] = h.hexdigest()
+    return out
+
+
+def declared_reads(service: str, spec: dict) -> list[str] | None:
+    """The service's `com.correlix.config-reads` paths, or None when it has no
+    such label (then every config mount is hashed whole). Compose renders labels
+    as a mapping; the list form (`- key=value`) is accepted too."""
+    labels = spec.get("labels")
+    value: object = None
+    if isinstance(labels, dict):
+        value = labels.get(READS_LABEL)
+    elif isinstance(labels, list):
+        for item in labels:
+            if isinstance(item, str) and item.startswith(READS_LABEL + "="):
+                value = item.split("=", 1)[1]
+    elif labels is not None:
+        raise InputError(f"compose config: service {service!r} labels are neither a mapping nor a list")
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise InputError(f"service {service!r}: label {READS_LABEL} must be a string")
+    paths = [p.strip() for p in value.split(",") if p.strip()]
+    if not paths:
+        raise InputError(f"service {service!r}: label {READS_LABEL} names no path")
+    for p in paths:
+        if not p.startswith("/"):
+            raise InputError(f"service {service!r}: {READS_LABEL} path {p!r} is not an absolute container path")
+    return sorted(set(paths))
+
+
+def narrowed_sources(service: str, mounts: list[tuple[str, str, tuple[Path, str]]],
+                     reads: list[str]) -> list[tuple[str, str, Path, str, str]]:
+    """Map each declared container path to (target, source, base, tree, path
+    relative to the mount). Every path must lie under exactly the deepest config
+    mount that contains it, must not climb out of it, and every config mount must
+    have at least one declared path (module docstring: fail loud, never narrow
+    and silent)."""
+    out: list[tuple[str, str, Path, str, str]] = []
+    used: set[str] = set()
+    for path in reads:
+        norm = posixpath.normpath(path)
+        if norm != path.rstrip("/") or "/../" in f"{path}/":
+            raise InputError(f"service {service!r}: {READS_LABEL} path {path!r} is not a plain path")
+        best = None
+        for target, source, (base, tree) in mounts:
+            t = posixpath.normpath(target)
+            under = norm == t or norm.startswith(t.rstrip("/") + "/")
+            if under and (best is None or len(t) > len(posixpath.normpath(best[0]))):
+                best = (target, source, base, tree)
+        if best is None:
+            raise InputError(f"service {service!r}: {READS_LABEL} path {path!r} is under none of its "
+                             "read-only config mounts; update the label with the flag that names it")
+        target, source, base, tree = best
+        rel = posixpath.relpath(norm, posixpath.normpath(target))
+        real = Path(os.path.realpath(Path(source) / rel))
+        if real != base and base not in real.parents:
+            raise InputError(f"service {service!r}: {READS_LABEL} path {path!r} resolves outside {tree}/")
+        used.add(target)
+        out.append((target, source, base, tree, rel))
+    for target, _source, _sel in mounts:
+        if target not in used:
+            raise InputError(f"service {service!r}: config mount {target!r} has no path in {READS_LABEL}; "
+                             "list what the service reads from it")
     return out
 
 

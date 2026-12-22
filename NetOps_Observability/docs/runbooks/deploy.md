@@ -33,7 +33,12 @@ In order:
    changed is warned about by name and left on its old config;
    `--reload-changed-config` recreates those too. The first run records a
    fingerprint baseline (`data/.deploy/config-fingerprints.json`) and recreates
-   nothing extra.
+   nothing extra. A service that mounts a shared directory but reads only some
+   of its files names them in the `com.correlix.config-reads` compose label, and
+   only those files count: `victoria` reads just `vmscrape.yml` from
+   `src/config`, so a rules change no longer warns about it. A label path that
+   is outside the service's config mounts, or a config mount with no path in the
+   label, stops the deploy before it changes anything.
 6. **Health gate** (the app and API answer on `:8000`) and, for the frontend, a
    **freshness gate** (the served bundle hash equals the one just built).
 7. On any failure it **rolls the services back** to the recorded images and
