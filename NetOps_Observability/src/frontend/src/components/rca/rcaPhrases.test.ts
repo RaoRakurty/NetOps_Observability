@@ -8,8 +8,11 @@
 import { describe, it, expect } from "vitest";
 import {
   confidencePhrase, levelFor, phraseFor, isContextStory,
-  RCA_SECTION_NAMES, HOW_TO_READ,
+  RCA_SECTION_NAMES, HOW_TO_READ, HEADLINE_LEVEL, PHRASE_CONFIRMED_FAULT,
 } from "./rcaPhrases";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 describe("confidence phrases (owner D4)", () => {
   it.each([
@@ -60,8 +63,30 @@ describe("the document contract", () => {
   });
   it("the reading guide is six points and names the phrases and sections", () => {
     expect(HOW_TO_READ).toHaveLength(6);
-    expect(HOW_TO_READ.join(" ")).toMatch(/Confirmed cause/);
+    expect(HOW_TO_READ.join(" ")).toMatch(/Confirmed fault — cause not determined\./);
     expect(HOW_TO_READ.join(" ")).toMatch(/Possibly because of X/);
     expect(HOW_TO_READ.join(" ")).toMatch(/red is a measured break and dotted is inferred/);
   });
 });
+
+// C3: the page's claim vocabulary is the server's. Read from the Go source so a
+// rename on either side fails here, not on a customer's screen.
+const goSrcHow = (): string => readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../../../../backend/internal/rca/rca_noc_document.go"), "utf8");
+
+describe("claim headline parity with rca_claims.go", () => {
+  const goSrc = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../../../../backend/internal/rca/rca_claims.go"), "utf8");
+  it("the confirmed-fault phrase is byte-identical", () => {
+    expect(goSrc).toContain(`PhraseConfirmedFault = ${JSON.stringify(PHRASE_CONFIRMED_FAULT)}`);
+    expect(phraseFor("confirmed_fault", "anything")).toBe(PHRASE_CONFIRMED_FAULT);
+  });
+  it("the reading guide is the PDF's, line for line", () => {
+    const block = goSrcHow();
+    for (const line of HOW_TO_READ) expect(block).toContain(JSON.stringify(line));
+  });
+  it("every Go headline key has a page level, and no other key does", () => {
+    const goKeys = [...goSrc.matchAll(/Headline[A-Z]\w+\s*=\s*"([a-z_]+)"/g)].map((m) => m[1]).sort();
+    expect(goKeys.length).toBe(5);
+    expect(Object.keys(HEADLINE_LEVEL).sort()).toEqual(goKeys);
+  });
+});
+

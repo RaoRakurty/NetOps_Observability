@@ -167,6 +167,17 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### 2026-12
 
+- feat(rca): the RCA page reads the server's claims (governance policy 2,
+  C3).
+  - The headline phrase, its level and the "(unconfirmed)" secondary line are
+    the report's own, so the page and the PDF say the same thing.
+  - "Confirmed" on the page is the Fault claim, the recorded independent pair,
+    not the page's count of evidence streams.
+  - Without claims the page says at most "Confirmed fault — cause not
+    determined.".
+  - The reading guide no longer defines "Confirmed cause" as two sources.
+  - Parity tests read the Go source.
+
 - feat(rca): the report gate checks the report's wording against its claims
   (governance policies 2+4, C2-2). Any of these holds the report at draft:
   - the headline is not the claims' own;

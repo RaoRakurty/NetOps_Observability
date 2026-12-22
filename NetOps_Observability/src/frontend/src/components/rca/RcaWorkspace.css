@@ -540,6 +540,9 @@
 .rca-ws .rw-phrase.confirmed { color: var(--rw-green); border-color: var(--rw-green); }
 .rca-ws .rw-phrase.likely, .rca-ws .rw-phrase.suspected { color: var(--rw-orange); border-color: var(--rw-orange); }
 .rca-ws .rw-phrase.undetermined { color: var(--rw-text); }
+/* A confirmed FAULT whose cause is not determined (governance policy 2). */
+.rca-ws .rw-phrase.confirmed_fault { color: var(--rw-blue); border-color: var(--rw-blue); }
+.rca-ws .rw-phrase-secondary { margin-top: 6px; font-size: 14px; color: var(--rw-muted); }
 /* Section 7 is BACKGROUND — a dashed, neutral band: never red, never a break. */
 .rca-ws .rw-background { border-style: dashed; background: var(--rw-panel2); }
 .rca-ws .rw-bg-list { list-style: none; margin: 0; padding: 0; }

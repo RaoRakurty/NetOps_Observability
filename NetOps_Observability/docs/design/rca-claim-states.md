@@ -113,8 +113,19 @@ its evidence. `TestReportClaimsAgreeWithTheRow` holds them together.
   `localized_wording_without_localization`, `independent_wording_without_pair`,
   `confirmed_verdict_without_recorded_coverage`, `closed_worded_as_recovered`).
   The owner-reviewed snapshots change and go to the owner as one batch.
-- **C3:** the RCA page reads `claims.headline`; the page's own
-  confirmed-by-stream-count rule is deleted.
+- **C3 (2026-12-22):** the RCA page reads the claims (`readCaseClaims` in
+  `rcaCase.ts`, via `caseExtrasFromReport`).
+  - The headline level, phrase and secondary line come from
+    `claims.headline`.
+  - The page's "confirmed" is the Fault claim; the owner line reads the
+    RootCause claim.
+  - A claim set with an unknown version, key or state is ignored as a whole.
+  - The page's stream-count rule stays only as the fallback for a report
+    without claims (an older server, or a failed report read). It then says at
+    most "Confirmed fault — cause not determined.", never a confirmed cause.
+  - `confirmed_fault` is a fifth page level (blue pill).
+  - Parity tests read the Go source: the phrase, the five headline keys, and
+    the reading guide line for line.
 - **C4:** the correlation list API, dashboard labels and Iris read the claims.
 - **C5:** ticket text from the claims.
 - **C6:** engine E8 cause/mechanism clauses (shadow).

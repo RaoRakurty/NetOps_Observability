@@ -93,7 +93,8 @@ line.
 
 ### Step 3 - Why Correlix believes it
 
-Section 4 of the report, **Cause and how sure we are**, gives one phrase:
+Section 4 of the report, **Cause and how sure we are**, gives one phrase. The
+RCA page shows the same phrase as the PDF report, in the first header pill:
 
 | Phrase | Meaning |
 |---|---|

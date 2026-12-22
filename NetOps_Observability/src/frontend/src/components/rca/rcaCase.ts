@@ -9,7 +9,7 @@ import { nameDevicesIn } from "../../lib/deviceNames";
 import { parseTs } from "../../lib/time";
 import type { TopoGraph } from "./topoGraph";
 import type { TopologyContext } from "./topologyContext";
-import { phraseFor, isContextStory as isContextStoryId, type ConfidenceLevel } from "./rcaPhrases";
+import { phraseFor, HEADLINE_LEVEL, isContextStory as isContextStoryId, type ConfidenceLevel } from "./rcaPhrases";
 import {
   parseRanking, splitRanking, headlineTier, headlineOf, buildHowWeKnow, buildBackground, buildOthers,
   buildAffectedAxes, impactSentence, isStandingFindingKind, hasFirstSeen, observedConditionKind, noRequiredClauseSatisfied,
@@ -243,11 +243,43 @@ export interface CaseEventExtras {
   // 443). The page never re-derives it from the clears in the window: the
   // window also carries other devices' clears (significance PR 2).
   incidentState?: string;
+  // The server report's canonical claims (rca_claims.go, C3): the headline the
+  // report, the PDF and the ticket print, and the two claims the page's own
+  // certainty wording rests on. When present, the page never re-derives them.
+  claims?: CaseClaims;
   // The server report's next actions (next_actions): the leading template's
   // first steps AFTER the evidence-family gate (internal/rca planActions), plus
   // the planner's own checks. The same list as the PDF's "What to do now". The
   // page never prints a template's raw first steps (significance PR 2).
   gatedActions?: GatedAction[];
+}
+
+/** The server claims the page reads (validated in caseExtrasFromReport). */
+export interface CaseClaims {
+  headline: { level: ConfidenceLevel; phrase: string; secondary?: string };
+  fault: "observed" | "suspected" | "confirmed";
+  rootCause: "not_determined" | "possible" | "likely" | "confirmed";
+}
+
+const FAULT_STATES = new Set(["observed", "suspected", "confirmed"]);
+const CAUSE_STATES = new Set(["not_determined", "possible", "likely", "confirmed"]);
+const MAX_PHRASE_CHARS = 240;
+
+/** The report's claims, or undefined when it carries none or any part is not
+ *  in the claim vocabulary (the page then keeps its own fallback rule). */
+export function readCaseClaims(r: RcaReportJson | null | undefined): CaseClaims | undefined {
+  const c = r?.claims;
+  if (!c || typeof c !== "object" || typeof c.version !== "string" || !c.version.startsWith("claims/")) return undefined;
+  const h = c.headline;
+  const level = h && typeof h.key === "string" ? HEADLINE_LEVEL[h.key] : undefined;
+  const phrase = h && typeof h.phrase === "string" ? h.phrase.trim() : "";
+  const fault = c.fault?.state, cause = c.root_cause?.state;
+  if (!level || !phrase || !FAULT_STATES.has(fault) || !CAUSE_STATES.has(cause)) return undefined;
+  const secondary = typeof h.secondary === "string" && h.secondary.trim() ? h.secondary.trim().slice(0, MAX_PHRASE_CHARS) : undefined;
+  return {
+    headline: { level, phrase: phrase.slice(0, MAX_PHRASE_CHARS), ...(secondary ? { secondary } : {}) },
+    fault: fault as CaseClaims["fault"], rootCause: cause as CaseClaims["rootCause"],
+  };
 }
 
 /** One server-planned next action, as the page shows it. */
@@ -309,6 +341,8 @@ export function caseExtrasFromReport(r: RcaReportJson | null | undefined): CaseE
   if (title) out.reportTitle = title.slice(0, 300);
   const incident = str(r.states?.incident);
   if (incident && INCIDENT_STATES.has(incident)) out.incidentState = incident;
+  const claims = readCaseClaims(r);
+  if (claims) out.claims = claims;
   // Present (even empty) whenever the server planned: an empty plan is an
   // answer — "no step applies" — not a reason to fall back to raw steps.
   if (Array.isArray(r.next_actions)) {
@@ -525,7 +559,7 @@ export interface RcaCase {
   // 1 · What broke — object, symptom, site; never a raw template title.
   whatBroke: string;
   // 4 · Cause and how sure we are — exactly one of the four fixed phrases.
-  confidence: { level: ConfidenceLevel; phrase: string; cause?: string };
+  confidence: { level: ConfidenceLevel; phrase: string; cause?: string; secondary?: string };
   wouldConfirm: string[];
   // 5 · How we know — each observation names its source in plain words.
   howWeKnow: KnowRow[];
@@ -844,7 +878,12 @@ export function buildRcaCase(timeline: CorrTimeline, obj: CorrObject, _seams: Re
   // streams, and it is never an impact stream.
   const hasSecurity = (att.security ?? 0) > 0;
   const streamCount = [hasControlPlane || hasDevice, (att.passive_flow ?? 0) > 0, (att.active_probe ?? 0) > 0].filter(Boolean).length;
-  const confirmed = effTier === "confirmed" && streamCount >= 2;
+  // C3: with the server's claims, "confirmed" is the Fault claim — the
+  // recorded independent pair — and the page never re-derives it. The stream
+  // count is only the fallback for a report without claims.
+  const claims = extras?.claims;
+  const confirmed = claims ? claims.fault === "confirmed" : effTier === "confirmed" && streamCount >= 2;
+  const causeConfirmed = claims ? claims.rootCause === "confirmed" : confirmed;
   const suspected = !confirmed && (effTier === "suspected" || effTier === "confirmed");
 
   // routing context (device + peer)
@@ -1379,12 +1418,18 @@ export function buildRcaCase(timeline: CorrTimeline, obj: CorrObject, _seams: Re
   // streams); likely from the causal leader's label; suspected names the cause
   // in NOC words; nothing to name → Cause not determined.
   const causeWords = headlineId !== "undetermined" ? signatureNocTitle(headlineId) : "";
-  const level: ConfidenceLevel = confirmed ? "confirmed"
-    : (headline && !contradicted && headline.confidenceLabel.toLowerCase() === "likely" && suspected) ? "likely"
-      : (suspected && !contradicted && (possiblyCause || causeWords)) ? "suspected"
-        : "undetermined";
-  const confidencePhraseText = phraseFor(level, level === "suspected" ? (possiblyCause || causeWords) : causeWords);
-  const phraseTone: Tone = level === "confirmed" ? "green" : level === "undetermined" ? "gray" : "orange";
+  // Without claims (an older server, or the report read failed) the page may
+  // say at most "confirmed fault": a confirmed CAUSE needs the RootCause claim,
+  // which only the server holds (governance policy 2).
+  const level: ConfidenceLevel = claims ? claims.headline.level
+    : confirmed ? "confirmed_fault"
+      : (headline && !contradicted && headline.confidenceLabel.toLowerCase() === "likely" && suspected) ? "likely"
+        : (suspected && !contradicted && (possiblyCause || causeWords)) ? "suspected"
+          : "undetermined";
+  const confidencePhraseText = claims ? claims.headline.phrase
+    : phraseFor(level, level === "suspected" ? (possiblyCause || causeWords) : causeWords);
+  const phraseSecondary = claims?.headline.secondary;
+  const phraseTone: Tone = level === "confirmed" ? "green" : level === "confirmed_fault" ? "blue" : level === "undetermined" ? "gray" : "orange";
   const wouldConfirm: string[] = level === "confirmed" ? [] : (() => {
     const out: string[] = [];
     const seen = new Set<string>();
@@ -1407,13 +1452,15 @@ export function buildRcaCase(timeline: CorrTimeline, obj: CorrObject, _seams: Re
   const onObject = !objectName || title.includes(objectName) ? "" : ` on ${objectName}`;
   const whatBroke = `${title}${onObject}${affectedSites[0] ? ` · site ${affectedSites[0]}${affectedSites.length > 1 ? ` (+${affectedSites.length - 1} more)` : ""}` : ""}`;
   const ownerSection = owner
-    ? { owner: ownerDisplay(owner), why: confirmed ? "The confirmed cause sits in this party's domain." : "Named by the leading explanation — unconfirmed, so treat it as the likely owner, not the accountable one." }
+    ? { owner: ownerDisplay(owner), why: causeConfirmed ? "The confirmed cause sits in this party's domain."
+      : confirmed ? "The confirmed fault sits in this party's domain; its cause is not determined, so treat it as the likely owner, not the accountable one."
+        : "Named by the leading explanation — unconfirmed, so treat it as the likely owner, not the accountable one." }
     : { owner: "NOC triage", why: "No explanation has narrowed the fault to a party yet." };
 
   return {
     synthetic: false,
     whatBroke,
-    confidence: { level, phrase: confidencePhraseText, ...(causeWords ? { cause: causeWords } : {}) },
+    confidence: { level, phrase: confidencePhraseText, ...(causeWords ? { cause: causeWords } : {}), ...(phraseSecondary ? { secondary: phraseSecondary } : {}) },
     wouldConfirm,
     howWeKnow: know.rows,
     ...(know.oneWitness ? { oneWitness: know.oneWitness } : {}),
