@@ -120,8 +120,8 @@ func buildCorrTicketFacts(meta map[string]any, sigRows []map[string]any, view rc
 
 // buildTicketPayload assembles the provider-agnostic ticket body from the RCA
 // view + facts + the deciding policy. Title is the RCA narration's title
-// (already "Suspected|Confirmed <fault> on <entity>"); the body carries the
-// diagnosis and a deep link, never raw alert text.
+// (worded from the claims since C4-5); the body carries the diagnosis, the
+// claims (C5) and a deep link, never raw alert text.
 func buildTicketPayload(view rcaPathView, facts ticketing.CorrFacts, policy ticketing.IncidentPolicy, rcaBaseURL string) ticketing.Payload {
 	p := ticketing.Payload{
 		CorrObjectID:      view.CorrObjectID,
@@ -140,12 +140,22 @@ func buildTicketPayload(view rcaPathView, facts ticketing.CorrFacts, policy tick
 		RCAURL:            rcaDeepLink(rcaBaseURL, view.CorrObjectID),
 		AssignmentGroup:   policy.AssignmentGroup,
 	}
+	// RCA claims C5 (governance policies 2 + 4): the ticket words the fault and
+	// its cause from the case's claims — the same set the RCA page, the list
+	// and Iris read. The tier above stays the policy input only.
+	c := view.Claims
+	p.ClaimsVersion, p.HeadlineKey, p.Headline = c.Version, c.Headline.Key, c.Headline.Line()
+	p.FaultClaim, p.CauseClaim = c.Fault.State, c.RootCause.State
+	if c.RootCause.State != rca.CauseNotDetermined {
+		p.Cause = c.RootCause.Subject
+	}
 	p.Impact, p.Urgency, p.PriorityBasis = ticketImpactUrgency(policy, view.Verdict, facts.PeakSeverity)
 	p.EvidenceUsed = evidenceUsedLines(view.EvidenceSummary)
 	if p.Title == "" {
-		// Defensive: never ship a blank short description.
+		// Defensive: never ship a blank short description. "Confirmed" only
+		// when the Fault claim is (never from the tier alone).
 		verb := "Suspected"
-		if view.Verdict == "confirmed" {
+		if c.Fault.State == rca.FaultConfirmed {
 			verb = "Confirmed"
 		}
 		subj := facts.AffectedScope

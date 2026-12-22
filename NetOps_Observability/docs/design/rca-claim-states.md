@@ -188,5 +188,20 @@ engine records the claim beside the tier:
     reads "Fault confirmed by independent sources; the grounded evidence points
     to X. Cause not determined." — no location or cause claimed. The time view
     adds `fault` = the report's Fault claim.
-- **C5:** ticket text from the claims.
+- **C5 (2026-12-22):** ticket text from the claims. The path view carries the
+  whole claim set (`PathView.Claims`, not serialized); `buildTicketPayload`
+  copies the version, headline key, `Headline.Line()`, the Fault and RootCause
+  states and the named cause onto the payload as plain strings
+  (`internal/ticketing` cannot import `internal/rca`: rca's tests import it).
+  `internal/ticketing/claims.go` renders `FaultWords`, `CauseWords`,
+  `ClaimsLine` ("Fault: … · Cause: …") and `LeadLine`, fail closed: a payload
+  with no claims (queued before C5) or an unknown state is at most a suspected
+  fault with the cause not determined; a cause is stated as fact only with a
+  confirmed fault; a cause or confirmed-fault headline over an unconfirmed
+  fault falls back to the claims line. ServiceNow/Jira description and update
+  note, Slack, Teams and PagerDuty read them; no destination shows the
+  confidence as a percentage, and PagerDuty no longer sends `confidence`.
+  `Verdict` stays the tier and the only priority input (P3 owns priority).
+  The claims are in `PayloadHash`, so a change of claims (or of the claims
+  version) is one update note; rollout re-notes each open ticket once.
 - **C6:** engine E8 cause/mechanism clauses (shadow).

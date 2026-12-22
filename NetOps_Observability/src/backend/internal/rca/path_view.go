@@ -63,7 +63,11 @@ type PathView struct {
 	// word a client shows; Verdict stays the engine's tier (RCA claims C4-5).
 	Fault      string  `json:"fault"`
 	Confidence float64 `json:"confidence"`
-	Internal   bool    `json:"internal"`
+	// Claims is the whole claim set the view was worded from (RCA claims C5):
+	// the ticket text reads it so a ticket says what the RCA page says. Not
+	// serialized: the path view's JSON contract is unchanged.
+	Claims   Claims `json:"-"`
+	Internal bool   `json:"internal"`
 	// Validation: every attached signal declares a non-production purpose (§11)
 	// — the case renders (watermarked) but must not open production tickets.
 	Validation             bool           `json:"validation"`
@@ -313,7 +317,7 @@ func BuildPathView(id string, meta map[string]any, sigRows, edgeRows []map[strin
 		state = "internal_only"
 	}
 
-	view := PathView{CorrObjectID: id, Verdict: verdict, Fault: claims.Fault.State, Confidence: conf, Internal: internal, Validation: validation}
+	view := PathView{CorrObjectID: id, Verdict: verdict, Fault: claims.Fault.State, Claims: claims, Confidence: conf, Internal: internal, Validation: validation}
 	view.EvidenceSummary, view.MissingEvidenceSummary = summarizeEvidence(attached, meta, worded)
 	view.Annotations = mapAnnotations(attached, edgeRows, locus, src, dst, verdict, worded, conf, internal, seamRef)
 	view.Path = buildPath(attached, locus, src, dst, state, internal)
