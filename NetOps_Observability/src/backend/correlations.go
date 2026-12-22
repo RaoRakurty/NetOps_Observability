@@ -697,7 +697,7 @@ SELECT version, tenant_id, state,
        ` + chschema.ISO("window_end") + `   AS window_end,
        toString(trigger_signal) AS trigger_signal,
        verdict_tier, top_hypothesis, top_confidence, evidence_missing,
-       hypotheses, affected, layer_coverage, app_impact, attribution
+       hypotheses, affected, layer_coverage, app_impact, attribution, counts
   FROM netops.corr_objects
  WHERE correlation_id = '` + id + `'` + metaCond + `
  ORDER BY version DESC

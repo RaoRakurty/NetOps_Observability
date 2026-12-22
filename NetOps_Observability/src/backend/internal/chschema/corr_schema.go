@@ -233,6 +233,7 @@ SETTINGS index_granularity = 8192`,
     problem_since        Nullable(DateTime64(3)),
     first_fault_at       Nullable(DateTime64(3)),
     first_impact_at      Nullable(DateTime64(3)),
+    counts               String DEFAULT '{}',
     merged_into      Nullable(UUID),
     created_at       DateTime64(3) DEFAULT now64(3)
 )
@@ -276,6 +277,12 @@ ORDER BY (tenant_id, correlation_id, version)`,
 		`ALTER TABLE netops.corr_objects ADD COLUMN IF NOT EXISTS problem_since Nullable(DateTime64(3)) AFTER reclass_reason`,
 		`ALTER TABLE netops.corr_objects ADD COLUMN IF NOT EXISTS first_fault_at Nullable(DateTime64(3)) AFTER problem_since`,
 		`ALTER TABLE netops.corr_objects ADD COLUMN IF NOT EXISTS first_impact_at Nullable(DateTime64(3)) AFTER first_fault_at`,
+		// Governance policy 6 W2 (owner 2026-12-20): the wireless clients with their
+		// own failure evidence in the case (engine ObjectSnapshot.counts, over the
+		// object's history). '{}' = not measured, never zero. NOT in content_hash.
+		// Must converge before the engine writes it (the engine inserts with
+		// input_format_skip_unknown_fields=1): deploy the api first.
+		`ALTER TABLE netops.corr_objects ADD COLUMN IF NOT EXISTS counts String DEFAULT '{}' AFTER first_impact_at`,
 
 		// P2 structural fix (docs/scale/P2_STEP5_2P5K_VERDICT_2026-08-29 §3):
 		// `hypotheses` is 46.01 of corr_objects' 48.9 GiB uncompressed (94 %), so

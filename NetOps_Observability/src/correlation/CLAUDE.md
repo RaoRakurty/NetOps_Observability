@@ -1129,7 +1129,20 @@ priority queue (evidence_plane.py).
   wireless clients and client sessions are never listed (§8). Projection only: node
   keys and hashes do not move. Seed reconstruction maps `routing_sessions` → DEVICE; the
   wireless buckets are not seeded.
-- Outside every hash: `layer_coverage`, `app_impact`, `attribution`. Path attribution
+- **Wireless client counts (governance policy 6 W2, owner 2026-12-20).** Devices ≠ clients ≠
+  sessions ≠ users. `ObjectSnapshot.counts()` → the corr_objects `counts` column
+  (`{"rev":1, "wireless_clients_confirmed":N, "wireless_sessions_unattributed":K}`): a client is
+  counted only when a client or session node of the object carries its OWN failure kind
+  (`engine.WIRELESS_CLIENT_IMPACT_KINDS` = the onboarding failure kinds), never from association
+  to an AP that failed. A session-scoped identity (`identity_method=randomized_mac`, or none
+  stated: fail closed) is never a client; it is counted apart, by session. Each count is written
+  only when above 0, and the key only when the body is not empty, so every row without a client
+  failure is byte-identical ('{}' = not measured). Main passes the history union
+  (`AffectedHistory.note_clients` / `counts_with` via `_counts_for`, same entity cap: past it the
+  count is a lower bound), so a closing version keeps clients the window aged out. Not seeded on
+  adoption (a lower bound after a handoff). Never on corr_current. No hash, template or constant
+  moved: ENGINE_SEMVER does not move. Proof: `test_wireless_clients_w2.py`.
+- Outside every hash: `layer_coverage`, `app_impact`, `attribution`, `counts`. Path attribution
   never touches the verdict (E:2894, E:3539), and the object's caps (non-live data, no
   authoritative edge) bound it: `cap_to_object_caps` downgrades a confirmed attribution
   with the reason (`object_cap`, written only when applied). The on-path lift on live

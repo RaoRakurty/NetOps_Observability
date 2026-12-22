@@ -166,12 +166,21 @@ def corpus() -> Iterator[tuple[str, list[Signal]]]:
     yield from adversarial_windows()
 
 
+# Row keys added AFTER the baseline was written, by changes that move no hash and
+# are present-only (absent on every row they do not apply to). They are left out of
+# the row digest BY NAME, so the baseline still catches any other moved byte;
+# test_significance_adversarial pins that this list is all that is left out.
+#   counts — governance policy 6 W2 (wireless clients with their own failure).
+ROW_KEYS_AFTER_BASELINE: tuple[str, ...] = ("counts",)
+
+
 def records(window: list[Signal]) -> list[list[str]]:
     """[correlation_id, content_hash, material_hash, row sha256] per snapshot, with
     the default config and catalog (the flag-off engine)."""
     out = []
     for snap in run_window(tuple(window), builtin_catalog(), ()):
-        row = json.dumps(snap.to_object_row(1), sort_keys=True, separators=(",", ":"),
+        obj = {k: v for k, v in snap.to_object_row(1).items() if k not in ROW_KEYS_AFTER_BASELINE}
+        row = json.dumps(obj, sort_keys=True, separators=(",", ":"),
                          default=str)
         out.append([snap.correlation_id, snap.content_hash(), snap.material_hash(),
                     hashlib.sha256(row.encode()).hexdigest()])

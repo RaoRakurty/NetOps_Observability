@@ -1455,3 +1455,18 @@ unattributed by design until tracker 372.
 | A confirmed tier recorded without its pair, 2 modalities and 2 observers is flagged on the record (P2 warning) | ✅ | **TEST** — `TestConfirmedTierWithoutCoverageIsWarned` (P-D96E4C carries it) |
 | The four older gate codes each have a test that names them | ✅ | **TEST** — `TestOlderGateCodesFire` |
 
+## 58. A wireless client is counted as affected only from its own failure evidence; a count is never a user count — BUILT, not observed on the lab (governance policy 6, W2/W5, 2026-12-22)
+
+**Engine `ObjectSnapshot.counts()` → corr_objects `counts`; report measure `wireless_clients`.** Devices ≠ clients ≠ sessions ≠ users (owner 2026-12-20).
+
+| Invariant | Status | Proof |
+|---|---|---|
+| A client is counted only when a client or session node of the case carries its own onboarding failure kind; an AP outage, a non-failure client kind, or a failure kind on another entity counts nothing and writes no `counts` key | ✅ | **TEST** — `test_wireless_clients_w2.py` (positive, negative ×3) |
+| A session-scoped identity (randomized MAC, or no identity method stated) is never a client; it is counted apart by session; one client identified on any signal is one identified client | ✅ | **TEST** — `test_wireless_clients_w2.py` (session-scoped ×4, contradictory, mixed) |
+| Absent is not zero: a count is written only above 0, the column only when not empty; the report reads '{}', another revision, 0, a negative / fractional / string value or an unknown key as not measured | ✅ | **TEST** — `test_wireless_clients_w2.py`; `internal/rca/rca_wireless_clients_test.go` (`TestDecodeCaseCounts`, 16 cases) |
+| The count is a union over the object's versions (a closing version keeps aged-out clients); past the entity cap it is a lower bound and the truncation is counted | ✅ | **TEST** — `test_wireless_clients_w2.py` (history, cap, `_counts_for`, engine_cycle end to end) |
+| No hash moves: node keys, content / material hashes, the hypotheses blob and every other row column equal the same window with the projection off; never on corr_current | ✅ | **TEST** — `test_wireless_clients_w2.py::test_the_projection_moves_no_hash`, `test_engine_cycle_writes_the_count_on_the_object_row` |
+| A client count never becomes a user, session or user-minute count; the synthetic example states no user count | ✅ | **TEST** — `TestWirelessClientsNeverBecomeUsers`; vitest `rcaCase.example.test.ts` |
+| Counts come from one tenant's window and one object's history | ✅ | **TEST** — `test_wireless_clients_w2.py::test_two_tenants_never_share_a_count`; the report reads the column through the existing tenant-scoped slice read (`loadCorrSlice`) |
+| Counts survive an ownership handoff | ❌ | not seeded on adoption: after a handoff the count restarts (a lower bound) |
+| Observed on the lab | ❌ | after deploy |

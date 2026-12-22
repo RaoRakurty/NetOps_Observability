@@ -6367,9 +6367,24 @@ async def _affected_note(reg: dict, snap: ObjectSnapshot) -> None:
     # path: `affected()` walks the nodes and the fused identities, which on a
     # storm aggregate is all signals and no edges (see `_snap_cost`).
     hist.note(await _snap_call(snap, snap.affected))
+    # Governance policy 6 W2: the version's affected wireless clients, kept
+    # beside the buckets under the same cap (clients are never listed there).
+    hist.note_clients(await _snap_call(snap, snap.wireless_clients))
     AFFECTED_HISTORY_TRUNCATED += hist.truncated - before
     AFFECTED_HISTORY_ENTITIES_MAX = max(AFFECTED_HISTORY_ENTITIES_MAX,
                                         hist.entity_count())
+
+
+async def _counts_for(reg: dict, snap: ObjectSnapshot) -> dict | None:
+    """Governance policy 6 W2: the `counts` column of the version being written —
+    the object's history of affected wireless clients unioned with this
+    snapshot's own, so a closing version (whose window has aged the clients
+    out) still states them. None without an accumulator: the row then takes the
+    snapshot's own counts, exactly as before the history existed."""
+    hist = reg.get("affected_hist")
+    if hist is None:
+        return None
+    return hist.counts_with(await _snap_call(snap, snap.wireless_clients))
 
 
 async def _affected_final(reg: dict, snap: ObjectSnapshot) -> dict | None:
@@ -6434,7 +6449,8 @@ async def _persist_snapshot(snap: ObjectSnapshot, version: int, state: str,
                             loop_yield=_noop_yield,
                             priority_class: int = EVIDENCE_CLASS_DECISION,
                             affected: dict | None = None,
-                            significance: Mapping[str, object] | None = None) -> None:
+                            significance: Mapping[str, object] | None = None,
+                            counts: Mapping[str, object] | None = None) -> None:
     """The Decision write, then the Evidence write (inline or deferred).
 
     P2 step 4 (spec §1/§4): everything up to and including the `corr_current`
@@ -6457,6 +6473,10 @@ async def _persist_snapshot(snap: ObjectSnapshot, version: int, state: str,
     (`_significance_fold`): written on the corr_objects row and on the corr_current
     projection, present-only (None, the flag-off case, leaves both rows the pre-4c
     bytes).
+
+    `counts` (governance policy 6 W2) is the object's wireless-client counts over
+    its history (`_counts_for`); None takes the snapshot's own. Written on the
+    corr_objects row only, and only when not empty.
     """
     assert ch is not None
     # Tracker 155b D3, and deliberately the FIRST statement of the write: every
@@ -6521,7 +6541,7 @@ async def _persist_snapshot(snap: ObjectSnapshot, version: int, state: str,
     # None on every other path -> the row is byte-for-byte what it always was.
     obj_row = await _snap_call(snap, snap.to_object_row, version, state, merged_into,
                                hypotheses=hypotheses, affected=affected,
-                               significance=significance)
+                               significance=significance, counts=counts)
     # The callers' cooperative gate, consulted INSIDE the object as well as
     # between objects (storm-s03). Quiesce, the count cap and the reconcile loop
     # all yield per OBJECT, which bounds the batch — but one object's Decision
@@ -7884,7 +7904,8 @@ async def _epoch_lifecycle(epoch: _EngineEpoch, loop_yield,
                                 merged_into=survivor_cid, loop_yield=loop_yield,
                                 priority_class=EVIDENCE_CLASS_TERMINAL,
                                 affected=await _affected_final(reg, reg["snapshot"]),
-                                significance=_significance_fold(reg, reg["snapshot"]))
+                                significance=_significance_fold(reg, reg["snapshot"]),
+                                counts=await _counts_for(reg, reg["snapshot"]))
         log.info("corr-object %s merged into %s (split-brain de-duplicated)",
                  merged_cid[:8], survivor_cid[:8])
         _merged_away.add(merged_cid)
@@ -7952,7 +7973,8 @@ async def _epoch_lifecycle(epoch: _EngineEpoch, loop_yield,
                                     loop_yield=loop_yield,
                                     priority_class=EVIDENCE_CLASS_TERMINAL,
                                     affected=await _affected_final(reg, reg["snapshot"]),
-                                    significance=_significance_fold(reg, reg["snapshot"]))
+                                    significance=_significance_fold(reg, reg["snapshot"]),
+                                    counts=await _counts_for(reg, reg["snapshot"]))
             # `.pop`, not `del`: a rebalance may have forgotten the object
             # while the persist awaited (ultra #19).
             OPEN_OBJECTS.pop(cid, None)
@@ -8012,7 +8034,8 @@ async def _epoch_lifecycle(epoch: _EngineEpoch, loop_yield,
                                     loop_yield=loop_yield,
                                     priority_class=EVIDENCE_CLASS_TERMINAL,
                                     affected=await _affected_final(reg, reg["snapshot"]),
-                                    significance=_significance_fold(reg, reg["snapshot"]))
+                                    significance=_significance_fold(reg, reg["snapshot"]),
+                                    counts=await _counts_for(reg, reg["snapshot"]))
             # `.pop`, not `del` — ultra #19, same reason as the quiesce loop.
             OPEN_OBJECTS.pop(cid, None)
             _ARCHIVE_SLICE_HASH.pop(cid, None)
@@ -8504,6 +8527,8 @@ async def _engine_cycle_inner(epoch: _EngineEpoch | None) -> None:
                                         loop_yield=_loop_yield,
                                         priority_class=EVIDENCE_CLASS_DECISION,
                                         significance=_significance_fold(
+                                            OPEN_OBJECTS[snap.correlation_id], snap),
+                                        counts=await _counts_for(
                                             OPEN_OBJECTS[snap.correlation_id], snap))
                 await _affected_note(OPEN_OBJECTS[snap.correlation_id], snap)
                 VERSIONS_PERSISTED += 1
@@ -8556,7 +8581,8 @@ async def _engine_cycle_inner(epoch: _EngineEpoch | None) -> None:
                     await _persist_snapshot(snap, reg["version"], "open", window,
                                             loop_yield=_loop_yield,
                                             priority_class=_pclass,
-                                            significance=_significance_fold(reg, snap))
+                                            significance=_significance_fold(reg, snap),
+                                            counts=await _counts_for(reg, snap))
                     # A seed-descended object has now written a version of its
                     # own: the D2b first-persist guard is spent (155b).
                     _seed_first_persist_done(reg)
@@ -12177,7 +12203,8 @@ async def _handoff_flush(partitions: frozenset[int]) -> tuple[int, int]:
                     affected=hist.merged_with({}) if hist is not None else None,
                     # PR 4c: the row the acquiring replica's seed reads carries
                     # the peak and the minima this owner folded.
-                    significance=_significance_fold(reg, snap)),
+                    significance=_significance_fold(reg, snap),
+                    counts=await _counts_for(reg, snap)),
                 timeout=left)
         except asyncio.CancelledError:
             raise

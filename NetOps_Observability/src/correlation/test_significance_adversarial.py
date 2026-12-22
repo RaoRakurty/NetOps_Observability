@@ -111,6 +111,18 @@ def test_flag_off_reproduces_the_pre_change_engine_byte_for_byte(monkeypatch: py
     assert sum(len(v) for v in want.values()) > 250
 
 
+def test_the_baseline_leaves_out_only_the_named_later_keys() -> None:
+    """The row digest drops ONLY the keys added after the baseline (each one
+    hash-free and present-only), and they really appear on some corpus row — so a
+    stale entry cannot hide a moved byte. Governance policy 6 W2: `counts`."""
+    assert O.ROW_KEYS_AFTER_BASELINE == ("counts",)
+    seen = set()
+    for _label, window in O.corpus():
+        for snap in run_window(tuple(window), builtin_catalog(), ()):
+            seen |= set(snap.to_object_row(1)) & set(O.ROW_KEYS_AFTER_BASELINE)
+    assert seen == set(O.ROW_KEYS_AFTER_BASELINE), seen
+
+
 def test_flag_off_semver_is_the_only_moved_leaf() -> None:
     """Without the patch the hashes move (engine_ver is hashed) and nothing else does:
     the ids are unchanged and the row differs only in engine_version."""
