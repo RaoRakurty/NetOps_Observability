@@ -159,7 +159,12 @@ engine records the claim beside the tier:
   - **C4-1 (2026-12-22):** the `fault_claim` column (converge, both
     `init.sql` copies, every history copy), `FaultFromProjection` and the
     parity fixture. Nothing writes the column yet, so every row reads fail-closed.
-  - **C4-2:** the engine records `fault_claim` at persist and heartbeat touch.
+  - **C4-2 (2026-12-22):** the engine records `fault_claim` at every persist
+    and heartbeat touch (`src/correlation/claims.py`, the line-for-line
+    mirror of the Go rule, checked against the same parity fixture). When the
+    blob size cap shortened the stored ranking, the row states the claim of
+    the stored blob, and a touch of that version never states more. No
+    version, hash or replay pin moves.
   - **C4-3:** `/api/correlations` returns `fault`; stats and summary add
     confirmed-fault counts beside the tier counts; the §3a list test.
   - **C4-4:** Iris words verdicts from the claims (prompt, tools, gates,

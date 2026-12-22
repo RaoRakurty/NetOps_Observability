@@ -27,6 +27,7 @@ Proven here:
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 from collections.abc import Iterator
 from dataclasses import replace
@@ -34,6 +35,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
+import claims
 import engine
 import main
 import significance as S
@@ -237,9 +239,36 @@ def _touches(seq: dict) -> list[dict]:
             if t == "netops.corr_current" and tok.rsplit(":", 1)[0] not in obj_toks]
 
 
+# RCA claims C4-2 added ONE key to every Decision-plane row (`fault_claim`, the
+# case's Fault claim; outside the blob and every hash). The pinned digests stay
+# the PR 4b ones: the sequence is compared with that key removed, so any OTHER
+# byte that moved still fails, and the key itself is checked on its own.
+C4_ROW_KEYS = ("fault_claim",)
+C4_ROW_TABLES = ("netops.corr_objects", "netops.corr_current")
+
+
+def _digest_before_c4(seq: dict) -> str:
+    h = hashlib.sha256()
+    for table, token, row in seq["writes"]:
+        if table in C4_ROW_TABLES:
+            row = {k: v for k, v in row.items() if k not in C4_ROW_KEYS}
+        h.update(json.dumps([table, token, row], sort_keys=True, default=str).encode())
+        h.update(b"\n")
+    return h.hexdigest()
+
+
+def _assert_c4_keys(seq: dict) -> None:
+    for table, _tok, row in seq["writes"]:
+        if table in C4_ROW_TABLES:
+            assert row.get("fault_claim") in claims.FAULT_CLAIMS, (table, row.get("fault_claim"))
+        else:
+            assert "fault_claim" not in row, f"{table} rows must not carry the claim"
+
+
 def test_flag_off_persist_sequence_is_the_pre_change_rows_and_tokens(seq_off: dict) -> None:
     assert len(seq_off["writes"]) == 29
-    assert seq_off["digest"] == FLAG_OFF_SEQUENCE_DIGEST
+    assert _digest_before_c4(seq_off) == FLAG_OFF_SEQUENCE_DIGEST
+    _assert_c4_keys(seq_off)
     for _table, _tok, row in seq_off["writes"]:
         assert not set(COLS) & set(row), "a flag-off row carries a significance key"
 
@@ -247,7 +276,15 @@ def test_flag_off_persist_sequence_is_the_pre_change_rows_and_tokens(seq_off: di
 def test_flag_off_two_tenant_sequence_is_the_pre_change_one() -> None:
     two = P.run_isolated(tenants=("t1", "t2"))
     assert len(two["writes"]) == 58
-    assert two["digest"] == FLAG_OFF_SEQUENCE_DIGEST_TWO_TENANTS
+    assert _digest_before_c4(two) == FLAG_OFF_SEQUENCE_DIGEST_TWO_TENANTS
+    _assert_c4_keys(two)
+
+
+def test_the_digest_still_catches_any_other_moved_byte(seq_off: dict) -> None:
+    """MUTANT: the key-stripping comparison must not hide a change elsewhere."""
+    table, tok, row = seq_off["writes"][0]
+    moved = dict(seq_off, writes=[[table, tok, dict(row, top_confidence=-1)]] + seq_off["writes"][1:])
+    assert _digest_before_c4(moved) != FLAG_OFF_SEQUENCE_DIGEST
 
 
 def test_the_sequence_exercises_every_write_path(seq_off: dict) -> None:
