@@ -57,9 +57,9 @@ async function boot(page: Page, hash: string) {
 }
 
 const RECORDS = [
-  { name: "alert", hash: "operations/alerts", grid: "Alert episodes", cards: ["What happened", "Device", "Timing", "Handling", "Triage", "Timeline"] },
-  { name: "incident", hash: "operations/incidents", grid: "Incidents", cards: ["What happened", "Where", "Timing", "Handling", "Update", "Timeline"] },
-  { name: "problem", hash: "operations/queue", grid: "Problems — correlated cases that need action", cards: ["Next action", "Impacted entities", "Timing", "Assessment", "Evidence"] },
+  { name: "alert", hash: "operations/alerts", grid: "Alert episodes", cards: ["What happened", "Device", "Timing", "Handling", "Triage", "Timeline"], technical: ["Identity"] },
+  { name: "incident", hash: "operations/incidents", grid: "Incidents", cards: ["What happened", "Where", "Timing", "Handling", "Update", "Timeline"], technical: ["Identity"] },
+  { name: "problem", hash: "operations/queue", grid: "Problems — correlated cases that need action", cards: ["Next action", "Impacted entities", "Timing", "Assessment", "Evidence"], technical: ["Reference", "For Correlix support"] },
 ];
 
 for (const r of RECORDS) {
@@ -86,7 +86,9 @@ for (const r of RECORDS) {
       });
       expect(audit).toEqual({ small: [], page: 0, panel: 0 });
       await panel.getByRole("tab", { name: "Technical Details" }).click();
-      await expect(panel.getByRole("region", { name: "Identity" })).toBeVisible();
+      for (const card of r.technical) await expect(panel.getByRole("region", { name: card, exact: true })).toBeVisible();
+      // The problem panel leads with the NOC handle (P-XXXXXX), not the UUID.
+      if (r.name === "problem") await expect(panel.getByRole("region", { name: "Reference" }).getByText(/^P-[0-9A-F]{6}$/)).toBeVisible();
       await page.keyboard.press("Escape");
       await expect(panel).toHaveCount(0);
     });

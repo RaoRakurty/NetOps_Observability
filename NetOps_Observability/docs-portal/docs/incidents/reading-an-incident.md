@@ -31,6 +31,17 @@ match what you expected.
 2. Select a row. The Problem ID opens the same case from the Command Center
    queue and from a notification.
 
+In the Command Center, the problem panel's **Technical Details** tab has two
+cards:
+
+| Card | Row | What it means |
+|---|---|---|
+| **Reference** | **Problem ID** | The `P-XXXXXX` handle. Quote it in tickets, chats and Iris; search finds the problem by it. The copy button copies it. |
+| | **Matched fault pattern** | The known fault pattern the leading explanation follows, in plain words, or "None" when no pattern matches yet. |
+| | **Analysis revision** | The engine re-checks the problem as evidence arrives and saves each result as a new revision. The panel shows the latest. |
+| **For Correlix support** | **Full problem reference** | The full internal ID. |
+| | **Correlation engine version**, **Fault-pattern catalogue**, **Topology snapshot** | The build and data the analysis used. Quote them when you open a support case. |
+
 ### Step 2: read the header pills
 
 Four pills sit under the title, and they are four independent dimensions. The

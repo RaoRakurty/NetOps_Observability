@@ -16,6 +16,7 @@ import AskIris from "../components/AskIris";
 import EvIcon from "../components/event/EvIcon";
 import { Card, KvList } from "../components/event/EventSections";
 import { RecordPanel, fact, when } from "../components/event/RecordDetail";
+import { problemReferenceRows, problemSupportRows } from "./problemIdentity";
 import { affectedDeviceKeys, fmtAge, startedAt, type ActionItem, type Sev } from "./commandCenter.model";
 
 // Each link opens the exact place that resolves it, never a bare list. The topology
@@ -150,16 +151,18 @@ export default function ProblemPanel({ it, onClose }: { it: ActionItem; onClose:
         },
         {
           id: "Technical Details", icon: "code", content: (
-            <Card icon="fingerprint" title="Identity">
-              <KvList rows={[
-                fact("event_id", "Problem ID", id, { mono: true, copy: true }),
-                fact("version", "Version", c.version),
-                fact("signature", "Signature", c.top_hypothesis, { mono: true }),
-                fact("engine", "Engine", c.engine_version),
-                fact("catalog", "Catalog", c.catalog_version),
-                fact("topology", "Topology", c.topology_version),
-              ]} />
-            </Card>
+            <>
+              {/* What a NOC engineer quotes: the short Problem ID (search and
+                  Iris find a problem by it), the pattern in plain words, and
+                  which saved analysis this panel shows. */}
+              <Card icon="fingerprint" title="Reference">
+                <KvList rows={problemReferenceRows(id, c)} />
+              </Card>
+              {/* Build and data versions, for Correlix support only. */}
+              <Card icon="code" title="For Correlix support">
+                <KvList rows={problemSupportRows(id, c)} />
+              </Card>
+            </>
           ),
         },
       ]}
