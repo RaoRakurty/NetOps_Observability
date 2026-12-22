@@ -1025,6 +1025,12 @@ services:
       # Reload the scrape config when the file changes instead of requiring a
       # restart — with a directory mount the new inode is now actually visible.
       - "--promscrape.configCheckInterval=60s"
+    # The ONLY file victoria reads from the shared src/config mount, so a deploy
+    # fingerprints just this one (scripts/mounted_config.py; TRACKER 556: every
+    # rules.yaml change used to mark victoria stale). Keep it in step with
+    # --promscrape.config above: tests/test_deploy_mounted_config.py checks it.
+    labels:
+      com.correlix.config-reads: "/etc/victoria/config/vmscrape.yml"
     volumes:
       - ../../data/victoria:/victoria
       - ../../src/config:/etc/victoria/config:ro
