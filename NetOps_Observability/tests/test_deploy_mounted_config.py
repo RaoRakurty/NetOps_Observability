@@ -285,6 +285,123 @@ def test_merged_state_keeps_the_old_fingerprint_of_a_service_left_stale():
     assert new["gone"] == "g-old", "a stopped service's record is left untouched"
 
 
+# ── the com.correlix.config-reads label (TRACKER 556) ──────────────────────
+
+
+def _victoria(root: Path, reads: object) -> dict:
+    cfg = _config(root)
+    svc = {"image": "victoria", "volumes": [
+        _bind(root, "src/config", "/etc/victoria/config"),
+        _bind(root, "data/victoria", "/victoria", ro=False)]}
+    if reads is not None:
+        svc["labels"] = {mc.READS_LABEL: reads}
+    cfg["services"]["victoria"] = svc
+    (root / "src/config/vmscrape.yml").write_text("scrape_configs: []\n")
+    return cfg
+
+
+def _changed(before: dict, after: dict) -> set[str]:
+    return {s for s in before if before[s] != after.get(s)}
+
+
+def test_a_declared_service_ignores_other_files_in_its_shared_mount(tmp_path):
+    _tree(tmp_path)
+    cfg = _victoria(tmp_path, "/etc/victoria/config/vmscrape.yml")
+    before = mc.fingerprints(cfg, tmp_path)
+    (tmp_path / "src/config/rules.yaml").write_text("groups: [changed]\n")
+    (tmp_path / "src/config/new-file.json").write_text("{}\n")
+    after = mc.fingerprints(cfg, tmp_path)
+    assert _changed(before, after) == {"vmalert", "api"}, "victoria reads neither file"
+
+
+def test_a_declared_file_change_still_marks_the_service(tmp_path):
+    _tree(tmp_path)
+    cfg = _victoria(tmp_path, "/etc/victoria/config/vmscrape.yml")
+    before = mc.fingerprints(cfg, tmp_path)
+    (tmp_path / "src/config/vmscrape.yml").write_text("scrape_configs: [x]\n")
+    after = mc.fingerprints(cfg, tmp_path)
+    assert _changed(before, after) == {"victoria", "vmalert", "api"}
+
+
+def test_a_declared_file_that_disappears_is_a_change(tmp_path):
+    _tree(tmp_path)
+    cfg = _victoria(tmp_path, "/etc/victoria/config/vmscrape.yml")
+    before = mc.fingerprints(cfg, tmp_path)
+    (tmp_path / "src/config/vmscrape.yml").unlink()
+    assert "victoria" in _changed(before, mc.fingerprints(cfg, tmp_path))
+
+
+def test_without_the_label_the_whole_mount_still_counts(tmp_path):
+    _tree(tmp_path)
+    cfg = _victoria(tmp_path, None)
+    before = mc.fingerprints(cfg, tmp_path)
+    (tmp_path / "src/config/rules.yaml").write_text("groups: [changed]\n")
+    assert "victoria" in _changed(before, mc.fingerprints(cfg, tmp_path))
+
+
+def test_the_list_form_of_labels_is_read_too(tmp_path):
+    _tree(tmp_path)
+    cfg = _victoria(tmp_path, None)
+    cfg["services"]["victoria"]["labels"] = [f"{mc.READS_LABEL}=/etc/victoria/config/vmscrape.yml"]
+    before = mc.fingerprints(cfg, tmp_path)
+    (tmp_path / "src/config/rules.yaml").write_text("groups: [changed]\n")
+    assert "victoria" not in _changed(before, mc.fingerprints(cfg, tmp_path))
+
+
+@pytest.mark.parametrize("reads,why", [
+    ("/etc/elsewhere/vmscrape.yml", "under none"),
+    ("etc/victoria/config/vmscrape.yml", "not an absolute"),
+    ("/etc/victoria/config/../config/vmscrape.yml", "not a plain path"),
+    ("/etc/victoria/config/./vmscrape.yml", "not a plain path"),
+    (" , ", "names no path"),
+    (7, "must be a string"),
+])
+def test_a_stale_or_malformed_declaration_is_fatal(tmp_path, reads, why):
+    _tree(tmp_path)
+    with pytest.raises(mc.InputError, match=why):
+        mc.fingerprints(_victoria(tmp_path, reads), tmp_path)
+
+
+def test_an_undeclared_config_mount_is_fatal(tmp_path):
+    _tree(tmp_path)
+    cfg = _victoria(tmp_path, "/etc/victoria/config/vmscrape.yml")
+    cfg["services"]["victoria"]["volumes"].append(
+        _bind(tmp_path, "deployment/docker/syslog-ng", "/etc/victoria/extra"))
+    with pytest.raises(mc.InputError, match="has no path"):
+        mc.fingerprints(cfg, tmp_path)
+
+
+def test_a_declared_symlink_out_of_the_tree_is_fatal(tmp_path):
+    _tree(tmp_path)
+    cfg = _victoria(tmp_path, "/etc/victoria/config/vmscrape.yml")
+    outside = tmp_path / "outside.yml"
+    outside.write_text("x\n")
+    (tmp_path / "src/config/vmscrape.yml").unlink()
+    (tmp_path / "src/config/vmscrape.yml").symlink_to(outside)
+    with pytest.raises(mc.InputError, match="resolves outside"):
+        mc.fingerprints(cfg, tmp_path)
+
+
+def test_the_real_compose_labels_name_files_the_service_command_reads():
+    """A label must move with the flag that names the file: every declared path
+    appears in that service's command, and lies under one of its config mounts."""
+    yaml = pytest.importorskip("yaml")
+    doc = yaml.safe_load((ROOT / "deployment/docker/docker-compose.yml").read_text())
+    declared = 0
+    for name, spec in (doc.get("services") or {}).items():
+        labels = (spec or {}).get("labels") or {}
+        value = labels.get(mc.READS_LABEL) if isinstance(labels, dict) else None
+        if value is None:
+            continue
+        command = " ".join(str(c) for c in spec.get("command") or [])
+        targets = [str(v).split(":")[1] for v in spec.get("volumes") or [] if isinstance(v, str) and str(v).endswith(":ro")]
+        for path in (p.strip() for p in value.split(",") if p.strip()):
+            declared += 1
+            assert path in command, f"{name}: {path} is declared but its command does not name it"
+            assert any(path.startswith(t.rstrip("/") + "/") for t in targets), f"{name}: {path} is under no :ro mount"
+    assert declared >= 1, "victoria's declaration is gone: TRACKER 556's false warning returns"
+
+
 def test_state_write_is_atomic_and_private(tmp_path):
     path = tmp_path / "data" / ".deploy" / "config-fingerprints.json"
     mc.write_state(path, {"a": "1"})
