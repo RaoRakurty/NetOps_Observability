@@ -29,12 +29,10 @@ export function faultTone(fault: FaultClaim): { color: string; label: string } {
 /** Verdict → severity colour token + display label (no claim on the view). */
 function verdictTone(verdict: string): { color: string; label: string } {
   switch ((verdict || "").toLowerCase()) {
-    case "confirmed":
-      // a tier alone is not a confirmed fault: fail closed to suspected
-      return { color: "var(--warn, #f5a524)", label: "Suspected" };
+    case "confirmed": // a tier alone is not a confirmed fault: fail closed to suspected
     case "suspected":
     case "likely":
-      return { color: "var(--warn, #f5a524)", label: "Suspected" };
+      return faultTone("suspected");
     case "undetermined":
     case "inconclusive":
       return { color: "var(--fg-muted)", label: "Undetermined" };
