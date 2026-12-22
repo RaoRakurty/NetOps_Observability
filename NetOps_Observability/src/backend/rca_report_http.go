@@ -139,6 +139,14 @@ func (s *server) buildRcaReport(r *http.Request, claims jwtClaims, id string, ve
 		slog.Warn("rca report: recoveries after the case window unavailable", "correlation_id", id, "error", rerr)
 	}
 	laterUnread := laterRead.Unread
+	// TRACKER 555: past that edge, the recovery reconciled while the evidence
+	// was kept — read in the CALLER's scope, for this case version only.
+	var storedRec *timeintel.StoredRecovery
+	if laterRead.Expired {
+		if rec, ok := s.storedRecoveryFor(r.Context(), claims, meta, id); ok {
+			storedRec = &rec
+		}
+	}
 	// RCA v3 R2b: an ended monitoring window is judged from the devices' own
 	// telemetry and a recurrence read, in the case owner's scope. The library
 	// list (withTopology=false) reads nothing: it never shows monitoring.
@@ -150,7 +158,7 @@ func (s *server) buildRcaReport(r *http.Request, claims jwtClaims, id string, ve
 	}
 	rep := rca.BuildReport(rca.ReportInput{
 		ID: id, Meta: meta, Signals: sigRows, Edges: edgeRows, Evidence: evRows,
-		LaterRecoveries: later, LaterRecoveriesUnread: laterUnread, LaterRecoveriesExpired: laterRead.Expired, Monitoring: monitoring,
+		LaterRecoveries: later, LaterRecoveriesUnread: laterUnread, LaterRecoveriesExpired: laterRead.Expired, StoredRecovery: storedRec, Monitoring: monitoring,
 		Ticket: ticket, Policy: pol, PolicyConfigured: configured,
 		Path:                pathBlock,
 		Now:                 now,
