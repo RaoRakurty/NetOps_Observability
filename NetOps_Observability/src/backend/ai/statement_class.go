@@ -252,6 +252,9 @@ type stmtItem struct {
 	// verdict tier for it. Empty means "the turn's incident and verdict".
 	incident string
 	verdict  string
+	// claims are that incident's canonical claims (C4-4b): whether its cause
+	// is ESTABLISHED is read from them, never from the tier.
+	claims CaseClaims
 }
 
 // statementContext is everything the statement rules read. It is built by the
@@ -259,8 +262,13 @@ type stmtItem struct {
 type statementContext struct {
 	items map[string]stmtItem // keyed by lowercased citation id
 	// verdict is the ENGINE's verdict tier for the turn, lowercased; "" when
-	// no engine verdict is in scope.
+	// no engine verdict is in scope. It routes and labels; it never says a
+	// cause is established (claims do).
 	verdict string
+	// claims are the turn's case claims (RCA claims C4-4b). A confirmed tier
+	// confirms the FAULT; a cause may be stated as fact only when
+	// claims.CauseEstablished(). Zero = not read = nothing established.
+	claims CaseClaims
 	// incident: an incident is in scope (the problem path, or a skill turn
 	// bound to a correlation) — R6 applies only then.
 	incident bool
@@ -283,7 +291,7 @@ type statementContext struct {
 // stampIncident records the engine's correlation object for ONE incident of a
 // multi-incident answer: the engine's own conclusion for that incident, under
 // that incident's verdict.
-func (sc *statementContext) stampIncident(citationID, incidentID, verdict, text string) {
+func (sc *statementContext) stampIncident(citationID, incidentID, verdict string, claims CaseClaims, text string) {
 	id := strings.ToLower(strings.TrimSpace(citationID))
 	if id == "" {
 		return
@@ -296,24 +304,28 @@ func (sc *statementContext) stampIncident(citationID, incidentID, verdict, text 
 	}
 	sc.items[id] = stmtItem{
 		class: ClassCorrelixRCA, role: CauseRoleEngine, text: text, orig: strings.TrimSpace(citationID),
-		incident: incidentID, verdict: strings.ToLower(strings.TrimSpace(verdict)),
+		incident: incidentID, verdict: strings.ToLower(strings.TrimSpace(verdict)), claims: claims,
 	}
 }
 
-// itemConfirmed: the engine's verdict for the incident this item belongs to is
-// confirmed.
-func (sc *statementContext) itemConfirmed(it stmtItem) bool {
-	return firstNonEmpty(it.verdict, sc.verdict) == "confirmed"
+// itemCauseEstablished: the incident this item belongs to has an ESTABLISHED
+// cause (its claims, C4-4b) — the item's own incident when it carries one,
+// else the turn's. A confirmed tier alone confirms the fault, not the cause.
+func (sc *statementContext) itemCauseEstablished(it stmtItem) bool {
+	if it.verdict != "" {
+		return it.claims.CauseEstablished()
+	}
+	return sc.causeEstablished()
 }
 
-// anyConfirmed: some engine verdict in this answer is confirmed — so a cause
-// sentence that does not name it names a DIFFERENT cause.
-func (sc *statementContext) anyConfirmed() bool {
-	if sc.confirmed() {
+// anyCauseEstablished: some incident in this answer has an established cause —
+// so a cause sentence that does not name it names a DIFFERENT cause.
+func (sc *statementContext) anyCauseEstablished() bool {
+	if sc.causeEstablished() {
 		return true
 	}
 	for _, it := range sc.items {
-		if it.role == CauseRoleEngine && it.verdict == "confirmed" {
+		if it.role == CauseRoleEngine && it.verdict != "" && it.claims.CauseEstablished() {
 			return true
 		}
 	}
@@ -348,6 +360,7 @@ func (sc *statementContext) stamp(ev EvidenceItem, tool string) {
 		change: ev.Change || changeTools[tool],
 		text:   ev.Text, orig: strings.TrimSpace(ev.CitationID),
 		verdict: strings.ToLower(strings.TrimSpace(ev.Verdict)),
+		claims:  ev.Claims,
 	}
 }
 
@@ -359,7 +372,28 @@ func (sc *statementContext) classOf(id string) string {
 	return sc.items[strings.ToLower(strings.TrimSpace(id))].class
 }
 
-func (sc *statementContext) confirmed() bool { return sc.verdict == "confirmed" }
+// incidentClaims are the claims of the ONE incident this turn's items carry
+// (C4-4b): the engine's own items stamp them beside the tier. Two incidents,
+// or one whose items disagree, give the zero set — unread, so no cause is
+// established at turn level and R2 judges each cited incident on its own.
+func (sc *statementContext) incidentClaims() CaseClaims {
+	sets := map[CaseClaims]bool{}
+	for _, it := range sc.items {
+		if it.verdict != "" {
+			sets[it.claims] = true
+		}
+	}
+	if len(sets) != 1 {
+		return CaseClaims{}
+	}
+	for c := range sets {
+		return c
+	}
+	return CaseClaims{}
+}
+
+// causeEstablished: the turn's case has an established cause (C4-4b).
+func (sc *statementContext) causeEstablished() bool { return sc.claims.CauseEstablished() }
 
 // hasClass reports whether the turn holds any item of a class.
 func (sc *statementContext) hasClass(class string) bool {
@@ -397,7 +431,7 @@ func (sc *statementContext) changeEstablished() bool {
 	if sc.chain != nil && sc.chain.established {
 		return true
 	}
-	return sc.confirmed() && sc.engineCauseIsChange()
+	return sc.causeEstablished() && sc.engineCauseIsChange()
 }
 
 // citedKnown returns the citation ids in one sentence that are items of this
@@ -586,8 +620,8 @@ func (sc *statementContext) changePosition(changes []string) string {
 		}
 	}
 	switch {
-	case sc.confirmed():
-		return "the cause Correlix confirmed is a different fault"
+	case sc.causeEstablished():
+		return "the cause Correlix established is a different fault"
 	case sc.verdict != "":
 		return "Correlix has not established a cause for this incident"
 	}
@@ -699,7 +733,7 @@ func (g statementOutcome) removed() int { return g.unconfirmedCause + g.foreignC
 // it is false and ok is false, no engine verdict behind the sentence is
 // confirmed.
 func (sc *statementContext) ownCause(ids []string, bare string) (ok, foreign bool) {
-	confirmedSomewhere := sc.anyConfirmed()
+	confirmedSomewhere := sc.anyCauseEstablished()
 	var engine []stmtItem
 	for _, id := range ids {
 		it := sc.items[id]
@@ -717,7 +751,7 @@ func (sc *statementContext) ownCause(ids []string, bare string) (ok, foreign boo
 	}
 	incidents := map[string]bool{}
 	for _, it := range engine {
-		if !sc.itemConfirmed(it) {
+		if !sc.itemCauseEstablished(it) {
 			return false, false // the engine has not confirmed this incident's cause
 		}
 		incidents[it.incident] = true
@@ -905,7 +939,7 @@ func (o *Orchestrator) applyStatementClasses(text, fallback, fallbackClass strin
 		// over several incidents has none; R2 below judges each cause against
 		// the verdict of the incident it cites.
 		before := text
-		text, badges, disc = o.enforceVerdictHonesty(text, sc.verdict, fallback, badges, disc)
+		text, badges, disc = o.enforceVerdictHonesty(text, sc.verdict, sc.claims, fallback, badges, disc)
 		if strings.TrimSpace(text) == strings.TrimSpace(fallback) && strings.TrimSpace(before) != strings.TrimSpace(fallback) {
 			return text, serverStatements(text, fallbackClass, "", sc), badges, disc
 		}
@@ -1011,6 +1045,9 @@ func GroundAgentNarrative(text string, evidence []AgentToolEvidence, docIDs []st
 		for t := range tiers {
 			sc.verdict = t
 		}
+	}
+	if sc.verdict != "" {
+		sc.claims = sc.incidentClaims()
 	}
 	sc.incident = sc.hasClass(ClassCorrelixRCA)
 	// No single engine verdict: R2 judges each cause against the verdict of the

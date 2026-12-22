@@ -192,9 +192,24 @@ engine records the claim beside the tier:
       `ai/case_claims_test.go`, `ai_case_claims_test.go` (parity over
       `fault_claim_parity.json`, GetProblem positive/negative/contradictory/
       missing, §3a, replay export).
-    - **4b:** behaviour — the honesty gate, statement rules, tool text and
-      prompt read the claims; the `noclabel` tier phrases are deleted, with a
-      guard test.
+    - **4b-1 (2026-12-22), the gates:** `verdictHonesty` reads `CaseClaims` at
+      three levels — established cause passes; confirmed fault strips only
+      the cause-certainty markers (`causeCertaintyMarkers`; "confirmed" is
+      true of the fault); anything else, a confirmed tier with unread claims
+      included, strips every certainty marker. The statement rules move from
+      the tier to the claims: `itemCauseEstablished` / `anyCauseEstablished`
+      / `causeEstablished` (R2 own-cause, foreign cause, change causality).
+      `EvidenceItem.Claims` is stamped beside `Verdict` by `get_problem` and
+      `get_rca_verdict`; `stampIncident` takes the incident's claims; the
+      agent loop and the skill path take the claims of the ONE incident
+      their items carry (`incidentClaims`; two incidents → unread). Today no
+      case has an established cause (the report never sets
+      `RootCause.Identified`), so on real data every cause sentence is a
+      candidate; the established level is exercised by fixtures. The tier
+      still routes (`CondVerdictTier`) and labels.
+    - **4b-2:** wording — tool text and prompt read the claims (no %), the
+      AgentDoctrine and ChatOps rewritten; the `noclabel` tier phrases are
+      deleted, with a guard test.
     - **4c:** list surfaces (active problems, window summaries, hypothesis
       trace, explain articles).
   - **C4-5 (2026-12-22):** the dashboards word each case from its Fault

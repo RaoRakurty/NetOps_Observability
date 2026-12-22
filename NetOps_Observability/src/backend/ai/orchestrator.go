@@ -897,7 +897,7 @@ func (o *Orchestrator) explainProblem(ctx context.Context, p Principal, question
 	// Statement classes (N-B4): every item is stamped with the class of the
 	// tool that produced it; the engine's verdict for THIS problem is the
 	// turn's verdict, and an incident is in scope by construction.
-	sc := &statementContext{verdict: strings.ToLower(strings.TrimSpace(pr.Verdict)), incident: true}
+	sc := &statementContext{verdict: strings.ToLower(strings.TrimSpace(pr.Verdict)), claims: pr.Claims, incident: true}
 	for _, name := range plan.Tools {
 		iv := tb.Invoke(ctx, p, name, args)
 		switch {
@@ -1121,7 +1121,7 @@ func (o *Orchestrator) answerCurrentState(ctx context.Context, p Principal, ques
 		line := fmt.Sprintf("%s — %s (%s, %s)", pr.Display(), pr.Title, StatusLabel(pr.Verdict), strings.ToLower(cl))
 		cs.ActiveIncidents = append(cs.ActiveIncidents, line)
 		cites = append(cites, Citation{ID: "problem:" + pr.ID, Kind: "finding", Label: line, Href: "#/monitoring/correlations?id=" + pr.ID, Class: ClassCorrelixRCA})
-		sc.stampIncident("problem:"+pr.ID, pr.ID, pr.Verdict, line)
+		sc.stampIncident("problem:"+pr.ID, pr.ID, pr.Verdict, pr.Claims, line)
 	}
 	if cs.Undetermined > 0 {
 		cs.WatchNote = fmt.Sprintf("%s active. Most are low-evidence patterns — treat as watch items unless they gain supporting evidence or map to service impact.",

@@ -19,6 +19,10 @@ slash commands, and the anatomy of an answer to know what a claim rests on.
   read, and never another tenant's rows.
 - Expect to be told what is missing. An answer that cannot confirm a cause says
   so and lists the evidence it still needs.
+- A confirmed fault is not a confirmed cause. When two independent sources
+  confirmed the fault but nothing has established why it happened, Iris says
+  the fault is confirmed and names any cause only as unconfirmed. If an answer
+  stated a cause anyway, Iris removes that sentence and tells you it did.
 
 ## What you can ask
 

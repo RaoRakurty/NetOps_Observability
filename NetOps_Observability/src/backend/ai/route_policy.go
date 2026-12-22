@@ -366,7 +366,7 @@ func (o *Orchestrator) modelEvidence(ctx context.Context, p Principal, question 
 			}
 			cid := "problem:" + pr.ID
 			ev = append(ev, EvidenceItem{CitationID: cid, Kind: "finding", Text: line, Href: "#/monitoring/correlations?id=" + pr.ID})
-			sc.stampIncident(cid, pr.ID, pr.Verdict, line)
+			sc.stampIncident(cid, pr.ID, pr.Verdict, pr.Claims, line)
 		}
 		if len(probs) == 0 {
 			ev = append(ev, EvidenceItem{CitationID: "problems:none", Kind: "finding", Text: "No active problems in scope right now."})

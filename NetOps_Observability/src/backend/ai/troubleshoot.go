@@ -847,6 +847,7 @@ func (t rcaVerdictTool) Run(ctx context.Context, p Principal, args ToolArgs) (To
 		// The engine's own conclusion (N-B4 grounding fact).
 		CauseRole: CauseRoleEngine,
 		Verdict:   pr.Verdict,
+		Claims:    pr.Claims,
 	})
 	// Background on the device (owner D1): narrated as background, never as the
 	// cause, never as confirmed — no cause role, no verdict.

@@ -21,8 +21,12 @@ type mockDS struct {
 func newMockDS() *mockDS {
 	return &mockDS{
 		problems: map[string]map[string]*Problem{
+			// "pa" is an ESTABLISHED cause (C4-4b): its claims confirm the root
+			// cause over a confirmed fault. Tests of a confirmed FAULT only
+			// override Claims (TestConfirmedFaultNarrativeDropsTheCause).
 			"t-a": {"pa": {ID: "pa", Title: "BGP peer down on edge-1", Verdict: "confirmed", Confidence: 0.82,
-				Devices: []string{"edge-1"}, MissingEvidence: []string{"flow"}, Owner: "neteng", SignalCount: 7, NodeCount: 3}},
+				Devices: []string{"edge-1"}, MissingEvidence: []string{"flow"}, Owner: "neteng", SignalCount: 7, NodeCount: 3,
+				Claims: establishedCauseClaims()}},
 			"t-b": {"pb": {ID: "pb", Title: "High CPU on leaf-2", Verdict: "suspected", Confidence: 0.55,
 				Devices: []string{"leaf-2"}, SignalCount: 2, NodeCount: 1}},
 		},

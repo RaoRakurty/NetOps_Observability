@@ -115,6 +115,10 @@ type EvidenceItem struct {
 	// correlation object itself), stamped where it is read. Empty for every
 	// other item.
 	Verdict string `json:"-"`
+	// Claims are the canonical claims of that same incident (RCA claims
+	// C4-4b), stamped beside Verdict. The statement rules read THEM for what
+	// may be said about the fault and its cause; Verdict stays the tier.
+	Claims CaseClaims `json:"-"`
 	// Contested marks an item that STATES a source disagreement (N-F6): the
 	// device-fact values the sources disagree on. An answer that repeats one
 	// must carry the disagreement (EnsureDisagreementStated). Server-stamped,
@@ -267,6 +271,7 @@ func (t getProblemTool) Run(ctx context.Context, p Principal, args ToolArgs) (To
 		// verdict are the engine's conclusion (N-B4 grounding fact).
 		CauseRole: CauseRoleEngine,
 		Verdict:   pr.Verdict,
+		Claims:    pr.Claims,
 	}
 	return ToolResult{Items: []EvidenceItem{item}}, nil
 }

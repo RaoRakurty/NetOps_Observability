@@ -158,16 +158,23 @@ var (
 	// ("Never: certainly, definitely, root cause found, proven") plus the two
 	// constructions the review actually observed. Growing it is a code change
 	// with a test, never a regex that guesses.
-	certaintyMarkers = []*regexp.Regexp{
+	//
+	// It is split in two (RCA claims C4-4b): causeCertaintyMarkers assert an
+	// established CAUSE (or certainty as such); confirmMarker is "confirmed",
+	// which is TRUE of a confirmed fault. Under a confirmed fault only the
+	// cause markers are refused, so "the fault is confirmed by two independent
+	// sources" survives while "the root cause is X" does not.
+	causeCertaintyMarkers = []*regexp.Regexp{
 		regexp.MustCompile(`\broot cause (?:is|was|are|were)\b`),
 		regexp.MustCompile(`\broot cause (?:has been |had been |was |is |been )?(?:identified|determined|found|established|isolated)\b`),
 		regexp.MustCompile(`\b(?:is|was|are|were|been|being) caused by\b`),
 		regexp.MustCompile(`\bthe cause (?:is|was)\b`),
-		regexp.MustCompile(`\bconfirm(?:ed|s)\b`),
 		regexp.MustCompile(`\bdefinitely\b`),
 		regexp.MustCompile(`\bcertainly\b`),
 		regexp.MustCompile(`\bproven\b`),
 	}
+	confirmMarker    = regexp.MustCompile(`\bconfirm(?:ed|s)\b`)
+	certaintyMarkers = append(append([]*regexp.Regexp(nil), causeCertaintyMarkers...), confirmMarker)
 
 	// certaintyHedges exempt a sentence that already says it is NOT established
 	// — "not confirmed", "possibly caused by X", "may be caused by X". These are
@@ -192,12 +199,16 @@ var (
 // The test reads the PROSE: bracketed citation ids are stripped first, because
 // an id such as "hypothesis:ab12:0" contains the hedge word "hypothesis" and
 // would otherwise exempt every overclaim that cites the engine's own evidence.
-func overclaims(sentence string) bool {
+func overclaims(sentence string) bool { return overclaimsWith(sentence, certaintyMarkers) }
+
+// overclaimsWith is overclaims over a chosen marker set (the confirmed-fault
+// level passes causeCertaintyMarkers).
+func overclaimsWith(sentence string, markers []*regexp.Regexp) bool {
 	low := strings.ToLower(stripCitations(sentence))
 	if certaintyHedges.MatchString(low) {
 		return false
 	}
-	for _, re := range certaintyMarkers {
+	for _, re := range markers {
 		if re.MatchString(low) {
 			return true
 		}
@@ -223,25 +234,30 @@ func splitSentences(text string) []string {
 }
 
 // enforceVerdictHonesty removes sentences that assert an established cause when
-// the ENGINE's verdict has not established one, and discloses what it did.
+// the case's CLAIMS have not established one, and discloses what it did.
 //
-// A confirmed verdict passes through untouched — the engine did the work, so
-// the narrative may say so. Otherwise each sentence is judged on its own; the
+// Three levels (RCA claims C4-4b, owner governance policy 2). An established
+// cause (claims.CauseEstablished) passes through untouched. A confirmed fault
+// whose cause is not established may say the fault is confirmed, but every
+// cause-certainty sentence is removed. Anything else — including a confirmed
+// TIER whose claims are missing or unread — removes every certainty sentence.
+// The tier never lifts a level: it confirms the fault at most. Each sentence is
+// judged on its own; the
 // ones that overclaim are dropped, and if nothing usable survives the caller's
 // deterministic evidence-only summary takes over (an honest short answer beats
 // a confident wrong one). The badge + disclaimer mirror the citation strip:
 // the operator is told the answer was changed and why, never silently handed a
 // shortened one.
-func enforceVerdictHonesty(text, verdict, fallback string, badges, disc []string) (string, []string, []string) {
-	out, badges, disc, _ := verdictHonesty(text, verdict, fallback, badges, disc)
+func enforceVerdictHonesty(text, verdict string, claims CaseClaims, fallback string, badges, disc []string) (string, []string, []string) {
+	out, badges, disc, _ := verdictHonesty(text, verdict, claims, fallback, badges, disc)
 	return out, badges, disc
 }
 
 // enforceVerdictHonesty is the orchestrator's form of the gate: identical
 // behaviour, plus one scorecard observation when it fires, so the uncertain-
 // claim guard is counted exactly where it acts (score.go).
-func (o *Orchestrator) enforceVerdictHonesty(text, verdict, fallback string, badges, disc []string) (string, []string, []string) {
-	out, badges, disc, removed := verdictHonesty(text, verdict, fallback, badges, disc)
+func (o *Orchestrator) enforceVerdictHonesty(text, verdict string, claims CaseClaims, fallback string, badges, disc []string) (string, []string, []string) {
+	out, badges, disc, removed := verdictHonesty(text, verdict, claims, fallback, badges, disc)
 	if removed > 0 {
 		o.observeGuard(GuardUncertainClaim, removed)
 	}
@@ -250,14 +266,18 @@ func (o *Orchestrator) enforceVerdictHonesty(text, verdict, fallback string, bad
 
 // verdictHonesty is the gate's body; removed is how many overclaiming
 // sentences it dropped (0 = it did not fire).
-func verdictHonesty(text, verdict, fallback string, badges, disc []string) (string, []string, []string, int) {
-	if strings.EqualFold(strings.TrimSpace(verdict), "confirmed") || strings.TrimSpace(text) == "" {
+func verdictHonesty(text, verdict string, claims CaseClaims, fallback string, badges, disc []string) (string, []string, []string, int) {
+	if claims.CauseEstablished() || strings.TrimSpace(text) == "" {
 		return text, badges, disc, 0
+	}
+	markers, why := certaintyMarkers, "Correlix has not identified a root cause for this incident"
+	if claims.FaultConfirmed() {
+		markers, why = causeCertaintyMarkers, "Correlix confirmed the fault but has not determined its cause"
 	}
 	kept := make([]string, 0, 8)
 	removed := 0
 	for _, s := range splitSentences(text) {
-		if strings.TrimSpace(s) != "" && overclaims(s) {
+		if strings.TrimSpace(s) != "" && overclaimsWith(s, markers) {
 			removed++
 			continue
 		}
@@ -267,7 +287,7 @@ func verdictHonesty(text, verdict, fallback string, badges, disc []string) (stri
 		return text, badges, disc, 0
 	}
 	out := strings.TrimSpace(strings.Join(kept, ""))
-	note := plural(removed, "sentence") + " claiming an established cause was removed — Correlix has not identified a root cause for this incident (status: " +
+	note := plural(removed, "sentence") + " claiming an established cause was removed — " + why + " (status: " +
 		StatusLabel(verdict) + ")."
 	if len(out) < 40 { // nothing usable left — fall back to the evidence-only summary
 		out = strings.TrimSpace(fallback)
