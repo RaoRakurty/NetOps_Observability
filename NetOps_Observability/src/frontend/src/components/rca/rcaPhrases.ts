@@ -12,6 +12,9 @@
 // The level comes from the engine's verdict tier and confidence_label, never
 // from the ranking number (a heuristic rank, not a probability).
 
+import type { FaultClaim } from "../../services/api";
+export type { FaultClaim };
+
 export type ConfidenceLevel = "confirmed" | "likely" | "confirmed_fault" | "suspected" | "undetermined";
 
 // The server claim model's headline keys (rca_claims.go Headline*, governance
@@ -32,6 +35,31 @@ export const PHRASE_LIKELY = "Likely cause";
 export const PHRASE_CONFIRMED_FAULT = "Confirmed fault — cause not determined.";
 export const PHRASE_POSSIBLY = "Possibly because of";
 export const PHRASE_NOT_DETERMINED = "Cause not determined";
+
+// ── The Fault claim of a list row (RCA claims C4-5) ─────────────────────────
+// A dashboard words a case from its Fault claim, never from the tier: a
+// confirmed TIER is not always a confirmed fault (the engine's verdict floor
+// can carry a tier without two independent observers). The server sends
+// `fault` (C4-3, rca.FaultFromProjection); faultOf is the same rule's fail-
+// closed tail for a row without it, and never states more than the tier.
+
+
+/** A list row's Fault claim: the server's `fault`, capped by the tier; a row
+ *  without one is never a confirmed fault. */
+export function faultOf(o: { fault?: string; verdict_tier?: string }): FaultClaim {
+  const tier = (o.verdict_tier ?? "").trim().toLowerCase();
+  const f = (o.fault ?? "").trim().toLowerCase();
+  if (f === "confirmed") return tier === "confirmed" ? "confirmed" : "suspected";
+  if (f === "suspected" || f === "observed") return f;
+  return tier === "confirmed" || tier === "suspected" ? "suspected" : "observed";
+}
+
+/** The NOC word for a Fault claim on a dashboard. */
+export const FAULT_NOC: Readonly<Record<FaultClaim, string>> = {
+  confirmed: "Confirmed fault",
+  suspected: "Suspected",
+  observed: "Not confirmed",
+};
 
 /** Engine tier + confidence_label → level. confirmed → confirmed; likely →
  *  likely; suspected → suspected; anything else → undetermined. */

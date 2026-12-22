@@ -38,7 +38,7 @@ const CORRELATIONS = {
       window_start: new Date(Date.now() - 20 * 60_000).toISOString(),
       window_end: new Date().toISOString(),
       top_hypothesis: "sig.ent.wan.dia-egress-degraded", top_confidence: 0.91,
-      verdict_tier: "confirmed", hypotheses: "{}", evidence_missing: "[]",
+      verdict_tier: "confirmed", fault: "confirmed", hypotheses: "{}", evidence_missing: "[]",
       affected: JSON.stringify({ devices: ["leaf-1", "spine-2"], sites: ["dallas"] }),
       signal_count: 4, node_count: 3, owner: "isp",
       engine_version: "v1", catalog_version: "c1", created_at: new Date().toISOString(),
@@ -56,7 +56,7 @@ const CORRELATIONS = {
       correlation_id: "corr-internal-1", version: 2, state: "open",
       window_start: new Date().toISOString(), window_end: new Date().toISOString(),
       top_hypothesis: "sig.int.stack", top_confidence: 0.95,
-      verdict_tier: "confirmed", hypotheses: "{}", evidence_missing: "[]",
+      verdict_tier: "confirmed", fault: "confirmed", hypotheses: "{}", evidence_missing: "[]",
       affected: JSON.stringify({ devices: ["clickhouse", "redpanda", "vector"] }),
       signal_count: 6, node_count: 3, owner: "netops",
       engine_version: "v1", catalog_version: "c1", created_at: new Date().toISOString(),
@@ -99,10 +99,10 @@ test("operator sees only actionable customer-network incidents", async ({ page }
   await expect(page.getByText("edge-9")).toHaveCount(0);     // single-signal noise filtered
   await expect(page.getByText("clickhouse")).toHaveCount(0); // internal-stack filtered (#76)
 
-  // The confirmed row carries a Confirmed RCA chip and an ISP fault domain.
+  // The confirmed row carries a Confirmed fault chip (C4-5) and an ISP fault domain.
   // (exact match disambiguates the fault chip "ISP / Carrier" from the owner
   // recommendation chip "ISP / carrier".)
-  await expect(rows.getByText("Confirmed", { exact: true })).toBeVisible();
+  await expect(rows.getByText("Confirmed fault", { exact: true })).toBeVisible();
   // Scope to the row — the filter bar's fault-domain dropdown also lists "ISP / Carrier".
   await expect(rows.getByText("ISP / Carrier", { exact: true })).toBeVisible();
 });

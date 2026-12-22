@@ -1265,7 +1265,8 @@ export type RcaLayerCoverage = {
   unmapped_kinds: string[];
 };
 export type RcaPathView = {
-  corr_object_id: string; verdict: string; confidence: number; internal: boolean;
+  // verdict = the engine tier (record); fault = the Fault claim the view words (C4-5).
+  corr_object_id: string; verdict: string; fault?: FaultClaim; confidence: number; internal: boolean;
   title: string; summary: string; recommended_action: string;
   path: { source: string; destination: string; nodes: RcaPathNode[]; edges: RcaPathEdge[] };
   annotations: RcaAnnotation[];
@@ -1443,7 +1444,7 @@ export type FaultClaim = 'observed' | 'suspected' | 'confirmed';
 // what a "Confirmed faults" label may show (RCA claims C4-3).
 export type CorrStats = {
   open: number; open_confirmed: number; open_suspected: number; open_undetermined: number;
-  open_confirmed_fault?: number; confirmed_fault_7d_pct?: number;
+  open_confirmed_fault?: number; open_suspected_fault?: number; confirmed_fault_7d_pct?: number;
   actionable_pct: number; confirmed_7d_pct: number; total_window: number; signatures_matched: number; window_days: number;
 };
 // True tenant-scoped window counts for the Correlations page (never the capped
@@ -1452,7 +1453,8 @@ export type CorrSummary = {
   // total/tier/closed EXCLUDE state='merged' engine tombstones (#111); merged
   // is the separately disclosed duplicate count (don't-hide).
   total: number; confirmed: number; suspected: number; undetermined: number;
-  confirmed_fault?: number; // confirmed FAULTS beside the confirmed-tier count (C4-3)
+  // Window counts by Fault claim (C4-3/C4-5) beside the tier counts above.
+  confirmed_fault?: number; suspected_fault?: number; observed_fault?: number;
   open: number; closed: number; merged: number; window_seconds: number;
 };
 // #80 — recurring undetermined gap-shapes (which signature to write/strengthen next).
@@ -1566,6 +1568,7 @@ export type Bottleneck =
 export type TimeIntel = {
   correlation_id: string;
   verdict_tier: string;
+  fault?: FaultClaim; // the Fault claim the view words (C4-5); verdict_tier = the engine record
   owner?: string;
   owner_domain: string;
   owner_label: string;
@@ -8189,10 +8192,13 @@ export const api = {
   // Correlation Engine v2 objects (read-only inspector). `cursor` is the house
   // keyset cursor — the response's next_cursor (set only when a full page was
   // returned) fetches the next page of the same window.
-  correlations: (limit = 100, sinceSeconds = 86400, state?: string, tier?: string, cursor?: string) => {
+  // `fault` filters by the Fault claim each case states (C4-3), the filter a
+  // dashboard should offer; `tier` filters by the engine's verdict tier.
+  correlations: (limit = 100, sinceSeconds = 86400, state?: string, tier?: string, cursor?: string, fault?: FaultClaim) => {
     const p = new URLSearchParams({ limit: String(limit), since: `${sinceSeconds}s` });
     if (state) p.set("state", state);
     if (tier) p.set("tier", tier);
+    if (fault) p.set("fault", fault);
     if (cursor) p.set("cursor", cursor);
     return request<ClickHouseResponse<CorrObject> & { next_cursor?: string }>(`/api/correlations?${p}`);
   },

@@ -57,10 +57,13 @@ type Annotation struct {
 }
 
 type PathView struct {
-	CorrObjectID string  `json:"corr_object_id"`
-	Verdict      string  `json:"verdict"`
-	Confidence   float64 `json:"confidence"`
-	Internal     bool    `json:"internal"`
+	CorrObjectID string `json:"corr_object_id"`
+	Verdict      string `json:"verdict"`
+	// Fault is the case's Fault claim (observed | suspected | confirmed), the
+	// word a client shows; Verdict stays the engine's tier (RCA claims C4-5).
+	Fault      string  `json:"fault"`
+	Confidence float64 `json:"confidence"`
+	Internal   bool    `json:"internal"`
 	// Validation: every attached signal declares a non-production purpose (§11)
 	// — the case renders (watermarked) but must not open production tickets.
 	Validation             bool           `json:"validation"`
@@ -297,19 +300,27 @@ func BuildPathView(id string, meta map[string]any, sigRows, edgeRows []map[strin
 	// destination as a grounded fault — an unknown location must read as
 	// "path degraded, location uncertain", not a pinned segment.
 
-	state := faultState(verdict)
+	// The view WORDS the case from its claims (RCA claims C4-5, governance
+	// policies 2 + 4): a confirmed tier the Fault claim does not uphold (no
+	// independent pair, e.g. the engine's verdict floor) is worded as
+	// suspected — the rule the report applies (wordingAnalysis). view.Verdict
+	// and the annotations keep the tier: it is the engine's record and drives
+	// ticket policy.
+	claims := ClaimsFromMeta(meta)
+	worded := wordingAnalysis(verdict, claims)
+	state := faultState(worded)
 	if internal {
 		state = "internal_only"
 	}
 
-	view := PathView{CorrObjectID: id, Verdict: verdict, Confidence: conf, Internal: internal, Validation: validation}
-	view.EvidenceSummary, view.MissingEvidenceSummary = summarizeEvidence(attached, meta, verdict)
-	view.Annotations = mapAnnotations(attached, edgeRows, locus, src, dst, verdict, conf, internal, seamRef)
+	view := PathView{CorrObjectID: id, Verdict: verdict, Fault: claims.Fault.State, Confidence: conf, Internal: internal, Validation: validation}
+	view.EvidenceSummary, view.MissingEvidenceSummary = summarizeEvidence(attached, meta, worded)
+	view.Annotations = mapAnnotations(attached, edgeRows, locus, src, dst, verdict, worded, conf, internal, seamRef)
 	view.Path = buildPath(attached, locus, src, dst, state, internal)
 	// cloud objects often have no grounded network locus — fall back to the
 	// impacted application so the narration names a real subject, not "this path".
 	cloudApp, _ := cloudEntities(attached)
-	view.Title, view.Summary, view.RecommendedAction = narrate(verdict, internal, locus, cloudApp, view.Annotations)
+	view.Title, view.Summary, view.RecommendedAction = narrate(worded, internal, locus, cloudApp, view.Annotations)
 	view.LayerCoverage = parseLayerCoverage(meta) // C4: pass-through, engine-owned taxonomy
 	view.AppImpact = parseAppImpact(meta)         // #81 P5: named application impact, engine-owned
 	return view
@@ -317,7 +328,9 @@ func BuildPathView(id string, meta map[string]any, sigRows, edgeRows []map[strin
 
 // mapAnnotations turns each grounded evidence kind into an overlay annotation on
 // the right target (interface edge, BGP session, device node, or whole path).
-func mapAnnotations(attached, edgeRows []map[string]any, locus, src, dst, verdict string, conf float64, internal bool, seamRef string) []Annotation {
+// verdict is the tier (the annotation's record); worded is the analysis the view
+// may word (wordingAnalysis), which sets the drawn fault state.
+func mapAnnotations(attached, edgeRows []map[string]any, locus, src, dst, verdict, worded string, conf float64, internal bool, seamRef string) []Annotation {
 	var out []Annotation
 	owner := "network_ops"
 	visibility := "full"
@@ -336,7 +349,7 @@ func mapAnnotations(attached, edgeRows []map[string]any, locus, src, dst, verdic
 		eid := fmt.Sprintf("%v", sig["entity_id"])
 		kind := fmt.Sprintf("%v", sig["kind"])
 		sid := fmt.Sprintf("%v", sig["signal_id"])
-		st := faultState(verdict)
+		st := faultState(worded)
 		if internal {
 			st = "internal_only"
 		}
@@ -659,7 +672,9 @@ func narrate(verdict string, internal bool, locus, cloudApp string, ann []Annota
 	case internal:
 		title = "Internal monitoring path"
 	case verdict == "confirmed":
-		title = "Likely fault location"
+		// A confirmed FAULT (two independent observers), never a confirmed
+		// cause; the location is where the grounded evidence points.
+		title = "Confirmed fault"
 	case verdict == "suspected":
 		title = "Where evidence points — not confirmed"
 	default:
@@ -679,7 +694,7 @@ func narrate(verdict string, internal bool, locus, cloudApp string, ann []Annota
 	}
 	switch verdict {
 	case "confirmed":
-		summary = fmt.Sprintf("Fault localized to %s.", where)
+		summary = fmt.Sprintf("Fault confirmed by independent sources; the grounded evidence points to %s. Cause not determined.", where)
 		action = fmt.Sprintf("Act on %s. Owner: %s.", where, OwnerOf(ann))
 	case "suspected":
 		summary = fmt.Sprintf("Possible fault on %s — evidence is grounded but not independently confirmed.", where)

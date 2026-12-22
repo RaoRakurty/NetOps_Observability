@@ -16,7 +16,7 @@ import RcaTicketCard from "../components/rca/RcaTicketCard";
 import RcaVerdictFeedback from "../components/rca/RcaVerdictFeedback";
 import RcaPathCausality from "../components/rca/RcaPathCausality";
 import { buildRcaCase, caseExtrasFromReport, type CaseEventExtras } from "../components/rca/rcaCase";
-import { isContextStory } from "../components/rca/rcaPhrases";
+import { FAULT_NOC, faultOf, isContextStory, type FaultClaim } from "../components/rca/rcaPhrases";
 import { useDeviceNames } from "../lib/deviceNames";
 import { buildTopoGraph } from "../components/rca/topoGraph";
 import { readTopologyContext, type TopologyContext } from "../components/rca/topologyContext";
@@ -40,13 +40,15 @@ const isInternalStackObject = (o: CorrObject): boolean => isInternalStackAffecte
 
 const mono: React.CSSProperties = { fontFamily: "var(--font-mono)", fontSize: 13 };
 
-// A verdict tier → its StatusChip tone. A CONFIRMED root cause is a confirmed
-// fault (red, the strongest claim); suspected is amber; not confirmed is
-// neutral. Same meaning the old sev-critical / sev-warning badges carried.
-const TIER_KIND: Record<string, StatusKind> = {
+// A case's Fault claim → its StatusChip tone (RCA claims C4-5). A confirmed
+// fault (two independent observers; the cause is still open) is red, the
+// strongest claim; suspected is amber; not confirmed is neutral. The list words
+// a case from its Fault claim, never from the tier: a confirmed tier is not
+// always a confirmed fault.
+const FAULT_KIND: Record<FaultClaim, StatusKind> = {
   confirmed: "bad",
   suspected: "suspected",
-  undetermined: "neutral",
+  observed: "neutral",
 };
 
 function parseJSON<T>(raw: string | undefined, fallback: T): T {
@@ -74,8 +76,9 @@ type Qual = "strong" | "candidate" | "weak";
 function qualityOf(o: CorrObject): Qual {
   const grounded = (o.grounding ?? "none") !== "none";
   const planes = Number(o.plane_count ?? 0);
-  if (o.verdict_tier === "confirmed") return "strong";
-  if (o.verdict_tier === "suspected" && grounded && !o.low_authority && planes >= 2) return "candidate";
+  const fault = faultOf(o);
+  if (fault === "confirmed") return "strong";
+  if (fault === "suspected" && grounded && !o.low_authority && planes >= 2) return "candidate";
   return "weak";
 }
 // mid-tone hues, readable on the light canvas AND dark theme
@@ -90,8 +93,6 @@ function pill(text: string, tone: string, filled = false): React.ReactNode {
 }
 const QUAL_RANK: Record<Qual, number> = { strong: 2, candidate: 1, weak: 0 };
 const GROUND_TONE: Record<string, string> = { seam: "#D97706", "seam+topo": "#D97706", topo: "#2563EB", none: "#8A93A6" };
-// NOC labels for the triage list (no engine vocabulary).
-const VERDICT_NOC: Record<string, string> = { confirmed: "Confirmed", suspected: "Suspected", undetermined: "Not confirmed" };
 // "Handoff", never "boundary" — boundary is the path-spine zone word (labels.ts).
 const GROUND_NOC: Record<string, string> = { seam: "Handoff", "seam+topo": "Handoff + path", topo: "Same path", none: "—" };
 
@@ -112,13 +113,18 @@ function notifyTone(state?: string): { tone: string; filled: boolean } {
 // live links sort above resolved above failed/pending; more destinations first
 const NOTIFY_RANK: Record<string, number> = { open: 3, updated: 3, resolved: 2, failed: 1 };
 
-// initial verdict-tier filter from a deep link (#/investigate/rca?tier=suspected)
-// — the Front Page KPI strip drills through with this so "Suspected RCA" lands
-// pre-filtered to suspected, not the full list.
-function tierFromHash(): string {
-  const q = (typeof location !== "undefined" ? location.hash : "").split("?")[1] || "";
-  const t = new URLSearchParams(q).get("tier") || "";
-  return ["confirmed", "suspected", "undetermined"].includes(t) ? t : "";
+// Initial Fault-claim filter from a deep link (#/investigate/rca?fault=suspected)
+// — the Front Page KPI strip drills through with this so "Suspected" lands
+// pre-filtered, not the full list. A legacy ?tier= link (before C4-5) maps to
+// the claim it used to stand for, so an old bookmark still filters.
+const LEGACY_TIER_FAULT: Readonly<Record<string, FaultClaim>> = {
+  confirmed: "confirmed", suspected: "suspected", undetermined: "observed",
+};
+export function faultFromHash(hash: string = typeof location !== "undefined" ? location.hash : ""): FaultClaim | "" {
+  const q = new URLSearchParams(hash.split("?")[1] || "");
+  const f = q.get("fault") || "";
+  if (f === "confirmed" || f === "suspected" || f === "observed") return f;
+  return LEGACY_TIER_FAULT[q.get("tier") || ""] ?? "";
 }
 
 // Deep-link target id (#/investigate/rca?id=<correlation_id>). Command
@@ -192,7 +198,7 @@ export default function Correlations() {
   const [moreCursor, setMoreCursor] = useState("");
   const [loadingMore, setLoadingMore] = useState(false);
   const [state, setState] = useState("");
-  const [tier, setTier] = useState(tierFromHash);
+  const [fault, setFault] = useState<FaultClaim | "">(() => faultFromHash());
   // When arriving via a deep link (?id=…), the target RCA can be older than the
   // default 24h list window (Command Center spans 30 days). Widen the fetch so
   // the target is always present and the auto-select below can find it.
@@ -235,8 +241,8 @@ export default function Correlations() {
     { key: "created_at", header: "Updated", width: 160, sortable: true,
       sortValue: (o) => parseTs(o.created_at)?.getTime() || 0,
       render: (o) => <span style={mono}>{fmtDateTime(o.created_at)}</span> },
-    { key: "verdict_tier", header: "Status", width: 148, sortable: true, text: (o) => o.verdict_tier,
-      render: (o) => <StatusChip kind={TIER_KIND[o.verdict_tier] ?? "neutral"} label={VERDICT_NOC[o.verdict_tier] ?? o.verdict_tier} /> },
+    { key: "verdict_tier", header: "Status", width: 148, sortable: true, text: (o) => FAULT_NOC[faultOf(o)],
+      render: (o) => <StatusChip kind={FAULT_KIND[faultOf(o)]} label={FAULT_NOC[faultOf(o)]} /> },
     // #113: promoted tier badge — this row has a management RCA document (in
     // the RCA Reports library). Membership check only; never re-evaluated here.
     { key: "promoted", header: "RCA doc", width: 84, sortable: true,
@@ -330,7 +336,7 @@ export default function Correlations() {
     // best-effort enrichment — the list renders without them.
     const tick = async () => {
       const [listR, sumR, linkR] = await Promise.allSettled([
-        api.correlations(PAGE_SIZE, LIST_WINDOW_S, state || undefined, tier || undefined),
+        api.correlations(PAGE_SIZE, LIST_WINDOW_S, state || undefined, undefined, undefined, fault || undefined),
         api.correlationsSummary(LIST_WINDOW_S, state || undefined),
         api.ticketLinks(),
       ]);
@@ -357,7 +363,7 @@ export default function Correlations() {
     tick();
     const id = setInterval(tick, 15_000);
     return () => { alive = false; clearInterval(id); };
-  }, [state, tier]);
+  }, [state, fault]);
 
   // "Load more" — continue the keyset walk after the last loaded page. The
   // auto-refresh only replaces the base page; loaded pages stay put (deduped).
@@ -366,7 +372,7 @@ export default function Correlations() {
     if (!nextCursor || loadingMore) return;
     setLoadingMore(true);
     try {
-      const r = await api.correlations(PAGE_SIZE, LIST_WINDOW_S, state || undefined, tier || undefined, nextCursor);
+      const r = await api.correlations(PAGE_SIZE, LIST_WINDOW_S, state || undefined, undefined, nextCursor, fault || undefined);
       setMore((m) => m.concat(r?.data ?? []));
       setMoreCursor(r?.next_cursor ?? "");
     } catch {
@@ -386,7 +392,7 @@ export default function Correlations() {
         // UX-2: carry the human incident handle in the chrome — the precise NOC
         // cause title still lives once, in the card below.
         title: `Root cause analysis · ${friendlyProblemId(o.correlation_id)}`,
-        subtitle: o.verdict_tier === "confirmed" ? "Confirmed" : "Not confirmed",
+        subtitle: FAULT_NOC[faultOf(o)],
       });
     }
   };
@@ -431,25 +437,21 @@ export default function Correlations() {
   // list length); fall back to loaded-row counts only until the rollup arrives.
   // Memoized: before the rollup arrives these are three full passes over the
   // loaded list, and they were recomputed on EVERY render of the page.
-  const loadedTiers = useMemo(() => {
-    const c = { confirmed: 0, suspected: 0, undetermined: 0 };
-    for (const o of visible) {
-      if (o.verdict_tier in c) c[o.verdict_tier as keyof typeof c]++;
-    }
+  const loadedFaults = useMemo(() => {
+    const c: Record<FaultClaim, number> = { confirmed: 0, suspected: 0, observed: 0 };
+    for (const o of visible) c[faultOf(o)]++;
     return c;
   }, [visible]);
-  const rConfirmed = summary?.confirmed ?? loadedTiers.confirmed;
-  const rSuspected = summary?.suspected ?? loadedTiers.suspected;
-  const rUndet = summary?.undetermined ?? loadedTiers.undetermined;
+  const rConfirmed = summary?.confirmed_fault ?? loadedFaults.confirmed;
+  const rSuspected = summary?.suspected_fault ?? loadedFaults.suspected;
+  const rUndet = summary?.observed_fault ?? loadedFaults.observed;
   const trueTotal = summary?.total ?? null;
   // The population the TABLE describes (honest "showing X of N"): the active
-  // tier's true count when a tier filter is on, the full window total otherwise.
-  const tierTotal = summary
-    ? tier === "confirmed" ? summary.confirmed
-      : tier === "suspected" ? summary.suspected
-        : tier === "undetermined" ? summary.undetermined
-          : summary.total
-    : null;
+  // claim's true count when a Fault filter is on, the full window total otherwise.
+  const faultTotals: Record<FaultClaim, number | undefined> = {
+    confirmed: summary?.confirmed_fault, suspected: summary?.suspected_fault, observed: summary?.observed_fault,
+  };
+  const tierTotal = summary ? (fault ? faultTotals[fault] ?? null : summary.total) : null;
   const truncated = tierTotal !== null && visible.length < tierTotal;
   return (
     <div className="dm-board cc-board">
@@ -466,7 +468,7 @@ export default function Correlations() {
       <div className="cc-hero" style={{ paddingTop: 0 }}>
         <NocKpis cols={4}>
           <NocKpi n={trueTotal ?? visible.length} label="Candidates" topic="rca.candidates" />
-          <NocKpi n={rConfirmed} label="Confirmed" topic="kpi.confirmed-rca" tone={rConfirmed ? "var(--crit)" : "var(--ok)"} />
+          <NocKpi n={rConfirmed} label="Confirmed faults" topic="kpi.confirmed-rca" tone={rConfirmed ? "var(--crit)" : "var(--ok)"} />
           <NocKpi n={rSuspected} label="Suspected" topic="kpi.suspected-rca" tone={rSuspected ? "var(--warn)" : undefined} />
           <NocKpi n={rUndet} label="Not confirmed" topic="rca.not-confirmed" />
         </NocKpis>
@@ -491,20 +493,20 @@ export default function Correlations() {
         </div>
         <div style={{ padding: "11px 13px" }}>
           {/* Stat-chip row (owner directive: DON'T HIDE) — true window counts,
-              each chip clickable to filter the table to that verdict tier. */}
+              each chip clickable to filter the table to that Fault claim. */}
           <div style={{ display: "flex", gap: 8, marginBottom: 10, flexWrap: "wrap", alignItems: "center" }}>
             <TierChip label="total" n={trueTotal} tone=""
-              active={tier === ""} onClick={() => setTier("")}
+              active={fault === ""} onClick={() => setFault("")}
               title="All candidates in the last 24h (merged duplicates excluded)" />
-            <TierChip label="confirmed" n={summary?.confirmed ?? null} tone="var(--crit)"
-              active={tier === "confirmed"} onClick={() => setTier(tier === "confirmed" ? "" : "confirmed")}
-              title="Confirmed root causes" />
-            <TierChip label="suspected" n={summary?.suspected ?? null} tone="var(--warn)"
-              active={tier === "suspected"} onClick={() => setTier(tier === "suspected" ? "" : "suspected")}
-              title="Suspected root causes" />
-            <TierChip label="not confirmed" n={summary?.undetermined ?? null} tone=""
-              active={tier === "undetermined"} onClick={() => setTier(tier === "undetermined" ? "" : "undetermined")}
-              title="Undetermined — still gathering evidence" />
+            <TierChip label="confirmed faults" n={summary?.confirmed_fault ?? null} tone="var(--crit)"
+              active={fault === "confirmed"} onClick={() => setFault(fault === "confirmed" ? "" : "confirmed")}
+              title="Two independent sources measured the fault; the cause is not determined" />
+            <TierChip label="suspected" n={summary?.suspected_fault ?? null} tone="var(--warn)"
+              active={fault === "suspected"} onClick={() => setFault(fault === "suspected" ? "" : "suspected")}
+              title="A fault is suspected; a second independent source would confirm it" />
+            <TierChip label="not confirmed" n={summary?.observed_fault ?? null} tone=""
+              active={fault === "observed"} onClick={() => setFault(fault === "observed" ? "" : "observed")}
+              title="Something was observed — still gathering evidence" />
             {/* #113: narrow (client-side) to rows with a promoted RCA document */}
             <TierChip label="promoted" n={promotedVisible} tone=""
               active={promotedOnly} onClick={() => setPromotedOnly((v) => !v)}
@@ -530,12 +532,12 @@ export default function Correlations() {
               ]}
             />
             <PillSelect
-              label="Filter by status" icon="target" value={tier} onChange={setTier}
+              label="Filter by status" icon="target" value={fault} onChange={(v) => setFault(v as FaultClaim | "")}
               options={[
                 { value: "", label: "All statuses" },
-                { value: "confirmed", label: "Confirmed" },
-                { value: "suspected", label: "Suspected" },
-                { value: "undetermined", label: "Not confirmed" },
+                { value: "confirmed", label: FAULT_NOC.confirmed },
+                { value: "suspected", label: FAULT_NOC.suspected },
+                { value: "observed", label: FAULT_NOC.observed },
               ]}
             />
             <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13, color: "var(--muted)", marginLeft: "auto" }}>

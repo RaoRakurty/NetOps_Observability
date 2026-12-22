@@ -243,8 +243,11 @@ func (s *server) storedRecoveryFor(ctx context.Context, claims jwtClaims, meta m
 }
 
 type timeIntelResponse struct {
-	CorrelationID   string                  `json:"correlation_id"`
-	VerdictTier     string                  `json:"verdict_tier"`
+	CorrelationID string `json:"correlation_id"`
+	VerdictTier   string `json:"verdict_tier"`
+	// Fault is the case's Fault claim, the word a client shows (RCA claims
+	// C4-5); verdict_tier stays the engine's record.
+	Fault           string                  `json:"fault"`
 	Owner           string                  `json:"owner,omitempty"`
 	OwnerDomain     timeintel.OwnerDomain   `json:"owner_domain"`
 	OwnerLabel      string                  `json:"owner_label"`         // operator-facing (never lowercase raw)
@@ -364,6 +367,7 @@ SELECT ` + chschema.ISO("window_start") + ` AS window_start,
 	writeJSON(w, http.StatusOK, timeIntelResponse{
 		CorrelationID:      id,
 		VerdictTier:        facts.VerdictTier,
+		Fault:              rca.ClaimsFromMeta(o).Fault.State,
 		Owner:              facts.Owner,
 		OwnerDomain:        ownerDomain,
 		OwnerLabel:         timeintel.OwnerLabel(facts.Owner),

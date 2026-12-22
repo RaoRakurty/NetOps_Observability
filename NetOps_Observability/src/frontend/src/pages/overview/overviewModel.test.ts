@@ -27,8 +27,12 @@ describe("customerProblems / internalObjects", () => {
 describe("topProblem", () => {
   it("leads with the first confirmed case, else the first graded one", () => {
     const s = corrObject({ correlation_id: "s", verdict_tier: "suspected" });
-    const c = corrObject({ correlation_id: "c", verdict_tier: "confirmed" });
+    const c = corrObject({ correlation_id: "c", verdict_tier: "confirmed", fault: "confirmed" });
     expect(topProblem([s, c])?.correlation_id).toBe("c");
+    // RCA claims C4-5: a confirmed TIER without a confirmed fault does not lead
+    const floor = corrObject({ correlation_id: "f", verdict_tier: "confirmed", fault: "suspected" });
+    expect(topProblem([floor, c])?.correlation_id).toBe("c");
+    expect(topProblem([s, floor])?.correlation_id).toBe("s");
     expect(topProblem([s])?.correlation_id).toBe("s");
     expect(topProblem([])).toBeUndefined();
   });

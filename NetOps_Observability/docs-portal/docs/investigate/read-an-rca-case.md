@@ -25,9 +25,12 @@ panels underneath it.
 ### Step 1 - Open the candidate queue
 
 1. Go to **Investigate → RCA**. The page is titled **RCA Candidates**.
-2. Read the tier chips above the **Candidate queue**: **Confirmed**,
+2. Read the chips above the **Candidate queue**: **Confirmed faults**,
    **Suspected**, **Not confirmed**, and **Promoted** for the cases whose report
-   is in the RCA Reports library.
+   is in the RCA Reports library. The chips and the status badge show each
+   case's Fault claim. A confirmed fault means two independent sources measured
+   the fault; it is not a confirmed cause. A case whose verdict tier is
+   confirmed but whose fault has no independent pair shows as **Suspected**.
 3. Select a row. Each row carries the short problem handle (for example
    `P-7B32F8`), the status badge, the grounding, and the raw observation count.
 

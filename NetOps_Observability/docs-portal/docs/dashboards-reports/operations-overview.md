@@ -23,7 +23,7 @@ and each panel links to the page that has the detail.
 
 1. Go to **Overview → Overview**.
 2. Read the KPI strip across the top: **Health score**, **Active incidents**
-   (confirmed RCA), **Suspected RCA**, **Impacted sites**, **Impacted devices**
+   (confirmed faults), **Suspected faults**, **Impacted sites**, **Impacted devices**
    and **Telemetry**, the number of telemetry classes that are live out of four.
    Each tile carries a sparkline of its recent values and opens the page behind
    it.

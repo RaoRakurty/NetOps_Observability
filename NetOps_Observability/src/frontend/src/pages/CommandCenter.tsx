@@ -22,7 +22,7 @@ import ProblemPanel, { rcaHref } from "./ProblemPanel";
 
 // Action Queue filter bar — narrows the queue over data already in memory (no
 // refetch). Facets map 1:1 to the columns an operator triages by.
-const RCA_FILTERS: RcaState[] = ["Confirmed", "Suspected", "Blocked", "Correlated", "RCA running", "Resolved"];
+const RCA_FILTERS: RcaState[] = ["Confirmed fault", "Suspected", "Blocked", "Correlated", "RCA running", "Resolved"];
 const SEV_FILTERS: Sev[] = ["crit", "major", "warn", "ok"];
 const FAULT_FILTERS: FaultDomain[] = ["LAN", "SD-WAN", "Data Center", "ISP / Carrier", "Cloud Provider", "Application", "Security", "Unknown"];
 const EVID_FILTERS: EvidenceState[] = ["Complete", "Partial", "Single-stream"];
@@ -75,7 +75,7 @@ export function FilterBar({ filters, setFilters, total, shown }: {
 // ── Badges (token-styled; small uppercase NOC chips) ────────────────────────────
 const SEV_TONE: Record<Sev, string> = { crit: "var(--crit)", major: "var(--warn)", warn: "var(--warn)", ok: "var(--fg-subtle)" };
 const RCA_TONE: Record<RcaState, string> = {
-  Confirmed: "var(--crit)", Suspected: "var(--warn)", Blocked: "var(--warn)",
+  "Confirmed fault": "var(--crit)", Suspected: "var(--warn)", Blocked: "var(--warn)",
   Correlated: "var(--accent)", "RCA running": "var(--accent)", New: "var(--fg-subtle)", Resolved: "var(--ok)",
 };
 // Every chip here is a STATE, so it renders as the kit's StatusChip (icon + word +
@@ -295,7 +295,7 @@ export default function CommandCenter() {
   const critical = items.filter((i) => i.sev === "crit").length;
   const untriaged = items.filter((i) => i.rca === "Correlated" || i.rca === "RCA running" || i.rca === "New").length;
   const suspected = items.filter((i) => i.rca === "Suspected").length;
-  const confirmed = items.filter((i) => i.rca === "Confirmed").length;
+  const confirmed = items.filter((i) => i.rca === "Confirmed fault").length;
   const blocked = items.filter((i) => i.rca === "Blocked").length;
   const ownerMissing = items.filter((i) => i.owner === "Missing").length;
   const ticketNeeded = items.filter((i) => i.ticket === "Ticket needed").length;
@@ -332,8 +332,8 @@ export default function CommandCenter() {
           <CcKpi n={items.length} label="Open problems" topic="kpi.correlated-incidents" onClick={() => setFilters({})} active={activeFilterCount(filters) === 0} />
           <CcKpi n={critical} label="Critical" topic="kpi.critical" tone={critical ? "var(--crit)" : undefined} onClick={() => applyKpi({ sev: "crit" })} active={kpiActive({ sev: "crit" })} />
           <CcKpi n={untriaged} label="Untriaged" topic="kpi.untriaged" tone={untriaged ? "var(--warn)" : undefined} onClick={() => applyKpi({ untriaged: true })} active={kpiActive({ untriaged: true })} />
-          <CcKpi n={suspected} label="Suspected RCA" topic="kpi.suspected-rca" tone={suspected ? "var(--warn)" : undefined} onClick={() => applyKpi({ rca: "Suspected" })} active={kpiActive({ rca: "Suspected" })} />
-          <CcKpi n={confirmed} label="Confirmed RCA" topic="kpi.confirmed-rca" tone={confirmed ? "var(--crit)" : undefined} onClick={() => applyKpi({ rca: "Confirmed" })} active={kpiActive({ rca: "Confirmed" })} />
+          <CcKpi n={suspected} label="Suspected faults" topic="kpi.suspected-rca" tone={suspected ? "var(--warn)" : undefined} onClick={() => applyKpi({ rca: "Suspected" })} active={kpiActive({ rca: "Suspected" })} />
+          <CcKpi n={confirmed} label="Confirmed faults" topic="kpi.confirmed-rca" tone={confirmed ? "var(--crit)" : undefined} onClick={() => applyKpi({ rca: "Confirmed fault" })} active={kpiActive({ rca: "Confirmed fault" })} />
           <CcKpi n={ownerMissing} label="Owner missing" topic="kpi.owner-missing" tone={ownerMissing ? "var(--crit)" : "var(--ok)"} onClick={() => applyKpi({ owner: "Missing" })} active={kpiActive({ owner: "Missing" })} />
           <CcKpi n={blocked} label="RCA blocked" topic="kpi.rca-blocked" tone={blocked ? "var(--warn)" : "var(--ok)"} onClick={() => applyKpi({ rca: "Blocked" })} active={kpiActive({ rca: "Blocked" })} />
           <CcKpi n={`${ticketed}/${ticketed + ticketNeeded}`} label="Ticketed" topic="kpi.ticketed" href="#/admin/integrations" />

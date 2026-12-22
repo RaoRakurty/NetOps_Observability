@@ -300,16 +300,54 @@ func TestRcaPathView_NoCloudProjectionForNetworkObject(t *testing.T) {
 	}
 }
 
-// confirmed verdict → confirmed_down + "Likely fault location".
-func TestRcaPathView_ConfirmedTitleAndState(t *testing.T) {
+// pairBlob is a hypotheses blob whose leader carries an independent pair: the
+// engine's evidence for a confirmed FAULT.
+const pairBlob = `{"ranking":{"hypotheses":[{"id":"h1","title":"Hypothesis h1","confidence":0.8,` +
+	`"satisfied":["clause.a"],"verdict":{"verdict_tier":"confirmed","independent_pair":["snmp:edge-1","probe:vantage-2"]}}]}}`
+
+// RCA claims C4-5: a confirmed tier WITH a confirmed fault → "Confirmed fault"
+// + confirmed_down, and never a claimed location or cause.
+func TestRcaPathView_ConfirmedFaultTitleAndState(t *testing.T) {
 	meta, sigs, edges := goldenInputs()
 	meta["verdict_tier"] = "confirmed"
+	meta["hypotheses"] = pairBlob
 	v := BuildPathView("obj", meta, sigs, edges)
-	if v.Title != "Likely fault location" {
-		t.Fatalf("confirmed title = %q", v.Title)
+	if v.Title != "Confirmed fault" || v.Verdict != "confirmed" || v.Fault != FaultConfirmed {
+		t.Fatalf("confirmed fault: title %q verdict %q fault %q", v.Title, v.Verdict, v.Fault)
+	}
+	if !strings.Contains(v.Summary, "Cause not determined") || strings.Contains(v.Summary, "localized") {
+		t.Fatalf("a confirmed fault must not claim a cause or a location: %q", v.Summary)
 	}
 	if a := findAnn(v, "edge", "e2e-edge1:GigabitEthernet0/1"); a == nil || a.Status != "confirmed_down" {
 		t.Fatalf("confirmed link edge = %+v", a)
+	}
+}
+
+// A confirmed TIER without a confirmed fault (missing pair: the verdict floor)
+// is worded as suspected, while view.Verdict keeps the tier for ticket policy.
+// Malformed or missing hypotheses fail the same way.
+func TestRcaPathView_ConfirmedTierWithoutAFaultIsWordedSuspected(t *testing.T) {
+	for name, blob := range map[string]any{
+		"no pair":        `{"ranking":{"hypotheses":[{"id":"h1","verdict":{"verdict_tier":"confirmed"}}]}}`,
+		"missing blob":   nil,
+		"malformed blob": `{"ranking":`,
+	} {
+		meta, sigs, edges := goldenInputs()
+		meta["verdict_tier"] = "confirmed"
+		meta["hypotheses"] = blob
+		v := BuildPathView("obj", meta, sigs, edges)
+		if v.Verdict != "confirmed" {
+			t.Errorf("%s: view.Verdict must stay the tier, got %q", name, v.Verdict)
+		}
+		if v.Fault == FaultConfirmed {
+			t.Errorf("%s: the view states a confirmed fault without the pair", name)
+		}
+		if v.Title != "Where evidence points — not confirmed" {
+			t.Errorf("%s: title %q, want the suspected wording", name, v.Title)
+		}
+		if a := findAnn(v, "edge", "e2e-edge1:GigabitEthernet0/1"); a == nil || a.Status != "suspected_down" {
+			t.Errorf("%s: link edge = %+v, want suspected_down", name, a)
+		}
 	}
 }
 

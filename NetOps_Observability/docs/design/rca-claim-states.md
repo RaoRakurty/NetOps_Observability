@@ -175,6 +175,18 @@ engine records the claim beside the tier:
     `correlations_fault_claim_test.go`.
   - **C4-4:** Iris words verdicts from the claims (prompt, tools, gates,
     ChatOps); `noclabel`'s tier phrases are removed.
-  - **C4-5:** the dashboards say "Confirmed faults".
+  - **C4-5 (2026-12-22):** the dashboards word each case from its Fault
+    claim (`faultOf` in `rcaPhrases.ts`, the client tail of
+    `FaultFromProjection`): Command Center ("Confirmed fault" state, KPI
+    "Confirmed faults"), Correlations (status column, chips, filter and
+    `?fault=` deep links; a legacy `?tier=` link maps to its claim), the
+    Overview and Front Page spotlight, recommended action and KPIs, the path
+    banner and the time view. Stats add `open_suspected_fault`; the summary
+    adds `suspected_fault` and `observed_fault`, from the same `corrFaultExpr`.
+    The path view keeps `verdict` = the tier (ticket policy) and adds `fault`;
+    its narration and drawn state use `wordingAnalysis`, and a confirmed fault
+    reads "Fault confirmed by independent sources; the grounded evidence points
+    to X. Cause not determined." — no location or cause claimed. The time view
+    adds `fault` = the report's Fault claim.
 - **C5:** ticket text from the claims.
 - **C6:** engine E8 cause/mechanism clauses (shadow).

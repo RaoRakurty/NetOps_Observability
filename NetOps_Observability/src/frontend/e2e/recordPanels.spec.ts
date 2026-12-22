@@ -28,7 +28,7 @@ const TIMELINE = [
 ];
 const PROBLEM = {
   correlation_id: "aaaaaa11-0000-0000-0000-000000000001", version: 3, state: "open", window_start: at(20), window_end: at(1),
-  top_hypothesis: "sig.ent.wan.dia-egress-degraded", top_confidence: 0.91, verdict_tier: "confirmed", hypotheses: "{}", evidence_missing: "[\"no path probe\"]",
+  top_hypothesis: "sig.ent.wan.dia-egress-degraded", top_confidence: 0.91, verdict_tier: "confirmed", fault: "confirmed", hypotheses: "{}", evidence_missing: "[\"no path probe\"]",
   affected: JSON.stringify({ devices: ["dev-1"], sites: ["Dallas"] }), signal_count: 4, node_count: 3, owner: "isp",
   engine_version: "3.11.0", catalog_version: "c1", created_at: at(20),
 };
