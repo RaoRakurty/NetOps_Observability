@@ -233,6 +233,40 @@ and the operational incident record carries a display id in the form
 `u_correlix_problem_id` field. The raw correlation UUID stays canonical inside
 the deduplication key and never appears in operator-facing copy.
 
+### What a ticket says about the fault and its cause
+
+A case makes two separate claims: is there a fault, and why did it happen.
+Correlix's **Confirmed** verdict means two independent sources saw the same
+fault. It confirms the fault, never its cause. Every ticket and chat card
+therefore states the two claims separately, in the same words as the RCA page
+and Iris:
+
+| Destination | What a person reads |
+|---|---|
+| ServiceNow and Jira description | The headline first, for example `Confirmed fault — cause not determined. Possibly because of a WAN circuit flap (unconfirmed).`, then the summary, then `Fault: Confirmed (independent sources) · Cause: Possibly a WAN circuit flap (unconfirmed)`. |
+| ServiceNow update work note | `Correlix RCA updated:` followed by the headline and the same Fault · Cause line. |
+| Slack and Microsoft Teams | **Fault** and **Cause** fields. |
+| PagerDuty | `headline`, `fault`, `cause` and `claims_version` in the custom details. |
+| Jira (on creation) | A `fault-confirmed`, `fault-suspected` or `fault-observed` label beside the existing `verdict-…` label. |
+
+The fault reads **Confirmed (independent sources)**, **Suspected** or
+**Observed, not confirmed**. The cause reads **Not determined**, **Possibly X
+(unconfirmed)**, or, only when evidence of the cause itself confirms it and
+the fault is confirmed, **Likely X** or **Confirmed: X**. A case the engine
+marks confirmed without a recorded independent pair reads as a suspected
+fault.
+
+No ticket text shows a confidence percentage: the engine's number ranks the
+competing explanations, it is not a probability. The machine fields keep their
+meaning: `u_correlix_verdict` and PagerDuty's `verdict` are the engine's tier,
+which still decides priority and urgency (see Step 2), and
+`u_correlix_confidence` is still sent for ServiceNow rules that read it.
+PagerDuty no longer receives `confidence`.
+
+When the claims of a case change, its ticket gets one update. The first sweep
+after this release adds that update once to every open ticket, because the
+claims are new in the ticket body.
+
 ### When a case is held
 
 A case that does not meet policy is held, and the reason is the policy's own

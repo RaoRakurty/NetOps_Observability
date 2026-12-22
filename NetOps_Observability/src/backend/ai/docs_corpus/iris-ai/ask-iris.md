@@ -23,6 +23,11 @@ slash commands, and the anatomy of an answer to know what a claim rests on.
   confirmed the fault but nothing has established why it happened, Iris says
   the fault is confirmed and names any cause only as unconfirmed. If an answer
   stated a cause anyway, Iris removes that sentence and tells you it did.
+- How sure Correlix is reads the same everywhere. Iris repeats the case's own
+  status line, the one the RCA page shows, for example "Confirmed fault — cause
+  not determined. Possibly because of a WAN circuit flap (unconfirmed)." Iris
+  never shows a percentage, and every other explanation it lists is a
+  candidate cause, unconfirmed.
 
 ## What you can ask
 
