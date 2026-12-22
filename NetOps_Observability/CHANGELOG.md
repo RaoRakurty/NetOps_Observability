@@ -167,6 +167,7 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### 2026-12
 
+- **RCA claims C4-2: the engine records each case's Fault claim** (`fault_claim` on every `corr_objects` and `corr_current` row, persist and heartbeat touch). `src/correlation/claims.py` mirrors the Go claim model line for line and is checked against the same parity fixture. When the blob size cap shortens the stored ranking, the row states the claim of the stored blob, which is what the report reads. No version, hash or replay pin moves; ENGINE_SEMVER is unchanged.
 - **RCA claims C4-1: the case list can carry the Fault claim** (governance policies 2 and 4). `corr_objects` and `corr_current` gain `fault_claim` (`''` = not recorded), converged on older installs and copied by the reconciler, its repairs and the orphan-close janitor. `rca.FaultFromProjection` states it fail-closed: a confirmed tier is a confirmed fault only when the engine recorded the claim, because the seed verdict floor can keep the tier at confirmed without an independent pair. One parity fixture binds the engine (C4-2) to the report. No reader or writer uses it yet.
 - fix(deps): docs portal: parse5 7.3.0 → 8.1.1 (CVE-2026-133245, denial of
   service via a malformed Unicode surrogate; Trivy HIGH, blocking). There is no

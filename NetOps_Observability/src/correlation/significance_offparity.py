@@ -166,13 +166,22 @@ def corpus() -> Iterator[tuple[str, list[Signal]]]:
     yield from adversarial_windows()
 
 
+# Row keys added AFTER the committed baseline was written, outside every hash and
+# the blob. The row digest leaves them out so the frozen 3.12.0 baseline still
+# pins every OTHER byte; each key's own test checks its value. Named one by one:
+# a key missing here moves the digest, and the test says so.
+#   fault_claim — RCA claims C4-2 (test_fault_claim_c4.py)
+ROW_KEYS_AFTER_BASELINE = ("fault_claim",)
+
+
 def records(window: list[Signal]) -> list[list[str]]:
     """[correlation_id, content_hash, material_hash, row sha256] per snapshot, with
     the default config and catalog (the flag-off engine)."""
     out = []
     for snap in run_window(tuple(window), builtin_catalog(), ()):
-        row = json.dumps(snap.to_object_row(1), sort_keys=True, separators=(",", ":"),
-                         default=str)
+        obj = {k: v for k, v in snap.to_object_row(1).items()
+               if k not in ROW_KEYS_AFTER_BASELINE}
+        row = json.dumps(obj, sort_keys=True, separators=(",", ":"), default=str)
         out.append([snap.correlation_id, snap.content_hash(), snap.material_hash(),
                     hashlib.sha256(row.encode()).hexdigest()])
     return out
