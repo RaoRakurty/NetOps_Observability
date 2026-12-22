@@ -50,6 +50,8 @@
   .phrase.confirmed { border-color:#bfeccf; background:#f2fbf6; color:#0f7a3d; }
   .phrase.likely, .phrase.suspected { border-color:#ffd3a9; background:#fff7ed; color:#9a3412; }
   .phrase.undetermined { color:#334155; }
+  .phrase.confirmed_fault { border-color:#bfdbfe; background:#eff6ff; color:#1d4ed8; }
+  .secondary { color:#9a3412; font-weight:600; margin:0 0 8px; }
   .caution { color:#9a3412; font-weight:600; }
   .stat { font-size:12.5px; font-weight:700; color:#475569; text-transform:uppercase; letter-spacing:.5px; }
    
@@ -160,6 +162,7 @@
 <div class="pmh">4 · Cause and how sure we are</div>
 <section>
   <div class="phrase undetermined">Cause not determined</div>
+  
   <p>Root cause has not been identified.</p>
   
   <p class="note">Cause not determined — no cause hypothesis has supporting evidence yet; the anomaly is recorded without a claimed cause.</p>
@@ -279,7 +282,7 @@
     <span class="k">Next action</span><span class="v">[P1] Inspect the most recent failed check transaction</span>
     
   </div>
-  <div class="note">Confidence basis: evidence rests on One evidence class from one observer. Incident severity: WARN — synthetic check failures; single uncorroborated evidence stream (severity capped). (evidence-peak severity: peak of the attached evidence, carried by synthetic http failure (3 high of 3 anomalous observations))</div>
+  <div class="note">Confidence basis: evidence rests on one evidence class from one observer. Incident severity: WARN — synthetic check failures; single uncorroborated evidence stream (severity capped). (evidence-peak severity: peak of the attached evidence, carried by synthetic http failure (3 high of 3 anomalous observations))</div>
 </section>
 
 <section>
@@ -621,7 +624,7 @@
 
 <section class="howto">
   <div class="pmh">How to read this RCA</div>
-  <ol class="actions"><li>Read sections 1 and 2 first: is this mine, and who is hurting?</li><li>Take section 4&#39;s phrase literally. &#34;Confirmed cause&#34; means two independent sources measured the same fault. &#34;Possibly because of X&#34; means work the &#34;What would confirm it&#34; list before escalating.</li><li>Section 5 names the sources. Several observations that all came through one controller count as one witness.</li><li>On the path, red is a measured break and dotted is inferred.</li><li>Section 7 is background and may be unrelated: do not file it as the cause.</li><li>Section 9 says who to call.</li></ol>
+  <ol class="actions"><li>Read sections 1 and 2 first: is this mine, and who is hurting?</li><li>Take section 4&#39;s phrase literally. &#34;Confirmed fault — cause not determined.&#34; means two independent sources measured the same fault; why it happened is not yet known. &#34;Possibly because of X&#34; is an unconfirmed explanation: work the &#34;What would confirm it&#34; list before escalating.</li><li>Section 5 names the sources. Several observations that all came through one controller count as one witness.</li><li>On the path, red is a measured break and dotted is inferred.</li><li>Section 7 is background and may be unrelated: do not file it as the cause.</li><li>Section 9 says who to call.</li></ol>
 </section>
 
 

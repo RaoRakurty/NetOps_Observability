@@ -1545,7 +1545,7 @@ func rcaComposeSummary(sents []rcaSummarySentence, capWords int) (string, bool) 
 	return strings.Join(parts, " "), trimmed
 }
 
-func buildManagementSummary(problemNoun string, scope rcaReportScope, times rcaReportTimes, incident, analysis, impact, impactSyn, impactRealUser, monitoring string, decision rcaDecision, sig rcaSignalSummary, monitorWindow time.Duration, ra RecoveryAssessment, merge *rcaIncidentMerge) (string, bool) {
+func buildManagementSummary(problemNoun string, scope rcaReportScope, times rcaReportTimes, incident, analysis string, localized bool, impact, impactSyn, impactRealUser, monitoring string, decision rcaDecision, sig rcaSignalSummary, monitorWindow time.Duration, ra RecoveryAssessment, merge *rcaIncidentMerge) (string, bool) {
 	// RCA v2 §3.8: never "the monitored service" without service-scope
 	// evidence — the subject is the named service, else the object the evidence
 	// is on, else the evidence itself.
@@ -1671,7 +1671,11 @@ func buildManagementSummary(problemNoun string, scope rcaReportScope, times rcaR
 	// cause status — a confirmed FAULT is never called a confirmed ROOT CAUSE (P1.3)
 	switch analysis {
 	case "confirmed":
-		add(2, "The fault condition is confirmed and the affected domain has been localized; the underlying root cause remains under investigation.")
+		if localized {
+			add(2, "The fault condition is confirmed and the affected domain has been localized; the underlying root cause remains under investigation.")
+		} else {
+			add(2, "The fault condition is confirmed but not localized to a single object; the underlying root cause remains under investigation.")
+		}
 	case "probable":
 		add(2, "A probable fault domain is identified, pending independent confirmation.")
 	case "inconclusive":

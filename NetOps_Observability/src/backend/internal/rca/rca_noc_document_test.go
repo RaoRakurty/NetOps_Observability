@@ -199,31 +199,145 @@ func TestNocDocumentContextStoryFlagIsHonoured(t *testing.T) {
 
 // ---- D4: the four phrases from the analysis --------------------------------------
 
-func TestNocDocumentFourPhrases(t *testing.T) {
+// TestNocDocumentHeadlineFromClaims: the document's cause phrase is the claim
+// model's headline (governance policy 2, C2). A confirmed tier confirms the
+// FAULT; "Confirmed cause" and "Likely cause" need a RootCause claim that no
+// record carries today, and a tier without its recorded pair is worded as
+// what it is — suspected.
+func TestNocDocumentHeadlineFromClaims(t *testing.T) {
 	sig := []map[string]any{
 		testSig("bgp_adjacency_change", "control_plane", "wan-r2", "device", "wan-r2", "crit", "2026-07-12 18:12:00", true, nil),
 		testSig("if_errors", "device_telemetry", "wan-r2-snmp", "interface", "wan-r2:Gi1", "high", "2026-07-12 18:12:10", true, nil),
 	}
 	cases := []struct {
-		verdict, label, want string
+		name, verdict, label string
+		pair                 []string
+		wantPhrase, wantLvl  string
+		secondary            bool
 	}{
-		{"confirmed", "confirmed", "Confirmed cause"},
-		{"suspected", "likely", "Likely cause"},
-		{"suspected", "suspected", "Possibly because of "},
-		{"undetermined", "", "Cause not determined"},
+		{"confirmed with its pair", "confirmed", "confirmed", []string{"wan-r2", "wan-r2-snmp"}, PhraseConfirmedFault, "confirmed_fault", true},
+		{"confirmed without a recorded pair", "confirmed", "confirmed", nil, "Possibly because of ", "suspected", false},
+		{"likely", "suspected", "likely", nil, "Possibly because of ", "suspected", false},
+		{"suspected", "suspected", "suspected", nil, "Possibly because of ", "suspected", false},
+		{"undetermined", "undetermined", "", nil, "Cause not determined", "undetermined", false},
 	}
 	for _, c := range cases {
 		h := testHyp("sig.ent.wan-edge.bgp-peer-down", 0.7, c.label, []string{"bgp_adjacency_change"}, nil, nil, "netops", false)
 		if c.verdict == "undetermined" {
 			h = testHyp("sig.ent.wan-edge.bgp-peer-down", 0, "", nil, nil, nil, "netops", false)
 		}
+		if c.pair != nil {
+			h["verdict"].(map[string]any)["independent_pair"] = c.pair
+		}
 		rep := buildTestReport(t, testMeta("open", c.verdict, "sig.ent.wan-edge.bgp-peer-down", h), sig)
-		if !strings.HasPrefix(rep.Document.Cause.Phrase, c.want) {
-			t.Errorf("%s/%s → %q, want %q", c.verdict, c.label, rep.Document.Cause.Phrase, c.want)
+		d := rep.Document.Cause
+		if !strings.HasPrefix(d.Phrase, c.wantPhrase) || d.Level != c.wantLvl || d.Phrase != rep.Claims.Headline.Phrase {
+			t.Errorf("%s: phrase %q level %s, want %q %s (headline %q)", c.name, d.Phrase, d.Level, c.wantPhrase, c.wantLvl, rep.Claims.Headline.Phrase)
 		}
-		if strings.Contains(rep.Document.Cause.Phrase, "%") {
-			t.Errorf("a phrase never carries a number: %q", rep.Document.Cause.Phrase)
+		if (d.Secondary != "") != c.secondary || (c.secondary && !strings.HasSuffix(d.Secondary, "(unconfirmed)")) {
+			t.Errorf("%s: secondary %q", c.name, d.Secondary)
 		}
+		if strings.Contains(d.Phrase, "%") {
+			t.Errorf("%s: a phrase never carries a number: %q", c.name, d.Phrase)
+		}
+		html, err := RenderReportHTML(rep)
+		if err != nil {
+			t.Fatalf("%s: render: %v", c.name, err)
+		}
+		js, _ := json.Marshal(rep)
+		for _, banned := range []string{"Confirmed cause", "Likely cause"} {
+			if strings.Contains(string(html), banned) || strings.Contains(string(js), banned) {
+				t.Errorf("%s: %q appears though no RootCause claim is confirmed or likely", c.name, banned)
+			}
+		}
+		if c.secondary && !strings.Contains(string(html), `<p class="secondary">`+d.Secondary+`</p>`) {
+			t.Errorf("%s: the unconfirmed cause line is not rendered", c.name)
+		}
+		if c.name == "confirmed with its pair" {
+			// Confirmed but with no grounded object: the claim is not localized,
+			// and no sentence may say it is.
+			if rep.Claims.Localization.State == LocalizationLocalized {
+				t.Fatalf("fixture must be unlocalized: %+v", rep.Claims.Localization)
+			}
+			if !strings.Contains(rep.Summary.Management, "confirmed but not localized to a single object") ||
+				strings.Contains(rep.Summary.Management, "has been localized") || strings.Contains(rep.RootCause.Statement, "localized to") {
+				t.Errorf("unlocalized confirmed fault worded as localized: summary %q root %q", rep.Summary.Management, rep.RootCause.Statement)
+			}
+		}
+		if c.name == "confirmed without a recorded pair" {
+			// Contradictory record: the tier says confirmed, the claim says not.
+			for field, text := range map[string]string{
+				"verdict reason": rep.Evidence.VerdictReason, "decision reason": rep.Decision.Reason,
+				"confidence": rep.States.Confidence + " " + rep.States.ConfidenceBasis, "summary": rep.Summary.Management,
+				"root": rep.RootCause.Statement, "what": rep.AtAGlance.What,
+			} {
+				for _, w := range []string{"independent confirmation", "Confirmed by independent", "confirmed by independent", "has been localized", "High"} {
+					if strings.Contains(text, w) {
+						t.Errorf("no recorded pair, yet the %s says %q: %q", field, w, text)
+					}
+				}
+			}
+			if rep.States.Analysis != "confirmed" {
+				t.Errorf("the engine's tier is the record and stays: %s", rep.States.Analysis)
+			}
+		}
+	}
+}
+
+// TestSymptomLocalizationIsNotWordedAsLocalized: the evidence converges on a
+// seam, but the leading hypothesis is a symptom classification, so the
+// Localization claim is not "localized", and the root statement may not say
+// "localized to" however firmly the fault is confirmed.
+func TestSymptomLocalizationIsNotWordedAsLocalized(t *testing.T) {
+	const id = "sig.ent.cloud.ipsec-tunnel-degraded"
+	h := testHyp(id, 0.92, "confirmed", []string{"ipsec_tunnel_status", "probe_loss"}, nil, nil, "netops", false)
+	h["verdict"].(map[string]any)["independent_pair"] = []string{"vpn-edge", "prober"}
+	meta := testMeta("open", "confirmed", id, h)
+	meta["hypotheses"] = strings.Replace(asString(meta["hypotheses"]), `"ranking"`,
+		`"grounding_context":{"seams":[{"seam_id":"dallas-dx-1","tenant_id":"t1","seam_type":"IPSEC"}]},"ranking"`, 1)
+	sigs := []map[string]any{
+		testSig("ipsec_tunnel_status", "control_plane", "vpn-edge", "device", "vpn-edge", "crit", "2026-07-12 18:12:00", true,
+			map[string]any{"attrs": `{"seam_id":"dallas-dx-1"}`}),
+		testSig("probe_loss", "active_probe", "prober", "path", "prober->10.0.0.1", "crit", "2026-07-12 18:12:30", true,
+			map[string]any{"probe_scope": "customer_path"}),
+	}
+	rep := buildTestReport(t, meta, sigs)
+	if !rep.FaultLocalization.Localized || rep.Claims.Fault.State != FaultConfirmed {
+		t.Fatalf("fixture: localization %+v fault %s", rep.FaultLocalization, rep.Claims.Fault.State)
+	}
+	if rep.Claims.Localization.State == LocalizationLocalized {
+		t.Fatalf("a symptom-led case is not localized: %+v", rep.Claims.Localization)
+	}
+	if strings.Contains(rep.RootCause.Statement, "localized to") || strings.Contains(rep.Summary.Management, "has been localized") {
+		t.Errorf("worded as localized: root %q summary %q", rep.RootCause.Statement, rep.Summary.Management)
+	}
+}
+
+// TestDocumentLevelForEveryHeadline: every headline maps to its level, and
+// only a confirmed or likely CAUSE appends the cause after the phrase.
+func TestDocumentLevelForEveryHeadline(t *testing.T) {
+	for key, want := range map[string]string{
+		HeadlineConfirmedCause: "confirmed", HeadlineLikelyCause: "likely", HeadlineConfirmedFault: "confirmed_fault",
+		HeadlinePossibleCause: "suspected", HeadlineNotDetermined: "undetermined", "": "undetermined",
+	} {
+		if got := documentLevel(Headline{Key: key}); got != want {
+			t.Errorf("%q → %s, want %s", key, got, want)
+		}
+	}
+	// A confirmed CAUSE (not reachable from a record yet) still renders as one.
+	rep := buildTestReport(t, testMeta("open", "undetermined", "", nil), nil)
+	rep.Document.Cause = rcaCauseSection{Level: "confirmed", Phrase: "Confirmed cause", Cause: "fibre cut at the carrier"}
+	html, err := RenderReportHTML(rep)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(html), "Confirmed cause: fibre cut at the carrier") {
+		t.Error("a confirmed cause must render with its cause")
+	}
+	rep.Document.Cause = rcaCauseSection{Level: "confirmed_fault", Phrase: PhraseConfirmedFault, Cause: "fibre cut", Secondary: "Possibly because of fibre cut (unconfirmed)"}
+	html, _ = RenderReportHTML(rep)
+	if strings.Contains(string(html), PhraseConfirmedFault+": fibre cut") {
+		t.Error("a confirmed FAULT must not append the possible cause as if it were the cause")
 	}
 }
 

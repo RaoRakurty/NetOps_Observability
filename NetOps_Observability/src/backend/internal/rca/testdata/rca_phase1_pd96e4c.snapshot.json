@@ -27,7 +27,7 @@
     },
     "root_cause": {
       "determined": false,
-      "statement": "The fault condition is confirmed. The underlying root cause remains under investigation."
+      "statement": "Root cause has not been identified — possibly because of the IPsec tunnel's IKE/DPD keepalives failed, so every application behind the tunnel lost its private path (unconfirmed best hypothesis)."
     },
     "contributing_factors": [],
     "contributing_note": "Not determined. The engine does not yet separate contributing factors from alternative hypotheses; alternatives are listed under hypotheses and are never relabeled as contributing factors.",
@@ -240,7 +240,7 @@
   "at_a_glance": {
     "where": "The evidence does not concentrate on a single object; not localised.",
     "where_basis": "none",
-    "what": "The IPsec tunnel's IKE/DPD keepalives failed, so every application behind the tunnel lost its private path. — the fault condition is confirmed; the underlying root cause is still under investigation.",
+    "what": "Possibly because of the IPsec tunnel's IKE/DPD keepalives failed, so every application behind the tunnel lost its private path — unconfirmed. The evidence supports this as the best current hypothesis, not a conclusion.",
     "owners_label": "Possible owner(s)",
     "owners": [
       "NetOps"
@@ -281,8 +281,8 @@
     "severity_basis": "peak of the attached evidence, carried by ipsec tunnel status (2 crit of 2 anomalous observations); validation scenario — production severity not applicable",
     "severity_incident_basis": "Validation scenario — production severity not applicable; simulated severity reflects the injected condition only.",
     "monitoring": "not_started",
-    "confidence": "High",
-    "confidence_basis": "independent confirmation across 1 evidence classes and 1 observers"
+    "confidence": "Low",
+    "confidence_basis": "evidence rests on one evidence class from one observer"
   },
   "claims": {
     "version": "claims/1",
@@ -373,7 +373,7 @@
     ]
   },
   "summary": {
-    "management": "At 2026-07-12 18:00:00 UTC, One automated check detected a condition of “ipsec tunnel down — cloud private path” affecting lab-svc. The condition is ongoing (2h 00m elapsed). Synthetic path impact is confirmed; actual real-user impact was not confirmed because relevant real-traffic telemetry was insufficient. The fault condition is confirmed and the affected domain has been localized; the underlying root cause remains under investigation. Decision: Open incident — The fault is confirmed by independent evidence; impact is detected (failed checks or real-user errors) but not confirmed for real users. Restoration workflow should begin. Escalation follows the policy thresholds stated in the decision section.",
+    "management": "At 2026-07-12 18:00:00 UTC, One automated check detected a condition of “ipsec tunnel down — cloud private path” affecting lab-svc. The condition is ongoing (2h 00m elapsed). Synthetic path impact is confirmed; actual real-user impact was not confirmed because relevant real-traffic telemetry was insufficient. The cause remains unconfirmed because independent evidence classes did not corroborate the observations. Decision: Open incident — The case is marked confirmed, but no independent confirming pair was recorded with it; impact is detected (failed checks or real-user errors) but not confirmed for real users. Restoration workflow should begin. Escalation follows the policy thresholds stated in the decision section.",
     "noc": [
       {
         "k": "Incident",
@@ -393,7 +393,7 @@
       },
       {
         "k": "Analysis",
-        "v": "confirmed"
+        "v": "suspected (marked confirmed, but no independent confirming pair was recorded)"
       },
       {
         "k": "Impact",
@@ -460,7 +460,8 @@
         "v": "[P1] Check the tunnel's IKE_SA on the VPN gateway"
       }
     ],
-    "why_suspected": "Anomalies in routing \u0026 link events, active checks align in the same time window and scope. The packet loss is not evidence for the leading explanation (IPsec tunnel down — cloud private path), which needs IPsec/IKE tunnel state."
+    "why_suspected": "Anomalies in routing \u0026 link events, active checks align in the same time window and scope. The packet loss is not evidence for the leading explanation (IPsec tunnel down — cloud private path), which needs IPsec/IKE tunnel state.",
+    "required_confirmation": "Obtain an independent observation of the same fault from a second evidence class (routing/link state, traffic flow, device health, or an active check from an independent vantage)."
   },
   "signal_summary": {
     "total": 2,
@@ -490,7 +491,7 @@
     "source_names": [
       "gw-lab-1"
     ],
-    "verdict_reason": "Confirmed by independent evidence.",
+    "verdict_reason": "Suspected — sources agree, but no independent pair confirms the fault yet.",
     "symptoms": [
       {
         "label": "IPsec/IKE tunnel state",
@@ -813,7 +814,7 @@
   },
   "root_cause": {
     "identified": false,
-    "statement": "The fault condition is confirmed. The underlying root cause remains under investigation.",
+    "statement": "Root cause has not been identified — possibly because of the IPsec tunnel's IKE/DPD keepalives failed, so every application behind the tunnel lost its private path (unconfirmed best hypothesis).",
     "possible_cause": "The IPsec tunnel's IKE/DPD keepalives failed, so every application behind the tunnel lost its private path.",
     "evidence_known": [
       "IPsec/IKE tunnel state (one observation)"
@@ -834,7 +835,7 @@
   },
   "decision": {
     "decision": "Open incident",
-    "reason": "The fault is confirmed by independent evidence; impact is detected (failed checks or real-user errors) but not confirmed for real users. Restoration workflow should begin.",
+    "reason": "The case is marked confirmed, but no independent confirming pair was recorded with it; impact is detected (failed checks or real-user errors) but not confirmed for real users. Restoration workflow should begin.",
     "policy_id": "default",
     "policy_name": "Default ServiceNow incident policy (platform default — no tenant policy configured)",
     "open_threshold": "verdict ≥ suspected, customer-facing evidence required, suspected additionally requires critical severity",
@@ -952,11 +953,14 @@
       "note": "Only dated events are listed. A standing finding with no start time is in section 7, not here."
     },
     "cause": {
-      "level": "confirmed",
-      "phrase": "Confirmed cause",
+      "level": "suspected",
+      "phrase": "Possibly because of IPsec tunnel down — cloud private path",
       "cause": "IPsec tunnel down — cloud private path",
       "meaning": "The IPsec tunnel's IKE/DPD keepalives failed, so every application behind the tunnel lost its private path.",
-      "statement": "The fault condition is confirmed. The underlying root cause remains under investigation."
+      "statement": "Root cause has not been identified — possibly because of the IPsec tunnel's IKE/DPD keepalives failed, so every application behind the tunnel lost its private path (unconfirmed best hypothesis).",
+      "would_confirm": [
+        "Obtain an independent observation of the same fault from a second evidence class (routing/link state, traffic flow, device health, or an active check from an independent vantage)."
+      ]
     },
     "how_we_know": [
       {
@@ -988,7 +992,7 @@
     ],
     "how_to_read": [
       "Read sections 1 and 2 first: is this mine, and who is hurting?",
-      "Take section 4's phrase literally. \"Confirmed cause\" means two independent sources measured the same fault. \"Possibly because of X\" means work the \"What would confirm it\" list before escalating.",
+      "Take section 4's phrase literally. \"Confirmed fault — cause not determined.\" means two independent sources measured the same fault; why it happened is not yet known. \"Possibly because of X\" is an unconfirmed explanation: work the \"What would confirm it\" list before escalating.",
       "Section 5 names the sources. Several observations that all came through one controller count as one witness.",
       "On the path, red is a measured break and dotted is inferred.",
       "Section 7 is background and may be unrelated: do not file it as the cause.",

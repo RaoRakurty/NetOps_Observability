@@ -283,7 +283,7 @@
     "severity_incident_basis": "WARN — synthetic check failures; single uncorroborated evidence stream (severity capped).",
     "monitoring": "not_started",
     "confidence": "Low",
-    "confidence_basis": "evidence rests on One evidence class from one observer"
+    "confidence_basis": "evidence rests on one evidence class from one observer"
   },
   "claims": {
     "version": "claims/1",
@@ -995,7 +995,7 @@
     ],
     "how_to_read": [
       "Read sections 1 and 2 first: is this mine, and who is hurting?",
-      "Take section 4's phrase literally. \"Confirmed cause\" means two independent sources measured the same fault. \"Possibly because of X\" means work the \"What would confirm it\" list before escalating.",
+      "Take section 4's phrase literally. \"Confirmed fault — cause not determined.\" means two independent sources measured the same fault; why it happened is not yet known. \"Possibly because of X\" is an unconfirmed explanation: work the \"What would confirm it\" list before escalating.",
       "Section 5 names the sources. Several observations that all came through one controller count as one witness.",
       "On the path, red is a measured break and dotted is inferred.",
       "Section 7 is background and may be unrelated: do not file it as the cause.",

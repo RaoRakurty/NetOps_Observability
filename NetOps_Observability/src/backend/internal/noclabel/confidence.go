@@ -4,9 +4,13 @@
 package noclabel
 
 // confidence.go — the four fixed confidence phrases (owner decision D4,
-// 2026-11-11) and the context-story test (decision D1). This is THE Go
-// definition: the RCA view's server report, the PDF and Iris all read it, and
-// the frontend mirror is rcaPhrases.ts. When one side changes, change the other.
+// 2026-11-11) and the context-story test (decision D1).
+//
+// SUPERSEDED for the RCA report and PDF by the claim model (governance policy
+// 2, C2-1, 2026-12-21): those read internal/rca Claims.Headline, where a
+// confirmed tier is a confirmed FAULT, never a confirmed cause. Iris still
+// reads LevelFor here until C4 moves it; the frontend mirror is rcaPhrases.ts
+// until C3.
 //
 // Strongest first:
 //

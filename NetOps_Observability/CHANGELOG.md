@@ -174,6 +174,23 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
   The docs portal builds, and npm audit reports no high or critical finding.
   Build-time only; nothing ships in the product image.
 
+- fix(rca): a confirmed fault is never worded as a confirmed cause
+  (governance policy 2, C2-1).
+  - **Before:** the RCA report's cause phrase came from the engine tier, and a
+    confirmed tier read "Confirmed cause". That tier means two independent
+    sources saw the same FAULT, not why it happened. A confirmed tier with no
+    recorded pair (P-D96E4C) was also worded "confirmed by independent
+    evidence", "localized" and "High".
+  - **Now:** the phrase is the claim model's headline: "Confirmed fault —
+    cause not determined.", with any possible cause on an "(unconfirmed)" line.
+  - Every sentence reads the claims. A confirmed tier without its pair is
+    worded as suspected, and "localized" appears only when the Localization
+    claim holds.
+  - Decisions (escalation, ticketing, ownership, report type) are unchanged.
+  - `ReportPolicyVersion` → `rca-policy-2026.12.21-claims`.
+  - The five owner-reviewed snapshots are updated (P-D96E4C is the only change
+    of meaning).
+
 - fix(alertwebhook): a vmalert resolve is delivered only on a validated
   recovery (governance policy 1, P1-5 PR 6). vmalert reports "resolved" as
   soon as a rule stops matching, which also happens when its series stop.
