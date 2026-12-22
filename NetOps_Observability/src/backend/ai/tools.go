@@ -79,6 +79,10 @@ type Problem struct {
 	// Background: background stories on the device (owner D1), in NOC words —
 	// narrated as background, never as the cause.
 	Background []string
+	// Claims is the case's canonical claim set (RCA claims C4-4a), from the
+	// same object row. Verdict stays the engine's tier (routing, policy); what
+	// Iris may say about the fault and its cause comes from Claims.
+	Claims CaseClaims
 }
 
 // Display returns the operator-facing problem handle for NARRATIVE text — the

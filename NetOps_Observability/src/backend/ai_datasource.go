@@ -15,6 +15,7 @@ import (
 	"netops/backend/internal/chschema"
 	"netops/backend/internal/credscrub"
 	"netops/backend/internal/irisreplay"
+	"netops/backend/internal/rca"
 )
 
 // ai_datasource.go — the server-side implementation of ai.DataSource. It is the
@@ -74,7 +75,7 @@ func (d aiDataSource) GetProblem(ctx context.Context, _ ai.Principal, id string)
 	}
 	sql := `
 SELECT toString(o.correlation_id) AS correlation_id, tenant_id,
-       top_hypothesis, top_confidence, verdict_tier,
+       top_hypothesis, top_confidence, verdict_tier, state,
        evidence_missing, affected, hypotheses,
        signal_count, node_count,
        ` + chschema.ISO("created_at") + ` AS created_at
@@ -116,6 +117,10 @@ SELECT toString(o.correlation_id) AS correlation_id, tenant_id,
 		pr.Verdict = h.Tier
 		pr.Title = noclabel.ProblemTitle(h.ID, id)
 	}
+	// RCA claims C4-4a: the canonical claims of this very row — the same rule
+	// the correlation list and the RCA report apply (background stories are
+	// already left out by the claim model).
+	pr.Claims = aiCaseClaimsOf(rca.ClaimsFromMeta(r))
 	return pr, nil
 }
 

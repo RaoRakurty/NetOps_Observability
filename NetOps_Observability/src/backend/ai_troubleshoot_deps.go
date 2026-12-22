@@ -3537,6 +3537,21 @@ func (s *server) aiRCAResult(r *http.Request, claims jwtClaims) func(context.Con
 	}
 }
 
+// aiCaseClaimsOf converts the claim model's claim set (internal/rca) into the
+// verdict half Iris reads (RCA claims C4-4a). Texts are normalized here; the
+// reader (ai.ValidCaseClaims) still validates every state, so a set this
+// cannot express is dropped there, never partly trusted.
+func aiCaseClaimsOf(c rca.Claims) ai.CaseClaims {
+	n := ai.NormalizeCaseClaimText
+	return ai.CaseClaims{
+		Version: c.Version, Fault: c.Fault.State, Localization: c.Localization.State,
+		Mechanism: c.Mechanism.State, RootCause: c.RootCause.State,
+		FaultBasis: n(c.Fault.Basis), CauseBasis: n(c.RootCause.Basis),
+		HeadlineKey: c.Headline.Key, Headline: n(c.Headline.Phrase),
+		Cause: n(c.Headline.Cause), Secondary: n(c.Headline.Secondary),
+	}
+}
+
 // projectRCAReport is a pure projection — every value is the engine's, only
 // bounded. Nothing is recomputed.
 func projectRCAReport(rep rca.Report) ai.RCAResult {
@@ -3607,6 +3622,7 @@ func projectRCAReport(rep rca.Report) ai.RCAResult {
 		})
 	}
 	out.Verdict, out.RootCauseState = rep.States.Analysis, rep.States.RootCauseState
+	out.Claims = aiCaseClaimsOf(rep.Claims)
 	// Owner D1: background on the device rides separately, never as a hypothesis.
 	for i, b := range rep.Background {
 		if i == ai.MaxRCAHypotheses {
