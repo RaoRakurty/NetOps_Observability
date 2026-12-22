@@ -406,6 +406,9 @@ func validateRcaReport(rep *Report, now time.Time) rcaReportQuality {
 			"synthetic impact none_detected while the active-check lane is not impact-eligible")
 	}
 
+	// ---- governance policies 2+4: no sentence says more than the claims ----
+	validateClaims(rep, errf, warnf)
+
 	q.Passed = len(q.Errors) == 0
 	return q
 }
@@ -495,6 +498,10 @@ func applyReportQualityGate(rep *Report, now time.Time) {
 	rep.Quality = validateRcaReport(rep, now)
 	if !rep.Quality.Passed {
 		rep.ReportType = "Draft Incident Assessment — Consistency Review"
+		if rep.Validation {
+			// A validation artifact keeps its class even as a draft.
+			rep.ReportType = "Draft Validation Assessment — Consistency Review — Nonproduction"
+		}
 		if rep.Subtitle != "" {
 			rep.Subtitle += " · "
 		}

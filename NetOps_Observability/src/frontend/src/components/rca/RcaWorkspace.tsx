@@ -298,6 +298,7 @@ export default function RcaWorkspace({
               {data.confidence.phrase}
               {data.confidence.cause && (data.confidence.level === "confirmed" || data.confidence.level === "likely") ? `: ${data.confidence.cause}` : ""}
             </div>
+            {data.confidence.secondary && <div className="rw-phrase-secondary" data-testid="rca-phrase-secondary">{data.confidence.secondary}</div>}
             <div className="rw-why">
               {data.why.filter((w) => w.label !== WOULD_CONFIRM_LABEL).map((w, i) => (
                 <div key={i}><span className={`label ${w.tone}`}>{w.label}:</span> {w.text}</div>

@@ -174,6 +174,55 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
   The docs portal builds, and npm audit reports no high or critical finding.
   Build-time only; nothing ships in the product image.
 
+- feat(rca): the RCA page reads the server's claims (governance policy 2,
+  C3).
+  - The headline phrase, its level and the "(unconfirmed)" secondary line are
+    the report's own, so the page and the PDF say the same thing.
+  - "Confirmed" on the page is the Fault claim, the recorded independent pair,
+    not the page's count of evidence streams.
+  - Without claims the page says at most "Confirmed fault — cause not
+    determined.".
+  - The reading guide no longer defines "Confirmed cause" as two sources.
+  - Parity tests read the Go source.
+
+- feat(rca): the report gate checks the report's wording against its claims
+  (governance policies 2+4, C2-2). Any of these holds the report at draft:
+  - the headline is not the claims' own;
+  - cause, localization or independence wording goes beyond its claim;
+  - a closed case without recovery evidence is worded as recovered.
+
+  Hedged or negated sentences, impact sentences and partial recovery counts
+  are exempt. A confirmed tier recorded without its pair and coverage is a P2
+  warning. A validation report held at draft keeps its validation class. Four
+  older gate codes gain the tests that name them.
+
+- fix(rca): a confirmed fault is never worded as a confirmed cause
+  (governance policy 2, C2-1).
+  - **Before:** the RCA report's cause phrase came from the engine tier, and a
+    confirmed tier read "Confirmed cause". That tier means two independent
+    sources saw the same FAULT, not why it happened. A confirmed tier with no
+    recorded pair (P-D96E4C) was also worded "confirmed by independent
+    evidence", "localized" and "High".
+  - **Now:** the phrase is the claim model's headline: "Confirmed fault —
+    cause not determined.", with any possible cause on an "(unconfirmed)" line.
+  - Every sentence reads the claims. A confirmed tier without its pair is
+    worded as suspected, and "localized" appears only when the Localization
+    claim holds.
+  - Decisions (escalation, ticketing, ownership, report type) are unchanged.
+  - `ReportPolicyVersion` → `rca-policy-2026.12.21-claims`.
+  - The five owner-reviewed snapshots are updated (P-D96E4C is the only change
+    of meaning).
+
+- fix(ui): the problem panel's Identity card is now a NOC "Reference" card.
+  It shows the P-XXXXXX Problem ID (search and Iris resolve it; the copy
+  button copies it), the matched fault pattern in words ("None…" instead of
+  "undetermined"), and the version as the analysis revision. A separate "For
+  Correlix support" card holds the full ID, the engine version (build hash as
+  secondary text), the catalogue and the topology snapshot.
+  - The incident panel shows the INC-XXXXXX handle.
+  - CopyButton mounts its hidden select-fallback text only when the clipboard
+    API is missing, so select-and-paste no longer duplicates the value.
+
 - fix(alertwebhook): a vmalert resolve is delivered only on a validated
   recovery (governance policy 1, P1-5 PR 6). vmalert reports "resolved" as
   soon as a rule stops matching, which also happens when its series stop.

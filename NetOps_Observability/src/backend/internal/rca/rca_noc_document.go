@@ -608,8 +608,10 @@ type rcaWhenSection struct {
 }
 
 type rcaCauseSection struct {
-	Level          string   `json:"level"`  // confirmed | likely | suspected | undetermined
-	Phrase         string   `json:"phrase"` // one of the four fixed phrases
+	Level  string `json:"level"`  // confirmed | likely | confirmed_fault | suspected | undetermined
+	Phrase string `json:"phrase"` // Claims.Headline.Phrase
+	// Secondary is the unconfirmed-cause line under a confirmed fault.
+	Secondary      string   `json:"secondary,omitempty"`
 	Cause          string   `json:"cause,omitempty"`
 	Meaning        string   `json:"meaning,omitempty"`
 	Statement      string   `json:"statement"`
@@ -677,7 +679,7 @@ var RcaSectionNames = []string{
 // RcaHowToRead — the one-page reading guide (UI help panel + PDF last page).
 var RcaHowToRead = []string{
 	"Read sections 1 and 2 first: is this mine, and who is hurting?",
-	"Take section 4's phrase literally. \"Confirmed cause\" means two independent sources measured the same fault. \"Possibly because of X\" means work the \"What would confirm it\" list before escalating.",
+	"Take section 4's phrase literally. \"Confirmed fault — cause not determined.\" means two independent sources measured the same fault; why it happened is not yet known. \"Possibly because of X\" is an unconfirmed explanation: work the \"What would confirm it\" list before escalating.",
 	"Section 5 names the sources. Several observations that all came through one controller count as one witness.",
 	"On the path, red is a measured break and dotted is inferred.",
 	"Section 7 is background and may be unrelated: do not file it as the cause.",
@@ -776,25 +778,23 @@ func buildNocDocument(in rcaDocInput) NocDocument {
 		d.When.RecoveredAt = rep.Times.RecoveredAt
 	}
 
-	// 4 · Cause and how sure we are — one of the four phrases.
-	level := noclabel.LevelForAnalysis(rep.States.Analysis)
-	if in.Headline == nil {
-		level = noclabel.LevelUndetermined
-	}
-	cause := rcaMidSentence(symptom)
-	if in.Headline != nil {
-		cause = rcaMidSentence(rcaHeadlineTitle(in.Headline))
-	}
+	// 4 · Cause and how sure we are — the claims' headline (governance policy
+	// 2, C2): a confirmed FAULT reads "Confirmed fault — cause not determined."
+	// with any possible cause on its own unconfirmed line; "Confirmed cause"
+	// and "Likely cause" only when the RootCause claim says so.
+	hl := rep.Claims.Headline
+	level := documentLevel(hl)
 	d.Cause = rcaCauseSection{
-		Level:     string(level),
-		Phrase:    noclabel.PhraseFor(level, cause),
+		Level:     level,
+		Phrase:    hl.Phrase,
+		Secondary: hl.Secondary,
 		Statement: rep.RootCause.Statement,
 	}
-	if in.Headline != nil && level != noclabel.LevelUndetermined {
-		d.Cause.Cause = rcaHeadlineTitle(in.Headline)
+	if hl.Cause != "" && in.Headline != nil {
+		d.Cause.Cause = hl.Cause
 		d.Cause.Meaning = in.Headline.Problem
 	}
-	if level != noclabel.LevelConfirmed {
+	if level != "confirmed" {
 		if in.Required != "" {
 			d.Cause.WouldConfirm = append(d.Cause.WouldConfirm, in.Required)
 		}
@@ -920,8 +920,10 @@ func rcaIncidentWords(incident string) string {
 		return "Still active"
 	case "recovering":
 		return "Recovering — recovery seen, still being watched"
-	case "recovered", "closed":
+	case "recovered":
 		return "Recovered"
+	case "closed":
+		return "Closed"
 	case "no_longer_observed":
 		return "No longer observed — no recovery evidence was captured"
 	case "merged", "superseded":

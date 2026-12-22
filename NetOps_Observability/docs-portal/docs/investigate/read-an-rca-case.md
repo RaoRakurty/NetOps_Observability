@@ -93,6 +93,27 @@ line.
 
 ### Step 3 - Why Correlix believes it
 
+Section 4 of the report, **Cause and how sure we are**, gives one phrase. The
+RCA page shows the same phrase as the PDF report, in the first header pill:
+
+| Phrase | Meaning |
+|---|---|
+| **Confirmed fault — cause not determined.** | Two independent sources measured the same fault. Why it happened is not yet known; a possible explanation is shown under it, marked *(unconfirmed)*. |
+| **Possibly because of X** | The evidence points to X, but has not been confirmed by two independent sources. |
+| **Cause not determined** | No explanation has supporting evidence yet. |
+
+"Confirmed cause" and "Likely cause" appear only when evidence of the cause
+itself was collected; Correlix does not collect it yet, so you will not see
+them today. A case the engine marked confirmed without recording its two
+independent sources is worded as suspected, and the report's Analysis row
+says so.
+
+Before a report is shown, Correlix checks that no sentence in it says more than
+its claims, for example "localized to" on a case that is not localized. A
+report that fails the check is titled **Draft Incident Assessment —
+Consistency Review**, and its subtitle counts the errors. The report's quality
+record lists each one.
+
 The evidence summary under the header states the verdict reason in words. A
 confirmed case names the number of independent sources that cross-checked it. A
 single-source case names that source and states that a second independent source

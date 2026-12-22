@@ -138,6 +138,9 @@ type Report struct {
 	// Quality: the StateConsistencyValidator's record for this document. Errors
 	// downgrade the report type — a contradictory document never ships as final.
 	Quality rcaReportQuality `json:"quality"`
+	// verdictCoverage: what the headline verdict recorded with its tier, for
+	// the claim gate (rca_claims_gate.go). Not serialized.
+	verdictCoverage rcaVerdictCoverage
 	// Merge: present ONLY when this is a merged/superseded source case. It carries
 	// the surviving incident id, the transferred side-effect responsibilities and
 	// the authoritative-state record (P1 merged-incident lifecycle).
@@ -1245,6 +1248,11 @@ func BuildReport(in ReportInput) Report {
 			analysis = "inconclusive"
 		}
 	}
+	// The verdict claims (governance policy 2, C2): every SENTENCE below is
+	// worded from them, not from the tier. States.Analysis stays the engine's
+	// record; `wording` is what the report may say about it.
+	verdictC := verdictClaims(hb, verdict)
+	wording := wordingAnalysis(analysis, verdictC)
 
 	// Coverage sufficiency (P1.6, Phase D): "no anomaly detected" is a claim about
 	// the whole window — valid ONLY when the lane's CoverageAssessment is
@@ -1388,7 +1396,7 @@ func BuildReport(in ReportInput) Report {
 		}
 	}
 	// Incident-severity basis (P1): policy inputs, never "peak of the evidence".
-	sevIncidentBasis := rcaSeverityIncidentBasis(sevIncident, validation, impactSyn, impactRU, analysis, len(anomObservers), anomLanes, ra)
+	sevIncidentBasis := rcaSeverityIncidentBasis(sevIncident, validation, impactSyn, impactRU, wording, len(anomObservers), anomLanes, ra)
 
 	// ---- scope + issue context (the single resolver) ----------------------------
 	// The IssueContextResolver consolidates what used to be distributed across
@@ -1523,14 +1531,14 @@ func BuildReport(in ReportInput) Report {
 		v := hb.Ranking.Hypotheses[0].Verdict
 		nMod, nObs := len(v.ModalityCoverage), len(v.ObserverCoverage)
 		switch {
-		case analysis == "confirmed":
+		case wording == "confirmed":
 			confidence = "High"
 			basis = fmt.Sprintf("independent confirmation across %d evidence classes and %d observers", nMod, nObs)
 		case nMod >= 2 && nObs >= 2:
 			confidence = "Medium"
 			basis = fmt.Sprintf("%d evidence classes from %d observers align, but no fully independent confirming pair", nMod, nObs)
 		default:
-			basis = fmt.Sprintf("evidence rests on %s from %s", CountNoun(max(nMod, 1), "evidence class"), strings.ToLower(CountNoun(max(nObs, 1), "observer")))
+			basis = fmt.Sprintf("evidence rests on %s from %s", strings.ToLower(CountNoun(max(nMod, 1), "evidence class")), strings.ToLower(CountNoun(max(nObs, 1), "observer")))
 		}
 	}
 
@@ -1670,13 +1678,6 @@ func BuildReport(in ReportInput) Report {
 			"Root cause has not been identified — possibly because of %s (unconfirmed best hypothesis).",
 			rcaMidSentence(strings.TrimRight(root.PossibleCause, ".")))
 	}
-	switch {
-	case analysis == "confirmed" && loc.Localized:
-		root.Statement = fmt.Sprintf("The fault condition is confirmed and localized to %s. The underlying root cause — the causal mechanism and originating object — remains under investigation.", loc.Object)
-	case analysis == "confirmed":
-		root.Statement = "The fault condition is confirmed. The underlying root cause remains under investigation."
-	}
-
 	// ---- ownership ---------------------------------------------------------------------------
 	// Root-cause state may reach "confirmed" ONLY via an identified mechanism +
 	// causal object (root.Identified). Fault-domain confirmation, seam
@@ -1689,15 +1690,30 @@ func BuildReport(in ReportInput) Report {
 	}
 	// The canonical claims: the same verdict rule ClaimsFromMeta applies to
 	// the object row, completed with this report's evidence.
-	claims := verdictClaims(hb, verdict)
+	claims := verdictC
 	claims.Case = caseClaim(state)
 	claims.Observation = observationClaim(claims.Case.State)
 	claims = finishClaims(claims, claimInputs{loc: loc, rootIdentified: rootState == "confirmed",
 		topIsSymptom: topIsSymptom, ra: ra, recoveryState: recoveryState})
+	// The root statement says "localized" only when the Localization claim does.
+	localized := claims.Localization.State == LocalizationLocalized
+	switch {
+	case wording == "confirmed" && localized:
+		root.Statement = fmt.Sprintf("The fault condition is confirmed and localized to %s. The underlying root cause — the causal mechanism and originating object — remains under investigation.", loc.Object)
+	case wording == "confirmed":
+		root.Statement = "The fault condition is confirmed. The underlying root cause remains under investigation."
+	}
+	// Ownership is a decision (who is paged): it stays on the tier and the
+	// fault localization, as the escalation logic does.
 	ownership := buildOwnership(analysis, loc.Localized, ictx.ServiceClassification, hb, sigSummary, kindCounts)
 
 	// ---- decision (policy-driven) ---------------------------------------------------------------
 	decision := buildDecision(analysis, incident, recoveryState, impact, monitoring, FmtUTC(in.Now), in.Policy, in.PolicyConfigured, monitorWindow, !pair.Refutes(), serviceNotVerifiedText(ra))
+	if analysis == "confirmed" && wording != "confirmed" && incident == "active" {
+		// The decision stays the tier's; its reason may not claim a pair that
+		// was never recorded.
+		decision.Reason = "The case is marked confirmed, but no independent confirming pair was recorded with it; " + rcaImpactClause(impact) + " Restoration workflow should begin."
+	}
 	decision.TicketRecommended = ticketRecommended
 	decision.TicketRecommendReason = ticketRecReason
 	if isMerged {
@@ -1727,9 +1743,9 @@ func BuildReport(in ReportInput) Report {
 		// production postmortem — the TITLE carries the class, not just a pill.
 		title = "Validation scenario — " + title
 	}
-	whySusp, whyNot, required := buildWhyWording(analysis, hb, sigSummary, laneAnomalous, anomalous)
+	whySusp, whyNot, required := buildWhyWording(wording, hb, sigSummary, laneAnomalous, anomalous)
 
-	mgmt, mgmtTrimmed := buildManagementSummary(problemNoun, scope, times, incident, analysis, impact, impactSyn, impactRU, monitoring, decision, sigSummary, monitorWindow, ra, merge)
+	mgmt, mgmtTrimmed := buildManagementSummary(problemNoun, scope, times, incident, wording, localized, impact, impactSyn, impactRU, monitoring, decision, sigSummary, monitorWindow, ra, merge)
 
 	// ---- actions (contextual planner, P1.13) --------------------------------------------------------
 	actions := planActions(rcaActionInput{
@@ -1741,7 +1757,15 @@ func BuildReport(in ReportInput) Report {
 	})
 
 	// ---- NOC quick-read -------------------------------------------------------------------------------
-	noc := buildNocQuickRead(incident, recoveryState, analysis, impact, impactSyn, impactRU, ticketState, monitoring, times, scope, sigSummary, coverage, ownership, actions, ra, merge)
+	noc := buildNocQuickRead(incident, recoveryState, wording, impact, impactSyn, impactRU, ticketState, monitoring, times, scope, sigSummary, coverage, ownership, actions, ra, merge)
+	if wording != analysis {
+		// Say why the worded analysis differs from the stored tier.
+		for i := range noc {
+			if noc[i].K == "Analysis" {
+				noc[i].V = wording + " (marked " + analysis + ", but no independent confirming pair was recorded)"
+			}
+		}
+	}
 
 	rep := Report{
 		Claims:        claims,
@@ -1767,13 +1791,13 @@ func BuildReport(in ReportInput) Report {
 			SeverityBasis: sevBasis, SeverityIncidentBasis: sevIncidentBasis, Monitoring: monitoring, MonitoringBasis: monitoringBasis,
 			Confidence: confidence, ConfidenceBasis: basis,
 		},
-		AtAGlance:         buildAtAGlance(loc, scope, hyps, ownership, root, analysis),
+		AtAGlance:         buildAtAGlance(loc, scope, hyps, ownership, root, wording),
 		Times:             times,
 		Scope:             scope,
 		IssueContext:      ictx,
 		Summary:           rcaReportSummaries{Management: mgmt, Noc: noc, WhySuspected: whySusp, WhyNotConfirmed: whyNot, RequiredConfirm: required},
 		Signals:           sigSummary,
-		Evidence:          buildEvidenceSummary(anomalous, laneAnomalous, accountingView, analysis, sigSummary, firstObs, lastObs, in.Now),
+		Evidence:          buildEvidenceSummary(anomalous, laneAnomalous, accountingView, wording, sigSummary, firstObs, lastObs, in.Now),
 		Accounting:        accountingView,
 		Coverage:          coverage,
 		CloudChanges:      changes,
@@ -1827,6 +1851,11 @@ func BuildReport(in ReportInput) Report {
 
 	// ---- the NOC document (owner D1/D3/D4, 2026-11-11) --------------------------
 	rep.ConfirmingPair = pair
+	if len(hb.Ranking.Hypotheses) > 0 {
+		v := hb.Ranking.Hypotheses[0].Verdict
+		rep.verdictCoverage = rcaVerdictCoverage{Modalities: len(distinctNonEmpty(v.ModalityCoverage)),
+			Observers: len(distinctNonEmpty(v.ObserverCoverage)), Pair: len(distinctNonEmpty(v.IndependentPair))}
+	}
 	rep.Background = buildBackground(ctxStories, in.Signals, changes)
 	headline := firstLiveCauseHypothesis(hyps)
 	rep.Eligibility = rcaDocEligibility{

@@ -12,10 +12,24 @@
 // The level comes from the engine's verdict tier and confidence_label, never
 // from the ranking number (a heuristic rank, not a probability).
 
-export type ConfidenceLevel = "confirmed" | "likely" | "suspected" | "undetermined";
+export type ConfidenceLevel = "confirmed" | "likely" | "confirmed_fault" | "suspected" | "undetermined";
+
+// The server claim model's headline keys (rca_claims.go Headline*, governance
+// policy 2). The page reads the server's headline when the report carries one
+// (C3); its own rule below is only the fallback for a report without claims.
+export const HEADLINE_LEVEL: Readonly<Record<string, ConfidenceLevel>> = {
+  confirmed_cause: "confirmed",
+  likely_cause: "likely",
+  confirmed_fault: "confirmed_fault",
+  possible_cause: "suspected",
+  not_determined: "undetermined",
+};
 
 export const PHRASE_CONFIRMED = "Confirmed cause";
 export const PHRASE_LIKELY = "Likely cause";
+// A confirmed FAULT whose cause is not determined (governance policy 2; the Go
+// rca.PhraseConfirmedFault, byte-identical).
+export const PHRASE_CONFIRMED_FAULT = "Confirmed fault — cause not determined.";
 export const PHRASE_POSSIBLY = "Possibly because of";
 export const PHRASE_NOT_DETERMINED = "Cause not determined";
 
@@ -48,6 +62,7 @@ export function phraseFor(level: ConfidenceLevel, cause?: string): string {
   switch (level) {
     case "confirmed": return PHRASE_CONFIRMED;
     case "likely": return PHRASE_LIKELY;
+    case "confirmed_fault": return PHRASE_CONFIRMED_FAULT;
     case "suspected": return c ? `${PHRASE_POSSIBLY} ${midSentence(c)}` : PHRASE_NOT_DETERMINED;
     default: return PHRASE_NOT_DETERMINED;
   }
@@ -90,7 +105,7 @@ export const WOULD_CONFIRM_LABEL = "What would confirm it";
 /** The one-page "How to read this RCA" guide (UI help panel + PDF last page). */
 export const HOW_TO_READ: readonly string[] = [
   "Read sections 1 and 2 first: is this mine, and who is hurting?",
-  "Take section 4's phrase literally. \"Confirmed cause\" means two independent sources measured the same fault. \"Possibly because of X\" means work the \"What would confirm it\" list before escalating.",
+  "Take section 4's phrase literally. \"Confirmed fault — cause not determined.\" means two independent sources measured the same fault; why it happened is not yet known. \"Possibly because of X\" is an unconfirmed explanation: work the \"What would confirm it\" list before escalating.",
   "Section 5 names the sources. Several observations that all came through one controller count as one witness.",
   "On the path, red is a measured break and dotted is inferred.",
   "Section 7 is background and may be unrelated: do not file it as the cause.",

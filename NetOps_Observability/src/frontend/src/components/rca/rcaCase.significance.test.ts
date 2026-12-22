@@ -206,7 +206,9 @@ describe("significance PR 2 · titles and lane words come from the evidence kind
       ],
     });
     const c = buildRcaCase(tl, corrObject({ verdict_tier: "confirmed", signal_count: 2 }), {}, "netops", []);
-    expect(c.confidence.level).toBe("confirmed");
+    // Two streams confirm the FAULT; without the server's claims the page never
+    // says more (governance policy 2, C3).
+    expect(c.confidence.level).toBe("confirmed_fault");
   });
 });
 

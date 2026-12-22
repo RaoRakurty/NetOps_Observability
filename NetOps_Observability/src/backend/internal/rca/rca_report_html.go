@@ -440,6 +440,8 @@ const rcaReportTmplSrc = `<!doctype html><html><head><meta charset="utf-8">
   .phrase.confirmed { border-color:#bfeccf; background:#f2fbf6; color:#0f7a3d; }
   .phrase.likely, .phrase.suspected { border-color:#ffd3a9; background:#fff7ed; color:#9a3412; }
   .phrase.undetermined { color:#334155; }
+  .phrase.confirmed_fault { border-color:#bfdbfe; background:#eff6ff; color:#1d4ed8; }
+  .secondary { color:#9a3412; font-weight:600; margin:0 0 8px; }
   .caution { color:#9a3412; font-weight:600; }
   .stat { font-size:12.5px; font-weight:700; color:#475569; text-transform:uppercase; letter-spacing:.5px; }
   /* Section 7 is BACKGROUND: a dashed, neutral band — never red, never a break. */
@@ -464,7 +466,7 @@ const rcaReportTmplSrc = `<!doctype html><html><head><meta charset="utf-8">
   <span class="pill {{stateTone "recovery" .States.Recovery}}">Recovery: {{title (humanState .States.Recovery)}}</span>
   <span class="pill {{stateTone "analysis" .States.FaultDomain}}">Fault domain: {{title (humanState .States.FaultDomain)}}</span>
   <span class="pill {{stateTone "analysis" .States.RootCauseState}}">Root cause: {{title (humanState .States.RootCauseState)}}</span>
-  <span class="pill {{if eq .Document.Cause.Level "confirmed"}}green{{else if eq .Document.Cause.Level "undetermined"}}gray{{else}}amber{{end}}">{{.Document.Cause.Phrase}}</span>
+  <span class="pill {{if eq .Document.Cause.Level "confirmed"}}green{{else if eq .Document.Cause.Level "confirmed_fault"}}blue{{else if eq .Document.Cause.Level "undetermined"}}gray{{else}}amber{{end}}">{{.Document.Cause.Phrase}}</span>
   <span class="pill {{stateTone "impact" .States.Impact}}">Impact: {{title .States.Impact}}</span>
   <span class="pill {{stateTone "ticket" .States.Ticket}}">Ticket: {{title .States.Ticket}}</span>
   <span class="pill {{stateTone "severity" .States.SeverityIncident}}">Severity: {{upper (humanState .States.SeverityIncident)}}</span>
@@ -499,7 +501,7 @@ const rcaReportTmplSrc = `<!doctype html><html><head><meta charset="utf-8">
   <h2>Incident at a glance</h2>
   <div class="kv">
     <span class="k">Where it happened</span><span class="v">{{.AtAGlance.Where}}</span>
-    <span class="k">Cause</span><span class="v">{{.Document.Cause.Phrase}}{{if .Document.Cause.Cause}}{{if ne .Document.Cause.Level "suspected"}}: {{.Document.Cause.Cause}}{{end}}{{end}}</span>
+    <span class="k">Cause</span><span class="v">{{.Document.Cause.Phrase}}{{if .Document.Cause.Cause}}{{if or (eq .Document.Cause.Level "confirmed") (eq .Document.Cause.Level "likely")}}: {{.Document.Cause.Cause}}{{end}}{{end}}{{if .Document.Cause.Secondary}}<br>{{.Document.Cause.Secondary}}{{end}}</span>
     <span class="k">{{.AtAGlance.OwnersLabel}}</span><span class="v">{{range $i, $o := .AtAGlance.Owners}}{{if $i}} · {{end}}{{$o}}{{end}}</span>
   </div>
   <h2>Management summary</h2>
@@ -545,7 +547,8 @@ const rcaReportTmplSrc = `<!doctype html><html><head><meta charset="utf-8">
 <!-- ============================ 4 · CAUSE AND HOW SURE WE ARE ============================ -->
 <div class="pmh">4 · Cause and how sure we are</div>
 <section>
-  <div class="phrase {{.Document.Cause.Level}}">{{.Document.Cause.Phrase}}{{if .Document.Cause.Cause}}{{if ne .Document.Cause.Level "suspected"}}: {{.Document.Cause.Cause}}{{end}}{{end}}</div>
+  <div class="phrase {{.Document.Cause.Level}}">{{.Document.Cause.Phrase}}{{if .Document.Cause.Cause}}{{if or (eq .Document.Cause.Level "confirmed") (eq .Document.Cause.Level "likely")}}: {{.Document.Cause.Cause}}{{end}}{{end}}</div>
+  {{if .Document.Cause.Secondary}}<p class="secondary">{{.Document.Cause.Secondary}}</p>{{end}}
   <p>{{.Document.Cause.Statement}}</p>
   {{if .Document.Cause.ConfirmingPair}}<p><b>Confirming sources:</b> {{.Document.Cause.ConfirmingPair}}</p>{{end}}
   {{if not .RootCause.Identified}}{{if .RootCause.PossibleCause}}

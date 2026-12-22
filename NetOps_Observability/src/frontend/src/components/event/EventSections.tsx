@@ -7,7 +7,7 @@
 // place: the root carries `evd-tone-<severity>`, which sets --tone/--tone-bg/
 // --tone-solid/--tone-on from the --sev-* tokens, and every tinted part reads those.
 
-import { KeyboardEvent, ReactNode, useId, useMemo, useRef, useState } from "react";
+import { KeyboardEvent, ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   AuditData, BgpData, DASH, EvIconName, EventChip, EventView, FlowData, GenericData, InterfaceData, PrimaryVisual, Provenance, SyslogFaultData,
   TimelineEntry, Tone, TunnelData, UtilizationData, ViewRow, fmtPercent, fmtPercentShort, fmtUtc,
@@ -52,16 +52,28 @@ function Tip({ label, text }: { label: string; text: string }) {
 
 export function CopyButton({ text, label }: { text: string; label: string }) {
   const [state, setState] = useState("");
+  // The hidden copy of the text exists ONLY while the select-to-copy fallback
+  // needs it (no clipboard API). Mounted always, it was selected with the
+  // visible value, so a select-and-paste of the panel pasted the value twice.
+  const [fallback, setFallback] = useState(false);
   const ref = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (fallback && ref.current) void copyText(text, ref.current).then(setState);
+  }, [fallback, text]);
   return (
     <>
-      <span ref={ref} className="evd-sr">{text}</span>
+      {fallback && <span ref={ref} className="evd-sr">{text}</span>}
       <button
         type="button"
         className="evd-icon-btn evd-copy"
         aria-label={`Copy ${label}`}
         title={`Copy ${label}`}
-        onClick={async () => setState(await copyText(text, ref.current))}
+        onClick={async () => {
+          // ref.current is null until the fallback has mounted the hidden text.
+          const r = await copyText(text, ref.current);
+          if (r === "Copy failed" && !fallback) setFallback(true);
+          else setState(r);
+        }}
       >
         <EvIcon name="copy" size={15} />
       </button>

@@ -71,15 +71,61 @@ its evidence. `TestReportClaimsAgreeWithTheRow` holds them together.
 
 - **C1 (this change):** the model and `Report.Claims`, beside the existing
   `States`. No wording changes.
-- **C2:** every server wording (summary, at-a-glance, NOC document, HTML/PDF
-  pills, decision reason, How to read) reads the claims; `States.Analysis /
+- **C2-1 (2026-12-21):** the report's sentences come from the claims.
+  - The NOC document's cause phrase and its level are `Claims.Headline`
+    (`documentLevel`). A confirmed fault has its own level, `confirmed_fault`,
+    shown blue; its possible cause gets its own "(unconfirmed)" line.
+  - The summary, at-a-glance, evidence verdict reason, confidence, root
+    statement, why-wording, quick-read and severity basis read
+    `wordingAnalysis`. A confirmed tier without a recorded pair is worded as
+    suspected, and the quick-read says why.
+  - "Localized" is worded only from the Localization claim.
+  - Decisions stay on the tier and the fault localization: escalation, ticket
+    recommendation, ownership, report type, fault domain and mechanism state.
+  - `ReportPolicyVersion` is `rca-policy-2026.12.21-claims`, so every report
+    re-renders with a new hash.
+- **C2-2 (2026-12-21):** the report gate (`rca_claims_gate.go`) checks that
+  no sentence says more than the claims do.
+  - The rules read the narrative fields (title, summary, at-a-glance, root
+    statement, decision reason, verdict reason, confidence basis, the NOC
+    document's what-broke, status and cause), one sentence at a time.
+  - A hedged or negated sentence ("not localized", "no independent pair
+    confirms the fault yet", "would confirm it") is a statement of absence,
+    and is exempt.
+
+  | Rule | Kind | Fires when |
+  |---|---|---|
+  | `headline_not_from_claims` | P1 | The claims are missing, or the headline or the document's phrase differs from `headlineFor(claims)` |
+  | `cause_phrase_without_cause_claim` | P1 | "Confirmed cause" or "root cause has been identified" without a confirmed RootCause; "likely cause" below likely |
+  | `localized_wording_without_localization` | P1 | "localized to" or "has been localized" without a localized Localization claim |
+  | `independent_wording_without_pair` | P1 | "independent evidence/sources/confirmation", "independently confirmed" or "cross-checked by" without a confirmed Fault (impact sentences, which have their own evidence, are exempt) |
+  | `closed_worded_as_recovered` | P1 | A closed case without a recovered claim says "recovered" (a partial count such as "1 of 2 … recovered" is exempt) |
+  | `confirmed_verdict_without_recorded_coverage` | **P2 warning** | A confirmed tier whose verdict recorded fewer than a pair, 2 modalities or 2 observers |
+
+  - The P2 rule is a warning because C2-1 already words such a record as
+    suspected. It flags the engine record without holding the document
+    (P-D96E4C carries it).
+  - A validation report held at draft keeps its class: "Draft Validation
+    Assessment — Consistency Review — Nonproduction".
+- **Later:** States.Analysis / Mechanism / RootCauseState become projections of the claims; `States.Analysis /
   Mechanism / RootCauseState` become projections of them; new consistency
   rules (`headline_not_from_claims`, `cause_phrase_without_cause_claim`,
   `localized_wording_without_localization`, `independent_wording_without_pair`,
   `confirmed_verdict_without_recorded_coverage`, `closed_worded_as_recovered`).
   The owner-reviewed snapshots change and go to the owner as one batch.
-- **C3:** the RCA page reads `claims.headline`; the page's own
-  confirmed-by-stream-count rule is deleted.
+- **C3 (2026-12-22):** the RCA page reads the claims (`readCaseClaims` in
+  `rcaCase.ts`, via `caseExtrasFromReport`).
+  - The headline level, phrase and secondary line come from
+    `claims.headline`.
+  - The page's "confirmed" is the Fault claim; the owner line reads the
+    RootCause claim.
+  - A claim set with an unknown version, key or state is ignored as a whole.
+  - The page's stream-count rule stays only as the fallback for a report
+    without claims (an older server, or a failed report read). It then says at
+    most "Confirmed fault — cause not determined.", never a confirmed cause.
+  - `confirmed_fault` is a fifth page level (blue pill).
+  - Parity tests read the Go source: the phrase, the five headline keys, and
+    the reading guide line for line.
 - **C4:** the correlation list API, dashboard labels and Iris read the claims.
 - **C5:** ticket text from the claims.
 - **C6:** engine E8 cause/mechanism clauses (shadow).
