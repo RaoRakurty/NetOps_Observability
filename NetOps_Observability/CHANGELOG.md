@@ -167,6 +167,16 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### 2026-12
 
+- fix(ui): the problem panel's Identity card is now a NOC "Reference" card.
+  It shows the P-XXXXXX Problem ID (search and Iris resolve it; the copy
+  button copies it), the matched fault pattern in words ("None…" instead of
+  "undetermined"), and the version as the analysis revision. A separate "For
+  Correlix support" card holds the full ID, the engine version (build hash as
+  secondary text), the catalogue and the topology snapshot.
+  - The incident panel shows the INC-XXXXXX handle.
+  - CopyButton mounts its hidden select-fallback text only when the clipboard
+    API is missing, so select-and-paste no longer duplicates the value.
+
 - fix(alertwebhook): a vmalert resolve is delivered only on a validated
   recovery (governance policy 1, P1-5 PR 6). vmalert reports "resolved" as
   soon as a rule stops matching, which also happens when its series stop.

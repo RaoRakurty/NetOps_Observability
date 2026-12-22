@@ -185,7 +185,9 @@ export default function IncidentPanel({ incident, onChanged, onClose }: { incide
             <>
               <Card icon="fingerprint" title="Identity">
                 <KvList rows={[
-                  fact("event_id", "Incident ID", inc.id, { mono: true, copy: true }),
+                  // The handle Slack cards and the Incidents list show (INC-…); the
+                  // internal id stays available for support underneath.
+                  fact("event_id", "Incident ID", friendlyIncidentId(inc.id), { mono: true, copy: true, secondary: inc.id ? `Full reference ${inc.id}` : undefined }),
                   fact("rule", "Source", inc.source_id),
                   fact("sync", "Ticket sync", inc.external_system ? inc.sync_status : ""),
                   fact("synced", "Last synced", when(inc.last_synced_at)),
