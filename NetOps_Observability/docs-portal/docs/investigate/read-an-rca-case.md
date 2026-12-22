@@ -107,6 +107,12 @@ them today. A case the engine marked confirmed without recording its two
 independent sources is worded as suspected, and the report's Analysis row
 says so.
 
+Before a report is shown, Correlix checks that no sentence in it says more than
+its claims, for example "localized to" on a case that is not localized. A
+report that fails the check is titled **Draft Incident Assessment —
+Consistency Review**, and its subtitle counts the errors. The report's quality
+record lists each one.
+
 The evidence summary under the header states the verdict reason in words. A
 confirmed case names the number of independent sources that cross-checked it. A
 single-source case names that source and states that a second independent source

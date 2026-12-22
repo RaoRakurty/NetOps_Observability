@@ -174,6 +174,17 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
   The docs portal builds, and npm audit reports no high or critical finding.
   Build-time only; nothing ships in the product image.
 
+- feat(rca): the report gate checks the report's wording against its claims
+  (governance policies 2+4, C2-2). Any of these holds the report at draft:
+  - the headline is not the claims' own;
+  - cause, localization or independence wording goes beyond its claim;
+  - a closed case without recovery evidence is worded as recovered.
+
+  Hedged or negated sentences, impact sentences and partial recovery counts
+  are exempt. A confirmed tier recorded without its pair and coverage is a P2
+  warning. A validation report held at draft keeps its validation class. Four
+  older gate codes gain the tests that name them.
+
 - fix(rca): a confirmed fault is never worded as a confirmed cause
   (governance policy 2, C2-1).
   - **Before:** the RCA report's cause phrase came from the engine tier, and a

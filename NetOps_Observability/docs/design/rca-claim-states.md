@@ -84,7 +84,30 @@ its evidence. `TestReportClaimsAgreeWithTheRow` holds them together.
     recommendation, ownership, report type, fault domain and mechanism state.
   - `ReportPolicyVersion` is `rca-policy-2026.12.21-claims`, so every report
     re-renders with a new hash.
-- **C2-2 (next):** States.Analysis / Mechanism / RootCauseState become projections of the claims; `States.Analysis /
+- **C2-2 (2026-12-21):** the report gate (`rca_claims_gate.go`) checks that
+  no sentence says more than the claims do.
+  - The rules read the narrative fields (title, summary, at-a-glance, root
+    statement, decision reason, verdict reason, confidence basis, the NOC
+    document's what-broke, status and cause), one sentence at a time.
+  - A hedged or negated sentence ("not localized", "no independent pair
+    confirms the fault yet", "would confirm it") is a statement of absence,
+    and is exempt.
+
+  | Rule | Kind | Fires when |
+  |---|---|---|
+  | `headline_not_from_claims` | P1 | The claims are missing, or the headline or the document's phrase differs from `headlineFor(claims)` |
+  | `cause_phrase_without_cause_claim` | P1 | "Confirmed cause" or "root cause has been identified" without a confirmed RootCause; "likely cause" below likely |
+  | `localized_wording_without_localization` | P1 | "localized to" or "has been localized" without a localized Localization claim |
+  | `independent_wording_without_pair` | P1 | "independent evidence/sources/confirmation", "independently confirmed" or "cross-checked by" without a confirmed Fault (impact sentences, which have their own evidence, are exempt) |
+  | `closed_worded_as_recovered` | P1 | A closed case without a recovered claim says "recovered" (a partial count such as "1 of 2 … recovered" is exempt) |
+  | `confirmed_verdict_without_recorded_coverage` | **P2 warning** | A confirmed tier whose verdict recorded fewer than a pair, 2 modalities or 2 observers |
+
+  - The P2 rule is a warning because C2-1 already words such a record as
+    suspected. It flags the engine record without holding the document
+    (P-D96E4C carries it).
+  - A validation report held at draft keeps its class: "Draft Validation
+    Assessment — Consistency Review — Nonproduction".
+- **Later:** States.Analysis / Mechanism / RootCauseState become projections of the claims; `States.Analysis /
   Mechanism / RootCauseState` become projections of them; new consistency
   rules (`headline_not_from_claims`, `cause_phrase_without_cause_claim`,
   `localized_wording_without_localization`, `independent_wording_without_pair`,
