@@ -67,6 +67,37 @@ so the correlation list can use it without signals. `BuildReport` applies the
 same `verdictClaims` rule and completes localization, recovery and service from
 its evidence. `TestReportClaimsAgreeWithTheRow` holds them together.
 
+### The narrow projection (C4)
+
+The case list reads `corr_current`, which never carries the hypotheses blob
+(#100: reading it cost about 1.3 GiB a page at storm size). The tier alone is
+not the Fault claim: the engine's seed verdict floor (`_seed_verdict_floor`,
+tracker 155b) keeps a case's stored tier at confirmed after an ownership
+handoff while that version's own hypotheses carry no independent pair. So the
+engine records the claim beside the tier:
+
+- `fault_claim LowCardinality(String) DEFAULT ''` on `corr_objects` and
+  `corr_current`: `observed`, `suspected` or `confirmed`, the Fault claim of
+  `verdictClaims` over the version's own blob; `''` = not recorded (a row
+  written before C4, or by an older engine).
+- The reconciler, its drift repair, the boot backfill and the orphan-close
+  janitor copy it from history verbatim.
+- A reader states the claim through `rca.FaultFromProjection(tier,
+  recorded)`, which fails closed: "confirmed" only while the tier is
+  confirmed AND the engine recorded a confirmed claim; a recorded value never
+  lifts a case above its tier; a missing or unknown value under a confirmed or
+  suspected tier is a suspected fault, otherwise observed evidence.
+- One fixture, `internal/rca/testdata/fault_claim_parity.json`, is read by
+  the Go test (`ClaimsFromMeta`) and the engine's test, so the value the engine
+  records is the value the report computes. It covers a pair, a duplicate or
+  empty observer, the floor-carried tier, background stories on top (flagged
+  and by fallback id), a capped causal leader, contradicted tops with and
+  without a live alternative, an undetermined tier with a likely label, an
+  empty ranking, a missing blob and a malformed one.
+- The cause is never stated from the projection: the list's wording stops at
+  the fault ("Confirmed fault", "Suspected fault"), and the cause phrase stays
+  on the RCA page and the report, which read the full claims.
+
 ## Rollout
 
 - **C1 (this change):** the model and `Report.Claims`, beside the existing
@@ -107,12 +138,9 @@ its evidence. `TestReportClaimsAgreeWithTheRow` holds them together.
     (P-D96E4C carries it).
   - A validation report held at draft keeps its class: "Draft Validation
     Assessment — Consistency Review — Nonproduction".
-- **Later:** States.Analysis / Mechanism / RootCauseState become projections of the claims; `States.Analysis /
-  Mechanism / RootCauseState` become projections of them; new consistency
-  rules (`headline_not_from_claims`, `cause_phrase_without_cause_claim`,
-  `localized_wording_without_localization`, `independent_wording_without_pair`,
-  `confirmed_verdict_without_recorded_coverage`, `closed_worded_as_recovered`).
-  The owner-reviewed snapshots change and go to the owner as one batch.
+- **Later:** `States.Analysis`, `Mechanism` and `RootCauseState` become
+  projections of the claims. The owner-reviewed snapshots change and go to the
+  owner as one batch.
 - **C3 (2026-12-22):** the RCA page reads the claims (`readCaseClaims` in
   `rcaCase.ts`, via `caseExtrasFromReport`).
   - The headline level, phrase and secondary line come from
@@ -126,6 +154,16 @@ its evidence. `TestReportClaimsAgreeWithTheRow` holds them together.
   - `confirmed_fault` is a fifth page level (blue pill).
   - Parity tests read the Go source: the phrase, the five headline keys, and
     the reading guide line for line.
-- **C4:** the correlation list API, dashboard labels and Iris read the claims.
+- **C4:** the correlation list API, dashboard labels and Iris read the claims,
+  in five changes:
+  - **C4-1 (2026-12-22):** the `fault_claim` column (converge, both
+    `init.sql` copies, every history copy), `FaultFromProjection` and the
+    parity fixture. Nothing writes the column yet, so every row reads fail-closed.
+  - **C4-2:** the engine records `fault_claim` at persist and heartbeat touch.
+  - **C4-3:** `/api/correlations` returns `fault`; stats and summary add
+    confirmed-fault counts beside the tier counts; the §3a list test.
+  - **C4-4:** Iris words verdicts from the claims (prompt, tools, gates,
+    ChatOps); `noclabel`'s tier phrases are removed.
+  - **C4-5:** the dashboards say "Confirmed faults".
 - **C5:** ticket text from the claims.
 - **C6:** engine E8 cause/mechanism clauses (shadow).

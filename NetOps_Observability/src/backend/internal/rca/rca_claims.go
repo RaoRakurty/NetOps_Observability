@@ -136,6 +136,43 @@ func ClaimsFromMeta(meta map[string]any) Claims {
 	return c
 }
 
+// FaultFromProjection is the Fault claim a reader may state from a NARROW
+// projection row (corr_current / the list), which carries the verdict tier and
+// the engine's recorded Fault claim (`fault_claim`, RCA claims C4) but never
+// the hypotheses blob. It fails closed:
+//
+//   - a recorded claim counts only if it is one of the closed vocabulary, and
+//     "confirmed" only while the tier is confirmed too (a recorded value can
+//     never lift a case above the engine's current tier);
+//   - a row with no recorded claim (” — written before C4 or by an older
+//     engine) states what the tier can establish WITHOUT the independent pair:
+//     a confirmed or suspected tier is a suspected fault, anything else only
+//     observed evidence. A confirmed tier is never a confirmed fault on its
+//     own, because the seed verdict floor can carry the tier without a pair.
+//
+// The full report recomputes the claim from the blob (ClaimsFromMeta); the
+// shared fixture testdata/fault_claim_parity.json keeps the engine's recorded
+// value and that recomputation in step.
+func FaultFromProjection(tier, recorded string) string {
+	tier = strings.ToLower(strings.TrimSpace(tier))
+	ceiling := FaultSuspected
+	if tier == "confirmed" {
+		ceiling = FaultConfirmed
+	}
+	switch strings.ToLower(strings.TrimSpace(recorded)) {
+	case FaultConfirmed:
+		return ceiling
+	case FaultSuspected:
+		return FaultSuspected
+	case FaultObserved:
+		return FaultObserved
+	}
+	if tier == "confirmed" || tier == "suspected" {
+		return FaultSuspected
+	}
+	return FaultObserved
+}
+
 // verdictClaims is the fault / mechanism / cause rule over the causal ranking
 // (background stories already removed) and the headline verdict tier.
 func verdictClaims(hb rcaHypBlob, verdict string) Claims {
