@@ -144,7 +144,9 @@ func TestAnswerProblemHappyPath(t *testing.T) {
 	if ans.Mode != ModeProblemExplanation || ans.Problem == nil {
 		t.Fatalf("expected a problem_explanation answer, got %+v", ans)
 	}
-	if ans.Problem.Verdict != "confirmed" || ans.Problem.Confidence != "82%" {
+	// C4-4b-2: no percentage (owner D4); the headline is the case's claims line.
+	if ans.Problem.Verdict != "confirmed" || ans.Problem.Confidence != "" ||
+		ans.Problem.Headline != "Confirmed cause: a WAN circuit flap" {
 		t.Fatalf("structured fields must come from the tool, got %+v", ans.Problem)
 	}
 	if len(ans.Citations) == 0 {

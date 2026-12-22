@@ -149,6 +149,18 @@ func (c CaseClaims) CauseEstablished() bool {
 	return ok && r.RootCause == ClaimCauseConfirmed && r.Fault == ClaimFaultConfirmed
 }
 
+// ClaimsUnreadLine is what Iris says about fault and cause when a case's
+// claims cannot be read: nothing is established.
+const ClaimsUnreadLine = "fault and cause not established (claims unavailable)"
+
+// LineOrUnread is Line, or ClaimsUnreadLine when the set is not read.
+func (c CaseClaims) LineOrUnread() string {
+	if l := c.Line(); l != "" {
+		return l
+	}
+	return ClaimsUnreadLine
+}
+
 // Line is the case's one-line answer, composed from the claim model's own
 // headline fields only: "Confirmed cause: X", "Confirmed fault — cause not
 // determined. Possibly because of X (unconfirmed).", "Possibly because of X",

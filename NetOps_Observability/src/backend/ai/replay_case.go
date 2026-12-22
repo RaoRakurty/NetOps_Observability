@@ -842,8 +842,17 @@ func ReplayPromptProbes() (map[string]string, error) {
 		"skill":        o.skillPrompt("probe question", sk, bundle, []string{"probe note"}, SkillMatch{Skill: sk, Reason: "probe"}),
 		"skill_system": skillSystemBlock(sk),
 	}
-	for _, verdict := range []string{"confirmed", "suspected", "undetermined"} {
-		probes["closing_"+verdict] = problemClosingInstruction(verdict)
-	}
+	// The closing instruction per claim level (C4-4b-2). The keys keep their
+	// names: "confirmed" is a confirmed FAULT, "suspected"/"undetermined" are
+	// claims that establish nothing, "cause_established" the strongest level.
+	fault := CaseClaims{Version: CaseClaimsVersion, Fault: ClaimFaultConfirmed, Localization: ClaimNotLocalized,
+		Mechanism: ClaimCauseNotDetermined, RootCause: ClaimCauseNotDetermined,
+		HeadlineKey: ClaimHeadlineConfirmedFault, Headline: "probe headline"}
+	cause := fault
+	cause.Mechanism, cause.RootCause, cause.HeadlineKey = ClaimCauseConfirmed, ClaimCauseConfirmed, ClaimHeadlineConfirmedCause
+	probes["closing_confirmed"] = problemClosingInstruction(fault)
+	probes["closing_suspected"] = problemClosingInstruction(CaseClaims{})
+	probes["closing_undetermined"] = problemClosingInstruction(CaseClaims{})
+	probes["closing_cause_established"] = problemClosingInstruction(cause)
 	return probes, nil
 }

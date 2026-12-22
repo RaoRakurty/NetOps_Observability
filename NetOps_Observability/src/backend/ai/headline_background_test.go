@@ -80,6 +80,9 @@ func TestRCAVerdictNarratesBackgroundNeverConfirmed(t *testing.T) {
 		ID: "pbg", Title: "Routing adjacency change", Verdict: "suspected", ConfidenceLabel: "suspected",
 		OperatorPhrase: "A WAN routing session is flapping", SignalCount: 3, NodeCount: 1,
 		Background: []string{"background on this device (not a cause): Known security exposure on this device"},
+		Claims: CaseClaims{Version: CaseClaimsVersion, Fault: ClaimFaultSuspected, Localization: ClaimNotLocalized,
+			Mechanism: ClaimCausePossible, RootCause: ClaimCausePossible, HeadlineKey: ClaimHeadlinePossibleCause,
+			Headline: "Possibly because of routing adjacency change", Cause: "routing adjacency change"},
 	}
 	reg := Tools(ds)
 	reg.AddTroubleshootTools(ds, tsDeps())
@@ -99,7 +102,7 @@ func TestRCAVerdictNarratesBackgroundNeverConfirmed(t *testing.T) {
 		t.Fatalf("background was not narrated: %q", joined)
 	}
 	if !strings.Contains(joined, "Possibly because of routing adjacency change") {
-		t.Fatalf("the header must speak the suspected phrase: %q", joined)
+		t.Fatalf("the header must speak the claims headline: %q", joined)
 	}
 	if strings.Contains(joined, "Confirmed cause") || strings.Contains(joined, "engine confidence") || strings.Contains(joined, "%") {
 		t.Fatalf("a background-backed case is never confirmed and never a percentage: %q", joined)

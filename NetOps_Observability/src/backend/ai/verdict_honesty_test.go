@@ -14,19 +14,33 @@ import (
 // problemClosingInstruction). The structured fields have always been honest;
 // these tests pin the PROSE to the same standard.
 
-func TestProblemClosingInstructionIsVerdictConditional(t *testing.T) {
-	confirmed := problemClosingInstruction("confirmed")
-	if !strings.Contains(confirmed, "the likely root cause and why") {
-		t.Errorf("a confirmed verdict must still ask for the cause: %q", confirmed)
+func TestProblemClosingInstructionIsClaimConditional(t *testing.T) {
+	// Only an established cause may be narrated as the cause (C4-4b-2).
+	cause := problemClosingInstruction(establishedCauseClaims())
+	if !strings.Contains(cause, "the established root cause") {
+		t.Errorf("an established cause must be asked for: %q", cause)
 	}
-	for _, v := range []string{"undetermined", "suspected", "candidate", ""} {
-		got := problemClosingInstruction(v)
-		if strings.Contains(got, "the likely root cause and why") {
-			t.Errorf("verdict %q must NOT ask for a root cause: %q", v, got)
+	// A confirmed FAULT: the fault may be stated, the cause may not.
+	fault := problemClosingInstruction(confirmedFaultClaims())
+	for _, want := range []string{"CONFIRMED THE FAULT", "has NOT determined its cause", "what evidence is still missing", "possibly because of X (unconfirmed)", "Do NOT name, assert or imply a root cause"} {
+		if !strings.Contains(fault, want) {
+			t.Errorf("confirmed-fault instruction is missing %q: %q", want, fault)
+		}
+	}
+	if strings.Contains(fault, "the established root cause") {
+		t.Errorf("a confirmed fault must NOT ask for a root cause: %q", fault)
+	}
+	// No claims, or claims that do not validate: nothing is established.
+	unread := confirmedFaultClaims()
+	unread.HeadlineKey = ClaimHeadlineConfirmedCause // contradictory → dropped
+	for name, c := range map[string]CaseClaims{"none": {}, "contradictory": unread} {
+		got := problemClosingInstruction(c)
+		if strings.Contains(got, "the established root cause") || strings.Contains(got, "CONFIRMED THE FAULT") {
+			t.Errorf("%s claims must establish nothing: %q", name, got)
 		}
 		for _, want := range []string{"has NOT established a cause", "SYMPTOM", "what evidence is still missing", "possibly because of X (unconfirmed)"} {
 			if !strings.Contains(got, want) {
-				t.Errorf("verdict %q closing instruction is missing %q: %q", v, want, got)
+				t.Errorf("%s claims closing instruction is missing %q: %q", name, want, got)
 			}
 		}
 	}
