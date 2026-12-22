@@ -116,10 +116,11 @@ describe("buildRcaCase — confirmed multi-plane object", () => {
   const obj = corrObject({ verdict_tier: "confirmed", top_hypothesis: "bgp-flap", state: "open", signal_count: 3 });
   const c = buildRcaCase(tl, obj, {}, "NetOps", ["Check wan-r2 interface counters"]);
 
-  it("the phrase pill says Confirmed cause", () => {
+  it("without the server's claims, two streams read as a confirmed fault, never a confirmed cause", () => {
     const texts = c.pills.map((p) => p.text);
-    expect(texts).toContain("Confirmed cause");
-    expect(c.confidence.level).toBe("confirmed");
+    expect(texts).toContain("Confirmed fault — cause not determined.");
+    expect(texts).not.toContain("Confirmed cause");
+    expect(c.confidence.level).toBe("confirmed_fault");
   });
 
   it("decision opens an incident on confirmed independent evidence", () => {
