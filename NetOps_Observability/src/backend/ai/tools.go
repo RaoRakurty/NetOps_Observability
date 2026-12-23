@@ -83,6 +83,11 @@ type Problem struct {
 	// same object row. Verdict stays the engine's tier (routing, policy); what
 	// Iris may say about the fault and its cause comes from Claims.
 	Claims CaseClaims
+	// Fault is the case's Fault claim as a LIST row records it (the narrow
+	// fault_claim column, read fail-closed by the server through
+	// rca.FaultFromProjection; RCA claims C4-4c). "" = not read. Words only —
+	// ranking and routing keep the tier. Read it through FaultState.
+	Fault string
 }
 
 // Display returns the operator-facing problem handle for NARRATIVE text — the
@@ -320,7 +325,7 @@ func (t activeIncidentsTool) Run(ctx context.Context, p Principal, _ ToolArgs) (
 	for _, pr := range probs {
 		items = append(items, EvidenceItem{
 			CitationID: "problem:" + pr.ID, Kind: "finding",
-			Text: fmt.Sprintf("%s — %s (%s)", pr.Display(), pr.Title, pr.Verdict),
+			Text: fmt.Sprintf("%s — %s (%s)", pr.Display(), pr.Title, FaultLabel(pr.FaultState())),
 			Href: "#/monitoring/correlations?id=" + pr.ID,
 		})
 	}
@@ -364,7 +369,7 @@ func (t incidentHistoryTool) Run(ctx context.Context, p Principal, args ToolArgs
 		}
 		items = append(items, EvidenceItem{
 			CitationID: "problem:" + pr.ID, Kind: "finding",
-			Text: fmt.Sprintf("%s — %s (%s, %s)", pr.Display(), pr.Title, pr.Verdict, state),
+			Text: fmt.Sprintf("%s — %s (%s, %s)", pr.Display(), pr.Title, FaultLabel(pr.FaultState()), state),
 			Href: "#/monitoring/correlations?id=" + pr.ID,
 		})
 	}
@@ -413,7 +418,7 @@ func (t actionableIncidentsTool) Run(ctx context.Context, p Principal, _ ToolArg
 	for _, pr := range shown {
 		tr.Items = append(tr.Items, EvidenceItem{
 			CitationID: "problem:" + pr.ID, Kind: "finding",
-			Text: fmt.Sprintf("%s — %s (%s)", pr.Display(), pr.Title, StatusLabel(pr.Verdict)),
+			Text: fmt.Sprintf("%s — %s (%s)", pr.Display(), pr.Title, FaultLabel(pr.FaultState())),
 			Href: "#/monitoring/correlations?id=" + pr.ID,
 		})
 	}

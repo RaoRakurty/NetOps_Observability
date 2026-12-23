@@ -301,3 +301,130 @@ func TestChatopsAnswerStatesTheClaimsHeadline(t *testing.T) {
 		t.Fatalf("no headline must add no status line: %+v", out.Bullets)
 	}
 }
+
+// C4-4c: the ai list-row reader (ai.FaultProjection, which ai.Problem.FaultState
+// uses when no claims are read) is rca.FaultFromProjection, line for line —
+// every tier × recorded pair, junk included.
+func TestAIProblemFaultMatchesProjection(t *testing.T) {
+	tiers := []string{"confirmed", "suspected", "candidate", "undetermined", "", "CONFIRMED ", "bogus"}
+	recorded := []string{"confirmed", "suspected", "observed", "", " Confirmed", "proven", "likely"}
+	for _, tier := range tiers {
+		for _, rec := range recorded {
+			if a, r := ai.FaultProjection(tier, rec), rca.FaultFromProjection(tier, rec); a != r {
+				t.Errorf("tier %q recorded %q: ai %q, rca %q", tier, rec, a, r)
+			}
+		}
+	}
+}
+
+// faultListCH serves both list reads from a deliberately hostile store: every
+// row regardless of scope, so anything filtered is the app layer's doing.
+func faultListCH(t *testing.T, rows ...string) (*[]string, *[]string) {
+	t.Helper()
+	var scopes, sqls []string
+	ch := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		sqls, scopes = append(sqls, string(body)), append(scopes, r.URL.Query().Get("tenant_scope"))
+		_, _ = w.Write([]byte(`{"data":[` + strings.Join(rows, ",") + `]}`))
+	}))
+	t.Cleanup(ch.Close)
+	t.Setenv("CLICKHOUSE_URL", ch.URL)
+	return &scopes, &sqls
+}
+
+func faultListRow(id, tenant, tier, fault string, withFault bool) string {
+	f := ""
+	if withFault {
+		f = `"fault_claim":"` + fault + `",`
+	}
+	return `{"correlation_id":"` + id + `","tenant_id":"` + tenant + `","top_hypothesis":"sig.wan.flap",
+		"top_confidence":0.9,"verdict_tier":"` + tier + `",` + f + `"state":"open","affected":"[]","signal_count":3,"node_count":2}`
+}
+
+const (
+	faultIDConfirmed = "a1111111-2222-4333-8444-555555555555"
+	faultIDTierOnly  = "a2222222-2222-4333-8444-555555555555"
+	faultIDContra    = "a3333333-2222-4333-8444-555555555555"
+	faultIDMissing   = "a4444444-2222-4333-8444-555555555555"
+	faultIDForeign   = "a5555555-2222-4333-8444-555555555555"
+)
+
+// Both Iris list reads select fault_claim and carry it, read fail closed:
+// positive, negative (recorded ''), contradictory (recorded confirmed under a
+// suspected tier) and missing (an older row without the column).
+func TestAIListProblemsCarryFault(t *testing.T) {
+	_, sqls := faultListCH(t,
+		faultListRow(faultIDConfirmed, "t-own", "confirmed", "confirmed", true),
+		faultListRow(faultIDTierOnly, "t-own", "confirmed", "", true),
+		faultListRow(faultIDContra, "t-own", "suspected", "confirmed", true),
+		faultListRow(faultIDMissing, "t-own", "confirmed", "", false),
+	)
+	d := aiDataSource{srv: aiCfgTestServer(t), ctx: context.Background(), scope: "t-own",
+		claims: jwtClaims{Role: "viewer", Tenant: "t-own", Sub: "u"}}
+	want := map[string]string{faultIDConfirmed: "confirmed", faultIDTierOnly: "suspected", faultIDContra: "suspected", faultIDMissing: "suspected"}
+	active, err := d.ListActiveProblems(context.Background(), ai.Principal{Tenant: "t-own"}, 25)
+	if err != nil {
+		t.Fatal(err)
+	}
+	window, err := d.ListProblemsInWindow(context.Background(), ai.Principal{Tenant: "t-own"}, 3600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, probs := range map[string][]ai.Problem{"active": active, "window": window} {
+		if len(probs) != len(want) {
+			t.Fatalf("%s: %d rows, want %d", name, len(probs), len(want))
+		}
+		for _, p := range probs {
+			if p.Fault != want[p.ID] || p.FaultState() != want[p.ID] {
+				t.Errorf("%s %s: Fault %q / FaultState %q, want %q", name, p.ID, p.Fault, p.FaultState(), want[p.ID])
+			}
+		}
+	}
+	for _, q := range *sqls {
+		if !strings.Contains(q, ".fault_claim AS fault_claim") {
+			t.Errorf("a list read does not select fault_claim:\n%s", q)
+		}
+	}
+}
+
+// §3a: a foreign tenant's confirmed fault never reaches the caller's lists or
+// counts, whatever tenant the principal argument names; the platform owner
+// sees both.
+func TestAIListProblemsFaultIsolation(t *testing.T) {
+	scopes, _ := faultListCH(t,
+		faultListRow(faultIDTierOnly, "t-own", "suspected", "suspected", true),
+		faultListRow(faultIDForeign, "t-foreign", "confirmed", "confirmed", true),
+	)
+	d := aiDataSource{srv: aiCfgTestServer(t), ctx: context.Background(), scope: "t-own",
+		claims: jwtClaims{Role: "viewer", Tenant: "t-own", Sub: "u"}}
+	for _, p := range []ai.Principal{{Tenant: "t-own"}, {Tenant: "t-foreign"}, {Cross: true}} {
+		active, err := d.ListActiveProblems(context.Background(), p, 25)
+		if err != nil {
+			t.Fatal(err)
+		}
+		window, err := d.ListProblemsInWindow(context.Background(), p, 3600)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, probs := range [][]ai.Problem{active, window} {
+			c := ai.ComputeCounts(probs, false)
+			if len(probs) != 1 || probs[0].ID != faultIDTierOnly || c.ConfirmedFaultCount != 0 {
+				t.Fatalf("CROSS-TENANT: principal %+v saw %+v (counts %+v)", p, probs, c)
+			}
+		}
+	}
+	for _, s := range *scopes {
+		if s != "t-own" {
+			t.Fatalf("a read rode scope %q, want the caller's own", s)
+		}
+	}
+	cross := aiDataSource{srv: aiCfgTestServer(t), ctx: context.Background(), scope: "__all__",
+		claims: jwtClaims{Role: RoleSuperAdmin, Tenant: TenantGlobal, Sub: "root"}}
+	all, err := cross.ListActiveProblems(context.Background(), ai.Principal{Cross: true}, 25)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := ai.ComputeCounts(all, false); len(all) != 2 || c.ConfirmedFaultCount != 1 {
+		t.Fatalf("cross-tenant owner: %+v (counts %+v)", all, c)
+	}
+}

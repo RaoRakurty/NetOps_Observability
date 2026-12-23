@@ -47,7 +47,7 @@ func hypAnswer() ai.Answer {
 		map[string][]string{"get_device_state": {"state:interfaces:dev-a:1"}})
 	f := irishypo.Facts{States: map[string]bool{"if_oper=down": true, "if_errors=none": true}}
 	return ai.Answer{Mode: ai.ModeTroubleshootFinding, Text: "The uplink is down.",
-		Hypotheses: tr.Finish(f, irishypo.NewEngine("", "", ""))}
+		Hypotheses: tr.Finish(f, irishypo.NewEngine("", "", "", ""))}
 }
 
 // holdAs runs the ask handler's hold step for claims, as a ledgered decision.

@@ -36,22 +36,28 @@ func StatusLabel(verdict string) string {
 	}
 }
 
-// MaturitySentence is the one-line "what this verdict means" in plain language,
-// honest about evidence (never overclaims a confirmed RCA — spec §20).
-func MaturitySentence(verdict string, signals, nodes int) string {
-	switch strings.ToLower(strings.TrimSpace(verdict)) {
-	case "confirmed":
-		return "Correlix confirmed this fault domain — the supporting evidence aligned across independent signals."
-	case "suspected":
-		return "Correlix suspects this fault domain based on multiple supporting signals; final validation is not complete."
-	case "candidate":
-		return "Correlix identified this as a candidate fault domain, but the evidence is still weak."
-	default:
-		if signals <= 1 && nodes <= 1 {
-			return "Correlix does not have enough evidence yet to determine a root cause — only one signal was observed on one device."
-		}
-		return "Correlix does not have enough evidence yet to determine a root cause; the available signals are thin or conflicting."
+// MaturitySentence is the one-line "what this case means" in plain language,
+// honest about evidence (spec §20). RCA claims C4-4c: worded from the case's
+// Fault claim and claims (FaultState), never the tier — a confirmed tier is at
+// most a confirmed FAULT, and a cause is named established only when the
+// claims establish it.
+func MaturitySentence(pr Problem) string {
+	if pr.Claims.CauseEstablished() {
+		return "Correlix confirmed the fault and established its cause."
 	}
+	switch pr.FaultState() {
+	case ClaimFaultConfirmed:
+		return "Correlix confirmed this fault — two independent sources observed it — but has not determined its cause."
+	case ClaimFaultSuspected:
+		return "Correlix suspects a fault here from supporting signals; it is not confirmed and no cause is determined."
+	}
+	if strings.EqualFold(strings.TrimSpace(pr.Verdict), "candidate") {
+		return "Correlix identified this as a candidate fault domain, but the evidence is still weak."
+	}
+	if pr.SignalCount <= 1 && pr.NodeCount <= 1 {
+		return "Correlix does not have enough evidence yet to determine a root cause — only one signal was observed on one device."
+	}
+	return "Correlix does not have enough evidence yet to determine a root cause; the available signals are thin or conflicting."
 }
 
 // ---- confidence (spec §10, §19) ---------------------------------------------
@@ -339,6 +345,14 @@ func ComputeCounts(probs []Problem, capped bool) IncidentCounts {
 		default:
 			c.UndeterminedCount++
 		}
+		switch pr.FaultState() {
+		case ClaimFaultConfirmed:
+			c.ConfirmedFaultCount++
+		case ClaimFaultSuspected:
+			c.SuspectedFaultCount++
+		default:
+			c.ObservedFaultCount++
+		}
 	}
 	c.ActionableIncidentsCount = c.ConfirmedCount + c.SuspectedCount + c.CandidateCount
 	// In our model an undetermined correlation IS a low-evidence watch item.
@@ -353,7 +367,7 @@ func (c IncidentCounts) CountsLegend() []string {
 	var out []string
 	out = append(out, "Active correlation groups: every correlation the engine is currently tracking.")
 	if c.ActionableIncidentsCount > 0 {
-		out = append(out, "Actionable incidents: confirmed or suspected — the prioritized NOC work queue.")
+		out = append(out, "Actionable incidents: the correlations the engine has a verdict on — the prioritized NOC work queue. A confirmed fault means two independent sources saw it, not that its cause is known.")
 	}
 	if c.UndeterminedCount > 0 {
 		out = append(out, "Low-evidence watch items: undetermined correlations under investigation, not yet actionable.")

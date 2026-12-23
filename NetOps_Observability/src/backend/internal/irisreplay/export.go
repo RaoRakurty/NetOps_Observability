@@ -131,7 +131,7 @@ func Capture(ctx context.Context, s CaptureSeams, id string) (*Case, error) {
 		ID: pr.ID, DisplayID: pr.DisplayID, Title: pr.Title, Verdict: pr.Verdict, Confidence: pr.Confidence,
 		Devices: pr.Devices, MissingEvidence: pr.MissingEvidence, Owner: pr.Owner,
 		SignalCount: pr.SignalCount, NodeCount: pr.NodeCount, Timeline: pr.Timeline,
-		Claims: pr.Claims,
+		Claims: pr.Claims, Fault: pr.Fault,
 	}
 	if json.Valid([]byte(snap.Hypotheses)) {
 		stored.Hypotheses = json.RawMessage(snap.Hypotheses)

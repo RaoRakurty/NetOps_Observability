@@ -14,7 +14,7 @@ import (
 )
 
 func testSet(id string) Set {
-	return Set{ID: id, Notice: Notice, Engine: NewEngine("", "", ""), Hypotheses: []Hypothesis{{
+	return Set{ID: id, Notice: Notice, Engine: NewEngine("", "", "", ""), Hypotheses: []Hypothesis{{
 		ID: "link-down", Statement: "The interface in scope is down", State: Supported,
 		Evidence:    []string{"state:interfaces:dev:1"},
 		Transitions: []Transition{{To: Proposed, Round: 1, Reason: "r"}},
