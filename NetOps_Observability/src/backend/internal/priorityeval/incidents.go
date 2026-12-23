@@ -98,16 +98,17 @@ func (in *Incidents) Open(ctx context.Context) ([]Subject, bool, error) {
 	return out, truncated, nil
 }
 
-// Faults returns the one fault an alert-born incident states.
-func (in *Incidents) Faults(ctx context.Context, s Subject) ([]casepriority.Fault, error) {
+// Facts returns the one fault an alert-born incident states. No case stands
+// behind it, so nothing measured its impact.
+func (in *Incidents) Facts(ctx context.Context, s Subject) (Facts, error) {
 	if s.Ref.Kind != prioritystore.KindIncident {
-		return nil, fmt.Errorf("priorityeval: %q is not an incident", s.Ref.Kind)
+		return Facts{}, fmt.Errorf("priorityeval: %q is not an incident", s.Ref.Kind)
 	}
 	in.mu.Lock()
 	inc, ok := in.seen[s.Tenant+"\x00"+s.Ref.ID]
 	in.mu.Unlock()
 	if !ok {
-		return nil, fmt.Errorf("priorityeval: incident %s was not listed", s.Ref.ID)
+		return Facts{}, fmt.Errorf("priorityeval: incident %s was not listed", s.Ref.ID)
 	}
 	f := casepriority.Fault{Kind: inc.Rule, Where: firstNonEmpty(inc.Device, inc.Title, inc.Rule)}
 	if inc.Device != "" {
@@ -118,7 +119,7 @@ func (in *Incidents) Faults(ctx context.Context, s Subject) ([]casepriority.Faul
 		// any reason).
 		f.Recovered = in.ans.get(ctx, s.Tenant)[strings.ToLower(inc.Device)]
 	}
-	return []casepriority.Fault{f}, nil
+	return Facts{Faults: []casepriority.Fault{f}}, nil
 }
 
 // WriteMetrics emits the incident source's fact-read failures.
@@ -198,13 +199,13 @@ func (s *Sources) Open(ctx context.Context) ([]Subject, bool, error) {
 	return out, truncated, nil
 }
 
-// Faults routes a subject to its kind's source.
-func (s *Sources) Faults(ctx context.Context, sub Subject) ([]casepriority.Fault, error) {
+// Facts routes a subject to its kind's source.
+func (s *Sources) Facts(ctx context.Context, sub Subject) (Facts, error) {
 	src, ok := s.byKind[sub.Ref.Kind]
 	if !ok {
-		return nil, fmt.Errorf("priorityeval: no source for %q", sub.Ref.Kind)
+		return Facts{}, fmt.Errorf("priorityeval: no source for %q", sub.Ref.Kind)
 	}
-	return src.Faults(ctx, sub)
+	return src.Facts(ctx, sub)
 }
 
 // WriteMetrics emits how often each source failed to list.

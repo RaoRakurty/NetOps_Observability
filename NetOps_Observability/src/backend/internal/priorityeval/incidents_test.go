@@ -52,18 +52,18 @@ func TestAnUnreachableCoreRouterIsAssessedAsADeviceDown(t *testing.T) {
 	if subs[0].Ref.Kind != prioritystore.KindIncident || subs[0].Version != at.Format(time.RFC3339Nano) {
 		t.Fatalf("subject %+v", subs[0])
 	}
-	f, err := in.Faults(t.Context(), subs[0])
+	f, err := faultsOf(in, subs[0])
 	if err != nil || len(f) != 1 || f[0].Role != "core_router" || f[0].Answers[casepriority.CoreOrHub] != true || f[0].Recovered {
 		t.Fatalf("device fault %+v %v", f, err)
 	}
 	if r := casepriority.Assess(f); r.Class != casepriority.DeviceDown {
 		t.Fatalf("class %v", r.Class)
 	}
-	site, err := in.Faults(t.Context(), subs[1])
+	site, err := faultsOf(in, subs[1])
 	if err != nil || site[0].Where != "Collection lost for site dfw" || len(site[0].Answers) != 0 {
 		t.Fatalf("site fault %+v %v", site, err)
 	}
-	if _, err := in.Faults(t.Context(), Subject{Tenant: "globex", Ref: prioritystore.Subject{Kind: prioritystore.KindIncident, ID: "inc-1"}}); err == nil {
+	if _, err := faultsOf(in, Subject{Tenant: "globex", Ref: prioritystore.Subject{Kind: prioritystore.KindIncident, ID: "inc-1"}}); err == nil {
 		t.Error("another tenant's subject id read acme's incident")
 	}
 }
@@ -83,7 +83,7 @@ func TestRecoveryIsTheCollectorReadingTheDeviceNeverTheAlertGone(t *testing.T) {
 	} {
 		in := incidentFixture(t, rows, tc.ans, tc.err)
 		subs, _, _ := in.Open(t.Context())
-		f, err := in.Faults(t.Context(), subs[0])
+		f, err := faultsOf(in, subs[0])
 		if err != nil || f[0].Recovered != tc.want {
 			t.Errorf("%s: recovered=%v, want %v (%v)", name, f[0].Recovered, tc.want, err)
 		}
@@ -97,9 +97,9 @@ type fakeSource struct {
 }
 
 func (f *fakeSource) Open(context.Context) ([]Subject, bool, error) { return f.subs, false, f.err }
-func (f *fakeSource) Faults(_ context.Context, s Subject) ([]casepriority.Fault, error) {
+func (f *fakeSource) Facts(_ context.Context, s Subject) (Facts, error) {
 	f.asked = append(f.asked, s.Ref.ID)
-	return nil, nil
+	return Facts{}, nil
 }
 
 func TestSourcesRouteByKindAndSurviveOneFailing(t *testing.T) {
@@ -114,7 +114,7 @@ func TestSourcesRouteByKindAndSurviveOneFailing(t *testing.T) {
 		t.Fatalf("%v %v", subs, err)
 	}
 	for _, s := range subs {
-		if _, err := src.Faults(t.Context(), s); err != nil {
+		if _, err := src.Facts(t.Context(), s); err != nil {
 			t.Fatal(err)
 		}
 	}

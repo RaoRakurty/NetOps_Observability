@@ -1779,24 +1779,24 @@ SELECT toString(correlation_id) AS case_id,
 
 // priorityCaseSlice reads one case's signals and the recoveries seen after its
 // window, in the case's own tenant. A meta row naming another tenant is refused.
-func (s *server) priorityCaseSlice(ctx context.Context, tenant, id string) ([]map[string]any, []map[string]any, error) {
+func (s *server) priorityCaseSlice(ctx context.Context, tenant, id string) (priorityeval.CaseSlice, error) {
 	scope := tenant
 	if tenant == "" {
 		scope = "__all__"
 	}
 	meta, sigRows, evRows, edgeRows, _, err := s.loadCorrSliceAtScope(ctx, scope, "", id, 0)
 	if err != nil {
-		return nil, nil, err
+		return priorityeval.CaseSlice{}, err
 	}
 	if got := strings.ToLower(strings.TrimSpace(asString(meta["tenant_id"]))); got != tenant {
-		return nil, nil, fmt.Errorf("case %s belongs to another tenant", id)
+		return priorityeval.CaseSlice{}, fmt.Errorf("case %s belongs to another tenant", id)
 	}
 	rca.MergeTimelineEvidence(sigRows, evRows, edgeRows, fmt.Sprintf("%v", meta["trigger_signal"]))
 	now := time.Now().UTC()
 	later, _, err := rca.ReadLaterRecoveries(meta, sigRows, now, now,
 		func(q string) ([]map[string]any, error) { return s.chRowsScope(ctx, scope, q) })
 	if err != nil {
-		return nil, nil, err // recovery unknown (unread or expired): the facts are unknown
+		return priorityeval.CaseSlice{}, err // recovery unknown (unread or expired): the facts are unknown
 	}
-	return sigRows, later, nil
+	return priorityeval.CaseSlice{Meta: meta, Signals: sigRows, Later: later}, nil
 }

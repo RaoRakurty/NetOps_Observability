@@ -108,7 +108,8 @@ func TestPriorityCasesAreListedAcrossTenantsAndReadInTheOwnersScope(t *testing.T
 	}
 	for _, sub := range subs {
 		*calls = (*calls)[:0]
-		faults, err := cases.Faults(ctx, sub)
+		facts, err := cases.Facts(ctx, sub)
+		faults := facts.Faults
 		if err != nil || len(faults) != 1 {
 			t.Fatalf("%s/%s: faults %+v err=%v", sub.Tenant, sub.Ref.ID, faults, err)
 		}
@@ -136,11 +137,11 @@ func TestPriorityCaseReadRefusesAnotherTenantsCase(t *testing.T) {
 	s := &server{}
 	ctx := context.Background()
 	// acme's case named as beta's: beta's scope cannot see it.
-	if _, _, err := s.priorityCaseSlice(ctx, "beta", prioCaseA); err == nil {
+	if _, err := s.priorityCaseSlice(ctx, "beta", prioCaseA); err == nil {
 		t.Fatal("beta's scope read acme's case")
 	}
 	// The platform scope sees acme's case, but the case is not the platform's.
-	if _, _, err := s.priorityCaseSlice(ctx, "", prioCaseA); err == nil || !strings.Contains(err.Error(), "another tenant") {
+	if _, err := s.priorityCaseSlice(ctx, "", prioCaseA); err == nil || !strings.Contains(err.Error(), "another tenant") {
 		t.Fatalf("a tenant's case was taken as the platform's: %v", err)
 	}
 }
