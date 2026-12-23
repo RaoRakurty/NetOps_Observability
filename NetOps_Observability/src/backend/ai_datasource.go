@@ -340,10 +340,10 @@ func (d aiDataSource) ListActiveProblems(ctx context.Context, _ ai.Principal, li
 		}
 		id := asStr(r["correlation_id"])
 		out = append(out, ai.Problem{
-			ID:          id,
-			DisplayID:   noclabel.ProblemDisplayID(id),
-			Title:       noclabel.ProblemTitle(asStr(r["top_hypothesis"]), id),
-			Verdict:     asStr(r["verdict_tier"]),
+			ID:        id,
+			DisplayID: noclabel.ProblemDisplayID(id),
+			Title:     noclabel.ProblemTitle(asStr(r["top_hypothesis"]), id),
+			Verdict:   asStr(r["verdict_tier"]),
 			// RCA claims C4-4c: the Fault claim the row recorded, read fail
 			// closed (a confirmed tier alone is never a confirmed fault).
 			Fault:       rca.FaultFromProjection(asStr(r["verdict_tier"]), asStr(r["fault_claim"])),
