@@ -6,15 +6,18 @@
 // testable, not buried in JSX). Mirrors the rcaCase.ts ↔ RcaWorkspace.tsx split.
 //
 // HONESTY / non-negotiables enforced here:
-//   - never "Confirmed" on a single evidence stream (the ≥2-independent-stream rule
-//     lives upstream in verdict_tier; this layer must not promote past it);
+//   - never "Confirmed fault" without the case's Fault claim (RCA claims C4-5):
+//     the ≥2-independent-observer rule lives upstream (engine fault_claim →
+//     the list's `fault`); this layer must not promote past it, and a confirmed
+//     TIER alone is not a confirmed fault;
 //   - internal-stack noise is excluded from the customer-facing queue (#76);
-//   - a ticket is only "needed" once RCA is Confirmed (no premature ITSM churn).
+//   - a ticket is only "needed" once the fault is confirmed (no premature ITSM churn).
 
 import type { CorrObject, TicketLinkRow } from "../services/api";
 import { ownerLabel, isInternalStackAffected } from "../components/rca/labels";
+import { faultOf } from "../components/rca/rcaPhrases";
 
-export type RcaState = "New" | "Correlated" | "RCA running" | "Suspected" | "Confirmed" | "Blocked" | "Resolved";
+export type RcaState = "New" | "Correlated" | "RCA running" | "Suspected" | "Confirmed fault" | "Blocked" | "Resolved";
 export type EvidenceState = "Complete" | "Partial" | "Single-stream";
 export type FaultDomain = "LAN" | "SD-WAN" | "Data Center" | "ISP / Carrier" | "Cloud Provider" | "Application" | "Security" | "Unknown";
 export type OwnerState = "Assigned" | "Recommended" | "Missing" | "Escalated";
@@ -120,13 +123,15 @@ export function parseMissing(json: string): string[] {
   try { const a = JSON.parse(json || "[]"); return Array.isArray(a) ? a.map(String) : []; } catch { return []; }
 }
 
-// RCA state — verdict + lifecycle, never "Confirmed" on a single stream (the ≥2
-// independent-stream rule lives upstream in verdict_tier).
+// RCA state — the Fault claim + lifecycle, never "Confirmed fault" without two
+// independent observers (the case's `fault`, C4-3). A confirmed tier whose fault
+// is not confirmed reads as Suspected: the cause and the fault are both open.
 export function deriveRca(c: CorrObject, missing: string[]): RcaState {
   const st = (c.state || "").toLowerCase();
   if (st === "recovered" || st === "closed") return "Resolved";
-  if (c.verdict_tier === "confirmed") return "Confirmed";
-  if (c.verdict_tier === "suspected") return missing.length >= 3 ? "Blocked" : "Suspected";
+  const fault = faultOf(c);
+  if (fault === "confirmed") return "Confirmed fault";
+  if (fault === "suspected") return missing.length >= 3 ? "Blocked" : "Suspected";
   // undetermined: a formed group still gathering evidence
   return c.signal_count > 1 ? "Correlated" : "RCA running";
 }
@@ -157,7 +162,7 @@ export function deriveOwner(c: CorrObject): { state: OwnerState; name: string } 
 }
 
 export function deriveTicket(rca: RcaState): TicketState {
-  if (rca === "Confirmed") return "Ticket needed";
+  if (rca === "Confirmed fault") return "Ticket needed";
   if (rca === "Resolved") return "Not eligible";
   return "Not eligible"; // suspected/correlated: hold until RCA confirms impact
 }
@@ -184,15 +189,15 @@ export function ticketFromLinks(rca: RcaState, rows: readonly TicketLinkRow[] | 
 }
 
 export function deriveSev(c: CorrObject, rca: RcaState): Sev {
-  if (rca === "Confirmed") return "crit";
+  if (rca === "Confirmed fault") return "crit";
   if (rca === "Suspected" || rca === "Blocked") return "major";
   return c.top_confidence >= 0.6 ? "warn" : "ok";
 }
 
 // Next action — enterprise NOC language; what the operator should do NOW.
 export function deriveNextAction(it: Omit<ActionItem, "nextAction">): string {
-  if (it.rca === "Confirmed" && it.owner === "Missing") return "Assign owner · escalate";
-  if (it.rca === "Confirmed") {
+  if (it.rca === "Confirmed fault" && it.owner === "Missing") return "Assign owner · escalate";
+  if (it.rca === "Confirmed fault") {
     if (it.ticket === "Ticketed") return "Track resolution";
     if (it.ticket === "Ticket pending") return "Track ticket creation";
     if (it.ticket === "Sync failed") return "Fix ticket sync · escalate";
@@ -233,7 +238,7 @@ export function isActionableCorr(c: CorrObject): boolean {
 
 // ── Triage ladders (semantic sort ranks) ───────────────────────────────────────
 // The queue's columns must sort by OPERATOR URGENCY, never alphabetically
-// ("Blocked" < "Confirmed" lexically is meaningless to a NOC). Each ladder is
+// ("Blocked" < "Confirmed fault" lexically is meaningless to a NOC). Each ladder is
 // ascending = work-this-first, mirroring theme/severity.ts::severityRank and
 // appobs/sortRanks.ts. They live here, with the rest of the triage decision
 // logic, because "which state outranks which" IS a product rule — the view only
@@ -244,7 +249,7 @@ const SEV_RANK: Record<Sev, number> = { crit: 0, major: 1, warn: 2, ok: 3 };
 export const sevRank = (s: Sev): number => SEV_RANK[s] ?? 9;
 
 const RCA_RANK: Record<RcaState, number> = {
-  Confirmed: 0, Suspected: 1, Blocked: 2, Correlated: 3, "RCA running": 4, New: 5, Resolved: 6,
+  "Confirmed fault": 0, Suspected: 1, Blocked: 2, Correlated: 3, "RCA running": 4, New: 5, Resolved: 6,
 };
 export const rcaRank = (r: RcaState): number => RCA_RANK[r] ?? 9;
 

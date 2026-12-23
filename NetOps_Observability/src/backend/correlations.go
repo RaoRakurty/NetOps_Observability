@@ -395,6 +395,7 @@ SELECT countIf(state='open')                                          AS open,
        countIf(state='open' AND verdict_tier='suspected')             AS open_suspected,
        countIf(state='open' AND verdict_tier='undetermined')          AS open_undetermined,
        countIf(state='open' AND ` + corrConfirmedFaultCond + `)           AS open_confirmed_fault,
+       countIf(state='open' AND ` + corrFaultExpr + ` = 'suspected')       AS open_suspected_fault,
        countIf(state='open' AND top_confidence >= 0.5)                AS open_actionable,
        countIf(created_at >= now() - INTERVAL ` + win + ` SECOND)                              AS total_window,
        countIf(created_at >= now() - INTERVAL ` + win + ` SECOND AND verdict_tier='confirmed') AS confirmed_window,
@@ -443,6 +444,7 @@ SELECT countIf(state='open')                                          AS open,
 		// confirmed TIER); these count confirmed FAULTS (tier AND recorded
 		// claim), which is what a "Confirmed faults" label may show.
 		"open_confirmed_fault":   num("open_confirmed_fault"),
+		"open_suspected_fault":   num("open_suspected_fault"),
 		"confirmed_fault_7d_pct": pct(num("confirmed_fault_window"), totalWin),
 		"actionable_pct":         pct(num("open_actionable"), open),
 		"confirmed_7d_pct":       pct(num("confirmed_window"), totalWin),
@@ -469,6 +471,8 @@ SELECT countIf(state != 'merged')                                     AS total,
        countIf(verdict_tier = 'suspected' AND state != 'merged')      AS suspected,
        countIf(verdict_tier = 'undetermined' AND state != 'merged')   AS undetermined,
        countIf(` + corrConfirmedFaultCond + ` AND state != 'merged') AS confirmed_fault,
+       countIf(` + corrFaultExpr + ` = 'suspected' AND state != 'merged') AS suspected_fault,
+       countIf(` + corrFaultExpr + ` = 'observed' AND state != 'merged') AS observed_fault,
        countIf(state = 'open')                                        AS open,
        countIf(state NOT IN ('open', 'merged'))                       AS closed,
        countIf(state = 'merged')                                      AS merged
@@ -534,6 +538,8 @@ func (s *server) handleCorrelationsSummary(w http.ResponseWriter, r *http.Reques
 		// RCA claims C4-3: confirmed FAULTS (tier AND recorded claim), beside
 		// the tier count above.
 		"confirmed_fault": num("confirmed_fault"),
+		"suspected_fault": num("suspected_fault"),
+		"observed_fault":  num("observed_fault"),
 		"open":            num("open"),
 		"closed":          num("closed"),
 		"merged":          num("merged"),

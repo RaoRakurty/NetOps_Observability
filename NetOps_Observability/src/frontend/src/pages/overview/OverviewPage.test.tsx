@@ -95,10 +95,12 @@ describe("Overview — honest attention line", () => {
   });
 
   it("leads with the top open problem when one exists", async () => {
-    api.correlations.mockResolvedValue({ data: [corrObject({ correlation_id: "c1", verdict_tier: "confirmed", top_hypothesis: "sig.ent.access.local-link-fault", affected: '{"devices":["edge-1"]}' })] });
+    api.correlations.mockResolvedValue({ data: [corrObject({ correlation_id: "c1", verdict_tier: "confirmed", fault: "confirmed", top_hypothesis: "sig.ent.access.local-link-fault", affected: '{"devices":["edge-1"]}' })] });
     render(<OverviewPage />);
-    expect(await screen.findByText("CONFIRMED")).toBeTruthy();
+    expect(await screen.findByText("CONFIRMED FAULT")).toBeTruthy();
     expect(screen.getByText(/on edge-1/)).toBeTruthy();
+    // a confirmed FAULT is never worded as a confirmed cause (C4-5)
+    expect(screen.getByText(/cause not determined/)).toBeTruthy();
   });
 
   it("says a source is not answering instead of reading quiet when correlation fails", async () => {

@@ -67,6 +67,11 @@ func TestTimeViewRecoveryIsTheReportsRecovery(t *testing.T) {
 			ServiceVerified      bool   `json:"service_verified"`
 			ComponentRecoveredAt string `json:"component_recovered_at"`
 		} `json:"times"`
+		Claims struct {
+			Fault struct {
+				State string `json:"state"`
+			} `json:"fault"`
+		} `json:"claims"`
 		States struct {
 			Incident      string `json:"incident"`
 			Recovery      string `json:"recovery"`
@@ -122,6 +127,10 @@ func TestTimeViewRecoveryIsTheReportsRecovery(t *testing.T) {
 		st, tv, body := timeView(who.token, "/api/correlations/"+who.corr+"/time-metrics")
 		if st != http.StatusOK {
 			t.Fatalf("%s: own time-metrics %d %s", who.name, st, body)
+		}
+		// RCA claims C4-5: the view's Fault word is the report's Fault claim.
+		if tv.Fault == "" || tv.Fault != rep.Claims.Fault.State {
+			t.Errorf("%s: time view fault %q, report Fault claim %q", who.name, tv.Fault, rep.Claims.Fault.State)
 		}
 		r := tv.Recovery
 		if !r.Reconciled || r.Unavailable != "" {

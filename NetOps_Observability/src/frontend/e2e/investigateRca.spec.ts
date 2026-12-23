@@ -14,7 +14,7 @@ const ME = { username: "alice", role: "operator", tenant_id: "t_acme", platform_
 const CORR = {
   correlation_id: "corr-1", version: 3, state: "open",
   window_start: new Date(Date.now() - 15 * 60_000).toISOString(), window_end: new Date().toISOString(),
-  top_hypothesis: "sig.ent.wan.dia-egress-degraded", top_confidence: 0.92, verdict_tier: "confirmed",
+  top_hypothesis: "sig.ent.wan.dia-egress-degraded", top_confidence: 0.92, verdict_tier: "confirmed", fault: "confirmed",
   hypotheses: "{}", evidence_missing: "[]", affected: JSON.stringify({ devices: ["edge1"] }),
   signal_count: 4, node_count: 2, owner: "wan_provider",
   engine_version: "v1", catalog_version: "c1", created_at: new Date().toISOString(),
@@ -23,7 +23,7 @@ const CORR = {
 // The RCA fault-path overlay (GET /api/correlations/corr-1/rca-path-view). Carries the
 // grounded verdict + the independent confirming pair the engine actually used.
 const OVERLAY = {
-  corr_object_id: "corr-1", verdict: "confirmed", confidence: 0.92, internal: false,
+  corr_object_id: "corr-1", verdict: "confirmed", fault: "confirmed", confidence: 0.92, internal: false,
   title: "Egress path degraded to Dallas",
   summary: "Loss on the Dallas DIA egress, confirmed by two independent witnesses.",
   recommended_action: "Open ticket · escalate to WAN provider.",
@@ -83,7 +83,8 @@ test("pinning an incident renders its grounded verdict + independent evidence", 
   await expect(banner).toBeVisible();
 
   // Server-authored verdict + confidence + title — rendered, not re-derived.
-  await expect(banner.getByText("Confirmed", { exact: true })).toBeVisible();
+  // RCA claims C4-5: the banner names a confirmed FAULT, never a confirmed cause.
+  await expect(banner.getByText("Confirmed fault", { exact: true })).toBeVisible();
   await expect(banner.getByText(/92% confidence/)).toBeVisible();
   await expect(page.getByText("Egress path degraded to Dallas")).toBeVisible();
 

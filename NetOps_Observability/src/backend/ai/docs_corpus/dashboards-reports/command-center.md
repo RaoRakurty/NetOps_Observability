@@ -43,7 +43,7 @@ rather than messages to read.
 | **Nominal**, **Watch**, **Elevated** or **Severe** | The NOC pressure. **Severe** is three or more critical incidents, **Elevated** is at least one, **Watch** is at least one suspected RCA, and **Nominal** is none of those. |
 | **Critical** | Incidents at critical severity. |
 | **Unassigned** | Incidents with no owner. |
-| **No ticket** | Confirmed incidents that need a ticket and do not have one. |
+| **No ticket** | Confirmed faults that need a ticket and do not have one. |
 | **Blocked** | Incidents whose RCA is waiting on missing evidence. |
 
 ### KPI tiles
@@ -54,10 +54,10 @@ rows it counted, so a number and its rows cannot disagree.
 | Tile | What it counts |
 |---|---|
 | **Correlated incidents** | Every open correlated incident in the queue. Selecting it clears all filters. |
-| **Critical** | Incidents at critical severity. A confirmed RCA is always critical. |
+| **Critical** | Incidents at critical severity. A confirmed fault is always critical. |
 | **Untriaged** | Correlated incidents whose RCA has not run or not finished: **Correlated**, **RCA running** or **New**. |
-| **Suspected RCA** | A likely cause with impact not yet confirmed. Hold the ticket. |
-| **Confirmed RCA** | A cause the evidence confirms. Ticket and escalate. |
+| **Suspected faults** | A fault one source points at, not yet confirmed by a second independent source. Hold the ticket. |
+| **Confirmed faults** | A fault two independent sources measured. Ticket and escalate. The cause may still be open: the case reads "Confirmed fault — cause not determined" until the evidence establishes it. |
 | **Owner missing** | No owning team is known for the incident. |
 | **RCA blocked** | A suspected cause with three or more evidence streams missing. |
 | **Ticketed** | Tickets that synced to your ITSM, over the number of tickets needed. Selecting it opens **Administration → Integrations**. |
@@ -83,9 +83,9 @@ The **Next** column is the recommended next step:
 
 | Next | When |
 |---|---|
-| **Assign owner · escalate** | Confirmed, and no owner is known. |
-| **Open ticket · escalate** | Confirmed, owner known, no ticket yet. |
-| **Track resolution** | Confirmed and ticketed. |
+| **Assign owner · escalate** | Confirmed fault, and no owner is known. |
+| **Open ticket · escalate** | Confirmed fault, owner known, no ticket yet. |
+| **Track resolution** | Confirmed fault, ticketed. |
 | **Add evidence · unblock RCA** | The RCA is blocked on missing evidence. |
 | **Assign owner · open RCA** | Not confirmed, and no owner is known. |
 | **Confirm impact · hold ticket** | Suspected. |
@@ -102,7 +102,7 @@ queued: the ticket appears in your ITSM shortly after.
 | Tile | What it counts |
 |---|---|
 | **Ticketed** | Incidents whose ticket synced to your ITSM. |
-| **Ticket needed** | Confirmed incidents without a ticket. |
+| **Ticket needed** | Confirmed faults without a ticket. |
 | **Not eligible** | Incidents that do not qualify for a ticket yet: suspected, still correlating, or resolved. |
 | **Sync failed** | Tickets your ITSM refused or that failed to sync. Selecting it opens **Administration → Integrations**. |
 

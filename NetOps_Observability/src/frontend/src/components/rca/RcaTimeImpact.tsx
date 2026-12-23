@@ -14,6 +14,7 @@
 import { fmtDateTime } from "../../lib/time";
 import { useEffect, useState } from "react";
 import { api, type TimeIntel, type Bottleneck, type TimeIntelLifecycleRow } from "../../services/api";
+import { FAULT_NOC, faultOf } from "./rcaPhrases";
 
 type PhaseKey =
   | "detected" | "correlated" | "root_isolated" | "owner_assigned" | "evidence_bundle_ready"
@@ -92,7 +93,12 @@ function fmtElapsed(ms: number): string {
   const h = Math.floor(m / 60);
   return `${h}h ${m - h * 60}m`;
 }
-const confidenceWord = (tier: string) => tier === "confirmed" ? "Confirmed" : tier === "suspected" ? "Suspected" : "Inferred";
+// The case's Fault claim in NOC words (RCA claims C4-5): a confirmed FAULT,
+// never a confirmed cause; a view without the claim fails closed.
+const confidenceWord = (d: { fault?: string; verdict_tier?: string }) => {
+  const f = faultOf(d);
+  return f === "confirmed" ? FAULT_NOC.confirmed : f === "suspected" ? "Suspected" : "Inferred";
+};
 // Grounded seam type → operator display (the WHERE of the fault). DIA displays
 // as "ISP" (owner 2026-07-26; labels.ts SEAM_TYPE_LABEL is the canonical map —
 // this local map only adds the extra values incident_time_metrics can carry).
@@ -172,7 +178,7 @@ export default function RcaTimeImpact({ correlationId }: { correlationId: string
           {p.star && ev && <span className="ti-row-ctx">{[
             d!.seam_type && `Seam: ${seamLabel(d!.seam_type)}`,
             d!.owner_label && `Owner: ${d!.owner_label}`,
-            `${confidenceWord(d!.verdict_tier)} · evidence bundle ready`,
+            `${confidenceWord(d!)} · evidence bundle ready`,
           ].filter(Boolean).join(" · ")}</span>}
           {p.key === "owner_assigned" && ev && (
             <span className="ti-row-ctx" title="Owner was inferred from root-domain, seam ownership, and supporting evidence. No external workflow assignment observed.">
