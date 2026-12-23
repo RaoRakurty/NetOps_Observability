@@ -79,13 +79,10 @@ var envGateExempt = map[string]string{
 	"PROTOCOL_DIAG_SSH_PASSWORD": "TAC lab proof SSH credential; never present in CI",
 	"SKIP_SEALED_VAULT_TEST":     "inverse gate — set to SKIP a test, so CI runs it precisely by NOT exporting this",
 	"SNMP_LIVE":                  "live SNMP device poll; needs lab hardware",
-	// Not an enable-gate: the timeintel live pick-shape check turns ITSELF on by
-	// probing (docker on PATH → a running *clickhouse* container → SELECT 1 →
-	// the netops corr tables), so CI exports nothing and it skips cleanly. This
-	// var only NAMES a non-default container or turns the check off (=off) — the
-	// SKIP_SEALED_VAULT_TEST shape, where exporting it in CI would REMOVE
-	// coverage rather than add it.
-	"TIMEINTEL_LIVE_CH_CONTAINER": "inverse/override gate — the live pick-shape check self-enables by probing docker; setting this only renames the container or disables it",
+	// Opt-in since 2026-12-23 (owner decision): it names the ClickHouse container
+	// the timeintel live shape check may read. CI runs the same SQL in its
+	// integration leg, against its own ClickHouse.
+	"TIMEINTEL_LIVE_CH_CONTAINER": "opt-in: names a live ClickHouse container to read; run by hand, CI covers the SQL in the integration leg",
 	// TIMEINTEL_LIVE_FULL_PAGE was pruned with tracker 197: it gated the opt-in
 	// whole-page replay of the fetch SPLITTER, which cost minutes of live reads
 	// over docker exec. The splitter is gone (the fold reads corr_current, and a

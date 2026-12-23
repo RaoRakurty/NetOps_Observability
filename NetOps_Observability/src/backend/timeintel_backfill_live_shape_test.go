@@ -18,17 +18,19 @@ package backend
 //     DROPS a scratch database — it can only ever run against a throwaway, so
 //     it runs by hand, and it did not run.
 //
-// This file closes the gap from the other side: it is in the DEFAULT build (a
-// plain `go test ./...` picks it up), it is strictly READ-ONLY, and it executes
-// the SQL the production builders actually emit — every cursor-bearing branch —
-// against whatever ClickHouse is reachable, which on a developer box or the
-// deploy host is the live stack.
+// This file closes the gap from the other side: it is strictly READ-ONLY, and it
+// executes the SQL the production builders actually emit — every cursor-bearing
+// branch — against a real ClickHouse with real rows.
 //
-// GUARD (so CI with no stack stays green). The test enables ITSELF by probing:
-// docker on PATH → a running container whose name contains "clickhouse" →
-// `SELECT 1` answered → netops.corr_current and netops.corr_objects present.
-// Any link missing is a clean t.Skip, never a failure. Override the container
-// with TIMEINTEL_LIVE_CH_CONTAINER; set it to "off" to skip unconditionally.
+// OPT-IN (owner decision 2026-12-23). It runs only when
+// TIMEINTEL_LIVE_CH_CONTAINER names a ClickHouse container; unset, empty or
+// "off" skips it. It never looks for a container by itself: a plain
+// `go test ./...` on a deploy host used to find the live stack and query it. CI
+// runs every branch of the same builders against its own throwaway ClickHouse
+// (timeintel_backfill_shape_integration_test.go).
+//
+// Once named, the container must answer: a check somebody asked for that cannot
+// run is a failure, never a quiet skip.
 //
 // SHIP-SAFETY (scripts/CLAUDE.md §16.5 applied to a test that touches a live
 // database): every statement is screened by mustBeReadOnlySQL before it is
@@ -73,41 +75,17 @@ func mustBeReadOnlySQL(t *testing.T, sql string) {
 	}
 }
 
-// liveCHContainer finds a reachable ClickHouse or skips the test. It probes
-// instead of trusting an env var so the corpus runs by default where a stack
-// exists and is silent where one does not.
+// liveCHContainer returns the ClickHouse container the caller named, or skips.
 func liveCHContainer(t *testing.T) string {
 	t.Helper()
-	if v := strings.TrimSpace(os.Getenv("TIMEINTEL_LIVE_CH_CONTAINER")); v != "" {
-		if strings.EqualFold(v, "off") {
-			t.Skip("TIMEINTEL_LIVE_CH_CONTAINER=off — live shape check disabled")
-		}
-		if !liveCHUsable(t, v) {
-			t.Skipf("TIMEINTEL_LIVE_CH_CONTAINER=%q is not answering — skipping live shape check", v)
-		}
-		return v
+	name := strings.TrimSpace(os.Getenv("TIMEINTEL_LIVE_CH_CONTAINER"))
+	if name == "" || strings.EqualFold(name, "off") {
+		t.Skip("TIMEINTEL_LIVE_CH_CONTAINER does not name a ClickHouse container — live shape check is opt-in")
 	}
-	if _, err := exec.LookPath("docker"); err != nil {
-		t.Skip("docker not on PATH — no live ClickHouse to check the pick/fetch shape against")
+	if !liveCHUsable(t, name) {
+		t.Fatalf("TIMEINTEL_LIVE_CH_CONTAINER=%q does not answer, or has no netops corr tables", name)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), liveCHTimeout)
-	defer cancel()
-	out, err := exec.CommandContext(ctx, "docker", "ps",
-		"--filter", "status=running", "--format", "{{.Names}}").Output()
-	if err != nil {
-		t.Skipf("docker ps failed (%v) — skipping live shape check", err)
-	}
-	for _, name := range strings.Split(string(out), "\n") {
-		name = strings.TrimSpace(name)
-		if name == "" || !strings.Contains(strings.ToLower(name), "clickhouse") {
-			continue
-		}
-		if liveCHUsable(t, name) {
-			return name
-		}
-	}
-	t.Skip("no running ClickHouse container with the netops corr tables — skipping live shape check")
-	return ""
+	return name
 }
 
 // liveCHUsable answers whether this container is a ClickHouse that holds the two

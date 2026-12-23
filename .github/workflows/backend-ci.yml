@@ -580,13 +580,14 @@ jobs:
           set -euo pipefail
           go test -tags=integration -count=1 -p 1 -timeout 15m -v ./internal/flowquery/ ./internal/servicecat/ ./internal/chschema/ ./internal/igpmon/ | tee "$RUNNER_TEMP/ch-integration.log"
           # The root package's ClickHouse tests (RCA claims C4-3/C4-4c: the fault
-          # SQL and both Iris list reads against the real corr schema). Named
+          # SQL and both Iris list reads against the real corr schema) and every
+          # time-intel backfill query. Named
           # `…InClickHouse` so -run selects exactly them: the root package's other
           # integration tests (timeintel backfill) log in as a fixed `netops`
-          # user this throwaway server does not have, and its default-build
-          # live-stack probe is disabled outright.
+          # user this throwaway server does not have. The live-stack check is
+          # opt-in; off is spelled out so nothing here can turn it on.
           TIMEINTEL_LIVE_CH_CONTAINER=off go test -tags=integration -count=1 -p 1 -timeout 15m -v -run 'InClickHouse$' . | tee -a "$RUNNER_TEMP/ch-integration.log"
-          for t in TestCorrFaultExprMatchesTheReaderInClickHouse TestAIListReadsReturnTheFaultClaimInClickHouse; do
+          for t in TestCorrFaultExprMatchesTheReaderInClickHouse TestAIListReadsReturnTheFaultClaimInClickHouse TestTimeIntelBackfillQueriesInClickHouse; do
             grep -q -- "--- PASS: $t " "$RUNNER_TEMP/ch-integration.log" || { echo "root ClickHouse test $t did not run and pass" >&2; exit 1; }
           done
           if grep -q -- '--- SKIP' "$RUNNER_TEMP/ch-integration.log"; then
