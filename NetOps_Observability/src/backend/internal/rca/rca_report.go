@@ -299,6 +299,10 @@ type ReportStates struct {
 	// across scopes (P1.1): component recovery never recovers the service.
 	Recovery      string `json:"recovery"`       // explicitly_confirmed | component_only | partial | failed_validation | inferred | not_observed
 	RecoveryBasis string `json:"recovery_basis"` // human sentence: what (if anything) proved recovery
+	// RecoveryStored: the recovery reconciled while the evidence after the
+	// case window was kept, attributed and dated (TRACKER 555). Present only
+	// once that evidence is past its retention; never part of the assessment.
+	RecoveryStored *StoredRecoveryStatement `json:"recovery_stored,omitempty"`
 	// Per-scope recovery assessments (RecoveryReconciler output).
 	RecoveryComponent RecoveryScopeState `json:"recovery_component"`
 	RecoveryService   RecoveryScopeState `json:"recovery_service"`
@@ -1020,6 +1024,11 @@ type ReportInput struct {
 	// the window is past its retention (ReadLaterRecoveries). The report says
 	// so, and the absence of a recovery is not taken as evidence.
 	LaterRecoveriesExpired bool
+	// StoredRecovery: the recovery the reconciler stored for this case version
+	// while that evidence was kept, read by the caller in the owner's scope
+	// (TRACKER 555). Read only when LaterRecoveriesExpired; it is stated as a
+	// dated, attributed sentence and never changes the report's assessment.
+	StoredRecovery *timeintel.StoredRecovery
 	// Monitoring: what the monitoring check read (PlanMonitoring); nil = not
 	// read, which leaves an ended window "not verified" (RCA v3 R2b).
 	Monitoring *MonitoringEvidence
@@ -1217,6 +1226,11 @@ func BuildReport(in ReportInput) Report {
 	dated, clears, recoveries, ra := rec.dated, rec.clears, rec.recoveries, rec.ra
 	recovered, recoveryState, recoveryBasis := rec.recovered, rec.recoveryState, rec.recoveryBasis
 	incident, isMerged := rec.incident, rec.isMerged
+	// TRACKER 555: past the later-evidence edge, the answer reconciled while
+	// that evidence was kept replaces "not known" — dated and attributed.
+	storedRec := storedRecoveryFor(meta, in.ID, in.StoredRecovery,
+		LaterRead{Unread: in.LaterRecoveriesUnread, Expired: in.LaterRecoveriesExpired}, rs, ra.Confirmed)
+	recoveryBasis = withStoredStatement(recoveryBasis, storedRec)
 
 	analysis := "observed"
 	label := ""
@@ -1781,6 +1795,7 @@ func BuildReport(in ReportInput) Report {
 		Merge:         merge,
 		States: ReportStates{
 			Incident: incident, Lifecycle: incident, Recovery: recoveryState, RecoveryBasis: recoveryBasis,
+			RecoveryStored:    storedRec,
 			RecoveryComponent: ra.Component, RecoveryService: ra.Service, RecoveryTraffic: ra.Traffic,
 			Analysis: analysis,
 			Symptom:  symptom, FaultDomain: faultDomain, Mechanism: mechanism, RootCauseState: rootState,
