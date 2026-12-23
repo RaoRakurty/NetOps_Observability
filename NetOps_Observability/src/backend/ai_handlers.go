@@ -5010,15 +5010,10 @@ func chatopsAnswerOf(ans ai.Answer) chatops.Answer {
 		if out.Text == "" {
 			out.Text = p.Summary
 		}
-		if p.Verdict != "" {
-			v := "Verdict: " + p.Verdict
-			if p.Confidence != "" {
-				v += " (" + p.Confidence + ")"
-			}
-			out.Bullets = append(out.Bullets, v)
-		}
-		if p.RootCauseHypothesis != "" {
-			out.Bullets = append(out.Bullets, "Likely cause: "+p.RootCauseHypothesis)
+		// RCA claims C4-4b-2: the case's claims line, never the tier with a
+		// percentage, and never an unestablished cause labelled as one.
+		if p.Headline != "" {
+			out.Bullets = append(out.Bullets, "Status: "+p.Headline)
 		}
 	}
 	if m := ans.Module; m != nil {

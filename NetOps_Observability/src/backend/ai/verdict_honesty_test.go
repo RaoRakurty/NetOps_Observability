@@ -14,19 +14,33 @@ import (
 // problemClosingInstruction). The structured fields have always been honest;
 // these tests pin the PROSE to the same standard.
 
-func TestProblemClosingInstructionIsVerdictConditional(t *testing.T) {
-	confirmed := problemClosingInstruction("confirmed")
-	if !strings.Contains(confirmed, "the likely root cause and why") {
-		t.Errorf("a confirmed verdict must still ask for the cause: %q", confirmed)
+func TestProblemClosingInstructionIsClaimConditional(t *testing.T) {
+	// Only an established cause may be narrated as the cause (C4-4b-2).
+	cause := problemClosingInstruction(establishedCauseClaims())
+	if !strings.Contains(cause, "the established root cause") {
+		t.Errorf("an established cause must be asked for: %q", cause)
 	}
-	for _, v := range []string{"undetermined", "suspected", "candidate", ""} {
-		got := problemClosingInstruction(v)
-		if strings.Contains(got, "the likely root cause and why") {
-			t.Errorf("verdict %q must NOT ask for a root cause: %q", v, got)
+	// A confirmed FAULT: the fault may be stated, the cause may not.
+	fault := problemClosingInstruction(confirmedFaultClaims())
+	for _, want := range []string{"CONFIRMED THE FAULT", "has NOT determined its cause", "what evidence is still missing", "possibly because of X (unconfirmed)", "Do NOT name, assert or imply a root cause"} {
+		if !strings.Contains(fault, want) {
+			t.Errorf("confirmed-fault instruction is missing %q: %q", want, fault)
+		}
+	}
+	if strings.Contains(fault, "the established root cause") {
+		t.Errorf("a confirmed fault must NOT ask for a root cause: %q", fault)
+	}
+	// No claims, or claims that do not validate: nothing is established.
+	unread := confirmedFaultClaims()
+	unread.HeadlineKey = ClaimHeadlineConfirmedCause // contradictory → dropped
+	for name, c := range map[string]CaseClaims{"none": {}, "contradictory": unread} {
+		got := problemClosingInstruction(c)
+		if strings.Contains(got, "the established root cause") || strings.Contains(got, "CONFIRMED THE FAULT") {
+			t.Errorf("%s claims must establish nothing: %q", name, got)
 		}
 		for _, want := range []string{"has NOT established a cause", "SYMPTOM", "what evidence is still missing", "possibly because of X (unconfirmed)"} {
 			if !strings.Contains(got, want) {
-				t.Errorf("verdict %q closing instruction is missing %q: %q", v, want, got)
+				t.Errorf("%s claims closing instruction is missing %q: %q", name, want, got)
 			}
 		}
 	}
@@ -81,18 +95,57 @@ func TestSplitSentencesRoundTrips(t *testing.T) {
 	}
 }
 
-func TestEnforceVerdictHonestyConfirmedPassesThrough(t *testing.T) {
+func TestEnforceVerdictHonestyEstablishedCausePassesThrough(t *testing.T) {
 	text := "The root cause is a BGP session reset on core-1 [log:os:1]. Next: check the peering link."
-	got, badges, disc := enforceVerdictHonesty(text, "confirmed", "fallback", nil, nil)
+	got, badges, disc := enforceVerdictHonesty(text, "confirmed", establishedCauseClaims(), "fallback", nil, nil)
 	if got != text || len(badges) != 0 || len(disc) != 0 {
-		t.Errorf("a confirmed verdict must pass through untouched: %q badges=%v disc=%v", got, badges, disc)
+		t.Errorf("an established cause must pass through untouched: %q badges=%v disc=%v", got, badges, disc)
+	}
+}
+
+// C4-4b, owner policy 2: a confirmed fault confirms the FAULT. The narrative
+// may say the fault is confirmed; a sentence asserting its cause is removed,
+// and the disclosure says the fault is confirmed but the cause is not.
+func TestEnforceVerdictHonestyConfirmedFaultKeepsTheFaultDropsTheCause(t *testing.T) {
+	text := "The fault on core-1 is confirmed by two independent sources [log:os:1]. " +
+		"The root cause is a BGP session reset on core-1. Next: check the peering link."
+	got, badges, disc := enforceVerdictHonesty(text, "confirmed", confirmedFaultClaims(), "fallback", nil, nil)
+	if !strings.Contains(got, "is confirmed by two independent sources") {
+		t.Errorf("the confirmed-fault sentence must survive: %q", got)
+	}
+	if strings.Contains(got, "root cause is") {
+		t.Errorf("a cause sentence must not survive a confirmed fault: %q", got)
+	}
+	if len(badges) != 1 || len(disc) != 1 || !strings.Contains(disc[0], "confirmed the fault but has not determined its cause") {
+		t.Errorf("the removal must be disclosed as fault-confirmed, cause not: badges=%v disc=%v", badges, disc)
+	}
+}
+
+// Contradictory / missing: a confirmed TIER with unread claims (missing, other
+// version, unknown state) or a confirmed root cause over an unconfirmed fault
+// is the strictest level — even "confirmed" goes.
+func TestEnforceVerdictHonestyConfirmedTierWithoutClaimsIsStrict(t *testing.T) {
+	text := "The fault on core-1 is confirmed by two independent sources [log:os:1]. " +
+		"The root cause is a BGP session reset on core-1. Next: check the peering link on core-1 now."
+	causeOverSuspected := establishedCauseClaims()
+	causeOverSuspected.Fault = ClaimFaultSuspected
+	bad := confirmedFaultClaims()
+	bad.Fault = "certain"
+	for name, c := range map[string]CaseClaims{"missing": {}, "unknown state": bad, "cause over suspected fault": causeOverSuspected} {
+		got, _, disc := enforceVerdictHonesty(text, "confirmed", c, "fallback", nil, nil)
+		if strings.Contains(got, "confirmed by") || strings.Contains(got, "root cause is") {
+			t.Errorf("%s: certainty survived: %q", name, got)
+		}
+		if len(disc) != 1 || !strings.Contains(disc[0], "has not identified a root cause") {
+			t.Errorf("%s: disclosure %v", name, disc)
+		}
 	}
 }
 
 func TestEnforceVerdictHonestyDropsTheOverclaimAndDiscloses(t *testing.T) {
 	text := "edge-1 logged repeated BGP adjacency changes over 20 minutes and two probe paths degraded at the same time [log:os:1]. " +
 		"The root cause is a BGP session reset on core-1. Next: verify the peering link."
-	got, badges, disc := enforceVerdictHonesty(text, "undetermined", "fallback summary", nil, nil)
+	got, badges, disc := enforceVerdictHonesty(text, "undetermined", CaseClaims{}, "fallback summary", nil, nil)
 	if strings.Contains(got, "root cause is") {
 		t.Errorf("the overclaiming sentence survived: %q", got)
 	}
@@ -111,7 +164,7 @@ func TestEnforceVerdictHonestyDropsTheOverclaimAndDiscloses(t *testing.T) {
 func TestEnforceVerdictHonestyFallsBackWhenNothingHonestSurvives(t *testing.T) {
 	text := "The root cause is a BGP session reset on core-1. This is confirmed."
 	fallback := "Correlix detected a low-evidence incident on core-1. Correlix does not have enough evidence yet to determine a root cause."
-	got, badges, disc := enforceVerdictHonesty(text, "undetermined", fallback, nil, nil)
+	got, badges, disc := enforceVerdictHonesty(text, "undetermined", CaseClaims{}, fallback, nil, nil)
 	if got != fallback {
 		t.Errorf("expected the evidence-only summary, got %q", got)
 	}
@@ -189,6 +242,31 @@ func TestConfirmedVerdictKeepsItsCauseNarrative(t *testing.T) {
 	}
 	if !strings.Contains(strings.ToLower(ans.Text), "root cause is the bgp peer down on edge-1") {
 		t.Errorf("a confirmed verdict must keep its cause narrative: %q", ans.Text)
+	}
+}
+
+// TestConfirmedFaultNarrativeDropsTheCause (C4-4b, owner policy 2): the same
+// incident, confirmed tier, but its claims confirm only the FAULT. The model's
+// sentence naming the engine's own leading cause as THE root cause is removed
+// end to end, the observation survives, the removal is disclosed, and the
+// tier is untouched.
+func TestConfirmedFaultNarrativeDropsTheCause(t *testing.T) {
+	ds := newMockDS()
+	ds.problems["t-a"]["pa"].Claims = confirmedFaultClaims()
+	o := &Orchestrator{DS: ds, Tools: Tools(ds), LLM: &scriptLLM{fallback: "The root cause is the BGP peer down on edge-1 [problem:pa]. " +
+		"edge-1 logged the adjacency change [log:os:1]. Next: verify the peering link."}, Flags: func(string) bool { return false }}
+	ans, err := o.Ask(context.Background(), tenantA(), "explain problem pa", map[string]string{"problem_id": "pa"})
+	if err != nil {
+		t.Fatalf("ask: %v", err)
+	}
+	if strings.Contains(strings.ToLower(ans.Text), "root cause is") {
+		t.Errorf("a confirmed fault must not be narrated as an established cause: %q", ans.Text)
+	}
+	if len(ans.Disclaimers) == 0 {
+		t.Errorf("the removal must be disclosed: %+v", ans)
+	}
+	if ans.Problem == nil || ans.Problem.Verdict != "confirmed" {
+		t.Errorf("the engine tier must be untouched: %+v", ans.Problem)
 	}
 }
 

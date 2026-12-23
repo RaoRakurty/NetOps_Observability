@@ -142,13 +142,17 @@ func TestProblemPromptFlattensPlantedEvidenceAndDeviceNames(t *testing.T) {
 			t.Errorf("a planted bullet survived into the prompt (%s):\n%s", forged, got)
 		}
 	}
-	// The title carries a forged "verdict:" field; the real one must be the only
-	// line that starts with it, and it must still say undetermined.
-	if n := linesStartingWith(got, "verdict:"); n != 1 {
+	// The title carries a forged "verdict:" field; it stays inside the title
+	// line, the real tier and headline lines are the only ones that start a
+	// line, and the tier still says undetermined.
+	if n := linesStartingWith(got, "verdict"); n != 1 {
 		t.Errorf("a planted title forged the verdict field (%d lines):\n%s", n, got)
 	}
-	if linesStartingWith(got, "verdict: undetermined") != 1 {
+	if linesStartingWith(got, "verdict tier: undetermined") != 1 {
 		t.Errorf("the engine's verdict line was lost:\n%s", got)
+	}
+	if linesStartingWith(got, "headline: "+ClaimsUnreadLine) != 1 {
+		t.Errorf("the claims headline line was lost or forged:\n%s", got)
 	}
 }
 

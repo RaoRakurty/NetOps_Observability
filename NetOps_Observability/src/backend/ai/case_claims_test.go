@@ -20,6 +20,14 @@ func confirmedFaultClaims() CaseClaims {
 	}
 }
 
+// establishedCauseClaims: a confirmed root cause over a confirmed fault — the
+// only set on which Iris may state a cause as fact.
+func establishedCauseClaims() CaseClaims {
+	c := confirmedFaultClaims()
+	c.RootCause, c.HeadlineKey, c.Headline, c.Secondary = ClaimCauseConfirmed, ClaimHeadlineConfirmedCause, "Confirmed cause", ""
+	return c
+}
+
 // Positive: a confirmed fault is read; its cause is NOT established, and the
 // line is the claim model's own headline plus its unconfirmed secondary.
 func TestCaseClaimsConfirmedFaultIsNotACause(t *testing.T) {

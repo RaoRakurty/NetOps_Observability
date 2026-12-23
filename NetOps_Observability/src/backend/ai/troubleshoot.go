@@ -27,7 +27,6 @@ package ai
 import (
 	"context"
 	"fmt"
-	"netops/backend/internal/noclabel"
 	"sort"
 	"strconv"
 	"strings"
@@ -835,9 +834,10 @@ func (t rcaVerdictTool) Run(ctx context.Context, p Principal, args ToolArgs) (To
 		tr.Signals = append(tr.Signals, CondVerdictTier+"="+tier)
 	}
 	tr.Signals = append(tr.Signals, verdictPhraseSignals(what, maxVerdictPhraseTokens)...)
-	// Owner D4 (2026-11-11): one of the four fixed phrases, never a percentage —
-	// the ranking number is a heuristic rank, not a probability.
-	phrase := noclabel.ConfidencePhrase(pr.Verdict, pr.ConfidenceLabel, pr.Title)
+	// Owner D4 (2026-11-11): never a percentage — the ranking number is a
+	// heuristic rank, not a probability. RCA claims C4-4b-2: the phrase is the
+	// case's claims line (a confirmed tier is a confirmed FAULT, never a cause).
+	phrase := pr.Claims.LineOrUnread()
 	tr.Items = append(tr.Items, EvidenceItem{
 		CitationID: "verdict:" + pr.ID, Kind: "finding",
 		Text: clampText(fmt.Sprintf("%s — %s; %s; %s across %s",
@@ -847,6 +847,7 @@ func (t rcaVerdictTool) Run(ctx context.Context, p Principal, args ToolArgs) (To
 		// The engine's own conclusion (N-B4 grounding fact).
 		CauseRole: CauseRoleEngine,
 		Verdict:   pr.Verdict,
+		Claims:    pr.Claims,
 	})
 	// Background on the device (owner D1): narrated as background, never as the
 	// cause, never as confirmed — no cause role, no verdict.

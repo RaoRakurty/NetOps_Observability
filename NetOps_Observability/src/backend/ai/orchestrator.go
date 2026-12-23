@@ -897,7 +897,7 @@ func (o *Orchestrator) explainProblem(ctx context.Context, p Principal, question
 	// Statement classes (N-B4): every item is stamped with the class of the
 	// tool that produced it; the engine's verdict for THIS problem is the
 	// turn's verdict, and an incident is in scope by construction.
-	sc := &statementContext{verdict: strings.ToLower(strings.TrimSpace(pr.Verdict)), incident: true}
+	sc := &statementContext{verdict: strings.ToLower(strings.TrimSpace(pr.Verdict)), claims: pr.Claims, incident: true}
 	for _, name := range plan.Tools {
 		iv := tb.Invoke(ctx, p, name, args)
 		switch {
@@ -945,7 +945,7 @@ func (o *Orchestrator) explainProblem(ctx context.Context, p Principal, question
 
 	pe := &ProblemExplanation{
 		ProblemID: pr.ID, Title: pr.Title, Verdict: pr.Verdict,
-		Confidence:       fmt.Sprintf("%.0f%%", pr.Confidence*100),
+		Headline:         pr.Claims.LineOrUnread(),
 		Timeline:         pr.Timeline,
 		MissingEvidence:  missing,
 		RecommendedOwner: owner,
@@ -1121,7 +1121,7 @@ func (o *Orchestrator) answerCurrentState(ctx context.Context, p Principal, ques
 		line := fmt.Sprintf("%s — %s (%s, %s)", pr.Display(), pr.Title, StatusLabel(pr.Verdict), strings.ToLower(cl))
 		cs.ActiveIncidents = append(cs.ActiveIncidents, line)
 		cites = append(cites, Citation{ID: "problem:" + pr.ID, Kind: "finding", Label: line, Href: "#/monitoring/correlations?id=" + pr.ID, Class: ClassCorrelixRCA})
-		sc.stampIncident("problem:"+pr.ID, pr.ID, pr.Verdict, line)
+		sc.stampIncident("problem:"+pr.ID, pr.ID, pr.Verdict, pr.Claims, line)
 	}
 	if cs.Undetermined > 0 {
 		cs.WatchNote = fmt.Sprintf("%s active. Most are low-evidence patterns — treat as watch items unless they gain supporting evidence or map to service impact.",
@@ -1715,7 +1715,7 @@ func (o *Orchestrator) answerShiftHandoff(ctx context.Context, p Principal, plan
 		mh.Notes = append(mh.Notes, fmt.Sprintf("showing the top %d of %d actionable incidents", cap, len(actionable)))
 	}
 	for _, pr := range shown {
-		line := fmt.Sprintf("%s — %s (%s, %.0f%%)", pr.Display(), pr.Title, StatusLabel(pr.Verdict), pr.Confidence*100)
+		line := fmt.Sprintf("%s — %s (%s)", pr.Display(), pr.Title, StatusLabel(pr.Verdict))
 		mh.Items = append(mh.Items, line)
 		cites = append(cites, Citation{ID: "problem:" + pr.ID, Kind: "finding", Label: line, Href: "#/monitoring/correlations?id=" + pr.ID})
 	}
@@ -1861,7 +1861,7 @@ func (o *Orchestrator) answerTimeRange(ctx context.Context, p Principal, questio
 		mh.Notes = append(mh.Notes, fmt.Sprintf("showing the top %d of %d notable incidents", cap, len(notable)))
 	}
 	for _, pr := range shown {
-		line := fmt.Sprintf("%s — %s (%s, %.0f%%)", pr.Display(), pr.Title, StatusLabel(pr.Verdict), pr.Confidence*100)
+		line := fmt.Sprintf("%s — %s (%s)", pr.Display(), pr.Title, StatusLabel(pr.Verdict))
 		mh.Items = append(mh.Items, line)
 		cites = append(cites, Citation{ID: "problem:" + pr.ID, Kind: "finding", Label: line, Href: "#/monitoring/correlations?id=" + pr.ID})
 	}
@@ -2070,8 +2070,8 @@ func baseSystemPromptText() string {
 func (o *Orchestrator) problemPrompt(question string, pr *Problem, bundle []EvidenceItem) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Question: %s\n\n", promptLine(question))
-	fmt.Fprintf(&b, "PROBLEM %s — %s\nverdict: %s (%.0f%% confidence); %d signals across %d nodes\ndevices: %s\n",
-		promptLine(pr.Display()), promptLine(pr.Title), promptLine(pr.Verdict), pr.Confidence*100,
+	fmt.Fprintf(&b, "PROBLEM %s — %s\nheadline: %s\nverdict tier: %s; %d signals across %d nodes\ndevices: %s\n",
+		promptLine(pr.Display()), promptLine(pr.Title), promptLine(pr.Claims.LineOrUnread()), promptLine(pr.Verdict),
 		pr.SignalCount, pr.NodeCount, strings.Join(promptLines(pr.Devices), ", "))
 	if len(pr.MissingEvidence) > 0 {
 		fmt.Fprintf(&b, "missing evidence: %s\n", strings.Join(promptLines(pr.MissingEvidence), ", "))
@@ -2101,7 +2101,7 @@ func (o *Orchestrator) problemPrompt(question string, pr *Problem, bundle []Evid
 			fmt.Fprintf(&b, "- %s\n", promptLine(strings.ReplaceAll(h.Snippet(), "\n", " · ")))
 		}
 	}
-	b.WriteString("\n" + problemClosingInstruction(pr.Verdict))
+	b.WriteString("\n" + problemClosingInstruction(pr.Claims))
 	return o.redact(b.String())
 }
 
@@ -2118,9 +2118,16 @@ func (o *Orchestrator) problemPrompt(question string, pr *Problem, bundle []Evid
 // name what is missing, and hedge any hypothesis explicitly. The post-check in
 // verify.go enforces it deterministically, because a prompt is a request, not
 // a guarantee.
-func problemClosingInstruction(verdict string) string {
-	if strings.EqualFold(strings.TrimSpace(verdict), "confirmed") {
-		return "Write 2–4 sentences: the likely root cause and why, grounded in the EVIDENCE above (the supporting knowledge is general guidance only, not facts about this network), citing ids. Then one line: the recommended next action."
+//
+// RCA claims C4-4b-2: conditioned on the case's CLAIMS, not the tier. A
+// confirmed tier confirms the FAULT; only an established cause (a confirmed
+// root cause over a confirmed fault) may be narrated as the cause.
+func problemClosingInstruction(claims CaseClaims) string {
+	if claims.CauseEstablished() {
+		return "Write 2–4 sentences: the established root cause (the headline above) and why, grounded in the EVIDENCE above (the supporting knowledge is general guidance only, not facts about this network), citing ids. Then one line: the recommended next action."
+	}
+	if claims.FaultConfirmed() {
+		return "Correlix CONFIRMED THE FAULT (two independent sources observed it) but has NOT determined its cause (headline above). Write 2–4 sentences: the fault that was confirmed and who/what it affects, grounded in the EVIDENCE above (the supporting knowledge is general guidance only, not facts about this network), citing ids, then what evidence is still missing before a cause could be established. You may say the fault is confirmed. Do NOT name, assert or imply a root cause, and do not use the words \"root cause is\", \"caused by\", \"definitely\" or \"proven\". If one explanation is worth mentioning, hedge it exactly like this: \"possibly because of X (unconfirmed)\". Then one line: the recommended next action."
 	}
 	return "The correlation engine has NOT established a cause for this incident (verdict above). Write 2–4 sentences: the SYMPTOM that was observed and who/what it affects, grounded in the EVIDENCE above (the supporting knowledge is general guidance only, not facts about this network), citing ids, then what evidence is still missing before a cause could be established. Do NOT name, assert or imply a root cause, and do not use the words \"root cause is\", \"caused by\", \"confirmed\", \"definitely\" or \"proven\". If one explanation is worth mentioning, hedge it exactly like this: \"possibly because of X (unconfirmed)\". Then one line: the recommended next action."
 }

@@ -115,6 +115,10 @@ type EvidenceItem struct {
 	// correlation object itself), stamped where it is read. Empty for every
 	// other item.
 	Verdict string `json:"-"`
+	// Claims are the canonical claims of that same incident (RCA claims
+	// C4-4b), stamped beside Verdict. The statement rules read THEM for what
+	// may be said about the fault and its cause; Verdict stays the tier.
+	Claims CaseClaims `json:"-"`
 	// Contested marks an item that STATES a source disagreement (N-F6): the
 	// device-fact values the sources disagree on. An answer that repeats one
 	// must carry the disagreement (EnsureDisagreementStated). Server-stamped,
@@ -253,8 +257,8 @@ func (t getProblemTool) Run(ctx context.Context, p Principal, args ToolArgs) (To
 	if err != nil {
 		return ToolResult{}, err
 	}
-	text := fmt.Sprintf("%s — %s; verdict %s (%.0f%% confidence); %s across %s",
-		pr.Display(), pr.Title, pr.Verdict, pr.Confidence*100, plural(pr.SignalCount, "signal"), plural(pr.NodeCount, "node"))
+	text := fmt.Sprintf("%s — %s; headline: %s; verdict tier %s; %s across %s",
+		pr.Display(), pr.Title, pr.Claims.LineOrUnread(), pr.Verdict, plural(pr.SignalCount, "signal"), plural(pr.NodeCount, "node"))
 	if len(pr.Devices) > 0 { // omit a trailing "devices:" when there are none (paths-only incidents)
 		text += "; devices: " + strings.Join(pr.Devices, ", ")
 	}
@@ -267,6 +271,7 @@ func (t getProblemTool) Run(ctx context.Context, p Principal, args ToolArgs) (To
 		// verdict are the engine's conclusion (N-B4 grounding fact).
 		CauseRole: CauseRoleEngine,
 		Verdict:   pr.Verdict,
+		Claims:    pr.Claims,
 	}
 	return ToolResult{Items: []EvidenceItem{item}}, nil
 }
@@ -315,7 +320,7 @@ func (t activeIncidentsTool) Run(ctx context.Context, p Principal, _ ToolArgs) (
 	for _, pr := range probs {
 		items = append(items, EvidenceItem{
 			CitationID: "problem:" + pr.ID, Kind: "finding",
-			Text: fmt.Sprintf("%s — %s (%s, %.0f%%)", pr.Display(), pr.Title, pr.Verdict, pr.Confidence*100),
+			Text: fmt.Sprintf("%s — %s (%s)", pr.Display(), pr.Title, pr.Verdict),
 			Href: "#/monitoring/correlations?id=" + pr.ID,
 		})
 	}
@@ -359,7 +364,7 @@ func (t incidentHistoryTool) Run(ctx context.Context, p Principal, args ToolArgs
 		}
 		items = append(items, EvidenceItem{
 			CitationID: "problem:" + pr.ID, Kind: "finding",
-			Text: fmt.Sprintf("%s — %s (%s, %.0f%%, %s)", pr.Display(), pr.Title, pr.Verdict, pr.Confidence*100, state),
+			Text: fmt.Sprintf("%s — %s (%s, %s)", pr.Display(), pr.Title, pr.Verdict, state),
 			Href: "#/monitoring/correlations?id=" + pr.ID,
 		})
 	}
@@ -408,7 +413,7 @@ func (t actionableIncidentsTool) Run(ctx context.Context, p Principal, _ ToolArg
 	for _, pr := range shown {
 		tr.Items = append(tr.Items, EvidenceItem{
 			CitationID: "problem:" + pr.ID, Kind: "finding",
-			Text: fmt.Sprintf("%s — %s (%s, %.0f%%)", pr.Display(), pr.Title, StatusLabel(pr.Verdict), pr.Confidence*100),
+			Text: fmt.Sprintf("%s — %s (%s)", pr.Display(), pr.Title, StatusLabel(pr.Verdict)),
 			Href: "#/monitoring/correlations?id=" + pr.ID,
 		})
 	}

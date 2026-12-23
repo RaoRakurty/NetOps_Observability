@@ -66,7 +66,8 @@ func TestTeamsTicketAdapter_Lifecycle(t *testing.T) {
 	cfg := f.cfg("acme")
 	p := Payload{CorrObjectID: "3e0400aa-0000-4000-8000-000000000001", Title: "Confirmed BGP session failure on edge-1",
 		Verdict: "confirmed", Confidence: 0.91, Summary: "peer 10.0.0.2 down", RecommendedAction: "check the WAN link",
-		AffectedScope: "site HQ", RCAURL: "https://correlix.example/#/investigate/rca/x"}
+		AffectedScope: "site HQ", RCAURL: "https://correlix.example/#/investigate/rca/x",
+		ClaimsVersion: "claims/1", FaultClaim: ClaimFaultConfirmed, CauseClaim: ClaimCauseNotDetermined}
 
 	ref, err := a.CreateIncident(context.Background(), cfg, p)
 	if err != nil {
@@ -76,10 +77,15 @@ func TestTeamsTicketAdapter_Lifecycle(t *testing.T) {
 		t.Fatalf("ref = %+v", ref)
 	}
 	body := f.last()
-	for _, want := range []string{`"AdaptiveCard"`, "Opened: [P-", "Confirmed BGP session failure", "check the WAN link", "site HQ", "91%", p.RCAURL} {
+	for _, want := range []string{`"AdaptiveCard"`, "Opened: [P-", "Confirmed BGP session failure", "check the WAN link", "site HQ", "Confirmed (independent sources)", "Not determined", p.RCAURL} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("opened card missing %q: %s", want, body)
 		}
+	}
+	// RCA claims C5: fault and cause from the claims, never the hypothesis
+	// rank as a percentage.
+	if strings.Contains(body, "91") || strings.Contains(body, "%") {
+		t.Fatalf("opened card carries the confidence: %s", body)
 	}
 	if err := a.UpdateIncident(context.Background(), cfg, ref, p); err != nil || !strings.Contains(f.last(), "Updated: [P-") {
 		t.Fatalf("update: %v %s", err, f.last())

@@ -252,11 +252,15 @@ type ModuleHealthSummary struct {
 // model writes (Summary, RootCauseHypothesis) are grounded in the evidence we
 // hand it; the factual fields below are filled from our tools, never the model.
 type ProblemExplanation struct {
-	ProblemID             string   `json:"problem_id"`
-	Title                 string   `json:"title"`
-	Verdict               string   `json:"verdict"`    // confirmed | suspected | undetermined
-	Confidence            string   `json:"confidence"` // e.g. "82%"
-	Summary               string   `json:"summary"`    // model narrative
+	ProblemID string `json:"problem_id"`
+	Title     string `json:"title"`
+	Verdict   string `json:"verdict"` // confirmed | suspected | undetermined
+	// Confidence is kept for API compatibility and left EMPTY (owner D4: the
+	// ranking number is not a probability; RCA claims C4-4b-2). Headline
+	// carries what may be said: the case's claims line.
+	Confidence            string   `json:"confidence"`
+	Headline              string   `json:"headline,omitempty"`
+	Summary               string   `json:"summary"` // model narrative
 	RootCauseHypothesis   string   `json:"root_cause_hypothesis"`
 	Timeline              []string `json:"timeline"`
 	SupportingEvidence    []string `json:"supporting_evidence"`

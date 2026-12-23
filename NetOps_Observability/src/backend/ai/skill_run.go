@@ -500,6 +500,9 @@ func (o *Orchestrator) answerSkill(ctx context.Context, p Principal, question st
 	// the evidence itself and is not re-judged — only classified.
 	sc := &st.stmt
 	sc.verdict = st.facts.engineTier()
+	// The claims of the incident the chain read (its engine items carry them,
+	// C4-4b); none read → nothing established.
+	sc.claims = sc.incidentClaims()
 	_, sc.incident = ent.get("correlation_id")
 	if !ans.EvidenceOnly {
 		sc.chain = o.readChangeChain(ctx, p, ent, sc)

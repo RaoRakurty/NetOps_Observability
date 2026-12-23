@@ -143,7 +143,8 @@ func teamsTicketMessage(phase string, p Payload) notify.TeamsMessage {
 		accent = "good"
 	}
 	facts := []notify.TeamsFact{
-		{Title: "Verdict", Value: p.Verdict + fmt.Sprintf(" (%.0f%%)", p.Confidence*100)},
+		{Title: "Fault", Value: p.FaultWords()},
+		{Title: "Cause", Value: Truncate(p.CauseWords(), 300)},
 		{Title: "Scope", Value: orDefault(p.AffectedScope, "—")},
 	}
 	if p.RecommendedAction != "" && phase != "resolved" {

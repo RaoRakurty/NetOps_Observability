@@ -278,3 +278,26 @@ func TestReplayExportCarriesOwnClaims(t *testing.T) {
 		t.Fatalf("LEAK in exported claims: %+v", got)
 	}
 }
+
+// C4-4b-2: the ChatOps reply states the case's claims line — never the tier
+// with a percentage, never an unestablished cause labelled "Likely cause".
+func TestChatopsAnswerStatesTheClaimsHeadline(t *testing.T) {
+	head := "Confirmed fault — cause not determined. Possibly because of a WAN circuit flap (unconfirmed)."
+	out := chatopsAnswerOf(ai.Answer{Problem: &ai.ProblemExplanation{
+		Title: "Optical loss on edge-1", Verdict: "confirmed", Confidence: "82%", Headline: head,
+		RootCauseHypothesis: "a WAN circuit flap",
+	}})
+	joined := strings.Join(out.Bullets, " | ")
+	if !strings.Contains(joined, "Status: "+head) {
+		t.Fatalf("the reply must state the claims headline: %q", joined)
+	}
+	for _, banned := range []string{"82%", "Likely cause", "Verdict:"} {
+		if strings.Contains(joined, banned) {
+			t.Fatalf("the reply carries %q: %q", banned, joined)
+		}
+	}
+	// No headline (an answer without a case): no status line, nothing invented.
+	if out := chatopsAnswerOf(ai.Answer{Problem: &ai.ProblemExplanation{Title: "x", Verdict: "suspected"}}); len(out.Bullets) != 0 {
+		t.Fatalf("no headline must add no status line: %+v", out.Bullets)
+	}
+}

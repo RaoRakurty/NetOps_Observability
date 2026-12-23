@@ -52,8 +52,8 @@ func TestVerifyGroundingJudgesEachIDOfAList(t *testing.T) {
 // The statement classes see every id of a list as cited.
 func TestCitedKnownReadsAList(t *testing.T) {
 	sc := &statementContext{perIncident: true}
-	sc.stampIncident("problem:a1", "a1", "confirmed", "one")
-	sc.stampIncident("problem:b2", "b2", "suspected", "two")
+	sc.stampIncident("problem:a1", "a1", "confirmed", CaseClaims{}, "one")
+	sc.stampIncident("problem:b2", "b2", "suspected", CaseClaims{}, "two")
 	got := sc.citedKnown("Both [problem:a1; problem:b2].")
 	if len(got) != 2 {
 		t.Fatalf("citedKnown = %v", got)

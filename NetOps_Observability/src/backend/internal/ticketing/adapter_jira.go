@@ -312,7 +312,7 @@ func jiraIssueFields(cfg SystemConfig, p Payload, withLabels bool) map[string]an
 		"issuetype":   map[string]string{"name": orDefault(cfg.IssueType, "Task")},
 	}
 	if withLabels {
-		f["labels"] = []string{"correlix", "rca", "verdict-" + orDefault(p.Verdict, "unknown"), JiraDedupeLabel(p.CorrObjectID)}
+		f["labels"] = []string{"correlix", "rca", "verdict-" + orDefault(p.Verdict, "unknown"), "fault-" + p.faultState(), JiraDedupeLabel(p.CorrObjectID)}
 	}
 	return f
 }

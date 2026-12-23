@@ -200,12 +200,10 @@ func RankedHypothesisItems(id, href string, hyps []RankedHypothesis) []EvidenceI
 		if name == "" {
 			continue
 		}
-		text := "candidate cause: " + name
-		if h.ConfidenceLabel != "" {
-			text += " — " + h.ConfidenceLabel
-		} else if h.Confidence > 0 {
-			text += fmt.Sprintf(" (score %.2f)", h.Confidence)
-		}
+		// A ranked hypothesis is a CANDIDATE cause (RCA claims C4-4b-2): its
+		// confidence label grades the fault evidence, so it is never appended
+		// here, where it would read as the cause's certainty ("— confirmed").
+		text := "candidate cause: " + name + " (unconfirmed)"
 		// The grounding facts (N-B4): rank 0 is the engine's OWN leading cause,
 		// every other rank an alternative it did not settle on; a hypothesis
 		// whose engine-authored id/title names a change describes a change.
