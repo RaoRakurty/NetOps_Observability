@@ -247,8 +247,13 @@ engine records the claim beside the tier:
       `ai_list_fault_integration_test.go`, which runs both list reads against
       a real ClickHouse in CI (the root package's `…InClickHouse` tests now
       run there).
-    - **4c-2 (open):** the same words in the Iris panel (counts, status badge,
-      hypothesis and investigation traces).
+    - **4c-2 (2026-12-23):** the same words in the Iris panel. The live-state
+      card counts faults (`faultCounts` in `tabs/Iris.tsx`; an answer saved
+      with tier counts only shows no confirmed fault), the status badge reads
+      "Confirmed fault", and the hypothesis and investigation traces share one
+      engine heading (`iris/engineVerdict.ts`, `faultOf` + `FAULT_NOC`). Tests:
+      `HypothesisTrace.test.tsx`, `InvestigationTrace.test.tsx`,
+      `Iris.starters.test.tsx`.
   - **C4-5 (2026-12-22):** the dashboards word each case from its Fault
     claim (`faultOf` in `rcaPhrases.ts`, the client tail of
     `FaultFromProjection`): Command Center ("Confirmed fault" state, KPI

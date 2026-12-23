@@ -12567,6 +12567,9 @@ export type AiHypothesis = {
 export type AiHypothesisEngine = {
   // confirmed | suspected | candidate | undetermined; absent = no verdict in scope.
   tier?: string;
+  // The case's Fault claim (observed | suspected | confirmed); the heading words
+  // it, never the tier. Absent = not read.
+  fault?: string;
   // The ENGINE's own verdict line — never Iris's words.
   statement?: string;
   citation_id?: string;
@@ -12621,7 +12624,8 @@ export type AiInvestigationTrace = {
   question?: string;
   target: { device_id?: string; device?: string; correlation_id?: string };
   // The CORRELATION ENGINE's verdict, read first — never Iris's words.
-  engine?: { tier?: string; statement?: string; citation_id?: string };
+  // fault = the case's Fault claim, what the trace may call it (C4-4c).
+  engine?: { tier?: string; fault?: string; statement?: string; citation_id?: string };
   context_applied: boolean;
   candidates?: AiInvestigationCandidate[];
   plan?: { skill: string; tools: string[] }[];
@@ -12684,6 +12688,11 @@ export type AiCurrentState = {
   confirmed: number;
   suspected: number;
   undetermined: number;
+  // The same cases by Fault claim (C4-4c): what the card shows. Absent on an
+  // answer saved before this field existed.
+  confirmed_fault?: number;
+  suspected_fault?: number;
+  observed_fault?: number;
   impacted_entities: string[];
   recommended_focus: string[];
   focus_reason?: string;

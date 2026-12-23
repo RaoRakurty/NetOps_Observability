@@ -123,7 +123,7 @@ const SLASH_COMMANDS: SlashCmd[] = [
   // Live operations
   { cmd: "/status", title: "Current NOC status", desc: "Active incidents, priority focus, impact, next actions", module: "Command Center", kind: "grounded" },
   { cmd: "/top", title: "Explain the top incident", desc: "RCA on the highest-priority correlation", module: "RCA", kind: "topIncident" },
-  { cmd: "/critical", title: "Critical incidents", desc: "Confirmed / suspected incidents that need action", module: "Events", kind: "send", text: "Show me the recent critical incidents" },
+  { cmd: "/critical", title: "Critical incidents", desc: "Confirmed and suspected faults that need action", module: "Events", kind: "send", text: "Show me the recent critical incidents" },
   // RCA
   { cmd: "/explain", title: "Explain a problem", desc: "RCA, evidence, owner, next actions — open a problem first", module: "RCA", kind: "send", text: "Explain this incident" },
   // Modules
@@ -879,10 +879,21 @@ export function topProblemId(ans: AiAnswer): string {
 // formatted card inside the chat: the narrative, per-mode structured facts, and
 // clickable citations that deep-link into the source view. Model text is escaped
 // React text (OWASP LLM02) — never HTML.
+// faultCounts reads the live-state counts by Fault claim (RCA claims C4-4c).
+// An answer saved before the server sent them has tier counts only, and a tier
+// alone never confirms a fault: its confirmed cases count as suspected.
+export function faultCounts(cs: AiAnswer["current_state"]): { confirmed: number; suspected: number; observed: number } {
+  if (!cs) return { confirmed: 0, suspected: 0, observed: 0 };
+  if (cs.confirmed_fault === undefined || cs.suspected_fault === undefined || cs.observed_fault === undefined) {
+    return { confirmed: 0, suspected: cs.confirmed + cs.suspected, observed: cs.undetermined };
+  }
+  return { confirmed: cs.confirmed_fault, suspected: cs.suspected_fault, observed: cs.observed_fault };
+}
+
 // badgeTone maps a mode badge to a severity tone class for its pill.
 function badgeTone(b: string): string {
   const l = b.toLowerCase();
-  if (l === "confirmed") return "crit";
+  if (l === "confirmed fault" || l === "confirmed") return "crit"; // "confirmed": an answer saved before C4-4c
   if (l === "suspected" || l === "candidate" || l === "low evidence" || l === "missing evidence") return "warn";
   if (l === "evidence-only mode" || l.startsWith("ai provider")) return "muted";
   return "accent";
@@ -917,6 +928,7 @@ function GroundedAnswer({ ans, onCite, onClose, onAsk, onInvestigate }: { ans: A
     api.aiFeedback(r, ans.intent, undefined, ans.answer_id).catch(() => {}); // best-effort; never blocks the UI
   };
   const cs = ans.current_state;
+  const faults = faultCounts(cs);
   const pr = ans.problem;
   const mod = ans.module;
   const kind =
@@ -999,9 +1011,9 @@ function GroundedAnswer({ ans, onCite, onClose, onAsk, onInvestigate }: { ans: A
       {/* Live-state briefing: counts → focus + why → suspected list → watch items. */}
       {cs && (
         <div className="op-facts">
-          <span className="op-fact op-fact-ok"><b>{cs.confirmed}</b> confirmed</span>
-          <span className="op-fact op-fact-warn"><b>{cs.suspected}</b> suspected</span>
-          <span className="op-fact"><b>{cs.undetermined}</b> undetermined</span>
+          <span className="op-fact op-fact-ok"><b>{faults.confirmed}</b> confirmed {faults.confirmed === 1 ? "fault" : "faults"}</span>
+          <span className="op-fact op-fact-warn"><b>{faults.suspected}</b> suspected</span>
+          <span className="op-fact"><b>{faults.observed}</b> not confirmed</span>
         </div>
       )}
       {/* Count legend (spec §6) — so several numbers never read as conflicting. */}
@@ -1028,14 +1040,14 @@ function GroundedAnswer({ ans, onCite, onClose, onAsk, onInvestigate }: { ans: A
       {/* Section: active suspected incidents (breakdown) — kept SEPARATE from watch. */}
       {cs?.suspected_incidents && cs.suspected_incidents.length > 0 && (
         <div className="op-section">
-          <div className="op-sec-h">Active suspected incidents</div>
+          <div className="op-sec-h">Active incidents to action</div>
           <ol className="op-actions">{cs.suspected_incidents.map((it, i) => <li key={i}>{it}</li>)}</ol>
         </div>
       )}
       {/* Section: the other suspected incidents (NOC-focus "other" — spec §5). */}
       {ans.mode === "noc_focus_recommendation" && cs?.active_incidents && cs.active_incidents.length > 0 && (
         <div className="op-section">
-          <div className="op-sec-h">Other active suspected incidents</div>
+          <div className="op-sec-h">Other active incidents to action</div>
           <ol className="op-actions">{cs.active_incidents.map((it, i) => <li key={i}>{it}</li>)}</ol>
         </div>
       )}

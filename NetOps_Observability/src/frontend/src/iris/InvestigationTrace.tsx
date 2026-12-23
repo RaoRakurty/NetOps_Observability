@@ -23,6 +23,7 @@
 import { useEffect, useState } from "react";
 import { api, type AiInvestigationTrace } from "../services/api";
 import { httpFailure, operatorError } from "../lib/errors";
+import { engineHeading } from "./engineVerdict";
 
 const text14 = { fontSize: 14, lineHeight: 1.5 } as const;
 const muted14 = { ...text14, color: "var(--muted)" } as const;
@@ -94,7 +95,7 @@ function TraceBody({ trace }: { trace: AiInvestigationTrace }) {
       {trace.engine && (
         <div data-testid="iris-investigation-engine" style={{ margin: "6px 0" }}>
           <div style={{ ...text14, fontWeight: 600 }}>
-            {tier ? `Correlation engine verdict: ${tier}` : "Correlation engine: no verdict yet"}
+            {tier ? engineHeading(trace.engine) : "Correlation engine: no verdict yet"}
           </div>
           {trace.engine.statement && <div style={text14}>{trace.engine.statement}</div>}
           <div style={muted14}>Read first. The investigation is read against it; only the engine names a root cause.</div>
