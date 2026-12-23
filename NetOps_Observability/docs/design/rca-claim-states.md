@@ -174,7 +174,113 @@ engine records the claim beside the tier:
     (tier, recorded) pair in a real ClickHouse. §3a test:
     `correlations_fault_claim_test.go`.
   - **C4-4:** Iris words verdicts from the claims (prompt, tools, gates,
-    ChatOps); `noclabel`'s tier phrases are removed.
-  - **C4-5:** the dashboards say "Confirmed faults".
-- **C5:** ticket text from the claims.
+    ChatOps); `noclabel`'s tier phrases are removed. Three PRs:
+    - **4a (2026-12-22), plumbing, no behaviour change:** `ai.CaseClaims`
+      (`ai/case_claims.go`) is the verdict half of the claim set — Fault,
+      Localization, Mechanism, RootCause, their bases and the headline — in a
+      package that does not import `internal/rca`; the server converts with
+      `aiCaseClaimsOf`, and `TestAICaseClaimsVocabularyMatchesRCA` pins the two
+      vocabularies together. The reader fails closed: a missing set, another
+      version, a state outside its vocabulary or a headline stronger than its
+      claims drops the WHOLE set (no fault confirmed, no cause established, no
+      line). `CauseEstablished` needs a confirmed root cause AND a confirmed
+      fault. Every text is one bounded prompt line. `ai.Problem.Claims` comes
+      from `GetProblem` (`rca.ClaimsFromMeta` over the same row, which now also
+      selects `state`), `RCAResult.Claims` from the report, and replay cases
+      carry them (`ReplayProblem.Claims`; an older case reads as not read).
+      `Problem.Verdict` stays the tier (routing, policy). Tests:
+      `ai/case_claims_test.go`, `ai_case_claims_test.go` (parity over
+      `fault_claim_parity.json`, GetProblem positive/negative/contradictory/
+      missing, §3a, replay export).
+    - **4b-1 (2026-12-22), the gates:** `verdictHonesty` reads `CaseClaims` at
+      three levels — established cause passes; confirmed fault strips only
+      the cause-certainty markers (`causeCertaintyMarkers`; "confirmed" is
+      true of the fault); anything else, a confirmed tier with unread claims
+      included, strips every certainty marker. The statement rules move from
+      the tier to the claims: `itemCauseEstablished` / `anyCauseEstablished`
+      / `causeEstablished` (R2 own-cause, foreign cause, change causality).
+      `EvidenceItem.Claims` is stamped beside `Verdict` by `get_problem` and
+      `get_rca_verdict`; `stampIncident` takes the incident's claims; the
+      agent loop and the skill path take the claims of the ONE incident
+      their items carry (`incidentClaims`; two incidents → unread). Today no
+      case has an established cause (the report never sets
+      `RootCause.Identified`), so on real data every cause sentence is a
+      candidate; the established level is exercised by fixtures. The tier
+      still routes (`CondVerdictTier`) and labels.
+    - **4b-2 (2026-12-22):** wording. Every Iris text that states how sure
+      Correlix is now repeats the case's claims line (`CaseClaims.Line`, or
+      `ClaimsUnreadLine` — "fault and cause not established (claims
+      unavailable)" — when the set is not read): the problem prompt's
+      `headline:` line (the tier stays, relabelled `verdict tier:`),
+      `get_problem`, `get_rca_verdict`, `get_confidence_breakdown` and
+      `ProblemExplanation.Headline`. `problemClosingInstruction` takes the
+      claims: an established cause may be narrated; a confirmed fault may be
+      stated with its cause only "possibly … (unconfirmed)"; anything else
+      states the symptom. Ranked hypotheses read "candidate cause
+      (unconfirmed)" — their label grades fault evidence and is never
+      appended as a cause level. The AgentDoctrine tells the model to repeat
+      the headline verbatim; ChatOps shows `Status: <headline>` instead of
+      "Verdict: X (82%)" and "Likely cause: …". No case confidence is a
+      percentage anywhere (`ProblemExplanation.Confidence` stays in the API,
+      empty). `noclabel/confidence.go` (`LevelFor`, `PhraseFor`,
+      `ConfidencePhrase`, the four phrase constants) is deleted;
+      `IsContextStory` moved to `noclabel/context_story.go`.
+      `rca_claims_phrase_guard_test.go` fails on any string literal holding
+      "Confirmed cause"/"Likely cause" outside `rca_claims.go`, and on any
+      `x.Confidence * 100` in the backend.
+    - **4c-1 (2026-12-23):** the Iris list surfaces. `ai.Problem.Fault` is the
+      Fault claim a list row recorded (`fault_claim`, now selected by the
+      active-problems and time-window reads) read by
+      `rca.FaultFromProjection`. `Problem.FaultState` words every case:
+      readable claims decide, else the recorded fault under the tier's
+      ceiling, else the tier's floor (a confirmed or suspected tier is a
+      SUSPECTED fault). `FaultLabel` uses the dashboards' words ("Confirmed
+      fault", "Suspected", "Not confirmed"). `MaturitySentence` takes the
+      case, the counts gain `confirmed_fault_count`, `suspected_fault_count`
+      and `observed_fault_count` beside the tier counts (which still rank and
+      select the queue), and the shift handover, time-window, quick-summary
+      and focus texts count confirmed faults. "What is the top incident"
+      re-reads the leader as a single case, so its claims decide the wording.
+      The hypothesis engine note names the fault, never the tier. Tests:
+      `ai/case_fault_test.go`, `ai_case_claims_test.go` (parity with
+      `FaultFromProjection`), `irishypo/hypothesis_test.go`, and
+      `ai_list_fault_integration_test.go`, which runs both list reads against
+      a real ClickHouse in CI (the root package's `…InClickHouse` tests now
+      run there).
+    - **4c-2 (2026-12-23):** the same words in the Iris panel. The live-state
+      card counts faults (`faultCounts` in `tabs/Iris.tsx`; an answer saved
+      with tier counts only shows no confirmed fault), the status badge reads
+      "Confirmed fault", and the hypothesis and investigation traces share one
+      engine heading (`iris/engineVerdict.ts`, `faultOf` + `FAULT_NOC`). Tests:
+      `HypothesisTrace.test.tsx`, `InvestigationTrace.test.tsx`,
+      `Iris.starters.test.tsx`.
+  - **C4-5 (2026-12-22):** the dashboards word each case from its Fault
+    claim (`faultOf` in `rcaPhrases.ts`, the client tail of
+    `FaultFromProjection`): Command Center ("Confirmed fault" state, KPI
+    "Confirmed faults"), Correlations (status column, chips, filter and
+    `?fault=` deep links; a legacy `?tier=` link maps to its claim), the
+    Overview and Front Page spotlight, recommended action and KPIs, the path
+    banner and the time view. Stats add `open_suspected_fault`; the summary
+    adds `suspected_fault` and `observed_fault`, from the same `corrFaultExpr`.
+    The path view keeps `verdict` = the tier (ticket policy) and adds `fault`;
+    its narration and drawn state use `wordingAnalysis`, and a confirmed fault
+    reads "Fault confirmed by independent sources; the grounded evidence points
+    to X. Cause not determined." — no location or cause claimed. The time view
+    adds `fault` = the report's Fault claim.
+- **C5 (2026-12-22):** ticket text from the claims. The path view carries the
+  whole claim set (`PathView.Claims`, not serialized); `buildTicketPayload`
+  copies the version, headline key, `Headline.Line()`, the Fault and RootCause
+  states and the named cause onto the payload as plain strings
+  (`internal/ticketing` cannot import `internal/rca`: rca's tests import it).
+  `internal/ticketing/claims.go` renders `FaultWords`, `CauseWords`,
+  `ClaimsLine` ("Fault: … · Cause: …") and `LeadLine`, fail closed: a payload
+  with no claims (queued before C5) or an unknown state is at most a suspected
+  fault with the cause not determined; a cause is stated as fact only with a
+  confirmed fault; a cause or confirmed-fault headline over an unconfirmed
+  fault falls back to the claims line. ServiceNow/Jira description and update
+  note, Slack, Teams and PagerDuty read them; no destination shows the
+  confidence as a percentage, and PagerDuty no longer sends `confidence`.
+  `Verdict` stays the tier and the only priority input (P3 owns priority).
+  The claims are in `PayloadHash`, so a change of claims (or of the claims
+  version) is one update note; rollout re-notes each open ticket once.
 - **C6:** engine E8 cause/mechanism clauses (shadow).

@@ -140,7 +140,8 @@ func slackTicketMessage(phase string, p Payload) map[string]any {
 		title = strings.ToUpper(phase[:1]) + phase[1:] + ": [" + pid + "] " + p.Title
 	}
 	fields := []map[string]any{
-		{"title": "Verdict", "value": p.Verdict + fmt.Sprintf(" (%.0f%%)", p.Confidence*100), "short": true},
+		{"title": "Fault", "value": p.FaultWords(), "short": true},
+		{"title": "Cause", "value": Truncate(p.CauseWords(), 300), "short": true},
 		{"title": "Scope", "value": orDefault(p.AffectedScope, "—"), "short": true},
 	}
 	if p.RecommendedAction != "" && phase != "resolved" {

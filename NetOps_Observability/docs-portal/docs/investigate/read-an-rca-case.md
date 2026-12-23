@@ -25,9 +25,12 @@ panels underneath it.
 ### Step 1 - Open the candidate queue
 
 1. Go to **Investigate → RCA**. The page is titled **RCA Candidates**.
-2. Read the tier chips above the **Candidate queue**: **Confirmed**,
+2. Read the chips above the **Candidate queue**: **Confirmed faults**,
    **Suspected**, **Not confirmed**, and **Promoted** for the cases whose report
-   is in the RCA Reports library.
+   is in the RCA Reports library. The chips and the status badge show each
+   case's Fault claim. A confirmed fault means two independent sources measured
+   the fault; it is not a confirmed cause. A case whose verdict tier is
+   confirmed but whose fault has no independent pair shows as **Suspected**.
 3. Select a row. Each row carries the short problem handle (for example
    `P-7B32F8`), the status badge, the grounding, and the raw observation count.
 
@@ -82,6 +85,14 @@ state can never be mistaken for an analysis state:
   When a fault and a recovery carry the same time, their order is not known and
   no recovery is claimed. The report looks for recoveries up to 24 hours after
   the last fault observation. If they cannot be read, it says so.
+  Those recoveries are kept for a limited time. Once they are gone, the report
+  cannot read them again. If Correlix checked the case's recovery while they
+  were still kept, the report shows that earlier answer with its date: "While
+  they were kept, Correlix reconciled this case on …", followed by what that
+  check found and whether the time was measured from telemetry. The report's
+  own **Recovery** and **Incident** values do not change because of it. If no
+  earlier answer is stored, the report says that whether the case recovered
+  later is not known.
 - **Analysis**, the engine tier: Confirmed, Suspected, Inconclusive or Detected.
 
 The evidence lanes follow the same rule. The routing lane reads **Routing /

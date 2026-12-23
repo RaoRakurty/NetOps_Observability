@@ -7,6 +7,7 @@ import { useShell } from "../context/shell";
 import PathHealthList from "../components/PathHealthList";
 import ErrorBoundary from "../components/ErrorBoundary";
 import RcaPathCausality from "../components/rca/RcaPathCausality";
+import { FAULT_NOC, faultOf, type FaultClaim } from "../components/rca/rcaPhrases";
 import { SiteHealth } from "./overview/boardParts";
 import { PageHeader } from "../components/kit";
 import { deviceDisplayName, nameDevicesIn, useDeviceNames } from "../lib/deviceNames";
@@ -46,8 +47,8 @@ const BAND_VAR: Record<string, string> = {
   healthy: "var(--ok)", watch: "var(--warn)", degraded: "var(--crit)",
   critical: "var(--crit)", insufficient_telemetry: "var(--fg-subtle)",
 };
-const VERDICT_VAR: Record<string, string> = { confirmed: "var(--crit)", suspected: "var(--warn)", undetermined: "var(--fg-subtle)" };
-const VERDICT_NOC: Record<string, string> = { confirmed: "Confirmed", suspected: "Suspected", undetermined: "Not confirmed" };
+// A case is worded and coloured by its Fault claim (RCA claims C4-5), never the tier.
+const FAULT_VAR: Record<FaultClaim, string> = { confirmed: "var(--crit)", suspected: "var(--warn)", observed: "var(--fg-subtle)" };
 const SEV_VAR: Record<string, string> = { crit: "var(--crit)", high: "var(--crit)", warn: "var(--warn)", info: "var(--fg-subtle)" };
 const CONF_LABEL: Record<string, string> = { low: "Low", medium_low: "Medium-low", medium: "Medium", high: "High" };
 
@@ -175,7 +176,7 @@ function TopIssues() {
   // (customer-network RCA only, decision #76). Wide window so open suspected of any
   // age show — matching the RCA-coverage count.
   const items = (data?.data ?? [])
-    .filter((o) => o.verdict_tier !== "undetermined" && !isInternalStackAffected(o.affected))
+    .filter((o) => faultOf(o) !== "observed" && !isInternalStackAffected(o.affected))
     .slice(0, 6);
   if (err) return <Panel title="Top active issues" state="degraded" note="Correlation is not answering right now." />;
   if (items.length === 0) {
@@ -192,12 +193,12 @@ function TopIssues() {
   return (
     <Panel title="Top active issues" action={<a href="#/investigate/rca">all →</a>}>
       {items.map((o) => {
-        const tone = VERDICT_VAR[o.verdict_tier] ?? "var(--fg-subtle)";
+        const tone = FAULT_VAR[faultOf(o)];
         return (
           <div key={o.correlation_id} className="fp-row clk" style={{ borderLeftColor: tone }} role="button" onClick={() => navigate("investigate/rca")}>
-            <Tag tone={tone}>{VERDICT_NOC[o.verdict_tier] ?? o.verdict_tier}</Tag>
+            <Tag tone={tone}>{FAULT_NOC[faultOf(o)]}</Tag>
             <span className="fp-row-t">{upProto(signatureNocTitle(o.top_hypothesis))}</span>
-            {o.verdict_tier === "suspected" && <span style={{ fontSize: 12.5, color: "var(--fg-subtle)", letterSpacing: 0.04 }}>not confirmed</span>}
+            {faultOf(o) === "suspected" && <span style={{ fontSize: 12.5, color: "var(--fg-subtle)", letterSpacing: 0.04 }}>not confirmed</span>}
             {o.owner && <span className="fp-owner" style={{ marginLeft: "auto" }}>{upProto(ownerLabel(o.owner))}</span>}
           </div>
         );
@@ -224,14 +225,14 @@ function RecommendedAction() {
     </Panel>
   );
   const objs = (data?.data ?? []).filter((o) => !isInternalStackAffected(o.affected));
-  const top = objs.find((o) => o.verdict_tier === "confirmed" && trusted(o)) ?? objs.find((o) => trusted(o));
+  const top = objs.find((o) => faultOf(o) === "confirmed" && trusted(o)) ?? objs.find((o) => trusted(o));
   if (top) {
-    const confirmed = top.verdict_tier === "confirmed";
+    const confirmed = faultOf(top) === "confirmed";
     const ext = top.owner && OWNER_EXTERNAL.has(top.owner);
     const tone = confirmed ? "var(--crit)" : "var(--warn)";
     const cause = signatureNocTitle(top.top_hypothesis).replace(/^Possible /, "");
     const text = confirmed
-      ? (ext ? `Escalate to ${ownerLabel(top.owner!)} — confirmed boundary issue.` : `Escalate to the network team — confirmed ${cause.toLowerCase()}.`)
+      ? (ext ? `Escalate to ${ownerLabel(top.owner!)} — confirmed fault at the boundary; cause not determined.` : `Escalate to the network team — confirmed fault: ${cause.toLowerCase()}; cause not determined.`)
       : `Do not escalate yet — ${cause} suspected; gather a second independent source to confirm.`;
     return row(confirmed ? "Escalate" : "Hold", tone, text);
   }
@@ -262,8 +263,8 @@ function RcaCoverage() {
     <Panel title="RCA coverage" to="investigate/rca">
       <div className="fp-kpis">
         <Kpi n={data.open} l="RCA candidates" tone="var(--accent)" />
-        <Kpi n={data.open_confirmed} l="confirmed" tone={data.open_confirmed > 0 ? "var(--crit)" : undefined} />
-        <Kpi n={data.open_suspected} l="suspected" tone={data.open_suspected > 0 ? "var(--warn)" : undefined} />
+        <Kpi n={data.open_confirmed_fault ?? 0} l="confirmed faults" tone={(data.open_confirmed_fault ?? 0) > 0 ? "var(--crit)" : undefined} />
+        <Kpi n={data.open_suspected_fault ?? 0} l="suspected" tone={(data.open_suspected_fault ?? 0) > 0 ? "var(--warn)" : undefined} />
         <Kpi n={data.signatures_matched} l="signatures" tone={data.signatures_matched > 0 ? "var(--ok)" : undefined} />
       </div>
     </Panel>
@@ -298,7 +299,7 @@ function ImpactSummary() {
   // than 24h must still count as impact (a narrower window silently emptied this).
   const { data, err } = usePoll(() => api.correlations(120, 2592000, "open"));
   if (err) return <Panel title="Impact" state="degraded" />;
-  const objs = (data?.data ?? []).filter((o) => o.verdict_tier !== "undetermined" && !isInternalStackAffected(o.affected));
+  const objs = (data?.data ?? []).filter((o) => faultOf(o) !== "observed" && !isInternalStackAffected(o.affected));
   const devices = new Set<string>(); const sites = new Set<string>();
   for (const o of objs) {
     try {
@@ -426,8 +427,8 @@ function TelemetryCoverage() {
 function RcaPathPanel() {
   const { data, err } = usePoll(() => api.correlations(80, 2592000, "open"));
   const [tl, setTl] = useState<CorrTimeline | null>(null);
-  const objs = (data?.data ?? []).filter((o) => o.verdict_tier !== "undetermined" && !isInternalStackAffected(o.affected));
-  const top = objs.find((o) => o.verdict_tier === "confirmed") ?? objs[0];
+  const objs = (data?.data ?? []).filter((o) => faultOf(o) !== "observed" && !isInternalStackAffected(o.affected));
+  const top = objs.find((o) => faultOf(o) === "confirmed") ?? objs[0];
   const topId = top?.correlation_id;
   useEffect(() => {
     if (!topId) { setTl(null); return; }
@@ -498,7 +499,7 @@ function KpiStrip() {
   const { data: h } = usePoll(() => api.healthScore("global"));
   const { data: s } = usePoll(() => api.correlationsStats());
   const { data: c } = usePoll(() => api.correlations(120, 2592000, "open"));
-  const objs = (c?.data ?? []).filter((o) => o.verdict_tier !== "undetermined" && !isInternalStackAffected(o.affected));
+  const objs = (c?.data ?? []).filter((o) => faultOf(o) !== "observed" && !isInternalStackAffected(o.affected));
   const devs = new Set<string>(), sites = new Set<string>();
   for (const o of objs) {
     try {
@@ -516,7 +517,7 @@ function KpiStrip() {
   const insufficient = !h || h.coverage_status === "INSUFFICIENT_TELEMETRY" || h.score == null;
   const scoreColor = BAND_VAR[h?.band ?? ""] ?? "var(--fg-subtle)";
   const live = (h?.signal_classes_live ?? []).length, stale = (h?.stale_inputs ?? []).length;
-  const confirmed = s?.open_confirmed ?? 0, suspected = s?.open_suspected ?? 0;
+  const confirmed = s?.open_confirmed_fault ?? 0, suspected = s?.open_suspected_fault ?? 0;
 
   // Rolling KPI history — one real sample appended per poll, persisted so the
   // trend is populated on reload. Powers the per-cell sparkline + delta.
@@ -565,8 +566,8 @@ function KpiStrip() {
   return (
     <div className="kpi-grid">
       {cell("Health score", insufficient ? "—" : h!.score, scoreColor, insufficient ? "insufficient" : (h?.band ?? ""), "operations/alerts", "health")}
-      {cell("Active incidents", confirmed, confirmed > 0 ? "var(--crit)" : undefined, "confirmed RCA", "investigate/rca?tier=confirmed", "confirmed")}
-      {cell("Suspected RCA", suspected, suspected > 0 ? "var(--warn)" : undefined, "candidates", "investigate/rca?tier=suspected", "suspected")}
+      {cell("Active incidents", confirmed, confirmed > 0 ? "var(--crit)" : undefined, "confirmed faults", "investigate/rca?fault=confirmed", "confirmed")}
+      {cell("Suspected faults", suspected, suspected > 0 ? "var(--warn)" : undefined, "candidates", "investigate/rca?fault=suspected", "suspected")}
       {cell("Impacted sites", sites.size, undefined, sites.size ? undefined : "none tagged", "investigate/topology", "sites")}
       {cell("Impacted devices", devs.size, undefined, undefined, "investigate/topology", "devices")}
       {cell("Telemetry", `${live}/4`, stale > 0 ? "var(--warn)" : live >= 2 ? "var(--ok)" : "var(--fg-subtle)", stale > 0 ? `${stale} stale` : "signal classes", "operations/alerts")}
@@ -579,8 +580,8 @@ function TopIssueSpotlight() {
   const { data } = usePoll(() => api.correlations(80, 2592000, "open"));
   const names = useDeviceNames();
   const [tl, setTl] = useState<CorrTimeline | null>(null);
-  const objs = (data?.data ?? []).filter((o) => o.verdict_tier !== "undetermined" && !isInternalStackAffected(o.affected));
-  const top = objs.find((o) => o.verdict_tier === "confirmed") ?? objs[0];
+  const objs = (data?.data ?? []).filter((o) => faultOf(o) !== "observed" && !isInternalStackAffected(o.affected));
+  const top = objs.find((o) => faultOf(o) === "confirmed") ?? objs[0];
   const topId = top?.correlation_id;
   useEffect(() => {
     if (!topId) { setTl(null); return; }
@@ -589,7 +590,7 @@ function TopIssueSpotlight() {
     return () => { alive = false; };
   }, [topId]);
   if (!top) return null; // no headline when nothing suspected/confirmed
-  const confirmed = top.verdict_tier === "confirmed";
+  const confirmed = faultOf(top) === "confirmed";
   const tone = confirmed ? "var(--crit)" : "var(--warn)";
   let affected: Record<string, string[]> = {};
   try { affected = JSON.parse(top.affected || "{}"); } catch { /* ignore */ }
@@ -606,12 +607,13 @@ function TopIssueSpotlight() {
       if (phrases.length >= 4) break;
     }
   }
-  const tail = confirmed ? "" : " · needs independent confirmation";
-  const sentence = `${confirmed ? "Confirmed" : "Suspected"} ${sig} on ${device}${phrases.length ? " — " + phrases.join(" · ") : ""}${tail}`;
+  // A confirmed FAULT, never a confirmed cause (governance policy 2).
+  const tail = confirmed ? " · cause not determined" : " · needs independent confirmation";
+  const sentence = `${confirmed ? "Confirmed fault:" : "Suspected"} ${sig} on ${device}${phrases.length ? " — " + phrases.join(" · ") : ""}${tail}`;
   return (
     <a className="fp-panel-link" href="#/investigate/rca" style={{ display: "block" }}>
       <div className="fp-spot" style={{ borderLeft: `4px solid ${tone}` }}>
-        <Tag tone={tone}>{confirmed ? "CONFIRMED" : "SUSPECTED"}</Tag>
+        <Tag tone={tone}>{confirmed ? "CONFIRMED FAULT" : "SUSPECTED"}</Tag>
         <span className="fp-spot-text">{sentence}</span>
         <span style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: 10, whiteSpace: "nowrap" }}>
           {top.owner && <span className="fp-owner">{upProto(ownerLabel(top.owner))}</span>}

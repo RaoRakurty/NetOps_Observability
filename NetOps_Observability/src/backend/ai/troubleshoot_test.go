@@ -762,3 +762,31 @@ func TestClampTextAndShortToken(t *testing.T) {
 		t.Errorf("shortToken(long) = %q", got)
 	}
 }
+
+// C4-4b-2: get_rca_verdict speaks the claims, never the tier. A confirmed tier
+// with a confirmed-fault claim says the fault is confirmed and the cause is
+// not; a confirmed tier with no readable claims establishes nothing.
+func TestRCAVerdictSpeaksTheClaimsNotTheTier(t *testing.T) {
+	for name, tc := range map[string]struct {
+		claims CaseClaims
+		want   string
+	}{
+		"confirmed fault": {confirmedFaultClaims(), "Confirmed fault — cause not determined. Possibly because of a WAN circuit flap (unconfirmed)."},
+		"no claims":       {CaseClaims{}, ClaimsUnreadLine},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ds := newMockDS()
+			ds.problems["t-a"]["pc"] = &Problem{ID: "pc", Title: "Optical loss on edge-1", Verdict: "confirmed",
+				ConfidenceLabel: "confirmed", SignalCount: 4, NodeCount: 1, Claims: tc.claims}
+			reg := Tools(ds)
+			reg.AddTroubleshootTools(ds, tsDeps())
+			res := mustRun(t, reg, "get_rca_verdict", ToolArgs{"correlation_id": "pc"})
+			if len(res.Items) == 0 || !strings.Contains(res.Items[0].Text, tc.want) {
+				t.Fatalf("verdict header must carry %q: %+v", tc.want, res.Items)
+			}
+			if strings.Contains(res.Items[0].Text, "Confirmed cause") || strings.Contains(res.Items[0].Text, "%") {
+				t.Fatalf("a confirmed tier is not a confirmed cause and never a percentage: %q", res.Items[0].Text)
+			}
+		})
+	}
+}

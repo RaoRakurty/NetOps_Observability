@@ -13,7 +13,11 @@ package rca
 // failures, flow changes and network events are NEVER converted into
 // affected-user counts without a valid identity or transaction mapping.
 
-import "fmt"
+import (
+	"encoding/json"
+	"fmt"
+	"math"
+)
 
 // Impact-measure status vocabulary.
 const (
@@ -54,6 +58,7 @@ const rcaImpactRule = "Impact values carry provenance and are never derived acro
 var rcaImpactMeasureOrder = []struct{ key, label string }{
 	{"affected_applications", "Affected applications"},
 	{"affected_sites", "Affected sites"},
+	{"wireless_clients", "Wireless clients affected"},
 	{"active_users", "Active users affected"},
 	{"sessions", "Sessions affected"},
 	{"transactions", "Transactions affected"},
@@ -79,6 +84,70 @@ type rcaImpactInput struct {
 	RealUserSignals   int              // real-user impact-kind observations
 	ImpactRU          string           // real-user impact axis state
 	Validation        bool
+	// WirelessClients is the engine's own count of wireless clients with their
+	// own failure evidence in the case (governance policy 6 W2, the corr_objects
+	// `counts` column). Zero value = the column said nothing.
+	WirelessClients CaseCounts
+}
+
+// CaseCountsRev is the `counts` rules revision this reader understands
+// (engine COUNTS_REV). A column of another revision is not read.
+const CaseCountsRev = 1
+
+// CaseCounts is the engine's `counts` column, read fail-closed.
+type CaseCounts struct {
+	// Present: the column held a body this reader understands.
+	Present bool
+	// Unread: the column held something, but not a body this reader can trust
+	// (another revision, malformed, a negative or fractional count).
+	Unread bool
+	// Clients: identified wireless clients with their own failure evidence.
+	Clients int
+	// Unattributed: failed sessions whose client has no stable identity
+	// (randomized MAC) — never a client count.
+	Unattributed int
+}
+
+// DecodeCaseCounts reads the corr_objects `counts` column. ” and '{}' are
+// "not measured"; anything this reader cannot trust whole is Unread, never
+// partly used.
+func DecodeCaseCounts(meta map[string]any) CaseCounts {
+	raw, _ := meta["counts"].(string)
+	if raw == "" || raw == "{}" {
+		return CaseCounts{}
+	}
+	var body map[string]json.RawMessage
+	if json.Unmarshal([]byte(raw), &body) != nil {
+		return CaseCounts{Unread: true}
+	}
+	count := func(key string) (int, bool) {
+		v, ok := body[key]
+		if !ok {
+			return 0, true
+		}
+		var f float64
+		if json.Unmarshal(v, &f) != nil || f < 1 || f != math.Trunc(f) || f > 1e9 {
+			return 0, false // absent is the only way to say "none": 0 is never written
+		}
+		return int(f), true
+	}
+	for k := range body {
+		switch k {
+		case "rev", "wireless_clients_confirmed", "wireless_sessions_unattributed":
+		default:
+			return CaseCounts{Unread: true} // a key this reader does not know: not read at all
+		}
+	}
+	rev, okRev := count("rev")
+	clients, okC := count("wireless_clients_confirmed")
+	unattr, okU := count("wireless_sessions_unattributed")
+	if !okRev || !okC || !okU || rev != CaseCountsRev {
+		return CaseCounts{Unread: true}
+	}
+	if clients == 0 && unattr == 0 {
+		return CaseCounts{Unread: true}
+	}
+	return CaseCounts{Present: true, Clients: clients, Unattributed: unattr}
 }
 
 func fptr(v float64) *float64 { return &v }
@@ -107,6 +176,37 @@ func buildImpactProvenance(in rcaImpactInput) rcaImpactProvenance {
 			Confidence: "High",
 			Basis:      fmt.Sprintf("%d site(s) appear in the attached evidence.", n),
 		}
+	}
+
+	// -- wireless clients (governance policy 6 W2/W5) -------------------------
+	// Devices ≠ clients ≠ sessions ≠ users. Only a client the controller
+	// reported its OWN failed or degraded onboarding for is counted; a client
+	// merely associated to an access point that failed is not. A session whose
+	// client has no stable identity is never a client.
+	wc := in.WirelessClients
+	switch {
+	case wc.Present && wc.Clients > 0:
+		basis := fmt.Sprintf("%s had their own failed or degraded onboarding in this case. Clients associated to an affected access point without a failure of their own are not counted, and a client is not a user.", countOf(wc.Clients, "identified wireless client"))
+		if wc.Unattributed > 0 {
+			basis += fmt.Sprintf(" A further %s came from clients with no stable identity (randomized MAC); they are not counted as clients.", countOf(wc.Unattributed, "failed session"))
+		}
+		byKey["wireless_clients"] = rcaImpactMeasure{
+			Status: impactMeasured, Value: fptr(float64(wc.Clients)), Unit: "clients",
+			Scope:      "wireless clients with their own failure evidence in this case",
+			Source:     "wireless controller onboarding episodes (correlation engine)",
+			Coverage:   "clients the controller reported a failure for; it is a lower bound — clients that saw no failure of their own are not counted",
+			Confidence: "High",
+			Basis:      basis,
+		}
+	case wc.Present:
+		byKey["wireless_clients"] = rcaImpactMeasure{Status: impactNotMeasured,
+			Basis: fmt.Sprintf("%s in this case, but their clients have no stable identity (randomized MAC), so no client count can be stated.", countOf(wc.Unattributed, "failed onboarding session"))}
+	case wc.Unread:
+		byKey["wireless_clients"] = rcaImpactMeasure{Status: impactNotMeasured,
+			Basis: "The engine recorded a client count this report cannot read (another rules revision or a malformed value), so it is not stated."}
+	default:
+		byKey["wireless_clients"] = rcaImpactMeasure{Status: impactNotMeasured,
+			Basis: "No wireless client's own failure is part of this case. Clients associated to an affected access point are not counted as affected."}
 	}
 
 	// -- synthetic axis (RCA v3 R5) --------------------------------------------

@@ -21,8 +21,12 @@ type mockDS struct {
 func newMockDS() *mockDS {
 	return &mockDS{
 		problems: map[string]map[string]*Problem{
+			// "pa" is an ESTABLISHED cause (C4-4b): its claims confirm the root
+			// cause over a confirmed fault. Tests of a confirmed FAULT only
+			// override Claims (TestConfirmedFaultNarrativeDropsTheCause).
 			"t-a": {"pa": {ID: "pa", Title: "BGP peer down on edge-1", Verdict: "confirmed", Confidence: 0.82,
-				Devices: []string{"edge-1"}, MissingEvidence: []string{"flow"}, Owner: "neteng", SignalCount: 7, NodeCount: 3}},
+				Devices: []string{"edge-1"}, MissingEvidence: []string{"flow"}, Owner: "neteng", SignalCount: 7, NodeCount: 3,
+				Claims: establishedCauseClaims()}},
 			"t-b": {"pb": {ID: "pb", Title: "High CPU on leaf-2", Verdict: "suspected", Confidence: 0.55,
 				Devices: []string{"leaf-2"}, SignalCount: 2, NodeCount: 1}},
 		},
@@ -140,7 +144,9 @@ func TestAnswerProblemHappyPath(t *testing.T) {
 	if ans.Mode != ModeProblemExplanation || ans.Problem == nil {
 		t.Fatalf("expected a problem_explanation answer, got %+v", ans)
 	}
-	if ans.Problem.Verdict != "confirmed" || ans.Problem.Confidence != "82%" {
+	// C4-4b-2: no percentage (owner D4); the headline is the case's claims line.
+	if ans.Problem.Verdict != "confirmed" || ans.Problem.Confidence != "" ||
+		ans.Problem.Headline != "Confirmed cause: a WAN circuit flap" {
 		t.Fatalf("structured fields must come from the tool, got %+v", ans.Problem)
 	}
 	if len(ans.Citations) == 0 {
@@ -152,7 +158,9 @@ func TestAnswerProblemHappyPath(t *testing.T) {
 		t.Fatalf("must surface missing evidence in the structured field, got %+v", ans)
 	}
 	// Status + confidence label are populated for the card badges.
-	if ans.Status != "Confirmed" || ans.ConfidenceLabel == "" {
+	// RCA claims C4-4c: the badge words the Fault claim ("pa" has an
+	// established cause over a confirmed fault).
+	if ans.Status != "Confirmed fault" || ans.ConfidenceLabel == "" {
 		t.Fatalf("status/confidence label must be set, got status=%q conf=%q", ans.Status, ans.ConfidenceLabel)
 	}
 }

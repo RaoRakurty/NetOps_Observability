@@ -50,7 +50,7 @@ const rows = [
   // A — crit (confirmed), and the NEWEST, so a date sort must move it off the top.
   corrObject({
     correlation_id: "aaaaaa11-0000-0000-0000-000000000001",
-    verdict_tier: "confirmed", signal_count: 5, node_count: 3, owner: "",
+    verdict_tier: "confirmed", fault: "confirmed", signal_count: 5, node_count: 3, owner: "",
     top_hypothesis: "bgp.session.flap", top_confidence: 0.9,
     affected: JSON.stringify({ devices: ["leaf-1", "spine-2"], sites: ["hq"] }),
     window_start: T_JUL,
@@ -215,7 +215,7 @@ describe("Started column — the incident's real start time (owner gap #3)", () 
     correlations.mockResolvedValue({
       data: [corrObject({
         correlation_id: "eeeeee55-0000-0000-0000-000000000005",
-        verdict_tier: "confirmed", signal_count: 4, window_start: "", created_at: T_JUN,
+        verdict_tier: "confirmed", fault: "confirmed", signal_count: 4, window_start: "", created_at: T_JUN,
         affected: JSON.stringify({ devices: ["leaf-3"] }),
       })],
     });

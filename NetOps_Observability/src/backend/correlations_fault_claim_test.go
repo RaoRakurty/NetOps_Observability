@@ -98,7 +98,8 @@ func TestCorrelationCountsNameConfirmedFaults(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			sqls, scopes := corrFakeCHRows(t, `[{"open":"4","open_confirmed":"3","open_confirmed_fault":"1",
 				"total_window":"10","confirmed_window":"5","confirmed_fault_window":"2",
-				"total":"10","confirmed":"5","confirmed_fault":"2"}]`)
+				"total":"10","confirmed":"5","confirmed_fault":"2",
+				"open_suspected_fault":"2","suspected_fault":"6","observed_fault":"2"}]`)
 			s := corrTestServer(t)
 			w := httptest.NewRecorder()
 			call(s, w)
@@ -107,6 +108,11 @@ func TestCorrelationCountsNameConfirmedFaults(t *testing.T) {
 			}
 			if len(*scopes) != 1 || (*scopes)[0] != "acme" {
 				t.Fatalf("TENANT LEAK: %s ran at %v, want [acme]", name, *scopes)
+			}
+			for _, want := range []string{corrConfirmedFaultCond, corrFaultExpr + " = 'suspected'"} {
+				if !strings.Contains((*sqls)[0], want) {
+					t.Fatalf("%s does not count by the Fault claim expression %q:\n%s", name, want, (*sqls)[0])
+				}
 			}
 			if !strings.Contains((*sqls)[0], corrConfirmedFaultCond) {
 				t.Fatalf("%s does not count confirmed faults by tier AND recorded claim:\n%s", name, (*sqls)[0])
@@ -117,6 +123,9 @@ func TestCorrelationCountsNameConfirmedFaults(t *testing.T) {
 			}
 			switch name {
 			case "stats":
+				if body["open_suspected_fault"] != float64(2) {
+					t.Errorf("stats: open_suspected_fault not served: %v", body)
+				}
 				if body["open_confirmed"] != float64(3) || body["open_confirmed_fault"] != float64(1) {
 					t.Errorf("stats: tier count and fault count must both be served apart: %v", body)
 				}
@@ -124,6 +133,9 @@ func TestCorrelationCountsNameConfirmedFaults(t *testing.T) {
 					t.Errorf("stats percentages: %v", body)
 				}
 			case "summary":
+				if body["suspected_fault"] != float64(6) || body["observed_fault"] != float64(2) {
+					t.Errorf("summary: per-claim fault counts not served: %v", body)
+				}
 				if body["confirmed"] != float64(5) || body["confirmed_fault"] != float64(2) {
 					t.Errorf("summary: tier count and fault count must both be served apart: %v", body)
 				}

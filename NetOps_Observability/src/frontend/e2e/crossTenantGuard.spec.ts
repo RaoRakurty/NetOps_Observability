@@ -36,7 +36,7 @@ function obj(corrId: string, device: string, hyp: string) {
     correlation_id: corrId, version: 2, state: "open",
     window_start: new Date(Date.now() - 15 * 60_000).toISOString(),
     window_end: new Date().toISOString(),
-    top_hypothesis: hyp, top_confidence: 0.9, verdict_tier: "confirmed",
+    top_hypothesis: hyp, top_confidence: 0.9, verdict_tier: "confirmed", fault: "confirmed",
     hypotheses: "{}", evidence_missing: "[]",
     affected: JSON.stringify({ devices: [device], sites: ["site-1"] }),
     signal_count: 4, node_count: 3, owner: "netops",

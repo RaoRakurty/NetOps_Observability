@@ -22,13 +22,24 @@ const NOW = Date.parse("2026-06-22T12:00:00Z");
 describe("RCA state derivation — honesty rules", () => {
   it("never reports Confirmed unless verdict_tier says so (≥2-stream rule upstream)", () => {
     // A high-confidence, multi-signal object that the engine left 'suspected' must
-    // NOT be promoted to Confirmed by the view layer.
+    // NOT be promoted to Confirmed fault by the view layer.
     const c = corrObject({ verdict_tier: "suspected", top_confidence: 0.99, signal_count: 9 });
     expect(deriveRca(c, [])).toBe("Suspected");
   });
 
-  it("maps confirmed verdict → Confirmed", () => {
-    expect(deriveRca(corrObject({ verdict_tier: "confirmed" }), [])).toBe("Confirmed");
+  it("a confirmed fault (two independent observers) → Confirmed fault", () => {
+    expect(deriveRca(corrObject({ verdict_tier: "confirmed", fault: "confirmed" }), [])).toBe("Confirmed fault");
+  });
+
+  it("a confirmed tier WITHOUT a confirmed fault is not one (RCA claims C4-5)", () => {
+    // the engine's verdict floor carried the tier without a pair
+    expect(deriveRca(corrObject({ verdict_tier: "confirmed", fault: "suspected" }), [])).toBe("Suspected");
+    // missing: a row without the claim fails closed
+    expect(deriveRca(corrObject({ verdict_tier: "confirmed" }), [])).toBe("Suspected");
+    // contradictory: a recorded confirmed fault never lifts a lower tier
+    expect(deriveRca(corrObject({ verdict_tier: "suspected", fault: "confirmed" }), [])).toBe("Suspected");
+    // negative: nothing suspected
+    expect(deriveRca(corrObject({ verdict_tier: "undetermined", fault: "observed", signal_count: 1 }), [])).toBe("RCA running");
   });
 
   it("recovered/closed lifecycle → Resolved regardless of tier", () => {
@@ -60,7 +71,7 @@ describe("evidence + ticket gating", () => {
   });
 
   it("a ticket is only NEEDED once RCA is Confirmed (no premature ITSM churn)", () => {
-    expect(deriveTicket("Confirmed")).toBe("Ticket needed");
+    expect(deriveTicket("Confirmed fault")).toBe("Ticket needed");
     expect(deriveTicket("Suspected")).toBe("Not eligible");
     expect(deriveTicket("Correlated")).toBe("Not eligible");
     expect(deriveTicket("Resolved")).toBe("Not eligible");
@@ -87,7 +98,7 @@ describe("fault domain + owner", () => {
 
 describe("severity + sort", () => {
   it("Confirmed → crit; suspect/blocked → major; confidence splits the rest", () => {
-    expect(deriveSev(corrObject({}), "Confirmed")).toBe("crit");
+    expect(deriveSev(corrObject({}), "Confirmed fault")).toBe("crit");
     expect(deriveSev(corrObject({}), "Suspected")).toBe("major");
     expect(deriveSev(corrObject({ top_confidence: 0.7 }), "Correlated")).toBe("warn");
     expect(deriveSev(corrObject({ top_confidence: 0.2 }), "Correlated")).toBe("ok");
@@ -116,12 +127,12 @@ describe("triage ladders — the queue's semantic sort ranks", () => {
   });
 
   it("RCA state ranks by triage urgency (NOT alphabetical)", () => {
-    expect(asc([rcaRank("Confirmed"), rcaRank("Suspected"), rcaRank("Blocked"),
+    expect(asc([rcaRank("Confirmed fault"), rcaRank("Suspected"), rcaRank("Blocked"),
       rcaRank("Correlated"), rcaRank("RCA running"), rcaRank("New"), rcaRank("Resolved")])).toBe(true);
     // Lexically "Correlated" < "Suspected"; semantically it must not outrank it.
     expect(rcaRank("Suspected")).toBeLessThan(rcaRank("Correlated"));
     // A resolved incident never sits above live work.
-    expect(rcaRank("Resolved")).toBeGreaterThan(rcaRank("Confirmed"));
+    expect(rcaRank("Resolved")).toBeGreaterThan(rcaRank("Confirmed fault"));
   });
 
   it("evidence ranks weakest-first — the groups needing corroboration surface", () => {
@@ -167,7 +178,7 @@ describe("isActionableCorr — the customer-facing queue filter", () => {
 
   it("EXCLUDES internal-stack objects (#76 — RCA is scoped to customer networks)", () => {
     const internal = corrObject({
-      verdict_tier: "confirmed", signal_count: 5,
+      verdict_tier: "confirmed", fault: "confirmed", signal_count: 5,
       affected: JSON.stringify({ devices: ["clickhouse", "redpanda", "vector"] }),
     });
     expect(isActionableCorr(internal)).toBe(false);
@@ -175,7 +186,7 @@ describe("isActionableCorr — the customer-facing queue filter", () => {
 
   it("keeps a real customer-network confirmed incident", () => {
     const real = corrObject({
-      verdict_tier: "confirmed", signal_count: 5,
+      verdict_tier: "confirmed", fault: "confirmed", signal_count: 5,
       affected: JSON.stringify({ devices: ["leaf-1", "spine-2"] }),
     });
     expect(isActionableCorr(real)).toBe(true);
@@ -191,7 +202,7 @@ describe("Action Queue filters", () => {
     ...over,
   });
   const items = [
-    mk({ rca: "Confirmed", sev: "crit", fault: "ISP / Carrier", evidence: "Complete", owner: "Missing", ticket: "Ticket needed" }),
+    mk({ rca: "Confirmed fault", sev: "crit", fault: "ISP / Carrier", evidence: "Complete", owner: "Missing", ticket: "Ticket needed" }),
     mk({ rca: "Suspected", sev: "major", fault: "SD-WAN", evidence: "Partial", owner: "Recommended" }),
     mk({ rca: "Correlated", sev: "ok", fault: "LAN", evidence: "Single-stream", owner: "Recommended" }),
   ];
@@ -202,14 +213,14 @@ describe("Action Queue filters", () => {
   });
 
   it("filters by a single facet", () => {
-    expect(filterItems(items, { rca: "Confirmed" })).toHaveLength(1);
+    expect(filterItems(items, { rca: "Confirmed fault" })).toHaveLength(1);
     expect(filterItems(items, { sev: "ok" }).map((i) => i.fault)).toEqual(["LAN"]);
     expect(filterItems(items, { fault: "SD-WAN" })).toHaveLength(1);
     expect(filterItems(items, { evidence: "Single-stream" })).toHaveLength(1);
   });
 
   it("combines facets (AND)", () => {
-    expect(filterItems(items, { rca: "Confirmed", fault: "SD-WAN" })).toHaveLength(0);
+    expect(filterItems(items, { rca: "Confirmed fault", fault: "SD-WAN" })).toHaveLength(0);
     expect(filterItems(items, { sev: "crit", evidence: "Complete" })).toHaveLength(1);
   });
 
@@ -219,7 +230,7 @@ describe("Action Queue filters", () => {
     expect(filterItems(items, { untriaged: true })).toHaveLength(1);
     expect(isUntriaged(mk({ rca: "Correlated" }))).toBe(true);
     expect(isUntriaged(mk({ rca: "RCA running" }))).toBe(true);
-    expect(isUntriaged(mk({ rca: "Confirmed" }))).toBe(false);
+    expect(isUntriaged(mk({ rca: "Confirmed fault" }))).toBe(false);
     expect(activeFilterCount({ owner: "Missing", untriaged: true })).toBe(2);
   });
 
@@ -233,7 +244,7 @@ describe("Action Queue filters", () => {
   it("activeFilterCount counts only constraining facets", () => {
     expect(activeFilterCount({})).toBe(0);
     expect(activeFilterCount({ rca: "all", sev: "all" })).toBe(0);
-    expect(activeFilterCount({ rca: "Confirmed", needsAction: true })).toBe(2);
+    expect(activeFilterCount({ rca: "Confirmed fault", needsAction: true })).toBe(2);
   });
 });
 
@@ -254,12 +265,12 @@ describe("defensive parsing + buildItem", () => {
 
   it("buildItem assembles a coherent confirmed item with a sensible next action", () => {
     const c = corrObject({
-      verdict_tier: "confirmed", signal_count: 4, owner: "",
+      verdict_tier: "confirmed", fault: "confirmed", signal_count: 4, owner: "",
       affected: JSON.stringify({ devices: ["spine-1"] }),
       window_start: "2026-06-22T11:00:00Z",
     });
     const it = buildItem(c, NOW);
-    expect(it.rca).toBe("Confirmed");
+    expect(it.rca).toBe("Confirmed fault");
     expect(it.sev).toBe("crit");
     expect(it.owner).toBe("Missing");
     expect(it.ticket).toBe("Ticket needed");
@@ -274,28 +285,28 @@ describe("Ticket state from the case's real ticket links (owner review 2026-11-2
 
   it("a filed ticket reads Ticketed — the column could never say so before", () => {
     for (const st of ["open", "updated", "cleared", "resolved", "closed"]) {
-      expect(ticketFromLinks("Confirmed", [link("c1", st)], full([link("c1", st)]))).toBe("Ticketed");
+      expect(ticketFromLinks("Confirmed fault", [link("c1", st)], full([link("c1", st)]))).toBe("Ticketed");
     }
   });
 
   it("pending reads Ticket pending; failed reads Sync failed", () => {
-    expect(ticketFromLinks("Confirmed", [link("c1", "pending")], full([]))).toBe("Ticket pending");
-    expect(ticketFromLinks("Confirmed", [link("c1", "failed")], full([]))).toBe("Sync failed");
+    expect(ticketFromLinks("Confirmed fault", [link("c1", "pending")], full([]))).toBe("Ticket pending");
+    expect(ticketFromLinks("Confirmed fault", [link("c1", "failed")], full([]))).toBe("Sync failed");
   });
 
   it("a complete read with no link falls back to the RCA eligibility", () => {
-    expect(ticketFromLinks("Confirmed", undefined, full([]))).toBe("Ticket needed");
+    expect(ticketFromLinks("Confirmed fault", undefined, full([]))).toBe("Ticket needed");
     expect(ticketFromLinks("Suspected", undefined, full([]))).toBe("Not eligible");
   });
 
   it("a failed or partial read never claims Ticket needed (it would invite a duplicate)", () => {
-    expect(ticketFromLinks("Confirmed", undefined, NO_TICKET_LINKS)).toBe("Unknown");
-    expect(ticketFromLinks("Confirmed", undefined, indexTicketLinks([], false))).toBe("Unknown");
+    expect(ticketFromLinks("Confirmed fault", undefined, NO_TICKET_LINKS)).toBe("Unknown");
+    expect(ticketFromLinks("Confirmed fault", undefined, indexTicketLinks([], false))).toBe("Unknown");
     expect(ticketFromLinks("Suspected", undefined, NO_TICKET_LINKS)).toBe("Not eligible");
   });
 
   it("buildItem joins by correlation id and the next action follows the ticket", () => {
-    const c = corrObject({ correlation_id: "c9", verdict_tier: "confirmed", signal_count: 3, owner: "netops" });
+    const c = corrObject({ correlation_id: "c9", verdict_tier: "confirmed", fault: "confirmed", signal_count: 3, owner: "netops" });
     const filed = buildItem(c, NOW, full([link("c9", "open")]));
     expect(filed.ticket).toBe("Ticketed");
     expect(filed.nextAction).toBe("Track resolution");

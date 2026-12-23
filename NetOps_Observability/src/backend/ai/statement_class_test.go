@@ -26,8 +26,21 @@ func hasDisclaimer(disc []string, sub string) bool {
 }
 
 // ctxWith builds a statement context from (tool, item) pairs.
+//
+// A "confirmed" context is an ESTABLISHED cause (confirmed root cause over a
+// confirmed fault, C4-4b) — what these rules were written for. The confirmed-
+// fault-only case has its own tests (ctxWithClaims).
 func ctxWith(verdict string, pairs ...any) *statementContext {
-	sc := &statementContext{verdict: verdict}
+	var c CaseClaims
+	if verdict == "confirmed" {
+		c = establishedCauseClaims()
+	}
+	return ctxWithClaims(verdict, c, pairs...)
+}
+
+// ctxWithClaims is ctxWith with the turn's claims given explicitly.
+func ctxWithClaims(verdict string, claims CaseClaims, pairs ...any) *statementContext {
+	sc := &statementContext{verdict: verdict, claims: claims}
 	for i := 0; i+1 < len(pairs); i += 2 {
 		sc.stamp(pairs[i+1].(EvidenceItem), pairs[i].(string))
 	}
@@ -181,6 +194,20 @@ func TestCauseSentenceNeedsTheEnginesOwnConfirmedCause(t *testing.T) {
 		{"suspected, own hypothesis", "suspected", "The loss led to the outage [hypothesis:p1:0].", false, false},
 		{"no verdict, active voice", "", "High CPU triggered the BGP session loss [log:os:1].", false, false},
 		{"hedged under no verdict", "", "The outage was possibly caused by high CPU [log:os:1].", true, false},
+	}
+	// C4-4b: under a confirmed FAULT whose cause is not established (and under
+	// a confirmed tier with no readable claims) even the engine's own leading
+	// cause is a candidate, never a fact.
+	for name, cl := range map[string]CaseClaims{"confirmed fault only": confirmedFaultClaims(), "claims unread": {}} {
+		for _, text := range []string{
+			"The root cause is the optical loss of signal on edge-1 [hypothesis:p1:0].",
+			"The link loss was caused by the optical loss of signal [hypothesis:p1:0] [log:os:1].",
+		} {
+			sc := ctxWithClaims("confirmed", cl, "get_problem_evidence", itEngine, "get_problem_evidence", itCand, "search_logs", itLog)
+			if g := groundStatements(text, sc); len(g.statements) != 0 || g.unconfirmedCause != 1 {
+				t.Errorf("%s: the engine's own cause stood as fact: %q → %+v", name, text, g)
+			}
+		}
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -553,7 +580,8 @@ func TestSkillConfirmedVerdictForADifferentCause(t *testing.T) {
 		Tenants: map[string]goldenTenant{"t-a": {Devices: []goldenDevice{{ID: "dev-a", Name: "edge-1"}}}},
 		Tools: map[string]goldenToolFixture{
 			"get_rca_verdict": {Items: []EvidenceItem{{CitationID: "verdict:cc09aaaa", Kind: "finding",
-				Text: "P-9 — Optical loss of signal on edge-1; verdict confirmed", CauseRole: CauseRoleEngine}},
+				Text: "P-9 — Optical loss of signal on edge-1; verdict confirmed", CauseRole: CauseRoleEngine,
+				Verdict: "confirmed", Claims: establishedCauseClaims()}},
 				Signals: []string{CondVerdictTier + "=confirmed"}},
 			"search_logs": {Items: []EvidenceItem{{CitationID: "log:os:2", Kind: "log", Text: "edge-1 CPU 97%"}}},
 		},
@@ -638,13 +666,22 @@ func TestSkillSystemBlockCarriesTheWording(t *testing.T) {
 // ---- the copilot agent loop ------------------------------------------------
 
 func TestGroundAgentNarrative(t *testing.T) {
-	probConfirmed := EvidenceItem{CitationID: "problem:p1", Kind: "finding", Text: "P-1 — optic loss; verdict confirmed", CauseRole: CauseRoleEngine, Verdict: "confirmed"}
+	probConfirmed := EvidenceItem{CitationID: "problem:p1", Kind: "finding", Text: "P-1 — optic loss; verdict confirmed", CauseRole: CauseRoleEngine, Verdict: "confirmed", Claims: establishedCauseClaims()}
 	probSuspected := EvidenceItem{CitationID: "problem:p2", Kind: "finding", Text: "P-2 — DIA loss; verdict suspected", CauseRole: CauseRoleEngine, Verdict: "suspected"}
 	// One confirmed incident: its own cause stands; a log-cited cause does not.
 	g := GroundAgentNarrative("The root cause is the optic loss [problem:p1]. It was caused by a fibre cut [log:os:1]. Next: reseat the optic.",
 		[]AgentToolEvidence{{Tool: "get_problem", Items: []EvidenceItem{probConfirmed}}, {Tool: "search_logs", Items: []EvidenceItem{itLog}}}, nil)
 	if !strings.Contains(g.Text, "optic loss [problem:p1]") || strings.Contains(g.Text, "fibre cut") || joinStatements(g.Statements) != g.Text {
 		t.Errorf("agent grounding = %+v", g)
+	}
+	// C4-4b: the same confirmed tier whose claims confirm only the fault — the
+	// engine's own cause no longer stands as fact.
+	faultOnly := probConfirmed
+	faultOnly.Claims = confirmedFaultClaims()
+	g = GroundAgentNarrative("The root cause is the optic loss [problem:p1]. Next: reseat the optic on edge-1 today.",
+		[]AgentToolEvidence{{Tool: "get_problem", Items: []EvidenceItem{faultOnly}}}, nil)
+	if strings.Contains(g.Text, "root cause is the optic loss") || len(g.Disclaimers) == 0 {
+		t.Errorf("a confirmed fault must not license its cause: %+v", g)
 	}
 	// Two incidents with different verdicts: a cause for the suspected one is
 	// removed, the confirmed one's own cause stands.
@@ -671,9 +708,10 @@ func TestGroundAgentNarrative(t *testing.T) {
 func TestBriefingJudgesEachCauseAgainstItsOwnIncident(t *testing.T) {
 	mk := func() *statementContext {
 		sc := &statementContext{perIncident: true}
-		sc.stampIncident("problem:p1", "p1", "confirmed", "P-1 — Optical loss on edge-1 (Confirmed, high)")
-		sc.stampIncident("problem:p2", "p2", "suspected", "P-2 — DIA loss at isp-gw-1 (Suspected, medium)")
-		sc.stampIncident("problem:p3", "p3", "confirmed", "P-3 — Power loss in rack 4 (Confirmed, high)")
+		sc.stampIncident("problem:p1", "p1", "confirmed", establishedCauseClaims(), "P-1 — Optical loss on edge-1 (Confirmed, high)")
+		sc.stampIncident("problem:p2", "p2", "suspected", CaseClaims{}, "P-2 — DIA loss at isp-gw-1 (Suspected, medium)")
+		sc.stampIncident("problem:p3", "p3", "confirmed", establishedCauseClaims(), "P-3 — Power loss in rack 4 (Confirmed, high)")
+		sc.stampIncident("problem:p4", "p4", "confirmed", confirmedFaultClaims(), "P-4 — Link loss on edge-4 (Confirmed fault)")
 		return sc
 	}
 	cases := []struct {
@@ -686,6 +724,9 @@ func TestBriefingJudgesEachCauseAgainstItsOwnIncident(t *testing.T) {
 		{"one cause merged across two confirmed incidents", "The power loss [problem:p3] caused the optical loss [problem:p1].", false, true, 0},
 		{"one cause merged across confirmed and suspected", "The optic failure [problem:p1] caused the DIA loss [problem:p2].", false, false, 1},
 		{"uncited cause with a confirmed incident in view", "Everything is due to a fibre cut.", false, true, 0},
+		// C4-4b: a confirmed FAULT whose cause is not established is not a
+		// licence to state its cause.
+		{"a confirmed fault's cause, not established", "P-4 was caused by a fibre cut on edge-4 [problem:p4].", false, false, 1},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

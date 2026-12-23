@@ -30,7 +30,7 @@ function sample(over: Partial<AiInvestigationTrace> = {}): AiInvestigationTrace 
     id: ID,
     status: "inconclusive",
     target: { device_id: "dev-a", device: "cEdge-80", correlation_id: "P-7" },
-    engine: { tier: "confirmed", statement: "P-7 — control connections lost on cEdge-80; verdict confirmed", citation_id: "verdict:P-7" },
+    engine: { tier: "confirmed", fault: "confirmed", statement: "P-7 — control connections lost on cEdge-80; verdict confirmed", citation_id: "verdict:P-7" },
     context_applied: true,
     candidates: [
       { skill: "acme-wan-check", source: "runbook_link", customer_authored: true, applies: true, why: "your team linked the runbook acme wan check to this incident" },
@@ -44,7 +44,7 @@ function sample(over: Partial<AiInvestigationTrace> = {}): AiInvestigationTrace 
     steps: [
       { seq: 1, kind: "bind", outcome: "ok", summary: "investigating cEdge-80 within incident P-7" },
       { seq: 2, kind: "context", outcome: "ok", summary: "the workspace's approved network context is applied" },
-      { seq: 3, kind: "rca", outcome: "ok", summary: "the engine's verdict was read first (confirmed)" },
+      { seq: 3, kind: "rca", outcome: "ok", summary: "the engine's verdict was read first (Confirmed fault)" },
       { seq: 4, kind: "pass", outcome: "ok", summary: "pass 1: acme wan check → interface down — 3 lookups" },
       { seq: 5, kind: "stop", outcome: "cutoff", summary: "the investigation stopped at its time budget" },
       { seq: 6, kind: "diagnosis", outcome: "ok", summary: "evidence gathered, but no line of investigation was supported" },
@@ -81,7 +81,7 @@ describe("InvestigationTrace", () => {
     expect(screen.getByText("Investigation inconclusive")).toBeTruthy();
     expect(screen.getByText(/Investigated: cEdge-80, within incident P-7/)).toBeTruthy();
     const engine = screen.getByTestId("iris-investigation-engine");
-    expect(engine.textContent).toContain("Correlation engine verdict: confirmed");
+    expect(engine.textContent).toContain("Correlation engine verdict: Confirmed fault");
     expect(engine.textContent).toContain("only the engine names a root cause");
     const steps = screen.getAllByTestId("iris-investigation-step");
     expect(steps).toHaveLength(6);

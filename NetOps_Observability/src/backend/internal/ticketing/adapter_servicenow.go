@@ -186,7 +186,7 @@ func (a *ServiceNowAdapter) UpdateIncident(ctx context.Context, cfg SystemConfig
 	// so Correlix neither overwrites a person's priority nor silently re-ranks a
 	// ticket. Urgency is technical and still follows the evidence.
 	delete(body, "impact")
-	body["work_notes"] = snowWorkNote("RCA verdict updated", p)
+	body["work_notes"] = snowWorkNote("Correlix RCA updated: "+p.LeadLine()+" "+p.ClaimsLine(), p)
 	_, _, err := a.do(ctx, cfg, http.MethodPatch,
 		"/api/now/table/incident/"+url.PathEscape(ref.SysID)+"?sysparm_input_display_value=true", body)
 	return err
@@ -441,8 +441,11 @@ func snowIncidentFields(cfg SystemConfig, p Payload) map[string]any {
 func snowDescription(p Payload) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Correlix Problem: %s\n\n", noclabel.ProblemDisplayID(p.CorrObjectID))
+	fmt.Fprintf(&b, "%s\n\n", p.LeadLine())
 	fmt.Fprintf(&b, "%s\n\n", p.Summary)
-	fmt.Fprintf(&b, "Verdict: %s (confidence %.0f%%)\n", p.Verdict, p.Confidence*100)
+	// The fault and the cause, each from its own claim (RCA claims C5) — never
+	// the verdict tier, never the hypothesis rank as a percentage.
+	fmt.Fprintf(&b, "%s\n", p.ClaimsLine())
 	if p.PriorityBasis != "" {
 		fmt.Fprintf(&b, "Priority basis: %s\n", p.PriorityBasis)
 	}

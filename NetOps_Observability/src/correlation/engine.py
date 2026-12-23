@@ -81,6 +81,7 @@ from significance import (
 from significance import decide as significance_decide
 from verdicts import Verdict as GateVerdict
 from verdicts import VerdictTier
+from wireless_onboarding import FAILURE_KIND_BY_PHASE as _ONBOARDING_FAILURE_KINDS
 
 ENGINE_SEMVER = "3.13.0"  # 3.13.0 = significance PR 4b: the stage [5] opening rule behind CORR_SIGNIFICANCE.
 # 3.13.0 (owner decisions 2026-12-05, tracker 520, significance PR 4b): stage [5]. Behind
@@ -484,6 +485,66 @@ SESSION_KINDS: frozenset[str] = frozenset({
 def _is_session_node(n: Node) -> bool:
     return (n.entity_type is EntityType.DEVICE and n.kind in SESSION_KINDS
             and ":" in n.entity_id and "->" not in n.entity_id)
+
+
+# ── Governance policy 6 W2: wireless clients with their own failure evidence ──
+# Owner 2026-12-20: devices ≠ clients ≠ sessions ≠ users. A wireless client is
+# counted as affected ONLY when the case holds that client's OWN failure (an
+# onboarding failure or degradation the controller reported for it) — never
+# from topology or association to an AP that failed. A client whose identity is
+# the SESSION (randomized MAC and nothing better, wireless_onboarding
+# client_identity) is not a client count at all: one phone retrying three times
+# is three such sessions, so those are counted apart, as sessions whose client
+# is not identified. The counts are a projection of the object's nodes, carried
+# in their own corr_objects column (`counts`), outside every hash.
+WIRELESS_CLIENT_IMPACT_KINDS: frozenset[str] = frozenset(_ONBOARDING_FAILURE_KINDS.values())
+WIRELESS_CLIENT_ENTITY_TYPES = (EntityType.WIRELESS_CLIENT, EntityType.WIRELESS_SESSION)
+# Identity methods whose client id is the session itself (wireless_onboarding).
+WIRELESS_SESSION_SCOPED_METHODS: frozenset[str] = frozenset({"randomized_mac"})
+# The rules revision of the `counts` column. Bump it when what a count means moves.
+COUNTS_REV = 1
+
+
+def wireless_client_impact(nodes: Iterable[Node]) -> dict[str, bool]:
+    """Client identity → True when the identity is a client's (stable), False when
+    it is session-scoped — for every client or session node that carries a
+    client-impact kind. Fail closed: a signal that does not state its identity
+    method, or states the session-scoped one, never makes a stable client."""
+    out: dict[str, bool] = {}
+    for n in nodes:
+        if n.entity_type not in WIRELESS_CLIENT_ENTITY_TYPES or n.kind not in WIRELESS_CLIENT_IMPACT_KINDS:
+            continue
+        cid = n.entity_id.split(":", 1)[0] if n.entity_type is EntityType.WIRELESS_SESSION else n.entity_id
+        if not cid:
+            continue
+        stable = False
+        for sig in n.signals:
+            attrs = sig.attrs if isinstance(sig.attrs, dict) else {}
+            method = attrs.get("identity_method")
+            if isinstance(method, str) and method and method not in WIRELESS_SESSION_SCOPED_METHODS:
+                stable = True
+                break
+        # A session-scoped identity names one session; key it by that session so
+        # two sessions are never folded into one "client".
+        key = cid if stable else n.entity_id
+        out[key] = out.get(key, False) or stable
+    return out
+
+
+def counts_from_clients(clients: Mapping[str, bool]) -> dict:
+    """The `counts` column body. PRESENT-ONLY: {} when the case holds no client
+    failure at all, and each count only when it is above zero — an absent count
+    is "not measured", never 0 (policy 6)."""
+    stable = sum(1 for v in clients.values() if v)
+    scoped = len(clients) - stable
+    if not clients:
+        return {}
+    out: dict = {"rev": COUNTS_REV}
+    if stable:
+        out["wireless_clients_confirmed"] = stable
+    if scoped:
+        out["wireless_sessions_unattributed"] = scoped
+    return out
 
 
 @dataclass(frozen=True)
@@ -2925,6 +2986,15 @@ class ObjectSnapshot:
     def layer_coverage_blob(self) -> str:
         return json.dumps(self.layer_coverage(), separators=(",", ":"), sort_keys=True)
 
+    def wireless_clients(self) -> dict[str, bool]:
+        """This object's affected wireless clients (policy 6 W2) — see
+        `wireless_client_impact`. A projection of the nodes: outside every hash."""
+        return wireless_client_impact(self.nodes)
+
+    def counts(self) -> dict:
+        """The `counts` column body for this snapshot alone (policy 6 W2)."""
+        return counts_from_clients(self.wireless_clients())
+
     # ── Service Path Graph contract projections ──────────────────────────────
 
     def path_relations(self) -> tuple[Relation, ...]:
@@ -3217,7 +3287,8 @@ class ObjectSnapshot:
     def to_object_row(self, version: int, state: str = "open", merged_into: str = "",
                       *, hypotheses: str | None = None,
                       affected: Mapping[str, Iterable[str]] | None = None,
-                      significance: Mapping[str, object] | None = None) -> dict:
+                      significance: Mapping[str, object] | None = None,
+                      counts: Mapping[str, object] | None = None) -> dict:
         """The corr_objects row. `hypotheses` is a PASS-THROUGH of an already-built
         hypotheses_blob() (P1 §3): one persist needs the blob for the row and the
         caller has usually just built it for the content hash, and the blob is the
@@ -3240,7 +3311,14 @@ class ObjectSnapshot:
         across this object's versions (main._significance_fold): the peak and the
         minima are history, which a frozen snapshot does not hold. Keys are added
         ONLY when it is given (the `merged_into` precedent), so every flag-off row,
-        and every existing call site, is byte-for-byte what it always was."""
+        and every existing call site, is byte-for-byte what it always was.
+
+        Governance policy 6 W2. `counts` is a PASS-THROUGH of the object's
+        wireless-client counts accumulated across its versions (main passes the
+        history union, `AffectedHistory.counts_with`); None takes this snapshot's
+        own `counts()`. The `counts` key is written ONLY when the body is not
+        empty, so a row of an object with no client failure is byte-for-byte what
+        it always was (the column defaults to '{}'). Not in any hash."""
         r = self.ranking
         row = {
             "tenant_id": self.tenant_id,
@@ -3289,6 +3367,9 @@ class ObjectSnapshot:
         if significance is not None:
             # All seven or a KeyError: a partial dict would write a half-blank row.
             row.update({k: significance[k] for k in SIGNIFICANCE_COLUMNS})
+        body = self.counts() if counts is None else dict(counts)
+        if body:
+            row["counts"] = json.dumps(body, separators=(",", ":"), sort_keys=True)
         return row
 
     def to_edge_rows(self, version: int) -> list[dict]:
@@ -3467,10 +3548,14 @@ class AffectedHistory:
     a wider claim than the history supports.
     """
 
-    __slots__ = ("_buckets", "_size", "max_entities", "truncated")
+    __slots__ = ("_buckets", "_clients", "_size", "max_entities", "truncated")
 
     def __init__(self, max_entities: int = 0) -> None:
         self._buckets: dict[str, set[str]] = {}
+        # Policy 6 W2: affected wireless client identities (→ stable?), kept apart
+        # from the blast-radius buckets (clients are never listed there) but under
+        # the same entity cap.
+        self._clients: dict[str, bool] = {}
         self._size = 0
         # <= 0 disables the cap (the accumulator is then bounded only by the
         # object's lifetime population, which is the natural bound above).
@@ -3507,6 +3592,29 @@ class AffectedHistory:
             if members:
                 out[bucket] = sorted(members)
         return out
+
+    def note_clients(self, clients: Mapping[str, bool]) -> None:
+        """Fold ONE persisted version's affected wireless clients (policy 6 W2).
+        A client once stable stays stable; past the cap a new client is dropped and
+        counted, so the count is then a lower bound — never an invented one."""
+        capped = self.max_entities > 0
+        for cid, stable in clients.items():
+            if cid in self._clients:
+                self._clients[cid] = self._clients[cid] or stable
+                continue
+            if capped and self._size >= self.max_entities:
+                self.truncated += 1
+                continue
+            self._clients[cid] = stable
+            self._size += 1
+
+    def counts_with(self, clients: Mapping[str, bool]) -> dict:
+        """The `counts` body over this history unioned with one more version's
+        clients (the version being written). Order-independent."""
+        merged = dict(self._clients)
+        for cid, stable in clients.items():
+            merged[cid] = merged.get(cid, False) or stable
+        return counts_from_clients(merged)
 
     def entity_count(self) -> int:
         """Distinct (bucket, entity) pairs retained — the accumulator's size, and

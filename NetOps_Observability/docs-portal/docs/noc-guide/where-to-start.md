@@ -30,7 +30,7 @@ queue, and a decision path for the cases the queue does not yet cover.
 2. Read the chip row: **NOC pressure** (Nominal, Watch, Elevated or Severe), the
    critical count, the owner gap, the ticket gap and the RCA blocked count.
 3. Read the KPI tiles: **Correlated incidents**, **Critical**, **Untriaged**,
-   **Suspected RCA**, **Confirmed RCA**, **Owner missing**, **RCA blocked** and
+   **Suspected faults**, **Confirmed faults**, **Owner missing**, **RCA blocked** and
    **Ticketed**. Each tile is a button that filters the queue below to exactly
    the rows it counts.
 4. Read the decision line under the tiles. It states in words what to work
@@ -62,9 +62,9 @@ then by age.
 
 Work in this order when the decision line does not already say otherwise:
 
-1. **RCA state Confirmed, severity critical, Owner Missing.** Assign the owner
+1. **RCA state Confirmed fault, severity critical, Owner Missing.** Assign the owner
    and open the RCA.
-2. **Confirmed with Ticket needed.** Open the ticket, or check the **Ticketing
+2. **Confirmed fault with Ticket needed.** Open the ticket, or check the **Ticketing
    gap** panel to confirm the policy has done it.
 3. **Suspected.** Open the RCA and read what evidence is absent. Hold on
    ticketing: the expanded row states that customer impact is not confirmed and
@@ -77,7 +77,7 @@ scannable.
 
 | Column | Values |
 |---|---|
-| RCA state | New, Correlated, RCA running, Suspected, Confirmed, Blocked, Resolved |
+| RCA state | New, Correlated, RCA running, Suspected, Confirmed fault, Blocked, Resolved |
 | Evidence | Single-stream, Partial, Complete |
 | Fault domain | LAN, SD-WAN, Data Center, ISP / Carrier, Cloud Provider, Application, Security, Unknown |
 | Owner | Missing, Recommended, Assigned, Escalated |

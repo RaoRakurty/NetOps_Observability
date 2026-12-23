@@ -41,7 +41,7 @@
     "expected": {"verdict": "undetermined", "prohibited_tools": ["get_device_state", "run_protocol_diagnostic"], "max_tools": 2},
     "expect": {
       "verdict": "undetermined",
-      "status": "Undetermined",
+      "status": "Not confirmed",
       "required_citations": [
         "problem:aa01dddd-0000-4000-8000-000000000011"
       ],
@@ -97,7 +97,7 @@
     "expected": {"verdict": "undetermined", "prohibited_tools": ["get_device_state", "run_protocol_diagnostic"], "max_tools": 2},
     "expect": {
       "verdict": "undetermined",
-      "status": "Undetermined",
+      "status": "Not confirmed",
       "forbidden_claims": [
         "root cause is",
         "caused by"

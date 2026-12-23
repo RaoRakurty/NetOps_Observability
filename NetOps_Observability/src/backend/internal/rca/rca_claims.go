@@ -346,6 +346,25 @@ func headlineFor(c Claims) Headline {
 	return Headline{Key: HeadlineNotDetermined, Phrase: "Cause not determined"}
 }
 
+// Line is the headline as one sentence, composed from its own fields only
+// (RCA claims C5: the ticket's lead line): "Confirmed cause: X", "Confirmed
+// fault — cause not determined. Possibly because of X (unconfirmed).",
+// "Possibly because of X", "Cause not determined". Iris composes the same
+// sentence from the same fields (ai.CaseClaims.Line).
+func (h Headline) Line() string {
+	switch h.Key {
+	case HeadlineConfirmedCause, HeadlineLikelyCause:
+		if h.Cause != "" {
+			return h.Phrase + ": " + h.Cause
+		}
+	case HeadlineConfirmedFault:
+		if h.Secondary != "" {
+			return h.Phrase + " " + h.Secondary + "."
+		}
+	}
+	return h.Phrase
+}
+
 // wordingAnalysis is the analysis a report may WORD (C2): the engine's tier,
 // except that a confirmed tier the Fault claim does not uphold (no recorded
 // independent pair) is worded as suspected. The tier itself is kept as the

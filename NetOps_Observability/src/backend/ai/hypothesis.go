@@ -113,14 +113,17 @@ const engineVerdictCitePrefix = "verdict:"
 // headline row from the gathered evidence. Nothing here is written by Iris.
 func hypothesisEngine(st *chainState) irishypo.Engine {
 	tier := st.facts.engineTier()
-	stmt, cite := "", ""
+	stmt, cite, fault := "", "", ""
 	for _, ev := range st.bundle {
 		if strings.HasPrefix(ev.CitationID, engineVerdictCitePrefix) {
 			stmt, cite = ev.Text, ev.CitationID
+			// The verdict row carries the case's claims (C4-4b-1): the engine
+			// block is worded by its Fault claim, fail closed (C4-4c).
+			fault = Problem{Verdict: tier, Claims: ev.Claims}.FaultState()
 			break
 		}
 	}
-	return irishypo.NewEngine(tier, stmt, cite)
+	return irishypo.NewEngine(tier, fault, stmt, cite)
 }
 
 // finishHypotheses resolves the investigation's hypotheses (nil when the chain

@@ -27,7 +27,6 @@ package ai
 import (
 	"context"
 	"fmt"
-	"netops/backend/internal/noclabel"
 	"strings"
 )
 
@@ -95,6 +94,10 @@ type RCAResult struct {
 	// background stories, narrated as background, never as the cause.
 	Background []string `json:"background,omitempty"`
 	Truncated  bool     `json:"truncated,omitempty"`
+	// Claims is the report's canonical claim set (RCA claims C4-4a): what is
+	// confirmed — the fault, the cause — each on its own evidence. Verdict
+	// stays the engine's tier, which confirms the fault, never the cause.
+	Claims CaseClaims `json:"claims,omitzero"`
 }
 
 // rcaLeadingTitle — the leading hypothesis in NOC words, "" when none.
@@ -355,13 +358,14 @@ func projectOwner(res RCAResult, tr *ToolResult) {
 // evidence FOR and AGAINST each (Part 1 §12: contradictions are never hidden).
 func projectConfidence(res RCAResult, tr *ToolResult) {
 	tr.Items = append(tr.Items, rcaItem(res, "confidence", "finding",
-		fmt.Sprintf("engine analysis %s, root cause %s; leading candidate: %s",
+		fmt.Sprintf("engine analysis %s, root cause %s; headline: %s; leading candidate: %s",
 			firstNonEmpty(res.Verdict, "inconclusive"), firstNonEmpty(res.RootCauseState, "not_identified"),
-			noclabel.PhraseFor(noclabel.LevelForAnalysis(res.Verdict), rcaLeadingTitle(res)))))
+			res.Claims.LineOrUnread(), firstNonEmpty(rcaLeadingTitle(res), "none"))))
 	for _, h := range res.Hypotheses {
 		title := firstNonEmpty(h.Title, h.Problem)
-		text := fmt.Sprintf("#%d %s — %s; %s", h.Rank, title, firstNonEmpty(h.CausalRole, "candidate"),
-			noclabel.PhraseFor(noclabel.LevelFor("", h.Label), title))
+		// Every ranked hypothesis is a candidate cause until the claims
+		// establish one (C4-4b-2); its label is never worded as a cause level.
+		text := fmt.Sprintf("#%d %s — %s; candidate cause (unconfirmed)", h.Rank, title, firstNonEmpty(h.CausalRole, "candidate"))
 		if len(h.Supporting) > 0 {
 			text += "; FOR: " + strings.Join(h.Supporting, "; ")
 		}

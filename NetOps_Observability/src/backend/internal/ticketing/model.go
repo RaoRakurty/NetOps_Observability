@@ -146,11 +146,20 @@ type AuditEntry struct {
 // The ServiceNow adapter (P2) maps this onto u_correlix_* fields; Jira/PD later
 // reuse the same payload. Carries the RCA diagnosis, not raw alert noise.
 type Payload struct {
-	CorrObjectID      string   `json:"corr_object_id"`
-	ExternalSystem    string   `json:"external_system"`
-	Title             string   `json:"title"`   // "Suspected|Confirmed <fault> on <entity/path>"
-	Verdict           string   `json:"verdict"` // undetermined|suspected|confirmed
-	Confidence        float64  `json:"confidence"`
+	CorrObjectID   string  `json:"corr_object_id"`
+	ExternalSystem string  `json:"external_system"`
+	Title          string  `json:"title"`   // "Suspected|Confirmed <fault> on <entity/path>"
+	Verdict        string  `json:"verdict"` // the engine's tier: undetermined|suspected|confirmed — policy input, never the wording
+	Confidence     float64 `json:"confidence"`
+	// The case's canonical claims (RCA claims C5): every human-read line about
+	// the fault and its cause comes from these (claims.go), never from Verdict.
+	// They are in PayloadHash, so a change of claims is one update note.
+	ClaimsVersion     string   `json:"claims_version,omitempty"`
+	HeadlineKey       string   `json:"headline_key,omitempty"`
+	Headline          string   `json:"headline,omitempty"`
+	FaultClaim        string   `json:"fault_claim,omitempty"`
+	CauseClaim        string   `json:"cause_claim,omitempty"`
+	Cause             string   `json:"cause,omitempty"`
 	Signature         string   `json:"signature,omitempty"`
 	Summary           string   `json:"summary"`
 	RecommendedAction string   `json:"recommended_action"`
@@ -191,6 +200,8 @@ func (p Payload) WithOperatorText(f func(string) string) Payload {
 		return out
 	}
 	p.Title = f(p.Title)
+	p.Headline = f(p.Headline)
+	p.Cause = f(p.Cause)
 	p.Summary = f(p.Summary)
 	p.RecommendedAction = f(p.RecommendedAction)
 	p.AffectedScope = f(p.AffectedScope)

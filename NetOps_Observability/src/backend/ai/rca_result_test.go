@@ -132,7 +132,13 @@ func TestConfidenceBreakdownAlwaysShowsEvidenceAgainst(t *testing.T) {
 			t.Errorf("confidence output carries a number %q:\n%s", banned, out)
 		}
 	}
-	for _, want := range []string{"leading candidate: Likely cause", "FOR: loss starts after provider handoff", "AGAINST: one Comcast site remains healthy", "MISSING: remote probe data", "never raise it"} {
+	// RCA claims C4-4b-2: the analysis tier ("probable") is never worded as a
+	// cause level; with no claims nothing is established and every ranked
+	// hypothesis is a candidate cause (unconfirmed).
+	if strings.Contains(out, "Likely cause") || strings.Contains(out, "Confirmed cause") {
+		t.Errorf("a tier must not be worded as a cause level:\n%s", out)
+	}
+	for _, want := range []string{"headline: " + ClaimsUnreadLine, "candidate cause (unconfirmed)", "FOR: loss starts after provider handoff", "AGAINST: one Comcast site remains healthy", "MISSING: remote probe data", "never raise it"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("confidence output missing %q:\n%s", want, out)
 		}
@@ -189,5 +195,20 @@ func TestOwnerIsNeverGuessed(t *testing.T) {
 	}
 	if out := joinTexts(runRCATool(t, RCAResult{IncidentID: rcaTestID}, "get_owner")); !strings.Contains(out, "never guess an owner") {
 		t.Fatalf("an absent owner must be disclosed: %s", out)
+	}
+}
+
+// C4-4b-2: the breakdown repeats the case's claims line — a confirmed fault is
+// stated as a fault, its cause stays unconfirmed.
+func TestConfidenceBreakdownSpeaksTheClaims(t *testing.T) {
+	res := rcaFixture()
+	res.Claims = confirmedFaultClaims()
+	out := joinTexts(runRCATool(t, res, "get_confidence_breakdown"))
+	want := "headline: Confirmed fault — cause not determined. Possibly because of a WAN circuit flap (unconfirmed)."
+	if !strings.Contains(out, want) {
+		t.Errorf("breakdown missing %q:\n%s", want, out)
+	}
+	if strings.Contains(out, "Confirmed cause") || strings.Contains(out, "Likely cause") {
+		t.Errorf("a confirmed fault must not read as a cause:\n%s", out)
 	}
 }

@@ -845,6 +845,15 @@ func (o *Orchestrator) answerTopIncident(ctx context.Context, p Principal, quest
 	copy(ranked, probs)
 	sort.SliceStable(ranked, func(i, j int) bool { return PriorityScore(ranked[i]) > PriorityScore(ranked[j]) })
 	top := ranked[0]
+	// A list row carries no claims (RCA claims C4-4c): re-read the leader as
+	// a single case so its claims decide what may be said about its fault
+	// and cause. On any failure the list row stands — it is worded fail
+	// closed (FaultState), and the reader is told.
+	if full, gerr := o.DS.GetProblem(ctx, p, top.ID); gerr == nil && full != nil && full.ID == top.ID {
+		top = *full
+	} else if gerr != nil {
+		disc = append(disc, "The top incident's full record could not be read; it is described from the incident list only.")
+	}
 
 	counts := ComputeCounts(probs, len(probs) >= 100)
 	why := topIncidentReasons(top, counts)
@@ -855,15 +864,20 @@ func (o *Orchestrator) answerTopIncident(ctx context.Context, p Principal, quest
 // topIncidentReasons explains WHY this incident is #1 in the queue (spec §4).
 func topIncidentReasons(top Problem, counts IncidentCounts) []string {
 	var r []string
-	switch StatusLabel(top.Verdict) {
-	case "Confirmed":
-		r = append(r, "It is a confirmed incident — the strongest evidence class.")
-	case "Suspected":
-		r = append(r, "It is suspected, not undetermined — it has supporting evidence, unlike the low-evidence watch items.")
-	case "Candidate":
-		r = append(r, "It is a candidate incident with more evidence than the undetermined watch items.")
+	// Worded from the Fault claim (RCA claims C4-4c); the RANK still comes from
+	// the tier (PriorityScore), so a confirmed tier whose fault is only
+	// suspected can lead the queue while reading "suspected".
+	switch top.FaultState() {
+	case ClaimFaultConfirmed:
+		r = append(r, "Two independent sources confirmed the fault — the strongest evidence class. That confirms the fault, not its cause.")
+	case ClaimFaultSuspected:
+		r = append(r, "A fault is suspected from supporting evidence, unlike the low-evidence watch items.")
 	default:
-		r = append(r, "It is the highest-priority available correlation, though its evidence is still low.")
+		if strings.EqualFold(strings.TrimSpace(top.Verdict), "candidate") {
+			r = append(r, "It is a candidate incident with more evidence than the undetermined watch items.")
+		} else {
+			r = append(r, "It is the highest-priority available correlation, though its evidence is still low.")
+		}
 	}
 	if IsClassified(top.Title) {
 		r = append(r, "It matches a classified RCA pattern.")
@@ -897,7 +911,7 @@ func (o *Orchestrator) explainProblem(ctx context.Context, p Principal, question
 	// Statement classes (N-B4): every item is stamped with the class of the
 	// tool that produced it; the engine's verdict for THIS problem is the
 	// turn's verdict, and an incident is in scope by construction.
-	sc := &statementContext{verdict: strings.ToLower(strings.TrimSpace(pr.Verdict)), incident: true}
+	sc := &statementContext{verdict: strings.ToLower(strings.TrimSpace(pr.Verdict)), claims: pr.Claims, incident: true}
 	for _, name := range plan.Tools {
 		iv := tb.Invoke(ctx, p, name, args)
 		switch {
@@ -925,7 +939,7 @@ func (o *Orchestrator) explainProblem(ctx context.Context, p Principal, question
 
 	// Response-Quality layer (spec §8-15): NOC-friendly, deterministic structured
 	// fields — built from the problem object + evidence, NEVER the model.
-	status := StatusLabel(pr.Verdict)
+	status := FaultLabel(pr.FaultState())
 	confLabel := ConfidenceLabel(pr.Confidence, pr.Verdict)
 	missing := FormatMissingEvidence(pr.MissingEvidence)
 	ownerHints := append(append([]string{pr.Title}, pr.MissingEvidence...), pr.Devices...)
@@ -945,7 +959,7 @@ func (o *Orchestrator) explainProblem(ctx context.Context, p Principal, question
 
 	pe := &ProblemExplanation{
 		ProblemID: pr.ID, Title: pr.Title, Verdict: pr.Verdict,
-		Confidence:       fmt.Sprintf("%.0f%%", pr.Confidence*100),
+		Headline:         pr.Claims.LineOrUnread(),
 		Timeline:         pr.Timeline,
 		MissingEvidence:  missing,
 		RecommendedOwner: owner,
@@ -1066,6 +1080,7 @@ func (o *Orchestrator) answerCurrentState(ctx context.Context, p Principal, ques
 		default:
 			cs.Undetermined++
 		}
+		cs.countFault(pr)
 		for _, d := range pr.Devices {
 			impact[d]++
 		}
@@ -1083,7 +1098,7 @@ func (o *Orchestrator) answerCurrentState(ctx context.Context, p Principal, ques
 	// label the FOCUS only — carried inside the payload, never as the card status
 	// (spec §2/§3): only this one incident is suspected, not the whole live state.
 	focus := ranked[0]
-	focusStatus := StatusLabel(focus.Verdict)
+	focusStatus := FaultLabel(focus.FaultState())
 	focusConf := ConfidenceLabel(focus.Confidence, focus.Verdict)
 	focusOwner := InferOwner(focus.Owner, append([]string{focus.Title}, focus.Devices...)...)
 	cs.FocusStatus = focusStatus
@@ -1095,8 +1110,8 @@ func (o *Orchestrator) answerCurrentState(ctx context.Context, p Principal, ques
 	// sentences, no card payload, same facts. The operator asked for less, so
 	// the answer is a compressed re-briefing, never a menu or an apology.
 	if plan.Entities["style"] == "brief" {
-		brief := fmt.Sprintf("%d active: %d confirmed, %d suspected, %d low-evidence. Top priority: %s — %s (%s, %s). Start there; ask \"explain the top incident\" for the evidence.",
-			counts.ActiveCorrelationGroups, cs.Confirmed, cs.Suspected, cs.Undetermined,
+		brief := fmt.Sprintf("%d active: %d confirmed faults, %d suspected, %d not confirmed. Top priority: %s — %s (%s, %s). Start there; ask \"explain the top incident\" for the evidence.",
+			counts.ActiveCorrelationGroups, cs.ConfirmedFault, cs.SuspectedFault, cs.ObservedFault,
 			focus.Display(), focus.Title, focusStatus, focusConf)
 		return Answer{Mode: ModeCurrentStateSummary, Intent: plan.Intent, Modules: plan.Modules,
 			Title: "Quick summary", Text: brief,
@@ -1118,10 +1133,10 @@ func (o *Orchestrator) answerCurrentState(ctx context.Context, p Principal, ques
 			break
 		}
 		cl := ConfidenceLabel(pr.Confidence, pr.Verdict)
-		line := fmt.Sprintf("%s — %s (%s, %s)", pr.Display(), pr.Title, StatusLabel(pr.Verdict), strings.ToLower(cl))
+		line := fmt.Sprintf("%s — %s (%s, %s)", pr.Display(), pr.Title, FaultLabel(pr.FaultState()), strings.ToLower(cl))
 		cs.ActiveIncidents = append(cs.ActiveIncidents, line)
 		cites = append(cites, Citation{ID: "problem:" + pr.ID, Kind: "finding", Label: line, Href: "#/monitoring/correlations?id=" + pr.ID, Class: ClassCorrelixRCA})
-		sc.stampIncident("problem:"+pr.ID, pr.ID, pr.Verdict, line)
+		sc.stampIncident("problem:"+pr.ID, pr.ID, pr.Verdict, pr.Claims, line)
 	}
 	if cs.Undetermined > 0 {
 		cs.WatchNote = fmt.Sprintf("%s active. Most are low-evidence patterns — treat as watch items unless they gain supporting evidence or map to service impact.",
@@ -1184,7 +1199,7 @@ func (o *Orchestrator) answerCurrentState(ctx context.Context, p Principal, ques
 // incidentLine renders one incident as a NOC list line: friendly id — title
 // (Status, confidence). Reused by the focus/breakdown lists so wording is uniform.
 func incidentLine(pr Problem) string {
-	return fmt.Sprintf("%s — %s (%s, %s)", pr.Display(), pr.Title, StatusLabel(pr.Verdict),
+	return fmt.Sprintf("%s — %s (%s, %s)", pr.Display(), pr.Title, FaultLabel(pr.FaultState()),
 		strings.ToLower(ConfidenceLabel(pr.Confidence, pr.Verdict)))
 }
 
@@ -1242,6 +1257,7 @@ func (o *Orchestrator) answerNocFocus(ctx context.Context, p Principal, question
 	cs := &CurrentStateSummary{
 		Title: "Recommended NOC Focus", Confirmed: counts.ConfirmedCount, Suspected: counts.SuspectedCount,
 		Undetermined: counts.UndeterminedCount, ActionableCount: counts.ActionableIncidentsCount,
+		ConfirmedFault: counts.ConfirmedFaultCount, SuspectedFault: counts.SuspectedFaultCount, ObservedFault: counts.ObservedFaultCount,
 		Counts: &counts, CountsLegend: counts.CountsLegend(),
 	}
 
@@ -1257,7 +1273,7 @@ func (o *Orchestrator) answerNocFocus(ctx context.Context, p Principal, question
 	}
 
 	focus := actionable[0]
-	cs.FocusStatus = StatusLabel(focus.Verdict)
+	cs.FocusStatus = FaultLabel(focus.FaultState())
 	cs.FocusConfidence = ConfidenceLabel(focus.Confidence, focus.Verdict)
 	cs.RecommendedFocus = []string{fmt.Sprintf("%s — %s", focus.Display(), focus.Title)}
 	cs.WhyFirst = topIncidentReasons(focus, counts)
@@ -1309,6 +1325,7 @@ func (o *Orchestrator) answerIncidentBreakdown(ctx context.Context, p Principal,
 	cs := &CurrentStateSummary{
 		Title: "Suspected Incidents vs Watch Items", Confirmed: counts.ConfirmedCount, Suspected: counts.SuspectedCount,
 		Undetermined: counts.UndeterminedCount, ActionableCount: counts.ActionableIncidentsCount,
+		ConfirmedFault: counts.ConfirmedFaultCount, SuspectedFault: counts.SuspectedFaultCount, ObservedFault: counts.ObservedFaultCount,
 		Counts: &counts, CountsLegend: counts.CountsLegend(),
 	}
 
@@ -1532,8 +1549,9 @@ func aiDisplayName(m Module, id string) string {
 func (o *Orchestrator) currentStatePrompt(question string, cs *CurrentStateSummary) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Question: %s\n\n", promptLine(question))
-	fmt.Fprintf(&b, "ACTIVE CORRELATIONS: %d confirmed, %d suspected, %d undetermined (total %d).\n",
-		cs.Confirmed, cs.Suspected, cs.Undetermined, cs.Confirmed+cs.Suspected+cs.Undetermined)
+	// RCA claims C4-4c: counted by Fault claim — a confirmed FAULT, never a cause.
+	fmt.Fprintf(&b, "ACTIVE CORRELATIONS: %d confirmed faults (cause not established unless stated), %d suspected, %d not confirmed (total %d).\n",
+		cs.ConfirmedFault, cs.SuspectedFault, cs.ObservedFault, cs.ConfirmedFault+cs.SuspectedFault+cs.ObservedFault)
 	if len(cs.RecommendedFocus) > 0 {
 		fmt.Fprintf(&b, "RECOMMENDED FOCUS (highest operational priority): %s\n", promptLine(cs.RecommendedFocus[0]))
 		fmt.Fprintf(&b, "Why first: %s\n", promptLine(cs.FocusReason))
@@ -1558,9 +1576,9 @@ func (o *Orchestrator) currentStatePrompt(question string, cs *CurrentStateSumma
 // overall picture → recommended focus + why → watch items. Non-repetitive; the
 // structured sections carry the lists (spec: current-state issue).
 func (o *Orchestrator) deterministicStateSummary(cs *CurrentStateSummary) string {
-	total := cs.Confirmed + cs.Suspected + cs.Undetermined
-	s := fmt.Sprintf("Correlix currently sees %s — %d confirmed, %d suspected, %d undetermined.",
-		plural(total, "active correlation group"), cs.Confirmed, cs.Suspected, cs.Undetermined)
+	total := cs.ConfirmedFault + cs.SuspectedFault + cs.ObservedFault
+	s := fmt.Sprintf("Correlix currently sees %s — %d confirmed faults, %d suspected, %d not confirmed.",
+		plural(total, "active correlation group"), cs.ConfirmedFault, cs.SuspectedFault, cs.ObservedFault)
 	if len(cs.RecommendedFocus) > 0 {
 		s += " Start with " + cs.RecommendedFocus[0] + "."
 		if cs.FocusReason != "" {
@@ -1690,16 +1708,19 @@ func (o *Orchestrator) answerShiftHandoff(ctx context.Context, p Principal, plan
 		return Answer{}, err
 	}
 
+	// The tier selects what is actionable (and ranks it); the words count the
+	// actionable cases by their Fault claim (RCA claims C4-4c).
 	conf, susp, undet := 0, 0, 0
 	var actionable []Problem
 	for _, pr := range probs {
 		switch strings.ToLower(pr.Verdict) {
-		case "confirmed":
-			conf++
+		case "confirmed", "suspected":
 			actionable = append(actionable, pr)
-		case "suspected":
-			susp++
-			actionable = append(actionable, pr)
+			if pr.FaultState() == ClaimFaultConfirmed {
+				conf++
+			} else {
+				susp++
+			}
 		default:
 			undet++
 		}
@@ -1715,7 +1736,7 @@ func (o *Orchestrator) answerShiftHandoff(ctx context.Context, p Principal, plan
 		mh.Notes = append(mh.Notes, fmt.Sprintf("showing the top %d of %d actionable incidents", cap, len(actionable)))
 	}
 	for _, pr := range shown {
-		line := fmt.Sprintf("%s — %s (%s, %.0f%%)", pr.Display(), pr.Title, StatusLabel(pr.Verdict), pr.Confidence*100)
+		line := fmt.Sprintf("%s — %s (%s)", pr.Display(), pr.Title, FaultLabel(pr.FaultState()))
 		mh.Items = append(mh.Items, line)
 		cites = append(cites, Citation{ID: "problem:" + pr.ID, Kind: "finding", Label: line, Href: "#/monitoring/correlations?id=" + pr.ID})
 	}
@@ -1728,7 +1749,7 @@ func (o *Orchestrator) answerShiftHandoff(ctx context.Context, p Principal, plan
 			fmt.Fprintf(&b, " %s under investigation (low evidence) — keep in watch mode.", plural(undet, "correlation"))
 		}
 	} else {
-		fmt.Fprintf(&b, "Shift pass-down: %s to action (%d confirmed, %d suspected)", plural(len(actionable), "incident"), conf, susp)
+		fmt.Fprintf(&b, "Shift pass-down: %s to action (%d with a confirmed fault, %d not yet confirmed)", plural(len(actionable), "incident"), conf, susp)
 		if undet > 0 {
 			fmt.Fprintf(&b, ", plus %s under investigation", plural(undet, "correlation"))
 		}
@@ -1837,12 +1858,13 @@ func (o *Orchestrator) answerTimeRange(ctx context.Context, p Principal, questio
 	var notable []Problem
 	for _, pr := range probs {
 		switch strings.ToLower(pr.Verdict) {
-		case "confirmed":
-			conf++
+		case "confirmed", "suspected":
 			notable = append(notable, pr)
-		case "suspected":
-			susp++
-			notable = append(notable, pr)
+			if pr.FaultState() == ClaimFaultConfirmed {
+				conf++
+			} else {
+				susp++
+			}
 		default:
 			undet++
 		}
@@ -1861,7 +1883,7 @@ func (o *Orchestrator) answerTimeRange(ctx context.Context, p Principal, questio
 		mh.Notes = append(mh.Notes, fmt.Sprintf("showing the top %d of %d notable incidents", cap, len(notable)))
 	}
 	for _, pr := range shown {
-		line := fmt.Sprintf("%s — %s (%s, %.0f%%)", pr.Display(), pr.Title, StatusLabel(pr.Verdict), pr.Confidence*100)
+		line := fmt.Sprintf("%s — %s (%s)", pr.Display(), pr.Title, FaultLabel(pr.FaultState()))
 		mh.Items = append(mh.Items, line)
 		cites = append(cites, Citation{ID: "problem:" + pr.ID, Kind: "finding", Label: line, Href: "#/monitoring/correlations?id=" + pr.ID})
 	}
@@ -1870,7 +1892,7 @@ func (o *Orchestrator) answerTimeRange(ctx context.Context, p Principal, questio
 	if len(probs) == 0 {
 		b.WriteString("Quiet window: no correlations were recorded in " + label + ".")
 	} else {
-		fmt.Fprintf(&b, "In %s: %s (%d confirmed, %d suspected, %d low-evidence)",
+		fmt.Fprintf(&b, "In %s: %s (%d with a confirmed fault, %d not yet confirmed, %d low-evidence)",
 			label, plural(len(probs), "correlation group"), conf, susp, undet)
 		if open > 0 {
 			fmt.Fprintf(&b, "; %d still open", open)
@@ -2070,8 +2092,8 @@ func baseSystemPromptText() string {
 func (o *Orchestrator) problemPrompt(question string, pr *Problem, bundle []EvidenceItem) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Question: %s\n\n", promptLine(question))
-	fmt.Fprintf(&b, "PROBLEM %s — %s\nverdict: %s (%.0f%% confidence); %d signals across %d nodes\ndevices: %s\n",
-		promptLine(pr.Display()), promptLine(pr.Title), promptLine(pr.Verdict), pr.Confidence*100,
+	fmt.Fprintf(&b, "PROBLEM %s — %s\nheadline: %s\nverdict tier: %s; %d signals across %d nodes\ndevices: %s\n",
+		promptLine(pr.Display()), promptLine(pr.Title), promptLine(pr.Claims.LineOrUnread()), promptLine(pr.Verdict),
 		pr.SignalCount, pr.NodeCount, strings.Join(promptLines(pr.Devices), ", "))
 	if len(pr.MissingEvidence) > 0 {
 		fmt.Fprintf(&b, "missing evidence: %s\n", strings.Join(promptLines(pr.MissingEvidence), ", "))
@@ -2101,7 +2123,7 @@ func (o *Orchestrator) problemPrompt(question string, pr *Problem, bundle []Evid
 			fmt.Fprintf(&b, "- %s\n", promptLine(strings.ReplaceAll(h.Snippet(), "\n", " · ")))
 		}
 	}
-	b.WriteString("\n" + problemClosingInstruction(pr.Verdict))
+	b.WriteString("\n" + problemClosingInstruction(pr.Claims))
 	return o.redact(b.String())
 }
 
@@ -2118,9 +2140,16 @@ func (o *Orchestrator) problemPrompt(question string, pr *Problem, bundle []Evid
 // name what is missing, and hedge any hypothesis explicitly. The post-check in
 // verify.go enforces it deterministically, because a prompt is a request, not
 // a guarantee.
-func problemClosingInstruction(verdict string) string {
-	if strings.EqualFold(strings.TrimSpace(verdict), "confirmed") {
-		return "Write 2–4 sentences: the likely root cause and why, grounded in the EVIDENCE above (the supporting knowledge is general guidance only, not facts about this network), citing ids. Then one line: the recommended next action."
+//
+// RCA claims C4-4b-2: conditioned on the case's CLAIMS, not the tier. A
+// confirmed tier confirms the FAULT; only an established cause (a confirmed
+// root cause over a confirmed fault) may be narrated as the cause.
+func problemClosingInstruction(claims CaseClaims) string {
+	if claims.CauseEstablished() {
+		return "Write 2–4 sentences: the established root cause (the headline above) and why, grounded in the EVIDENCE above (the supporting knowledge is general guidance only, not facts about this network), citing ids. Then one line: the recommended next action."
+	}
+	if claims.FaultConfirmed() {
+		return "Correlix CONFIRMED THE FAULT (two independent sources observed it) but has NOT determined its cause (headline above). Write 2–4 sentences: the fault that was confirmed and who/what it affects, grounded in the EVIDENCE above (the supporting knowledge is general guidance only, not facts about this network), citing ids, then what evidence is still missing before a cause could be established. You may say the fault is confirmed. Do NOT name, assert or imply a root cause, and do not use the words \"root cause is\", \"caused by\", \"definitely\" or \"proven\". If one explanation is worth mentioning, hedge it exactly like this: \"possibly because of X (unconfirmed)\". Then one line: the recommended next action."
 	}
 	return "The correlation engine has NOT established a cause for this incident (verdict above). Write 2–4 sentences: the SYMPTOM that was observed and who/what it affects, grounded in the EVIDENCE above (the supporting knowledge is general guidance only, not facts about this network), citing ids, then what evidence is still missing before a cause could be established. Do NOT name, assert or imply a root cause, and do not use the words \"root cause is\", \"caused by\", \"confirmed\", \"definitely\" or \"proven\". If one explanation is worth mentioning, hedge it exactly like this: \"possibly because of X (unconfirmed)\". Then one line: the recommended next action."
 }
@@ -2154,7 +2183,7 @@ func (o *Orchestrator) deterministicProblemSummary(pr *Problem, missing []string
 	if lowEvidence {
 		lead = "Correlix detected a low-evidence incident on " + ent + ". "
 	}
-	s := lead + MaturitySentence(pr.Verdict, pr.SignalCount, pr.NodeCount)
+	s := lead + MaturitySentence(*pr)
 	if dom := missingEvidenceDomain(pr.MissingEvidence); dom != "" {
 		s += " Expected " + dom + " was not found."
 	}

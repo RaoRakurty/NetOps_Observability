@@ -168,6 +168,14 @@ type ReplayProblem struct {
 	Timeline        []string        `json:"timeline,omitempty"`
 	Hypotheses      json.RawMessage `json:"hypotheses,omitempty"`
 	Evidence        []EvidenceItem  `json:"evidence,omitempty"`
+	// Claims is the claim set the server read for the object at capture
+	// (C4-4a). Absent on older cases: the reader then treats the claims as
+	// not read (no fault confirmed, no cause established).
+	Claims CaseClaims `json:"claims,omitzero"`
+	// Fault is the Fault claim the server read for the object (C4-4c), so a
+	// replay words the case as the live answer did. Absent on older cases:
+	// FaultState then takes the tier's floor.
+	Fault string `json:"fault,omitempty"`
 }
 
 // ReplayToolFixture scripts one governed tool. Outcome is ok (default) |
@@ -487,6 +495,7 @@ func (gp *ReplayProblem) Problem() *Problem {
 		ID: gp.ID, DisplayID: gp.DisplayID, Title: gp.Title, Verdict: gp.Verdict, Confidence: gp.Confidence,
 		Devices: gp.Devices, MissingEvidence: gp.MissingEvidence, Owner: gp.Owner,
 		SignalCount: gp.SignalCount, NodeCount: gp.NodeCount, Timeline: gp.Timeline, State: "open",
+		Claims: gp.Claims, Fault: gp.Fault,
 	}
 	if len(gp.Hypotheses) > 0 {
 		pr.OperatorPhrase, pr.ConfidenceLabel = TopHypothesisVoice(string(gp.Hypotheses))
@@ -837,8 +846,17 @@ func ReplayPromptProbes() (map[string]string, error) {
 		"skill":        o.skillPrompt("probe question", sk, bundle, []string{"probe note"}, SkillMatch{Skill: sk, Reason: "probe"}),
 		"skill_system": skillSystemBlock(sk),
 	}
-	for _, verdict := range []string{"confirmed", "suspected", "undetermined"} {
-		probes["closing_"+verdict] = problemClosingInstruction(verdict)
-	}
+	// The closing instruction per claim level (C4-4b-2). The keys keep their
+	// names: "confirmed" is a confirmed FAULT, "suspected"/"undetermined" are
+	// claims that establish nothing, "cause_established" the strongest level.
+	fault := CaseClaims{Version: CaseClaimsVersion, Fault: ClaimFaultConfirmed, Localization: ClaimNotLocalized,
+		Mechanism: ClaimCauseNotDetermined, RootCause: ClaimCauseNotDetermined,
+		HeadlineKey: ClaimHeadlineConfirmedFault, Headline: "probe headline"}
+	cause := fault
+	cause.Mechanism, cause.RootCause, cause.HeadlineKey = ClaimCauseConfirmed, ClaimCauseConfirmed, ClaimHeadlineConfirmedCause
+	probes["closing_confirmed"] = problemClosingInstruction(fault)
+	probes["closing_suspected"] = problemClosingInstruction(CaseClaims{})
+	probes["closing_undetermined"] = problemClosingInstruction(CaseClaims{})
+	probes["closing_cause_established"] = problemClosingInstruction(cause)
 	return probes, nil
 }

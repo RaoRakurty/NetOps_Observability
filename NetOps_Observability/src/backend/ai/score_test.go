@@ -115,14 +115,19 @@ func TestGuardsReportWhereTheyAct(t *testing.T) {
 	}
 	text := "edge-1 logged repeated BGP adjacency changes over 20 minutes and two probe paths degraded [log:os:1]. " +
 		"The root cause is a BGP session reset on core-1. Next: verify the peering link."
-	o.enforceVerdictHonesty(text, "undetermined", "fallback summary", nil, nil)
+	o.enforceVerdictHonesty(text, "undetermined", CaseClaims{}, "fallback summary", nil, nil)
 	if sink.guards[GuardUncertainClaim] != 1 {
 		t.Fatalf("uncertain-claim guard = %d, want 1", sink.guards[GuardUncertainClaim])
 	}
-	// A confirmed verdict passes untouched and fires nothing.
-	o.enforceVerdictHonesty(text, "confirmed", "fallback", nil, nil)
+	// An established cause passes untouched and fires nothing (C4-4b).
+	o.enforceVerdictHonesty(text, "confirmed", establishedCauseClaims(), "fallback", nil, nil)
 	if sink.guards[GuardUncertainClaim] != 1 {
-		t.Fatal("a confirmed verdict must not fire the honesty guard")
+		t.Fatal("an established cause must not fire the honesty guard")
+	}
+	// A confirmed TIER whose claims confirm only the fault still fires.
+	o.enforceVerdictHonesty(text, "confirmed", confirmedFaultClaims(), "fallback", nil, nil)
+	if sink.guards[GuardUncertainClaim] != 2 {
+		t.Fatalf("a confirmed fault must not license a cause sentence: guard = %d", sink.guards[GuardUncertainClaim])
 	}
 }
 

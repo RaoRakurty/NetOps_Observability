@@ -181,7 +181,10 @@ type InvestigationTarget struct {
 // InvestigationEngine is the correlation engine's verdict read first. It is
 // shown beside the investigation, never replaced by it.
 type InvestigationEngine struct {
-	Tier       string `json:"tier,omitempty"`
+	Tier string `json:"tier,omitempty"`
+	// Fault is the case's Fault claim from the verdict row's claims, fail
+	// closed (RCA claims C4-4c): what the trace may call the case.
+	Fault      string `json:"fault,omitempty"`
 	Statement  string `json:"statement,omitempty"`
 	CitationID string `json:"citation_id,omitempty"`
 }
@@ -633,6 +636,7 @@ func (o *Orchestrator) readEngineVerdict(ctx context.Context, p Principal, id st
 	for _, ev := range iv.Result.Items {
 		if strings.HasPrefix(ev.CitationID, engineVerdictCitePrefix) {
 			eng.Tier = strings.ToLower(strings.TrimSpace(ev.Verdict))
+			eng.Fault = Problem{Verdict: eng.Tier, Claims: ev.Claims}.FaultState()
 			eng.Statement = clampText(OneLine(ev.Text), 300)
 			eng.CitationID = ev.CitationID
 			break
@@ -803,7 +807,9 @@ func engineSummary(e *InvestigationEngine) string {
 	if e == nil || e.Tier == "" {
 		return "the engine's case was read first; it holds no verdict yet"
 	}
-	return "the engine's verdict was read first (" + e.Tier + "): the investigation is read against it, never instead of it"
+	// Worded by the case's Fault claim, never the tier (RCA claims C4-4c).
+	return "the engine's verdict was read first (" + FaultLabel(Problem{Verdict: e.Tier, Fault: e.Fault}.FaultState()) +
+		"): the investigation is read against it, never instead of it"
 }
 
 func candidatesOutcome(cs []InvestigationCandidate) string {

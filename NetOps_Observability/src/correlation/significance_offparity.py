@@ -171,7 +171,9 @@ def corpus() -> Iterator[tuple[str, list[Signal]]]:
 # pins every OTHER byte; each key's own test checks its value. Named one by one:
 # a key missing here moves the digest, and the test says so.
 #   fault_claim — RCA claims C4-2 (test_fault_claim_c4.py)
-ROW_KEYS_AFTER_BASELINE = ("fault_claim",)
+#   counts      — governance policy 6 W2, wireless clients with their own
+#                 failure (present-only; test_wireless_clients_w2.py)
+ROW_KEYS_AFTER_BASELINE: tuple[str, ...] = ("fault_claim", "counts")
 
 
 def records(window: list[Signal]) -> list[list[str]]:

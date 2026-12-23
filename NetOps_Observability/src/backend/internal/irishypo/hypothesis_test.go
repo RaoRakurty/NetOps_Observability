@@ -57,7 +57,7 @@ func runOne(t *testing.T, id, outcome string, f Facts, e Engine) Hypothesis {
 	return Hypothesis{}
 }
 
-func noEngine() Engine { return NewEngine("", "", "") }
+func noEngine() Engine { return NewEngine("", "", "", "") }
 
 // TestTransitionRules — each tool outcome / fact → the expected state, with no
 // engine verdict in scope.
@@ -216,7 +216,7 @@ func TestContradictingHypothesisIsNeverSupported(t *testing.T) {
 			f := facts("if_oper=down")
 			f.EngineTier = tier
 			f.EnginePhrase = map[string]bool{"cpu": true, "high": true, "leaf-2": true}
-			e := NewEngine(tier, "P-1 — High CPU on leaf-2; verdict "+tier, "verdict:p1")
+			e := NewEngine(tier, "", "P-1 — High CPU on leaf-2; verdict "+tier, "verdict:p1")
 			h := runOne(t, "link-down", "ok", f, e)
 			if h.State != Inconclusive {
 				t.Fatalf("state = %s, want INCONCLUSIVE beside a verdict that names something else", h.State)
@@ -251,7 +251,7 @@ func TestAlignedHypothesisIsSupportedBesideTheEngine(t *testing.T) {
 	f := facts("bgp_peer=idle")
 	f.EngineTier = "confirmed"
 	f.EnginePhrase = map[string]bool{"bgp": true, "peer": true, "down": true}
-	h := runOne(t, "bgp-session", "ok", f, NewEngine("confirmed", "BGP peer down on edge-1", "verdict:pa"))
+	h := runOne(t, "bgp-session", "ok", f, NewEngine("confirmed", "", "BGP peer down on edge-1", "verdict:pa"))
 	if h.State != Supported {
 		t.Fatalf("state = %s", h.State)
 	}
@@ -267,7 +267,7 @@ func TestNoEngineVerdictMeansObservationsOnly(t *testing.T) {
 	for _, tier := range []string{"", "undetermined", "bogus"} {
 		f := facts("if_oper=down")
 		f.EngineTier = tier
-		e := NewEngine(tier, "P-9 — link flap on edge-1", "verdict:p9")
+		e := NewEngine(tier, "", "P-9 — link flap on edge-1", "verdict:p9")
 		tr := NewTracker(Wording{})
 		tr.Enter(1, "interface-down", "physical", []string{"get_device_state"})
 		tr.Observe(1, "interface-down", map[string]string{"get_device_state": "ok"}, nil)
@@ -325,7 +325,7 @@ func TestNoTextAssertsACause(t *testing.T) {
 				if outcome != "" {
 					tr.Observe(1, "m", map[string]string{"get_device_state": outcome, "run_protocol_diagnostic": outcome}, nil)
 				}
-				set := tr.Finish(f, NewEngine(tier, "", ""))
+				set := tr.Finish(f, NewEngine(tier, "", "", ""))
 				for _, s := range setText(*set) {
 					if causeAssertion.MatchString(s) {
 						t.Errorf("tier=%q outcome=%q %s: %q", tier, outcome, st, s)
@@ -354,7 +354,7 @@ func TestFinishIsNilSafeAndBounded(t *testing.T) {
 	if len(big.items) != MaxHypotheses {
 		t.Fatalf("held %d hypotheses, bound is %d", len(big.items), MaxHypotheses)
 	}
-	long := NewEngine("confirmed", strings.Repeat("é", 400), "verdict:x")
+	long := NewEngine("confirmed", "", strings.Repeat("é", 400), "verdict:x")
 	if len(long.Statement) > maxEngineStatement+len("…") {
 		t.Errorf("engine statement not bounded: %d bytes", len(long.Statement))
 	}
@@ -396,4 +396,30 @@ func setText(s Set) []string {
 		out = append(out, hypothesisText(h)...)
 	}
 	return out
+}
+
+// RCA claims C4-4c: the engine block is worded by the case's Fault claim,
+// never the tier. A confirmed tier with a confirmed fault reads "Confirmed
+// fault"; without a read fault it is only "Suspected"; a confirmed fault under
+// a lesser tier is refused (contradictory); junk is not read.
+func TestEngineNoteWordsTheFaultNotTheTier(t *testing.T) {
+	for _, tc := range []struct {
+		tier, fault, wantFault, want string
+	}{
+		{"confirmed", "confirmed", "confirmed", "(Confirmed fault)"},
+		{"confirmed", "", "", "(Suspected)"},
+		{"confirmed", "suspected", "suspected", "(Suspected)"},
+		{"suspected", "confirmed", "", "(Suspected)"},
+		{"confirmed", "proven", "", "(Suspected)"},
+		{"candidate", "observed", "observed", "(Not confirmed)"},
+		{"", "confirmed", "", "No correlation-engine verdict"},
+	} {
+		e := NewEngine(tc.tier, tc.fault, "P-1 — optic loss", "verdict:p1")
+		if e.Fault != tc.wantFault || !strings.Contains(e.Note, tc.want) {
+			t.Errorf("NewEngine(%q, %q) = fault %q note %q; want fault %q note containing %q", tc.tier, tc.fault, e.Fault, e.Note, tc.wantFault, tc.want)
+		}
+		if strings.Contains(e.Note, "(Confirmed)") {
+			t.Errorf("a tier word leaked into the note: %q", e.Note)
+		}
+	}
 }

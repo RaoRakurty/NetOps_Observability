@@ -7,11 +7,12 @@
 
 import type { CorrObject, GeoSite, HealthScoreResp } from "../../services/api";
 import { isInternalStackAffected, mentionsInternal } from "../../components/rca/labels";
+import { faultOf } from "../../components/rca/rcaPhrases";
 
 /** Open problems a customer cares about: graded (confirmed or suspected) and not
  *  the platform watching itself (decision #76). */
 export function customerProblems(objs: readonly CorrObject[] | undefined): CorrObject[] {
-  return (objs ?? []).filter((o) => o.verdict_tier !== "undetermined" && !isInternalStackAffected(o.affected));
+  return (objs ?? []).filter((o) => faultOf(o) !== "observed" && !isInternalStackAffected(o.affected));
 }
 
 /** The platform's own self-monitoring objects (shown to a platform admin only). */
@@ -21,7 +22,7 @@ export function internalObjects(objs: readonly CorrObject[] | undefined): CorrOb
 
 /** The problem the page leads with: the first confirmed one, else the first graded. */
 export function topProblem(problems: readonly CorrObject[]): CorrObject | undefined {
-  return problems.find((o) => o.verdict_tier === "confirmed") ?? problems[0];
+  return problems.find((o) => faultOf(o) === "confirmed") ?? problems[0];
 }
 
 /** Devices and sites touched by open problems, plus the devices currently driving

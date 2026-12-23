@@ -11,15 +11,28 @@
 // the UI never overclaims beyond the engine's grounded verdict.
 
 import type { RcaPathView, RcaLayerCoverage } from "../../../services/api";
+import { FAULT_NOC, faultOf, type FaultClaim } from "../../../components/rca/rcaPhrases";
 
-/** Verdict → severity colour token + display label. */
+/** The case's Fault claim → severity colour token + display label (RCA claims
+ *  C4-5): a confirmed FAULT, never a confirmed cause. Exported for tests. */
+export function faultTone(fault: FaultClaim): { color: string; label: string } {
+  switch (fault) {
+    case "confirmed":
+      return { color: "var(--crit, #e5484d)", label: FAULT_NOC.confirmed };
+    case "suspected":
+      return { color: "var(--warn, #f5a524)", label: FAULT_NOC.suspected };
+    default:
+      return { color: "var(--fg-muted)", label: FAULT_NOC.observed };
+  }
+}
+
+/** Verdict → severity colour token + display label (no claim on the view). */
 function verdictTone(verdict: string): { color: string; label: string } {
   switch ((verdict || "").toLowerCase()) {
-    case "confirmed":
-      return { color: "var(--crit, #e5484d)", label: "Confirmed" };
+    case "confirmed": // a tier alone is not a confirmed fault: fail closed to suspected
     case "suspected":
     case "likely":
-      return { color: "var(--warn, #f5a524)", label: "Suspected" };
+      return faultTone("suspected");
     case "undetermined":
     case "inconclusive":
       return { color: "var(--fg-muted)", label: "Undetermined" };
@@ -136,7 +149,7 @@ export default function RcaVerdictBanner({
   overlay: RcaPathView;
   onClear: () => void;
 }) {
-  const tone = verdictTone(overlay.verdict);
+  const tone = overlay.fault ? faultTone(faultOf({ fault: overlay.fault, verdict_tier: overlay.verdict })) : verdictTone(overlay.verdict);
   const pct = Math.round((overlay.confidence || 0) * 100);
   // Owner is carried per-annotation; take the first non-empty as the headline owner.
   const owner = overlay.annotations?.find((a) => a.owner)?.owner;

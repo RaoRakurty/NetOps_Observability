@@ -27,7 +27,7 @@ import ActionQueue from "./ActionQueue";
 
 const FILED = "aaaaaa11-0000-0000-0000-000000000001";
 const rows = [
-  corrObject({ correlation_id: FILED, verdict_tier: "confirmed", signal_count: 4, owner: "netops",
+  corrObject({ correlation_id: FILED, verdict_tier: "confirmed", fault: "confirmed", signal_count: 4, owner: "netops",
     top_hypothesis: "bgp.session.flap", window_start: "2026-11-21T08:00:00Z" }),
   corrObject({ correlation_id: "bbbbbb22-0000-0000-0000-000000000002", verdict_tier: "undetermined", signal_count: 1,
     window_start: "2026-11-21T09:00:00Z" }),

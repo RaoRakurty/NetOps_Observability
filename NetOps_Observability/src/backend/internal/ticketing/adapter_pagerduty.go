@@ -156,8 +156,14 @@ func (a *PagerDutyAdapter) send(ctx context.Context, cfg SystemConfig, action, d
 			summary = "[" + pid + "] " + summary
 		}
 		details := map[string]any{
+			// verdict is the engine's tier (a machine value event rules may key
+			// on); fault / cause / headline are what a responder reads (RCA
+			// claims C5). No confidence: it is a ranking score, not a probability.
 			"verdict":            p.Verdict,
-			"confidence":         fmt.Sprintf("%.2f", p.Confidence),
+			"headline":           p.LeadLine(),
+			"fault":              p.FaultWords(),
+			"cause":              p.CauseWords(),
+			"claims_version":     p.ClaimsVersion,
 			"correlation_id":     p.CorrObjectID,
 			"problem_id":         pid,
 			"summary":            p.Summary,

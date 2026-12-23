@@ -16,7 +16,8 @@ vi.mock("../services/api", () => ({
   api: { aiHypotheses: (...a: unknown[]) => aiHypotheses(...a) },
 }));
 
-import HypothesisTrace, { engineHeading, stateWord, STATE_WORD } from "./HypothesisTrace";
+import HypothesisTrace, { stateWord, STATE_WORD } from "./HypothesisTrace";
+import { engineHeading } from "./engineVerdict";
 
 const ID = "11111111-2222-4333-8444-555555555555";
 
@@ -24,8 +25,8 @@ function sampleSet(over: Partial<AiHypothesisSet> = {}): AiHypothesisSet {
   return {
     notice: "Lines of investigation, not causes: each one records what a check observed. Only the correlation engine names a root cause.",
     engine: {
-      tier: "confirmed", statement: "P-7 — BGP peer down on edge-1; verdict confirmed", citation_id: "verdict:p7",
-      note: "This is the correlation engine's verdict (Confirmed). Iris does not replace it.",
+      tier: "confirmed", fault: "confirmed", statement: "P-7 — BGP peer down on edge-1; verdict confirmed", citation_id: "verdict:p7",
+      note: "This is the correlation engine's verdict (Confirmed fault). Iris does not replace it.",
     },
     hypotheses: [
       {
@@ -45,7 +46,7 @@ function sampleSet(over: Partial<AiHypothesisSet> = {}): AiHypothesisSet {
           { to: "PROPOSED", round: 2, skill: "interface-down", reason: "the interface down check can test this with Device state" },
           { from: "PROPOSED", to: "TESTING", round: 2, skill: "interface-down", reason: "tested with Device state" },
           { from: "TESTING", to: "INCONCLUSIVE", round: 2, skill: "interface-down", fact: "verdict:tier=confirmed",
-            reason: "the interface is operationally down, but the correlation engine's verdict (Confirmed) does not name this — it is kept as evidence only" },
+            reason: "the interface is operationally down, but the correlation engine's verdict (Confirmed fault) does not name this — it is kept as evidence only" },
         ],
       },
       {
@@ -78,9 +79,16 @@ describe("stateWord / engineHeading", () => {
     expect(stateWord("FUTURE_STATE")).toBe("FUTURE_STATE");
   });
   it("always names the engine as the source of a verdict", () => {
-    expect(engineHeading({ tier: "suspected", note: "" })).toBe("Correlation engine verdict: Suspected");
-    expect(engineHeading({ tier: "undetermined", note: "" })).toBe("Correlation engine: no cause identified");
-    expect(engineHeading({ note: "" })).toBe("Correlation engine: no verdict in scope");
+    expect(engineHeading({ tier: "suspected" })).toBe("Correlation engine verdict: Suspected");
+    // The Fault claim, never the tier: a tier alone never confirms a fault.
+    expect(engineHeading({ tier: "confirmed", fault: "confirmed" })).toBe("Correlation engine verdict: Confirmed fault");
+    expect(engineHeading({ tier: "confirmed" })).toBe("Correlation engine verdict: Suspected");
+    expect(engineHeading({ tier: "confirmed", fault: "bogus" })).toBe("Correlation engine verdict: Suspected");
+    expect(engineHeading({ tier: "suspected", fault: "confirmed" })).toBe("Correlation engine verdict: Suspected");
+    expect(engineHeading({ tier: "candidate", fault: "observed" })).toBe("Correlation engine verdict: Not confirmed");
+    expect(engineHeading({ tier: "candidate" })).toBe("Correlation engine verdict: Candidate");
+    expect(engineHeading({ tier: "undetermined" })).toBe("Correlation engine: no cause identified");
+    expect(engineHeading({})).toBe("Correlation engine: no verdict in scope");
     expect(engineHeading(undefined)).toBe("Correlation engine: no verdict in scope");
   });
 });
@@ -90,7 +98,7 @@ describe("HypothesisTrace", () => {
     render(<HypothesisTrace set={sampleSet()} />);
     const root = screen.getByTestId("iris-hypotheses");
     const engine = screen.getByTestId("iris-hyp-engine");
-    expect(engine).toHaveTextContent("Correlation engine verdict: Confirmed");
+    expect(engine).toHaveTextContent("Correlation engine verdict: Confirmed fault");
     expect(screen.getByTestId("iris-hyp-engine-statement")).toHaveTextContent("BGP peer down on edge-1");
     expect(root).toHaveTextContent("Only the correlation engine names a root cause.");
 

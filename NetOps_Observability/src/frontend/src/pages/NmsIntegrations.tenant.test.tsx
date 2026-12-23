@@ -121,7 +121,11 @@ describe("changing another tenant's integration", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Pause collection" }));
     expect(confirmSpy).not.toHaveBeenCalled();
     await waitFor(() => expect(mockApi.updateNmsIntegration).toHaveBeenCalledWith("nmsi-prov", { enabled: false }));
+    // The pause is still in flight until its busy state clears, and every
+    // action button is disabled until then: a click before that is a no-op.
+    await waitFor(() => expect(screen.getByRole("button", { name: "Delete" })).not.toBeDisabled());
     fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    expect(confirmSpy).toHaveBeenCalledTimes(1);
     expect(String(confirmSpy.mock.calls[0][0])).not.toContain("belongs to the tenant");
   });
 });

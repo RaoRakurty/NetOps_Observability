@@ -79,6 +79,15 @@ about the evidence rather than an assignment.
 - **Blast radius is not counted when it is not measured.** Where no impact
   telemetry attached, the **Affected** row reads `Not yet determined`. It is
   never a bare `0`, because zero affected devices is a claim nothing measured.
+- **Wireless clients are counted only from their own failure.** The impact
+  table's **Wireless clients affected** row counts a client only when the case
+  holds that client's own failed or degraded onboarding, as the wireless
+  controller reported it. A client that was merely associated to an access
+  point that failed is not counted. A session from a client with no stable
+  identity (a randomized MAC address) is never counted as a client: the row
+  says how many such sessions failed and that no client count can be stated.
+  With no client failure in the case the row reads **Not measured**, never `0`.
+  A client is not a user: no user count is derived from it.
 - **An empty list means not evaluated, not clean.** A case with no evidence in a
   panel says which source was quiet and which source was never wired.
 - **Confidence is the engine's opinion of itself.** The only external measure of
