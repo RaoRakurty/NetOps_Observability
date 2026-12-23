@@ -1509,24 +1509,11 @@ func BuildReport(in ReportInput) Report {
 		ticketState = "transferred_to_survivor"
 	}
 	// Ticket RECOMMENDATION (P1.12) — the same pure policy decision the sweeper
-	// uses, evaluated on this report's facts, so recommendation and execution
+	// uses, on the sweeper's own facts (TicketFacts), so recommendation and execution
 	// are reconciled ON the document instead of contradicting each other.
-	probeOnly := len(anomalous) > 0
-	for _, sig := range anomalous {
-		if fmt.Sprintf("%v", sig["modality_class"]) != "active_probe" {
-			probeOnly = false
-			break
-		}
-	}
-	wStart, _ := parseChTS(fmt.Sprintf("%v", meta["window_start"]))
-	wEnd, _ := parseChTS(fmt.Sprintf("%v", meta["window_end"]))
-	// The policy consumes the RECONCILED incident severity (P1.11) — a capped
-	// single-stream anomaly must not open tickets as if it were CRIT.
-	ticketRec := ticketing.EvalDecision(ticketing.CorrFacts{
-		Verdict: verdict, Validation: validation, ProbeOnly: probeOnly,
-		PeakSeverity: sevIncident, HasAffectedEntity: len(anomalous) > 0,
-		WindowStart: wStart, WindowEnd: wEnd,
-	}, in.Policy, nil, in.Now)
+	ticketFacts := TicketFacts(meta, in.Signals, BuildPathView(in.ID, meta, in.Signals, in.Edges))
+	ticketFacts.Validation = ticketFacts.Validation || validation
+	ticketRec := ticketing.EvalDecision(ticketFacts, in.Policy, nil, in.Now)
 	ticketRecommended, ticketRecReason := "hold", ticketRec.Reason
 	if ticketRec.Create {
 		ticketRecommended = "open"

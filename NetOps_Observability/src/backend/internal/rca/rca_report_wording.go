@@ -1053,7 +1053,7 @@ func buildDecision(analysis, incident, recoveryState, impact, monitoring string,
 	d := rcaDecision{
 		PolicyID: pol.ID, PolicyName: polName,
 		OpenThreshold: fmt.Sprintf("verdict ≥ %s%s%s", pol.MinVerdict,
-			map[bool]string{true: ", customer-facing evidence required", false: ""}[pol.RequireCustomerFacing],
+			map[bool]string{true: ", affected entity named", false: ""}[pol.RequireCustomerFacing],
 			map[bool]string{true: ", suspected additionally requires critical severity", false: ""}[pol.SuspectedRequiresCritical]),
 		MonitoringWindow: FmtDur(monitorWindow) + " after recovery",
 		AutoCloseWhen:    "no recurrence and no NEW customer-impact evidence arising within the monitoring window (impact already recorded for this incident stays recorded and does not block a clean close)",

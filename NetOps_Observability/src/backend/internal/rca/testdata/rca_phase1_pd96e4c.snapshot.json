@@ -844,7 +844,7 @@
     "reason": "The case is marked confirmed, but no independent confirming pair was recorded with it; impact is detected (failed checks or real-user errors) but not confirmed for real users. Restoration workflow should begin.",
     "policy_id": "default",
     "policy_name": "Default ServiceNow incident policy (platform default — no tenant policy configured)",
-    "open_threshold": "verdict ≥ suspected, customer-facing evidence required, suspected additionally requires critical severity",
+    "open_threshold": "verdict ≥ suspected, affected entity named, suspected additionally requires critical severity",
     "monitoring_window": "30m 00s after recovery",
     "auto_close_when": "no recurrence and no NEW customer-impact evidence arising within the monitoring window (impact already recorded for this incident stays recorded and does not block a clean close)",
     "reopen_when": "the same condition recurs within 30m 00s (flap suppression)",

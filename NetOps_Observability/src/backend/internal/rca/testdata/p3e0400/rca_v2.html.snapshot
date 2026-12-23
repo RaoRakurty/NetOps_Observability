@@ -78,7 +78,7 @@
   <span class="pill blue">Root cause: Under investigation</span>
   <span class="pill amber">Possibly because of local link fault</span>
   <span class="pill gray">Impact: Not observable</span>
-  <span class="pill amber">Ticket: Held</span>
+  <span class="pill gray">Ticket: Not opened</span>
   <span class="pill amber">Severity: HIGH</span>
 </div>
 <div class="meta">Report <b>rr-3e0400bcaa22-v3</b> · Case <b>P-3E0400</b> · Generated <b>2026-11-12 04:57:15 UTC</b> · The title names what was observed; the leading explanation is still missing required evidence</div>
@@ -281,7 +281,7 @@
     <span class="k">Impact</span><span class="v">not observable</span>
     <span class="k">Synthetic impact</span><span class="v">not observable</span>
     <span class="k">Real-user impact</span><span class="v">not observable</span>
-    <span class="k">Ticket</span><span class="v">held</span>
+    <span class="k">Ticket</span><span class="v">not opened</span>
     <span class="k">First observed</span><span class="v">2026-11-12 04:50:50 UTC</span>
     <span class="k">Last anomalous</span><span class="v">2026-11-12 04:54:41 UTC</span>
     <span class="k">Duration</span><span class="v">6m 24s (elapsed, still active)</span>
@@ -604,11 +604,11 @@
   <h2>Ticket and escalation</h2>
   <div class="kv">
     <span class="k">Policy</span><span class="v">Default ServiceNow incident policy (platform default — no tenant policy configured)</span>
-    <span class="k">Ticket-open threshold</span><span class="v">verdict ≥ suspected, customer-facing evidence required, suspected additionally requires critical severity</span>
+    <span class="k">Ticket-open threshold</span><span class="v">verdict ≥ suspected, affected entity named, suspected additionally requires critical severity</span>
     <span class="k">Auto-close</span><span class="v">no recurrence and no NEW customer-impact evidence arising within the monitoring window (impact already recorded for this incident stays recorded and does not block a clean close)</span>
     <span class="k">Escalation</span><span class="v">armed — triggers when customer impact is confirmed, or a second independent evidence class corroborates the fault</span>
-    <span class="k">Ticket recommendation</span><span class="v">Hold — suspected but severity below critical — held below threshold</span>
-    
+    <span class="k">Ticket recommendation</span><span class="v">Open — suspected fault with a named affected entity — opening servicenow incident</span>
+    <span class="k">Ticket execution</span><span class="v" style="font-weight:400">Policy recommends opening a ticket, but no ticket exists yet — creation is pending execution or the ticketing integration is not connected for this tenant.</span>
   </div>
 </section>
 

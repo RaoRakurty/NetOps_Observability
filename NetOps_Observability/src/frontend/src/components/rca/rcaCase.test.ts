@@ -88,9 +88,10 @@ describe("buildRcaCase — suspected single-signal routing object", () => {
     expect(flow?.markers).toHaveLength(0); // present but empty → shows what's missing
   });
 
-  it("ticket is not opened while impact is unconfirmed", () => {
-    expect(c.ticket.callout.strong).toMatch(/Not opened/i);
-    expect(c.ticket.rows.find((r) => r.k === "Ticket state")?.v).toBe("Not opened");
+  it("without the server's ticket decision it recommends nothing", () => {
+    expect(c.ticket.callout.strong).toBe("No ticket recommendation:");
+    expect(c.ticket.rows.find((r) => r.k === "Ticket recommendation")?.v).toBe("Not evaluated");
+    expect(c.aside.find((r) => r.k === "Suggested ticket")?.v).toBe("Not evaluated — the report was not read");
   });
 
   it("next actions include a HOLD step", () => {
@@ -1033,5 +1034,37 @@ describe("hostnames on the RCA case, never the internal id (owner 2026-11-23)", 
     const c = buildRcaCase(tl, obj, {}, "NetOps", [], undefined, { reportTitle: "Interface down on cedge-81-dde8d64d:Gi2", deviceNames: names });
     expect(c.title).toBe("Interface down on cEDGE-81:Gi2");
     expect(c.title).not.toContain("dde8d64d");
+  });
+});
+
+// Governance policy 3 (P3-1): the page repeats the ticket policy's own
+// recommendation and never names a ticket priority of its own.
+describe("ticket recommendation comes from the server report", () => {
+  const build = (decision: unknown, tier = "confirmed") => {
+    const tl = timeline({ verdict_tier: tier, top_hypothesis: "bgp-flap", signals: [signal({ kind: "bgp_state_anomaly", modality_class: "control_plane" })] });
+    const obj = corrObject({ verdict_tier: tier, top_hypothesis: "bgp-flap", state: "open" });
+    return buildRcaCase(tl, obj, {}, "cloud_provider", [], undefined, caseExtrasFromReport({ decision } as never));
+  };
+  const row = (c: ReturnType<typeof build>, k: string) => c.ticket.rows.find((r) => r.k === k)?.v;
+
+  it("open: says open, and leaves the priority to the ticket policy", () => {
+    const c = build({ ticket_recommended: "open", ticket_recommend_reason: "confirmed fault" });
+    expect(c.aside.find((r) => r.k === "Suggested ticket")?.v).toBe("Open a ticket");
+    expect(c.ticket.callout.strong).toBe("Open a ticket:");
+    expect(row(c, "Priority")).toBe("Set by your ticket policy");
+    expect(JSON.stringify([c.ticket, c.aside])).not.toMatch(/\bP[1-4]\b/);
+  });
+
+  it("hold: a confirmed tier the policy holds never reads as open", () => {
+    const c = build({ ticket_recommended: "hold", ticket_recommend_reason: "ticketing policy disabled" });
+    expect(c.aside.find((r) => r.k === "Suggested ticket")?.v).toBe("Hold — ticketing policy disabled");
+    expect(row(c, "Ticket recommendation")).toBe("Hold");
+    expect(row(c, "Reason")).toBe("ticketing policy disabled");
+  });
+
+  it("a malformed decision is not a recommendation", () => {
+    for (const d of [null, "open", { ticket_recommended: "P1" }, { ticket_recommended: 1 }]) {
+      expect(row(build(d), "Ticket recommendation")).toBe("Not evaluated");
+    }
   });
 });

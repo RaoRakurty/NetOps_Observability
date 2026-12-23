@@ -1383,6 +1383,9 @@ export type RcaReportJson = {
   // caseExtrasFromReport, which validates them.
   title?: unknown;
   next_actions?: unknown;
+  // The ticket policy's own recommendation (the sweeper's facts and rule);
+  // read through caseExtrasFromReport.
+  decision?: { ticket_recommended?: unknown; ticket_recommend_reason?: unknown } | null;
   [k: string]: unknown;
 };
 
