@@ -50,6 +50,10 @@ const config = {
           showLastUpdateTime: true,
           breadcrumbs: true,
         },
+        // Keep off: the blog plugin's feed writer needs cheerio, and no cheerio
+        // release works with the domutils 4 this portal pins for
+        // CVE-2026-145164/145165 (package.json overrides). Before enabling the
+        // blog, move to a cheerio that supports domutils 4.
         blog: false,
         theme: {
           customCss: require.resolve('./src/css/custom.css'),
