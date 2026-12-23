@@ -504,6 +504,7 @@ CREATE TABLE IF NOT EXISTS netops.corr_objects
     problem_since        Nullable(DateTime64(3)),
     first_fault_at       Nullable(DateTime64(3)),
     first_impact_at      Nullable(DateTime64(3)),
+    fault_claim          LowCardinality(String) DEFAULT '',
     created_at       DateTime64(3) DEFAULT now64(3)
 )
 ENGINE = MergeTree
@@ -572,7 +573,8 @@ CREATE TABLE IF NOT EXISTS netops.corr_current
     reclass_reason       LowCardinality(String) DEFAULT '',
     problem_since        Nullable(DateTime64(3)),
     first_fault_at       Nullable(DateTime64(3)),
-    first_impact_at      Nullable(DateTime64(3))
+    first_impact_at      Nullable(DateTime64(3)),
+    fault_claim          LowCardinality(String) DEFAULT ''
 )
 ENGINE = ReplacingMergeTree(created_at)
 PARTITION BY (tenant_id)

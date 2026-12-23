@@ -112,6 +112,8 @@ from canon import (
     tunnel_scope,
 )
 from catalog import BUSY_POLL_PLATFORMS, builtin_catalog
+from claims import fault_claim_from_blob, fault_claim_from_ranking
+from claims import weaker as claim_weaker
 from cloud_dependency import build_from_records, merge_path_views
 from cloud_log_parsers import (
     cloud_log_event,
@@ -3484,6 +3486,8 @@ CORR_CURRENT_FIELDS = (
     "window_end", "top_hypothesis", "top_confidence", "verdict_tier",
     "evidence_missing", "affected", "signal_count", "node_count",
     "engine_version", "catalog_version", "merged_into",
+    # RCA claims C4-2: the Fault claim (claims.py). Present on every row.
+    "fault_claim",
 )
 
 # Significance PR 4c (stage [8]): the seven Problem columns corr_current ALSO carries
@@ -3532,6 +3536,7 @@ def _current_row_fields(snap: ObjectSnapshot, version: int, state: str) -> dict:
         "node_count": len(snap.nodes),
         "engine_version": snap.engine_ver,
         "catalog_version": r.catalog_version,
+        "fault_claim": fault_claim_from_ranking(r.verdict_tier.value, r.hypotheses),
     }
 
 
@@ -6309,6 +6314,11 @@ async def _touch_current(snap: ObjectSnapshot, version: int, state: str,
     failure: tuple[str, bool] | None = None
     try:
         current_row = _current_row_fields(snap, version, state)
+        # RCA claims C4-2: this version's stored blob was shortened by the cap, so
+        # the touch states no more than the claim recorded from it (fail-closed).
+        _bounded = (OPEN_OBJECTS.get(snap.correlation_id) or {}).get("fault_claim_bounded")
+        if isinstance(_bounded, tuple) and _bounded[0] == version:
+            current_row["fault_claim"] = claim_weaker(current_row["fault_claim"], _bounded[1])
         if significance is not None:
             current_row.update({k: significance[k] for k in CORR_CURRENT_SIGNIFICANCE_FIELDS})
         # Same offload rule as the Decision write's badge build (P2 step 4d):
@@ -6522,6 +6532,19 @@ async def _persist_snapshot(snap: ObjectSnapshot, version: int, state: str,
     obj_row = await _snap_call(snap, snap.to_object_row, version, state, merged_into,
                                hypotheses=hypotheses, affected=affected,
                                significance=significance)
+    # RCA claims C4-2. The report computes the Fault claim from the STORED blob,
+    # so when the tracker-195 cap shortened the ranking (dropped a live
+    # alternative or a causal leader behind a background story) the row states
+    # the claim of the stored blob, not of the full ranking. Remembered per
+    # version so a heartbeat touch of this version can never state more
+    # (`_touch_current`). 0.05 % of versions; the rest keep the ranking's value.
+    _reg = OPEN_OBJECTS.get(snap.correlation_id)
+    if _hyp_cut is not None:
+        obj_row["fault_claim"] = fault_claim_from_blob(obj_row["verdict_tier"], hypotheses)
+        if _reg is not None:
+            _reg["fault_claim_bounded"] = (version, obj_row["fault_claim"])
+    elif _reg is not None:
+        _reg.pop("fault_claim_bounded", None)
     # The callers' cooperative gate, consulted INSIDE the object as well as
     # between objects (storm-s03). Quiesce, the count cap and the reconcile loop
     # all yield per OBJECT, which bounds the batch — but one object's Decision

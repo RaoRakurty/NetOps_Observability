@@ -111,6 +111,16 @@ def test_flag_off_reproduces_the_pre_change_engine_byte_for_byte(monkeypatch: py
     assert sum(len(v) for v in want.values()) > 250
 
 
+def test_the_baseline_leaves_out_only_the_named_later_keys() -> None:
+    """The row digest drops exactly ROW_KEYS_AFTER_BASELINE, and each of them is
+    really on the row (a stale name would hide nothing and prove nothing)."""
+    assert O.ROW_KEYS_AFTER_BASELINE == ("fault_claim",)
+    snap = one(run(win("14-fault-beyond-planned-impact", "a"), OFF))
+    row = snap.to_object_row(1)
+    assert set(O.ROW_KEYS_AFTER_BASELINE) <= set(row)
+    assert row["fault_claim"] in ("observed", "suspected", "confirmed")
+
+
 def test_flag_off_semver_is_the_only_moved_leaf() -> None:
     """Without the patch the hashes move (engine_ver is hashed) and nothing else does:
     the ids are unchanged and the row differs only in engine_version."""
