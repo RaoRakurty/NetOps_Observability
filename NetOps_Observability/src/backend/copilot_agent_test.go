@@ -32,7 +32,10 @@ func (agentTestDS) GetProblem(_ context.Context, p ai.Principal, id string) (*ai
 	if id != own {
 		return nil, ai.ErrNotFound // cross-tenant/unknown — never reveal existence
 	}
-	return &ai.Problem{ID: id, Title: "BGP peer down", Verdict: "confirmed", Confidence: 0.8, SignalCount: 3, NodeCount: 1}, nil
+	// The engine ESTABLISHED this cause (RCA claims C4-4b): a confirmed root
+	// cause over a confirmed fault — the only case where its cause may stand.
+	return &ai.Problem{ID: id, Title: "BGP peer down", Verdict: "confirmed", Confidence: 0.8, SignalCount: 3, NodeCount: 1,
+		Claims: agentEstablishedCause()}, nil
 }
 
 func (d agentTestDS) GetProblemEvidence(ctx context.Context, p ai.Principal, id string) ([]ai.EvidenceItem, error) {
@@ -321,5 +324,14 @@ func TestAgentLoopStatementClasses(t *testing.T) {
 	}
 	if len(classes) == 0 || classes[0] != ai.ClassCorrelixRCA || classes[len(classes)-1] != ai.ClassRecommendation {
 		t.Errorf("classes = %v", classes)
+	}
+}
+
+// agentEstablishedCause is a valid claim set with an established cause.
+func agentEstablishedCause() ai.CaseClaims {
+	return ai.CaseClaims{
+		Version: ai.CaseClaimsVersion, Fault: ai.ClaimFaultConfirmed, Localization: ai.ClaimNotLocalized,
+		Mechanism: ai.ClaimCauseConfirmed, RootCause: ai.ClaimCauseConfirmed,
+		HeadlineKey: ai.ClaimHeadlineConfirmedCause, Headline: "Confirmed cause", Cause: "the BGP peer down",
 	}
 }
