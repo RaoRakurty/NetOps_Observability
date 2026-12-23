@@ -1,10 +1,10 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:bb52aebc-7470-5357-b7f0-67be098f2a2e",
+  "serialNumber": "urn:uuid:36e251c4-7c9e-57f0-8668-282a496048e1",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-22T05:35:03+00:00",
+    "timestamp": "2026-12-23T04:26:00+00:00",
     "tools": {
       "components": [
         {
@@ -16,9 +16,9 @@
     },
     "component": {
       "type": "application",
-      "bom-ref": "correlix@2026.12.22-g073097f6#npm-docs-portal",
+      "bom-ref": "correlix@2026.12.23-gefda9536#npm-docs-portal",
       "name": "correlix",
-      "version": "2026.12.22-g073097f6",
+      "version": "2026.12.23-gefda9536",
       "description": "Correlix \u2014 npm-docs-portal dependency inventory"
     },
     "properties": [
@@ -11808,6 +11808,68 @@
     },
     {
       "type": "library",
+      "bom-ref": "pkg:npm/boolbase@2.0.0",
+      "name": "boolbase",
+      "version": "2.0.0",
+      "purl": "pkg:npm/boolbase@2.0.0",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "correlix:class",
+          "value": "npm-docs-portal"
+        },
+        {
+          "name": "correlix:dev",
+          "value": "false"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "ISC"
+          }
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "0e455a6901f2991869604628f71d68a3b43b07463a28952c8e6ddcf5e4f21436f2e0c1cb053c19e990d605e979ceb6318f55ac6600b9a0ba62cfef77325b9778"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/boolbase@2.0.0",
+      "name": "boolbase",
+      "version": "2.0.0",
+      "purl": "pkg:npm/boolbase@2.0.0",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "correlix:class",
+          "value": "npm-docs-portal"
+        },
+        {
+          "name": "correlix:dev",
+          "value": "false"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "ISC"
+          }
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "0e455a6901f2991869604628f71d68a3b43b07463a28952c8e6ddcf5e4f21436f2e0c1cb053c19e990d605e979ceb6318f55ac6600b9a0ba62cfef77325b9778"
+        }
+      ]
+    },
+    {
+      "type": "library",
       "bom-ref": "pkg:npm/boxen@6.2.1",
       "name": "boxen",
       "version": "6.2.1",
@@ -14080,34 +14142,10 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/css-select@4.3.0",
+      "bom-ref": "pkg:npm/css-select@7.0.0",
       "name": "css-select",
-      "version": "4.3.0",
-      "purl": "pkg:npm/css-select@4.3.0",
-      "scope": "required",
-      "properties": [
-        {
-          "name": "correlix:class",
-          "value": "npm-docs-portal"
-        },
-        {
-          "name": "correlix:dev",
-          "value": "false"
-        }
-      ],
-      "hashes": [
-        {
-          "alg": "SHA-512",
-          "content": "c0fa4e62d9ec5689edbb698e0e1035f49aea5b136c7dd6ad44a77ae249a945b4208752ad22d928e6c4e71293dda52689b334ce84432517f44fcf6f2a8f81ea85"
-        }
-      ]
-    },
-    {
-      "type": "library",
-      "bom-ref": "pkg:npm/css-select@5.2.2",
-      "name": "css-select",
-      "version": "5.2.2",
-      "purl": "pkg:npm/css-select@5.2.2",
+      "version": "7.0.0",
+      "purl": "pkg:npm/css-select@7.0.0",
       "scope": "required",
       "properties": [
         {
@@ -14129,7 +14167,7 @@
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "4e2cd3cd475d1bfc582c0dcd5e87453347d26cd8b35e338a86a890430be196ca5a759a249f5283cb4359152d30b84b9b218015e7f735fe502bd1369a157117cf"
+          "content": "b279a31155f2fb52e7c17771858bd3323d5df6d3a1e07c64035626a1ac9505e7b24760b5e0fba6edf7312489b84acc18b29572f3ae9e60dc251fac42dff547e6"
         }
       ]
     },
@@ -14216,6 +14254,37 @@
         {
           "alg": "SHA-512",
           "content": "bbf3b7bf06e9b7384cb372f57d013cd9948b1d041fb68e60c99cf0b5e54813279a63915ced1e1d6a917f06f46849815ea9f064e26d15d5569fab93e3bf6e70bc"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/css-what@8.1.0",
+      "name": "css-what",
+      "version": "8.1.0",
+      "purl": "pkg:npm/css-what@8.1.0",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "correlix:class",
+          "value": "npm-docs-portal"
+        },
+        {
+          "name": "correlix:dev",
+          "value": "false"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-2-Clause"
+          }
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "3fb54cab6eb937cf9081bf28e9d3e9c8682ae283daf242da2ca39a750bdae5393e2703c02d7461f5322a3775389a8c57248505acc15b82a83d0f9e05b96a4681"
         }
       ]
     },
@@ -15242,30 +15311,6 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/dom-serializer@1.4.1",
-      "name": "dom-serializer",
-      "version": "1.4.1",
-      "purl": "pkg:npm/dom-serializer@1.4.1",
-      "scope": "required",
-      "properties": [
-        {
-          "name": "correlix:class",
-          "value": "npm-docs-portal"
-        },
-        {
-          "name": "correlix:dev",
-          "value": "false"
-        }
-      ],
-      "hashes": [
-        {
-          "alg": "SHA-512",
-          "content": "547c01dca7eb70e3a47a5106d9939fc6a2d975f92297c3ed262e0ff0dd8c317b9c66adb22e9ef90a5562525395c32a071038d8538df702afb9cd63fad7e4466a"
-        }
-      ]
-    },
-    {
-      "type": "library",
       "bom-ref": "pkg:npm/dom-serializer@2.0.0",
       "name": "dom-serializer",
       "version": "2.0.0",
@@ -15292,6 +15337,37 @@
         {
           "alg": "SHA-512",
           "content": "c08900af28aab7f9d5e4440aa90a68dd24e848e57d2740e76c9ab02bb5affd3adcf76cc801867816532ef893c55b50df185b7cd594c21a00c469b7df5de2f226"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/dom-serializer@3.2.0",
+      "name": "dom-serializer",
+      "version": "3.2.0",
+      "purl": "pkg:npm/dom-serializer@3.2.0",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "correlix:class",
+          "value": "npm-docs-portal"
+        },
+        {
+          "name": "correlix:dev",
+          "value": "false"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "a92c32db00480c011c12502b748be8d9321aadf589bb22abb663453d0e3797700378476f5f14dc9a314a6fe5f0fb5af2a250133102c2b1e7159f2a539c57872a"
         }
       ]
     },
@@ -15352,10 +15428,10 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/domhandler@4.3.1",
-      "name": "domhandler",
-      "version": "4.3.1",
-      "purl": "pkg:npm/domhandler@4.3.1",
+      "bom-ref": "pkg:npm/domelementtype@3.0.0",
+      "name": "domelementtype",
+      "version": "3.0.0",
+      "purl": "pkg:npm/domelementtype@3.0.0",
       "scope": "required",
       "properties": [
         {
@@ -15367,10 +15443,79 @@
           "value": "false"
         }
       ],
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-2-Clause"
+          }
+        }
+      ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "1abc28c5837eb969733bcba1517465d0ffa41c4e06b553df63354b714c4f2fb28d7472a3ebabef9618b07881ea6185d6970f93f222cca78d8b9baee0870e1631"
+          "content": "ba609089dde329b0e6563c7c8c6696eee532926e031147b2576d613f134ca369d5f79e438544e1c2ac8e203b6b79ea4fdf5865f385fb1b953d65fb16bc80773e"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/domelementtype@3.0.0",
+      "name": "domelementtype",
+      "version": "3.0.0",
+      "purl": "pkg:npm/domelementtype@3.0.0",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "correlix:class",
+          "value": "npm-docs-portal"
+        },
+        {
+          "name": "correlix:dev",
+          "value": "false"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-2-Clause"
+          }
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "ba609089dde329b0e6563c7c8c6696eee532926e031147b2576d613f134ca369d5f79e438544e1c2ac8e203b6b79ea4fdf5865f385fb1b953d65fb16bc80773e"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/domelementtype@3.0.0",
+      "name": "domelementtype",
+      "version": "3.0.0",
+      "purl": "pkg:npm/domelementtype@3.0.0",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "correlix:class",
+          "value": "npm-docs-portal"
+        },
+        {
+          "name": "correlix:dev",
+          "value": "false"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-2-Clause"
+          }
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "ba609089dde329b0e6563c7c8c6696eee532926e031147b2576d613f134ca369d5f79e438544e1c2ac8e203b6b79ea4fdf5865f385fb1b953d65fb16bc80773e"
         }
       ]
     },
@@ -15438,34 +15583,10 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/domutils@2.8.0",
-      "name": "domutils",
-      "version": "2.8.0",
-      "purl": "pkg:npm/domutils@2.8.0",
-      "scope": "required",
-      "properties": [
-        {
-          "name": "correlix:class",
-          "value": "npm-docs-portal"
-        },
-        {
-          "name": "correlix:dev",
-          "value": "false"
-        }
-      ],
-      "hashes": [
-        {
-          "alg": "SHA-512",
-          "content": "c3de828e87e9ef63392088698e0a1b06299811fa0f8f1d55c740525fd3f7d1605d656d9620a5344f505dd24cf678d67d8a48ca8076c4c8ac7c041e87d4bde1dc"
-        }
-      ]
-    },
-    {
-      "type": "library",
-      "bom-ref": "pkg:npm/domutils@3.2.2",
-      "name": "domutils",
-      "version": "3.2.2",
-      "purl": "pkg:npm/domutils@3.2.2",
+      "bom-ref": "pkg:npm/domhandler@6.0.1",
+      "name": "domhandler",
+      "version": "6.0.1",
+      "purl": "pkg:npm/domhandler@6.0.1",
       "scope": "required",
       "properties": [
         {
@@ -15487,7 +15608,100 @@
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "ea464ac946a3943baa9472955f5c3b832b258fd30f217cc8162cffac6bb7e6e0b5c0c8be90c850c06865e25b7dba70bd55bf4836763d677fd9037f8584048b6b"
+          "content": "818cefb4cef666dc503b44f4e3c91de875926db18234e5307277d0d3572a209e17d8860a1451d9e662afad01137055f1b1139b66e94368a9b2fff47b4cfb6c06"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/domhandler@6.0.1",
+      "name": "domhandler",
+      "version": "6.0.1",
+      "purl": "pkg:npm/domhandler@6.0.1",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "correlix:class",
+          "value": "npm-docs-portal"
+        },
+        {
+          "name": "correlix:dev",
+          "value": "false"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-2-Clause"
+          }
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "818cefb4cef666dc503b44f4e3c91de875926db18234e5307277d0d3572a209e17d8860a1451d9e662afad01137055f1b1139b66e94368a9b2fff47b4cfb6c06"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/domhandler@6.0.1",
+      "name": "domhandler",
+      "version": "6.0.1",
+      "purl": "pkg:npm/domhandler@6.0.1",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "correlix:class",
+          "value": "npm-docs-portal"
+        },
+        {
+          "name": "correlix:dev",
+          "value": "false"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-2-Clause"
+          }
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "818cefb4cef666dc503b44f4e3c91de875926db18234e5307277d0d3572a209e17d8860a1451d9e662afad01137055f1b1139b66e94368a9b2fff47b4cfb6c06"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/domutils@4.1.2",
+      "name": "domutils",
+      "version": "4.1.2",
+      "purl": "pkg:npm/domutils@4.1.2",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "correlix:class",
+          "value": "npm-docs-portal"
+        },
+        {
+          "name": "correlix:dev",
+          "value": "false"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-2-Clause"
+          }
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "a1282b2a1f4a686cb102c2524e1424b268001310b51fea67b3a8e247adca62c8663883bde8be66b7bed1c1c8ec553f52c911ff0328cb395a8e44ae3d1d0f9702"
         }
       ]
     },
@@ -15888,30 +16102,6 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/entities@2.2.0",
-      "name": "entities",
-      "version": "2.2.0",
-      "purl": "pkg:npm/entities@2.2.0",
-      "scope": "required",
-      "properties": [
-        {
-          "name": "correlix:class",
-          "value": "npm-docs-portal"
-        },
-        {
-          "name": "correlix:dev",
-          "value": "false"
-        }
-      ],
-      "hashes": [
-        {
-          "alg": "SHA-512",
-          "content": "a7dda27f9373eb5f48d30f9a909acb647d0c5f43dbe435f7f573b0413b5749d41039a607d374b5b88429e2684e66d017af1ab85623baed84e22c1a36eb7f28f4"
-        }
-      ]
-    },
-    {
-      "type": "library",
       "bom-ref": "pkg:npm/entities@4.5.0",
       "name": "entities",
       "version": "4.5.0",
@@ -15938,6 +16128,68 @@
         {
           "alg": "SHA-512",
           "content": "5748631f87463e1f40a39a74328458e8156ab700a3873eaf2392d3f00279e47fb883dff8bdb1f1d48e787d2d17b9c94b8431c0acf40288c8c3c6368bf1f3f187"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/entities@8.1.0",
+      "name": "entities",
+      "version": "8.1.0",
+      "purl": "pkg:npm/entities@8.1.0",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "correlix:class",
+          "value": "npm-docs-portal"
+        },
+        {
+          "name": "correlix:dev",
+          "value": "false"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-2-Clause"
+          }
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "9312fb9ac21f7d2ba1f5a68500c0fbaf1008b9344c00731e06d8075b6c94756c3bdf664d87831e86417681d8efb5d9a29246883fd6c50c324e3e5b2f9bb6afac"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/entities@9.0.0",
+      "name": "entities",
+      "version": "9.0.0",
+      "purl": "pkg:npm/entities@9.0.0",
+      "scope": "required",
+      "properties": [
+        {
+          "name": "correlix:class",
+          "value": "npm-docs-portal"
+        },
+        {
+          "name": "correlix:dev",
+          "value": "false"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-2-Clause"
+          }
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "a0914d0c98379133f0003d5c367dbe5a652ae30168a34f67a5cdd875fd43ec40f8b264625abb0a9da2f1ca4ad35a0c8611cbac73cecfe5dc650257a897d92992"
         }
       ]
     },
@@ -18590,34 +18842,10 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/htmlparser2@6.1.0",
+      "bom-ref": "pkg:npm/htmlparser2@12.0.0",
       "name": "htmlparser2",
-      "version": "6.1.0",
-      "purl": "pkg:npm/htmlparser2@6.1.0",
-      "scope": "required",
-      "properties": [
-        {
-          "name": "correlix:class",
-          "value": "npm-docs-portal"
-        },
-        {
-          "name": "correlix:dev",
-          "value": "false"
-        }
-      ],
-      "hashes": [
-        {
-          "alg": "SHA-512",
-          "content": "832c8f93aae0a272c51031a879181035a114bdd27892d4e699487f876b7bb3e33ca0fa483f180d00259afba112479ee45ecb70a8f882badd15f0d469730814ec"
-        }
-      ]
-    },
-    {
-      "type": "library",
-      "bom-ref": "pkg:npm/htmlparser2@8.0.2",
-      "name": "htmlparser2",
-      "version": "8.0.2",
-      "purl": "pkg:npm/htmlparser2@8.0.2",
+      "version": "12.0.0",
+      "purl": "pkg:npm/htmlparser2@12.0.0",
       "scope": "required",
       "properties": [
         {
@@ -18639,7 +18867,7 @@
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "19876358a0e46d12e467981eb87b39358d69b89f8f5f03fbf9f1cf473d3a122aec6fdba07fa77c9245dabfa00385c38384514f3085f2c64c52b8c7f70fa34214"
+          "content": "4f3eeed62f79fe0db1da3cfcd7ec741415610616396914ef0f7b575dd15a963b8d7730cb27c506351ad3723d9c810bc0837896fe1efb173d799cb5b42f40ab67"
         }
       ]
     },
@@ -26555,10 +26783,10 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/nth-check@2.1.1",
+      "bom-ref": "pkg:npm/nth-check@3.0.1",
       "name": "nth-check",
-      "version": "2.1.1",
-      "purl": "pkg:npm/nth-check@2.1.1",
+      "version": "3.0.1",
+      "purl": "pkg:npm/nth-check@3.0.1",
       "scope": "required",
       "properties": [
         {
@@ -26570,10 +26798,17 @@
           "value": "false"
         }
       ],
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-2-Clause"
+          }
+        }
+      ],
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "96a8eb8e668ea009d67cc9813cbf97367ca7661dbeb30c625f7594134b38c841c8ea6f80c2b2b65193a2988465dd7ff841cb55a92f008998c5ab2386acc5dbff"
+          "content": "197d20b1d6c65428274606de19ab9b7e3a415f261158e38255e621d3c6d242f0d9ab1cf99dd5ecd4e4df02dfe1dfa1b5c6f23de1822ca6c234b1516a015f7e45"
         }
       ]
     },

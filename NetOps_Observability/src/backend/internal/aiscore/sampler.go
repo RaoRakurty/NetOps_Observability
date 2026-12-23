@@ -137,7 +137,8 @@ FROM netops.corr_current FINAL
 WHERE window_start >= now() - INTERVAL %d SECOND
   AND state != 'merged'
   AND debug_excluded = 0
-  AND chaos_fixture = ''`, windowSeconds)
+  AND chaos_fixture = ''
+FORMAT JSON`, windowSeconds)
 }
 
 // signalsSQL reads the ingest half — the denominator-free numerator of the
@@ -147,7 +148,8 @@ WHERE window_start >= now() - INTERVAL %d SECOND
 func signalsSQL(windowSeconds int) string {
 	return fmt.Sprintf(`SELECT count() AS signals
 FROM netops.corr_signals
-WHERE ts >= now() - INTERVAL %d SECOND`, windowSeconds)
+WHERE ts >= now() - INTERVAL %d SECOND
+FORMAT JSON`, windowSeconds)
 }
 
 // ── the sampler ──────────────────────────────────────────────────────────────

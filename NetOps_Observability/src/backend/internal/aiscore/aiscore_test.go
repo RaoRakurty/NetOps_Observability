@@ -288,3 +288,13 @@ func TestExpositionCarriesNoTenantOrEntityLabel(t *testing.T) {
 		}
 	}
 }
+
+// The server's ClickHouse reader decodes JSON only. Without an explicit format
+// ClickHouse answers in TabSeparated and every sample fails to decode.
+func TestSampleQueriesAskForJSON(t *testing.T) {
+	for name, sql := range map[string]string{"objects": objectsSQL(3600), "signals": signalsSQL(3600)} {
+		if !strings.HasSuffix(strings.TrimSpace(sql), "FORMAT JSON") {
+			t.Errorf("%s query does not end in FORMAT JSON:\n%s", name, sql)
+		}
+	}
+}
