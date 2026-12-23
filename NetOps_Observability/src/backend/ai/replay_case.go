@@ -168,6 +168,10 @@ type ReplayProblem struct {
 	Timeline        []string        `json:"timeline,omitempty"`
 	Hypotheses      json.RawMessage `json:"hypotheses,omitempty"`
 	Evidence        []EvidenceItem  `json:"evidence,omitempty"`
+	// Claims is the claim set the server read for the object at capture
+	// (C4-4a). Absent on older cases: the reader then treats the claims as
+	// not read (no fault confirmed, no cause established).
+	Claims CaseClaims `json:"claims,omitzero"`
 }
 
 // ReplayToolFixture scripts one governed tool. Outcome is ok (default) |
@@ -487,6 +491,7 @@ func (gp *ReplayProblem) Problem() *Problem {
 		ID: gp.ID, DisplayID: gp.DisplayID, Title: gp.Title, Verdict: gp.Verdict, Confidence: gp.Confidence,
 		Devices: gp.Devices, MissingEvidence: gp.MissingEvidence, Owner: gp.Owner,
 		SignalCount: gp.SignalCount, NodeCount: gp.NodeCount, Timeline: gp.Timeline, State: "open",
+		Claims: gp.Claims,
 	}
 	if len(gp.Hypotheses) > 0 {
 		pr.OperatorPhrase, pr.ConfidenceLabel = TopHypothesisVoice(string(gp.Hypotheses))

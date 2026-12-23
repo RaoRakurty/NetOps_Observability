@@ -174,7 +174,29 @@ engine records the claim beside the tier:
     (tier, recorded) pair in a real ClickHouse. §3a test:
     `correlations_fault_claim_test.go`.
   - **C4-4:** Iris words verdicts from the claims (prompt, tools, gates,
-    ChatOps); `noclabel`'s tier phrases are removed.
+    ChatOps); `noclabel`'s tier phrases are removed. Three PRs:
+    - **4a (2026-12-22), plumbing, no behaviour change:** `ai.CaseClaims`
+      (`ai/case_claims.go`) is the verdict half of the claim set — Fault,
+      Localization, Mechanism, RootCause, their bases and the headline — in a
+      package that does not import `internal/rca`; the server converts with
+      `aiCaseClaimsOf`, and `TestAICaseClaimsVocabularyMatchesRCA` pins the two
+      vocabularies together. The reader fails closed: a missing set, another
+      version, a state outside its vocabulary or a headline stronger than its
+      claims drops the WHOLE set (no fault confirmed, no cause established, no
+      line). `CauseEstablished` needs a confirmed root cause AND a confirmed
+      fault. Every text is one bounded prompt line. `ai.Problem.Claims` comes
+      from `GetProblem` (`rca.ClaimsFromMeta` over the same row, which now also
+      selects `state`), `RCAResult.Claims` from the report, and replay cases
+      carry them (`ReplayProblem.Claims`; an older case reads as not read).
+      `Problem.Verdict` stays the tier (routing, policy). Tests:
+      `ai/case_claims_test.go`, `ai_case_claims_test.go` (parity over
+      `fault_claim_parity.json`, GetProblem positive/negative/contradictory/
+      missing, §3a, replay export).
+    - **4b:** behaviour — the honesty gate, statement rules, tool text and
+      prompt read the claims; the `noclabel` tier phrases are deleted, with a
+      guard test.
+    - **4c:** list surfaces (active problems, window summaries, hypothesis
+      trace, explain articles).
   - **C4-5 (2026-12-22):** the dashboards word each case from its Fault
     claim (`faultOf` in `rcaPhrases.ts`, the client tail of
     `FaultFromProjection`): Command Center ("Confirmed fault" state, KPI

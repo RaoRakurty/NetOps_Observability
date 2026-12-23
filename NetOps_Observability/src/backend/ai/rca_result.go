@@ -95,6 +95,10 @@ type RCAResult struct {
 	// background stories, narrated as background, never as the cause.
 	Background []string `json:"background,omitempty"`
 	Truncated  bool     `json:"truncated,omitempty"`
+	// Claims is the report's canonical claim set (RCA claims C4-4a): what is
+	// confirmed — the fault, the cause — each on its own evidence. Verdict
+	// stays the engine's tier, which confirms the fault, never the cause.
+	Claims CaseClaims `json:"claims,omitzero"`
 }
 
 // rcaLeadingTitle — the leading hypothesis in NOC words, "" when none.
