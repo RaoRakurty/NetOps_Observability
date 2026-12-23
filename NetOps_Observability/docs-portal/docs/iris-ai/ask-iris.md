@@ -28,6 +28,8 @@ slash commands, and the anatomy of an answer to know what a claim rests on.
   not determined. Possibly because of a WAN circuit flap (unconfirmed)." Iris
   never shows a percentage, and every other explanation it lists is a
   candidate cause, unconfirmed.
+- Incident lists and counts use the dashboards' words: **Confirmed fault** (two
+  independent sources saw it), **Suspected**, or **Not confirmed**.
 
 ## What you can ask
 

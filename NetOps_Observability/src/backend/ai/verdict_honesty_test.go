@@ -156,7 +156,7 @@ func TestEnforceVerdictHonestyDropsTheOverclaimAndDiscloses(t *testing.T) {
 		t.Errorf("the change must carry a badge, got %v", badges)
 	}
 	if len(disc) != 1 || !strings.Contains(disc[0], "1 sentence claiming an established cause was removed") ||
-		!strings.Contains(disc[0], "Undetermined") {
+		!strings.Contains(disc[0], "(status: Not confirmed)") {
 		t.Errorf("the removal must be disclosed honestly, got %v", disc)
 	}
 }
@@ -290,7 +290,7 @@ func TestConfirmedVerdictForADifferentCauseDropsTheModelsCause(t *testing.T) {
 	if !hasDisclaimer(ans.Disclaimers, "other than the one Correlix confirmed") {
 		t.Errorf("the removal must be disclosed, got %v", ans.Disclaimers)
 	}
-	if ans.Problem == nil || ans.Problem.Verdict != "confirmed" || ans.Status != "Confirmed" {
+	if ans.Problem == nil || ans.Problem.Verdict != "confirmed" || ans.Status != "Confirmed fault" {
 		t.Errorf("the engine verdict must be untouched: %+v / %q", ans.Problem, ans.Status)
 	}
 }

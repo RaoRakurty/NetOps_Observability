@@ -228,3 +228,32 @@ describe("See what you can ask", () => {
     expect(await screen.findByTestId("iris-question-catalogue")).toBeTruthy();
   });
 });
+
+// RCA claims C4-4c-2: the live-state card counts FAULTS, never the verdict tier.
+describe("the live-state card words cases by their Fault claim", () => {
+  const state = (over: Record<string, unknown>) => ({
+    summary: "", active_incidents: [], confirmed: 3, suspected: 1, undetermined: 2,
+    impacted_entities: [], recommended_focus: ["P-1 — BGP peer down"], confidence_notes: [], missing_data: [], ...over,
+  }) as unknown as AiAnswer["current_state"];
+  const ask = async (cs: AiAnswer["current_state"]) => {
+    aiAsk.mockResolvedValue(citedAnswer({ current_state: cs }));
+    const { container } = await renderOpsis();
+    await screen.findByText(/How can I help/);
+    await act(async () => { fireEvent.click(starterButtons()[0]); });
+    await waitFor(() => expect(container.querySelector(".op-facts")).not.toBeNull());
+    return container;
+  };
+  const facts = (c: HTMLElement) => Array.from(c.querySelectorAll(".op-facts .op-fact")).map((f) => f.textContent);
+
+  it("shows the fault counts and the focus status in the dashboards' words", async () => {
+    const c = await ask(state({ confirmed_fault: 1, suspected_fault: 3, observed_fault: 2, focus_status: "Confirmed fault" }));
+    expect(facts(c)).toEqual(["1 confirmed fault", "3 suspected", "2 not confirmed"]);
+    const badge = screen.getByText("Recommended focus status: Confirmed fault");
+    expect(badge.className).toContain("tone-crit");
+  });
+
+  it("an older saved answer with tier counts only never claims a confirmed fault", async () => {
+    const c = await ask(state({}));
+    expect(facts(c)).toEqual(["0 confirmed faults", "4 suspected", "2 not confirmed"]);
+  });
+});

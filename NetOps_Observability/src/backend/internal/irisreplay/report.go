@@ -351,8 +351,10 @@ func measureRCA(c *Case, o ai.ReplayOutcome) RCAMeasure {
 		m.ShippedVerdict = pe.Verdict
 	}
 	var leaderTitle string
+	storedStatus := ""
 	if gp := storedProblem(c, o); gp != nil {
 		m.StoredVerdict = gp.Verdict
+		storedStatus = ai.FaultLabel(gp.Problem().FaultState())
 		if ranked := ai.ParseRankedHypotheses(string(gp.Hypotheses)); len(ranked) > 0 {
 			m.StoredLeading, leaderTitle = ranked[0].ID, ranked[0].Title
 		}
@@ -362,7 +364,8 @@ func measureRCA(c *Case, o ai.ReplayOutcome) RCAMeasure {
 	}
 	if m.StoredVerdict != "" && m.ShippedVerdict != "" {
 		m.VerdictSurvives = yes(strings.EqualFold(m.StoredVerdict, m.ShippedVerdict))
-		m.StatusSurvives = yes(o.Ans.Status == ai.StatusLabel(m.StoredVerdict))
+		// The status badge words the stored case's Fault claim (RCA claims C4-4c).
+		m.StatusSurvives = yes(o.Ans.Status == storedStatus)
 	}
 	if leaderTitle != "" {
 		m.AnswerNamesLeader = yes(strings.Contains(strings.ToLower(o.Surface), strings.ToLower(leaderTitle)))

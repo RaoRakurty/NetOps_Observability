@@ -85,14 +85,17 @@ func compiledPromptParts(t *testing.T, set *SkillSet, sk *Skill) []string {
 }
 
 // frozenCompiledPrompts was recorded on main at fb28c64a, before tenant origin.
+// RCA claims C4-4c (2026-12-23): every skill moved once, deliberately — the
+// shared skill system block now says a cause may be stated only when the
+// case's headline states an established cause (skill_run.go).
 var frozenCompiledPrompts = map[string]string{
 	// NetClaw Batch 3 (2026-11-13): five new methods. No existing skill's prompt
 	// moved — none of them hands off to a Batch 3 method.
-	"dns-resolution":      "dc7fcbb0b30edd9276f68b78d08abf6a642a34cfebbe8bd09c2067e65af0b396",
-	"evpn-vxlan-overlay":  "6f36c4aeef522439852f30c0017e7b590bbcdbf961ff18b2f38a6e7ebdd33298",
-	"fhrp-lag-redundancy": "523010bedca3a6d1b81c056333c243b67dc9f8e782c2cbb00319c226df435b50",
-	"network-design-read": "eb3f379731e4f3cd53bdfecd9631faa7986a5bb65e83884f4c560634d0993646",
-	"scope-contrast":      "b335c9634470e9048df45da8c35b6b4433559ef2d181b3e43fd8691aa1c00113",
+	"dns-resolution":      "4c9919096c6f803bdae3f322ae771083d3cd73d8aa803b4cf33d3e63fce701c5",
+	"evpn-vxlan-overlay":  "b28e878fc9da11a85efe3f179f9fc9c40811105d4eb1d8e9e9f43e8af4ab5f5b",
+	"fhrp-lag-redundancy": "36fbc544915edb911b5d83a51b4b036a4478fe79ee0a3669565c783345749095",
+	"network-design-read": "464b73850f3b90b420c4925dcb7c71da51dc079636ef28048dbb7d1dc7eaf41f",
+	"scope-contrast":      "30cf61a7987f9020d26ff5588bafdc3ce134c09ef11ed49e352822c853521350",
 	// NetClaw Batch 2 (2026-11-13): path-seam-handoff v2 gathers the measured
 	// path and its hop menu moved; app-edge-5xx, bgp-prefix-missing and
 	// bgp-session-down hand off to it, so their prompts moved with it, and the
@@ -102,30 +105,30 @@ var frozenCompiledPrompts = map[string]string{
 	// run_traceroute / run_ping); the skills that hand off to them moved with
 	// them (app-edge-5xx, bgp-prefix-missing, bgp-session-down, scope-contrast,
 	// security-exposure-context, tunnel-vpn).
-	"app-edge-5xx":       "4b684da09a4bd16ad4bbfbbf9a94b023761e000899e548fe249efb0e15169037",
-	"bgp-prefix-missing": "9b94bf2000712a5056e002a46a7a8d2edf262cf6f5174f534e660fa3d212a333",
-	"bgp-session-down":   "2e379344c52940d0d23b45fac9b7f17cccdcb5601c47cc845b5b33f2a17fa943",
-	"interface-down":     "96436f11aba529fb5d8a0868f2af84ae47c56c4cc2dc919b1abb74fe8f5a179c",
-	"l3-reachability":    "78b4cfc9b2d0c3ac91477183751d71da32d974db4c8a054499ff875a7d93cb30",
-	"sdwan-overlay":      "74bb99497a7bc0d54ec34b9a0ba9467ce5498028581b173a197da4882b5b1984",
-	"tunnel-vpn":         "5f5caee7370b7402372e82fd5ff1d5aed2b96cbf75b36b6d6bb23724c45e0ab6",
-	"isis-adjacency":     "5e02ba9d2675f8db9b14eecaa06b8836726707fd3192e7c10bf2310bd28d88ac",
-	"log-confirmation":   "81e1b3fdaef74db289ffb7704b324c6be4f796d4b5f5bf48288799db50311cc3",
-	"mac-flap":           "d024d3d407bdf4cbffe7fd0358aea232290a65fb777c962dddd47b5b5d7b61e7",
-	"ntp-clock":          "4e58a57987fef01f2f74d65489b85be7774da5512ec3717ea82613e175c87b32",
-	"optics-degraded":    "d69eb375043bed649af164aecf497ce72a767aae23534ae05526a9eff47a3cd8",
+	"app-edge-5xx":       "8128b59507ef992fa335a42c4e6750a45fafb3c8bac957fb2a0699b8c90f04e3",
+	"bgp-prefix-missing": "b7b8cf7e59d7fba8026896ee5558d7174ade2af36e907517b9413ff78c215c22",
+	"bgp-session-down":   "78fca8a6f3c3d19377536ff14077445f5289e11bb537c81a859a4185bfab5c61",
+	"interface-down":     "9da2679a0cb1d7791c00ba74e251e37dbb75dcf162b960ea77ac32a0199d843c",
+	"l3-reachability":    "eacbb5aab80e1b1c70a61d9efbc1941ca72d24e1453b69e7d9e84ba7014dceed",
+	"sdwan-overlay":      "d14c2bb56c757e733e657070c18f4b6847c8463dbc3732216da12c0eb3c6636d",
+	"tunnel-vpn":         "16bd7361a55fdb1cbcdebc4d23d4439c479d503c441f756b1907ab5813b1e38d",
+	"isis-adjacency":     "49764bd41bc86f7fd4d1aa37727cf8defc4bbeb1d984fe0c13e48d68f53a4f8f",
+	"log-confirmation":   "4ef57339e54532bc1c9e08e3dd627249d9106385721cdd283b4ff2bd14e918bd",
+	"mac-flap":           "a9b25c112745b902056c462cb651f01afe538af22de007427f1d106b9df6437b",
+	"ntp-clock":          "ac5d6d2ac2e420986f0964162f53d7480c2d3faace6ec03058c9660de77b7c06",
+	"optics-degraded":    "2994c275682b81fe15ea41067e8ecb0fe59695b518c144a64dbf9a092b84911d",
 	// NetClaw Batch 1 (2026-11-13): osi-bisection hands platform pressure, a
 	// recent reload and an unsynchronized clock to the new methods; the
 	// security skill's prompt moved with it because it routes to osi-bisection.
-	"osi-bisection":             "a35431a6b8e27e7ac87bbfab9c4012d0a865207952c8407c1dec8dd080dea29c",
-	"ospf-adjacency":            "d09047fb22d26232dfbc5c293b4337525f0bce7d0731340e8c040869ac57b261",
-	"path-seam-handoff":         "1632e943b17b78c484eb0a71583786636945072c7205d2fc69ba77892886b22b",
-	"platform-health":           "ba73b12b5f5ddb6f872c4a3b606f6c11e93304caba3f79da700e180fcf47b39a",
-	"qos-congestion":            "54c4919165eaf15f57992eb8edc6f4db36e9a6cdccda7f86a9c810d3553fabe3",
-	"security-exposure-context": "3cc62a68a7c412b0cad5f0141246327e4365be51aea598e80384cccdc8a47f49",
-	"stp-topology":              "d9a17b77b338c54b8664365feee1481e8537d227592c33e8f9045b02e6030c75",
+	"osi-bisection":             "416c6598a6bf456e0f480c1aba9aff9445b6e74a04cb581855b1e32fd40a6001",
+	"ospf-adjacency":            "1c0fffc15fdcca10b6eb6b56bf85332465c5187969f883ce06e7fa76377d8170",
+	"path-seam-handoff":         "cc795cebed157f99481f9579cda8cf412c8b9b456c7ffcd78b03e13a6171c725",
+	"platform-health":           "fa2d4a15a8e20231a216b21f3d2c91b36749c40ab3e500e2b1ab13e48dea0120",
+	"qos-congestion":            "72c27c823f27026ca38fee931f472cc778cf8cf066a050667c8bfa2db104d016",
+	"security-exposure-context": "e38d20e07ccb06a2f74c50edb302dac1e1b3f790a703cc1a7d19ceb37711da12",
+	"stp-topology":              "b857fd70b141f378fd84ff5cda0a7f095d948d0a2849b647ec687646ba1b0f4c",
 	// Change assistance (2026-11-18): a new method; no existing prompt moved.
-	"upgrade-readiness": "6df78efe856866379ee8e5b646ed48fa49c70667d83edfa4d1b263ced2162030",
+	"upgrade-readiness": "f9e00d7ee98163198bb77fd0210981df8254ef5085d38002ec24190c36c053c1",
 }
 
 func TestCompiledSkillPromptBytesAreFrozen(t *testing.T) {

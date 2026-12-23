@@ -158,7 +158,9 @@ func TestAnswerProblemHappyPath(t *testing.T) {
 		t.Fatalf("must surface missing evidence in the structured field, got %+v", ans)
 	}
 	// Status + confidence label are populated for the card badges.
-	if ans.Status != "Confirmed" || ans.ConfidenceLabel == "" {
+	// RCA claims C4-4c: the badge words the Fault claim ("pa" has an
+	// established cause over a confirmed fault).
+	if ans.Status != "Confirmed fault" || ans.ConfidenceLabel == "" {
 		t.Fatalf("status/confidence label must be set, got status=%q conf=%q", ans.Status, ans.ConfidenceLabel)
 	}
 }

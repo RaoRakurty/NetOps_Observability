@@ -120,7 +120,12 @@ SELECT toString(o.correlation_id) AS correlation_id, tenant_id,
 	// RCA claims C4-4a: the canonical claims of this very row — the same rule
 	// the correlation list and the RCA report apply (background stories are
 	// already left out by the claim model).
-	pr.Claims = aiCaseClaimsOf(rca.ClaimsFromMeta(r))
+	claims := rca.ClaimsFromMeta(r)
+	pr.Claims = aiCaseClaimsOf(claims)
+	// The same case's Fault claim for the list-row reader (C4-4c), so a case
+	// whose claims text does not survive Iris's validation still words its
+	// fault from the claim model, under the tier's ceiling.
+	pr.Fault = rca.FaultFromProjection(pr.Verdict, claims.Fault.State)
 	return pr, nil
 }
 
@@ -294,7 +299,7 @@ WITH picked AS (
 )
 SELECT toString(c.correlation_id) AS correlation_id, c.tenant_id AS tenant_id,
        c.top_hypothesis AS top_hypothesis, c.top_confidence AS top_confidence,
-       c.verdict_tier AS verdict_tier, c.affected AS affected,
+       c.verdict_tier AS verdict_tier, c.fault_claim AS fault_claim, c.affected AS affected,
        c.signal_count AS signal_count, c.node_count AS node_count
   FROM netops.corr_current AS c FINAL
  WHERE (c.correlation_id, c.version) IN (SELECT correlation_id, version FROM picked)
@@ -339,6 +344,9 @@ func (d aiDataSource) ListActiveProblems(ctx context.Context, _ ai.Principal, li
 			DisplayID:   noclabel.ProblemDisplayID(id),
 			Title:       noclabel.ProblemTitle(asStr(r["top_hypothesis"]), id),
 			Verdict:     asStr(r["verdict_tier"]),
+			// RCA claims C4-4c: the Fault claim the row recorded, read fail
+			// closed (a confirmed tier alone is never a confirmed fault).
+			Fault:       rca.FaultFromProjection(asStr(r["verdict_tier"]), asStr(r["fault_claim"])),
 			Confidence:  asFloat(r["top_confidence"]),
 			SignalCount: int(asFloat(r["signal_count"])),
 			NodeCount:   int(asFloat(r["node_count"])),
@@ -455,7 +463,7 @@ WITH page AS (
 )
 SELECT toString(o.correlation_id) AS correlation_id, o.tenant_id AS tenant_id,
        o.top_hypothesis AS top_hypothesis, o.top_confidence AS top_confidence,
-       o.verdict_tier AS verdict_tier, o.state AS state,
+       o.verdict_tier AS verdict_tier, o.fault_claim AS fault_claim, o.state AS state,
        o.affected AS affected, o.signal_count AS signal_count, o.node_count AS node_count
   FROM netops.corr_objects AS o
  WHERE o.created_at >= now() - INTERVAL %s SECOND
@@ -493,6 +501,7 @@ func (d aiDataSource) ListProblemsInWindow(ctx context.Context, _ ai.Principal, 
 			DisplayID:   noclabel.ProblemDisplayID(id),
 			Title:       noclabel.ProblemTitle(asStr(r["top_hypothesis"]), id),
 			Verdict:     asStr(r["verdict_tier"]),
+			Fault:       rca.FaultFromProjection(asStr(r["verdict_tier"]), asStr(r["fault_claim"])),
 			Confidence:  asFloat(r["top_confidence"]),
 			State:       asStr(r["state"]),
 			SignalCount: int(asFloat(r["signal_count"])),

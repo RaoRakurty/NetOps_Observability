@@ -172,6 +172,10 @@ type ReplayProblem struct {
 	// (C4-4a). Absent on older cases: the reader then treats the claims as
 	// not read (no fault confirmed, no cause established).
 	Claims CaseClaims `json:"claims,omitzero"`
+	// Fault is the Fault claim the server read for the object (C4-4c), so a
+	// replay words the case as the live answer did. Absent on older cases:
+	// FaultState then takes the tier's floor.
+	Fault string `json:"fault,omitempty"`
 }
 
 // ReplayToolFixture scripts one governed tool. Outcome is ok (default) |
@@ -491,7 +495,7 @@ func (gp *ReplayProblem) Problem() *Problem {
 		ID: gp.ID, DisplayID: gp.DisplayID, Title: gp.Title, Verdict: gp.Verdict, Confidence: gp.Confidence,
 		Devices: gp.Devices, MissingEvidence: gp.MissingEvidence, Owner: gp.Owner,
 		SignalCount: gp.SignalCount, NodeCount: gp.NodeCount, Timeline: gp.Timeline, State: "open",
-		Claims: gp.Claims,
+		Claims: gp.Claims, Fault: gp.Fault,
 	}
 	if len(gp.Hypotheses) > 0 {
 		pr.OperatorPhrase, pr.ConfidenceLabel = TopHypothesisVoice(string(gp.Hypotheses))

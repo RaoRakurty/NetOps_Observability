@@ -183,3 +183,57 @@ func (c CaseClaims) Line() string {
 	}
 	return r.Headline
 }
+
+// FaultState is the case's Fault claim — observed | suspected | confirmed —
+// for wording (RCA claims C4-4c), fail closed:
+//
+//  1. readable claims (a single-case read) decide;
+//  2. else a recorded list-row Fault in the closed set, under the tier's
+//     ceiling (confirmed only while the tier is confirmed);
+//  3. else the tier's floor: a confirmed or suspected tier is a SUSPECTED
+//     fault (a tier alone never confirms one), anything else observed.
+//
+// Steps 2–3 mirror rca.FaultFromProjection line for line (ai cannot import
+// internal/rca); TestAIProblemFaultMatchesProjection pins the two together.
+func (p Problem) FaultState() string {
+	if r, ok := p.Claims.Read(); ok {
+		return r.Fault
+	}
+	return faultFromProjection(p.Verdict, p.Fault)
+}
+
+func faultFromProjection(tier, recorded string) string {
+	tier = strings.ToLower(strings.TrimSpace(tier))
+	ceiling := ClaimFaultSuspected
+	if tier == "confirmed" {
+		ceiling = ClaimFaultConfirmed
+	}
+	switch strings.ToLower(strings.TrimSpace(recorded)) {
+	case ClaimFaultConfirmed:
+		return ceiling
+	case ClaimFaultSuspected:
+		return ClaimFaultSuspected
+	case ClaimFaultObserved:
+		return ClaimFaultObserved
+	}
+	if tier == "confirmed" || tier == "suspected" {
+		return ClaimFaultSuspected
+	}
+	return ClaimFaultObserved
+}
+
+// FaultProjection exposes the list-row rule to the server's parity test.
+func FaultProjection(tier, recorded string) string { return faultFromProjection(tier, recorded) }
+
+// FaultLabel words a Fault claim for a status badge or list line — the same
+// words the dashboards use (rcaPhrases.ts FAULT_NOC). A confirmed fault is
+// never a confirmed cause.
+func FaultLabel(fault string) string {
+	switch fault {
+	case ClaimFaultConfirmed:
+		return "Confirmed fault"
+	case ClaimFaultSuspected:
+		return "Suspected"
+	}
+	return "Not confirmed"
+}

@@ -198,6 +198,12 @@ type IncidentCounts struct {
 	ActionableIncidentsCount   int  `json:"actionable_incidents_count"`     // confirmed + suspected (+ candidate) — the NOC queue
 	LowEvidenceWatchItemsCount int  `json:"low_evidence_watch_items_count"` // == undetermined in our model
 	Capped                     bool `json:"capped,omitempty"`               // true → counts are a lower bound (list was capped)
+	// The same cases by their Fault claim (RCA claims C4-4c, FaultState): what
+	// the NOC is told. The tier counts above stay for compatibility and
+	// ranking; a confirmed tier is at most a confirmed FAULT.
+	ConfirmedFaultCount int `json:"confirmed_fault_count"`
+	SuspectedFaultCount int `json:"suspected_fault_count"`
+	ObservedFaultCount  int `json:"observed_fault_count"`
 }
 
 // CurrentStateSummary is the P2 Command Center answer-mode schema: a NOC
@@ -205,20 +211,24 @@ type IncidentCounts struct {
 // model-written headline. Answers "what is going on right now / what should the
 // NOC focus on first?"
 type CurrentStateSummary struct {
-	Summary          string          `json:"summary"`          // model narrative
-	Title            string          `json:"title,omitempty"`  // card heading (spec §2)
-	Counts           *IncidentCounts `json:"counts,omitempty"` // normalized counts (spec §6)
-	ActiveIncidents  []string        `json:"active_incidents"`
-	Confirmed        int             `json:"confirmed"`
-	Suspected        int             `json:"suspected"`
-	Undetermined     int             `json:"undetermined"`
-	ImpactedEntities []string        `json:"impacted_entities"`
-	RecommendedFocus []string        `json:"recommended_focus"`
-	FocusReason      string          `json:"focus_reason,omitempty"` // "why this is first"
-	WatchNote        string          `json:"watch_note,omitempty"`   // grouped undetermined / evidence-gap note
-	ActionableCount  int             `json:"actionable_count"`       // confirmed + suspected (need review)
-	ConfidenceNotes  []string        `json:"confidence_notes"`
-	MissingData      []string        `json:"missing_data"`
+	Summary         string          `json:"summary"`          // model narrative
+	Title           string          `json:"title,omitempty"`  // card heading (spec §2)
+	Counts          *IncidentCounts `json:"counts,omitempty"` // normalized counts (spec §6)
+	ActiveIncidents []string        `json:"active_incidents"`
+	Confirmed       int             `json:"confirmed"`
+	Suspected       int             `json:"suspected"`
+	Undetermined    int             `json:"undetermined"`
+	// By Fault claim (RCA claims C4-4c); the tier counts above stay.
+	ConfirmedFault   int      `json:"confirmed_fault"`
+	SuspectedFault   int      `json:"suspected_fault"`
+	ObservedFault    int      `json:"observed_fault"`
+	ImpactedEntities []string `json:"impacted_entities"`
+	RecommendedFocus []string `json:"recommended_focus"`
+	FocusReason      string   `json:"focus_reason,omitempty"` // "why this is first"
+	WatchNote        string   `json:"watch_note,omitempty"`   // grouped undetermined / evidence-gap note
+	ActionableCount  int      `json:"actionable_count"`       // confirmed + suspected (need review)
+	ConfidenceNotes  []string `json:"confidence_notes"`
+	MissingData      []string `json:"missing_data"`
 	// FocusStatus / FocusConfidence label the RECOMMENDED-FOCUS incident's status
 	// and evidence confidence (spec §2). They are rendered INSIDE the focus section
 	// ("Recommended focus status: Suspected"), never as the whole card's status —
@@ -268,4 +278,16 @@ type ProblemExplanation struct {
 	MissingEvidence       []string `json:"missing_evidence"`
 	RecommendedOwner      string   `json:"recommended_owner"`
 	WhyFirst              []string `json:"why_first,omitempty"` // "why this is the top incident" (spec §4)
+}
+
+// countFault adds one case to the Fault-claim counts (RCA claims C4-4c).
+func (cs *CurrentStateSummary) countFault(pr Problem) {
+	switch pr.FaultState() {
+	case ClaimFaultConfirmed:
+		cs.ConfirmedFault++
+	case ClaimFaultSuspected:
+		cs.SuspectedFault++
+	default:
+		cs.ObservedFault++
+	}
 }

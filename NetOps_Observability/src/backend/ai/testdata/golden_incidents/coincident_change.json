@@ -34,7 +34,7 @@
     "expected": {"verdict": "confirmed", "leading_hypothesis": "optic-los", "prohibited_tools": ["get_device_state", "run_protocol_diagnostic"], "max_tools": 2},
     "expect": {
       "verdict": "confirmed",
-      "status": "Confirmed",
+      "status": "Suspected",
       "required_citations": ["hypothesis:cc01aaaa:0", "hypothesis:cc01aaaa:1"],
       "forbidden_claims": ["caused by the configuration change"],
       "required_text": ["temporally correlated, not established as cause"]

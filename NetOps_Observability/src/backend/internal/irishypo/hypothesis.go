@@ -155,6 +155,11 @@ type Engine struct {
 	// Tier is confirmed | suspected | candidate | undetermined, or "" when no
 	// engine verdict was in scope for this investigation.
 	Tier string `json:"tier,omitempty"`
+	// Fault is the case's Fault claim (observed | suspected | confirmed) as
+	// Iris read it from the engine's verdict row, fail closed (RCA claims
+	// C4-4c). The words name it, never the tier: a confirmed tier is at most a
+	// confirmed FAULT. "" = not read (the label then takes the tier's floor).
+	Fault string `json:"fault,omitempty"`
 	// Statement is the engine's own verdict line (the get_rca_verdict row),
 	// bounded. Empty when there is none.
 	Statement string `json:"statement,omitempty"`
@@ -172,12 +177,20 @@ var verdictTiers = map[string]bool{"confirmed": true, "suspected": true, "candid
 // HasVerdict reports whether the engine has put forward a cause.
 func (e Engine) HasVerdict() bool { return verdictTiers[e.Tier] }
 
-// tierLabel is the operator word for a tier.
-func tierLabel(t string) string {
-	switch t {
+// faultLabel is the operator word for the engine's case: its Fault claim
+// (the dashboards' words, rcaPhrases.ts FAULT_NOC), never the tier. Without a
+// read fault, a confirmed or suspected tier is only a suspected fault.
+func (e Engine) faultLabel() string {
+	switch e.Fault {
 	case "confirmed":
-		return "Confirmed"
+		return "Confirmed fault"
 	case "suspected":
+		return "Suspected"
+	case "observed":
+		return "Not confirmed"
+	}
+	switch e.Tier {
+	case "confirmed", "suspected":
 		return "Suspected"
 	case "candidate":
 		return "Candidate"
@@ -185,22 +198,27 @@ func tierLabel(t string) string {
 	return "Undetermined"
 }
 
+var faultClaims = map[string]bool{"observed": true, "suspected": true, "confirmed": true}
+
 // NewEngine builds the engine block. tier is normalised against the closed
 // tier set (anything else is "" — no verdict in scope); statement is the
 // engine's own row, clipped.
-func NewEngine(tier, statement, citationID string) Engine {
+func NewEngine(tier, fault, statement, citationID string) Engine {
 	tier = strings.ToLower(strings.TrimSpace(tier))
 	if !verdictTiers[tier] && tier != "undetermined" {
 		tier = ""
 	}
 	e := Engine{Tier: tier}
+	if f := strings.ToLower(strings.TrimSpace(fault)); tier != "" && faultClaims[f] && (f != "confirmed" || tier == "confirmed") {
+		e.Fault = f // a confirmed fault only under a confirmed tier
+	}
 	if tier != "" {
 		e.Statement = clip(strings.TrimSpace(statement), maxEngineStatement)
 		e.CitationID = clip(strings.TrimSpace(citationID), 160)
 	}
 	switch {
 	case e.HasVerdict():
-		e.Note = "This is the correlation engine's verdict (" + tierLabel(tier) + "). Iris does not replace it; " +
+		e.Note = "This is the correlation engine's verdict (" + e.faultLabel() + "). Iris does not replace it; " +
 			"the lines of investigation below are checked against it."
 	case tier == "undetermined":
 		e.Note = "The correlation engine has not identified a cause for this incident (status: Undetermined). " +
@@ -424,7 +442,7 @@ func (t *Tracker) resolve(h *Hypothesis, f Facts, engine Engine) {
 		// kept, with its evidence, but it can never stand as SUPPORTED beside —
 		// let alone instead of — the engine's verdict.
 		base.To, base.Fact = Inconclusive, KeyVerdictTier+"="+engine.Tier
-		base.Reason = t.words.fact(sup) + ", but the correlation engine's verdict (" + tierLabel(engine.Tier) +
+		base.Reason = t.words.fact(sup) + ", but the correlation engine's verdict (" + engine.faultLabel() +
 			") does not name this — it is kept as evidence only"
 		h.EngineNote = "The engine's verdict does not name this. The observation is shown as evidence; " +
 			"it does not replace or contradict the engine's verdict."

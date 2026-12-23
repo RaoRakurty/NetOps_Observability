@@ -287,11 +287,13 @@ func verdictHonesty(text, verdict string, claims CaseClaims, fallback string, ba
 		return text, badges, disc, 0
 	}
 	out := strings.TrimSpace(strings.Join(kept, ""))
+	// The status is the case's Fault claim (RCA claims C4-4c), fail closed.
+	statusWord := FaultLabel(Problem{Verdict: verdict, Claims: claims}.FaultState())
 	note := plural(removed, "sentence") + " claiming an established cause was removed — " + why + " (status: " +
-		StatusLabel(verdict) + ")."
+		statusWord + ")."
 	if len(out) < 40 { // nothing usable left — fall back to the evidence-only summary
 		out = strings.TrimSpace(fallback)
-		note = "The AI narrative claimed a cause Correlix has not established (status: " + StatusLabel(verdict) +
+		note = "The AI narrative claimed a cause Correlix has not established (status: " + statusWord +
 			"), so it was replaced with the evidence-only summary."
 	}
 	return out, append(badges, "Verified"), append(disc, note), removed

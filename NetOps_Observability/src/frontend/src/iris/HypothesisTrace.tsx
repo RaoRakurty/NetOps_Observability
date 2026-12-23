@@ -5,8 +5,8 @@
 // (tracker 337 N-B3), shown inside the investigation trace.
 //
 // What it shows, top to bottom:
-//   1. the CORRELATION ENGINE's verdict, labelled as the engine's — its tier and
-//      its own words — or the engine's honest "no cause identified / no verdict
+//   1. the CORRELATION ENGINE's verdict, labelled as the engine's — its Fault claim
+//      and its own words — or the engine's honest "no cause identified / no verdict
 //      in scope". Iris never writes here;
 //   2. the server's notice that these are lines of investigation, not causes;
 //   3. each hypothesis: its state as a WORD (never colour alone), the
@@ -20,8 +20,9 @@
 // Fonts stay on the 14 / 16 px scale (NOC-admin UI standard).
 
 import { useEffect, useState } from "react";
-import { api, type AiHypothesis, type AiHypothesisEngine, type AiHypothesisSet } from "../services/api";
+import { api, type AiHypothesis, type AiHypothesisSet } from "../services/api";
 import { httpFailure, operatorError } from "../lib/errors";
+import { engineHeading } from "./engineVerdict";
 
 const text14 = { fontSize: 14, lineHeight: 1.5 } as const;
 const muted14 = { ...text14, color: "var(--muted)" } as const;
@@ -40,20 +41,6 @@ export const STATE_WORD: Record<string, string> = {
 export function stateWord(state: string | undefined): string {
   const s = (state || "").trim();
   return STATE_WORD[s] ?? s;
-}
-
-const TIER_WORD: Record<string, string> = {
-  confirmed: "Confirmed", suspected: "Suspected", candidate: "Candidate", undetermined: "Undetermined",
-};
-
-/** The engine block's heading — always names the ENGINE as the source. */
-export function engineHeading(engine: AiHypothesisEngine | undefined): string {
-  const tier = (engine?.tier || "").trim();
-  if (tier === "confirmed" || tier === "suspected" || tier === "candidate") {
-    return `Correlation engine verdict: ${TIER_WORD[tier]}`;
-  }
-  if (tier === "undetermined") return "Correlation engine: no cause identified";
-  return "Correlation engine: no verdict in scope";
 }
 
 function Hypothesis({ h }: { h: AiHypothesis }) {
