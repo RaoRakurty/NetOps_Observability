@@ -1086,22 +1086,19 @@ func BuildReport(in ReportInput) Report {
 		// rs is the slice's recovery split (rca_case_recovery.go): anomalies,
 		// recovery evidence and the first/last observation. CaseRecoveryOf
 		// runs the same split, so the time view reads this report's recovery.
-		rs            recoverySplit
-		observers     = map[string]bool{}
-		anomObservers = map[string]bool{}
+		rs        recoverySplit
+		observers = map[string]bool{}
 		// lanes and impactEv are the slice's evidence lanes and impact counts
 		// (rca_case_impact.go). CaseImpactOf fills the same two, so incident
 		// priority reads this report's impact.
 		lanes           = newCaseLanes()
 		impactEv        impactEvidence
 		firstRealUserTS time.Time
-		peakSevRank     int
-		peakSev         = "unknown"
-		peakSevKind     string
-		sevCounts       = map[string]int{}
-		changes         []rcaCloudChange
+		// sevEv is the severity evidence (rca_case_severity.go); TicketFacts
+		// applies the same rule, so a ticket carries this report's severity.
+		sevEv   = newSeverityEvidence()
+		changes []rcaCloudChange
 	)
-	sevRank := map[string]int{"info": 1, "warn": 2, "high": 3, "crit": 4}
 	for _, sig := range in.Signals {
 		kind := fmt.Sprintf("%v", sig["kind"])
 		lane := fmt.Sprintf("%v", sig["modality_class"])
@@ -1121,18 +1118,7 @@ func BuildReport(in ReportInput) Report {
 			continue
 		}
 		lanes.anomalous[lane]++
-		// Corroboration for incident severity counts MEASUREMENT observers only:
-		// a security rule is evidence about the device, never a second witness
-		// of the fault (owner D3, 2026-11-11).
-		if o := fmt.Sprintf("%v", sig["observer_id"]); o != "" && o != "<nil>" && lane != "security" {
-			anomObservers[o] = true
-		}
-		sev := strings.ToLower(fmt.Sprintf("%v", sig["severity"]))
-		sevCounts[sev]++
-		if sevRank[sev] > peakSevRank {
-			peakSevRank, peakSev = sevRank[sev], sev
-			peakSevKind = kind
-		}
+		sevEv.anomaly(sig, kind, lane)
 		if impactEv.anomaly(sig, kind) && tsOK && (firstRealUserTS.IsZero() || ts.Before(firstRealUserTS)) {
 			firstRealUserTS = ts
 		}
@@ -1172,36 +1158,7 @@ func BuildReport(in ReportInput) Report {
 		LaterRead{Unread: in.LaterRecoveriesUnread, Expired: in.LaterRecoveriesExpired}, rs, ra.Confirmed)
 	recoveryBasis = withStoredStatement(recoveryBasis, storedRec)
 
-	analysis := "observed"
-	label := ""
-	contradictedTop := false
-	if len(hb.Ranking.Hypotheses) > 0 {
-		h0 := hb.Ranking.Hypotheses[0]
-		label = strings.ToLower(h0.ConfidenceLabel)
-		contradictedTop = h0.Contradicted
-	}
-	switch {
-	case verdict == "confirmed":
-		analysis = "confirmed"
-	case label == "likely":
-		analysis = "probable"
-	case verdict == "suspected":
-		analysis = "suspected"
-	}
-	if contradictedTop && analysis != "confirmed" {
-		// leading cause ruled out and nothing confirmed → the analysis is honest
-		// about being inconclusive, not "suspected" of a dead hypothesis.
-		alive := false
-		for _, h := range hb.Ranking.Hypotheses {
-			if !h.Contradicted && (h.Confidence > 0 || len(h.Satisfied) > 0) {
-				alive = true
-				break
-			}
-		}
-		if !alive {
-			analysis = "inconclusive"
-		}
-	}
+	analysis := caseAnalysis(hb, verdict)
 	// The verdict claims (governance policy 2, C2): every SENTENCE below is
 	// worded from them, not from the tier. States.Analysis stays the engine's
 	// record; `wording` is what the report may say about it.
@@ -1225,15 +1182,15 @@ func BuildReport(in ReportInput) Report {
 	// §19: severity carries its basis — the signal kind at the peak plus the
 	// severity mix, so a single loud probe is visibly a single loud probe.
 	sevBasis := "no anomalous evidence attached"
-	if peakSevKind != "" {
+	if sevEv.peakKind != "" {
 		mix := []string{}
 		for _, lv := range []string{"crit", "high", "warn"} {
-			if sevCounts[lv] > 0 {
-				mix = append(mix, fmt.Sprintf("%d %s", sevCounts[lv], lv))
+			if sevEv.counts[lv] > 0 {
+				mix = append(mix, fmt.Sprintf("%d %s", sevEv.counts[lv], lv))
 			}
 		}
 		sevBasis = fmt.Sprintf("peak of the attached evidence, carried by %s (%s of %d anomalous observations)",
-			strings.ReplaceAll(peakSevKind, "_", " "), strings.Join(mix, " / "), len(anomalous))
+			strings.ReplaceAll(sevEv.peakKind, "_", " "), strings.Join(mix, " / "), len(anomalous))
 	}
 	if validation {
 		sevBasis += "; validation scenario — production severity not applicable"
@@ -1244,52 +1201,18 @@ func BuildReport(in ReportInput) Report {
 	// analysis maturity and impact; capped with explicit reason codes when a
 	// single uncorroborated signal carries the peak. Evidence-peak severity
 	// stays reported separately as a fact about the signals.
-	sevIncident := peakSev
-	var sevCodes []string
-	anomLanes := 0
-	for lane, n := range laneAnomalous {
-		if n > 0 && lane != "security" { // a verdict plane never corroborates severity
-			anomLanes++
-		}
-	}
+	sevIncident, sevCodes := sevEv.incident(analysis, impactEv.outage > 0)
 	switch {
 	case validation:
 		sevIncident = "not_applicable"
-		sevCodes = append(sevCodes, "validation_scenario_production_severity_suppressed")
+		sevCodes = []string{"validation_scenario_production_severity_suppressed"}
 	case len(anomalous) == 0:
 		sevIncident = "unknown"
-		sevCodes = append(sevCodes, "no_anomalous_evidence")
-	default:
-		sevCodes = append(sevCodes, "peak_signal_severity_"+peakSev)
-		corroborated := anomLanes >= 2 && len(anomObservers) >= 2
-		// only CONFIRMED real-user impact exempts from the single-stream cap; a
-		// synthetic failure is one uncorroborated stream like any other
-		impactBacked := impactRU == "confirmed"
-		switch {
-		case corroborated || analysis == "confirmed":
-			sevCodes = append(sevCodes, "corroborated_evidence")
-		case sevRank[peakSev] >= sevRank["crit"] && !impactBacked:
-			// one uncorroborated signal stream cannot declare a production CRIT
-			sevIncident = "high"
-			sevCodes = append(sevCodes, "capped_single_stream_uncorroborated")
-			if anomLanes <= 1 {
-				sevCodes = append(sevCodes, "single_evidence_class")
-			}
-			if len(anomObservers) <= 1 {
-				sevCodes = append(sevCodes, "single_observer")
-			}
-			if anomLanes <= 1 && len(anomObservers) <= 1 && analysis != "probable" {
-				sevIncident = "warn"
-				sevCodes = append(sevCodes, "capped_pending_validation")
-			}
-		case anomLanes <= 1 && len(anomObservers) <= 1 && sevRank[peakSev] >= sevRank["high"] &&
-			analysis != "probable" && !impactBacked:
-			sevIncident = "warn"
-			sevCodes = append(sevCodes, "single_evidence_class", "single_observer", "capped_pending_validation")
-		}
+		sevCodes = []string{"no_anomalous_evidence"}
 	}
+	peakSev := sevEv.peak
 	// Incident-severity basis (P1): policy inputs, never "peak of the evidence".
-	sevIncidentBasis := rcaSeverityIncidentBasis(sevIncident, validation, impactSyn, impactRU, wording, len(anomObservers), anomLanes, ra)
+	sevIncidentBasis := rcaSeverityIncidentBasis(sevIncident, validation, impactSyn, impactRU, wording, len(sevEv.observers), len(sevEv.lanes), impactEv.outage > 0, ra)
 
 	// ---- scope + issue context (the single resolver) ----------------------------
 	// The IssueContextResolver consolidates what used to be distributed across
@@ -1388,24 +1311,11 @@ func BuildReport(in ReportInput) Report {
 		ticketState = "transferred_to_survivor"
 	}
 	// Ticket RECOMMENDATION (P1.12) — the same pure policy decision the sweeper
-	// uses, evaluated on this report's facts, so recommendation and execution
+	// uses, on the sweeper's own facts (TicketFacts), so recommendation and execution
 	// are reconciled ON the document instead of contradicting each other.
-	probeOnly := len(anomalous) > 0
-	for _, sig := range anomalous {
-		if fmt.Sprintf("%v", sig["modality_class"]) != "active_probe" {
-			probeOnly = false
-			break
-		}
-	}
-	wStart, _ := parseChTS(fmt.Sprintf("%v", meta["window_start"]))
-	wEnd, _ := parseChTS(fmt.Sprintf("%v", meta["window_end"]))
-	// The policy consumes the RECONCILED incident severity (P1.11) — a capped
-	// single-stream anomaly must not open tickets as if it were CRIT.
-	ticketRec := ticketing.EvalDecision(ticketing.CorrFacts{
-		Verdict: verdict, Validation: validation, ProbeOnly: probeOnly,
-		PeakSeverity: sevIncident, HasAffectedEntity: len(anomalous) > 0,
-		WindowStart: wStart, WindowEnd: wEnd,
-	}, in.Policy, nil, in.Now)
+	ticketFacts := TicketFacts(meta, in.Signals, BuildPathView(in.ID, meta, in.Signals, in.Edges))
+	ticketFacts.Validation = ticketFacts.Validation || validation
+	ticketRec := ticketing.EvalDecision(ticketFacts, in.Policy, nil, in.Now)
 	ticketRecommended, ticketRecReason := "hold", ticketRec.Reason
 	if ticketRec.Create {
 		ticketRecommended = "open"

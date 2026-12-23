@@ -96,6 +96,10 @@ type impactEvidence struct {
 	syntheticDegraded int // … that were degraded (latency, partial loss)
 	realUser          int
 	indicator         int
+	// outage counts requests from real users that were answered with errors. A
+	// slow answer, a client error (4xx) or one unhealthy target behind a load
+	// balancer is impact evidence, but not an outage.
+	outage int
 	// servingLane: a load-balancer or application kind was seen. They ride
 	// device_telemetry, so their presence, not the lane's name, says that real
 	// traffic was observable.
@@ -115,6 +119,9 @@ func (e *impactEvidence) anomaly(sig map[string]any, kind string) bool {
 	switch {
 	case rcaIsRealUserImpactKind(kind, fmt.Sprintf("%v", sig["entity_type"])):
 		e.realUser++
+		if kind == "lb_5xx" || kind == "app_error_rate_high" {
+			e.outage++
+		}
 		return true
 	case rcaIsRealUserIndicatorKind(kind):
 		e.indicator++

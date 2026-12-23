@@ -252,6 +252,10 @@ export interface CaseEventExtras {
   // the planner's own checks. The same list as the PDF's "What to do now". The
   // page never prints a template's raw first steps (significance PR 2).
   gatedActions?: GatedAction[];
+  // The ticket policy's recommendation, as the server report states it (the
+  // same decision the ticket sweeper takes). The page never invents one, nor a
+  // ticket priority: the tenant's ticket policy sets that.
+  ticketDecision?: { recommended: "open" | "hold"; reason: string };
 }
 
 /** The server claims the page reads (validated in caseExtrasFromReport). */
@@ -343,6 +347,10 @@ export function caseExtrasFromReport(r: RcaReportJson | null | undefined): CaseE
   if (incident && INCIDENT_STATES.has(incident)) out.incidentState = incident;
   const claims = readCaseClaims(r);
   if (claims) out.claims = claims;
+  const rec = str(r.decision?.ticket_recommended);
+  if (rec === "open" || rec === "hold") {
+    out.ticketDecision = { recommended: rec, reason: (str(r.decision?.ticket_recommend_reason) ?? "").trim().slice(0, 300) };
+  }
   // Present (even empty) whenever the server planned: an empty plan is an
   // answer — "no step applies" — not a reason to fall back to raw steps.
   if (Array.isArray(r.next_actions)) {
@@ -353,6 +361,39 @@ export function caseExtrasFromReport(r: RcaReportJson | null | undefined): CaseE
       .slice(0, MAX_GATED_ACTIONS);
   }
   return out;
+}
+
+/** The "Suggested ticket" line: the policy's recommendation, or that it was not
+ *  read. Never a priority — the tenant's ticket policy sets that. */
+export function suggestedTicket(d: CaseEventExtras["ticketDecision"]): string {
+  if (!d) return "Not evaluated — the report was not read";
+  if (d.recommended === "open") return "Open a ticket";
+  return d.reason ? `Hold — ${d.reason}` : "Hold — policy threshold not met";
+}
+
+/** The Ticket panel, from the same recommendation. */
+export function ticketPanel(d: CaseEventExtras["ticketDecision"], confirmed: boolean, impactLine: string, assignment: string): {
+  callout: { tone: "" | "red"; strong: string; text: string }; rows: KV[];
+} {
+  if (!d) {
+    return {
+      callout: { tone: "", strong: "No ticket recommendation:", text: "the report was not read, so what the ticket policy recommends is not known." },
+      rows: [{ k: "Ticket recommendation", v: "Not evaluated" }, { k: "Assignment", v: assignment }],
+    };
+  }
+  if (d.recommended === "hold") {
+    return {
+      callout: { tone: "", strong: "Hold —", text: `${d.reason || "the ticket policy's threshold is not met"}.` },
+      rows: [{ k: "Ticket recommendation", v: "Hold" }, { k: "Reason", v: d.reason || "Policy threshold not met" }],
+    };
+  }
+  return {
+    callout: {
+      tone: "red", strong: "Open a ticket:",
+      text: `${confirmed ? "The fault is confirmed by independent evidence." : "The fault is suspected, and your ticket policy opens a ticket for it."} ${impactLine}`,
+    },
+    rows: [{ k: "Ticket recommendation", v: "Open" }, { k: "Priority", v: "Set by your ticket policy" }, { k: "Assignment", v: assignment }],
+  };
 }
 
 // deviceLabel — the operator name of a device token. An id the inventory names
@@ -1522,7 +1563,7 @@ export function buildRcaCase(timeline: CorrTimeline, obj: CorrObject, _seams: Re
         k: "Evidence",
         v: `${evidenceSummary.symptoms} symptom${evidenceSummary.symptoms === 1 ? "" : "s"} · ${evidenceSummary.sources} independent source${evidenceSummary.sources === 1 ? "" : "s"} · ${evidenceSummary.durationLabel}`,
       },
-      { k: "Suggested ticket", v: confirmed ? "Open P2" : "Hold — policy threshold not met" },
+      { k: "Suggested ticket", v: suggestedTicket(extras?.ticketDecision) },
       { k: "Observations", v: `${evidenceSummary.observations} collected` },
     ],
     evidenceSummary,
@@ -1537,13 +1578,12 @@ export function buildRcaCase(timeline: CorrTimeline, obj: CorrObject, _seams: Re
     possiblyCause,
     timelineTicks: ticks, timeline: timelineLanes, hypotheses, cascade,
     ticket: {
-      callout: confirmed ? { tone: "red", strong: "Open incident:", text: `The fault is confirmed by independent evidence. ${impactLine}` } : { tone: "", strong: "Not opened —", text: "the fault is not confirmed. Auto-ticketing holds until a second independent source confirms it." },
-      rows: confirmed ? [{ k: "Ticket state", v: "Recommend open" }, { k: "Priority", v: "P2" }, { k: "Assignment", v: ownerDisplay(owner) || "NetOps" }] : [{ k: "Ticket state", v: "Not opened" }, { k: "Reason", v: "RCA not confirmed" }],
+      ...ticketPanel(extras?.ticketDecision, confirmed, impactLine, ownerDisplay(owner) || "NetOps"),
     },
     nextActions,
     assistant: {
       questions: ["Why is this not confirmed?", "What would confirm it?", `What should ${ownerLabel(owner) || "the team"} check first?`, "Why were active checks ignored?", "Should a ticket be opened?"],
-      sampleAnswer: confirmed ? `Two independent sources measured the same fault in the same window and scope, so the cause is confirmed. ${impactLine}` : "This is not confirmed yet; a second independent source (peer-side routing, traffic-flow loss, downstream impact, or an active check) is needed before the cause can be confirmed.",
+      sampleAnswer: confirmed ? `Two independent sources measured the same fault in the same window and scope, so the fault is confirmed${causeConfirmed ? " and its cause is established" : "; its cause is not determined"}. ${impactLine}` : "This is not confirmed yet; a second independent source (peer-side routing, traffic-flow loss, downstream impact, or an active check) is needed before the cause can be confirmed.",
     },
     cloud,
     appImpact,

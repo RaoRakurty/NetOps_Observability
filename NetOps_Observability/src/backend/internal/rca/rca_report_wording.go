@@ -1053,7 +1053,7 @@ func buildDecision(analysis, incident, recoveryState, impact, monitoring string,
 	d := rcaDecision{
 		PolicyID: pol.ID, PolicyName: polName,
 		OpenThreshold: fmt.Sprintf("verdict ≥ %s%s%s", pol.MinVerdict,
-			map[bool]string{true: ", customer-facing evidence required", false: ""}[pol.RequireCustomerFacing],
+			map[bool]string{true: ", affected entity named", false: ""}[pol.RequireCustomerFacing],
 			map[bool]string{true: ", suspected additionally requires critical severity", false: ""}[pol.SuspectedRequiresCritical]),
 		MonitoringWindow: FmtDur(monitorWindow) + " after recovery",
 		AutoCloseWhen:    "no recurrence and no NEW customer-impact evidence arising within the monitoring window (impact already recorded for this incident stays recorded and does not block a clean close)",
@@ -1133,7 +1133,7 @@ func rcaImpactClause(impact string) string {
 // inputs — environment, current end-to-end impact, corroboration, analysis
 // maturity and recovery/residual state — never the circular "peak of the
 // attached evidence". Generic across issue families.
-func rcaSeverityIncidentBasis(sevIncident string, validation bool, impactSyn, impactRU, analysis string, observers, anomLanes int, ra RecoveryAssessment) string {
+func rcaSeverityIncidentBasis(sevIncident string, validation bool, impactSyn, impactRU, analysis string, observers, anomLanes int, outage bool, ra RecoveryAssessment) string {
 	if validation {
 		return "Validation scenario — production severity not applicable; simulated severity reflects the injected condition only."
 	}
@@ -1158,6 +1158,8 @@ func rcaSeverityIncidentBasis(sevIncident string, validation bool, impactSyn, im
 	}
 	if anomLanes >= 2 && observers >= 2 {
 		parts = append(parts, fmt.Sprintf("corroborated across %d evidence classes and %d observers", anomLanes, observers))
+	} else if outage {
+		parts = append(parts, "errors measured in real traffic, so severity is not capped although one evidence source saw this")
 	} else {
 		parts = append(parts, "single uncorroborated evidence stream (severity capped)")
 	}
