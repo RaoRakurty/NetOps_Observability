@@ -176,7 +176,7 @@ SELECT toString(correlation_id)              AS cid,
 			Tenant:     asString(row["tenant_id"]),
 			State:      strings.ToLower(asString(row["state"])),
 			MergedInto: asString(row["merged_into"]),
-			ChangedAt:  parseCorrTime(row["changed_at"]),
+			ChangedAt:  rca.ParseCorrTime(row["changed_at"]),
 		}
 	}
 	return out, nil

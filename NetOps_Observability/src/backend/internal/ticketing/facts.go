@@ -17,7 +17,7 @@ type CorrFacts struct {
 	Validation        bool   // §11 validation/lab/fault-injection scenario — never production side effects
 	ProbeOnly         bool   // every attached signal is an active probe
 	LowAuthorityProbe bool   // probe-only AND no probe carried real authority
-	PeakSeverity      string // info | warn | high | crit (max over attached signals)
+	PeakSeverity      string // the report's incident severity: info | warn | high | crit | unknown; "" without anomalies
 	HasAffectedEntity bool   // a meaningful affected device/interface/path/app exists
 	AffectedScope     string // human scope, e.g. "leaf1 → wan-r2" or "edge1 Gi0/1"
 	AffectedEntities  []string

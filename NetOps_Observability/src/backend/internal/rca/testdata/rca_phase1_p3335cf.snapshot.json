@@ -838,7 +838,7 @@
     "reason": "Evidence is aligned but not independently confirmed. Validate the missing evidence before opening a customer incident.",
     "policy_id": "default",
     "policy_name": "Default ServiceNow incident policy (platform default — no tenant policy configured)",
-    "open_threshold": "verdict ≥ suspected, customer-facing evidence required, suspected additionally requires critical severity",
+    "open_threshold": "verdict ≥ suspected, affected entity named, suspected additionally requires critical severity",
     "monitoring_window": "30m 00s after recovery",
     "auto_close_when": "no recurrence and no NEW customer-impact evidence arising within the monitoring window (impact already recorded for this incident stays recorded and does not block a clean close)",
     "reopen_when": "the same condition recurs within 30m 00s (flap suppression)",
@@ -846,7 +846,7 @@
     "escalation_state": "armed",
     "auto_close_eligible": false,
     "ticket_recommended": "hold",
-    "ticket_recommend_reason": "single active-probe plane — awaiting independent corroboration"
+    "ticket_recommend_reason": "active-check-only (low authority) — awaiting independent corroboration"
   },
   "next_actions": [
     {
