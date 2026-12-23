@@ -167,6 +167,8 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### 2026-12
 
+- **Tests: the live ClickHouse check is opt-in, and CI runs its queries** (owner decision 2026-12-23). A plain `go test` on a deploy host used to find the running ClickHouse container and query it. It now runs only when `TIMEINTEL_LIVE_CH_CONTAINER` names a container, and fails if that container does not answer. Every time-intel backfill query now runs in CI against a throwaway ClickHouse, which it did not before (`TestTimeIntelBackfillQueriesInClickHouse`).
+
 - **Incident priority: a business priority beside the technical level (shadow).** Without measured customer impact there is no automatic P1: the business priority stops at P2 and says why, while the technical level stays as it was. Impact comes from the RCA report's own computation. Stored with its policy revision (migration 0093); no page, ticket or alert reads it yet.
 - **The correlation scorecard gauges have values again.** The Iris scorecard sampler's two ClickHouse queries did not ask for `FORMAT JSON`, so every pass failed to decode and the gauges, and the alert that reads them, stayed empty. Both queries now ask for it; a test checks that they do.
 
