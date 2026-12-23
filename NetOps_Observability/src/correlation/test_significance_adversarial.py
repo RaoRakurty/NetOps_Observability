@@ -112,15 +112,20 @@ def test_flag_off_reproduces_the_pre_change_engine_byte_for_byte(monkeypatch: py
 
 
 def test_the_baseline_leaves_out_only_the_named_later_keys() -> None:
-    """The row digest drops ONLY the keys added after the baseline (each one
-    hash-free and present-only), and they really appear on some corpus row — so a
-    stale entry cannot hide a moved byte. Governance policy 6 W2: `counts`."""
-    assert O.ROW_KEYS_AFTER_BASELINE == ("counts",)
+    """The row digest drops exactly ROW_KEYS_AFTER_BASELINE, and each of them is
+    really on some row (a stale name would hide nothing and prove nothing):
+    fault_claim (RCA claims C4-2) is on every row; counts (governance policy 6
+    W2) is present-only, so it must appear on at least one corpus row."""
+    assert O.ROW_KEYS_AFTER_BASELINE == ("fault_claim", "counts")
+    snap = one(run(win("14-fault-beyond-planned-impact", "a"), OFF))
+    row = snap.to_object_row(1)
+    assert "fault_claim" in row
+    assert row["fault_claim"] in ("observed", "suspected", "confirmed")
     seen = set()
     for _label, window in O.corpus():
-        for snap in run_window(tuple(window), builtin_catalog(), ()):
-            seen |= set(snap.to_object_row(1)) & set(O.ROW_KEYS_AFTER_BASELINE)
-    assert seen == set(O.ROW_KEYS_AFTER_BASELINE), seen
+        for s in run_window(tuple(window), builtin_catalog(), ()):
+            seen |= set(s.to_object_row(1)) & {"counts"}
+    assert seen == {"counts"}, seen
 
 
 def test_flag_off_semver_is_the_only_moved_leaf() -> None:

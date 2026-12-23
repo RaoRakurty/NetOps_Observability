@@ -1129,6 +1129,20 @@ priority queue (evidence_plane.py).
   wireless clients and client sessions are never listed (§8). Projection only: node
   keys and hashes do not move. Seed reconstruction maps `routing_sessions` → DEVICE; the
   wireless buckets are not seeded.
+- **Fault claim (RCA claims C4-2, owner governance policies 2 + 4, 2026-12-22).** Every
+  `corr_objects` row and every `corr_current` row (full persist and heartbeat touch) carries
+  `fault_claim` (observed | suspected | confirmed): the case's Fault claim, `claims.py`, a
+  line-for-line mirror of Go `rca.ClaimsFromMeta(meta).Fault.State` (background stories
+  removed, the headline verdict, a confirmed tier is a confirmed fault only with two distinct
+  observers in the top's independent pair). The case list reads it because the tier alone is
+  not the claim: `_seed_verdict_floor` keeps a published tier at confirmed while this
+  replica's hypotheses carry no pair. One fixture, `src/backend/internal/rca/testdata/
+  fault_claim_parity.json`, is read by both languages. When the tracker-195 cap shortens the
+  stored ranking, `_persist_snapshot` re-reads the claim from the STORED blob (what the report
+  reads) and remembers it per version (`reg["fault_claim_bounded"]`) so a touch of that version
+  states no more. Outside the blob and every hash: no version, identity or replay pin moves,
+  and ENGINE_SEMVER does not move; the significance persist digests are compared with the key
+  removed (`test_significance_fold.py`). Proof: `test_fault_claim_c4.py`.
 - **Wireless client counts (governance policy 6 W2, owner 2026-12-20).** Devices ≠ clients ≠
   sessions ≠ users. `ObjectSnapshot.counts()` → the corr_objects `counts` column
   (`{"rev":1, "wireless_clients_confirmed":N, "wireless_sessions_unattributed":K}`): a client is
@@ -1142,7 +1156,7 @@ priority queue (evidence_plane.py).
   count is a lower bound), so a closing version keeps clients the window aged out. Not seeded on
   adoption (a lower bound after a handoff). Never on corr_current. No hash, template or constant
   moved: ENGINE_SEMVER does not move. Proof: `test_wireless_clients_w2.py`.
-- Outside every hash: `layer_coverage`, `app_impact`, `attribution`, `counts`. Path attribution
+- Outside every hash: `layer_coverage`, `app_impact`, `attribution`, `fault_claim`, `counts`. Path attribution
   never touches the verdict (E:2894, E:3539), and the object's caps (non-live data, no
   authoritative edge) bound it: `cap_to_object_caps` downgrades a confirmed attribution
   with the reason (`object_cap`, written only when applied). The on-path lift on live

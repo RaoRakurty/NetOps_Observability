@@ -166,12 +166,14 @@ def corpus() -> Iterator[tuple[str, list[Signal]]]:
     yield from adversarial_windows()
 
 
-# Row keys added AFTER the baseline was written, by changes that move no hash and
-# are present-only (absent on every row they do not apply to). They are left out of
-# the row digest BY NAME, so the baseline still catches any other moved byte;
-# test_significance_adversarial pins that this list is all that is left out.
-#   counts — governance policy 6 W2 (wireless clients with their own failure).
-ROW_KEYS_AFTER_BASELINE: tuple[str, ...] = ("counts",)
+# Row keys added AFTER the committed baseline was written, outside every hash and
+# the blob. The row digest leaves them out so the frozen 3.12.0 baseline still
+# pins every OTHER byte; each key's own test checks its value. Named one by one:
+# a key missing here moves the digest, and the test says so.
+#   fault_claim — RCA claims C4-2 (test_fault_claim_c4.py)
+#   counts      — governance policy 6 W2, wireless clients with their own
+#                 failure (present-only; test_wireless_clients_w2.py)
+ROW_KEYS_AFTER_BASELINE: tuple[str, ...] = ("fault_claim", "counts")
 
 
 def records(window: list[Signal]) -> list[list[str]]:
@@ -179,9 +181,9 @@ def records(window: list[Signal]) -> list[list[str]]:
     the default config and catalog (the flag-off engine)."""
     out = []
     for snap in run_window(tuple(window), builtin_catalog(), ()):
-        obj = {k: v for k, v in snap.to_object_row(1).items() if k not in ROW_KEYS_AFTER_BASELINE}
-        row = json.dumps(obj, sort_keys=True, separators=(",", ":"),
-                         default=str)
+        obj = {k: v for k, v in snap.to_object_row(1).items()
+               if k not in ROW_KEYS_AFTER_BASELINE}
+        row = json.dumps(obj, sort_keys=True, separators=(",", ":"), default=str)
         out.append([snap.correlation_id, snap.content_hash(), snap.material_hash(),
                     hashlib.sha256(row.encode()).hexdigest()])
     return out

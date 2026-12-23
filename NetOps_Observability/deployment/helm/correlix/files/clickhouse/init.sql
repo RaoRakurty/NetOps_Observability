@@ -504,6 +504,7 @@ CREATE TABLE IF NOT EXISTS netops.corr_objects
     problem_since        Nullable(DateTime64(3)),
     first_fault_at       Nullable(DateTime64(3)),
     first_impact_at      Nullable(DateTime64(3)),
+    fault_claim          LowCardinality(String) DEFAULT '',
     -- Governance policy 6 W2 (owner 2026-12-20): wireless clients with their OWN
     -- failure evidence in the case ({"rev","wireless_clients_confirmed",
     -- "wireless_sessions_unattributed"}, each count present only when above 0).
@@ -577,7 +578,8 @@ CREATE TABLE IF NOT EXISTS netops.corr_current
     reclass_reason       LowCardinality(String) DEFAULT '',
     problem_since        Nullable(DateTime64(3)),
     first_fault_at       Nullable(DateTime64(3)),
-    first_impact_at      Nullable(DateTime64(3))
+    first_impact_at      Nullable(DateTime64(3)),
+    fault_claim          LowCardinality(String) DEFAULT ''
 )
 ENGINE = ReplacingMergeTree(created_at)
 PARTITION BY (tenant_id)

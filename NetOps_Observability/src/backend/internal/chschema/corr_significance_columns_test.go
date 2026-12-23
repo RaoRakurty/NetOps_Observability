@@ -268,8 +268,11 @@ func TestCorrCurrentReconcilerCopiesEveryProjectedColumn(t *testing.T) {
 				t.Errorf("%s: reconciler drops corr_current column %q — a repair would blank it", name, c)
 			}
 		}
-		for i, c := range corrSignificanceColumns {
-			at := len(cols) - len(corrSignificanceColumns) + i
+		// The significance block, then the claim columns, close the list: each
+		// copied verbatim from history.
+		tail := append(append([]struct{ name, typ string }{}, corrSignificanceColumns...), corrClaimColumns...)
+		for i, c := range tail {
+			at := len(cols) - len(tail) + i
 			if cols[at] != c.name || exprs[at] != "o."+c.name {
 				t.Errorf("%s: position %d is %s <- %s, want %s <- o.%s", name, at, cols[at], exprs[at], c.name, c.name)
 			}
@@ -304,6 +307,74 @@ func TestOrphanCloseCarriesEveryHistoryColumn(t *testing.T) {
 		}
 		if exprs[i] != want {
 			t.Errorf("orphan close column %s <- %q, want %q", c, exprs[i], want)
+		}
+	}
+}
+
+// corrClaimColumns is the RCA claims C4 contract (owner governance policies 2
+// and 4): the case's Fault claim, right after the significance block. ”
+// means "not recorded" and reads fail-closed (rca.FaultFromProjection).
+var corrClaimColumns = []struct{ name, typ string }{
+	{"fault_claim", "LowCardinality(String) DEFAULT ''"},
+}
+
+// TestCorrClaimColumnsInEveryCreateAndConverge: both CREATE bodies in the
+// converge and in init.sql carry fault_claim right after first_impact_at, with
+// the exact type; an older install gets it through an idempotent ADD chained
+// AFTER first_impact_at; and the corr_objects ADD runs before the SELECT *
+// view is replaced, so the view carries it on the same boot.
+func TestCorrClaimColumnsInEveryCreateAndConverge(t *testing.T) {
+	docker, err := os.ReadFile(repoFile(t, "deployment/docker/clickhouse/init.sql"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ddl := CorrSchemaDDL()
+	index := func(sub string) int {
+		for i, s := range ddl {
+			if strings.Contains(s, sub) {
+				return i
+			}
+		}
+		return -1
+	}
+	view := index("CREATE OR REPLACE VIEW netops.corr_objects_latest")
+	for _, table := range []string{"corr_objects", "corr_current"} {
+		for src, stmt := range map[string]string{
+			"converge": corrStmt(t, table),
+			"init.sql": initSQLCreate(t, string(docker), table),
+		} {
+			cols := createColumns(t, stmt)
+			defs := columnDefs(t, stmt)
+			prev := "first_impact_at"
+			for _, c := range corrClaimColumns {
+				at := -1
+				for i, name := range cols {
+					if name == prev {
+						at = i
+					}
+				}
+				if at == -1 || at+1 >= len(cols) || cols[at+1] != c.name {
+					t.Errorf("%s %s: %s does not follow %s (columns %v)", src, table, c.name, prev, cols)
+				}
+				if got := defs[c.name]; got != c.typ {
+					t.Errorf("%s %s.%s: type %q, want %q", src, table, c.name, got, c.typ)
+				}
+				prev = c.name
+			}
+		}
+		prev := "first_impact_at"
+		for _, c := range corrClaimColumns {
+			want := "ALTER TABLE netops." + table + " ADD COLUMN IF NOT EXISTS " + c.name + " " + c.typ + " AFTER " + prev
+			at := index(want)
+			switch {
+			case at == -1:
+				t.Errorf("converge has no %q", want)
+			case at < index("ALTER TABLE netops."+table+" ADD COLUMN IF NOT EXISTS "+prev+" "):
+				t.Errorf("%s.%s is added before %s exists", table, c.name, prev)
+			case table == "corr_objects" && at > view:
+				t.Errorf("%s.%s is added after the corr_objects_latest replace", table, c.name)
+			}
+			prev = c.name
 		}
 	}
 }

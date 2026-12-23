@@ -32,6 +32,7 @@ from datetime import datetime, timedelta, timezone
 from functools import cached_property
 
 from catalog import Catalog
+from claims import fault_claim_from_ranking
 from directed_topology import Oracle, RecordingOracle
 from directed_topology import Verdict as _Verdict
 from layers import CausalLayer, layer_of, osi_label
@@ -3353,6 +3354,13 @@ class ObjectSnapshot:
             # enrichment, so it never churns a version and an un-attributed object is
             # byte-identical to pre-P2. '{}' when no on-path cause was attributed.
             "attribution": self.attribution_blob(),
+            # RCA claims C4-2: the case's Fault claim (claims.py, the mirror of Go
+            # rca.ClaimsFromMeta), so the case list can state it without the blob.
+            # A separate column, NOT in the blob or content_hash: it never churns a
+            # version. `_persist_snapshot` re-reads it from the stored blob when the
+            # tracker-195 cap shortened the ranking, so it is always what the report
+            # computes from this row.
+            "fault_claim": fault_claim_from_ranking(r.verdict_tier.value, r.hypotheses),
         }
         if merged_into:
             row["merged_into"] = merged_into  # set ONLY on a terminal 'merged' snapshot

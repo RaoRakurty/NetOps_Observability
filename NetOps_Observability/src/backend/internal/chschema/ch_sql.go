@@ -72,7 +72,7 @@ const corrCurrentInsertHead = `INSERT INTO netops.corr_current
      signal_count, node_count, engine_version, catalog_version, merged_into,
      created_at, owner, plane_count, debug_excluded, low_authority, seam_type,
      significance_current, significance_peak, problem_basis, reclass_reason,
-     problem_since, first_fault_at, first_impact_at)
+     problem_since, first_fault_at, first_impact_at, fault_claim)
 SELECT o.tenant_id, o.correlation_id, o.version, o.state, o.window_start, o.window_end,
        o.top_hypothesis, o.top_confidence, o.verdict_tier, o.evidence_missing, o.affected,
        o.signal_count, o.node_count, o.engine_version, o.catalog_version, o.merged_into,
@@ -92,7 +92,10 @@ const corrCurrentInsertTail = `
        -- engine's own decision). A repair that left them out would blank the
        -- projection's Problem state, since corr_current is latest-row-wins.
        o.significance_current, o.significance_peak, o.problem_basis, o.reclass_reason,
-       o.problem_since, o.first_fault_at, o.first_impact_at
+       o.problem_since, o.first_fault_at, o.first_impact_at,
+       -- RCA claims C4: the engine's Fault claim, verbatim. Left out, a repair
+       -- would blank it and the list would read the row fail-closed.
+       o.fault_claim
   FROM netops.corr_objects AS o
  WHERE (o.tenant_id, o.correlation_id, o.version, o.created_at) IN (`
 

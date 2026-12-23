@@ -167,13 +167,13 @@ const corrOrphanCloseInsertHead = `INSERT INTO netops.corr_objects
      signal_count, node_count, engine_version, topology_version, catalog_version,
      layer_coverage, app_impact, attribution, merged_into,
      significance_current, significance_peak, problem_basis, reclass_reason,
-     problem_since, first_fault_at, first_impact_at, counts, created_at)
+     problem_since, first_fault_at, first_impact_at, fault_claim, counts, created_at)
 SELECT tenant_id, correlation_id, version + 1, 'closed', window_start, window_end, trigger_signal,
        top_hypothesis, top_confidence, verdict_tier, hypotheses, evidence_missing, affected,
        signal_count, node_count, '` + CorrOrphanCloseMarker + `', topology_version, catalog_version,
        layer_coverage, app_impact, attribution, merged_into,
        significance_current, significance_peak, problem_basis, reclass_reason,
-       problem_since, first_fault_at, first_impact_at, counts, now64(3)
+       problem_since, first_fault_at, first_impact_at, fault_claim, counts, now64(3)
   FROM netops.corr_objects
  WHERE (tenant_id, correlation_id, version, created_at) IN (`
 
