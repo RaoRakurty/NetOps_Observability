@@ -87,6 +87,12 @@
         "basis": "Not measured — no evidence source for this measure took part in the case."
       },
       {
+        "measure": "wireless_clients",
+        "label": "Wireless clients affected",
+        "status": "not_measured",
+        "basis": "No wireless client's own failure is part of this case. Clients associated to an affected access point are not counted as affected."
+      },
+      {
         "measure": "active_users",
         "label": "Active users affected",
         "status": "not_measured",

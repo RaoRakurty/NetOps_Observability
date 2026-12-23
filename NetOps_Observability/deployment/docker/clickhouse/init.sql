@@ -505,6 +505,11 @@ CREATE TABLE IF NOT EXISTS netops.corr_objects
     first_fault_at       Nullable(DateTime64(3)),
     first_impact_at      Nullable(DateTime64(3)),
     fault_claim          LowCardinality(String) DEFAULT '',
+    -- Governance policy 6 W2 (owner 2026-12-20): wireless clients with their OWN
+    -- failure evidence in the case ({"rev","wireless_clients_confirmed",
+    -- "wireless_sessions_unattributed"}, each count present only when above 0).
+    -- '{}' = not measured, never zero. Projection column, NOT in content_hash.
+    counts           String DEFAULT '{}',    -- JSON: wireless client counts
     created_at       DateTime64(3) DEFAULT now64(3)
 )
 ENGINE = MergeTree

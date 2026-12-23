@@ -300,6 +300,11 @@
     <td>—</td>
     <td>Not measured — no evidence source for this measure took part in the case.</td>
   </tr><tr>
+    <td><b>Wireless clients affected</b></td>
+    <td><b>Not measured</b></td>
+    <td>—</td>
+    <td>No wireless client&#39;s own failure is part of this case. Clients associated to an affected access point are not counted as affected.</td>
+  </tr><tr>
     <td><b>Active users affected</b></td>
     <td><b>Not measured</b></td>
     <td>—</td>
