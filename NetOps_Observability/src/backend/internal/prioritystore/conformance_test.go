@@ -13,15 +13,18 @@ import (
 	"time"
 
 	"netops/backend/internal/casepriority"
+	"netops/backend/internal/prioritypolicy"
+	"netops/backend/internal/rca"
 )
 
 var t0 = time.Date(2026, 12, 19, 10, 0, 0, 0, time.UTC)
 
 func auto(level casepriority.Level, reason string, at time.Time) Auto {
-	return FromResult(casepriority.Result{
+	res := casepriority.Result{
 		Level: level, Class: casepriority.LinkDown, State: casepriority.Lost, Width: casepriority.Site,
 		Role: "wan_edge", Where: "branch-12 Gi0/0", Reason: reason,
-	}, "r1", at)
+	}
+	return FromResult(res, prioritypolicy.Decide(res, rca.ImpactStates{}), "r1", at)
 }
 
 func choice(level casepriority.Level, by string, at time.Time) Choice {
@@ -56,6 +59,35 @@ func runConformance(t *testing.T, newStore func(t *testing.T) Store) {
 		}
 		if h[0].Class != "link_down" || h[0].Role != "wan_edge" || h[0].Width != "site" {
 			t.Fatalf("the learning cell is not recorded: %+v", h[0])
+		}
+	})
+
+	t.Run("the business priority is stored beside the technical level", func(t *testing.T) {
+		s := newStore(t)
+		a := auto(casepriority.P1, "both links down", t0)
+		if _, _, err := s.Record(ctx, "acme", c1, a); err != nil {
+			t.Fatal(err)
+		}
+		r, ok, err := s.Get(ctx, "acme", false, c1)
+		if err != nil || !ok || r.Auto.Business != a.Business || !r.Auto.Business.Held || r.Auto.Business.Level != casepriority.P2 {
+			t.Fatalf("business: %+v, want %+v (%v)", r.Auto.Business, a.Business, err)
+		}
+		if r.Effective() != casepriority.P1 {
+			t.Fatalf("the shadow decision changed the level surfaces show: %s", r.Effective())
+		}
+		// Another tenant sees neither level.
+		if _, ok, err := s.Get(ctx, "globex", false, c1); err != nil || ok {
+			t.Fatalf("globex reads acme's priority: ok=%v err=%v", ok, err)
+		}
+		bad := a
+		bad.Business.Basis = "guessed"
+		if _, _, err := s.Record(ctx, "acme", c1, bad); !errors.Is(err, ErrInvalid) {
+			t.Fatalf("an unknown impact basis was stored: %v", err)
+		}
+		bad = a
+		bad.Business.Rev = ""
+		if _, _, err := s.Record(ctx, "acme", c1, bad); !errors.Is(err, ErrInvalid) {
+			t.Fatalf("a decision without its policy revision was stored: %v", err)
 		}
 	})
 

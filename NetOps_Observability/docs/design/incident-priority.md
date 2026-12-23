@@ -80,7 +80,7 @@ build.
 `migrations/rollback/`). One row per case or alert-born incident in
 `case_priorities`, with two groups of columns and two writers:
 
-- the evaluator writes only `auto_*` (its `UPDATE` names nothing else), so a
+- the evaluator writes only `auto_*` and the policy columns (its `UPDATE` names nothing else), so a
   later evaluation cannot change what a person set;
 - a person's level (`set_*`) carries who, when and a short reason, and every
   write names the revision it read: a stale one is refused, so two
@@ -92,11 +92,42 @@ and suggestions from PR 8 on. All three are `tenant_iso` FORCE RLS; the file
 and memory backends keep one blob keyed by tenant. Proven by
 `internal/prioritystore/pg_integration_test.go` against a real Postgres.
 
+## Technical level and business priority (shadow)
+
+Owner policy 2026-12-20: how bad a fault is and how urgent it is for the
+business are two answers, and there is no automatic P1 while customer impact is
+unknown. The levels above are the **technical level**.
+`internal/prioritypolicy` derives the **business priority** from it and from the
+impact the RCA report states for the same case (`rca.CaseImpactOf`, the report's
+own computation):
+
+| What is known about impact (`impact_basis`) | Counts as measured | Technical P1 becomes |
+|---|---|---|
+| `real_user_confirmed`, `real_user_detected` | yes | P1 |
+| `customer_path_check_failed` | yes | P1 |
+| `customer_path_check_degraded` | no | P2 |
+| `traffic_indicator` (a flow-volume change) | no | P2 |
+| `none_detected` | no | P2 |
+| `not_measured` | no | P2 |
+
+P2, P3 and P4 are never changed, and nothing is ever raised. The technical level
+is stored as it was, so an urgent fault is never hidden by missing impact data.
+An incident with no case behind it (DeviceUnreachable, SiteCollectionLost) has
+no measured impact.
+
+Both are in the same row of `case_priorities` (migration
+`0093_priority_policy.sql`: `business_level`, `impact_basis`, `policy_reason`,
+`policy_rev`). **No surface, ticket or page reads the business priority yet.**
+`netops_case_priority_eval_business_level{level}` and
+`netops_case_priority_eval_held{impact_basis}` show what it would change. A
+tenant's critical-infrastructure rules, the one way to an automatic P1 without
+measured impact, are P3-3.
+
 ## How it is evaluated
 
 `internal/priorityeval` runs the rules on a timer. The caller supplies a
-lister (the open cases and incidents) and a gatherer (one subject's faults,
-read with the owning tenant's claims); the package orders, bounds, damps and
+lister (the open cases and incidents) and a gatherer (one subject's faults
+and measured impact, read with the owning tenant's claims); the package orders, bounds, damps and
 records.
 
 - A subject whose facts could not be read is skipped, never written: a failed
@@ -104,7 +135,7 @@ records.
 - A level rises at once and falls only after every assessment in the last 10
   minutes was lower, so one quiet poll in an outage changes nothing. "Not
   assessed" never hides a level seen in that window.
-- Only the automatic columns are written, and only when the level or the
+- Only the automatic and policy columns are written, and only when the level or the
   reasoning changed or the row is 15 minutes old. On start it reads back what
   is stored, so a restart neither rewrites every row nor forgets a recent level.
 - Each tick is bounded: 500 subjects, 100 per tenant, 45 seconds. What is left

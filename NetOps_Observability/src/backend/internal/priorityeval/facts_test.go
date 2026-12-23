@@ -87,7 +87,7 @@ func TestAFailedWANReadIsCountedAndAnswersNothing(t *testing.T) {
 	r := f.reads()
 	r.WAN = func(context.Context, string) ([]WANPort, error) { return nil, errors.New("victoria down") }
 	c, _ := NewCases(r, 0)
-	got, err := c.Faults(context.Background(), caseSubject("acme", caseID))
+	got, err := faultsOf(c, caseSubject("acme", caseID))
 	if err != nil || len(got[0].Answers) != 0 {
 		t.Fatalf("a failed WAN read answered: %+v %v", got, err)
 	}

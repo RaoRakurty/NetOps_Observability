@@ -167,6 +167,7 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### 2026-12
 
+- **Incident priority: a business priority beside the technical level (shadow).** Without measured customer impact there is no automatic P1: the business priority stops at P2 and says why, while the technical level stays as it was. Impact comes from the RCA report's own computation. Stored with its policy revision (migration 0093); no page, ticket or alert reads it yet.
 - **The correlation scorecard gauges have values again.** The Iris scorecard sampler's two ClickHouse queries did not ask for `FORMAT JSON`, so every pass failed to decode and the gauges, and the alert that reads them, stayed empty. Both queries now ask for it; a test checks that they do.
 
 - **Docs portal: domutils 4.1.2 (CVE-2026-145164, CVE-2026-145165, both HIGH).** npm overrides lift domutils, css-select (7) and htmlparser2 (12) together. No cheerio release supports domutils 4; the portal uses cheerio only in the blog plugin's feed writer, and the blog is off. The portal is a build-time tool: none of these packages ship in a product image.

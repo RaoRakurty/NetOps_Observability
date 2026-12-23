@@ -30,10 +30,8 @@ type OpenCase struct {
 type CaseReads struct {
 	// OpenCases returns the open, unmerged, non-fixture cases, at most limit+1.
 	OpenCases func(ctx context.Context, limit int) ([]OpenCase, error)
-	// Slice returns one case's signals with the timeline merge applied
-	// (rca.MergeTimelineEvidence) and the recoveries read after its window
-	// (rca.LaterRecoveries). An error means the facts are unknown.
-	Slice func(ctx context.Context, tenant, id string) (signals, later []map[string]any, err error)
+	// Slice returns one case's evidence. An error means the facts are unknown.
+	Slice func(ctx context.Context, tenant, id string) (CaseSlice, error)
 	// Planned returns, for one case, whether a maintenance window covers a device
 	// at an instant; the returned func may cache reads for the case. Nil, or a
 	// failed read, means no window is known, which never makes a case quieter.
@@ -51,6 +49,13 @@ type CaseReads struct {
 	// CanonIface spells an interface name one way ("Gi1" = "GigabitEthernet1").
 	// Nil compares names case-insensitively only.
 	CanonIface func(string) string
+}
+
+// CaseSlice is one case's evidence as the RCA report reads it.
+type CaseSlice struct {
+	Meta    map[string]any   // the case object
+	Signals []map[string]any // with the timeline merge applied (rca.MergeTimelineEvidence)
+	Later   []map[string]any // the recoveries read after its window (rca.LaterRecoveries)
 }
 
 // DeviceRole is one device's classified role (topology.ClassifyDeviceRole).
@@ -101,14 +106,14 @@ func (c *Cases) Open(ctx context.Context) ([]Subject, bool, error) {
 	return out, truncated, nil
 }
 
-// Faults reads one case's faults.
-func (c *Cases) Faults(ctx context.Context, s Subject) ([]casepriority.Fault, error) {
+// Facts reads one case's faults and impact.
+func (c *Cases) Facts(ctx context.Context, s Subject) (Facts, error) {
 	if s.Ref.Kind != prioritystore.KindCase {
-		return nil, fmt.Errorf("priorityeval: %q is not a case", s.Ref.Kind)
+		return Facts{}, fmt.Errorf("priorityeval: %q is not a case", s.Ref.Kind)
 	}
-	signals, later, err := c.reads.Slice(ctx, s.Tenant, s.Ref.ID)
+	slice, err := c.reads.Slice(ctx, s.Tenant, s.Ref.ID)
 	if err != nil {
-		return nil, err
+		return Facts{}, err
 	}
 	var planned func(string, string, time.Time) bool
 	if c.reads.Planned != nil {
@@ -120,7 +125,10 @@ func (c *Cases) Faults(ctx context.Context, s Subject) ([]casepriority.Fault, er
 		sessions: c.sess.get(ctx, s.Tenant),
 		canon:    c.reads.CanonIface,
 	}
-	return caseFaults(s.Tenant, rca.FaultStates(signals, later), planned, facts), nil
+	return Facts{
+		Faults: caseFaults(s.Tenant, rca.FaultStates(slice.Signals, slice.Later), planned, facts),
+		Impact: rca.CaseImpactOf(slice.Meta, slice.Signals, c.now().UTC()),
+	}, nil
 }
 
 // caseFaults turns the report's faults into the rules' faults. Only what the

@@ -22,12 +22,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
 
 	"netops/backend/internal/casepriority"
 	"netops/backend/internal/owner"
+	"netops/backend/internal/prioritypolicy"
 )
 
 // Subject kinds: an RCA case (a correlation object) or an incident born from an
@@ -48,6 +50,7 @@ const (
 const (
 	MaxIDLen         = 128
 	MaxAutoReason    = 600
+	MaxPolicyReason  = 400
 	MaxPersonReason  = 200
 	MaxWhere         = 200
 	MaxInputs        = 16 << 10
@@ -95,11 +98,15 @@ type Auto struct {
 	Result     casepriority.Result `json:"result"`
 	RulesRev   string              `json:"rules_rev"`
 	ComputedAt time.Time           `json:"computed_at"`
+	// Business is the business priority the policy derived from Level and the
+	// measured impact (P3-2). Shadow: Effective does not read it yet. Its Rev is
+	// "" on a row written before the policy existed.
+	Business prioritypolicy.Decision `json:"business"`
 }
 
 // FromResult builds the evaluator's write from the core's answer.
-func FromResult(r casepriority.Result, rulesRev string, at time.Time) Auto {
-	return Auto{Level: r.Level, Reason: r.Reason, Result: r, RulesRev: rulesRev, ComputedAt: at.UTC()}
+func FromResult(r casepriority.Result, business prioritypolicy.Decision, rulesRev string, at time.Time) Auto {
+	return Auto{Level: r.Level, Reason: r.Reason, Result: r, RulesRev: rulesRev, ComputedAt: at.UTC(), Business: business}
 }
 
 func (a Auto) validate() error {
@@ -121,6 +128,9 @@ func (a Auto) validate() error {
 	if a.ComputedAt.IsZero() {
 		return fmt.Errorf("%w: computed_at is required", ErrInvalid)
 	}
+	if err := validBusiness(a.Business); err != nil {
+		return err
+	}
 	b, err := json.Marshal(a.Result)
 	if err != nil {
 		return fmt.Errorf("%w: result: %w", ErrInvalid, err)
@@ -129,6 +139,23 @@ func (a Auto) validate() error {
 		return fmt.Errorf("%w: result is %d bytes", ErrInvalid, len(b))
 	}
 	return nil
+}
+
+// validBusiness accepts a decision of the policy, or none at all.
+func validBusiness(d prioritypolicy.Decision) error {
+	if d == (prioritypolicy.Decision{}) {
+		return nil
+	}
+	if d.Level < casepriority.NotAssessed || d.Level > casepriority.P4 {
+		return fmt.Errorf("%w: business level %d", ErrInvalid, d.Level)
+	}
+	if d.Rev == "" || !slices.Contains(prioritypolicy.Bases(), d.Basis) {
+		return fmt.Errorf("%w: a business level needs its policy revision and a known impact basis", ErrInvalid)
+	}
+	if err := text(d.Rev, 64, "policy revision"); err != nil {
+		return err
+	}
+	return text(d.Reason, MaxPolicyReason, "policy reason")
 }
 
 // Choice is a person's level for one subject.

@@ -12,6 +12,7 @@ import (
 
 	cp "netops/backend/internal/casepriority"
 	ps "netops/backend/internal/prioritystore"
+	"netops/backend/internal/rca"
 )
 
 const caseID = "0b5c2a4e-6d0f-4c35-9b1a-2f7d8e9a1c01"
@@ -27,6 +28,7 @@ func linkClear(entity, ts string) map[string]any {
 }
 
 type caseFixture struct {
+	meta      map[string]map[string]any
 	open      []OpenCase
 	openErr   error
 	slices    map[string][]map[string]any
@@ -35,6 +37,12 @@ type caseFixture struct {
 	readAs    []string
 	planned   map[string]bool // device → covered
 	plannedAs []string
+}
+
+// faultsOf is the faults half of a source's facts.
+func faultsOf(g Gatherer, s Subject) ([]cp.Fault, error) {
+	f, err := g.Facts(context.Background(), s)
+	return f.Faults, err
 }
 
 func (f *caseFixture) reads() CaseReads {
@@ -48,12 +56,12 @@ func (f *caseFixture) reads() CaseReads {
 			}
 			return f.open, nil
 		},
-		Slice: func(_ context.Context, tenant, id string) ([]map[string]any, []map[string]any, error) {
+		Slice: func(_ context.Context, tenant, id string) (CaseSlice, error) {
 			f.readAs = append(f.readAs, tenant+"/"+id)
 			if f.sliceErr != nil {
-				return nil, nil, f.sliceErr
+				return CaseSlice{}, f.sliceErr
 			}
-			return f.slices[id], f.later[id], nil
+			return CaseSlice{Meta: f.meta[id], Signals: f.slices[id], Later: f.later[id]}, nil
 		},
 		Planned: func(context.Context) func(string, string, time.Time) bool {
 			return func(tenant, device string, _ time.Time) bool {
@@ -97,7 +105,7 @@ func TestFaultsReadTheSliceInTheCasesOwnTenant(t *testing.T) {
 		linkSig("r9:Gi9", "2026-12-19 12:00:02", false, ""), // in the window, not the case's
 	}}}
 	c, _ := NewCases(f.reads(), 0)
-	got, err := c.Faults(context.Background(), caseSubject("acme", caseID))
+	got, err := faultsOf(c, caseSubject("acme", caseID))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,10 +130,10 @@ func TestFaultsReadTheSliceInTheCasesOwnTenant(t *testing.T) {
 func TestAFailedSliceReadIsAnError(t *testing.T) {
 	f := &caseFixture{sliceErr: errors.New("timeout")}
 	c, _ := NewCases(f.reads(), 0)
-	if _, err := c.Faults(context.Background(), caseSubject("acme", caseID)); err == nil {
+	if _, err := faultsOf(c, caseSubject("acme", caseID)); err == nil {
 		t.Fatal("a failed slice read gave faults")
 	}
-	if _, err := c.Faults(context.Background(), Subject{Tenant: "acme", Ref: ps.Subject{Kind: ps.KindIncident, ID: "x"}}); err == nil {
+	if _, err := faultsOf(c, Subject{Tenant: "acme", Ref: ps.Subject{Kind: ps.KindIncident, ID: "x"}}); err == nil {
 		t.Fatal("an incident was read as a case")
 	}
 }
@@ -143,7 +151,7 @@ func TestOperatorShutNeedsEveryObservationToSaySo(t *testing.T) {
 	} {
 		f := &caseFixture{slices: map[string][]map[string]any{caseID: tc.sigs}}
 		c, _ := NewCases(f.reads(), 0)
-		got, err := c.Faults(context.Background(), caseSubject("acme", caseID))
+		got, err := faultsOf(c, caseSubject("acme", caseID))
 		if err != nil || len(got) != 1 || got[0].OperatorShut != tc.want {
 			t.Errorf("%s: %+v %v", name, got, err)
 		}
@@ -154,7 +162,7 @@ func TestPlannedNeedsAWindowOverEveryObservationsDevice(t *testing.T) {
 	sigs := []map[string]any{linkSig("r1:Gi1", "2026-12-19 12:00:00", true, ""), linkSig("r1:Gi1", "2026-12-19 12:01:00", true, "")}
 	f := &caseFixture{slices: map[string][]map[string]any{caseID: sigs}, planned: map[string]bool{"r1": true}}
 	c, _ := NewCases(f.reads(), 0)
-	got, _ := c.Faults(context.Background(), caseSubject("acme", caseID))
+	got, _ := faultsOf(c, caseSubject("acme", caseID))
 	if len(got) != 1 || !got[0].Planned {
 		t.Fatalf("covered fault not planned: %+v", got)
 	}
@@ -164,18 +172,18 @@ func TestPlannedNeedsAWindowOverEveryObservationsDevice(t *testing.T) {
 		}
 	}
 	f.planned = nil
-	if got, _ := c.Faults(context.Background(), caseSubject("acme", caseID)); got[0].Planned {
+	if got, _ := faultsOf(c, caseSubject("acme", caseID)); got[0].Planned {
 		t.Fatal("planned with no window")
 	}
 	noDevice := linkSig("", "2026-12-19 12:00:00", true, "")
 	noDevice["entity_type"], noDevice["entity_id"] = "link", "r1:Gi1<->r2:Gi1"
 	f.slices[caseID], f.planned = []map[string]any{noDevice}, map[string]bool{"r1": true}
-	if got, _ := c.Faults(context.Background(), caseSubject("acme", caseID)); len(got) != 1 || got[0].Planned {
+	if got, _ := faultsOf(c, caseSubject("acme", caseID)); len(got) != 1 || got[0].Planned {
 		t.Fatalf("a fault naming no device was planned: %+v", got)
 	}
 	c2, _ := NewCases(CaseReads{OpenCases: f.reads().OpenCases, Slice: f.reads().Slice}, 0)
 	f.slices[caseID] = sigs
-	if got, _ := c2.Faults(context.Background(), caseSubject("acme", caseID)); got[0].Planned {
+	if got, _ := faultsOf(c2, caseSubject("acme", caseID)); got[0].Planned {
 		t.Fatal("planned with no window source")
 	}
 }
@@ -259,24 +267,24 @@ func TestRolesAreReadOncePerTenantAndAFailureLeavesQuestionsOpen(t *testing.T) {
 	c, _ := NewCases(r, 0)
 	clk := newClock()
 	c.now = clk.now
-	got, err := c.Faults(context.Background(), caseSubject("acme", caseID))
+	got, err := faultsOf(c, caseSubject("acme", caseID))
 	if err != nil || len(got[0].Answers) != 0 {
 		t.Fatalf("a failed role read answered questions: %+v %v", got, err)
 	}
 	fail = false
-	got, _ = c.Faults(context.Background(), caseSubject("acme", caseID))
+	got, _ = faultsOf(c, caseSubject("acme", caseID))
 	if reads["acme"] != 1 || len(got[0].Answers) != 0 {
 		t.Fatalf("the failure was retried inside the same tick: reads=%d answers=%v", reads["acme"], got[0].Answers)
 	}
 	clk.advance(time.Minute)
-	got, _ = c.Faults(context.Background(), caseSubject("acme", caseID))
+	got, _ = faultsOf(c, caseSubject("acme", caseID))
 	if reads["acme"] != 2 || got[0].Answers[cp.CoreOrHub] != false || got[0].Role != "access_switch" {
 		t.Fatalf("roles not re-read after the TTL: reads=%d %+v", reads["acme"], got[0])
 	}
 	if _, ok := got[0].Answers[cp.CoreOrHub]; !ok {
 		t.Fatal("core_or_hub not answered for an access switch")
 	}
-	if _, err := c.Faults(context.Background(), caseSubject("beta", caseID)); err != nil {
+	if _, err := faultsOf(c, caseSubject("beta", caseID)); err != nil {
 		t.Fatal(err)
 	}
 	if reads["beta"] != 1 {
@@ -298,7 +306,7 @@ func TestTheDeviceRoleMovesTheLevel(t *testing.T) {
 			return map[string]DeviceRole{"r1": {role, "strong"}}, nil
 		}
 		c, _ := NewCases(r, 0)
-		faults, err := c.Faults(context.Background(), caseSubject("acme", caseID))
+		faults, err := faultsOf(c, caseSubject("acme", caseID))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -315,5 +323,28 @@ func TestTheDeviceRoleMovesTheLevel(t *testing.T) {
 	}
 	if len(unknown.Unknowns) <= len(core.Unknowns) {
 		t.Errorf("an unclassified device has no more open questions (%d) than a known core router (%d)", len(unknown.Unknowns), len(core.Unknowns))
+	}
+}
+
+// The impact of a case is the report's own (rca.CaseImpactOf), read from the
+// same slice; an incident with no case behind it states none.
+func TestFactsCarryTheMeasuredImpact(t *testing.T) {
+	down := map[string]any{"kind": "link_state_change", "modality_class": "control_plane", "entity_type": "interface", "entity_id": "r1:Gi1",
+		"severity": "crit", "ts": "2026-12-19 10:00:00", "attached": true}
+	lb := map[string]any{"kind": "lb_5xx", "modality_class": "device_telemetry", "entity_type": "app", "entity_id": "crm",
+		"severity": "high", "ts": "2026-12-19 10:01:00", "attached": true}
+	f := &caseFixture{slices: map[string][]map[string]any{caseID: {down}}, meta: map[string]map[string]any{caseID: {"verdict_tier": "suspected"}}}
+	c, err := NewCases(f.reads(), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := c.Facts(context.Background(), caseSubject("acme", caseID))
+	if err != nil || got.Impact.Overall != rca.ImpactNotObservable {
+		t.Fatalf("a link fault alone states impact %+v (%v)", got.Impact, err)
+	}
+	f.slices[caseID] = []map[string]any{down, lb}
+	got, err = c.Facts(context.Background(), caseSubject("acme", caseID))
+	if err != nil || got.Impact.RealUser != rca.ImpactDetected {
+		t.Fatalf("errors in real traffic state %+v (%v)", got.Impact, err)
 	}
 }
