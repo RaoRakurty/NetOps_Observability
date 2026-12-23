@@ -15,7 +15,9 @@ import (
 	"time"
 
 	cp "netops/backend/internal/casepriority"
+	"netops/backend/internal/prioritypolicy"
 	ps "netops/backend/internal/prioritystore"
+	"netops/backend/internal/rca"
 )
 
 // ---- fixtures ---------------------------------------------------------------
@@ -123,24 +125,25 @@ type fakeGatherer struct {
 	fail   map[string]bool
 	calls  []string
 	delay  time.Duration
+	impact rca.ImpactStates
 }
 
-func (g *fakeGatherer) Faults(ctx context.Context, s Subject) ([]cp.Fault, error) {
+func (g *fakeGatherer) Facts(ctx context.Context, s Subject) (Facts, error) {
 	g.mu.Lock()
 	g.calls = append(g.calls, s.Tenant+"/"+s.Ref.ID)
-	f, failed, d := g.faults[s.Ref.ID], g.fail[s.Ref.ID], g.delay
+	f, failed, d, impact := g.faults[s.Ref.ID], g.fail[s.Ref.ID], g.delay, g.impact
 	g.mu.Unlock()
 	if d > 0 {
 		select {
 		case <-time.After(d):
 		case <-ctx.Done():
-			return nil, ctx.Err()
+			return Facts{}, ctx.Err()
 		}
 	}
 	if failed {
-		return nil, errors.New("slice read failed")
+		return Facts{}, errors.New("slice read failed")
 	}
-	return f, nil
+	return Facts{Faults: f, Impact: impact}, nil
 }
 
 func (g *fakeGatherer) set(id string, f []cp.Fault) {
@@ -452,9 +455,9 @@ type tenantGatherer struct {
 	calls    []string
 }
 
-func (g *tenantGatherer) Faults(_ context.Context, s Subject) ([]cp.Fault, error) {
+func (g *tenantGatherer) Facts(_ context.Context, s Subject) (Facts, error) {
 	g.calls = append(g.calls, s.Tenant)
-	return g.byTenant[s.Tenant], nil
+	return Facts{Faults: g.byTenant[s.Tenant]}, nil
 }
 
 func TestAWriteFailureIsCountedAndRetried(t *testing.T) {
@@ -548,5 +551,62 @@ func TestRunStopsWithTheContext(t *testing.T) {
 	case <-done:
 	case <-time.After(2 * time.Second):
 		t.Fatal("Run did not return after cancel")
+	}
+}
+
+// Shadow: the business priority is recorded beside the technical level, which
+// still drives every surface.
+func TestBusinessPriorityIsRecordedBesideTheTechnicalLevel(t *testing.T) {
+	c, st := newClock(), newStore(t)
+	g := &fakeGatherer{faults: map[string][]cp.Fault{idA: faultsP1}}
+	e := evaluator(t, &fakeLister{subjects: []Subject{caseSubject("acme", idA)}}, g, st, c, Config{})
+	row := func() ps.Row {
+		t.Helper()
+		r, ok, err := st.Get(context.Background(), "acme", false, ps.Subject{Kind: ps.KindCase, ID: idA})
+		if err != nil || !ok {
+			t.Fatalf("no row: %v", err)
+		}
+		return r
+	}
+	e.Tick(context.Background())
+	r := row()
+	if r.Auto.Level != cp.P1 || r.Effective() != cp.P1 {
+		t.Fatalf("the technical level moved: %+v", r.Auto)
+	}
+	if b := r.Auto.Business; b.Level != cp.P2 || !b.Held || b.Basis != prioritypolicy.NotMeasured || b.Rev != prioritypolicy.Rev {
+		t.Fatalf("a P1 without measured impact: %+v", b)
+	}
+	var m strings.Builder
+	if err := e.WriteMetrics(&m); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`netops_case_priority_eval_level{level="P1"} 1`, `netops_case_priority_eval_business_level{level="P2"} 1`,
+		`netops_case_priority_eval_held{impact_basis="not_measured"} 1`} {
+		if !strings.Contains(m.String(), want) {
+			t.Errorf("metrics lack %s", want)
+		}
+	}
+	// Impact becomes measured: same technical level, so no new revision, but the
+	// decision is written at once.
+	g.impact = rca.ImpactStates{RealUser: rca.ImpactDetected}
+	c.advance(time.Minute)
+	if rep := e.Tick(context.Background()); rep.Written[WriteReasoning] != 1 {
+		t.Fatalf("the new impact was not written: %+v", rep)
+	}
+	r2 := row()
+	if b := r2.Auto.Business; b.Level != cp.P1 || b.Held || b.Basis != prioritypolicy.RealUserDetected {
+		t.Fatalf("a P1 with measured impact: %+v", b)
+	}
+	if r2.Revision != r.Revision {
+		t.Fatalf("a shadow change bumped the revision a person's edit checks: %d -> %d", r.Revision, r2.Revision)
+	}
+	// Nothing changed: nothing is written, also after a restart.
+	c.advance(time.Minute)
+	if rep := e.Tick(context.Background()); rep.Written[WriteNone] != 1 {
+		t.Fatalf("rewrote an unchanged decision: %+v", rep)
+	}
+	e2 := evaluator(t, &fakeLister{subjects: []Subject{caseSubject("acme", idA)}}, g, st, c, Config{})
+	if rep := e2.Tick(context.Background()); rep.Written[WriteNone] != 1 {
+		t.Fatalf("a restart rewrote an unchanged decision: %+v", rep)
 	}
 }

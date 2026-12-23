@@ -11,7 +11,7 @@ package prioritystore
 // tests stayed green. Writes stamp tenant_id from the argument (the caller's
 // token tenant), never from a body.
 //
-// Record's UPDATE names only the auto_* columns (plus revision and
+// Record's UPDATE names only the auto_* and policy columns (plus revision and
 // updated_at). That is what makes "a later evaluation cannot overwrite a
 // person" structural.
 
@@ -26,6 +26,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"netops/backend/internal/casepriority"
+	"netops/backend/internal/prioritypolicy"
 )
 
 // DB is the injected relational seam (platformdb.DB).
@@ -44,7 +45,8 @@ func NewPGStore(db DB) *PGStore { return &PGStore{db: db} }
 const pgTimeout = 10 * time.Second
 
 const rowCols = `tenant_id, subject_kind, subject_id, auto_level, auto_reason, inputs, rules_rev, computed_at,
-	set_level, set_by, set_at, set_reason, auto_when_set, revision, updated_at`
+	set_level, set_by, set_at, set_reason, auto_when_set, revision, updated_at,
+	business_level, impact_basis, policy_reason, policy_rev`
 
 func scanRow(row pgx.Row) (Row, error) {
 	var (
@@ -57,12 +59,18 @@ func scanRow(row pgx.Row) (Row, error) {
 		setWhy   string
 		autoLvl  int16
 		whenSet  int16
+		bizLvl   int16
+		basis    string
 	)
 	if err := row.Scan(&r.TenantID, &r.Subject.Kind, &r.Subject.ID, &autoLvl, &r.Auto.Reason, &inputs, &r.Auto.RulesRev, &computed,
-		&setLevel, &setBy, &setAt, &setWhy, &whenSet, &r.Revision, &r.Updated); err != nil {
+		&setLevel, &setBy, &setAt, &setWhy, &whenSet, &r.Revision, &r.Updated,
+		&bizLvl, &basis, &r.Auto.Business.Reason, &r.Auto.Business.Rev); err != nil {
 		return Row{}, err
 	}
 	r.Auto.Level = casepriority.Level(autoLvl)
+	r.Auto.Business.Level, r.Auto.Business.Basis = casepriority.Level(bizLvl), prioritypolicy.Basis(basis)
+	// Held is not a column: it is what the two levels say.
+	r.Auto.Business.Held = r.Auto.Business.Rev != "" && r.Auto.Level == casepriority.P1 && r.Auto.Business.Level != casepriority.P1
 	if len(inputs) > 0 && string(inputs) != "{}" {
 		if err := json.Unmarshal(inputs, &r.Auto.Result); err != nil {
 			return Row{}, fmt.Errorf("prioritystore: stored inputs: %w", err)
@@ -145,11 +153,13 @@ func (p *PGStore) Record(ctx context.Context, tenant string, s Subject, a Auto) 
 		// Only the automatic columns. Never set_*.
 		out, err = scanRow(tx.QueryRow(ctx, `UPDATE case_priorities SET
 			auto_level = $3, auto_reason = $4, inputs = $5, fault_class = $6, role = $7, scope = $8,
-			rules_rev = $9, computed_at = $10, revision = revision + $11, updated_at = $10
+			rules_rev = $9, computed_at = $10, revision = revision + $11, updated_at = $10,
+			business_level = $12, impact_basis = $13, policy_reason = $14, policy_rev = $15
 			WHERE subject_kind = $1 AND subject_id = $2
 			RETURNING `+rowCols,
 			s.Kind, s.ID, int16(a.Level), a.Reason, inputs, string(a.Result.Class), a.Result.Role, string(a.Result.Width),
-			a.RulesRev, a.ComputedAt, bump))
+			a.RulesRev, a.ComputedAt, bump,
+			int16(a.Business.Level), string(a.Business.Basis), a.Business.Reason, a.Business.Rev))
 		return err
 	})
 	if err != nil {

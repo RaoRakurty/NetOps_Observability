@@ -1086,51 +1086,26 @@ func BuildReport(in ReportInput) Report {
 		// rs is the slice's recovery split (rca_case_recovery.go): anomalies,
 		// recovery evidence and the first/last observation. CaseRecoveryOf
 		// runs the same split, so the time view reads this report's recovery.
-		rs                       recoverySplit
-		observers                = map[string]bool{}
-		anomObservers            = map[string]bool{}
-		laneTotal, laneAnomalous = map[string]int{}, map[string]int{}
-		laneMin, laneMax         = map[string]time.Time{}, map[string]time.Time{}
-		// laneObs: the full per-observation timestamp series per lane, feeding the
-		// Phase C coverage engine's rich path (internal-gap + inter-arrival cadence).
-		laneObs = map[string][]time.Time{}
-		// laneSeriesBy: the same observations split per (entity, metric) — the
-		// only honest base for a cadence (RCA v2 §3.6).
-		laneSeriesBy            = map[string]map[string][]time.Time{}
-		firstRealUserTS         time.Time
-		peakSevRank             int
-		peakSev                 = "unknown"
-		peakSevKind             string
-		sevCounts               = map[string]int{}
-		impactAnomalies         int
-		impactSynthetic         int // customer-path check results that FAILED
-		impactSynDegraded       int // … that were degraded (latency, partial loss)
-		impactRealUser          int
-		impactRealUserIndicator int
-		realUserLanesPresent    bool
-		changes                 []rcaCloudChange
+		rs        recoverySplit
+		observers = map[string]bool{}
+		// lanes and impactEv are the slice's evidence lanes and impact counts
+		// (rca_case_impact.go). CaseImpactOf fills the same two, so incident
+		// priority reads this report's impact.
+		lanes           = newCaseLanes()
+		impactEv        impactEvidence
+		firstRealUserTS time.Time
+		// sevEv is the severity evidence (rca_case_severity.go); TicketFacts
+		// applies the same rule, so a ticket carries this report's severity.
+		sevEv   = newSeverityEvidence()
+		changes []rcaCloudChange
 	)
-	sevRank := map[string]int{"info": 1, "warn": 2, "high": 3, "crit": 4}
 	for _, sig := range in.Signals {
 		kind := fmt.Sprintf("%v", sig["kind"])
 		lane := fmt.Sprintf("%v", sig["modality_class"])
 		attached, _ := sig["attached"].(bool)
 		ts, tsOK := parseChTS(fmt.Sprintf("%v", sig["ts"]))
-		if tsOK {
-			if laneMin[lane].IsZero() || ts.Before(laneMin[lane]) {
-				laneMin[lane] = ts
-			}
-			if ts.After(laneMax[lane]) {
-				laneMax[lane] = ts
-			}
-			laneObs[lane] = append(laneObs[lane], ts)
-			if laneSeriesBy[lane] == nil {
-				laneSeriesBy[lane] = map[string][]time.Time{}
-			}
-			sk := rcaSeriesKey(sig)
-			laneSeriesBy[lane][sk] = append(laneSeriesBy[lane][sk], ts)
-		}
-		laneTotal[lane]++
+		lanes.observe(sig, lane, ts, tsOK)
+		impactEv.observe(kind)
 		// Recovery evidence (a state-up or a clear) is not an anomaly; the
 		// split keeps it, and the anomalies with their first/last time.
 		if rs.add(sig) {
@@ -1142,39 +1117,10 @@ func BuildReport(in ReportInput) Report {
 		if !attached {
 			continue
 		}
-		laneAnomalous[lane]++
-		// Corroboration for incident severity counts MEASUREMENT observers only:
-		// a security rule is evidence about the device, never a second witness
-		// of the fault (owner D3, 2026-11-11).
-		if o := fmt.Sprintf("%v", sig["observer_id"]); o != "" && o != "<nil>" && lane != "security" {
-			anomObservers[o] = true
-		}
-		sev := strings.ToLower(fmt.Sprintf("%v", sig["severity"]))
-		sevCounts[sev]++
-		if sevRank[sev] > peakSevRank {
-			peakSevRank, peakSev = sevRank[sev], sev
-			peakSevKind = kind
-		}
-		entityType := fmt.Sprintf("%v", sig["entity_type"])
-		probeScope := fmt.Sprintf("%v", sig["probe_scope"])
-		switch {
-		case rcaIsRealUserImpactKind(kind, entityType):
-			impactAnomalies++
-			impactRealUser++
-			if tsOK && (firstRealUserTS.IsZero() || ts.Before(firstRealUserTS)) {
-				firstRealUserTS = ts
-			}
-		case rcaIsRealUserIndicatorKind(kind):
-			impactAnomalies++
-			impactRealUserIndicator++
-		case rcaIsSyntheticImpactKind(kind, probeScope):
-			impactAnomalies++
-			switch rcaProbeOutcome(kind, fmt.Sprintf("%v", sig["metric_name"]), asFloat(sig["value"])) {
-			case rcaProbeFailed:
-				impactSynthetic++
-			case rcaProbeDegraded:
-				impactSynDegraded++
-			}
+		lanes.anomalous[lane]++
+		sevEv.anomaly(sig, kind, lane)
+		if impactEv.anomaly(sig, kind) && tsOK && (firstRealUserTS.IsZero() || ts.Before(firstRealUserTS)) {
+			firstRealUserTS = ts
 		}
 		if rcaCloudChangeKinds[kind] {
 			changes = append(changes, decodeCloudChange(sig, true))
@@ -1189,34 +1135,14 @@ func BuildReport(in ReportInput) Report {
 			changes = append(changes, decodeCloudChange(sig, false))
 		}
 	}
-	// real-user impact is observable only where real-traffic telemetry exists:
-	// the passive-flow lane, or LB/app-edge kinds (they ride device_telemetry).
-	realUserLanesPresent = laneTotal["passive_flow"] > 0 || impactRealUser > 0
-	for _, sig := range in.Signals {
-		switch fmt.Sprintf("%v", sig["kind"]) {
-		case "lb_5xx", "lb_target_unhealthy", "app_error_rate_high", "app_latency_high", "lb_4xx_high":
-			realUserLanesPresent = true
-		}
-	}
-
 	// ---- evidence coverage (Phase C/D) --------------------------------------------
 	// Built here — BEFORE the impact axes — so the impact renderers are DRIVEN by the
 	// same per-lane CoverageAssessment (impact_eligible) instead of an ad-hoc min/max
 	// slack test. Both impact axes and both renderers read one assessment, so they can
 	// never disagree (kills the false "none detected" on insufficient coverage).
 	tenant := fmt.Sprintf("%v", meta["tenant_id"])
-	laneSeries := map[string][][]time.Time{}
-	for lane, bySeries := range laneSeriesBy {
-		keys := make([]string, 0, len(bySeries))
-		for k := range bySeries {
-			keys = append(keys, k)
-		}
-		sort.Strings(keys)
-		for _, k := range keys {
-			laneSeries[lane] = append(laneSeries[lane], bySeries[k])
-		}
-	}
-	coverage := buildEvidenceCoverage(tenant, laneTotal, laneAnomalous, laneObs, laneSeries, laneMin, laneMax, hb, anomalous, firstObs, lastObs, in.Now)
+	coverage := lanes.coverage(tenant, hb, anomalous, firstObs, lastObs, in.Now)
+	laneAnomalous := lanes.anomalous
 
 	// ---- states -------------------------------------------------------------------
 	// Recovery is an ASSESSMENT, not a synonym for "the window closed": an
@@ -1232,106 +1158,16 @@ func BuildReport(in ReportInput) Report {
 		LaterRead{Unread: in.LaterRecoveriesUnread, Expired: in.LaterRecoveriesExpired}, rs, ra.Confirmed)
 	recoveryBasis = withStoredStatement(recoveryBasis, storedRec)
 
-	analysis := "observed"
-	label := ""
-	contradictedTop := false
-	if len(hb.Ranking.Hypotheses) > 0 {
-		h0 := hb.Ranking.Hypotheses[0]
-		label = strings.ToLower(h0.ConfidenceLabel)
-		contradictedTop = h0.Contradicted
-	}
-	switch {
-	case verdict == "confirmed":
-		analysis = "confirmed"
-	case label == "likely":
-		analysis = "probable"
-	case verdict == "suspected":
-		analysis = "suspected"
-	}
-	if contradictedTop && analysis != "confirmed" {
-		// leading cause ruled out and nothing confirmed → the analysis is honest
-		// about being inconclusive, not "suspected" of a dead hypothesis.
-		alive := false
-		for _, h := range hb.Ranking.Hypotheses {
-			if !h.Contradicted && (h.Confidence > 0 || len(h.Satisfied) > 0) {
-				alive = true
-				break
-			}
-		}
-		if !alive {
-			analysis = "inconclusive"
-		}
-	}
+	analysis := caseAnalysis(hb, verdict)
 	// The verdict claims (governance policy 2, C2): every SENTENCE below is
 	// worded from them, not from the tier. States.Analysis stays the engine's
 	// record; `wording` is what the report may say about it.
 	verdictC := verdictClaims(hb, verdict)
 	wording := wordingAnalysis(analysis, verdictC)
 
-	// Coverage sufficiency (P1.6, Phase D): "no anomaly detected" is a claim about
-	// the whole window — valid ONLY when the lane's CoverageAssessment is
-	// impact-eligible (complete coverage across the incident, no scope/health veto).
-	// This replaces the old min/max slack test with the SAME per-lane assessment
-	// every renderer reads, so the axes and the renderers can never disagree.
-	// §5 axes. A failed configured check IS the synthetic-transaction impact —
-	// a fact, not a hypothesis. Real-user impact needs real-traffic evidence,
-	// and a flow-volume delta is an INDICATOR, never confirmation (P1.5).
-	impactSyn := "not_observable"
-	switch {
-	case impactSynthetic > 0:
-		impactSyn = "confirmed"
-	case impactSynDegraded > 0:
-		// Measured, but the checks answered: latency or partial loss is a
-		// degradation, never "the configured checks failed" (RCA v3 R5).
-		impactSyn = "degraded"
-	case laneTotal["active_probe"] > 0 && laneAnomalous["active_probe"] == 0 &&
-		coverageImpactEligible(coverage, "active_probe"):
-		impactSyn = "none_detected"
-	}
-	impactRU := "not_observable"
-	switch {
-	case impactRealUser > 0 && analysis == "confirmed" && !pair.Refutes():
-		// Real-user evidence is upgraded to confirmed only when the fault itself
-		// was confirmed by two MEASUREMENT sources (D3): a security rule or a
-		// controller's statement in the pair never turns an indicator into
-		// confirmed impact.
-		impactRU = "confirmed"
-	case impactRealUser > 0:
-		impactRU = "detected"
-	case impactRealUserIndicator > 0 || laneAnomalous["passive_flow"] > 0:
-		// P1.5: ANY anomalous real-traffic observation is an INDICATOR — the
-		// classification is lane-based, never kind-name-based, so provider flow
-		// kinds (cloud_flow_log, …) can never fall through to a no-impact claim.
-		// One uncorroborated traffic class from one observer NEVER grounds
-		// "none detected": the lane that raised the case cannot also clear it.
-		impactRU = "indicator_detected"
-	case realUserLanesPresent && coverageImpactEligible(coverage, "passive_flow"):
-		// A definitive real-user "none detected" needs impact-eligible flow coverage
-		// (complete). A partial lane (P-027379: 78.8% + 2m13s trailing gap) is NOT
-		// eligible → stays not_observable, killing the false "none detected".
-		impactRU = "none_detected"
-	}
-	// Overall impact summarizes the axes; it never claims more than the
-	// strongest axis. "Missing evidence is not evidence of no impact."
-	// A "none detected" CLAIM additionally requires sufficient multi-class
-	// coverage (P1.6): both the synthetic and the real-traffic axis observed
-	// the window and neither carried an anomaly. A single covering class is
-	// partial coverage — it can honestly report its own axis, never the claim.
-	var impact string
-	switch {
-	case impactRU == "confirmed":
-		impact = "confirmed"
-	case impactSyn == "confirmed" || impactSyn == "degraded" || impactRU == "detected":
-		impact = "detected"
-	case impactRU == "indicator_detected":
-		impact = "indicator_detected"
-	case impactSyn == "none_detected" && impactRU == "none_detected":
-		impact = "none_detected"
-	case impactSyn == "none_detected" || impactRU == "none_detected":
-		impact = "unknown" // partial coverage — cannot ground a no-impact claim
-	default:
-		impact = "not_observable"
-	}
+	// Impact axes (§5): rca_case_impact.go, shared with incident priority.
+	axes := impactEv.states(lanes, coverage, analysis == "confirmed", pair.Refutes())
+	impactSyn, impactRU, impact := axes.Synthetic, axes.RealUser, axes.Overall
 
 	// §11/§24: a case whose every anomalous signal declares a non-production
 	// purpose is a VALIDATION scenario — watermarked, production severity N/A.
@@ -1346,15 +1182,15 @@ func BuildReport(in ReportInput) Report {
 	// §19: severity carries its basis — the signal kind at the peak plus the
 	// severity mix, so a single loud probe is visibly a single loud probe.
 	sevBasis := "no anomalous evidence attached"
-	if peakSevKind != "" {
+	if sevEv.peakKind != "" {
 		mix := []string{}
 		for _, lv := range []string{"crit", "high", "warn"} {
-			if sevCounts[lv] > 0 {
-				mix = append(mix, fmt.Sprintf("%d %s", sevCounts[lv], lv))
+			if sevEv.counts[lv] > 0 {
+				mix = append(mix, fmt.Sprintf("%d %s", sevEv.counts[lv], lv))
 			}
 		}
 		sevBasis = fmt.Sprintf("peak of the attached evidence, carried by %s (%s of %d anomalous observations)",
-			strings.ReplaceAll(peakSevKind, "_", " "), strings.Join(mix, " / "), len(anomalous))
+			strings.ReplaceAll(sevEv.peakKind, "_", " "), strings.Join(mix, " / "), len(anomalous))
 	}
 	if validation {
 		sevBasis += "; validation scenario — production severity not applicable"
@@ -1365,52 +1201,18 @@ func BuildReport(in ReportInput) Report {
 	// analysis maturity and impact; capped with explicit reason codes when a
 	// single uncorroborated signal carries the peak. Evidence-peak severity
 	// stays reported separately as a fact about the signals.
-	sevIncident := peakSev
-	var sevCodes []string
-	anomLanes := 0
-	for lane, n := range laneAnomalous {
-		if n > 0 && lane != "security" { // a verdict plane never corroborates severity
-			anomLanes++
-		}
-	}
+	sevIncident, sevCodes := sevEv.incident(analysis, impactEv.outage > 0)
 	switch {
 	case validation:
 		sevIncident = "not_applicable"
-		sevCodes = append(sevCodes, "validation_scenario_production_severity_suppressed")
+		sevCodes = []string{"validation_scenario_production_severity_suppressed"}
 	case len(anomalous) == 0:
 		sevIncident = "unknown"
-		sevCodes = append(sevCodes, "no_anomalous_evidence")
-	default:
-		sevCodes = append(sevCodes, "peak_signal_severity_"+peakSev)
-		corroborated := anomLanes >= 2 && len(anomObservers) >= 2
-		// only CONFIRMED real-user impact exempts from the single-stream cap; a
-		// synthetic failure is one uncorroborated stream like any other
-		impactBacked := impactRU == "confirmed"
-		switch {
-		case corroborated || analysis == "confirmed":
-			sevCodes = append(sevCodes, "corroborated_evidence")
-		case sevRank[peakSev] >= sevRank["crit"] && !impactBacked:
-			// one uncorroborated signal stream cannot declare a production CRIT
-			sevIncident = "high"
-			sevCodes = append(sevCodes, "capped_single_stream_uncorroborated")
-			if anomLanes <= 1 {
-				sevCodes = append(sevCodes, "single_evidence_class")
-			}
-			if len(anomObservers) <= 1 {
-				sevCodes = append(sevCodes, "single_observer")
-			}
-			if anomLanes <= 1 && len(anomObservers) <= 1 && analysis != "probable" {
-				sevIncident = "warn"
-				sevCodes = append(sevCodes, "capped_pending_validation")
-			}
-		case anomLanes <= 1 && len(anomObservers) <= 1 && sevRank[peakSev] >= sevRank["high"] &&
-			analysis != "probable" && !impactBacked:
-			sevIncident = "warn"
-			sevCodes = append(sevCodes, "single_evidence_class", "single_observer", "capped_pending_validation")
-		}
+		sevCodes = []string{"no_anomalous_evidence"}
 	}
+	peakSev := sevEv.peak
 	// Incident-severity basis (P1): policy inputs, never "peak of the evidence".
-	sevIncidentBasis := rcaSeverityIncidentBasis(sevIncident, validation, impactSyn, impactRU, wording, len(anomObservers), anomLanes, ra)
+	sevIncidentBasis := rcaSeverityIncidentBasis(sevIncident, validation, impactSyn, impactRU, wording, len(sevEv.observers), len(sevEv.lanes), impactEv.outage > 0, ra)
 
 	// ---- scope + issue context (the single resolver) ----------------------------
 	// The IssueContextResolver consolidates what used to be distributed across
@@ -1836,9 +1638,9 @@ func BuildReport(in ReportInput) Report {
 	// Provenance-carrying impact values (spec §2): real-user counts are never
 	// derived from synthetic/flow evidence; missing = "not measured", never zero.
 	rep.ImpactProvenance = buildImpactProvenance(rcaImpactInput{
-		Scope: scope, Probe: sigSummary.Probe, SyntheticFailures: impactSynthetic,
-		FlowAnomalies:   max(laneAnomalous["passive_flow"], impactRealUserIndicator),
-		RealUserSignals: impactRealUser,
+		Scope: scope, Probe: sigSummary.Probe, SyntheticFailures: impactEv.syntheticFailed,
+		FlowAnomalies:   max(laneAnomalous["passive_flow"], impactEv.indicator),
+		RealUserSignals: impactEv.realUser,
 		ImpactRU:        impactRU, Validation: validation,
 		WirelessClients: DecodeCaseCounts(meta),
 	})

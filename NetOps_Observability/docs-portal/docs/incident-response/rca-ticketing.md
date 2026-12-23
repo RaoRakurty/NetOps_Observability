@@ -52,7 +52,7 @@ list as **Built-in rule**. Its settings:
 |---|---|---|
 | `min_verdict` | `suspected` | The weakest verdict allowed to file. |
 | `require_customer_facing` | on | A case with no meaningful affected entity is held. |
-| `suspected_requires_critical` | on | A suspected case files only at critical severity. |
+| `suspected_requires_critical` | on | A suspected case files only at critical severity. This is the incident severity in the RCA report: a fault that only one device or one kind of evidence reported is not critical, unless server or application errors were returned to real users. |
 | `allow_probe_only` | off | A single low-authority active check is not corroborated evidence. |
 | `allow_internal_monitoring` | off | Internal and debug-only monitoring never opens a customer ticket. |
 | `allow_validation_scenarios` | off | A validation or fault-injection scenario never files a production ticket. |

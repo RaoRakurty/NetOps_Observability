@@ -18,8 +18,6 @@ import (
 // RCA report's ticket recommendation all read it, so the report never
 // recommends what the sweeper would not do.
 
-var ticketSevRank = map[string]int{"info": 0, "warn": 1, "high": 2, "crit": 3}
-
 // TicketFacts projects the RCA object into policy-relevant facts. It
 // takes the already-built PathView (the RCA decision) plus the raw meta/
 // signals it was built from (for severity, authority and window, which the view
@@ -46,16 +44,7 @@ func TicketFacts(meta map[string]any, sigRows []map[string]any, view PathView) t
 	// filter buildRcaPathView applies).
 	attached := attachedTicketSignals(sigRows)
 	probes, others, authority := 0, 0, false
-	peak := -1
-	lanes, observers := map[string]bool{}, map[string]bool{}
 	for _, sig := range attached {
-		if r, ok := ticketSevRank[strings.ToLower(fmt.Sprintf("%v", sig["severity"]))]; ok && r > peak {
-			peak = r
-		}
-		lanes[fmt.Sprintf("%v", sig["modality_class"])] = true
-		if o := fmt.Sprintf("%v", sig["observer_id"]); o != "" && o != "<nil>" {
-			observers[o] = true
-		}
 		if fmt.Sprintf("%v", sig["modality_class"]) == "active_probe" {
 			probes++
 			if a := strings.ToLower(fmt.Sprintf("%v", sig["probe_authority"])); a != "" && a != "none" && a != "low" && a != "<nil>" {
@@ -65,18 +54,9 @@ func TicketFacts(meta map[string]any, sigRows []map[string]any, view PathView) t
 			others++
 		}
 	}
-	// P1.11 severity discipline on the ticketing path too: a single
-	// uncorroborated evidence stream (one modality class, one observer) never
-	// carries CRIT into the ticket policy for an unconfirmed verdict — the same
-	// generic cap the report's incident-severity model applies.
-	if peak == ticketSevRank["crit"] && f.Verdict != "confirmed" && len(lanes) <= 1 && len(observers) <= 1 {
-		peak = ticketSevRank["high"]
-	}
-	for sev, r := range ticketSevRank {
-		if r == peak {
-			f.PeakSeverity = sev
-		}
-	}
+	// The report's own incident severity (owner decision 2026-12-23): one
+	// severity in the report, the ticket and the page.
+	f.PeakSeverity = caseSeverityOf(meta, sigRows, f.Verdict)
 	f.ProbeOnly = probes > 0 && others == 0
 	f.LowAuthorityProbe = f.ProbeOnly && !authority
 

@@ -40,7 +40,9 @@ import (
 	"time"
 
 	"netops/backend/internal/casepriority"
+	"netops/backend/internal/prioritypolicy"
 	"netops/backend/internal/prioritystore"
+	"netops/backend/internal/rca"
 )
 
 // Subject is one open case or incident to assess.
@@ -62,10 +64,17 @@ type Lister interface {
 	Open(ctx context.Context) (subjects []Subject, truncated bool, err error)
 }
 
-// Gatherer returns the faults of one subject, read in the subject's own tenant
+// Facts are what one subject's evidence says: its faults, and the impact the RCA
+// report states for it. The zero Impact means it was not measured.
+type Facts struct {
+	Faults []casepriority.Fault
+	Impact rca.ImpactStates
+}
+
+// Gatherer returns the facts of one subject, read in the subject's own tenant
 // scope. An error means the facts are unknown, and nothing is written.
 type Gatherer interface {
-	Faults(ctx context.Context, s Subject) ([]casepriority.Fault, error)
+	Facts(ctx context.Context, s Subject) (Facts, error)
 }
 
 // Store is the part of the priority store the evaluator uses.
@@ -168,6 +177,7 @@ type state struct {
 	history []observation // within Window, oldest first
 	// written is what the store holds, as far as this process knows.
 	writtenLevel casepriority.Level
+	business     prioritypolicy.Decision
 	writtenHash  string
 	writtenAt    time.Time
 	known        bool // written* came from the store or a write
@@ -190,6 +200,8 @@ type Evaluator struct {
 	lastDur     time.Duration
 	lastListed  map[string]int // by subject kind
 	levels      map[casepriority.Level]int
+	business    map[casepriority.Level]int
+	held        map[prioritypolicy.Basis]int
 	skipped     map[string]uint64
 	writes      map[string]uint64
 	unknowns    map[casepriority.Question]uint64
@@ -352,7 +364,7 @@ func (e *Evaluator) adopt(tenant string, rows []prioritystore.Row) {
 		if st.known {
 			continue
 		}
-		st.writtenLevel, st.writtenHash, st.writtenAt, st.known = r.Auto.Level, hashResult(r.Auto.Result), r.Auto.ComputedAt, true
+		st.writtenLevel, st.business, st.writtenHash, st.writtenAt, st.known = r.Auto.Level, r.Auto.Business, hashResult(r.Auto.Result, r.Auto.Business), r.Auto.ComputedAt, true
 		// A stored level from inside the window still damps a fall.
 		if now.Sub(r.Auto.ComputedAt) < e.cfg.Window {
 			st.history = append([]observation{{at: r.Auto.ComputedAt, res: r.Auto.Result}}, st.history...)
@@ -361,13 +373,13 @@ func (e *Evaluator) adopt(tenant string, rows []prioritystore.Row) {
 }
 
 func (e *Evaluator) assess(ctx context.Context, s Subject, rep *Report) {
-	faults, err := e.gatherer.Faults(ctx, s)
+	facts, err := e.gatherer.Facts(ctx, s)
 	if err != nil {
 		rep.Skipped[SkipGatherFailed]++
 		return
 	}
 	now := e.cfg.Now()
-	res := casepriority.Assess(faults)
+	res := casepriority.Assess(facts.Faults)
 	rep.Assessed++
 
 	e.mu.Lock()
@@ -379,7 +391,9 @@ func (e *Evaluator) assess(ctx context.Context, s Subject, rep *Report) {
 	st.seen = now
 	st.history = append(prune(st.history, now, e.cfg.Window), observation{at: now, res: res})
 	keep := damped(st.history)
-	h := hashResult(keep)
+	// The policy reads the damped level, so both levels rise and fall together.
+	business := prioritypolicy.Decide(keep, facts.Impact)
+	h := hashResult(keep, business)
 	outcome := WriteNone
 	switch {
 	case !st.known || keep.Level != st.writtenLevel:
@@ -398,12 +412,12 @@ func (e *Evaluator) assess(ctx context.Context, s Subject, rep *Report) {
 		rep.Written[WriteNone]++
 		return
 	}
-	if _, _, err := e.store.Record(ctx, s.Tenant, s.Ref, prioritystore.FromResult(keep, e.cfg.RulesRev, now)); err != nil {
+	if _, _, err := e.store.Record(ctx, s.Tenant, s.Ref, prioritystore.FromResult(keep, business, e.cfg.RulesRev, now)); err != nil {
 		rep.Skipped[SkipWriteFailed]++
 		return
 	}
 	e.mu.Lock()
-	st.writtenLevel, st.writtenHash, st.writtenAt, st.known = keep.Level, h, now, true
+	st.writtenLevel, st.business, st.writtenHash, st.writtenAt, st.known = keep.Level, business, h, now, true
 	e.mu.Unlock()
 	rep.Written[outcome]++
 }
@@ -425,7 +439,8 @@ func (e *Evaluator) finish(listed []Subject, rep Report) {
 	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	levels := map[casepriority.Level]int{}
+	levels, business := map[casepriority.Level]int{}, map[casepriority.Level]int{}
+	held := map[prioritypolicy.Basis]int{}
 	for k, st := range e.subjects {
 		if !open[k] && now.Sub(st.seen) >= e.cfg.Window {
 			delete(e.subjects, k)
@@ -433,9 +448,15 @@ func (e *Evaluator) finish(listed []Subject, rep Report) {
 		}
 		if open[k] && st.known {
 			levels[st.writtenLevel]++
+			if st.business.Rev != "" {
+				business[st.business.Level]++
+			}
+			if st.business.Held {
+				held[st.business.Basis]++
+			}
 		}
 	}
-	e.levels, e.lastListed = levels, kinds
+	e.levels, e.business, e.held, e.lastListed = levels, business, held, kinds
 	for r, n := range rep.Skipped {
 		e.skipped[r] += uint64(n)
 	}
@@ -477,9 +498,12 @@ func urgency(l casepriority.Level) int {
 	return 5 - int(l)
 }
 
-// hashResult fingerprints what a person reads: the level and the reasoning.
-func hashResult(r casepriority.Result) string {
-	b, err := json.Marshal(r)
+// hashResult fingerprints what a person reads: both levels and the reasoning.
+func hashResult(r casepriority.Result, d prioritypolicy.Decision) string {
+	b, err := json.Marshal(struct {
+		R casepriority.Result
+		D prioritypolicy.Decision
+	}{r, d})
 	if err != nil {
 		return ""
 	}
@@ -520,6 +544,22 @@ func (e *Evaluator) WriteMetrics(w io.Writer) error {
 			label = "none"
 		}
 		p("netops_case_priority_eval_level{level=%q} %d\n", label, e.levels[l])
+	}
+	p("# HELP netops_case_priority_eval_business_level Open subjects by recorded business priority (shadow: no surface reads it yet).\n")
+	p("# TYPE netops_case_priority_eval_business_level gauge\n")
+	for _, l := range []casepriority.Level{casepriority.P1, casepriority.P2, casepriority.P3, casepriority.P4, casepriority.NotAssessed} {
+		label := l.String()
+		if l == casepriority.NotAssessed {
+			label = "none"
+		}
+		p("netops_case_priority_eval_business_level{level=%q} %d\n", label, e.business[l])
+	}
+	p("# HELP netops_case_priority_eval_held Open subjects whose technical level is P1 and whose business priority is not, by what is known about impact.\n")
+	p("# TYPE netops_case_priority_eval_held gauge\n")
+	for _, b := range prioritypolicy.Bases() {
+		if !b.Measured() {
+			p("netops_case_priority_eval_held{impact_basis=%q} %d\n", string(b), e.held[b])
+		}
 	}
 	p("# HELP netops_case_priority_eval_skipped_total Subjects not assessed or not written, by reason.\n")
 	p("# TYPE netops_case_priority_eval_skipped_total counter\n")

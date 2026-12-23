@@ -31,6 +31,7 @@ import (
 
 	"netops/backend/internal/casepriority"
 	"netops/backend/internal/platformdb"
+	"netops/backend/internal/prioritypolicy"
 )
 
 func provisionAppRole(ctx context.Context, t *testing.T, adminDSN string) string {
@@ -248,5 +249,50 @@ func TestPriorityRollbackPG(t *testing.T) {
 	}
 	if tables != 0 || rows != 0 {
 		t.Fatalf("after down: %d tables, %d migration rows; want 0, 0", tables, rows)
+	}
+}
+
+// 0093 goes away on its own and leaves the technical level and the person's
+// choice; the migrator can then apply it again.
+func TestPriorityPolicyRollbackPG(t *testing.T) {
+	dsn, s := pgFixture(t)
+	ctx := context.Background()
+	sub := Subject{Kind: KindCase, ID: "0b5c2a4e-6d0f-4c35-9b1a-2f7d8e9a1c01"}
+	r, _, err := s.Record(ctx, "acme", sub, auto(casepriority.P1, "both links down", t0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Set(ctx, "acme", sub, choice(casepriority.P3, "ana", t0), r.Revision); err != nil {
+		t.Fatal(err)
+	}
+	down, err := os.ReadFile("../platformdb/migrations/rollback/0093_priority_policy.down.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn := pgConn(t, dsn)
+	if _, err := conn.Exec(ctx, `SELECT set_config('app.tenant_id', '*', false)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.Exec(ctx, string(down)); err != nil {
+		t.Fatalf("down: %v", err)
+	}
+	var auto, set, cols, applied int
+	if err := conn.QueryRow(ctx, `SELECT auto_level, set_level,
+		(SELECT count(*) FROM information_schema.columns WHERE table_name = 'case_priorities' AND column_name IN ('business_level','impact_basis','policy_reason','policy_rev')),
+		(SELECT count(*) FROM schema_migrations WHERE version = '0093_priority_policy.sql')
+		FROM case_priorities`).Scan(&auto, &set, &cols, &applied); err != nil {
+		t.Fatal(err)
+	}
+	if auto != 1 || set != 3 || cols != 0 || applied != 0 {
+		t.Fatalf("after down: auto %d set %d, %d columns, %d migration rows; want 1, 3, 0, 0", auto, set, cols, applied)
+	}
+	up, err := platformdb.NewPGStore(ctx, dsn)
+	if err != nil {
+		t.Fatalf("applying 0093 again: %v", err)
+	}
+	defer up.DB().Close()
+	got, ok, err := NewPGStore(up.DB()).Get(ctx, "acme", false, sub)
+	if err != nil || !ok || got.Auto.Business != (prioritypolicy.Decision{}) {
+		t.Fatalf("after re-applying: %+v ok=%v err=%v", got.Auto.Business, ok, err)
 	}
 }

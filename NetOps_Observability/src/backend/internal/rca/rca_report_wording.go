@@ -1133,7 +1133,7 @@ func rcaImpactClause(impact string) string {
 // inputs — environment, current end-to-end impact, corroboration, analysis
 // maturity and recovery/residual state — never the circular "peak of the
 // attached evidence". Generic across issue families.
-func rcaSeverityIncidentBasis(sevIncident string, validation bool, impactSyn, impactRU, analysis string, observers, anomLanes int, ra RecoveryAssessment) string {
+func rcaSeverityIncidentBasis(sevIncident string, validation bool, impactSyn, impactRU, analysis string, observers, anomLanes int, outage bool, ra RecoveryAssessment) string {
 	if validation {
 		return "Validation scenario — production severity not applicable; simulated severity reflects the injected condition only."
 	}
@@ -1158,6 +1158,8 @@ func rcaSeverityIncidentBasis(sevIncident string, validation bool, impactSyn, im
 	}
 	if anomLanes >= 2 && observers >= 2 {
 		parts = append(parts, fmt.Sprintf("corroborated across %d evidence classes and %d observers", anomLanes, observers))
+	} else if outage {
+		parts = append(parts, "errors measured in real traffic, so severity is not capped although one evidence source saw this")
 	} else {
 		parts = append(parts, "single uncorroborated evidence stream (severity capped)")
 	}
