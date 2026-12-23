@@ -350,7 +350,7 @@ const (
 )
 
 // Both Iris list reads select fault_claim and carry it, read fail closed:
-// positive, negative (recorded ''), contradictory (recorded confirmed under a
+// positive, negative (recorded ”), contradictory (recorded confirmed under a
 // suspected tier) and missing (an older row without the column).
 func TestAIListProblemsCarryFault(t *testing.T) {
 	_, sqls := faultListCH(t,
