@@ -199,6 +199,15 @@ func (s *server) handleCorrelations(w http.ResponseWriter, r *http.Request) {
 		}
 		latestConds = append(latestConds, "verdict_tier = '"+tier+"'")
 	}
+	// RCA claims C4-3: filter by the Fault claim each row states.
+	if f := strings.TrimSpace(r.URL.Query().Get("fault")); f != "" {
+		cond, ok := corrFaultFilter(f)
+		if !ok {
+			writeError(w, http.StatusBadRequest, errors.New("invalid fault: want observed, suspected or confirmed"))
+			return
+		}
+		latestConds = append(latestConds, cond)
+	}
 	// Operator-visibility (Global half): a restricted tenant's cases are dropped
 	// at the source, in the pick, so they cannot reach the page through any of
 	// the joins below either.
@@ -235,7 +244,49 @@ func (s *server) handleCorrelations(w http.ResponseWriter, r *http.Request) {
 			next = encodeFeedCursor(ms, cid)
 		}
 	}
+	stateCorrelationFaults(rows)
 	writeJSON(w, http.StatusOK, map[string]any{"data": rows, "next_cursor": next})
+}
+
+// stateCorrelationFaults replaces each list row's recorded `fault_claim` with
+// `fault`, the Fault claim the row may STATE (RCA claims C4-3, governance
+// policies 2 + 4): rca.FaultFromProjection over the tier and the engine's
+// recorded claim, fail-closed (a row written before C4 never reads as a
+// confirmed fault). The raw column is not served: `fault` is the only claim a
+// client may word, so the list and the report cannot disagree by a client
+// re-deriving it from the tier.
+func stateCorrelationFaults(rows []map[string]any) {
+	for _, row := range rows {
+		row["fault"] = rca.FaultFromProjection(asString(row["verdict_tier"]), asString(row["fault_claim"]))
+		delete(row, "fault_claim")
+	}
+}
+
+// corrFaultExpr is rca.FaultFromProjection in ClickHouse SQL, branch for
+// branch (same trimming and case folding), over the corr_current columns. The
+// counts and the list's ?fault= filter use it so a count, a filter and a row's
+// `fault` cannot disagree. TestCorrFaultExprMatchesTheReaderInClickHouse
+// (integration) evaluates it for every (tier, recorded) pair against the Go
+// reader.
+const corrFaultExpr = `multiIf(` +
+	`lower(trimBoth(fault_claim)) = 'confirmed', if(lower(trimBoth(verdict_tier)) = 'confirmed', 'confirmed', 'suspected'), ` +
+	`lower(trimBoth(fault_claim)) = 'suspected', 'suspected', ` +
+	`lower(trimBoth(fault_claim)) = 'observed', 'observed', ` +
+	`lower(trimBoth(verdict_tier)) IN ('confirmed', 'suspected'), 'suspected', ` +
+	`'observed')`
+
+// corrConfirmedFaultCond counts confirmed FAULTS. A row with no recorded claim
+// (the empty default before C4) is never one, matching the fail-closed reader.
+const corrConfirmedFaultCond = corrFaultExpr + ` = 'confirmed'`
+
+// corrFaultFilter maps a ?fault= value to its condition; only the closed
+// vocabulary is accepted, so nothing from the request reaches the SQL text.
+func corrFaultFilter(v string) (string, bool) {
+	switch v {
+	case rca.FaultObserved, rca.FaultSuspected, rca.FaultConfirmed:
+		return corrFaultExpr + " = '" + v + "'", true
+	}
+	return "", false
 }
 
 // correlationsListSQL builds the Command Center correlation list query. Pure so
@@ -289,7 +340,8 @@ SELECT toString(c.correlation_id)  AS correlation_id,
        c.owner                      AS owner,
        c.debug_excluded > 0         AS debug_excluded,
        c.low_authority > 0          AS low_authority,
-       c.chaos_fixture              AS chaos_fixture
+       c.chaos_fixture              AS chaos_fixture,
+       c.fault_claim                AS fault_claim
   FROM netops.corr_current AS c FINAL
   LEFT JOIN (
        SELECT correlation_id, version, count() AS edge_count,
@@ -342,9 +394,11 @@ SELECT countIf(state='open')                                          AS open,
        countIf(state='open' AND verdict_tier='confirmed')             AS open_confirmed,
        countIf(state='open' AND verdict_tier='suspected')             AS open_suspected,
        countIf(state='open' AND verdict_tier='undetermined')          AS open_undetermined,
+       countIf(state='open' AND ` + corrConfirmedFaultCond + `)           AS open_confirmed_fault,
        countIf(state='open' AND top_confidence >= 0.5)                AS open_actionable,
        countIf(created_at >= now() - INTERVAL ` + win + ` SECOND)                              AS total_window,
        countIf(created_at >= now() - INTERVAL ` + win + ` SECOND AND verdict_tier='confirmed') AS confirmed_window,
+       countIf(created_at >= now() - INTERVAL ` + win + ` SECOND AND ` + corrConfirmedFaultCond + `) AS confirmed_fault_window,
        uniqExactIf(top_hypothesis, top_hypothesis != 'undetermined'
                    AND created_at >= now() - INTERVAL ` + win + ` SECOND)                       AS signatures_seen
   FROM netops.corr_current FINAL
@@ -381,15 +435,20 @@ SELECT countIf(state='open')                                          AS open,
 		return (n / d) * 100
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"open":               open,
-		"open_confirmed":     num("open_confirmed"),
-		"open_suspected":     num("open_suspected"),
-		"open_undetermined":  num("open_undetermined"),
-		"actionable_pct":     pct(num("open_actionable"), open),
-		"confirmed_7d_pct":   pct(num("confirmed_window"), totalWin),
-		"total_window":       totalWin,
-		"signatures_matched": num("signatures_seen"),
-		"window_days":        int(since.Hours() / 24),
+		"open":              open,
+		"open_confirmed":    num("open_confirmed"),
+		"open_suspected":    num("open_suspected"),
+		"open_undetermined": num("open_undetermined"),
+		// RCA claims C4-3: the tier counts above stay the engine's record (a
+		// confirmed TIER); these count confirmed FAULTS (tier AND recorded
+		// claim), which is what a "Confirmed faults" label may show.
+		"open_confirmed_fault":   num("open_confirmed_fault"),
+		"confirmed_fault_7d_pct": pct(num("confirmed_fault_window"), totalWin),
+		"actionable_pct":         pct(num("open_actionable"), open),
+		"confirmed_7d_pct":       pct(num("confirmed_window"), totalWin),
+		"total_window":           totalWin,
+		"signatures_matched":     num("signatures_seen"),
+		"window_days":            int(since.Hours() / 24),
 	})
 }
 
@@ -409,6 +468,7 @@ SELECT countIf(state != 'merged')                                     AS total,
        countIf(verdict_tier = 'confirmed' AND state != 'merged')      AS confirmed,
        countIf(verdict_tier = 'suspected' AND state != 'merged')      AS suspected,
        countIf(verdict_tier = 'undetermined' AND state != 'merged')   AS undetermined,
+       countIf(` + corrConfirmedFaultCond + ` AND state != 'merged') AS confirmed_fault,
        countIf(state = 'open')                                        AS open,
        countIf(state NOT IN ('open', 'merged'))                       AS closed,
        countIf(state = 'merged')                                      AS merged
@@ -467,14 +527,17 @@ func (s *server) handleCorrelationsSummary(w http.ResponseWriter, r *http.Reques
 		return 0
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"total":          num("total"),
-		"confirmed":      num("confirmed"),
-		"suspected":      num("suspected"),
-		"undetermined":   num("undetermined"),
-		"open":           num("open"),
-		"closed":         num("closed"),
-		"merged":         num("merged"),
-		"window_seconds": int(since.Seconds()),
+		"total":        num("total"),
+		"confirmed":    num("confirmed"),
+		"suspected":    num("suspected"),
+		"undetermined": num("undetermined"),
+		// RCA claims C4-3: confirmed FAULTS (tier AND recorded claim), beside
+		// the tier count above.
+		"confirmed_fault": num("confirmed_fault"),
+		"open":            num("open"),
+		"closed":          num("closed"),
+		"merged":          num("merged"),
+		"window_seconds":  int(since.Seconds()),
 	})
 }
 

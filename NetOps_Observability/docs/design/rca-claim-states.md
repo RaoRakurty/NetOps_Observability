@@ -165,8 +165,14 @@ engine records the claim beside the tier:
     blob size cap shortened the stored ranking, the row states the claim of
     the stored blob, and a touch of that version never states more. No
     version, hash or replay pin moves.
-  - **C4-3:** `/api/correlations` returns `fault`; stats and summary add
-    confirmed-fault counts beside the tier counts; the §3a list test.
+  - **C4-3 (2026-12-22):** `/api/correlations` returns `fault` (the
+    recorded claim read fail-closed by `FaultFromProjection`; the raw column
+    is not served) and accepts `?fault=`; stats add `open_confirmed_fault`
+    and `confirmed_fault_7d_pct`, summary adds `confirmed_fault`, beside the
+    tier counts, which keep their meaning. Counts and the filter use one SQL
+    expression, `corrFaultExpr`, proved equal to the Go reader for every
+    (tier, recorded) pair in a real ClickHouse. §3a test:
+    `correlations_fault_claim_test.go`.
   - **C4-4:** Iris words verdicts from the claims (prompt, tools, gates,
     ChatOps); `noclabel`'s tier phrases are removed.
   - **C4-5:** the dashboards say "Confirmed faults".
