@@ -228,8 +228,27 @@ engine records the claim beside the tier:
       `rca_claims_phrase_guard_test.go` fails on any string literal holding
       "Confirmed cause"/"Likely cause" outside `rca_claims.go`, and on any
       `x.Confidence * 100` in the backend.
-    - **4c:** list surfaces (active problems, window summaries, hypothesis
-      trace, explain articles).
+    - **4c-1 (2026-12-23):** the Iris list surfaces. `ai.Problem.Fault` is the
+      Fault claim a list row recorded (`fault_claim`, now selected by the
+      active-problems and time-window reads) read by
+      `rca.FaultFromProjection`. `Problem.FaultState` words every case:
+      readable claims decide, else the recorded fault under the tier's
+      ceiling, else the tier's floor (a confirmed or suspected tier is a
+      SUSPECTED fault). `FaultLabel` uses the dashboards' words ("Confirmed
+      fault", "Suspected", "Not confirmed"). `MaturitySentence` takes the
+      case, the counts gain `confirmed_fault_count`, `suspected_fault_count`
+      and `observed_fault_count` beside the tier counts (which still rank and
+      select the queue), and the shift handover, time-window, quick-summary
+      and focus texts count confirmed faults. "What is the top incident"
+      re-reads the leader as a single case, so its claims decide the wording.
+      The hypothesis engine note names the fault, never the tier. Tests:
+      `ai/case_fault_test.go`, `ai_case_claims_test.go` (parity with
+      `FaultFromProjection`), `irishypo/hypothesis_test.go`, and
+      `ai_list_fault_integration_test.go`, which runs both list reads against
+      a real ClickHouse in CI (the root package's `…InClickHouse` tests now
+      run there).
+    - **4c-2 (open):** the same words in the Iris panel (counts, status badge,
+      hypothesis and investigation traces).
   - **C4-5 (2026-12-22):** the dashboards word each case from its Fault
     claim (`faultOf` in `rcaPhrases.ts`, the client tail of
     `FaultFromProjection`): Command Center ("Confirmed fault" state, KPI
