@@ -1853,6 +1853,7 @@ func BuildReport(in ReportInput) Report {
 		FlowAnomalies:   max(laneAnomalous["passive_flow"], impactRealUserIndicator),
 		RealUserSignals: impactRealUser,
 		ImpactRU:        impactRU, Validation: validation,
+		WirelessClients: DecodeCaseCounts(meta),
 	})
 	// ---- Phase 2 postmortem rendering blocks (spec §1/§4/§5) --------------------
 	// Causal chain: numbered primary sequence + branches, epistemic state per

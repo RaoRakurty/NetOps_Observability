@@ -595,7 +595,7 @@ export const EXAMPLE_CASE: RcaCase = {
   rcaId: "RCA-20260616-0427",
   aside: [
     { k: "Root cause object", v: "wan-r2 ↔ 192.168.100.5" }, { k: "Likely owner", v: "NetOps / Carrier" },
-    { k: "Affected", v: "1 site · 1 device · 1 peer · Checkout API · ~184 active sessions" },
+    { k: "Affected", v: "1 site · 1 device · 1 peer · Checkout API" },
     { k: "MTTD", v: "28s" }, { k: "Suggested ticket", v: "Open P2" },
   ],
   summary: "A BGP state change was observed on wan-r2 with peer 192.168.100.5. Within the same evidence window, SD-WAN tunnel loss increased, active probes failed from the Dallas branch, traffic retransmits spiked, and Checkout API errors increased for the same branch users.",
@@ -608,7 +608,9 @@ export const EXAMPLE_CASE: RcaCase = {
     { k: "Impact", v: "Confirmed customer impact", tone: "red" }, { k: "Affected site", v: "Dallas Branch" },
     { k: "Affected device", v: "wan-r2", mono: true }, { k: "Affected peer", v: "192.168.100.5", mono: true },
     { k: "SD-WAN path", v: "DIA-primary → AWS TGW" }, { k: "Application", v: "Checkout API" },
-    { k: "Users affected", v: "~184 active sessions" }, { k: "Scope status", v: "Limited to Dallas egress path" },
+    // Governance policy 6 (owner 2026-12-20): devices ≠ clients ≠ sessions ≠ users — even the
+    // synthetic example never states a user count without an identity mapping.
+    { k: "Users affected", v: "Not measured — no identity mapping" }, { k: "Scope status", v: "Limited to Dallas egress path" },
   ],
   evidence: [
     { variant: "main", dot: "orange", title: "Routing / BGP", pill: { tone: "orange", text: "Main evidence" }, desc: "BGP state, route updates, peer adjacency", finding: "Neighbor 192.168.100.5 changed state on wan-r2.", foot: "1 event used · no conflicting peer record yet" },
@@ -696,7 +698,7 @@ export const EXAMPLE_CASE: RcaCase = {
     model: {
       rca_id: "RCA-20260616-0427", verdict: { status: "confirmed", confidence: "high", state: "recovering", priority: "P2" },
       root_cause: { type: "routing_adjacency", device: "wan-r2", peer: "192.168.100.5", event: "BGP Established → Idle → Established" },
-      blast_radius: { site: "Dallas Branch", application: "Checkout API", users_affected: 184 },
+      blast_radius: { site: "Dallas Branch", application: "Checkout API" },
     },
   },
   whatBroke: "Routing adjacency change on wan-r2 · site Dallas Branch",
