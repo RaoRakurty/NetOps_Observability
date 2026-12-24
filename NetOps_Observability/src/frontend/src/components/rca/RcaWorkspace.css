@@ -568,10 +568,13 @@
    the sheet as a normal section. Tokens only. */
 .rca-ws.rw-docked { display: grid; grid-template-columns: minmax(0, 1fr) minmax(340px, 400px); gap: 18px; align-items: start; }
 .rca-ws .rw-main { min-width: 0; }
-.rca-ws .rw-dock { position: sticky; top: 12px; margin-top: 12px; max-height: calc(100vh - 24px); display: flex; min-height: 0; }
+.rca-ws .rw-dock[hidden] { display: none; }
+.rca-ws .rw-iris { display: inline-grid; place-items: center; min-width: 36px; padding: 7px 8px; color: var(--rw-accent); }
+.rca-ws .rw-iris.on { background: var(--rw-accent); color: var(--rw-on-fill); border-color: var(--rw-accent); }
+.rca-ws .rw-dock:not([hidden]) { position: sticky; top: 12px; margin-top: 12px; max-height: calc(100vh - 24px); display: flex; min-height: 0; }
 @media (max-width: 1280px) {
   .rca-ws.rw-docked { display: block; }
-  .rca-ws .rw-dock { position: static; max-height: none; margin-top: 18px; }
+  .rca-ws .rw-dock:not([hidden]) { position: static; max-height: none; margin-top: 18px; }
   .rca-ws .rw-dock .ric-log { max-height: 520px; }
 }
 
