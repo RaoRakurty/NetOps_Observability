@@ -57,9 +57,6 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### Security
 
-- **RCA:** the topology page now words a case from the same evidence as the report. Before, it left
-  out recoveries after the case window and the measured path, so it could name another fault. An
-  event the engine did not relate to the fault can no longer become the headline.
 - **Sensitive data handling works in the pipeline, not only in the preview** (2026-12-14). A corpus of
   106 events (personal, financial, health, secrets, look-alikes, every lane and action) now runs
   through both the preview and the shipped Vector image and must give the same answer. Probes of the
@@ -170,6 +167,9 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### 2026-12
 
+- **The topology page now words a case from the same evidence as the report.** Before, it left
+  out recoveries after the case window and the measured path, so it could name another fault. An
+  event the engine did not relate to the fault can no longer become the headline.
 - **Every signature's text was rewritten for the engineer who acts on it** (153 signatures, enabled and disabled). A step names the object, the state to read and what each result means; the first step never changes the network; no sentence says evidence was seen when the signature only expects it. 64 of the 418 old steps could never appear in a report, among them all three OSPF steps. The catalogue version moves to `cat-054cedbf9397`; matching and verdict rules do not move (`test_signature_wording.py`, `old_wording.py`). Audit: `docs/design/signature-wording-audit.md`.
 - **Five signatures that could never match now can**: routing instability, DNS impairment, tunnel MTU, SD-WAN tunnel degraded and Wi-Fi channel congestion. New events are derived from telemetry already collected: repeated BGP or tunnel loss (`bgp_peer_flap`, `tunnel_flap`), a link held above 90 % (`if_util_high`), a slow name lookup (`dns_latency_high`) and a busy Wi-Fi channel (`wireless_channel_util_high`). All five stop at "suspected". `CORR_DERIVED_EVENTS=0` turns off the flap and link-load events. `signature_readiness.py` prints, per signature, what is still missing.
 - **The event inventory is checked against the code that emits events** (`test_emitted_kinds_drift.py`). Eleven events that were already emitted were listed as uncollected.
