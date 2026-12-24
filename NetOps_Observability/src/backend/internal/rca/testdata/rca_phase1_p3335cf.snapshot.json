@@ -289,7 +289,7 @@
     "severity_incident_basis": "WARN — synthetic check failures; only one source saw this, so the severity is capped.",
     "monitoring": "not_started",
     "confidence": "Low",
-    "confidence_basis": "one kind of evidence from one source; none of them can confirm the fault"
+    "confidence_basis": "one kind of evidence from one source; it cannot confirm the fault by itself"
   },
   "claims": {
     "version": "claims/1",

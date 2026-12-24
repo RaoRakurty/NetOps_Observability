@@ -176,10 +176,10 @@ func TestTicketsSayWhatTheReportSays(t *testing.T) {
 	crosses := []map[string]any{{"from_node": "device:wan-r2:192.0.2.5:bgp_adjacency_change", "to_node": "path:prober-dal->10.60.10.10:probe_loss", "grounding_kind": "topo", "grounding_ref": "path:obs-1"}}
 	const egress = "sig.ent.middle-mile.dia-egress-corroborated"
 	cases := map[string]rca.ReportInput{
-		"1 BGP session down on the path of a failed check": {Meta: meta("confirmed", egress, []string{"wan-r2", "prober-dal"}, `{"devices":["wan-r2"]}`), Signals: []map[string]any{bgp, probe}, Edges: crosses},
+		"1 BGP session down on the path of a failed check":    {Meta: meta("confirmed", egress, []string{"wan-r2", "prober-dal"}, `{"devices":["wan-r2"]}`), Signals: []map[string]any{bgp, probe}, Edges: crosses},
 		"4 stored as confirmed, but nothing connects the two": {Meta: meta("confirmed", egress, []string{"wan-r2", "prober-dal"}, `{"devices":["wan-r2"]}`), Signals: []map[string]any{bgp, probe}},
-		"2 the same session, recovered later":              {Meta: meta("suspected", egress, nil, `{"devices":["wan-r2"]}`), Signals: []map[string]any{bgp}, LaterRecoveries: []map[string]any{clear}},
-		"3 one failed check, nothing else seen":            {Meta: meta("suspected", "", nil, `{"paths":["prober-dal->10.60.10.10"]}`), Signals: []map[string]any{probe}},
+		"2 the same session, recovered later":                 {Meta: meta("suspected", egress, nil, `{"devices":["wan-r2"]}`), Signals: []map[string]any{bgp}, LaterRecoveries: []map[string]any{clear}},
+		"3 one failed check, nothing else seen":               {Meta: meta("suspected", "", nil, `{"paths":["prober-dal->10.60.10.10"]}`), Signals: []map[string]any{probe}},
 	}
 	now := time.Date(2026, 7, 12, 19, 0, 0, 0, time.UTC)
 	got := map[string]ticketing.Payload{}

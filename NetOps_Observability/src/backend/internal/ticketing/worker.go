@@ -597,7 +597,23 @@ func PayloadHash(p Payload) string {
 	}
 	b, _ := json.Marshal(p) // discard: marshalling an in-memory value cannot fail
 	sum := sha256.Sum256(b)
-	return hex.EncodeToString(sum[:])[:16]
+	return payloadHashFormat + hex.EncodeToString(sum[:])[:16]
+}
+
+// payloadHashFormat marks a hash of the case brief (2026-12-24). A stored hash without
+// it was made from the older text and cannot be compared with a new one.
+const payloadHashFormat = "b1-"
+
+// onlyRewritten reports that an open ticket differs from p in its wording alone: its
+// hash is of the older format, the case has had no new version since the ticket was
+// synced, its verdict is the one the ticket carries, and no recovery has to be told.
+// The ticket then keeps its text until the case itself changes. Without this, the
+// first sweep after an upgrade would notify every follower of every open ticket.
+func onlyRewritten(link *Link, facts CorrFacts, p Payload) bool {
+	return link.LastPayloadHash != "" && !strings.HasPrefix(link.LastPayloadHash, payloadHashFormat) &&
+		link.LastSyncedAt != nil && !facts.VersionAt.IsZero() && !facts.VersionAt.After(*link.LastSyncedAt) &&
+		strings.EqualFold(link.LastVerdict, p.Verdict) && p.Brief != nil &&
+		!strings.Contains(p.Brief.Key, "|recovered|") && !strings.Contains(p.Brief.Key, "|partial|")
 }
 
 func PayloadHashRaw(m map[string]any) string {

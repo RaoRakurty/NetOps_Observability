@@ -114,7 +114,7 @@ func CanonicalCorrTenant(t string) string { return owner.Of(t) }
 // SuppressionReason means the consistency gate HELD an action the policy would
 // otherwise have emitted; the caller must surface it (log), never drop it.
 type SweepAction struct {
-	Kind              string // "" | "create" | "update"
+	Kind              string // "" | "create" | "update" | "rebase" (store the new hash, send nothing)
 	Payload           Payload
 	SuppressionReason string // non-empty = consistency gate held the action
 }
@@ -153,6 +153,9 @@ func DecideSweepAction(facts CorrFacts, policy IncidentPolicy, link *Link, now t
 	if link != nil && link.Open() {
 		p := build()
 		if PayloadHash(p) != link.LastPayloadHash {
+			if onlyRewritten(link, facts, p) {
+				return SweepAction{Kind: "rebase", Payload: p}
+			}
 			if len(facts.ConsistencyIssues) > 0 {
 				return held()
 			}

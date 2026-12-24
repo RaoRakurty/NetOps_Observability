@@ -332,7 +332,7 @@
     <span class="k">Evidence missing</span><span class="v">Device health, Routing &amp; link events, Traffic flow</span>
     
   </div>
-  <div class="note">Confidence basis: one kind of evidence from one source; none of them can confirm the fault. Incident severity: WARN — synthetic check failures; only one source saw this, so the severity is capped. Highest severity in the evidence: synthetic http failure (3 high of 3 abnormal observations).</div>
+  <div class="note">Confidence basis: one kind of evidence from one source; it cannot confirm the fault by itself. Incident severity: WARN — synthetic check failures; only one source saw this, so the severity is capped. Highest severity in the evidence: synthetic http failure (3 high of 3 abnormal observations).</div>
 </section>
 
 <section>

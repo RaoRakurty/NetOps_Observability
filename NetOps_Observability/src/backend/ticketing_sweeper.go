@@ -59,8 +59,9 @@ type ticketSweeper struct {
 // is the object's OWNER (from the corr_objects row), the authority for every
 // downstream tenant-scoped write.
 type sweepCandidate struct {
-	id     string
-	tenant string
+	id        string
+	tenant    string
+	changedAt time.Time // when the engine wrote the case's current version
 }
 
 func newTicketSweeper(srv *server, store ticketing.Store) *ticketSweeper {
@@ -243,7 +244,8 @@ func (sw *ticketSweeper) tick(ctx context.Context, now time.Time) (int, error) {
 func (sw *ticketSweeper) candidates(ctx context.Context) ([]sweepCandidate, error) {
 	sql := `
 SELECT toString(correlation_id) AS correlation_id,
-       tenant_id                AS tenant_id
+       tenant_id                AS tenant_id,
+       created_at               AS changed_at
   FROM netops.corr_current FINAL
  WHERE window_start >= now() - INTERVAL ` + intToString(int(sw.since.Seconds())) + ` SECOND
    AND verdict_tier IN ('suspected','confirmed')
@@ -262,7 +264,7 @@ SELECT toString(correlation_id) AS correlation_id,
 		if !isUUIDToken(id) {
 			continue
 		}
-		out = append(out, sweepCandidate{id: id, tenant: canonicalCorrTenant(asString(row["tenant_id"]))})
+		out = append(out, sweepCandidate{id: id, tenant: canonicalCorrTenant(asString(row["tenant_id"])), changedAt: rca.ParseCorrTime(row["changed_at"])})
 	}
 	return out, nil
 }
@@ -301,6 +303,7 @@ func (sw *ticketSweeper) evaluate(ctx context.Context, c sweepCandidate, now tim
 	rca.MergeTimelineEvidence(sigRows, evRows, edgeRows, trigger)
 	view := rca.BuildPathView(c.id, meta, sigRows, edgeRows)
 	facts := buildCorrTicketFacts(meta, sigRows, view)
+	facts.VersionAt = c.changedAt
 
 	// #103: every destination system evaluates ITS OWN policy independently —
 	// a ServiceNow ticket and a PagerDuty page for the same RCA object are
@@ -358,6 +361,15 @@ func (sw *ticketSweeper) evaluate(ctx context.Context, c sweepCandidate, now tim
 				continue
 			}
 			acted = true
+		case "rebase":
+			lp.LastPayloadHash = ticketing.PayloadHash(act.Payload)
+			if err := sw.store.PutLink(ctx, *lp); err != nil {
+				logWarn("ticketing", "sweep could not store the new ticket text hash; it is tried again on the next sweep",
+					map[string]any{"corr_object_id": c.id, "system": system, "error": err.Error()})
+				continue
+			}
+			logInfo("ticketing", "ticket kept as it is: only its wording changed with this release",
+				map[string]any{"corr_object_id": c.id, "system": system})
 		case "update":
 			if _, err := ticketing.EnqueueUpdate(ctx, sw.store, c.tenant, system, act.Payload); err != nil {
 				logWarn("ticketing", "sweep enqueue update failed",
@@ -375,7 +387,7 @@ func (sw *ticketSweeper) evaluate(ctx context.Context, c sweepCandidate, now tim
 //
 // names (may be nil) rewrites device ids to hostnames in the ticket's operator
 // text. It runs before PayloadHash, so a device rename updates an open ticket
-// once — and the first sweep after this change updates each open ticket once.
+// once.
 func decideSweepAction(view func() rcaPathView, facts ticketing.CorrFacts, policy ticketing.IncidentPolicy, link *ticketing.Link, baseURL string, now time.Time, names *devname.Replacer) ticketing.SweepAction {
 	return ticketing.DecideSweepAction(facts, policy, link, now, func() ticketing.Payload {
 		return buildTicketPayload(view(), facts, policy, baseURL).WithOperatorText(names.Text)

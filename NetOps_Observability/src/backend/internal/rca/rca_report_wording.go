@@ -639,10 +639,12 @@ func confidenceBasis(wording string, a EvidenceAccounting, kinds int) string {
 	case wording == "confirmed" && eligible >= 2:
 		return fmt.Sprintf("%d independent sources confirm the fault", eligible)
 	case wording == "confirmed":
-		return "two independent sources confirm the fault"
+		return fmt.Sprintf("the case is recorded as confirmed by two independent sources; the observations in this report show %d of them", eligible)
 	}
 	seen := fmt.Sprintf("%s from %s", kindsOfEvidence(max(kinds, 1)), strings.ToLower(CountNoun(sources, "source")))
 	switch {
+	case eligible == 0 && sources == 1:
+		return seen + "; it cannot confirm the fault by itself"
 	case eligible == 0:
 		return seen + "; none of them can confirm the fault"
 	case eligible == 1 && sources == 1:
