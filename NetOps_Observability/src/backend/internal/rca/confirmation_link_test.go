@@ -4,6 +4,8 @@
 package rca
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -76,6 +78,27 @@ func TestSettleConfirmation(t *testing.T) {
 			if !strings.Contains(string(doc), "do not confirm one fault") {
 				t.Errorf("%s: the report does not say why the fault is unconfirmed", c.name)
 			}
+		}
+	}
+}
+
+// The 3.15.0 reasons reach a reader as sentences, and match the engine's text.
+func TestThe315ReasonsAreSentences(t *testing.T) {
+	engine, err := os.ReadFile(filepath.Join("..", "..", "..", "correlation", "scoring.py"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ prefix, reason, want string }{
+		{strings.TrimSuffix(indicativeCap, ": "), indicativeCap + "cloud_flow_log", "is a count"},
+		{sameObjectCap, sameObjectCap + " (needs qos_drops|if_discards)", "used this port"},
+		{unrelatedRequirement, unrelatedRequirement, "nothing observed connects it"},
+	} {
+		if !strings.Contains(string(engine), `"`+c.prefix+`"`) {
+			t.Errorf("the engine no longer says %q", c.prefix)
+		}
+		got := FriendlyReasons([]string{c.reason})[0]
+		if !strings.Contains(got, c.want) || strings.Contains(got, "_") || strings.Contains(got, "capped") {
+			t.Errorf("%q reads %q", c.reason, got)
 		}
 	}
 }

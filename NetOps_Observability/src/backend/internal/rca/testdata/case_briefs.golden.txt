@@ -286,20 +286,20 @@ Ticket: Held by policy: the fault is suspected and its severity is below critica
   Known: It is not established whether negotiation, the peer or the internet path failed.
   Executive: An encrypted site connection went down.
   Executive: User-traffic measurements are unavailable, so customer impact remains unverified.
-  Executive: No recovery has been recorded. Next action: Network Operations should check whether the connection has recovered and whether an alternate path carried the traffic.
+  Executive: Whether it has recovered is unknown, because later records could not be read. Next action: Network Operations should check whether the connection has recovered and whether an alternate path carried the traffic.
 
 ## Security: Certificate expired
 Headline: The certificate of portal.example expired
-Finding: prober-lon reported this at 12 Jul 19:40 UTC. It is not established how many clients were refused.
-Current state: No recovery has been recorded since 12 Jul 19:40 UTC.
-Impact: Not measured: no check or user traffic covers this object.
+Finding: prober-lon failed the check at 12 Jul 19:40 UTC. It is not established how many clients were refused.
+Current state: Last failed check at 12 Jul 19:40 UTC. No subsequent result is available.
+Impact: Monitoring failed from one location. Customer impact has not been measured.
 Next: NOC: verify the certificate that portal.example presents: expiry date, name, chain, and serving node. Expired or wrong: renew or replace it with the service owner. Valid on some nodes only: update the nodes that serve the old one.
 Ticket: Held by policy: one check source is not enough.
   Seen: 2026-07-12 19:40:00 UTC, prober-lon: the certificate of portal.example expired; no recovery recorded.
   Known: Reported by prober-lon only. No independent source has confirmed a fault.
   Known: It is not established how many clients were refused.
   Executive: The security certificate of portal.example expired.
-  Executive: User-traffic measurements are unavailable, so customer impact remains unverified.
+  Executive: Monitoring failed from one location. User-traffic measurements are unavailable, so customer impact remains unverified.
   Executive: No recovery has been recorded. Next action: Network Operations should check whether clients can connect.
 
 ## Service provider: BGP neighbor recovered

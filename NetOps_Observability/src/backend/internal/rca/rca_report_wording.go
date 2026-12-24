@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"netops/backend/internal/noclabel"
 	"netops/backend/internal/ticketing"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -577,6 +578,81 @@ func rcaTopRequiredMissing(hb rcaHypBlob) bool {
 	return len(hb.Ranking.Hypotheses) > 0 && len(hb.Ranking.Hypotheses[0].Missing) > 0
 }
 
+// capHypothesisClaims keeps the ranked list within what the report may say: when
+// the fault is not confirmed, no row reads "confirmed".
+func capHypothesisClaims(hyps []rcaHypothesis, wording string) {
+	if wording == "confirmed" {
+		return
+	}
+	for i := range hyps {
+		if strings.EqualFold(hyps[i].Label, "confirmed") {
+			hyps[i].Label = "suspected"
+		}
+		if hyps[i].ObservationState == "confirmed" {
+			hyps[i].ObservationState = "observed"
+		}
+	}
+}
+
+// stateOnlySignatures are the signatures whose title only names a failure state,
+// with the first event that states it. When that event was observed, the title is
+// the observed failure itself ("IPsec tunnel down" from a tunnel reported down),
+// so it is never offered as the possible cause: why the tunnel is down stays open.
+// A signature that names a mechanism (a polarity mismatch, an exhausted pool) is
+// not listed, because it does explain a failure.
+var stateOnlySignatures = map[string]string{
+	"sig.ent.access.fhrp-failover":                          "fhrp_state_change",
+	"sig.ent.access.mac-flap":                               "mac_flap",
+	"sig.ent.access.ospf-adjacency-flap":                    "ospf_adjacency_change",
+	"sig.ent.access.ospf-adjacency-stuck":                   "ospf_adjacency_not_full",
+	"sig.ent.access.stp-topology-change":                    "stp_topology_change",
+	"sig.ent.app.lb-target-health-failure":                  "lb_target_unhealthy",
+	"sig.ent.campus.controller-device-unreachable":          "controller_device_unreachable",
+	"sig.ent.cloud.ipsec-tunnel-down":                       "ipsec_tunnel_status",
+	"sig.ent.fabric.isis-adjacency-flap":                    "isis_adjacency_change",
+	"sig.ent.fabric.isis-adjacency-stuck":                   "isis_adjacency_not_up",
+	"sig.ent.fabric.vtep-unreachable":                       "vtep_state_change",
+	"sig.ent.middle-mile.private-interconnect-bgp-down":     "bgp_adjacency_change",
+	"sig.ent.wan-edge.bgp-peer-flap":                        "bgp_adjacency_change",
+	"sig.ent.wan-edge.bgp-session-stuck":                    "bgp_session_not_established",
+	"sig.ent.wan-edge.routing-instability":                  "bgp_path_change",
+	"sig.ent.wan-edge.sdwan-control-connection-loss":        "sdwan_control_down",
+	"sig.ent.wan-edge.sdwan-tunnel-controller-corroborated": "controller_tunnel_state",
+	"sig.ent.wan-edge.sdwan-tunnel-degraded":                "tunnel_degraded",
+	"sig.ent.wireless.capwap-instability":                   "wireless_ap_join_flap",
+}
+
+// restatesFault applies stateOnlySignatures to one ranked hypothesis. It reads only
+// the stored ranking, so the case list, the report and the ticket agree.
+func restatesFault(h rcaHypEntry) bool {
+	kind := stateOnlySignatures[h.ID]
+	return kind != "" && len(h.Satisfied) > 0 && slices.Contains(strings.Split(h.Satisfied[0], "|"), kind)
+}
+
+// confidenceBasis states the evidence behind the confidence level with the counts
+// of the evidence accounting, the ones the appendix prints.
+func confidenceBasis(wording string, a EvidenceAccounting, kinds int) string {
+	sources, eligible := a.AnomalyObserverCount(), a.IndependentObserverCount()
+	switch {
+	case sources == 0:
+		return "no abnormal observation is recorded"
+	case wording == "confirmed" && eligible >= 2:
+		return fmt.Sprintf("%d independent sources confirm the fault", eligible)
+	case wording == "confirmed":
+		return "two independent sources confirm the fault"
+	}
+	seen := fmt.Sprintf("%s from %s", kindsOfEvidence(max(kinds, 1)), strings.ToLower(CountNoun(sources, "source")))
+	switch {
+	case eligible == 0:
+		return seen + "; none of them can confirm the fault"
+	case eligible == 1 && sources == 1:
+		return seen + "; a second independent source is needed to confirm the fault"
+	case eligible == 1:
+		return seen + "; only one of them can count toward confirming the fault"
+	}
+	return seen + "; no two of them independently show the same fault"
+}
+
 func buildHypothesesView(hb rcaHypBlob, kindCounts map[string]int, kindObservers map[string]map[string]bool) []rcaHypothesis {
 	var out []rcaHypothesis
 	for i, h := range hb.Ranking.Hypotheses {
@@ -589,7 +665,7 @@ func buildHypothesesView(hb rcaHypBlob, kindCounts map[string]int, kindObservers
 		// NOC map, then the catalog title — never the event-phrase cascade.
 		title := noclabel.HypothesisTitle(h.ID, h.Title)
 		hy := rcaHypothesis{
-			Type: rcaHypothesisType(h.ID),
+			Type: caseHypothesisType(h),
 			Rank: i + 1, ID: h.ID, Title: title,
 			Problem:    rcaProblemFor(h.ID, h.Title),
 			Confidence: h.Confidence, Label: h.ConfidenceLabel,
@@ -656,6 +732,14 @@ var rcaExternalOwnerTeams = map[string]bool{
 	"Colo provider": true, "SD-WAN vendor": true,
 }
 
+func ownerReasonLabel(label, analysis string) string {
+	l := strings.ToLower(orDefault(label, "candidate"))
+	if l == "confirmed" && analysis != "confirmed" {
+		return "suspected"
+	}
+	return l
+}
+
 func buildOwnership(analysis string, faultLocalized bool, serviceClassification string, hb rcaHypBlob, sig rcaSignalSummary, kindCounts map[string]int) Ownership {
 	own := Ownership{
 		TriageOwner:      "NOC",
@@ -676,7 +760,7 @@ func buildOwnership(analysis string, faultLocalized bool, serviceClassification 
 		seen[team] = true
 		own.Candidates = append(own.Candidates, rcaOwnerCandidate{
 			Team:   team,
-			Reason: fmt.Sprintf("named by the %q hypothesis (%s)", noclabel.SignatureTitle(h.ID), strings.ToLower(orDefault(h.ConfidenceLabel, "candidate"))),
+			Reason: fmt.Sprintf("named by the %q hypothesis (%s)", noclabel.SignatureTitle(h.ID), ownerReasonLabel(h.ConfidenceLabel, analysis)),
 		})
 	}
 	if len(hb.Ranking.Hypotheses) > 0 && (analysis == "confirmed" || analysis == "probable") {
@@ -953,7 +1037,7 @@ func bucketObservationTimes(times []time.Time, start, end time.Time, n int) []in
 // (never a percentage), per-symptom density series, and the raw observation
 // total demoted to a muted trailing fact.
 func buildEvidenceSummary(anomalous []map[string]any, laneAnomalous map[string]int,
-	acct rcaAccountingView, analysis string, sig rcaSignalSummary,
+	acct rcaAccountingView, model EvidenceAccounting, analysis string, sig rcaSignalSummary,
 	firstObs, lastObs, now time.Time) rcaEvidenceSummary {
 
 	type agg struct {
@@ -1041,7 +1125,7 @@ func buildEvidenceSummary(anomalous []map[string]any, laneAnomalous map[string]i
 	case (analysis == "suspected" || analysis == "probable") && soloLane != "":
 		es.VerdictReason = fmt.Sprintf("Suspected: only %s reported this. A second, independent source is needed to confirm it.", soloLane)
 	case analysis == "suspected" || analysis == "probable":
-		es.VerdictReason = "Suspected — sources agree, but no independent pair confirms the fault yet."
+		es.VerdictReason = "Suspected: " + confidenceBasis(analysis, model, len(laneAnomalous)) + "."
 	default:
 		es.VerdictReason = "Not confirmed — no cause has enough supporting evidence yet."
 	}

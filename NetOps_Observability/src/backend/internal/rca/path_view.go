@@ -677,7 +677,10 @@ func summarizeEvidence(attached []map[string]any, meta map[string]any, verdict s
 	if em, ok := meta["evidence_missing"].(string); ok && em != "" && em != "[]" {
 		var arr []string
 		if json.Unmarshal([]byte(em), &arr) == nil {
-			missing = append(missing, arr...)
+			hb := decodeHypotheses(meta)
+			for _, m := range arr {
+				missing = appendUnique(missing, rcaHumanEvidenceMissing(m, hb))
+			}
 		}
 	}
 	// Suspected = grounded but not independently confirmed → name the missing piece.

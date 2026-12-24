@@ -96,7 +96,7 @@
   <span class="pill red" style="font-weight:800;letter-spacing:.4px">VALIDATION SCENARIO — NOT A PRODUCTION INCIDENT</span>
   <span class="pill gray">No recovery recorded</span>
   <span class="pill gray">Severity: NOT APPLICABLE</span>
-  <span class="pill amber">Possibly because of IPsec tunnel down — cloud private path</span>
+  <span class="pill gray">Cause not determined</span>
 </div>
 <div class="meta">Report <b>rr-d96e4caa2222-v3</b> · Case <b>P-D96E4C</b> · Generated <b>2026-07-12 20:00:00 UTC</b></div>
 
@@ -125,7 +125,7 @@
   <h2>Incident at a glance</h2>
   <div class="kv">
     <span class="k">Where it happened</span><span class="v">Observed at sm-lab-1. The origin of the failure is not verified.</span>
-    <span class="k">Cause</span><span class="v">Possibly because of IPsec tunnel down — cloud private path</span>
+    <span class="k">Cause</span><span class="v">Cause not determined</span>
     <span class="k">Possible owner(s)</span><span class="v">NetOps</span>
   </div>
   <h2>For managers</h2>
@@ -191,25 +191,19 @@
 
 <div class="pmh">4 · Cause and how sure we are</div>
 <section>
-  <div class="phrase suspected">Possibly because of IPsec tunnel down — cloud private path</div>
+  <div class="phrase undetermined">Cause not determined</div>
   
-  <p>Root cause has not been identified — possibly because of IPsec tunnel down — cloud private path (unconfirmed best hypothesis).</p>
+  <p>Root cause has not been identified.</p>
   
   <h2>What was seen</h2>
   <ul><li>2026-07-12 18:00:00 UTC, gw-lab-1: IPsec tunnel sm-lab-1 went down; recorded state down; no recovery recorded.</li><li>2026-07-12 18:01:00 UTC, prober-lab: packet loss measured from prober-lab to lab-svc; no recovery recorded.</li></ul>
   <h2>What it proves</h2>
-  <ul><li>The fault is suspected. No second, independent source has confirmed it.</li><li>Possible cause: IPsec tunnel down — cloud private path. It is not proven.</li><li>No shared device, path or dependency is recorded between this and the event &#34;Packet loss measured from prober-lab to lab-svc&#34;.</li></ul>
+  <ul><li>The fault is suspected. No second, independent source has confirmed it.</li><li>It is not established whether negotiation, the peer or the internet path failed.</li><li>No shared device, path or dependency is recorded between this and the event &#34;Packet loss measured from prober-lab to lab-svc&#34;.</li></ul>
   
   <h2>Test that would decide it</h2>
   <p>Trace the path from prober-lab to lab-svc. If it crosses sm-lab-1, the two events may be related. If not, treat them as separate faults.</p>
   
   
-  
-  <div class="kv">
-    <span class="k">Possible cause (unconfirmed)</span><span class="v">IPsec tunnel down — cloud private path</span>
-    <span class="k">Evidence in hand</span><span class="v" style="font-weight:400">IPsec/IKE tunnel state (one observation)</span>
-    
-  </div>
   
   
   
@@ -227,7 +221,7 @@
   
   
   <p><b>What the evidence shows:</b> Abnormal readings were recorded in the same period from: routing &amp; link events, active checks. The packet loss is not evidence for the leading explanation (IPsec tunnel down — cloud private path), which needs IPsec/IKE tunnel state.</p>
-  <p><b>Independent sources:</b> Suspected — sources agree, but no independent pair confirms the fault yet.</p>
+  <p><b>Independent sources:</b> Suspected: 2 kinds of evidence from 2 sources; only one of them can count toward confirming the fault.</p>
   
   <div class="note">The order in which the failure spread is not known. The evidence does not show one event leading to another.</div>
   
@@ -254,7 +248,11 @@
 
 <div class="pmh">8 · Other explanations considered</div>
 <section>
-  <div class="note">No other explanation had evidence in this window.</div>
+  
+  <table><thead><tr><th style="width:36%">Explanation</th><th>Why it is not the answer</th></tr></thead><tbody>
+  <tr><td><b>IPsec tunnel down — cloud private path</b></td><td>Describes what was seen, not why — it is not a cause.</td></tr>
+  </tbody></table>
+  
 </section>
 
 
@@ -279,7 +277,7 @@
   <li><span class="pill red">P1</span> <b>Verify IKE and IPsec security associations of sm-lab-1: state, lifetime, last rekey, and dead-peer detection</b> — owner: NOC<div class="note">Expected results: No IKE association: Test UDP ports 500 and 4500 to the peer and compare proposals. Associations up: Send test traffic and compare encrypt and decrypt counters.</div></li>
   <li><span class="pill red">P1</span> <b>Check the tunnel&#39;s IKE_SA on the VPN gateway</b> — owner: NOC<div class="note">Expected results: IKE/child-SA state, last DPD result, and rekey timestamps from the gateway</div></li>
   <li><span class="pill blue">P2</span> <b>Compare the degraded check results with their baseline and with other locations</b> — owner: NOC<div class="note">Expected results: which stage is slow: DNS, TCP, TLS or HTTP. Slow from one location: check its path. Slow from all: check the service</div></li>
-  <li><span class="pill blue">P2</span> <b>Compare user traffic, load-balancer target health and application errors before and during the failure</b> — owner: NOC<div class="note">Expected results: whether users were affected. Normal traffic and no errors: only the check failed. Lower traffic or more errors: users are affected</div><div class="note">Escalate when: users, traffic or the application show the same failure</div></li>
+  <li><span class="pill blue">P2</span> <b>Compare user traffic, load-balancer target health and application errors before and during the failure</b> — owner: NOC<div class="note">Expected results: whether the failure reached real use. Failed user requests: record how many and from where. Only lower traffic or more errors: a sign, not proof, so ask the application owner or the service desk. No change: only the check is known to have failed</div><div class="note">Escalate when: users, traffic or the application show the same failure</div></li>
   <li><span class="pill blue">P2</span> <b>Run the same check from a second location; only prober-lab has reported this</b> — owner: NOC<div class="note">Expected results: It fails there too: check the service. It passes there: check the first location and its path</div></li>
   
   </ol>
@@ -332,7 +330,7 @@
     <span class="k">Evidence missing</span><span class="v">Device health, Traffic flow</span>
     
   </div>
-  <div class="note">Confidence basis: the evidence is one kind of evidence from one source. Incident severity: Validation scenario — production severity not applicable; simulated severity reflects the injected condition only. Highest severity in the evidence: ipsec tunnel status (2 crit of 2 abnormal observations); validation scenario — production severity not applicable.</div>
+  <div class="note">Confidence basis: 2 kinds of evidence from 2 sources; only one of them can count toward confirming the fault. Incident severity: Validation scenario — production severity not applicable; simulated severity reflects the injected condition only. Highest severity in the evidence: ipsec tunnel status (2 crit of 2 abnormal observations); validation scenario — production severity not applicable.</div>
 </section>
 
 <section>
@@ -477,8 +475,8 @@
     <td style="font-family:ui-monospace,monospace;font-weight:800">1</td>
     <td><b>IPsec tunnel down — cloud private path</b>
         <div class="note" style="color:#334155">The IPsec tunnel&#39;s IKE/DPD keepalives failed, so every application behind the tunnel lost its private path.</div>
-        <div class="note">condition: confirmed · causal role: probable origin</div></td>
-    <td>Confirmed</td>
+        <div class="note">condition: observed · causal role: symptom</div></td>
+    <td>Suspected</td>
     <td>IPsec/IKE tunnel state (one observation)</td>
     <td></td>
   </tr>
@@ -573,6 +571,7 @@
 <section>
   <div style="margin:5px 0"><b>Observed</b> — Recorded by a device, controller or check during this incident. It states what the source recorded, not what it means.</div>
   <div style="margin:5px 0"><b>Confirmed</b> — Established by independent, agreeing evidence sources — never by one source repeating, and never by timing alone.</div>
+  <div style="margin:5px 0"><b>Suspected</b> — Supported by some evidence but not independently confirmed; alternative explanations remain open.</div>
   <div style="margin:5px 0"><b>Independent evidence</b> — Evidence from sources that cannot fail for the same reason (for example a check, a routing event and a traffic measurement). When they agree, that supports the finding. One source repeating itself does not.</div>
   <div style="margin:5px 0"><b>Synthetic check</b> — A scripted test run from a monitoring location. A failure proves that the test failed from that location. It is not a count of affected users.</div>
   <div style="margin:5px 0"><b>Real-user impact</b> — Effect on actual user traffic, shown only by evidence from real sessions or the serving infrastructure itself. It is a separate question from synthetic-check failures and is never derived from them.</div>

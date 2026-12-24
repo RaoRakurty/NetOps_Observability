@@ -417,7 +417,7 @@
    "severity_incident_basis": "CRIT — synthetic check failures; seen in 2 kinds of evidence from 2 sources.",
    "monitoring": "not_started",
    "confidence": "Low",
-   "confidence_basis": "one kind of evidence; no second source confirms it"
+   "confidence_basis": "2 kinds of evidence from 2 sources; only one of them can count toward confirming the fault"
   },
   "times": {
    "first_observed": "2026-07-12 17:59:59 UTC",
@@ -474,7 +474,7 @@
     "owner": "NOC",
     "operational_priority": "P2",
     "purpose": "discrimination",
-    "expected_result": "whether users were affected. Normal traffic and no errors: only the check failed. Lower traffic or more errors: users are affected",
+    "expected_result": "whether the failure reached real use. Failed user requests: record how many and from where. Only lower traffic or more errors: a sign, not proof, so ask the application owner or the service desk. No change: only the check is known to have failed",
     "escalate_when": "users, traffic or the application show the same failure"
    },
    {
@@ -887,7 +887,7 @@
    "severity_incident_basis": "WARN — synthetic check failures; only one source saw this, so the severity is capped.",
    "monitoring": "not_started",
    "confidence": "Low",
-   "confidence_basis": "one kind of evidence; no second source confirms it"
+   "confidence_basis": "one kind of evidence from one source; none of them can confirm the fault"
   },
   "times": {
    "first_observed": "2026-07-12 18:00:00 UTC",
@@ -943,7 +943,7 @@
     "owner": "NOC",
     "operational_priority": "P2",
     "purpose": "discrimination",
-    "expected_result": "whether users were affected. Normal traffic and no errors: only the check failed. Lower traffic or more errors: users are affected",
+    "expected_result": "whether the failure reached real use. Failed user requests: record how many and from where. Only lower traffic or more errors: a sign, not proof, so ask the application owner or the service desk. No change: only the check is known to have failed",
     "escalate_when": "users, traffic or the application show the same failure"
    },
    {
@@ -1009,7 +1009,7 @@
    },
    "ticket": {
     "form": "policy",
-    "text": "Held by policy: the case scope lists no affected device or service.",
+    "text": "Held by policy: the fault is suspected and its severity is below critical.",
     "basis": "policy"
    },
    "location": {
@@ -1164,7 +1164,7 @@
      "observer": "cedge-60",
      "objects": [
       {
-       "type": "tunnel",
+       "type": "interface",
        "name": "Tu1",
        "device": "cedge-60"
       }
@@ -1307,7 +1307,7 @@
    "severity_incident_basis": "WARN — only one source saw this, so the severity is capped.",
    "monitoring": "not_started",
    "confidence": "Low",
-   "confidence_basis": "one kind of evidence; no second source confirms it"
+   "confidence_basis": "one kind of evidence from one source; a second independent source is needed to confirm the fault"
   },
   "times": {
    "first_observed": "2026-07-12 18:00:00 UTC",
@@ -1337,7 +1337,7 @@
    "escalation_state": "armed",
    "auto_close_eligible": false,
    "ticket_recommended": "hold",
-   "ticket_recommend_reason": "no meaningful affected entity to scope a ticket to"
+   "ticket_recommend_reason": "suspected but severity below critical — held below threshold"
   },
   "next_actions": [
    {

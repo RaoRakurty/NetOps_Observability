@@ -234,7 +234,7 @@
   
   
   <p><b>What the evidence shows:</b> Abnormal readings were recorded in the same period from: device health, device alarms. The device CPU/memory change and the device alarm are not evidence for the leading explanation (Local link fault), which needs interface metric anomaly and link up/down.</p>
-  <p><b>Independent sources:</b> Suspected — sources agree, but no independent pair confirms the fault yet.</p>
+  <p><b>Independent sources:</b> Suspected: 2 kinds of evidence from one source; a second independent source is needed to confirm the fault.</p>
   
   <div class="note">The order in which the failure spread is not known. The evidence does not show one event leading to another.</div>
   
@@ -339,7 +339,7 @@
     <span class="k">Evidence missing</span><span class="v">Active checks</span>
     
   </div>
-  <div class="note">Confidence basis: the evidence is one kind of evidence from one source. Incident severity: HIGH — only one source saw this, so the severity is capped. Highest severity in the evidence: if metric anomaly (2 crit / 1 high / 3 warn of 6 abnormal observations).</div>
+  <div class="note">Confidence basis: 2 kinds of evidence from one source; a second independent source is needed to confirm the fault. Incident severity: HIGH — only one source saw this, so the severity is capped. Highest severity in the evidence: if metric anomaly (2 crit / 1 high / 3 warn of 6 abnormal observations).</div>
 </section>
 
 <section>

@@ -20,6 +20,7 @@ package rca
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 
 	"netops/backend/internal/casebrief"
@@ -113,11 +114,20 @@ func validateClaims(rep *Report, errf, warnf func(code, field, detail string, ar
 	}
 
 	texts := claimTexts(rep)
-	scan := func(code string, re, exempt *regexp.Regexp, allowed bool, why string) {
+	lower := make([]string, len(texts))
+	for i, t := range texts {
+		lower[i] = strings.ToLower(t.text)
+	}
+	// Every match of re contains one of words; the plain search for them is what
+	// keeps the gate cheap on a case with hundreds of evidence lines.
+	scan := func(code string, words []string, re, exempt *regexp.Regexp, allowed bool, why string) {
 		if allowed {
 			return
 		}
-		for _, t := range texts {
+		for i, t := range texts {
+			if !slices.ContainsFunc(words, func(w string) bool { return strings.Contains(lower[i], w) }) {
+				continue
+			}
 			if s, ok := unhedgedMatch(t.text, re, exempt); ok {
 				errf(code, t.field, "%q — %s", s, why)
 				return // one error per rule names the first offending field
@@ -125,15 +135,15 @@ func validateClaims(rep *Report, errf, warnf func(code, field, detail string, ar
 		}
 	}
 	// (2) No cause wording above the RootCause claim.
-	scan("cause_phrase_without_cause_claim", reConfirmedCause, nil, c.RootCause.State == CauseConfirmed,
+	scan("cause_phrase_without_cause_claim", []string{"cause"}, reConfirmedCause, nil, c.RootCause.State == CauseConfirmed,
 		"the root cause claim is "+c.RootCause.State)
-	scan("cause_phrase_without_cause_claim", reLikelyCause, nil, c.RootCause.State == CauseConfirmed || c.RootCause.State == CauseLikely,
+	scan("cause_phrase_without_cause_claim", []string{"cause"}, reLikelyCause, nil, c.RootCause.State == CauseConfirmed || c.RootCause.State == CauseLikely,
 		"the root cause claim is "+c.RootCause.State)
 	// (3) "Localized" only when the Localization claim is.
-	scan("localized_wording_without_localization", reLocalized, nil, c.Localization.State == LocalizationLocalized,
+	scan("localized_wording_without_localization", []string{"locali"}, reLocalized, nil, c.Localization.State == LocalizationLocalized,
 		"the localization claim is "+c.Localization.State)
 	// (4) Independence only when the Fault claim rests on a recorded pair.
-	scan("independent_wording_without_pair", reIndependent, reImpactSentence, c.Fault.State == FaultConfirmed,
+	scan("independent_wording_without_pair", []string{"independent", "cross-checked"}, reIndependent, reImpactSentence, c.Fault.State == FaultConfirmed,
 		"the fault claim is "+c.Fault.State+", with no recorded independent pair")
 	// (5) A confirmed tier needs the coverage the engine records with it
 	// (src/correlation/CLAUDE.md §5): an independent pair across two

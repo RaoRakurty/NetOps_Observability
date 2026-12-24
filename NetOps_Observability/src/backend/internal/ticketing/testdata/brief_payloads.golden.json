@@ -166,8 +166,11 @@
   "affected_entities": [
    "wan-r2"
   ],
+  "evidence_used": [
+   "confirming observations not related: wan-r2 and prober-dal are independent, but no observed device, path or dependency relationship joins their observations"
+  ],
   "missing_evidence": [
-   "confirming observations not related: wan-r2 and prober-dal are independent, but no observed device, path or dependency relationship joins their observations",
+   "The two sources recorded separate events. No device, path or dependency that was observed connects them, so they do not confirm one fault.",
    "independent observer (confirm from the neighbor side or a separate probe)"
   ],
   "rca_url": "https://correlix.example/correlations/11111111-2222-4333-8444-555555555555",

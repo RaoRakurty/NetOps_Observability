@@ -27,16 +27,29 @@ import (
 
 // BuildCaseBrief writes the brief of one case.
 func BuildCaseBrief(in ReportInput) casebrief.Brief {
+	return buildCaseBrief(in, nil)
+}
+
+// briefShared is what BuildReport has already worked out from the same input: the
+// split of the evidence, its recovery and the ticket decision. It passes them on,
+// so a large case computes them once.
+type briefShared struct {
+	split    recoverySplit
+	recovery caseRecovery
+	internal bool
+	decision ticketing.Decision
+}
+
+func buildCaseBrief(in ReportInput, shared *briefShared) casebrief.Brief {
 	in.Meta = SettleConfirmation(in.Meta, in.Signals, in.Edges)
 	hbAll := decodeHypotheses(in.Meta)
 	hb, _ := splitContextStories(hbAll)
 	claims := ClaimsFromMeta(in.Meta)
-	split := recoverySplit{}
-	for _, sig := range in.Signals {
-		split.add(sig)
-	}
 	state := strings.ToLower(asString(in.Meta["state"]))
-	rec := reconcileCaseRecovery(split, in.LaterRecoveries, LaterRead{Unread: in.LaterRecoveriesUnread, Expired: in.LaterRecoveriesExpired}, state)
+	if shared == nil {
+		shared = shareForBrief(in, state)
+	}
+	split, rec := shared.split, shared.recovery
 
 	bi := casebrief.Input{
 		Open:           state != "closed" && !rec.isMerged,
@@ -96,17 +109,31 @@ func BuildCaseBrief(in ReportInput) casebrief.Brief {
 		bi.Linked = append(bi.Linked, pair)
 	}
 
-	view := pathViewFacts(in.ID, in.Meta, in.Signals, in.Edges)
-	bi.Internal = view.Internal
-	facts := TicketFacts(in.Meta, in.Signals, view)
-	facts.Validation = facts.Validation || validation
-	d := ticketing.EvalDecision(facts, in.Policy, nil, in.Now)
-	bi.TicketPolicy, bi.TicketReason = "hold", d.Reason
-	if d.Create {
+	bi.Internal = shared.internal
+	bi.TicketPolicy, bi.TicketReason = "hold", shared.decision.Reason
+	if shared.decision.Create {
 		bi.TicketPolicy = "open"
 	}
 	bi.TicketState = briefTicketState(in.Ticket)
 	return casebrief.Compose(bi)
+}
+
+// shareForBrief works out briefShared for a caller that has no report.
+func shareForBrief(in ReportInput, state string) *briefShared {
+	split := recoverySplit{}
+	for _, sig := range in.Signals {
+		split.add(sig)
+	}
+	validation := len(split.anomalous) > 0
+	for _, sig := range split.anomalous {
+		validation = validation && IsValidationSignal(sig)
+	}
+	view := pathViewFacts(in.ID, in.Meta, in.Signals, in.Edges)
+	facts := TicketFacts(in.Meta, in.Signals, view)
+	facts.Validation = facts.Validation || validation
+	return &briefShared{split: split, internal: view.Internal,
+		recovery: reconcileCaseRecovery(split, in.LaterRecoveries, LaterRead{Unread: in.LaterRecoveriesUnread, Expired: in.LaterRecoveriesExpired}, state),
+		decision: ticketing.EvalDecision(facts, in.Policy, nil, in.Now)}
 }
 
 // briefServices are the applications the engine placed in the case's scope.
@@ -241,8 +268,11 @@ func briefClass(sig map[string]any, kind string) casebrief.Class {
 	case kind == "active_verification_healthy":
 		return casebrief.ClassPassed
 	case lane == "active_probe" || strings.HasPrefix(kind, "synthetic_") || strings.HasPrefix(kind, "probe_"):
+		if kind == "synthetic_cert_expired" {
+			return casebrief.ClassFailed // the check read a certificate a client refuses
+		}
 		if strings.Contains(kind, "_cert_") {
-			return casebrief.ClassFault
+			return casebrief.ClassFault // it still works today
 		}
 		if rcaProbeOutcome(kind, asString(sig["metric_name"]), asFloat(sig["value"])) == rcaProbeFailed {
 			return casebrief.ClassFailed

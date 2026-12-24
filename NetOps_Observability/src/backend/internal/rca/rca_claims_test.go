@@ -39,7 +39,8 @@ func claimMeta(state, tier string, hyps ...map[string]any) map[string]any {
 }
 
 const (
-	causalSig  = "sig.ent.cloud.ipsec-tunnel-down"
+	causalSig  = "sig.ent.wan-edge.ipsec-rekey-mismatch"
+	stateSig   = "sig.ent.cloud.ipsec-tunnel-down"
 	symptomSig = "sig.ent.app.experience-degraded"
 )
 
@@ -53,34 +54,40 @@ func TestClaimsFromMeta(t *testing.T) {
 	}{
 		// positive: a confirmed fault with a causal explanation is a confirmed
 		// FAULT; the cause stays possible, said on its own line.
-		{"confirmed fault, causal explanation", claimMeta("open", "confirmed", claimHyp(causalSig, "confirmed", pair, []string{"ipsec_tunnel_status"}, false)),
+		{"confirmed fault, causal explanation", claimMeta("open", "confirmed", claimHyp(causalSig, "confirmed", pair, []string{"ipsec_negotiation_fail|ipsec_sa_rekey_fail"}, false)),
 			FaultConfirmed, CausePossible, CausePossible, HeadlineConfirmedFault, PhraseConfirmedFault},
-		{"suspected fault, causal explanation", claimMeta("open", "suspected", claimHyp(causalSig, "suspected", nil, []string{"ipsec_tunnel_status"}, false)),
+		{"suspected fault, causal explanation", claimMeta("open", "suspected", claimHyp(causalSig, "suspected", nil, []string{"ipsec_negotiation_fail|ipsec_sa_rekey_fail"}, false)),
 			FaultSuspected, CausePossible, CausePossible, HeadlinePossibleCause, "Possibly because of "},
-		{"likely label on a suspected tier stays a suspected fault", claimMeta("open", "suspected", claimHyp(causalSig, "likely", nil, []string{"ipsec_tunnel_status"}, false)),
+		{"likely label on a suspected tier stays a suspected fault", claimMeta("open", "suspected", claimHyp(causalSig, "likely", nil, []string{"ipsec_negotiation_fail|ipsec_sa_rekey_fail"}, false)),
 			FaultSuspected, CausePossible, CausePossible, HeadlinePossibleCause, "Possibly because of "},
 		// negative: a symptom classification names what was seen, never a cause.
 		{"confirmed symptom only", claimMeta("open", "confirmed", claimHyp(symptomSig, "confirmed", pair, []string{"http_latency"}, false)),
 			FaultConfirmed, CauseNotDetermined, CauseNotDetermined, HeadlineConfirmedFault, PhraseConfirmedFault},
 		{"suspected symptom only", claimMeta("open", "suspected", claimHyp(symptomSig, "suspected", nil, []string{"http_latency"}, false)),
 			FaultSuspected, CauseNotDetermined, CauseNotDetermined, HeadlineNotDetermined, "Cause not determined"},
+		// negative: "tunnel down" from a tunnel reported down is the fault itself.
+		// Inferred from failed checks alone, it stays a possible cause.
+		{"confirmed state, seen directly", claimMeta("open", "confirmed", claimHyp(stateSig, "confirmed", pair, []string{"ipsec_tunnel_status", "probe_loss"}, false)),
+			FaultConfirmed, CauseNotDetermined, CauseNotDetermined, HeadlineConfirmedFault, PhraseConfirmedFault},
+		{"suspected state, not seen", claimMeta("open", "suspected", claimHyp(stateSig, "suspected", nil, []string{"probe_loss|probe_rtt_anomaly"}, false)),
+			FaultSuspected, CausePossible, CausePossible, HeadlinePossibleCause, "Possibly because of "},
 		// contradictory: confirmed without a recorded pair is downgraded; a
 		// fully ruled-out ranking reaches no verdict at all.
-		{"confirmed tier, no recorded pair", claimMeta("open", "confirmed", claimHyp(causalSig, "confirmed", nil, []string{"ipsec_tunnel_status"}, false)),
+		{"confirmed tier, no recorded pair", claimMeta("open", "confirmed", claimHyp(causalSig, "confirmed", nil, []string{"ipsec_negotiation_fail|ipsec_sa_rekey_fail"}, false)),
 			FaultSuspected, CausePossible, CausePossible, HeadlinePossibleCause, "Possibly because of "},
-		{"confirmed tier, a pair of one repeated observer", claimMeta("open", "confirmed", claimHyp(causalSig, "confirmed", []string{"leaf1", "leaf1"}, []string{"ipsec_tunnel_status"}, false)),
+		{"confirmed tier, a pair of one repeated observer", claimMeta("open", "confirmed", claimHyp(causalSig, "confirmed", []string{"leaf1", "leaf1"}, []string{"ipsec_negotiation_fail|ipsec_sa_rekey_fail"}, false)),
 			FaultSuspected, CausePossible, CausePossible, HeadlinePossibleCause, "Possibly because of "},
 		{"every explanation ruled out", claimMeta("open", "suspected", claimHyp(causalSig, "suspected", nil, nil, true)),
 			FaultObserved, CauseNotDetermined, CauseNotDetermined, HeadlineNotDetermined, "Cause not determined"},
 		{"likely label on a record with no tier", func() map[string]any {
-			h := claimHyp(causalSig, "likely", nil, []string{"ipsec_tunnel_status"}, false)
+			h := claimHyp(causalSig, "likely", nil, []string{"ipsec_negotiation_fail|ipsec_sa_rekey_fail"}, false)
 			h["verdict"].(map[string]any)["verdict_tier"] = ""
 			return claimMeta("open", "", h)
 		}(), FaultSuspected, CausePossible, CausePossible, HeadlinePossibleCause, "Possibly because of "},
 		// an undetermined verdict with a live explanation: the cause is possible,
 		// but with no fault verdict the headline does not name it.
 		{"undetermined verdict, live explanation", func() map[string]any {
-			h := claimHyp(causalSig, "", nil, []string{"ipsec_tunnel_status"}, false)
+			h := claimHyp(causalSig, "", nil, []string{"ipsec_negotiation_fail|ipsec_sa_rekey_fail"}, false)
 			h["verdict"].(map[string]any)["verdict_tier"] = "undetermined"
 			return claimMeta("open", "undetermined", h)
 		}(), FaultObserved, CausePossible, CausePossible, HeadlineNotDetermined, "Cause not determined"},
@@ -122,7 +129,7 @@ func TestClaimsFromMeta(t *testing.T) {
 // The unconfirmed cause under a confirmed fault is a second line, never part
 // of the headline phrase.
 func TestConfirmedFaultCarriesThePossibleCauseApart(t *testing.T) {
-	c := ClaimsFromMeta(claimMeta("open", "confirmed", claimHyp(causalSig, "confirmed", []string{"a", "b"}, []string{"ipsec_tunnel_status"}, false)))
+	c := ClaimsFromMeta(claimMeta("open", "confirmed", claimHyp(causalSig, "confirmed", []string{"a", "b"}, []string{"ipsec_negotiation_fail|ipsec_sa_rekey_fail"}, false)))
 	if c.Headline.Phrase != PhraseConfirmedFault {
 		t.Fatalf("phrase = %q", c.Headline.Phrase)
 	}
@@ -141,8 +148,8 @@ func TestConfirmedFaultCarriesThePossibleCauseApart(t *testing.T) {
 
 // Policy 2: corroborating the SAME fault again never raises the cause claim.
 func TestCorroborationNeverRaisesTheCause(t *testing.T) {
-	weak := ClaimsFromMeta(claimMeta("open", "suspected", claimHyp(causalSig, "suspected", nil, []string{"ipsec_tunnel_status"}, false)))
-	strong := claimHyp(causalSig, "confirmed", []string{"leaf1", "probe-agent"}, []string{"ipsec_tunnel_status", "probe_loss", "bgp_session_down"}, false)
+	weak := ClaimsFromMeta(claimMeta("open", "suspected", claimHyp(causalSig, "suspected", nil, []string{"ipsec_negotiation_fail|ipsec_sa_rekey_fail"}, false)))
+	strong := claimHyp(causalSig, "confirmed", []string{"leaf1", "probe-agent"}, []string{"ipsec_negotiation_fail|ipsec_sa_rekey_fail", "probe_loss", "bgp_session_down"}, false)
 	v := strong["verdict"].(map[string]any)
 	v["modality_coverage"] = []string{"control_plane", "active_probe", "device_telemetry"}
 	v["observer_coverage"] = []string{"leaf1", "probe-agent", "spine2"}
@@ -159,14 +166,14 @@ func TestCorroborationNeverRaisesTheCause(t *testing.T) {
 // The report and the object row apply ONE verdict rule.
 func TestReportClaimsAgreeWithTheRow(t *testing.T) {
 	for _, meta := range []map[string]any{
-		claimMeta("open", "confirmed", claimHyp(causalSig, "confirmed", []string{"leaf1", "prober"}, []string{"ipsec_tunnel_status"}, false)),
-		claimMeta("open", "confirmed", claimHyp(causalSig, "confirmed", nil, []string{"ipsec_tunnel_status"}, false)),
+		claimMeta("open", "confirmed", claimHyp(causalSig, "confirmed", []string{"leaf1", "prober"}, []string{"ipsec_negotiation_fail|ipsec_sa_rekey_fail"}, false)),
+		claimMeta("open", "confirmed", claimHyp(causalSig, "confirmed", nil, []string{"ipsec_negotiation_fail|ipsec_sa_rekey_fail"}, false)),
 		claimMeta("closed", "suspected", claimHyp(symptomSig, "suspected", nil, []string{"http_latency"}, false)),
 		claimMeta("open", "undetermined"),
 	} {
 		row := ClaimsFromMeta(meta)
 		rep := buildTestReport(t, meta, []map[string]any{
-			testSig("ipsec_tunnel_status", "control_plane", "leaf1", "seam", "sm-1", "crit", "2026-07-12 18:12:00", true, nil),
+			testSig("ipsec_negotiation_fail|ipsec_sa_rekey_fail", "control_plane", "leaf1", "seam", "sm-1", "crit", "2026-07-12 18:12:00", true, nil),
 		})
 		got := rep.Claims
 		for name, pair := range map[string][2]Claim{
@@ -223,10 +230,10 @@ func TestLifecycleClaims(t *testing.T) {
 }
 
 func TestFinishClaimsLocalizationAndService(t *testing.T) {
-	confirmed := ClaimsFromMeta(claimMeta("open", "confirmed", claimHyp(causalSig, "confirmed", []string{"a", "b"}, []string{"ipsec_tunnel_status"}, false)))
-	suspected := ClaimsFromMeta(claimMeta("open", "suspected", claimHyp(causalSig, "suspected", nil, []string{"ipsec_tunnel_status"}, false)))
+	confirmed := ClaimsFromMeta(claimMeta("open", "confirmed", claimHyp(causalSig, "confirmed", []string{"a", "b"}, []string{"ipsec_negotiation_fail|ipsec_sa_rekey_fail"}, false)))
+	suspected := ClaimsFromMeta(claimMeta("open", "suspected", claimHyp(causalSig, "suspected", nil, []string{"ipsec_negotiation_fail|ipsec_sa_rekey_fail"}, false)))
 	symptom := ClaimsFromMeta(claimMeta("open", "confirmed", claimHyp(symptomSig, "confirmed", []string{"a", "b"}, []string{"http_latency"}, false)))
-	loc := FaultLocalization{Localized: true, Object: "sm-1", Evidence: []string{"ipsec_tunnel_status"}}
+	loc := FaultLocalization{Localized: true, Object: "sm-1", Evidence: []string{"ipsec_negotiation_fail|ipsec_sa_rekey_fail"}}
 	cases := []struct {
 		name string
 		c    Claims
@@ -280,7 +287,7 @@ func TestFinishClaimsLocalizationAndService(t *testing.T) {
 // Each input moves only its own claim: the case state never touches the
 // verdict claims, and the verdict never touches the lifecycle claims.
 func TestClaimsMoveIndependently(t *testing.T) {
-	h := claimHyp(causalSig, "confirmed", []string{"a", "b"}, []string{"ipsec_tunnel_status"}, false)
+	h := claimHyp(causalSig, "confirmed", []string{"a", "b"}, []string{"ipsec_negotiation_fail|ipsec_sa_rekey_fail"}, false)
 	open := ClaimsFromMeta(claimMeta("open", "confirmed", h))
 	closed := ClaimsFromMeta(claimMeta("closed", "confirmed", h))
 	if !reflect.DeepEqual(open.Fault, closed.Fault) || !reflect.DeepEqual(open.RootCause, closed.RootCause) || open.Headline != closed.Headline {
@@ -312,5 +319,18 @@ func TestGovernanceFixtureClaims(t *testing.T) {
 	p := buildFixtureP3335CF(t).Claims
 	if p.RootCause.State != CauseNotDetermined || p.Mechanism.State != CauseNotDetermined || p.Headline.Key != HeadlineNotDetermined {
 		t.Fatalf("P-3335CF claims: cause %s mechanism %s headline %+v", p.RootCause.State, p.Mechanism.State, p.Headline)
+	}
+}
+
+// Every signature that only names a state is a real one, and its event is one of
+// the kinds the product labels.
+func TestStateOnlySignaturesAreKnown(t *testing.T) {
+	for id, kind := range stateOnlySignatures {
+		if !restatesFault(rcaHypEntry{ID: id, Satisfied: []string{"other|" + kind, "probe_loss"}}) {
+			t.Errorf("%s: its own event is not recognized", id)
+		}
+		if restatesFault(rcaHypEntry{ID: id, Satisfied: []string{"probe_loss"}}) || restatesFault(rcaHypEntry{ID: id}) {
+			t.Errorf("%s: a state nothing reported is not an observed fault", id)
+		}
 	}
 }

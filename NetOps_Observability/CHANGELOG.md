@@ -167,6 +167,26 @@ Anyone upgrading across this window needs each of these. Ordered oldest first; s
 
 ### 2026-12
 
+- **Eleven fault signatures can now match real events** (engine 3.15.0, owner decision). WAN edge
+  congestion, cloud region degradation, local DNS resolver failure and TLS certificate faults were corrected;
+  seven more read cloud events the collector already sent. A count (rejected flows, blocked requests,
+  fewer routes) can suggest a cause and never confirms one. Azure ExpressRoute ARP recovery is no longer
+  reported as a BGP session coming up. Results: `docs/design/w1-and-signature-corrections-results.md`.
+- **A check joins the network path it measured.** Before, no real check ever did, so a fault on that path
+  stayed suspected. More faults can now be confirmed. Packets dropped by the site's own port no longer
+  confirm the internet provider.
+- **An incident report no longer contradicts its own evidence.** The confidence sentence uses the numbers
+  of the evidence appendix. A failure that was seen directly ("IPsec tunnel down") is the fault, and is no
+  longer also offered as its possible cause. A ticket names the affected object whatever its kind: cloud
+  circuits, access points, routing sessions and sites were missing, so tickets for them were held as
+  "no affected device". **More of these cases can now open a ticket.**
+- **A report says "current state unknown" when later records could not be read**, and an expired certificate
+  counts as a failed check. Large reports are built faster: about 45 ms instead of 87 ms for 500 events.
+- **Sixteen first steps corrected.** Free DHCP addresses no longer count as proof that requests do not reach
+  the server; RADIUS advice starts with the authentication method; a change at the same time is a lead, not a
+  cause; lower traffic or more errors is a sign, not proof, of an effect on users.
+- **A failed TLS check says what is wrong with the certificate**: expired, not valid yet, wrong name, or
+  untrusted. A DNS check records which resolver it asked.
 - **A fault is confirmed only by two observations that are related to each other** (engine 3.14.0, owner
   decision). A shared label, an inferred route, or a strong link between two other events of the case no
   longer confirms. Two cloud tunnels are no longer treated as one device because their ids start with the

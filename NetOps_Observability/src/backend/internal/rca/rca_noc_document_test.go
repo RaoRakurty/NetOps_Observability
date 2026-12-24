@@ -108,8 +108,10 @@ func TestNocDocumentP424934BackgroundStoryNeverConfirms(t *testing.T) {
 	if rep.States.Analysis == "confirmed" {
 		t.Fatalf("a background story's gate must not confirm the headline: analysis=%s", rep.States.Analysis)
 	}
-	if got := rep.Document.Cause.Phrase; !strings.HasPrefix(got, "Possibly because of ") {
-		t.Fatalf("phrase = %q, want Possibly because of …", got)
+	// The only network story left is "BGP peer flap", which is what was observed, so
+	// it is the fault and not its possible cause.
+	if got := rep.Document.Cause.Phrase; got != "Cause not determined" {
+		t.Fatalf("phrase = %q, want Cause not determined", got)
 	}
 	if strings.Contains(strings.ToLower(rep.Document.Cause.Phrase), "exposure") {
 		t.Fatalf("the cause must be the network story, not the exposure: %q", rep.Document.Cause.Phrase)
@@ -373,7 +375,8 @@ func TestNocDocumentImpactNeverFromVerdict(t *testing.T) {
 	h2["verdict"].(map[string]any)["independent_pair"] = []string{"security:ids", "alb-1"}
 	h2["verdict"].(map[string]any)["trusted_modalities"] = []string{"security", "device_telemetry"}
 	sigs2 := []map[string]any{
-		testSig("security_signal", "security", "security:ids", "device", "edge-1", "high", "2026-07-12 18:12:00", true, nil),
+		// the same object: two events nothing connects are no pair (confirmation_link.go)
+		testSig("security_signal", "security", "security:ids", "app", "portal", "high", "2026-07-12 18:12:00", true, nil),
 		testSig("lb_5xx", "device_telemetry", "alb-1", "app", "portal", "high", "2026-07-12 18:12:30", true, nil),
 	}
 	rep2 := buildTestReport(t, testMeta("open", "confirmed", "sig.ent.security.threat-signal-story", h2), sigs2)
@@ -685,7 +688,7 @@ func TestNocDocumentPDFRendersSectionsBandAndGuide(t *testing.T) {
 		}
 	}
 	causeSec := doc[strings.Index(doc, "4 · Cause and how sure we are"):strings.Index(doc, "5 · How we know")]
-	if !strings.Contains(causeSec, "Possibly because of") || strings.Contains(causeSec, "Confirmed cause") {
+	if !strings.Contains(causeSec, "Cause not determined") || strings.Contains(causeSec, "Possibly because of") || strings.Contains(causeSec, "Confirmed cause") {
 		t.Fatalf("section 4 must carry the honest phrase:\n%s", causeSec)
 	}
 	if !strings.Contains(doc, "vManage reported") {

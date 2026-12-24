@@ -27,7 +27,7 @@
     },
     "root_cause": {
       "determined": false,
-      "statement": "Root cause has not been identified — possibly because of IPsec tunnel down — cloud private path (unconfirmed best hypothesis)."
+      "statement": "Root cause has not been identified."
     },
     "contributing_factors": [],
     "contributing_note": "Not determined. Other possible causes are listed in Appendix A. None of them is established as a contributing factor.",
@@ -219,6 +219,10 @@
       "definition": "Established by independent, agreeing evidence sources — never by one source repeating, and never by timing alone."
     },
     {
+      "term": "suspected",
+      "definition": "Supported by some evidence but not independently confirmed; alternative explanations remain open."
+    },
+    {
       "term": "independent evidence",
       "definition": "Evidence from sources that cannot fail for the same reason (for example a check, a routing event and a traffic measurement). When they agree, that supports the finding. One source repeating itself does not."
     },
@@ -246,7 +250,7 @@
   "at_a_glance": {
     "where": "Observed at sm-lab-1. The origin of the failure is not verified.",
     "where_basis": "none",
-    "what": "Possibly because of IPsec tunnel down — cloud private path — unconfirmed. The evidence supports this as the best current hypothesis, not a conclusion.",
+    "what": "No possible cause has supporting evidence.",
     "owners_label": "Possible owner(s)",
     "owners": [
       "NetOps"
@@ -288,7 +292,7 @@
     "severity_incident_basis": "Validation scenario — production severity not applicable; simulated severity reflects the injected condition only.",
     "monitoring": "not_started",
     "confidence": "Low",
-    "confidence_basis": "the evidence is one kind of evidence from one source"
+    "confidence_basis": "2 kinds of evidence from 2 sources; only one of them can count toward confirming the fault"
   },
   "claims": {
     "version": "claims/1",
@@ -297,24 +301,16 @@
       "basis": "The case is marked confirmed, but no independent confirming pair was recorded with it, so the fault is treated as suspected."
     },
     "localization": {
-      "state": "suspected",
-      "basis": "The evidence narrows the fault to an area, not to one object."
+      "state": "not_localized",
+      "basis": "The location of the fault has not been established."
     },
     "mechanism": {
-      "state": "possible",
-      "basis": "How it would have happened follows from that possible cause; nothing measured it.",
-      "subject": "The IPsec tunnel's IKE/DPD keepalives failed, so every application behind the tunnel lost its private path",
-      "evidence": [
-        "ipsec_tunnel_status"
-      ]
+      "state": "not_determined",
+      "basis": "How the fault happened has not been established."
     },
     "root_cause": {
-      "state": "possible",
-      "basis": "The possible cause with the most support is IPsec tunnel down — cloud private path. It is unconfirmed: no evidence of the cause itself was collected.",
-      "subject": "IPsec tunnel down — cloud private path",
-      "evidence": [
-        "ipsec_tunnel_status"
-      ]
+      "state": "not_determined",
+      "basis": "No possible cause has supporting evidence."
     },
     "observation": {
       "state": "still_observed",
@@ -333,9 +329,8 @@
       "basis": "The case is open."
     },
     "headline": {
-      "key": "possible_cause",
-      "phrase": "Possibly because of IPsec tunnel down — cloud private path",
-      "cause": "IPsec tunnel down — cloud private path"
+      "key": "not_determined",
+      "phrase": "Cause not determined"
     }
   },
   "times": {
@@ -554,7 +549,7 @@
       },
       {
         "form": "claim",
-        "text": "Possible cause: IPsec tunnel down — cloud private path. It is not proven.",
+        "text": "It is not established whether negotiation, the peer or the internet path failed.",
         "basis": "claims"
       },
       {
@@ -758,7 +753,7 @@
     "source_names": [
       "gw-lab-1"
     ],
-    "verdict_reason": "Suspected — sources agree, but no independent pair confirms the fault yet.",
+    "verdict_reason": "Suspected: 2 kinds of evidence from 2 sources; only one of them can count toward confirming the fault.",
     "symptoms": [
       {
         "label": "IPsec/IKE tunnel state",
@@ -1044,16 +1039,16 @@
   ],
   "hypotheses": [
     {
-      "type": "causal hypothesis",
-      "observation_state": "confirmed",
-      "causal_role": "probable_origin",
-      "candidacy_state": "active",
+      "type": "symptom classification",
+      "observation_state": "observed",
+      "causal_role": "symptom",
+      "candidacy_state": "not_ranked_as_cause",
       "rank": 1,
       "id": "sig.ent.cloud.ipsec-tunnel-down",
       "title": "IPsec tunnel down — cloud private path",
       "problem": "The IPsec tunnel's IKE/DPD keepalives failed, so every application behind the tunnel lost its private path.",
       "confidence": 0.9,
-      "label": "confirmed",
+      "label": "suspected",
       "supporting": [
         "IPsec/IKE tunnel state (one observation)"
       ],
@@ -1081,11 +1076,7 @@
   },
   "root_cause": {
     "identified": false,
-    "statement": "Root cause has not been identified — possibly because of IPsec tunnel down — cloud private path (unconfirmed best hypothesis).",
-    "possible_cause": "IPsec tunnel down — cloud private path",
-    "evidence_known": [
-      "IPsec/IKE tunnel state (one observation)"
-    ]
+    "statement": "Root cause has not been identified."
   },
   "ownership": {
     "triage_owner": "NOC",
@@ -1148,7 +1139,7 @@
       "owner": "NOC",
       "operational_priority": "P2",
       "purpose": "discrimination",
-      "expected_result": "whether users were affected. Normal traffic and no errors: only the check failed. Lower traffic or more errors: users are affected",
+      "expected_result": "whether the failure reached real use. Failed user requests: record how many and from where. Only lower traffic or more errors: a sign, not proof, so ask the application owner or the service desk. No change: only the check is known to have failed",
       "escalate_when": "users, traffic or the application show the same failure"
     },
     {
@@ -1188,19 +1179,18 @@
     "basis": "No independent confirming pair was recorded for the leading explanation."
   },
   "document_eligibility": {
-    "causal_headline": true,
+    "causal_headline": false,
     "context_only": false,
     "never_established": false,
     "controller_or_hub": false,
-    "sites": 0,
-    "headline_id": "sig.ent.cloud.ipsec-tunnel-down"
+    "sites": 0
   },
   "recurrence": {
     "known": false,
     "count_7d": 0
   },
   "document": {
-    "what_broke": "IPsec tunnel down — cloud private path on lab-svc",
+    "what_broke": "IPsec/IKE tunnel state on lab-svc",
     "who_affected": [
       {
         "axis": "Real users",
@@ -1235,11 +1225,9 @@
       "note": "Only dated events are listed. A standing finding with no start time is in section 7, not here."
     },
     "cause": {
-      "level": "suspected",
-      "phrase": "Possibly because of IPsec tunnel down — cloud private path",
-      "cause": "IPsec tunnel down — cloud private path",
-      "meaning": "The IPsec tunnel's IKE/DPD keepalives failed, so every application behind the tunnel lost its private path.",
-      "statement": "Root cause has not been identified — possibly because of IPsec tunnel down — cloud private path (unconfirmed best hypothesis).",
+      "level": "undetermined",
+      "phrase": "Cause not determined",
+      "statement": "Root cause has not been identified.",
       "would_confirm": [
         "A second, independent record of the same fault: routing or link state, traffic flow, device health, or a check from another location."
       ]
@@ -1257,7 +1245,12 @@
       "note": "No measured path is attached to this case, so no break is drawn on a path. Known topology is shown as context, not as a cause."
     },
     "background": null,
-    "other_explanations": null,
+    "other_explanations": [
+      {
+        "title": "IPsec tunnel down — cloud private path",
+        "why": "Describes what was seen, not why — it is not a cause."
+      }
+    ],
     "owner": {
       "owner": "NOC",
       "why": "The NOC works the case until the evidence points to one team. NetOps is the leading candidate domain; the fault is not yet localized to a specific component"

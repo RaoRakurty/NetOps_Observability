@@ -278,7 +278,7 @@
   <ol class="actions">
   <li><span class="pill red">P1</span> <b>Repeat the check of crm-portal from prober-fra and from a second location at the same time</b> — owner: NOC<div class="note">Expected results: Both fail: Ask the service owner to test the service locally. Only prober-fra fails: Trace its path to the target. Both pass: Review the check history for repeats.</div></li>
   <li><span class="pill red">P1</span> <b>Open the last failed check result from prober-fra and find the stage that failed</b> — owner: NOC<div class="note">Expected results: the first stage that failed: DNS, TCP, TLS or HTTP. DNS: check the resolver. TCP: check the path and the firewall. TLS or HTTP: check the service</div></li>
-  <li><span class="pill blue">P2</span> <b>Compare user traffic, load-balancer target health and application errors before and during the failure</b> — owner: NOC<div class="note">Expected results: whether users were affected. Normal traffic and no errors: only the check failed. Lower traffic or more errors: users are affected</div><div class="note">Escalate when: users, traffic or the application show the same failure</div></li>
+  <li><span class="pill blue">P2</span> <b>Compare user traffic, load-balancer target health and application errors before and during the failure</b> — owner: NOC<div class="note">Expected results: whether the failure reached real use. Failed user requests: record how many and from where. Only lower traffic or more errors: a sign, not proof, so ask the application owner or the service desk. No change: only the check is known to have failed</div><div class="note">Escalate when: users, traffic or the application show the same failure</div></li>
   <li><span class="pill blue">P2</span> <b>Check for the recovery of this fault: Web check of crm-portal failed</b> — owner: NOC<div class="note">Expected results: the case closes after a stable period and reopens if the fault returns</div><div class="note">Escalate when: customer impact is confirmed, or a second independent source confirms the fault</div></li>
   
   </ol>
@@ -332,7 +332,7 @@
     <span class="k">Evidence missing</span><span class="v">Device health, Routing &amp; link events, Traffic flow</span>
     
   </div>
-  <div class="note">Confidence basis: the evidence is one kind of evidence from one source. Incident severity: WARN — synthetic check failures; only one source saw this, so the severity is capped. Highest severity in the evidence: synthetic http failure (3 high of 3 abnormal observations).</div>
+  <div class="note">Confidence basis: one kind of evidence from one source; none of them can confirm the fault. Incident severity: WARN — synthetic check failures; only one source saw this, so the severity is capped. Highest severity in the evidence: synthetic http failure (3 high of 3 abnormal observations).</div>
 </section>
 
 <section>

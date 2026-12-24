@@ -958,6 +958,15 @@ func rcaHypothesisType(id string) string {
 	return "causal hypothesis"
 }
 
+// caseHypothesisType is rcaHypothesisType for one case: a hypothesis that names the
+// observed failure itself is a description of it too.
+func caseHypothesisType(h rcaHypEntry) string {
+	if restatesFault(h) {
+		return "symptom classification"
+	}
+	return rcaHypothesisType(h.ID)
+}
+
 // providerChangeNoun renders "An AWS" / "An Azure" / "A cloud" with the right
 // article and brand casing for the change-correlation sentences.
 func providerChangeNoun(p string) string {
@@ -1321,7 +1330,8 @@ func BuildReport(in ReportInput) Report {
 	// Ticket RECOMMENDATION (P1.12) — the same pure policy decision the sweeper
 	// uses, on the sweeper's own facts (TicketFacts), so recommendation and execution
 	// are reconciled ON the document instead of contradicting each other.
-	ticketFacts := TicketFacts(meta, in.Signals, pathViewFacts(in.ID, meta, in.Signals, in.Edges))
+	ticketView := pathViewFacts(in.ID, meta, in.Signals, in.Edges)
+	ticketFacts := TicketFacts(meta, in.Signals, ticketView)
 	ticketFacts.Validation = ticketFacts.Validation || validation
 	ticketRec := ticketing.EvalDecision(ticketFacts, in.Policy, nil, in.Now)
 	ticketRecommended, ticketRecReason := "hold", ticketRec.Reason
@@ -1337,19 +1347,16 @@ func BuildReport(in ReportInput) Report {
 	}
 
 	// ---- confidence (engine-derived, basis stated) -------------------------------
-	confidence, basis := "Low", "one kind of evidence; no second source confirms it"
+	// The level follows the verdict; the numbers in its basis are the evidence
+	// accounting's (below), so this sentence and the appendix cannot disagree.
+	confidence := "Low"
 	if len(hb.Ranking.Hypotheses) > 0 {
 		v := hb.Ranking.Hypotheses[0].Verdict
-		nMod, nObs := len(v.ModalityCoverage), len(v.ObserverCoverage)
 		switch {
 		case wording == "confirmed":
 			confidence = "High"
-			basis = fmt.Sprintf("independent confirmation from %d kinds of evidence and %d sources", nMod, nObs)
-		case nMod >= 2 && nObs >= 2:
+		case len(v.ModalityCoverage) >= 2 && len(v.ObserverCoverage) >= 2:
 			confidence = "Medium"
-			basis = fmt.Sprintf("%d kinds of evidence from %d sources agree, but no two of them are fully independent", nMod, nObs)
-		default:
-			basis = fmt.Sprintf("the evidence is %s from %s", kindsOfEvidence(max(nMod, 1)), strings.ToLower(CountNoun(max(nObs, 1), "source")))
 		}
 	}
 
@@ -1385,6 +1392,7 @@ func BuildReport(in ReportInput) Report {
 	// The single evidence-accounting presentation block (Phase D): customer view +
 	// operator lineage ladder, derived — never recomputed by a renderer.
 	accountingView := buildAccountingView(accounting, coverage)
+	basis := confidenceBasis(wording, accounting, len(laneAnomalous))
 
 	// ---- cloud change correlation -----------------------------------------------------
 	for i := range changes {
@@ -1394,6 +1402,7 @@ func BuildReport(in ReportInput) Report {
 
 	// ---- hypotheses --------------------------------------------------------------------
 	hyps := buildHypothesesView(hb, kindCounts, kindObservers)
+	capHypothesisClaims(hyps, wording)
 	attachHypothesisEvidence(hyps, in.Evidence, in.Signals, fmt.Sprintf("%v", in.Meta["tenant_id"]))
 
 	// ---- fault localization vs root cause (P1.3/P1.4, audit D2) -------------------
@@ -1549,7 +1558,7 @@ func BuildReport(in ReportInput) Report {
 	phases := BuildIncidentPhases(firstObs, ra, times.MonitoringUntil)
 
 	// ---- wording ----------------------------------------------------------------------------------
-	brief := BuildCaseBrief(in)
+	brief := buildCaseBrief(in, &briefShared{split: rs, recovery: rec, internal: ticketView.Internal, decision: ticketRec})
 	title, subtitle, _ := buildRcaTitle(hb, topHyp, incident, scope, laneAnomalous, anomalous, changes)
 	if lead := brief.Facts; len(lead) > 0 && !casebrief.Known(lead[0].Kind) && !noclabel.Labelled(lead[0].Kind) {
 		// An event no table knows keeps its own name: a generic class ("device
@@ -1619,7 +1628,7 @@ func BuildReport(in ReportInput) Report {
 		IssueContext:      ictx,
 		Summary:           rcaReportSummaries{Management: brief.Text(), Noc: noc, WhySuspected: whySusp, WhyNotConfirmed: whyNot, RequiredConfirm: required},
 		Signals:           sigSummary,
-		Evidence:          buildEvidenceSummary(anomalous, laneAnomalous, accountingView, wording, sigSummary, firstObs, lastObs, in.Now),
+		Evidence:          buildEvidenceSummary(anomalous, laneAnomalous, accountingView, accounting, wording, sigSummary, firstObs, lastObs, in.Now),
 		Accounting:        accountingView,
 		Coverage:          coverage,
 		CloudChanges:      changes,

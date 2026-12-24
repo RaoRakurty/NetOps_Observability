@@ -76,6 +76,9 @@ func (c *composer) incident() Incident {
 	}
 	if c.lead != nil {
 		n.State = c.lead.Status
+		if n.State == "open" && c.in.RecoveryUnread {
+			n.State = "unknown" // later records were not read, so "no recovery" is not known either
+		}
 	}
 	yes := func(b bool, y, no string) string { return pick(b, y, no) }
 	n.Rows = []Row{

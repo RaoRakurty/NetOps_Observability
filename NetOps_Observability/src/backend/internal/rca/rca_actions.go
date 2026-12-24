@@ -333,7 +333,7 @@ func planActions(in rcaActionInput) []rcaAction {
 			Action:              "Run a check of the affected service, or read its error rate, for the same period",
 			Owner:               "NOC",
 			OperationalPriority: "P2", Purpose: "discrimination",
-			ExpectedResult: "Failures or errors: users are affected. None: only the traffic volume changed",
+			ExpectedResult: "Failures in the same period: the service failed too, so ask its owner which users it reached. None: only the traffic volume changed, which does not show an effect on users",
 			EscalateWhen:   "a check, a device or the application shows a failure in the same period",
 		})
 	}
@@ -371,7 +371,7 @@ func planActions(in rcaActionInput) []rcaAction {
 			Action:              "Compare user traffic, load-balancer target health and application errors before and during the failure",
 			Owner:               "NOC",
 			OperationalPriority: "P2", Purpose: "discrimination",
-			ExpectedResult: "whether users were affected. Normal traffic and no errors: only the check failed. Lower traffic or more errors: users are affected",
+			ExpectedResult: "whether the failure reached real use. Failed user requests: record how many and from where. Only lower traffic or more errors: a sign, not proof, so ask the application owner or the service desk. No change: only the check is known to have failed",
 			EscalateWhen:   "users, traffic or the application show the same failure",
 		})
 	}

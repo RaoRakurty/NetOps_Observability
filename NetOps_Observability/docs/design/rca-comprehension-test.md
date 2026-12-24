@@ -10,25 +10,46 @@ the report meets the target of 95 % correct understanding within ten seconds.
 
 Whether a network operator who has never seen an incident can say, after ten seconds on the
 first screen, what happened, what is known about users, the state, the first action, and what
-is established about the cause.
+is established about the fault and its cause.
+
+## Before the test: an engineer confirms the answers
+
+The answer key is written from the recorded events, before the report is made
+(`src/backend/internal/rca/reading_test_cases_test.go`). The build fails if a report says
+something else. A person must still agree that the key is right:
+
+1. A network engineer who did not work on the report receives the validation sheet. It shows
+   the events of each case, and neither the report nor the key.
+2. They answer from the events alone.
+3. Compare their answers with the key. Settle every difference before the test: correct the key, or
+   correct the product. Record who validated it and when.
+
+**The test may not start before this is done.**
 
 ## Participants
 
 - At least 12 people who work in network operations: at least 4 with less than two years of
   experience and at least 4 with more than five.
-- Nobody who worked on this report, reviewed it, or saw the examples.
+- Nobody who worked on this report, reviewed it, validated the key, or saw the examples.
 - Use participant numbers. Do not record names.
 
 ## Material
 
-Twelve reports made by the product from invented cases: WAN, SD-WAN, data center, LAN, cloud,
-security, service provider and application. They include one recovered case, one partly recovered
-case, one with measured user impact, one with a possible cause, one with a verified firewall
-denial, and one validation exercise. The order is random for each person.
+Twelve reports made by the product from invented cases, balanced so that one answer given to every question
+cannot score well:
 
-The page shows the first 1000 x 900 pixels for ten seconds, hides it, and asks five questions.
-Every question offers "I do not know". The correct answers come from the report's own data.
-Nobody writes them by hand.
+| | Possible cause named | Cause not determined |
+|---|---|---|
+| Fault confirmed by two independent, related sources | Circuit errors; cloud NAT with errors on user traffic; two ports, one recovered | BGP session and a failed check; OSPF neighbor, recovered; VPN tunnel, later records unreadable |
+| Fault not confirmed | Busy WAN port; low light, recovered; expired certificate | Gateway changeover that worked; two separate faults at once; access point, later records unreadable |
+
+**The product never states a confirmed cause today**, because nothing it records proves one. "The cause
+is confirmed" is therefore offered as an answer and is always wrong: it measures over-reading. When the
+product can confirm a cause, add such cases.
+
+The order of the reports and the order of the answers are random for each person. The page shows the first
+1000 x 900 pixels for ten seconds, hides it, and asks five questions. "I do not know" is always
+offered, last.
 
 ## Procedure
 
@@ -46,7 +67,7 @@ Nobody writes them by hand.
 | Correct answers, whole group | at least 95 % |
 | Each of the five questions, whole group | at least 90 % |
 | Each report, whole group | at least 85 % |
-| Answers that claim more than the report did: users affected, recovered, or cause confirmed | at most 1 % |
+| Answers that claim more than the report did: errors on user traffic, recovered, or cause confirmed | at most 1 % |
 
 Twelve people give 720 answers. One person's answers are not independent of each other, so also
 report the lowest individual score and the range. If the group result is between 93 % and 97 %,
@@ -57,5 +78,5 @@ people and new reports. Do not reuse a person, and do not change a question to r
 
 ## To rebuild the material
 
-`RCA_SAMPLE_DIR=<folder> go test ./internal/rca -run 'TestBriefScenarios|PathFindingInTheDocument'`
-from `src/backend` writes every report, and the facts behind the scenario cases.
+`RCA_READING_DIR=<folder> go test ./internal/rca -run TestReadingTestCases` from `src/backend`
+writes every report with its key and its events.

@@ -718,6 +718,8 @@ func (c *composer) executive() []Line {
 		last = fmt.Sprintf("It may recur, because the reason is not established. Next action: %s should find out %s.", team, askAfter(ask))
 	case c.passedAfter(f) != nil:
 		last = fmt.Sprintf("A later check passed, but recovery is not confirmed. Next action: %s should check %s.", team, ask)
+	case c.in.RecoveryUnread:
+		last = fmt.Sprintf("Whether it has recovered is unknown, because later records could not be read. Next action: %s should check %s.", team, ask)
 	case f.neutral():
 		last = fmt.Sprintf("Next action: %s should check %s.", team, ask)
 	default:

@@ -32,6 +32,9 @@ func pathSampleReports(t *testing.T) map[string]Report {
 	seen.Hops[0].Name, seen.Hops[1].Name, seen.Hops[3].Name = "dal-core-01", "dal-edge-01", "fw-dc-02"
 	build := func(sigs []map[string]any, cands []PathCandidate, tc TopologyContext) Report {
 		in := testReportInput(meta(), sigs)
+		if tc.State != "" { // the engine records the interface of the BFD session as affected
+			in.Meta["affected"] = `{"interfaces":["cedge-60:Tu1"]}`
+		}
 		in.PathFinding = BuildPathFinding(sigs, cands, false, tc)
 		rep := BuildReport(in)
 		rep.TopologyContext = tc
@@ -41,7 +44,7 @@ func pathSampleReports(t *testing.T) map[string]Report {
 	return map[string]Report{
 		"1-block-verified":   build(append(append([]map[string]any{}, base...), denial("17:59:59", nil)), []PathCandidate{seen}, TopologyContext{}),
 		"2-location-unknown": build(base, []PathCandidate{trace("obs-2", "18:05:30", false, "10.1.0.1", "10.2.0.1", "10.9.0.7", "", "", "")}, TopologyContext{}),
-		"3-topology-only":    build([]map[string]any{testSig("bfd_down", "control_plane", "cedge-60", "tunnel", "cedge-60:Tu1", "high", pathDay+"18:00:00", true, nil)}, nil, topo),
+		"3-topology-only":    build([]map[string]any{testSig("bfd_down", "control_plane", "cedge-60", "interface", "cedge-60:Tu1", "high", pathDay+"18:00:00", true, nil)}, nil, topo),
 	}
 }
 

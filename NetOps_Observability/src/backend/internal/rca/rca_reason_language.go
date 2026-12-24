@@ -92,6 +92,13 @@ var (
 	reSoloObserver    = regexp.MustCompile(`(?i)^single observer \(([^)]+)\)`)
 )
 
+// Engine reasons of 3.15.0 (scoring.INDICATIVE_CAP, SAME_OBJECT_CAP, UNRELATED_REQUIREMENT).
+const (
+	indicativeCap        = "confirmed capped to suspected: a count does not identify the instance: "
+	sameObjectCap        = "confirmed capped to suspected: nothing shows the affected traffic used this object"
+	unrelatedRequirement = "a required event is in this case, but no observed relationship joins it to the others"
+)
+
 // friendlyReason rewrites one engine reason into operator language.
 func friendlyReason(r string) string {
 	tok := func(t string) string {
@@ -102,6 +109,16 @@ func friendlyReason(r string) string {
 	}
 	if strings.HasPrefix(r, unrelatedPair) {
 		return "The two sources recorded separate events. No device, path or dependency that was observed connects them, so they do not confirm one fault."
+	}
+	if kinds, ok := strings.CutPrefix(r, indicativeCap); ok {
+		return fmt.Sprintf("%s is a count. It shows that this happened to some traffic, not to the traffic that failed the check.",
+			tok(strings.TrimSpace(kinds)))
+	}
+	if strings.HasPrefix(r, sameObjectCap) {
+		return "The measured path crosses this device, but nothing shows that the affected traffic used this port. Packets dropped on the same port would."
+	}
+	if strings.Contains(r, unrelatedRequirement) {
+		return "Another event this cause needs is in the case, but nothing observed connects it to the rest."
 	}
 	if m := reSoloModality.FindStringSubmatch(r); m != nil {
 		return fmt.Sprintf("Only %s saw this — a second independent source is needed to confirm.", tok(m[1]))

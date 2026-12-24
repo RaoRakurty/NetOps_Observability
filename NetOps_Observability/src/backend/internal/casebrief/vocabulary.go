@@ -65,7 +65,7 @@ func answered(fault, does string) Term {
 
 func change(fault, does string) Term {
 	return Term{Fault: fault, Does: does, Check: "compare the change on {dev|name} with its change record: author, time, and the lines or objects changed",
-		Family: Family{Noun: "Change", Results: "approved: confirm that the expected state was reached; no record: ask the author, and prepare a rollback before any further change",
+		Family: Family{Noun: "Change", Results: "approved: confirm that the expected state was reached; no record: ask the author what changed; then test whether that setting explains the failure, because the time alone does not",
 			Open: "whether the change was approved, and whether it affected traffic", Plain: "{dev|name}", Ask: "whether the change was approved and completed cleanly"}}
 }
 
@@ -189,7 +189,7 @@ var vocabulary = map[string]Term{
 	"probe_rtt_anomaly":           slow("Response time to {target} left its normal range"),
 	"probe_latency_departure":     slow("Response time to {target} left its normal range"),
 	"dns_latency_high":            say("dns", "DNS lookups of {target} are slow", "", "is slow"),
-	"dns_failure_rate":            say("dns", "DNS lookups of {target} are failing", "", "is failing"),
+	"dns_failure_rate":            say("dns", "Name lookups through DNS server {name} are failing", "", "is failing"),
 	"synthetic_icmp_loss":         check("Pings to {target} were lost", "failed"),
 	"synthetic_dns_fail":          say("dns", "DNS lookup of {target} failed", "", "failed"),
 	"synthetic_tcp_connect_fail":  tcp("TCP connection to {target} failed"),
@@ -238,6 +238,7 @@ var vocabulary = map[string]Term{
 	"security_policy_change":       change("A security policy changed on {name}", "had a security policy change"),
 	"cloud_bgp_session_down":       say("dx", "The provider reported the BGP session of {name} down[ (peer {peer})]", "", "lost its routing session"),
 	"cloud_bgp_flap":               say("dx", "The BGP session of {name} is flapping at the provider", "", "is unstable"),
+	"cloud_arp_unresolved":         say("dx", "The provider cannot resolve the hardware address of your router on {name}", "", "lost its layer 2 connection").plain("a private cloud connection"),
 	"cloud_physical_link_down":     say("dx", "The provider reported the physical link of {name} down", "", "lost its physical link"),
 	"cloud_vpn_tunnel_down":        say("ipsec", "The provider reported VPN tunnel {name} down", "", "went down"),
 	"cloud_route_count_drop":       say("route", "{name} is receiving fewer routes than before", "", "is receiving fewer routes than before").plain("a private cloud connection").with("prefixes received on {name} against the expected list, and what the far end advertises", "missing at the source: restore the advertisement; advertised but not received: compare filters and prefix limits; none missing: record the new count", "which destinations lost their route", "whether any destination lost its route"),

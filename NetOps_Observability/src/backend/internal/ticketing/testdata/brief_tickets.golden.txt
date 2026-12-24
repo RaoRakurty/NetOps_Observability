@@ -438,14 +438,14 @@ Full RCA: https://correlix.example/correlations/11111111-2222-4333-8444-55555555
   "summary": "[P-111111] Packet loss measured from prober-dal to 10.60.10.10"
 }
 
-===== 4 marked confirmed, but nothing connects the two · servicenow =====
+===== 4 stored as confirmed, but nothing connects the two · servicenow =====
 Short description: [P-111111] BGP session to 192.0.2.5 on wan-r2 went down
 
 Current state: No recovery has been recorded since 12 Jul 18:00 UTC.
 Impact: Packet loss measured from prober-dal to 10.60.10.10 at 18:05 UTC. No link to this fault is established.
 Failure location: Observed at wan-r2. The origin of the failure is not verified.
 Finding: wan-r2 reported this at 12 Jul 18:00 UTC. The reason the session closed has not been established.
-Confidence: Fault: Confirmed (independent sources) · Cause: Possibly provider edge fault (unconfirmed)
+Confidence: Fault: Suspected · Cause: Possibly provider edge fault (unconfirmed)
 
 First action: Verify the BGP neighbor 192.0.2.5 on wan-r2: state, last reset reason, and time since the last state change.
 Expected results:
@@ -460,22 +460,25 @@ Recorded evidence:
 - 2026-07-12 18:05:00 UTC, prober-dal: packet loss measured from prober-dal to 10.60.10.10; no recovery recorded.
 
 What the evidence establishes:
-- The case is marked confirmed by wan-r2 (BGP session to 192.0.2.5 on wan-r2 went down) and prober-dal (packet loss measured from prober-dal to 10.60.10.10), but no recorded device, path or dependency connects these two events. Verify the link before treating them as one fault.
+- The fault is suspected. No second, independent source has confirmed it.
 - Possible cause: provider edge fault. It is not proven.
 - No shared device, path or dependency is recorded between this and the event "Packet loss measured from prober-dal to 10.60.10.10".
 
-Priority basis: Urgency high: the fault is confirmed and critical. Customer impact was not measured, so impact stays at this policy's default: Correlix never raises a ticket to P1 on its own.
+Missing evidence:
+- The two sources recorded separate events. No device, path or dependency that was observed connects them, so they do not confirm one fault.
+
+Priority basis: Suspected fault: this policy's default impact and urgency.
 Correlix case: P-111111
 Full RCA: https://correlix.example/correlations/11111111-2222-4333-8444-555555555555
 
-===== 4 marked confirmed, but nothing connects the two · jira =====
+===== 4 stored as confirmed, but nothing connects the two · jira =====
 Summary: [P-111111] BGP session to 192.0.2.5 on wan-r2 went down
 
 Current state: No recovery has been recorded since 12 Jul 18:00 UTC.
 Impact: Packet loss measured from prober-dal to 10.60.10.10 at 18:05 UTC. No link to this fault is established.
 Failure location: Observed at wan-r2. The origin of the failure is not verified.
 Finding: wan-r2 reported this at 12 Jul 18:00 UTC. The reason the session closed has not been established.
-Confidence: Fault: Confirmed (independent sources) · Cause: Possibly provider edge fault (unconfirmed)
+Confidence: Fault: Suspected · Cause: Possibly provider edge fault (unconfirmed)
 
 First action: Verify the BGP neighbor 192.0.2.5 on wan-r2: state, last reset reason, and time since the last state change.
 Expected results:
@@ -490,15 +493,18 @@ Recorded evidence:
 - 2026-07-12 18:05:00 UTC, prober-dal: packet loss measured from prober-dal to 10.60.10.10; no recovery recorded.
 
 What the evidence establishes:
-- The case is marked confirmed by wan-r2 (BGP session to 192.0.2.5 on wan-r2 went down) and prober-dal (packet loss measured from prober-dal to 10.60.10.10), but no recorded device, path or dependency connects these two events. Verify the link before treating them as one fault.
+- The fault is suspected. No second, independent source has confirmed it.
 - Possible cause: provider edge fault. It is not proven.
 - No shared device, path or dependency is recorded between this and the event "Packet loss measured from prober-dal to 10.60.10.10".
 
-Priority basis: Urgency high: the fault is confirmed and critical. Customer impact was not measured, so impact stays at this policy's default: Correlix never raises a ticket to P1 on its own.
+Missing evidence:
+- The two sources recorded separate events. No device, path or dependency that was observed connects them, so they do not confirm one fault.
+
+Priority basis: Suspected fault: this policy's default impact and urgency.
 Correlix case: P-111111
 Full RCA: https://correlix.example/correlations/11111111-2222-4333-8444-555555555555
 
-===== 4 marked confirmed, but nothing connects the two · slack =====
+===== 4 stored as confirmed, but nothing connects the two · slack =====
 {
   "attachments": [
     {
@@ -507,7 +513,7 @@ Full RCA: https://correlix.example/correlations/11111111-2222-4333-8444-55555555
         {
           "short": true,
           "title": "Fault",
-          "value": "Confirmed (independent sources)"
+          "value": "Suspected"
         },
         {
           "short": true,
@@ -529,14 +535,14 @@ Full RCA: https://correlix.example/correlations/11111111-2222-4333-8444-55555555
   "text": "Opened: [P-111111] BGP session to 192.0.2.5 on wan-r2 went down"
 }
 
-===== 4 marked confirmed, but nothing connects the two · teams =====
+===== 4 stored as confirmed, but nothing connects the two · teams =====
 {
   "Title": "Opened: [P-111111] BGP session to 192.0.2.5 on wan-r2 went down",
   "Text": "wan-r2 reported this at 12 Jul 18:00 UTC. The reason the session closed has not been established.\nNo recovery has been recorded since 12 Jul 18:00 UTC.\nImpact: Packet loss measured from prober-dal to 10.60.10.10 at 18:05 UTC. No link to this fault is established.",
   "Facts": [
     {
       "Title": "Fault",
-      "Value": "Confirmed (independent sources)"
+      "Value": "Suspected"
     },
     {
       "Title": "Cause",
@@ -552,7 +558,7 @@ Full RCA: https://correlix.example/correlations/11111111-2222-4333-8444-55555555
   "Footer": "Correlix RCA · P-111111"
 }
 
-===== 4 marked confirmed, but nothing connects the two · pagerduty =====
+===== 4 stored as confirmed, but nothing connects the two · pagerduty =====
 {
   "class": "sig.ent.middle-mile.dia-egress-corroborated",
   "component": "prober-dal → 10.60.10.10",
@@ -561,28 +567,28 @@ Full RCA: https://correlix.example/correlations/11111111-2222-4333-8444-55555555
     "cause": "Possibly provider edge fault (unconfirmed)",
     "claims_version": "claims/1",
     "correlation_id": "11111111-2222-4333-8444-555555555555",
-    "fault": "Confirmed (independent sources)",
+    "fault": "Suspected",
     "first_check": "Verify the BGP neighbor 192.0.2.5 on wan-r2: state, last reset reason, and time since the last state change",
     "first_check_outcomes": [
       "Not Established: Test reachability to the neighbor on TCP port 179 and read the last NOTIFICATION sent or received",
       "Established: Compare received and advertised prefixes with the expected set"
     ],
-    "headline": "Confirmed fault — cause not determined. Possibly because of provider edge fault (unconfirmed).",
+    "headline": "Possibly because of provider edge fault",
     "impact": "Packet loss measured from prober-dal to 10.60.10.10 at 18:05 UTC. No link to this fault is established.",
     "now": "No recovery has been recorded since 12 Jul 18:00 UTC.",
-    "priority_basis": "Urgency high: the fault is confirmed and critical. Customer impact was not measured, so impact stays at this policy's default: Correlix never raises a ticket to P1 on its own.",
+    "priority_basis": "Suspected fault: this policy's default impact and urgency.",
     "problem_id": "P-111111",
     "recommended_action": "NOC: verify the BGP neighbor 192.0.2.5 on wan-r2: state, last reset reason, and time since the last state change. Not Established: test reachability to the neighbor on TCP port 179 and read the last NOTIFICATION sent or received. Established: compare received and advertised prefixes with the expected set.",
     "summary": "wan-r2 reported this at 12 Jul 18:00 UTC. The reason the session closed has not been established. No recovery has been recorded since 12 Jul 18:00 UTC. Impact: Packet loss measured from prober-dal to 10.60.10.10 at 18:05 UTC. No link to this fault is established.",
     "suspected_owner": "network_ops",
     "triage_team": "NOC",
-    "verdict": "confirmed",
+    "verdict": "suspected",
     "what_was_seen": [
       "2026-07-12 18:00:00 UTC, wan-r2: BGP session to 192.0.2.5 on wan-r2 went down; recorded neighbor 192.0.2.5, state down; no recovery recorded.",
       "2026-07-12 18:05:00 UTC, prober-dal: packet loss measured from prober-dal to 10.60.10.10; no recovery recorded."
     ]
   },
-  "severity": "critical",
+  "severity": "error",
   "source": "correlix",
   "summary": "[P-111111] BGP session to 192.0.2.5 on wan-r2 went down"
 }

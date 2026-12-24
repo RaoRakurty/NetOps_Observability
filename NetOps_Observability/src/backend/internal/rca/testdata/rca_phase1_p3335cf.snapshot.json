@@ -289,7 +289,7 @@
     "severity_incident_basis": "WARN — synthetic check failures; only one source saw this, so the severity is capped.",
     "monitoring": "not_started",
     "confidence": "Low",
-    "confidence_basis": "the evidence is one kind of evidence from one source"
+    "confidence_basis": "one kind of evidence from one source; none of them can confirm the fault"
   },
   "claims": {
     "version": "claims/1",
@@ -1123,7 +1123,7 @@
       "owner": "NOC",
       "operational_priority": "P2",
       "purpose": "discrimination",
-      "expected_result": "whether users were affected. Normal traffic and no errors: only the check failed. Lower traffic or more errors: users are affected",
+      "expected_result": "whether the failure reached real use. Failed user requests: record how many and from where. Only lower traffic or more errors: a sign, not proof, so ask the application owner or the service desk. No change: only the check is known to have failed",
       "escalate_when": "users, traffic or the application show the same failure"
     },
     {

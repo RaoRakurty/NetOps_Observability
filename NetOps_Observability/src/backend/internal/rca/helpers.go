@@ -51,7 +51,9 @@ func asFloat(v any) float64 {
 // zone-less ClickHouse rendering, so mixed fleets during rollout stay readable.
 func parseChTS(s string) (time.Time, bool) {
 	s = strings.TrimSpace(s)
-	for _, layout := range []string{"2006-01-02 15:04:05.000", "2006-01-02 15:04:05", time.RFC3339} {
+	// Go reads a fraction after the seconds even where the layout has none, so the
+	// first layout covers both stored forms.
+	for _, layout := range []string{"2006-01-02 15:04:05", time.RFC3339} {
 		if t, err := time.Parse(layout, s); err == nil {
 			return t.UTC(), true
 		}
