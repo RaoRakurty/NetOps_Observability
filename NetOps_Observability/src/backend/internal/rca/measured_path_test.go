@@ -301,3 +301,22 @@ func TestNearestTracesIsBoundedAndSkipsRepeats(t *testing.T) {
 		t.Fatalf("picked %+v", got)
 	}
 }
+
+// Azure and Google Cloud send one record per rule: the addresses of the first
+// flow, the time of the last one. With more than one flow in it, that record does
+// not say when the checked flow was denied, so it verifies nothing.
+func TestPathDenialFromASummaryOfSeveralFlowsVerifiesNothing(t *testing.T) {
+	for _, c := range []struct {
+		provider string
+		flows    float64
+		want     bool
+	}{{"azure", 40, false}, {"gcp", 2, false}, {"azure", 1, true}, {"aws", 480, true}} { // AWS sends one record per flow; its value is bytes
+		d := denial("18:00:01", func(a map[string]string) { a["provider"] = c.provider })
+		d["value"], d["metric_name"] = c.flows, "rejected_flow"
+		sigs := []map[string]any{failedCheck("18:00:00", nil), d}
+		f := BuildPathFinding(sigs, []PathCandidate{trace("o", "18:00:30", false, "10.1.0.1", "10.60.0.2")}, false, TopologyContext{})
+		if got := f.State == PathBlockVerified; got != c.want {
+			t.Errorf("%s record of %v: block verified = %v, want %v", c.provider, c.flows, got, c.want)
+		}
+	}
+}

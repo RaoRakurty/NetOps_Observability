@@ -408,6 +408,14 @@ func disagree(a, b PathCandidate) bool {
 	return false
 }
 
+// summarizesSeveralFlows: a cloud reject record can stand for a whole rule. The
+// Azure and Google Cloud collectors send one per rule and read cycle, with the
+// addresses of its first flow, the time of its last one and the number of flows as
+// its value. AWS sends one record per flow; its value is bytes.
+func summarizesSeveralFlows(s map[string]any) bool {
+	return asString(s["metric_name"]) == "rejected_flow" && attrStr(s["attrs"], "provider") != "aws" && asFloat(s["value"]) != 1
+}
+
 // matchDenial finds a device's own record that it denied the checked flow.
 // Source, destination, port, protocol and time must all be recorded and match;
 // a record with a gap names nothing.
@@ -424,6 +432,9 @@ func matchDenial(mp *MeasuredPath, p PathProbe, signals []map[string]any) *Denia
 		switch strings.ToUpper(attrStr(a, "action")) {
 		case "DENY", "DENIED", "REJECT", "DROP", "BLOCK":
 		default:
+			continue
+		}
+		if summarizesSeveralFlows(s) {
 			continue
 		}
 		at, ok := parseChTS(asString(s["ts"]))
