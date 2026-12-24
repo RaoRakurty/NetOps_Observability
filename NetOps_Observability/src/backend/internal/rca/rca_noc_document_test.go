@@ -259,7 +259,7 @@ func TestNocDocumentHeadlineFromClaims(t *testing.T) {
 			if rep.Claims.Localization.State == LocalizationLocalized {
 				t.Fatalf("fixture must be unlocalized: %+v", rep.Claims.Localization)
 			}
-			if !strings.Contains(rep.Brief.Boundary[0].Text, "The fault is confirmed by two independent sources: ") ||
+			if !strings.Contains(rep.Brief.Boundary[0].Text, "The fault is confirmed by two independent") ||
 				strings.Contains(rep.Summary.Management, "has been localized") || strings.Contains(rep.RootCause.Statement, "localized to") {
 				t.Errorf("unlocalized confirmed fault worded as localized: summary %q root %q", rep.Summary.Management, rep.RootCause.Statement)
 			}

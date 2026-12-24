@@ -11,6 +11,7 @@ import "strings"
 // report's words were not read, and Iris then says nothing in their place.
 type CaseReport struct {
 	Headline string   `json:"headline"`
+	Finding  string   `json:"finding"`
 	Now      string   `json:"now"`
 	Impact   string   `json:"impact"`
 	Team     string   `json:"team"`
@@ -23,7 +24,7 @@ func (r *CaseReport) Lead() string {
 	if r == nil || r.Headline == "" {
 		return ""
 	}
-	return strings.TrimSpace(r.Headline + ". " + r.Now + " Impact: " + r.Impact)
+	return strings.Join(strings.Fields(r.Headline+". "+r.Finding+" "+r.Now+" Impact: "+r.Impact), " ")
 }
 
 // FirstCheck is the report's one first step, with the team that does it.

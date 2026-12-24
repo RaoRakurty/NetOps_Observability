@@ -514,8 +514,13 @@ func BuildPathFinding(signals []map[string]any, cands []PathCandidate, readErr b
 				ev += " Rule: " + d.Rule + "."
 			}
 			f.Why = []PathNote{{"Direct evidence", ev}, {"Scope", scope}}
-			f.Next = pathNext("Security", fmt.Sprintf("Read the rule on %s that denied this flow, and its last change", name),
-				"Rule is wrong", "correct it, then rerun the check", "Rule is right", fmt.Sprintf("tell the owner of %s why it is blocked", target))
+			which := "the rule that denied this flow"
+			if d.Rule != "" {
+				which = "rule " + d.Rule
+			}
+			f.Next = pathNext("Security", fmt.Sprintf("Verify the intended policy for %s on %s and review the rule's change history", which, name),
+				"The denial is intended", fmt.Sprintf("tell the owner of %s that policy blocks this flow, and change nothing", target),
+				"The denial is not intended", "request a reviewed rule change, then repeat the failed check")
 			return f
 		}
 	}
@@ -527,24 +532,24 @@ func BuildPathFinding(signals []map[string]any, cands []PathCandidate, readErr b
 		f.Statement = fmt.Sprintf("The nearest trace was taken %s. It does not show where the traffic stopped.", word)
 		f.WhyTitle = "What remains unknown?"
 		f.Why = []PathNote{{"Scope", scope}, {"Not known", "The path the traffic took during the failure."}}
-		f.Next = pathNext("NOC", fmt.Sprintf("Trace %s from %s now", target, from),
-			"Reaches the target", "compare it with this trace", "Stops early", "trace from a second location")
+		f.Next = pathNext("NOC", fmt.Sprintf("Trace the path from %s to %s with the protocol and port of the failed check", from, target),
+			"The trace arrives", "repeat the failed check, because the path is open now", "The trace stops", "trace from a second location to separate the source side from the target side")
 	case conflict:
 		f.State, f.Badge = PathConflict, "Traces disagree"
 		f.Headline = fmt.Sprintf("Traces to %s disagree", target)
 		f.Statement = "Traces taken while the check was failing show different hops or different results. No single stopping point is claimed."
 		f.WhyTitle = "What remains unknown?"
 		f.Why = []PathNote{{"Possible explanations", "Traffic is spread over several paths, or the route changed between traces."}, {"Scope", scope}}
-		f.Next = pathNext("NOC", fmt.Sprintf("Trace %s several times from %s", target, from),
-			"Hops alternate", "test each path", "Hops are stable", "the route changed, so read the routing changes at that time")
+		f.Next = pathNext("NOC", fmt.Sprintf("Trace the path from %s to %s several times with different source ports", from, target),
+			"Hops alternate", "traffic uses parallel paths, so test each one", "Hops are stable", "review routing changes at the time of the failure")
 	case chosen.Reached:
 		f.State, f.Badge = PathReached, "Path complete"
 		f.Headline = fmt.Sprintf("The trace reached %s", target)
 		f.Statement = "The network path was open to this trace while the check was failing. Hops that did not answer are not faults."
 		f.WhyTitle = "What this rules out"
 		f.Why = []PathNote{{"Known", fmt.Sprintf("%s could reach the address over %s.", from, proto)}, {"Not known", "Whether the service answered on its own port."}, {"Scope", scope}}
-		f.Next = pathNext("NOC", fmt.Sprintf("Test the service on %s directly", target),
-			"It answers", "rerun the failed check", "It does not answer", "call the service owner")
+		f.Next = pathNext("NOC", fmt.Sprintf("Test the service port on %s from its own network", target),
+			"It answers", "check firewall records for the source and port of the failed check", "It does not answer", "ask the service owner to verify that the service is listening")
 	default:
 		f.State, f.Badge = PathLocationUnknown, "Location unknown"
 		f.WhyTitle = "What remains unknown?"
@@ -560,9 +565,9 @@ func BuildPathFinding(signals []map[string]any, cands []PathCandidate, readErr b
 		f.Why = append(f.Why,
 			PathNote{"Possible explanations", "A device drops the traffic, a device does not answer traces, or the return path is broken."},
 			PathNote{"Scope", scope})
-		f.Next = pathNext("NOC", fmt.Sprintf("Trace %s from a second location, and read the log where traffic enters the target's network", target),
-			"Traffic arrives there", "check the target and the return path",
-			"It does not arrive", fmt.Sprintf("check the network between that point and %s", lastOr(last, from)))
+		f.Next = pathNext("NOC", fmt.Sprintf("Trace the path to %s from a second location and check the firewall records at the edge of the target's network for this flow", target),
+			"The flow is recorded there", "check the target and the return path",
+			"The flow is not recorded there", fmt.Sprintf("examine the path between %s and that edge", lastOr(last, from)))
 	}
 	return f
 }
@@ -755,6 +760,7 @@ func briefPath(f PathFinding) *casebrief.Path {
 	}
 	if f.Denial != nil {
 		p.DeniedBy, p.DeniedRecord, p.DeniedAt = noclabel.Entity(f.Denial.Device), f.Denial.EvidenceID, f.Denial.At
+		p.DeniedRule, p.DeniedSource, p.Flow, p.Target = f.Denial.Rule, f.Denial.Source, f.Denial.Protocol+"/"+f.Denial.Port, f.Denial.Dest
 	}
 	return p
 }
@@ -766,8 +772,8 @@ func applyVerifiedBlock(rep *Report) {
 	onePathStep(rep)
 	d := rep.PathFinding.Denial
 	if d == nil {
-		if p := briefPath(rep.PathFinding); p != nil && !p.Reached && p.LastReply != "" && rep.AtAGlance.WhereBasis == "none" {
-			rep.AtAGlance.Where = "Not known. The last trace reply came from " + p.LastReply + "."
+		if rep.AtAGlance.WhereBasis == "none" && rep.Brief.Location.Text != "" { // the brief's own answer to "where"
+			rep.AtAGlance.Where = rep.Brief.Location.Text
 		}
 		return
 	}

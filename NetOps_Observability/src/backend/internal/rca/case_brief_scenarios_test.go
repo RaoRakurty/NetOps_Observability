@@ -82,7 +82,7 @@ func briefScenarios() []briefScenario {
 		{"Cloud", "Private circuit BGP down, application checks pass", caseOf("suspected", obs("cloud_bgp_session_down", cl, "cloud:acct:us-east-1", "cloud_resource", "dxvif-prod-1", "crit", "19:44:00", mm{"peer": "169.254.10.1", "state": "down"}), healthy), []string{"dxvif-prod-1", "19:44", "passed"}, []string{"outage"}},
 		{"Cloud", "Fewer routes received", caseOf("suspected", obs("cloud_route_count_drop", cl, "cloud:acct:westeurope", "cloud_resource", "er-circuit-2", "high", "19:44:00", nil)), []string{"fewer routes", "er-circuit-2 is"}, []string{"cut off"}},
 		{"Cloud", "NAT ports exhausted while users see errors", caseOf("suspected", obs("cloud_nat_port_exhaustion", cl, "cloud:acct:us-central1", "cloud_resource", "nat-prod", "high", "19:40:00", nil), obs("app_error_rate_high", "application", "apm-1", "app", "checkout", "crit", "19:42:00", nil)), []string{"checkout"}, nil},
-		{"WAN", "Provider BGP session down and one failed check, no recorded link", caseOf("suspected", obs("bgp_adjacency_change", cp, "wan-r2", "device", "wan-r2:192.0.2.5", "high", "19:40:00", mm{"peer": "192.0.2.5", "state": "down"}), obs("synthetic_http_fail", ap, "prober-fra", "app", "crm-portal", "high", "19:45:00", nil)), []string{"crm-portal", "19:45", "Separately", "wan-r2"}, []string{"because"}},
+		{"WAN", "Provider BGP session down and one failed check, no recorded link", caseOf("suspected", obs("bgp_adjacency_change", cp, "wan-r2", "device", "wan-r2:192.0.2.5", "high", "19:40:00", mm{"peer": "192.0.2.5", "state": "down"}), obs("synthetic_http_fail", ap, "prober-fra", "app", "crm-portal", "high", "19:45:00", nil)), []string{"crm-portal", "19:45", "Separate event", "wan-r2"}, []string{"because"}},
 		{"WAN", "Errors rising on a circuit", caseOf("suspected", obs("if_errors", dt, "wan-r4", "interface", "wan-r4:Gi0/0/1", "warn", "19:40:00", nil)), []string{"Gi0/0/1", "wan-r4"}, []string{"recovered"}},
 		{"WAN", "Slower than usual, with a baseline", caseOf("suspected", obs("probe_rtt_anomaly", ap, "prober-nyc", "path", "prober-nyc->dc-east", "warn", "19:40:00", nil, mm{"value": 180.0, "baseline": 22.0, "metric_name": "rtt_ms"})), []string{"180 ms", "22 ms", "dc-east"}, []string{"failed the check"}},
 		{"WAN", "Slower than usual, no baseline recorded", caseOf("suspected", obs("probe_rtt_anomaly", ap, "prober-nyc", "path", "prober-nyc->dc-east", "warn", "19:40:00", nil, mm{"value": 180.0, "metric_name": "rtt_ms"})), []string{"180 ms"}, []string{"usual 0"}},
@@ -99,7 +99,7 @@ func briefScenarios() []briefScenario {
 		{"Service provider", "BGP neighbor recovered", recovered, []string{"Recovered at 19:26", "198.51.100.9"}, []string{"has not been seen to recover"}},
 		{"Service provider", "MPLS label session lost (kind the product does not know)", caseOf("undetermined", obs("mpls_ldp_session_lost", cp, "p-core-4", "device", "p-core-4", "high", "19:40:00", mm{"peer": "10.0.0.8"})), []string{"MPLS LDP", "p-core-4", "10.0.0.8"}, nil},
 		{"Service provider", "OSPF adjacency not reaching Full", caseOf("suspected", obs("ospf_adjacency_not_full", cp, "pe-2", "device", "pe-2", "warn", "19:40:00", mm{"peer": "10.0.0.6", "state": "2way"})), []string{"2-Way", "normal"}, nil},
-		{"Service provider", "Two unrelated faults in one case", caseOf("suspected", obs("isis_adjacency_change", cp, "p-1", "device", "p-1", "high", "19:40:00", mm{"peer": "p-2", "state": "down"}), obs("link_state_change", dt, "acc-77", "interface", "acc-77:Gi1/0/3", "high", "19:41:00", mm{"state": "down"})), []string{"Separately", "Gi1/0/3"}, []string{"because"}},
+		{"Service provider", "Two unrelated faults in one case", caseOf("suspected", obs("isis_adjacency_change", cp, "p-1", "device", "p-1", "high", "19:40:00", mm{"peer": "p-2", "state": "down"}), obs("link_state_change", dt, "acc-77", "interface", "acc-77:Gi1/0/3", "high", "19:41:00", mm{"state": "down"})), []string{"Separate event", "Gi1/0/3"}, []string{"because"}},
 		{"Incomplete evidence", "A failed check, then a passed one", caseOf("suspected", obs("synthetic_tcp_connect_fail", ap, "prober-lon", "app", "order-entry", "high", "19:45:00", nil), healthy), []string{"19:45", "passed at 19:52"}, []string{"has not recovered", "not been seen to recover"}},
 		{"Incomplete evidence", "No evidence stored", caseOf("suspected"), []string{"No fault is recorded"}, nil},
 		{"Incomplete evidence", "Event with no state and no reporter", caseOf("undetermined", obs("bfd_session_flap", cp, "", "device", "agg-3", "warn", "19:40:00", nil)), []string{"changed state", "agg-3"}, []string{"dropped"}},
@@ -112,10 +112,13 @@ func briefScenarios() []briefScenario {
 var banned = []string{"hypothes", "verdict", "modality", "signature", "correlation", "telemetry plane", "anomal", "evidence class",
 	"attached", "seam", "grounded", "undetermined", "tier", "suspected in", "it should be noted", "please note", "in order to", "currently experiencing",
 	"at this time", "leverage", "utilize", "further investigation", "investigate further", "various", "ongoing", "root cause has not", "the system",
-	"has been detected", "<nil>", "%!", "{", "}", "[", "]", "—", "  ", "..", " ,", "the affected object", "customer impact confirmed"}
+	"has been detected", "<nil>", "%!", "{", "}", "[", "]", "—", "  ", "..", " ,", "the affected object", "customer impact confirmed",
+	// The owner's wording standard (2026-12-24): these say nothing an engineer can act on.
+	"is under review", "an event on", "why it happened is not known", "read the current state", "remaining risk", "may be affected",
+	"rule is wrong", "correct it", "watch for a repeat", "a network component", "has a reported fault", "moved away from normal", "call the service owner"}
 
 func briefLines(b casebrief.Brief) map[string]string {
-	out := map[string]string{"headline": b.Headline.Text, "now": b.Now.Text, "impact": b.Impact.Text, "next": b.Next.Text, "ticket": b.Ticket.Text, "test": b.Test.Text}
+	out := map[string]string{"headline": b.Headline.Text, "finding": b.Finding.Text, "now": b.Now.Text, "impact": b.Impact.Text, "next": b.Next.Text, "ticket": b.Ticket.Text, "test": b.Test.Text}
 	for n, ls := range map[string][]casebrief.Line{"evidence": b.Evidence, "boundary": b.Boundary, "missing": b.Missing, "executive": b.Executive} {
 		for i, l := range ls {
 			out[fmt.Sprintf("%s %d", n, i+1)] = l.Text
@@ -127,7 +130,7 @@ func briefLines(b casebrief.Brief) map[string]string {
 // lint is the wording gate: length, vocabulary, repetition, casing, binding.
 func lint(t *testing.T, b casebrief.Brief) {
 	t.Helper()
-	first := b.Headline.Text + " " + b.Now.Text + " " + b.Impact.Text + " " + b.Next.Text
+	first := b.Headline.Text + " " + b.Finding.Text + " " + b.Now.Text + " " + b.Impact.Text + " " + b.Next.Check
 	if n := len(strings.Fields(first)); n > 75 {
 		t.Errorf("first view is %d words: %s", n, first)
 	}
@@ -157,7 +160,7 @@ func lint(t *testing.T, b casebrief.Brief) {
 			t.Errorf("fact without evidence, time or object: %+v", f)
 		}
 	}
-	for _, l := range append(append([]casebrief.Line{b.Headline, b.Now, b.Impact, b.Ticket}, b.Evidence...), append(b.Boundary, b.Executive...)...) {
+	for _, l := range append(append([]casebrief.Line{b.Headline, b.Finding, b.Now, b.Impact, b.Ticket}, b.Evidence...), append(b.Boundary, b.Executive...)...) {
 		if len(l.Facts) == 0 && l.Basis == "" {
 			t.Errorf("sentence with no fact and no basis: %s", l.Text)
 		}
@@ -176,7 +179,8 @@ func renderBrief(b casebrief.Brief) string {
 		p("Marker", b.Marker)
 	}
 	p("Headline", b.Headline.Text)
-	p("Now", b.Now.Text)
+	p("Finding", b.Finding.Text)
+	p("Current state", b.Now.Text)
 	p("Impact", b.Impact.Text)
 	p("Next", b.Next.Text)
 	p("Ticket", b.Ticket.Text)
@@ -189,7 +193,9 @@ func renderBrief(b casebrief.Brief) string {
 	if b.Test.Text != "" {
 		p("  Test", b.Test.Text)
 	}
-	p("Executive", b.Executive[0].Text+" "+b.Executive[1].Text)
+	for _, l := range b.Executive {
+		p("  Executive", l.Text)
+	}
 	return s.String()
 }
 

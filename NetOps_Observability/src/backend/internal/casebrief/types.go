@@ -53,7 +53,9 @@ type Observation struct {
 	Class                                   Class
 	Object                                  Object
 	// Details are the recorded attributes the reader may see (peer, vlan, …).
-	Details         map[string]string
+	Details map[string]string
+	// Plane is the kind of measurement the row came from (control plane, active check, …).
+	Plane           string
 	Value, Baseline *float64
 	Severity        string
 	At              time.Time
@@ -136,16 +138,27 @@ type Brief struct {
 	Marker string `json:"marker,omitempty"`
 	// First view, for the NOC.
 	Headline Line `json:"headline"`
-	Now      Line `json:"now"`
-	Impact   Line `json:"impact"`
-	Next     Next `json:"next"`
-	Ticket   Line `json:"ticket"`
+	// Subject is the headline for a ticket: it says first when the fault is over.
+	Subject string `json:"subject"`
+	// Finding is what the evidence establishes, and what it leaves open.
+	Finding Line `json:"finding"`
+	// Now is the condition at the last observation.
+	Now    Line `json:"now"`
+	Impact Line `json:"impact"`
+	Next   Next `json:"next"`
+	Ticket Line `json:"ticket"`
+	// Location is where the failure is, or how far the evidence goes. Escalate
+	// names the conditions that change who acts.
+	Location Line `json:"location"`
+	Escalate Line `json:"escalate"`
+	// Incident is the one count of the case's evidence and what it establishes.
+	Incident Incident `json:"incident"`
 	// The engineer's view: what was seen, what it proves, what it does not.
 	Evidence []Line `json:"evidence"`
 	Boundary []Line `json:"boundary"`
 	Missing  []Line `json:"missing,omitempty"`
 	Test     Line   `json:"test"`
-	// Two sentences for an executive reader.
+	// The business reader: what happened, its verified extent, status and next action.
 	Executive []Line `json:"executive"`
 	Facts     []Fact `json:"facts"`
 }
@@ -157,6 +170,9 @@ type Path struct {
 	// DeniedRecord is that record's evidence id.
 	DeniedRecord string
 	DeniedAt     time.Time
+	// DeniedRule, DeniedSource and Flow ("TCP/443") are that record's own values.
+	DeniedRule, DeniedSource, Flow string
+	Target                         string
 	// LastReply names the last hop that answered a trace that did not arrive.
 	LastReply string
 	LastHop   int
@@ -171,6 +187,9 @@ type Input struct {
 	Observations []Observation
 	// Linked lists the pairs of Observation.Node the engine related.
 	Linked [][2]string
+	// WeaklyLinked are pairs the engine joined only by a shared label. They
+	// explain why two events are in one case and prove nothing about them.
+	WeaklyLinked [][2]string
 	// Open is false once the case is closed or merged.
 	Open bool
 	// MergedInto is the surviving case's display id.

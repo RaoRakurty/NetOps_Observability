@@ -242,7 +242,7 @@
     }
   ],
   "at_a_glance": {
-    "where": "The evidence does not concentrate on a single object; not localised.",
+    "where": "Not verified. The checks show the result at the target only.",
     "where_basis": "none",
     "what": "No cause hypothesis has supporting evidence yet — the anomaly is recorded without a claimed cause.",
     "owners_label": "Possible owner(s)",
@@ -375,7 +375,7 @@
   },
   "brief": {
     "version": "brief/1",
-    "key": "|synthetic_http_failure|crm-portal|open|degraded open,failed open|NOC|Rerun the check of crm-portal from prober-fra and a second location",
+    "key": "|synthetic_http_failure|crm-portal|open|degraded open,failed open|NOC|Repeat the check of crm-portal from prober-fra and from a second location at the same time",
     "headline": {
       "form": "event",
       "text": "Web check of crm-portal failed",
@@ -383,38 +383,46 @@
         "f1"
       ]
     },
+    "subject": "Web check of crm-portal failed",
+    "finding": {
+      "form": "finding",
+      "text": "prober-fra failed the check twice since 12 Jul 18:12 UTC. It is not established where or why the failure occurs.",
+      "facts": [
+        "f1"
+      ]
+    },
     "now": {
       "form": "state",
-      "text": "prober-fra failed the check twice, last at 12 Jul 18:16 UTC. Current state unknown: no later result.",
+      "text": "Last failed check at 12 Jul 18:16 UTC. No subsequent result is available.",
       "facts": [
         "f1"
       ]
     },
     "impact": {
       "form": "impact",
-      "text": "Seen from one location. Real users not measured.",
+      "text": "Monitoring failed from one location. Customer impact has not been measured.",
       "facts": [
         "f1"
       ]
     },
     "next": {
       "owner": "NOC",
-      "check": "Rerun the check of crm-portal from prober-fra and a second location",
+      "check": "Repeat the check of crm-portal from prober-fra and from a second location at the same time",
       "outcomes": [
         {
-          "if": "Both pass",
-          "then": "Watch for a repeat"
-        },
-        {
           "if": "Both fail",
-          "then": "Call the service owner"
+          "then": "Ask the service owner to test the service locally"
         },
         {
-          "if": "One fails",
-          "then": "Trace that path"
+          "if": "Only prober-fra fails",
+          "then": "Trace its path to the target"
+        },
+        {
+          "if": "Both pass",
+          "then": "Review the check history for repeats"
         }
       ],
-      "text": "NOC: rerun the check of crm-portal from prober-fra and a second location. Both pass: watch for a repeat. Both fail: call the service owner. One fails: trace that path.",
+      "text": "NOC: repeat the check of crm-portal from prober-fra and from a second location at the same time. Both fail: ask the service owner to test the service locally. Only prober-fra fails: trace its path to the target. Both pass: review the check history for repeats.",
       "facts": [
         "f1"
       ]
@@ -423,6 +431,102 @@
       "form": "policy",
       "text": "Held by policy: one check source is not enough.",
       "basis": "policy"
+    },
+    "location": {
+      "form": "location",
+      "text": "Not verified. The checks show the result at the target only.",
+      "facts": [
+        "f1"
+      ]
+    },
+    "escalate": {
+      "form": "escalate",
+      "text": "Escalate if customer impact is measured or reported, if more objects fail, or if the check result points to another team.",
+      "facts": [
+        "f1"
+      ]
+    },
+    "incident": {
+      "observations": 3,
+      "reporting_devices": 0,
+      "measurement_sources": 1,
+      "evidence_classes": 1,
+      "confirming_sources": 0,
+      "fault_confirmed": false,
+      "location_verified": false,
+      "cause_confirmed": false,
+      "synthetic_impact": "failed",
+      "customer_impact": "not_observable",
+      "state": "open",
+      "ticket_eligible": false,
+      "ticket_state": "none",
+      "rows": [
+        {
+          "key": "observations",
+          "label": "Observations in this case",
+          "value": "3, repeats included"
+        },
+        {
+          "key": "reporting_devices",
+          "label": "Devices and controllers that reported",
+          "value": "0"
+        },
+        {
+          "key": "measurement_sources",
+          "label": "Probes that ran a check",
+          "value": "1"
+        },
+        {
+          "key": "evidence_classes",
+          "label": "Kinds of evidence",
+          "value": "1"
+        },
+        {
+          "key": "confirming_sources",
+          "label": "Independent sources that confirm the fault",
+          "value": "0"
+        },
+        {
+          "key": "fault",
+          "label": "Fault",
+          "value": "Not confirmed"
+        },
+        {
+          "key": "location",
+          "label": "Failure location",
+          "value": "Not verified"
+        },
+        {
+          "key": "cause",
+          "label": "Underlying cause",
+          "value": "Not established"
+        },
+        {
+          "key": "synthetic_impact",
+          "label": "Monitoring checks",
+          "value": "Failed"
+        },
+        {
+          "key": "customer_impact",
+          "label": "Customer impact",
+          "value": "Not measured"
+        },
+        {
+          "key": "state",
+          "label": "State at the last observation",
+          "value": "No recovery recorded"
+        },
+        {
+          "key": "ticket_policy",
+          "label": "Ticket policy",
+          "value": "On hold"
+        },
+        {
+          "key": "ticket",
+          "label": "Ticket",
+          "value": "None exists"
+        }
+      ]
     },
     "evidence": [
       {
@@ -448,7 +552,7 @@
       },
       {
         "form": "claim",
-        "text": "Why it happened is not known.",
+        "text": "It is not established where or why the failure occurs.",
         "basis": "claims"
       }
     ],
@@ -459,14 +563,21 @@
     "executive": [
       {
         "form": "executive",
-        "text": "Monitoring checks of crm-portal failed. The effect on users has not been measured.",
+        "text": "Monitoring checks of crm-portal failed.",
         "facts": [
           "f1"
         ]
       },
       {
         "form": "executive",
-        "text": "It has not been seen to recover. Remaining risk: users may be affected.",
+        "text": "Monitoring failed from one location. User-traffic measurements are unavailable, so customer impact remains unverified.",
+        "facts": [
+          "f1"
+        ]
+      },
+      {
+        "form": "executive",
+        "text": "No recovery has been recorded. Next action: Network Operations should check whether the failure continues and where it occurs.",
         "facts": [
           "f1"
         ]
@@ -515,7 +626,7 @@
     ]
   },
   "summary": {
-    "management": "Web check of crm-portal failed. prober-fra failed the check twice, last at 12 Jul 18:16 UTC. Current state unknown: no later result. Impact: Seen from one location. Real users not measured. Next, NOC: rerun the check of crm-portal from prober-fra and a second location. Both pass: watch for a repeat. Both fail: call the service owner. One fails: trace that path. Ticket: Held by policy: one check source is not enough.",
+    "management": "Web check of crm-portal failed. prober-fra failed the check twice since 12 Jul 18:12 UTC. It is not established where or why the failure occurs. Last failed check at 12 Jul 18:16 UTC. No subsequent result is available. Impact: Monitoring failed from one location. Customer impact has not been measured. Next, NOC: repeat the check of crm-portal from prober-fra and from a second location at the same time. Both fail: ask the service owner to test the service locally. Only prober-fra fails: trace its path to the target. Both pass: review the check history for repeats. Ticket: Held by policy: one check source is not enough.",
     "noc": [
       {
         "k": "Incident",
@@ -599,7 +710,7 @@
       },
       {
         "k": "Next action",
-        "v": "[P1] Rerun the check of crm-portal from prober-fra and a second location"
+        "v": "[P1] Repeat the check of crm-portal from prober-fra and from a second location at the same time"
       }
     ],
     "why_suspected": "The failed or degraded checks came from one location.",
@@ -743,7 +854,7 @@
         "value": "1"
       },
       {
-        "label": "Independent confirming sources",
+        "label": "Sources eligible to confirm a fault",
         "value": "0"
       },
       {
@@ -992,11 +1103,11 @@
   "next_actions": [
     {
       "priority": 1,
-      "action": "Rerun the check of crm-portal from prober-fra and a second location",
+      "action": "Repeat the check of crm-portal from prober-fra and from a second location at the same time",
       "owner": "NOC",
       "operational_priority": "P1",
       "purpose": "discrimination",
-      "expected_result": "Both pass: Watch for a repeat. Both fail: Call the service owner. One fails: Trace that path."
+      "expected_result": "Both fail: Ask the service owner to test the service locally. Only prober-fra fails: Trace its path to the target. Both pass: Review the check history for repeats."
     },
     {
       "priority": 2,
@@ -1087,7 +1198,7 @@
     ],
     "when": {
       "first_seen": "2026-07-12 18:12:00 UTC",
-      "status": "Open, not recovered",
+      "status": "Open. No recovery recorded",
       "duration": "4m 00s (to the last observation)",
       "note": "Only dated events are listed. A standing finding with no start time is in section 7, not here."
     },
@@ -1131,7 +1242,7 @@
       "why": "The NOC works the case until the evidence points to one team. An escalation team is named when the evidence shows where the fault is."
     },
     "do_now": [
-      "Rerun the check of crm-portal from prober-fra and a second location (owner: NOC)",
+      "Repeat the check of crm-portal from prober-fra and from a second location at the same time (owner: NOC)",
       "Open the last failed check result from prober-fra and find the stage that failed (owner: NOC)",
       "Compare user traffic, load-balancer target health and application errors before and during the failure (owner: NOC)",
       "Keep watching for a recurrence or a recovery (owner: NOC)"

@@ -233,8 +233,8 @@ func BuildPathView(id string, meta map[string]any, sigRows, edgeRows []map[strin
 // view (tickets, chat, the API) says what the report says.
 func (v PathView) WithBrief(b casebrief.Brief) PathView {
 	v.Brief = &b
-	v.Title = b.Headline.Text
-	v.Summary = b.Now.Text + " Impact: " + b.Impact.Text
+	v.Title = b.Subject
+	v.Summary = b.Finding.Text + " " + b.Now.Text + " Impact: " + b.Impact.Text
 	if b.Marker != "" {
 		v.Summary = b.Marker + ". " + v.Summary
 	}

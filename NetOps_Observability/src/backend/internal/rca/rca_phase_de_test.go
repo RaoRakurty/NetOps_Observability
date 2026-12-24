@@ -181,7 +181,7 @@ func TestPhaseD_CleanMultiClassKeepsNoneDetected(t *testing.T) {
 	if rep.States.Impact != "none_detected" {
 		t.Fatalf("impact = %q (syn=%s ru=%s), want none_detected", rep.States.Impact, rep.States.ImpactSynthetic, rep.States.ImpactRealUser)
 	}
-	if !strings.Contains(rep.Summary.Management, "No impact seen in real user traffic.") {
+	if !strings.Contains(rep.Summary.Management, "User-traffic measurements show no impact.") {
 		t.Fatalf("clean coverage must keep the honest none-detected claim: %s", rep.Summary.Management)
 	}
 	if !rep.Quality.Passed {
@@ -231,7 +231,7 @@ func TestPhaseD_EvidenceAccountingBlockRendered(t *testing.T) {
 	}
 	doc := string(html)
 	for _, want := range []string{
-		"Evidence accounting", "Independent confirming sources",
+		"Evidence accounting", "Sources eligible to confirm a fault",
 		"Control-plane sources", "Collectors (not vantages)", "Window observations",
 	} {
 		if !strings.Contains(doc, want) {

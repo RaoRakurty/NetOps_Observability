@@ -66,7 +66,7 @@ func TestEveryDestinationPrintsTheBrief(t *testing.T) {
 			text := out[dest]
 			fmt.Fprintf(&golden, "\n===== %s · %s =====\n%s", name, dest, text)
 			flat := strings.ReplaceAll(text, `\"`, `"`)
-			for what, want := range map[string]string{"headline": p.Title, "state": p.Brief.Now, "impact": p.Brief.Impact, "check": p.Brief.Check, "team": p.Brief.Team} {
+			for what, want := range map[string]string{"headline": p.Title, "finding": p.Brief.Finding, "state": p.Brief.Now, "impact": p.Brief.Impact, "check": p.Brief.Check, "team": p.Brief.Team} {
 				if want == "" || !strings.Contains(flat, want) {
 					t.Errorf("%s/%s: the %s %q is missing", name, dest, what, want)
 				}
@@ -104,7 +104,7 @@ func TestPayloadHashFollowsTheCaseNotItsReadings(t *testing.T) {
 		base := PayloadHash(p)
 		again := p
 		b := *p.Brief
-		b.Now, b.Impact, b.Seen = "later", "same impact, later reading", []string{"another sample"}
+		b.Finding, b.Now, b.Impact, b.Seen = "later", "later", "same impact, later reading", []string{"another sample"}
 		again.Brief, again.Title, again.Summary, again.RecommendedAction = &b, "Packet loss of 97 %", "later", "same"
 		if PayloadHash(again) != base {
 			t.Errorf("%s: a repeat of the failure would update the ticket", name)

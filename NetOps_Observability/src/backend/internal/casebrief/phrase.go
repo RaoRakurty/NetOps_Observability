@@ -93,6 +93,11 @@ func (f *Fact) lookup(key string) string {
 			return o.Name + " on " + o.Device
 		}
 		return o.Name
+	case "at": // a port or tunnel reads "cedge-60 Tu1"; anything else "VRF-PAY on leaf-12"
+		if (o.Type == "interface" || o.Type == "tunnel") && o.Device != "" && o.Device != o.Name {
+			return o.Device + " " + o.Name
+		}
+		return f.lookup("where")
 	case "n":
 		return strconv.Itoa(len(f.Objects))
 	case "observer":
@@ -271,10 +276,11 @@ func capital(s string) string {
 var shownDetails = []struct{ key, word string }{{"prefix", "prefix"}, {"vrf", "VRF"}, {"vni", "VNI"}, {"vlan", "VLAN"}, {"peer", "neighbor"},
 	{"interface", "interface"}, {"group", "group"}, {"state", "state"}, {"reason", "reason"}, {"region", "region"}, {"label", "label"}, {"zone", "zone"}, {"rule", "rule"}}
 
-func (f *Fact) details() string {
+// details lists what was recorded, without the values already said.
+func (f *Fact) details(said string) string {
 	var parts []string
 	for _, d := range shownDetails {
-		if v := f.Details[d.key]; v != "" {
+		if v := f.Details[d.key]; v != "" && !strings.Contains(said, v) {
 			parts = append(parts, d.word+" "+v)
 		}
 	}

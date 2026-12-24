@@ -388,7 +388,7 @@ func TestScenarioUnderlayRecoveryServiceStillFailing(t *testing.T) {
 			if !foundResidual {
 				t.Fatalf("phases missing residual_degradation: %+v", rep.Phases)
 			}
-			if !strings.Contains(rep.Summary.Management, "Trouble continued after ") {
+			if !strings.Contains(rep.Summary.Management, "Failures continued after ") {
 				t.Fatalf("management summary must explain residual degradation: %s", rep.Summary.Management)
 			}
 			// carrier ownership pending demarcation, NetOps owns investigation
@@ -458,6 +458,9 @@ func TestScenarioTunnelShortComponentLongResidual(t *testing.T) {
 			for _, a := range rep.Actions {
 				if strings.Contains(a.Action, "IKE") {
 					hasIke = true
+					if a.Action == rep.Brief.Next.Check {
+						continue // the first check states its own outcomes
+					}
 					if !strings.Contains(a.ExpectedResult, "IKE/child-SA") {
 						t.Fatalf("IKE action carries wrong expected output: %q", a.ExpectedResult)
 					}
@@ -906,7 +909,7 @@ func TestScenarioMatrixGeneric(t *testing.T) {
 				testSig("flow_volume", "passive_flow", "exp-1", "interface", "if1", "info", "2026-07-12 18:00:00", false, nil),
 			},
 			incident: "active", impactRU: "none_detected",
-			mgmtMustContain: []string{"No impact seen in real user traffic."},
+			mgmtMustContain: []string{"User-traffic measurements show no impact."},
 			custom: func(t *testing.T, rep Report) {
 				if rep.States.Impact != "none_detected" {
 					t.Fatalf("impact = %q (syn=%s ru=%s), want none_detected",

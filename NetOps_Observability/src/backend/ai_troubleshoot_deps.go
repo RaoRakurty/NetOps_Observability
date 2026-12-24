@@ -3557,7 +3557,7 @@ func aiCaseClaimsOf(c rca.Claims) ai.CaseClaims {
 // flattened like every other case text.
 func aiCaseReport(b casebrief.Brief) *ai.CaseReport {
 	n := ai.NormalizeCaseClaimText
-	r := &ai.CaseReport{Headline: n(b.Headline.Text), Now: n(b.Now.Text), Impact: n(b.Impact.Text), Team: n(b.Next.Owner), Check: n(b.Next.Check)}
+	r := &ai.CaseReport{Headline: n(b.Headline.Text), Finding: n(b.Finding.Text), Now: n(b.Now.Text), Impact: n(b.Impact.Text), Team: n(b.Next.Owner), Check: n(b.Next.Check)}
 	if r.Headline == "" {
 		return nil
 	}

@@ -915,7 +915,7 @@ func FmtDurMS(ms int64) string { return FmtDur(time.Duration(ms) * time.Millisec
 func rcaIncidentWords(incident string) string {
 	switch incident {
 	case "active":
-		return "Open, not recovered"
+		return "Open. No recovery recorded"
 	case "recovering":
 		return "Recovering — recovery seen, still being watched"
 	case "recovered":

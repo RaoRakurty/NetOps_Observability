@@ -162,7 +162,7 @@ func TestV2P3E0400TitleNamesTheObservedCondition(t *testing.T) {
 			t.Errorf("document still claims an unobserved %q", banned)
 		}
 	}
-	if !strings.Contains(rep.Summary.Management, "Interface readings moved away from normal") {
+	if !strings.Contains(rep.Summary.Management, "Interface counters of 4 interfaces of cedge-60-07ae8615 left their normal range") {
 		t.Errorf("management summary must name the observed condition: %q", rep.Summary.Management)
 	}
 }

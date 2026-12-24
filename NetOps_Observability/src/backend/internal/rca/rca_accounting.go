@@ -471,7 +471,7 @@ func (a EvidenceAccounting) buildLadder() ReconciliationLadder {
 		{Layer: "evidence_groups", Label: "Deduplicated evidence groups", Count: a.CaseLinkedEvidenceGroupCount()},
 		{Layer: "anomaly_observers", Label: "Distinct anomaly observers", Count: a.AnomalyObserverCount()},
 		{Layer: "independence_groups", Label: "Independence groups (fate-deduped)", Count: a.IndependenceGroupCount()},
-		{Layer: "independent_sources", Label: "Independent confirming sources", Count: a.IndependentObserverCount()},
+		{Layer: "independent_sources", Label: "Sources eligible to confirm a fault", Count: a.IndependentObserverCount()},
 	}
 	// Confidence/impact eligibility — Phase C (do not invent a verdict here).
 	rungs = append(rungs,

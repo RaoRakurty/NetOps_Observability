@@ -83,7 +83,7 @@ func ticketBrief(b *casebrief.Brief) *ticketing.BriefText {
 	if b == nil {
 		return nil
 	}
-	t := &ticketing.BriefText{Key: b.Key, Marker: b.Marker, Now: b.Now.Text, Impact: b.Impact.Text, Team: b.Next.Owner, Check: b.Next.Check}
+	t := &ticketing.BriefText{Key: b.Key, Marker: b.Marker, Finding: b.Finding.Text, Location: b.Location.Text, Escalate: b.Escalate.Text, Now: b.Now.Text, Impact: b.Impact.Text, Team: b.Next.Owner, Check: b.Next.Check}
 	for _, o := range b.Next.Outcomes {
 		t.Outcomes = append(t.Outcomes, o.If+": "+o.Then)
 	}

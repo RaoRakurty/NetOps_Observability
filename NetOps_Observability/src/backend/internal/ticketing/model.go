@@ -189,6 +189,9 @@ type BriefText struct {
 	// which carry times, counts and readings.
 	Key      string   `json:"key"`
 	Marker   string   `json:"marker,omitempty"`
+	Finding  string   `json:"finding"`
+	Location string   `json:"location,omitempty"`
+	Escalate string   `json:"escalate,omitempty"`
 	Now      string   `json:"now"`
 	Impact   string   `json:"impact"`
 	Team     string   `json:"team"`
@@ -227,6 +230,7 @@ func (p Payload) WithOperatorText(f func(string) string) Payload {
 	p.AffectedEntities = all(p.AffectedEntities)
 	if p.Brief != nil {
 		b := *p.Brief // the caller's payload is never changed in place
+		b.Finding, b.Location, b.Escalate = f(b.Finding), f(b.Location), f(b.Escalate)
 		b.Now, b.Impact, b.Check = f(b.Now), f(b.Impact), f(b.Check)
 		b.Outcomes, b.Seen, b.Proves = all(b.Outcomes), all(b.Seen), all(b.Proves)
 		p.Brief = &b

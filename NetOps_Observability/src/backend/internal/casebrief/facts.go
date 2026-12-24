@@ -158,10 +158,37 @@ func (f *Fact) isCheck() bool {
 	return f.Class == ClassFailed || f.Class == ClassDegraded || f.Class == ClassPassed
 }
 
-// linked reports whether the engine related the two facts.
+// sharedDevice is the device both facts are on ("" = none recorded).
+func sharedDevice(a, b *Fact) string {
+	on := map[string]bool{}
+	for _, o := range a.Objects {
+		on[o.Device] = true
+	}
+	for _, o := range b.Objects {
+		if o.Device != "" && on[o.Device] {
+			return o.Device
+		}
+	}
+	return ""
+}
+
+// linked reports whether the engine related the two facts, directly or through
+// other events of the case.
 func linked(a, b *Fact, pairs [][2]string) bool {
-	for _, p := range pairs {
-		if a.nodes[p[0]] && b.nodes[p[1]] || a.nodes[p[1]] && b.nodes[p[0]] {
+	reached := map[string]bool{}
+	for n := range a.nodes {
+		reached[n] = true
+	}
+	for grew := true; grew; {
+		grew = false
+		for _, p := range pairs {
+			if reached[p[0]] != reached[p[1]] {
+				reached[p[0]], reached[p[1]], grew = true, true, true
+			}
+		}
+	}
+	for n := range b.nodes {
+		if reached[n] {
 			return true
 		}
 	}

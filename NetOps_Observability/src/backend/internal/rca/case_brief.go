@@ -85,8 +85,14 @@ func BuildCaseBrief(in ReportInput) casebrief.Brief {
 			bi.Observations = append(bi.Observations, o)
 		}
 	}
+	strong := topoCtxAuthoritativeRefs(in.Meta) // "shared:" names a device or only a label; the engine recorded which
 	for _, e := range in.Edges {
-		bi.Linked = append(bi.Linked, [2]string{asString(e["from_node"]), asString(e["to_node"])})
+		pair := [2]string{asString(e["from_node"]), asString(e["to_node"])}
+		if ref := asString(e["grounding_ref"]); strings.HasPrefix(ref, "shared:") && !strong[ref] {
+			bi.WeaklyLinked = append(bi.WeaklyLinked, pair)
+			continue
+		}
+		bi.Linked = append(bi.Linked, pair)
 	}
 
 	view := pathViewFacts(in.ID, in.Meta, in.Signals, in.Edges)
@@ -180,7 +186,7 @@ func briefObservation(sig map[string]any, recovered map[string]time.Time) (caseb
 	}
 	kind := asString(sig["kind"])
 	o := casebrief.Observation{ID: asString(sig["signal_id"]), Kind: kind, Observer: strings.TrimSpace(asString(sig["observer_id"])),
-		ObserverType: asString(sig["source"]), Severity: asString(sig["severity"]), At: at, Clock: asString(sig["clock_quality"]),
+		ObserverType: asString(sig["source"]), Severity: asString(sig["severity"]), At: at, Clock: asString(sig["clock_quality"]), Plane: asString(sig["modality_class"]),
 		Class: briefClass(sig, kind), Details: map[string]string{}, RecoveredAt: recovered[briefRecoveryKey(sig)]}
 	var attrs map[string]any
 	if json.Unmarshal([]byte(asString(sig["attrs"])), &attrs) == nil {

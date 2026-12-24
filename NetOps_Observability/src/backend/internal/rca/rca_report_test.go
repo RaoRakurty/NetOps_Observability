@@ -142,7 +142,7 @@ func TestRcaReportActiveCheckOnlyRecovered(t *testing.T) {
 	// states the synthetic scope and the unconfirmed real-user axis explicitly.
 	// (P1.6: a single covering axis is PARTIAL coverage — the overall no-impact
 	// claim is not made; the covered axis is reported honestly instead.)
-	if !strings.Contains(rep.Summary.Management, "Real users not measured") &&
+	if !strings.Contains(rep.Summary.Management, "Customer impact has not been measured") &&
 		!strings.Contains(rep.Summary.Management, "coverage was incomplete") &&
 		!strings.Contains(rep.Summary.Management, "could not be assessed") {
 		t.Fatalf("management impact wording not telemetry-qualified: %q", rep.Summary.Management)
@@ -452,7 +452,7 @@ func TestRcaReportImpactAxes(t *testing.T) {
 	if rep.States.ImpactRealUser != "not_observable" {
 		t.Fatalf("real-user axis = %q — no real-traffic telemetry existed", rep.States.ImpactRealUser)
 	}
-	if !strings.Contains(rep.Summary.Management, "Real users not measured") {
+	if !strings.Contains(rep.Summary.Management, "Customer impact has not been measured") {
 		t.Fatalf("summary must qualify synthetic-only impact: %s", rep.Summary.Management)
 	}
 
@@ -471,7 +471,7 @@ func TestRcaReportImpactAxes(t *testing.T) {
 	if rep3.States.ImpactRealUser != "confirmed" || rep3.States.Impact != "confirmed" {
 		t.Fatalf("real-user axis = %s impact = %s with LB error evidence", rep3.States.ImpactRealUser, rep3.States.Impact)
 	}
-	if !strings.Contains(rep3.Summary.Management, "Real user traffic is affected") {
+	if !strings.Contains(rep3.Summary.Management, "User traffic is affected: these errors were measured on it") {
 		t.Fatalf("summary must cite real traffic: %s", rep3.Summary.Management)
 	}
 }

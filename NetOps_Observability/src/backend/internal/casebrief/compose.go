@@ -27,11 +27,16 @@ func Compose(in Input) Brief {
 	b := Brief{Version: Version, Marker: c.marker()}
 	if len(c.facts) == 0 || c.facts[0].Class == ClassPassed {
 		c.empty(&b)
+		b.Subject, b.Incident = b.Headline.Text, c.incident()
 		return b
 	}
 	c.lead = c.facts[0]
 	b.Headline = Line{Form: "event", Text: c.lead.headline(), Facts: []string{c.lead.ID}}
-	b.Now, b.Impact, b.Next, b.Ticket = c.now(), c.impact(), c.next(), c.ticket()
+	if p := c.path(); p != nil && p.DeniedBy != "" { // a device's own record is the strongest finding
+		b.Headline.Text = fmt.Sprintf("%s denied %s traffic to %s", p.DeniedBy, p.Flow, p.Target)
+	}
+	b.Finding, b.Now, b.Impact, b.Next, b.Ticket = c.finding(), c.now(), c.impact(), c.next(), c.ticket()
+	b.Subject, b.Location, b.Escalate, b.Incident = c.subject(b.Headline.Text), c.location(), c.escalate(), c.incident()
 	b.Evidence, b.Boundary, b.Missing, b.Test = c.evidence(), c.boundary(), c.missing(), c.test()
 	b.Executive = c.executive()
 	for _, f := range c.facts {
@@ -79,11 +84,12 @@ func (c *composer) empty(b *Brief) {
 		b.Headline.Text = "A fault was recorded, but its evidence is not available"
 		b.Now.Text = "What failed and its current state can't be read from this case."
 	}
+	b.Finding, b.Now = b.Now, Line{Form: "missing", Text: "Current state unknown.", Basis: "coverage"}
 	b.Key = strings.Join([]string{c.marker(), "no evidence", c.in.FaultClaim}, "|")
 	b.Impact = Line{Form: "missing", Text: "Not measured.", Basis: "coverage"}
 	b.Next = Next{Owner: c.owner(), Check: "Confirm whether the case is still needed.", Text: c.owner() + ": confirm whether the case is still needed."}
 	b.Ticket = c.ticket()
-	b.Executive = []Line{{Form: "missing", Text: "This case holds no fault evidence.", Basis: "coverage"}, {Form: "missing", Text: "No effect on a service was measured.", Basis: "impact"}}
+	b.Executive = []Line{{Form: "missing", Text: "This case holds no fault evidence.", Basis: "coverage"}, {Form: "missing", Text: "Its effect on services is unknown.", Basis: "impact"}}
 	for _, f := range c.facts {
 		b.Facts = append(b.Facts, *f)
 	}
@@ -102,65 +108,133 @@ func (f *Fact) headline() string {
 
 // ── the first view ───────────────────────────────────────────────────────────
 
-// now states the lead fact's last known condition and when it was last seen. It
-// never says that a fault continues: the last observation is all that is known.
-func (c *composer) now() Line {
+// finding states what the evidence establishes about the lead fact, and what it
+// does not. Every source, count and time in it belongs to one fact.
+func (c *composer) finding() Line {
 	f := c.lead
-	l := Line{Form: "state", Facts: []string{f.ID}}
+	l := Line{Form: "finding", Facts: []string{f.ID}}
 	var s string
-	at := c.clock(f.LastAt)
+	p := c.path()
 	switch {
-	case f.Status == "recovered" && f.isCheck():
-		s = fmt.Sprintf("The check passed again at %s.", c.clock(f.RecoveredAt))
-	case f.Status == "recovered":
-		s = fmt.Sprintf("Recovered at %s, reported by %s.", c.clock(f.RecoveredAt), f.source())
-	case f.Status == "partial":
-		s = fmt.Sprintf("%s recovered. %s last reported trouble at %s and %s not recovered since.",
-			names(f.back), names(f.open), c.clock(lastOf(f.open)), pick(len(f.open) == 1, "has", "have"))
+	case p != nil && p.DeniedBy != "":
+		s = fmt.Sprintf("%s denied the connection from %s at %s UTC. %s from %s failed.", pick(p.DeniedRule != "", "Rule "+p.DeniedRule, "Its own policy"),
+			p.DeniedSource, p.DeniedAt.UTC().Format("2 Jan 15:04:05"), counted(f.Count, "monitoring check"), f.source())
+		c.day = p.DeniedAt.UTC().Format("2 Jan")
 	case f.Class == ClassFailed && f.Count > 1:
-		s = fmt.Sprintf("%s failed the check %s, last at %s.", f.sourceStart(), times(f.Count), at)
+		s = fmt.Sprintf("%s failed the check %s since %s.", f.sourceStart(), times(f.Count), c.clock(f.FirstAt))
 	case f.Class == ClassFailed:
-		s = fmt.Sprintf("%s failed the check at %s.", f.sourceStart(), at)
+		s = fmt.Sprintf("%s failed the check at %s.", f.sourceStart(), c.clock(f.LastAt))
 	case f.Class == ClassDegraded && f.measured() != "":
-		s = fmt.Sprintf("%s measured %s at %s.", f.sourceStart(), f.measured(), at)
+		s = fmt.Sprintf("%s measured %s at %s.", f.sourceStart(), f.measured(), c.clock(f.LastAt))
 	case f.Class == ClassChange:
-		s = fmt.Sprintf("Recorded by %s at %s.", f.source(), at)
+		s = fmt.Sprintf("Recorded by %s at %s.", f.source(), c.clock(f.LastAt))
 	case f.Count > 1 && len(f.Objects) == 1:
-		s = fmt.Sprintf("%s reported it %s, last at %s.", f.sourceStart(), times(f.Count), at)
+		s = fmt.Sprintf("%s reported this %s since %s.", f.sourceStart(), times(f.Count), c.clock(f.FirstAt))
 	default:
-		s = fmt.Sprintf("%s reported it at %s.", f.sourceStart(), at)
+		s = fmt.Sprintf("%s reported this at %s.", f.sourceStart(), c.clock(f.FirstAt))
 	}
-	if !Known(f.Kind) && f.details() != "" {
-		s += " Details: " + f.details() + "."
+	if d := f.details(f.headline()); !Known(f.Kind) && d != "" {
+		s += " Recorded details: " + d + "."
+	} else if r := f.Details["reason"]; r != "" {
+		s += " Reason given: " + strings.TrimRight(r, ".") + "."
 	}
-	if p := c.passedAfter(f); p != nil {
-		s += fmt.Sprintf(" A check from %s passed at %s.", p.source(), c.clock(p.LastAt))
-		l.Facts = append(l.Facts, p.ID)
-	} else if f.Status == "open" && !f.neutral() {
-		s += " " + c.unknownNow(f)
-	} else if f.Status == "open" && !Known(f.Kind) {
-		s += " Its current state is unknown."
-	}
-	if r := c.recoveredBefore(f); r != nil {
-		s += fmt.Sprintf(" Trouble continued after %s came back at %s.", r.fill("{where}"), c.clock(r.RecoveredAt))
-		l.Facts = append(l.Facts, r.ID)
-	}
-	if p := c.path(); p != nil {
-		switch {
-		case p.DeniedBy != "":
-			s += fmt.Sprintf(" %s recorded that it denied this connection at %s.", p.DeniedBy, c.clock(p.DeniedAt))
-		case p.LastReply != "" && !p.Reached:
-			s += fmt.Sprintf(" The last trace reply came from hop %d, %s. Where the traffic stops is not known.", p.LastHop, p.LastReply)
-		case p.Reached:
+	if p != nil && p.DeniedBy == "" {
+		if p.LastReply != "" && !p.Reached {
+			s += fmt.Sprintf(" The last trace reply came from hop %d, %s, which does not locate the failure.", p.LastHop, p.LastReply)
+		} else if p.Reached {
 			s += " A trace reached the target while the check was failing."
 		}
 	}
+	if c.in.CauseClaim != "confirmed" && c.other() == nil && f.term.Open != "" && (p == nil || p.DeniedBy == "" && !(p.LastReply != "" && !p.Reached)) {
+		s += " " + c.open(f)
+	}
 	if o := c.other(); o != nil {
-		s += fmt.Sprintf(" %s: %s at %s.", pick(linked(f, o, c.in.Linked), "Also", "Separately"), lower(o.headline()), c.clock(o.LastAt))
+		s += fmt.Sprintf(" %s: %s at %s.", pick(linked(f, o, c.in.Linked), "Also recorded", pick(sharedDevice(f, o) != "", "On the same device", "Separate event")), lower(o.headline()), c.clock(o.LastAt))
 		l.Facts = append(l.Facts, o.ID)
 	}
 	l.Text = s
 	return l
+}
+
+// open says what the event does not establish.
+func (c *composer) open(f *Fact) string {
+	s := f.fill(f.term.Open)
+	if why, ok := strings.CutPrefix(s, "why "); ok {
+		return "The reason " + why + " has not been established."
+	}
+	for _, q := range []string{"whether ", "which ", "where ", "who ", "what ", "how "} {
+		if strings.HasPrefix(s, q) {
+			return "It is not established " + s + "."
+		}
+	}
+	return capital(s) + " has not been established."
+}
+
+// now is the condition at the last observation. It never says that a fault
+// continues: the last observation is all that is known.
+func (c *composer) now() Line {
+	f := c.lead
+	l := Line{Form: "state", Facts: []string{f.ID}}
+	c.day = "" // a ticket opens with this line, so it carries its own date
+	var s string
+	at := c.clock(f.LastAt)
+	switch {
+	case f.Status == "recovered" && f.isCheck():
+		s = fmt.Sprintf("Recovered: the check passed again at %s.", c.clock(f.RecoveredAt))
+	case f.Status == "recovered":
+		s = fmt.Sprintf("Recovered at %s, reported by %s.", c.clock(f.RecoveredAt), f.source())
+	case f.Status == "partial":
+		s = fmt.Sprintf("Partly recovered: %s recovered; %s last reported the fault at %s and %s not recovered since.",
+			names(f.back), names(f.open), c.clock(lastOf(f.open)), pick(len(f.open) == 1, "has", "have"))
+	case f.Class == ClassFailed:
+		s = fmt.Sprintf("Last failed check at %s.", at)
+	case f.isCheck():
+		s = fmt.Sprintf("Last measured at %s.", at)
+	case f.Status == "open" && !f.neutral() && c.in.Open && !c.in.RecoveryUnread && c.in.MergedInto == "":
+		s = fmt.Sprintf("No recovery has been recorded since %s.", at)
+		l.Text = s
+		return l
+	case f.Status == "open" && f.neutral() && f.Count == 1 && c.in.Open && c.in.MergedInto == "" && c.passedAfter(f) == nil:
+		l.Text = "No later state is recorded." // the finding gives the only time there is
+		return l
+	default:
+		s = fmt.Sprintf("Last reported at %s.", at)
+	}
+	if p := c.passedAfter(f); p != nil {
+		s += fmt.Sprintf(" A check from %s passed at %s.", p.source(), c.clock(p.LastAt))
+		l.Facts = append(l.Facts, p.ID)
+	} else if f.Status == "open" && !f.neutral() || c.in.MergedInto != "" {
+		s += " " + c.unknownNow(f)
+	} else if f.Status == "open" {
+		s += " No later state is recorded."
+	}
+	if r := c.recoveredBefore(f); r != nil {
+		s += fmt.Sprintf(" Failures continued after %s came back at %s.", r.fill("{where}"), c.clock(r.RecoveredAt))
+		l.Facts = append(l.Facts, r.ID)
+	}
+	l.Text = s
+	return l
+}
+
+// effect is what the checks measured, as the start of an impact sentence.
+func (f *Fact) effect() string {
+	switch {
+	case f.Class == ClassFailed:
+		return "Monitoring failed"
+	case strings.HasSuffix(f.Kind, "_loss"):
+		return "Packet loss was measured"
+	case strings.HasPrefix(f.Kind, "synthetic_http_4xx"), strings.HasPrefix(f.Kind, "synthetic_http_5xx"):
+		return "Error responses were measured"
+	}
+	return "Slow responses were measured"
+}
+
+func counted(n int, what string) string {
+	words := []string{"", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"}
+	if n > 0 && n < len(words) {
+		return words[n] + " " + what + pick(n == 1, "", "s")
+	}
+	return fmt.Sprintf("%d %ss", n, what)
 }
 
 // recoveredBefore is a component that came back while the lead check or traffic
@@ -186,9 +260,9 @@ func (c *composer) unknownNow(f *Fact) string {
 	case !c.in.Open:
 		return "The case closed with no recovery recorded."
 	case f.isCheck():
-		return "Current state unknown: no later result."
+		return "No subsequent result is available."
 	}
-	return "No recovery recorded since."
+	return "No recovery has been recorded since."
 }
 
 // passedAfter finds a passed check of the same target after the fact's last
@@ -248,17 +322,17 @@ func (c *composer) impact() Line {
 }
 
 func (c *composer) measuredImpact() Line {
-	users := "Real users not measured."
+	users := "Customer impact has not been measured."
 	switch c.in.ImpactRealUser {
 	case "none_detected":
-		users = "No impact seen in real user traffic."
+		users = "User-traffic measurements show no impact."
 	case "indicator_detected":
-		users = "Real traffic also moved away from normal."
+		users = "User traffic also left its normal range."
 	case "detected", "confirmed":
-		users = "Errors were also measured on real user traffic."
+		users = "Errors were also measured on user traffic."
 	}
 	if c.lead.Class == ClassUser {
-		return Line{Form: "impact", Text: "Real user traffic is affected: these errors were measured on it.", Facts: []string{c.lead.ID}}
+		return Line{Form: "impact", Text: "User traffic is affected: these errors were measured on it.", Facts: []string{c.lead.ID}}
 	}
 	if c.lead.Class == ClassFailed || c.lead.Class == ClassDegraded {
 		from, ids := map[string]bool{}, []string{}
@@ -268,9 +342,9 @@ func (c *composer) measuredImpact() Line {
 				ids = append(ids, f.ID)
 			}
 		}
-		s := "Seen from one location."
+		s := c.lead.effect() + " from one location."
 		if len(from) > 1 {
-			s = fmt.Sprintf("Seen from %d locations: %s.", len(from), list(sortedKeys(from), 3))
+			s = fmt.Sprintf("%s from %d locations: %s.", c.lead.effect(), len(from), list(sortedKeys(from), 3))
 		}
 		return Line{Form: "impact", Text: s + " " + users, Facts: ids}
 	}
@@ -296,7 +370,7 @@ func (c *composer) measuredImpact() Line {
 			s = fmt.Sprintf("%s at %s, then the check passed at %s.", f.headline(), c.clock(f.LastAt), c.clock(f.RecoveredAt))
 		}
 		if !linked(c.lead, f, c.in.Linked) {
-			s += " Link to this fault not proven."
+			s += " No link to this fault is established."
 		} else {
 			s += " " + users
 		}
@@ -304,14 +378,14 @@ func (c *composer) measuredImpact() Line {
 	}
 	if pass != nil {
 		return Line{Form: "impact", Facts: []string{pass.ID},
-			Text: fmt.Sprintf("None seen: %s passed, last at %s. %s", pick(pass.Count == 1, "the check of "+pass.lookup("target"),
+			Text: fmt.Sprintf("No service failure measured: %s passed, last at %s. %s", pick(pass.Count == 1, "the check of "+pass.lookup("target"),
 				fmt.Sprintf("%d checks of %s", pass.Count, pass.lookup("target"))), c.clock(pass.LastAt), users)}
 	}
 	switch c.in.ImpactRealUser {
 	case "none_detected", "indicator_detected":
-		return Line{Form: "impact", Text: users + " No check covers it.", Basis: "impact"}
+		return Line{Form: "impact", Text: users + " No active check covers this object.", Basis: "impact"}
 	}
-	return Line{Form: "missing", Text: "Not measured. No check or user traffic covers it.", Basis: "impact"}
+	return Line{Form: "missing", Text: "Not measured: no check or user traffic covers this object.", Basis: "impact"}
 }
 
 func (c *composer) owner() string {
@@ -332,14 +406,16 @@ func (c *composer) next() Next {
 		n.Facts = []string{f.ID}
 		return n
 	}
-	n := Next{Owner: c.owner(), Check: capital(f.fill(f.term.Check)), Facts: []string{f.ID}}
-	n.Text = n.Owner + ": " + f.fill(f.term.Check) + "."
-	for _, side := range []string{f.term.OK, f.term.Bad} {
-		for _, o := range strings.Split(side, "; ") {
-			if cond, then, ok := strings.Cut(f.fill(o), ": "); ok {
-				n.Outcomes = append(n.Outcomes, Outcome{If: capital(cond), Then: capital(then)})
-				n.Text += " " + capital(cond) + ": " + then + "."
-			}
+	check := f.term.Check
+	if check == "" {
+		check = "verify " + f.term.Verify
+	}
+	n := Next{Owner: c.owner(), Check: capital(f.fill(check)), Facts: []string{f.ID}}
+	n.Text = n.Owner + ": " + f.fill(check) + "."
+	for _, o := range strings.Split(f.term.Results, "; ") {
+		if cond, then, ok := strings.Cut(f.fill(o), ": "); ok {
+			n.Outcomes = append(n.Outcomes, Outcome{If: capital(cond), Then: capital(then)})
+			n.Text += " " + capital(cond) + ": " + then + "."
 		}
 	}
 	return n
@@ -353,7 +429,7 @@ var policyWords = []struct{ has, say string }{
 	{"low authority", "one check source is not enough"},
 	{"single active-probe", "one check source is not enough"},
 	{"severity below critical", "the fault is suspected and its severity is below critical"},
-	{"no meaningful affected entity", "the evidence names no affected device or service"},
+	{"no meaningful affected entity", "the case scope lists no affected device or service"},
 	{"internal monitoring only", "only internal monitoring is affected"},
 	{"ticketing policy disabled", "the ticket policy is switched off"},
 	{"below policy threshold", "the fault is not certain enough for this policy"},
@@ -372,13 +448,13 @@ func (c *composer) ticket() Line {
 	case c.in.MergedInto != "":
 		l.Text = "Handled on " + c.in.MergedInto + "."
 	case c.in.TicketState == "opened":
-		l.Text = "Open."
+		l.Text = "A ticket is open."
 	case c.in.TicketState == "resolved":
-		l.Text = "Resolved."
+		l.Text = "The ticket is resolved."
 	case c.in.TicketState == "failed":
 		l.Text = "Not created: the ticket system refused or could not be reached."
 	case c.in.TicketPolicy == "open":
-		l.Text = "The policy allows a ticket. None exists yet."
+		l.Text = "Eligible under the ticket policy. No ticket exists yet."
 	case c.in.TicketPolicy == "hold" && reason != "":
 		l.Text = "Held by policy: " + strings.TrimRight(reason, ".") + "."
 	case c.in.TicketPolicy == "hold":
@@ -409,7 +485,7 @@ func (c *composer) evidence() []Line {
 		if m := f.measured(); m != "" && !strings.Contains(s, m) {
 			s += ", " + m
 		}
-		if d := f.details(); d != "" {
+		if d := f.details(""); d != "" {
 			s += "; recorded " + d
 		}
 		if f.Count > 1 {
@@ -440,30 +516,23 @@ func (c *composer) boundary() []Line {
 	causeUnknown := c.in.CauseLine == "" || c.in.CauseClaim == "possible" && restates(c.in.Cause, c.lead.headline())
 	switch c.in.FaultClaim {
 	case "confirmed":
-		if len(c.in.ConfirmedBy) == 2 {
-			add(fmt.Sprintf("The fault is confirmed by two independent sources: %s and %s.", c.in.ConfirmedBy[0], c.in.ConfirmedBy[1]))
-		} else {
-			add("The fault is confirmed by two independent sources.")
-		}
+		add(c.confirmation())
 	case "suspected":
 		add("The fault is suspected. No second, independent source has confirmed it.")
 	default:
-		// A device's own deny record says more than "observed"; it follows below.
-		if denied == "" && causeUnknown {
-			add("The event was observed. Why it happened is not known.")
-		} else if denied == "" {
-			add("The event was observed. No fault is confirmed.")
+		if denied == "" {
+			add(fmt.Sprintf("Reported by %s only.%s", c.lead.source(), pick(c.lead.neutral(), "", " No independent source has confirmed a fault.")))
 		}
 	}
 	switch {
 	case !causeUnknown:
 		add(c.in.CauseLine)
-	case denied == "" && (c.in.FaultClaim == "confirmed" || c.in.FaultClaim == "suspected"):
-		add("Why it happened is not known.")
+	case denied == "" && c.lead.term.Open != "":
+		add(c.open(c.lead))
 	}
 	if denied != "" {
 		out = append(out, Line{Form: "claim", Basis: "path",
-			Text: fmt.Sprintf("%s blocked the connection: its own record matches the source, target, port and time of the failed check. Who changed the rule, and when, is not recorded here.", denied)})
+			Text: fmt.Sprintf("%s denied the connection: its record matches the source, target, port and time of the failed check. Whether the policy is intended has not been established.", denied)})
 	}
 	for _, f := range c.facts[1:] {
 		if c.isDenial(f) || f.Class == ClassPassed || f.isCheck() && f.lookup("target") == c.lead.lookup("target") {
@@ -475,12 +544,48 @@ func (c *composer) boundary() []Line {
 			break
 		}
 		if !linked(c.lead, f, c.in.Linked) {
+			if d := sharedDevice(c.lead, f); d != "" {
+				out = append(out, Line{Form: "relation", Facts: []string{c.lead.ID, f.ID},
+					Text: fmt.Sprintf("The event %q is also on %s. It is not established that one caused the other.", f.headline(), d)})
+				break
+			}
+			if linked(c.lead, f, c.in.WeaklyLinked) {
+				out = append(out, Line{Form: "relation", Facts: []string{c.lead.ID, f.ID},
+					Text: fmt.Sprintf("Only a shared label places the event %q in this case. No device, path or dependency connects the two.", f.headline())})
+				break
+			}
 			out = append(out, Line{Form: "relation", Facts: []string{c.lead.ID, f.ID},
 				Text: fmt.Sprintf("No shared device, path or dependency is recorded between this and the event %q.", f.headline())})
 			break
 		}
 	}
 	return out
+}
+
+// confirmation says what the two confirming sources each recorded. A record that
+// names two sources whose events nothing connects is reported as exactly that.
+func (c *composer) confirmation() string {
+	if len(c.in.ConfirmedBy) != 2 {
+		return "The fault is confirmed by two independent sources."
+	}
+	var by [2]*Fact
+	for i, name := range c.in.ConfirmedBy {
+		for _, f := range c.facts {
+			if strings.EqualFold(f.Observer, name) && f.Class != ClassPassed {
+				by[i] = f
+				break
+			}
+		}
+	}
+	a, b := by[0], by[1]
+	if a == nil || b == nil {
+		return fmt.Sprintf("The fault is confirmed by two independent sources: %s and %s.", c.in.ConfirmedBy[0], c.in.ConfirmedBy[1])
+	}
+	what := fmt.Sprintf("%s (%s) and %s (%s)", a.source(), lower(a.headline()), b.source(), lower(b.headline()))
+	if linked(a, b, c.in.Linked) || sharedDevice(a, b) != "" {
+		return "The fault is confirmed by two independent, related observations: " + what + "."
+	}
+	return "The case is marked confirmed by " + what + ", but no recorded device, path or dependency connects these two events. Verify the link before treating them as one fault."
 }
 
 // restates reports that a cause only repeats the symptom in other words.
@@ -561,49 +666,76 @@ func (c *composer) test() Line {
 func (c *composer) executive() []Line {
 	c.day = "" // its own passage
 	f := c.lead
-	what := f.fill(f.term.Plain)
-	first, second := "", ""
+	team := map[string]string{"NOC": "Network Operations", "Security": "Security Operations"}[c.owner()]
+	if team == "" {
+		team = c.owner()
+	}
+	who := f.fill(f.term.Plain)
+	if o := f.term.Plain; !strings.HasPrefix(o, "{") {
+		who = capital(who)
+	}
+	what := who + " " + f.fill(f.term.Does)
+	ask := f.fill(f.term.Ask)
+	if p := c.path(); p != nil && p.DeniedBy != "" {
+		what = fmt.Sprintf("A security control, %s, blocked a monitored connection to %s", p.DeniedBy, p.Target)
+		ask, team = "whether that policy is intended", orOwner(p.Next.Owner, team)
+	}
+	first := what + "."
+	if f.Status == "recovered" {
+		first = fmt.Sprintf("%s and recovered at %s.", what, c.clock(f.RecoveredAt))
+	}
+
+	users := "User-traffic measurements are unavailable, so customer impact remains unverified."
+	switch c.in.ImpactRealUser {
+	case "none_detected":
+		users = "User-traffic measurements show no impact."
+	case "indicator_detected":
+		users = "User traffic also left its normal range; the effect on users is not confirmed."
+	case "detected", "confirmed":
+		users = "Users are affected."
+	}
+	extent := users
 	switch {
-	case f.Status == "recovered":
-		first = fmt.Sprintf("%s had a fault and recovered at %s.", capital(what), c.clock(f.RecoveredAt))
+	case f.Class == ClassUser:
+		extent = "Users received errors or slow responses."
+	case strings.HasPrefix(c.impact().Text, "No service failure measured"):
+		extent = "Service checks still pass. " + users
 	case f.Class == ClassFailed:
-		first = fmt.Sprintf("%s failed.", capital(what))
-	case f.Class == ClassDegraded:
-		first = fmt.Sprintf("%s showed slower or incomplete responses.", capital(what))
-	case f.Class == ClassUser:
-		first = fmt.Sprintf("Users of %s received errors or slow responses.", what)
-	case f.Class == ClassFault && !f.neutral():
-		first = fmt.Sprintf("%s has a reported fault.", capital(what))
-	default:
-		first = fmt.Sprintf("An event on %s is under review.", what)
+		extent = strings.SplitAfter(c.measuredImpact().Text, ".")[0] + " " + users
 	}
-	switch imp := c.impact(); {
-	case f.Class == ClassUser:
-	case c.in.ImpactRealUser == "confirmed" || c.in.ImpactRealUser == "detected":
-		first += " Users are affected."
-	case strings.HasPrefix(imp.Text, "None seen"):
-		first += " Service checks still pass."
-	default:
-		first += " The effect on users has not been measured."
-	}
+
+	var last string
 	switch {
 	case c.in.MergedInto != "":
-		second = "The work continues on " + c.in.MergedInto + "."
+		last = "The work continues on " + c.in.MergedInto + "."
+	case f.Status == "recovered" && c.in.CauseClaim == "confirmed":
+		last = "Its cause is known."
 	case f.Status == "recovered":
-		second = "Remaining risk: it may return, because why it happened is not known."
-		if c.in.CauseClaim == "confirmed" {
-			second = "Its cause is known."
-		}
+		last = fmt.Sprintf("It may recur, because the reason is not established. Next action: %s should find out %s.", team, askAfter(ask))
 	case c.passedAfter(f) != nil:
-		second = "A later check passed. Whether the fault is over is not confirmed."
-	case f.Class == ClassUser:
-		second = "It has not been seen to recover."
+		last = fmt.Sprintf("A later check passed, but recovery is not confirmed. Next action: %s should check %s.", team, ask)
 	case f.neutral():
-		second = capital("remaining risk: " + f.fill(f.term.Risk) + ".")
+		last = fmt.Sprintf("Next action: %s should check %s.", team, ask)
 	default:
-		second = "It has not been seen to recover. Remaining risk: " + f.fill(f.term.Risk) + "."
+		last = fmt.Sprintf("No recovery has been recorded. Next action: %s should check %s.", team, ask)
 	}
-	return []Line{{Form: "executive", Text: first, Facts: []string{f.ID}}, {Form: "executive", Text: second, Facts: []string{f.ID}}}
+	facts := []string{f.ID}
+	return []Line{{Form: "executive", Text: first, Facts: facts}, {Form: "executive", Text: extent, Facts: facts}, {Form: "executive", Text: last, Facts: facts}}
+}
+
+func orOwner(owner, team string) string {
+	if owner == "Security" {
+		return "Security Operations"
+	}
+	return team
+}
+
+// askAfter is the open question once the fault is over.
+func askAfter(ask string) string {
+	if strings.Contains(ask, "recovered") || strings.Contains(ask, "continues") {
+		return "why it happened and whether it has happened before"
+	}
+	return ask
 }
 
 // Text is the first view as plain text, for surfaces with no layout.
@@ -612,7 +744,7 @@ func (b Brief) Text() string {
 	if b.Marker != "" {
 		parts = append(parts, b.Marker+".")
 	}
-	parts = append(parts, b.Headline.Text+".", b.Now.Text, "Impact: "+b.Impact.Text, "Next, "+b.Next.Text, "Ticket: "+b.Ticket.Text)
+	parts = append(parts, b.Headline.Text+".", b.Finding.Text, b.Now.Text, "Impact: "+b.Impact.Text, "Next, "+b.Next.Text, "Ticket: "+b.Ticket.Text)
 	return strings.Join(parts, " ")
 }
 

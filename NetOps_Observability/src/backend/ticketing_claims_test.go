@@ -156,7 +156,7 @@ func TestTicketsSayWhatTheReportSays(t *testing.T) {
 		if pair != nil {
 			v["independent_pair"] = pair
 		}
-		b, err := json.Marshal(map[string]any{"ranking": map[string]any{"hypotheses": []map[string]any{{"id": hyp, "title": "WAN circuit flap", "confidence": 0.5, "satisfied": []string{"x"}, "verdict": v}}}})
+		b, err := json.Marshal(map[string]any{"ranking": map[string]any{"hypotheses": []map[string]any{{"id": hyp, "title": "Provider edge fault", "confidence": 0.5, "satisfied": []string{"x"}, "verdict": v}}}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -169,20 +169,26 @@ func TestTicketsSayWhatTheReportSays(t *testing.T) {
 	bgp := sig("s1", "bgp_adjacency_change", "control_plane", "wan-r2", "device", "wan-r2:192.0.2.5", "2026-07-12 18:00:00", `{"peer":"192.0.2.5","state":"down"}`)
 	probe := sig("s2", "probe_loss", "active_probe", "prober-dal", "path", "prober-dal->10.60.10.10", "2026-07-12 18:05:00", `{"probe_kind":"icmp"}`)
 	clear := sig("s3", "bgp_adjacency_change_clear", "control_plane", "wan-r2", "device", "wan-r2:192.0.2.5", "2026-07-12 18:20:00", `{"peer":"192.0.2.5","state":"established"}`)
+	// The engine confirms a routing session with a check only when the measured
+	// path of that check crosses the device (src/correlation/test_report_example_verdicts.py
+	// pins it), and it records that relation as an edge.
+	crosses := []map[string]any{{"from_node": "device:wan-r2:192.0.2.5:bgp_adjacency_change", "to_node": "path:prober-dal->10.60.10.10:probe_loss", "grounding_kind": "topo", "grounding_ref": "path:obs-1"}}
+	const egress = "sig.ent.middle-mile.dia-egress-corroborated"
 	cases := map[string]rca.ReportInput{
-		"1 BGP session down, two sources":       {Meta: meta("confirmed", "sig.ent.wan-edge.circuit-flap", []string{"wan-r2", "prober-dal"}, `{"devices":["wan-r2"]}`), Signals: []map[string]any{bgp, probe}},
-		"2 the same session, recovered later":   {Meta: meta("suspected", "sig.ent.wan-edge.circuit-flap", nil, `{"devices":["wan-r2"]}`), Signals: []map[string]any{bgp}, LaterRecoveries: []map[string]any{clear}},
-		"3 one failed check, nothing else seen": {Meta: meta("suspected", "", nil, `{"paths":["prober-dal->10.60.10.10"]}`), Signals: []map[string]any{probe}},
+		"1 BGP session down on the path of a failed check": {Meta: meta("confirmed", egress, []string{"wan-r2", "prober-dal"}, `{"devices":["wan-r2"]}`), Signals: []map[string]any{bgp, probe}, Edges: crosses},
+		"4 marked confirmed, but nothing connects the two": {Meta: meta("confirmed", egress, []string{"wan-r2", "prober-dal"}, `{"devices":["wan-r2"]}`), Signals: []map[string]any{bgp, probe}},
+		"2 the same session, recovered later":              {Meta: meta("suspected", egress, nil, `{"devices":["wan-r2"]}`), Signals: []map[string]any{bgp}, LaterRecoveries: []map[string]any{clear}},
+		"3 one failed check, nothing else seen":            {Meta: meta("suspected", "", nil, `{"paths":["prober-dal->10.60.10.10"]}`), Signals: []map[string]any{probe}},
 	}
 	now := time.Date(2026, 7, 12, 19, 0, 0, 0, time.UTC)
 	got := map[string]ticketing.Payload{}
 	for name, in := range cases {
 		in.ID, in.Now, in.Policy = "11111111-2222-4333-8444-555555555555", now, ticketing.DefaultIncidentPolicy("t_a")
-		view := rca.BuildPathView(in.ID, in.Meta, in.Signals, nil)
+		view := rca.BuildPathView(in.ID, in.Meta, in.Signals, in.Edges)
 		facts := buildCorrTicketFacts(in.Meta, in.Signals, view)
 		p := buildTicketPayload(view.WithBrief(rca.BuildCaseBrief(in)), facts, in.Policy, "https://correlix.example")
 		rep := rca.BuildReport(in)
-		if p.Title != rep.Brief.Headline.Text || p.Brief.Now != rep.Brief.Now.Text || p.Brief.Impact != rep.Brief.Impact.Text ||
+		if p.Title != rep.Brief.Subject || p.Brief.Finding != rep.Brief.Finding.Text || p.Brief.Location != rep.Brief.Location.Text || p.Brief.Now != rep.Brief.Now.Text || p.Brief.Impact != rep.Brief.Impact.Text ||
 			p.Brief.Check != rep.Brief.Next.Check || p.Brief.Team != rep.Brief.Next.Owner || p.FaultClaim != rep.Claims.Fault.State || p.CauseClaim != rep.Claims.RootCause.State {
 			t.Errorf("%s: the ticket and the report disagree:\n%+v\n%+v", name, p.Brief, rep.Brief)
 		}

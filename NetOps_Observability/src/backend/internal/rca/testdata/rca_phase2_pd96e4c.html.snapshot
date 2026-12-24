@@ -20,6 +20,9 @@
   section { margin: 14px 0; }
   thead { display: table-header-group; }
   tr { break-inside: avoid; page-break-inside: avoid; }
+   
+  thead { break-after: avoid; page-break-after: avoid; }
+  tbody tr:first-child, tbody tr:last-child { break-before: avoid; page-break-before: avoid; }
   svg { break-inside: avoid; page-break-inside: avoid; }
   .badges { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px; }
   .pill { font-size:12.5px; font-weight:800; padding:3px 9px; border-radius:7px; border:1px solid; white-space:nowrap; }
@@ -54,8 +57,9 @@
   .decision.green { border-color:#bfeccf; border-left-color:#0f7a3d; background:#f2fbf6; }
   .decision.red   { border-color:#ffd0cc; border-left-color:#b42318; background:#fff5f4; }
   table { width:100%; border-collapse:collapse; font-size:13px; table-layout:fixed; }
-  th, td { text-align:left; padding:5px 8px; border-bottom:1px solid #e2e8f0; vertical-align:top; overflow-wrap:break-word; word-break:break-word; }
-  th { color:#475569; font-weight:700; font-size:12.5px; text-transform:uppercase; letter-spacing:.5px; background:#f8fafc; }
+  th, td { text-align:left; padding:5px 8px; border-bottom:1px solid #e2e8f0; vertical-align:top; overflow-wrap:break-word; }
+   
+  th { color:#475569; font-weight:700; font-size:11.5px; text-transform:uppercase; letter-spacing:.2px; background:#f8fafc; overflow-wrap:normal; word-break:keep-all; padding-left:6px; padding-right:4px; }
    
   .kv { display:grid; grid-template-columns: 190px 1fr; gap:2px 12px; }
   .kv .k { color:#475569; }
@@ -90,18 +94,11 @@
 <h1>IPsec tunnel sm-lab-1 went down</h1>
 <div class="badges">
   <span class="pill red" style="font-weight:800;letter-spacing:.4px">VALIDATION SCENARIO — NOT A PRODUCTION INCIDENT</span>
-  <span class="pill red">Artifact class: Validation incident assessment — nonproduction</span>
-  <span class="pill red">Incident: Active</span>
-  <span class="pill gray">Recovery: Not observed</span>
-  <span class="pill green">Fault domain: Confirmed</span>
-  <span class="pill blue">Root cause: Under investigation</span>
-  <span class="pill amber">Possibly because of IPsec tunnel down — cloud private path</span>
-  <span class="pill red">Impact: Detected</span>
-  <span class="pill amber">Ticket: Held</span>
+  <span class="pill gray">No recovery recorded</span>
   <span class="pill gray">Severity: NOT APPLICABLE</span>
+  <span class="pill amber">Possibly because of IPsec tunnel down — cloud private path</span>
 </div>
-<div class="meta">Report <b>rr-d96e4caa2222-v3</b> · Case <b>P-D96E4C</b> · Generated <b>2026-07-12 20:00:00 UTC</b> · Leading hypothesis; see analysis state for certainty</div>
-<div class="note">Not part of this validation incident assessment — nonproduction: lessons learned · production severity · corrective action commitments.</div>
+<div class="meta">Report <b>rr-d96e4caa2222-v3</b> · Case <b>P-D96E4C</b> · Generated <b>2026-07-12 20:00:00 UTC</b></div>
 
 
 
@@ -110,9 +107,10 @@
 <section class="brief">
   <div class="note"><b>Validation exercise</b></div>
   <div class="kv">
-    <span class="k">Now</span><span class="v">gw-lab-1 reported it at 12 Jul 18:00 UTC. No recovery recorded since.</span>
-    <span class="k">Impact</span><span class="v">Packet loss measured from prober-lab to lab-svc at 18:01 UTC. Link to this fault not proven.</span>
-    <span class="k">Next check</span><span class="v"><b>NOC:</b> Read the tunnel state on gw-lab-1<ul class="outcomes"><li><b>Up:</b> Test an address behind the tunnel</li><li><b>Down:</b> Read the last keepalive and rekey times, then ping the peer outside the tunnel</li></ul></span>
+    <span class="k">Finding</span><span class="v">gw-lab-1 reported this at 12 Jul 18:00 UTC. It is not established whether negotiation, the peer or the internet path failed.</span>
+    <span class="k">Impact</span><span class="v">Packet loss measured from prober-lab to lab-svc at 18:01 UTC. No link to this fault is established.</span>
+    <span class="k">Current state</span><span class="v">No recovery has been recorded since 12 Jul 18:00 UTC.</span>
+    <span class="k">Next action</span><span class="v"><b>NOC:</b> Verify IKE and IPsec security associations of sm-lab-1: state, lifetime, last rekey, and dead-peer detection<ul class="outcomes"><li><b>No IKE association:</b> Test UDP ports 500 and 4500 to the peer and compare proposals</li><li><b>Associations up:</b> Send test traffic and compare encrypt and decrypt counters</li></ul></span>
     <span class="k">Ticket</span><span class="v">Held by policy: this is a validation exercise.</span>
   </div>
 </section>
@@ -126,12 +124,12 @@
   
   <h2>Incident at a glance</h2>
   <div class="kv">
-    <span class="k">Where it happened</span><span class="v">The evidence does not concentrate on a single object; not localised.</span>
+    <span class="k">Where it happened</span><span class="v">Observed at sm-lab-1. The origin of the failure is not verified.</span>
     <span class="k">Cause</span><span class="v">Possibly because of IPsec tunnel down — cloud private path</span>
     <span class="k">Possible owner(s)</span><span class="v">NetOps</span>
   </div>
   <h2>For managers</h2>
-  <div class="mgmt">An encrypted site connection has a reported fault. The effect on users has not been measured. It has not been seen to recover. Remaining risk: the sites behind it are cut off if no other tunnel carries the traffic.</div>
+  <div class="mgmt"><div>An encrypted site connection went down.</div><div>User-traffic measurements are unavailable, so customer impact remains unverified.</div><div>No recovery has been recorded. Next action: Network Operations should check whether the connection has recovered and whether an alternate path carried the traffic.</div></div>
 </section>
 
 
@@ -168,7 +166,7 @@
 <section>
   <div class="kv">
     <span class="k">First seen</span><span class="v">2026-07-12 18:00:00 UTC</span>
-    <span class="k">Status</span><span class="v">Open, not recovered</span>
+    <span class="k">Status</span><span class="v">Open. No recovery recorded</span>
     <span class="k">Duration</span><span class="v">1m 00s (to the last observation)</span>
     
     
@@ -278,11 +276,11 @@
 <section>
   <h2>What to do now</h2>
   <ol class="actions">
-  <li><span class="pill red">P1</span> <b>Read the tunnel state on gw-lab-1</b> — owner: NOC<div class="note">Expected output: Up: Test an address behind the tunnel. Down: Read the last keepalive and rekey times, then ping the peer outside the tunnel.</div></li>
-  <li><span class="pill red">P1</span> <b>Check the tunnel&#39;s IKE_SA on the VPN gateway</b> — owner: NOC<div class="note">Expected output: IKE/child-SA state, last DPD result, and rekey timestamps from the gateway</div></li>
-  <li><span class="pill blue">P2</span> <b>Compare the degraded check results with their baseline and with other locations</b> — owner: NOC<div class="note">Expected output: which stage is slow: DNS, TCP, TLS or HTTP. Slow from one location: check its path. Slow from all: check the service</div></li>
-  <li><span class="pill blue">P2</span> <b>Compare user traffic, load-balancer target health and application errors before and during the failure</b> — owner: NOC<div class="note">Expected output: whether users were affected. Normal traffic and no errors: only the check failed. Lower traffic or more errors: users are affected</div><div class="note">Escalate when: users, traffic or the application show the same failure</div></li>
-  <li><span class="pill blue">P2</span> <b>Run the same check from a second location; only prober-lab has reported this</b> — owner: NOC<div class="note">Expected output: It fails there too: check the service. It passes there: check the first location and its path</div></li>
+  <li><span class="pill red">P1</span> <b>Verify IKE and IPsec security associations of sm-lab-1: state, lifetime, last rekey, and dead-peer detection</b> — owner: NOC<div class="note">Expected results: No IKE association: Test UDP ports 500 and 4500 to the peer and compare proposals. Associations up: Send test traffic and compare encrypt and decrypt counters.</div></li>
+  <li><span class="pill red">P1</span> <b>Check the tunnel&#39;s IKE_SA on the VPN gateway</b> — owner: NOC<div class="note">Expected results: IKE/child-SA state, last DPD result, and rekey timestamps from the gateway</div></li>
+  <li><span class="pill blue">P2</span> <b>Compare the degraded check results with their baseline and with other locations</b> — owner: NOC<div class="note">Expected results: which stage is slow: DNS, TCP, TLS or HTTP. Slow from one location: check its path. Slow from all: check the service</div></li>
+  <li><span class="pill blue">P2</span> <b>Compare user traffic, load-balancer target health and application errors before and during the failure</b> — owner: NOC<div class="note">Expected results: whether users were affected. Normal traffic and no errors: only the check failed. Lower traffic or more errors: users are affected</div><div class="note">Escalate when: users, traffic or the application show the same failure</div></li>
+  <li><span class="pill blue">P2</span> <b>Run the same check from a second location; only prober-lab has reported this</b> — owner: NOC<div class="note">Expected results: It fails there too: check the service. It passes there: check the first location and its path</div></li>
   
   </ol>
   <h2>Decision</h2>
@@ -299,17 +297,29 @@
 <div class="divider">Appendix A · Evidence</div>
 
 <section>
+  <h2>What is established</h2>
+  <div class="kv">
+    <span class="k">Observations in this case</span><span class="v">2, repeats included</span>
+    <span class="k">Devices and controllers that reported</span><span class="v">1</span>
+    <span class="k">Probes that ran a check</span><span class="v">1</span>
+    <span class="k">Kinds of evidence</span><span class="v">2</span>
+    <span class="k">Independent sources that confirm the fault</span><span class="v">0</span>
+    <span class="k">Fault</span><span class="v">Not confirmed</span>
+    <span class="k">Failure location</span><span class="v">Not verified</span>
+    <span class="k">Underlying cause</span><span class="v">Not established</span>
+    <span class="k">Monitoring checks</span><span class="v">Slower than usual</span>
+    <span class="k">Customer impact</span><span class="v">Not measured</span>
+    <span class="k">State at the last observation</span><span class="v">No recovery recorded</span>
+    <span class="k">Ticket policy</span><span class="v">On hold</span>
+    <span class="k">Ticket</span><span class="v">None exists</span>
+    
+  </div>
+  <div class="note">Repeated observations from one source count as one source. Only independent confirming sources confirm a fault.</div>
+</section>
+
+<section>
   <h2>NOC quick read</h2>
   <div class="kv">
-    <span class="k">Incident</span><span class="v">active</span>
-    <span class="k">Recovery</span><span class="v">not observed</span>
-    <span class="k">Component recovery</span><span class="v">not observed</span>
-    <span class="k">Service recovery</span><span class="v">not observed</span>
-    <span class="k">Analysis</span><span class="v">suspected (marked confirmed, but no independent confirming pair was recorded)</span>
-    <span class="k">Impact</span><span class="v">detected</span>
-    <span class="k">Synthetic impact</span><span class="v">degraded</span>
-    <span class="k">Real-user impact</span><span class="v">not observable</span>
-    <span class="k">Ticket</span><span class="v">held</span>
     <span class="k">First observed</span><span class="v">2026-07-12 18:00:00 UTC</span>
     <span class="k">Last anomalous</span><span class="v">2026-07-12 18:01:00 UTC</span>
     <span class="k">Duration</span><span class="v">1m 00s (to last observation)</span>
@@ -320,8 +330,6 @@
     <span class="k">Peak severity</span><span class="v">crit</span>
     <span class="k">Evidence present</span><span class="v">Routing &amp; link events, Active checks</span>
     <span class="k">Evidence missing</span><span class="v">Device health, Traffic flow</span>
-    <span class="k">Triage owner</span><span class="v">NOC</span>
-    <span class="k">Next action</span><span class="v">[P1] Read the tunnel state on gw-lab-1</span>
     
   </div>
   <div class="note">Confidence basis: the evidence is one kind of evidence from one source. Incident severity: Validation scenario — production severity not applicable; simulated severity reflects the injected condition only. (evidence-peak severity: peak of the attached evidence, carried by ipsec tunnel status (2 crit of 2 anomalous observations); validation scenario — production severity not applicable)</div>
@@ -420,7 +428,7 @@
   <h2>Evidence summary</h2>
   <div style="display:flex;gap:26px;align-items:baseline;margin:2px 0 8px">
     <span style="font-size:17px;font-weight:800">2 <span class="stat">distinct symptoms</span></span>
-    <span style="font-size:17px;font-weight:800">1 <span class="stat">confirming source</span></span>
+    <span style="font-size:17px;font-weight:800">0 <span class="stat">confirming sources</span></span>
     <span style="font-size:17px;font-weight:800">1m 00s <span class="stat">to the last observation</span></span>
   </div>
   
@@ -465,19 +473,19 @@
     <span class="k">Control-plane sources</span><span class="v">gw-lab-1</span>
     
     <span class="k">Unclassified sources</span><span class="v">prober-lab <span style="font-weight:400;color:#475569">— kind not established; never counted as a vantage</span></span>
-    <span class="k">Independent confirming sources</span><span class="v">1 (gw-lab-1)</span>
+    <span class="k">Sources eligible to confirm a fault</span><span class="v">1 (gw-lab-1)</span>
     <span class="k">Configured tests</span><span class="v">Unavailable — configured-test inventory not stored for this case (predates the accounting model; the prober schedule registry is current-state only)</span>
     <span class="k">Test executions</span><span class="v">Unavailable — per-execution lineage not joined at the report layer for this case (derived anomaly observations carry no execution_id; counts are not fabricated)</span>
   </div>
   <div class="note">Reconciliation (operator detail) — each layer is a subset of the one above; the verdict rests on the bottom rows.</div>
   <table><thead><tr><th style="width:58%">Layer</th><th>Count</th></tr></thead><tbody>
-  <tr><td>Window observations (all lanes)</td><td>2</td></tr><tr><td>Case-linked observations</td><td>2</td></tr><tr><td>Anomalous observations</td><td>2</td></tr><tr><td>Deduplicated evidence groups</td><td>2</td></tr><tr><td>Distinct anomaly observers</td><td>2</td></tr><tr><td>Independence groups (fate-deduped)</td><td>2</td></tr><tr><td>Independent confirming sources</td><td>1</td></tr><tr><td>Confidence-eligible evidence classes</td><td>2</td></tr><tr><td>Impact-eligible evidence classes</td><td>2</td></tr><tr><td>Recovery observations</td><td>0</td></tr>
+  <tr><td>Window observations (all lanes)</td><td>2</td></tr><tr><td>Case-linked observations</td><td>2</td></tr><tr><td>Anomalous observations</td><td>2</td></tr><tr><td>Deduplicated evidence groups</td><td>2</td></tr><tr><td>Distinct anomaly observers</td><td>2</td></tr><tr><td>Independence groups (fate-deduped)</td><td>2</td></tr><tr><td>Sources eligible to confirm a fault</td><td>1</td></tr><tr><td>Confidence-eligible evidence classes</td><td>2</td></tr><tr><td>Impact-eligible evidence classes</td><td>2</td></tr><tr><td>Recovery observations</td><td>0</td></tr>
   </tbody></table>
 </section>
 
 <section>
   <h2>Evidence coverage</h2>
-  <table><thead><tr><th style="width:15%">Evidence class</th><th style="width:12%">Quality</th><th style="width:15%">State</th><th style="width:10%">Obs.</th><th>Coverage &amp; gaps</th><th style="width:15%">Contributes</th></tr></thead><tbody>
+  <table><thead><tr><th style="width:16%">Evidence class</th><th style="width:12%">Quality</th><th style="width:14%">State</th><th style="width:12%">Obs.</th><th>Coverage &amp; gaps</th><th style="width:18%">Contributes</th></tr></thead><tbody>
   <tr>
     <td><b>Device health</b><div class="note">continuous</div></td>
     <td>Unavailable</td>
@@ -600,18 +608,8 @@
 </section>
 
 
-<section>
-  <h2>Lessons learned</h2>
-  <div class="note">Lessons learned belong to the promoted postmortem workflow (preliminary/interim/final) — not editable on a validation assessment.</div>
-</section>
 
 
-<section>
-  <h2>Network path (measured), hop by hop</h2>
-  
-  <div class="note">No measured path is attached to this case. The known topology, the measured faults and the causal overlay are in section 6.</div>
-  
-</section>
 
 
 
@@ -645,7 +643,6 @@
 
 <div class="divider">Appendix C · Glossary</div>
 <section>
-  
   <div style="margin:5px 0"><b>Observed</b> — Directly measured by an attached telemetry source inside this incident&#39;s window. An observed statement is a fact about what a source recorded — not an interpretation.</div>
   <div style="margin:5px 0"><b>Confirmed</b> — Established by independent, agreeing evidence sources — never by one source repeating, and never by timing alone.</div>
   <div style="margin:5px 0"><b>Independent evidence</b> — Evidence from measurement systems with no shared failure mode (for example an active check, a routing-plane event and a traffic measurement). Their agreement is information; one system repeating is not.</div>
@@ -655,13 +652,20 @@
   <div style="margin:5px 0"><b>Coverage gap</b> — An interval where a telemetry class produced no data. A gap is absence of measurement, not evidence of health — nothing is concluded from it.</div>
   <div style="margin:5px 0"><b>Validation scenario</b> — A deliberately induced, non-production exercise. Its report documents the scenario and never claims production impact or severity.</div>
   
-  
 </section>
 
 
-<div class="divider">Appendix D · Integrity</div>
+<div class="divider">Appendix D · Integrity and classification</div>
 <section>
   <div class="kv">
+    <span class="k">Artifact class</span><span class="v">Validation incident assessment — nonproduction</span>
+    <span class="k">Not part of this document</span><span class="v">lessons learned · production severity · corrective action commitments</span>
+    <span class="k">Rule match</span><span class="v">Leading hypothesis; see analysis state for certainty</span>
+    <span class="k">Fault domain</span><span class="v">Confirmed</span>
+    <span class="k">Root cause</span><span class="v">Under investigation</span>
+    <span class="k">Impact</span><span class="v">Detected</span>
+    <span class="k">Recovery</span><span class="v">Not observed</span>
+    <span class="k">Lessons learned</span><span class="v" style="font-weight:400">Lessons learned belong to the promoted postmortem workflow (preliminary/interim/final) — not editable on a validation assessment.</span>
     <span class="k">Report</span><span class="v">rr-d96e4caa2222-v3</span>
     
     

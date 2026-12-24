@@ -292,7 +292,7 @@ func planActions(in rcaActionInput) []rcaAction {
 				continue // evidence for this step's family did not participate
 			}
 			if expected == "" {
-				expected = "a result that shows the fault is here, or rules this out"
+				expected = "the state or counter this step names, with its time. Abnormal: act on that object. Normal: continue with the next step"
 			}
 			add(rcaAction{
 				Action: step, Owner: in.Ownership.TriageOwner,
@@ -319,7 +319,7 @@ func planActions(in rcaActionInput) []rcaAction {
 			Action:              "Compare the flow volume with its baseline for the same hour",
 			Owner:               "NOC",
 			OperationalPriority: "P2", Purpose: "validation",
-			ExpectedResult: "Same as usual: watch the traffic. Lower: check for loss or a route change. Higher: check for new demand",
+			ExpectedResult: "Same as usual: record the comparison, no action. Lower: check for loss or a route change. Higher: check for new demand",
 		})
 		add(rcaAction{
 			Action:              "Check that the flow collector still receives this device's records and that the sampling rate did not change",
@@ -380,28 +380,28 @@ func planActions(in rcaActionInput) []rcaAction {
 		// RCA v3 R2d: real traffic stayed away from its baseline — an indicator,
 		// so the task is to measure the service, not to "validate the checks".
 		add(rcaAction{
-			Action:              "Find out why traffic did not return to its pre-incident level — a component recovered, but traffic on the affected path stayed away from its baseline",
+			Action:              "Find out why traffic did not return to its pre-incident level: compare the current flows and routes on the path with those before the failure",
 			Owner:               in.Ownership.TriageOwner,
 			OperationalPriority: "P1", Purpose: "restoration",
-			ExpectedResult: "traffic back at its pre-incident level on the affected path, a passing end-to-end check, or the reroute/remaining fault identified",
+			ExpectedResult: "Flows moved to another path: confirm that it is the intended one. Flows are missing: trace one of them. Same flows, lower volume: compare with demand for the same hour",
 			EscalateWhen:   "traffic stays away from its baseline after the component recovery",
 		})
 	} else if in.Residual && stillFailing && !in.ServiceScope {
 		// RCA v2 §3.8: no service-scope evidence took part — the residual is on
 		// the component; never ask to "validate end-to-end service recovery".
 		add(rcaAction{
-			Action:              "Find out why the component did not stay recovered — a recovery was observed, but anomalies continued on the same component",
+			Action:              "Find out why the component did not stay recovered: read its state history and the reason given for each change",
 			Owner:               in.Ownership.TriageOwner,
 			OperationalPriority: "P1", Purpose: "restoration",
-			ExpectedResult: "the component's anomalies stop after the recovery, or the part that is still failing is isolated",
-			EscalateWhen:   "anomalies continue on the component after its recovery",
+			ExpectedResult: "Repeated down and up events: check its link, power or peer for an unstable part. One state change only: compare its counters now with those before the failure",
+			EscalateWhen:   "the component reports another fault after its recovery",
 		})
 	} else if in.Residual && stillFailing {
 		add(rcaAction{
-			Action:              "Validate end-to-end service recovery — component status recovered while service checks continued failing",
+			Action:              "Validate end-to-end service recovery: repeat every failed check from each location",
 			Owner:               in.Ownership.TriageOwner,
 			OperationalPriority: "P1", Purpose: "restoration",
-			ExpectedResult: "passing end-to-end checks across every affected path, or the residual failing segment isolated",
+			ExpectedResult: "All pass: record the recovery time. Some fail: trace those paths and compare them with a path that passes",
 			EscalateWhen:   "service checks are still failing after component recovery",
 		})
 	}

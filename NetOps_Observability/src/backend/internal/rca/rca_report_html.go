@@ -29,6 +29,7 @@ import (
 	"bytes"
 	"fmt"
 	"html/template"
+	"slices"
 	"strings"
 	"time"
 
@@ -37,6 +38,8 @@ import (
 
 var rcaReportTmpl = template.Must(template.New("rca-report").Funcs(template.FuncMap{
 	"stateTone":  rcaStateTone,
+	"caseState":  rcaCaseState,
+	"nocDetail":  rcaNocDetail,
 	"pathTone":   pathTone,
 	"pathChain":  PathChain,
 	"hopObs":     hopObservation,
@@ -374,10 +377,37 @@ func rcaTitleCase(s string) string {
 	return strings.ToUpper(s[:1]) + s[1:]
 }
 
+// rcaNocDetail is the quick read without the rows "What is established" and the
+// first view already state, so the document gives each of them once.
+func rcaNocDetail(rep Report) []rcaKV {
+	if len(rep.Brief.Incident.Rows) == 0 {
+		return rep.Summary.Noc
+	}
+	said := map[string]bool{"Incident": true, "Recovery": true, "Component recovery": true, "Service recovery": true, "Traffic": true, "Analysis": true,
+		"Impact": true, "Synthetic impact": true, "Real-user impact": true, "Ticket": true, "Triage owner": true, "Next action": true}
+	return slices.DeleteFunc(slices.Clone(rep.Summary.Noc), func(kv rcaKV) bool { return said[kv.K] })
+}
+
+// rcaCaseState is the masthead's state: what was last observed, never that a
+// fault is "active" because nothing newer was read.
+func rcaCaseState(rep Report) string {
+	switch rep.Brief.Incident.State {
+	case "open":
+		return "No recovery recorded"
+	case "partial":
+		return "Partly recovered"
+	case "recovered":
+		return "Recovered"
+	case "event":
+		return "Single event"
+	}
+	return "Current state unknown"
+}
+
 // ReportTemplateVersion identifies the document template for the
 // immutability block (postmortem Phase 1): bump on ANY change to
 // rcaReportTmplSrc so a stored revision names the template that rendered it.
-const ReportTemplateVersion = "tmpl-2026.12.24-v3-brief"
+const ReportTemplateVersion = "tmpl-2026.12.24-v4-finding"
 
 func RenderReportHTML(rep Report) ([]byte, error) {
 	// The topology is attached by the HTTP layer AFTER BuildReport, so section
@@ -416,6 +446,9 @@ const rcaReportTmplSrc = `<!doctype html><html><head><meta charset="utf-8">
   section { margin: 14px 0; }
   thead { display: table-header-group; }
   tr { break-inside: avoid; page-break-inside: avoid; }
+  /* No table leaves its heading, its first row or its last row alone on a page. */
+  thead { break-after: avoid; page-break-after: avoid; }
+  tbody tr:first-child, tbody tr:last-child { break-before: avoid; page-break-before: avoid; }
   svg { break-inside: avoid; page-break-inside: avoid; }
   .badges { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px; }
   .pill { font-size:12.5px; font-weight:800; padding:3px 9px; border-radius:7px; border:1px solid; white-space:nowrap; }
@@ -450,8 +483,9 @@ const rcaReportTmplSrc = `<!doctype html><html><head><meta charset="utf-8">
   .decision.green { border-color:#bfeccf; border-left-color:#0f7a3d; background:#f2fbf6; }
   .decision.red   { border-color:#ffd0cc; border-left-color:#b42318; background:#fff5f4; }
   table { width:100%; border-collapse:collapse; font-size:13px; table-layout:fixed; }
-  th, td { text-align:left; padding:5px 8px; border-bottom:1px solid #e2e8f0; vertical-align:top; overflow-wrap:break-word; word-break:break-word; }
-  th { color:#475569; font-weight:700; font-size:12.5px; text-transform:uppercase; letter-spacing:.5px; background:#f8fafc; }
+  th, td { text-align:left; padding:5px 8px; border-bottom:1px solid #e2e8f0; vertical-align:top; overflow-wrap:break-word; }
+  /* A heading is one word or wraps between words: never "CONTRIBUT-ES". */
+  th { color:#475569; font-weight:700; font-size:11.5px; text-transform:uppercase; letter-spacing:.2px; background:#f8fafc; overflow-wrap:normal; word-break:keep-all; padding-left:6px; padding-right:4px; }
   /* kv grids may be tall (NOC quick read); they MUST be allowed to fragment
      between rows — an atomic kv block taller than the space left on a page
      pushes wholesale and leaves the page half-empty. */
@@ -488,18 +522,11 @@ const rcaReportTmplSrc = `<!doctype html><html><head><meta charset="utf-8">
 <h1>{{if .Brief.Headline.Text}}{{.Brief.Headline.Text}}{{else}}{{.Title}}{{end}}</h1>
 <div class="badges">
   {{if .Validation}}<span class="pill red" style="font-weight:800;letter-spacing:.4px">VALIDATION SCENARIO — NOT A PRODUCTION INCIDENT</span>{{end}}
-  <span class="pill {{if .Maturity.Watermark}}red{{else}}blue{{end}}">Artifact class: {{.Maturity.Label}}</span>
-  {{if .Merge}}<span class="pill blue" style="font-weight:800">Incident: Merged{{if .Merge.SurvivorResolved}} into {{.Merge.SurvivingDisplayID}}{{end}}</span>{{else}}<span class="pill {{stateTone "incident" .States.Incident}}">Incident: {{title (humanState .States.Incident)}}</span>{{end}}
-  <span class="pill {{stateTone "recovery" .States.Recovery}}">Recovery: {{title (humanState .States.Recovery)}}</span>
-  <span class="pill {{stateTone "analysis" .States.FaultDomain}}">Fault domain: {{title (humanState .States.FaultDomain)}}</span>
-  <span class="pill {{stateTone "analysis" .States.RootCauseState}}">Root cause: {{title (humanState .States.RootCauseState)}}</span>
-  <span class="pill {{if eq .Document.Cause.Level "confirmed"}}green{{else if eq .Document.Cause.Level "confirmed_fault"}}blue{{else if eq .Document.Cause.Level "undetermined"}}gray{{else}}amber{{end}}">{{.Document.Cause.Phrase}}</span>
-  <span class="pill {{stateTone "impact" .States.Impact}}">Impact: {{title .States.Impact}}</span>
-  <span class="pill {{stateTone "ticket" .States.Ticket}}">Ticket: {{title .States.Ticket}}</span>
+  {{if .Merge}}<span class="pill blue" style="font-weight:800">Incident: Merged{{if .Merge.SurvivorResolved}} into {{.Merge.SurvivingDisplayID}}{{end}}</span>{{else}}<span class="pill {{stateTone "recovery" .States.Recovery}}">{{caseState .}}</span>{{end}}
   <span class="pill {{stateTone "severity" .States.SeverityIncident}}">Severity: {{upper (humanState .States.SeverityIncident)}}</span>
+  <span class="pill {{if eq .Document.Cause.Level "confirmed"}}green{{else if eq .Document.Cause.Level "confirmed_fault"}}blue{{else if eq .Document.Cause.Level "undetermined"}}gray{{else}}amber{{end}}">{{.Document.Cause.Phrase}}</span>
 </div>
-<div class="meta">Report <b>{{.ReportID}}</b> · Case <b>{{.DisplayID}}</b> · Generated <b>{{.GeneratedAt}}</b>{{if .Subtitle}} · {{.Subtitle}}{{end}}</div>
-{{if .Maturity.WithheldSections}}<div class="note">Not part of this {{lower .Maturity.Label}}: {{range $i, $s := .Maturity.WithheldSections}}{{if $i}} · {{end}}{{humanState $s}}{{end}}.</div>{{end}}
+<div class="meta">Report <b>{{.ReportID}}</b> · Case <b>{{.DisplayID}}</b> · Generated <b>{{.GeneratedAt}}</b>{{if and .Subtitle (not .Brief.Headline.Text)}} · {{.Subtitle}}{{end}}</div>
 
 {{if .Merge}}
 <section>
@@ -524,9 +551,10 @@ const rcaReportTmplSrc = `<!doctype html><html><head><meta charset="utf-8">
 <section class="brief">
   {{if .Marker}}<div class="note"><b>{{.Marker}}</b></div>{{end}}
   <div class="kv">
-    <span class="k">Now</span><span class="v">{{.Now.Text}}</span>
+    <span class="k">Finding</span><span class="v">{{.Finding.Text}}</span>
     <span class="k">Impact</span><span class="v">{{.Impact.Text}}</span>
-    <span class="k">Next check</span><span class="v">{{if .Next.Check}}<b>{{.Next.Owner}}:</b> {{.Next.Check}}{{else}}{{.Next.Text}}{{end}}{{if .Next.Outcomes}}<ul class="outcomes">{{range .Next.Outcomes}}<li><b>{{.If}}:</b> {{.Then}}</li>{{end}}</ul>{{end}}</span>
+    <span class="k">Current state</span><span class="v">{{.Now.Text}}</span>
+    <span class="k">Next action</span><span class="v">{{if .Next.Check}}<b>{{.Next.Owner}}:</b> {{.Next.Check}}{{else}}{{.Next.Text}}{{end}}{{if .Next.Outcomes}}<ul class="outcomes">{{range .Next.Outcomes}}<li><b>{{.If}}:</b> {{.Then}}</li>{{end}}</ul>{{end}}</span>
     <span class="k">Ticket</span><span class="v">{{.Ticket.Text}}</span>
   </div>
 </section>
@@ -546,7 +574,7 @@ const rcaReportTmplSrc = `<!doctype html><html><head><meta charset="utf-8">
     <span class="k">{{.AtAGlance.OwnersLabel}}</span><span class="v">{{range $i, $o := .AtAGlance.Owners}}{{if $i}} · {{end}}{{$o}}{{end}}</span>
   </div>
   {{if .Brief.Executive}}<h2>For managers</h2>
-  <div class="mgmt">{{range $i, $l := .Brief.Executive}}{{if $i}} {{end}}{{$l.Text}}{{end}}</div>{{end}}
+  <div class="mgmt">{{range .Brief.Executive}}<div>{{.Text}}</div>{{end}}</div>{{end}}
 </section>
 
 <!-- ============================ 2 · WHO IS AFFECTED ============================ -->
@@ -708,7 +736,7 @@ const rcaReportTmplSrc = `<!doctype html><html><head><meta charset="utf-8">
 <section>
   <h2>What to do now</h2>
   <ol class="actions">
-  {{range .Actions}}<li><span class="pill {{if eq .OperationalPriority "P1"}}red{{else}}blue{{end}}">{{.OperationalPriority}}</span> <b>{{.Action}}</b> — owner: {{.Owner}}{{if .ExpectedResult}}<div class="note">Expected output: {{.ExpectedResult}}</div>{{end}}{{if .EscalateWhen}}<div class="note">Escalate when: {{.EscalateWhen}}</div>{{end}}</li>
+  {{range .Actions}}<li><span class="pill {{if eq .OperationalPriority "P1"}}red{{else}}blue{{end}}">{{.OperationalPriority}}</span> <b>{{.Action}}</b> — owner: {{.Owner}}{{if .ExpectedResult}}<div class="note">Expected results: {{.ExpectedResult}}</div>{{end}}{{if .EscalateWhen}}<div class="note">Escalate when: {{.EscalateWhen}}</div>{{end}}</li>
   {{end}}
   </ol>
   <h2>Decision</h2>
@@ -724,10 +752,19 @@ const rcaReportTmplSrc = `<!doctype html><html><head><meta charset="utf-8">
 <!-- ============================ APPENDIX A · EVIDENCE ============================ -->
 <div class="divider">Appendix A · Evidence</div>
 
+{{if .Brief.Incident.Rows}}<section>
+  <h2>What is established</h2>
+  <div class="kv">
+    {{range .Brief.Incident.Rows}}<span class="k">{{.Label}}</span><span class="v">{{.Value}}</span>
+    {{end}}
+  </div>
+  <div class="note">Repeated observations from one source count as one source. Only independent confirming sources confirm a fault.</div>
+</section>{{end}}
+
 <section>
   <h2>NOC quick read</h2>
   <div class="kv">
-    {{range .Summary.Noc}}<span class="k">{{.K}}</span><span class="v">{{.V}}</span>
+    {{range nocDetail .}}<span class="k">{{.K}}</span><span class="v">{{.V}}</span>
     {{end}}
   </div>
   <div class="note">Confidence basis: {{.States.ConfidenceBasis}}. Incident severity: {{.States.SeverityIncidentBasis}} (evidence-peak severity: {{.States.SeverityBasis}})</div>
@@ -751,7 +788,7 @@ const rcaReportTmplSrc = `<!doctype html><html><head><meta charset="utf-8">
   <h2>Evidence summary</h2>
   <div style="display:flex;gap:26px;align-items:baseline;margin:2px 0 8px">
     <span style="font-size:17px;font-weight:800">{{.Evidence.SymptomCount}} <span class="stat">distinct symptom{{if ne .Evidence.SymptomCount 1}}s{{end}}</span></span>
-    <span style="font-size:17px;font-weight:800">{{.Evidence.IndependentSources}} <span class="stat">confirming source{{if ne .Evidence.IndependentSources 1}}s{{end}}</span></span>
+    <span style="font-size:17px;font-weight:800">{{.Brief.Incident.ConfirmingSources}} <span class="stat">confirming source{{if ne .Brief.Incident.ConfirmingSources 1}}s{{end}}</span></span>
     {{if .Times.DurationMS}}<span style="font-size:17px;font-weight:800">{{dur .Times.DurationMS}} <span class="stat">{{if eq .Times.DurationBasis "to_last_observation"}}to the last observation{{else}}duration{{end}}</span></span>{{end}}
   </div>
   {{if .Evidence.Symptoms}}
@@ -793,7 +830,7 @@ const rcaReportTmplSrc = `<!doctype html><html><head><meta charset="utf-8">
     <span class="k">Control-plane sources</span><span class="v">{{if .Accounting.ControlPlaneSources}}{{commaJoin .Accounting.ControlPlaneSources}}{{else}}none{{end}}</span>
     {{if .Accounting.Collectors}}<span class="k">Collectors (not vantages)</span><span class="v">{{commaJoin .Accounting.Collectors}}</span>{{end}}
     {{if .Accounting.UnknownSources}}<span class="k">Unclassified sources</span><span class="v">{{commaJoin .Accounting.UnknownSources}} <span style="font-weight:400;color:#475569">— kind not established; never counted as a vantage</span></span>{{end}}
-    <span class="k">Independent confirming sources</span><span class="v">{{.Accounting.IndependentConfirmingSources}}{{if .Accounting.IndependentSourceIDs}} ({{commaJoin .Accounting.IndependentSourceIDs}}){{end}}</span>
+    <span class="k">Sources eligible to confirm a fault</span><span class="v">{{.Accounting.IndependentConfirmingSources}}{{if .Accounting.IndependentSourceIDs}} ({{commaJoin .Accounting.IndependentSourceIDs}}){{end}}</span>
     <span class="k">Configured tests</span><span class="v">{{.Accounting.ConfiguredTests}}</span>
     <span class="k">Test executions</span><span class="v">{{.Accounting.TestExecutions}}{{if .Accounting.FailedExecutionsBrief}} · {{.Accounting.FailedExecutionsBrief}} failed{{end}}</span>
   </div>
@@ -805,7 +842,7 @@ const rcaReportTmplSrc = `<!doctype html><html><head><meta charset="utf-8">
 
 <section>
   <h2>Evidence coverage</h2>
-  <table><thead><tr><th style="width:15%">Evidence class</th><th style="width:12%">Quality</th><th style="width:15%">State</th><th style="width:10%">Obs.</th><th>Coverage &amp; gaps</th><th style="width:15%">Contributes</th></tr></thead><tbody>
+  <table><thead><tr><th style="width:16%">Evidence class</th><th style="width:12%">Quality</th><th style="width:14%">State</th><th style="width:12%">Obs.</th><th>Coverage &amp; gaps</th><th style="width:18%">Contributes</th></tr></thead><tbody>
   {{range .Coverage}}<tr>
     <td><b>{{.Label}}</b>{{with .Assessment}}<div class="note">{{covStrategy .}}</div>{{end}}</td>
     <td>{{covQuality .Assessment}}{{with .Assessment}}{{if .RatioKnown}}<div class="note">{{covPct .}} covered</div>{{end}}{{end}}</td>
@@ -926,14 +963,9 @@ const rcaReportTmplSrc = `<!doctype html><html><head><meta charset="utf-8">
   {{end}}
   <div class="note">{{.LessonsLearned.Note}}</div>
 </section>
-{{else}}
-<section>
-  <h2>Lessons learned</h2>
-  <div class="note">{{.LessonsLearned.Note}}</div>
-</section>
 {{end}}
 
-{{if not .PathFinding.State}}<section>
+{{if and (not .PathFinding.State) .Topology.Available}}<section>
   <h2>Network path (measured), hop by hop</h2>
   {{if .Topology.Available}}
   <div class="note" style="margin-bottom:4px">Vantage {{.Topology.VantageID}} · observed {{.Topology.ObservedAt}}{{if .Topology.RelationToIncident}} · temporal role: <b>{{humanState .Topology.RelationToIncident}}</b>{{end}}{{if .Topology.Stale}} · <b style="color:#b45309">STALE — measured before/after the incident window; treat as context, not live state</b>{{end}}</div>
@@ -988,18 +1020,24 @@ const rcaReportTmplSrc = `<!doctype html><html><head><meta charset="utf-8">
 </section>
 
 <!-- ============================ APPENDIX C · GLOSSARY ============================ -->
-<div class="divider">Appendix C · Glossary</div>
+{{if .Glossary}}<div class="divider">Appendix C · Glossary</div>
 <section>
-  {{if .Glossary}}
   {{range .Glossary}}<div style="margin:5px 0"><b>{{title .Term}}</b> — {{.Definition}}</div>
   {{end}}
-  {{else}}<div class="note">No specialized report terms are used in this document.</div>{{end}}
-</section>
+</section>{{end}}
 
 <!-- ============================ APPENDIX D · INTEGRITY ============================ -->
-<div class="divider">Appendix D · Integrity</div>
+<div class="divider">Appendix D · Integrity and classification</div>
 <section>
   <div class="kv">
+    <span class="k">Artifact class</span><span class="v">{{.Maturity.Label}}</span>
+    {{if .Maturity.WithheldSections}}<span class="k">Not part of this document</span><span class="v">{{range $i, $s := .Maturity.WithheldSections}}{{if $i}} · {{end}}{{humanState $s}}{{end}}</span>{{end}}
+    {{if .Subtitle}}<span class="k">Rule match</span><span class="v">{{.Subtitle}}</span>{{end}}
+    <span class="k">Fault domain</span><span class="v">{{title (humanState .States.FaultDomain)}}</span>
+    <span class="k">Root cause</span><span class="v">{{title (humanState .States.RootCauseState)}}</span>
+    <span class="k">Impact</span><span class="v">{{title .States.Impact}}</span>
+    <span class="k">Recovery</span><span class="v">{{title (humanState .States.Recovery)}}</span>
+    {{if not (hasLessons .LessonsLearned)}}<span class="k">Lessons learned</span><span class="v" style="font-weight:400">{{.LessonsLearned.Note}}</span>{{end}}
     <span class="k">Report</span><span class="v">{{.ReportID}}</span>
     {{if .Promotion.Reason}}<span class="k">Promotion</span><span class="v" style="font-weight:400">{{.Promotion.Reason}}</span>{{end}}
     {{if .Integrity}}<span class="k">Analysis snapshot</span><span class="v" style="font-family:ui-monospace,monospace;font-weight:400">{{.Integrity.AnalysisSnapshotHash}}</span>

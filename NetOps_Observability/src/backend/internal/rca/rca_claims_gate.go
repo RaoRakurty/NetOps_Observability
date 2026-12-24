@@ -53,6 +53,7 @@ func claimTexts(rep *Report) []claimText {
 		field string
 		lines []casebrief.Line
 	}{
+		{"brief.first_view", []casebrief.Line{rep.Brief.Finding, rep.Brief.Location, rep.Brief.Escalate}},
 		{"brief.evidence", rep.Brief.Evidence}, {"brief.boundary", rep.Brief.Boundary},
 		{"brief.missing", rep.Brief.Missing}, {"brief.executive", rep.Brief.Executive},
 	} {

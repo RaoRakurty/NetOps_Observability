@@ -20,6 +20,9 @@
   section { margin: 14px 0; }
   thead { display: table-header-group; }
   tr { break-inside: avoid; page-break-inside: avoid; }
+   
+  thead { break-after: avoid; page-break-after: avoid; }
+  tbody tr:first-child, tbody tr:last-child { break-before: avoid; page-break-before: avoid; }
   svg { break-inside: avoid; page-break-inside: avoid; }
   .badges { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px; }
   .pill { font-size:12.5px; font-weight:800; padding:3px 9px; border-radius:7px; border:1px solid; white-space:nowrap; }
@@ -54,8 +57,9 @@
   .decision.green { border-color:#bfeccf; border-left-color:#0f7a3d; background:#f2fbf6; }
   .decision.red   { border-color:#ffd0cc; border-left-color:#b42318; background:#fff5f4; }
   table { width:100%; border-collapse:collapse; font-size:13px; table-layout:fixed; }
-  th, td { text-align:left; padding:5px 8px; border-bottom:1px solid #e2e8f0; vertical-align:top; overflow-wrap:break-word; word-break:break-word; }
-  th { color:#475569; font-weight:700; font-size:12.5px; text-transform:uppercase; letter-spacing:.5px; background:#f8fafc; }
+  th, td { text-align:left; padding:5px 8px; border-bottom:1px solid #e2e8f0; vertical-align:top; overflow-wrap:break-word; }
+   
+  th { color:#475569; font-weight:700; font-size:11.5px; text-transform:uppercase; letter-spacing:.2px; background:#f8fafc; overflow-wrap:normal; word-break:keep-all; padding-left:6px; padding-right:4px; }
    
   .kv { display:grid; grid-template-columns: 190px 1fr; gap:2px 12px; }
   .kv .k { color:#475569; }
@@ -87,21 +91,14 @@
   <span class="doctype">Incident Assessment<br><span style="letter-spacing:0">P-3E0400</span></span>
 </header>
 
-<h1>Interface readings moved away from normal on 4 interfaces of cedge-60-07ae8615</h1>
+<h1>Interface counters of 4 interfaces of cedge-60-07ae8615 left their normal range</h1>
 <div class="badges">
   
-  <span class="pill blue">Artifact class: Operational incident assessment</span>
-  <span class="pill red">Incident: Active</span>
-  <span class="pill gray">Recovery: Partial</span>
-  <span class="pill amber">Fault domain: Suspected</span>
-  <span class="pill blue">Root cause: Under investigation</span>
-  <span class="pill amber">Possibly because of local link fault</span>
-  <span class="pill gray">Impact: Not observable</span>
-  <span class="pill amber">Ticket: Held</span>
+  <span class="pill gray">Partly recovered</span>
   <span class="pill amber">Severity: HIGH</span>
+  <span class="pill amber">Possibly because of local link fault</span>
 </div>
-<div class="meta">Report <b>rr-3e0400bcaa22-v3</b> · Case <b>P-3E0400</b> · Generated <b>2026-11-12 04:57:15 UTC</b> · The title names what was observed; the leading explanation is still missing required evidence</div>
-<div class="note">Not part of this operational incident assessment: lessons learned.</div>
+<div class="meta">Report <b>rr-3e0400bcaa22-v3</b> · Case <b>P-3E0400</b> · Generated <b>2026-11-12 04:57:15 UTC</b></div>
 
 
 
@@ -110,9 +107,10 @@
 <section class="brief">
   
   <div class="kv">
-    <span class="k">Now</span><span class="v">Gi3 and Tu2 recovered. Gi4 and Tu1 last reported trouble at 04:54 UTC and have not recovered since.</span>
-    <span class="k">Impact</span><span class="v">Not measured. No check or user traffic covers it.</span>
-    <span class="k">Next check</span><span class="v"><b>NOC:</b> Read link state, traffic rate and error counters on Gi4 and Tu1 of cedge-60-07ae8615<ul class="outcomes"><li><b>Normal:</b> Watch for a repeat</li><li><b>Abnormal:</b> Check the far end of the same link</li></ul></span>
+    <span class="k">Finding</span><span class="v">cedge-60-07ae8615 reported this at 12 Nov 04:50 UTC. It is not established which counter indicates a fault, if any.</span>
+    <span class="k">Impact</span><span class="v">Not measured: no check or user traffic covers this object.</span>
+    <span class="k">Current state</span><span class="v">Partly recovered: Gi3 and Tu2 recovered; Gi4 and Tu1 last reported the fault at 04:54 UTC and have not recovered since.</span>
+    <span class="k">Next action</span><span class="v"><b>NOC:</b> Verify Gi4 and Tu1 of cedge-60-07ae8615: traffic rate, errors, drops and link state over the period<ul class="outcomes"><li><b>The interface went up or down:</b> Check the far end</li><li><b>Errors or drops rise:</b> Compare both ends of the link</li><li><b>Traffic rate only:</b> Compare with demand on the previous day</li></ul></span>
     <span class="k">Ticket</span><span class="v">Held by policy: the fault is suspected and its severity is below critical.</span>
   </div>
 </section>
@@ -131,7 +129,7 @@
     <span class="k">Possible owner(s)</span><span class="v">NetOps</span>
   </div>
   <h2>For managers</h2>
-  <div class="mgmt">A network link has a reported fault. The effect on users has not been measured. It has not been seen to recover. Remaining risk: traffic on it is lost if no other link carries it.</div>
+  <div class="mgmt"><div>A network link on cedge-60-07ae8615 left its normal range.</div><div>User-traffic measurements are unavailable, so customer impact remains unverified.</div><div>No recovery has been recorded. Next action: Network Operations should check whether the link has recovered and whether another link carried the traffic.</div></div>
 </section>
 
 
@@ -168,7 +166,7 @@
 <section>
   <div class="kv">
     <span class="k">First seen</span><span class="v">2026-11-12 04:50:50 UTC</span>
-    <span class="k">Status</span><span class="v">Open, not recovered</span>
+    <span class="k">Status</span><span class="v">Open. No recovery recorded</span>
     <span class="k">Duration</span><span class="v">3m 51s (to the last observation)</span>
     
     
@@ -202,7 +200,7 @@
   <p>Root cause has not been identified — possibly because of local link fault (unconfirmed best hypothesis).</p>
   
   <h2>What was seen</h2>
-  <ul><li>2026-11-12 04:50:50 UTC to 04:54:21 UTC, cedge-60-07ae8615: interface readings moved away from normal on 4 interfaces of cedge-60-07ae8615 (Gi3, Gi4, Tu1 and Tu2); 4 observations; Gi3 and Tu2 recovered, Gi4 and Tu1 did not.</li><li>2026-11-12 04:54:41 UTC, cedge-60-07ae8615: cedge-60-07ae8615 raised an alarm.</li><li>2026-11-12 04:51:24 UTC, cedge-60-07ae8615: CPU or memory use moved away from normal on cedge-60-07ae8615; recovered 04:51:30 UTC.</li></ul>
+  <ul><li>2026-11-12 04:50:50 UTC to 04:54:21 UTC, cedge-60-07ae8615: interface counters of 4 interfaces of cedge-60-07ae8615 left their normal range (Gi3, Gi4, Tu1 and Tu2); 4 observations; Gi3 and Tu2 recovered, Gi4 and Tu1 did not.</li><li>2026-11-12 04:54:41 UTC, cedge-60-07ae8615: cedge-60-07ae8615 raised an alarm.</li><li>2026-11-12 04:51:24 UTC, cedge-60-07ae8615: CPU or memory use left its normal range on cedge-60-07ae8615; recovered 04:51:30 UTC.</li></ul>
   <h2>What it proves, and what it does not</h2>
   <ul><li>The fault is suspected. No second, independent source has confirmed it.</li><li>Possible cause: local link fault. It is not proven.</li></ul>
   <h2>What is missing</h2>
@@ -289,11 +287,11 @@
 <section>
   <h2>What to do now</h2>
   <ol class="actions">
-  <li><span class="pill blue">P2</span> <b>Read link state, traffic rate and error counters on Gi4 and Tu1 of cedge-60-07ae8615</b> — owner: NOC<div class="note">Expected output: Normal: Watch for a repeat. Abnormal: Check the far end of the same link.</div></li>
-  <li><span class="pill blue">P2</span> <b>Check interface counters (errors/discards/flap count) and the transceiver/cable on the affected port</b> — owner: NOC<div class="note">Expected output: interface admin/oper state, error and discard counters, and the active route toward the target</div></li>
-  <li><span class="pill blue">P2</span> <b>Correlate the link-state syslog timestamp with the interface metric anomaly on the same interface</b> — owner: NOC<div class="note">Expected output: interface admin/oper state, error and discard counters, and the active route toward the target</div></li>
-  <li><span class="pill blue">P2</span> <b>If the port is an uplink, verify the peer side and fail over to a redundant member if available</b> — owner: NOC<div class="note">Expected output: interface admin/oper state, error and discard counters, and the active route toward the target</div></li>
-  <li><span class="pill blue">P2</span> <b>Keep watching for a recurrence or a recovery</b> — owner: NOC<div class="note">Expected output: the case closes after a stable period and reopens if the fault returns</div><div class="note">Escalate when: customer impact is confirmed, or a second independent source confirms the fault</div></li>
+  <li><span class="pill blue">P2</span> <b>Verify Gi4 and Tu1 of cedge-60-07ae8615: traffic rate, errors, drops and link state over the period</b> — owner: NOC<div class="note">Expected results: The interface went up or down: Check the far end. Errors or drops rise: Compare both ends of the link. Traffic rate only: Compare with demand on the previous day.</div></li>
+  <li><span class="pill blue">P2</span> <b>Check interface counters (errors/discards/flap count) and the transceiver/cable on the affected port</b> — owner: NOC<div class="note">Expected results: interface admin/oper state, error and discard counters, and the active route toward the target</div></li>
+  <li><span class="pill blue">P2</span> <b>Correlate the link-state syslog timestamp with the interface metric anomaly on the same interface</b> — owner: NOC<div class="note">Expected results: interface admin/oper state, error and discard counters, and the active route toward the target</div></li>
+  <li><span class="pill blue">P2</span> <b>If the port is an uplink, verify the peer side and fail over to a redundant member if available</b> — owner: NOC<div class="note">Expected results: interface admin/oper state, error and discard counters, and the active route toward the target</div></li>
+  <li><span class="pill blue">P2</span> <b>Keep watching for a recurrence or a recovery</b> — owner: NOC<div class="note">Expected results: the case closes after a stable period and reopens if the fault returns</div><div class="note">Escalate when: customer impact is confirmed, or a second independent source confirms the fault</div></li>
   
   </ol>
   <h2>Decision</h2>
@@ -310,24 +308,35 @@
 <div class="divider">Appendix A · Evidence</div>
 
 <section>
+  <h2>What is established</h2>
+  <div class="kv">
+    <span class="k">Observations in this case</span><span class="v">6, repeats included</span>
+    <span class="k">Devices and controllers that reported</span><span class="v">1</span>
+    <span class="k">Probes that ran a check</span><span class="v">0</span>
+    <span class="k">Kinds of evidence</span><span class="v">2</span>
+    <span class="k">Independent sources that confirm the fault</span><span class="v">0</span>
+    <span class="k">Fault</span><span class="v">Not confirmed</span>
+    <span class="k">Failure location</span><span class="v">Not verified</span>
+    <span class="k">Underlying cause</span><span class="v">Not established</span>
+    <span class="k">Monitoring checks</span><span class="v">None cover this object</span>
+    <span class="k">Customer impact</span><span class="v">Not measured</span>
+    <span class="k">State at the last observation</span><span class="v">Partly recovered</span>
+    <span class="k">Ticket policy</span><span class="v">On hold</span>
+    <span class="k">Ticket</span><span class="v">None exists</span>
+    
+  </div>
+  <div class="note">Repeated observations from one source count as one source. Only independent confirming sources confirm a fault.</div>
+</section>
+
+<section>
   <h2>NOC quick read</h2>
   <div class="kv">
-    <span class="k">Incident</span><span class="v">active</span>
-    <span class="k">Recovery</span><span class="v">partial</span>
-    <span class="k">Component recovery</span><span class="v">partial</span>
-    <span class="k">Analysis</span><span class="v">suspected</span>
-    <span class="k">Impact</span><span class="v">not observable</span>
-    <span class="k">Synthetic impact</span><span class="v">not observable</span>
-    <span class="k">Real-user impact</span><span class="v">not observable</span>
-    <span class="k">Ticket</span><span class="v">held</span>
     <span class="k">First observed</span><span class="v">2026-11-12 04:50:50 UTC</span>
     <span class="k">Last anomalous</span><span class="v">2026-11-12 04:54:41 UTC</span>
     <span class="k">Duration</span><span class="v">3m 51s (to last observation)</span>
     <span class="k">Peak severity</span><span class="v">crit</span>
     <span class="k">Evidence present</span><span class="v">Device health, Device alarms, Traffic flow</span>
     <span class="k">Evidence missing</span><span class="v">Active checks</span>
-    <span class="k">Triage owner</span><span class="v">NOC</span>
-    <span class="k">Next action</span><span class="v">[P2] Read link state, traffic rate and error counters on Gi4 and Tu1 of cedge-60-07ae8615</span>
     
   </div>
   <div class="note">Confidence basis: the evidence is one kind of evidence from one source. Incident severity: HIGH — only one source saw this, so the severity is capped. (evidence-peak severity: peak of the attached evidence, carried by if metric anomaly (2 crit / 1 high / 3 warn of 6 anomalous observations))</div>
@@ -426,7 +435,7 @@
   <h2>Evidence summary</h2>
   <div style="display:flex;gap:26px;align-items:baseline;margin:2px 0 8px">
     <span style="font-size:17px;font-weight:800">3 <span class="stat">distinct symptoms</span></span>
-    <span style="font-size:17px;font-weight:800">1 <span class="stat">confirming source</span></span>
+    <span style="font-size:17px;font-weight:800">0 <span class="stat">confirming sources</span></span>
     <span style="font-size:17px;font-weight:800">3m 51s <span class="stat">to the last observation</span></span>
   </div>
   
@@ -467,19 +476,19 @@
     <span class="k">Control-plane sources</span><span class="v">none</span>
     <span class="k">Collectors (not vantages)</span><span class="v">cedge-60-07ae8615</span>
     
-    <span class="k">Independent confirming sources</span><span class="v">1 (cedge-60-07ae8615)</span>
+    <span class="k">Sources eligible to confirm a fault</span><span class="v">1 (cedge-60-07ae8615)</span>
     <span class="k">Configured tests</span><span class="v">Unavailable — configured-test inventory not stored for this case (predates the accounting model; the prober schedule registry is current-state only)</span>
     <span class="k">Test executions</span><span class="v">Unavailable — per-execution lineage not joined at the report layer for this case (derived anomaly observations carry no execution_id; counts are not fabricated)</span>
   </div>
   <div class="note">Reconciliation (operator detail) — each layer is a subset of the one above; the verdict rests on the bottom rows.</div>
   <table><thead><tr><th style="width:58%">Layer</th><th>Count</th></tr></thead><tbody>
-  <tr><td>Window observations (all lanes)</td><td>41</td></tr><tr><td>Case-linked observations</td><td>6</td></tr><tr><td>Anomalous observations</td><td>6</td></tr><tr><td>Deduplicated evidence groups</td><td>5</td></tr><tr><td>Distinct anomaly observers</td><td>1</td></tr><tr><td>Independence groups (fate-deduped)</td><td>1</td></tr><tr><td>Independent confirming sources</td><td>1</td></tr><tr><td>Confidence-eligible evidence classes</td><td>2</td></tr><tr><td>Impact-eligible evidence classes</td><td>2</td></tr><tr><td>Recovery observations</td><td>35</td></tr>
+  <tr><td>Window observations (all lanes)</td><td>41</td></tr><tr><td>Case-linked observations</td><td>6</td></tr><tr><td>Anomalous observations</td><td>6</td></tr><tr><td>Deduplicated evidence groups</td><td>5</td></tr><tr><td>Distinct anomaly observers</td><td>1</td></tr><tr><td>Independence groups (fate-deduped)</td><td>1</td></tr><tr><td>Sources eligible to confirm a fault</td><td>1</td></tr><tr><td>Confidence-eligible evidence classes</td><td>2</td></tr><tr><td>Impact-eligible evidence classes</td><td>2</td></tr><tr><td>Recovery observations</td><td>35</td></tr>
   </tbody></table>
 </section>
 
 <section>
   <h2>Evidence coverage</h2>
-  <table><thead><tr><th style="width:15%">Evidence class</th><th style="width:12%">Quality</th><th style="width:15%">State</th><th style="width:10%">Obs.</th><th>Coverage &amp; gaps</th><th style="width:15%">Contributes</th></tr></thead><tbody>
+  <table><thead><tr><th style="width:16%">Evidence class</th><th style="width:12%">Quality</th><th style="width:14%">State</th><th style="width:12%">Obs.</th><th>Coverage &amp; gaps</th><th style="width:18%">Contributes</th></tr></thead><tbody>
   <tr>
     <td><b>Device health</b><div class="note">continuous</div></td>
     <td>Complete<div class="note">100% covered</div></td>
@@ -651,18 +660,8 @@
 </section>
 
 
-<section>
-  <h2>Lessons learned</h2>
-  <div class="note">Lessons learned belong to the promoted postmortem workflow (preliminary/interim/final) — not editable on a operational assessment.</div>
-</section>
 
 
-<section>
-  <h2>Network path (measured), hop by hop</h2>
-  
-  <div class="note">No measured path is attached to this case. The known topology, the measured faults and the causal overlay are in section 6.</div>
-  
-</section>
 
 
 
@@ -700,7 +699,6 @@
 
 <div class="divider">Appendix C · Glossary</div>
 <section>
-  
   <div style="margin:5px 0"><b>Observed</b> — Directly measured by an attached telemetry source inside this incident&#39;s window. An observed statement is a fact about what a source recorded — not an interpretation.</div>
   <div style="margin:5px 0"><b>Confirmed</b> — Established by independent, agreeing evidence sources — never by one source repeating, and never by timing alone.</div>
   <div style="margin:5px 0"><b>Suspected</b> — Supported by some evidence but not independently confirmed; alternative explanations remain open.</div>
@@ -710,13 +708,20 @@
   <div style="margin:5px 0"><b>Coverage gap</b> — An interval where a telemetry class produced no data. A gap is absence of measurement, not evidence of health — nothing is concluded from it.</div>
   <div style="margin:5px 0"><b>Nearest competitor</b> — An explanation the engine ranked although none of its required observations was seen — only optional context matched. It is listed so you can see what else was weighed; it is not observed and not a live candidate.</div>
   
-  
 </section>
 
 
-<div class="divider">Appendix D · Integrity</div>
+<div class="divider">Appendix D · Integrity and classification</div>
 <section>
   <div class="kv">
+    <span class="k">Artifact class</span><span class="v">Operational incident assessment</span>
+    <span class="k">Not part of this document</span><span class="v">lessons learned</span>
+    <span class="k">Rule match</span><span class="v">The title names what was observed; the leading explanation is still missing required evidence</span>
+    <span class="k">Fault domain</span><span class="v">Suspected</span>
+    <span class="k">Root cause</span><span class="v">Under investigation</span>
+    <span class="k">Impact</span><span class="v">Not observable</span>
+    <span class="k">Recovery</span><span class="v">Partial</span>
+    <span class="k">Lessons learned</span><span class="v" style="font-weight:400">Lessons learned belong to the promoted postmortem workflow (preliminary/interim/final) — not editable on a operational assessment.</span>
     <span class="k">Report</span><span class="v">rr-3e0400bcaa22-v3</span>
     
     

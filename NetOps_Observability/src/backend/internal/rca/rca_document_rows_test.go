@@ -4,6 +4,7 @@
 package rca
 
 import (
+	"fmt"
 	"regexp"
 	"strings"
 	"testing"
@@ -17,6 +18,26 @@ func TestDocumentPrintsNoEmptyRow(t *testing.T) {
 	for name, html := range sampleDocuments(t) {
 		for _, m := range emptyRow.FindAllStringSubmatch(html, -1) {
 			t.Errorf("%s: the row %q has no value", name, m[1])
+		}
+	}
+}
+
+// One question, one number: how many sources confirmed the fault is the same in
+// the evidence headline, in "What is established" and in the brief.
+func TestDocumentGivesOneConfirmingCount(t *testing.T) {
+	for name, rep := range pathSampleReports(t) {
+		html, err := RenderReportHTML(rep)
+		if err != nil {
+			t.Fatal(err)
+		}
+		n := rep.Brief.Incident.ConfirmingSources
+		for _, want := range []string{fmt.Sprintf(`>%d <span class="stat">confirming source`, n), fmt.Sprintf(`Independent sources that confirm the fault</span><span class="v">%d</span>`, n)} {
+			if !strings.Contains(string(html), want) {
+				t.Errorf("%s: missing %q", name, want)
+			}
+		}
+		if n > 0 != (rep.Claims.Fault.State == FaultConfirmed) {
+			t.Errorf("%s: %d confirming sources with the fault %s", name, n, rep.Claims.Fault.State)
 		}
 	}
 }

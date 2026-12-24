@@ -3,50 +3,154 @@
   "title": "Active-check degradation — Monitored endpoint",
   "brief": {
    "version": "brief/1",
-   "key": "|probe_loss|prober-dal-\u003e10.60.10.10|open|failed open|Security|Read the rule on fw-dc-02 that denied this flow, and its last change",
+   "key": "|probe_loss|prober-dal-\u003e10.60.10.10|open|failed open|Security|Verify the intended policy for rule block-crm on fw-dc-02 and review the rule's change history",
    "headline": {
     "form": "event",
-    "text": "Packet loss of 100 % measured from prober-dal to 10.60.10.10",
+    "text": "fw-dc-02 denied TCP/443 traffic to 10.60.10.10",
+    "facts": [
+     "f1"
+    ]
+   },
+   "subject": "fw-dc-02 denied TCP/443 traffic to 10.60.10.10",
+   "finding": {
+    "form": "finding",
+    "text": "Rule block-crm denied the connection from 10.1.1.5 at 12 Jul 17:59:59 UTC. Two monitoring checks from prober-dal failed.",
     "facts": [
      "f1"
     ]
    },
    "now": {
     "form": "state",
-    "text": "prober-dal failed the check twice, last at 12 Jul 18:05 UTC. Current state unknown: no later result. fw-dc-02 recorded that it denied this connection at 17:59 UTC.",
+    "text": "Last failed check at 12 Jul 18:05 UTC. No subsequent result is available.",
     "facts": [
      "f1"
     ]
    },
    "impact": {
     "form": "impact",
-    "text": "Seen from one location. Real users not measured.",
+    "text": "Monitoring failed from one location. Customer impact has not been measured.",
     "facts": [
      "f1"
     ]
    },
    "next": {
     "owner": "Security",
-    "check": "Read the rule on fw-dc-02 that denied this flow, and its last change",
+    "check": "Verify the intended policy for rule block-crm on fw-dc-02 and review the rule's change history",
     "outcomes": [
      {
-      "if": "Rule is wrong",
-      "then": "Correct it, then rerun the check"
+      "if": "The denial is intended",
+      "then": "Tell the owner of 10.60.10.10:443 that policy blocks this flow, and change nothing"
      },
      {
-      "if": "Rule is right",
-      "then": "Tell the owner of 10.60.10.10:443 why it is blocked"
+      "if": "The denial is not intended",
+      "then": "Request a reviewed rule change, then repeat the failed check"
      }
     ],
-    "text": "Security: read the rule on fw-dc-02 that denied this flow, and its last change. Rule is wrong: correct it, then rerun the check. Rule is right: tell the owner of 10.60.10.10:443 why it is blocked.",
+    "text": "Security: verify the intended policy for rule block-crm on fw-dc-02 and review the rule's change history. The denial is intended: tell the owner of 10.60.10.10:443 that policy blocks this flow, and change nothing. The denial is not intended: request a reviewed rule change, then repeat the failed check.",
     "facts": [
      "f1"
     ]
    },
    "ticket": {
     "form": "policy",
-    "text": "The policy allows a ticket. None exists yet.",
+    "text": "Eligible under the ticket policy. No ticket exists yet.",
     "basis": "policy"
+   },
+   "location": {
+    "form": "location",
+    "text": "fw-dc-02, verified by its own denial record.",
+    "facts": [
+     "f1"
+    ]
+   },
+   "escalate": {
+    "form": "escalate",
+    "text": "Escalate if customer impact is measured or reported, if more objects fail, or if the check result points to another team.",
+    "facts": [
+     "f1"
+    ]
+   },
+   "incident": {
+    "observations": 3,
+    "reporting_devices": 1,
+    "measurement_sources": 1,
+    "evidence_classes": 2,
+    "confirming_sources": 0,
+    "fault_confirmed": false,
+    "location_verified": true,
+    "cause_confirmed": false,
+    "synthetic_impact": "failed",
+    "customer_impact": "not_observable",
+    "state": "open",
+    "ticket_eligible": true,
+    "ticket_state": "none",
+    "rows": [
+     {
+      "key": "observations",
+      "label": "Observations in this case",
+      "value": "3, repeats included"
+     },
+     {
+      "key": "reporting_devices",
+      "label": "Devices and controllers that reported",
+      "value": "1"
+     },
+     {
+      "key": "measurement_sources",
+      "label": "Probes that ran a check",
+      "value": "1"
+     },
+     {
+      "key": "evidence_classes",
+      "label": "Kinds of evidence",
+      "value": "2"
+     },
+     {
+      "key": "confirming_sources",
+      "label": "Independent sources that confirm the fault",
+      "value": "0"
+     },
+     {
+      "key": "fault",
+      "label": "Fault",
+      "value": "Not confirmed"
+     },
+     {
+      "key": "location",
+      "label": "Failure location",
+      "value": "Verified"
+     },
+     {
+      "key": "cause",
+      "label": "Underlying cause",
+      "value": "Not established"
+     },
+     {
+      "key": "synthetic_impact",
+      "label": "Monitoring checks",
+      "value": "Failed"
+     },
+     {
+      "key": "customer_impact",
+      "label": "Customer impact",
+      "value": "Not measured"
+     },
+     {
+      "key": "state",
+      "label": "State at the last observation",
+      "value": "No recovery recorded"
+     },
+     {
+      "key": "ticket_policy",
+      "label": "Ticket policy",
+      "value": "Eligible for a ticket"
+     },
+     {
+      "key": "ticket",
+      "label": "Ticket",
+      "value": "None exists"
+     }
+    ]
    },
    "evidence": [
     {
@@ -67,7 +171,7 @@
    "boundary": [
     {
      "form": "claim",
-     "text": "fw-dc-02 blocked the connection: its own record matches the source, target, port and time of the failed check. Who changed the rule, and when, is not recorded here.",
+     "text": "fw-dc-02 denied the connection: its record matches the source, target, port and time of the failed check. Whether the policy is intended has not been established.",
      "basis": "path"
     }
    ],
@@ -78,14 +182,21 @@
    "executive": [
     {
      "form": "executive",
-     "text": "Monitoring checks of 10.60.10.10 failed. The effect on users has not been measured.",
+     "text": "A security control, fw-dc-02, blocked a monitored connection to 10.60.10.10.",
      "facts": [
       "f1"
      ]
     },
     {
      "form": "executive",
-     "text": "It has not been seen to recover. Remaining risk: users may be affected.",
+     "text": "Monitoring failed from one location. User-traffic measurements are unavailable, so customer impact remains unverified.",
+     "facts": [
+      "f1"
+     ]
+    },
+    {
+     "form": "executive",
+     "text": "No recovery has been recorded. Next action: Security Operations should check whether that policy is intended.",
      "facts": [
       "f1"
      ]
@@ -157,18 +268,18 @@
    ],
    "next": {
     "owner": "Security",
-    "check": "Read the rule on fw-dc-02 that denied this flow, and its last change",
+    "check": "Verify the intended policy for rule block-crm on fw-dc-02 and review the rule's change history",
     "outcomes": [
      {
-      "if": "Rule is wrong",
-      "then": "Correct it, then rerun the check"
+      "if": "The denial is intended",
+      "then": "Tell the owner of 10.60.10.10:443 that policy blocks this flow, and change nothing"
      },
      {
-      "if": "Rule is right",
-      "then": "Tell the owner of 10.60.10.10:443 why it is blocked"
+      "if": "The denial is not intended",
+      "then": "Request a reviewed rule change, then repeat the failed check"
      }
     ],
-    "text": "Security: read the rule on fw-dc-02 that denied this flow, and its last change. Rule is wrong: correct it, then rerun the check. Rule is right: tell the owner of 10.60.10.10:443 why it is blocked."
+    "text": "Security: verify the intended policy for rule block-crm on fw-dc-02 and review the rule's change history. The denial is intended: tell the owner of 10.60.10.10:443 that policy blocks this flow, and change nothing. The denial is not intended: request a reviewed rule change, then repeat the failed check."
    },
    "path": {
     "observation_id": "obs-1",
@@ -343,11 +454,11 @@
   "next_actions": [
    {
     "priority": 1,
-    "action": "Read the rule on fw-dc-02 that denied this flow, and its last change",
+    "action": "Verify the intended policy for rule block-crm on fw-dc-02 and review the rule's change history",
     "owner": "Security",
     "operational_priority": "P1",
     "purpose": "discrimination",
-    "expected_result": "Rule is wrong: Correct it, then rerun the check. Rule is right: Tell the owner of 10.60.10.10:443 why it is blocked."
+    "expected_result": "The denial is intended: Tell the owner of 10.60.10.10:443 that policy blocks this flow, and change nothing. The denial is not intended: Request a reviewed rule change, then repeat the failed check."
    },
    {
     "priority": 2,
@@ -389,7 +500,7 @@
   "title": "Active-check degradation — Monitored endpoint",
   "brief": {
    "version": "brief/1",
-   "key": "|probe_loss|prober-dal-\u003e10.60.10.10|open|failed open|NOC|Trace 10.60.10.10:443 from a second location, and read the log where traffic enters the target's network",
+   "key": "|probe_loss|prober-dal-\u003e10.60.10.10|open|failed open|NOC|Trace the path to 10.60.10.10:443 from a second location and check the firewall records at the edge of the target's network for this flow",
    "headline": {
     "form": "event",
     "text": "Packet loss of 100 % measured from prober-dal to 10.60.10.10",
@@ -397,34 +508,42 @@
      "f1"
     ]
    },
+   "subject": "Packet loss of 100 % measured from prober-dal to 10.60.10.10",
+   "finding": {
+    "form": "finding",
+    "text": "prober-dal failed the check twice since 12 Jul 18:00 UTC. The last trace reply came from hop 3, wan-pe-07, which does not locate the failure.",
+    "facts": [
+     "f1"
+    ]
+   },
    "now": {
     "form": "state",
-    "text": "prober-dal failed the check twice, last at 12 Jul 18:05 UTC. Current state unknown: no later result. The last trace reply came from hop 3, wan-pe-07. Where the traffic stops is not known.",
+    "text": "Last failed check at 12 Jul 18:05 UTC. No subsequent result is available.",
     "facts": [
      "f1"
     ]
    },
    "impact": {
     "form": "impact",
-    "text": "Seen from one location. Real users not measured.",
+    "text": "Monitoring failed from one location. Customer impact has not been measured.",
     "facts": [
      "f1"
     ]
    },
    "next": {
     "owner": "NOC",
-    "check": "Trace 10.60.10.10:443 from a second location, and read the log where traffic enters the target's network",
+    "check": "Trace the path to 10.60.10.10:443 from a second location and check the firewall records at the edge of the target's network for this flow",
     "outcomes": [
      {
-      "if": "Traffic arrives there",
+      "if": "The flow is recorded there",
       "then": "Check the target and the return path"
      },
      {
-      "if": "It does not arrive",
-      "then": "Check the network between that point and wan-pe-07"
+      "if": "The flow is not recorded there",
+      "then": "Examine the path between wan-pe-07 and that edge"
      }
     ],
-    "text": "NOC: trace 10.60.10.10:443 from a second location, and read the log where traffic enters the target's network. Traffic arrives there: check the target and the return path. It does not arrive: check the network between that point and wan-pe-07.",
+    "text": "NOC: trace the path to 10.60.10.10:443 from a second location and check the firewall records at the edge of the target's network for this flow. The flow is recorded there: check the target and the return path. The flow is not recorded there: examine the path between wan-pe-07 and that edge.",
     "facts": [
      "f1"
     ]
@@ -433,6 +552,102 @@
     "form": "policy",
     "text": "Held by policy: one check source is not enough.",
     "basis": "policy"
+   },
+   "location": {
+    "form": "location",
+    "text": "Not verified. The last trace reply came from hop 3, wan-pe-07.",
+    "facts": [
+     "f1"
+    ]
+   },
+   "escalate": {
+    "form": "escalate",
+    "text": "Escalate if customer impact is measured or reported, if more objects fail, or if the check result points to another team.",
+    "facts": [
+     "f1"
+    ]
+   },
+   "incident": {
+    "observations": 2,
+    "reporting_devices": 0,
+    "measurement_sources": 1,
+    "evidence_classes": 1,
+    "confirming_sources": 0,
+    "fault_confirmed": false,
+    "location_verified": false,
+    "cause_confirmed": false,
+    "synthetic_impact": "failed",
+    "customer_impact": "not_observable",
+    "state": "open",
+    "ticket_eligible": false,
+    "ticket_state": "none",
+    "rows": [
+     {
+      "key": "observations",
+      "label": "Observations in this case",
+      "value": "2, repeats included"
+     },
+     {
+      "key": "reporting_devices",
+      "label": "Devices and controllers that reported",
+      "value": "0"
+     },
+     {
+      "key": "measurement_sources",
+      "label": "Probes that ran a check",
+      "value": "1"
+     },
+     {
+      "key": "evidence_classes",
+      "label": "Kinds of evidence",
+      "value": "1"
+     },
+     {
+      "key": "confirming_sources",
+      "label": "Independent sources that confirm the fault",
+      "value": "0"
+     },
+     {
+      "key": "fault",
+      "label": "Fault",
+      "value": "Not confirmed"
+     },
+     {
+      "key": "location",
+      "label": "Failure location",
+      "value": "Not verified"
+     },
+     {
+      "key": "cause",
+      "label": "Underlying cause",
+      "value": "Not established"
+     },
+     {
+      "key": "synthetic_impact",
+      "label": "Monitoring checks",
+      "value": "Failed"
+     },
+     {
+      "key": "customer_impact",
+      "label": "Customer impact",
+      "value": "Not measured"
+     },
+     {
+      "key": "state",
+      "label": "State at the last observation",
+      "value": "No recovery recorded"
+     },
+     {
+      "key": "ticket_policy",
+      "label": "Ticket policy",
+      "value": "On hold"
+     },
+     {
+      "key": "ticket",
+      "label": "Ticket",
+      "value": "None exists"
+     }
+    ]
    },
    "evidence": [
     {
@@ -446,7 +661,12 @@
    "boundary": [
     {
      "form": "claim",
-     "text": "The event was observed. Why it happened is not known.",
+     "text": "Reported by prober-dal only. No independent source has confirmed a fault.",
+     "basis": "claims"
+    },
+    {
+     "form": "claim",
+     "text": "It is not established where or why the failure occurs.",
      "basis": "claims"
     }
    ],
@@ -457,14 +677,21 @@
    "executive": [
     {
      "form": "executive",
-     "text": "Monitoring checks of 10.60.10.10 failed. The effect on users has not been measured.",
+     "text": "Monitoring checks of 10.60.10.10 failed.",
      "facts": [
       "f1"
      ]
     },
     {
      "form": "executive",
-     "text": "It has not been seen to recover. Remaining risk: users may be affected.",
+     "text": "Monitoring failed from one location. User-traffic measurements are unavailable, so customer impact remains unverified.",
+     "facts": [
+      "f1"
+     ]
+    },
+    {
+     "form": "executive",
+     "text": "No recovery has been recorded. Next action: Network Operations should check whether the failure continues and where it occurs.",
      "facts": [
       "f1"
      ]
@@ -516,18 +743,18 @@
    ],
    "next": {
     "owner": "NOC",
-    "check": "Trace 10.60.10.10:443 from a second location, and read the log where traffic enters the target's network",
+    "check": "Trace the path to 10.60.10.10:443 from a second location and check the firewall records at the edge of the target's network for this flow",
     "outcomes": [
      {
-      "if": "Traffic arrives there",
+      "if": "The flow is recorded there",
       "then": "Check the target and the return path"
      },
      {
-      "if": "It does not arrive",
-      "then": "Check the network between that point and wan-pe-07"
+      "if": "The flow is not recorded there",
+      "then": "Examine the path between wan-pe-07 and that edge"
      }
     ],
-    "text": "NOC: trace 10.60.10.10:443 from a second location, and read the log where traffic enters the target's network. Traffic arrives there: check the target and the return path. It does not arrive: check the network between that point and wan-pe-07."
+    "text": "NOC: trace the path to 10.60.10.10:443 from a second location and check the firewall records at the edge of the target's network for this flow. The flow is recorded there: check the target and the return path. The flow is not recorded there: examine the path between wan-pe-07 and that edge."
    },
    "path": {
     "observation_id": "obs-2",
@@ -696,11 +923,11 @@
   "next_actions": [
    {
     "priority": 1,
-    "action": "Trace 10.60.10.10:443 from a second location, and read the log where traffic enters the target's network",
+    "action": "Trace the path to 10.60.10.10:443 from a second location and check the firewall records at the edge of the target's network for this flow",
     "owner": "NOC",
     "operational_priority": "P1",
     "purpose": "discrimination",
-    "expected_result": "Traffic arrives there: Check the target and the return path. It does not arrive: Check the network between that point and wan-pe-07."
+    "expected_result": "The flow is recorded there: Check the target and the return path. The flow is not recorded there: Examine the path between wan-pe-07 and that edge."
    },
    {
     "priority": 2,
@@ -731,56 +958,160 @@
   ]
  },
  "3-topology-only": {
-  "title": "BFD down on Tu1 on cedge-60",
+  "title": "BFD session on cedge-60 Tu1 went down",
   "brief": {
    "version": "brief/1",
-   "key": "|bfd_down|Tu1|open||NOC|Read the current state of Tu1 on cedge-60",
+   "key": "|bfd_down|Tu1|open||NOC|Verify the BFD session on cedge-60 Tu1: state, last transition reason, local and remote discriminators, and negotiated timers",
    "headline": {
     "form": "event",
-    "text": "BFD down on Tu1 on cedge-60",
+    "text": "BFD session on cedge-60 Tu1 went down",
+    "facts": [
+     "f1"
+    ]
+   },
+   "subject": "BFD session on cedge-60 Tu1 went down",
+   "finding": {
+    "form": "finding",
+    "text": "cedge-60 reported this at 12 Jul 18:00 UTC. The underlying transport failure has not been established.",
     "facts": [
      "f1"
     ]
    },
    "now": {
     "form": "state",
-    "text": "cedge-60 reported it at 12 Jul 18:00 UTC. Its current state is unknown.",
+    "text": "No later state is recorded.",
     "facts": [
      "f1"
     ]
    },
    "impact": {
     "form": "missing",
-    "text": "Not measured. No check or user traffic covers it.",
+    "text": "Not measured: no check or user traffic covers this object.",
     "basis": "impact"
    },
    "next": {
     "owner": "NOC",
-    "check": "Read the current state of Tu1 on cedge-60",
+    "check": "Verify the BFD session on cedge-60 Tu1: state, last transition reason, local and remote discriminators, and negotiated timers",
     "outcomes": [
      {
-      "if": "Normal",
-      "then": "Watch for a repeat"
+      "if": "Still down",
+      "then": "Verify reachability across the link or tunnel, then the underlay"
      },
      {
-      "if": "Still abnormal",
-      "then": "Escalate with the recorded details to the team that runs cedge-60"
+      "if": "Recovered",
+      "then": "Review the transition history for repeated flaps"
      }
     ],
-    "text": "NOC: read the current state of Tu1 on cedge-60. Normal: watch for a repeat. Still abnormal: escalate with the recorded details to the team that runs cedge-60.",
+    "text": "NOC: verify the BFD session on cedge-60 Tu1: state, last transition reason, local and remote discriminators, and negotiated timers. Still down: verify reachability across the link or tunnel, then the underlay. Recovered: review the transition history for repeated flaps.",
     "facts": [
      "f1"
     ]
    },
    "ticket": {
     "form": "policy",
-    "text": "Held by policy: the evidence names no affected device or service.",
+    "text": "Held by policy: the case scope lists no affected device or service.",
     "basis": "policy"
+   },
+   "location": {
+    "form": "location",
+    "text": "Observed at cedge-60 Tu1. The origin of the failure is not verified.",
+    "facts": [
+     "f1"
+    ]
+   },
+   "escalate": {
+    "form": "escalate",
+    "text": "Escalate if customer impact is measured or reported, if more objects fail, or if the check result points to another team.",
+    "facts": [
+     "f1"
+    ]
+   },
+   "incident": {
+    "observations": 1,
+    "reporting_devices": 1,
+    "measurement_sources": 0,
+    "evidence_classes": 1,
+    "confirming_sources": 0,
+    "fault_confirmed": false,
+    "location_verified": false,
+    "cause_confirmed": false,
+    "synthetic_impact": "not_measured",
+    "customer_impact": "not_observable",
+    "state": "open",
+    "ticket_eligible": false,
+    "ticket_state": "none",
+    "rows": [
+     {
+      "key": "observations",
+      "label": "Observations in this case",
+      "value": "1, repeats included"
+     },
+     {
+      "key": "reporting_devices",
+      "label": "Devices and controllers that reported",
+      "value": "1"
+     },
+     {
+      "key": "measurement_sources",
+      "label": "Probes that ran a check",
+      "value": "0"
+     },
+     {
+      "key": "evidence_classes",
+      "label": "Kinds of evidence",
+      "value": "1"
+     },
+     {
+      "key": "confirming_sources",
+      "label": "Independent sources that confirm the fault",
+      "value": "0"
+     },
+     {
+      "key": "fault",
+      "label": "Fault",
+      "value": "Not confirmed"
+     },
+     {
+      "key": "location",
+      "label": "Failure location",
+      "value": "Not verified"
+     },
+     {
+      "key": "cause",
+      "label": "Underlying cause",
+      "value": "Not established"
+     },
+     {
+      "key": "synthetic_impact",
+      "label": "Monitoring checks",
+      "value": "None cover this object"
+     },
+     {
+      "key": "customer_impact",
+      "label": "Customer impact",
+      "value": "Not measured"
+     },
+     {
+      "key": "state",
+      "label": "State at the last observation",
+      "value": "No recovery recorded"
+     },
+     {
+      "key": "ticket_policy",
+      "label": "Ticket policy",
+      "value": "On hold"
+     },
+     {
+      "key": "ticket",
+      "label": "Ticket",
+      "value": "None exists"
+     }
+    ]
    },
    "evidence": [
     {
      "form": "observation",
-     "text": "2026-07-12 18:00:00 UTC, cedge-60: BFD down on Tu1 on cedge-60.",
+     "text": "2026-07-12 18:00:00 UTC, cedge-60: BFD session on cedge-60 Tu1 went down.",
      "facts": [
       "f1"
      ]
@@ -789,7 +1120,12 @@
    "boundary": [
     {
      "form": "claim",
-     "text": "The event was observed. Why it happened is not known.",
+     "text": "Reported by cedge-60 only.",
+     "basis": "claims"
+    },
+    {
+     "form": "claim",
+     "text": "The underlying transport failure has not been established.",
      "basis": "claims"
     }
    ],
@@ -800,14 +1136,21 @@
    "executive": [
     {
      "form": "executive",
-     "text": "An event on a network component is under review. The effect on users has not been measured.",
+     "text": "A network connectivity monitoring session on cedge-60 went down.",
      "facts": [
       "f1"
      ]
     },
     {
      "form": "executive",
-     "text": "Remaining risk: its effect is not yet known.",
+     "text": "User-traffic measurements are unavailable, so customer impact remains unverified.",
+     "facts": [
+      "f1"
+     ]
+    },
+    {
+     "form": "executive",
+     "text": "Next action: Network Operations should check whether the connection has recovered and whether an alternate path carried the traffic.",
      "facts": [
       "f1"
      ]
@@ -858,18 +1201,18 @@
    ],
    "next": {
     "owner": "NOC",
-    "check": "Read the current state of Tu1 on cedge-60",
+    "check": "Verify the BFD session on cedge-60 Tu1: state, last transition reason, local and remote discriminators, and negotiated timers",
     "outcomes": [
      {
-      "if": "Normal",
-      "then": "Watch for a repeat"
+      "if": "Still down",
+      "then": "Verify reachability across the link or tunnel, then the underlay"
      },
      {
-      "if": "Still abnormal",
-      "then": "Escalate with the recorded details to the team that runs cedge-60"
+      "if": "Recovered",
+      "then": "Review the transition history for repeated flaps"
      }
     ],
-    "text": "NOC: read the current state of Tu1 on cedge-60. Normal: watch for a repeat. Still abnormal: escalate with the recorded details to the team that runs cedge-60.",
+    "text": "NOC: verify the BFD session on cedge-60 Tu1: state, last transition reason, local and remote discriminators, and negotiated timers. Still down: verify reachability across the link or tunnel, then the underlay. Recovered: review the transition history for repeated flaps.",
     "facts": [
      "f1"
     ]
@@ -999,11 +1342,11 @@
   "next_actions": [
    {
     "priority": 1,
-    "action": "Read the current state of Tu1 on cedge-60",
+    "action": "Verify the BFD session on cedge-60 Tu1: state, last transition reason, local and remote discriminators, and negotiated timers",
     "owner": "NOC",
     "operational_priority": "P2",
     "purpose": "discrimination",
-    "expected_result": "Normal: Watch for a repeat. Still abnormal: Escalate with the recorded details to the team that runs cedge-60."
+    "expected_result": "Still down: Verify reachability across the link or tunnel, then the underlay. Recovered: Review the transition history for repeated flaps."
    },
    {
     "priority": 2,
